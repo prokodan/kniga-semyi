@@ -133,9 +133,9 @@ export function targetLangs(langs: readonly BookLang[]): SecondLang[] {
 
 /** «на корейский» / «на корейский и казахский»; null — перевода нет. Два языка — та же строка, что LANG_UI.to. */
 export function translatingTargetsPhrase(langs: readonly BookLang[]): string | null {
-  const t = targetLangs(langs);
-  if (!t.length) return null;
-  return t.length === 1 ? LANG_UI[t[0]].to : `на ${t.map((l) => LANG_UI[l].name).join(" и ")}`;
+  const [one, ...rest] = targetLangs(langs);
+  if (!one) return null;
+  return rest.length ? `на ${[one, ...rest].map((l) => LANG_UI[l].name).join(" и ")}` : LANG_UI[one].to;
 }
 
 /**
@@ -144,9 +144,9 @@ export function translatingTargetsPhrase(langs: readonly BookLang[]): string | n
  * null — перевода нет. Два языка — строка прежняя.
  */
 export function translationsUpdate(langs: readonly BookLang[], one: string, many: string): string | null {
-  const t = targetLangs(langs);
-  if (!t.length) return null;
-  return t.length === 1 ? `${LANG_UI[t[0]].name} перевод ${one}` : `${t.map((l) => LANG_UI[l].name).join(" и ")} переводы ${many}`;
+  const [first, ...rest] = targetLangs(langs);
+  if (!first) return null;
+  return rest.length ? `${[first, ...rest].map((l) => LANG_UI[l].name).join(" и ")} переводы ${many}` : `${LANG_UI[first].name} перевод ${one}`;
 }
 
 /**
