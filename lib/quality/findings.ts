@@ -42,6 +42,18 @@ export function rejectedFindingsPatch(choice: RejectFindings): { status: Finding
   return choice === "dismiss" ? { status: "dismissed" } : { status: "new", proposal_id: null };
 }
 
+/**
+ * #397: находки «proposed», чьё предложение уже отклонено (PR quality/* закрыт в GitHub без слияния, не через админку)
+ * или пропало, — застряли: во вкладке «Находки» их не предложить снова, а новые отзывы сливаются в них. Такие — в новые.
+ */
+export function stuckFindingIds(
+  findings: readonly Pick<QualityFinding, "id" | "status" | "proposal_id">[],
+  proposals: readonly Pick<QualityProposal, "id" | "status">[],
+): string[] {
+  const status = new Map(proposals.map((p) => [p.id, p.status]));
+  return findings.filter((f) => f.status === "proposed" && (!f.proposal_id || status.get(f.proposal_id) === "rejected" || !status.has(f.proposal_id))).map((f) => f.id);
+}
+
 export type ProposalStatus = "draft" | "eval" | "ready" | "approved" | "rejected";
 export const PROPOSAL_RU: Record<ProposalStatus, string> = {
   draft: "строится",

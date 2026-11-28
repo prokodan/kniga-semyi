@@ -7,7 +7,7 @@ import { inputSchemas, outputSchemas } from "@/lib/ai/types";
 import { parseGolden } from "@/eval/reviews/format";
 import { runDigest } from "./digest";
 import { MemoryDigestRepo } from "./digest-repo";
-import { buildUnit, diffExcerpt, fingerprint, isRejectFindings, planMerge, rejectedFindingsPatch, type QualityFinding, type RawUnit } from "./findings";
+import { buildUnit, diffExcerpt, fingerprint, isRejectFindings, planMerge, rejectedFindingsPatch, stuckFindingIds, type QualityFinding, type RawUnit } from "./findings";
 import {
   CHECK_MARKER,
   KORYO_GLOSSARY_FILE,
@@ -361,5 +361,18 @@ describe("#388: «Отклонить» — что делать с находка
     expect(isRejectFindings("dismiss") && isRejectFindings("reopen")).toBe(true);
     expect(isRejectFindings("")).toBe(false);
     expect(isRejectFindings("approve")).toBe(false);
+  });
+});
+
+describe("#397: находки отклонённых предложений — снова в новые", () => {
+  it("proposed у rejected / пропавшего предложения или без proposal_id — застряли; у eval / ready / approved — нет", () => {
+    const f = (id: string, status: QualityFinding["status"], proposal_id: string | null) => ({ id, status, proposal_id });
+    const ps = [
+      { id: "p-rej", status: "rejected" as const },
+      { id: "p-eval", status: "eval" as const },
+      { id: "p-ok", status: "approved" as const },
+    ];
+    const ids = stuckFindingIds([f("a", "proposed", "p-rej"), f("b", "proposed", "p-eval"), f("c", "proposed", "p-ok"), f("d", "proposed", "p-gone"), f("e", "proposed", null), f("g", "new", "p-rej"), f("h", "dismissed", "p-rej")], ps);
+    expect(ids).toEqual(["a", "d", "e"]);
   });
 });

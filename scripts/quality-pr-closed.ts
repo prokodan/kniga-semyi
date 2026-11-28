@@ -2,10 +2,12 @@
 // Запускает workflow eval на событии pull_request closed (только ветки quality/*): кто бы ни закрыл — кнопка «Одобрить» /
 // «Отклонить» во вкладке «Изменения» или человек в GitHub — статус в базе сходится с PR:
 //   слит      → approved;
-//   закрыт    → rejected (причина — из админки, иначе «PR закрыт в GitHub без причины»).
+//   закрыт    → rejected (причина — из админки, иначе «PR закрыт в GitHub без причины»); находки, что ещё «proposed»
+//               у этого предложения, — снова в новые (#397).
 // В $GITHUB_OUTPUT — notify=1, text, url: уведомление бота «✅ одобрено и слито» / «✖️ отклонено: причина».
 import { appendFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
+import { rejectedFindingsPatch } from "@/lib/quality/findings";
 import { asPairEval, botDecisionText, changesUrl, pairOfBranch } from "@/lib/quality/proposal-eval";
 
 const BRANCH = process.env.BRANCH ?? "";
@@ -42,6 +44,18 @@ async function main() {
     if (e2) throw new Error(`quality_proposals ${row.id}: ${e2.message}`);
   }
   console.log(`quality_proposals ${row.id}: ${row.status} → ${status}`);
+  // #397: закрыт без слияния — находки, что всё ещё «proposed» у этого предложения (PR закрыли в GitHub, не кнопками
+  // «Отклонить»: те сами скрывают или возвращают), — снова в новые, чтобы их можно было предложить ещё раз.
+  if (!MERGED) {
+    const { data: back, error: e3 } = await db
+      .from("quality_findings")
+      .update(rejectedFindingsPatch("reopen"))
+      .eq("proposal_id", row.id)
+      .eq("status", "proposed")
+      .select("id");
+    if (e3) console.log(`::warning::quality_findings: ${e3.message}`);
+    else if (back?.length) console.log(`Находок снова в новых: ${back.length}`);
+  }
   output({
     notify: "1",
     text: botDecisionText({ pair, pr: PR, merged: MERGED, reason, before: asPairEval(row.eval_before), after: asPairEval(row.eval_after) }),
