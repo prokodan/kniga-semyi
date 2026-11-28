@@ -162,7 +162,7 @@ export function fixGrandkidsKk(text: string): { text: string; fixed: KkFix[] } {
 
 // ── 3. Имена семьи ──────────────────────────────────────────────────────────
 
-type Entity = Pick<FamilyEntity, "id" | "kind" | "name_ru" | "source" | "story_ids" | "updated_at"> & { name_kk?: string | null };
+type Entity = Pick<FamilyEntity, "id" | "kind" | "name_ru" | "name_kk" | "source" | "story_ids" | "updated_at">;
 
 /** Годится как казахское написание: кириллица, без латиницы и хангыля, коротко. */
 export function validKk(kk: string | null | undefined): string | null {

@@ -214,7 +214,7 @@ export class MemoryPipelineRepo implements PipelineRepo {
   async saveSpellingsKk(story: Story, spellings: { id: string; name_kk: string }[]) {
     const now = new Date().toISOString();
     for (const sp of spellings) {
-      const e = this.entities.find((x) => x.id === sp.id && x.family_id === story.family_id) as (FamilyEntity & { name_kk?: string | null }) | undefined;
+      const e = this.entities.find((x) => x.id === sp.id && x.family_id === story.family_id);
       if (e && !e.name_kk?.trim()) Object.assign(e, { name_kk: sp.name_kk, updated_at: now });
     }
   }

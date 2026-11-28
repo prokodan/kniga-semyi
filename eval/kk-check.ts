@@ -4,12 +4,16 @@
 //      по глоссарию пакета kz («не:» варианты); «сен» к старшим — флажок; годы цифрами как в оригинале; имена
 //      из оригинала на месте; латиница / хангыль; цитата есть в тексте; #298: латиница любой длины, обращение к внукам
 //      вперемешку («сендер» и «сіздер» в одном абзаце) — флажки `latin`, `style:grandkids`;
+//   #376: родство рассказчика — «апа / апам» (мама) не должно стать «әже» (бабушка): «әже…» без бабушки в оригинале —
+//      флажок 🔴 `kinship` (то же правило, что чинит конвейер — kinshipLeftKk в lib/pipeline/kk.ts);
+//   #377: оговорка рассказчика с годом («в сорок восьмом, нет, в сорок седьмом») — исправленный год (1948) не ошибка,
+//      если в переводе есть год, на который рассказчик поправился: 🟡 `years:slip` вместо 🔴 years / back:years;
 //   2) обратный перевод kk → ru ДРУГИМ провайдером (translate.ru.md; как в kr-check: OpenAI, нет ключа — другая
 //      модель Gemini) — сверка годов и «ключевых фактов» персонажа (eval/sim/facts.ts) с обратным текстом.
 import type { AiRouter } from "@/lib/ai/router";
 import { translateInput } from "@/lib/ai/types";
 import { KZ_GLOSSARY, type KzTerm } from "@/content/packs/kz/glossary";
-import { grandkidsMixedKk, kkScriptLeft } from "@/lib/pipeline/kk";
+import { grandkidsMixedKk, kinshipLeftKk, kkScriptLeft } from "@/lib/pipeline/kk";
 import { yearsRu } from "./kr-check";
 
 export type KkSeverity = "minor" | "major";
@@ -64,6 +68,34 @@ export const REVIEW_RULES_KK: ReviewRule[] = [
   // quality-propose: новые правила — над этой строкой
 ];
 
+/**
+ * #377: оговорка рассказчика — после года «нет», «ой», «вернее», «точнее», «то есть», «или нет» между запятыми / тире
+ * и сразу другой год: «в сорок восьмом, нет, в сорок седьмом году», «в 1948-м — вернее, в 1947-м».
+ */
+const SLIP = /[,—–]\s*(?:ой,?\s*)?(?:нет|ой|вернее|точнее|то есть|или нет)\s*[,—–]/giu;
+const SLIP_WINDOW = 40;
+
+/**
+ * Исправленные годы оригинала: оговорка → год, на который рассказчик поправился (1948 → 1947). Год, который ещё раз
+ * встречается в тексте вне оговорки, — не оговорка (его нет в ответе).
+ */
+export function correctedYearsRu(text: string): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const m of text.matchAll(SLIP)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    const before = text.slice(Math.max(0, start - SLIP_WINDOW), start).split(/[!?\n]/).at(-1) ?? "";
+    const after = text.slice(end, end + SLIP_WINDOW).split(/[!?.\n]/)[0] ?? "";
+    const wrong = [...yearsRu(before)].at(-1);
+    const right = [...yearsRu(after)][0];
+    if (wrong === undefined || right === undefined || wrong === right) continue;
+    const rest = text.slice(0, Math.max(0, start - SLIP_WINDOW)) + " … " + text.slice(end);
+    if (yearsRu(rest).has(wrong)) continue;
+    out.set(wrong, right);
+  }
+  return out;
+}
+
 /** «Сен» и его формы — к старшим недопустимо (к внукам можно — поэтому флажок, а не ошибка). */
 const SEN = /(^|[^\p{L}])(сен|сені|саған|сенің|сенде|сенен|сенімен)(?=[^\p{L}]|$)/iu;
 
@@ -105,9 +137,19 @@ export function checkKk(item: KkItem, glossary: readonly KzTerm[] = KZ_GLOSSARY)
 
   if (SEN.test(all)) add("style:sen", excerpt(all, all.match(SEN)![2]!), "«сен» — к старшим только «Сіз» (к внукам можно — проверьте, к кому)", "minor");
 
+  // #376: «әже…», а в оригинале бабушки нет — мама (апа / апам) стала бабушкой
+  for (const w of kinshipLeftKk(all, item.text_ru))
+    add("kinship", excerpt(all, w), `«${w}» (бабушка), а в оригинале бабушки нет — мама (апа / апам) стала бабушкой`, "major");
+
   const ruYears = yearsRu(item.text_ru);
   const kYears = kkYears(all);
-  for (const y of ruYears) if (!kYears.has(y)) add("years", String(y), `год ${y} из оригинала не написан цифрами в переводе`, "major");
+  const slips = correctedYearsRu(item.text_ru);
+  for (const y of ruYears) {
+    if (kYears.has(y)) continue;
+    const right = slips.get(y);
+    if (right !== undefined && kYears.has(right)) add("years:slip", String(y), `оговорка рассказчика: ${y} исправлен на ${right} — ${right} в переводе есть`, "minor");
+    else add("years", String(y), `год ${y} из оригинала не написан цифрами в переводе`, "major");
+  }
   for (const y of kYears) if (!ruYears.has(y) && !years(item.text_ru).includes(y)) add("years", String(y), `год ${y} — его нет в оригинале`, "major");
 
   for (const name of item.names ?? []) {
@@ -156,8 +198,15 @@ export async function backTranslateKk(ai: Pick<AiRouter, "runWithMeta">, items: 
     const res = await ai.runWithMeta("translate", translateInput("kk", "ru", { text_ru: i.text_kk, title: i.title_kk ?? "", quote: i.quote_kk ?? "" }));
     const text = res.output.text_ko;
     back.push({ id: i.id, back_ru: text, provider: res.provider, model: res.model });
-    const lost = [...yearsRu(i.text_ru)].filter((y) => !years(text).includes(y));
-    for (const y of lost) flags.push({ id: i.id, rule: "back:years", kk: String(y), issue: `после обратного перевода нет года ${y}`, severity: "major" });
+    const got = years(text);
+    const lost = [...yearsRu(i.text_ru)].filter((y) => !got.includes(y));
+    const slips = correctedYearsRu(i.text_ru);
+    for (const y of lost) {
+      const right = slips.get(y);
+      // #377: исправленный рассказчиком год — не потеря, если год, на который он поправился, на месте (🟡 years:slip в checkKk)
+      if (right !== undefined && got.includes(right)) continue;
+      flags.push({ id: i.id, rule: "back:years", kk: String(y), issue: `после обратного перевода нет года ${y}`, severity: "major" });
+    }
   }
   return { back, flags };
 }

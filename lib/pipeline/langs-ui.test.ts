@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { consentText } from "@/app/(family)/consent/[token]/text";
 import { DEFAULT_BOOK_LANGS } from "@/lib/types";
-import { bookLangsPhrase, LANG_UI, langUi, secondLang, translatingMessage, translatingStep } from "./langs";
+import { bookLangsPhrase, LANG_UI, langUi, secondLang, shownBookLangs, targetLangs, translatingMessage, translatingStep, translationsUpdate } from "./langs";
 
 // Тексты до #299 — снимок main 6968fab (consent/text.ts, engine.ts STATUS_MESSAGE, StoryWaiting, QrCode, /listen, /book)
 const BEFORE = {
@@ -63,3 +63,33 @@ describe("книга только RU", () => {
     expect(bookLangsPhrase(ru)).toBe("на русском");
   });
 });
+
+describe("#373: книга с докупленным языком — сообщение статуса translating по всем языкам перевода", () => {
+  it("RU + KR + KZ: «на корейский и казахский» и на сервере (statusMessage)", async () => {
+    const { statusMessage } = await import("./engine");
+    expect(translatingMessage(["ru", "ko", "kk"])).toBe("Переводим главу на корейский и казахский…");
+    expect(statusMessage("translating", ["ru", "ko", "kk"])).toBe("Переводим главу на корейский и казахский…");
+    expect(statusMessage("translating", ["ru", "ko"])).toBe(BEFORE.translating);
+    expect(statusMessage("translating")).toBe(BEFORE.translating);
+  });
+});
+
+describe("#374: подписи словаря и /listen по всем языкам книги", () => {
+  it("языки перевода — в порядке книги, без повторов", () => {
+    expect(targetLangs(["ru", "ko"])).toEqual(["ko"]);
+    expect(targetLangs(["ru", "ko", "kk"])).toEqual(["ko", "kk"]);
+    expect(targetLangs(["ru", "kk", "ko"])).toEqual(["kk", "ko"]);
+    expect(targetLangs(["ru"])).toEqual([]);
+  });
+  it("«перевод обновится» — два языка прежняя строка, три — оба", () => {
+    expect(translationsUpdate(["ru", "ko"], "этих глав обновится сам", "x")).toBe("корейский перевод этих глав обновится сам");
+    expect(translationsUpdate(["ru", "ko", "kk"], "x", "этих глав обновятся сами")).toBe("корейский и казахский переводы этих глав обновятся сами");
+    expect(translationsUpdate(["ru"], "x", "y")).toBeNull();
+  });
+  it("lang_change выключен — только базовая пара; два языка не меняются", () => {
+    expect(shownBookLangs(["ru", "ko", "kk"], false)).toEqual(["ru", "ko"]);
+    expect(shownBookLangs(["ru", "ko", "kk"], true)).toEqual(["ru", "ko", "kk"]);
+    expect(shownBookLangs(["ru", "ko"], false)).toEqual(["ru", "ko"]);
+  });
+});
+

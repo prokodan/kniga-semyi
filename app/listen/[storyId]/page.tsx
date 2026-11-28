@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { chapterAudioParts, lifeYears, loadChapter, photoSignedUrl } from "@/lib/book/chapter";
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
-import { familyBookLangsById } from "@/lib/pipeline/book-langs";
-import { LANG_UI, secondLang } from "@/lib/pipeline/langs";
+import { LANG_UI, secondLang, targetLangs, type SecondLang } from "@/lib/pipeline/langs";
 import { verifyListen } from "@/lib/book/qr";
 import { Quote } from "@/components/chapter/Quote";
 import { VoicePlayer } from "@/components/chapter/VoicePlayer";
+import { listenLangs } from "./langs";
 
 export const dynamic = "force-dynamic";
 
@@ -17,24 +17,27 @@ export const dynamic = "force-dynamic";
 // Голос — вся глава: основной ответ и ответы на уточнения подряд (chapterAudioParts).
 // #299 / #245: второй язык — по языкам книги семьи: RU + KR — корейский, как было; RU + KZ — казахское название и цитата
 // из story_texts, без корейского; только RU — без второго языка.
+// #374 (флаг lang_change, решение Данила 28.11): докупленный третий язык — название и цитата на всех языках книги
+// (вторая, третья строка под русской); подпись «우리 이야기» и подвал — по второму языку, как было.
 type Props = { params: Promise<{ storyId: string }>; searchParams: Promise<{ s?: string }> };
 
 const load = cache(async (storyId: string, sig: string | undefined) => {
   if (!verifyListen(storyId, sig)) return null;
   const data = await loadChapter(storyId);
   if (!data || data.story.parent_story_id) return null;
-  const second = secondLang(await familyBookLangsById(data.story.family_id));
-  return { ...data, second, alt: secondText(data.story, data.texts, second) };
+  const langs = await listenLangs(data.story.family_id);
+  const second = secondLang(langs);
+  const alts = targetLangs(langs).map((lang) => ({ lang, ...langText(data.story, data.texts, lang) }));
+  return { ...data, second, alts };
 });
 
 /**
- * Название и цитата на втором языке книги: ko — колонки (как было), kk — строка story_texts, нет второго — null.
+ * Название и цитата на языке перевода: ko — колонки (как было), kk — строка story_texts.
  * #333: строки story_texts — те, что уже загрузил loadChapter (второго запроса нет).
  */
-function secondText(story: Parameters<typeof chapterText>[0], texts: readonly StoryTextRow[], second: ReturnType<typeof secondLang>) {
-  if (second === "ko") return { title: story.title_ko, quote: story.quote_ko };
-  if (!second) return null;
-  const kk = chapterText(story, texts, second);
+function langText(story: Parameters<typeof chapterText>[0], texts: readonly StoryTextRow[], lang: SecondLang) {
+  if (lang === "ko") return { title: story.title_ko, quote: story.quote_ko };
+  const kk = chapterText(story, texts, lang);
   return { title: kk.title, quote: kk.quote };
 }
 
@@ -60,7 +63,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
   const data = await load(storyId, s);
   if (!data) notFound();
 
-  const { story, storyteller, second, alt } = data;
+  const { story, storyteller, second, alts } = data;
   const ui = second ? LANG_UI[second] : null;
   const [parts, photo] = await Promise.all([chapterAudioParts(story), photoSignedUrl(storyteller?.photo_url ?? null, 12 * 60 * 60)]);
   const name = storyteller?.name ?? "Рассказчик";
@@ -89,7 +92,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
         )}
         <div>
           <h1 className="font-serif text-3xl leading-tight">{name}</h1>
-          {second === "ko" && storyteller?.name_ko && (
+          {alts.some((a) => a.lang === "ko") && storyteller?.name_ko && (
             <p className="font-serif text-xl text-ink-soft" lang="ko">
               {storyteller.name_ko}
             </p>
@@ -98,13 +101,15 @@ export default async function ListenPage({ params, searchParams }: Props) {
         </div>
       </div>
 
-      {(story.title || alt?.title) && (
+      {(story.title || alts.some((a) => a.title)) && (
         <div className="flex flex-col gap-1">
           {story.title && <h2 className="font-serif text-2xl leading-snug">«{story.title}»</h2>}
-          {alt?.title && (
-            <p className={second === "ko" ? "font-serif text-lg break-keep text-ink-soft" : "font-serif text-lg text-ink-soft"} lang={second ?? undefined}>
-              {alt.title}
-            </p>
+          {alts.map((a) =>
+            a.title ? (
+              <p key={a.lang} className={a.lang === "ko" ? "font-serif text-lg break-keep text-ink-soft" : "font-serif text-lg text-ink-soft"} lang={a.lang}>
+                {a.title}
+              </p>
+            ) : null,
           )}
         </div>
       )}
@@ -115,10 +120,12 @@ export default async function ListenPage({ params, searchParams }: Props) {
         <p className="rounded-card bg-paper-deep px-5 py-4 text-ink-soft">Запись скоро появится здесь.</p>
       )}
 
-      {(story.quote || alt?.quote) && (
+      {(story.quote || alts.some((a) => a.quote)) && (
         <div className="flex w-full flex-col gap-4 text-left">
           <Quote text={story.quote} lang="ru" size="md" />
-          {second && <Quote text={alt?.quote ?? null} lang={second} size="md" />}
+          {alts.map((a) => (
+            <Quote key={a.lang} text={a.quote ?? null} lang={a.lang} size="md" />
+          ))}
         </div>
       )}
 

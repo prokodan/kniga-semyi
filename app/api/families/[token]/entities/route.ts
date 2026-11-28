@@ -23,8 +23,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const { token } = await ctx.params;
     const { family } = await requireFamily(token);
     const body = EntityBody.parse((await readJson(req)) ?? {});
-    const { langs, opts } = bookOf(family);
-    return changeResponse(await entityService().add(family.id, body, opts), 201, langs);
+    const { langs, shown, opts } = bookOf(family);
+    return changeResponse(await entityService().add(family.id, body, opts), 201, shown);
   } catch (e) {
     return entityError(e);
   }

@@ -62,7 +62,7 @@ describe("перевод ru → kk как у ko (#298)", () => {
   it("первая глава запоминает казахское написание места (name_kk), следующая получает его во входе names", async () => {
     const { pipeline, repo, translates } = setup(["ru", "kk"]);
     await pipeline.processStory("s-1");
-    const place = repo.entities.find((e) => e.name_ru === "Уштобе") as { name_kk?: string | null } | undefined;
+    const place = repo.entities.find((e) => e.name_ru === "Уштобе");
     expect(place?.name_kk).toBe("Үштөбе");
     expect(translates()[0]).not.toHaveProperty("names"); // словарь пуст — вход как до #298
     await pipeline.processStory("s-2");
@@ -94,6 +94,6 @@ describe("перевод ru → kk как у ko (#298)", () => {
       expect(t).not.toHaveProperty("from");
     }
     expect((await repo.getStory("s-2"))!.text_ko).toBe(translateFixture.text_ko);
-    expect(repo.entities.every((e) => !(e as { name_kk?: string | null }).name_kk)).toBe(true);
+    expect(repo.entities.every((e) => !e.name_kk)).toBe(true);
   });
 });

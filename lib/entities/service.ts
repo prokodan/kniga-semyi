@@ -20,8 +20,8 @@ export type ChapterPatch = Partial<Pick<ChapterText, "status" | "title" | "quote
   error?: null;
 };
 
-/** Запись словаря; name_kk — #298 (миграция 20261128140000), в lib/types пока нет — до правки контракта Z6. */
-export type EntityRow = FamilyEntity & { name_kk?: string | null };
+/** Запись словаря; name_kk — #298 (миграция 20261128140000), в FamilyEntity с #370 (#372). */
+export type EntityRow = FamilyEntity;
 
 export type NewEntity = Omit<EntityRow, "id" | "updated_at">;
 
