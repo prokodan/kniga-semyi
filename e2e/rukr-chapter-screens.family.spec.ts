@@ -1,4 +1,4 @@
-// #333 #340: RU + KR «до / после» для страницы главы и /listen (демо Ким, первая глава) — снимки
+// #333 #340 #374: RU + KR «до / после» для страницы главы, /listen и словаря имён (демо Ким, первая глава) — снимки
 // (e2e-screens/rukr/, артефакт CI kiosk-screens) и разметка <main> в лог. Подписанные ссылки Storage
 // (token=…) и токен семьи заменены метками — разметка двух прогонов сравнивается по хэшу «RUKR-SHA».
 // Только проект iphone: одного набора хватает.
@@ -40,3 +40,12 @@ test("RU + KR: глава и /listen — снимки до / после", async 
   await expect(page.getByText("손주들을 위한 가족의 이야기")).toBeVisible();
   await snap(page, "06-listen-demo", token);
 });
+
+test("RU + KR: словарь имён — снимок до / после (#374)", async ({ page }) => {
+  test.skip(test.info().project.name !== "iphone", "один набор снимков");
+  const token = DEMO_FAMILY.access_token;
+  await page.goto(`/f/${token}/names`);
+  await expect(page.getByText("Уштобе").first()).toBeVisible();
+  await snap(page, "07-names-demo", token);
+});
+
