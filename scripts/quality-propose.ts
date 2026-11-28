@@ -19,6 +19,7 @@ import { SupabaseStore } from "@/lib/ai/store";
 import { getAiMode } from "@/lib/env";
 import { digestDailyUsd, runDigest } from "@/lib/quality/digest";
 import { SupabaseDigestRepo } from "@/lib/quality/digest-repo";
+import { SupabaseQualityRepo } from "@/lib/quality/repo";
 import { COMPONENT_RU, isFindingComponent, type QualityFinding } from "@/lib/quality/findings";
 import { PatchRefusedError, assertAllowedPatch, branchName, changedPaths, planProposal, proposalBody } from "@/lib/quality/propose";
 import { SELFTEST_SAMPLES } from "@/lib/quality/selftest";
@@ -248,8 +249,16 @@ async function main() {
     }
     const router = createRouter({ store: new SupabaseStore(db, "staging") });
     log(`Режим ИИ **${getAiMode()}** · лимит разбора $${digestDailyUsd()} за сутки`);
-    const r = await runDigest({ repo, ai: router, trigger: ACTION === "selftest" ? "selftest" : "workflow", linkId, log: (l) => console.log(l) });
+    const r = await runDigest({
+      repo,
+      ai: router,
+      trigger: ACTION === "selftest" ? "selftest" : "workflow",
+      linkId,
+      bank: new SupabaseQualityRepo(db),
+      log: (l) => console.log(l),
+    });
     log(`Разбор: **${r.status}** · текстов ${r.itemsAnalyzed} из ${r.itemsSeen} · новых находок **${r.findingsNew}**, слито ${r.findingsMerged} · вызовов ${r.calls} · $${r.costUsd.toFixed(4)}`);
+    if (r.archived.personas + r.archived.texts) log(`Банк → архив (#364): личностей ${r.archived.personas}, текстов ${r.archived.texts}`);
     for (const e of r.errors) log(`- 🟡 ${e}`);
     if (ACTION === "digest") return;
     const mine = (await repo.findings({ pair, statuses: ["new"] })).filter((f: QualityFinding) => f.link_ids.includes(linkId!));

@@ -14,15 +14,16 @@ export const KORYO_PACK: CulturePack = {
     { op: "reword", id: "traditions-04", text: { ru: "Какие слова на корё мар вы помните с детства?", ko: "어릴 때부터 기억나는 고려말 단어가 있으세요?" } },
     { op: "reword", id: "legacy-04", text: { ru: "Что внукам важно знать о своих корейских корнях?", ko: "손주들이 고려인의 뿌리에 대해 무엇을 꼭 알았으면 하세요?" } },
   ],
-  // Глоссарий корё мар, топонимы и фамилии → 한국어 — по-прежнему docs/glossary.md (его читают hints конвейера и kr-check).
-  glossary: { file: "docs/glossary.md" },
+  // Глоссарий корё мар, топонимы и фамилии → 한국어 — KORYO_GLOSSARY в glossary.ts (#381; раньше docs/glossary.md).
+  // Его читают kr-check, eval и подсказки расшифровке (lib/interview/names.ts сверяется тестом).
+  glossary: { file: "content/packs/koryo/glossary.ts" },
   kinship: [
     { term: "аппади", relation: "отец" },
     { term: "омани", relation: "мать" },
     { term: "хальмони", relation: "бабушка" },
     { term: "харабоджи", relation: "дедушка" },
   ],
-  // Пока не используются конвейером (hints берёт из docs/glossary.md) — подключаются в #234.
+  // Пока не используются конвейером (hints — списки lib/interview/names.ts по glossary.ts) — подключаются в #234.
   hints: ["Уштобе", "Бастобе", "Кзыл-Орда", "Ташкент", "Владивосток", "Приморье"],
   sensitive: [{ topic: "переселение 1937 года", questionIds: ["hardship-03"] }],
   tone: [

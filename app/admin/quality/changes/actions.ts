@@ -7,10 +7,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { flag } from "@/lib/flags";
+import { isRejectFindings, type RejectFindings } from "@/lib/quality/findings";
 import { approvalGate, asPairEval } from "@/lib/quality/proposal-eval";
 import { PAIR_RU, isQualityPair } from "@/lib/quality/types";
 import { isAdmin } from "../../ai/_lib/session";
-import { closePr, getProposal, mergePr, mergeToken, prInfo, updateProposal } from "./_lib/store";
+import { closePr, getProposal, mergePr, mergeToken, prInfo, releaseFindings, updateProposal } from "./_lib/store";
 
 const str = (fd: FormData, k: string) => {
   const v = fd.get(k);
@@ -58,24 +59,42 @@ export async function approveAction(fd: FormData): Promise<void> {
   back(`PR #${p.pr_number} слит — правка в main. Уведомление в бот пришлёт workflow eval через минуту.`, "ok", id);
 }
 
+const FINDINGS_DONE: Record<RejectFindings, (n: number) => string> = {
+  dismiss: (n) => (n ? `Находки (${n}) скрыты.` : "Находок к скрытию не было."),
+  reopen: (n) => (n ? `Находки (${n}) вернулись в новые — их можно предложить снова.` : "Находок к возврату не было."),
+};
+
+/**
+ * #388: две кнопки — «Находки неверные → скрыть» (findings=dismiss) / «Правка неудачная → вернуть находки в новые»
+ * (findings=reopen). Без выбора не отклоняем: иначе находки зависают в «proposed» со ссылкой на отклонённое предложение.
+ */
 export async function rejectAction(fd: FormData): Promise<void> {
   const id = await guard(fd);
   const reason = str(fd, "reason").replace(/\s+/g, " ").slice(0, 500);
+  const choice = str(fd, "findings");
+  if (!isRejectFindings(choice)) back("Выберите, что делать с находками: скрыть или вернуть в новые.", "err", id);
   if (reason.length < 3) back("Напишите причину — хотя бы пару слов: она уйдёт в PR и в историю.", "err", id);
   const p = await getProposal(id);
   if (!p) back("Нет такого предложения.", "err");
   if (p.status === "approved") back("Предложение уже слито — отклонить нельзя.", "err", id);
   // сначала причина в базе — job closed workflow eval возьмёт её для бота
   await updateProposal(id, { status: "rejected", reject_reason: reason });
-  if (!p.pr_number) back("Отклонено. PR не было — закрывать нечего.", "ok", id);
+  let done = "";
+  try {
+    done = FINDINGS_DONE[choice](await releaseFindings(p, choice));
+  } catch (e) {
+    console.error("[admin/quality/changes] findings:", e instanceof Error ? e.message : e);
+    done = "Статус находок не обновился — поменяйте во вкладке «Находки».";
+  }
+  if (!p.pr_number) back(`Отклонено. ${done} PR не было — закрывать нечего.`, "ok", id);
   const { pr } = await prInfo(p.pr_number);
-  if (pr && pr.state !== "open") back(`Отклонено. PR #${p.pr_number} уже закрыт.`, "ok", id);
-  if (!mergeToken()) back(`Отклонено в базе, но PR #${p.pr_number} не закрыт: нет QUALITY_MERGE_TOKEN — закройте PR руками.`, "err", id);
+  if (pr && pr.state !== "open") back(`Отклонено. ${done} PR #${p.pr_number} уже закрыт.`, "ok", id);
+  if (!mergeToken()) back(`Отклонено в базе. ${done} PR #${p.pr_number} не закрыт: нет QUALITY_MERGE_TOKEN — закройте PR руками.`, "err", id);
   try {
     await closePr(p.pr_number, reason);
   } catch (e) {
     console.error("[admin/quality/changes] close:", e instanceof Error ? e.message : e);
-    back(`Отклонено в базе, но GitHub не закрыл PR #${p.pr_number} — закройте руками.`, "err", id);
+    back(`Отклонено в базе. ${done} GitHub не закрыл PR #${p.pr_number} — закройте руками.`, "err", id);
   }
-  back(`Отклонено, PR #${p.pr_number} закрыт с причиной. Уведомление в бот — через минуту.`, "ok", id);
+  back(`Отклонено, PR #${p.pr_number} закрыт с причиной. ${done} Уведомление в бот — через минуту.`, "ok", id);
 }

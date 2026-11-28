@@ -1,6 +1,7 @@
 "use client";
 // #353: «Новая ссылка» — пара → проверяющий (имя, язык интерфейса) → что проверять (текст / слова) → материал
 // (галочки, фильтр по тегам) → срок → ссылка + QR. Ссылка показывается один раз (в базе — хэш токена).
+// #366: в режиме «слова» фокус-слова каждого текста можно поправить руками (сервер оставит только слова из перевода).
 import { useActionState, useMemo, useState } from "react";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
 import { TERMS_MIN, estimateMinutes, type CheckKind, type UiLang } from "./_lib/core";
@@ -41,10 +42,12 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
   const [tags, setTags] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  const [edits, setEdits] = useState<Record<string, string>>({});
 
   const ofPair = useMemo(() => materials.filter((m) => m.pair === pair), [materials, pair]);
   const visible = useMemo(() => ofPair.filter((m) => tags.every((t) => m.tags.includes(t))), [ofPair, tags]);
-  const fits = (m: MaterialOption) => kind === "text" || m.terms.length >= TERMS_MIN;
+  const termsOf = (m: MaterialOption) => (edits[m.id] === undefined ? m.terms : [...new Set(edits[m.id]!.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean))]);
+  const fits = (m: MaterialOption) => kind === "text" || termsOf(m).length >= TERMS_MIN;
   const chosen = picked.filter((id) => ofPair.some((m) => m.id === id && fits(m)));
   const [lo, hi] = estimateMinutes(kind, chosen.length || 1);
 
@@ -205,8 +208,8 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
                     <span className="line-clamp-2 text-ink-soft">{m.preview}</span>
                     {kind === "terms" ? (
                       <span className="flex flex-wrap gap-1">
-                        {m.terms.length ? (
-                          m.terms.map((t) => (
+                        {termsOf(m).length ? (
+                          termsOf(m).map((t) => (
                             <span key={t} className="rounded-button bg-gold/20 px-2 py-0.5">
                               {t}
                             </span>
@@ -214,7 +217,7 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
                         ) : (
                           <span className="text-muted">слов для проверки не нашлось</span>
                         )}
-                        {!ok && m.terms.length ? <span className="text-muted">— нужно ≥ {TERMS_MIN}</span> : null}
+                        {!ok && termsOf(m).length ? <span className="text-muted">— нужно ≥ {TERMS_MIN}</span> : null}
                       </span>
                     ) : (
                       <span className="flex flex-wrap gap-1 text-xs text-muted">
@@ -229,6 +232,20 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
                     )}
                   </span>
                 </label>
+                {kind === "terms" ? (
+                  <label className="mt-1 flex flex-col gap-1 px-3 text-xs text-muted">
+                    Слова для проверки — через запятую, как в переводе (можно поправить)
+                    <input
+                      name={`terms:${m.id}`}
+                      className={inputCls}
+                      value={edits[m.id] ?? m.terms.join(", ")}
+                      onChange={(e) => setEdits((x) => ({ ...x, [m.id]: e.target.value }))}
+                      maxLength={600}
+                      autoComplete="off"
+                      data-testid="check-terms"
+                    />
+                  </label>
+                ) : null}
               </li>
             );
           })}

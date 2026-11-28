@@ -7,7 +7,7 @@ import { listPersonas } from "@/eval/sim/persona";
 import { REVIEW_PAIRS } from "@/lib/types";
 import { hashReviewToken, newReviewToken } from "@/app/admin/reviews/_lib/core";
 import { CRITERIA, TERMS_MIN, itemState } from "./core";
-import { MAX_ITEMS, fitsKind, materialTags, pickItems, setMaterials } from "./materials";
+import { MAX_ITEMS, editedFocusTerms, fitsKind, materialTags, pickItems, setMaterials } from "./materials";
 import { MemoryCheckStore } from "./repo";
 
 const DIR = path.join(process.cwd(), "app/admin/quality/checks/_lib");
@@ -72,6 +72,21 @@ describe("выбор материала", () => {
     const items = pickItems(all, ids, "terms");
     expect(items).toHaveLength(1);
     expect(items[0]!.focus_terms?.length).toBeGreaterThanOrEqual(TERMS_MIN);
+  });
+
+  it("#366: фокус-слова руками — только слова из перевода, без повторов; < 3 — текст не берём; подсказка сохраняется", () => {
+    const m = terms[0]!;
+    const words = [...new Set(m.seed.model_text.split(/[\s.,!?«»"()—:;]+/).filter((w) => w.length >= 2))].slice(0, 3);
+    expect(words).toHaveLength(3);
+    const raw = `${words.join(", ")}, ${words[0]}, слова-нет-в-переводе`;
+    expect(editedFocusTerms(raw, m).map((t) => t.term)).toEqual(words);
+    const items = pickItems(all, [m.id], "terms", new Map([[m.id, raw]]));
+    expect(items[0]!.focus_terms!.map((t) => t.term)).toEqual(words);
+    expect(pickItems(all, [m.id], "terms", new Map([[m.id, words.slice(0, 2).join(", ")]]))).toHaveLength(0);
+    const auto = m.focusTerms[0]!;
+    expect(editedFocusTerms(auto.term, m)).toEqual([auto]);
+    // для «текста» поле слов не используется
+    expect(pickItems(all, [m.id], "text", new Map([[m.id, ""]]))[0]!.focus_terms).toEqual(m.seed.focus_terms);
   });
 
   it(`не больше ${MAX_ITEMS} текстов`, () => {

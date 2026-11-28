@@ -1,7 +1,6 @@
 // #354 (docs/v2/QUALITY_LOOP.md §5.3, §6): quality-propose — находки → патч ТОЛЬКО в разрешённых файлах:
 //   prompts/translate.<язык>.md       — правила из отзывов носителей (раздел перед «title …»), строки глоссария и имён;
-//   content/packs/<пакет>/*            — термин глоссария пакета (kz: KZ_GLOSSARY; корейский глоссарий — docs/glossary.md,
-//                                        вне списка → только строка в промпте);
+//   content/packs/<пакет>/*            — термин глоссария пакета (kz: KZ_GLOSSARY, ko: KORYO_GLOSSARY — #381) + строка промпта;
 //   eval/kk-check.ts, eval/kr-check.ts — правило проверки «неверно → верно» (REVIEW_RULES_KK / REVIEW_RULES_KO);
 //   eval/golden/<пара>.jsonl           — правки носителя → золотой набор (формат eval/reviews/format.ts).
 // Код конвейера и маршруты моделей — только issue, не патч. Патч вне разрешённых файлов — отказ (PatchRefusedError):
@@ -61,6 +60,9 @@ export function changedPaths(z: string): string[] {
 export const PROMPT_RULES_HEADER = "Правила из отзывов носителей (quality-propose — каждое проверено eval «до / после»):";
 export const KZ_GLOSSARY_FILE = "content/packs/kz/glossary.ts";
 export const KZ_GLOSSARY_MARKER = "  // quality-propose: новые термины из отзывов носителей — над этой строкой";
+/** #381: корейский глоссарий — в пакете koryo (раньше docs/glossary.md, вне разрешённых файлов). Маркер — тот же. */
+export const KORYO_GLOSSARY_FILE = "content/packs/koryo/glossary.ts";
+export const KORYO_GLOSSARY_MARKER = KZ_GLOSSARY_MARKER;
 export const CHECK_FILE: Partial<Record<string, string>> = { kk: "eval/kk-check.ts", ko: "eval/kr-check.ts" };
 export const CHECK_MARKER = "  // quality-propose: новые правила — над этой строкой";
 
@@ -122,6 +124,23 @@ export function addKzTerm(ts: string, f: Pick<QualityFinding, "id" | "fix" | "su
   const meaning = oneLine(f.summary, 160);
   const line = `  { kk: ${JSON.stringify(kk)}, ru: [${JSON.stringify(ru)}], meaning: ${JSON.stringify(meaning)}, section: "${section}", unsure: true }, // отзыв носителя, находка ${f.id.slice(0, 8)}`;
   return { text: ts.replace(KZ_GLOSSARY_MARKER, `${line}\n${KZ_GLOSSARY_MARKER}`), added: true };
+}
+
+/**
+ * #381: термин в KORYO_GLOSSARY (перед маркером): русское слово → корейский эквивалент, «не: …» — как перевела модель
+ * (kr-check даст флажок glossary:variant). Такое русское слово уже есть в глоссарии — не добавляем (только строка промпта).
+ */
+export function addKoTerm(ts: string, f: Pick<QualityFinding, "id" | "fix" | "summary">): { text: string; added: boolean } {
+  const ko = oneLine(f.fix.right, 80);
+  const ru = lc(oneLine(f.fix.src, 80));
+  if (!ko || !ru || !/[가-힣]/.test(ko) || !ts.includes(KORYO_GLOSSARY_MARKER)) return { text: ts, added: false };
+  const known = ts.split("\n").some((l) => /^\s*\{ ru: \[/.test(l) && l.slice(0, l.indexOf("], ko:")).toLowerCase().includes(JSON.stringify(ru)));
+  if (known) return { text: ts, added: false };
+  const wrong = oneLine(f.fix.wrong, 80);
+  const avoid = wrong && wrong !== ko && /[가-힣]/.test(wrong) && !/[;]/.test(wrong) ? `; не: ${wrong}` : "";
+  const note = `${oneLine(f.summary, 160).replace(/;/g, ",")}${avoid}`;
+  const line = `  { ru: [${JSON.stringify(ru)}], ko: [${JSON.stringify(ko)}], note: ${JSON.stringify(note)}, section: "realia" }, // отзыв носителя, находка ${f.id.slice(0, 8)}`;
+  return { text: ts.replace(KORYO_GLOSSARY_MARKER, `${line}\n${KORYO_GLOSSARY_MARKER}`), added: true };
 }
 
 /** Правило проверки «неверно → верно» в REVIEW_RULES_KK / REVIEW_RULES_KO (перед маркером). */
@@ -215,13 +234,14 @@ export function planProposal(opts: { pair: string; findings: readonly QualityFin
       }
       // нет файла проверки для языка или нет пары «неверно → верно» — правилом в промпт
     }
-    if (f.component === "glossary" && to === "kk") {
-      const cur = get(KZ_GLOSSARY_FILE);
+    const glossaryFile = to === "kk" ? KZ_GLOSSARY_FILE : to === "ko" ? KORYO_GLOSSARY_FILE : null;
+    if (f.component === "glossary" && glossaryFile) {
+      const cur = get(glossaryFile);
       if (cur !== null) {
-        const r = addKzTerm(cur, f);
+        const r = to === "kk" ? addKzTerm(cur, f) : addKoTerm(cur, f);
         if (r.added) {
-          files[KZ_GLOSSARY_FILE] = r.text;
-          changes.push({ finding_id: f.id, component: f.component, file: KZ_GLOSSARY_FILE, what: `термин «${oneLine(f.fix.src, 60)}» → ${oneLine(f.fix.right, 60)}` });
+          files[glossaryFile] = r.text;
+          changes.push({ finding_id: f.id, component: f.component, file: glossaryFile, what: `термин «${oneLine(f.fix.src, 60)}» → ${oneLine(f.fix.right, 60)}` });
         }
       }
     }

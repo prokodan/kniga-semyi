@@ -9,13 +9,13 @@
 // иначе GEMINI_API_KEY → Gemini Flash (другая модель); иначе mock. Принудительно: KR_CHECK_PROVIDER=openai|gemini|mock.
 // Модели — из прода (KR_CHECK_ROUTES_FILE = JSON {step: providers[]} из ai_routes), иначе lib/ai/config.ts.
 // Один запрос к ИИ на запуск (все тексты одним пакетом), ответ кэшируется в KR_CHECK_CACHE_FILE.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { BLOCKS } from "@/content/questions/blocks";
 import { QUESTIONS } from "@/content/questions/bank";
 import { EvalStore } from "@/eval/store";
-import { backTranslate, checkItem, chooseBackMode, parseGlossary, renderKrReport, type KrFlag, type KrItem, type KrReport } from "@/eval/kr-check";
+import { backTranslate, checkItem, chooseBackMode, koryoGlossary, renderKrReport, type KrFlag, type KrItem, type KrReport } from "@/eval/kr-check";
 import { DEMO_STORIES } from "@/lib/book/pdf/demo";
 import { DEMO_KIOSK_STORY_SEEDS, DEMO_STAGE_RESERVE } from "@/fixtures/demo/family";
 import { createRouter } from "@/lib/ai/router";
@@ -74,7 +74,7 @@ function items(): KrItem[] {
 }
 
 async function main() {
-  const glossary = parseGlossary(readFileSync("docs/glossary.md", "utf8"));
+  const glossary = koryoGlossary();
   const all = items();
   const flags: KrFlag[] = all.flatMap((i) => checkItem(i, glossary));
   const mode = args["no-ai"] ? "mock" : chooseBackMode(process.env);

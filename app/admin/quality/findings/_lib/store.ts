@@ -8,6 +8,7 @@ import { flag } from "@/lib/flags";
 import { runDigest, type DigestDeps, type DigestResult } from "@/lib/quality/digest";
 import { MemoryDigestRepo, SupabaseDigestRepo, type DigestRepo } from "@/lib/quality/digest-repo";
 import type { FindingComponent } from "@/lib/quality/findings";
+import { qualityRepo } from "../../_lib/store";
 
 type G = { __digestMemory?: MemoryDigestRepo };
 
@@ -44,6 +45,8 @@ export async function digestNow(trigger: DigestDeps["trigger"], opts: { linkId?:
     linkId: opts.linkId,
     deadline: opts.deadline,
     dispatchPropose: canDispatch() ? (pair, component) => dispatchPropose(pair, component, "auto") : undefined,
+    // #364: проверенные карточки банка без открытых находок → архив (только полный разбор, не по одной ссылке)
+    bank: qualityRepo().repo,
     log: (l) => console.log(l),
   });
 }

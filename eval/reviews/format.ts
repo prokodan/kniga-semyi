@@ -1,7 +1,7 @@
 // #232: формат выгрузки отзывов носителей (eval/reviews/*.md), золотой набор (eval/golden/<пара>.jsonl),
 // набор глав прогона eval для ссылок (eval/reviews/sets/*.json). Чистые функции — скрипт выгрузки, eval и тесты.
 import { createHash } from "node:crypto";
-import { alignParagraphs, isRealEdit, labelSlug } from "@/app/admin/reviews/_lib/core";
+import { alignParagraphs, isRealEdit, labelSlug, paragraphs } from "@/app/admin/reviews/_lib/core";
 import type { Chapter } from "@/eval/sim/run";
 import { REVIEW_AXES, type ReviewAxis, type ReviewFeedback, type ReviewItem, type ReviewLink } from "@/lib/types";
 
@@ -43,10 +43,33 @@ export const AXIS_RU: Record<ReviewAxis, string> = {
   names: "имена и реалии",
 };
 
+/** #367: вердикт проверяющего по фокус-слову /review 2.0 (ключ — номер слова в focus_terms текста). */
+export interface ExportTermVerdict {
+  ok: boolean | null;
+  fix?: string | null;
+}
+
+/**
+ * Ссылка с текстами и отзывами. Поля /review 2.0 (#353, миграция 20261128200000) — необязательные: у старых ссылок #232
+ * (и до миграции) их нет, выгрузка — как раньше.
+ */
 export interface ExportLink {
-  link: ReviewLink;
-  items: ReviewItem[];
-  feedback: ReviewFeedback[];
+  link: ReviewLink & { kind?: "text" | "terms" | null; criteria?: ReviewAxis[] | null; ui_lang?: string | null; completed_at?: string | null };
+  items: (ReviewItem & { focus_terms?: { term: string; hint?: string }[] | null; item_ref?: string | null })[];
+  feedback: (ReviewFeedback & { terms?: Record<string, ExportTermVerdict> | null })[];
+}
+
+const UI_RU: Record<string, string> = { ko: "한국어 + русский", kk: "қазақша + русский", ru: "русский" };
+
+/** #367: строка «режим / интерфейс / критерии / готово» для ссылки 2.0; у старой ссылки — как раньше. */
+function linkLine(link: ExportLink["link"]): string {
+  const base = `- Ссылка: ${link.id.slice(0, 8)} · режим ${link.mode === "texts" ? "тексты" : "вопросы"} · набор \`${link.items_set}\` · создана ${link.created_at.slice(0, 10)}`;
+  if (!link.kind) return base;
+  const parts = [`/review 2.0: ${link.kind === "terms" ? "слова" : "текст"}`];
+  if (link.ui_lang) parts.push(`интерфейс ${UI_RU[link.ui_lang] ?? link.ui_lang}`);
+  if (link.criteria?.length) parts.push(`критерии: ${link.criteria.map((c) => AXIS_RU[c] ?? c).join(", ")}`);
+  parts.push(link.completed_at ? `✅ готово ${link.completed_at.slice(0, 10)}` : "⏳ не завершена");
+  return `${base}\n- ${parts.join(" · ")}`;
 }
 
 /** eval/reviews/<дата создания ссылки>-<пара>-<инициалы>.md; одинаковые — с началом id ссылки. */
@@ -105,7 +128,7 @@ export function renderReviewMarkdown({ link, items, feedback }: ExportLink): str
   const out: string[] = [
     `# Отзывы носителя · ${link.pair} · ${link.reviewer_label}`,
     "",
-    `- Ссылка: ${link.id.slice(0, 8)} · режим ${link.mode === "texts" ? "тексты" : "вопросы"} · набор \`${link.items_set}\` · создана ${link.created_at.slice(0, 10)}`,
+    linkLine(link),
     `- Проверено: ${reviewed.length} из ${items.length}. Все тексты вымышленные (eval-персонажи, демо, вопросы банка).`,
     "- Правки абзацев — в золотом наборе `eval/golden/" + link.pair + ".jsonl` (слияние этого PR = правки приняты).",
     "",
@@ -122,9 +145,16 @@ export function renderReviewMarkdown({ link, items, feedback }: ExportLink): str
     const whole = fb.find((f) => f.paragraph < 0);
     out.push(`## ${item.position + 1}. ${item.title ?? (item.kind === "question" ? "Вопрос" : "Глава")} · ${item.persona}`, "");
     out.push(`- Версия промпта: ${item.prompt_version ?? "—"}`);
+    if (item.item_ref) out.push(`- Банк: \`quality_items.${item.item_ref.slice(0, 8)}\``);
     out.push(`- Оценки: ${whole ? ratingsLine(whole.ratings) : "—"}${whole?.skipped ? " · ⏭ пропущено («не знаю»)" : ""}`);
     if (whole?.comment) out.push(`- Комментарий к тексту: ${cell(whole.comment)}`);
     out.push("");
+    const verdicts = termRows(item, whole);
+    if (verdicts.length) {
+      out.push("### Слова", "", "| Слово | Что значит | Вердикт | Как правильно |", "| --- | --- | --- | --- |");
+      for (const v of verdicts) out.push(`| ${cell(v.term)} | ${cell(v.hint ?? "")} | ${v.ok === true ? "✓ верно" : v.ok === false ? "✗ неверно" : "—"} | ${cell(v.fix ?? "")} |`);
+      out.push("");
+    }
     const paras = alignParagraphs(item.source_text, item.model_text);
     const pfb = fb.filter((f) => f.paragraph >= 0).sort((x, y) => x.paragraph - y.paragraph);
     for (const f of pfb) {
@@ -145,6 +175,80 @@ export function renderReviewMarkdown({ link, items, feedback }: ExportLink): str
   return out.join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
+/** Фокус-слова текста с вердиктами (только отвеченные). */
+function termRows(item: ExportLink["items"][number], whole: ExportLink["feedback"][number] | undefined): { term: string; hint?: string; ok: boolean | null; fix: string | null }[] {
+  const terms = item.focus_terms ?? [];
+  const map = whole?.terms ?? {};
+  return terms
+    .map((t, i) => ({ term: t.term, hint: t.hint, ok: map[String(i)]?.ok ?? null, fix: map[String(i)]?.fix?.trim() || null }))
+    .filter((v) => typeof v.ok === "boolean");
+}
+
+// ---------------- вердикты по словам (#367) ----------------
+
+export interface TermEntry {
+  /** sha256(пара + перевод модели + слово)[:16] — одна строка на слово текста; новый вердикт заменяет старый */
+  key: string;
+  pair: string;
+  persona: string;
+  title: string | null;
+  /** quality_items.id — карточка банка (Q1), если текст оттуда */
+  item_ref: string | null;
+  term: string;
+  hint: string | null;
+  ok: boolean;
+  /** «Как правильно» — при «неверно» */
+  fix: string | null;
+  /** Абзац перевода, где стоит слово (контекст для разбора) */
+  context: string;
+  reviewer: string;
+  reviewed_at: string;
+}
+
+/** «верно / неверно → как правильно» по фокус-словам ссылки → строки eval/golden/<пара>.terms.jsonl. */
+export function termsFromLink({ link, items, feedback }: ExportLink): TermEntry[] {
+  const out: TermEntry[] = [];
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const f of feedback) {
+    if (f.paragraph >= 0 || f.skipped) continue;
+    const item = byId.get(f.item_id);
+    if (!item) continue;
+    for (const v of termRows(item, f)) {
+      const context = paragraphs(item.model_text).find((p) => p.includes(v.term)) ?? "";
+      out.push({
+        key: createHash("sha256").update(`${link.pair}\n${item.model_text}\n${v.term}`).digest("hex").slice(0, 16),
+        pair: link.pair,
+        persona: item.persona,
+        title: item.title,
+        item_ref: item.item_ref ?? null,
+        term: v.term,
+        hint: v.hint ?? null,
+        ok: v.ok === true,
+        fix: v.ok === false ? v.fix : null,
+        context,
+        reviewer: link.reviewer_label,
+        reviewed_at: f.updated_at,
+      });
+    }
+  }
+  return out;
+}
+
+export function parseTerms(jsonl: string): TermEntry[] {
+  return jsonl
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as TermEntry);
+}
+
+/** Как mergeGolden: по key, более поздний вердикт побеждает. */
+export function mergeTerms(existing: TermEntry[], incoming: TermEntry[]): TermEntry[] {
+  return mergeGolden(existing as unknown as GoldenEntry[], incoming as unknown as GoldenEntry[]) as unknown as TermEntry[];
+}
+
+export const renderTerms = (entries: TermEntry[]) => entries.map((e) => JSON.stringify(e)).join("\n") + (entries.length ? "\n" : "");
+
 // ---------------- золотой набор ----------------
 
 export interface GoldenEntry {
@@ -164,6 +268,8 @@ export interface GoldenEntry {
   reviewer: string;
   reviewed_at: string;
   comment?: string;
+  /** #367: quality_items.id — карточка банка (Q1), если текст оттуда */
+  item_ref?: string;
 }
 
 export function goldenKey(pair: string, source: string, model: string): string {
@@ -193,6 +299,7 @@ export function goldenFromLink({ link, items, feedback }: ExportLink): GoldenEnt
       reviewer: link.reviewer_label,
       reviewed_at: f.updated_at,
       ...(f.comment ? { comment: f.comment } : {}),
+      ...(item.item_ref ? { item_ref: item.item_ref } : {}),
     });
   }
   return out;

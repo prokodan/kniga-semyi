@@ -17,6 +17,10 @@ import {
   renderGolden,
   renderReviewMarkdown,
   reviewFileName,
+  termsFromLink,
+  mergeTerms,
+  parseTerms,
+  renderTerms,
   wordDiff,
   type GoldenEntry,
 } from "./format";
@@ -61,6 +65,36 @@ const FEEDBACK = [
   fb({ item_id: "i1", paragraph: 0, edited_text: "1937년에 우리는 실려 갔다." }), // без изменений
   fb({ item_id: "i1", paragraph: -1, ratings: { meaning: 5, respect: 3 }, comment: "в целом хорошо" }),
 ];
+
+describe("#367: поля /review 2.0 — режим, интерфейс, критерии, готово, слова, item_ref", () => {
+  const link2 = { ...LINK, kind: "terms" as const, criteria: ["meaning" as const, "natural" as const], ui_lang: "ko", completed_at: "2026-11-28T09:00:00Z" };
+  const item2 = { ...ITEM, item_ref: "q1234567-aaaa", focus_terms: [{ term: "1937년", hint: "дата" }, { term: "어머님", hint: "мама" }, { term: "우셨다" }] };
+  const fb2 = [fb({ item_id: "i1", paragraph: -1, updated_at: "2026-11-28T09:00:00Z" })].map((f) => ({ ...f, terms: { "0": { ok: true }, "1": { ok: false, fix: "어머니" }, "2": { ok: null } } }));
+
+  it("markdown: строка 2.0, банк, таблица слов (только отвеченные)", () => {
+    const md = renderReviewMarkdown({ link: link2, items: [item2], feedback: fb2 });
+    expect(md).toContain("/review 2.0: слова · интерфейс 한국어 + русский · критерии: смысл, естественно · ✅ готово 2026-11-28");
+    expect(md).toContain("- Банк: `quality_items.q1234567`");
+    expect(md).toContain("| 어머님 | мама | ✗ неверно | 어머니 |");
+    expect(md).toContain("| 1937년 | дата | ✓ верно |  |");
+    expect(md).not.toContain("| 우셨다 |");
+    // старая ссылка #232 — без строки 2.0
+    expect(renderReviewMarkdown({ link: LINK, items: [ITEM], feedback: FEEDBACK })).not.toContain("/review 2.0");
+  });
+
+  it("вердикты → eval/golden/<пара>.terms.jsonl: item_ref, контекст абзаца, «как правильно» только у неверных; повтор — по key", () => {
+    const t = termsFromLink({ link: link2, items: [item2], feedback: fb2 });
+    expect(t).toHaveLength(2);
+    expect(t[1]).toMatchObject({ pair: "ru-ko", item_ref: "q1234567-aaaa", term: "어머님", ok: false, fix: "어머니", context: "어머님이 우셨다.", reviewer: "А. К." });
+    expect(t[0]).toMatchObject({ term: "1937년", ok: true, fix: null });
+    const later = termsFromLink({ link: link2, items: [item2], feedback: fb2.map((f) => ({ ...f, updated_at: "2026-11-29T00:00:00Z", terms: { "1": { ok: true } } })) });
+    const merged = mergeTerms(parseTerms(renderTerms(t)), later);
+    expect(merged).toHaveLength(2);
+    expect(merged[1]).toMatchObject({ term: "어머님", ok: true });
+    // пропущенный текст — без вердиктов
+    expect(termsFromLink({ link: link2, items: [item2], feedback: fb2.map((f) => ({ ...f, skipped: true })) })).toEqual([]);
+  });
+});
 
 describe("выгрузка", () => {
   it("имя файла: дата ссылки, пара, инициалы; повтор — с id", () => {

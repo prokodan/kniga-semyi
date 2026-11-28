@@ -102,13 +102,15 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
     const text = run?.kind === "text" ? texts.get(run.ref_id) : undefined;
     const persona = personas.get(run?.kind === "persona" ? run.ref_id : (text?.persona_id ?? "")) ?? "банк";
     const focus = asFocus(r.focus_terms, r.out_text, to);
+    // #366: у текста банка заголовок — его event (старые прогоны ru → kk писали в title корейский title_ko)
+    const title = text?.event || r.title || null;
     const tags = text?.nuance_tags?.length ? text.nuance_tags : nuanceTags(r.src_text);
     return {
       id: `quality:${r.id}`,
       pair,
       origin: "quality",
       originLabel: run?.kind === "persona" ? "банк · прогон личности" : "банк · текст",
-      title: r.title || text?.event || null,
+      title,
       persona,
       tags: [...tags, `персонаж: ${persona}`],
       focusTerms: focus,
@@ -117,7 +119,7 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
         kind: "chapter",
         source_lang: from,
         target_lang: to,
-        title: r.title || text?.event || null,
+        title,
         source_text: r.src_text,
         model_text: r.out_text,
         prompt_version: run?.commit_sha ? `quality ${run.commit_sha.slice(0, 7)}` : "quality",
@@ -144,9 +146,11 @@ export async function createCheckLink(input: {
   reviewer: string;
   days: number;
   ids: string[];
+  /** #366: фокус-слова, поправленные руками (id материала → «слово, слово, …») */
+  terms?: ReadonlyMap<string, string>;
 }): Promise<{ token: string; link: CheckLink; items: number }> {
   const { materials, source } = await loadMaterials(input.pair);
-  const items = pickItems(materials, input.ids, input.kind);
+  const items = pickItems(materials, input.ids, input.kind, input.terms);
   if (!items.length) {
     throw new CheckLinkError(input.kind === "terms" ? "Отметьте хотя бы один текст, где есть 3 и больше выделенных слов." : "Отметьте хотя бы один текст.");
   }

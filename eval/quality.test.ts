@@ -19,8 +19,7 @@ import {
   VOICE_KK_SKIPPED,
   VOICE_TARGET,
 } from "./quality";
-import { readFileSync } from "node:fs";
-import { parseGlossary } from "./kr-check";
+import { koryoGlossary } from "./kr-check";
 import { deriveEvalSteps, evalFlash, evalRoute } from "./store";
 import { loadPersona } from "./sim/persona";
 import { runSimulation } from "./sim/run";
@@ -111,7 +110,7 @@ describe("evaluateRun", () => {
   });
 
   it("#103: правила корейского без ИИ — скобки, глоссарий, стиль — в метриках, отчёте и «до / после»", async () => {
-    const glossary = parseGlossary(readFileSync("docs/glossary.md", "utf8"));
+    const glossary = koryoGlossary();
     const bad = "우리는 아파디 우리(아버지의 집)에서 살았다. 손주들아, 들어 봐요.";
     const router = fakeRouter({ translate: () => ({ text_ko: bad, title_ko: "집", quote_ko: "" }) });
     const { inst, sim } = await simulate(router);
@@ -137,7 +136,7 @@ describe("evaluateRun", () => {
   });
 
   it("#157: кириллица в корейском — своя строка «KR без ИИ», а не «прочее»", () => {
-    const glossary = parseGlossary(readFileSync("docs/glossary.md", "utf8"));
+    const glossary = koryoGlossary();
     expect(krRuleKind("cyrillic")).toBe("cyrillic");
     const r = checkKrRules([{ id: "c1", title: "Аппади", text_ru: "Отец, Пётр Санхович, был строгим.", text_ko: "아버지 Пётр Санхович는 엄격하셨다." }], glossary);
     expect(r.cyrillic).toBe(1);
@@ -145,7 +144,7 @@ describe("evaluateRun", () => {
   });
 
   it("#157: строка «KR без ИИ: кириллица в корейском» в «до / после»", async () => {
-    const glossary = parseGlossary(readFileSync("docs/glossary.md", "utf8"));
+    const glossary = koryoGlossary();
     const router = fakeRouter({ translate: () => ({ text_ko: "우리 아버지 Пётр는 엄격하셨다.", title_ko: "아버지", quote_ko: "" }) });
     const { inst, sim } = await simulate(router);
     const m = await evaluateRun({ sim, ai: inst.ai, models: inst.models, mock: true, glossary });
@@ -211,7 +210,7 @@ describe("#288 #198 #282: голос kk, глоссарий судьи KR, ба�
   });
 
   it("#198: флажок «аппади → 아버지» снят и посчитан; год — остаётся", async () => {
-    const glossary = parseGlossary(readFileSync("docs/glossary.md", "utf8"));
+    const glossary = koryoGlossary();
     const router = fakeRouter({
       back_translate: (i) => ({
         chapters: i.chapters.map((c) => ({

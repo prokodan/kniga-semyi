@@ -15,7 +15,7 @@ import { runSimulation } from "@/eval/sim/run";
 import { reviewSetItems, type ReviewSetFile } from "@/eval/reviews/format";
 import { goldenCheckDetailed } from "@/eval/reviews/golden-check";
 import { EvalStore } from "@/eval/store";
-import { chooseBackMode, parseGlossary } from "@/eval/kr-check";
+import { chooseBackMode, koryoGlossary } from "@/eval/kr-check";
 import { evaluateRun, instrument, QUALITY_CALLS, renderEvalReport, renderPrComment, summarize, type EvalSummary, type RunMetrics } from "@/eval/quality";
 import { promptPath } from "@/lib/ai/prompts";
 import { createRouter } from "@/lib/ai/router";
@@ -138,8 +138,8 @@ async function main() {
   console.log(`Режим ИИ: ${mode}${real ? `, до ${maxCalls} запросов на прогон, ${runsCount} прогонов` : " (бесплатно, оценка не показательна)"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
-  // Правила корейского без ИИ (#103): скобки, глоссарий, стиль. Нет файла — метрики «—».
-  const glossary = existsSync("docs/glossary.md") ? parseGlossary(readFileSync("docs/glossary.md", "utf8")) : undefined;
+  // Правила корейского без ИИ (#103): скобки, глоссарий (content/packs/koryo/glossary.ts, #381), стиль.
+  const glossary = koryoGlossary();
 
   const runs: RunMetrics[] = [];
   const reviewItems: ReviewSetFile["items"] = [];
