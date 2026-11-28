@@ -20,7 +20,7 @@ import { getAiMode } from "@/lib/env";
 import { digestDailyUsd, runDigest } from "@/lib/quality/digest";
 import { SupabaseDigestRepo } from "@/lib/quality/digest-repo";
 import { SupabaseQualityRepo } from "@/lib/quality/repo";
-import { COMPONENT_RU, isFindingComponent, type QualityFinding } from "@/lib/quality/findings";
+import { COMPONENT_RU, isFindingComponent, stuckFindingIds, type QualityFinding, type QualityProposal } from "@/lib/quality/findings";
 import { PatchRefusedError, assertAllowedPatch, branchName, changedPaths, planProposal, proposalBody } from "@/lib/quality/propose";
 import { SELFTEST_SAMPLES } from "@/lib/quality/selftest";
 import { PAIR_RU, isQualityPair, type QualityPair } from "@/lib/quality/types";
@@ -144,6 +144,26 @@ async function selftestLink(db: SupabaseClient, pair: "ru-kk" | "ru-ko"): Promis
   return linkId;
 }
 
+/**
+ * #397: находки «proposed» отклонённых (или пропавших) предложений — обратно в новые. Иначе PR quality/*, закрытый в GitHub
+ * руками, навсегда держит находки: новые отзывы с той же ошибкой сливаются в них, а предложить их снова нельзя.
+ */
+async function healStuck(db: SupabaseClient, repo: SupabaseDigestRepo, pair: QualityPair): Promise<void> {
+  const proposed = await repo.findings({ pair, statuses: ["proposed"] });
+  if (!proposed.length) return;
+  const ids = [...new Set(proposed.map((f) => f.proposal_id).filter((x): x is string => Boolean(x)))];
+  const known: { id: string; status: QualityProposal["status"] }[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from("quality_proposals").select("id, status").in("id", ids.slice(i, i + 100));
+    if (error) throw new Error(`quality_proposals: ${error.message}`);
+    known.push(...((data ?? []) as typeof known));
+  }
+  const stuck = stuckFindingIds(proposed, known);
+  if (!stuck.length) return;
+  await repo.setFindingStatus(stuck, "new", null);
+  log(`Находок отклонённых предложений — снова в новые: **${stuck.length}** (#397)`);
+}
+
 async function propose(repo: SupabaseDigestRepo, pair: QualityPair, opts: { ids?: string[]; component?: string; selftest?: boolean }) {
   let findings = await repo.findings({ pair, statuses: ["new"], ...(opts.ids?.length ? { ids: opts.ids } : {}) });
   if (opts.component && isFindingComponent(opts.component)) findings = findings.filter((f) => f.component === opts.component);
@@ -239,6 +259,7 @@ async function main() {
   const repo = new SupabaseDigestRepo(db);
   log(`### quality-propose: ${ACTION} · ${PAIR_RU[pair]} (staging)`);
   log("");
+  if (ACTION !== "digest") await healStuck(db, repo, pair);
 
   if (ACTION === "digest" || ACTION === "selftest") {
     let linkId: string | undefined;
