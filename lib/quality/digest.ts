@@ -7,7 +7,9 @@
 // функции 60 с. Только вымышленные тексты (ссылки строятся из банка / eval / демо) и только где включён quality_loop.
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import type { AiOutput } from "@/lib/ai/types";
+import { autoArchive } from "./archive";
 import type { DigestRepo } from "./digest-repo";
+import type { QualityRepo } from "./repo";
 import {
   AUTO_PROPOSE_MIN,
   analyzeInput,
@@ -47,6 +49,11 @@ export interface DigestDeps {
   dispatchPropose?: (pair: string, component: FindingComponent) => Promise<void>;
   autoMin?: number;
   log?: (line: string) => void;
+  /**
+   * #364: банк проверок — после полного разбора (ok / idle, без linkId) проверенные карточки без открытых находок →
+   * архив. Не передан — без автоархива.
+   */
+  bank?: Pick<QualityRepo, "personas" | "texts" | "counters" | "setStatus" | "reviewItemCards">;
 }
 
 export interface DigestResult {
@@ -59,6 +66,8 @@ export interface DigestResult {
   calls: number;
   costUsd: number;
   proposed: { pair: string; component: string; count: number }[];
+  /** #364: сколько карточек банка ушло в архив после разбора */
+  archived: { personas: number; texts: number };
   errors: string[];
 }
 
@@ -69,7 +78,7 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
   const now = deps.now ?? (() => new Date());
   const log = deps.log ?? (() => undefined);
   const daily = deps.dailyUsd ?? digestDailyUsd();
-  const res: DigestResult = { status: "ok", digestId: null, itemsSeen: 0, itemsAnalyzed: 0, findingsNew: 0, findingsMerged: 0, calls: 0, costUsd: 0, proposed: [], errors: [] };
+  const res: DigestResult = { status: "ok", digestId: null, itemsSeen: 0, itemsAnalyzed: 0, findingsNew: 0, findingsMerged: 0, calls: 0, costUsd: 0, proposed: [], archived: { personas: 0, texts: 0 }, errors: [] };
 
   const digest = await repo.startDigest(deps.trigger);
   if (!digest) return { ...res, status: "busy" };
@@ -97,6 +106,7 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
     await repo.markSeen(quiet);
     if (!units.length) {
       res.status = "idle";
+      await archiveBank(deps, res, log);
       return res;
     }
 
@@ -164,6 +174,7 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
         }
       }
     }
+    await archiveBank(deps, res, log);
     return res;
   } catch (e) {
     res.status = "error";
@@ -184,5 +195,16 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
         error: res.errors.join("; ").slice(0, 1000) || null,
       })
       .catch(() => undefined);
+  }
+}
+
+/** #364: автоархив — только когда разобрано всё (ok / idle) и не одна ссылка: иначе не все отзывы карточки учтены. */
+async function archiveBank(deps: DigestDeps, res: DigestResult, log: (l: string) => void): Promise<void> {
+  if (!deps.bank || deps.linkId || (res.status !== "ok" && res.status !== "idle")) return;
+  try {
+    res.archived = await autoArchive(deps.bank, (pair) => deps.repo.findings({ pair, statuses: ["new", "proposed"] }));
+    if (res.archived.personas + res.archived.texts) log(`[quality-digest] в архив: личностей ${res.archived.personas}, текстов ${res.archived.texts}`);
+  } catch (e) {
+    res.errors.push(`автоархив: ${errText(e)}`);
   }
 }

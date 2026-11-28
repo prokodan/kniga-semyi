@@ -106,7 +106,8 @@ export async function runText(text: QualityText, pair: QualityPair, ai: Pick<AiR
     return {
       status: "ok",
       error: null,
-      items: [{ position: 0, title: out.title_ko || text.event, src_text: text.text_src, out_text: out.text_ko, lang_from: from, lang_to: to, step: "translate", focus_terms: focus }],
+      // #366: заголовок текста банка — его event (на языке оригинала): title_ko у ru → kk бывал корейским
+      items: [{ position: 0, title: text.event || out.title_ko || null, src_text: text.text_src, out_text: out.text_ko, lang_from: from, lang_to: to, step: "translate", focus_terms: focus }],
     };
   } catch (e) {
     if (e instanceof QualityBudgetError) return { status: "budget", items: [], error: e.message };

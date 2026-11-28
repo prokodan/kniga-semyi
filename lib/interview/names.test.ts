@@ -1,11 +1,10 @@
 // Пункт 5: подсказки имён и мест, поиск неуверенного распознавания, разбор ответа на переспрос.
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseGlossary } from "@/eval/kr-check";
+import { koryoGlossary } from "@/eval/kr-check";
 import { applyName, findUncertain, GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES, isCommonWord, nameHints, reconcileNames, resolveName } from "./names";
 
-describe("подсказки из docs/glossary.md", () => {
-  const g = parseGlossary(readFileSync("docs/glossary.md", "utf8"));
+describe("подсказки из глоссария content/packs/koryo/glossary.ts", () => {
+  const g = koryoGlossary();
   const stem = (v: string) => v.replace(/\*$/, "").toLowerCase();
   it("каждый топоним словаря есть в GLOSSARY_PLACES (по основе)", () => {
     for (const e of g.filter((x) => x.section === "place"))

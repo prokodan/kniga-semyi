@@ -33,8 +33,11 @@ export async function createCheckAction(_prev: CreateCheckState, fd: FormData): 
   if (!isCheckKind(kind)) return { kind: "err", message: "Выберите, что проверять." };
   if (!isUiLang(ui)) return { kind: "err", message: "Выберите язык интерфейса проверяющего." };
   const ids = fd.getAll("item").filter((v): v is string => typeof v === "string" && v.length < 120);
+  // #366: свои фокус-слова для «слов» — поле terms:<id> (только у отмеченных; сверяются с переводом на сервере)
+  const terms = new Map<string, string>();
+  if (kind === "terms") for (const id of ids) if (fd.has(`terms:${id}`)) terms.set(id, str(fd, `terms:${id}`).slice(0, 600));
   try {
-    const r = await createCheckLink({ pair, kind, uiLang: ui, reviewer: str(fd, "reviewer"), days: Number(str(fd, "days") || 14), ids });
+    const r = await createCheckLink({ pair, kind, uiLang: ui, reviewer: str(fd, "reviewer"), days: Number(str(fd, "days") || 14), ids, terms });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     const url = `${origin}/review/${r.token}`;
     revalidatePath(PATH);

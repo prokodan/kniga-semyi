@@ -140,8 +140,12 @@ function ProposalCard({
                 Причина отклонения (уйдёт комментарием в PR и в историю)
                 <textarea name="reason" required minLength={3} maxLength={500} rows={2} className={inputCls} data-testid="reject-reason" />
               </label>
-              <button type="submit" className={btnGhostCls} data-testid="reject">
-                Отклонить
+              <p className="text-sm text-ink-soft">Отклонить — и что делать с находками:</p>
+              <button type="submit" name="findings" value="dismiss" className={btnGhostCls} data-testid="reject-dismiss">
+                Находки неверные → скрыть
+              </button>
+              <button type="submit" name="findings" value="reopen" className={btnGhostCls} data-testid="reject-reopen">
+                Правка неудачная → вернуть находки в новые
               </button>
             </form>
           </div>

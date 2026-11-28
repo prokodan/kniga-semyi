@@ -4,7 +4,7 @@ import "server-only";
 // (fine-grained: этот репозиторий, Pull requests + Contents — read and write). Читать PR и проверки можно и GITHUB_TOKEN
 // сайта, и без токена (репозиторий публичный).
 import { getDbOrNull } from "@/lib/db";
-import type { FindingComponent, FindingSeverity, QualityProposal } from "@/lib/quality/findings";
+import { rejectedFindingsPatch, type FindingComponent, type FindingSeverity, type QualityProposal, type RejectFindings } from "@/lib/quality/findings";
 import type { CheckState, PrState } from "@/lib/quality/proposal-eval";
 
 const REPO = process.env.GITHUB_REPO ?? "prokodan/kniga-semyi";
@@ -22,7 +22,7 @@ export interface FindingBrief {
   feedback_ids: string[];
 }
 
-type G = { __proposalsMemory?: QualityProposal[] };
+type G = { __proposalsMemory?: QualityProposal[]; __findingsMemory?: { id: string; status: string; proposal_id: string | null }[] };
 
 /** Предложения (новые сверху) и их находки. Без базы — память (локально; пусто, пока сами не положите). */
 export async function loadProposals(opts: { pair?: string; statuses?: string[]; limit?: number } = {}): Promise<{
@@ -72,6 +72,29 @@ export async function updateProposal(id: string, patch: Partial<Pick<QualityProp
   }
   const { error } = await db.from("quality_proposals").update(patch).eq("id", id);
   if (error) throw new Error(`quality_proposals: ${error.message}`);
+}
+
+/**
+ * #388: находки отклонённого предложения → скрыть (dismissed) или вернуть в новые (new, proposal_id = null).
+ * Трогаем только находки, что ещё привязаны к этому предложению (уже ушедшие в новое — не трогаем). Возвращает, сколько.
+ */
+export async function releaseFindings(proposal: Pick<QualityProposal, "id" | "findings">, choice: RejectFindings): Promise<number> {
+  const ids = proposal.findings ?? [];
+  if (!ids.length) return 0;
+  const patch = rejectedFindingsPatch(choice);
+  const db = getDbOrNull();
+  if (!db) {
+    let n = 0;
+    for (const f of (globalThis as G).__findingsMemory ?? [])
+      if (ids.includes(f.id) && f.proposal_id === proposal.id) {
+        Object.assign(f, patch);
+        n++;
+      }
+    return n;
+  }
+  const { data, error } = await db.from("quality_findings").update(patch).in("id", ids).eq("proposal_id", proposal.id).select("id");
+  if (error) throw new Error(`quality_findings: ${error.message}`);
+  return (data ?? []).length;
 }
 
 /** Сколько отзывов за находками предложения (уникальные отзывы; у находки без списка — её count). */

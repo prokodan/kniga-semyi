@@ -31,6 +31,17 @@ export const SEVERITY_RU: Record<FindingSeverity, string> = { minor: "мелоч
 export const severityRank = (s: FindingSeverity) => SEVERITIES.indexOf(s);
 
 export type FindingStatus = "new" | "proposed" | "dismissed";
+/**
+ * #388 (решение Данила 28.11): «Отклонить» во вкладке «Изменения» — две кнопки, что делать с находками предложения:
+ * «Находки неверные → скрыть» (dismissed) или «Правка неудачная → вернуть в новые» (new, без ссылки на предложение —
+ * во вкладке «Находки» их снова можно предложить).
+ */
+export type RejectFindings = "dismiss" | "reopen";
+export const isRejectFindings = (v: unknown): v is RejectFindings => v === "dismiss" || v === "reopen";
+export function rejectedFindingsPatch(choice: RejectFindings): { status: FindingStatus; proposal_id?: null } {
+  return choice === "dismiss" ? { status: "dismissed" } : { status: "new", proposal_id: null };
+}
+
 export type ProposalStatus = "draft" | "eval" | "ready" | "approved" | "rejected";
 export const PROPOSAL_RU: Record<ProposalStatus, string> = {
   draft: "строится",

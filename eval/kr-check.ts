@@ -1,5 +1,5 @@
 // Проверка корейского (V2): демо-главы книги и банк вопросов.
-//   1) правила без ИИ — глоссарий docs/glossary.md (корё мар, реалии, топонимы, фамилии, «не:» варианты), годы,
+//   1) правила без ИИ — глоссарий content/packs/koryo/glossary.ts (корё мар, реалии, топонимы, фамилии, «не:» варианты), годы,
 //      пояснения в скобках, которых нет в оригинале,
 //      стиль речи (한다체 в повествовании, 해라체 к внукам, 해요체 + почтительное -시- в вопросах), кириллица, цитата;
 //   2) обратный перевод KR→RU ДРУГИМ провайдером, чем переводил (translate идёт на Gemini → проверяет OpenAI;
@@ -7,9 +7,10 @@
 // Итог: короткий список флажков по 1–2 самым сомнительным демо-главам — для человека; остальное — в отчёте.
 // Запуск: npx tsx scripts/kr-check.ts (без ключей — только правила и mock, бесплатно).
 import type { AiRouter } from "@/lib/ai/router";
+import { KORYO_GLOSSARY, type KoryoTerm } from "@/content/packs/koryo/glossary";
 import { sameEntity } from "@/lib/pipeline/entities";
 
-export type GlossarySection = "koryo" | "realia" | "place" | "surname";
+export type GlossarySection = KoryoTerm["section"];
 
 export interface GlossaryEntry {
   section: GlossarySection;
@@ -62,7 +63,34 @@ const splitVariants = (cell: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-/** Таблицы docs/glossary.md → записи. Строки без русского или корейского пропускаются. */
+/** Запись глоссария из полей (общая для KORYO_GLOSSARY и старого формата таблиц). */
+function glossaryEntry(section: GlossarySection, ru: string[], koRaw: string[], note: string, confirmed: boolean): GlossaryEntry | null {
+  const ko = koRaw.map((v) => v.replace(/\(.*?\)/g, "").trim()).filter(Boolean);
+  if (!ru.length || !ko.length) return null;
+  const avoid = /не:\s*([^;]+)/.exec(note)?.[1];
+  const glosses = [...koRaw, note].flatMap((t) => [...t.matchAll(/[가-힣]+\([^)]+\)/g)].map((m) => m[0]));
+  return {
+    section,
+    ru,
+    ko,
+    note,
+    confirmed,
+    avoid: avoid ? splitVariants(avoid).filter((v) => /[가-힣]/.test(v)) : [],
+    glosses,
+  };
+}
+
+/**
+ * #381: корейский глоссарий — content/packs/koryo/glossary.ts (KORYO_GLOSSARY, как KZ_GLOSSARY у kz); раньше —
+ * таблицы docs/glossary.md. Записи те же, что давал parseGlossary по старому файлу (тест eval/kr-check.test.ts).
+ */
+export function koryoGlossary(terms: readonly KoryoTerm[] = KORYO_GLOSSARY): GlossaryEntry[] {
+  return terms
+    .map((t) => glossaryEntry(t.section, t.ru.map((s) => s.trim()).filter(Boolean), t.ko.map((s) => s.trim()).filter(Boolean), t.note ?? "", t.confirmed === true))
+    .filter((e): e is GlossaryEntry => e !== null);
+}
+
+/** Таблицы markdown старого формата docs/glossary.md → записи. Строки без русского или корейского пропускаются. */
 export function parseGlossary(md: string): GlossaryEntry[] {
   const out: GlossaryEntry[] = [];
   let section: GlossarySection | null = null;
@@ -78,22 +106,8 @@ export function parseGlossary(md: string): GlossaryEntry[] {
       .slice(1, -1)
       .map((c) => c.trim());
     if (cells.length < 2 || cells[0] === "RU" || /^-+$/.test(cells[0]!)) continue;
-    const ru = splitVariants(cells[0]!);
-    const koRaw = splitVariants(cells[1]!);
-    const ko = koRaw.map((v) => v.replace(/\(.*?\)/g, "").trim()).filter(Boolean);
-    if (!ru.length || !ko.length) continue;
-    const note = cells[2] ?? "";
-    const avoid = /не:\s*([^;]+)/.exec(note)?.[1];
-    const glosses = [...koRaw, note].flatMap((t) => [...t.matchAll(/[가-힣]+\([^)]+\)/g)].map((m) => m[0]));
-    out.push({
-      section,
-      ru,
-      ko,
-      note,
-      confirmed: (cells[3] ?? "").includes("✓"),
-      avoid: avoid ? splitVariants(avoid).filter((v) => /[가-힣]/.test(v)) : [],
-      glosses,
-    });
+    const e = glossaryEntry(section, splitVariants(cells[0]!), splitVariants(cells[1]!), cells[2] ?? "", (cells[3] ?? "").includes("✓"));
+    if (e) out.push(e);
   }
   return out;
 }
@@ -469,7 +483,7 @@ const SUBSTITUTION = /корё|стандартн|литературн|заме�
 
 /**
  * #198: слово корё мар (или реалия) передано ровно эквивалентом глоссария (аппади → 아버지, кукси → 국수) — это решение
- * команды (`docs/glossary.md`, `prompts/translate.ko.md`), а не ошибка перевода. Такой флажок обратного перевода снимаем.
+ * команды (`content/packs/koryo/glossary.ts`, `prompts/translate.ko.md`), а не ошибка перевода. Такой флажок обратного перевода снимаем.
  * Флажок остаётся, если в корейском вариант из «не:» (아버님), эквивалента нет или флажок не о замене слова.
  */
 export function glossaryEquivalent(
@@ -627,6 +641,6 @@ export function renderKrReport(r: KrReport, opts: { link?: string; marker?: bool
     out.push("");
   }
   out.push("</details>", "");
-  if (opts.link) out.push(`[Запуск](${opts.link}) · глоссарий — \`docs/glossary.md\``);
+  if (opts.link) out.push(`[Запуск](${opts.link}) · глоссарий — \`content/packs/koryo/glossary.ts\``);
   return out.join("\n");
 }

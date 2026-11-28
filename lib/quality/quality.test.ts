@@ -163,6 +163,8 @@ describe("прогон боевым конвейером (mock)", () => {
     expect(kk.items).toHaveLength(1);
     expect(kk.items[0]).toMatchObject({ lang_from: "ru", lang_to: "kk", step: "translate" });
     expect(kk.items[0]!.focus_terms.length).toBeGreaterThan(0);
+    // #366: заголовок — event текста (не title_ko перевода: у ru → kk он бывал корейским)
+    expect(kk.items[0]!.title).toBe(text("ru-kk").event);
     const ko = await runText(text("ru-ko"), "ru-ko", router);
     expect(ko.items[0]).toMatchObject({ lang_from: "ru", lang_to: "ko" });
     expect(tracked.used().translate).toEqual(["mock/mock"]);

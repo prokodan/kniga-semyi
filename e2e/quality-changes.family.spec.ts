@@ -1,5 +1,6 @@
 // #355 (v2 Q4): вкладка «Изменения» — предложение с eval «до / после» по паре: таблица было / стало, «Одобрить»
-// неактивна с причиной, «Отклонить» с причиной → предложение уходит в «Историю» с метриками и причиной.
+// неактивна с причиной, «Отклонить» с причиной → предложение уходит в «Историю» с метриками и причиной;
+// #388: «Правка неудачная → вернуть находки в новые» — находка снова new без ссылки на предложение.
 // Строку quality_proposals кладём прямо в локальную базу e2e (как сделал бы workflow eval). В CI нет QUALITY_MERGE_TOKEN.
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -51,6 +52,18 @@ test("Изменения: было / стало, «Одобрить» неакт
     eval_after: ev(4.4, 1, true),
   });
   expect(error?.message ?? null).toBeNull();
+  const fid = randomUUID();
+  const { error: fe } = await db.from("quality_findings").insert({
+    id: fid,
+    pair: "ru-kk",
+    component: "prompt",
+    summary: "e2e: к внукам — сендер",
+    fingerprint: `e2e-${fid}`,
+    status: "proposed",
+    proposal_id: id,
+  });
+  expect(fe?.message ?? null).toBeNull();
+  await db.from("quality_proposals").update({ findings: [fid] }).eq("id", id);
 
   await adminLogin(page, "/admin/quality/changes");
   await page.goto(`/admin/quality/changes?pair=ru-kk&id=${id}`);
@@ -63,8 +76,11 @@ test("Изменения: было / стало, «Одобрить» неакт
   await expect(card.getByTestId("approve-reason")).toContainText("PR ещё не открыт");
 
   await card.getByTestId("reject-reason").fill("e2e: проверка отклонения");
-  await card.getByTestId("reject").click();
+  await card.getByTestId("reject-reopen").click();
   await expect(page.getByText(/Отклонено/).first()).toBeVisible();
+  await expect(page.getByText(/вернулись в новые/).first()).toBeVisible();
+  const { data: f } = await db.from("quality_findings").select("status, proposal_id").eq("id", fid).single();
+  expect(f).toEqual({ status: "new", proposal_id: null });
 
   const { data } = await db.from("quality_proposals").select("status, reject_reason").eq("id", id).single();
   expect(data).toEqual({ status: "rejected", reject_reason: "e2e: проверка отклонения" });

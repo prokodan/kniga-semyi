@@ -7,13 +7,16 @@ import { inputSchemas, outputSchemas } from "@/lib/ai/types";
 import { parseGolden } from "@/eval/reviews/format";
 import { runDigest } from "./digest";
 import { MemoryDigestRepo } from "./digest-repo";
-import { buildUnit, diffExcerpt, fingerprint, planMerge, type QualityFinding, type RawUnit } from "./findings";
+import { buildUnit, diffExcerpt, fingerprint, isRejectFindings, planMerge, rejectedFindingsPatch, type QualityFinding, type RawUnit } from "./findings";
 import {
   CHECK_MARKER,
+  KORYO_GLOSSARY_FILE,
+  KORYO_GLOSSARY_MARKER,
   KZ_GLOSSARY_FILE,
   KZ_GLOSSARY_MARKER,
   PROMPT_RULES_HEADER,
   PatchRefusedError,
+  addKoTerm,
   addPromptRules,
   assertAllowedPatch,
   changedPaths,
@@ -161,13 +164,46 @@ describe("quality-digest: находки, дубли, лимит, авто-пр�
 
 // ---------------- предложение правки ----------------
 
-const read = (p: string) => {
+const readWorking = (p: string) => {
   try {
     return readFileSync(p, "utf8");
   } catch {
     return null;
   }
 };
+
+// #390: патч строим на фикстурах-копиях (не на рабочих файлах). Предложение quality/* само меняет промпт, глоссарий,
+// правила проверки и золотой набор — тест, сверяющий с рабочим файлом, падал на каждом таком PR и «Одобрить» (#355)
+// никогда не становилась доступной. Что маркеры есть в настоящих файлах — отдельный тест ниже.
+const FIXTURES: Record<string, string> = {
+  "prompts/translate.kk.md": [
+    "Переведи главу с русского на казахский.",
+    "",
+    "- Апа / апам рассказчика — апа / апам, не әже.",
+    "",
+    "title — перевод заголовка, коротко и тепло. quote — перевод quote, ровно та же фраза, что в text.",
+    "",
+    "Ответ — только JSON:",
+    '{"text": "...", "title": "...", "quote": "..."}',
+    "",
+  ].join("\n"),
+  "prompts/translate.ko.md": [
+    "Переведи главу с русского на корейский.",
+    "",
+    "- Повествование — 한다체.",
+    "",
+    "title_ko — перевод заголовка.",
+    "",
+    "Ответ — только JSON:",
+    '{"text_ko": "...", "title_ko": "...", "quote_ko": "..."}',
+    "",
+  ].join("\n"),
+  [KZ_GLOSSARY_FILE]: ["export const KZ_GLOSSARY: KzTerm[] = [", '  { kk: "апа", ru: ["апа", "апам"], meaning: "апа", section: "kinship" },', KZ_GLOSSARY_MARKER, "];", ""].join("\n"),
+  [KORYO_GLOSSARY_FILE]: ["export const KORYO_GLOSSARY: KoryoTerm[] = [", '  { ru: ["кукси", "куксу"], ko: ["국수"], note: "лапша", section: "koryo" },', KORYO_GLOSSARY_MARKER, "];", ""].join("\n"),
+  "eval/kk-check.ts": ["export const REVIEW_RULES_KK: ReviewRule[] = [", CHECK_MARKER, "];", ""].join("\n"),
+  "eval/kr-check.ts": ["export const REVIEW_RULES_KO: ReviewRule[] = [", CHECK_MARKER, "];", ""].join("\n"),
+};
+const read = (p: string) => FIXTURES[p] ?? null;
 
 function finding(over: Partial<QualityFinding>): QualityFinding {
   return {
@@ -282,7 +318,7 @@ describe("quality-propose: патч только в разрешённых фа�
     expect(twice.text).toMatch(/- Правило А\.\n- Правило Б\.\n/);
   });
 
-  it("ru-ko: глоссарий корейского (docs/glossary.md) вне списка → строкой в translate.ko.md; описание PR — «Флаг:» один раз, предупреждение RU + KR", () => {
+  it("ru-ko (#381): термин в глоссарий koryo (content/packs/koryo/glossary.ts) + строка в translate.ko.md; описание PR — «Флаг:» один раз, предупреждение RU + KR", () => {
     const f = finding({
       pair: "ru-ko",
       component: "glossary",
@@ -291,7 +327,12 @@ describe("quality-propose: патч только в разрешённых фа�
       fix: { kind: "glossary", rule: "", src: "старший брат", wrong: "형", right: "오빠" },
     });
     const plan = planProposal({ pair: "ru-ko", findings: [f], read });
-    expect(Object.keys(plan.files)).toEqual(["prompts/translate.ko.md"]);
+    expect(Object.keys(plan.files).sort()).toEqual([KORYO_GLOSSARY_FILE, "prompts/translate.ko.md"]);
+    expect(plan.files[KORYO_GLOSSARY_FILE]).toContain('{ ru: ["старший брат"], ko: ["오빠"], note: "старший брат сестры — 오빠; не: 형", section: "realia" }');
+    expect(plan.files[KORYO_GLOSSARY_FILE]!.indexOf("오빠")).toBeLessThan(plan.files[KORYO_GLOSSARY_FILE]!.indexOf(KORYO_GLOSSARY_MARKER));
+    // уже есть в глоссарии — термин не дублируем, только строка промпта
+    expect(addKoTerm(read(KORYO_GLOSSARY_FILE)!, { ...f, fix: { ...f.fix, src: "Кукси", right: "국수" } }).added).toBe(false);
+    expect(addKoTerm(plan.files[KORYO_GLOSSARY_FILE]!, f).added).toBe(false);
     expect(plan.files["prompts/translate.ko.md"]).toContain("- Глоссарий: «старший брат» → 오빠 (не «형»).");
     expect(plan.files["prompts/translate.ko.md"]!.indexOf(PROMPT_RULES_HEADER)).toBeLessThan(plan.files["prompts/translate.ko.md"]!.indexOf("title_ko —"));
     const body = proposalBody({ plan, findings: [f], proposalId: "p1", issues: [] });
@@ -299,5 +340,26 @@ describe("quality-propose: патч только в разрешённых фа�
     expect(body).toContain("Флаг: не нужен — правка промпта / глоссария через eval");
     expect(body).toContain("RU + KR");
     expect(body).toContain("Какие отзывы → что меняем");
+  });
+});
+
+describe("#390: маркеры quality-propose в рабочих файлах (не зависят от того, что предложение уже дописало)", () => {
+  it("промпты, глоссарии kz / koryo, правила kk-check / kr-check — есть куда дописывать", () => {
+    expect(readWorking("prompts/translate.kk.md")).toMatch(/^title —/m);
+    expect(readWorking("prompts/translate.ko.md")).toMatch(/^title_ko —/m);
+    expect(readWorking(KZ_GLOSSARY_FILE)).toContain(KZ_GLOSSARY_MARKER);
+    expect(readWorking(KORYO_GLOSSARY_FILE)).toContain(KORYO_GLOSSARY_MARKER);
+    expect(readWorking("eval/kk-check.ts")).toContain(CHECK_MARKER);
+    expect(readWorking("eval/kr-check.ts")).toContain(CHECK_MARKER);
+  });
+});
+
+describe("#388: «Отклонить» — что делать с находками", () => {
+  it("«Находки неверные → скрыть» = dismissed; «Правка неудачная → вернуть в новые» = new без ссылки на предложение", () => {
+    expect(rejectedFindingsPatch("dismiss")).toEqual({ status: "dismissed" });
+    expect(rejectedFindingsPatch("reopen")).toEqual({ status: "new", proposal_id: null });
+    expect(isRejectFindings("dismiss") && isRejectFindings("reopen")).toBe(true);
+    expect(isRejectFindings("")).toBe(false);
+    expect(isRejectFindings("approve")).toBe(false);
   });
 });

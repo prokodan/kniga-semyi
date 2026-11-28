@@ -15,6 +15,7 @@ import {
   grandkidsHaeyo,
   isHapsyo,
   nameSpellingFlags,
+  koryoGlossary,
   parseGlossary,
   pickForHuman,
   renderKrReport,
@@ -25,7 +26,7 @@ import {
   type KrItem,
 } from "./kr-check";
 
-const glossary = parseGlossary(readFileSync("docs/glossary.md", "utf8"));
+const glossary = koryoGlossary();
 const chapter = (text_ru: string, text_ko: string, extra: Partial<KrItem> = {}): KrItem => ({
   id: "c1",
   kind: "chapter",
@@ -36,7 +37,7 @@ const chapter = (text_ru: string, text_ko: string, extra: Partial<KrItem> = {}):
 });
 const rules = (i: KrItem) => checkItem(i, glossary).map((f) => f.rule);
 
-describe("глоссарий docs/glossary.md", () => {
+describe("глоссарий content/packs/koryo/glossary.ts (#381)", () => {
   it("≥ 30 слов корё мар и реалий, топонимы и фамилии из критериев V2", () => {
     expect(glossary.filter((g) => g.section === "koryo" || g.section === "realia").length).toBeGreaterThanOrEqual(30);
     const ko = (ru: string) => glossary.find((g) => g.ru.some((v) => variantRegex(v, true).test(ru)))?.ko;
@@ -111,7 +112,7 @@ describe("правила без ИИ", () => {
     expect(checkItem(chapter("Аппади работал.", "아버님은 일하셨다."), g).map((x) => x.rule).filter((r) => r.startsWith("glossary"))).toEqual(["glossary:variant", "glossary:koryo"]);
   });
 
-  it("#103: в docs/glossary.md аппади / омани — не: 아버님 / 어머님, аджибай → 아저씨", () => {
+  it("#103: в глоссарии аппади / омани — не: 아버님 / 어머님, аджибай → 아저씨", () => {
     const by = (ru: string) => glossary.find((e) => e.ru.includes(ru))!;
     expect(by("аппади").avoid).toEqual(["아버님"]);
     expect(by("омани").avoid).toEqual(["어머님"]);

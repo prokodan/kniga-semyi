@@ -5,7 +5,7 @@
 import { KZ_GLOSSARY } from "@/content/packs/kz/glossary";
 import type { ReviewPair } from "@/lib/types";
 import { REVIEW_SETS, type ItemSeed } from "@/app/admin/reviews/_lib/sets";
-import { TERMS_MIN, detectFocusTerms, nuanceTags, type CheckKind, type FocusTerm } from "./core";
+import { TERMS_MAX, TERMS_MIN, detectFocusTerms, nuanceTags, type CheckKind, type FocusTerm } from "./core";
 
 export type CheckItemSeed = ItemSeed & { focus_terms: FocusTerm[] | null; item_ref: string | null };
 
@@ -66,15 +66,36 @@ export function fitsKind(m: Pick<Material, "focusTerms">, kind: CheckKind): bool
 export const MAX_ITEMS = 30;
 
 /**
- * Выбор из формы → строки review_items. Только id из списка материала (текст с клиента не принимаем),
- * порядок — как отмечено, без повторов; для «слов» — только с ≥ 3 фокус-словами.
+ * #366: фокус-слова, поправленные руками в форме («слово, слово, …»). Берём только слова, которые есть в переводе
+ * (иначе проверяющему нечего подсвечивать), без повторов, не длиннее 40 знаков, не больше 8. Подсказку оставляем,
+ * если слово совпало с найденным автоматически. Пустая строка / одни мусорные слова → [] (у текста меньше 3 — не годится).
  */
-export function pickItems(all: readonly Material[], ids: readonly string[], kind: CheckKind): CheckItemSeed[] {
+export function editedFocusTerms(raw: string, m: Pick<Material, "focusTerms" | "seed">): FocusTerm[] {
+  const hint = new Map(m.focusTerms.map((t) => [t.term, t.hint]));
+  const out: FocusTerm[] = [];
+  for (const part of raw.split(/[,;\n]+/)) {
+    const term = part.replace(/\s+/g, " ").trim();
+    if (!term || term.length > 40 || out.some((t) => t.term === term) || !m.seed.model_text.includes(term)) continue;
+    const h = hint.get(term);
+    out.push(h ? { term, hint: h } : { term });
+    if (out.length >= TERMS_MAX) break;
+  }
+  return out;
+}
+
+/**
+ * Выбор из формы → строки review_items. Только id из списка материала (текст с клиента не принимаем),
+ * порядок — как отмечено, без повторов; для «слов» — только с ≥ 3 фокус-словами (#366: свои слова из формы —
+ * `edited`: id → строка; проверяются по тексту перевода).
+ */
+export function pickItems(all: readonly Material[], ids: readonly string[], kind: CheckKind, edited: ReadonlyMap<string, string> = new Map()): CheckItemSeed[] {
   const byId = new Map(all.map((m) => [m.id, m]));
   const seen = new Set<string>();
   const out: CheckItemSeed[] = [];
   for (const id of ids) {
-    const m = byId.get(id);
+    const base = byId.get(id);
+    const raw = kind === "terms" ? edited.get(id) : undefined;
+    const m = base && raw !== undefined ? { ...base, focusTerms: editedFocusTerms(raw, base) } : base;
     if (!m || seen.has(id) || !fitsKind(m, kind)) continue;
     seen.add(id);
     out.push({ ...m.seed, position: out.length, focus_terms: kind === "terms" ? m.focusTerms : m.seed.focus_terms });

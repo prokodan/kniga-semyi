@@ -35,6 +35,11 @@ export interface QualityRepo {
   counters(pair: QualityPair): Promise<Map<string, CardCounters>>;
   /** Сколько $ ушло на прогоны с момента since (лимит на сутки) */
   runSpendSince(since: Date): Promise<number>;
+  /**
+   * #364: тексты ссылок (review_items.id) → карточка банка (id личности / текста): item_ref → quality_items → прогон.
+   * Тексты без item_ref (главы eval / демо) в ответ не попадают.
+   */
+  reviewItemCards(reviewItemIds: string[]): Promise<Map<string, string>>;
 }
 
 const P_COLS = "id, pair, pack, name, bio, speech_style, tags, status, source, seed_key, created_at";
@@ -174,6 +179,35 @@ export class SupabaseQualityRepo implements QualityRepo {
     return out;
   }
 
+  async reviewItemCards(reviewItemIds: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const ids = [...new Set(reviewItemIds)];
+    if (!ids.length) return out;
+    const itemOf = new Map<string, string>();
+    for (const part of chunks(ids)) {
+      const { data, error } = await this.db.from("review_items").select("id, item_ref").in("id", part);
+      if (error) throw new Error(`review_items: ${error.message}`);
+      for (const r of (data ?? []) as { id: string; item_ref: string | null }[]) if (r.item_ref) itemOf.set(r.id, r.item_ref);
+    }
+    const runOf = new Map<string, string>();
+    for (const part of chunks([...new Set(itemOf.values())])) {
+      const { data, error } = await this.db.from("quality_items").select("id, run_id").in("id", part);
+      if (error) throw new Error(`quality_items: ${error.message}`);
+      for (const r of (data ?? []) as { id: string; run_id: string }[]) runOf.set(r.id, r.run_id);
+    }
+    const refOf = new Map<string, string>();
+    for (const part of chunks([...new Set(runOf.values())])) {
+      const { data, error } = await this.db.from("quality_runs").select("id, ref_id").in("id", part);
+      if (error) throw new Error(`quality_runs: ${error.message}`);
+      for (const r of (data ?? []) as { id: string; ref_id: string }[]) refOf.set(r.id, r.ref_id);
+    }
+    for (const [rid, item] of itemOf) {
+      const ref = refOf.get(runOf.get(item) ?? "");
+      if (ref) out.set(rid, ref);
+    }
+    return out;
+  }
+
   async runSpendSince(since: Date): Promise<number> {
     const { data, error } = await this.db.from("quality_runs").select("cost_usd").gte("created_at", since.toISOString()).limit(5000);
     if (error) throw new Error(`quality_runs: ${error.message}`);
@@ -187,6 +221,9 @@ export class MemoryQualityRepo implements QualityRepo {
   readonly textRows: QualityText[] = [];
   readonly runRows: QualityRun[] = [];
   readonly itemRows: QualityItem[] = [];
+  /** #364: review_items.id → карточка (в памяти ссылок нет — кладут тесты); проверено N — счётчик для тестов */
+  readonly reviewCards = new Map<string, string>();
+  readonly reviewedCount = new Map<string, number>();
   constructor(private readonly now: () => Date = () => new Date()) {}
 
   async personas(pair?: QualityPair) {
@@ -241,7 +278,15 @@ export class MemoryQualityRepo implements QualityRepo {
       if (!c.lastRunAt || r.created_at > c.lastRunAt) c.lastRunAt = r.created_at;
       out.set(r.ref_id, c);
     }
+    for (const [ref, n] of this.reviewedCount) {
+      const rows = [...this.personaRows, ...this.textRows];
+      if (!rows.some((x) => x.id === ref && x.pair === pair)) continue;
+      out.set(ref, { ...(out.get(ref) ?? { ...EMPTY_COUNTERS }), reviewed: n });
+    }
     return out;
+  }
+  async reviewItemCards(reviewItemIds: string[]) {
+    return new Map(reviewItemIds.filter((id) => this.reviewCards.has(id)).map((id) => [id, this.reviewCards.get(id)!] as const));
   }
   async runSpendSince(since: Date) {
     return this.runRows.filter((r) => Date.parse(r.created_at) >= since.getTime()).reduce((s, r) => s + r.cost_usd, 0);
