@@ -5,13 +5,15 @@
 // уже записанное корейское написание при сохранении не теряется (форма отправляет прежнее значение).
 // #311: `kk` — книга RU + KZ (флаг lang_kk): у людей и мест поле «По-казахски» (name_kk); правка → перевод kk этих глав
 // заново. Без `kk` форма и запросы — как до #311 (name_kk не отправляем).
+// #374 (флаг lang_change): поле на каждый язык книги — RU + KR + докупленный казахский: и `ko`, и `kk`; `to` — «на корейский
+// и казахский» в подсказке под формой (по умолчанию «на казахский», как было).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FamilyEntity, FamilyEntityKind } from "@/lib/types";
 
-/** Запись словаря; name_kk — #298 (в lib/types пока нет). */
-type Entity = FamilyEntity & { name_kk?: string | null };
+/** Запись словаря (name_kk — #298, в FamilyEntity с #370). */
+type Entity = FamilyEntity;
 
 /** У слов казахское написание не входит в перевод (как и корейское у готовых глав) — поле только у людей и мест. */
 const KK_KINDS: readonly FamilyEntityKind[] = ["person", "place"];
@@ -53,12 +55,15 @@ export function NamesEditor({
   chapters,
   ko = true,
   kk = false,
+  to = "на казахский",
 }: {
   token: string;
   entities: Entity[];
   chapters: ChapterRef[];
   ko?: boolean;
   kk?: boolean;
+  /** #374: на какие языки переведём главы заново после правки имени (подсказка под формой) */
+  to?: string;
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -109,7 +114,7 @@ export function NamesEditor({
             ) : (
               <ul className="flex flex-col gap-3">
                 {list.map((e) => (
-                  <EntityCard key={e.id} api={api} entity={e} token={token} titles={titles} others={entities.filter((o) => o.id !== e.id && o.kind === e.kind)} onDone={done} ko={ko} kk={kk} />
+                  <EntityCard key={e.id} api={api} entity={e} token={token} titles={titles} others={entities.filter((o) => o.id !== e.id && o.kind === e.kind)} onDone={done} ko={ko} kk={kk} to={to} />
                 ))}
               </ul>
             )}
@@ -131,6 +136,7 @@ function EntityCard({
   onDone,
   ko,
   kk,
+  to,
 }: {
   api: string;
   entity: Entity;
@@ -140,6 +146,7 @@ function EntityCard({
   onDone: (r: Awaited<ReturnType<typeof send>>) => boolean;
   ko: boolean;
   kk: boolean;
+  to: string;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "merge">("view");
   const initial = () => ({ name_ru: entity.name_ru, name_ko: entity.name_ko ?? "", name_kk: entity.name_kk ?? "", description: entity.description ?? "" });
@@ -196,7 +203,7 @@ function EntityCard({
             {entity.kind === "word" && ko
               ? "Русское написание заменится во всех главах. Корейское слово общее (например, 아버지) — в готовых главах оно не меняется, его возьмёт перевод новых глав."
               : kkField
-                ? "Новое написание заменит старое во всех главах книги, а главы с этим именем переведём на казахский заново."
+                ? `Новое написание заменит старое во всех главах книги, а главы с этим именем переведём ${to} заново.`
                 : "Новое написание заменит старое во всех главах книги."}
           </p>
           <div className="flex flex-wrap gap-3">

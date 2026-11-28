@@ -3,8 +3,9 @@ import Link from "next/link";
 import { getBookView } from "@/lib/book/build";
 import { getFamilyByToken } from "@/lib/db/access";
 import { entityService } from "@/lib/entities";
+import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { langUi } from "@/lib/pipeline/langs";
+import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { NamesEditor, type ChapterRef } from "./NamesEditor";
 
@@ -15,12 +16,16 @@ export const metadata: Metadata = { title: "Словарь имён · Книг�
 // Исправили написание здесь — оно меняется во всех главах, перевод этих глав (второй язык книги) обновляется.
 // #299: корейские подписи и поле «По-корейски» — только у книги RU + KR; RU + KZ — «казахский перевод», только RU — без перевода.
 // #311: RU + KZ (флаг lang_kk — внутри familyBookLangs) — у людей и мест поле «По-казахски» (name_kk).
+// #374 (флаг lang_change, решение Данила 28.11): поле на каждый язык книги — у RU + KR + докупленный казахский и
+// «По-корейски», и «По-казахски»; подпись — «корейский и казахский переводы … обновятся сами». Флаг выключен —
+// только базовая пара. Два языка — страница байт в байт как раньше.
 export default async function NamesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
   const { family } = view;
-  const langs = familyBookLangs(family);
+  const all = familyBookLangs(family);
+  const langs = all.length > 2 ? shownBookLangs(all, flag("lang_change", { familyId: family.id, labs: family.labs ?? null })) : all;
   const ko = langs.includes("ko");
   const ui = langUi(langs);
   const svc = entityService();
@@ -48,9 +53,9 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
             <h1 className="font-serif text-3xl leading-tight">
               Словарь имён <span className="text-ink-soft" lang="ko">· 이름 사전</span>
             </h1>
+            {/* одна строка — один текстовый узел: у RU + KR разметка байт в байт как раньше */}
             <p className="text-ink-soft">
-              Все люди, места и особые слова из глав — в одном месте. Исправьте написание здесь, и оно поменяется во всех главах книги,
-              а корейский перевод этих глав обновится сам.
+              {`Все люди, места и особые слова из глав — в одном месте. Исправьте написание здесь, и оно поменяется во всех главах книги, а ${translationsUpdate(langs, "этих глав обновится сам", "этих глав обновятся сами")}.`}
             </p>
           </>
         ) : (
@@ -59,7 +64,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
             <h1 className="font-serif text-3xl leading-tight">Словарь имён</h1>
             <p className="text-ink-soft">
               Все люди, места и особые слова из глав — в одном месте. Исправьте написание здесь, и оно поменяется во всех главах книги
-              {ui ? `, а ${ui.name} перевод этих глав обновится сам.` : "."}
+              {ui ? `, а ${translationsUpdate(langs, "этих глав обновится сам", "этих глав обновятся сами")}.` : "."}
             </p>
           </>
         )}
@@ -72,7 +77,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
         </Link>
       )}
 
-      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} kk={langs.includes("kk")} />
+      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} />
     </main>
   );
 }

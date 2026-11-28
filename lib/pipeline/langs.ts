@@ -120,14 +120,51 @@ export function bookLangsPhrase(langs: readonly BookLang[]): string {
   return ui ? `на русском и ${ui.prep}` : "на русском";
 }
 
+/**
+ * #373 / #374: языки перевода книги в порядке книги — второй, потом докупленные (третий язык конвейер переводит вместе
+ * со вторым). Пусто — перевода нет (книга только RU).
+ */
+export function targetLangs(langs: readonly BookLang[]): SecondLang[] {
+  const second = secondLang(langs);
+  if (!second) return [];
+  const rest = translationTargets(langs).filter((l): l is SecondLang => (l === "ko" || l === "kk") && l !== second);
+  return [second, ...new Set(rest)];
+}
+
+/** «на корейский» / «на корейский и казахский»; null — перевода нет. Два языка — та же строка, что LANG_UI.to. */
+export function translatingTargetsPhrase(langs: readonly BookLang[]): string | null {
+  const t = targetLangs(langs);
+  if (!t.length) return null;
+  return t.length === 1 ? LANG_UI[t[0]].to : `на ${t.map((l) => LANG_UI[l].name).join(" и ")}`;
+}
+
+/**
+ * #374: «корейский перевод … обновится» / «корейский и казахский переводы … обновятся» — словарь имён после правки.
+ * `tail` — что после слова «перевод(ы)»: «этих глав обновится сам» (один) / «этих глав обновятся сами» (несколько).
+ * null — перевода нет. Два языка — строка прежняя.
+ */
+export function translationsUpdate(langs: readonly BookLang[], one: string, many: string): string | null {
+  const t = targetLangs(langs);
+  if (!t.length) return null;
+  return t.length === 1 ? `${LANG_UI[t[0]].name} перевод ${one}` : `${t.map((l) => LANG_UI[l].name).join(" и ")} переводы ${many}`;
+}
+
+/**
+ * #374 (флаг lang_change): языки книги, которые показывает интерфейс семьи. Флаг выключен — только базовая пара
+ * (докупленный третий язык не показываем, как и книга PDF — lib/book/build.ts). Два языка — без изменений.
+ */
+export function shownBookLangs(langs: readonly BookLang[], langChangeOn: boolean): BookLang[] {
+  return langChangeOn ? [...langs] : langs.slice(0, 2);
+}
+
 /** Подпись шага перевода на экране ожидания главы: «Переводим на корейский»; null — шага нет (книга только RU). */
 export function translatingStep(langs: readonly BookLang[]): string | null {
-  const ui = langUi(langs);
-  return ui ? `Переводим ${ui.to}` : null;
+  const to = translatingTargetsPhrase(langs);
+  return to ? `Переводим ${to}` : null;
 }
 
 /** Сообщение статуса translating: «Переводим главу на корейский…» (как STATUS_MESSAGE в engine.ts). */
 export function translatingMessage(langs: readonly BookLang[]): string {
-  const ui = langUi(langs);
-  return ui ? `Переводим главу ${ui.to}…` : "Заканчиваем главу…";
+  const to = translatingTargetsPhrase(langs);
+  return to ? `Переводим главу ${to}…` : "Заканчиваем главу…";
 }

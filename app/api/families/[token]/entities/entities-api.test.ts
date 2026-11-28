@@ -121,6 +121,13 @@ describe("API словаря имён", () => {
     expect(((await changeResponse(koOnly, 200, ["ru", "kk"]).json()) as { message: string }).message).toBe("Исправили в 2 главах. Книгу нужно пересобрать.");
   });
 
+  it("#374 книга с докупленным языком — сообщение называет оба перевода", async () => {
+    const change = { entity: null, retranslate: ["a"], koOnly: [], koFix: null };
+    const msg = async (langs: ("ru" | "ko" | "kk")[]) => ((await changeResponse(change, 200, langs).json()) as { message: string }).message;
+    expect(await msg(["ru", "ko", "kk"])).toBe("Исправили в 1 главе — корейский и казахский переводы обновятся за пару минут. Книгу нужно пересобрать.");
+    expect(await msg(["ru", "kk", "ko"])).toBe("Исправили в 1 главе — казахский и корейский переводы обновятся за пару минут. Книгу нужно пересобрать.");
+  });
+
   it("#311 RU + KZ: казахское написание сохраняется, главы с именем — перевод kk заново, сообщение «казахский»", async () => {
     const f = await newFamily("ru,kk");
     const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы с Ерланом дружили.");

@@ -15,10 +15,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string;
     const { token, id } = await ctx.params;
     const { family } = await requireFamily(token);
     const { into } = Body.parse((await readJson(req)) ?? {});
-    const { langs, opts } = bookOf(family);
+    const { langs, shown, opts } = bookOf(family);
     const change = await entityService().merge(family.id, id, into, opts);
     translateInBackground(req, token, change, langs);
-    return changeResponse(change, 200, langs);
+    return changeResponse(change, 200, shown);
   } catch (e) {
     return entityError(e);
   }

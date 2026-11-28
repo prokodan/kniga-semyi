@@ -3,7 +3,7 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import translateKk from "@/fixtures/ai/translate.kk.json";
 import editFixture from "@/fixtures/ai/edit.json";
-import { backTranslateKk, checkKk, kkFlagRows, kkTotals, type KkItem } from "./kk-check";
+import { backTranslateKk, checkKk, correctedYearsRu, kkFlagRows, kkTotals, type KkItem } from "./kk-check";
 import { parseBookLangs } from "./sim/persona";
 
 const good: KkItem = {
@@ -59,6 +59,37 @@ describe("kk-check (#231): правила без ИИ", () => {
     expect(r.back[0]).toMatchObject({ id: "ch1", provider: "mock" });
     expect(r.flags).toEqual([]);
     const lost = await backTranslateKk(ai, [{ ...good, text_ru: "Я родилась в 1929 году." }]);
+    expect(lost.flags.map((f) => f.rule)).toEqual(["back:years"]);
+  });
+
+  it("#376 родство: «әже…» без бабушки в оригинале — 🔴 kinship; бабушка в оригинале — без флажка", () => {
+    const f = checkKk({ ...good, text_ru: `${editFixture.text_ru} Апам нам пекла лепёшки.`, text_kk: `${translateKk.text} Әжем бізге нан пісірді.` });
+    expect(f.find((x) => x.rule === "kinship")).toMatchObject({ severity: "major", kk: expect.stringContaining("Әжем") });
+    expect(rules({ text_ru: `${editFixture.text_ru} Бабушка пекла лепёшки.`, text_kk: `${translateKk.text} Әжем бізге нан пісірді.` })).not.toContain("kinship");
+    expect(rules({ text_ru: `${editFixture.text_ru} Апам нам пекла лепёшки.`, text_kk: `${translateKk.text} Апам бізге нан пісірді.` })).not.toContain("kinship");
+  });
+
+  it("#377 оговорка рассказчика с годом: исправленный год — 🟡 years:slip, не 🔴", () => {
+    const slip = "Родился я в сорок... ой, погодите, в сорок восьмом, нет, в сорок седьмом году.";
+    expect([...correctedYearsRu(slip)]).toEqual([[1948, 1947]]);
+    expect([...correctedYearsRu("В 1948-м — вернее, в 1947-м переехали.")]).toEqual([[1948, 1947]]);
+    // год встречается ещё раз вне оговорки — это факт, не оговорка
+    expect(correctedYearsRu("В сорок восьмом, нет, в сорок седьмом году родился. А в сорок восьмом году пошёл брат.").size).toBe(0);
+    expect(correctedYearsRu("Нет, денег не было. В тридцать седьмом году нас привезли.").size).toBe(0);
+
+    const text_ru = "Родился я в сорок первом, нет, в сороковом году в Уштобе.";
+    const f = checkKk({ ...good, text_ru, text_kk: `${translateKk.text} Қырық бірінші, жоқ, қырқыншы жылы.` });
+    expect(f.find((x) => x.rule === "years:slip")).toMatchObject({ kk: "1941", severity: "minor" });
+    expect(f.filter((x) => x.rule === "years")).toEqual([]);
+    // года, на который поправился рассказчик, в переводе нет — ошибка как раньше
+    expect(rules({ text_ru, text_kk: translateKk.text.replace("1940", "қырқыншы") })).toContain("years");
+  });
+
+  it("#377 обратный перевод: исправленный год не считается потерянным, если исправление на месте", async () => {
+    const ai = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+    const ok = await backTranslateKk(ai, [{ ...good, text_ru: "Я родилась в 1929-м, нет, в 1931 году." }]);
+    expect(ok.flags).toEqual([]);
+    const lost = await backTranslateKk(ai, [{ ...good, text_ru: "Я родилась в 1931-м, нет, в 1929 году." }]);
     expect(lost.flags.map((f) => f.rule)).toEqual(["back:years"]);
   });
 

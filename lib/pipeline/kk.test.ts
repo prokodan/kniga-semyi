@@ -27,7 +27,7 @@ import {
 
 const fixture = { text_ko: translateKk.text, title_ko: translateKk.title, quote_ko: translateKk.quote };
 
-function entity(over: Partial<FamilyEntity> & { name_kk?: string | null }): FamilyEntity & { name_kk?: string | null } {
+function entity(over: Partial<FamilyEntity>): FamilyEntity {
   return {
     id: "e1",
     family_id: "f1",

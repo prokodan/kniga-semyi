@@ -6,16 +6,21 @@ import { after } from "next/server";
 import { z } from "zod";
 import { errorResponse, ok, requireFamily } from "@/app/api/_family/http";
 import { EntityError, type EntityChange, type EntityOptions } from "@/lib/entities";
+import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { langUi } from "@/lib/pipeline/langs";
+import { shownBookLangs, translationsUpdate } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
 
 export { ok, requireFamily };
 
-/** Языки книги семьи из requireFamily и что из них следует для словаря. */
-export function bookOf(family: Parameters<typeof familyBookLangs>[0]): { langs: BookLang[]; opts: EntityOptions } {
+/**
+ * Языки книги семьи из requireFamily и что из них следует для словаря. `langs` — все (перевод, name_kk), `shown` — что
+ * называем в ответе семье: #374 (флаг lang_change) докупленный третий язык — только с флагом.
+ */
+export function bookOf(family: Parameters<typeof familyBookLangs>[0]): { langs: BookLang[]; shown: BookLang[]; opts: EntityOptions } {
   const langs = familyBookLangs(family);
-  return { langs, opts: langs.includes("kk") ? { kk: true } : {} };
+  const shown = langs.length > 2 ? shownBookLangs(langs, flag("lang_change", { familyId: family.id, labs: family.labs ?? null })) : langs;
+  return { langs, shown, opts: langs.includes("kk") ? { kk: true } : {} };
 }
 
 export const EntityBody = z.object({
@@ -62,10 +67,13 @@ export function translateInBackground(req: Request, token: string, change: Entit
   }
 }
 
-/** «— корейский перевод обновится за пару минут» по второму языку книги; книга только RU — без хвоста (#305). */
+/**
+ * «— корейский перевод обновится за пару минут» по второму языку книги; книга только RU — без хвоста (#305).
+ * #374: с докупленным языком — «— корейский и казахский переводы обновятся за пару минут».
+ */
 export function translateTail(langs: readonly BookLang[]): string {
-  const ui = langUi(langs);
-  return ui ? ` — ${ui.name} перевод обновится за пару минут` : "";
+  const phrase = translationsUpdate(langs, "обновится за пару минут", "обновятся за пару минут");
+  return phrase ? ` — ${phrase}` : "";
 }
 
 /** Ответ после правки: запись, сколько глав поправлено и что книга теперь устарела. */
