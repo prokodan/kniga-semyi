@@ -1,0 +1,54 @@
+name: quality-notify
+description: >-
+  #355: уведомление контура качества в бот (событие quality — бот учитывает настройки 🔔); бот не ответил 200 —
+  сообщение уходит в Telegram напрямую. Тихо пропускается, если секретов нет.
+inputs:
+  text:
+    description: Текст (обычный, без разметки)
+    required: true
+  url:
+    description: Ссылка «Открыть» (вкладка «Изменения» / «История» на staging)
+    required: false
+    default: ""
+  prod_url:
+    description: PROD_URL — где живёт бот
+    required: false
+    default: ""
+  notify_secret:
+    description: BOT_NOTIFY_SECRET
+    required: false
+    default: ""
+  telegram_token:
+    description: TELEGRAM_BOT_TOKEN (фолбэк)
+    required: false
+    default: ""
+  telegram_chat:
+    description: TELEGRAM_CHAT_ID (фолбэк)
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: bot
+      shell: bash
+      env:
+        NOTIFY_URL: ${{ inputs.prod_url }}
+        NOTIFY_SECRET: ${{ inputs.notify_secret }}
+        TEXT: ${{ inputs.text }}
+        URL: ${{ inputs.url }}
+      run: |
+        sent=false
+        if [ -n "$NOTIFY_URL" ] && [ -n "$NOTIFY_SECRET" ]; then
+          payload=$(jq -n --arg t "$TEXT" --arg u "$URL" '{event:"quality", text:$t} + (if $u != "" then {url:$u} else {} end)')
+          code=$(curl -sS --max-time 15 -o bot.json -w '%{http_code}' -X POST "${NOTIFY_URL%/}/api/telegram/notify" \
+            -H "content-type: application/json" -H "x-bot-notify-secret: $NOTIFY_SECRET" --data "$payload" || true)
+          echo "бот: HTTP $code $(jq -c '{delivered, reason}' bot.json 2>/dev/null || true)"
+          [ "$code" = "200" ] && sent=true
+        fi
+        echo "sent=$sent" >> "$GITHUB_OUTPUT"
+    - if: steps.bot.outputs.sent != 'true'
+      uses: ./.github/actions/telegram
+      with:
+        token: ${{ inputs.telegram_token }}
+        chat_id: ${{ inputs.telegram_chat }}
+        text: "${{ inputs.text }}\nОткрыть: ${{ inputs.url }}"

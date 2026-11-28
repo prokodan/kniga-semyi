@@ -13,7 +13,7 @@ import { BEHAVIORS, listPersonas, loadPersona, resolveBehavior } from "@/eval/si
 import { REPORTS_DIR } from "@/eval/sim/report";
 import { runSimulation } from "@/eval/sim/run";
 import { reviewSetItems, type ReviewSetFile } from "@/eval/reviews/format";
-import { goldenCheck } from "@/eval/reviews/golden-check";
+import { goldenCheckDetailed } from "@/eval/reviews/golden-check";
 import { EvalStore } from "@/eval/store";
 import { chooseBackMode, parseGlossary } from "@/eval/kr-check";
 import { evaluateRun, instrument, QUALITY_CALLS, renderEvalReport, renderPrComment, summarize, type EvalSummary, type RunMetrics } from "@/eval/quality";
@@ -43,6 +43,7 @@ function usage(msg?: string): never {
       "                               [--compare before.json] [--label текст] [--comment file.md] [--link url]",
       "                               [--review-set eval/reviews/sets/<имя>.json] [--review-pair ru-ko|ru-kk]   # #232 / #257: главы → набор для носителей",
       "                               [--fewer-calls]   # #275: интервью в режиме «меньше вызовов» (#105 п. 1–2, флаг lang_kk)",
+      "                               [--golden-pair ru-kk] [--golden-json golden.json]   # #355: золотой набор одной пары + вердикты в JSON",
       `Персонажи: ${listPersonas().join(", ")}`,
       `Профили: default (у каждого персонажа свои), all (все по очереди, только mock), ${BEHAVIORS.join(", ")}`,
     ].join("\n"),
@@ -86,6 +87,9 @@ async function main() {
       "review-pair": { type: "string", default: "ru-ko" },
       // #275: режим «меньше вызовов» в симуляторе — сравнить на eval с обычным
       "fewer-calls": { type: "boolean", default: false },
+      // #355: PR quality/<пара>-… — золотой набор только своей пары; --golden-json — вердикты по абзацам (quality_proposals)
+      "golden-pair": { type: "string" },
+      "golden-json": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -189,9 +193,15 @@ async function main() {
   if (values.comment) {
     writeFileSync(values.comment, renderPrComment(summary, before, { link: values.link }), "utf8");
     // #232: строка «Носители: ближе N / дальше M» — сверка с золотым набором eval/golden (только в прогоне «после»)
-    const golden = real ? await goldenCheck({ ai: inst.ai }) : [];
+    const gp = values["golden-pair"]?.trim();
+    const detailed = real ? await goldenCheckDetailed({ ai: inst.ai, ...(gp ? { pairs: [gp] } : {}) }) : [];
+    const golden = detailed.map((r) => r.line);
     if (golden.length) appendFileSync(values.comment, `\n${golden.join("\n")}\n`, "utf8");
     for (const l of golden) console.log(l);
+    if (values["golden-json"]) {
+      mkdirSync(path.dirname(values["golden-json"]), { recursive: true });
+      writeFileSync(values["golden-json"], JSON.stringify({ real, results: detailed }, null, 2), "utf8");
+    }
   }
   if (values["review-set"]) {
     const file = values["review-set"];

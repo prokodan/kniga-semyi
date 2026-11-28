@@ -15,12 +15,25 @@ name: eval
 # #193: только вымышленные тексты (персонажи eval/personas, демо, банк). Главы живых семей в eval не попадают никогда —
 # ни ko, ни kk: их проверяет Actions → repair-chapters в режиме dry run (reasons grandkids | kk-script | kk-style, без ИИ,
 # в лог — id и номера абзацев). Секрет SUPABASE_DB_URL здесь — только чтобы прочитать ai_routes (модели), не главы.
+#
+# #355 (контур качества, docs/v2/QUALITY_LOOP.md §5.4–5.5): PR из ветки quality/<пара>-<дата> (quality-propose) —
+#   eval только по персонажам этой пары (ru-ko: kim, pak, tsoi; ru-kk: serik; kk-ru: kuljamal) + золотой набор этой пары;
+#   «до» — промпты И глоссарии пакетов (content/packs) из базовой ветки, правила проверки — из PR (одна линейка);
+#   результат → quality_proposals.eval_before / eval_after в staging (scripts/quality-eval-result.ts), статус → ready,
+#   блок «Контур качества» в комментарии и уведомление бота. Закрытие такого PR (слит / отклонён) → job closed:
+#   статус approved / rejected и уведомление. Обычные PR — как раньше (пути ниже, кроме тех, что нужны только quality/*).
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "prompts/**"
       - "eval/judge.md"
       - "eval/back_translate.md"
+      # #355: эти пути — только для веток quality/* (job scope пропускает обычные PR, если в них нет промптов)
+      - "content/packs/**"
+      - "eval/golden/**"
+      - "eval/kk-check.ts"
+      - "eval/kr-check.ts"
   workflow_dispatch:
     inputs:
       personas:
@@ -61,7 +74,35 @@ permissions:
   issues: write
 
 jobs:
+  # #355: нужен ли прогон и для какой пары (quality/<пара>-<дата> → только она). Обычный PR без промптов / судьи — пропуск.
+  scope:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.s.outputs.run }}
+      pair: ${{ steps.s.outputs.pair }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: s
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          pair=""
+          if [ "$EVENT" = "pull_request" ] && [[ "$HEAD_REF" =~ ^quality/(ru-ko|ru-kk|kk-ru)-[0-9]{8}(-[0-9]+)?$ ]]; then pair="${BASH_REMATCH[1]}"; fi
+          run=1
+          if [ "$EVENT" = "pull_request" ] && [ -z "$pair" ] && ! git diff --name-only "origin/$BASE_REF...HEAD" | grep -Eq '^(prompts/|eval/judge\.md$|eval/back_translate\.md$)'; then run=0; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "pair=$pair" >> "$GITHUB_OUTPUT"
+          echo "прогон: $run · пара контура качества: ${pair:-—}"
+
   eval:
+    needs: scope
+    if: needs.scope.outputs.run == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -78,6 +119,8 @@ jobs:
       FEWER_CALLS: ${{ inputs.fewer_calls && '1' || '' }}
       REVIEW_SET: ${{ inputs.review_set }}
       REVIEW_PAIR: ${{ inputs.review_pair || 'ru-ko' }}
+      # #355: пара PR quality/<пара>-<дата>; пусто — обычный eval
+      QUALITY_PAIR: ${{ needs.scope.outputs.pair }}
       BASE_REF: ${{ github.event.pull_request.base.ref }}
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
@@ -113,6 +156,13 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ] && git diff --name-only "origin/$BASE_REF...HEAD" | grep -Eq '^prompts/.*\.(kk|ru)\.md$'; then
             case ",$PERSONAS," in *,serik,*) ;; *) echo "PERSONAS=$PERSONAS,serik" >> "$GITHUB_ENV"; echo "Казахские промпты в PR → + serik" ;; esac
           fi
+          # #355: PR контура качества — только персонажи своей пары (eval/золотой набор — тоже только её)
+          case "$QUALITY_PAIR" in
+            ru-ko) echo "PERSONAS=kim,pak,tsoi" >> "$GITHUB_ENV" ;;
+            ru-kk) echo "PERSONAS=serik" >> "$GITHUB_ENV" ;;
+            kk-ru) echo "PERSONAS=kuljamal" >> "$GITHUB_ENV" ;;
+          esac
+          [ -n "$QUALITY_PAIR" ] && echo "Контур качества: пара $QUALITY_PAIR"
           # gemini, а не auto: с OPENAI_API_KEY (#276) auto пустил бы основные шаги в платный резерв OpenAI
           if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
 
@@ -139,6 +189,11 @@ jobs:
           git archive HEAD | tar -x -C "$before"
           rm -rf "$before/prompts"
           git archive "origin/$BASE_REF" prompts | tar -x -C "$before"
+          # #355: PR контура качества правит и глоссарии пакетов — «до» берёт их из базовой ветки (правила проверки — из PR)
+          if [ -n "$QUALITY_PAIR" ]; then
+            rm -rf "$before/content/packs"
+            git archive "origin/$BASE_REF" content/packs | tar -x -C "$before"
+          fi
           # промпты судьи и обратного перевода (#198) — тоже из базовой ветки, иначе «до» уже судит новым судьёй
           for f in eval/judge.md eval/judge.golden.md eval/back_translate.md; do
             if git cat-file -e "origin/$BASE_REF:$f" 2>/dev/null; then git show "origin/$BASE_REF:$f" > "$before/$f"; fi
@@ -156,6 +211,7 @@ jobs:
           if [ -f "$OUT/before.json" ]; then args+=(--compare "$OUT/before.json" --label "PR #${{ github.event.pull_request.number }}"); else args+=(--label "${LABEL:-${GITHUB_REF_NAME}}"); fi
           [ -n "$FEWER_CALLS" ] && args+=(--fewer-calls)
           [ -n "$REVIEW_SET" ] && args+=(--review-set "$OUT/sets/$REVIEW_SET.json" --review-pair "$REVIEW_PAIR")
+          [ -n "$QUALITY_PAIR" ] && args+=(--golden-pair "$QUALITY_PAIR" --golden-json "$OUT/golden.json")
           set -o pipefail
           npx tsx scripts/eval.ts "${args[@]}" 2>&1 | tee "$OUT/after.log"
 
@@ -170,6 +226,19 @@ jobs:
             [ -f "$f" ] || continue
             echo "::group::review-set $(basename "$f")"; echo "=== REVIEW-SET-BEGIN"; cat "$f"; echo "=== REVIEW-SET-END"; echo "::endgroup::"
           done
+
+      # #355: «до / после» по паре → quality_proposals (staging), статус ready, блок в комментарий, текст для бота
+      - name: Контур качества — результат в quality_proposals
+        id: quality
+        if: env.QUALITY_PAIR != '' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BRANCH: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          STAGING_URL: ${{ secrets.STAGING_URL }}
+        run: npx tsx scripts/quality-eval-result.ts
 
       - name: Комментарий в PR
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -188,6 +257,17 @@ jobs:
             echo "комментарий создан"
           fi
 
+      - name: Контур качества — бот
+        if: steps.quality.outputs.notify == '1'
+        uses: ./.github/actions/quality-notify
+        with:
+          text: ${{ steps.quality.outputs.text }}
+          url: ${{ steps.quality.outputs.url }}
+          prod_url: ${{ secrets.PROD_URL }}
+          notify_secret: ${{ secrets.BOT_NOTIFY_SECRET }}
+          telegram_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          telegram_chat: ${{ secrets.TELEGRAM_CHAT_ID }}
+
       - name: Сохранить кэш
         if: always() && hashFiles('eval-cache/cache.json') != ''
         uses: actions/cache/save@v5
@@ -203,3 +283,37 @@ jobs:
             eval-out/
             !eval-out/routes.json
           if-no-files-found: ignore
+
+  # #355: PR quality/* закрыт — слит (approved) или отклонён (rejected) → quality_proposals и бот. Кто бы ни закрыл.
+  closed:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      startsWith(github.head_ref, 'quality/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: quality
+        env:
+          BRANCH: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          STAGING_URL: ${{ secrets.STAGING_URL }}
+        run: npx tsx scripts/quality-pr-closed.ts
+      - name: Бот
+        if: steps.quality.outputs.notify == '1'
+        uses: ./.github/actions/quality-notify
+        with:
+          text: ${{ steps.quality.outputs.text }}
+          url: ${{ steps.quality.outputs.url }}
+          prod_url: ${{ secrets.PROD_URL }}
+          notify_secret: ${{ secrets.BOT_NOTIFY_SECRET }}
+          telegram_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          telegram_chat: ${{ secrets.TELEGRAM_CHAT_ID }}

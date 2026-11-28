@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { escapeHtml } from "./telegram";
 
-export const EVENTS = ["ci_failed", "pr_opened", "pr_merged", "deploy", "smoke", "ai_models", "digest"] as const;
+export const EVENTS = ["ci_failed", "pr_opened", "pr_merged", "deploy", "smoke", "ai_models", "digest", "quality"] as const;
 export type NotifyEventName = (typeof EVENTS)[number];
 
 export type Prefs = Record<NotifyEventName | "quiet_hours", boolean>;
@@ -15,6 +15,8 @@ export const DEFAULT_PREFS: Prefs = {
   smoke: true,
   ai_models: true,
   digest: true,
+  // #355: контур качества — «предложение готово, eval: …» и «одобрено / отклонено» (workflow eval)
+  quality: true,
   quiet_hours: true,
 };
 
@@ -26,6 +28,7 @@ export const PREF_LABELS: Record<keyof Prefs, string> = {
   smoke: "Smoke",
   ai_models: "ai-models",
   digest: "Утренняя сводка 09:00",
+  quality: "Контур качества",
   quiet_hours: "Тихие часы 23:00–08:00",
 };
 
@@ -66,6 +69,7 @@ const ICON: Record<NotifyEventName, string> = {
   smoke: "🩺",
   ai_models: "🤖",
   digest: "☀️",
+  quality: "🧪",
 };
 
 /** Текст из workflow — обычный, экранируем; ссылку даём отдельной строкой. */

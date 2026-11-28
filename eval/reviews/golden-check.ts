@@ -15,12 +15,36 @@ export const GOLDEN_DIR = path.join("eval", "golden");
 /** Квота #256: не больше 8 абзацев на пару (контракт judge.golden — max 8). */
 export const GOLDEN_MAX_PER_PAIR = 8;
 
-export async function goldenCheck(opts: { ai: Pick<AiRouter, "run">; dir?: string; maxPerPair?: number; judge?: boolean }): Promise<string[]> {
+export interface GoldenPairResult {
+  pair: string;
+  line: string;
+  verdicts: GoldenVerdict[];
+  skipped: number;
+}
+
+export interface GoldenCheckOptions {
+  ai: Pick<AiRouter, "run">;
+  dir?: string;
+  maxPerPair?: number;
+  judge?: boolean;
+  /** #355: только эти пары (PR quality/<пара>-… — золотой набор своей пары); не задано — все файлы */
+  pairs?: readonly string[];
+}
+
+export async function goldenCheck(opts: GoldenCheckOptions): Promise<string[]> {
+  return (await goldenCheckDetailed(opts)).map((r) => r.line);
+}
+
+/** То же, что goldenCheck, но с вердиктами по абзацам — для quality_proposals.eval_after (#355). */
+export async function goldenCheckDetailed(opts: GoldenCheckOptions): Promise<GoldenPairResult[]> {
   const dir = opts.dir ?? GOLDEN_DIR;
   if (!existsSync(dir)) return [];
-  const files = readdirSync(dir).filter((f) => /^[a-z]{2}-[a-z]{2}\.jsonl$/.test(f)).sort();
+  const files = readdirSync(dir)
+    .filter((f) => /^[a-z]{2}-[a-z]{2}\.jsonl$/.test(f))
+    .filter((f) => !opts.pairs || opts.pairs.includes(f.replace(/\.jsonl$/, "")))
+    .sort();
   const max = Math.min(opts.maxPerPair ?? GOLDEN_MAX_PER_PAIR, GOLDEN_MAX_PER_PAIR);
-  const lines: string[] = [];
+  const results: GoldenPairResult[] = [];
   for (const f of files) {
     const pair = f.replace(/\.jsonl$/, "");
     const [from, to] = pair.split("-") as [BookLang, BookLang];
@@ -56,7 +80,7 @@ export async function goldenCheck(opts: { ai: Pick<AiRouter, "run">; dir?: strin
         // судья недоступен — остаётся chrF
       }
     }
-    lines.push(goldenLine(pair, verdicts, skipped));
+    results.push({ pair, line: goldenLine(pair, verdicts, skipped), verdicts, skipped });
   }
-  return lines;
+  return results;
 }
