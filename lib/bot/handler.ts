@@ -2,7 +2,7 @@
 // поэтому тесты гоняют её без сети.
 import type { BotConfig } from "./config";
 import { GithubReadOnlyError, type GithubApi } from "./github";
-import { BACK, HEALTH, MENU, prefsKeyboard, queueKeyboard, ROLE } from "./keyboards";
+import { BACK, DIGEST, HEALTH, HELP, HELP_BACK, MENU, prefsKeyboard, queueKeyboard, ROLE } from "./keyboards";
 import { decide, formatEvent, PREF_LABELS, type NotifyEvent, type Prefs } from "./notify";
 import { buildDigest, type DigestStats } from "./digest";
 import { buildPrompt, HANDOFF_PATH, roleForOwner, templateFromHandoff } from "./prompts";
@@ -12,6 +12,10 @@ import { escapeHtml as e, type Keyboard, type TelegramApi, type TgUpdate, type T
 import {
   ASK_ROLE,
   askLogin,
+  DIGEST_MENU_TEXT,
+  docsText,
+  HELP_MENU_TEXT,
+  lastDigestText,
   healthText,
   HELP_COMMANDS,
   instructionDanil,
@@ -238,7 +242,14 @@ export function createBot(deps: BotDeps) {
       case "health":
         return healthView(ctx);
       case "help":
-        return show(ctx, arg === "vlad" ? instructionVlad(cfg.repo) : instructionDanil(cfg.repo), BACK);
+        if (arg === "danil" || arg === "vlad") return show(ctx, arg === "vlad" ? instructionVlad(cfg.repo) : instructionDanil(cfg.repo), HELP_BACK);
+        return show(ctx, HELP_MENU_TEXT, HELP);
+      case "docs":
+        return show(ctx, docsText(cfg.repo), BACK);
+      case "digest":
+        if (arg === "last") return show(ctx, lastDigestText(await store.getLastDigest()), DIGEST);
+        if (arg === "now") return show(ctx, `<i>⚡ Сводка сейчас</i>\n\n${await digestText()}`, DIGEST);
+        return show(ctx, DIGEST_MENU_TEXT, DIGEST);
       case "prefs":
         return prefsView(ctx);
       case "pref": {
@@ -326,6 +337,7 @@ export function createBot(deps: BotDeps) {
     if (!d.deliver) return { delivered: false, reason: d.reason };
     const html = ev.event === "digest" ? await digestText() : formatEvent(ev);
     await tg.send(cfg.chatId, html, { silent: d.silent, keyboard: ev.event === "digest" ? MENU : undefined });
+    if (ev.event === "digest") await store.saveLastDigest({ html, at: now().toISOString() }).catch(() => {});
     return { delivered: true, silent: d.silent };
   }
 

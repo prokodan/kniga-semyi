@@ -151,6 +151,47 @@ export function healthText(h: HealthResult | null): string {
 
 export const MENU_TEXT = "<b>Книга семьи · пульт</b>\nЧто показать?";
 
+export const DIGEST_MENU_TEXT =
+  "<b>📰 Сводка</b>\n«Последняя» — утренняя, как пришла в 09:00. «Сейчас» — соберу заново по текущим данным (несколько секунд).";
+
+export const HELP_MENU_TEXT = "<b>📖 Инструкции</b>\nКому?";
+
+/** Последняя утренняя сводка с пометкой, когда она пришла (время Алматы). */
+export function lastDigestText(d: { html: string; at: string } | null): string {
+  if (!d) return "<b>🗞 Последняя сводка</b>\nЕщё ни одной не сохранено — нажмите «⚡ Сейчас».";
+  const when = new Date(d.at).toLocaleString("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return `<i>🗞 Сводка от ${e(when)}</i>\n\n${d.html}`;
+}
+
+/** Ручная инструкция тестирования v2 — Claude Doc Данила (обновляется в чате «мозгов»). */
+export const TESTING_DOC_URL = "https://claude.ai/artifact/YGfHMf84NpqNVuzjs3mSNW";
+/** Живая документация проекта (журнал сессий). */
+export const LIVE_DOC_URL = "https://claude.ai/artifact/KheLuDxV9nwQADHEyxfUYA";
+
+/** «📚 Документация»: все документы одной страницей. */
+export function docsText(repo: string): string {
+  const gh = `https://github.com/${repo}`;
+  const a = (href: string, text: string) => `<a href="${e(href)}">${e(text)}</a>`;
+  const doc = (f: string, text: string) => a(`${gh}/blob/main/${f}`, text);
+  return [
+    "<b>📚 Документация</b>",
+    "",
+    "<b>Проверки</b>",
+    `• ${a(TESTING_DOC_URL, "Инструкция ручного тестирования v2")} — последняя версия: сценарии, админка, все ссылки`,
+    `• ${doc("docs/v2/QUALITY_LOOP.md", "Контур качества")} — носители, находки, правки`,
+    "",
+    "<b>Продукт</b>",
+    `• ${doc("docs/PRODUCT.md", "PRODUCT")} · ${doc("docs/PRODUCT_LOGIC.md", "логика продукта")} · ${doc("docs/glossary.md", "глоссарий")}`,
+    `• ${doc("docs/DECISIONS.md", "DECISIONS")} — все решения`,
+    `• ${doc("docs/v2/LANGUAGES.md", "Языки v2")} · ${doc("docs/v3/PLAN.md", "План v3")}`,
+    "",
+    "<b>Разработка</b>",
+    `• ${doc("AGENTS.md", "AGENTS")} — правила агентов · ${doc("docs/HANDOFF.md", "HANDOFF")}`,
+    `• ${doc("docs/STATUS.md", "STATUS")} — состояние зон · ${doc("docs/ARCHITECTURE.md", "ARCHITECTURE")}`,
+    `• ${a(`${gh}/tree/main/docs/demo`, "Демо")} · ${a(LIVE_DOC_URL, "Живая документация")}`,
+  ].join("\n");
+}
+
 export const READ_ONLY_TAKE =
   "🔒 Бот сейчас в режиме «только чтение»: не задан GITHUB_TOKEN.\n" +
   "Чтобы «Взять» назначал задачи, Данилу нужно добавить в Vercel Env секрет <code>GITHUB_TOKEN</code> " +

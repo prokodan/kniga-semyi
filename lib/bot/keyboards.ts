@@ -11,15 +11,38 @@ export const MENU: Keyboard = [
     { text: "🧭 Очередь", callback_data: "queue" },
   ],
   [
-    { text: "🔗 Ссылки", callback_data: "links" },
+    { text: "📰 Сводка", callback_data: "digest" },
     { text: "🩺 Здоровье", callback_data: "health" },
   ],
   [
-    { text: "📘 Инструкция Данилу", callback_data: "help:danil" },
-    { text: "📗 Инструкция Владу", callback_data: "help:vlad" },
+    { text: "🔗 Ссылки", callback_data: "links" },
+    { text: "📚 Документация", callback_data: "docs" },
   ],
-  [{ text: "🔔 Уведомления", callback_data: "prefs" }],
+  [
+    { text: "📖 Инструкции", callback_data: "help" },
+    { text: "🔔 Уведомления", callback_data: "prefs" },
+  ],
 ];
+
+/** «📰 Сводка»: последняя утренняя или собрать сейчас — в том же сообщении. */
+export const DIGEST: Keyboard = [
+  [
+    { text: "🗞 Последняя", callback_data: "digest:last" },
+    { text: "⚡ Сейчас", callback_data: "digest:now" },
+  ],
+  ...BACK,
+];
+
+/** «📖 Инструкции» → кому. */
+export const HELP: Keyboard = [
+  [
+    { text: "📘 Данилу", callback_data: "help:danil" },
+    { text: "📗 Владу", callback_data: "help:vlad" },
+  ],
+  ...BACK,
+];
+
+export const HELP_BACK: Keyboard = [[{ text: "⬅️ Инструкции", callback_data: "help" }], ...BACK];
 
 export function queueKeyboard(ready: Task[]): Keyboard {
   const rows: Keyboard = ready.slice(0, 12).map((t) => [
