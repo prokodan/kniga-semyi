@@ -3,7 +3,8 @@
 export type InlineButton = { text: string; callback_data?: string; url?: string };
 export type Keyboard = InlineButton[][];
 
-export type SendOptions = { keyboard?: Keyboard; silent?: boolean };
+/** forceReply — Telegram сам откроет поле ответа на это сообщение (ввод суммы баланса); текст — подсказка в поле. */
+export type SendOptions = { keyboard?: Keyboard; silent?: boolean; forceReply?: string };
 
 export interface TelegramApi {
   send(chatId: number | string, html: string, opts?: SendOptions): Promise<void>;
@@ -13,7 +14,7 @@ export interface TelegramApi {
 
 export type TgUser = { id: number; first_name?: string; last_name?: string; username?: string };
 export type TgChat = { id: number; type: "private" | "group" | "supergroup" | "channel" };
-export type TgMessage = { message_id: number; chat: TgChat; from?: TgUser; text?: string };
+export type TgMessage = { message_id: number; chat: TgChat; from?: TgUser; text?: string; reply_to_message?: TgMessage };
 export type TgUpdate = {
   update_id: number;
   message?: TgMessage;
@@ -58,7 +59,9 @@ export function createTelegram(token: string, fetchImpl: typeof fetch = fetch): 
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
         disable_notification: o?.silent ?? false,
-        ...markup(o?.keyboard),
+        ...(o?.forceReply !== undefined
+          ? { reply_markup: { force_reply: true, selective: true, input_field_placeholder: o.forceReply } }
+          : markup(o?.keyboard)),
       }),
     edit: (chatId, messageId, html, o) =>
       call("editMessageText", {

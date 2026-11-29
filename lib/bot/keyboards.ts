@@ -12,16 +12,27 @@ export const MENU: Keyboard = [
   ],
   [
     { text: "📰 Сводка", callback_data: "digest" },
+    { text: "💰 Баланс ИИ", callback_data: "balance" },
+  ],
+  [
     { text: "🩺 Здоровье", callback_data: "health" },
-  ],
-  [
     { text: "🔗 Ссылки", callback_data: "links" },
-    { text: "📚 Документация", callback_data: "docs" },
   ],
   [
+    { text: "📚 Документация", callback_data: "docs" },
     { text: "📖 Инструкции", callback_data: "help" },
-    { text: "🔔 Уведомления", callback_data: "prefs" },
   ],
+  [{ text: "🔔 Уведомления", callback_data: "prefs" }],
+];
+
+/** «💰 Баланс ИИ»: указать текущую сумму на счёте — бот дальше вычитает расход сам. */
+export const BALANCE: Keyboard = [
+  [
+    { text: "✏️ Gemini", callback_data: "balance:set:gemini" },
+    { text: "✏️ OpenAI", callback_data: "balance:set:openai" },
+  ],
+  [{ text: "🔄 Обновить", callback_data: "balance" }],
+  ...BACK,
 ];
 
 /** «📰 Сводка»: последняя утренняя или собрать сейчас — в том же сообщении. */

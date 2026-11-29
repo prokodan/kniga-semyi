@@ -456,3 +456,42 @@ describe("пульт: Сводка / Инструкции / Документац
     expect(menu).toContain('"callback_data":"docs"');
   });
 });
+
+describe("💰 Баланс ИИ", () => {
+  const reply = (chatId: number, fromId: number, text: string, asked: string): TgUpdate => ({
+    update_id: 2,
+    message: {
+      message_id: 7,
+      chat: { id: chatId, type: "supergroup" },
+      from: { id: fromId, first_name: "Данил" },
+      text,
+      reply_to_message: { message_id: 6, chat: { id: chatId, type: "supergroup" }, text: asked },
+    },
+  });
+
+  it("✏️ просит сумму ответом; ответ сохраняется, расход вычитается, сводка показывает остаток", async () => {
+    const spent: Record<string, number> = { gemini: 1.25, openai: 0 };
+    const b = createBot({ cfg, tg, gh: new FakeGh(), store, now: () => new Date("2026-11-29T11:00:00Z"),
+      ops: { stats: async () => null, demoFamilies: async () => [], spendSince: async (p) => spent[p] ?? 0 } });
+    await b.handleUpdate(press(GROUP, 1, "balance:set:gemini"));
+    const ask = tg.sent.at(-1)!;
+    expect(ask.opts?.forceReply).toBeDefined();
+    expect(ask.html.startsWith("💰 Баланс Gemini")).toBe(true);
+    await b.handleUpdate(reply(GROUP, 1, "8,40", "💰 Баланс Gemini: ответьте на это сообщение суммой"));
+    expect((await store.getBalances()).gemini?.usd).toBe(8.4);
+    expect(tg.sent.at(-1)!.html).toContain("Gemini: ≈ $7.15");
+    const digest = await b.digestText();
+    expect(digest).toContain("💰 Баланс ИИ: Gemini ≈ $7.15");
+  });
+
+  it("мало денег — 🔴 «пора пополнить»; не сумма — переспрашивает; не указан — строки в сводке нет", async () => {
+    const b = createBot({ cfg, tg, gh: new FakeGh(), store,
+      ops: { stats: async () => null, demoFamilies: async () => [], spendSince: async () => 4.5 } });
+    expect(await b.digestText()).not.toContain("Баланс ИИ");
+    await b.handleUpdate(reply(GROUP, 1, "много", "💰 Баланс OpenAI: ответьте"));
+    expect(tg.sent.at(-1)!.html).toContain("не похоже на сумму");
+    expect((await store.getBalances()).openai).toBeUndefined();
+    await b.handleUpdate(reply(GROUP, 1, "$5", "💰 Баланс OpenAI: ответьте"));
+    expect(tg.sent.at(-1)!.html).toContain("OpenAI: ≈ $0.50 — пора пополнить");
+  });
+});

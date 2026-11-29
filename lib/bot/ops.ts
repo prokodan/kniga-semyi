@@ -43,6 +43,32 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
       const timeout = new Promise<null>((r) => setTimeout(() => r(null), 8_000));
       return Promise.race([rpcStats(staging, " (staging)").catch(() => null), timeout]);
     },
+    /**
+     * Расход провайдера с момента `since` по ai_usage прода — вместе со строками, которые шлёт staging (env = 'staging'):
+     * ключи Gemini и OpenAI у сервиса свои, весь расход на счёте — наш. null — база не ответила.
+     */
+    async spendSince(provider: string, since: string): Promise<number | null> {
+      if (!db) return null;
+      // PostgREST отдаёт не больше 1000 строк за раз — листаем страницами (за месяц у нас тысячи вызовов, не миллионы).
+      let sum = 0;
+      for (let page = 0; page < 100; page++) {
+        const { data, error } = await db
+          .from("ai_usage")
+          .select("cost_usd")
+          .eq("provider", provider)
+          .gt("created_at", since)
+          .gt("cost_usd", 0)
+          .order("id", { ascending: true })
+          .range(page * 1000, page * 1000 + 999);
+        if (error) {
+          console.error("[bot] spendSince", error.code ?? "select");
+          return null;
+        }
+        sum += (data ?? []).reduce((acc, r) => acc + Number(r.cost_usd ?? 0), 0);
+        if ((data ?? []).length < 1000) break;
+      }
+      return sum;
+    },
     async demoFamilies(): Promise<DemoFamily[]> {
       if (!db) return [];
       const { data, error } = await db

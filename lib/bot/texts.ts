@@ -163,6 +163,56 @@ export function lastDigestText(d: { html: string; at: string } | null): string {
   return `<i>🗞 Сводка от ${e(when)}</i>\n\n${d.html}`;
 }
 
+export const BALANCE_NAMES = { gemini: "Gemini", openai: "OpenAI" } as const;
+/** Ниже — «пора пополнить». В Gemini при $0 на предоплате встают все ключи сразу. */
+export const BALANCE_LOW_USD = 2;
+/** Начало вопроса бота; по нему узнаём ответ с суммой (reply_to_message). */
+export const BALANCE_ASK_PREFIX = "💰 Баланс ";
+
+export function balanceAsk(name: string): string {
+  return `${BALANCE_ASK_PREFIX}${name}: ответьте на это сообщение суммой, которая сейчас на счёте, в долларах — например <code>8.40</code>.`;
+}
+
+/** «8,40», «$8.4», «8» → 8.4; не число или < 0 — null. */
+export function parseUsd(text: string): number | null {
+  const m = text.replace(/\s/g, "").replace(",", ".").match(/^\$?(\d{1,6}(?:\.\d{1,4})?)\$?$/);
+  if (!m) return null;
+  const v = Number(m[1]);
+  return Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+export type BalanceRow = { name: string; usd: number; at: string; spent: number | null };
+
+const almaty = (iso: string) =>
+  new Date(iso).toLocaleString("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function balanceRowText(r: BalanceRow): string {
+  if (r.spent === null) return `⚪️ ${r.name}: указано $${r.usd.toFixed(2)} (${almaty(r.at)}), расход не посчитался — база не ответила`;
+  const left = r.usd - r.spent;
+  const icon = left < BALANCE_LOW_USD ? "🔴" : "🟢";
+  const low = left < BALANCE_LOW_USD ? " — пора пополнить" : "";
+  return `${icon} ${r.name}: ≈ $${left.toFixed(2)}${low} · было $${r.usd.toFixed(2)} на ${almaty(r.at)}, потрачено $${r.spent.toFixed(2)}`;
+}
+
+/** Экран «💰 Баланс ИИ». */
+export function balanceText(rows: BalanceRow[]): string {
+  return [
+    "<b>💰 Баланс ИИ</b>",
+    ...(rows.length ? rows.map(balanceRowText) : ["Баланс ещё не указан."]),
+    "",
+    "Нажмите ✏️ и пришлите сумму, которая сейчас на счёте — дальше я вычитаю расход сервиса (прод + staging) из ai_usage.",
+    "Где смотреть: Gemini — aistudio.google.com → Billing, OpenAI — platform.openai.com → Billing.",
+  ].join("\n");
+}
+
+/** Строка сводки; баланс не указан — пусто. */
+export function balanceLine(rows: BalanceRow[]): string | null {
+  if (!rows.length) return null;
+  return `💰 Баланс ИИ: ${rows
+    .map((r) => (r.spent === null ? `${r.name} —` : `${r.name} ≈ $${(r.usd - r.spent).toFixed(2)}${r.usd - r.spent < BALANCE_LOW_USD ? " 🔴" : ""}`))
+    .join(" · ")}`;
+}
+
 /** Ручная инструкция тестирования v2 — Claude Doc Данила (обновляется в чате «мозгов»). */
 export const TESTING_DOC_URL = "https://claude.ai/artifact/YGfHMf84NpqNVuzjs3mSNW";
 /** Живая документация проекта (журнал сессий). */
