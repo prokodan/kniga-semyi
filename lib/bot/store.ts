@@ -12,7 +12,24 @@ export interface BotStore {
   listUsers(): Promise<BotUser[]>;
   getPrefs(chatId: string): Promise<Prefs>;
   savePrefs(chatId: string, prefs: Prefs): Promise<void>;
+  /** Последняя утренняя сводка — для кнопки «Сводка → Последняя». */
+  getLastDigest(): Promise<LastDigest | null>;
+  saveLastDigest(d: LastDigest): Promise<void>;
+  /** Баланс ИИ, который Данил указал кнопкой «💰 Баланс ИИ»: сумма на счёте провайдера и момент, когда её указали. */
+  getBalances(): Promise<Balances>;
+  saveBalances(b: Balances): Promise<void>;
 }
+
+export type BalanceProvider = "gemini" | "openai";
+export type Balances = Partial<Record<BalanceProvider, { usd: number; at: string }>>;
+
+/** Служебная строка bot_settings (chat_id = -1): prefs = Balances. */
+const BALANCES_ROW = -1;
+
+export type LastDigest = { html: string; at: string };
+
+/** Служебная строка bot_settings (chat_id = 0, у Telegram такого чата нет): prefs = { html, at } последней сводки. */
+const LAST_DIGEST_ROW = 0;
 
 export class MemoryBotStore implements BotStore {
   users = new Map<number, BotUser>();
@@ -32,6 +49,20 @@ export class MemoryBotStore implements BotStore {
   }
   async savePrefs(chatId: string, p: Prefs) {
     this.prefs.set(chatId, { ...p });
+  }
+  lastDigest: LastDigest | null = null;
+  async getLastDigest() {
+    return this.lastDigest;
+  }
+  async saveLastDigest(d: LastDigest) {
+    this.lastDigest = { ...d };
+  }
+  balances: Balances = {};
+  async getBalances() {
+    return { ...this.balances };
+  }
+  async saveBalances(b: Balances) {
+    this.balances = { ...b };
   }
 }
 
@@ -62,6 +93,29 @@ export class SupabaseBotStore implements BotStore {
     const { error } = await this.db
       .from("bot_settings")
       .upsert({ chat_id: chatId, prefs, updated_at: new Date().toISOString() });
+    if (error) throw new Error(`bot_settings: ${error.message}`);
+  }
+  async getLastDigest() {
+    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", LAST_DIGEST_ROW).maybeSingle();
+    if (error) throw new Error(`bot_settings: ${error.message}`);
+    const d = data?.prefs as Partial<LastDigest> | undefined;
+    return d?.html && d.at ? { html: d.html, at: d.at } : null;
+  }
+  async saveLastDigest(d: LastDigest) {
+    const { error } = await this.db
+      .from("bot_settings")
+      .upsert({ chat_id: LAST_DIGEST_ROW, prefs: d, updated_at: new Date().toISOString() });
+    if (error) throw new Error(`bot_settings: ${error.message}`);
+  }
+  async getBalances() {
+    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", BALANCES_ROW).maybeSingle();
+    if (error) throw new Error(`bot_settings: ${error.message}`);
+    return ((data?.prefs as Balances | undefined) ?? {}) as Balances;
+  }
+  async saveBalances(b: Balances) {
+    const { error } = await this.db
+      .from("bot_settings")
+      .upsert({ chat_id: BALANCES_ROW, prefs: b, updated_at: new Date().toISOString() });
     if (error) throw new Error(`bot_settings: ${error.message}`);
   }
 }

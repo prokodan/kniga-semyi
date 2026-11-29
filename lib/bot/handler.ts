@@ -2,16 +2,27 @@
 // поэтому тесты гоняют её без сети.
 import type { BotConfig } from "./config";
 import { GithubReadOnlyError, type GithubApi } from "./github";
-import { BACK, HEALTH, MENU, prefsKeyboard, queueKeyboard, ROLE } from "./keyboards";
+import { BACK, BALANCE, DIGEST, HEALTH, HELP, HELP_BACK, MENU, prefsKeyboard, queueKeyboard, ROLE } from "./keyboards";
 import { decide, formatEvent, PREF_LABELS, type NotifyEvent, type Prefs } from "./notify";
 import { buildDigest, type DigestStats } from "./digest";
 import { buildPrompt, HANDOFF_PATH, roleForOwner, templateFromHandoff } from "./prompts";
-import type { BotStore, BotUser, Role } from "./store";
+import type { BalanceProvider, BotStore, BotUser, Role } from "./store";
 import { buildOverview, buildQueue, buildTasks, findTask, IN_PROGRESS_LABEL, type GhIssue, type Task } from "./tasks";
 import { escapeHtml as e, type Keyboard, type TelegramApi, type TgUpdate, type TgUser } from "./telegram";
 import {
   ASK_ROLE,
   askLogin,
+  BALANCE_ASK_PREFIX,
+  BALANCE_NAMES,
+  balanceAsk,
+  balanceLine,
+  balanceText,
+  type BalanceRow,
+  parseUsd,
+  DIGEST_MENU_TEXT,
+  docsText,
+  HELP_MENU_TEXT,
+  lastDigestText,
   healthText,
   HELP_COMMANDS,
   instructionDanil,
@@ -37,7 +48,7 @@ export type BotDeps = {
   /** /api/health любого адреса (превью) — для «Ссылок». */
   fetchUrlHealth?: (url: string) => Promise<HealthResult | null>;
   /** Данные из базы (service-ключ): цифры сводки и демо-семьи. Без базы — null / []. */
-  ops?: { stats(): Promise<DigestStats | null>; stagingStats?(): Promise<DigestStats | null | undefined>; demoFamilies(): Promise<DemoFamily[]> };
+  ops?: { spendSince?(provider: string, since: string): Promise<number | null>; stats(): Promise<DigestStats | null>; stagingStats?(): Promise<DigestStats | null | undefined>; demoFamilies(): Promise<DemoFamily[]> };
 };
 
 type Ctx = {
@@ -110,6 +121,29 @@ export function createBot(deps: BotDeps) {
   async function prefsView(ctx: Ctx) {
     const p = await store.getPrefs(prefsChat(ctx.chatId));
     await show(ctx, "<b>🔔 Уведомления в группе</b>\nНажмите, чтобы включить или выключить. В тихие часы сообщения приходят без звука.", prefsKeyboard(p));
+  }
+
+  async function balanceRows(): Promise<BalanceRow[]> {
+    const b = await store.getBalances();
+    const rows: BalanceRow[] = [];
+    for (const p of Object.keys(BALANCE_NAMES) as BalanceProvider[]) {
+      const v = b[p];
+      if (!v) continue;
+      const spent = deps.ops?.spendSince ? await deps.ops.spendSince(p, v.at).catch(() => null) : null;
+      rows.push({ name: BALANCE_NAMES[p], usd: v.usd, at: v.at, spent });
+    }
+    return rows;
+  }
+
+  /** Ответ на «💰 Баланс Gemini: ответьте…» — сохранить сумму. */
+  async function onBalanceReply(ctx: Ctx, asked: string, text: string) {
+    const p = (Object.keys(BALANCE_NAMES) as BalanceProvider[]).find((k) => asked.startsWith(`${BALANCE_ASK_PREFIX}${BALANCE_NAMES[k]}`));
+    if (!p) return;
+    const usd = parseUsd(text);
+    if (usd === null) return tg.send(ctx.chatId, `${balanceAsk(BALANCE_NAMES[p])}\n(«${e(text.slice(0, 20))}» — не похоже на сумму)`, { forceReply: "8.40" });
+    const b = await store.getBalances();
+    await store.saveBalances({ ...b, [p]: { usd, at: now().toISOString() } });
+    await tg.send(ctx.chatId, `✅ Записал: ${BALANCE_NAMES[p]} $${usd.toFixed(2)}.\n\n${balanceText(await balanceRows())}`, { keyboard: BALANCE });
   }
 
   async function healthView(ctx: Ctx) {
@@ -238,7 +272,22 @@ export function createBot(deps: BotDeps) {
       case "health":
         return healthView(ctx);
       case "help":
-        return show(ctx, arg === "vlad" ? instructionVlad(cfg.repo) : instructionDanil(cfg.repo), BACK);
+        if (arg === "danil" || arg === "vlad") return show(ctx, arg === "vlad" ? instructionVlad(cfg.repo) : instructionDanil(cfg.repo), HELP_BACK);
+        return show(ctx, HELP_MENU_TEXT, HELP);
+      case "balance": {
+        if (arg === "set") {
+          const p = data.split(":")[2] as BalanceProvider;
+          if (!(p in BALANCE_NAMES)) return;
+          return tg.send(ctx.chatId, balanceAsk(BALANCE_NAMES[p]), { forceReply: "8.40" });
+        }
+        return show(ctx, balanceText(await balanceRows()), BALANCE);
+      }
+      case "docs":
+        return show(ctx, docsText(cfg.repo), BACK);
+      case "digest":
+        if (arg === "last") return show(ctx, lastDigestText(await store.getLastDigest()), DIGEST);
+        if (arg === "now") return show(ctx, `<i>⚡ Сводка сейчас</i>\n\n${await digestText()}`, DIGEST);
+        return show(ctx, DIGEST_MENU_TEXT, DIGEST);
       case "prefs":
         return prefsView(ctx);
       case "pref": {
@@ -288,6 +337,8 @@ export function createBot(deps: BotDeps) {
     try {
       if (cb?.data) await onCallback(ctx, cb.data);
       else if (msg?.text?.startsWith("/")) await onCommand(ctx, msg.text);
+      else if (msg?.text && msg.reply_to_message?.text?.startsWith(BALANCE_ASK_PREFIX) && ctx.user?.role)
+        await onBalanceReply(ctx, msg.reply_to_message.text, msg.text);
     } catch (err) {
       const text =
         err instanceof GithubReadOnlyError ? READ_ONLY_TAKE : `⚠️ Не получилось: ${e(err instanceof Error ? err.message : String(err))}`;
@@ -307,7 +358,7 @@ export function createBot(deps: BotDeps) {
       deps.ops ? deps.ops.stats().catch(() => null) : Promise.resolve(null),
       deps.ops?.stagingStats ? deps.ops.stagingStats().catch(() => null) : Promise.resolve(undefined),
     ]);
-    return buildDigest({
+    const digest = buildDigest({
       now: n,
       milestones: cfg.milestones,
       overview: buildOverview(issues, pulls, n),
@@ -317,6 +368,13 @@ export function createBot(deps: BotDeps) {
       repo: cfg.repo,
       who: (login) => whoName(login, users),
     });
+    // Баланс ИИ (кнопка «💰 Баланс ИИ»): строкой перед «📋 Открытых задач»; не указан или ошибка — без строки.
+    const line = balanceLine(await balanceRows().catch(() => []));
+    if (!line) return digest;
+    const lines = digest.split("\n");
+    const at = lines.findIndex((l) => l.startsWith("📋"));
+    lines.splice(at === -1 ? lines.length : at, 0, line);
+    return lines.join("\n");
   }
 
   async function handleNotify(ev: NotifyEvent): Promise<NotifyResult> {
@@ -326,6 +384,7 @@ export function createBot(deps: BotDeps) {
     if (!d.deliver) return { delivered: false, reason: d.reason };
     const html = ev.event === "digest" ? await digestText() : formatEvent(ev);
     await tg.send(cfg.chatId, html, { silent: d.silent, keyboard: ev.event === "digest" ? MENU : undefined });
+    if (ev.event === "digest") await store.saveLastDigest({ html, at: now().toISOString() }).catch(() => {});
     return { delivered: true, silent: d.silent };
   }
 

@@ -5,6 +5,7 @@ import type { DigestStats } from "./digest";
 import { aiLine, buildDigest, greeting, redChecks } from "./digest";
 import { createGithub, type GhRun, type GithubApi, type Preview } from "./github";
 import { createBot } from "./handler";
+import { MENU } from "./keyboards";
 import { DEFAULT_PREFS, decide, isQuietTime } from "./notify";
 import { FALLBACK_TEMPLATE, templateFromHandoff } from "./prompts";
 import { MemoryBotStore } from "./store";
@@ -410,5 +411,87 @@ describe("сводка: части (#212)", () => {
     expect(parseMilestones("мусор").map((m) => m.title)).toEqual(["Видео полуфинала", "Финал Startup-Nunchi"]);
     const after = buildDigest({ now: new Date("2026-11-28T04:00:00Z"), milestones: cfg.milestones, overview: buildOverview([], [], NOON), runs: [], stats: null, repo: cfg.repo, who: (x) => x });
     expect(after).toContain("Финал Startup-Nunchi (06.12 10:00)");
+  });
+});
+
+describe("пульт: Сводка / Инструкции / Документация", () => {
+  it("«Последняя» показывает утреннюю сводку, «Сейчас» собирает заново — в том же сообщении", async () => {
+    await bot({ now: new Date("2026-11-29T04:00:00Z") }).handleNotify({ event: "digest" });
+    const morning = tg.sent[0]!.html;
+    expect((await store.getLastDigest())?.html).toBe(morning);
+    tg.sent = [];
+    await bot().handleUpdate(press(GROUP, 1, "digest"));
+    expect(JSON.stringify(tg.sent[0]!.opts?.keyboard)).toContain("digest:last");
+    await bot().handleUpdate(press(GROUP, 1, "digest:last"));
+    expect(tg.sent[1]!.html).toContain("Сводка от 29.11, 09:00");
+    expect(tg.sent[1]!.html).toContain(morning);
+    await bot().handleUpdate(press(GROUP, 1, "digest:now"));
+    expect(tg.sent[2]!.html).toContain("Сводка сейчас");
+  });
+
+  it("без сохранённой сводки — подсказка нажать «Сейчас»", async () => {
+    await bot().handleUpdate(press(GROUP, 1, "digest:last"));
+    expect(tg.sent[0]!.html).toContain("Ещё ни одной");
+  });
+
+  it("инструкции — за кнопкой «Инструкции», назад ведёт к выбору", async () => {
+    await bot().handleUpdate(press(GROUP, 1, "help"));
+    expect(JSON.stringify(tg.sent[0]!.opts?.keyboard)).toContain("help:vlad");
+    await bot().handleUpdate(press(GROUP, 1, "help:vlad"));
+    expect(JSON.stringify(tg.sent[1]!.opts?.keyboard)).toContain('"callback_data":"help"');
+  });
+
+  it("документация: инструкция тестирования и документы репозитория", async () => {
+    await bot().handleUpdate(press(GROUP, 1, "docs"));
+    const html = tg.sent[0]!.html;
+    expect(html).toContain("https://claude.ai/artifact/YGfHMf84NpqNVuzjs3mSNW");
+    expect(html).toContain("docs/v2/QUALITY_LOOP.md");
+    expect(html).toContain("docs/v3/PLAN.md");
+  });
+
+  it("в главном меню нет отдельных кнопок инструкций", () => {
+    const menu = JSON.stringify(MENU);
+    expect(menu).not.toContain("help:danil");
+    expect(menu).toContain('"callback_data":"digest"');
+    expect(menu).toContain('"callback_data":"docs"');
+  });
+});
+
+describe("💰 Баланс ИИ", () => {
+  const reply = (chatId: number, fromId: number, text: string, asked: string): TgUpdate => ({
+    update_id: 2,
+    message: {
+      message_id: 7,
+      chat: { id: chatId, type: "supergroup" },
+      from: { id: fromId, first_name: "Данил" },
+      text,
+      reply_to_message: { message_id: 6, chat: { id: chatId, type: "supergroup" }, text: asked },
+    },
+  });
+
+  it("✏️ просит сумму ответом; ответ сохраняется, расход вычитается, сводка показывает остаток", async () => {
+    const spent: Record<string, number> = { gemini: 1.25, openai: 0 };
+    const b = createBot({ cfg, tg, gh: new FakeGh(), store, now: () => new Date("2026-11-29T11:00:00Z"),
+      ops: { stats: async () => null, demoFamilies: async () => [], spendSince: async (p) => spent[p] ?? 0 } });
+    await b.handleUpdate(press(GROUP, 1, "balance:set:gemini"));
+    const ask = tg.sent.at(-1)!;
+    expect(ask.opts?.forceReply).toBeDefined();
+    expect(ask.html.startsWith("💰 Баланс Gemini")).toBe(true);
+    await b.handleUpdate(reply(GROUP, 1, "8,40", "💰 Баланс Gemini: ответьте на это сообщение суммой"));
+    expect((await store.getBalances()).gemini?.usd).toBe(8.4);
+    expect(tg.sent.at(-1)!.html).toContain("Gemini: ≈ $7.15");
+    const digest = await b.digestText();
+    expect(digest).toContain("💰 Баланс ИИ: Gemini ≈ $7.15");
+  });
+
+  it("мало денег — 🔴 «пора пополнить»; не сумма — переспрашивает; не указан — строки в сводке нет", async () => {
+    const b = createBot({ cfg, tg, gh: new FakeGh(), store,
+      ops: { stats: async () => null, demoFamilies: async () => [], spendSince: async () => 4.5 } });
+    expect(await b.digestText()).not.toContain("Баланс ИИ");
+    await b.handleUpdate(reply(GROUP, 1, "много", "💰 Баланс OpenAI: ответьте"));
+    expect(tg.sent.at(-1)!.html).toContain("не похоже на сумму");
+    expect((await store.getBalances()).openai).toBeUndefined();
+    await b.handleUpdate(reply(GROUP, 1, "$5", "💰 Баланс OpenAI: ответьте"));
+    expect(tg.sent.at(-1)!.html).toContain("OpenAI: ≈ $0.50 — пора пополнить");
   });
 });

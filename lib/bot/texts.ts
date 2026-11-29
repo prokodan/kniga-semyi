@@ -151,6 +151,97 @@ export function healthText(h: HealthResult | null): string {
 
 export const MENU_TEXT = "<b>Книга семьи · пульт</b>\nЧто показать?";
 
+export const DIGEST_MENU_TEXT =
+  "<b>📰 Сводка</b>\n«Последняя» — утренняя, как пришла в 09:00. «Сейчас» — соберу заново по текущим данным (несколько секунд).";
+
+export const HELP_MENU_TEXT = "<b>📖 Инструкции</b>\nКому?";
+
+/** Последняя утренняя сводка с пометкой, когда она пришла (время Алматы). */
+export function lastDigestText(d: { html: string; at: string } | null): string {
+  if (!d) return "<b>🗞 Последняя сводка</b>\nЕщё ни одной не сохранено — нажмите «⚡ Сейчас».";
+  const when = new Date(d.at).toLocaleString("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return `<i>🗞 Сводка от ${e(when)}</i>\n\n${d.html}`;
+}
+
+export const BALANCE_NAMES = { gemini: "Gemini", openai: "OpenAI" } as const;
+/** Ниже — «пора пополнить». В Gemini при $0 на предоплате встают все ключи сразу. */
+export const BALANCE_LOW_USD = 2;
+/** Начало вопроса бота; по нему узнаём ответ с суммой (reply_to_message). */
+export const BALANCE_ASK_PREFIX = "💰 Баланс ";
+
+export function balanceAsk(name: string): string {
+  return `${BALANCE_ASK_PREFIX}${name}: ответьте на это сообщение суммой, которая сейчас на счёте, в долларах — например <code>8.40</code>.`;
+}
+
+/** «8,40», «$8.4», «8» → 8.4; не число или < 0 — null. */
+export function parseUsd(text: string): number | null {
+  const m = text.replace(/\s/g, "").replace(",", ".").match(/^\$?(\d{1,6}(?:\.\d{1,4})?)\$?$/);
+  if (!m) return null;
+  const v = Number(m[1]);
+  return Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+export type BalanceRow = { name: string; usd: number; at: string; spent: number | null };
+
+const almaty = (iso: string) =>
+  new Date(iso).toLocaleString("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function balanceRowText(r: BalanceRow): string {
+  if (r.spent === null) return `⚪️ ${r.name}: указано $${r.usd.toFixed(2)} (${almaty(r.at)}), расход не посчитался — база не ответила`;
+  const left = r.usd - r.spent;
+  const icon = left < BALANCE_LOW_USD ? "🔴" : "🟢";
+  const low = left < BALANCE_LOW_USD ? " — пора пополнить" : "";
+  return `${icon} ${r.name}: ≈ $${left.toFixed(2)}${low} · было $${r.usd.toFixed(2)} на ${almaty(r.at)}, потрачено $${r.spent.toFixed(2)}`;
+}
+
+/** Экран «💰 Баланс ИИ». */
+export function balanceText(rows: BalanceRow[]): string {
+  return [
+    "<b>💰 Баланс ИИ</b>",
+    ...(rows.length ? rows.map(balanceRowText) : ["Баланс ещё не указан."]),
+    "",
+    "Нажмите ✏️ и пришлите сумму, которая сейчас на счёте — дальше я вычитаю расход сервиса (прод + staging) из ai_usage.",
+    "Где смотреть: Gemini — aistudio.google.com → Billing, OpenAI — platform.openai.com → Billing.",
+  ].join("\n");
+}
+
+/** Строка сводки; баланс не указан — пусто. */
+export function balanceLine(rows: BalanceRow[]): string | null {
+  if (!rows.length) return null;
+  return `💰 Баланс ИИ: ${rows
+    .map((r) => (r.spent === null ? `${r.name} —` : `${r.name} ≈ $${(r.usd - r.spent).toFixed(2)}${r.usd - r.spent < BALANCE_LOW_USD ? " 🔴" : ""}`))
+    .join(" · ")}`;
+}
+
+/** Ручная инструкция тестирования v2 — Claude Doc Данила (обновляется в чате «мозгов»). */
+export const TESTING_DOC_URL = "https://claude.ai/artifact/YGfHMf84NpqNVuzjs3mSNW";
+/** Живая документация проекта (журнал сессий). */
+export const LIVE_DOC_URL = "https://claude.ai/artifact/KheLuDxV9nwQADHEyxfUYA";
+
+/** «📚 Документация»: все документы одной страницей. */
+export function docsText(repo: string): string {
+  const gh = `https://github.com/${repo}`;
+  const a = (href: string, text: string) => `<a href="${e(href)}">${e(text)}</a>`;
+  const doc = (f: string, text: string) => a(`${gh}/blob/main/${f}`, text);
+  return [
+    "<b>📚 Документация</b>",
+    "",
+    "<b>Проверки</b>",
+    `• ${a(TESTING_DOC_URL, "Инструкция ручного тестирования v2")} — последняя версия: сценарии, админка, все ссылки`,
+    `• ${doc("docs/v2/QUALITY_LOOP.md", "Контур качества")} — носители, находки, правки`,
+    "",
+    "<b>Продукт</b>",
+    `• ${doc("docs/PRODUCT.md", "PRODUCT")} · ${doc("docs/PRODUCT_LOGIC.md", "логика продукта")} · ${doc("docs/glossary.md", "глоссарий")}`,
+    `• ${doc("docs/DECISIONS.md", "DECISIONS")} — все решения`,
+    `• ${doc("docs/v2/LANGUAGES.md", "Языки v2")} · ${doc("docs/v3/PLAN.md", "План v3")}`,
+    "",
+    "<b>Разработка</b>",
+    `• ${doc("AGENTS.md", "AGENTS")} — правила агентов · ${doc("docs/HANDOFF.md", "HANDOFF")}`,
+    `• ${doc("docs/STATUS.md", "STATUS")} — состояние зон · ${doc("docs/ARCHITECTURE.md", "ARCHITECTURE")}`,
+    `• ${a(`${gh}/tree/main/docs/demo`, "Демо")} · ${a(LIVE_DOC_URL, "Живая документация")}`,
+  ].join("\n");
+}
+
 export const READ_ONLY_TAKE =
   "🔒 Бот сейчас в режиме «только чтение»: не задан GITHUB_TOKEN.\n" +
   "Чтобы «Взять» назначал задачи, Данилу нужно добавить в Vercel Env секрет <code>GITHUB_TOKEN</code> " +
