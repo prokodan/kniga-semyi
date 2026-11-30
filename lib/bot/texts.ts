@@ -215,8 +215,6 @@ export function balanceLine(rows: BalanceRow[]): string | null {
 
 /** Ручная инструкция тестирования v2 — Claude Doc Данила (обновляется в чате «мозгов»). */
 export const TESTING_DOC_URL = "https://claude.ai/artifact/YGfHMf84NpqNVuzjs3mSNW";
-/** Живая документация проекта (журнал сессий). */
-export const LIVE_DOC_URL = "https://claude.ai/artifact/KheLuDxV9nwQADHEyxfUYA";
 
 /** «📚 Документация»: все документы одной страницей. */
 export function docsText(repo: string): string {
@@ -228,6 +226,7 @@ export function docsText(repo: string): string {
     "",
     "<b>Проверки</b>",
     `• ${a(TESTING_DOC_URL, "Инструкция ручного тестирования v2")} — последняя версия: сценарии, админка, все ссылки`,
+    `• ${doc("docs/v2/BOOK_ASSEMBLER.md", "Сборщик книги 2.0")} · ${doc("docs/v2/TALES.md", "Сказки 2.0")}`,
     `• ${doc("docs/v2/QUALITY_LOOP.md", "Контур качества")} — носители, находки, правки`,
     "",
     "<b>Продукт</b>",
@@ -238,7 +237,7 @@ export function docsText(repo: string): string {
     "<b>Разработка</b>",
     `• ${doc("AGENTS.md", "AGENTS")} — правила агентов · ${doc("docs/HANDOFF.md", "HANDOFF")}`,
     `• ${doc("docs/STATUS.md", "STATUS")} — состояние зон · ${doc("docs/ARCHITECTURE.md", "ARCHITECTURE")}`,
-    `• ${a(`${gh}/tree/main/docs/demo`, "Демо")} · ${a(LIVE_DOC_URL, "Живая документация")}`,
+    `• ${a(`${gh}/tree/main/docs/demo`, "Демо")}`,
   ].join("\n");
 }
 
