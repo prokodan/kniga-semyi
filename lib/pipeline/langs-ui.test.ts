@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { consentText } from "@/app/(family)/consent/[token]/text";
 import { DEFAULT_BOOK_LANGS } from "@/lib/types";
-import { bookLangsPhrase, LANG_UI, langUi, secondLang, shownBookLangs, targetLangs, translatingMessage, translatingStep, translationsUpdate } from "./langs";
+import { bookLangsPhrase, LANG_UI, langUi, retranslateNotice, secondLang, shownBookLangs, targetLangs, translatingMessage, translatingStep, translationsUpdate, uiHasKorean, uiLangs } from "./langs";
 
 // Тексты до #299 — снимок main 6968fab (consent/text.ts, engine.ts STATUS_MESSAGE, StoryWaiting, QrCode, /listen, /book)
 const BEFORE = {
@@ -93,3 +93,29 @@ describe("#374: подписи словаря и /listen по всем язык�
   });
 });
 
+
+describe("#411: подписи интерфейса — базовая пара семьи, докупленный язык их не меняет", () => {
+  it("{ru,kk,ko} — казахская пара (как RU + KZ): без корейских подписей", () => {
+    expect(uiLangs(["ru", "kk", "ko"])).toEqual(["ru", "kk"]);
+    expect(uiHasKorean(["ru", "kk", "ko"])).toBe(false);
+    expect(langUi(uiLangs(["ru", "kk", "ko"]))).toBe(LANG_UI.kk);
+    expect(bookLangsPhrase(uiLangs(["ru", "kk", "ko"]))).toBe("на русском и казахском");
+  });
+  it("{ru,ko,kk} — корейская пара (как RU + KR)", () => {
+    expect(uiLangs(["ru", "ko", "kk"])).toEqual(["ru", "ko"]);
+    expect(uiHasKorean(["ru", "ko", "kk"])).toBe(true);
+    expect(langUi(uiLangs(["ru", "ko", "kk"]))?.tagline).toBe(BEFORE.tagline);
+  });
+  it("два языка и только RU — как было", () => {
+    expect(uiLangs(DEFAULT_BOOK_LANGS)).toEqual(["ru", "ko"]);
+    expect(uiHasKorean(DEFAULT_BOOK_LANGS)).toBe(true);
+    expect(uiHasKorean(["ru", "kk"])).toBe(false);
+    expect(uiLangs(["ru"])).toEqual(["ru"]);
+  });
+  it("/draft «перевод соберётся заново» — по языкам книги; RU + KR — строка до #411 байт в байт", () => {
+    expect(retranslateNotice(DEFAULT_BOOK_LANGS)).toBe("Корейский перевод соберётся заново — это займёт до минуты.");
+    expect(retranslateNotice(["ru", "kk"])).toBe("Казахский перевод соберётся заново — это займёт до минуты.");
+    expect(retranslateNotice(["ru", "kk", "ko"])).toBe("Казахский и корейский переводы соберутся заново — это займёт до минуты.");
+    expect(retranslateNotice(["ru"])).toBeNull();
+  });
+});

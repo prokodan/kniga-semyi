@@ -7,7 +7,9 @@ import { flag } from "@/lib/flags";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { healFamily } from "@/lib/pipeline/heal";
-import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
+import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI, uiHasKorean } from "@/lib/pipeline/langs";
+import { addedNote } from "@/lib/book/added";
+import { getBookView } from "@/lib/book/build";
 import { BlockProgress } from "../../_ui/BlockProgress";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { ShareLink } from "../../_ui/ShareLink";
@@ -45,11 +47,15 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   // #306: смена языков — согласие галочкой, блокировка после первой готовой главы, «Добавить язык»
   const langChange = langKk && flag("lang_change", { familyId: family.id, labs: family.labs });
   // #304: корейские подписи — только у книги с корейским (как #299); RU + KR — байт в байт как было
+  // #411: подписи — по базовой паре семьи: докупленный корейский у RU + KZ их не меняет
   const langs = familyBookLangs(family);
-  const ko = langs.includes("ko");
+  const ko = uiHasKorean(langs);
+  // #414 п. 3, 4 (флаг family_review): «добавлено N глав после сборки», «Языки книги» после первой главы — только «Добавить язык»
+  const review = flag("family_review", { familyId: family.id, labs: family.labs });
   const progress = blockProgress(view.stories, storyteller?.id);
   const photo = storyteller?.photo_url ? await getFamilyStore().photoUrl(storyteller.photo_url) : null;
   const chapters = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
+  const added = review && chapters.length > 0 ? addedNote((await getBookView(family.id)).added_since_build) : null;
   let n = 0; // сквозной номер главы — как в книге
   const years = storyteller?.birth_year ? `${storyteller.birth_year}${storyteller.death_year ? `–${storyteller.death_year}` : ""} г. р.` : null;
 
@@ -143,7 +149,10 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
             href={`/book/${token}`}
             className="mt-2 flex min-h-12 items-center justify-between gap-3 rounded-card bg-paper-deep px-4 py-3 font-semibold shadow-card"
           >
-            <span>Книга целиком (PDF)</span>
+            <span className="flex flex-col">
+              <span>Книга целиком (PDF)</span>
+              {added ? <span className="text-sm font-normal text-warning">{added}</span> : null}
+            </span>
             <span className="text-seal">открыть →</span>
           </Link>
           <Link
@@ -185,6 +194,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
             extras: extraBookLangs(family).map((l) => LANG_UI[l].name),
             offers: addLangOffers(effectiveBookLangs(family, true)),
           }}
+          compact={review}
         />
       ) : (
         langKk && <BookLangs token={token} current={choiceOf(effectiveBookLangs(family, true))} />

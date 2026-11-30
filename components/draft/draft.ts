@@ -49,6 +49,8 @@ export interface DraftSaveResult {
   queued: boolean;
   retryInMinutes?: number;
   message: string;
+  /** #412 (флаг family_review): какие записи словаря переименовала эта правка */
+  names?: { id: string; from: string; to: string }[];
 }
 
 // ---------------- исправление написания vs новое ----------------
@@ -121,7 +123,7 @@ export interface DraftDiff {
 }
 
 /** Общие начало и конец отбрасываем — обычно правка короткая; на середину — LCS по словам. */
-function hunks(a: string[], b: string[]): { removed: string[]; added: string[] }[] {
+export function hunks(a: string[], b: string[]): { removed: string[]; added: string[] }[] {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let endA = a.length;
@@ -178,4 +180,77 @@ export function diffDraft(before: string, after: string, sources: (string | null
     else if (h.removed.length) diff.spelling.push({ from: h.removed.join(" "), to: h.added.join(" ") });
   }
   return diff;
+}
+
+// ---------------- #412: цитата и абзац — одно предложение (флаг family_review) ----------------
+// Цитата главы — фраза из текста. Семья правит предложение в абзаце — цитата меняется так же; правит цитату — так же
+// меняется абзац. Совпадение ищем по словам (без регистра, ё / е, знаков), правку переносим, только если она целиком
+// внутри цитаты: правка на границе («…даёт. И ещё») — не переносим, остаётся предупреждение «цитаты нет в тексте».
+
+interface Token {
+  w: string;
+  start: number;
+  end: number;
+}
+
+function tokens(s: string): Token[] {
+  const out: Token[] = [];
+  for (const m of s.matchAll(/[\p{L}\p{N}]+/gu)) out.push({ w: m[0].toLowerCase().replace(/ё/g, "е"), start: m.index, end: m.index + m[0].length });
+  return out;
+}
+
+/** Где в тексте фраза (по словам): [start, end) от первой буквы первого слова до последней буквы последнего; нет — null. */
+export function findSpan(text: string, phrase: string): { start: number; end: number } | null {
+  const p = tokens(phrase).map((t) => t.w);
+  if (!p.length) return null;
+  const t = tokens(text);
+  for (let i = 0; i + p.length <= t.length; i++) {
+    let k = 0;
+    while (k < p.length && t[i + k]!.w === p[k]) k++;
+    if (k === p.length) return { start: t[i]!.start, end: t[i + p.length - 1]!.end };
+  }
+  return null;
+}
+
+/** Общие начало и конец двух строк (конец не заходит в начало). */
+function commonEnds(a: string, b: string): { p: number; s: number } {
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let s = 0;
+  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+  return { p, s };
+}
+
+/** Слова цитаты без её кавычек и точки: «…» → …; префикс и хвост цитаты сохраняем. */
+function core(quote: string): { pre: string; body: string; post: string } | null {
+  const t = tokens(quote);
+  if (!t.length) return null;
+  return { pre: quote.slice(0, t[0]!.start), body: quote.slice(t[0]!.start, t[t.length - 1]!.end), post: quote.slice(t[t.length - 1]!.end) };
+}
+
+/** Правили текст главы: если правка — внутри предложения цитаты, цитата меняется так же. Иначе цитата прежняя. */
+export function syncQuoteFromText(prevText: string, nextText: string, quote: string): string {
+  const q = core(quote);
+  const span = q ? findSpan(prevText, quote) : null;
+  if (!q || !span || prevText === nextText) return quote;
+  const { p, s } = commonEnds(prevText, nextText);
+  const endPrev = prevText.length - s;
+  if (endPrev < span.start || p > span.end) return quote; // правка вне цитаты
+  if (p < span.start || endPrev > span.end) return quote; // задела границу — не угадываем
+  const body = nextText.slice(span.start, span.end + (nextText.length - prevText.length));
+  return tokens(body).length ? `${q.pre}${body}${q.post}` : quote;
+}
+
+/** Правили цитату: если предложение цитаты в тексте написано так же, правка переносится в текст. Иначе текст прежний. */
+export function syncTextFromQuote(prevQuote: string, nextQuote: string, text: string): string {
+  const q = core(prevQuote);
+  const span = q ? findSpan(text, prevQuote) : null;
+  if (!q || !span || prevQuote === nextQuote || !tokens(nextQuote).length) return text;
+  if (text.slice(span.start, span.end) !== q.body) return text; // в тексте написано иначе (знаки, регистр) — не трогаем
+  const { p, s } = commonEnds(prevQuote, nextQuote);
+  const from = q.pre.length;
+  const to = q.pre.length + q.body.length;
+  if (p < from || prevQuote.length - s > to) return text; // правили кавычки / хвост цитаты, не слова
+  const body = nextQuote.slice(from, to + (nextQuote.length - prevQuote.length));
+  return `${text.slice(0, span.start)}${body}${text.slice(span.end)}`;
 }
