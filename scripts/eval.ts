@@ -187,6 +187,12 @@ async function main() {
           bookAssembler,
         });
         if (!bookAssembler) for (const item of reviewSetItems(persona.key, sim.chapters, reviewPair, versions)) reviewItems.push(item);
+        // #426: главы с флагом — в лог (вымышленные персонажи): было (ответы) / стало (текст), чтобы читать голос глазами
+        if (bookAssembler) {
+          for (const c of sim.chapters.filter((x) => x.text_ru)) {
+            console.log(`::group::[book_assembler] ${key} · ${c.title ?? ""}\n— ответы:\n${c.transcript}\n— текст:\n${c.text_ru}\n::endgroup::`);
+          }
+        }
         const m = await evaluateRun({ sim, ai: inst.ai, models: inst.models, mock: !real, wallMs: 0, glossary, backAi });
         m.wallMs = performance.now() - t0;
         runs.push(m);
@@ -244,6 +250,8 @@ async function main() {
           .replace(/^### 📊 Оценка качества промптов.*$/m, "Персонажи: «до» — флаг выключен (как прод), «после» — с флагом, тот же коммит.");
         block.push(table.trim());
         if (json) writeFileSync(json.replace(/\.json$/, "") + ".book_assembler.json", JSON.stringify(v2, null, 2), "utf8");
+        // главы и комментарии судьи с флагом — в отчёт (summary и лог «report.md»): артефакты агенту недоступны
+        appendFileSync(out, `\n\n<details><summary>🧪 Флаг book_assembler: полный отчёт</summary>\n\n${renderEvalReport({ ...v2, label: "флаг вкл" }, { ...summary, label: "флаг выкл" })}\n</details>\n`, "utf8");
         const t = v2.totals;
         console.log(`[book_assembler] голос ${t.voiceAvg?.toFixed(2) ?? "—"}, искажено ${t.distorted}, потеряно при сборке ${t.lostInEditing}`);
       }
