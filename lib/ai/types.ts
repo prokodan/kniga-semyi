@@ -183,8 +183,41 @@ export const inputSchemas = {
             .max(8),
         })
         .optional(),
+      /**
+       * #425 (сборщик 2.0, docs/v2/BOOK_ASSEMBLER.md §3.5): «Связность 1–5» — глава (раздел) так, как её читает читатель,
+       * и её истории с уточнениями «вопрос → ответ». Промпт eval/judge.coherence.md; модель — маршрут judge (не та, что
+       * собирала главу). Только eval.
+       */
+      coherence: z
+        .object({
+          chapters: z
+            .array(
+              z.object({
+                id: z.string(),
+                title: z.string(),
+                text: z.string().min(1),
+                stories: z
+                  .array(
+                    z.object({
+                      id: z.string(),
+                      question: z.string(),
+                      answer: z.string(),
+                      followups: z.array(z.object({ question: z.string(), answer: z.string() })).max(8).default([]),
+                    }),
+                  )
+                  .min(1)
+                  .max(20),
+              }),
+            )
+            .min(1)
+            .max(8),
+        })
+        .optional(),
     })
-    .refine((i) => i.chapters.length > 0 || i.golden !== undefined, "judge: нужны chapters (голос) или golden (#256)"),
+    .refine(
+      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined,
+      "judge: нужны chapters (голос), golden (#256) или coherence (#425)",
+    ),
   back_translate: z.object({
     chapters: z
       .array(
@@ -326,6 +359,20 @@ export const outputSchemas = {
           y: z.coerce.number().int().min(1).max(5),
           lost_x: z.array(z.string()).default([]),
           lost_y: z.array(z.string()).default([]),
+          comment: z.string().default(""),
+        }),
+      )
+      .optional(),
+    /** #425: связность главы по пяти осям 1–5 (§3.5): швы «уточнение ↔ ответ», ход истории, порядок и связки, противоречия, повторы */
+    coherence: z
+      .array(
+        z.object({
+          id: z.string(),
+          seams: z.coerce.number().int().min(1).max(5),
+          flow: z.coerce.number().int().min(1).max(5),
+          order: z.coerce.number().int().min(1).max(5),
+          consistency: z.coerce.number().int().min(1).max(5),
+          repeats: z.coerce.number().int().min(1).max(5),
           comment: z.string().default(""),
         }),
       )
