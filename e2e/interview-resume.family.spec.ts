@@ -216,7 +216,8 @@ test("#329 п. 2 по шагам: «Собрать без ответа» → п�
       await page.reload();
       await expect(banner).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 60_000 });
-    await expect(page.getByText(followup)).toBeVisible();
+    // в плашке — ответ на уточнение (цитатой); вопрос над ним — из последней записи followups (её может дописать и конвейер, #328)
+    await expect(page.getByRole("status").filter({ hasText: "Есть новое дополнение" }).locator("blockquote")).not.toBeEmpty();
     await expect(page.getByText("Вы уже правили эту главу.", { exact: false })).toBeVisible();
     await expect(page.getByRole("link", { name: "Вписать руками" })).toBeVisible();
     await shot(page, "05-addition-banner");
