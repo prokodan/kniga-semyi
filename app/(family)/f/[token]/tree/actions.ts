@@ -4,7 +4,7 @@
 import { getFamilyByToken } from "@/lib/db/access";
 import { PhotoError, removePersonPhoto, savePersonPhoto } from "@/lib/db/photos";
 import { flag } from "@/lib/flags";
-import { TreeConflictError, TreeEditError, treeEditor, type PlaceRole } from "@/lib/tree";
+import { loadTree, TreeConflictError, TreeEditError, treeEditor, type PlaceRole } from "@/lib/tree";
 
 export type TreeOp =
   | { op: "update"; id: string; name?: string; nameKo?: string | null; birthYear?: string | null; deathYear?: string | null; gender?: "f" | "m" | null }
@@ -87,6 +87,28 @@ export async function treePhotoAction(token: string, form: FormData): Promise<Tr
   } catch (e) {
     if (e instanceof PhotoError || e instanceof TreeEditError) return { ok: false, message: e.message };
     console.error("[tree] фото:", e instanceof Error ? e.message : e);
+    return { ok: false, message: "Не получилось сохранить фото. Попробуйте ещё раз." };
+  }
+}
+
+/**
+ * #414 п. 1–2: фото рассказчика со страницы семьи — то же фото человека древа, что и на листе древа (флаг family_tree).
+ * Рассказчик ещё не связан с человеком древа — сначала собираем древо (связь пишется сама), потом сохраняем фото.
+ */
+export async function storytellerPhotoAction(token: string, form: FormData): Promise<TreeOpResult> {
+  try {
+    const view = await getFamilyByToken(String(token));
+    if (!view) return { ok: false, message: "Ссылка не открылась — откройте её ещё раз из сообщения" };
+    const { family, storyteller } = view;
+    if (!flag("family_tree", { familyId: family.id, labs: family.labs })) return { ok: false, message: "Фото пока можно добавить только на древе" };
+    if (!storyteller) return { ok: false, message: "В книге пока нет рассказчика" };
+    let id = storyteller.entity_id ?? null;
+    if (!id) id = (await loadTree(family.id, { write: true, viewer: storyteller.id })).model.viewer;
+    if (!id) return { ok: false, message: "Не получилось сохранить фото. Попробуйте ещё раз." };
+    form.set("id", id);
+    return await treePhotoAction(token, form);
+  } catch (e) {
+    console.error("[family] фото рассказчика:", e instanceof Error ? e.message : e);
     return { ok: false, message: "Не получилось сохранить фото. Попробуйте ещё раз." };
   }
 }

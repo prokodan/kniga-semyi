@@ -3,6 +3,7 @@ import "server-only";
 import { applyPlan, planIsEmpty, planTree, type TreeSource } from "./build";
 import { layoutTree, type LayoutOptions, type TreeModel } from "./layout";
 import { applyPlanToRepo, getTreeRepo, type TreeRepo } from "./repo";
+export { entityPhotoPath } from "./repo";
 import { createTreeEditor } from "./edit";
 
 export { TreeConflictError } from "./repo";

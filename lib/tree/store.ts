@@ -13,6 +13,8 @@ export interface TreeRepo {
   insertEdges(familyId: string, rows: TreeEdge[]): Promise<void>;
   /** Удалить все рёбра, где участвует кто-то из ids */
   deleteEdgesOf(familyId: string, ids: string[]): Promise<void>;
+  /** #415: пол рассказчика (storytellers.gender) — вслед за правкой пола его человека на древе. Нет колонки — молча. */
+  updateStorytellerGender?(familyId: string, storytellerId: string, gender: FamilyEntity["gender"]): Promise<void>;
 }
 
 export class TreeConflictError extends Error {

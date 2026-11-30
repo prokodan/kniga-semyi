@@ -11,10 +11,11 @@ import { DEMO_BOOK } from "./pdf/demo";
 import { isBookChapter, type BookTree, type Elder } from "./pdf/model";
 import { flag } from "@/lib/flags";
 import { loadTree } from "@/lib/tree";
-import { treeForBook, treePhotoPaths } from "@/lib/tree/book";
+import { treeForBook } from "@/lib/tree/book";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
+import type { NarratorGender } from "./narrator";
 
 /** Минимум глав, с которого книга «как настоящая» (собрать можно и раньше — экран предупредит). */
 export const BOOK_MIN_CHAPTERS = 5;
@@ -57,6 +58,17 @@ interface BookSource {
   stories: Story[];
   /** #231: строки story_texts глав — для языков без колонок (kk) */
   texts?: StoryTextRow[];
+  /** #415: пол человека древа, который рассказчик (family_entities.gender по storytellers.entity_id) */
+  entityGender?: NarratorGender;
+}
+
+/** #415: пол человека древа рассказчика; нет связи / колонки / сбой — null (подписи возьмут пол из ответов). */
+async function entityGender(db: NonNullable<ReturnType<typeof getDbOrNull>>, familyId: string, entityId: string | null | undefined): Promise<NarratorGender> {
+  if (!entityId) return null;
+  const { data, error } = await db.from("family_entities").select("gender").eq("family_id", familyId).eq("id", entityId).maybeSingle();
+  if (error) return null;
+  const g = (data as { gender?: unknown } | null)?.gender;
+  return g === "f" || g === "m" ? g : null;
 }
 
 async function loadSource(familyId: string): Promise<BookSource | null> {
@@ -85,11 +97,13 @@ async function loadSource(familyId: string): Promise<BookSource | null> {
   const list = (stories.data ?? []) as Story[];
   const texts = await loadStoryTexts(db, list.map((s) => s.id));
   const f = fam.data as Family;
+  const storyteller = (st.data?.[0] as Storyteller) ?? null;
   return {
     family: { id: f.id, name: f.name, book_langs: f.book_langs, labs: f.labs },
-    storyteller: (st.data?.[0] as Storyteller) ?? null,
+    storyteller,
     stories: list.map((s) => withStoryTexts(s, texts)),
     texts,
+    entityGender: storyteller?.gender ? null : await entityGender(db, f.id, storyteller?.entity_id),
   };
 }
 
@@ -223,17 +237,9 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     let tree: BookTree | null = null;
     if (flag("family_tree", { familyId, labs: src.family.labs })) {
       try {
-        const { model } = await loadTree(familyId, { write: true, viewer: st?.id ?? null });
-        tree = treeForBook(model, langs);
-        // #269: фото людей древа — параллельно, по 6; не вышло — кружок с буквой
-        if (tree) {
-          const paths = treePhotoPaths(tree);
-          const got = new Map<string, Buffer | null>();
-          for (let i = 0; i < paths.length; i += 6) {
-            await Promise.all(paths.slice(i, i + 6).map(async (p) => got.set(p, await loadPhoto(p))));
-          }
-          for (const person of tree.pages.flat().flatMap((r) => r.units.flat())) person.photo = person.photoPath ? (got.get(person.photoPath) ?? null) : null;
-        }
+        // #415: вариант 4 «ядро + ветви + лесенка» — печатные карточки без фото
+        const { model, source } = await loadTree(familyId, { write: true, viewer: st?.id ?? null });
+        tree = treeForBook(model, langs, { source });
       } catch (e) {
         console.warn(`[book] ${familyId}: древо не собралось — ${e instanceof Error ? e.message : e}`);
       }
@@ -251,6 +257,8 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
       stories: src.stories,
       voiceUrl: (id) => listenUrl(origin, id),
       elder,
+      // #415: пол — поле рассказчика (/start), иначе человек древа; нет — cover.elder, ответы, имя (composeBook)
+      gender: st?.gender || src.entityGender || undefined,
       langs,
       texts: src.texts,
       tree,

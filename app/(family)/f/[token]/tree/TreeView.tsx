@@ -10,6 +10,7 @@ import { PLACE_ROLES, type PlaceRole } from "@/lib/tree/edit";
 import { CARD, type TreeModel, type TreeNode } from "@/lib/tree/layout";
 import { rowTitle, type RowLang } from "@/lib/tree/rows";
 import { treeAction, treePhotoAction, type TreeOp, type TreeOpResult } from "./actions";
+import { squarePhoto } from "./photo";
 
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 const primary = "min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50";
@@ -49,6 +50,9 @@ function recordHref(token: string, familyName: string, n: TreeNode, startQuery: 
   if (n.realName) q.set("storyteller", n.realName);
   if (n.birthYear) q.set("birthYear", String(n.birthYear));
   if (n.nameKo && !n.kinOnly) q.set("nameKo", n.nameKo);
+  // #416: место рождения и пол — если они уже есть в книге (у рассказчика другой книги, на древе)
+  if (n.place) q.set("birthPlace", n.place);
+  if (n.gender) q.set("gender", n.gender);
   for (const [k, v] of startQuery) q.append(k, v);
   return `/start?${q.toString()}`;
 }
@@ -68,28 +72,6 @@ function treeHref(token: string, book: string | null, open: string[] | "all", fo
   if (focus) q.set("focus", focus);
   const s = q.toString();
   return `/f/${token}/tree${s ? `?${s}` : ""}`;
-}
-
-/** Фото для древа: центр-квадрат 512 × 512 JPEG (iPhone отдаёт HEIC по 3–5 МБ; круг — обрезка в CSS). */
-async function squarePhoto(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = "async";
-    img.src = url;
-    await img.decode();
-    const side = Math.min(img.naturalWidth, img.naturalHeight);
-    const out = Math.min(512, side);
-    const canvas = document.createElement("canvas");
-    canvas.width = out;
-    canvas.height = out;
-    canvas.getContext("2d")!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
-    if (!blob) throw new Error("toBlob");
-    return blob;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 function Avatar({ n, photo, size }: { n: TreeNode; photo?: string; size: "card" | "list" | "sheet" }) {

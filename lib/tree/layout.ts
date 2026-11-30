@@ -107,6 +107,8 @@ export interface TreeModel {
   others: TreeNode[];
   /** Супруги, стоящие рядом (левый, правый) */
   couples: [string, string][];
+  /** #415: связи между людьми (главные записи «это один человек», без повторов) — для древа в книге */
+  edges: TreeEdge[];
 }
 
 export interface LayoutOptions {
@@ -248,9 +250,11 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     const b = e.birth_year ?? st?.birth_year ?? null;
     const d = e.death_year ?? st?.death_year ?? null;
     const ids = storyIdsOf(id);
+    // #416: у человека без имени — как его звали в рассказе: «Мама (апа)», «Мама (омани)»
+    const address = kinOnly ? /\(([^()]+)\)\s*$/.exec(e.description ?? "")?.[1]?.trim() : undefined;
     return {
       id,
-      name: kinOnly ? cap(label?.ru && !label.ru.startsWith("расск") ? label.ru : e.name_ru) : e.name_ru,
+      name: kinOnly ? cap(label?.ru && !label.ru.startsWith("расск") ? label.ru : e.name_ru) + (address ? ` (${address})` : "") : e.name_ru,
       nameKo: kinOnly ? (label?.ko ?? null) : (e.name_ko ?? st?.name_ko ?? null),
       realName: kinOnly ? null : e.name_ru,
       years: yearsText(b, d),
@@ -503,9 +507,12 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     const p1 = ps[1];
     const u = unitOf.get(p0.id)!;
     const together = !!p1 && ps.length === 2 && u.includes(p1.id) && Math.abs(u.indexOf(p0.id) - u.indexOf(p1.id)) === 1;
+    // #416: известен один родитель, и он в паре (один брак) — линия от пары: второй родитель — его супруг
+    const partner = ps.length === 1 && u.length === 2 ? node.get(u.find((id) => id !== p0.id)!) : undefined;
     let sx: number;
-    if (together) {
-      const [l, r] = p0.x < p1!.x ? [p0, p1!] : [p1!, p0];
+    if (together || partner) {
+      const other = together ? p1! : partner!;
+      const [l, r] = p0.x < other.x ? [p0, other] : [other, p0];
       sx = (l.x + CARD.w + r.x) / 2;
     } else sx = p0.x + CARD.w / 2;
     const sy = bottom(p0);
@@ -581,5 +588,6 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     focus,
     others: others.sort((a, b) => a.name.localeCompare(b.name, "ru")),
     couples,
+    edges,
   };
 }

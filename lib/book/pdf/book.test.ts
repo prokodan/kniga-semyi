@@ -13,7 +13,8 @@ describe("модель книги", () => {
     const book = composeBook({ ...DEMO_BOOK, stories: shuffled, voiceUrl });
     expect(book.chapters.map((c) => c.block)).toEqual(["roots", "childhood", "youth", "work", "love", "traditions", "legacy"]);
     expect(book.groups.map((g) => g.ru)).toEqual(["Корни", "Детство", "Юность и учёба", "Работа и дело", "Любовь и семья", "Традиции и кухня"]);
-    expect(book.legacy.ru).toBe("Слова деда");
+    expect(book.legacy.ru).toBe("Слова внукам"); // #415: везде «Слова внукам»
+    expect(book.gender).toBe("m"); // Ким Чер Су: «родился», «я работал» в главах
     expect(book.legacy.chapters).toHaveLength(1);
     expect(book.years).toBe("род. 1940");
     expect(book.chapters[0]!.voiceUrl).toContain("/listen/");
@@ -36,14 +37,17 @@ describe("модель книги", () => {
     expect(orderChapters([a, c, b]).map((s) => s.id)).toEqual(["c", "a", "b"]);
   });
 
-  it("дед или бабушка по имени", () => {
+  it("дед или бабушка по имени; #415: раздел — «Слова внукам», пол — из cover.elder", () => {
     expect(guessElder("Ким Чер Су")).toBe("grandfather");
     expect(guessElder("Пак Мария Николаевна")).toBe("grandmother");
     expect(guessElder("Бабушка Мария")).toBe("grandmother");
     expect(guessElder("Цой Валентина Ивановна")).toBe("grandmother");
     expect(guessElder("Тен Иван Петрович")).toBe("grandfather");
     const book = composeBook({ ...DEMO_BOOK, voiceUrl, elder: "grandmother" });
-    expect(book.legacy).toEqual(expect.objectContaining({ ru: "Слова бабушки", ko: "할머니의 말씀" }));
+    expect(book.legacy).toEqual(expect.objectContaining({ ru: "Слова внукам", ko: "손주에게 남기는 말" }));
+    expect(book.gender).toBe("f");
+    // явный пол (рассказчик / древо) важнее cover.elder
+    expect(composeBook({ ...DEMO_BOOK, voiceUrl, elder: "grandmother", gender: "m" }).gender).toBe("m");
   });
 
   it("#230: языки книги по умолчанию = ru, ko — модель та же, что при явных [ru, ko]", () => {
@@ -108,14 +112,14 @@ describe("PDF", () => {
     console.info(`[book] демо: ${r.pageCount} стр., ${Math.round(r.pdf.length / 1024)} КБ, ${r.ms} мс`);
   }, 60_000);
 
-  it("#202: книга киоска «Ли Нина» — 14 глав, «Слова бабушки», корейский без пропусков", async () => {
+  it("#202: книга киоска «Ли Нина» — 14 глав, «Слова внукам» (#415), корейский без пропусков", async () => {
     const r = await renderBook({ ...DEMO_KIOSK_BOOK, voiceUrl });
     if (process.env.BOOK_KIOSK_OUT) writeFileSync(process.env.BOOK_KIOSK_OUT, r.pdf);
     expect(r.pdf.toString("latin1").startsWith("%PDF-")).toBe(true);
     expect(r.chapters).toBe(DEMO_KIOSK_STORIES.length);
     expect(r.pageCount).toBeGreaterThanOrEqual(1 + 1 + DEMO_KIOSK_STORIES.length * 2);
     expect(r.missingKorean).toEqual([]);
-    expect(composeBook({ ...DEMO_KIOSK_BOOK, voiceUrl }).legacy.ru).toBe("Слова бабушки");
+    expect(composeBook({ ...DEMO_KIOSK_BOOK, voiceUrl }).legacy.ru).toBe("Слова внукам");
     console.info(`[book] киоск: ${r.pageCount} стр., ${Math.round(r.pdf.length / 1024)} КБ, ${r.ms} мс`);
   }, 60_000);
 

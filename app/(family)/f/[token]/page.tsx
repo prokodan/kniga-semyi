@@ -12,6 +12,9 @@ import { BlockProgress } from "../../_ui/BlockProgress";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { ShareLink } from "../../_ui/ShareLink";
 import { BookLangs } from "./BookLangs";
+import { entityPhotoPath } from "@/lib/tree";
+import { photoUrls } from "@/lib/db/photos";
+import { StorytellerPhoto } from "./StorytellerPhoto";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
@@ -48,7 +51,13 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const langs = familyBookLangs(family);
   const ko = langs.includes("ko");
   const progress = blockProgress(view.stories, storyteller?.id);
-  const photo = storyteller?.photo_url ? await getFamilyStore().photoUrl(storyteller.photo_url) : null;
+  // #414: с древом — фото человека древа (добавили на древе — видно и здесь), иначе фото со /start
+  const treePhoto = tree && storyteller ? await entityPhotoPath(family.id, storyteller.entity_id).catch(() => null) : null;
+  const photo = treePhoto
+    ? ((await photoUrls([treePhoto]).catch(() => ({}) as Record<string, string>))[treePhoto] ?? null)
+    : storyteller?.photo_url
+      ? await getFamilyStore().photoUrl(storyteller.photo_url)
+      : null;
   const chapters = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
   let n = 0; // сквозной номер главы — как в книге
   const years = storyteller?.birth_year ? `${storyteller.birth_year}${storyteller.death_year ? `–${storyteller.death_year}` : ""} г. р.` : null;
@@ -71,14 +80,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
 
       {storyteller && (
         <section className="flex items-center gap-4 rounded-card bg-paper-deep p-4 shadow-card">
-          {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage на час
-            <img src={photo} alt={storyteller.name} className="size-20 rounded-card object-cover" />
-          ) : (
-            <div aria-hidden className="flex size-20 items-center justify-center rounded-card bg-paper font-serif text-3xl text-muted">
-              {storyteller.name.slice(0, 1)}
-            </div>
-          )}
+          <StorytellerPhoto token={token} name={storyteller.name} photo={photo} editable={tree} />
           <div className="flex flex-col">
             <p className="font-serif text-2xl">{storyteller.name}</p>
             {ko && storyteller.name_ko && <p className="text-ink-soft" lang="ko">{storyteller.name_ko}</p>}

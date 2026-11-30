@@ -18,7 +18,7 @@ export class SupabaseTreeRepo implements TreeRepo {
     const [ent, st, ch, rel] = await Promise.all([
       this.db.from("family_entities").select("*").eq("family_id", familyId),
       this.db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true }),
-      this.db.from("stories").select("id, storyteller_id, facts, status").eq("family_id", familyId).is("parent_story_id", null).neq("status", "skipped").order("created_at", { ascending: true }),
+      this.db.from("stories").select("id, storyteller_id, facts, status, question_id, text_ru").eq("family_id", familyId).is("parent_story_id", null).neq("status", "skipped").order("created_at", { ascending: true }),
       this.db.from("family_relations").select("from_entity_id, to_entity_id, kind, source").eq("family_id", familyId),
     ]);
     for (const [name, r] of [["словарь", ent], ["рассказчики", st], ["главы", ch], ["древо", rel]] as const) {
@@ -28,7 +28,14 @@ export class SupabaseTreeRepo implements TreeRepo {
       familyId,
       entities: (ent.data ?? []) as TreePerson[],
       storytellers: (st.data ?? []) as TreeStoryteller[],
-      chapters: ((ch.data ?? []) as Pick<Story, "id" | "storyteller_id" | "facts">[]).map((c) => ({ id: c.id, storyteller_id: c.storyteller_id, facts: c.facts ?? [] })),
+      // #416: вопрос (ответ про супруга) и текст (обращения «апа» к маме без имени)
+      chapters: ((ch.data ?? []) as Pick<Story, "id" | "storyteller_id" | "facts" | "question_id" | "text_ru">[]).map((c) => ({
+        id: c.id,
+        storyteller_id: c.storyteller_id,
+        facts: c.facts ?? [],
+        question_id: c.question_id ?? null,
+        text_ru: c.text_ru ?? null,
+      })),
       relations: (rel.data ?? []) as TreeEdge[],
     };
   }
@@ -67,6 +74,11 @@ export class SupabaseTreeRepo implements TreeRepo {
     if (error) throw new Error(`древо, связи: ${error.message}`);
   }
 
+  async updateStorytellerGender(familyId: string, storytellerId: string, gender: FamilyEntity["gender"]): Promise<void> {
+    const { error } = await this.db.from("storytellers").update({ gender: gender ?? null }).eq("id", storytellerId).eq("family_id", familyId);
+    if (error) console.warn(`[tree] пол рассказчика ${storytellerId}: ${error.message}`); // до migrate колонки нет — не мешаем правке
+  }
+
   async deleteEdgesOf(familyId: string, ids: string[]): Promise<void> {
     if (!ids.length) return;
     const list = `(${ids.join(",")})`;
@@ -95,7 +107,7 @@ export class MemoryTreeRepo implements TreeRepo {
     const store = g.__familyMemoryStore;
     const chapters: TreeChapter[] = [...(store?.stories.values() ?? [])]
       .filter((s) => s.family_id === familyId && !s.parent_story_id && s.status !== "skipped")
-      .map((s) => ({ id: s.id, storyteller_id: s.storyteller_id, facts: s.facts ?? [] }));
+      .map((s) => ({ id: s.id, storyteller_id: s.storyteller_id, facts: s.facts ?? [], question_id: s.question_id ?? null, text_ru: s.text_ru ?? null }));
     return structuredClone({
       familyId,
       entities: [...this.entities.values()].filter((e) => e.family_id === familyId),
@@ -140,9 +152,27 @@ export class MemoryTreeRepo implements TreeRepo {
     }
   }
 
+  async updateStorytellerGender(familyId: string, storytellerId: string, gender: FamilyEntity["gender"]): Promise<void> {
+    const st = g.__familyMemoryStore?.storytellers.get(storytellerId);
+    if (st && st.family_id === familyId) st.gender = gender ?? null;
+  }
+
   async deleteEdgesOf(familyId: string, ids: string[]): Promise<void> {
     g.__treeMemory = this.relations.filter((r) => r.family_id !== familyId || (!ids.includes(r.from_entity_id) && !ids.includes(r.to_entity_id)));
   }
+}
+
+/**
+ * #414: путь фото человека древа, который рассказчик (family_entities.photo_url по storytellers.entity_id). Без базы — из
+ * памяти. Нет связи / фото / сбой — null (страница покажет фото со /start или букву).
+ */
+export async function entityPhotoPath(familyId: string, entityId: string | null | undefined): Promise<string | null> {
+  if (!entityId) return null;
+  const db = getDbOrNull();
+  if (!db) return g.__entityMemory?.get(entityId)?.photo_url ?? null;
+  const { data, error } = await db.from("family_entities").select("photo_url").eq("family_id", familyId).eq("id", entityId).maybeSingle();
+  if (error) return null;
+  return ((data as { photo_url?: string | null } | null)?.photo_url ?? null) || null;
 }
 
 export function getTreeRepo(): TreeRepo {

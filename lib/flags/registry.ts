@@ -85,6 +85,13 @@ const DEFS = {
     owner: "Влад",
     issue: 352,
   },
+  storyteller_gender: {
+    description:
+      "Пол рассказчика #415: на /start поле «Укажите пол рассказчика» (Женщина / Мужчина) → storytellers.gender и пол человека " +
+      "древа; со страницы древа («Записать историю жены») — отмечено заранее. Подписи книги берут пол и без флага (из древа / ответов).",
+    owner: "Данил",
+    issue: 415,
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;
