@@ -86,6 +86,14 @@ Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровен
   считаются. Пропуск — Dependabot и PR только с `docs/**` / `*.md` в корне (`prompts/*.md` — не docs). Правка описания
   перезапускает проверку сама.
 
+**Выкладки Vercel (#402, Hobby — лимит в сутки).** `vercel.json` → `ignoreCommand` = `node scripts/vercel-ignore.mjs`:
+Vercel **не собирает**, если с прошлой успешной выкладки ветки изменены только `docs/**`, `*.md` в корне, `.github/**`,
+`eval/golden/**`, `eval/reviews/**/*.md`, а превью веток `quality/*` — никогда (их проверяет eval в Actions). Код, `prompts/*.md`,
+`content/`, `fixtures/` — собираются как раньше. В Vercel такая выкладка — **Canceled · «The Deployment has been canceled as a
+result of running the command defined in the "Ignored Build Step" setting»**, в логе строка `[vercel-ignore #402]` с причиной.
+Нужна сборка без кода — `[vercel build]` в сообщении коммита (или Redeploy в Vercel). smoke это знает: прод может стоять на
+последнем коммите main с кодом.
+
 1. **Одна задача = один новый чат агента = одна ветка = PR.** Задачи — GitHub Issues. Длинные чаты сжигают лимиты.
 2. Начало: `AGENTS.md` → своя issue → `docs/STATUS.md`. Больше заранее ничего не читать.
 3. PR по шаблону. **Раздел «📝 Заметки для команды» обязателен** (см. п. 4).

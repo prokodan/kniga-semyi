@@ -57,6 +57,8 @@ scripts/             служебные скрипты
   `grant all on table <имя> to service_role;` (для `identity`/`serial` — и на её sequence).
   Без этого сервер ловит `permission denied`, а `/api/health` отдаёт `db: "error"`. `npm run db:check`
   падает, если у `service_role` нет прав на какую-либо таблицу `public`.
+- **И там же — RLS:** `alter table public.<имя> enable row level security;` (политик не нужно: сервер — `service_role`).
+  На «прод сам включит» не полагаться — в staging этого нет (#420). `npm run db:check` падает, если у таблицы `public` выключен RLS.
 - **Новое поведение — только за флагом** (#223, `docs/HANDOFF.md` §3). Превью, staging и прод работают на одном `main`:
   слияние = прод. Новая фича / новый UX / новый алгоритм — `flag("<имя>", ctx)` из `lib/flags`, по умолчанию **выключен**
   в Production; включаем на превью, потом семьям из `families.labs`, потом всем — отдельным PR «включить <имя>». Без флага
