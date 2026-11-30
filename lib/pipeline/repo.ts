@@ -45,6 +45,12 @@ export interface PipelineRepo {
    * null / нет реализации — расшифровка как до #300 (ru + корё мар).
    */
   spokenLangs?(story: Story): Promise<SpokenLang[] | null>;
+  /**
+   * #418: пакеты семьи (families.culture_packs), если семье включён флаг spoken_mixed; иначе null. По ним — подсказки
+   * смешанной речи (только при kz / ua), слова пакетов в словарь семьи и текст главы без «[неразборчиво]».
+   * null / нет реализации — как до #418.
+   */
+  mixedPacks?(story: Story): Promise<string[] | null>;
   /** #98: записи-уточнения этой истории (parent_story_id = id). Нет реализации — только то, что приклеило интервью. */
   children?(story: Story): Promise<Pick<Story, "id" | "transcript" | "status" | "created_at">[]>;
   /** #98: более ранние основные истории того же рассказчика (не пропущенные) — чтобы не повторять рассказ в двух главах. */
@@ -247,6 +253,11 @@ export class MemoryPipelineRepo implements PipelineRepo {
   async spokenLangs(story: Story) {
     return this.spokenKkOn ? (this.spoken.get(story.storyteller_id) ?? null) : null;
   }
+  /** #418: флаг spoken_mixed в памяти включён (как локально); пакеты — из `packs`, нет — общий + корё (как в базе). */
+  mixedOn = true;
+  async mixedPacks(story: Story) {
+    return this.mixedOn ? (this.packs.get(story.family_id) ?? ["general", "koryo"]) : null;
+  }
   /** #233: пакеты семей (тесты кладут сами); нет — null (банк V0). */
   packs = new Map<string, string[] | null>();
   async culturePacks(story: Story) {
@@ -282,7 +293,18 @@ export class SupabasePipelineRepo implements PipelineRepo {
     private tree: ((family: Pick<Family, "id" | "labs">) => Promise<void>) | null = null,
     /** #300: включён ли флаг spoken_kk семье. Нет — выключен (расшифровка как раньше). */
     private spokenKk: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
+    /** #418: включён ли флаг spoken_mixed семье. Нет — выключен (расшифровка и глава как раньше). */
+    private mixed: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
   ) {}
+
+  async mixedPacks(story: Story) {
+    // "*": culture_packs / labs — колонки миграций #230 / #223; ошибка / нет семьи / флаг выключен — как до #418
+    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
+    if (error || !data) return null;
+    const family = data as Pick<Family, "id" | "labs" | "culture_packs">;
+    if (!this.mixed(family)) return null;
+    return family.culture_packs?.length ? [...family.culture_packs] : ["general", "koryo"];
+  }
 
   async spokenLangs(story: Story) {
     // "*": spoken_langs / labs — колонки миграций #230 / #223; ошибка / нет данных — как до #300

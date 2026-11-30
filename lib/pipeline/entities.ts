@@ -5,6 +5,7 @@
 // Чистые функции: разбор главы и слияние со словарём; запись в базу — repo.saveEntities.
 import { GLOSSARY_KORYO } from "@/lib/interview/names";
 import type { FamilyEntity, FamilyEntityKind, StoryFact } from "@/lib/types";
+import { wordsInText } from "./asr";
 
 export interface EntityDraft {
   kind: FamilyEntityKind;
@@ -39,7 +40,11 @@ export function factPeople(f: Pick<StoryFact, "type" | "value">): string[] {
 }
 
 /** Сущности одной главы: люди и места из facts, слова корё мар из текста. */
-export function entitiesFromChapter(ch: { text_ru: string | null; facts: Pick<StoryFact, "type" | "value" | "relation">[] }): EntityDraft[] {
+export function entitiesFromChapter(
+  ch: { text_ru: string | null; facts: Pick<StoryFact, "type" | "value" | "relation">[] },
+  /** #418 (флаг spoken_mixed): слова пакетов kz / ua семьи — найденные в тексте идут в словарь как слова. Нет — как раньше. */
+  packWords: readonly string[] = [],
+): EntityDraft[] {
   const out: EntityDraft[] = [];
   const seen = new Set<string>();
   const add = (d: EntityDraft) => {
@@ -62,6 +67,7 @@ export function entitiesFromChapter(ch: { text_ru: string | null; facts: Pick<St
     const re = new RegExp(`(^|[^а-яе])${yo(w).replace(/[-]/g, "\\-")}[а-я]{0,3}(?![а-я])`, "u");
     if (re.test(text)) add({ kind: "word", name_ru: w, description: null });
   }
+  for (const w of wordsInText(ch.text_ru, packWords)) add({ kind: "word", name_ru: w, description: null });
   return out;
 }
 
