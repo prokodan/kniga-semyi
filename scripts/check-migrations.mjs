@@ -39,5 +39,21 @@ if (!failed) {
   } else {
     console.log("✓ service_role: права на все таблицы public");
   }
+  // #420: у каждой таблицы public включён RLS. Браузер в Supabase не ходит (сервер — service_role, он RLS обходит),
+  // а без RLS таблицу читает и меняет любой с anon-ключом. Не полагаемся на event trigger ensure_rls прода:
+  // в staging его нет — пишите `alter table public.<имя> enable row level security;` в миграции с таблицей.
+  const { rows: noRls } = await db.query(
+    `select c.relname as table_name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity order by 1`,
+  );
+  if (noRls.length) {
+    failed = true;
+    console.error(
+      `✗ RLS выключен: ${noRls.map((r) => r.table_name).join(", ")} — добавьте в миграцию ` +
+        "`alter table public.<имя> enable row level security;`",
+    );
+  } else {
+    console.log("✓ RLS: включён у всех таблиц public");
+  }
 }
 process.exit(failed ? 1 : 0);

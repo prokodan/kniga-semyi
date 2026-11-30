@@ -8,6 +8,8 @@ name: seed-demo
 # staging (иначе превью ещё смотрит в прод — собрать книгу там значило бы тронуть демо прода → --skip-book).
 # #222: target=staging — после сида настройки ИИ staging = прод (ai_routes, ai_providers; scripts/ai-config-sync.mjs).
 #   Бюджеты staging свои: вход ai_budgets → переменная репозитория STAGING_AI_BUDGETS → как сейчас в staging.
+# #420: target=staging — перед сидом голоса демо и картинки сказки (`_demo/` в бакетах audio, illustrations) прод → staging
+#   (scripts/demo-assets-sync.ts; прод не меняется).
 on:
   workflow_dispatch:
     inputs:
@@ -95,6 +97,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+
+      # #420: голоса демо Ким (audio/_demo) и картинки сказки (illustrations/_demo) живут в бакетах прода — на staging
+      # их не было (0 из 7 глав с голосом, QR → «аудиозапись скоро будет здесь»). Копируем прод → staging до сида:
+      # seed берёт голоса из бакета своей базы. Прод только читается; повторный запуск ничего не качает.
+      - name: Голоса и картинки демо прод → staging (#420)
+        if: env.TARGET == 'staging'
+        run: |
+          if [ -z "$PROD_SB_URL" ] || [ -z "$PROD_SB_KEY" ]; then
+            echo "::warning::Нет секретов прода (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY) — голоса демо на staging не скопированы"
+            exit 0
+          fi
+          npx tsx scripts/demo-assets-sync.ts
 
       - name: npm run seed:demo (${{ inputs.target || 'prod' }})
         run: npm run seed:demo -- ${{ steps.pick.outputs.flags }}

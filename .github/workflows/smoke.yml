@@ -38,6 +38,10 @@ jobs:
       EXPECT_STAGE: ${{ inputs.stage || 'any' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # #402: коммиты main только с docs / .github Vercel не собирает — нужна история, чтобы знать,
+          # на каком коммите прод обязан быть (scripts/vercel-ignore.mjs --last-built).
+          fetch-depth: 31
 
       - name: Прод /api/health
         id: health
@@ -79,16 +83,26 @@ jobs:
 
           # Прод должен работать на этом коммите main. Сразу после слияния Vercel ещё собирает —
           # ждём до 6 минут, иначе smoke «зеленел» на предыдущей выкладке.
+          # #402: свежие коммиты только с docs / *.md / .github Vercel не собирает (Ignored Build Step) — тогда прод
+          # законно стоит на последнем коммите с кодом. Подходит любой коммит от HEAD до него включительно.
           want="${GITHUB_SHA:0:7}"
+          ok_list=$(node scripts/vercel-ignore.mjs --last-built 30 2>/dev/null | cut -c1-7 || true)
+          [ -n "$ok_list" ] || ok_list="$want"
+          last_built=$(printf '%s\n' "$ok_list" | tail -n1)
+          if [ "$last_built" != "$want" ]; then
+            echo "::notice::main $want — без кода (сборка в Vercel пропущена, #402); прод должен быть на $last_built или новее"
+            want="$last_built"
+          fi
+          on_ok() { printf '%s\n' "$ok_list" | grep -qx "$1"; }
           for i in $(seq 1 18); do
             have=$(jq -r '.commit // "?"' health.json 2>/dev/null || echo "?")
-            [ "$have" = "$want" ] && break
+            on_ok "$have" && break
             echo "прод на $have, жду выкладку $want… ($i/18)"
             sleep 20
             curl -sS --max-time 20 -o health.json "$url" || true
           done
           have=$(jq -r '.commit // "?"' health.json 2>/dev/null || echo "?")
-          if [ "$have" != "$want" ]; then
+          if ! on_ok "$have"; then
             out summary "прод на $have, а main — $want: выкладка не дошла"
             echo "::error::Прод работает на коммите $have, а main — $want. Проверь деплой в Vercel."
             exit 1
