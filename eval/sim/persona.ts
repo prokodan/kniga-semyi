@@ -28,6 +28,58 @@ export interface Persona {
    * Нет строки — undefined: банк V0, как сейчас (kim, pak, tsoi не меняются).
    */
   packs?: string[];
+  /** #425: пол рассказчика из строки «Пол: `f`» (подписи сборщика, вопрос про армию) */
+  gender?: "f" | "m";
+  /**
+   * #425: люди семьи для метрики «Перечень имён» (раздел «Люди (eval сборщика)»): один человек — варианты имени
+   * и домашнего обращения. persona_reply раздел не получает (как «Ключевые факты»).
+   */
+  people: string[][];
+  /**
+   * #425: ответы из таблицы «Тестовых личностей» (раздел «Ответы по вопросам (сценарий)»): eval сборщика берёт их как
+   * готовые истории, без ИИ-персонажа. Нет раздела — [].
+   */
+  script: ScriptedAnswer[];
+}
+
+export interface ScriptedAnswer {
+  /** id вопроса банка (у слоя — «<id>-<слой>») */
+  questionId: string;
+  question: string;
+  answer: string;
+  followups: { q: string; a: string }[];
+  /** Вариант Б трудной темы — отказ */
+  refusal?: string;
+}
+
+/** Раздел «Ответы по вопросам»: «### <id> · вопрос», «Ответ: …», «- «уточнение» → «ответ»», «Отказ: …». */
+export function parseScript(body: string): ScriptedAnswer[] {
+  const out: ScriptedAnswer[] = [];
+  for (const chunk of body.split(/^### /m).slice(1)) {
+    const [head, ...rest] = chunk.split("\n");
+    const m = head!.match(/^([a-z0-9-]+)\s*·\s*(.+)$/);
+    if (!m) continue;
+    const item: ScriptedAnswer = { questionId: m[1]!, question: m[2]!.trim(), answer: "", followups: [] };
+    for (const line of rest) {
+      const a = line.match(/^Ответ:\s*(.+)$/);
+      if (a) item.answer = a[1]!.trim();
+      const r = line.match(/^Отказ:\s*(.+)$/);
+      if (r) item.refusal = r[1]!.trim();
+      const f = line.match(/^-\s*«([^«»]+?)»\s*→\s*«(.+)»\s*$/);
+      if (f) item.followups.push({ q: f[1]!.trim(), a: f[2]!.trim() });
+    }
+    if (item.answer) out.push(item);
+  }
+  return out;
+}
+
+/** Раздел «Люди»: «- Ахмет Жақсыбекұлы | Ахмет | көке» → [["Ахмет Жақсыбекұлы", "Ахмет", "көке"]]. */
+export function parsePeople(body: string): string[][] {
+  return body
+    .split("\n")
+    .filter((l) => /^\s*[-*]\s+/.test(l))
+    .map((l) => l.replace(/^\s*[-*]\s+/, "").split("|").map((x) => x.trim()).filter(Boolean))
+    .filter((x) => x.length > 0);
 }
 
 /** «пакеты: `general` + `kz`» → ["general", "kz"]; в скобках — планы («(позже + `ua`)»), их не берём. */
@@ -71,7 +123,10 @@ export function parsePersona(key: string, md: string): Persona {
   const profilesLine = md.match(/Профили по умолчанию:\s*(.+)$/m)?.[1] ?? "";
   const defaultBehaviors = [...profilesLine.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim());
 
-  const factsSection = sections(md).find((s) => /^Ключевые факты/i.test(s.title));
+  const all = sections(md);
+  const factsSection = all.find((s) => /^Ключевые факты/i.test(s.title));
+  const peopleSection = all.find((s) => /^Люди/i.test(s.title));
+  const scriptSection = all.find((s) => /^Ответы по вопросам/i.test(s.title));
   const keyFacts = factsSection
     ? md
         .slice(factsSection.start, factsSection.end)
@@ -80,11 +135,30 @@ export function parsePersona(key: string, md: string): Persona {
         .map((l) => l.replace(/^\s*[-*]\s+/, "").trim())
         .filter(Boolean)
     : [];
-  const markdown = factsSection ? (md.slice(0, factsSection.start) + md.slice(factsSection.end)).trim() : md.trim();
+  // Эталон и служебные разделы eval (#425: «Люди») персонажу не отдаём; markdown прежних персонажей — байт в байт как раньше
+  let markdown = md;
+  for (const s of [factsSection, peopleSection].filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.start - a.start)) {
+    markdown = markdown.slice(0, s.start) + markdown.slice(s.end);
+  }
+  markdown = markdown.trim();
 
   const bookLangs = parseBookLangs(md);
   const packs = parsePacks(md);
-  return { key, name, markdown, defaultBehaviors, keyFacts, ...(bookLangs ? { bookLangs } : {}), ...(packs ? { packs } : {}) };
+  const gender = md.match(/^- Пол:\s*`([fm])`/m)?.[1] as "f" | "m" | undefined;
+  const people = peopleSection ? parsePeople(md.slice(peopleSection.start, peopleSection.end)) : [];
+  const script = scriptSection ? parseScript(md.slice(scriptSection.start, scriptSection.end)) : [];
+  return {
+    key,
+    name,
+    markdown,
+    defaultBehaviors,
+    keyFacts,
+    ...(bookLangs ? { bookLangs } : {}),
+    ...(packs ? { packs } : {}),
+    ...(gender ? { gender } : {}),
+    people,
+    script,
+  };
 }
 
 export function loadPersona(key: string, dir = PERSONAS_DIR): Persona {

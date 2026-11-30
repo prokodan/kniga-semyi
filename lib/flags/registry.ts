@@ -77,6 +77,15 @@ const DEFS = {
     owner: "Влад",
     issue: 352,
   },
+  book_assembler: {
+    description:
+      "Сборщик книги 2.0 #407 (docs/v2/BOOK_ASSEMBLER.md): банк v2 — новые вопросы (братья и сёстры, дети, внуки, армия, " +
+      "девяностые) и правки минимума (имя мамы / папы / супруга, рецепт по шагам), интервью по костяку глав " +
+      "(content/questions/spine.ts, #425 — данные; логика — волна 2c), дальше «глава = раздел» одним связным текстом (2a). " +
+      "Выключен — банк v1 и главы-истории, как сейчас.",
+    owner: "Данил",
+    issue: 407,
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

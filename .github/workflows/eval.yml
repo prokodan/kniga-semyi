@@ -63,6 +63,10 @@ on:
         type: choice
         options: [ru-ko, ru-kk]
         default: ru-ko
+      assembler:
+        description: "#425: сборщик книги 2.0 — «Связность», «Перечень имён», «Голос» по главам (вместо обычного eval; personas, questions, label — те же поля)"
+        type: boolean
+        default: false
 
 concurrency:
   group: eval-${{ github.event.pull_request.number || github.ref }}
@@ -102,7 +106,7 @@ jobs:
 
   eval:
     needs: scope
-    if: needs.scope.outputs.run == '1'
+    if: needs.scope.outputs.run == '1' && !inputs.assembler
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -279,6 +283,74 @@ jobs:
         if: always()
         with:
           name: eval-${{ github.run_number }}
+          path: |
+            eval-out/
+            !eval-out/routes.json
+          if-no-files-found: ignore
+
+  # #425: сборщик книги 2.0 (docs/v2/BOOK_ASSEMBLER.md §3.5, §4) — только вручную, assembler ✓. Тестовые личности (saule, lyudmila,
+  # nikolai, oksana) — ответы из таблиц, все 8 глав (≈ 50 вызовов каждая); остальные — интервью-симулятор на `questions` вопросах
+  # (из кэша eval почти бесплатно). Истории — Flash-Lite (как весь eval), оценщик связности — Flash прода (другая модель).
+  # Отчёт — summary, лог (группа report.md) и артефакт eval-assembler-<N> (report.json — «до» для сравнения «после»).
+  assembler:
+    if: github.event_name == 'workflow_dispatch' && inputs.assembler
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PERSONAS: ${{ inputs.personas }}
+      QUESTIONS: ${{ inputs.questions || '4' }}
+      LABEL: ${{ inputs.label || 'до' }}
+      OUT: ${{ github.workspace }}/eval-out
+      EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
+      EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Режим
+        run: |
+          mkdir -p "$OUT" eval-cache
+          if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
+      - name: Модели из ai_routes прода
+        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        run: |
+          command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+            -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
+            || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
+      - name: Кэш ответов
+        uses: actions/cache/restore@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+          restore-keys: eval-cache-
+      - name: Сборщик — прогон
+        run: |
+          set -o pipefail
+          npx tsx scripts/eval-assembler.ts --personas "$PERSONAS" --questions "$QUESTIONS" --label "$LABEL" \
+            --out "$OUT/assembler.md" --json "$OUT/assembler.json" 2>&1 | tee "$OUT/assembler.log"
+      - name: Отчёт в summary и лог
+        if: always()
+        run: |
+          if [ -f "$OUT/assembler.md" ]; then cat "$OUT/assembler.md" >> "$GITHUB_STEP_SUMMARY"; else echo "## 🔴 eval сборщика: отчёт не создан — см. лог" >> "$GITHUB_STEP_SUMMARY"; fi
+          # Агент читает отчёт через REST API (артефакты ему недоступны). Только вымышленные личности eval.
+          if [ -f "$OUT/assembler.md" ]; then echo "::group::report.md"; cat "$OUT/assembler.md"; echo "::endgroup::"; fi
+      - name: Сохранить кэш
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-assembler-${{ github.run_number }}
           path: |
             eval-out/
             !eval-out/routes.json
