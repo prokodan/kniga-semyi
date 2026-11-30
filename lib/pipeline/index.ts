@@ -31,6 +31,8 @@ function getRepo(): PipelineRepo {
       },
       // #300: расшифровка по языку рассказа (ru+kk, kk) — только семьям с флагом spoken_kk
       (f) => flag("spoken_kk", { familyId: f.id, labs: f.labs }),
+      // #418: смешанная речь (пакеты kz / ua), словарь семьи из слов пакетов, глава без «[неразборчиво]» — флаг spoken_mixed
+      (f) => flag("spoken_mixed", { familyId: f.id, labs: f.labs }),
     );
   }
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo();

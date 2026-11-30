@@ -18,6 +18,7 @@ import { SETTLED_CHAPTER_MS } from "@/lib/interview/edited";
 import type { BookLang, Story, StoryStatus } from "@/lib/types";
 import type { PipelinePatch, PipelineRepo } from "./repo";
 import { checkDeferred, needsDeferredCheck } from "./deferred";
+import { dictionaryWords } from "./asr";
 import { entitiesFromChapter } from "./entities";
 import { pendingTranslations, translatingMessage } from "./langs";
 import { attachChildren, represented } from "./sources";
@@ -274,7 +275,9 @@ export function createPipeline(deps: PipelineDeps) {
       // Словарь — помощник: его сбой главу не роняет.
       if (step === "edit" && repo.saveEntities) {
         try {
-          await repo.saveEntities(story, entitiesFromChapter(story));
+          // #418 (флаг spoken_mixed): у семей с kz / ua — ещё слова пакетов из текста главы (без флага — пусто)
+          const mixed = repo.mixedPacks ? await repo.mixedPacks(story).catch(() => null) : null;
+          await repo.saveEntities(story, entitiesFromChapter(story, dictionaryWords(mixed)));
         } catch (e) {
           console.warn(`[pipeline] словарь семьи ${story.id.slice(0, 8)}:`, (e as Error).message);
         }
