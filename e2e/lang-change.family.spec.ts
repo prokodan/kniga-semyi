@@ -117,7 +117,9 @@ test("RU + KR: первая глава → смена закрыта → «До�
     const chapter = page.getByRole("link", { name: /^1\. / });
     storyId = (await chapter.getAttribute("href"))!.match(/\/chapter\/([0-9a-f-]{36})/)![1]!;
     await reloadUntil(page, async () => expect(chapter).toContainText("читать →", { timeout: 2000 }), 90_000);
-    await expect(page.getByText("Первая глава готова — языки книги уже не меняются.", { exact: false })).toBeVisible();
+    // #414 п. 4 (флаг family_review, в e2e включён): неактивный выбор языков скрыт — остаётся «Добавить язык»
+    await expect(page.getByRole("heading", { name: "Ещё один язык книги" })).toBeVisible();
+    await expect(page.getByRole("radio")).toHaveCount(0);
     await expect(page.locator('a[href*="/consent/"][href*="/langs"]')).toHaveCount(0);
     await shot(page, "add-01-f-locked");
     const res = await page.request.patch(`/api/families/${token}/langs`, { data: { langs: "ru,kk", agree: true } });

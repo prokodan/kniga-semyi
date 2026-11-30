@@ -175,7 +175,9 @@ describe("словарь имён: добавить и объединить", ()
     const r = await svc.merge(FAM, vova.id, volodya.id);
 
     expect(r.retranslate).toEqual(["s1", "s2"]);
-    expect(repo.rows.has(vova.id)).toBe(false);
+    // #412: «Вова» остаётся скрытым прежним написанием «Володи» — в словаре одна запись
+    expect(repo.rows.get(vova.id)).toEqual(expect.objectContaining({ same_as: volodya.id, source: "auto", story_ids: [] }));
+    expect((await svc.list(FAM)).map((e) => e.name_ru)).toEqual(["Володя"]);
     expect(r.entity).toEqual(
       expect.objectContaining({ id: volodya.id, name_ru: "Володя", name_ko: "볼로댜", description: "друг", source: "family", story_ids: ["s9", "s1", "s2"] }),
     );
@@ -281,3 +283,52 @@ describe("#311 словарь имён: казахское написание (�
 // Тип Story должен содержать поля ChapterText — иначе репозиторий Supabase отдаст не то.
 const _check: ChapterText = {} as Pick<Story, keyof ChapterText>;
 void _check;
+
+describe("#412: прежнее написание не возвращается строкой", () => {
+  it("правка имени: прежнее написание — скрытый псевдоним главной записи", async () => {
+    const z = repo.entity({ name_ru: "Зейнеп қызы", story_ids: ["s1"] });
+    const r = await svc.edit(FAM, z.id, { name_ru: "Зейнеп Касымкызы" });
+    expect(r.entity).toEqual(expect.objectContaining({ name_ru: "Зейнеп Касымкызы", source: "family" }));
+    const alias = [...repo.rows.values()].find((e) => e.name_ru === "Зейнеп қызы");
+    expect(alias).toEqual(expect.objectContaining({ same_as: z.id, source: "auto", story_ids: [], kind: "person" }));
+    expect((await svc.list(FAM)).map((e) => e.name_ru)).toEqual(["Зейнеп Касымкызы"]);
+  });
+
+  it("новое извлечение того же написания (шаг edit) — глава уходит главной записи, новой строки нет", async () => {
+    const { mergeEntities } = await import("@/lib/pipeline/entities");
+    const z = repo.entity({ name_ru: "Зейнеп қызы", story_ids: ["s1"] });
+    await svc.edit(FAM, z.id, { name_ru: "Зейнеп Касымкызы" });
+    const changes = mergeEntities(await repo.list(FAM), [{ kind: "person", name_ru: "Зейнеп қызы", description: null }], FAM, "s7");
+    expect(changes.inserts).toEqual([]);
+    expect(changes.updates).toEqual([{ id: z.id, patch: { story_ids: ["s1", "s7"] } }]);
+  });
+
+  it("регистр / ё — без псевдонима; вернули прежнее написание — псевдоним убран", async () => {
+    const z = repo.entity({ name_ru: "Зейнеп қызы", story_ids: ["s1"] });
+    await svc.edit(FAM, z.id, { name_ru: "Зейнеп Қызы" });
+    expect(repo.rows.size).toBe(1);
+    await svc.edit(FAM, z.id, { name_ru: "Зейнеп Касымкызы" });
+    await svc.edit(FAM, z.id, { name_ru: "Зейнеп Қызы" });
+    const names = [...repo.rows.values()].map((e) => `${e.name_ru}${e.same_as ? " →" : ""}`).sort();
+    expect(names).toEqual(["Зейнеп Касымкызы →", "Зейнеп Қызы"]);
+  });
+
+  it("имя — прежнее написание другой записи: понятный конфликт", async () => {
+    const z = repo.entity({ name_ru: "Зейнеп қызы", story_ids: ["s1"] });
+    const a = repo.entity({ name_ru: "Айжан", story_ids: ["s2"] });
+    await svc.edit(FAM, z.id, { name_ru: "Зейнеп Касымкызы" });
+    await expect(svc.edit(FAM, a.id, { name_ru: "Зейнеп қызы" })).rejects.toMatchObject({ code: "conflict", message: expect.stringContaining("прежнее написание «Зейнеп Касымкызы»") });
+  });
+
+  it("#414 п. 6: «Имя верное» — запись family без правки глав; псевдоним не подтверждается", async () => {
+    const z = repo.entity({ name_ru: "Уштобе", kind: "place", story_ids: ["s2"] });
+    const e = await svc.confirm(FAM, z.id);
+    expect(e).toEqual(expect.objectContaining({ id: z.id, name_ru: "Уштобе", source: "family" }));
+    expect(repo.saves).toEqual([]);
+    expect(outdated).not.toHaveBeenCalled();
+    const v = repo.entity({ name_ru: "Вова", story_ids: ["s1"] });
+    await svc.edit(FAM, v.id, { name_ru: "Володя" });
+    const alias = [...repo.rows.values()].find((x) => x.name_ru === "Вова")!;
+    await expect(svc.confirm(FAM, alias.id)).rejects.toMatchObject({ code: "not_found" });
+  });
+});

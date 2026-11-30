@@ -5,7 +5,9 @@ import { BOOK_MIN_CHAPTERS, getBookView } from "@/lib/book/build";
 import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { bookLangsPhrase, langUi } from "@/lib/pipeline/langs";
+import { addedNote } from "@/lib/book/added";
+import { flag } from "@/lib/flags";
+import { bookLangsPhrase, langUi, uiHasKorean } from "@/lib/pipeline/langs";
 import { BookActions } from "./BookActions";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +36,9 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // #299: подписи по языкам книги — RU + KR как было, RU + KZ / только RU без корейского
   const langs = familyBookLangs(family);
   const ui = langUi(langs);
-  const ko = langs.includes("ko");
+  const ko = uiHasKorean(langs); // #411: подписи — по базовой паре, докупленный корейский их не меняет
+  // #414 п. 3 (флаг family_review): после сборки записали ещё главы — пометка над «Пересобрать»
+  const added = flag("family_review", { familyId: family.id, labs: family.labs }) ? addedNote(book.added_since_build) : null;
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
@@ -79,6 +83,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
             {`. Нажмите «Пересобрать», чтобы PDF обновился${ui ? ` — когда ${ui.name} перевод исправленных глав будет готов (обычно пара минут).` : "."}`}
           </p>
         )}
+        {added && book.status !== "building" && <p className="text-warning">{added}.</p>}
         {book.status === "building" && <p>Книга собирается — это меньше минуты.</p>}
         {book.status === "failed" && (
           <p className="text-danger">

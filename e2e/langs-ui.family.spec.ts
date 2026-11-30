@@ -141,6 +141,35 @@ for (const c of CASES) {
       await noKorean(page, "книга");
       await shot(page, `${c.id}-06-book`);
     });
+
+    if (c.id === "kz") {
+      await test.step("#411: докупили корейский (RU + KZ + KO) — подписи интерфейса остаются казахской пары", async () => {
+        await page.goto(`/f/${token}`);
+        // #414 п. 4 (флаг family_review): после первой главы — только «Добавить язык», без неактивного выбора
+        await expect(page.getByRole("radio")).toHaveCount(0);
+        await page.getByRole("link", { name: /^Добавить корейский/ }).click();
+        await page.waitForURL(/\/checkout\/[0-9a-f]{64}\/lang\?add=ko/);
+        await page.getByRole("checkbox", { name: "Согласен" }).check();
+        await page.getByRole("button", { name: /^Оплатить .*\(демо\)$/ }).click();
+        await expect(page.getByText("Язык добавлен: корейский")).toBeVisible();
+
+        await page.goto(`/f/${token}`);
+        await expect(page.getByText("Добавлено: корейский ✓")).toBeVisible();
+        await noKorean(page, "страница семьи RU + KZ + KO", '[aria-labelledby="book-langs"]');
+        await shot(page, "kz-07-family-plus-ko");
+
+        await page.goto(`/f/${token}/names`);
+        await expect(page.getByRole("heading", { name: "Словарь имён" })).toBeVisible();
+        await expect(page.getByText("우리 이야기")).toHaveCount(0);
+        await expect(page.getByText("이름 사전", { exact: false })).toHaveCount(0);
+        await expect(page.getByText("사람", { exact: false })).toHaveCount(0);
+        await shot(page, "kz-08-names-plus-ko");
+
+        await page.goto(`/book/${token}`);
+        await expect(page.getByText(/Готово для книги/)).toBeVisible();
+        await expect(page.getByText("우리 이야기")).toHaveCount(0);
+      });
+    }
   });
 }
 
