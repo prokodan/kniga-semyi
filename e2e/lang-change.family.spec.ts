@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_FAMILY } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const WARNING = "После бесплатной главы сменить язык книги нельзя — можно только докупить ещё один язык.";
@@ -106,6 +106,7 @@ test("RU + KR: первая глава → смена закрыта → «До�
       await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
       await page.getByRole("button", { name: "Отправить рассказ" }).click();
       await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+      await continueAfterChapter(page); // #414 п. 5: «Посмотреть главу» → «Следующий вопрос»
       await expect(h1).not.toHaveText(followup, { timeout: 60_000 });
     }
   });

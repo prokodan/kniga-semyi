@@ -123,3 +123,16 @@ export async function reloadUntil(page: Page, check: () => Promise<void>, timeou
     await check();
   }).toPass({ timeout, intervals: [1000, 2000, 3000] });
 }
+
+/**
+ * #414 п. 5 (флаг interview_ux — в e2e включены все флаги): после законченной главы экран записи показывает
+ * «Посмотреть главу» и «Следующий вопрос». Звать после «Спасибо! … сохранено.»: ждём экран главы или следующий
+ * вопрос; экран главы — нажимаем «Следующий вопрос» (или «Дальше», если вопросы кончились).
+ */
+export async function continueAfterChapter(page: Page, opts: { not?: string; timeout?: number } = {}) {
+  const next = page.getByRole("button", { name: /^(Следующий вопрос|Дальше)$/ });
+  let h1 = page.getByRole("heading", { level: 1 });
+  if (opts.not) h1 = h1.filter({ hasNotText: opts.not }); // старый вопрос ещё на экране — не он
+  await expect(next.or(h1).first()).toBeVisible({ timeout: opts.timeout ?? 60_000 });
+  if (await next.isVisible()) await next.click();
+}

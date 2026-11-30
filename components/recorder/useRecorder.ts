@@ -4,10 +4,12 @@
 // - экран гаснет / вкладка сворачивается / пришёл звонок → ставим на паузу и честно говорим об этом;
 // - iOS отобрал микрофон (track ended) → завершаем запись с тем, что успели, и предлагаем прослушать;
 // - Wake Lock держит экран включённым во время записи (iOS 16.4+, Android Chrome);
+// - #413: поток микрофона переиспользуется между записями в пределах вкладки (mic.ts) — Safari не переспрашивает;
 // - #65: с `draftKey` куски сразу пишутся в черновик на телефоне (draft.ts) — закрыли вкладку посреди записи или
 //   до отправки, при следующем открытии запись предлагается прослушать и отправить. Без `draftKey` — как раньше.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearDraft, loadDraft, startDraft, type DraftMeta } from "./draft";
+import { acquireMic, releaseMic } from "./mic";
 import { blobType, browserMime, formatTime, isAppleWebKit } from "./mime";
 import { setSpeechBlocked, silenceSpeech } from "./silence";
 
@@ -66,7 +68,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
   const cleanup = useCallback(() => {
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
-    stream.current?.getTracks().forEach((t) => t.stop());
+    releaseMic(stream.current); // #413: поток остаётся на следующую запись (mic.ts), гаснет сам через MIC_KEEP_MS
     stream.current = null;
     releaseWake();
   }, [releaseWake]);
@@ -136,7 +138,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
     await silenceSpeech();
     let s: MediaStream;
     try {
-      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      s = await acquireMic({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (e) {
       const name = e instanceof DOMException ? e.name : "";
       setError(
