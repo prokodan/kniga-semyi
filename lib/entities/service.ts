@@ -2,6 +2,7 @@
 // Без сервера и базы — хранилище и перевод передаются снаружи (index.ts), тесты подставляют свои.
 // #311: у книги RU + KZ (опция `kk`) — ещё казахское написание name_kk: правка семьи → перевод kk этих глав заново.
 import type { FamilyEntity, FamilyEntityKind, StoryStatus } from "@/lib/types";
+import { canonicalEntity, isAlias, sameSpelling } from "./alias";
 import { mentionsRu, normName, replaceKo, replaceRu } from "./replace";
 
 /** Глава семьи — то, что словарь читает и правит. Ответы на уточнения сюда не попадают. */
@@ -110,9 +111,42 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
     return { all, entity };
   }
 
-  function assertFree(all: EntityRow[], name: string, except: string[] = []) {
+  /**
+   * Имя свободно? Псевдоним этой же записи (#412: семья возвращает прежнее написание) — свободно, его вернём
+   * вызывающему, чтобы удалить; псевдоним другой записи — «это прежнее написание …».
+   */
+  function assertFree(all: EntityRow[], name: string, except: string[] = []): EntityRow | null {
     const clash = all.find((e) => !except.includes(e.id) && e.name_ru.toLowerCase() === name.toLowerCase());
-    if (clash) throw new EntityError("conflict", `«${clash.name_ru}» уже есть в словаре — объедините записи`);
+    if (!clash) return null;
+    if (isAlias(clash)) {
+      const main = canonicalEntity(all, clash);
+      if (except.includes(main.id)) return clash;
+      throw new EntityError("conflict", `«${clash.name_ru}» — прежнее написание «${main.name_ru}». Исправьте ту запись`);
+    }
+    throw new EntityError("conflict", `«${clash.name_ru}» уже есть в словаре — объедините записи`);
+  }
+
+  /**
+   * #412: прежнее написание остаётся скрытым псевдонимом главной записи (same_as) — новые извлечения того же человека
+   * (древо из facts, шаг edit при пересборке) сливаются в главную запись, а не возвращаются строкой. Тот же регистр / ё —
+   * не нужен. Сбой (уникальность имени) правку не роняет.
+   */
+  async function keepAlias(main: EntityRow, old: Pick<EntityRow, "name_ru">) {
+    if (sameSpelling(old.name_ru, main.name_ru)) return;
+    try {
+      await repo.insert({
+        family_id: main.family_id,
+        kind: main.kind,
+        name_ru: old.name_ru,
+        name_ko: null,
+        description: null,
+        story_ids: [],
+        source: "auto",
+        same_as: main.id,
+      });
+    } catch (e) {
+      console.warn(`[entities] прежнее написание «${old.name_ru}»:`, (e as Error).message);
+    }
   }
 
   /**
@@ -197,7 +231,8 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
     /** Словарь семьи: группы по видам, внутри — по алфавиту. */
     async list(familyId: string): Promise<EntityRow[]> {
       const order: Record<FamilyEntityKind, number> = { person: 0, place: 1, word: 2 };
-      return (await repo.list(familyId)).sort((a, b) => order[a.kind] - order[b.kind] || a.name_ru.localeCompare(b.name_ru, "ru"));
+      // #412: прежние написания (псевдонимы) семья не видит — они только для автоматики
+      return (await repo.list(familyId)).filter((e) => !isAlias(e)).sort((a, b) => order[a.kind] - order[b.kind] || a.name_ru.localeCompare(b.name_ru, "ru"));
     },
 
     async chapters(familyId: string): Promise<ChapterText[]> {
@@ -209,7 +244,7 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       const name_ru = clean(input.name_ru, MAX.name);
       if (!name_ru) throw new EntityError("bad_request", "Впишите, как это пишется по-русски");
       const all = await repo.list(familyId);
-      assertFree(all, name_ru);
+      if (assertFree(all, name_ru)) throw new EntityError("conflict", `«${name_ru}» уже есть в словаре`);
       const chapters = await repo.chapters(familyId);
       const entity = await repo.insert({
         family_id: familyId,
@@ -230,11 +265,14 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
      */
     async edit(familyId: string, id: string, input: EntityInput, opts: EntityOptions = {}): Promise<EntityChange> {
       const { all, entity } = await find(familyId, id);
+      if (isAlias(entity)) throw new EntityError("not_found", "Такой записи в словаре нет — обновите страницу");
       const name_ru = input.name_ru === undefined ? entity.name_ru : clean(input.name_ru, MAX.name);
       if (!name_ru) throw new EntityError("bad_request", "Впишите, как это пишется по-русски");
       const name_ko = input.name_ko === undefined ? entity.name_ko : clean(input.name_ko, MAX.name);
       const description = input.description === undefined ? entity.description : clean(input.description, MAX.description);
-      if (name_ru.toLowerCase() !== entity.name_ru.toLowerCase()) assertFree(all, name_ru, [id]);
+      // #412: вернули прежнее написание — его псевдоним больше не нужен (и мешал бы уникальности имени)
+      const back = name_ru.toLowerCase() !== entity.name_ru.toLowerCase() ? assertFree(all, name_ru, [id]) : null;
+      if (back) await repo.remove(back.id);
 
       const ru = name_ru !== entity.name_ru ? { from: entity.name_ru, to: name_ru } : null;
       const koText = KO_REWRITE_KINDS.includes(input.kind ?? entity.kind) && KO_REWRITE_KINDS.includes(entity.kind);
@@ -261,7 +299,19 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
         source: "family",
         story_ids: [...new Set([...entity.story_ids, ...mentioned])],
       });
+      if (ru) await keepAlias(updated, entity);
       return { entity: updated, retranslate, koOnly, koFix: ko };
+    },
+
+    /**
+     * #414 п. 6 (флаг family_review): «Имя верное» — семья подтвердила запись без правки. Та же метка, что у правки
+     * (source='family', «✓ проверено семьёй»): автоматика её больше не меняет, перевод берёт её первой. Главы не трогаем.
+     */
+    async confirm(familyId: string, id: string): Promise<EntityRow> {
+      const { entity } = await find(familyId, id);
+      if (isAlias(entity)) throw new EntityError("not_found", "Такой записи в словаре нет — обновите страницу");
+      if (entity.source === "family") return entity;
+      return repo.update(id, { source: "family" });
     },
 
     /** Объединить: from — лишняя запись («Вова»), into — остаётся («Володя»). */
@@ -269,7 +319,7 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       if (fromId === intoId) throw new EntityError("bad_request", "Выберите другую запись");
       const { all, entity: from } = await find(familyId, fromId);
       const into = all.find((e) => e.id === intoId);
-      if (!into) throw new EntityError("not_found", "Такой записи в словаре нет — обновите страницу");
+      if (!into || isAlias(into) || isAlias(from)) throw new EntityError("not_found", "Такой записи в словаре нет — обновите страницу");
 
       const ru = from.name_ru !== into.name_ru ? { from: from.name_ru, to: into.name_ru } : null;
       const koTo = into.name_ko ?? from.name_ko;
@@ -278,7 +328,14 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko);
       if (opts.kk) await dropKk(retranslate); // #311: перевод kk этих глав — заново
 
-      await repo.remove(from.id); // сначала удалить: уникальность имени не мешает, если «Вова» = «вова»
+      // #412: «Вова» → «Володя» — «Вова» остаётся псевдонимом «Володи» (same_as, без глав): новые «Вовы» из глав сольются
+      // в «Володю». Тот же регистр («Вова» = «вова») — удаляем, как раньше: сначала, чтобы уникальность имени не мешала.
+      const alias = !sameSpelling(from.name_ru, into.name_ru);
+      if (alias) {
+        await repo.update(from.id, { same_as: into.id, source: "auto", story_ids: [], description: null, name_ko: null, ...(opts.kk ? { name_kk: null } : {}) });
+      } else {
+        await repo.remove(from.id);
+      }
       const entity = await repo.update(into.id, {
         name_ko: koTo,
         ...(opts.kk ? { name_kk: into.name_kk ?? from.name_kk ?? null } : {}),
