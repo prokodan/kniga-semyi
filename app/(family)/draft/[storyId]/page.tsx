@@ -4,8 +4,10 @@ import { redirect } from "next/navigation";
 import { loadChapter } from "@/lib/book/chapter";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { DraftEditor } from "@/components/draft/DraftEditor";
-import { familyBookLangsById } from "@/lib/pipeline/book-langs";
-import { langUi } from "@/lib/pipeline/langs";
+import { getFamilyByToken } from "@/lib/db/access";
+import { flag } from "@/lib/flags";
+import { familyBookLangs, familyBookLangsById } from "@/lib/pipeline/book-langs";
+import { langUi, retranslateNotice, shownBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +16,8 @@ export const metadata: Metadata = { title: "Правка главы · Книг�
 // Правка черновика /draft/<storyId>?token=<токен семьи>: заголовок, цитата, текст RU.
 // После сохранения перевод (второй язык книги) пересобирается сам (PATCH /api/stories/:id/edit).
 // #299 / #245: текст RU — из story_texts (loadChapter), подпись про перевод — по языкам книги семьи.
+// #411: «… перевод соберётся заново» перед сохранением — по языкам книги (докупленный — с флагом lang_change, как словарь).
+// #412 (флаг family_review): цитата и предложение в тексте правятся вместе.
 export default async function DraftPage({
   params,
   searchParams,
@@ -33,7 +37,11 @@ export default async function DraftPage({
 
   const chapterUrl = `/chapter/${story.id}?token=${encodeURIComponent(token)}`;
   const editable = Boolean(story.text_ru) && story.status !== "transcribing" && story.status !== "editing";
-  const ui = langUi(await familyBookLangsById(story.family_id));
+  const fam = (await getFamilyByToken(token))?.family ?? null;
+  const all = fam ? familyBookLangs(fam) : await familyBookLangsById(story.family_id);
+  const ui = langUi(all);
+  const shown = all.length > 2 ? shownBookLangs(all, flag("lang_change", { familyId: story.family_id, labs: fam?.labs ?? null })) : all;
+  const linkQuote = flag("family_review", { familyId: story.family_id, labs: fam?.labs ?? null });
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
@@ -62,6 +70,8 @@ export default async function DraftPage({
           chapterUrl={chapterUrl}
           initial={{ title: story.title ?? "", quote: story.quote ?? "", text_ru: story.text_ru ?? "" }}
           sources={[story.transcript ?? ""].filter(Boolean)}
+          notice={retranslateNotice(shown)}
+          linkQuote={linkQuote}
         />
       ) : (
         <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-6 shadow-card">

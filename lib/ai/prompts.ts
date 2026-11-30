@@ -21,12 +21,15 @@ export const DEFAULT_TRANSLATE_TO = "ko";
 
 /**
  * Вариант промпта по входу шага: перевод — язык `to` (нет — ko, как до v2); completeness с `next` (#105 п. 1,
- * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
+ * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md, mixed без spokenLangs (#418) — transcribe.mixed.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
  */
 export function promptVariant(step: AiStep, input: unknown): string | undefined {
   const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; next?: unknown; golden?: unknown; coherence?: unknown; spokenLangs?: unknown };
   // #300 (флаг spoken_kk): рассказ с казахским — prompts/transcribe.kk.md; ru + корё мар — transcribe.md, как раньше
   if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("kk")) return "kk";
+  // #418 (флаг spoken_mixed): пакеты kz / ua без kk в языке рассказа — languageHint mixed → prompts/transcribe.mixed.md.
+  // RU+KR никогда не шлёт mixed без spokenLangs — у него transcribe.md, версия и кэш прежние (тест).
+  if (step === "transcribe" && (o as { languageHint?: unknown }).languageHint === "mixed" && !Array.isArray(o.spokenLangs)) return "mixed";
   if (step === "translate") return typeof o.to === "string" ? o.to : DEFAULT_TRANSLATE_TO;
   if (step === "completeness" && o.next) return "next";
   if (step === "judge" && o.golden) return "golden"; // #256: eval/judge.golden.md

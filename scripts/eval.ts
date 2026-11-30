@@ -5,6 +5,7 @@
 // Пишет eval/reports/<дата>.md и <дата>.json (или --out / --json). Как читать — eval/README.md.
 // Реальный режим: GEMINI_API_KEY в .env.local и AI_MODE=gemini|auto. Лимит — --max-calls запросов на прогон
 // (по умолчанию 24) и --total-max на весь запуск (по умолчанию 150): квота Gemini ~500/сутки общая с продом.
+import { asrCasesLine } from "@/eval/asr-cases";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -197,6 +198,10 @@ async function main() {
     const detailed = real ? await goldenCheckDetailed({ ai: inst.ai, ...(gp ? { pairs: [gp] } : {}) }) : [];
     const golden = detailed.map((r) => r.line);
     if (golden.length) appendFileSync(values.comment, `\n${golden.join("\n")}\n`, "utf8");
+    // #418: кейсы «слово семьи сохранено» (смешанная речь kz / ua) — без аудио и без ИИ, 🟢 / 🟡
+    const asr = asrCasesLine();
+    appendFileSync(values.comment, `\n${asr}\n`, "utf8");
+    console.log(asr);
     for (const l of golden) console.log(l);
     if (values["golden-json"]) {
       mkdirSync(path.dirname(values["golden-json"]), { recursive: true });

@@ -3,6 +3,7 @@
 // #98: сначала собираем источник главы — приклеиваем записи-уточнения, которые интервью не успело добавить,
 // и убираем предложения, уже рассказанные в более ранней главе (одна история — одна глава).
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
+import { dropUnclear, dropUnclearShort } from "../asr";
 import { entitiesForEdit } from "../entities";
 import { attachChildren, dropRepeats, fullSource, joinParts } from "../sources";
 import type { StepFn } from "./context";
@@ -40,5 +41,16 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
     { transcript, storytellerName, questionText, block, ...(hints?.length ? { hints } : {}), ...(entities.length ? { entities } : {}) },
     { storyId: story.id, familyId: story.family_id, deadline },
   );
+  // #418 (флаг spoken_mixed): «[неразборчиво]» в текст главы не попадает — предложение выпадает, слово не угадываем.
+  // Ответ модели (и кэш) тот же; расшифровка с […] остаётся в stories.transcript. Флаг выключен — как раньше.
+  if (repo.mixedPacks && (await repo.mixedPacks(story).catch(() => null)) !== null) {
+    return {
+      ...keep,
+      text_ru: dropUnclear(out.text_ru).text,
+      title: dropUnclearShort(out.title, "title") ?? out.title,
+      quote: dropUnclearShort(out.quote, "quote"),
+      facts: out.facts,
+    };
+  }
   return { ...keep, text_ru: out.text_ru, title: out.title, quote: out.quote, facts: out.facts };
 };

@@ -3,8 +3,12 @@
 // расшифровке (hints, первыми), редактуре (entities: кто есть кто) и переводу (names: как писать по-корейски).
 // Записи source='family' (правка семьи, #104) автоматика не меняет — только дописывает главу в story_ids.
 // Чистые функции: разбор главы и слияние со словарём; запись в базу — repo.saveEntities.
+// #412: прежнее написание после правки семьи — скрытый псевдоним (same_as → главная запись, lib/entities/alias.ts):
+// совпадение с ним дописывает главу главной записи; в подсказки и входы ИИ псевдонимы не попадают.
+import { canonicalEntity, isAlias } from "@/lib/entities/alias";
 import { GLOSSARY_KORYO } from "@/lib/interview/names";
 import type { FamilyEntity, FamilyEntityKind, StoryFact } from "@/lib/types";
+import { wordsInText } from "./asr";
 
 export interface EntityDraft {
   kind: FamilyEntityKind;
@@ -39,7 +43,11 @@ export function factPeople(f: Pick<StoryFact, "type" | "value">): string[] {
 }
 
 /** Сущности одной главы: люди и места из facts, слова корё мар из текста. */
-export function entitiesFromChapter(ch: { text_ru: string | null; facts: Pick<StoryFact, "type" | "value" | "relation">[] }): EntityDraft[] {
+export function entitiesFromChapter(
+  ch: { text_ru: string | null; facts: Pick<StoryFact, "type" | "value" | "relation">[] },
+  /** #418 (флаг spoken_mixed): слова пакетов kz / ua семьи — найденные в тексте идут в словарь как слова. Нет — как раньше. */
+  packWords: readonly string[] = [],
+): EntityDraft[] {
   const out: EntityDraft[] = [];
   const seen = new Set<string>();
   const add = (d: EntityDraft) => {
@@ -62,6 +70,7 @@ export function entitiesFromChapter(ch: { text_ru: string | null; facts: Pick<St
     const re = new RegExp(`(^|[^а-яе])${yo(w).replace(/[-]/g, "\\-")}[а-я]{0,3}(?![а-я])`, "u");
     if (re.test(text)) add({ kind: "word", name_ru: w, description: null });
   }
+  for (const w of wordsInText(ch.text_ru, packWords)) add({ kind: "word", name_ru: w, description: null });
   return out;
 }
 
@@ -84,27 +93,38 @@ export interface EntityChanges {
 }
 
 /** Слить сущности главы со словарём семьи. */
-export function mergeEntities(existing: Pick<FamilyEntity, "id" | "kind" | "name_ru" | "description" | "story_ids" | "source">[], drafts: EntityDraft[], familyId: string, storyId: string): EntityChanges {
+export function mergeEntities(
+  existing: (Pick<FamilyEntity, "id" | "kind" | "name_ru" | "description" | "story_ids" | "source"> & { same_as?: string | null })[],
+  drafts: EntityDraft[],
+  familyId: string,
+  storyId: string,
+): EntityChanges {
   const inserts: EntityChanges["inserts"] = [];
   const updates = new Map<string, EntityChanges["updates"][number]["patch"]>();
   for (const d of drafts) {
-    const hit = existing.find((e) => sameEntity(e.name_ru, d.name_ru)) ?? null;
+    // главная запись раньше псевдонима; совпал псевдоним — глава уходит главной записи (#412)
+    const found = existing.find((e) => !isAlias(e) && sameEntity(e.name_ru, d.name_ru)) ?? existing.find((e) => sameEntity(e.name_ru, d.name_ru)) ?? null;
+    const hit = found && isAlias(found) ? canonicalEntity(existing, found) : found;
     if (!hit) {
       if (inserts.some((i) => sameEntity(i.name_ru, d.name_ru))) continue;
       inserts.push({ family_id: familyId, kind: d.kind, name_ru: d.name_ru, name_ko: null, description: d.description, story_ids: [storyId], source: "auto" });
       continue;
     }
     const patch = updates.get(hit.id) ?? {};
-    if (!(hit.story_ids ?? []).includes(storyId)) patch.story_ids = [...(hit.story_ids ?? []), storyId];
+    const ids = patch.story_ids ?? hit.story_ids ?? [];
+    if (!ids.includes(storyId)) patch.story_ids = [...ids, storyId];
     if (hit.source === "auto" && !hit.description && d.description) patch.description = d.description;
     if (Object.keys(patch).length) updates.set(hit.id, patch);
   }
   return { inserts, updates: [...updates].map(([id, patch]) => ({ id, patch })) };
 }
 
-/** Порядок подсказок: правка семьи → чаще встречается → свежее. Имена — первыми в hints расшифровки. */
-export function rankEntities<T extends Pick<FamilyEntity, "source" | "story_ids" | "updated_at">>(list: T[]): T[] {
-  return [...list].sort(
+/**
+ * Порядок подсказок: правка семьи → чаще встречается → свежее. Имена — первыми в hints расшифровки.
+ * #412: прежние написания (псевдонимы) — не подсказка: их нет в выдаче.
+ */
+export function rankEntities<T extends Pick<FamilyEntity, "source" | "story_ids" | "updated_at"> & { same_as?: string | null }>(list: T[]): T[] {
+  return list.filter((e) => !isAlias(e)).sort(
     (a, b) =>
       Number(b.source === "family") - Number(a.source === "family") ||
       (b.story_ids?.length ?? 0) - (a.story_ids?.length ?? 0) ||

@@ -5,6 +5,7 @@ import { reconcileNames } from "@/lib/interview/names";
 import type { SpokenLang } from "@/lib/types";
 import type { StepFn } from "./context";
 import { StepError } from "./context";
+import { mixedInput } from "../asr";
 
 const MAX_SEC = 600; // лимит входа transcribe в lib/ai/types.ts
 
@@ -54,14 +55,18 @@ export const transcribe: StepFn = async ({ story, ai, repo, deadline }) => {
   const hints = repo.nameHints ? await repo.nameHints(story) : undefined;
   // #300: язык рассказа — только с флагом spoken_kk (repo вернёт null без флага); сбой — как до #300
   const spoken = spokenInput(repo.spokenLangs ? await repo.spokenLangs(story).catch(() => null) : null, hints);
-  const input: AiInput<"transcribe"> = spoken
-    ? { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: spoken.languageHint, hints: spoken.hints, spokenLangs: spoken.spokenLangs }
-    : { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: "ru", ...(hints?.length ? { hints } : {}) };
+  // #418 (флаг spoken_mixed): пакеты kz / ua — слова пакетов и словарь семьи в подсказки; без kz / ua — null (как раньше)
+  const mixed = mixedInput(repo.mixedPacks ? await repo.mixedPacks(story).catch(() => null) : null, spoken, hints);
+  const input: AiInput<"transcribe"> = mixed
+    ? { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: mixed.languageHint, hints: mixed.hints, ...(mixed.spokenLangs ? { spokenLangs: mixed.spokenLangs } : {}) }
+    : spoken
+      ? { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: spoken.languageHint, hints: spoken.hints, spokenLangs: spoken.spokenLangs }
+      : { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: "ru", ...(hints?.length ? { hints } : {}) };
   const out = await ai.run("transcribe", input, { storyId: story.id, familyId: story.family_id, deadline });
   const heard = out.text.trim();
   if (!heard) throw new StepError("В записи не удалось разобрать речь — попробуйте записать ближе к телефону");
   // #102: сверка со словарём семьи и глоссарием — «опаса уле» → «апа Сауле», «кончана» → «кочжана»
-  const known = spoken ? spoken.reconcile : hints;
+  const known = mixed ? mixed.reconcile : spoken ? spoken.reconcile : hints;
   const text = known?.length ? reconcileNames(heard, known).text : heard;
   return duration ? { transcript: text } : { transcript: text, duration_sec: durationSec };
 };

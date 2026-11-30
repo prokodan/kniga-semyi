@@ -62,6 +62,21 @@ export function choiceOf(langs: readonly BookLang[]): BookLangChoice | null {
 // ровно те же, что до #299 (тест сверяет байт в байт). Казахские строки — от команды, вычитка носителем — #295;
 // где казахского текста ещё нет (QR, подвал /listen) — строки просто нет, корейскую не показываем.
 
+/**
+ * #411 (решение Данила 01.12): языки подписей интерфейса семьи (страница семьи, книги, словаря, древо) — базовая пара
+ * семьи, первые два языка книги. Докупленный язык («Добавить язык») добавляет текст книги, но не меняет язык интерфейса:
+ * у {ru,kk,ko} подписи казахские (как у RU + KZ), у {ru,ko,kk} — корейские (как у RU + KR). Выбор языка интерфейса — v3.
+ * Книга из двух языков — без изменений.
+ */
+export function uiLangs(langs: readonly BookLang[]): BookLang[] {
+  return langs.slice(0, 2);
+}
+
+/** #411: есть ли корейский в подписях интерфейса (у базовой пары). Книга ru,ko — true, как было. */
+export function uiHasKorean(langs: readonly BookLang[]): boolean {
+  return uiLangs(langs).includes("ko");
+}
+
 /** Второй язык книги — язык перевода главы. */
 export type SecondLang = Exclude<BookLang, "ru">;
 
@@ -167,4 +182,13 @@ export function translatingStep(langs: readonly BookLang[]): string | null {
 export function translatingMessage(langs: readonly BookLang[]): string {
   const to = translatingTargetsPhrase(langs);
   return to ? `Переводим главу ${to}…` : "Заканчиваем главу…";
+}
+
+/**
+ * #411: пояснение перед сохранением правки главы (/draft): какие переводы соберутся заново — по языкам книги, не строкой.
+ * RU + KR — «Корейский перевод соберётся заново — это займёт до минуты.» (как было); только RU — null (без строки).
+ */
+export function retranslateNotice(langs: readonly BookLang[]): string | null {
+  const phrase = translationsUpdate(langs, "соберётся заново", "соберутся заново");
+  return phrase ? `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} — это займёт до минуты.` : null;
 }

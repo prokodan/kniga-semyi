@@ -5,7 +5,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { entityService } from "@/lib/entities";
 import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate } from "@/lib/pipeline/langs";
+import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate, uiHasKorean } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { NamesEditor, type ChapterRef } from "./NamesEditor";
 
@@ -19,6 +19,9 @@ export const metadata: Metadata = { title: "Словарь имён · Книг�
 // #374 (флаг lang_change, решение Данила 28.11): поле на каждый язык книги — у RU + KR + докупленный казахский и
 // «По-корейски», и «По-казахски»; подпись — «корейский и казахский переводы … обновятся сами». Флаг выключен —
 // только базовая пара. Два языка — страница байт в байт как раньше.
+// #411: корейские подписи (우리 이야기, 이름 사전, 사람 / 장소 / 낱말) — по базовой паре семьи; поле «По-корейски» — по
+// языкам книги (докупленный корейский у RU + KZ: поле есть, подписи казахской пары).
+// #414 п. 6 (флаг family_review): «Имя верное» / «Место верное» / «Слово верное».
 export default async function NamesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
@@ -27,6 +30,8 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
   const all = familyBookLangs(family);
   const langs = all.length > 2 ? shownBookLangs(all, flag("lang_change", { familyId: family.id, labs: family.labs ?? null })) : all;
   const ko = langs.includes("ko");
+  const koUi = uiHasKorean(langs);
+  const review = flag("family_review", { familyId: family.id, labs: family.labs ?? null });
   const ui = langUi(langs);
   const svc = entityService();
   const [entities, chapters, book] = await Promise.all([svc.list(family.id), svc.chapters(family.id), getBookView(family.id)]);
@@ -45,7 +50,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
       </nav>
 
       <header className="flex flex-col gap-2">
-        {ko ? (
+        {koUi ? (
           <>
             <p className="text-sm tracking-widest text-muted uppercase">
               Книга семьи · <span lang="ko">우리 이야기</span>
@@ -77,7 +82,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
         </Link>
       )}
 
-      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} />
+      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} review={review} />
     </main>
   );
 }
