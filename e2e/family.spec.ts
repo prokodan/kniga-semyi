@@ -6,7 +6,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_ENTITIES, DEMO_FAMILY, DEMO_STORY_SEEDS, DEMO_TALE } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter } from "./support";
 
 const T = DEMO_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
@@ -56,6 +56,7 @@ test("новая семья: старт → согласие → ответ → 
     await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
     await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+    await continueAfterChapter(page); // #414 п. 5: «Посмотреть главу» → «Следующий вопрос»
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).not.toHaveText(FOLLOWUP, { timeout: 60_000 });
     await expect(h1).not.toHaveText(question);

@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const HANGUL = /[가-힣]/;
@@ -80,6 +80,7 @@ for (const c of CASES) {
         await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
         await page.getByRole("button", { name: "Отправить рассказ" }).click();
         await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+        await continueAfterChapter(page); // #414 п. 5: «Посмотреть главу» → «Следующий вопрос»
         await expect(h1).not.toHaveText(followup, { timeout: 60_000 });
         await expect(page.getByText(/· уточнение/)).toBeHidden();
       }
