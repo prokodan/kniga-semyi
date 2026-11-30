@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: "Создать книгу · Кни�
 // #301 (флаг culture_packs): отмечено заранее — по точке входа: ссылка АКНЦ `/start?pack=koryo` — корё-сарам (как сейчас),
 // общая ссылка `/start` — ничего, семья выбирает сама; без корё-сарам — и без «우리 이야기» в шапке.
 // #235: с древа («Записать историю мамы») приходят ?storyteller=&birthYear=&nameKo=&book= — поля заполнены заранее.
+// #416: и ?birthPlace=, ?gender= (если известны). #415 (флаг storyteller_gender): «Укажите пол рассказчика».
 // #341: и пакеты / языки этой семьи: ?pack=<слой> (можно несколько), ?spoken=ru,koryo, ?langs=ru,ko — отмечено заранее
 // (только варианты анкеты; чужое значение — как без него). Одна ссылка АКНЦ `?pack=koryo` — как было.
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -18,7 +19,16 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     const v = q[k];
     return (Array.isArray(v) ? v[0] : v)?.trim().slice(0, 120) || undefined;
   };
-  const prefill = { name: one("book"), storytellerName: one("storyteller"), birthYear: one("birthYear")?.replace(/\D/g, "").slice(0, 4), storytellerNameKo: one("nameKo") };
+  // #416: с древа — ещё место рождения и пол (?birthPlace=, ?gender=f|m), если они есть в книге
+  const g = one("gender");
+  const prefill = {
+    name: one("book"),
+    storytellerName: one("storyteller"),
+    birthYear: one("birthYear")?.replace(/\D/g, "").slice(0, 4),
+    storytellerNameKo: one("nameKo"),
+    birthPlace: one("birthPlace"),
+    gender: g === "f" || g === "m" ? g : undefined,
+  } as const;
   const second = Boolean(one("from"));
   const packsOn = flag("culture_packs");
   const packParams = [q.pack].flat().filter((v): v is string => typeof v === "string");
@@ -38,6 +48,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       </header>
       <StartForm
         prefill={prefill}
+        genderOn={flag("storyteller_gender")}
         choices={packsOn ? { kkOn: flag("lang_kk"), spokenKkOn: flag("spoken_kk"), langChangeOn: flag("lang_change"), initialPacks, initialSpoken, initialBook } : null}
       />
     </main>

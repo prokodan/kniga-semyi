@@ -193,12 +193,12 @@ describe("правка семьи", () => {
 });
 
 describe("страница древа в PDF", () => {
-  it("демо Ким: страница есть, книга собирается", async () => {
+  it("демо Ким: «Наша семья» — одна страница, книга собирается", async () => {
     const src = kim();
     const plan = planTree(src, ids());
     const tree = treeForBook(layoutTree(applyPlan(src, plan), plan.claims), ["ru", "ko"]);
-    expect(tree?.pages).toHaveLength(1);
-    expect(tree?.pages[0]!.flatMap((r) => r.units.flat()).some((p) => p.viewer)).toBe(true);
+    expect(tree?.core.narrator.unit.some((p) => p.viewer)).toBe(true);
+    expect(tree?.branches).toEqual([]);
     const voiceUrl = (id: string) => `https://kniga.example/listen/${id}`;
     const without = await renderBook({ ...DEMO_BOOK, voiceUrl });
     const withTree = await renderBook({ ...DEMO_BOOK, voiceUrl, tree });
@@ -312,20 +312,30 @@ describe("#277 раскладка 2.0", () => {
   });
 });
 
-describe("#277 PDF древа", () => {
-  it("40 человек → две страницы, все люди, полные имена; Ким → одна страница", async () => {
+describe("#415 древо в книге: ядро + ветви + лесенка", () => {
+  it("40 человек: ядро на одну страницу, ветвь у дочери с правнучкой, лесенка по отцу", async () => {
     const big = treeForBook(model(bigFamily()), ["ru", "kk"])!;
-    expect(big.pages).toHaveLength(2);
-    const people = big.pages.flat().flatMap((r) => r.units.flat());
-    expect(people).toHaveLength(39);
-    expect(people.map((p) => p.name)).toContain("Нурмагамбетова Динара Кайратовна");
-    expect(people.every((p) => p.nameKo === null)).toBe(true); // RU + KZ — без корейских имён
-    expect(big.pages[0]!.map((r) => r.second)).toContain("Ата-әже");
-    expect(big.pages[1]![0]!.title).toBe("Рассказчик и семья");
+    const core = big.core;
+    expect(core.rows.map((r) => r.title)).toEqual(["Бабушки и дедушки", "Родители"]);
+    expect(core.rows.map((r) => r.second)).toEqual(["Ата-әже", "Ата-ана"]);
+    expect(core.rows.every((r) => r.units.flat().length <= 4)).toBe(true);
+    expect(core.narrator.unit.map((p) => p.name)).toEqual(["Цой Валентин Владиславович", "Ким Елизавета Александровна"]);
+    expect(core.narrator.siblings).toEqual(["Цой Наталья Владиславовна", "Цой Игорь Владиславович"]);
+    const kids = core.children!.list;
+    expect(kids.map((k) => k.unit.map((p) => p.name)[0])).toEqual(["Ли Максим Олегович", "Цой Константин Валентинович"]);
+    expect(kids[0]!.grandchildren).toEqual(["Ли София Максимовна", "Ли Даниил Максимович"]);
+    expect(kids.flatMap((k) => k.unit).every((p) => p.nameKo === null)).toBe(true); // RU + KZ — без корейских имён
+    // правнучка Алиса → своя страница «Ветвь Цой Анастасия…»
+    expect(big.branches.map((b) => b.name)).toEqual(["Цой Анастасия Валентиновна"]);
+    expect(kids[0]!.branch).toBe(big.branches[0]!.key);
+    expect(big.branches[0]!.rows.map((r) => r.title)).toEqual(["Дети", "Внуки", "Правнуки"]);
+    expect(big.ladder?.names).toEqual(["Цой Николай Петрович", "Цой Константин Николаевич", "Цой Владислав Константинович", "Цой Валентин Владиславович"]);
+    expect(big.ladder?.second).toBe("Жеті ата");
+
     const voiceUrl = (id: string) => `https://kniga.example/listen/${id}`;
     const without = await renderBook({ ...DEMO_BOOK, voiceUrl });
     const withTree = await renderBook({ ...DEMO_BOOK, voiceUrl, tree: treeForBook(model(bigFamily()), ["ru", "ko"]) });
-    expect(withTree.pageCount).toBeGreaterThanOrEqual(without.pageCount + 2);
+    expect(withTree.pageCount).toBe(without.pageCount + 2); // ядро (+ лесенка на ней же) и одна ветвь
     expect(withTree.missingKorean).toEqual([]);
   }, 60_000);
 });
