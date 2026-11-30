@@ -32,7 +32,7 @@ import {
 } from "./policy";
 import { applyName, findUncertain, resolveName } from "./names";
 import { settledChapter } from "./edited";
-import type { DeferredAsk, InterviewRepo } from "./repo";
+import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
 
 export type InterviewErrorCode = "bad_request" | "forbidden" | "not_found" | "finished" | "not_ready";
 
@@ -98,6 +98,15 @@ export interface StartResult {
   question: QuestionView;
   greeting: string;
   progress: Progress;
+  /**
+   * #413: продолжили открытую сессию (другое устройство, перезагрузка) — экран не пролистывает «уже отвеченные»
+   * вопросы: текущий вопрос / уточнение берём как есть. Нет — новая сессия, как раньше.
+   */
+  resumed?: true;
+  /** #413: сессия стояла на уточнении — показать его, ответ пишется к основной истории */
+  followup?: { text: string; storyId: string };
+  /** #413: фраза перед уточнением («Продолжим с того места…») */
+  bridge?: string;
 }
 
 export type AnswerInput = { text: string; storyId?: undefined } | { storyId: string; text?: undefined };
@@ -140,6 +149,8 @@ const PHRASES = {
   pause: "Спасибо, что поделились этим. Давайте немного передохнём — к этой теме можно вернуться позже, когда захотите.",
   blockDone: (title: string) => `Глава «${title}» собрана. Можно собрать её сейчас или продолжить разговор.`,
   finished: "Спасибо вам огромное! Все вопросы позади — теперь из ваших рассказов соберём книгу.",
+  // #413: продолжили сессию на уточнении (другое устройство / вернулись позже)
+  resumeFollowup: (question: string) => `Продолжим с того места, где остановились. Это уточнение к вопросу «${question}».`,
 };
 
 /**
@@ -178,6 +189,18 @@ export function createInterview(deps: InterviewDeps) {
     }
   }
 
+  /** #413: открытая сессия рассказчика этой семьи (только mode family). Ошибка — null: новая сессия, как раньше. */
+  async function openSession(input: { familyId: string; storytellerId: string; mode?: SessionMode }): Promise<Session | null> {
+    if ((input.mode ?? "family") !== "family" || !deps.repo.resumableSession) return null;
+    try {
+      const s = await deps.repo.resumableSession(input.storytellerId);
+      return isResumable(s) && s.family_id === input.familyId && s.storyteller_id === input.storytellerId ? s : null;
+    } catch (e) {
+      console.warn("[interview] открытая сессия:", (e as Error).message);
+      return null;
+    }
+  }
+
   /** Сессия читается один раз: по state.packs выбираем банк, дальше её же использует load(). */
   async function withSession<T>(sessionId: string, run: (core: Core, session: Session | null) => Promise<T>): Promise<T> {
     const session = await deps.repo.getSession(sessionId);
@@ -190,6 +213,13 @@ export function createInterview(deps: InterviewDeps) {
     bank: base,
 
     async startSession(input: Parameters<Core["startSession"]>[0]): Promise<StartResult> {
+      // #413: семья открыла запись на другом устройстве (или localStorage пуст) — продолжаем её открытую сессию
+      // с того же места (висящее уточнение / текущий вопрос), а не заводим новую с первого неотвеченного вопроса.
+      const open = await openSession(input);
+      if (open) {
+        const resumed = await coreFor((open.state as SessionState | undefined)?.packs).resume(open, input);
+        if (resumed) return resumed;
+      }
       const packs = await familyPacks(input.familyId);
       return coreFor(packs).startSession(input, packs);
     },
@@ -650,7 +680,35 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     return repo.storytellerName ? await repo.storytellerName(session.storyteller_id) : "";
   }
 
+  /** Проверка ссылки семьи и рассказчика — общая для новой и продолженной сессии. */
+  async function checkStart(input: { familyId: string; storytellerId: string; token?: string }) {
+    if (input.token !== undefined && !(await repo.checkFamilyToken(input.familyId, input.token))) {
+      throw new InterviewError("forbidden", "Ссылка семьи не подходит");
+    }
+    if (!(await repo.storytellerBelongs(input.familyId, input.storytellerId))) {
+      throw new InterviewError("forbidden", "Рассказчик не из этой семьи");
+    }
+  }
+
   return {
+    /**
+     * #413: продолжить открытую сессию — без вызова ИИ и без записи в базу. Сессия на уточнении → оно же (ответ уйдёт
+     * к основной истории); иначе — её текущий вопрос. Отметку уточнения (#296 followup_at) не трогаем: глава, которую
+     * уже отпустили («ушли со страницы»), не начинает ждать заново. null — текущего вопроса нет в банке: новая сессия.
+     */
+    async resume(session: Session, input: { familyId: string; storytellerId: string; token?: string }): Promise<StartResult | null> {
+      await checkStart(input);
+      const state = (session.state ?? {}) as SessionState;
+      const question = state.current_question_id ? bank.get(state.current_question_id) : undefined;
+      if (!question || state.finished || session.ended_at) return null;
+      const base: StartResult = { sessionId: session.id, mode: session.mode, question: view(question), greeting: PHRASES.welcomeBack, progress: progress(state), resumed: true };
+      const text = state.pending_followup?.trim();
+      if (text && state.current_story_id) {
+        return { ...base, followup: { text, storyId: state.current_story_id }, bridge: PHRASES.resumeFollowup(question.ru) };
+      }
+      return base;
+    },
+
     /**
      * Начать сессию без вызова ИИ: первый вопрос банка, а если рассказчик уже отвечал в прошлых сессиях (#108) —
      * первый неотвеченный по порядку фаз; отвеченные засчитаны в answered_question_ids.
@@ -662,12 +720,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       volunteerId?: string | null;
       token?: string;
     }, packs?: readonly string[] | null): Promise<StartResult> {
-      if (input.token !== undefined && !(await repo.checkFamilyToken(input.familyId, input.token))) {
-        throw new InterviewError("forbidden", "Ссылка семьи не подходит");
-      }
-      if (!(await repo.storytellerBelongs(input.familyId, input.storytellerId))) {
-        throw new InterviewError("forbidden", "Рассказчик не из этой семьи");
-      }
+      await checkStart(input);
       let answered: string[] = [];
       if (repo.answeredQuestionIds) {
         try {

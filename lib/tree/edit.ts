@@ -105,15 +105,29 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
         ].filter((id) => id !== x);
         if (sp.length === 1 && sp[0]) out.push(edgeFor(x, role, sp[0]));
       }
+      // #416: муж / жена человека, у чьих детей известен только он, — второй родитель этих детей (линия от пары)
+      if (role === "wife" || role === "husband") {
+        const parentsOf = (c: string) => new Set(src.relations.filter((r) => r.kind === "parent" && canon(r.to_entity_id) === c).map((r) => canon(r.from_entity_id)));
+        const kids = new Set(src.relations.filter((r) => r.kind === "parent" && canon(r.from_entity_id) === y).map((r) => canon(r.to_entity_id)));
+        for (const c of kids) {
+          const ps = parentsOf(c);
+          if (c !== x && ps.size === 1 && ps.has(y)) out.push({ from_entity_id: x, to_entity_id: c, kind: "parent", source: "family" });
+        }
+      }
       return out;
     };
-    return { src, byId, canon, person, aliases, edgesFor };
+    /** #415: пол человека древа, который рассказчик, → storytellers.gender */
+    const syncStoryteller = async (id: string, g: TreeGender | null) => {
+      if (!repo.updateStorytellerGender) return;
+      for (const st of src.storytellers) if (st.entity_id && canon(st.entity_id) === id && (st.gender ?? null) !== g) await repo.updateStorytellerGender(familyId, st.id, g);
+    };
+    return { src, byId, canon, person, aliases, edgesFor, syncStoryteller };
   }
 
   return {
     /** Имя, по-корейски, годы, он / она. Новое имя — новая запись (старая остаётся в словаре как «тот же человек»). */
     async update(familyId: string, id: string, input: PersonInput) {
-      const { src, person } = await ctx(familyId);
+      const { src, person, syncStoryteller } = await ctx(familyId);
       const p = person(id);
       const nm = name(input.name, false);
       const patch = {
@@ -123,6 +137,7 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
         gender: input.gender === undefined ? (p.gender ?? null) : gender(input.gender),
       };
       if (patch.birth_year && patch.death_year && patch.death_year < patch.birth_year) throw new TreeEditError("Год смерти раньше года рождения");
+      if (input.gender !== undefined) await syncStoryteller(p.id, patch.gender);
       if (nm && nm.toLowerCase() !== p.name_ru.toLowerCase()) {
         const same = src.entities.find((e) => e.name_ru.trim().toLowerCase() === nm.toLowerCase());
         if (same && same.kind !== "person") throw new TreeEditError(`«${nm}» уже есть в словаре как место или слово — выберите другое написание`);
@@ -170,13 +185,14 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
     /** «Поставить на место»: X — роль для Y. Прежние связи X заменяются этой (правка семьи). */
     async place(familyId: string, id: string, role: PlaceRole, other: string) {
       if (!isPlaceRole(role)) throw new TreeEditError("Выберите, кем приходится");
-      const { person, aliases, edgesFor } = await ctx(familyId);
+      const { person, aliases, edgesFor, syncStoryteller } = await ctx(familyId);
       const x = person(id);
       const y = person(other);
       if (x.id === y.id) throw new TreeEditError("Выберите другого человека");
       await repo.deleteEdgesOf(familyId, aliases(x.id));
       await repo.insertEdges(familyId, edgesFor(x.id, role, y.id));
       await repo.updatePerson(familyId, x.id, { gender: ROLE[role].gender, source: "family" });
+      await syncStoryteller(x.id, ROLE[role].gender);
       return { id: x.id };
     },
 

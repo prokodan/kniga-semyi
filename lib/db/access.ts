@@ -30,7 +30,8 @@ export interface NewFamily {
   name: string;
   gift_date: string | null;
   contact: string | null;
-  storyteller: { name: string; name_ko: string | null; birth_year: number | null; birth_place: string | null };
+  /** #415: gender — поле «Укажите пол рассказчика» на /start (флаг storyteller_gender); нет — колонку не пишем */
+  storyteller: { name: string; name_ko: string | null; birth_year: number | null; birth_place: string | null; gender?: "f" | "m" | null };
   photo: { bytes: Uint8Array; contentType: string } | null;
   /**
    * #233 (флаг culture_packs): выбор на /start — культурные пакеты, язык рассказа, языки книги.

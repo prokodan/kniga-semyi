@@ -22,6 +22,7 @@ function getRepo(): InterviewRepo {
   // #233: банк вопросов по культурным пакетам семьи — только с флагом culture_packs (labs или окружение)
   if (db) return new SupabaseInterviewRepo(db, (f) => flag("culture_packs", { familyId: f.id, labs: f.labs }));
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo(); // переживает hot-reload в dev
+  g.__interviewMemoryRepo.resume = true; // #413: как в базе — продолжаем открытую сессию
   g.__interviewMemoryRepo.packsResolver ??= memoryPacks;
   return g.__interviewMemoryRepo;
 }

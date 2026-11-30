@@ -9,7 +9,11 @@
 //  - Браузер может не дать звук без жеста пользователя (iOS Safari, Android Chrome): фраза тогда висит в очереди
 //    и потом играет вместе с ручным нажатием — вопрос звучал дважды. Если автоозвучка не стартовала за
 //    AUTO_START_MS — снимаем её из очереди и показываем «▶ Прослушать вопрос» (status = "blocked").
+//  - #413: iPhone Safari без жеста не играет, но `speechSynthesis.speaking` при этом уже true, а onstart не приходит —
+//    раньше это принималось за «звучит», и вопрос молчал без заметной кнопки. На WebKit верим только onstart.
+//    Ошибка автоозвучки до старта («not-allowed» и т. п., кроме нашей отмены) — тоже «blocked», а не тихий idle.
 import { useSyncExternalStore } from "react";
+import { isAppleWebKit } from "@/components/recorder/mime";
 import { isSpeechBlocked, onSpeechBlocked } from "@/components/recorder/silence";
 
 /** Столько ждём старта автоозвучки, потом — кнопка «▶ Прослушать вопрос» */
@@ -43,6 +47,10 @@ function clearTimer() {
 function ruVoice(): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis.getVoices();
   return voices.find((v) => v.lang === "ru-RU" && v.localService) ?? voices.find((v) => v.lang.toLowerCase().startsWith("ru"));
+}
+
+function appleWebKit(): boolean {
+  return typeof navigator !== "undefined" && isAppleWebKit(navigator.userAgent, navigator.maxTouchPoints);
 }
 
 export function canSpeak(): boolean {
@@ -85,7 +93,17 @@ export function speak(text: string, opts: { auto?: boolean; onEnd?: () => void }
     opts.onEnd?.();
   };
   u.onend = done;
-  u.onerror = done;
+  u.onerror = (e) => {
+    const err = (e as SpeechSynthesisErrorEvent | undefined)?.error;
+    // #413: автоозвучку не пустили (нет жеста) — показать «▶ Прослушать вопрос», а не замолчать
+    if (opts.auto && my === gen && state.status === "starting" && err !== "canceled" && err !== "interrupted") {
+      clearTimer();
+      gen++;
+      set({ status: "blocked", text });
+      return;
+    }
+    done();
+  };
   startedAt = Date.now();
   set({ status: "starting", text });
   synth.speak(u);
@@ -95,7 +113,8 @@ export function speak(text: string, opts: { auto?: boolean; onEnd?: () => void }
     timer = setTimeout(() => {
       timer = null;
       if (my !== gen || state.status !== "starting") return;
-      if (synth.speaking && !synth.pending) return set({ status: "speaking", text }); // onstart не пришёл, но звучит
+      // onstart не пришёл, но звучит (старый Chrome на Android). На WebKit speaking = true и у заблокированной фразы (#413).
+      if (!appleWebKit() && synth.speaking && !synth.pending) return set({ status: "speaking", text });
       synth.cancel(); // не дать ей заиграть позже вместе с ручным нажатием
       gen++;
       set({ status: "blocked", text });

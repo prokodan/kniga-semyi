@@ -35,10 +35,16 @@ const Fields = z.object({
     .transform((v) => (v ? v : null))
     .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()),
   contact: optionalText(160),
+  /** #415 (флаг storyteller_gender): «Укажите пол рассказчика» — f | m */
+  storytellerGender: z
+    .enum(["f", "m"])
+    .optional()
+    .catch(undefined),
 });
 
 // POST /api/families — создать книгу семьи и рассказчика. multipart/form-data:
-// name, storytellerName, storytellerNameKo?, birthYear?, birthPlace?, giftDate? (YYYY-MM-DD), contact?, photo? (image/*).
+// name, storytellerName, storytellerNameKo?, birthYear?, birthPlace?, giftDate? (YYYY-MM-DD), contact?, photo? (image/*),
+// storytellerGender? (f | m, #415 — только с флагом storyteller_gender).
 // #233 (флаг culture_packs): packs (несколько: koryo | kz | ua | general), spoken (ru,koryo | ru | ru,kk | kk),
 // book (ru,ko | ru,kk | ru) → families.culture_packs / book_langs, storytellers.spoken_langs. Флаг выключен — поля
 // не читаются, семья получает умолчания базы (как сейчас).
@@ -58,6 +64,7 @@ export async function POST(req: Request) {
       birthPlace: get("birthPlace"),
       giftDate: get("giftDate"),
       contact: get("contact"),
+      storytellerGender: get("storytellerGender"),
     });
 
     let langs: ReturnType<typeof parseStartChoices> | undefined;
@@ -84,7 +91,14 @@ export async function POST(req: Request) {
       name: f.name,
       gift_date: f.giftDate,
       contact: f.contact,
-      storyteller: { name: f.storytellerName, name_ko: f.storytellerNameKo, birth_year: f.birthYear, birth_place: f.birthPlace },
+      storyteller: {
+        name: f.storytellerName,
+        name_ko: f.storytellerNameKo,
+        birth_year: f.birthYear,
+        birth_place: f.birthPlace,
+        // #415: пишем колонку только с флагом и выбранным полом (без флага — запрос как раньше, колонка не нужна)
+        ...(flag("storyteller_gender") && f.storytellerGender ? { gender: f.storytellerGender } : {}),
+      },
       photo,
       ...(langs ? { langs } : {}),
     });

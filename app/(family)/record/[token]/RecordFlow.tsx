@@ -8,10 +8,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
 import { BLOCKS } from "@/content/questions/blocks";
 import { clearDraft, postJson, Recorder, UploadError, uploadAudio, type DraftMeta, type Take } from "@/components/recorder";
+import { dropMic } from "@/components/recorder/mic";
+import { MicHint } from "@/components/recorder/MicHint";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
 import { canSpeak, speak, stopSpeaking, useSpeechBlocked, useSpeechState } from "../../_ui/speak";
+import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 
 interface QuestionView {
   id: string;
@@ -21,12 +24,21 @@ interface QuestionView {
   ko: string;
 }
 
-type P = { progress?: InterviewProgressView };
+type P = { progress?: InterviewProgressView; storyId?: string | null };
 type AnswerResult =
   | ({ type: "followup"; questionId: string; text: string; storyId: string | null } & P)
   | ({ type: "nextQuestion"; question: QuestionView; bridge: string; pause: boolean } & P)
-  | ({ type: "blockDone"; message: string; nextQuestion: QuestionView | null; bridge: string } & P)
+  | ({ type: "blockDone"; message: string; nextQuestion: QuestionView | null; bridge: string; block?: LifeBlock; blockTitle?: { ru: string; ko: string } } & P)
   | ({ type: "finished"; message: string } & P);
+
+/** #413: ответ POST /api/sessions — новая или продолженная сессия */
+type StartResponse = {
+  sessionId: string;
+  question: QuestionView;
+  resumed?: true;
+  followup?: { text: string; storyId: string };
+  bridge?: string;
+} & P;
 
 interface Current {
   question: QuestionView;
@@ -48,7 +60,7 @@ interface StepResult {
   status: string;
 }
 
-type Phase = "loading" | "ask" | "waiting" | "finished";
+type Phase = "loading" | "ask" | "waiting" | "chapter" | "finished";
 
 // Ждём расшифровку до ~50 с (цепочка моделей transcribe может занять 20–45 с): раньше через 25 с вопрос
 // «пропускался» без проверки полноты, и короткий ответ сразу становился главой (пункт 4).
@@ -84,6 +96,12 @@ export function RecordFlow(props: {
   answeredQuestionIds: string[];
   /** #304: корейская строка вопроса и раздела — только у книги с корейским (RU + KR); не задано — как раньше */
   showKo?: boolean;
+  /** #413 / #414 п. 5: флаг interview_ux — «Посмотреть главу» после законченной главы, подсказка про микрофон */
+  ux?: boolean;
+  /** #414 п. 5: что такое глава — история (сейчас) или раздел карты жизни (сборщик #407) */
+  chapterMode?: ChapterMode;
+  /** #414 п. 5: основные истории рассказчика по порядку записи — номер главы в подписи кнопки */
+  chapterIds?: string[];
 }) {
   const { token, familyId, storyteller } = props;
   const showKo = props.showKo ?? true;
@@ -100,6 +118,9 @@ export function RecordFlow(props: {
   // #65: готовая, но не отправленная запись — «Пропустить» сначала переспрашивает
   const [pending, setPending] = useState<Take | null>(null);
   const [confirmSkip, setConfirmSkip] = useState<"skip" | "later" | null>(null);
+  // #414 п. 5: законченная глава — кнопка «Посмотреть главу» и «Следующий вопрос» (продолжение отложено в then)
+  const [chapter, setChapter] = useState<{ unit: ChapterUnit; then: () => void; last: boolean } | null>(null);
+  const chapters = useRef<string[]>(props.chapterIds ?? []);
 
   const session = useRef<string | null>(null); // null — идём по банку сами
   const local = useRef<{ done: Set<string>; later: string[] }>({ done: new Set(props.answeredQuestionIds), later: [] });
@@ -122,6 +143,7 @@ export function RecordFlow(props: {
       setMessage(msg ?? null);
       setPending(null);
       setConfirmSkip(null);
+      setChapter(null);
       if (!c) {
         setCurrent(null);
         setPhase("finished");
@@ -147,7 +169,7 @@ export function RecordFlow(props: {
     [show],
   );
 
-  const apply = useCallback(
+  const applyNow = useCallback(
     (r: AnswerResult, prev: Current) => {
       switch (r.type) {
         case "followup":
@@ -169,6 +191,38 @@ export function RecordFlow(props: {
     [show],
   );
 
+  /** Номер главы-истории у рассказчика по порядку записи; null — не знаем (запись не с этой страницы и не из списка). */
+  const chapterNumber = useCallback((id: string | null): number | null => {
+    const i = id ? chapters.current.indexOf(id) : -1;
+    return i >= 0 ? i + 1 : null;
+  }, []);
+
+  /**
+   * Ответ интервью → экран. #414 п. 5 (флаг interview_ux): глава закончена — сначала «Посмотреть главу», следующий вопрос
+   * — по кнопке. `recorded` — основная история вопроса, который закрыли (сервер её не вернёт, пока идёт расшифровка).
+   */
+  const apply = useCallback(
+    (r: AnswerResult, prev: Current, recorded: { storyId: string | null } = { storyId: null }) => {
+      if (props.ux && r.type !== "followup") {
+        const id = r.storyId ?? recorded.storyId;
+        const mode = props.chapterMode ?? "story";
+        const unit = finishedChapter(
+          { type: r.type, storyId: r.storyId ?? null, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
+          { mode, token, storyId: recorded.storyId, number: mode === "story" ? chapterNumber(id) : null },
+        );
+        if (unit) {
+          stopSpeaking();
+          setMessage(null);
+          setChapter({ unit, then: () => applyNow(r, prev), last: r.type === "finished" });
+          setPhase("chapter");
+          return;
+        }
+      }
+      applyNow(r, prev);
+    },
+    [applyNow, chapterNumber, props.chapterMode, props.ux, token],
+  );
+
   const sessionCall = useCallback(
     async (path: string, body: Record<string, unknown>) => postJson<AnswerResult>(`/api/sessions/${session.current}/${path}`, token, body),
     [token],
@@ -180,22 +234,29 @@ export function RecordFlow(props: {
     return err.status === 404 || err.code === "finished";
   };
 
-  const start = useCallback(async () => {
+  /** Сохранённое на этом устройстве место (до #413 — единственный способ продолжить). */
+  const stored = useCallback((): { sessionId: string; current: Current } | null => {
     try {
       const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const stored = JSON.parse(raw) as { sessionId: string; current: Current };
-        if (stored.sessionId && stored.current?.question?.id) {
-          session.current = stored.sessionId;
-          return show(stored.current);
-        }
-      }
+      const v = raw ? (JSON.parse(raw) as { sessionId: string; current: Current }) : null;
+      return v?.sessionId && v.current?.question?.id ? v : null;
     } catch {
-      /* битое значение — начнём заново */
+      return null; // битое значение / приватный режим
     }
+  }, [storageKey]);
+
+  // #413: место в интервью знает сервер, а не телефон: POST /api/sessions продолжает открытую сессию рассказчика
+  // (висящее уточнение / текущий вопрос) — с любого устройства. Сервер недоступен — место из localStorage, иначе банк.
+  const start = useCallback(async () => {
     try {
-      const res = await postJson<{ sessionId: string; question: QuestionView } & P>("/api/sessions", token, { familyId, storytellerId: storyteller.id, mode: "family" });
+      const res = await postJson<StartResponse>("/api/sessions", token, { familyId, storytellerId: storyteller.id, mode: "family" });
       session.current = res.sessionId;
+      if (res.resumed) {
+        if (res.followup) {
+          return show({ question: res.question, prompt: res.followup.text, kind: "followup", mainStoryId: res.followup.storyId, bridge: res.bridge, progress: res.progress });
+        }
+        return show(asQuestion(res.question, { bridge: res.bridge, progress: res.progress }));
+      }
       let c = asQuestion(res.question, { progress: res.progress });
       // Новая сессия начинает с первого вопроса — пролистываем те, на которые уже есть рассказы.
       for (let i = 0; i < QUESTIONS.length && local.current.done.has(c.question.id); i++) {
@@ -206,11 +267,16 @@ export function RecordFlow(props: {
       }
       show(c);
     } catch (e) {
+      const keep = stored();
+      if (keep) {
+        session.current = keep.sessionId;
+        return show(keep.current);
+      }
       console.warn("[record] интервью-агент недоступен, идём по банку:", e instanceof Error ? e.message : e);
       session.current = null;
       nextLocal();
     }
-  }, [apply, familyId, nextLocal, sessionCall, show, storageKey, storyteller.id, token]);
+  }, [apply, familyId, nextLocal, sessionCall, show, stored, storyteller.id, token]);
 
   useEffect(() => {
     const t = setTimeout(() => void start(), 0); // после первой отрисовки: localStorage есть только в браузере
@@ -219,6 +285,9 @@ export function RecordFlow(props: {
       stopSpeaking();
     };
   }, [start]);
+
+  // #413: ушли с экрана записи — микрофон гасим сразу (между вопросами он остаётся включённым, см. components/recorder/mic.ts)
+  useEffect(() => () => dropMic(), []);
 
   // #321: закрыли страницу (или ушли в другое приложение) на уточнении — сказать серверу, чтобы глава не ждала
   // 5 мин: sendBeacon доходит и из закрывающейся вкладки. Вернулись и ответили — глава пересоберётся с ответом.
@@ -277,6 +346,9 @@ export function RecordFlow(props: {
 
   /** После сохранения рассказа — запустить конвейер и спросить агента, что дальше. */
   async function advanceAfter(storyId: string, prev: Current) {
+    const recorded = { storyId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : storyId };
+    // новая основная история — новая глава рассказчика (номер для «Посмотреть вторую главу»)
+    if (prev.kind === "question" && !chapters.current.includes(storyId)) chapters.current = [...chapters.current, storyId];
     void drive(storyId);
     if (!session.current) {
       local.current.done.add(prev.question.id);
@@ -287,14 +359,14 @@ export function RecordFlow(props: {
       for (let i = 0; i < POLL_TRIES && !dontWait.current; i++) {
         try {
           const r = await sessionCall("answer", { storyId });
-          return apply(r, prev);
+          return apply(r, prev, recorded);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
           await sleep(POLL_MS);
         }
       }
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
-      apply(await sessionCall("skip", { action: "skip", storyId }), prev);
+      apply(await sessionCall("skip", { action: "skip", storyId }), prev, recorded);
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -368,7 +440,8 @@ export function RecordFlow(props: {
     setPhase("loading");
     try {
       const r = await sessionCall("skip", { action });
-      apply(r, prev); // фразу «вернёмся позже» агент отдаёт в bridge
+      // «хватит уточнять» на уточнении — глава по основной истории закончена (#414 п. 5)
+      apply(r, prev, { storyId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null }); // фразу «вернёмся позже» агент отдаёт в bridge
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -420,6 +493,21 @@ export function RecordFlow(props: {
         </div>
       )}
 
+      {phase === "chapter" && chapter && (
+        <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card" aria-labelledby="chapter-done">
+          <h2 id="chapter-done" className="font-serif text-2xl">
+            {chapter.unit.lead}
+          </h2>
+          <p className="text-ink-soft">Глава соберётся за минуту-другую — её можно открыть сейчас и подождать на её странице.</p>
+          <Link href={chapter.unit.href} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+            {chapter.unit.label}
+          </Link>
+          <button type="button" onClick={chapter.then} className="min-h-12 rounded-button border border-line bg-paper px-4 py-3 text-ink">
+            {chapter.last ? "Дальше" : "Следующий вопрос"}
+          </button>
+        </section>
+      )}
+
       {phase === "finished" && (
         <div className="flex flex-col gap-4">
           <p className="font-serif text-2xl">Спасибо, {storyteller.name}!</p>
@@ -455,18 +543,22 @@ export function RecordFlow(props: {
                 onClick={listen}
                 disabled={recording}
                 title={recording ? "Во время записи вопрос не озвучивается" : undefined}
-                className={`self-start rounded-button px-5 py-3 disabled:opacity-50 ${
-                  speechBlocked ? "bg-seal font-semibold text-paper" : "border border-line bg-paper"
+                className={`rounded-button disabled:opacity-50 ${
+                  // #413: телефон не дал включить звук сам (iPhone Safari без нажатия) — большая заметная кнопка, а не тишина
+                  speechBlocked ? "min-h-14 w-full bg-seal px-6 py-4 text-lg font-semibold text-paper shadow-card" : "self-start border border-line bg-paper px-5 py-3"
                 }`}
               >
                 {speechBlocked ? "▶ Прослушать вопрос" : "🔊 Прослушать вопрос"}
               </button>
             )}
+            {canSpeak() && speechBlocked && <p className="-mt-1 text-sm text-muted">Телефон не включает звук сам — нажмите, и вопрос прозвучит.</p>}
           </section>
 
           {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
             <p className="rounded-card bg-paper-deep p-4 text-ink-soft">Эта запись — ответ на вопрос «{pending.restored.prompt}». Она сохранится к нему.</p>
           )}
+
+          {props.ux && <MicHint />}
 
           <Recorder key={take} onSend={onSend} sendLabel="Отправить рассказ" draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 

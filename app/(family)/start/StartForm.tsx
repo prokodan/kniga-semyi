@@ -35,6 +35,33 @@ export interface StartPrefill {
   storytellerName?: string;
   birthYear?: string;
   storytellerNameKo?: string;
+  /** #416: с древа — место рождения, если оно есть в книге */
+  birthPlace?: string;
+  /** #415 / #416: с древа («Записать историю жены») — пол человека */
+  gender?: "f" | "m";
+}
+
+/** #415 (флаг storyteller_gender): «Укажите пол рассказчика» — одно нажатие, кнопки ≥ 48 px */
+function GenderChoice({ initial }: { initial?: "f" | "m" }) {
+  const [value, setValue] = useState<"f" | "m" | "">(initial ?? "");
+  const opt = (v: "f" | "m", text: string) => (
+    <label
+      className={`flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border px-4 py-3 text-lg ${value === v ? "border-ink bg-paper font-semibold text-ink" : "border-line bg-paper text-ink-soft"}`}
+    >
+      <input type="radio" name="storytellerGender" value={v} checked={value === v} onChange={() => setValue(v)} className="sr-only" />
+      {text}
+    </label>
+  );
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-ink-soft">Укажите пол рассказчика</legend>
+      <div className="flex gap-3">
+        {opt("f", "Женщина")}
+        {opt("m", "Мужчина")}
+      </div>
+      <p className="text-sm text-muted">Чтобы в книге было «её голосом» или «его голосом».</p>
+    </fieldset>
+  );
 }
 
 /** #233: анкета «Кто ваша семья?» — только с флагом culture_packs (null — формы нет, семья получает умолчания). */
@@ -42,8 +69,11 @@ export interface StartPrefill {
 export function StartForm({
   prefill = {},
   choices = null,
+  genderOn = false,
 }: {
   prefill?: StartPrefill;
+  /** #415: флаг storyteller_gender — поле пола рассказчика */
+  genderOn?: boolean;
   choices?: {
     kkOn: boolean;
     spokenKkOn?: boolean;
@@ -112,6 +142,7 @@ export function StartForm({
           Имя, как зовут в семье
           <input name="storytellerName" defaultValue={prefill.storytellerName} required maxLength={120} className={field} placeholder="Бабушка Мария" autoComplete="off" />
         </label>
+        {genderOn && <GenderChoice initial={prefill.gender} />}
         <div className="grid grid-cols-2 gap-3">
           <label className={label}>
             Год рождения
@@ -119,7 +150,7 @@ export function StartForm({
           </label>
           <label className={label}>
             Где родились
-            <input name="birthPlace" maxLength={160} className={field} placeholder="Уштобе" />
+            <input name="birthPlace" defaultValue={prefill.birthPlace} maxLength={160} className={field} placeholder="Уштобе" />
           </label>
         </div>
         {showKo && (
