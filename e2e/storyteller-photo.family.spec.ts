@@ -30,11 +30,13 @@ test("пол рассказчика на /start, фото рассказчика
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
 
-  // заглушка фото нажимается — выбор фото, как на древе
-  await expect(page.getByLabel("Добавить фото рассказчика")).toBeVisible();
-  await page.getByTestId("storyteller-photo-input").setInputFiles({ name: "saule.jpg", mimeType: "image/jpeg", buffer: await testPhoto(page) });
+  // заглушка фото нажимается — выбор фото, как на древе (постоянного поля файла на странице нет)
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  const photo = await testPhoto(page);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Добавить фото рассказчика" }).click()]);
+  await chooser.setFiles({ name: "saule.jpg", mimeType: "image/jpeg", buffer: photo });
   await expect(page.getByRole("img", { name: "Сәуле Ахметқызы" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByLabel("Другое фото рассказчика")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Другое фото рассказчика" })).toBeVisible();
 
   // то же фото — у рассказчицы на древе
   await page.goto(`/f/${token}/tree`);

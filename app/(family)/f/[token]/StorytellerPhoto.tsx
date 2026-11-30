@@ -44,26 +44,36 @@ export function StorytellerPhoto({ token, name, photo, editable }: { token: stri
     }
   }
 
+  /**
+   * Выбор фото — временным <input type="file">, созданным по нажатию (iOS Safari открывает выбор из обработчика нажатия):
+   * постоянного поля файла на странице семьи нет — его не спутать с полем файла на соседних шагах (согласие).
+   */
+  function choose() {
+    if (busy) return;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.addEventListener("change", () => {
+      const f = input.files?.[0];
+      if (f) void onFile(f);
+    });
+    input.click();
+  }
+
   return (
     <div className="flex shrink-0 flex-col items-center gap-1">
-      <label className={`relative block cursor-pointer ${busy ? "opacity-50" : ""}`} aria-label={photo ? "Другое фото рассказчика" : "Добавить фото рассказчика"}>
+      <button
+        type="button"
+        onClick={choose}
+        disabled={busy}
+        className={`relative block rounded-card ${busy ? "opacity-50" : ""}`}
+        aria-label={photo ? "Другое фото рассказчика" : "Добавить фото рассказчика"}
+      >
         {img}
         <span aria-hidden className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full border border-line bg-paper text-base shadow-card">
           📷
         </span>
-        <input
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          disabled={busy}
-          data-testid="storyteller-photo-input"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void onFile(f);
-          }}
-        />
-      </label>
+      </button>
       {busy && <span className="text-xs text-muted">Сохраняем…</span>}
       {note && <span className="max-w-24 text-center text-xs text-danger">{note}</span>}
     </div>
