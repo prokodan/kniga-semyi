@@ -33,6 +33,8 @@ function getRepo(): PipelineRepo {
       (f) => flag("spoken_kk", { familyId: f.id, labs: f.labs }),
       // #418: смешанная речь (пакеты kz / ua), словарь семьи из слов пакетов, глава без «[неразборчиво]» — флаг spoken_mixed
       (f) => flag("spoken_mixed", { familyId: f.id, labs: f.labs }),
+      // #426: edit с парами «уточнение → ответ» (prompts/edit.v2.md) — только семьям с флагом book_assembler
+      (f) => flag("book_assembler", { familyId: f.id, labs: f.labs }),
     );
   }
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo();

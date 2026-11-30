@@ -1,9 +1,11 @@
 // Шаг 2: бережная редактура → text_ru, title, quote, facts.
 // Вход — слова рассказчика: основной ответ + его ответы на уточнения (тексты наших уточнений не добавляем).
+// #426 (флаг book_assembler): основной ответ + пары «уточнение → ответ» (lib/pipeline/edit-v2.ts, prompts/edit.v2.md).
 // #98: сначала собираем источник главы — приклеиваем записи-уточнения, которые интервью не успело добавить,
 // и убираем предложения, уже рассказанные в более ранней главе (одна история — одна глава).
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { dropUnclear, dropUnclearShort } from "../asr";
+import { editInputV2, finishEditV2 } from "../edit-v2";
 import { entitiesForEdit } from "../entities";
 import { attachChildren, dropRepeats, fullSource, joinParts } from "../sources";
 import type { StepFn } from "./context";
@@ -36,11 +38,17 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   const hints = repo.nameHints ? await repo.nameHints(story) : undefined;
   // #102: кто есть кто в прошлых главах (словарь семьи) — чтобы «армянского» снова стало «Олега»
   const entities = repo.familyEntities ? entitiesForEdit(await repo.familyEntities(story)) : [];
-  const out = await ai.run(
-    "edit",
-    { transcript, storytellerName, questionText, block, ...(hints?.length ? { hints } : {}), ...(entities.length ? { entities } : {}) },
-    { storyId: story.id, familyId: story.family_id, deadline },
-  );
+  const base = { storytellerName, questionText, block, ...(hints?.length ? { hints } : {}), ...(entities.length ? { entities } : {}) };
+  // #426 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ» → prompts/edit.v2.md; ответ
+  // модели правим без ИИ словами рассказчика (родство, время, «[неразборчиво]», вопрос в тексте). Флаг выключен —
+  // ветка ниже не меняется: вход, prompts/edit.md и ключ ai_cache как до #426 (тест edit-v2.test.ts).
+  if (repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false))) {
+    const input = editInputV2(base, deduped.parts, followups);
+    const raw = await ai.run("edit", input, { storyId: story.id, familyId: story.family_id, deadline });
+    const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question) });
+    return { ...keep, text_ru: done.text_ru, title: done.title, quote: done.quote, facts: done.facts };
+  }
+  const out = await ai.run("edit", { transcript, ...base }, { storyId: story.id, familyId: story.family_id, deadline });
   // #418 (флаг spoken_mixed): «[неразборчиво]» в текст главы не попадает — предложение выпадает, слово не угадываем.
   // Ответ модели (и кэш) тот же; расшифровка с […] остаётся в stories.transcript. Флаг выключен — как раньше.
   if (repo.mixedPacks && (await repo.mixedPacks(story).catch(() => null)) !== null) {

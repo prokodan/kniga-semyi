@@ -91,6 +91,14 @@ export const inputSchemas = {
       .array(z.object({ kind: z.enum(["person", "place", "word"]), name: z.string().max(80), about: z.string().max(120).optional() }))
       .max(80)
       .optional(),
+    /**
+     * #426 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ». Задано — transcript только
+     * основной ответ, промпт prompts/edit.v2.md. Не задано — вход, промпт prompts/edit.md и ключ ai_cache как до #426.
+     */
+    followups: z
+      .array(z.object({ followupQuestion: z.string().max(400), answer: z.string().min(1) }))
+      .max(12)
+      .optional(),
   }),
   translate: z.object({
     /**

@@ -8,6 +8,7 @@ import { createInterview, type AnswerResult } from "@/lib/interview/engine";
 import type { SessionState } from "@/lib/interview/policy";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { fixCyrillic } from "@/lib/pipeline/cyrillic";
+import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
 import { entitiesFromChapter, mergeEntities, namesForTranslate } from "@/lib/pipeline/entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "@/lib/pipeline/kk";
 import { translateKk } from "@/lib/pipeline/kk-translate";
@@ -105,6 +106,11 @@ export interface SimOptions {
    * вызовом, короткий первый ответ — уточнение по шаблону без ИИ. По умолчанию выключен (как в проде).
    */
   fewerCalls?: boolean;
+  /**
+   * #426: флаг book_assembler — edit как у семьи с флагом: пары «уточнение → ответ» (prompts/edit.v2.md) и правки без ИИ
+   * (lib/pipeline/edit-v2.ts). По умолчанию выключен (как в проде RU+KR до 6.12): вход edit прежний.
+   */
+  bookAssembler?: boolean;
 }
 
 const FAMILY = "sim-family";
@@ -235,12 +241,14 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
         continue;
       }
       const q = story.question_id ? interview.bank.get(story.question_id) : undefined;
-      const edited = await budget.ai.run("edit", {
-        transcript,
-        storytellerName: opts.persona.name,
-        questionText: q?.ru ?? "Рассказ вне вопроса",
-        block: story.block,
-      });
+      const editBase = { storytellerName: opts.persona.name, questionText: q?.ru ?? "Рассказ вне вопроса", block: story.block };
+      const editV2 = async () => {
+        const parts = [story.transcript ?? "", ...(story.followups ?? []).map((f) => f.answer)];
+        const raw = await budget.ai.run("edit", editInputV2(editBase, parts, story.followups ?? []));
+        const done = finishEditV2(raw, { source: transcript, questions: (story.followups ?? []).map((f) => f.question) });
+        return { ...done, quote: done.quote ?? "" };
+      };
+      const edited = opts.bookAssembler ? await editV2() : await budget.ai.run("edit", { transcript, ...editBase });
       Object.assign(ch, { title: edited.title, text_ru: edited.text_ru, quote: edited.quote });
       // Словарь семьи — как в конвейере (#102, #121): после edit — люди и места главы, в translate — names,
       // после — приведение к словарю и запоминание написаний новых имён.

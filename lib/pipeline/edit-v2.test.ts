@@ -1,0 +1,207 @@
+// #426 (флаг book_assembler): edit v2 — пары «уточнение → ответ», родство, время словами, «[неразборчиво]», эхо вопроса.
+// Флаг выключен (весь прод RU+KR и RU+KZ до 6.12) — вход edit, prompts/edit.md и ключ ai_cache байт в байт как до #426.
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { EDIT_V2_CASES, checkEditCase, echoFragments, inputOff, inputOn, renderEditCases, ruleMisses, runEditCases } from "@/eval/edit-v2-cases";
+import { loadPrompt, promptPath, promptVariant } from "@/lib/ai/prompts";
+import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
+import { sha256, stableStringify } from "@/lib/ai/util";
+import type { FollowUp, Story } from "@/lib/types";
+import { dropQuestionEcho, editPairs, finishEditV2, keepKinship, timeInWords } from "./edit-v2";
+import { MemoryPipelineRepo } from "./repo";
+import { edit } from "./steps/edit";
+
+function story(over: Partial<Story> = {}): Story {
+  const now = new Date().toISOString();
+  return {
+    id: "story-1",
+    family_id: "fam-1",
+    storyteller_id: "st-1",
+    session_id: null,
+    parent_story_id: null,
+    question_id: "roots-03",
+    block: "roots",
+    audio_url: "fam-1/story-1.webm",
+    duration_sec: 300,
+    transcript: null,
+    text_ru: null,
+    text_ko: null,
+    title: null,
+    title_ko: null,
+    quote: null,
+    quote_ko: null,
+    facts: [],
+    followups: [],
+    status: "editing",
+    error: null,
+    sort_order: null,
+    created_at: now,
+    updated_at: now,
+    ...over,
+  };
+}
+
+/** Ключ ai_cache — ровно как в lib/ai/router.ts: sha256(шаг | версия промпта | вход после схемы). */
+async function cacheKey(input: AiInput<"edit">): Promise<string> {
+  const parsed = inputSchemas.edit.parse(input);
+  const prompt = await loadPrompt("edit", promptVariant("edit", parsed));
+  return sha256(`edit|${prompt.version}|${stableStringify(parsed)}`);
+}
+
+const MODEL_OUT: AiOutput<"edit"> = {
+  text_ru: "Папа на полуторке работал, зерно возил. В 5:00 утра уезжал. Там [неразборчиво] пел.",
+  title: "Папа и полуторка",
+  quote: "Папа на полуторке работал, зерно возил.",
+  facts: [{ type: "person", value: "Ахмет Жақсыбекұлы" }],
+};
+
+const FOLLOWUPS: FollowUp[] = [
+  { question: "Сколько вам было лет?", answer: "Лет шесть-семь, до школы ещё." },
+  { question: "Как его звали?", answer: "Ахмет Жақсыбекұлы." },
+];
+const MAIN = "Көке на полуторке работал, зерно возил. Уезжал в пять утра. Там […] пел.";
+
+async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string[]; mixedOn?: boolean }) {
+  const repo = new MemoryPipelineRepo();
+  repo.names.set("st-1", "Сәуле");
+  repo.bookAssemblerOn = opts.on;
+  repo.mixedOn = opts.mixedOn ?? false;
+  if (opts.packs) repo.packs.set("fam-1", opts.packs);
+  if (opts.withMethod === false) (repo as { bookAssembler?: unknown }).bookAssembler = undefined;
+  const inputs: AiInput<"edit">[] = [];
+  const ai = {
+    async run<S extends AiStep>(_s: S, input: AiInput<S>): Promise<AiOutput<S>> {
+      inputs.push(input as AiInput<"edit">);
+      return structuredClone(MODEL_OUT) as unknown as AiOutput<S>;
+    },
+  };
+  const bank = { get: (id: string) => (id === "roots-03" ? { ru: "А каким был ваш папа? Что вы о нём помните?" } : undefined) } as never;
+  const patch = await edit({ story: story({ transcript: MAIN, followups: structuredClone(FOLLOWUPS) }), ai, repo, bank });
+  return { input: inputs[0]!, patch };
+}
+
+describe("edit v2 (#426, флаг book_assembler)", () => {
+  it("флаг выключен: вход edit, prompts/edit.md, ключ ai_cache и глава — как до #426 (RU+KR и RU+KZ)", async () => {
+    // Снято кодом main до #426 (lib/pipeline/steps/edit.ts из def4a09) на этой же истории: ключ ai_cache и sha входа.
+    const MAIN_KEY = "ed76b7b733fd0b6a77c4b133dff8792737ae4f449508f8656a26347281e84afe";
+    const MAIN_INPUT_SHA = "c620f6da55cd55fa95bd0d8c3a22201844a483da946eb2c93f068365491ddf6c";
+    for (const packs of [["general", "koryo"], ["general", "kz"]]) {
+      const off = await runEdit({ on: false, packs });
+      const noMethod = await runEdit({ on: true, withMethod: false, packs });
+      for (const r of [off, noMethod]) {
+        expect(sha256(JSON.stringify(r.input))).toBe(MAIN_INPUT_SHA);
+        expect(await cacheKey(r.input)).toBe(MAIN_KEY);
+        expect(r.input.followups).toBeUndefined();
+        expect(path.basename(promptPath("edit", undefined, promptVariant("edit", r.input)))).toBe("edit.md");
+        expect(r.patch).toEqual({ text_ru: MODEL_OUT.text_ru, title: MODEL_OUT.title, quote: MODEL_OUT.quote, facts: MODEL_OUT.facts });
+      }
+    }
+  });
+
+  it("флаг выключен + spoken_mixed: как #418 (только «[неразборчиво]» выпадает), вход тот же", async () => {
+    const off = await runEdit({ on: false, packs: ["general", "kz"], mixedOn: true });
+    expect(off.input.followups).toBeUndefined();
+    expect(off.patch.text_ru).toBe("Папа на полуторке работал, зерно возил. В 5:00 утра уезжал.");
+    expect(off.patch.title).toBe("Папа и полуторка");
+  });
+
+  it("флаг включён: основной ответ + пары, prompts/edit.v2.md, другой ключ кэша; правки без ИИ", async () => {
+    const on = await runEdit({ on: true });
+    expect(on.input.transcript).toBe(MAIN.replace("[…]", "[… ]")); // как и без флага: источник проходит dropRepeats (#98)
+    expect(on.input.followups).toEqual([
+      { followupQuestion: "Сколько вам было лет?", answer: "Лет шесть-семь, до школы ещё." },
+      { followupQuestion: "Как его звали?", answer: "Ахмет Жақсыбекұлы." },
+    ]);
+    expect(path.basename(promptPath("edit", undefined, promptVariant("edit", on.input)))).toBe("edit.v2.md");
+    const off = await runEdit({ on: false });
+    expect(await cacheKey(on.input)).not.toBe(await cacheKey(off.input));
+    expect(on.patch.text_ru).toBe("Көке на полуторке работал, зерно возил. В пять утра уезжал.");
+    expect(on.patch.title).toBe("Көке и полуторка");
+    expect(on.patch.quote).toBe("Көке на полуторке работал, зерно возил.");
+    expect(on.patch.facts).toEqual(MODEL_OUT.facts);
+  });
+
+  it("пары: пустые ответы выпадают; основной ответ — повтор → первым становится ответ на уточнение", () => {
+    expect(editPairs(["Основной.", "", "Ответ 2."], [{ question: "В1?" }, { question: "В2?" }])).toEqual({
+      transcript: "Основной.",
+      followups: [{ followupQuestion: "В2?", answer: "Ответ 2." }],
+    });
+    expect(editPairs(["", "Ответ 1.", "Ответ 2."], [{ question: "В1?" }, { question: "" }])).toEqual({
+      transcript: "Ответ 1.",
+      followups: [{ followupQuestion: "", answer: "Ответ 2." }],
+    });
+  });
+
+  it("родство: «Көке» → «Папа» возвращается, с падежом; когда рассказчик сам говорит «папа» — не трогаем", () => {
+    expect(keepKinship("Папа возил зерно. Я сидела у папы в кабине.", "Көке зерно возил, я в кабине сидела.").text).toBe(
+      "Көке возил зерно. Я сидела у көке в кабине.",
+    );
+    expect(keepKinship("Мама строгая была. Я помогала маме.", "Апам строгая была. Я апе помогала.").text).toBe("Апа строгая была. Я помогала апе.");
+    expect(keepKinship("Отец работал.", "Отец работал, көке мы его звали.").text).toBe("Отец работал.");
+    expect(keepKinship("Папа работал.", "Көке работал. Папа потом пришёл.").text).toBe("Папа работал.");
+    // в тексте уже есть слово рассказчика — значит, модель его сохранила, «отец» — её пояснение рядом (не трогаем)
+    expect(keepKinship("Отец — аппади — работал в колхозе.", "Аппади в колхозе работал.").text).toBe("Отец — аппади — работал в колхозе.");
+    // два слова рассказчика для одного родства — неоднозначно, не трогаем
+    expect(keepKinship("Папа пришёл.", "Көке пришёл. Аппади говорил.").text).toBe("Папа пришёл.");
+    expect(keepKinship("Дедушка Жақсыбек погиб.", "Ата Жақсыбек на войне погиб.").text).toBe("Ата Жақсыбек погиб.");
+    expect(keepKinship("Бабушка пела.", "Бабуся пела.").text).toBe("Бабуся пела.");
+  });
+
+  it("время: «в пять утра» не становится «5:00»; годы не трогаем", () => {
+    expect(timeInWords("В 5:00 утра уже на ферму.", "В пять утра уже на ферму.").text).toBe("В пять утра уже на ферму.");
+    expect(timeInWords("Вставала в 5 утра, к 6 вечера возвращалась, до 7 вечера доила.", "в пять утра… к шести вечера… до семи вечера").text).toBe(
+      "Вставала в пять утра, к шести вечера возвращалась, до семи вечера доила.",
+    );
+    expect(timeInWords("Уезжал в 5:00.", "уезжал в пять утра").text).toBe("Уезжал в пять утра.");
+    expect(timeInWords("В 1957 году, в 10 лет, в 3 часа.", "в пятьдесят седьмом").text).toBe("В 1957 году, в 10 лет, в 3 часа.");
+    expect(timeInWords("В 5:00 утра.", "В 5:30 утра уже на ферме").fixed).toBe(0); // рассказчик сам говорит цифрами
+  });
+
+  it("вопрос интервьюера, переписанный в текст, выпадает; слова рассказчика остаются", () => {
+    const r = dropQuestionEcho("Кто вам это рассказал? Әже Бибігүл рассказала.", ["Кто вам это рассказал?"], "Әже Бибігүл. Сажала нас вечером.");
+    expect(r).toEqual({ text: "Әже Бибігүл рассказала.", dropped: 1 });
+    expect(dropQuestionEcho("Где же он теперь? Не знаю.", ["Кто вам это рассказал?"], "Где же он теперь? Не знаю.").dropped).toBe(0);
+  });
+
+  it("«[неразборчиво]» не попадает ни в текст, ни в заголовок, ни в цитату", () => {
+    const r = finishEditV2(
+      { text_ru: "Ездили в Караганду. Там [неразборчиво] пели.", title: "Праздники в [неразборчиво]", quote: "Там [неразборчиво] пели", facts: [] },
+      { source: "Ездили в Караганду. Там […] пели.", questions: [] },
+    );
+    expect(r.text_ru).toBe("Ездили в Караганду.");
+    expect(r.title).toBe("Праздники в");
+    expect(r.quote).toBeNull();
+    expect(r.notes.unclear).toBe(1);
+  });
+
+  it("eval: кейсы Сәуле #408 — входы выкл / вкл, проверки и блок комментария", async () => {
+    expect(EDIT_V2_CASES.map((c) => c.id)).toEqual(["saule-roots-03", "saule-roots-02", "saule-roots-05", "saule-roots-kz-01", "saule-roots-01", "unclear-karaganda"]);
+    const c = EDIT_V2_CASES[0]!;
+    expect(inputOff(c).followups).toBeUndefined();
+    expect(inputOn(c).followups).toHaveLength(2);
+    expect(inputOn(c).transcript).toBe(c.answer);
+
+    // было 30.11 (staging) / как должно быть
+    const bad = checkEditCase(EDIT_V2_CASES[1]!, { text_ru: "Мама строгая была. В 5:00 утра на ферму.", title: "Строгая мама" });
+    expect(ruleMisses(bad)).toEqual(["родство: нет апа", "время цифрами"]);
+    const good = checkEditCase(EDIT_V2_CASES[1]!, { text_ru: "Апам строгая была. В пять утра уже на ферму.", title: "Строгая, но тёплая апам" });
+    expect(ruleMisses(good)).toEqual([]);
+    expect(ruleMisses(checkEditCase(EDIT_V2_CASES[2]!, { text_ru: "Әже рассказывала, как ата посадил тополь.", title: "Тополь у фронта" }))).toEqual(["заголовок потерял смысл"]);
+    expect(echoFragments("Жети-ата. Я пятерых помню.", [EDIT_V2_CASES[3]!.question])).toEqual(["Жети-ата."]);
+    expect(echoFragments("Из жеті ата я помню пятерых.", [EDIT_V2_CASES[3]!.question])).toEqual([]);
+
+    // mock: тексты заглушки — блок без 🔴, помечен «не показательно»
+    const mock = {
+      async run<S extends AiStep>(step: S): Promise<AiOutput<S>> {
+        if (step === "judge") return { scores: EDIT_V2_CASES.map((x) => ({ id: x.id, voice: 4, comment: "" })) } as unknown as AiOutput<S>;
+        return structuredClone(MODEL_OUT) as unknown as AiOutput<S>;
+      },
+    };
+    const res = await runEditCases(mock, { real: false });
+    expect(res.rows).toHaveLength(EDIT_V2_CASES.length);
+    expect(res.voiceOn).toBe(4);
+    const block = renderEditCases(res);
+    expect(block).toMatch(/^#### ⚪ Кейсы Сәуле #408/);
+    expect(block).toContain("mock, не показательно");
+  });
+});

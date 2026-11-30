@@ -33,13 +33,15 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   if (step === "translate") return typeof o.to === "string" ? o.to : DEFAULT_TRANSLATE_TO;
   if (step === "completeness" && o.next) return "next";
   if (step === "judge" && o.golden) return "golden"; // #256: eval/judge.golden.md
+  // #426 (флаг book_assembler): пары «уточнение → ответ» — prompts/edit.v2.md; без пар — edit.md, версия и кэш прежние (тест)
+  if (step === "edit" && Array.isArray((o as { followups?: unknown }).followups)) return "v2";
   return undefined;
 }
 
 export function promptPath(step: AiStep, root = process.cwd(), variant?: string): string {
   const dir = EVAL_PROMPT_STEPS.includes(step) ? "eval" : "prompts";
   const v = step === "translate" ? (variant ?? DEFAULT_TRANSLATE_TO) : variant;
-  if (v && /^[a-z]{2,8}$/.test(v)) {
+  if (v && /^[a-z][a-z0-9]{1,7}$/.test(v)) {
     const byVariant = path.join(root, dir, `${step}.${v}.md`);
     if (existsSync(byVariant)) return byVariant;
   }
