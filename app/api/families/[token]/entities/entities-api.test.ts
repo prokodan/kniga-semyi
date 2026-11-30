@@ -9,6 +9,8 @@ import { PATCH as edit } from "./[id]/route";
 import { POST as merge } from "./[id]/merge/route";
 import { POST as translate } from "./translate/route";
 import { changeResponse } from "./_lib";
+import { POST as decide } from "../decisions/route";
+import { PATCH as editDraft } from "@/app/api/stories/[id]/edit/route";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import type { Story } from "@/lib/types";
 
@@ -153,5 +155,46 @@ describe("API словаря имён", () => {
     const { entity } = (await (await add(req("POST", { name_ru: "Вова" }), params({ token: f.token }))).json()) as { entity: { id: string } };
     const body = (await (await edit(req("PATCH", { name_ru: "Володя" }), params({ token: f.token, id: entity.id }))).json()) as { message: string };
     expect(body.message).toBe("Исправили в 1 главе. Книгу нужно пересобрать.");
+  });
+});
+
+describe("#412 #414 (флаг family_review — в тестах включён)", () => {
+  it("«Имя верное»: запись становится «проверено семьёй», главы не трогаем; неизвестное — 404", async () => {
+    const f = await newFamily();
+    const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы жили в Уштобе.");
+    const { entity } = (await (await add(req("POST", { kind: "place", name_ru: "Уштобе" }), params({ token: f.token }))).json()) as { entity: { id: string } };
+    // запись «как от автоматики»: подтверждение должно вернуть family
+    const { entityService } = await import("@/lib/entities");
+    const { getEntityRepo } = await import("@/lib/entities/repo");
+    await getEntityRepo().update(entity.id, { source: "auto" });
+    const res = await decide(req("POST", { action: "confirm", type: "entity", id: entity.id }), params({ token: f.token }));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { message: string }).message).toBe("Отметили: проверено семьёй");
+    expect((await entityService().list(f.familyId))[0]).toEqual(expect.objectContaining({ name_ru: "Уштобе", source: "family" }));
+    expect(g.__interviewMemoryRepo!.stories.get(a.id)!.status).toBe("ready");
+    expect((await decide(req("POST", { action: "confirm", type: "entity", id: "нет" }), params({ token: f.token }))).status).toBe(404);
+    expect((await decide(req("POST", { action: "confirm", type: "entity", id: entity.id }), params({ token: "0".repeat(64) }))).status).toBe(403);
+  });
+
+  it("правка имени в тексте главы (/draft) → словарь и другие главы; прежнее написание не возвращается", async () => {
+    const f = await newFamily();
+    const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Зейнеп кызы литература вела.");
+    const b = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Хочу быть как Зейнеп кызы.");
+    const { entity } = (await (await add(req("POST", { name_ru: "Зейнеп кызы" }), params({ token: f.token }))).json()) as { entity: { id: string } };
+
+    const res = await editDraft(
+      new Request(`http://localhost/api/stories/${a.id}/edit`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-family-token": f.token },
+        body: JSON.stringify({ title: "Детство", quote: "", text_ru: "Зейнеп Касымкызы литература вела." }),
+      }),
+      params({ id: a.id }),
+    );
+    const body = (await res.json()) as { names?: { from: string; to: string }[]; message: string };
+    expect(body.names).toEqual([{ id: entity.id, from: "Зейнеп кызы", to: "Зейнеп Касымкызы" }]);
+    expect(body.message).toContain("В словаре имён тоже поправили: «Зейнеп кызы» → «Зейнеп Касымкызы» (ещё в 1 главе).");
+    expect(g.__interviewMemoryRepo!.stories.get(b.id)!.text_ru).toBe("Хочу быть как Зейнеп Касымкызы.");
+    const got = (await (await list(req("GET"), params({ token: f.token }))).json()) as { entities: { name_ru: string; source: string }[] };
+    expect(got.entities).toEqual([expect.objectContaining({ name_ru: "Зейнеп Касымкызы", source: "family" })]);
   });
 });

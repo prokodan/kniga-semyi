@@ -8,6 +8,7 @@ import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { photoSignedUrl } from "./chapter";
 import { listenUrl } from "./qr";
 import { DEMO_BOOK } from "./pdf/demo";
+import { countAddedSince } from "./added";
 import { isBookChapter, type BookTree, type Elder } from "./pdf/model";
 import { flag } from "@/lib/flags";
 import { loadTree } from "@/lib/tree";
@@ -30,6 +31,8 @@ export type BookView = Pick<Book, "status" | "page_count" | "built_at" | "error"
   updated_at: string | null;
   /** PDF есть, но главы поменялись после сборки (словарь имён #104) — книгу нужно пересобрать */
   outdated: boolean;
+  /** #414 п. 3: сколько готовых глав записано после последней удачной сборки PDF (нет PDF — 0) */
+  added_since_build: number;
 };
 
 export interface BuildResult {
@@ -191,6 +194,7 @@ export async function getBookView(familyId: string): Promise<BookView> {
     chapters_ready: src ? src.stories.filter(isBookChapter).length : 0,
     updated_at: book?.updated_at ?? null,
     outdated: !stale && book?.status === "draft" && Boolean(book?.pdf_url),
+    added_since_build: src && book?.pdf_url ? countAddedSince(src.stories.filter(isBookChapter), book.built_at) : 0,
   };
 }
 

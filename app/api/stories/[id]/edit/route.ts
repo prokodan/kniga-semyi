@@ -1,6 +1,7 @@
 import { familyToken, ok, readJson } from "@/lib/interview/http";
 import { pipelineError } from "@/lib/pipeline/http";
 import { DraftSchema } from "@/components/draft/draft";
+import { planDraftNames } from "@/components/draft/names-sync";
 import { DraftError, saveDraft } from "@/components/draft/save";
 import { getDbOrNull } from "@/lib/db";
 import { markFamilyEditedIn } from "@/lib/interview/edited";
@@ -12,6 +13,7 @@ export const maxDuration = 60;
 // PATCH /api/stories/:id/edit — семья правит заголовок, цитату и текст RU (токен: x-family-token или поле token).
 // Сохраняем → перезапускаем только перевод (runStep(id, "translate")). Если ИИ занят — queued: true,
 // экран главы сам доведёт перевод. Ответ: DraftSaveResult (components/draft/draft.ts).
+// #412 (флаг family_review): поменяли в тексте имя из словаря — словарь тоже (и остальные главы), `names` в ответе.
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await ctx.params;
@@ -19,8 +21,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const token = familyToken(req, raw);
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
     const fields = DraftSchema.parse({ title: raw?.title ?? "", quote: raw?.quote ?? "", text_ru: raw?.text_ru ?? "" });
-    const res = await saveDraft(id, token, fields);
+    const names = await planDraftNames(id, token, fields);
+    const res = await saveDraft(id, token, names?.fields ?? fields);
     if (res.changed) await markEdited(id); // #149: поздний ответ на уточнение эту главу не пересоберёт
+    if (res.changed && names) {
+      const note = await names.apply(req);
+      if (note) Object.assign(res, { names: names.renames, message: `${res.message}. ${note}` });
+    }
     return ok(res, res.queued ? 202 : 200);
   } catch (e) {
     if (e instanceof DraftError) return ok({ error: "conflict", message: e.message }, 409);

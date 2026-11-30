@@ -2,10 +2,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { diffDraft, DRAFT_LIMITS, DraftSchema, draftChanged, quoteMatch, type DraftFields, type DraftSaveResult } from "./draft";
+import { diffDraft, DRAFT_LIMITS, DraftSchema, draftChanged, findSpan, quoteMatch, syncQuoteFromText, syncTextFromQuote, type DraftFields, type DraftSaveResult } from "./draft";
 
 // Форма правки главы: заголовок, цитата, текст RU. Сохранение — по кнопке и с подтверждением,
 // потом «обновляем перевод» и переход в главу (там видно и RU, и обновлённый KR).
+// #411: пояснение «… перевод соберётся заново» — по языкам книги (`notice`, retranslateNotice); null — без строки (только RU).
+// #412 (флаг family_review, `linkQuote`): цитата и то же предложение в тексте правятся вместе.
+
+/** Как было до #411 — книга RU + KR. */
+const KO_NOTICE = "Корейский перевод соберётся заново — это займёт до минуты.";
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 const label = "flex flex-col gap-1.5 text-ink-soft";
 
@@ -17,6 +22,8 @@ export function DraftEditor({
   chapterUrl,
   initial,
   sources = [],
+  notice = KO_NOTICE,
+  linkQuote = false,
 }: {
   storyId: string;
   token: string;
@@ -24,6 +31,10 @@ export function DraftEditor({
   initial: DraftFields;
   /** Что говорил рассказчик (расшифровка): слова оттуда — не «новое» */
   sources?: string[];
+  /** #411: какие переводы соберутся заново; null — перевода нет */
+  notice?: string | null;
+  /** #412: цитата ↔ предложение в тексте */
+  linkQuote?: boolean;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState<DraftFields>(initial);
@@ -62,9 +73,16 @@ export function DraftEditor({
       </div>
     ) : null;
 
+  const linked = linkQuote && Boolean(form.quote.trim()) && findSpan(form.text_ru, form.quote) !== null;
+
   function set<K extends keyof DraftFields>(key: K) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setForm((f) => ({ ...f, [key]: e.target.value }));
+      const v = e.target.value;
+      setForm((f) => {
+        if (linkQuote && key === "text_ru") return { ...f, text_ru: v, quote: syncQuoteFromText(f.text_ru, v, f.quote) };
+        if (linkQuote && key === "quote") return { ...f, quote: v, text_ru: syncTextFromQuote(f.quote, v, f.text_ru) };
+        return { ...f, [key]: v };
+      });
       if (phase !== "saving") setPhase("edit");
     };
   }
@@ -120,6 +138,7 @@ export function DraftEditor({
           className={`${field} font-serif`}
           aria-describedby={quoteMissing ? "quote-warning" : undefined}
         />
+        {linked && <span className="text-sm text-muted">Эта фраза есть и в тексте главы — правка меняет её в обоих местах.</span>}
         {quoteMissing && (
           <span id="quote-warning" role="status" className="rounded-card bg-paper-deep px-4 py-3 text-sm text-warning">
             Этой фразы нет в тексте главы. Цитата должна быть словами рассказчика — поправьте её так же, как в тексте.
@@ -151,7 +170,7 @@ export function DraftEditor({
       {phase === "confirm" ? (
         <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card" aria-live="polite">
           <p className="text-elder">Сохранить правки?</p>
-          <p className="text-ink-soft">Корейский перевод соберётся заново — это займёт до минуты.</p>
+          {notice && <p className="text-ink-soft">{notice}</p>}
           {notes}
           {quoteMissing && <p className="text-warning">Цитаты нет в тексте — всё равно сохранить?</p>}
           <div className="flex flex-col gap-3 sm:flex-row">

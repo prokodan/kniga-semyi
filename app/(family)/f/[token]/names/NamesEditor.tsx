@@ -7,9 +7,15 @@
 // заново. Без `kk` форма и запросы — как до #311 (name_kk не отправляем).
 // #374 (флаг lang_change): поле на каждый язык книги — RU + KR + докупленный казахский: и `ko`, и `kk`; `to` — «на корейский
 // и казахский» в подсказке под формой (по умолчанию «на казахский», как было).
+// #411: `koUi` — корейские подписи разделов (사람 / 장소 / 낱말) по базовой паре семьи; поле «По-корейски» — по `ko`
+// (докупленный корейский у RU + KZ: поле есть, подписи — нет). По умолчанию `koUi = ko` — как раньше.
+// #412: подсказки полей по виду записи (место — пример места, не имени). #414 п. 6 (флаг family_review, `review`):
+// «Имя верное» / «Место верное» / «Слово верное» — семья подтвердила без правки (components/decisions/ConfirmButton).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ConfirmButton } from "@/components/decisions/ConfirmButton";
+import { CONFIRMED_LABEL, ENTITY_CONFIRM_LABEL } from "@/lib/decisions/shared";
 import type { FamilyEntity, FamilyEntityKind } from "@/lib/types";
 
 /** Запись словаря (name_kk — #298, в FamilyEntity с #370). */
@@ -28,6 +34,13 @@ const KINDS: { kind: FamilyEntityKind; ru: string; ko: string; one: string; empt
   { kind: "place", ru: "Места", ko: "장소", one: "Место", empty: "Пока ни одного места" },
   { kind: "word", ru: "Слова", ko: "낱말", one: "Слово", empty: "Пока ни одного слова" },
 ];
+
+/** #412: подсказки полей — свои у людей, мест и слов. */
+export const KIND_HINTS: Readonly<Record<FamilyEntityKind, { name: string; about: string; aboutEdit: string }>> = {
+  person: { name: "Как пишется по-русски, например: Анна Петровна", about: "Кто это", aboutEdit: "например: сосед, друг детства" },
+  place: { name: "Как пишется по-русски, например: Уштобе", about: "Что это за место", aboutEdit: "например: посёлок, где жили до войны" },
+  word: { name: "Как пишется по-русски, например: кукси", about: "Что значит это слово", aboutEdit: "например: холодная лапша, летнее блюдо" },
+};
 
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 const primary = "min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50";
@@ -54,16 +67,22 @@ export function NamesEditor({
   entities,
   chapters,
   ko = true,
+  koUi = ko,
   kk = false,
   to = "на казахский",
+  review = false,
 }: {
   token: string;
   entities: Entity[];
   chapters: ChapterRef[];
   ko?: boolean;
+  /** #411: корейские подписи разделов — по базовой паре семьи */
+  koUi?: boolean;
   kk?: boolean;
   /** #374: на какие языки переведём главы заново после правки имени (подсказка под формой) */
   to?: string;
+  /** #414 п. 6 (флаг family_review): кнопка «Имя верное» */
+  review?: boolean;
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -101,7 +120,7 @@ export function NamesEditor({
         return (
           <section key={k.kind} className="flex flex-col gap-3">
             <h2 className="text-sm tracking-widest text-seal uppercase">
-              {ko ? (
+              {koUi ? (
                 <>
                   {k.ru} <span lang="ko">· {k.ko}</span>
                 </>
@@ -114,7 +133,7 @@ export function NamesEditor({
             ) : (
               <ul className="flex flex-col gap-3">
                 {list.map((e) => (
-                  <EntityCard key={e.id} api={api} entity={e} token={token} titles={titles} others={entities.filter((o) => o.id !== e.id && o.kind === e.kind)} onDone={done} ko={ko} kk={kk} to={to} />
+                  <EntityCard key={e.id} api={api} entity={e} token={token} titles={titles} others={entities.filter((o) => o.id !== e.id && o.kind === e.kind)} onDone={done} ko={ko} kk={kk} to={to} review={review} />
                 ))}
               </ul>
             )}
@@ -137,6 +156,7 @@ function EntityCard({
   ko,
   kk,
   to,
+  review,
 }: {
   api: string;
   entity: Entity;
@@ -147,6 +167,7 @@ function EntityCard({
   ko: boolean;
   kk: boolean;
   to: string;
+  review: boolean;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "merge">("view");
   const initial = () => ({ name_ru: entity.name_ru, name_ko: entity.name_ko ?? "", name_kk: entity.name_kk ?? "", description: entity.description ?? "" });
@@ -197,7 +218,7 @@ function EntityCard({
           )}
           <label className="flex flex-col gap-1">
             <span className="text-sm text-muted">Кто это или что это</span>
-            <input value={form.description} onChange={set("description")} maxLength={200} className={field} autoComplete="off" disabled={busy} placeholder="например: сосед, друг детства" />
+            <input value={form.description} onChange={set("description")} maxLength={200} className={field} autoComplete="off" disabled={busy} placeholder={KIND_HINTS[entity.kind].aboutEdit} />
           </label>
           <p className="text-sm text-muted">
             {entity.kind === "word" && ko
@@ -231,7 +252,7 @@ function EntityCard({
             )}
           </p>
           {entity.description && <p className="text-ink-soft">{entity.description}</p>}
-          {entity.source === "family" && <p className="text-sm text-jade">✓ проверено семьёй</p>}
+          {entity.source === "family" && <p className="text-sm text-jade">{CONFIRMED_LABEL}</p>}
         </div>
       )}
 
@@ -285,6 +306,14 @@ function EntityCard({
           >
             ✎ Исправить
           </button>
+          {review && entity.source !== "family" && (
+            <ConfirmButton
+              token={token}
+              refTo={{ type: "entity", id: entity.id }}
+              label={ENTITY_CONFIRM_LABEL[entity.kind]}
+              onDone={(ok, text) => void onDone({ ok, data: { message: text } })}
+            />
+          )}
           {others.length > 0 && (
             <button type="button" onClick={() => setMode("merge")} className={secondary}>
               Это тот же…
@@ -325,14 +354,14 @@ function AddForm({ api, onDone, ko, kk }: { api: string; onDone: (r: Awaited<Ret
           </button>
         ))}
       </div>
-      <input value={form.name_ru} onChange={(e) => setForm({ ...form, name_ru: e.target.value })} maxLength={80} className={field} placeholder="Как пишется по-русски" autoComplete="off" disabled={busy} />
+      <input value={form.name_ru} onChange={(e) => setForm({ ...form, name_ru: e.target.value })} maxLength={80} className={field} placeholder={KIND_HINTS[form.kind].name} autoComplete="off" disabled={busy} />
       {ko && (
         <input value={form.name_ko} onChange={(e) => setForm({ ...form, name_ko: e.target.value })} maxLength={80} className={field} placeholder="По-корейски (если знаете)" lang="ko" autoComplete="off" disabled={busy} />
       )}
       {kkField && (
         <input value={form.name_kk} onChange={(e) => setForm({ ...form, name_kk: e.target.value })} maxLength={80} className={field} placeholder="По-казахски (если знаете)" lang="kk" autoComplete="off" disabled={busy} />
       )}
-      <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={200} className={field} placeholder="Кто это или что это" autoComplete="off" disabled={busy} />
+      <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={200} className={field} placeholder={KIND_HINTS[form.kind].about} autoComplete="off" disabled={busy} />
       <button type="button" onClick={() => void add()} disabled={busy || !form.name_ru.trim()} className={`${primary} self-start`}>
         {busy ? "Добавляем…" : "Добавить"}
       </button>
