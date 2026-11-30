@@ -45,6 +45,19 @@ export interface InterviewRepo {
    * пересобирает — только дописывается в followups. Нет реализации / ошибка — «не правили».
    */
   familyEdited?(storyId: string): Promise<boolean>;
+  /**
+   * #413: открытая сессия семьи (mode family), которую стоит продолжить с другого устройства или после перезагрузки:
+   * сессия последней записи рассказчика, если она не завершена; иначе — самая новая незавершённая, начатая после этой
+   * записи (только открыли и ещё ничего не записали). Нет реализации / null — новая сессия, как до #413.
+   */
+  resumableSession?(storytellerId: string): Promise<Session | null>;
+}
+
+/** #413: сессию можно продолжить — семейная, не завершена, есть текущий вопрос. */
+export function isResumable(s: Pick<Session, "mode" | "ended_at" | "state"> | null | undefined): s is Session {
+  if (!s || s.mode !== "family" || s.ended_at) return false;
+  const st = (s.state ?? {}) as SessionState;
+  return !st.finished && Boolean(st.current_question_id);
 }
 
 export interface DeferredAsk {
@@ -96,6 +109,24 @@ export class MemoryInterviewRepo implements InterviewRepo {
   }
   async culturePacks(familyId: string) {
     return this.packs.get(familyId) ?? this.packsResolver?.(familyId) ?? null;
+  }
+
+  /**
+   * #413: продолжать открытую сессию при старте. По умолчанию выключено — тесты и симулятор (eval) заводят по нескольку
+   * сессий одного рассказчика и ждут новую; локальный режим (lib/interview/index.ts) включает.
+   */
+  resume = false;
+  async resumableSession(storytellerId: string) {
+    if (!this.resume) return null;
+    const mine = [...this.stories.values()].filter((s) => s.storyteller_id === storytellerId && s.session_id);
+    const last = mine.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)).at(-1);
+    const own = last?.session_id ? this.sessions.get(last.session_id) : undefined;
+    if (isResumable(own)) return structuredClone(own);
+    const open = [...this.sessions.values()]
+      .filter((s) => s.storyteller_id === storytellerId && isResumable(s) && (!last || s.started_at > last.created_at))
+      .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id))
+      .at(-1);
+    return open ? structuredClone(open) : null;
   }
 
   async createSession(s: Parameters<InterviewRepo["createSession"]>[0]) {
@@ -205,6 +236,35 @@ export class SupabaseInterviewRepo implements InterviewRepo {
     if (error || !data) return null;
     const family = data as Pick<Family, "id" | "labs" | "culture_packs">;
     return familyPacks(family, this.packsOn(family));
+  }
+
+  async resumableSession(storytellerId: string) {
+    const { data: last, error } = await this.db
+      .from("stories")
+      .select("session_id, created_at")
+      .eq("storyteller_id", storytellerId)
+      .not("session_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) fail("последняя запись рассказчика", error);
+    const row = last as { session_id: string; created_at: string } | null;
+    if (row?.session_id) {
+      const own = await this.getSession(row.session_id);
+      if (isResumable(own)) return own;
+    }
+    let q = this.db
+      .from("sessions")
+      .select("*")
+      .eq("storyteller_id", storytellerId)
+      .eq("mode", "family")
+      .is("ended_at", null)
+      .order("started_at", { ascending: false })
+      .limit(5);
+    if (row?.created_at) q = q.gt("started_at", row.created_at);
+    const { data, error: e2 } = await q;
+    if (e2) fail("открытые сессии", e2);
+    return ((data ?? []) as Session[]).find((s) => isResumable(s)) ?? null;
   }
 
   async createSession(s: Parameters<InterviewRepo["createSession"]>[0]) {

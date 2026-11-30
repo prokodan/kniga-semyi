@@ -1,6 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { waitTitle } from "@/lib/interview/wait-text";
 import { translatingStep } from "@/lib/pipeline/langs";
 import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
 
@@ -9,6 +11,9 @@ import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
 // Стоит дольше 45 с или failed — кнопка «Перезапустить сборку»: продолжает с застрявшего шага (restart: true).
 // #293: шаг перевода — по языкам книги («на корейский» / «на казахский»), книга только RU — без шага перевода.
 // Языки не переданы — как раньше (RU + KR).
+// #413: глава ждёт ответа на уточнение (#296, интервью ещё на вопросе) — вместо молчаливого «Собираем главу»:
+// «Ждём ответ на уточнение — соберём главу через ~N мин», само уточнение, «Ответить» (на запись) и — с флагом
+// interview_ux — «Собрать без ответа» (GET / POST /api/stories/:id/followup). Ответ ручки без waiting — экран как раньше.
 // #340 / #373 (флаг lang_change): докупленный язык («Добавить язык» — третий в языках книги) конвейер переводит вместе со
 // вторым — шаг называет оба: «Переводим на корейский и казахский» (translatingStep); сообщение — с сервера
 // (statusMessage → translatingMessage), без переопределения здесь. Два языка — подписи прежние, байт в байт.
@@ -25,6 +30,13 @@ const POLL_MS = 3000;
 const STALL_MS = 20000;
 const SHOW_RESTART_MS = 45000;
 
+interface Wait {
+  text: string;
+  minutes: number;
+  recordUrl: string;
+  canRelease: boolean;
+}
+
 interface View {
   status: StoryStatus;
   done: boolean;
@@ -38,6 +50,8 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
   const [view, setView] = useState<View>(initial);
   const [busy, setBusy] = useState(false);
   const [stalled, setStalled] = useState(false);
+  const [wait, setWait] = useState<Wait | null>(null);
+  const [releasing, setReleasing] = useState(false);
   const last = useRef({ updatedAt: initial.updatedAt, since: 0, changed: 0, kicking: false });
 
   async function kick(restart = false) {
@@ -59,7 +73,34 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
     }
   }
 
+  /** #413: ждёт ли глава ответа на уточнение. Сбой / старый сервер — как раньше (null). */
+  async function loadWait(status: StoryStatus) {
+    if (status === "failed" || status === "translating" || status === "ready") return setWait(null);
+    try {
+      const res = await fetch(`/api/stories/${storyId}/followup?token=${encodeURIComponent(token)}`, { cache: "no-store" });
+      const body = res.ok ? ((await res.json()) as { waiting?: Wait | null }) : null;
+      setWait(body?.waiting ?? null);
+    } catch {
+      /* нет сети — оставим как было */
+    }
+  }
+
+  async function release() {
+    setReleasing(true);
+    try {
+      await fetch(`/api/stories/${storyId}/followup`, { method: "POST", headers: { "content-type": "application/json", "x-family-token": token }, body: "{}" });
+      setWait(null);
+      last.current.changed = Date.now();
+      setView((v) => ({ ...v, message: "Собираем главу без ответа на уточнение. Ответите позже — глава дополнится." }));
+    } catch {
+      /* сеть — кнопка останется */
+    } finally {
+      setReleasing(false);
+    }
+  }
+
   useEffect(() => {
+    const first = setTimeout(() => void loadWait(initial.status), 0); // #413: ждёт ли глава уточнения — сразу, не через 3 с
     let stop = false;
     last.current.since = Date.now();
     last.current.changed = Date.now();
@@ -71,6 +112,7 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
           if (stop) return;
           setView(v);
           if (v.done) return router.refresh();
+          void loadWait(v.status);
           if (v.updatedAt !== last.current.updatedAt) {
             last.current = { ...last.current, updatedAt: v.updatedAt, since: Date.now(), changed: Date.now() };
             setStalled(false);
@@ -88,19 +130,43 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
     return () => {
       stop = true;
       clearTimeout(t);
+      clearTimeout(first);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- один цикл опроса на страницу
   }, [storyId, token]);
 
   const current = STORY_PIPELINE.indexOf(view.status);
   const failed = view.status === "failed";
+  const waiting = !failed && wait;
 
   return (
     <section className="flex flex-col gap-5 rounded-card bg-paper-deep p-6 shadow-card" aria-live="polite">
       <h2 className="font-serif text-2xl">{failed ? "Глава пока не собралась" : "Глава готовится"}</h2>
       <p className="text-elder text-ink-soft">
-        {failed ? "Запись сохранена — ничего не потерялось. Попробуем ещё раз?" : view.message}
+        {failed ? "Запись сохранена — ничего не потерялось. Попробуем ещё раз?" : waiting ? waitTitle(waiting.minutes) : view.message}
       </p>
+      {waiting && (
+        <div className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" role="status">
+          <p className="text-sm text-muted">Уточнение, на которое ещё нет ответа:</p>
+          <p className="font-serif text-xl">«{waiting.text}»</p>
+          <p className="text-ink-soft">Ничего не зависло: глава подождёт ответа, чтобы рассказ был полнее. Если отвечать не хочется — глава соберётся сама.</p>
+          <div className="flex flex-wrap gap-3">
+            <Link href={waiting.recordUrl} className="button inline-flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper">
+              Ответить
+            </Link>
+            {waiting.canRelease && (
+              <button
+                type="button"
+                disabled={releasing}
+                onClick={() => void release()}
+                className="min-h-12 rounded-button border border-line bg-paper px-5 py-3 text-ink-soft disabled:opacity-60"
+              >
+                {releasing ? "Собираем…" : "Собрать без ответа"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {!failed && (
         <ol className="flex flex-col gap-3">
           {steps(langs).map((s, i) => {
@@ -122,7 +188,7 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
         </ol>
       )}
       {failed && view.error && <p className="text-sm text-muted">{view.error}</p>}
-      {(failed || stalled) && (
+      {(failed || (stalled && !waiting)) && (
         <button
           type="button"
           disabled={busy}

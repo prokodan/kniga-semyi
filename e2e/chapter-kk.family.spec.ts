@@ -7,7 +7,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter } from "./support";
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -57,6 +57,7 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
       await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
       await page.getByRole("button", { name: "Отправить рассказ" }).click();
       await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+      await continueAfterChapter(page); // #414 п. 5: «Посмотреть главу» → «Следующий вопрос»
       // интервью перешло к следующему вопросу — только тогда глава собирается (пока сессия на вопросе — ждёт уточнений)
       await expect(h1).not.toHaveText(followup, { timeout: 60_000 });
       await expect(page.getByText(/· уточнение/)).toBeHidden();
