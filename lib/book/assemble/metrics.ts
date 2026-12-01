@@ -1,0 +1,138 @@
+// #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.5, §3.8): метрики главы без ИИ — «Перечень имён» и «Голос».
+// Одни и те же функции считают eval (eval/assembler.ts, откуда они перенесены из #425 без изменений) и проверки главы в
+// продукте (lib/book/assemble/checks.ts). Чистые функции, без сервера.
+
+// ---------------- нормализация ----------------
+
+const KK_FOLD: Record<string, string> = { ә: "а", ғ: "г", қ: "к", ң: "н", ө: "о", ұ: "у", ү: "у", һ: "х", і: "и", ё: "е" };
+
+/** Нижний регистр, казахские буквы → русские (Күләш ≈ Кулаш), ё → е: имена в главе и в ответах пишутся по-разному. */
+export function fold(s: string): string {
+  return s.toLowerCase().replace(/[әғқңөұүһіё]/g, (c) => KK_FOLD[c] ?? c);
+}
+
+export function tokens(s: string): string[] {
+  return fold(s).match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+export function splitSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?…])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => /[\p{L}\p{N}]/u.test(s));
+}
+
+export function splitParagraphs(text: string): string[] {
+  return text
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^#{1,6}\s/.test(p));
+}
+
+// ---------------- «Перечень имён» ----------------
+
+/** Совпадение слова текста со словом имени: основа без последней буквы (падежи), не длиннее имени + 3 букв. */
+function wordMatches(word: string, alias: string): boolean {
+  if (alias.length <= 3) return word.startsWith(alias) && word.length <= alias.length + 2;
+  const stem = alias.slice(0, alias.length - 1);
+  return word.startsWith(stem) && word.length <= alias.length + 3;
+}
+
+/** Есть ли в токенах вариант имени (несколько слов — подряд). */
+export function hasAlias(toks: string[], alias: string): boolean {
+  const a = tokens(alias);
+  if (!a.length) return false;
+  for (let i = 0; i + a.length <= toks.length; i++) if (a.every((w, j) => wordMatches(toks[i + j]!, w))) return true;
+  return false;
+}
+
+export interface NamesMetric {
+  paragraphs: number;
+  /** Абзацев, где появились ≥ 3 новых человека главы */
+  flagged: number;
+  share: number;
+  /** Больше всего новых людей в одном абзаце */
+  maxNew: number;
+  examples: { paragraph: string; people: string[] }[];
+}
+
+/** «Перечень имён» (§3.8 «Люди»): новый человек — первое упоминание в главе; абзац с ≥ 3 новыми — перечень. */
+export function namesMetric(paragraphs: string[], people: string[][], threshold = 3): NamesMetric {
+  const seen = new Set<number>();
+  let flagged = 0;
+  let maxNew = 0;
+  const examples: NamesMetric["examples"] = [];
+  for (const p of paragraphs) {
+    const toks = tokens(p);
+    const fresh: string[] = [];
+    people.forEach((aliases, i) => {
+      if (seen.has(i)) return;
+      if (aliases.some((a) => hasAlias(toks, a))) {
+        seen.add(i);
+        fresh.push(aliases[0]!);
+      }
+    });
+    maxNew = Math.max(maxNew, fresh.length);
+    if (fresh.length >= threshold) {
+      flagged += 1;
+      if (examples.length < 3) examples.push({ paragraph: p.slice(0, 220), people: fresh });
+    }
+  }
+  return { paragraphs: paragraphs.length, flagged, share: paragraphs.length ? flagged / paragraphs.length : 0, maxNew, examples };
+}
+
+// ---------------- «Голос» ----------------
+
+const STEM = 5;
+const stemmed = (s: string) => tokens(s).map((t) => t.slice(0, STEM));
+
+function lcs(a: string[], b: string[]): number {
+  const dp = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j]!;
+      dp[j] = a[i - 1] === b[j - 1] ? prev + 1 : Math.max(dp[j]!, dp[j - 1]!);
+      prev = tmp;
+    }
+  }
+  return dp[b.length]!;
+}
+
+export interface VoiceMetric {
+  sentences: number;
+  verbatim: number;
+  share: number;
+  /** Слов в главе / слов в ответах рассказчика */
+  lengthRatio: number;
+}
+
+/** Порог «почти дословно» для одного предложения: доля его слов (по основе, по порядку) в одной-двух фразах ответа. */
+export const VERBATIM_SENTENCE = 0.75;
+/** Короче — не считаем (междометия, «Все целы.»). */
+const MIN_SENTENCE_WORDS = 4;
+
+/** «Голос» (§3.5, §3.8): доля предложений главы, почти дословно взятых из ответов рассказчика. */
+export function voiceMetric(chapterText: string, answers: string[]): VoiceMetric {
+  const src = answers.flatMap(splitSentences).map(stemmed);
+  const windows = src.flatMap((s, i) => (i + 1 < src.length ? [s, [...s, ...src[i + 1]!]] : [s]));
+  const sents = splitParagraphs(chapterText).flatMap(splitSentences).map(stemmed).filter((s) => s.length >= MIN_SENTENCE_WORDS);
+  let verbatim = 0;
+  for (const s of sents) {
+    let best = 0;
+    for (const w of windows) {
+      if (w.length < s.length * 0.5) continue;
+      best = Math.max(best, lcs(s, w) / s.length);
+      if (best >= VERBATIM_SENTENCE) break;
+    }
+    if (best >= VERBATIM_SENTENCE) verbatim += 1;
+  }
+  const words = (t: string) => tokens(t).length;
+  const srcWords = answers.reduce((n, a) => n + words(a), 0);
+  return {
+    sentences: sents.length,
+    verbatim,
+    share: sents.length ? verbatim / sents.length : 0,
+    lengthRatio: srcWords ? splitParagraphs(chapterText).reduce((n, p) => n + words(p), 0) / srcWords : 0,
+  };
+}

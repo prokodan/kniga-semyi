@@ -19,6 +19,8 @@ export const AI_STEPS = [
   "quality_generate",
   // #354 (v2 Q3): разбор отзывов проверяющих → находки по компонентам (только /admin/quality, staging).
   "quality_analyze",
+  // #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.4, флаг book_assembler): глава = раздел одним связным текстом из историй.
+  "assemble",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -119,6 +121,45 @@ export const inputSchemas = {
      * свой ключ кэша, не тот же ответ из ai_cache). Не задано — вход и ключ кэша как раньше (ru → ko его не пишет никогда).
      */
     retry_note: z.string().min(1).max(600).optional(),
+    /**
+     * #447 (флаг book_assembler, §3.6): текст — глава сборщика целиком (абзацы, подзаголовки «## …», лесенка предков).
+     * Задано — к промпту языка добавляется prompts/translate.chapter.md (lib/ai/prompts.ts). Не задано — вход, промпт и
+     * ключ ai_cache как раньше (перевод историй не меняется).
+     */
+    chapter: z.literal(true).optional(),
+  }),
+  /**
+   * #447: сборка главы (раздела) из готовых историй. Истории — уже после edit (v2), в порядке костяка (spineOrder);
+   * модель связывает их в один текст от первого лица, ничего не добавляя. Ответ проверяет код (lib/book/assemble/checks.ts).
+   */
+  assemble: z.object({
+    storytellerName: z.string(),
+    /** Пол рассказчика (narratorGender) — формы глаголов в связках; null — не знаем, связки без рода */
+    gender: z.enum(["f", "m"]).nullable(),
+    block: lifeBlock,
+    /** Название раздела: «Корни» */
+    chapterTitle: z.string().max(120),
+    stories: z
+      .array(
+        z.object({
+          /** Короткий номер истории в этом вызове: s1, s2… — им модель помечает части ответа */
+          id: z.string().max(8),
+          /** Пункт костяка, который закрывает история («Мама», «Жеті ата») — для порядка и лесенки */
+          item: z.string().max(120).optional(),
+          question: z.string().max(400),
+          title: z.string().max(300),
+          text: z.string().min(1),
+          quote: z.string().default(""),
+        }),
+      )
+      .min(1)
+      .max(24),
+    /** Слова семьи и родства, как их говорит рассказчик (көке, апа, бауырсақ…) — не менять и не пояснять */
+    familyWords: z.array(z.string().max(80)).max(120).optional(),
+    /** Люди главы (словарь семьи и facts историй) — для правила «≤ 2 новых людей в абзаце» */
+    people: z.array(z.string().max(80)).max(80).optional(),
+    /** Замечание проверок к прошлой попытке (факты, голос, перечень имён) — один повтор, свой ключ кэша */
+    retry_note: z.string().min(1).max(1200).optional(),
   }),
   completeness: z.object({
     /**
@@ -453,6 +494,24 @@ export const outputSchemas = {
     })
     .refine((o) => o.personas.length + o.texts.length > 0, "quality_generate: пустой ответ"),
   // #354: находки разбора. Пустой список — нормальный ответ (отзыв без ошибок перевода). Неизвестное — отбрасываем.
+  // #447: глава частями. Каждая часть знает, из каких историй она (stories — id из входа): по ним код ставит
+  // подзаголовки (captionFor) и проверяет порядок. ladder — «лесенка» предков: строки через перевод строки, не проза.
+  assemble: z.object({
+    parts: z
+      .array(
+        z.object({
+          stories: z.array(z.string().max(8)).min(1).max(24),
+          text: z.string().min(1),
+          ladder: z.preprocess((v) => v ?? false, z.boolean()).default(false),
+        }),
+      )
+      .min(1)
+      .max(80),
+    /** Эпиграф — одна фраза рассказчика из историй, дословно */
+    epigraph: z.preprocess((v) => v ?? "", z.string()).default(""),
+    /** Подзаголовок главы из слов рассказчика */
+    subtitle: z.preprocess((v) => v ?? "", z.string()).default(""),
+  }),
   quality_analyze: z.object({
     findings: z
       .array(

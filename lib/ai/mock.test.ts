@@ -26,6 +26,13 @@ const sampleInputs: Record<AiStep, unknown> = {
     pair: "ru-kk",
     items: [{ ref: "i0", source: "Апам пекла баурсаки.", model: "Әжем бауырсақ пісірді.", edits: [{ paragraph: 0, before: "Әжем бауырсақ пісірді.", after: "Апам бауырсақ пісірді." }], terms: [{ term: "әже", hint: "апа", fix: "апа" }] }],
   },
+  assemble: {
+    storytellerName: "Сәуле",
+    gender: "f",
+    block: "roots",
+    chapterTitle: "Корни",
+    stories: [{ id: "s1", question: "Где вы родились?", title: "Саман үй", text: "Родилась я в Үштөбе в 1949 году.", quote: "Родилась я в Үштөбе" }],
+  },
 };
 
 describe("mock provider", () => {

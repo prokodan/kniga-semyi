@@ -13,7 +13,7 @@ import { entitiesFromChapter, mergeEntities, namesForTranslate } from "@/lib/pip
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "@/lib/pipeline/kk";
 import { translateKk } from "@/lib/pipeline/kk-translate";
 import { applySpellings, learnSpellings, requiredSpellings, type NamePair } from "@/lib/pipeline/names";
-import type { BookLang, FamilyEntity, LifeBlock, Story } from "@/lib/types";
+import type { BookLang, FamilyEntity, LifeBlock, Story, StoryFact } from "@/lib/types";
 import { SimBudgetError, withBudget } from "./budget";
 import { checkFacts, type FactCheck } from "./facts";
 import type { Persona } from "./persona";
@@ -64,6 +64,8 @@ export interface Chapter {
   /** #426: вопросы интервью для судьи голоса — основной вопрос и пары «уточнение → ответ» (как у edit v2), в обоих прогонах */
   questionText?: string;
   followups?: { followupQuestion: string; answer: string }[];
+  /** #447: facts главы (ответ edit) — для проверок сборщика */
+  facts?: StoryFact[];
   error?: string;
 }
 
@@ -257,7 +259,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
         return { ...done, quote: done.quote ?? "" };
       };
       const edited = opts.bookAssembler ? await editV2() : await budget.ai.run("edit", { transcript, ...editBase });
-      Object.assign(ch, { title: edited.title, text_ru: edited.text_ru, quote: edited.quote });
+      Object.assign(ch, { title: edited.title, text_ru: edited.text_ru, quote: edited.quote, facts: edited.facts });
       // Словарь семьи — как в конвейере (#102, #121): после edit — люди и места главы, в translate — names,
       // после — приведение к словарю и запоминание написаний новых имён.
       const { inserts, updates } = mergeEntities(entities, entitiesFromChapter(edited), "sim", story.id);

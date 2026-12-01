@@ -114,6 +114,13 @@
 - Набор для eval: 6 персонажей `eval/personas` + 4 тестовые личности (Сәуле, Людмила, Николай, Оксана) с «фактами-якорями».
 - Ручная проверка: носители через `/review` — по главам целиком.
 
+### 4.1 Что сделано в 2a (#447, 01.12)
+- Код: `lib/book/assemble/` — `source.ts` (порядок по костяку, вход модели, хэш источников, пробелы), `checks.ts` (compose + проверки §3.5 и пороги), `chapter.ts` (заход сборки, оценщик), `translate.ts` (перевод главы целиком), `job.ts` (шаги на сервере, `book_chapters`); `lib/pipeline/ko-guard.ts` (#468).
+- Запуск: `/api/cron/kick` (pg_cron, раз в 5 мин) → `dueChapters` → `/api/cron/assemble` по шагу в своей функции: сборка → повтор с замечанием → оценщик → перевод на каждый язык книги. Готовая история должна отлежаться 10 мин.
+- Статусы `book_chapters.status`: `assembling` → `checking` → `ready` \| `rejected`; у строк перевода — `translating` → `ready` \| `failed`. Показывать можно только `ready` (показ — 2b, #464).
+- Модели: сборка — Flash-Lite → gpt-5.4-mini; оценщик — Flash → gpt-5.4-mini → Flash-Lite (не та, что собирала). В eval так же: сборка — Flash-Lite, оценщик — Flash (тот же, что снимал базу #453).
+- eval: `npm run eval:assembler -- --after --compare eval/baseline/assembler-before.md` (Actions → eval → assembler ✓) — «без флага → с флагом» одним прогоном, ворота, таблица для подбора порога «Голоса», текст главы (`--print saule:roots`). База «до» #453 — `eval/baseline/assembler-before.md`, результат «после» — `eval/baseline/assembler-after.md`.
+
 ## 5. Волны (чаты)
 
 | Волна | Что | Чатов |

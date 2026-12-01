@@ -1,0 +1,179 @@
+// #468 (флаг book_assembler): годы и родство в корейском не искажаются. Проверки перевода ru → ko БЕЗ ИИ и исправления
+// словами оригинала. Нашлось в eval #463: «в 1952 году» → 1年에 (год потерял цифры), младший брат Гешка → 오빠 (старший),
+// аппади → 아버들 (опечатка в слове родства). Что делаем:
+//   koGuardFlags — что не так: год оригинала не написан теми же четырьмя цифрами; младший брат / сестра названы старшими
+//                  (и наоборот); слово 아버지 / 어머니 с опечаткой;
+//   koRetryNote  — замечание для ОДНОГО повтора перевода (retry_note → prompts/translate.retry.md);
+//   fixKo        — то, что можно исправить однозначно: «1년에» → «1952년에», «게슈카 오빠» → «남동생 게슈카».
+// Чистые функции: их вызывают перевод истории (lib/pipeline/steps/translate.ts — только с флагом) и перевод главы
+// целиком (lib/book/assemble/translate.ts). Без флага ничего отсюда не вызывается: вход translate и ключ ai_cache прежние.
+import { fitParticle } from "./cyrillic";
+import { sameEntity } from "./entities";
+import type { NamePair } from "./names";
+
+export interface KoGuardFlag {
+  rule: "year" | "sibling" | "kin-typo";
+  /** Что не так — по-русски, для замечания модели, логов и админки */
+  detail: string;
+  /** Фрагмент корейского */
+  ko?: string;
+}
+
+const YEAR_RU = /(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g;
+/** Годы оригинала цифрами, по порядку первого упоминания, без повторов. */
+export function digitYearsRu(ru: string): number[] {
+  return [...new Set([...ru.matchAll(YEAR_RU)].map((m) => Number(m[1])))];
+}
+const yearsInKo = (ko: string) => new Set([...ko.matchAll(/(?<!\d)(\d{4})(?!\d)/g)].map((m) => Number(m[1])));
+
+/** «1년에», «52년에» — число из 1–3 цифр перед 년; не длительность («1년 동안», «2년간», «3년 만에», «1년 후»). */
+const SHORT_YEAR = /(?<!\d)(\d{1,3})(\s*년)(?!\s*(?:동안|간|만에|만|후|뒤|전|째|쯤|차|치|생))/g;
+
+function missingYears(ru: string, ko: string): number[] {
+  const have = yearsInKo(ko);
+  return digitYearsRu(ru).filter((y) => !have.has(y));
+}
+
+/** Обрезанный год: цифры — начало или конец года, а самого такого числа в оригинале нет. */
+function truncatedOf(token: string, year: number, ru: string): boolean {
+  const y = String(year);
+  if (!(y.startsWith(token) || y.endsWith(token))) return false;
+  return !new RegExp(`(?<!\\d)${token}(?!\\d)`).test(ru);
+}
+
+// ── старшинство братьев и сестёр ──
+
+const YOUNGER_RU = /(младш\p{L}*\s+(брат|сестр)\p{L}*|братишк\p{L}*|братик\p{L}*|сестр[её]нк\p{L}*|сестричк\p{L}*)/giu;
+const OLDER_RU = /старш\p{L}*\s+(брат|сестр)\p{L}*/giu;
+/** 오빠 / 누나 / 언니 / 형 (형 — только отдельным словом с частицей: не 형제, 형편) */
+const OLDER_KO = /(오빠|누나|언니|형님|(?<![가-힣])형(?=[은이가을과도의에께한]|\s|[,.!?]|$))/g;
+const YOUNGER_KO = /동생/g;
+const isSister = (s: string) => /сестр/i.test(s);
+
+const NAME_AFTER = /^[\s,—–-]*(?:мо[йяею]\p{L}*\s+)?(\p{Lu}[\p{L}-]{1,30})/u;
+const NAME_BEFORE = /(\p{Lu}[\p{L}-]{1,30})[\s,—–-]*(?:мо[йяею]\p{L}*\s+)?$/u;
+
+interface SiblingRu {
+  name: string;
+  sister: boolean;
+}
+
+/** Имена рядом со словами старшинства: «младший брат Гешка», «Гешка, братишка мой». */
+function siblingsRu(ru: string, re: RegExp): SiblingRu[] {
+  const out: SiblingRu[] = [];
+  for (const m of ru.matchAll(re)) {
+    const after = NAME_AFTER.exec(ru.slice(m.index + m[0].length, m.index + m[0].length + 40));
+    const before = NAME_BEFORE.exec(ru.slice(Math.max(0, m.index - 40), m.index));
+    const name = after?.[1] ?? before?.[1];
+    if (name && !out.some((x) => sameEntity(x.name, name))) out.push({ name, sister: isSister(m[0]) });
+  }
+  return out;
+}
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const koOf = (names: readonly NamePair[], ru: string) => names.find((n) => sameEntity(n.ru, ru))?.ko.trim() || null;
+
+const OLDER_WORD = "(오빠|누나|언니|형님|형)";
+const YOUNGER_WORD = "((?:남|여)?동생)";
+
+/** Что в корейском переводе не так относительно русского оригинала (только годы и родство — #468). */
+export function koGuardFlags(ru: string, ko: string, names: readonly NamePair[] = []): KoGuardFlag[] {
+  const flags: KoGuardFlag[] = [];
+  for (const y of missingYears(ru, ko)) flags.push({ rule: "year", detail: `год ${y} из оригинала не написан в переводе цифрами (${y}년)` });
+
+  const younger = siblingsRu(ru, YOUNGER_RU);
+  const older = siblingsRu(ru, OLDER_RU);
+  for (const s of younger) {
+    const k = koOf(names, s.name);
+    if (!k) continue;
+    const m = new RegExp(`${esc(k)}\\s*${OLDER_WORD}|${OLDER_WORD}\\s*${esc(k)}`).exec(ko);
+    if (m) flags.push({ rule: "sibling", ko: m[0], detail: `${s.name} — ${s.sister ? "младшая сестра" : "младший брат"}, а в переводе «${m[0]}» (старшие); нужно ${s.sister ? "여동생" : "남동생"}` });
+  }
+  for (const s of older) {
+    const k = koOf(names, s.name);
+    if (!k) continue;
+    const m = new RegExp(`${esc(k)}\\s*${YOUNGER_WORD}|${YOUNGER_WORD}\\s*${esc(k)}`).exec(ko);
+    if (m) flags.push({ rule: "sibling", ko: m[0], detail: `${s.name} — ${s.sister ? "старшая сестра" : "старший брат"}, а в переводе «${m[0]}» (младшие)` });
+  }
+  // без имён: в оригинале только младшие, а в переводе есть старшие и ни одного 동생
+  const hasYounger = YOUNGER_RU.test(ru);
+  YOUNGER_RU.lastIndex = 0;
+  const hasOlder = OLDER_RU.test(ru);
+  OLDER_RU.lastIndex = 0;
+  if (hasYounger && !hasOlder && !flags.some((f) => f.rule === "sibling")) {
+    const olderKo = ko.match(OLDER_KO) ?? [];
+    if (olderKo.length && !YOUNGER_KO.test(ko)) flags.push({ rule: "sibling", ko: olderKo[0], detail: `в оригинале младший брат / сестра, а в переводе «${olderKo[0]}» (старшие) и нет 동생` });
+    YOUNGER_KO.lastIndex = 0;
+  }
+
+  // опечатка в слове родства: 아버들, 어머나… вместо 아버지 / 어머니 (восклицание «어머나!» не трогаем)
+  for (const m of ko.matchAll(/(아버(?![지님])[가-힣]|어머(?![니님나])[가-힣])/g))
+    flags.push({ rule: "kin-typo", ko: m[0], detail: `«${m[0]}» — опечатка в слове родства (нужно ${m[0].startsWith("아버") ? "아버지" : "어머니"})` });
+  return flags;
+}
+
+/** Замечание к повтору перевода. Текст детерминирован: те же флажки → тот же вход → тот же ключ кэша. */
+export function koRetryNote(flags: readonly KoGuardFlag[]): string | null {
+  if (!flags.length) return null;
+  return `В прошлой попытке перевода: ${flags.slice(0, 6).map((f) => f.detail).join("; ")}. Переведи заново целиком и исправь именно это.`.slice(0, 600);
+}
+
+export interface KoFix {
+  rule: KoGuardFlag["rule"];
+  from: string;
+  to: string;
+}
+
+/** Однозначные исправления без ИИ: обрезанный год, старшинство рядом с именем, опечатка 아버들 / 어머들. */
+export function fixKo(ru: string, ko: string, names: readonly NamePair[] = []): { text: string; fixed: KoFix[] } {
+  const fixed: KoFix[] = [];
+  let text = ko;
+
+  // годы: пропавшие годы оригинала ↔ «короткие» годы перевода, по порядку
+  let missing = missingYears(ru, text);
+  if (missing.length) {
+    text = text.replace(SHORT_YEAR, (m, num: string, tail: string) => {
+      const i = missing.findIndex((y) => truncatedOf(num, y, ru));
+      if (i < 0) return m;
+      const y = missing[i]!;
+      missing = missing.filter((_, j) => j !== i);
+      fixed.push({ rule: "year", from: `${num}${tail}`, to: `${y}${tail}` });
+      return `${y}${tail}`;
+    });
+  }
+
+  // младший брат / сестра рядом с именем: «게슈카 오빠는» → «남동생 게슈카는», «오빠 게슈카» → «남동생 게슈카»
+  for (const s of siblingsRu(ru, YOUNGER_RU)) {
+    const k = koOf(names, s.name);
+    if (!k) continue;
+    const word = s.sister ? "여동생" : "남동생";
+    text = text.replace(new RegExp(`${esc(k)}\\s*${OLDER_WORD}(으로|로|을|를|은|는|가|이|과|와)?`, "g"), (m, _w: string, p: string | undefined) => {
+      const to = `${word} ${k}${fitParticle(k, p)}`;
+      fixed.push({ rule: "sibling", from: m, to });
+      return to;
+    });
+    text = text.replace(new RegExp(`${OLDER_WORD}\\s*${esc(k)}`, "g"), (m) => {
+      const to = `${word} ${k}`;
+      fixed.push({ rule: "sibling", from: m, to });
+      return to;
+    });
+  }
+
+  // опечатка: 아버들 → 아버지, 어머들 → 어머니 (слог после 아버 / 어머 — не 지 / 니 / 님); частица — под новое слово
+  text = text.replace(/(아버(?![지님])[가-힣]|어머(?![니님나])[가-힣])(으로|을|를|은|는|이|가|과|와)?/g, (m, w: string, p: string | undefined) => {
+    const word = w.startsWith("아버") ? "아버지" : "어머니";
+    const to = `${word}${p === "이" ? "가" : fitParticle(word, p)}`;
+    fixed.push({ rule: "kin-typo", from: m, to });
+    return to;
+  });
+  return { text, fixed };
+}
+
+/** Перевод (text_ko / title_ko / quote_ko) с исправлениями fixKo во всех трёх полях. */
+export function fixKoOut<T extends { text_ko: string; title_ko: string; quote_ko: string }>(ru: { text: string; title: string; quote: string }, out: T, names: readonly NamePair[] = []): { out: T; fixed: KoFix[] } {
+  // каждое поле — со своим оригиналом: год из текста не должен «найтись» в заголовке
+  const t = fixKo(ru.text, out.text_ko, names);
+  const h = fixKo(ru.title, out.title_ko, names);
+  const q = fixKo(ru.quote, out.quote_ko, names);
+  return { out: { ...out, text_ko: t.text, title_ko: h.text, quote_ko: q.text }, fixed: [...t.fixed, ...h.fixed, ...q.fixed] };
+}

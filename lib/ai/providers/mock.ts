@@ -43,7 +43,10 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       return editFixture;
     case "translate": {
       // #231: перевод на казахский / с казахского — нейтральные ключи text / title / quote (как у translate.kk.md)
-      const to = (input as ProviderCall<"translate">["input"]).to;
+      const ti = input as ProviderCall<"translate">["input"];
+      const to = ti.to;
+      // #447: глава сборщика целиком — заглушка держит структуру (абзацы, «## » подзаголовки, лесенку, годы), текст условный
+      if (ti.chapter) return mockChapterTranslation(ti.text_ru, to ?? "ko");
       return to === "kk" ? translateKkFixture : to === "ru" ? translateRuFixture : translateFixture;
     }
     case "completeness": {
@@ -180,9 +183,38 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       }
       return { findings };
     }
+    case "assemble": {
+      // #447: заглушка «собирает» главу без связок — истории по порядку входа, слово в слово (проверки кодом проходят,
+      // оценщик-заглушка ставит 3: mock честно не дотягивает до порога связности, как и остальные оценки заглушки).
+      const i = input as ProviderCall<"assemble">["input"];
+      return {
+        parts: i.stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })),
+        epigraph: i.stories.find((s) => s.quote.trim())?.quote ?? "",
+        subtitle: i.stories[0]?.title ?? "",
+      };
+    }
     default:
       throw new Error(`mock: неизвестный шаг ${String(step)}`);
   }
+}
+
+/** #447: условный «перевод» главы — те же абзацы и подзаголовки, годы оригинала на месте. */
+function mockChapterTranslation(text: string, to: string) {
+  const ko = to === "ko";
+  let n = 0;
+  const blocks = text.split(/\n{2,}/).map((b) => {
+    if (/^## /.test(b)) return ko ? "## 소제목" : "## Тақырыпша";
+    n += 1;
+    const years = [...new Set(b.match(/(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g) ?? [])];
+    const line = (k: number) => (ko ? `${n}번째 문단 ${k}번째 줄이다.` : `Бұл ${n}-ші абзацтың ${k}-ші жолы.`);
+    const body = b.split("\n").map((_, k) => line(k + 1)).join("\n");
+    const tail = years.map((y) => (ko ? ` ${y}년이었다.` : ` ${y} жыл еді.`)).join("");
+    return body + tail;
+  });
+  const quote = ko ? "1번째 문단 1번째 줄이다." : "Бұл 1-ші абзацтың 1-ші жолы.";
+  return ko
+    ? { text_ko: blocks.join("\n\n"), title_ko: "모은 장", quote_ko: quote, names: [] }
+    : { text: blocks.join("\n\n"), title: "Жиналған тарау", quote };
 }
 
 export const mockProvider: AiProvider = {

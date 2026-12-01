@@ -39,6 +39,22 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   return undefined;
 }
 
+/**
+ * #447 (флаг book_assembler): дополнения к промпту — отдельные файлы prompts/<step>.<имя>.md, которые дописываются к
+ * основному промпту шага (один основной промпт на язык правит Влад, дополнение — правила режима). Перевод главы сборщика
+ * целиком (`chapter`) — translate.chapter.md; повтор перевода на корейский по замечанию проверок (`retry_note`, #468) —
+ * translate.retry.md (у казахского retry_note описан в самом translate.kk.md). Без этих полей дополнений нет: текст
+ * промпта, версия и ключ ai_cache прежние (тест).
+ */
+export function promptAddenda(step: AiStep, input: unknown): string[] {
+  if (step !== "translate") return [];
+  const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; chapter?: unknown; retry_note?: unknown };
+  const out: string[] = [];
+  if (o.chapter === true) out.push("chapter");
+  if (typeof o.retry_note === "string" && (o.to === undefined || o.to === "ko")) out.push("retry");
+  return out;
+}
+
 export function promptPath(step: AiStep, root = process.cwd(), variant?: string): string {
   const dir = EVAL_PROMPT_STEPS.includes(step) ? "eval" : "prompts";
   const v = step === "translate" ? (variant ?? DEFAULT_TRANSLATE_TO) : variant;
@@ -56,11 +72,16 @@ export interface LoadedPrompt {
 
 const cache = new Map<string, LoadedPrompt>();
 
-export async function loadPrompt(step: AiStep, variant?: string): Promise<LoadedPrompt> {
-  const key = `${step}:${variant ?? ""}`;
+export async function loadPrompt(step: AiStep, variant?: string, addenda: readonly string[] = []): Promise<LoadedPrompt> {
+  const key = `${step}:${variant ?? ""}:${addenda.join("+")}`;
   const hit = cache.get(key);
   if (hit && process.env.NODE_ENV === "production") return hit;
-  const text = await readFile(promptPath(step, process.cwd(), variant), "utf8");
+  let text = await readFile(promptPath(step, process.cwd(), variant), "utf8");
+  // #447: дополнения режима — в конец основного промпта (нет дополнений — текст и версия байт в байт как раньше)
+  for (const a of addenda) {
+    if (!/^[a-z][a-z0-9]{1,11}$/.test(a)) continue;
+    text += `\n\n${await readFile(path.join(process.cwd(), "prompts", `${step}.${a}.md`), "utf8")}`;
+  }
   const loaded = { text, version: sha256(text).slice(0, 12) };
   cache.set(key, loaded);
   return loaded;

@@ -67,6 +67,13 @@ on:
         description: "#425: сборщик книги 2.0 — «Связность», «Перечень имён», «Голос» по главам (вместо обычного eval; personas, questions, label — те же поля)"
         type: boolean
         default: false
+      assembler_before_only:
+        description: "#447: сборщик — только база «без флага» (как в #425), без сборки «с флагом»"
+        type: boolean
+        default: false
+      assembler_print:
+        description: "#447: сборщик — тексты глав в отчёт: личность:раздел через запятую (saule:roots)"
+        default: "saule:roots"
 
 concurrency:
   group: eval-${{ github.event.pull_request.number || github.ref }}
@@ -292,6 +299,8 @@ jobs:
   # nikolai, oksana) — ответы из таблиц, все 8 глав (≈ 50 вызовов каждая); остальные — интервью-симулятор на `questions` вопросах
   # (из кэша eval почти бесплатно). Истории — Flash-Lite (как весь eval), оценщик связности — Flash прода (другая модель).
   # Отчёт — summary, лог (группа report.md) и артефакт eval-assembler-<N> (report.json — «до» для сравнения «после»).
+  # #447: по умолчанию — «до / после» одним прогоном (с флагом book_assembler: edit v2 → assemble → проверки кодом → тот же
+  # оценщик) с воротами §4 и базой #453; сборка — Flash-Lite, оценщик — Flash (разные модели, как в продукте).
   assembler:
     if: github.event_name == 'workflow_dispatch' && inputs.assembler
     runs-on: ubuntu-latest
@@ -302,7 +311,9 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       PERSONAS: ${{ inputs.personas }}
       QUESTIONS: ${{ inputs.questions || '4' }}
-      LABEL: ${{ inputs.label || 'до' }}
+      LABEL: ${{ inputs.label || 'до / после' }}
+      BEFORE_ONLY: ${{ inputs.assembler_before_only && '1' || '' }}
+      PRINT: ${{ inputs.assembler_print || 'saule:roots' }}
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
@@ -333,8 +344,11 @@ jobs:
       - name: Сборщик — прогон
         run: |
           set -o pipefail
-          npx tsx scripts/eval-assembler.ts --personas "$PERSONAS" --questions "$QUESTIONS" --label "$LABEL" \
-            --out "$OUT/assembler.md" --json "$OUT/assembler.json" 2>&1 | tee "$OUT/assembler.log"
+          # #447: тем же прогоном «без флага» (истории карточками) и «с флагом» (edit v2 → assemble → проверки → тот же
+          # оценщик), ворота §4 и колонка «база #453» (eval/baseline/assembler-before.md). before_only ✓ — только база, как в #425.
+          args=(--personas "$PERSONAS" --questions "$QUESTIONS" --label "$LABEL" --out "$OUT/assembler.md" --json "$OUT/assembler.json")
+          if [ -z "$BEFORE_ONLY" ]; then args+=(--after --compare eval/baseline/assembler-before.md --print "$PRINT"); fi
+          npx tsx scripts/eval-assembler.ts "${args[@]}" 2>&1 | tee "$OUT/assembler.log"
       - name: Отчёт в summary и лог
         if: always()
         run: |

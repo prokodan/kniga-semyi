@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { env, isSupabaseConfigured } from "@/lib/env";
+import { dueChapters } from "@/lib/book/assemble/job";
+import { getDb } from "@/lib/db";
 import { runKick } from "@/lib/pipeline/kick";
+import { fireChapter } from "@/lib/book/assemble/fire";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +22,22 @@ async function handle(req: Request) {
     const dryRun = new URL(req.url).searchParams.get("dry") === "1";
     const report = await runKick(new URL(req.url).origin, { dryRun });
     if (report.found) console.log(`[kick] ${report.lines.join(" | ")}`);
-    return json({ ok: true, dry_run: dryRun, ...report, ms: Date.now() - started });
+    // #447 (флаг book_assembler): тем же таймером — главы сборщика, которым пора сделать шаг (готовая история отлежалась,
+    // шаг завис). Каждая глава — своей функцией /api/cron/assemble, ответа не ждём. Флаг выключен у всех семей (прод) —
+    // один лёгкий запрос и ничего больше; любой сбой здесь конвейер историй не трогает.
+    let chapters: string[] = [];
+    try {
+      const due = await dueChapters(getDb());
+      chapters = due.map((k) => `${k.familyId.slice(0, 8)}/${k.block}`);
+      if (!dryRun) {
+        const origin = new URL(req.url).origin;
+        await Promise.all(due.map((k) => fireChapter(origin, secret, k)));
+      }
+      if (due.length) console.log(`[kick] главы к сборке: ${chapters.join(", ")}`);
+    } catch (e) {
+      console.warn("[kick] главы:", (e as Error).message.slice(0, 200));
+    }
+    return json({ ok: true, dry_run: dryRun, ...report, chapters, ms: Date.now() - started });
   } catch (e) {
     console.error("[kick]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);

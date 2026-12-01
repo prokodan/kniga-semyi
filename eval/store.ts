@@ -22,6 +22,8 @@ export function deriveEvalSteps(db: Record<string, RouteEntry[] | null>): Record
   if (!tpl?.length) return db;
   const out = { ...db };
   if (!out.judge?.length) out.judge = tpl;
+  // #447: до migrate строки assemble в прод-ai_routes нет — модели прода из translate (evalRoute оставит Flash-Lite)
+  if (!out.assemble?.length) out.assemble = tpl;
   if (!out.back_translate?.length) {
     out.back_translate = [...tpl.filter((e) => e.provider === "gemini" && !isFlashLite(e)), ...tpl.filter((e) => e.provider !== "gemini"), ...tpl.filter(isFlashLite)];
   }
