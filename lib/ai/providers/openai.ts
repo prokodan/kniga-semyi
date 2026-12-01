@@ -11,6 +11,15 @@ interface ChatResponse {
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
+/** Формат картинки по первым байтам base64: PNG, JPEG, WebP; не узнали — null. */
+export function sniffImageMime(b64: string): "image/png" | "image/jpeg" | "image/webp" | null {
+  const head = Buffer.from(b64.slice(0, 24), "base64");
+  if (head.length >= 4 && head[0] === 0x89 && head.toString("latin1", 1, 4) === "PNG") return "image/png";
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return "image/jpeg";
+  if (head.length >= 12 && head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+
 function auth(): string {
   const key = env.openaiApiKey();
   if (!key) throw new ProviderError("OPENAI_API_KEY не задан", "unsupported", "openai");
@@ -51,15 +60,29 @@ export const openaiProvider: AiProvider = {
 
     if (req.step === "illustrate") {
       const input = req.input as ProviderCall<"illustrate">["input"];
+      // #475: портрет на всю страницу — 1024×1536, сразу JPEG (PNG такого размера ≈ 3 МБ: PDF на 10 страниц был бы 30 МБ;
+      // react-pdf встраивает только PNG / JPEG). Без size — запрос 1.0 байт в байт: квадрат, формат по умолчанию.
+      const portrait = input.size === "portrait";
       const json = (await fetchJson("openai", `${BASE}/images/generations`, {
         method: "POST",
         headers: { authorization: auth(), "content-type": "application/json" },
-        body: JSON.stringify({ model: req.model, prompt: `${input.style}\n\n${input.prompt}`, size: "1024x1024", quality: env.openaiImageQuality(), n: 1 }),
+        body: JSON.stringify({
+          model: req.model,
+          prompt: `${input.style}\n\n${input.prompt}`,
+          size: portrait ? "1024x1536" : "1024x1024",
+          quality: env.openaiImageQuality(),
+          n: 1,
+          ...(portrait ? { output_format: "jpeg", output_compression: 88 } : {}),
+        }),
         signal: req.signal,
-      })) as { data?: { b64_json?: string }[] };
+      })) as { data?: { b64_json?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
       const b64 = json.data?.[0]?.b64_json;
       if (!b64) throw new ProviderError("нет картинки в ответе", "bad_output", "openai");
-      return { output: { imageBase64: b64, mimeType: "image/png" }, usage: { images: 1 } };
+      // формат — по первым байтам ответа, а не по тому, что просили (#475: вдруг webp)
+      return {
+        output: { imageBase64: b64, mimeType: sniffImageMime(b64) ?? (portrait ? "image/jpeg" : "image/png") },
+        usage: { images: 1, inputTokens: json.usage?.input_tokens, outputTokens: json.usage?.output_tokens },
+      };
     }
 
     const json = (await fetchJson("openai", `${BASE}/chat/completions`, {

@@ -17,6 +17,7 @@ const sampleInputs: Record<AiStep, unknown> = {
     ],
   },
   tale: { storytellerName: "Ким", stories: [{ title: "т", text_ru: "текст" }] },
+  tale_v2: { storytellerName: "Чер Су", gender: "m", grandchildren: ["Алина"], finale: true, appearance: "East Asian", stories: [{ title: "т", text_ru: "текст" }] },
   illustrate: { prompt: "boy by the canal", style: "watercolor" },
   persona_reply: { persona: "# Ким\n- Родился в 1940 году в Уштобе, в семье рисоводов колхоза.", question: "Где вы родились?", history: [] },
   judge: { storytellerName: "Ким", manner: "Говорит коротко", chapters: [{ id: "s1", transcript: "Ну, значит…", text_ru: "Я родился" }] },

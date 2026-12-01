@@ -191,7 +191,8 @@ describe("с флагами (локально / на превью все вкл�
     const spy = vi.spyOn(ai, "run");
     const view = await writeTale(id, { childName: "Алиса", finale: false });
     const call = spy.mock.calls.find((c) => c[0] === "tale")!;
-    expect((call[1] as { storytellerName: string }).storytellerName).toBe("Анна (бабушка)");
+    // #470: пол и внуки — явными полями, а не в скобках имени
+    expect(call[1]).toMatchObject({ storytellerName: "Анна", gender: "f", grandchildren: ["Алиса"], finale: false });
     expect(view.base?.finale).toBe(false);
     expect(view.base?.elder).toBe("бабушка");
     expect(view.base?.langs).toEqual(["ru", "ko"]);

@@ -8,7 +8,7 @@ import taleFixture from "@/fixtures/ai/tale.json";
 import { createTale, getTaleView, illustratePage, TaleError, writeTale } from "./index";
 import { knownWords, neutralizeChildName } from "./address";
 import { cleanChildName, pickTaleStories, taleInputStories, type TaleStory } from "./pick";
-import { TALE_STYLE } from "./types";
+import { TALE_STYLE_PORTRAIT } from "./types";
 
 async function family(chapters: number) {
   const store = getFamilyStore() as MemoryFamilyStore;
@@ -113,7 +113,8 @@ describe("сказка в AI_MODE=mock", () => {
     await Promise.all([0, 1, 2, 3].map((i) => illustratePage(id, i)));
     const styles = spy.mock.calls.filter((c) => c[0] === "illustrate").map((c) => (c[1] as { style: string }).style);
     expect(styles).toHaveLength(4);
-    expect(new Set(styles)).toEqual(new Set([TALE_STYLE]));
+    // в тестах флаги включены (как на превью): #475 — стиль с композицией портретной страницы; без флагов — TALE_STYLE (tales-v2.test)
+    expect(new Set(styles)).toEqual(new Set([TALE_STYLE_PORTRAIT]));
 
     spy.mockClear();
     await illustratePage(id, 1);

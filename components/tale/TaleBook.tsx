@@ -1,9 +1,12 @@
 "use client";
 // Страница-книжка сказки (I8): листание свайпом (scroll-snap), крупный текст, картинки догружаются параллельно.
+// Два продукта (TALES §3): kind little — «История семьи для самых маленьких» (без флага — сказка 1.0, как была),
+// kind tale2 — «Сказка 2.0»: порог открытия («Сказка откроется, когда…» и прогресс), 10 страниц, своя обложка, мораль.
+// С флагом продукта (#475): картинка — портрет на всю страницу, текст — на бумажной плашке внизу, сказочный шрифт языка.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TALE_MIN_STORIES, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
-import { TaleFor, TaleLangs } from "./TaleBase";
+import { TALE_COVER_PAGE, TALE_MIN_STORIES, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
+import { dedication, TaleFontFaces, taleFontFamily, TaleFor, TaleLangs, TaleLocked } from "./TaleBase";
 
 type Props = { token: string; initial: TaleView };
 
@@ -42,7 +45,14 @@ async function call<T>(token: string, body: Record<string, unknown>): Promise<T>
 
 type Illustrated = { page: number; image: string; fallback: boolean; notice: string | null };
 
+/** Сколько картинок рисуем одновременно: у «Сказки 2.0» их 11 — не шлём художнику все разом */
+const DRAW_PARALLEL = 4;
+const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동화", kk: "Ертегі" };
+const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것" };
+const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝" };
+
 export function TaleBook({ token, initial }: Props) {
+  const kind: TaleKind = initial.kind ?? "little";
   const [tale, setTale] = useState<TaleView>(initial);
   const [childName, setChildName] = useState(initial.childName ?? "");
   const [busy, setBusy] = useState(false);
@@ -75,7 +85,7 @@ export function TaleBook({ token, initial }: Props) {
     if (l === "ru" || base?.texts[l]) return setLang(l);
     setTranslating(l);
     try {
-      const t = await call<TaleText>(token, { action: "translate", lang: l });
+      const t = await call<TaleText>(token, { action: "translate", kind, lang: l });
       setTale((v) => (v.base ? { ...v, base: { ...v.base, texts: { ...v.base.texts, [l]: t } } } : v));
       setLang(l);
     } catch (e) {
@@ -87,6 +97,8 @@ export function TaleBook({ token, initial }: Props) {
 
   const setPage = (i: number, patch: Partial<TalePageView>) =>
     setTale((t) => {
+      // обложка «Сказки 2.0» — своя картинка, в счёт страниц не входит
+      if (i === TALE_COVER_PAGE) return t.cover ? { ...t, cover: { ...t.cover, ...patch } } : t;
       const pages = t.pages.map((p, j) => (j === i ? { ...p, ...patch } : p));
       return { ...t, pages, illustrated: pages.filter((p) => p.image).length };
     });
@@ -98,11 +110,11 @@ export function TaleBook({ token, initial }: Props) {
       try {
         let r: Illustrated;
         try {
-          r = await call<Illustrated>(token, { action: "illustrate", page: i, regenerate });
+          r = await call<Illustrated>(token, { action: "illustrate", kind, page: i, regenerate });
         } catch (e) {
           // Не дождались ответа (лимит времени функции) — сразу картинка из набора, без пустого места.
           if (!(e instanceof CallError) || !e.lost) throw e;
-          r = await call<Illustrated>(token, { action: "illustrate", page: i, fallback: true });
+          r = await call<Illustrated>(token, { action: "illustrate", kind, page: i, fallback: true });
         }
         setPage(i, { image: r.image, fallback: r.fallback, imageError: r.notice });
       } catch (e) {
@@ -115,30 +127,32 @@ export function TaleBook({ token, initial }: Props) {
         });
       }
     },
-    [token],
+    [token, kind],
   );
 
-  // Готовый текст → все недостающие картинки параллельно (по запросу на страницу).
+  // Готовый текст → все недостающие картинки параллельно (по запросу на страницу; не больше DRAW_PARALLEL сразу —
+  // следующая начинается, когда одна дорисована: эффект срабатывает на каждое изменение сказки).
   useEffect(() => {
     if (tale.status !== "ready") return;
-    const missing = tale.pages.map((p, i) => (!p.image && !requested.current.has(i) ? i : -1)).filter((i) => i >= 0);
+    const wanted = [...(tale.cover && !tale.cover.image ? [TALE_COVER_PAGE] : []), ...tale.pages.map((p, i) => (!p.image ? i : -1)).filter((i) => i >= 0)];
+    const missing = wanted.filter((i) => !requested.current.has(i)).slice(0, Math.max(0, DRAW_PARALLEL - drawing.size));
     if (missing.length === 0) return;
     setStartedAt((s) => s ?? Date.now());
     for (const i of missing) {
       requested.current.add(i);
       void draw(i);
     }
-  }, [tale, draw]);
+  }, [tale, draw, drawing]);
 
   // Кто-то другой пишет сказку (второе устройство) — подтягиваем статус.
   useEffect(() => {
     if (tale.status !== "writing" || busy) return;
     const id = setInterval(async () => {
-      const res = await fetch(`/api/extras/tale?token=${encodeURIComponent(token)}`, { cache: "no-store" }).catch(() => null);
+      const res = await fetch(`/api/extras/tale?token=${encodeURIComponent(token)}&kind=${kind}`, { cache: "no-store" }).catch(() => null);
       if (res?.ok) setTale((await res.json()) as TaleView);
     }, 3000);
     return () => clearInterval(id);
-  }, [tale.status, busy, token]);
+  }, [tale.status, busy, token, kind]);
 
   const working = busy || drawing.size > 0;
   useEffect(() => {
@@ -155,7 +169,7 @@ export function TaleBook({ token, initial }: Props) {
     setTale((t) => ({ ...t, status: "writing", pages: [], illustrated: 0 }));
     try {
       const extra = base ? { excluded: [...excluded], finale } : {};
-      const view = await call<TaleView>(token, { action: "write", childName, again, ...extra });
+      const view = await call<TaleView>(token, { action: "write", kind, childName, again, ...extra });
       setTale(view);
       setLang("ru");
       setCurrent(0);
@@ -163,7 +177,7 @@ export function TaleBook({ token, initial }: Props) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Сказка не получилась");
       // Сервер вернул прежнюю сказку (если была) или отметил «не получилось» — показываем как есть.
-      const res = await fetch(`/api/extras/tale?token=${encodeURIComponent(token)}`, { cache: "no-store" }).catch(() => null);
+      const res = await fetch(`/api/extras/tale?token=${encodeURIComponent(token)}&kind=${kind}`, { cache: "no-store" }).catch(() => null);
       const view = res?.ok ? ((await res.json().catch(() => null)) as TaleView | null) : null;
       setTale((t) => view ?? { ...t, status: "failed" });
     } finally {
@@ -179,16 +193,30 @@ export function TaleBook({ token, initial }: Props) {
 
   const elapsed = startedAt ? Math.max(0, Math.round((now - startedAt) / 1000)) : 0;
   const notEnough = tale.storiesReady < TALE_MIN_STORIES;
+  const tale2 = kind === "tale2";
+  /** «Сказка 2.0»: порог не набран — «Сказка откроется, когда…» и прогресс */
+  const locked = tale2 && tale.threshold && !tale.threshold.open ? tale.threshold : null;
+  const pictures = tale.pages.length + (tale.cover ? 1 : 0);
+  const drawn = tale.illustrated + (tale.cover?.image ? 1 : 0);
+  /** Сказочный шрифт языка — только с флагом продукта (у сказки 1.0 шрифт страницы прежний) */
+  const fairy = base?.fonts[0] ? { fontFamily: taleFontFamily(base.fonts[0], lang) } : undefined;
 
   // ---------- ещё нет сказки / пишется / не вышло ----------
   if (tale.status !== "ready") {
     const writing = tale.status === "writing";
     return (
       <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card">
-        <p className="text-ink-soft">
-          Добрая сказка для детей 5–10 лет по настоящим рассказам{tale.storytellerName ? ` — ${tale.storytellerName}` : ""}: 4 страницы и 4 картинки в одном
-          стиле, акварелью.
-        </p>
+        {tale2 ? (
+          <p className="text-ink-soft">
+            Настоящая сказка для детей 5–10 лет: свои герои и свой мир, а в сюжете угадывается путь, который прошёл{" "}
+            {tale.storytellerName ?? "рассказчик"}. 10 страниц с картинками на всю страницу, обложка и мораль.
+          </p>
+        ) : (
+          <p className="text-ink-soft">
+            Добрая сказка для детей 5–10 лет по настоящим рассказам{tale.storytellerName ? ` — ${tale.storytellerName}` : ""}: 4 страницы и 4 картинки в одном
+            стиле, акварелью.
+          </p>
+        )}
         {writing ? (
           <div className="flex flex-col gap-2" aria-live="polite">
             <p className="font-serif text-2xl">Сказка пишется…</p>
@@ -197,6 +225,8 @@ export function TaleBook({ token, initial }: Props) {
               <div className="h-full w-1/3 animate-pulse rounded-button bg-seal" />
             </div>
           </div>
+        ) : locked ? (
+          <TaleLocked token={token} threshold={locked} />
         ) : notEnough ? (
           <>
             <p className="text-elder">
@@ -232,17 +262,28 @@ export function TaleBook({ token, initial }: Props) {
   }
 
   // ---------- книжка ----------
-  const total = tale.pages.length + 1; // обложка + страницы
+  const moral = shown?.moral ?? tale.moral ?? null;
+  const total = tale.pages.length + 1 + (moral ? 1 : 0); // обложка + страницы (+ мораль «Сказки 2.0»)
+  const portrait = Boolean(tale.portrait);
+  const checked = base?.grandchildren.filter((g) => g.checked) ?? [];
+  /** Обложка: своя картинка («Сказка 2.0») или картинка первой страницы («для самых маленьких») */
+  const coverImage = portrait ? (tale.cover ? tale.cover.image : (tale.pages[0]?.image ?? null)) : null;
+  const redraw = (i: number, p: TalePageView) => (
+    <button type="button" onClick={() => void draw(i, true)} disabled={drawing.has(i)} className={secondary}>
+      {drawing.has(i) ? "Рисуем…" : p.fallback ? "Нарисовать свою" : p.image ? "Перерисовать" : "Нарисовать"}
+    </button>
+  );
   return (
     <section className="flex flex-col gap-4">
-      {tale.illustrated < tale.pages.length ? (
+      {base?.fonts[0] ? <TaleFontFaces set={base.fonts[0]} /> : null}
+      {drawn < pictures ? (
         <div className="flex flex-col gap-2 rounded-card bg-paper-deep p-4" aria-live="polite">
           <p className="text-ink-soft">
-            Рисуем картинки: {tale.illustrated} из {tale.pages.length}
+            Рисуем картинки: {drawn} из {pictures}
             {working && elapsed ? ` · ${elapsed} с` : ""}
           </p>
           <div className="h-2 overflow-hidden rounded-button bg-line">
-            <div className="h-full rounded-button bg-jade transition-all" style={{ width: `${(tale.illustrated / Math.max(tale.pages.length, 1)) * 100}%` }} />
+            <div className="h-full rounded-button bg-jade transition-all" style={{ width: `${(drawn / Math.max(pictures, 1)) * 100}%` }} />
           </div>
         </div>
       ) : null}
@@ -255,48 +296,116 @@ export function TaleBook({ token, initial }: Props) {
         }}
         className="flex snap-x snap-mandatory overflow-x-auto rounded-card bg-paper shadow-card [scrollbar-width:none]"
       >
-        <article className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-4 px-6 py-12 text-center">
-          <p className="text-sm tracking-widest text-muted uppercase">Сказка · 동화</p>
-          <h2 className="font-serif text-4xl leading-tight text-ink" lang={lang}>
-            {shown?.title ?? tale.title}
-          </h2>
-          {tale.storytellerName ? <p className="text-elder text-ink-soft">по рассказам — {tale.storytellerName}</p> : null}
-          {base && base.grandchildren.some((g) => g.checked) ? (
-            <p className="text-elder text-seal">
-              {base.grandchildren.filter((g) => g.checked).length > 1 ? "Внукам" : "Для тебя"}: {base.grandchildren.filter((g) => g.checked).map((g) => g.name).join(", ")}
-            </p>
-          ) : tale.childName ? (
-            <p className="text-elder text-seal">для {tale.childName}</p>
-          ) : null}
-          <p className="text-muted">Листайте вправо →</p>
-        </article>
-
-        {tale.pages.map((p, i) => (
-          <article key={i} className="flex w-full shrink-0 snap-center flex-col gap-4 p-4">
-            <div className="relative aspect-square w-full overflow-hidden rounded-card bg-paper-deep">
-              {p.image ? (
+        {portrait ? (
+          // #475: обложка — иллюстрация на всю страницу + название сказочным шрифтом
+          <article className="flex w-full shrink-0 snap-center flex-col gap-3 p-3">
+            <div className="relative aspect-[2/3] w-full overflow-hidden rounded-card bg-paper-deep">
+              {coverImage ? (
                 // eslint-disable-next-line @next/next/no-img-element -- подписанные ссылки Storage и data:-заглушки
-                <img src={p.image} alt={`Картинка к странице ${i + 1}`} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                  {p.imageError ? <span className="text-danger">{p.imageError}</span> : <span className="animate-pulse">Рисуем картинку…</span>}
-                </div>
-              )}
+                <img src={coverImage} alt="Обложка сказки" className="absolute inset-0 h-full w-full object-cover" />
+              ) : null}
+              <div className="absolute inset-x-3 top-3 flex flex-col items-center gap-2 rounded-card bg-paper/90 px-4 py-4 text-center">
+                <p className="text-sm tracking-widest text-muted uppercase">{BRAND[lang]}</p>
+                <h2 className="text-3xl leading-tight text-ink" lang={lang} style={fairy}>
+                  {shown?.title ?? tale.title}
+                </h2>
+              </div>
+              <div className="absolute inset-x-3 bottom-3 flex flex-col items-center gap-1 rounded-card bg-paper/90 px-4 py-3 text-center">
+                {checked.length || tale.childName ? (
+                  <p className="text-elder text-seal" lang={lang} style={fairy}>
+                    {dedication(checked.length ? checked : [{ name: tale.childName! }], lang)}
+                  </p>
+                ) : null}
+                <p className="text-muted">Листайте вправо →</p>
+              </div>
             </div>
-            {p.image && p.imageError ? <p className="text-sm text-muted">{p.imageError}</p> : null}
-            <p className="font-serif text-2xl leading-relaxed text-ink" lang={lang}>
-              {shown?.pages[i] ?? p.text}
-            </p>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-muted">
-                {i + 1} / {tale.pages.length}
-              </span>
-              <button type="button" onClick={() => void draw(i, true)} disabled={drawing.has(i)} className={secondary}>
-                {drawing.has(i) ? "Рисуем…" : p.fallback ? "Нарисовать свою" : p.image ? "Перерисовать" : "Нарисовать"}
-              </button>
-            </div>
+            {tale.cover ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-muted">{tale.cover.imageError ?? "Обложка"}</span>
+                {redraw(TALE_COVER_PAGE, tale.cover)}
+              </div>
+            ) : null}
           </article>
-        ))}
+        ) : (
+          <article className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+            <p className="text-sm tracking-widest text-muted uppercase">Сказка · 동화</p>
+            <h2 className="font-serif text-4xl leading-tight text-ink" lang={lang}>
+              {shown?.title ?? tale.title}
+            </h2>
+            {tale.storytellerName ? <p className="text-elder text-ink-soft">по рассказам — {tale.storytellerName}</p> : null}
+            {checked.length ? (
+              <p className="text-elder text-seal">
+                {checked.length > 1 ? "Внукам" : "Для тебя"}: {checked.map((g) => g.name).join(", ")}
+              </p>
+            ) : tale.childName ? (
+              <p className="text-elder text-seal">для {tale.childName}</p>
+            ) : null}
+            <p className="text-muted">Листайте вправо →</p>
+          </article>
+        )}
+
+        {tale.pages.map((p, i) =>
+          portrait ? (
+            // #475: картинка на всю страницу, текст — на бумажной плашке внизу (героев не перекрывает)
+            <article key={i} className="flex w-full shrink-0 snap-center flex-col gap-3 p-3">
+              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-card bg-paper-deep">
+                {p.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- подписанные ссылки Storage и data:-заглушки
+                  <img src={p.image} alt={`Картинка к странице ${i + 1}`} className="absolute inset-0 h-full w-full object-cover" />
+                ) : (
+                  <div className="absolute inset-x-0 top-0 flex h-1/2 flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : <span className="animate-pulse">Рисуем картинку…</span>}
+                  </div>
+                )}
+                <p className={`absolute inset-x-3 bottom-3 rounded-card bg-paper/90 px-4 py-3 leading-snug text-ink ${tale2 ? "text-base" : "text-lg"}`} lang={lang} style={fairy}>
+                  {shown?.pages[i] ?? p.text}
+                </p>
+              </div>
+              {p.image && p.imageError ? <p className="text-sm text-muted">{p.imageError}</p> : null}
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted">
+                  {i + 1} / {tale.pages.length}
+                </span>
+                {redraw(i, p)}
+              </div>
+            </article>
+          ) : (
+            <article key={i} className="flex w-full shrink-0 snap-center flex-col gap-4 p-4">
+              <div className="relative aspect-square w-full overflow-hidden rounded-card bg-paper-deep">
+                {p.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- подписанные ссылки Storage и data:-заглушки
+                  <img src={p.image} alt={`Картинка к странице ${i + 1}`} className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : <span className="animate-pulse">Рисуем картинку…</span>}
+                  </div>
+                )}
+              </div>
+              {p.image && p.imageError ? <p className="text-sm text-muted">{p.imageError}</p> : null}
+              <p className="font-serif text-2xl leading-relaxed text-ink" lang={lang}>
+                {shown?.pages[i] ?? p.text}
+              </p>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted">
+                  {i + 1} / {tale.pages.length}
+                </span>
+                {redraw(i, p)}
+              </div>
+            </article>
+          ),
+        )}
+
+        {moral ? (
+          <article className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+            <p className="text-sm tracking-widest text-muted uppercase">{MORAL[lang]}</p>
+            <p className="text-2xl leading-relaxed text-ink" lang={lang} style={fairy}>
+              {moral}
+            </p>
+            <p className="text-2xl text-seal" lang={lang} style={fairy}>
+              {THE_END[lang]}
+            </p>
+          </article>
+        ) : null}
       </div>
 
       <div className="flex items-center justify-between gap-3">
@@ -323,7 +432,7 @@ export function TaleBook({ token, initial }: Props) {
       ) : null}
       {base ? (
         <>
-          <TaleLangs token={token} base={base} lang={lang} onPick={(l) => void pickLang(l)} busy={translating} />
+          <TaleLangs token={token} kind={kind} base={base} lang={lang} onPick={(l) => void pickLang(l)} busy={translating} />
           {langError ? (
             <p role="alert" className="text-danger">
               {langError}

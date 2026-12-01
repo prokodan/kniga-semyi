@@ -1,15 +1,19 @@
 import { z } from "zod";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "@/app/api/_family/http";
-import { getTaleView, illustratePage, TaleError, translateTale, writeTale } from "@/lib/tale";
+import { getTaleView, illustratePage, TALE_COVER_PAGE, TALE_KINDS, TaleError, translateTale, writeTale } from "@/lib/tale";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const STATUS: Record<TaleError["code"], number> = { not_enough: 409, busy: 409, not_ready: 409, bad_page: 400, unavailable: 503, bad_lang: 400 };
+const STATUS: Record<TaleError["code"], number> = { not_enough: 409, busy: 409, not_ready: 409, bad_page: 400, unavailable: 503, bad_lang: 400, off: 404 };
+
+// Какой продукт: little — «для самых маленьких» (без флага — сказка 1.0), tale2 — «Сказка 2.0» (флаг tales_v2, иначе 404)
+const kind = z.enum(TALE_KINDS).default("little");
 
 const Body = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("write"),
+    kind,
     childName: z.string().max(80).optional(),
     again: z.boolean().default(false),
     // #466 (little_story / tales_v2): внуки древа, с которых сняли галочку, и финал «герои — это твоя бабушка»
@@ -17,10 +21,12 @@ const Body = z.discriminatedUnion("action", [
     finale: z.boolean().optional(),
   }),
   // #466: та же сказка на языке книги (перевод через роутер; картинки общие)
-  z.object({ action: z.literal("translate"), lang: z.enum(["ko", "kk"]) }),
+  z.object({ action: z.literal("translate"), kind, lang: z.enum(["ko", "kk"]) }),
   z.object({
     action: z.literal("illustrate"),
-    page: z.number().int().min(0).max(9),
+    kind,
+    // страницы 0…11; TALE_COVER_PAGE — обложка «Сказки 2.0»
+    page: z.union([z.number().int().min(0).max(11), z.literal(TALE_COVER_PAGE)]),
     regenerate: z.boolean().default(false),
     fallback: z.boolean().default(false),
   }),
@@ -30,6 +36,7 @@ const Body = z.discriminatedUnion("action", [
 //   { action: "write", childName?, again? }      → текст сказки (ai.run("tale")), ответ — TaleView
 //   { action: "write", …, excluded?, finale? }  — #466: внуки из древа (снятые галочки) и финал (little_story / tales_v2)
 //   { action: "translate", lang }                → #466: { title, pages } сказки на языке книги
+//   во всех действиях kind?: "little" | "tale2" — какая из двух сказок (по умолчанию little)
 //   { action: "illustrate", page, regenerate?, fallback? } → картинка страницы (ai.run("illustrate")),
 //     ответ — { page, image, fallback, notice }; художник недоступен → картинка из готового набора, не ошибка;
 //     fallback: true — сразу из набора (браузер не дождался ответа: функция упала по лимиту времени)
@@ -40,23 +47,25 @@ export async function POST(req: Request) {
     const view = await requireFamily(familyToken(req, raw));
     const body = Body.parse({ action: "write", ...(raw ?? {}) });
     if (body.action === "write") {
-      return ok(await writeTale(view.family.id, { childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale }));
+      return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale }));
     }
-    if (body.action === "translate") return ok(await translateTale(view.family.id, body.lang));
-    return ok(await illustratePage(view.family.id, body.page, { regenerate: body.regenerate, fallback: body.fallback }));
+    if (body.action === "translate") return ok(await translateTale(view.family.id, body.lang, body.kind));
+    return ok(await illustratePage(view.family.id, body.page, { regenerate: body.regenerate, fallback: body.fallback, kind: body.kind }));
   } catch (e) {
     if (e instanceof TaleError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);
     return errorResponse(e);
   }
 }
 
-// GET /api/extras/tale?token=… — статус сказки: текст, готовые картинки, сколько глав у семьи.
+// GET /api/extras/tale?token=…[&kind=tale2] — статус сказки: текст, готовые картинки, сколько глав у семьи.
 export async function GET(req: Request) {
   try {
-    const token = familyToken(req, null) ?? new URL(req.url).searchParams.get("token") ?? undefined;
+    const url = new URL(req.url);
+    const token = familyToken(req, null) ?? url.searchParams.get("token") ?? undefined;
     const view = await requireFamily(token);
-    return ok(await getTaleView(view.family.id));
+    return ok(await getTaleView(view.family.id, kind.parse(url.searchParams.get("kind") ?? undefined)));
   } catch (e) {
+    if (e instanceof TaleError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);
     return errorResponse(e);
   }
 }

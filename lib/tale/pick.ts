@@ -1,6 +1,6 @@
 // Какие главы идут в сказку (I8): чистая логика, без базы — покрыта тестами.
 import { LIFE_BLOCKS, type Story } from "@/lib/types";
-import { TALE_MAX_STORIES } from "./types";
+import { TALE2_MAX_STORIES, TALE_MAX_STORIES } from "./types";
 
 export type TaleStory = Pick<Story, "id" | "block" | "status" | "parent_story_id" | "text_ru" | "title" | "sort_order" | "created_at">;
 
@@ -45,11 +45,39 @@ export function pickTaleStories<T extends TaleStory>(stories: T[], max = TALE_MA
   return chosen.sort((a, b) => life(a.block) - life(b.block) || a.created_at.localeCompare(b.created_at));
 }
 
+/**
+ * «Сказка 2.0»: до 12 готовых историй в порядке жизни — путь рассказчика целиком. Больше 12 — по кругу из каждого раздела
+ * (сначала по одной из каждого, потом по второй…), чтобы ни один раздел не выпал; внутри раздела — по порядку записи.
+ */
+export function pickTale2Stories<T extends TaleStory>(stories: T[], max = TALE2_MAX_STORIES): T[] {
+  const life = (b: Story["block"]) => {
+    const i = (LIFE_BLOCKS as readonly string[]).indexOf(b ?? "");
+    return i === -1 ? LIFE_BLOCKS.length : i;
+  };
+  const order = (a: T, b: T) => life(a.block) - life(b.block) || (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || a.created_at.localeCompare(b.created_at);
+  const ready = stories.filter(isTaleStory).sort(order);
+  if (ready.length <= max) return ready;
+  const byBlock = new Map<string, T[]>();
+  for (const s of ready) byBlock.set(s.block ?? "none", [...(byBlock.get(s.block ?? "none") ?? []), s]);
+  const chosen: T[] = [];
+  for (let round = 0; chosen.length < max; round++) {
+    let took = false;
+    for (const list of byBlock.values()) {
+      if (list[round] && chosen.length < max) {
+        chosen.push(list[round]!);
+        took = true;
+      }
+    }
+    if (!took) break;
+  }
+  return chosen.sort(order);
+}
+
 /** Вход шага tale: заголовок и (обрезанный) текст главы. */
-export function taleInputStories(stories: TaleStory[]): { title: string; text_ru: string }[] {
+export function taleInputStories(stories: TaleStory[], maxChars = MAX_CHARS): { title: string; text_ru: string }[] {
   return stories.map((s) => {
     const text = (s.text_ru ?? "").trim();
-    return { title: (s.title ?? "").trim() || "Из жизни", text_ru: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}…` : text };
+    return { title: (s.title ?? "").trim() || "Из жизни", text_ru: text.length > maxChars ? `${text.slice(0, maxChars)}…` : text };
   });
 }
 

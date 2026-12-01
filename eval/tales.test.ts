@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "@/lib/ai/router";
 import { loadPersona } from "./sim/persona";
 import { EvalStore } from "./store";
-import { coverage, flagKind, patronymicLeaks, renderTaleReport, repeatPairs, runTaleVolumes } from "./tales";
+import taleV2 from "@/fixtures/ai/tale_v2.json";
+import { checkTale2 } from "./prompt-checks";
+import { coverage, firstSections, flagKind, patronymicLeaks, proposeThreshold, renderTaleReport, repeatPairs, runTale2Volumes, runTaleVolumes, tale2FlagKind, type Tale2Run } from "./tales";
 
 describe("метрики сказки", () => {
   it("повторы — пары страниц с общей тройкой слов", () => {
@@ -22,6 +24,63 @@ describe("метрики сказки", () => {
     expect(flagKind("страниц 5, нужно 4")).toBe("pages");
     expect(patronymicLeaks("Девочка Анна Петровна пошла в школу.", "Ким Анна Петровна")).toBe(1);
   });
+
+  it("«Сказка 2.0»: проверки без ИИ — опора на главы, имена, финал, мораль, картинки", () => {
+    const stories = [
+      { title: "Переезд", text_ru: "Мы приехали в Уштобе осенью, соседи Ахметовы принесли молоко." },
+      { title: "Зима", text_ru: "Мама варила кукси." },
+      { title: "Тетрадь", text_ru: "С братом Виктором была одна тетрадь." },
+      { title: "Весна", text_ru: "Весной собирались за столом." },
+    ];
+    const ok = checkTale2(taleV2, { storytellerName: "Чер Су", fullName: "Ким Чер Су", finale: true, stories });
+    expect(ok.issues).toEqual([]);
+    expect(ok.unanchored).toBe(2);
+    expect(ok.usedSources).toEqual([1, 2, 3, 4]);
+    expect(ok.maxReuse).toBe(3);
+    // присказка «кто умеет ждать» — не повтор сюжета
+    expect(repeatPairs(ok.pages, 3)).toBe(0);
+
+    const bad = structuredClone(taleV2);
+    bad.pages[1]!.text = "В 1937 году Журавлёнок и его друг Тимур прилетели в Уштобе. Там шла война.";
+    bad.pages[3]!.source = 9 as never; // такой главы нет
+    bad.pages[4]!.source = null as never;
+    bad.heroes[0]!.look = "серый журавлёнок";
+    bad.moral = "";
+    const r = checkTale2(bad, { storytellerName: "Чер Су", fullName: "Ким Чер Су", finale: false, stories });
+    const kinds = r.issues.map((i) => tale2FlagKind(i.issue));
+    for (const k of ["years", "real", "invented", "scary", "finale", "moral", "pictures", "anchor"] as const) expect(kinds, k).toContain(k);
+    expect(r.issues.find((i) => /настоящее имя/.test(i.issue))!.issue).toContain("Уштобе");
+    expect(r.issues.find((i) => /нет в главах и среди героев/.test(i.issue))!.issue).toContain("Тимур");
+    expect(r.unanchored).toBe(4);
+  });
+
+  it("«Сказка 2.0»: первые N разделов по порядку жизни; предложение порога — наименьший объём, где все сказки держатся", () => {
+    const st = [{ block: "legacy" }, { block: "roots" }, { block: "roots" }, { block: "youth" }, { block: "childhood" }, { block: null }];
+    expect(firstSections(st, 2).map((x) => x.block)).toEqual(["roots", "roots", "childhood"]);
+    const run = (sections: number, density: "thin" | "full", stories: number, over: Partial<Tale2Run> = {}): Tale2Run => ({
+      persona: "p", sections, density, stories, title: "т", moral: "м", pages: Array.from({ length: 10 }, () => "стр"), words: 400, issues: [],
+      flags: { pages: 0, length: 0, scary: 0, real: 0, invented: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, other: 0 },
+      unanchored: 1, repeats: 0, maxReuse: 2, sectionCoverage: 1, storyCoverage: 1, ...over,
+    });
+    const personas = [
+      { runs2: [run(3, "thin", 3, { unanchored: 5, maxReuse: 4 }), run(3, "full", 12), run(5, "thin", 5), run(5, "full", 12), run(8, "thin", 8)] },
+      { runs2: [run(3, "thin", 3), run(3, "full", 11, { maxReuse: 5 }), run(5, "thin", 5), run(5, "full", 12), run(8, "thin", 8)] },
+    ];
+    expect(proposeThreshold(personas)).toEqual({ sections: 5, stories: 5 });
+    expect(proposeThreshold([{ runs2: [run(3, "thin", 3, { unanchored: 6 })] }])).toBeNull();
+  });
+
+  it("mock: «Сказка 2.0» по 3 / 5 / 8 разделам × две плотности и раздел отчёта", async () => {
+    const ai = createRouter({ store: new EvalStore({}) });
+    const r = await runTale2Volumes({ persona: loadPersona("saule"), ai });
+    expect(r.sections).toBe(8);
+    expect(r.runs.map((x) => `${x.sections}:${x.density}:${x.stories}`)).toEqual(["3:thin:3", "3:full:12", "5:thin:5", "5:full:12", "8:thin:8", "8:full:12"]);
+    expect(r.runs.every((x) => x.pages.length === 10)).toBe(true);
+    const md = renderTaleReport({ startedAt: "2026-12-01T10:00:00Z", mode: "mock", label: "тест", models: [], models2: ["mock"], personas: [{ key: "saule", available: 0, runs: [], errors: [], runs2: r.runs, sections: r.sections }] });
+    expect(md).toContain("«Сказка 2.0» (prompts/tale_v2.md, 10 страниц) — порог в разделах и историях");
+    expect(md).toContain("| 5 | 5.0 (по одной из раздела) |");
+    expect(md).toMatch(/Предложение порога по таблице|Порог по таблице не определился/);
+  }, 60_000);
 
   it("mock: тестовая личность — сказки по 3 / 5 / 8 главам и отчёт", async () => {
     const ai = createRouter({ store: new EvalStore({}) });

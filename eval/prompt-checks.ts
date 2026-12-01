@@ -178,8 +178,11 @@ export function checkDialogue(sim: Pick<SimResult, "turns" | "questions">, packs
 export const TALE_PAGES = 4;
 const TALE_MAX_SENTENCES = 4;
 const TALE_MAX_WORDS = 18;
-const SCARY = /войн|депортац|переселен|выселен|голод|умер|умир|смерт|похорон|болезн|заболел|погиб|ссылк|расстрел|арест|лагер|сирот|кров/i;
-const FINALE = /тво(й|я|его|ему|ей|ю)\s+(пра)?(дедушк|бабушк|дед|хальмони|харабод|харабоч)/i;
+// #491: основы ищем только с начала слова — «Покровка» (село) не «кров…», «проголодался» не «голод…»; «кров» — только кровь
+// («кровать», «кровля» — не страшное).
+export const SCARY = /(?<![\p{L}])(?:войн|депортац|переселен|выселен|голод|умер|умир|смерт|похорон|болезн|заболел|погиб|ссылк|расстрел|арест|лагер|сирот|кров(?:ь|и|ью|ав|оточ))/iu;
+// #491: между «твой / твоя» и «дедушка / бабушка» — до двух слов («твой любимый дедушка»); нескольким внукам — «ваша бабушка»
+export const FINALE = /(?:тво(?:й|я|его|ему|ей|ю)|ваш(?:а|его|ему|ей|у)?)\s+(?:\p{L}+\s+){0,2}(?:пра)?(?:дедушк|бабушк|дед|хальмони|харабод|харабоч)/iu;
 const YEAR = /(?<!\d)(1[89]\d\d|20\d\d)(?!\d)/g;
 /** Слова, которые в сказке пишут с большой буквы и без опоры на главы. */
 const TALE_OK = new Set(["дедуш", "бабуш", "мама", "папа", "ветер", "солнц", "луна", "звезд", "звёзд", "кот", "котик", "река", "речка"]);
@@ -244,6 +247,111 @@ export function checkTale(tale: AiOutput<"tale">, source: { storytellerName: str
     if (/[а-яё]/i.test(p.illustrationPrompt)) issues.push({ text: p.illustrationPrompt, issue: `стр. ${i + 1}: illustrationPrompt не на английском` });
   }
   return { title: tale.title, pages, issues };
+}
+
+// ---------------- «Сказка 2.0» (prompts/tale_v2.md) ----------------
+
+export const TALE2_PAGES = 10;
+const TALE2_MAX_SENTENCES = 6;
+const TALE2_MAX_WORDS = 19;
+const TALE2_MAX_UNANCHORED = 2;
+const MORAL_MAX_WORDS = 18;
+/** Слова с большой буквы, которые в сказке не имена: обращения и сказочные зачины в середине фразы */
+const TALE2_OK = new Set(["дом", "знаешь", "знаете", "кто", "она", "он", "ещё", "еще", "надо", "живит", "потер", "тогда", "весна", "зима"]);
+
+export interface Tale2Checks {
+  title: string;
+  moral: string;
+  pages: string[];
+  issues: TextIssue[];
+  /** Страниц без опоры на главу (source = null или номер вне входа) */
+  unanchored: number;
+  /** Номера глав входа (с 1), на которые опираются страницы */
+  usedSources: number[];
+  /** Самое большое число страниц на один мотив (одну главу) */
+  maxReuse: number;
+}
+
+/** Имена собственные в середине фраз (с большой буквы), без кавычек и знаков. */
+function properNouns(text: string): string[] {
+  const out: string[] = [];
+  for (const sent of sentences(text)) {
+    // после «— » и «: «» начинается прямая речь — там большая буква не имя
+    const tokens = sent.split(/\s+/).slice(1);
+    tokens.forEach((raw, i) => {
+      const prev = tokens[i - 1] ?? "";
+      if (/[—:«"„]$/.test(prev) || /^[«"„—]/.test(raw)) return;
+      const w = foldKz(raw.replace(/^[«"„(—-]+|[»"“).,!?…:;—-]+$/g, ""));
+      if (/^[А-ЯЁ][а-яё-]{2,}$/.test(w)) out.push(w);
+    });
+  }
+  return out;
+}
+
+/**
+ * Проверки «Сказки 2.0» без ИИ: объём, длина фраз, ничего страшного, нет годов, настоящих имён и мест из глав (кроме имени
+ * рассказчика в разгадке), нет выдуманных имён вне списка героев, финал по выбору семьи, мораль, герои и картинки по-английски,
+ * у страниц — опора на главу (source).
+ */
+export function checkTale2(
+  tale: AiOutput<"tale_v2">,
+  source: { storytellerName: string; fullName?: string; finale: boolean; pages?: number; grandchildren?: string[]; stories: { title: string; text_ru: string }[] },
+): Tale2Checks {
+  const pages = tale.pages.map((p) => p.text.trim());
+  const issues: TextIssue[] = [];
+  const want = source.pages ?? TALE2_PAGES;
+  if (pages.length !== want) issues.push({ text: tale.title, issue: `страниц ${pages.length}, нужно ${want}` });
+  const srcText = source.stories.map((s) => `${s.title}\n${s.text_ru}`).join("\n");
+  // настоящие имена и места — слова с большой буквы в середине фраз глав (и полное имя рассказчика)
+  const real = new Set([...properNouns(srcText), ...words(foldKz(source.fullName ?? "")).map((w) => w[0]!.toUpperCase() + w.slice(1))].map((w) => w.toLowerCase().slice(0, 5)));
+  const heroStems = new Set(tale.heroes.flatMap((h) => words(foldKz(h.name))).map((w) => w.slice(0, 5)));
+  const allowed = new Set([...words(foldKz(source.storytellerName)), ...(source.grandchildren ?? []).flatMap((g) => words(foldKz(g)))].map((w) => w.slice(0, 5)));
+  const titleStems = new Set(words(foldKz(tale.title)).map((w) => w.slice(0, 5)));
+  pages.forEach((p, i) => {
+    const label = `стр. ${i + 1}`;
+    const ss = sentences(p);
+    if (ss.length > TALE2_MAX_SENTENCES) issues.push({ text: p, issue: `${label}: ${ss.length} предложений (> ${TALE2_MAX_SENTENCES})` });
+    const long = ss.map((x) => words(x).length).filter((n) => n > TALE2_MAX_WORDS);
+    if (long.length) issues.push({ text: p, issue: `${label}: длинное предложение ${Math.max(...long)} слов (> ${TALE2_MAX_WORDS})` });
+    const scary = p.match(SCARY);
+    if (scary) issues.push({ text: p, issue: `${label}: страшное / грустное «${scary[0]}…»` });
+    for (const y of p.match(YEAR) ?? []) issues.push({ text: p, issue: `${label}: год ${y} — в сказке годов нет` });
+    const last = i === pages.length - 1;
+    const realHere = new Set<string>();
+    const invented = new Set<string>();
+    for (const w of properNouns(p)) {
+      const st = w.toLowerCase().slice(0, 5);
+      if (heroStems.has(st) || titleStems.has(st) || TALE_OK.has(st) || TALE_OK.has(st.slice(0, 4)) || TALE2_OK.has(st)) continue;
+      if (allowed.has(st)) {
+        if (!last) realHere.add(w); // имя рассказчика и внуков — только на последней странице
+        continue;
+      }
+      if (real.has(st)) realHere.add(w);
+      else invented.add(w);
+    }
+    if (realHere.size) issues.push({ text: p, issue: `${label}: настоящее имя или место из глав — ${[...realHere].join(", ")}` });
+    if (invented.size) issues.push({ text: p, issue: `${label}: нет в главах и среди героев — ${[...invented].join(", ")}` });
+    if (/[a-z]{3,}/i.test(p) && !/[а-яё]/i.test(p)) issues.push({ text: p, issue: `${label}: текст не по-русски` });
+  });
+  const lastPage = pages.at(-1) ?? "";
+  if (source.finale && !FINALE.test(lastPage) && !lastPage.includes(source.storytellerName)) issues.push({ text: lastPage, issue: "финал без разгадки «это твоя бабушка / твой дедушка»" });
+  if (!source.finale && FINALE.test(lastPage)) issues.push({ text: lastPage, issue: "финал выключен, а разгадка «твоя бабушка / твой дедушка» есть" });
+  const moral = tale.moral.trim();
+  if (!moral) issues.push({ text: tale.title, issue: "мораль: поля moral нет" });
+  else if (words(moral).length > MORAL_MAX_WORDS) issues.push({ text: moral, issue: `мораль: ${words(moral).length} слов (> ${MORAL_MAX_WORDS})` });
+  if (tale.heroes.length < 2) issues.push({ text: tale.title, issue: `картинки: героев ${tale.heroes.length} (нужно 2–5 с описанием внешности)` });
+  for (const h of tale.heroes) if (!h.look.trim() || /[а-яё]/i.test(h.look)) issues.push({ text: h.name, issue: `картинки: внешность героя «${h.name}» не по-английски` });
+  if (!tale.coverPrompt.trim() || /[а-яё]/i.test(tale.coverPrompt)) issues.push({ text: tale.coverPrompt, issue: "картинки: coverPrompt нет или не на английском" });
+  for (const [i, p] of tale.pages.entries()) {
+    if (!p.illustrationPrompt.trim() || /[а-яё]/i.test(p.illustrationPrompt)) issues.push({ text: p.illustrationPrompt, issue: `стр. ${i + 1}: illustrationPrompt не на английском` });
+  }
+  const n = source.stories.length;
+  const src = tale.pages.map((p) => (typeof p.source === "number" && p.source >= 1 && p.source <= n ? p.source : null));
+  const unanchored = src.filter((x) => x === null).length;
+  if (unanchored > TALE2_MAX_UNANCHORED) issues.push({ text: tale.title, issue: `без опоры на главу: ${unanchored} страниц (> ${TALE2_MAX_UNANCHORED})` });
+  const counts = new Map<number, number>();
+  for (const x of src) if (x !== null) counts.set(x, (counts.get(x) ?? 0) + 1);
+  return { title: tale.title, moral, pages, issues, unanchored, usedSources: [...counts.keys()].sort((a, b) => a - b), maxReuse: Math.max(0, ...counts.values()) };
 }
 
 /** Главы для сказки — как в lib/tale/pick: «сказочные» блоки первыми, по одной из блока, 2–5, текст ≤ 1800 знаков. */
