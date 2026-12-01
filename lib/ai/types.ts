@@ -10,6 +10,8 @@ export const AI_STEPS = [
   "completeness",
   "next_question",
   "tale",
+  // #470 / TALES §4 (флаг tales_v2): «Сказка 2.0» — аллегория ~10 страниц с моралью, свой промпт prompts/tale_v2.md.
+  "tale_v2",
   "illustrate",
   "persona_reply",
   // Оценка качества (I11, только eval): судья голоса и обратный перевод KR→RU другой моделью.
@@ -107,6 +109,17 @@ const spineSlots = z.object({
 });
 
 /** Схемы входов: роутер валидирует вход до вызова провайдера. */
+/**
+ * #470: явные поля сказки (общая база #466) — к кому обращаться, пол рассказчика, нужен ли финал «герой — твоя бабушка»,
+ * внешность людей на картинках (английская строка из культурного пакета семьи и древа — lib/tale/base.ts).
+ */
+const taleExplicit = {
+  grandchildren: z.array(z.string()).max(12).optional(),
+  gender: z.enum(["f", "m"]).nullable().optional(),
+  finale: z.boolean().optional(),
+  appearance: z.string().optional(),
+};
+
 export const inputSchemas = {
   transcribe: z.object({
     audioBase64: z.string().min(1),
@@ -246,10 +259,26 @@ export const inputSchemas = {
     childName: z.string().optional(),
     storytellerName: z.string(),
     stories: z.array(z.object({ title: z.string(), text_ru: z.string() })).min(1),
+    // #470 (флаг little_story, «История для самых маленьких»): явные поля вместо упаковки в storytellerName / childName.
+    // Есть grandchildren (хотя бы []) — к промпту дописывается prompts/tale.little.md (promptAddenda). Сказка 1.0 этих
+    // полей не шлёт: вход, prompts/tale.md и ключ ai_cache прежние (тест lib/tale/tales-v2.test.ts).
+    ...taleExplicit,
+  }),
+  // #470 / TALES §4 (флаг tales_v2): «Сказка 2.0» — те же явные поля обязательны; pages — сколько страниц просим (~10)
+  tale_v2: z.object({
+    storytellerName: z.string(),
+    gender: z.enum(["f", "m"]).nullable(),
+    grandchildren: z.array(z.string()).max(12),
+    finale: z.boolean(),
+    appearance: z.string(),
+    pages: z.number().int().min(6).max(12).default(10),
+    stories: z.array(z.object({ title: z.string(), text_ru: z.string() })).min(1),
   }),
   illustrate: z.object({
     prompt: z.string().min(1),
     style: z.string(),
+    /** #475 (флаги little_story / tales_v2): портрет 1024×1536 на всю страницу, JPEG. Нет поля — квадрат 1024, как в 1.0 */
+    size: z.enum(["portrait"]).optional(),
   }),
   persona_reply: z.object({
     persona: z.string().min(1), // markdown персонажа из eval/personas
@@ -464,6 +493,26 @@ export const outputSchemas = {
   tale: z.object({
     title: z.string(),
     pages: z.array(z.object({ text: z.string(), illustrationPrompt: z.string() })).min(1),
+  }),
+  // «Сказка 2.0»: мораль одной фразой, обложка, герои (кого из жизни рассказчика напоминает и как выглядит — одна
+  // карточка на все картинки), у страницы source — номер главы входа (с 1), на которую опирается поворот сюжета
+  tale_v2: z.object({
+    title: z.string(),
+    moral: z.string().catch(""),
+    coverPrompt: z.string().catch(""),
+    heroes: z
+      .array(z.object({ name: z.string(), standsFor: z.string().catch(""), look: z.string().catch("") }))
+      .max(8)
+      .catch([]),
+    pages: z
+      .array(
+        z.object({
+          text: z.string(),
+          illustrationPrompt: z.string().catch(""),
+          source: z.number().int().nullable().optional().catch(null),
+        }),
+      )
+      .min(1),
   }),
   illustrate: z.object({ imageBase64: z.string(), mimeType: z.string() }),
   persona_reply: z.object({ answer: z.string() }),

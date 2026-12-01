@@ -1,12 +1,74 @@
 "use client";
-// #466 (флаги little_story / tales_v2): общая база сказок на экране — «Для кого сказка» (внуки из древа галочками, финал)
-// и «Язык сказки» (та же сказка на языках книги, картинки общие) с PDF обоими наборами шрифтов.
-import type { TaleBaseView, TaleFontSet, TaleLang } from "@/lib/tale/types";
+// #466 (флаги little_story / tales_v2): общая база сказок на экране — «Для кого сказка» (внуки из древа галочками, финал),
+// «Язык сказки» (та же сказка на языках книги, картинки общие) с PDF A5 / A4, сказочные шрифты по языкам (те же, что в PDF)
+// и «Сказка откроется, когда…» — порог «Сказки 2.0» с прогрессом.
+import Link from "next/link";
+import type { TaleBaseView, TaleFontSet, TaleKind, TaleLang, TaleThreshold } from "@/lib/tale/types";
 
 const secondary = "button flex min-h-12 items-center justify-center rounded-button border border-line px-5 py-3 text-ink disabled:opacity-60";
 
 export const LANG_LABEL: Record<TaleLang, string> = { ru: "Русский", ko: "한국어", kk: "Қазақша" };
-const FONT_LABEL: Record<TaleFontSet, string> = { little: "для самых маленьких", tale2: "«Сказка 2.0»" };
+
+/** Шрифты сказок (решение Данила 01.12): те же файлы public/fonts/tale, что встраиваются в PDF */
+const FONTS: Record<TaleFontSet, { latin: [string, string]; ko: [string, string]; koScale: number }> = {
+  little: { latin: ["TalePangolin", "Pangolin-Regular.ttf"], ko: ["TaleGaegu", "Gaegu-Regular.ttf"], koScale: 1.25 },
+  tale2: { latin: ["TaleKurale", "Kurale-Regular.ttf"], ko: ["TaleGowunBatang", "GowunBatang-Regular.ttf"], koScale: 1 },
+};
+
+/** Семейство шрифтов текста на языке: первым — шрифт языка, вторым — другой письменности (как в PDF). */
+export function taleFontFamily(set: TaleFontSet, lang: TaleLang): string {
+  const f = FONTS[set];
+  const order = lang === "ko" ? [f.ko[0], f.latin[0]] : [f.latin[0], f.ko[0]];
+  return `${order.map((n) => `"${n}"`).join(", ")}, serif`;
+}
+
+/**
+ * @font-face сказочных шрифтов. Корейский файл (≈ 1,5 МБ) браузер скачает, только когда на странице появится хангыль
+ * (unicode-range), кириллический — сразу; пока грузится — текст виден запасным шрифтом (swap).
+ */
+export function TaleFontFaces({ set }: { set: TaleFontSet }) {
+  const f = FONTS[set];
+  const css =
+    `@font-face{font-family:"${f.latin[0]}";src:url("/fonts/tale/${f.latin[1]}") format("truetype");font-display:swap;unicode-range:U+0000-052F,U+2000-206F,U+20A0-20CF;}` +
+    `@font-face{font-family:"${f.ko[0]}";src:url("/fonts/tale/${f.ko[1]}") format("truetype");font-display:swap;unicode-range:U+1100-11FF,U+3130-318F,U+AC00-D7A3;size-adjust:${Math.round(f.koScale * 100)}%;}`;
+  // текст стилей — только константы выше (ни одного значения от пользователя); так кавычки доходят до браузера как есть
+  return <style dangerouslySetInnerHTML={{ __html: css }} />;
+}
+
+/** Посвящение на обложке: только имена; по-корейски — хангылем из древа (#474), нет написания — кириллицей. */
+export function dedication(names: readonly { name: string; nameKo?: string | null }[], lang: TaleLang): string {
+  if (lang === "ko") return `사랑하는 손주들에게: ${names.map((g) => g.nameKo?.trim() || g.name).join(", ")}`;
+  const list = names.map((g) => g.name);
+  if (lang === "kk") return `Немерелерге: ${list.join(", ")}`;
+  return `${list.length > 1 ? "Внукам" : "Для тебя"}: ${list.join(", ")}`;
+}
+
+/** «Сказка 2.0»: порог не набран — «Сказка откроется, когда…» и прогресс по разделам и историям (TALES §4.3). */
+export function TaleLocked({ token, threshold: t }: { token: string; threshold: TaleThreshold }) {
+  const bar = (have: number, need: number, label: string) => (
+    <div className="flex flex-col gap-1">
+      <p className="text-ink-soft">
+        {label}: {Math.min(have, need)} из {need}
+      </p>
+      <div className="h-2 overflow-hidden rounded-button bg-line" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={need} aria-valuenow={Math.min(have, need)}>
+        <div className="h-full rounded-button bg-jade transition-all" style={{ width: `${Math.min(100, (have / Math.max(need, 1)) * 100)}%` }} />
+      </div>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-4" aria-live="polite">
+      <p className="font-serif text-2xl leading-snug">
+        Сказка откроется, когда в книге будет {t.needStories} историй из {t.needSections} разделов
+      </p>
+      <p className="text-muted">Сказочнику нужен весь путь рассказчика — из двух-трёх историй получится пересказ, а не сказка.</p>
+      {bar(t.stories, t.needStories, "Готовые истории")}
+      {bar(t.sections, t.needSections, "Разделы книги с историями")}
+      <Link href={`/f/${token}`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark">
+        Записать ещё историю
+      </Link>
+    </div>
+  );
+}
 
 type ForProps = {
   base: TaleBaseView;
@@ -46,16 +108,16 @@ export function TaleFor({ base, excluded, onToggle, finale, onFinale, disabled }
 
 type LangProps = {
   token: string;
+  kind: TaleKind;
   base: TaleBaseView;
   lang: TaleLang;
   onPick: (lang: TaleLang) => void;
   busy: TaleLang | null;
 };
 
-/** Выбор языка сказки и PDF (A5, A4) — каждым набором шрифтов, доступным семье. */
-export function TaleLangs({ token, base, lang, onPick, busy }: LangProps) {
-  const pdf = (set: TaleFontSet, size: "A5" | "A4") =>
-    `/api/extras/tale/pdf?token=${encodeURIComponent(token)}&lang=${lang}&fonts=${set}&size=${size}`;
+/** Выбор языка сказки и PDF (A5, A4) на выбранном языке — шрифтами этого продукта. */
+export function TaleLangs({ token, kind, base, lang, onPick, busy }: LangProps) {
+  const pdf = (size: "A5" | "A4") => `/api/extras/tale/pdf?token=${encodeURIComponent(token)}&kind=${kind}&lang=${lang}&size=${size}`;
   return (
     <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4" aria-label="Язык сказки">
       {base.langs.length > 1 ? (
@@ -77,17 +139,15 @@ export function TaleLangs({ token, base, lang, onPick, busy }: LangProps) {
       ) : null}
       {base.fonts.length ? (
         <div className="flex flex-col gap-2">
-          {base.fonts.map((set) => (
-            <div key={set} className="flex gap-2">
-              <a href={pdf(set, "A5")} className={`${secondary} flex-1`} target="_blank" rel="noopener">
-                PDF {FONT_LABEL[set]} · A5
-              </a>
-              <a href={pdf(set, "A4")} className={secondary} target="_blank" rel="noopener" aria-label={`PDF ${FONT_LABEL[set]} · A4`}>
-                A4
-              </a>
-            </div>
-          ))}
-          <p className="text-sm text-muted">Картинки одни на все языки — меняется только текст.</p>
+          <div className="flex gap-2">
+            <a href={pdf("A5")} className={`${secondary} flex-1`} target="_blank" rel="noopener">
+              Скачать PDF · A5
+            </a>
+            <a href={pdf("A4")} className={`${secondary} flex-1`} target="_blank" rel="noopener">
+              Скачать PDF · A4
+            </a>
+          </div>
+          <p className="text-sm text-muted">PDF — на выбранном языке. Картинки одни на все языки — меняется только текст.</p>
         </div>
       ) : null}
     </section>

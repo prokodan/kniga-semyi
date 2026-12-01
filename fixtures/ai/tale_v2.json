@@ -1,0 +1,79 @@
+{
+  "title": "Журавлёнок, который умел ждать",
+  "moral": "Кто умеет ждать и делиться, тот нигде не останется один.",
+  "coverPrompt": "a small grey crane chick with a little red cap of feathers and a blue scarf standing by a river in a wide steppe at sunrise, other cranes flying far away; portrait cover: the top third is calm open sky for the title",
+  "heroes": [
+    {
+      "name": "Журавлёнок",
+      "standsFor": "рассказчик в детстве",
+      "look": "a small grey crane chick with a little red cap of feathers and a blue scarf"
+    },
+    {
+      "name": "мама Журавлиха",
+      "standsFor": "мама",
+      "look": "a tall gentle white crane with a red cap of feathers and a soft red scarf"
+    },
+    {
+      "name": "Журавлик",
+      "standsFor": "старший брат",
+      "look": "a slightly bigger grey crane chick with a green scarf"
+    },
+    {
+      "name": "сурки",
+      "standsFor": "добрые соседи",
+      "look": "two plump friendly brown marmots with cream bellies"
+    }
+  ],
+  "pages": [
+    {
+      "text": "Давным-давно у тихой реки жила журавлиная семья. Самым маленьким в ней был Журавлёнок в синем шарфике. Он любил слушать, как шепчет вода, и никуда не спешил. «Кто умеет ждать, тот всё увидит», — говорила мама Журавлиха.",
+      "illustrationPrompt": "a small grey crane chick with a blue scarf and his tall white mother crane with a red scarf standing by a nest at a quiet river at dawn, reeds, soft morning light; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 1
+    },
+    {
+      "text": "Однажды подул сильный ветер, и стае пришлось собираться в дорогу. Журавлёнку было жаль родного гнезда. Но мама расправила крылья и сказала: «Дом — это там, где мы вместе». И стая поднялась в небо.",
+      "illustrationPrompt": "a flock of cranes rising into a windy sky above green hills, the small grey crane chick with a blue scarf looking back at the nest, bright day; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 1
+    },
+    {
+      "text": "Путь был долгим. Днём грело солнце, а к вечеру крылья уставали. Тогда старший брат Журавлик летел рядом и подставлял своё крыло. «Ещё чуть-чуть, — шептал он. — Потерпи, и мы долетим».",
+      "illustrationPrompt": "two crane chicks flying side by side in a warm evening sky, the bigger one with a green scarf supporting the smaller one with a blue scarf, sunset clouds; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": null
+    },
+    {
+      "text": "Наконец внизу показалась широкая степь. Трава там была золотая, а небо — огромное. Навстречу стае вышли сурки, хозяева этих мест. Они принесли гостям тёплое молоко и круглые лепёшки. «Живите рядом с нами», — сказали сурки.",
+      "illustrationPrompt": "two plump friendly brown marmots offering a jug of milk and round flatbread to the cranes in a wide golden steppe under a huge sky; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 1
+    },
+    {
+      "text": "Журавли свили гнездо под старым деревом. Журавлёнок носил веточки, а брат укладывал их одну к одной. Работа шла небыстро, зато гнездо вышло крепким. В нём хватило места всем.",
+      "illustrationPrompt": "crane chicks building a big nest under an old tree in a spring steppe, the small one with a blue scarf carrying a twig, calm light; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 2
+    },
+    {
+      "text": "Пришла зима, и степь укрылась снегом. Мама Журавлиха варила в котелке горячую похлёбку — кукси. Пахло так вкусно, что ждать было почти невозможно! Но Журавлёнок грел крылья у огня и ждал, пока похлёбка поспеет для всех.",
+      "illustrationPrompt": "the white mother crane with a red scarf cooking noodle soup in a steaming pot in a snowy steppe, crane chicks warming their wings by the fire, falling snow; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 2
+    },
+    {
+      "text": "А ещё у братьев было одно пёрышко для письма на двоих. Брат выводил буквы на одной стороне листа, а Журавлёнок — на другой. Они не спорили и не торопили друг друга. И оба старались писать красиво.",
+      "illustrationPrompt": "two crane chicks, one with a blue scarf and one with a green scarf, sharing a single big white feather pen between them, gentle morning light; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 3
+    },
+    {
+      "text": "Долгими вечерами Журавлёнок смотрел на звёзды и думал о весне. «Она придёт, — говорил он себе. — Надо только уметь ждать и помогать своим». И от этих слов в гнезде становилось теплее.",
+      "illustrationPrompt": "the small grey crane chick with a blue scarf sitting in a nest at night and looking at the stars over the quiet steppe, soft moonlight; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": null
+    },
+    {
+      "text": "И весна пришла! Степь зазеленела, а вся стая собралась за большим столом. На него поставили любимую еду самых старших. Журавлёнок понял: кто умеет ждать и делиться, тот нигде не останется один.",
+      "illustrationPrompt": "the whole crane family gathered together in a green spring steppe with flowers, bowls of food on a low table, happy mood; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 4
+    },
+    {
+      "text": "Знаешь, кто был тем Журавлёнком? Это твой дедушка. Он до сих пор умеет ждать и собирает всю семью за одним столом. А когда ты вырастешь, эту сказку расскажешь уже ты.",
+      "illustrationPrompt": "a kind grandfather telling a story to his grandchildren under a big tree at warm sunset, a small crane with a blue scarf standing nearby; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "source": 4
+    }
+  ]
+}

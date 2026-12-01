@@ -6,6 +6,8 @@ import translateFixture from "@/fixtures/ai/translate.json";
 import translateKkFixture from "@/fixtures/ai/translate.kk.json";
 import translateRuFixture from "@/fixtures/ai/translate.ru.json";
 import taleFixture from "@/fixtures/ai/tale.json";
+import taleV2Fixture from "@/fixtures/ai/tale_v2.json";
+import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import type { AiOutput, AiProvider, AiStep, ProviderCall } from "../types";
 import { sha256 } from "../util";
 
@@ -78,8 +80,22 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
     }
     case "tale":
       return taleFixture;
+    case "tale_v2": {
+      // «Сказка 2.0»: готовая аллегория на 10 страниц; просили меньше страниц — первые N и последняя (финал)
+      const i = input as ProviderCall<"tale_v2">["input"];
+      const all = taleV2Fixture.pages;
+      const pages = i.pages >= all.length ? all : [...all.slice(0, i.pages - 1), all.at(-1)!];
+      return { ...taleV2Fixture, pages };
+    }
     case "illustrate": {
       const i = input as ProviderCall<"illustrate">["input"];
+      // #475: портрет на всю страницу — картинка из набора (по промпту — всегда одна и та же), обложка — своя
+      if (i.size === "portrait") {
+        // карточка «Сказки 2.0» начинается с «draw each of them» (castCard), у «самых маленьких» — люди (appearanceCard)
+        const little = !/draw each of them|crane|marmot/i.test(i.prompt);
+        const svg = /portrait cover/i.test(i.prompt) ? TALE_COVER_PORTRAIT : portraitArt(parseInt(sha256(i.prompt).slice(0, 6), 16), little);
+        return { imageBase64: Buffer.from(svg).toString("base64"), mimeType: "image/svg+xml" };
+      }
       return { imageBase64: Buffer.from(placeholderSvg(i.prompt)).toString("base64"), mimeType: "image/svg+xml" };
     }
     case "persona_reply": {

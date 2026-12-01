@@ -322,6 +322,8 @@ const routes = {
   completeness: [FL, F, GPT].filter(Boolean),
   next_question: [FL, F, GPT].filter(Boolean),
   tale: [FL, F, GPT].filter(Boolean),
+  // «Сказка 2.0» (TALES §4): сначала Flash — сочиняет связный сюжет на 10 страниц, Flash-Lite — запасной
+  tale_v2: [F ?? FL, F ? FL : null, GPT].filter(Boolean),
   persona_reply: [FL ?? F, GPT].filter(Boolean),
   // I11 (eval): обратный перевод — другая модель, чем у translate (Flash раньше Flash-Lite).
   // #447: судья — сначала Flash: в продукте он оценивает связность главы, собранной на Flash-Lite (разные модели)
@@ -330,7 +332,7 @@ const routes = {
   // #447: сборка главы — Flash-Lite → платный резерв; без Flash (Flash — оценщик связности, judge)
   assemble: [FL ?? F, GPT].filter(Boolean),
 };
-const TIMEOUTS = { transcribe: 45000, edit: 30000, translate: 30000, completeness: 7000, next_question: 7000, tale: 40000, persona_reply: 20000, judge: 40000, back_translate: 60000, assemble: 50000 };
+const TIMEOUTS = { transcribe: 45000, edit: 30000, translate: 30000, completeness: 7000, next_question: 7000, tale: 40000, tale_v2: 35000, persona_reply: 20000, judge: 40000, back_translate: 60000, assemble: 50000 };
 const geminiWorks = Boolean(FL || F);
 // 25.11: при исчерпанной квоте Flash-Lite 3.5 и Flash 3.6 ответили 429, скрипт выбрал старую 3.1-flash-lite без Flash
 // и переписал прод. Теперь при любом 429 / 503 у кандидатов маршруты не меняются — только отчёт.
