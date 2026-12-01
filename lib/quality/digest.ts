@@ -11,9 +11,7 @@ import { autoArchive } from "./archive";
 import type { DigestRepo } from "./digest-repo";
 import type { QualityRepo } from "./repo";
 import {
-  AUTO_PROPOSE_MIN,
   analyzeInput,
-  autoProposeGroups,
   buildUnit,
   draftsFrom,
   feedbackAt,
@@ -45,7 +43,10 @@ export interface DigestDeps {
   deadline?: number;
   dailyUsd?: number;
   now?: () => Date;
-  /** Запустить quality-propose для (пара, компонент); не передан — авто-предложения нет (локально / тесты без GitHub) */
+  /**
+   * #465: больше не вызывается — автопорога «≥ 3» нет, предложение собирается из находок, принятых человеком
+   * («Что сделать сейчас» → «Собрать предложение»). Поле оставлено, чтобы старые вызовы компилировались.
+   */
   dispatchPropose?: (pair: string, component: FindingComponent) => Promise<void>;
   autoMin?: number;
   log?: (line: string) => void;
@@ -161,19 +162,8 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
       log(`[quality-digest] ${pair}: текстов ${batch.length} → новых находок ${created.length}, слито ${plan.update.length}`);
     }
 
-    // авто-предложение: ≥ N новых находок одного компонента в паре, и в этом разборе по группе что-то нашли
-    if (deps.dispatchPropose) {
-      const open = await repo.findings({ statuses: ["new"] });
-      for (const g of autoProposeGroups(open, deps.autoMin ?? AUTO_PROPOSE_MIN)) {
-        if (!touchedGroups.has(`${g.pair}|${g.component}`)) continue;
-        try {
-          await deps.dispatchPropose(g.pair, g.component);
-          res.proposed.push(g);
-        } catch (e) {
-          res.errors.push(`quality-propose ${g.pair} ${g.component}: ${errText(e)}`);
-        }
-      }
-    }
+    // #465 (вариант B): автопорога «≥ 3» нет — предложение собирается из находок, принятых Данилом в «Что сделать сейчас».
+    void touchedGroups;
     await archiveBank(deps, res, log);
     return res;
   } catch (e) {

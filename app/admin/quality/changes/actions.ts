@@ -77,6 +77,9 @@ export async function rejectAction(fd: FormData): Promise<void> {
   const p = await getProposal(id);
   if (!p) back("Нет такого предложения.", "err");
   if (p.status === "approved") back("Предложение уже слито — отклонить нельзя.", "err", id);
+  // #465: подтверждение «Отклонить PR #N?» — номер из формы должен совпасть с этим предложением (не тот PR — отказ)
+  const expected = p.pr_number ? String(p.pr_number) : id.slice(0, 8);
+  if (str(fd, "confirm") !== expected) back(`Подтверждение не совпало: эта карточка — ${p.pr_number ? `PR #${p.pr_number}` : "предложение без PR"}. Ничего не отклонено.`, "err", id);
   // сначала причина в базе — job closed workflow eval возьмёт её для бота
   await updateProposal(id, { status: "rejected", reject_reason: reason });
   let done = "";

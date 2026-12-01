@@ -4,6 +4,7 @@
 // модели и по отпечатку (компонент + «неверно → верно»). count — в скольких текстах нашли (не сколько раз разбирали).
 // Без server-only: тот же код у /admin/quality, /api/cron/quality-digest, scripts/quality-propose.ts и тестов.
 import type { AiOutput } from "@/lib/ai/types";
+import { REASON_RU, readMarks } from "./marks";
 
 export const FINDING_COMPONENTS = ["prompt", "glossary", "check_rule", "names", "model_route"] as const;
 export type FindingComponent = (typeof FINDING_COMPONENTS)[number];
@@ -73,8 +74,41 @@ export interface FindingFix {
   src: string;
   wrong: string;
   right: string;
+  /** #465: решение человека (Принять / Отклонить / Спросить второго носителя) */
+  decision?: FindingDecision;
 }
 export const EMPTY_FIX: FindingFix = { kind: "none", rule: "", src: "", wrong: "", right: "" };
+
+// ---------------- #465 решение Данила по находке (вариант B) ----------------
+// Автопорога «≥ 3» больше нет: предложение (PR) собирается только из ПРИНЯТЫХ человеком находок. Решение хранится в
+// quality_findings.fix.decision (jsonb, без миграции): accepted — «Принять» (status остаётся new, ждёт предложения);
+// second — «Спросить второго носителя» (new; слово попадает в режим «слова» следующей ссылки); «Отклонить» = dismissed.
+export type DecisionVerdict = "accepted" | "second" | "rejected";
+export interface FindingDecision {
+  verdict: DecisionVerdict;
+  at: string;
+  note?: string;
+}
+export const DECISION_RU: Record<DecisionVerdict, string> = { accepted: "принято", second: "спросить второго носителя", rejected: "отклонено" };
+
+export function decisionOf(f: { fix?: unknown }): FindingDecision | null {
+  const d = (f.fix as { decision?: unknown } | null | undefined)?.decision;
+  if (!d || typeof d !== "object") return null;
+  const x = d as Partial<FindingDecision>;
+  if (x.verdict !== "accepted" && x.verdict !== "second" && x.verdict !== "rejected") return null;
+  return { verdict: x.verdict, at: typeof x.at === "string" ? x.at : "", ...(typeof x.note === "string" && x.note ? { note: x.note } : {}) };
+}
+
+export const isAccepted = (f: { fix?: unknown; status?: string }) => decisionOf(f)?.verdict === "accepted";
+
+/** Что записать в находку при решении: fix с decision и статус. */
+export function decide(f: Pick<QualityFinding, "fix">, verdict: DecisionVerdict, at: string, note?: string): { fix: FindingFix; status: FindingStatus } {
+  const decision: FindingDecision = { verdict, at, ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) };
+  return { fix: { ...f.fix, decision }, status: verdict === "rejected" ? "dismissed" : "new" };
+}
+
+/** Находки, ждущие решения Данила: новые, без решения (или «спросить второго» — ждут второго носителя). */
+export const needsDecision = (f: Pick<QualityFinding, "status" | "fix" | "proposal_id">) => f.status === "new" && !f.proposal_id && !decisionOf(f);
 
 /** Доказательство «было → правка носителя». edit — абзац; term — фокус-слово; note — только слова модели разбора. */
 export interface FindingEvidence {
@@ -167,6 +201,7 @@ export interface RawFeedback {
   ratings: Record<string, unknown> | null;
   comment: string | null;
   skipped: boolean | null;
+  /** Оценки фокус-слов ("0", "1"…) и #465 отметки носителя под ключом "$" (lib/quality/marks.ts) */
   terms: Record<string, { ok?: boolean | null; fix?: string | null }> | null;
   updated_at: string;
 }
@@ -229,8 +264,14 @@ export function buildUnit(raw: RawUnit): ReviewUnit | null {
   const src = paragraphsOf(raw.item.source_text);
   const tgt = paragraphsOf(raw.item.model_text);
   const edits: ReviewUnit["edits"] = [];
+  const terms: ReviewUnit["terms"] = [];
   for (const f of fb) {
-    if (f.paragraph < 0 || !f.edited_text) continue;
+    if (f.paragraph < 0) continue;
+    // #465: правки слов с причиной — ещё и отдельными «словами» (term → fix, причина в подсказке)
+    const marks = readMarks(f.terms, f.paragraph);
+    for (const e of marks.edits ?? [])
+      terms.push({ term: e.from, hint: `причина носителя: ${REASON_RU[e.reason]} · абзац ${f.paragraph + 1}`, fix: e.to, feedback_id: f.id, at: f.updated_at });
+    if (!f.edited_text) continue;
     const before = tgt[f.paragraph] ?? "";
     if (squash(before) === squash(f.edited_text)) continue;
     edits.push({ paragraph: f.paragraph, source: src[f.paragraph] ?? "", before, after: f.edited_text.trim(), feedback_id: f.id, at: f.updated_at });
@@ -238,7 +279,6 @@ export function buildUnit(raw: RawUnit): ReviewUnit | null {
   edits.sort((a, b) => a.paragraph - b.paragraph);
   const whole = fb.find((f) => f.paragraph === -1) ?? null;
   const focus = Array.isArray(raw.item.focus_terms) ? raw.item.focus_terms : [];
-  const terms: ReviewUnit["terms"] = [];
   if (whole?.terms && typeof whole.terms === "object")
     for (const [k, v] of Object.entries(whole.terms)) {
       const t = focus[Number(k)];
@@ -387,8 +427,8 @@ export function mergeInto<T extends Omit<FindingDraft, "digest_id"> & { digest_i
     link_ids: union(base.link_ids, add.link_ids),
     severity: severityRank(add.severity) > severityRank(base.severity) ? add.severity : base.severity,
     evidence: evidence.slice(-8),
-    // правило / пример из более свежего разбора — если в старой находке его не было
-    fix: base.fix.kind === "none" && add.fix.kind !== "none" ? add.fix : base.fix,
+    // правило / пример из более свежего разбора — если в старой находке его не было; решение человека не теряем (#465)
+    fix: base.fix.kind === "none" && add.fix.kind !== "none" ? { ...add.fix, ...(base.fix.decision ? { decision: base.fix.decision } : {}) } : base.fix,
     count: Math.max(1, item_ids.length),
   };
 }

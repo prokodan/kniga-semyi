@@ -133,13 +133,14 @@ describe("quality-digest: находки, дубли, лимит, авто-пр�
     expect(repo.seenRows.size).toBe(0);
   });
 
-  it("≥ 3 новых находок одного компонента → quality-propose запускается сам; второй разбор одновременно — busy", async () => {
+  it("#465: автопорога нет — ≥ 3 находок одного компонента quality-propose сам НЕ запускают; второй разбор одновременно — busy", async () => {
     const repo = new MemoryDigestRepo();
     repo.addUnit(unit({ edits: [0, 1, 2] }));
     const dispatch = vi.fn(async () => undefined);
     const r = await runDigest({ repo, ai: mockAi, trigger: "link", dispatchPropose: dispatch });
-    expect(dispatch).toHaveBeenCalledWith("ru-kk", "prompt");
-    expect(r.proposed).toEqual([{ pair: "ru-kk", component: "prompt", count: 3 }]);
+    expect(r.findingsNew).toBeGreaterThanOrEqual(3);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(r.proposed).toEqual([]);
     await repo.startDigest("cron");
     expect((await runDigest({ repo, ai: mockAi, trigger: "cron" })).status).toBe("busy");
   });

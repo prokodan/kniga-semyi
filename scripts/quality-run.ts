@@ -13,7 +13,8 @@ import { SupabaseStore } from "@/lib/ai/store";
 import { getAiMode } from "@/lib/env";
 import { SupabaseQualityRepo } from "@/lib/quality/repo";
 import { RUN_STEPS, guardedAi, runPersona, runText, trackingStore, type RunOutcome } from "@/lib/quality/run";
-import { loadSeedFiles, promptVersions, seedRows } from "@/lib/quality/seed";
+import { bankIssuesLine, birthYearOf, checkBankText } from "@/lib/quality/bank-check";
+import { evalSeedFiles, loadSeedFiles, promptVersions, seedRows } from "@/lib/quality/seed";
 import { isQualityPair, PAIR_RU, type QualityPair } from "@/lib/quality/types";
 
 const SB = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -50,7 +51,8 @@ async function main() {
   const repo = new SupabaseQualityRepo(db);
 
   if (ACTION === "seed") {
-    const rows = seedRows(loadSeedFiles());
+    // #465: + тексты из ответов тестовых личностей eval #425 (брак по проверке банка в сид не идёт)
+    const rows = seedRows([...loadSeedFiles(), ...evalSeedFiles()]);
     const r = await repo.upsertSeed(rows.personas, rows.texts);
     log(`### quality-run: сид банка (staging)`);
     log("");
@@ -72,7 +74,17 @@ async function main() {
   for (const step of RUN_STEPS) routes[step] = (await tracked.store.getRoute(step)).providers.map((p) => `${p.provider}/${p.model}`);
   const versions = promptVersions();
 
-  const [personas, texts] = await Promise.all([repo.personas(pair), repo.texts(pair)]);
+  const [personas, allTexts] = await Promise.all([repo.personas(pair), repo.texts(pair)]);
+  // #465: проверка текстов банка ДО прогона и показа носителю — брак (даты, служебные слова, длина, не живая речь) → архив
+  const bio = new Map(personas.map((p) => [p.id, p.bio]));
+  const rejected: { id: string; why: string }[] = [];
+  for (const t of allTexts) {
+    if (t.status === "archived") continue;
+    const issues = checkBankText(t.text_src, { birthYear: birthYearOf(t.persona_id ? bio.get(t.persona_id) : null) });
+    if (issues.length) rejected.push({ id: t.id, why: bankIssuesLine(issues) });
+  }
+  if (rejected.length) await repo.setStatus("text", rejected.map((r) => r.id), "archived");
+  const texts = allTexts.filter((t) => !rejected.some((r) => r.id === t.id));
   const pick = <T extends { id: string; status: string }>(xs: T[]) => xs.filter((x) => x.status !== "archived" && (!IDS.length || IDS.some((id) => x.id.startsWith(id))));
   const queue = [
     ...(KIND === "persona" ? [] : pick(texts).map((t) => ({ kind: "text" as const, t }))),
@@ -83,6 +95,11 @@ async function main() {
   log("");
   log(`Режим ИИ **${getAiMode()}** · коммит \`${COMMIT?.slice(0, 7) ?? "—"}\` · лимит запуска $${LIMIT_USD} · за сутки уже $${spentToday.toFixed(2)} из $${DAILY_USD} → доступно **$${limit.toFixed(2)}** · в очереди ${queue.length} (тексты, потом личности)`);
   log("");
+  if (rejected.length) {
+    log(`Проверка банка (#465): **${rejected.length}** ${rejected.length === 1 ? "текст" : "текстов"} — брак, в архив:`);
+    for (const r of rejected.slice(0, 20)) log(`- \`${r.id.slice(0, 8)}\` — ${r.why}`);
+    log("");
+  }
   if (getAiMode() === "mock") log("⚠️ AI_MODE=mock — нет ключей ИИ, прогон заглушкой (результат не показателен).");
   if (limit <= 0) {
     log("🔴 Суточный лимит прогонов исчерпан — ничего не запускаем.");

@@ -62,6 +62,7 @@ export default async function QualityChecksPage() {
       terms: m.focusTerms.map((t) => t.term),
       words: m.words,
       preview: m.seed.model_text.slice(0, 160),
+      ...(m.defect ? { defect: m.defect } : {}),
     })),
   );
   const tagsByPair = Object.fromEntries(REVIEW_PAIRS.map((p, i) => [p, materialTags(loaded[i]!.materials)]));

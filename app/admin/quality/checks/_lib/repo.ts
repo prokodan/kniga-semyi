@@ -50,6 +50,16 @@ export interface CheckStore {
   saveFeedback(linkId: string, input: CheckFeedbackInput): Promise<boolean>;
   complete(linkId: string): Promise<void>;
   revoke(linkId: string): Promise<void>;
+  /** #465: «Непонятен оригинал» — Данил решил оставить текст: отметка kept в terms["$"] (карточка банка уходит) */
+  keepOriginal(itemId: string): Promise<void>;
+}
+
+/** terms с отметкой kept у всех строк, где носитель отметил «непонятен оригинал». */
+function withKept(terms: unknown): Record<string, unknown> {
+  const t = { ...((terms ?? {}) as Record<string, unknown>) };
+  const m = t.$;
+  if (m && typeof m === "object") t.$ = { ...(m as Record<string, unknown>), kept: true };
+  return t;
 }
 
 const LINK_COLS = "id, pair, mode, kind, criteria, ui_lang, reviewer_label, items_set, expires_at, revoked_at, completed_at, created_at";
@@ -135,6 +145,17 @@ export class SupabaseCheckStore implements CheckStore {
     const { error } = await this.db.from("review_links").update({ revoked_at: new Date().toISOString() }).eq("id", linkId).is("revoked_at", null);
     if (error) throw new Error(`review_links: ${error.message}`);
   }
+
+  async keepOriginal(itemId: string): Promise<void> {
+    const { data, error } = await this.db.from("review_feedback").select("paragraph, terms").eq("item_id", itemId);
+    if (error) throw new Error(`review_feedback: ${error.message}`);
+    for (const r of (data ?? []) as { paragraph: number; terms: unknown }[]) {
+      if (!r.terms || typeof r.terms !== "object" || !("$" in (r.terms as object))) continue;
+      // updated_at не трогаем: это решение админа, а не новый отзыв (разбор не должен разбирать текст заново)
+      const { error: e2 } = await this.db.from("review_feedback").update({ terms: withKept(r.terms) }).eq("item_id", itemId).eq("paragraph", r.paragraph);
+      if (e2) throw new Error(`review_feedback: ${e2.message}`);
+    }
+  }
 }
 
 /** Память процесса: локально без Supabase и в тестах. */
@@ -191,6 +212,10 @@ export class MemoryCheckStore implements CheckStore {
   async revoke(linkId: string): Promise<void> {
     const l = this.linkRows.find((x) => x.id === linkId);
     if (l && !l.revoked_at) l.revoked_at = new Date().toISOString();
+  }
+
+  async keepOriginal(itemId: string): Promise<void> {
+    for (const f of this.fbRows) if (f.item_id === itemId && "$" in (f.terms ?? {})) f.terms = withKept(f.terms) as TermVerdicts;
   }
 }
 

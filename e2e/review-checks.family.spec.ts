@@ -42,10 +42,12 @@ async function saved(page: Page) {
   await expect(page.getByTestId("review2-status")).toContainText("✓");
 }
 
+/** #465: обязательных оценок три (смысл, естественность, обращение); имена и грамматика — под «Ещё оценки». */
 async function rateAll(page: Page, value: number) {
-  const sets = page.locator("fieldset[data-axis]");
-  await expect(sets).toHaveCount(5);
-  for (let i = 0; i < 5; i++) {
+  const sets = page.locator("[data-testid=criteria-required] fieldset[data-axis]");
+  await expect(sets).toHaveCount(3);
+  await expect(page.locator("[data-testid=criteria-more] fieldset[data-axis]")).toHaveCount(2);
+  for (let i = 0; i < 3; i++) {
     await sets.nth(i).getByRole("button").nth(value - 1).click();
     await expect(sets.nth(i).getByRole("button").nth(value - 1)).toHaveAttribute("aria-pressed", "true");
   }
@@ -80,13 +82,29 @@ test("Проверки: ссылка «текст» (2) и «слова» (1) �
   await expect(page.getByTestId("review2-example")).toBeVisible();
   await page.getByTestId("review2-start").click();
   await expect(page.getByTestId("review2-item")).toHaveAttribute("data-index", "0");
-  await page.getByTestId("para-edit-0").click();
+  // #465: «Есть ошибка» → тап по слову → как правильно + причина
+  await page.getByTestId("para-error-0").click();
+  await page.locator('[data-paragraph="0"] [data-word]').first().click();
+  await page.getByTestId("fix-text").fill("고침");
+  await expect(page.getByTestId("fix-add")).toBeDisabled();
+  await page.getByTestId("reason-meaning").click();
+  await page.getByTestId("fix-add").click();
+  await saved(page);
+  await expect(page.locator('[data-paragraph="0"] [data-testid=fix-list]')).toContainText("고침");
+  await expect(page.locator('[data-paragraph="0"] [data-testid=para-diff]')).toContainText("고침");
+  // прежняя правка абзаца целиком — осталась
+  await page.getByTestId("para-rewrite-0").click();
   const ta = page.getByTestId("para-text");
-  await ta.fill(`${await ta.inputValue()} 고침`);
-  await expect(page.getByTestId("para-diff")).toBeVisible();
+  await ta.fill(`${await ta.inputValue()} 끝`);
+  await expect(page.getByTestId("para-diff").first()).toBeVisible();
   await page.getByTestId("para-save").click();
   await saved(page);
-  await expect(page.locator('[data-paragraph="0"] [data-testid=para-diff]')).toContainText("고침");
+  await expect(page.locator('[data-paragraph="0"] [data-testid=para-diff]')).toContainText("끝");
+  // второй абзац (если есть) — «Верно»
+  if (await page.getByTestId("para-ok-1").count()) {
+    await page.getByTestId("para-ok-1").click();
+    await saved(page);
+  }
   await rateAll(page, 4);
   await expect(page.getByTestId("review2-progress")).toContainText("2개 중 1개");
   await page.getByTestId("review2-next").click();
@@ -94,6 +112,7 @@ test("Проверки: ссылка «текст» (2) и «слова» (1) �
   await rateAll(page, 5);
   await page.getByTestId("review2-finish").click();
   await expect(page.getByTestId("review2-done")).toBeVisible();
+  await expect(page.getByTestId("review2-next-steps")).toBeVisible();
   await saved(page);
   await expect(page.getByTestId("review2-progress")).toContainText("2개 중 2개");
 
@@ -138,7 +157,7 @@ async function shot(page: Page, name: string) {
   await page.waitForLoadState("networkidle").catch(() => undefined);
   const buf = await page.screenshot({ path: `e2e-screens/review/${name}.jpg`, type: "jpeg", quality: 55, fullPage: true });
   // агенту без доступа к артефактам — несколько снимков в лог (только ветки z2/q2-*, как z5/kiosk-* у киоска)
-  if ((process.env.GITHUB_HEAD_REF ?? "").startsWith("z2/q2") && /^390x844-(ko-text|kk-terms)-[12]-/.test(name)) {
+  if (/^z2\/(q2|quality-loop)/.test(process.env.GITHUB_HEAD_REF ?? "") && /^390x844-(ko-text|kk-terms)-[12]-/.test(name)) {
     const small = await page.screenshot({ type: "jpeg", quality: 40, fullPage: true, scale: "css" });
     console.log(`SCREEN ${name} ${small.toString("base64")} END`);
   }
@@ -174,18 +193,24 @@ test("экраны /review 2.0: 390×844 и 430×932 × ko / kk × текст / 
       await expect(page.getByTestId("review2-item")).toBeVisible();
       await shot(page, `${base}-2-item`);
       if (l.kind === "text") {
-        await page.getByTestId("para-edit-0").click();
-        await page.getByTestId("para-text").fill("테스트 수정 · түзету");
+        await page.getByTestId("para-error-0").click();
+        await page.locator('[data-paragraph="0"] [data-word]').first().click();
+        await page.getByTestId("fix-text").fill("테스트 수정 · түзету");
+        await page.getByTestId("reason-natural").click();
         await shot(page, `${base}-3-edit`);
-        await page.getByRole("button", { name: /^(취소|Болдырмау)/ }).click();
+        await page.getByRole("button", { name: /^(취소|Болдырмау)/ }).first().click();
       } else {
         await page.getByTestId("term-bad-0").click();
         await shot(page, `${base}-3-wrong`);
         await page.getByTestId("term-bad-0").click();
       }
+      // #465: пропуск — с причиной
       await page.getByTestId("review2-skip").click();
+      await shot(page, `${base}-3b-skip`);
+      await page.getByTestId("skip-no_time").click();
       await expect(page.getByTestId("review2-item")).toHaveAttribute("data-index", "1");
       await page.getByTestId("review2-skip").click();
+      await page.getByTestId("skip-orig_unclear").click();
       await expect(page.getByTestId("review2-done")).toBeVisible();
       await shot(page, `${base}-4-done`);
     }
