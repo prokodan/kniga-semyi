@@ -54,10 +54,19 @@ test("демо: древо семьи — само из глав, правка, 
   // годы жены
   await sheet.getByRole("button", { name: "✎ Исправить" }).click();
   await sheet.getByLabel("Год рождения").fill("1943");
+  // #457: место рождения человека древа — поле «Где родились» на листе
+  await sheet.getByLabel("Где родились").fill("Уштобе");
   await shot(page, p, "03-edit");
   await sheet.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("status")).toContainText("Сохранили");
   await expect(page.getByRole("button", { name: /Валентина, жена, 1943/ })).toBeVisible();
+  if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Валентина, жена, 1943/ }).click();
+  await expect(page.getByRole("dialog").getByText("родилась Уштобе")).toBeVisible();
+  const withPlace = new URL((await page.getByRole("dialog").getByTestId("record-story").getAttribute("href"))!, "http://x").searchParams;
+  expect(withPlace.get("birthPlace")).toBe("Уштобе");
+  expect(withPlace.get("birthYear")).toBe("1943");
+  await page.keyboard.press("Escape");
 
   // имя отцу: на древе — имя, подпись «папа» остаётся
   const papa = page.getByRole("button", { name: /, папа/ });

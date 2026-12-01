@@ -86,7 +86,10 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   // #532 (флаг little_story): подарок «История для самых маленьких» — открывается, когда книга записана целиком.
   // Рассказы читает сам: view.stories без ответов-отказов (skipped), а осознанный пропуск темы закрывает её.
   const gift = storyteller && flag("little_story", { familyId: family.id, labs: family.labs }) ? await loadBookCompletion(family, storyteller.id).catch(() => null) : null;
-  let n = 0; // сквозной номер главы — как в книге
+  let n = 0; // сквозной номер главы — как в книге (без book_assembler)
+  // #515: с флагом book_assembler нумеруются главы-разделы — и собранные, и пока рассказами; номера рассказов не нужны
+  const numbered = assembler;
+  const blocks = sections.map((x) => x.block);
   const years = storyteller?.birth_year ? `${storyteller.birth_year}${storyteller.death_year ? `–${storyteller.death_year}` : ""} г. р.` : null;
 
   return (
@@ -150,7 +153,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                   key={sec.block}
                   token={token}
                   anchor={`chapter-${sec.block}`}
-                  number={chapterNumber(sec.block, sections.map((x) => x.block))}
+                  number={chapterNumber(sec.block, blocks)}
                   title={sec.ru}
                   titleKo={ko ? sec.ko : null}
                   texts={chapterLangs.flatMap((l) => (ready.texts[l] ? [ready.texts[l]] : []))}
@@ -164,12 +167,17 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
             return (
               // #436: с флагом у раздела есть якорь #chapter-<раздел> и до сборки главы — «Посмотреть главу «Корни»» ведёт сюда
               <div key={sec.block ?? "none"} id={assembler && sec.block ? `chapter-${sec.block}` : undefined} className={assembler ? "flex scroll-mt-4 flex-col gap-2" : "flex flex-col gap-2"}>
+                {/* #515 (флаг book_assembler): раздел без готовой главы — тоже «Глава N · раздел», рассказы без сквозных номеров */}
                 {ko ? (
                   <h3 className="mt-2 text-sm tracking-widest text-seal uppercase">
+                    {numbered && sec.block ? `Глава ${chapterNumber(sec.block, blocks)} · ` : ""}
                     {sec.ru} <span lang="ko">· {sec.ko}</span>
                   </h3>
                 ) : (
-                  <h3 className="mt-2 text-sm tracking-widest text-seal uppercase">{sec.ru}</h3>
+                  <h3 className="mt-2 text-sm tracking-widest text-seal uppercase">
+                    {numbered && sec.block ? `Глава ${chapterNumber(sec.block, blocks)} · ` : ""}
+                    {sec.ru}
+                  </h3>
                 )}
                 {sec.block && assembling.has(sec.block) ? (
                   <p className="text-sm text-muted">Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.</p>
@@ -181,9 +189,13 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                         href={`/chapter/${c.id}?token=${token}`}
                         className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
                       >
-                        <span>
-                          {++n}. {chapterLabel(c, sec.ru)}
-                        </span>
+                        {numbered ? (
+                          <span>{chapterLabel(c, sec.ru)}</span>
+                        ) : (
+                          <span>
+                            {++n}. {chapterLabel(c, sec.ru)}
+                          </span>
+                        )}
                         <span className={`text-sm ${c.status === "ready" ? "text-jade" : c.status === "failed" ? "text-danger" : "text-muted"}`}>
                           {c.status === "ready" ? "читать →" : c.status === "failed" ? "нужна помощь" : "готовится…"}
                         </span>

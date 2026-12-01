@@ -104,7 +104,8 @@ export function DraftEditor({
       }
       setSaved(trimmed);
       // Глава покажет новый текст; если перевод ещё в работе — её экран ожидания сам его доведёт.
-      router.push(chapterUrl);
+      // #442 (флаг family_review): правка имени попала и в словарь — глава покажет это плашкой (?names=)
+      router.push(data.namesNote ? `${chapterUrl}${chapterUrl.includes("?") ? "&" : "?"}names=${encodeURIComponent(data.namesNote)}` : chapterUrl);
       router.refresh();
     } catch {
       setMessage("Нет связи. Правки не потерялись — нажмите «Сохранить» ещё раз.");

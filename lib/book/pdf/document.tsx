@@ -277,6 +277,7 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
       {book.groups.map((g) => (
         <View key={g.ru} style={{ marginBottom: 7 }}>
           <Text style={{ fontSize: 7.5, letterSpacing: 1.2, color: COLOR.seal, marginBottom: 2, lineHeight: 1.3 }}>
+            {g.number && !g.section ? `ГЛАВА ${g.number} · ` : null}
             {g.ko ? (
               <>
                 {g.ru.toUpperCase()} <Text style={{ fontFamily: FAMILY_KO }}>· {g.ko}</Text>
@@ -363,6 +364,7 @@ function TreeCard({ p, ko }: { p: BookTreePerson; ko: boolean }) {
       <Text style={{ fontSize: p.name.length > 24 ? 6.8 : 8, fontWeight: 700, lineHeight: 1.15, textAlign: "center" }}>{p.name}</Text>
       {ko && p.nameKo && <Text style={{ fontFamily: FAMILY_KO, fontSize: 6.5, color: COLOR.inkSoft, lineHeight: 1.3, textAlign: "center" }}>{p.nameKo}</Text>}
       {p.years && <Text style={{ fontSize: 6.5, color: COLOR.muted, lineHeight: 1.3 }}>{p.years}</Text>}
+      {p.place ? <Text style={{ fontSize: 5.8, color: COLOR.muted, lineHeight: 1.3, textAlign: "center" }}>{p.place}</Text> : null}
       {(p.viewer || p.label) && (
         <Text style={{ fontSize: 5.6, color: p.viewer ? COLOR.seal : COLOR.inkSoft, letterSpacing: 0.4, lineHeight: 1.3, textTransform: "uppercase", textAlign: "center" }}>
           {p.viewer ? "книга" : p.label}

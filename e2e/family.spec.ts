@@ -6,7 +6,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_ENTITIES, DEMO_FAMILY, DEMO_STORY_SEEDS, DEMO_TALE } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
 
 const T = DEMO_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
@@ -65,7 +65,7 @@ test("новая семья: старт → согласие → ответ → 
 
   await test.step("глава RU | KR", async () => {
     await page.goto(`/f/${token}`);
-    const chapter = page.getByRole("link", { name: /^1\. / });
+    const chapter = firstStoryLink(page);
     await reloadUntil(page, () => expect(chapter).toContainText("читать →", { timeout: 2000 }));
     await chapter.click();
     await expect(page.getByRole("heading", { name: editFixture.title })).toBeVisible();

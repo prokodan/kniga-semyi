@@ -16,7 +16,7 @@ export type TreePerson = Pick<
   FamilyEntity,
   "id" | "family_id" | "kind" | "name_ru" | "name_ko" | "description" | "story_ids" | "source" | "birth_year" | "death_year" | "gender" | "same_as"
 > &
-  Partial<Pick<FamilyEntity, "photo_url">>;
+  Partial<Pick<FamilyEntity, "photo_url" | "birth_place">>;
 export type TreeEdge = Pick<FamilyRelation, "from_entity_id" | "to_entity_id" | "kind" | "source">;
 export type TreeStoryteller = Pick<Storyteller, "id" | "name" | "name_ko" | "birth_year" | "death_year" | "photo_url" | "created_at"> &
   Partial<Pick<Storyteller, "birth_place" | "gender">> & {
@@ -25,7 +25,8 @@ export type TreeStoryteller = Pick<Storyteller, "id" | "name" | "name_ko" | "bir
 export interface TreeChapter {
   id: string;
   storyteller_id: string;
-  facts: Pick<StoryFact, "type" | "value" | "relation">[] | null;
+  /** #457: year — год даты (рождение человека древа — из facts, если однозначно) */
+  facts: (Pick<StoryFact, "type" | "value" | "relation"> & Partial<Pick<StoryFact, "year">>)[] | null;
   /** #416: вопрос банка (love-01 «Как вы познакомились с мужем или женой?» → человек ответа — супруг) */
   question_id?: string | null;
   /** #416: русский текст главы — обращения «апа», «омани» к маме без имени */

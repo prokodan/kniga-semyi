@@ -5,7 +5,7 @@
 // Снимки 390×844 — e2e-screens/interview/ (артефакт CI).
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
-import { audioFile } from "./support";
+import { audioFile, firstStoryLink } from "./support";
 
 // Уточнение на короткий ответ — как в family.spec.ts
 const FOLLOWUP =
@@ -112,7 +112,7 @@ async function familyOnFollowup(page: Page): Promise<{ token: string; followup: 
 /** id основной истории — по ссылке «1. …» на странице семьи. */
 async function firstChapterId(page: Page, token: string): Promise<string> {
   await page.goto(`/f/${token}`);
-  const href = await page.getByRole("link", { name: /^1\. / }).getAttribute("href");
+  const href = await firstStoryLink(page).getAttribute("href");
   return href!.match(/\/chapter\/([0-9a-f-]{36})/)![1]!;
 }
 

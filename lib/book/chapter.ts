@@ -13,7 +13,8 @@ import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
 export interface ChapterData {
   story: Story;
   storyteller: Storyteller | null;
-  family: Pick<Family, "id" | "name">;
+  /** labs — для флагов семьи (#454: фото рассказчика с древа) */
+  family: Pick<Family, "id" | "name"> & { labs?: string[] | null };
   /** #333: строки story_texts главы (все языки) — уже загружены здесь; второй язык /listen берёт их, без второго запроса */
   texts: StoryTextRow[];
 }
@@ -41,14 +42,14 @@ export async function loadChapter(storyId: string, opts: { token?: string } = {}
     const family = store.families.get(story.family_id);
     if (opts.token !== undefined && family?.access_token !== opts.token) return null;
     const storyteller = store.storytellers.get(story.storyteller_id) ?? null;
-    return structuredClone({ story, storyteller, family: { id: story.family_id, name: family?.name ?? "Книга семьи" }, texts: [] });
+    return structuredClone({ story, storyteller, family: { id: story.family_id, name: family?.name ?? "Книга семьи", labs: family?.labs ?? null }, texts: [] });
   }
 
   const { data: story, error } = await db.from("stories").select("*").eq("id", storyId).maybeSingle();
   if (error) throw new Error(`чтение истории: ${error.message}`);
   if (!story) return null;
 
-  let familyQuery = db.from("families").select("id, name").eq("id", story.family_id);
+  let familyQuery = db.from("families").select("id, name, labs").eq("id", story.family_id);
   if (opts.token !== undefined) familyQuery = familyQuery.eq("access_token", opts.token);
   const [fam, st] = await Promise.all([
     familyQuery.maybeSingle(),

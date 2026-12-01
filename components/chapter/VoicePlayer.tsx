@@ -1,10 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // Плеер голоса: одна большая кнопка ▶ / ❚❚, полоса прогресса, время. Без библиотек.
 // Глава — несколько записей (основной ответ + ответы на уточнения): играем подряд в одном <audio>,
 // время и перемотка — по всей главе. preload="metadata" — страница открывается мгновенно.
-function fmt(sec: number) {
+// #516: логика — в useVoiceChain (её же берёт страница голосов главы ChapterVoices). Следующая запись включается
+// прямо в обработчике `ended` (src + play() на том же <audio>), без ожидания loadedmetadata: iPhone Safari не грузит
+// метаданные без нажатия, и прежняя цепочка «ждём loadedmetadata → play()» могла остановиться после первой записи.
+export function fmt(sec: number) {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
   const m = Math.floor(sec / 60);
   return `${m}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
@@ -26,23 +29,65 @@ export function locate(durations: number[], t: number): { index: number; offset:
   return { index: 0, offset: 0 };
 }
 
-export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
+export interface VoiceChain {
+  /** src первой записи — атрибут <audio> не меняется React'ом, дальше src ставит go() */
+  initialSrc: string;
+  index: number;
+  playing: boolean;
+  loading: boolean;
+  failed: boolean;
+  /** секунды внутри текущей записи */
+  time: number;
+  durations: number[];
+  total: number;
+  /** секунды от начала всей цепочки */
+  global: number;
+  toggle: () => Promise<void>;
+  /** Перейти к записи `i` со смещением `offset`; play — играть сразу (нажатие пользователя или конец предыдущей). */
+  go: (i: number, offset: number, play: boolean) => void;
+  seekGlobal: (t: number) => void;
+}
+
+/** Цепочка записей в одном <audio>: `const [audio, chain] = useVoiceChain(parts)` → `<audio ref={audio} src={chain.initialSrc} …>`. */
+export function useVoiceChain(parts: VoicePart[]): [React.RefObject<HTMLAudioElement | null>, VoiceChain] {
   const audio = useRef<HTMLAudioElement>(null);
+  const [initialSrc] = useState(() => parts[0]?.src ?? "");
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0); // внутри текущей части
   const [durations, setDurations] = useState<number[]>(() => parts.map((p) => p.durationSec ?? 0));
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const want = useRef<{ offset: number; play: boolean } | null>(null);
+  const want = useRef<number | null>(null); // смещение, которое поставить, когда запись загрузит метаданные
   const idx = useRef(0);
+  const partsRef = useRef(parts);
   useEffect(() => {
-    idx.current = index;
-  }, [index]);
+    partsRef.current = parts;
+  }, [parts]);
 
   const before = durations.slice(0, index).reduce((a, b) => a + b, 0);
   const total = durations.reduce((a, b) => a + b, 0);
   const global = before + time;
+
+  const go = useCallback((i: number, offset: number, play: boolean) => {
+    const a = audio.current;
+    const p = partsRef.current[i];
+    if (!a || !p) return;
+    if (i === idx.current && a.readyState >= 1) {
+      a.currentTime = offset;
+      setTime(offset);
+    } else {
+      idx.current = i;
+      setIndex(i);
+      setTime(offset);
+      want.current = offset > 0 ? offset : null;
+      a.src = p.src;
+    }
+    if (play) {
+      setLoading(true);
+      void a.play().catch(() => setLoading(false));
+    }
+  }, []);
 
   useEffect(() => {
     const a = audio.current;
@@ -57,10 +102,9 @@ export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
       on("loadedmetadata", () => {
         setDur();
         const w = want.current;
-        if (w) {
+        if (w != null) {
           want.current = null;
-          if (w.offset > 0) a.currentTime = w.offset;
-          if (w.play) void a.play().catch(() => setLoading(false));
+          a.currentTime = w;
         }
       }),
       on("durationchange", setDur),
@@ -69,27 +113,22 @@ export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
       on("waiting", () => setLoading(true)),
       on("pause", () => setPlaying(false)),
       on("ended", () => {
-        if (idx.current < parts.length - 1) {
-          // следующая запись главы — без паузы
-          want.current = { offset: 0, play: true };
-          setTime(0);
-          idx.current += 1;
-          setIndex(idx.current);
+        const n = partsRef.current.length;
+        if (idx.current < n - 1) {
+          // следующая запись — без паузы и без нового нажатия (iPhone: тот же <audio>, play() прямо здесь)
+          go(idx.current + 1, 0, true);
         } else {
           setPlaying(false);
-          setTime(0);
-          if (idx.current !== 0) want.current = { offset: 0, play: false };
-          idx.current = 0;
-          setIndex(0);
+          if (idx.current !== 0) go(0, 0, false);
+          else setTime(0);
         }
       }),
       on("error", () => (setFailed(true), setLoading(false))),
     ];
     return () => offs.forEach((off) => off());
-  }, [parts.length]);
+  }, [go]);
 
-  // Сменилась часть: новый src браузер грузит сам, play и перемотка — по loadedmetadata (want)
-  async function toggle() {
+  const toggle = useCallback(async () => {
     const a = audio.current;
     if (!a) return;
     if (!a.paused) return a.pause();
@@ -99,43 +138,31 @@ export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
     } catch {
       setLoading(false);
     }
-  }
+  }, []);
 
-  function seek(e: React.ChangeEvent<HTMLInputElement>) {
-    const a = audio.current;
-    if (!a || !total) return;
-    const { index: i, offset } = locate(durations, (Number(e.target.value) / 1000) * total);
-    if (i === index) {
-      a.currentTime = offset;
-      return;
-    }
-    want.current = { offset, play: !a.paused };
-    setTime(offset);
-    idx.current = i;
-    setIndex(i);
-  }
+  const seekGlobal = useCallback(
+    (t: number) => {
+      const a = audio.current;
+      if (!a) return;
+      const { index: i, offset } = locate(durations, t);
+      go(i, offset, !a.paused);
+    },
+    [durations, go],
+  );
 
+  return [audio, { initialSrc, index, playing, loading, failed, time, durations, total, global, toggle, go, seekGlobal }];
+}
+
+/** Большая кнопка ▶ / ❚❚ и полоса перемотки по всей цепочке. */
+export function VoiceControls({ chain, label = "Слушать голос" }: { chain: VoiceChain; label?: string }) {
+  const { playing, loading, total, global } = chain;
   const progress = total ? Math.min(1000, Math.round((global / total) * 1000)) : 0;
-  const src = parts[index]?.src ?? parts[0]!.src;
-
-  if (failed) {
-    return (
-      <div className="flex flex-col items-center gap-2 text-center">
-        <p className="text-ink-soft">Телефон не смог воспроизвести запись здесь.</p>
-        <a href={parts[0]!.src} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
-          Открыть запись отдельно
-        </a>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex w-full flex-col items-center gap-4">
-      <audio ref={audio} src={src} preload="metadata" playsInline />
+    <>
       <button
         type="button"
-        onClick={() => void toggle()}
-        aria-label={playing ? "Пауза" : "Слушать голос"}
+        onClick={() => void chain.toggle()}
+        aria-label={playing ? "Пауза" : label}
         className="flex size-24 items-center justify-center rounded-full bg-seal text-paper shadow-card transition-transform active:scale-95 active:bg-seal-dark"
       >
         {playing ? (
@@ -156,17 +183,41 @@ export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
           min={0}
           max={1000}
           value={progress}
-          onChange={seek}
+          onChange={(e) => total && chain.seekGlobal((Number(e.target.value) / 1000) * total)}
           aria-label="Перемотка"
           className="h-12 flex-1 accent-seal"
           disabled={!total}
         />
         <span className="w-10">{fmt(total)}</span>
       </div>
-      {!playing && global === 0 && <p className="text-ink-soft">Нажмите, чтобы услышать живой голос</p>}
+    </>
+  );
+}
+
+/** Отказ телефона воспроизвести запись: ссылка на файл текущей записи. */
+export function VoiceFailed({ src }: { src: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 text-center">
+      <p className="text-ink-soft">Телефон не смог воспроизвести запись здесь.</p>
+      <a href={src} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
+        Открыть запись отдельно
+      </a>
+    </div>
+  );
+}
+
+export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
+  const [audio, chain] = useVoiceChain(parts);
+  if (chain.failed) return <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} />;
+
+  return (
+    <div className="flex w-full flex-col items-center gap-4">
+      <audio ref={audio} src={chain.initialSrc} preload="metadata" playsInline />
+      <VoiceControls chain={chain} />
+      {!chain.playing && chain.global === 0 && <p className="text-ink-soft">Нажмите, чтобы услышать живой голос</p>}
       {parts.length > 1 && (
         <p className="text-sm text-muted">
-          Запись {index + 1} из {parts.length}: рассказ и ответы на уточнения
+          Запись {chain.index + 1} из {parts.length}: рассказ и ответы на уточнения
         </p>
       )}
     </div>

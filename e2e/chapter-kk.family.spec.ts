@@ -7,7 +7,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -66,7 +66,7 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
 
   await test.step("глава RU | KZ", async () => {
     await page.goto(`/f/${token}`);
-    const chapter = page.getByRole("link", { name: /^1\. / });
+    const chapter = firstStoryLink(page);
     const storyId = (await chapter.getAttribute("href"))!.match(/\/chapter\/([0-9a-f-]{36})/)![1];
     await reloadUntil(
       page,

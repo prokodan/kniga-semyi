@@ -349,6 +349,8 @@ export interface FamilyEntity {
   same_as?: Uuid | null;
   /** #269 древо: путь фото человека в бакете photos (`<family>/people/<entity>.jpg`); пусто — инициал. */
   photo_url?: string | null;
+  /** #457 древо: где родился(-ась) — вписывает семья на листе человека (миграция 20261202010000). До миграции нет. */
+  birth_place?: string | null;
 }
 
 export type TreeGender = "f" | "m";

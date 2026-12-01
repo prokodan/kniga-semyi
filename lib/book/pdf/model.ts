@@ -93,6 +93,8 @@ export interface BookTreePerson {
   /** Кем приходится рассказчику книги («мама», «жена»); у рассказчика — null */
   label: string | null;
   viewer: boolean;
+  /** #457: где родился(-ась) — у людей древа (не рассказчиков), если вписала семья */
+  place?: string | null;
 }
 
 /** Ряд поколения: подпись (RU + второй язык книги) и капсулы — пара / один человек */
@@ -228,6 +230,8 @@ export interface TocGroup {
   chapters: BookChapter[];
   /** #464: глава-раздел этого блока (строка оглавления «Глава N. …») */
   section?: SectionChapter;
+  /** #515: номер главы у раздела без собранной главы — только в книге с главами-разделами («ГЛАВА 2 · ДЕТСТВО») */
+  number?: number;
 }
 
 export interface BookModel {
@@ -385,6 +389,7 @@ export function composeBook(input: BookInput): BookModel {
   for (const ch of regular) if (!BLOCKS.some((b) => b.id === ch.block)) units.push({ kind: "story", chapter: ch });
 
   const groups: TocGroup[] = [];
+  const present = all.map((c) => c.block);
   for (const u of units) {
     if (u.kind === "section") {
       groups.push({ ru: u.section.blockRu, ko: u.section.blockKo, chapters: [], section: u.section });
@@ -393,7 +398,7 @@ export function composeBook(input: BookInput): BookModel {
     const ch = u.chapter;
     const last = groups.at(-1);
     if (last && last.ru === ch.blockRu) last.chapters.push(ch);
-    else groups.push({ ru: ch.blockRu, ko: ch.blockKo, chapters: [ch] });
+    else groups.push({ ru: ch.blockRu, ko: ch.blockKo, chapters: [ch], ...(sections.length && ch.block ? { number: chapterNumber(ch.block, present) } : {}) });
   }
   const legacyChapters = chapters.filter((c) => c.block === "legacy");
   const legacySection = sections.find((x) => x.block === "legacy");

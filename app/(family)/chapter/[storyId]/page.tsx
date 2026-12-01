@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BLOCKS } from "@/content/questions/blocks";
 import { lifeYears, loadChapter, photoSignedUrl, requestOrigin } from "@/lib/book/chapter";
+import { storytellerPhotoPath } from "@/lib/book/photo";
 import { listenUrl } from "@/lib/book/qr";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
@@ -12,6 +13,9 @@ import { ShareButton } from "@/components/chapter/ShareButton";
 import { Spread } from "@/components/chapter/Spread";
 import { StoryWaiting } from "@/components/chapter/StoryWaiting";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
+import { flag } from "@/lib/flags";
+import { NamesNote } from "./NamesNote";
+import { namesNoteFromQuery } from "./names-note";
 import { ExtraLang } from "./ExtraLang";
 import { loadKkChapter } from "./kk";
 import { SpreadKk } from "./SpreadKk";
@@ -28,7 +32,7 @@ export default async function ChapterPage({
   searchParams,
 }: {
   params: Promise<{ storyId: string }>;
-  searchParams: Promise<{ token?: string; t?: string }>;
+  searchParams: Promise<{ token?: string; t?: string; names?: string }>;
 }) {
   const { storyId } = await params;
   const sp = await searchParams;
@@ -43,7 +47,8 @@ export default async function ChapterPage({
   if (story.parent_story_id) redirect(`/chapter/${story.parent_story_id}?token=${encodeURIComponent(token)}`);
 
   const [photo, origin, kk, langs] = await Promise.all([
-    photoSignedUrl(storyteller?.photo_url ?? null),
+    // #454 (флаг family_tree): фото с древа, как на странице семьи и на обложке книги
+    storytellerPhotoPath(family, storyteller).then((p) => photoSignedUrl(p)),
     requestOrigin(),
     loadKkChapter(story, token),
     familyBookLangsById(story.family_id),
@@ -57,6 +62,8 @@ export default async function ChapterPage({
   const voice = listenUrl(origin, story.id);
   const name = storyteller?.name ?? "Рассказчик";
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
+  // #442 (флаг family_review): правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
+  const namesNote = flag("family_review", { familyId: family.id, labs: family.labs ?? [] }) ? namesNoteFromQuery(sp.names) : null;
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
@@ -88,6 +95,8 @@ export default async function ChapterPage({
           {meta && <p className="text-sm text-muted">{meta}</p>}
         </div>
       </header>
+
+      {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
       <AdditionBanner story={story} token={token} place="chapter" />
 

@@ -772,6 +772,7 @@ function PersonSheet({
     birthYear: n.birthYear ? String(n.birthYear) : "",
     deathYear: n.deathYear ? String(n.deathYear) : "",
     gender: n.gender,
+    birthPlace: n.storytellerId ? "" : (n.place ?? ""),
   });
   const [into, setInto] = useState("");
   const [sure, setSure] = useState(false);
@@ -881,7 +882,9 @@ function PersonSheet({
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void onSubmit({ op: "update", id: n.id, name: form.name, nameKo: showKo ? form.nameKo : undefined, birthYear: form.birthYear, deathYear: form.deathYear, gender: form.gender });
+            // #457: место рождения — только у людей без своей книги (у рассказчика оно со /start) и только если поменяли
+            const birthPlace = !n.storytellerId && form.birthPlace.trim() !== (n.place ?? "") ? form.birthPlace : undefined;
+            void onSubmit({ op: "update", id: n.id, name: form.name, nameKo: showKo ? form.nameKo : undefined, birthYear: form.birthYear, deathYear: form.deathYear, gender: form.gender, birthPlace });
           }}
         >
           <label className="flex flex-col gap-1">
@@ -904,6 +907,21 @@ function PersonSheet({
               <input value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="если ушёл" disabled={busy} />
             </label>
           </div>
+          {!n.storytellerId && (
+            <label className="flex flex-col gap-1">
+              <span className="text-sm text-muted">Где родились</span>
+              <input
+                value={form.birthPlace}
+                onChange={(e) => setForm({ ...form, birthPlace: e.target.value })}
+                maxLength={80}
+                className={field}
+                autoComplete="off"
+                placeholder="село, город, область"
+                disabled={busy}
+                data-testid="birth-place"
+              />
+            </label>
+          )}
           <div className="flex gap-2" role="radiogroup" aria-label="Он или она">
             {(
               [

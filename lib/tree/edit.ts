@@ -53,6 +53,15 @@ export interface PersonInput {
   birthYear?: number | string | null;
   deathYear?: number | string | null;
   gender?: TreeGender | null;
+  /** #457: «Где родились»; undefined — не трогать (до миграции колонки нет — не пишем её без нужды) */
+  birthPlace?: string | null;
+}
+
+/** #457: место рождения — одна строка до 80 знаков; пусто — стереть. */
+function place(v: string | null): string | null {
+  const s = (v ?? "").replace(/\s+/g, " ").trim();
+  if (s.length > 80) throw new TreeEditError("Место рождения — не длиннее 80 знаков");
+  return s || null;
 }
 
 const thisYear = () => new Date().getFullYear();
@@ -125,7 +134,7 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
   }
 
   return {
-    /** Имя, по-корейски, годы, он / она. Новое имя — новая запись (старая остаётся в словаре как «тот же человек»). */
+    /** Имя, по-корейски, годы, он / она, где родились (#457). Новое имя — новая запись (старая остаётся в словаре как «тот же человек»). */
     async update(familyId: string, id: string, input: PersonInput) {
       const { src, person, syncStoryteller } = await ctx(familyId);
       const p = person(id);
@@ -135,6 +144,7 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
         birth_year: input.birthYear === undefined ? (p.birth_year ?? null) : year(input.birthYear, "Год рождения"),
         death_year: input.deathYear === undefined ? (p.death_year ?? null) : year(input.deathYear, "Год смерти"),
         gender: input.gender === undefined ? (p.gender ?? null) : gender(input.gender),
+        ...(input.birthPlace === undefined ? {} : { birth_place: place(input.birthPlace) }),
       };
       if (patch.birth_year && patch.death_year && patch.death_year < patch.birth_year) throw new TreeEditError("Год смерти раньше года рождения");
       if (input.gender !== undefined) await syncStoryteller(p.id, patch.gender);
@@ -169,6 +179,7 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
         death_year: b.death_year ?? a.death_year ?? null,
         gender: b.gender ?? a.gender ?? null,
         ...(!b.photo_url && a.photo_url ? { photo_url: a.photo_url } : {}),
+        ...(!b.birth_place && a.birth_place ? { birth_place: a.birth_place } : {}),
       });
       await repo.updatePerson(familyId, a.id, { same_as: b.id });
       return { id: b.id };

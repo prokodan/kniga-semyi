@@ -58,6 +58,8 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
       years: n.years,
       label: extra ? [label, extra].filter(Boolean).join(" · ") : label,
       viewer: n.isViewer,
+      // #457: место рождения человека древа (не рассказчика) — вписала семья; нет — карточка как была
+      ...(!n.storytellerId && n.place ? { place: n.place } : {}),
     };
   };
   /** Пара: мужчина слева (если известно) */

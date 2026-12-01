@@ -4,10 +4,10 @@
 //     отклонённой главой и раздел без главы — рассказами, как раньше; один QR → страница голосов главы; PDF.
 //  2) #436: раздел пройден → «Посмотреть главу «Корни»» → якорь #chapter-roots на странице семьи.
 // Снимки 390×844 — e2e-screens/chapter-section/ (артефакт CI). Имя *.family.spec.ts — проекты iphone и pixel.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { audioFile } from "./support";
+import { audioFile, wav } from "./support";
 
 const DIR = "e2e-screens/chapter-section";
 const SIZE = { width: 390, height: 844 } as const;
@@ -53,12 +53,19 @@ async function seed() {
   await must("удалить семью", db.from("families").delete().eq("id", FAMILY));
   await must("семья", db.from("families").insert({ id: FAMILY, name: `Глава E2E · Ахметқызы · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "kk"], culture_packs: ["general", "kz"] }));
   await must("рассказчица", db.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Сәуле Ахметқызы", gender: "f" }));
+  // #516: у рассказов «Корней» есть голос — страница голосов главы показывает плеер, «Рассказ 1 из 3», переходы
+  const voice = async (sid: string) => {
+    const path = `${FAMILY}/${TELLER}/story-${sid}.wav`;
+    await must("голос", db.storage.from("audio").upload(path, wav(3), { contentType: "audio/wav", upsert: true }));
+    return path;
+  };
+  const withVoice = async (row: ReturnType<typeof story>) => ({ ...row, audio_url: await voice(row.id), duration_sec: 3 });
   await must(
     "истории",
     db.from("stories").insert([
-      story(S.place, "roots", "roots-01", "Аул под Талдықорғаном", 40),
-      story(S.mama, "roots", "roots-02", "Апа и самовар", 30),
-      story(S.legend, "roots", "roots-05", "Легенда о колодце", 5), // записана после сборки главы
+      await withVoice(story(S.place, "roots", "roots-01", "Аул под Талдықорғаном", 40)),
+      await withVoice(story(S.mama, "roots", "roots-02", "Апа и самовар", 30)),
+      await withVoice(story(S.legend, "roots", "roots-05", "Легенда о колодце", 5)), // записана после сборки главы
       story(S.home, "childhood", "childhood-04", "Наш дом у арыка", 20),
     ]),
   );
@@ -97,8 +104,8 @@ async function seed() {
   );
 }
 
-/** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/chapter*), как в tree-screens. */
-const LOG = (process.env.GITHUB_HEAD_REF ?? "").startsWith("z3/chapter");
+/** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/chapter*, z3/polish*), как в tree-screens. */
+const LOG = /^z3\/(chapter|polish)/.test(process.env.GITHUB_HEAD_REF ?? "");
 
 async function shot(page: Page, name: string, full = true) {
   mkdirSync(DIR, { recursive: true });
@@ -175,7 +182,9 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     await test.step("«Детство»: глава отклонена проверками — раздел рассказами, как раньше, с якорем", async () => {
       const childhood = page.locator("#chapter-childhood");
       await expect(childhood).not.toHaveAttribute("data-testid", "section-chapter");
-      await expect(childhood.getByRole("link", { name: /^1\. Наш дом у арыка/ })).toHaveAttribute("href", `/chapter/${S.home}?token=${TOKEN}`);
+      // #515: раздел без готовой главы — тоже «Глава N · Детство», рассказы без сквозных номеров
+      await expect(childhood.getByRole("heading", { level: 3 })).toHaveText(/^Глава 2 · Детство/i);
+      await expect(childhood.getByRole("link", { name: /^Наш дом у арыка/ })).toHaveAttribute("href", `/chapter/${S.home}?token=${TOKEN}`);
       await expect(page.getByText("Не показываем.")).toHaveCount(0);
       await shot(page, "03-family-open");
     });
@@ -208,12 +217,23 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     const voices = page.getByTestId("chapter-voice");
     await expect(voices).toHaveText([/1\. Апа и самовар/, /2\. Аул под Талдықорғаном/, /3\. Легенда о колодце/]);
     await expect(voices.first()).toContainText(/мама|апа/i); // подпись пункта костяка R3
+    // #516: видно, какой рассказ звучит; «Следующий» переходит к следующему рассказу и подсвечивает его в списке
+    const now = page.getByTestId("chapter-now");
+    await expect(now).toContainText("Рассказ 1 из 3");
+    await expect(now).toContainText("Апа и самовар");
+    await expect(voices.first()).toHaveAttribute("aria-current", "true");
     await expect(page.getByText("우리 이야기")).toHaveCount(0); // книга RU + KZ — без корейского
     await shot(page, "05-listen-chapter");
     await expectTouchTargets(page, "main", "голоса главы");
+    await page.getByRole("button", { name: "Следующий →" }).click();
+    await expect(now).toContainText("Рассказ 2 из 3");
+    await expect(now).toContainText("Аул под Талдықорғаном");
+    await expect(voices.nth(1)).toHaveAttribute("aria-current", "true");
+    await page.getByRole("button", { name: /Слушать: 3\. Легенда о колодце/ }).click();
+    await expect(now).toContainText("Рассказ 3 из 3");
 
     await test.step("рассказ главы открывается своей страницей голоса (/listen/<id>)", async () => {
-      const story = (await voices.first().getAttribute("href"))!;
+      const story = (await voices.first().getByRole("link").getAttribute("href"))!;
       expect(story).toMatch(new RegExp(`^/listen/${S.mama}\\?s=`));
       const res = await page.request.get(story);
       expect(res.status()).toBe(200);
@@ -242,6 +262,41 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     const pdf = await page.request.get(`/api/books/${FAMILY}/pdf?token=${TOKEN}`);
     expect(pdf.status()).toBe(200);
     expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    // PR #549: сам PDF — в артефакт снимков (страницы смотрим глазами)
+    mkdirSync(DIR, { recursive: true });
+    writeFileSync(`${DIR}/${test.info().project.name}-book.pdf`, await pdf.body());
+  });
+
+  // PR #549 (финал 6.12): путь комиссии на iPhone 390×844 — страница семьи → глава → QR → голоса главы → книга. Снимки — e2e-screens/chapter-section/.
+  test("путь комиссии: семья → глава → QR → голоса главы → книга", async ({ page }) => {
+    const { TOKEN, S } = keys();
+    await page.setViewportSize(SIZE);
+    await page.goto(`/f/${TOKEN}`);
+    await expect(page.locator("#chapter-roots")).toBeVisible();
+    await shot(page, "10-path-family", false);
+    await page.locator("#chapter-childhood").scrollIntoViewIfNeeded();
+    await shot(page, "11-path-family-childhood", false);
+
+    await page.goto(`/chapter/${S.mama}?token=${TOKEN}`);
+    await expect(page.getByText("Апа и самовар").first()).toBeVisible();
+    await shot(page, "12-path-chapter", false);
+    const qr = page.locator("svg").filter({ has: page.locator("path") }).last();
+    await qr.scrollIntoViewIfNeeded().catch(() => undefined);
+    await shot(page, "13-path-chapter-qr", false);
+
+    await page.goto(`/f/${TOKEN}`);
+    const listen = page.locator("#chapter-roots").getByRole("link", { name: /Послушайте эту главу её голосом/ });
+    await page.goto((await listen.getAttribute("href"))!);
+    await expect(page.getByTestId("chapter-now")).toContainText("Рассказ 1 из 3");
+    await shot(page, "14-path-listen", false);
+    await page.getByRole("button", { name: "Следующий →" }).click();
+    await expect(page.getByTestId("chapter-now")).toContainText("Рассказ 2 из 3");
+    await page.getByTestId("chapter-voice").first().scrollIntoViewIfNeeded();
+    await shot(page, "15-path-listen-next", false);
+
+    await page.goto(`/book/${TOKEN}`);
+    await expect(page.locator("main")).toBeVisible();
+    await shot(page, "16-path-book", false);
   });
 });
 
@@ -286,6 +341,6 @@ test("#436: раздел пройден → «Посмотреть главу «
   await page.waitForURL(new RegExp(`/f/${token}#chapter-roots$`));
   const section = page.locator("#chapter-roots");
   await expect(section).toBeVisible();
-  await expect(section.getByRole("link", { name: /^1\. / })).toBeVisible();
+  await expect(section.locator('a[href^="/chapter/"]').first()).toBeVisible();
   await expect(section).toBeInViewport();
 });

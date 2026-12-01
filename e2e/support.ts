@@ -136,3 +136,11 @@ export async function continueAfterChapter(page: Page, opts: { not?: string; tim
   await expect(next.or(h1).first()).toBeVisible({ timeout: opts.timeout ?? 60_000 });
   if (await next.isVisible()) await next.click();
 }
+
+/**
+ * Первый рассказ на странице семьи (/f/<токен>). #515: с флагом book_assembler (в e2e включены все флаги) рассказы
+ * в разделах без сквозных номеров («1. …» — только без флага), поэтому ищем по ссылке на страницу рассказа.
+ */
+export function firstStoryLink(page: Page) {
+  return page.locator('main a[href^="/chapter/"]').first();
+}

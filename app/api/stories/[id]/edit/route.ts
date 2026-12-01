@@ -26,7 +26,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (res.changed) await markEdited(id); // #149: поздний ответ на уточнение эту главу не пересоберёт
     if (res.changed && names) {
       const note = await names.apply(req);
-      if (note) Object.assign(res, { names: names.renames, message: `${res.message}. ${note}` });
+      if (note) Object.assign(res, { names: names.renames, namesNote: note, message: `${res.message}. ${note}` });
     }
     return ok(res, res.queued ? 202 : 200);
   } catch (e) {
