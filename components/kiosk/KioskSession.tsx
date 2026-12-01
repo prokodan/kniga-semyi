@@ -22,6 +22,8 @@ interface QuestionView {
   blockTitle: { ru: string; ko: string };
   ru: string;
   ko: string;
+  /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
+  koGist?: boolean;
 }
 
 type P = { progress?: InterviewProgressView };
@@ -422,6 +424,7 @@ export function KioskSession(props: KioskSessionProps) {
             <h1 className="font-serif text-kiosk leading-snug break-words lg:text-4xl lg:leading-snug">{current.prompt}</h1>
             {current.kind === "question" && (
               <p className="text-elder text-ink-soft" lang="ko">
+                {current.question.koGist && <span title="Перевод по смыслу">≈ </span>}
                 {current.question.ko}
               </p>
             )}

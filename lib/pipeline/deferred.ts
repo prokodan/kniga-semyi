@@ -27,7 +27,7 @@ export async function checkDeferred(
   try {
     res = await deps.ai.run(
       "completeness",
-      { questionText: question.ru, block: question.block, minimum: question.minimum, answer, followupsAsked: 0, maxFollowups: MAX_FOLLOWUPS },
+      { questionText: (qid === story.question_id && story.question_text?.trim()) || question.ru, block: question.block, minimum: question.minimum, answer, followupsAsked: 0, maxFollowups: MAX_FOLLOWUPS },
       { storyId: story.id, familyId: story.family_id, deadline: deps.deadline },
     );
   } catch (e) {

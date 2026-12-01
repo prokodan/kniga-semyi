@@ -61,7 +61,7 @@ const FOLLOWUPS: FollowUp[] = [
 ];
 const MAIN = "Көке на полуторке работал, зерно возил. Уезжал в пять утра. Там […] пел.";
 
-async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string[]; mixedOn?: boolean }) {
+async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string[]; mixedOn?: boolean; asked?: string }) {
   const repo = new MemoryPipelineRepo();
   repo.names.set("st-1", "Сәуле");
   repo.bookAssemblerOn = opts.on;
@@ -76,7 +76,7 @@ async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string
     },
   };
   const bank = { get: (id: string) => (id === "roots-03" ? { ru: "А каким был ваш папа? Что вы о нём помните?" } : undefined) } as never;
-  const patch = await edit({ story: story({ transcript: MAIN, followups: structuredClone(FOLLOWUPS) }), ai, repo, bank });
+  const patch = await edit({ story: story({ transcript: MAIN, followups: structuredClone(FOLLOWUPS), ...(opts.asked ? { question_text: opts.asked } : {}) }), ai, repo, bank });
   return { input: inputs[0]!, patch };
 }
 
@@ -96,6 +96,15 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
         expect(r.patch).toEqual({ text_ru: MODEL_OUT.text_ru, title: MODEL_OUT.title, quote: MODEL_OUT.quote, facts: MODEL_OUT.facts });
       }
     }
+  });
+
+  it("#485: edit v2 видит вопрос, который прозвучал (stories.question_text); без флага поле не читается — вход прежний", async () => {
+    const asked = "А каким был ваш папа, Ахмет-ага? Что вы о нём помните?";
+    const on = await runEdit({ on: true, asked });
+    expect(on.input.questionText).toBe(asked);
+    expect((await runEdit({ on: true })).input.questionText).toBe("А каким был ваш папа? Что вы о нём помните?");
+    const off = await runEdit({ on: false, packs: ["general", "koryo"], asked });
+    expect(sha256(JSON.stringify(off.input))).toBe("c620f6da55cd55fa95bd0d8c3a22201844a483da946eb2c93f068365491ddf6c");
   });
 
   it("флаг выключен + spoken_mixed: как #418 (только «[неразборчиво]» выпадает), вход тот же", async () => {

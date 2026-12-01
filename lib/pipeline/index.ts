@@ -7,6 +7,7 @@ import "server-only";
 // ИИ — только через роутер (@/lib/ai). Без Supabase — память процесса, общая с интервью-агентом.
 import { ai } from "@/lib/ai";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { getAiMode } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { loadTree } from "@/lib/tree";
@@ -38,7 +39,16 @@ function getRepo(): PipelineRepo {
     );
   }
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo();
-  g.__pipelineMemoryRepo ??= new MemoryPipelineRepo(g.__interviewMemoryRepo.stories);
+  if (!g.__pipelineMemoryRepo) {
+    const repo = new MemoryPipelineRepo(g.__interviewMemoryRepo.stories);
+    // Локально без базы запись не загружается в Storage (нет подписанной ссылки) — и расшифровка падала «аудио не найдено»,
+    // интервью голосом не шло дальше первого вопроса. С заглушкой ИИ файл не нужен (длительность — из истории): байт-заглушка.
+    if (getAiMode() === "mock") {
+      const load = repo.loadAudio.bind(repo);
+      repo.loadAudio = (url) => load(url).catch(() => ({ base64: "AA==", mimeType: "audio/webm", bytes: 1 }));
+    }
+    g.__pipelineMemoryRepo = repo;
+  }
   g.__pipelineMemoryRepo.sessions = g.__interviewMemoryRepo.sessions as never;
   return g.__pipelineMemoryRepo;
 }

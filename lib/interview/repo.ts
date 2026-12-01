@@ -11,7 +11,7 @@ import type { SpineState } from "./spine";
 import { isAlias } from "@/lib/entities/alias";
 
 export type StoryDraft = Pick<Story, "family_id" | "storyteller_id" | "session_id" | "question_id" | "block" | "transcript">;
-export type StoryPatch = Partial<Pick<Story, "question_id" | "block" | "followups" | "transcript" | "parent_story_id" | "status" | "deferred_followup" | "addition_pending">>;
+export type StoryPatch = Partial<Pick<Story, "question_id" | "block" | "followups" | "transcript" | "parent_story_id" | "status" | "deferred_followup" | "addition_pending" | "question_text">>;
 
 export interface InterviewRepo {
   createSession(s: { family_id: string; storyteller_id: string; mode: SessionMode; volunteer_id: string | null; state: SessionState }): Promise<Session>;
@@ -32,6 +32,8 @@ export interface InterviewRepo {
   nameHints?(storytellerId: string): Promise<string[]>;
   /** #99: прошлые ответы рассказчика (основной ответ + уточнения, по времени) — не спрашивать уже рассказанное */
   earlierAnswers?(storytellerId: string): Promise<string[]>;
+  /** #486: события из facts прошлых глав рассказчика («война», «депортация 1937») — «тема звучала» по смыслу без ИИ */
+  earlierEvents?(storytellerId: string): Promise<string[]>;
   /**
    * #140: уточнения, отложенные конвейером (stories.deferred_followup.status = "ask") по основным рассказам
    * рассказчика, от старых к новым. Нет колонки / ошибка — пусто (интервью идёт как до #140).
@@ -95,6 +97,14 @@ function asDeferred(s: Pick<Story, "id" | "question_id" | "deferred_followup" | 
 }
 
 /** Ответ истории одной строкой: расшифровка + ответы на уточнения. */
+/** #486: события из facts истории (с годом, если есть) — для «тема звучала» без ИИ. */
+function eventsOf(facts: Story["facts"] | null | undefined): string[] {
+  return (facts ?? [])
+    .filter((f) => f?.type === "event" && typeof f.value === "string" && f.value.trim())
+    .map((f) => (f.year ? `${f.value.trim()} ${f.year}` : f.value.trim()))
+    .slice(0, 20);
+}
+
 function storyAnswer(s: Pick<Story, "transcript" | "followups">): string {
   return [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].filter((p) => p.trim()).join(" ");
 }
@@ -253,6 +263,11 @@ export class MemoryInterviewRepo implements InterviewRepo {
       .slice(-EARLIER_STORIES)
       .map(storyAnswer)
       .filter(Boolean);
+  }
+  async earlierEvents(storytellerId: string) {
+    return [...this.stories.values()]
+      .filter((s) => s.storyteller_id === storytellerId && s.status !== "skipped" && !s.parent_story_id)
+      .flatMap((s) => eventsOf(s.facts));
   }
 }
 
@@ -443,6 +458,19 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .limit(EARLIER_STORIES);
     if (error) fail("прошлые ответы", error);
     return ((data ?? []) as Pick<Story, "transcript" | "followups">[]).reverse().map(storyAnswer).filter(Boolean);
+  }
+  async earlierEvents(storytellerId: string) {
+    const { data, error } = await this.db
+      .from("stories")
+      .select("facts")
+      .eq("storyteller_id", storytellerId)
+      .is("parent_story_id", null)
+      .neq("status", "skipped")
+      .not("facts", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(60);
+    if (error) fail("события прошлых глав", error);
+    return ((data ?? []) as Pick<Story, "facts">[]).flatMap((r) => eventsOf(r.facts));
   }
 }
 

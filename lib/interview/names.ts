@@ -180,6 +180,20 @@ export function soundUncertain(text: string, hints: string[]): UncertainName | n
   return null;
 }
 
+/**
+ * #432 (флаг book_assembler): мягкий переспрос — с предлогом, как сказал рассказчик («из-под Тамбова», а не «Тамбова»),
+ * и с разрешением поправить, без давления. Один раз (движок помнит, что уже переспрашивали — `confirmKey`).
+ */
+export const CONFIRM_TAIL = "Если не так — поправьте меня.";
+const PREP = /(?:^|[\s,(«"])(из-под|из-за|из|под|в|во|на|до|около|возле|у|с|со|за|к|ко|по|от|через)\s+$/iu;
+export function confirmText(answer: string, c: UncertainName): string {
+  const at = answer.indexOf(c.heard);
+  const prep = at > 0 ? answer.slice(Math.max(0, at - 12), at).match(PREP)?.[1]?.toLowerCase() : undefined;
+  return `Правильно ли я поняла: ${prep ? `${prep} ` : ""}${c.guess}? ${CONFIRM_TAIL}`;
+}
+/** Ключ «уже переспрашивали» — основа догадки без окончания: «Тамбова» и «Тамбов» — один переспрос на сессию. */
+export const confirmKey = (guess: string) => stem(guess.trim());
+
 const YES = /^(да|ага|угу|так|верно|правильно|точно|конечно|да-да)(?![а-яё])/i;
 const NO = /(^|[\s,.!])(нет|не\s+так|неправильно|не\s+то)(?![а-яё])/i;
 const STOP = new Set(["нет", "да", "так", "правильно", "верно", "это", "было", "там", "мы", "я", "вы", "не", "а", "в", "на", "и", "город", "село", "место", "называется", "назывался", "называлось"]);

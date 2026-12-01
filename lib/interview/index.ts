@@ -24,6 +24,19 @@ function getRepo(): InterviewRepo {
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo(); // переживает hot-reload в dev
   g.__interviewMemoryRepo.resume = true; // #413: как в базе — продолжаем открытую сессию
   g.__interviewMemoryRepo.packsResolver ??= memoryPacks;
+  // #488: локально без базы — стена «Корней» и демо-оплата как в базе: книга оплачена, если в памяти есть демо-заказ
+  // (MemoryDemoOrderStore из app/api/checkout/orders живёт в том же процессе). Без этого локально стены не было.
+  g.__interviewMemoryRepo.bookPaid = async (familyId) => {
+    const orders = (globalThis as { __demoOrderStore?: { latestPaid(id: string): Promise<unknown> } }).__demoOrderStore;
+    return Boolean(orders && (await orders.latestPaid(familyId)));
+  };
+  // локально без базы — пол и год рождения из карточки /start (как storytellers в базе), иначе «мужа или жену» мужчине
+  g.__interviewMemoryRepo.storytellerCard = async (storytellerId) => {
+    const store = getFamilyStore();
+    const st = store instanceof MemoryFamilyStore ? store.storytellers.get(storytellerId) : undefined;
+    if (!st) return null;
+    return { gender: st.gender === "f" || st.gender === "m" ? st.gender : null, birthYear: typeof st.birth_year === "number" ? st.birth_year : null };
+  };
   return g.__interviewMemoryRepo;
 }
 

@@ -22,6 +22,8 @@ interface QuestionView {
   blockTitle: { ru: string; ko: string };
   ru: string;
   ko: string;
+  /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
+  koGist?: boolean;
 }
 
 type P = { progress?: InterviewProgressView; storyId?: string | null };
@@ -540,13 +542,13 @@ export function RecordFlow(props: {
             Глава «Корни» записана
           </h2>
           <p className="text-elder text-ink">{paywall}</p>
-          <Link href={`/checkout/${token}`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+          <Link href={`/checkout/${token}?from=record`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
             Выбрать книгу
           </Link>
           <Link href={`/f/${token}`} className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink">
             Посмотреть главу «Корни»
           </Link>
-          <p className="text-sm text-muted">После выбора книги вернитесь к записи — продолжим с того же места.</p>
+          <p className="text-sm text-muted">После выбора книги нажмите «Продолжить запись» — продолжим с того же места.</p>
         </section>
       )}
 
@@ -564,7 +566,7 @@ export function RecordFlow(props: {
           {current.offer && current.kind === "question" && (
             <aside className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-label="Продолжить книгу">
               <p className="text-ink">{current.offer}</p>
-              <Link href={`/checkout/${token}`} className="flex min-h-12 items-center justify-center rounded-button border border-seal px-4 py-3 font-semibold text-seal">
+              <Link href={`/checkout/${token}?from=record`} className="flex min-h-12 items-center justify-center rounded-button border border-seal px-4 py-3 font-semibold text-seal">
                 Выбрать книгу
               </Link>
             </aside>
@@ -584,6 +586,7 @@ export function RecordFlow(props: {
             {/* #233: корейская строка — только у семей с пакетом корё-сарам (у остальных банк отдаёт ko пустым); #304 — и с корейским в книге */}
             {showKo && current.kind === "question" && current.question.ko && (
               <p className="text-ink-soft" lang="ko">
+                {current.question.koGist && <span title="Перевод по смыслу">≈ </span>}
                 {current.question.ko}
               </p>
             )}

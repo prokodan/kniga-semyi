@@ -65,11 +65,13 @@ describe("#446 eval интервью по костяку: тестовые ли�
     expect(walk.order.map((x) => x.id)).toEqual(["roots-01", "roots-06", "roots-02", "roots-03", "roots-04", "roots-kz-01", "roots-kz-02", "roots-05"]);
   });
 
-  it("окна: Людмила (1947, корё-сарам) — 1937 как память семьи; Николай (1951) — о войне не спрашиваем, пока тема не звучала", async () => {
+  it("окна: Людмила (1947, корё-сарам) — 1937 как память семьи; Николай (1951) — война звучала («с войны с осколком») → уточнение, а не вопрос заново (#486)", async () => {
     const l = await walkInterview({ persona: loadPersona("lyudmila"), ai: ai(), flag: true });
     expect(l.order.map((x) => x.id)).toEqual(expect.arrayContaining(["hardship-02", "hardship-03", "hardship-06"]));
     const n = await walkInterview({ persona: loadPersona("nikolai"), ai: ai(), flag: true });
-    expect(n.order.map((x) => x.id)).not.toContain("hardship-02");
+    expect(n.spine!.heard).toContain("war");
+    const war = n.order.find((x) => x.id === "hardship-02");
+    expect(war?.text).toBe("Вы рассказывали: «Отец с войны с осколком в ноге пришёл, хромал всю жизнь». Что ещё об этом рассказывали в семье? Можно не отвечать.");
     expect(n.order.map((x) => x.id)).toContain("hardship-06");
   }, 20_000);
 
