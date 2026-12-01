@@ -13,7 +13,6 @@ import {
   nameSlotAction,
   skippedWithoutChildren,
   spineFor,
-  topicHeardByKeywords,
   type HistoryTopic,
   type SpineItem,
   type SpineLevel,
@@ -22,6 +21,7 @@ import {
 } from "@/content/questions/spine";
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
+import { CONFIRM_TAIL } from "./names";
 import { BLOCK_ORDER, isClosed, type SessionState } from "./policy";
 
 // ---------------- Состояние ----------------
@@ -60,6 +60,13 @@ export interface SpineState {
   /** Ограничение бесплатной главы действует: сессия семьи (у киоска АКНЦ — нет) */
   paywall?: boolean;
   heard?: HeardTopic[];
+  /**
+   * #486: слова рассказчика, в которых тема прозвучала («Отец с войны с осколком в ноге пришёл») — вопрос темы не задаём
+   * заново, а уточняем: «Вы рассказывали: «…». Расскажите об этом подробнее». Нет — тема известна из facts / без цитаты.
+   */
+  heard_cue?: Partial<Record<HeardTopic, string>>;
+  /** #432: какие неуверенные имена / места уже переспросили в этой сессии («тамбов») — второй раз не спрашиваем */
+  unsure_asked?: string[];
   /** Формулировка текущего вопроса (её написал next_question) — чтобы продолженная сессия показала тот же текст */
   question_text?: string | null;
   /** Предложение продолжить книгу после must-пунктов «Корней» уже показано */
@@ -122,6 +129,11 @@ export interface Ask {
   /** Текст банка задавать нельзя (детей нет, а вопрос «о детях и внуках») — только в формулировке next_question */
   reword?: boolean;
   window?: WindowMode;
+  /**
+   * #486: тема вопроса уже прозвучала — не задаём его заново, а уточняем сказанное (cue — слова рассказчика, null — тема
+   * известна, а цитаты нет). Без ИИ — текст уточнения из recallText, с ИИ — пометка в note для next_question.
+   */
+  recall?: { topic: HeardTopic; cue: string | null };
 }
 
 function windowsFor(questionId: string, packs: readonly string[]) {
@@ -144,6 +156,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
   const notes: string[] = [];
   let reword = false;
   let window: WindowMode | undefined;
+  let recall: Ask["recall"];
 
   // Армия (Y6): только мужчине; женщине — только если сама заговорила об армии. И всем — только пока в «Юности» меньше
   // CHAPTER_ROOM историй (решение Данила 01.12, #484, docs/DECISIONS.md): заговорил сам — первым из желательных, но не сверх.
@@ -151,7 +164,11 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     const spoke = item.id === "Y6" && heard(spine, "army");
     if (spine.gender !== item.when.gender && !spoke) return null;
     if (answeredInBlock >= CHAPTER_ROOM) return null;
-    if (spoke) notes.push("рассказчик уже упоминал службу — спросите про случай или армейского друга");
+    if (spoke) {
+      const cue = spine.heard_cue?.army ?? null;
+      notes.push(`рассказчик уже упоминал службу${cue ? ` («${cue}»)` : ""} — не задавайте вопрос заново: спросите про случай или армейского друга`);
+      recall = { topic: "army", cue };
+    }
   }
 
   // Ветка «детей нет»
@@ -173,6 +190,12 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     window = mode;
     if (mode === "postwar_childhood") notes.push("детство после войны: спросите о послевоенном детстве семьи, а не о самой войне");
     if (mode === "family") notes.push(`память семьи: сам рассказчик этого не застал — спросите только, что рассказывали старшие («${w.familyAsk ?? "Что рассказывали старшие?"}»); отказ — без уточнений`);
+    // #486: тема уже прозвучала — вопрос заново не задаём, а уточняем сказанное
+    if (heard(spine, w.topic)) {
+      const cue = spine.heard_cue?.[w.topic] ?? null;
+      notes.push(`тема уже звучала в рассказе${cue ? `: «${cue}»` : ""} — не задавайте вопрос заново, попросите рассказать подробнее о том, что уже сказано`);
+      recall = { topic: w.topic, cue };
+    }
   }
 
   if (item?.gentle) notes.push(`бережно: в конце добавьте «${gentlePhrase(item.gentle)}»`);
@@ -184,6 +207,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     ...(item?.gentle ? { gentle: gentlePhrase(item.gentle) } : {}),
     ...(reword ? { reword } : {}),
     ...(window ? { window } : {}),
+    ...(recall ? { recall } : {}),
   };
 }
 
@@ -246,9 +270,93 @@ export function spineCandidates(
 
 // ---------------- Что звучало: темы, армия, дети, год рождения ----------------
 
-const ARMY = /(арми[июяей]|(?<![а-яё])служил[аи]?(?![а-яё])|на\s+службе|стройбат|демобилиз|дембел|призвали\s+(в|меня))/i;
+const ARMY = /((?<![а-яё])арми[июяей]|(?<![а-яё])служил[аи]?(?![а-яё])|на\s+службе|стройбат|демобилиз|дембел|призвали\s+(в|меня))/i;
 /** «По смыслу „Корней“»: переезд или потеря предков в тридцатые (окно asharshylyk) — эвристика без ИИ. */
 const ASHARSHYLYK = /(голод|ашаршылы|аштық|аштык|откочев|раскулач|тридцат(ые|ых|ом|ого)|\b193\d)/i;
+
+// #486: «тема звучала» — по смыслу, а не по трём ключевым словам. Словарь без ИИ: формы слов, обороты («с войны пришёл»,
+// «осколок в ноге», «в сорок третьем», «в вагонах везли»), казахские слова. Проверяем по предложениям: в предложении
+// про Афган / Чечню «воевал» — не Великая Отечественная. Ловит лишнее — вопрос всё равно бережный («что рассказывали»).
+const L = "(?<![\\p{L}])";
+const R = "(?![\\p{L}])";
+const re = (body: string) => new RegExp(body, "iu");
+export const TOPIC_LEXICON: Record<HeardTopic, RegExp> = {
+  war: re(
+    `${L}(войн(а|ы|у|е|ой|ах)${R}|воевал\\p{L}*|фронт\\p{L}*|фронтовик\\p{L}*|похоронк\\p{L}*|осколк\\p{L}*|осколок|контуз\\p{L}*|` +
+      `эвакуац\\p{L}*|эвакуир\\p{L}*|блокад\\p{L}*|трударм\\p{L}*|трудов(ая|ой|ую)\\s+арми\\p{L}*|в\\s+тылу|пропал\\p{L}*\\s+без\\s+вести|` +
+      `(день|до|после)\\s+победы|сорок\\s+(перв|втор|трет|четв[её]рт|пят)(ом|ого|ьем|ьего)${R}|194[1-5]${R}|` +
+      `қара\\s+қағаз|соғыс\\p{L}*|еңбек\\s+әскер\\p{L}*)`,
+  ),
+  deportation_1937: re(
+    `${L}(депортац\\p{L}*|переселени\\p{L}*|выселени\\p{L}*|выселил\\p{L}*|выслали|высылк\\p{L}*|в\\s+вагонах|товарняк\\p{L}*|` +
+      `телятник\\p{L}*|тридцать\\s+седьм\\p{L}*|1937${R}|спецпоселен\\p{L}*|с\\s+дальнего\\s+востока)`,
+  ),
+  asharshylyk: re(`${L}(ашаршылы\\p{L}*|аштық|аштык|голодомор\\p{L}*|голодн\\p{L}*\\s+год\\p{L}*|голод\\p{L}*\\s+тридцат\\p{L}*|откочевал\\p{L}*|раскулач\\p{L}*)`),
+  zheltoksan: re(`${L}(желтоқсан\\p{L}*|желтоксан\\p{L}*|декабрьск\\p{L}*\\s+событ\\p{L}*)`),
+  nineties: re(
+    `${L}(девяностые|девяностых|девяностом|в\\s+девяносто\\s+\\p{L}+(ом|ом\\s+году)${R}|199\\d${R}|перестройк\\p{L}*|развал\\p{L}*\\s+союза|союз\\s+развал\\p{L}*|` +
+      `по\\s+талонам|челнок\\p{L}*|челночи\\p{L}*|зарплат\\p{L}*\\s+не\\s+плат\\p{L}*)`,
+  ),
+  army: ARMY,
+};
+/** Предложение про другую войну (Афган, Чечня, «холодная война») — не Великая Отечественная. */
+const OTHER_WAR = /(афган|чечн|чечен|холодн\p{L}*\s+войн|войн\p{L}*\s+в\s+(корее|вьетнаме))/iu;
+const CUE_MAX = 140;
+
+/** Цитата для «Вы рассказывали: «…»» — предложение целиком, длинное — окно вокруг найденного, без висящих знаков. */
+export function cueOf(sentence: string, at: number): string {
+  let t = sentence.replace(/\s+/g, " ").trim();
+  if (t.length > CUE_MAX) {
+    const from = Math.max(0, at - 50);
+    let cut = t.slice(from, from + CUE_MAX);
+    if (from > 0) cut = `…${cut.slice(cut.indexOf(" ") + 1)}`;
+    if (from + CUE_MAX < t.length) cut = `${cut.slice(0, cut.lastIndexOf(" "))}…`;
+    t = cut;
+  }
+  return t.replace(/[«»"]/g, "").replace(/[\s,;:—-]+$/u, "").replace(/[.!?]+$/u, "");
+}
+
+/**
+ * #486: какие темы прозвучали в тексте и в каких словах. Ашаршылық по смыслу «Корней» (тридцатые, голод без слова
+ * «ашаршылық») — только в «Корнях» (`block = roots`), явные слова — в любой главе.
+ */
+export function topicCues(text: string, block?: LifeBlock | null): { topic: HeardTopic; cue: string }[] {
+  const out: { topic: HeardTopic; cue: string }[] = [];
+  const sentences = text.split(/(?<=[.!?…])\s+|\n+/u).filter((x) => x.trim());
+  for (const topic of Object.keys(TOPIC_LEXICON) as HeardTopic[]) {
+    for (const sentence of sentences) {
+      if (topic === "war" && OTHER_WAR.test(sentence)) continue;
+      const m = TOPIC_LEXICON[topic].exec(sentence) ?? (topic === "asharshylyk" && block === "roots" ? ASHARSHYLYK.exec(sentence) : null);
+      if (m) {
+        out.push({ topic, cue: cueOf(sentence, m.index) });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Отметить прозвучавшие темы (первая цитата темы остаётся). */
+export function markHeard(spine: SpineState, found: { topic: HeardTopic; cue: string | null }[]): void {
+  for (const f of found) {
+    if (!heard(spine, f.topic)) spine.heard = [...(spine.heard ?? []), f.topic];
+    if (f.cue && !spine.heard_cue?.[f.topic]) spine.heard_cue = { ...(spine.heard_cue ?? {}), [f.topic]: f.cue };
+  }
+}
+
+/**
+ * #486: темы из прошлого — рассказы и facts глав (события) до этой сессии, в т. ч. записанные без флага. По рассказам —
+ * с цитатой; по facts — без цитаты (это пересказ редактора, а не слова рассказчика).
+ */
+export function heardBefore(answers: readonly string[], events: readonly string[]): { topic: HeardTopic; cue: string | null }[] {
+  const out = new Map<HeardTopic, string | null>();
+  const take = (topic: HeardTopic, cue: string | null) => {
+    if (topic !== "army" && !out.has(topic)) out.set(topic, cue);
+  };
+  for (const a of answers) for (const f of topicCues(a)) take(f.topic, f.cue);
+  for (const e of events) for (const f of topicCues(e)) take(f.topic, null);
+  return [...out].map(([topic, cue]) => ({ topic, cue }));
+}
 
 const CHILDREN_NONE =
   /(дет(ей|ишек|ок)|реб[её]нк\p{L}*)\s+(у\s+(нас|меня)\s+)?(нет|не\s+было|не\s+случилось|бог\s+не\s+дал)|(нет|не\s+было)\s+(у\s+(нас|меня)\s+)?(детей|деток)|бездетн/iu;
@@ -295,12 +403,9 @@ export function parseYear(text: string): number | null {
 
 /** Учесть ответ: исторические темы, армия, дети, год рождения (из ответа на R1, если на /start не указан). */
 export function absorbAnswer(spine: SpineState, text: string, question: Pick<Question, "id" | "block">): void {
-  const add = (t: HeardTopic) => {
-    if (!heard(spine, t)) spine.heard = [...(spine.heard ?? []), t];
-  };
-  if (topicHeardByKeywords("war", text)) add("war");
-  if (ARMY.test(text)) add("army");
-  if (question.block === "roots" && ASHARSHYLYK.test(text)) add("asharshylyk");
+  // #486: темы по словарю смысла (а не по трём ключевым словам), с цитатой — чтобы уточнять, а не спрашивать заново.
+  // Ответ на вопрос самой темы — не «звучала раньше»: его вопрос уже закрыт.
+  markHeard(spine, topicCues(text, question.block));
   const base = baseQuestionId(question.id);
   const kids = childrenFrom(text, CHILDREN_QUESTIONS.includes(base));
   if (kids && (spine.children === undefined || kids === "none" || spine.children !== "none")) spine.children = kids;
@@ -415,11 +520,16 @@ const HOME = /(^|[^\p{L}])(апа(?:м|сы)?|көке(?:м)?|аппади|ом�
 const HOME_BASE: [RegExp, string][] = [[/^апа/i, "апа"], [/^көке/i, "көке"], [/^аппади/i, "аппади"], [/^омани/i, "омани"]];
 
 /** Домашнее обращение в ответе («Апам строгая была» → «апа») — для вопроса «Вы называли её апа, а как её звали по имени?». */
-export function detectHomeWord(text: string): string | null {
-  const m = text.match(HOME);
-  if (!m) return null;
-  return HOME_BASE.find(([r]) => r.test(m[2]!))?.[1] ?? null;
+export function detectHomeWord(text: string, who?: "mother" | "father"): string | null {
+  // Прогон интервью 02.12: в ответе о маме «Отец у нас, аппади… мама, омани» — брали первое слово, и вопрос звучал
+  // «Вы называли её аппади…». Обращение берём того, о ком пункт: мама — апа / омани, папа — көке / аппади.
+  for (const m of text.matchAll(new RegExp(HOME.source, "giu"))) {
+    const word = HOME_BASE.find(([r]) => r.test(m[2]!))?.[1] ?? null;
+    if (word && (!who || HOME_OF[word] === who)) return word;
+  }
+  return null;
 }
+const HOME_OF: Record<string, "mother" | "father"> = { апа: "mother", омани: "mother", көке: "father", аппади: "father" };
 
 /**
  * Имя из ответа без ИИ (запасной путь: модель не вернула слоты). `explicit` — это ответ на наш вопрос об имени: берём первое
@@ -493,7 +603,7 @@ export function nameStep(item: SpineItem | null, spine: SpineState, confirmed: r
   if (action === "weave") return null;
   if (action === "confirm") {
     if (!v || (spine.name_confirmed ?? []).includes(item.id)) return null;
-    return { kind: "confirm", item: item.id, slot, text: `Правильно ли я поняла: ${v.value}?`, value: v.value };
+    return { kind: "confirm", item: item.id, slot, text: `Правильно ли я поняла: ${v.value}? ${CONFIRM_TAIL}`, value: v.value };
   }
   if ((spine.name_asked ?? []).includes(item.id)) return null;
   const word = home && !/^(мама|папа)$/i.test(home) ? home : null;
@@ -542,11 +652,42 @@ export function followupNote(ask: Ask | null, questionId: string, spine: SpineSt
 
 // ---------------- Формулировка вопроса ----------------
 
+/** #486: формулировка ссылается на уже сказанное («Вы рассказывали…», «вы упоминали…»). */
+const RECALLS = /(рассказыв|упомина|говорил|вспомина|вы\s+уже|как\s+вы\s+сказ)/i;
 const HAS_PERMISSION = /можно\s+(не\s+отвечать|пропустить)|если\s+не\s+хочется|только\s+то,\s+чем\s+хочется/i;
 
-/** Текст вопроса без ИИ: вопрос банка + бережная фраза пункта (если её ещё нет в тексте). */
+/** #486: о чём тема — для уточнения без цитаты («Вы уже вспоминали о войне»). */
+const TOPIC_ABOUT: Record<HeardTopic, string> = {
+  war: "о войне",
+  asharshylyk: "о голоде тридцатых",
+  deportation_1937: "о переселении тридцать седьмого года",
+  zheltoksan: "о Желтоқсане",
+  nineties: "о девяностых",
+  army: "о службе в армии",
+};
+
+/**
+ * #486: тема уже прозвучала — уточнение вместо вопроса заново, без ИИ: «Вы рассказывали: «Отец с войны с осколком в ноге
+ * пришёл». Что ещё об этом рассказывали в семье?». Хвост — по окну: застал сам / память семьи / детство после войны.
+ */
+export function recallText(ask: Ask): string | null {
+  if (!ask.recall) return null;
+  const { topic, cue } = ask.recall;
+  const head = cue ? `Вы рассказывали: «${cue}».` : `Вы уже вспоминали ${TOPIC_ABOUT[topic]}.`;
+  const tail =
+    topic === "army"
+      ? "Расскажите о службе подробнее — что запомнилось?"
+      : ask.window === "family"
+        ? "Что ещё об этом рассказывали в семье?"
+        : ask.window === "postwar_childhood"
+          ? "Расскажите об этом подробнее — каким было ваше детство в те годы?"
+          : "Расскажите об этом подробнее — что вы сами помните о тех годах?";
+  return `${head} ${tail}`;
+}
+
+/** Текст вопроса без ИИ: вопрос банка (или уточнение уже прозвучавшей темы, #486) + бережная фраза пункта. */
 export function bankText(ask: Ask): string {
-  const q = ask.question.ru.trim();
+  const q = recallText(ask) ?? ask.question.ru.trim();
   return ask.gentle && !HAS_PERMISSION.test(q) ? `${q} ${ask.gentle}` : q;
 }
 
@@ -558,6 +699,8 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
   const t = (modelText ?? "").replace(/\s+/g, " ").trim();
   const bad = t.length < 12 || t.length > 260 || !t.includes("?") || (t.match(/\?/g) ?? []).length > 2 || /[{}[\]]|questionId|bridge/.test(t);
   if (bad) return ask.reword ? null : bankText(ask);
+  // #486: тема уже прозвучала, а модель спросила о ней заново, без отсылки к сказанному — уточнение без ИИ
+  if (ask.recall && !RECALLS.test(t)) return bankText(ask);
   return ask.gentle && !HAS_PERMISSION.test(t) ? `${t} ${ask.gentle}` : t;
 }
 

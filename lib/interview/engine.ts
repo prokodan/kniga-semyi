@@ -34,7 +34,7 @@ import {
   wordCount,
   type SessionState,
 } from "./policy";
-import { applyName, findUncertain, isCommonWord, resolveName, soundUncertain } from "./names";
+import { applyName, confirmKey, confirmText, findUncertain, isCommonWord, resolveName, soundUncertain } from "./names";
 import {
   FREE_BLOCK,
   PAYWALL,
@@ -50,8 +50,10 @@ import {
   detectName,
   followupNote,
   freeMustDone,
+  heardBefore,
   isRecipe,
   knownFacts,
+  markHeard,
   nameStep,
   nextSpineInput,
   noFollowups,
@@ -87,6 +89,11 @@ export interface QuestionView {
   blockTitle: { ru: string; ko: string };
   ru: string;
   ko: string;
+  /**
+   * #485: вопрос звучит формулировкой (имя вплетено, уточнение вместо вопроса заново), а `ko` — перевод вопроса банка:
+   * экран показывает его как перевод по смыслу («≈ …»). Нет — `ru` и есть вопрос банка.
+   */
+  koGist?: true;
 }
 
 export interface Progress {
@@ -294,6 +301,14 @@ export function createInterview(deps: InterviewDeps) {
     const own = packs?.length ? packs : await safe("пакеты", repo.culturePacks ? () => repo.culturePacks!(input.familyId) : undefined);
     const card = await safe("карточка", repo.storytellerCard ? () => repo.storytellerCard!(input.storytellerId) : undefined);
     const last = await safe("прошлая сессия", repo.lastSpine ? () => repo.lastSpine!(input.storytellerId) : undefined);
+    // #486: темы, прозвучавшие в прошлых рассказах и facts глав (и до флага) — вопрос темы станет уточнением
+    const answers = await safe("прошлые ответы", repo.earlierAnswers ? () => repo.earlierAnswers!(input.storytellerId) : undefined);
+    const events = await safe("события глав", repo.earlierEvents ? () => repo.earlierEvents!(input.storytellerId) : undefined);
+    const told: SpineState = {
+      ...(last?.heard ? { heard: last.heard } : {}),
+      ...(last?.heard_cue ? { heard_cue: last.heard_cue } : {}),
+    };
+    markHeard(told, heardBefore(answers ?? [], events ?? []));
     return {
       packs: normalizePacks(own?.length ? own : DEFAULT_CULTURE_PACKS),
       gender: card?.gender ?? last?.gender ?? null,
@@ -302,7 +317,9 @@ export function createInterview(deps: InterviewDeps) {
       ...(last?.slots ? { slots: last.slots } : {}),
       ...(last?.name_asked ? { name_asked: last.name_asked } : {}),
       ...(last?.name_confirmed ? { name_confirmed: last.name_confirmed } : {}),
-      ...(last?.heard ? { heard: last.heard } : {}),
+      ...(told.heard?.length ? { heard: told.heard } : {}),
+      ...(told.heard_cue ? { heard_cue: told.heard_cue } : {}),
+      ...(last?.unsure_asked ? { unsure_asked: last.unsure_asked } : {}),
       ...(last?.offer_shown ? { offer_shown: true } : {}),
     };
   }
@@ -389,8 +406,27 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     }
   }
 
+  /**
+   * #485: формулировка, которая прозвучала (по костяку — её написал next_question или уточнение #486), — к основному
+   * рассказу; null — снять (рассказ ушёл в другой раздел). Только у сессии по костяку. Отдельной записью: до migrate
+   * колонки нет — ответ не теряется, глава берёт вопрос банка, как раньше.
+   */
+  async function keepAsked(storyId: string, state: SessionState, text: string | null = spineOf(state)?.spine.question_text?.trim() || null) {
+    if (!state.spine) return;
+    try {
+      await repo.updateStory(storyId, { question_text: text });
+    } catch (e) {
+      console.warn("[interview] формулировка вопроса:", (e as Error).message);
+    }
+  }
+
   /** `text` — формулировка вопроса по костяку (#446): её написал next_question; нет — текст банка. */
-  const view = (q: Question, text?: string | null): QuestionView => ({ id: q.id, block: q.block, blockTitle: bank.blockTitle(q.block), ru: text?.trim() || q.ru, ko: q.ko });
+  const view = (q: Question, text?: string | null): QuestionView => {
+    const ru = text?.trim() || q.ru;
+    // текст банка (+ бережная фраза пункта) — перевод точный; иначе корейская строка — смысл вопроса банка (#485)
+    const exact = ru.startsWith(q.ru.trim());
+    return { id: q.id, block: q.block, blockTitle: bank.blockTitle(q.block), ru, ko: q.ko, ...(exact || !q.ko ? {} : { koGist: true as const }) };
+  };
 
   // ── #446: интервью по костяку (только у сессии со state.spine — флаг book_assembler на её старте) ──
 
@@ -759,7 +795,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     const home = slotId(item.id, "home_name");
     const nameSlot = slotId(item.id, "name");
     if (!slots[home] && item.slots.some((x) => x.key === "home_name")) {
-      const word = detectHomeWord(answer);
+      const word = detectHomeWord(answer, item.id === "R3" ? "mother" : item.id === "R4" ? "father" : undefined);
       if (word) slots[home] = { value: word, sure: true };
     }
     if (!slots[nameSlot]) {
@@ -771,6 +807,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   }
 
   const isPersonItem = (id: string | undefined) => id === "R3" || id === "R4" || id === "L1";
+
+  /** #432: это имя / место уже переспрашивали в сессии — второй раз не спрашиваем (без давления). */
+  const unsureAsked = (spine: SpineState, guess: string) => (spine.unsure_asked ?? []).includes(confirmKey(guess));
 
   /** #432: переспрос модели годится — «как записано» есть в ответе, догадка другая, это одно-два слова, а не обычное слово. */
   function unsureOk(u: { heard: string; guess: string }, answer: string): boolean {
@@ -896,10 +935,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         if (decision.kind !== "offtopic") {
           // #432: модель считает имя или место записанным с ошибкой («из-под Томбора») — один переспрос на историю
           const unsure = res.unsure;
-          if (unsure && !state.emotional_pause && !(state.name_checked ?? []).includes(main.id) && unsureOk(unsure, answer)) {
+          if (unsure && !state.emotional_pause && !(state.name_checked ?? []).includes(main.id) && unsureOk(unsure, answer) && !unsureAsked(sp.spine, unsure.guess)) {
             state.name_check = { storyId: main.id, heard: unsure.heard, guess: unsure.guess };
             state.name_checked = addUnique(state.name_checked, main.id);
-            return askNow(`Правильно ли я поняла: ${unsure.guess}?`, { counts: false });
+            sp.spine.unsure_asked = addUnique(sp.spine.unsure_asked, confirmKey(unsure.guess));
+            return askNow(confirmText(answer, unsure), { counts: false });
           }
           // Правило имён: только «апа / көке» или ничего — один явный вопрос; неуверенное — один переспрос
           const step = noFollowups(question.id, sp.spine) ? null : nameStep(ask?.item ?? null, sp.spine, await confirmedNames(storytellerId));
@@ -958,6 +998,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (decision.kind === "offtopic") {
         // Рассказ не теряем: он уходит в свой блок и не считается ответом на текущий вопрос.
         await repo.updateStory(main.id, { block: decision.block, question_id: null });
+        await keepAsked(main.id, state, null);
         state.offtopic_blocks = addUnique(state.offtopic_blocks, decision.block);
         state.current_story_id = null;
         if (decision.returnText) {
@@ -1007,6 +1048,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     } else {
       const patch = { question_id: rec.question_id ?? question.id, block: rec.block ?? question.block, parent_story_id: null };
       await repo.updateStory(rec.id, patch);
+      if (patch.question_id === question.id) await keepAsked(rec.id, state);
       // #140: полноту проверит конвейер, когда будет расшифровка. Отдельной записью: колонки может ещё не быть
       // (до migrate) — тогда всё как в #107, без уточнения.
       try {
@@ -1245,6 +1287,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         await repo.updateStory(incoming.id, patch);
         main = { ...incoming, ...patch };
         state.followups_asked = 0;
+        if (patch.question_id === question.id) await keepAsked(incoming.id, state);
       } else {
         main = await repo.createStory({
           family_id: session.family_id,
@@ -1255,6 +1298,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           transcript: text.trim(),
         });
         state.followups_asked = 0;
+        await keepAsked(main.id, state);
       }
       state.current_story_id = main.id;
       state.pending_followup = null;
@@ -1281,10 +1325,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         const hints = await repo.nameHints(session.storyteller_id);
         // #432 / #446: по костяку — ещё и по звучанию («из-под Томбора» ≈ Тамбов), с местами общих реалий (#418)
         const hit = findUncertain(text, hints) ?? (sp ? soundUncertain(text, [...hints, ...GENERAL_MIXED_ASR]) : null);
-        if (hit) {
+        // #432: по костяку — мягко («из-под Тамбова? Если не так — поправьте меня») и одно слово один раз за сессию
+        if (hit && !(sp && unsureAsked(sp.spine, hit.guess))) {
           state.name_check = { storyId: main.id, ...hit };
           state.name_checked = addUnique(state.name_checked, main.id);
-          state.pending_followup = `Правильно ли я поняла: ${hit.guess}?`;
+          if (sp) sp.spine.unsure_asked = addUnique(sp.spine.unsure_asked, confirmKey(hit.guess));
+          state.pending_followup = sp ? confirmText(text, hit) : `Правильно ли я поняла: ${hit.guess}?`;
           state.emotional_pause = false;
           markFollowup(state);
           await repo.saveState(sessionId, state);

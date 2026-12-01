@@ -11,8 +11,17 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
 
 // /checkout/<token> — выбор «цифра / печать» по ценам финмодели и допов → «оплачено (демо)».
-export default async function CheckoutPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function CheckoutPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
   const { token } = await params;
+  // #488: оплату начали из интервью (стена после «Корней», флаг book_assembler) — после оплаты сразу назад к записи
+  const fromRecord = (await searchParams).from === "record";
+  const recordHref = fromRecord ? `/record/${token}` : undefined;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
 
@@ -37,16 +46,28 @@ export default async function CheckoutPage({ params }: { params: Promise<{ token
           <p className="font-serif text-xl">
             Оплачено (демо) ✓ · {paidPlan?.fullTitle ?? "книга"} · {formatKzt(paid.amount_kzt)}
           </p>
+          {recordHref && (
+            <Link
+              href={recordHref}
+              className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper"
+            >
+              Продолжить запись
+            </Link>
+          )}
           <Link
             href={`/extras/${token}`}
-            className="button flex items-center justify-center rounded-button bg-jade px-6 py-3 font-semibold text-paper"
+            className={
+              recordHref
+                ? "flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink"
+                : "button flex items-center justify-center rounded-button bg-jade px-6 py-3 font-semibold text-paper"
+            }
           >
             К допам →
           </Link>
         </section>
       )}
 
-      <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} />
+      <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref } : {})} />
 
       <p className="border-t border-line pt-5 text-sm text-muted">
         Для Алматинского корейского национального центра: {formatKzt(B2B_KZT_PER_STORY)} за записанную историю старейшины.

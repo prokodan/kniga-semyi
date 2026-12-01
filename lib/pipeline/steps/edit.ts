@@ -44,7 +44,9 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   // модели правим без ИИ словами рассказчика (родство, время, «[неразборчиво]», вопрос в тексте). Флаг выключен —
   // ветка ниже не меняется: вход, prompts/edit.md и ключ ai_cache как до #426 (тест edit-v2.test.ts).
   if (repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false))) {
-    const input = editInputV2(base, deduped.parts, followups);
+    // #485: вопрос, который реально прозвучал (формулировка интервью по костяку); нет — вопрос банка, как раньше
+    const asked = story.question_text?.trim();
+    const input = editInputV2(asked ? { ...base, questionText: asked } : base, deduped.parts, followups);
     const raw = await ai.run("edit", input, { storyId: story.id, familyId: story.family_id, deadline });
     const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
     const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people });

@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
@@ -12,11 +13,14 @@ export function CheckoutForm({
   plans,
   extras,
   soon = [],
+  recordHref,
 }: {
   token: string;
   plans: Plan[];
   extras: ExtraOption[];
   soon?: SoonExtra[];
+  /** #488: оплату начали из интервью — после оплаты кнопка «Продолжить запись» (по жесту: iPhone озвучит вопрос) */
+  recordHref?: string;
 }) {
   const router = useRouter();
   const [planId, setPlanId] = useState(plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""));
@@ -24,7 +28,13 @@ export function CheckoutForm({
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paidNow, setPaidNow] = useState(false);
   const sending = useRef(false);
+  const paidRef = useRef<HTMLElement>(null);
+  // форма сменилась коротким блоком — показать его (кнопка «Оплатить» была внизу длинной страницы)
+  useEffect(() => {
+    if (paidNow) paidRef.current?.scrollIntoView({ block: "center" });
+  }, [paidNow]);
 
   const plan = plans.find((p) => p.id === planId);
   const total = (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
@@ -42,12 +52,37 @@ export function CheckoutForm({
       });
       const data = (await res.json().catch(() => ({}))) as { orderId?: string; message?: string };
       if (!res.ok || !data.orderId) throw new Error(data.message ?? "Не получилось оформить. Попробуйте ещё раз.");
+      if (recordHref) {
+        setPaidNow(true);
+        setBusy(false);
+        return;
+      }
       router.push(`/extras/${token}?paid=1`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не получилось оформить. Попробуйте ещё раз.");
       sending.current = false;
       setBusy(false);
     }
+  }
+
+  if (paidNow && recordHref) {
+    return (
+      <section ref={paidRef} className="flex flex-col gap-3 rounded-card border border-jade/40 bg-paper p-5" aria-labelledby="paid-title" role="status">
+        <h2 id="paid-title" className="font-serif text-2xl">
+          Спасибо! Книга заказана (демо) ✓
+        </h2>
+        <p className="text-ink-soft">Продолжим разговор с того места, где остановились.</p>
+        <Link
+          href={recordHref}
+          className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper"
+        >
+          Продолжить запись
+        </Link>
+        <Link href={`/extras/${token}?paid=1`} className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink">
+          К допам →
+        </Link>
+      </section>
+    );
   }
 
   return (

@@ -11,7 +11,7 @@ import { MemoryStore } from "@/lib/ai/store";
 import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { bankForPacks, getQuestionBank } from "./bank";
 import { createInterview, type AnswerResult } from "./engine";
-import { soundUncertain } from "./names";
+import { confirmText, soundUncertain } from "./names";
 import type { SessionState } from "./policy";
 import { MemoryInterviewRepo } from "./repo";
 import {
@@ -26,7 +26,9 @@ import {
   parseYear,
   primaryItem,
   questionText,
+  recallText,
   spineCandidates,
+  topicCues,
   spineGaps,
   type SpineState,
 } from "./spine";
@@ -364,7 +366,7 @@ describe("#446 слоты и правило имён", () => {
     await t.answer(s.sessionId, LONG);
     await t.answer(s.sessionId, LONG);
     let r = await t.answer(s.sessionId, `Маму звали Кулаш, она дояркой работала. ${LONG}`);
-    expect(r).toMatchObject({ type: "followup", text: "Правильно ли я поняла: Кулаш?" });
+    expect(r).toMatchObject({ type: "followup", text: "Правильно ли я поняла: Кулаш? Если не так — поправьте меня." });
     r = await t.answer(s.sessionId, "Нет, Күләш.");
     expect(r.type).not.toBe("followup");
     const st = await t.state(s.sessionId);
@@ -394,6 +396,10 @@ describe("#446 слоты и правило имён", () => {
     expect(spine.slots!["R1.place"]!.value).toBe("Үштөбе");
     expect(detectHomeWord("Апам строгая была")).toBe("апа");
     expect(detectHomeWord("Аппади всегда на чеках")).toBe("аппади");
+    // прогон 02.12: в ответе о маме упомянут и папа — берём обращение того, о ком пункт
+    expect(detectHomeWord("Отец у нас, аппади, работал в колхозе. Мама, омани, делала кукси.", "mother")).toBe("омани");
+    expect(detectHomeWord("Отец у нас, аппади, работал в колхозе. Мама, омани, делала кукси.", "father")).toBe("аппади");
+    expect(detectHomeWord("Көке на полуторке работал.", "mother")).toBeNull();
     expect(detectHomeWord("Мать у меня серьёзная была")).toBeNull();
     expect(detectName("Ахмет Жақсыбекұлы.", true)).toBe("Ахмет Жақсыбекұлы");
     expect(detectName("Летом шестьдесят девятого, я на четвёртом курсе была.", true)).toBeNull();
@@ -430,7 +436,7 @@ describe("#446 слоты и правило имён", () => {
     const t = setup({ packs: GENERAL, gender: "m", birthYear: 1951 });
     const s = await t.start();
     const r = await t.answer(s.sessionId, `Дед с бабкой из-под Томбора, переселенцы, ещё до революции приехали за землёй. ${LONG}`);
-    expect(r).toMatchObject({ type: "followup", text: "Правильно ли я поняла: Тамбова?" });
+    expect(r).toMatchObject({ type: "followup", text: "Правильно ли я поняла: из-под Тамбова? Если не так — поправьте меня." });
     await t.answer(s.sessionId, "Да, из-под Тамбова.");
     expect([...t.repo.stories.values()][0]!.transcript).toContain("из-под Тамбова");
   });
@@ -445,7 +451,7 @@ describe("#446 слоты и правило имён", () => {
     });
     const s = await t.start();
     let r = await t.answer(s.sessionId, `Родился я в Покрофке, на Алтае. ${LONG}`);
-    expect(r).toMatchObject({ type: "followup", text: "Правильно ли я поняла: Покровке?" });
+    expect(r).toMatchObject({ type: "followup", text: "Правильно ли я поняла: в Покровке? Если не так — поправьте меня." });
     r = await t.answer(s.sessionId, "Да.");
     expect(r.type).not.toBe("followup");
     expect([...t.repo.stories.values()][0]!.transcript).toContain("в Покровке");
@@ -662,5 +668,115 @@ describe("#446 костяк между сессиями", () => {
     const r = spineCandidates(bank, state, { packs: GENERAL, spine: state.spine! });
     expect(r.asks.map((a) => a.question.id)).toEqual(["roots-01", "roots-06", "roots-02", "roots-03", "roots-04"]);
     expect(JSON.stringify(state)).toBe(snapshot);
+  });
+});
+
+describe("#486 «тема звучала» по смыслу — уточняем, а не спрашиваем заново", () => {
+  it("словарь смысла: «с войны с осколком», «на войне», трудармия, 1937, девяностые; Афган и «в сорок пять лет» — нет", () => {
+    const topics = (t: string, b?: "roots" | "work") => topicCues(t, b).map((x) => x.topic);
+    expect(topicCues("Отец с войны с осколком в ноге пришёл, хромал всю жизнь. Трактор знал как свои пять пальцев.")).toEqual([
+      { topic: "war", cue: "Отец с войны с осколком в ноге пришёл, хромал всю жизнь" },
+    ]);
+    expect(topics("Аппади в трудармии был, на шахте.")).toEqual(["war"]);
+    expect(topics("Дед в тылу работал, в кузнице.")).toEqual(["war"]);
+    expect(topics("Брат в Афгане воевал, вернулся седой.")).toEqual([]);
+    expect(topics("В сорок пять лет я стала бабушкой.")).toEqual([]);
+    expect(topics("Нас в тридцать седьмом в вагонах с Дальнего Востока привезли.")).toEqual(["deportation_1937"]);
+    expect(topics("В девяносто первом шахту закрыли.")).toEqual(["nineties"]);
+    expect(topics("Мне девяносто лет скоро.")).toEqual([]);
+    // ашаршылық: «тридцатые» — только в «Корнях», явное слово — в любой главе
+    expect(topics("Әже с Балқаша приехала, в тридцатые ещё.", "roots")).toEqual(["asharshylyk"]);
+    expect(topics("В тридцатые тут завод строили.", "work")).toEqual([]);
+    expect(topics("Ашаршылық кезінде көп адам қырылды.", "work")).toEqual(["asharshylyk"]);
+  });
+
+  it("война звучала → hardship-02 — уточнение с цитатой (без ИИ), пометка для модели; модель спросила заново — берём уточнение", () => {
+    const bank = bankForPacks(GENERAL, "ru", { bookAssembler: true });
+    const spine: SpineState = { birth_year: 1951 };
+    absorbAnswer(spine, "Отец с войны с осколком в ноге пришёл, хромал всю жизнь.", { id: "roots-03", block: "roots" });
+    const ask = askable(bank.get("hardship-02")!, { packs: GENERAL, spine })!;
+    expect(ask.window).toBe("family");
+    expect(ask.recall).toEqual({ topic: "war", cue: "Отец с войны с осколком в ноге пришёл, хромал всю жизнь" });
+    expect(ask.note).toContain("не задавайте вопрос заново");
+    expect(recallText(ask)).toBe("Вы рассказывали: «Отец с войны с осколком в ноге пришёл, хромал всю жизнь». Что ещё об этом рассказывали в семье?");
+    expect(questionText(ask, "Как жила ваша семья в войну или сразу после неё?")).toContain("Вы рассказывали: «Отец с войны");
+    const model = "Вы упоминали, что отец вернулся с войны с осколком. Что рассказывали о тех годах в семье?";
+    expect(questionText(ask, model)).toBe(`${model} ${ask.gentle}`);
+    // застал сам — тот же принцип, другой хвост; без цитаты (тема из facts) — «Вы уже вспоминали о войне»
+    const own = askable(bank.get("hardship-02")!, { packs: GENERAL, spine: { birth_year: 1935, heard: ["war"] } })!;
+    expect(recallText(own)).toBe("Вы уже вспоминали о войне. Расскажите об этом подробнее — что вы сами помните о тех годах?");
+  });
+
+  it("новая сессия знает темы прошлых рассказов и facts глав (и записанных без флага)", async () => {
+    const t = setup({ packs: GENERAL, gender: "m", birthYear: 1951 });
+    const told = await t.repo.createStory({ family_id: "fam", storyteller_id: "st", session_id: "old", question_id: "roots-03", block: "roots", transcript: "Отец с войны с осколком в ноге пришёл." });
+    void told;
+    const s = await t.start();
+    const st = await t.state(s.sessionId);
+    expect(st.spine!.heard).toContain("war");
+    expect(st.spine!.heard_cue!.war).toBe("Отец с войны с осколком в ноге пришёл");
+
+    const f = setup({ packs: KORYO, gender: "f", birthYear: 1950 });
+    const old = await f.repo.createStory({ family_id: "fam", storyteller_id: "st", session_id: "old", question_id: "roots-04", block: "roots", transcript: "Жили бедно." });
+    await f.repo.updateStory(old.id, { status: "ready" });
+    f.repo.stories.get(old.id)!.facts = [{ type: "event", value: "Депортация корейцев с Дальнего Востока", year: 1937 }];
+    const s2 = await f.start();
+    const st2 = await f.state(s2.sessionId);
+    expect(st2.spine!.heard).toContain("deportation_1937");
+    expect(st2.spine!.heard_cue?.deportation_1937).toBeUndefined();
+  });
+});
+
+describe("#432 мягкий переспрос места — один раз за сессию", () => {
+  it("с предлогом, как сказал рассказчик, и с разрешением поправить", () => {
+    expect(confirmText("Они из-под Томбора, переселенцы.", { heard: "Томбора", guess: "Тамбова" })).toBe("Правильно ли я поняла: из-под Тамбова? Если не так — поправьте меня.");
+    expect(confirmText("Томбор — так называли.", { heard: "Томбор", guess: "Тамбов" })).toBe("Правильно ли я поняла: Тамбов? Если не так — поправьте меня.");
+  });
+
+  it("то же место в следующем рассказе не переспрашиваем; «не помню» — без нажима, разговор идёт дальше", async () => {
+    const t = setup({ packs: GENERAL, gender: "m", birthYear: 1951 });
+    const s = await t.start();
+    let r = await t.answer(s.sessionId, `Дед с бабкой из-под Томбора, переселенцы. ${LONG}`);
+    expect(r).toMatchObject({ type: "followup", text: "Правильно ли я поняла: из-под Тамбова? Если не так — поправьте меня." });
+    r = await t.answer(s.sessionId, "Не помню уже точно.");
+    expect(r.type === "followup" && /Правильно ли/.test(r.text)).toBe(false);
+    for (let i = 0; r.type === "followup" && i < 5; i++) r = await t.answer(s.sessionId, LONG);
+    r = await t.answer(s.sessionId, `Мать тоже из-под Томбора была. ${LONG}`);
+    expect(r.type === "followup" && /Правильно ли/.test(r.text)).toBe(false);
+    expect((await t.state(s.sessionId)).spine!.unsure_asked).toEqual(["тамбов"]);
+  });
+});
+
+describe("#485 формулировка вопроса хранится с историей", () => {
+  it("основной рассказ получает question_text = то, что прозвучало; без флага поля нет", async () => {
+    const t = setup({ packs: KORYO });
+    const s = await t.start();
+    await t.answer(s.sessionId, LONG);
+    const story = [...t.repo.stories.values()][0]!;
+    expect(story.question_text).toBe(s.question.ru);
+
+    const off = setup({ packs: KORYO, flag: false });
+    const s0 = await off.start();
+    await off.answer(s0.sessionId, LONG);
+    expect([...off.repo.stories.values()][0]!.question_text).toBeUndefined();
+  });
+
+  it("формулировка модели: на экране и в истории она, корейская строка — перевод банка по смыслу (koGist)", async () => {
+    const text = "А как звали вашего первого учителя, Анна Петровна вас учила?";
+    const t = setup({
+      packs: KORYO,
+      override: { next_question: (i) => ({ questionId: i.candidateQuestions[0]!.id, bridge: "", alreadyAnswered: [], text }) },
+    });
+    const s = await t.start();
+    expect(s.question.koGist).toBeUndefined();
+    let r = await t.answer(s.sessionId, LONG);
+    for (let i = 0; r.type === "followup" && i < 5; i++) r = await t.answer(s.sessionId, LONG);
+    const q = nextOf(r)!;
+    expect(q.ru).toBe(text);
+    expect(q.ko).toBeTruthy();
+    expect(q.koGist).toBe(true);
+    r = await t.answer(s.sessionId, LONG);
+    const second = [...t.repo.stories.values()].find((x) => x.question_id === q.id)!;
+    expect(second.question_text).toBe(text);
   });
 });

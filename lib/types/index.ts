@@ -175,6 +175,11 @@ export interface Story {
   step_started_at?: IsoDateTime | null;
   /** #320: ответ на уточнение дописан в followups, а в тексте главы его ещё нет (снимает пересборка с edit). Нет до миграции — false. */
   addition_pending?: boolean;
+  /**
+   * #485 (флаг book_assembler): формулировка вопроса, которая прозвучала в интервью (с вплетённым именем, уточнение
+   * вместо вопроса заново). Нет в старых строках / до миграции / без флага — null: вопрос банка по question_id.
+   */
+  question_text?: string | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
 }

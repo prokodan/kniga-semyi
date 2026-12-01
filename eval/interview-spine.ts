@@ -51,7 +51,7 @@ const stems = (t: string) => new Set((t.toLowerCase().replace(/ё/g, "е").match
 
 /** Что личность отвечает на уточнение: строка сценария с похожим вопросом, иначе «Общие уточнения», иначе короткий отказ помнить. */
 export function scriptedReply(persona: Persona, entry: ScriptedAnswer | undefined, followup: string, used: Set<string>): string {
-  const sure = followup.match(/^Правильно ли я поняла:\s*(.+?)\?$/);
+  const sure = followup.match(/^Правильно ли я поняла:\s*(.+?)\?(?:\s|$)/);
   if (sure) return `Да, ${sure[1]}.`;
   const f = stems(followup);
   let best: { a: string; q: string; score: number } | null = null;
