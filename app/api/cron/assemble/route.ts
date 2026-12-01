@@ -16,7 +16,8 @@ export const maxDuration = 60;
 //   {family, storyteller, block} — один шаг главы (сборка → повтор → оценщик → перевод), следующий шаг — своей функцией.
 // ?dry=1 — только показать, что сделали бы. Ответ — счётчики и начала id, без токенов и текстов.
 const FUNCTION_BUDGET_MS = 52_000;
-const MAX_CHAIN = 8;
+// сборка → повтор → оценщик → переводы → связка → переводы связки (волна 3a)
+const MAX_CHAIN = 12;
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -47,6 +48,16 @@ async function handle(req: Request) {
           after(() => fireChapter(url.origin, secret, key, depth + 1));
         } catch {
           // вне запроса Next — следующий шаг сделает таймер
+        }
+      }
+      // волна 3a: эта глава готова, а связка следующей главы устарела — её шаг своей функцией
+      if (res.also) {
+        const next = res.also;
+        try {
+          // своя цепочка с нуля: вперёд по главам, назад не возвращается (после шага ключ связки совпадает)
+          after(() => fireChapter(url.origin, secret, next, 0));
+        } catch {
+          // вне запроса Next — подхватит кнопка «Собрать главы семьи сейчас»
         }
       }
       return json({ ok: true, chapter: short(key), unit: res.unit, status: res.status, more: res.more, ms: Date.now() - started });

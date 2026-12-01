@@ -41,6 +41,8 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   if (step === "judge" && o.coherence) return "coherence"; // #425: eval/judge.coherence.md
   // #426 (флаг book_assembler): пары «уточнение → ответ» — prompts/edit.v2.md; без пар — edit.md, версия и кэш прежние (тест)
   if (step === "edit" && Array.isArray((o as { followups?: unknown }).followups)) return "v2";
+  // волна 3a (флаг book_assembler): связка между главами — prompts/assemble.link.md; без link — assemble.md, версия и кэш прежние (тест)
+  if (step === "assemble" && (o as { link?: unknown }).link) return "link";
   return undefined;
 }
 

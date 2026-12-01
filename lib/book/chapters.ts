@@ -1,6 +1,9 @@
 // #464 (docs/v2/BOOK_ASSEMBLER.md §3.7–3.8, флаг book_assembler): показ главы сборщика — чтение слоя book_chapters.
 // Глава = раздел карты жизни одним связным текстом. Контракт чтения (комментарий Данила в #464, заметки PR #483):
 //  - показывать только строки со status = "ready"; нет такой строки для языка — истории, как раньше;
+//    волна 3a: человек в /admin/chapters может готовую главу вернуть к рассказам, а отклонённую по связности / голосу —
+//    выпустить главой (book_chapters.review, lib/book/level/review.ts); по умолчанию ничего не меняется;
+//  - link — связка с предыдущей главой (волна 3a, §3.7): первый абзац главы; у перевода — только перевод этой же связки;
 //  - text — абзацы через пустую строку; абзац со строками через одиночный «\n» — «лесенка» предков;
 //  - captions — [{ paragraph, text, item }]: подзаголовок перед абзацем № paragraph (с 0);
 //  - title — подзаголовок главы, epigraph — эпиграф, story_order — истории главы по порядку.
@@ -9,6 +12,10 @@
 // Сборку (lib/book/assemble/*) этот файл не трогает и от её промптов не зависит — только от формы строки.
 import { BLOCKS } from "@/content/questions/blocks";
 import type { BookChapter as ChapterRow, BookLang, LifeBlock } from "@/lib/types";
+import { linkHash, linkable, previousChapter } from "./level/link-key";
+import { isShownChapter } from "./level/review";
+
+const ORDER = BLOCKS.map((b) => b.id);
 
 /** Кусок текста главы по порядку чтения. */
 export type ChapterPiece = { kind: "caption"; text: string } | { kind: "para"; text: string } | { kind: "ladder"; lines: string[] };
@@ -20,7 +27,10 @@ export interface ChapterText {
   title: string | null;
   /** Эпиграф — одна цитата на главу, без кавычек */
   epigraph: string | null;
+  /** Куски главы по порядку чтения; связка с предыдущей главой (если есть) — первым абзацем */
   pieces: ChapterPiece[];
+  /** Волна 3a: связка с предыдущей главой — она же первый абзац pieces; null — связки нет */
+  link?: string | null;
 }
 
 /** Готовая глава раздела: русский текст есть всегда, остальные языки — только готовые переводы этой же сборки. */
@@ -57,6 +67,11 @@ export function chapterPieces(row: RowText): ChapterPiece[] {
     if (caption) out.push({ kind: "caption", text: caption });
     if (p.includes("\n")) {
       const lines = p.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+      // #531: строка-заголовок лесенки («Жеті ата я пятерых помню:») — слова рассказчика о цепочке, а не предок: абзацем
+      // перед лесенкой, а не первой ступенькой (страховка показа; сборщик сам выносит её из лесенки — checks.ts)
+      const head: string[] = [];
+      while (lines.length > 1 && /[:：]$/.test(lines[0]!)) head.push(lines.shift()!);
+      if (head.length) out.push({ kind: "para", text: head.join(" ") });
       out.push(lines.length > 1 ? { kind: "ladder", lines } : { kind: "para", text: lines[0] ?? "" });
     } else out.push({ kind: "para", text: p.replace(/\s+/g, " ") });
   });
@@ -80,29 +95,36 @@ export function shownEpigraph(row: Pick<ChapterRow, "title" | "epigraph">, piece
   return epigraph;
 }
 
-function textOf(row: Pick<ChapterRow, "lang" | "title" | "epigraph" | "text" | "captions">): ChapterText | null {
+function textOf(row: Pick<ChapterRow, "lang" | "title" | "epigraph" | "text" | "captions">, link: string | null = null): ChapterText | null {
   const pieces = chapterPieces(row);
   if (!pieces.some((p) => p.kind !== "caption")) return null;
-  return { lang: row.lang, title: row.title?.trim() || null, epigraph: shownEpigraph(row, pieces), pieces };
+  const epigraph = shownEpigraph(row, pieces);
+  const first = link?.replace(/\s+/g, " ").trim() || null;
+  return { lang: row.lang, title: row.title?.trim() || null, epigraph, pieces: first ? [{ kind: "para", text: first }, ...pieces] : pieces, link: first };
 }
 
 /**
- * Готовые главы рассказчика по разделам. Раздел попадает сюда, только если русская строка готова (status ready, текст
- * есть). Перевод показываем, только если он готов и сделан с этой же сборки (тот же source_hash): перевод прежнего
+ * Готовые главы рассказчика по разделам. Раздел попадает сюда, только если русская строка показывается главой
+ * (isShownChapter: status ready и текст есть; решение человека из /admin/chapters может это изменить). Перевод показываем, только если он готов и сделан с этой же сборки (тот же source_hash): перевод прежнего
  * текста главы рядом с новым русским хуже, чем переводы историй.
  */
 export function readyChapters(rows: readonly ChapterRow[], storytellerId: string | null | undefined): Map<LifeBlock, ReadyChapter> {
   const out = new Map<LifeBlock, ReadyChapter>();
   if (!storytellerId) return out;
-  const mine = rows.filter((r) => r.storyteller_id === storytellerId && r.status === "ready");
+  const mine = rows.filter((r) => r.storyteller_id === storytellerId);
   for (const ru of mine) {
-    if (ru.lang !== "ru") continue;
-    const text = textOf(ru);
+    // волна 3a: готова (и человек не вернул её к рассказам) или отклонена по связности / голосу, но человек её выпустил
+    if (ru.lang !== "ru" || !isShownChapter(ru)) continue;
+    // связка действительна, пока обе главы те же: перед этой главой — показываемая глава той самой сборки
+    const prev = linkable(ru.block) ? previousChapter(ru.block, mine.filter((r) => r.lang === "ru"), ORDER) : null;
+    const link = ru.link?.trim() && prev && isShownChapter(prev) && ru.link_hash === linkHash(prev.source_hash, ru.source_hash, prev.block) ? ru.link : null;
+    const text = textOf(ru, link);
     if (!text) continue;
     const texts: ReadyChapter["texts"] = { ru: text };
     for (const tr of mine) {
-      if (tr.lang === "ru" || tr.block !== ru.block || tr.source_hash !== ru.source_hash) continue;
-      const t = textOf(tr);
+      if (tr.lang === "ru" || tr.status !== "ready" || tr.block !== ru.block || tr.source_hash !== ru.source_hash) continue;
+      // связка в переводе — только перевод этой же русской связки (иначе перевод главы без связки)
+      const t = textOf(tr, link && tr.link?.trim() && tr.link_hash === ru.link_hash ? tr.link : null);
       if (t) texts[tr.lang] = t;
     }
     out.set(ru.block, { block: ru.block, storytellerId, storyOrder: [...(ru.story_order ?? [])], texts });

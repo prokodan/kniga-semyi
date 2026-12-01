@@ -9,11 +9,14 @@
 //   3. «Теперь про нағашы:» — голос интервьюера; связки — только от первого лица рассказчика;
 //   4. лесенка жеті ата — только люди, без «потом / дальше»;
 //   5. один факт своими словами дважды («көке шофёром» и «көке на полуторке») — оставить один.
-import { announcerSentences } from "@/lib/book/assemble/checks";
+import { announcerSentences, startsWithoutSubject } from "@/lib/book/assemble/checks";
 import { splitSentences, tokens } from "@/lib/book/assemble/metrics";
 import type { LifeBlock } from "@/lib/types";
 
 export interface CaseChapter {
+  /** Эпиграф и подзаголовок главы (кейс #513); нет — кейс эпиграфа пропускается */
+  epigraph?: string;
+  subtitle?: string;
   /** Текст главы: абзацы через пустую строку; лесенка — абзац со строками через одиночный перевод строки; «## …» — подзаголовки */
   text: string;
   /** Слова рассказчика (ответы) — чтобы не считать голосом ведущего то, что он сказал сам */
@@ -118,6 +121,68 @@ export const ASSEMBLER_CASES: AssemblerCase[] = [
   },
 ];
 
+// ---------------- волна 3a: хвосты сборщика (#513, #531) ----------------
+// Отдельный список: кейсы #483 выше не меняются (их тест сверяет состав). Глава «Корни» Сәуле после PR #511 (#531):
+// абзац без подлежащего, заголовок лесенки её первой ступенькой, «әже Бибігүл» трижды; #513 — эпиграф повторяет первую
+// фразу главы или подзаголовок («Детство», «Любовь и семья», «Слова внукам» Сәуле на staging 01.12).
+
+const plainKey = (x: string) => x.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+const epigraphCase = (block: LifeBlock): AssemblerCase => ({
+  id: `513-epigraph-${block}`,
+  note: "эпиграф повторяет первую фразу главы или её подзаголовок — одна фраза дважды подряд",
+  persona: "saule",
+  block,
+  check: ({ text, epigraph, subtitle }) => {
+    const e = plainKey(epigraph ?? "");
+    if (!e) return { ok: true, detail: "эпиграфа нет" };
+    if (subtitle && plainKey(subtitle) === e) return { ok: false, detail: `эпиграф = подзаголовок: «${short(epigraph!)}»` };
+    const first = paragraphsOf(text).find((p) => !p.ladder)?.text ?? "";
+    if (plainKey(first).startsWith(e)) return { ok: false, detail: `эпиграф = начало главы: «${short(epigraph!)}»` };
+    return { ok: true, detail: `«${short(epigraph!)}»` };
+  },
+});
+
+export const TAIL_CASES: AssemblerCase[] = [
+  {
+    id: "531-subject",
+    note: "абзац без подлежащего: «Тихий, высокий, сетку никогда не надевал…» отдельным абзацем — кто «тихий», понятно только по соседству",
+    persona: "saule",
+    block: "roots",
+    check: ({ text }) => {
+      const orphan = paragraphsOf(text).find((p, i) => i > 0 && !p.ladder && startsWithoutSubject(splitSentences(p.text)[0] ?? ""));
+      return orphan ? { ok: false, detail: `абзац начинается без подлежащего: «${short(orphan.text)}»` } : { ok: true, detail: "абзацев без подлежащего нет" };
+    },
+  },
+  {
+    id: "531-ladder-head",
+    note: "заголовок лесенки («Жеті ата я пятерых помню:») — её первой ступенькой: в PDF ложится как предок",
+    persona: "saule",
+    block: "roots",
+    check: ({ text }) => {
+      const head = paragraphsOf(text)
+        .filter((p) => p.ladder)
+        .flatMap((p) => p.text.split("\n"))
+        .find((l) => /[:：]$/.test(l.trim()) || (!/[—–]/.test(l) && /(?<![\p{L}])(я|мне|помню|знаю)(?![\p{L}])/iu.test(l)));
+      return head ? { ok: false, detail: `в лесенке строка не о предке: «${short(head)}»` } : { ok: true, detail: "в лесенке только предки" };
+    },
+  },
+  {
+    id: "531-naming",
+    note: "«әже Бибігүл» трижды: полное называние — при первом упоминании, дальше — как рассказчик зовёт её и без имени («әже»)",
+    persona: "saule",
+    block: "roots",
+    check: ({ text }) => {
+      const n = (proseSentences(text).join(" ").match(/әже\s+Бибігүл/giu) ?? []).length;
+      if (!/Бибігүл/u.test(text)) return { ok: false, detail: "потеряно имя: Бибігүл" };
+      return n >= 3 ? { ok: false, detail: `«әже Бибігүл» — ${n} раза` } : { ok: true, detail: `«әже Бибігүл» — ${n} раз(а)` };
+    },
+  },
+  epigraphCase("childhood"),
+  epigraphCase("love"),
+  epigraphCase("legacy"),
+];
+
 export interface CaseResult {
   id: string;
   note: string;
@@ -128,9 +193,14 @@ export interface CaseResult {
 }
 
 /** Кейсы одной главы: `chapter` — собранный текст (даже если глава потом отклонена проверками). */
-export function runAssemblerCases(persona: string, block: LifeBlock, chapter: CaseChapter | null): CaseResult[] {
-  return ASSEMBLER_CASES.filter((c) => c.persona === persona && c.block === block).map((c) => {
+export function runAssemblerCases(persona: string, block: LifeBlock, chapter: CaseChapter | null, cases: readonly AssemblerCase[] = ASSEMBLER_CASES): CaseResult[] {
+  return cases.filter((c) => c.persona === persona && c.block === block).map((c) => {
     const r = chapter?.text.trim() ? c.check(chapter) : { ok: false, detail: "глава не собрана" };
     return { id: c.id, note: c.note, persona: c.persona, block: c.block, ...r };
   });
+}
+
+/** Волна 3a: кейсы хвостов сборщика (#513, #531) — тем же способом, что кейсы #483. */
+export function runTailCases(persona: string, block: LifeBlock, chapter: CaseChapter | null): CaseResult[] {
+  return runAssemblerCases(persona, block, chapter, TAIL_CASES);
 }

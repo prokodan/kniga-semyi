@@ -201,7 +201,8 @@ describe("исправления без ИИ: повторы и написани
     expect(ladder.text.split("\n")).toEqual(["Ахмет — это мой көке", "Жақсыбек — его отец", "Байжан — от него наша фамилия", "Есім", "Төлеу"]);
     expect(k.issues.some((i) => i.severity === "fixed" && /слова порядка убраны из лесенки/.test(i.detail))).toBe(true);
     const after = c.paragraphs[c.paragraphs.indexOf(ladder) + 1]!;
-    expect(after).toMatchObject({ ladder: false, text: "Дальше забыла, стыдно. Әже Бибігүл сажала нас с Ерболом вечером и заставляла повторять, как стих." });
+    // #531 п. 3: «әже Бибігүл» в главе в третий раз — дальше «әже», как рассказчик зовёт её и без имени
+    expect(after).toMatchObject({ ladder: false, text: "Дальше забыла, стыдно. Әже сажала нас с Ерболом вечером и заставляла повторять, как стих." });
     expect(c.text.match(/Жалайыр мы, Ұлы жүз/g)).toHaveLength(1);
     expect(k.ok).toBe(true);
   });

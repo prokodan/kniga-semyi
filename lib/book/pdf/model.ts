@@ -6,6 +6,7 @@ import { chapterNumber, type ChapterPiece, type ChapterText, type ReadyChapter }
 import { BLOCKS } from "@/content/questions/blocks";
 import { genderFromAnswers, genderFromName, type NarratorGender } from "../narrator";
 import { DEFAULT_BOOK_LANGS, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
+import type { FamilyWord } from "../level/words";
 
 export type ChapterStory = Pick<
   Story,
@@ -50,7 +51,24 @@ export interface BookInput {
    * Пусто / не задано — книга историями, как раньше (байт в байт).
    */
   sections?: readonly SectionInput[];
+  /**
+   * Волна 3a (флаг book_assembler): вставки уровня книги — «Слова нашей семьи» (слова семьи со значениями из словаря
+   * семьи и глоссария пакета) и «Наказ внукам» (дословные фразы рассказчика из «Слов внукам» с QR на свои истории).
+   * Не задано / пусто — книга как раньше (байт в байт).
+   */
+  inserts?: BookInserts | null;
 }
+
+/** Волна 3a: вставки уровня книги (lib/book/level). */
+export interface BookInserts {
+  /** «Слова нашей семьи» — в порядке появления в книге; пусто — вставки нет */
+  words?: readonly FamilyWord[];
+  /** «Наказ внукам»: фразы дословно и ссылка QR на голос этих историй; нет фраз — вставки нет */
+  behest?: { phrases: readonly string[]; voiceUrl: string } | null;
+}
+
+/** Ключи вставок в карте страниц оглавления. */
+export const INSERT_KEY = { words: "insert:words", behest: "insert:behest" } as const;
 
 /** #464: готовая глава раздела и ссылка одного QR главы (страница голосов главы). */
 export interface SectionInput {
@@ -237,6 +255,8 @@ export interface BookModel {
   tree?: BookTree | null;
   /** #340: части на докупленных языках (пусто — книга как раньше) */
   extras: ExtraPart[];
+  /** Волна 3a: вставки уровня книги; words пуст и behest null — вставок нет */
+  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string } | null };
 }
 
 /**
@@ -407,6 +427,10 @@ export function composeBook(input: BookInput): BookModel {
     second,
     tree: input.tree ?? null,
     extras,
+    inserts: {
+      words: [...(input.inserts?.words ?? [])],
+      behest: input.inserts?.behest?.phrases.length ? { phrases: [...input.inserts.behest.phrases], voiceUrl: input.inserts.behest.voiceUrl } : null,
+    },
   };
 }
 

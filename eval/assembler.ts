@@ -271,6 +271,11 @@ export interface AsmOptions {
    * Flash или Flash-Lite для сравнения). Нет — тот же роутер, что у историй.
    */
   assembleAi?: Pick<AiRouter, "run">;
+  /**
+   * Волна 3a: уровень книги — связки между собранными главами (тем же роутером сборки, ≤ 2 захода на связку), сверка
+   * противоречий, вставки. По умолчанию — да; у моделей сравнения (не основной) выключаем: связки — только у основной.
+   */
+  links?: boolean;
 }
 
 export async function runAssembler(o: AsmOptions): Promise<AsmRun> {

@@ -203,6 +203,8 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       // #447: заглушка «собирает» главу без связок — истории по порядку входа, слово в слово (проверки кодом проходят,
       // оценщик-заглушка ставит 3: mock честно не дотягивает до порога связности, как и остальные оценки заглушки).
       const i = input as ProviderCall<"assemble">["input"];
+      // волна 3a: связка между главами — одна фраза из служебных слов от первого лица (проверки кодом проходят)
+      if (i.link) return { parts: [{ stories: [i.stories[0]?.id ?? "s1"], text: "А дальше в моей жизни было так.", ladder: false }], epigraph: "", subtitle: "" };
       return {
         parts: i.stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })),
         epigraph: i.stories.find((s) => s.quote.trim())?.quote ?? "",

@@ -15,7 +15,28 @@ import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
 import { hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
-export const ASSEMBLE_VERSION = 2;
+export const ASSEMBLE_VERSION = 3;
+
+/** Предложение рассказчика «в полную фразу» — от стольких слов (короче — «Не было.», «Мама.»). */
+const FULL_SENTENCE_WORDS = 4;
+/** Глава собирается, если у рассказчика в разделе есть хотя бы столько полных фраз и столько слов. */
+export const THIN_MIN_SENTENCES = 3;
+export const THIN_MIN_WORDS = 30;
+
+/**
+ * #530 (разбор отказов eval #498, «Корни» Цоя): рассказчик отвечает одним-двумя словами («Не было. Собрал радиоприёмник.
+ * Детали с барахолки.») — связывать нечего: модель либо дописывает своё («слова не из историй»), либо «Голос» = 0 %.
+ * Такую главу не собираем вовсе — сразу рассказами, без расхода на модель. Возвращает причину или null (собирать можно).
+ * Считаем слова самого рассказчика (ответы), а не текст историй после редактора.
+ */
+export function thinChapter(src: Pick<ChapterSource, "stories">): string | null {
+  const answers = src.stories.flatMap((s) => (s.answers.length ? s.answers : [s.text]));
+  const sentences = answers.flatMap((a) => splitParagraphs(a).flatMap(splitSentences));
+  const full = sentences.filter((x) => tokens(x).length >= FULL_SENTENCE_WORDS).length;
+  const words = answers.reduce((n, a) => n + tokens(a).length, 0);
+  if (full >= THIN_MIN_SENTENCES && words >= THIN_MIN_WORDS) return null;
+  return `рассказчик отвечает очень коротко (полных фраз — ${full}, слов — ${words}): связывать в главу нечего, показываем рассказами`;
+}
 
 export interface SourceStory {
   /** stories.id */
@@ -194,8 +215,42 @@ const ROLE_DECLINED =
   /^(мам[аеуы]|мамой|пап[аеуы]|папой|бабушк[аеуи]|бабушкой|бабк[аеуи]|бабкой|баб[аеуы]|дедушк[аеуи]|дедушкой|дед[ауе]?|дедом|отец|отц[ауе]|отцом|мать|матер(и|ью)|муж[ауе]?|мужем|жен[аеуы]|женой|сын[ауе]?|сыном|доч(ь|ка|ки|ке|ку|кой|ери|ерью)|брат[ауе]?|братом|братишк[аеуи]|сестр[аеуы]|сестрой|сестр[её]нк[аеуи]|т[её]т[яеию]|т[её]тей|т[её]тк[аеуи]|дяд[яеию]|дядей|сосед[ауе]?|соседом|соседк[аеуи]|подруг[аеуи]|подругой|друг[ау]?|внук[ауе]?|внучк[аеуи])$/;
 const isRoleBeforeName = (w: string) => KIN_WORDS.includes(w) || ROLE_WORDS.includes(w) || ROLE_DECLINED.test(w);
 
+/** Слово родства или соседства (в любом падеже): «әже», «бабки», «дядей» — для проверок главы (кто действует во фразе). */
+export const isKinWord = (w: string) => isRoleBeforeName(w.toLowerCase()) || isRoleWord(w.toLowerCase());
+
+/** Слова родства, после которых рассказчик называет имя и которыми зовёт человека и без имени: «әже Бибігүл» → «әже». */
+const HOME_ROLE = new Set<string>([...KIN_WORDS, "мама", "папа", "бабушка", "дедушка", "баба", "деда", "бабуся", "тётя", "тетя", "дядя"]);
+
+/**
+ * #531 п. 3 (повторы): пары «слово родства + имя», которыми рассказчик зовёт ОДНОГО человека («әже Бибігүл»), — когда
+ * в историях главы это слово стоит только с этим именем и рассказчик говорит его и без имени («Әже всегда повторяла…»).
+ * Если в главе есть «нағашы әже» или «әже» с другим именем — пары для «әже» нет: без имени было бы неясно, о ком речь.
+ */
+export function homeNamings(src: Pick<ChapterSource, "stories">): { role: string; name: string }[] {
+  const text = src.stories.map((s) => s.text).join("\n");
+  const names = new Map<string, Set<string>>();
+  const alone = new Set<string>();
+  // «нағашы әже» — другая бабушка: слово «әже» в этой главе уже не про одного человека
+  const compound = new Set<string>();
+  const words = [...text.matchAll(/[\p{L}]+(?:-[\p{L}]+)?/gu)].map((m) => m[0]);
+  words.forEach((w, i) => {
+    const role = w.toLowerCase();
+    if (!HOME_ROLE.has(role)) return;
+    if (i > 0 && /^нағашы$/i.test(words[i - 1]!)) {
+      compound.add(role);
+      return;
+    }
+    const next = words[i + 1];
+    if (next && /^\p{Lu}[\p{Ll}]{2,}/u.test(next) && !isRoleWord(next.toLowerCase())) {
+      const key = [...(names.get(role) ?? [])].find((k) => sameName(k, tokens(next)[0] ?? "")) ?? tokens(next)[0] ?? "";
+      if (key) names.set(role, new Set([...(names.get(role) ?? []), key]));
+    } else alone.add(role);
+  });
+  return [...names.entries()].filter(([role, ns]) => ns.size === 1 && alone.has(role) && !compound.has(role)).map(([role, ns]) => ({ role, name: [...ns][0]! }));
+}
+
 /** Одно имя в разных падежах: общая основа без последней буквы, длина отличается не больше чем на 3 буквы. */
-function sameName(a: string, b: string): boolean {
+export function sameName(a: string, b: string): boolean {
   if (a === b) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   const diff = long.length - short.length;
@@ -258,6 +313,11 @@ const PLACE_NOUN = /^(улиц|город|сел[аоеу]$|аул|район|о
 /** С заглавной буквы, но не люди: праздники, месяцы, народы и слова, с которых начинают названия. */
 const NOT_A_PERSON = /^(наурыз|ораза|айт|курбан|рождеств|пасх|троиц|нов(ый|ого|ому|ым|ом)$|восьм|девят|перв|побед|чусок|хансик|соллаль|тано|январ|феврал|март|апрел|ма[йяю]$|июн|июл|август|сентябр|октябр|ноябр|декабр|бог|аллах|господ|союз|ссср|казахстан|росси|украин|коре|кита|герман|сибир|алта|дворец|дом|школ|завод|колхоз|совхоз|шахт|институт|универс|техникум|училищ|казах|русск|корейц|корейск|украин|немц|немецк|улы$|орта$|киши$|жуз|совет|ленин|сталин|гагарин|абая$|абай$|шевченко|гогол|пушкин|день$|дня$)/;
 
+/** Казахские слова, с которых начинают фразу, — не имена: счёт, род и жуз, местоимения, быт. */
+const NOT_A_NAME_KK = new Set(
+  "жеті қара ұлы орта кіші жүз бір екі үш төрт бес алты сегіз тоғыз біз мен сен ол бұл сол үй күн жыл қыз ұл көп жақсы қазақ рахмет әй қазір бүгін ертең кеше әрине иә жоқ үлкен кішкентай біздің менің сенің оның әр бәрі өзім өзі".split(" "),
+);
+
 /**
  * Имена, которых нет ни в словаре семьи, ни в facts, ни рядом со словом родства, — из самого текста историй. ТОЛЬКО для
  * раскладки: по ним абзац-перечень делится между предложениями, а цепочка предков уходит в лесенку (лишняя граница
@@ -288,7 +348,15 @@ export function looseNames(src: Pick<ChapterSource, "stories" | "entities">, kno
     for (const sentence of text.split(/(?<=[.!?…:])\s+|\n+/)) {
       const ws = sentence.match(/[\p{L}]+(?:-[\p{L}]+)?/gu) ?? [];
       ws.forEach((w, i) => {
-        if (i === 0 || !/^\p{Lu}[\p{Ll}]{2,}/u.test(w)) return;
+        if (!/^\p{Lu}[\p{Ll}]{2,}/u.test(w)) return;
+        if (i === 0) {
+          // #531 п. 4: имя в начале предложения не отличить от обычного слова с заглавной буквы — берём только явные
+          // случаи: «Есім — его отец» (имя и тире) и слово с казахской буквой, которое не слово семьи и не счёт / род
+          const first = w.split("-")[0]!;
+          const dash = new RegExp(`^\\s*${first}\\s+[—–]\\s`, "u").test(sentence);
+          if ((dash || /[әғқңөұүһі]/i.test(first)) && !NOT_A_NAME_KK.has(first.toLowerCase())) take(first);
+          return;
+        }
         const prev = ws[i - 1]!.toLowerCase();
         if (PLACE_PREP.has(prev) || PLACE_NOUN.test(prev)) return;
         take(w.split("-")[0]!);
