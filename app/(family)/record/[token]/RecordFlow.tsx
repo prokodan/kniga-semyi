@@ -25,10 +25,12 @@ interface QuestionView {
 }
 
 type P = { progress?: InterviewProgressView; storyId?: string | null };
+/** #446 (флаг book_assembler): бесплатно — глава «Корни»; дальше — книга через демо-оплату (/checkout/<токен>). */
+type BookOffer = { kind: "book"; message: string };
 type AnswerResult =
   | ({ type: "followup"; questionId: string; text: string; storyId: string | null } & P)
-  | ({ type: "nextQuestion"; question: QuestionView; bridge: string; pause: boolean } & P)
-  | ({ type: "blockDone"; message: string; nextQuestion: QuestionView | null; bridge: string; block?: LifeBlock; blockTitle?: { ru: string; ko: string } } & P)
+  | ({ type: "nextQuestion"; question: QuestionView; bridge: string; pause: boolean; offer?: BookOffer } & P)
+  | ({ type: "blockDone"; message: string; nextQuestion: QuestionView | null; bridge: string; block?: LifeBlock; blockTitle?: { ru: string; ko: string }; offer?: BookOffer; paywall?: BookOffer } & P)
   | ({ type: "finished"; message: string } & P);
 
 /** #413: ответ POST /api/sessions — новая или продолженная сессия */
@@ -38,6 +40,8 @@ type StartResponse = {
   resumed?: true;
   followup?: { text: string; storyId: string };
   bridge?: string;
+  /** #446: сессия ждёт оплату книги — показываем предложение, а не вопрос */
+  paywall?: BookOffer;
 } & P;
 
 interface Current {
@@ -51,6 +55,8 @@ interface Current {
   mainStoryId?: string | null;
   /** #101: прогресс от движка (вопрос N из M в разделе, уточнения) */
   progress?: InterviewProgressView;
+  /** #446: must-пункты «Корней» записаны — предложение продолжить книгу над вопросом (разговор не останавливает) */
+  offer?: string;
 }
 
 interface StepResult {
@@ -60,7 +66,7 @@ interface StepResult {
   status: string;
 }
 
-type Phase = "loading" | "ask" | "waiting" | "chapter" | "finished";
+type Phase = "loading" | "ask" | "waiting" | "chapter" | "finished" | "paywall";
 
 // Ждём расшифровку до ~50 с (цепочка моделей transcribe может занять 20–45 с): раньше через 25 с вопрос
 // «пропускался» без проверки полноты, и короткий ответ сразу становился главой (пункт 4).
@@ -121,6 +127,8 @@ export function RecordFlow(props: {
   // #414 п. 5: законченная глава — кнопка «Посмотреть главу» и «Следующий вопрос» (продолжение отложено в then)
   const [chapter, setChapter] = useState<{ unit: ChapterUnit; then: () => void; last: boolean } | null>(null);
   const chapters = useRef<string[]>(props.chapterIds ?? []);
+  // #446: бесплатная глава записана, книга не выбрана — экран с кнопкой на демо-оплату
+  const [paywall, setPaywall] = useState<string | null>(null);
 
   const session = useRef<string | null>(null); // null — идём по банку сами
   const local = useRef<{ done: Set<string>; later: string[] }>({ done: new Set(props.answeredQuestionIds), later: [] });
@@ -158,6 +166,22 @@ export function RecordFlow(props: {
     [persist],
   );
 
+  /** #446: вместо вопроса — предложение выбрать книгу. Место в интервью помнит сервер: после оплаты продолжим с него. */
+  const showPaywall = useCallback(
+    (text: string) => {
+      stopSpeaking();
+      setMessage(null);
+      setPending(null);
+      setConfirmSkip(null);
+      setChapter(null);
+      setCurrent(null);
+      setPaywall(text);
+      setPhase("paywall");
+      persist(null);
+    },
+    [persist],
+  );
+
   /** Следующий вопрос по банку без агента (запасной путь). */
   const nextLocal = useCallback(
     (msg?: string | null) => {
@@ -181,14 +205,15 @@ export function RecordFlow(props: {
             progress: r.progress ?? prev.progress,
           });
         case "nextQuestion":
-          return show(asQuestion(r.question, { bridge: r.bridge, pause: r.pause, progress: r.progress }));
+          return show(asQuestion(r.question, { bridge: r.bridge, pause: r.pause, progress: r.progress, offer: r.offer?.message }));
         case "blockDone":
-          return show(r.nextQuestion ? asQuestion(r.nextQuestion, { bridge: r.bridge, progress: r.progress }) : null, r.message);
+          if (r.paywall) return showPaywall(r.paywall.message);
+          return show(r.nextQuestion ? asQuestion(r.nextQuestion, { bridge: r.bridge, progress: r.progress, offer: r.offer?.message }) : null, r.message);
         case "finished":
           return show(null, r.message);
       }
     },
-    [show],
+    [show, showPaywall],
   );
 
   /** Номер главы-истории у рассказчика по порядку записи; null — не знаем (запись не с этой страницы и не из списка). */
@@ -251,6 +276,7 @@ export function RecordFlow(props: {
     try {
       const res = await postJson<StartResponse>("/api/sessions", token, { familyId, storytellerId: storyteller.id, mode: "family" });
       session.current = res.sessionId;
+      if (res.paywall) return showPaywall(res.paywall.message);
       if (res.resumed) {
         if (res.followup) {
           return show({ question: res.question, prompt: res.followup.text, kind: "followup", mainStoryId: res.followup.storyId, bridge: res.bridge, progress: res.progress });
@@ -276,7 +302,7 @@ export function RecordFlow(props: {
       session.current = null;
       nextLocal();
     }
-  }, [apply, familyId, nextLocal, sessionCall, show, stored, storyteller.id, token]);
+  }, [apply, familyId, nextLocal, sessionCall, show, showPaywall, stored, storyteller.id, token]);
 
   useEffect(() => {
     const t = setTimeout(() => void start(), 0); // после первой отрисовки: localStorage есть только в браузере
@@ -508,6 +534,22 @@ export function RecordFlow(props: {
         </section>
       )}
 
+      {phase === "paywall" && (
+        <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card" aria-labelledby="paywall-title">
+          <h2 id="paywall-title" className="font-serif text-2xl">
+            Глава «Корни» записана
+          </h2>
+          <p className="text-elder text-ink">{paywall}</p>
+          <Link href={`/checkout/${token}`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+            Выбрать книгу
+          </Link>
+          <Link href={`/f/${token}`} className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink">
+            Посмотреть главу «Корни»
+          </Link>
+          <p className="text-sm text-muted">После выбора книги вернитесь к записи — продолжим с того же места.</p>
+        </section>
+      )}
+
       {phase === "finished" && (
         <div className="flex flex-col gap-4">
           <p className="font-serif text-2xl">Спасибо, {storyteller.name}!</p>
@@ -519,6 +561,14 @@ export function RecordFlow(props: {
 
       {phase === "ask" && current && (
         <>
+          {current.offer && current.kind === "question" && (
+            <aside className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-label="Продолжить книгу">
+              <p className="text-ink">{current.offer}</p>
+              <Link href={`/checkout/${token}`} className="flex min-h-12 items-center justify-center rounded-button border border-seal px-4 py-3 font-semibold text-seal">
+                Выбрать книгу
+              </Link>
+            </aside>
+          )}
           <section className="flex flex-col gap-3">
             <p className="text-sm text-muted">
               {current.question.blockTitle.ru}

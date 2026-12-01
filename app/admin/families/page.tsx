@@ -11,7 +11,7 @@ import { env } from "@/lib/env";
 import { currentEnvFlags, flag, FLAG_NAMES, FLAGS, isFlagName, type FlagName } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
-import { buildAdminFamilies, filterAdminFamilies, labsCount, priceLabel, totals, type AdminFamily, type SourceView } from "./_lib/families";
+import { buildAdminFamilies, filterAdminFamilies, gapsLabel, labsCount, priceLabel, totals, type AdminFamily, type SourceView } from "./_lib/families";
 import { loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
 
 export const dynamic = "force-dynamic";
@@ -163,6 +163,12 @@ function FamilyRow({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
         {flag("demo_flag", { familyId: f.id, labs: f.labs }) ? <span title="demo_flag включён">🧪</span> : null}
       </p>
       {f.labs.length > 0 ? <p className="text-sm text-ink-soft">labs: {f.labs.join(", ")}</p> : null}
+      {/* #446 (флаг book_assembler): пробелы костяка — пустые обязательные пункты в начатых главах */}
+      {f.gaps ? (
+        <p className="text-sm text-ink-soft" data-gaps={f.gaps.length}>
+          Пробелы костяка: {f.gaps.length === 0 ? <b>нет</b> : <span className="text-warning">{gapsLabel(f.gaps)}</span>}
+        </p>
+      ) : null}
       <p className="flex flex-wrap gap-x-3 text-sm">
         <span>
           главы: <b>{f.chapters.ready}</b> готово / {f.chapters.total} всего

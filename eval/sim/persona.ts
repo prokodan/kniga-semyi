@@ -30,6 +30,20 @@ export interface Persona {
   packs?: string[];
   /** #425: пол рассказчика из строки «Пол: `f`» (подписи сборщика, вопрос про армию) */
   gender?: "f" | "m";
+  /** #446: год рождения из строки «Родилась: 1949, …» — окна исторических тем интервью по костяку */
+  birthYear?: number;
+  /**
+   * #446: ответы на новые вопросы банка v2 (раздел «Новые вопросы банка v2»: братья и сёстры, армия, дети, девяностые,
+   * внуки) — для eval интервью по костяку. В `script` не входят: eval сборщика (#425) берёт только таблицы документа.
+   */
+  scriptV2: ScriptedAnswer[];
+  /**
+   * #446: близкие из раздела «Семья и словарь» («- Ли Анна (омани) — мама, …» → { name: "Ли Анна", role: "мама" }) — что
+   * личность ответит на вопрос интервью «…а как её звали?», если в сценарии такого уточнения нет.
+   */
+  family: { name: string; role: string }[];
+  /** #446: «Общие уточнения» — что отвечать на уточнение, которого нет в сценарии (год / кто / где / чувство) */
+  generic: { year?: string; who?: string; where?: string; feel?: string };
   /**
    * #425: люди семьи для метрики «Перечень имён» (раздел «Люди (eval сборщика)»): один человек — варианты имени
    * и домашнего обращения. persona_reply раздел не получает (как «Ключевые факты»).
@@ -69,6 +83,31 @@ export function parseScript(body: string): ScriptedAnswer[] {
       if (f) item.followups.push({ q: f[1]!.trim(), a: f[2]!.trim() });
     }
     if (item.answer) out.push(item);
+  }
+  return out;
+}
+
+/** Раздел «Семья и словарь»: «- Серік Омаров — муж, инженер…», «- Ли Анна (омани) — мама, 1925–2011» → имя и кем приходится. */
+export function parseFamily(body: string): Persona["family"] {
+  const out: Persona["family"] = [];
+  for (const line of body.split("\n")) {
+    const m = line.match(/^-\s*([^—(]+?)\s*(?:\([^)]*\))?\s*—\s*([^,;]+)/);
+    if (m) out.push({ name: m[1]!.trim(), role: m[2]!.trim().toLowerCase() });
+  }
+  return out;
+}
+
+/** Раздел «Общие уточнения»: «- Сколько было лет / какой год: «…»», «- Кто был рядом: «…»», «- Где: «…»», «- Что почувствовали: «…»». */
+export function parseGeneric(body: string): Persona["generic"] {
+  const out: Persona["generic"] = {};
+  for (const line of body.split("\n")) {
+    const m = line.match(/^-\s*([^:«]+):\s*«(.+)»\s*$/);
+    if (!m) continue;
+    const head = m[1]!.toLowerCase();
+    if (/лет|год/.test(head)) out.year = m[2]!;
+    else if (/кто/.test(head)) out.who = m[2]!;
+    else if (/где/.test(head)) out.where = m[2]!;
+    else if (/чувств/.test(head)) out.feel = m[2]!;
   }
   return out;
 }
@@ -127,6 +166,9 @@ export function parsePersona(key: string, md: string): Persona {
   const factsSection = all.find((s) => /^Ключевые факты/i.test(s.title));
   const peopleSection = all.find((s) => /^Люди/i.test(s.title));
   const scriptSection = all.find((s) => /^Ответы по вопросам/i.test(s.title));
+  const v2Section = all.find((s) => /^Новые вопросы банка v2/i.test(s.title));
+  const genericSection = all.find((s) => /^Общие уточнения/i.test(s.title));
+  const familySection = all.find((s) => /^Семья и словарь/i.test(s.title));
   const keyFacts = factsSection
     ? md
         .slice(factsSection.start, factsSection.end)
@@ -147,6 +189,10 @@ export function parsePersona(key: string, md: string): Persona {
   const gender = md.match(/^- Пол:\s*`([fm])`/m)?.[1] as "f" | "m" | undefined;
   const people = peopleSection ? parsePeople(md.slice(peopleSection.start, peopleSection.end)) : [];
   const script = scriptSection ? parseScript(md.slice(scriptSection.start, scriptSection.end)) : [];
+  const scriptV2 = v2Section ? parseScript(md.slice(v2Section.start, v2Section.end)) : [];
+  const birth = md.match(/^- Родил(?:ась|ся):\s*(\d{4})/m)?.[1];
+  const generic = genericSection ? parseGeneric(md.slice(genericSection.start, genericSection.end)) : {};
+  const family = familySection ? parseFamily(md.slice(familySection.start, familySection.end)) : [];
   return {
     key,
     name,
@@ -156,8 +202,12 @@ export function parsePersona(key: string, md: string): Persona {
     ...(bookLangs ? { bookLangs } : {}),
     ...(packs ? { packs } : {}),
     ...(gender ? { gender } : {}),
+    ...(birth ? { birthYear: Number(birth) } : {}),
     people,
     script,
+    scriptV2,
+    family,
+    generic,
   };
 }
 
