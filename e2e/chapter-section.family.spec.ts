@@ -104,8 +104,8 @@ async function seed() {
   );
 }
 
-/** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/chapter*), как в tree-screens. */
-const LOG = (process.env.GITHUB_HEAD_REF ?? "").startsWith("z3/chapter");
+/** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/chapter*, z3/polish*), как в tree-screens. */
+const LOG = /^z3\/(chapter|polish)/.test(process.env.GITHUB_HEAD_REF ?? "");
 
 async function shot(page: Page, name: string, full = true) {
   mkdirSync(DIR, { recursive: true });
