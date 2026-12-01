@@ -19,8 +19,8 @@ const str = (fd: FormData, k: string) => {
 
 function back(pair: string, msg: string, tone: "ok" | "err" = "ok"): never {
   const p = isQualityPair(pair) ? pair : "ru-ko";
-  revalidatePath("/admin/quality");
-  redirect(`/admin/quality?pair=${p}&tone=${tone}&msg=${encodeURIComponent(msg.slice(0, 300))}`);
+  revalidatePath("/admin/quality/bank");
+  redirect(`/admin/quality/bank?pair=${p}&tone=${tone}&msg=${encodeURIComponent(msg.slice(0, 300))}`);
 }
 
 async function guard(fd: FormData): Promise<QualityPair> {

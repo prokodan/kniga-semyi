@@ -9,14 +9,15 @@ import {
   highlightSegments,
   itemState,
   progressCount,
-  wordDiff,
   type CheckKind,
   type FocusTerm,
   type ItemState,
   type TermVerdicts,
   type UiLang,
 } from "@/app/admin/quality/checks/_lib/core";
+import { MARKS_KEY, REQUIRED_CRITERIA, SKIP_REASONS, readMarks, type SkipReason } from "@/lib/quality/marks";
 import type { CheckDictionary, L } from "../_lib/checks-strings";
+import { Diff, ParagraphCheck, reasonLabel } from "./ParagraphCheck";
 
 export interface CheckClientItem {
   id: string;
@@ -59,26 +60,6 @@ const fill = (l: L, vars: Record<string, string | number>): L => {
   return { native: f(l.native), ru: f(l.ru) };
 };
 
-function Diff({ before, after }: { before: string; after: string }) {
-  return (
-    <span className="whitespace-pre-wrap" data-testid="para-diff">
-      {wordDiff(before, after).map((d, i) =>
-        d.op === "same" ? (
-          <span key={i}>{d.text}</span>
-        ) : d.op === "del" ? (
-          <del key={i} className="text-danger line-through decoration-2">
-            {d.text}
-          </del>
-        ) : (
-          <ins key={i} className="rounded-sm bg-jade/20 text-ink no-underline">
-            {d.text}
-          </ins>
-        ),
-      )}
-    </span>
-  );
-}
-
 function Marked({ text, terms, lang }: { text: string; terms: FocusTerm[]; lang: BookLang }) {
   return (
     <span lang={lang} className="whitespace-pre-wrap">
@@ -94,22 +75,6 @@ function Marked({ text, terms, lang }: { text: string; terms: FocusTerm[]; lang:
       )}
     </span>
   );
-}
-
-function draftGet(k: string): string | null {
-  try {
-    return window.localStorage.getItem(`rv2:${k}`);
-  } catch {
-    return null;
-  }
-}
-function draftSet(k: string, v: string | null) {
-  try {
-    if (v === null) window.localStorage.removeItem(`rv2:${k}`);
-    else window.localStorage.setItem(`rv2:${k}`, v);
-  } catch {
-    /* приватный режим Safari — без черновика в браузере */
-  }
 }
 
 export function CheckApp({
@@ -136,9 +101,7 @@ export function CheckApp({
   const s = dict.strings;
   const [fb, setFb] = useState<Record<string, CheckClientFeedback>>(initial);
   const [screen, setScreen] = useState<"intro" | "item" | "done">("intro");
-  const [editing, setEditing] = useState<number | null>(null);
-  const [draft, setDraft] = useState("");
-  const [draftComment, setDraftComment] = useState("");
+  const [skipOpen, setSkipOpen] = useState(false);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [done, setDone] = useState(completed);
   const [busy, setBusy] = useState(false);
@@ -198,7 +161,7 @@ export function CheckApp({
   }
 
   const go = (i: number) => {
-    setEditing(null);
+    setSkipOpen(false);
     setIndex(i);
     setScreen("item");
     window.scrollTo({ top: 0 });
@@ -237,16 +200,17 @@ export function CheckApp({
   // ---------------- вход ----------------
   if (screen === "intro") {
     const ex = dict.example;
-    const need = kind === "text" ? [s.needText1, s.needText2, s.needText3] : [s.needTerms1, s.needTerms2, s.needTerms3];
+    // #465: для текста — «Как проверять» за 30 секунд (подсказки носителю); «слова» — как было
+    const need = kind === "text" ? [s.how1, s.how2, s.how3, s.how4, s.how5, s.how6] : [s.needTerms1, s.needTerms2, s.needTerms3];
     const started = prog.done > 0 || states.some((x) => x === "partial");
     return (
       <div className="flex flex-col gap-4" data-testid="review2-intro" data-kind={kind}>
         <Bi l={s.hello} className="font-serif text-xl" />
         <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4">
           <h2 className="font-serif text-lg">
-            <Bi l={s.needTitle} />
+            <Bi l={kind === "text" ? s.howTitle : s.needTitle} />
           </h2>
-          <ol className="flex flex-col gap-3">
+          <ol className="flex flex-col gap-3" data-testid="review2-how">
             {need.map((l, i) => (
               <li key={i} className="flex gap-3">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-button bg-seal text-paper">{i + 1}</span>
@@ -275,8 +239,12 @@ export function CheckApp({
               <p lang={target} className="text-lg">
                 <Diff before={ex.model} after={ex.fixed} />
               </p>
+              <p className="text-sm">
+                <span className="text-danger">✗ {s.hasError.native}</span> → <del lang={target}>{ex.term.term}</del> →{" "}
+                <b lang={target}>{ex.term.fix}</b> · <span className="rounded-button bg-ink px-2 py-0.5 text-paper">{reasonLabel(dict, ex.reason).native}</span>
+              </p>
               <p className="flex flex-wrap gap-1 text-xs">
-                {criteria.map((c) =>
+                {criteria.filter((c) => (REQUIRED_CRITERIA as readonly string[]).includes(c)).map((c) =>
                   ex.ratings[c] ? (
                     <span key={c} className="rounded-button bg-paper-deep px-2 py-1">
                       {dict.crit[c].label.native} {ex.ratings[c]}
@@ -319,6 +287,8 @@ export function CheckApp({
       return it ? norm(f.edited_text) !== norm(it.paragraphs[f.paragraph]?.target ?? "") : false;
     }).length;
     const wrong = Object.values(fb).reduce((n, f) => n + Object.values(f.terms ?? {}).filter((v) => v?.ok === false).length, 0);
+    const fixes = Object.values(fb).reduce((n, f) => n + (f.paragraph >= 0 ? (readMarks(f.terms, f.paragraph).edits?.length ?? 0) : 0), 0);
+    const orig = Object.values(fb).filter((f) => readMarks(f.terms, f.paragraph).orig || readMarks(f.terms, f.paragraph).skip === "orig_unclear").length;
     const skipped = states.filter((x) => x === "skipped").length;
     return (
       <div className="flex flex-col gap-4">
@@ -334,9 +304,21 @@ export function CheckApp({
               <Bi l={fill(s.sumChecked, { n: prog.done, total: prog.total })} />
             </li>
             {kind === "text" ? (
-              <li>
-                <Bi l={fill(s.sumEdits, { n: edits })} />
-              </li>
+              <>
+                <li data-testid="sum-fixes">
+                  <Bi l={fill(s.sumFixes, { n: fixes })} />
+                </li>
+                {edits > fixes ? (
+                  <li>
+                    <Bi l={fill(s.sumEdits, { n: edits })} />
+                  </li>
+                ) : null}
+                {orig ? (
+                  <li>
+                    <Bi l={fill(s.sumOrig, { n: orig })} />
+                  </li>
+                ) : null}
+              </>
             ) : (
               <li>
                 <Bi l={fill(s.sumWrong, { n: wrong })} />
@@ -348,6 +330,17 @@ export function CheckApp({
               </li>
             ) : null}
           </ul>
+          <section className="flex w-full flex-col gap-2 rounded-card bg-paper p-4 text-left" data-testid="review2-next-steps">
+            <Bi l={s.nextTitle} className="font-serif text-lg" />
+            <ol className="flex flex-col gap-2 text-ink-soft">
+              {[s.next1, s.next2, s.next3].map((l, i) => (
+                <li key={i} className="flex gap-2">
+                  <span aria-hidden>{["👀", "📘", "🤝"][i]}</span>
+                  <Bi l={l} />
+                </li>
+              ))}
+            </ol>
+          </section>
           <button type="button" className={ghost} onClick={() => go(0)}>
             <Bi l={s.back} />
           </button>
@@ -401,98 +394,18 @@ export function CheckApp({
 
       {kind === "text" ? (
         <ol className="flex flex-col gap-3">
-          {item.paragraphs.map((p, i) => {
-            const k = key(item.id, i);
-            const f = fb[k];
-            const edited = f?.edited_text && norm(f.edited_text) !== norm(p.target) ? f.edited_text : null;
-            const isEditing = editing === i;
-            return (
-              <li key={i} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3" data-paragraph={i}>
-                <div lang="ru" className="text-ink-soft">
-                  <p className="mb-1 text-xs text-muted">{s.source.native}</p>
-                  <p className="whitespace-pre-wrap">{p.source}</p>
-                </div>
-                <div lang={target} className="border-t border-line pt-2">
-                  <p className="mb-1 flex items-center gap-2 text-xs text-muted">
-                    {s.target.native}
-                    {edited ? <span className="rounded-button bg-jade px-2 py-0.5 text-paper">{s.edited.native}</span> : null}
-                  </p>
-                  {isEditing ? (
-                    <div className="flex flex-col gap-2">
-                      <textarea
-                        className="min-h-36 w-full rounded-card border border-ink bg-paper p-3 text-lg"
-                        value={draft}
-                        onChange={(e) => {
-                          setDraft(e.target.value);
-                          draftSet(k, e.target.value);
-                        }}
-                        aria-label={s.tapToEdit.native}
-                        data-testid="para-text"
-                        autoFocus
-                      />
-                      {norm(draft) !== norm(p.target) ? (
-                        <p className="rounded-card bg-paper-deep p-2 text-base">
-                          <span className="mb-1 block text-xs text-muted">{s.yourEdit.native}</span>
-                          <Diff before={p.target} after={draft} />
-                        </p>
-                      ) : null}
-                      <textarea
-                        className="min-h-16 w-full rounded-card border border-line bg-paper p-3 text-base"
-                        value={draftComment}
-                        onChange={(e) => setDraftComment(e.target.value)}
-                        placeholder={s.commentPara.native}
-                        aria-label={s.commentPara.native}
-                      />
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className={primary}
-                          data-testid="para-save"
-                          onClick={async () => {
-                            const text = draft.trim();
-                            const ok = await save(item.id, i, {
-                              ...empty(i),
-                              edited_text: text && norm(text) !== norm(p.target) ? text : null,
-                              comment: draftComment.trim() || null,
-                            });
-                            if (ok) {
-                              draftSet(k, null);
-                              setEditing(null);
-                            }
-                          }}
-                        >
-                          <Bi l={s.save} />
-                        </button>
-                        <button type="button" className={ghost} onClick={() => setEditing(null)}>
-                          <Bi l={s.cancel} />
-                        </button>
-                        {norm(draft) !== norm(p.target) ? (
-                          <button type="button" className={ghost} onClick={() => setDraft(p.target)}>
-                            <Bi l={s.restore} />
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="w-full rounded-card p-1 text-left text-lg active:bg-paper-deep"
-                      data-testid={`para-edit-${i}`}
-                      onClick={() => {
-                        setEditing(i);
-                        setDraft(draftGet(k) ?? edited ?? p.target);
-                        setDraftComment(f?.comment ?? "");
-                      }}
-                    >
-                      {edited ? <Diff before={p.target} after={edited} /> : <span className="whitespace-pre-wrap">{p.target}</span>}
-                      {f?.comment ? <span className="mt-1 block text-sm text-ink-soft">💬 {f.comment}</span> : null}
-                      <span className="mt-1 block text-xs text-muted">✎ {s.tapToEdit.native}</span>
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+          {item.paragraphs.map((p, i) => (
+            <ParagraphCheck
+              key={`${item.id}:${i}`}
+              index={i}
+              source={p.source}
+              target={p.target}
+              lang={target}
+              feedback={fb[key(item.id, i)]}
+              dict={dict}
+              onSave={(next) => save(item.id, i, next)}
+            />
+          ))}
         </ol>
       ) : (
         <>
@@ -587,10 +500,11 @@ export function CheckApp({
       {kind === "text" ? (
         <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-4" aria-label={s.criteriaTitle.native}>
           <div>
-            <Bi l={s.criteriaTitle} className="font-serif text-lg" />
+            <Bi l={s.requiredTitle} className="font-serif text-lg" />
             <Bi l={s.criteriaHint} className="text-sm text-ink-soft" />
           </div>
-          {criteria.map((axis) => {
+          {[criteria.filter((c) => (REQUIRED_CRITERIA as readonly string[]).includes(c)), criteria.filter((c) => !(REQUIRED_CRITERIA as readonly string[]).includes(c))].map((group, gi) => {
+            const sets = group.map((axis) => {
             const c = dict.crit[axis];
             return (
               <fieldset key={axis} className="flex flex-col gap-1" data-axis={axis}>
@@ -628,6 +542,20 @@ export function CheckApp({
                 </div>
               </fieldset>
             );
+            });
+            if (!group.length) return null;
+            return gi === 0 ? (
+              <div key="req" className="flex flex-col gap-4" data-testid="criteria-required">
+                {sets}
+              </div>
+            ) : (
+              <details key="opt" className="flex flex-col gap-4" data-testid="criteria-more">
+                <summary className="flex min-h-12 cursor-pointer items-center text-ink-soft">
+                  <Bi l={s.moreRatings} />
+                </summary>
+                <div className="mt-2 flex flex-col gap-4">{sets}</div>
+              </details>
+            );
           })}
           {commentBox}
         </section>
@@ -636,25 +564,60 @@ export function CheckApp({
       )}
 
       <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          className={`${ghost} w-full`}
-          data-testid="review2-skip"
-          disabled={busy}
-          onClick={async () => {
-            if (busy) return; // двойной тап не должен снять «пропустить» обратно
-            setBusy(true);
-            const cur = fb[key(item.id, -1)] ?? empty(-1);
-            const ok = await save(item.id, -1, { ...cur, skipped: !cur.skipped });
-            setBusy(false);
-            if (ok && !cur.skipped) {
-              if (last) void finish();
-              else go(index + 1);
-            }
-          }}
-        >
-          <Bi l={whole.skipped ? s.unskip : s.skip} />
-        </button>
+        {whole.skipped ? (
+          <button
+            type="button"
+            className={`${ghost} w-full`}
+            data-testid="review2-unskip"
+            disabled={busy}
+            onClick={async () => {
+              if (busy) return;
+              setBusy(true);
+              const cur = fb[key(item.id, -1)] ?? empty(-1);
+              const terms = { ...cur.terms };
+              delete (terms as Record<string, unknown>)[MARKS_KEY];
+              await save(item.id, -1, { ...cur, skipped: false, terms });
+              setBusy(false);
+            }}
+          >
+            <Bi l={s.unskip} />
+          </button>
+        ) : skipOpen ? (
+          <section className="flex flex-col gap-2 rounded-card bg-paper-deep p-3" data-testid="review2-skip-why">
+            <Bi l={s.skipWhy} className="font-medium" />
+            {SKIP_REASONS.map((r: SkipReason) => (
+              <button
+                key={r}
+                type="button"
+                className={`${ghost} w-full`}
+                data-testid={`skip-${r}`}
+                disabled={busy}
+                onClick={async () => {
+                  if (busy) return; // двойной тап не должен снять «пропустить» обратно
+                  setBusy(true);
+                  const cur = fb[key(item.id, -1)] ?? empty(-1);
+                  const terms = { ...cur.terms, [MARKS_KEY]: { skip: r } } as unknown as CheckClientFeedback["terms"];
+                  const ok = await save(item.id, -1, { ...cur, skipped: true, terms });
+                  setBusy(false);
+                  setSkipOpen(false);
+                  if (ok) {
+                    if (last) void finish();
+                    else go(index + 1);
+                  }
+                }}
+              >
+                <Bi l={s[`skip_${r}`]} />
+              </button>
+            ))}
+            <button type="button" className={`${ghost} w-full`} onClick={() => setSkipOpen(false)}>
+              {s.cancel.native}
+            </button>
+          </section>
+        ) : (
+          <button type="button" className={`${ghost} w-full`} data-testid="review2-skip" onClick={() => setSkipOpen(true)}>
+            <Bi l={s.skip} />
+          </button>
+        )}
         <div className="flex gap-2">
           {index > 0 ? (
             <button type="button" className={`${ghost} flex-1`} onClick={() => go(index - 1)}>

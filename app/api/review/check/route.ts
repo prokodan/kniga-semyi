@@ -6,7 +6,9 @@ import { after, NextResponse } from "next/server";
 import { FeedbackError, parseCheckFeedback } from "@/app/admin/quality/checks/_lib/feedback";
 import { checkStore, openCheck } from "@/app/admin/quality/checks/_lib/store";
 import { digestNow } from "@/app/admin/quality/findings/_lib/store";
+import { alignParagraphs } from "@/app/admin/reviews/_lib/core";
 import { flag } from "@/lib/flags";
+import { applyEdits, readMarks } from "@/lib/quality/marks";
 
 export const dynamic = "force-dynamic";
 // #354: после «Готово» разбор этой ссылки (quality-digest) идёт в after() — до лимита функции
@@ -47,6 +49,14 @@ export async function POST(req: Request) {
       const n = Array.isArray(item.focus_terms) ? item.focus_terms.length : 0;
       if (Object.keys(input.terms).some((k) => Number(k) >= n)) return json(400, { error: "bad_request", message: "terms: нет такого слова" });
     }
+    // #465: правки слов — источник истины; edited_text абзаца пересчитываем на сервере (перевод + правки)
+    const marks = input.paragraph >= 0 && input.terms ? readMarks(input.terms, input.paragraph) : null;
+    if (marks?.edits?.length) {
+      const target = alignParagraphs(item.source_text, item.model_text)[input.paragraph]?.target;
+      if (target === undefined) return json(400, { error: "bad_request", message: "paragraph: нет такого абзаца" });
+      const applied = applyEdits(target, marks.edits);
+      input.edited_text = applied.replace(/\s+/g, " ").trim() === target.replace(/\s+/g, " ").trim() ? null : applied;
+    } else if (marks && (marks.verdict || marks.orig) && !input.edited_text) input.edited_text = null;
     const saved = await store.saveFeedback(linkId, input);
     if (!saved) return json(404, { error: "item_not_found" });
     return json(200, { ok: true, savedAt: new Date().toISOString() });

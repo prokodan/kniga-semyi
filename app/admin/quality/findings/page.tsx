@@ -6,7 +6,6 @@ import Link from "next/link";
 import { Badge, Card, Notice, Section, btnCls, btnGhostCls, fmtTime, fmtUsd } from "@/components/admin/ui";
 import { digestDailyUsd } from "@/lib/quality/digest";
 import {
-  AUTO_PROPOSE_MIN,
   COMPONENT_RU,
   COMPONENT_WHERE,
   PROPOSAL_RU,
@@ -168,8 +167,11 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
         hint={
           <>
             Разбор отзывов проверяющих (шаг ИИ quality_analyze — самая сильная модель): раз в час и сразу после «Готово» у
-            проверяющего. Одинаковые ошибки сливаются. При {AUTO_PROPOSE_MIN} и больше новых находках одного компонента
-            предложение правки запускается само.
+            проверяющего. Одинаковые ошибки сливаются. Автопорога нет (#465): каждую находку решает человек на экране{" "}
+            <Link href="/admin/quality" className="underline">
+              «Сейчас»
+            </Link>{" "}
+            (Принять / Отклонить / Спросить второго носителя); «Предложить правку» берёт только принятые.
           </>
         }
       >

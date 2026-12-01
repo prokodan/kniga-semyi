@@ -77,6 +77,12 @@ test("Изменения: было / стало, «Одобрить» неакт
 
   await card.getByTestId("reject-reason").fill("e2e: проверка отклонения");
   await card.getByTestId("reject-reopen").click();
+  // #465: подтверждение «Отклонить …?» — сначала отмена, потом «Да»
+  await expect(card.getByTestId("reject-confirm")).toContainText("Отклонить предложение");
+  await card.getByTestId("reject-no").click();
+  await expect(card.getByTestId("reject-confirm")).toHaveCount(0);
+  await card.getByTestId("reject-reopen").click();
+  await card.getByTestId("reject-yes").click();
   await expect(page.getByText(/Отклонено/).first()).toBeVisible();
   await expect(page.getByText(/вернулись в новые/).first()).toBeVisible();
   const { data: f } = await db.from("quality_findings").select("status, proposal_id").eq("id", fid).single();
