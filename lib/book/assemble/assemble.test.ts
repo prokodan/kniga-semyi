@@ -106,6 +106,23 @@ describe("исправления без ИИ: повторы и написани
     expect(k.ok).toBe(true);
   });
 
+  it("проза, попавшая в лесенку, выходит из неё абзацем — и повтор в ней тоже убирается", () => {
+    const out = good();
+    out.parts.splice(5, 2, {
+      stories: ["s5"],
+      ladder: true,
+      text: "Ахмет — это мой көке\nЖақсыбек — его отец\nБайжан — от него наша фамилия\nЕсім — потом\nТөлеу — дальше\nДальше забыла, стыдно. Жалайыр мы, Ұлы жүз. Рассказала әже Бибігүл. Сажала нас с Ерболом вечером и заставляла повторять, как стих.",
+    });
+    out.parts[0]!.text = out.parts[0]!.text.replace("Потом Ербол", "Жалайыр мы, Ұлы жүз. Әже всегда повторяла: не забывай, чья ты. Потом Ербол");
+    const { c, k } = run(out);
+    const ladder = c.paragraphs.find((p) => p.ladder)!;
+    expect(ladder.text.split("\n")).toEqual(["Ахмет — это мой көке", "Жақсыбек — его отец", "Байжан — от него наша фамилия", "Есім — потом", "Төлеу — дальше"]);
+    const after = c.paragraphs[c.paragraphs.indexOf(ladder) + 1]!;
+    expect(after).toMatchObject({ ladder: false, text: "Дальше забыла, стыдно. Рассказала әже Бибігүл. Сажала нас с Ерболом вечером и заставляла повторять, как стих." });
+    expect(c.text.match(/Жалайыр мы, Ұлы жүз/g)).toHaveLength(1);
+    expect(k.ok).toBe(true);
+  });
+
   it("названия через дефис (Кзыл-Орда, Алма-Ата) — не «новые» и не «потерянные»", () => {
     const text = "Жили мы под Кзыл-Ордой, а потом уехали в Алма-Ату. Отец работал на Юго-Востоке.";
     const src: ChapterSource = { ...SAULE_ROOTS, stories: [{ ...SAULE_ROOTS.stories[0]!, text, answers: [text], facts: [{ type: "place", value: "Кзыл-Орда" }], quote: "", followups: [] }], entities: [] };

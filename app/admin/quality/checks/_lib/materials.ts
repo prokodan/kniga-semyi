@@ -5,6 +5,7 @@
 import { KZ_GLOSSARY } from "@/content/packs/kz/glossary";
 import type { ReviewPair } from "@/lib/types";
 import { REVIEW_SETS, type ItemSeed } from "@/app/admin/reviews/_lib/sets";
+import { withFamilyHints, type HintPair } from "@/lib/quality/hints";
 import { TERMS_MAX, TERMS_MIN, detectFocusTerms, nuanceTags, type CheckKind, type FocusTerm } from "./core";
 
 export type CheckItemSeed = ItemSeed & { focus_terms: FocusTerm[] | null; item_ref: string | null };
@@ -21,15 +22,23 @@ export interface Material {
   tags: string[];
   focusTerms: FocusTerm[];
   words: number;
+  /** #465: брак по проверке банка (даты, служебные слова, длина, не живая речь) — носителю не выдаём */
+  defect?: string;
+  /** #465: id текста банка (quality_texts) — для «В архив» из «Что сделать сейчас» */
+  textId?: string;
   seed: Omit<CheckItemSeed, "position">;
 }
 
 const KK_EXTRA = KZ_GLOSSARY.filter((t) => !t.unsure).map((t) => [t.kk, t.meaning.split(/[:;(]/)[0]!.trim().slice(0, 40)] as const);
 
-export function focusFor(text: string, to: string): FocusTerm[] {
-  if (to === "kk") return detectFocusTerms(text, "kk", KK_EXTRA);
-  if (to === "ko") return detectFocusTerms(text, "ko");
-  return [];
+/**
+ * Фокус-слова перевода. #465: `extra` — слова семьи / личности и известные риски пары (их подсказка главнее общей);
+ * подсказки найденных слов уточняются словарём семьи («апам» → «мама — в этой семье»).
+ */
+export function focusFor(text: string, to: string, extra: readonly HintPair[] = [], family: readonly HintPair[] = []): FocusTerm[] {
+  const own = [...family, ...extra];
+  const found = to === "kk" ? detectFocusTerms(text, "kk", [...own, ...KK_EXTRA]) : to === "ko" ? detectFocusTerms(text, "ko", own) : [];
+  return withFamilyHints(found, family);
 }
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
@@ -59,7 +68,8 @@ export function setMaterials(pair: ReviewPair): Material[] {
 }
 
 /** Годится ли материал для режима: «слова» — нужно ≥ 3 фокус-слов. */
-export function fitsKind(m: Pick<Material, "focusTerms">, kind: CheckKind): boolean {
+export function fitsKind(m: Pick<Material, "focusTerms" | "defect">, kind: CheckKind): boolean {
+  if (m.defect) return false;
   return kind === "text" || m.focusTerms.length >= TERMS_MIN;
 }
 

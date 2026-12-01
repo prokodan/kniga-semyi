@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     "/**": ["./prompts/**/*.md", "./fixtures/**/*", "./eval/judge.coherence.md"],
     // Шрифты книги (I5) читаются с диска при сборке PDF — кладём их в функцию.
     "/api/books/**": ["./public/fonts/**/*"],
+    // #466: шрифты сказок (public/fonts/tale) и NotoSerifKR.syllables.txt — PDF сказки
+    "/api/extras/tale/pdf": ["./public/fonts/**/*"],
   },
 };
 

@@ -7,7 +7,8 @@ import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { toggleLab } from "@/lib/flags/core";
 import type { FlagName } from "@/lib/flags/registry";
 import type { Book } from "@/lib/types";
-import type { AdminFamilyRows, BookPick, FamilyPick, OrderPick, StoryPick, UsagePick } from "./families";
+import type { AdminFamilyRows, BookPick, FamilyPick, OrderPick, SpinePick, StoryPick, UsagePick } from "./families";
+import type { SpineState } from "@/lib/interview/spine";
 
 /** Supabase отдаёт не больше 1000 строк за запрос (max_rows) — читаем страницами. */
 const PAGE = 1000;
@@ -51,6 +52,28 @@ async function loadUsage(db: SupabaseClient): Promise<UsagePick[]> {
   return out;
 }
 
+/**
+ * #446: костяк сессий (sessions.state.spine) — только у семей, чьё интервью шло с флагом book_assembler. Ошибка (нет
+ * колонки, фильтр по jsonb не сработал) — пусто: админка открывается, просто без «пробелов».
+ */
+async function loadSpines(db: SupabaseClient): Promise<SpinePick[]> {
+  try {
+    const { data, error } = await db
+      .from("sessions")
+      .select("family_id, started_at, spine:state->spine")
+      .not("state->spine", "is", null)
+      .order("started_at", { ascending: false })
+      .limit(500);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as unknown as { family_id: string; started_at: string; spine: SpineState | null }[])
+      .filter((r) => r.spine && typeof r.spine === "object")
+      .map((r) => ({ family_id: r.family_id, started_at: r.started_at, spine: r.spine! }));
+  } catch (e) {
+    console.warn("[admin/families] костяк сессий:", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
 type MemoryGlobals = {
   __bookMemory?: Map<string, { book: Book }>;
   __demoOrderStore?: { orders: OrderPick[] };
@@ -72,15 +95,16 @@ export async function loadAdminFamilyRows(): Promise<{ source: "supabase" | "mem
       }),
     };
   }
-  const [families, stories, books, orders, usage] = await Promise.all([
+  const [families, stories, books, orders, usage, spines] = await Promise.all([
     // "*", а не список колонок: labs (#223) появится после workflow migrate — до этого страница не должна падать
     all<FamilyPick>(db, "families", "*"),
-    all<StoryPick>(db, "stories", "id, family_id, status, parent_story_id"),
+    all<StoryPick>(db, "stories", "id, family_id, status, parent_story_id, question_id, block"),
     all<BookPick>(db, "books", "family_id, status, page_count, created_at"),
     all<OrderPick>(db, "demo_orders", "family_id, product, amount_kzt, extras, status, created_at"),
     loadUsage(db),
+    loadSpines(db),
   ]);
-  return { source: "supabase", rows: { families, stories, books, orders, usage } };
+  return { source: "supabase", rows: { families, stories, books, orders, usage, spines } };
 }
 
 /**

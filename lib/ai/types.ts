@@ -66,6 +66,46 @@ const fact = z.object({
   relation: z.preprocess(nullToUndefined, z.string().optional()),
 });
 
+/**
+ * #446 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.2): интервью по костяку главы — что движок знает о кандидатах
+ * следующего вопроса. Задано — промпт prompts/next_question.v2.md (completeness с next — completeness.nextv2.md) и в ответе
+ * `text` — формулировка вопроса. Не задано — вход, промпт и ключ ai_cache как до #446.
+ */
+const spineNext = z.object({
+  /** Пол рассказчика (storytellers.gender, #415) — род глаголов в формулировке; нет — нейтрально */
+  gender: z.enum(["f", "m"]).optional(),
+  /** По кандидату: пункт костяка, что пусто, что уже известно (вплести, не спрашивать), как спрашивать */
+  questions: z
+    .array(
+      z.object({
+        id: z.string(),
+        item: z.string().max(200),
+        level: z.enum(["must", "nice"]),
+        empty: z.array(z.string().max(120)).max(8).optional(),
+        known: z.array(z.string().max(200)).max(8).optional(),
+        note: z.string().max(400).optional(),
+      }),
+    )
+    .max(12),
+  /** Известное из других глав (место рождения, имена, место работы) — не переспрашивать, можно сослаться */
+  facts: z.array(z.string().max(200)).max(30).optional(),
+});
+
+/**
+ * #446 (флаг book_assembler): слоты костяка для проверки полноты. Задано — промпт prompts/completeness.v2.md
+ * (с next — completeness.nextv2.md), в ответе `slots` (что заполнилось из ответа) и `unsure` (неуверенное имя или место).
+ * Не задано — вход, промпт и ключ ai_cache как до #446.
+ */
+const spineSlots = z.object({
+  gender: z.enum(["f", "m"]).optional(),
+  /** Открытые слоты: id «R3.name», подпись «имя мамы» */
+  slots: z.array(z.object({ id: z.string().max(40), label: z.string().max(120) })).max(40),
+  /** Уже известно (эта и другие главы) — не спрашивать повторно */
+  known: z.array(z.string().max(200)).max(40).optional(),
+  /** Как уточнять: «рецепт — хотя бы одно уточнение по шагам», «детей нет — без уточнений», «бережно» */
+  note: z.string().max(400).optional(),
+});
+
 /** Схемы входов: роутер валидирует вход до вызова провайдера. */
 export const inputSchemas = {
   transcribe: z.object({
@@ -173,8 +213,12 @@ export const inputSchemas = {
         recentAnswers: z.array(z.string()).max(5),
         candidateQuestions: z.array(z.object({ id: z.string(), block: lifeBlock, text: z.string() })).min(1),
         knownAnswers: z.array(z.string()).max(30).optional(),
+        /** #446 (флаг book_assembler): костяк кандидатов — как у next_question */
+        spine: spineNext.optional(),
       })
       .optional(),
+    /** #446 (флаг book_assembler): слоты костяка этого вопроса и главы */
+    spine: spineSlots.optional(),
     questionText: z.string(),
     block: lifeBlock,
     minimum: z.array(z.string()).min(1),
@@ -195,6 +239,8 @@ export const inputSchemas = {
     sameBlock: z.boolean().optional(),
     /** #99: прошлые ответы рассказчика (до 30, обрезаны) — по ним отметить уже отвеченные кандидаты */
     knownAnswers: z.array(z.string()).max(30).optional(),
+    /** #446 (флаг book_assembler): костяк кандидатов — пустые пункты, известные имена, как спрашивать */
+    spine: spineNext.optional(),
   }),
   tale: z.object({
     childName: z.string().optional(),
@@ -389,15 +435,31 @@ export const outputSchemas = {
     offTopicBlock: lifeBlock.nullable().default(null),
     /** #105 п. 1: следующий вопрос (только если во входе был `next`) — как ответ next_question. Кривой — нет выбора. */
     next: z
-      .object({ questionId: z.string(), bridge: z.string().default(""), alreadyAnswered: z.array(z.string()).optional() })
+      .object({
+        questionId: z.string(),
+        bridge: z.string().default(""),
+        alreadyAnswered: z.array(z.string()).optional(),
+        /** #446: формулировка вопроса (только если во входе был next.spine); кривая — берём текст банка */
+        text: z.string().max(500).optional().catch(undefined),
+      })
       .optional()
       .catch(undefined),
+    /** #446 (только если во входе был spine): слоты, заполненные этим ответом; sure = false — расслышано неуверенно */
+    slots: z
+      .array(z.object({ id: z.string().max(40), value: z.string().max(200), sure: z.boolean().default(true) }))
+      .max(40)
+      .optional()
+      .catch(undefined),
+    /** #446 / #432: имя или место, записанное, похоже, с ошибкой («из-под Томбора» → «Тамбова») — один переспрос */
+    unsure: z.object({ heard: z.string().min(2).max(80), guess: z.string().min(2).max(80) }).nullable().optional().catch(undefined),
   }),
   next_question: z.object({
     questionId: z.string(),
     bridge: z.string().default(""),
     /** #99: кандидаты, на которые рассказчик уже ответил в прошлых рассказах — движок их пропускает */
     alreadyAnswered: z.array(z.string()).optional(),
+    /** #446 (только если во входе был spine): формулировка вопроса из смысла вопроса банка и известных фактов */
+    text: z.string().max(500).optional().catch(undefined),
   }),
   tale: z.object({
     title: z.string(),

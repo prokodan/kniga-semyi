@@ -13,6 +13,38 @@ export const TALE_MAX_PAGES = 4;
 
 export type TaleStatus = "none" | "writing" | "ready" | "failed";
 
+/** #466: язык сказки (= язык книги); картинки общие для всех языков */
+export type TaleLang = "ru" | "ko" | "kk";
+
+/** #466: сказка на одном языке */
+export interface TaleText {
+  title: string;
+  pages: string[];
+}
+
+/**
+ * #466: набор шрифтов PDF (решение Данила 01.12, TALES §4.6):
+ * little — «История для самых маленьких»: Pangolin (RU / KZ) + Gaegu (KO, на 25 % крупнее);
+ * tale2 — «Сказка 2.0»: Kurale (RU / KZ) + Gowun Batang (KO).
+ */
+export type TaleFontSet = "little" | "tale2";
+
+/** #466: общая база сказок v2 на экране (только с флагами little_story / tales_v2) */
+export interface TaleBaseView {
+  /** Внуки из древа (только имена); checked — к ним обращается сказка */
+  grandchildren: { id: string; name: string; checked: boolean }[];
+  /** Финал «эта девочка — твоя бабушка» */
+  finale: boolean;
+  /** «бабушка» / «дедушка» по полу рассказчика; не знаем — null */
+  elder: string | null;
+  /** Языки сказки (первый — ru, оригинал) */
+  langs: TaleLang[];
+  /** Готовые тексты по языкам (ru — всегда, когда сказка написана) */
+  texts: Partial<Record<TaleLang, TaleText>>;
+  /** Наборы шрифтов PDF, доступные семье */
+  fonts: TaleFontSet[];
+}
+
 export interface TalePageView {
   text: string;
   /** Ссылка на картинку (подписанная или data:) — null, пока не нарисована */
@@ -35,4 +67,6 @@ export interface TaleView {
   storiesReady: number;
   error: string | null;
   updatedAt: string | null;
+  /** #466: только с флагами little_story / tales_v2 */
+  base?: TaleBaseView;
 }

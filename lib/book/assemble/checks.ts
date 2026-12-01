@@ -16,11 +16,14 @@ import { HOME_WORDS, familyVocabulary, familyWordsIn, orderStories, peopleOf, sh
 
 /**
  * «Голос»: доля предложений главы, почти дословно взятых из ответов рассказчика. Порог подобран на eval #447 (01.12, 10 личностей,
- * 38 собранных глав, eval/baseline/assembler-after.md): медиана 88 %, 37 из 38 глав ≥ 71 %; ниже — одна глава (40 %), и это
- * пересказ с потерей имени. При пороге 80 % отпали бы 9 глав, которые оценщик считает связными (3,6–4,2), — там «Голос» снижают
- * вплетённые ответы на уточнения edit v2 («Было мне лет шесть-семь…»), а не пересказ. Поэтому 70 %, как в §3.8.
+ * 38 собранных глав, два прогона — eval/baseline/assembler-after.md). Истории карточками дают 90–94 %. Собранные главы: без
+ * обязательных связок — медиана 88 %, со связками (как сейчас в промпте) — 80 %: короткая фраза со связкой в 2–3 слова («Теперь
+ * про нағашы: под Талдықорғаном жили.») уже не «почти дословная», хотя факты и слова рассказчика на месте. Порог 70 % из §3.8
+ * отклонял 9 глав из 38, которые оценщик считает связными (3,6–4,0), а проверка фактов — целыми; пересказ с потерей имени — это
+ * 33–40 %. Между ними пусто (следующая глава — 57 %), поэтому порог 55 %. От нового содержания в связках защищает отдельная
+ * проверка (NEW_WORDS_MAX), от потери и подмены — проверка фактов.
  */
-export const VOICE_MIN = 0.7;
+export const VOICE_MIN = 0.55;
 /** Длина главы к сумме историй (§3.5). Нижняя граница учитывает, что повторы одних фактов убираются. */
 export const LENGTH_MIN = 0.85;
 export const LENGTH_MAX = 1.2;
@@ -212,8 +215,19 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
         .split(/\n+/)
         .map((l) => l.replace(/^\s*(?:[-–—•*↳>]|\d+[.)])\s+/, "").trim())
         .filter(Boolean);
-      if (lines.length >= 3) {
-        paragraphs.push({ text: lines.join("\n"), ladder: true, stories: p.stories });
+      // ступенька лесенки — короткая строка из одной фразы; проза, попавшая в лесенку («Дальше забыла, стыдно. Жалайыр мы…»),
+      // выходит из неё обычным абзацем
+      const isStep = (l: string) => wordCount(l) <= 12 && !/[.!?…]\s+\S/.test(l);
+      const first = lines.findIndex(isStep);
+      let last = first;
+      while (last >= 0 && last + 1 < lines.length && isStep(lines[last + 1]!)) last += 1;
+      if (first >= 0 && last - first + 1 >= 3) {
+        const head = lines.slice(0, first).join(" ");
+        const tail = lines.slice(last + 1).join(" ");
+        if (head) paragraphs.push({ text: head, ladder: false, stories: p.stories });
+        paragraphs.push({ text: lines.slice(first, last + 1).map((l) => l.replace(/[.;,]$/, "")).join("\n"), ladder: true, stories: p.stories });
+        if (tail) paragraphs.push({ text: tail, ladder: false, stories: p.stories });
+        if (head || tail) fixed.push("проза вынесена из лесенки отдельным абзацем");
         continue;
       }
     }

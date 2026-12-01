@@ -2,10 +2,14 @@
 // статус книги, цена книги (тариф + допы из demo_orders), расход ИИ, быстрые ссылки.
 // Чистая сборка из строк — без next/* и без базы, проверяется тестами. Загрузка строк — ./load.ts.
 import { EXTRA_OPTIONS, formatKzt, planOfOrder, PRODUCT_TITLES } from "@/lib/payments/plans";
-import type { BookStatus, DemoOrder, Family, Story } from "@/lib/types";
+import { BLOCKS } from "@/content/questions/blocks";
+import { spineGaps, type SpineGap, type SpineState } from "@/lib/interview/spine";
+import type { BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
 
 export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "access_token" | "created_at" | "labs">;
-export type StoryPick = Pick<Story, "id" | "family_id" | "status" | "parent_story_id">;
+export type StoryPick = Pick<Story, "id" | "family_id" | "status" | "parent_story_id"> & { question_id?: string | null; block?: LifeBlock | null };
+/** #446: костяк последней сессии семьи с флагом book_assembler (sessions.state.spine) — для «пробелов» */
+export type SpinePick = { family_id: string; spine: SpineState; started_at: string };
 export type BookPick = { family_id: string; status: BookStatus; page_count: number | null; created_at: string };
 export type OrderPick = Pick<DemoOrder, "family_id" | "product" | "amount_kzt" | "extras" | "status" | "created_at">;
 /** #204: family_id есть с миграции 20261127140000; до неё (и у старых строк) — null, семья через story_id. */
@@ -25,6 +29,8 @@ export interface AdminFamilyRows {
   books: BookPick[];
   orders: OrderPick[];
   usage: UsagePick[];
+  /** #446: нет (старый вызов, флаг ни у кого не включён) — пробелы не считаем */
+  spines?: SpinePick[];
 }
 
 export interface FamilyPrice {
@@ -53,6 +59,29 @@ export interface AdminFamily {
   links: { family: string; book: string; names: string };
   /** #223: флаги, включённые семье (families.labs), как в базе — в том числе неизвестные реестру. */
   labs: string[];
+  /**
+   * #446 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.4 «Пробелы»): пустые обязательные пункты костяка в начатых
+   * главах — нет рассказа, пропущен, нет имени. null — семья не шла по костяку (интервью без флага).
+   */
+  gaps: SpineGap[] | null;
+}
+
+/** «Корни: мама — нет имени; бабушки и дедушки — пропущен» — строка пробелов для карточки семьи. */
+export function gapsLabel(gaps: SpineGap[]): string {
+  const title = (b: LifeBlock) => BLOCKS.find((x) => x.id === b)?.ru ?? b;
+  const by = new Map<LifeBlock, string[]>();
+  for (const g of gaps) by.set(g.block, [...(by.get(g.block) ?? []), `${g.title.split(":")[0]!.toLowerCase()} — ${g.reason}`]);
+  return [...by].map(([b, items]) => `${title(b)}: ${items.join("; ")}`).join(" · ");
+}
+
+/** Пробелы семьи: по костяку последней сессии и рассказам; только начатые главы (и «Корни» — бесплатная глава). */
+export function familyGaps(spine: SpineState | undefined, stories: readonly StoryPick[]): SpineGap[] | null {
+  if (!spine) return null;
+  const main = stories.filter((s) => !s.parent_story_id && s.question_id);
+  const answered = main.filter((s) => s.status !== "skipped").map((s) => s.question_id!);
+  const skipped = main.filter((s) => s.status === "skipped").map((s) => s.question_id!);
+  const started = new Set<LifeBlock>(["roots", ...main.map((s) => s.block).filter((b): b is LifeBlock => Boolean(b))]);
+  return spineGaps({ packs: spine.packs ?? ["general"], spine, answered, skipped, blocks: [...started] });
 }
 
 export const ORDER_STATUS: Record<DemoOrder["status"], string> = {
@@ -110,6 +139,14 @@ export function buildAdminFamilies(r: AdminFamilyRows): AdminFamily[] {
     const fam = usageFamily(u, familyOfStory);
     if (fam) ai.set(fam, (ai.get(fam) ?? 0) + (Number(u.cost_usd) || 0));
   }
+  // #446: костяк последней сессии семьи и её рассказы — «пробелы» (пустые must)
+  const spines = new Map<string, SpinePick>();
+  for (const sp of r.spines ?? []) {
+    const prev = spines.get(sp.family_id);
+    if (!prev || sp.started_at > prev.started_at) spines.set(sp.family_id, sp);
+  }
+  const storiesOf = new Map<string, StoryPick[]>();
+  if (spines.size > 0) for (const s of r.stories) if (spines.has(s.family_id)) storiesOf.set(s.family_id, [...(storiesOf.get(s.family_id) ?? []), s]);
   const chapters = new Map<string, AdminFamily["chapters"]>();
   for (const s of r.stories) {
     if (s.parent_story_id || s.status === "skipped") continue; // уточнение — часть основной; отказ — главы не будет
@@ -138,6 +175,7 @@ export function buildAdminFamilies(r: AdminFamilyRows): AdminFamily[] {
         aiUsd: Math.round((ai.get(f.id) ?? 0) * 10_000) / 10_000,
         links: { family: `/f/${t}`, book: `/book/${t}`, names: `/f/${t}/names` },
         labs: Array.isArray(f.labs) ? [...f.labs] : [],
+        gaps: familyGaps(spines.get(f.id)?.spine, storiesOf.get(f.id) ?? []),
       };
     });
 }

@@ -67,13 +67,10 @@ on:
         description: "#425: сборщик книги 2.0 — «Связность», «Перечень имён», «Голос» по главам (вместо обычного eval; personas, questions, label — те же поля)"
         type: boolean
         default: false
-      assembler_before_only:
-        description: "#447: сборщик — только база «без флага» (как в #425), без сборки «с флагом»"
+      tales:
+        description: "#466: сказки — порог и объём (3 / 5 / 8 глав) на тестовых личностях (вместо обычного eval; personas: saule,lyudmila,nikolai,oksana)"
         type: boolean
         default: false
-      assembler_print:
-        description: "#447: сборщик — тексты глав в отчёт: личность:раздел через запятую (saule:roots)"
-        default: "saule:roots"
 
 concurrency:
   group: eval-${{ github.event.pull_request.number || github.ref }}
@@ -113,7 +110,7 @@ jobs:
 
   eval:
     needs: scope
-    if: needs.scope.outputs.run == '1' && !inputs.assembler
+    if: needs.scope.outputs.run == '1' && !inputs.assembler && !inputs.tales
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -312,8 +309,9 @@ jobs:
       PERSONAS: ${{ inputs.personas }}
       QUESTIONS: ${{ inputs.questions || '4' }}
       LABEL: ${{ inputs.label || 'до / после' }}
-      BEFORE_ONLY: ${{ inputs.assembler_before_only && '1' || '' }}
-      PRINT: ${{ inputs.assembler_print || 'saule:roots' }}
+      # #447: только база «без флага» (как в #425) — поставить здесь '1'; тексты глав в отчёт — личность:раздел через запятую
+      BEFORE_ONLY: ""
+      PRINT: "saule:roots,saule:youth"
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
@@ -345,7 +343,7 @@ jobs:
         run: |
           set -o pipefail
           # #447: тем же прогоном «без флага» (истории карточками) и «с флагом» (edit v2 → assemble → проверки → тот же
-          # оценщик), ворота §4 и колонка «база #453» (eval/baseline/assembler-before.md). before_only ✓ — только база, как в #425.
+          # оценщик), ворота §4 и колонка «база #453» (eval/baseline/assembler-before.md). BEFORE_ONLY=1 — только база, как в #425.
           args=(--personas "$PERSONAS" --questions "$QUESTIONS" --label "$LABEL" --out "$OUT/assembler.md" --json "$OUT/assembler.json")
           if [ -z "$BEFORE_ONLY" ]; then args+=(--after --compare eval/baseline/assembler-before.md --print "$PRINT"); fi
           npx tsx scripts/eval-assembler.ts "${args[@]}" 2>&1 | tee "$OUT/assembler.log"
@@ -365,6 +363,73 @@ jobs:
         if: always()
         with:
           name: eval-assembler-${{ github.run_number }}
+          path: |
+            eval-out/
+            !eval-out/routes.json
+          if-no-files-found: ignore
+
+  # #466: сказки — порог и объём (docs/v2/TALES.md §4.3): сказка по 3 / 5 / 8 главам у тестовых личностей (ответы из таблиц,
+  # edit как в конвейере — кэш общий с eval сборщика). Только вручную, tales ✓. Отчёт — summary, лог (группа report.md),
+  # артефакт eval-tales-<N> (report.json — база «до» для «Сказки 2.0»).
+  tales:
+    if: github.event_name == 'workflow_dispatch' && inputs.tales
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PERSONAS: ${{ inputs.personas }}
+      LABEL: ${{ inputs.label || 'до' }}
+      OUT: ${{ github.workspace }}/eval-out
+      EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
+      EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Режим
+        run: |
+          mkdir -p "$OUT" eval-cache
+          if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
+      - name: Модели из ai_routes прода
+        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        run: |
+          command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+            -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
+            || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
+      - name: Кэш ответов
+        uses: actions/cache/restore@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+          restore-keys: eval-cache-
+      - name: Сказки — прогон
+        run: |
+          set -o pipefail
+          # personas по умолчанию у eval — kim,pak,tsoi (без таблиц ответов) → тестовые личности
+          case "$PERSONAS" in ""|"kim,pak,tsoi") P="" ;; *) P="--personas $PERSONAS" ;; esac
+          npx tsx scripts/eval-tales.ts $P --label "$LABEL" --out "$OUT/tales.md" --json "$OUT/tales.json" 2>&1 | tee "$OUT/tales.log"
+      - name: Отчёт в summary и лог
+        if: always()
+        run: |
+          if [ -f "$OUT/tales.md" ]; then cat "$OUT/tales.md" >> "$GITHUB_STEP_SUMMARY"; else echo "## 🔴 eval сказок: отчёт не создан — см. лог" >> "$GITHUB_STEP_SUMMARY"; fi
+          # Агент читает отчёт через REST API (артефакты ему недоступны). Только вымышленные личности eval.
+          if [ -f "$OUT/tales.md" ]; then echo "::group::report.md"; cat "$OUT/tales.md"; echo "::endgroup::"; fi
+      - name: Сохранить кэш
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-tales-${{ github.run_number }}
           path: |
             eval-out/
             !eval-out/routes.json

@@ -43,8 +43,21 @@ async function fewerCalls(familyId: string): Promise<boolean> {
   return flag("lang_kk", { familyId, labs: (data as { labs?: string[] } | null)?.labs ?? null });
 }
 
+/** #446: интервью по костяку глав (банк v2, слоты, бесплатная глава «Корни») — за флагом book_assembler. */
+async function bookAssembler(familyId: string): Promise<boolean> {
+  const db = getDbOrNull();
+  if (!db) {
+    const store = getFamilyStore();
+    const family = store instanceof MemoryFamilyStore ? store.families.get(familyId) : undefined;
+    return flag("book_assembler", { familyId, labs: family?.labs ?? null });
+  }
+  // "*": labs — колонка из миграции #223; ошибка / нет семьи — решает окружение
+  const { data } = await db.from("families").select("*").eq("id", familyId).maybeSingle();
+  return flag("book_assembler", { familyId, labs: (data as { labs?: string[] } | null)?.labs ?? null });
+}
+
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls });
+  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler });
   return instance;
 }
 

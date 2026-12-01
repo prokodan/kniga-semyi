@@ -115,6 +115,8 @@ export interface SimOptions {
   /**
    * #426: флаг book_assembler — edit как у семьи с флагом: пары «уточнение → ответ» (prompts/edit.v2.md) и правки без ИИ
    * (lib/pipeline/edit-v2.ts). По умолчанию выключен (как в проде RU+KR до 6.12): вход edit прежний.
+   * #446: и интервью как у семьи с флагом — банк v2 и костяк глав (must → nice, слоты и имена, окна по году рождения;
+   * prompts/next_question.v2.md, completeness.v2.md / completeness.nextv2.md). Бесплатная глава в симуляторе не ограничивает.
    */
   bookAssembler?: boolean;
 }
@@ -134,8 +136,20 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   repo.addFamily(FAMILY, TOKEN, [STORYTELLER]);
   repo.names.set(STORYTELLER, opts.persona.name);
   // #282: банк по пакетам персонажа — как у семьи с флагом culture_packs (bankForPacks); нет строки «пакеты:» — банк V0
-  const bank = opts.bank ?? (opts.persona.packs ? bankForPacks(opts.persona.packs) : undefined);
-  const interview = createInterview({ ai: budget.ai, repo, bank, ...(opts.fewerCalls ? { fewerCalls: async () => true } : {}) });
+  const v2 = Boolean(opts.bookAssembler);
+  const bank = opts.bank ?? (opts.persona.packs || v2 ? bankForPacks(opts.persona.packs ?? null, "ru", { bookAssembler: v2 }) : undefined);
+  if (v2) {
+    // #446: костяку нужны пакеты семьи и карточка рассказчика (пол, год рождения) — как у семьи с флагом
+    if (opts.persona.packs) repo.packs.set(FAMILY, opts.persona.packs);
+    repo.cards.set(STORYTELLER, { gender: opts.persona.gender ?? null, birthYear: opts.persona.birthYear ?? null });
+  }
+  const interview = createInterview({
+    ai: budget.ai,
+    repo,
+    bank,
+    ...(opts.fewerCalls ? { fewerCalls: async () => true } : {}),
+    ...(v2 ? { bookAssembler: async () => true } : {}),
+  });
   const maxQuestions = opts.maxQuestions ?? Number.POSITIVE_INFINITY;
 
   const turns: Turn[] = [];
@@ -238,7 +252,8 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     const transcript = combined(story);
     const ch: Chapter = { storyId: story.id, questionId: story.question_id, block: story.block, transcript };
     // #426: судье — те же вопросы, что видит edit v2 (и без флага тоже: сравнение «выкл → вкл» одним судьёй)
-    const qText = story.question_id ? interview.bank.get(story.question_id)?.ru : undefined;
+    // #446: с флагом book_assembler вопрос звучит в формулировке next_question — судья видит то, что слышал рассказчик
+    const qText = story.question_id ? ((v2 ? stats.get(story.question_id)?.text : undefined) ?? interview.bank.get(story.question_id)?.ru) : undefined;
     if (qText) ch.questionText = qText.slice(0, 400);
     const pairs = (story.followups ?? []).filter((f) => f.answer?.trim()).map((f) => ({ followupQuestion: (f.question ?? "").slice(0, 400), answer: f.answer }));
     if (pairs.length) ch.followups = pairs.slice(0, 12);

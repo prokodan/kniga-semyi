@@ -2,7 +2,8 @@
 // Страница-книжка сказки (I8): листание свайпом (scroll-snap), крупный текст, картинки догружаются параллельно.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TALE_MIN_STORIES, type TalePageView, type TaleView } from "@/lib/tale/types";
+import { TALE_MIN_STORIES, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
+import { TaleFor, TaleLangs } from "./TaleBase";
 
 type Props = { token: string; initial: TaleView };
 
@@ -53,6 +54,36 @@ export function TaleBook({ token, initial }: Props) {
   const [current, setCurrent] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const requested = useRef<Set<number>>(new Set());
+  // #466 (little_story / tales_v2): внуки из древа, финал, язык сказки
+  const [excluded, setExcluded] = useState<Set<string>>(() => new Set(initial.base?.grandchildren.filter((g) => !g.checked).map((g) => g.id) ?? []));
+  const [finale, setFinale] = useState(initial.base?.finale ?? true);
+  const [lang, setLang] = useState<TaleLang>("ru");
+  const [translating, setTranslating] = useState<TaleLang | null>(null);
+  const [langError, setLangError] = useState<string | null>(null);
+  const base = tale.base;
+  const toggle = (id: string) =>
+    setExcluded((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const shown: TaleText | null = lang !== "ru" ? (base?.texts[lang] ?? null) : null;
+
+  async function pickLang(l: TaleLang) {
+    setLangError(null);
+    if (l === "ru" || base?.texts[l]) return setLang(l);
+    setTranslating(l);
+    try {
+      const t = await call<TaleText>(token, { action: "translate", lang: l });
+      setTale((v) => (v.base ? { ...v, base: { ...v.base, texts: { ...v.base.texts, [l]: t } } } : v));
+      setLang(l);
+    } catch (e) {
+      setLangError(e instanceof Error ? e.message : "Перевод не получился");
+    } finally {
+      setTranslating(null);
+    }
+  }
 
   const setPage = (i: number, patch: Partial<TalePageView>) =>
     setTale((t) => {
@@ -123,8 +154,10 @@ export function TaleBook({ token, initial }: Props) {
     requested.current = new Set();
     setTale((t) => ({ ...t, status: "writing", pages: [], illustrated: 0 }));
     try {
-      const view = await call<TaleView>(token, { action: "write", childName, again });
+      const extra = base ? { excluded: [...excluded], finale } : {};
+      const view = await call<TaleView>(token, { action: "write", childName, again, ...extra });
       setTale(view);
+      setLang("ru");
       setCurrent(0);
       scroller.current?.scrollTo({ left: 0 });
     } catch (e) {
@@ -175,6 +208,8 @@ export function TaleBook({ token, initial }: Props) {
           </>
         ) : (
           <>
+            {base ? <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={busy} /> : null}
+            {base?.grandchildren.length ? null : (
             <label className="flex flex-col gap-2">
               <span className="text-ink-soft">Для кого сказка? Имя внука или внучки (можно пропустить)</span>
               <input
@@ -185,6 +220,7 @@ export function TaleBook({ token, initial }: Props) {
                 className="min-h-12 rounded-button border border-line bg-paper px-5 text-elder text-ink"
               />
             </label>
+            )}
             <button type="button" onClick={() => void write(tale.status === "failed" || Boolean(error))} disabled={busy} className={primary}>
               {tale.status === "failed" || error ? "Попробовать ещё раз" : "Написать сказку"}
             </button>
@@ -221,9 +257,17 @@ export function TaleBook({ token, initial }: Props) {
       >
         <article className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-4 px-6 py-12 text-center">
           <p className="text-sm tracking-widest text-muted uppercase">Сказка · 동화</p>
-          <h2 className="font-serif text-4xl leading-tight text-ink">{tale.title}</h2>
+          <h2 className="font-serif text-4xl leading-tight text-ink" lang={lang}>
+            {shown?.title ?? tale.title}
+          </h2>
           {tale.storytellerName ? <p className="text-elder text-ink-soft">по рассказам — {tale.storytellerName}</p> : null}
-          {tale.childName ? <p className="text-elder text-seal">для {tale.childName}</p> : null}
+          {base && base.grandchildren.some((g) => g.checked) ? (
+            <p className="text-elder text-seal">
+              {base.grandchildren.filter((g) => g.checked).length > 1 ? "Внукам" : "Для тебя"}: {base.grandchildren.filter((g) => g.checked).map((g) => g.name).join(", ")}
+            </p>
+          ) : tale.childName ? (
+            <p className="text-elder text-seal">для {tale.childName}</p>
+          ) : null}
           <p className="text-muted">Листайте вправо →</p>
         </article>
 
@@ -240,7 +284,9 @@ export function TaleBook({ token, initial }: Props) {
               )}
             </div>
             {p.image && p.imageError ? <p className="text-sm text-muted">{p.imageError}</p> : null}
-            <p className="font-serif text-2xl leading-relaxed text-ink">{p.text}</p>
+            <p className="font-serif text-2xl leading-relaxed text-ink" lang={lang}>
+              {shown?.pages[i] ?? p.text}
+            </p>
             <div className="flex items-center justify-between gap-3">
               <span className="text-muted">
                 {i + 1} / {tale.pages.length}
@@ -274,6 +320,20 @@ export function TaleBook({ token, initial }: Props) {
             Попробовать ещё раз
           </button>
         </div>
+      ) : null}
+      {base ? (
+        <>
+          <TaleLangs token={token} base={base} lang={lang} onPick={(l) => void pickLang(l)} busy={translating} />
+          {langError ? (
+            <p role="alert" className="text-danger">
+              {langError}
+            </p>
+          ) : null}
+          <div className="flex flex-col gap-3 rounded-card border border-line p-4">
+            <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={working} />
+            <p className="text-sm text-muted">Поменяли внуков или финал — нажмите «Написать сказку заново».</p>
+          </div>
+        </>
       ) : null}
       <button type="button" onClick={() => void write(true)} disabled={working} className={secondary}>
         Написать сказку заново

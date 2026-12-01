@@ -7,6 +7,8 @@ import type { Family, Session, SessionMode, Story } from "@/lib/types";
 import { familyPacks } from "./bank";
 import { familyEditedIn } from "./edited";
 import type { SessionState } from "./policy";
+import type { SpineState } from "./spine";
+import { isAlias } from "@/lib/entities/alias";
 
 export type StoryDraft = Pick<Story, "family_id" | "storyteller_id" | "session_id" | "question_id" | "block" | "transcript">;
 export type StoryPatch = Partial<Pick<Story, "question_id" | "block" | "followups" | "transcript" | "parent_story_id" | "status" | "deferred_followup" | "addition_pending">>;
@@ -51,6 +53,25 @@ export interface InterviewRepo {
    * записи (только открыли и ещё ничего не записали). Нет реализации / null — новая сессия, как до #413.
    */
   resumableSession?(storytellerId: string): Promise<Session | null>;
+  /** #446 (флаг book_assembler): карточка рассказчика для костяка — пол (#415 / #459) и год рождения (/start). */
+  storytellerCard?(storytellerId: string): Promise<StorytellerCard | null>;
+  /**
+   * #446: имена людей, которые семья подтвердила или поправила в словаре (#414 «Имя верное», source = family), без
+   * скрытых записей-псевдонимов прежнего написания (#412 / #440). Такое имя не переспрашиваем — вплетаем в вопрос.
+   */
+  confirmedNames?(storytellerId: string): Promise<string[]>;
+  /** #446: костяк последней сессии рассказчика (слоты, дети, темы) — новая сессия не спрашивает уже известное. */
+  lastSpine?(storytellerId: string): Promise<SpineState | null>;
+  /**
+   * #446 (решение Данила 01.12): книга оплачена — есть демо-заказ книги (demo_orders: digital / print, paid_demo).
+   * Нет реализации — бесплатная глава не ограничивает интервью (тесты, симулятор, локальный режим, киоск).
+   */
+  bookPaid?(familyId: string): Promise<boolean>;
+}
+
+export interface StorytellerCard {
+  gender: "f" | "m" | null;
+  birthYear: number | null;
 }
 
 /** #413: сессию можно продолжить — семейная, не завершена, есть текущий вопрос. */
@@ -190,6 +211,28 @@ export class MemoryInterviewRepo implements InterviewRepo {
   async storytellerName(storytellerId: string) {
     return this.names.get(storytellerId) ?? "";
   }
+  /** #446: карточки рассказчиков, подтверждённые имена и оплата — тесты и симулятор кладут сами. */
+  cards = new Map<string, StorytellerCard>();
+  confirmed = new Map<string, string[]>();
+  /** Семьи с оплаченной книгой. `paywall = true` включает ограничение бесплатной главы (по умолчанию выключено). */
+  paid = new Set<string>();
+  paywall = false;
+  async storytellerCard(storytellerId: string) {
+    return this.cards.get(storytellerId) ?? null;
+  }
+  async confirmedNames(storytellerId: string) {
+    return this.confirmed.get(storytellerId) ?? [];
+  }
+  async lastSpine(storytellerId: string) {
+    const last = [...this.sessions.values()]
+      .filter((x) => x.storyteller_id === storytellerId && (x.state as SessionState | undefined)?.spine)
+      .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id))
+      .at(-1);
+    return last ? structuredClone((last.state as SessionState).spine!) : null;
+  }
+  async bookPaid(familyId: string) {
+    return !this.paywall || this.paid.has(familyId);
+  }
   async nameHints(storytellerId: string) {
     return nameHints({ storytellerName: this.names.get(storytellerId) });
   }
@@ -318,6 +361,47 @@ export class SupabaseInterviewRepo implements InterviewRepo {
   async storytellerName(storytellerId: string) {
     const { data } = await this.db.from("storytellers").select("name").eq("id", storytellerId).maybeSingle();
     return (data as { name?: string } | null)?.name ?? "";
+  }
+  async storytellerCard(storytellerId: string): Promise<StorytellerCard | null> {
+    // "*": gender — колонка миграции 20261201120000 (#415); до неё поля просто нет
+    const { data, error } = await this.db.from("storytellers").select("*").eq("id", storytellerId).maybeSingle();
+    if (error || !data) return null;
+    const st = data as { gender?: string | null; birth_year?: number | null };
+    const gender = st.gender === "f" || st.gender === "m" ? st.gender : null;
+    return { gender, birthYear: typeof st.birth_year === "number" ? st.birth_year : null };
+  }
+  async confirmedNames(storytellerId: string) {
+    const { data: st } = await this.db.from("storytellers").select("family_id").eq("id", storytellerId).maybeSingle();
+    const familyId = (st as { family_id?: string } | null)?.family_id;
+    if (!familyId) return [];
+    // "*": same_as — колонка древа (#235); псевдонимы прежнего написания (#412) подтверждёнными не считаем (#440)
+    const { data, error } = await this.db.from("family_entities").select("*").eq("family_id", familyId).eq("kind", "person").eq("source", "family").limit(200);
+    if (error) return [];
+    return ((data ?? []) as { name_ru: string; source: "auto" | "family"; story_ids: string[]; same_as?: string | null }[])
+      .filter((e) => !isAlias(e) && e.name_ru?.trim())
+      .map((e) => e.name_ru.trim());
+  }
+  async lastSpine(storytellerId: string) {
+    const { data, error } = await this.db
+      .from("sessions")
+      .select("state, started_at")
+      .eq("storyteller_id", storytellerId)
+      .order("started_at", { ascending: false })
+      .limit(5);
+    if (error) return null;
+    const hit = ((data ?? []) as { state: SessionState | null }[]).find((r) => r.state?.spine);
+    return hit?.state?.spine ?? null;
+  }
+  async bookPaid(familyId: string) {
+    const { data, error } = await this.db
+      .from("demo_orders")
+      .select("id")
+      .eq("family_id", familyId)
+      .in("product", ["digital", "print"])
+      .eq("status", "paid_demo")
+      .limit(1);
+    if (error) fail("оплата книги", error);
+    return (data ?? []).length > 0;
   }
   async nameHints(storytellerId: string) {
     try {

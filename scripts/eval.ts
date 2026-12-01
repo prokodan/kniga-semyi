@@ -7,6 +7,7 @@
 // (по умолчанию 24) и --total-max на весь запуск (по умолчанию 150): квота Gemini ~500/сутки общая с продом.
 import { asrCasesLine } from "@/eval/asr-cases";
 import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-v2-cases";
+import { SPINE_PERSONAS, renderSpineEval, runSpineEval } from "@/eval/interview-spine";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -48,6 +49,7 @@ function usage(msg?: string): never {
       "                               [--fewer-calls]   # #275: интервью в режиме «меньше вызовов» (#105 п. 1–2, флаг lang_kk)",
       "                               [--golden-pair ru-kk] [--golden-json golden.json]   # #355: золотой набор одной пары + вердикты в JSON",
       "                               [--edit-v2]   # #426: + прогон с флагом book_assembler (edit v2) и кейсы Сәуле #408",
+      "                               [--interview-spine] [--spine-max-calls N] [--spine-blocks roots,love]   # #446: интервью по костяку на тестовых личностях",
       `Персонажи: ${listPersonas().join(", ")}`,
       `Профили: default (у каждого персонажа свои), all (все по очереди, только mock), ${BEHAVIORS.join(", ")}`,
     ].join("\n"),
@@ -75,6 +77,24 @@ function editV2Wanted(explicit: boolean): boolean {
     const files = execFileSync("git", ["diff", "--name-only", `origin/${base}...HEAD`], { encoding: "utf8" });
     // #468: и когда PR меняет защиту корейского с флагом (годы, старшинство) — блок покажет KR «флаг выкл → вкл»
     return /^(prompts\/edit[^/]*\.md|prompts\/translate\.retry\.md|lib\/pipeline\/edit-v2\.ts|lib\/pipeline\/ko-guard\.ts|lib\/pipeline\/steps\/(edit|translate)\.ts|eval\/edit-v2-cases\.ts)$/m.test(files);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * #446: блок «интервью по костяку (флаг book_assembler)» на тестовых личностях — по --interview-spine или сам, когда PR меняет
+ * интервью (prompts/next_question*.md, prompts/completeness*.md, lib/interview/**, content/questions/spine.ts). Только в
+ * прогоне «после» (--comment) и если в дереве есть prompts/next_question.v2.md (в дереве «до» из базовой ветки его нет).
+ */
+function interviewSpineWanted(explicit: boolean): boolean {
+  if (!promptPath("next_question", process.cwd(), "v2").endsWith("next_question.v2.md")) return false;
+  if (explicit) return true;
+  const base = process.env.BASE_REF?.trim();
+  if (!base) return false;
+  try {
+    const files = execFileSync("git", ["diff", "--name-only", `origin/${base}...HEAD`], { encoding: "utf8" });
+    return /^(prompts\/(next_question|completeness)[^/]*\.md|lib\/interview\/[^/]+\.ts|content\/questions\/spine\.ts|eval\/interview-spine\.ts)$/m.test(files);
   } catch {
     return false;
   }
@@ -114,6 +134,11 @@ async function main() {
       "golden-json": { type: "string" },
       // #426: персонажи ещё раз с флагом book_assembler (edit v2) + кейсы Сәуле #408 — блок «выкл → вкл» в комментарии
       "edit-v2": { type: "boolean", default: false },
+      // #446: интервью по костяку на тестовых личностях saule, lyudmila, nikolai, oksana — блок в комментарии
+      "interview-spine": { type: "boolean", default: false },
+      // #446: лимит вызовов ИИ на личность в блоке интервью по костяку (по умолчанию 40) и главы (по умолчанию roots)
+      "spine-max-calls": { type: "string" },
+      "spine-blocks": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -262,6 +287,17 @@ async function main() {
       appendFileSync(values.comment, `${block.join("\n")}\n`, "utf8");
       appendFileSync(out, `\n${block.join("\n")}\n\n<details><summary>Кейсы Сәуле: тексты</summary>\n\n${renderEditCasesFull(cases)}\n</details>\n`, "utf8");
       console.log(casesBlock);
+    }
+    // #446: флаг book_assembler — интервью по костяку на тестовых личностях (сценарии из файлов, без ИИ-персонажа)
+    if (interviewSpineWanted(values["interview-spine"])) {
+      const personas = SPINE_PERSONAS.filter((k) => listPersonas().includes(k)).map((k) => loadPersona(k));
+      const blocks = values["spine-blocks"]?.split(",").map((b) => b.trim()).filter(Boolean) as Parameters<typeof runSpineEval>[1]["blocks"];
+      const spine = await runSpineEval(inst.ai, { real, personas, maxCalls: intOpt(values["spine-max-calls"], "spine-max-calls", 5) ?? 40, ...(blocks?.length ? { blocks } : {}) });
+      const block = renderSpineEval(spine);
+      appendFileSync(values.comment, `\n---\n\n${block}\n`, "utf8");
+      appendFileSync(out, `\n\n---\n\n${block}\n`, "utf8");
+      const red = spine.walks.reduce((n, w) => n + w.check.extra.length + w.check.orderBreaks.length + w.check.windowBreaks.length, 0);
+      console.log(`[interview-spine] личностей ${spine.walks.length}, замечаний ${red}, кейсов ${spine.cases.filter((c) => c.ok).length}/${spine.cases.length}, ИИ ${spine.aiCalls}`);
     }
     for (const l of golden) console.log(l);
     if (values["golden-json"]) {

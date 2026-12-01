@@ -131,15 +131,53 @@ export function findUncertain(text: string, hints: string[]): UncertainName | nu
         const joined = yo(span.map((s) => s.w).join(""));
         if (joined[0] !== H[0]) continue;
         if (joined === H || sameStem(joined, H)) continue;
+        // #446 (багфикс, без флага): слово из пары само и есть подсказка в падеже («в Караганду на шахту» ≠ «Караганда»)
+        if (n === 2 && span.some((x) => yo(x.w) === H || sameStem(yo(x.w), H))) continue;
         if (n === 1 && /^[а-яё]/.test(span[0]!.w)) continue; // одно слово со строчной — обычное слово, не имя
         const d = levenshtein(joined, H);
         if (d > maxD) continue;
         const heard = text.slice(span[0]!.i, span[n - 1]!.i + span[n - 1]!.w.length);
+        // #446 (багфикс, без флага): имя с казахской буквой делится на куски («С|ә|уле») и «почти совпадало» с собой же —
+        // интервью спрашивало «Правильно ли я поняла: Сәуле?» про верно записанное «Сәуле»
+        if (yo(heard) === H) continue;
         if (!best || d < best.d) best = { heard, guess: h, d };
       }
     }
   }
   return best ? { heard: best.heard, guess: best.guess } : null;
+}
+
+/**
+ * #432 / #446 (флаг book_assembler): место или имя записано иначе, чем звучит подсказка («из-под Томбора» при «Тамбов»).
+ * findUncertain сравнивает буквы и пропускает такое (2 отличия + падеж); здесь — по звучанию (soundKey: безударные а / о,
+ * звонкие / глухие) и с падежным окончанием в одну букву. Не правим молча, а один раз переспрашиваем:
+ * «Правильно ли я поняла: Тамбова?». Строго, чтобы не трогать чужие слова («Алатауы» ≠ «Алма-Ата»): слово с заглавной
+ * не в начале фразы, целиком кириллицей (казахские имена с ә / қ / ұ не трогаем), ≥ 6 звуков, одно отличие, одна цель.
+ */
+export function soundUncertain(text: string, hints: string[]): UncertainName | null {
+  const targets = [...new Set(hints.map((h) => h.trim()).filter((h) => /^[А-ЯЁ][а-яё]+$/.test(h) && !isCommonWord(h)))]
+    .map((h) => ({ h, key: soundKey(h) }))
+    .filter((t) => t.key.length >= 6);
+  if (targets.length === 0) return null;
+  const exact = new Set(targets.map((t) => stem(t.h)));
+  for (const m of text.matchAll(/(?<![\p{L}-])[А-ЯЁ][а-яё]+(?![\p{L}-])/gu)) {
+    const w = m[0];
+    const sentenceStart = m.index === 0 || /[.!?…]["»]?\s*$/.test(text.slice(0, m.index));
+    if (sentenceStart || isCommonWord(w) || exact.has(stem(w))) continue;
+    const found: UncertainName[] = [];
+    for (const cut of [0, 1]) {
+      const suffix = cut ? w.slice(-cut) : "";
+      if (suffix && !/^[аеиоуыяюй]$/.test(suffix)) continue;
+      const key = soundKey(w.slice(0, w.length - cut));
+      for (const t of targets) {
+        if (key[0] !== t.key[0] || yo(w)[0] !== yo(t.h)[0] || Math.abs(key.length - t.key.length) > 1) continue;
+        if (levenshtein(key, t.key) <= 1 && !found.some((f) => f.guess.startsWith(t.h))) found.push({ heard: w, guess: t.h + suffix });
+      }
+      if (found.length) break;
+    }
+    if (found.length === 1) return found[0]!;
+  }
+  return null;
 }
 
 const YES = /^(да|ага|угу|так|верно|правильно|точно|конечно|да-да)(?![а-яё])/i;
@@ -151,16 +189,17 @@ const STOP = new Set(["нет", "да", "так", "правильно", "вер�
  * «да» или похожее на guess слово → guess; «нет, Бастобе» → названное слово; непонятно → guess (он из словаря
  * или карточки — контекст за него).
  */
-export function resolveName(answer: string, c: UncertainName): string {
+export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: boolean } = {}): string {
   const a = answer.trim();
-  const words = [...a.matchAll(/[А-Яа-яЁё][А-Яа-яЁё-]*/g)].map((m) => m[0]);
+  // #446 (флаг book_assembler): `anyLetters` — имена с казахскими буквами («Күләш») целым словом; без него — как раньше
+  const words = [...a.matchAll(o.anyLetters ? /\p{L}[\p{L}-]*/gu : /[А-Яа-яЁё][А-Яа-яЁё-]*/g)].map((m) => m[0]);
   const G = yo(c.guess);
   const close = words.find((w) => levenshtein(yo(w), G) <= 2 || sameStem(yo(w), G));
   if (YES.test(a) && !NO.test(a)) return close && yo(close) !== G && !sameStem(yo(close), G) ? close : c.guess;
   if (close) return c.guess;
   if (NO.test(a)) {
     const named = words.filter((w) => w.length >= 3 && !STOP.has(yo(w)));
-    const cap = named.find((w) => /^[А-ЯЁ]/.test(w)) ?? named[0];
+    const cap = named.find((w) => (o.anyLetters ? /^\p{Lu}/u : /^[А-ЯЁ]/).test(w)) ?? named[0];
     if (cap) return cap[0]!.toUpperCase() + cap.slice(1);
   }
   return c.guess;
