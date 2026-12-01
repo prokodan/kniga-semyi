@@ -178,7 +178,7 @@ export function Tale2Advice({ token, leftText }: { token: string; leftText: stri
 }
 
 /** #532: подарок «История для самых маленьких» — до книги целиком. Сколько осталось, без давления и без таймеров. */
-export function GiftLocked({ token, book }: { token: string; book: TaleAccessView["book"] }) {
+export function GiftLocked({ book }: { book: TaleAccessView["book"] }) {
   return (
     <div className="flex flex-col gap-3" aria-live="polite">
       <p className="font-serif text-2xl leading-snug">Подарок откроется, когда книга будет записана целиком</p>
@@ -194,9 +194,6 @@ export function GiftLocked({ token, book }: { token: string; book: TaleAccessVie
         </ul>
       ) : null}
       <p className="text-sm text-muted">Тему, о которой рассказчик говорить не хочет, можно пропустить — книга всё равно будет записана целиком.</p>
-      <Link href={`/f/${token}`} className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
-        К книге семьи
-      </Link>
     </div>
   );
 }

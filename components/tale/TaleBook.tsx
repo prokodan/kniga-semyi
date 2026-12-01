@@ -250,15 +250,15 @@ export function TaleBook({ token, initial }: Props) {
         ) : locked ? (
           <TaleLocked token={token} threshold={locked} complete={access?.book.complete ?? false} />
         ) : giftLocked ? (
-          <GiftLocked token={token} book={giftLocked.book} />
+          <GiftLocked book={giftLocked.book} />
         ) : toBuy ? (
           <>
             {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} /> : null}
             {base ? <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={busy} /> : null}
             <button type="button" onClick={() => void buyAndWrite()} disabled={busy} className={primary}>
-              {busy ? "Оформляем…" : `Оформить и написать сказку · ${formatKzt(toBuy.priceKzt ?? 0)}`}
+              {busy ? "Оформляем…" : `Оформить · ${formatKzt(toBuy.priceKzt ?? 0)}`}
             </button>
-            <p className="text-sm text-muted">Демо-оплата: деньги не списываются. Сказка пишется только после оформления — около минуты, потом картинки.</p>
+            <p className="text-sm text-muted">Сразу после оформления напишем сказку — около минуты, потом картинки. Демо-оплата: деньги не списываются.</p>
           </>
         ) : notEnough ? (
           <>
