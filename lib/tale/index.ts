@@ -10,11 +10,17 @@ import "server-only";
 // Два продукта (TALES §3, #470 #474 #475): kind little — «История семьи для самых маленьких» (флаг little_story; строка
 // extras type = 'tale', та же, что у сказки 1.0), kind tale2 — «Сказка 2.0» (флаг tales_v2; своя строка type = 'tale2',
 // шаг tale_v2, ~10 страниц, мораль, обложка-иллюстрация, порог открытия). У обеих с флагом: явные поля входа (внуки, пол,
-// финал, внешность), картинки — портрет на всю страницу (JPEG), общие для всех языков книги.
+// финал, внешность), картинки — портрет на всю страницу (JPEG, качество medium — только у двух новых продуктов), общие для
+// всех языков книги. #532: две страницы (/extras/<токен>/little-story и /tale2); «История» — подарок, когда книга записана
+// целиком (lib/book/complete.ts); «Сказка 2.0» — пишется только после демо-покупки (до неё ни одного вызова ИИ); у обеих
+// одна перегенерация «Написать заново» (текст + картинки, счётчик — tale_access), отдельного «Перерисовать» нет.
 import { DEMO_STORAGE_PREFIX } from "@/fixtures/demo/family";
 import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import { ai, AiUnavailableError } from "@/lib/ai";
+import { completionLeftText } from "@/lib/book/complete";
+import { loadBookCompletion } from "@/lib/book/complete-db";
+import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
@@ -42,6 +48,8 @@ import {
   type TaleGrandchild,
   type TaleHero,
 } from "./base";
+import { buyTale2, getTaleAccess, grantTaleAccess, isStageFamily, refundTaleRewrite, TALE_REWRITES, taleExtraPaid, spendTaleRewrite } from "./access";
+import { fixMixedScript, latinPrompt } from "./clean";
 import { pdfFriendly } from "./image";
 import { cleanChildName, isTaleStory, pickTale2Stories, pickTaleStories, taleInputStories } from "./pick";
 import {
@@ -54,6 +62,7 @@ import {
   TALE_MIN_STORIES,
   TALE_STYLE,
   TALE_STYLE_PORTRAIT,
+  type TaleAccessView,
   type TaleBaseView,
   type TaleFontSet,
   type TaleKind,
@@ -111,7 +120,7 @@ export interface TaleBaseData {
 
 export class TaleError extends Error {
   constructor(
-    readonly code: "not_enough" | "busy" | "not_ready" | "bad_page" | "unavailable" | "bad_lang" | "off",
+    readonly code: "not_enough" | "busy" | "not_ready" | "bad_page" | "unavailable" | "bad_lang" | "off" | "locked" | "no_rewrites" | "no_redraw",
     message: string,
   ) {
     super(message);
@@ -178,11 +187,6 @@ export function taleFontSets(ctx: FlagCtx, kind: TaleKind = "little"): TaleFontS
   return taleBaseOn(ctx, kind) ? [kind] : [];
 }
 
-/** Продукты семьи для переключателя на странице: «Сказка 2.0» — только с флагом tales_v2 (без него — нет поля). */
-function productsOf(ctx: FlagCtx): TaleKind[] | undefined {
-  return flag("tales_v2", ctx) ? ["little", "tale2"] : undefined;
-}
-
 /** Порог открытия «Сказки 2.0» по готовым историям семьи (TALES §4.3). */
 function thresholdOf(src: TaleSource): TaleThreshold {
   return taleThreshold(src.stories.filter(isTaleStory), { sections: TALE2_MIN_SECTIONS, stories: TALE2_MIN_STORIES });
@@ -229,6 +233,34 @@ async function grandchildrenOf(familyId: string, src: TaleSource): Promise<{ lis
     console.warn(`[tale] ${familyId}: древо не прочиталось — ${e instanceof Error ? e.message : e}`);
     return { list: [], fullNames: [] };
   }
+}
+
+// ---------------- #532 доступ: подарок, покупка, одна перегенерация ----------------
+
+/** Картинки двух новых продуктов — качество medium (решение 01.12); у сказки 1.0 — глобальный OPENAI_IMAGE_QUALITY. */
+export const TALE_IMAGE_QUALITY = "medium" as const;
+
+interface AccessState {
+  view: TaleAccessView;
+  /** откуда открыть доступ при первой сказке (подарок / доп с книгой), если строки tale_access ещё нет */
+  grantAs: "gift" | "order" | null;
+}
+
+/**
+ * Доступ к продукту. little: строка tale_access, книга целиком, доп «Сказка для внуков» с книгой, уже написанная сказка
+ * (её не отнимаем) или демо-семья сцены. tale2: только покупка.
+ */
+async function accessOf(familyId: string, src: TaleSource, kind: TaleKind, current: Extra | null): Promise<AccessState> {
+  const [row, book] = await Promise.all([getTaleAccess(familyId, kind), loadBookCompletion(src.family ?? { id: familyId }, src.storyteller?.id ?? null)]);
+  const stage = isStageFamily(familyId);
+  const bookView = { complete: book.complete, left: book.left, leftText: book.complete ? "" : completionLeftText(book), sections: book.sections };
+  const rewritesLeft = stage ? null : (row?.rewrites_left ?? TALE_REWRITES);
+  if (kind === "tale2") {
+    return { view: { open: Boolean(row), source: row ? row.source : null, rewritesLeft, book: bookView, priceKzt: TALE2_EXTRA_KZT }, grantAs: null };
+  }
+  if (row) return { view: { open: true, source: row.source, rewritesLeft, book: bookView }, grantAs: null };
+  const grantAs = book.complete || stage || current?.status === "ready" ? "gift" : (await taleExtraPaid(familyId)) ? "order" : null;
+  return { view: { open: grantAs !== null, source: grantAs, rewritesLeft, book: bookView }, grantAs };
 }
 
 // ---------------- строка extras и картинки ----------------
@@ -469,11 +501,13 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   const ctx = flagCtx(src);
   if (kind === "tale2" && !taleBaseOn(ctx, "tale2")) throw new TaleError("off", "«Сказка 2.0» пока недоступна");
   const storiesReady = src.stories.filter(isTaleStory).length;
-  const products = productsOf(ctx);
   // поля двух продуктов — только с флагами: без них вид сказки 1.0 прежний
+  const baseOn = taleBaseOn(ctx, kind);
+  const access = baseOn ? (await accessOf(familyId, src, kind, extra)).view : null;
   const common = {
-    ...(products ? { kind, products } : taleBaseOn(ctx, kind) ? { kind } : {}),
+    ...(baseOn ? { kind } : {}),
     ...(kind === "tale2" ? { threshold: thresholdOf(src) } : {}),
+    ...(access ? { access } : {}),
   };
   const data = dataOf(extra);
   if (!extra || !data) {
@@ -531,6 +565,19 @@ export interface WriteTaleOptions {
   finale?: boolean;
 }
 
+/**
+ * #532: купить «Сказку 2.0» (демо-оплата, lib/payments). Только с флагом tales_v2 и после порога материала.
+ * Ни одного вызова ИИ: сказку пишет следующий запрос (action write) — страница шлёт его сразу после покупки.
+ */
+export async function buyTale(familyId: string): Promise<TaleView> {
+  const src = await loadSource(familyId);
+  if (!taleBaseOn(flagCtx(src), "tale2")) throw new TaleError("off", "«Сказка 2.0» пока недоступна");
+  const t = thresholdOf(src);
+  if (!t.open) throw new TaleError("not_enough", thresholdMessage(t));
+  await buyTale2(familyId);
+  return getTaleView(familyId, "tale2");
+}
+
 /** «Сказка откроется, когда…» — что сказать семье, пока порог «Сказки 2.0» не набран. */
 export function thresholdMessage(t: TaleThreshold): string {
   return `Сказка откроется, когда в книге будет ${t.needStories} историй из ${t.needSections} разделов (сейчас — историй: ${t.stories}, разделов: ${t.sections}).`;
@@ -549,8 +596,26 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     const t = thresholdOf(src);
     if (!t.open) throw new TaleError("not_enough", thresholdMessage(t));
   }
+  // #532: доступ и перегенерация проверяются ДО любого вызова ИИ: «Сказка 2.0» — только после покупки, «История» — подарок
+  let charged = false;
+  if (baseOn) {
+    const acc = await accessOf(familyId, src, kind, current);
+    if (!acc.view.open) {
+      throw new TaleError(
+        "locked",
+        kind === "tale2" ? "Сначала оформите «Сказку 2.0» — она пишется только после покупки." : `Подарок откроется, когда книга будет записана целиком: ${acc.view.book.leftText}.`,
+      );
+    }
+    if (acc.grantAs) await grantTaleAccess(familyId, kind, acc.grantAs);
+    const rewrite = opts.again && current?.status === "ready" && (dataOf(current)?.pages.length ?? 0) > 0;
+    if (rewrite) {
+      if (!(await spendTaleRewrite(familyId, kind))) throw new TaleError("no_rewrites", "Сказку уже переписали один раз — эта версия окончательная.");
+      charged = true;
+    }
+  }
   const stories = kind === "tale2" ? pickTale2Stories(src.stories) : pickTaleStories(src.stories);
   if (stories.length < TALE_MIN_STORIES) {
+    if (charged) await refundTaleRewrite(familyId, kind);
     const need = TALE_MIN_STORIES - stories.length;
     throw new TaleError("not_enough", `Для сказки нужно хотя бы ${TALE_MIN_STORIES} готовые главы — запишите ещё ${need === 1 ? "одну историю" : `${need} истории`}`);
   }
@@ -620,15 +685,16 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
       const tale = await ai.run("tale_v2", { ...explicit, pages: TALE2_PAGES, stories: taleInputStories(stories, 1500) }, { ...run, deadline: startedAt + 55_000 });
       const heroes: TaleHero[] = tale.heroes.map((h) => ({ name: h.name.trim(), standsFor: h.standsFor.trim(), look: h.look.trim() })).filter((h) => h.name);
       title = tale.title.trim() || "Сказка";
+      // #523: промпт картинки — только латиницей (русские имена героев → их внешность из look)
       pages = tale.pages
         .filter((p) => p.text.trim())
         .slice(0, TALE2_MAX_PAGES)
-        .map((p) => ({ text: p.text.trim(), illustrationPrompt: p.illustrationPrompt.trim() || p.text.trim() }));
+        .map((p) => ({ text: p.text.trim(), illustrationPrompt: latinPrompt(p.illustrationPrompt.trim() || "a gentle fairy-tale scene", heroes) }));
       const heroLook = heroes.find((h) => h.look)?.look ?? "the main character of the fairy tale";
       extraData = {
-        moral: namesOnly(tale.moral.trim(), fullNames) || null,
+        moral: fixMixedScript(namesOnly(tale.moral.trim(), fullNames)) || null,
         heroes,
-        cover: { illustrationPrompt: tale.coverPrompt.trim() || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title` },
+        cover: { illustrationPrompt: latinPrompt(tale.coverPrompt.trim() || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
       };
       // карточка героев и людей — в начало каждой картинки (один герой одинаков на всех страницах)
       if (taleBase) taleBase.appearance = castCard(heroes, people);
@@ -655,10 +721,11 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     }
     if (taleBase) {
       // #466: только имена (подстраховка, если модель вставила отчество / фамилию) и финал по выбору семьи
-      title = namesOnly(title, fullNames);
+      // #523: латинская буква-двойник в русском слове («мечтa») → кириллица; промпт картинки — только латиницей
+      title = fixMixedScript(namesOnly(title, fullNames));
       pages = pages.map((p, i) => {
-        const text = namesOnly(p.text, fullNames);
-        return { ...p, text: !taleBase.finale && i === last ? dropFinale(text) : text };
+        const text = fixMixedScript(namesOnly(p.text, fullNames));
+        return { text: !taleBase.finale && i === last ? dropFinale(text) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, extraData.heroes ?? []) };
       });
     }
     if (current) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
@@ -670,6 +737,8 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
       : "Сказка не получилась — нажмите «Попробовать ещё раз».";
     // Полная причина (модели и ответы) — в логах Vercel и в /admin/ai (ai_usage).
     console.error("[tale] текст:", e instanceof Error ? e.message : e);
+    // «Написать заново» не получилось — попытка не сгорает, прежняя сказка на месте
+    if (charged) await refundTaleRewrite(familyId, kind);
     if (restore) await saveTale(familyId, extra, { status: "ready", data: restore }, kind);
     else await saveTale(familyId, extra, { status: "failed", data: { ...base, error: message } }, kind);
     throw new TaleError(unavailable ? "unavailable" : "not_ready", message);
@@ -710,13 +779,18 @@ export async function illustratePage(
   const urls = await imageUrls(extra, data.pages.length, Boolean(data.cover));
   const existing = (isCover ? urls[data.pages.length] : urls[page]) ?? null;
   if (existing && (!opts.regenerate || opts.fallback)) return { page, image: existing.url, fallback: existing.fallback, notice: null };
+  // #532: у двух новых продуктов отдельного «Перерисовать» нет — только своя картинка вместо картинки из набора
+  // (художник был занят) или картинка, которой нет. Новые картинки целиком — «Написать заново» (одна перегенерация).
+  if (data.portrait && existing && !existing.fallback) throw new TaleError("no_redraw", "Картинка уже нарисована. Новые картинки — вместе с текстом, кнопкой «Написать заново».");
   if (!opts.fallback) {
     try {
       // #466: карточка внешности героев — в каждом промпте (одна на сказку); сказка 1.0 — промпт и вход как были.
       // #475: с флагом — портрет на всю страницу (size), перед сохранением — в формат, который встроится в PDF.
+      // #523: промпт только латиницей (сказки, написанные до правки, — тоже); #532: качество medium — только новые продукты
+      const prompt = data.portrait ? latinPrompt(p.illustrationPrompt, data.heroes ?? []) : p.illustrationPrompt;
       const img = await ai.run(
         "illustrate",
-        { prompt: withAppearance(p.illustrationPrompt, data.base?.appearance), style: data.style, ...(data.portrait ? { size: "portrait" as const } : {}) },
+        { prompt: withAppearance(prompt, data.base?.appearance), style: data.style, ...(data.portrait ? { size: "portrait" as const, quality: TALE_IMAGE_QUALITY } : {}) },
         { noCache: Boolean(opts.regenerate), familyId },
       );
       return { page, image: await storeImage(extra, page, data.portrait ? await pdfFriendly(img) : img), fallback: false, notice: null };

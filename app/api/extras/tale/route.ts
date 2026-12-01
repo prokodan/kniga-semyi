@@ -1,11 +1,23 @@
 import { z } from "zod";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "@/app/api/_family/http";
-import { getTaleView, illustratePage, TALE_COVER_PAGE, TALE_KINDS, TaleError, translateTale, writeTale } from "@/lib/tale";
+import { buyTale, getTaleView, illustratePage, TALE_COVER_PAGE, TALE_KINDS, TaleError, translateTale, writeTale } from "@/lib/tale";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const STATUS: Record<TaleError["code"], number> = { not_enough: 409, busy: 409, not_ready: 409, bad_page: 400, unavailable: 503, bad_lang: 400, off: 404 };
+const STATUS: Record<TaleError["code"], number> = {
+  not_enough: 409,
+  busy: 409,
+  not_ready: 409,
+  bad_page: 400,
+  unavailable: 503,
+  bad_lang: 400,
+  off: 404,
+  // #532: подарок ещё не открыт / «Сказка 2.0» не куплена; перегенерация уже использована; отдельного «Перерисовать» нет
+  locked: 403,
+  no_rewrites: 409,
+  no_redraw: 409,
+};
 
 // Какой продукт: little — «для самых маленьких» (без флага — сказка 1.0), tale2 — «Сказка 2.0» (флаг tales_v2, иначе 404)
 const kind = z.enum(TALE_KINDS).default("little");
@@ -20,6 +32,8 @@ const Body = z.discriminatedUnion("action", [
     excluded: z.array(z.string().max(80)).max(60).optional(),
     finale: z.boolean().optional(),
   }),
+  // #532: «Сказка 2.0» — демо-покупка (без вызовов ИИ); сказку потом пишет action write
+  z.object({ action: z.literal("buy"), kind: z.literal("tale2") }),
   // #466: та же сказка на языке книги (перевод через роутер; картинки общие)
   z.object({ action: z.literal("translate"), kind, lang: z.enum(["ko", "kk"]) }),
   z.object({
@@ -36,6 +50,7 @@ const Body = z.discriminatedUnion("action", [
 //   { action: "write", childName?, again? }      → текст сказки (ai.run("tale")), ответ — TaleView
 //   { action: "write", …, excluded?, finale? }  — #466: внуки из древа (снятые галочки) и финал (little_story / tales_v2)
 //   { action: "translate", lang }                → #466: { title, pages } сказки на языке книги
+//   { action: "buy", kind: "tale2" }             → #532: демо-покупка «Сказки 2.0» (порог набран), ответ — TaleView; ИИ не зовём
 //   во всех действиях kind?: "little" | "tale2" — какая из двух сказок (по умолчанию little)
 //   { action: "illustrate", page, regenerate?, fallback? } → картинка страницы (ai.run("illustrate")),
 //     ответ — { page, image, fallback, notice }; художник недоступен → картинка из готового набора, не ошибка;
@@ -49,6 +64,7 @@ export async function POST(req: Request) {
     if (body.action === "write") {
       return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale }));
     }
+    if (body.action === "buy") return ok(await buyTale(view.family.id));
     if (body.action === "translate") return ok(await translateTale(view.family.id, body.lang, body.kind));
     return ok(await illustratePage(view.family.id, body.page, { regenerate: body.regenerate, fallback: body.fallback, kind: body.kind }));
   } catch (e) {

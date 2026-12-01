@@ -165,7 +165,7 @@ export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVo
 export const TALE2_SECTION_VOLUMES = [3, 5, 8] as const;
 
 /** cast — слово с большой буквы не из списка героев (эпизодический герой, эпитет): подсказка промпту, в порог не идёт */
-export type Tale2FlagKind = "pages" | "length" | "scary" | "real" | "cast" | "years" | "finale" | "moral" | "pictures" | "anchor" | "other";
+export type Tale2FlagKind = "pages" | "length" | "scary" | "real" | "cast" | "years" | "finale" | "moral" | "pictures" | "anchor" | "plot" | "other";
 
 export function tale2FlagKind(issue: string): Tale2FlagKind {
   if (/^страниц \d+/.test(issue)) return "pages";
@@ -178,8 +178,12 @@ export function tale2FlagKind(issue: string): Tale2FlagKind {
   if (/мораль/.test(issue)) return "moral";
   if (/картинки|illustrationPrompt/.test(issue)) return "pictures";
   if (/без опоры/.test(issue)) return "anchor";
+  if (/биография в масках|^план/.test(issue)) return "plot"; // #523
   return "other";
 }
+
+/** #523: внуки во входе «Сказки 2.0» на eval (вымышленные имена) */
+export const TALE2_EVAL_GRANDCHILDREN = ["Алина", "Тимур"];
 
 /** Плотность материала: thin — по одной истории из раздела (семья только начала), full — все истории разделов (≤ 12) */
 export type Tale2Density = "thin" | "full";
@@ -247,7 +251,8 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
     const input = {
       storytellerName: firstName(o.persona.name),
       gender: o.persona.gender ?? null,
-      grandchildren: [] as string[],
+      // #523: двое внуков — как у большинства семей из древа; проверяем обращение во множественном («Знаете, …»)
+      grandchildren: TALE2_EVAL_GRANDCHILDREN,
       finale: true,
       appearance: familyLooks(o.persona.packs ?? null, o.persona.name),
       pages: TALE2_PAGES,
@@ -263,7 +268,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       pages: [],
       words: 0,
       issues: [],
-      flags: { pages: 0, length: 0, scary: 0, real: 0, cast: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, other: 0 },
+      flags: { pages: 0, length: 0, scary: 0, real: 0, cast: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, plot: 0, other: 0 },
       unanchored: 0,
       repeats: 0,
       maxReuse: 0,
@@ -279,7 +284,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       runs.push({ ...base, error: e.message });
       continue;
     }
-    const checks = checkTale2(tale, { storytellerName: input.storytellerName, fullName: o.persona.name, finale: true, pages: TALE2_PAGES, stories });
+    const checks = checkTale2(tale, { storytellerName: input.storytellerName, fullName: o.persona.name, finale: true, pages: TALE2_PAGES, grandchildren: input.grandchildren, stories });
     for (const it of checks.issues) base.flags[tale2FlagKind(it.issue)]++;
     const usedBlocks = new Set(checks.usedSources.map((i) => picked[i - 1]?.block).filter(Boolean));
     const blocks = new Set(picked.map((s) => s.block).filter(Boolean));
@@ -455,19 +460,19 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
       ? `**Предложение порога по таблице: ≥ ${prop.stories} историй из ≥ ${prop.sections} разделов** («держится» 🟢 — у всех сказок объёма ≤ 2 страниц без опоры на главу, один мотив не больше чем на 2 страницах, годов из жизни нет, в среднем меньше одного повтора; историй — наименьшее число, при котором держится, разделов — наименьшее среди объёмов, которые держатся). В коде сейчас: ${TALE2_MIN_STORIES} историй из ${TALE2_MIN_SECTIONS} разделов.`
       : `**Порог по таблице не определился** — ни на одном объёме все сказки не прошли (≤ 2 страниц без опоры, один мотив ≤ 2 страниц, без годов). В коде сейчас: ${TALE2_MIN_STORIES} историй из ${TALE2_MIN_SECTIONS} разделов.`,
     "",
-    "| Личность | Разделов | Историй | Страниц | Слов | Без опоры | Не из списка героев | Настоящие имена | Годы | Страшное | Финал | Мораль | Картинки | Повторы | Макс. страниц на мотив | Покрытие разделов |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Личность | Разделов | Историй | Страниц | Слов | Без опоры | Не из списка героев | Настоящие имена | Годы | Страшное | Финал | Мораль | Картинки | Сюжет | Повторы | Макс. страниц на мотив | Покрытие разделов |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const p of s.personas) {
-    if (p.runs2 && !p.runs2.length) out.push(`| ${p.key} | разделов с историями ${p.sections ?? 0} — мало | | | | | | | | | | | | | | |`);
+    if (p.runs2 && !p.runs2.length) out.push(`| ${p.key} | разделов с историями ${p.sections ?? 0} — мало | | | | | | | | | | | | | | | |`);
     for (const r of p.runs2 ?? []) {
       if (r.error) {
-        out.push(`| ${p.key} | ${r.sections} | ${r.stories} | ⚠️ ${cell(r.error.slice(0, 80))} | | | | | | | | | | | | |`);
+        out.push(`| ${p.key} | ${r.sections} | ${r.stories} | ⚠️ ${cell(r.error.slice(0, 80))} | | | | | | | | | | | | | |`);
         continue;
       }
       const f = r.flags;
       out.push(
-        `| ${p.key} | ${r.sections} | ${r.stories} | ${r.pages.length} | ${r.words} | ${r.unanchored || "—"} | ${f.cast || "—"} | ${f.real ? `🟡 ${f.real}` : "—"} | ${f.years || "—"} | ${f.scary ? `🔴 ${f.scary}` : "—"} | ${f.finale ? "нет" : "есть"} | ${f.moral ? "⚠️" : "есть"} | ${f.pictures ? `⚠️ ${f.pictures}` : "ок"} | ${r.repeats || "—"} | ${r.maxReuse} | ${pct(r.sectionCoverage)} |`,
+        `| ${p.key} | ${r.sections} | ${r.stories} | ${r.pages.length} | ${r.words} | ${r.unanchored || "—"} | ${f.cast || "—"} | ${f.real ? `🟡 ${f.real}` : "—"} | ${f.years || "—"} | ${f.scary ? `🔴 ${f.scary}` : "—"} | ${f.finale ? "нет" : "есть"} | ${f.moral ? "⚠️" : "есть"} | ${f.pictures ? `⚠️ ${f.pictures}` : "ок"} | ${f.plot ? `⚠️ ${f.plot}` : "сказка"} | ${r.repeats || "—"} | ${r.maxReuse} | ${pct(r.sectionCoverage)} |`,
       );
     }
   }

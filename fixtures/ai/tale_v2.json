@@ -1,4 +1,14 @@
 {
+  "plan": {
+    "goal": "найти тёплое место, где поместится вся стая",
+    "trial": "холодный ветер унёс старое гнездо",
+    "steps": [
+      "мама Журавлиха делит одну ягоду на всех — Журавлёнок учится делиться",
+      "долгий путь через холодную степь: Журавлёнок помогает младшему",
+      "Журавлёнок строит гнездо так крепко, что места хватает всем"
+    ],
+    "moral": "дом — там, где делятся и ждут своих"
+  },
   "title": "Журавлёнок, который умел ждать",
   "moral": "Кто умеет ждать и делиться, тот нигде не останется один.",
   "coverPrompt": "a small grey crane chick with a little red cap of feathers and a blue scarf standing by a river in a wide steppe at sunrise, other cranes flying far away; portrait cover: the top third is calm open sky for the title",
@@ -72,7 +82,7 @@
     },
     {
       "text": "Знаешь, кто был тем Журавлёнком? Это твой дедушка. Он до сих пор умеет ждать и собирает всю семью за одним столом. А когда ты вырастешь, эту сказку расскажешь уже ты.",
-      "illustrationPrompt": "a kind grandfather telling a story to his grandchildren under a big tree at warm sunset, a small crane with a blue scarf standing nearby; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
+      "illustrationPrompt": "the grey crane, now grown-up and wise, with three little crane chicks in blue scarves around him by a warm nest under a big tree at warm sunset; portrait page: the characters and the main action in the middle third of the frame; the top quarter and the bottom third are a calm continuation of the background with no characters",
       "source": 4
     }
   ]

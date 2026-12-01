@@ -1,7 +1,7 @@
 // Порт оплаты. В MLP — только демо-адаптер: «оплачено (демо)», денег нет.
 // Настоящие Kaspi / Freedom / Telegram Stars — новые адаптеры этого же интерфейса после конкурса.
 // Владелец интерфейса — Z6, экраны оплаты и допов — Z4 (I7).
-import type { DemoOrder, LangOrder, Uuid } from "@/lib/types";
+import type { DemoOrder, LangOrder, TaleOrder, Uuid } from "@/lib/types";
 
 export type ProductKind = "digital" | "print";
 
@@ -102,6 +102,33 @@ export async function checkoutLangDemo(save: SaveLangOrder, req: LangCheckoutReq
     product: "lang",
     amount_kzt: amountKzt,
     extras: [langExtraKey(req.lang)],
+    status: "paid_demo",
+    provider: "demo",
+    paid_at: new Date().toISOString(),
+  });
+  return { orderId, status: "paid_demo", amountKzt, redirectUrl: null };
+}
+
+/**
+ * #532 (флаг tales_v2): «Сказка 2.0» — отдельная покупка (демо). Цена — текущая демо-цена сказки (EXTRAS_KZT.tale), одной
+ * константой; итоговые цены двух сказок — решение Данила в #503, здесь не меняем.
+ */
+export const TALE2_EXTRA_KZT = EXTRAS_KZT.tale!;
+
+/** Ключ допа «Сказка 2.0» в demo_orders.extras заказа product = "tale2". */
+export const TALE2_EXTRA_KEY = "tale2";
+
+/** Сохранение демо-заказа «Сказки 2.0» (product = "tale2"); в проде — insert в demo_orders, в тестах — память. */
+export type SaveTaleOrder = (row: Omit<TaleOrder, "id" | "created_at">) => Promise<Uuid | null>;
+
+/** Демо-оплата «Сказки 2.0»: денег нет, заказ сразу «оплачено (демо)». Генерация — только после неё (lib/tale). */
+export async function checkoutTale2Demo(save: SaveTaleOrder, req: { familyId: Uuid }): Promise<CheckoutResult> {
+  const amountKzt = TALE2_EXTRA_KZT;
+  const orderId = await save({
+    family_id: req.familyId,
+    product: "tale2",
+    amount_kzt: amountKzt,
+    extras: [TALE2_EXTRA_KEY],
     status: "paid_demo",
     provider: "demo",
     paid_at: new Date().toISOString(),
