@@ -1,8 +1,10 @@
 // Волна 3a (docs/v2/BOOK_ASSEMBLER.md §3.8, флаг book_assembler): вставка «Наказ внукам» — в конце книги.
 // 1–5 фраз рассказчика из раздела «Слова внукам», ДОСЛОВНО: каждая фраза — подстрока текста своей истории (после
-// редактора). Выбор — кодом, без ИИ: яркая фраза истории (quote), если она дословно стоит в тексте, и фразы-обращения
-// («берегите друг друга», «не забывайте язык»). Нет раздела или нет годных фраз — вставки нет. Голос вставки — QR на
-// свои же истории (страница голосов главы «Слова внукам» или голос одной истории). Чистые функции.
+// редактора). Выбор — кодом, без ИИ: только фразы-обращения к детям и внукам («берегите друг друга», «родной язык не
+// забывайте», «балаларым…»). Яркая фраза истории (quote) идёт первой, только если она сама — обращение: eval 3a показал,
+// что quote раздела — чаще ответ о внуках («Максим весной на рыбалку со мной ездил»), а не наказ. Нет раздела или нет
+// годных фраз — вставки нет. Голос вставки — QR на свои же истории (страница голосов главы «Слова внукам» или голос одной
+// истории). Чистые функции.
 import { splitParagraphs, splitSentences, tokens } from "../assemble/metrics";
 
 export interface BehestStory {
@@ -54,8 +56,9 @@ export function isVerbatim(phrase: string, storyText: string): boolean {
 }
 
 /**
- * Фразы наказа: истории раздела «Слова внукам» по порядку книги; из каждой — её яркая фраза (если она дословно в
- * тексте) и фразы-обращения по порядку текста, не больше двух из истории и пяти всего. Одна фраза — один раз.
+ * Фразы наказа: истории раздела «Слова внукам» по порядку книги; из каждой — фразы-обращения по порядку текста (яркая
+ * фраза истории — первой, если она сама обращение и дословно стоит в тексте), не больше двух из истории и пяти всего.
+ * Одна фраза — один раз.
  */
 export function legacyBehest(stories: readonly BehestStory[], max = BEHEST_MAX): BehestPhrase[] {
   const out: BehestPhrase[] = [];
@@ -66,7 +69,7 @@ export function legacyBehest(stories: readonly BehestStory[], max = BEHEST_MAX):
     if (!text.trim()) continue;
     const mine: string[] = [];
     const quote = unquote(s.quote ?? "");
-    if (quote && fits(quote) && isVerbatim(quote, text)) mine.push(quote);
+    if (quote && isAddress(quote) && fits(quote) && isVerbatim(quote, text)) mine.push(quote);
     for (const sentence of splitParagraphs(text).flatMap(splitSentences)) {
       const phrase = squeeze(sentence);
       if (mine.length >= PER_STORY) break;

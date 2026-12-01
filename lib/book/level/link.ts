@@ -140,6 +140,8 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   if (toks.length < 3) reasons.push("связка короче трёх слов");
   if (/[?]/.test(link)) reasons.push("в связке вопрос — рассказчик не спрашивает читателя");
   if (/[()[\]«»"“”]/.test(link)) reasons.push("в связке скобки или кавычки");
+  // eval 3a: «в институтe имени Абая» — латинская «e» внутри русского слова; в русской связке латиницы быть не должно
+  if (/[A-Za-z]/.test(link)) reasons.push("в связке латинские буквы — пиши кириллицей");
 
   // годы и числа — только сказанные рассказчиком
   const srcDigits = new Set(ctx.sources.match(/\d+/g) ?? []);
