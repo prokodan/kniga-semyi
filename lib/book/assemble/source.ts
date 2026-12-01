@@ -138,7 +138,12 @@ export function peopleOf(src: Pick<ChapterSource, "stories" | "entities">): stri
   const byKey = new Map<string, string[]>();
   const add = (raw: string) => {
     const name = raw.trim().replace(/\s+/g, " ");
-    const parts = name.split(" ").filter((p) => /^\p{Lu}/u.test(p) && !KIN_WORDS.includes(p.toLowerCase()));
+    // «Мама», «Бабушка», «Ұлжан-ене» → имя без роли: роль считается отдельно (ниже), иначе один человек стал бы двумя
+    const isRole = (w: string) => KIN_WORDS.includes(w) || ROLE_WORDS.includes(w) || /^(мам|пап|бабушк|дедушк|мать|матер|отец|отц|муж|жен[аеуы]$)/.test(w);
+    const parts = name
+      .split(/[\s]+/)
+      .map((p) => p.split("-").filter((x) => !isRole(x.toLowerCase())).join("-"))
+      .filter((p) => /^\p{Lu}/u.test(p) && !isRole(p.toLowerCase()));
     if (!parts.length || NOT_PEOPLE.has(name.toLowerCase())) return;
     const key = tokens(parts[0]!)[0];
     if (!key || key.length < 3) return;
@@ -162,8 +167,11 @@ export function peopleOf(src: Pick<ChapterSource, "stories" | "entities">): stri
     // «ата» внутри «нағашы ата» — не отдельная роль
     if (!role.includes(" ") && [...taken].some((t) => t.includes(" ") && t.split(" ").includes(base)) && !new RegExp(`(?<!нағашы\\s)(?<![\\p{L}])${role}(?![\\p{L}])`, "u").test(lower)) continue;
     taken.add(base);
-    const near = new RegExp(`${role.includes(" ") ? "" : "(?<!нағашы\\s)"}(?<![\\p{L}])${role.replace(/ /g, "\\s+")}\\s+(\\p{Lu}[\\p{L}-]+)`, "iu").exec(text);
-    const key = near ? tokens(near[1]!)[0] : undefined;
+    // роль рядом с именем известного человека: «әже Бибігүл», «Әже Бибігүл» (первая буква — любая), «Ұлжан-ене»
+    const anyCase = role.replace(/ /g, "\\s+").replace(/^\p{L}/u, (c) => `[${c}${c.toUpperCase()}]`);
+    const after = new RegExp(`${role.includes(" ") ? "" : "(?<![Нн]ағашы\\s)"}(?<![\\p{L}])${anyCase}\\s+(\\p{Lu}[\\p{L}-]+)`, "gu");
+    const before = new RegExp(`(\\p{Lu}[\\p{L}]+)-${role}(?![\\p{L}])`, "gu");
+    const key = [...text.matchAll(after), ...text.matchAll(before)].map((m) => tokens(m[1]!)[0]).find((k) => k && byKey.has(k));
     const owner = key ? byKey.get(key) : undefined;
     if (owner) {
       if (!owner.includes(base)) owner.push(base);

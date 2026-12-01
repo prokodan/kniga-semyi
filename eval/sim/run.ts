@@ -9,6 +9,7 @@ import type { SessionState } from "@/lib/interview/policy";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { fixCyrillic } from "@/lib/pipeline/cyrillic";
 import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
+import { fixKoOut, retryKoIfFlagged } from "@/lib/pipeline/ko-guard";
 import { entitiesFromChapter, mergeEntities, namesForTranslate } from "@/lib/pipeline/entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "@/lib/pipeline/kk";
 import { translateKk } from "@/lib/pipeline/kk-translate";
@@ -284,12 +285,18 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
       }
       if (!langs.includes("ko")) continue;
       const names = namesForTranslate(entities);
-      const raw = await budget.ai.run("translate", { text_ru: edited.text_ru, title: edited.title, quote: edited.quote, ...(names.length ? { names } : {}) });
+      const koBase = { text_ru: edited.text_ru, title: edited.title, quote: edited.quote, ...(names.length ? { names } : {}) };
+      let raw = await budget.ai.run("translate", koBase);
+      // #468 (флаг book_assembler): как конвейер — годы и старшинство сверяются с оригиналом, один повтор с замечанием
+      const ruSrc = { text: edited.text_ru, title: edited.title, quote: edited.quote };
+      if (opts.bookAssembler) raw = (await retryKoIfFlagged(ruSrc, raw, [...requiredSpellings(entities), ...names], (note) => budget.ai.run("translate", { ...koBase, retry_note: note }))).out;
       const tr = applySpellings(raw, requiredSpellings(entities)).out;
       for (const l of learnSpellings(entities, raw.names, story.id)) Object.assign(entities.find((e) => e.id === l.id)!, { name_ko: l.name_ko });
       // #197: кириллица в KR — как в конвейере (lib/pipeline/steps/translate.ts, #163): словарь семьи, аббревиатуры,
       // транслитерация. Иначе eval показывает 🔴 «кириллица», которой на проде нет.
-      const kr = fixCyrillic(applySpellings(tr, requiredSpellings(entities)).out, requiredSpellings(entities)).out;
+      let kr = fixCyrillic(applySpellings(tr, requiredSpellings(entities)).out, requiredSpellings(entities)).out;
+      // #468: что осталось и однозначно — словами оригинала (как lib/pipeline/steps/translate.ts)
+      if (opts.bookAssembler) kr = fixKoOut(ruSrc, kr, [...requiredSpellings(entities), ...(kr.names ?? []), ...names]).out;
       Object.assign(ch, { title_ko: kr.title_ko, text_ko: kr.text_ko, quote_ko: kr.quote_ko, names: tr.names });
     } catch (e) {
       if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;

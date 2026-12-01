@@ -15,8 +15,10 @@ import { HOME_WORDS, familyVocabulary, familyWordsIn, orderStories, peopleOf, sh
 // ---------------- пороги ----------------
 
 /**
- * «Голос»: доля предложений главы, почти дословно взятых из ответов рассказчика. Порог подобран на eval #447 (10 личностей,
- * таблица — в PR): истории карточками дают 0,91–1,0, собранные главы — см. eval/baseline; ниже порога — пересказ.
+ * «Голос»: доля предложений главы, почти дословно взятых из ответов рассказчика. Порог подобран на eval #447 (01.12, 10 личностей,
+ * 38 собранных глав, eval/baseline/assembler-after.md): медиана 88 %, 37 из 38 глав ≥ 71 %; ниже — одна глава (40 %), и это
+ * пересказ с потерей имени. При пороге 80 % отпали бы 9 глав, которые оценщик считает связными (3,6–4,2), — там «Голос» снижают
+ * вплетённые ответы на уточнения edit v2 («Было мне лет шесть-семь…»), а не пересказ. Поэтому 70 %, как в §3.8.
  */
 export const VOICE_MIN = 0.7;
 /** Длина главы к сумме историй (§3.5). Нижняя граница учитывает, что повторы одних фактов убираются. */
@@ -28,8 +30,12 @@ export const NEW_WORDS_MAX = 0.04;
 export const NAMES_THRESHOLD = 3;
 /** Подзаголовки по пунктам костяка — в главах длиннее (§3.8 «Ритм»). */
 export const CAPTION_MIN_WORDS = 600;
-/** Оценщик «Связности»: средняя пяти осей ниже — глава отклоняется (база «до» карточками — 3,49). */
-export const COHERENCE_MIN = 3.6;
+/**
+ * Оценщик «Связности»: средняя пяти осей ниже — глава отклоняется. Подбор на eval #447: оценка одного и того же текста
+ * гуляет на ±0,4–0,6 (истории карточками: 3,2–4,0 в разных прогонах), поэтому порог отсекает только явно несвязные главы
+ * (≤ 3,0: нет хронологии, пересказ одного факта в трёх местах), а не спорит с оценщиком о десятых. Карточки «до» — 3,49.
+ */
+export const COHERENCE_MIN = 3.2;
 
 // ---------------- глава ----------------
 
@@ -228,6 +234,29 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   if (time) fixed.push(`время суток словами: ${time}`);
   if (echo) fixed.push(`вопрос интервьюера убран: ${echo}`);
 
+  // 3а. один факт — один раз: фраза, дословно повторяющая фразу ДРУГОЙ истории выше по главе, выпадает («Жалайыр мы, Ұлы жүз.»
+  // сказано и в ответе о рождении, и в жеті ата). Только дословные повторы от 3 слов; пересказ тем же смыслом — дело модели.
+  const said = new Map<string, string>();
+  let repeats = 0;
+  paragraphs = paragraphs
+    .map((p) => {
+      if (p.ladder) return p;
+      const kept = splitSentences(p.text).filter((sentence) => {
+        const key = norm(sentence);
+        if (key.split(" ").length < 3) return true;
+        const owner = said.get(key);
+        if (owner !== undefined && owner !== p.stories[0]) {
+          repeats += 1;
+          return false;
+        }
+        if (owner === undefined) said.set(key, p.stories[0] ?? "");
+        return true;
+      });
+      return { ...p, text: kept.join(" ") };
+    })
+    .filter((p) => p.text.trim());
+  if (repeats) fixed.push(`дословный повтор фразы из другой истории убран: ${repeats}`);
+
   // 4. «Перечень имён»: абзац с ≥ 3 новыми людьми делим по предложениям
   const ancestors = (p: ChapterParagraph) => /жеті ата|жети ата|колен/i.test(spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.title ?? "");
   const crowded = splitCrowded(paragraphs, peopleOf(src), ancestors);
@@ -327,7 +356,8 @@ function properNouns(paragraphs: { text: string; ladder?: boolean }[]): string[]
   for (const p of paragraphs) {
     const lines = p.ladder ? p.text.split("\n") : splitSentences(p.text);
     for (const line of lines) {
-      const words = line.match(/[\p{L}][\p{L}-]*/gu) ?? [];
+      // «Кзыл-Орда», «Алма-Ата», «Юго-Восток» — по частям: слова историй тоже разбиты по дефису
+      const words = line.match(/[\p{L}]+/gu) ?? [];
       words.forEach((w, i) => {
         if (!/^\p{Lu}/u.test(w) || w.length < 3) return;
         if (i === 0 && !p.ladder) return;

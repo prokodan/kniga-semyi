@@ -5,7 +5,7 @@ import { fixCyrillic } from "../cyrillic";
 import { namesForTranslate } from "../entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "../kk";
 import { kkLogLines, translateKk } from "../kk-translate";
-import { fixKoOut, koGuardFlags, koRetryNote } from "../ko-guard";
+import { fixKoOut, retryKoIfFlagged } from "../ko-guard";
 import { applySpellings, learnSpellings, requiredSpellings } from "../names";
 import type { BookLang } from "@/lib/types";
 import type { PipelinePatch } from "../repo";
@@ -86,22 +86,12 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   // вход и ключ кэша, что всегда; если год потерял цифры («в 1952 году» → 1년에) или младший брат стал 오빠 — один повтор
   // с замечанием (prompts/translate.retry.md), потом исправления без ИИ. Флаг выключен — ветка не выполняется (RU+KR прода).
   const guard = Boolean(repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false)));
-  const ruAll = `${story.title ?? ""}\n${story.text_ru}\n${story.quote ?? ""}`;
-  const koAll = (o: { title_ko: string; text_ko: string; quote_ko: string }) => `${o.title_ko}\n${o.text_ko}\n${o.quote_ko}`;
   if (guard) {
-    const known = [...requiredSpellings(entities), ...(raw.names ?? []), ...names];
-    const flags = koGuardFlags(ruAll, koAll(raw), known);
-    const note = koRetryNote(flags);
-    if (note) {
-      try {
-        const again = await ai.run("translate", translateInput("ru", "ko", { ...base, retry_note: note }), { storyId: story.id, familyId: story.family_id, deadline });
-        const left = koGuardFlags(ruAll, koAll(again), [...requiredSpellings(entities), ...(again.names ?? []), ...names]);
-        console.info(`[pipeline] #468 ${story.id.slice(0, 8)}: ${flags.map((f) => f.rule).join(", ")} → повтор, осталось ${left.length}`);
-        if (left.length < flags.length) raw = again;
-      } catch (e) {
-        console.warn(`[pipeline] #468 повтор ${story.id.slice(0, 8)}:`, (e as Error).message.slice(0, 120));
-      }
-    }
+    const r = await retryKoIfFlagged({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, raw, [...requiredSpellings(entities), ...names], (note) =>
+      ai.run("translate", translateInput("ru", "ko", { ...base, retry_note: note }), { storyId: story.id, familyId: story.family_id, deadline }),
+    );
+    raw = r.out;
+    if (r.retried) console.info(`[pipeline] #468 ${story.id.slice(0, 8)}: ${r.flags.map((f) => f.rule).join(", ")} → повтор, осталось ${r.left}${r.error ? ` (${r.error})` : ""}`);
   }
   // #124: переводчик всё же написал имя по-своему — его вариант меняем на словарный (правка семьи важнее)
   let { out, fixed } = applySpellings(raw, requiredSpellings(entities));

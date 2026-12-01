@@ -109,6 +109,8 @@ export function koGuardFlags(ru: string, ko: string, names: readonly NamePair[] 
   // опечатка в слове родства: 아버들, 어머나… вместо 아버지 / 어머니 (восклицание «어머나!» не трогаем)
   for (const m of ko.matchAll(/(아버(?![지님])[가-힣]|어머(?![니님나])[가-힣])/g))
     flags.push({ rule: "kin-typo", ko: m[0], detail: `«${m[0]}» — опечатка в слове родства (нужно ${m[0].startsWith("아버") ? "아버지" : "어머니"})` });
+  // #318: «에버지» вместо 아버지
+  if (/에버지/.test(ko)) flags.push({ rule: "kin-typo", ko: "에버지", detail: "«에버지» — опечатка в слове родства (нужно 아버지)" });
   return flags;
 }
 
@@ -166,6 +168,10 @@ export function fixKo(ru: string, ko: string, names: readonly NamePair[] = []): 
     fixed.push({ rule: "kin-typo", from: m, to });
     return to;
   });
+  text = text.replace(/에버지/g, (m) => {
+    fixed.push({ rule: "kin-typo", from: m, to: "아버지" });
+    return "아버지";
+  });
   return { text, fixed };
 }
 
@@ -176,4 +182,31 @@ export function fixKoOut<T extends { text_ko: string; title_ko: string; quote_ko
   const h = fixKo(ru.title, out.title_ko, names);
   const q = fixKo(ru.quote, out.quote_ko, names);
   return { out: { ...out, text_ko: t.text, title_ko: h.text, quote_ko: q.text }, fixed: [...t.fixed, ...h.fixed, ...q.fixed] };
+}
+
+type KoOut = { text_ko: string; title_ko: string; quote_ko: string; names?: NamePair[] };
+
+/**
+ * Один повтор перевода ru → ko по замечанию проверок (#468): первая попытка — как всегда (тот же вход и ключ кэша);
+ * есть флажки — `rerun(note)` (вход с retry_note → prompts/translate.retry.md); берём повтор, только если флажков стало
+ * меньше. Сбой повтора перевод не роняет. Общий для конвейера (steps/translate.ts) и eval (eval/sim/run.ts).
+ */
+export async function retryKoIfFlagged<T extends KoOut>(
+  ru: { text: string; title: string; quote: string },
+  first: T,
+  dictionary: readonly NamePair[],
+  rerun: (note: string) => Promise<T>,
+): Promise<{ out: T; flags: KoGuardFlag[]; left: number; retried: boolean; error?: string }> {
+  const ruAll = `${ru.title}\n${ru.text}\n${ru.quote}`;
+  const flagsOf = (o: T) => koGuardFlags(ruAll, `${o.title_ko}\n${o.text_ko}\n${o.quote_ko}`, [...dictionary, ...(o.names ?? [])]);
+  const flags = flagsOf(first);
+  const note = koRetryNote(flags);
+  if (!note) return { out: first, flags, left: 0, retried: false };
+  try {
+    const again = await rerun(note);
+    const left = flagsOf(again);
+    return left.length < flags.length ? { out: again, flags, left: left.length, retried: true } : { out: first, flags, left: flags.length, retried: true };
+  } catch (e) {
+    return { out: first, flags, left: flags.length, retried: true, error: (e as Error).message.slice(0, 120) };
+  }
 }

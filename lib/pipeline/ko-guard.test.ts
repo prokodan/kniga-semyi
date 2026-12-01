@@ -72,6 +72,9 @@ describe("опечатка в слове родства", () => {
     expect(koGuardFlags("Аппади работал в колхозе.", ko).map((f) => f.rule)).toEqual(["kin-typo"]);
     expect(fixKo("Аппади работал в колхозе.", ko).text).toBe("아버지는 콜호스에서 일하셨다. 아버지는 말이 없으셨다.");
     expect(fixKo("", "어머들이 오셨다.").text).toBe("어머니가 오셨다.");
+    // #318 (pak, eval 28.11): «에버지가»
+    expect(koGuardFlags("", "에버지가 오셨다.").map((f) => f.rule)).toEqual(["kin-typo"]);
+    expect(fixKo("", "에버지가 오셨다.").text).toBe("아버지가 오셨다.");
     expect(koGuardFlags("", "아버님과 어머님, 어머나!")).toEqual([]);
   });
 });
@@ -108,5 +111,50 @@ describe("все поля перевода и промпт повтора", () =
     expect(withRetry.text).toContain("1952년에");
     expect((await loadPrompt("translate", "kk", ["chapter"])).text).toContain("лесенка");
     expect(promptAddenda("edit", { chapter: true })).toEqual([]);
+  });
+});
+
+describe("шаг translate конвейера (#468): повтор только с флагом book_assembler", () => {
+  const story = { id: "s1", family_id: "f1", text_ru: "Родился я в 1952 году. Младший брат Гешка всё время болел.", title: "Рождение", quote: "Родился я в 1952 году." } as never;
+  const bad = { text_ko: "나는 1년에 태어났다. 게슈카 오빠는 늘 아팠다.", title_ko: "탄생", quote_ko: "나는 1년에 태어났다.", names: [{ ru: "Гешка", ko: "게슈카" }] };
+  const good = { text_ko: "나는 1952년에 태어났다. 남동생 게슈카는 늘 아팠다.", title_ko: "탄생", quote_ko: "나는 1952년에 태어났다.", names: [{ ru: "Гешка", ko: "게슈카" }] };
+  const ctx = (flagOn: boolean, answers: unknown[]) => {
+    const inputs: Record<string, unknown>[] = [];
+    return {
+      inputs,
+      ctx: {
+        story,
+        bank: new Map(),
+        ai: { run: async (_s: string, i: Record<string, unknown>) => (inputs.push(i), answers[Math.min(inputs.length - 1, answers.length - 1)]) },
+        repo: { bookAssembler: async () => flagOn },
+      } as never,
+    };
+  };
+
+  it("флаг выключен: один вызов, вход без retry_note, перевод как вернула модель (RU+KR прода не меняется)", async () => {
+    const { translate } = await import("./steps/translate");
+    const c = ctx(false, [bad, good]);
+    const patch = await translate(c.ctx);
+    expect(c.inputs).toHaveLength(1);
+    expect(c.inputs[0]).toEqual({ text_ru: (story as { text_ru: string }).text_ru, title: "Рождение", quote: "Родился я в 1952 году." });
+    expect(patch.text_ko).toBe(bad.text_ko);
+  });
+
+  it("флаг включён: год и старшинство искажены → один повтор с замечанием; повтор не помог — исправление без ИИ", async () => {
+    const { translate } = await import("./steps/translate");
+    const c = ctx(true, [bad, good]);
+    const patch = await translate(c.ctx);
+    expect(c.inputs).toHaveLength(2);
+    expect(c.inputs[0]).not.toHaveProperty("retry_note");
+    expect(String(c.inputs[1]!.retry_note)).toMatch(/1952.*Гешка/s);
+    expect(patch.text_ko).toBe(good.text_ko);
+    const stubborn = ctx(true, [bad, bad]);
+    const fixed = await translate(stubborn.ctx);
+    expect(fixed.text_ko).toBe("나는 1952년에 태어났다. 남동생 게슈카는 늘 아팠다.");
+    expect(fixed.quote_ko).toBe("나는 1952년에 태어났다.");
+    // чистый перевод с флагом — без повтора (тот же вход и ключ кэша, что без флага)
+    const clean = ctx(true, [good]);
+    await translate(clean.ctx);
+    expect(clean.inputs).toHaveLength(1);
   });
 });

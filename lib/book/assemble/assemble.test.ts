@@ -94,6 +94,40 @@ describe("compose + проверки: хорошая сборка", () => {
   });
 });
 
+describe("исправления без ИИ: повторы и написания", () => {
+  it("дословный повтор фразы из другой истории выпадает; внутри своей истории — остаётся", () => {
+    const out = good();
+    // модель не убрала повтор рода: он и в ответе о рождении, и в жеті ата
+    out.parts[0]!.text = out.parts[0]!.text.replace("Потом Ербол", "Жалайыр мы, Ұлы жүз. Потом Ербол");
+    const { c, k } = run(out);
+    expect(c.text.match(/Жалайыр мы, Ұлы жүз/g)).toHaveLength(1);
+    expect(c.paragraphs.find((p) => p.text.includes("Жалайыр"))!.text).toMatch(/Потом Ербол|чья ты/);
+    expect(k.issues.some((i) => i.severity === "fixed" && /повтор фразы/.test(i.detail))).toBe(true);
+    expect(k.ok).toBe(true);
+  });
+
+  it("названия через дефис (Кзыл-Орда, Алма-Ата) — не «новые» и не «потерянные»", () => {
+    const text = "Жили мы под Кзыл-Ордой, а потом уехали в Алма-Ату. Отец работал на Юго-Востоке.";
+    const src: ChapterSource = { ...SAULE_ROOTS, stories: [{ ...SAULE_ROOTS.stories[0]!, text, answers: [text], facts: [{ type: "place", value: "Кзыл-Орда" }], quote: "", followups: [] }], entities: [] };
+    const { k } = run({ parts: [{ stories: ["s1"], ladder: false, text }], epigraph: "", subtitle: "" }, src);
+    expect(k.scores.facts).toMatchObject({ lost: [], extra: [] });
+    expect(k.ok).toBe(true);
+  });
+
+  it("люди: «Мама» из facts и «мама» в тексте — один человек; «Ұлжан-ене» и «ене» — тоже", () => {
+    const text = "Мама работала в колхозе. Свекровь моя, Ұлжан-ене, жила с нами. Ене меня всему научила. Қайрат был её сыном.";
+    const src: ChapterSource = {
+      ...SAULE_ROOTS,
+      stories: [{ ...SAULE_ROOTS.stories[0]!, text, answers: [text], facts: [{ type: "person", value: "Мама" }, { type: "person", value: "Ұлжан-ене" }, { type: "person", value: "Қайрат" }], quote: "", followups: [] }],
+      entities: [],
+    };
+    const people = peopleOf(src);
+    expect(people.filter((a) => a.some((x) => x.toLowerCase() === "мама"))).toHaveLength(1);
+    expect(people.find((a) => a.includes("Ұлжан"))).toContain("ене");
+    expect(people).toHaveLength(3);
+  });
+});
+
 describe("проверки: что не проходит", () => {
   const withFirst = (f: (t: string) => string) => {
     const out = good();
@@ -188,15 +222,18 @@ describe("проверки: что не проходит", () => {
 describe("подзаголовки (главы длиннее ~600 слов)", () => {
   it("короткая глава — без подзаголовков; длинная — по пунктам костяка, «Апа» и «Көке» из слов рассказчика", () => {
     expect(run(good()).c.captions).toEqual([]);
-    const pad = (n: number) => Array.from({ length: n }, (_, i) => `Ещё помню день номер такой-то, ходили мы тогда вместе за водой к арыку и обратно шли медленно, шаг ${"раз два три четыре пять".split(" ")[i % 5]}.`).join(" ");
+    // у каждой истории — свои фразы (одинаковые в разных историях код убрал бы как дословный повтор)
+    const WORDS = ["раз", "два", "три", "четыре", "пять", "шесть", "семь", "восемь"];
+    const pad = (story: number) => WORDS.map((w, i) => `Ещё помню день ${WORDS[story % 8]} и час ${w}, ходили мы тогда вместе за водой к арыку и обратно шли медленно, круг ${WORDS[(i + story) % 8]}.`).join(" ");
     const long = structuredClone(SAULE_ROOTS);
+    const order = orderStories(long.stories);
     for (const s of long.stories) {
-      const extra = pad(8);
+      const extra = pad(order.findIndex((x) => x.id === s.id));
       s.text += `\n\n${extra}`;
       s.answers = [...s.answers, extra];
     }
     const out = good();
-    for (const p of out.parts) if (!p.ladder && p.stories.length === 1) p.text += `\n\n${pad(8)}`;
+    for (const p of out.parts) if (!p.ladder && p.stories.length === 1) p.text += `\n\n${pad(Number(p.stories[0]!.slice(1)) - 1)}`;
     const { c, k } = run(out, long);
     expect(c.text.split(/\s+/).length).toBeGreaterThan(CAPTION_MIN_WORDS);
     expect(c.captions.map((x) => `${x.item} ${x.text}`)).toEqual(["R1 Где я родилась", "R3 Апа", "R4 Көке", "R5 Бабушки и дедушки", "R6 Жеті ата", "R7 Нағашы", "R8 Что рассказывали старшие"]);
