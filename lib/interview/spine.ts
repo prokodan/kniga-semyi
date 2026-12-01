@@ -344,8 +344,26 @@ const NAME_STOP = new Set(
     .split(" "),
 );
 
-/** Записать слоты из ответа модели. Домашнее обращение в слоте-имени — не имя: уходит в «как звали дома». */
-export function applySlots(spine: SpineState, slots: readonly { id: string; value: string; sure?: boolean }[] | undefined, packs: readonly string[]): void {
+const YEARISH = /\d|десят|сорок|девяност|тридцат|двадцат|нулев|тысяч/i;
+
+/** Значение слота взято из этого ответа: хоть одно его слово (по основе) звучит в ответе. Год может быть записан цифрами. */
+function saidIn(value: string, answer: string): boolean {
+  const a = answer.toLowerCase().replace(/ё/g, "е");
+  const words = (value.toLowerCase().replace(/ё/g, "е").match(/[\p{L}]{3,}/gu) ?? []).map((w) => w.slice(0, Math.min(w.length, 5)));
+  return words.length === 0 || words.some((w) => a.includes(w));
+}
+
+/**
+ * Записать слоты из ответа модели. Домашнее обращение в слоте-имени — не имя: уходит в «как звали дома».
+ * `answer` — рассказ, из которого слоты: значение, которого в нём нет (модель взяла из прошлых глав или придумала), и
+ * «когда» без года («три дня ехала мать») не записываем — по слотам интервью решает, что уже известно.
+ */
+export function applySlots(
+  spine: SpineState,
+  slots: readonly { id: string; value: string; sure?: boolean }[] | undefined,
+  packs: readonly string[],
+  answer?: string,
+): void {
   if (!slots?.length) return;
   const defs = new Map(slotDefs(packs).map((d) => [d.id, d]));
   const out = { ...(spine.slots ?? {}) };
@@ -353,6 +371,7 @@ export function applySlots(spine: SpineState, slots: readonly { id: string; valu
     const d = defs.get(s.id);
     const value = s.value?.replace(/\s+/g, " ").trim().slice(0, 200);
     if (!d || !value) continue;
+    if (d.slot.kind === "year" ? !YEARISH.test(value) : answer !== undefined && !saidIn(value, answer)) continue;
     let id = s.id;
     if (d.slot.kind === "name" && isHomeWordOnly(value)) {
       const home = slotId(d.item.id, "home_name");
@@ -506,13 +525,17 @@ export function noFollowups(questionId: string, spine: SpineState): boolean {
   return spine.children === "none" && !CHILDREN_BRANCH.none.followups && CHILDREN_QUESTIONS.includes(base);
 }
 
+/** Рецепт (T3): хотя бы одно уточнение о том, как готовили (#419: «Рецепт борща — ни одного уточнения»). */
+export const RECIPE_FOLLOWUP = "А как это готовили — что сначала, что потом?";
+export const isRecipe = (ask: Ask | null) => Boolean(ask?.item?.notes?.some((n) => /рецепт/i.test(n)));
+
 /** Как уточнять по вопросу — для проверки полноты (spine.note). */
 export function followupNote(ask: Ask | null, questionId: string, spine: SpineState): string | undefined {
   const notes: string[] = [];
   if (noFollowups(questionId, spine)) notes.push("детей нет — без уточнений");
   if (ask?.gentle) notes.push("бережно: не давите, на отказ — без уточнений");
   if (ask?.window === "family") notes.push("память семьи: уточняйте только то, что рассказывали старшие");
-  if (ask?.item?.notes?.some((n) => /рецепт/i.test(n))) notes.push("рецепт — хотя бы одно уточнение о том, как готовили по шагам");
+  if (isRecipe(ask)) notes.push("рецепт — хотя бы одно уточнение о том, как готовили по шагам");
   return notes.length ? notes.join("; ").slice(0, 400) : undefined;
 }
 

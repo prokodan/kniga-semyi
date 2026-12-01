@@ -331,7 +331,7 @@ describe("#446 слоты и правило имён", () => {
     const s = await t.start();
     // имя мамы звучит уже в ответе о семье (до вопроса о маме) — слот заполняется из любого ответа
     await t.answer(s.sessionId, LONG);
-    const r = await t.answer(s.sessionId, `Нас трое было, а маму нашу Күләш звали. ${LONG}`);
+    const r = await t.answer(s.sessionId, `Нас трое было, а маму нашу, апа, Күләш звали. ${LONG}`);
     expect(nextOf(r)).toMatchObject({ id: "roots-02", ru: "А чем занималась ваша мама, Күләш-апа?" });
     expect(seen!.spine!.gender).toBe("f");
     expect(seen!.spine!.questions.every((q) => q.level === "must")).toBe(true);
@@ -463,6 +463,50 @@ describe("#446 слоты и правило имён", () => {
     const short = t.calls.slice(before).filter((c) => c.step === "completeness");
     expect(short).toHaveLength(1); // с флагом lang_kk без костяка короткий ответ шёл бы в шаблон без ИИ (#105 п. 2)
     expect((short[0]!.input as AiInput<"completeness">).earlierAnswers?.[0]).toContain("Үштөбе");
+  });
+});
+
+describe("#446 рецепт и проверка слотов", () => {
+  it("#419: рецепт — хотя бы одно уточнение о том, как готовили, даже если модель сочла ответ полным", async () => {
+    const t = setup({
+      packs: GENERAL,
+      override: { completeness: (i) => ({ covered: i.minimum, missing: [], followup: null, done: true, offTopicBlock: null }) },
+    });
+    const seen: Record<string, string[]> = {};
+    const s = await t.start();
+    let q: { id: string } | null = s.question;
+    for (let n = 0; q && n < 60; n++) {
+      const id: string = q.id;
+      let r = await t.answer(s.sessionId, LONG);
+      for (let i = 0; r.type === "followup" && i < 4; i++) {
+        seen[id] = [...(seen[id] ?? []), r.text];
+        r = await t.answer(s.sessionId, LONG);
+      }
+      q = nextOf(r);
+    }
+    expect(seen["traditions-02"]).toEqual(["А как это готовили — что сначала, что потом?"]);
+    // у остальных вопросов без имён близких уточнений нет: модель сказала «полно»
+    expect(Object.keys(seen).filter((id) => !["roots-02", "roots-03", "love-01", "traditions-02"].includes(id))).toEqual([]);
+  });
+
+  it("слот записываем, только если он из этого ответа; «когда» — только с годом", () => {
+    const spine: SpineState = {};
+    const answer = "В столовой шахты, сто человек, вся бригада. Мать с Алтая три дня на поезде ехала с чемоданом пельменей.";
+    applySlots(
+      spine,
+      [
+        { id: "L3.when", value: "три дня ехала мать" }, // не год
+        { id: "L3.where", value: "столовая шахты" },
+        { id: "L1.name", value: "Галина" }, // в ответе не звучало — из прошлых глав
+        { id: "L3.custom", value: "пельмени" },
+      ],
+      GENERAL,
+      answer,
+    );
+    expect(Object.keys(spine.slots ?? {}).sort()).toEqual(["L3.custom", "L3.where"]);
+    // год модель может записать цифрами («в мае семьдесят пятого» → «май 1975») — с ответом по словам не сверяем
+    applySlots(spine, [{ id: "L3.when", value: "май 1975" }], GENERAL, "В мае семьдесят пятого.");
+    expect(spine.slots!["L3.when"]!.value).toBe("май 1975");
   });
 });
 

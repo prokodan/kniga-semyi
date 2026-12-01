@@ -43,12 +43,14 @@ import {
   askable,
   asksName,
   asksPlace,
+  RECIPE_FOLLOWUP,
   bankText,
   confirmedSpelling,
   detectHomeWord,
   detectName,
   followupNote,
   freeMustDone,
+  isRecipe,
   knownFacts,
   nameStep,
   nextSpineInput,
@@ -887,7 +889,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
       if (sp) {
         // Слоты: из ответа модели, а имя близкого — ещё и запасным путём без ИИ (модель недоступна или промолчала).
-        applySlots(sp.spine, res.slots, sp.packs);
+        applySlots(sp.spine, res.slots, sp.packs, answer);
         fillPersonSlots(sp, ask, answer, ctx.latest ?? answer, Boolean(ctx.nameAnswer));
         const canAsk = (state.followups_asked ?? 0) < MAX_FOLLOWUPS && !state.emotional_pause;
 
@@ -923,6 +925,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             const alt = fallbackFollowups(question, res.covered).find((t) => allowed(t) && !asksName(t) && !asksPlace(t) && !isRepeatFollowup(t, already));
             decision = alt && wordCount(answer) < SHORT_ANSWER_WORDS ? { kind: "followup", text: alt } : { kind: "accept" };
           }
+        }
+
+        // Рецепт — хотя бы одно уточнение о том, как готовили (#419), даже если модель сочла ответ полным
+        if (decision.kind === "accept" && canAsk && (state.followups_asked ?? 0) === 0 && isRecipe(ask) && !isRepeatFollowup(RECIPE_FOLLOWUP, state.asked_followups ?? [])) {
+          decision = { kind: "followup", text: RECIPE_FOLLOWUP };
         }
       }
 

@@ -278,6 +278,8 @@ export interface SpineCase {
   must?: RegExp;
   /** Ожидаем переспрос неуверенного места */
   unsure?: RegExp;
+  /** Модель может не уточнить — это страхует движок (тест lib/interview/spine.test.ts): промах модели — 🟡, а не 🔴 */
+  engine?: string;
   /** Слот, который модель должна заполнить (и чем), и слот, который заполнять нельзя */
   slot?: { id: string; value: RegExp };
   noSlot?: string;
@@ -361,6 +363,7 @@ export const SPINE_CASES: SpineCase[] = [
       },
     }),
     must: /как|что\s+(клали|добавляли)|с\s+чего|сначала|потом|шаг|варил|готовил/i,
+    engine: "рецепт: уточнение «А как это готовили — что сначала, что потом?» задаёт движок, если модель не уточнила",
   },
   {
     id: "nikolai-roots-04",
@@ -403,6 +406,8 @@ export interface SpineCaseResult {
   ok: boolean;
   detail: string;
   error?: string;
+  /** Промах модели, который закрывает движок без ИИ */
+  engine?: string;
 }
 
 export function checkCase(c: SpineCase, out: AiOutput<"completeness">): { ok: boolean; detail: string } {
@@ -426,7 +431,8 @@ export async function runCases(ai: Run, cases: SpineCase[] = SPINE_CASES): Promi
   for (const c of cases) {
     try {
       const res = await ai.run("completeness", c.input);
-      out.push({ id: c.id, note: c.note, followup: res.followup, ...checkCase(c, res) });
+      const k = checkCase(c, res);
+      out.push({ id: c.id, note: c.note, followup: res.followup, ...k, ...(c.engine && !k.ok ? { engine: c.engine } : {}) });
     } catch (e) {
       out.push({ id: c.id, note: c.note, followup: null, ok: false, detail: "", error: (e as Error).message });
     }
@@ -508,7 +514,10 @@ export function renderSpineEval(r: SpineEval): string {
   if (stopped.length) out.push(`⚠️ Прогон неполный: ${stopped.map(({ walk }) => `${walk.persona} — ${walk.stoppedBy}`).join(", ")}.`, "");
   if (r.cases.length) {
     out.push("Кейсы проверки полноты (#419, #432):", "", "| Кейс | Что было | Итог | Ответ модели |", "| --- | --- | --- | --- |");
-    for (const c of r.cases) out.push(`| ${c.id} | ${cell(c.note)} | ${c.error ? "⚪ ошибка" : c.ok ? "🟢" : "🔴"} | ${cell(c.error ?? c.detail).slice(0, 300)} |`);
+    for (const c of r.cases) {
+      const mark = c.error ? "⚪ ошибка" : c.ok ? "🟢" : c.engine ? "🟡 модель; движок закрывает" : "🔴";
+      out.push(`| ${c.id} | ${cell(c.note)} | ${mark} | ${cell(c.error ?? [c.detail, c.engine].filter(Boolean).join(" — ")).slice(0, 400)} |`);
+    }
     out.push("");
   }
   const saule = r.walks.find(({ walk }) => walk.persona === "saule");
