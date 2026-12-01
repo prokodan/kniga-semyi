@@ -4,12 +4,12 @@
 // - экран гаснет / вкладка сворачивается / пришёл звонок → ставим на паузу и честно говорим об этом;
 // - iOS отобрал микрофон (track ended) → завершаем запись с тем, что успели, и предлагаем прослушать;
 // - Wake Lock держит экран включённым во время записи (iOS 16.4+, Android Chrome);
-// - #413: поток микрофона переиспользуется между записями в пределах вкладки (mic.ts) — Safari не переспрашивает;
+// - #413 → откат 01.12 (#437): поток микрофона НЕ переиспользуется — на iPhone это ломало запись и озвучку;
 // - #65: с `draftKey` куски сразу пишутся в черновик на телефоне (draft.ts) — закрыли вкладку посреди записи или
 //   до отправки, при следующем открытии запись предлагается прослушать и отправить. Без `draftKey` — как раньше.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearDraft, loadDraft, startDraft, type DraftMeta } from "./draft";
-import { acquireMic, releaseMic } from "./mic";
+import { acquireMic, dropMic } from "./mic";
 import { blobType, browserMime, formatTime, isAppleWebKit } from "./mime";
 import { setSpeechBlocked, silenceSpeech } from "./silence";
 
@@ -68,7 +68,17 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
   const cleanup = useCallback(() => {
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
-    releaseMic(stream.current); // #413: поток остаётся на следующую запись (mic.ts), гаснет сам через MIC_KEEP_MS
+    // Блокер 01.12 (#437): поток после записи НЕ держим. На iPhone открытый микрофон ломал две вещи — озвучка вопроса
+    // после согласия не стартовала, а новый MediaRecorder на старом потоке писал пустой файл («Запись не сохранилась»).
+    // Как до #413: каждая запись — свой getUserMedia, после записи дорожки гасим.
+    stream.current?.getTracks().forEach((t) => {
+      try {
+        t.stop();
+      } catch {
+        /* уже остановлена */
+      }
+    });
+    dropMic();
     stream.current = null;
     releaseWake();
   }, [releaseWake]);
@@ -184,6 +194,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
       const blob = new Blob(chunks.current, { type });
       cleanup();
       if (blob.size === 0) {
+        dropMic(); // пустой файл — следующая попытка только со свежим микрофоном
         if (draftKey) void clearDraft(draftKey);
         setError("Запись не сохранилась. Попробуйте ещё раз или загрузите файл.");
         setState("error");
