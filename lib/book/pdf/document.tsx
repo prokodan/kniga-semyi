@@ -1,9 +1,10 @@
 // Документ книги (I5) на @react-pdf/renderer: обложка → оглавление → главы RU + KR с цитатой и QR
-// на голос → «Слова деда» → последняя страница. Формат A5, колонтитул с названием, номера страниц.
+// на голос → «Слова внукам» → последняя страница. Формат A5, колонтитул с названием, номера страниц.
 import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
-import type { BookChapter, BookModel, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang } from "./model";
+import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang } from "./model";
 import { paragraphs } from "./model";
+import { voiceCaption, type NarratorGender } from "../narrator";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
 import { COLOR, PAGE, TYPE } from "./theme";
 
@@ -89,6 +90,9 @@ const EXTRA_LABEL: Record<SecondLang, { own: string; name: string; prep: string 
   kk: { own: "Қазақша", name: "казахский", prep: "казахском" },
 };
 
+/** #415: строка казахского на печати обложки RU + KZ — на вычитку носителю (#295) */
+const SEAL_KK = "Отбасы\nкітабы";
+
 /** #340: ключ части в карте страниц оглавления (id главы уже занят основной главой). */
 const extraKey = (lang: SecondLang, id: string) => `${lang}:${id}`;
 
@@ -113,7 +117,8 @@ function QrMark({ text, size }: { text: string; size: number }) {
   );
 }
 
-function VoiceBox({ url, her, ko = true }: { url: string; her: boolean; ko?: boolean }) {
+/** #415: подпись QR по полу рассказчика — «её / его голосом», не знаем — «голосом рассказчика». */
+function VoiceBox({ url, gender, ko = true }: { url: string; gender: NarratorGender; ko?: boolean }) {
   return (
     <View
       wrap={false}
@@ -134,7 +139,7 @@ function VoiceBox({ url, her, ko = true }: { url: string; her: boolean; ko?: boo
         <QrMark text={url} size={64} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontWeight: 700, fontSize: 9.5, lineHeight: 1.35 }}>Послушайте этот рассказ {her ? "её" : "его"} голосом</Text>
+        <Text style={{ fontWeight: 700, fontSize: 9.5, lineHeight: 1.35 }}>{voiceCaption(gender)}</Text>
         {ko && <Text style={{ fontFamily: FAMILY_KO, fontSize: 8.5, color: COLOR.inkSoft, lineHeight: 1.45 }}>목소리로 직접 들어 보세요</Text>}
         <Text style={{ fontSize: 7.5, color: COLOR.muted, lineHeight: 1.4, marginTop: 2 }}>Наведите камеру телефона на код</Text>
       </View>
@@ -177,14 +182,21 @@ function Cover({ book }: { book: BookModel }) {
     <Page size={PAGE.size} style={{ backgroundColor: COLOR.paperDeep, color: COLOR.ink, fontFamily: FAMILY_RU, padding: 44 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={{ fontSize: 8.5, letterSpacing: 2, color: COLOR.muted }}>КНИГА СЕМЬИ</Text>
-        {/* красная печать-тоджан (в книге без корейского — пустая печать) */}
-        <View style={{ width: 34, height: 34, backgroundColor: COLOR.seal, borderRadius: 3, alignItems: "center", justifyContent: "center" }}>
-          {book.second === "ko" && (
-            <Text style={{ fontFamily: FAMILY_KO, fontWeight: 700, fontSize: 9.5, color: COLOR.paper, lineHeight: 1.1, textAlign: "center" }}>
-              {"우리\n이야기"}
-            </Text>
-          )}
-        </View>
+        {/* красная печать-тоджан со строкой второго языка (#415): ko — «우리 이야기», kk — «Отбасы кітабы» (на вычитку носителю,
+            #295); книга только на русском — без печати */}
+        {book.second && (
+          <View style={{ width: 34, height: 34, backgroundColor: COLOR.seal, borderRadius: 3, alignItems: "center", justifyContent: "center" }}>
+            {book.second === "ko" ? (
+              <Text style={{ fontFamily: FAMILY_KO, fontWeight: 700, fontSize: 9.5, color: COLOR.paper, lineHeight: 1.1, textAlign: "center" }}>
+                {"우리\n이야기"}
+              </Text>
+            ) : (
+              <Text style={{ fontFamily: FAMILY_RU, fontWeight: 700, fontSize: 6.2, color: COLOR.paper, lineHeight: 1.15, textAlign: "center" }}>
+                {SEAL_KK}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
 
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
@@ -285,54 +297,34 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
   );
 }
 
-// ---------------- #235 / #277 древо семьи ----------------
-// Ряды поколений сверху вниз с подписью (RU + второй язык книги), пары — капсулой, фото кружком. Ряд шире
-// страницы переносится внутри ряда; имена переносятся по словам и не обрезаются.
+// ---------------- #235 → #415 древо семьи: «ядро + ветви + лесенка» ----------------
+// Печатная карточка без фото ≈ 74 × 44 pt: имя до 2 строк 8 pt, годы, кем приходится. 4 в ряд (рабочая ширина A5 ≈ 330 pt).
 
-const TREE = { card: 70, photo: 24, couple: 4, capsule: 3 };
-/** Плотнее, когда на странице больше 10 человек (большая семья): уже карточка, мельче фото и шрифт */
-const TREE_DENSE = { card: 58, photo: 18, couple: 3, capsule: 2.5 };
+const CARD_W = 74;
+const CARD_GAP = 6;
 
-function TreePerson({ p, ko, dense }: { p: BookTreePerson; ko: boolean; dense: boolean }) {
-  const T = dense ? TREE_DENSE : TREE;
-  const k = dense ? 0.88 : 1;
-  const initial = (p.name.trim()[0] ?? "·").toUpperCase();
+function TreeCard({ p, ko }: { p: BookTreePerson; ko: boolean }) {
   return (
     <View
       style={{
-        width: T.card,
-        paddingVertical: 5,
+        width: CARD_W,
+        minHeight: 44,
+        paddingVertical: 4,
         paddingHorizontal: 3,
         borderWidth: p.viewer ? 1.2 : 0.75,
         borderColor: p.viewer ? COLOR.seal : COLOR.line,
         backgroundColor: COLOR.paper,
         borderRadius: 4,
         alignItems: "center",
+        justifyContent: "center",
       }}
     >
-      {p.photo ? (
-        // eslint-disable-next-line jsx-a11y/alt-text -- Image из react-pdf, не <img>
-        <Image src={p.photo} style={{ width: T.photo, height: T.photo, borderRadius: T.photo / 2, objectFit: "cover", marginBottom: 3 }} />
-      ) : (
-        <View
-          style={{
-            width: T.photo,
-            height: T.photo,
-            borderRadius: T.photo / 2,
-            backgroundColor: p.viewer ? COLOR.seal : COLOR.paperDeep,
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 3,
-          }}
-        >
-          <Text style={{ fontSize: 10 * k, lineHeight: 1, color: p.viewer ? COLOR.paper : COLOR.seal }}>{initial}</Text>
-        </View>
-      )}
-      <Text style={{ fontSize: 7.5 * k, fontWeight: 700, lineHeight: 1.2, textAlign: "center" }}>{p.name}</Text>
-      {ko && p.nameKo && <Text style={{ fontFamily: FAMILY_KO, fontSize: 6.5 * k, color: COLOR.inkSoft, lineHeight: 1.3, textAlign: "center" }}>{p.nameKo}</Text>}
-      {p.years && <Text style={{ fontSize: 6.3 * k, color: COLOR.muted, lineHeight: 1.3 }}>{p.years}</Text>}
+      {/* имя в 2 строки 8 pt; длинное (ФИО) — мельче, но целиком, без обрезки */}
+      <Text style={{ fontSize: p.name.length > 24 ? 6.8 : 8, fontWeight: 700, lineHeight: 1.15, textAlign: "center" }}>{p.name}</Text>
+      {ko && p.nameKo && <Text style={{ fontFamily: FAMILY_KO, fontSize: 6.5, color: COLOR.inkSoft, lineHeight: 1.3, textAlign: "center" }}>{p.nameKo}</Text>}
+      {p.years && <Text style={{ fontSize: 6.5, color: COLOR.muted, lineHeight: 1.3 }}>{p.years}</Text>}
       {(p.viewer || p.label) && (
-        <Text style={{ fontSize: 5.6 * k, color: p.viewer ? COLOR.seal : COLOR.inkSoft, letterSpacing: 0.4, lineHeight: 1.3, textTransform: "uppercase", textAlign: "center" }}>
+        <Text style={{ fontSize: 5.6, color: p.viewer ? COLOR.seal : COLOR.inkSoft, letterSpacing: 0.4, lineHeight: 1.3, textTransform: "uppercase", textAlign: "center" }}>
           {p.viewer ? "книга" : p.label}
         </Text>
       )}
@@ -340,65 +332,154 @@ function TreePerson({ p, ko, dense }: { p: BookTreePerson; ko: boolean; dense: b
   );
 }
 
-function TreeUnit({ unit, ko, dense }: { unit: BookTreePerson[]; ko: boolean; dense: boolean }) {
-  const T = dense ? TREE_DENSE : TREE;
+/** Пара — капсулой, один человек — карточкой */
+function TreeUnit({ unit, ko }: { unit: BookTreePerson[]; ko: boolean }) {
   const pair = unit.length > 1;
   return (
     <View
+      wrap={false}
       style={{
         flexDirection: "row",
-        alignItems: "stretch",
-        padding: pair ? T.capsule : 0,
-        borderRadius: 7,
+        padding: pair ? 2.5 : 0,
+        borderRadius: 6,
         backgroundColor: pair ? COLOR.paperDeep : undefined,
         borderWidth: pair ? 0.6 : 0,
         borderColor: COLOR.line,
-        margin: dense ? 2.5 : 3,
       }}
     >
       {unit.map((p, i) => (
-        <View key={i} style={{ marginLeft: i ? T.couple : 0 }}>
-          <TreePerson p={p} ko={ko} dense={dense} />
+        <View key={i} style={{ marginLeft: i ? 3 : 0 }}>
+          <TreeCard p={p} ko={ko} />
         </View>
       ))}
     </View>
   );
 }
 
-function TreePage({ rows, second, part, parts }: { rows: BookTreeRow[]; second: SecondLang | null; part: number; parts: number }) {
-  const ko = second === "ko";
-  const dense = rows.reduce((a, r) => a + r.units.flat().length, 0) > 10;
+function RowTitle({ title, second, lang }: { title: string | null; second: string | null; lang: SecondLang | null }) {
+  if (!title) return null;
   return (
-    <View>
-      {/* fixed: большая семья перетекает на следующую страницу — подпись повторяется и там */}
-      <Text style={s.kicker} fixed>
-        Древо семьи{parts > 1 ? ` · ${part} из ${parts}` : ""}
-      </Text>
-      <Text style={s.h1}>{parts > 1 ? (part === 1 ? "Старшие поколения" : "Рассказчик и потомки") : "Древо семьи"}</Text>
-      {ko && <Text style={s.h1ko}>가계도</Text>}
-      <View style={s.rule} />
-      {rows.map((row, i) => (
-        // ряд может продолжиться на следующей странице (пары не разрываются); подпись — не одна внизу страницы
-        <View key={i} style={{ marginBottom: 4 }}>
-          {i > 0 && <View style={{ width: 1, height: 8, backgroundColor: COLOR.gold, alignSelf: "center" }} />}
-          {row.title && (
-            <Text minPresenceAhead={90} style={{ fontSize: 6.5, letterSpacing: 1.2, color: COLOR.muted, textTransform: "uppercase", textAlign: "center", marginBottom: 2 }}>
-              {row.title}
-              {row.second && <Text style={{ fontFamily: secondFont(second), letterSpacing: 0.4, textTransform: "none" }}>{` · ${row.second}`}</Text>}
-            </Text>
-          )}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "flex-start" }}>
-            {row.units.map((u, j) => (
-              <View key={j} wrap={false}>
-                <TreeUnit unit={u} ko={ko} dense={dense} />
+    <Text style={{ fontSize: 6.5, letterSpacing: 1.2, color: COLOR.muted, textTransform: "uppercase", textAlign: "center", marginBottom: 3 }}>
+      {title}
+      {second && <Text style={{ fontFamily: secondFont(lang), letterSpacing: 0.4, textTransform: "none" }}>{` · ${second}`}</Text>}
+    </Text>
+  );
+}
+
+const Stem = () => <View style={{ width: 1, height: 7, backgroundColor: COLOR.gold, alignSelf: "center", marginVertical: 1 }} />;
+
+function TreeRowView({ row, second }: { row: BookTreeRow; second: SecondLang | null }) {
+  return (
+    <View wrap={false} style={{ marginBottom: 2 }}>
+      <RowTitle title={row.title} second={row.second} lang={second} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: CARD_GAP }}>
+        {row.units.map((u, j) => (
+          <TreeUnit key={j} unit={u} ko={second === "ko"} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function TreeHead({ title, ko }: { title: string; ko: string | null }) {
+  return (
+    <>
+      <Text style={s.kicker}>Древо семьи</Text>
+      <Text style={{ ...s.h1, fontSize: 19 }}>{title}</Text>
+      {ko && <Text style={s.h1ko}>{ko}</Text>}
+      <View style={{ ...s.rule, marginVertical: 10 }} />
+    </>
+  );
+}
+
+/** «Наша семья» — одна страница: старшие → рассказчик (братья и сёстры плашками) → дети (внуки списком под родителем) */
+function TreeCorePage({ tree, second, pages }: { tree: BookTree; second: SecondLang | null; pages: PageMap }) {
+  const ko = second === "ko";
+  const core = tree.core;
+  return (
+    <View wrap={false}>
+      <TreeHead title="Наша семья" ko={ko ? "우리 가족" : null} />
+      {core.rows.map((row, i) => (
+        <View key={i}>
+          <TreeRowView row={row} second={second} />
+          <Stem />
+        </View>
+      ))}
+      <View style={{ marginBottom: 2 }}>
+        <RowTitle title={core.narrator.title} second={core.narrator.second} lang={second} />
+        <View style={{ alignItems: "center" }}>
+          <TreeUnit unit={core.narrator.unit} ko={ko} />
+        </View>
+        {core.narrator.siblings.length > 0 && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 3, marginTop: 4 }}>
+            <Text style={{ fontSize: 6.3, color: COLOR.muted, lineHeight: 1.6 }}>Братья и сёстры:</Text>
+            {core.narrator.siblings.map((n, i) => (
+              <Text key={i} style={{ fontSize: 6.3, lineHeight: 1.3, paddingHorizontal: 4, paddingVertical: 1.5, borderRadius: 6, backgroundColor: COLOR.paperDeep }}>
+                {n}
+              </Text>
+            ))}
+          </View>
+        )}
+      </View>
+      {core.children && (
+        <View>
+          <Stem />
+          <RowTitle title={core.children.title} second={core.children.second} lang={second} />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: CARD_GAP, rowGap: 6 }}>
+            {core.children.list.map((ch, i) => (
+              <View key={i} wrap={false} style={{ alignItems: "center" }}>
+                <TreeUnit unit={ch.unit} ko={ko} />
+                {ch.grandchildren.length > 0 && (
+                  <Text style={{ fontSize: 6.3, color: COLOR.inkSoft, lineHeight: 1.35, textAlign: "center", marginTop: 2, maxWidth: ch.unit.length > 1 ? CARD_W * 2 + 8 : CARD_W + 10 }}>
+                    {`внуки: ${ch.grandchildren.join(", ")}`}
+                  </Text>
+                )}
+                {ch.branch && <Text style={{ fontSize: 6.3, color: COLOR.seal, lineHeight: 1.35, marginTop: 1 }}>{`семья — стр. ${pages[ch.branch] ?? "·"}`}</Text>}
               </View>
             ))}
           </View>
         </View>
-      ))}
-      {part === parts && (
-        <Text style={{ fontSize: 7.5, color: COLOR.muted, marginTop: 14, textAlign: "center" }}>Древо собрано из рассказов книги и поправлено семьёй.</Text>
       )}
+      {core.looseGrandchildren.length > 0 && (
+        <Text style={{ fontSize: 6.5, color: COLOR.inkSoft, textAlign: "center", marginTop: 8 }}>{`Внуки: ${core.looseGrandchildren.join(", ")}`}</Text>
+      )}
+      <Text style={{ fontSize: 7, color: COLOR.muted, marginTop: 10, textAlign: "center" }}>Древо собрано из рассказов книги и поправлено семьёй.</Text>
+    </View>
+  );
+}
+
+/** «Ветвь <имя>»: ребёнок рассказчика и его потомки рядами */
+function TreeBranchPage({ branch, second, collect }: { branch: BookTree["branches"][number]; second: SecondLang | null; collect?: BookDocumentProps["collect"] }) {
+  return (
+    <View>
+      <PageMark id={branch.key} collect={collect} />
+      <TreeHead title={`Ветвь ${branch.name}`} ko={null} />
+      {branch.rows.map((row, i) => (
+        <View key={i}>
+          {i > 0 && <Stem />}
+          <TreeRowView row={row} second={second} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** «Лесенка»: родословная по одной линии — только имена, от старшего к рассказчику, каждая ступень правее */
+function TreeLadder({ ladder, second }: { ladder: NonNullable<BookTree["ladder"]>; second: SecondLang | null }) {
+  const step = Math.min(18, 200 / Math.max(1, ladder.names.length - 1));
+  return (
+    <View wrap={false} style={{ marginTop: 18 }}>
+      <Text style={s.kicker}>
+        {ladder.title}
+        {ladder.second && <Text style={{ fontFamily: secondFont(second), textTransform: "none" }}>{` · ${ladder.second}`}</Text>}
+      </Text>
+      <View style={{ ...s.rule, marginVertical: 8 }} />
+      {ladder.names.map((n, i) => (
+        <Text key={i} style={{ marginLeft: i * step, fontSize: i === ladder.names.length - 1 ? 9.5 : 9, fontWeight: i === ladder.names.length - 1 ? 700 : 400, lineHeight: 1.5, color: i === ladder.names.length - 1 ? COLOR.seal : COLOR.ink }}>
+          {i ? "└ " : ""}
+          {n}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -447,14 +528,14 @@ function Chapter({
   ch,
   legacy,
   title,
-  her,
+  gender,
   second,
   collect,
 }: {
   ch: BookChapter;
   legacy: boolean;
   title: string;
-  her: boolean;
+  gender: NarratorGender;
   /** #230: второй язык книги — ko (как сейчас) или kk (#231); null — сплошной русский текст */
   second: SecondLang | null;
   collect?: BookDocumentProps["collect"];
@@ -482,18 +563,14 @@ function Chapter({
         {ch.titleKo && <Text style={{ ...s.h1ko, fontFamily: font }}>{ch.titleKo}</Text>}
         <View style={s.rule} />
 
+        {/* #415: на русской странице — только русская цитата; цитата второго языка — на его странице ниже */}
         {ch.quote && (
           <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: 12 }} wrap={false}>
             <Text style={{ fontStyle: "italic", fontSize: legacy ? 14 : 12.5, lineHeight: 1.45 }}>«{ch.quote}»</Text>
-            {ch.quoteKo && (
-              <Text style={{ fontFamily: font, fontSize: legacy ? 11 : 10, color: COLOR.inkSoft, lineHeight: 1.6, marginTop: 4 }}>
-                {ko ? <>“{ch.quoteKo}”</> : <>«{ch.quoteKo}»</>}
-              </Text>
-            )}
           </View>
         )}
 
-        <VoiceBox url={ch.voiceUrl} her={her} ko={ko} />
+        <VoiceBox url={ch.voiceUrl} gender={gender} ko={ko} />
 
         {paraRu.map((p, i) => (
           <Text key={i} style={s.para}>
@@ -510,6 +587,13 @@ function Chapter({
           </Text>
           <Text style={{ ...s.h1ko, fontFamily: font, fontSize: 17, color: COLOR.ink, fontWeight: 700, marginTop: 6 }}>{ch.titleKo ?? ch.title}</Text>
           <View style={s.rule} />
+          {ch.quoteKo && (
+            <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: 12 }} wrap={false}>
+              <Text style={{ fontFamily: font, fontSize: ko ? (legacy ? 12 : 11) : legacy ? 14 : 12.5, lineHeight: ko ? 1.6 : 1.45 }}>
+                {ko ? <>“{ch.quoteKo}”</> : <>«{ch.quoteKo}»</>}
+              </Text>
+            </View>
+          )}
           <View style={ko ? s.ko : { fontFamily: FAMILY_RU }}>
             {paraKo.map((p, i) => (
               <Text key={i} style={ko ? s.paraKo : s.para}>
@@ -594,7 +678,14 @@ function Colophon({ book }: { book: BookModel }) {
     <View style={{ paddingTop: 300 }}>
       <View style={s.rule} />
       <Text style={{ fontSize: 9.5, color: COLOR.inkSoft, lineHeight: 1.6 }}>
-        Эту книгу {book.elder === "grandmother" ? "рассказала" : "рассказал"} {book.storyteller.name}
+        {/* #415: пол не знаем — без «рассказал(а)» */}
+        {book.gender ? (
+          <>
+            Эту книгу {book.gender === "f" ? "рассказала" : "рассказал"} {book.storyteller.name}
+          </>
+        ) : (
+          <>В этой книге рассказывает {book.storyteller.name}</>
+        )}
         {book.extras.length
           ? ` — своим голосом, для своей семьи. Каждая глава записана на диктофон телефона, бережно отредактирована без переписывания и переведена ${colophonLangs(book)}.`
           : book.second
@@ -615,7 +706,7 @@ function Colophon({ book }: { book: BookModel }) {
 
 export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
   const regular = book.chapters.filter((c) => c.block !== "legacy");
-  const her = book.elder === "grandmother";
+  const gender = book.gender;
   const ko = book.second === "ko";
   const second = book.second;
   return (
@@ -624,13 +715,22 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
       <BookPage title={book.title} collect={collect} ko={ko}>
         <Toc book={book} pages={pages} />
       </BookPage>
-      {book.tree?.pages.map((rows, i, all) => (
-        <BookPage key={`tree-${i}`} title={book.title} collect={collect} ko={ko}>
-          <TreePage rows={rows} second={second} part={i + 1} parts={all.length} />
+      {/* #415: «Наша семья» (одна страница) → «Ветвь <имя>» → «лесенка» в конце последней страницы древа (не влезла —
+          следующей страницей) */}
+      {book.tree && (
+        <BookPage title={book.title} collect={collect} ko={ko}>
+          <TreeCorePage tree={book.tree} second={second} pages={pages} />
+          {book.tree.ladder && !book.tree.branches.length && <TreeLadder ladder={book.tree.ladder} second={second} />}
+        </BookPage>
+      )}
+      {book.tree?.branches.map((br, i, all) => (
+        <BookPage key={br.key} title={book.title} collect={collect} ko={ko}>
+          <TreeBranchPage branch={br} second={second} collect={collect} />
+          {i === all.length - 1 && book.tree!.ladder && <TreeLadder ladder={book.tree!.ladder} second={second} />}
         </BookPage>
       ))}
       {regular.map((ch) => (
-        <Chapter key={ch.id} ch={ch} legacy={false} title={book.title} her={her} second={second} collect={collect} />
+        <Chapter key={ch.id} ch={ch} legacy={false} title={book.title} gender={gender} second={second} collect={collect} />
       ))}
       {book.legacy.chapters.length > 0 && (
         <BookPage title={book.title} collect={collect} ko={ko}>
@@ -638,7 +738,7 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
         </BookPage>
       )}
       {book.legacy.chapters.map((ch) => (
-        <Chapter key={ch.id} ch={ch} legacy title={book.title} her={her} second={second} collect={collect} />
+        <Chapter key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} />
       ))}
       {/* #340: докупленные языки — отдельной частью перед последней страницей; нет — книга как раньше */}
       {book.extras.flatMap((part) => [

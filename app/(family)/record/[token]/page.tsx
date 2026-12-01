@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
+import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { RecordFlow } from "./RecordFlow";
@@ -18,6 +19,11 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
 
   const mine = view.stories.filter((s) => s.storyteller_id === st.id && !s.parent_story_id);
   const answered = [...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))];
+  // #414 п. 5: главы рассказчика по порядку записи — номер в «Посмотреть вторую главу»
+  const chapterIds = mine
+    .filter((s) => s.status !== "skipped")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((s) => s.id);
 
   return (
     <RecordFlow
@@ -27,6 +33,10 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
       initialCovered={blockProgress(view.stories, st.id).covered}
       answeredQuestionIds={answered}
       showKo={familyBookLangs(view.family).includes("ko")}
+      ux={flag("interview_ux", { familyId: view.family.id, labs: view.family.labs ?? null })}
+      // #414 п. 5: глава = история; со сборщиком книги (#407, флаг book_assembler) — "section" (глава = раздел)
+      chapterMode="story"
+      chapterIds={chapterIds}
     />
   );
 }

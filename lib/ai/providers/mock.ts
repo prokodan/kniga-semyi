@@ -95,7 +95,9 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const i = input as ProviderCall<"judge">["input"];
       // #256: сверка с правкой носителя — оба перевода «как было» (3 / 3), без потерянных фактов
       const golden = (i.golden?.items ?? []).map((g) => ({ id: g.id, x: 3, y: 3, lost_x: [], lost_y: [], comment: "mock: оценка не показательна" }));
-      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden };
+      // #425: связность — тоже нейтральная 3 по всем осям
+      const coherence = (i.coherence?.chapters ?? []).map((c) => ({ id: c.id, seams: 3, flow: 3, order: 3, consistency: 3, repeats: 3, comment: "mock: оценка не показательна" }));
+      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}) };
     }
     case "back_translate": {
       // Заглушка «переводит обратно» оригиналом; флажок только если корейского текста нет вовсе.

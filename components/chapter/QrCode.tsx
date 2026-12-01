@@ -10,16 +10,17 @@ export async function QrCode({ url, fileName = "qr-golos.svg", langs }: { url: s
   const [svg, file] = await Promise.all([qrSvg(url), qrSvgFile(url)]);
   const href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(file)}`;
   return (
-    <section className="flex flex-col items-center gap-4 rounded-card border border-line bg-paper p-6 text-center sm:flex-row sm:text-left">
-      <div className="w-44 shrink-0 rounded-card bg-paper p-1 text-ink [&_svg]:block [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
-      <div className="flex flex-col gap-2">
-        <p className="font-serif text-2xl leading-tight">Наведите камеру — и услышите голос</p>
+    // #415: компактно — QR и подпись в одну строку и на телефоне (390 px)
+    <section className="flex flex-row items-center gap-4 rounded-card border border-line bg-paper p-4 text-left">
+      <div className="w-24 shrink-0 rounded-card bg-paper p-1 text-ink sm:w-32 [&_svg]:block [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="font-serif text-lg leading-snug">Наведите камеру — и услышите голос</p>
         {line && (
-          <p className="text-ink-soft" lang={second ?? undefined}>
+          <p className="text-sm text-ink-soft" lang={second ?? undefined}>
             {line}
           </p>
         )}
-        <div className="mt-2 flex flex-wrap justify-center gap-x-5 gap-y-1 sm:justify-start">
+        <div className="flex flex-wrap gap-x-4">
           <a href={url} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
             Открыть страницу голоса
           </a>

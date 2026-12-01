@@ -11,10 +11,15 @@ const voiceUrl = (id: string) => `https://kniga.example/listen/${id}?s=AAAAAAAAA
 const NOW = new Date("2026-11-28T00:00:00Z");
 const BUILT = new Date("2026-11-27T00:00:00Z");
 
-/** sha256 PDF кода main до #340 (main 00ddbfc, прогон ci PR #370, коммит 7682774). "" — эталона нет: только печать. */
+/**
+ * sha256 PDF. До #415 — код main до #340 (main 00ddbfc, прогон ci PR #370, коммит 7682774). #415 сознательно поменял RU + KR
+ * ровно в двух местах (текст страниц main 402c037 и ветки сверен построчно, число страниц то же: 18 и 33):
+ * «Слова деда / бабушки · 할아버지의 / 할머니의 말씀» → «Слова внукам · 손주에게 남기는 말» (оглавление и разделитель);
+ * корейская цитата главы — не под русской, а на корейской странице главы. "" — эталона нет: только печать.
+ */
 const GOLDEN = {
-  demo: "af19678e453f96fa87aee126049be7cf654d64a260131d1cc78865e986013ed9",
-  kiosk: "b2898818355b7a9ca11a30163529e0fc526f97207cd18e2ae440cb45a7256165",
+  demo: "fae84e03f9e99c3e944db5f53cac5dce99feade7575ff1956a3fa96e75ca8315",
+  kiosk: "e1b6a47deac59fdfe7867e3331e6198bb0536c8995a3533d35862fa5764d2e3b",
 };
 
 async function sha(input: Parameters<typeof renderBook>[0]): Promise<string> {

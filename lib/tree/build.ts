@@ -8,6 +8,7 @@
 // - «это один человек» (same_as) — на древе запись показывается главной;
 // - поколение не храним — его считает layout.ts по рёбрам.
 import { factPeople, sameEntity } from "@/lib/pipeline/entities";
+import { genderFromAnswers } from "@/lib/book/narrator";
 import type { FamilyEntity, FamilyRelation, FamilyRelationKind, StoryFact, Storyteller, TreeGender } from "@/lib/types";
 import { isKinOnlyName, parseKin, plainName, type Kin } from "./kinship";
 
@@ -18,14 +19,24 @@ export type TreePerson = Pick<
   Partial<Pick<FamilyEntity, "photo_url">>;
 export type TreeEdge = Pick<FamilyRelation, "from_entity_id" | "to_entity_id" | "kind" | "source">;
 export type TreeStoryteller = Pick<Storyteller, "id" | "name" | "name_ko" | "birth_year" | "death_year" | "photo_url" | "created_at"> &
-  Partial<Pick<Storyteller, "birth_place">> & {
+  Partial<Pick<Storyteller, "birth_place" | "gender">> & {
   entity_id?: string | null;
 };
 export interface TreeChapter {
   id: string;
   storyteller_id: string;
   facts: Pick<StoryFact, "type" | "value" | "relation">[] | null;
+  /** #416: вопрос банка (love-01 «Как вы познакомились с мужем или женой?» → человек ответа — супруг) */
+  question_id?: string | null;
+  /** #416: русский текст главы — обращения «апа», «омани» к маме без имени */
+  text_ru?: string | null;
 }
+
+/** #416: ответы на эти вопросы — о супруге: единственный человек ответа без родства — муж / жена */
+export const SPOUSE_QUESTIONS = new Set(["love-01", "love-02"]);
+
+/** #416: обращения к родителям без имени, которые ищем в тексте глав (только если мамы / папы на древе ещё нет) */
+const PARENT_ADDRESS = ["апа", "апам", "анам", "омани", "оммани", "аммони", "аппади", "абоди", "көке", "коке", "көкем", "әкем", "мама", "папа"];
 
 export interface TreeSource {
   familyId: string;
@@ -115,10 +126,18 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     let id = st.entity_id && byId.has(st.entity_id) ? st.entity_id : null;
     if (!id) {
       const hit = findPerson(st.name);
-      const made = hit ?? addPerson({ name_ru: st.name, name_ko: st.name_ko, description: "рассказчик", story_ids: [], gender: guessGender(st.name), birth_year: st.birth_year, death_year: st.death_year });
+      const made = hit ?? addPerson({ name_ru: st.name, name_ko: st.name_ko, description: "рассказчик", story_ids: [], gender: st.gender ?? guessGender(st.name), birth_year: st.birth_year, death_year: st.death_year });
       if (!made) continue;
       id = made.id;
       plan.links.push({ storytellerId: st.id, entityId: id });
+    }
+    // #415: пол рассказчика → человек древа, где пусто: поле /start, иначе формы глаголов в его ответах («родилась»)
+    const me = byId.get(canon(id));
+    const g = me && !me.gender ? (st.gender ?? genderFromAnswers(src.chapters.filter((c) => c.storyteller_id === st.id).map((c) => c.text_ru))) : null;
+    if (me && g) {
+      me.gender = g;
+      if (!plan.people.some((n) => n.id === me.id)) plan.genders.push({ id: me.id, gender: g });
+      else plan.people.find((n) => n.id === me.id)!.gender = g;
     }
     narratorOf.set(st.id, canon(id));
   }
@@ -177,6 +196,40 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     if (p) claim(p.id, narrator, kin);
   }
 
+  // 4б. #416: мама / папа без имени по обращению в тексте глав («апа», «омани», «мама») — если их на древе ещё нет:
+  // узел «мама (апа)» без имени лучше, чем ничего (семья впишет имя)
+  for (const ch of src.chapters) {
+    const narrator = chapterNarrator.get(ch.id) ?? null;
+    if (!narrator || !ch.text_ru) continue;
+    const words = new Set(ch.text_ru.toLowerCase().replace(/ё/g, "е").split(/[^\p{L}]+/u));
+    for (const w of PARENT_ADDRESS) {
+      if (!words.has(w)) continue;
+      const kin = parseKin(w);
+      if (!kin || kin.role !== "parent" || hasRole(narrator, kin)) continue;
+      const name = plainName(kin.role, kin.gender);
+      const p = findPerson(name) ?? addPerson({ name_ru: name, description: w === name ? name : `${name} (${w})`, story_ids: [ch.id], gender: kin.gender });
+      if (p) claim(p.id, narrator, kin);
+    }
+  }
+
+  // 4в. #416: ответ на «Как вы познакомились с мужем или женой?» — единственный человек без родства в нём — супруг
+  // (муж Серік в книге Ахметқызы: «На тое… Серик на домбре играл»). Только если супруга у рассказчика ещё нет.
+  const answersOf = (narrator: string) => src.chapters.filter((c) => chapterNarrator.get(c.id) === narrator).map((c) => c.text_ru);
+  for (const ch of src.chapters) {
+    if (!ch.question_id || !SPOUSE_QUESTIONS.has(ch.question_id)) continue;
+    const narrator = chapterNarrator.get(ch.id) ?? null;
+    if (!narrator || claims.some((c) => c.narrator === narrator && c.kin.role === "spouse")) continue;
+    if (src.relations.some((r) => r.kind === "spouse" && (canon(r.from_entity_id) === narrator || canon(r.to_entity_id) === narrator))) continue;
+    const names = [...new Set((ch.facts ?? []).filter((f) => f.type === "person" && !parseKin(f.relation) && !parseKin(f.value)).flatMap((f) => factPeople(f)))];
+    if (names.length !== 1) continue;
+    const p = findPerson(names[0]!);
+    if (!p || canon(p.id) === narrator || claims.some((c) => c.person === canon(p.id))) continue;
+    const mine = byId.get(narrator)?.gender ?? genderFromAnswers(answersOf(narrator));
+    const gender: TreeGender | null = mine === "f" ? "m" : mine === "m" ? "f" : (p.gender ?? null);
+    if (gender && p.gender && p.gender !== gender) continue; // тот же пол, что у рассказчика по ответам — не угадываем
+    claim(p.id, narrator, { role: "spouse", gender, side: null, gen: 0, ru: plainName("spouse", gender) });
+  }
+
   // 5. пол из слова родства, где пусто
   for (const c of claims) {
     const p = byId.get(c.person);
@@ -209,6 +262,8 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
   const pairOf = (kind: FamilyRelationKind, id: string) =>
     edges.filter((e) => e.kind === kind && (e.from_entity_id === id || e.to_entity_id === id)).map((e) => (e.from_entity_id === id ? e.to_entity_id : e.from_entity_id));
   const one = (list: string[]) => (new Set(list).size === 1 ? list[0] : undefined);
+  /** Главы, где человек упоминается (с записями «это один человек») */
+  const storiesOf = (id: string) => all.filter((e) => canon(e.id) === id).flatMap((e) => e.story_ids ?? []);
   const sideParent = (n: string, side: Kin["side"]) => (side ? one(parentsOf(n).filter((p) => gender(p) === (side === "mother" ? "f" : "m"))) : undefined);
 
   for (let pass = 0; pass < 2; pass++) {
@@ -240,9 +295,13 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
           case "parentInLaw":
             addEdge("parent", x, one(pairOf("spouse", n)), x);
             break;
-          case "grandchild":
-            addEdge("parent", one(childrenOf(n)), x, x);
+          case "grandchild": {
+            // #416: детей несколько — родитель тот, кого вспоминают в той же главе («Тұсаукесер у внука Әлихана. Айжан сказала…»)
+            const kids = childrenOf(n);
+            const mine = new Set(storiesOf(x));
+            addEdge("parent", one(kids) ?? one(kids.filter((k) => storiesOf(k).some((st) => mine.has(st)))), x, x);
             break;
+          }
           case "nephew":
             addEdge("parent", one(pairOf("sibling", n)), x, x);
             break;

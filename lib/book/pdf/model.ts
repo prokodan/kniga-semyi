@@ -1,8 +1,9 @@
-// Модель книги (I5): из глав семьи — порядок, оглавление, раздел «Слова деда».
+// Модель книги (I5): из глав семьи — порядок, оглавление, раздел «Слова внукам» (до #415 — «Слова деда»).
 // Чистые функции без сервера и React — тестируются напрямую.
 import { orderByLife } from "../order";
 import { chapterText, type StoryTextRow } from "../texts";
 import { BLOCKS } from "@/content/questions/blocks";
+import { genderFromAnswers, genderFromName, type NarratorGender } from "../narrator";
 import { DEFAULT_BOOK_LANGS, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 
 export type ChapterStory = Pick<
@@ -19,8 +20,13 @@ export interface BookInput {
   stories: ChapterStory[];
   /** Абсолютная ссылка на голос главы для QR (подписанная /listen/<id>?s=) */
   voiceUrl: (storyId: string) => string;
-  /** Дед или бабушка — для «Слова деда» / «Слова бабушки». Не задано — угадываем по имени. */
+  /** Дед или бабушка (books.cover.elder, задаётся в базе — демо). Не задано — по полу рассказчика. */
   elder?: Elder;
+  /**
+   * #415: пол рассказчика — storytellers.gender, иначе пол человека древа (lib/book/build.ts). Не задано — по cover.elder,
+   * потом по формам глаголов в русских текстах глав и по имени (lib/book/narrator.ts); не ясно — нейтральные подписи.
+   */
+  gender?: NarratorGender;
   builtAt?: Date;
   /**
    * #230: языки книги (families.book_langs), первый — основной. Не задано — ru, ko (как сейчас).
@@ -30,7 +36,7 @@ export interface BookInput {
   langs?: readonly BookLang[];
   /** #231: строки story_texts глав — для языков без колонок в stories (kk). */
   texts?: readonly StoryTextRow[];
-  /** #235: страница древа после оглавления; нет — книга как раньше */
+  /** #235 / #415: древо после оглавления («Наша семья», ветви, лесенка); нет — книга как раньше */
   tree?: BookTree | null;
   /**
    * #340 (флаг lang_change): докупленные языки сверх базовой пары («Добавить язык», book_langs[2…]) — отдельной частью
@@ -41,7 +47,10 @@ export interface BookInput {
 
 export type Elder = "grandfather" | "grandmother";
 
-/** #235 / #277: человек на странице древа в PDF */
+/**
+ * #415 вариант 4 «ядро + ветви + лесенка»: печатная карточка человека (без фото) ≈ 74 × 44 pt — имя до 2 строк 8 pt,
+ * имя по-корейски (книга с KO), годы, кем приходится рассказчику.
+ */
 export interface BookTreePerson {
   name: string;
   /** Имя по-корейски (книга с KO) */
@@ -50,22 +59,55 @@ export interface BookTreePerson {
   /** Кем приходится рассказчику книги («мама», «жена»); у рассказчика — null */
   label: string | null;
   viewer: boolean;
-  /** Путь фото в бакете photos — загружает lib/book/build.ts */
-  photoPath?: string | null;
-  /** jpg / png; нет — кружок с буквой */
-  photo?: Buffer | null;
 }
 
-/** #277: ряд поколения — подпись (RU + второй язык книги) и капсулы: пара / один человек / два брака */
+/** Ряд поколения: подпись (RU + второй язык книги) и капсулы — пара / один человек */
 export interface BookTreeRow {
   title: string | null;
   second: string | null;
   units: BookTreePerson[][];
 }
 
-/** #235 / #277: страница(ы) «Древо семьи» (только при флаге family_tree у семьи); 25+ человек — две страницы */
+/** Ребёнок рассказчика на «ядре»: он с супругом, его дети списком имён; большая семья — своя страница «Ветвь <имя>» */
+export interface BookTreeChild {
+  unit: BookTreePerson[];
+  /** Внуки рассказчика — именами под родителем */
+  grandchildren: string[];
+  /** Ключ страницы «Ветвь <имя>» (карта страниц оглавления) — на ядре «семья — стр. N»; нет — без ветви */
+  branch: string | null;
+}
+
+/** «Наша семья» — всегда одна страница A5 */
+export interface BookTreeCore {
+  /** Бабушки и дедушки, родители (по ≤ 4 карточки) */
+  rows: BookTreeRow[];
+  /** Рассказчик с супругом */
+  narrator: { title: string; second: string | null; unit: BookTreePerson[]; siblings: string[] };
+  /** Дети с супругами (подряды по 4 карточки), внуки — списком под своим родителем */
+  children: { title: string | null; second: string | null; list: BookTreeChild[] } | null;
+  /** Внуки без известного родителя — строкой внизу */
+  looseGrandchildren: string[];
+}
+
+/** «Ветвь <имя>»: ребёнок рассказчика и его потомки рядами */
+export interface BookTreeBranch {
+  key: string;
+  name: string;
+  rows: BookTreeRow[];
+}
+
+/** «Лесенка»: родословная по одной линии, только имена — от самого старшего к рассказчику */
+export interface BookTreeLadder {
+  title: string;
+  second: string | null;
+  names: string[];
+}
+
+/** #235 → #415: древо в книге (только при флаге family_tree у семьи) */
 export interface BookTree {
-  pages: BookTreeRow[][];
+  core: BookTreeCore;
+  branches: BookTreeBranch[];
+  ladder: BookTreeLadder | null;
 }
 
 /** Второй язык, который книга умеет печатать (шрифт и подписи — document.tsx). */
@@ -119,8 +161,9 @@ export interface BookModel {
   chapters: BookChapter[];
   /** Главы в порядке книги без legacy, по блокам карты жизни */
   groups: TocGroup[];
-  elder: Elder;
-  /** Раздел «Слова деда» в конце (пусто — раздела нет) */
+  /** #415: пол рассказчика для подписей («её / его голосом»); null — нейтрально («голосом рассказчика») */
+  gender: NarratorGender;
+  /** Раздел «Слова внукам» в конце (пусто — раздела нет) */
   legacy: { ru: string; ko: string; chapters: BookChapter[] };
   builtAt: Date;
   /** Языки книги, первый — основной (#230) */
@@ -133,10 +176,11 @@ export interface BookModel {
   extras: ExtraPart[];
 }
 
-export const LEGACY_TITLE: Record<Elder, { ru: string; ko: string }> = {
-  grandfather: { ru: "Слова деда", ko: "할아버지의 말씀" },
-  grandmother: { ru: "Слова бабушки", ko: "할머니의 말씀" },
-};
+/**
+ * #415: раздел наказов — «Слова внукам» везде (как на странице книги), а не «Слова деда / бабушки».
+ * Корейская строка — как в content/questions/ko-review.md (legacy-05).
+ */
+export const LEGACY_TITLE = { ru: "Слова внукам", ko: "손주에게 남기는 말" } as const;
 
 /**
  * Дед или бабушка по имени: отчество/фамилия на -овна/-евна/-ична/-ова/-ева/-ина/-ая/-ская
@@ -178,7 +222,6 @@ export function paragraphs(text: string | null | undefined): string[] {
 }
 
 export function composeBook(input: BookInput): BookModel {
-  const elder = input.elder ?? guessElder(input.storyteller.name);
   const langs = input.langs?.length ? [...input.langs] : [...DEFAULT_BOOK_LANGS];
   const second: SecondLang | null = langs.length > 1 && (langs[1] === "ko" || langs[1] === "kk") ? langs[1] : null;
   const ko = second === "ko";
@@ -211,27 +254,33 @@ export function composeBook(input: BookInput): BookModel {
   const legacyChapters = chapters.filter((c) => c.block === "legacy");
   const ordered = [...chapters.filter((c) => c.block !== "legacy"), ...legacyChapters];
   const extras = extraParts(input, langs, second, ordered);
+  // #415: пол — явный (рассказчик / древо), иначе cover.elder, иначе по русским ответам и имени; не ясно — null
+  const gender: NarratorGender =
+    input.gender ??
+    (input.elder === "grandmother" ? "f" : input.elder === "grandfather" ? "m" : null) ??
+    genderFromAnswers(chapters.map((c) => c.textRu)) ??
+    genderFromName(input.storyteller.name);
 
   return {
     title: input.title,
     storyteller: input.storyteller,
     years: bookYears(input.storyteller),
     photo: input.photo,
-    // порядок страниц: обычные главы, затем «Слова деда»
+    // порядок страниц: обычные главы, затем «Слова внукам»
     chapters: ordered,
     groups,
-    elder,
-    legacy: { ru: LEGACY_TITLE[elder].ru, ko: ko ? LEGACY_TITLE[elder].ko : "", chapters: legacyChapters },
+    gender,
+    legacy: { ru: LEGACY_TITLE.ru, ko: ko ? LEGACY_TITLE.ko : "", chapters: legacyChapters },
     builtAt: input.builtAt ?? new Date(),
     langs,
     second,
-    tree: input.tree && input.tree.pages.some((p) => p.length) ? input.tree : null,
+    tree: input.tree ?? null,
     extras,
   };
 }
 
 /**
- * #340: части на докупленных языках — в порядке глав книги («Слова деда» в конце), только главы с переводом на этот
+ * #340: части на докупленных языках — в порядке глав книги («Слова внукам» в конце), только главы с переводом на этот
  * язык. Язык, который уже основной или второй в книге, повторно не печатаем. ko — колонки / строка story_texts,
  * kk — строка story_texts (тот же chapterText, что у второго языка).
  */

@@ -87,6 +87,11 @@ export interface Storyteller {
   spoken_langs?: SpokenLang[];
   /** #235: человек древа (family_entities), который этот рассказчик. Нет колонки / не связан — null или нет поля. */
   entity_id?: Uuid | null;
+  /**
+   * #415: пол рассказчика (`storytellers.gender`, миграция 20261201120000): f | m | null. Нет колонки / не указан — null или
+   * нет поля; тогда подписи берут пол из сущности древа или из русских ответов (lib/book/narrator.ts), иначе нейтрально.
+   */
+  gender?: TreeGender | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
 }

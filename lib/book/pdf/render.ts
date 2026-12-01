@@ -4,7 +4,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import { BookDocument, type PageCollector, type PageMap } from "./document";
 import { missingKorean, registerBookFonts } from "./fonts";
-import { composeBook, type BookInput } from "./model";
+import { composeBook, type BookInput, type BookModel } from "./model";
 
 export interface RenderedBook {
   pdf: Buffer;
@@ -42,7 +42,7 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
   const koText =
     book.chapters.map((c) => [c.title, c.titleKo, c.quote, c.quoteKo, c.textRu, c.textKo].join(" ")).join(" ") +
     ` ${book.storyteller.name} ${book.storyteller.name_ko ?? ""}` +
-    ` ${(book.tree?.pages ?? []).flat().flatMap((r) => [r.second ?? "", ...r.units.flat().map((p) => p.nameKo ?? "")]).join(" ")}` +
+    ` ${treeKoText(book.tree)}` +
     // #340: докупленный корейский — та же проверка подмножества шрифта
     book.extras.flatMap((p) => (p.lang === "ko" ? p.chapters.map((c) => ` ${c.title} ${c.quote ?? ""} ${c.text}`) : [])).join("");
   return {
@@ -52,6 +52,21 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
     missingKorean: missingKorean(koText, opts.fontsDir),
     ms: Date.now() - started,
   };
+}
+
+/** #415: корейское на страницах древа — подписи рядов, имена, «лесенка» */
+function treeKoText(tree: BookModel["tree"]): string {
+  if (!tree) return "";
+  const rows = [...tree.core.rows, ...tree.branches.flatMap((b) => b.rows)];
+  return [
+    ...rows.flatMap((r) => [r.second ?? "", ...r.units.flat().map((p) => p.nameKo ?? "")]),
+    ...tree.core.narrator.unit.map((p) => p.nameKo ?? ""),
+    tree.core.narrator.second ?? "",
+    tree.core.children?.second ?? "",
+    ...(tree.core.children?.list ?? []).flatMap((c) => c.unit.map((p) => p.nameKo ?? "")),
+    tree.ladder?.second ?? "",
+    "우리 가족",
+  ].join(" ");
 }
 
 /** Запасной счёт страниц по объектам /Type /Page. */
