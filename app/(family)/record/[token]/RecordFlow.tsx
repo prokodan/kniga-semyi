@@ -524,7 +524,7 @@ export function RecordFlow(props: {
           <h2 id="chapter-done" className="font-serif text-2xl">
             {chapter.unit.lead}
           </h2>
-          <p className="text-ink-soft">Глава соберётся за минуту-другую — её можно открыть сейчас и подождать на её странице.</p>
+          <p className="text-ink-soft">{chapter.unit.note ?? "Глава соберётся за минуту-другую — её можно открыть сейчас и подождать на её странице."}</p>
           <Link href={chapter.unit.href} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
             {chapter.unit.label}
           </Link>

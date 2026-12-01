@@ -4,7 +4,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import { BookDocument, type PageCollector, type PageMap } from "./document";
 import { missingKorean, registerBookFonts } from "./fonts";
-import { composeBook, type BookInput, type BookModel } from "./model";
+import { composeBook, piecesText, type BookInput, type BookModel } from "./model";
 
 export interface RenderedBook {
   pdf: Buffer;
@@ -23,7 +23,7 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
   const started = Date.now();
   registerBookFonts(opts.fontsDir);
   const book = composeBook(input);
-  if (book.chapters.length === 0) throw new Error("В книге пока нет готовых глав");
+  if (book.chapters.length === 0 && book.sections.length === 0) throw new Error("В книге пока нет готовых глав");
 
   const pages: PageMap = {};
   let total = 0;
@@ -43,12 +43,17 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
     book.chapters.map((c) => [c.title, c.titleKo, c.quote, c.quoteKo, c.textRu, c.textKo].join(" ")).join(" ") +
     ` ${book.storyteller.name} ${book.storyteller.name_ko ?? ""}` +
     ` ${treeKoText(book.tree)}` +
+    // #464: главы-разделы — русский текст, перевод главы и переводы историй внутри неё
+    book.sections
+      .map((x) => ` ${x.ru.title ?? ""} ${x.ru.epigraph ?? ""} ${piecesText(x.ru.pieces)} ${x.second ? `${x.second.title ?? ""} ${x.second.epigraph ?? ""} ${piecesText(x.second.pieces)}` : ""} ${x.secondStories.map((t) => `${t.title} ${t.text}`).join(" ")}`)
+      .join("") +
     // #340: докупленный корейский — та же проверка подмножества шрифта
     book.extras.flatMap((p) => (p.lang === "ko" ? p.chapters.map((c) => ` ${c.title} ${c.quote ?? ""} ${c.text}`) : [])).join("");
   return {
     pdf,
     pageCount: total || countPages(pdf),
-    chapters: book.chapters.length,
+    // #464: глава-раздел считается одной главой (её истории отдельно не печатаются)
+    chapters: book.chapters.length + book.sections.length,
     missingKorean: missingKorean(koText, opts.fontsDir),
     ms: Date.now() - started,
   };

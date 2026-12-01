@@ -14,7 +14,13 @@ export interface ChapterUnit {
   href: string;
   /** Подпись над кнопкой */
   lead: string;
+  /** Пояснение под подписью; нет — текст экрана по умолчанию («соберётся за минуту-другую») */
+  note?: string;
 }
+
+/** #436: глава-раздел собирается из рассказов не сразу (сборщик ждёт конца разговора) — честно говорим, что будет по ссылке. */
+export const SECTION_NOTE =
+  "Рассказы главы уже можно открыть и прочитать. В один связный текст глава соберётся сама — обычно через 10–15 минут после последнего рассказа.";
 
 /** Что интервью ответило после рассказа (подмножество AnswerResult экрана записи). */
 export interface AfterAnswer {
@@ -60,6 +66,7 @@ export function finishedChapter(
       label: title ? `Посмотреть главу «${title}»` : "Посмотреть главу",
       href: sectionChapterHref(ctx.token, r.block),
       lead: title ? `Глава «${title}» записана.` : "Глава записана.",
+      note: SECTION_NOTE,
     };
   }
   const id = r.storyId ?? ctx.storyId;
