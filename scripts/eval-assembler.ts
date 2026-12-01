@@ -38,6 +38,8 @@ const AFTER_TOTAL_MAX = 1500;
 const ASSEMBLE_MODELS: Record<string, { label: string; pick: (routes: Record<string, RouteEntry[] | null>) => RouteEntry | undefined }> = {
   flash: { label: "Flash", pick: evalFlash },
   "flash-lite": { label: "Flash-Lite", pick: evalFlashLite },
+  // #524 (Данил, 01.12): испытание сильной модели сборки; оценщик тот же (gpt-5.4-mini) — другая модель, сравнение внутри прогона
+  "gpt-5.4": { label: "GPT-5.4", pick: () => ({ provider: "openai", model: "gpt-5.4" }) },
 };
 
 /** Расход шага по строкам хранилища прогона: живые вызовы с токенами, цена — по PRICING (сегодня и после плановой смены). */
@@ -155,6 +157,8 @@ async function main() {
     const entry = def.pick(routes);
     if (real && !entry) usage(`--assemble ${key}: модель не найдена в маршрутах`);
     const vStore = new EvalStore({ routesFile, cacheFile: sideCache(`assemble-${key}`), ...(entry ? { routes: { assemble: [entry] } } : {}) });
+    // #524: сборка моделью OpenAI — свой потолок в памяти прогона (как у оценщика), иначе упрётся в дневной бюджет маршрутов
+    if (entry?.provider === "openai") vStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
     const vInst = instrument(createRouter({ store: vStore }), pace);
     if (real) console.log(`Сборка «${def.label}»: ${entry!.model}${judgeModel === entry!.model ? " ⚠️ та же модель, что у оценщика" : ""}`);
     return { key, label: def.label, store: vStore, inst: vInst };

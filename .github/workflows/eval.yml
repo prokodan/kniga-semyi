@@ -67,6 +67,9 @@ on:
         description: "#425: сборщик книги 2.0 — «Связность», «Перечень имён», «Голос» по главам (вместо обычного eval; personas, questions, label — те же поля)"
         type: boolean
         default: false
+      assemble_models:
+        description: "#524: модели сборки для assembler ✓ через запятую (первая — основная): flash, flash-lite, gpt-5.4"
+        default: "flash,flash-lite"
       tales:
         description: "#466: сказки — порог и объём (3 / 5 / 8 глав) на тестовых личностях (вместо обычного eval; personas: saule,lyudmila,nikolai,oksana)"
         type: boolean
@@ -319,7 +322,7 @@ jobs:
       BEFORE_ONLY: ""
       PRINT: "saule:roots,saule:hardship,saule:work"
       # #498: модели сборки через запятую (flash | flash-lite); первая — основная
-      ASSEMBLE: "flash,flash-lite"
+      ASSEMBLE: ${{ inputs.assemble_models || 'flash,flash-lite' }}
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
