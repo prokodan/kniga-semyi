@@ -6,6 +6,7 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { inputSchemas, outputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { existsSync } from "node:fs";
+import { namedOnly } from "@/lib/book/assemble/metrics";
 import { chaptersBefore, fold, namesMetric, renderAssemblerReport, runAssembler, voiceMetric, type AsmStory } from "./assembler";
 import { loadPersona, parsePersona } from "./sim/persona";
 
@@ -67,12 +68,15 @@ describe("тестовые личности из «Тестовых личнос
 describe("«Перечень имён» (§3.8: ≤ 2 новых людей в абзаце, цель — 0 абзацев с ≥ 3)", () => {
   const people = [["Ахмет", "көке"], ["Күләш", "апа"], ["Бибігүл", "әже"], ["Ербол"], ["Гүлнар"]];
 
-  it("абзац-перечень с тремя новыми людьми — флажок; люди уже названы — не новые", () => {
-    const m = namesMetric(["Көке мой шофёром работал, апа в колхозе. И әже Бибігүл с нами жила.", "Потом Ербол родился, и Гүлнар.", "Ербол и көке пели."], people);
+  it("#501: роли без имён не считаются — «көке, апа и әже Бибігүл» называют одного; три названных по имени — флажок; уже названные — не новые", () => {
+    const m = namesMetric(["Көке мой шофёром работал, апа в колхозе. И әже Бибігүл с нами жила.", "Потом Ербол родился, и Гүлнар, а көке Ахмет радовался.", "Ербол и көке пели, Күләш слушала."], people);
     expect(m.paragraphs).toBe(3);
     expect(m.flagged).toBe(1);
     expect(m.maxNew).toBe(3);
-    expect(m.examples[0]!.people).toEqual(["Ахмет", "Күләш", "Бибігүл"]);
+    expect(m.examples[0]!.people).toEqual(["Ахмет", "Ербол", "Гүлнар"]);
+    // человек без имени в списке (kim: «хальмони | бабушка») выпадает; «жили: омани, аппади, хальмони и я» — не перечень
+    expect(namedOnly([["Ким Пётр Санхович", "аппади", "отец"], ["хальмони", "бабушка"], ["Иван", "дед Иван"]])).toEqual([["Ким Пётр Санхович"], ["Иван"]]);
+    expect(namesMetric(["Жили мы: омани, аппади, хальмони и я."], [["Ким Пётр Санхович", "аппади"], ["Ли Анна", "омани"], ["хальмони", "бабушка"]]).maxNew).toBe(0);
   });
 
   it("падежи и казахские буквы: «Ерболом», «Кулаш» ≈ «Күләш»; «Иванович» — не «Иван»", () => {

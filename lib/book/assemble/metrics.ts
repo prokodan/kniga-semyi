@@ -56,8 +56,21 @@ export interface NamesMetric {
   examples: { paragraph: string; people: string[] }[];
 }
 
-/** «Перечень имён» (§3.8 «Люди»): новый человек — первое упоминание в главе; абзац с ≥ 3 новыми — перечень. */
-export function namesMetric(paragraphs: string[], people: string[][], threshold = 3): NamesMetric {
+/**
+ * Названные по имени (#501, решение Данила 01.12): вариант с заглавной буквы — имя («Күләш», «Ахмет Жақсыбекұлы»);
+ * со строчной — роль или домашнее обращение («апа», «көке», «хальмони | бабушка»). Роли в «Перечне имён» не считаются:
+ * человек без имени в списке выпадает, у человека с именем остаются только имена.
+ */
+export function namedOnly(people: readonly (readonly string[])[]): string[][] {
+  return people.map((aliases) => aliases.filter((a) => /^\p{Lu}/u.test(a.trim()))).filter((aliases) => aliases.length > 0);
+}
+
+/**
+ * «Перечень имён» (§3.8 «Люди»): новый человек — первое упоминание ПО ИМЕНИ в главе; абзац с ≥ 3 новыми — перечень.
+ * Роли без имён («жили: омани, аппади, хальмони и я») людьми не считаются (#501).
+ */
+export function namesMetric(paragraphs: string[], allPeople: readonly (readonly string[])[], threshold = 3): NamesMetric {
+  const people = namedOnly(allPeople);
   const seen = new Set<number>();
   let flagged = 0;
   let maxNew = 0;

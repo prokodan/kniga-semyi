@@ -4,12 +4,15 @@
 //     отсюда «эхо вопроса» и ответы не на своём месте);
 //   • finishEditV2 — то, что модель всё же сделала не так, исправляем словами самого рассказчика:
 //     «[неразборчиво]» (как #418), слово родства, заменённое на «папа / мама» (#408: «Көке мой» → «Папа»),
-//     время суток цифрами («в пять утра» → «В 5:00 утра»), вопрос интервьюера, переписанный в текст.
+//     время суток цифрами («в пять утра» → «В 5:00 утра»), вопрос интервьюера, переписанный в текст;
+//     #496: сказанное сокращение года остаётся как сказано («в сорок третьем», а не «в 1943-м»), полный год словами
+//     («тысяча девятьсот пятьдесят второй») — цифрами (lib/pipeline/years.ts).
 // Флаг выключен — ничего отсюда не вызывается: вход edit, промпт prompts/edit.md и ключ ai_cache прежние.
 import type { AiInput, AiOutput } from "@/lib/ai/types";
 import type { FollowUp } from "@/lib/types";
 import { dropUnclear, dropUnclearShort } from "./asr";
 import { containment, sentences, shingles, words } from "./sources";
+import { fullYearsToDigits, yearsAsSaid } from "./years";
 
 export type EditPair = { followupQuestion: string; answer: string };
 
@@ -208,6 +211,18 @@ export function dropQuestionEcho(text: string, questions: string[], source: stri
   return { text: paragraphs.filter(Boolean).join("\n\n"), dropped };
 }
 
+// ---------------- годы (#496, решение Данила 01.12) ----------------
+
+/**
+ * Годы в тексте — как решено 01.12: сокращение, сказанное рассказчиком («в сорок третьем»), остаётся как сказано, даже
+ * если модель записала его цифрами; полный год словами («тысяча девятьсот пятьдесят второй») — цифрами.
+ */
+export function yearsInText(text: string, source: string): { text: string; fixed: number } {
+  const full = fullYearsToDigits(text);
+  const said = yearsAsSaid(full.text, source);
+  return { text: said.text, fixed: full.fixed + said.fixed };
+}
+
 // ---------------- всё вместе ----------------
 
 export interface EditV2Notes {
@@ -215,6 +230,8 @@ export interface EditV2Notes {
   kinship: string[];
   time: number;
   echo: number;
+  /** #496: годы приведены к правилу — сокращение как сказано, полный год словами → цифрами */
+  years: number;
 }
 
 /**
@@ -228,15 +245,16 @@ export function finishEditV2(
   const u = dropUnclear(out.text_ru);
   const k = keepKinship(u.text, ctx.source);
   const t = timeInWords(k.text, ctx.source);
-  const e = dropQuestionEcho(t.text, ctx.questions, ctx.source);
-  const fixShort = (s: string) => timeInWords(keepKinship(s, ctx.source).text, ctx.source).text;
+  const y = yearsInText(t.text, ctx.source);
+  const e = dropQuestionEcho(y.text, ctx.questions, ctx.source);
+  const fixShort = (s: string) => yearsInText(timeInWords(keepKinship(s, ctx.source).text, ctx.source).text, ctx.source).text;
   const rawTitle = dropUnclearShort(out.title, "title") ?? out.title;
   const rawQuote = dropUnclearShort(out.quote, "quote");
   return {
-    text_ru: e.text || t.text,
+    text_ru: e.text || y.text,
     title: fixShort(rawTitle),
     quote: rawQuote === null ? null : fixShort(rawQuote),
     facts: out.facts,
-    notes: { unclear: u.dropped, kinship: k.restored, time: t.fixed, echo: e.dropped },
+    notes: { unclear: u.dropped, kinship: k.restored, time: t.fixed, echo: e.dropped, years: y.fixed },
   };
 }

@@ -7,6 +7,11 @@
 //
 // Ворота включения флага (§4): на том же оценщике «Связность» с флагом выше, чем без; «Перечень имён» → 0; факты не
 // хуже; «потеряно при сборке» = 0. Плюс сравнение с базой «до» из #453 (eval/baseline/assembler-before.md, --compare).
+//
+// #498 (решение Данила 01.12): сборка — Gemini Flash, оценщик — gpt-5.4-mini (оценщик ≠ сборщик). Тем же прогоном —
+// сравнение с прежней моделью сборки (Flash-Lite) на том же оценщике и тех же историях, доля отклонённых глав и цена
+// главы числом, кейсы главы «Корни» Сәуле из #483 (eval/assembler-cases.ts). Колонка «Flash-Lite #483» — прошлый отчёт
+// (eval/baseline/assembler-after.md, --compare-after): его судил Flash, поэтому с новыми числами он сравним лишь грубо.
 import { AiUnavailableError } from "@/lib/ai/types";
 import { assembleWithRetry, judgeChapter, readerText } from "@/lib/book/assemble/chapter";
 import { COHERENCE_MIN, VOICE_MIN, namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
@@ -27,6 +32,7 @@ import {
   type AsmSummary,
   type CoherenceScore,
 } from "./assembler";
+import { runAssemblerCases, type CaseResult } from "./assembler-cases";
 import { SimBudgetError, withBudget } from "./sim/budget";
 import { checkFacts, tally, type FactCheck } from "./sim/facts";
 
@@ -73,9 +79,20 @@ export interface AfterRun {
   aiCalls: number;
   errors: string[];
   texts: { block: LifeBlock; status: AfterChapter["status"]; subtitle: string; epigraph: string; text: string }[];
+  /** #483: кейсы главы (eval/assembler-cases.ts) — на собранном тексте, даже если глава потом отклонена */
+  cases: CaseResult[];
 }
 
-export type AsmRunCompared = AsmRun & { after?: AfterRun };
+/** #498: тот же прогон с другой моделью сборки (истории и оценщик — те же). */
+export interface AfterVariant {
+  key: string;
+  /** Как назвать в отчёте: «Flash-Lite» */
+  label: string;
+  run: AfterRun;
+}
+
+/** `after` — основная модель сборки (первая в --assemble); `variants` — остальные, для сравнения. */
+export type AsmRunCompared = AsmRun & { after?: AfterRun; afterLabel?: string; variants?: AfterVariant[] };
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
@@ -113,10 +130,13 @@ function cards(src: ChapterSource) {
 
 export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   const budget = withBudget(o.ai, o.maxCalls);
+  // #498: сборка — своим роутером (своя модель); ≤ 2 захода на главу
+  const asm = o.assembleAi ? withBudget(o.assembleAi, LIFE_BLOCKS.length * 2 + 2) : budget;
   const judge = withBudget(o.judgeAi ?? o.ai, LIFE_BLOCKS.length * 2);
   const errors: string[] = [];
   const scripted = o.persona.script.length > 0;
   const entities: FamilyEntity[] = [];
+  const cases: CaseResult[] = [];
   const stories = scripted
     ? await storiesFromScript(o.persona, budget.ai, { blocks: o.blocks, v2: true, entitiesOut: entities })
     : await storiesFromSimulation(o.persona, budget.ai, { questions: o.questions ?? 4, maxCalls: o.maxCalls, bookAssembler: true });
@@ -136,7 +156,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     let attempts = 0;
     const reasons: string[] = [];
     try {
-      const a = await assembleWithRetry(budget.ai, src);
+      const a = await assembleWithRetry(asm.ai, src);
       composed = a.composed;
       checks = a.checks;
       attempts = a.attempts;
@@ -199,6 +219,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       lost: checks?.scores.facts.lost ?? [],
     });
     texts.push({ block, status: ok ? "assembled" : "rejected", subtitle: ok ? composed!.subtitle : "", epigraph: ok ? composed!.epigraph : "", text: shown.text });
+    cases.push(...runAssemblerCases(o.persona.key, block, composed ? { text: readerText(composed), answers } : null));
   }
 
   const judged = chapters.filter((c) => c.coherence);
@@ -226,17 +247,31 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     lostInAssembly,
     assembled: chapters.filter((c) => c.status === "assembled").length,
     rejected: chapters.filter((c) => c.status === "rejected").length,
-    aiCalls: budget.used() + judge.used(),
+    aiCalls: budget.used() + (asm === budget ? 0 : asm.used()) + judge.used(),
     errors,
     texts,
+    cases,
   };
 }
 
-/** «Без флага» и «с флагом» одним прогоном: тот же персонаж, тот же оценщик. */
-export async function runAssemblerCompared(o: AsmOptions): Promise<AsmRunCompared> {
+export interface AssembleVariant {
+  key: string;
+  label: string;
+  /** Роутер шага assemble с этой моделью */
+  ai: NonNullable<AsmOptions["assembleAi"]>;
+}
+
+/**
+ * «Без флага» и «с флагом» одним прогоном: тот же персонаж, тот же оценщик. #498: `variants` — модели сборки; первая —
+ * основная (её числа идут в ворота), остальные — для сравнения (истории edit v2 те же — из кэша).
+ */
+export async function runAssemblerCompared(o: AsmOptions, variants: AssembleVariant[] = []): Promise<AsmRunCompared> {
   const before = await runAssembler(o);
-  const after = await runAssemblerAfter(o);
-  return { ...before, after };
+  const [main, ...rest] = variants;
+  const after = await runAssemblerAfter(main ? { ...o, assembleAi: main.ai } : o);
+  const others: AfterVariant[] = [];
+  for (const v of rest) others.push({ key: v.key, label: v.label, run: await runAssemblerAfter({ ...o, assembleAi: v.ai }) });
+  return { ...before, after, ...(main ? { afterLabel: main.label } : {}), ...(others.length ? { variants: others } : {}) };
 }
 
 // ---------------- база «до» из #453 ----------------
@@ -273,12 +308,90 @@ export function parseBaseline(raw: string): BaselineRow[] {
   return rows;
 }
 
+/** Строка прошлого отчёта «до / после» (#483, eval/baseline/assembler-after.md): числа «с флагом». */
+export interface AfterBaselineRow extends BaselineRow {
+  assembled: number;
+  rejected: number;
+}
+
+/** Таблица «До / после по личностям» прошлого отчёта: «| Имя (key) | a → b → **c** | x/y → … → **f/p** | … | 6 / 2 | 118 |». */
+export function parseAfterBaseline(raw: string): AfterBaselineRow[] {
+  const rows: AfterBaselineRow[] = [];
+  for (const line of raw.split("\n")) {
+    const m = /^\|\s*[^|]*\(([a-z]+)\)\s*\|[^|]*\*\*([\d.]+|—)\*\*\s*\|[^|]*\*\*(\d+)\/(\d+)\*\*\s*\|[^|]*\*\*([^*|]*)\*\*\s*\|[^|]*\|[^|]*→\s*(\d+) (\d+) (\d+)\s*\|[^|]*\|\s*(\d+)\s*\/\s*(\d+)\s*\|/.exec(line);
+    if (!m) continue;
+    const voice = /(\d+)\s*%/.exec(m[5]!);
+    rows.push({
+      persona: m[1]!,
+      coherence: m[2] === "—" ? null : Number(m[2]),
+      namesFlagged: Number(m[3]),
+      namesParagraphs: Number(m[4]),
+      voice: voice ? Number(voice[1]) / 100 : null,
+      facts: { found: Number(m[6]), distorted: Number(m[7]), lost: Number(m[8]) },
+      assembled: Number(m[9]),
+      rejected: Number(m[10]),
+    });
+  }
+  return rows;
+}
+
+// ---------------- цена главы (#498) ----------------
+
+/** Расход одного шага за прогон: живые вызовы (из кэша — без токенов) и их цена по lib/ai/config.ts PRICING. */
+export interface StepCost {
+  model: string;
+  /** Живых вызовов (ответ модели, не кэш) */
+  calls: number;
+  cached: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** По цене на день прогона */
+  usd: number;
+  /** По цене после плановой смены (PRICING_FROM: gemini-3.6-flash с 01.01.2027); нет смены — как usd */
+  usdNext: number;
+}
+
+export interface ChapterCost {
+  /** Модель сборки: «Flash» */
+  label: string;
+  /** Глав, которые собирались этой моделью */
+  chapters: number;
+  assemble: StepCost;
+  judge: StepCost | null;
+}
+
+const usd = (n: number) => (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(3)}`);
+
+/** Цена главы: сборка (с повторами) на одну главу + оценщик на одну оценку; глава в продукте = сборка + одна оценка. */
+export function chapterPrice(c: ChapterCost): { assemble: number; judge: number; total: number; totalNext: number; callsPerChapter: number } | null {
+  if (!c.assemble.calls || !c.chapters) return null;
+  // у части глав ответ мог прийти из кэша: цену одного вызова берём по живым и умножаем на заходы на главу
+  const perCall = c.assemble.usd / c.assemble.calls;
+  const perCallNext = c.assemble.usdNext / c.assemble.calls;
+  const callsPerChapter = (c.assemble.calls + c.assemble.cached) / c.chapters;
+  const judge = c.judge?.calls ? c.judge.usd / c.judge.calls : 0;
+  const judgeNext = c.judge?.calls ? c.judge.usdNext / c.judge.calls : 0;
+  return { assemble: perCall * callsPerChapter, judge, total: perCall * callsPerChapter + judge, totalNext: perCallNext * callsPerChapter + judgeNext, callsPerChapter };
+}
+
 // ---------------- ворота и отчёт ----------------
 
 export interface Gate {
   name: string;
   ok: boolean;
   detail: string;
+}
+
+/** Шум оценщика «Связности» на одном и том же тексте (eval #447): прирост меньше — читатель вряд ли заметит. */
+export const COHERENCE_NOISE = 0.25;
+
+/** Доля отклонённых глав (числом, #498): отклонённую главу читатель видит историями-карточками. */
+export function rejectedShare(runs: { after?: AfterRun }[], pick: (r: { after?: AfterRun }) => AfterRun | undefined = (r) => r.after): { rejected: number; total: number; share: number; reasons: Map<string, number> } {
+  const chapters = runs.flatMap((r) => pick(r)?.chapters ?? []);
+  const rejected = chapters.filter((c) => c.status === "rejected");
+  const reasons = new Map<string, number>();
+  for (const c of rejected) for (const k of new Set(c.reasons.map((x) => x.split(":")[0]!.trim()))) reasons.set(k, (reasons.get(k) ?? 0) + 1);
+  return { rejected: rejected.length, total: chapters.length, share: chapters.length ? rejected.length / chapters.length : 0, reasons };
 }
 
 export function gates(runs: AsmRunCompared[]): Gate[] {
@@ -292,8 +405,8 @@ export function gates(runs: AsmRunCompared[]): Gate[] {
   const fa = withAfter.reduce((a, r) => ({ found: a.found + r.after!.facts.found, distorted: a.distorted + r.after!.facts.distorted }), { found: 0, distorted: 0 });
   const lost = withAfter.flatMap((r) => r.after!.lostInAssembly.map((f) => `${r.persona}: ${f}`));
   return [
-    { name: "«Связность» с флагом выше, чем без (тот же оценщик)", ok: both.length > 0 && ca > cb, detail: `${cb.toFixed(2)} → ${ca.toFixed(2)}` },
-    { name: "«Перечень имён» → 0", ok: nf === 0, detail: `${nf} из ${np} абзацев` },
+    { name: "«Связность» с флагом выше, чем без (тот же оценщик)", ok: both.length > 0 && ca > cb, detail: `${cb.toFixed(2)} → ${ca.toFixed(2)} (${ca - cb >= 0 ? "+" : "−"}${Math.abs(ca - cb).toFixed(2)}; шум оценщика ≈ ±${COHERENCE_NOISE}${ca - cb > COHERENCE_NOISE ? " — выше шума" : ca > cb ? " — в пределах шума" : ""})` },
+    { name: "«Перечень имён» → 0 (только названные по имени, #501)", ok: nf === 0, detail: `${nf} из ${np} абзацев` },
     { name: "Факты не хуже", ok: fa.found >= fb.found && fa.distorted <= fb.distorted, detail: `✅ ${fb.found} → ${fa.found}, ⚠️ ${fb.distorted} → ${fa.distorted}` },
     { name: "«Потеряно при сборке» = 0", ok: lost.length === 0, detail: lost.length ? lost.slice(0, 6).join("; ") : "0" },
   ];
@@ -302,19 +415,157 @@ export function gates(runs: AsmRunCompared[]): Gate[] {
 const f2 = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toFixed(2));
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${Math.round(n * 100)} %`);
 
-export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRunCompared[] }, o: { baseline?: BaselineRow[]; print?: { persona: string; block: LifeBlock }[] } = {}): string {
+export interface CompareReportOptions {
+  /** База «до» из #453 (eval/baseline/assembler-before.md) */
+  baseline?: BaselineRow[];
+  /** #498: прошлый отчёт «после» — Flash-Lite, судья Flash (#483, eval/baseline/assembler-after.md) */
+  afterBaseline?: AfterBaselineRow[];
+  /** #498: цена главы по моделям сборки */
+  costs?: ChapterCost[];
+  print?: { persona: string; block: LifeBlock }[];
+}
+
+/** #498: сравнение моделей сборки, доля отклонённых, цена главы, кейсы #483 — блоки между воротами и таблицей «до / после». */
+function renderModelsBlock(s: Omit<AsmSummary, "runs"> & { runs: AsmRunCompared[] }, o: CompareReportOptions): string[] {
+  const L: string[] = [];
+  const withAfter = s.runs.filter((r) => r.after);
+  if (!withAfter.length) return L;
+  const mainLabel = withAfter[0]!.afterLabel ?? "с флагом";
+  const others = withAfter[0]!.variants?.map((v) => ({ key: v.key, label: v.label })) ?? [];
+  const variantOf = (r: AsmRunCompared, key: string) => r.variants?.find((v) => v.key === key)?.run;
+  const cols: { label: string; main: boolean; of: (r: AsmRunCompared) => AfterRun | undefined }[] = [
+    ...others.map((v) => ({ label: v.label, main: false, of: (r: AsmRunCompared) => variantOf(r, v.key) })),
+    { label: mainLabel, main: true, of: (r: AsmRunCompared) => r.after },
+  ];
+  const before453 = new Map((o.baseline ?? []).map((b) => [b.persona, b]));
+  const before483 = new Map((o.afterBaseline ?? []).map((b) => [b.persona, b]));
+  const judge = s.models?.judge.join(", ") || "тот же оценщик";
+  const b = (text: string, main: boolean) => (main ? `**${text}**` : text);
+  const arrow = (xs: string[]) => xs.join(" → ");
+
+  // доля отклонённых — числом
+  L.push("## Доля отклонённых глав", "");
+  for (const c of cols) {
+    const rs = rejectedShare(withAfter, (r) => c.of(r as AsmRunCompared));
+    const why = [...rs.reasons.entries()].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} — ${n}`).join(", ");
+    L.push(`- ${b(c.label, c.main)}: ${rs.rejected} из ${rs.total} (${pct(rs.share)})${why ? ` · причины (у главы может быть несколько): ${why}` : ""}`);
+  }
+  if (o.afterBaseline?.length) {
+    const rej = o.afterBaseline.reduce((n, x) => n + x.rejected, 0);
+    const all = o.afterBaseline.reduce((n, x) => n + x.assembled + x.rejected, 0);
+    L.push(`- Flash-Lite #483 (прошлый отчёт): ${rej} из ${all} (${pct(all ? rej / all : null)})`);
+  }
+  L.push("");
+
+  // сравнение моделей сборки
+  L.push("## Модели сборки — сравнение (#498)", "");
+  L.push(`Истории одни и те же (edit v2, Flash-Lite), оценщик один — ${judge}. Колонки «#453» и «#483» — прошлые отчёты, их судил Flash: с новым оценщиком сравнимы только грубо.`, "");
+  const chain = ["без флага", ...cols.map((c) => b(c.label, c.main))].join(" → ");
+  L.push(`| Личность | Связность, прошлые отчёты: база #453 · Flash-Lite #483 | Связность: ${chain} | Перечень имён: #483 · ${cols.map((c) => b(c.label, c.main)).join(" → ")} | Голос: ${cols.map((c) => b(c.label, c.main)).join(" → ")} | Факты ✅: ${chain} | Потеряно при сборке: ${cols.map((c) => b(c.label, c.main)).join(" → ")} | Собрано / отклонено: #483 · ${cols.map((c) => b(c.label, c.main)).join(" → ")} |`);
+  L.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
+  const namesOf = (a: AfterRun | undefined) => (a ? `${a.names.flagged}/${a.names.paragraphs}` : "—");
+  const row = (name: string, r453: BaselineRow | undefined, r483: AfterBaselineRow | undefined, without: { coherence: number | null; found: number } | null, per: (AfterRun | undefined)[], totals?: { names: string[]; voice: string[]; lost: string[]; built: string[]; coh: string[]; found: string[] }) =>
+    `| ${name} | ${f2(r453?.coherence)} · ${f2(r483?.coherence)} | ${arrow([f2(without?.coherence), ...(totals?.coh ?? per.map((a, i) => b(f2(a?.coherence), cols[i]!.main)))])} | ` +
+    `${r483 ? `${r483.namesFlagged}/${r483.namesParagraphs}` : "—"} · ${arrow(totals?.names ?? per.map((a, i) => b(namesOf(a), cols[i]!.main)))} | ${arrow(totals?.voice ?? per.map((a, i) => b(pct(a?.voice?.share), cols[i]!.main)))} | ` +
+    `${arrow([without ? String(without.found) : "—", ...(totals?.found ?? per.map((a, i) => b(a ? String(a.facts.found) : "—", cols[i]!.main)))])} | ${arrow(totals?.lost ?? per.map((a, i) => b(a ? String(a.lostInAssembly.length) : "—", cols[i]!.main)))} | ` +
+    `${r483 ? `${r483.assembled} / ${r483.rejected}` : "—"} · ${arrow(totals?.built ?? per.map((a, i) => b(a ? `${a.assembled} / ${a.rejected}` : "—", cols[i]!.main)))} |`;
+  for (const r of withAfter) L.push(row(`${r.name} (${r.persona})`, before453.get(r.persona), before483.get(r.persona), { coherence: r.coherence, found: r.facts.found }, cols.map((c) => c.of(r))));
+  // итог: связность — среднее по личностям, у которых оценены и «без флага», и вариант
+  const judged = (of: (r: AsmRunCompared) => AfterRun | undefined) => withAfter.filter((r) => r.coherence !== null && of(r)?.coherence != null);
+  const allJudged = withAfter.filter((r) => r.coherence !== null && cols.every((c) => c.of(r)?.coherence != null));
+  const sumOf = (of: (r: AsmRunCompared) => AfterRun | undefined, f: (a: AfterRun) => number) => withAfter.reduce((n, r) => n + (of(r) ? f(of(r)!) : 0), 0);
+  const m453 = (o.baseline ?? []).filter((x) => x.coherence !== null);
+  const m483 = (o.afterBaseline ?? []).filter((x) => x.coherence !== null);
+  const total483 = o.afterBaseline?.length
+    ? ({ persona: "", coherence: mean(m483.map((x) => x.coherence!)), namesFlagged: o.afterBaseline.reduce((n, x) => n + x.namesFlagged, 0), namesParagraphs: o.afterBaseline.reduce((n, x) => n + x.namesParagraphs, 0), voice: null, facts: { found: 0, distorted: 0, lost: 0 }, assembled: o.afterBaseline.reduce((n, x) => n + x.assembled, 0), rejected: o.afterBaseline.reduce((n, x) => n + x.rejected, 0) } satisfies AfterBaselineRow)
+    : undefined;
+  const total453 = m453.length ? ({ persona: "", coherence: mean(m453.map((x) => x.coherence!)), namesFlagged: 0, namesParagraphs: 0, voice: null, facts: { found: 0, distorted: 0, lost: 0 } } satisfies BaselineRow) : undefined;
+  L.push(
+    row("**Итого**", total453, total483, { coherence: allJudged.length ? mean(allJudged.map((r) => r.coherence!)) : null, found: withAfter.reduce((n, r) => n + r.facts.found, 0) }, [], {
+      coh: cols.map((c) => b(f2(allJudged.length ? mean(allJudged.map((r) => c.of(r)!.coherence!)) : null), c.main)),
+      names: cols.map((c) => b(`${sumOf(c.of, (a) => a.names.flagged)}/${sumOf(c.of, (a) => a.names.paragraphs)}`, c.main)),
+      voice: cols.map((c) => {
+        const sents = sumOf(c.of, (a) => a.voice?.sentences ?? 0);
+        return b(pct(sents ? sumOf(c.of, (a) => a.voice?.verbatim ?? 0) / sents : null), c.main);
+      }),
+      found: cols.map((c) => b(String(sumOf(c.of, (a) => a.facts.found)), c.main)),
+      lost: cols.map((c) => b(String(sumOf(c.of, (a) => a.lostInAssembly.length)), c.main)),
+      built: cols.map((c) => b(`${sumOf(c.of, (a) => a.assembled)} / ${sumOf(c.of, (a) => a.rejected)}`, c.main)),
+    }),
+  );
+  L.push("");
+  // прирост каждой модели над «без флага» — у личностей, где оценены оба
+  for (const c of cols) {
+    const rs = judged(c.of);
+    if (!rs.length) continue;
+    const d = mean(rs.map((r) => c.of(r)!.coherence!)) - mean(rs.map((r) => r.coherence!));
+    const scripted = rs.filter((r) => r.source === "script");
+    const ds = scripted.length ? mean(scripted.map((r) => c.of(r)!.coherence!)) - mean(scripted.map((r) => r.coherence!)) : null;
+    L.push(`- ${b(c.label, c.main)}: прирост связности над «без флага» ${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(2)} (личностей: ${rs.length})${ds === null ? "" : `; у тестовых личностей с полными главами (${scripted.length}) ${ds >= 0 ? "+" : "−"}${Math.abs(ds).toFixed(2)}`} — шум оценщика ≈ ±${COHERENCE_NOISE}`);
+  }
+  L.push("");
+
+  // цена главы
+  if (o.costs?.length) {
+    L.push("## Цена главы (#498)", "");
+    L.push("| Модель сборки | Модель | Глав | Заходов сборки на главу | Токены на заход: вход · выход | Сборка, $ за главу | Оценщик, $ за главу | **Глава, $** | Глава с 01.01.2027, $ | Книга (8 глав), $ |");
+    L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const c of o.costs) {
+      const p = chapterPrice(c);
+      const a = c.assemble;
+      L.push(
+        p
+          ? `| ${c.label} | ${a.model} | ${c.chapters} | ${p.callsPerChapter.toFixed(2)} | ${Math.round(a.inputTokens / a.calls)} · ${Math.round(a.outputTokens / a.calls)} | ${usd(p.assemble)} | ${usd(p.judge)}${c.judge ? ` (${c.judge.model})` : ""} | **${usd(p.total)}** | ${usd(p.totalNext)} | ${usd(p.total * 8)} |`
+          : `| ${c.label} | ${a.model || "—"} | ${c.chapters} | — | — | — | — | **—** (все ответы из кэша или mock) | — | — |`,
+      );
+    }
+    L.push("", "Цена — по токенам живых вызовов прогона и `PRICING` из lib/ai/config.ts (выход Gemini — вместе с thinking); перевод главы на языки книги сюда не входит. «С 01.01.2027» — после конца акционной цены gemini-3.6-flash (`PRICING_FROM`).", "");
+  }
+
+  // кейсы #483
+  const caseRows = withAfter.flatMap((r) => (r.after?.cases ?? []).map((c) => ({ r, c })));
+  if (caseRows.length) {
+    L.push("## Кейсы главы «Корни» Сәуле из #483", "");
+    L.push(`| Кейс | Что было в #483 | ${cols.map((c) => b(c.label, c.main)).join(" | ")} |`);
+    L.push(`| --- | --- | ${cols.map(() => "---").join(" | ")} |`);
+    for (const { r, c } of caseRows) {
+      const cells = cols.map((col) => {
+        const x = col.of(r)?.cases.find((k) => k.id === c.id);
+        return x ? `${x.ok ? "✅" : "🔴"} ${x.detail.replace(/\|/g, "/").replace(/\n/g, " ")}` : "—";
+      });
+      L.push(`| ${c.id} | ${c.note.replace(/\|/g, "/")} | ${cells.join(" | ")} |`);
+    }
+    for (const col of cols) {
+      const all = withAfter.flatMap((r) => col.of(r)?.cases ?? []);
+      if (all.length) L.push("", `${b(col.label, col.main)}: ${all.filter((x) => x.ok).length} из ${all.length} ✅`);
+    }
+    L.push("");
+  }
+  return L;
+}
+
+export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRunCompared[] }, o: CompareReportOptions = {}): string {
   const L: string[] = [];
   const base = new Map((o.baseline ?? []).map((b) => [b.persona, b]));
-  L.push("# Сборщик книги 2.0 — «до / после» (#447)", "");
+  L.push("# Сборщик книги 2.0 — «до / после» (#447, #498)", "");
   L.push(`- Дата: ${s.startedAt.slice(0, 16).replace("T", " ")} UTC · режим ИИ: ${s.mode}${s.commit ? ` · коммит ${s.commit.slice(0, 7)}` : ""}`);
-  if (s.models) L.push(`- Модели: истории и сборка — ${s.models.edit.join(", ") || "кэш"}; оценщик связности — ${s.models.judge.join(", ") || "кэш"}`);
+  if (s.models)
+    L.push(
+      s.models.assemble?.length
+        ? `- Модели: истории — ${s.models.edit.join(", ") || "кэш"}; сборка — ${s.models.assemble.map((a, i) => `${i === 0 ? "**" : ""}${a.label}${i === 0 ? "**" : ""}: ${a.models.join(", ") || "кэш"}`).join("; ")}; оценщик связности — ${s.models.judge.join(", ") || "кэш"}`
+        : `- Модели: истории и сборка — ${s.models.edit.join(", ") || "кэш"}; оценщик связности — ${s.models.judge.join(", ") || "кэш"}`,
+    );
   if (s.mode === "mock") L.push("- ⚠️ **mock, оценка не показательна**: оценщик ставит 3, сборка — истории подряд без связок.");
   L.push(`- «Без флага» — истории карточками (edit v1). «С флагом» — истории edit v2 → assemble → проверки кодом → оценщик; не прошла — истории v2 карточками. Пороги: «Голос» ≥ ${pct(VOICE_MIN)}, «Связность» ≥ ${COHERENCE_MIN}.`, "");
   const g = gates(s.runs);
-  L.push("## Ворота включения флага (§4)", "");
+  const mainLabel = s.runs.find((r) => r.afterLabel)?.afterLabel;
+  L.push(`## Ворота включения флага (§4)${mainLabel ? ` — сборка: ${mainLabel}` : ""}`, "");
   for (const x of g) L.push(`- ${x.ok ? "🟢" : "🔴"} ${x.name}: ${x.detail}`);
+  const rs = rejectedShare(s.runs);
+  if (rs.total) L.push(`- Доля отклонённых глав (числом): ${rs.rejected} из ${rs.total} — ${pct(rs.share)}`);
   L.push("");
-  L.push("## До / после по личностям", "");
+  L.push(...renderModelsBlock(s, o));
+  L.push(`## До / после по личностям${mainLabel ? ` — сборка: ${mainLabel}` : ""}`, "");
   L.push("| Личность | Связность: база #453 → без флага → с флагом | Перечень имён: база → без → с | Голос: база → без → с | Длина с флагом | Факты ✅ ⚠️ ❌: без → с | Потеряно при сборке | Глав собрано / отклонено | ИИ |");
   L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const r of s.runs) {

@@ -45,6 +45,12 @@ export interface RunOptions {
    * Таймаут попытки = min(таймаут маршрута, остаток); последней модели — весь остаток; остаток < 4 с — стоп.
    */
   deadline?: number;
+  /**
+   * #498: модели, которым этот вызов поручать нельзя. Оценщик «Связности» главы не должен быть той же моделью, что её
+   * собирала (§3.5): сборщик передаёт сюда модель сборки, и роутер идёт по маршруту дальше. Все модели маршрута
+   * исключены — AiUnavailableError (вызов повторит таймер). На кэш не влияет: ключ кэша — шаг, промпт и вход.
+   */
+  avoidModels?: readonly string[];
 }
 
 /**
@@ -172,7 +178,11 @@ export function createRouter(deps: RouterDeps) {
       }
     }
 
-    const { entries, timeoutMs } = await candidates(step);
+    const all = await candidates(step);
+    const timeoutMs = all.timeoutMs;
+    const avoid = new Set(opts.avoidModels ?? []);
+    const entries = all.entries.filter((e) => !avoid.has(e.model));
+    for (const e of all.entries) if (avoid.has(e.model)) attempts.push({ provider: e.provider, model: e.model, reason: "исключена вызовом (не та же модель, что на прошлом шаге)" });
     /** Одна попытка: результат, null — не вышло (идём дальше), "stop" — время шага кончилось. */
     async function attempt(entry: RouteEntry, isLast: boolean): Promise<RunResult<S> | null | "stop"> {
       let callTimeout = timeoutMs;

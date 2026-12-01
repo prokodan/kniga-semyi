@@ -265,6 +265,11 @@ export interface AsmOptions {
    * scripts/eval-assembler.ts даёт сюда роутер на Flash прода. Нет — тот же роутер.
    */
   judgeAi?: Pick<AiRouter, "run">;
+  /**
+   * #498: роутер шага assemble — модель сборки меняется отдельно от историй (истории — Flash-Lite, как в проде; сборка —
+   * Flash или Flash-Lite для сравнения). Нет — тот же роутер, что у историй.
+   */
+  assembleAi?: Pick<AiRouter, "run">;
 }
 
 export async function runAssembler(o: AsmOptions): Promise<AsmRun> {
@@ -346,8 +351,8 @@ export interface AsmSummary {
   mode: string;
   label: string;
   commit?: string;
-  /** Модели, которые реально отвечали (не из кэша): истории и оценщик */
-  models?: { edit: string[]; judge: string[] };
+  /** Модели, которые реально отвечали (не из кэша): истории, оценщик и (#498) сборка — по вариантам */
+  models?: { edit: string[]; judge: string[]; assemble?: { label: string; models: string[] }[] };
   runs: AsmRun[];
 }
 

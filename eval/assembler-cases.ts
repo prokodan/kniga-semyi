@@ -1,0 +1,136 @@
+// Кейсы eval сборщика (#498 #499 #501, разбор Данила 01.12): пять дефектов главы «Корни» Сәуле из PR #483 — каждый
+// стал проверкой без ИИ на собранной главе. Прогон: npm run eval:assembler -- --after (Actions → eval → assembler ✓) —
+// таблица «Кейсы главы» в отчёте; тесты — eval/assembler-cases.test.ts (глава из #483 — все 🔴, глава по новым
+// правилам — все 🟢). Тексты — только вымышленной Сәуле (eval/personas/saule.md).
+//
+//   1. обрывок «Рассказала әже Бибігүл.» — фраза с глаголом вопроса и без того, о чём речь (перестановка ломает смысл:
+//      переставлять можно только целые предложения);
+//   2. «Всегда плакала.» — потерян субъект (кто плакал);
+//   3. «Теперь про нағашы:» — голос интервьюера; связки — только от первого лица рассказчика;
+//   4. лесенка жеті ата — только люди, без «потом / дальше»;
+//   5. один факт своими словами дважды («көке шофёром» и «көке на полуторке») — оставить один.
+import { announcerSentences } from "@/lib/book/assemble/checks";
+import { splitSentences, tokens } from "@/lib/book/assemble/metrics";
+import type { LifeBlock } from "@/lib/types";
+
+export interface CaseChapter {
+  /** Текст главы: абзацы через пустую строку; лесенка — абзац со строками через одиночный перевод строки; «## …» — подзаголовки */
+  text: string;
+  /** Слова рассказчика (ответы) — чтобы не считать голосом ведущего то, что он сказал сам */
+  answers: string[];
+}
+
+export interface AssemblerCase {
+  id: string;
+  /** Что было в главе из #483 */
+  note: string;
+  persona: string;
+  block: LifeBlock;
+  check: (ch: CaseChapter) => { ok: boolean; detail: string };
+}
+
+const paragraphsOf = (text: string) =>
+  text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^#{1,6}\s/.test(p))
+    .map((p) => ({ text: p, ladder: p.includes("\n") }));
+const proseSentences = (text: string) => paragraphsOf(text).filter((p) => !p.ladder).flatMap((p) => splitSentences(p.text));
+const short = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}…` : s);
+
+/** Глагол «сказал / рассказала / научил…» в начале фразы из одного-трёх слов — обрывок-ответ без предмета. */
+const SPEECH_VERB = /^(а\s+)?(рассказал|рассказыв|сказал|говорил|объяснил|научил|показал|передал)/i;
+
+export const ASSEMBLER_CASES: AssemblerCase[] = [
+  {
+    id: "483-fragment",
+    note: "обрывок «Рассказала әже Бибігүл.» после лесенки — что рассказала, не сказано; переставлять можно только целые предложения",
+    persona: "saule",
+    block: "roots",
+    check: ({ text }) => {
+      const sents = proseSentences(text);
+      const fragment = sents.find((s) => tokens(s).length <= 3 && SPEECH_VERB.test(s.trim()));
+      if (fragment) return { ok: false, detail: `обрывок: «${short(fragment)}»` };
+      const kept = sents.find((s) => /бибігүл/i.test(s) && /повторять/i.test(s)) ?? sents.find((s) => /сажала нас/i.test(s));
+      if (!kept) return { ok: false, detail: "потеряно: әже Бибігүл заставляла повторять жеті ата" };
+      return { ok: true, detail: `«${short(kept)}»` };
+    },
+  },
+  {
+    id: "483-subject",
+    note: "«Всегда плакала.» после фразы о тополе — потерян субъект (кто плакал)",
+    persona: "saule",
+    block: "roots",
+    check: ({ text }) => {
+      const s = proseSentences(text).find((x) => /плакал/i.test(x));
+      if (!s) return { ok: false, detail: "потеряно: «плакала, когда слушала»" };
+      // кто плакал: «я», «мы» или названный человек перед глаголом
+      const before = s.slice(0, s.search(/плакал/i));
+      const named = /(?<![\p{L}])(я|мы)(?![\p{L}])/iu.test(s) || /(?<![\p{L}])(әже|әжем|апа|апам|көке|ата|она|он)(?![\p{L}])/iu.test(before);
+      return named ? { ok: true, detail: `«${short(s)}»` } : { ok: false, detail: `не сказано, кто плакал: «${short(s)}»` };
+    },
+  },
+  {
+    id: "483-interviewer",
+    note: "«Теперь про нағашы:» — голос интервьюера; связки — только от первого лица рассказчика, без «теперь про…»",
+    persona: "saule",
+    block: "roots",
+    check: ({ text, answers }) => {
+      const found = announcerSentences(text, answers.join("\n"));
+      const blunt = proseSentences(text).filter((s) => /^(а\s+)?теперь\s/i.test(s.trim()) && !answers.some((a) => a.toLowerCase().includes(s.trim().toLowerCase().slice(0, 20))));
+      const bad = [...new Set([...found, ...blunt])];
+      if (bad.length) return { ok: false, detail: `голос ведущего: «${short(bad[0]!)}»` };
+      const first = proseSentences(text).find((s) => /нағашы/i.test(s));
+      return { ok: true, detail: first ? `«${short(first)}»` : "связок голосом ведущего нет" };
+    },
+  },
+  {
+    id: "483-ladder",
+    note: "лесенка жеті ата: «Есім — потом», «Төлеу — дальше» — в лесенке только люди, без «потом / дальше»",
+    persona: "saule",
+    block: "roots",
+    check: ({ text }) => {
+      const ladder = paragraphsOf(text).find((p) => p.ladder && /жақсыбек/i.test(p.text));
+      if (!ladder) return { ok: false, detail: "лесенки предков нет — цепочка осталась прозой" };
+      const lines = ladder.text.split("\n").map((l) => l.trim());
+      const pointer = lines.find((l) => /(?<![\p{L}])(потом|дальше|далее|затем)(?![\p{L}])/iu.test(l) || /^и\s/i.test(l));
+      if (pointer) return { ok: false, detail: `слово порядка в лесенке: «${pointer}»` };
+      const names = ["ахмет", "жақсыбек", "байжан", "есім", "төлеу"];
+      const lost = names.filter((n) => !lines.some((l) => l.toLowerCase().includes(n)));
+      if (lost.length) return { ok: false, detail: `в лесенке нет: ${lost.join(", ")}` };
+      const notName = lines.find((l) => !/^\p{Lu}/u.test(l) && !/^(его|её|ее)\s+(отец|дед)/i.test(l));
+      if (notName) return { ok: false, detail: `ступенька начинается не с имени: «${notName}»` };
+      return { ok: true, detail: lines.join(" · ") };
+    },
+  },
+  {
+    id: "483-repeat",
+    note: "один факт дважды своими словами: «көке шофёром работал» и «көке на полуторке работал» — оставить один",
+    persona: "saule",
+    block: "roots",
+    check: ({ text }) => {
+      const job = proseSentences(text).filter((s) => /шоф[её]р|полуторк/i.test(s));
+      if (!job.length) return { ok: false, detail: "потеряно: көке на полуторке зерно возил" };
+      if (job.length > 1) return { ok: false, detail: `кем работал көке — в ${job.length} местах: «${short(job[0]!)}» и «${short(job[1]!)}»` };
+      if (!/полуторк/i.test(job[0]!)) return { ok: false, detail: `осталось короткое («шофёром»), а живое — «на полуторке, зерно возил» — пропало: «${short(job[0]!)}»` };
+      return { ok: true, detail: `«${short(job[0]!)}»` };
+    },
+  },
+];
+
+export interface CaseResult {
+  id: string;
+  note: string;
+  persona: string;
+  block: LifeBlock;
+  ok: boolean;
+  detail: string;
+}
+
+/** Кейсы одной главы: `chapter` — собранный текст (даже если глава потом отклонена проверками). */
+export function runAssemblerCases(persona: string, block: LifeBlock, chapter: CaseChapter | null): CaseResult[] {
+  return ASSEMBLER_CASES.filter((c) => c.persona === persona && c.block === block).map((c) => {
+    const r = chapter?.text.trim() ? c.check(chapter) : { ok: false, detail: "глава не собрана" };
+    return { id: c.id, note: c.note, persona: c.persona, block: c.block, ...r };
+  });
+}
