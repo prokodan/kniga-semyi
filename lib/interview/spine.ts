@@ -1,0 +1,641 @@
+// Интервью по костяку главы (#446, docs/v2/BOOK_ASSEMBLER.md §3.2, §3.8) — логика поверх ДАННЫХ content/questions/spine.ts
+// (#425): порядок must → nice, кому какой пункт задаём (пол, дети, окна по году рождения), слоты и правило имён, пробелы,
+// бесплатная глава. Чистые функции без базы и ИИ — их гоняют тесты и eval (eval/interview-spine.ts).
+//
+// Всё здесь работает только у сессии с `state.spine` — его кладёт движок при старте, если семье включён флаг
+// book_assembler. Нет `state.spine` — интервью идёт как до #446 (банк v1, те же входы ИИ и ключи ai_cache).
+import {
+  CHILDREN_BRANCH,
+  HISTORY_WINDOWS,
+  SPINE,
+  historyWindow,
+  isHomeWordOnly,
+  nameSlotAction,
+  skippedWithoutChildren,
+  spineFor,
+  topicHeardByKeywords,
+  type HistoryTopic,
+  type SpineItem,
+  type SpineLevel,
+  type StorytellerGender,
+  type WindowMode,
+} from "@/content/questions/spine";
+import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question } from "@/lib/types";
+import type { QuestionBank } from "./bank";
+import { BLOCK_ORDER, isClosed, type SessionState } from "./policy";
+
+// ---------------- Состояние ----------------
+
+export type ChildrenKnown = "none" | "one" | "many";
+
+export interface SlotValue {
+  value: string;
+  /** false — расслышано неуверенно (распознавание, обрывок): один переспрос */
+  sure: boolean;
+}
+
+/** Что звучало в рассказе: исторические темы (для окон «память семьи») и армия. */
+export type HeardTopic = HistoryTopic | "army";
+
+/** Костяк в `sessions.state.spine` (jsonb, без миграции). Есть — сессия идёт по костяку (флаг book_assembler на старте). */
+export interface SpineState {
+  /** Пакеты семьи на старте сессии (general + слои) — по ним костяк: must у kz / koryo, пакетные пункты */
+  packs?: string[];
+  /** Пол рассказчика — storytellers.gender (#415 / #459); null — не указан */
+  gender?: StorytellerGender | null;
+  /** Год рождения — карточка /start, иначе из ответа на R1; null — неизвестен (= «не застал», самое бережное) */
+  birth_year?: number | null;
+  /** Дети: нет поля — ещё не знаем */
+  children?: ChildrenKnown;
+  /** Слоты «R3.name» → значение; заполняются из любого ответа и уточнения */
+  slots?: Record<string, SlotValue>;
+  /** Пункты, по которым имя уже спросили явно («В семье — апа, а как её звали?») — один раз */
+  name_asked?: string[];
+  /** Пункты, по которым неуверенное имя уже переспросили — один раз */
+  name_confirmed?: string[];
+  /** Слот, чьё имя сейчас переспрашиваем (ответ придёт через name_check движка) */
+  checking?: string | null;
+  /** Пункт, чьё имя сейчас спросили явно — следующий ответ и есть имя (запасной разбор без ИИ) */
+  asking?: string | null;
+  /** Ограничение бесплатной главы действует: сессия семьи (у киоска АКНЦ — нет) */
+  paywall?: boolean;
+  heard?: HeardTopic[];
+  /** Формулировка текущего вопроса (её написал next_question) — чтобы продолженная сессия показала тот же текст */
+  question_text?: string | null;
+  /** Предложение продолжить книгу после must-пунктов «Корней» уже показано */
+  offer_shown?: boolean;
+  /** Бесплатная глава закончилась, оплаты нет — интервью ждёт (вопрос следующей главы уже выбран) */
+  locked?: boolean;
+  /** Книга оплачена (демо-заказ) — проверили один раз, больше в базу не ходим */
+  paid?: boolean;
+}
+
+export interface SpineCtx {
+  packs: readonly string[];
+  spine: SpineState;
+}
+
+/** Костяк сессии или null — сессия идёт как до #446. Возвращает сам объект состояния (его правит движок). */
+export function spineOf(state: SessionState): SpineCtx | null {
+  if (!state.spine) return null;
+  return { packs: state.spine.packs?.length ? state.spine.packs : DEFAULT_CULTURE_PACKS, spine: state.spine };
+}
+
+// ---------------- Пункт костяка вопроса ----------------
+
+/** «traditions-01-koryo» (вопрос второго слоя) → «traditions-01»; «roots-kz-01» — как есть. */
+export const baseQuestionId = (id: string) => id.replace(/-(kz|koryo|ua)$/, "");
+
+export type FamilyItem = SpineItem & { level: SpineLevel };
+
+/** Главный пункт костяка вопроса: тот, где вопрос — основной (первый в списке); иначе первый, который его упоминает. */
+export function primaryItem(questionId: string, packs: readonly string[]): FamilyItem | null {
+  const items = spineFor(packs);
+  const base = baseQuestionId(questionId);
+  const has = (i: SpineItem, id: string) => i.questions.includes(id);
+  return (
+    items.find((i) => i.questions[0] === questionId || i.questions[0] === base) ??
+    items.find((i) => has(i, questionId) || has(i, base)) ??
+    null
+  );
+}
+
+// ---------------- Кому какой пункт задаём ----------------
+
+/** Сколько историй вмещает глава (банк v1: 8 глав × 5): армия (Y6) — только пока в «Юности» меньше. */
+export const CHAPTER_ROOM = 5;
+
+/**
+ * Детей нет → про внуков (G1, legacy-06) тоже не спрашиваем. В CHILDREN_BRANCH документа этого нет — решение 2c
+ * (вопрос «Как зовут ваших внуков?» бездетному человеку ранит); на подтверждение Данилу и Владу — заметки PR #446.
+ */
+export const NO_CHILDREN_ALSO_SKIP: readonly string[] = ["legacy-06"];
+
+export interface Ask {
+  question: Question;
+  item: FamilyItem | null;
+  level: SpineLevel;
+  /** Как спрашивать — для next_question (память семьи, детство после войны, один ребёнок…) */
+  note?: string;
+  /** Бережная фраза пункта: «Если не хочется — можно пропустить» */
+  gentle?: string;
+  /** Текст банка задавать нельзя (детей нет, а вопрос «о детях и внуках») — только в формулировке next_question */
+  reword?: boolean;
+  window?: WindowMode;
+}
+
+function windowsFor(questionId: string, packs: readonly string[]) {
+  const base = baseQuestionId(questionId);
+  return HISTORY_WINDOWS.filter(
+    (w) => (w.questions.includes(questionId) || w.questions.includes(base)) && (!w.packs || w.packs.some((p) => packs.includes(p))),
+  );
+}
+
+const heard = (s: SpineState, t: HeardTopic) => (s.heard ?? []).includes(t);
+
+/**
+ * Задаём ли вопрос этой семье сейчас и как. null — не задаём (не тот пол, детей нет, тема не по окну года рождения).
+ * `answeredInBlock` — сколько историй уже есть в главе вопроса (для «если в „Юности“ ещё есть место»).
+ */
+export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | null {
+  const { packs, spine } = ctx;
+  const item = primaryItem(q.id, packs);
+  const base = baseQuestionId(q.id);
+  const notes: string[] = [];
+  let reword = false;
+  let window: WindowMode | undefined;
+
+  // Армия (Y6): только мужчине и пока в главе есть место; женщине — только если сама заговорила об армии.
+  if (item?.when?.gender) {
+    const spoke = item.id === "Y6" && heard(spine, "army");
+    if (spine.gender !== item.when.gender && !spoke) return null;
+    if (!spoke && answeredInBlock >= CHAPTER_ROOM) return null;
+    if (spoke) notes.push("рассказчик уже упоминал службу — спросите про случай или армейского друга");
+  }
+
+  // Ветка «детей нет»
+  if (spine.children === "none") {
+    if (item?.when?.hasChildren || skippedWithoutChildren().includes(base) || NO_CHILDREN_ALSO_SKIP.includes(base)) return null;
+    const partial = CHILDREN_BRANCH.none.partial.find((p) => p.question === base);
+    if (partial) {
+      notes.push(`детей нет — часть «${partial.part}» не спрашивайте совсем; без уточнений`);
+      reword = true;
+    }
+  } else if (spine.children === "one" && (item?.when?.hasChildren || base === "legacy-03")) {
+    notes.push("один ребёнок — в единственном числе");
+  }
+
+  // Исторические темы — по окну года рождения
+  for (const w of windowsFor(q.id, packs)) {
+    const mode = historyWindow(w.topic, { birthYear: spine.birth_year ?? null, packs, topicHeard: heard(spine, w.topic) });
+    if (mode === "skip") return null;
+    window = mode;
+    if (mode === "postwar_childhood") notes.push("детство после войны: спросите о послевоенном детстве семьи, а не о самой войне");
+    if (mode === "family") notes.push(`память семьи: сам рассказчик этого не застал — спросите только, что рассказывали старшие («${w.familyAsk ?? "Что рассказывали старшие?"}»); отказ — без уточнений`);
+  }
+
+  if (item?.gentle) notes.push(`бережно: в конце добавьте «${gentlePhrase(item.gentle)}»`);
+  return {
+    question: q,
+    item,
+    level: item?.level ?? "nice",
+    ...(notes.length ? { note: notes.join("; ") } : {}),
+    ...(item?.gentle ? { gentle: gentlePhrase(item.gentle) } : {}),
+    ...(reword ? { reword } : {}),
+    ...(window ? { window } : {}),
+  };
+}
+
+const gentlePhrase = (g: string) => (/[.!?…]$/.test(g.trim()) ? g.trim() : `${g.trim()}.`);
+
+/** Порядок в главе: must, потом nice; внутри — по костяку. Армия, о которой рассказчик уже заговорил, — первой из nice. */
+export function orderAsks(asks: Ask[], spine: SpineState): Ask[] {
+  const idx = (a: Ask) => (a.item ? SPINE.findIndex((i) => i.id === a.item!.id) : Number.MAX_SAFE_INTEGER);
+  const rank = (a: Ask) => (a.level === "must" ? 0 : a.item?.id === "Y6" && heard(spine, "army") ? 1 : 2);
+  return asks
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => rank(x.a) - rank(y.a) || idx(x.a) - idx(y.a) || x.i - y.i)
+    .map((x) => x.a);
+}
+
+/**
+ * Кандидаты следующего вопроса по костяку — как candidateQuestions (#99: один раздел, текущий до конца, потом следующий по
+ * порядку фаз, в конце — отложенные «позже»), но: сначала только пустые must главы, потом nice; пункты «не для этой семьи»
+ * не задаём. `closed` — вопросы, которые этой семье не задаём: движок засчитывает их пройденными, когда глава исчерпана.
+ */
+export function spineCandidates(
+  bank: QuestionBank,
+  state: SessionState,
+  ctx: SpineCtx,
+  excludeId?: string,
+  currentBlock?: LifeBlock,
+): { asks: Ask[]; closed: string[] } {
+  const later = new Set(state.later_question_ids ?? []);
+  const closed: string[] = [];
+  const rank = (b: LifeBlock) => {
+    const i = BLOCK_ORDER.indexOf(b);
+    return i < 0 ? BLOCK_ORDER.length : i;
+  };
+  const answered = new Set(state.answered_question_ids ?? []);
+  const inBlock = (b: LifeBlock) => bank.inBlock(b).filter((q) => answered.has(q.id)).length;
+
+  const pick = (pool: readonly Question[]): Ask[] => {
+    const blocks = [...new Set(pool.map((q) => q.block))].sort((a, b) => rank(a) - rank(b));
+    if (currentBlock && blocks.includes(currentBlock)) blocks.unshift(...blocks.splice(blocks.indexOf(currentBlock), 1));
+    for (const b of blocks) {
+      const qs = pool.filter((q) => q.block === b);
+      const asks = qs.map((q) => askable(q, ctx, inBlock(b))).filter((a): a is Ask => a !== null);
+      if (asks.length > 0) {
+        const ordered = orderAsks(asks, ctx.spine);
+        const must = ordered.filter((a) => a.level === "must");
+        return must.length > 0 ? must : ordered;
+      }
+      closed.push(...qs.map((q) => q.id)); // глава исчерпана: остались только пункты «не для этой семьи»
+    }
+    return [];
+  };
+
+  const open = bank.all().filter((q) => q.id !== excludeId && !isClosed(state, q.id) && !later.has(q.id));
+  let asks = pick(open);
+  if (asks.length === 0) {
+    asks = pick(bank.all().filter((q) => later.has(q.id) && q.id !== excludeId && !isClosed(state, q.id)));
+  }
+  return { asks, closed };
+}
+
+// ---------------- Что звучало: темы, армия, дети, год рождения ----------------
+
+const ARMY = /(арми[июяей]|(?<![а-яё])служил[аи]?(?![а-яё])|на\s+службе|стройбат|демобилиз|дембел|призвали\s+(в|меня))/i;
+/** «По смыслу „Корней“»: переезд или потеря предков в тридцатые (окно asharshylyk) — эвристика без ИИ. */
+const ASHARSHYLYK = /(голод|ашаршылы|аштық|аштык|откочев|раскулач|тридцат(ые|ых|ом|ого)|\b193\d)/i;
+
+const CHILDREN_NONE =
+  /(дет(ей|ишек|ок)|реб[её]нк\p{L}*)\s+(у\s+(нас|меня)\s+)?(нет|не\s+было|не\s+случилось|бог\s+не\s+дал)|(нет|не\s+было)\s+(у\s+(нас|меня)\s+)?(детей|деток)|бездетн/iu;
+const CHILDREN_OWN = /у\s+(нас|меня)/i;
+const CHILDREN_ONE =
+  /(один|единственный)\s+(сын|реб[её]нок|сыночек)|(одна|единственная)\s+(дочь|дочка|доченька)|(сын|дочь|дочка|реб[её]нок)\s+у\s+(нас|меня)\s+(один|одна)/i;
+/** Вопросы, ответ на которые — про своих детей (там «детей нет» не требует «у нас / у меня»). */
+const CHILDREN_QUESTIONS = ["love-06", "love-04", "legacy-03", "legacy-06"];
+
+/** Дети из ответа. `own` — ответ на вопрос о своих детях; иначе «детей нет» считаем только рядом с «у нас / у меня». */
+export function childrenFrom(text: string, own: boolean): ChildrenKnown | null {
+  if (CHILDREN_NONE.test(text) && (own || CHILDREN_OWN.test(text))) return "none";
+  if (CHILDREN_ONE.test(text)) return "one";
+  return null;
+}
+
+const TENS: [RegExp, number][] = [
+  [/двадцат/, 20], [/тридцат/, 30], [/сорок|сороков/, 40], [/пят[ьи]десят/, 50], [/шест[ьи]десят/, 60],
+  [/сем[ьи]десят/, 70], [/вос[ье]м[ьи]десят/, 80], [/девяност/, 90],
+];
+const UNITS: [RegExp, number][] = [
+  [/перв/, 1], [/втор/, 2], [/трет/, 3], [/четв[её]рт/, 4], [/пят(ом|ого|ый)/, 5], [/шест(ом|ого|ой)/, 6],
+  [/седьм/, 7], [/восьм/, 8], [/девят(ом|ого|ый)/, 9],
+];
+
+/** Год из рассказа: «1949», «в сорок девятом году», «в пятидесятом». Только XX век; не нашли — null. */
+export function parseYear(text: string): number | null {
+  const d = text.match(/(?<!\d)(19[0-9]{2})(?!\d)/);
+  if (d) return Number(d[1]);
+  const t = text.toLowerCase().replace(/ё/g, "е");
+  const withYear = t.match(/(?<![а-я])(?:в|во)\s+([а-я]+)(?:\s+([а-я]+))?\s+год(?:у|а)?(?![а-я])/);
+  const bare = t.match(/(?<![а-я])(?:в|во)\s+([а-я]+десят[а-я]*|двадцат[а-я]+|тридцат[а-я]+|сорок[а-я]*|девяност[а-я]+)(?:\s+([а-я]+))?/);
+  for (const m of [withYear, bare]) {
+    if (!m) continue;
+    const tens = TENS.find(([r]) => r.test(m[1]!));
+    if (!tens) continue;
+    const unit = m[2] ? UNITS.find(([r]) => r.test(m[2]!)) : undefined;
+    // «в сорок лет», «в пятьдесят» — возраст, а не год: нужен порядковый («девятом», «пятидесятом»)
+    if (!unit && !/(ом|ого|ый|ой)$/.test(m[1]!)) continue;
+    return 1900 + tens[1] + (unit ? unit[1] : 0);
+  }
+  return null;
+}
+
+/** Учесть ответ: исторические темы, армия, дети, год рождения (из ответа на R1, если на /start не указан). */
+export function absorbAnswer(spine: SpineState, text: string, question: Pick<Question, "id" | "block">): void {
+  const add = (t: HeardTopic) => {
+    if (!heard(spine, t)) spine.heard = [...(spine.heard ?? []), t];
+  };
+  if (topicHeardByKeywords("war", text)) add("war");
+  if (ARMY.test(text)) add("army");
+  if (question.block === "roots" && ASHARSHYLYK.test(text)) add("asharshylyk");
+  const base = baseQuestionId(question.id);
+  const kids = childrenFrom(text, CHILDREN_QUESTIONS.includes(base));
+  if (kids && (spine.children === undefined || kids === "none" || spine.children !== "none")) spine.children = kids;
+  if (spine.birth_year == null && base === "roots-01") {
+    const y = parseYear(text);
+    if (y && y >= 1900 && y <= 2015) spine.birth_year = y;
+  }
+}
+
+// ---------------- Слоты ----------------
+
+export const slotId = (item: string, key: string) => `${item}.${key}`;
+
+/** Близкие, чьё имя книге нужно обязательно: мама, папа, супруг(а). */
+const PERSON: Record<string, { ask: (home: string | null, g: StorytellerGender | null | undefined) => string }> = {
+  R3: { ask: (home) => (home ? `В семье — ${home}, а как её звали?` : "А как звали вашу маму?") },
+  R4: { ask: (home) => (home ? `В семье — ${home}, а как его звали?` : "А как звали вашего папу?") },
+  L1: { ask: (_h, g) => (g === "f" ? "А как звали вашего мужа?" : g === "m" ? "А как звали вашу жену?" : "А как звали вашего мужа или жену?") },
+};
+/** Слоты-имена и списки имён, которые берём из любого ответа любой главы (древо, сказка, подписи). */
+const GLOBAL_SLOTS = ["R3.name", "R3.home_name", "R4.name", "R4.home_name", "L1.name", "L2.names", "L2.count", "G1.grandchildren", "R1.place", "R1.year"];
+
+function slotDefs(packs: readonly string[]) {
+  return spineFor(packs).flatMap((item) => item.slots.map((s) => ({ id: slotId(item.id, s.key), item, slot: s })));
+}
+
+/** «имя мамы · Мама», «чем занимался(-ась) · Папа» — подпись слота вместе с пунктом: модель видит, о ком речь. */
+const slotLabel = (d: { item: SpineItem; slot: { label: string } }) => `${d.slot.label} · ${d.item.title.split(":")[0]!}`;
+
+/** Открытые слоты для проверки полноты: вся текущая глава + имена близких из других глав. Не больше 40. */
+export function openSlots(packs: readonly string[], block: LifeBlock, spine: SpineState): { id: string; label: string }[] {
+  const filled = spine.slots ?? {};
+  const defs = slotDefs(packs).filter((d) => !filled[d.id]?.sure);
+  const own = defs.filter((d) => d.item.block === block);
+  const global = defs.filter((d) => d.item.block !== block && GLOBAL_SLOTS.includes(d.id));
+  return [...own, ...global].slice(0, 40).map((d) => ({ id: d.id, label: slotLabel(d).slice(0, 120) }));
+}
+
+const NAME_STOP = new Set(
+  ("не да нет я мы но а и ну её ее его звали зовут имя она он это так вот маму мама папу папа отца отец мать по как уже ой ох просто все всё в у " +
+    "наверное кажется забыл забыла помню звать её-то его-то их наш наша мою моего")
+    .split(" "),
+);
+
+const YEARISH = /\d|десят|сорок|девяност|тридцат|двадцат|нулев|тысяч/i;
+
+/** Значение слота взято из этого ответа: хоть одно его слово (по основе) звучит в ответе. Год может быть записан цифрами. */
+function saidIn(value: string, answer: string): boolean {
+  const a = answer.toLowerCase().replace(/ё/g, "е");
+  const words = (value.toLowerCase().replace(/ё/g, "е").match(/[\p{L}]{3,}/gu) ?? []).map((w) => w.slice(0, Math.min(w.length, 5)));
+  return words.length === 0 || words.some((w) => a.includes(w));
+}
+
+/**
+ * Записать слоты из ответа модели. Домашнее обращение в слоте-имени — не имя: уходит в «как звали дома».
+ * `answer` — рассказ, из которого слоты: значение, которого в нём нет (модель взяла из прошлых глав или придумала), и
+ * «когда» без года («три дня ехала мать») не записываем — по слотам интервью решает, что уже известно.
+ */
+export function applySlots(
+  spine: SpineState,
+  slots: readonly { id: string; value: string; sure?: boolean }[] | undefined,
+  packs: readonly string[],
+  answer?: string,
+): void {
+  if (!slots?.length) return;
+  const defs = new Map(slotDefs(packs).map((d) => [d.id, d]));
+  const out = { ...(spine.slots ?? {}) };
+  for (const s of slots) {
+    const d = defs.get(s.id);
+    const value = s.value?.replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!d || !value) continue;
+    if (d.slot.kind === "year" ? !YEARISH.test(value) : answer !== undefined && !saidIn(value, answer)) continue;
+    let id = s.id;
+    if (d.slot.kind === "name" && isHomeWordOnly(value)) {
+      const home = slotId(d.item.id, "home_name");
+      if (!defs.has(home)) continue;
+      id = home;
+    }
+    const prev = out[id];
+    if (prev?.sure) continue; // уверенное значение (сказано ясно или подтверждено переспросом) не перетираем
+    out[id] = { value, sure: s.sure !== false };
+  }
+  spine.slots = out;
+}
+
+/** Известное рассказчика одной строкой на слот: «имя мамы: Күләш» — для next_question и проверки полноты. */
+export function knownFacts(packs: readonly string[], spine: SpineState, block?: LifeBlock): string[] {
+  const filled = spine.slots ?? {};
+  const defs = slotDefs(packs).filter((d) => filled[d.id]);
+  const line = (d: (typeof defs)[number]) => `${slotLabel(d)}: ${filled[d.id]!.value}`;
+  const own = defs.filter((d) => d.item.block === block);
+  const rest = defs.filter((d) => d.item.block !== block);
+  return [...own, ...rest].map((d) => line(d).slice(0, 200)).slice(0, 30);
+}
+
+/** Известное по одному пункту — для кандидата next_question («имя мамы: Күләш», «как звали дома (мамы): апа»). */
+export function itemKnown(item: SpineItem, spine: SpineState): { known: string[]; empty: string[] } {
+  const filled = spine.slots ?? {};
+  const known: string[] = [];
+  const empty: string[] = [];
+  for (const s of item.slots) {
+    const v = filled[slotId(item.id, s.key)];
+    if (v) known.push(`${s.label}: ${v.value}`.slice(0, 200));
+    else if (s.kind !== "home_name") empty.push(s.label.slice(0, 120));
+  }
+  return { known: known.slice(0, 8), empty: empty.slice(0, 8) };
+}
+
+// ---------------- Правило имён (без ИИ) ----------------
+
+const HOME = /(^|[^\p{L}])(апа(?:м|сы)?|көке(?:м)?|аппади|омани)(?![\p{L}])/iu;
+const HOME_BASE: [RegExp, string][] = [[/^апа/i, "апа"], [/^көке/i, "көке"], [/^аппади/i, "аппади"], [/^омани/i, "омани"]];
+
+/** Домашнее обращение в ответе («Апам строгая была» → «апа») — для вопроса «В семье — апа, а как её звали?». */
+export function detectHomeWord(text: string): string | null {
+  const m = text.match(HOME);
+  if (!m) return null;
+  return HOME_BASE.find(([r]) => r.test(m[2]!))?.[1] ?? null;
+}
+
+/**
+ * Имя из ответа без ИИ (запасной путь: модель не вернула слоты). `explicit` — это ответ на наш вопрос об имени: берём первое
+ * слово с заглавной (до двух подряд: «Ахмет Жақсыбекұлы»). Иначе — только явные формы «звали Күләш», «Күләш-апа».
+ */
+export function detectName(text: string, explicit: boolean): string | null {
+  const cap = "\\p{Lu}[\\p{L}’'-]+";
+  const ok = (w: string) => !NAME_STOP.has(w.toLowerCase().replace(/ё/g, "е")) && !isHomeWordOnly(w);
+  if (!explicit) {
+    const called = text.match(new RegExp(`(?:звали|зовут|по имени|имя(?:\\s+(?:её|ее|его))?)\\s+(?:её|ее|его|была?|—|-)?\\s*(${cap}(?:\\s+${cap})?)`, "u"));
+    if (called && called[1]!.split(/\s+/).every(ok)) return called[1]!;
+    const withHome = text.match(new RegExp(`(${cap})-(?:апа|көке|аппади|омани)(?![\\p{L}])`, "u"));
+    return withHome && ok(withHome[1]!) ? withHome[1]! : null;
+  }
+  // Ответ на «…а как её звали?»: первое слово с заглавной — имя, только если оно стоит как имя: за ним точка, запятая,
+  // конец или второе слово с заглавной («Ахмет Жақсыбекұлы»), либо рядом «звали / зовут». «Летом шестьдесят девятого…» — не имя.
+  const tokens = [...text.matchAll(new RegExp(`${cap}`, "gu"))].map((m) => ({ w: m[0], i: m.index! }));
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k]!;
+    const first = t.w.split("-")[0]!;
+    if (!ok(first)) continue;
+    const next = tokens[k + 1];
+    const after = text.slice(t.i + t.w.length);
+    const before = text.slice(0, t.i);
+    const adjacent = Boolean(next && /^\s+$/.test(text.slice(t.i + t.w.length, next.i)) && ok(next.w));
+    const asName = adjacent || /^\s*([.,!;:—-]|$)/.test(after) || /^\s+(?:её|ее|его)?\s*(?:звали|зовут)/i.test(after) || /(?:звали|зовут|имя)\s*[—:-]?\s*$/i.test(before);
+    if (!asName) return null;
+    const name = t.w.replace(/-(апа|көке|аппади|омани)$/iu, "");
+    return adjacent ? `${name} ${next!.w}` : name;
+  }
+  return null;
+}
+
+/** Ответ на «Правильно ли я поняла: Кулаш?»: «да» — оставить; назвали иначе («Нет, Күләш») — взять названное. */
+export function confirmedSpelling(answer: string, value: string): string {
+  if (/^\s*(да|ага|угу|верно|правильно|точно|конечно)(?![\p{L}])/iu.test(answer)) return value;
+  return detectName(answer, true) ?? value;
+}
+
+const sameName = (a: string, b: string) => {
+  const n = (s: string) => s.normalize("NFC").toLowerCase().replace(/ё/g, "е").split(/[\s-]+/)[0] ?? "";
+  return n(a).length >= 2 && n(a) === n(b);
+};
+
+export interface NameStep {
+  kind: "ask" | "confirm";
+  /** Пункт костяка (R3, R4, L1) */
+  item: string;
+  /** Слот-имя */
+  slot: string;
+  text: string;
+  /** Для переспроса: как записано */
+  value?: string;
+}
+
+/**
+ * Что спросить об имени близкого после ответа (правило имён, nameSlotAction): ясное или подтверждённое семьёй — ничего
+ * (вплетаем в следующий вопрос); неуверенное — один переспрос; только «апа / көке / аппади / омани» или ничего — один
+ * явный вопрос. null — спрашивать нечего (или уже спрашивали).
+ */
+export function nameStep(item: SpineItem | null, spine: SpineState, confirmed: readonly string[] = []): NameStep | null {
+  if (!item || !PERSON[item.id]) return null;
+  const slot = slotId(item.id, "name");
+  const v = spine.slots?.[slot];
+  const home = spine.slots?.[slotId(item.id, "home_name")]?.value ?? null;
+  const action = nameSlotAction({
+    value: v?.value ?? home,
+    clear: v?.sure ?? false,
+    confirmed: Boolean(v && confirmed.some((n) => sameName(n, v.value))),
+  });
+  if (action === "weave") return null;
+  if (action === "confirm") {
+    if (!v || (spine.name_confirmed ?? []).includes(item.id)) return null;
+    return { kind: "confirm", item: item.id, slot, text: `Правильно ли я поняла: ${v.value}?`, value: v.value };
+  }
+  if ((spine.name_asked ?? []).includes(item.id)) return null;
+  const word = home && !/^(мама|папа)$/i.test(home) ? home : null;
+  return { kind: "ask", item: item.id, slot, text: PERSON[item.id]!.ask(word, spine.gender) };
+}
+
+/** Уточнение спрашивает имя («А как её звали?») — в интервью по костяку имя спрашивает правило имён, а не модель. */
+export function asksName(followup: string): boolean {
+  return /(?:как|какое)\s[^?]{0,40}(?:звали|зовут|имя)|назовите\s+имя/iu.test(followup);
+}
+
+/** Уточнение-шаблон про место («А где это было — какое это было место?»). */
+export const asksPlace = (followup: string) => /где\s+это\s+было|какое\s+это\s+было\s+место/i.test(followup);
+
+/** Место для этого рассказа уже известно: слот-место в той же главе заполнен или названо в самом ответе. */
+export function placeKnown(packs: readonly string[], block: LifeBlock, spine: SpineState, answer: string): boolean {
+  const filled = spine.slots ?? {};
+  const places = slotDefs(packs).filter((d) => d.slot.kind === "place" && filled[d.id]);
+  if (places.some((d) => d.item.block === block)) return true;
+  const a = answer.toLowerCase().replace(/ё/g, "е");
+  return places.some((d) => {
+    const stem = filled[d.id]!.value.toLowerCase().replace(/ё/g, "е").split(/[\s,]+/)[0]!.slice(0, 5);
+    return stem.length >= 4 && a.includes(stem);
+  });
+}
+
+/** По этому вопросу уточнений не задаём: «детей нет» (CHILDREN_BRANCH.none.followups = false). */
+export function noFollowups(questionId: string, spine: SpineState): boolean {
+  const base = baseQuestionId(questionId);
+  return spine.children === "none" && !CHILDREN_BRANCH.none.followups && CHILDREN_QUESTIONS.includes(base);
+}
+
+/** Рецепт (T3): хотя бы одно уточнение о том, как готовили (#419: «Рецепт борща — ни одного уточнения»). */
+export const RECIPE_FOLLOWUP = "А как это готовили — что сначала, что потом?";
+export const isRecipe = (ask: Ask | null) => Boolean(ask?.item?.notes?.some((n) => /рецепт/i.test(n)));
+
+/** Как уточнять по вопросу — для проверки полноты (spine.note). */
+export function followupNote(ask: Ask | null, questionId: string, spine: SpineState): string | undefined {
+  const notes: string[] = [];
+  if (noFollowups(questionId, spine)) notes.push("детей нет — без уточнений");
+  if (ask?.gentle) notes.push("бережно: не давите, на отказ — без уточнений");
+  if (ask?.window === "family") notes.push("память семьи: уточняйте только то, что рассказывали старшие");
+  if (isRecipe(ask)) notes.push("рецепт — хотя бы одно уточнение о том, как готовили по шагам");
+  return notes.length ? notes.join("; ").slice(0, 400) : undefined;
+}
+
+// ---------------- Формулировка вопроса ----------------
+
+const HAS_PERMISSION = /можно\s+(не\s+отвечать|пропустить)|если\s+не\s+хочется|только\s+то,\s+чем\s+хочется/i;
+
+/** Текст вопроса без ИИ: вопрос банка + бережная фраза пункта (если её ещё нет в тексте). */
+export function bankText(ask: Ask): string {
+  const q = ask.question.ru.trim();
+  return ask.gentle && !HAS_PERMISSION.test(q) ? `${q} ${ask.gentle}` : q;
+}
+
+/**
+ * Формулировка модели → текст на экран. Кривая (нет вопроса, слишком длинная, несколько вопросов подряд, служебный текст)
+ * — берём вопрос банка. Бережную фразу пункта добавляем, если модель её потеряла.
+ */
+export function questionText(ask: Ask, modelText: string | null | undefined): string | null {
+  const t = (modelText ?? "").replace(/\s+/g, " ").trim();
+  const bad = t.length < 12 || t.length > 260 || !t.includes("?") || (t.match(/\?/g) ?? []).length > 2 || /[{}[\]]|questionId|bridge/.test(t);
+  if (bad) return ask.reword ? null : bankText(ask);
+  return ask.gentle && !HAS_PERMISSION.test(t) ? `${t} ${ask.gentle}` : t;
+}
+
+/** Кандидаты → spine.questions входа next_question. */
+export function nextSpineInput(asks: readonly Ask[], ctx: SpineCtx, block: LifeBlock) {
+  const questions = asks.slice(0, 12).map((a) => {
+    const k = a.item ? itemKnown(a.item, ctx.spine) : { known: [], empty: [] };
+    return {
+      id: a.question.id,
+      item: a.item ? `${a.item.id} · ${a.item.title}`.slice(0, 200) : "вне костяка",
+      level: a.level,
+      ...(k.empty.length ? { empty: k.empty } : {}),
+      ...(k.known.length ? { known: k.known } : {}),
+      ...(a.note ? { note: a.note.slice(0, 400) } : {}),
+    };
+  });
+  const facts = knownFacts(ctx.packs, ctx.spine, block);
+  return { ...(ctx.spine.gender ? { gender: ctx.spine.gender } : {}), questions, ...(facts.length ? { facts } : {}) };
+}
+
+// ---------------- Пробелы (пустые must) ----------------
+
+export interface SpineGap {
+  item: string;
+  block: LifeBlock;
+  title: string;
+  /** нет рассказа — вопрос ещё не задан или отложен; пропущен — рассказчик не захотел; нет имени — рассказ есть, имени нет */
+  reason: "нет рассказа" | "пропущен" | "нет имени";
+}
+
+/**
+ * Пустые must-пункты семьи (§3.4 «Пробелы»): для интервью (must-первыми и отложенные «позже») и для админки.
+ * `blocks` — только эти главы (например, начатые); нет — все.
+ */
+export function spineGaps(input: {
+  packs: readonly string[];
+  spine?: SpineState | null;
+  answered: readonly string[];
+  skipped?: readonly string[];
+  blocks?: readonly LifeBlock[];
+}): SpineGap[] {
+  const spine = input.spine ?? {};
+  const done = new Set(input.answered.map(baseQuestionId));
+  const skipped = new Set((input.skipped ?? []).map(baseQuestionId));
+  const filled = spine.slots ?? {};
+  const out: SpineGap[] = [];
+  for (const item of spineFor(input.packs)) {
+    if (item.level !== "must" || (input.blocks && !input.blocks.includes(item.block))) continue;
+    if (item.when?.gender && spine.gender !== item.when.gender) continue;
+    if (spine.children === "none" && (item.when?.hasChildren || item.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)) || item.id === "L2")) continue;
+    const base = { item: item.id, block: item.block, title: item.title };
+    const told = done.has(item.questions[0]!) || item.slots.some((s) => filled[slotId(item.id, s.key)]);
+    if (!told) {
+      out.push({ ...base, reason: skipped.has(item.questions[0]!) ? "пропущен" : "нет рассказа" });
+      continue;
+    }
+    if (PERSON[item.id] && nameSlotAction({ value: filled[slotId(item.id, "name")]?.value ?? null, clear: true }) === "ask") {
+      out.push({ ...base, reason: "нет имени" });
+    }
+  }
+  return out;
+}
+
+// ---------------- Бесплатная глава ----------------
+
+/** Решение Данила 01.12 (#446, §3.8): бесплатно — вся глава «Корни»; дальше — демо-оплата. */
+export const FREE_BLOCK: LifeBlock = "roots";
+
+/** Все must-пункты бесплатной главы пройдены (ответ, пропуск или «уже рассказано»). */
+export function freeMustDone(bank: QuestionBank, state: SessionState, packs: readonly string[]): boolean {
+  const inBank = bank.inBlock(FREE_BLOCK);
+  const must = spineFor(packs, FREE_BLOCK).filter((i) => i.level === "must");
+  return must.every((i) => {
+    const q = inBank.find((x) => x.id === i.questions[0] || baseQuestionId(x.id) === i.questions[0]);
+    return !q || isClosed(state, q.id);
+  });
+}
+
+export const PAYWALL = {
+  offer: "Глава «Корни» почти готова — это ваш подарок от «Книги семьи». Чтобы записать остальные главы, выберите книгу.",
+  locked: "Глава «Корни» записана — она ваша бесплатно. Чтобы продолжить книгу и записать остальные главы, выберите книгу.",
+} as const;

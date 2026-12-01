@@ -7,6 +7,7 @@
 import { isDefaultPacks, normalizePacks, resolveBank } from "@/content/packs";
 import { BLOCKS, DEFAULT_MINIMUM } from "@/content/questions/blocks";
 import { QUESTIONS } from "@/content/questions/bank";
+import { bankFor } from "@/content/questions/spine";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type SpokenLang } from "@/lib/types";
 
 export interface QuestionBank {
@@ -71,15 +72,22 @@ const packBanks = new Map<string, QuestionBank>();
  * Банк вопросов для пакетов семьи. general + koryo — тот же объект, что getQuestionBank() (банк V0 без изменений).
  * Корейская строка вопроса и раздела — только у семей с koryo: у остальных ko пустой (экран её не показывает).
  * `lang` — язык рассказа; вопросы пока звучат по-русски, kk — с #234 (spoken_kk). Битый пакет — ошибка (ловят тесты).
+ * Без `bookAssembler` — банк v1, как до #446 (снимок bank-v0.snapshot.json).
  */
-export function bankForPacks(packs: readonly string[] | null | undefined, lang: SpokenLang = "ru"): QuestionBank {
-  if (!packs || (isDefaultPacks(packs) && lang !== "kk")) return getQuestionBank();
-  const layers = normalizePacks(packs);
-  const key = `${layers.join("+")}:${lang}`;
+export function bankForPacks(
+  packs: readonly string[] | null | undefined,
+  lang: SpokenLang = "ru",
+  /** #446 (флаг book_assembler): банк v2 — новые вопросы и правки минимума (content/questions/spine.ts, bankFor). */
+  o: { bookAssembler?: boolean } = {},
+): QuestionBank {
+  const v2 = Boolean(o.bookAssembler);
+  if (!v2 && (!packs || (isDefaultPacks(packs) && lang !== "kk"))) return getQuestionBank();
+  const layers = normalizePacks(packs?.length ? packs : DEFAULT_CULTURE_PACKS);
+  const key = `${layers.join("+")}:${lang}${v2 ? ":v2" : ""}`;
   let bank = packBanks.get(key);
   if (!bank) {
     const withKo = layers.includes("koryo");
-    const questions = resolveBank(layers, lang).map((q) => (withKo ? q : { ...q, ko: "" }));
+    const questions = (v2 ? bankFor(layers, lang, { bookAssembler: true }) : resolveBank(layers, lang)).map((q) => (withKo ? q : { ...q, ko: "" }));
     bank = createQuestionBank(questions, withKo ? BLOCKS : BLOCKS.map((b) => ({ ...b, ko: "" })));
     packBanks.set(key, bank);
   }

@@ -79,3 +79,27 @@ describe("админка «Семьи»", () => {
     expect(t).toMatchObject({ families: 3, family: 2, kiosk: 1, withOrder: 1, ordersKzt: 21_800, readyChapters: 1 });
   });
 });
+
+// #446 (флаг book_assembler): «пробелы» — пустые обязательные пункты костяка в карточке семьи
+describe("#446 пробелы костяка в админке", () => {
+  it("семья без костяка (интервью без флага) — gaps = null; с костяком — пустые must начатых глав", async () => {
+    const { familyGaps, gapsLabel } = await import("./families");
+    const r = rows();
+    r.stories = [
+      { id: "q1", family_id: "aaaaaaaa-1", status: "ready", parent_story_id: null, question_id: "roots-01", block: "roots" },
+      { id: "q2", family_id: "aaaaaaaa-1", status: "ready", parent_story_id: null, question_id: "roots-06", block: "roots" },
+      { id: "q3", family_id: "aaaaaaaa-1", status: "ready", parent_story_id: null, question_id: "roots-02", block: "roots" },
+      { id: "q4", family_id: "aaaaaaaa-1", status: "skipped", parent_story_id: null, question_id: "roots-03", block: "roots" },
+    ];
+    r.spines = [
+      { family_id: "aaaaaaaa-1", started_at: OLD, spine: { packs: ["general"], slots: {} } },
+      { family_id: "aaaaaaaa-1", started_at: NEW, spine: { packs: ["general"], slots: { "R3.home_name": { value: "апа", sure: true } } } },
+    ];
+    const list = buildAdminFamilies(r);
+    const kim = list.find((f) => f.id === "aaaaaaaa-1")!;
+    expect(list.find((f) => f.id === "bbbbbbbb-2")!.gaps).toBeNull();
+    expect(kim.gaps!.map((g) => `${g.item}:${g.reason}`)).toEqual(["R3:нет имени", "R4:пропущен", "R5:нет рассказа"]);
+    expect(gapsLabel(kim.gaps!)).toBe("Корни: мама — нет имени; папа — пропущен; бабушки и дедушки — нет рассказа");
+    expect(familyGaps(undefined, [])).toBeNull();
+  });
+});

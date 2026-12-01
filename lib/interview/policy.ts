@@ -3,6 +3,7 @@
 import type { AiOutput } from "@/lib/ai/types";
 import type { InterviewState, LifeBlock, Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
+import type { SpineState } from "./spine";
 
 /** Не больше 3 уточнений на один вопрос. */
 export const MAX_FOLLOWUPS = 3;
@@ -46,6 +47,11 @@ export interface SessionState extends InterviewState {
   asked_followups?: string[];
   /** #140: рассказы, чьё отложенное уточнение (stories.deferred_followup) уже задано в этой сессии */
   deferred_asked?: string[];
+  /**
+   * #446 (флаг book_assembler на старте сессии): интервью по костяку — банк v2, слоты, пол, год рождения, дети, темы
+   * (lib/interview/spine.ts). Нет — сессия идёт как до #446 (банк v1). Пишется при старте и живёт до конца сессии.
+   */
+  spine?: SpineState;
 }
 
 // ---------------- Фазы и порядок разделов (#99) ----------------

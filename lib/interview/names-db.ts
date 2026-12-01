@@ -27,13 +27,15 @@ export async function loadNameHints(
     const [fam, ents] = await Promise.all([
       // "*": culture_packs / labs — колонки миграций #230 / #223; до них просто нет поля
       db.from("families").select("*").eq("id", card.family_id).maybeSingle(),
-      db.from("family_entities").select("name_ru, source, story_ids, updated_at").eq("family_id", card.family_id).limit(300),
+      // #440: "*" — вместе с same_as (колонка древа #235): rankEntities пропускает скрытые записи-псевдонимы прежнего
+      // написания (#412), и старое неверное имя («Зейнеп қызы») не попадает в подсказки и переспрос интервью
+      db.from("family_entities").select("*").eq("family_id", card.family_id).limit(300),
     ]);
     const family = fam.data as (Pick<Family, "id" | "name" | "labs" | "culture_packs"> & { id: string }) | null;
     familyName = family?.name ?? null;
     if (family && packsOn) packs = familyPacks(family, packsOn(family));
     // нет таблицы (миграция ещё не применена) или ошибка — просто без словаря
-    if (!ents.error) entities = rankEntities((ents.data ?? []) as Pick<FamilyEntity, "name_ru" | "source" | "story_ids" | "updated_at">[]).map((e) => e.name_ru);
+    if (!ents.error) entities = rankEntities((ents.data ?? []) as Pick<FamilyEntity, "name_ru" | "source" | "story_ids" | "updated_at" | "same_as">[]).map((e) => e.name_ru);
   }
   const facts = ((stories.data ?? []) as { facts: StoryFact[] | null }[]).flatMap((s) => s.facts ?? []);
   return nameHints({ storytellerName: card?.name, birthPlace: card?.birth_place, familyName, facts, entities }, packs);
