@@ -9,6 +9,26 @@ import { runDigest, type DigestDeps, type DigestResult } from "@/lib/quality/dig
 import { MemoryDigestRepo, SupabaseDigestRepo, type DigestRepo } from "@/lib/quality/digest-repo";
 import type { FindingComponent } from "@/lib/quality/findings";
 import { qualityRepo } from "../../_lib/store";
+import { checkStore } from "../../checks/_lib/store";
+
+async function syncMemoryUnits(repo: MemoryDigestRepo): Promise<void> {
+  const { store, memory } = checkStore();
+  if (!memory) return;
+  const units = [];
+  for (const l of await store.links()) {
+    if (!l.kind) continue;
+    const b = await store.bundle(l);
+    for (const item of b.items)
+      units.push({
+        link: { id: l.id, pair: l.pair, reviewer_label: l.reviewer_label },
+        item: { ...item, focus_terms: item.focus_terms },
+        feedback: b.feedback
+          .filter((f) => f.item_id === item.id)
+          .map((f) => ({ ...f, id: `00000000-0000-4000-8000-${item.id.slice(-8)}${String(f.paragraph + 1).padStart(4, "0")}`, ratings: f.ratings as Record<string, unknown> })),
+      });
+  }
+  repo.units.splice(0, repo.units.length, ...units);
+}
 
 type G = { __digestMemory?: MemoryDigestRepo };
 
@@ -26,25 +46,29 @@ export const QUALITY_PROPOSE_URL = "https://github.com/prokodan/kniga-semyi/acti
 /** Есть ли чем запускать quality-propose с этого окружения */
 export const canDispatch = () => Boolean(process.env.GITHUB_TOKEN);
 
-/** Запуск workflow quality-propose (staging) для пары и, если задан, одного компонента. */
-export async function dispatchPropose(pair: string, component: FindingComponent | "", trigger: "button" | "auto"): Promise<void> {
+/**
+ * Запуск workflow quality-propose (staging) для пары и, если задан, одного компонента. #465: ids — полные uuid принятых
+ * находок (workflow берёт только принятые человеком; префиксы тоже понимает).
+ */
+export async function dispatchPropose(pair: string, component: FindingComponent | "", trigger: "button" | "auto", ids: readonly string[] = []): Promise<void> {
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error("нет GITHUB_TOKEN");
   const gh = createGithub({ repo: process.env.GITHUB_REPO ?? "prokodan/kniga-semyi", token });
-  await gh.dispatch(QUALITY_PROPOSE_WORKFLOW, { action: "propose", target: "staging", pair, component, trigger });
+  await gh.dispatch(QUALITY_PROPOSE_WORKFLOW, { action: "propose", target: "staging", pair, component, trigger, ids: ids.join(",").slice(0, 1000) });
 }
 
-/** Разбор с роутером ИИ сайта; авто-предложение — если есть GITHUB_TOKEN. Флаг выключен — ничего не делаем. */
+/** Разбор с роутером ИИ сайта (#465: без авто-предложения — решает человек). Флаг выключен — ничего не делаем. */
 export async function digestNow(trigger: DigestDeps["trigger"], opts: { linkId?: string; deadline?: number } = {}): Promise<DigestResult | null> {
   if (!flag("quality_loop")) return null;
-  const { repo } = digestRepo();
+  const { repo, memory } = digestRepo();
+  // #465: локально без базы разбор видит ссылки из памяти «Проверок» (иначе «Разобрать сейчас» в dev всегда пусто)
+  if (memory && repo instanceof MemoryDigestRepo) await syncMemoryUnits(repo);
   return runDigest({
     repo,
     ai,
     trigger,
     linkId: opts.linkId,
     deadline: opts.deadline,
-    dispatchPropose: canDispatch() ? (pair, component) => dispatchPropose(pair, component, "auto") : undefined,
     // #364: проверенные карточки банка без открытых находок → архив (только полный разбор, не по одной ссылке)
     bank: qualityRepo().repo,
     log: (l) => console.log(l),

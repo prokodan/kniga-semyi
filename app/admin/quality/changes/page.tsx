@@ -3,12 +3,13 @@
 // GitHub API — только при зелёных ci + e2e + flag-line + eval без 🔴, иначе кнопка неактивна с причиной) и «Отклонить»
 // (причина → комментарий в PR, PR закрывается). Авто-слияния нет — одобряет человек (решение Данила).
 import Link from "next/link";
-import { Badge, Card, Notice, Section, btnCls, btnGhostCls, fmtTime, inputCls } from "@/components/admin/ui";
+import { Badge, Card, Notice, Section, btnCls, fmtTime } from "@/components/admin/ui";
 import { COMPONENT_RU, PROPOSAL_RU, SEVERITY_RU, type QualityProposal } from "@/lib/quality/findings";
 import { REQUIRED_CHECKS, approvalGate, asPairEval, evalVerdict, latestCheck, type CheckState, type PrState } from "@/lib/quality/proposal-eval";
 import { PAIR_RU, QUALITY_PAIRS, isQualityPair, type QualityPair } from "@/lib/quality/types";
 import { approveAction, rejectAction } from "./actions";
 import { EvalTable } from "./_lib/EvalTable";
+import { RejectForm } from "./_lib/RejectForm";
 import { loadProposals, mergeToken, prInfo, reviewsOf, type FindingBrief } from "./_lib/store";
 
 export const dynamic = "force-dynamic";
@@ -91,6 +92,11 @@ function ProposalCard({
                   <span className="text-muted">
                     {SEVERITY_RU[f.severity]} · ×{f.count} ·{" "}
                   </span>
+                  {f.fix?.wrong || f.fix?.right ? (
+                    <span className="mr-1" data-testid="proposal-finding-diff">
+                      <del className="text-danger">{f.fix.wrong || "—"}</del> → <b>{f.fix.right || "—"}</b> ·{" "}
+                    </span>
+                  ) : null}
                   {f.summary}
                 </li>
               ))}
@@ -124,7 +130,7 @@ function ProposalCard({
             <form action={approveAction} className="flex flex-col gap-1">
               <input type="hidden" name="id" value={p.id} />
               <button type="submit" className={btnCls} disabled={!gate.ok} data-testid="approve">
-                Одобрить — слить PR
+                {p.pr_number ? `Одобрить PR #${p.pr_number} — слить в main` : "Одобрить — слить PR"}
               </button>
               {!gate.ok ? (
                 <p className="text-sm text-ink-soft" data-testid="approve-reason">
@@ -134,20 +140,7 @@ function ProposalCard({
                 <p className="text-xs text-muted">Слияние squash в main = сразу в проде. Авто-слияния нет — решаете вы.</p>
               )}
             </form>
-            <form action={rejectAction} className="flex flex-col gap-2">
-              <input type="hidden" name="id" value={p.id} />
-              <label className="flex flex-col gap-1 text-sm">
-                Причина отклонения (уйдёт комментарием в PR и в историю)
-                <textarea name="reason" required minLength={3} maxLength={500} rows={2} className={inputCls} data-testid="reject-reason" />
-              </label>
-              <p className="text-sm text-ink-soft">Отклонить — и что делать с находками:</p>
-              <button type="submit" name="findings" value="dismiss" className={btnGhostCls} data-testid="reject-dismiss">
-                Находки неверные → скрыть
-              </button>
-              <button type="submit" name="findings" value="reopen" className={btnGhostCls} data-testid="reject-reopen">
-                Правка неудачная → вернуть находки в новые
-              </button>
-            </form>
+            <RejectForm id={p.id} pr={p.pr_number} action={rejectAction} />
           </div>
         ) : p.status === "rejected" && p.reject_reason ? (
           <p className="text-sm text-ink-soft">Отклонено: {p.reject_reason}</p>

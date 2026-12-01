@@ -1,5 +1,6 @@
 // #353 (v2 Q2, docs/v2/QUALITY_LOOP.md §3.2, §4): чистая логика /review 2.0 и вкладки «Проверки».
 // Без server-only и без node:* — модуль импортирует и клиентский экран проверяющего (подсветка слов, diff, прогресс).
+import { REQUIRED_CRITERIA, hasMarks, readMarks } from "@/lib/quality/marks";
 import type { BookLang, ReviewAxis, ReviewRatings } from "@/lib/types";
 
 /** text — целые тексты (абзацы, критерии, правка); terms — только выделенные фокус-слова. */
@@ -166,7 +167,8 @@ export function detectFocusTerms(text: string, lang: BookLang, extra: Dict = [])
   };
 
   if (lang === "ko") {
-    const dict = [...KO_TERMS, ...extra].sort((a, b) => b[0].length - a[0].length);
+    // #465: свои слова (словарь семьи, риски) — первыми при равной длине: их подсказка важнее общей
+    const dict = [...extra, ...KO_TERMS].sort((a, b) => b[0].length - a[0].length);
     for (const [term, hint] of dict) {
       // первое свободное вхождение: 아버지 внутри 할아버지 уже занят — ищем дальше
       for (let at = text.indexOf(term); at >= 0; at = text.indexOf(term, at + 1)) {
@@ -342,9 +344,14 @@ export function itemState(
     if (item.termCount > 0 && answered >= item.termCount) return "done";
     return answered > 0 || whole?.comment ? "partial" : "empty";
   }
-  const rated = criteria.filter((c) => typeof whole?.ratings?.[c] === "number").length;
-  if (rated === criteria.length) return "done";
-  const edited = mine.some((f) => f.paragraph >= 0 && ((f.edited_text && norm(f.edited_text) !== norm(item.targets[f.paragraph] ?? "")) || f.comment));
+  // #465 (вариант B): готово — когда стоят обязательные оценки (смысл, естественность, обращение); остальные — по желанию
+  const required = criteria.filter((c) => (REQUIRED_CRITERIA as readonly string[]).includes(c));
+  const need = required.length ? required : criteria;
+  const rated = need.filter((c) => typeof whole?.ratings?.[c] === "number").length;
+  if (rated === need.length) return "done";
+  const edited = mine.some(
+    (f) => f.paragraph >= 0 && ((f.edited_text && norm(f.edited_text) !== norm(item.targets[f.paragraph] ?? "")) || f.comment || hasMarks(readMarks(f.terms, f.paragraph))),
+  );
   return rated > 0 || edited || whole?.comment ? "partial" : "empty";
 }
 

@@ -32,10 +32,12 @@ test("Находки: правка носителя → разбор → нах�
   await page.goto(path);
   await ready(page);
   await page.getByTestId("review2-start").click();
-  await page.getByTestId("para-edit-0").click();
-  const ta = page.getByTestId("para-text");
-  await ta.fill(`${await ta.inputValue()} ${tag}`);
-  await page.getByTestId("para-save").click();
+  // #465: правка слова с причиной
+  await page.getByTestId("para-error-0").click();
+  await page.locator('[data-paragraph="0"] [data-word]').first().click();
+  await page.getByTestId("fix-text").fill(tag);
+  await page.getByTestId("reason-natural").click();
+  await page.getByTestId("fix-add").click();
   await expect(page.getByTestId("review2-status")).toContainText("✓");
   await page.getByTestId("review2-finish").click();
   await expect(page.getByTestId("review2-done")).toBeVisible();
@@ -62,5 +64,15 @@ test("Находки: правка носителя → разбор → нах�
   await expect(page.locator('[data-component="prompt"]').getByTestId("component-counters")).toContainText("новых");
 
   await page.getByTestId("propose-prompt").click();
+  await expect(page.getByRole("alert").or(page.getByRole("status")).filter({ hasText: /quality-propose|строится/ }).first()).toBeVisible();
+
+  // #465: «Что сделать сейчас» — карточка «было / стало» → «Принять» → в «Принято», кнопка «Собрать предложение»
+  await page.goto("/admin/quality");
+  const card = page.locator("[data-finding-card]").filter({ hasText: tag }).first();
+  await expect(card.getByTestId("card-diff")).toContainText(tag);
+  await card.getByTestId("decide-accept").click();
+  await expect(page.getByText(/Принято — войдёт/).first()).toBeVisible();
+  await expect(page.locator('[data-accepted-pair="ru-kk"]')).toContainText(tag);
+  await page.getByTestId("propose-ru-kk").click();
   await expect(page.getByRole("alert").or(page.getByRole("status")).filter({ hasText: /quality-propose|строится/ }).first()).toBeVisible();
 });

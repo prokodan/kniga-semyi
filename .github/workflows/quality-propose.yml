@@ -7,8 +7,9 @@ name: quality-propose
 #                     маршруты моделей и то, что словами не правится, — issues. quality_proposals: draft → eval.
 #   action digest   — разбор новых отзывов (то же, что pg_cron раз в час), без лимита функции 60 с.
 #   action selftest — вымышленная ссылка с 3 правками носителя → разбор → находки → propose (PR «[самопроверка Q3]»).
-# Запуск: кнопка «Предложить правку» во вкладке «Находки» (/admin/quality/findings, staging), сам — после разбора при ≥ 3
-# новых находках одного компонента, или «Run workflow». Сам ничего не сливает: слияние — «Одобрить» (Q4 #355) или человек.
+# Запуск: «Собрать предложение» на экране «Сейчас» (/admin/quality, staging) или «Предложить правку» во вкладке «Находки»,
+# или «Run workflow». #465: автопорога «≥ 3» нет — в PR идут только находки, ПРИНЯТЫЕ человеком («Принять»).
+# Сам ничего не сливает: слияние — «Одобрить» (Q4 #355) или человек.
 # Токен PR: секрет QUALITY_BOT_TOKEN (PAT / токен приложения: contents + pull requests + issues: write) — тогда на PR
 # пойдут ci / e2e / flag-line / eval; без него — GITHUB_TOKEN: PR откроется, но проверки GitHub сам не запустит.
 # Ключи ИИ (digest / selftest): STAGING_OPENAI_API_KEY / STAGING_GEMINI_API_KEY, нет — общие (как quality-run).
@@ -34,7 +35,7 @@ on:
         description: "Только этот компонент (prompt, glossary, check_rule, names, model_route); пусто — все новые находки пары"
         default: ""
       ids:
-        description: "Только эти находки (начало uuid через запятую)"
+        description: "Только эти находки (полный uuid или начало ≥ 8 символов, через запятую; берутся только принятые)"
         default: ""
       trigger:
         description: "Кто запустил (button | auto | manual) — пишется в quality_proposals"

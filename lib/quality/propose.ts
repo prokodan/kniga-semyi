@@ -7,7 +7,7 @@
 // проверяет и этот модуль, и scripts/quality-propose.ts по `git status` перед коммитом.
 // Чистые функции — без git, сети и базы (тест lib/quality/propose.test.ts).
 import { goldenKey, mergeGolden, parseGolden, renderGolden, type GoldenEntry } from "@/eval/reviews/format";
-import { COMPONENT_RU, SEVERITY_RU, type FindingComponent, type FindingFix, type QualityFinding } from "./findings";
+import { COMPONENT_RU, SEVERITY_RU, decisionOf, isFindingComponent, type FindingComponent, type FindingFix, type QualityFinding } from "./findings";
 
 // ---------------- разрешённые файлы ----------------
 
@@ -53,6 +53,40 @@ export function changedPaths(z: string): string[] {
     if (/[RC]/.test(xy) && parts[i + 1]) out.push(parts[++i]!);
   }
   return out;
+}
+
+// ---------------- #465: какие находки идут в предложение ----------------
+
+/** Начало uuid (≥ 8 символов) или полный uuid, без учёта регистра. */
+export const ID_PREFIX_RE = /^[0-9a-f-]{8,36}$/i;
+
+/**
+ * Находки для PR: только новые, не в другом предложении, ПРИНЯТЫЕ человеком («Принять» в «Что сделать сейчас»).
+ * ids — полные uuid или их начало (раньше префиксы уходили в `in("id", …)` и база падала: invalid input syntax for type uuid).
+ * selftest (вымышленная ссылка самопроверки) — без решения человека, но без глоссария и реалий: их меняет только человек.
+ */
+export function selectForProposal(
+  all: readonly QualityFinding[],
+  opts: { ids?: readonly string[]; component?: string; selftest?: boolean } = {},
+): { findings: QualityFinding[]; notes: string[] } {
+  const notes: string[] = [];
+  const prefixes = (opts.ids ?? []).map((x) => x.trim().toLowerCase()).filter((x) => ID_PREFIX_RE.test(x));
+  let fs = all.filter((f) => f.status === "new" && !f.proposal_id);
+  if (prefixes.length) {
+    fs = fs.filter((f) => prefixes.some((p) => f.id.toLowerCase().startsWith(p)));
+    const missed = prefixes.filter((p) => !all.some((f) => f.id.toLowerCase().startsWith(p)));
+    if (missed.length) notes.push(`не нашли находки: ${missed.join(", ")}`);
+  }
+  if (opts.component && isFindingComponent(opts.component)) fs = fs.filter((f) => f.component === opts.component);
+  if (opts.selftest) {
+    const human = fs.filter((f) => f.component === "glossary");
+    if (human.length) notes.push(`глоссарий и реалии — только решением человека: пропущено ${human.length}`);
+    return { findings: fs.filter((f) => f.component !== "glossary"), notes };
+  }
+  const accepted = fs.filter((f) => decisionOf(f)?.verdict === "accepted");
+  const waiting = fs.length - accepted.length;
+  if (waiting) notes.push(`без решения «Принять» (ждут в «Что сделать сейчас»): ${waiting}`);
+  return { findings: accepted, notes };
 }
 
 // ---------------- куда что ----------------
@@ -114,14 +148,22 @@ export function addPromptRules(md: string, rules: readonly string[]): { text: st
 
 const KINSHIP_RU = /(мам|пап|мат|отец|отц|бабуш|дед|брат|сестр|тёт|тет|дяд|внук|внуч|невест|сноха|зять|жена|муж|сын|доч|апа|свекр|тест|золов)/;
 
+const SOVIET_RU = /(колхоз|совхоз|трударм|трудов\S* арм|фронт|войн|ссср|ссср|депорт|целин|похоронк|бригад|пионер|комсомол|парт)/;
+
+/** Значение слова для глоссария: русское слово оригинала (как в KZ_GLOSSARY: «трудармия»). Нет его — правильный вариант. */
+export function glossaryMeaning(fix: Pick<FindingFix, "src" | "right">): string {
+  return oneLine(fix.src, 80) || oneLine(fix.right, 80);
+}
+
 /** Термин в KZ_GLOSSARY (перед маркером). Уже есть такое казахское слово — не добавляем (только строка промпта). */
 export function addKzTerm(ts: string, f: Pick<QualityFinding, "id" | "fix" | "summary">): { text: string; added: boolean } {
   const kk = oneLine(f.fix.right, 80);
   const ru = lc(oneLine(f.fix.src, 80));
   if (!kk || !ru || !ts.includes(KZ_GLOSSARY_MARKER)) return { text: ts, added: false };
   if (ts.includes(`kk: ${JSON.stringify(kk)}`)) return { text: ts, added: false };
-  const section = KINSHIP_RU.test(ru) ? "kinship" : "life";
-  const meaning = oneLine(f.summary, 160);
+  const section = KINSHIP_RU.test(ru) ? "kinship" : SOVIET_RU.test(ru) ? "soviet" : "life";
+  // #465 (#424): meaning — значение СЛОВА (русское слово из оригинала), а не текст находки
+  const meaning = glossaryMeaning(f.fix);
   const line = `  { kk: ${JSON.stringify(kk)}, ru: [${JSON.stringify(ru)}], meaning: ${JSON.stringify(meaning)}, section: "${section}", unsure: true }, // отзыв носителя, находка ${f.id.slice(0, 8)}`;
   return { text: ts.replace(KZ_GLOSSARY_MARKER, `${line}\n${KZ_GLOSSARY_MARKER}`), added: true };
 }
