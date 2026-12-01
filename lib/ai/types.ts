@@ -91,6 +91,14 @@ export const inputSchemas = {
       .array(z.object({ kind: z.enum(["person", "place", "word"]), name: z.string().max(80), about: z.string().max(120).optional() }))
       .max(80)
       .optional(),
+    /**
+     * #426 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ». Задано — transcript только
+     * основной ответ, промпт prompts/edit.v2.md. Не задано — вход, промпт prompts/edit.md и ключ ai_cache как до #426.
+     */
+    followups: z
+      .array(z.object({ followupQuestion: z.string().max(400), answer: z.string().min(1) }))
+      .max(12)
+      .optional(),
   }),
   translate: z.object({
     /**
@@ -168,7 +176,24 @@ export const inputSchemas = {
       /** Манера речи рассказчика (из персонажа) — эталон «голоса» */
       manner: z.string(),
       /** Главы для оценки голоса; пусто — только при `golden` (#256) */
-      chapters: z.array(z.object({ id: z.string(), transcript: z.string().min(1), text_ru: z.string().min(1) })).max(20),
+      chapters: z
+        .array(
+          z.object({
+            id: z.string(),
+            transcript: z.string().min(1),
+            text_ru: z.string().min(1),
+            /**
+             * #426: вопросы интервью — те же пары «вопрос → ответ», что у edit v2 (основной вопрос и уточнения). Есть —
+             * судья не считает связку из слов вопроса выдумкой. Нет — вход судьи как до #426.
+             */
+            questionText: z.string().max(400).optional(),
+            followups: z
+              .array(z.object({ followupQuestion: z.string().max(400), answer: z.string().min(1) }))
+              .max(12)
+              .optional(),
+          }),
+        )
+        .max(20),
       /**
        * #256: сверка с золотым набором носителей — какой перевод ближе по смыслу к правке носителя (промпт
        * eval/judge.golden.md). x / y — два перевода абзаца в случайном порядке (один — тот, что правил носитель,

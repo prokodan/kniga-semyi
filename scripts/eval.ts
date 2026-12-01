@@ -6,6 +6,8 @@
 // Реальный режим: GEMINI_API_KEY в .env.local и AI_MODE=gemini|auto. Лимит — --max-calls запросов на прогон
 // (по умолчанию 24) и --total-max на весь запуск (по умолчанию 150): квота Gemini ~500/сутки общая с продом.
 import { asrCasesLine } from "@/eval/asr-cases";
+import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-v2-cases";
+import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -17,7 +19,7 @@ import { reviewSetItems, type ReviewSetFile } from "@/eval/reviews/format";
 import { goldenCheckDetailed } from "@/eval/reviews/golden-check";
 import { EvalStore } from "@/eval/store";
 import { chooseBackMode, koryoGlossary } from "@/eval/kr-check";
-import { evaluateRun, instrument, QUALITY_CALLS, renderEvalReport, renderPrComment, summarize, type EvalSummary, type RunMetrics } from "@/eval/quality";
+import { COMMENT_MARKER, evaluateRun, instrument, QUALITY_CALLS, renderEvalReport, renderPrComment, summarize, type EvalSummary, type RunMetrics } from "@/eval/quality";
 import { promptPath } from "@/lib/ai/prompts";
 import { createRouter } from "@/lib/ai/router";
 import { AI_STEPS } from "@/lib/ai/types";
@@ -45,6 +47,7 @@ function usage(msg?: string): never {
       "                               [--review-set eval/reviews/sets/<имя>.json] [--review-pair ru-ko|ru-kk]   # #232 / #257: главы → набор для носителей",
       "                               [--fewer-calls]   # #275: интервью в режиме «меньше вызовов» (#105 п. 1–2, флаг lang_kk)",
       "                               [--golden-pair ru-kk] [--golden-json golden.json]   # #355: золотой набор одной пары + вердикты в JSON",
+      "                               [--edit-v2]   # #426: + прогон с флагом book_assembler (edit v2) и кейсы Сәуле #408",
       `Персонажи: ${listPersonas().join(", ")}`,
       `Профили: default (у каждого персонажа свои), all (все по очереди, только mock), ${BEHAVIORS.join(", ")}`,
     ].join("\n"),
@@ -57,6 +60,23 @@ function intOpt(v: string | undefined, name: string, min: number): number | unde
   const n = Number(v);
   if (!Number.isInteger(n) || n < min) usage(`--${name} должно быть целым ≥ ${min}`);
   return n;
+}
+
+/**
+ * #426: блок «edit v2 (флаг book_assembler): выкл → вкл» — по --edit-v2 или сам, когда PR меняет edit (prompts/edit*.md,
+ * lib/pipeline/edit-v2.ts, steps/edit.ts). Только в прогоне «после» (--comment) и если есть prompts/edit.v2.md.
+ */
+function editV2Wanted(explicit: boolean): boolean {
+  if (!existsSync(promptPath("edit", process.cwd(), "v2")) || !promptPath("edit", process.cwd(), "v2").endsWith("edit.v2.md")) return false;
+  if (explicit) return true;
+  const base = process.env.BASE_REF?.trim();
+  if (!base) return false;
+  try {
+    const files = execFileSync("git", ["diff", "--name-only", `origin/${base}...HEAD`], { encoding: "utf8" });
+    return /^(prompts\/edit[^/]*\.md|lib\/pipeline\/edit-v2\.ts|lib\/pipeline\/steps\/edit\.ts|eval\/edit-v2-cases\.ts)$/m.test(files);
+  } catch {
+    return false;
+  }
 }
 
 function promptVersions(): Record<string, string> {
@@ -91,6 +111,8 @@ async function main() {
       // #355: PR quality/<пара>-… — золотой набор только своей пары; --golden-json — вердикты по абзацам (quality_proposals)
       "golden-pair": { type: "string" },
       "golden-json": { type: "string" },
+      // #426: персонажи ещё раз с флагом book_assembler (edit v2) + кейсы Сәуле #408 — блок «выкл → вкл» в комментарии
+      "edit-v2": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -142,37 +164,49 @@ async function main() {
   // Правила корейского без ИИ (#103): скобки, глоссарий (content/packs/koryo/glossary.ts, #381), стиль.
   const glossary = koryoGlossary();
 
-  const runs: RunMetrics[] = [];
   const reviewItems: ReviewSetFile["items"] = [];
   // #257: версия промпта перевода в наборе носителей — ru → ko (translate) и ru → kk (translate.kk)
   const kkPrompt = promptPath("translate", process.cwd(), "kk");
   const versions = { ...promptVersions(), ...(existsSync(kkPrompt) ? { "translate.kk": sha256(readFileSync(kkPrompt, "utf8")).slice(0, 12) } : {}) };
-  for (const key of personas) {
-    const persona = loadPersona(key);
-    for (const bk of behaviorKeys) {
-      const behavior = resolveBehavior(persona, bk);
-      const t0 = performance.now();
-      const sim = await runSimulation({
-        persona,
-        behavior,
-        maxQuestions,
-        maxCalls: maxCalls === undefined ? undefined : maxCalls - QUALITY_CALLS,
-        ai: inst.ai,
-        mode,
-        fewerCalls,
-      });
-      for (const item of reviewSetItems(persona.key, sim.chapters, reviewPair, versions)) reviewItems.push(item);
-      const m = await evaluateRun({ sim, ai: inst.ai, models: inst.models, mock: !real, wallMs: 0, glossary, backAi });
-      m.wallMs = performance.now() - t0;
-      runs.push(m);
-      console.log(
-        `${key}${behavior ? ` [${behavior}]` : ""}: голос ${m.voiceAvg?.toFixed(2) ?? "—"}, факты ✅${m.facts.found} ⚠️${m.facts.distorted} ❌${m.facts.lost}, ` +
-          `уточнений/вопрос ${m.followupsAvg.toFixed(2)}, KR смысл ${m.meaningAvg?.toFixed(1) ?? "—"} флажков ${m.krMajor}/${m.krMinor}, ИИ ${m.aiCalls}`,
-      );
-      if (m.kk) console.log(`  казахский ${m.kk.direction}: глав ${m.kk.chapters}, флажков ${m.kk.major}/${m.kk.minor}${m.kk.backFacts ? `, факты после обратного перевода ✅${m.kk.backFacts.found} ⚠️${m.kk.backFacts.distorted} ❌${m.kk.backFacts.lost}` : ""}`);
-      for (const e of m.errors) console.log(`  ⚠️ ${e.slice(0, 400)}`);
+  // #426: с флагом — те же персонажи, edit v2 (интервью — из кэша); без флага — как в проде
+  const runAll = async (bookAssembler: boolean): Promise<RunMetrics[]> => {
+    const runs: RunMetrics[] = [];
+    for (const key of personas) {
+      const persona = loadPersona(key);
+      for (const bk of behaviorKeys) {
+        const behavior = resolveBehavior(persona, bk);
+        const t0 = performance.now();
+        const sim = await runSimulation({
+          persona,
+          behavior,
+          maxQuestions,
+          maxCalls: maxCalls === undefined ? undefined : maxCalls - QUALITY_CALLS,
+          ai: inst.ai,
+          mode,
+          fewerCalls,
+          bookAssembler,
+        });
+        if (!bookAssembler) for (const item of reviewSetItems(persona.key, sim.chapters, reviewPair, versions)) reviewItems.push(item);
+        // #426: главы с флагом — в лог (вымышленные персонажи): было (ответы) / стало (текст), чтобы читать голос глазами
+        if (bookAssembler) {
+          for (const c of sim.chapters.filter((x) => x.text_ru)) {
+            console.log(`::group::[book_assembler] ${key} · ${c.title ?? ""}\n— ответы:\n${c.transcript}\n— текст:\n${c.text_ru}\n::endgroup::`);
+          }
+        }
+        const m = await evaluateRun({ sim, ai: inst.ai, models: inst.models, mock: !real, wallMs: 0, glossary, backAi });
+        m.wallMs = performance.now() - t0;
+        runs.push(m);
+        console.log(
+          `${bookAssembler ? "[book_assembler] " : ""}${key}${behavior ? ` [${behavior}]` : ""}: голос ${m.voiceAvg?.toFixed(2) ?? "—"}, факты ✅${m.facts.found} ⚠️${m.facts.distorted} ❌${m.facts.lost}, ` +
+            `уточнений/вопрос ${m.followupsAvg.toFixed(2)}, KR смысл ${m.meaningAvg?.toFixed(1) ?? "—"} флажков ${m.krMajor}/${m.krMinor}, ИИ ${m.aiCalls}`,
+        );
+        if (m.kk) console.log(`  казахский ${m.kk.direction}: глав ${m.kk.chapters}, флажков ${m.kk.major}/${m.kk.minor}${m.kk.backFacts ? `, факты после обратного перевода ✅${m.kk.backFacts.found} ⚠️${m.kk.backFacts.distorted} ❌${m.kk.backFacts.lost}` : ""}`);
+        for (const e of m.errors) console.log(`  ⚠️ ${e.slice(0, 400)}`);
+      }
     }
-  }
+    return runs;
+  };
+  const runs = await runAll(false);
 
   const summary = summarize(runs, {
     mode,
@@ -202,6 +236,32 @@ async function main() {
     const asr = asrCasesLine();
     appendFileSync(values.comment, `\n${asr}\n`, "utf8");
     console.log(asr);
+    // #426: флаг book_assembler (edit v2) — те же персонажи «выкл → вкл» и кейсы Сәуле #408
+    if (editV2Wanted(values["edit-v2"])) {
+      const block: string[] = ["", "---", "", "### 🧪 Флаг book_assembler: edit v2 (#426) — выкл → вкл", ""];
+      if (real && runsCount * 2 * maxCalls! > totalMax) {
+        block.push(`⚠️ Прогон с флагом пропущен: ${runsCount} × 2 × ${maxCalls} > --total-max ${totalMax}.`);
+      } else {
+        const runsV2 = await runAll(true);
+        const v2 = summarize(runsV2, { mode, label: "book_assembler", commit: process.env.GITHUB_SHA, steps: inst.steps(), promptVersions: promptVersions() });
+        const label = { ...summary, label: "флаг выкл" };
+        const table = renderPrComment({ ...v2, label: "флаг вкл" }, label, {})
+          .replace(COMMENT_MARKER, "")
+          .replace(/^### 📊 Оценка качества промптов.*$/m, "Персонажи: «до» — флаг выключен (как прод), «после» — с флагом, тот же коммит.");
+        block.push(table.trim());
+        if (json) writeFileSync(json.replace(/\.json$/, "") + ".book_assembler.json", JSON.stringify(v2, null, 2), "utf8");
+        // главы и комментарии судьи с флагом — в отчёт (summary и лог «report.md»): артефакты агенту недоступны
+        appendFileSync(out, `\n\n<details><summary>🧪 Флаг book_assembler: полный отчёт</summary>\n\n${renderEvalReport({ ...v2, label: "флаг вкл" }, { ...summary, label: "флаг выкл" })}\n</details>\n`, "utf8");
+        const t = v2.totals;
+        console.log(`[book_assembler] голос ${t.voiceAvg?.toFixed(2) ?? "—"}, искажено ${t.distorted}, потеряно при сборке ${t.lostInEditing}`);
+      }
+      const cases = await runEditCases(inst.ai, { real });
+      const casesBlock = renderEditCases(cases);
+      block.push("", casesBlock);
+      appendFileSync(values.comment, `${block.join("\n")}\n`, "utf8");
+      appendFileSync(out, `\n${block.join("\n")}\n\n<details><summary>Кейсы Сәуле: тексты</summary>\n\n${renderEditCasesFull(cases)}\n</details>\n`, "utf8");
+      console.log(casesBlock);
+    }
     for (const l of golden) console.log(l);
     if (values["golden-json"]) {
       mkdirSync(path.dirname(values["golden-json"]), { recursive: true });

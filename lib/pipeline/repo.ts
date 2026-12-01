@@ -51,6 +51,8 @@ export interface PipelineRepo {
    * null / нет реализации — как до #418.
    */
   mixedPacks?(story: Story): Promise<string[] | null>;
+  /** #426: включён ли семье флаг book_assembler (edit с парами «уточнение → ответ»). false / нет реализации — как до #426. */
+  bookAssembler?(story: Story): Promise<boolean>;
   /** #98: записи-уточнения этой истории (parent_story_id = id). Нет реализации — только то, что приклеило интервью. */
   children?(story: Story): Promise<Pick<Story, "id" | "transcript" | "status" | "created_at">[]>;
   /** #98: более ранние основные истории того же рассказчика (не пропущенные) — чтобы не повторять рассказ в двух главах. */
@@ -258,6 +260,11 @@ export class MemoryPipelineRepo implements PipelineRepo {
   async mixedPacks(story: Story) {
     return this.mixedOn ? (this.packs.get(story.family_id) ?? ["general", "koryo"]) : null;
   }
+  /** #426: флаг book_assembler в памяти выключен — тесты включают сами (edit v2 только по явному включению). */
+  bookAssemblerOn = false;
+  async bookAssembler() {
+    return this.bookAssemblerOn;
+  }
   /** #233: пакеты семей (тесты кладут сами); нет — null (банк V0). */
   packs = new Map<string, string[] | null>();
   async culturePacks(story: Story) {
@@ -295,7 +302,16 @@ export class SupabasePipelineRepo implements PipelineRepo {
     private spokenKk: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
     /** #418: включён ли флаг spoken_mixed семье. Нет — выключен (расшифровка и глава как раньше). */
     private mixed: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
+    /** #426: включён ли флаг book_assembler семье. Нет — выключен (edit как раньше). */
+    private assembler: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
   ) {}
+
+  async bookAssembler(story: Story) {
+    // "*": labs — колонка миграции #223; ошибка / нет семьи — выключен (как до #426)
+    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
+    if (error || !data) return false;
+    return this.assembler(data as Pick<Family, "id" | "labs">);
+  }
 
   async mixedPacks(story: Story) {
     // "*": culture_packs / labs — колонки миграций #230 / #223; ошибка / нет семьи / флаг выключен — как до #418
