@@ -209,8 +209,32 @@ export interface BookChapter {
   status: BookChapterStatus;
   error: string | null;
   attempts: number;
+  /**
+   * Волна 3a (§3.7): связка с предыдущей главой — 1–2 фразы от первого лица перед текстом главы (у перевода — её перевод).
+   * null / нет колонки (до миграции 20261201233000) — связки нет, глава показывается без неё.
+   */
+  link?: string | null;
+  /** Из чего сделана связка (хэш предыдущей главы + этой + версия правил); у перевода — хэш русской связки */
+  link_hash?: string | null;
+  /** Проверка главы человеком в /admin/chapters; null — решения нет, показ по статусу */
+  review?: ChapterReview | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
+}
+
+/**
+ * Волна 3a: решение человека о показе главы (/admin/chapters). stories — готовую главу показывать рассказами;
+ * chapter — отклонённую (только по связности или голосу) всё равно показать главой. Действует, пока глава не пересобрана
+ * (hash = source_hash сборки, о которой решение).
+ */
+export interface ChapterReview {
+  show: "stories" | "chapter";
+  /** Кто решил (имя из формы админки) */
+  by: string;
+  at: IsoDateTime;
+  hash: string;
+  /** Статус главы в момент решения */
+  was?: string;
 }
 
 export interface Book {

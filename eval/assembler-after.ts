@@ -15,7 +15,12 @@
 import { AiUnavailableError } from "@/lib/ai/types";
 import { assembleWithRetry, judgeChapter, readerText } from "@/lib/book/assemble/chapter";
 import { COHERENCE_MIN, VOICE_MIN, namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
-import { chapterGaps, chapterTitle, orderStories, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
+import { chapterGaps, chapterTitle, orderStories, thinChapter, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
+import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
+import { bookLevel } from "@/lib/book/level";
+import { conflictText } from "@/lib/book/level/conflicts";
+import { narratorWords } from "@/lib/book/level/link";
+import { makeLink } from "@/lib/book/level/link-run";
 import { narratorGender } from "@/lib/book/narrator";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type FamilyEntity, type LifeBlock } from "@/lib/types";
 import {
@@ -32,7 +37,7 @@ import {
   type AsmSummary,
   type CoherenceScore,
 } from "./assembler";
-import { runAssemblerCases, type CaseResult } from "./assembler-cases";
+import { runAssemblerCases, runTailCases, type CaseResult } from "./assembler-cases";
 import { SimBudgetError, withBudget } from "./sim/budget";
 import { checkFacts, tally, type FactCheck } from "./sim/facts";
 
@@ -81,6 +86,24 @@ export interface AfterRun {
   texts: { block: LifeBlock; status: AfterChapter["status"]; subtitle: string; epigraph: string; text: string }[];
   /** #483: кейсы главы (eval/assembler-cases.ts) — на собранном тексте, даже если глава потом отклонена */
   cases: CaseResult[];
+  /** Волна 3a: уровень книги — связки между главами, противоречия, вставки (нет — прогон без уровня книги) */
+  level?: AfterLevel;
+}
+
+/** Волна 3a (§3.7–3.8): что получилось на уровне книги у одной личности. */
+export interface AfterLevel {
+  /** Связки между соседними собранными главами: текст или почему её нет (проверки кодом) */
+  links: { block: LifeBlock; previous: LifeBlock; link: string | null; reasons: string[]; attempts: number }[];
+  /** «Проверьте: …» — противоречия между главами по facts */
+  conflicts: string[];
+  /** «Слова нашей семьи»: слово — значение (словарь семьи, глоссарий пакета) */
+  words: { word: string; meaning: string }[];
+  /** Слова семьи без значения — во вставку не идут */
+  missingWords: string[];
+  /** «Наказ внукам» — дословные фразы */
+  behest: string[];
+  /** #530: главы, которые не собирались вовсе (рассказчик отвечает одним-двумя словами) */
+  thin: LifeBlock[];
 }
 
 /** #498: тот же прогон с другой моделью сборки (истории и оценщик — те же). */
@@ -132,6 +155,10 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   const budget = withBudget(o.ai, o.maxCalls);
   // #498: сборка — своим роутером (своя модель); ≤ 2 захода на главу
   const asm = o.assembleAi ? withBudget(o.assembleAi, LIFE_BLOCKS.length * 2 + 2) : budget;
+  // волна 3a: связки между главами — тем же роутером сборки, своим лимитом (≤ 2 захода на связку)
+  const linker = withBudget(o.assembleAi ?? o.ai, LIFE_BLOCKS.length * 2);
+  const assembledChapters: { block: LifeBlock; src: ChapterSource; composed: Composed }[] = [];
+  const thin: LifeBlock[] = [];
   const judge = withBudget(o.judgeAi ?? o.ai, LIFE_BLOCKS.length * 2);
   const errors: string[] = [];
   const scripted = o.persona.script.length > 0;
@@ -155,12 +182,20 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     let checks: ChapterChecks | null = null;
     let attempts = 0;
     const reasons: string[] = [];
+    // #530: рассказчик отвечает одним-двумя словами — главу не собираем (как в продукте): сразу карточки, без модели
+    const thinReason = thinChapter(src);
+    if (thinReason) {
+      thin.push(block);
+      reasons.push(`thin: ${thinReason}`);
+    }
     try {
-      const a = await assembleWithRetry(asm.ai, src);
-      composed = a.composed;
-      checks = a.checks;
-      attempts = a.attempts;
-      if (!checks.ok) reasons.push(...checks.issues.filter((i) => i.severity === "fail").map((i) => `${i.check}: ${i.detail}`));
+      if (!thinReason) {
+        const a = await assembleWithRetry(asm.ai, src);
+        composed = a.composed;
+        checks = a.checks;
+        attempts = a.attempts;
+        if (!checks.ok) reasons.push(...checks.issues.filter((i) => i.severity === "fail").map((i) => `${i.check}: ${i.detail}`));
+      }
     } catch (e) {
       if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
       errors.push(`сборка «${chapterTitle(block)}»: ${e.message}`);
@@ -219,7 +254,61 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       lost: checks?.scores.facts.lost ?? [],
     });
     texts.push({ block, status: ok ? "assembled" : "rejected", subtitle: ok ? composed!.subtitle : "", epigraph: ok ? composed!.epigraph : "", text: shown.text });
-    cases.push(...runAssemblerCases(o.persona.key, block, composed ? { text: readerText(composed), answers } : null));
+    if (ok && composed) assembledChapters.push({ block, src, composed });
+    const caseChapter = composed ? { text: readerText(composed), answers, epigraph: composed.epigraph, subtitle: composed.subtitle } : null;
+    cases.push(...runAssemblerCases(o.persona.key, block, caseChapter), ...runTailCases(o.persona.key, block, caseChapter));
+  }
+
+  // волна 3a: уровень книги — связки между соседними собранными главами (перед главой — тоже собранная глава), сверка
+  // противоречий по facts и вставки. В оценку «Связности» связки не входят: оценщик видит ту же главу, что и раньше.
+  let level: AfterLevel | undefined;
+  if (o.links !== false) {
+    const links: AfterLevel["links"] = [];
+    const present = chapters.map((c) => c.block);
+    for (const cur of assembledChapters) {
+      if (cur.block === "legacy") continue;
+      const before = present[present.indexOf(cur.block) - 1];
+      const prev = before ? assembledChapters.find((x) => x.block === before) : undefined;
+      if (!prev) continue;
+      try {
+        const made = await makeLink(
+          linker.ai,
+          { src: cur.src, chapterText: cur.composed.text, previousBlock: prev.block, previousText: prev.composed.text },
+          {
+            sources: [narratorWords(cur.src), narratorWords(prev.src), prev.composed.text, cur.composed.text].join("\n\n"),
+            chapterText: cur.composed.text,
+            titles: [chapterTitle(cur.block), chapterTitle(prev.block)],
+            gender: cur.src.gender,
+          },
+        );
+        links.push({ block: cur.block, previous: prev.block, link: made.link, reasons: made.reasons, attempts: made.attempts });
+      } catch (e) {
+        if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
+        errors.push(`связка «${chapterTitle(cur.block)}»: ${e.message}`);
+      }
+    }
+    const ready = new Map<LifeBlock, ReadyChapter>(
+      assembledChapters.map((c) => [
+        c.block,
+        { block: c.block, storytellerId: o.persona.key, storyOrder: c.composed.storyOrder, texts: { ru: { lang: "ru" as const, title: c.composed.subtitle || null, epigraph: c.composed.epigraph || null, pieces: chapterPieces({ text: c.composed.text, captions: c.composed.captions }) } } },
+      ]),
+    );
+    const lvl = bookLevel({
+      stories: stories
+        .filter((s) => s.text_ru)
+        .map((s, i) => ({ id: s.id, block: s.block, title: s.title ?? null, quote: s.quote ?? null, text_ru: s.text_ru!, facts: s.facts ?? [], status: "ready" as const, parent_story_id: null, created_at: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString() })),
+      chapters: ready,
+      packs: o.persona.packs ?? DEFAULT_CULTURE_PACKS,
+      entities: entities.map((e) => ({ kind: e.kind, name_ru: e.name_ru, description: e.kind === "word" ? e.description : null })),
+    });
+    level = {
+      links,
+      conflicts: lvl.conflicts.map(conflictText),
+      words: lvl.words.words.map((w) => ({ word: w.word, meaning: w.meaning })),
+      missingWords: lvl.words.missing,
+      behest: lvl.behest.map((p) => p.text),
+      thin,
+    };
   }
 
   const judged = chapters.filter((c) => c.coherence);
@@ -247,10 +336,11 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     lostInAssembly,
     assembled: chapters.filter((c) => c.status === "assembled").length,
     rejected: chapters.filter((c) => c.status === "rejected").length,
-    aiCalls: budget.used() + (asm === budget ? 0 : asm.used()) + judge.used(),
+    aiCalls: budget.used() + (asm === budget ? 0 : asm.used()) + judge.used() + linker.used(),
     errors,
     texts,
     cases,
+    ...(level ? { level } : {}),
   };
 }
 
@@ -270,7 +360,8 @@ export async function runAssemblerCompared(o: AsmOptions, variants: AssembleVari
   const [main, ...rest] = variants;
   const after = await runAssemblerAfter(main ? { ...o, assembleAi: main.ai } : o);
   const others: AfterVariant[] = [];
-  for (const v of rest) others.push({ key: v.key, label: v.label, run: await runAssemblerAfter({ ...o, assembleAi: v.ai }) });
+  // уровень книги (связки) — только у основной модели сборки
+  for (const v of rest) others.push({ key: v.key, label: v.label, run: await runAssemblerAfter({ ...o, assembleAi: v.ai, links: false }) });
   return { ...before, after, ...(main ? { afterLabel: main.label } : {}), ...(others.length ? { variants: others } : {}) };
 }
 
@@ -412,8 +503,67 @@ export function gates(runs: AsmRunCompared[]): Gate[] {
   ];
 }
 
+/**
+ * Ворота волны 3a (уровень книги; задание Данила 01.12): связность с флагом НЕ ХУЖЕ, чем без флага, на том же оценщике
+ * (в пределах шума ±0,25); «Голос» с флагом ≥ порога; «потеряно при сборке» = 0; «Перечень имён» не хуже, чем без флага.
+ * Ворота включения флага семьям (gates, §4) остаются своей строкой — они строже («выше, чем без»).
+ */
+export function levelGates(runs: AsmRunCompared[]): Gate[] {
+  const both = runs.filter((r) => r.after && r.coherence !== null && r.after.coherence !== null);
+  const cb = mean(both.map((r) => r.coherence!));
+  const ca = mean(both.map((r) => r.after!.coherence!));
+  const withAfter = runs.filter((r) => r.after);
+  const voiced = withAfter.filter((r) => r.after!.voice);
+  const vs = voiced.reduce((n, r) => n + r.after!.voice!.sentences, 0);
+  const vv = voiced.reduce((n, r) => n + r.after!.voice!.verbatim, 0);
+  const voice = vs ? vv / vs : null;
+  const nb = withAfter.reduce((a, r) => ({ f: a.f + r.names.flagged, p: a.p + r.names.paragraphs }), { f: 0, p: 0 });
+  const na = withAfter.reduce((a, r) => ({ f: a.f + r.after!.names.flagged, p: a.p + r.after!.names.paragraphs }), { f: 0, p: 0 });
+  const share = (x: { f: number; p: number }) => (x.p ? x.f / x.p : 0);
+  const lost = withAfter.flatMap((r) => r.after!.lostInAssembly.map((f) => `${r.persona}: ${f}`));
+  return [
+    { name: `«Связность» с флагом не хуже, чем без (тот же оценщик, шум ±${COHERENCE_NOISE})`, ok: both.length > 0 && ca >= cb - COHERENCE_NOISE, detail: `${cb.toFixed(2)} → ${ca.toFixed(2)} (${ca - cb >= 0 ? "+" : "−"}${Math.abs(ca - cb).toFixed(2)})` },
+    { name: `«Голос» с флагом ≥ ${Math.round(VOICE_MIN * 100)} %`, ok: voice !== null && voice >= VOICE_MIN, detail: voice === null ? "—" : `${Math.round(voice * 100)} % (${vv} из ${vs} предложений)` },
+    { name: "«Потеряно при сборке» = 0", ok: lost.length === 0, detail: lost.length ? lost.slice(0, 6).join("; ") : "0" },
+    { name: "«Перечень имён» не хуже, чем без флага", ok: share(na) <= share(nb), detail: `${nb.f} из ${nb.p} → ${na.f} из ${na.p} абзацев` },
+  ];
+}
+
 const f2 = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toFixed(2));
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${Math.round(n * 100)} %`);
+
+/** Волна 3a: ворота уровня книги и что получилось у каждой личности (связки, противоречия, вставки). */
+function renderLevelBlock(runs: AsmRunCompared[]): string[] {
+  const withLevel = runs.filter((r) => r.after?.level);
+  if (!withLevel.length) return [];
+  const L: string[] = ["## Уровень книги — волна 3a (§3.7–3.8)", ""];
+  for (const x of levelGates(runs)) L.push(`- ${x.ok ? "🟢" : "🔴"} ${x.name}: ${x.detail}`);
+  const links = withLevel.flatMap((r) => r.after!.level!.links);
+  const made = links.filter((l) => l.link);
+  L.push(`- Связки между главами: готово ${made.length} из ${links.length} (не прошла проверки кодом — глава без связки, это не отказ главы)`);
+  const thin = withLevel.flatMap((r) => r.after!.level!.thin.map((b) => `${r.persona} «${chapterTitle(b)}»`));
+  if (thin.length) L.push(`- Не собирались вовсе (#530: рассказчик отвечает одним-двумя словами, сразу карточки, без модели): ${thin.join(", ")}`);
+  L.push("");
+  L.push("| Личность | Связки (готово / всего) | Противоречий между главами | Слов во вставке · без значения | Фраз «Наказа внукам» |", "| --- | --- | --- | --- | --- |");
+  for (const r of withLevel) {
+    const v = r.after!.level!;
+    L.push(`| ${r.name} (${r.persona}) | ${v.links.filter((l) => l.link).length} / ${v.links.length} | ${v.conflicts.length} | ${v.words.length} · ${v.missingWords.length} | ${v.behest.length} |`);
+  }
+  L.push("");
+  for (const r of withLevel) {
+    const v = r.after!.level!;
+    if (!v.links.length && !v.conflicts.length && !v.words.length && !v.behest.length && !v.missingWords.length) continue;
+    L.push(`<details><summary>${r.name} (${r.persona}) — уровень книги</summary>`, "");
+    for (const l of v.links)
+      L.push(l.link ? `- 🟢 «${chapterTitle(l.previous)}» → «${chapterTitle(l.block)}» (попыток ${l.attempts}): ${l.link}` : `- ⚪ «${chapterTitle(l.previous)}» → «${chapterTitle(l.block)}» — без связки: ${l.reasons.join("; ").replace(/\|/g, "/")}`);
+    for (const c of v.conflicts) L.push(`- Проверьте: ${c.replace(/\|/g, "/")}`);
+    if (v.words.length) L.push(`- Слова нашей семьи: ${v.words.map((w) => `${w.word} — ${w.meaning}`).join("; ").replace(/\|/g, "/")}`);
+    if (v.missingWords.length) L.push(`- Слова без значения (во вставку не идут): ${v.missingWords.join(", ")}`);
+    for (const b of v.behest) L.push(`- Наказ внукам: «${b.replace(/\|/g, "/")}»`);
+    L.push("", "</details>", "");
+  }
+  return L;
+}
 
 export interface CompareReportOptions {
   /** База «до» из #453 (eval/baseline/assembler-before.md) */
@@ -564,6 +714,7 @@ export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRun
   const rs = rejectedShare(s.runs);
   if (rs.total) L.push(`- Доля отклонённых глав (числом): ${rs.rejected} из ${rs.total} — ${pct(rs.share)}`);
   L.push("");
+  L.push(...renderLevelBlock(s.runs));
   L.push(...renderModelsBlock(s, o));
   L.push(`## До / после по личностям${mainLabel ? ` — сборка: ${mainLabel}` : ""}`, "");
   L.push("| Личность | Связность: база #453 → без флага → с флагом | Перечень имён: база → без → с | Голос: база → без → с | Длина с флагом | Факты ✅ ⚠️ ❌: без → с | Потеряно при сборке | Глав собрано / отклонено | ИИ |");

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
-import { BOOK_MIN_CHAPTERS, getBookView } from "@/lib/book/build";
+import { BOOK_MIN_CHAPTERS, getBookLevel, getBookView } from "@/lib/book/build";
+import { BEHEST_TITLE } from "@/lib/book/level/behest";
+import { conflictText } from "@/lib/book/level/conflicts";
+import { WORDS_TITLE } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
@@ -27,7 +30,8 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
   const { family, storyteller } = view;
-  const book = await getBookView(family.id);
+  // волна 3a (флаг book_assembler): уровень книги — «Проверьте: …», «Слова нашей семьи», «Наказ внукам»; без флага — null
+  const [book, level] = await Promise.all([getBookView(family.id), getBookLevel(family.id)]);
   const ready = book.chapters_ready;
   const builtAt = book.built_at
     ? new Date(book.built_at).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
@@ -37,6 +41,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const langs = familyBookLangs(family);
   const ui = langUi(langs);
   const ko = uiHasKorean(langs); // #411: подписи — по базовой паре, докупленный корейский их не меняет
+  const pair = langs.slice(0, 2); // волна 3a: заголовок вставки «Слова нашей семьи» — тоже по базовой паре
   // #414 п. 3 (флаг family_review): после сборки записали ещё главы — пометка над «Пересобрать»
   const added = flag("family_review", { familyId: family.id, labs: family.labs }) ? addedNote(book.added_since_build) : null;
 
@@ -77,7 +82,11 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
             Книга готова: <b>{book.page_count}</b> стр. формата A5{builtAt ? `, собрана ${builtAt}` : ""}.
           </p>
         )}
-        {book.outdated && (
+        {/* #517: главы сборщика собраны или пересобраны после последнего PDF */}
+        {book.chapters_updated && book.status !== "building" && (
+          <p className="text-warning">Главы обновились — пересоберите книгу, чтобы в PDF был новый текст.</p>
+        )}
+        {book.outdated && !book.chapters_updated && (
           <p>
             В главах поправили имена{builtAt ? ` после сборки ${builtAt}` : ""}
             {`. Нажмите «Пересобрать», чтобы PDF обновился${ui ? ` — когда ${ui.name} перевод исправленных глав будет готов (обычно пара минут).` : "."}`}
@@ -101,6 +110,96 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       </section>
 
       <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} />
+
+      {/* волна 3a: противоречия между главами — сами не правим, просим семью посмотреть обе истории */}
+      {level && level.conflicts.length > 0 && (
+        <section aria-labelledby="book-check" className="flex flex-col gap-4 rounded-card border border-line bg-paper px-5 py-5">
+          <div className="flex flex-col gap-1">
+            <h2 id="book-check" className="font-serif text-xl">
+              Проверьте, пожалуйста
+            </h2>
+            <p className="text-ink-soft">
+              В разных главах одно и то же названо по-разному. Мы ничего не меняли — посмотрите оба рассказа и поправьте тот, где закралась неточность.
+            </p>
+          </div>
+          <ul className="flex flex-col gap-4">
+            {level.conflicts.map((c, i) => (
+              <li key={i} className="flex flex-col gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0">
+                <p className="text-elder">Проверьте: {conflictText(c)}</p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  {[c.a, c.b].map((side) => (
+                    <Link
+                      key={side.storyId}
+                      href={`/chapter/${side.storyId}?token=${encodeURIComponent(token)}`}
+                      className="inline-flex min-h-12 items-center rounded-button bg-paper-deep px-4 text-ink underline-offset-4 hover:underline"
+                    >
+                      «{side.title}» · {side.chapter}
+                    </Link>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* волна 3a: «Слова нашей семьи» — значения только из словаря семьи и глоссария пакета */}
+      {level && level.words.words.length > 0 && (
+        <section aria-labelledby="book-words" className="flex flex-col gap-4 rounded-card bg-paper-deep px-5 py-5 shadow-card">
+          <div className="flex flex-col gap-1">
+            <h2 id="book-words" className="font-serif text-xl">
+              {WORDS_TITLE.ru}
+            </h2>
+            {pair
+              .filter((l) => l !== "ru")
+              .map((l) => (
+                <p key={l} className="font-serif text-ink-soft" lang={l}>
+                  {WORDS_TITLE[l]}
+                </p>
+              ))}
+            <p className="text-ink-soft">Эти слова стоят в книге так, как их говорят у вас дома. В книге они будут отдельной страницей — со значением.</p>
+          </div>
+          <dl className="flex flex-col gap-3">
+            {level.words.words.map((w) => (
+              <div key={w.word} className="flex flex-col border-t border-line pt-3 first:border-t-0 first:pt-0">
+                <dt className="font-semibold text-elder">{w.word}</dt>
+                <dd className="text-ink-soft">
+                  {w.meaning}
+                  {pair.includes("ko") && w.equivalents.ko ? (
+                    <span lang="ko" className="block text-muted">
+                      {w.equivalents.ko}
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {/* волна 3a: «Наказ внукам» — дословные фразы рассказчика из «Слов внукам», голос — те же истории */}
+      {level && level.behest.length > 0 && (
+        <section aria-labelledby="book-behest" className="flex flex-col gap-4 rounded-card bg-paper-deep px-5 py-5 shadow-card">
+          <div className="flex flex-col gap-1">
+            <h2 id="book-behest" className="font-serif text-xl">
+              {BEHEST_TITLE}
+            </h2>
+            <p className="text-ink-soft">Этими словами книга закончится — они взяты из рассказов дословно.</p>
+          </div>
+          <ul className="flex flex-col gap-3">
+            {level.behest.map((p, i) => (
+              <li key={i} className="border-l-2 border-seal pl-3 font-serif text-lg italic">
+                «{p.text}»
+              </li>
+            ))}
+          </ul>
+          {level.behestVoicePath && (
+            <a href={level.behestVoicePath} className="button flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-6 py-3 font-semibold text-ink">
+              Послушать эти слова
+            </a>
+          )}
+        </section>
+      )}
     </main>
   );
 }

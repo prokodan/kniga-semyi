@@ -6,9 +6,13 @@ import "server-only";
 // Ответы моделей — в ai_cache по хэшу входа (роутер): повторный заход по тем же историям ничего не стоит.
 // Флаг выключен у семьи — ничего не делаем; глава не прошла проверки — status rejected, семья видит истории, как сейчас.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BLOCKS } from "@/content/questions/blocks";
 import { resolveBankV2 } from "@/content/questions/spine";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
+import { NO_LINK, linkHash, linkable, narratorWords, nextChapter, previousChapter } from "@/lib/book/level/link";
+import { makeLink } from "@/lib/book/level/link-run";
+import { isShownChapter } from "@/lib/book/level/review";
 import { narratorGender } from "@/lib/book/narrator";
 import { bookLangs, loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { flag } from "@/lib/flags";
@@ -18,7 +22,7 @@ import { requiredSpellings } from "@/lib/pipeline/names";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
 import { assembleOnce, coherencePasses, judgeChapter, readerText } from "./chapter";
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
-import { chapterGaps, sourceHash, type ChapterSource, type SourceStory } from "./source";
+import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type ChapterSource, type SourceStory } from "./source";
 import { translateChapter } from "./translate";
 
 /** Готовая история раздела не менялась столько — можно собирать главу («после сессии», а не на каждый ответ). */
@@ -39,13 +43,17 @@ export interface ChapterKey {
 }
 
 export interface UnitResult {
-  /** Что сделали: assemble | retry | judge | translate:<lang> | — */
+  /** Что сделали: assemble | retry | judge | translate:<lang> | link | link:<lang> | — */
   unit: string;
   status: string;
   /** Есть следующий шаг — вызвать ещё раз */
   more: boolean;
   note?: string;
+  /** Волна 3a: эта глава готова, а связку СЛЕДУЮЩЕЙ главы пора пересобрать — запустить её шаг */
+  also?: ChapterKey;
 }
+
+const ORDER = BLOCKS.map((b) => b.id);
 
 type Ai = Pick<AiRouter, "run" | "runWithMeta">;
 
@@ -173,6 +181,27 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
   try {
     // 1. сборка (первая попытка) — историй не было или они изменились
     if (!ru || ru.source_hash !== hash) {
+      // #530: рассказчик отвечает одним-двумя словами — связывать нечего: сразу рассказами, без расхода на модель
+      const thin = thinChapter(src);
+      if (thin) {
+        await upsert(db, key, "ru", {
+          title: null,
+          text: null,
+          story_order: orderStories(src.stories).map((x) => x.id),
+          captions: [],
+          epigraph: null,
+          checks: [{ check: "structure", severity: "fail", detail: thin }],
+          error: null,
+          source_hash: hash,
+          gaps,
+          attempts: 0,
+          status: "rejected",
+          scores: {},
+        });
+        const old = rows.filter((r) => r.lang !== "ru").map((r) => r.id);
+        if (old.length) await db.from("book_chapters").delete().in("id", old);
+        return { unit: "assemble", status: "rejected", more: false, note: "мало слов рассказчика — без модели" };
+      }
       const res = await assembleOnce(rec.ai, src, null, opts);
       const status = res.checks.ok ? "checking" : res.checks.retryNote ? "assembling" : "rejected";
       await upsert(db, key, "ru", ruPatch(res.composed, res.checks, { source_hash: hash, gaps, attempts: 1, status, scores: { ...res.checks.scores, models: { assemble: rec.models.assemble }, attempts: 1 } }));
@@ -222,16 +251,19 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         checks,
         scores: { ...ru.scores, coherence: c, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
       });
-      return { unit: "judge", status: ok ? "ready" : "rejected", more: ok && loaded.langs.some((l) => l !== "ru") };
+      // дальше — перевод главы (если у книги есть второй язык) и связка с предыдущей главой (волна 3a)
+      return { unit: "judge", status: ok ? "ready" : "rejected", more: ok };
     }
-    // 4. перевод главы целиком — по языку за заход
-    if (ru.status === "ready") {
+    // 4. перевод главы целиком — по языку за заход. Волна 3a: главу, которую человек выпустил в /admin/chapters
+    // («Всё равно показать главой»), переводим так же, как готовую.
+    if (ru.status === "ready" || isShownChapter(ru)) {
       const todo = loaded.langs.filter((l): l is Exclude<BookLang, "ru"> => l !== "ru").filter((l) => {
         const row = rows.find((r) => r.lang === l);
         return !row || row.source_hash !== hash || (row.status === "translating" && row.attempts < MAX_TRANSLATE_ATTEMPTS);
       });
       const lang = todo[0];
-      if (!lang) return { unit: "—", status: "готово", more: false };
+      // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы
+      if (!lang) return (await linkUnit(db, rec, key, loaded, ru, rows, hash, opts)) ?? { unit: "—", status: "готово", more: false };
       const prev = rows.find((r) => r.lang === lang && r.source_hash === hash);
       await upsert(db, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order });
       const t = await translateChapter(
@@ -260,12 +292,108 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         ].slice(0, 60),
         scores: { attempts: t.attempts, models: { translate: rec.models.translate } },
       });
-      return { unit: `translate:${lang}`, status: t.ok ? "ready" : "failed", more: todo.length > 1 };
+      // дальше — следующий язык или связка с предыдущей главой (волна 3a)
+      return { unit: `translate:${lang}`, status: t.ok ? "ready" : "failed", more: true };
     }
     return { unit: "—", status: ru.status, more: false };
   } catch (e) {
     if (e instanceof AiUnavailableError) return { unit: "—", status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
     throw e;
+  }
+}
+
+/**
+ * Волна 3a (§3.7): шаги уровня книги для главы, у которой всё остальное готово. По одному за заход:
+ *   5. связка с предыдущей главой — если перед этой главой стоит глава (показывается главой) и связка сделана не с этих
+ *      двух сборок: шаг ИИ assemble с полем link (prompts/assemble.link.md), проверка кодом, один повтор; не прошла —
+ *      глава без связки (link = null, причина — в scores.link). Перед главой рассказы или она первая — связки нет;
+ *   6. перевод связки на язык каждого готового перевода главы (тем же переводом главы, с теми же проверками);
+ *   7. связка СЛЕДУЮЩЕЙ главы зависит от этой: если она устарела — вернуть её ключ (also), шаг сделает её функция.
+ * null — делать нечего. Сбой записи (колонок ещё нет — миграция не применена) главу не роняет: она остаётся без связки.
+ */
+async function linkUnit(
+  db: SupabaseClient,
+  rec: ReturnType<typeof recordModels>,
+  key: ChapterKey,
+  loaded: Loaded,
+  ru: BookChapter,
+  rows: BookChapter[],
+  hash: string,
+  opts: { familyId: string; deadline?: number },
+): Promise<UnitResult | null> {
+  try {
+    const { data, error } = await db.from("book_chapters").select("*").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId).eq("lang", "ru");
+    if (error) throw new Error(`book_chapters: ${error.message}`);
+    const ruRows = (data ?? []) as BookChapter[];
+    const prev = linkable(key.block) ? previousChapter(key.block, ruRows, ORDER) : null;
+    const want = prev && isShownChapter(prev) && prev.text?.trim() && ru.text?.trim() ? linkHash(prev.source_hash, hash, prev.block) : NO_LINK;
+
+    // 5. связка этой главы
+    if ((ru.link_hash ?? null) !== want) {
+      if (want === NO_LINK || !prev) {
+        await upsert(db, key, "ru", { source_hash: hash, link: null, link_hash: NO_LINK });
+        return { unit: "link", status: "связки нет — перед главой нет главы", more: true };
+      }
+      const before = await loadChapterSource(db, { ...key, block: prev.block });
+      const made = await makeLink(
+        rec.ai,
+        { src: loaded.src, chapterText: ru.text ?? "", previousBlock: prev.block, previousText: prev.text ?? "" },
+        {
+          // слова рассказчика в двух главах: истории, ответы и сами тексты глав
+          sources: [narratorWords(loaded.src), before ? narratorWords(before.src) : "", prev.text ?? "", ru.text ?? ""].join("\n\n"),
+          chapterText: ru.text ?? "",
+          titles: [chapterTitle(key.block), chapterTitle(prev.block)],
+          gender: loaded.src.gender,
+        },
+        opts,
+      );
+      await upsert(db, key, "ru", {
+        source_hash: hash,
+        link: made.link,
+        link_hash: want,
+        scores: { ...ru.scores, link: { ok: Boolean(made.link), reasons: made.reasons.slice(0, 6), attempts: made.attempts, previous: prev.block, model: rec.models.assemble } },
+      });
+      return { unit: "link", status: made.link ? "связка готова" : "без связки — не прошла проверки", more: true };
+    }
+
+    // 6. перевод связки — по языку за заход; связки нет — у переводов её тоже нет
+    const link = want !== NO_LINK && ru.link?.trim() ? ru.link.trim() : null;
+    for (const tr of rows) {
+      if (tr.lang === "ru" || tr.status !== "ready" || tr.source_hash !== hash) continue;
+      const target = link ? want : NO_LINK;
+      if ((tr.link_hash ?? null) === target) continue;
+      if (!link) {
+        await upsert(db, key, tr.lang, { source_hash: hash, link: null, link_hash: NO_LINK });
+        continue;
+      }
+      const lang = tr.lang as Exclude<BookLang, "ru">;
+      const t = await translateChapter(
+        rec.ai,
+        {
+          lang,
+          block: key.block,
+          chapter: { paragraphs: [{ text: link, ladder: false, stories: [] }], captions: [], epigraph: "", subtitle: "" },
+          names: lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
+          required: lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
+        },
+        opts,
+      );
+      const text = t.ok ? t.text.replace(/\s+/g, " ").trim() : "";
+      await upsert(db, key, lang, { source_hash: hash, link: text || null, link_hash: want });
+      return { unit: `link:${lang}`, status: text ? "связка переведена" : "связка не переведена — перевод главы без неё", more: true };
+    }
+
+    // 7. связка следующей главы сделана с прежней сборки этой главы (или её ещё нет) — пусть пересоберёт
+    const next = nextChapter(key.block, ruRows, ORDER);
+    if (next && linkable(next.block) && isShownChapter(next) && next.text?.trim()) {
+      const expect = isShownChapter(ru) && ru.text?.trim() ? linkHash(hash, next.source_hash, key.block) : NO_LINK;
+      if ((next.link_hash ?? null) !== expect) return { unit: "—", status: "готово", more: false, also: { ...key, block: next.block } };
+    }
+    return null;
+  } catch (e) {
+    if (e instanceof AiUnavailableError) throw e;
+    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: связка — ${e instanceof Error ? e.message : e}`);
+    return null;
   }
 }
 

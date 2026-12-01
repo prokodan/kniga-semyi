@@ -1,0 +1,189 @@
+// Волна 3a (docs/v2/BOOK_ASSEMBLER.md §3.7, §3.8, флаг book_assembler): связка между главами — 1–2 фразы от первого
+// лица рассказчика в начале главы, чтобы книга читалась как книга, а не как набор глав.
+// Модель — существующий шаг assemble с полем `link` во входе (свой промпт prompts/assemble.link.md, тот же маршрут и
+// та же модель, что собирает главы). Модели не доверяем: связку проверяет КОД (checkLink) — в ней нет ни одного имени,
+// места, года, числа и ни одного значимого слова, которых рассказчик не говорил в этих двух главах; она от первого лица
+// и не звучит голосом ведущего («Теперь про детство…»). Не прошла (и после одного повтора) — глава выходит БЕЗ связки:
+// это не отказ главы. Связка — отдельное поле book_chapters.link: текст главы, её проверки, «Голос» и порядок историй
+// не меняются. Чистые функции: их вызывают сервер (job.ts) и eval.
+import type { AiInput } from "@/lib/ai/types";
+import { yearsRu } from "@/lib/pipeline/years";
+import type { LifeBlock } from "@/lib/types";
+import { announcerSentences } from "../assemble/checks";
+import { fold, splitSentences, tokens } from "../assemble/metrics";
+import { chapterTitle, type ChapterSource } from "../assemble/source";
+
+export { LINK_VERSION, NO_LINK, linkHash, linkable, nextChapter, previousChapter } from "./link-key";
+
+/** Связка — короткая: не больше стольких слов и предложений. */
+export const LINK_MAX_WORDS = 40;
+export const LINK_MAX_SENTENCES = 2;
+
+/** Всё, что рассказчик сказал в главе: тексты историй, его ответы, заголовки и яркие фразы историй. */
+export function narratorWords(src: Pick<ChapterSource, "stories">): string {
+  return src.stories.map((s) => [s.text, ...s.answers, s.title, s.quote].join("\n")).join("\n\n");
+}
+
+const tail = (text: string, max: number) => {
+  const paragraphs = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const out: string[] = [];
+  let n = 0;
+  for (const p of paragraphs.reverse()) {
+    if (out.length && n + p.length > max) break;
+    out.unshift(p.slice(-max));
+    n += p.length;
+  }
+  return out.join("\n\n");
+};
+const head = (text: string, max: number) => {
+  const paragraphs = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const out: string[] = [];
+  let n = 0;
+  for (const p of paragraphs) {
+    if (out.length && n + p.length > max) break;
+    out.push(p.slice(0, max));
+    n += p.length;
+  }
+  return out.join("\n\n");
+};
+
+export interface LinkSource {
+  /** Глава, которой нужна связка */
+  src: Pick<ChapterSource, "block" | "storytellerName" | "gender">;
+  /** Её текст, как читает читатель */
+  chapterText: string;
+  previousBlock: LifeBlock;
+  /** Текст предыдущей главы */
+  previousText: string;
+}
+
+/** Вход шага assemble для связки: начало этой главы (stories) и конец предыдущей (link). */
+export function linkInput(o: LinkSource, retryNote?: string | null): AiInput<"assemble"> {
+  return {
+    storytellerName: o.src.storytellerName,
+    gender: o.src.gender,
+    block: o.src.block,
+    chapterTitle: chapterTitle(o.src.block),
+    stories: [{ id: "s1", question: "", title: "", text: head(o.chapterText, 1600) || o.chapterText.slice(0, 1600), quote: "" }],
+    link: { previousTitle: chapterTitle(o.previousBlock), previousEnd: tail(o.previousText, 1400) || o.previousText.slice(-1400) },
+    ...(retryNote ? { retry_note: retryNote.slice(0, 1200) } : {}),
+  };
+}
+
+// ---------------- проверка связки кодом ----------------
+
+/**
+ * Служебные слова связки — не «новое содержание»: местоимения, союзы, слова времени и порядка и несколько глаголов
+ * перехода без фактов («детство моё прошло…», «потом началась…»). Имён, мест, чисел и оценок здесь нет.
+ */
+const LINK_WORDS = new Set(
+  (
+    "потом после позже раньше сначала затем тогда когда теперь дальше далее тоже также только уже еще вот так там тут здесь туда оттуда потому поэтому " +
+    "чтобы если хотя пока лишь даже ведь были была было был будет есть стала стал стали стало этот эта это эти этого этой этом этих того той том тех " +
+    "такой такая такие такое который которая которые которое мой моя мое мои моего моей моему моем моих моим мою наш наша наше наши нашего нашей нашем " +
+    "наших нашим нашу свой своя свое свои своей своего своих своем меня мне мной нас нам нами она они его них ним ней него нее все всего всех всем " +
+    "очень совсем самый самая самое самые сама сами годы года году годам годах лет время времени времена жизнь жизни жизнью помню помнится " +
+    "началась началось начался начались прошло прошли прошла прошел пришло пришла пришел пришли настало настала настали выросла вырос выросли " +
+    "шло шла шли была бывало однажды вскоре скоро между тем снова опять"
+  )
+    .split(/\s+/)
+    .map((w) => fold(w).slice(0, 5)),
+);
+
+const FIRST_PERSON = new Set(
+  "я мне меня мной мы нас нам нами мой моя мое мои моего моей моему моем моих моим мою наш наша наше наши нашего нашей нашем наших нашим нашу".split(" "),
+);
+/** Голос составителя книги, а не рассказчика. */
+const EDITOR_VOICE = /(?<![\p{L}])(глав[аеуыой]{1,2}|раздел[аеу]?|читател\p{L}*|книг[аеиу]|расскаж\p{L}*|рассказчи\p{L}*|поговорим|перейд[её]м)(?![\p{L}])/iu;
+const stem5 = (w: string) => fold(w).slice(0, Math.max(3, Math.min(5, fold(w).length - 1)));
+const plain = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+export interface LinkContext {
+  /** Всё, что рассказчик сказал в двух главах (narratorWords обеих) */
+  sources: string;
+  /** Текст этой главы — связка не должна повторять её начало */
+  chapterText: string;
+  /** Названия двух разделов: их слова («детство», «юность») в связке допустимы */
+  titles: readonly string[];
+  gender: "f" | "m" | null;
+}
+
+export interface LinkCheck {
+  ok: boolean;
+  /** Связка, как она будет показана (одна строка) */
+  link: string;
+  reasons: string[];
+  /** Замечание модели для одного повтора; null — замечаний нет */
+  retryNote: string | null;
+}
+
+/** Ответ модели → связка: первая часть ответа, без кавычек, тире и переводов строки. */
+export function linkText(parts: readonly { text: string }[]): string {
+  return (parts[0]?.text ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s«"„—–-]+|[\s»"“]+$/g, "")
+    .trim();
+}
+
+/**
+ * Проверка связки без ИИ — те же правила, что у главы (§3.5): ни одного нового имени, места, года и числа; ни одного
+ * значимого слова не из историй двух глав (кроме служебных и названий разделов); от первого лица; не голос ведущего.
+ */
+export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
+  const link = raw.replace(/\s+/g, " ").trim();
+  const reasons: string[] = [];
+  const sentences = splitSentences(link);
+  const toks = tokens(link);
+  if (!link || !toks.length) return { ok: false, link: "", reasons: ["связка пустая"], retryNote: "Связка пустая — напиши 1–2 фразы от первого лица рассказчика." };
+  if (sentences.length > LINK_MAX_SENTENCES) reasons.push(`связка длиннее двух фраз (${sentences.length})`);
+  if (toks.length > LINK_MAX_WORDS) reasons.push(`связка длиннее ${LINK_MAX_WORDS} слов (${toks.length})`);
+  if (toks.length < 3) reasons.push("связка короче трёх слов");
+  if (/[?]/.test(link)) reasons.push("в связке вопрос — рассказчик не спрашивает читателя");
+  if (/[()[\]«»"“”]/.test(link)) reasons.push("в связке скобки или кавычки");
+  // eval 3a: «в институтe имени Абая» — латинская «e» внутри русского слова; в русской связке латиницы быть не должно
+  if (/[A-Za-z]/.test(link)) reasons.push("в связке латинские буквы — пиши кириллицей");
+
+  // годы и числа — только сказанные рассказчиком
+  const srcDigits = new Set(ctx.sources.match(/\d+/g) ?? []);
+  const newDigits = [...new Set(link.match(/\d+/g) ?? [])].filter((d) => !srcDigits.has(d));
+  const srcYears = yearsRu(ctx.sources);
+  const newYears = [...yearsRu(link)].filter((y) => !srcYears.has(y));
+  if (newDigits.length || newYears.length) reasons.push(`в связке год или число, которых рассказчик не называл: ${[...new Set([...newDigits, ...newYears.map(String)])].join(", ")}`);
+
+  // имена, места и значимые слова — только из историй двух глав
+  const srcToks = tokens(ctx.sources);
+  const srcStems = new Set(srcToks.map((t) => t.slice(0, 5)));
+  const srcShort = new Set(srcToks.map(stem5));
+  const titleStems = new Set(ctx.titles.flatMap((t) => tokens(t)).map((t) => t.slice(0, 5)));
+  const known = (w: string) => srcStems.has(fold(w).slice(0, 5)) || srcShort.has(stem5(w));
+  const newNames: string[] = [];
+  const newWords: string[] = [];
+  for (const sentence of sentences) {
+    const words = sentence.match(/[\p{L}]+/gu) ?? [];
+    words.forEach((w, i) => {
+      const t = fold(w);
+      if (/^\p{Lu}/u.test(w) && i > 0 && w.length >= 2 && !known(w)) newNames.push(w);
+      else if (t.length >= 4 && !known(w) && !LINK_WORDS.has(t.slice(0, 5)) && !titleStems.has(t.slice(0, 5))) (/^\p{Lu}/u.test(w) && i > 0 ? newNames : newWords).push(w);
+    });
+  }
+  if (newNames.length) reasons.push(`в связке имя или место, которых нет в историях: ${[...new Set(newNames)].join(", ")}`);
+  if (newWords.length) reasons.push(`в связке слова не из историй рассказчика: ${[...new Set(newWords)].slice(0, 8).join(", ")}`);
+
+  // голос: от первого лица рассказчика, не ведущий и не составитель
+  if (!toks.some((t) => FIRST_PERSON.has(t))) reasons.push("связка не от первого лица (нет «я», «мне», «мой», «мы», «наш»)");
+  if (announcerSentences(link, ctx.sources).length) reasons.push("связка звучит голосом ведущего («Теперь про…», «Что касается…»)");
+  if (EDITOR_VOICE.test(link) && !known(EDITOR_VOICE.exec(link)![1]!)) reasons.push("связка говорит о книге или главе, а не о жизни рассказчика");
+  const lower = link.toLowerCase();
+  const masc = /(?<![\p{L}])я\s+(?:[\p{L}]+\s+)?[\p{L}]{2,}(?:л|лся)(?![\p{L}])/u.test(lower);
+  const fem = /(?<![\p{L}])я\s+(?:[\p{L}]+\s+)?[\p{L}]{2,}(?:ла|лась)(?![\p{L}])/u.test(lower);
+  if (ctx.gender === "f" && masc && !fem) reasons.push("связка в мужском роде, а рассказчик — женщина");
+  if (ctx.gender === "m" && fem) reasons.push("связка в женском роде, а рассказчик — мужчина");
+  if (ctx.gender === null && (masc || fem)) reasons.push("пол рассказчика неизвестен — связка без глаголов прошедшего времени от «я»");
+
+  // не повтор: связка не должна быть фразой, которая уже стоит в этой главе
+  const key = plain(link);
+  if (key.length >= 12 && plain(ctx.chapterText).includes(key)) reasons.push("связка дословно повторяет фразу этой главы");
+
+  const ok = reasons.length === 0;
+  return { ok, link: ok ? link : "", reasons, retryNote: ok ? null : reasons.map((r) => `• ${r}`).join("\n").slice(0, 1200) };
+}

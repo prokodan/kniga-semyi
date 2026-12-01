@@ -3,7 +3,9 @@
 import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang, SectionBody, SectionChapter } from "./model";
-import { paragraphs } from "./model";
+import { INSERT_KEY, paragraphs } from "./model";
+import { BEHEST_TITLE } from "../level/behest";
+import { WORDS_TITLE } from "../level/words";
 import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
@@ -249,6 +251,16 @@ function TocSectionLine({ sec, page, font }: { sec: SectionChapter; page: number
   );
 }
 
+/** Волна 3a: строка оглавления вставки («Наказ внукам», «Слова нашей семьи»). */
+function TocInsertLine({ title, page }: { title: string; page: number | undefined }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-end", marginBottom: 3 }} wrap={false}>
+      <Text style={{ flex: 1, paddingRight: 8, fontSize: 10, lineHeight: 1.3 }}>{title}</Text>
+      <Text style={{ fontSize: 10, color: COLOR.inkSoft, minWidth: 18, textAlign: "right" }}>{page ?? "·"}</Text>
+    </View>
+  );
+}
+
 function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
   return (
     <View>
@@ -296,6 +308,12 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
           ))}
         </View>
       )}
+      {/* волна 3a: «Слова нашей семьи» — после глав (перед частями на других языках) */}
+      {book.inserts.words.length > 0 && (
+        <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
+          <TocInsertLine title={WORDS_TITLE.ru} page={pages[INSERT_KEY.words]} />
+        </View>
+      )}
       {book.extras.map((part) => (
         <View key={part.lang} style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
           <Text style={{ fontSize: 8, letterSpacing: 1.2, color: COLOR.seal, marginBottom: 4 }}>
@@ -309,6 +327,12 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
           ))}
         </View>
       ))}
+      {/* волна 3a: «Наказ внукам» — последняя страница перед выходными данными */}
+      {book.inserts.behest && (
+        <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
+          <TocInsertLine title={BEHEST_TITLE} page={pages[INSERT_KEY.behest]} />
+        </View>
+      )}
     </View>
   );
 }
@@ -752,6 +776,80 @@ function LegacyDivider({ book }: { book: BookModel }) {
   );
 }
 
+// ---------------- волна 3a: вставки уровня книги (флаг book_assembler) ----------------
+
+/**
+ * «Наказ внукам» — в конце книги: 1–5 фраз рассказчика из «Слов внукам», дословно (lib/book/level/behest.ts), и QR на
+ * голос этих же историй.
+ */
+function BehestPage({ book, collect }: { book: BookModel; collect?: BookDocumentProps["collect"] }) {
+  const behest = book.inserts.behest;
+  if (!behest) return null;
+  const ko = book.second === "ko";
+  const big = behest.phrases.length <= 3;
+  return (
+    <BookPage title={book.title} collect={collect} ko={ko}>
+      <PageMark id={INSERT_KEY.behest} collect={collect} />
+      <View>
+        <Text style={s.kicker}>{book.storyteller.name}</Text>
+        <Text style={s.h1}>{BEHEST_TITLE}</Text>
+        {ko && <Text style={s.h1ko}>당부</Text>}
+        <View style={s.rule} />
+        {behest.phrases.map((phrase, i) => (
+          <View key={i} wrap={false} style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: big ? 14 : 10 }}>
+            <Text style={{ fontStyle: "italic", fontSize: big ? 14 : 12.5, lineHeight: 1.45 }}>«{phrase}»</Text>
+          </View>
+        ))}
+        <VoiceBox
+          url={behest.voiceUrl}
+          gender={book.gender}
+          ko={ko}
+          caption={book.gender === "f" ? "Послушайте эти слова её голосом" : book.gender === "m" ? "Послушайте эти слова его голосом" : "Послушайте эти слова голосом рассказчика"}
+        />
+      </View>
+    </BookPage>
+  );
+}
+
+/**
+ * «Слова нашей семьи»: слова, которые в главах стоят без пояснений, — со значением из словаря семьи или глоссария
+ * культурного пакета (lib/book/level/words.ts). Заголовок — на каждом языке книги; корейский эквивалент слова — если
+ * в книге есть корейский и он есть в глоссарии.
+ */
+function WordsPage({ book, collect }: { book: BookModel; collect?: BookDocumentProps["collect"] }) {
+  const words = book.inserts.words;
+  if (!words.length) return null;
+  const ko = book.second === "ko";
+  const langs: SecondLang[] = [...(book.second ? [book.second] : []), ...book.extras.map((p) => p.lang)];
+  const showKo = langs.includes("ko");
+  return (
+    <BookPage title={book.title} collect={collect} ko={ko}>
+      <PageMark id={INSERT_KEY.words} collect={collect} />
+      <View>
+        <Text style={s.h1}>{WORDS_TITLE.ru}</Text>
+        {langs.map((l) => (
+          <Text key={l} style={{ ...s.h1ko, fontFamily: secondFont(l) }}>
+            {WORDS_TITLE[l]}
+          </Text>
+        ))}
+        <View style={s.rule} />
+        <Text style={{ fontSize: 9.5, color: COLOR.inkSoft, lineHeight: 1.5, marginBottom: 12 }}>
+          Эти слова стоят в книге так, как их говорят у нас дома. Здесь — что они значат.
+        </Text>
+        {words.map((w) => (
+          <View key={w.word} wrap={false} style={{ flexDirection: "row", marginBottom: 7, borderBottomWidth: 0.5, borderBottomColor: COLOR.line, paddingBottom: 6 }}>
+            <Text style={{ width: 104, paddingRight: 8, fontWeight: 700, fontSize: 11, lineHeight: 1.35 }}>{w.word}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 10.5, lineHeight: 1.4 }}>{w.meaning}</Text>
+              {showKo && w.equivalents.ko && <Text style={{ fontFamily: FAMILY_KO, fontSize: 9, color: COLOR.inkSoft, lineHeight: 1.5 }}>{w.equivalents.ko}</Text>}
+            </View>
+          </View>
+        ))}
+      </View>
+    </BookPage>
+  );
+}
+
 /** #340: разворот-разделитель части на докупленном языке. */
 function ExtraDivider({ part }: { part: ExtraPart }) {
   return (
@@ -880,6 +978,8 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
       {book.legacy.chapters.map((ch) => (
         <Chapter key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} />
       ))}
+      {/* волна 3a: «Слова нашей семьи» — после глав; нет вставки — книга как раньше */}
+      <WordsPage book={book} collect={collect} />
       {/* #340: докупленные языки — отдельной частью перед последней страницей; нет — книга как раньше */}
       {book.extras.flatMap((part) => [
         <BookPage key={`extra-${part.lang}`} title={book.title} collect={collect} ko={ko}>
@@ -887,6 +987,8 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
         </BookPage>,
         ...part.chapters.map((ch) => <ExtraChapterPage key={`${part.lang}-${ch.id}`} ch={ch} lang={part.lang} title={book.title} ko={ko} collect={collect} />),
       ])}
+      {/* волна 3a: «Наказ внукам» — в конце книги, последним словом рассказчика перед выходными данными */}
+      <BehestPage book={book} collect={collect} />
       <BookPage title={book.title} collect={collect} ko={ko}>
         <Colophon book={book} />
       </BookPage>

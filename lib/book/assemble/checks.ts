@@ -13,7 +13,7 @@ import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
 import { fold, hasAlias, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
-import { HOME_WORDS, familyVocabulary, familyWordsIn, looseNames, orderStories, peopleOf, shortIds, spineItemOf, type ChapterSource } from "./source";
+import { HOME_WORDS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, shortIds, spineItemOf, type ChapterSource } from "./source";
 
 // ---------------- пороги ----------------
 
@@ -226,6 +226,84 @@ export function tornSentences(storyTexts: string[], paragraphs: { text: string; 
   return [...new Set(torn)];
 }
 
+// ---------------- абзац без подлежащего (#531 п. 1) ----------------
+
+const SUBJECT_WORDS = new Set("я мы он она оно они ты вы это то тот та те кто все каждый никто мне меня нам нас него нее них ему ей им".split(" "));
+const LEAD_WORDS = new Set("всегда никогда часто иногда редко еще тоже потом сначала не и а но так очень".split(" "));
+const ADJECTIVE_END = /(ий|ый|ой|ая|яя|ое|ее|ые|ие)$/;
+const PAST_VERB_END = /(л|ла|ло|ли|лся|лась|лось|лись)$/;
+
+/**
+ * Фраза начинается без того, кто действует: «Тихий, высокий, сетку никогда не надевал, пчёлы его не трогали.»,
+ * «Всегда плакала.» В истории её понимают по соседней фразе; отдельным абзацем она теряет подлежащее. Признак: в первых
+ * пяти словах нет ни местоимения, ни человека (имя, слово родства, слово с заглавной буквы не в начале), а фраза
+ * начинается перечнем прилагательных («Тихий, высокий, …») или глаголом прошедшего времени (после «всегда / никогда / не»).
+ */
+export function startsWithoutSubject(sentence: string, people: readonly (readonly string[])[] = []): boolean {
+  const raw = sentence.trim().match(/[\p{L}]+(?:-[\p{L}]+)?/gu) ?? [];
+  if (!raw.length) return false;
+  const toks = raw.map((w) => fold(w));
+  const head = toks.slice(0, 5);
+  const named = head.some((t, i) => SUBJECT_WORDS.has(t) || isKinWord(raw[i]!) || (i > 0 && /^\p{Lu}/u.test(raw[i]!)) || people.some((aliases) => aliases.some((a) => hasAlias([t], a))));
+  if (named) return false;
+  if (toks[0]!.length >= 4 && ADJECTIVE_END.test(toks[0]!) && new RegExp(`^\\s*${raw[0]},`, "u").test(sentence)) return true;
+  let i = 0;
+  while (i < 2 && i < toks.length - 1 && LEAD_WORDS.has(toks[i]!)) i += 1;
+  return toks[i]!.length >= 4 && PAST_VERB_END.test(toks[i]!);
+}
+
+/**
+ * #531 п. 1: абзац, который начинается фразой без подлежащего, приклеиваем к предыдущему абзацу ТОЙ ЖЕ истории — там
+ * стоит фраза, по которой понятно, о ком речь. Слова не меняются; лесенку и абзац другой истории не трогаем.
+ */
+export function glueSubjectless(paragraphs: ChapterParagraph[], people: readonly (readonly string[])[]): { paragraphs: ChapterParagraph[]; glued: number } {
+  const out: ChapterParagraph[] = [];
+  let glued = 0;
+  for (const p of paragraphs) {
+    const prev = out.at(-1);
+    const first = p.ladder ? "" : (splitSentences(p.text)[0] ?? "");
+    if (prev && !prev.ladder && !p.ladder && prev.stories[0] === p.stories[0] && startsWithoutSubject(first, people)) {
+      out[out.length - 1] = { ...prev, text: `${prev.text} ${p.text}` };
+      glued += 1;
+    } else out.push(p);
+  }
+  return { paragraphs: out, glued };
+}
+
+// ---------------- «әже Бибігүл» трижды (#531 п. 3) ----------------
+
+/**
+ * Полное называние «слово родства + имя» («әже Бибігүл») остаётся при первом упоминании в главе; дальше — так, как
+ * рассказчик зовёт этого человека и сам, без имени («әже»). Только для пар из homeNamings (слово родства стоит с одним
+ * именем, и рассказчик говорит его и отдельно) и только если полное называние встречается в главе от трёх раз: два
+ * раза — не повтор, а речь рассказчика. Лесенку не трогаем. Имя из главы не пропадает — первое упоминание полное.
+ */
+export function shortenRepeatedNamings(paragraphs: ChapterParagraph[], namings: readonly { role: string; name: string }[]): { paragraphs: ChapterParagraph[]; shortened: number } {
+  let shortened = 0;
+  let out = paragraphs;
+  for (const { role, name } of namings) {
+    // «әже Бибігүл», «бабки Пелагеи»: слово родства, за ним имя (основа без последней буквы — падежи)
+    const stem = name.length > 4 ? name.slice(0, name.length - 1) : name;
+    const re = new RegExp(`(?<![\\p{L}])(${role})\\s+(\\p{Lu}[\\p{L}]+)(?![\\p{L}-])`, "giu");
+    const isIt = (n: string) => fold(n).startsWith(stem) && fold(n).length <= name.length + 3;
+    const total = out.filter((p) => !p.ladder).reduce((n, p) => n + [...p.text.matchAll(re)].filter((m) => isIt(m[2]!)).length, 0);
+    if (total < 3) continue;
+    let seen = 0;
+    out = out.map((p) => {
+      if (p.ladder) return p;
+      const text = p.text.replace(re, (m, r: string, n: string) => {
+        if (!isIt(n)) return m;
+        seen += 1;
+        if (seen === 1) return m;
+        shortened += 1;
+        return r;
+      });
+      return text === p.text ? p : { ...p, text };
+    });
+  }
+  return { paragraphs: out, shortened };
+}
+
 /** Абзац, где появляются ≥ 3 новых человека, делим по предложениям: третий новый человек начинает новый абзац. */
 function splitCrowded(
   paragraphs: ChapterParagraph[],
@@ -361,6 +439,17 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
       // ступенька лесенки — короткая строка из одной фразы; проза, попавшая в лесенку («Дальше забыла, стыдно. Жалайыр мы…»),
       // выходит из неё обычным абзацем
       const isStep = (l: string) => wordCount(l) <= 12 && !/[.!?…]\s+\S/.test(l);
+      // #531 п. 2: строка-заголовок («Жеті ата я пятерых помню:») — слова рассказчика о цепочке, а не предок: она короткая
+      // и раньше считалась первой ступенькой. Заголовок — строка до первой ступеньки, которая кончается двоеточием или
+      // сказана от «я» без тире («Ахмет — мой көке» — ступенька).
+      const isHeader = (l: string) => /[:：]$/.test(l.trim()) || (!/[—–]/.test(l) && /(?<![\p{L}])(я|мне|помню|знаю)(?![\p{L}])/iu.test(l));
+      let headers = 0;
+      while (lines.length - headers > 3 && isHeader(lines[headers]!)) headers += 1;
+      const headerLines = lines.splice(0, headers);
+      if (headerLines.length) {
+        paragraphs.push({ text: headerLines.join(" "), ladder: false, stories: p.stories });
+        fixed.push("заголовок лесенки вынесен из неё абзацем");
+      }
       const first = lines.findIndex(isStep);
       let last = first;
       while (last >= 0 && last + 1 < lines.length && isStep(lines[last + 1]!)) last += 1;
@@ -436,11 +525,20 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
     .filter((p) => p.text.trim());
   if (repeats) fixed.push(`дословный повтор фразы из другой истории убран: ${repeats}`);
 
+  // 3в. #531: абзац без подлежащего — к предыдущему абзацу той же истории; «әже Бибігүл» в третий раз — «әже»
+  const knownPeople = peopleOf(src);
+  const glue = glueSubjectless(paragraphs, knownPeople);
+  paragraphs = glue.paragraphs;
+  if (glue.glued) fixed.push(`абзац без подлежащего присоединён к предыдущему: ${glue.glued}`);
+  const namings = shortenRepeatedNamings(paragraphs, homeNamings(src));
+  paragraphs = namings.paragraphs;
+  if (namings.shortened) fixed.push(`повтор полного называния («әже Бибігүл» → «әже»): ${namings.shortened}`);
+
   // 4. «Перечень имён»: абзац с ≥ 3 новыми людьми делим по предложениям
   const ancestors = (p: ChapterParagraph) => /жеті ата|жети ата|колен/i.test(spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.title ?? "");
   // раскладка — по людям главы и по именам-догадкам из текста (looseNames): лишняя граница абзаца безвредна, а отказ
   // главе (проверка «Перечень имён») — только по людям, которых знаем наверняка
-  const known = peopleOf(src);
+  const known = knownPeople;
   const crowded = splitCrowded(paragraphs, [...known, ...looseNames(src, known)], ancestors);
   paragraphs = crowded.paragraphs;
   if (crowded.split) fixed.push(`абзац-перечень имён разделён: ${crowded.split}`);
@@ -464,6 +562,21 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   if (!subtitle || subWords.some((t) => !srcStems.has(t.slice(0, 5)) && !CONNECTIVES.has(t.slice(0, 5)))) {
     if (subtitle) fixed.push("подзаголовок главы не из слов рассказчика — взят заголовок истории");
     subtitle = ordered[0]?.title ?? "";
+  }
+
+  // 6а. #513: эпиграф не повторяет подзаголовок главы и её первую фразу (одна фраза дважды подряд читается как опечатка).
+  // Совпал — берём яркую фразу другой истории, которая есть в главе и не совпадает; нет такой — эпиграфа нет.
+  const opening = paragraphs.find((p) => !p.ladder)?.text ?? "";
+  const clashes = (e: string) => {
+    const key = norm(e);
+    if (!key) return false;
+    const first = norm(splitSentences(opening)[0] ?? "");
+    return key === norm(subtitle) || norm(opening).startsWith(key) || (first.length >= 8 && key.startsWith(first));
+  };
+  if (epigraph && clashes(epigraph)) {
+    const other = ordered.map((s) => s.quote.trim().replace(/^[«"„]|[»"“]$/g, "").trim()).find((q) => q && inSource(q) && norm(text).includes(norm(q)) && !clashes(q));
+    fixed.push(other ? "эпиграф повторял начало главы или подзаголовок — взята фраза другой истории" : "эпиграф повторял начало главы или подзаголовок — убран");
+    epigraph = other ?? "";
   }
 
   // 7. подзаголовки по пунктам костяка (главы > ~600 слов): перед первым абзацем каждого пункта
@@ -570,8 +683,13 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   const srcDigits = digits(everything);
   const srcYears = exactYearsRu(everything);
   const chYears = exactYearsRu(c.text);
-  const isKnownYear = (d: string) => /^(1[89]\d\d|20[0-4]\d)$/.test(d) && srcYears.has(Number(d));
-  const extraNumbers = [...new Set([...[...digits(c.text)].filter((d) => !srcDigits.has(d) && !isKnownYear(d)), ...[...chYears].filter((y) => !srcYears.has(y)).map(String)])];
+  // #530 (oksana «Трудные времена»: «числа и годы, которых нет в историях: 1930, 1986»): год из ВОПРОСА БАНКА, на который
+  // отвечает история («о голоде начала 1930-х», «о декабре 1986 года»), — не выдумка модели: это тема вопроса, и промпт
+  // сам велит достраивать ответ-обрывок словами вопроса. Только год основного вопроса (банк вычитан людьми); годы из
+  // уточнений ИИ, другие числа, имена и места из вопросов новыми быть по-прежнему не могут.
+  const askedYears = exactYearsRu(ordered.map((s) => s.question).join("\n"));
+  const isKnownYear = (d: string) => /^(1[89]\d\d|20[0-4]\d)$/.test(d) && (srcYears.has(Number(d)) || askedYears.has(Number(d)));
+  const extraNumbers = [...new Set([...[...digits(c.text)].filter((d) => !srcDigits.has(d) && !isKnownYear(d)), ...[...chYears].filter((y) => !srcYears.has(y) && !askedYears.has(y)).map(String)])];
   const srcStems = new Set(tokens(everything).map((t) => t.slice(0, 5)));
   const srcShort = new Set(tokens(everything).map(stem5));
   const known = (w: string) => srcStems.has(fold(w).slice(0, 5)) || srcShort.has(stem5(w));

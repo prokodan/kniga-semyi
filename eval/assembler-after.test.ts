@@ -114,7 +114,7 @@ describe("#498: модели сборки, прошлый отчёт, доля �
     expect(r.afterLabel).toBe("Flash");
     expect(r.variants!.map((v) => v.key)).toEqual(["flash-lite"]);
     expect(new Set(seen)).toEqual(new Set(["flash:assemble", "flash-lite:assemble"])); // истории — общим роутером, сборка — своим
-    expect(r.after!.cases.map((c) => c.id)).toEqual(["483-fragment", "483-subject", "483-interviewer", "483-ladder", "483-repeat"]);
+    expect(r.after!.cases.map((c) => c.id)).toEqual(["483-fragment", "483-subject", "483-interviewer", "483-ladder", "483-repeat", "531-subject", "531-ladder-head", "531-naming"]);
     const costs: ChapterCost[] = [{ label: "Flash", chapters: 1, assemble: { model: "gemini-3.6-flash", calls: 1, cached: 0, inputTokens: 6000, outputTokens: 4000, usd: 0.0195, usdNext: 0.039 }, judge: null }];
     const md = renderCompareReport(
       { startedAt: "2026-12-01T12:00:00.000Z", mode: "mock", label: "после", models: { edit: ["mock"], judge: ["mock"], assemble: [{ label: "Flash", models: ["mock"] }, { label: "Flash-Lite", models: ["mock"] }] }, runs: [r] },

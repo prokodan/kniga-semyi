@@ -5,7 +5,7 @@ import { SAULE_ROOTS_483 } from "@/fixtures/assemble/saule-roots-483";
 import { outputSchemas } from "@/lib/ai/types";
 import { checkChapter, compose, readerText } from "@/lib/book/assemble/checks";
 import { orderStories } from "@/lib/book/assemble/source";
-import { ASSEMBLER_CASES, runAssemblerCases } from "./assembler-cases";
+import { ASSEMBLER_CASES, TAIL_CASES, runAssemblerCases, runTailCases } from "./assembler-cases";
 
 const answers = orderStories(SAULE_ROOTS.stories).flatMap((s) => s.answers);
 
@@ -46,5 +46,41 @@ describe("кейсы главы «Корни» Сәуле из #483", () => {
     expect(runAssemblerCases("saule", "roots", null).every((x) => !x.ok && x.detail === "глава не собрана")).toBe(true);
     expect(runAssemblerCases("saule", "youth", { text: "…", answers: [] })).toEqual([]);
     expect(runAssemblerCases("kim", "roots", { text: "…", answers: [] })).toEqual([]);
+  });
+});
+
+describe("волна 3a: кейсы хвостов сборщика (#513, #531)", () => {
+  // глава «Корни» Сәуле после PR #511 (отчёт eval/baseline/assembler-flash.md): три дефекта из #531
+  const ROOTS_511 = [
+    "Родилась я в Үштөбе, весной, в сорок девятом году. Әже всегда повторяла: не забывай, чья ты.",
+    "Жили мы в саман үй, на краю города. Әже Бибігүл с нами жила, она домом командовала.",
+    "Ата Жақсыбек на войне погиб, я его не видела. Әже Бибігүл одна троих детей подняла.",
+    "Жеті ата я пятерых помню:\nАхмет — мой көке\nЖақсыбек — его отец\nБайжан — от него и фамилия наша\nЕсім\nТөлеу",
+    "Дальше забыла, стыдно. Әже Бибігүл сажала нас с Ерболом вечером и заставляла повторять, как стих.",
+    "А нағашы мои под Талдықорғаном жили. Нағашы ата Сәрсен пчёл держал, целый ряд ульев.",
+    "Тихий, высокий, сетку никогда не надевал, пчёлы его не трогали.",
+  ].join("\n\n");
+
+  it("глава после #511 — три кейса #531 🔴; та же глава после правок кодом (compose) — 🟢", () => {
+    expect(TAIL_CASES.map((c) => c.id)).toEqual(["531-subject", "531-ladder-head", "531-naming", "513-epigraph-childhood", "513-epigraph-love", "513-epigraph-legacy"]);
+    const before = runTailCases("saule", "roots", { text: ROOTS_511, answers });
+    expect(before.map((x) => [x.id, x.ok])).toEqual([["531-subject", false], ["531-ladder-head", false], ["531-naming", false]]);
+    expect(before[0]!.detail).toContain("Тихий, высокий");
+    expect(before[1]!.detail).toContain("Жеті ата я пятерых помню:");
+    expect(before[2]!.detail).toContain("3 раза");
+    const c = compose(SAULE_ROOTS, outputSchemas.assemble.parse(structuredClone(SAULE_ROOTS_ASSEMBLED)));
+    expect(runTailCases("saule", "roots", { text: readerText(c), answers, epigraph: c.epigraph, subtitle: c.subtitle }).filter((x) => !x.ok)).toEqual([]);
+  });
+
+  it("#513: эпиграф = начало главы или подзаголовок — 🔴; фраза из середины и глава без эпиграфа — 🟢", () => {
+    const text = "Саман үй, две комнаты, кухня. Жили мы тесно.\n\nАпа пекла хлеб каждое утро.";
+    const run = (epigraph: string, subtitle = "Жили мы тесно") => runTailCases("saule", "childhood", { text, answers: [], epigraph, subtitle })[0]!;
+    expect(run("Саман үй, две комнаты, кухня.")).toMatchObject({ id: "513-epigraph-childhood", ok: false });
+    expect(run("Жили мы тесно.").ok).toBe(false);
+    expect(run("Апа пекла хлеб каждое утро.").ok).toBe(true);
+    expect(run("").ok).toBe(true);
+    // состав кейсов #483 не изменился
+    expect(ASSEMBLER_CASES).toHaveLength(5);
+    expect(runAssemblerCases("saule", "childhood", { text, answers: [] })).toEqual([]);
   });
 });

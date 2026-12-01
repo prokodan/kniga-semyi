@@ -47,6 +47,8 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
     book.sections
       .map((x) => ` ${x.ru.title ?? ""} ${x.ru.epigraph ?? ""} ${piecesText(x.ru.pieces)} ${x.second ? `${x.second.title ?? ""} ${x.second.epigraph ?? ""} ${piecesText(x.second.pieces)}` : ""} ${x.secondStories.map((t) => `${t.title} ${t.text}`).join(" ")}`)
       .join("") +
+    // волна 3a: корейские эквиваленты во вставке «Слова нашей семьи» и её заголовок
+    ` ${book.inserts.words.map((w) => w.equivalents.ko ?? "").join(" ")} ${book.inserts.words.length ? "우리 가족의 말" : ""} ${book.inserts.behest ? "당부" : ""}` +
     // #340: докупленный корейский — та же проверка подмножества шрифта
     book.extras.flatMap((p) => (p.lang === "ko" ? p.chapters.map((c) => ` ${c.title} ${c.quote ?? ""} ${c.text}`) : [])).join("");
   return {

@@ -251,6 +251,13 @@ export const inputSchemas = {
     repeats: z.array(z.string().max(500)).max(8).optional(),
     /** Замечание проверок к прошлой попытке (факты, голос, перечень имён) — один повтор, свой ключ кэша */
     retry_note: z.string().min(1).max(1200).optional(),
+    /**
+     * Волна 3a (§3.7, флаг book_assembler): связка между главами. Задано — промпт prompts/assemble.link.md: stories — начало
+     * ЭТОЙ главы одной «историей», link — как называется и чем закончилась предыдущая глава. Ответ той же формы: одна
+     * часть, её text — 1–2 фразы от первого лица рассказчика (проверяет код — lib/book/level/link.ts). Не задано — вход,
+     * промпт и ключ ai_cache сборки главы как раньше.
+     */
+    link: z.object({ previousTitle: z.string().max(120), previousEnd: z.string().min(1).max(4000) }).optional(),
   }),
   completeness: z.object({
     /**

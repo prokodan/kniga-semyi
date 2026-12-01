@@ -1,20 +1,29 @@
 // /admin/chapters — главы сборщика книги 2.0 (#447, флаг book_assembler): что собрано, что отклонено проверками и почему,
 // и «пробелы» — пустые must-пункты костяка раздела (их закроет интервью, 2c). Только команда: вход — наш ADMIN_PIN.
-// Текстов глав и токенов семей здесь нет — статус, оценки и замечания проверок.
+// Токенов семей здесь нет — статус, оценки и замечания проверок.
+// Волна 3a: «Уровень книги» (противоречия между главами, слова семьи без значения, связки) и проверка главы человеком —
+// «Показывать рассказами» / «Всё равно показать главой» (только при отказе по связности или голосу). Чтобы решать не
+// вслепую, текст главы раскрывается под «Прочитать главу» — только у глав, по которым возможно решение.
 // #464 / #497: «Собрать главы семьи сейчас» — внутренний инструмент: все разделы семьи тем же путём, что таймер, без
 // ожидания 10 минут и без окна 48 ч (тестовые семьи staging записаны раньше — таймер их уже не видит).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, btnCls, Card, fmtTime, inputCls, Notice, Section } from "@/components/admin/ui";
+import { Badge, btnCls, btnGhostCls, Card, fmtTime, inputCls, Notice, Section } from "@/components/admin/ui";
 import { BLOCKS } from "@/content/questions/blocks";
 import { COHERENCE_MIN, VOICE_MIN } from "@/lib/book/assemble/checks";
+import { getBookLevel, type BookLevelView } from "@/lib/book/build";
+import { conflictText } from "@/lib/book/level/conflicts";
+import { activeReview, canShowAnyway, canShowAsStories } from "@/lib/book/level/review";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
 import type { BookChapter } from "@/lib/types";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familyOptions, type FamilyOption } from "./_lib/assemble-now";
-import { assembleNowAction } from "./actions";
+import { assembleNowAction, reviewChapterAction } from "./actions";
+
+/** Столько семей (последних по главам) показываем в блоке «Уровень книги» — у каждой свои запросы к базе. */
+const LEVEL_FAMILIES = 12;
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Главы · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -52,6 +61,12 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
     options = await familyOptions(db).catch(() => []);
   }
   const ru = rows.filter((r) => r.lang === "ru");
+  // волна 3a: уровень книги — по семьям с главами (последние первыми); семья без флага — null
+  const levels: { id: string; level: BookLevelView }[] = [];
+  for (const id of [...new Set(ru.map((r) => r.family_id))].slice(0, LEVEL_FAMILIES)) {
+    const level = await getBookLevel(id);
+    if (level) levels.push({ id, level });
+  }
   const gaps = ru.filter((r) => r.gaps?.length);
   const blockRu = (b: string) => BLOCKS.find((x) => x.id === b)?.ru ?? b;
 
@@ -128,6 +143,51 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         ))}
       </Section>
 
+      <Section
+        id="level"
+        title="Уровень книги"
+        hint="Что видно только на всей книге: противоречия между главами (семья видит их на странице книги как «Проверьте: …» и правит истории сама — мы не правим), слова семьи без значения в глоссарии (во вставку «Слова нашей семьи» не попали) и связки между главами."
+      >
+        {levels.length === 0 ? <p className="text-sm text-muted">Семей с флагом и главами нет.</p> : null}
+        {levels.map(({ id, level }) => {
+          const mine = ru.filter((r) => r.family_id === id);
+          const linked = mine.filter((r) => r.link?.trim());
+          const refused = mine.filter((r) => (r.scores as { link?: { ok?: boolean } }).link?.ok === false);
+          return (
+            <Card key={`level-${id}`}>
+              <p className="font-medium">{names.get(id) ?? id.slice(0, 8)}</p>
+              <p className="text-sm text-muted">
+                Противоречий — {level.conflicts.length} · слов во вставке — {level.words.words.length} · слов без значения — {level.words.missing.length} · фраз
+                «Наказа внукам» — {level.behest.length} · связок — {linked.length}
+                {refused.length ? `, не прошли проверки — ${refused.length}` : ""}
+              </p>
+              {level.conflicts.length ? (
+                <ul className="list-disc pl-5 text-sm text-seal">
+                  {level.conflicts.map((c, i) => (
+                    <li key={i}>
+                      Проверьте: {conflictText(c)}{" "}
+                      <span className="text-muted">
+                        («{c.a.title}» ↔ «{c.b.title}»)
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {level.words.missing.length ? (
+                <p className="text-sm">
+                  Слова без значения (нет ни в словаре семьи, ни в глоссарии пакета): <span className="font-medium">{level.words.missing.join(", ")}</span>
+                </p>
+              ) : null}
+              {refused.map((r) => (
+                <p key={`link-${r.id}`} className="text-sm text-muted">
+                  «{blockRu(r.block)}» без связки: {((r.scores as { link?: { reasons?: string[] } }).link?.reasons ?? []).join("; ") || "не прошла проверки"}
+                </p>
+              ))}
+            </Card>
+          );
+        })}
+      </Section>
+
       <Section id="chapters" title={`Главы (${rows.length})`} hint="Последние 200 строк book_chapters: русская сборка и переводы главы.">
         {rows.length === 0 ? <p className="text-sm text-muted">Глав пока нет.</p> : null}
         {rows.map((r) => {
@@ -159,10 +219,64 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                 </ul>
               ) : null}
               {fixed.length ? <p className="text-sm text-muted">Исправлено без ИИ: {fixed.map((c) => c.detail).join("; ")}</p> : null}
+              {r.lang === "ru" && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
+              {r.lang === "ru" ? <Review row={r} /> : null}
             </Card>
           );
         })}
       </Section>
     </main>
+  );
+}
+
+/**
+ * Волна 3a: проверка главы человеком. Готовая глава — «Показывать рассказами»; отклонённая только по связности или
+ * голосу — «Всё равно показать главой»; при отказе по фактам, годам, «потеряно при сборке» и остальному кнопки нет.
+ * По умолчанию ничего не меняется; решение (кто / когда / что) относится к этой сборке главы.
+ */
+function Review({ row }: { row: BookChapter }) {
+  const review = activeReview(row);
+  const stale = row.review && !review;
+  const action = review ? "reset" : canShowAsStories(row) ? "stories" : canShowAnyway(row) ? "chapter" : null;
+  if (!action && !stale) return null;
+  const label = action === "reset" ? "Вернуть как было" : action === "stories" ? "Показывать рассказами" : "Всё равно показать главой";
+  return (
+    <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3">
+      {review ? (
+        <p className="text-sm">
+          Решение: <b>{review.show === "stories" ? "показывать рассказами" : "показывать главой"}</b> — {review.by}, {fmtTime(review.at)}
+        </p>
+      ) : null}
+      {stale ? <p className="text-sm text-muted">Прежнее решение ({row.review?.by}) относилось к прошлой сборке главы и больше не действует.</p> : null}
+      {action ? (
+        <>
+          {row.text?.trim() ? (
+            <details className="text-sm">
+              <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Прочитать главу</summary>
+              <div className="flex flex-col gap-2 whitespace-pre-line rounded-card bg-paper-deep p-3">
+                {row.epigraph ? <p className="italic">«{row.epigraph}»</p> : null}
+                {row.text}
+              </div>
+            </details>
+          ) : null}
+          <form action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <input type="hidden" name="id" value={row.id} />
+            <input type="hidden" name="action" value={action} />
+            {action === "reset" ? null : (
+              <label className="flex flex-1 flex-col gap-1 text-sm">
+                Кто решил
+                <input name="by" required maxLength={60} placeholder="Ваше имя" autoComplete="name" className={inputCls} />
+              </label>
+            )}
+            <button type="submit" className={action === "chapter" ? btnCls : btnGhostCls}>
+              {label}
+            </button>
+          </form>
+          {action === "chapter" ? (
+            <p className="text-sm text-muted">Глава отклонена только по связности или голосу — факты, годы и слова рассказчика на месте. Прочитайте её перед решением.</p>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   );
 }
