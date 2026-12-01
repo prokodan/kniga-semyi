@@ -82,3 +82,8 @@ export function narratorGender(input: NarratorGenderInput): NarratorGender {
 export function voiceCaption(g: NarratorGender): string {
   return g === "f" ? "Послушайте этот рассказ её голосом" : g === "m" ? "Послушайте этот рассказ его голосом" : "Послушайте этот рассказ голосом рассказчика";
 }
+
+/** #464: подпись одного QR главы-раздела — «Послушайте эту главу её голосом» / «его голосом» / «голосом рассказчика» */
+export function chapterVoiceCaption(g: NarratorGender): string {
+  return g === "f" ? "Послушайте эту главу её голосом" : g === "m" ? "Послушайте эту главу его голосом" : "Послушайте эту главу голосом рассказчика";
+}

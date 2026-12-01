@@ -1,0 +1,104 @@
+// #464 (флаг book_assembler): глава-раздел на странице семьи — «Глава 1 · Корни», сплошной текст на языках книги,
+// одна ссылка на все голоса главы и рассказы главы внутри (страница рассказа, его голос, правка имён и дат — как были).
+// Якорь #chapter-<раздел> — сюда ведёт «Посмотреть главу «Корни»» с экрана записи (#436).
+import Link from "next/link";
+import type { ChapterText } from "@/lib/book/chapters";
+import { chapterVoiceCaption, type NarratorGender } from "@/lib/book/narrator";
+import { ChapterReader } from "./ChapterReader";
+
+export interface ChapterStoryLink {
+  id: string;
+  title: string;
+  status: string;
+}
+
+export function ChapterSection({
+  token,
+  anchor,
+  number,
+  title,
+  titleKo,
+  texts,
+  listenHref,
+  gender,
+  stories,
+  later,
+}: {
+  token: string;
+  anchor: string;
+  number: number;
+  title: string;
+  /** Название раздела по-корейски — только у книги с корейским в подписях */
+  titleKo: string | null;
+  texts: ChapterText[];
+  listenHref: string;
+  gender: NarratorGender;
+  /** Рассказы, из которых собрана глава, — по порядку главы */
+  stories: ChapterStoryLink[];
+  /** Рассказы раздела, записанные после сборки, — войдут в главу при пересборке */
+  later: ChapterStoryLink[];
+}) {
+  return (
+    <section id={anchor} data-testid="section-chapter" className="mt-2 flex scroll-mt-4 flex-col gap-4 rounded-card bg-paper-deep p-4 shadow-card">
+      <header className="flex flex-col gap-1">
+        <p className="text-sm tracking-widest text-seal uppercase">Глава {number}</p>
+        <h3 className="font-serif text-3xl leading-tight">
+          {title}
+          {titleKo ? (
+            <span lang="ko" className="text-xl text-ink-soft">
+              {" "}
+              · {titleKo}
+            </span>
+          ) : null}
+        </h3>
+      </header>
+
+      <ChapterReader anchor={anchor} texts={texts} />
+
+      <a href={listenHref} className="button flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3">
+        <span className="flex flex-col">
+          <span className="font-semibold">{chapterVoiceCaption(gender)}</span>
+          <span className="text-sm text-ink-soft">Все голоса главы по порядку · рассказов: {stories.length}</span>
+        </span>
+        <span aria-hidden className="text-seal">
+          ▶
+        </span>
+      </a>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted">Рассказы главы — каждый можно открыть, послушать и поправить имена и даты:</p>
+        <ul className="flex flex-col gap-2">
+          {stories.map((s) => (
+            <StoryLink key={s.id} token={token} story={s} />
+          ))}
+        </ul>
+        {later.length > 0 && (
+          <>
+            <p className="mt-1 text-sm text-muted">Записано после сборки главы — войдёт в неё при следующей сборке:</p>
+            <ul className="flex flex-col gap-2">
+              {later.map((s) => (
+                <StoryLink key={s.id} token={token} story={s} />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function StoryLink({ token, story }: { token: string; story: ChapterStoryLink }) {
+  return (
+    <li>
+      <Link
+        href={`/chapter/${story.id}?token=${token}`}
+        className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
+      >
+        <span>{story.title}</span>
+        <span className={`shrink-0 text-sm ${story.status === "ready" ? "text-jade" : story.status === "failed" ? "text-danger" : "text-muted"}`}>
+          {story.status === "ready" ? "читать →" : story.status === "failed" ? "нужна помощь" : "готовится…"}
+        </span>
+      </Link>
+    </li>
+  );
+}

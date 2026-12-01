@@ -2,9 +2,10 @@
 // на голос → «Слова внукам» → последняя страница. Формат A5, колонтитул с названием, номера страниц.
 import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
-import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang } from "./model";
+import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang, SectionBody, SectionChapter } from "./model";
 import { paragraphs } from "./model";
-import { voiceCaption, type NarratorGender } from "../narrator";
+import type { ChapterPiece } from "../chapters";
+import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
 import { COLOR, PAGE, TYPE } from "./theme";
 
@@ -118,7 +119,7 @@ function QrMark({ text, size }: { text: string; size: number }) {
 }
 
 /** #415: подпись QR по полу рассказчика — «её / его голосом», не знаем — «голосом рассказчика». */
-function VoiceBox({ url, gender, ko = true }: { url: string; gender: NarratorGender; ko?: boolean }) {
+function VoiceBox({ url, gender, ko = true, caption }: { url: string; gender: NarratorGender; ko?: boolean; /** #464: подпись QR главы-раздела */ caption?: string }) {
   return (
     <View
       wrap={false}
@@ -139,7 +140,7 @@ function VoiceBox({ url, gender, ko = true }: { url: string; gender: NarratorGen
         <QrMark text={url} size={64} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontWeight: 700, fontSize: 9.5, lineHeight: 1.35 }}>{voiceCaption(gender)}</Text>
+        <Text style={{ fontWeight: 700, fontSize: 9.5, lineHeight: 1.35 }}>{caption ?? voiceCaption(gender)}</Text>
         {ko && <Text style={{ fontFamily: FAMILY_KO, fontSize: 8.5, color: COLOR.inkSoft, lineHeight: 1.45 }}>목소리로 직접 들어 보세요</Text>}
         <Text style={{ fontSize: 7.5, color: COLOR.muted, lineHeight: 1.4, marginTop: 2 }}>Наведите камеру телефона на код</Text>
       </View>
@@ -235,6 +236,19 @@ function TocLine({ ch, page, font }: { ch: BookChapter; page: number | undefined
   );
 }
 
+/** #464: строка оглавления главы-раздела — «Глава 1. <подзаголовок из слов рассказчика>» (подзаголовка нет — «Глава 1»). */
+function TocSectionLine({ sec, page, font }: { sec: SectionChapter; page: number | undefined; font: string[] }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-end", marginBottom: 3 }} wrap={false}>
+      <View style={{ flex: 1, paddingRight: 8 }}>
+        <Text style={{ fontSize: 10, lineHeight: 1.3 }}>{sec.ru.title ? `Глава ${sec.number}. ${sec.ru.title}` : `Глава ${sec.number}`}</Text>
+        {sec.second?.title && <Text style={{ fontFamily: font, fontSize: 8, color: COLOR.muted, lineHeight: 1.3 }}>{sec.second.title}</Text>}
+      </View>
+      <Text style={{ fontSize: 10, color: COLOR.inkSoft, minWidth: 18, textAlign: "right" }}>{page ?? "·"}</Text>
+    </View>
+  );
+}
+
 function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
   return (
     <View>
@@ -259,12 +273,13 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
               g.ru.toUpperCase()
             )}
           </Text>
+          {g.section && <TocSectionLine sec={g.section} page={pages[g.section.key]} font={secondFont(book.second)} />}
           {g.chapters.map((ch) => (
             <TocLine key={ch.id} ch={ch} page={pages[ch.id]} font={secondFont(book.second)} />
           ))}
         </View>
       ))}
-      {book.legacy.chapters.length > 0 && (
+      {(book.legacy.chapters.length > 0 || book.legacy.section) && (
         <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
           <Text style={{ fontSize: 8, letterSpacing: 1.2, color: COLOR.seal, marginBottom: 4 }}>
             {book.legacy.ko ? (
@@ -275,6 +290,7 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
               book.legacy.ru.toUpperCase()
             )}
           </Text>
+          {book.legacy.section && <TocSectionLine sec={book.legacy.section} page={pages[book.legacy.section.key]} font={secondFont(book.second)} />}
           {book.legacy.chapters.map((ch) => (
             <TocLine key={ch.id} ch={ch} page={pages[ch.id]} font={secondFont(book.second)} />
           ))}
@@ -607,6 +623,121 @@ function Chapter({
   );
 }
 
+// ---------------- #464: глава-раздел сборщика (флаг book_assembler) ----------------
+
+/** Абзацы главы: подзаголовок пункта костяка не отрывается от своего абзаца, «лесенка» предков — строками, целиком. */
+function Pieces({ pieces, font, ko }: { pieces: readonly ChapterPiece[]; font: string[]; ko: boolean }) {
+  return (
+    <View style={ko ? s.ko : { fontFamily: font }}>
+      {pieces.map((p, i) =>
+        p.kind === "caption" ? (
+          <Text key={i} minPresenceAhead={36} style={{ fontSize: ko ? 11.5 : 12, fontWeight: 700, lineHeight: 1.35, marginTop: i ? 8 : 0, marginBottom: 5, color: COLOR.ink }}>
+            {p.text}
+          </Text>
+        ) : p.kind === "ladder" ? (
+          <View key={i} wrap={false} style={{ borderLeftWidth: 1.5, borderLeftColor: COLOR.gold, paddingLeft: 10, marginTop: 2, marginBottom: 9 }}>
+            {p.lines.map((line, j) => (
+              <Text key={j} style={{ marginBottom: 2 }}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        ) : (
+          <Text key={i} style={ko ? s.paraKo : s.para}>
+            {p.text}
+          </Text>
+        ),
+      )}
+    </View>
+  );
+}
+
+function Epigraph({ body, font, ko }: { body: SectionBody; font: string[]; ko: boolean }) {
+  if (!body.epigraph) return null;
+  return (
+    <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: 12 }} wrap={false}>
+      {ko ? (
+        <Text style={{ fontFamily: font, fontSize: 11, lineHeight: 1.6 }}>“{body.epigraph}”</Text>
+      ) : (
+        <Text style={{ fontFamily: font, fontStyle: "italic", fontSize: 12.5, lineHeight: 1.45 }}>«{body.epigraph}»</Text>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Глава = раздел одним связным текстом: «Глава 1 · Корни», подзаголовок из слов рассказчика, эпиграф, ОДИН QR на
+ * голоса главы, текст с подзаголовками. Второй язык — со следующей страницы: перевод главы целиком, а если его нет —
+ * переводы историй главы по порядку (как печатались раньше, без своих QR).
+ */
+function SectionChapterPage({
+  sec,
+  title,
+  gender,
+  second,
+  collect,
+}: {
+  sec: SectionChapter;
+  title: string;
+  gender: NarratorGender;
+  second: SecondLang | null;
+  collect?: BookDocumentProps["collect"];
+}) {
+  const ko = second === "ko";
+  const font = secondFont(second);
+  const hasSecond = Boolean(second && (sec.second || sec.secondStories.length));
+  return (
+    <BookPage title={title} collect={collect} ko={ko}>
+      <PageMark id={sec.key} collect={collect} />
+      <View>
+        <Text style={s.kicker}>
+          {`Глава ${sec.number} · ${sec.blockRu}`}
+          {ko && sec.blockKo ? <Text style={{ fontFamily: FAMILY_KO }}> · {sec.blockKo}</Text> : null}
+        </Text>
+        <Text style={s.h1}>{sec.ru.title ?? sec.blockRu}</Text>
+        {sec.second?.title && <Text style={{ ...s.h1ko, fontFamily: font }}>{sec.second.title}</Text>}
+        <View style={s.rule} />
+        <Epigraph body={sec.ru} font={FAMILY_RU} ko={false} />
+        <VoiceBox url={sec.voiceUrl} gender={gender} ko={ko} caption={chapterVoiceCaption(gender)} />
+        <Pieces pieces={sec.ru.pieces} font={FAMILY_RU} ko={false} />
+      </View>
+
+      {hasSecond && second && (
+        <View break>
+          <Text style={s.kicker}>
+            {ko ? <Text style={{ fontFamily: FAMILY_KO }}>{sec.blockKo}</Text> : sec.blockRu}
+            {` · ${SECOND_LABEL[second].kicker}`}
+          </Text>
+          {sec.second ? (
+            <>
+              <Text style={{ ...s.h1ko, fontFamily: font, fontSize: 17, color: COLOR.ink, fontWeight: 700, marginTop: 6 }}>{sec.second.title ?? sec.ru.title ?? sec.blockRu}</Text>
+              <View style={s.rule} />
+              <Epigraph body={sec.second} font={font} ko={ko} />
+              <Pieces pieces={sec.second.pieces} font={font} ko={ko} />
+            </>
+          ) : (
+            sec.secondStories.map((st, i) => (
+              <View key={st.id} style={{ marginTop: i ? 12 : 0 }}>
+                <Text minPresenceAhead={36} style={{ ...s.h1ko, fontFamily: font, fontSize: i ? 13 : 17, color: COLOR.ink, fontWeight: 700, marginTop: 6 }}>
+                  {st.title}
+                </Text>
+                {i === 0 && <View style={s.rule} />}
+                <View style={ko ? s.ko : { fontFamily: FAMILY_RU, marginTop: i ? 5 : 0 }}>
+                  {paragraphs(st.text).map((p, j) => (
+                    <Text key={j} style={ko ? s.paraKo : s.para}>
+                      {p}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      )}
+    </BookPage>
+  );
+}
+
 function LegacyDivider({ book }: { book: BookModel }) {
   return (
     <View style={{ alignItems: "center", paddingTop: 120 }}>
@@ -654,13 +785,17 @@ function ExtraChapterPage({ ch, lang, title, ko, collect }: { ch: ExtraChapter; 
             <Text style={{ fontFamily: font, fontSize: isKo ? 11 : 12.5, lineHeight: isKo ? 1.6 : 1.45 }}>{isKo ? <>“{ch.quote}”</> : <>«{ch.quote}»</>}</Text>
           </View>
         )}
-        <View style={isKo ? s.ko : { fontFamily: FAMILY_RU }}>
-          {paragraphs(ch.text).map((p, i) => (
-            <Text key={i} style={isKo ? s.paraKo : s.para}>
-              {p}
-            </Text>
-          ))}
-        </View>
+        {ch.pieces ? (
+          <Pieces pieces={ch.pieces} font={font} ko={isKo} />
+        ) : (
+          <View style={isKo ? s.ko : { fontFamily: FAMILY_RU }}>
+            {paragraphs(ch.text).map((p, i) => (
+              <Text key={i} style={isKo ? s.paraKo : s.para}>
+                {p}
+              </Text>
+            ))}
+          </View>
+        )}
       </View>
     </BookPage>
   );
@@ -705,7 +840,6 @@ function Colophon({ book }: { book: BookModel }) {
 }
 
 export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
-  const regular = book.chapters.filter((c) => c.block !== "legacy");
   const gender = book.gender;
   const ko = book.second === "ko";
   const second = book.second;
@@ -729,14 +863,20 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
           {i === all.length - 1 && book.tree!.ladder && <TreeLadder ladder={book.tree!.ladder} second={second} />}
         </BookPage>
       ))}
-      {regular.map((ch) => (
-        <Chapter key={ch.id} ch={ch} legacy={false} title={book.title} gender={gender} second={second} collect={collect} />
-      ))}
-      {book.legacy.chapters.length > 0 && (
+      {/* #464: глава-раздел сборщика — одной главой; истории без готовой главы — как раньше */}
+      {book.units.map((u) =>
+        u.kind === "section" ? (
+          <SectionChapterPage key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} />
+        ) : (
+          <Chapter key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} />
+        ),
+      )}
+      {(book.legacy.chapters.length > 0 || book.legacy.section) && (
         <BookPage title={book.title} collect={collect} ko={ko}>
           <LegacyDivider book={book} />
         </BookPage>
       )}
+      {book.legacy.section && <SectionChapterPage sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} />}
       {book.legacy.chapters.map((ch) => (
         <Chapter key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} />
       ))}

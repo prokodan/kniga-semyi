@@ -116,7 +116,7 @@ async function firstChapterId(page: Page, token: string): Promise<string> {
   return href!.match(/\/chapter\/([0-9a-f-]{36})/)![1]!;
 }
 
-test("#413: глава ждёт уточнения — объяснение и «Ответить»; другое устройство продолжает с уточнения; «Посмотреть первую главу»", async ({ page, browser }) => {
+test("#413: глава ждёт уточнения — объяснение и «Ответить»; другое устройство продолжает с уточнения; дальше — следующий вопрос", async ({ page, browser }) => {
   const iphone = test.info().project.name === "iphone";
   const { token, followup } = await familyOnFollowup(page); // «телефон» остаётся на уточнении
 
@@ -161,17 +161,18 @@ test("#413: глава ждёт уточнения — объяснение и �
     });
   }
 
-  await test.step("ответ на уточнение → «Посмотреть первую главу» вместо следующего вопроса → глава с ответом", async () => {
+  // #436: со сборщиком книги (флаг book_assembler — в e2e включены все флаги) глава = раздел: после законченной истории
+  // кнопки «Посмотреть первую главу» нет — сразу следующий вопрос; «Посмотреть главу «Корни»» — когда раздел пройден
+  // (chapter-section.family.spec.ts). Режим «глава = история» (без флага, как в проде) — chapter-unit.test.ts.
+  await test.step("ответ на уточнение → следующий вопрос (глава = раздел) → история с ответом на своей странице", async () => {
     await mac.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
     await mac.getByRole("button", { name: "Отправить рассказ" }).click();
     await expect(mac.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
-    const view = mac.getByRole("link", { name: "Посмотреть первую главу" });
-    await expect(view).toBeVisible({ timeout: 60_000 });
-    await expect(mac.getByRole("button", { name: "Следующий вопрос" })).toBeVisible();
-    await expect(mac.getByRole("heading", { level: 1 })).toBeHidden();
+    await expect(mac.getByRole("heading", { level: 1 })).not.toHaveText(followup, { timeout: 60_000 });
+    await expect(mac.getByText(/· уточнение/)).toBeHidden();
+    await expect(mac.getByRole("link", { name: /^Посмотреть/ })).toHaveCount(0);
     await shot(mac, "04-chapter-done");
-    expect(await view.getAttribute("href")).toContain(`/chapter/${id}`);
-    await view.click();
+    await mac.goto(`/chapter/${id}?token=${token}`);
     await expect(mac.getByRole("heading", { name: editFixture.title })).toBeVisible({ timeout: 60_000 });
   });
 
@@ -204,12 +205,14 @@ test("#329 п. 2 по шагам: «Собрать без ответа» → п�
     }).toPass({ timeout: 60_000 });
   });
 
-  await test.step("телефон: ответ на висящее уточнение → «Посмотреть первую главу» → плашка с ответом", async () => {
+  await test.step("телефон: ответ на висящее уточнение → страница истории → плашка с ответом", async () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(followup);
     await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
     await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
-    await page.getByRole("link", { name: "Посмотреть первую главу" }).click({ timeout: 60_000 });
+    // #436: глава = раздел — кнопки «Посмотреть первую главу» нет, историю открываем по её адресу
+    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(followup, { timeout: 60_000 });
+    await page.goto(`/chapter/${id}?token=${token}`);
     await page.waitForURL(new RegExp(`/chapter/${id}`));
     const banner = page.getByText("✦ Есть новое дополнение");
     await expect(async () => {

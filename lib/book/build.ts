@@ -6,10 +6,12 @@ import type { Book, BookStatus, Family, Story, Storyteller } from "@/lib/types";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { photoSignedUrl } from "./chapter";
-import { listenUrl } from "./qr";
+import { chapterListenUrl, listenUrl } from "./qr";
+import { readyChapters } from "./chapters";
+import { loadChapterRows } from "./chapters-db";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSince } from "./added";
-import { isBookChapter, type BookTree, type Elder } from "./pdf/model";
+import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./pdf/model";
 import { flag } from "@/lib/flags";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
@@ -248,6 +250,13 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
         console.warn(`[book] ${familyId}: древо не собралось — ${e instanceof Error ? e.message : e}`);
       }
     }
+    // #464 (флаг book_assembler): готовые главы сборщика — раздел одним связным текстом, один QR на голоса главы.
+    // Флаг выключен, глава не готова или сбой чтения — sections пуст, книга печатается историями, как раньше.
+    let sections: SectionInput[] = [];
+    if (st && flag("book_assembler", { familyId: src.family.id, labs: src.family.labs })) {
+      const ready = readyChapters(await loadChapterRows(familyId), st.id);
+      sections = [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, st.id, c.block) }));
+    }
     const rendered = await renderBook({
       title,
       storyteller: {
@@ -267,6 +276,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
       texts: src.texts,
       tree,
       extraLangs,
+      sections,
     });
     if (rendered.missingKorean.length) console.warn(`[book] ${familyId}: нет в шрифте слогов ${rendered.missingKorean.join("")}`);
 
