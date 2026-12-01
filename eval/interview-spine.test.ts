@@ -54,10 +54,10 @@ describe("#446 eval интервью по костяку: тестовые ли�
     }
   }, 30_000);
 
-  it("Сәуле: «В семье — апа, а как её звали?» → Күләш; «көке» → Ахмет Жақсыбекұлы", async () => {
+  it("Сәуле: «Вы называли её апа, а как её звали по имени?» → Күләш; «көке» → Ахмет Жақсыбекұлы", async () => {
     const persona = loadPersona("saule");
     const walk = await walkInterview({ persona, ai: ai(), flag: true, blocks: ["roots"] });
-    expect(walk.followups.map((f) => f.text)).toEqual(expect.arrayContaining(["В семье — апа, а как её звали?", "В семье — көке, а как его звали?"]));
+    expect(walk.followups.map((f) => f.text)).toEqual(expect.arrayContaining(["Вы называли её апа, а как её звали по имени?", "Вы называли его көке, а как его звали по имени?"]));
     expect(walk.spine!.slots!["R3.name"]!.value).toBe("Күләш");
     expect(walk.spine!.slots!["R4.name"]!.value).toBe("Ахмет Жақсыбекұлы");
     expect(walk.spine!.birth_year).toBe(1949);
@@ -77,7 +77,7 @@ describe("#446 eval интервью по костяку: тестовые ли�
     const p = loadPersona("saule");
     const entry = p.script.find((s) => s.questionId === "roots-02")!;
     const used = new Set<string>();
-    expect(scriptedReply(p, entry, "В семье — апа, а как её звали?", used)).toBe("Күләш. Но мы её только апа называли.");
+    expect(scriptedReply(p, entry, "Вы называли её апа, а как её звали по имени?", used)).toBe("Күләш. Но мы её только апа называли.");
     expect(scriptedReply(p, entry, "Правильно ли я поняла: Күләш?", used)).toBe("Да, Күләш.");
     expect(scriptedReply(p, undefined, "А сколько вам тогда было лет?", used)).toBe(p.generic.year);
   });
@@ -110,7 +110,7 @@ describe("#446 eval интервью по костяку: тестовые ли�
     expect(md).toContain("| saule | выкл |");
     expect(md).toContain("| saule | вкл |");
     expect(md).toContain("Сәуле, «Корни» — флаг включён");
-    expect(md).toContain("В семье — апа, а как её звали?");
+    expect(md).toContain("Вы называли её апа, а как её звали по имени?");
     expect(r.cases).toEqual([]); // кейсы — только с настоящей моделью
   }, 30_000);
 });

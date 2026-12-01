@@ -8,6 +8,7 @@
 import { asrCasesLine } from "@/eval/asr-cases";
 import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-v2-cases";
 import { SPINE_PERSONAS, renderSpineEval, runSpineEval } from "@/eval/interview-spine";
+import { loadKkTerms, renderKkTermCases, runKkTermCases, saveKkTerms } from "@/eval/kk-term-cases";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -251,8 +252,17 @@ async function main() {
   mkdirSync(path.dirname(json), { recursive: true });
   writeFileSync(out, renderEvalReport(summary, before), "utf8");
   writeFileSync(json, JSON.stringify(summary, null, 2), "utf8");
+  // #479: термины ru → kk («трудармия») — в обоих прогонах, когда есть serik (eval добавляет его сам на PR с казахскими промптами)
+  const kkTerms = personas.includes("serik") ? await runKkTermCases(inst.ai, { real }) : undefined;
+  if (kkTerms) saveKkTerms(json, kkTerms);
   if (values.comment) {
     writeFileSync(values.comment, renderPrComment(summary, before, { link: values.link }), "utf8");
+    if (kkTerms) {
+      const block = renderKkTermCases(kkTerms, loadKkTerms(values.compare));
+      appendFileSync(values.comment, `\n${block}\n`, "utf8");
+      appendFileSync(out, `\n\n${block}\n`, "utf8");
+      console.log(block);
+    }
     // #232: строка «Носители: ближе N / дальше M» — сверка с золотым набором eval/golden (только в прогоне «после»)
     const gp = values["golden-pair"]?.trim();
     const detailed = real ? await goldenCheckDetailed({ ai: inst.ai, ...(gp ? { pairs: [gp] } : {}) }) : [];
