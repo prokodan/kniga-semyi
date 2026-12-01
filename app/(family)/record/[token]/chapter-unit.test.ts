@@ -1,6 +1,6 @@
 // #414 п. 5: «Посмотреть главу» — для главы-истории (сейчас) и главы-раздела (сборщик #407).
 import { describe, expect, it } from "vitest";
-import { finishedChapter, sectionChapterHref, storyChapterLabel } from "./chapter-unit";
+import { finishedChapter, SECTION_NOTE, sectionChapterHref, storyChapterLabel } from "./chapter-unit";
 
 const token = "a".repeat(64);
 const story = (extra: Partial<Parameters<typeof finishedChapter>[1]> = {}) => ({ mode: "story" as const, token, storyId: "st-1", number: 1, ...extra });
@@ -39,6 +39,9 @@ describe("finishedChapter — глава = раздел (сборщик #407)", 
     expect(u.label).toBe("Посмотреть главу «Корни»");
     expect(u.href).toBe(sectionChapterHref(token, "roots"));
     expect(u.href).toBe(`/f/${token}#chapter-roots`);
+    // #436: глава-раздел собирается не сразу — экран честно говорит, что будет по ссылке
+    expect(u.note).toBe(SECTION_NOTE);
+    expect(finishedChapter({ type: "nextQuestion", storyId: "st-1" }, { mode: "story", token, storyId: "st-1", number: 1 })!.note).toBeUndefined();
   });
   it("история закончена, а раздел ещё нет — без кнопки", () => {
     expect(finishedChapter({ type: "nextQuestion", storyId: "st-1" }, section)).toBeNull();

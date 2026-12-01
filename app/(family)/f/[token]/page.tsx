@@ -17,6 +17,11 @@ import { BookLangs } from "./BookLangs";
 import { entityPhotoPath } from "@/lib/tree";
 import { photoUrls } from "@/lib/db/photos";
 import { StorytellerPhoto } from "./StorytellerPhoto";
+import { chapterNumber, readyChapters, storiesInChapterOrder } from "@/lib/book/chapters";
+import { loadChapterRows } from "@/lib/book/chapters-db";
+import { narratorGender } from "@/lib/book/narrator";
+import { chapterListenPath } from "@/lib/book/qr";
+import { ChapterSection } from "./ChapterSection";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
@@ -65,6 +70,17 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
       : null;
   const chapters = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
   const added = review && chapters.length > 0 ? addedNote((await getBookView(family.id)).added_since_build) : null;
+  // #464 (флаг book_assembler): глава = раздел одним связным текстом из слоя book_chapters. Готовой главы нет (флаг
+  // выключен, глава собирается или отклонена проверками) — раздел показываем рассказами, как раньше.
+  const assembler = flag("book_assembler", { familyId: family.id, labs: family.labs });
+  const chapterRows = assembler && storyteller && chapters.length > 0 ? await loadChapterRows(family.id) : [];
+  const assembled = readyChapters(chapterRows, storyteller?.id);
+  const assembling = new Set(
+    chapterRows.filter((r) => r.lang === "ru" && r.storyteller_id === storyteller?.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block),
+  );
+  const sections = groupBySection(chapters);
+  const chapterLangs = effectiveBookLangs(family, langKk);
+  const gender = narratorGender({ storyteller: storyteller?.gender ?? null, name: storyteller?.name });
   let n = 0; // сквозной номер главы — как в книге
   const years = storyteller?.birth_year ? `${storyteller.birth_year}${storyteller.death_year ? `–${storyteller.death_year}` : ""} г. р.` : null;
 
@@ -119,34 +135,60 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
       {chapters.length > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className="font-serif text-2xl">Главы</h2>
-          {groupBySection(chapters).map((sec) => (
-            <div key={sec.block ?? "none"} className="flex flex-col gap-2">
-              {ko ? (
-                <h3 className="mt-2 text-sm tracking-widest text-seal uppercase">
-                  {sec.ru} <span lang="ko">· {sec.ko}</span>
-                </h3>
-              ) : (
-                <h3 className="mt-2 text-sm tracking-widest text-seal uppercase">{sec.ru}</h3>
-              )}
-              <ul className="flex flex-col gap-2">
-                {sec.items.map((c) => (
-                  <li key={c.id}>
-                    <Link
-                      href={`/chapter/${c.id}?token=${token}`}
-                      className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
-                    >
-                      <span>
-                        {++n}. {chapterLabel(c, sec.ru)}
-                      </span>
-                      <span className={`text-sm ${c.status === "ready" ? "text-jade" : c.status === "failed" ? "text-danger" : "text-muted"}`}>
-                        {c.status === "ready" ? "читать →" : c.status === "failed" ? "нужна помощь" : "готовится…"}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          {sections.map((sec) => {
+            const ready = sec.block ? assembled.get(sec.block) : undefined;
+            if (ready && sec.block && storyteller) {
+              const link = (c: (typeof sec.items)[number]) => ({ id: c.id, title: chapterLabel(c, sec.ru), status: c.status });
+              const { inChapter, later } = storiesInChapterOrder(ready.storyOrder, sec.items);
+              return (
+                <ChapterSection
+                  key={sec.block}
+                  token={token}
+                  anchor={`chapter-${sec.block}`}
+                  number={chapterNumber(sec.block, sections.map((x) => x.block))}
+                  title={sec.ru}
+                  titleKo={ko ? sec.ko : null}
+                  texts={chapterLangs.flatMap((l) => (ready.texts[l] ? [ready.texts[l]] : []))}
+                  listenHref={chapterListenPath(storyteller.id, sec.block)}
+                  gender={gender}
+                  stories={inChapter.map(link)}
+                  later={later.map(link)}
+                />
+              );
+            }
+            return (
+              // #436: с флагом у раздела есть якорь #chapter-<раздел> и до сборки главы — «Посмотреть главу «Корни»» ведёт сюда
+              <div key={sec.block ?? "none"} id={assembler && sec.block ? `chapter-${sec.block}` : undefined} className={assembler ? "flex scroll-mt-4 flex-col gap-2" : "flex flex-col gap-2"}>
+                {ko ? (
+                  <h3 className="mt-2 text-sm tracking-widest text-seal uppercase">
+                    {sec.ru} <span lang="ko">· {sec.ko}</span>
+                  </h3>
+                ) : (
+                  <h3 className="mt-2 text-sm tracking-widest text-seal uppercase">{sec.ru}</h3>
+                )}
+                {sec.block && assembling.has(sec.block) ? (
+                  <p className="text-sm text-muted">Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.</p>
+                ) : null}
+                <ul className="flex flex-col gap-2">
+                  {sec.items.map((c) => (
+                    <li key={c.id}>
+                      <Link
+                        href={`/chapter/${c.id}?token=${token}`}
+                        className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
+                      >
+                        <span>
+                          {++n}. {chapterLabel(c, sec.ru)}
+                        </span>
+                        <span className={`text-sm ${c.status === "ready" ? "text-jade" : c.status === "failed" ? "text-danger" : "text-muted"}`}>
+                          {c.status === "ready" ? "читать →" : c.status === "failed" ? "нужна помощь" : "готовится…"}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
           <Link
             href={`/book/${token}`}
             className="mt-2 flex min-h-12 items-center justify-between gap-3 rounded-card bg-paper-deep px-4 py-3 font-semibold shadow-card"

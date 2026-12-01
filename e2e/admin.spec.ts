@@ -2,7 +2,7 @@
 // Идёт последним проектом (admin): сброс меняет демо, на котором работают остальные тесты.
 import { expect, test } from "@playwright/test";
 import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_STORY_SEEDS, DEMO_STORYTELLER } from "@/fixtures/demo/family";
-import { adminLogin, E2E_ENV } from "./support";
+import { adminLogin, E2E_ENV, reloadUntil } from "./support";
 
 test("пульт питча: «Сбросить демо»", async ({ page }) => {
   await adminLogin(page, "/admin");
@@ -126,4 +126,16 @@ test("#447 сборщик глав: шаги /api/cron/assemble пишут book_
   await expect(page.getByRole("heading", { name: "Главы сборщика" })).toBeVisible();
   await expect(page.getByText(`${DEMO_FAMILY.name} · «Корни» · ru`)).toBeVisible();
   await expect(page.getByText("Не удалось прочитать главы")).toHaveCount(0);
+});
+
+test("#464 / #497 «Собрать главы семьи сейчас»: кнопка /admin/chapters запускает все разделы семьи тем же путём, что таймер", async ({ page }) => {
+  await adminLogin(page, "/admin");
+  await page.goto("/admin/chapters");
+  await expect(page.getByRole("heading", { name: "Собрать главы семьи сейчас" })).toBeVisible();
+  await page.locator('select[name="family"]').selectOption(DEMO_FAMILY.id);
+  await page.getByRole("button", { name: "Собрать главы семьи сейчас" }).click();
+  // демо Ким: разделы с готовой историей (7), книга RU + KR; окно 48 ч и ожидание 10 минут кнопке не нужны
+  await expect(page.getByText(/запущено разделов — \d+, языки главы — ru, ko/)).toBeVisible({ timeout: 30_000 });
+  // шаги идут своими функциями (/api/cron/assemble) — строка раздела, который таймер ещё не собирал, появляется сама
+  await reloadUntil(page, () => expect(page.getByText(`${DEMO_FAMILY.name} · «Детство» · ru`)).toBeVisible({ timeout: 2000 }), 60_000);
 });

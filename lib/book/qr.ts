@@ -10,6 +10,8 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import QRCode from "qrcode";
 import { env } from "@/lib/env";
+import type { LifeBlock } from "@/lib/types";
+import { chapterListenKey } from "./chapters";
 
 const SIG_BYTES = 16;
 const SIG_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -66,6 +68,25 @@ export function listenPath(storyId: string, key?: string): string {
 /** Абсолютная ссылка для QR: origin запроса (или PROD_URL), без завершающего «/». */
 export function listenUrl(origin: string, storyId: string, key?: string): string {
   return `${origin.replace(/\/+$/, "")}${listenPath(storyId, key)}`;
+}
+
+// #464 (флаг book_assembler): один QR на главу-раздел → /listen/chapter/<рассказчик>/<раздел>?s=<подпись> — все голоса
+// главы по порядку. Подпись — тот же HMAC и те же секреты, что у истории, от ключа «chapter:<рассказчик>:<раздел>»:
+// ссылка открывает голоса только этого раздела этого рассказчика. Ссылки историй (/listen/<id>) не меняются.
+
+/** Путь страницы голосов главы. */
+export function chapterListenPath(storytellerId: string, block: LifeBlock, key?: string): string {
+  return `/listen/chapter/${encodeURIComponent(storytellerId)}/${block}?s=${signListen(chapterListenKey(storytellerId, block), key)}`;
+}
+
+/** Абсолютная ссылка для QR главы. */
+export function chapterListenUrl(origin: string, storytellerId: string, block: LifeBlock, key?: string): string {
+  return `${origin.replace(/\/+$/, "")}${chapterListenPath(storytellerId, block, key)}`;
+}
+
+/** Проверка подписи ссылки на голоса главы (оба секрета, как у истории). */
+export function verifyChapterListen(storytellerId: string, block: LifeBlock, sig: string | null | undefined, key?: string | string[]): boolean {
+  return verifyListen(chapterListenKey(storytellerId, block), sig, key);
 }
 
 /**
