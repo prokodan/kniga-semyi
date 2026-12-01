@@ -39,11 +39,10 @@ export function startOfUtcMonth(now: Date = new Date()): Date {
 export function estimateCostUsd(model: string, paid: boolean, usage: AiUsageMetrics, at: Date = new Date()): number {
   if (!paid) return 0;
   const p = priceOf(model, at);
-  const cost =
-    ((usage.inputTokens ?? 0) / 1e6) * (p.inPerM ?? 0) +
-    ((usage.outputTokens ?? 0) / 1e6) * (p.outPerM ?? 0) +
-    ((usage.audioSeconds ?? 0) / 60) * (p.perAudioMin ?? 0) +
-    (usage.images ?? 0) * (p.perImage ?? 0);
+  const tokens = ((usage.inputTokens ?? 0) / 1e6) * (p.inPerM ?? 0) + ((usage.outputTokens ?? 0) / 1e6) * (p.outPerM ?? 0);
+  // #475: у картинки есть токены из ответа API — цена по ним; perImage — оценка, только когда токенов нет (без двойного счёта)
+  const images = usage.images && tokens > 0 ? 0 : (usage.images ?? 0) * (p.perImage ?? 0);
+  const cost = tokens + ((usage.audioSeconds ?? 0) / 60) * (p.perAudioMin ?? 0) + images;
   return Math.round(cost * 1e6) / 1e6;
 }
 

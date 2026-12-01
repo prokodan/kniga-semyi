@@ -18,6 +18,8 @@ export interface TaleGrandchild {
   name: string;
   gender: "f" | "m" | null;
   birthYear: number | null;
+  /** #474: имя хангылем из древа (name_ko), только имя; нет — null (в корейском посвящении останется кириллица) */
+  nameKo: string | null;
 }
 
 /**
@@ -48,7 +50,7 @@ export function grandchildrenFromTree(model: TreeModel): TaleGrandchild[] {
     const name = firstName(n.realName);
     if (!name || seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    out.push({ id, name, gender: n.gender ?? null, birthYear: n.birthYear });
+    out.push({ id, name, gender: n.gender ?? null, birthYear: n.birthYear, nameKo: firstNameKo(n.nameKo, n.realName) });
   }
   return out.sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999));
 }
@@ -88,6 +90,25 @@ export function firstName(full: string): string {
   if (SURNAME_STRONG.test(lower[0]!) && !SURNAME_STRONG.test(lower[1]!)) return words[1]!;
   if (SURNAME_WEAK.test(lower[0]!) && !SURNAME_WEAK.test(lower[1]!) && !SURNAME_STRONG.test(lower[1]!)) return words[1]!;
   return words[0]!;
+}
+
+/** Частые корейские фамилии хангылем (один слог) — «김알리나» → «알리나», если и по-русски у человека есть фамилия */
+const KOREAN_SURNAMES_KO = new Set("김 이 리 박 최 정 강 조 윤 장 임 림 한 오 서 신 권 황 안 송 전 홍 유 류 고 문 양 손 배 백 허 남 심 노 로 하 곽 성 차 주 우 구 민 나 진 지 엄 채 원 천 방 공 현 함 변 염 여 추 도 소 석 선 설 마 길 연 위 표 명 기 반 라 왕 금 옥 육 인 맹 제 모 탁 국 어 은 편 용 예 경 봉 사 부 가 태 계 니 텐 쩐".split(" "));
+
+/**
+ * #474: только имя из корейского написания (name_ko древа) — для посвящения в корейском PDF. «김 알리나» / «김알리나» →
+ * «알리나», «알리나» → «알리나». Фамилию убираем, только если она есть и в русском полном имени («Ким Алина»): иначе «이리나»
+ * (Ирина) потеряла бы первый слог. Хангыля нет — null.
+ */
+export function firstNameKo(nameKo: string | null | undefined, fullRu: string | null | undefined): string | null {
+  const ko = (nameKo ?? "").replace(/[«»"()]/g, " ").trim();
+  if (!/[\uac00-\ud7a3]/.test(ko)) return null;
+  const ru = (fullRu ?? "").trim();
+  const ruHasSurname = ru.split(/\s+/).filter(Boolean).length > 1 && firstName(ru) !== ru;
+  const parts = ko.split(/\s+/).filter(Boolean);
+  if (parts.length > 1) return ruHasSurname || KOREAN_SURNAMES_KO.has(parts[0]!) ? parts.slice(1).join(" ") : ko;
+  if (ruHasSurname && ko.length >= 3 && KOREAN_SURNAMES_KO.has(ko[0]!)) return ko.slice(1);
+  return ko;
 }
 
 /** Слова полного имени, которые в сказке не нужны (фамилия, отчество) — для подстраховки в тексте. */
@@ -162,7 +183,7 @@ export function joinNames(names: readonly string[], lang: BookLang = "ru"): stri
 // ---------------- финал «герои — это твоя бабушка» ----------------
 
 const FINALE_SENTENCE =
-  /(?:^|(?<=[.!?…]\s))[^.!?…]*(?:тво(?:й|я|и|его|ей|ему)\s+(?:пра)?(?:дедушк|бабушк|дедул|бабул|хальмони|харабод|аппади|омани)|(?:эт(?:от|а|и)|теперь)\s+(?:мальчик|девочка|дети|герои?|малыш)\S*\s+(?:—|–|-|и есть|стал|стала))[^.!?…]*[.!?…]+/giu;
+  /(?:^|(?<=[.!?…]\s))[^.!?…]*(?:(?:тво(?:й|я|и|его|ей|ему)|ваш(?:а|и|его|ей|ему)?)\s+(?:\p{L}+\s+){0,2}?(?:пра)?(?:дедушк|бабушк|дедул|бабул|хальмони|харабод|аппади|омани|әже|ата(?![\p{L}]))|(?:эт(?:от|а|и)|теперь)\s+(?:мальчик|девочка|дети|герои?|малыш)\S*\s+(?:—|–|-|и есть|стал|стала)|кто\s+(?:был|была|были|же\s+был|же\s+была)\s+(?:т(?:ем|ой|еми)|эт(?:им|ой|ими)))[^.!?…]*[.!?…]+/giu;
 
 /**
  * Финал выключен семьёй: убираем из последней страницы предложения «этот мальчик — твой дедушка» / «…твоя бабушка».
@@ -245,7 +266,54 @@ export function appearanceCard(a: AppearanceInput): string {
     .join(" ");
 }
 
+/** Внешность людей семьи одной английской фразой — поле appearance входа tale / tale_v2 (#470) и карточек картинок. */
+export function familyLooks(packs: readonly string[] | null | undefined, storytellerName: string | null | undefined): string {
+  return LOOKS_EN[looksFor(packs, storytellerName)];
+}
+
+export interface TaleHero {
+  name: string;
+  standsFor: string;
+  /** Внешность по-английски — одна фраза на все картинки */
+  look: string;
+}
+
+/**
+ * «Сказка 2.0»: карточка героев для КАЖДОЙ картинки (TALES §4.5 — один герой одинаков на всех страницах): сказочные герои —
+ * из ответа сказочника (heroes[].look), люди (последняя страница, обложка) — явная внешность семьи из пакета и древа.
+ */
+export function castCard(heroes: readonly TaleHero[], a: AppearanceInput): string {
+  const cast = heroes
+    .filter((h) => h.look.trim() && !/[а-яёәғқңөұүһі]/i.test(h.look))
+    .slice(0, 6)
+    .map((h) => h.look.trim().replace(/[.;\s]+$/, ""));
+  const elder = a.gender === "f" ? "a kind grandmother" : a.gender === "m" ? "a kind grandfather" : "a kind grandparent";
+  const kids = a.grandchildren.slice(0, 6).map((g) => (g.gender === "f" ? "girl" : g.gender === "m" ? "boy" : "child"));
+  const people = `If people appear (${elder}${kids.length ? `, grandchildren: ${kids.join(", ")}` : ", children"}): ${familyLooks(a.packs, a.storytellerName)}; simple modern clothes.`;
+  return [
+    cast.length ? `Characters — draw each of them exactly the same on every page: ${cast.join("; ")}.` : "",
+    people,
+    "No text, letters, signs or captions anywhere in the picture.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** Промпт картинки страницы с карточкой внешности (флаг выключен — промпт 1.0 без изменений, карточки нет). */
 export function withAppearance(prompt: string, card: string | null | undefined): string {
   return card ? `${card}\n\nScene: ${prompt}` : prompt;
+}
+
+// ---------------- порог «Сказки 2.0» ----------------
+
+/**
+ * Порог открытия «Сказки 2.0» (TALES §4.3): сколько разделов карты жизни уже с готовой историей и сколько готовых историй.
+ * Чистая функция — её видят страница («Сказка откроется, когда…» и прогресс), сервер и eval.
+ */
+export function taleThreshold(
+  stories: readonly { block: string | null }[],
+  need: { sections: number; stories: number },
+): { sections: number; needSections: number; stories: number; needStories: number; open: boolean } {
+  const sections = new Set(stories.map((s) => s.block).filter(Boolean)).size;
+  return { sections, needSections: need.sections, stories: stories.length, needStories: need.stories, open: sections >= need.sections && stories.length >= need.stories };
 }

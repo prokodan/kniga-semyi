@@ -52,6 +52,10 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
  * промпта, версия и ключ ai_cache прежние (тест).
  */
 export function promptAddenda(step: AiStep, input: unknown): string[] {
+  // #470 (флаг little_story): у сказки есть явные поля (grandchildren — хотя бы []) → к prompts/tale.md дописывается
+  // prompts/tale.little.md («История для самых маленьких»: все внуки, пол, финал по выбору, внешность, портрет на страницу).
+  // Сказка 1.0 этих полей не шлёт — промпт, версия и ключ ai_cache прежние (тест).
+  if (step === "tale") return Array.isArray((input as { grandchildren?: unknown } | null)?.grandchildren) ? ["little"] : [];
   if (step !== "translate") return [];
   const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; chapter?: unknown; retry_note?: unknown };
   const out: string[] = [];

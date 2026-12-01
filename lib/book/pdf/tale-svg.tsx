@@ -74,3 +74,25 @@ export function svgToPdf(svg: string, size: number): ReactElement | null {
     return null;
   }
 }
+
+/**
+ * #475: SVG на всю страницу w × h с обрезкой по краям (как object-fit: cover) — портретные картинки запасного набора и
+ * заглушки. Возвращает картинку и её сдвиг: вызывающий кладёт её в рамку страницы с overflow: hidden. Не разобрали — null.
+ */
+export function svgCover(svg: string, w: number, h: number): { element: ReactElement; left: number; top: number } | null {
+  try {
+    const root = parse(svg);
+    if (!root) return null;
+    const vb = (root.attrs.viewBox ?? "").split(/[\s,]+/).map(Number);
+    const sw = vb.length === 4 && vb[2] ? vb[2] : Number(root.attrs.width) || 1024;
+    const sh = vb.length === 4 && vb[3] ? vb[3] : Number(root.attrs.height) || 1024;
+    const kids = toElements(root.children, { w: sw, h: sh });
+    if (!kids.length) return null;
+    const scale = Math.max(w / sw, h / sh);
+    const width = sw * scale;
+    const height = sh * scale;
+    return { element: createElement(Svg, { viewBox: `0 0 ${sw} ${sh}`, width, height }, ...kids), left: (w - width) / 2, top: (h - height) / 2 };
+  } catch {
+    return null;
+  }
+}

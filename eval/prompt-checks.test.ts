@@ -1,6 +1,6 @@
 // Эвристики уточнений, связок и сказки (V1-2) — без ИИ.
 import { describe, expect, it } from "vitest";
-import { checkBridge, checkDialogue, checkFollowup, checkTale, foldKz, foreignRealiaIssues, isNoPressure, pickTaleChapters, similarity } from "./prompt-checks";
+import { checkBridge, checkDialogue, checkFollowup, checkTale, FINALE, foldKz, foreignRealiaIssues, isNoPressure, pickTaleChapters, SCARY, similarity } from "./prompt-checks";
 
 describe("уточнения", () => {
   it("хорошее уточнение — без флажков", () => {
@@ -168,5 +168,26 @@ describe("сказка RU + KZ: казахские буквы в именах", 
     const r = checkTale(tale, { storytellerName: "Жұмабеков Серік Әлиұлы", stories: [{ title: "Жайлау", text_ru: "Летом мы ездили к деду Жақыпу, он держал лошадей." }] });
     expect(r.issues.filter((i) => /нет в главах/.test(i.issue))).toEqual([]);
     expect(foldKz("Серік Жақып Әлиұлы")).toBe("Серик Жакып Алиулы");
+  });
+});
+
+describe("#491: ложные флажки сказки", () => {
+  it("страшное — только с начала слова: «Покровка» и «кровать» — нет, «кровь», «война», «голодали» — да", () => {
+    for (const ok of ["В селе Покровка жил мальчик.", "Он лёг на кровать под тёплой кровлей.", "Мальчик проголодался и съел лепёшку.", "Заарестованных не было."]) expect(SCARY.test(ok), ok).toBe(false);
+    for (const bad of ["Шла война.", "На руке была кровь.", "Зимой голодали.", "Дед умер рано.", "Их выселили, было переселение."]) expect(SCARY.test(bad), bad).toBe(true);
+  });
+
+  it("финал: «твой любимый дедушка», «ваша бабушка» — есть; «твой друг» — нет", () => {
+    for (const ok of ["Этот мальчик — твой любимый дедушка.", "Эта девочка — твоя самая добрая бабушка!", "Это ваша бабушка Гүлнар.", "этот мальчик — твой дедушка"]) expect(FINALE.test(ok), ok).toBe(true);
+    for (const no of ["Это твой верный друг.", "Бабушка пекла хлеб, а твой сосед помогал, и ещё кто-то, и дедушка."]) expect(FINALE.test(no), no).toBe(false);
+  });
+
+  it("сказка nikolai из прогона #476: флажков «страшное» и «финал» больше нет", () => {
+    const page = (text: string) => ({ text, illustrationPrompt: "a boy" });
+    const t = checkTale(
+      { title: "Мальчик из Покровки", pages: [page("В селе Покровка жил мальчик Николай."), page("Он любил речку."), page("Летом он ловил рыбу."), page("Знаешь, этот мальчик — твой любимый дедушка.")] },
+      { storytellerName: "Николай", stories: [{ title: "Детство", text_ru: "Я родился в селе Покровка, у речки." }] },
+    );
+    expect(t.issues.filter((i) => /страшное|финал/.test(i.issue))).toEqual([]);
   });
 });

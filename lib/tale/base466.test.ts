@@ -114,6 +114,13 @@ describe("внуки из древа (#459: рёбра TreeModel.edges)", () => 
     expect(gk.map((g) => g.gender)).toEqual(["f", "m", "f"]);
   });
 
+  it("#474: имя хангылем из древа (name_ko) идёт к внуку — только имя; написания нет — null", () => {
+    const withKo = { ...model, nodes: model.nodes.map((n) => (n.name === "София" || n.realName?.includes("София") ? { ...n, nameKo: "김소피아", realName: "Ким София" } : { ...n, nameKo: n.nameKo ?? null })) };
+    const gk = grandchildrenFromTree(withKo);
+    expect(gk.find((g) => g.name === "София")?.nameKo).toBe("소피아");
+    expect(gk.find((g) => g.name === "Даниил")?.nameKo ?? null).toBeNull();
+  });
+
   it("по умолчанию все отмечены; снятая галочка — по id, новые внуки — отмечены", () => {
     const gk = grandchildrenFromTree(model);
     expect(pickGrandchildren(gk, null)).toHaveLength(3);
@@ -191,7 +198,8 @@ describe("с флагами (локально / на превью все вкл�
     const spy = vi.spyOn(ai, "run");
     const view = await writeTale(id, { childName: "Алиса", finale: false });
     const call = spy.mock.calls.find((c) => c[0] === "tale")!;
-    expect((call[1] as { storytellerName: string }).storytellerName).toBe("Анна (бабушка)");
+    // #470: пол и внуки — явными полями, а не в скобках имени
+    expect(call[1]).toMatchObject({ storytellerName: "Анна", gender: "f", grandchildren: ["Алиса"], finale: false });
     expect(view.base?.finale).toBe(false);
     expect(view.base?.elder).toBe("бабушка");
     expect(view.base?.langs).toEqual(["ru", "ko"]);

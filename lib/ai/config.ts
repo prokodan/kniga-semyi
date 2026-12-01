@@ -52,6 +52,10 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   completeness: route("completeness", [FLASH_LITE, FLASH, OPENAI_TEXT], 7_000),
   next_question: route("next_question", [FLASH_LITE, FLASH, OPENAI_TEXT], 7_000),
   tale: route("tale", [FLASH_LITE, FLASH, OPENAI_TEXT], 40_000),
+  // «Сказка 2.0» (TALES §4): аллегория на 10 страниц с героями и моралью — сначала Flash (сочиняет связный сюжет и держит
+  // структуру ответа), Flash-Lite — запасной, потом платный резерв. 35 с на попытку: функция живёт 60 с, сказка зовёт шаг
+  // с deadline 55 с — если Flash не успел, Flash-Lite ещё успевает ответить (≈ 12 с на 10 страниц).
+  tale_v2: route("tale_v2", [FLASH, FLASH_LITE, OPENAI_TEXT], 35_000),
   // gpt-image-1 OpenAI снял («The model 'gpt-image-1' does not exist», seed-demo 23.11) → gpt-image-2, резерв gpt-image-1.5.
   // 45 с < лимита функции 60 с: если художник не успел, сказка успевает поставить картинку из набора.
   illustrate: route("illustrate", [{ provider: "openai", model: "gpt-image-2" }, { provider: "openai", model: "gpt-image-1.5" }], 45_000),
@@ -116,8 +120,11 @@ export const PRICING: Record<string, Price> = {
   "gpt-5-mini": { inPerM: 0.25, outPerM: 2 },
   "gpt-4o-mini": { inPerM: 0.15, outPerM: 0.6 },
   "gpt-4o-transcribe": { perAudioMin: 0.006 },
-  "gpt-image-2": { perImage: 0.05 }, // оценка для бюджета: 1024², quality medium
-  "gpt-image-1.5": { perImage: 0.05 },
+  // Картинки (#475): OpenAI считает токенами — текст промпта во входе, картинка в выходе (за 1M: gpt-image-2 — $5 / $30,
+  // gpt-image-1.5 — $5 / $32; openai.com/api/pricing, 01.12.2026). Ответ API отдаёт usage → цена по токенам (medium:
+  // gpt-image-2 квадрат ≈ $0.053, портрет 1024×1536 ≈ $0.041). perImage — оценка, если usage в ответе нет.
+  "gpt-image-2": { inPerM: 5, outPerM: 30, perImage: 0.05 },
+  "gpt-image-1.5": { inPerM: 5, outPerM: 32, perImage: 0.05 },
 };
 
 /** Плановые смены цен: с даты (UTC, включительно) действует новая цена модели. */

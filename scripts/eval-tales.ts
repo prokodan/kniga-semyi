@@ -10,7 +10,8 @@ import { instrument } from "@/eval/quality";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
 import { EvalStore } from "@/eval/store";
-import { renderTaleReport, runTaleVolumes, TALE_VOLUMES, type TaleEvalSummary } from "@/eval/tales";
+import { renderTaleReport, runTale2Volumes, runTaleVolumes, TALE2_SECTION_VOLUMES, TALE_VOLUMES, taleCost, type TaleEvalSummary } from "@/eval/tales";
+import { estimateCostUsd } from "@/lib/ai/util";
 import { createRouter } from "@/lib/ai/router";
 import { getAiMode } from "@/lib/env";
 
@@ -19,6 +20,10 @@ async function main() {
     options: {
       personas: { type: "string" },
       volumes: { type: "string" },
+      // «Сказка 2.0»: объёмы в разделах карты жизни (по умолчанию 3,5,8); skip-v2 / skip-little — только один из двух прогонов
+      sections: { type: "string" },
+      "skip-v2": { type: "boolean", default: false },
+      "skip-little": { type: "boolean", default: false },
       label: { type: "string", default: "до" },
       out: { type: "string" },
       json: { type: "string" },
@@ -32,6 +37,7 @@ async function main() {
   const personas = values.personas ? values.personas.split(",").map((s) => s.trim()).filter(Boolean) : scripted;
   for (const p of personas) if (!scripted.includes(p)) throw new Error(`«${p}» — нет ответов из таблиц (тестовые личности: ${scripted.join(", ")})`);
   const volumes = values.volumes ? values.volumes.split(",").map(Number) : [...TALE_VOLUMES];
+  const sections = values.sections ? values.sections.split(",").map(Number) : [...TALE2_SECTION_VOLUMES];
 
   const store = new EvalStore({
     routesFile: process.env.EVAL_ROUTES_FILE?.trim() || undefined,
@@ -45,14 +51,22 @@ async function main() {
   const summary: TaleEvalSummary = { startedAt: new Date().toISOString(), mode, label: values.label!, commit: process.env.GITHUB_SHA, models: [], personas: [] };
   for (const key of personas) {
     const persona = loadPersona(key);
-    const r = await runTaleVolumes({ persona, ai: inst.ai, volumes });
-    summary.personas.push({ key, ...r });
+    const r = values["skip-little"] ? { runs: [], available: 0, errors: [] } : await runTaleVolumes({ persona, ai: inst.ai, volumes });
+    // «Сказка 2.0» (prompts/tale_v2.md): порог в разделах и историях — те же истории (кэш edit общий)
+    const r2 = values["skip-v2"] ? null : await runTale2Volumes({ persona, ai: inst.ai, volumes: sections });
+    summary.personas.push({ key, ...r, errors: [...r.errors, ...(r2?.errors ?? [])], ...(r2 ? { runs2: r2.runs, sections: r2.sections } : {}) });
+    for (const run of r2?.runs ?? []) {
+      console.log(`${key} × ${run.sections} разделов (${run.stories} историй), «Сказка 2.0»: ${run.error ? `⚠️ ${run.error}` : `${run.pages.length} стр., без опоры ${run.unanchored}, флажков ${run.issues.length}, повторы ${run.repeats}`}`);
+    }
     for (const run of r.runs) {
       console.log(`${key} × ${run.chapters}: ${run.error ? `⚠️ ${run.error}` : `${run.pages.length} стр., флажков ${run.issues.length}, повторы ${run.repeats}, покрытие ${Math.round(run.coverage * 100)} %`}`);
     }
     if (!r.runs.length) console.log(`${key}: готовых глав ${r.available} — мало для ${Math.min(...volumes)}`);
   }
   summary.models = inst.models("tale");
+  summary.models2 = inst.models("tale_v2");
+  // себестоимость текста: настоящие токены ответов этого прогона × платный прайс модели (в eval ключ может быть бесплатным)
+  summary.cost = taleCost(store.usage, (model, usage) => estimateCostUsd(model, true, usage));
   mkdirSync(REPORTS_DIR, { recursive: true });
   const out = values.out ?? path.join(REPORTS_DIR, `tales-${summary.startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";

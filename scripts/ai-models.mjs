@@ -322,6 +322,8 @@ const routes = {
   completeness: [FL, F, GPT].filter(Boolean),
   next_question: [FL, F, GPT].filter(Boolean),
   tale: [FL, F, GPT].filter(Boolean),
+  // «Сказка 2.0» (TALES §4): сначала Flash — сочиняет связный сюжет на 10 страниц, Flash-Lite — запасной
+  tale_v2: [F ?? FL, F ? FL : null, GPT].filter(Boolean),
   persona_reply: [FL ?? F, GPT].filter(Boolean),
   // #498: судья «Связности» главы — gpt-5.4-mini (главу собирает Flash; оценщик — не та модель, что собирала), дальше Flash
   // и Flash-Lite; модель сборки сборщик исключает сам (RunOptions.avoidModels). eval голоса берёт из маршрута Flash-Lite.
@@ -331,7 +333,7 @@ const routes = {
   // #498: сборка главы — Flash → Flash-Lite → платный резерв (решение Данила 01.12; должно совпадать с lib/ai/config.ts)
   assemble: [F, FL, GPT].filter(Boolean),
 };
-const TIMEOUTS = { transcribe: 45000, edit: 30000, translate: 30000, completeness: 7000, next_question: 7000, tale: 40000, persona_reply: 20000, judge: 40000, back_translate: 60000, assemble: 50000 };
+const TIMEOUTS = { transcribe: 45000, edit: 30000, translate: 30000, completeness: 7000, next_question: 7000, tale: 40000, tale_v2: 35000, persona_reply: 20000, judge: 40000, back_translate: 60000, assemble: 50000 };
 const geminiWorks = Boolean(FL || F);
 // 25.11: при исчерпанной квоте Flash-Lite 3.5 и Flash 3.6 ответили 429, скрипт выбрал старую 3.1-flash-lite без Flash
 // и переписал прод. Теперь при любом 429 / 503 у кандидатов маршруты не меняются — только отчёт.
