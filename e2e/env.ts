@@ -4,4 +4,6 @@ export const E2E_ENV = {
   ADMIN_PIN: process.env.ADMIN_PIN || "246810",
   KIOSK_PIN: process.env.KIOSK_PIN || "1357",
   STAGE_MODE: "",
+  // #447: таймер сборщика глав (/api/cron/assemble) — тот же секрет, что у /api/cron/kick; здесь — только для e2e
+  CRON_SECRET: process.env.CRON_SECRET || "e2e-cron-secret",
 } as const;

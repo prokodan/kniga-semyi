@@ -75,7 +75,8 @@ function editV2Wanted(explicit: boolean): boolean {
   if (!base) return false;
   try {
     const files = execFileSync("git", ["diff", "--name-only", `origin/${base}...HEAD`], { encoding: "utf8" });
-    return /^(prompts\/edit[^/]*\.md|lib\/pipeline\/edit-v2\.ts|lib\/pipeline\/steps\/edit\.ts|eval\/edit-v2-cases\.ts)$/m.test(files);
+    // #468: и когда PR меняет защиту корейского с флагом (годы, старшинство) — блок покажет KR «флаг выкл → вкл»
+    return /^(prompts\/edit[^/]*\.md|prompts\/translate\.retry\.md|lib\/pipeline\/edit-v2\.ts|lib\/pipeline\/ko-guard\.ts|lib\/pipeline\/steps\/(edit|translate)\.ts|eval\/edit-v2-cases\.ts)$/m.test(files);
   } catch {
     return false;
   }

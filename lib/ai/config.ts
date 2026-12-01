@@ -56,8 +56,11 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // 45 с < лимита функции 60 с: если художник не успел, сказка успевает поставить картинку из набора.
   illustrate: route("illustrate", [{ provider: "openai", model: "gpt-image-2" }, { provider: "openai", model: "gpt-image-1.5" }], 45_000),
   persona_reply: route("persona_reply", [FLASH_LITE, OPENAI_TEXT], 20_000),
-  // I11: судья на Flash-Lite (квота); обратный перевод — сначала ДРУГАЯ модель (Flash), чем у translate.
-  judge: route("judge", [FLASH_LITE, OPENAI_TEXT], 40_000),
+  // I11: обратный перевод — сначала ДРУГАЯ модель (Flash), чем у translate.
+  // #447: судья — тоже сначала Flash: в продукте он оценивает «Связность» главы, которую собрал assemble на Flash-Lite
+  // (§3.5: оценщик — не та модель, что собирала; так же устроен eval сборщика — база #453 снята судьёй Flash). eval голоса
+  // (scripts/eval.ts) берёт из маршрута только Flash-Lite (eval/store.ts) — его судья и «до / после» не меняются.
+  judge: route("judge", [FLASH, OPENAI_TEXT, FLASH_LITE], 40_000),
   back_translate: route("back_translate", [FLASH, OPENAI_TEXT, FLASH_LITE], 60_000),
   // #352: банк проверок — самая сильная модель OpenAI, которую видит ключ (gpt-5.5 → 404 → gpt-5.4 → gpt-5.4-mini).
   // Только /admin/quality на staging; 50 с — чтобы «Сгенерировать N» уложилась в лимит функции 60 с.
@@ -72,6 +75,10 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
     [{ provider: "openai", model: "gpt-5.5" }, { provider: "openai", model: "gpt-5.4" }, OPENAI_TEXT],
     45_000,
   ),
+  // #447: сборка главы — Flash-Lite (как edit: переносит слова рассказчика, а не сочиняет) → платный резерв. Flash здесь нет
+  // намеренно: Flash — оценщик связности (judge), а оценщик и сборщик — разные модели. 50 с — один вызов в своей функции
+  // (лимит 60 с), повтор с замечанием проверок — отдельным заходом.
+  assemble: route("assemble", [FLASH_LITE, OPENAI_TEXT], 50_000),
 };
 
 export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {

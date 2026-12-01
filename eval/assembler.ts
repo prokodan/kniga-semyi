@@ -20,7 +20,8 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { entitiesForEdit, entitiesFromChapter, mergeEntities } from "@/lib/pipeline/entities";
 import { dropRepeats, joinParts } from "@/lib/pipeline/sources";
-import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type FamilyEntity, type LifeBlock } from "@/lib/types";
+import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
+import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type FamilyEntity, type LifeBlock, type StoryFact } from "@/lib/types";
 import { SimBudgetError, withBudget } from "./sim/budget";
 import { checkFacts, tally, type FactCheck } from "./sim/facts";
 import type { Persona } from "./sim/persona";
@@ -38,6 +39,8 @@ export interface AsmStory {
   title?: string;
   text_ru?: string;
   quote?: string;
+  /** #447: facts истории (ответ edit) — их сверяет проверка главы «ничего не потеряно» */
+  facts?: StoryFact[];
   /** Повтор рассказа из ранней главы — отдельной истории нет (как StepSkip конвейера) */
   skipped?: string;
   error?: string;
@@ -53,140 +56,10 @@ export interface AsmChapter {
   paragraphs: string[];
 }
 
-// ---------------- нормализация ----------------
-
-const KK_FOLD: Record<string, string> = { ә: "а", ғ: "г", қ: "к", ң: "н", ө: "о", ұ: "у", ү: "у", һ: "х", і: "и", ё: "е" };
-
-/** Нижний регистр, казахские буквы → русские (Күләш ≈ Кулаш), ё → е: имена в главе и в ответах пишутся по-разному. */
-export function fold(s: string): string {
-  return s.toLowerCase().replace(/[әғқңөұүһіё]/g, (c) => KK_FOLD[c] ?? c);
-}
-
-export function tokens(s: string): string[] {
-  return fold(s).match(/[\p{L}\p{N}]+/gu) ?? [];
-}
-
-export function splitSentences(text: string): string[] {
-  return text
-    .split(/(?<=[.!?…])\s+|\n+/)
-    .map((s) => s.trim())
-    .filter((s) => /[\p{L}\p{N}]/u.test(s));
-}
-
-export function splitParagraphs(text: string): string[] {
-  return text
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter((p) => p && !/^#{1,6}\s/.test(p));
-}
-
-// ---------------- «Перечень имён» ----------------
-
-/** Совпадение слова текста со словом имени: основа без последней буквы (падежи), не длиннее имени + 3 букв. */
-function wordMatches(word: string, alias: string): boolean {
-  if (alias.length <= 3) return word.startsWith(alias) && word.length <= alias.length + 2;
-  const stem = alias.slice(0, alias.length - 1);
-  return word.startsWith(stem) && word.length <= alias.length + 3;
-}
-
-/** Есть ли в токенах вариант имени (несколько слов — подряд). */
-function hasAlias(toks: string[], alias: string): boolean {
-  const a = tokens(alias);
-  if (!a.length) return false;
-  for (let i = 0; i + a.length <= toks.length; i++) if (a.every((w, j) => wordMatches(toks[i + j]!, w))) return true;
-  return false;
-}
-
-export interface NamesMetric {
-  paragraphs: number;
-  /** Абзацев, где появились ≥ 3 новых человека главы */
-  flagged: number;
-  share: number;
-  /** Больше всего новых людей в одном абзаце */
-  maxNew: number;
-  examples: { paragraph: string; people: string[] }[];
-}
-
-/** «Перечень имён» (§3.8 «Люди»): новый человек — первое упоминание в главе; абзац с ≥ 3 новыми — перечень. */
-export function namesMetric(paragraphs: string[], people: string[][], threshold = 3): NamesMetric {
-  const seen = new Set<number>();
-  let flagged = 0;
-  let maxNew = 0;
-  const examples: NamesMetric["examples"] = [];
-  for (const p of paragraphs) {
-    const toks = tokens(p);
-    const fresh: string[] = [];
-    people.forEach((aliases, i) => {
-      if (seen.has(i)) return;
-      if (aliases.some((a) => hasAlias(toks, a))) {
-        seen.add(i);
-        fresh.push(aliases[0]!);
-      }
-    });
-    maxNew = Math.max(maxNew, fresh.length);
-    if (fresh.length >= threshold) {
-      flagged += 1;
-      if (examples.length < 3) examples.push({ paragraph: p.slice(0, 220), people: fresh });
-    }
-  }
-  return { paragraphs: paragraphs.length, flagged, share: paragraphs.length ? flagged / paragraphs.length : 0, maxNew, examples };
-}
-
-// ---------------- «Голос» ----------------
-
-const STEM = 5;
-const stemmed = (s: string) => tokens(s).map((t) => t.slice(0, STEM));
-
-function lcs(a: string[], b: string[]): number {
-  const dp = new Array<number>(b.length + 1).fill(0);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = 0;
-    for (let j = 1; j <= b.length; j++) {
-      const tmp = dp[j]!;
-      dp[j] = a[i - 1] === b[j - 1] ? prev + 1 : Math.max(dp[j]!, dp[j - 1]!);
-      prev = tmp;
-    }
-  }
-  return dp[b.length]!;
-}
-
-export interface VoiceMetric {
-  sentences: number;
-  verbatim: number;
-  share: number;
-  /** Слов в главе / слов в ответах рассказчика */
-  lengthRatio: number;
-}
-
-/** Порог «почти дословно» для одного предложения: доля его слов (по основе, по порядку) в одной-двух фразах ответа. */
-export const VERBATIM_SENTENCE = 0.75;
-/** Короче — не считаем (междометия, «Все целы.»). */
-const MIN_SENTENCE_WORDS = 4;
-
-/** «Голос» (§3.5, §3.8): доля предложений главы, почти дословно взятых из ответов рассказчика. */
-export function voiceMetric(chapterText: string, answers: string[]): VoiceMetric {
-  const src = answers.flatMap(splitSentences).map(stemmed);
-  const windows = src.flatMap((s, i) => (i + 1 < src.length ? [s, [...s, ...src[i + 1]!]] : [s]));
-  const sents = splitParagraphs(chapterText).flatMap(splitSentences).map(stemmed).filter((s) => s.length >= MIN_SENTENCE_WORDS);
-  let verbatim = 0;
-  for (const s of sents) {
-    let best = 0;
-    for (const w of windows) {
-      if (w.length < s.length * 0.5) continue;
-      best = Math.max(best, lcs(s, w) / s.length);
-      if (best >= VERBATIM_SENTENCE) break;
-    }
-    if (best >= VERBATIM_SENTENCE) verbatim += 1;
-  }
-  const words = (t: string) => tokens(t).length;
-  const srcWords = answers.reduce((n, a) => n + words(a), 0);
-  return {
-    sentences: sents.length,
-    verbatim,
-    share: sents.length ? verbatim / sents.length : 0,
-    lengthRatio: srcWords ? splitParagraphs(chapterText).reduce((n, p) => n + words(p), 0) / srcWords : 0,
-  };
-}
+// ---------------- метрики без ИИ ----------------
+// #447: «Перечень имён» и «Голос» живут в lib/book/assemble/metrics.ts — их же считает проверка главы в продукте.
+import { namesMetric, splitParagraphs, voiceMetric, type NamesMetric, type VoiceMetric } from "@/lib/book/assemble/metrics";
+export { fold, namesMetric, splitParagraphs, splitSentences, tokens, VERBATIM_SENTENCE, voiceMetric, type NamesMetric, type VoiceMetric } from "@/lib/book/assemble/metrics";
 
 // ---------------- «Связность» ----------------
 
@@ -262,7 +135,7 @@ export async function judgeCoherence(ai: Pick<AiRouter, "run">, ch: AsmChapter):
 export async function storiesFromScript(
   persona: Persona,
   ai: Pick<AiRouter, "run">,
-  o: { blocks?: readonly LifeBlock[]; now?: () => Date } = {},
+  o: { blocks?: readonly LifeBlock[]; now?: () => Date; /** #447: edit v2 (флаг book_assembler) — пары «уточнение → ответ», как в конвейере */ v2?: boolean; /** #447: словарь семьи, накопленный по историям, — сюда */ entitiesOut?: FamilyEntity[] } = {},
 ): Promise<AsmStory[]> {
   const now = o.now ?? (() => new Date());
   // банк v1 (как у семьи сегодня): порядок историй = порядок, в котором спрашивают
@@ -279,21 +152,23 @@ export async function storiesFromScript(
     // #98: предложения, уже рассказанные в более ранней истории, в эту не идут (dropRepeats конвейера)
     const parts = [s.answer, ...s.followups.map((f) => f.a)];
     const earlier = stories.filter((x) => x !== story && !x.skipped).map((x) => ({ id: x.id, source: joinParts([x.answer, ...x.followups.map((f) => f.a)]) }));
-    const transcript = joinParts(dropRepeats(parts, earlier).parts);
+    const deduped = dropRepeats(parts, earlier);
+    const transcript = joinParts(deduped.parts);
     if (!transcript) {
       story.skipped = "повтор рассказа из другой истории";
       continue;
     }
     const ents = entitiesForEdit(entities);
     try {
-      const out = await ai.run("edit", {
-        transcript,
-        storytellerName: persona.name,
-        questionText: q.ru,
-        block: q.block,
-        ...(ents.length ? { entities: ents } : {}),
-      });
-      Object.assign(story, { title: out.title, text_ru: out.text_ru, quote: out.quote });
+      const base = { storytellerName: persona.name, questionText: q.ru, block: q.block, ...(ents.length ? { entities: ents } : {}) };
+      let out: { title: string; text_ru: string; quote: string; facts: StoryFact[] };
+      if (o.v2) {
+        // #447: как lib/pipeline/steps/edit.ts с флагом book_assembler (#426 / #463)
+        const fu = s.followups.map((f) => ({ question: f.q }));
+        const done = finishEditV2(await ai.run("edit", editInputV2(base, deduped.parts, fu)), { source: transcript, questions: fu.map((f) => f.question) });
+        out = { title: done.title, text_ru: done.text_ru, quote: done.quote ?? "", facts: done.facts };
+      } else out = await ai.run("edit", { transcript, ...base });
+      Object.assign(story, { title: out.title, text_ru: out.text_ru, quote: out.quote, facts: out.facts });
       const { inserts, updates } = mergeEntities(entities, entitiesFromChapter(out), "asm", story.id);
       for (const u of updates) Object.assign(entities.find((e) => e.id === u.id)!, u.patch);
       for (const i of inserts) entities.push({ ...i, id: `ent-${entities.length + 1}`, updated_at: now().toISOString() } as FamilyEntity);
@@ -302,11 +177,12 @@ export async function storiesFromScript(
       story.error = e.message;
     }
   }
+  if (o.entitiesOut) o.entitiesOut.push(...entities);
   return stories;
 }
 
 /** Истории персонажа без сценария — интервью-симулятор на первых `questions` вопросах (как обычный eval). */
-export async function storiesFromSimulation(persona: Persona, ai: Pick<AiRouter, "run">, o: { questions: number; maxCalls?: number }): Promise<AsmStory[]> {
+export async function storiesFromSimulation(persona: Persona, ai: Pick<AiRouter, "run">, o: { questions: number; maxCalls?: number; /** #447: edit v2 (флаг book_assembler) */ bookAssembler?: boolean }): Promise<AsmStory[]> {
   const kkOriginal = persona.bookLangs?.[0] === "kk";
   const sim = await runSimulation({
     persona,
@@ -315,6 +191,7 @@ export async function storiesFromSimulation(persona: Persona, ai: Pick<AiRouter,
     ai,
     // перевод для связности не нужен (русский текст); рассказ по-казахски — русский текст = перевод kk → ru, как в конвейере
     bookLangs: kkOriginal ? ["kk", "ru"] : ["ru"],
+    ...(o.bookAssembler ? { bookAssembler: true } : {}),
   });
   return sim.chapters.map((c) => {
     const turns = sim.turns.filter((t) => t.questionId === c.questionId && (t.role === "persona" || t.role === "followup"));
@@ -334,6 +211,7 @@ export async function storiesFromSimulation(persona: Persona, ai: Pick<AiRouter,
       title: c.title,
       text_ru: c.text_ru,
       quote: c.quote,
+      ...(c.facts ? { facts: c.facts } : {}),
       ...(c.error ? { error: c.error } : {}),
     };
   });

@@ -1,8 +1,8 @@
 // Админка (I13): «Сбросить демо» пересоздаёт демо-семью; /admin/ai показывает расход в mock.
 // Идёт последним проектом (admin): сброс меняет демо, на котором работают остальные тесты.
 import { expect, test } from "@playwright/test";
-import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { adminLogin } from "./support";
+import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_STORY_SEEDS, DEMO_STORYTELLER } from "@/fixtures/demo/family";
+import { adminLogin, E2E_ENV } from "./support";
 
 test("пульт питча: «Сбросить демо»", async ({ page }) => {
   await adminLogin(page, "/admin");
@@ -97,4 +97,33 @@ test("носители #232: ссылка в /admin/reviews → правка и 
 
   await page.goto(reviewPath);
   await expect(page.getByTestId("review-closed")).toBeVisible();
+});
+
+test("#447 сборщик глав: шаги /api/cron/assemble пишут book_chapters, /admin/chapters показывает итог", async ({ page, request }) => {
+  // e2e — не Production: флаг book_assembler включён окружением. ИИ — заглушка: «сборка» — истории подряд, оценщик ставит 3
+  // (ниже порога связности) → глава честно отклонена, семья по-прежнему видит истории.
+  const headers = { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` };
+  expect((await request.post("/api/cron/assemble", { data: {} })).status()).toBe(401);
+  const key = { family: DEMO_FAMILY.id, storyteller: DEMO_STORYTELLER.id, block: "roots" };
+  const units: string[] = [];
+  let last: { unit: string; status: string; more: boolean } = { unit: "", status: "", more: true };
+  for (let i = 0; i < 5 && last.more; i++) {
+    const res = await request.post("/api/cron/assemble", { headers, data: key });
+    expect(res.ok(), await res.text()).toBe(true);
+    last = await res.json();
+    units.push(`${last.unit}:${last.status}`);
+  }
+  expect(units[0], units.join(" → ")).toMatch(/^assemble:(checking|assembling|rejected)$/);
+  expect(last.more).toBe(false);
+  expect(["ready", "rejected", "failed", "готово"]).toContain(last.status);
+  // тот же вход ещё раз — пересборки нет (хэш источников тот же)
+  const again = await (await request.post("/api/cron/assemble", { headers, data: key })).json();
+  expect(again.unit).not.toBe("assemble");
+
+  await adminLogin(page, "/admin");
+  await page.getByRole("link", { name: "Главы сборщика: проверки и пробелы →" }).click();
+  await page.waitForURL(/\/admin\/chapters/);
+  await expect(page.getByRole("heading", { name: "Главы сборщика" })).toBeVisible();
+  await expect(page.getByText(`${DEMO_FAMILY.name} · «Корни» · ru`)).toBeVisible();
+  await expect(page.getByText("Не удалось прочитать главы")).toHaveCount(0);
 });

@@ -179,6 +179,40 @@ export interface Story {
   updated_at: IsoDateTime;
 }
 
+/** #447: статус главы сборщика (book_chapters.status). Показывать можно только ready. */
+export type BookChapterStatus = "assembling" | "checking" | "translating" | "ready" | "rejected" | "failed";
+
+/**
+ * #447 (docs/v2/BOOK_ASSEMBLER.md §3.4, флаг book_assembler): глава = раздел карты жизни одним связным текстом из историй.
+ * Строка на (семья, рассказчик, раздел, язык): ru — сборка, остальные языки книги — перевод главы целиком.
+ */
+export interface BookChapter {
+  id: Uuid;
+  family_id: Uuid;
+  storyteller_id: Uuid;
+  block: LifeBlock;
+  lang: BookLang;
+  /** Подзаголовок главы из слов рассказчика */
+  title: string | null;
+  /** Абзацы через пустую строку; абзац со строками через одиночный перевод строки — «лесенка» предков */
+  text: string | null;
+  /** Порядок историй в главе (stories.id) */
+  story_order: Uuid[];
+  /** Подзаголовки по пунктам костяка: перед абзацем № paragraph (с 0) */
+  captions: { paragraph: number; text: string; item: string }[];
+  epigraph: string | null;
+  source_hash: string;
+  scores: Record<string, unknown>;
+  checks: { check: string; severity: string; detail: string }[];
+  /** Пустые must-пункты костяка */
+  gaps: { item: string; title: string; questions: string[] }[];
+  status: BookChapterStatus;
+  error: string | null;
+  attempts: number;
+  created_at: IsoDateTime;
+  updated_at: IsoDateTime;
+}
+
 export interface Book {
   id: Uuid;
   family_id: Uuid;

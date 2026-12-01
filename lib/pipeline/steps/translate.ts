@@ -5,6 +5,7 @@ import { fixCyrillic } from "../cyrillic";
 import { namesForTranslate } from "../entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "../kk";
 import { kkLogLines, translateKk } from "../kk-translate";
+import { fixKoOut, retryKoIfFlagged } from "../ko-guard";
 import { applySpellings, learnSpellings, requiredSpellings } from "../names";
 import type { BookLang } from "@/lib/types";
 import type { PipelinePatch } from "../repo";
@@ -79,11 +80,19 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   // #102: корейское написание имён и мест из словаря семьи (только где оно есть) — одно во всей книге
   const entities = repo.familyEntities ? await repo.familyEntities(story) : [];
   const names = namesForTranslate(entities);
-  const raw = await ai.run(
-    "translate",
-    translateInput("ru", "ko", { text_ru: story.text_ru, title: story.title ?? "", quote: story.quote ?? "", ...(names.length ? { names } : {}) }),
-    { storyId: story.id, familyId: story.family_id, deadline },
-  );
+  const base = { text_ru: story.text_ru, title: story.title ?? "", quote: story.quote ?? "", ...(names.length ? { names } : {}) };
+  let raw = await ai.run("translate", translateInput("ru", "ko", base), { storyId: story.id, familyId: story.family_id, deadline });
+  // #468 (флаг book_assembler): годы и старшинство братьев / сестёр в корейском не искажаются. Первая попытка — тот же
+  // вход и ключ кэша, что всегда; если год потерял цифры («в 1952 году» → 1년에) или младший брат стал 오빠 — один повтор
+  // с замечанием (prompts/translate.retry.md), потом исправления без ИИ. Флаг выключен — ветка не выполняется (RU+KR прода).
+  const guard = Boolean(repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false)));
+  if (guard) {
+    const r = await retryKoIfFlagged({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, raw, [...requiredSpellings(entities), ...names], (note) =>
+      ai.run("translate", translateInput("ru", "ko", { ...base, retry_note: note }), { storyId: story.id, familyId: story.family_id, deadline }),
+    );
+    raw = r.out;
+    if (r.retried) console.info(`[pipeline] #468 ${story.id.slice(0, 8)}: ${r.flags.map((f) => f.rule).join(", ")} → повтор, осталось ${r.left}${r.error ? ` (${r.error})` : ""}`);
+  }
   // #124: переводчик всё же написал имя по-своему — его вариант меняем на словарный (правка семьи важнее)
   let { out, fixed } = applySpellings(raw, requiredSpellings(entities));
   // #121: имена этой главы без написания в словаре — запоминаем, как их написал переводчик (первая глава задаёт
@@ -107,5 +116,11 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   const cyr = fixCyrillic(out, requiredSpellings(repo.familyEntities ? await repo.familyEntities(story).catch(() => entities) : entities));
   out = cyr.out;
   if (cyr.fixed.length) console.info(`[pipeline] кириллица в KR ${story.id.slice(0, 8)}: ${cyr.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")}`);
+  if (guard) {
+    // #468: что осталось после повтора и однозначно — словами оригинала (обрезанный год, старшинство рядом с именем, 아버들)
+    const fx = fixKoOut({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, out, [...requiredSpellings(entities), ...(out.names ?? []), ...names]);
+    out = fx.out;
+    if (fx.fixed.length) console.info(`[pipeline] #468 без ИИ ${story.id.slice(0, 8)}: ${fx.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")}`);
+  }
   return { text_ko: out.text_ko, title_ko: out.title_ko, quote_ko: out.quote_ko };
 }
