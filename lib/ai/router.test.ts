@@ -148,15 +148,18 @@ describe("ai router", () => {
 describe("ai router: avoidModels — оценщик не та модель, что собирала главу (#498)", () => {
   const judgeInput = coherenceInput(SAULE_ROOTS, "Родилась я в Үштөбе, весной, в сорок девятом году.");
   const judged = { scores: [], coherence: [{ id: "roots", seams: 4, flow: 4, order: 4, consistency: 4, repeats: 4, comment: "" }] };
-  const flash = DEFAULT_ROUTES.assemble.providers[0]!.model;
+  const flash = DEFAULT_ROUTES.judge.providers[1]!.model;
   const gpt = DEFAULT_ROUTES.judge.providers[0]!.model;
 
-  it("маршруты: сборка — Flash → Flash-Lite → платный резерв; оценщик — gpt-5.4-mini → Flash → Flash-Lite; первые модели разные", () => {
-    expect(DEFAULT_ROUTES.assemble.providers.map((p) => p.provider)).toEqual(["gemini", "gemini", "openai"]);
+  it("маршруты (#524): сборка — Flash-Lite → Flash → платный резерв; оценщик — gpt-5.4-mini → Flash → Flash-Lite; первые модели разные", () => {
+    const assemble = DEFAULT_ROUTES.assemble.providers;
+    expect(assemble.map((p) => p.provider)).toEqual(["gemini", "gemini", "openai"]);
+    expect(assemble[0]!.model).toMatch(/lite/);
+    expect(assemble[1]!.model).toBe(flash);
     expect(DEFAULT_ROUTES.judge.providers.map((p) => p.provider)).toEqual(["openai", "gemini", "gemini"]);
     expect(gpt).toBe("gpt-5.4-mini");
     expect(flash).not.toMatch(/lite/);
-    expect(flash).not.toBe(gpt);
+    expect(assemble[0]!.model).not.toBe(gpt);
   });
 
   it("без avoidModels — первая модель маршрута; с ней — следующая; ключ кэша от avoidModels не зависит", async () => {
