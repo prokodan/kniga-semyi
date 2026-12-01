@@ -17,6 +17,8 @@ export interface MaterialOption {
   terms: string[];
   words: number;
   preview: string;
+  /** #465: брак по проверке банка — не выдаём */
+  defect?: string;
 }
 
 const PAIRS = [
@@ -47,7 +49,7 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
   const ofPair = useMemo(() => materials.filter((m) => m.pair === pair), [materials, pair]);
   const visible = useMemo(() => ofPair.filter((m) => tags.every((t) => m.tags.includes(t))), [ofPair, tags]);
   const termsOf = (m: MaterialOption) => (edits[m.id] === undefined ? m.terms : [...new Set(edits[m.id]!.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean))]);
-  const fits = (m: MaterialOption) => kind === "text" || termsOf(m).length >= TERMS_MIN;
+  const fits = (m: MaterialOption) => !m.defect && (kind === "text" || termsOf(m).length >= TERMS_MIN);
   const chosen = picked.filter((id) => ofPair.some((m) => m.id === id && fits(m)));
   const [lo, hi] = estimateMinutes(kind, chosen.length || 1);
 
@@ -206,6 +208,11 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
                       {m.title ?? "Без названия"} <span className="font-normal text-muted">· {m.persona} · {m.originLabel} · {m.words} сл.</span>
                     </span>
                     <span className="line-clamp-2 text-ink-soft">{m.preview}</span>
+                    {m.defect ? (
+                      <span className="text-danger" data-testid="material-defect">
+                        Брак банка — носителю не выдаём: {m.defect}
+                      </span>
+                    ) : null}
                     {kind === "terms" ? (
                       <span className="flex flex-wrap gap-1">
                         {termsOf(m).length ? (

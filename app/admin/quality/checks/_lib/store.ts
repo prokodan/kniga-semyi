@@ -5,6 +5,10 @@ import { getDbOrNull } from "@/lib/db";
 import type { ReviewPair } from "@/lib/types";
 import { TOKEN_RE, hashReviewToken, linkStatus, newReviewToken, pairLangs, reviewerLabel } from "@/app/admin/reviews/_lib/core";
 import { CRITERIA, nuanceTags, type CheckKind, type FocusTerm, type UiLang } from "./core";
+import { REVIEW_RULES_KK } from "@/eval/kk-check";
+import { REVIEW_RULES_KO } from "@/eval/kr-check";
+import { checkBankText, birthYearOf, bankIssuesLine } from "@/lib/quality/bank-check";
+import { KK_YOU_RISK, familyDictionary, riskTerms, withFamilyHints, type HintPair } from "@/lib/quality/hints";
 import { focusFor, pickItems, setMaterials, type Material } from "./materials";
 import { MemoryCheckStore, SupabaseCheckStore, type CheckBundle, type CheckLink, type CheckStore } from "./repo";
 
@@ -34,14 +38,30 @@ type QualityRow = {
   focus_terms: unknown;
 };
 
-function asFocus(v: unknown, text: string, to: string): FocusTerm[] {
+function asFocus(v: unknown, text: string, to: string, risks: readonly HintPair[] = [], family: readonly HintPair[] = []): FocusTerm[] {
   if (Array.isArray(v)) {
     const out = v
       .map((x): FocusTerm | null => (typeof x === "string" ? { term: x } : x && typeof x === "object" && typeof (x as FocusTerm).term === "string" ? { term: (x as FocusTerm).term, hint: (x as FocusTerm).hint } : null))
       .filter((x): x is FocusTerm => Boolean(x?.term && text.includes(x.term)));
-    if (out.length) return out.slice(0, 8);
+    if (out.length) return withFamilyHints(out.slice(0, 8), family);
   }
-  return focusFor(text, to);
+  return focusFor(text, to, risks, family);
+}
+
+/**
+ * #465: известные риски пары для режима «слова» — открытые находки (в т. ч. «спросить второго носителя»: как перевела
+ * модель) и правила проверки kk-check / kr-check; у ru → kk ещё «сіздер или сендер?».
+ */
+async function pairRisks(pair: ReviewPair): Promise<HintPair[]> {
+  const { to } = pairLangs(pair);
+  const rules = to === "kk" ? REVIEW_RULES_KK : to === "ko" ? REVIEW_RULES_KO : [];
+  let findings: { fix?: { wrong?: string; right?: string } | null; summary?: string }[] = [];
+  const db = getDbOrNull();
+  if (db) {
+    const { data } = await db.from("quality_findings").select("fix, summary").eq("pair", pair).eq("status", "new").limit(200);
+    findings = (data ?? []) as typeof findings;
+  }
+  return [...riskTerms(findings, rules), ...(to === "kk" ? KK_YOU_RISK : [])];
 }
 
 /**
@@ -67,6 +87,8 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
   const runs = new Map<string, { kind: string; ref_id: string; commit_sha?: string }>();
   const texts = new Map<string, { event?: string; nuance_tags?: string[]; persona_id?: string }>();
   const personas = new Map<string, string>();
+  const bios = new Map<string, string>();
+  const risks = await pairRisks(pair).catch(() => [] as HintPair[]);
   try {
     const runIds = [...new Set(rows.map((r) => r.run_id).filter((x): x is string => Boolean(x)))];
     if (runIds.length) {
@@ -81,8 +103,11 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
         ...new Set([...runs.values()].filter((r) => r.kind === "persona").map((r) => r.ref_id).concat([...texts.values()].map((t) => t.persona_id ?? "").filter(Boolean))),
       ];
       if (personaIds.length) {
-        const { data: pp } = await db.from("quality_personas").select("id, name").in("id", personaIds);
-        for (const p of (pp ?? []) as { id: string; name: string }[]) personas.set(p.id, p.name);
+        const { data: pp } = await db.from("quality_personas").select("id, name, bio").in("id", personaIds);
+        for (const p of (pp ?? []) as { id: string; name: string; bio?: string }[]) {
+          personas.set(p.id, p.name);
+          bios.set(p.id, p.bio ?? "");
+        }
       }
     }
   } catch {
@@ -100,8 +125,13 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
   return fresh.map((r): Material => {
     const run = r.run_id ? runs.get(r.run_id) : undefined;
     const text = run?.kind === "text" ? texts.get(run.ref_id) : undefined;
-    const persona = personas.get(run?.kind === "persona" ? run.ref_id : (text?.persona_id ?? "")) ?? "банк";
-    const focus = asFocus(r.focus_terms, r.out_text, to);
+    const personaId = run?.kind === "persona" ? run.ref_id : (text?.persona_id ?? "");
+    const persona = personas.get(personaId) ?? "банк";
+    // #465: подсказки к словам — из словаря этой семьи / личности; риски пары — в режим «слова»
+    const bio = bios.get(personaId) ?? "";
+    const focus = asFocus(r.focus_terms, r.out_text, to, risks, familyDictionary(bio));
+    // #465: проверка текста банка до показа носителю (брак не выдаём; прогоны личностей — целые главы, не проверяем)
+    const issues = run?.kind === "text" ? checkBankText(r.src_text, { birthYear: birthYearOf(bio) }) : [];
     // #366: у текста банка заголовок — его event (старые прогоны ru → kk писали в title корейский title_ko)
     const title = text?.event || r.title || null;
     const tags = text?.nuance_tags?.length ? text.nuance_tags : nuanceTags(r.src_text);
@@ -115,6 +145,8 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
       tags: [...tags, `персонаж: ${persona}`],
       focusTerms: focus,
       words: r.src_text.split(/\s+/).filter(Boolean).length,
+      ...(issues.length ? { defect: bankIssuesLine(issues) } : {}),
+      ...(run?.kind === "text" ? { textId: run.ref_id } : {}),
       seed: {
         kind: "chapter",
         source_lang: from,

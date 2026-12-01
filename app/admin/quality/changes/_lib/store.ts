@@ -20,6 +20,8 @@ export interface FindingBrief {
   summary: string;
   count: number;
   feedback_ids: string[];
+  /** #465: «было → стало» в карточке PR */
+  fix?: { wrong?: string; right?: string } | null;
 }
 
 type G = { __proposalsMemory?: QualityProposal[]; __findingsMemory?: { id: string; status: string; proposal_id: string | null }[] };
@@ -47,7 +49,7 @@ export async function loadProposals(opts: { pair?: string; statuses?: string[]; 
   for (let i = 0; i < ids.length; i += 100) {
     const { data: fs, error: e2 } = await db
       .from("quality_findings")
-      .select("id, pair, component, severity, summary, count, feedback_ids")
+      .select("id, pair, component, severity, summary, count, feedback_ids, fix")
       .in("id", ids.slice(i, i + 100));
     if (e2) throw new Error(`quality_findings: ${e2.message}`);
     for (const f of (fs ?? []) as FindingBrief[]) findings.set(f.id, { ...f, feedback_ids: f.feedback_ids ?? [] });
