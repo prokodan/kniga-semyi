@@ -3,16 +3,37 @@ import "server-only";
 // Строка в extras (type = 'tale'): data = { title, pages[{ text, illustrationPrompt }], … }.
 // Картинки — bucket illustrations: <familyId>/<extraId>/p<i>-<время>.<ext>. Каждая страница пишет свой файл,
 // поэтому параллельные картинки не перетирают друг друга в jsonb. Без Supabase — память процесса (data:-ссылки).
+// #466 (флаги little_story / tales_v2): общая база сказок v2 — внуки из древа, только имена, «бабушка / дедушка» по полу,
+// финал можно выключить, карточка внешности героев в каждом промпте картинки, текст на всех языках книги (картинки общие),
+// PDF со сказочными шрифтами (lib/book/pdf/tale*.tsx). Флаги выключены — всё как в 1.0: вход шага tale, промпт картинки и
+// ключи ai_cache байт в байт (тест lib/tale/base466.test.ts).
 import { DEMO_STORAGE_PREFIX } from "@/fixtures/demo/family";
 import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
 import { ai, AiUnavailableError } from "@/lib/ai";
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
-import type { Extra, Story, Storyteller } from "@/lib/types";
+import { narratorGender, type NarratorGender } from "@/lib/book/narrator";
+import { flag, type FlagCtx } from "@/lib/flags";
+import { effectiveBookLangs } from "@/lib/pipeline/langs";
+import { loadTree } from "@/lib/tree";
+import { isTranslatePair, translateInput } from "@/lib/ai/types";
+import type { BookLang, Extra, Family, Story, Storyteller } from "@/lib/types";
 import { knownWords, neutralizeChildName } from "./address";
+import {
+  appearanceCard,
+  dropFinale,
+  elderWord,
+  grandchildrenFromTree,
+  joinNames,
+  namesOnly,
+  pickGrandchildren,
+  taleStorytellerName,
+  withAppearance,
+  type TaleGrandchild,
+} from "./base";
 import { cleanChildName, isTaleStory, pickTaleStories, taleInputStories } from "./pick";
-import { TALE_MAX_PAGES, TALE_MIN_STORIES, TALE_STYLE, type TaleView } from "./types";
+import { TALE_MAX_PAGES, TALE_MIN_STORIES, TALE_STYLE, type TaleBaseView, type TaleFontSet, type TaleText, type TaleView } from "./types";
 
 export * from "./types";
 
@@ -33,11 +54,27 @@ export interface TaleData {
   storyIds: string[];
   pages: TalePage[];
   error: string | null;
+  /** #466: настройки общей базы (только с little_story / tales_v2); нет — сказка 1.0 */
+  base?: TaleBaseData;
+  /** #466: текст на других языках книги — та же сказка, картинки общие (ru — title / pages выше) */
+  texts?: Partial<Record<BookLang, TaleText>>;
+}
+
+export interface TaleBaseData {
+  /** Внуки, с которых семья сняла галочку (id людей древа); новые внуки отмечены сами */
+  excluded: string[];
+  /** Имена внуков, к которым обратилась сказка */
+  grandchildren: string[];
+  /** Финал «эта девочка — твоя бабушка» (по умолчанию — да) */
+  finale: boolean;
+  gender: NarratorGender;
+  /** Карточка внешности героев — в начале каждого промпта картинки */
+  appearance: string;
 }
 
 export class TaleError extends Error {
   constructor(
-    readonly code: "not_enough" | "busy" | "not_ready" | "bad_page" | "unavailable",
+    readonly code: "not_enough" | "busy" | "not_ready" | "bad_page" | "unavailable" | "bad_lang",
     message: string,
   ) {
     super(message);
@@ -47,8 +84,12 @@ export class TaleError extends Error {
 
 // ---------------- главы семьи ----------------
 
+type TaleFamily = Pick<Family, "id" | "name"> & Partial<Pick<Family, "labs" | "book_langs" | "culture_packs">>;
+type TaleStoryteller = Pick<Storyteller, "name"> & Partial<Pick<Storyteller, "id" | "gender" | "entity_id">>;
+
 interface TaleSource {
-  storyteller: Pick<Storyteller, "name"> | null;
+  family: TaleFamily | null;
+  storyteller: TaleStoryteller | null;
   stories: Story[];
 }
 
@@ -60,10 +101,13 @@ async function loadSource(familyId: string): Promise<TaleSource> {
       .filter((s) => s.family_id === familyId)
       .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
     const stories = [...(store.stories?.values() ?? [])].filter((s) => s.family_id === familyId);
-    return structuredClone({ storyteller: st ? { name: st.name } : null, stories });
+    const family = store.families?.get(familyId) ?? null;
+    return structuredClone({ family, storyteller: st ?? null, stories });
   }
-  const [st, stories] = await Promise.all([
-    db.from("storytellers").select("name").eq("family_id", familyId).order("created_at", { ascending: true }).limit(1),
+  // select("*"): колонки gender / entity_id / labs появляются миграциями — без них вернётся то, что есть
+  const [fam, st, stories] = await Promise.all([
+    db.from("families").select("*").eq("id", familyId).maybeSingle(),
+    db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true }).limit(1),
     db.from("stories").select("*").eq("family_id", familyId).eq("status", "ready").is("parent_story_id", null),
   ]);
   if (st.error) throw new Error(`рассказчик: ${st.error.message}`);
@@ -71,7 +115,71 @@ async function loadSource(familyId: string): Promise<TaleSource> {
   // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
   const list = (stories.data ?? []) as Story[];
   const texts = await loadStoryTexts(db, list.map((s) => s.id));
-  return { storyteller: (st.data?.[0] as { name: string }) ?? null, stories: list.map((s) => withStoryTexts(s, texts)) };
+  return {
+    family: (fam.data as TaleFamily | null) ?? null,
+    storyteller: (st.data?.[0] as TaleStoryteller) ?? null,
+    stories: list.map((s) => withStoryTexts(s, texts)),
+  };
+}
+
+// ---------------- #466 общая база сказок v2 ----------------
+
+function flagCtx(src: TaleSource): FlagCtx {
+  return { familyId: src.family?.id, labs: src.family?.labs ?? [] };
+}
+
+/** Общая база включена: little_story или tales_v2 (выключены оба — сказка 1.0 без изменений). */
+export function taleBaseOn(ctx: FlagCtx): boolean {
+  return flag("little_story", ctx) || flag("tales_v2", ctx);
+}
+
+/** Наборы шрифтов PDF, доступные семье: little_story → Pangolin + Gaegu, tales_v2 → Kurale + Gowun Batang. */
+export function taleFontSets(ctx: FlagCtx): TaleFontSet[] {
+  const out: TaleFontSet[] = [];
+  if (flag("little_story", ctx)) out.push("little");
+  if (flag("tales_v2", ctx)) out.push("tale2");
+  return out;
+}
+
+/** Языки сказки: русский оригинал + языки книги, на которые есть перевод с русского (картинки общие). */
+export function taleLangs(src: TaleSource): BookLang[] {
+  const fam = src.family;
+  const langs = effectiveBookLangs(fam, flag("lang_kk", flagCtx(src)));
+  const out: BookLang[] = ["ru", ...langs.filter((l) => l !== "ru" && isTranslatePair("ru", l))];
+  return out.filter((l, i, a) => a.indexOf(l) === i);
+}
+
+async function entityGenderOf(familyId: string, entityId: string | null | undefined): Promise<NarratorGender> {
+  const db = getDbOrNull();
+  if (!db || !entityId) return null;
+  const { data, error } = await db.from("family_entities").select("gender").eq("family_id", familyId).eq("id", entityId).maybeSingle();
+  if (error) return null;
+  const g = (data as { gender?: unknown } | null)?.gender;
+  return g === "f" || g === "m" ? g : null;
+}
+
+/** Пол рассказчика (#415 narratorGender): поле /start → человек древа → ответы → имя; не ясно — null. */
+async function genderOf(familyId: string, src: TaleSource): Promise<NarratorGender> {
+  const st = src.storyteller;
+  return narratorGender({
+    storyteller: st?.gender ?? null,
+    entity: st?.gender ? null : await entityGenderOf(familyId, st?.entity_id),
+    answers: src.stories.map((s) => s.text_ru),
+    name: st?.name ?? null,
+  });
+}
+
+/** Внуки рассказчика из древа; сбой древа сказку не роняет — пусто (тогда, как в 1.0, можно вписать имя руками). */
+async function grandchildrenOf(familyId: string, src: TaleSource): Promise<{ list: TaleGrandchild[]; fullNames: string[] }> {
+  try {
+    const { model } = await loadTree(familyId, { viewer: src.storyteller?.id ?? null });
+    const list = grandchildrenFromTree(model);
+    const byId = new Map([...model.nodes, ...model.hidden].map((n) => [n.id, n]));
+    return { list, fullNames: list.map((g) => byId.get(g.id)?.realName ?? g.name) };
+  } catch (e) {
+    console.warn(`[tale] ${familyId}: древо не прочиталось — ${e instanceof Error ? e.message : e}`);
+    return { list: [], fullNames: [] };
+  }
 }
 
 // ---------------- строка extras и картинки ----------------
@@ -266,6 +374,28 @@ function dataOf(extra: Extra | null): TaleData | null {
     storyIds: d.storyIds ?? [],
     pages: Array.isArray(d.pages) ? d.pages : [],
     error: d.error ?? null,
+    ...(d.base ? { base: d.base } : {}),
+    ...(d.texts ? { texts: d.texts } : {}),
+  };
+}
+
+/** #466: что показать семье в блоке «Для кого сказка» и в выборе языка; база выключена — null. */
+async function baseView(familyId: string, src: TaleSource, data: TaleData | null): Promise<TaleBaseView | null> {
+  const ctx = flagCtx(src);
+  if (!taleBaseOn(ctx)) return null;
+  const [{ list }, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
+  const excluded = new Set(data?.base?.excluded ?? []);
+  const langs = taleLangs(src);
+  const texts: Partial<Record<BookLang, TaleText>> = {};
+  if (data?.title && data.pages.length) texts.ru = { title: data.title, pages: data.pages.map((p) => p.text) };
+  for (const l of langs) if (l !== "ru" && data?.texts?.[l]) texts[l] = data.texts[l];
+  return {
+    grandchildren: list.map((g) => ({ id: g.id, name: g.name, checked: !excluded.has(g.id) })),
+    finale: data?.base?.finale ?? true,
+    elder: elderWord(gender),
+    langs,
+    texts,
+    fonts: taleFontSets(ctx),
   };
 }
 
@@ -276,7 +406,19 @@ export async function getTaleView(familyId: string): Promise<TaleView> {
   const storiesReady = src.stories.filter(isTaleStory).length;
   const data = dataOf(extra);
   if (!extra || !data) {
-    return { status: "none", title: null, childName: null, storytellerName: src.storyteller?.name ?? null, pages: [], illustrated: 0, storiesReady, error: null, updatedAt: null };
+    const base = await baseView(familyId, src, null);
+    return {
+      status: "none",
+      title: null,
+      childName: null,
+      storytellerName: src.storyteller?.name ?? null,
+      pages: [],
+      illustrated: 0,
+      storiesReady,
+      error: null,
+      updatedAt: null,
+      ...(base ? { base } : {}),
+    };
   }
   const stale = extra.status === "writing" && isStale(extra);
   const status = stale ? "failed" : extra.status === "ready" || extra.status === "writing" || extra.status === "failed" ? extra.status : "failed";
@@ -285,6 +427,7 @@ export async function getTaleView(familyId: string): Promise<TaleView> {
     status === "ready"
       ? data.pages.map((p, i) => ({ text: p.text, image: images[i]?.url ?? null, imageError: null, fallback: images[i]?.fallback ?? false }))
       : [];
+  const base = await baseView(familyId, src, status === "ready" ? data : { ...data, title: null, pages: [] });
   return {
     status,
     title: data.title,
@@ -295,11 +438,21 @@ export async function getTaleView(familyId: string): Promise<TaleView> {
     storiesReady,
     error: stale ? "Сказка не дописалась — попробуйте ещё раз" : data.error,
     updatedAt: extra.updated_at,
+    ...(base ? { base } : {}),
   };
 }
 
+export interface WriteTaleOptions {
+  childName?: unknown;
+  again?: boolean;
+  /** #466: id внуков древа, с которых семья сняла галочку (undefined — как в прошлый раз, по умолчанию все отмечены) */
+  excluded?: string[];
+  /** #466: финал «эта девочка — твоя бабушка» (undefined — как в прошлый раз, по умолчанию включён) */
+  finale?: boolean;
+}
+
 /** Написать текст сказки (шаг tale). again — новая версия мимо кэша, старые картинки удаляются. */
-export async function writeTale(familyId: string, opts: { childName?: unknown; again?: boolean } = {}): Promise<TaleView> {
+export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const [current, src] = await Promise.all([latestTale(familyId), loadSource(familyId)]);
   if (current?.status === "writing" && !isStale(current)) throw new TaleError("busy", "Сказка уже пишется — подождите минутку");
   if (current?.status === "ready" && !opts.again) return getTaleView(familyId);
@@ -310,8 +463,32 @@ export async function writeTale(familyId: string, opts: { childName?: unknown; a
     throw new TaleError("not_enough", `Для сказки нужно хотя бы ${TALE_MIN_STORIES} готовые главы — запишите ещё ${need === 1 ? "одну историю" : `${need} истории`}`);
   }
   const prev = dataOf(current);
-  const childName = opts.childName === undefined ? (prev?.childName ?? null) : cleanChildName(opts.childName);
+  let childName = opts.childName === undefined ? (prev?.childName ?? null) : cleanChildName(opts.childName);
   const storytellerName = src.storyteller?.name ?? "дедушка";
+
+  // #466: общая база (little_story / tales_v2). Выключена — вход шага tale как в 1.0 (байт в байт).
+  let taleBase: TaleBaseData | undefined;
+  let aiStoryteller = storytellerName;
+  let fullNames: string[] = [];
+  if (taleBaseOn(flagCtx(src))) {
+    const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
+    const known = new Set(gk.list.map((g) => g.id));
+    const excluded = (opts.excluded ?? prev?.base?.excluded ?? []).filter((id) => known.has(id));
+    const chosen = pickGrandchildren(gk.list, excluded);
+    // внуки из древа — обращение ко всем отмеченным; в древе никого (или сняли все) — имя, вписанное руками, как в 1.0
+    if (chosen.length) childName = joinNames(chosen.map((g) => g.name));
+    else if (gk.list.length) childName = null;
+    taleBase = {
+      excluded,
+      grandchildren: chosen.map((g) => g.name),
+      finale: opts.finale ?? prev?.base?.finale ?? true,
+      gender,
+      appearance: appearanceCard({ storytellerName, gender, packs: src.family?.culture_packs ?? null, grandchildren: chosen }),
+    };
+    aiStoryteller = taleStorytellerName(storytellerName, gender);
+    fullNames = [storytellerName, ...gk.fullNames];
+  }
+
   const base: TaleData = {
     title: null,
     childName,
@@ -320,6 +497,7 @@ export async function writeTale(familyId: string, opts: { childName?: unknown; a
     storyIds: stories.map((s) => s.id),
     pages: [],
     error: null,
+    ...(taleBase ? { base: taleBase, texts: {} } : {}),
   };
 
   // Прошлую готовую сказку не стираем, пока новая не написана: не вышло — возвращаем её как была.
@@ -329,7 +507,7 @@ export async function writeTale(familyId: string, opts: { childName?: unknown; a
   try {
     const tale = await ai.run(
       "tale",
-      { storytellerName, ...(childName ? { childName } : {}), stories: taleInputStories(stories) },
+      { storytellerName: aiStoryteller, ...(childName ? { childName } : {}), stories: taleInputStories(stories) },
       { noCache: Boolean(opts.again), familyId },
     );
     let pages = tale.pages
@@ -343,6 +521,15 @@ export async function writeTale(familyId: string, opts: { childName?: unknown; a
       const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]));
       title = neutralizeChildName(title, known);
       pages = pages.map((p, i) => ({ ...p, text: neutralizeChildName(p.text, known, { vocative: i === pages.length - 1 }) }));
+    }
+    if (taleBase) {
+      // #466: только имена (подстраховка, если модель вставила отчество / фамилию) и финал по выбору семьи
+      title = namesOnly(title, fullNames);
+      const last = pages.length - 1;
+      pages = pages.map((p, i) => {
+        const text = namesOnly(p.text, fullNames);
+        return { ...p, text: !taleBase.finale && i === last ? dropFinale(text) : text };
+      });
     }
     if (current) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
     extra = await saveTale(familyId, extra, { status: "ready", data: { ...base, title, pages } });
@@ -391,9 +578,10 @@ export async function illustratePage(
   if (existing && (!opts.regenerate || opts.fallback)) return { page, image: existing.url, fallback: existing.fallback, notice: null };
   if (!opts.fallback) {
     try {
+      // #466: карточка внешности героев — в каждом промпте (одна на сказку); сказка 1.0 — промпт как был
       const img = await ai.run(
         "illustrate",
-        { prompt: p.illustrationPrompt, style: data.style },
+        { prompt: withAppearance(p.illustrationPrompt, data.base?.appearance), style: data.style },
         { noCache: Boolean(opts.regenerate), familyId },
       );
       return { page, image: await storeImage(extra, page, img), fallback: false, notice: null };
@@ -407,8 +595,102 @@ export async function illustratePage(
   return { page, image, fallback: true, notice: FALLBACK_NOTICE };
 }
 
+// ---------------- #466 языки: та же сказка, картинки общие ----------------
+
+const PARA = /\n\s*\n/;
+
+/**
+ * Сказка на языке книги (TALES §4.4): перевод через роутер (translate, промпт translate.<lang>.md, кэш ai_cache).
+ * Одна страница = абзац: вся сказка одним вызовом; число абзацев не сошлось — по странице (дороже, но точно).
+ * Картинки не перерисовываются: на них нет текста.
+ */
+export async function translateTale(familyId: string, lang: BookLang): Promise<TaleText> {
+  const [extra, src] = await Promise.all([latestTale(familyId), loadSource(familyId)]);
+  if (!taleBaseOn(flagCtx(src))) throw new TaleError("bad_lang", "Другие языки сказки пока недоступны");
+  const data = dataOf(extra);
+  if (!extra || !data || extra.status !== "ready" || !data.title) throw new TaleError("not_ready", "Сначала сказке нужен текст");
+  if (lang === "ru") return { title: data.title, pages: data.pages.map((p) => p.text) };
+  if (!taleLangs(src).includes(lang)) throw new TaleError("bad_lang", "Такого языка нет в книге семьи");
+  const have = data.texts?.[lang];
+  if (have && have.pages.length === data.pages.length) return have;
+
+  const ru = data.pages.map((p) => p.text);
+  const run = (text: string, title: string) =>
+    ai.run("translate", translateInput("ru", lang, { text_ru: text, title, quote: "" }), { familyId });
+  let text: TaleText;
+  try {
+    const all = await run(ru.join("\n\n"), data.title);
+    const parts = all.text_ko.split(PARA).map((x) => x.trim()).filter(Boolean);
+    if (parts.length === ru.length) text = { title: all.title_ko.trim() || data.title, pages: parts };
+    else {
+      const each = await Promise.all(ru.map((p) => run(p, "")));
+      text = { title: all.title_ko.trim() || data.title, pages: each.map((o, i) => o.text_ko.trim() || ru[i]!) };
+    }
+  } catch (e) {
+    console.error(`[tale] перевод ${lang}:`, e instanceof Error ? e.message : e);
+    const unavailable = e instanceof AiUnavailableError;
+    throw new TaleError(unavailable ? "unavailable" : "not_ready", "Перевод сказки не получился — попробуйте ещё раз через минуту.");
+  }
+  // свежая строка: параллельный перевод другого языка не должен потеряться
+  const fresh = dataOf(await latestTale(familyId));
+  if (!fresh || fresh.title !== data.title) return text; // сказку переписали, пока переводили
+  await saveTale(familyId, extra, { status: "ready", data: { ...fresh, texts: { ...(fresh.texts ?? {}), [lang]: text } } });
+  return text;
+}
+
+// ---------------- #466 PDF ----------------
+
+export interface TalePdfSource {
+  lang: BookLang;
+  title: string;
+  dedication: string[];
+  pages: { text: string; image: { data: Buffer; mime: string } | null }[];
+  fonts: TaleFontSet[];
+}
+
+async function imageBytes(extra: Extra, count: number): Promise<({ data: Buffer; mime: string } | null)[]> {
+  const db = getDbOrNull();
+  if (!db) {
+    const images = memory().get(extra.family_id)?.images;
+    return Array.from({ length: count }, (_, i) => {
+      const m = /^data:([^;]+);base64,(.*)$/.exec(images?.get(i)?.url ?? "");
+      return m ? { mime: m[1]!, data: Buffer.from(m[2]!, "base64") } : null;
+    });
+  }
+  const files = await listImages(extra);
+  return Promise.all(
+    Array.from({ length: count }, async (_, i) => {
+      const f = files.get(i);
+      if (!f) return null;
+      const dl = await db.storage.from(BUCKETS.illustrations).download(f.latest);
+      if (!dl.data) return null;
+      const ext = f.latest.split(".").pop() ?? "";
+      const mime = dl.data.type || Object.entries(EXT).find(([, e]) => e === ext)?.[0] || "image/png";
+      return { mime, data: Buffer.from(await dl.data.arrayBuffer()) };
+    }),
+  );
+}
+
+/** Всё для PDF сказки на языке lang: текст (перевод — если ещё нет), картинки (общие), посвящение внукам. */
+export async function taleForPdf(familyId: string, lang: BookLang): Promise<TalePdfSource> {
+  const src = await loadSource(familyId);
+  const ctx = flagCtx(src);
+  if (!taleBaseOn(ctx)) throw new TaleError("bad_lang", "PDF сказки пока недоступен");
+  const text = await translateTale(familyId, lang);
+  const extra = await latestTale(familyId);
+  const data = dataOf(extra)!;
+  const images = await imageBytes(extra!, data.pages.length);
+  return {
+    lang,
+    title: text.title,
+    dedication: data.base?.grandchildren ?? [],
+    pages: text.pages.map((t, i) => ({ text: t, image: images[i] ?? null })),
+    fonts: taleFontSets(ctx),
+  };
+}
+
 /** Вся сказка за один вызов: текст, затем все картинки параллельно. Неудачные картинки не роняют сказку. */
-export async function createTale(familyId: string, opts: { childName?: unknown; again?: boolean } = {}): Promise<TaleView> {
+export async function createTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const view = await writeTale(familyId, opts);
   await Promise.allSettled(view.pages.map((_, i) => illustratePage(familyId, i)));
   return getTaleView(familyId);
