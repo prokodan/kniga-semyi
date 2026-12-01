@@ -175,7 +175,9 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     await test.step("«Детство»: глава отклонена проверками — раздел рассказами, как раньше, с якорем", async () => {
       const childhood = page.locator("#chapter-childhood");
       await expect(childhood).not.toHaveAttribute("data-testid", "section-chapter");
-      await expect(childhood.getByRole("link", { name: /^1\. Наш дом у арыка/ })).toHaveAttribute("href", `/chapter/${S.home}?token=${TOKEN}`);
+      // #515: раздел без готовой главы — тоже «Глава N · Детство», рассказы без сквозных номеров
+      await expect(childhood.getByRole("heading", { level: 3 })).toHaveText(/^Глава 2 · Детство/i);
+      await expect(childhood.getByRole("link", { name: /^Наш дом у арыка/ })).toHaveAttribute("href", `/chapter/${S.home}?token=${TOKEN}`);
       await expect(page.getByText("Не показываем.")).toHaveCount(0);
       await shot(page, "03-family-open");
     });
@@ -208,12 +210,23 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     const voices = page.getByTestId("chapter-voice");
     await expect(voices).toHaveText([/1\. Апа и самовар/, /2\. Аул под Талдықорғаном/, /3\. Легенда о колодце/]);
     await expect(voices.first()).toContainText(/мама|апа/i); // подпись пункта костяка R3
+    // #516: видно, какой рассказ звучит; «Следующий» переходит к следующему рассказу и подсвечивает его в списке
+    const now = page.getByTestId("chapter-now");
+    await expect(now).toContainText("Рассказ 1 из 3");
+    await expect(now).toContainText("Апа и самовар");
+    await expect(voices.first()).toHaveAttribute("aria-current", "true");
     await expect(page.getByText("우리 이야기")).toHaveCount(0); // книга RU + KZ — без корейского
     await shot(page, "05-listen-chapter");
     await expectTouchTargets(page, "main", "голоса главы");
+    await page.getByRole("button", { name: "Следующий →" }).click();
+    await expect(now).toContainText("Рассказ 2 из 3");
+    await expect(now).toContainText("Аул под Талдықорғаном");
+    await expect(voices.nth(1)).toHaveAttribute("aria-current", "true");
+    await page.getByRole("button", { name: /Слушать: 3\. Легенда о колодце/ }).click();
+    await expect(now).toContainText("Рассказ 3 из 3");
 
     await test.step("рассказ главы открывается своей страницей голоса (/listen/<id>)", async () => {
-      const story = (await voices.first().getAttribute("href"))!;
+      const story = (await voices.first().getByRole("link").getAttribute("href"))!;
       expect(story).toMatch(new RegExp(`^/listen/${S.mama}\\?s=`));
       const res = await page.request.get(story);
       expect(res.status()).toBe(200);
@@ -286,6 +299,6 @@ test("#436: раздел пройден → «Посмотреть главу «
   await page.waitForURL(new RegExp(`/f/${token}#chapter-roots$`));
   const section = page.locator("#chapter-roots");
   await expect(section).toBeVisible();
-  await expect(section.getByRole("link", { name: /^1\. / })).toBeVisible();
+  await expect(section.locator('a[href^="/chapter/"]').first()).toBeVisible();
   await expect(section).toBeInViewport();
 });

@@ -17,6 +17,7 @@ import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./p
 import { flag } from "@/lib/flags";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
+import { storytellerPhotoPath } from "./photo";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
@@ -346,7 +347,8 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
         death_year: st?.death_year ?? null,
         birth_place: st?.birth_place ?? null,
       },
-      photo: await loadPhoto(st?.photo_url ?? null),
+      // #454 (флаг family_tree): фото человека древа рассказчика, иначе фото со /start; без флага — как было
+      photo: await loadPhoto(await storytellerPhotoPath(src.family, st)),
       stories: src.stories,
       voiceUrl: (id) => listenUrl(origin, id),
       elder,

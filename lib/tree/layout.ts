@@ -3,6 +3,7 @@
 // Чистая функция: и для страницы /f/<токен>/tree (SVG-линии + карточки + список), и для страницы древа в PDF.
 import type { TreeGender } from "@/lib/types";
 import { canonical, type Claim, type TreeEdge, type TreePerson, type TreeSource } from "./build";
+import { birthYearsFromFacts } from "./birth";
 import { isKinOnlyName } from "./kinship";
 import { kinPaths, labelFor, type KinLabel } from "./labels";
 
@@ -49,7 +50,7 @@ export interface TreeNode {
   photo: string | null;
   /** Своё фото человека древа (можно убрать); фото рассказчика с /start здесь нет */
   ownPhoto: boolean;
-  /** Место рождения (известно у рассказчика) */
+  /** Место рождения: вписала семья на древе (#457) или известно у рассказчика */
   place: string | null;
 }
 
@@ -162,6 +163,12 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
 
   const storytellerOf = new Map<string, (typeof src.storytellers)[number]>();
   for (const st of src.storytellers) if (st.entity_id && byId.has(st.entity_id)) storytellerOf.set(canon(st.entity_id), st);
+  // #457: годы рождения людей (не рассказчиков) из facts глав — только однозначные
+  const narratorYear = new Map(src.storytellers.map((st) => [st.id, st.birth_year ?? null]));
+  const factBirth = birthYearsFromFacts(
+    src.chapters.map((c) => ({ facts: c.facts, narratorYear: narratorYear.get(c.storyteller_id) ?? null })),
+    [...people.values()].filter((p) => !storytellerOf.has(p.id)),
+  );
   const viewerSt =
     src.storytellers.find((s) => s.id === viewerStorytellerId && s.entity_id) ??
     [...src.storytellers].sort((a, b) => a.created_at.localeCompare(b.created_at)).find((s) => s.entity_id && byId.has(s.entity_id));
@@ -247,7 +254,8 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
       const c = claimOf(id);
       if (c) label = labelFor(ROLE_PATH[c.kin.role], e.gender ?? c.kin.gender, viewerGender);
     }
-    const b = e.birth_year ?? st?.birth_year ?? null;
+    // #457: год рождения — вписанный семьёй, у рассказчика — со /start, иначе из facts глав, если однозначно
+    const b = e.birth_year ?? st?.birth_year ?? (st ? null : (factBirth.get(id) ?? null));
     const d = e.death_year ?? st?.death_year ?? null;
     const ids = storyIdsOf(id);
     // #416: у человека без имени — как его звали в рассказе: «Мама (апа)», «Мама (омани)»
@@ -275,7 +283,8 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
       storyIds: ids,
       photo: e.photo_url ?? st?.photo_url ?? null,
       ownPhoto: Boolean(e.photo_url),
-      place: st?.birth_place ?? null,
+      // #457: место рождения — вписанное семьёй на древе, у рассказчика — со /start
+      place: e.birth_place?.trim() || st?.birth_place || null,
     };
   };
 

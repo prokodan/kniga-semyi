@@ -51,6 +51,8 @@ export interface DraftSaveResult {
   message: string;
   /** #412 (флаг family_review): какие записи словаря переименовала эта правка */
   names?: { id: string; from: string; to: string }[];
+  /** #442: «В словаре имён тоже поправили: …» — DraftEditor передаёт его странице главы (?names=) */
+  namesNote?: string;
 }
 
 // ---------------- исправление написания vs новое ----------------

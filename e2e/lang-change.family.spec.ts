@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_FAMILY } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const WARNING = "После бесплатной главы сменить язык книги нельзя — можно только докупить ещё один язык.";
@@ -115,7 +115,7 @@ test("RU + KR: первая глава → смена закрыта → «До�
   let storyId = "";
   await test.step("первая глава готова → языки закрыты", async () => {
     await page.goto(`/f/${token}`);
-    const chapter = page.getByRole("link", { name: /^1\. / });
+    const chapter = firstStoryLink(page);
     storyId = (await chapter.getAttribute("href"))!.match(/\/chapter\/([0-9a-f-]{36})/)![1]!;
     await reloadUntil(page, async () => expect(chapter).toContainText("читать →", { timeout: 2000 }), 90_000);
     // #414 п. 4 (флаг family_review, в e2e включён): неактивный выбор языков скрыт — остаётся «Добавить язык»

@@ -30,9 +30,14 @@ export function rowTitle(rel: number | null, lang: RowLang = null, viewerFemale 
   return { ru, second, lang: second ? lang : null };
 }
 
-/** Второй язык подписей по языкам книги: ru + ko → ko, ru + kk → kk, только ru → нет. */
+/**
+ * Второй язык подписей по языкам книги: ru + ko → ko, ru + kk → kk, только ru → нет.
+ * #439: только базовая пара (первые два языка книги, как `uiLangs`, решение Данила 01.12): у {ru,kk,ko} с докупленным
+ * корейским — казахские ряды, у {ru,ko,kk} — корейские. Книга из двух языков — без изменений.
+ */
 export function rowLang(langs: readonly string[]): RowLang {
-  if (langs.includes("ko")) return "ko";
-  if (langs.includes("kk")) return "kk";
+  const base = langs.slice(0, 2);
+  if (base.includes("ko")) return "ko";
+  if (base.includes("kk")) return "kk";
   return null;
 }

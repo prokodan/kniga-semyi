@@ -7,7 +7,7 @@ import { flag } from "@/lib/flags";
 import { loadTree, TreeConflictError, TreeEditError, treeEditor, type PlaceRole } from "@/lib/tree";
 
 export type TreeOp =
-  | { op: "update"; id: string; name?: string; nameKo?: string | null; birthYear?: string | null; deathYear?: string | null; gender?: "f" | "m" | null }
+  | { op: "update"; id: string; name?: string; nameKo?: string | null; birthYear?: string | null; deathYear?: string | null; gender?: "f" | "m" | null; birthPlace?: string | null }
   | { op: "merge"; id: string; into: string }
   | { op: "place"; id: string; role: PlaceRole; other: string }
   | { op: "add"; name: string; nameKo?: string | null; birthYear?: string | null; deathYear?: string | null; role: PlaceRole; other: string };
@@ -34,7 +34,7 @@ export async function treeAction(token: string, input: TreeOp): Promise<TreeOpRe
     const ed = treeEditor();
     switch (input.op) {
       case "update":
-        await ed.update(family.id, input.id, { name: input.name, nameKo: input.nameKo, birthYear: input.birthYear, deathYear: input.deathYear, gender: input.gender });
+        await ed.update(family.id, input.id, { name: input.name, nameKo: input.nameKo, birthYear: input.birthYear, deathYear: input.deathYear, gender: input.gender, birthPlace: input.birthPlace });
         break;
       case "merge":
         await ed.merge(family.id, input.id, input.into);

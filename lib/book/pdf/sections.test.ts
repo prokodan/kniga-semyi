@@ -58,7 +58,10 @@ describe("модель: глава-раздел (#464)", () => {
     expect(book.units[0]).toEqual({ kind: "section", section: sec });
     expect(book.units.slice(1).every((u) => u.kind === "story")).toBe(true);
     expect(book.groups[0]).toEqual({ ru: "Корни", ko: "뿌리", chapters: [], section: sec });
-    expect(book.groups.slice(1)).toEqual(base.groups.slice(1));
+    // #515: в книге с главами-разделами разделы историями тоже нумеруются — «ГЛАВА 2 · ДЕТСТВО» в оглавлении
+    expect(book.groups.slice(1).map((g) => ({ ...g, number: undefined }))).toEqual(base.groups.slice(1).map((g) => ({ ...g, number: undefined })));
+    expect(book.groups.slice(1).map((g) => g.number)).toEqual(book.groups.slice(1).map((_, i) => i + 2));
+    expect(base.groups.every((g) => g.number === undefined)).toBe(true); // без глав-разделов — как раньше
     expect(book.gender).toBe(base.gender); // пол — по всем историям, и вошедшим в главу
   });
 

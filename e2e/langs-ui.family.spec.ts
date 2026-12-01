@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const HANGUL = /[가-힣]/;
@@ -89,7 +89,7 @@ for (const c of CASES) {
     let storyId = "";
     await test.step("глава готова; GET /api/stories — языки книги", async () => {
       await page.goto(`/f/${token}`);
-      const chapter = page.getByRole("link", { name: /^1\. / });
+      const chapter = firstStoryLink(page);
       storyId = (await chapter.getAttribute("href"))!.match(/\/chapter\/([0-9a-f-]{36})/)![1]!;
       await reloadUntil(page, async () => expect(chapter).toContainText("читать →", { timeout: 2000 }), 90_000);
       await noKorean(page, "страница семьи", '[aria-labelledby="book-langs"]'); // #304: «우리 이야기», имя по-корейски, подписи разделов

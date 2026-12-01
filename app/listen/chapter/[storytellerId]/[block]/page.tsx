@@ -3,12 +3,13 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { BLOCKS } from "@/content/questions/blocks";
 import { lifeYears, photoSignedUrl } from "@/lib/book/chapter";
+import { storytellerPhotoPath } from "@/lib/book/photo";
 import { isLifeBlock, loadChapterVoices } from "@/lib/book/chapters-db";
 import { listenPath, verifyChapterListen } from "@/lib/book/qr";
 import { LANG_UI, secondLang, uiLangs } from "@/lib/pipeline/langs";
 import { bookLangs } from "@/lib/book/texts";
 import { Quote } from "@/components/chapter/Quote";
-import { VoicePlayer } from "@/components/chapter/VoicePlayer";
+import { ChapterVoices } from "@/components/chapter/ChapterVoices";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export const dynamic = "force-dynamic";
 // сюда ведёт ОДИН QR главы в книге и ссылка на странице семьи. Все голоса главы по порядку главы: большая кнопка
 // играет их подряд (каждый рассказ — основной ответ и ответы на уточнения), ниже — рассказы главы с подписью пункта;
 // каждый открывается и своей страницей голоса (/listen/<id> — страницы историй остаются).
+// #516: плеер показывает, какой рассказ звучит, «Назад / Дальше» по рассказам; нажатие на рассказ — играть с него.
 // Без токена семьи и входа: подпись открывает голоса только этого раздела этого рассказчика; неверная подпись → 404.
 type Props = { params: Promise<{ storytellerId: string; block: string }>; searchParams: Promise<{ s?: string }> };
 
@@ -25,11 +27,6 @@ const load = cache(async (storytellerId: string, block: string, sig: string | un
 });
 
 const blockOf = (id: string) => BLOCKS.find((b) => b.id === id);
-
-function fmt(sec: number): string {
-  const m = Math.floor(sec / 60);
-  return `${m}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
-}
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ storytellerId, block }, { s }] = await Promise.all([params, searchParams]);
@@ -50,11 +47,11 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
   // подписи — по базовой паре языков книги, как на странице голоса истории
   const second = secondLang(uiLangs(bookLangs(data.family)));
   const ui = second ? LANG_UI[second] : null;
-  const photo = await photoSignedUrl(storyteller.photo_url ?? null, 12 * 60 * 60);
+  // #516: фото рассказчика с древа (флаг family_tree), как на странице семьи; иначе — со /start
+  const photo = await photoSignedUrl(await storytellerPhotoPath(data.family, storyteller), 12 * 60 * 60);
   const name = storyteller.name;
   const meta = [lifeYears(storyteller), storyteller.birth_place].filter(Boolean).join(" · ");
-  const playable = voices.filter((v) => v.parts.length);
-  const parts = playable.flatMap((v) => v.parts);
+  const items = voices.map((v) => ({ storyId: v.storyId, title: v.title, caption: v.caption, href: listenPath(v.storyId), seconds: v.seconds, parts: v.parts }));
   const ru = chapter?.texts.ru ?? null;
 
   return (
@@ -103,45 +100,19 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
         {ru?.title && <p className="font-serif text-lg text-ink-soft">{ru.title}</p>}
       </div>
 
-      {parts.length ? (
-        <div className="flex w-full flex-col items-center gap-2">
-          <VoicePlayer parts={parts} />
-          <p className="text-sm text-muted">Все голоса главы подряд · рассказов: {playable.length}</p>
-        </div>
-      ) : (
-        <p className="rounded-card bg-paper-deep px-5 py-4 text-ink-soft">Записи скоро появятся здесь.</p>
-      )}
-
-      {ru?.epigraph && (
-        <div className="w-full text-left">
-          <Quote text={ru.epigraph} lang="ru" size="md" />
-        </div>
-      )}
-
-      <section className="flex w-full flex-col gap-2 text-left" aria-labelledby="voices-title">
-        <h3 id="voices-title" className="text-sm tracking-widest text-muted uppercase">
-          Рассказы главы по порядку
-        </h3>
-        <ol className="flex flex-col gap-2">
-          {voices.map((v, i) => (
-            <li key={v.storyId}>
-              <a
-                href={listenPath(v.storyId)}
-                data-testid="chapter-voice"
-                className="button flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
-              >
-                <span className="flex min-w-0 flex-col">
-                  {v.caption && <span className="text-xs tracking-widest text-seal uppercase">{v.caption}</span>}
-                  <span className="font-serif text-lg leading-snug">
-                    {i + 1}. {v.title ?? "Рассказ"}
-                  </span>
-                </span>
-                <span className="shrink-0 text-sm text-ink-soft">{v.parts.length ? (v.seconds ? `${fmt(v.seconds)} ▶` : "▶") : "нет записи"}</span>
-              </a>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {/* #516: какой рассказ звучит, «Назад / Дальше», полоса главы по рассказам, список с подсветкой */}
+      <ChapterVoices
+        items={items}
+        artist={name}
+        album={`Книга семьи · ${b?.ru ?? "Рассказы"}`}
+        between={
+          ru?.epigraph ? (
+            <div className="w-full text-left">
+              <Quote text={ru.epigraph} lang="ru" size="md" />
+            </div>
+          ) : null
+        }
+      />
 
       <footer className="mt-auto pt-4 text-sm text-muted">
         Голос записан семьёй для книги внукам.
