@@ -35,8 +35,8 @@ describe("кейсы главы «Корни» Сәуле из #483", () => {
 
   it("то, что чинит код: текст модели из #483 после compose проходит кейсы «ведущий» и «лесенка»; остальные три — дело модели и edit v2", () => {
     const out = structuredClone(SAULE_ROOTS_ASSEMBLED);
-    out.parts[5]!.text = "Ахмет — это мой көке\nЖақсыбек — его отец\nБайжан — от него наша фамилия\nЕсім — потом\nТөлеу — дальше";
-    out.parts[7]!.text = out.parts[7]!.text.replace("А нағашы мои под Талдықорғаном жили.", "Теперь про нағашы: под Талдықорғаном жили.");
+    out.parts[3]!.text = "Ахмет — это мой көке\nЖақсыбек — его отец\nБайжан — от него наша фамилия\nЕсім — потом\nТөлеу — дальше";
+    out.parts[5]!.text = out.parts[5]!.text.replace("А нағашы мои под Талдықорғаном жили.", "Теперь про нағашы: под Талдықорғаном жили.");
     const c = compose(SAULE_ROOTS, outputSchemas.assemble.parse(out));
     const r = runAssemblerCases("saule", "roots", { text: readerText(c), answers });
     expect(r.filter((x) => !x.ok)).toEqual([]);

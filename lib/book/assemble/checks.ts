@@ -12,8 +12,11 @@ import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
+import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, ladderStep } from "./ladder";
 import { fold, hasAlias, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
 import { HOME_WORDS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, shortIds, spineItemOf, type ChapterSource } from "./source";
+
+export { ladderStep };
 
 // ---------------- пороги ----------------
 
@@ -106,31 +109,6 @@ function homeWord(caption: string, texts: string[]): string | undefined {
     counts.set(base, (counts.get(base) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-}
-
-// ---------------- лесенка: только люди, без слов порядка (#483) ----------------
-
-const STEP_LEAD = /^(?:а\s+)?(?:потом|дальше|далее|затем|после\s+него|за\s+ним|и|ещё|еще)[\s,—–-]+/iu;
-const STEP_TAIL = /[\s,—–-]+(?:потом|дальше|далее|затем)$/iu;
-
-/**
- * Ступенька лесенки предков — имя и то, что о человеке сказал рассказчик («Жақсыбек — его отец», «Байжан, от него и
- * фамилия наша»), без слов порядка: «потом Есім» → «Есім», «Төлеу — дальше» → «Төлеу», «и Төлеу» → «Төлеу». Порядок
- * и так виден по лесенке; «потом / дальше» в ней — пустые строки-указатели (разбор главы «Корни» из #483).
- */
-export function ladderStep(line: string): string {
-  let out = line.trim().replace(/[.;,]$/, "").trim();
-  for (let i = 0; i < 3; i++) {
-    // слово порядка в начале снимаем, только если за ним имя («потом Есім»; «и фамилия наша от него» — не трогаем)
-    const lead = out.replace(STEP_LEAD, "");
-    const next = (/^\p{Lu}/u.test(lead) ? lead : out).replace(STEP_TAIL, "").trim();
-    if (next === out) break;
-    out = next;
-  }
-  // ступенька начинается с имени: «его отец Жақсыбек» → «Жақсыбек — его отец» (те же слова рассказчика)
-  const kin = /^((?:его|её|ее)\s+(?:отец|дед|прадед|мать|әкесі))\s+(\p{Lu}[\p{L}-]+)(.*)$/u.exec(out);
-  if (kin) out = `${kin[2]} — ${kin[1]}${kin[3]}`;
-  return out || line.trim();
 }
 
 // ---------------- связка голосом ведущего (#483: «Теперь про нағашы:») ----------------
@@ -319,28 +297,7 @@ function splitCrowded(
     const toks = tokens(text);
     return people.filter((aliases) => aliases.some((a) => hasAlias(toks, a))).length;
   };
-  /**
-   * «Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу.» → строки лесенки.
-   * «А у Қайрата я выучила, Ұлжан-ене заставила: Қайрат, Жұмабай, Сапар, Дәулет…» → фраза до двоеточия остаётся прозой
-   * (head), имена после него — ступеньки.
-   */
-  const ladderOf = (sentence: string): { head: string | null; lines: string[] } | null => {
-    const colon = sentence.indexOf(":");
-    const after = colon > 0 ? sentence.slice(colon + 1) : "";
-    const listed = after.replace(/[.!…]+$/, "").split(/[,;]\s+|\s+и\s+/).map((x) => x.trim()).filter(Boolean);
-    if (colon > 0 && listed.length >= 3 && listed.every((x) => hasPerson(x) >= 1 && tokens(x).length <= 4))
-      return { head: `${sentence.slice(0, colon).trim()}:`, lines: listed.map(ladderStep) };
-    const segments = sentence.replace(/[.!…]+$/, "").split(/[,;]\s+/).map((x) => x.trim()).filter(Boolean);
-    const lines: string[] = [];
-    for (const seg of segments) {
-      if (!hasPerson(seg) && lines.length) lines[lines.length - 1] += `, ${seg}`; // пояснение без имени — к своему предку
-      else if (hasPerson(seg) >= 2 && / и /.test(seg)) {
-        const [a, ...rest] = seg.split(/ (?=и )/);
-        lines.push(a!, ...rest);
-      } else lines.push(seg);
-    }
-    return lines.length >= 3 ? { head: null, lines: lines.map(ladderStep) } : null;
-  };
+  const ladderOf = (sentence: string) => chainLadder(sentence, hasPerson);
   const fresh = (text: string, mark: boolean) => {
     const toks = tokens(text);
     const idx: number[] = [];
@@ -392,12 +349,10 @@ function splitCrowded(
   return { paragraphs: out, split, ladders };
 }
 
-/** Признаки цепочки предков в предложении: «его отец …, дальше …, потом …». */
-const ANCESTOR_CHAIN = /(его|её|ее) (отец|дед|әкесі)|отец его|прадед|жеті ата|жети ата/i;
 
 /** Ответ модели → глава. Ничего не дописывает: только раскладывает части и чистит то, чего в главе быть не должно. */
 export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed {
-  const ordered = orderStories(src.stories);
+  const ordered = orderStories(src.stories, src.birthYear);
   const ids = shortIds(ordered);
   const real = new Map([...ids.entries()].map(([id, short]) => [short, id]));
   const sourceText = ordered.map((s) => s.text).join("\n\n");
@@ -479,7 +434,16 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
     const e = dropQuestionEcho(y.text, questions, answersText);
     echo += e.dropped;
     text = e.text || y.text;
-    for (const para of text.split(/\n{2,}/).map((x) => x.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean)) paragraphs.push({ text: para, ladder: false, stories: p.stories });
+    for (const block of text.split(/\n{2,}/)) {
+      // #547: история с флагом хранит цепочку предков уже лесенкой (строками); модель может вернуть её в обычной части —
+      // строки не склеиваем в прозу без запятых, а оставляем лесенкой
+      if (isLadderBlock(block)) {
+        paragraphs.push({ text: block.split(/\n+/).map((l) => ladderStep(l)).filter(Boolean).join("\n"), ladder: true, stories: p.stories });
+        continue;
+      }
+      const para = block.replace(/\s*\n\s*/g, " ").trim();
+      if (para) paragraphs.push({ text: para, ladder: false, stories: p.stories });
+    }
   }
   if (unclear) fixed.push(`«[неразборчиво]»: убрано предложений — ${unclear}`);
   if (kin.size) fixed.push(`слово родства рассказчика возвращено: ${[...kin].join(", ")}`);
@@ -525,8 +489,39 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
     .filter((p) => p.text.trim());
   if (repeats) fixed.push(`дословный повтор фразы из другой истории убран: ${repeats}`);
 
-  // 3в. #531: абзац без подлежащего — к предыдущему абзацу той же истории; «әже Бибігүл» в третий раз — «әже»
+  // 3а″. #547 (повторы фактов об одном человеке): фраза, ВСЕ слова которой уже есть в одной фразе другой истории выше по
+  // главе («Көке мой шофёром работал, апа в колхозе.» … «Көке шофёром работал.»), нового не говорит — выпадает. Имён, годов
+  // и мест при этом не теряется: они все есть в первой фразе. Пересказ другими словами («на полуторке работал, зерно
+  // возил») сюда не попадает — это по-прежнему дело модели (подсказка repeats во входе).
+  // Фразу не убираем, если следующая фраза той же истории опирается на неё: начинается без подлежащего («Иногда брал меня
+  // в кабину…») или с «он / она / они» — без убранной фразы было бы неясно, о ком речь.
   const knownPeople = peopleOf(src);
+  const LEANS = /^(?:[\p{L}-]+[\s,]+){0,2}(он|она|они|его|её|ее|ему|ей|им|них|него|неё|нее|ним|ней)(?![\p{L}])/iu;
+  const leansOnPrevious = (next: string | undefined) => Boolean(next && (startsWithoutSubject(next, knownPeople) || LEANS.test(next.trim())));
+  const stems = (x: string) => new Set(tokens(x).map((t) => t.slice(0, 5)));
+  const earlier: { story: string; set: Set<string> }[] = [];
+  let subsets = 0;
+  paragraphs = paragraphs
+    .map((p, pi) => {
+      if (p.ladder) return p;
+      const own = p.stories[0] ?? "";
+      const sentences = splitSentences(p.text);
+      const after = paragraphs[pi + 1];
+      const kept = sentences.filter((sentence, si) => {
+        const set = stems(sentence);
+        const next = sentences[si + 1] ?? (after && !after.ladder && after.stories[0] === own ? splitSentences(after.text)[0] : undefined);
+        const covered =
+          set.size >= 3 && tokens(sentence).length >= 3 && !leansOnPrevious(next) && earlier.some((e) => e.story !== own && e.set.size > set.size && [...set].every((w) => e.set.has(w)));
+        if (covered) subsets += 1;
+        else earlier.push({ story: own, set });
+        return !covered;
+      });
+      return { ...p, text: kept.join(" ") };
+    })
+    .filter((p) => p.text.trim());
+  if (subsets) fixed.push(`повтор факта теми же словами в другой истории убран: ${subsets}`);
+
+  // 3в. #531: абзац без подлежащего — к предыдущему абзацу той же истории; «әже Бибігүл» в третий раз — «әже»
   const glue = glueSubjectless(paragraphs, knownPeople);
   paragraphs = glue.paragraphs;
   if (glue.glued) fixed.push(`абзац без подлежащего присоединён к предыдущему: ${glue.glued}`);
@@ -668,7 +663,7 @@ const stem5 = (w: string) => fold(w).slice(0, Math.max(3, Math.min(5, fold(w).le
 export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   const issues: CheckIssue[] = c.fixed.map((detail) => ({ check: "fixed" as const, severity: "fixed" as const, detail }));
   const fail = (check: CheckName, detail: string) => issues.push({ check, severity: "fail", detail });
-  const ordered = orderStories(src.stories);
+  const ordered = orderStories(src.stories, src.birthYear);
   const ids = shortIds(ordered);
   const sourceText = ordered.map((s) => s.text).join("\n\n");
   const answers = ordered.flatMap((s) => s.answers);

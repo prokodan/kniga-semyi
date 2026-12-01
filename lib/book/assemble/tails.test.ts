@@ -5,6 +5,8 @@ import { SAULE_ROOTS, SAULE_ROOTS_ASSEMBLED } from "@/fixtures/assemble/saule-ro
 import { outputSchemas, type AiOutput } from "@/lib/ai/types";
 import { chapterPieces } from "../chapters";
 import { checkChapter, compose, glueSubjectless, shortenRepeatedNamings, startsWithoutSubject } from "./checks";
+import { ladderStory } from "@/lib/pipeline/edit-v2";
+import { isLadderBlock } from "./ladder";
 import { homeNamings, looseNames, thinChapter, type ChapterSource, type SourceStory } from "./source";
 
 const st = (id: string, questionId: string, text: string, o: Partial<SourceStory> = {}): SourceStory => ({
@@ -201,5 +203,72 @@ describe("#530: разбор отказов eval", () => {
     expect(thinChapter(SAULE_ROOTS)).toBeNull();
     // одна история, но рассказ полный — собирать можно
     expect(thinChapter({ stories: [st("s1", "roots-01", "…", { answers: ["Родилась я в Үштөбе, весной, в сорок девятом году. Жили мы в саман үй, на краю города. Әже Бибігүл с нами жила, она домом командовала. Потом Ербол родился, в пятьдесят третьем, и Гүлнар, сіңлім."] })] })).toBeNull();
+  });
+});
+
+describe("#547: цепочка предков — лесенкой и в тексте истории", () => {
+  const ZHETI = "Жеті ата… Я пятерых помню. Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу. Дальше забыла, стыдно. Жалайыр мы, Ұлы жүз.";
+  const LADDER = "Ахмет — это мой көке\nЖақсыбек — его отец\nБайжан, от него и фамилия наша\nЕсім\nТөлеу";
+
+  it("история «Жеті ата»: цепочка — строками «имя + сказанное о человеке», фразы до и после — абзацами; слова те же, без «дальше / потом / и»", () => {
+    const r = ladderStory(ZHETI, [], [], true);
+    expect(r).toEqual({ text: `Жеті ата… Я пятерых помню.\n\n${LADDER}\n\nДальше забыла, стыдно. Жалайыр мы, Ұлы жүз.`, ladders: 1 });
+    // повторный проход ничего не меняет (лесенка уже строками)
+    expect(ladderStory(r.text, [], [], true)).toEqual({ text: r.text, ladders: 0 });
+    // и без признака пункта: «его отец …» в самой фразе
+    expect(ladderStory(ZHETI, [], [], false).ladders).toBe(1);
+  });
+
+  it("не цепочка предков — текст не трогаем: перечень гостей, два имени, фраза без имён", () => {
+    for (const t of ["На свадьбу пришли Марат, Олег и Сергей, все с жёнами.", "Көке мой Ахмет, а его отец Жақсыбек на войне погиб.", "Его отец был кузнецом, дед — тоже, а прадеда не помню."]) expect(ladderStory(t, [], [], false)).toEqual({ text: t, ladders: 0 });
+  });
+
+  it("isLadderBlock: три и больше коротких строк без точки на конце; обычные фразы строками — не лесенка", () => {
+    expect(isLadderBlock(LADDER)).toBe(true);
+    expect(isLadderBlock("Не было.\nСобрал радиоприёмник.\nДетали с барахолки.")).toBe(false);
+    expect(isLadderBlock("Ахмет — это мой көке\nЖақсыбек — его отец")).toBe(false);
+  });
+
+  it("сборка: модель вернула лесенку истории строками в обычной части — строки остаются лесенкой, а не склеиваются в прозу без запятых", () => {
+    const stories = [st("s1", "roots-kz-01", `Жеті ата… Я пятерых помню.\n\n${LADDER}\n\nДальше забыла, стыдно.`, { answers: ["Жеті ата… Я пятерых помню. Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу. Дальше забыла, стыдно."] })];
+    const source = src(stories);
+    const c = compose(source, out([{ stories: ["s1"], ladder: false, text: stories[0]!.text }]));
+    expect(c.paragraphs.map((p) => [p.ladder, p.text])).toEqual([[false, "Жеті ата… Я пятерых помню."], [true, LADDER], [false, "Дальше забыла, стыдно."]]);
+    const k = checkChapter(source, c);
+    expect(k.scores.names.flagged).toBe(0);
+    expect(k.scores.facts.lost).toEqual([]);
+  });
+});
+
+describe("#547: повтор факта теми же словами в другой истории", () => {
+  const first = st("s1", "roots-01", "Родилась я в Үштөбе, весной. Көке мой шофёром работал, апа в колхозе. Жили мы в саман үй, на краю города.");
+  const fixedOf = (second: string, one = first) => {
+    const two = [one, st("s2", "roots-03", second)];
+    const source = src(two);
+    const c = compose(source, out(two.map((s, i) => ({ stories: [`s${i + 1}`], text: s.text }))));
+    return { c, source, fixed: c.fixed.join(" · ") };
+  };
+
+  it("фраза, все слова которой уже сказаны одной фразой другой истории выше, выпадает; остальное на месте, ничего не потеряно", () => {
+    const { c, source, fixed } = fixedOf("Көке шофёром работал. Көке брал меня в кабину, и я сидела как царица. Он пел в дороге, всегда одну песню.");
+    expect(c.text).not.toContain("Көке шофёром работал. Көке брал");
+    expect(c.text).toContain("Көке мой шофёром работал, апа в колхозе.");
+    expect(c.text).toContain("Көке брал меня в кабину, и я сидела как царица. Он пел в дороге, всегда одну песню.");
+    expect(fixed).toContain("повтор факта теми же словами в другой истории убран: 1");
+    expect(checkChapter(source, c).scores.facts.lost).toEqual([]);
+  });
+
+  it("фраза остаётся, если следующая на неё опирается: начинается без подлежащего или с «он / она»", () => {
+    expect(fixedOf("Көке шофёром работал. Иногда брал меня в кабину, и я сидела как царица.").fixed).not.toContain("повтор факта");
+    expect(fixedOf("Көке шофёром работал. Он пел в дороге, всегда одну песню.").fixed).not.toContain("повтор факта");
+    expect(fixedOf("Көке шофёром работал. И ещё он пел в дороге одну песню.").fixed).not.toContain("повтор факта");
+  });
+
+  it("не повтор: другое слово во фразе (отрицание, новый факт), та же история, короткая фраза", () => {
+    expect(fixedOf("Көке на полуторке работал, зерно возил. Көке пел в дороге, всегда одну песню.").fixed).not.toContain("повтор факта");
+    expect(fixedOf("Көке шофёром не работал. Көке пел в дороге, всегда одну песню.").fixed).not.toContain("повтор факта");
+    expect(fixedOf("Көке работал. Көке пел в дороге, всегда одну песню, и я её помню.").fixed).not.toContain("повтор факта"); // два слова — не судим
+    const same = [st("s1", "roots-01", "Көке мой шофёром работал, апа в колхозе. Көке шофёром работал, я это хорошо помню с детства.")];
+    expect(compose(src(same), out([{ stories: ["s1"], text: same[0]!.text }])).fixed.join(" · ")).not.toContain("повтор факта");
   });
 });

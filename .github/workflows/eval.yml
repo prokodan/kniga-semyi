@@ -322,6 +322,9 @@ jobs:
       # #524 (решение Данила 01.12, вечер): в продукте сборка — Flash-Lite первым → в ворота идёт он; сравнение моделей
       # закрыто (Flash +0,08 в #511, GPT-5.4 −0,09 в #524 — внутри шума), второй сборщик не гоняем — eval вдвое дешевле.
       ASSEMBLE: "flash-lite"
+      # #527: шум оценщика — столько собранных глав прогона оценить ещё по 3 раза мимо кэша (≈ 18 вызовов gpt-5.4-mini,
+      # центы); раздел «Шум оценщика связности» в отчёте. Пусто или 0 — не мерить.
+      JUDGE_NOISE: "6"
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
@@ -360,6 +363,7 @@ jobs:
             # без ключа OpenAI оценщик — Flash: собирать им же нельзя (оценщик ≠ сборщик) → только Flash-Lite, как в #447
             if [ "$AI_MODE" != "mock" ] && [ -z "$OPENAI_API_KEY" ]; then ASSEMBLE="flash-lite"; echo "::warning::нет OPENAI_API_KEY — оценщик Flash, сборка только Flash-Lite"; fi
             [ -n "$ASSEMBLE" ] && args+=(--assemble "$ASSEMBLE")
+            [ -n "$JUDGE_NOISE" ] && [ "$JUDGE_NOISE" != "0" ] && args+=(--judge-noise "$JUDGE_NOISE")
           fi
           npx tsx scripts/eval-assembler.ts "${args[@]}" 2>&1 | tee "$OUT/assembler.log"
       - name: Отчёт в summary и лог

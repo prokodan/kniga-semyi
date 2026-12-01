@@ -20,7 +20,8 @@ import { requiredSpellingsKk, namesForTranslateKk } from "@/lib/pipeline/kk";
 import { namesForTranslate } from "@/lib/pipeline/entities";
 import { requiredSpellings } from "@/lib/pipeline/names";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
-import { assembleOnce, coherencePasses, judgeChapter, readerText } from "./chapter";
+import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
+import { JudgeUnratedError, assembleOnce, coherencePasses, judgeChapter, readerText } from "./chapter";
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
 import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type ChapterSource, type SourceStory } from "./source";
 import { translateChapter } from "./translate";
@@ -55,17 +56,33 @@ export interface UnitResult {
 
 const ORDER = BLOCKS.map((b) => b.id);
 
+/** #527: «не оценено, повторить» — оценщик не дал оценку в верном формате; это не отказ главе (status остаётся checking). */
+export const UNRATED_STATUS = "не оценено — повторит таймер";
+export interface JudgeUnrated {
+  at: string;
+  tries: number;
+  reason: string;
+}
+/** Пауза перед следующим повтором оценки: 4 мин, 8, 16… не больше 2 часов (таймер ходит раз в 5 минут, окно — 48 часов). */
+export const unratedPause = (tries: number) => Math.min(ASSEMBLE_STALE_MS * 2 ** Math.max(0, tries - 1), 2 * 60 * 60_000);
+const withoutUnrated = (scores: BookChapter["scores"]) => {
+  const { judge_unrated: _drop, ...rest } = (scores ?? {}) as Record<string, unknown>;
+  void _drop;
+  return rest;
+};
+
 type Ai = Pick<AiRouter, "run" | "runWithMeta">;
 
 /** Роутер, который запоминает, какая модель ответила на шаг (для scores.models: сборщик и оценщик — разные модели). */
 function recordModels(ai: Ai) {
   const models: Record<string, string> = {};
-  const run: AiRouter["run"] = async (step, input, opts) => {
+  const runWithMeta: AiRouter["runWithMeta"] = async (step, input, opts) => {
     const res = await ai.runWithMeta(step, input, opts);
     if (!res.cached || !models[step]) models[step] = res.cached ? `${res.model} (кэш)` : res.model;
-    return res.output;
+    return res;
   };
-  return { ai: { run }, models };
+  const run: AiRouter["run"] = async (step, input, opts) => (await runWithMeta(step, input, opts)).output;
+  return { ai: { run, runWithMeta }, models };
 }
 
 interface Loaded {
@@ -85,7 +102,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   const fam = family as { id: string; labs?: string[]; book_langs?: BookLang[]; culture_packs?: string[] };
   const { data: st } = await db.from("storytellers").select("*").eq("id", key.storytellerId).maybeSingle();
   if (!st) return null;
-  const teller = st as { name: string; gender?: "f" | "m" | null; entity_id?: string | null };
+  const teller = st as { name: string; gender?: "f" | "m" | null; entity_id?: string | null; birth_year?: number | null };
   const { data: rows, error } = await db
     .from("stories")
     .select("*")
@@ -119,7 +136,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
-    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities },
+    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null },
     langs: bookLangs(fam),
     entities,
     active: all.some((s) => ACTIVE.includes(s.status)),
@@ -187,7 +204,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         await upsert(db, key, "ru", {
           title: null,
           text: null,
-          story_order: orderStories(src.stories).map((x) => x.id),
+          story_order: orderStories(src.stories, src.birthYear).map((x) => x.id),
           captions: [],
           epigraph: null,
           checks: [{ check: "structure", severity: "fail", detail: thin }],
@@ -237,7 +254,24 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
     if (ru.status === "checking") {
       const assembleModel = (ru.scores as { models?: { assemble?: string } }).models?.assemble;
       const avoid = assembleModel ? [assembleModel.replace(" (кэш)", "")].filter((m) => m && m !== "cache" && m !== "mock") : [];
-      const c = await judgeChapter(rec.ai, src, readerText(composedFromRow(ru)), { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) });
+      // #527: оценщик ответил не по формату — глава «не оценена», а не отклонена: остаётся «ждёт оценщика», таймер
+      // повторит (с растущей паузой, чтобы сломанный оценщик не тратил бюджет каждые 5 минут)
+      const unrated = (ru.scores as { judge_unrated?: JudgeUnrated }).judge_unrated;
+      if (unrated && Date.now() - Date.parse(unrated.at) < unratedPause(unrated.tries)) return { unit: "—", status: UNRATED_STATUS, more: false, note: "ждёт повтора оценки" };
+      let c: Awaited<ReturnType<typeof judgeChapter>>;
+      try {
+        c = await judgeChapter(rec.ai, src, readerText(composedFromRow(ru)), { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) });
+      } catch (e) {
+        if (!(e instanceof JudgeUnratedError)) throw e;
+        const next: JudgeUnrated = { at: new Date().toISOString(), tries: (unrated?.tries ?? 0) + 1, reason: e.message.slice(0, 300) };
+        await upsert(db, key, "ru", {
+          source_hash: hash,
+          status: "checking",
+          checks: [...ru.checks.filter((x) => x.check !== "coherence"), { check: "coherence", severity: "info", detail: `${UNRATED_STATUS}: оценщик ответил не по формату (попытка ${next.tries})` }],
+          scores: { ...ru.scores, judge_unrated: next },
+        });
+        return { unit: "judge", status: UNRATED_STATUS, more: false, note: e.message.slice(0, 200) };
+      }
       const ok = coherencePasses(c);
       const same = Boolean(assembleModel && rec.models.judge && assembleModel.replace(" (кэш)", "") === rec.models.judge.replace(" (кэш)", ""));
       const checks = [
@@ -249,7 +283,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         source_hash: hash,
         status: ok ? "ready" : "rejected",
         checks,
-        scores: { ...ru.scores, coherence: c, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
+        scores: { ...withoutUnrated(ru.scores), coherence: c, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
       });
       // дальше — перевод главы (если у книги есть второй язык) и связка с предыдущей главой (волна 3a)
       return { unit: "judge", status: ok ? "ready" : "rejected", more: ok };
@@ -403,13 +437,19 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
   const out = new Map<string, ChapterKey>();
   const { data: busy, error: e1 } = await db
     .from("book_chapters")
-    .select("family_id, storyteller_id, block, lang, status, updated_at")
+    .select("family_id, storyteller_id, block, lang, status, updated_at, scores")
     .gt("updated_at", new Date(now - ASSEMBLE_WINDOW_MS).toISOString());
   if (e1) throw new Error(`book_chapters: ${e1.message}`);
-  const chapters = (busy ?? []) as Pick<BookChapter, "family_id" | "storyteller_id" | "block" | "lang" | "status" | "updated_at">[];
+  const chapters = (busy ?? []) as Pick<BookChapter, "family_id" | "storyteller_id" | "block" | "lang" | "status" | "updated_at" | "scores">[];
   const stale = new Date(now - ASSEMBLE_STALE_MS).toISOString();
+  // #527: «не оценено» ждёт своей паузы — не занимает место в заходе таймера
+  const paused = (c: (typeof chapters)[number]) => {
+    const unrated = c.status === "checking" ? (c.scores as { judge_unrated?: JudgeUnrated } | null)?.judge_unrated : undefined;
+    return Boolean(unrated && now - Date.parse(unrated.at) < unratedPause(unrated.tries));
+  };
   for (const c of chapters) {
     if (!["assembling", "checking", "translating"].includes(c.status) || c.updated_at > stale) continue;
+    if (paused(c)) continue;
     const k = { familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block };
     out.set(keyOf(k), k);
   }
@@ -443,6 +483,7 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
     if (out.has(id) || v.at > delay) continue; // история только что готова — ждём, вдруг сессия продолжается
     if (!flag("book_assembler", { familyId: v.key.familyId, labs: labs.get(v.key.familyId) ?? [] })) continue;
     const ru = chapters.find((c) => c.lang === "ru" && c.family_id === v.key.familyId && c.storyteller_id === v.key.storytellerId && c.block === v.key.block);
+    if (ru && ru.updated_at >= v.at && paused(ru)) continue;
     // глава собрана (или отклонена) уже после последнего изменения историй — делать нечего
     if (ru && ru.updated_at >= v.at && ["ready", "rejected", "failed"].includes(ru.status)) {
       const done = chapters.filter((c) => c.lang !== "ru" && c.family_id === v.key.familyId && c.storyteller_id === v.key.storytellerId && c.block === v.key.block).map((c) => c.lang);
@@ -450,6 +491,35 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
       if (ru.status !== "ready" || need.length === 0) continue;
     }
     out.set(id, v.key);
+  }
+
+  // #548 «таймер связок»: глава готова, а шаг связки потерялся или упал — повторяем сами, как шаги главы. Главам даём
+  // ASSEMBLE_STALE_MS закончить свою цепочку; смотрим все главы рассказчика (предыдущая могла быть собрана давно).
+  const settled = chapters.filter((c) => c.lang === "ru" && (c.status === "ready" || c.status === "rejected") && c.updated_at <= stale);
+  const tellers = [...new Set(settled.map((c) => c.storyteller_id))];
+  if (tellers.length && out.size < ASSEMBLE_MAX_PER_RUN) {
+    const { data: light, error: e3 } = await db
+      .from("book_chapters")
+      .select("family_id, storyteller_id, block, lang, status, source_hash, link_hash, link, review")
+      .in("storyteller_id", tellers);
+    if (e3) throw new Error(`book_chapters (связки): ${e3.message}`);
+    const byTeller = new Map<string, (LinkRow & { family_id: string; storyteller_id: string })[]>();
+    for (const r of (light ?? []) as (LinkRow & { family_id: string; storyteller_id: string })[]) byTeller.set(r.storyteller_id, [...(byTeller.get(r.storyteller_id) ?? []), r]);
+    const missing = [...new Set([...byTeller.values()].map((rs) => rs[0]!.family_id))].filter((f) => !labs.has(f));
+    if (missing.length) {
+      const { data } = await db.from("families").select("id, labs").in("id", missing);
+      for (const f of (data ?? []) as { id: string; labs?: string[] }[]) labs.set(f.id, f.labs ?? []);
+    }
+    for (const [storytellerId, rs] of byTeller) {
+      const familyId = rs[0]!.family_id;
+      if (!flag("book_assembler", { familyId, labs: labs.get(familyId) ?? [] })) continue;
+      // глава этого рассказчика ещё в работе — её цепочка сама дойдёт до связок
+      if (rs.some((r) => ["assembling", "checking", "translating"].includes(r.status))) continue;
+      for (const block of linkDueBlocks(rs, ORDER)) {
+        const k = { familyId, storytellerId, block };
+        if (!out.has(keyOf(k))) out.set(keyOf(k), k);
+      }
+    }
   }
   return [...out.values()].slice(0, ASSEMBLE_MAX_PER_RUN);
 }

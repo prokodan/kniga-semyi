@@ -578,6 +578,32 @@ export function spineOrder(questionId: string | null | undefined): number {
   return items.length ? Math.min(...items.map((i) => SPINE.indexOf(i))) : Number.MAX_SAFE_INTEGER;
 }
 
+/**
+ * #525 (решения Данила 02.12) — данные для порядка историй в главе (lib/book/assemble/source.ts orderStories).
+ *
+ * «Портретные» пункты: описание человека, а не событие. Стоят на своём месте по костяку — год из уточнения
+ * («познакомились в 1990-м» в рассказе «что понравилось в супруге») их не двигает. Место в костяке: love-02 (L5) прямо
+ * перед love-04 (L4), youth-02 (Y3) — перед youth-04 (Y2), work-02 (W3) — перед work-05 (W2).
+ */
+export const PORTRAIT_ITEMS: readonly string[] = [
+  "R3", // мама
+  "R4", // папа
+  "C3", // самый близкий человек
+  "Y3", // учитель
+  "Y4", // друзья юности
+  "W3", // первый рабочий день
+  "W5", // коллега
+  "L5", // что понравилось в супруге
+  "T3", // лучший повар
+  "H6", // о ком скучаете
+];
+
+/**
+ * Пункты «Корней» о предках и о том, что было до рождения рассказчика: бабушки и дедушки, жеті ата, нағашы, истории
+ * старших. Их истории идут блоком сразу за рассказом о рождении (R1), по годам.
+ */
+export const ANCESTOR_ITEMS: readonly string[] = ["R5", "R6", "R7", "R8"];
+
 /** Для тестов и админки: все id вопросов v2 по пакетам (без проверки текста языка). */
 export function bankIdsV2(packs: readonly string[]): string[] {
   const layers = packs.filter((p) => p !== "general" && CULTURE_PACKS[p]).map((p) => CULTURE_PACKS[p]!);

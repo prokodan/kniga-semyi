@@ -320,6 +320,17 @@ export function createPipeline(deps: PipelineDeps) {
     if (represented(parent.followups ?? [], child)) return null;
     if (repo.interviewHold && (await repo.interviewHold(parent, now()))) return null; // интервью ещё на вопросе — приклеит само
     const { followups } = attachChildren(parent.followups ?? [], [child]);
+    // #458: интервью ещё не получило этот ответ, а потом увидит запись уже приклеенной и вопрос не допишет — берём
+    // текст уточнения из сессии, иначе плашка «Есть новое дополнение» и пара в главе остаются без вопроса
+    const mine = followups.find((f) => f.story_id === child.id);
+    if (mine && !mine.question?.trim() && repo.pendingFollowup) {
+      try {
+        const question = await repo.pendingFollowup(parent, child);
+        if (question) mine.question = question;
+      } catch (e) {
+        console.warn(`[pipeline] вопрос уточнения ${child.id.slice(0, 8)}:`, (e as Error).message);
+      }
+    }
     // #149: главу поправила семья — тоже только приклеиваем, правку не перетираем
     if (now() - new Date(parent.created_at).getTime() > LATE_CHILD_REBUILD_MS || (await editedByFamily(parent))) {
       await repo.updateStory(parent.id, { followups });

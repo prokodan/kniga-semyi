@@ -10,6 +10,8 @@
 //   же историях и том же оценщике; оценщик — gpt-5.4-mini (OPENAI_API_KEY; нет ключа или EVAL_JUDGE=flash — Flash, как в #447);
 //   --compare-after eval/baseline/assembler-after.md — колонка «Flash-Lite #483»; в отчёте — доля отклонённых и цена главы.
 //   npm run eval:assembler -- --after --assemble flash,flash-lite --compare eval/baseline/assembler-before.md --compare-after eval/baseline/assembler-after.md
+// #527: --judge-noise 6 — шум оценщика: 6 собранных глав прогона оцениваются ещё по 3 раза мимо кэша (≈ 18 вызовов
+//   gpt-5.4-mini, центы); раздел «Шум оценщика связности» в отчёте. Только с --after и настоящим ИИ.
 // Тестовые личности (saule, lyudmila, nikolai, oksana) — ответы из таблиц, без ИИ-персонажа; остальные — симулятор, --questions.
 // Ключи — только в .env.local / Secrets; в тестах — mock (eval/assembler.test.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,6 +19,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { renderAssemblerReport, runAssembler, type AsmRun } from "@/eval/assembler";
 import { gates, parseAfterBaseline, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared, type AssembleVariant, type ChapterCost, type StepCost } from "@/eval/assembler-after";
+import { measureJudgeNoise, noiseStats, pickNoiseSamples, renderNoise, type NoiseSample } from "@/eval/judge-noise";
 import { DEFAULT_MAX_CALLS } from "@/eval/sim/budget";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
@@ -91,6 +94,7 @@ async function main() {
       "compare-after": { type: "string" },
       assemble: { type: "string" },
       print: { type: "string", default: "saule:roots" },
+      "judge-noise": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -118,6 +122,9 @@ async function main() {
   const assembleKeys = (values.assemble ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   for (const k of assembleKeys) if (!ASSEMBLE_MODELS[k]) usage(`--assemble: нет модели «${k}» (есть: ${Object.keys(ASSEMBLE_MODELS).join(", ")})`);
   if (assembleKeys.length && !after) usage("--assemble работает только с --after");
+  const noiseCount = values["judge-noise"] ? Number(values["judge-noise"]) : 0;
+  if (!Number.isInteger(noiseCount) || noiseCount < 0 || noiseCount > 12) usage("--judge-noise — число глав от 0 до 12");
+  if (noiseCount && !after) usage("--judge-noise работает только с --after");
   const print = values.print
     .split(",")
     .map((x) => x.trim().split(":"))
@@ -163,12 +170,13 @@ async function main() {
   console.log(`Режим ИИ: ${mode}${real ? `, до ${maxCalls} запросов на личность, ${personas.length} личностей` : " (бесплатно, оценка не показательна)"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
+  const noiseSamples: NoiseSample[] = [];
   const runs: (AsmRun | AsmRunCompared)[] = [];
   const startedAt = new Date().toISOString();
   for (const key of personas) {
     const persona = loadPersona(key);
     const t0 = performance.now();
-    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, mode, questions, blocks, maxCalls };
+    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, mode, questions, blocks, maxCalls, ...(noiseCount ? { onJudged: (x: NoiseSample) => void noiseSamples.push(x) } : {}) };
     const r: AsmRun | AsmRunCompared = after ? await runAssemblerCompared(opts, assembleVariants) : await runAssembler(opts);
     runs.push(r);
     console.log(
@@ -188,6 +196,16 @@ async function main() {
     for (const v of (r as AsmRunCompared).variants ?? [])
       console.log(`  сборка «${v.label}»: собрано ${v.run.assembled}, отклонено ${v.run.rejected}, связность ${v.run.coherence?.toFixed(2) ?? "—"}, перечень имён ${v.run.names.flagged}/${v.run.names.paragraphs}, потеряно при сборке ${v.run.lostInAssembly.length}`);
   }
+  // #527: шум оценщика — те же главы, тот же вход, мимо кэша (до расчёта цены: вызовы входят в расход оценщика)
+  let noiseMd = "";
+  if (noiseCount && real) {
+    const picked = pickNoiseSamples(noiseSamples, noiseCount);
+    const rows = await measureJudgeNoise(judgeInst.ai, picked, 3);
+    const total = runs.reduce((n, r) => n + ((r as AsmRunCompared).after?.chapters.length ?? 0), 0);
+    noiseMd = renderNoise(rows, { judge: judgeModel ?? "маршрут judge", totalChapters: total });
+    const st = noiseStats(rows);
+    console.log(`Шум оценщика: глав ${st.chapters}, размах в среднем ${st.meanRange.toFixed(2)}, наибольший ${st.maxRange.toFixed(2)}, σ ${st.sd.toFixed(2)}, через порог — ${st.flips}`);
+  }
   const models = { edit: inst.models("edit"), judge: judgeInst.models("judge"), ...(variants.length ? { assemble: variants.map((v) => ({ label: v.label, models: v.inst.models("assemble") })) } : {}) };
   const summary = { startedAt, mode, label: values.label, commit: process.env.GITHUB_SHA, models, runs };
   // #498: цена главы — по токенам живых вызовов (сборка — своя у каждой модели; оценщик — общий)
@@ -203,7 +221,7 @@ async function main() {
   const out = values.out ?? path.join(REPORTS_DIR, `assembler-${startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";
   for (const f of [out, json]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(out, after ? renderCompareReport(summary, { baseline, afterBaseline, costs, print }) : renderAssemblerReport(summary), "utf8");
+  writeFileSync(out, (after ? renderCompareReport(summary, { baseline, afterBaseline, costs, print }) : renderAssemblerReport(summary)) + (noiseMd ? `\n${noiseMd}` : ""), "utf8");
   if (after) for (const g of gates(runs)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
   writeFileSync(json, JSON.stringify({ ...summary, steps: inst.steps(), judgeSteps: judgeInst.steps(), costs }, null, 2), "utf8");
   console.log(`→ ${out}`);

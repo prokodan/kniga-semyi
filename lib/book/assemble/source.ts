@@ -6,7 +6,7 @@
 import { KORYO_GLOSSARY } from "@/content/packs/koryo/glossary";
 import { KZ_GLOSSARY } from "@/content/packs/kz/glossary";
 import { BLOCKS } from "@/content/questions/blocks";
-import { captionFor, spineFor, spineItemsForQuestion, spineOrder, type SpineItem } from "@/content/questions/spine";
+import { ANCESTOR_ITEMS, PORTRAIT_ITEMS, SPINE, captionFor, spineFor, spineItemsForQuestion, spineOrder, type SpineItem } from "@/content/questions/spine";
 import type { AiInput } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { factPeople } from "@/lib/pipeline/entities";
@@ -15,7 +15,7 @@ import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
 import { hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
-export const ASSEMBLE_VERSION = 3;
+export const ASSEMBLE_VERSION = 4;
 
 /** Предложение рассказчика «в полную фразу» — от стольких слов (короче — «Не было.», «Мама.»). */
 const FULL_SENTENCE_WORDS = 4;
@@ -66,6 +66,8 @@ export interface ChapterSource {
   stories: SourceStory[];
   /** Словарь семьи (family_entities) — люди и слова; может быть пуст */
   entities: Pick<FamilyEntity, "kind" | "name_ru" | "description">[];
+  /** Год рождения рассказчика из анкеты (storytellers.birth_year) — граница «до рождения» в «Корнях» (#525); нет — год рассказа о рождении */
+  birthYear?: number | null;
 }
 
 export const chapterTitle = (block: LifeBlock) => BLOCKS.find((b) => b.id === block)?.ru ?? block;
@@ -112,24 +114,63 @@ export function storyYear(s: Partial<Pick<SourceStory, "facts" | "text" | "quest
 const bySpine = (a: Orderable, b: Orderable) =>
   spineOrder(a.questionId) - spineOrder(b.questionId) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
+/** Пункт костяка истории для порядка: первый по костяку из тех, что закрывает её вопрос. */
+const orderItem = (questionId: string | null): string | null => {
+  if (!questionId) return null;
+  const items = spineItemsForQuestion(questionId);
+  if (!items.length) return null;
+  return items.reduce((a, b) => (SPINE.indexOf(a) <= SPINE.indexOf(b) ? a : b)).id;
+};
+
 /**
- * Порядок историй главы (#499, решение Данила 01.12): хронология по годам из facts — кодом, без ИИ; порядок костяка
- * (spineOrder, потом время записи) — для историй без года и вторым ключом. История без года идёт за своей соседкой по
- * костяку (наследует её год): «мама» и «папа» остаются после рассказа о рождении, «учитель» — после «школы». Истории
- * без года до первой истории с годом остаются в начале главы; рассказ о рождении открывает «Корни» (OPENING_ITEMS).
+ * Хронология «на месте»: истории с годом встают по годам на те места, где в порядке костяка стояли истории с годом;
+ * истории без года (и портреты) остаются там, где стояли по костяку. При равном годе — порядок костяка.
  */
-export function orderStories<T extends Orderable>(stories: readonly T[]): T[] {
+function chronological<T>(list: readonly { s: T; year: number | null }[]): T[] {
+  const dated = list.filter((x) => x.year !== null).map((x, i) => ({ x, i }));
+  dated.sort((a, b) => a.x.year! - b.x.year! || a.i - b.i);
+  let k = 0;
+  return list.map((x) => (x.year === null ? x.s : dated[k++]!.x.s));
+}
+
+/**
+ * Порядок историй главы (#499, #525 — решения Данила 01.12 и 02.12): хронология по годам из facts — кодом, без ИИ;
+ * порядок костяка (spineOrder, потом время записи) — для историй без года и вторым ключом.
+ * — «Корни»: рассказ о рождении (R1, OPENING_ITEMS) — первый; сразу за ним — блок предков: истории пунктов о предках
+ *   (ANCESTOR_ITEMS) и события до рождения рассказчика (год истории раньше года рождения), по годам; потом остальное по
+ *   годам. У Сәуле сорок третий (қара қағаз) стоит раньше пятьдесят третьего (родился брат).
+ * — История без года стоит на своём месте по костяку; год предыдущей она наследует только внутри своего пункта костяка
+ *   (два рассказа на один пункт идут вместе) — и поэтому блок предков не перепрыгивает.
+ * — «Портретные» пункты (PORTRAIT_ITEMS: мама, папа, учитель, «что понравилось в супруге»…) стоят на своём месте по
+ *   костяку: год из уточнения их не двигает (в костяке love-02 — прямо перед love-04, youth-02 — перед youth-04,
+ *   work-02 — перед work-05).
+ * Год рождения — из анкеты (birthYear), иначе — год рассказа о рождении.
+ */
+export function orderStories<T extends Orderable>(stories: readonly T[], birthYear?: number | null): T[] {
   const base = [...stories].sort(bySpine);
-  let current = Number.NEGATIVE_INFINITY;
-  const keyed = base.map((s, i) => {
-    if (isOpening(s.questionId)) current = Number.NEGATIVE_INFINITY;
-    else {
-      const y = storyYear(s);
-      if (y !== null) current = y;
-    }
-    return { s, i, year: current };
-  });
-  return keyed.sort((a, b) => (a.year === b.year ? a.i - b.i : a.year < b.year ? -1 : 1)).map((k) => k.s);
+  const opening = base.filter((s) => isOpening(s.questionId));
+  const openingYears = opening.map((s) => storyYear(s)).filter((y): y is number => y !== null);
+  const born = plausibleYear(birthYear) ? birthYear : openingYears.length ? Math.min(...openingYears) : null;
+
+  let prev: { item: string | null; year: number | null } | null = null;
+  const rest = base
+    .filter((s) => !isOpening(s.questionId))
+    .map((s) => {
+      const item = orderItem(s.questionId);
+      const portrait = item !== null && PORTRAIT_ITEMS.includes(item);
+      let year = portrait ? null : storyYear(s);
+      if (year === null && !portrait && prev && item !== null && prev.item === item) year = prev.year;
+      prev = { item, year };
+      return { s, item, portrait, year };
+    });
+
+  const roots = opening.length > 0 || rest.some((x) => x.item !== null && ANCESTOR_ITEMS.includes(x.item));
+  const isAncestor = (x: (typeof rest)[number]) =>
+    roots && ((x.item !== null && ANCESTOR_ITEMS.includes(x.item)) || (!x.portrait && x.year !== null && born !== null && x.year < born));
+  const ancestors = rest.filter(isAncestor);
+  const others = rest.filter((x) => !isAncestor(x));
+
+  return [...opening, ...chronological(ancestors), ...chronological(others)];
 }
 
 /** Пункт костяка истории (первый по порядку главы) — для подзаголовка и для поля item во входе модели. */
@@ -319,11 +360,32 @@ const NOT_A_NAME_KK = new Set(
 );
 
 /**
+ * #547: слова, с которых фразу начинают, но людей так не зовут, — местоимения, наречия времени и места, союзы, счёт и
+ * частые существительные («Потом работал…», «Зимой была…», «Школа была казахская», «Директор говорил…»).
+ */
+const NOT_A_NAME_RU = new Set(
+  (
+    "я мы он она оно они ты вы это этот эта эти то тот та те там тут здесь туда сюда оттуда тогда потом затем сначала сперва после раньше позже теперь сейчас уже ещё еще " +
+    "всегда никогда иногда часто редко однажды как так вот ну да нет не ни и а но или что кто где когда куда откуда почему зачем потому поэтому если хотя пока чтобы " +
+    "все всё весь вся всю всех каждый каждая сам сама сами наш наша наше наши мой моя моё мои твой его её ее их свой своя один одна одни два две три оба обе много мало " +
+    "очень только даже тоже также снова опять вдруг скоро долго давно недавно зимой летом осенью весной утром днём днем вечером ночью дома домой вместе помню знаю " +
+    "человек люди народ мальчик девочка парень девушка ребёнок ребенок старик старуха директор командир врач доктор начальник хозяин хозяйка жених невеста солдат офицер " +
+    "корова лошадь конь собака кот кошка время жизнь война школа семья дом работа город аул село колхоз совхоз завод зима лето осень весна год день ночь утро вечер хлеб вода"
+  ).split(" "),
+);
+/** Глагол прошедшего времени в единственном числе, у которого подлежащее — человек: «Марат воевал», «Айша пела». */
+const BIO_VERB = /^(родил(ся|ась)|умер(ла)?|погиб(ла)?|воевала?|работала?|служила?|учил(ся|ась)|уехала?|вернул(ся|ась)|женился|вышла|говорила?|рассказывала?|пела?|любила?|держала?|растила?|вырастила?|воспитала?|научила?|приехала?|переехала?)$/;
+/** «Марат был батыром», «Айша была учительницей» — «был / была» и слово в творительном падеже. */
+const WAS_SOMEONE = /^(был|была)\s+[\p{Ll}-]+(ом|ем|ём|ой|ей|ым|им|цей|ницей)$/u;
+
+/**
  * Имена, которых нет ни в словаре семьи, ни в facts, ни рядом со словом родства, — из самого текста историй. ТОЛЬКО для
  * раскладки: по ним абзац-перечень делится между предложениями, а цепочка предков уходит в лесенку (лишняя граница
  * абзаца безвредна). Отказать главе по ним нельзя — это догадка: слово с заглавной буквы не в начале предложения, не
  * после предлога места («в Үштөбе»), не в кавычках, не место из facts и не слово семьи; плюс имя после «потом / дальше»
- * и пара «Есім и Төлеу».
+ * и пара «Есім и Төлеу». В начале предложения (#531 п. 4, #547) — только явные случаи: «Есім — его отец» (имя и тире),
+ * слово с казахской буквой и русское имя перед глаголом о человеке («Марат был батыром.», «Айша пела.») — если это
+ * слово нигде в историях не пишется со строчной буквы и не из тех, с которых просто начинают фразу.
  */
 export function looseNames(src: Pick<ChapterSource, "stories" | "entities">, known: string[][] = peopleOf(src)): string[][] {
   const places = new Set<string>();
@@ -343,6 +405,10 @@ export function looseNames(src: Pick<ChapterSource, "stories" | "entities">, kno
     if (!forms.includes(raw)) forms.push(raw);
     found.set(key, forms);
   };
+  // слова, которые в историях встречаются со строчной буквы, — не имена («Школа была…» и «в школу»)
+  const lower = new Set<string>();
+  for (const s of src.stories) for (const m of s.text.matchAll(/(?<![\p{L}-])\p{Ll}[\p{L}]{2,}/gu)) lower.add(tokens(m[0])[0] ?? "");
+  const seenLower = (t: string) => lower.has(t) || [...lower].some((l) => sameName(l, t));
   for (const s of src.stories) {
     const text = s.text.replace(/«[^»]*»|"[^"]*"/g, " ");
     for (const sentence of text.split(/(?<=[.!?…:])\s+|\n+/)) {
@@ -355,6 +421,12 @@ export function looseNames(src: Pick<ChapterSource, "stories" | "entities">, kno
           const first = w.split("-")[0]!;
           const dash = new RegExp(`^\\s*${first}\\s+[—–]\\s`, "u").test(sentence);
           if ((dash || /[әғқңөұүһі]/i.test(first)) && !NOT_A_NAME_KK.has(first.toLowerCase())) take(first);
+          // #547: русское имя в начале фразы — перед глаголом о человеке («Марат воевал», «Марат был батыром»)
+          else if (ws.length > 1 && !NOT_A_NAME_RU.has(first.toLowerCase()) && !NOT_A_NAME_KK.has(first.toLowerCase())) {
+            const rest = ws.slice(1, 3).join(" ").toLowerCase();
+            const t = tokens(first)[0] ?? "";
+            if ((BIO_VERB.test(ws[1]!.toLowerCase()) || WAS_SOMEONE.test(rest)) && !seenLower(t)) take(first);
+          }
           return;
         }
         const prev = ws[i - 1]!.toLowerCase();
@@ -383,8 +455,8 @@ const WEAK_STEMS = new Set(
  * как стих» — разные факты, и решает модель. Разбор главы «Корни» из #483: «көке шофёром работал» и «көке на полуторке
  * работал, зерно возил» модель оставляла оба, хотя правило и пример есть в промпте, — теперь пара названа во входе.
  */
-export function repeatHints(src: Pick<ChapterSource, "stories" | "entities">, max = 6): string[] {
-  const ordered = orderStories(src.stories);
+export function repeatHints(src: Pick<ChapterSource, "stories" | "entities" | "birthYear">, max = 6): string[] {
+  const ordered = orderStories(src.stories, src.birthYear);
   const ids = shortIds(ordered);
   const people = peopleOf(src);
   const roleStems = new Set([...KIN_WORDS, ...ROLE_WORDS].flatMap((w) => tokens(w)).map((t) => (t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4))));
@@ -434,7 +506,7 @@ export function repeatHints(src: Pick<ChapterSource, "stories" | "entities">, ma
 // ---------------- вход модели и хэш ----------------
 
 export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"assemble"> {
-  const ordered = orderStories(src.stories);
+  const ordered = orderStories(src.stories, src.birthYear);
   const ids = shortIds(ordered);
   const all = ordered.map((s) => s.text).join("\n");
   const words = [...familyWordsIn(all, familyVocabulary(src)).values()].slice(0, 120);
@@ -465,7 +537,7 @@ export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"
 
 /** Хэш источников главы: те же истории, тексты, костяк и правила → тот же хэш → главу не пересобираем. */
 export function sourceHash(src: ChapterSource): string {
-  const ordered = orderStories(src.stories);
+  const ordered = orderStories(src.stories, src.birthYear);
   return sha256(
     stableStringify({
       v: ASSEMBLE_VERSION,

@@ -36,6 +36,11 @@ export interface PipelineRepo {
    * Нет реализации — не держим.
    */
   interviewHold?(story: Story, now?: number): Promise<boolean>;
+  /**
+   * #458: текст уточнения интервью, на которое отвечает запись-уточнение `child` (сессия ещё ждёт ответа на него), —
+   * чтобы ответ, приклеенный конвейером раньше интервью, не остался без вопроса. Нет реализации / не знаем — null.
+   */
+  pendingFollowup?(parent: Story, child: Story): Promise<string | null>;
   /** #149: семья правила главу (story_texts.origin = family у ru) — поздний ответ не пересобирает её. Нет — «не правили». */
   familyEdited?(story: Story): Promise<boolean>;
   /** Имена и места для расшифровки и редактуры (пункт 5). Нет реализации — без подсказок. */
@@ -95,6 +100,24 @@ const COLUMN_LANGS: readonly string[] = ["ru", "ko"];
 /** Более ранние основные истории рассказчика: не уточнения, не пропуски, создана раньше. */
 export function isEarlier(s: Pick<Story, "id" | "storyteller_id" | "parent_story_id" | "status" | "created_at">, story: Story): boolean {
   return s.id !== story.id && s.storyteller_id === story.storyteller_id && !s.parent_story_id && s.status !== "skipped" && s.created_at < story.created_at;
+}
+
+/**
+ * #458: уточнение, которое сессия интервью задала к истории `parent` и на которое ещё ждёт ответа, — вопрос к записи
+ * `child`. Только когда это однозначно: сессия не завершена, её текущая история — `parent`, уточнение висит и задано
+ * не позже, чем сделана запись (после записи интервью могло задать уже следующее уточнение — оно не к этому ответу).
+ */
+export function pendingQuestionFor(
+  session: { ended_at?: string | null; state?: Record<string, unknown> | null } | null,
+  parent: Pick<Story, "id">,
+  child: Pick<Story, "created_at">,
+): string | null {
+  if (!session || session.ended_at) return null;
+  const st = (session.state ?? {}) as { finished?: boolean; current_story_id?: string | null; pending_followup?: string | null; followup_at?: string | null };
+  const text = typeof st.pending_followup === "string" ? st.pending_followup.trim() : "";
+  if (st.finished || !text || st.current_story_id !== parent.id) return null;
+  if (st.followup_at && child.created_at && new Date(st.followup_at).getTime() > new Date(child.created_at).getTime()) return null;
+  return text;
 }
 
 /**
@@ -240,6 +263,10 @@ export class MemoryPipelineRepo implements PipelineRepo {
   }
   async interviewHold(story: Story, now?: number) {
     return story.session_id && this.sessions ? holdsStory(this.sessions.get(story.session_id) ?? null, story, now) : false;
+  }
+  async pendingFollowup(parent: Story, child: Story) {
+    const id = child.session_id ?? parent.session_id;
+    return id && this.sessions ? pendingQuestionFor(this.sessions.get(id) ?? null, parent, child) : null;
   }
   /** #149: главы, которые правила семья (тесты кладут сами) */
   edited = new Set<string>();
@@ -479,5 +506,12 @@ export class SupabasePipelineRepo implements PipelineRepo {
     const { data, error } = await this.db.from("sessions").select("ended_at, state").eq("id", story.session_id).maybeSingle();
     if (error) return false; // не знаем — не держим главу
     return holdsStory(data as { ended_at: string | null; state: Record<string, unknown> } | null, story, now);
+  }
+  async pendingFollowup(parent: Story, child: Story) {
+    const id = child.session_id ?? parent.session_id;
+    if (!id) return null;
+    const { data, error } = await this.db.from("sessions").select("ended_at, state").eq("id", id).maybeSingle();
+    if (error) return null; // не знаем — ответ остаётся без вопроса, как раньше
+    return pendingQuestionFor(data as { ended_at: string | null; state: Record<string, unknown> } | null, parent, child);
   }
 }

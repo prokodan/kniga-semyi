@@ -18,8 +18,8 @@ const run = (out: AiOutput<"assemble">, src: ChapterSource = SAULE_ROOTS) => {
 const fails = (k: ReturnType<typeof run>["k"]) => k.issues.filter((i) => i.severity === "fail").map((i) => `${i.check}: ${i.detail}`);
 
 describe("порядок историй и вход модели", () => {
-  it("«Корни»: рассказ о рождении открывает главу, хотя қара қағаз (сорок третий) раньше рождения (сорок девятый); дальше — костяк", () => {
-    expect(orderStories(SAULE_ROOTS.stories).map((s) => s.questionId)).toEqual(["roots-01", "roots-02", "roots-03", "roots-04", "roots-kz-01", "roots-kz-02", "roots-05"]);
+  it("«Корни» (#525): рассказ о рождении — первый, сразу за ним блок предков по годам (сорок третий раньше пятьдесят третьего), потом остальное", () => {
+    expect(orderStories(SAULE_ROOTS.stories).map((s) => s.questionId)).toEqual(["roots-01", "roots-04", "roots-kz-01", "roots-kz-02", "roots-05", "roots-02", "roots-03"]);
   });
 
   // #499 (решение Данила 01.12): хронология по годам из facts, костяк — для историй без года и вторым ключом
@@ -48,6 +48,59 @@ describe("порядок историй и вход модели", () => {
     expect(ids(hardship)).toEqual(["hardship-05", "hardship-03", "hardship-02", "hardship-01", "hardship-kz-01", "hardship-06"]);
   });
 
+  it("#525: «Корни» — братья и сёстры (пятьдесят третий) после блока предков; событие до рождения из другого пункта — в блоке, по годам", () => {
+    const roots = [
+      st("roots-01", 1, "Родилась я в Үштөбе, в сорок девятом году. Потом Ербол родился, в пятьдесят третьем."),
+      st("roots-06", 2, "Нас трое было. Ербол в пятьдесят третьем родился."),
+      st("roots-02", 3, "Апам строгая была. Она с двадцать пятого года."),
+      st("roots-03", 4, "Көке на полуторке работал."),
+      st("roots-04", 5, "Ата Жақсыбек на войне погиб. В сорок третьем пришёл қара қағаз."),
+      st("roots-kz-01", 6, "Жеті ата… Я пятерых помню."),
+      st("roots-05", 7, "Әже рассказывала, как ата перед фронтом посадил тополь."),
+    ];
+    expect(ids(roots)).toEqual(["roots-01", "roots-04", "roots-kz-01", "roots-05", "roots-06", "roots-02", "roots-03"]);
+    // год рождения из анкеты важнее года рассказа о рождении: старший брат (сорок шестой) родился до рассказчицы (сорок девятый)
+    const older = [st("roots-01", 1, "Родилась я в Үштөбе."), st("roots-06", 2, "Старший брат в сорок шестом родился."), st("roots-04", 3, "В сорок третьем пришёл қара қағаз."), st("roots-02", 4, "Апам строгая была.")];
+    expect(orderStories(older, 1949).map((s) => s.questionId)).toEqual(["roots-01", "roots-04", "roots-06", "roots-02"]);
+    // без года рождения «до рождения» не знаем: братья и сёстры — после предков
+    expect(ids(older)).toEqual(["roots-01", "roots-04", "roots-06", "roots-02"]);
+  });
+
+  it("#525: история без года наследует год только внутри своего пункта костяка и стоит на месте по костяку", () => {
+    const hardship = [
+      st("hardship-05", 1, "Силы давала семья."),
+      st("hardship-kz-01", 2, "Әже из-под Балқаша ушла в 1933 году."),
+      st("hardship-kz-02", 3, "Всю ночь не спала.", [{ type: "person", value: "Ербол" }]),
+      st("hardship-03", 4, "Один чемодан и бабкины шаньги в дорогу."),
+      st("hardship-01", 5, "Зимой шестьдесят первого Кимы рис приносили."),
+    ];
+    // hardship-03 (переезд, без года) не наследует 1961-й соседа: остаётся на своём месте по костяку
+    expect(ids(hardship)).toEqual(["hardship-05", "hardship-kz-01", "hardship-03", "hardship-01", "hardship-kz-02"]);
+    const twoOnOne = [
+      st("love-01", 1, "Познакомились в шестьдесят восьмом."),
+      { ...st("love-01", 2, "Он тогда на танцы пришёл в чужом пиджаке."), id: "st-love-01-b" },
+      st("love-03", 3, "Свадьбу сыграли в шестьдесят шестом, по-родительски ещё сговорились."),
+    ];
+    expect(orderStories(twoOnOne).map((s) => s.id)).toEqual(["st-love-03", "st-love-01", "st-love-01-b"]);
+  });
+
+  it("#525: портретный пункт стоит по костяку — год из уточнения его не двигает; love-02 — прямо перед love-04", () => {
+    const love = [
+      st("love-01", 1, "Познакомились в шестьдесят восьмом на току."),
+      st("love-06", 2, "Айжан в семьдесят втором родилась."),
+      st("love-03", 3, "Свадьбу сыграли в семидесятом."),
+      st("love-02", 4, "Тихий был, руки золотые. Это я уже в девяностом поняла, когда дом строили.", [{ type: "date", value: "строили дом", year: 1990 }]),
+      st("love-04", 5, "Айжан назвали в честь әже."),
+      st("love-05", 6, "Самый счастливый день — когда в шестьдесят девятом он с армии вернулся."),
+    ];
+    // без портрета love-02 (1990) ушёл бы в конец главы; love-05 (1969) встаёт по годам, а портрет остаётся перед «именами детей»
+    expect(ids(love)).toEqual(["love-01", "love-05", "love-03", "love-02", "love-04", "love-06"]);
+    const youth = [st("youth-01", 1, "В школу пошла в пятьдесят шестом."), st("youth-02", 2, "Учитель наш с фронта без руки пришёл, в сорок пятом."), st("youth-04", 3, "В шестьдесят шестом поехала в Алматы.")];
+    expect(ids(youth)).toEqual(["youth-01", "youth-02", "youth-04"]);
+    const work = [st("work-01", 1, "С шестьдесят девятого на ферме."), st("work-02", 2, "Первый день — в шестьдесят седьмом ещё, на практике."), st("work-05", 3, "Горжусь грамотой, в восьмидесятом дали.")];
+    expect(ids(work)).toEqual(["work-01", "work-02", "work-05"]);
+  });
+
   it("историческая тема без года встаёт по своему времени: «Я после войны родилась…» — перед 1961-м, Желтоқсан — перед девяностыми", () => {
     expect(storyYear({ questionId: "hardship-02", facts: [], text: "Я после войны родилась, знаю от әже. Корова спасла." })).toBe(1941);
     expect(storyYear({ questionId: "hardship-kz-01", facts: [], text: "Әже редко говорила." })).toBe(1931);
@@ -69,7 +122,7 @@ describe("порядок историй и вход модели", () => {
     expect(ids(saule)).toEqual(["hardship-kz-01", "hardship-03", "hardship-02", "hardship-01", "hardship-kz-02", "hardship-06", "hardship-04"]);
   });
 
-  it("«Работа»: первый рабочий день — перед «чем горжусь»; победа ученицы (1992) — после пожара (1984); история без года идёт за соседкой по костяку", () => {
+  it("«Работа»: первый рабочий день — перед «чем горжусь»; победа ученицы (1992) — после пожара (1984); портреты (первый день, коллега) — на своих местах по костяку", () => {
     const work = [
       st("work-05", 1, "Ученица моя победила на олимпиаде.", [{ type: "date", value: "победа ученицы", year: 1992 }]),
       st("work-03", 2, "Нина Петровна меня всему научила."),
@@ -78,7 +131,7 @@ describe("порядок историй и вход модели", () => {
       st("work-01", 5, "В школу пришла в семидесятом.", [{ type: "date", value: "начала работать", year: 1970 }]),
     ];
     // костяк после перестановки: W1 work-01 · W3 work-02 · W2 work-05 · W4 work-04 · W5 work-03
-    expect(ids(work)).toEqual(["work-01", "work-02", "work-04", "work-03", "work-05"]);
+    expect(ids(work)).toEqual(["work-01", "work-02", "work-04", "work-05", "work-03"]);
   });
 
   it("костяк после перестановки 01.12: love-02 перед love-04, youth-02 перед youth-04, work-02 перед work-05 (истории без годов)", () => {
@@ -91,7 +144,7 @@ describe("порядок историй и вход модели", () => {
   it("вход проходит схему: истории s1…s7 с пунктом костяка, слова семьи, люди", () => {
     const input = inputSchemas.assemble.parse(assembleInput(SAULE_ROOTS));
     expect(input.stories.map((s) => s.id)).toEqual(["s1", "s2", "s3", "s4", "s5", "s6", "s7"]);
-    expect(input.stories.map((s) => s.item)).toEqual(["Где я родилась", "Мама", "Папа", "Бабушки и дедушки", "Жеті ата", "Нағашы", "Что рассказывали старшие"]);
+    expect(input.stories.map((s) => s.item)).toEqual(["Где я родилась", "Бабушки и дедушки", "Жеті ата", "Нағашы", "Что рассказывали старшие", "Мама", "Папа"]);
     expect(input.familyWords).toEqual(expect.arrayContaining(["көке", "апа", "әже", "бауырсақ"]));
     // #501: только названные по имени — ролей («апа», «көке», «әже») в списке людей нет
     expect(input.people).toEqual(["Күләш", "Ербол", "Бибігүл", "Гүлнар", "Ахмет / Ахмет Жақсыбекұлы", "Жақсыбек", "Байжан", "Есім", "Төлеу", "Сәрсен"]);
@@ -143,7 +196,7 @@ describe("compose + проверки: хорошая сборка", () => {
     const { c, k } = run(good());
     expect(fails(k)).toEqual([]);
     expect(k.ok).toBe(true);
-    expect(c.storyOrder).toEqual(["st-roots-01", "st-roots-02", "st-roots-03", "st-roots-04", "st-roots-kz-01", "st-roots-kz-02", "st-roots-05"]);
+    expect(c.storyOrder).toEqual(["st-roots-01", "st-roots-04", "st-roots-kz-01", "st-roots-kz-02", "st-roots-05", "st-roots-02", "st-roots-03"]);
     const ladders = c.paragraphs.filter((p) => p.ladder);
     expect(ladders).toHaveLength(1);
     expect(ladders[0]!.text.split("\n")).toHaveLength(5);
@@ -189,8 +242,8 @@ describe("исправления без ИИ: повторы и написани
 
   it("проза, попавшая в лесенку, выходит из неё абзацем — и повтор в ней тоже убирается", () => {
     const out = good();
-    out.parts.splice(5, 2, {
-      stories: ["s5"],
+    out.parts.splice(3, 2, {
+      stories: ["s3"],
       ladder: true,
       text: "Ахмет — это мой көке\nЖақсыбек — его отец\nБайжан — от него наша фамилия\nЕсім — потом\nТөлеу — дальше\nДальше забыла, стыдно. Жалайыр мы, Ұлы жүз. Әже Бибігүл сажала нас с Ерболом вечером и заставляла повторять, как стих.",
     });
@@ -247,7 +300,7 @@ describe("проверки: что не проходит", () => {
   it("#496: год сказан сокращением — в главе он остаётся словами; модель записала цифрами — код возвращает слова рассказчика, год не «новый» и не «потерянный»", () => {
     const out = good();
     out.parts[0]!.text = out.parts[0]!.text.replace("в сорок девятом году", "в 1949 году").replace("в пятьдесят третьем", "в 1953-м");
-    out.parts[3]!.text = out.parts[3]!.text.replace("В сорок третьем пришёл", "В 1943 году пришёл");
+    out.parts[1]!.text = out.parts[1]!.text.replace("В сорок третьем пришёл", "В 1943 году пришёл");
     const { c, k } = run(out);
     expect(c.text).toContain("весной, в сорок девятом году");
     expect(c.text).toContain("Потом Ербол родился, в пятьдесят третьем, и Гүлнар");
@@ -269,7 +322,7 @@ describe("проверки: что не проходит", () => {
 
   it("потерянный год, имя или место — «потеряно при сборке»", () => {
     const out = good();
-    out.parts[3]!.text = out.parts[3]!.text.replace("Әже с Балқаша приехала, в тридцатые ещё. ", "").replace("В сорок третьем пришёл қара қағаз. ", "");
+    out.parts[1]!.text = out.parts[1]!.text.replace("Әже с Балқаша приехала, в тридцатые ещё. ", "").replace("В сорок третьем пришёл қара қағаз. ", "");
     const { k } = run(out);
     expect(k.scores.facts.lost).toEqual(expect.arrayContaining(["1943", "Балқаша"]));
     expect(k.ok).toBe(false);
@@ -293,14 +346,14 @@ describe("проверки: что не проходит", () => {
 
   it("слово родства заменено на «папа» — «слова семьи» (в историях Сәуле «папа» не говорит)", () => {
     const out = good();
-    out.parts[2]!.text = out.parts[2]!.text.replace("А көке мой на полуторке", "А папа мой на полуторке");
+    out.parts[8]!.text = out.parts[8]!.text.replace("А көке мой на полуторке", "А папа мой на полуторке");
     const { k } = run(out);
     expect(fails(k).join("\n")).toMatch(/words: слова родства заменены русскими \(«папа»/);
   });
 
   it("слово семьи пропало из главы совсем — «слова семьи»", () => {
     const out = good();
-    out.parts[1]!.text = out.parts[1]!.text.replace("бауырсақ жарила", "пончики жарила");
+    out.parts[7]!.text = out.parts[7]!.text.replace("бауырсақ жарила", "пончики жарила");
     expect(fails(run(out).k).join("\n")).toMatch(/words: слова семьи пропали или заменены: бауырсақ/);
   });
 
@@ -313,7 +366,7 @@ describe("проверки: что не проходит", () => {
 
   it("перечень имён: жеті ата одним предложением — код раскладывает лесенкой словами рассказчика", () => {
     const out = good();
-    out.parts.splice(4, 2, { stories: ["s5"], ladder: false, text: "Жеті ата я пятерых помню. Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу." });
+    out.parts.splice(2, 2, { stories: ["s3"], ladder: false, text: "Жеті ата я пятерых помню. Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу." });
     const { c, k } = run(out);
     const ladder = c.paragraphs.find((p) => p.ladder)!;
     // #483: ступенька — человек и сказанное о нём, без «дальше», «потом», «и»
@@ -365,7 +418,7 @@ describe("разбор главы «Корни» Сәуле из #483 — исп
 
   it("«Теперь про нағашы: …» — голос ведущего: код возвращает фразу рассказчика; объявление отдельной фразой выпадает", () => {
     const out = good();
-    out.parts[7]!.text = out.parts[7]!.text.replace("А нағашы мои под Талдықорғаном жили.", "Теперь про нағашы: под Талдықорғаном жили.");
+    out.parts[5]!.text = out.parts[5]!.text.replace("А нағашы мои под Талдықорғаном жили.", "Теперь про нағашы: под Талдықорғаном жили.");
     const a = run(out);
     expect(a.c.text).toContain("Нағашы мои под Талдықорғаном жили. Нағашы ата Сәрсен пчёл держал");
     expect(a.c.text).not.toMatch(/Теперь про/);
@@ -373,7 +426,7 @@ describe("разбор главы «Корни» Сәуле из #483 — исп
     expect(fails(a.k)).toEqual([]);
 
     const whole = good();
-    whole.parts[7]!.text = `Теперь о родне по маме. ${whole.parts[7]!.text}`;
+    whole.parts[5]!.text = `Теперь о родне по маме. ${whole.parts[5]!.text}`;
     const b = run(whole);
     expect(b.c.text).not.toMatch(/Теперь о родне/);
     expect(fails(b.k)).toEqual([]);
@@ -391,7 +444,7 @@ describe("разбор главы «Корни» Сәуле из #483 — исп
     expect(announcerSentences("Теперь немного о школе расскажу. Училась я в Үштөбе.", "Училась я в Үштөбе.")).toEqual(["Теперь немного о школе расскажу."]);
     expect(announcerSentences("А нағашы мои под Талдықорғаном жили. А теперь про школу скажу.", "А теперь про школу скажу.")).toEqual([]);
     const out = good();
-    out.parts[7]!.text = `Теперь немного о родне по маме расскажу. ${out.parts[7]!.text}`;
+    out.parts[5]!.text = `Теперь немного о родне по маме расскажу. ${out.parts[5]!.text}`;
     expect(fails(run(out).k).join("\n")).toMatch(/clean: связка голосом ведущего/);
   });
 
@@ -402,9 +455,9 @@ describe("разбор главы «Корни» Сәуле из #483 — исп
     const near = [{ text: "Көке на полуторке работал. Чинил её во дворе до темноты." }];
     expect(tornSentences(story, near)).toEqual([]);
     const out = good();
-    // «…и я сидела как царица» унесено в конец главы от своего начала
-    out.parts[2]!.text = out.parts[2]!.text.replace("Иногда брал меня в кабину, и я сидела как царица.", "Иногда брал меня в кабину.");
-    out.parts[8]!.text += " Я сидела как царица.";
+    // «…и я сидела как царица» унесено от своего начала в другое место главы
+    out.parts[8]!.text = out.parts[8]!.text.replace("Иногда брал меня в кабину, и я сидела как царица.", "Иногда брал меня в кабину.");
+    out.parts[5]!.text += " Я сидела как царица.";
     expect(fails(run(out).k).join("\n")).toMatch(/structure: предложение истории разорвано/);
   });
 });
@@ -436,7 +489,7 @@ describe("eval #498: слова вопроса в связке — не ново
 
   it("repeatHints: один человек и общее слово в двух историях — «көке шофёром работал» ↔ «көке на полуторке работал»; дословный повтор и разные люди — не подсказка", () => {
     const hints = repeatHints(SAULE_ROOTS);
-    expect(hints).toContain("«s1: Көке мой шофёром работал, апа в колхозе.» ↔ «s3: Көке на полуторке работал, зерно возил.»");
+    expect(hints).toContain("«s1: Көке мой шофёром работал, апа в колхозе.» ↔ «s7: Көке на полуторке работал, зерно возил.»");
     expect(hints.length).toBeLessThanOrEqual(6);
     // «Жалайыр мы, Ұлы жүз.» в двух историях — дословный повтор, его убирает код, в подсказки не идёт
     expect(hints.join("\n")).not.toMatch(/Жалайыр/);
@@ -472,7 +525,7 @@ describe("подзаголовки (главы длиннее ~600 слов)", (
     for (const p of out.parts) if (!p.ladder && p.stories.length === 1) p.text += `\n\n${pad(Number(p.stories[0]!.slice(1)) - 1)}`;
     const { c, k } = run(out, long);
     expect(c.text.split(/\s+/).length).toBeGreaterThan(CAPTION_MIN_WORDS);
-    expect(c.captions.map((x) => `${x.item} ${x.text}`)).toEqual(["R1 Где я родилась", "R3 Апа", "R4 Көке", "R5 Бабушки и дедушки", "R6 Жеті ата", "R7 Нағашы", "R8 Что рассказывали старшие"]);
+    expect(c.captions.map((x) => `${x.item} ${x.text}`)).toEqual(["R1 Где я родилась", "R5 Бабушки и дедушки", "R6 Жеті ата", "R7 Нағашы", "R8 Что рассказывали старшие", "R3 Апа", "R4 Көке"]);
     expect(c.captions[0]!.paragraph).toBe(0);
     expect(readerText(c)).toContain("## Апа\n\nАпам строгая была");
     expect(k.scores.voice.share).toBeGreaterThanOrEqual(VOICE_MIN);
@@ -518,7 +571,7 @@ describe("шаг assemble через роутер (mock) и оценщик", () 
     const input = inputSchemas.judge.parse(coherenceInput(SAULE_ROOTS, readerText(c)));
     const ch = input.coherence!.chapters[0]!;
     expect(ch.title).toBe("Корни");
-    expect(ch.stories[1]).toMatchObject({ question: "Расскажите о вашей маме. Какой она была?", followups: [{ question: "Как её звали?", answer: "Күләш. Но мы её только апа называли." }, { question: "Что вам особенно запомнилось?" }] });
+    expect(ch.stories[5]).toMatchObject({ question: "Расскажите о вашей маме. Какой она была?", followups: [{ question: "Как её звали?", answer: "Күләш. Но мы её только апа называли." }, { question: "Что вам особенно запомнилось?" }] });
     const score = await judgeChapter(router, SAULE_ROOTS, readerText(c));
     expect(score.avg).toBe(3); // заглушка: нейтральная оценка
   });
@@ -532,6 +585,19 @@ describe("имена-догадки из текста (looseNames) — толь�
     expect(looseNames(s).map((a) => a[0])).toEqual(["Раушан", "Ерболом", "Любе", "Берік"]);
     // человека из facts догадкой не дублируем, место из facts — не человек
     expect(looseNames(src("Заходила к нам Раушан из Сочи, а Сочи я люблю.", [{ type: "person", value: "Раушан" }, { type: "place", value: "Сочи" }]))).toEqual([]);
+  });
+
+  it("#547: русское имя в начале фразы — перед глаголом о человеке («Марат был батыром», «Роза пела»); обычные начала фраз — не имена", () => {
+    const names = (text: string) => looseNames(src(text)).map((a) => a[0]);
+    expect(names("Марат был батыром. Роза пела на свадьбах. Тимур воевал, вернулся в сорок пятом.")).toEqual(["Марат", "Роза", "Тимур"]);
+    // начала фраз, существительные и слова, которые в историях пишутся и со строчной, — не люди
+    expect(names("Потом работал на ферме. Зимой была стужа. Школа была казахская, в школу ходили пешком. Директор говорил мало. Время было трудное. Помню хорошо.")).toEqual([]);
+    expect(names("Корова была кормилицей. Отец работал шофёром. Бабушка пела. Тополь тот стоит.")).toEqual([]);
+    // абзац с тремя такими людьми делится, как с именами из facts
+    const text = "Марат был батыром. Роза пела на свадьбах. Тимур воевал на фронте.";
+    const split = run({ parts: [{ stories: ["s1"], ladder: false, text }], epigraph: "", subtitle: "" }, src(text));
+    expect(split.c.paragraphs.map((p) => p.text)).toEqual(["Марат был батыром. Роза пела на свадьбах.", "Тимур воевал на фронте."]);
+    expect(fails(split.k).filter((f) => f.startsWith("names"))).toEqual([]);
   });
 
   it("абзац делится по догадкам, а отказать главе по ним нельзя: три имени одной фразой, которых нет в facts, — глава проходит", () => {

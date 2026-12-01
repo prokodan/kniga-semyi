@@ -7,7 +7,7 @@ import { MemoryStore } from "@/lib/ai/store";
 import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { Story } from "@/lib/types";
 import { createPipeline, LATE_CHILD_REBUILD_MS } from "./engine";
-import { MemoryPipelineRepo } from "./repo";
+import { MemoryPipelineRepo, pendingQuestionFor } from "./repo";
 import { attachChildren, containment, dropRepeats, fullSource, sentences, shingles } from "./sources";
 
 let seq = 0;
@@ -71,6 +71,10 @@ const BURAN_AGAIN =
 describe("источник главы (#98)", () => {
   it("предложения и доля совпадений", () => {
     expect(sentences("Раз. Два! Три?")).toEqual(["Раз.", "Два!", "Три?"]);
+    // #461: пометка неразборчивого «[…]» не рвётся на «[… ]» — внутри квадратных скобок предложения не делим
+    expect(sentences("Там жила […] тётя Валя. Пекли шаньги… Пели до утра.")).toEqual(["Там жила […] тётя Валя.", "Пекли шаньги…", "Пели до утра."]);
+    expect(sentences("[…] пел. А потом [неразборчиво]. Скобка без пары [ тоже не ломает. Всё.")).toEqual(["[…] пел.", "А потом [неразборчиво].", "Скобка без пары [ тоже не ломает.", "Всё."]);
+    expect(dropRepeats(["Көке на полуторке работал. Там […] пел."], []).parts).toEqual(["Көке на полуторке работал. Там […] пел."]);
     expect(containment(shingles("а б в г"), shingles("x а б в г y"))).toBe(1);
   });
 
@@ -139,6 +143,35 @@ describe("конвейер: один ответ → одна глава (#98)", 
     const p = (await repo.getStory(main.id))!;
     expect(p).toMatchObject({ status: "ready", text_ru: "Папа был кузнецом." });
     expect(p.followups.map((f) => f.story_id)).toEqual([child.id]);
+  });
+
+  it("#458: ответ на висящее уточнение расшифрован раньше, чем интервью получило /answer — запись приклеена С текстом уточнения", async () => {
+    const { pipeline, repo } = setup();
+    const main = st({ session_id: "ses-1", created_at: new Date(Date.now() - LATE_CHILD_REBUILD_MS - 3600_000).toISOString(), question_id: "roots-02", transcript: "Папа был кузнецом.", text_ru: "Папа был кузнецом.", text_ko: "…", status: "ready" });
+    repo.add(main);
+    const asked = new Date(Date.now() - 20 * 60_000).toISOString();
+    repo.sessions = new Map([["ses-1", { ended_at: null, state: { current_question_id: "roots-02", current_story_id: main.id, pending_followup: "А где была его кузница?", followup_at: asked } }]]);
+    const child = st({ session_id: "ses-1", parent_story_id: main.id, audio_url: "a.webm", created_at: new Date().toISOString() });
+    repo.add(child);
+    await pipeline.processStory(child.id);
+    const p = (await repo.getStory(main.id))!;
+    expect(p.followups).toEqual([{ question: "А где была его кузница?", answer: expect.any(String), story_id: child.id }]);
+    expect(p.followups[0]!.answer.trim()).not.toBe("");
+    expect(p).toMatchObject({ status: "ready", text_ru: "Папа был кузнецом.", addition_pending: true });
+  });
+
+  it("#458: вопрос берём только когда он точно к этой записи — сессия на другой истории, завершена или уточнение задано уже после записи → без вопроса", () => {
+    const parent = { id: "p1" };
+    const child = { created_at: "2026-12-02T10:05:00Z" };
+    const state = { current_story_id: "p1", pending_followup: " А где была его кузница? ", followup_at: "2026-12-02T10:00:00Z" };
+    expect(pendingQuestionFor({ ended_at: null, state }, parent, child)).toBe("А где была его кузница?");
+    expect(pendingQuestionFor({ ended_at: null, state: { ...state, followup_at: null } }, parent, child)).toBe("А где была его кузница?");
+    expect(pendingQuestionFor({ ended_at: null, state: { ...state, current_story_id: "other" } }, parent, child)).toBeNull();
+    expect(pendingQuestionFor({ ended_at: "2026-12-02T10:10:00Z", state }, parent, child)).toBeNull();
+    expect(pendingQuestionFor({ ended_at: null, state: { ...state, finished: true } }, parent, child)).toBeNull();
+    expect(pendingQuestionFor({ ended_at: null, state: { ...state, pending_followup: null } }, parent, child)).toBeNull();
+    expect(pendingQuestionFor({ ended_at: null, state: { ...state, followup_at: "2026-12-02T10:06:00Z" } }, parent, child)).toBeNull();
+    expect(pendingQuestionFor(null, parent, child)).toBeNull();
   });
 
   it("одна история в двух ответах (буран) — во второй главе её нет; весь ответ — повтор → skipped, не вторая глава", async () => {

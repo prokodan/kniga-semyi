@@ -13,7 +13,7 @@
 // главы числом, кейсы главы «Корни» Сәуле из #483 (eval/assembler-cases.ts). Колонка «Flash-Lite #483» — прошлый отчёт
 // (eval/baseline/assembler-after.md, --compare-after): его судил Flash, поэтому с новыми числами он сравним лишь грубо.
 import { AiUnavailableError } from "@/lib/ai/types";
-import { assembleWithRetry, judgeChapter, readerText } from "@/lib/book/assemble/chapter";
+import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText } from "@/lib/book/assemble/chapter";
 import { COHERENCE_MIN, VOICE_MIN, namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
 import { chapterGaps, chapterTitle, orderStories, thinChapter, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
 import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
@@ -49,6 +49,12 @@ export interface AfterChapter {
   status: "assembled" | "rejected";
   /** Почему отклонена (проверки кода и / или оценщик) */
   reasons: string[];
+  /**
+   * #527: глава прошла проверки кода, но оценщик её НЕ ОЦЕНИЛ (ответ не по формату после повтора или оценщик недоступен).
+   * Это не отказ: в продукте глава ждёт оценщика и таймер повторяет; в eval читатель видит карточки, а в «отклонённые»
+   * такая глава не считается.
+   */
+  unrated?: boolean;
   /** Что исправлено без ИИ */
   fixed: string[];
   attempts: number;
@@ -142,12 +148,13 @@ function toSource(persona: AsmOptions["persona"], block: LifeBlock, stories: Asm
     packs: persona.packs ?? DEFAULT_CULTURE_PACKS,
     stories: own,
     entities: entities.map((e) => ({ kind: e.kind, name_ru: e.name_ru, description: e.description })),
+    birthYear: persona.birthYear ?? null,
   };
 }
 
 /** Истории v2 карточками в порядке костяка — то, что видит читатель, если глава не прошла проверки. */
 function cards(src: ChapterSource) {
-  const ordered = orderStories(src.stories);
+  const ordered = orderStories(src.stories, src.birthYear);
   return { text: ordered.map((s) => `## ${s.title}\n\n${s.text}`).join("\n\n"), paragraphs: ordered.flatMap((s) => splitParagraphs(s.text)) };
 }
 
@@ -159,7 +166,8 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   const linker = withBudget(o.assembleAi ?? o.ai, LIFE_BLOCKS.length * 2);
   const assembledChapters: { block: LifeBlock; src: ChapterSource; composed: Composed }[] = [];
   const thin: LifeBlock[] = [];
-  const judge = withBudget(o.judgeAi ?? o.ai, LIFE_BLOCKS.length * 2);
+  // #527: + запас на повтор оценки, если оценщик ответил не по формату
+  const judge = withBudget(o.judgeAi ?? o.ai, LIFE_BLOCKS.length * 2 + 4);
   const errors: string[] = [];
   const scripted = o.persona.script.length > 0;
   const entities: FamilyEntity[] = [];
@@ -177,7 +185,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     const src = toSource(o.persona, block, stories, entities);
     if (!src.stories.length) continue;
     storiesText.push(src.stories.map((s) => s.text).join("\n\n"));
-    const answers = orderStories(src.stories).flatMap((s) => s.answers);
+    const answers = orderStories(src.stories, src.birthYear).flatMap((s) => s.answers);
     let composed: Composed | null = null;
     let checks: ChapterChecks | null = null;
     let attempts = 0;
@@ -203,15 +211,19 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     }
     // оценщик — тот же, что у «без флага»; собранный текст оцениваем всегда (порог подбираем на всех главах)
     let assembledScore: CoherenceScore | null = null;
+    let unrated = false;
     if (composed?.text.trim()) {
       try {
         const c = await judgeChapter(judge.ai, src, readerText(composed));
         assembledScore = { ...c, id: block };
+        o.onJudged?.({ persona: o.persona.key, block, title: chapterTitle(block), src, text: readerText(composed), first: c.avg });
         if (c.avg < COHERENCE_MIN) reasons.push(`coherence: связность ${c.avg.toFixed(2)} ниже порога ${COHERENCE_MIN}`);
       } catch (e) {
         if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
         errors.push(`связность «${chapterTitle(block)}»: ${e.message}`);
-        reasons.push("coherence: оценщик не ответил");
+        // #527: сбой оценщика — не отказ главе; «не оценено» считаем отдельно от отклонённых
+        unrated = Boolean(checks?.ok);
+        reasons.push(`не оценено: ${e instanceof JudgeUnratedError ? "оценщик ответил не по формату и после повтора" : "оценщик не ответил"} — это не отказ главе`);
       }
     }
     const ok = Boolean(composed && checks?.ok && assembledScore && assembledScore.avg >= COHERENCE_MIN);
@@ -226,7 +238,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       const n = namesMetric(c.paragraphs, o.persona.people);
       shown = { text: c.text, names: { paragraphs: n.paragraphs, flagged: n.flagged, maxNew: n.maxNew }, voiceText: c.text };
       try {
-        coherence = await judgeCoherence(judge.ai, { block, title: chapterTitle(block), stories: orderStories(src.stories).map((s) => stories.find((x) => x.id === s.id)!), text: c.text, paragraphs: c.paragraphs });
+        coherence = await judgeCoherence(judge.ai, { block, title: chapterTitle(block), stories: orderStories(src.stories, src.birthYear).map((s) => stories.find((x) => x.id === s.id)!), text: c.text, paragraphs: c.paragraphs });
       } catch (e) {
         if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
         errors.push(`связность карточек «${chapterTitle(block)}»: ${e.message}`);
@@ -240,6 +252,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       stories: src.stories.length,
       status: ok ? "assembled" : "rejected",
       reasons,
+      ...(unrated ? { unrated: true } : {}),
       fixed: composed?.fixed ?? [],
       attempts,
       coherence,
@@ -361,7 +374,7 @@ export async function runAssemblerCompared(o: AsmOptions, variants: AssembleVari
   const after = await runAssemblerAfter(main ? { ...o, assembleAi: main.ai } : o);
   const others: AfterVariant[] = [];
   // уровень книги (связки) — только у основной модели сборки
-  for (const v of rest) others.push({ key: v.key, label: v.label, run: await runAssemblerAfter({ ...o, assembleAi: v.ai, links: false }) });
+  for (const v of rest) others.push({ key: v.key, label: v.label, run: await runAssemblerAfter({ ...o, assembleAi: v.ai, links: false, onJudged: undefined }) });
   return { ...before, after, ...(main ? { afterLabel: main.label } : {}), ...(others.length ? { variants: others } : {}) };
 }
 
@@ -477,12 +490,14 @@ export interface Gate {
 export const COHERENCE_NOISE = 0.25;
 
 /** Доля отклонённых глав (числом, #498): отклонённую главу читатель видит историями-карточками. */
-export function rejectedShare(runs: { after?: AfterRun }[], pick: (r: { after?: AfterRun }) => AfterRun | undefined = (r) => r.after): { rejected: number; total: number; share: number; reasons: Map<string, number> } {
+export function rejectedShare(runs: { after?: AfterRun }[], pick: (r: { after?: AfterRun }) => AfterRun | undefined = (r) => r.after): { rejected: number; total: number; share: number; reasons: Map<string, number>; unrated: number } {
   const chapters = runs.flatMap((r) => pick(r)?.chapters ?? []);
-  const rejected = chapters.filter((c) => c.status === "rejected");
+  // #527: «не оценено» (сбой оценщика) — не отказ: в долю отклонённых не входит, показывается отдельным числом
+  const unrated = chapters.filter((c) => c.status === "rejected" && c.unrated).length;
+  const rejected = chapters.filter((c) => c.status === "rejected" && !c.unrated);
   const reasons = new Map<string, number>();
   for (const c of rejected) for (const k of new Set(c.reasons.map((x) => x.split(":")[0]!.trim()))) reasons.set(k, (reasons.get(k) ?? 0) + 1);
-  return { rejected: rejected.length, total: chapters.length, share: chapters.length ? rejected.length / chapters.length : 0, reasons };
+  return { rejected: rejected.length, total: chapters.length, share: chapters.length ? rejected.length / chapters.length : 0, reasons, unrated };
 }
 
 export function gates(runs: AsmRunCompared[]): Gate[] {
@@ -598,7 +613,7 @@ function renderModelsBlock(s: Omit<AsmSummary, "runs"> & { runs: AsmRunCompared[
   for (const c of cols) {
     const rs = rejectedShare(withAfter, (r) => c.of(r as AsmRunCompared));
     const why = [...rs.reasons.entries()].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} — ${n}`).join(", ");
-    L.push(`- ${b(c.label, c.main)}: ${rs.rejected} из ${rs.total} (${pct(rs.share)})${why ? ` · причины (у главы может быть несколько): ${why}` : ""}`);
+    L.push(`- ${b(c.label, c.main)}: ${rs.rejected} из ${rs.total} (${pct(rs.share)})${rs.unrated ? ` · не оценено оценщиком (не отказ): ${rs.unrated}` : ""}${why ? ` · причины (у главы может быть несколько): ${why}` : ""}`);
   }
   if (o.afterBaseline?.length) {
     const rej = o.afterBaseline.reduce((n, x) => n + x.rejected, 0);
@@ -712,7 +727,7 @@ export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRun
   L.push(`## Ворота включения флага (§4)${mainLabel ? ` — сборка: ${mainLabel}` : ""}`, "");
   for (const x of g) L.push(`- ${x.ok ? "🟢" : "🔴"} ${x.name}: ${x.detail}`);
   const rs = rejectedShare(s.runs);
-  if (rs.total) L.push(`- Доля отклонённых глав (числом): ${rs.rejected} из ${rs.total} — ${pct(rs.share)}`);
+  if (rs.total) L.push(`- Доля отклонённых глав (числом): ${rs.rejected} из ${rs.total} — ${pct(rs.share)}${rs.unrated ? ` · не оценено оценщиком (не отказ): ${rs.unrated}` : ""}`);
   L.push("");
   L.push(...renderLevelBlock(s.runs));
   L.push(...renderModelsBlock(s, o));
@@ -751,7 +766,7 @@ export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRun
     L.push(`Собранных текстов: ${all.length}. Мин. ${pct(sorted[0]!.assembledVoice)}, медиана ${pct(sorted[Math.floor(sorted.length / 2)]!.assembledVoice)}, макс. ${pct(sorted.at(-1)!.assembledVoice)}.`);
     for (const t of [0.6, 0.7, 0.75, 0.8, 0.85, 0.9]) L.push(`- порог ${pct(t)}: проходят ${all.filter((c) => c.assembledVoice! >= t).length} из ${all.length}`);
     L.push("", "| Личность · глава | Голос | Длина | Связность собранного | Итог | Почему отклонена |", "| --- | --- | --- | --- | --- | --- |");
-    for (const c of sorted) L.push(`| ${c.p} · ${c.title} | ${pct(c.assembledVoice)} | ${f2(c.assembledLength)} | ${f2(c.assembledCoherence)} | ${c.status === "assembled" ? "собрана" : "отклонена"} | ${c.reasons.join("; ").replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 300)} |`);
+    for (const c of sorted) L.push(`| ${c.p} · ${c.title} | ${pct(c.assembledVoice)} | ${f2(c.assembledLength)} | ${f2(c.assembledCoherence)} | ${c.status === "assembled" ? "собрана" : c.unrated ? "не оценена" : "отклонена"} | ${c.reasons.join("; ").replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 300)} |`);
     L.push("");
   }
 
@@ -764,7 +779,7 @@ export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRun
       const b = r.chapters.find((x) => x.block === c.block);
       const k = c.coherence;
       L.push(
-        `| ${c.title} | ${c.stories} | ${c.status === "assembled" ? "собрана" : "отклонена"} | ${c.attempts} | ${f2(b?.coherence?.avg)} → ${f2(k?.avg)} | ${k ? `${k.seams} · ${k.flow} · ${k.order} · ${k.consistency} · ${k.repeats}` : "—"} | ` +
+        `| ${c.title} | ${c.stories} | ${c.status === "assembled" ? "собрана" : c.unrated ? "не оценена" : "отклонена"} | ${c.attempts} | ${f2(b?.coherence?.avg)} → ${f2(k?.avg)} | ${k ? `${k.seams} · ${k.flow} · ${k.order} · ${k.consistency} · ${k.repeats}` : "—"} | ` +
           `${c.names.flagged}/${c.names.paragraphs} (макс. ${c.names.maxNew}) | ${pct(c.voice?.share)} | ${c.ladders} · ${c.captions} | ${c.gaps.join("; ") || "—"} | ${(k?.comment ?? "").replace(/\|/g, "/").replace(/\n/g, " ")} |`,
       );
     }
