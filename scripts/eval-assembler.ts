@@ -159,7 +159,8 @@ async function main() {
     const vStore = new EvalStore({ routesFile, cacheFile: sideCache(`assemble-${key}`), ...(entry ? { routes: { assemble: [entry] } } : {}) });
     // #524: сборка моделью OpenAI — свой потолок в памяти прогона (как у оценщика), иначе упрётся в дневной бюджет маршрутов
     if (entry?.provider === "openai") vStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
-    const vInst = instrument(createRouter({ store: vStore }), pace);
+    // AI_MODE=gemini в eval отбрасывает не-gemini модели → сборщику OpenAI нужен свой режим (как у оценщика)
+    const vInst = instrument(createRouter(entry?.provider === "openai" ? { store: vStore, mode: () => "openai" } : { store: vStore }), pace);
     if (real) console.log(`Сборка «${def.label}»: ${entry!.model}${judgeModel === entry!.model ? " ⚠️ та же модель, что у оценщика" : ""}`);
     return { key, label: def.label, store: vStore, inst: vInst };
   });
