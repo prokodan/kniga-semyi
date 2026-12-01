@@ -83,8 +83,9 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const sections = groupBySection(chapters);
   const chapterLangs = effectiveBookLangs(family, langKk);
   const gender = narratorGender({ storyteller: storyteller?.gender ?? null, name: storyteller?.name });
-  // #532 (флаг little_story): подарок «История для самых маленьких» — открывается, когда книга записана целиком
-  const gift = storyteller && flag("little_story", { familyId: family.id, labs: family.labs }) ? await loadBookCompletion(family, storyteller.id, view.stories).catch(() => null) : null;
+  // #532 (флаг little_story): подарок «История для самых маленьких» — открывается, когда книга записана целиком.
+  // Рассказы читает сам: view.stories без ответов-отказов (skipped), а осознанный пропуск темы закрывает её.
+  const gift = storyteller && flag("little_story", { familyId: family.id, labs: family.labs }) ? await loadBookCompletion(family, storyteller.id).catch(() => null) : null;
   let n = 0; // сквозной номер главы — как в книге
   const years = storyteller?.birth_year ? `${storyteller.birth_year}${storyteller.death_year ? `–${storyteller.death_year}` : ""} г. р.` : null;
 
