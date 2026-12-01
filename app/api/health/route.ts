@@ -85,6 +85,7 @@ export async function GET(req: Request) {
         openai_key: Boolean(env.openaiApiKey()),
         listen_secret: Boolean(env.listenSecret()),
         cron_secret: Boolean(env.cronSecret()),
+        team_invite_secret: Boolean(env.teamInviteSecret()), // приглашение команды /start?invite= (01.12)
       },
       cron_kick: cronKick,
       commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",

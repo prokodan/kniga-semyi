@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { StartForm } from "./StartForm";
+import { StartFormV2 } from "./StartFormV2";
 
 export const metadata: Metadata = { title: "Создать книгу · Книга семьи" };
 
@@ -13,6 +16,9 @@ export const metadata: Metadata = { title: "Создать книгу · Кни�
 // #416: и ?birthPlace=, ?gender= (если известны). #415 (флаг storyteller_gender): «Укажите пол рассказчика».
 // #341: и пакеты / языки этой семьи: ?pack=<слой> (можно несколько), ?spoken=ru,koryo, ?langs=ru,ko — отмечено заранее
 // (только варианты анкеты; чужое значение — как без него). Одна ссылка АКНЦ `?pack=koryo` — как было.
+// Решение Данила 01.12: новая раскладка (три пронумерованных блока, `StartFormV2`) — флаг start_v2 или приглашение
+// команды `?invite=<TEAM_INVITE_SECRET>` (сверка на сервере; в форму — только билет, не секрет; неверный — обычная форма).
+// Шапка «우리 이야기» — только при входе от АКНЦ (?pack=koryo), на общей ссылке — нет (это текст, без флага).
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   const one = (k: string) => {
@@ -30,12 +36,17 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     gender: g === "f" || g === "m" ? g : undefined,
   } as const;
   const second = Boolean(one("from"));
-  const packsOn = flag("culture_packs");
+  const secret = env.teamInviteSecret();
+  const invited = isTeamInvite(one("invite"), secret);
+  const on = (name: InviteFormFlag) => invited || flag(name);
+  const v2 = invited || flag("start_v2");
+  const packsOn = on("culture_packs");
   const packParams = [q.pack].flat().filter((v): v is string => typeof v === "string");
   const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim())))];
   const initialSpoken = one("spoken") ?? null;
   const initialBook = one("langs") ?? null;
-  const ko = !packsOn || initialPacks.includes("koryo");
+  const ko = initialPacks.includes("koryo");
+  const choices = packsOn ? { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook } : null;
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -44,13 +55,14 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         <p className="text-ink-soft">
           Пара строк о том, чьи рассказы будем записывать. Регистрация не нужна — в конце вы получите ссылку для всей семьи.
         </p>
+        {invited && <p className="text-sm text-muted">По приглашению команды: в книге будут новые возможности.</p>}
         {second && <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
       </header>
-      <StartForm
-        prefill={prefill}
-        genderOn={flag("storyteller_gender")}
-        choices={packsOn ? { kkOn: flag("lang_kk"), spokenKkOn: flag("spoken_kk"), langChangeOn: flag("lang_change"), initialPacks, initialSpoken, initialBook } : null}
-      />
+      {v2 ? (
+        <StartFormV2 prefill={prefill} genderOn={on("storyteller_gender")} choices={choices} invite={invited && secret ? inviteTicket(secret) : undefined} />
+      ) : (
+        <StartForm prefill={prefill} genderOn={flag("storyteller_gender")} choices={choices} />
+      )}
     </main>
   );
 }

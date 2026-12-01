@@ -97,3 +97,36 @@ export function parseStartChoices(
     book_langs: [...BOOK_LANG_CHOICES.find((c) => c.id === book.id)!.langs],
   };
 }
+
+// ── Новый /start (флаг start_v2 или приглашение команды, решение Данила 01.12) ─────────────────────────────────────
+// Блок «2. Языки и традиции»: «Кто ваша семья», язык рассказа и языки книги — одним блоком, без лишних вариантов
+// (только уместные выбранной семье), со строкой-итогом «Рассказ: … · Книга: …».
+
+/** Второй язык книги уместен, когда выбран его пакет: корейский — корё-сарам, казахский — казахская. */
+const BOOK_LANG_PACK: Record<string, string> = { ko: "koryo", kk: "kz" };
+
+/**
+ * Языки книги для выбранных пакетов: «Только русский» всегда, пара с языком — только при её пакете.
+ * `keep` — выбор, пришедший с древа (?langs=), остаётся вариантом, даже если пакет не отмечен.
+ */
+export function bookChoicesFor(packs: readonly string[], kkOn: boolean, keep?: string | null): Choice[] {
+  return bookChoices(kkOn).filter((c) => {
+    if (c.id === keep) return true;
+    const langs = c.id.split(",").filter((l) => l !== "ru");
+    return langs.every((l) => packs.includes(BOOK_LANG_PACK[l] ?? ""));
+  });
+}
+
+const SPOKEN_SHORT: Record<string, string> = {
+  "ru,koryo": "по-русски, иногда на корё мар",
+  ru: "по-русски",
+  "ru,kk": "по-русски, с казахскими словами",
+  kk: "по-казахски",
+};
+
+const BOOK_SHORT: Record<string, string> = { "ru,ko": "русский и корейский", "ru,kk": "русский и казахский", ru: "только русский" };
+
+/** Строка-итог блока «Языки и традиции»: «Рассказ: по-русски · Книга: русский и казахский». */
+export function startSummary(spoken: string, book: string): string {
+  return `Рассказ: ${SPOKEN_SHORT[spoken] ?? spoken} · Книга: ${BOOK_SHORT[book] ?? book}`;
+}

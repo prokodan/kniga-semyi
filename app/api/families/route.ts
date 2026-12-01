@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { getFamilyStore } from "@/lib/db/access";
+import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { inviteLabs, isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
 import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choices";
 import { errorResponse, ok } from "../_family/http";
 
@@ -48,6 +50,8 @@ const Fields = z.object({
 // #233 (флаг culture_packs): packs (несколько: koryo | kz | ua | general), spoken (ru,koryo | ru | ru,kk | kk),
 // book (ru,ko | ru,kk | ru) → families.culture_packs / book_langs, storytellers.spoken_langs. Флаг выключен — поля
 // не читаются, семья получает умолчания базы (как сейчас).
+// Приглашение команды (решение Данила 01.12): invite — билет из формы /start?invite= (HMAC от TEAM_INVITE_SECRET).
+// Верный → анкета читается как с флагами v2, семье пишутся labs = TEAM_INVITE_LABS. Неверный / нет — как без него.
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>" }.
 export async function POST(req: Request) {
   try {
@@ -67,12 +71,16 @@ export async function POST(req: Request) {
       storytellerGender: get("storytellerGender"),
     });
 
+    // приглашение команды: флаги формы v2 включены этой семье, даже если окружение их выключает (прод)
+    const invited = isInviteTicket(get("invite"), env.teamInviteSecret());
+    const on = (name: InviteFormFlag) => invited || flag(name);
+
     let langs: ReturnType<typeof parseStartChoices> | undefined;
     const packs = form.getAll("packs").filter((v): v is string => typeof v === "string");
     // анкеты нет (старая форма, скрипты, e2e без выбора) — умолчания базы, как сейчас
-    if (flag("culture_packs") && (packs.length > 0 || form.has("spoken") || form.has("book"))) {
+    if (on("culture_packs") && (packs.length > 0 || form.has("spoken") || form.has("book"))) {
       try {
-        langs = parseStartChoices({ packs, spoken: get("spoken"), book: get("book") }, flag("lang_kk"), flag("spoken_kk"));
+        langs = parseStartChoices({ packs, spoken: get("spoken"), book: get("book") }, on("lang_kk"), on("spoken_kk"));
       } catch (e) {
         if (e instanceof StartChoiceError) return ok({ error: "bad_request", message: e.message }, 400);
         throw e;
@@ -97,10 +105,11 @@ export async function POST(req: Request) {
         birth_year: f.birthYear,
         birth_place: f.birthPlace,
         // #415: пишем колонку только с флагом и выбранным полом (без флага — запрос как раньше, колонка не нужна)
-        ...(flag("storyteller_gender") && f.storytellerGender ? { gender: f.storytellerGender } : {}),
+        ...(on("storyteller_gender") && f.storytellerGender ? { gender: f.storytellerGender } : {}),
       },
       photo,
       ...(langs ? { langs } : {}),
+      ...(invited ? { labs: inviteLabs(true) } : {}),
     });
     return ok({ familyId: family.id, storytellerId: storyteller.id, token: family.access_token, url: `/f/${family.access_token}` }, 201);
   } catch (e) {

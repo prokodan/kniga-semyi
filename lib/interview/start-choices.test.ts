@@ -1,6 +1,6 @@
 // #233: стартовая анкета — варианты и разбор ответа формы.
 import { describe, expect, it } from "vitest";
-import { bookChoices, defaultsFor, packChoices, parseStartChoices, spokenChoices, StartChoiceError } from "./start-choices";
+import { bookChoices, bookChoicesFor, defaultsFor, packChoices, parseStartChoices, spokenChoices, StartChoiceError, startSummary } from "./start-choices";
 
 describe("анкета /start (#233)", () => {
   it("варианты «Кто ваша семья?» — все слои реестра по порядку", () => {
@@ -56,5 +56,36 @@ describe("анкета /start (#233)", () => {
     expect(() => parseStartChoices({ packs: ["xx"] }, true)).toThrow(StartChoiceError);
     expect(() => parseStartChoices({ packs: ["kz"], spoken: "en" }, true)).toThrow(/языке/);
     expect(() => parseStartChoices({ packs: ["kz"], spoken: "ru", book: "ru,kk" }, false)).toThrow(/языках/);
+  });
+});
+
+describe("новый /start: блок «Языки и традиции» (флаг start_v2)", () => {
+  it("языки книги — только уместные выбранной семье", () => {
+    expect(bookChoicesFor(["general"], true).map((c) => c.id)).toEqual(["ru"]);
+    expect(bookChoicesFor(["general", "koryo"], true).map((c) => c.id)).toEqual(["ru,ko", "ru"]);
+    expect(bookChoicesFor(["general", "kz"], true).map((c) => c.id)).toEqual(["ru,kk", "ru"]);
+    expect(bookChoicesFor(["general", "kz"], false).map((c) => c.id)).toEqual(["ru"]);
+    expect(bookChoicesFor(["general", "koryo", "kz"], true).map((c) => c.id)).toEqual(["ru,ko", "ru,kk", "ru"]);
+    expect(bookChoicesFor(["general", "ua"], true).map((c) => c.id)).toEqual(["ru"]);
+  });
+
+  it("выбор с древа (?langs=) остаётся вариантом", () => {
+    expect(bookChoicesFor(["general"], true, "ru,ko").map((c) => c.id)).toEqual(["ru,ko", "ru"]);
+  });
+
+  it("умолчание каждой семьи — среди уместных вариантов", () => {
+    for (const packs of [["general"], ["general", "koryo"], ["general", "kz"], ["general", "ua"], ["general", "koryo", "kz"]]) {
+      for (const kk of [true, false]) {
+        const d = defaultsFor(packs, kk);
+        expect(bookChoicesFor(packs, kk).map((c) => c.id)).toContain(d.book);
+        expect(spokenChoices(packs).map((c) => c.id)).toContain(d.spoken);
+      }
+    }
+  });
+
+  it("строка-итог", () => {
+    expect(startSummary("ru,koryo", "ru,ko")).toBe("Рассказ: по-русски, иногда на корё мар · Книга: русский и корейский");
+    expect(startSummary("ru", "ru")).toBe("Рассказ: по-русски · Книга: только русский");
+    expect(startSummary("ru,kk", "ru,kk")).toBe("Рассказ: по-русски, с казахскими словами · Книга: русский и казахский");
   });
 });
