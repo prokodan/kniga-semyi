@@ -319,7 +319,9 @@ jobs:
       BEFORE_ONLY: ""
       PRINT: "saule:roots,saule:hardship,saule:work"
       # #498: модели сборки через запятую (flash | flash-lite); первая — основная
-      ASSEMBLE: "flash,flash-lite"
+      # #524 (решение Данила 01.12, вечер): в продукте сборка — Flash-Lite первым → в ворота идёт он; сравнение моделей
+      # закрыто (Flash +0,08 в #511, GPT-5.4 −0,09 в #524 — внутри шума), второй сборщик не гоняем — eval вдвое дешевле.
+      ASSEMBLE: "flash-lite"
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
