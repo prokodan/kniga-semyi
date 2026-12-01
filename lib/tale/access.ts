@@ -1,0 +1,142 @@
+import "server-only";
+// Доступ к сказке и одна перегенерация (#532, флаги little_story / tales_v2; решения Данила 01.12).
+//   • «История для самых маленьких» (little) — ПОДАРОК: открывается, когда книга записана целиком (lib/book/complete.ts),
+//     или если доп «Сказка для внуков» оплачен вместе с книгой (старое предложение — не отнимаем);
+//   • «Сказка 2.0» (tale2) — отдельная демо-покупка (lib/payments → demo_orders product = "tale2").
+// Строка tale_access на семью и продукт: источник доступа и rewrites_left — сколько раз ещё можно «Написать заново».
+// Счётчик меняется сравнением-с-обменом (update … where rewrites_left = n): два нажатия разом не дадут две перегенерации.
+// Без Supabase — память процесса (локально и в тестах).
+import { DEMO_FAMILY_IDS } from "@/fixtures/demo/family";
+import { getDbOrNull } from "@/lib/db";
+import { checkoutTale2Demo, type SaveTaleOrder } from "@/lib/payments";
+import type { TaleAccess } from "@/lib/types";
+import type { TaleKind } from "./types";
+
+/** Сколько раз можно «Написать заново» после первой сказки (решение Данила 01.12, #532 п. 5) */
+export const TALE_REWRITES = 1;
+
+type Row = TaleAccess;
+const g = globalThis as { __taleAccess?: Map<string, Row>; __taleOrders?: { family_id: string; product: string; extras: string[]; amount_kzt: number }[] };
+const mem = () => (g.__taleAccess ??= new Map());
+const key = (familyId: string, kind: TaleKind) => `${familyId}:${kind}`;
+
+/** Демо-семьи сцены (I12): сказку на питче можно переписывать сколько угодно — сброс демо всё равно вернёт её. */
+export const isStageFamily = (familyId: string) => (DEMO_FAMILY_IDS as readonly string[]).includes(familyId);
+
+export async function getTaleAccess(familyId: string, kind: TaleKind): Promise<Row | null> {
+  const db = getDbOrNull();
+  if (!db) return structuredClone(mem().get(key(familyId, kind)) ?? null);
+  const { data, error } = await db.from("tale_access").select("*").eq("family_id", familyId).eq("kind", kind).maybeSingle();
+  if (error) throw new Error(`доступ к сказке: ${error.message}`);
+  return (data as Row | null) ?? null;
+}
+
+/** Открыть доступ (повтор — без изменений: уже открытый доступ и его счётчик не трогаем). */
+export async function grantTaleAccess(familyId: string, kind: TaleKind, source: Row["source"], orderId: string | null = null): Promise<Row> {
+  const db = getDbOrNull();
+  if (!db) {
+    const k = key(familyId, kind);
+    const now = new Date().toISOString();
+    if (!mem().has(k)) {
+      mem().set(k, { id: crypto.randomUUID(), family_id: familyId, kind, source, order_id: orderId, rewrites_left: TALE_REWRITES, created_at: now, updated_at: now });
+    }
+    return structuredClone(mem().get(k)!);
+  }
+  const { error } = await db
+    .from("tale_access")
+    .upsert({ family_id: familyId, kind, source, order_id: orderId, rewrites_left: TALE_REWRITES }, { onConflict: "family_id,kind", ignoreDuplicates: true });
+  if (error) throw new Error(`доступ к сказке: ${error.message}`);
+  const row = await getTaleAccess(familyId, kind);
+  if (!row) throw new Error("доступ к сказке: строка не записалась");
+  return row;
+}
+
+/**
+ * Списать одну перегенерацию. false — не осталось (или параллельное нажатие уже списало последнюю).
+ * Демо-семьи сцены не списывают.
+ */
+export async function spendTaleRewrite(familyId: string, kind: TaleKind): Promise<boolean> {
+  if (isStageFamily(familyId)) return true;
+  const db = getDbOrNull();
+  if (!db) {
+    const row = mem().get(key(familyId, kind));
+    if (!row || row.rewrites_left <= 0) return false;
+    row.rewrites_left -= 1;
+    return true;
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = await getTaleAccess(familyId, kind);
+    if (!row || row.rewrites_left <= 0) return false;
+    const { data, error } = await db
+      .from("tale_access")
+      .update({ rewrites_left: row.rewrites_left - 1 })
+      .eq("id", row.id)
+      .eq("rewrites_left", row.rewrites_left)
+      .select("id");
+    if (error) throw new Error(`перегенерация сказки: ${error.message}`);
+    if ((data ?? []).length === 1) return true;
+  }
+  return false;
+}
+
+/** Вернуть перегенерацию: «Написать заново» не получилось (модели заняты) — попытка не сгорает, прежняя сказка на месте. */
+export async function refundTaleRewrite(familyId: string, kind: TaleKind): Promise<void> {
+  if (isStageFamily(familyId)) return;
+  const db = getDbOrNull();
+  if (!db) {
+    const row = mem().get(key(familyId, kind));
+    if (row) row.rewrites_left = Math.min(TALE_REWRITES, row.rewrites_left + 1);
+    return;
+  }
+  const row = await getTaleAccess(familyId, kind);
+  if (!row || row.rewrites_left >= TALE_REWRITES) return;
+  const { error } = await db.from("tale_access").update({ rewrites_left: row.rewrites_left + 1 }).eq("id", row.id).eq("rewrites_left", row.rewrites_left);
+  if (error) console.error(`[tale] вернуть перегенерацию ${familyId}:`, error.message);
+}
+
+/** Демо-заказ «Сказки 2.0» → demo_orders (product = "tale2"); без Supabase — память. */
+const saveTaleOrder: SaveTaleOrder = async (row) => {
+  const db = getDbOrNull();
+  if (!db) {
+    (g.__taleOrders ??= []).push(row);
+    return crypto.randomUUID();
+  }
+  const { data, error } = await db.from("demo_orders").insert(row).select("id").single();
+  if (error) throw new Error(`demo_orders insert: ${error.message}`);
+  return (data as { id: string }).id;
+};
+
+/**
+ * Купить «Сказку 2.0» (демо): заказ + доступ. Уже куплена — тот же доступ без второго заказа. Двойной тап — второй вызов
+ * получает тот же промис (в одном процессе); на разных серверах повтор упрётся в unique (family_id, kind) доступа.
+ */
+export function buyTale2(familyId: string): Promise<Row> {
+  const prev = buying.get(familyId);
+  if (prev) return prev;
+  const run = (async () => {
+    const have = await getTaleAccess(familyId, "tale2");
+    if (have) return have;
+    const pay = await checkoutTale2Demo(saveTaleOrder, { familyId });
+    return grantTaleAccess(familyId, "tale2", "purchase", pay.orderId);
+  })();
+  buying.set(familyId, run);
+  run.then(
+    () => buying.delete(familyId),
+    () => buying.delete(familyId),
+  );
+  return run;
+}
+const buying = new Map<string, Promise<Row>>();
+
+/** Доп «Сказка для внуков» оплачен вместе с книгой (demo_orders.extras содержит "tale") — старое предложение. */
+export async function taleExtraPaid(familyId: string): Promise<boolean> {
+  const db = getDbOrNull();
+  if (!db) {
+    const { getDemoOrderStore } = await import("@/app/api/checkout/orders");
+    const o = await getDemoOrderStore().latestPaid(familyId);
+    return Boolean(o?.extras.includes("tale"));
+  }
+  const { data, error } = await db.from("demo_orders").select("extras").eq("family_id", familyId).eq("status", "paid_demo").in("product", ["digital", "print"]).limit(20);
+  if (error) return false;
+  return ((data ?? []) as { extras: unknown }[]).some((o) => Array.isArray(o.extras) && o.extras.includes("tale"));
+}

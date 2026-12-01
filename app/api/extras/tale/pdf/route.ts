@@ -14,7 +14,18 @@ const Query = z.object({
   download: z.enum(["0", "1"]).default("0"),
 });
 
-const STATUS: Record<TaleError["code"], number> = { not_enough: 409, busy: 409, not_ready: 409, bad_page: 400, unavailable: 503, bad_lang: 404, off: 404 };
+const STATUS: Record<TaleError["code"], number> = {
+  not_enough: 409,
+  busy: 409,
+  not_ready: 409,
+  bad_page: 400,
+  unavailable: 503,
+  bad_lang: 404,
+  off: 404,
+  locked: 403,
+  no_rewrites: 409,
+  no_redraw: 409,
+};
 const FILE: Record<string, string> = { ru: "skazka", ko: "donghwa", kk: "ertegi" };
 
 // GET /api/extras/tale/pdf?token=…&kind=little|tale2&lang=ru|ko|kk&size=A5|A4[&download=1] — PDF сказки на языке книги

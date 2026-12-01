@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { DEMO_FAMILY, DEMO_KIOSK_STORY, DEMO_STORY_SEEDS, DEMO_TALE, followupStoryId } from "@/fixtures/demo/family";
 import { isStageMode, preparedResult, withStageFallback, type StageLookup } from "./stage";
+import { latinPrompt } from "@/lib/tale/clean";
 
 const ON = { STAGE_MODE: "1" };
 const noDb: StageLookup = async () => null;
@@ -80,6 +81,22 @@ describe("режим сцены (I12)", () => {
     const img = await preparedResult("illustrate", null, { prompt: DEMO_TALE.pages[1]!.illustrationPrompt, style: "x" }, noDb);
     expect(img?.mimeType).toBe("image/svg+xml");
     expect(Buffer.from(img!.imageBase64, "base64").toString()).toContain("<svg");
+  });
+
+  it("#521: сказки с флагами — явный вход («Чер Су» + внуки) и «Сказка 2.0»; картинка-портрет по сцене после карточки", async () => {
+    const stories = [{ title: roots.edit.title, text_ru: "…" }];
+    const explicit = { storytellerName: "Чер Су", grandchildren: ["Алина"], gender: "m", finale: true, appearance: "x", stories };
+    expect((await preparedResult("tale", null, explicit, noDb))?.title).toBe(DEMO_TALE.title);
+    expect(await preparedResult("tale", null, { ...explicit, storytellerName: "Су Ми" }, noDb)).toBeNull();
+    const t2 = await preparedResult("tale_v2", null, { ...explicit, pages: 10 }, noDb);
+    expect(t2?.pages).toHaveLength(10);
+    expect(await preparedResult("tale_v2", null, { ...explicit, pages: 10, storytellerName: "Пак" }, noDb)).toBeNull();
+    const scene = latinPrompt(t2!.pages[2]!.illustrationPrompt, t2!.heroes);
+    const portrait = await preparedResult("illustrate", null, { prompt: `Characters — …\n\nScene: ${scene}`, style: "x", size: "portrait" }, noDb);
+    expect(Buffer.from(portrait!.imageBase64, "base64").toString()).toContain('viewBox="0 0 1024 1536"');
+    const little = await preparedResult("illustrate", null, { prompt: `card\n\nScene: ${latinPrompt(DEMO_TALE.pages[0]!.illustrationPrompt)}`, style: "x", size: "portrait" }, noDb);
+    expect(little?.mimeType).toBe("image/svg+xml");
+    expect(await preparedResult("illustrate", null, { prompt: "card\n\nScene: a cat", style: "x", size: "portrait" }, noDb)).toBeNull();
   });
 });
 

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { getFamilyByToken } from "@/lib/db/access";
+import { flag } from "@/lib/flags";
+import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { EXTRA_OPTIONS, formatKzt, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 
@@ -9,6 +11,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · допы", robots: { index: false, follow: false } };
 
 const TALE = EXTRA_OPTIONS.find((e) => e.id === "tale");
+const card = "flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card";
+const cta = "button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark";
 
 // /extras/<token> — после демо-оплаты: «оплачено (демо)», сказка для внуков (I8) и «скоро»-карточки.
 export default async function ExtrasPage({ params }: { params: Promise<{ token: string }> }) {
@@ -19,6 +23,10 @@ export default async function ExtrasPage({ params }: { params: Promise<{ token: 
   const order = await getDemoOrderStore().latestPaid(view.family.id);
   const plan = order ? planOfOrder(order) : undefined;
   const withTale = order?.extras.includes("tale") ?? false;
+  // #532: две сказки — две страницы (флаги little_story / tales_v2); без флагов — карточка сказки 1.0 как была
+  const ctx = { familyId: view.family.id, labs: view.family.labs };
+  const little = flag("little_story", ctx);
+  const tale2 = flag("tales_v2", ctx);
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
@@ -49,30 +57,55 @@ export default async function ExtrasPage({ params }: { params: Promise<{ token: 
       <section className="flex flex-col gap-3">
         <h2 className="font-serif text-2xl">Допы</h2>
 
-        <article className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card">
-          <div className="flex flex-col gap-1">
+        {little ? (
+          <article className={card}>
             <div className="flex items-baseline justify-between gap-3">
-              <p className="font-serif text-2xl">Сказка для внуков</p>
-              {TALE && (
-                <span className="whitespace-nowrap text-jade">{withTale ? "оплачено (демо)" : formatKzt(TALE.priceKzt)}</span>
-              )}
+              <p className="font-serif text-2xl">История для самых маленьких</p>
+              <span className="whitespace-nowrap text-jade">подарок</span>
             </div>
-            <p className="text-muted" lang="ko">
-              손주를 위한 동화
-            </p>
-          </div>
-          <p className="text-ink-soft">Добрая сказка по настоящим рассказам — с иллюстрациями в одном стиле.</p>
-          {order ? (
-            <Link
-              href={`/extras/${token}/tale`}
-              className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark"
-            >
-              {withTale ? "Открыть сказку" : "Создать сказку"}
+            <p className="text-ink-soft">Наш подарок, когда книга записана целиком: настоящая история простыми словами, 4 страницы с картинками.</p>
+            <Link href={`/extras/${token}/little-story`} className={cta}>
+              Открыть подарок
             </Link>
-          ) : (
-            <p className="text-sm text-muted">Откроется после оплаты (демо).</p>
-          )}
-        </article>
+          </article>
+        ) : null}
+        {tale2 ? (
+          <article className={card}>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="font-serif text-2xl">Сказка 2.0</p>
+              <span className="whitespace-nowrap text-jade">{formatKzt(TALE2_EXTRA_KZT)}</span>
+            </div>
+            <p className="text-ink-soft">Сказка с героями-зверятами и моралью, в которой угадывается путь рассказчика: 10 страниц, обложка.</p>
+            <Link href={`/extras/${token}/tale2`} className={cta}>
+              Подробнее о сказке
+            </Link>
+          </article>
+        ) : null}
+
+        {little ? null : (
+          <article className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-serif text-2xl">Сказка для внуков</p>
+                {TALE && <span className="whitespace-nowrap text-jade">{withTale ? "оплачено (демо)" : formatKzt(TALE.priceKzt)}</span>}
+              </div>
+              <p className="text-muted" lang="ko">
+                손주를 위한 동화
+              </p>
+            </div>
+            <p className="text-ink-soft">Добрая сказка по настоящим рассказам — с иллюстрациями в одном стиле.</p>
+            {order ? (
+              <Link
+                href={`/extras/${token}/tale`}
+                className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark"
+              >
+                {withTale ? "Открыть сказку" : "Создать сказку"}
+              </Link>
+            ) : (
+              <p className="text-sm text-muted">Откроется после оплаты (демо).</p>
+            )}
+          </article>
+        )}
 
         {SOON_EXTRAS.map((s) => (
           <article key={s.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper p-5">

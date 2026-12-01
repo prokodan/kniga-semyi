@@ -3,10 +3,13 @@
 // Два продукта (TALES §3): kind little — «История семьи для самых маленьких» (без флага — сказка 1.0, как была),
 // kind tale2 — «Сказка 2.0»: порог открытия («Сказка откроется, когда…» и прогресс), 10 страниц, своя обложка, мораль.
 // С флагом продукта (#475): картинка — портрет на всю страницу, текст — на бумажной плашке внизу, сказочный шрифт языка.
+// #532: у каждого продукта своя страница; «История» — подарок (до книги целиком — сколько осталось), «Сказка 2.0» — покупка
+// (после порога; пока книга не записана целиком — совет подождать) и только потом сказка; одна перегенерация со счётчиком.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatKzt } from "@/lib/payments/plans";
 import { TALE_COVER_PAGE, TALE_MIN_STORIES, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
-import { dedication, TaleFontFaces, taleFontFamily, TaleFor, TaleLangs, TaleLocked } from "./TaleBase";
+import { dedication, GiftLocked, TaleFontFaces, taleFontFamily, TaleFor, TaleLangs, TaleLocked, Tale2Advice, TaleRewrite } from "./TaleBase";
 
 type Props = { token: string; initial: TaleView };
 
@@ -185,6 +188,21 @@ export function TaleBook({ token, initial }: Props) {
     }
   }
 
+  /** #532: «Сказка 2.0» — демо-покупка, затем сразу пишем сказку (до покупки сервер ИИ не зовёт) */
+  async function buyAndWrite() {
+    setBusy(true);
+    setError(null);
+    try {
+      const view = await call<TaleView>(token, { action: "buy", kind });
+      setTale(view);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Оформить не получилось");
+      setBusy(false);
+      return;
+    }
+    await write(false);
+  }
+
   function go(i: number) {
     const el = scroller.current;
     if (!el) return;
@@ -200,13 +218,17 @@ export function TaleBook({ token, initial }: Props) {
   const drawn = tale.illustrated + (tale.cover?.image ? 1 : 0);
   /** Сказочный шрифт языка — только с флагом продукта (у сказки 1.0 шрифт страницы прежний) */
   const fairy = base?.fonts[0] ? { fontFamily: taleFontFamily(base.fonts[0], lang) } : undefined;
+  /** #532: доступ к продукту (только с флагом): подарок не открыт / сказка не куплена */
+  const access = tale.access;
+  const giftLocked = !tale2 && access && !access.open ? access : null;
+  const toBuy = tale2 && access && !access.open ? access : null;
 
   // ---------- ещё нет сказки / пишется / не вышло ----------
   if (tale.status !== "ready") {
     const writing = tale.status === "writing";
     return (
       <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card">
-        {tale2 ? (
+        {access ? null : tale2 ? (
           <p className="text-ink-soft">
             Настоящая сказка для детей 5–10 лет: свои герои и свой мир, а в сюжете угадывается жизненный путь рассказчика
             {tale.storytellerName ? ` — ${tale.storytellerName}` : ""}. 10 страниц с картинками на всю страницу, обложка и мораль.
@@ -226,7 +248,18 @@ export function TaleBook({ token, initial }: Props) {
             </div>
           </div>
         ) : locked ? (
-          <TaleLocked token={token} threshold={locked} />
+          <TaleLocked token={token} threshold={locked} complete={access?.book.complete ?? false} />
+        ) : giftLocked ? (
+          <GiftLocked token={token} book={giftLocked.book} />
+        ) : toBuy ? (
+          <>
+            {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} /> : null}
+            {base ? <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={busy} /> : null}
+            <button type="button" onClick={() => void buyAndWrite()} disabled={busy} className={primary}>
+              {busy ? "Оформляем…" : `Оформить и написать сказку · ${formatKzt(toBuy.priceKzt ?? 0)}`}
+            </button>
+            <p className="text-sm text-muted">Демо-оплата: деньги не списываются. Сказка пишется только после оформления — около минуты, потом картинки.</p>
+          </>
         ) : notEnough ? (
           <>
             <p className="text-elder">
@@ -268,11 +301,16 @@ export function TaleBook({ token, initial }: Props) {
   const checked = base?.grandchildren.filter((g) => g.checked) ?? [];
   /** Обложка: своя картинка («Сказка 2.0») или картинка первой страницы («для самых маленьких») */
   const coverImage = portrait ? (tale.cover ? tale.cover.image : (tale.pages[0]?.image ?? null)) : null;
-  const redraw = (i: number, p: TalePageView) => (
-    <button type="button" onClick={() => void draw(i, true)} disabled={drawing.has(i)} className={secondary}>
-      {drawing.has(i) ? "Рисуем…" : p.fallback ? "Нарисовать свою" : p.image ? "Перерисовать" : "Нарисовать"}
-    </button>
-  );
+  // #532: у двух новых продуктов отдельного «Перерисовать» нет — только своя картинка вместо картинки из набора
+  // (художник был занят) или картинка, которой нет; новые картинки целиком — «Написать заново»
+  const redraw = (i: number, p: TalePageView) =>
+    access && p.image && !p.fallback ? null : (
+      <button type="button" onClick={() => void draw(i, true)} disabled={drawing.has(i)} className={secondary}>
+        {drawing.has(i) ? "Рисуем…" : p.fallback ? "Нарисовать свою" : p.image ? "Перерисовать" : "Нарисовать"}
+      </button>
+    );
+  /** Перегенерации не осталось (null — без ограничения: демо-семья сцены; нет access — сказка 1.0) */
+  const final = access?.rewritesLeft === 0;
   return (
     <section className="flex flex-col gap-4">
       {base?.fonts[0] ? <TaleFontFaces set={base.fonts[0]} /> : null}
@@ -425,9 +463,11 @@ export function TaleBook({ token, initial }: Props) {
       {error ? (
         <div role="alert" className="flex flex-col gap-3 rounded-card border border-danger/40 bg-paper p-4">
           <p className="text-danger">{error}</p>
-          <button type="button" onClick={() => void write(true)} disabled={working} className={primary}>
-            Попробовать ещё раз
-          </button>
+          {final ? null : (
+            <button type="button" onClick={() => void write(true)} disabled={working} className={primary}>
+              Попробовать ещё раз
+            </button>
+          )}
         </div>
       ) : null}
       {base ? (
@@ -438,15 +478,21 @@ export function TaleBook({ token, initial }: Props) {
               {langError}
             </p>
           ) : null}
-          <div className="flex flex-col gap-3 rounded-card border border-line p-4">
-            <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={working} />
-            <p className="text-sm text-muted">Поменяли внуков или финал — нажмите «Написать сказку заново».</p>
-          </div>
+          {final ? null : (
+            <div className="flex flex-col gap-3 rounded-card border border-line p-4">
+              <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={working} />
+              <p className="text-sm text-muted">Поменяли внуков или финал — это попадёт в сказку, если написать её заново.</p>
+            </div>
+          )}
         </>
       ) : null}
-      <button type="button" onClick={() => void write(true)} disabled={working} className={secondary}>
-        Написать сказку заново
-      </button>
+      {access && access.rewritesLeft !== null ? (
+        <TaleRewrite left={access.rewritesLeft} disabled={working} onRewrite={() => void write(true)} />
+      ) : (
+        <button type="button" onClick={() => void write(true)} disabled={working} className={secondary}>
+          Написать сказку заново
+        </button>
+      )}
     </section>
   );
 }

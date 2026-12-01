@@ -4,7 +4,7 @@ import { createRouter } from "@/lib/ai/router";
 import { loadPersona } from "./sim/persona";
 import { EvalStore } from "./store";
 import taleV2 from "@/fixtures/ai/tale_v2.json";
-import { checkTale2 } from "./prompt-checks";
+import { checkTale2, heroStem } from "./prompt-checks";
 import { renderTaleCost, taleCost } from "./tales";
 import { coverage, firstSections, flagKind, patronymicLeaks, proposeThreshold, renderTaleReport, repeatPairs, runTale2Volumes, runTaleVolumes, tale2FlagKind, type Tale2Run } from "./tales";
 
@@ -55,12 +55,35 @@ describe("метрики сказки", () => {
     expect(r.unanchored).toBe(4);
   });
 
+  it("#523: беглая гласная в прозвище, обращение к нескольким внукам, биография в масках, план сказки", () => {
+    const stories = [{ title: "Детство", text_ru: "Я рос в Уштобе." }];
+    expect(heroStem("Ежонок")).toBe("ежонк");
+    expect("сурку".startsWith(heroStem("Сурок"))).toBe(true);
+    const t = structuredClone(taleV2);
+    t.heroes.push({ name: "Ежонок", standsFor: "брат", look: "a tiny hedgehog" });
+    t.pages[2]!.text = "Вдруг пришёл Ежонок. Журавлёнок позвал Ежонка к реке.";
+    const fleeting = checkTale2(t, { storytellerName: "Чер Су", finale: true, stories });
+    expect(fleeting.issues.filter((i) => /нет в списке героев/.test(i.issue))).toEqual([]);
+    // двое внуков, а финал — «Знаешь, … твой дедушка»: обращение к одному
+    const two = checkTale2(taleV2, { storytellerName: "Чер Су", finale: true, grandchildren: ["Алина", "Тимур"], stories });
+    expect(two.issues.map((i) => i.issue)).toContain("финал: внуков несколько, а обращение к одному («знаешь», «твой / твоя»)");
+    expect(checkTale2(taleV2, { storytellerName: "Чер Су", finale: true, grandchildren: ["Алина"], stories }).issues.filter((i) => /несколько/.test(i.issue))).toEqual([]);
+    // три страницы — этапы жизни, плана нет
+    const bio = structuredClone(taleV2) as Omit<typeof taleV2, "plan"> & { plan?: typeof taleV2.plan };
+    bio.pages[1]!.text = "Журавлёнок пошёл в школу у реки.";
+    bio.pages[2]!.text = "Потом он работал на мельнице.";
+    bio.pages[3]!.text = "Скоро была свадьба.";
+    delete bio.plan;
+    const r = checkTale2(bio, { storytellerName: "Чер Су", finale: true, stories });
+    expect(r.issues.map((i) => tale2FlagKind(i.issue)).filter((k) => k === "plot")).toHaveLength(2);
+  });
+
   it("«Сказка 2.0»: первые N разделов по порядку жизни; предложение порога — наименьший объём, где все сказки держатся", () => {
     const st = [{ block: "legacy" }, { block: "roots" }, { block: "roots" }, { block: "youth" }, { block: "childhood" }, { block: null }];
     expect(firstSections(st, 2).map((x) => x.block)).toEqual(["roots", "roots", "childhood"]);
     const run = (sections: number, density: "thin" | "full", stories: number, over: Partial<Tale2Run> = {}): Tale2Run => ({
       persona: "p", sections, density, stories, title: "т", moral: "м", pages: Array.from({ length: 10 }, () => "стр"), words: 400, issues: [],
-      flags: { pages: 0, length: 0, scary: 0, real: 0, cast: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, other: 0 },
+      flags: { pages: 0, length: 0, scary: 0, real: 0, cast: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, plot: 0, other: 0 },
       unanchored: 1, repeats: 0, maxReuse: 2, sectionCoverage: 1, storyCoverage: 1, ...over,
     });
     const personas = [

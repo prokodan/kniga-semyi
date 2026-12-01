@@ -280,16 +280,17 @@ export interface TaleHero {
 
 /**
  * «Сказка 2.0»: карточка героев для КАЖДОЙ картинки (TALES §4.5 — один герой одинаков на всех страницах): сказочные герои —
- * из ответа сказочника (heroes[].look), люди (последняя страница, обложка) — явная внешность семьи из пакета и древа.
+ * из ответа сказочника (heroes[].look); людей нет (#523: живые люди — только через маски).
  */
 export function castCard(heroes: readonly TaleHero[], a: AppearanceInput): string {
   const cast = heroes
     .filter((h) => h.look.trim() && !/[а-яёәғқңөұүһі]/i.test(h.look))
     .slice(0, 6)
     .map((h) => h.look.trim().replace(/[.;\s]+$/, ""));
-  const elder = a.gender === "f" ? "a kind grandmother" : a.gender === "m" ? "a kind grandfather" : "a kind grandparent";
-  const kids = a.grandchildren.slice(0, 6).map((g) => (g.gender === "f" ? "girl" : g.gender === "m" ? "boy" : "child"));
-  const people = `If people appear (${elder}${kids.length ? `, grandchildren: ${kids.join(", ")}` : ", children"}): ${familyLooks(a.packs, a.storytellerName)}; simple modern clothes.`;
+  // #523 (этика, решение Данила 01.12): живые люди — только через маски. В «Сказке 2.0» людей на картинках нет совсем:
+  // бабушка / дедушка и внуки — те же сказочные герои (их внешность и одежда людей семьи в промпт больше не идут).
+  const elder = a.gender === "f" ? "the grandmother" : a.gender === "m" ? "the grandfather" : "the grandparent";
+  const people = `No people and no human faces anywhere: ${elder} and the grandchildren appear only as the fairy-tale characters above.`;
   return [
     cast.length ? `Characters — draw each of them exactly the same on every page: ${cast.join("; ")}.` : "",
     people,

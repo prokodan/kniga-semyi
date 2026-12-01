@@ -23,6 +23,7 @@ import {
   taleStorytellerName,
   withAppearance,
 } from "./base";
+import { grantTaleAccess } from "./access";
 import { getTaleView, illustratePage, translateTale, writeTale } from "./index";
 import { taleInputStories, pickTaleStories } from "./pick";
 
@@ -194,6 +195,7 @@ describe("сказка 1.0 не меняется без флагов", () => {
 describe("с флагами (локально / на превью все включены)", () => {
   it("имя без фамилии + пол, карточка внешности в каждой картинке, финал выключается, перевод — картинки общие", async () => {
     const { id } = await family(3, { name: "Ким Анна Петровна", gender: "f" });
+    await grantTaleAccess(id, "little", "gift"); // #532: подарок открыт (книга целиком — lib/book/complete.test.ts)
     const { ai } = await import("@/lib/ai");
     const spy = vi.spyOn(ai, "run");
     const view = await writeTale(id, { childName: "Алиса", finale: false });

@@ -5,6 +5,7 @@ import type { Story } from "@/lib/types";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { DEMO_STORIES } from "@/lib/book/pdf/demo";
 import taleFixture from "@/fixtures/ai/tale.json";
+import { grantTaleAccess } from "./access";
 import { createTale, getTaleView, illustratePage, TaleError, writeTale } from "./index";
 import { knownWords, neutralizeChildName } from "./address";
 import { cleanChildName, pickTaleStories, taleInputStories, type TaleStory } from "./pick";
@@ -38,6 +39,8 @@ async function family(chapters: number) {
     };
     store.stories.set(story.id, story);
   }
+  // в тестах флаги включены (как на превью): #532 — «История для самых маленьких» — подарок за книгу целиком; здесь открыт
+  await grantTaleAccess(family.id, "little", "gift");
   return family.id;
 }
 
@@ -116,11 +119,14 @@ describe("сказка в AI_MODE=mock", () => {
     // в тестах флаги включены (как на превью): #475 — стиль с композицией портретной страницы; без флагов — TALE_STYLE (tales-v2.test)
     expect(new Set(styles)).toEqual(new Set([TALE_STYLE_PORTRAIT]));
 
+    expect(spy).toHaveBeenCalledWith("illustrate", expect.anything(), { noCache: false, familyId: id }); // #204: расход картинок — в семью
+
     spy.mockClear();
     await illustratePage(id, 1);
     expect(spy).not.toHaveBeenCalled();
-    await illustratePage(id, 1, { regenerate: true });
-    expect(spy).toHaveBeenCalledWith("illustrate", expect.anything(), { noCache: true, familyId: id }); // #204: расход картинок — в семью
+    // #532: у новых продуктов отдельного «Перерисовать» нет — новые картинки только вместе с текстом («Написать заново»)
+    await expect(illustratePage(id, 1, { regenerate: true })).rejects.toMatchObject({ code: "no_redraw" });
+    expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
 
@@ -188,6 +194,7 @@ describe("художник и сказочник недоступны — без
     expect(view.status).toBe("ready");
     expect(view.title).toBe(first.title);
     expect(view.illustrated).toBe(first.pages.length);
+    expect(view.access?.rewritesLeft).toBe(1); // #532: неудачная попытка не сгорает
   });
 
   it("первая сказка не вышла — статус failed и сообщение с «Попробовать ещё раз»", async () => {

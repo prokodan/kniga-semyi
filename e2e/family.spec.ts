@@ -155,11 +155,14 @@ test("демо: оплата (демо) → допы → сказка", async ({
     await expect(page.getByText("Оплачено (демо) · 결제 완료 (데모)")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
     await expect(page.getByText(/Цифровая · Стандарт · 21\s800/)).toBeVisible();
-    await page.getByRole("link", { name: "Открыть сказку" }).click();
+    // #532: в e2e флаги включены — две сказки, две страницы: «История для самых маленьких» — подарок (демо-семья сцены — открыт)
+    await expect(page.getByRole("link", { name: "Подробнее о сказке" })).toHaveAttribute("href", `/extras/${T}/tale2`);
+    await page.getByRole("link", { name: "Открыть подарок" }).click();
+    await page.waitForURL(/\/little-story$/);
   });
 
   await test.step("сказка: листается, картинки на месте, «Написать заново» в mock", async () => {
-    await expect(page.getByRole("heading", { name: "Сказка для внуков" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "История для самых маленьких" })).toBeVisible();
     // #327: демо общее для iPhone и Android — второй прогон видит сказку уже «написанной заново» первым
     const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const title = new RegExp(`^(${esc(DEMO_TALE.title)}|${esc(taleFixture.title)})$`);
