@@ -165,7 +165,8 @@ export async function storiesFromScript(
       if (o.v2) {
         // #447: как lib/pipeline/steps/edit.ts с флагом book_assembler (#426 / #463)
         const fu = s.followups.map((f) => ({ question: f.q }));
-        const done = finishEditV2(await ai.run("edit", editInputV2(base, deduped.parts, fu)), { source: transcript, questions: fu.map((f) => f.question) });
+        const people = entities.filter((e) => e.kind === "person").map((e) => e.name_ru);
+        const done = finishEditV2(await ai.run("edit", editInputV2(base, deduped.parts, fu)), { source: transcript, questions: fu.map((f) => f.question), people });
         out = { title: done.title, text_ru: done.text_ru, quote: done.quote ?? "", facts: done.facts };
       } else out = await ai.run("edit", { transcript, ...base });
       Object.assign(story, { title: out.title, text_ru: out.text_ru, quote: out.quote, facts: out.facts });
@@ -265,6 +266,11 @@ export interface AsmOptions {
    * scripts/eval-assembler.ts даёт сюда роутер на Flash прода. Нет — тот же роутер.
    */
   judgeAi?: Pick<AiRouter, "run">;
+  /**
+   * #498: роутер шага assemble — модель сборки меняется отдельно от историй (истории — Flash-Lite, как в проде; сборка —
+   * Flash или Flash-Lite для сравнения). Нет — тот же роутер, что у историй.
+   */
+  assembleAi?: Pick<AiRouter, "run">;
 }
 
 export async function runAssembler(o: AsmOptions): Promise<AsmRun> {
@@ -346,8 +352,8 @@ export interface AsmSummary {
   mode: string;
   label: string;
   commit?: string;
-  /** Модели, которые реально отвечали (не из кэша): истории и оценщик */
-  models?: { edit: string[]; judge: string[] };
+  /** Модели, которые реально отвечали (не из кэша): истории, оценщик и (#498) сборка — по вариантам */
+  models?: { edit: string[]; judge: string[]; assemble?: { label: string; models: string[] }[] };
   runs: AsmRun[];
 }
 

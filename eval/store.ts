@@ -43,6 +43,24 @@ export function deriveEvalSteps(db: Record<string, RouteEntry[] | null>): Record
  * lib/ai/config.ts. Нужен запасной моделью persona_reply: у kuljamal (рассказ по-казахски) Flash-Lite дважды подряд
  * отвечал не JSON — интервью обрывалось на 3-м вопросе («ИИ недоступен»).
  */
+/** #498: Flash-Lite прода — из маршрута edit / translate, иначе из lib/ai/config.ts (вариант «прежняя модель сборки»). */
+export function evalFlashLite(db: Record<string, RouteEntry[] | null>): RouteEntry | undefined {
+  for (const list of [db.edit, db.translate, DEFAULT_ROUTES.edit.providers]) {
+    const f = (list ?? []).find(isFlashLite);
+    if (f) return { provider: f.provider, model: f.model };
+  }
+  return undefined;
+}
+
+/** #498: платная модель OpenAI прода (gpt-5.4-mini) — оценщик связности, когда главу собирает Flash. */
+export function evalOpenai(db: Record<string, RouteEntry[] | null>): RouteEntry | undefined {
+  for (const list of [db.judge, db.edit, db.translate, DEFAULT_ROUTES.edit.providers]) {
+    const f = (list ?? []).find((e) => e.provider === "openai");
+    if (f) return { provider: f.provider, model: f.model };
+  }
+  return undefined;
+}
+
 export function evalFlash(db: Record<string, RouteEntry[] | null>): RouteEntry | undefined {
   for (const list of [db.edit, db.translate, DEFAULT_ROUTES.edit.providers]) {
     const f = (list ?? []).find((e) => e.provider === "gemini" && !isFlashLite(e));
@@ -99,7 +117,17 @@ export class EvalStore extends MemoryStore {
   readonly cachedAtStart: number;
 
   constructor(
-    private readonly opts: { routesFile?: string; cacheFile?: string; model?: string; back?: "openai" | "gemini" } = {},
+    private readonly opts: {
+      routesFile?: string;
+      cacheFile?: string;
+      model?: string;
+      back?: "openai" | "gemini";
+      /**
+       * #498: модели шага заданы прямо (eval сборщика: сборка — Flash или Flash-Lite, оценщик — gpt-5.4-mini). Важнее
+       * остальных правил; у хранилища с такими шагами — свой файл кэша (ключ кэша модель не включает).
+       */
+      routes?: Partial<Record<AiStep, RouteEntry[]>>;
+    } = {},
   ) {
     super();
     this.dbRoutes = deriveEvalSteps(readJson(opts.routesFile, {}));
@@ -109,7 +137,14 @@ export class EvalStore extends MemoryStore {
   }
 
   override async getRoute(step: AiStep) {
+    const fixed = this.opts.routes?.[step];
+    if (fixed?.length) return { ...DEFAULT_ROUTES[step], providers: fixed.map((p) => ({ provider: p.provider, model: p.model })), pinned_provider: null };
     return evalRoute(step, this.dbRoutes[step], this.opts.model, this.opts.back, this.flash);
+  }
+
+  /** Маршруты прода, как их прочитал eval (EVAL_ROUTES_FILE; пусто — модели из lib/ai/config.ts). */
+  get prodRoutes(): Record<string, RouteEntry[] | null> {
+    return this.dbRoutes;
   }
 
   /** Без «остывания»: темп и повтор после 429 держит instrument(), иначе один 429 гасит все прогоны. */

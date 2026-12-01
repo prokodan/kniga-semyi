@@ -4,6 +4,10 @@
 //   found     — все годы на месте и ≥ 60% опорных слов
 //   distorted — слова на месте, но рядом с ними другой год (±5 лет) вместо эталонного
 //   lost      — иначе
+// #496 (решение Данила 01.12): сокращение года, сказанное рассказчиком, остаётся в тексте словами («в сорок третьем»)
+// — год в тексте читаем и цифрами, и словами (lib/pipeline/years.ts); в эталоне факта год — всегда цифрами.
+import { exactYearsRu } from "@/lib/pipeline/years";
+
 export type FactStatus = "found" | "distorted" | "lost";
 
 export interface FactCheck {
@@ -25,6 +29,11 @@ const YEAR_RE = /(?<!\d)(1[89]\d{2}|20\d{2})(?!\d)/g;
 
 export function years(s: string): number[] {
   return [...s.matchAll(YEAR_RE)].map((m) => Number(m[1]));
+}
+
+/** Годы текста: цифрами и словами («в сорок третьем» → 1943); десятилетие («в тридцатые») годом не считаем. */
+export function yearsInText(s: string): number[] {
+  return [...new Set([...years(s), ...exactYearsRu(s)])];
 }
 
 export function stems(s: string): string[] {
@@ -54,7 +63,8 @@ export function checkFact(fact: string, text: string, otherYears: readonly numbe
   const ws = stems(fact);
   const present = ws.filter((w) => norm.includes(w));
   const ratio = ws.length === 0 ? 1 : present.length / ws.length;
-  const missingYears = ys.filter((y) => !years(norm).includes(y));
+  const textYears = yearsInText(norm);
+  const missingYears = ys.filter((y) => !textYears.includes(y));
   const missingWords = ws.filter((w) => !present.includes(w));
 
   if (missingYears.length === 0 && ratio >= 0.6) {
@@ -65,7 +75,7 @@ export function checkFact(fact: string, text: string, otherYears: readonly numbe
     for (const y of missingYears) {
       for (const sentence of sentences(text)) {
         if (!present.some((w) => sentence.includes(w))) continue;
-        const near = years(sentence).find((o) => o !== y && Math.abs(o - y) <= 5 && !otherYears.includes(o));
+        const near = yearsInText(sentence).find((o) => o !== y && Math.abs(o - y) <= 5 && !otherYears.includes(o));
         if (near !== undefined) return { fact, status: "distorted", detail: `${y} → ${near}` };
       }
     }

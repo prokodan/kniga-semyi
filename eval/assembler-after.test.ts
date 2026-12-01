@@ -1,9 +1,10 @@
 // #447: eval сборщика «после» — база #453, ворота и отчёт; прогон в mock (ключи не тратим).
+// #498: модели сборки (первая — основная), прошлый отчёт #483, доля отклонённых и цена главы числом, кейсы #483.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
-import { gates, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared } from "./assembler-after";
+import { chapterPrice, gates, parseAfterBaseline, parseBaseline, rejectedShare, renderCompareReport, runAssemblerCompared, type AfterRun, type AsmRunCompared, type ChapterCost } from "./assembler-after";
 import { loadPersona } from "./sim/persona";
 
 const baseline = parseBaseline(readFileSync("eval/baseline/assembler-before.md", "utf8"));
@@ -64,5 +65,69 @@ describe("прогон «без флага → с флагом» в mock", () =>
     expect(md).toContain("3.42 → 3.00 →"); // база #453 → без флага (заглушка-оценщик) → с флагом
     expect(md).toContain("=== CHAPTER-BEGIN");
     expect(md).toContain("mock, оценка не показательна");
+  });
+});
+
+describe("#498: модели сборки, прошлый отчёт, доля отклонённых, цена главы", () => {
+  it("прошлый отчёт «после» (#483, Flash-Lite, судья Flash): 10 личностей, связность 3,29, перечень имён 7 из 230, собрано 28, отклонено 10", () => {
+    const rows = parseAfterBaseline(readFileSync("eval/baseline/assembler-after.md", "utf8"));
+    expect(rows.map((b) => b.persona)).toEqual(["saule", "lyudmila", "nikolai", "oksana", "kim", "pak", "tsoi", "galina", "kuljamal", "serik"]);
+    expect(rows.reduce((n, b) => n + b.coherence!, 0) / rows.length).toBeCloseTo(3.29, 2);
+    expect(rows.reduce((n, b) => n + b.namesFlagged, 0)).toBe(7);
+    expect(rows.reduce((n, b) => n + b.namesParagraphs, 0)).toBe(230);
+    expect([rows.reduce((n, b) => n + b.assembled, 0), rows.reduce((n, b) => n + b.rejected, 0)]).toEqual([28, 10]);
+    expect(rows.find((b) => b.persona === "saule")).toMatchObject({ coherence: 3.83, voice: 0.82, facts: { found: 11, distorted: 0, lost: 1 }, assembled: 6, rejected: 2 });
+  });
+
+  it("доля отклонённых — числом, с причинами по видам проверок", () => {
+    const after = { chapters: [{ status: "assembled", reasons: [] }, { status: "rejected", reasons: ["facts: новый год", "coherence: связность 2.60 ниже порога 3.2"] }, { status: "rejected", reasons: ["coherence: связность 3.00 ниже порога 3.2"] }, { status: "assembled", reasons: [] }] } as unknown as AfterRun;
+    const r = rejectedShare([{ after }]);
+    expect(r).toMatchObject({ rejected: 2, total: 4, share: 0.5 });
+    expect([...r.reasons.entries()]).toEqual([["facts", 1], ["coherence", 2]]);
+  });
+
+  it("цена главы: сборка (с повторами, по цене живых вызовов) + одна оценка; после смены цены — отдельно", () => {
+    const cost: ChapterCost = {
+      label: "Flash",
+      chapters: 10,
+      // 12 заходов на 10 глав: 10 живых (по $0.02) и 2 из кэша
+      assemble: { model: "gemini-3.6-flash", calls: 10, cached: 2, inputTokens: 60_000, outputTokens: 40_000, usd: 0.2, usdNext: 0.4 },
+      judge: { model: "gpt-5.4-mini", calls: 20, cached: 0, inputTokens: 100_000, outputTokens: 6_000, usd: 0.1, usdNext: 0.1 },
+    };
+    const p = chapterPrice(cost)!;
+    expect(p.callsPerChapter).toBeCloseTo(1.2, 5);
+    expect(p.assemble).toBeCloseTo(0.024, 5);
+    expect(p.judge).toBeCloseTo(0.005, 5);
+    expect(p.total).toBeCloseTo(0.029, 5);
+    expect(p.totalNext).toBeCloseTo(0.053, 5);
+    expect(chapterPrice({ ...cost, assemble: { ...cost.assemble, calls: 0 } })).toBeNull(); // всё из кэша — цены нет
+  });
+
+  it("две модели сборки в mock: первая — основная (ворота), вторая — вариант; в отчёте — сравнение, доля отклонённых, цена и кейсы #483", async () => {
+    const stories = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+    const seen: string[] = [];
+    const variant = (key: string) => {
+      const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+      return { key, label: key === "flash" ? "Flash" : "Flash-Lite", ai: { run: ((step, input, opts) => (seen.push(`${key}:${step}`), router.run(step, input, opts))) as typeof router.run } };
+    };
+    const r = await runAssemblerCompared({ persona: loadPersona("saule"), ai: stories, blocks: ["roots"], mode: "mock" }, [variant("flash"), variant("flash-lite")]);
+    expect(r.afterLabel).toBe("Flash");
+    expect(r.variants!.map((v) => v.key)).toEqual(["flash-lite"]);
+    expect(new Set(seen)).toEqual(new Set(["flash:assemble", "flash-lite:assemble"])); // истории — общим роутером, сборка — своим
+    expect(r.after!.cases.map((c) => c.id)).toEqual(["483-fragment", "483-subject", "483-interviewer", "483-ladder", "483-repeat"]);
+    const costs: ChapterCost[] = [{ label: "Flash", chapters: 1, assemble: { model: "gemini-3.6-flash", calls: 1, cached: 0, inputTokens: 6000, outputTokens: 4000, usd: 0.0195, usdNext: 0.039 }, judge: null }];
+    const md = renderCompareReport(
+      { startedAt: "2026-12-01T12:00:00.000Z", mode: "mock", label: "после", models: { edit: ["mock"], judge: ["mock"], assemble: [{ label: "Flash", models: ["mock"] }, { label: "Flash-Lite", models: ["mock"] }] }, runs: [r] },
+      { baseline, afterBaseline: parseAfterBaseline(readFileSync("eval/baseline/assembler-after.md", "utf8")), costs, print: [{ persona: "saule", block: "roots" }] },
+    );
+    expect(md).toContain("## Ворота включения флага (§4) — сборка: Flash");
+    expect(md).toContain("Доля отклонённых глав (числом):");
+    expect(md).toContain("## Модели сборки — сравнение (#498)");
+    expect(md).toContain("| Байжанова Сәуле Ахметқызы (saule) | 3.42 · 3.83 |"); // база #453 · Flash-Lite #483
+    expect(md).toContain("Flash-Lite #483 (прошлый отчёт): 10 из 38 (26 %)");
+    expect(md).toContain("## Цена главы (#498)");
+    expect(md).toContain("**$0.019**"); // $0.0195 за главу
+    expect(md).toContain("## Кейсы главы «Корни» Сәуле из #483");
+    expect(md).toContain("| 483-ladder |");
   });
 });

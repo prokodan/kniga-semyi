@@ -1,6 +1,7 @@
 // #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.4, §3.8, флаг book_assembler): из чего собирается глава.
 // Глава = раздел карты жизни одного рассказчика. Здесь — только чистые функции (без базы и без модели): порядок
-// историй по костяку (spineOrder), вход шага ИИ assemble, хэш источников, слова семьи, люди главы, пробелы (пустые must).
+// историй (#499: хронология по годам из facts, костяк — вторым ключом), вход шага ИИ assemble, хэш источников, слова
+// семьи, люди главы (#501: только названные по имени), пробелы (пустые must).
 // Их вызывают и сервер (lib/book/assemble/job.ts), и eval (eval/assembler.ts) — одна и та же сборка.
 import { KORYO_GLOSSARY } from "@/content/packs/koryo/glossary";
 import { KZ_GLOSSARY } from "@/content/packs/kz/glossary";
@@ -9,11 +10,12 @@ import { captionFor, spineFor, spineItemsForQuestion, spineOrder, type SpineItem
 import type { AiInput } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { factPeople } from "@/lib/pipeline/entities";
+import { yearsRu } from "@/lib/pipeline/years";
 import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
-import { tokens } from "./metrics";
+import { hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
-export const ASSEMBLE_VERSION = 1;
+export const ASSEMBLE_VERSION = 2;
 
 export interface SourceStory {
   /** stories.id */
@@ -47,11 +49,66 @@ export interface ChapterSource {
 
 export const chapterTitle = (block: LifeBlock) => BLOCKS.find((b) => b.id === block)?.ru ?? block;
 
-/** Порядок историй главы: по костяку (spineOrder), внутри пункта и вне костяка — по времени записи. */
-export function orderStories<T extends Pick<SourceStory, "questionId" | "createdAt" | "id">>(stories: readonly T[]): T[] {
-  return [...stories].sort(
-    (a, b) => spineOrder(a.questionId) - spineOrder(b.questionId) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-  );
+type Orderable = Pick<SourceStory, "questionId" | "createdAt" | "id"> & Partial<Pick<SourceStory, "facts" | "text">>;
+
+/**
+ * Пункты костяка, чья история открывает главу при любом годе: рассказ о рождении (R1) — первый в «Корнях». Иначе история
+ * о дедах («в сорок третьем пришёл қара қағаз») встала бы раньше «Родилась я в Үштөбе…» — год раньше, а рассказ о другом.
+ */
+export const OPENING_ITEMS: readonly string[] = ["R1"];
+
+const isOpening = (questionId: string | null) => !!questionId && spineItemsForQuestion(questionId).some((i) => OPENING_ITEMS.includes(i.id));
+const plausibleYear = (y: unknown): y is number => typeof y === "number" && Number.isInteger(y) && y >= 1800 && y <= 2100;
+
+/**
+ * Время исторической темы костяка — когда рассказчик года не назвал («Я после войны родилась, знаю от әже…»): по вопросу
+ * видно, о каком времени история. Только темы, у которых время одно для всех семей; «переезд» (hardship-03) у каждой
+ * семьи свой — без года он идёт по костяку. eval #498: «Война и после» без года вставала после 1961-го и 1994-го.
+ */
+const HISTORY_YEAR: Record<string, number> = { asharshylyk: 1931, war: 1941, zheltoksan: 1986, nineties: 1991 };
+const historyYear = (questionId: string | null | undefined): number | null => {
+  const topic = questionId ? spineItemsForQuestion(questionId).find((i) => i.history)?.history : undefined;
+  if (topic && HISTORY_YEAR[topic]) return HISTORY_YEAR[topic]!;
+  // пункт с двумя темами (H5: голод 1930-х и Желтоқсан) — по вопросу банка
+  if (questionId === "hardship-kz-01") return HISTORY_YEAR.asharshylyk!;
+  if (questionId === "hardship-kz-02") return HISTORY_YEAR.zheltoksan!;
+  return null;
+};
+
+/**
+ * Год истории для хронологии главы (#499): самый ранний год из её facts; у истории без годов в facts — самый ранний год,
+ * названный в тексте (цифрами, словами — «в сорок третьем», или десятилетием — «в тридцатые»); нет и там — время
+ * исторической темы её пункта костяка (война, голод 1930-х, Желтоқсан, девяностые). Иначе null.
+ */
+export function storyYear(s: Partial<Pick<SourceStory, "facts" | "text" | "questionId">>): number | null {
+  const fromFacts = (s.facts ?? []).map((f) => f.year).filter(plausibleYear);
+  if (fromFacts.length) return Math.min(...fromFacts);
+  const fromText = s.text ? [...yearsRu(s.text)].filter(plausibleYear) : [];
+  if (fromText.length) return Math.min(...fromText);
+  return historyYear(s.questionId);
+}
+
+const bySpine = (a: Orderable, b: Orderable) =>
+  spineOrder(a.questionId) - spineOrder(b.questionId) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+
+/**
+ * Порядок историй главы (#499, решение Данила 01.12): хронология по годам из facts — кодом, без ИИ; порядок костяка
+ * (spineOrder, потом время записи) — для историй без года и вторым ключом. История без года идёт за своей соседкой по
+ * костяку (наследует её год): «мама» и «папа» остаются после рассказа о рождении, «учитель» — после «школы». Истории
+ * без года до первой истории с годом остаются в начале главы; рассказ о рождении открывает «Корни» (OPENING_ITEMS).
+ */
+export function orderStories<T extends Orderable>(stories: readonly T[]): T[] {
+  const base = [...stories].sort(bySpine);
+  let current = Number.NEGATIVE_INFINITY;
+  const keyed = base.map((s, i) => {
+    if (isOpening(s.questionId)) current = Number.NEGATIVE_INFINITY;
+    else {
+      const y = storyYear(s);
+      if (y !== null) current = y;
+    }
+    return { s, i, year: current };
+  });
+  return keyed.sort((a, b) => (a.year === b.year ? a.i - b.i : a.year < b.year ? -1 : 1)).map((k) => k.s);
 }
 
 /** Пункт костяка истории (первый по порядку главы) — для подзаголовка и для поля item во входе модели. */
@@ -119,65 +176,191 @@ export function familyWordsIn(text: string, vocabulary: readonly string[]): Map<
 const NOT_PEOPLE = new Set(["я", "мы", "семья", "родители", "дети", "внуки"]);
 
 /**
- * Роли, которыми рассказчик называет людей без имени («апа», «көке», «хальмони», «мама»): для правила «≤ 2 новых людей
- * в абзаце» это тоже люди — «Хальмони, харабоджи, родители, потом Валера и Нина» — перечень. Словосочетания — раньше слов.
+ * Слова, после которых в рассказе стоит имя человека: домашние обращения («әже Бибігүл», «нағашы ата Сәрсен») и русские
+ * слова родства и соседства («бабка Пелагея», «тётя Валя», «брат Витька», «сосед Олег»). Сами по себе они — НЕ люди
+ * для правила «Перечень имён» (#501): считаются только названные по имени.
  */
 const ROLE_WORDS: readonly string[] = [
-  "нағашы ата", "нағашы апа", "нағашы әже",
-  ...HOME_WORDS.mother, ...HOME_WORDS.father, ...HOME_WORDS.grandmother, ...HOME_WORDS.grandfather,
-  "мама", "папа", "отец", "мать", "бабушка", "дедушка", "дед", "муж", "жена",
+  ...HOME_WORDS.mother, ...HOME_WORDS.father, ...HOME_WORDS.grandmother, ...HOME_WORDS.grandfather, ...HOME_WORDS.other,
+  "мама", "папа", "отец", "мать", "бабушка", "бабка", "баба", "дедушка", "дед", "деда", "муж", "жена", "сын", "дочь", "дочка", "брат", "братишка",
+  "сестра", "сестрёнка", "тётя", "тетя", "тётка", "дядя", "сосед", "соседка", "подруга", "друг", "внук", "внучка", "зять", "сноха", "невестка",
+  "свекровь", "свёкор", "тёща", "тесть", "учитель", "учительница", "бригадир", "председатель",
 ];
-const ROLE_BASE: Record<string, string> = { апам: "апа", көкем: "көке", анам: "ана", әкем: "әке", әжем: "әже", атам: "ата", дед: "дедушка", мать: "мама", отец: "папа" };
+/** Роль в составе имени («Мама», «Ұлжан-ене», «Бабушка Нина») — при разборе имени её отбрасываем. */
+const ROLE_IN_NAME = /^(мам|пап|бабушк|дедушк|мать|матер|отец|отц|муж|жен[аеуы]$)/;
+const isRoleWord = (w: string) => KIN_WORDS.includes(w) || ROLE_WORDS.includes(w) || ROLE_IN_NAME.test(w);
+/** Слово родства в любом падеже перед именем: «у бабки Пелагеи», «с дядей Колей». Строго: «в другом Казахстане» — не «друг». */
+const ROLE_DECLINED =
+  /^(мам[аеуы]|мамой|пап[аеуы]|папой|бабушк[аеуи]|бабушкой|бабк[аеуи]|бабкой|баб[аеуы]|дедушк[аеуи]|дедушкой|дед[ауе]?|дедом|отец|отц[ауе]|отцом|мать|матер(и|ью)|муж[ауе]?|мужем|жен[аеуы]|женой|сын[ауе]?|сыном|доч(ь|ка|ки|ке|ку|кой|ери|ерью)|брат[ауе]?|братом|братишк[аеуи]|сестр[аеуы]|сестрой|сестр[её]нк[аеуи]|т[её]т[яеию]|т[её]тей|т[её]тк[аеуи]|дяд[яеию]|дядей|сосед[ауе]?|соседом|соседк[аеуи]|подруг[аеуи]|подругой|друг[ау]?|внук[ауе]?|внучк[аеуи])$/;
+const isRoleBeforeName = (w: string) => KIN_WORDS.includes(w) || ROLE_WORDS.includes(w) || ROLE_DECLINED.test(w);
+
+/** Одно имя в разных падежах: общая основа без последней буквы, длина отличается не больше чем на 3 буквы. */
+function sameName(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  const diff = long.length - short.length;
+  if (short.length < 3 || diff > 3 || (short.length < 5 && diff > 1)) return false; // «Валя» ≠ «Валера»
+  return long.startsWith(short.slice(0, Math.max(3, short.length - 1)));
+}
+
+/** «Нина Петровна», «Иван Семёнович», «Ахмет Жақсыбекұлы», «Зейнеп Қасымқызы» — имя с отчеством. */
+const PATRONYMIC = /(?<![\p{L}])(\p{Lu}[\p{L}]+)\s+(\p{Lu}[\p{L}]+(?:вич|вна|ична|инична|ұлы|улы|қызы|кызы))(?![\p{L}])/gu;
+/** Имя после слова родства: «бабка Пелагея», «әже Бибігүл», «его отец Жақсыбек»; имя перед ним: «Ұлжан-ене». */
+const AFTER_ROLE = /(?<![\p{L}])([\p{L}]+)\s+(\p{Lu}[\p{L}]+(?:-[\p{L}]+)?)(?![\p{L}])/gu;
+const BEFORE_ROLE = /(?<![\p{L}])(\p{Lu}[\p{L}]+)-([\p{Ll}]+)(?![\p{L}])/gu;
 
 /**
- * Люди главы для правила «≤ 2 новых людей в абзаце»: люди словаря семьи и facts историй + роли без имени. Один человек —
- * варианты имени (полное имя и его первое слово: «Ахмет Жақсыбекұлы» → ещё «Ахмет») и роль, если она стоит рядом с
- * именем («әже Бибігүл» — один человек, а не два). Роль без имени рядом — отдельный человек.
+ * Люди главы для правила «≤ 2 новых людей в абзаце» (§3.8, #501 — решение Данила 01.12): ТОЛЬКО названные по имени.
+ * Роль без имени («омани, аппади, хальмони и я»; «апа», «көке», «муж») человеком для этого правила не считается и
+ * вариантом имени не служит. Откуда имена: словарь семьи (люди), facts историй и сам текст историй — имя с отчеством
+ * («Нина Петровна») и имя рядом со словом родства («бабка Пелагея», «Ұлжан-ене»): модель edit не всегда кладёт человека
+ * в facts, а абзац-перечень от этого перечнем быть не перестаёт. Один человек — полное имя и его первое слово
+ * («Ахмет Жақсыбекұлы» → ещё «Ахмет»).
  */
 export function peopleOf(src: Pick<ChapterSource, "stories" | "entities">): string[][] {
   const byKey = new Map<string, string[]>();
+  const places = new Set<string>();
+  for (const e of src.entities) if (e.kind === "place") for (const t of tokens(e.name_ru)) places.add(t);
+  for (const s of src.stories) for (const f of s.facts) if (f.type === "place") for (const t of tokens(f.value)) places.add(t);
   const add = (raw: string) => {
     const name = raw.trim().replace(/\s+/g, " ");
-    // «Мама», «Бабушка», «Ұлжан-ене» → имя без роли: роль считается отдельно (ниже), иначе один человек стал бы двумя
-    const isRole = (w: string) => KIN_WORDS.includes(w) || ROLE_WORDS.includes(w) || /^(мам|пап|бабушк|дедушк|мать|матер|отец|отц|муж|жен[аеуы]$)/.test(w);
+    // «Мама», «Бабушка», «Ұлжан-ене», «бабка Пелагея» → имя без роли
     const parts = name
       .split(/[\s]+/)
-      .map((p) => p.split("-").filter((x) => !isRole(x.toLowerCase())).join("-"))
-      .filter((p) => /^\p{Lu}/u.test(p) && !isRole(p.toLowerCase()));
+      .map((p) => p.split("-").filter((x) => !isRoleWord(x.toLowerCase())).join("-"))
+      .filter((p) => /^\p{Lu}/u.test(p) && !isRoleWord(p.toLowerCase()));
     if (!parts.length || NOT_PEOPLE.has(name.toLowerCase())) return;
-    const key = tokens(parts[0]!)[0];
-    if (!key || key.length < 3) return;
+    const own = tokens(parts[0]!)[0];
+    if (!own || own.length < 3) return;
+    // «у бабки Пелагеи», «ата Жақсыбека» — тот же человек, что «Пелагея», «Жақсыбек»: падежную форму к имени не добавляем
+    const key = [...byKey.keys()].find((k) => sameName(k, own)) ?? own;
     const aliases = byKey.get(key) ?? [];
-    for (const a of [parts.join(" "), parts[0]!]) if (!aliases.includes(a)) aliases.push(a);
+    for (const a of [parts.join(" "), parts[0]!]) if (!aliases.some((x) => x === a || (!x.includes(" ") && !a.includes(" ") && sameName(tokens(x)[0] ?? "", tokens(a)[0] ?? "")))) aliases.push(a);
     byKey.set(key, aliases);
   };
   for (const e of src.entities) if (e.kind === "person") add(e.name_ru);
   for (const s of src.stories) for (const f of s.facts) for (const p of factPeople(f)) add(p);
 
-  // роли: рядом с именем — тот же человек; иначе — свой
-  // «его отец Жақсыбек», «её мать» — родство другого человека, а не роль в рассказе
-  const text = src.stories.map((s) => s.text).join("\n").replace(/(?<![\p{L}])(его|её|ее|их|чей|чья)\s+(отец|отца|мать|дед|муж|жена|бабушка|дедушка|мама|папа)(?![\p{L}])/giu, "$1");
-  const lower = text.toLowerCase();
-  const taken = new Set<string>();
-  for (const role of ROLE_WORDS) {
-    const base = role.split(" ").map((w) => ROLE_BASE[w] ?? w).join(" ");
-    if (taken.has(base)) continue;
-    const re = new RegExp(`(?<![\\p{L}])${role.replace(/ /g, "\\s+")}(?![\\p{L}])`, "u");
-    if (!re.test(lower)) continue;
-    // «ата» внутри «нағашы ата» — не отдельная роль
-    if (!role.includes(" ") && [...taken].some((t) => t.includes(" ") && t.split(" ").includes(base)) && !new RegExp(`(?<!нағашы\\s)(?<![\\p{L}])${role}(?![\\p{L}])`, "u").test(lower)) continue;
-    taken.add(base);
-    // роль рядом с именем известного человека: «әже Бибігүл», «Әже Бибігүл» (первая буква — любая), «Ұлжан-ене»
-    const anyCase = role.replace(/ /g, "\\s+").replace(/^\p{L}/u, (c) => `[${c}${c.toUpperCase()}]`);
-    const after = new RegExp(`${role.includes(" ") ? "" : "(?<![Нн]ағашы\\s)"}(?<![\\p{L}])${anyCase}\\s+(\\p{Lu}[\\p{L}-]+)`, "gu");
-    const before = new RegExp(`(\\p{Lu}[\\p{L}]+)-${role}(?![\\p{L}])`, "gu");
-    const key = [...text.matchAll(after), ...text.matchAll(before)].map((m) => tokens(m[1]!)[0]).find((k) => k && byKey.has(k));
-    const owner = key ? byKey.get(key) : undefined;
-    if (owner) {
-      if (!owner.includes(base)) owner.push(base);
-    } else byKey.set(`role:${base}`, [base]);
+  // имена из текста историй: с отчеством и рядом со словом родства (мест из словаря и facts не берём)
+  const isPlace = (w: string) => tokens(w).some((t) => places.has(t));
+  for (const s of src.stories) {
+    for (const m of s.text.matchAll(PATRONYMIC)) if (!isPlace(m[1]!)) add(`${m[1]} ${m[2]}`);
+    for (const m of s.text.matchAll(AFTER_ROLE)) if (isRoleBeforeName(m[1]!.toLowerCase()) && !isRoleWord(m[2]!.toLowerCase()) && !isPlace(m[2]!)) add(m[2]!);
+    for (const m of s.text.matchAll(BEFORE_ROLE)) if (isRoleBeforeName(m[2]!.toLowerCase()) && !isPlace(m[1]!)) add(m[1]!);
   }
   return [...byKey.values()];
+}
+
+/** Перед местом, а не перед человеком: «в Үштөбе», «под Талдықорғаном», «из Караганды», «на Нуре». */
+const PLACE_PREP = new Set(["в", "во", "на", "из", "под", "до", "через", "около", "возле", "за", "над", "по", "близ", "вокруг", "мимо", "имени", "им"]);
+/** Слово перед названием места: «город Тараз», «улица Абая», «река Нура». */
+const PLACE_NOUN = /^(улиц|город|сел[аоеу]$|аул|район|област|рек[аиеу]$|гор[аыеу]$|станци|пос[её]л|деревн|озер|площад|проспект|колхоз|совхоз|школ|завод|шахт)/;
+/** С заглавной буквы, но не люди: праздники, месяцы, народы и слова, с которых начинают названия. */
+const NOT_A_PERSON = /^(наурыз|ораза|айт|курбан|рождеств|пасх|троиц|нов(ый|ого|ому|ым|ом)$|восьм|девят|перв|побед|чусок|хансик|соллаль|тано|январ|феврал|март|апрел|ма[йяю]$|июн|июл|август|сентябр|октябр|ноябр|декабр|бог|аллах|господ|союз|ссср|казахстан|росси|украин|коре|кита|герман|сибир|алта|дворец|дом|школ|завод|колхоз|совхоз|шахт|институт|универс|техникум|училищ|казах|русск|корейц|корейск|украин|немц|немецк|улы$|орта$|киши$|жуз|совет|ленин|сталин|гагарин|абая$|абай$|шевченко|гогол|пушкин|день$|дня$)/;
+
+/**
+ * Имена, которых нет ни в словаре семьи, ни в facts, ни рядом со словом родства, — из самого текста историй. ТОЛЬКО для
+ * раскладки: по ним абзац-перечень делится между предложениями, а цепочка предков уходит в лесенку (лишняя граница
+ * абзаца безвредна). Отказать главе по ним нельзя — это догадка: слово с заглавной буквы не в начале предложения, не
+ * после предлога места («в Үштөбе»), не в кавычках, не место из facts и не слово семьи; плюс имя после «потом / дальше»
+ * и пара «Есім и Төлеу».
+ */
+export function looseNames(src: Pick<ChapterSource, "stories" | "entities">, known: string[][] = peopleOf(src)): string[][] {
+  const places = new Set<string>();
+  for (const e of src.entities) if (e.kind !== "person") for (const t of tokens(e.name_ru)) places.add(t);
+  for (const s of src.stories) for (const f of s.facts) if (f.type === "place") for (const t of tokens(f.value)) places.add(t);
+  const words = new Set(familyVocabulary(src).flatMap((w) => tokens(w)));
+  const have = new Set(known.flatMap((a) => a.flatMap((x) => tokens(x))));
+  const isKnown = (t: string) => [...have].some((k) => sameName(k, t));
+  // имя → все его формы из текста («Ерболом», «Ербола»): падеж догадки не знаем, поэтому вариантом служит каждая форма
+  const found = new Map<string, string[]>();
+  const take = (raw: string) => {
+    const t = tokens(raw)[0];
+    if (!t || t.length < 3 || !/^\p{Lu}/u.test(raw) || isRoleWord(raw.toLowerCase()) || isRoleBeforeName(raw.toLowerCase())) return;
+    if (places.has(t) || [...places].some((pl) => sameName(pl, t)) || words.has(t) || NOT_A_PERSON.test(t) || isKnown(t)) return;
+    const key = [...found.keys()].find((k) => sameName(k, t)) ?? t;
+    const forms = found.get(key) ?? [];
+    if (!forms.includes(raw)) forms.push(raw);
+    found.set(key, forms);
+  };
+  for (const s of src.stories) {
+    const text = s.text.replace(/«[^»]*»|"[^"]*"/g, " ");
+    for (const sentence of text.split(/(?<=[.!?…:])\s+|\n+/)) {
+      const ws = sentence.match(/[\p{L}]+(?:-[\p{L}]+)?/gu) ?? [];
+      ws.forEach((w, i) => {
+        if (i === 0 || !/^\p{Lu}[\p{Ll}]{2,}/u.test(w)) return;
+        const prev = ws[i - 1]!.toLowerCase();
+        if (PLACE_PREP.has(prev) || PLACE_NOUN.test(prev)) return;
+        take(w.split("-")[0]!);
+      });
+    }
+    for (const m of text.matchAll(/(?<![\p{L}])(?:[Пп]отом|[Дд]альше|[Зз]атем|[Дд]алее)\s+(\p{Lu}[\p{Ll}]{2,})/gu)) take(m[1]!);
+  }
+  return [...found.values()];
+}
+
+// ---------------- «один факт — один раз»: где проверить повтор другими словами (#483) ----------------
+
+/** Слова, по которым совпадение двух фраз ничего не значит: связки, «был», «жили», «говорил», местоимения. */
+const WEAK_STEMS = new Set(
+  ["была", "было", "были", "быть", "есть", "жила", "жили", "жить", "говорил", "говорила", "сказал", "сказала", "помню", "звали", "называли", "очень", "всегда", "тогда", "потом", "когда", "который", "которая", "этого", "своего", "моего", "нашего", "только", "такой", "такая", "после", "перед", "человек", "время", "годы", "стала", "стали", "можно", "нужно", "ничего", "никогда", "тоже", "даже", "много", "сразу", "ещё", "уже"].map(
+    (w) => tokens(w)[0]!.slice(0, 5),
+  ),
+);
+
+/**
+ * Пары фраз из разных историй, где, возможно, один факт сказан дважды другими словами: в обеих — один и тот же человек
+ * (имя или домашнее обращение: «көке», «апа») и ещё одно общее значимое слово («работал»). Дословные повторы сюда не
+ * идут — их код убирает сам. Это подсказка модели, а не проверка: «Әже всегда повторяла…» и «әже заставляла повторять,
+ * как стих» — разные факты, и решает модель. Разбор главы «Корни» из #483: «көке шофёром работал» и «көке на полуторке
+ * работал, зерно возил» модель оставляла оба, хотя правило и пример есть в промпте, — теперь пара названа во входе.
+ */
+export function repeatHints(src: Pick<ChapterSource, "stories" | "entities">, max = 6): string[] {
+  const ordered = orderStories(src.stories);
+  const ids = shortIds(ordered);
+  const people = peopleOf(src);
+  const roleStems = new Set([...KIN_WORDS, ...ROLE_WORDS].flatMap((w) => tokens(w)).map((t) => (t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4))));
+  const who = (toks: string[]): Set<string> => {
+    const out = new Set<string>();
+    people.forEach((aliases, i) => {
+      if (aliases.some((a) => hasAlias(toks, a))) out.add(`p${i}`);
+    });
+    for (const t of toks) {
+      const stem = t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4);
+      if (roleStems.has(stem)) out.add(`r:${stem}`);
+    }
+    return out;
+  };
+  const isWho = (t: string) => roleStems.has(t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4)) || people.some((aliases) => aliases.some((a) => hasAlias([t], a)));
+  const sentencesOf = ordered.map((s) =>
+    splitParagraphs(s.text)
+      .flatMap(splitSentences)
+      .map((text) => {
+        const toks = tokens(text);
+        return { story: s.id, text: text.trim(), who: who(toks), content: new Set(toks.filter((t) => t.length >= 5 && !isWho(t) && !WEAK_STEMS.has(t.slice(0, 5))).map((t) => t.slice(0, 5))), norm: toks.join(" ") };
+      })
+      .filter((x) => x.who.size > 0 && x.content.size > 0),
+  );
+  const found: { a: string; b: string; score: number }[] = [];
+  for (let i = 0; i < sentencesOf.length; i++) {
+    for (let j = i + 1; j < sentencesOf.length; j++) {
+      for (const a of sentencesOf[i]!) {
+        for (const b of sentencesOf[j]!) {
+          if (a.norm === b.norm) continue;
+          if (![...a.who].some((w) => b.who.has(w))) continue;
+          const shared = [...a.content].filter((c) => b.content.has(c)).length;
+          if (!shared) continue;
+          found.push({ a: `${ids.get(a.story)}: ${a.text}`, b: `${ids.get(b.story)}: ${b.text}`, score: shared / Math.min(a.content.size, b.content.size) });
+        }
+      }
+    }
+  }
+  const seen = new Set<string>();
+  return found
+    .sort((x, y) => y.score - x.score)
+    .filter((x) => (seen.has(x.a) || seen.has(x.b) ? false : (seen.add(x.a), seen.add(x.b), true)))
+    .slice(0, max)
+    .map((x) => `«${x.a}» ↔ «${x.b}»`.slice(0, 500));
 }
 
 // ---------------- вход модели и хэш ----------------
@@ -188,6 +371,7 @@ export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"
   const all = ordered.map((s) => s.text).join("\n");
   const words = [...familyWordsIn(all, familyVocabulary(src)).values()].slice(0, 120);
   const people = peopleOf(src).map((a) => a.slice(0, 3).join(" / ")).slice(0, 80);
+  const repeats = repeatHints(src);
   return {
     storytellerName: src.storytellerName,
     gender: src.gender,
@@ -206,6 +390,7 @@ export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"
     }),
     ...(words.length ? { familyWords: words } : {}),
     ...(people.length ? { people } : {}),
+    ...(repeats.length ? { repeats } : {}),
     ...(retryNote ? { retry_note: retryNote.slice(0, 1200) } : {}),
   };
 }

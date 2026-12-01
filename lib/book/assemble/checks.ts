@@ -1,16 +1,19 @@
 // #447 (docs/v2/BOOK_ASSEMBLER.md §3.5, §3.8): ответ модели assemble → глава, и проверки главы КОДОМ, без доверия модели.
-//   compose — части ответа → абзацы, порядок по костяку, подзаголовки (captionFor), эпиграф и подзаголовок главы только из
-//             слов рассказчика; то, что можно исправить его же словами без ИИ, исправляем («[неразборчиво]», слово родства,
-//             время цифрами, вопрос интервьюера, абзац-перечень имён делим по предложениям);
-//   check   — факты (ничего не добавлено и ничего не потеряно), «Голос», длина, слова семьи, «Перечень имён», чистота.
+//   compose — части ответа → абзацы, порядок историй (#499: хронология, костяк — вторым ключом), подзаголовки (captionFor),
+//             эпиграф и подзаголовок главы только из слов рассказчика; то, что можно исправить его же словами без ИИ,
+//             исправляем («[неразборчиво]», слово родства, время цифрами, год — как сказан, вопрос интервьюера, связка
+//             голосом ведущего «Теперь про…», слова порядка в лесенке, абзац-перечень имён делим по предложениям);
+//   check   — факты (ничего не добавлено и ничего не потеряно), «Голос», длина, слова семьи, «Перечень имён» (#501: только
+//             названные по имени), чистота, связки голосом ведущего, предложение, разорванное на части.
 // Не прошло — замечание для ОДНОГО повтора (retry_note), потом глава отклоняется и семья видит истории, как сейчас.
 // Чистые функции: их же вызывает eval (eval/assembler.ts).
-import { captionFor, spineOrder, type StorytellerGender } from "@/content/questions/spine";
+import { captionFor, type StorytellerGender } from "@/content/questions/spine";
 import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
-import { fold, hasAlias, namesMetric, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
-import { HOME_WORDS, familyVocabulary, familyWordsIn, orderStories, peopleOf, shortIds, spineItemOf, type ChapterSource } from "./source";
+import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
+import { fold, hasAlias, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
+import { HOME_WORDS, familyVocabulary, familyWordsIn, looseNames, orderStories, peopleOf, shortIds, spineItemOf, type ChapterSource } from "./source";
 
 // ---------------- пороги ----------------
 
@@ -37,8 +40,16 @@ export const CAPTION_MIN_WORDS = 600;
  * Оценщик «Связности»: средняя пяти осей ниже — глава отклоняется. Подбор на eval #447: оценка одного и того же текста
  * гуляет на ±0,4–0,6 (истории карточками: 3,2–4,0 в разных прогонах), поэтому порог отсекает только явно несвязные главы
  * (≤ 3,0: нет хронологии, пересказ одного факта в трёх местах), а не спорит с оценщиком о десятых. Карточки «до» — 3,49.
+ *
+ * #498 (01.12): оценщик теперь gpt-5.4-mini, и он строже Flash на ≈ 0,4 балла: те же истории карточками (edit v1, из
+ * кэша) Flash оценил в 3,37 (eval #483), gpt-5.4-mini — в 3,00 (eval #498). Порог сдвинут на столько же: 3,2 → 2,8 —
+ * та же строгость, другая шкала. При 3,2 новый оценщик отклонял по связности 12 глав из 38; девять из них — только по
+ * связности, и карточки этих глав он оценил в 3,00 против 2,73 у собранного текста — разница в пределах его же шума
+ * (±0,4–0,6 на одном тексте). По самой метрике выбор порога между 2,6 и 3,2 среднюю связность почти не двигает
+ * (±0,02), зато меняет долю отклонённых: 15 → 9 глав из 38. Сменится оценщик — порог подбирать заново по таблице
+ * «связность собранного» отчёта eval.
  */
-export const COHERENCE_MIN = 3.2;
+export const COHERENCE_MIN = 2.8;
 
 // ---------------- глава ----------------
 
@@ -97,6 +108,124 @@ function homeWord(caption: string, texts: string[]): string | undefined {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
+// ---------------- лесенка: только люди, без слов порядка (#483) ----------------
+
+const STEP_LEAD = /^(?:а\s+)?(?:потом|дальше|далее|затем|после\s+него|за\s+ним|и|ещё|еще)[\s,—–-]+/iu;
+const STEP_TAIL = /[\s,—–-]+(?:потом|дальше|далее|затем)$/iu;
+
+/**
+ * Ступенька лесенки предков — имя и то, что о человеке сказал рассказчик («Жақсыбек — его отец», «Байжан, от него и
+ * фамилия наша»), без слов порядка: «потом Есім» → «Есім», «Төлеу — дальше» → «Төлеу», «и Төлеу» → «Төлеу». Порядок
+ * и так виден по лесенке; «потом / дальше» в ней — пустые строки-указатели (разбор главы «Корни» из #483).
+ */
+export function ladderStep(line: string): string {
+  let out = line.trim().replace(/[.;,]$/, "").trim();
+  for (let i = 0; i < 3; i++) {
+    // слово порядка в начале снимаем, только если за ним имя («потом Есім»; «и фамилия наша от него» — не трогаем)
+    const lead = out.replace(STEP_LEAD, "");
+    const next = (/^\p{Lu}/u.test(lead) ? lead : out).replace(STEP_TAIL, "").trim();
+    if (next === out) break;
+    out = next;
+  }
+  // ступенька начинается с имени: «его отец Жақсыбек» → «Жақсыбек — его отец» (те же слова рассказчика)
+  const kin = /^((?:его|её|ее)\s+(?:отец|дед|прадед|мать|әкесі))\s+(\p{Lu}[\p{L}-]+)(.*)$/u.exec(out);
+  if (kin) out = `${kin[2]} — ${kin[1]}${kin[3]}`;
+  return out || line.trim();
+}
+
+// ---------------- связка голосом ведущего (#483: «Теперь про нағашы:») ----------------
+
+/** Объявление темы с продолжением: «Теперь про нағашы: под Талдықорғаном жили.», «Что касается школы, то…» */
+const ANNOUNCE_PREFIX = [
+  /^(?:а\s+)?(?:теперь|дальше|далее)\s+(?:расскажу\s+|скажу\s+)?(?:про|о|об|обо)\s+(?:[\p{L}-]+\s*){1,4}\s*[:—–]\s*/iu,
+  /^что\s+касается\s+(?:[\p{L}-]+\s*){1,4},\s*(?:то\s+)?/iu,
+];
+/** Объявление темы отдельной фразой: «Теперь про нағашы.», «Перейдём к школе.» */
+const ANNOUNCE_WHOLE = [
+  /^(?:а\s+)?(?:теперь|далее)\s+(?:расскажу\s+|скажу\s+)?(?:про|о|об|обо)\s+(?:[\p{L}-]+\s*){1,4}[.!…]?$/iu,
+  /^(?:перейд[её]м\s+к|поговорим\s+(?:про|о|об|обо))\s+(?:[\p{L}-]+\s*){1,4}[.!…:]?$/iu,
+];
+/** Что считаем голосом ведущего при проверке (шире, чем умеем чинить). */
+const ANNOUNCE_ANY = /^(?:а\s+)?(?:теперь|далее)\s+(?:\p{L}+\s+)?(?:про|о|об|обо)\s|^(?:перейд[её]м\s+к|поговорим\s+(?:про|о|об)|что\s+касается)\s/iu;
+
+const normText = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Фраза — слова самого рассказчика: почти дословно есть в его историях или ответах (мерка «Голоса»); короткая (до трёх
+ * слов) — дословно. «А сейчас о нём мало кто помнит.» при сказанном «Сейчас о нём мало кто помнит.» — его слова, а не
+ * объявление темы: такие фразы не трогаем и голосом ведущего не считаем.
+ */
+function saidByNarrator(sentence: string, sources: string[]): boolean {
+  const v = voiceMetric(sentence, sources);
+  if (v.sentences > 0) return v.verbatim > 0;
+  const src = normText(sources.join("\n"));
+  return src.includes(normText(sentence));
+}
+
+/** Фразы главы, которые звучат голосом ведущего («Теперь про…»), а не рассказчика; сказанное самим рассказчиком — не в счёт. */
+export function announcerSentences(text: string, sourceText: string): string[] {
+  const sources = [sourceText];
+  return splitParagraphs(text)
+    .flatMap(splitSentences)
+    .filter((sentence) => ANNOUNCE_ANY.test(sentence.trim()) && !saidByNarrator(sentence.trim(), sources));
+}
+
+/**
+ * Связка голосом ведущего → слова рассказчика, без ИИ. «Теперь про нағашы: под Талдықорғаном жили.» → фраза истории,
+ * из которой взят остаток («Нағашы мои под Талдықорғаном жили.»); такой фразы нет — остаётся остаток с заглавной буквы.
+ * Объявление отдельной фразой («Теперь про нағашы.») выпадает. Если рассказчик сам так сказал — не трогаем.
+ */
+function dropAnnouncers(paragraph: string, storySentences: string[], sources: string[], chapterNorm: () => string): { text: string; fixed: number } {
+  let fixed = 0;
+  const out: string[] = [];
+  for (const sentence of splitSentences(paragraph)) {
+    const t = sentence.trim();
+    const whole = ANNOUNCE_WHOLE.some((re) => re.test(t));
+    const prefix = whole ? undefined : ANNOUNCE_PREFIX.map((re) => re.exec(t)?.[0]).find(Boolean);
+    if ((!whole && !prefix) || saidByNarrator(t, sources)) {
+      out.push(sentence);
+      continue;
+    }
+    fixed += 1;
+    if (whole) continue;
+    const rest = t.slice(prefix!.length).trim();
+    if (!rest) continue;
+    const need = tokens(rest).map((w) => w.slice(0, 5));
+    // фраза истории, из которой взят остаток: все его слова (по основе) в ней есть, и её самой в главе ещё нет
+    const best = storySentences
+      .map((x) => ({ x, have: new Set(tokens(x).map((w) => w.slice(0, 5))) }))
+      .filter(({ x, have }) => need.length >= 2 && need.filter((w) => have.has(w)).length / need.length >= 0.8 && tokens(x).length <= need.length + 6 && !chapterNorm().includes(normText(x)))
+      .sort((a, b) => tokens(a.x).length - tokens(b.x).length)[0];
+    out.push(best ? best.x : rest[0]!.toUpperCase() + rest.slice(1));
+  }
+  return { text: out.join(" "), fixed };
+}
+
+// ---------------- предложение, разорванное на части (#483: «переставлять можно только целые предложения») ----------------
+
+/**
+ * Предложения историй, которые в главе разорваны: целиком предложения нет, а два его куска (от трёх слов каждый) стоят
+ * в разных местах главы (не соседними фразами). Соседние куски — это «точка вместо запятой», так можно; кусок, унесённый
+ * от своего начала, теряет смысл («Рассказала әже Бибігүл.» без того, о чём рассказала).
+ */
+export function tornSentences(storyTexts: string[], paragraphs: { text: string; ladder?: boolean }[]): string[] {
+  const chapter: string[][] = [];
+  for (const p of paragraphs) for (const sentence of p.ladder ? [p.text] : splitSentences(p.text)) chapter.push(p.ladder ? [] : tokens(sentence));
+  const whole = normText(paragraphs.map((p) => p.text).join(" "));
+  const isRun = (part: string[], full: string[]) => {
+    for (let i = 0; i + part.length <= full.length; i++) if (part.every((w, j) => w === full[i + j])) return true;
+    return false;
+  };
+  const torn: string[] = [];
+  for (const sentence of storyTexts.flatMap((t) => splitParagraphs(t)).flatMap(splitSentences)) {
+    const full = tokens(sentence);
+    if (full.length < 6 || whole.includes(normText(sentence))) continue;
+    const at = chapter.map((c, i) => (c.length >= 3 && c.length < full.length && isRun(c, full) ? i : -1)).filter((i) => i >= 0);
+    if (at.length >= 2 && at[at.length - 1]! - at[0]! >= 2) torn.push(sentence.trim());
+  }
+  return [...new Set(torn)];
+}
+
 /** Абзац, где появляются ≥ 3 новых человека, делим по предложениям: третий новый человек начинает новый абзац. */
 function splitCrowded(
   paragraphs: ChapterParagraph[],
@@ -112,8 +241,17 @@ function splitCrowded(
     const toks = tokens(text);
     return people.filter((aliases) => aliases.some((a) => hasAlias(toks, a))).length;
   };
-  /** «Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу.» → строки лесенки. */
-  const ladderOf = (sentence: string): string[] | null => {
+  /**
+   * «Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу.» → строки лесенки.
+   * «А у Қайрата я выучила, Ұлжан-ене заставила: Қайрат, Жұмабай, Сапар, Дәулет…» → фраза до двоеточия остаётся прозой
+   * (head), имена после него — ступеньки.
+   */
+  const ladderOf = (sentence: string): { head: string | null; lines: string[] } | null => {
+    const colon = sentence.indexOf(":");
+    const after = colon > 0 ? sentence.slice(colon + 1) : "";
+    const listed = after.replace(/[.!…]+$/, "").split(/[,;]\s+|\s+и\s+/).map((x) => x.trim()).filter(Boolean);
+    if (colon > 0 && listed.length >= 3 && listed.every((x) => hasPerson(x) >= 1 && tokens(x).length <= 4))
+      return { head: `${sentence.slice(0, colon).trim()}:`, lines: listed.map(ladderStep) };
     const segments = sentence.replace(/[.!…]+$/, "").split(/[,;]\s+/).map((x) => x.trim()).filter(Boolean);
     const lines: string[] = [];
     for (const seg of segments) {
@@ -123,7 +261,7 @@ function splitCrowded(
         lines.push(a!, ...rest);
       } else lines.push(seg);
     }
-    return lines.length >= 3 ? lines : null;
+    return lines.length >= 3 ? { head: null, lines: lines.map(ladderStep) } : null;
   };
   const fresh = (text: string, mark: boolean) => {
     const toks = tokens(text);
@@ -152,8 +290,9 @@ function splitCrowded(
       const steps = n >= NAMES_THRESHOLD && (isAncestors(p) || ANCESTOR_CHAIN.test(s)) ? ladderOf(s) : null;
       if (steps) {
         // цепочка предков в одном предложении — лесенка словами рассказчика (§3.8), а не абзац-перечень
+        if (steps.head) cur.push(steps.head);
         if (cur.length) out.push({ ...p, text: cur.join(" ") });
-        out.push({ ...p, text: steps.join("\n"), ladder: true });
+        out.push({ ...p, text: steps.lines.join("\n"), ladder: true });
         ladders += 1;
         fresh(s, true);
         cur = [];
@@ -195,12 +334,14 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   });
   parts = parts.filter((p) => p.stories.length && p.text.trim());
 
-  // 2. порядок по костяку: пункты главы идут в порядке повествования (внутри пункта порядок частей — как у модели)
+  // 2. порядок историй главы (#499: хронология по годам, костяк — вторым ключом; orderStories): части идут в порядке своих
+  // историй, внутри истории порядок частей — как у модели
   const byId = new Map(src.stories.map((s) => [s.id, s]));
+  const place = new Map(ordered.map((s, i) => [s.id, i]));
   // у части с несколькими историями главная — первая в списке (связка-переход относится к истории, которую продолжает)
-  const itemOrder = (p: { stories: string[] }) => spineOrder(byId.get(p.stories[0]!)?.questionId);
+  const itemOrder = (p: { stories: string[] }) => place.get(p.stories[0]!) ?? Number.MAX_SAFE_INTEGER;
   const sorted = parts.map((p, i) => ({ p, i })).sort((a, b) => itemOrder(a.p) - itemOrder(b.p) || a.i - b.i);
-  if (sorted.some((x, i) => x.i !== i)) fixed.push("порядок частей приведён к костяку");
+  if (sorted.some((x, i) => x.i !== i)) fixed.push("порядок частей приведён к порядку историй");
   parts = sorted.map((x) => x.p);
 
   // 3. абзацы; чистка словами рассказчика
@@ -208,6 +349,8 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   let unclear = 0;
   let time = 0;
   let echo = 0;
+  let years = 0;
+  let ladderWords = 0;
   const kin = new Set<string>();
   for (const p of parts) {
     if (p.ladder) {
@@ -225,7 +368,10 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
         const head = lines.slice(0, first).join(" ");
         const tail = lines.slice(last + 1).join(" ");
         if (head) paragraphs.push({ text: head, ladder: false, stories: p.stories });
-        paragraphs.push({ text: lines.slice(first, last + 1).map((l) => l.replace(/[.;,]$/, "")).join("\n"), ladder: true, stories: p.stories });
+        const steps = lines.slice(first, last + 1);
+        const clean = steps.map(ladderStep);
+        if (clean.some((l, i) => l !== steps[i]!.replace(/[.;,]$/, "").trim())) ladderWords += 1;
+        paragraphs.push({ text: clean.join("\n"), ladder: true, stories: p.stories });
         if (tail) paragraphs.push({ text: tail, ladder: false, stories: p.stories });
         if (head || tail) fixed.push("проза вынесена из лесенки отдельным абзацем");
         continue;
@@ -238,15 +384,34 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
     k.restored.forEach((w) => kin.add(w));
     const t = timeInWords(k.text, answersText);
     time += t.fixed;
-    const e = dropQuestionEcho(t.text, questions, answersText);
+    // #496: сокращение года — как в историях («в сорок третьем»), даже если модель записала его цифрами
+    const y = yearsAsSaid(t.text, sourceText);
+    years += y.fixed;
+    const e = dropQuestionEcho(y.text, questions, answersText);
     echo += e.dropped;
-    text = e.text || t.text;
+    text = e.text || y.text;
     for (const para of text.split(/\n{2,}/).map((x) => x.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean)) paragraphs.push({ text: para, ladder: false, stories: p.stories });
   }
   if (unclear) fixed.push(`«[неразборчиво]»: убрано предложений — ${unclear}`);
   if (kin.size) fixed.push(`слово родства рассказчика возвращено: ${[...kin].join(", ")}`);
   if (time) fixed.push(`время суток словами: ${time}`);
   if (echo) fixed.push(`вопрос интервьюера убран: ${echo}`);
+  if (years) fixed.push(`год записан как в историях (словами): ${years}`);
+  if (ladderWords) fixed.push(`слова порядка убраны из лесенки («потом», «дальше»): ${ladderWords}`);
+
+  // 3б. связка голосом ведущего («Теперь про нағашы: …») → слова рассказчика из той же истории
+  const narratorSources = [sourceText, ...ordered.flatMap((s) => s.answers)];
+  let announcers = 0;
+  paragraphs = paragraphs
+    .map((p) => {
+      if (p.ladder) return p;
+      const own = p.stories.flatMap((id) => splitParagraphs(byId.get(id)?.text ?? "").flatMap(splitSentences));
+      const d = dropAnnouncers(p.text, own, narratorSources, () => normText(paragraphs.map((x) => x.text).join(" ")));
+      announcers += d.fixed;
+      return { ...p, text: d.text };
+    })
+    .filter((p) => p.text.trim());
+  if (announcers) fixed.push(`связка голосом ведущего («Теперь про…») заменена словами рассказчика: ${announcers}`);
 
   // 3а. один факт — один раз: фраза, дословно повторяющая фразу ДРУГОЙ истории выше по главе, выпадает («Жалайыр мы, Ұлы жүз.»
   // сказано и в ответе о рождении, и в жеті ата). Только дословные повторы от 3 слов; пересказ тем же смыслом — дело модели.
@@ -273,7 +438,10 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
 
   // 4. «Перечень имён»: абзац с ≥ 3 новыми людьми делим по предложениям
   const ancestors = (p: ChapterParagraph) => /жеті ата|жети ата|колен/i.test(spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.title ?? "");
-  const crowded = splitCrowded(paragraphs, peopleOf(src), ancestors);
+  // раскладка — по людям главы и по именам-догадкам из текста (looseNames): лишняя граница абзаца безвредна, а отказ
+  // главе (проверка «Перечень имён») — только по людям, которых знаем наверняка
+  const known = peopleOf(src);
+  const crowded = splitCrowded(paragraphs, [...known, ...looseNames(src, known)], ancestors);
   paragraphs = crowded.paragraphs;
   if (crowded.split) fixed.push(`абзац-перечень имён разделён: ${crowded.split}`);
   if (crowded.ladders) fixed.push(`цепочка предков разложена лесенкой: ${crowded.ladders}`);
@@ -398,14 +566,23 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   if (c.missingStories.length) fail("structure", `истории не вошли в главу: ${c.missingStories.map((id) => ids.get(id)).join(", ")}`);
 
   // факты: ничего не добавлено
+  // годы — цифрами и словами (#496: «в сорок третьем» в историях и в главе — один и тот же 1943)
   const srcDigits = digits(everything);
-  const extraNumbers = [...digits(c.text)].filter((d) => !srcDigits.has(d));
+  const srcYears = exactYearsRu(everything);
+  const chYears = exactYearsRu(c.text);
+  const isKnownYear = (d: string) => /^(1[89]\d\d|20[0-4]\d)$/.test(d) && srcYears.has(Number(d));
+  const extraNumbers = [...new Set([...[...digits(c.text)].filter((d) => !srcDigits.has(d) && !isKnownYear(d)), ...[...chYears].filter((y) => !srcYears.has(y)).map(String)])];
   const srcStems = new Set(tokens(everything).map((t) => t.slice(0, 5)));
   const srcShort = new Set(tokens(everything).map(stem5));
   const known = (w: string) => srcStems.has(fold(w).slice(0, 5)) || srcShort.has(stem5(w));
   const extraNames = [...new Set(properNouns(c.paragraphs).filter((w) => !known(w)))];
   const chapterTokens = tokens(c.text).filter((t) => t.length >= 4 && !/^\d+$/.test(t));
-  const newWords = [...new Set(chapterTokens.filter((t) => !srcStems.has(t.slice(0, 5)) && !CONNECTIVES.has(t.slice(0, 5))))];
+  // Слова вопросов этой главы — не «новое содержание»: промпт сам велит достроить ответ-обрывок словами вопроса («Что вам
+  // сразу понравилось?» + «Что он сам подошёл…» → «Понравилось мне в нём, что он сам подошёл…»). eval #498: Flash делает
+  // это чаще Flash-Lite, и 8 глав из 38 отклонялись за «школа, запомнилась, мечтала» — слова из вопросов интервьюера.
+  // Имена, места и числа из вопроса новыми быть по-прежнему не могут (extraNames, extraNumbers — только по историям).
+  const askedStems = new Set(tokens(ordered.flatMap((s) => [s.question, ...s.followups.map((f) => f.question)]).join("\n")).map((t) => t.slice(0, 5)));
+  const newWords = [...new Set(chapterTokens.filter((t) => !srcStems.has(t.slice(0, 5)) && !askedStems.has(t.slice(0, 5)) && !CONNECTIVES.has(t.slice(0, 5))))];
   const newShare = chapterTokens.length ? chapterTokens.filter((t) => newWords.includes(t)).length / chapterTokens.length : 0;
   if (extraNumbers.length) fail("facts", `в главе есть числа и годы, которых нет в историях: ${extraNumbers.slice(0, 8).join(", ")}`);
   if (extraNames.length) fail("facts", `в главе есть имена или места, которых нет в историях: ${extraNames.slice(0, 8).join(", ")}`);
@@ -415,7 +592,8 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   const chapterToks = tokens(c.text);
   const chDigits = digits(c.text);
   const lost: string[] = [];
-  for (const d of digits(sourceText)) if (!chDigits.has(d)) lost.push(d);
+  for (const d of digits(sourceText)) if (!chDigits.has(d) && !(/^(1[89]\d\d|20[0-4]\d)$/.test(d) && chYears.has(Number(d)))) lost.push(d);
+  for (const y of exactYearsRu(sourceText)) if (!chYears.has(y)) lost.push(String(y));
   const chStems = new Set(chapterToks.map((t) => t.slice(0, 5)));
   const chShort = new Set(chapterToks.map(stem5));
   const inChapter = (w: string) => chStems.has(fold(w).slice(0, 5)) || chShort.has(stem5(w));
@@ -430,7 +608,7 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
           if (main.length && main.some((w) => known(w) && hasAlias(tokens(s.text), w)) && !main.some((w) => inChapter(w))) lost.push(n);
         }
       }
-      if (f.year && s.text.includes(String(f.year)) && !chDigits.has(String(f.year))) lost.push(String(f.year));
+      if (f.year && exactYearsRu(s.text).has(f.year) && !chYears.has(f.year)) lost.push(String(f.year));
     }
   }
   const lostUnique = [...new Set(lost)];
@@ -460,7 +638,15 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   // «Перечень имён» — в прозе (лесенка — и есть способ не перечислять предков в абзаце)
   const people = peopleOf(src);
   const names = namesMetricWithLadders(c.paragraphs, people);
-  if (names.flagged) fail("names", `перечень имён: в одном абзаце ≥ ${NAMES_THRESHOLD} новых людей (${names.examples[0]?.people.join(", ") ?? ""}) — цепочку предков вынеси лесенкой; фразу-перечень раздели на две фразы словами рассказчика (точка вместо запятой), остальных вводи по одному-двое`);
+  if (names.flagged) fail("names", `перечень имён: в одном абзаце ≥ ${NAMES_THRESHOLD} новых людей, названных по имени (${names.examples[0]?.people.join(", ") ?? ""}) — цепочку предков вынеси лесенкой; остальных вводи по одному-двое на абзац, каждого — со своей фразой из истории`);
+
+  // связки — только голосом рассказчика (#483): «Теперь про нағашы:» — голос ведущего
+  const announcers = announcerSentences(c.text, `${sourceText}\n${answers.join("\n")}`);
+  if (announcers.length) fail("clean", `связка голосом ведущего: «${announcers[0]!.slice(0, 60)}» — не объявляй тему («Теперь про…», «Что касается…»), начни фразой самого рассказчика`);
+
+  // переставлять можно только целые предложения (#483): кусок фразы, унесённый от своего начала, теряет смысл
+  const torn = tornSentences(ordered.map((s) => s.text), c.paragraphs);
+  if (torn.length) fail("structure", `предложение истории разорвано на части, и они стоят в разных местах: «${torn[0]!.slice(0, 80)}» — переставляй только целые предложения`);
 
   // чистота
   if (/\[\s*неразборчиво/i.test(c.text)) fail("clean", "в главе осталось «[неразборчиво]»");

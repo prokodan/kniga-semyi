@@ -7,7 +7,7 @@ import { loadPrompt, promptPath, promptVariant } from "@/lib/ai/prompts";
 import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import type { FollowUp, Story } from "@/lib/types";
-import { dropQuestionEcho, editPairs, finishEditV2, keepKinship, timeInWords } from "./edit-v2";
+import { dropQuestionEcho, editPairs, finishEditV2, keepKinship, splitNameLists, timeInWords, yearsInText } from "./edit-v2";
 import { MemoryPipelineRepo } from "./repo";
 import { edit } from "./steps/edit";
 
@@ -174,6 +174,31 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     expect(r.notes.unclear).toBe(1);
   });
 
+  it("#496: сокращение года остаётся как сказано, полный год словами — цифрами (текст, заголовок, цитата)", () => {
+    const source = "Ата Жақсыбек на войне погиб. В сорок третьем пришёл қара қағаз. Ербол в две тысячи пятнадцатом ушёл.";
+    const r = finishEditV2(
+      { text_ru: "Ата Жақсыбек на войне погиб. В 1943 году пришёл қара қағаз. Ербол в две тысячи пятнадцатом ушёл.", title: "Қара қағаз в 1943-м", quote: "В 1943-м пришёл қара қағаз.", facts: [{ type: "date", value: "қара қағаз", year: 1943 }] },
+      { source, questions: [] },
+    );
+    expect(r.text_ru).toBe("Ата Жақсыбек на войне погиб. В сорок третьем пришёл қара қағаз. Ербол в 2015-м ушёл.");
+    expect(r.title).toBe("Қара қағаз в сорок третьем");
+    expect(r.quote).toBe("В сорок третьем пришёл қара қағаз.");
+    expect(r.notes.years).toBe(2);
+    expect(r.facts[0]!.year).toBe(1943); // год в facts — числом: по нему строится хронология главы
+    // рассказчик сказал иначе, чем записала модель (другой падеж) — не трогаем; год цифрами в рассказе — не трогаем
+    expect(yearsInText("С 1943 года одна.", "В сорок третьем пришёл қара қағаз.").text).toBe("С 1943 года одна.");
+    expect(yearsInText("В 1943 году.", "В 1943 году пришёл қара қағаз, в сорок третьем.").text).toBe("В 1943 году.");
+  });
+
+  it("#501: абзац истории с тремя новыми названными людьми делится между предложениями — по facts, словарю семьи и тексту", () => {
+    const text = "Айжан назвала әже Бибігүл — так положено, старшая имя даёт. А сына мы Ерлан назвали, чтобы похоже на Ербола было.";
+    // facts модели называют не всех; Айжан знает словарь семьи, Бибігүл видна по «әже Бибігүл», Ерлан — по тексту
+    const r = finishEditV2({ text_ru: text, title: "Имена детей", quote: "А сына мы Ерлан назвали.", facts: [{ type: "person", value: "Ербол", relation: "брат" }] }, { source: text, questions: [], people: ["Айжан"] });
+    expect(r.text_ru).toBe("Айжан назвала әже Бибігүл — так положено, старшая имя даёт.\n\nА сына мы Ерлан назвали, чтобы похоже на Ербола было.");
+    expect(r.notes.names).toBe(1);
+    expect(splitNameLists("Апам строгая была, но тёплая. Звали её Күләш.", []).split).toBe(0);
+  });
+
   it("eval: кейсы Сәуле #408 — входы выкл / вкл, проверки и блок комментария", async () => {
     expect(EDIT_V2_CASES.map((c) => c.id)).toEqual([
       "saule-roots-03",
@@ -181,6 +206,8 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
       "saule-roots-05",
       "saule-roots-kz-01",
       "saule-roots-01",
+      "saule-roots-04",
+      "saule-work-01-years",
       "unclear-karaganda",
       "kim-halmoni-wife",
     ]);
@@ -201,7 +228,25 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     expect(ruleMisses(bad)).toEqual(["родство: нет апа", "время цифрами"]);
     const good = checkEditCase(EDIT_V2_CASES[1]!, { text_ru: "Апам строгая была. В пять утра уже на ферму.", title: "Строгая, но тёплая апам" });
     expect(ruleMisses(good)).toEqual([]);
-    expect(ruleMisses(checkEditCase(EDIT_V2_CASES[2]!, { text_ru: "Әже рассказывала, как ата посадил тополь.", title: "Тополь у фронта" }))).toEqual(["заголовок потерял смысл"]);
+    expect(ruleMisses(checkEditCase(EDIT_V2_CASES[2]!, { text_ru: "Әже рассказывала, как ата посадил тополь. Я всегда плакала, когда слушала.", title: "Тополь у фронта" }))).toEqual(["заголовок потерял смысл"]);
+    // #483: «Всегда плакала.» — кто плакал, не сказано; «Рассказала әже Бибігүл.» — обрывок
+    const poplar = EDIT_V2_CASES.find((x) => x.id === "saule-roots-05")!;
+    expect(ruleMisses(checkEditCase(poplar, { text_ru: "Әже рассказывала, как ата перед фронтом посадил тополь. Тополь тот до сих пор стоит в Үштөбе. Всегда плакала. И сейчас трогаю его рукой.", title: "Тополь перед фронтом" }))).toEqual(["нет: кто плакал («Я всегда плакала, когда слушала»)"]);
+    const jeti = EDIT_V2_CASES.find((x) => x.id === "saule-roots-kz-01")!;
+    const head = "Жеті ата я пятерых помню. Ахмет — это мой көке, его отец Жақсыбек. Дальше забыла, стыдно.";
+    expect(ruleMisses(checkEditCase(jeti, { text_ru: `${head} Рассказала әже Бибігүл. Сажала нас с Ерболом вечером.`, title: "Жеті ата" }))).toEqual(["обрывок «Рассказала әже Бибігүл.»"]);
+    expect(ruleMisses(checkEditCase(jeti, { text_ru: `${head} Әже Бибігүл сажала нас с Ерболом вечером и заставляла повторять, как стих.`, title: "Жеті ата" }))).toEqual([]);
+    // #496: годы — сокращение как сказано, полный год словами → цифрами; без флага правило не действует
+    const kara = EDIT_V2_CASES.find((x) => x.id === "saule-roots-04")!;
+    const digits = { text_ru: "Ата Жақсыбек на войне погиб. В 1943 году пришёл қара қағаз. Әже с Балқаша приехала, в тридцатые ещё.", title: "Қара қағаз" };
+    expect(ruleMisses(checkEditCase(kara, digits))).toEqual(["годы: «в сорок третьем» не как сказано"]);
+    expect(ruleMisses(checkEditCase(kara, digits, false))).toEqual([]);
+    const said = checkEditCase(kara, { text_ru: "Ата Жақсыбек на войне погиб, я его не видела. В сорок третьем пришёл қара қағаз. Әже Бибігүл одна троих детей подняла. Әже с Балқаша приехала, в тридцатые ещё. А по маме — нағашы ата Сәрсен, пчеловод.", title: "Қара қағаз" });
+    expect(ruleMisses(said)).toEqual([]);
+    expect(said.facts.find((f) => f.fact.startsWith("1943"))!.status).toBe("found"); // якорь 1943 находится и словами
+    const work = EDIT_V2_CASES.find((x) => x.id === "saule-work-01-years")!;
+    expect(ruleMisses(checkEditCase(work, { text_ru: "Учительницей в школе номер пять в Талдықорғане. В 1970-м начала, и до две тысячи восьмого.", title: "Школа" }))).toEqual(["годы: «в семидесятом» не как сказано, 2008 не цифрами"]);
+    expect(ruleMisses(checkEditCase(work, { text_ru: "Учительницей в школе номер пять в Талдықорғане. Начала в семидесятом, первого сентября, и до 2008-го.", title: "Школа" }))).toEqual([]);
     expect(echoFragments("Жети-ата. Я пятерых помню.", [EDIT_V2_CASES[3]!.question])).toEqual(["Жети-ата."]);
     expect(echoFragments("Из жеті ата я помню пятерых.", [EDIT_V2_CASES[3]!.question])).toEqual([]);
 
@@ -232,7 +277,7 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     expect(res.rows).toHaveLength(EDIT_V2_CASES.length);
     expect(res.voiceOn).toBe(4);
     const block = renderEditCases(res);
-    expect(block).toMatch(/^#### ⚪ Кейсы Сәуле #408 \+ kim/);
+    expect(block).toMatch(/^#### ⚪ Кейсы Сәуле #408, #496, #483 \+ kim/);
     expect(block).toContain("mock, не показательно");
   });
 });

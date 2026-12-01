@@ -22,7 +22,37 @@ describe("facts: null в year / relation", () => {
     if (parsed.success) expect(parsed.data.facts[0]!.year).toBe(1957);
   });
 
-  it("строка вместо года — всё ещё ошибка", () => {
-    expect(outputSchemas.edit.safeParse({ ...base, facts: [{ type: "date", value: "x", year: "1957" }] }).success).toBe(false);
+  // #498: один битый факт не роняет историю — eval сборщика терял из-за этого 8 историй из ≈ 340
+  it("год строкой из четырёх цифр — число; не год («давно») — год отбрасывается, факт остаётся", () => {
+    const parsed = outputSchemas.edit.parse({ ...base, facts: [{ type: "date", value: "переезд", year: "1957" }, { type: "date", value: "переезд", year: "давно" }] });
+    expect(parsed.facts).toEqual([{ type: "date", value: "переезд", year: 1957 }, { type: "date", value: "переезд" }]);
+  });
+
+  it("битые факты приводятся или отбрасываются, правильные не меняются", () => {
+    const parsed = outputSchemas.edit.parse({
+      ...base,
+      facts: [
+        { type: "person", value: "Күләш", relation: "мама" },
+        { type: "date", year: 1943 }, // нет value — год строкой
+        { type: "date", value: 1949, year: 1949 }, // value числом
+        { type: "year", value: "родилась", year: 1949 }, // type не из списка — синоним
+        { type: "animal", value: "корова" }, // неизвестный type — event
+        { type: "place" }, // нет значения — отбрасываем
+        "Үштөбе", // не объект — отбрасываем
+        null,
+      ],
+    });
+    expect(parsed.facts).toEqual([
+      { type: "person", value: "Күләш", relation: "мама" },
+      { type: "date", value: "1943", year: 1943 },
+      { type: "date", value: "1949", year: 1949 },
+      { type: "date", value: "родилась", year: 1949 },
+      { type: "event", value: "корова" },
+    ]);
+  });
+
+  it("facts не массив — по-прежнему ошибка схемы; facts нет — пустой список", () => {
+    expect(outputSchemas.edit.safeParse({ ...base, facts: "нет" }).success).toBe(false);
+    expect(outputSchemas.edit.parse({ ...base }).facts).toEqual([]);
   });
 });

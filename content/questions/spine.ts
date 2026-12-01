@@ -32,7 +32,10 @@ export interface SpineSlot {
 export type HistoryTopic = "war" | "asharshylyk" | "deportation_1937" | "zheltoksan" | "nineties";
 
 export interface SpineItem {
-  /** R1…G6 — как в документе. Порядок в массиве = порядок в главе. */
+  /**
+   * R1…G6 — как в документе. Порядок в массиве = порядок в главе для историй без года и второй ключ после хронологии
+   * (#499: lib/book/assemble/source.ts orderStories). 01.12 переставлены: Y3 перед Y2, W3 перед W2, L5 перед L4 — номера те же.
+   */
   id: string;
   block: LifeBlock;
   title: string;
@@ -166,14 +169,15 @@ export const SPINE: SpineItem[] = [
     caption: same("Школа"),
   },
   {
-    id: "Y2", block: "youth", title: "Выбор пути: кем стать, где учился дальше", level: "must", questions: ["youth-04"],
-    slots: [slot("choice", "text", "что выбрал(а)"), slot("place", "place", "где учился дальше"), slot("year", "year", "когда"), slot("influence", "name", "кто повлиял")],
-    caption: { f: "Кем я решила стать", m: "Кем я решил стать" },
-  },
-  {
+    // #499 (решение Данила 01.12): «Учитель» — перед «Выбором пути»: «буду как Зейнеп Қасымқызы» читается после рассказа, кто она.
     id: "Y3", block: "youth", title: "Учитель", level: "nice", questions: ["youth-02"],
     slots: [slot("teacher", "name", "имя или предмет учителя"), slot("words", "text", "случай или его слова")],
     caption: same("Мой учитель"),
+  },
+  {
+    id: "Y2", block: "youth", title: "Выбор пути: кем стать, где учился дальше", level: "must", questions: ["youth-04"],
+    slots: [slot("choice", "text", "что выбрал(а)"), slot("place", "place", "где учился дальше"), slot("year", "year", "когда"), slot("influence", "name", "кто повлиял")],
+    caption: { f: "Кем я решила стать", m: "Кем я решил стать" },
   },
   {
     id: "Y4", block: "youth", title: "Друзья юности", level: "nice", questions: ["youth-03"],
@@ -207,15 +211,16 @@ export const SPINE: SpineItem[] = [
     caption: { f: "Кем я работала", m: "Кем я работал" },
   },
   {
-    id: "W2", block: "work", title: "Чем гордится в работе", level: "must", questions: ["work-05"],
-    slots: [slot("pride", "text", "чем гордится"), slot("when", "year", "когда"), slot("why", "text", "почему это важно")],
-    caption: same("Чем я горжусь"),
-  },
-  {
+    // #499 (решение Данила 01.12): «Первый рабочий день» — перед «Чем горжусь»: итог работы не раньше её начала.
     id: "W3", block: "work", title: "Первый рабочий день", level: "nice", questions: ["work-02"],
     slots: [slot("age", "text", "сколько было лет"), slot("detail", "text", "что было в тот день")],
     caption: same("Первый рабочий день"),
     notes: ["Место работы уже названо — не переспрашивать (#419)"],
+  },
+  {
+    id: "W2", block: "work", title: "Чем гордится в работе", level: "must", questions: ["work-05"],
+    slots: [slot("pride", "text", "чем гордится"), slot("when", "year", "когда"), slot("why", "text", "почему это важно")],
+    caption: same("Чем я горжусь"),
   },
   {
     id: "W4", block: "work", title: "Трудный случай", level: "nice", questions: ["work-04"],
@@ -249,17 +254,18 @@ export const SPINE: SpineItem[] = [
     packNotes: { kz: "«той»" },
   },
   {
+    // #499 (решение Данила 01.12): «Что понравилось в супруге» — перед «Именами детей».
+    id: "L5", block: "love", title: "Что понравилось в супруге", level: "nice", questions: ["love-02"],
+    slots: [slot("trait", "text", "какая черта"), slot("story", "text", "случай, когда это стало видно")],
+    caption: { f: "Чем он мне понравился", m: "Чем она мне понравилась" },
+    gentle: "Если не хочется — можно пропустить",
+  },
+  {
     id: "L4", block: "love", title: "Как выбирали имена детям", level: "nice", questions: ["love-04"],
     when: { hasChildren: true },
     slots: [slot("names", "list", "имена детей"), slot("who", "name", "кто выбирал"), slot("why", "text", "почему так назвали")],
     caption: same("Как мы выбирали имена"),
     notes: ["Подпись: «Как выбирали имена детям»"],
-  },
-  {
-    id: "L5", block: "love", title: "Что понравилось в супруге", level: "nice", questions: ["love-02"],
-    slots: [slot("trait", "text", "какая черта"), slot("story", "text", "случай, когда это стало видно")],
-    caption: { f: "Чем он мне понравился", m: "Чем она мне понравилась" },
-    gentle: "Если не хочется — можно пропустить",
   },
   {
     id: "L6", block: "love", title: "Самый счастливый день", level: "nice", questions: ["love-05"],

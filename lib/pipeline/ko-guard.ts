@@ -7,6 +7,7 @@
 //   fixKo        — то, что можно исправить однозначно: «1년에» → «1952년에», «게슈카 오빠» → «남동생 게슈카».
 // Чистые функции: их вызывают перевод истории (lib/pipeline/steps/translate.ts — только с флагом) и перевод главы
 // целиком (lib/book/assemble/translate.ts). Без флага ничего отсюда не вызывается: вход translate и ключ ai_cache прежние.
+import { exactYearsRu } from "./years";
 import { fitParticle } from "./cyrillic";
 import { sameEntity } from "./entities";
 import type { NamePair } from "./names";
@@ -29,9 +30,17 @@ const yearsInKo = (ko: string) => new Set([...ko.matchAll(/(?<!\d)(\d{4})(?!\d)/
 /** «1년에», «52년에» — число из 1–3 цифр перед 년; не длительность («1년 동안», «2년간», «3년 만에», «1년 후»). */
 const SHORT_YEAR = /(?<!\d)(\d{1,3})(\s*년)(?!\s*(?:동안|간|만에|만|후|뒤|전|째|쯤|차|치|생))/g;
 
+/**
+ * Годы оригинала: цифрами и словами. #496: сокращение («в сорок третьем») с флагом остаётся в русском тексте как сказано,
+ * а в корейском год всё равно пишется четырьмя цифрами (1943년) — как велит prompts/translate.ko.md.
+ */
+export function yearsOfOriginal(ru: string): number[] {
+  return [...new Set([...digitYearsRu(ru), ...exactYearsRu(ru)])];
+}
+
 function missingYears(ru: string, ko: string): number[] {
   const have = yearsInKo(ko);
-  return digitYearsRu(ru).filter((y) => !have.has(y));
+  return yearsOfOriginal(ru).filter((y) => !have.has(y));
 }
 
 /** Обрезанный год: цифры — начало или конец года, а самого такого числа в оригинале нет. */

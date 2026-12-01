@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadPrompt, promptAddenda, promptVariant } from "@/lib/ai/prompts";
 import { inputSchemas, translateInput } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
-import { fixKo, fixKoOut, koGuardFlags, koRetryNote } from "./ko-guard";
+import { fixKo, fixKoOut, koGuardFlags, koRetryNote, yearsOfOriginal } from "./ko-guard";
 
 const names = [{ ru: "Гешка", ko: "게슈카" }, { ru: "Кызылорда", ko: "크질오르다" }];
 
@@ -27,6 +27,16 @@ describe("годы", () => {
     const ko = "태어났다. 거기서 1년 살았다.";
     expect(fixKo(one, ko).text).toBe(ko);
     expect(koGuardFlags(one, ko).map((f) => f.rule)).toEqual(["year"]);
+  });
+
+  it("#496: год сказан сокращением («в сорок третьем») — в корейском он всё равно цифрами: нет 1943년 — флажок; «43년에» — исправление без ИИ", () => {
+    const said = "Ата на войне погиб. В сорок третьем пришёл қара қағаз.";
+    expect(yearsOfOriginal(said)).toEqual([1943]);
+    expect(koGuardFlags(said, "할아버지는 전쟁에서 돌아가셨다. 그해에 전사 통지서가 왔다.").map((f) => f.rule)).toEqual(["year"]);
+    expect(koGuardFlags(said, "할아버지는 전쟁에서 돌아가셨다. 1943년에 전사 통지서가 왔다.")).toEqual([]);
+    expect(fixKo(said, "할아버지는 전쟁에서 돌아가셨다. 43년에 전사 통지서가 왔다.").text).toContain("1943년에");
+    // возраст и количества словами — не годы
+    expect(yearsOfOriginal("Сорок лет на полях, тридцать два ребёнка в классе.")).toEqual([]);
   });
 
   it("все годы на месте — флажков нет; замечание для повтора детерминировано", () => {

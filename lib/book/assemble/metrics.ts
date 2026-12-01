@@ -56,8 +56,21 @@ export interface NamesMetric {
   examples: { paragraph: string; people: string[] }[];
 }
 
-/** «Перечень имён» (§3.8 «Люди»): новый человек — первое упоминание в главе; абзац с ≥ 3 новыми — перечень. */
-export function namesMetric(paragraphs: string[], people: string[][], threshold = 3): NamesMetric {
+/**
+ * Названные по имени (#501, решение Данила 01.12): вариант с заглавной буквы — имя («Күләш», «Ахмет Жақсыбекұлы»);
+ * со строчной — роль или домашнее обращение («апа», «көке», «хальмони | бабушка»). Роли в «Перечне имён» не считаются:
+ * человек без имени в списке выпадает, у человека с именем остаются только имена.
+ */
+export function namedOnly(people: readonly (readonly string[])[]): string[][] {
+  return people.map((aliases) => aliases.filter((a) => /^\p{Lu}/u.test(a.trim()))).filter((aliases) => aliases.length > 0);
+}
+
+/**
+ * «Перечень имён» (§3.8 «Люди»): новый человек — первое упоминание ПО ИМЕНИ в главе; абзац с ≥ 3 новыми — перечень.
+ * Роли без имён («жили: омани, аппади, хальмони и я») людьми не считаются (#501).
+ */
+export function namesMetric(paragraphs: string[], allPeople: readonly (readonly string[])[], threshold = 3): NamesMetric {
+  const people = namedOnly(allPeople);
   const seen = new Set<number>();
   let flagged = 0;
   let maxNew = 0;
@@ -79,6 +92,39 @@ export function namesMetric(paragraphs: string[], people: string[][], threshold 
     }
   }
   return { paragraphs: paragraphs.length, flagged, share: paragraphs.length ? flagged / paragraphs.length : 0, maxNew, examples };
+}
+
+/**
+ * Абзац, где появляются ≥ threshold новых людей, названных по имени, делим МЕЖДУ предложениями: предложение, с которым
+ * новых стало бы threshold, начинает новый абзац. Слова не меняются. «Новый» — первое упоминание в этом тексте. Одно
+ * предложение с тремя именами так не делится (его не рвём). #501: история с флагом book_assembler — тоже текст для
+ * читателя (отклонённую главу он видит историями), поэтому правило §3.8 действует и в ней.
+ */
+export function splitCrowdedText(text: string, allPeople: readonly (readonly string[])[], threshold = 3): { text: string; split: number } {
+  const people = namedOnly(allPeople);
+  if (!people.length) return { text, split: 0 };
+  const seen = new Set<number>();
+  const out: string[] = [];
+  let split = 0;
+  for (const p of splitParagraphs(text)) {
+    let cur: string[] = [];
+    let curNew = 0;
+    for (const sentence of splitSentences(p)) {
+      const toks = tokens(sentence);
+      const fresh = people.map((aliases, i) => (!seen.has(i) && aliases.some((a) => hasAlias(toks, a)) ? i : -1)).filter((i) => i >= 0);
+      if (cur.length && fresh.length && curNew + fresh.length >= threshold) {
+        out.push(cur.join(" "));
+        cur = [];
+        curNew = 0;
+        split += 1;
+      }
+      cur.push(sentence.trim());
+      curNew += fresh.length;
+      for (const i of fresh) seen.add(i);
+    }
+    if (cur.length) out.push(cur.join(" "));
+  }
+  return split ? { text: out.join("\n\n"), split } : { text, split: 0 };
 }
 
 // ---------------- «Голос» ----------------

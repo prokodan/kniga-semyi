@@ -37,7 +37,8 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   const storytellerName = await repo.storytellerName(story.storyteller_id);
   const hints = repo.nameHints ? await repo.nameHints(story) : undefined;
   // #102: кто есть кто в прошлых главах (словарь семьи) — чтобы «армянского» снова стало «Олега»
-  const entities = repo.familyEntities ? entitiesForEdit(await repo.familyEntities(story)) : [];
+  const family = repo.familyEntities ? await repo.familyEntities(story) : [];
+  const entities = entitiesForEdit(family);
   const base = { storytellerName, questionText, block, ...(hints?.length ? { hints } : {}), ...(entities.length ? { entities } : {}) };
   // #426 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ» → prompts/edit.v2.md; ответ
   // модели правим без ИИ словами рассказчика (родство, время, «[неразборчиво]», вопрос в тексте). Флаг выключен —
@@ -45,7 +46,8 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   if (repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false))) {
     const input = editInputV2(base, deduped.parts, followups);
     const raw = await ai.run("edit", input, { storyId: story.id, familyId: story.family_id, deadline });
-    const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question) });
+    const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
+    const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people });
     return { ...keep, text_ru: done.text_ru, title: done.title, quote: done.quote, facts: done.facts };
   }
   const out = await ai.run("edit", { transcript, ...base }, { storyId: story.id, familyId: story.family_id, deadline });

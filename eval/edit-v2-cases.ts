@@ -3,6 +3,9 @@
 // флагом (как в проде: ответы склеены, prompts/edit.md) и с включённым (пары «уточнение → ответ», prompts/edit.v2.md
 // + lib/pipeline/edit-v2.ts). Проверки без ИИ: родство, время словами, «[неразборчиво]», эхо вопроса, заголовок, факты;
 // голос — судья eval (judge). Тексты живых семей сюда не кладём никогда.
+// #496 (решение Данила 01.12): годы — сокращение остаётся как сказано («в сорок третьем»), полный год словами — цифрами.
+// Разбор главы «Корни» из #483: обрывок «Рассказала әже Бибігүл.» и «Всегда плакала.» без субъекта рождаются уже в
+// истории (edit v2) — оба стали правилами кейсов saule-roots-kz-01 и saule-roots-05.
 import { checkFacts, tally, type FactCheck } from "@/eval/sim/facts";
 import type { AiRouter } from "@/lib/ai/router";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
@@ -28,6 +31,14 @@ export interface EditV2Case {
   attribution?: { name: RegExp; about: RegExp; label: string };
   /** Рассказчик (по умолчанию Сәуле) */
   teller?: { name: string; manner: string };
+  /** #496: сокращения годов, которые с флагом остаются словами, как сказаны («в сорок третьем») */
+  yearsSaid?: string[];
+  /** #496: полные годы, сказанные словами («две тысячи пятнадцатом»), — с флагом цифрами («2015») */
+  yearsDigits?: string[];
+  /** Чего в тексте быть не должно (обрывок, фраза без субъекта) */
+  mustNot?: { re: RegExp; label: string }[];
+  /** Что в тексте должно быть */
+  must?: { re: RegExp; label: string }[];
 }
 
 const KIM = {
@@ -71,6 +82,8 @@ export const EDIT_V2_CASES: EditV2Case[] = [
     keyFacts: ["ата перед фронтом посадил тополь", "тополь стоит в Үштөбе"],
     kin: ["әже", "ата"],
     titleNot: /у\s+фронта/i,
+    // #483: «Всегда плакала.» после фразы о тополе — потерян субъект: должно быть сказано, кто плакал
+    must: [{ re: /(?<![\p{L}])я\s+(?:\p{L}+\s+){0,2}плакала|плакала(?:\s+\p{L}+){0,3}\s+я(?![\p{L}])/iu, label: "кто плакал («Я всегда плакала, когда слушала»)" }],
   },
   {
     id: "saule-roots-kz-01",
@@ -80,6 +93,8 @@ export const EDIT_V2_CASES: EditV2Case[] = [
     followups: [{ question: "Кто вам это рассказал?", answer: "Әже Бибігүл. Сажала нас с Ерболом вечером и заставляла повторять, как стих." }],
     keyFacts: ["Ахмет Жақсыбек Байжан Есім Төлеу", "Жалайыр, Ұлы жүз", "Әже Бибігүл заставляла повторять"],
     kin: ["көке", "әже"],
+    // #483: обрывок-ответ с глаголом вопроса и без того, о чём речь; короткий ответ — подлежащее своей же фразы
+    mustNot: [{ re: /(^|[.!?…]\s+)Рассказал[аи]?\s+(?:мне\s+)?әже\s+Бибігүл\.(\s|$)/u, label: "обрывок «Рассказала әже Бибігүл.»" }],
   },
   {
     id: "saule-roots-01",
@@ -92,6 +107,27 @@ export const EDIT_V2_CASES: EditV2Case[] = [
     ],
     keyFacts: ["1949 — родилась в Үштөбе", "саман үй на краю города", "1953 — родился Ербол", "Гүлнар"],
     kin: ["көке", "апа", "әже"],
+    yearsSaid: ["в сорок девятом году", "в пятьдесят третьем"],
+  },
+  {
+    id: "saule-roots-04",
+    note: "#496: «В сорок третьем пришёл қара қағаз» — сокращение года остаётся как сказано; якорь 1943 находится и словами",
+    question: "Что вы знаете о своих бабушках и дедушках?",
+    answer: "Ата Жақсыбек на войне погиб, я его не видела. В сорок третьем пришёл қара қағаз. Әже Бибігүл одна троих детей подняла. А по маме — нағашы ата Сәрсен, пчеловод.",
+    followups: [{ question: "Откуда они были?", answer: "Әже с Балқаша приехала, в тридцатые ещё." }],
+    keyFacts: ["1943 — пришёл қара қағаз", "ата Жақсыбек на войне погиб", "әже Бибігүл одна троих детей подняла", "нағашы ата Сәрсен, пчеловод", "әже с Балқаша приехала"],
+    kin: ["ата", "әже"],
+    yearsSaid: ["в сорок третьем", "в тридцатые"],
+  },
+  {
+    id: "saule-work-01-years",
+    note: "#496: «В семидесятом… и до две тысячи восьмого» — сокращение как сказано, полный год словами → цифрами",
+    question: "Кем вы работали большую часть жизни? Как вы пришли к этому делу?",
+    answer: "Учительницей казахского языка и литературы, в школе номер пять в Талдықорғане. Тридцать восемь лет. По распределению попала, думала — на три года, а осталась на всю жизнь.",
+    followups: [{ question: "Когда начали?", answer: "В семидесятом, первого сентября, и до две тысячи восьмого." }],
+    keyFacts: ["1970–2008 — школа в Талдықорғане", "тридцать восемь лет", "по распределению"],
+    yearsSaid: ["в семидесятом"],
+    yearsDigits: ["2008"],
   },
   {
     id: "unclear-karaganda",
@@ -140,6 +176,10 @@ export interface EditCaseCheck {
   title: boolean;
   /** Атрибуция соблюдена (нет правила — true) */
   attribution: boolean;
+  /** #496: нарушения правила годов (только с флагом): сокращение записано цифрами / полный год остался словами */
+  years: string[];
+  /** Фразы-дефекты, которые нашлись, и нужные, которых нет */
+  phrases: string[];
   facts: FactCheck[];
 }
 
@@ -158,10 +198,17 @@ export function echoFragments(text: string, questions: string[]): string[] {
   });
 }
 
-/** Проверки одного текста кейса без ИИ. */
-export function checkEditCase(c: EditV2Case, out: { text_ru: string; title: string; quote?: string | null }): EditCaseCheck {
+/** Проверки одного текста кейса без ИИ. `v2` — текст с флагом: правило годов #496 действует только там. */
+export function checkEditCase(c: EditV2Case, out: { text_ru: string; title: string; quote?: string | null }, v2 = true): EditCaseCheck {
   const text = lc(out.text_ru);
   const all = `${out.title}\n${out.text_ru}`;
+  const flat = text.replace(/\s+/g, " ");
+  const years = v2
+    ? [
+        ...(c.yearsSaid ?? []).filter((y) => !flat.includes(lc(y))).map((y) => `«${y}» не как сказано`),
+        ...(c.yearsDigits ?? []).filter((y) => !new RegExp(`(?<!\\d)${y}(?!\\d)`).test(out.text_ru)).map((y) => `${y} не цифрами`),
+      ]
+    : [];
   return {
     id: c.id,
     kin: (c.kin ?? []).filter((k) => !new RegExp(`(^|[^\\p{L}])${lc(k)}`, "u").test(lc(all))),
@@ -170,6 +217,8 @@ export function checkEditCase(c: EditV2Case, out: { text_ru: string; title: stri
     echo: echoFragments(out.text_ru, [c.question, ...c.followups.map((f) => f.question)]),
     title: !c.titleNot || !c.titleNot.test(out.title),
     attribution: !c.attribution || sentences(out.text_ru).filter((x) => c.attribution!.name.test(x)).every((x) => c.attribution!.about.test(x)),
+    years,
+    phrases: [...(c.mustNot ?? []).filter((m) => m.re.test(out.text_ru)).map((m) => m.label), ...(c.must ?? []).filter((m) => !m.re.test(out.text_ru)).map((m) => `нет: ${m.label}`)],
     facts: checkFacts(c.keyFacts, all),
   };
 }
@@ -183,6 +232,8 @@ export function ruleMisses(k: EditCaseCheck): string[] {
   if (k.echo.length) m.push(`эхо вопроса «${k.echo[0]}»`);
   if (!k.title) m.push("заголовок потерял смысл");
   if (!k.attribution) m.push("атрибуция: ответ приписан не тому");
+  if (k.years.length) m.push(`годы: ${k.years.join(", ")}`);
+  if (k.phrases.length) m.push(k.phrases.join("; "));
   return m;
 }
 
@@ -222,7 +273,7 @@ export async function runEditCases(ai: Run, opts: { real: boolean; cases?: EditV
       const off = (await ai.run("edit", inputOff(c))) as AiOutput<"edit">;
       const rawOn = (await ai.run("edit", inputOn(c))) as AiOutput<"edit">;
       const on = finishEditV2(rawOn, { source: inputOff(c).transcript, questions: c.followups.map((f) => f.question) });
-      rows.push({ id: c.id, note: c.note, off: checkEditCase(c, off), on: checkEditCase(c, on), titleOff: off.title, titleOn: on.title, textOff: off.text_ru, textOn: on.text_ru });
+      rows.push({ id: c.id, note: c.note, off: checkEditCase(c, off, false), on: checkEditCase(c, on), titleOff: off.title, titleOn: on.title, textOff: off.text_ru, textOn: on.text_ru });
     } catch (e) {
       errors.push(`${c.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -275,7 +326,7 @@ export function renderEditCases(r: EditCasesResult): string {
   const voiceLow = r.voiceOn !== null && r.voiceOff !== null && r.voiceOn < r.voiceOff;
   const mark = !r.real ? "⚪" : r.errors.length ? "🟡" : factsWorse ? "🔴" : missesOn || voiceLow ? "🟡" : "🟢";
   const out = [
-    `#### ${mark} Кейсы Сәуле #408 + kim — edit v2 (флаг book_assembler): выкл → вкл${r.real ? "" : " · mock, не показательно"}`,
+    `#### ${mark} Кейсы Сәуле #408, #496, #483 + kim — edit v2 (флаг book_assembler): выкл → вкл${r.real ? "" : " · mock, не показательно"}`,
     "",
     `Голос (судья с вопросами) ${n2(r.voiceOff)} → ${n2(r.voiceOn)} · факты ✅⚠️❌ ${off.found}/${off.distorted}/${off.lost} → ${on.found}/${on.distorted}/${on.lost} · нарушений правил ${missesOff} → ${missesOn}`,
     "",

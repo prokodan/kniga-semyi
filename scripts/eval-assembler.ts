@@ -6,19 +6,25 @@
 // #447 «после»: --after — тем же прогоном «без флага» и «с флагом» (edit v2 → assemble → проверки → тот же оценщик), ворота §4;
 //   --compare eval/baseline/assembler-before.md — колонка «база #453»; --print saule:roots — текст главы в отчёт (читать вслух).
 //   npm run eval:assembler -- --after --compare eval/baseline/assembler-before.md --personas saule --blocks roots
+// #498: --assemble flash,flash-lite — модели сборки: первая — основная (её числа идут в ворота), остальные — для сравнения на тех
+//   же историях и том же оценщике; оценщик — gpt-5.4-mini (OPENAI_API_KEY; нет ключа или EVAL_JUDGE=flash — Flash, как в #447);
+//   --compare-after eval/baseline/assembler-after.md — колонка «Flash-Lite #483»; в отчёте — доля отклонённых и цена главы.
+//   npm run eval:assembler -- --after --assemble flash,flash-lite --compare eval/baseline/assembler-before.md --compare-after eval/baseline/assembler-after.md
 // Тестовые личности (saule, lyudmila, nikolai, oksana) — ответы из таблиц, без ИИ-персонажа; остальные — симулятор, --questions.
 // Ключи — только в .env.local / Secrets; в тестах — mock (eval/assembler.test.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { renderAssemblerReport, runAssembler, type AsmRun } from "@/eval/assembler";
-import { gates, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared } from "@/eval/assembler-after";
+import { gates, parseAfterBaseline, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared, type AssembleVariant, type ChapterCost, type StepCost } from "@/eval/assembler-after";
 import { DEFAULT_MAX_CALLS } from "@/eval/sim/budget";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
-import { deriveEvalSteps, EvalStore, evalFlash } from "@/eval/store";
+import { deriveEvalSteps, EvalStore, evalFlash, evalFlashLite, evalOpenai } from "@/eval/store";
 import { instrument } from "@/eval/quality";
+import { DEFAULT_PROVIDERS, priceOf, type RouteEntry } from "@/lib/ai/config";
 import { createRouter } from "@/lib/ai/router";
+import type { AiStep } from "@/lib/ai/types";
 import { getAiMode } from "@/lib/env";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 
@@ -28,6 +34,33 @@ const TOTAL_MAX = 600;
 const AFTER_MAX_CALLS = 150;
 const AFTER_TOTAL_MAX = 1500;
 
+/** #498: модели сборки для --assemble: ключ → подпись в отчёте и модель из маршрутов прода. */
+const ASSEMBLE_MODELS: Record<string, { label: string; pick: (routes: Record<string, RouteEntry[] | null>) => RouteEntry | undefined }> = {
+  flash: { label: "Flash", pick: evalFlash },
+  "flash-lite": { label: "Flash-Lite", pick: evalFlashLite },
+};
+
+/** Расход шага по строкам хранилища прогона: живые вызовы с токенами, цена — по PRICING (сегодня и после плановой смены). */
+function stepCost(store: EvalStore, step: AiStep, now: Date): StepCost {
+  const rows = store.usage.filter((r) => r.step === step);
+  const live = rows.filter((r) => r.status === "ok");
+  const next = new Date("2027-01-02T00:00:00Z");
+  const price = (at: Date) =>
+    live.reduce((n, r) => {
+      const p = priceOf(r.model, at);
+      return n + ((r.input_tokens ?? 0) / 1e6) * (p.inPerM ?? 0) + ((r.output_tokens ?? 0) / 1e6) * (p.outPerM ?? 0);
+    }, 0);
+  return {
+    model: [...new Set(live.map((r) => r.model))].join(", "),
+    calls: live.length,
+    cached: rows.filter((r) => r.status === "cache_hit").length,
+    inputTokens: live.reduce((n, r) => n + (r.input_tokens ?? 0), 0),
+    outputTokens: live.reduce((n, r) => n + (r.output_tokens ?? 0), 0),
+    usd: price(now),
+    usdNext: price(next),
+  };
+}
+
 function usage(msg?: string): never {
   if (msg) console.error(`Ошибка: ${msg}`);
   console.error(
@@ -35,6 +68,7 @@ function usage(msg?: string): never {
       "Использование: npm run eval:assembler -- [--personas a,b] [--questions N] [--blocks roots,love] [--max-calls N] [--total-max N]",
       "                                        [--label текст] [--out file.md] [--json file.json]",
       "                                        [--after] [--compare база.md|json] [--print saule:roots,…]   # #447: «до / после» и ворота",
+      `                                        [--assemble ${Object.keys(ASSEMBLE_MODELS).join(",")}] [--compare-after отчёт.md]   # #498: модели сборки (первая — основная)`,
       `Персонажи: ${listPersonas().join(", ")}`,
     ].join("\n"),
   );
@@ -54,6 +88,8 @@ async function main() {
       json: { type: "string" },
       after: { type: "boolean", default: false },
       compare: { type: "string" },
+      "compare-after": { type: "string" },
+      assemble: { type: "string" },
       print: { type: "string", default: "saule:roots" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -77,6 +113,11 @@ async function main() {
   if (maxCalls !== undefined && (!Number.isInteger(maxCalls) || maxCalls < 10 || maxCalls > capCalls)) usage(`--max-calls — от 10 до ${capCalls}`);
   const totalMax = Number(values["total-max"] ?? (after ? AFTER_TOTAL_MAX : TOTAL_MAX));
   const baseline = values.compare ? (existsSync(values.compare) ? parseBaseline(readFileSync(values.compare, "utf8")) : usage(`нет файла базы ${values.compare}`)) : undefined;
+  const afterFile = values["compare-after"];
+  const afterBaseline = afterFile ? (existsSync(afterFile) ? parseAfterBaseline(readFileSync(afterFile, "utf8")) : usage(`нет файла прошлого отчёта ${afterFile}`)) : undefined;
+  const assembleKeys = (values.assemble ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  for (const k of assembleKeys) if (!ASSEMBLE_MODELS[k]) usage(`--assemble: нет модели «${k}» (есть: ${Object.keys(ASSEMBLE_MODELS).join(", ")})`);
+  if (assembleKeys.length && !after) usage("--assemble работает только с --after");
   const print = values.print
     .split(",")
     .map((x) => x.trim().split(":"))
@@ -91,15 +132,34 @@ async function main() {
   });
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   const inst = instrument(createRouter({ store }), pace);
-  // Оценщик связности — другая модель (§3.5): все шаги eval идут на Flash-Lite, судья — на Flash прода. Кэш — свой файл рядом
-  // (EvalStore пишет весь свой кэш целиком: два хранилища в одном файле затирали бы друг друга).
+  // Оценщик связности — другая модель, чем та, что собирала (§3.5). #498: главу собирает Flash → оценщик gpt-5.4-mini
+  // (ключ OpenAI; свой роутер в режиме openai, как backAi в scripts/eval.ts). Нет ключа или EVAL_JUDGE=flash — Flash прода,
+  // как в #447 (тогда оценщик и сборщик Flash — одна модель: годится только для сборки на Flash-Lite). Кэш — свои файлы
+  // рядом (EvalStore пишет весь свой кэш целиком: два хранилища в одном файле затирали бы друг друга).
   const routesFile = process.env.EVAL_ROUTES_FILE?.trim() || undefined;
-  const routes = routesFile && existsSync(routesFile) ? (JSON.parse(readFileSync(routesFile, "utf8")) as Parameters<typeof deriveEvalSteps>[0]) : {};
-  const judgeModel = process.env.EVAL_JUDGE_MODEL?.trim() || evalFlash(deriveEvalSteps(routes))?.model;
+  const routes = deriveEvalSteps(routesFile && existsSync(routesFile) ? (JSON.parse(readFileSync(routesFile, "utf8")) as Parameters<typeof deriveEvalSteps>[0]) : {});
   const cacheFile = process.env.EVAL_CACHE_FILE?.trim();
-  const judgeStore = new EvalStore({ routesFile, cacheFile: cacheFile ? path.join(path.dirname(cacheFile), "judge-coherence.json") : undefined, model: judgeModel });
-  const judgeInst = instrument(createRouter({ store: judgeStore }), pace);
+  const sideCache = (name: string) => (cacheFile ? path.join(path.dirname(cacheFile), `${name}.json`) : undefined);
+  const judgeOpenai = real && process.env.EVAL_JUDGE?.trim() !== "flash" && Boolean(process.env.OPENAI_API_KEY?.trim()) ? evalOpenai(routes) : undefined;
+  const judgeModel = judgeOpenai?.model ?? (process.env.EVAL_JUDGE_MODEL?.trim() || evalFlash(routes)?.model);
+  const judgeStore = judgeOpenai
+    ? new EvalStore({ routesFile, cacheFile: sideCache("judge-openai"), routes: { judge: [judgeOpenai] } })
+    : new EvalStore({ routesFile, cacheFile: sideCache("judge-coherence"), model: judgeModel });
+  // бюджет OpenAI в памяти прогона: оценок ≤ 16 на личность и модель сборки (withBudget), одна ≈ $0.01 — потолок $6 с запасом
+  if (judgeOpenai) judgeStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
+  const judgeInst = instrument(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), judgeOpenai ? { minIntervalMs: 300, retryAfterMs: 20_000 } : pace);
   console.log(`Оценщик связности: ${real ? (judgeModel ?? "маршрут judge") : "mock"}`);
+  // #498: модели сборки — каждая своим хранилищем и кэшем (ключ кэша модель не включает); истории — общий роутер inst
+  const variants = assembleKeys.map((key) => {
+    const def = ASSEMBLE_MODELS[key]!;
+    const entry = def.pick(routes);
+    if (real && !entry) usage(`--assemble ${key}: модель не найдена в маршрутах`);
+    const vStore = new EvalStore({ routesFile, cacheFile: sideCache(`assemble-${key}`), ...(entry ? { routes: { assemble: [entry] } } : {}) });
+    const vInst = instrument(createRouter({ store: vStore }), pace);
+    if (real) console.log(`Сборка «${def.label}»: ${entry!.model}${judgeModel === entry!.model ? " ⚠️ та же модель, что у оценщика" : ""}`);
+    return { key, label: def.label, store: vStore, inst: vInst };
+  });
+  const assembleVariants: AssembleVariant[] = variants.map((v) => ({ key: v.key, label: v.label, ai: v.inst.ai }));
   console.log(`Режим ИИ: ${mode}${real ? `, до ${maxCalls} запросов на личность, ${personas.length} личностей` : " (бесплатно, оценка не показательна)"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
@@ -109,7 +169,7 @@ async function main() {
     const persona = loadPersona(key);
     const t0 = performance.now();
     const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, mode, questions, blocks, maxCalls };
-    const r: AsmRun | AsmRunCompared = after ? await runAssemblerCompared(opts) : await runAssembler(opts);
+    const r: AsmRun | AsmRunCompared = after ? await runAssemblerCompared(opts, assembleVariants) : await runAssembler(opts);
     runs.push(r);
     console.log(
       `${key} (${r.source === "script" ? "таблица" : "симулятор"}): глав ${r.chapters.length}, связность ${r.coherence?.toFixed(2) ?? "—"}, ` +
@@ -125,16 +185,27 @@ async function main() {
       );
       for (const e of a.errors) console.log(`  ⚠️ ${e.slice(0, 300)}`);
     }
+    for (const v of (r as AsmRunCompared).variants ?? [])
+      console.log(`  сборка «${v.label}»: собрано ${v.run.assembled}, отклонено ${v.run.rejected}, связность ${v.run.coherence?.toFixed(2) ?? "—"}, перечень имён ${v.run.names.flagged}/${v.run.names.paragraphs}, потеряно при сборке ${v.run.lostInAssembly.length}`);
   }
-  const models = { edit: inst.models("edit"), judge: judgeInst.models("judge") };
+  const models = { edit: inst.models("edit"), judge: judgeInst.models("judge"), ...(variants.length ? { assemble: variants.map((v) => ({ label: v.label, models: v.inst.models("assemble") })) } : {}) };
   const summary = { startedAt, mode, label: values.label, commit: process.env.GITHUB_SHA, models, runs };
+  // #498: цена главы — по токенам живых вызовов (сборка — своя у каждой модели; оценщик — общий)
+  const now = new Date();
+  const judgeCost = stepCost(judgeStore, "judge", now);
+  const costs: ChapterCost[] = variants.map((v, i) => ({
+    label: v.label,
+    chapters: runs.reduce((n, r) => n + ((i === 0 ? (r as AsmRunCompared).after : (r as AsmRunCompared).variants?.find((x) => x.key === v.key)?.run)?.chapters.length ?? 0), 0),
+    assemble: stepCost(v.store, "assemble", now),
+    judge: judgeCost.calls ? judgeCost : null,
+  }));
   mkdirSync(REPORTS_DIR, { recursive: true });
   const out = values.out ?? path.join(REPORTS_DIR, `assembler-${startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";
   for (const f of [out, json]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(out, after ? renderCompareReport(summary, { baseline, print }) : renderAssemblerReport(summary), "utf8");
+  writeFileSync(out, after ? renderCompareReport(summary, { baseline, afterBaseline, costs, print }) : renderAssemblerReport(summary), "utf8");
   if (after) for (const g of gates(runs)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
-  writeFileSync(json, JSON.stringify({ ...summary, steps: inst.steps(), judgeSteps: judgeInst.steps() }, null, 2), "utf8");
+  writeFileSync(json, JSON.stringify({ ...summary, steps: inst.steps(), judgeSteps: judgeInst.steps(), costs }, null, 2), "utf8");
   console.log(`→ ${out}`);
 }
 

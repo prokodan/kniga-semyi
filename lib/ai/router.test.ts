@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { SAULE_ROOTS } from "@/fixtures/assemble/saule-roots";
+import { coherenceInput } from "@/lib/book/assemble/chapter";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES } from "./config";
 import { createRouter } from "./router";
 import { MemoryStore } from "./store";
@@ -140,6 +142,39 @@ describe("ai router", () => {
     // @ts-expect-error — проверяем рантайм-валидацию
     await expect(router.run("translate", { title: "x" })).rejects.toThrow();
     expect(gemini.call).not.toHaveBeenCalled();
+  });
+});
+
+describe("ai router: avoidModels — оценщик не та модель, что собирала главу (#498)", () => {
+  const judgeInput = coherenceInput(SAULE_ROOTS, "Родилась я в Үштөбе, весной, в сорок девятом году.");
+  const judged = { scores: [], coherence: [{ id: "roots", seams: 4, flow: 4, order: 4, consistency: 4, repeats: 4, comment: "" }] };
+  const flash = DEFAULT_ROUTES.assemble.providers[0]!.model;
+  const gpt = DEFAULT_ROUTES.judge.providers[0]!.model;
+
+  it("маршруты: сборка — Flash → Flash-Lite → платный резерв; оценщик — gpt-5.4-mini → Flash → Flash-Lite; первые модели разные", () => {
+    expect(DEFAULT_ROUTES.assemble.providers.map((p) => p.provider)).toEqual(["gemini", "gemini", "openai"]);
+    expect(DEFAULT_ROUTES.judge.providers.map((p) => p.provider)).toEqual(["openai", "gemini", "gemini"]);
+    expect(gpt).toBe("gpt-5.4-mini");
+    expect(flash).not.toMatch(/lite/);
+    expect(flash).not.toBe(gpt);
+  });
+
+  it("без avoidModels — первая модель маршрута; с ней — следующая; ключ кэша от avoidModels не зависит", async () => {
+    const { router, store } = setup({ gemini: fakeProvider("gemini", () => judged), openai: fakeProvider("openai", () => judged) });
+    const first = await router.runWithMeta("judge", judgeInput, { noCache: true });
+    expect(first.model).toBe(gpt);
+    // главу собрал платный резерв (gpt-5.4-mini) → оценщик идёт дальше по маршруту, на Flash
+    const other = await router.runWithMeta("judge", judgeInput, { noCache: true, avoidModels: [gpt] });
+    expect(other.model).toBe(flash);
+    expect(other.attempts).toEqual([{ provider: "openai", model: gpt, reason: expect.stringContaining("исключена") }]);
+    expect(store.cache.size).toBe(1); // тот же шаг, промпт и вход — тот же ключ
+    expect((await router.runWithMeta("judge", judgeInput, { avoidModels: [gpt, flash] })).cached).toBe(true);
+  });
+
+  it("исключены все модели маршрута — ИИ недоступен (сборщик повторит позже), а не оценка той же моделью", async () => {
+    const { router } = setup({ gemini: fakeProvider("gemini", () => judged), openai: fakeProvider("openai", () => judged) });
+    const all = DEFAULT_ROUTES.judge.providers.map((p) => p.model);
+    await expect(router.run("judge", judgeInput, { noCache: true, avoidModels: all })).rejects.toBeInstanceOf(AiUnavailableError);
   });
 });
 

@@ -6,6 +6,7 @@
 //      нет ключа OpenAI — Gemini Flash, т. е. другая модель), сверка с RU, флажки (промпт eval/back_translate.md).
 // Итог: короткий список флажков по 1–2 самым сомнительным демо-главам — для человека; остальное — в отчёте.
 // Запуск: npx tsx scripts/kr-check.ts (без ключей — только правила и mock, бесплатно).
+import { yearsRu } from "@/lib/pipeline/years";
 import type { AiRouter } from "@/lib/ai/router";
 import { KORYO_GLOSSARY, type KoryoTerm } from "@/content/packs/koryo/glossary";
 import { sameEntity } from "@/lib/pipeline/entities";
@@ -206,46 +207,9 @@ export function parenFlags(item: KrItem, glossary: GlossaryEntry[]): KrFlag[] {
 
 // ── Годы ─────────────────────────────────────────────────────────────────────
 
-const TENS: [RegExp, number][] = [
-  [/^двадцат/, 20],
-  [/^тридцат/, 30],
-  [/^сорок/, 40],
-  [/^пятидесят|^пятьдесят/, 50],
-  [/^шестидесят|^шестьдесят/, 60],
-  [/^семидесят|^семьдесят/, 70],
-  [/^восьмидесят|^восемьдесят/, 80],
-  [/^девяност/, 90],
-];
-const UNITS: [RegExp, number][] = [
-  [/^перв/, 1],
-  [/^втор/, 2],
-  [/^трет/, 3],
-  [/^четв[её]рт/, 4],
-  [/^пят[оыа]/, 5],
-  [/^шест[оыа]/, 6],
-  [/^седьм/, 7],
-  [/^восьм/, 8],
-  [/^девят[оыа]/, 9],
-];
-const ORDINAL_END = /(ом|ого|ой|ый|ая|ую|ые|ых|ем|его|ей|ий|ья|ью|ьи)$/;
-
-/** Годы в русском тексте: цифрами и словами («в тридцать седьмом», «в сороковом году») → 19XX. */
-export function yearsRu(text: string): Set<number> {
-  const years = new Set<number>();
-  for (const m of text.matchAll(/(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g)) years.add(Number(m[1]));
-  const words = text.toLowerCase().split(/[^а-яё]+/).filter(Boolean);
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i]!;
-    const tens = TENS.find(([re]) => re.test(w));
-    if (!tens) continue;
-    const next = words[i + 1] ?? "";
-    const unit = UNITS.find(([re]) => re.test(next));
-    if (!ORDINAL_END.test(w)) {
-      if (unit && ORDINAL_END.test(next)) years.add(1900 + tens[1] + unit[1]); // «тридцать седьмом»
-    } else years.add(1900 + tens[1]); // «в сороковом», «в шестидесятые»
-  }
-  return years;
-}
+// #496: разбор годов словами — в lib/pipeline/years.ts (его же зовут edit v2, сборщик и ko-guard): «в тридцать седьмом»,
+// «в сороковом году», «тысяча девятьсот пятьдесят втором», десятилетие «в шестидесятые» → 19XX.
+export { yearsRu } from "@/lib/pipeline/years";
 
 export const yearsKo = (text: string) => new Set([...text.matchAll(/(\d{4})\s*년/g)].map((m) => Number(m[1])));
 

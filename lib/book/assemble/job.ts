@@ -203,11 +203,13 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       });
       return { unit: "retry", status, more: status === "checking" };
     }
-    // 3. оценщик «Связности» — другая модель (маршрут judge), видит пары «вопрос → ответ»
+    // 3. оценщик «Связности» — другая модель (маршрут judge: gpt-5.4-mini → Flash → Flash-Lite), видит пары «вопрос → ответ».
+    // #498: модель, которая собрала главу, из маршрута оценщика исключаем — оценщик ≠ сборщик при любом резерве.
     if (ru.status === "checking") {
-      const c = await judgeChapter(rec.ai, src, readerText(composedFromRow(ru)), opts);
-      const ok = coherencePasses(c);
       const assembleModel = (ru.scores as { models?: { assemble?: string } }).models?.assemble;
+      const avoid = assembleModel ? [assembleModel.replace(" (кэш)", "")].filter((m) => m && m !== "cache" && m !== "mock") : [];
+      const c = await judgeChapter(rec.ai, src, readerText(composedFromRow(ru)), { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) });
+      const ok = coherencePasses(c);
       const same = Boolean(assembleModel && rec.models.judge && assembleModel.replace(" (кэш)", "") === rec.models.judge.replace(" (кэш)", ""));
       const checks = [
         ...ru.checks.filter((x) => x.check !== "coherence"),
