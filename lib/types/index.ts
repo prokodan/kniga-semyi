@@ -256,7 +256,7 @@ export type LangOrder = Omit<DemoOrder, "product"> & { product: "lang" };
 export type TaleOrder = Omit<DemoOrder, "product"> & { product: "tale2" };
 
 /**
- * #532 (флаги little_story / tales_v2): доступ семьи к сказке — таблица tale_access (миграция 20261201220000).
+ * #532 (флаги little_story / tales_v2): доступ семьи к сказке — таблица tale_access (миграция 20261201230000).
  * little — подарок за книгу целиком (gift) или доп, оплаченный с книгой (order); tale2 — отдельная демо-покупка (purchase).
  * rewrites_left — сколько раз ещё можно «Написать заново» (текст + картинки): после первой сказки — 1.
  */
