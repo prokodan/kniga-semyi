@@ -69,6 +69,8 @@ export const env = {
   listenSecret: () => read("LISTEN_SECRET"),
   /** #171: секрет таймера Supabase pg_cron → /api/cron/kick (заголовок Authorization: Bearer …). Пусто = ручка закрыта. */
   cronSecret: () => read("CRON_SECRET"),
+  /** Приглашение команды для финала: `/start?invite=<секрет>` → форма v2 и флаги v2 новой семье. Пусто = приглашений нет. */
+  teamInviteSecret: () => read("TEAM_INVITE_SECRET"),
   aiMode: getAiMode,
 };
 

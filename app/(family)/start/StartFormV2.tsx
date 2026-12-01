@@ -1,0 +1,278 @@
+"use client";
+// Новый /start (флаг start_v2 или приглашение команды `?invite=`; решение Данила 01.12): одна страница, три пронумерованных
+// блока — «1. Кто будет рассказывать» → «2. Языки и традиции» → «3. Книга». Поля и ручка те же, что у прежней формы
+// (POST /api/families): name, storytellerName, storytellerGender?, birthYear, birthPlace, storytellerNameKo?, photo,
+// packs / spoken / book (#233), giftDate; по приглашению — ещё `invite` (билет, не секрет).
+// Блок 2 — «Кто ваша семья», язык рассказа и языки книги одним блоком: только уместные варианты (один вариант —
+// без выбора, он в строке-итоге), умолчания из выбранной семьи (как в #233 / #301), живая строка «Рассказ: … · Книга: …».
+// Название книги подсказываем из имени или фамилии рассказчика, пока семья не написала своё.
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { GENERAL_CHOICE, START_DEFAULT_PACKS, bookChoicesFor, defaultsFor, packChoices, spokenChoices, startSummary, type Choice } from "@/lib/interview/start-choices";
+import { suggestBookTitle } from "@/lib/interview/start-title";
+import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
+import { GenderChoice, field, label, shrinkPhoto, type StartPrefill } from "./StartForm";
+
+const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
+const mark = "size-5 shrink-0 accent-seal";
+const block = "flex flex-col gap-4 rounded-card bg-paper-deep p-4";
+
+function Legend({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <legend className="flex items-center gap-2 px-1 font-serif text-xl text-ink">
+      <span aria-hidden className="inline-flex size-8 items-center justify-center rounded-full bg-seal font-sans text-base font-semibold text-paper">
+        {n}
+      </span>
+      <span>
+        <span className="sr-only">{n}. </span>
+        {children}
+      </span>
+    </legend>
+  );
+}
+
+/** Радиогруппа; один вариант — без выбора (скрытое поле, он виден в строке-итоге). */
+function Radios({ name, title, options, value, onChange }: { name: string; title: string; options: Choice[]; value: string; onChange: (v: string) => void }) {
+  if (options.length <= 1) return <input type="hidden" name={name} value={value} />;
+  return (
+    <div className="flex flex-col gap-2" role="radiogroup" aria-label={title}>
+      <p className="text-ink-soft">{title}</p>
+      {options.map((c) => (
+        <label key={c.id} className={box}>
+          <input type="radio" name={name} value={c.id} checked={value === c.id} onChange={() => onChange(c.id)} className={mark} />
+          <span>{c.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export interface StartChoicesProps {
+  kkOn: boolean;
+  spokenKkOn?: boolean;
+  langChangeOn?: boolean;
+  initialPacks?: string[];
+  initialSpoken?: string | null;
+  initialBook?: string | null;
+}
+
+export function StartFormV2({
+  prefill = {},
+  choices = null,
+  genderOn = false,
+  invite,
+}: {
+  prefill?: StartPrefill;
+  /** флаг storyteller_gender (или приглашение) — поле пола */
+  genderOn?: boolean;
+  /** флаг culture_packs (или приглашение) — блок «Языки и традиции»; null — блока нет, семья получает умолчания базы */
+  choices?: StartChoicesProps | null;
+  /** билет приглашения команды (HMAC, не секрет) — уходит в POST /api/families */
+  invite?: string;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<{ blob: Blob; preview: string } | null>(null);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+
+  // ── блок 1: рассказчик
+  const [who, setWho] = useState(prefill.storytellerName ?? "");
+
+  // ── блок 2: семья и языки (логика выбора — как в FamilyChoices #233 / #301 / #341)
+  const initialPacks = choices?.initialPacks ?? START_DEFAULT_PACKS;
+  const open = initialPacks.length === 0; // общая ссылка: ничего не отмечено
+  const [packs, setPacks] = useState<string[]>(initialPacks);
+  const [generalPicked, setGeneralPicked] = useState(false);
+  const [spoken, setSpoken] = useState<string | null>(choices?.initialSpoken ?? null);
+  const [book, setBook] = useState<string | null>(choices?.initialBook ?? null);
+  const general = packs.length === 0 && (!open || generalPicked);
+  const effective = packs.length === 0 ? ["general"] : packs;
+  const defaults = defaultsFor(effective, choices?.kkOn ?? false);
+  const spokenOpts = spokenChoices(effective, choices?.spokenKkOn ?? false);
+  const bookOpts = bookChoicesFor(effective, choices?.kkOn ?? false, choices?.initialBook);
+  const spokenValue = spoken && spokenOpts.some((c) => c.id === spoken) ? spoken : defaults.spoken;
+  const bookValue = book && bookOpts.some((c) => c.id === book) ? book : defaults.book;
+  const showKo = !choices || packs.includes("koryo");
+
+  function toggle(id: string) {
+    if (open) setGeneralPicked(false);
+    setPacks(packs.includes(id) ? packs.filter((p) => p !== id) : [...packs, id]);
+  }
+  function toggleGeneral() {
+    if (!open) return setPacks(general ? initialPacks : []);
+    setGeneralPicked(!general);
+    setPacks([]);
+  }
+
+  // ── блок 3: книга — название подсказываем из имени, пока семья не написала своё
+  const [title, setTitle] = useState(prefill.name ?? "");
+  const [titleTouched, setTitleTouched] = useState(Boolean(prefill.name));
+  const suggestion = suggestBookTitle(who);
+  const titleValue = titleTouched ? title : suggestion;
+
+  const n = { who: 1, langs: 2, book: choices ? 3 : 2 };
+
+  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    setPhotoNote(null);
+    if (!file) return;
+    try {
+      const blob = await shrinkPhoto(file);
+      setPhoto({ blob, preview: URL.createObjectURL(blob) });
+    } catch {
+      if (file.size <= 3.5 * 1024 * 1024 && file.type.startsWith("image/")) {
+        setPhoto({ blob: file, preview: URL.createObjectURL(file) });
+      } else {
+        setPhoto(null);
+        setPhotoNote("Это фото не получилось открыть. Можно выбрать другое или добавить позже.");
+      }
+    }
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const form = new FormData(e.currentTarget);
+    const name = titleValue.trim() || suggestion;
+    if (!name) {
+      setError("Как назовём книгу? Напишите название в блоке «Книга».");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    form.set("name", name);
+    form.delete("photoFile");
+    if (photo) form.set("photo", photo.blob, "photo.jpg");
+    try {
+      const res = await fetch("/api/families", { method: "POST", body: form });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string };
+      if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось создать книгу. Попробуйте ещё раз.");
+      router.push(`${data.url}?new=1`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не получилось создать книгу. Попробуйте ещё раз.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-6" data-start="v2">
+      {invite && <input type="hidden" name="invite" value={invite} />}
+
+      <fieldset className={block}>
+        <Legend n={n.who}>Кто будет рассказывать</Legend>
+        <label className={label}>
+          Имя, как зовут в семье
+          <input
+            name="storytellerName"
+            value={who}
+            onChange={(e) => setWho(e.target.value)}
+            required
+            maxLength={120}
+            className={field}
+            placeholder="Как вы его или её называете"
+            autoComplete="off"
+          />
+        </label>
+        {genderOn && <GenderChoice initial={prefill.gender} />}
+        <div className="flex flex-col gap-4">
+          <label className={label}>
+            Год рождения
+            <input name="birthYear" defaultValue={prefill.birthYear} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="Например, 1950" />
+          </label>
+          <label className={label}>
+            Где родились
+            <input name="birthPlace" defaultValue={prefill.birthPlace} maxLength={160} className={field} placeholder="Город или село" />
+          </label>
+        </div>
+        {showKo && (
+          <label className={label}>
+            Имя по-корейски <span className="text-sm text-muted">(если есть, можно пропустить)</span>
+            <input name="storytellerNameKo" defaultValue={prefill.storytellerNameKo} maxLength={120} className={field} placeholder="Хангылем, если знаете" lang="ko" />
+          </label>
+        )}
+        <div className="flex items-center gap-4">
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element -- локальное превью blob:, next/image не нужен
+            <img src={photo.preview} alt="Фото рассказчика" className="size-20 rounded-card object-cover" />
+          ) : (
+            <div aria-hidden className="flex size-20 items-center justify-center rounded-card border border-dashed border-line text-3xl text-muted">
+              ☺
+            </div>
+          )}
+          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-center">
+            {photo ? "Другое фото" : "Добавить фото"}
+            <input name="photoFile" type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e)} />
+          </label>
+        </div>
+        {photoNote && <p className="text-sm text-warning">{photoNote}</p>}
+      </fieldset>
+
+      {choices && (
+        <fieldset className={block}>
+          <Legend n={n.langs}>Языки и традиции</Legend>
+          <div className="flex flex-col gap-2" role="group" aria-label="Кто ваша семья">
+            <p className="text-ink-soft">
+              Кто ваша семья <span className="text-sm text-muted">— подстроим вопросы, можно несколько</span>
+            </p>
+            {packChoices().map((c) => (
+              <label key={c.id} className={box}>
+                <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={mark} />
+                <span>{c.label}</span>
+              </label>
+            ))}
+            <label className={box}>
+              <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={mark} />
+              <span>
+                {GENERAL_CHOICE.label}
+                <span className="block text-sm text-muted">{GENERAL_CHOICE.hint}</span>
+              </span>
+            </label>
+          </div>
+
+          <p className="rounded-card border border-line bg-paper px-4 py-3 text-ink" aria-live="polite" data-testid="start-summary">
+            {startSummary(spokenValue, bookValue)}
+          </p>
+
+          <Radios name="spoken" title="На каком языке рассказывает?" options={spokenOpts} value={spokenValue} onChange={setSpoken} />
+          <Radios name="book" title="На каких языках книга?" options={bookOpts} value={bookValue} onChange={setBook} />
+          {choices.langChangeOn && (
+            <p className="text-sm text-ink-soft">
+              <strong>Важно.</strong> {LANG_LOCK_WARNING}
+            </p>
+          )}
+        </fieldset>
+      )}
+
+      <fieldset className={block}>
+        <Legend n={n.book}>Книга</Legend>
+        <label className={label}>
+          Как назовём книгу?
+          <input
+            name="name"
+            value={titleValue}
+            onChange={(e) => {
+              setTitleTouched(true);
+              setTitle(e.target.value);
+            }}
+            maxLength={120}
+            className={field}
+            placeholder={suggestion || "Например: Книга нашей семьи"}
+            autoComplete="off"
+          />
+          {!titleTouched && suggestion && <span className="text-sm text-muted">Подсказали по имени — можно изменить.</span>}
+        </label>
+        <label className={label}>
+          Когда хотите подарить книгу? <span className="text-sm text-muted">(можно пропустить)</span>
+          <input name="giftDate" type="date" className={`${field} min-h-12`} />
+        </label>
+      </fieldset>
+
+      {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
+
+      <button type="submit" disabled={busy} className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60">
+        {busy ? "Создаём книгу…" : "Создать книгу"}
+      </button>
+    </form>
+  );
+}

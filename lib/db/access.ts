@@ -38,6 +38,8 @@ export interface NewFamily {
    * Нет — умолчания базы (general + koryo, ru + корё мар, ru,ko) = сегодняшний продукт.
    */
   langs?: { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] };
+  /** Приглашение команды (`/start?invite=`, решение Данила 01.12): флаги v2 семье сразу → `families.labs`. Пусто — не пишем. */
+  labs?: string[];
 }
 
 export type AudioKind = "story" | "consent";
@@ -160,6 +162,7 @@ export class MemoryFamilyStore implements FamilyStore {
       archive_consent: false,
       is_demo: false,
       ...(input.langs ? { culture_packs: [...input.langs.culture_packs], book_langs: [...input.langs.book_langs] } : {}),
+      ...(input.labs?.length ? { labs: [...input.labs] } : {}),
       created_at: now,
       updated_at: now,
     };
@@ -262,6 +265,8 @@ export class SupabaseFamilyStore implements FamilyStore {
         source: "family",
         // #233: колонки миграции #230; без выбора не пишем — умолчания базы
         ...(input.langs ? { culture_packs: input.langs.culture_packs, book_langs: input.langs.book_langs } : {}),
+        // приглашение команды: флаги v2 (колонка #223); без приглашения не пишем — умолчание базы
+        ...(input.labs?.length ? { labs: input.labs } : {}),
       })
       .select("*")
       .single();

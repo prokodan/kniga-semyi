@@ -55,7 +55,8 @@ test("общая ссылка /start: ничего не отмечено → к�
   await page.setViewportSize(SIZE);
   await page.goto("/start");
   for (const box of await page.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
-  await expect(page.getByRole("radio", { name: /^Только русский/ })).toBeChecked();
+  // новый /start (start_v2, в e2e включён): один уместный вариант — без выбора, он в строке-итоге
+  await expect(page.getByTestId("start-summary")).toHaveText("Рассказ: по-русски · Книга: только русский");
   await expect(page.getByText(WARNING)).toBeVisible();
   await shot(page, "ru-01-start");
   const token = await createFamily(page, "/start", `Книга семьи E2E ru ${Date.now().toString(36)}`);

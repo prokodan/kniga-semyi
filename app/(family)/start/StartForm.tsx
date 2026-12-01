@@ -7,7 +7,7 @@ import { FamilyChoices } from "./FamilyChoices";
 const MAX_SIDE = 1280;
 
 /** Ужать фото в браузере до JPEG ≤ 1280 px (~200–400 КБ) — iPhone отдаёт HEIC по 3–5 МБ. */
-async function shrinkPhoto(file: File): Promise<Blob> {
+export async function shrinkPhoto(file: File): Promise<Blob> {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -27,8 +27,8 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   }
 }
 
-const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
-const label = "flex flex-col gap-1.5 text-ink-soft";
+export const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
+export const label = "flex flex-col gap-1.5 text-ink-soft";
 
 export interface StartPrefill {
   name?: string;
@@ -42,7 +42,7 @@ export interface StartPrefill {
 }
 
 /** #415 (флаг storyteller_gender): «Укажите пол рассказчика» — одно нажатие, кнопки ≥ 48 px */
-function GenderChoice({ initial }: { initial?: "f" | "m" }) {
+export function GenderChoice({ initial }: { initial?: "f" | "m" }) {
   const [value, setValue] = useState<"f" | "m" | "">(initial ?? "");
   const opt = (v: "f" | "m", text: string) => (
     <label
@@ -133,30 +133,30 @@ export function StartForm({
     <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-5">
       <label className={label}>
         Как назовём книгу?
-        <input name="name" defaultValue={prefill.name} required maxLength={120} className={field} placeholder="Например: Книга семьи Ким" autoComplete="off" />
+        <input name="name" defaultValue={prefill.name} required maxLength={120} className={field} placeholder="Например: Книга нашей семьи" autoComplete="off" />
       </label>
 
       <fieldset className="flex flex-col gap-4 rounded-card bg-paper-deep p-4">
         <legend className="px-1 font-serif text-xl text-ink">Кто будет рассказывать</legend>
         <label className={label}>
           Имя, как зовут в семье
-          <input name="storytellerName" defaultValue={prefill.storytellerName} required maxLength={120} className={field} placeholder="Бабушка Мария" autoComplete="off" />
+          <input name="storytellerName" defaultValue={prefill.storytellerName} required maxLength={120} className={field} placeholder="Как вы его или её называете" autoComplete="off" />
         </label>
         {genderOn && <GenderChoice initial={prefill.gender} />}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col gap-4">
           <label className={label}>
             Год рождения
-            <input name="birthYear" defaultValue={prefill.birthYear} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="1941" />
+            <input name="birthYear" defaultValue={prefill.birthYear} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="Например, 1950" />
           </label>
           <label className={label}>
             Где родились
-            <input name="birthPlace" defaultValue={prefill.birthPlace} maxLength={160} className={field} placeholder="Уштобе" />
+            <input name="birthPlace" defaultValue={prefill.birthPlace} maxLength={160} className={field} placeholder="Город или село" />
           </label>
         </div>
         {showKo && (
           <label className={label}>
             Имя по-корейски <span className="text-sm text-muted">(если есть, можно пропустить)</span>
-            <input name="storytellerNameKo" defaultValue={prefill.storytellerNameKo} maxLength={120} className={field} placeholder="김마리아" lang="ko" />
+            <input name="storytellerNameKo" defaultValue={prefill.storytellerNameKo} maxLength={120} className={field} placeholder="Хангылем, если знаете" lang="ko" />
           </label>
         )}
         <div className="flex items-center gap-4">
@@ -168,7 +168,7 @@ export function StartForm({
               ☺
             </div>
           )}
-          <label className="flex-1 cursor-pointer rounded-button border border-line bg-paper px-4 py-3 text-center">
+          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-center">
             {photo ? "Другое фото" : "Добавить фото"}
             <input name="photoFile" type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e)} />
           </label>
@@ -195,7 +195,7 @@ export function StartForm({
 
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
 
-      <button type="submit" disabled={busy} className="rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60">
+      <button type="submit" disabled={busy} className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60">
         {busy ? "Создаём книгу…" : "Создать книгу"}
       </button>
     </form>

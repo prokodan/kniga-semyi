@@ -6,4 +6,6 @@ export const E2E_ENV = {
   STAGE_MODE: "",
   // #447: таймер сборщика глав (/api/cron/assemble) — тот же секрет, что у /api/cron/kick; здесь — только для e2e
   CRON_SECRET: process.env.CRON_SECRET || "e2e-cron-secret",
+  // приглашение команды (/start?invite=) — только для e2e
+  TEAM_INVITE_SECRET: "e2e-team-invite",
 } as const;
