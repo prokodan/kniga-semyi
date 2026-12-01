@@ -146,11 +146,11 @@ test("#413: глава ждёт уточнения — объяснение и �
     await test.step("iPhone: автоозвучку не пустили — заметная «▶ Прослушать вопрос», нажатие озвучивает", async () => {
       const play = mac.getByRole("button", { name: "▶ Прослушать вопрос" });
       await expect(play).toBeVisible({ timeout: 10_000 });
-      await expect(mac.getByText("Телефон не включает звук сам — нажмите, и вопрос прозвучит.")).toBeVisible();
+      await expect(mac.getByText("Нажмите — и вопрос прозвучит.")).toBeVisible();
       await shot(mac, "03-play-blocked");
       await play.click();
       await expect.poll(() => mac.evaluate(() => (window.speechSynthesis as unknown as { spoken: number }).spoken)).toBeGreaterThan(0);
-      await expect(mac.getByText("Телефон не включает звук сам — нажмите, и вопрос прозвучит.")).toBeHidden();
+      await expect(mac.getByText("Нажмите — и вопрос прозвучит.")).toBeHidden();
     });
 
     await test.step("iPhone: подсказка про микрофон «аА → Настройки веб-сайта», «Понятно» скрывает", async () => {

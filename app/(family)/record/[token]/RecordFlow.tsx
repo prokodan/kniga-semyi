@@ -601,7 +601,7 @@ export function RecordFlow(props: {
                 {speechBlocked ? "▶ Прослушать вопрос" : "🔊 Прослушать вопрос"}
               </button>
             )}
-            {canSpeak() && speechBlocked && <p className="-mt-1 text-sm text-muted">Телефон не включает звук сам — нажмите, и вопрос прозвучит.</p>}
+            {canSpeak() && speechBlocked && <p className="-mt-1 text-sm text-muted">Нажмите — и вопрос прозвучит.</p>}
           </section>
 
           {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
