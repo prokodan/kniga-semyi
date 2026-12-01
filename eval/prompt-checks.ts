@@ -272,6 +272,23 @@ export interface Tale2Checks {
   maxReuse: number;
 }
 
+/**
+ * #523: основа имени героя по 5 буквам с учётом беглой гласной: «Ежонок» → «ежонк» (как «Ежонка / Ежонку»),
+ * «Сурок» → «сурк» (как «Сурка»). Без этого косвенный падеж прозвища флажился как «нет в списке героев».
+ */
+export function heroStem(word: string): string {
+  const w = foldKz(word.toLowerCase().replace(/ё/g, "е"));
+  const fleeting = /^(.{2,})[оеё]([бвгджзйклмнпрстфхцчшщ])$/.exec(w);
+  return (fleeting ? fleeting[1]! + fleeting[2]! : w).slice(0, 5);
+}
+
+/**
+ * #523: «биография в масках» — страница пересказывает этап жизни (школа, работа, свадьба, пенсия…), а не сказочное дело героя.
+ * Три и больше таких страниц — сюжет похож на биографию.
+ */
+export const BIOGRAPHY = /(?:школ|учител[ьяю]|институт|училищ|университет|завод|фабрик|колхоз|совхоз|на работ|работал|пенси|свадьб|женил|замуж|в арми|служил|родил(?:ся|ась))/i;
+const TALE2_MAX_BIOGRAPHY = 2;
+
 /** Имена собственные в середине фраз (с большой буквы), без кавычек и знаков. */
 function properNouns(text: string): string[] {
   const out: string[] = [];
@@ -305,6 +322,12 @@ export function checkTale2(
   // настоящие имена и места — слова с большой буквы в середине фраз глав (и полное имя рассказчика)
   const real = new Set([...properNouns(srcText), ...words(foldKz(source.fullName ?? "")).map((w) => w[0]!.toUpperCase() + w.slice(1))].map((w) => w.toLowerCase().slice(0, 5)));
   const heroStems = new Set(tale.heroes.flatMap((h) => words(foldKz(h.name))).map((w) => w.slice(0, 5)));
+  /** #523: основы прозвищ с беглой гласной («ежонк» — Ежонок / Ежонка / Ежонку) — слово страницы начинается с основы */
+  const fleetingStems = tale.heroes.flatMap((h) => words(foldKz(h.name))).map(heroStem);
+  const isHero = (w: string) => {
+    const lw = foldKz(w.toLowerCase().replace(/ё/g, "е"));
+    return fleetingStems.some((st) => st.length >= 3 && lw.startsWith(st));
+  };
   const allowed = new Set([...words(foldKz(source.storytellerName)), ...(source.grandchildren ?? []).flatMap((g) => words(foldKz(g)))].map((w) => w.slice(0, 5)));
   const titleStems = new Set(words(foldKz(tale.title)).map((w) => w.slice(0, 5)));
   pages.forEach((p, i) => {
@@ -321,7 +344,7 @@ export function checkTale2(
     const invented = new Set<string>();
     for (const w of properNouns(p)) {
       const st = w.toLowerCase().slice(0, 5);
-      if (heroStems.has(st) || titleStems.has(st) || TALE_OK.has(st) || TALE_OK.has(st.slice(0, 4)) || TALE2_OK.has(st)) continue;
+      if (heroStems.has(st) || isHero(w) || titleStems.has(st) || TALE_OK.has(st) || TALE_OK.has(st.slice(0, 4)) || TALE2_OK.has(st)) continue;
       if (allowed.has(st)) {
         if (!last) realHere.add(w); // имя рассказчика и внуков — только на последней странице
         continue;
@@ -335,6 +358,16 @@ export function checkTale2(
     if (/[a-z]{3,}/i.test(p) && !/[а-яё]/i.test(p)) issues.push({ text: p, issue: `${label}: текст не по-русски` });
   });
   const lastPage = pages.at(-1) ?? "";
+  // #523: внуков несколько — обращение во множественном («Знаете, …»), а не «Знаешь, внуки»
+  if ((source.grandchildren?.length ?? 0) > 1 && /(?<!\p{L})(?:знаешь|твой\s+(?:дедушк|бабушк)|твоя\s+бабушк)/iu.test(lastPage)) {
+    issues.push({ text: lastPage, issue: "финал: внуков несколько, а обращение к одному («знаешь», «твой / твоя»)" });
+  }
+  // #523: сюжет-сказка, а не биография в масках — этапы жизни на страницах и план сказки
+  const bio = pages.filter((p) => BIOGRAPHY.test(p)).length;
+  if (bio > TALE2_MAX_BIOGRAPHY) issues.push({ text: tale.title, issue: `биография в масках: ${bio} страниц пересказывают этапы жизни (школа, работа, свадьба…)` });
+  if (!tale.plan || !tale.plan.goal.trim() || tale.plan.steps.length !== 3) {
+    issues.push({ text: tale.title, issue: `план: ${tale.plan ? `цель «${tale.plan.goal}», шагов ${tale.plan.steps.length} (нужно 3)` : "поля plan нет"}` });
+  }
   if (source.finale && !FINALE.test(lastPage) && !lastPage.includes(source.storytellerName)) issues.push({ text: lastPage, issue: "финал без разгадки «это твоя бабушка / твой дедушка»" });
   if (!source.finale && FINALE.test(lastPage)) issues.push({ text: lastPage, issue: "финал выключен, а разгадка «твоя бабушка / твой дедушка» есть" });
   const moral = tale.moral.trim();

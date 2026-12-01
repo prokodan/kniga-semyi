@@ -80,11 +80,11 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
     [{ provider: "openai", model: "gpt-5.5" }, { provider: "openai", model: "gpt-5.4" }, OPENAI_TEXT],
     45_000,
   ),
-  // #498 (решение Данила 01.12): сборка главы — Flash (в проде gemini-3.6-flash): Flash-Lite переносил текст аккуратно, но
-  // связывал слабо («истории читаются как отдельные карточки», eval #483). Дальше — Flash-Lite (прежняя модель) и платный
-  // резерв. Оценщик (judge) — gpt-5.4-mini и никогда не та модель, что собрала главу. 50 с — один вызов в своей функции
+  // #524 (решение Данила 01.12, вечер): сборка главы — Flash-Lite первым, Flash — резерв, потом платный резерв. По eval
+  // #511 / #524 Flash и GPT-5.4 не лучше Flash-Lite сверх шума оценщика (±0,25), а дороже в 2–5 раз (было: Flash первым, #498).
+  // Оценщик (judge) — gpt-5.4-mini и никогда не та модель, что собрала главу. 50 с — один вызов в своей функции
   // (лимит 60 с), повтор с замечанием проверок — отдельным заходом.
-  assemble: route("assemble", [FLASH, FLASH_LITE, OPENAI_TEXT], 50_000),
+  assemble: route("assemble", [FLASH_LITE, FLASH, OPENAI_TEXT], 50_000),
 };
 
 export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {

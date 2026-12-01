@@ -1,9 +1,12 @@
-// Две сказки на базе #466 (флаги little_story / tales_v2; в e2e FLAGS_ON не задан → все флаги включены).
+// Две сказки на базе #466 (флаги little_story / tales_v2; в e2e FLAGS_ON не задан → все флаги включены). #532: две страницы.
 // Две тестовые семьи пишутся прямо в локальную базу e2e (как синтетическое древо в tree-screens; в staging и прод не попадают):
-//   • «Жақыпова Гүлнар Серікқызы», книга RU + KZ, пакет kz: внуки в древе (Әлихан, Алина, Тимур) → галочки, снять одну,
-//     «История для самых маленьких»: посвящение только по именам, картинка на всю страницу и текст на плашке, «Қазақша» —
-//     та же сказка, картинки те же. «Сказка 2.0»: 3 истории из 8 — «Сказка откроется, когда…» и прогресс; добавили ещё
-//     шесть — открылась: 10 страниц, своя обложка, мораль;
+//   • «Жақыпова Гүлнар Серікқызы», книга RU + KZ, пакет kz, внуки в древе (Әлихан, Алина, Тимур):
+//     «История для самых маленьких» (/extras/<токен>/little-story) — подарок: пока книга не целиком — «Подарок откроется…»
+//     и сколько осталось; «Сказка 2.0» (/extras/<токен>/tale2): 3 истории из 12 — «Сказка откроется, когда…» и прогресс;
+//     ещё девять — порог набран, книга не целиком — совет подождать, «Оформить» (демо-оплата) и сразу сказка → 10 страниц,
+//     обложка, мораль, «можно переписать ещё 1 раз». Книга целиком (остальные темы пропущены) → подарок открыт: внуки
+//     галочками, посвящение только по именам, портрет на всю страницу, «Қазақша» — та же сказка, картинки те же;
+//     «Написать заново» один раз — дальше «эта версия окончательная»;
 //   • «Ким Анна Петровна», книга RU + KR, пакет koryo, внучка «Ким Алина» (name_ko 김알리나) — корейские PDF: посвящение
 //     хангылем (#474).
 // PDF обеих сказок (little: Pangolin + Gaegu, tale2: Kurale + Gowun Batang) на RU / KZ / KO → vitest
@@ -17,6 +20,7 @@ import taleFixture from "@/fixtures/ai/tale.json";
 import taleV2Fixture from "@/fixtures/ai/tale_v2.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { spineFor } from "@/content/questions/spine";
 
 const DIR = "e2e-screens/tale";
 /** Агенту без доступа к артефактам — снимки base64 в лог (только ветки z3/tale*) */
@@ -105,7 +109,21 @@ async function seed() {
   );
   await must("рассказчица KO на древе", db.from("storytellers").update({ entity_id: P.anna }).eq("id", KO.storyteller));
   await must("связи KO", db.from("family_relations").insert([parent(KO.family, P.anna, P.olga), parent(KO.family, P.olga, P.alinaKo)]));
-  await must("главы KO", db.from("stories").insert([...stories(KO.family, KO.storyteller, 0, 7), ...stories(KO.family, KO.storyteller, 0, 2)]));
+  // 12 историй в 7 разделах (порог «Сказки 2.0» набран) и книга целиком (подарок открыт)
+  await must("главы KO", db.from("stories").insert([...stories(KO.family, KO.storyteller, 0, 7), ...stories(KO.family, KO.storyteller, 0, 5)]));
+  await completeBook(KO.family, KO.storyteller, ["general", "koryo"]);
+}
+
+/**
+ * #532: книга записана целиком — каждая обязательная тема костяка рассказана или осознанно пропущена. Тестовой семье хватает
+ * пропусков (ответ-отказ, status skipped) по всем must-вопросам банка v1 (интервью шло без костяка).
+ */
+async function completeBook(family: string, storyteller: string, packs: string[]) {
+  const items = spineFor(packs).filter((i) => i.level === "must" && !i.newQuestion);
+  await must(
+    "книга целиком",
+    db.from("stories").insert(items.map((i) => ({ family_id: family, storyteller_id: storyteller, block: i.block, question_id: i.questions[0]!, transcript: "Не хочу об этом.", status: "skipped" }))),
+  );
 }
 
 const shots: string[] = [];
@@ -114,7 +132,7 @@ test.afterAll(() => {
   for (const f of shots) console.log(`SCREEN ${f} ${readFileSync(f).toString("base64")} END`);
 });
 
-test("две сказки: внуки из древа, только имена, портрет на всю страницу, языки, порог «Сказки 2.0», PDF RU / KZ / KO", async ({ page }) => {
+test("две сказки — две страницы: подарок за книгу целиком, «Сказка 2.0» после покупки, одна перегенерация, языки, PDF RU / KZ / KO", async ({ page }) => {
   test.skip(test.info().project.name !== "iphone", "семьи общие — только один браузер");
   test.setTimeout(300_000);
   await seed();
@@ -123,10 +141,82 @@ test("две сказки: внуки из древа, только имена, 
     await page.screenshot({ path: `${DIR}/${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
     shots.push(`${DIR}/${name}.jpg`);
   };
+  const post = (data: Record<string, unknown>, token = KZ.token) => page.request.post("/api/extras/tale", { headers: { "x-family-token": token }, data });
 
-  await test.step("«для самых маленьких»: внуки из древа — галочками, по умолчанию все; финал включён", async () => {
+  await test.step("подарок до книги целиком: старая ссылка ведёт на свою страницу, «осталось …», сервер сказку не пишет", async () => {
     await page.goto(`/extras/${KZ.token}/tale`);
-    await expect(page.getByRole("link", { name: /Для самых маленьких/ })).toHaveAttribute("aria-current", "page");
+    await page.waitForURL(/\/little-story$/);
+    await expect(page.getByRole("heading", { level: 1, name: "История для самых маленьких" })).toBeVisible();
+    await expect(page.getByText("Подарок откроется, когда книга будет записана целиком")).toBeVisible();
+    await expect(page.getByText(/Сейчас остал(ось|ись|ась) \d+ тем/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Написать сказку" })).toHaveCount(0);
+    await shot("screen-00-gift-locked");
+    const res = await post({ action: "write", kind: "little" });
+    expect(res.status()).toBe(403);
+    expect((await res.json()).message).toMatch(/^Подарок откроется, когда книга будет записана целиком/);
+    // на странице книги — «Подарок: история для самых маленьких» и сколько осталось
+    await page.goto(`/f/${KZ.token}`);
+    await expect(page.getByRole("link", { name: /Подарок: история для самых маленьких.*Откроется, когда книга будет записана целиком/ })).toBeVisible();
+  });
+
+  await test.step("«Сказка 2.0»: 3 истории из 12 — «Сказка откроется, когда…» и прогресс", async () => {
+    await page.goto(`/extras/${KZ.token}/tale?kind=tale2`);
+    await page.waitForURL(/\/tale2$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Сказка 2.0" })).toBeVisible();
+    await expect(page.getByText("Сказка откроется, когда в книге будет 12 историй из 4 разделов")).toBeVisible();
+    await expect(page.getByText("Готовые истории: 3 из 12")).toBeVisible();
+    await expect(page.getByText("Разделы книги с историями: 3 из 4")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Оформить/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Записать ещё историю" })).toBeVisible();
+    await shot("screen-04-tale2-locked");
+    // сервер тоже не продаёт и не пишет сказку до порога
+    for (const action of ["buy", "write"]) {
+      const res = await post({ action, kind: "tale2" });
+      expect(res.status(), action).toBe(409);
+      expect((await res.json()).message).toMatch(/^Сказка откроется, когда/);
+    }
+  });
+
+  await test.step("порог набран, книга не целиком: совет подождать, без покупки сказка не пишется; «Оформить» → 10 страниц", async () => {
+    await must("главы KZ, ещё девять", db.from("stories").insert([...stories(KZ.family, KZ.storyteller, 3, 7), ...stories(KZ.family, KZ.storyteller, 0, 5)]));
+    await page.reload();
+    await expect(page.getByText(/Сказка откроется/)).toHaveCount(0);
+    await expect(page.getByText("Лучше всего сказка получается, когда книга записана целиком.")).toBeVisible();
+    const write = await post({ action: "write", kind: "tale2" });
+    expect(write.status()).toBe(403); // не куплена — ни одного вызова ИИ
+    for (const name of ["Әлихан", "Алина", "Тимур"]) await expect(page.getByRole("checkbox", { name })).toBeChecked();
+    const buy = page.getByRole("button", { name: "Оформить · 6 900 ₸" });
+    await expect(buy).toBeVisible();
+    expect((await buy.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await shot("screen-05a-tale2-buy");
+    await buy.click();
+    await expect(page.getByRole("heading", { level: 2, name: taleV2Fixture.title })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("Внукам: Әлихан, Алина, Тимур")).toBeVisible();
+    await expect(page.getByAltText("Обложка сказки")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/Рисуем картинки/)).toHaveCount(0, { timeout: 90_000 }); // 10 страниц + обложка
+    await shot("screen-05-tale2-cover");
+    await page.getByRole("button", { name: "Следующая страница" }).click();
+    await expect(page.getByAltText("Картинка к странице 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 / 10")).toBeVisible();
+    await expect(page.getByText(taleV2Fixture.pages[0]!.text)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Перерисовать" })).toHaveCount(0); // отдельного «Перерисовать» нет
+    await shot("screen-06-tale2-page");
+    await expect(page.getByText(taleV2Fixture.moral, { exact: true })).toHaveCount(1); // последняя страница книжки — мораль
+    await expect(page.getByText("Можно переписать ещё 1 раз — заново и текст, и картинки.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Скачать PDF · A5" })).toHaveAttribute("href", /kind=tale2&lang=ru&size=A5/);
+    // повторная покупка — без второго заказа
+    const again = await post({ action: "buy", kind: "tale2" });
+    expect(again.status()).toBe(200);
+    const { count } = await db.from("demo_orders").select("id", { count: "exact", head: true }).eq("family_id", KZ.family).eq("product", "tale2");
+    expect(count).toBe(1);
+  });
+
+  await test.step("книга целиком → подарок открыт: внуки из древа галочками, по умолчанию все; финал включён", async () => {
+    await completeBook(KZ.family, KZ.storyteller, ["general", "kz"]);
+    await page.goto(`/f/${KZ.token}`);
+    await page.getByRole("link", { name: /Подарок: история для самых маленьких.*подарок ждёт вас/ }).click();
+    await page.waitForURL(/\/little-story$/);
+    await expect(page.getByText(/Подарок откроется/)).toHaveCount(0);
     for (const name of ["Әлихан", "Алина", "Тимур"]) await expect(page.getByRole("checkbox", { name })).toBeChecked();
     await expect(page.getByText("Нұрланұлы")).toHaveCount(0); // только имена
     await expect(page.getByRole("checkbox", { name: /эта девочка — твоя бабушка/ })).toBeChecked();
@@ -161,53 +251,32 @@ test("две сказки: внуки из древа, только имена, 
     await expect(page.getByRole("link", { name: "Скачать PDF · A4" })).toBeVisible();
   });
 
-  await test.step("«Сказка 2.0»: 3 истории из 8 — «Сказка откроется, когда…» и прогресс", async () => {
-    await page.getByRole("link", { name: /Сказка 2\.0/ }).click();
-    await page.waitForURL(/kind=tale2/);
-    await expect(page.getByText("Сказка откроется, когда в книге будет 8 историй из 3 разделов")).toBeVisible();
-    await expect(page.getByText("Готовые истории: 3 из 8")).toBeVisible();
-    await expect(page.getByText("Разделы книги с историями: 3 из 3")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Написать сказку" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Записать ещё историю" })).toBeVisible();
-    await shot("screen-04-tale2-locked");
-    // сервер тоже не пишет сказку до порога
-    const res = await page.request.post("/api/extras/tale", { headers: { "x-family-token": KZ.token }, data: { action: "write", kind: "tale2" } });
-    expect(res.status()).toBe(409);
-    expect((await res.json()).message).toMatch(/^Сказка откроется, когда/);
-  });
-
-  await test.step("ещё шесть историй → «Сказка 2.0» открылась: 10 страниц, обложка-иллюстрация, мораль", async () => {
-    await must("главы KZ, ещё шесть", db.from("stories").insert([...stories(KZ.family, KZ.storyteller, 3, 7), ...stories(KZ.family, KZ.storyteller, 0, 2)]));
-    await page.reload();
-    await expect(page.getByText(/Сказка откроется/)).toHaveCount(0);
-    for (const name of ["Әлихан", "Алина", "Тимур"]) await expect(page.getByRole("checkbox", { name })).toBeChecked();
-    await page.getByRole("button", { name: "Написать сказку" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: taleV2Fixture.title })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("Внукам: Әлихан, Алина, Тимур")).toBeVisible();
-    await expect(page.getByAltText("Обложка сказки")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(/Рисуем картинки/)).toHaveCount(0, { timeout: 90_000 }); // 10 страниц + обложка
-    await shot("screen-05-tale2-cover");
-    await page.getByRole("button", { name: "Следующая страница" }).click();
-    await expect(page.getByAltText("Картинка к странице 1", { exact: true })).toBeVisible();
-    await expect(page.getByText("1 / 10")).toBeVisible();
-    await expect(page.getByText(taleV2Fixture.pages[0]!.text)).toBeVisible();
-    await shot("screen-06-tale2-page");
-    await expect(page.getByText(taleV2Fixture.moral, { exact: true })).toHaveCount(1); // последняя страница книжки — мораль
-    await expect(page.getByRole("link", { name: "Скачать PDF · A5" })).toHaveAttribute("href", /kind=tale2&lang=ru&size=A5/);
-    // первая сказка семьи на месте
-    await page.getByRole("link", { name: /Для самых маленьких/ }).click();
+  await test.step("«Написать заново» — один раз, с подтверждением; дальше «эта версия окончательная», сервер — 409", async () => {
+    await expect(page.getByText("Можно переписать ещё 1 раз — заново и текст, и картинки.")).toBeVisible();
+    await page.getByRole("button", { name: "Написать заново" }).click();
+    await expect(page.getByText("Точно написать заново? Эта версия сказки не сохранится.")).toBeVisible();
+    await page.getByRole("button", { name: "Да, написать заново" }).click();
+    await expect(page.getByText("Сказку уже переписали один раз — эта версия окончательная.")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("heading", { level: 2, name: taleFixture.title })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Написать заново" })).toHaveCount(0);
+    await shot("screen-07-little-final");
+    const res = await post({ action: "write", kind: "little", again: true });
+    expect(res.status()).toBe(409);
+    // «Сказка 2.0» на месте, её попытка не тронута
+    const t2 = await (await page.request.get(`/api/extras/tale?token=${KZ.token}&kind=tale2`)).json();
+    expect(t2.access).toMatchObject({ open: true, source: "purchase", rewritesLeft: 1 });
   });
 
-  await test.step("корейская семья: обе сказки написаны, картинки на месте", async () => {
+  await test.step("корейская семья: подарок открыт, «Сказка 2.0» куплена — обе сказки написаны, картинки на месте", async () => {
+    expect((await post({ action: "buy", kind: "tale2" }, KO.token)).status()).toBe(200);
     for (const kind of ["little", "tale2"] as const) {
-      const res = await page.request.post("/api/extras/tale", { headers: { "x-family-token": KO.token }, data: { action: "write", kind } });
+      const res = await post({ action: "write", kind }, KO.token);
       expect(res.status(), kind).toBe(200);
       const view = await res.json();
       expect(view.pages).toHaveLength(kind === "tale2" ? 10 : 4);
       // картинки первых страниц и обложки — для снимков (заглушка mock, SVG-портрет)
       for (const p of kind === "tale2" ? [100, 0, 1, 2, 3] : [0, 1, 2, 3]) {
-        const img = await page.request.post("/api/extras/tale", { headers: { "x-family-token": KO.token }, data: { action: "illustrate", kind, page: p } });
+        const img = await post({ action: "illustrate", kind, page: p }, KO.token);
         expect(img.status(), `${kind} ${p}`).toBe(200);
       }
     }

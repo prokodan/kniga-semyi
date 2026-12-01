@@ -21,6 +21,13 @@ import {
   type DemoStorySeed,
 } from "@/fixtures/demo/family";
 import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
+import taleV2Demo from "@/fixtures/ai/tale_v2.json";
+import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
+import { latinPrompt } from "@/lib/tale/clean";
+
+/** #521: готовая «Сказка 2.0» демо — та же, что у заглушки mock (Журавлёнок; рассказчик демо — дедушка Чер Су) */
+const DEMO_TALE_V2 = taleV2Demo as AiOutput<"tale_v2">;
+const svg = (s: string) => ({ imageBase64: Buffer.from(s).toString("base64"), mimeType: "image/svg+xml" });
 
 export const STAGE_TIMEOUT_MS = 20_000;
 /** Поиск истории в базе не должен съедать время сцены. */
@@ -91,21 +98,50 @@ function outputFor(step: AiStep, seed: Seed, followup: number | null, input: unk
   }
 }
 
+/**
+ * Рассказчик демо: сказка 1.0 шлёт полное имя, сказки с флагами (#470, явные поля) — только имя («Чер Су»).
+ * И все главы — главы демо.
+ */
+function isDemoTaleInput(i: { storytellerName?: string; stories?: { title: string }[]; grandchildren?: unknown }): boolean {
+  const demoTitles = new Set(DEMO_STORY_SEEDS.map((s) => s.edit.title));
+  const stories = i.stories ?? [];
+  const name = i.storytellerName?.trim() ?? "";
+  const nameOk = name === DEMO_STORYTELLER.name || (i.grandchildren !== undefined && name.length > 0 && DEMO_STORYTELLER.name.endsWith(name));
+  return nameOk && stories.length > 0 && stories.every((s) => demoTitles.has(s.title));
+}
+
 /** Сказка и картинки демо узнаются по входу шага (у них нет storyId). */
 function preparedByInput(step: AiStep, input: unknown): unknown {
   if (step === "tale") {
-    const i = input as Partial<AiInput<"tale">>;
-    const demoTitles = new Set(DEMO_STORY_SEEDS.map((s) => s.edit.title));
-    const stories = i.stories ?? [];
-    if (i.storytellerName === DEMO_STORYTELLER.name && stories.length > 0 && stories.every((s) => demoTitles.has(s.title))) return DEMO_TALE;
-    return null;
+    return isDemoTaleInput(input as Partial<AiInput<"tale">>) ? DEMO_TALE : null;
+  }
+  // #521: «Сказка 2.0» демо на сцене с включённым tales_v2 — та же готовая сказка, что у заглушки
+  if (step === "tale_v2") {
+    return isDemoTaleInput(input as Partial<AiInput<"tale_v2">>) ? DEMO_TALE_V2 : null;
   }
   if (step === "illustrate") {
-    const prompt = (input as Partial<AiInput<"illustrate">>).prompt;
+    const { prompt = "", size } = input as Partial<AiInput<"illustrate">>;
+    if (size === "portrait") return portraitByPrompt(prompt);
     const page = DEMO_TALE.pages.findIndex((p) => p.illustrationPrompt === prompt);
     if (page < 0) return null;
     return { imageBase64: Buffer.from(DEMO_TALE_ART[page]!).toString("base64"), mimeType: "image/svg+xml" };
   }
+  return null;
+}
+
+/**
+ * #521: картинка-портрет демо (сказки с флагами): промпт = «карточка внешности + \n\nScene: <сцена>» — сцену узнаём среди
+ * страниц готовых сказок демо и отдаём акварельный портрет из набора (fixtures/tale/art-portrait.ts).
+ */
+function portraitByPrompt(prompt: string): unknown {
+  const at = prompt.lastIndexOf("\n\nScene: ");
+  const scene = at >= 0 ? prompt.slice(at + "\n\nScene: ".length) : prompt;
+  const little = DEMO_TALE.pages.findIndex((p) => latinPrompt(p.illustrationPrompt) === scene);
+  if (little >= 0) return svg(portraitArt(little, true));
+  const heroes = DEMO_TALE_V2.heroes;
+  const page = DEMO_TALE_V2.pages.findIndex((p) => latinPrompt(p.illustrationPrompt, heroes) === scene);
+  if (page >= 0) return svg(portraitArt(page));
+  if (latinPrompt(DEMO_TALE_V2.coverPrompt, heroes) === scene) return svg(TALE_COVER_PORTRAIT);
   return null;
 }
 

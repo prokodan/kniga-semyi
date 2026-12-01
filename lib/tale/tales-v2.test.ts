@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 import taleV2 from "@/fixtures/ai/tale_v2.json";
+import { spineFor } from "@/content/questions/spine";
 import { loadPrompt, promptAddenda, promptPath, promptVariant } from "@/lib/ai/prompts";
 import { openaiProvider, sniffImageMime } from "@/lib/ai/providers/openai";
 import { inputSchemas, type AiStep } from "@/lib/ai/types";
@@ -15,7 +16,8 @@ import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import type { Story } from "@/lib/types";
 import { castCard, dropFinale, firstNameKo, taleThreshold } from "./base";
 import { pdfFriendly, sniffMime } from "./image";
-import { createTale, dedicationNames, getTaleView, illustratePage, taleForPdf, thresholdMessage, translateTale, writeTale } from "./index";
+import { grantTaleAccess } from "./access";
+import { buyTale, createTale, dedicationNames, getTaleView, illustratePage, taleForPdf, thresholdMessage, translateTale, writeTale } from "./index";
 import { pickTale2Stories, type TaleStory } from "./pick";
 import { TALE2_MIN_SECTIONS, TALE2_MIN_STORIES, TALE2_PAGES, TALE_COVER_PAGE, TALE_STYLE, TALE_STYLE_PORTRAIT } from "./types";
 
@@ -65,6 +67,9 @@ async function family(chapters: number, opts: { name?: string; gender?: "f" | "m
   return family.id;
 }
 
+/** #532: подарок «История для самых маленьких» открыт (книга целиком — в lib/book/complete.test.ts) */
+const gift = (id: string) => grantTaleAccess(id, "little", "gift");
+
 /** Ключ ai_cache — ровно как в lib/ai/router.ts: sha256(шаг | версия промпта | вход после схемы). */
 async function cacheKey<S extends AiStep>(step: S, input: unknown): Promise<string> {
   const parsed = inputSchemas[step].parse(input);
@@ -100,7 +105,7 @@ describe("сказка 1.0 без флагов — байт в байт с main"
     expect(promptAddenda("tale", inputOf("tale"))).toEqual([]);
     expect(inputOf("illustrate")).toEqual({ prompt: expect.any(String), style: TALE_STYLE });
     // вид страницы — как был: ни продукта, ни портрета, ни базы, ни порога
-    for (const k of ["kind", "products", "portrait", "base", "threshold", "cover", "moral"] as const) expect(view[k]).toBeUndefined();
+    for (const k of ["kind", "access", "portrait", "base", "threshold", "cover", "moral"] as const) expect(view[k]).toBeUndefined();
     await expect(getTaleView(id, "tale2")).rejects.toMatchObject({ code: "off" });
     await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "off" });
     await expect(taleForPdf(id, "ru")).rejects.toMatchObject({ code: "bad_lang" });
@@ -113,7 +118,7 @@ describe("сказка 1.0 без флагов — байт в байт с main"
     const view = await writeTale(id, { childName: "Алиса" });
     expect(await cacheKey("tale", inputOf("tale"))).toBe(MAIN.tale.key);
     expect(view.base).toBeUndefined();
-    expect(view.products).toEqual(["little", "tale2"]);
+    expect(view.access).toBeUndefined(); // #532: подарок и счётчик — только у «Истории» с флагом little_story
   });
 
   it("запрос картинки 1.0 к OpenAI — как был; портрет — 1024×1536 JPEG; цена — по токенам ответа", async () => {
@@ -126,7 +131,7 @@ describe("сказка 1.0 без флагов — байт в байт с main"
         return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64") }], usage: { input_tokens: 400, output_tokens: 1300 } }), { status: 200 });
       }),
     );
-    const call = (input: { prompt: string; style: string; size?: "portrait" }) =>
+    const call = (input: { prompt: string; style: string; size?: "portrait"; quality?: "medium" }) =>
       openaiProvider.call({ step: "illustrate", input, model: "gpt-image-2", systemPrompt: "", signal: new AbortController().signal });
     await call({ prompt: "дом", style: "акварель" });
     expect(calls[0]).toEqual({ model: "gpt-image-2", prompt: "акварель\n\nдом", size: "1024x1024", quality: "low", n: 1 });
@@ -134,6 +139,10 @@ describe("сказка 1.0 без флагов — байт в байт с main"
     expect(calls[1]).toMatchObject({ size: "1024x1536", output_format: "jpeg" });
     expect(res.output).toMatchObject({ mimeType: "image/jpeg" });
     expect(res.usage).toEqual({ images: 1, inputTokens: 400, outputTokens: 1300 });
+    expect(calls[1]).toMatchObject({ quality: "low" }); // без поля — глобальный OPENAI_IMAGE_QUALITY, как в 1.0
+    // #532: две новые сказки шлют quality: medium — только их запрос и меняется
+    await call({ prompt: "дом", style: "акварель", size: "portrait", quality: "medium" });
+    expect(calls[2]).toMatchObject({ size: "1024x1536", quality: "medium" });
     // $5 / 1M вход + $30 / 1M выход; без токенов — оценка perImage
     expect(estimateCostUsd("gpt-image-2", true, res.usage)).toBeCloseTo(0.002 + 0.039, 6);
     expect(estimateCostUsd("gpt-image-2", true, { images: 1 })).toBe(0.05);
@@ -145,6 +154,7 @@ describe("«История для самых маленьких» (little_story)
   it("вход tale — имя, внуки, пол, финал, внешность; промпт = tale.md + tale.little.md; ключ кэша другой", async () => {
     flags("little_story");
     const id = await family(3, { name: "Ким Анна Петровна", gender: "f", packs: ["general", "koryo"] });
+    await gift(id);
     const { inputOf } = await spyAi();
     const view = await writeTale(id, { childName: "Алиса", finale: false });
     const input = inputOf("tale")!;
@@ -158,7 +168,7 @@ describe("«История для самых маленьких» (little_story)
     expect(prompt.text).toContain("grandchildren");
     expect(prompt.version).not.toBe(base.version);
     expect(view.kind).toBe("little");
-    expect(view.products).toBeUndefined(); // «Сказки 2.0» у семьи нет
+    expect(view.access).toMatchObject({ open: true, source: "gift", rewritesLeft: 1 });
     expect(view.portrait).toBe(true);
     expect(view.base?.fonts).toEqual(["little"]);
     // финал выключен: заглушка кончается «Теперь этот мальчик — твой дедушка.» — фразы нет
@@ -168,10 +178,11 @@ describe("«История для самых маленьких» (little_story)
   it("картинки — портрет на всю страницу: size, стиль с композицией, карточка внешности; набор при сбое — тоже портрет", async () => {
     flags("little_story");
     const id = await family(3, { gender: "m", packs: ["general", "koryo"] });
+    await gift(id);
     const { spy, inputOf } = await spyAi();
     await writeTale(id);
     const first = await illustratePage(id, 0);
-    expect(inputOf("illustrate")).toMatchObject({ size: "portrait", style: TALE_STYLE_PORTRAIT });
+    expect(inputOf("illustrate")).toMatchObject({ size: "portrait", style: TALE_STYLE_PORTRAIT, quality: "medium" });
     expect(String(inputOf("illustrate")!.prompt)).toMatch(/^Characters — draw them exactly the same on every page: Cher Su: as a little boy/);
     expect(TALE_STYLE_PORTRAIT.startsWith(TALE_STYLE)).toBe(true);
     expect(Buffer.from(first.image.split(",")[1]!, "base64").toString("utf8")).toContain('viewBox="0 0 1024 1536"');
@@ -227,7 +238,9 @@ describe("«Сказка 2.0» (tales_v2)", () => {
     const { spy } = await spyAi();
     const view = await getTaleView(id, "tale2");
     expect(view.threshold).toEqual({ sections: 3, needSections: TALE2_MIN_SECTIONS, stories: 3, needStories: TALE2_MIN_STORIES, open: false });
-    expect([TALE2_MIN_SECTIONS, TALE2_MIN_STORIES]).toEqual([3, 8]);
+    expect([TALE2_MIN_SECTIONS, TALE2_MIN_STORIES]).toEqual([4, 12]); // #532: решение Данила 01.12 (было 3 / 8)
+    // до порога и купить нельзя
+    await expect(buyTale(id)).rejects.toMatchObject({ code: "not_enough" });
     expect(view.status).toBe("none");
     await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "not_enough", message: expect.stringMatching(/^Сказка откроется, когда/) });
     expect(spy.mock.calls.filter((c) => c[0] === "tale_v2")).toHaveLength(0);
@@ -241,12 +254,13 @@ describe("«Сказка 2.0» (tales_v2)", () => {
 
   it("шаг tale_v2 с явными полями → 10 страниц, мораль, герои, обложка; только имена; картинки — портрет с карточкой героев", async () => {
     flags("tales_v2");
-    const id = await family(9, { name: "Ким Анна Петровна", gender: "f", packs: ["general", "koryo"] });
+    const id = await family(12, { name: "Ким Анна Петровна", gender: "f", packs: ["general", "koryo"] });
+    await buyTale(id);
     const { inputOf, spy } = await spyAi();
     const view = await writeTale(id, { kind: "tale2", childName: "Алиса" });
     const input = inputOf("tale_v2")!;
     expect(input).toMatchObject({ storytellerName: "Анна", gender: "f", grandchildren: ["Алиса"], finale: true, pages: TALE2_PAGES });
-    expect((input.stories as unknown[]).length).toBe(9);
+    expect((input.stories as unknown[]).length).toBe(12);
     expect(path.basename(promptPath("tale_v2"))).toBe("tale_v2.md");
     expect(spy.mock.calls.filter((c) => c[0] === "tale")).toHaveLength(0);
     expect(view.kind).toBe("tale2");
@@ -266,7 +280,7 @@ describe("«Сказка 2.0» (tales_v2)", () => {
     expect(prompts).toHaveLength(2);
     for (const p of prompts) {
       expect(p.prompt).toMatch(/^Characters — draw each of them exactly the same on every page: a small grey crane chick/);
-      expect(p.prompt).toContain("East Asian (Korean) appearance");
+      expect(p.prompt).toContain("No people and no human faces"); // #523: живые люди — только через маски
       expect(p.prompt).toContain("No text, letters");
       expect(p.prompt).not.toMatch(/[а-яё]/i); // на картинках нет текста — они общие для всех языков
       expect(p).toMatchObject({ size: "portrait", style: TALE_STYLE_PORTRAIT });
@@ -280,7 +294,8 @@ describe("«Сказка 2.0» (tales_v2)", () => {
 
   it("финал выключен — разгадки «это твой дедушка» нет; внуков нет — выдуманного имени нет, прозвища героев целы", async () => {
     flags("tales_v2");
-    const id = await family(8, { gender: "m" });
+    const id = await family(12, { gender: "m" });
+    await buyTale(id);
     const view = await writeTale(id, { kind: "tale2", finale: false });
     const last = view.pages.at(-1)!.text;
     expect(last).not.toMatch(/тво[йя] (дедушка|бабушка)/);
@@ -292,7 +307,9 @@ describe("«Сказка 2.0» (tales_v2)", () => {
 
   it("две сказки живут рядом; перевод — та же сказка с моралью, картинки общие; PDF — обложка и мораль", async () => {
     flags("little_story,tales_v2");
-    const id = await family(8, { gender: "m", packs: ["general", "koryo"] });
+    const id = await family(12, { gender: "m", packs: ["general", "koryo"] });
+    await gift(id);
+    await buyTale(id);
     const little = await createTale(id, { kind: "little" });
     const tale2 = await createTale(id, { kind: "tale2" });
     expect(little.pages).toHaveLength(4);
@@ -301,7 +318,6 @@ describe("«Сказка 2.0» (tales_v2)", () => {
     expect(tale2.illustrated).toBe(10);
     expect(tale2.cover?.image).toBeTruthy();
     expect((await getTaleView(id)).title).toBe(little.title); // вторая сказка первую не затёрла
-    expect(little.products).toEqual(["little", "tale2"]);
 
     const { spy } = await spyAi();
     const ko = await translateTale(id, "ko", "tale2");
@@ -333,7 +349,7 @@ describe("«Сказка 2.0» (tales_v2)", () => {
     expect(pickTale2Stories(many.slice(0, 5))).toHaveLength(5);
   });
 
-  it("карточка героев: только английские описания; люди — внешность семьи", () => {
+  it("карточка героев: только английские описания; людей нет — только маски", () => {
     const card = castCard(
       [
         { name: "Журавлёнок", standsFor: "рассказчик", look: "a small grey crane chick with a blue scarf." },
@@ -342,8 +358,89 @@ describe("«Сказка 2.0» (tales_v2)", () => {
       { storytellerName: "Жақыпова Гүлнар Серікқызы", gender: "f", packs: ["kz"], grandchildren: [{ name: "Әлихан", gender: "m" }] },
     );
     expect(card).toContain("a small grey crane chick with a blue scarf.");
-    expect(card).toContain("a kind grandmother, grandchildren: boy");
-    expect(card).toContain("Central Asian (Kazakh) appearance");
+    // #523: людей нет — бабушка и внуки только масками-героями; внешность людей семьи в картинку не идёт
+    expect(card).toContain("No people and no human faces anywhere: the grandmother and the grandchildren appear only as the fairy-tale characters above.");
+    expect(card).not.toMatch(/appearance|Kazakh/);
     expect(card).not.toMatch(/[а-яёәғқңөұүһі]/i);
+  });
+});
+
+describe("#532: подарок, покупка, одна перегенерация", () => {
+  const calls = (spy: { mock: { calls: unknown[][] } }, step: AiStep) => spy.mock.calls.filter((c) => c[0] === step).length;
+
+  it("«История»: пока книга не записана целиком — подарок закрыт, ни одного вызова ИИ; вся книга — открывается сама", async () => {
+    flags("little_story");
+    const id = await family(3);
+    const { spy } = await spyAi();
+    const view = await getTaleView(id);
+    expect(view.access).toMatchObject({ open: false, source: null, book: { complete: false, leftText: expect.stringMatching(/^осталось \d+ тем в 8 разделах$/) } });
+    await expect(writeTale(id)).rejects.toMatchObject({ code: "locked", message: expect.stringMatching(/^Подарок откроется, когда книга будет записана целиком: осталось/) });
+    expect(calls(spy, "tale")).toBe(0);
+    // книга целиком: каждый обязательный пункт рассказан (или пропущен) — подарок открыт, доступ записан
+    const store = getFamilyStore() as MemoryFamilyStore;
+    const mine = [...store.stories.values()].filter((s) => s.family_id === id);
+    const must = spineFor(["general", "koryo"]).filter((i) => i.level === "must" && !i.newQuestion);
+    must.forEach((item, i) => {
+      const s = mine[i % mine.length]!;
+      store.stories.set(`${id}-${item.id}`, { ...s, id: `${id}-${item.id}`, question_id: item.questions[0]!, status: i === 0 ? "skipped" : s.status });
+    });
+    expect((await getTaleView(id)).access).toMatchObject({ open: true, source: "gift", rewritesLeft: 1, book: { complete: true, left: 0 } });
+    const written = await writeTale(id);
+    expect(written.status).toBe("ready");
+    expect(written.access?.source).toBe("gift");
+  });
+
+  it("«Сказка 2.0»: после порога без покупки — locked и ни одного вызова ИИ; покупка (один заказ на двойной тап) → пишется", async () => {
+    flags("tales_v2");
+    const id = await family(12);
+    const { spy } = await spyAi();
+    const before = await getTaleView(id, "tale2");
+    expect(before.threshold?.open).toBe(true);
+    expect(before.access).toMatchObject({ open: false, source: null, priceKzt: 6900, book: { complete: false } });
+    await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "locked" });
+    await expect(illustratePage(id, 0, { kind: "tale2" })).rejects.toMatchObject({ code: "not_ready" });
+    expect(spy).not.toHaveBeenCalled();
+    const orders = () => ((globalThis as { __taleOrders?: { family_id: string; product: string; amount_kzt: number }[] }).__taleOrders ?? []).filter((o) => o.family_id === id);
+    const [a, b] = await Promise.all([buyTale(id), buyTale(id)]);
+    expect(spy).not.toHaveBeenCalled(); // покупка — без ИИ
+    expect(orders()).toEqual([expect.objectContaining({ product: "tale2", amount_kzt: 6900 })]);
+    expect(a.access).toMatchObject({ open: true, source: "purchase", rewritesLeft: 1 });
+    expect(b.access?.open).toBe(true);
+    const view = await writeTale(id, { kind: "tale2" });
+    expect(view.pages).toHaveLength(TALE2_PAGES);
+    expect(calls(spy, "tale_v2")).toBe(1);
+  });
+
+  it("«Написать заново» — один раз: счётчик 1 → 0, дальше no_rewrites без вызова ИИ; отдельного «Перерисовать» нет", async () => {
+    flags("little_story");
+    const id = await family(3);
+    await gift(id);
+    await createTale(id);
+    const { spy } = await spyAi();
+    await expect(illustratePage(id, 0, { regenerate: true })).rejects.toMatchObject({ code: "no_redraw" });
+    const again = await writeTale(id, { again: true });
+    expect(again.access?.rewritesLeft).toBe(0);
+    expect(again.illustrated).toBe(0); // новые картинки — вместе с текстом
+    expect(calls(spy, "tale")).toBe(1);
+    await expect(writeTale(id, { again: true })).rejects.toMatchObject({ code: "no_rewrites" });
+    expect(calls(spy, "tale")).toBe(1);
+    // картинки новой версии рисуются (их ещё нет) — это не перегенерация
+    await expect(illustratePage(id, 0)).resolves.toMatchObject({ fallback: false });
+  });
+
+  it("демо-семья сцены: подарок открыт, перегенерации без счётчика", async () => {
+    flags("little_story");
+    const { DEMO_FAMILY } = await import("@/fixtures/demo/family");
+    const store = getFamilyStore() as MemoryFamilyStore;
+    const id = await family(3);
+    // та же семья под id демо: подменяем id в памяти
+    const fam = store.families.get(id)!;
+    store.families.set(DEMO_FAMILY.id, { ...fam, id: DEMO_FAMILY.id });
+    for (const s of [...store.stories.values()].filter((x) => x.family_id === id)) store.stories.set(`demo-${s.id}`, { ...s, id: `demo-${s.id}`, family_id: DEMO_FAMILY.id });
+    for (const s of [...store.storytellers.values()].filter((x) => x.family_id === id)) store.storytellers.set(`demo-${s.id}`, { ...s, id: `demo-${s.id}`, family_id: DEMO_FAMILY.id });
+    const view = await createTale(DEMO_FAMILY.id);
+    expect(view.access).toMatchObject({ open: true, rewritesLeft: null });
+    await writeTale(DEMO_FAMILY.id, { again: true });
+    await expect(writeTale(DEMO_FAMILY.id, { again: true })).resolves.toMatchObject({ status: "ready" });
   });
 });

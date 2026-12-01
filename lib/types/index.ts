@@ -211,7 +211,7 @@ export interface BookChapter {
   attempts: number;
   /**
    * Волна 3a (§3.7): связка с предыдущей главой — 1–2 фразы от первого лица перед текстом главы (у перевода — её перевод).
-   * null / нет колонки (до миграции 20261201230000) — связки нет, глава показывается без неё.
+   * null / нет колонки (до миграции 20261201233000) — связки нет, глава показывается без неё.
    */
   link?: string | null;
   /** Из чего сделана связка (хэш предыдущей главы + этой + версия правил); у перевода — хэш русской связки */
@@ -275,6 +275,25 @@ export interface DemoOrder {
 
 /** #306 (флаг lang_change): докупленный язык книги — строка demo_orders с product = "lang", extras = ["lang:kk"]. */
 export type LangOrder = Omit<DemoOrder, "product"> & { product: "lang" };
+
+/** #532 (флаг tales_v2): докупленная «Сказка 2.0» — строка demo_orders с product = "tale2", extras = ["tale2"]. */
+export type TaleOrder = Omit<DemoOrder, "product"> & { product: "tale2" };
+
+/**
+ * #532 (флаги little_story / tales_v2): доступ семьи к сказке — таблица tale_access (миграция 20261201230000).
+ * little — подарок за книгу целиком (gift) или доп, оплаченный с книгой (order); tale2 — отдельная демо-покупка (purchase).
+ * rewrites_left — сколько раз ещё можно «Написать заново» (текст + картинки): после первой сказки — 1.
+ */
+export interface TaleAccess {
+  id: Uuid;
+  family_id: Uuid;
+  kind: "little" | "tale2";
+  source: "gift" | "order" | "purchase";
+  order_id: Uuid | null;
+  rewrites_left: number;
+  created_at: IsoDateTime;
+  updated_at: IsoDateTime;
+}
 
 /**
  * #306 (флаг lang_change): согласие галочкой при смене или добавлении языков книги (голос заново не пишем).

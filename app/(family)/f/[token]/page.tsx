@@ -9,6 +9,8 @@ import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { healFamily } from "@/lib/pipeline/heal";
 import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI, uiHasKorean } from "@/lib/pipeline/langs";
 import { addedNote } from "@/lib/book/added";
+import { completionLeftText } from "@/lib/book/complete";
+import { loadBookCompletion } from "@/lib/book/complete-db";
 import { getBookView } from "@/lib/book/build";
 import { BlockProgress } from "../../_ui/BlockProgress";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
@@ -81,6 +83,9 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const sections = groupBySection(chapters);
   const chapterLangs = effectiveBookLangs(family, langKk);
   const gender = narratorGender({ storyteller: storyteller?.gender ?? null, name: storyteller?.name });
+  // #532 (флаг little_story): подарок «История для самых маленьких» — открывается, когда книга записана целиком.
+  // Рассказы читает сам: view.stories без ответов-отказов (skipped), а осознанный пропуск темы закрывает её.
+  const gift = storyteller && flag("little_story", { familyId: family.id, labs: family.labs }) ? await loadBookCompletion(family, storyteller.id).catch(() => null) : null;
   let n = 0; // сквозной номер главы — как в книге
   const years = storyteller?.birth_year ? `${storyteller.birth_year}${storyteller.death_year ? `–${storyteller.death_year}` : ""} г. р.` : null;
 
@@ -228,6 +233,21 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           </Link>
         </section>
       )}
+
+      {gift ? (
+        <Link
+          href={`/extras/${token}/little-story`}
+          className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-jade/40 bg-paper px-4 py-3"
+        >
+          <span className="flex flex-col">
+            <span className="font-semibold">Подарок: история для самых маленьких</span>
+            <span className="text-sm text-ink-soft">
+              {gift.complete ? "Книга записана целиком — подарок ждёт вас" : `Откроется, когда книга будет записана целиком: ${completionLeftText(gift)}`}
+            </span>
+          </span>
+          <span className="text-seal">{gift.complete ? "открыть →" : "→"}</span>
+        </Link>
+      ) : null}
 
       {langChange ? (
         <BookLangs

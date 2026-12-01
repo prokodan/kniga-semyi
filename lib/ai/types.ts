@@ -324,6 +324,11 @@ export const inputSchemas = {
     style: z.string(),
     /** #475 (флаги little_story / tales_v2): портрет 1024×1536 на всю страницу, JPEG. Нет поля — квадрат 1024, как в 1.0 */
     size: z.enum(["portrait"]).optional(),
+    /**
+     * #532: качество картинки. Нет поля — глобальный OPENAI_IMAGE_QUALITY (сказка 1.0: запрос и ключ ai_cache прежние);
+     * «История для самых маленьких» и «Сказка 2.0» шлют medium (решение Данила 01.12).
+     */
+    quality: z.enum(["low", "medium", "high"]).optional(),
   }),
   persona_reply: z.object({
     persona: z.string().min(1), // markdown персонажа из eval/personas
@@ -542,6 +547,14 @@ export const outputSchemas = {
   // «Сказка 2.0»: мораль одной фразой, обложка, герои (кого из жизни рассказчика напоминает и как выглядит — одна
   // карточка на все картинки), у страницы source — номер главы входа (с 1), на которую опирается поворот сюжета
   tale_v2: z.object({
+    /**
+     * #523: план сказки до текста (одна цель героя, испытание, три шага, мораль) — модель придумывает сюжет-сказку, а не идёт
+     * по главам подряд. В сказку не попадает; eval проверяет, что он есть и что шагов три.
+     */
+    plan: z
+      .object({ goal: z.string().catch(""), trial: z.string().catch(""), steps: z.array(z.string()).catch([]), moral: z.string().catch("") })
+      .optional()
+      .catch(undefined),
     title: z.string(),
     moral: z.string().catch(""),
     coverPrompt: z.string().catch(""),

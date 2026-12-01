@@ -70,7 +70,8 @@ export const openaiProvider: AiProvider = {
           model: req.model,
           prompt: `${input.style}\n\n${input.prompt}`,
           size: portrait ? "1024x1536" : "1024x1024",
-          quality: env.openaiImageQuality(),
+          // #532: у двух новых сказок качество приходит во входе (medium); без поля — как в 1.0, из OPENAI_IMAGE_QUALITY
+          quality: input.quality ?? env.openaiImageQuality(),
           n: 1,
           ...(portrait ? { output_format: "jpeg", output_compression: 88 } : {}),
         }),
