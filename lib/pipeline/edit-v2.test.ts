@@ -175,7 +175,22 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
   });
 
   it("eval: кейсы Сәуле #408 — входы выкл / вкл, проверки и блок комментария", async () => {
-    expect(EDIT_V2_CASES.map((c) => c.id)).toEqual(["saule-roots-03", "saule-roots-02", "saule-roots-05", "saule-roots-kz-01", "saule-roots-01", "unclear-karaganda"]);
+    expect(EDIT_V2_CASES.map((c) => c.id)).toEqual([
+      "saule-roots-03",
+      "saule-roots-02",
+      "saule-roots-05",
+      "saule-roots-kz-01",
+      "saule-roots-01",
+      "unclear-karaganda",
+      "kim-halmoni-wife",
+    ]);
+    // атрибуция (eval PR #463, kim): ответ «Жену звали Тен Галина» на вопрос о хальмони — о жене
+    const kim = EDIT_V2_CASES.find((x) => x.id === "kim-halmoni-wife")!;
+    expect(inputOn(kim).storytellerName).toBe("Ким Николай Петрович");
+    const wrong = "Ну, значит… А хальмони, бабушка моя… Звали её Тен Галина, а дома — просто Галя. Ох, она пела корейские песни.";
+    const right = "Ну, значит… А хальмони, бабушка моя… Ох, она пела корейские песни. Жену звали Тен Галина. А дома — просто Галя, или Галинка.";
+    expect(ruleMisses(checkEditCase(kim, { text_ru: wrong, title: "Песни хальмони" }))).toEqual(["атрибуция: ответ приписан не тому"]);
+    expect(ruleMisses(checkEditCase(kim, { text_ru: right, title: "Песни хальмони" }))).toEqual([]);
     const c = EDIT_V2_CASES[0]!;
     expect(inputOff(c).followups).toBeUndefined();
     expect(inputOn(c).followups).toHaveLength(2);
@@ -197,11 +212,27 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
         return structuredClone(MODEL_OUT) as unknown as AiOutput<S>;
       },
     };
-    const res = await runEditCases(mock, { real: false });
+    const judgeInputs: AiInput<"judge">[] = [];
+    const spy = {
+      async run<S extends AiStep>(step: S, input: AiInput<S>): Promise<AiOutput<S>> {
+        if (step === "judge") judgeInputs.push(input as AiInput<"judge">);
+        return mock.run(step);
+      },
+    };
+    const res = await runEditCases(spy, { real: false });
+    // судья — те же пары «вопрос → ответ», что у редактора; по вызову на рассказчика (Сәуле, kim) × выкл / вкл
+    expect(judgeInputs).toHaveLength(4);
+    expect(judgeInputs.map((j) => j.storytellerName)).toEqual(["Байжанова Сәуле Ахметқызы", "Ким Николай Петрович", "Байжанова Сәуле Ахметқызы", "Ким Николай Петрович"]);
+    const ch = judgeInputs[0]!.chapters[0]!;
+    expect(ch.questionText).toBe(EDIT_V2_CASES[0]!.question);
+    expect(ch.followups).toEqual(EDIT_V2_CASES[0]!.followups.map((f) => ({ followupQuestion: f.question, answer: f.answer })));
+    expect(inputSchemas.judge.parse(judgeInputs[0]).chapters[0]).toEqual(ch);
+    // без вопросов вход судьи — как до #426
+    expect(inputSchemas.judge.parse({ storytellerName: "x", manner: "y", chapters: [{ id: "a", transcript: "t", text_ru: "r" }] }).chapters[0]).toEqual({ id: "a", transcript: "t", text_ru: "r" });
     expect(res.rows).toHaveLength(EDIT_V2_CASES.length);
     expect(res.voiceOn).toBe(4);
     const block = renderEditCases(res);
-    expect(block).toMatch(/^#### ⚪ Кейсы Сәуле #408/);
+    expect(block).toMatch(/^#### ⚪ Кейсы Сәуле #408 \+ kim/);
     expect(block).toContain("mock, не показательно");
   });
 });

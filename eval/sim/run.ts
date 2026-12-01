@@ -61,6 +61,9 @@ export interface Chapter {
   original?: "ru" | "kk";
   /** #121: как переводчик написал имена главы (после приведения к словарю) */
   names?: NamePair[];
+  /** #426: вопросы интервью для судьи голоса — основной вопрос и пары «уточнение → ответ» (как у edit v2), в обоих прогонах */
+  questionText?: string;
+  followups?: { followupQuestion: string; answer: string }[];
   error?: string;
 }
 
@@ -231,6 +234,11 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   for (const story of mainStories()) {
     const transcript = combined(story);
     const ch: Chapter = { storyId: story.id, questionId: story.question_id, block: story.block, transcript };
+    // #426: судье — те же вопросы, что видит edit v2 (и без флага тоже: сравнение «выкл → вкл» одним судьёй)
+    const qText = story.question_id ? interview.bank.get(story.question_id)?.ru : undefined;
+    if (qText) ch.questionText = qText.slice(0, 400);
+    const pairs = (story.followups ?? []).filter((f) => f.answer?.trim()).map((f) => ({ followupQuestion: (f.question ?? "").slice(0, 400), answer: f.answer }));
+    if (pairs.length) ch.followups = pairs.slice(0, 12);
     chapters.push(ch);
     if (!transcript.trim()) continue;
     try {

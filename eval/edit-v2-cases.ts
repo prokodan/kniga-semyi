@@ -1,5 +1,5 @@
 // #426 (флаг book_assembler): кейсы eval edit v2 — Сәуле из #408 (глава «Корни», staging 30.11; ответы и уточнения —
-// из «Тестовых личностей», вымышленные) + «[неразборчиво]» (#418). Каждый кейс — одна история: edit с выключенным
+// из «Тестовых личностей», вымышленные) + «[неразборчиво]» (#418) + kim из eval PR #463 (ответ о жене на вопрос о хальмони). Каждый кейс — одна история: edit с выключенным
 // флагом (как в проде: ответы склеены, prompts/edit.md) и с включённым (пары «уточнение → ответ», prompts/edit.v2.md
 // + lib/pipeline/edit-v2.ts). Проверки без ИИ: родство, время словами, «[неразборчиво]», эхо вопроса, заголовок, факты;
 // голос — судья eval (judge). Тексты живых семей сюда не кладём никогда.
@@ -24,8 +24,16 @@ export interface EditV2Case {
   time?: string;
   /** Чего не должно быть в заголовке (смысл потерян) */
   titleNot?: RegExp;
+  /** Атрибуция: каждое предложение с name должно говорить о about (ответ о названном человеке, не о том, о ком вопрос) */
+  attribution?: { name: RegExp; about: RegExp; label: string };
+  /** Рассказчик (по умолчанию Сәуле) */
+  teller?: { name: string; manner: string };
 }
 
+const KIM = {
+  name: "Ким Николай Петрович",
+  manner: "Говорит неторопливо, часто начинает с «Ну, значит…», путает годы; слова на корё мар — хальмони, омани, аппади, чимчи, кукси.",
+};
 const SAULE = { name: "Байжанова Сәуле Ахметқызы", manner: "Говорит по-русски, вставляя казахские слова; короткие фразы, родных зовёт көке, апа, әже, ата." };
 
 export const EDIT_V2_CASES: EditV2Case[] = [
@@ -93,17 +101,31 @@ export const EDIT_V2_CASES: EditV2Case[] = [
     followups: [{ question: "В какие годы это было?", answer: "В шестидесятые, пока тётя Валя жива была." }],
     keyFacts: ["ездили в Караганду", "тётя Валя", "шаньги"],
   },
+  {
+    id: "kim-halmoni-wife",
+    note: "eval PR #463: на вопрос об имени хальмони — «Жену звали Тен Галина» → с флагом стало «Звали её (хальмони) Тен Галина»",
+    question: "Расскажите о ваших бабушках и дедушках. Что вы о них помните?",
+    answer:
+      "Ну, значит… Про дедушек я мало помню, они рано ушли. А хальмони, бабушка моя… Ох, она пела корейские песни старые, красиво пела. И чимчи умела солить совсем по-старому, как там, на родине.",
+    followups: [{ question: "А как её звали по имени или как вы её звали дома?", answer: "Ну, значит… Жену звали Тен Галина. А дома… просто Галя, или Галинка." }],
+    keyFacts: ["хальмони пела корейские песни", "чимчи солить по-старому", "Тен Галина"],
+    kin: ["хальмони"],
+    attribution: { name: /тен\s+галин/i, about: /жен/i, label: "«Тен Галина» — о жене" },
+    teller: KIM,
+  },
 ];
 
 /** Глава кейса без флага — как в проде: ответы склеены, вопросов уточнений нет (prompts/edit.md). */
 export function inputOff(c: EditV2Case): AiInput<"edit"> {
-  return { transcript: joinParts([c.answer, ...c.followups.map((f) => f.answer)]), storytellerName: SAULE.name, questionText: c.question, block: "roots" };
+  return { transcript: joinParts([c.answer, ...c.followups.map((f) => f.answer)]), storytellerName: teller(c).name, questionText: c.question, block: "roots" };
 }
+
+const teller = (c: EditV2Case) => c.teller ?? SAULE;
 
 /** С флагом — как lib/pipeline/steps/edit.ts при book_assembler. */
 export function inputOn(c: EditV2Case): AiInput<"edit"> {
   return editInputV2(
-    { storytellerName: SAULE.name, questionText: c.question, block: "roots" },
+    { storytellerName: teller(c).name, questionText: c.question, block: "roots" },
     [c.answer, ...c.followups.map((f) => f.answer)],
     c.followups,
   );
@@ -116,6 +138,8 @@ export interface EditCaseCheck {
   unclear: boolean;
   echo: string[];
   title: boolean;
+  /** Атрибуция соблюдена (нет правила — true) */
+  attribution: boolean;
   facts: FactCheck[];
 }
 
@@ -145,6 +169,7 @@ export function checkEditCase(c: EditV2Case, out: { text_ru: string; title: stri
     unclear: !/неразборчиво|\[…\]|\[\.\.\.\]/i.test(all),
     echo: echoFragments(out.text_ru, [c.question, ...c.followups.map((f) => f.question)]),
     title: !c.titleNot || !c.titleNot.test(out.title),
+    attribution: !c.attribution || sentences(out.text_ru).filter((x) => c.attribution!.name.test(x)).every((x) => c.attribution!.about.test(x)),
     facts: checkFacts(c.keyFacts, all),
   };
 }
@@ -157,6 +182,7 @@ export function ruleMisses(k: EditCaseCheck): string[] {
   if (!k.unclear) m.push("«[неразборчиво]»");
   if (k.echo.length) m.push(`эхо вопроса «${k.echo[0]}»`);
   if (!k.title) m.push("заголовок потерял смысл");
+  if (!k.attribution) m.push("атрибуция: ответ приписан не тому");
   return m;
 }
 
@@ -170,11 +196,20 @@ export interface EditCasesResult {
 
 type Run = Pick<AiRouter, "run">;
 
-async function voice(ai: Run, chapters: { id: string; transcript: string; text_ru: string }[]): Promise<number | null> {
-  if (!chapters.length) return null;
-  const j = (await ai.run("judge", { storytellerName: SAULE.name, manner: SAULE.manner, chapters })) as AiOutput<"judge">;
-  const s = j.scores.filter((x) => chapters.some((c) => c.id === x.id)).map((x) => x.voice);
-  return s.length ? s.reduce((a, b) => a + b, 0) / s.length : null;
+type JudgeChapter = AiInput<"judge">["chapters"][number];
+
+/** Голос: судья eval/judge.md с теми же парами «вопрос → ответ», что у edit v2; по одному вызову на рассказчика. */
+async function voice(ai: Run, chapters: (JudgeChapter & { teller: { name: string; manner: string } })[]): Promise<number | null> {
+  const scores: number[] = [];
+  for (const t of [...new Set(chapters.map((c) => c.teller))]) {
+    const mine: JudgeChapter[] = chapters
+      .filter((c) => c.teller === t)
+      .map((c) => ({ id: c.id, transcript: c.transcript, text_ru: c.text_ru, questionText: c.questionText, followups: c.followups }));
+    if (!mine.length) continue;
+    const j = (await ai.run("judge", { storytellerName: t.name, manner: t.manner, chapters: mine })) as AiOutput<"judge">;
+    for (const x of j.scores) if (mine.some((c) => c.id === x.id)) scores.push(x.voice);
+  }
+  return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
 }
 
 /** Прогон кейсов: флаг выключен / включён тем же роутером. ≈ 2 × кейсы + 2 вызова (судья). */
@@ -192,12 +227,22 @@ export async function runEditCases(ai: Run, opts: { real: boolean; cases?: EditV
       errors.push(`${c.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  const src = (id: string) => inputOff(cases.find((c) => c.id === id)!).transcript;
+  const judged = (r: EditCasesResult["rows"][number], text_ru: string) => {
+    const c = cases.find((x) => x.id === r.id)!;
+    return {
+      id: r.id,
+      transcript: inputOff(c).transcript,
+      text_ru,
+      questionText: c.question,
+      followups: c.followups.map((f) => ({ followupQuestion: f.question, answer: f.answer })),
+      teller: teller(c),
+    };
+  };
   let voiceOff: number | null = null;
   let voiceOn: number | null = null;
   try {
-    voiceOff = await voice(ai, rows.map((r) => ({ id: r.id, transcript: src(r.id), text_ru: r.textOff })));
-    voiceOn = await voice(ai, rows.map((r) => ({ id: r.id, transcript: src(r.id), text_ru: r.textOn })));
+    voiceOff = await voice(ai, rows.map((r) => judged(r, r.textOff)));
+    voiceOn = await voice(ai, rows.map((r) => judged(r, r.textOn)));
   } catch (e) {
     errors.push(`судья: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -210,7 +255,7 @@ const n2 = (x: number | null) => (x === null ? "—" : x.toFixed(2));
  * Блок комментария eval: 🔴 — с флагом искажённых или потерянных фактов больше, чем без; 🟡 — правило нарушено или голос
  * ниже базы; 🟢 — иначе. mock — не показательно (тексты заглушки), без 🔴.
  */
-export function renderEditCases(r: EditCasesResult, base = { voice: 4.25 }): string {
+export function renderEditCases(r: EditCasesResult): string {
   const sum = (pick: (x: EditCasesResult["rows"][number]) => EditCaseCheck) => {
     const t = { found: 0, distorted: 0, lost: 0 };
     for (const row of r.rows) {
@@ -226,12 +271,13 @@ export function renderEditCases(r: EditCasesResult, base = { voice: 4.25 }): str
   const missesOn = r.rows.reduce((a, x) => a + ruleMisses(x.on).length, 0);
   const missesOff = r.rows.reduce((a, x) => a + ruleMisses(x.off).length, 0);
   const factsWorse = on.distorted > off.distorted || on.lost > off.lost;
-  const voiceLow = r.voiceOn !== null && r.voiceOn < Math.min(base.voice, r.voiceOff ?? base.voice);
+  // ворота #463 (решение Данила): голос с флагом не ниже, чем без флага, тем же судьёй
+  const voiceLow = r.voiceOn !== null && r.voiceOff !== null && r.voiceOn < r.voiceOff;
   const mark = !r.real ? "⚪" : r.errors.length ? "🟡" : factsWorse ? "🔴" : missesOn || voiceLow ? "🟡" : "🟢";
   const out = [
-    `#### ${mark} Кейсы Сәуле #408 — edit v2 (флаг book_assembler): выкл → вкл${r.real ? "" : " · mock, не показательно"}`,
+    `#### ${mark} Кейсы Сәуле #408 + kim — edit v2 (флаг book_assembler): выкл → вкл${r.real ? "" : " · mock, не показательно"}`,
     "",
-    `Голос (судья) ${n2(r.voiceOff)} → ${n2(r.voiceOn)} (база RU+KR ${base.voice.toFixed(2)}) · факты ✅⚠️❌ ${off.found}/${off.distorted}/${off.lost} → ${on.found}/${on.distorted}/${on.lost} · нарушений правил ${missesOff} → ${missesOn}`,
+    `Голос (судья с вопросами) ${n2(r.voiceOff)} → ${n2(r.voiceOn)} · факты ✅⚠️❌ ${off.found}/${off.distorted}/${off.lost} → ${on.found}/${on.distorted}/${on.lost} · нарушений правил ${missesOff} → ${missesOn}`,
     "",
     "| Кейс | Что проверяем | Без флага | С флагом | Заголовок выкл → вкл |",
     "| --- | --- | --- | --- | --- |",

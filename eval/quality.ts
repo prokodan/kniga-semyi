@@ -331,7 +331,14 @@ export async function evaluateRun(o: EvaluateOptions): Promise<RunMetrics> {
         const j = await o.ai.run("judge", {
           storytellerName: sim.persona.name,
           manner: mannerOf(sim.persona),
-          chapters: judged.map((c) => ({ id: c.id, transcript: c.transcript, text_ru: c.text_ru! })),
+          // #426: вопросы интервью — те же пары, что у edit v2 (eval/judge.md)
+          chapters: judged.map((c) => ({
+            id: c.id,
+            transcript: c.transcript,
+            text_ru: c.text_ru!,
+            ...(c.questionText ? { questionText: c.questionText } : {}),
+            ...(c.followups?.length ? { followups: c.followups } : {}),
+          })),
         });
         for (const s of j.scores) {
           const q = quality.get(s.id);
