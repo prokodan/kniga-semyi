@@ -55,16 +55,14 @@ export function TaleLocked({ token, threshold: t }: { token: string; threshold: 
       </div>
     </div>
   );
-  const what = [
-    t.sections < t.needSections ? `истории из ${t.needSections} разделов книги` : null,
-    t.stories < t.needStories ? `не меньше ${t.needStories} историй` : null,
-  ].filter(Boolean);
   return (
     <div className="flex flex-col gap-4" aria-live="polite">
-      <p className="font-serif text-2xl leading-snug">Сказка откроется, когда будут записаны {what.join(" и ")}</p>
-      <p className="text-muted">Сказочнику нужен весь путь рассказчика — из одной-двух историй получится пересказ, а не сказка.</p>
+      <p className="font-serif text-2xl leading-snug">
+        Сказка откроется, когда в книге будет {t.needStories} историй из {t.needSections} разделов
+      </p>
+      <p className="text-muted">Сказочнику нужен весь путь рассказчика — из двух-трёх историй получится пересказ, а не сказка.</p>
+      {bar(t.stories, t.needStories, "Готовые истории")}
       {bar(t.sections, t.needSections, "Разделы книги с историями")}
-      {t.needStories > t.needSections || t.stories < t.needStories ? bar(t.stories, t.needStories, "Готовые истории") : null}
       <Link href={`/f/${token}`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark">
         Записать ещё историю
       </Link>

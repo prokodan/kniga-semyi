@@ -533,10 +533,7 @@ export interface WriteTaleOptions {
 
 /** «Сказка откроется, когда…» — что сказать семье, пока порог «Сказки 2.0» не набран. */
 export function thresholdMessage(t: TaleThreshold): string {
-  const parts: string[] = [];
-  if (t.sections < t.needSections) parts.push(`истории из ${t.needSections} разделов книги (сейчас — ${t.sections})`);
-  if (t.stories < t.needStories) parts.push(`не меньше ${t.needStories} историй (сейчас — ${t.stories})`);
-  return `Сказка откроется, когда будут записаны ${parts.join(" и ")}.`;
+  return `Сказка откроется, когда в книге будет ${t.needStories} историй из ${t.needSections} разделов (сейчас — историй: ${t.stories}, разделов: ${t.sections}).`;
 }
 
 /** Написать текст сказки (шаг tale / tale_v2). again — новая версия мимо кэша, старые картинки удаляются. */

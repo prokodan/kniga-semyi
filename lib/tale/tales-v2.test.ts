@@ -227,23 +227,26 @@ describe("«Сказка 2.0» (tales_v2)", () => {
     const { spy } = await spyAi();
     const view = await getTaleView(id, "tale2");
     expect(view.threshold).toEqual({ sections: 3, needSections: TALE2_MIN_SECTIONS, stories: 3, needStories: TALE2_MIN_STORIES, open: false });
+    expect([TALE2_MIN_SECTIONS, TALE2_MIN_STORIES]).toEqual([3, 8]);
     expect(view.status).toBe("none");
     await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "not_enough", message: expect.stringMatching(/^Сказка откроется, когда/) });
     expect(spy.mock.calls.filter((c) => c[0] === "tale_v2")).toHaveLength(0);
-    expect(thresholdMessage({ sections: 3, needSections: 5, stories: 3, needStories: 5, open: false })).toBe(
-      "Сказка откроется, когда будут записаны истории из 5 разделов книги (сейчас — 3) и не меньше 5 историй (сейчас — 3).",
+    expect(thresholdMessage({ sections: 2, needSections: 3, stories: 5, needStories: 8, open: false })).toBe(
+      "Сказка откроется, когда в книге будет 8 историй из 3 разделов (сейчас — историй: 5, разделов: 2).",
     );
+    // историй хватает, а раздел один — тоже закрыто: сказке нужен путь, а не один период
+    expect(taleThreshold(Array.from({ length: 9 }, () => ({ block: "roots" })), { sections: 3, stories: 8 }).open).toBe(false);
     expect(taleThreshold([{ block: "roots" }, { block: "roots" }, { block: null }], { sections: 1, stories: 3 }).open).toBe(true);
   });
 
   it("шаг tale_v2 с явными полями → 10 страниц, мораль, герои, обложка; только имена; картинки — портрет с карточкой героев", async () => {
     flags("tales_v2");
-    const id = await family(7, { name: "Ким Анна Петровна", gender: "f", packs: ["general", "koryo"] });
+    const id = await family(9, { name: "Ким Анна Петровна", gender: "f", packs: ["general", "koryo"] });
     const { inputOf, spy } = await spyAi();
     const view = await writeTale(id, { kind: "tale2", childName: "Алиса" });
     const input = inputOf("tale_v2")!;
     expect(input).toMatchObject({ storytellerName: "Анна", gender: "f", grandchildren: ["Алиса"], finale: true, pages: TALE2_PAGES });
-    expect((input.stories as unknown[]).length).toBe(7);
+    expect((input.stories as unknown[]).length).toBe(9);
     expect(path.basename(promptPath("tale_v2"))).toBe("tale_v2.md");
     expect(spy.mock.calls.filter((c) => c[0] === "tale")).toHaveLength(0);
     expect(view.kind).toBe("tale2");
@@ -277,7 +280,7 @@ describe("«Сказка 2.0» (tales_v2)", () => {
 
   it("финал выключен — разгадки «это твой дедушка» нет; внуков нет — выдуманного имени нет, прозвища героев целы", async () => {
     flags("tales_v2");
-    const id = await family(5, { gender: "m" });
+    const id = await family(8, { gender: "m" });
     const view = await writeTale(id, { kind: "tale2", finale: false });
     const last = view.pages.at(-1)!.text;
     expect(last).not.toMatch(/тво[йя] (дедушка|бабушка)/);
@@ -289,7 +292,7 @@ describe("«Сказка 2.0» (tales_v2)", () => {
 
   it("две сказки живут рядом; перевод — та же сказка с моралью, картинки общие; PDF — обложка и мораль", async () => {
     flags("little_story,tales_v2");
-    const id = await family(7, { gender: "m", packs: ["general", "koryo"] });
+    const id = await family(8, { gender: "m", packs: ["general", "koryo"] });
     const little = await createTale(id, { kind: "little" });
     const tale2 = await createTale(id, { kind: "tale2" });
     expect(little.pages).toHaveLength(4);

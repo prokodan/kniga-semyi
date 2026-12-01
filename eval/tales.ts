@@ -164,14 +164,15 @@ export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVo
 
 export const TALE2_SECTION_VOLUMES = [3, 5, 8] as const;
 
-export type Tale2FlagKind = "pages" | "length" | "scary" | "real" | "invented" | "years" | "finale" | "moral" | "pictures" | "anchor" | "other";
+/** cast — слово с большой буквы не из списка героев (эпизодический герой, эпитет): подсказка промпту, в порог не идёт */
+export type Tale2FlagKind = "pages" | "length" | "scary" | "real" | "cast" | "years" | "finale" | "moral" | "pictures" | "anchor" | "other";
 
 export function tale2FlagKind(issue: string): Tale2FlagKind {
   if (/^страниц \d+/.test(issue)) return "pages";
   if (/предложени|длинное/.test(issue)) return "length";
   if (/страшное/.test(issue)) return "scary";
   if (/настоящее имя/.test(issue)) return "real";
-  if (/нет в главах и среди героев/.test(issue)) return "invented";
+  if (/нет в списке героев/.test(issue)) return "cast";
   if (/год \d+/.test(issue)) return "years";
   if (/финал/.test(issue)) return "finale";
   if (/мораль/.test(issue)) return "moral";
@@ -262,7 +263,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       pages: [],
       words: 0,
       issues: [],
-      flags: { pages: 0, length: 0, scary: 0, real: 0, invented: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, other: 0 },
+      flags: { pages: 0, length: 0, scary: 0, real: 0, cast: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, other: 0 },
       unanchored: 0,
       repeats: 0,
       maxReuse: 0,
@@ -317,8 +318,10 @@ export function byTale2Volume(personas: readonly { runs2?: Tale2Run[] }[]) {
         stories: avg((r) => r.stories),
         pages: avg((r) => r.pages.length),
         unanchored: avg((r) => r.unanchored),
-        invented: avg((r) => r.flags.invented + r.flags.years),
-        real: avg((r) => r.flags.real),
+        real: avg((r) => r.flags.real + r.flags.years),
+        cast: avg((r) => r.flags.cast),
+        maxReuse: Math.max(0, ...rs.map((r) => r.maxReuse)),
+        maxUnanchored: Math.max(0, ...rs.map((r) => r.unanchored)),
         repeats: avg((r) => r.repeats),
         circles: rs.filter((r) => r.maxReuse >= TALE2_CIRCLE).length,
         scary: rs.reduce((a, r) => a + r.flags.scary, 0),
@@ -331,20 +334,26 @@ export function byTale2Volume(personas: readonly { runs2?: Tale2Run[] }[]) {
 /** Один мотив (одна глава) на столько страниц и больше — сюжет ходит по кругу: материала не хватило */
 export const TALE2_CIRCLE = 4;
 
-/** Сказка «держится»: ≤ 2 страниц без опоры на главу (столько разрешает промпт), нет выдуманных имён и годов, сюжет не ходит по кругу. */
+/** Один мотив на столько страниц — ещё не круг, но материала впритык: каждая третья страница о том же */
+export const TALE2_THIN = 3;
+
+/**
+ * Сказка «держится»: ≤ 2 страниц без опоры на главу (столько разрешает промпт), годов из жизни нет, один мотив — не больше
+ * двух страниц (три и больше — сюжет топчется: материала не хватило).
+ */
 export function tale2Holds(r: Tale2Run): boolean {
-  return r.pages.length >= 8 && r.unanchored <= 2 && r.flags.invented + r.flags.years === 0 && r.maxReuse < TALE2_CIRCLE;
+  return r.pages.length >= 8 && r.unanchored <= 2 && r.flags.years === 0 && r.maxReuse < TALE2_THIN;
 }
 
 /**
- * Предложение порога по таблице: наименьший объём (сначала по числу историй, потом по разделам), где ВСЕ сказки держатся
- * (tale2Holds) и в среднем меньше одного повтора. Не набралось ни на одном объёме — null (решать по таблице).
+ * Предложение порога по таблице. Историй: наименьшее число на входе, при котором ВСЕ сказки держатся (tale2Holds) и в
+ * среднем меньше одного повтора. Разделов: наименьшее число разделов среди объёмов, которые держатся (если историй хватает,
+ * сколько разделов уже достаточно). Не держится ни один объём — null (решать по таблице).
  */
 export function proposeThreshold(personas: readonly { runs2?: Tale2Run[] }[]): { sections: number; stories: number } | null {
-  const ok = byTale2Volume(personas)
-    .filter((v) => v.ok)
-    .sort((a, b) => a.minStories - b.minStories || a.sections - b.sections)[0];
-  return ok ? { sections: ok.sections, stories: ok.minStories } : null;
+  const ok = byTale2Volume(personas).filter((v) => v.ok);
+  if (!ok.length) return null;
+  return { sections: Math.min(...ok.map((v) => v.sections)), stories: Math.min(...ok.map((v) => v.minStories)) };
 }
 
 // ---------------- отчёт ----------------
@@ -358,6 +367,48 @@ export interface TaleEvalSummary {
   personas: { key: string; available: number; runs: TaleVolumeRun[]; errors: string[]; /** «Сказка 2.0» по разделам */ runs2?: Tale2Run[]; sections?: number }[];
   /** Модели шага tale_v2 */
   models2?: string[];
+  /** Себестоимость текста по ответам моделей в этом прогоне (без кэша): шаг и модель → вызовы, токены, цена по прайсу */
+  cost?: TaleCostRow[];
+}
+
+export interface TaleCostRow {
+  step: string;
+  model: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** Средняя цена одного вызова по платному прайсу модели, $ */
+  usd: number;
+  /** Среднее время ответа, с */
+  seconds: number;
+}
+
+/** Строки расхода роутера (ai_usage) → средние на вызов по шагам сказок. price — цена вызова по платному прайсу. */
+export function taleCost(
+  rows: readonly { step: string; model: string; status: string; input_tokens?: number; output_tokens?: number; latency_ms?: number }[],
+  price: (model: string, usage: { inputTokens: number; outputTokens: number }) => number,
+): TaleCostRow[] {
+  const by = new Map<string, typeof rows[number][]>();
+  for (const r of rows) if (r.status === "ok" && (r.step === "tale" || r.step === "tale_v2")) by.set(`${r.step}|${r.model}`, [...(by.get(`${r.step}|${r.model}`) ?? []), r]);
+  return [...by.entries()].map(([k, rs]) => {
+    const avg = (f: (r: typeof rows[number]) => number) => rs.reduce((a, r) => a + f(r), 0) / rs.length;
+    const inputTokens = Math.round(avg((r) => r.input_tokens ?? 0));
+    const outputTokens = Math.round(avg((r) => r.output_tokens ?? 0));
+    return { step: k.split("|")[0]!, model: k.split("|")[1]!, calls: rs.length, inputTokens, outputTokens, usd: price(k.split("|")[1]!, { inputTokens, outputTokens }), seconds: avg((r) => r.latency_ms ?? 0) / 1000 };
+  });
+}
+
+/** Раздел отчёта «Себестоимость текста». Нет строк — пусто. */
+export function renderTaleCost(rows: readonly TaleCostRow[] | undefined): string[] {
+  if (!rows?.length) return [];
+  return [
+    "### Себестоимость текста (ответы моделей в этом прогоне, средние на одну сказку)",
+    "",
+    "| Шаг | Модель | Вызовов | Токены вход | Токены выход | Цена по платному прайсу, $ | Время ответа, с |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...rows.map((r) => `| ${r.step} | ${r.model} | ${r.calls} | ${r.inputTokens} | ${r.outputTokens} | ${r.usd.toFixed(4)} | ${r.seconds.toFixed(1)} |`),
+    "",
+  ];
 }
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -393,18 +444,18 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
     "",
     `Модели tale_v2: ${s.models2?.join(", ") || "—"}. Вход — как в продукте: первые N разделов карты жизни, до 12 историй, явные поля (#470).`,
     "",
-    "| Разделов | Историй на входе | Держится | Сказок | Страниц | Без опоры на главу, стр. | Выдуманные имена и годы | Настоящие имена и места | Повторы (пары страниц) | Сюжет по кругу: один мотив ≥ 4 стр. (сказок) | Страшное | Покрытие разделов | Слов |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Разделов | Историй на входе | Держится | Сказок | Страниц | Без опоры на главу, стр. (ср. / макс.) | Макс. страниц на один мотив | Сюжет по кругу: мотив ≥ 4 стр. (сказок) | Настоящие имена, места, годы | Повторы (пары страниц) | Страшное | Покрытие разделов | Не из списка героев | Слов |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...vols.map(
       (v) =>
-        `| ${v.sections} | ${v.stories.toFixed(1)} (${v.density === "thin" ? "по одной из раздела" : "все истории разделов"}) | ${v.ok ? "🟢" : "🟡"} | ${v.tales} | ${v.pages.toFixed(1)} | ${v.unanchored.toFixed(1)} | ${v.invented.toFixed(1)} | ${v.real.toFixed(1)} | ${v.repeats.toFixed(1)} | ${v.circles} | ${v.scary ? `🔴 ${v.scary}` : "0"} | ${pct(v.sectionCoverage)} | ${Math.round(v.words)} |`,
+        `| ${v.sections} | ${v.stories.toFixed(1)} (${v.density === "thin" ? "по одной из раздела" : "все истории разделов"}) | ${v.ok ? "🟢" : "🟡"} | ${v.tales} | ${v.pages.toFixed(1)} | ${v.unanchored.toFixed(1)} / ${v.maxUnanchored} | ${v.maxReuse} | ${v.circles} | ${v.real.toFixed(1)} | ${v.repeats.toFixed(1)} | ${v.scary ? `🔴 ${v.scary}` : "0"} | ${pct(v.sectionCoverage)} | ${v.cast.toFixed(1)} | ${Math.round(v.words)} |`,
     ),
     "",
     prop
-      ? `**Предложение порога по таблице: ≥ ${prop.sections} разделов и ≥ ${prop.stories} историй** (наименьший объём, где у всех сказок ≤ 2 страниц без опоры на главу, нет выдуманных имён и годов, сюжет не ходит по кругу и в среднем меньше одного повтора). В коде сейчас: ${TALE2_MIN_SECTIONS} разделов и ${TALE2_MIN_STORIES} историй.`
-      : `**Порог по таблице не определился** — ни на одном объёме все сказки не прошли (≤ 2 страниц без опоры, без выдуманных имён, без сюжета по кругу). В коде сейчас: ${TALE2_MIN_SECTIONS} разделов и ${TALE2_MIN_STORIES} историй.`,
+      ? `**Предложение порога по таблице: ≥ ${prop.stories} историй из ≥ ${prop.sections} разделов** («держится» 🟢 — у всех сказок объёма ≤ 2 страниц без опоры на главу, один мотив не больше чем на 2 страницах, годов из жизни нет, в среднем меньше одного повтора; историй — наименьшее число, при котором держится, разделов — наименьшее среди объёмов, которые держатся). В коде сейчас: ${TALE2_MIN_STORIES} историй из ${TALE2_MIN_SECTIONS} разделов.`
+      : `**Порог по таблице не определился** — ни на одном объёме все сказки не прошли (≤ 2 страниц без опоры, один мотив ≤ 2 страниц, без годов). В коде сейчас: ${TALE2_MIN_STORIES} историй из ${TALE2_MIN_SECTIONS} разделов.`,
     "",
-    "| Личность | Разделов | Историй | Страниц | Слов | Без опоры | Выдуманные имена | Настоящие имена | Годы | Страшное | Финал | Мораль | Картинки | Повторы | Макс. страниц на мотив | Покрытие разделов |",
+    "| Личность | Разделов | Историй | Страниц | Слов | Без опоры | Не из списка героев | Настоящие имена | Годы | Страшное | Финал | Мораль | Картинки | Повторы | Макс. страниц на мотив | Покрытие разделов |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const p of s.personas) {
@@ -416,7 +467,7 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
       }
       const f = r.flags;
       out.push(
-        `| ${p.key} | ${r.sections} | ${r.stories} | ${r.pages.length} | ${r.words} | ${r.unanchored || "—"} | ${f.invented ? `🟡 ${f.invented}` : "—"} | ${f.real ? `🟡 ${f.real}` : "—"} | ${f.years || "—"} | ${f.scary ? `🔴 ${f.scary}` : "—"} | ${f.finale ? "нет" : "есть"} | ${f.moral ? "⚠️" : "есть"} | ${f.pictures ? `⚠️ ${f.pictures}` : "ок"} | ${r.repeats || "—"} | ${r.maxReuse} | ${pct(r.sectionCoverage)} |`,
+        `| ${p.key} | ${r.sections} | ${r.stories} | ${r.pages.length} | ${r.words} | ${r.unanchored || "—"} | ${f.cast || "—"} | ${f.real ? `🟡 ${f.real}` : "—"} | ${f.years || "—"} | ${f.scary ? `🔴 ${f.scary}` : "—"} | ${f.finale ? "нет" : "есть"} | ${f.moral ? "⚠️" : "есть"} | ${f.pictures ? `⚠️ ${f.pictures}` : "ок"} | ${r.repeats || "—"} | ${r.maxReuse} | ${pct(r.sectionCoverage)} |`,
       );
     }
   }
@@ -440,6 +491,7 @@ export function renderTaleReport(s: TaleEvalSummary): string {
     `Режим ИИ: ${s.mode}${s.models.length ? ` · модели tale: ${s.models.join(", ")}` : ""}${s.commit ? ` · ${s.commit.slice(0, 7)}` : ""} · ${s.startedAt.slice(0, 16)}`,
     "",
     ...renderTale2Section(s),
+    ...renderTaleCost(s.cost),
     "### «История для самых маленьких» (prompts/tale.md, 4 страницы) — по объёму, среднее на сказку",
     "",
     "| Глав на входе | Сказок | Выдумки (имена, места, годы не из глав) | Повторы (пары страниц) | Покрытие глав | Флажков всего | Слов |",

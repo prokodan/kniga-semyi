@@ -10,7 +10,8 @@ import { instrument } from "@/eval/quality";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
 import { EvalStore } from "@/eval/store";
-import { renderTaleReport, runTale2Volumes, runTaleVolumes, TALE2_SECTION_VOLUMES, TALE_VOLUMES, type TaleEvalSummary } from "@/eval/tales";
+import { renderTaleReport, runTale2Volumes, runTaleVolumes, TALE2_SECTION_VOLUMES, TALE_VOLUMES, taleCost, type TaleEvalSummary } from "@/eval/tales";
+import { estimateCostUsd } from "@/lib/ai/util";
 import { createRouter } from "@/lib/ai/router";
 import { getAiMode } from "@/lib/env";
 
@@ -64,6 +65,8 @@ async function main() {
   }
   summary.models = inst.models("tale");
   summary.models2 = inst.models("tale_v2");
+  // себестоимость текста: настоящие токены ответов этого прогона × платный прайс модели (в eval ключ может быть бесплатным)
+  summary.cost = taleCost(store.usage, (model, usage) => estimateCostUsd(model, true, usage));
   mkdirSync(REPORTS_DIR, { recursive: true });
   const out = values.out ?? path.join(REPORTS_DIR, `tales-${summary.startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";

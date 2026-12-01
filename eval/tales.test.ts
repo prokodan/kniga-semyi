@@ -5,6 +5,7 @@ import { loadPersona } from "./sim/persona";
 import { EvalStore } from "./store";
 import taleV2 from "@/fixtures/ai/tale_v2.json";
 import { checkTale2 } from "./prompt-checks";
+import { renderTaleCost, taleCost } from "./tales";
 import { coverage, firstSections, flagKind, patronymicLeaks, proposeThreshold, renderTaleReport, repeatPairs, runTale2Volumes, runTaleVolumes, tale2FlagKind, type Tale2Run } from "./tales";
 
 describe("метрики сказки", () => {
@@ -48,9 +49,9 @@ describe("метрики сказки", () => {
     bad.moral = "";
     const r = checkTale2(bad, { storytellerName: "Чер Су", fullName: "Ким Чер Су", finale: false, stories });
     const kinds = r.issues.map((i) => tale2FlagKind(i.issue));
-    for (const k of ["years", "real", "invented", "scary", "finale", "moral", "pictures", "anchor"] as const) expect(kinds, k).toContain(k);
+    for (const k of ["years", "real", "cast", "scary", "finale", "moral", "pictures", "anchor"] as const) expect(kinds, k).toContain(k);
     expect(r.issues.find((i) => /настоящее имя/.test(i.issue))!.issue).toContain("Уштобе");
-    expect(r.issues.find((i) => /нет в главах и среди героев/.test(i.issue))!.issue).toContain("Тимур");
+    expect(r.issues.find((i) => /нет в списке героев/.test(i.issue))!.issue).toContain("Тимур");
     expect(r.unanchored).toBe(4);
   });
 
@@ -59,15 +60,33 @@ describe("метрики сказки", () => {
     expect(firstSections(st, 2).map((x) => x.block)).toEqual(["roots", "roots", "childhood"]);
     const run = (sections: number, density: "thin" | "full", stories: number, over: Partial<Tale2Run> = {}): Tale2Run => ({
       persona: "p", sections, density, stories, title: "т", moral: "м", pages: Array.from({ length: 10 }, () => "стр"), words: 400, issues: [],
-      flags: { pages: 0, length: 0, scary: 0, real: 0, invented: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, other: 0 },
+      flags: { pages: 0, length: 0, scary: 0, real: 0, cast: 0, years: 0, finale: 0, moral: 0, pictures: 0, anchor: 0, other: 0 },
       unanchored: 1, repeats: 0, maxReuse: 2, sectionCoverage: 1, storyCoverage: 1, ...over,
     });
     const personas = [
       { runs2: [run(3, "thin", 3, { unanchored: 5, maxReuse: 4 }), run(3, "full", 12), run(5, "thin", 5), run(5, "full", 12), run(8, "thin", 8)] },
-      { runs2: [run(3, "thin", 3), run(3, "full", 11, { maxReuse: 5 }), run(5, "thin", 5), run(5, "full", 12), run(8, "thin", 8)] },
+      { runs2: [run(3, "thin", 3), run(3, "full", 11), run(5, "thin", 5, { maxReuse: 3 }), run(5, "full", 12), run(8, "thin", 8)] },
     ];
-    expect(proposeThreshold(personas)).toEqual({ sections: 5, stories: 5 });
+    // 3 и 5 историй не держатся (у кого-то мотив на 3+ страницы), 8 — держится; разделов хватает трёх, если историй 11–12
+    expect(proposeThreshold(personas)).toEqual({ sections: 3, stories: 8 });
     expect(proposeThreshold([{ runs2: [run(3, "thin", 3, { unanchored: 6 })] }])).toBeNull();
+  });
+
+  it("себестоимость текста: средние токены и цена на вызов по шагам сказок, только успешные", () => {
+    const rows = [
+      { step: "tale_v2", model: "gemini-3.6-flash", status: "ok", input_tokens: 4000, output_tokens: 2000, latency_ms: 20_000 },
+      { step: "tale_v2", model: "gemini-3.6-flash", status: "ok", input_tokens: 6000, output_tokens: 3000, latency_ms: 30_000 },
+      { step: "tale_v2", model: "gemini-3.6-flash", status: "timeout" },
+      { step: "tale", model: "gemini-3.5-flash-lite", status: "ok", input_tokens: 1200, output_tokens: 500, latency_ms: 2000 },
+      { step: "edit", model: "gemini-3.5-flash-lite", status: "ok", input_tokens: 900, output_tokens: 900 },
+    ];
+    const cost = taleCost(rows, (_m, u) => (u.inputTokens * 1 + u.outputTokens * 4) / 1e6);
+    expect(cost).toEqual([
+      { step: "tale_v2", model: "gemini-3.6-flash", calls: 2, inputTokens: 5000, outputTokens: 2500, usd: 0.015, seconds: 25 },
+      { step: "tale", model: "gemini-3.5-flash-lite", calls: 1, inputTokens: 1200, outputTokens: 500, usd: 0.0032, seconds: 2 },
+    ]);
+    expect(renderTaleCost(cost).join("\n")).toContain("| tale_v2 | gemini-3.6-flash | 2 | 5000 | 2500 | 0.0150 | 25.0 |");
+    expect(renderTaleCost([])).toEqual([]);
   });
 
   it("mock: «Сказка 2.0» по 3 / 5 / 8 разделам × две плотности и раздел отчёта", async () => {

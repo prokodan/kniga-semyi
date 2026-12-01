@@ -208,8 +208,8 @@ export function TaleBook({ token, initial }: Props) {
       <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card">
         {tale2 ? (
           <p className="text-ink-soft">
-            Настоящая сказка для детей 5–10 лет: свои герои и свой мир, а в сюжете угадывается путь, который прошёл{" "}
-            {tale.storytellerName ?? "рассказчик"}. 10 страниц с картинками на всю страницу, обложка и мораль.
+            Настоящая сказка для детей 5–10 лет: свои герои и свой мир, а в сюжете угадывается жизненный путь рассказчика
+            {tale.storytellerName ? ` — ${tale.storytellerName}` : ""}. 10 страниц с картинками на всю страницу, обложка и мораль.
           </p>
         ) : (
           <p className="text-ink-soft">

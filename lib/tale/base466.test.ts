@@ -114,6 +114,13 @@ describe("внуки из древа (#459: рёбра TreeModel.edges)", () => 
     expect(gk.map((g) => g.gender)).toEqual(["f", "m", "f"]);
   });
 
+  it("#474: имя хангылем из древа (name_ko) идёт к внуку — только имя; написания нет — null", () => {
+    const withKo = { ...model, nodes: model.nodes.map((n) => (n.name === "София" || n.realName?.includes("София") ? { ...n, nameKo: "김소피아", realName: "Ким София" } : { ...n, nameKo: n.nameKo ?? null })) };
+    const gk = grandchildrenFromTree(withKo);
+    expect(gk.find((g) => g.name === "София")?.nameKo).toBe("소피아");
+    expect(gk.find((g) => g.name === "Даниил")?.nameKo ?? null).toBeNull();
+  });
+
   it("по умолчанию все отмечены; снятая галочка — по id, новые внуки — отмечены", () => {
     const gk = grandchildrenFromTree(model);
     expect(pickGrandchildren(gk, null)).toHaveLength(3);
