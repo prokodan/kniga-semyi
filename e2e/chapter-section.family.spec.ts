@@ -97,9 +97,13 @@ async function seed() {
   );
 }
 
+/** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/chapter*), как в tree-screens. */
+const LOG = (process.env.GITHUB_HEAD_REF ?? "").startsWith("z3/chapter");
+
 async function shot(page: Page, name: string, full = true) {
   mkdirSync(DIR, { recursive: true });
-  await page.screenshot({ path: `${DIR}/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: full });
+  const jpg = await page.screenshot({ path: `${DIR}/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: full, scale: "css" });
+  if (LOG && test.info().project.name === "iphone" && test.info().retry === 0) console.log(`SCREEN464 ${name} ${jpg.toString("base64")} END`);
   const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
   expect.soft(scroll, `${name}: горизонтальная прокрутка (${scroll} > ${width})`).toBeLessThanOrEqual(width);
 }
@@ -218,7 +222,8 @@ test.describe("#464 глава сборщика из book_chapters", () => {
 
     await test.step("чужая подпись, другой раздел, раздел без историй — 404", async () => {
       const sig = new URL(href, "http://x").searchParams.get("s")!;
-      const other = sig.slice(0, -1) + (sig.endsWith("A") ? "B" : "A");
+      // меняем первый символ: у последнего символа base64url значимы только 2 бита из 6 — подпись осталась бы той же
+      const other = (sig.startsWith("A") ? "B" : "A") + sig.slice(1);
       expect((await page.request.get(`/listen/chapter/${TELLER}/roots?s=${other}`)).status()).toBe(404);
       expect((await page.request.get(`/listen/chapter/${TELLER}/childhood?s=${sig}`)).status()).toBe(404);
       expect((await page.request.get(`/listen/chapter/${TELLER}/roots`)).status()).toBe(404);

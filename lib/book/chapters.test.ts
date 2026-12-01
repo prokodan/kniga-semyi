@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookChapter as ChapterRow } from "@/lib/types";
-import { chapterListenKey, chapterNumber, chapterPieces, chapterWords, readyChapters, storiesInChapterOrder } from "./chapters";
+import { chapterListenKey, chapterNumber, chapterPieces, chapterWords, readyChapters, shownEpigraph, storiesInChapterOrder } from "./chapters";
 import { chapterListenPath, chapterListenUrl, listenPath, signListen, verifyChapterListen, verifyListen } from "./qr";
 import { chapterVoiceCaption } from "./narrator";
 
@@ -68,6 +68,17 @@ describe("#464 чтение book_chapters — контракт из коммен
     expect(readyChapters(rows, null).size).toBe(0);
     expect(readyChapters([row({ status: "failed" })], ST).size).toBe(0);
     expect(readyChapters([row({ text: "  " })], ST).size).toBe(0);
+  });
+
+  it("эпиграф, повторяющий первую фразу главы или подзаголовок, не показываем (staging 01.12); свой — показываем", () => {
+    const pieces = chapterPieces({ text: "Саман үй, две комнаты, кухня. На полу текемет.\n\nАпа пекла хлеб.", captions: [{ paragraph: 0, text: "Дом", item: "C1" }] });
+    expect(shownEpigraph({ title: "Саман үй и текемет", epigraph: "«Саман үй, две комнаты, кухня.»" }, pieces)).toBeNull();
+    expect(shownEpigraph({ title: "Родной язык не забывайте", epigraph: "Родной язык не забывайте." }, pieces)).toBeNull();
+    expect(shownEpigraph({ title: "Саман үй", epigraph: "Апа пекла хлеб." }, pieces)).toBe("Апа пекла хлеб."); // фраза из середины главы — настоящий эпиграф
+    expect(shownEpigraph({ title: null, epigraph: "  " }, pieces)).toBeNull();
+    const love = [{ id: "1", family_id: "f", storyteller_id: ST, block: "love", lang: "ru", status: "ready", title: "Песня под домбру", epigraph: "На тое Серик на домбре играл.", text: "На тое Серик на домбре играл.\n\nПотом той.", captions: [], story_order: [], source_hash: "h" }] as unknown as ChapterRow[];
+    expect(readyChapters(love, ST).get("love")!.texts.ru.epigraph).toBeNull();
+    expect(readyChapters(love, ST).get("love")!.texts.ru.pieces[0]).toEqual({ kind: "para", text: "На тое Серик на домбре играл." }); // текст главы не трогаем
   });
 
   it("номер главы — по карте жизни среди разделов книги; истории — по порядку главы, новые — в конце", () => {

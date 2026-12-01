@@ -4,6 +4,7 @@
 //  - text — абзацы через пустую строку; абзац со строками через одиночный «\n» — «лесенка» предков;
 //  - captions — [{ paragraph, text, item }]: подзаголовок перед абзацем № paragraph (с 0);
 //  - title — подзаголовок главы, epigraph — эпиграф, story_order — истории главы по порядку.
+// Эпиграф, который дословно повторяет подзаголовок или первую фразу главы, не показываем (shownEpigraph).
 // Чистые функции без сервера и React: их читают страница семьи, страница голосов главы, PDF и тесты.
 // Сборку (lib/book/assemble/*) этот файл не трогает и от её промптов не зависит — только от формы строки.
 import { BLOCKS } from "@/content/questions/blocks";
@@ -62,10 +63,27 @@ export function chapterPieces(row: RowText): ChapterPiece[] {
   return out;
 }
 
+const plain = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Эпиграф для показа. Сборщик часто берёт эпиграфом первую фразу главы или её подзаголовок (staging 01.12: «Саман үй,
+ * две комнаты, кухня.» — и эпиграф, и начало текста): одна и та же фраза дважды подряд читается как опечатка. Такой
+ * эпиграф не показываем — фраза остаётся первой строкой главы / подзаголовком. Текст главы не трогаем.
+ */
+export function shownEpigraph(row: Pick<ChapterRow, "title" | "epigraph">, pieces: readonly ChapterPiece[]): string | null {
+  const epigraph = row.epigraph?.trim() ? stripQuotes(row.epigraph) : "";
+  const key = plain(epigraph);
+  if (!key) return null;
+  if (row.title && plain(row.title) === key) return null;
+  const first = pieces.find((p) => p.kind !== "caption");
+  if (first?.kind === "para" && plain(first.text).startsWith(key)) return null;
+  return epigraph;
+}
+
 function textOf(row: Pick<ChapterRow, "lang" | "title" | "epigraph" | "text" | "captions">): ChapterText | null {
   const pieces = chapterPieces(row);
   if (!pieces.some((p) => p.kind !== "caption")) return null;
-  return { lang: row.lang, title: row.title?.trim() || null, epigraph: row.epigraph?.trim() ? stripQuotes(row.epigraph) : null, pieces };
+  return { lang: row.lang, title: row.title?.trim() || null, epigraph: shownEpigraph(row, pieces), pieces };
 }
 
 /**
