@@ -34,8 +34,9 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
       answeredQuestionIds={answered}
       showKo={familyBookLangs(view.family).includes("ko")}
       ux={flag("interview_ux", { familyId: view.family.id, labs: view.family.labs ?? null })}
-      // #414 п. 5: глава = история; со сборщиком книги (#407, флаг book_assembler) — "section" (глава = раздел)
-      chapterMode="story"
+      // #414 п. 5: глава = история; со сборщиком книги (#407 / #436, флаг book_assembler) — "section": глава = раздел,
+      // «Посмотреть главу «Корни»» ведёт на страницу семьи к якорю #chapter-<раздел> (показ главы — #464)
+      chapterMode={flag("book_assembler", { familyId: view.family.id, labs: view.family.labs ?? null }) ? "section" : "story"}
       chapterIds={chapterIds}
     />
   );

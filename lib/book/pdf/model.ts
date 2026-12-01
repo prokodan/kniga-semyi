@@ -2,6 +2,7 @@
 // Чистые функции без сервера и React — тестируются напрямую.
 import { orderByLife } from "../order";
 import { chapterText, type StoryTextRow } from "../texts";
+import { chapterNumber, type ChapterPiece, type ChapterText, type ReadyChapter } from "../chapters";
 import { BLOCKS } from "@/content/questions/blocks";
 import { genderFromAnswers, genderFromName, type NarratorGender } from "../narrator";
 import { DEFAULT_BOOK_LANGS, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
@@ -43,6 +44,21 @@ export interface BookInput {
    * в конце книги: те же главы целиком на этом языке. Пусто / не задано — книга как раньше (байт в байт).
    */
   extraLangs?: readonly BookLang[];
+  /**
+   * #464 (флаг book_assembler): готовые главы сборщика по разделам (слой book_chapters, lib/book/chapters.ts). Раздел
+   * с готовой главой печатается одним связным текстом с одним QR; его истории отдельными главами не печатаются.
+   * Пусто / не задано — книга историями, как раньше (байт в байт).
+   */
+  sections?: readonly SectionInput[];
+}
+
+/** #464: готовая глава раздела и ссылка одного QR главы (страница голосов главы). */
+export interface SectionInput {
+  block: LifeBlock;
+  texts: ReadyChapter["texts"];
+  /** Истории главы по порядку (stories.id) */
+  storyOrder: readonly string[];
+  voiceUrl: string;
 }
 
 export type Elder = "grandfather" | "grandmother";
@@ -131,6 +147,45 @@ export interface BookChapter {
   voiceUrl: string;
 }
 
+/** #464: текст главы-раздела на одном языке — подзаголовок, эпиграф, абзацы с подзаголовками и «лесенкой». */
+export interface SectionBody {
+  title: string | null;
+  epigraph: string | null;
+  pieces: ChapterPiece[];
+}
+
+/** #464: перевод истории внутри главы-раздела — когда перевода главы целиком нет, второй язык печатаем историями. */
+export interface SectionStory {
+  id: string;
+  title: string;
+  quote: string | null;
+  text: string;
+}
+
+/**
+ * #464 (флаг book_assembler): глава = раздел карты жизни одним связным текстом («Глава 1 · Корни»), один QR на главу.
+ * Второй язык книги: перевод главы целиком (`second`), а если его нет (не готов / не прошёл проверки) — переводы
+ * историй главы по порядку (`secondStories`), как печатались раньше.
+ */
+export interface SectionChapter {
+  /** Ключ главы в карте страниц оглавления */
+  key: string;
+  block: LifeBlock;
+  number: number;
+  blockRu: string;
+  blockKo: string;
+  ru: SectionBody;
+  second: SectionBody | null;
+  secondStories: SectionStory[];
+  /** Ссылка одного QR главы — страница всех голосов главы по порядку */
+  voiceUrl: string;
+  /** Истории, из которых собрана глава (есть в книге) */
+  storyIds: string[];
+}
+
+/** #464: единица книги по порядку страниц — история (как раньше) или глава-раздел. */
+export type BookUnit = { kind: "story"; chapter: BookChapter } | { kind: "section"; section: SectionChapter };
+
 /** #340: глава в части «Ещё один язык книги» — только текст на этом языке (голос — по QR в главе выше). */
 export interface ExtraChapter {
   id: string;
@@ -139,6 +194,8 @@ export interface ExtraChapter {
   title: string;
   quote: string | null;
   text: string;
+  /** #464: глава-раздел, переведённая целиком, — абзацы с подзаголовками и «лесенкой» (text тогда — тот же текст подряд) */
+  pieces?: ChapterPiece[];
 }
 
 /** #340: часть книги на докупленном языке */
@@ -151,6 +208,8 @@ export interface TocGroup {
   ru: string;
   ko: string;
   chapters: BookChapter[];
+  /** #464: глава-раздел этого блока (строка оглавления «Глава N. …») */
+  section?: SectionChapter;
 }
 
 export interface BookModel {
@@ -163,8 +222,12 @@ export interface BookModel {
   groups: TocGroup[];
   /** #415: пол рассказчика для подписей («её / его голосом»); null — нейтрально («голосом рассказчика») */
   gender: NarratorGender;
-  /** Раздел «Слова внукам» в конце (пусто — раздела нет) */
-  legacy: { ru: string; ko: string; chapters: BookChapter[] };
+  /** #464: обычные (не «Слова внукам») главы по порядку страниц: глава-раздел, затем истории раздела, не вошедшие в неё */
+  units: BookUnit[];
+  /** #464: главы-разделы книги (пусто — книга историями, как раньше) */
+  sections: SectionChapter[];
+  /** Раздел «Слова внукам» в конце (пусто — раздела нет); section — «Слова внукам» одной главой сборщика (#464) */
+  legacy: { ru: string; ko: string; chapters: BookChapter[]; section?: SectionChapter };
   builtAt: Date;
   /** Языки книги, первый — основной (#230) */
   langs: BookLang[];
@@ -221,11 +284,52 @@ export function paragraphs(text: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
+/** #464: ключ главы-раздела в карте страниц оглавления (id историй — uuid, не пересекаются). */
+export const sectionKey = (block: LifeBlock) => `section:${block}`;
+
+const sectionBody = (t: ChapterText): SectionBody => ({ title: t.title, epigraph: t.epigraph, pieces: t.pieces });
+
+/** Текст кусков главы подряд (проверка шрифта, определение пола по глаголам). */
+export function piecesText(pieces: readonly ChapterPiece[]): string {
+  return pieces.map((p) => (p.kind === "ladder" ? p.lines.join("\n") : p.text)).join("\n\n");
+}
+
+/**
+ * #464: главы-разделы книги. Раздел печатается главой, только если его истории есть в книге (готовы); глава, у которой
+ * не осталось ни одной истории (удалены, перезаписаны), не печатается — раздел идёт историями.
+ */
+function composeSections(input: BookInput, all: readonly BookChapter[], second: SecondLang | null, ko: boolean): SectionChapter[] {
+  const out: SectionChapter[] = [];
+  const present = all.map((c) => c.block);
+  for (const sec of input.sections ?? []) {
+    if (out.some((x) => x.block === sec.block)) continue;
+    const inBook = sec.storyOrder.map((id) => all.find((c) => c.id === id && c.block === sec.block)).filter((c): c is BookChapter => Boolean(c));
+    if (!inBook.length) continue;
+    const block = BLOCKS.find((b) => b.id === sec.block);
+    const tr = second ? sec.texts[second] : undefined;
+    out.push({
+      key: sectionKey(sec.block),
+      block: sec.block,
+      number: chapterNumber(sec.block, present),
+      blockRu: block?.ru ?? "Рассказ",
+      blockKo: ko ? (block?.ko ?? "이야기") : "",
+      ru: sectionBody(sec.texts.ru),
+      second: tr ? sectionBody(tr) : null,
+      // перевода главы целиком нет — второй язык печатаем переводами историй главы, по порядку главы
+      secondStories:
+        tr || !second ? [] : inBook.filter((c) => c.textKo).map((c) => ({ id: c.id, title: c.titleKo ?? c.title, quote: c.quoteKo, text: c.textKo! })),
+      voiceUrl: sec.voiceUrl,
+      storyIds: inBook.map((c) => c.id),
+    });
+  }
+  return out.sort((a, b) => a.number - b.number);
+}
+
 export function composeBook(input: BookInput): BookModel {
   const langs = input.langs?.length ? [...input.langs] : [...DEFAULT_BOOK_LANGS];
   const second: SecondLang | null = langs.length > 1 && (langs[1] === "ko" || langs[1] === "kk") ? langs[1] : null;
   const ko = second === "ko";
-  const chapters: BookChapter[] = orderChapters(input.stories.filter(isBookChapter)).map((s, i) => {
+  const all: BookChapter[] = orderChapters(input.stories.filter(isBookChapter)).map((s, i) => {
     const block = BLOCKS.find((b) => b.id === s.block);
     // второй язык: ko — колонки (как сейчас), kk — строка story_texts (#231); нет перевода — глава только по-русски
     const tr = second === "kk" ? chapterText(s, input.texts ?? [], "kk") : { title: s.title_ko, text: s.text_ko, quote: s.quote_ko };
@@ -244,21 +348,46 @@ export function composeBook(input: BookInput): BookModel {
     };
   });
 
+  // #464: истории, вошедшие в главу-раздел, отдельными главами не печатаются; остальные — как раньше
+  const sections = composeSections(input, all, second, ko);
+  const covered = new Set(sections.flatMap((x) => x.storyIds));
+  const chapters = covered.size ? all.filter((c) => !covered.has(c.id)) : all;
+
+  // порядок страниц обычных глав: разделы карты жизни; в разделе — глава-раздел, затем его истории (как были)
+  const regular = chapters.filter((c) => c.block !== "legacy");
+  const units: BookUnit[] = [];
+  for (const b of BLOCKS) {
+    if (b.id === "legacy") continue;
+    const section = sections.find((x) => x.block === b.id);
+    if (section) units.push({ kind: "section", section });
+    for (const ch of regular) if (ch.block === b.id) units.push({ kind: "story", chapter: ch });
+  }
+  for (const ch of regular) if (!BLOCKS.some((b) => b.id === ch.block)) units.push({ kind: "story", chapter: ch });
+
   const groups: TocGroup[] = [];
-  for (const ch of chapters) {
-    if (ch.block === "legacy") continue;
+  for (const u of units) {
+    if (u.kind === "section") {
+      groups.push({ ru: u.section.blockRu, ko: u.section.blockKo, chapters: [], section: u.section });
+      continue;
+    }
+    const ch = u.chapter;
     const last = groups.at(-1);
     if (last && last.ru === ch.blockRu) last.chapters.push(ch);
     else groups.push({ ru: ch.blockRu, ko: ch.blockKo, chapters: [ch] });
   }
   const legacyChapters = chapters.filter((c) => c.block === "legacy");
-  const ordered = [...chapters.filter((c) => c.block !== "legacy"), ...legacyChapters];
-  const extras = extraParts(input, langs, second, ordered);
+  const legacySection = sections.find((x) => x.block === "legacy");
+  const ordered = [...regular, ...legacyChapters];
+  const extras = extraParts(input, langs, second, [
+    ...units,
+    ...(legacySection ? [{ kind: "section" as const, section: legacySection }] : []),
+    ...legacyChapters.map((chapter) => ({ kind: "story" as const, chapter })),
+  ]);
   // #415: пол — явный (рассказчик / древо), иначе cover.elder, иначе по русским ответам и имени; не ясно — null
   const gender: NarratorGender =
     input.gender ??
     (input.elder === "grandmother" ? "f" : input.elder === "grandfather" ? "m" : null) ??
-    genderFromAnswers(chapters.map((c) => c.textRu)) ??
+    genderFromAnswers(all.map((c) => c.textRu)) ??
     genderFromName(input.storyteller.name);
 
   return {
@@ -269,8 +398,10 @@ export function composeBook(input: BookInput): BookModel {
     // порядок страниц: обычные главы, затем «Слова внукам»
     chapters: ordered,
     groups,
+    units,
+    sections,
     gender,
-    legacy: { ru: LEGACY_TITLE.ru, ko: ko ? LEGACY_TITLE.ko : "", chapters: legacyChapters },
+    legacy: { ru: LEGACY_TITLE.ru, ko: ko ? LEGACY_TITLE.ko : "", chapters: legacyChapters, ...(legacySection ? { section: legacySection } : {}) },
     builtAt: input.builtAt ?? new Date(),
     langs,
     second,
@@ -283,27 +414,44 @@ export function composeBook(input: BookInput): BookModel {
  * #340: части на докупленных языках — в порядке глав книги («Слова внукам» в конце), только главы с переводом на этот
  * язык. Язык, который уже основной или второй в книге, повторно не печатаем. ko — колонки / строка story_texts,
  * kk — строка story_texts (тот же chapterText, что у второго языка).
+ * #464: глава-раздел — переводом главы целиком, если он готов на этом языке; иначе — переводами её историй, как раньше.
  */
-function extraParts(input: BookInput, langs: readonly BookLang[], second: SecondLang | null, ordered: readonly BookChapter[]): ExtraPart[] {
+function extraParts(input: BookInput, langs: readonly BookLang[], second: SecondLang | null, ordered: readonly BookUnit[]): ExtraPart[] {
   const stories = new Map(input.stories.map((s) => [s.id, s]));
   const parts: ExtraPart[] = [];
   for (const lang of input.extraLangs ?? []) {
     if ((lang !== "ko" && lang !== "kk") || lang === langs[0] || lang === second || parts.some((p) => p.lang === lang)) continue;
     const chapters: ExtraChapter[] = [];
-    for (const ch of ordered) {
-      const s = stories.get(ch.id)!;
+    const story = (id: string, fallbackTitle: string) => {
+      const s = stories.get(id);
+      if (!s) return;
       const tr = chapterText(s, input.texts ?? [], lang);
       const text = tr.text?.trim();
-      if (!text) continue;
+      if (!text) return;
       const block = BLOCKS.find((b) => b.id === s.block);
       const legacy = s.block === "legacy";
       chapters.push({
-        id: ch.id,
-        block: lang === "ko" ? (legacy ? "당부" : (block?.ko ?? "이야기")) : legacy ? "Наказ" : ch.blockRu,
-        title: tr.title?.trim() || ch.title,
+        id,
+        block: lang === "ko" ? (legacy ? "당부" : (block?.ko ?? "이야기")) : legacy ? "Наказ" : (block?.ru ?? "Рассказ"),
+        title: tr.title?.trim() || fallbackTitle,
         quote: tr.quote?.trim() || null,
         text,
       });
+    };
+    for (const u of ordered) {
+      if (u.kind === "story") {
+        story(u.chapter.id, u.chapter.title);
+        continue;
+      }
+      const sec = u.section;
+      const tr = input.sections?.find((x) => x.block === sec.block)?.texts[lang];
+      if (!tr) {
+        for (const id of sec.storyIds) story(id, stories.get(id)?.title?.trim() || sec.blockRu);
+        continue;
+      }
+      const block = BLOCKS.find((b) => b.id === sec.block);
+      const label = lang === "ko" ? (block?.ko ?? "이야기") : sec.blockRu;
+      chapters.push({ id: sec.key, block: label, title: tr.title ?? label, quote: tr.epigraph, text: piecesText(tr.pieces), pieces: tr.pieces });
     }
     if (chapters.length) parts.push({ lang, chapters });
   }
