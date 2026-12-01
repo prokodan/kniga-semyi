@@ -119,7 +119,10 @@ CLI — `scripts/eval-assembler.ts`, тест — `eval/assembler.test.ts`.
   глав проходит при пороге 60–90 %. Порог — `VOICE_MIN` в `lib/book/assemble/checks.ts`.
 - **База** — `eval/baseline/assembler-before.md` (отчёт из #453: артефакты Actions агенту недоступны, поэтому файл), колонка
   «база #453». Результаты «после»: #483 (Flash-Lite, оценщик Flash) — `eval/baseline/assembler-after.md`; #498 (Flash и Flash-Lite,
-  оценщик gpt-5.4-mini, новые правила порядка, имён и годов) — `eval/baseline/assembler-flash.md`.
+  оценщик gpt-5.4-mini, новые правила порядка, имён и годов) — `eval/baseline/assembler-flash.md` (прогон 1, ворота
+  красные; что по нему исправлено — в шапке файла и в BOOK_ASSEMBLER §4.4; числа прогона 2 — в описании PR #511).
+- **Порог связности** — `COHERENCE_MIN` = 2,8 под оценщика gpt-5.4-mini (у Flash был 3,2: новый оценщик строже на ≈ 0,4).
+  Сменится оценщик — подбирать заново по колонке «Связность собранного».
 
 ## В PR
 

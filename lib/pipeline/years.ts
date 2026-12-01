@@ -234,5 +234,22 @@ export function yearsAsSaid(text: string, source: string): { text: string; fixed
     const phrase = pick.phrase.toLowerCase().replace(/\s+/g, " ");
     return withCase(m, `${phrase}${pick.yearWord ? ` ${pick.yearWord.toLowerCase()}` : ""}`);
   });
-  return { text: out, fixed };
+  // Год словами, но не так, как сказано: «в сорок девятым году» при сказанном «в сорок девятом году» (eval #498, глава
+  // «Корни»: модель ошиблась в окончании). Если этот год рассказчик назвал одной формой — возвращаем её.
+  const saidForms = (v: number) => [...new Set(said.filter((s) => s.value === v).map((s) => s.phrase.toLowerCase().replace(/\s+/g, " ")))];
+  const written = shortSpokenYears(out).filter((y) => {
+    const forms = saidForms(y.value);
+    return forms.length === 1 && forms[0] !== y.phrase.toLowerCase().replace(/\s+/g, " ");
+  });
+  let result = out;
+  for (const y of written.reverse()) {
+    const form = saidForms(y.value)[0]!;
+    // только то же число в другом окончании («девятым» ↔ «девятом»): другой падеж по смыслу («с сорок девятого») не трогаем
+    const sameCaseGroup = (a: YearCase, b: YearCase) => a === b || (["prep", "ins"].includes(a) && ["prep", "ins"].includes(b));
+    const target = said.find((s) => s.value === y.value)!;
+    if (!sameCaseGroup(y.kase, target.kase)) continue;
+    result = result.slice(0, y.index) + withCase(y.phrase, form) + result.slice(y.index + y.phrase.length);
+    fixed += 1;
+  }
+  return { text: result, fixed };
 }

@@ -12,7 +12,7 @@ import { sha256, stableStringify } from "@/lib/ai/util";
 import { factPeople } from "@/lib/pipeline/entities";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
-import { tokens } from "./metrics";
+import { hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
 export const ASSEMBLE_VERSION = 2;
@@ -61,14 +61,31 @@ const isOpening = (questionId: string | null) => !!questionId && spineItemsForQu
 const plausibleYear = (y: unknown): y is number => typeof y === "number" && Number.isInteger(y) && y >= 1800 && y <= 2100;
 
 /**
- * Год истории для хронологии главы (#499): самый ранний год из её facts; у истории без годов в facts — самый ранний год,
- * названный в тексте (цифрами, словами — «в сорок третьем», или десятилетием — «в тридцатые»). Года нет — null.
+ * Время исторической темы костяка — когда рассказчик года не назвал («Я после войны родилась, знаю от әже…»): по вопросу
+ * видно, о каком времени история. Только темы, у которых время одно для всех семей; «переезд» (hardship-03) у каждой
+ * семьи свой — без года он идёт по костяку. eval #498: «Война и после» без года вставала после 1961-го и 1994-го.
  */
-export function storyYear(s: Partial<Pick<SourceStory, "facts" | "text">>): number | null {
+const HISTORY_YEAR: Record<string, number> = { asharshylyk: 1931, war: 1941, zheltoksan: 1986, nineties: 1991 };
+const historyYear = (questionId: string | null | undefined): number | null => {
+  const topic = questionId ? spineItemsForQuestion(questionId).find((i) => i.history)?.history : undefined;
+  if (topic && HISTORY_YEAR[topic]) return HISTORY_YEAR[topic]!;
+  // пункт с двумя темами (H5: голод 1930-х и Желтоқсан) — по вопросу банка
+  if (questionId === "hardship-kz-01") return HISTORY_YEAR.asharshylyk!;
+  if (questionId === "hardship-kz-02") return HISTORY_YEAR.zheltoksan!;
+  return null;
+};
+
+/**
+ * Год истории для хронологии главы (#499): самый ранний год из её facts; у истории без годов в facts — самый ранний год,
+ * названный в тексте (цифрами, словами — «в сорок третьем», или десятилетием — «в тридцатые»); нет и там — время
+ * исторической темы её пункта костяка (война, голод 1930-х, Желтоқсан, девяностые). Иначе null.
+ */
+export function storyYear(s: Partial<Pick<SourceStory, "facts" | "text" | "questionId">>): number | null {
   const fromFacts = (s.facts ?? []).map((f) => f.year).filter(plausibleYear);
   if (fromFacts.length) return Math.min(...fromFacts);
   const fromText = s.text ? [...yearsRu(s.text)].filter(plausibleYear) : [];
-  return fromText.length ? Math.min(...fromText) : null;
+  if (fromText.length) return Math.min(...fromText);
+  return historyYear(s.questionId);
 }
 
 const bySpine = (a: Orderable, b: Orderable) =>
@@ -282,6 +299,70 @@ export function looseNames(src: Pick<ChapterSource, "stories" | "entities">, kno
   return [...found.values()];
 }
 
+// ---------------- «один факт — один раз»: где проверить повтор другими словами (#483) ----------------
+
+/** Слова, по которым совпадение двух фраз ничего не значит: связки, «был», «жили», «говорил», местоимения. */
+const WEAK_STEMS = new Set(
+  ["была", "было", "были", "быть", "есть", "жила", "жили", "жить", "говорил", "говорила", "сказал", "сказала", "помню", "звали", "называли", "очень", "всегда", "тогда", "потом", "когда", "который", "которая", "этого", "своего", "моего", "нашего", "только", "такой", "такая", "после", "перед", "человек", "время", "годы", "стала", "стали", "можно", "нужно", "ничего", "никогда", "тоже", "даже", "много", "сразу", "ещё", "уже"].map(
+    (w) => tokens(w)[0]!.slice(0, 5),
+  ),
+);
+
+/**
+ * Пары фраз из разных историй, где, возможно, один факт сказан дважды другими словами: в обеих — один и тот же человек
+ * (имя или домашнее обращение: «көке», «апа») и ещё одно общее значимое слово («работал»). Дословные повторы сюда не
+ * идут — их код убирает сам. Это подсказка модели, а не проверка: «Әже всегда повторяла…» и «әже заставляла повторять,
+ * как стих» — разные факты, и решает модель. Разбор главы «Корни» из #483: «көке шофёром работал» и «көке на полуторке
+ * работал, зерно возил» модель оставляла оба, хотя правило и пример есть в промпте, — теперь пара названа во входе.
+ */
+export function repeatHints(src: Pick<ChapterSource, "stories" | "entities">, max = 6): string[] {
+  const ordered = orderStories(src.stories);
+  const ids = shortIds(ordered);
+  const people = peopleOf(src);
+  const roleStems = new Set([...KIN_WORDS, ...ROLE_WORDS].flatMap((w) => tokens(w)).map((t) => (t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4))));
+  const who = (toks: string[]): Set<string> => {
+    const out = new Set<string>();
+    people.forEach((aliases, i) => {
+      if (aliases.some((a) => hasAlias(toks, a))) out.add(`p${i}`);
+    });
+    for (const t of toks) {
+      const stem = t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4);
+      if (roleStems.has(stem)) out.add(`r:${stem}`);
+    }
+    return out;
+  };
+  const isWho = (t: string) => roleStems.has(t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4)) || people.some((aliases) => aliases.some((a) => hasAlias([t], a)));
+  const sentencesOf = ordered.map((s) =>
+    splitParagraphs(s.text)
+      .flatMap(splitSentences)
+      .map((text) => {
+        const toks = tokens(text);
+        return { story: s.id, text: text.trim(), who: who(toks), content: new Set(toks.filter((t) => t.length >= 5 && !isWho(t) && !WEAK_STEMS.has(t.slice(0, 5))).map((t) => t.slice(0, 5))), norm: toks.join(" ") };
+      })
+      .filter((x) => x.who.size > 0 && x.content.size > 0),
+  );
+  const found: { a: string; b: string; score: number }[] = [];
+  for (let i = 0; i < sentencesOf.length; i++) {
+    for (let j = i + 1; j < sentencesOf.length; j++) {
+      for (const a of sentencesOf[i]!) {
+        for (const b of sentencesOf[j]!) {
+          if (a.norm === b.norm) continue;
+          if (![...a.who].some((w) => b.who.has(w))) continue;
+          const shared = [...a.content].filter((c) => b.content.has(c)).length;
+          if (!shared) continue;
+          found.push({ a: `${ids.get(a.story)}: ${a.text}`, b: `${ids.get(b.story)}: ${b.text}`, score: shared / Math.min(a.content.size, b.content.size) });
+        }
+      }
+    }
+  }
+  const seen = new Set<string>();
+  return found
+    .sort((x, y) => y.score - x.score)
+    .filter((x) => (seen.has(x.a) || seen.has(x.b) ? false : (seen.add(x.a), seen.add(x.b), true)))
+    .slice(0, max)
+    .map((x) => `«${x.a}» ↔ «${x.b}»`.slice(0, 500));
+}
+
 // ---------------- вход модели и хэш ----------------
 
 export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"assemble"> {
@@ -290,6 +371,7 @@ export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"
   const all = ordered.map((s) => s.text).join("\n");
   const words = [...familyWordsIn(all, familyVocabulary(src)).values()].slice(0, 120);
   const people = peopleOf(src).map((a) => a.slice(0, 3).join(" / ")).slice(0, 80);
+  const repeats = repeatHints(src);
   return {
     storytellerName: src.storytellerName,
     gender: src.gender,
@@ -308,6 +390,7 @@ export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"
     }),
     ...(words.length ? { familyWords: words } : {}),
     ...(people.length ? { people } : {}),
+    ...(repeats.length ? { repeats } : {}),
     ...(retryNote ? { retry_note: retryNote.slice(0, 1200) } : {}),
   };
 }

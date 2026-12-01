@@ -66,6 +66,38 @@ const fact = z.object({
   relation: z.preprocess(nullToUndefined, z.string().optional()),
 });
 
+const FACT_TYPES: Record<string, "person" | "place" | "date" | "event"> = {
+  person: "person", people: "person", human: "person", name: "person", человек: "person", люди: "person",
+  place: "place", location: "place", city: "place", место: "place",
+  date: "date", year: "date", time: "date", дата: "date", год: "date",
+  event: "event", событие: "event",
+};
+
+/**
+ * Один битый факт не должен ронять всю историю (#498: в eval сборщика 8 историй из ≈ 340 не прошли схему edit — у факта
+ * не было `value`, `value` был числом-годом или `type` был не из списка — и история выпадала из главы целиком). Приводим:
+ * `value` число → строка; `value` нет, а год есть → год строкой; `type` — синоним или «event»; `year` строкой → число;
+ * факт, который не привести (не объект, без значения), отбрасываем. Правильные факты проходят без изменений.
+ */
+export function tolerantFacts(v: unknown): unknown {
+  if (!Array.isArray(v)) return v;
+  const out: unknown[] = [];
+  for (const raw of v) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const f = { ...(raw as Record<string, unknown>) };
+    if (typeof f.year === "string" && /^\d{4}$/.test(f.year.trim())) f.year = Number(f.year.trim());
+    if (typeof f.year === "number" && !Number.isInteger(f.year)) f.year = Math.round(f.year);
+    if (f.year !== null && f.year !== undefined && typeof f.year !== "number") delete f.year;
+    if (typeof f.value === "number") f.value = String(f.value);
+    if ((typeof f.value !== "string" || !f.value.trim()) && typeof f.year === "number") f.value = String(f.year);
+    if (typeof f.value !== "string" || !f.value.trim()) continue;
+    f.type = FACT_TYPES[String(f.type ?? "").trim().toLowerCase()] ?? "event";
+    if (f.relation !== null && f.relation !== undefined && typeof f.relation !== "string") delete f.relation;
+    out.push(f);
+  }
+  return out;
+}
+
 /**
  * #446 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.2): интервью по костяку главы — что движок знает о кандидатах
  * следующего вопроса. Задано — промпт prompts/next_question.v2.md (completeness с next — completeness.nextv2.md) и в ответе
@@ -198,6 +230,12 @@ export const inputSchemas = {
     familyWords: z.array(z.string().max(80)).max(120).optional(),
     /** Люди главы (словарь семьи и facts историй) — для правила «≤ 2 новых людей в абзаце» */
     people: z.array(z.string().max(80)).max(80).optional(),
+    /**
+     * #483 «один факт — один раз»: пары фраз из РАЗНЫХ историй, где код видит одного человека и общее слово
+     * («s1: Көке мой шофёром работал, апа в колхозе.» ↔ «s3: Көке на полуторке работал, зерно возил.»). Подсказка модели,
+     * где проверить повтор факта другими словами; решает модель (lib/book/assemble/source.ts repeatHints).
+     */
+    repeats: z.array(z.string().max(500)).max(8).optional(),
     /** Замечание проверок к прошлой попытке (факты, голос, перечень имён) — один повтор, свой ключ кэша */
     retry_note: z.string().min(1).max(1200).optional(),
   }),
@@ -408,7 +446,7 @@ export const outputSchemas = {
     text_ru: z.string().min(1),
     title: z.string().min(1),
     quote: z.string(),
-    facts: z.array(fact).default([]),
+    facts: z.preprocess(tolerantFacts, z.array(fact).default([])),
   }),
   // #231: перевод не на корейский (translate.kk.md, translate.ru.md) отвечает нейтральными ключами text / title / quote —
   // приводим их к text_ko / title_ko / quote_ko (= «текст перевода»; имена полей — с L0, когда перевод был только KR).

@@ -165,7 +165,8 @@ export async function storiesFromScript(
       if (o.v2) {
         // #447: как lib/pipeline/steps/edit.ts с флагом book_assembler (#426 / #463)
         const fu = s.followups.map((f) => ({ question: f.q }));
-        const done = finishEditV2(await ai.run("edit", editInputV2(base, deduped.parts, fu)), { source: transcript, questions: fu.map((f) => f.question) });
+        const people = entities.filter((e) => e.kind === "person").map((e) => e.name_ru);
+        const done = finishEditV2(await ai.run("edit", editInputV2(base, deduped.parts, fu)), { source: transcript, questions: fu.map((f) => f.question), people });
         out = { title: done.title, text_ru: done.text_ru, quote: done.quote ?? "", facts: done.facts };
       } else out = await ai.run("edit", { transcript, ...base });
       Object.assign(story, { title: out.title, text_ru: out.text_ru, quote: out.quote, facts: out.facts });

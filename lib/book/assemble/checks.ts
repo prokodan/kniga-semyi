@@ -40,8 +40,16 @@ export const CAPTION_MIN_WORDS = 600;
  * Оценщик «Связности»: средняя пяти осей ниже — глава отклоняется. Подбор на eval #447: оценка одного и того же текста
  * гуляет на ±0,4–0,6 (истории карточками: 3,2–4,0 в разных прогонах), поэтому порог отсекает только явно несвязные главы
  * (≤ 3,0: нет хронологии, пересказ одного факта в трёх местах), а не спорит с оценщиком о десятых. Карточки «до» — 3,49.
+ *
+ * #498 (01.12): оценщик теперь gpt-5.4-mini, и он строже Flash на ≈ 0,4 балла: те же истории карточками (edit v1, из
+ * кэша) Flash оценил в 3,37 (eval #483), gpt-5.4-mini — в 3,00 (eval #498). Порог сдвинут на столько же: 3,2 → 2,8 —
+ * та же строгость, другая шкала. При 3,2 новый оценщик отклонял по связности 12 глав из 38; девять из них — только по
+ * связности, и карточки этих глав он оценил в 3,00 против 2,73 у собранного текста — разница в пределах его же шума
+ * (±0,4–0,6 на одном тексте). По самой метрике выбор порога между 2,6 и 3,2 среднюю связность почти не двигает
+ * (±0,02), зато меняет долю отклонённых: 15 → 9 глав из 38. Сменится оценщик — порог подбирать заново по таблице
+ * «связность собранного» отчёта eval.
  */
-export const COHERENCE_MIN = 3.2;
+export const COHERENCE_MIN = 2.8;
 
 // ---------------- глава ----------------
 
@@ -569,7 +577,12 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   const known = (w: string) => srcStems.has(fold(w).slice(0, 5)) || srcShort.has(stem5(w));
   const extraNames = [...new Set(properNouns(c.paragraphs).filter((w) => !known(w)))];
   const chapterTokens = tokens(c.text).filter((t) => t.length >= 4 && !/^\d+$/.test(t));
-  const newWords = [...new Set(chapterTokens.filter((t) => !srcStems.has(t.slice(0, 5)) && !CONNECTIVES.has(t.slice(0, 5))))];
+  // Слова вопросов этой главы — не «новое содержание»: промпт сам велит достроить ответ-обрывок словами вопроса («Что вам
+  // сразу понравилось?» + «Что он сам подошёл…» → «Понравилось мне в нём, что он сам подошёл…»). eval #498: Flash делает
+  // это чаще Flash-Lite, и 8 глав из 38 отклонялись за «школа, запомнилась, мечтала» — слова из вопросов интервьюера.
+  // Имена, места и числа из вопроса новыми быть по-прежнему не могут (extraNames, extraNumbers — только по историям).
+  const askedStems = new Set(tokens(ordered.flatMap((s) => [s.question, ...s.followups.map((f) => f.question)]).join("\n")).map((t) => t.slice(0, 5)));
+  const newWords = [...new Set(chapterTokens.filter((t) => !srcStems.has(t.slice(0, 5)) && !askedStems.has(t.slice(0, 5)) && !CONNECTIVES.has(t.slice(0, 5))))];
   const newShare = chapterTokens.length ? chapterTokens.filter((t) => newWords.includes(t)).length / chapterTokens.length : 0;
   if (extraNumbers.length) fail("facts", `в главе есть числа и годы, которых нет в историях: ${extraNumbers.slice(0, 8).join(", ")}`);
   if (extraNames.length) fail("facts", `в главе есть имена или места, которых нет в историях: ${extraNames.slice(0, 8).join(", ")}`);

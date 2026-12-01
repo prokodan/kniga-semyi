@@ -94,6 +94,39 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
   return { paragraphs: paragraphs.length, flagged, share: paragraphs.length ? flagged / paragraphs.length : 0, maxNew, examples };
 }
 
+/**
+ * Абзац, где появляются ≥ threshold новых людей, названных по имени, делим МЕЖДУ предложениями: предложение, с которым
+ * новых стало бы threshold, начинает новый абзац. Слова не меняются. «Новый» — первое упоминание в этом тексте. Одно
+ * предложение с тремя именами так не делится (его не рвём). #501: история с флагом book_assembler — тоже текст для
+ * читателя (отклонённую главу он видит историями), поэтому правило §3.8 действует и в ней.
+ */
+export function splitCrowdedText(text: string, allPeople: readonly (readonly string[])[], threshold = 3): { text: string; split: number } {
+  const people = namedOnly(allPeople);
+  if (!people.length) return { text, split: 0 };
+  const seen = new Set<number>();
+  const out: string[] = [];
+  let split = 0;
+  for (const p of splitParagraphs(text)) {
+    let cur: string[] = [];
+    let curNew = 0;
+    for (const sentence of splitSentences(p)) {
+      const toks = tokens(sentence);
+      const fresh = people.map((aliases, i) => (!seen.has(i) && aliases.some((a) => hasAlias(toks, a)) ? i : -1)).filter((i) => i >= 0);
+      if (cur.length && fresh.length && curNew + fresh.length >= threshold) {
+        out.push(cur.join(" "));
+        cur = [];
+        curNew = 0;
+        split += 1;
+      }
+      cur.push(sentence.trim());
+      curNew += fresh.length;
+      for (const i of fresh) seen.add(i);
+    }
+    if (cur.length) out.push(cur.join(" "));
+  }
+  return split ? { text: out.join("\n\n"), split } : { text, split: 0 };
+}
+
 // ---------------- «Голос» ----------------
 
 const STEM = 5;

@@ -7,7 +7,7 @@ import { loadPrompt, promptPath, promptVariant } from "@/lib/ai/prompts";
 import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import type { FollowUp, Story } from "@/lib/types";
-import { dropQuestionEcho, editPairs, finishEditV2, keepKinship, timeInWords, yearsInText } from "./edit-v2";
+import { dropQuestionEcho, editPairs, finishEditV2, keepKinship, splitNameLists, timeInWords, yearsInText } from "./edit-v2";
 import { MemoryPipelineRepo } from "./repo";
 import { edit } from "./steps/edit";
 
@@ -188,6 +188,15 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     // рассказчик сказал иначе, чем записала модель (другой падеж) — не трогаем; год цифрами в рассказе — не трогаем
     expect(yearsInText("С 1943 года одна.", "В сорок третьем пришёл қара қағаз.").text).toBe("С 1943 года одна.");
     expect(yearsInText("В 1943 году.", "В 1943 году пришёл қара қағаз, в сорок третьем.").text).toBe("В 1943 году.");
+  });
+
+  it("#501: абзац истории с тремя новыми названными людьми делится между предложениями — по facts, словарю семьи и тексту", () => {
+    const text = "Айжан назвала әже Бибігүл — так положено, старшая имя даёт. А сына мы Ерлан назвали, чтобы похоже на Ербола было.";
+    // facts модели называют не всех; Айжан знает словарь семьи, Бибігүл видна по «әже Бибігүл», Ерлан — по тексту
+    const r = finishEditV2({ text_ru: text, title: "Имена детей", quote: "А сына мы Ерлан назвали.", facts: [{ type: "person", value: "Ербол", relation: "брат" }] }, { source: text, questions: [], people: ["Айжан"] });
+    expect(r.text_ru).toBe("Айжан назвала әже Бибігүл — так положено, старшая имя даёт.\n\nА сына мы Ерлан назвали, чтобы похоже на Ербола было.");
+    expect(r.notes.names).toBe(1);
+    expect(splitNameLists("Апам строгая была, но тёплая. Звали её Күләш.", []).split).toBe(0);
   });
 
   it("eval: кейсы Сәуле #408 — входы выкл / вкл, проверки и блок комментария", async () => {
