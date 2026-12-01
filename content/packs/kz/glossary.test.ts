@@ -14,6 +14,15 @@ describe("пакет kz (#231): глоссарий для перевода ru �
     for (const t of KZ_GLOSSARY) expect(ruToKk, t.kk).toContain(t.kk);
   });
 
+  it("#479: промпт не велит переводить неверным вариантом глоссария («трудармия → еңбек армиясы» при «еңбек әскері»)", () => {
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const t of KZ_GLOSSARY)
+      for (const n of t.not ?? []) expect(ruToKk, `${t.kk}: «→ ${n}»`).not.toMatch(new RegExp(`→\\s*«?${esc(n)}(?![\\p{L}])`, "u"));
+    const trud = KZ_GLOSSARY.filter((t) => t.ru.includes("трудармия"));
+    expect(trud.map((t) => t.kk)).toEqual(["еңбек әскері"]);
+    expect(trud[0]?.unsure).toBeFalsy();
+  });
+
   it("родство из issue на месте", () => {
     const kk = KZ_GLOSSARY.map((t) => t.kk);
     for (const w of ["әке", "апа", "шеше", "әже", "ата", "нағашы ата", "нағашы әже", "аға", "көке", "қарындас", "сіңлі", "келін", "күйеу бала", "немере", "шөбере"])

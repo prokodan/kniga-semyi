@@ -167,9 +167,10 @@ describe("#446 порядок: must → nice, кому какой пункт", (
     expect(askable(army, ctx({ gender: "f" }))).toBeNull();
     expect(askable(army, ctx({ gender: null }))).toBeNull();
     expect(askable(army, ctx({ gender: "f", heard: ["army"] }))).not.toBeNull();
-    // «если в „Юности“ ещё есть место»: в главе уже 5 историй — не задаём; заговорил сам — задаём
+    // «если в „Юности“ ещё есть место»: в главе уже 5 историй — не задаём, даже если заговорил сам (#484, решение 01.12)
     expect(askable(army, ctx({ gender: "m" }), 5)).toBeNull();
-    expect(askable(army, ctx({ gender: "m", heard: ["army"] }), 5)).not.toBeNull();
+    expect(askable(army, ctx({ gender: "m", heard: ["army"] }), 4)).not.toBeNull();
+    expect(askable(army, ctx({ gender: "m", heard: ["army"] }), 5)).toBeNull();
   });
 
   it("армия: «после армии…» в рассказе мужчины — вопрос об армии первым из желательных", async () => {
@@ -277,14 +278,14 @@ describe("#446 окна по году рождения", () => {
 });
 
 describe("#446 слоты и правило имён", () => {
-  it("только «апа» — один явный вопрос «В семье — апа, а как её звали?»; имя из ответа — в слот; больше не спрашиваем", async () => {
+  it("только «апа» — один явный вопрос «Вы называли её апа, а как её звали по имени?»; имя из ответа — в слот; больше не спрашиваем", async () => {
     const t = setup({ packs: KZ });
     const s = await t.start();
     let r = await t.answer(s.sessionId, LONG); // roots-01
     r = await t.answer(s.sessionId, LONG); // roots-06
     expect(nextOf(r)!.id).toBe("roots-02");
     r = await t.answer(s.sessionId, `Апам строгая была, но тёплая. В пять утра уже на ферму, дояркой работала, а вечером бауырсақ жарила на всю улицу. ${LONG}`);
-    expect(r).toMatchObject({ type: "followup", text: "В семье — апа, а как её звали?" });
+    expect(r).toMatchObject({ type: "followup", text: "Вы называли её апа, а как её звали по имени?" });
     r = await t.answer(s.sessionId, "Күләш. Но мы её только апа называли.");
     expect(r.type).not.toBe("followup");
     const st = await t.state(s.sessionId);
@@ -292,7 +293,7 @@ describe("#446 слоты и правило имён", () => {
     expect(st.spine!.slots!["R3.home_name"]).toEqual({ value: "апа", sure: true });
     expect(st.spine!.name_asked).toEqual(["R3"]);
     const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-02")!;
-    expect(story.followups.map((f) => f.question)).toEqual(["В семье — апа, а как её звали?"]);
+    expect(story.followups.map((f) => f.question)).toEqual(["Вы называли её апа, а как её звали по имени?"]);
   });
 
   it("имя не назвали и на явный вопрос — второй раз не спрашиваем («не давить»)", async () => {
@@ -378,7 +379,7 @@ describe("#446 слоты и правило имён", () => {
     const spine: SpineState = { slots: { "R3.name": { value: "Кулаш", sure: false } } };
     expect(nameStep(item, spine)?.kind).toBe("confirm");
     expect(nameStep(item, spine, ["Кулаш"])).toBeNull();
-    expect(nameStep(item, { slots: { "R3.home_name": { value: "апа", sure: true } } }, ["Күләш"])?.text).toBe("В семье — апа, а как её звали?");
+    expect(nameStep(item, { slots: { "R3.home_name": { value: "апа", sure: true } } }, ["Күләш"])?.text).toBe("Вы называли её апа, а как её звали по имени?");
     expect(nameStep(primaryItem("love-01", KZ)!, { gender: "f" })?.text).toBe("А как звали вашего мужа?");
     expect(nameStep(primaryItem("love-01", KZ)!, { gender: "m" })?.text).toBe("А как звали вашу жену?");
     expect(nameStep(primaryItem("roots-01", KZ), {})).toBeNull();
