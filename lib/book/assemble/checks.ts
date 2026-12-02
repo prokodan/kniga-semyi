@@ -497,7 +497,15 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   // в кабину…») или с «он / она / они» — без убранной фразы было бы неясно, о ком речь.
   const knownPeople = peopleOf(src);
   const LEANS = /^(?:[\p{L}-]+[\s,]+){0,2}(он|она|они|его|её|ее|ему|ей|им|них|него|неё|нее|ним|ней)(?![\p{L}])/iu;
-  const leansOnPrevious = (next: string | undefined) => Boolean(next && (startsWithoutSubject(next, knownPeople) || LEANS.test(next.trim())));
+  // «Иногда брал меня в кабину…»: глагол прошедшего времени первым словом (после «иногда / потом / и…») — действует тот,
+  // о ком была предыдущая фраза («меня» здесь не подлежащее, поэтому startsWithoutSubject такую фразу не ловит)
+  const verbFirst = (x: string) => {
+    const w = (x.trim().match(/[\p{L}]+/gu) ?? []).map(fold);
+    let i = 0;
+    while (i < 2 && i < w.length - 1 && LEAD_WORDS.has(w[i]!)) i += 1;
+    return Boolean(w[i] && w[i]!.length >= 4 && PAST_VERB_END.test(w[i]!));
+  };
+  const leansOnPrevious = (next: string | undefined) => Boolean(next && (startsWithoutSubject(next, knownPeople) || verbFirst(next) || LEANS.test(next.trim())));
   const stems = (x: string) => new Set(tokens(x).map((t) => t.slice(0, 5)));
   const earlier: { story: string; set: Set<string> }[] = [];
   let subsets = 0;
