@@ -18,8 +18,8 @@
 //   npm run eval:assembler -- --mode calibrate                  # шум судьи: 6 глав × 3, раз в неделю
 //   --personas saule,@langs — ключи и наборы (@full-book, @langs, @hard, @all); --result-dir — JSON по личности
 //   (lib/otk/result.ts; матрица: по личности на процесс с --no-report, потом --mode rescore --from <папка>).
-//   Без --mode режим берётся из OTK_MODE или из подписи «otk:<режим> …» (--label) — так его задают из Actions, пока у
-//   workflow нет своего поля. Без режима — прежний отчёт «до / после» ниже.
+//   Из Actions режим задаёт поле mode (scripts/eval-matrix/run.sh шлёт --mode); запасные пути — OTK_MODE и подпись
+//   «otk:<режим> …» (--label). Без режима — прежний отчёт «до / после» ниже.
 // #527 → ОТК: --judge-noise больше НЕ меряет шум в каждом прогоне: флаг принимается (его шлёт workflow) и пропускается,
 //   шум берётся из калибровки eval/otk/calibration.json (--mode calibrate).
 // Тестовые личности (saule, lyudmila, nikolai, oksana) — ответы из таблиц, без ИИ-персонажа; остальные — симулятор, --questions.
