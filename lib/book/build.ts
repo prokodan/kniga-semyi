@@ -11,6 +11,9 @@ import { readyChapters } from "./chapters";
 import { loadChapterRows } from "./chapters-db";
 import { bookLevel, chaptersSignature, chaptersUpdated, type BookLevel } from "./level";
 import { storedBehestOf } from "./level/behest";
+import { loadProfile } from "./level/profile-db";
+import { recipeCards, type RecipeCard } from "./level/recipe";
+import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSince } from "./added";
@@ -208,9 +211,21 @@ async function loadEntities(familyId: string): Promise<Pick<FamilyEntity, "kind"
 
 const assemblerOn = (src: BookSource) => flag("book_assembler", { familyId: src.family.id, labs: src.family.labs });
 
+/** #452: «Рецепт семьи» — подфлаг сборщика family_recipe (без book_assembler не работает). */
+const recipeOn = (src: BookSource) => assemblerOn(src) && flag("family_recipe", { familyId: src.family.id, labs: src.family.labs });
+
 export interface BookLevelView extends BookLevel {
   /** Путь страницы голосов «Наказа внукам» (одна история — её голос; несколько — голоса главы «Слова внукам»); нет фраз — null */
   behestVoicePath: string | null;
+  /** #452: рецепты, которые идут в книгу (семья не сняла их в «Решениях»), с годными переводами на языки книги */
+  recipeCards: RecipeCard[];
+}
+
+/** #452: карточки рецептов книги — решения семьи и переводы из family_decisions; сбой чтения — рецепты без переводов. */
+async function loadRecipeCards(src: BookSource, level: BookLevel): Promise<RecipeCard[]> {
+  if (!level.recipes.length) return [];
+  const langs = effectiveBookLangs(src.family, flag("lang_kk", { familyId: src.family.id, labs: src.family.labs }));
+  return recipeCards(level.recipes, await loadDecisions(src.family.id).catch(() => []), langs);
 }
 
 /** Откуда слушать «Наказ внукам»: одна история — её страница голоса, несколько — страница голосов главы «Слова внукам». */
@@ -235,8 +250,10 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
       packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
       entities,
       behestStored: storedBehestOf(rows, src.storyteller.id),
+      recipes: recipeOn(src),
+      profile: await loadProfile(familyId, src.storyteller),
     });
-    return { ...level, behestVoicePath: behestVoice(level, src.storyteller.id) };
+    return { ...level, behestVoicePath: behestVoice(level, src.storyteller.id), recipeCards: await loadRecipeCards(src, level) };
   } catch (e) {
     console.warn(`[book] ${familyId.slice(0, 8)}: уровень книги не собрался — ${e instanceof Error ? e.message : e}`);
     return null;
@@ -346,7 +363,10 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
           packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
           entities: await loadEntities(familyId),
           behestStored: storedBehestOf(rows, st.id),
+          recipes: recipeOn(src),
         });
+        // #452: «Рецепт семьи» — рядом с главой о блюде; семья сняла рецепт в «Решениях» или рецепта нет — карточки нет
+        const recipes = await loadRecipeCards(src, level);
         const voice = behestVoice(level, st.id);
         const lines = level.behestLines;
         // #548: переводы фраз на языки книги — только если хотя бы одна фраза переведена (иначе модель как раньше)
@@ -354,6 +374,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
         inserts = {
           words: level.words.words,
           behest: voice && lines.length ? { phrases: lines.map((p) => p.text), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}`, ...(translated ? { translations: lines.map((l) => ({ ...l.tr })) } : {}) } : null,
+          ...(recipes.length ? { recipes } : {}),
         };
       } catch (e) {
         console.warn(`[book] ${familyId}: вставки не собрались — ${e instanceof Error ? e.message : e}`);

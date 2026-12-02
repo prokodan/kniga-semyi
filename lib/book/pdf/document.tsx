@@ -1,11 +1,14 @@
 // Документ книги (I5) на @react-pdf/renderer: обложка → оглавление → главы RU + KR с цитатой и QR
 // на голос → «Слова внукам» → последняя страница. Формат A5, колонтитул с названием, номера страниц.
+import { createContext, useContext, type ReactNode } from "react";
 import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang, SectionBody, SectionChapter } from "./model";
 import { INSERT_KEY, paragraphs } from "./model";
 import { BEHEST_TITLE } from "../level/behest";
 import { WORDS_TITLE, wordLine } from "../level/words";
+import { RECIPE_LABELS, RECIPE_TITLE, recipeAnchor, type RecipeCard, type RecipeTr } from "../level/recipe";
+import type { BookLang } from "@/lib/types";
 import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
@@ -26,7 +29,17 @@ export interface BookDocumentProps {
   pages?: PageMap;
   /** Первый проход: сюда сообщаются номера страниц глав и общее число страниц. */
   collect?: PageCollector;
+  /**
+   * #452: формат листа. Книга печатается на A5 (не задано — A5, байт в байт как раньше); A4 — для проверки, что вставки
+   * («Рецепт семьи») помещаются и на большом листе, и для печати дома.
+   */
+  size?: BookSize;
 }
+
+export type BookSize = "A5" | "A4";
+/** Высота листа, pt: номер страницы стоит на 43 pt выше нижнего края (на A5 — top 552, как было). */
+const SHEET_H: Record<BookSize, number> = { A5: 595.28, A4: 841.89 };
+const SizeCtx = createContext<BookSize>("A5");
 
 const s = StyleSheet.create({
   page: {
@@ -166,9 +179,10 @@ function RunningHead({ title, ko }: { title: string; ko: boolean }) {
 }
 
 function Folio({ collect }: { collect?: BookDocumentProps["collect"] }) {
+  const size = useContext(SizeCtx);
   return (
     <Text
-      style={s.footer}
+      style={size === "A5" ? s.footer : { ...s.footer, top: s.footer.top + SHEET_H[size] - SHEET_H.A5 }}
       fixed
       render={({ pageNumber, totalPages }) => {
         collect?.page(pageNumber, totalPages);
@@ -181,8 +195,9 @@ function Folio({ collect }: { collect?: BookDocumentProps["collect"] }) {
 function Cover({ book }: { book: BookModel }) {
   const st = book.storyteller;
   const meta = [book.years, st.birth_place].filter(Boolean).join(" · ");
+  const size = useContext(SizeCtx);
   return (
-    <Page size={PAGE.size} style={{ backgroundColor: COLOR.paperDeep, color: COLOR.ink, fontFamily: FAMILY_RU, padding: 44 }}>
+    <Page size={size} style={{ backgroundColor: COLOR.paperDeep, color: COLOR.ink, fontFamily: FAMILY_RU, padding: 44 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={{ fontSize: 8.5, letterSpacing: 2, color: COLOR.muted }}>КНИГА СЕМЬИ</Text>
         {/* красная печать-тоджан со строкой второго языка (#415): ko — «우리 이야기», kk — «Отбасы кітабы» (на вычитку носителю,
@@ -557,8 +572,9 @@ function BookPage({
   ko?: boolean;
   children: React.ReactNode;
 }) {
+  const size = useContext(SizeCtx);
   return (
-    <Page size={PAGE.size} style={s.page} wrap>
+    <Page size={size} style={s.page} wrap>
       <RunningHead title={title} ko={ko} />
       {children}
       <Folio collect={collect} />
@@ -573,6 +589,7 @@ function Chapter({
   gender,
   second,
   collect,
+  recipes,
 }: {
   ch: BookChapter;
   legacy: boolean;
@@ -581,11 +598,17 @@ function Chapter({
   /** #230: второй язык книги — ko (как сейчас) или kk (#231); null — сплошной русский текст */
   second: SecondLang | null;
   collect?: BookDocumentProps["collect"];
+  /** #452: «Рецепт семьи» этой истории (нет — глава как раньше) */
+  recipes?: readonly RecipeCard[];
 }) {
   const ko = second === "ko";
   const font = secondFont(second);
   const paraRu = paragraphs(ch.textRu);
   const paraKo = paragraphs(ch.textKo);
+  const cards = recipes ?? [];
+  // карточка — сразу за абзацем о блюде и не отрывается от него: та же страница, что рассказ
+  const at = new Map<number, RecipeCard[]>();
+  for (const r of cards) at.set(recipeAnchor(paraRu, r), [...(at.get(recipeAnchor(paraRu, r)) ?? []), r]);
   return (
     <BookPage title={title} collect={collect} ko={ko}>
       <PageMark id={ch.id} collect={collect} />
@@ -614,11 +637,17 @@ function Chapter({
 
         <VoiceBox url={ch.voiceUrl} gender={gender} ko={ko} />
 
-        {paraRu.map((p, i) => (
-          <Text key={i} style={s.para}>
-            {p}
-          </Text>
-        ))}
+        {paraRu.map((p, i) =>
+          at.has(i) ? (
+            <WithRecipe key={i} cards={at.get(i)!} lang="ru">
+              <Text style={s.para}>{p}</Text>
+            </WithRecipe>
+          ) : (
+            <Text key={i} style={s.para}>
+              {p}
+            </Text>
+          ),
+        )}
       </View>
 
       {paraKo.length > 0 && second && (
@@ -643,19 +672,93 @@ function Chapter({
               </Text>
             ))}
           </View>
+          {/* #452: перевод рецепта — на странице второго языка; годного перевода нет — рецепт только по-русски */}
+          <RecipeTranslations cards={cards} lang={second} />
         </View>
       )}
     </BookPage>
   );
 }
 
+// ---------------- #452: «Рецепт семьи» (подфлаг family_recipe) ----------------
+
+/**
+ * Карточка рецепта: блюдо, кто готовил, продукты, шаги — словами рассказчика (lib/book/level/recipe.ts). Шрифты и
+ * кегли — как у вставки «Слова нашей семьи». Не разрывается между страницами.
+ */
+function RecipeBox({ recipe, lang }: { recipe: Pick<RecipeCard, "dish" | "cook" | "ingredients" | "steps"> | RecipeTr; lang: BookLang }) {
+  const font = lang === "ko" ? FAMILY_KO : FAMILY_RU;
+  const ko = lang === "ko";
+  const L = RECIPE_LABELS[lang];
+  const small = { fontFamily: font, fontSize: ko ? 8.5 : 9, color: COLOR.inkSoft, lineHeight: 1.5 };
+  const body = { fontFamily: font, fontSize: ko ? 9.5 : 10.5, lineHeight: ko ? 1.6 : 1.4 };
+  return (
+    <View wrap={false} style={{ backgroundColor: COLOR.paperDeep, borderLeftWidth: 2, borderLeftColor: COLOR.gold, paddingVertical: 9, paddingHorizontal: 11, marginTop: 3, marginBottom: 11 }}>
+      <Text style={{ ...s.kicker, fontFamily: font, textTransform: ko ? "none" : "uppercase" }}>{RECIPE_TITLE[lang]}</Text>
+      {recipe.dish ? <Text style={{ fontFamily: font, fontSize: ko ? 12 : 13.5, fontWeight: 700, lineHeight: 1.3, marginTop: 3 }}>{recipe.dish}</Text> : null}
+      {recipe.cook ? (
+        <Text style={{ ...small, marginTop: 2 }}>
+          {L.cook}: {recipe.cook}
+        </Text>
+      ) : null}
+      <Text style={{ ...body, marginTop: 6 }}>
+        <Text style={{ fontWeight: 700 }}>{L.need}: </Text>
+        {recipe.ingredients.join(", ")}
+      </Text>
+      <Text style={{ ...body, fontWeight: 700, marginTop: 5 }}>{L.steps}</Text>
+      {recipe.steps.map((step, i) => (
+        <View key={i} style={{ flexDirection: "row", marginTop: 2 }}>
+          <Text style={{ ...body, width: 14, color: COLOR.seal, fontWeight: 700 }}>{i + 1}.</Text>
+          <Text style={{ ...body, flex: 1 }}>{step}</Text>
+        </View>
+      ))}
+      <Text style={{ ...small, fontSize: ko ? 7.5 : 8, marginTop: 5 }}>{L.said}</Text>
+    </View>
+  );
+}
+
+/**
+ * Абзац о блюде и карточка рецепта сразу за ним. Карточка не разрывается: не поместилась под абзацем — встаёт в начало
+ * следующей страницы той же главы (та же страница или тот же разворот, что рассказ о блюде). Абзац к карточке не
+ * приклеиваем: иначе первый абзац главы уезжал бы со страницы с заголовком и QR.
+ */
+function WithRecipe({ cards, lang, children }: { cards: readonly RecipeCard[]; lang: BookLang; children: ReactNode }) {
+  return (
+    <>
+      {children}
+      {cards.map((r) => (
+        <RecipeBox key={r.storyId} recipe={r} lang={lang} />
+      ))}
+    </>
+  );
+}
+
+/** Переводы рецептов на язык страницы — только годные (нет — рецепт остаётся на русской странице). */
+function RecipeTranslations({ cards, lang }: { cards: readonly RecipeCard[]; lang: SecondLang | null }) {
+  if (!lang) return null;
+  const list = cards.filter((r) => r.tr[lang]);
+  if (!list.length) return null;
+  return (
+    <View style={{ marginTop: 4 }}>
+      {list.map((r) => (
+        <RecipeBox key={r.storyId} recipe={r.tr[lang]!} lang={lang} />
+      ))}
+    </View>
+  );
+}
+
 // ---------------- #464: глава-раздел сборщика (флаг book_assembler) ----------------
 
 /** Абзацы главы: подзаголовок пункта костяка не отрывается от своего абзаца, «лесенка» предков — строками, целиком. */
-function Pieces({ pieces, font, ko }: { pieces: readonly ChapterPiece[]; font: string[]; ko: boolean }) {
+function Pieces({ pieces, font, ko, recipes }: { pieces: readonly ChapterPiece[]; font: string[]; ko: boolean; /** #452: рецепты по номеру куска, за которым стоят */ recipes?: ReadonlyMap<number, RecipeCard[]> }) {
   return (
     <View style={ko ? s.ko : { fontFamily: font }}>
       {pieces.map((p, i) =>
+        p.kind === "para" && recipes?.has(i) ? (
+          <WithRecipe key={i} cards={recipes.get(i)!} lang="ru">
+            <Text style={ko ? s.paraKo : s.para}>{p.text}</Text>
+          </WithRecipe>
+        ) :
         p.kind === "caption" ? (
           <Text key={i} minPresenceAhead={36} style={{ fontSize: ko ? 11.5 : 12, fontWeight: 700, lineHeight: 1.35, marginTop: i ? 8 : 0, marginBottom: 5, color: COLOR.ink }}>
             {p.text}
@@ -702,16 +805,21 @@ function SectionChapterPage({
   gender,
   second,
   collect,
+  recipes,
 }: {
   sec: SectionChapter;
   title: string;
   gender: NarratorGender;
   second: SecondLang | null;
   collect?: BookDocumentProps["collect"];
+  /** #452: «Рецепт семьи» историй этой главы */
+  recipes?: readonly RecipeCard[];
 }) {
   const ko = second === "ko";
   const font = secondFont(second);
   const hasSecond = Boolean(second && (sec.second || sec.secondStories.length));
+  const cards = recipes ?? [];
+  const at = recipePieces(sec.ru.pieces, cards);
   return (
     <BookPage title={title} collect={collect} ko={ko}>
       <PageMark id={sec.key} collect={collect} />
@@ -725,7 +833,7 @@ function SectionChapterPage({
         <View style={s.rule} />
         <Epigraph body={sec.ru} font={FAMILY_RU} ko={false} />
         <VoiceBox url={sec.voiceUrl} gender={gender} ko={ko} caption={chapterVoiceCaption(gender)} />
-        <Pieces pieces={sec.ru.pieces} font={FAMILY_RU} ko={false} />
+        <Pieces pieces={sec.ru.pieces} font={FAMILY_RU} ko={false} recipes={at} />
       </View>
 
       {hasSecond && second && (
@@ -740,6 +848,8 @@ function SectionChapterPage({
               <View style={s.rule} />
               <Epigraph body={sec.second} font={font} ko={ko} />
               <Pieces pieces={sec.second.pieces} font={font} ko={ko} />
+              {/* #452: перевод рецепта — на странице второго языка */}
+              <RecipeTranslations cards={cards} lang={second} />
             </>
           ) : (
             sec.secondStories.map((st, i) => (
@@ -755,6 +865,7 @@ function SectionChapterPage({
                     </Text>
                   ))}
                 </View>
+                <RecipeTranslations cards={cards.filter((r) => r.storyId === st.id)} lang={second} />
               </View>
             ))
           )}
@@ -762,6 +873,19 @@ function SectionChapterPage({
       )}
     </BookPage>
   );
+}
+
+/** #452: за каким куском главы стоит каждый рецепт (номер куска → рецепты); пусто — глава как раньше. */
+function recipePieces(pieces: readonly ChapterPiece[], cards: readonly RecipeCard[]): Map<number, RecipeCard[]> | undefined {
+  if (!cards.length) return undefined;
+  const paras = pieces.map((p, i) => ({ p, i })).filter((x): x is { p: Extract<ChapterPiece, { kind: "para" }>; i: number } => x.p.kind === "para");
+  if (!paras.length) return undefined;
+  const out = new Map<number, RecipeCard[]>();
+  for (const r of cards) {
+    const k = paras[recipeAnchor(paras.map((x) => x.p.text), r)]!.i;
+    out.set(k, [...(out.get(k) ?? []), r]);
+  }
+  return out;
 }
 
 function LegacyDivider({ book }: { book: BookModel }) {
@@ -959,11 +1083,16 @@ function Colophon({ book }: { book: BookModel }) {
   );
 }
 
-export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
+export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDocumentProps) {
   const gender = book.gender;
   const ko = book.second === "ko";
   const second = book.second;
+  // #452: рецепты по историям; нет рецептов — undefined, главы печатаются как раньше
+  const recipes = book.inserts.recipes ?? [];
+  const ofStory = (id: string) => (recipes.length ? recipes.filter((r) => r.storyId === id) : undefined);
+  const ofSection = (sec: SectionChapter) => (recipes.length ? recipes.filter((r) => sec.storyIds.includes(r.storyId)) : undefined);
   return (
+    <SizeCtx.Provider value={size}>
     <Document title={book.title} author={book.storyteller.name} subject={ko ? "Книга семьи · 우리 이야기" : "Книга семьи"} creator="Книга семьи" producer="Книга семьи" language="ru">
       <Cover book={book} />
       <BookPage title={book.title} collect={collect} ko={ko}>
@@ -986,9 +1115,9 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
       {/* #464: глава-раздел сборщика — одной главой; истории без готовой главы — как раньше */}
       {book.units.map((u) =>
         u.kind === "section" ? (
-          <SectionChapterPage key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} />
+          <SectionChapterPage key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
         ) : (
-          <Chapter key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} />
+          <Chapter key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(u.chapter.id)} />
         ),
       )}
       {(book.legacy.chapters.length > 0 || book.legacy.section) && (
@@ -996,9 +1125,9 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
           <LegacyDivider book={book} />
         </BookPage>
       )}
-      {book.legacy.section && <SectionChapterPage sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} />}
+      {book.legacy.section && <SectionChapterPage sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(book.legacy.section)} />}
       {book.legacy.chapters.map((ch) => (
-        <Chapter key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} />
+        <Chapter key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
       ))}
       {/* волна 3a: «Слова нашей семьи» — после глав; нет вставки — книга как раньше */}
       <WordsPage book={book} collect={collect} />
@@ -1015,5 +1144,6 @@ export function BookDocument({ book, pages = {}, collect }: BookDocumentProps) {
         <Colophon book={book} />
       </BookPage>
     </Document>
+    </SizeCtx.Provider>
   );
 }

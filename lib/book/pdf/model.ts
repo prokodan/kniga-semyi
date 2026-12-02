@@ -7,6 +7,7 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { genderFromAnswers, genderFromName, type NarratorGender } from "../narrator";
 import { DEFAULT_BOOK_LANGS, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import type { FamilyWord } from "../level/words";
+import type { RecipeCard } from "../level/recipe";
 
 export type ChapterStory = Pick<
   Story,
@@ -68,6 +69,11 @@ export interface BookInserts {
    * фразе, на других языках книги; языка у фразы нет — годного перевода нет, фраза только в основной части.
    */
   behest?: { phrases: readonly string[]; voiceUrl: string; translations?: readonly Partial<Record<SecondLang, string>>[] } | null;
+  /**
+   * #452 (подфлаг family_recipe): «Рецепт семьи» — карточки рецептов (до двух) с годными переводами. Карточка печатается
+   * в главе о блюде, сразу за абзацем о нём (перевод — на странице второго языка); истории рецепта в книге нет — карточки нет.
+   */
+  recipes?: readonly RecipeCard[];
 }
 
 /** Ключи вставок в карте страниц оглавления. */
@@ -263,7 +269,7 @@ export interface BookModel {
   /** #340: части на докупленных языках (пусто — книга как раньше) */
   extras: ExtraPart[];
   /** Волна 3a: вставки уровня книги; words пуст и behest null — вставок нет */
-  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null };
+  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[] };
 }
 
 /**
@@ -445,8 +451,15 @@ export function composeBook(input: BookInput): BookModel {
             ...(input.inserts.behest.translations?.some((t) => Object.keys(t).length) ? { translations: input.inserts.behest.translations.map((t) => ({ ...t })) } : {}),
           }
         : null,
+      // #452: рецепты — только те, чья история есть в книге; нет ни одного — ключа нет (модель как раньше)
+      ...(recipesIn(input, all).length ? { recipes: recipesIn(input, all) } : {}),
     },
   };
+}
+
+/** #452: рецепты, история которых печатается в книге (готова и не удалена). */
+function recipesIn(input: BookInput, all: readonly BookChapter[]): RecipeCard[] {
+  return (input.inserts?.recipes ?? []).filter((r) => all.some((c) => c.id === r.storyId)).map((r) => ({ ...r, ingredients: [...r.ingredients], steps: [...r.steps], tr: { ...r.tr } }));
 }
 
 /**
