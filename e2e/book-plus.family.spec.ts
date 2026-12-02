@@ -43,6 +43,7 @@ async function seed() {
     text_ru: text,
     title,
     quote: null,
+    facts: [] as unknown[],
     status: "ready",
     duration_sec: 60,
     created_at: new Date(Date.now() - min * 60_000).toISOString(),
@@ -132,6 +133,9 @@ test.describe("#452 «Решения» на странице семьи и «Р�
     const { TOKEN, S } = keys();
     await page.setViewportSize(SIZE);
     await page.goto(`/f/${TOKEN}`);
+    // над главами — короткая строка со счётчиком, сам блок — под главами (первая ссылка на рассказ остаётся ссылкой главы)
+    await expect(page.getByTestId("decisions-pointer")).toContainText("Решения · 3 вопроса ждут вас");
+    await expect(page.getByTestId("decisions-pointer")).toHaveAttribute("href", "#decisions");
     const block = page.getByTestId("decisions");
     await expect(block).toBeVisible();
     await expect(block.getByRole("heading", { name: /Решения/ })).toBeVisible();

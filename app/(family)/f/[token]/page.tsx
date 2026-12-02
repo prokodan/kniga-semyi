@@ -30,7 +30,7 @@ import { ChapterSection } from "./ChapterSection";
 import { after } from "next/server";
 import { getBookLevel } from "@/lib/book/build";
 import { recipesToTranslate } from "@/lib/book/level/recipe";
-import { decisionsView } from "@/lib/decisions/items";
+import { decisionsCountText, decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { Decisions } from "./Decisions";
 
@@ -99,7 +99,6 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const stored = level ? await loadDecisions(family.id) : [];
   const decisions = level ? decisionsView({ token, level, rows: chapterRows, storytellerId: storyteller?.id, blocks: sections.map((x) => x.block), stored }) : null;
   const decisionNote = decided ? { text: decided.slice(0, 300), ok: true } : undecided ? { text: undecided.slice(0, 300), ok: false } : null;
-  const decisionsTop = Boolean(decisions && (decisions.count > 0 || decisionNote));
   // перевод рецепта на второй язык книги — своей функцией после ответа страницы (если его ещё не пробовали)
   if (level && recipesToTranslate(level.recipes, stored, langs.slice(0, 2)).length) {
     const origin = await requestOrigin();
@@ -164,8 +163,15 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
         </Link>
       ) : null}
 
-      {/* #452: вопросы ждут ответа (или только что ответили) — блок над главами; иначе — под ними, не заслоняя книгу */}
-      {decisions && decisionsTop ? <Decisions token={token} view={decisions} message={decisionNote} /> : null}
+      {/* #452: вопросы ждут ответа — короткая строка над главами; сам блок «Решения» — под главами, не заслоняя книгу */}
+      {decisions && decisions.count > 0 ? (
+        <a href="#decisions" data-testid="decisions-pointer" className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-seal/40 bg-paper px-4 py-3">
+          <span>
+            <span className="font-semibold">Решения</span> <span className="text-ink-soft">· {decisionsCountText(decisions.count)}</span>
+          </span>
+          <span className="text-seal">↓</span>
+        </a>
+      ) : null}
 
       {chapters.length > 0 && (
         <section className="flex flex-col gap-2">
@@ -274,7 +280,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
         </section>
       )}
 
-      {decisions && !decisionsTop ? <Decisions token={token} view={decisions} message={null} /> : null}
+      {decisions ? <Decisions token={token} view={decisions} message={decisionNote} /> : null}
 
       {gift ? (
         <Link
