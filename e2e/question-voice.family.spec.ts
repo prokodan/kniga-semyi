@@ -133,7 +133,8 @@ test("#593: /admin/voice — кандидаты Gemini и OpenAI: пробы и 
   await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(50);
   // #593: у каждого кандидата — медиана времени синтеза рядом с прослушиванием; OpenAI — с датой отключения
   await expect(page.locator("[data-speed]")).toHaveCount(10);
-  for (const el of await page.locator("[data-speed]").all()) await expect(el).toContainText(/медиана \d+\.\d с по 5 фразам/);
+  // в mock фраза, уже синтезированная другим тестом, берётся из кэша и в замер не идёт — фраз может быть меньше 5
+  for (const el of await page.locator("[data-speed]").all()) await expect(el).toContainText(/медиана \d+\.\d с по [1-5] фраз/);
   await expect(page.getByText(/06\.01\.2027/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
   await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %
@@ -222,7 +223,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
   });
 });
 
-test("#593: отклик сразу после ответа; живой мостик готовится 6 с (iPhone 390×844) — фраза-ожидание, затем синтез; браузер молчит", async ({
+test("#593: отклик сразу после ответа; живой синтез готовится 6 с (iPhone 390×844) — фраза-ожидание, затем синтез; браузер молчит", async ({
   page,
 }) => {
   test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
@@ -256,18 +257,18 @@ test("#593: отклик сразу после ответа; живой мост
     await page.waitForTimeout(5_000); // вопрос отзвучал, предзагрузка (отклики, фразы-ожидания) — в памяти
   });
 
-  await test.step("«Отправить рассказ» → сразу отклик; мостик модели готовится 6 с → фраза-ожидание («голос готовится»), затем синтез", async () => {
+  await test.step("«Отправить рассказ» → сразу отклик; уточнение (живой синтез) готовится 6 с → фраза-ожидание («голос готовится»), затем синтез", async () => {
     const before = await voiceLog(page);
     const added = async () => (await voiceLog(page)).plays.length - before.plays.length;
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
     await expect.poll(added, { timeout: 3_000 }).toBe(1); // отклик — сразу, пока идут расшифровка и выбор вопроса
     await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible({ timeout: 60_000 });
-    // отклик отзвучал, мостика ещё нет — фраза-ожидание, кнопка «голос готовится»
+    // отклик отзвучал, уточнения (короткий ответ в mock) ещё нет — фраза-ожидание, кнопка «голос готовится»
     await expect.poll(added, { timeout: 15_000 }).toBe(2);
     await expect(page.getByRole("button", { name: /голос готовится/ })).toBeVisible();
     await shot(page, "08-filler-preparing");
-    // затем — мостик и вопрос синтезом (одним файлом, без паузы)
+    // затем — уточнение синтезом
     await expect.poll(added, { timeout: 20_000 }).toBe(3);
     await page.waitForTimeout(3_000);
     const after = await voiceLog(page);

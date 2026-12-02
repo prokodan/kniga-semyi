@@ -9,7 +9,7 @@ import { libraryKeySet, libraryTexts, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { CANDIDATES, clipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
 import { percentile } from "./metrics";
-import { mockLiveDelay } from "./testing";
+import { mockLiveDelay, mockLiveTake } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
 import { segmentText } from "./text";
 
@@ -375,6 +375,7 @@ export async function planSpeech(
   const libClips = libHashes.length ? await store.getClips(libHashes) : new Map<string, ClipRow>();
 
   const background: Promise<unknown>[] = [];
+  const liveTake = await mockLiveTake(opts.familyId); // 0; только e2e «медленная семья» (mock) — свой дубль
   const resolved = await Promise.all(
     segments.map(async (s): Promise<{ kind: "library" | "live"; text: string; clip: ClipRow | null; failed: boolean }> => {
       if (s.kind === "library") {
@@ -384,10 +385,10 @@ export async function planSpeech(
       }
       // живой синтез (или дубль библиотеки ещё не готов — тот же текст первым дублем)
       const synthText = pronounceText(s.text, says);
-      const r = await ensureClip({ kind: "live", text: s.text, synthText, spec, take: 0, familyId: opts.familyId ?? null }, waitMs, store);
+      const r = await ensureClip({ kind: "live", text: s.text, synthText, spec, take: liveTake, familyId: opts.familyId ?? null }, waitMs, store);
       if (r.background) background.push(r.background);
       const ready = r.clip?.status === "ready" ? await upgradeClip(r.clip, store) : null;
-      const hash = clipHash(synthText, spec, 0);
+      const hash = clipHash(synthText, spec, liveTake);
       const failed = !ready && (await store.getClips([hash])).get(hash)?.status === "failed";
       return { kind: "live", text: s.text, clip: ready, failed };
     }),
