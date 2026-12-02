@@ -830,6 +830,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       sp.spine.asked = addUnique(sp.spine.asked, gap.key);
       sp.spine.gap_count = (sp.spine.gap_count ?? 0) + 1;
       sp.spine.gap = { key: gap.key, from: home };
+      // второй вопрос подряд о той же главе — короткая фраза вместо «Давайте ненадолго вернёмся…»
+      const again = Boolean(leftGap) && gap.item.block === prev.block;
       if (gapDetail) {
         // Уточнение к уже записанному рассказу (как отложенное, #140): ответ допишется в его followups. Других уточнений
         // по нему не задаём — счётчик сразу на пределе.
@@ -844,10 +846,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         }
         nextText = null;
         nextView = { ...view(gapDetail.question), ru: gapDetail.text!, ...detailLine(state, gapDetail.question), gap: gapDetail.kind };
-        bridge = [opts.bridge, GAP_PHRASES.detail(gapTitle)].filter(Boolean).join(" ");
+        bridge = [opts.bridge, again ? GAP_PHRASES.more : GAP_PHRASES.detail(gapTitle)].filter(Boolean).join(" ");
       } else {
         nextView = { ...nextView, gap: "empty" };
-        bridge = [opts.bridge, GAP_PHRASES.back(gapTitle)].filter(Boolean).join(" ");
+        bridge = [opts.bridge, again ? GAP_PHRASES.more : GAP_PHRASES.back(gapTitle)].filter(Boolean).join(" ");
       }
     }
 

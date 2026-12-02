@@ -17,10 +17,10 @@
 //           один вопрос об имени, ответ дописывается к тому же рассказу;
 //   year  — рассказ есть, а года нет (то же: слоты и текст рассказа): один вопрос о годе, ответ — к тому же рассказу.
 // Чистые функции без базы и ИИ — их гоняют тесты и симулятор (eval/sim/full-book.ts).
-import { nameSlotAction, spineFor } from "@/content/questions/spine";
+import { nameSlotAction } from "@/content/questions/spine";
 import type { LifeBlock, Question } from "@/lib/types";
 import { isClosed, type SessionState } from "./policy";
-import { NO_CHILDREN_ALSO_SKIP, TOPIC_LEXICON, askable, baseQuestionId, detectName, nameAskText, parseYear, slotId, type FamilyItem, type SpineCtx } from "./spine";
+import { TOPIC_LEXICON, askable, baseQuestionId, detectName, mustItems, nameAskText, parseYear, slotId, type FamilyItem, type SpineCtx } from "./spine";
 
 /** Решение Данила 02.12: не больше двух вопросов по пробелам за сессию. */
 export const GAPS_PER_SESSION = 2;
@@ -131,9 +131,8 @@ export function gapQueue(input: {
   const { spine, packs } = ctx;
   const asked = new Set(spine.asked ?? []);
   const assembled = new Set(source.chapters.map((c) => c.block));
-  // «детей нет» — о детях и внуках не спрашиваем (то же правило, что у пробелов для админки, spineGaps)
-  const childless = (i: FamilyItem) => spine.children === "none" && (Boolean(i.when?.hasChildren) || i.id === "L2" || i.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)));
-  const items = spineFor(packs).filter((i) => i.level === "must" && assembled.has(i.block) && !isHeavyItem(i) && !childless(i));
+  // обязательные пункты этого рассказчика («детей нет» — без детей и внуков, как у пробелов для админки) в собранных главах
+  const items = mustItems(packs, spine).filter((i) => assembled.has(i.block) && !isHeavyItem(i));
   const byId = new Map(items.map((i) => [i.id, i]));
   const order = (a: GapAsk, b: GapAsk) => items.indexOf(a.item) - items.indexOf(b.item);
   const refused = (q: Question, item: FamilyItem) =>
@@ -194,6 +193,8 @@ export function gapQueue(input: {
 export const GAP_PHRASES = {
   /** Возврат к собранной главе с новым вопросом */
   back: (title: string) => `Давайте ненадолго вернёмся к главе «${title}» — там осталось место, о котором я ещё не спросила.`,
+  /** Второй вопрос подряд о той же главе — без повторения длинной фразы */
+  more: "И ещё один вопрос к этой главе.",
   /** Возврат к уже записанному рассказу — уточнить имя или год */
   detail: (title: string) => `Давайте ненадолго вернёмся к главе «${title}» — хочу уточнить одну деталь.`,
 } as const;
