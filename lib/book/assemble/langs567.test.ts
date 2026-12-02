@@ -166,3 +166,13 @@ describe("#567 п. 6–7: человек и пороги", () => {
     expect(TRANSLATION_POLICY).toMatchObject({ meaningHide: 3, majorMax: 0, confirmMajor: true, paragraphAttempts: 2 });
   });
 });
+
+describe("#567: эпиграф — фраза текста", () => {
+  it("чуть переписанный эпиграф → фраза текста; чужой — без эпиграфа; дословный — как есть", async () => {
+    const { fixQuote } = await import("./translate");
+    const text = "크질오르다 근처의 «아방가르드» 콜호스에서 태어났다. 아버지는 일하셨다.";
+    expect(fixQuote(text, "크질오르다 근처의 '아방가르드' 콜호스에서 태어났다.")).toBe("크질오르다 근처의 «아방가르드» 콜호스에서 태어났다.");
+    expect(fixQuote(text, "완전히 다른 문장이다.")).toBe("");
+    expect(fixQuote(text, "아버지는 일하셨다.")).toBe("아버지는 일하셨다.");
+  });
+});

@@ -133,6 +133,40 @@ export function kkNameErrors(ru: string, kk: string, required: readonly NamePair
   return out;
 }
 
+const bare = (s: string) => s.replace(/[\s'"«»“”‘’「」『』.,!?…—–-]+/g, "");
+const bigrams = (s: string) => {
+  const out = new Map<string, number>();
+  for (let i = 0; i < s.length - 1; i++) out.set(s.slice(i, i + 2), (out.get(s.slice(i, i + 2)) ?? 0) + 1);
+  return out;
+};
+/** Похожесть двух фраз 0–1 (коэффициент Дайса по парам букв, без пробелов и знаков). */
+function dice(a: string, b: string): number {
+  const x = bigrams(bare(a));
+  const y = bigrams(bare(b));
+  let both = 0;
+  let total = 0;
+  for (const [k, n] of x) both += Math.min(n, y.get(k) ?? 0);
+  for (const n of [...x.values(), ...y.values()]) total += n;
+  return total ? (2 * both) / total : 0;
+}
+
+/**
+ * Эпиграф перевода — фраза текста дословно (правило `quote` kr-check). Не нашёлся — ближайшая фраза текста, если она
+ * похожа (≥ 0,6: модель поменяла кавычки или слово); иначе пусто. Пустой и найденный — как есть.
+ */
+export function fixQuote(text: string, quote: string): string {
+  const ws = (x: string) => x.replace(/\s+/g, "");
+  if (!quote.trim() || ws(text).includes(ws(quote))) return quote; // как сверяет kr-check (без пробелов)
+  const sentences = text.split(/(?<=[.!?…])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  let best = "";
+  let score = 0;
+  for (const s of sentences) {
+    const d = dice(s, quote);
+    if (d > score) [best, score] = [s, d];
+  }
+  return score >= 0.6 ? best : "";
+}
+
 const fourDigitYears = (s: string) => new Set([...s.matchAll(/(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g)].map((m) => m[1]!));
 
 /**
@@ -194,6 +228,13 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
       const fx = fixKoOut(ru, out, names);
       out = fx.out;
       fixed.push(...fx.fixed.map((f) => `${f.rule}: ${f.from} → ${f.to}`));
+      // #567: эпиграф должен быть фразой текста дословно (правило quote). Модель чуть переписала — берём ближайшую фразу
+      // текста; ничего похожего — глава без эпиграфа на этом языке (лучше, чем перевод главы не показать вовсе)
+      const q = fixQuote(out.text_ko, out.quote_ko);
+      if (q !== out.quote_ko) {
+        fixed.push(q ? `эпиграф → фраза текста «${q.slice(0, 40)}»` : "эпиграф не нашёлся в тексте — без эпиграфа");
+        out = { ...out, quote_ko: q };
+      }
       // #567 «б» п. 1: пояснения в скобках, которых нет в оригинале, — убираем кодом (правило paren их больше не найдёт)
       const pr = stripExtraParens(out.text_ko, ru.text.replace(/^## .*$/gm, ""), koryoGlossary());
       if (pr.removed.length) {
