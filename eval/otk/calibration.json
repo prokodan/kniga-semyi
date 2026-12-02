@@ -12,5 +12,14 @@
     "meanRange": 0.5200000000000001,
     "chapters": 5
   },
-  "run": "https://github.com/prokodan/kniga-semyi/actions/runs/46865886645"
+  "run": "https://github.com/prokodan/kniga-semyi/actions/runs/46865886645",
+  "book": {
+    "sd": 0.14433756729740643,
+    "meanRange": 0.25,
+    "mean": 2.9583333333333335,
+    "books": 4,
+    "repeats": 3,
+    "measuredAt": "2026-12-02T19:56:01.923Z",
+    "run": "https://github.com/prokodan/kniga-semyi/actions/runs/46957488276"
+  }
 }

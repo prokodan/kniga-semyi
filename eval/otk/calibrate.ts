@@ -41,6 +41,9 @@ export interface BookNoise {
   mean: number;
   books: number;
   repeats: number;
+  /** Когда и каким прогоном измерено (в файле калибровки шум книги может быть свежее шума попарного судьи) */
+  measuredAt?: string;
+  run?: string;
 }
 
 /** Калибровка + шум рубрики (для прежнего отчёта «до / после»: gateNoise) + шум оценщика книги (#610). */
