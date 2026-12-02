@@ -71,15 +71,35 @@ on:
         description: "#466: сказки — порог и объём (3 / 5 / 8 глав) на тестовых личностях (вместо обычного eval; personas: saule,lyudmila,nikolai,oksana)"
         type: boolean
         default: false
+      # z6/eval-speed: входы сборщика (assembler ✓). Каждая личность — своя задача, время прогона = самая долгая личность.
+      mode:
+        description: "Сборщик: режим → CLI --mode (quick | full | rescore | ab | calibrate). Шум оценщика (≈ 18 вызовов) — только calibrate"
+        type: choice
+        options: [full, quick, rescore, ab, calibrate]
+        default: full
+      personas_set:
+        description: "Сборщик: личности — all | tables (saule, lyudmila, nikolai, oksana) | sim (остальные) | список через запятую"
+        default: "all"
+      pace_ms:
+        description: "Сборщик: пауза между живыми вызовами Gemini, мс (платный ключ — 500; бесплатный — 6500)"
+        default: "500"
+      layout:
+        description: "Сборщик: matrix — личности параллельно; sequential — одной задачей, как до z6/eval-speed (calibrate — всегда так)"
+        type: choice
+        options: [matrix, sequential]
+        default: matrix
 
+# По ветке (PR — по номеру): новый прогон того же вида отменяет старый. Сборщик, сказки и обычный eval — разные группы.
 concurrency:
-  group: eval-${{ github.event.pull_request.number || github.ref }}
+  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || '') || '' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
   pull-requests: write
   issues: write
+  # общий кэш eval между ветками — артефакт eval-cache прошлых прогонов (scripts/eval-matrix/cache-shared.sh)
+  actions: read
 
 jobs:
   # #355: нужен ли прогон и для какой пары (quality/<пара>-<дата> → только она). Обычный PR без промптов / судьи — пропуск.
@@ -294,40 +314,231 @@ jobs:
 
   # #425: сборщик книги 2.0 (docs/v2/BOOK_ASSEMBLER.md §3.5, §4) — только вручную, assembler ✓. Тестовые личности (saule, lyudmila,
   # nikolai, oksana) — ответы из таблиц, все 8 глав (≈ 50 вызовов каждая); остальные — интервью-симулятор на `questions` вопросах
-  # (из кэша eval почти бесплатно). Истории — Flash-Lite (как весь eval), оценщик связности — Flash прода (другая модель).
-  # Отчёт — summary, лог (группа report.md) и артефакт eval-assembler-<N> (report.json — «до» для сравнения «после»).
-  # #447: по умолчанию — «до / после» одним прогоном (с флагом book_assembler: edit v2 → assemble → проверки кодом → тот же
-  # оценщик) с воротами §4 и базой #453.
-  # #498 (решение Данила 01.12): сборка — Gemini Flash, оценщик — gpt-5.4-mini (оценщик ≠ сборщик, как в продукте). Тем же
-  # прогоном — прежняя модель сборки (Flash-Lite) на тех же историях и том же оценщике (ASSEMBLE: первая модель — основная,
-  # её числа идут в ворота), колонка «Flash-Lite #483» из прошлого отчёта, доля отклонённых глав и цена главы числом,
-  # кейсы главы «Корни» Сәуле из #483. OPENAI_API_KEY — только оценщику (≈ 150 коротких вызовов gpt-5.4-mini, ≈ $1–2);
-  # нет ключа — оценщик Flash, как в #447 (тогда ASSEMBLE нужно свести к flash-lite: Flash судил бы сам себя).
-  assembler:
+  # (из кэша eval почти бесплатно). Истории — Flash-Lite (как весь eval), оценщик связности — gpt-5.4-mini (другая модель).
+  # #447: «до / после» одним прогоном (с флагом book_assembler: edit v2 → assemble → проверки кодом → тот же оценщик), ворота §4.
+  # #498 #524: сборка — Flash-Lite (первая в маршруте), оценщик — gpt-5.4-mini (оценщик ≠ сборщик), OPENAI_API_KEY — только ему.
+  #
+  # z6/eval-speed (было 60–90 мин одной задачей → время самой долгой личности):
+  #   assembler-prep — список личностей (personas_set), вид прогона; assembler-persona — матрица, одна задача на личность
+  #   (fail-fast: false, 20 мин), отчёт личности → артефакт; assembler-merge — один отчёт той же функцией сборки
+  #   (scripts/eval-matrix/merge.ts) → summary, лог (группа report.md), артефакт eval-assembler-<N>.
+  #   assembler-sequential — одной задачей, как раньше: layout=sequential или mode=calibrate (шум оценщика — по всем личностям).
+  # Кэш ответов: ключ eval-cache-<прогон>-<попытка>[-<личность>], restore-keys eval-cache- (ветка + main) + артефакт
+  #   eval-cache — самый свежий объединённый кэш с любой ветки (scripts/eval-matrix/cache-shared.sh). Кэш пишется в файл после
+  #   каждого ответа и сохраняется после каждой личности (if: always()) — сбой или таймаут одной не теряет остальные.
+  # Темп: pace_ms между живыми вызовами Gemini внутри личности (было 6500 под бесплатный ключ), повтор после 429 — через 30 с.
+  assembler-prep:
     if: github.event_name == 'workflow_dispatch' && inputs.assembler
     runs-on: ubuntu-latest
-    timeout-minutes: 240
-    env:
+    timeout-minutes: 5
+    outputs:
+      personas: ${{ steps.p.outputs.personas }}
+      list: ${{ steps.p.outputs.list }}
+      layout: ${{ steps.p.outputs.layout }}
+      mode_flag: ${{ steps.p.outputs.mode_flag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            eval/personas
+            scripts/eval-assembler.ts
+      - id: p
+        env:
+          SET: ${{ inputs.personas_set }}
+          MODE: ${{ inputs.mode }}
+          LAYOUT: ${{ inputs.layout }}
+          PACE: ${{ inputs.pace_ms }}
+        run: |
+          all=$(ls eval/personas/*.md | xargs -n1 basename | sed 's/\.md$//' | paste -sd, -)
+          tables="saule,lyudmila,nikolai,oksana"
+          case "${SET:-all}" in
+            all) list="$all" ;;
+            tables) list="$tables" ;;
+            sim) list=$(echo "$all" | tr , '\n' | grep -vxF -f <(echo "$tables" | tr , '\n') | paste -sd, -) ;;
+            *) list=$(echo "$SET" | tr -d ' ') ;;
+          esac
+          for p in ${list//,/ }; do
+            [ -f "eval/personas/$p.md" ] || { echo "## 🔴 eval сборщика: нет личности «$p» (есть: $all)" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          done
+          [ -n "$list" ] || { echo "## 🔴 eval сборщика: пустой список личностей" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          if ! [[ "${PACE:-500}" =~ ^[0-9]+$ ]] || [ "${PACE:-500}" -gt 60000 ]; then
+            echo "## 🔴 eval сборщика: pace_ms — число мс от 0 до 60000 (сейчас: $PACE)" >> "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
+          layout="${LAYOUT:-matrix}"; [ "$MODE" = "calibrate" ] && layout=sequential
+          # --mode в CLI появится с чатом Q: до него режим сводится к нынешнему прогону (calibrate — с --judge-noise)
+          mode_flag=""; grep -Eq '(^|[^-])mode: *\{ *type' scripts/eval-assembler.ts && mode_flag=1
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          echo "personas=$(echo "$list" | jq -Rc 'split(",")')" >> "$GITHUB_OUTPUT"
+          echo "layout=$layout" >> "$GITHUB_OUTPUT"
+          echo "mode_flag=$mode_flag" >> "$GITHUB_OUTPUT"
+          echo "Личности: $list · вид: $layout · режим: $MODE (--mode в CLI: ${mode_flag:-нет}) · темп: ${PACE:-500} мс" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  assembler-persona:
+    needs: assembler-prep
+    if: needs.assembler-prep.outputs.layout == 'matrix'
+    name: assembler · ${{ matrix.persona }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        persona: ${{ fromJSON(needs.assembler-prep.outputs.personas) }}
+    env: &asm-env
       NEXT_TELEMETRY_DISABLED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      PERSONAS: ${{ inputs.personas }}
+      GH_TOKEN: ${{ github.token }}
       QUESTIONS: ${{ inputs.questions || '4' }}
       LABEL: ${{ inputs.label || 'до / после' }}
+      MODE: ${{ inputs.mode || 'full' }}
+      MODE_FLAG: ${{ needs.assembler-prep.outputs.mode_flag }}
       # #447: только база «без флага» (как в #425) — поставить здесь '1'; тексты глав в отчёт — личность:раздел через запятую
       BEFORE_ONLY: ""
       PRINT: "saule:roots,saule:hardship,saule:work"
-      # #498: модели сборки через запятую (flash | flash-lite); первая — основная
-      # #524 (решение Данила 01.12, вечер): в продукте сборка — Flash-Lite первым → в ворота идёт он; сравнение моделей
-      # закрыто (Flash +0,08 в #511, GPT-5.4 −0,09 в #524 — внутри шума), второй сборщик не гоняем — eval вдвое дешевле.
+      # #524 (решение Данила 01.12, вечер): в продукте сборка — Flash-Lite первым → в ворота идёт он; второй сборщик не гоняем.
       ASSEMBLE: "flash-lite"
-      # #527: шум оценщика — столько собранных глав прогона оценить ещё по 3 раза мимо кэша (≈ 18 вызовов gpt-5.4-mini,
-      # центы); раздел «Шум оценщика связности» в отчёте. Пусто или 0 — не мерить.
+      # #527: шум оценщика — столько собранных глав оценить ещё по 3 раза мимо кэша (≈ 18 вызовов gpt-5.4-mini); только calibrate.
       JUDGE_NOISE: "6"
+      # темп Gemini внутри личности (instrument в eval/quality.ts); оценщик OpenAI — свой темп 300 мс в скрипте
+      EVAL_MIN_INTERVAL_MS: ${{ inputs.pace_ms || '500' }}
+      EVAL_RETRY_WAIT_MS: "30000"
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Режим
+        run: |
+          mkdir -p "$OUT/parts" eval-cache
+          if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
+      - name: Модели из ai_routes прода
+        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        run: |
+          command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+            -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
+            || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
+      - name: Кэш ответов — ветка
+        uses: actions/cache/restore@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.persona }}
+          restore-keys: eval-cache-
+      - name: Кэш ответов — общий (все ветки)
+        run: bash scripts/eval-matrix/cache-shared.sh eval-cache
+      - name: Сборщик — ${{ matrix.persona }}
+        timeout-minutes: 16
+        run: |
+          set -o pipefail
+          bash scripts/eval-matrix/run.sh "${{ matrix.persona }}" "$OUT/parts/${{ matrix.persona }}.md" "$OUT/parts/${{ matrix.persona }}.json" 2>&1 | tee "$OUT/parts/${{ matrix.persona }}.log"
+      - name: Сохранить кэш личности
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.persona }}
+      - name: Кэш личности → задаче merge
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: eval-cache-part-${{ matrix.persona }}
+          path: eval-cache/
+          retention-days: 3
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-part-${{ matrix.persona }}
+          path: eval-out/parts/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  assembler-merge:
+    needs: [assembler-prep, assembler-persona]
+    if: always() && needs.assembler-prep.result == 'success' && needs.assembler-prep.outputs.layout == 'matrix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PERSONAS: ${{ needs.assembler-prep.outputs.list }}
+      PRINT: "saule:roots,saule:hardship,saule:work"
+      BEFORE_ONLY: ""
+      OUT: ${{ github.workspace }}/eval-out
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Кэш ответов — база прогона
+        uses: actions/cache/restore@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: eval-cache-
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: eval-part-*
+          path: eval-out/parts
+          merge-multiple: true
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: eval-cache-part-*
+          path: ${{ runner.temp }}/cache-parts
+      - name: Кэш личностей → один
+        run: |
+          mkdir -p eval-cache
+          shopt -s nullglob
+          parts=("$RUNNER_TEMP"/cache-parts/*/)
+          node scripts/eval-matrix/cache-union.mjs eval-cache "${parts[@]}"
+      - name: Отчёт — сборка
+        id: merge
+        run: |
+          set -o pipefail
+          args=(--parts "$OUT/parts" --personas "$PERSONAS" --print "$PRINT" --out "$OUT/assembler.md" --json "$OUT/assembler.json")
+          [ -z "$BEFORE_ONLY" ] && args+=(--after --compare eval/baseline/assembler-before.md --compare-after eval/baseline/assembler-after.md)
+          npx tsx scripts/eval-matrix/merge.ts "${args[@]}" 2>&1 | tee "$OUT/merge.log"
+      - name: Отчёт в summary и лог
+        if: always()
+        run: |
+          if [ -f "$OUT/assembler.md" ]; then cat "$OUT/assembler.md" >> "$GITHUB_STEP_SUMMARY"; else echo "## 🔴 eval сборщика: отчёт не создан — см. лог" >> "$GITHUB_STEP_SUMMARY"; fi
+          # Агент читает отчёт через REST API (артефакты ему недоступны). Только вымышленные личности eval.
+          if [ -f "$OUT/assembler.md" ]; then echo "::group::report.md"; cat "$OUT/assembler.md"; echo "::endgroup::"; fi
+          # строки личностей (время, вызовы ИИ) — из логов задач матрицы
+          for f in "$OUT"/parts/*.log; do grep -E '^[a-z]+ \((таблица|симулятор)\)|^  (с флагом|сборка)' "$f" || true; done
+      - name: Сохранить кэш
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Кэш → общий артефакт для всех веток
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: eval-cache
+          path: eval-cache/
+          retention-days: 30
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-assembler-${{ github.run_number }}
+          path: eval-out/
+          if-no-files-found: ignore
+
+  # Одной задачей, как до z6/eval-speed: layout=sequential (запасной путь, замер «до») или mode=calibrate.
+  assembler-sequential:
+    needs: assembler-prep
+    if: needs.assembler-prep.outputs.layout == 'sequential'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: *asm-env
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -346,26 +557,18 @@ jobs:
           psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
             -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
             || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
-      - name: Кэш ответов
+      - name: Кэш ответов — ветка
         uses: actions/cache/restore@v5
         with:
           path: eval-cache
-          key: eval-cache-${{ github.run_id }}
+          key: eval-cache-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: eval-cache-
+      - name: Кэш ответов — общий (все ветки)
+        run: bash scripts/eval-matrix/cache-shared.sh eval-cache
       - name: Сборщик — прогон
         run: |
           set -o pipefail
-          # #447: тем же прогоном «без флага» (истории карточками) и «с флагом» (edit v2 → assemble → проверки → тот же
-          # оценщик), ворота §4 и колонка «база #453» (eval/baseline/assembler-before.md). BEFORE_ONLY=1 — только база, как в #425.
-          args=(--personas "$PERSONAS" --questions "$QUESTIONS" --label "$LABEL" --out "$OUT/assembler.md" --json "$OUT/assembler.json")
-          if [ -z "$BEFORE_ONLY" ]; then
-            args+=(--after --compare eval/baseline/assembler-before.md --compare-after eval/baseline/assembler-after.md --print "$PRINT")
-            # без ключа OpenAI оценщик — Flash: собирать им же нельзя (оценщик ≠ сборщик) → только Flash-Lite, как в #447
-            if [ "$AI_MODE" != "mock" ] && [ -z "$OPENAI_API_KEY" ]; then ASSEMBLE="flash-lite"; echo "::warning::нет OPENAI_API_KEY — оценщик Flash, сборка только Flash-Lite"; fi
-            [ -n "$ASSEMBLE" ] && args+=(--assemble "$ASSEMBLE")
-            [ -n "$JUDGE_NOISE" ] && [ "$JUDGE_NOISE" != "0" ] && args+=(--judge-noise "$JUDGE_NOISE")
-          fi
-          npx tsx scripts/eval-assembler.ts "${args[@]}" 2>&1 | tee "$OUT/assembler.log"
+          bash scripts/eval-matrix/run.sh "${{ needs.assembler-prep.outputs.list }}" "$OUT/assembler.md" "$OUT/assembler.json" 2>&1 | tee "$OUT/assembler.log"
       - name: Отчёт в summary и лог
         if: always()
         run: |
@@ -377,7 +580,14 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: eval-cache
-          key: eval-cache-${{ github.run_id }}
+          key: eval-cache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Кэш → общий артефакт для всех веток
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: eval-cache
+          path: eval-cache/
+          retention-days: 30
       - uses: actions/upload-artifact@v6
         if: always()
         with:
