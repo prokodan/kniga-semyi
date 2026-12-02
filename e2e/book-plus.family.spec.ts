@@ -98,8 +98,12 @@ async function seed() {
   await must("перевод рецепта", db.from("family_decisions").insert({ family_id: FAMILY, kind: "recipe", key: S.kuksi, payload: { hash: recipeHash(recipe), tr: { ko: KUKSI_KO }, tried: ["ko"] } }));
 }
 
-/** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/book-plus*), как в chapter-section. */
-const LOG = /^z3\/book-plus/.test(process.env.GITHUB_HEAD_REF ?? "") || Boolean(process.env.CI); // ВРЕМЕННО: снимки для PR #642, следующим коммитом убрать
+/**
+ * Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/book-plus*), как в chapter-section.
+ * В контейнер e2e (ci.yml, docker run) GITHUB_HEAD_REF сейчас не передаётся — снимки PR #642 сняты отдельным коммитом
+ * и лежат в docs/screens/452/.
+ */
+const LOG = /^z3\/book-plus/.test(process.env.GITHUB_HEAD_REF ?? "");
 
 async function shot(page: Page, name: string, o: { full?: boolean; locator?: string } = {}) {
   mkdirSync(DIR, { recursive: true });
