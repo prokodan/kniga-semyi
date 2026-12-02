@@ -4,6 +4,9 @@
 //
 // #572 студия (02.12): файлы — обработанные MP3 из памяти браузера; библиотека — без запасного голоса (ждём файл), живой
 // синтез — до 4 с, потом голос браузера; медленная сеть (Slow 3G) — page.route с задержкой и полосой ~50 КБ/с.
+// #593: после «Отправить» — сразу отклик из библиотеки; мостик модели и вопрос — раздельно, подряд без паузы; живой мостик не
+// готов за 8 с — нейтральный; пора говорить, а нечего — фраза-ожидание; браузер — только поломка. Медленный живой синтез
+// в mock — семья с меткой «[медленный голос]» в названии (e2e/env.ts: задержка 6 с, lib/voice/testing.ts).
 // Звук — заглушка как в iPhone Safari (#413, e2e/support.ts → iosAudio): play() без жеста → NotAllowedError, play() в жесте
 // разблокирует элемент; «играет» 4 с, pause() останавливает. Голос браузера — заглушка speechSynthesis со счётчиком.
 // Снимки 390×844 — e2e-screens/voice/ (артефакт CI).
@@ -116,17 +119,24 @@ test("#572: вопрос звучит хорошим голосом; без же
   });
 });
 
-test("#572: /admin/voice — кандидаты голосов с пробами, библиотека, произношение", async ({ page }) => {
+test("#593: /admin/voice — кандидаты Gemini и OpenAI: пробы и замер скорости, библиотека, произношение", async ({ page }) => {
+  test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await adminLogin(page, "/admin"); // /admin/voice без входа уводит на пульт с PIN
   await page.goto("/admin/voice");
   await expect(page.getByRole("heading", { name: "Голос вопросов" })).toBeVisible();
-  await page.getByRole("button", { name: /Синтезировать пробы/ }).click();
-  await expect(page.getByText("Пробы готовы — послушайте.")).toBeVisible({ timeout: 60_000 });
-  // 4 кандидата × 3 одинаковых вопроса — у каждой пробы плеер
-  await expect(page.locator("#voice audio[data-final]")).toHaveCount(12);
+  // 10 кандидатов (Gemini 3.8 Flash TTS ×4, Flash-Lite ×3 с Gacrux, OpenAI gpt-4o-mini-tts ×3) × 5 фраз разной длины
+  await page.getByRole("button", { name: /Синтезировать пробы и замерить скорость \(10 кандидатов × 5 фраз\)/ }).click();
+  await expect(page.getByText("Готово: 10 кандидатов — сравните скорость и послушайте.")).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator("#voice audio[data-final]")).toHaveCount(50);
   // #572 студия: у каждой пробы — оригинал провайдера для сравнения
-  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(12);
+  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(50);
+  // #593: у каждого кандидата — медиана времени синтеза рядом с прослушиванием; OpenAI — с датой отключения
+  await expect(page.locator("[data-speed]")).toHaveCount(10);
+  for (const el of await page.locator("[data-speed]").all()) await expect(el).toContainText(/медиана \d+\.\d с по 5 фразам/);
+  await expect(page.getByText(/06\.01\.2027/).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
+  await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %
   await expect(page.getByRole("button", { name: /Сгенерировать библиотеку/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "3. Произношение имён и мест" })).toBeVisible();
   await shot(page, "04-admin", false); // страница длинная (84 фразы библиотеки) — WebKit не снимает выше 32 767 px
@@ -146,7 +156,7 @@ async function slow3g(page: Page) {
   });
 }
 
-test("#572 студия: Slow 3G, iPhone 390×844 — вопрос из библиотеки звучит синтезом; уточнение — синтезом или браузером после 4 с", async ({
+test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из библиотеки звучат синтезом; следующий вопрос — синтезом, браузер молчит", async ({
   page,
 }) => {
   test.skip(test.info().project.name !== "iphone", "медленная сеть — проверка для iPhone");
@@ -166,7 +176,7 @@ test("#572 студия: Slow 3G, iPhone 390×844 — вопрос из библ
   page.on("request", (r) => r.url().includes("/storage/v1/object/") && files.push(r.url()));
   await slow3g(page);
 
-  await test.step("новая семья → первый вопрос (приветствие + вопрос банка — библиотека)", async () => {
+  await test.step("новая семья → первый вопрос (мостик-приветствие + вопрос банка — оба из библиотеки)", async () => {
     await page.goto("/start?pack=koryo");
     await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 3G ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
@@ -190,7 +200,7 @@ test("#572 студия: Slow 3G, iPhone 390×844 — вопрос из библ
     await shot(page, "06-3g-library-playing");
   });
 
-  await test.step("ответ → уточнение (живой синтез): звучит синтезом, а если не успел за 4 с — голосом браузера; не оба", async () => {
+  await test.step("ответ → мостик модели (живой синтез) + вопрос банка: звучит синтезом, голос браузера молчит", async () => {
     const before = await voiceLog(page);
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
@@ -204,11 +214,65 @@ test("#572 студия: Slow 3G, iPhone 390×844 — вопрос из библ
         { timeout: 90_000 },
       )
       .toBeGreaterThan(0);
-    await page.waitForTimeout(5_000); // запасной голос не должен догнать синтез (и наоборот)
+    await page.waitForTimeout(9_000); // дольше порога 8 с: запасной голос не должен догнать синтез
     const after = await voiceLog(page);
-    const synth = after.plays.length > before.plays.length;
-    const browser = after.spoken > before.spoken;
-    expect(synth !== browser).toBe(true);
+    expect(after.plays.length).toBeGreaterThan(before.plays.length);
+    expect(after.spoken).toBe(before.spoken);
     await shot(page, "07-3g-followup");
+  });
+});
+
+test("#593: отклик сразу после ответа; живой мостик готовится 6 с (iPhone 390×844) — фраза-ожидание, затем синтез; браузер молчит", async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.setTimeout(240_000);
+  await page.setViewportSize(SIZE);
+
+  await test.step("библиотека с откликами, фразами-ожиданиями и нейтральными мостиками (заглушка tts)", async () => {
+    await adminLogin(page, "/admin");
+    await page.goto("/admin/voice");
+    await page.getByRole("button", { name: /Сгенерировать библиотеку/ }).click();
+    await expect(page.getByText(/Библиотека готова/)).toBeVisible({ timeout: 180_000 });
+  });
+
+  await iosAudio(page);
+  await countingSynth(page);
+
+  await test.step("семья с меткой «[медленный голос]» → первый вопрос (библиотека, без задержки)", async () => {
+    await page.goto("/start?pack=koryo");
+    await page.getByLabel("Как назовём книгу?").fill(`Книга E2E [медленный голос] ${Date.now().toString(36)}`);
+    await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
+    await agreeConsent(page);
+    await page.getByRole("button", { name: "Создать книгу" }).click();
+    await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
+    const btn = page.getByRole("button", { name: /голос готовится|Прослушать вопрос/ });
+    await expect(btn).toBeVisible({ timeout: 15_000 });
+    await btn.click(); // жест: дальше звук идёт сам
+    await expect.poll(async () => (await voiceLog(page)).plays.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect((await voiceLog(page)).spoken).toBe(0);
+    await page.waitForTimeout(5_000); // вопрос отзвучал, предзагрузка (отклики, фразы-ожидания) — в памяти
+  });
+
+  await test.step("«Отправить рассказ» → сразу отклик; мостик модели готовится 6 с → фраза-ожидание («голос готовится»), затем синтез", async () => {
+    const before = await voiceLog(page);
+    const added = async () => (await voiceLog(page)).plays.length - before.plays.length;
+    await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
+    await page.getByRole("button", { name: "Отправить рассказ" }).click();
+    await expect.poll(added, { timeout: 3_000 }).toBe(1); // отклик — сразу, пока идут расшифровка и выбор вопроса
+    await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible({ timeout: 60_000 });
+    // отклик отзвучал, мостика ещё нет — фраза-ожидание, кнопка «голос готовится»
+    await expect.poll(added, { timeout: 15_000 }).toBe(2);
+    await expect(page.getByRole("button", { name: /голос готовится/ })).toBeVisible();
+    await shot(page, "08-filler-preparing");
+    // затем — мостик и вопрос синтезом (одним файлом, без паузы)
+    await expect.poll(added, { timeout: 20_000 }).toBe(3);
+    await page.waitForTimeout(3_000);
+    const after = await voiceLog(page);
+    expect(after.plays.slice(before.plays.length).every((src) => src.startsWith("blob:"))).toBe(true);
+    expect(after.spoken).toBe(before.spoken); // голос браузера молчит
+    await shot(page, "09-filler-then-synth");
   });
 });

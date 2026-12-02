@@ -16,7 +16,9 @@ import {
   fillPronunciations,
   generateLibraryBatch,
   libraryLinks,
+  measureCandidate,
   planSpeech,
+  speedResults,
   upgradeClip,
   upgradeStaleBatch,
   regenerateLibraryText,
@@ -41,7 +43,7 @@ beforeEach(() => {
 describe("#572 кэш синтеза: повтор не стоит денег", () => {
   it("та же фраза тем же голосом — один вызов tts; файл в бакете, WAV играет", async () => {
     const spec = await currentSpec(store);
-    expect(spec.model).toBe("mock");
+    expect(spec.model).toBe("mock:gemini-3.8-flash-tts"); // без ключей — модель хэша «mock:<модель>»
     const before = ttsCalls();
     const req = {
       kind: "live" as const,
@@ -316,5 +318,59 @@ describe("#572 студия: старые файлы и предзагрузка
     expect(links).toEqual([
       { text: t.text, url: expect.stringMatching(/^data:audio\/mpeg/) },
     ]);
+  });
+});
+
+describe("#593 кандидаты голоса: скорость — критерий выбора", () => {
+  it("10 кандидатов: Gemini Flash, Flash-Lite (с Gacrux) и OpenAI; у кандидата 5 фраз; замер — медиана по впервые синтезированным", async () => {
+    const { CANDIDATES, SAMPLE_QUESTIONS } = await import("./settings");
+    expect(CANDIDATES.map((c) => c.model)).toEqual(expect.arrayContaining(["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gpt-4o-mini-tts"]));
+    expect(CANDIDATES).toHaveLength(10);
+    expect(CANDIDATES.some((c) => c.key === "gemini-3.8-flash-lite-tts/Gacrux")).toBe(true);
+    expect(CANDIDATES.filter((c) => c.provider === "openai").every((c) => c.shutdown === "06.01.2027")).toBe(true);
+    expect(SAMPLE_QUESTIONS).toHaveLength(5);
+    const key = CANDIDATES.find((c) => c.model === "gpt-4o-mini-tts")!.key;
+    const before = ttsCalls();
+    const r = (await measureCandidate(key, {}, store))!;
+    expect(ttsCalls()).toBe(before + 5);
+    expect(r.samples).toHaveLength(5);
+    expect(r.median).not.toBeNull();
+    expect((await speedResults(store))[key]!.samples).toHaveLength(5);
+    // повтор без fresh — пробы из кэша, без синтеза; fresh — пять новых
+    await measureCandidate(key, {}, store);
+    expect(ttsCalls()).toBe(before + 5);
+    const fresh = (await measureCandidate(key, { fresh: true }, store))!;
+    expect(ttsCalls()).toBe(before + 10);
+    expect(fresh.samples).toHaveLength(5);
+  });
+
+  it("выбор голоса — модель + голос; разные модели с одним голосом — разные файлы", async () => {
+    const { parseChoice, clipHash } = await import("./settings");
+    expect(parseChoice({ voice: "Sulafat" })).toMatchObject({ model: "gemini-3.8-flash-tts", voice: "Sulafat" }); // до #593
+    expect(parseChoice({ model: "gpt-4o-mini-tts", voice: "marin", style: "тепло" })).toEqual({ model: "gpt-4o-mini-tts", voice: "marin", style: "тепло" });
+    expect(parseChoice({ model: "gpt-4o-mini-tts", voice: "Sulafat" }).model).toBe("gemini-3.8-flash-tts"); // нет такого кандидата
+    const a = clipHash("Где?", { model: "gemini-3.8-flash-tts", voice: "Sulafat", style: "" });
+    const b = clipHash("Где?", { model: "gemini-3.8-flash-lite-tts", voice: "Sulafat", style: "" });
+    expect(a).not.toBe(b);
+  });
+
+  it("фразы-ожидания — в библиотеке (вид filler) и в предзагрузке", async () => {
+    const { FILLERS } = await import("./library-texts");
+    expect(FILLERS.length).toBeGreaterThanOrEqual(8);
+    expect(FILLERS.length).toBeLessThanOrEqual(10);
+    const fillers = libraryTexts().filter((t) => t.kind === "filler");
+    expect(fillers.map((f) => f.text)).toEqual([...FILLERS]);
+    await generateLibraryBatch({ only: fillers[0]!.key }, store);
+    expect(await libraryLinks([FILLERS[0]!], store)).toHaveLength(1);
+  });
+
+  it("отклики (8–10, вид ack) и нейтральные мостики (вид neutral) — в библиотеке и в предзагрузке с ролью", async () => {
+    const { ACKS, NEUTRAL_BRIDGES } = await import("./library-texts");
+    expect(ACKS.length).toBeGreaterThanOrEqual(8);
+    expect(ACKS.length).toBeLessThanOrEqual(10);
+    expect(ACKS.every((a) => !a.includes("?") && a.length <= 26)).toBe(true); // около секунды, без вопроса
+    expect(libraryTexts().filter((t) => t.kind === "ack").map((t) => t.text)).toEqual([...ACKS]);
+    expect(libraryTexts().filter((t) => t.kind === "neutral").map((t) => t.text)).toEqual([...NEUTRAL_BRIDGES]);
+    expect(NEUTRAL_BRIDGES).not.toContain("Спасибо, это очень ценно."); // мостик заглушки ИИ — живой (e2e)
   });
 });

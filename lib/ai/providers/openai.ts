@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { ProviderError, type AiProvider, type AiStep, type ProviderCall } from "../types";
 import { parseJsonLoose } from "../util";
 import { fetchJson } from "./http";
+import { wavDurationSec } from "./wav";
 
 const BASE = "https://api.openai.com/v1";
 
@@ -29,10 +30,12 @@ function auth(): string {
 export const openaiProvider: AiProvider = {
   name: "openai",
   isConfigured: () => Boolean(env.openaiApiKey()),
-  // #572: tts — только Gemini (OpenAI закрывает gpt-4o-mini-tts / tts-1 06.01.2027; голос другой — интервью одним голосом)
-  supports: (step: AiStep) => step !== "tts",
+  // #593: tts — кандидат голоса в /admin/voice (gpt-4o-mini-tts; OpenAI снимает её 06.01.2027 — см. lib/voice/settings.ts).
+  // Голос выбирается один на всё интервью: lib/voice зовёт tts только выбранной моделью (avoidModels), без смешивания.
+  supports: () => true,
 
   async call<S extends AiStep>(req: ProviderCall<S>) {
+    if (req.step === "tts") return openaiTts(req as ProviderCall<"tts">); // #593 — ниже
     if (req.step === "transcribe") {
       const input = req.input as ProviderCall<"transcribe">["input"];
       const form = new FormData();
@@ -114,3 +117,46 @@ export const openaiProvider: AiProvider = {
     };
   },
 };
+
+// ---------------- #593: озвучка вопросов (шаг tts) ----------------
+
+/** Аудио-токенов gpt-4o-mini-tts в секунду звука (≈ $0,015 за минуту при $12 за 1M) — если ответ не вернул usage. */
+export const OPENAI_TTS_TOKENS_PER_SEC = 1250 / 60;
+
+/** POST /v1/audio/speech: текст, голос, instructions (стиль), ответ — WAV 24 кГц моно 16 бит. */
+export function openaiTtsBody(model: string, input: { text: string; voice: string; style?: string }) {
+  return {
+    model,
+    input: input.text,
+    voice: input.voice,
+    ...(input.style?.trim() ? { instructions: input.style.trim() } : {}),
+    response_format: "wav",
+  };
+}
+
+async function openaiTts(req: ProviderCall<"tts">) {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/audio/speech`, {
+      method: "POST",
+      headers: { authorization: auth(), "content-type": "application/json" },
+      body: JSON.stringify(openaiTtsBody(req.model, req.input)),
+      signal: req.signal,
+    });
+  } catch (e) {
+    if (req.signal.aborted) throw new ProviderError("timeout", "timeout", "openai");
+    throw new ProviderError(`network: ${(e as Error).message}`, "error", "openai");
+  }
+  if (res.status === 429) throw new ProviderError("429 rate limited", "rate_limited", "openai");
+  if (!res.ok) throw new ProviderError(`HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`, "error", "openai");
+  const wav = Buffer.from(await res.arrayBuffer());
+  const durationSec = wavDurationSec(wav) ?? 0;
+  if (durationSec < 0.2) throw new ProviderError("слишком короткое аудио", "bad_output", "openai");
+  return {
+    output: { audioBase64: wav.toString("base64"), mimeType: "audio/wav", durationSec: Math.round(durationSec * 100) / 100 },
+    usage: {
+      inputTokens: Math.ceil(((req.input.style?.length ?? 0) + req.input.text.length) / 4),
+      outputTokens: Math.ceil(durationSec * OPENAI_TTS_TOKENS_PER_SEC),
+    },
+  };
+}

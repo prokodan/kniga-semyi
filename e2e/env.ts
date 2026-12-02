@@ -8,4 +8,7 @@ export const E2E_ENV = {
   CRON_SECRET: process.env.CRON_SECRET || "e2e-cron-secret",
   // приглашение команды (/start?invite=) — только для e2e
   TEAM_INVITE_SECRET: "e2e-team-invite",
+  // #593: «медленный живой синтез» (6 с) — только у семьи с этой меткой в названии и только в mock (lib/voice/testing.ts)
+  VOICE_MOCK_SLOW_MARK: "[медленный голос]",
+  VOICE_MOCK_LIVE_DELAY_MS: "6000",
 } as const;

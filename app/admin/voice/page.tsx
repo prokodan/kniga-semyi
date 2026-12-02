@@ -13,12 +13,14 @@ import { getAiMode } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { usageEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
-import { CANDIDATE_VOICES, SAMPLE_QUESTIONS } from "@/lib/voice/settings";
+import { summarizeEvents, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
+import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { auditionsAction, chooseTakeAction, chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
+import { chooseTakeAction, chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
+import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
 import { WordEditor } from "./_ui/WordEditor";
 
@@ -26,8 +28,17 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 export const metadata: Metadata = { title: "Голос вопросов · админка · Книга семьи", robots: { index: false, follow: false } };
 
-const KIND: Record<string, string> = { question: "вопрос", bridge: "мостик", reask: "переспрос", gentle: "бережно" };
-const KIND_EVENT: Record<string, string> = { library: "из библиотеки", live: "живой синтез", mixed: "мостик + живое" };
+const KIND: Record<string, string> = {
+  question: "вопрос",
+  bridge: "мостик",
+  reask: "переспрос",
+  gentle: "бережно",
+  filler: "фраза-ожидание",
+  ack: "отклик после ответа",
+  neutral: "нейтральный мостик",
+};
+const KIND_EVENT: Record<string, string> = { library: "из библиотеки", live: "живой синтез", mixed: "библиотека + живое" };
+const REASON: Record<string, string> = { timeout: "синтез не готов за 8 с", failed: "синтез упал", network: "файл не скачался", error: "ошибка" };
 
 /** Перцентиль отсортированного массива */
 const pct = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
@@ -62,7 +73,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let words: WordView[] = [];
   let cost: VoiceCost | null = null;
   let takeUrls = new Map<string, string>();
-  const share = new Map<number, Awaited<ReturnType<typeof store.eventStats>>>();
+  const share = new Map<number, EventSummary>();
   let synthMs: number[] = [];
   const family = sp.family && /^[0-9a-f-]{36}$/i.test(sp.family) ? sp.family : null;
   try {
@@ -75,13 +86,14 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       cost = await voiceCost(db, lib.spec.model);
     }
     if (family) words = await familyWordsView(store, family);
-    for (const d of [7, 30]) share.set(d, await store.eventStats(d));
+    for (const d of [7, 30]) share.set(d, summarizeEvents(await store.eventRows(d)));
     synthMs = await store.liveSynthMs(7);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
 
   const items = lib?.items ?? [];
+  const chosenModel = lib ? realModel(lib.spec.model) : "—";
   const done = items.filter((i) => i.takes.length === 3 && i.takes.every((c) => c?.status === "ready")).length;
   const chosen = items.filter((i) => i.row?.chosen !== null && i.row?.chosen !== undefined).length;
 
@@ -105,15 +117,15 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       <Section
         id="voice"
         title="1. Голос"
-        hint="Каждый кандидат читает три одинаковых вопроса: обычный, с местом и бережный. Выбор хранится в настройке, не в коде; смена голоса или стиля — новая библиотека."
+        hint="Скорость — критерий выбора (#593): у каждого кандидата пять фраз разной длины — послушать и время синтеза (медиана). Библиотека и живой синтез звучат одним выбранным голосом, провайдеров не смешиваем. Выбор хранится в настройке, не в коде; смена голоса или стиля — новая библиотека."
       >
         <Card>
           <p>
-            Сейчас: <b>{lib?.spec.voice ?? "—"}</b>
+            Сейчас: <b>{lib?.spec.voice ?? "—"}</b> · {chosenModel}
           </p>
           <form action={saveStyleAction} className="mt-2 flex flex-col gap-2">
             <label className="text-sm text-muted" htmlFor="style">
-              Инструкция стиля для голоса
+              Инструкция стиля для голоса (у всех кандидатов одна)
             </label>
             <textarea id="style" name="style" className={`${inputCls} min-h-24 py-2`} defaultValue={lib?.spec.style ?? ""} maxLength={600} />
             <button type="submit" className={btnGhostCls}>
@@ -121,11 +133,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             </button>
           </form>
         </Card>
-        <form action={auditionsAction}>
-          <button type="submit" className={btnCls}>
-            Синтезировать пробы ({CANDIDATE_VOICES.length} × {SAMPLE_QUESTIONS.length})
-          </button>
-        </form>
+        <CandidateRunner keys={auditions.map((a) => a.key)} />
         <p className="text-sm text-muted">
           Каждый файл проходит студийную обработку: тишина по краям срезается, громкость выравнивается к −16 LUFS (пик ≤ −1,5 dBFS),
           края — плавные 15 мс, итог — MP3 64 кбит/с моно 24 кГц (≈ 8 КБ в секунду).
@@ -135,44 +143,67 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             Обработать старые файлы (до студийной обработки)
           </button>
         </form>
-        {auditions.map((a) => (
-          <Card key={a.voice}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium">
-                {a.voice} <span className="text-muted">— {a.note}</span> {lib?.spec.voice === a.voice ? <Badge tone="ok">выбран</Badge> : null}
-              </p>
-              {lib?.spec.voice !== a.voice ? (
-                <form action={chooseVoiceAction}>
-                  <input type="hidden" name="voice" value={a.voice} />
-                  <button type="submit" className={btnGhostCls}>
-                    Выбрать этот голос
-                  </button>
-                </form>
-              ) : null}
-            </div>
-            <ol className="mt-2 flex flex-col gap-2">
-              {a.items.map((it, i) => (
-                <li key={i} className="flex flex-col gap-1">
-                  <span className="text-sm">{it.text}</span>
-                  {it.url ? (
-                    <>
-                      <audio controls preload="none" src={it.url} className="w-full" data-final="" />
-                      <AudioFacts audio={it.audio} bytes={it.bytes} />
-                      {it.origUrl ? (
-                        <details className="text-sm text-muted">
-                          <summary className="min-h-12 cursor-pointer py-3">Оригинал провайдера (WAV) — сравнить</summary>
-                          <audio controls preload="none" src={it.origUrl} className="w-full" />
-                        </details>
-                      ) : null}
-                    </>
+        {[...auditions]
+          .sort((x, y) => (x.speed?.median ?? 1e9) - (y.speed?.median ?? 1e9))
+          .map((a) => {
+            const chosen = lib?.spec.voice === a.voice && chosenModel === a.model;
+            return (
+              <Card key={a.key} id={`c-${a.key.replace(/[^a-z0-9]/gi, "-")}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium">
+                    {a.voice} <span className="text-muted">— {a.note}</span> {chosen ? <Badge tone="ok">выбран</Badge> : null}
+                  </p>
+                  {!chosen ? (
+                    <form action={chooseVoiceAction}>
+                      <input type="hidden" name="key" value={a.key} />
+                      <button type="submit" className={btnGhostCls}>
+                        Выбрать этот голос
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
+                <p className="text-sm text-muted">{a.model}</p>
+                <p className="mt-1" data-speed={a.key}>
+                  Скорость синтеза:{" "}
+                  {a.speed?.median != null ? (
+                    <b>
+                      медиана {(a.speed.median / 1000).toFixed(1)} с по {a.speed.samples.length} фразам
+                    </b>
                   ) : (
-                    <span className="text-sm text-muted">{it.status === "failed" ? `не вышло: ${it.error ?? ""}` : it.status === "pending" ? "синтезируется…" : "ещё нет пробы"}</span>
+                    "ещё не замерена"
                   )}
-                </li>
-              ))}
-            </ol>
-          </Card>
-        ))}
+                  {a.speed?.failed ? <span className="text-sm text-muted"> · не вышло: {a.speed.failed}</span> : null}
+                </p>
+                {a.shutdown ? (
+                  <p className="text-sm text-muted">⚠ Провайдер снимает модель {a.shutdown}: выбрать этот голос — значит сменить его до этой даты.</p>
+                ) : null}
+                <MeasureButton candidate={a.key} measured={Boolean(a.speed)} />
+                <ol className="mt-2 flex flex-col gap-2">
+                  {a.items.map((it, i) => (
+                    <li key={i} className="flex flex-col gap-1">
+                      <span className="text-sm">{it.text}</span>
+                      {it.url ? (
+                        <>
+                          <audio controls preload="none" src={it.url} className="w-full" data-final="" />
+                          <AudioFacts audio={it.audio} bytes={it.bytes} />
+                          {it.origUrl ? (
+                            <details className="text-sm text-muted">
+                              <summary className="min-h-12 cursor-pointer py-3">Оригинал провайдера (WAV) — сравнить</summary>
+                              <audio controls preload="none" src={it.origUrl} className="w-full" />
+                            </details>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="text-sm text-muted">
+                          {it.status === "failed" ? `не вышло: ${it.error ?? ""}` : it.status === "pending" ? "синтезируется…" : "ещё нет пробы"}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </Card>
+            );
+          })}
       </Section>
 
       <Section
@@ -265,11 +296,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       <Section
         id="share"
         title="4. Как прозвучали вопросы"
-        hint="Каждый вопрос интервью с флагом: прозвучал хорошим голосом (синтез) или запасным голосом браузера. Цель — не меньше 95 % синтезом. Браузер — когда живой синтез не готов за 4 с, упал или файл не скачался."
+        hint="Каждый вопрос интервью с флагом: прозвучал хорошим голосом (синтез, в том числе после фразы-ожидания) или запасным голосом браузера — только при поломке: синтез не готов за 8 с, упал или файл не скачался. Цель — не меньше 90 % синтезом."
       >
         <Card>
           <p>
-            Живой синтез за 7 дней (время провайдера, цель — готово за 4 с с показа вопроса):{" "}
+            Живой синтез за 7 дней (время провайдера):{" "}
             {synthMs.length ? (
               <b>
                 медиана {(pct(synthMs, 0.5) / 1000).toFixed(1)} с · 90 % — до {(pct(synthMs, 0.9) / 1000).toFixed(1)} с · фраз {synthMs.length}
@@ -280,26 +311,38 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           </p>
         </Card>
         {[7, 30].map((d) => {
-          const rows = share.get(d) ?? [];
-          const synth = rows.filter((r) => r.outcome === "synth").reduce((a, r) => a + r.n, 0);
-          const total = rows.reduce((a, r) => a + r.n, 0);
-          const pct = total ? Math.round((synth / total) * 1000) / 10 : null;
+          const m = share.get(d);
+          if (!m) return null;
+          const p100 = m.synthShare === null ? null : Math.round(m.synthShare * 1000) / 10;
+          const s = (ms: number | null) => (ms === null ? "—" : `${(ms / 1000).toFixed(1)} с`);
           return (
             <Card key={d}>
-              <p>
-                За {d} дней: {total ? <b>{pct} % синтезом</b> : "вопросов ещё не было"}
-                {total ? ` (${synth} из ${total})` : ""} {pct !== null ? <Badge tone={pct >= 95 ? "ok" : "over"}>{pct >= 95 ? "цель есть" : "ниже 95 %"}</Badge> : null}
+              <p data-share={d}>
+                За {d} дней: {m.total ? <b>{p100} % синтезом</b> : "вопросов ещё не было"}
+                {m.total ? ` (${m.synth} из ${m.total})` : ""}{" "}
+                {p100 !== null ? <Badge tone={p100 >= SYNTH_TARGET * 100 ? "ok" : "over"}>{p100 >= SYNTH_TARGET * 100 ? "цель есть" : "ниже 90 %"}</Badge> : null}
               </p>
-              {rows.length ? (
+              {m.total ? (
                 <ul className="mt-1 text-sm text-muted">
-                  {rows
-                    .sort((a, b) => b.n - a.n)
-                    .map((r) => (
-                      <li key={`${r.outcome}-${r.kind}`}>
-                        {r.outcome === "synth" ? "синтез" : "браузер"} · {KIND_EVENT[r.kind] ?? r.kind}: {r.n}
-                        {r.avg_wait_ms !== null ? ` · ждали в среднем ${(r.avg_wait_ms / 1000).toFixed(1)} с` : ""}
-                      </li>
-                    ))}
+                  <li>
+                    До первого звука: медиана {s(m.firstSoundP50)} · 90 % — до {s(m.firstSoundP90)}
+                  </li>
+                  <li>
+                    До самого вопроса: медиана {s(m.questionP50)} · 90 % — до {s(m.questionP90)} · фраза-ожидание звучала {m.fillers} раз · нейтральный мостик вместо живого — {m.neutralBridges} раз
+                  </li>
+                  {m.byKind.map((k) => (
+                    <li key={k.kind}>
+                      {KIND_EVENT[k.kind] ?? k.kind}: синтез {k.synth}, браузер {k.browser}
+                    </li>
+                  ))}
+                  {m.browser ? (
+                    <li>
+                      Почему браузер:{" "}
+                      {Object.entries(m.reasons)
+                        .map(([r, n]) => `${REASON[r] ?? r} — ${n}`)
+                        .join(", ")}
+                    </li>
+                  ) : null}
                 </ul>
               ) : null}
             </Card>

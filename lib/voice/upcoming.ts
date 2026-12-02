@@ -11,7 +11,7 @@ import { CONFIRM_TAIL } from "@/lib/interview/names";
 import { blockTransition, candidateQuestions, type SessionState } from "@/lib/interview/policy";
 import { bankText, spineCandidates, spineOf } from "@/lib/interview/spine";
 import type { Session } from "@/lib/types";
-import { ENGINE_PHRASES } from "./library-texts";
+import { ACKS, ENGINE_PHRASES, FILLERS, NEUTRAL_BRIDGES } from "./library-texts";
 import { libraryLinks } from "./synth";
 
 /** Мостики, которые звучат чаще всего — их держим в кэше браузера с первой минуты. */
@@ -55,8 +55,20 @@ export function upcomingTexts(state: SessionState, ahead = 2): string[] {
  * Что предзагрузить для сессии семьи: { text, url } кусков библиотеки. Без сессии (страница только открылась) —
  * приветствие и частые мостики. Чужая или закрытая сессия — только частые мостики.
  */
-export async function upcomingLinks(familyId: string, sessionId: string | null): Promise<{ text: string; url: string }[]> {
-  const texts = [...COMMON];
+/** #593: роль фразы на клиенте — отклик после ответа, фраза-ожидание, нейтральный мостик */
+export type VoiceRole = "ack" | "filler" | "neutral";
+
+export async function upcomingLinks(
+  familyId: string,
+  sessionId: string | null,
+): Promise<{ text: string; url: string; role?: VoiceRole }[]> {
+  // #593: отклики, фразы-ожидания и нейтральные мостики — всегда, их держим в памяти браузера с открытия экрана
+  const roles = new Map<string, VoiceRole>([
+    ...ACKS.map((t) => [t, "ack"] as const),
+    ...FILLERS.map((t) => [t, "filler"] as const),
+    ...NEUTRAL_BRIDGES.map((t) => [t, "neutral"] as const),
+  ]);
+  const texts = [...ACKS, ...COMMON, ...FILLERS, ...NEUTRAL_BRIDGES];
   if (!sessionId) texts.unshift(ENGINE_PHRASES.greeting!, ENGINE_PHRASES.welcomeBack!);
   else {
     try {
@@ -66,5 +78,8 @@ export async function upcomingLinks(familyId: string, sessionId: string | null):
       console.warn("[voice] предзагрузка: сессия", (e as Error).message);
     }
   }
-  return libraryLinks(texts);
+  return (await libraryLinks(texts)).map((l) => {
+    const role = roles.get(l.text);
+    return role ? { ...l, role } : l;
+  });
 }

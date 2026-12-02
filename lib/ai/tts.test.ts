@@ -68,8 +68,8 @@ describe("#572 провайдеры и роутер", () => {
     vi.unstubAllEnvs();
   });
 
-  it("OpenAI tts не берёт (закрывает TTS 06.01.2027), pronounce — берёт; tts не кэшируется в ai_cache", () => {
-    expect(openaiProvider.supports("tts")).toBe(false);
+  it("#593: OpenAI tts — кандидат голоса (снимается 06.01.2027), pronounce — берёт; tts не кэшируется в ai_cache", () => {
+    expect(openaiProvider.supports("tts")).toBe(true);
     expect(openaiProvider.supports("pronounce")).toBe(true);
     expect(geminiProvider.supports("tts")).toBe(true);
     expect(NO_ROUTER_CACHE_STEPS).toEqual(["tts"]);
@@ -130,5 +130,24 @@ describe("#572 провайдеры и роутер", () => {
     const wav = Buffer.from((res.output as { audioBase64: string }).audioBase64, "base64");
     expect(wav.toString("latin1", 0, 4)).toBe("RIFF");
     expect(res.usage).toMatchObject({ inputTokens: 12, outputTokens: 25 });
+  });
+
+  it("#593 вызов OpenAI gpt-4o-mini-tts: POST /audio/speech, голос и instructions, WAV в ответе", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    const wav = pcmToWav(Buffer.alloc(24_000 * 2 * 3)); // 3 с
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array(wav), { status: 200, headers: { "content-type": "audio/wav" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await openaiProvider.call({
+      step: "tts",
+      input: { text: "Где вы родились?", voice: "marin", style: "тепло, неспешно", lang: "ru" },
+      model: "gpt-4o-mini-tts",
+      systemPrompt: "",
+      signal: new AbortController().signal,
+    });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.openai.com/v1/audio/speech");
+    expect(JSON.parse(String(init.body))).toEqual({ model: "gpt-4o-mini-tts", input: "Где вы родились?", voice: "marin", instructions: "тепло, неспешно", response_format: "wav" });
+    expect((res.output as { durationSec: number }).durationSec).toBeCloseTo(3, 1);
+    expect(res.usage.outputTokens).toBe(63); // ≈ 20,8 токена в секунду
   });
 });

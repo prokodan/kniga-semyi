@@ -7,7 +7,9 @@ import { ai, getAiMode, getAiStore } from "@/lib/ai";
 import { AUDIO_VERSION, processVoice } from "./audio";
 import { libraryKeySet, libraryTexts, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
-import { CANDIDATE_VOICES, clipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type VoiceChoice, type VoiceSpec } from "./settings";
+import { CANDIDATES, clipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
+import { percentile } from "./metrics";
+import { mockLiveDelay } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
 import { segmentText } from "./text";
 
@@ -30,18 +32,30 @@ export async function getVoiceChoice(store: VoiceStore = getVoiceStore()): Promi
   return parseChoice(await store.getSetting("voice"));
 }
 
-/** Модель, под которую считаем хэш: первая в маршруте tts (mock — "mock"). */
-async function ttsModel(): Promise<string> {
-  if (getAiMode() === "mock") return "mock";
-  const route = await getAiStore().getRoute("tts");
-  return route.providers[0]?.model ?? "none";
+/** Модель хэша: выбранная модель; без ключей (mock) — «mock:<модель>», чтобы у кандидатов были разные файлы. */
+export function hashModel(model: string): string {
+  return getAiMode() === "mock" ? `mock:${model}` : model;
 }
+
+/** Настоящая модель провайдера из модели хэша. */
+export const realModel = (model: string) => model.replace(/^mock:/, "");
 
 export async function currentSpec(store: VoiceStore = getVoiceStore(), fresh = false): Promise<VoiceSpec> {
   if (!fresh && specCache && Date.now() - specCache.at < 30_000) return specCache.spec;
-  const spec = { ...(await getVoiceChoice(store)), model: await ttsModel() };
+  const c = await getVoiceChoice(store);
+  const spec = { ...c, model: hashModel(c.model) };
   specCache = { at: Date.now(), spec };
   return spec;
+}
+
+/**
+ * #593: синтез только выбранной моделью — голос библиотеки и живого синтеза один, провайдеров не смешиваем. Остальные
+ * модели маршрута tts исключаем из вызова (роутер не уйдёт на запасную модель с другим голосом); упала — голос браузера.
+ */
+async function onlyModel(model: string): Promise<string[]> {
+  if (getAiMode() === "mock") return [];
+  const route = await getAiStore().getRoute("tts");
+  return route.providers.map((e) => e.model).filter((m) => m !== realModel(model));
 }
 
 export function resetVoiceCaches(): void {
@@ -159,10 +173,11 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string): Promise<
     if (!(await store.claimClip(row, STALE_PENDING_MS))) return null; // синтезирует другой запрос / уже готово
     try {
       const t0 = Date.now();
+      await mockLiveDelay(req);
       const res = await ai.runWithMeta(
         "tts",
         { text: req.synthText, voice: req.spec.voice, style: req.spec.style },
-        { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Date.now() + 55_000 },
+        { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Date.now() + 55_000, avoidModels: await onlyModel(req.spec.model) },
       );
       const wav = Buffer.from(res.output.audioBase64, "base64");
       // оригинал — для переобработки и пар «оригинал → итог»; итог — обработанный MP3 (чистота, громкость, размер)
@@ -539,13 +554,60 @@ export async function chooseTake(key: string, take: number, store: VoiceStore = 
   return true;
 }
 
-/** Пробы голосов: каждый кандидат × три одинаковых вопроса, текущий стиль. */
-export async function auditionRequests(store: VoiceStore = getVoiceStore()): Promise<{ voice: string; note: string; items: ClipRequest[] }[]> {
+/** Пробы голосов (#593): каждый кандидат (модель + голос) × пять фраз разной длины, текущий стиль. */
+export async function auditionRequests(store: VoiceStore = getVoiceStore()): Promise<(Candidate & { items: ClipRequest[] })[]> {
   const base = await currentSpec(store, true);
-  return CANDIDATE_VOICES.map((c) => ({
+  return CANDIDATES.map((c) => ({
     ...c,
-    items: SAMPLE_QUESTIONS.map((q) => ({ kind: "audition" as const, text: q, synthText: q, spec: { ...base, voice: c.voice }, take: 0 })),
+    items: SAMPLE_QUESTIONS.map((q) => ({
+      kind: "audition" as const,
+      text: q,
+      synthText: q,
+      spec: { model: hashModel(c.model), voice: c.voice, style: base.style },
+      take: 0,
+    })),
   }));
+}
+
+/** Замер скорости кандидата: сколько провайдер синтезировал каждую из пяти фраз (мс), медиана, когда. */
+export interface SpeedResult {
+  samples: number[];
+  median: number | null;
+  failed: number;
+  at: string;
+}
+
+export async function speedResults(store: VoiceStore = getVoiceStore()): Promise<Record<string, SpeedResult>> {
+  const v = await store.getSetting("speed");
+  return v && typeof v === "object" ? (v as Record<string, SpeedResult>) : {};
+}
+
+/**
+ * Синтезировать пробы кандидата и замерить скорость (#593): пять фраз по очереди (не параллельно — как в интервью),
+ * время провайдера на каждую. fresh — новые дубли (замер заново, без кэша); иначе готовые пробы не синтезируются
+ * повторно, а в замер идут только новые. Пять фраз по ~5 с укладываются в 60 с функции.
+ */
+export async function measureCandidate(key: string, opts: { fresh?: boolean } = {}, store: VoiceStore = getVoiceStore()): Promise<SpeedResult | null> {
+  const group = (await auditionRequests(store)).find((g) => g.key === key);
+  if (!group) return null;
+  const take = opts.fresh ? 1000 + (Math.floor(Date.now() / 1000) % 1_000_000) : 0;
+  const samples: number[] = [];
+  let failed = 0;
+  for (const req of group.items) {
+    const r = await ensureClip({ ...req, take }, 55_000, store);
+    if (r.clip?.status !== "ready") {
+      failed++;
+      continue;
+    }
+    const ms = r.background ? (r.clip.audio as { synthMs?: number } | null)?.synthMs : undefined; // только что синтезирована
+    if (typeof ms === "number") samples.push(ms);
+  }
+  const all = await speedResults(store);
+  const prev = all[key];
+  const merged = opts.fresh || !prev ? samples : [...prev.samples, ...samples].slice(-10);
+  const result: SpeedResult = { samples: merged, median: percentile(merged, 0.5), failed, at: new Date().toISOString() };
+  if (merged.length || failed) await store.setSetting("speed", { ...all, [key]: result });
+  return result;
 }
 
 export interface AuditionItem {
@@ -560,8 +622,9 @@ export interface AuditionItem {
   error: string | null;
 }
 
-export async function auditionView(store: VoiceStore = getVoiceStore()): Promise<{ voice: string; note: string; items: AuditionItem[] }[]> {
+export async function auditionView(store: VoiceStore = getVoiceStore()): Promise<(Candidate & { items: AuditionItem[]; speed: SpeedResult | null })[]> {
   const groups = await auditionRequests(store);
+  const speed = await speedResults(store);
   const hashes = groups.flatMap((g) => g.items.map((i) => clipHash(i.synthText, i.spec, 0)));
   const clips = await store.getClips(hashes);
   // старые пробы (сырой WAV) — та же обработка, что у новых, без нового синтеза
@@ -572,8 +635,13 @@ export async function auditionView(store: VoiceStore = getVoiceStore()): Promise
     ...ready.filter((c) => c.orig_path).map((c) => ({ bucket: "private" as const, path: c.orig_path! })),
   ]);
   return groups.map((g) => ({
+    key: g.key,
+    provider: g.provider,
+    model: g.model,
     voice: g.voice,
     note: g.note,
+    ...(g.shutdown ? { shutdown: g.shutdown } : {}),
+    speed: speed[g.key] ?? null,
     items: g.items.map((i) => {
       const c = clips.get(clipHash(i.synthText, i.spec, 0)) ?? null;
       return {
@@ -589,17 +657,10 @@ export async function auditionView(store: VoiceStore = getVoiceStore()): Promise
   }));
 }
 
-export async function generateAuditions(voice?: string, store: VoiceStore = getVoiceStore()): Promise<{ failed: number }> {
-  const groups = (await auditionRequests(store)).filter((g) => !voice || g.voice === voice);
+/** Пробы всех кандидатов (тест, локально): по очереди, как measureCandidate. В админке — по кандидату за вызов. */
+export async function generateAuditions(key?: string, store: VoiceStore = getVoiceStore()): Promise<{ failed: number }> {
   let failed = 0;
-  await pool(
-    groups.flatMap((g) => g.items),
-    3,
-    async (req) => {
-      const r = await ensureClip(req, 50_000, store);
-      if (r.clip?.status !== "ready") failed++;
-    },
-  );
+  for (const g of (await auditionRequests(store)).filter((x) => !key || x.key === key)) failed += (await measureCandidate(g.key, {}, store))?.failed ?? 0;
   return { failed };
 }
 

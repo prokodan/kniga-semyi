@@ -2,47 +2,91 @@
 // таблице voice_settings (key 'voice'), не в коде. Чистые функции: хэши «голос + стиль + модель», ключ спецификации.
 import { createHash } from "node:crypto";
 
+export type TtsProvider = "gemini" | "openai";
+
 export interface VoiceChoice {
-  /** Готовый голос Gemini TTS */
+  /** Модель синтеза: голос библиотеки и живого синтеза — один, провайдеров не смешиваем (#593) */
+  model: string;
+  /** Готовый голос провайдера (Gemini: Sulafat…; OpenAI: marin…) */
   voice: string;
-  /** Инструкция стиля (speech_metadata.style у 3.8, фраза перед текстом у 3.1) */
+  /** Инструкция стиля (Gemini 3.8 — speech_metadata.style, 3.1 — фраза перед текстом, OpenAI — instructions) */
   style: string;
 }
 
-/** Голос + стиль + модель, под которую считаем хэш (первая в маршруте tts; в режиме mock — "mock"). */
-export interface VoiceSpec extends VoiceChoice {
+/** Выбор + модель, под которую считаем хэш (в режиме mock — «mock:<модель>»: у кандидатов разные хэши и без ключей). */
+export type VoiceSpec = VoiceChoice;
+
+export interface Candidate {
+  /** Ключ кандидата в админке и в замерах: «модель/голос» */
+  key: string;
+  provider: TtsProvider;
   model: string;
+  voice: string;
+  note: string;
+  /** Модель снимается провайдером — дата (выбирать такой голос — переезд через месяц) */
+  shutdown?: string;
 }
 
+const cand = (provider: TtsProvider, model: string, voice: string, note: string, shutdown?: string): Candidate => ({
+  key: `${model}/${voice}`,
+  provider,
+  model,
+  voice,
+  note,
+  ...(shutdown ? { shutdown } : {}),
+});
+
 /**
- * Кандидаты для выбора в /admin/voice: женские голоса (интервьюер в банке — «Правильно ли я поняла»), из описаний Google —
- * тёплые и мягкие: Sulafat — Warm, Vindemiatrix — Gentle, Achernar — Soft, Gacrux — Mature.
+ * Кандидаты для выбора в /admin/voice (#593: скорость — критерий выбора). Женские голоса (интервьюер в банке —
+ * «Правильно ли я поняла»). Gemini — описания Google: Sulafat — Warm, Vindemiatrix — Gentle, Achernar — Soft, Gacrux —
+ * Mature. Flash-Lite TTS — те же голоса, дешевле и, вероятно, быстрее. OpenAI gpt-4o-mini-tts: marin — лучший по
+ * качеству у OpenAI, coral и sage — тёплые; OpenAI снимает модель 06.01.2027 (developers.openai.com/docs/deprecations).
  */
-export const CANDIDATE_VOICES: readonly { voice: string; note: string }[] = [
-  { voice: "Sulafat", note: "тёплый" },
-  { voice: "Vindemiatrix", note: "мягкий, бережный" },
-  { voice: "Achernar", note: "тихий, мягкий" },
-  { voice: "Gacrux", note: "зрелый" },
+export const CANDIDATES: readonly Candidate[] = [
+  cand("gemini", "gemini-3.8-flash-tts", "Sulafat", "тёплый"),
+  cand("gemini", "gemini-3.8-flash-tts", "Vindemiatrix", "мягкий, бережный"),
+  cand("gemini", "gemini-3.8-flash-tts", "Achernar", "тихий, мягкий"),
+  cand("gemini", "gemini-3.8-flash-tts", "Gacrux", "зрелый"),
+  cand("gemini", "gemini-3.8-flash-lite-tts", "Sulafat", "тёплый · Flash-Lite"),
+  cand("gemini", "gemini-3.8-flash-lite-tts", "Vindemiatrix", "мягкий · Flash-Lite"),
+  cand("gemini", "gemini-3.8-flash-lite-tts", "Gacrux", "зрелый · Flash-Lite"),
+  cand("openai", "gpt-4o-mini-tts", "marin", "естественный · OpenAI", "06.01.2027"),
+  cand("openai", "gpt-4o-mini-tts", "coral", "тёплый · OpenAI", "06.01.2027"),
+  cand("openai", "gpt-4o-mini-tts", "sage", "спокойный · OpenAI", "06.01.2027"),
 ];
 
-/** Три одинаковых вопроса для сравнения голосов: обычный, с именем и местом, бережный. */
+/** Прежнее имя (до #593 — только голоса Gemini Flash) */
+export const CANDIDATE_VOICES = CANDIDATES;
+
+export const candidateOf = (model: string, voice: string) => CANDIDATES.find((c) => c.model === model && c.voice === voice) ?? null;
+export const providerOf = (model: string): TtsProvider => (model.startsWith("gpt-") ? "openai" : "gemini");
+
+/**
+ * Пять фраз разной длины — их слушают и по ним замеряют скорость (медиана): короткая, вопрос из двух фраз, с местом,
+ * бережная длинная, мостик. Первые три — те же, что в пробах до #593 (их файлы не синтезируются заново).
+ */
 export const SAMPLE_QUESTIONS: readonly string[] = [
   "Где вы родились? Где тогда жила ваша семья?",
   "Вы говорили, что выросли в Уштобе́. Расскажите, каким был ваш дом — кто жил с вами рядом?",
   "Спасибо, что поделились этим. Давайте немного передохнём — к этой теме можно вернуться позже, когда захотите.",
+  "Как интересно.",
+  "А кто в семье первым научил вас готовить — мама, бабушка или кто-то из соседей? Что вы готовили вместе чаще всего?",
 ];
 
 export const DEFAULT_STYLE =
   "Тепло и неспешно, как добрая собеседница, которая говорит с человеком 70–90 лет: спокойно, чётко, с паузами между фразами, без театральности.";
 
-export const DEFAULT_CHOICE: VoiceChoice = { voice: CANDIDATE_VOICES[0]!.voice, style: DEFAULT_STYLE };
+export const DEFAULT_CHOICE: VoiceChoice = { model: CANDIDATES[0]!.model, voice: CANDIDATES[0]!.voice, style: DEFAULT_STYLE };
 
-/** Из любого значения настройки — корректный выбор (пустое / битое → умолчание). */
+/** Из любого значения настройки — корректный выбор (пустое / битое / неизвестный кандидат → умолчание). */
 export function parseChoice(v: unknown): VoiceChoice {
   const o = (v && typeof v === "object" ? v : {}) as Partial<VoiceChoice>;
-  const voice = typeof o.voice === "string" && /^[A-Za-z][A-Za-z0-9_-]{1,59}$/.test(o.voice.trim()) ? o.voice.trim() : DEFAULT_CHOICE.voice;
   const style = typeof o.style === "string" ? o.style.trim().slice(0, 600) : DEFAULT_CHOICE.style;
-  return { voice, style };
+  // до #593 в настройке не было модели — это голос Gemini Flash
+  const model = typeof o.model === "string" && o.model.trim() ? o.model.trim() : DEFAULT_CHOICE.model;
+  const voice = typeof o.voice === "string" ? o.voice.trim() : "";
+  const c = candidateOf(model, voice);
+  return c ? { model: c.model, voice: c.voice, style } : { ...DEFAULT_CHOICE, style };
 }
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
