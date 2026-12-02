@@ -18,7 +18,7 @@
 // остаётся запасной (оценщик недоступен) и колонкой для сравнения. Плюс проверка без ИИ: числа из жизни («35 лет»).
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
-import { familyLooks, firstName, namesOnly, taleStorytellerName, taleThreshold } from "@/lib/tale/base";
+import { familyLooks, firstName, namesOnly, taleStorytellerName } from "@/lib/tale/base";
 import { pickTale2Stories, taleInputStories, type TaleStory } from "@/lib/tale/pick";
 import { TALE2_MIN_SECTIONS, TALE2_MIN_STORIES, TALE2_PAGES } from "@/lib/tale/types";
 import { LIFE_BLOCKS } from "@/lib/types";
