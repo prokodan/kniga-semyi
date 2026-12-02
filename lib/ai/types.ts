@@ -353,6 +353,11 @@ export const inputSchemas = {
           .max(12),
       })
       .optional(),
+    /**
+     * #614: повтор текста — проверка кода (lib/tale/plan.ts → checkText) нашла в страницах число из жизни, дату, настоящее
+     * имя / место или трудную тему: прошлый текст страниц и замечания. Исправляются только названные страницы.
+     */
+    retry: z.object({ pages: z.array(z.string()).min(1).max(12), notes: z.array(z.string().max(400)).min(1).max(12) }).optional(),
   }),
   illustrate: z.object({
     prompt: z.string().min(1),

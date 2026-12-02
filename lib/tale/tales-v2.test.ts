@@ -553,6 +553,36 @@ describe("#614: план сказки, проверка кодом, шаги з�
     expect(admin!.plan!.attempts[1]!.violations.map((v) => v.code)).toEqual(expect.arrayContaining(["life_order", "life_number"]));
   });
 
+  it("в тексте настоящее место → один повтор текста с замечанием проверки кода → семье уходит исправленный текст", async () => {
+    flags("tales_v2");
+    const id = await family(12, { gender: "m" });
+    await buyTale(id);
+    const { ai } = await import("@/lib/ai");
+    const real = ai.run.bind(ai);
+    let texts = 0;
+    const spy = vi.spyOn(ai, "run").mockImplementation((async (step: AiStep, input: unknown, opts: unknown) => {
+      const out = await real(step as never, input as never, opts as never);
+      if (step !== "tale_v2" || texts++ > 0) return out;
+      // первый текст: на второй странице — «русская печь» и срок годами
+      const t = structuredClone(out) as { pages: { text: string }[] };
+      t.pages[1]!.text = "Тёплый дух русской печи грел стаю сорок лет.";
+      return t;
+    }) as never);
+    const calls = (step: AiStep) => spy.mock.calls.filter((c) => c[0] === step);
+    await writeTale(id, { kind: "tale2" }); // план
+    const first = await writeTale(id, { kind: "tale2" }); // текст — с нарушениями
+    expect(first).toMatchObject({ status: "writing", stage: "text", resume: true, pages: [] });
+    expect((await adminTalePlans())[0]).toMatchObject({ next: "text_retry", text: null });
+    const second = await writeTale(id, { kind: "tale2" }); // повтор текста
+    expect(second.status).toBe("ready");
+    expect(calls("tale_v2")).toHaveLength(2);
+    const retry = (calls("tale_v2")[1]![1] as { retry?: { pages: string[]; notes: string[] } }).retry!;
+    expect(retry.pages[1]).toBe("Тёплый дух русской печи грел стаю сорок лет.");
+    expect(retry.notes.join(" ")).toMatch(/стр\. 2: число из жизни «сорок лет».*стр\. 2: настоящее имя, место или народ — «русск»/);
+    expect(second.pages[1]!.text).not.toMatch(/русск|сорок лет/);
+    expect((await adminTalePlans())[0]).toMatchObject({ status: "ready", text: { violations: [], retried: true, first: 2 } });
+  });
+
   it("шаг уже выполняется — busy; шаг завис (функцию убили) — запускается снова; три зависания — «не получилась»", async () => {
     flags("tales_v2");
     const id = await family(12);

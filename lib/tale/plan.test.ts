@@ -7,6 +7,7 @@ import type { TaleStory } from "./pick";
 import {
   betterPlan,
   checkPlan,
+  checkText,
   kendallTauB,
   lifeNumbersIn,
   lifeOrderIssue,
@@ -279,5 +280,45 @@ describe("лучший план и вход текста", () => {
     const input = taleV2Input({ storytellerName: "Людмила", gender: "f", grandchildren: ["Алина", "Тимур"], finale: true, appearance: "East Asian" }, forText);
     expect(inputSchemas.tale_v2.safeParse(input).success).toBe(true);
     expect(input.plan!.goal).toBe(good.goal);
+  });
+});
+
+describe("проверка текста сказки кодом", () => {
+  const list = stories(TWELVE);
+  const heroes = [{ name: "Маленькая Белочка" }, { name: "Старый Ёж" }];
+  const check = (pages: string[], allowed: string[] = ["Людмила", "Алина", "Тимур"]) => checkText(pages, { stories: list, heroes, allowed });
+
+  it("чистая сказка — нарушений нет; имя рассказчика и внуков — только на последней странице", () => {
+    const pages = [
+      "В зелёной долине жила Маленькая Белочка. Она мечтала собрать кедровые шишки к зиме.",
+      "На тропе встретился Старый Ёж и помог донести корзинку. Долго шли они через лес.",
+      "Алина и Тимур, знаете, кто был той Белочкой? Это ваша бабушка Людмила!",
+    ];
+    expect(check(pages)).toEqual([]);
+    // то же имя посреди сказки — нарушение (история «Дед Николай сеял рис» даёт настоящее имя Николай)
+    expect(check(["Белочка вспомнила, как дед Николай сеял зёрна.", pages[2]!]).map((v) => `${v.code}:${v.page}`)).toEqual(["real:1"]);
+  });
+
+  it("как в прогоне eval: настоящее имя из историй, «русская печь», «голодная птичка», срок годами, дата", () => {
+    const v = check([
+      "Белочка вспомнила историю про доброго Николая, который поделился мукой.",
+      "Тёплый дух русской печи даёт ему сил.",
+      "На тропе она встретила голодную птичку.",
+      "Тридцать пять лет Белочка лечила зверят, а в 1970 году построила дом.",
+      "Знаете, кто был той Белочкой?",
+    ]);
+    expect(v.map((x) => `${x.code}:${x.page}`)).toEqual(["real:1", "real:2", "hard:3", "life_number:4", "date:4"]);
+    expect(v[0]!.message).toContain("Николая");
+    expect(v[3]!.message).toBe("стр. 4: число из жизни «тридцать пять лет» — в сказке сроков и возраста нет («долго», «много дней»)");
+  });
+
+  it("вход повтора текста: прошлые страницы и замечания; без нарушений — повтора нет", () => {
+    const forText = planForText(mockPlan(list), list);
+    const explicit = { storytellerName: "Людмила", gender: "f" as const, grandchildren: ["Алина"], finale: true, appearance: "East Asian" };
+    const v = check(["Тёплый дух русской печи.", "Конец."]);
+    const input = taleV2Input(explicit, forText, { pages: ["Тёплый дух русской печи.", "Конец."], violations: v });
+    expect(input.retry).toEqual({ pages: ["Тёплый дух русской печи.", "Конец."], notes: [v[0]!.message] });
+    expect(inputSchemas.tale_v2.safeParse(input).success).toBe(true);
+    expect(taleV2Input(explicit, forText, { pages: ["Конец."], violations: [] }).retry).toBeUndefined();
   });
 });

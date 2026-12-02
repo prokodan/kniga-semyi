@@ -425,12 +425,36 @@ describe("#614: план сказки в eval и ворота", () => {
     expect(c.total).toBeCloseTo(0.007 * 1.5 + 0.009);
     const summary = { startedAt: "2026-12-03T10:00:00Z", mode: "gemini", label: "после", models: [], models2: ["gemini-3.6-flash"], modelsPlan: ["gemini-3.6-flash"], personas, cost };
     const md = renderTale2Gates(summary).join("\n");
-    expect(md).toContain(`до #614 — $${TALE2_TEXT_COST_BEFORE_USD.toFixed(4)} (один вызов tale_v2), после — $0.0195`);
+    expect(md).toContain(`до #614 — $${TALE2_TEXT_COST_BEFORE_USD.toFixed(4)} (один вызов tale_v2), после — $0.0195** (план $0.0070 × 1.50 вызова на сказку + текст $0.0090 × 1.00)`);
     expect(md).toContain("Цена продажи — 6 900 ₸, не меняется.");
     expect(tale2TextCost({ personas })).toBeNull();
     expect(renderTale2Gates({ ...summary, cost: undefined }).join("\n")).toContain("себестоимость не посчитана");
     // строки расхода плана попадают в «Себестоимость текста»
     expect(taleCost([{ step: "tale_plan", model: "m", status: "ok", input_tokens: 10, output_tokens: 5, latency_ms: 1000 }], () => 0.001)).toHaveLength(1);
+  });
+
+  it("текст с настоящим местом → повтор текста по замечанию, как в продукте; в воротах — исправленный текст", async () => {
+    const f = fakeAi(0, 5);
+    const run = f.ai.run as unknown as (step: string, input: unknown, opts?: RunOptions) => Promise<unknown>;
+    let texts = 0;
+    const ai = {
+      run: async (step: string, input: unknown, opts?: RunOptions) => {
+        const out = await run(step, input, opts);
+        if (step !== "tale_v2" || texts++ > 0) return out;
+        const t = structuredClone(out) as { pages: { text: string }[] };
+        t.pages[2]!.text = "Мама Журавлиха напевала корейские песни.";
+        return t;
+      },
+    } as unknown as Pick<AiRouter, "run">;
+    const r = await run1(ai);
+    const textCalls = f.calls.filter((c) => c.step === "tale_v2");
+    expect(textCalls).toHaveLength(2);
+    expect((textCalls[1]!.input as { retry?: { notes: string[] } }).retry!.notes[0]).toContain("корейск");
+    expect(r.plan!.text).toMatchObject({ retried: true, left: [] });
+    expect(r.flags.real).toBe(0);
+    expect(r.pages[2]).not.toContain("корейск");
+    expect(tale2Gates([{ runs2: [r] }])).toMatchObject({ textRetried: 1, textLeft: 0, lifeFlags: 0 });
+    expect(tale2TextCost({ cost: [{ step: "tale_plan", model: "m", calls: 1, inputTokens: 1, outputTokens: 1, usd: 0.01, seconds: 1 }, { step: "tale_v2", model: "m", calls: 2, inputTokens: 1, outputTokens: 1, usd: 0.01, seconds: 1 }], personas: [{ key: "saule", available: 0, runs: [], errors: [], runs2: [r] }] })).toMatchObject({ textCalls: 2, total: 0.03 });
   });
 
   it("настоящие места и народы в тексте сказки — флажок «настоящее», дата без года — «годы»: оба идут в ворота", () => {

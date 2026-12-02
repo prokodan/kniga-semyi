@@ -52,7 +52,20 @@ import { buyTale2, getTaleAccess, grantTaleAccess, isStageFamily, refundTaleRewr
 import { fixMixedScript, latinPrompt } from "./clean";
 import { pdfFriendly } from "./image";
 import { cleanChildName, isTaleStory, pickTale2Stories, pickTaleStories, taleInputStories } from "./pick";
-import { betterPlan, needsPlanRetry, planAttempt, planForText, planStories, storedPlan, taleV2Input, type PlanAttempt, type StoredPlan } from "./plan";
+import {
+  betterPlan,
+  checkText,
+  needsPlanRetry,
+  planAttempt,
+  planForText,
+  planStories,
+  storedPlan,
+  taleV2Input,
+  type PlanAttempt,
+  type StoredPlan,
+  type StoredTextCheck,
+  type TextViolation,
+} from "./plan";
 import {
   TALE2_MAX_PAGES,
   TALE2_MIN_SECTIONS,
@@ -114,8 +127,19 @@ export interface TaleData {
   heroes?: TaleHero[];
   /** #614: план, по которому написана сказка, и результат проверки кода — видит только команда (/admin/tales) */
   plan?: StoredPlan;
+  /** #614: проверка текста кодом (числа из жизни, даты, настоящие имена и места, трудные темы) — видит только команда */
+  textCheck?: StoredTextCheck;
   /** #614: задание «Сказки 2.0» по шагам — только пока сказка пишется (status = writing) */
   job?: Tale2Job;
+}
+
+/** #614: текст сказки после подстраховок кода (только имена, финал, кириллица) и его нарушения — черновик до повтора */
+interface Tale2Draft {
+  title: string;
+  moral: string;
+  coverPrompt: string;
+  pages: TalePage[];
+  violations: TextViolation[];
 }
 
 /** #614: явные поля входа сказки (#470) — считаются один раз, на первом шаге задания */
@@ -133,8 +157,10 @@ interface TaleExplicit {
  * TALE2_STEP_STALE_MS шаг начинается снова (ответ модели, если она успела, уже в ai_cache).
  */
 export interface Tale2Job {
-  /** Какой шаг делать: план, повтор плана с замечанием проверки кода, текст по плану */
-  next: "plan" | "plan_retry" | "text";
+  /** Какой шаг делать: план, повтор плана с замечанием проверки кода, текст по плану, повтор текста с замечанием */
+  next: "plan" | "plan_retry" | "text" | "text_retry";
+  /** Первый текст, в котором проверка кода нашла нарушения, — шаг text_retry правит его */
+  draft?: Tale2Draft;
   /** Шаг выполняется с этого времени (ISO); null — ждёт запуска */
   runningSince: string | null;
   /** Сколько раз этот шаг начинали */
@@ -524,6 +550,7 @@ function dataOf(extra: Extra | null): TaleData | null {
     ...(d.cover?.illustrationPrompt ? { cover: d.cover } : {}),
     ...(Array.isArray(d.heroes) && d.heroes.length ? { heroes: d.heroes } : {}),
     ...(d.plan?.plan ? { plan: d.plan } : {}),
+    ...(d.textCheck ? { textCheck: d.textCheck } : {}),
     ...(d.job?.next ? { job: d.job } : {}),
   };
 }
@@ -600,7 +627,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   return {
     ...common,
     ...(data.portrait ? { portrait: true } : {}),
-    ...(job ? { stage: job.next === "text" ? ("text" as const) : ("plot" as const), resume: jobState(job) === "due" } : {}),
+    ...(job ? { stage: job.next === "plan" || job.next === "plan_retry" ? ("plot" as const) : ("text" as const), resume: jobState(job) === "due" } : {}),
     ...(status === "ready" && data.moral ? { moral: data.moral } : {}),
     ...(status === "ready" && withCover ? { cover: { text: "", image: coverImage?.url ?? null, imageError: null, fallback: coverImage?.fallback ?? false } } : {}),
     status,
@@ -822,7 +849,9 @@ function taleFailure(e: unknown): TaleError {
  *   plan        — план (шаг ИИ tale_plan) и проверка кодом (lib/tale/plan.ts → checkPlan);
  *   plan_retry  — проверка нашла нарушения: один повтор плана с замечаниями;
  *   text        — текст строго по лучшему из планов (tale_v2, план во входе); план не прошёл проверку и после повтора —
- *                 сказка всё равно пишется (покупку не блокируем), в /admin/tales — пометка.
+ *                 сказка всё равно пишется (покупку не блокируем), в /admin/tales — пометка. Текст тоже проверяет код
+ *                 (checkText: числа из жизни, даты, настоящие имена и места, трудные темы);
+ *   text_retry  — в тексте нашлись нарушения: один повтор с замечаниями, семье уходит текст с меньшим числом нарушений.
  * Результат шага — в строке сказки (data.job); не вышло — попытка «Написать заново» возвращается, прежняя сказка на месте.
  */
 async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise<void> {
@@ -845,7 +874,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     const forPlan = planStories(stories);
     const run = { noCache: job.noCache, familyId, deadline: startedAt + TALE2_STEP_DEADLINE_MS };
 
-    if (job.next !== "text") {
+    if (job.next === "plan" || job.next === "plan_retry") {
       const prev = job.next === "plan_retry" ? job.attempts[0] : undefined;
       const attempt = await planAttempt(ai, forPlan, { gender: job.explicit.gender, pages: TALE2_PAGES, ...(prev ? { prev } : {}) }, run);
       const attempts = [...job.attempts, attempt];
@@ -860,7 +889,8 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     if (!plan) throw new Error("плана сказки нет");
     const texts = new Map(forPlan.map((p, i) => [p.id, stories[i]!.text_ru ?? ""]));
     const forText = planForText(plan.plan, forPlan, texts);
-    const tale = await ai.run("tale_v2", taleV2Input(job.explicit, forText), run);
+    const prior = job.next === "text_retry" ? job.draft : undefined;
+    const tale = await ai.run("tale_v2", taleV2Input(job.explicit, forText, prior ? { pages: prior.pages.map((p) => p.text), violations: prior.violations } : undefined), run);
     // герои — из плана: одни и те же на всех страницах, внешность не меняется (#614)
     const heroes: TaleHero[] = forText.plan.heroes.filter((h) => h.name);
     const title = fixMixedScript(namesOnly(tale.title.trim() || "Сказка", job.fullNames));
@@ -871,10 +901,10 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       .map((p) => ({ text: p.text.trim(), illustrationPrompt: latinPrompt(p.illustrationPrompt.trim() || "a gentle fairy-tale scene", heroes) }));
     if (pages.length === 0) throw new Error("в сказке нет страниц");
     const last = pages.length - 1;
+    const storytellerName = base.storytellerName ?? job.explicit.storytellerName;
     if (job.explicit.grandchildren.length === 0) {
       // Имени внука не дали — модель не должна его придумывать (#44). Герои носят прозвища («Журавлёнок, послушай…») —
       // их знаем и проверяем только последнюю страницу.
-      const storytellerName = base.storytellerName ?? job.explicit.storytellerName;
       const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]), ...heroes.map((h) => h.name), title);
       pages = pages.map((p, i) => (i !== last ? p : { ...p, text: neutralizeChildName(p.text, known, { vocative: true }) }));
     }
@@ -883,17 +913,31 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       const text = fixMixedScript(namesOnly(p.text, job.fullNames));
       return { ...p, text: !job.explicit.finale && i === last ? dropFinale(text) : text };
     });
+    // #614: текст проверяет код — числа из жизни, даты, настоящие имена и места, трудные темы. Нарушение — один повтор
+    // текста с замечанием (следующим шагом задания); после повтора семье уходит текст с меньшим числом нарушений.
+    const violations = checkText(
+      pages.map((p) => p.text),
+      { stories: stories.map((st) => ({ title: st.title ?? "", text_ru: st.text_ru ?? "" })), heroes, allowed: [storytellerName, job.explicit.storytellerName, ...job.explicit.grandchildren] },
+    );
+    const current: Tale2Draft = { title, moral: tale.moral.trim(), coverPrompt: tale.coverPrompt.trim(), pages, violations };
+    if (!prior && violations.length) {
+      console.warn(`[tale] ${familyId}: текст, нарушения — ${violations.map((v) => `${v.code} стр. ${v.page}`).join(", ")}`);
+      await saveTale(familyId, extra, { status: "writing", data: { ...base, job: { ...job, next: "text_retry", draft: current, runningSince: null, tries: 0 } } }, kind);
+      return;
+    }
+    const best = prior && prior.violations.length < violations.length ? prior : current;
     const heroLook = heroes.find((h) => h.look)?.look ?? "the main character of the fairy tale";
     const data: TaleData = {
       ...base,
-      title,
-      pages,
-      moral: fixMixedScript(namesOnly((tale.moral.trim() || plan.plan.moral).trim(), job.fullNames)) || null,
+      title: best.title,
+      pages: best.pages,
+      moral: fixMixedScript(namesOnly((best.moral || plan.plan.moral).trim(), job.fullNames)) || null,
       heroes,
-      cover: { illustrationPrompt: latinPrompt(tale.coverPrompt.trim() || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
+      cover: { illustrationPrompt: latinPrompt(best.coverPrompt || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
       // карточка героев — в начало каждой картинки (один герой одинаков на всех страницах)
       ...(base.base ? { base: { ...base.base, appearance: castCard(heroes, job.people) } } : {}),
       plan,
+      textCheck: { violations: best.violations, retried: Boolean(prior), first: prior ? prior.violations.length : violations.length },
     };
     if (job.clean) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
     await saveTale(familyId, extra, { status: "ready", data }, kind);
@@ -912,7 +956,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
  */
 export async function writeTaleSteps(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   let view = await writeTale(familyId, opts);
-  for (let i = 0; i < 4 && view.status === "writing" && view.resume; i++) view = await writeTale(familyId, { kind: opts.kind });
+  for (let i = 0; i < 5 && view.status === "writing" && view.resume; i++) view = await writeTale(familyId, { kind: opts.kind });
   return view;
 }
 
@@ -1105,6 +1149,8 @@ export interface AdminTalePlan {
   plan: StoredPlan | null;
   /** Сказка пишется: какой шаг задания следующий */
   next: Tale2Job["next"] | null;
+  /** Проверка текста кодом: нарушения ушедшего семье текста, был ли повтор */
+  text: StoredTextCheck | null;
 }
 
 /**
@@ -1128,7 +1174,7 @@ export async function adminTalePlans(limit = 30): Promise<AdminTalePlan[]> {
       const job = e.status === "writing" ? (d.job ?? null) : null;
       // пока сказка пишется — показываем то, что уже есть: лучший из готовых планов задания
       const pending = job?.attempts.length ? storedPlan(job.attempts, (job.stories ?? []).map((x) => ({ ...x, year: null, text_ru: "" }))) : null;
-      return { familyId: e.family_id, status: e.status, title: d.title, updatedAt: e.updated_at, plan: job ? pending : (d.plan ?? null), next: job?.next ?? null };
+      return { familyId: e.family_id, status: e.status, title: d.title, updatedAt: e.updated_at, plan: job ? pending : (d.plan ?? null), next: job?.next ?? null, text: job ? null : (d.textCheck ?? null) };
     });
 }
 

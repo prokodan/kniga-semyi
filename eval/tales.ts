@@ -28,6 +28,7 @@ import { familyLooks, firstName, namesOnly, taleStorytellerName } from "@/lib/ta
 import { pickTale2Stories, taleInputStories, type TaleStory } from "@/lib/tale/pick";
 import {
   dateIn,
+  checkText,
   LIFE_NUMBER_MIN as PLAN_LIFE_NUMBER_MIN,
   needsPlanRetry,
   planAttempt,
@@ -39,6 +40,7 @@ import {
   yearSpans as planYearSpans,
   type PlanAttempt,
   type PlanViolationCode,
+  type TextViolation,
 } from "@/lib/tale/plan";
 import { TALE2_MIN_SECTIONS, TALE2_MIN_STORIES, TALE2_PAGES } from "@/lib/tale/types";
 import { LIFE_BLOCKS } from "@/lib/types";
@@ -387,6 +389,8 @@ export interface Tale2PlanRun {
   sections: (number | null)[];
   /** τ-b опор по разделам жизни (1 — строго по порядку жизни) */
   tau: number | null;
+  /** Проверка текста кодом: был ли повтор, замечания к первому тексту и что осталось в итоговом */
+  text?: { retried: boolean; first: string[]; left: string[] };
 }
 
 /** Первые n разделов карты жизни, где у личности есть готовые истории (порядок жизни — так идёт интервью). */
@@ -475,10 +479,21 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
         tau: stored.check.tau.sections,
       };
       const forText = planForText(stored.plan, forPlan, new Map(forPlan.map((p, i) => [p.id, picked[i]!.text_ru ?? ""])));
-      const out = await o.ai.run("tale_v2", taleV2Input(input, forText), {});
+      let out = await o.ai.run("tale_v2", taleV2Input(input, forText), {});
+      // проверка текста кодом и один повтор с замечанием — как в продукте; остаётся текст с меньшим числом нарушений
+      const full = picked.map((p) => ({ title: p.title ?? "", text_ru: p.text_ru ?? "" }));
+      const textCheck = (t: AiOutput<"tale_v2">): TextViolation[] =>
+        checkText(t.pages.map((p) => p.text.trim()), { stories: full, heroes: forText.plan.heroes, allowed: [input.storytellerName, o.persona.name, ...input.grandchildren] });
+      const firstText = textCheck(out);
+      if (firstText.length) {
+        const again = await o.ai.run("tale_v2", taleV2Input(input, forText, { pages: out.pages.map((p) => p.text.trim()), violations: firstText }), {});
+        if (textCheck(again).length <= firstText.length) out = again;
+      }
+      planRun.text = { retried: firstText.length > 0, first: firstText.map((x) => x.message), left: textCheck(out).map((x) => x.message) };
       // сказка для проверок и оценщика: герои и цель — из плана; опора страницы = опора шага (номер истории по порядку жизни)
       tale = {
         ...out,
+        moral: out.moral.trim() || stored.plan.moral, // как в продукте: мораль текста, иначе — мораль плана
         heroes: forText.plan.heroes,
         plan: { goal: stored.plan.goal, trial: stored.plan.obstacles[0] ?? "", steps: stored.plan.obstacles.slice(0, 3), moral: stored.plan.moral },
         pages: out.pages.map((p, i) => ({ ...p, source: forText.anchors[i] ? forPlan.indexOf(forText.anchors[i]!) + 1 : null })),
@@ -662,6 +677,9 @@ export interface Tale2Gates {
   falseSources: number;
   /** «N лет», настоящие имена и места, годы и даты в тексте сказок */
   lifeFlags: number;
+  /** Сказок, где проверка текста кодом потребовала повтора, и где нарушения остались и после него */
+  textRetried: number;
+  textLeft: number;
   gates: Tale2Gate[];
   ok: boolean | null;
 }
@@ -690,14 +708,16 @@ export function tale2Gates(personas: readonly { runs2?: Tale2Run[] }[]): Tale2Ga
     { name: "Неверных опор страниц (оценщик)", now: any ? String(falseSources) : "не оценено", target: "0", ok: any ? falseSources === 0 : null },
     { name: "«N лет», настоящих имён, мест и дат в тексте", now: String(lifeFlags), target: "0", ok: lifeFlags === 0 },
   ];
-  return { tales, plansPassed, plansFirstTry, judged: judged.length, biography, fine, falseSources, lifeFlags, gates, ok: gates.some((g) => g.ok === false) ? false : gates.some((g) => g.ok === null) ? null : true };
+  const textRetried = all.filter((r) => r.plan?.text?.retried).length;
+  const textLeft = all.filter((r) => r.plan?.text?.left.length).length;
+  return { tales, plansPassed, plansFirstTry, judged: judged.length, biography, fine, falseSources, lifeFlags, textRetried, textLeft, gates, ok: gates.some((g) => g.ok === false) ? false : gates.some((g) => g.ok === null) ? null : true };
 }
 
 /**
  * Себестоимость текста одной «Сказки 2.0» после #614, $: вызовы плана (в среднем на сказку — с повторами) + текст, по
  * ответам моделей этого прогона (платный прайс). null — прогон целиком из кэша или в mock: считать не по чему.
  */
-export function tale2TextCost(s: Pick<TaleEvalSummary, "cost" | "personas">): { plan: number; planCalls: number; text: number; total: number } | null {
+export function tale2TextCost(s: Pick<TaleEvalSummary, "cost" | "personas">): { plan: number; planCalls: number; text: number; textCalls: number; total: number } | null {
   const avg = (step: string) => {
     const rows = (s.cost ?? []).filter((r) => r.step === step);
     const calls = rows.reduce((a, r) => a + r.calls, 0);
@@ -709,7 +729,8 @@ export function tale2TextCost(s: Pick<TaleEvalSummary, "cost" | "personas">): { 
   // заглушка отвечает бесплатно — «$0» было бы неправдой
   if (plan === null || text === null || !planned.length || plan + text === 0) return null;
   const planCalls = planned.reduce((a, r) => a + r.plan!.attempts.length, 0) / planned.length;
-  return { plan, planCalls, text, total: plan * planCalls + text };
+  const textCalls = planned.reduce((a, r) => a + (r.plan!.text?.retried ? 2 : 1), 0) / planned.length;
+  return { plan, planCalls, text, textCalls, total: plan * planCalls + text * textCalls };
 }
 
 /** «6 900» — обычным пробелом (toLocaleString ставит неразрывный, а отчёт читают и ищут как текст) */
@@ -730,10 +751,12 @@ export function renderTale2Gates(s: TaleEvalSummary): string[] {
     ...g.gates.map((x) => `| ${x.name} | ${x.now} | ${x.target} | ${icon(x.ok)} |`),
     "",
     ...(s.mode === "mock" ? ["Режим mock: сказку и план отдаёт заглушка, оценщик-заглушка всегда ставит 3 из 5 — ворота сюжета здесь не показательны (нужен прогон на моделях: Actions → eval → tales ✓).", ""] : []),
+    `Текст: проверка кода нашла нарушения и был повтор — ${g.textRetried} из ${g.tales} сказок; нарушения остались после повтора — ${g.textLeft}.`,
+    "",
     `Оценено оценщиком сюжета: ${g.judged} из ${g.tales}. Модели плана (tale_plan): ${s.modelsPlan?.join(", ") || "—"}; текста (tale_v2): ${s.models2?.join(", ") || "—"}.`,
     "",
     cost
-      ? `**Цена сказки (себестоимость текста): до #614 — ${usd(TALE2_TEXT_COST_BEFORE_USD)} (один вызов tale_v2), после — ${usd(cost.total)}** (план ${usd(cost.plan)} × ${cost.planCalls.toFixed(2)} вызова на сказку + текст ${usd(cost.text)}). ` +
+      ? `**Цена сказки (себестоимость текста): до #614 — ${usd(TALE2_TEXT_COST_BEFORE_USD)} (один вызов tale_v2), после — ${usd(cost.total)}** (план ${usd(cost.plan)} × ${cost.planCalls.toFixed(2)} вызова на сказку + текст ${usd(cost.text)} × ${cost.textCalls.toFixed(2)}). ` +
         `Сказка целиком с 11 картинками: $${TALE2_COST_BEFORE_USD.toFixed(2)} → $${(TALE2_COST_BEFORE_USD - TALE2_TEXT_COST_BEFORE_USD + cost.total).toFixed(2)}. Цена продажи — ${kzt(TALE2_PRICE_KZT)} ₸, не меняется.`
       : `**Цена сказки:** в этом прогоне ответы моделей — из кэша или заглушки, себестоимость не посчитана (до #614 текст — $${TALE2_TEXT_COST_BEFORE_USD}; сказка целиком — $${TALE2_COST_BEFORE_USD.toFixed(2)}). Цена продажи — ${kzt(TALE2_PRICE_KZT)} ₸, не меняется.`,
     "",
@@ -881,6 +904,7 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
           `- 🗺️ план (${pl.passed ? (pl.retried ? "прошёл проверку кода после повтора" : "прошёл проверку кода") : `не прошёл проверку кода — текст по попытке ${pl.chosen} из ${pl.attempts.length}`}): цель — «${cell(pl.goal)}»; препятствия — ${pl.obstacles.map((x) => `«${cell(x)}»`).join(", ") || "—"}`,
           `- 🗺️ опоры шагов: ${pl.anchors.join(" → ")}; разделы жизни: ${pl.sections.map((x) => x ?? "—").join(", ")}${pl.tau === null ? "" : `; τ = ${pl.tau.toFixed(2)}`}`,
           ...pl.attempts.flatMap((vs, k) => vs.map((x) => `- 🗺️ попытка ${k + 1}, ${x.code}: ${cell(x.message)}`)),
+          ...(pl.text?.retried ? [`- ✍️ текст: повтор по замечаниям проверки кода — ${pl.text.first.map(cell).join("; ")}${pl.text.left.length ? `. Осталось: ${pl.text.left.map(cell).join("; ")}` : ". После повтора нарушений нет"}`] : []),
         );
       }
       const j = r.judge;

@@ -502,6 +502,62 @@ export function storedPlan(attempts: readonly (PlanAttempt & { model?: string | 
   };
 }
 
+// ---------------- проверка текста сказки ----------------
+
+export interface TextViolation {
+  code: "life_number" | "date" | "real" | "hard";
+  /** Страница (с 1) */
+  page: number;
+  message: string;
+}
+
+/**
+ * Проверка текста сказки кодом, без ИИ, — то же, что у плана, но по страницам: числа из жизни («сорок лет»), годы и даты,
+ * настоящие имена, места и народы (из историй семьи и из списка REAL_WORLD), трудные темы, названные прямо. Имя
+ * рассказчика и внуков (allowed) — только на последней странице, в разгадке. Нарушение — один повтор текста с замечанием
+ * (как у плана); снова не прошёл — берём текст с меньшим числом нарушений, сказку не блокируем.
+ */
+export function checkText(
+  pages: readonly string[],
+  ctx: { stories: readonly { title: string; text_ru: string }[]; heroes: readonly { name: string }[]; allowed?: readonly string[] },
+): TextViolation[] {
+  const v: TextViolation[] = [];
+  const life = lifeNumberSet(ctx.stories);
+  const real = new Set(ctx.stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)).map(stem));
+  const names = (list: readonly string[]) => new Set(list.flatMap((n) => n.split(/[\s-]+/)).filter(Boolean).map(stem));
+  const heroStems = names(ctx.heroes.map((h) => h.name));
+  const allowed = names(ctx.allowed ?? []);
+  pages.forEach((text, i) => {
+    const page = i + 1;
+    const last = i === pages.length - 1;
+    for (const phrase of lifeNumbersIn(text, life)) v.push({ code: "life_number", page, message: `стр. ${page}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много дней»)` });
+    const date = dateIn(text);
+    if (date) v.push({ code: "date", page, message: `стр. ${page}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
+    const world = realWorldIn(text);
+    const found = [...new Set(properNouns(text).filter((w) => real.has(stem(w)) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
+    if (world || found.length) {
+      v.push({ code: "real", page, message: `стр. ${page}: настоящее имя, место или народ — «${[world, ...found].filter(Boolean).join("», «")}». В сказке их нет: герои — только из плана, мир сказочный` });
+    }
+    const hard = text.match(TALE_HARD)?.[0];
+    if (hard) v.push({ code: "hard", page, message: `стр. ${page}: трудная тема названа прямо («${hard}…») — только мягкая метафора, и без отрицаний` });
+  });
+  return v;
+}
+
+/** Замечания для повтора текста: по одному на нарушение, не больше десяти. */
+export function textNotes(violations: readonly TextViolation[]): string[] {
+  return [...new Set(violations.map((x) => x.message))].slice(0, 10);
+}
+
+/** Что из проверки текста хранит строка сказки и показывает /admin */
+export interface StoredTextCheck {
+  /** Нарушения текста, который ушёл семье */
+  violations: TextViolation[];
+  /** Был повтор текста с замечанием; first — сколько нарушений было в первом тексте */
+  retried: boolean;
+  first: number;
+}
+
 // ---------------- шаги задания: попытка плана и вход текста ----------------
 
 /** Роутер ИИ, как его видят сервер и eval (только run) */
@@ -531,6 +587,13 @@ export function needsPlanRetry(attempts: readonly PlanAttempt[]): boolean {
 export function taleV2Input(
   explicit: { storytellerName: string; gender: "f" | "m" | null; grandchildren: string[]; finale: boolean; appearance: string },
   forText: PlanForText,
+  retry?: { pages: readonly string[]; violations: readonly TextViolation[] },
 ): AiInput<"tale_v2"> {
-  return { ...explicit, pages: forText.pages, stories: forText.stories.length ? forText.stories : [{ title: "Из жизни", text_ru: "—" }], plan: forText.plan };
+  return {
+    ...explicit,
+    pages: forText.pages,
+    stories: forText.stories.length ? forText.stories : [{ title: "Из жизни", text_ru: "—" }],
+    plan: forText.plan,
+    ...(retry && retry.violations.length ? { retry: { pages: retry.pages.slice(0, 12), notes: textNotes(retry.violations) } } : {}),
+  };
 }

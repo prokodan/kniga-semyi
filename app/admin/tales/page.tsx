@@ -16,7 +16,12 @@ import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сказки · админка · Книга семьи", robots: { index: false, follow: false } };
 
-const NEXT_RU = { plan: "придумывается сюжет", plan_retry: "сюжет переделывается по замечаниям проверки", text: "пишется текст по плану" } as const;
+const NEXT_RU = {
+  plan: "придумывается сюжет",
+  plan_retry: "сюжет переделывается по замечаниям проверки",
+  text: "пишется текст по плану",
+  text_retry: "текст правится по замечаниям проверки",
+} as const;
 const CODE_RU: Record<string, string> = {
   shape: "форма плана",
   anchor: "история-опора",
@@ -54,7 +59,8 @@ export default async function TalesPage() {
         Сказка пишется в два вызова: план → проверка кодом → текст строго по плану (флаг <code className="font-mono">tales_v2</code>:{" "}
         {flag("tales_v2") ? "включён в этом окружении" : "здесь выключен — только семьям из «Семьи»"}). Код проверяет: опоры шагов не идут
         по порядку жизни (разделы и годы), нет чисел из жизни, настоящих мест и дат, каждая опора — существующая история семьи. Не
-        прошёл — один повтор с замечанием; снова не прошёл — сказка пишется по лучшему из двух планов с пометкой 🔴. Семья план не видит.
+        прошёл — один повтор с замечанием; снова не прошёл — сказка пишется по лучшему из двух планов с пометкой 🔴. Текст код проверяет
+        так же (числа, даты, настоящие имена и места, трудные темы) — тоже с одним повтором. Семья план не видит.
       </p>
       <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
         ← Пульт
@@ -87,6 +93,25 @@ export default async function TalesPage() {
                 <Badge tone="off">плана нет</Badge>
               )}
             </div>
+            {t.text ? (
+              <div className="mt-2 text-sm">
+                <b>Проверка текста кодом:</b>{" "}
+                {t.text.violations.length === 0
+                  ? t.text.retried
+                    ? `нарушений нет — после повтора (в первом тексте было ${t.text.first})`
+                    : "нарушений нет"
+                  : `🔴 нарушений ${t.text.violations.length}${t.text.retried ? " — и после повтора" : ""}: сказку стоит прочитать`}
+                {t.text.violations.length ? (
+                  <ul className="list-disc pl-5 text-muted">
+                    {t.text.violations.map((v, k) => (
+                      <li key={k}>
+                        {CODE_RU[v.code] ?? v.code}: {v.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
             {t.plan ? <Plan tale={t} /> : null}
           </Card>
         ))}
