@@ -62,11 +62,14 @@ async function main() {
   const store = new EvalStore({ ...storeOpts, ...(judges.length === 2 && !storeOpts.model ? { routes: { judge: judges } } : {}) });
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   const router = createRouter({ store });
-  // кто написал последнюю «Сказку 2.0»: ответ из кэша — автор неизвестен (null)
+  // кто написал последнюю «Сказку 2.0». Ответ из кэша — автора в кэше нет: считаем, что писала первая модель маршрута
+  // tale_v2 (Flash, как в продукте), иначе в повторном прогоне «шум оценщика» сказку мог бы оценить её же автор (#614:
+  // в прогоне 46981336758 часть сказок из кэша оценил Flash — и «опора неверна» выросла с 0 до 5 страниц)
+  const defaultWriter = real ? (evalFlash(prod)?.model ?? null) : null;
   let tale2Writer: string | null = null;
   const tap = (async (step, input, opts) => {
     const res = await router.runWithMeta(step, input, opts);
-    if (step === "tale_v2") tale2Writer = res.cached || res.provider === "mock" ? null : res.model;
+    if (step === "tale_v2") tale2Writer = res.provider === "mock" ? null : res.cached ? defaultWriter : res.model;
     return res;
   }) as AiRouter["runWithMeta"];
   const inst = instrument({ runWithMeta: tap }, pace);
