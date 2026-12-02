@@ -111,7 +111,9 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     expect(on.input.questionText).toBe(asked);
     expect((await runEdit({ on: true })).input.questionText).toBe("А каким был ваш папа? Что вы о нём помните?");
     const off = await runEdit({ on: false, packs: ["general", "koryo"], asked });
-    expect(sha256(JSON.stringify(off.input))).toBe("c620f6da55cd55fa95bd0d8c3a22201844a483da946eb2c93f068365491ddf6c");
+    // без флага вход тот же, что без question_text (sha — после #461: пометка «[…]» в MAIN больше не рвётся)
+    expect(off.input).toEqual((await runEdit({ on: false, packs: ["general", "koryo"] })).input);
+    expect(sha256(JSON.stringify(off.input))).toBe("abb006d8deebc2540da411e819923e01ce610d94fe31ce58187c487a57e37763");
   });
 
   it("флаг выключен + spoken_mixed: как #418 (только «[неразборчиво]» выпадает), вход тот же", async () => {
