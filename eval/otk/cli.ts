@@ -10,7 +10,7 @@ import path from "node:path";
 import { instrument } from "@/eval/quality";
 import { SimBudgetError } from "@/eval/sim/budget";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
-import { deriveEvalSteps, EvalStore, evalFlash, evalFlashLite, evalOpenai } from "@/eval/store";
+import { deriveEvalSteps, EvalStore, evalFlash, evalFlashLite, evalOpenai, failuresFile, withFailureReplay } from "@/eval/store";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, priceOf, type RouteEntry } from "@/lib/ai/config";
 import { createRouter, type AiRouter } from "@/lib/ai/router";
 import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
@@ -138,7 +138,19 @@ function liveCap(inner: Ai, live: () => number, cap: number): Ai {
   };
 }
 
-function makeRouters(assembleKey: string) {
+/**
+ * `replayFailures` (#605): сбои формата повторяются из файла сбоев рядом с кэшем — прогон «из кэша» даёт те же числа.
+ * Калибровка и сравнение судей зовут судью мимо кэша нарочно — им повтор сбоев не нужен (false).
+ */
+function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) {
+  const retryFailed = process.env.EVAL_RETRY_FAILED?.trim() === "1";
+  const replays: (() => number)[] = [];
+  const guard = <R extends Pick<AiRouter, "runWithMeta">>(router: R, cache: string | undefined): R => {
+    if (o.replayFailures === false) return router;
+    const g = withFailureReplay(router, failuresFile(cache), { retry: retryFailed });
+    replays.push(g.replayed);
+    return g;
+  };
   const mode = getAiMode();
   const real = mode !== "mock";
   const routesFile = process.env.EVAL_ROUTES_FILE?.trim() || undefined;
@@ -148,13 +160,13 @@ function makeRouters(assembleKey: string) {
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   // истории: как весь eval — Flash-Lite прода, общий кэш
   const store = new EvalStore({ routesFile, cacheFile, model: process.env.EVAL_MODEL?.trim() || undefined });
-  const stories = instrument(createRouter({ store }), pace);
+  const stories = instrument(guard(createRouter({ store }), cacheFile), pace);
   // сборка — своей моделью и своим кэшем (ключ кэша модель не включает); те же файлы, что у прежнего eval сборщика
   const pick: Record<string, (r: Record<string, RouteEntry[] | null>) => RouteEntry | undefined> = { flash: evalFlash, "flash-lite": evalFlashLite };
   if (!pick[assembleKey]) throw new Error(`--assemble: нет модели «${assembleKey}» (есть: ${Object.keys(pick).join(", ")})`);
   const entry = pick[assembleKey]!(routes);
   const asmStore = new EvalStore({ routesFile, cacheFile: sideCache(`assemble-${assembleKey}`), ...(entry ? { routes: { assemble: [entry] } } : {}) });
-  const assemble = instrument(createRouter({ store: asmStore }), pace);
+  const assemble = instrument(guard(createRouter({ store: asmStore }), sideCache(`assemble-${assembleKey}`)), pace);
   // судья — другая модель и другой провайдер (gpt-5.4-mini); нет ключа OpenAI — Flash прода (сборка тогда только Flash-Lite)
   const judgeOpenai = real && process.env.EVAL_JUDGE?.trim() !== "flash" && Boolean(process.env.OPENAI_API_KEY?.trim()) ? evalOpenai(routes) : undefined;
   const judgeModel = judgeOpenai?.model ?? (process.env.EVAL_JUDGE_MODEL?.trim() || evalFlash(routes)?.model);
@@ -162,7 +174,7 @@ function makeRouters(assembleKey: string) {
     ? new EvalStore({ routesFile, cacheFile: sideCache("judge-openai"), routes: { judge: [judgeOpenai] } })
     : new EvalStore({ routesFile, cacheFile: sideCache("judge-coherence"), model: judgeModel });
   if (judgeOpenai) judgeStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
-  const judge = instrument(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), judgeOpenai ? { minIntervalMs: 0, retryAfterMs: 20_000 } : pace);
+  const judge = instrument(guard(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), sideCache(judgeOpenai ? "judge-openai" : "judge-coherence")), judgeOpenai ? { minIntervalMs: 0, retryAfterMs: 20_000 } : pace);
   if (real && entry && judgeModel === entry.model) throw new Error(`судья и сборщик — одна модель (${judgeModel}): задайте OPENAI_API_KEY или --assemble flash-lite`);
   // #600: повтор перевода главы — следующей моделью маршрута translate, как у семьи (Flash-Lite → Flash → gpt-5.4-mini).
   // Роутер историй знает только Flash-Lite и работает в режиме gemini: с avoidModels = [Flash-Lite] моделей не оставалось,
@@ -170,10 +182,10 @@ function makeRouters(assembleKey: string) {
   const translateRoute = (routes.translate?.length ? routes.translate : DEFAULT_ROUTES.translate.providers).map((e) => ({ provider: e.provider, model: e.model }));
   const retryStore = new EvalStore({ routesFile, cacheFile: sideCache("translate-retry"), routes: { translate: translateRoute } });
   retryStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 3, monthly_budget_usd: 3, cooldown_minutes: 0 };
-  const translateRetry = instrument(createRouter(real ? { store: retryStore, mode: () => "auto" } : { store: retryStore }), pace);
+  const translateRetry = instrument(guard(createRouter(real ? { store: retryStore, mode: () => "auto" } : { store: retryStore }), sideCache("translate-retry")), pace);
   const meter = usageMeter([store, asmStore, judgeStore, retryStore]);
   const models = () => ({ stories: stories.models("edit"), assemble: assemble.models("assemble"), judge: judge.models("judge") });
-  return { mode, real, stories, assemble, judge, translateRetry, translateLadder: real ? translateRoute.map((e) => e.model) : [], judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };
+  return { mode, real, stories, assemble, judge, translateRetry, replayedFailures: () => replays.reduce((n, f) => n + f(), 0), translateLadder: real ? translateRoute.map((e) => e.model) : [], judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };
 }
 
 // ---------------- режимы ----------------
@@ -220,6 +232,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
     );
     for (const e of res.errors.slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 300)}`);
   }
+  if (r.replayedFailures()) console.log(`#605: сбоев формата повторено из файла сбоев (без вызова ИИ): ${r.replayedFailures()} — дать моделям ещё попытку: EVAL_RETRY_FAILED=1`);
   if (args.noReport) return 0;
   const minutes = (Date.now() - started) / 60_000;
   const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
@@ -317,6 +330,8 @@ async function ab(args: OtkCliArgs): Promise<number> {
 }
 
 async function calibrate(args: OtkCliArgs): Promise<number> {
+  // #609 / #608: в форме Actions сравнение судей — это calibrate с полем judges (rescore и ab из формы убраны)
+  if (args.judges?.trim()) return compareJudges(args);
   const known = listPersonas();
   // как в #527: полные главы двух разных рассказчиков
   let personas = resolvePersonas(args.personas?.trim() || "saule,lyudmila", known);
@@ -325,7 +340,7 @@ async function calibrate(args: OtkCliArgs): Promise<number> {
     console.log(`calibrate: личностей ${personas.length} — берём saule, lyudmila (6 глав двух разных рассказчиков); свой набор — до трёх ключей в --personas`);
     personas = ["saule", "lyudmila"];
   }
-  const r = makeRouters(args.assemble ?? "flash-lite");
+  const r = makeRouters(args.assemble ?? "flash-lite", { replayFailures: false });
   if (!r.real) console.log("⚠️ mock: судья-заглушка всегда отвечает «равно» — шум будет нулевой, калибровку не сохранять.");
   const samples: CalibrationSample[] = [];
   for (const key of personas) {

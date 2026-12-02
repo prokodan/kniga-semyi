@@ -5,10 +5,14 @@
 //     EVAL_MODEL — одна модель для всех шагов, кроме back_translate; #317: у persona_reply после Flash-Lite — запасной Flash;
 //   • кэш ответов в файле (EVAL_CACHE_FILE): «до» и «после» в одном запуске и повторные запуски не тратят
 //     квоту на шаги, чей промпт и вход не изменились (ключ кэша = шаг + версия промпта + вход).
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { DEFAULT_ROUTES, type Route, type RouteEntry } from "@/lib/ai/config";
+import { loadPrompt, promptAddenda, promptVariant } from "@/lib/ai/prompts";
+import type { AiRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
-import type { AiStep } from "@/lib/ai/types";
+import { AiUnavailableError, inputSchemas, type AiStep } from "@/lib/ai/types";
+import { sha256, stableStringify } from "@/lib/ai/util";
 
 const isFlashLite = (e: RouteEntry) => e.provider === "gemini" && /flash-lite/.test(e.model);
 
@@ -156,4 +160,65 @@ export class EvalStore extends MemoryStore {
     await super.cacheSet(hash, step, provider, model, output);
     if (this.opts.cacheFile) writeFileSync(this.opts.cacheFile, JSON.stringify(Object.fromEntries(this.cache)));
   }
+}
+
+// ---------------- #605: сбои формата — тоже «из кэша» ----------------
+
+const FORMAT_FAIL = /неверный формат|не JSON/i;
+const EXCLUDED = /исключена вызовом/;
+
+/** Сбой, который повторится на том же входе: все модели маршрута ответили не по формату (или были исключены вызовом). */
+export function isFormatFailure(e: unknown): e is AiUnavailableError {
+  return e instanceof AiUnavailableError && e.attempts.some((a) => FORMAT_FAIL.test(a.reason)) && e.attempts.every((a) => FORMAT_FAIL.test(a.reason) || EXCLUDED.test(a.reason));
+}
+
+/** Файл сбоев рядом с файлом кэша: eval-cache/cache.json → eval-cache/failures-cache.json (плоский JSON, объединяется как кэш). */
+export const failuresFile = (cacheFile: string | undefined) => (cacheFile ? path.join(path.dirname(cacheFile), `failures-${path.basename(cacheFile)}`) : undefined);
+
+/**
+ * #605: роутер ответы кэширует, а сбои — нет. Модель ответила «неверный формат» (связка главы: too_big; «ответ не JSON») —
+ * следующий прогон «из кэша» звал её снова, получал другой ответ, и дальше по цепочке менялись входы оценщика: числа
+ * прогона «из кэша» не совпадали с прошлым. Здесь сбой формата запоминается по тому же ключу, что и ответ (шаг + версия
+ * промпта + вход, плюс исключённые модели), и в следующем прогоне повторяется без вызова — прогон воспроизводится.
+ * Вызов «мимо кэша» (`noCache`: повтор формата у судьи и сборщика) запоминается отдельно. Удачный ответ стирает запись.
+ * `retry` (EVAL_RETRY_FAILED=1) — не читать записи: дать моделям ещё одну попытку. Сбои квоты, сети, таймаута не запоминаем.
+ */
+export function withFailureReplay<R extends Pick<AiRouter, "runWithMeta">>(router: R, file: string | undefined, o: { retry?: boolean } = {}): R & { replayed: () => number } {
+  const known: Record<string, { step: string; attempts: AiUnavailableError["attempts"] }> = readJson(file, {});
+  let replayed = 0;
+  const save = () => {
+    if (!file) return;
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(known));
+  };
+  const runWithMeta = (async (step, rawInput, opts = {}) => {
+    const input = inputSchemas[step].parse(rawInput);
+    const prompt = await loadPrompt(step, promptVariant(step, input), promptAddenda(step, input));
+    const avoid = [...(opts.avoidModels ?? [])].sort().join(",");
+    const base = `fail|${step}|${prompt.version}|${stableStringify(input)}|${avoid}|`;
+    const key = sha256(base + (opts.noCache ? "nocache" : ""));
+    const hit = known[key];
+    if (hit && !o.retry) {
+      replayed += 1;
+      throw new AiUnavailableError(step, hit.attempts.map((a) => ({ ...a, reason: a.reason.includes("(сбой из кэша прогона)") ? a.reason : `${a.reason} (сбой из кэша прогона)` })));
+    }
+    try {
+      const res = await router.runWithMeta(step, rawInput, opts);
+      // удачный ответ роутер положил в кэш по входу: записи о сбое этого входа (обычная и «мимо кэша») больше не нужны —
+      // следующий прогон получит ответ из кэша первым же вызовом
+      const stale = [sha256(base), sha256(`${base}nocache`)].filter((k) => known[k]);
+      if (stale.length) {
+        for (const k of stale) delete known[k];
+        save();
+      }
+      return res;
+    } catch (e) {
+      if (isFormatFailure(e)) {
+        known[key] = { step, attempts: e.attempts.map((a) => ({ provider: a.provider, model: a.model, reason: a.reason.slice(0, 300) })) };
+        save();
+      }
+      throw e;
+    }
+  }) as AiRouter["runWithMeta"];
+  return { ...router, runWithMeta, replayed: () => replayed };
 }

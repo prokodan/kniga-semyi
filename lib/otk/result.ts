@@ -91,9 +91,14 @@ export const otkChapter = z.object({
   stories: z.number().int().nonnegative(),
   /**
    * Что видит читатель по правилам продукта (lib/otk/spec.ts): chapter — глава; stories — рассказы по отдельности;
-   * unrated — глава ждёт оценщика (сбой судьи, не отказ).
+   * unrated — глава ждёт: сбой ИИ на сборке или у судьи (не отказ главе — в продукте шаг повторит таймер).
    */
   shown: z.enum(["chapter", "stories", "unrated"]),
+  /**
+   * #576: у unrated — на каком шаге сбой ИИ («ответ не JSON», «неверный формат», модель недоступна): assemble — глава не
+   * собрана, judge — собрана, но судья не ответил. Такие разделы не «отклонённые» и в долю отклонённых не идут.
+   */
+  aiFailure: z.enum(["assemble", "judge"]).optional(),
   /** Почему рассказами (проверки кодом и / или судья) */
   reasons: z.array(z.string()).default([]),
   /** Глава не собиралась вовсе: рассказчик отвечает одним-двумя словами (#530) */
@@ -138,7 +143,8 @@ export const otkBook = z.object({
     .nullable()
     .default(null),
   /** Связки: сколько пар соседних глав, сколько связок показано, какие из показанных нарушают «без новых фактов» */
-  links: z.object({ total: z.number(), made: z.number(), violations: z.array(z.string()).default([]) }),
+  /** aiFailed (#576) — связок, не сделанных из-за сбоя ИИ («неверный формат»): не «связка не прошла проверку» */
+  links: z.object({ total: z.number(), made: z.number(), violations: z.array(z.string()).default([]), aiFailed: z.number().optional() }),
   /** Противоречия: найдено в книге; посев (год события сдвинут в другой главе) — сколько посеяно и найдено */
   conflicts: z.object({ found: z.number(), seeded: z.number(), seededFound: z.number(), /** посеянные события, которые сверка не нашла */ missed: z.array(z.string()).default([]) }),
   /** Вставки: фраз «Наказа» всего / дословных; слов вставки всего / стоящих в тексте; слов без значения */
