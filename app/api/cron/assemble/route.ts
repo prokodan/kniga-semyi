@@ -16,8 +16,8 @@ export const maxDuration = 60;
 //   {family, storyteller, block} — один шаг главы (сборка → повтор → оценщик → перевод), следующий шаг — своей функцией.
 // ?dry=1 — только показать, что сделали бы. Ответ — счётчики и начала id, без токенов и текстов.
 const FUNCTION_BUDGET_MS = 52_000;
-// сборка → повтор → оценщик → переводы → связка → переводы связки (волна 3a)
-const MAX_CHAIN = 12;
+// сборка → повтор → оценщик → переводы → обратные переводы (#494) → связка → переводы связки (волна 3a) → «Наказ» (#548)
+const MAX_CHAIN = 18;
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });

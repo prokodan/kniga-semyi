@@ -3,7 +3,7 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import translateKk from "@/fixtures/ai/translate.kk.json";
 import editFixture from "@/fixtures/ai/edit.json";
-import { backTranslateKk, checkKk, correctedYearsRu, kkFlagRows, kkTotals, type KkItem } from "./kk-check";
+import { backTranslateKk, checkKk, correctedYearsRu, kkFlagRows, kkTotals, lostYearsBack, type KkItem } from "./kk-check";
 import { parseBookLangs } from "./sim/persona";
 
 const good: KkItem = {
@@ -39,6 +39,26 @@ describe("kk-check (#231): правила без ИИ", () => {
   it("годы: цифрами как в оригинале; лишний год — 🔴", () => {
     expect(rules({ text_kk: translateKk.text.replace("1940", "қырқыншы") })).toContain("years");
     expect(rules({ text_kk: `${translateKk.text} 1950 жылы.` })).toContain("years");
+  });
+
+  it("#567: обратный перевод главы — год засчитываем и словами (asSaid); у историй — только цифрами, как было", () => {
+    const ru = "В 1975 году мы поженились, а в сорок третьем отец ушёл на фронт.";
+    const back = "В семьдесят пятом году мы поженились, а в сорок третьем отец ушёл на фронт.";
+    expect(lostYearsBack(ru, back)).toEqual([1975, 1943]);
+    expect(lostYearsBack(ru, back, true)).toEqual([]);
+    expect(lostYearsBack(ru, "Мы поженились, отец ушёл на фронт.", true)).toEqual([1975, 1943]);
+  });
+
+  it("решение 02.12 (#567): yearsAsSaid — цифрами только годы, которые в оригинале цифрами", () => {
+    const text_ru = `${editFixture.text_ru} В сорок третьем отец ушёл на фронт.`;
+    const text_kk = `${translateKk.text} Қырық үшінші жылы әкем майданға кетті.`;
+    const yearRules = (o: { yearsAsSaid?: boolean }, kk = text_kk) => checkKk({ ...good, text_ru, text_kk: kk }, undefined, o).filter((f) => f.rule === "years");
+    expect(yearRules({})).toHaveLength(1); // без опции (истории) — как было: 1943 не цифрами
+    expect(yearRules({ yearsAsSaid: true })).toEqual([]); // словами в оригинале — словами в переводе
+    // год цифрами в оригинале и словами в переводе — по-прежнему major
+    expect(yearRules({ yearsAsSaid: true }, text_kk.replace("1940", "қырқыншы"))).toHaveLength(1);
+    // год цифрами в переводе, которого нет в оригинале, — major и с опцией
+    expect(yearRules({ yearsAsSaid: true }, `${text_kk} 1950 жылы.`).map((f) => f.kk)).toEqual(["1950"]);
   });
 
   it("имя пропало, хангыль, цитата не из текста", () => {

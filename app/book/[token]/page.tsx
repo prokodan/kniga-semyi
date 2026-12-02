@@ -4,7 +4,7 @@ import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
 import { BOOK_MIN_CHAPTERS, getBookLevel, getBookView } from "@/lib/book/build";
 import { BEHEST_TITLE } from "@/lib/book/level/behest";
 import { conflictText } from "@/lib/book/level/conflicts";
-import { WORDS_TITLE } from "@/lib/book/level/words";
+import { WORDS_TITLE, wordLine } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
@@ -165,11 +165,17 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
                 <dt className="font-semibold text-elder">{w.word}</dt>
                 <dd className="text-ink-soft">
                   {w.meaning}
-                  {pair.includes("ko") && w.equivalents.ko ? (
-                    <span lang="ko" className="block text-muted">
-                      {w.equivalents.ko}
-                    </span>
-                  ) : null}
+                  {/* #545: значение на языке книги (по-казахски / по-корейски); нет его — только русское */}
+                  {pair
+                    .filter((l): l is "ko" | "kk" => l !== "ru")
+                    .map((l) => {
+                      const line = wordLine(w, l);
+                      return line ? (
+                        <span key={l} lang={l} className="block text-muted">
+                          {line}
+                        </span>
+                      ) : null;
+                    })}
                 </dd>
               </div>
             ))}
@@ -178,7 +184,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       )}
 
       {/* волна 3a: «Наказ внукам» — дословные фразы рассказчика из «Слов внукам», голос — те же истории */}
-      {level && level.behest.length > 0 && (
+      {level && level.behestLines.length > 0 && (
         <section aria-labelledby="book-behest" className="flex flex-col gap-4 rounded-card bg-paper-deep px-5 py-5 shadow-card">
           <div className="flex flex-col gap-1">
             <h2 id="book-behest" className="font-serif text-xl">
@@ -187,9 +193,19 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
             <p className="text-ink-soft">Этими словами книга закончится — они взяты из рассказов дословно.</p>
           </div>
           <ul className="flex flex-col gap-3">
-            {level.behest.map((p, i) => (
+            {level.behestLines.map((p, i) => (
               <li key={i} className="border-l-2 border-seal pl-3 font-serif text-lg italic">
                 «{p.text}»
+                {/* #548: та же фраза на других языках книги — только годный перевод */}
+                {pair
+                  .filter((l): l is "ko" | "kk" => l !== "ru")
+                  .map((l) =>
+                    p.tr[l] ? (
+                      <span key={l} lang={l} className="mt-1 block text-base text-ink-soft">
+                        «{p.tr[l]}»
+                      </span>
+                    ) : null,
+                  )}
               </li>
             ))}
           </ul>

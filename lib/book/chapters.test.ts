@@ -70,6 +70,24 @@ describe("#464 чтение book_chapters — контракт из коммен
     expect(readyChapters([row({ text: "  " })], ST).size).toBe(0);
   });
 
+  it("#494 вариант «г»: перевод с major / смыслом ≤ 3 после повтора главой не показываем — на этом языке рассказы", () => {
+    const back = (meaning: number, major: number, review: boolean) => ({ back: { meaning, major: Array.from({ length: major }, () => ({ fragment: "x", back: "", ru: "", issue: "имя" })), minor: 0, review, model: "m" } });
+    const rows = [
+      row({}),
+      row({ lang: "ko", text: "나는 마을에서 태어났다.", captions: [], scores: back(3, 1, true) }),
+      row({ lang: "kk", text: "Мен ауылда тудым.", captions: [], scores: back(5, 0, false) }),
+    ];
+    const roots = readyChapters(rows, ST).get("roots")!;
+    expect(Object.keys(roots.texts).sort()).toEqual(["kk", "ru"]); // русская глава и чистый kk — как были
+    // смысл ≤ 3 без major — тоже рассказами; обратный перевод не состоялся (error, review false) — показываем
+    expect(readyChapters([row({}), row({ lang: "ko", text: "글.", captions: [], scores: back(2, 0, true) })], ST).get("roots")!.texts.ko).toBeUndefined();
+    expect(readyChapters([row({}), row({ lang: "ko", text: "글.", captions: [], scores: { back: { meaning: null, major: [], minor: 0, review: false, model: "", error: "429" } } })], ST).get("roots")!.texts.ko).toBeDefined();
+    // глава из казахского оригинала: русский перевод с пометкой не скрываем — книга читается по-русски
+    const kkMain = row({ lang: "kk", text: "Мен ауылда тудым.", captions: [], scores: { origin: "kk" } });
+    const ruTr = row({ lang: "ru", scores: { from: "kk", ...back(3, 1, true) } });
+    expect(readyChapters([kkMain, ruTr], ST).get("roots")!.texts.ru).toBeDefined();
+  });
+
   it("эпиграф, повторяющий первую фразу главы или подзаголовок, не показываем (staging 01.12); свой — показываем", () => {
     const pieces = chapterPieces({ text: "Саман үй, две комнаты, кухня. На полу текемет.\n\nАпа пекла хлеб.", captions: [{ paragraph: 0, text: "Дом", item: "C1" }] });
     expect(shownEpigraph({ title: "Саман үй и текемет", epigraph: "«Саман үй, две комнаты, кухня.»" }, pieces)).toBeNull();

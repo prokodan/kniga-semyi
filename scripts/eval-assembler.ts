@@ -18,7 +18,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { renderAssemblerReport, runAssembler, type AsmRun } from "@/eval/assembler";
-import { gateNoise, gates, judgedChapters, parseAfterBaseline, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared, type AssembleVariant, type ChapterCost, type StepCost } from "@/eval/assembler-after";
+import { gateNoise, gates, judgedChapters, kkGates, parseAfterBaseline, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared, type AssembleVariant, type ChapterCost, type StepCost } from "@/eval/assembler-after";
+import { langGates } from "@/eval/assembler-translate";
 import { measureJudgeNoise, noiseStats, pickNoiseSamples, renderNoise, type NoiseSample } from "@/eval/judge-noise";
 import { DEFAULT_MAX_CALLS } from "@/eval/sim/budget";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
@@ -176,7 +177,8 @@ async function main() {
   for (const key of personas) {
     const persona = loadPersona(key);
     const t0 = performance.now();
-    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, mode, questions, blocks, maxCalls, ...(noiseCount ? { onJudged: (x: NoiseSample) => void noiseSamples.push(x) } : {}) };
+    // полировка языков (#494): обратный перевод главы — роутером оценщика (другая модель, чем перевод)
+    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, backAi: judgeInst.ai, mode, questions, blocks, maxCalls, ...(noiseCount ? { onJudged: (x: NoiseSample) => void noiseSamples.push(x) } : {}) };
     const r: AsmRun | AsmRunCompared = after ? await runAssemblerCompared(opts, assembleVariants) : await runAssembler(opts);
     runs.push(r);
     console.log(
@@ -224,9 +226,18 @@ async function main() {
   const out = values.out ?? path.join(REPORTS_DIR, `assembler-${startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";
   for (const f of [out, json]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(out, (after ? renderCompareReport(summary, { baseline, afterBaseline, costs, print, noise }) : renderAssemblerReport(summary)) + (noiseMd ? `\n${noiseMd}` : ""), "utf8");
+  // #494: цена перевода главы и обратного перевода — для PR («цена вызова на главу и язык»). translate включает и
+  // перевод историй на корейский в симуляторе (словарь семьи), поэтому цена главы по нему — верхняя оценка.
+  const langCost = {
+    translate: stepCost(store, "translate", now),
+    back: stepCost(judgeStore, "back_translate", now),
+    chapters: runs.reduce((n, r) => n + ((r as AsmRunCompared).after?.translate?.chapters.length ?? 0), 0),
+  };
+  writeFileSync(out, (after ? renderCompareReport(summary, { baseline, afterBaseline, costs, print, noise, langCost }) : renderAssemblerReport(summary)) + (noiseMd ? `\n${noiseMd}` : ""), "utf8");
   if (after) for (const g of gates(runs)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
-  writeFileSync(json, JSON.stringify({ ...summary, steps: inst.steps(), judgeSteps: judgeInst.steps(), costs }, null, 2), "utf8");
+  if (after) for (const g of kkGates(runs as AsmRunCompared[], noise)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
+  if (after) for (const g of langGates(runs.map((r) => ({ persona: r.persona, name: r.name, ...((r as AsmRunCompared).after?.translate ? { translate: (r as AsmRunCompared).after!.translate } : {}) })))) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
+  writeFileSync(json, JSON.stringify({ ...summary, steps: inst.steps(), judgeSteps: judgeInst.steps(), costs, langCost }, null, 2), "utf8");
   console.log(`→ ${out}`);
 }
 

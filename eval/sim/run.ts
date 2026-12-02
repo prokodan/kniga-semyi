@@ -13,6 +13,7 @@ import { fixKoOut, retryKoIfFlagged } from "@/lib/pipeline/ko-guard";
 import { entitiesFromChapter, mergeEntities, namesForTranslate } from "@/lib/pipeline/entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "@/lib/pipeline/kk";
 import { translateKk } from "@/lib/pipeline/kk-translate";
+import { dictNameNote, enforceDictNames, guardSpelling } from "@/lib/pipeline/name-dict";
 import { applySpellings, learnSpellings, requiredSpellings, type NamePair } from "@/lib/pipeline/names";
 import type { BookLang, FamilyEntity, LifeBlock, Story, StoryFact } from "@/lib/types";
 import { SimBudgetError, withBudget } from "./budget";
@@ -304,14 +305,27 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
       let raw = await budget.ai.run("translate", koBase);
       // #468 (флаг book_assembler): как конвейер — годы и старшинство сверяются с оригиналом, один повтор с замечанием
       const ruSrc = { text: edited.text_ru, title: edited.title, quote: edited.quote };
-      if (opts.bookAssembler) raw = (await retryKoIfFlagged(ruSrc, raw, [...requiredSpellings(entities), ...names], (note) => budget.ai.run("translate", { ...koBase, retry_note: note }))).out;
+      // #529 (флаг): имена — по словарю семьи; что код не заменит однозначно — в то же замечание того же повтора
+      const ruAll = `${edited.title}\n${edited.text_ru}\n${edited.quote}`;
+      const nameCheck = (o: typeof raw) => {
+        const open = enforceDictNames(ruAll, applySpellings(o, requiredSpellings(entities)).out, requiredSpellings(entities)).open;
+        return { note: dictNameNote(open), count: open.length };
+      };
+      if (opts.bookAssembler) raw = (await retryKoIfFlagged(ruSrc, raw, [...requiredSpellings(entities), ...names], (note) => budget.ai.run("translate", { ...koBase, retry_note: note }), nameCheck)).out;
       const tr = applySpellings(raw, requiredSpellings(entities)).out;
-      for (const l of learnSpellings(entities, raw.names, story.id)) Object.assign(entities.find((e) => e.id === l.id)!, { name_ko: l.name_ko });
+      // #529 (флаг): написание, потерявшее слог, в словарь не идёт (guardSpelling) — как в конвейере
+      for (const l of learnSpellings(entities, raw.names, story.id, opts.bookAssembler ? guardSpelling : undefined)) Object.assign(entities.find((e) => e.id === l.id)!, { name_ko: l.name_ko });
       // #197: кириллица в KR — как в конвейере (lib/pipeline/steps/translate.ts, #163): словарь семьи, аббревиатуры,
       // транслитерация. Иначе eval показывает 🔴 «кириллица», которой на проде нет.
       let kr = fixCyrillic(applySpellings(tr, requiredSpellings(entities)).out, requiredSpellings(entities)).out;
       // #468: что осталось и однозначно — словами оригинала (как lib/pipeline/steps/translate.ts)
       if (opts.bookAssembler) kr = fixKoOut(ruSrc, kr, [...requiredSpellings(entities), ...(kr.names ?? []), ...names]).out;
+      if (opts.bookAssembler) {
+        const dn = enforceDictNames(ruAll, kr, requiredSpellings(entities));
+        kr = dn.out;
+        if (dn.fixed.length) turns.push({ role: "note", text: `(ko: имена по словарю семьи — ${dn.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")})` });
+        if (dn.open.length) turns.push({ role: "note", text: `(ko: имя не по словарю семьи — ${dn.open.map((i) => `${i.ru} (${i.ko})`).join(", ")})` });
+      }
       Object.assign(ch, { title_ko: kr.title_ko, text_ko: kr.text_ko, quote_ko: kr.quote_ko, names: tr.names });
     } catch (e) {
       if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;

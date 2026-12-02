@@ -185,24 +185,65 @@ function glossaryFlags(item: KrItem, glossary: GlossaryEntry[]): KrFlag[] {
 
 /** Скобки в корейском, которых нет в оригинале: 아파디 우리(아버지의 집), 아지바이(아버지).
  *  Допустимо: пояснение из глоссария (콜호스(집단농장)), ханча (한식(寒食)) и столько скобок, сколько их в русском. */
-export function parenFlags(item: KrItem, glossary: GlossaryEntry[]): KrFlag[] {
+function extraParens(textKo: string, textRu: string, glossary: GlossaryEntry[]): RegExpMatchArray[] {
   const allowed = new Set(glossary.flatMap((g) => g.glosses.map(compact)));
-  const ruParens = (item.text_ru.match(/\([^)]*\)/g) ?? []).length;
-  const extra: string[] = [];
-  for (const m of item.text_ko.matchAll(/([가-힣A-Za-z0-9]*)\s*\(([^)]*)\)/g)) {
+  const ruParens = (textRu.match(/\([^)]*\)/g) ?? []).length;
+  const extra: RegExpMatchArray[] = [];
+  for (const m of textKo.matchAll(/([가-힣A-Za-z0-9]*)\s*\(([^)]*)\)/g)) {
     const word = compact(`${m[1]}(${m[2]})`);
     if (/^[\u4e00-\u9fff]+$/.test(m[2]!.trim())) continue; // ханча после слова — 한식(寒食), не пояснение
     if ([...allowed].some((a) => word.endsWith(a))) continue;
-    extra.push(m[0].trim());
+    extra.push(m);
   }
-  return extra.slice(ruParens).map((ko) => ({
+  return extra.slice(ruParens);
+}
+
+export function parenFlags(item: KrItem, glossary: GlossaryEntry[]): KrFlag[] {
+  return extraParens(item.text_ko, item.text_ru, glossary).map((m) => ({
     id: item.id,
     source: "rule" as const,
     rule: "paren",
-    ko,
+    ko: m[0].trim(),
     issue: "пояснение в скобках, которого нет в оригинале — убрать (перевод не объясняет, а передаёт)",
     severity: "major" as const,
   }));
+}
+
+/**
+ * #567 «б» п. 1 (перевод главы, флаг book_assembler): пояснения в скобках, которых нет в русском оригинале, убираем
+ * кодом — те же скобки, что ловит `paren`: 브리가디르(작업반장) → 브리가디르. Скобки оригинала (столько, сколько их в
+ * русском), пояснения глоссария (콜호스(집단농장)) и ханча не трогаем.
+ */
+export function stripExtraParens(textKo: string, textRu: string, glossary: GlossaryEntry[]): { text: string; removed: string[] } {
+  const extra = extraParens(textKo, textRu, glossary);
+  if (!extra.length) return { text: textKo, removed: [] };
+  let out = "";
+  let at = 0;
+  for (const m of extra) {
+    const start = m.index! + m[1]!.length;
+    out += textKo.slice(at, start);
+    at = m.index! + m[0].length;
+  }
+  return { text: (out + textKo.slice(at)).replace(/ {2,}/g, " "), removed: extra.map((m) => m[0].trim()) };
+}
+
+/**
+ * #567 «б» п. 2: термины глоссария (топонимы, фамилии, реалии, корё мар), которые есть в русском тексте, — как пара
+ * «русское слово → корейское написание» для входа names перевода (обязательное написание в инструкции).
+ * Пояснение в скобках у корейского написания не берём: 콜호스(집단농장) → 콜호스 (пояснение при первом упоминании —
+ * правило промпта).
+ */
+export function glossaryNamesIn(textRu: string, glossary: GlossaryEntry[]): { ru: string; ko: string; section: GlossarySection }[] {
+  const ru = yo(textRu);
+  const out: { ru: string; ko: string; section: GlossarySection }[] = [];
+  for (const e of glossary) {
+    const cs = e.section === "place" || e.section === "surname";
+    const hit = e.ru.map((v) => variantRegex(v, cs).exec(ru)).find(Boolean);
+    const ko = e.ko[0]?.replace(/\([^)]*\)/g, "").trim();
+    if (!hit || !ko) continue;
+    out.push({ ru: hit[0].slice(0, 80), ko: ko.slice(0, 80), section: e.section });
+  }
+  return out;
 }
 
 // ── Годы ─────────────────────────────────────────────────────────────────────
@@ -479,10 +520,18 @@ export function withoutGlossaryNoise<T extends { ko: string; ru?: string; back_r
   return { kept, dropped };
 }
 
-export async function backTranslate(ai: Pick<AiRouter, "runWithMeta">, items: KrItem[], glossary?: GlossaryEntry[]): Promise<BackResult> {
-  const res = await ai.runWithMeta("back_translate", {
-    chapters: items.slice(0, 20).map((i) => ({ id: i.id, text_ru: i.text_ru, text_ko: i.text_ko, quote_ko: i.quote_ko ?? "" })),
-  });
+export async function backTranslate(
+  ai: Pick<AiRouter, "runWithMeta">,
+  items: KrItem[],
+  glossary?: GlossaryEntry[],
+  /** #494: вызов из продукта — семья, дедлайн шага, модель перевода в avoidModels (проверяет другая модель) */
+  opts?: Parameters<AiRouter["runWithMeta"]>[2],
+): Promise<BackResult> {
+  const res = await ai.runWithMeta(
+    "back_translate",
+    { chapters: items.slice(0, 20).map((i) => ({ id: i.id, text_ru: i.text_ru, text_ko: i.text_ko, quote_ko: i.quote_ko ?? "" })) },
+    opts,
+  );
   const flags: KrFlag[] = [];
   const meaning: Record<string, number> = {};
   const back: Record<string, string> = {};

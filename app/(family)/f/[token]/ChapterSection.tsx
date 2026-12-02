@@ -6,6 +6,9 @@ import type { ChapterText } from "@/lib/book/chapters";
 import { chapterVoiceCaption, type NarratorGender } from "@/lib/book/narrator";
 import { ChapterReader } from "./ChapterReader";
 
+const LANG_NAME = { ko: "корейский (한국어)", kk: "казахский (қазақша)" } as const;
+const LANG_TEXT = { ko: "корейский текст", kk: "казахский текст" } as const;
+
 export interface ChapterStoryLink {
   id: string;
   title: string;
@@ -23,6 +26,7 @@ export function ChapterSection({
   gender,
   stories,
   later,
+  byStories = [],
 }: {
   token: string;
   anchor: string;
@@ -37,6 +41,8 @@ export function ChapterSection({
   stories: ChapterStoryLink[];
   /** Рассказы раздела, записанные после сборки, — войдут в главу при пересборке */
   later: ChapterStoryLink[];
+  /** #494: языки книги, на которых перевода главы целиком нет (не готов или не прошёл обратный перевод) — там рассказы */
+  byStories?: ("ko" | "kk")[];
 }) {
   return (
     <section id={anchor} data-testid="section-chapter" className="mt-2 flex scroll-mt-4 flex-col gap-4 rounded-card bg-paper-deep p-4 shadow-card">
@@ -54,6 +60,11 @@ export function ChapterSection({
       </header>
 
       <ChapterReader anchor={anchor} texts={texts} />
+      {byStories.map((l) => (
+        <p key={l} className="text-sm text-muted">
+          Перевод главы целиком на {LANG_NAME[l]} ещё проверяем — {LANG_TEXT[l]} есть в каждом рассказе главы ниже.
+        </p>
+      ))}
 
       <a href={listenHref} className="button flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3">
         <span className="flex flex-col">

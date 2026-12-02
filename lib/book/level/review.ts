@@ -11,7 +11,43 @@ import type { BookChapter, ChapterReview } from "@/lib/types";
 /** Проверки, отказ по которым человек может снять: оценщик «Связности» и доля «Голоса». */
 export const OVERRIDABLE_CHECKS: readonly string[] = ["coherence", "voice"];
 
-type Row = Pick<BookChapter, "status" | "lang" | "text" | "checks" | "source_hash"> & { review?: ChapterReview | null };
+type Row = Pick<BookChapter, "status" | "lang" | "text" | "checks" | "source_hash"> & { review?: ChapterReview | null; scores?: Record<string, unknown> | null };
+
+/**
+ * #495: главная строка главы — сама сборка (её проверяет оценщик, о ней решает человек). Обычно русская; у главы из
+ * казахского оригинала — казахская (scores.origin = "kk"), а русская строка — её перевод (scores.from = "kk").
+ */
+export function isMainRow(row: Pick<Row, "lang" | "scores">): boolean {
+  const s = (row.scores ?? {}) as { origin?: unknown; from?: unknown };
+  if (row.lang === "ru") return s.from !== "kk";
+  return s.origin === row.lang;
+}
+
+/**
+ * #494, решение Данила 02.12 (#567, вариант «г»): перевод главы на ko / kk, у которого после одного повтора остался
+ * major обратного перевода или смысл ≤ 3 (scores.back.review), главой на этом языке НЕ показывается — на этом языке
+ * семья видит переводы историй этой главы (путь v1), русская глава — как была; в /admin/chapters — «проверить перевод».
+ * Обратный перевод не состоялся (ИИ недоступен, scores.back.error) — показываем, как раньше. Главная строка (сборка из
+ * казахского оригинала) и русский перевод такой главы этим правилом не скрываются: книга читается по-русски.
+ * #567 «б» п. 6: человек может выпустить такой перевод в /admin/chapters («Показать главой», book_chapters.review той
+ * же сборки) — тогда показываем.
+ */
+export function translationHeld(row: Pick<Row, "lang" | "scores" | "source_hash"> & { review?: ChapterReview | null }): boolean {
+  if (!backHeld(row)) return false;
+  return activeReview(row)?.show !== "chapter";
+}
+
+/** Обратный перевод не принял перевод главы (major / смысл ≤ порога после повторов) — без учёта решения человека. */
+function backHeld(row: Pick<Row, "lang" | "scores">): boolean {
+  if (row.lang === "ru" || isMainRow(row)) return false;
+  const back = ((row.scores ?? {}) as Record<string, unknown>).back as { review?: unknown } | null | undefined;
+  return Boolean(back && typeof back === "object" && back.review === true);
+}
+
+/** #567 «б» п. 6: готовый перевод главы, который обратный перевод не принял, человек может «Показать главой». */
+export function canShowTranslation(row: Row): boolean {
+  return row.status === "ready" && Boolean(row.text?.trim()) && backHeld(row);
+}
 
 /** Проверки, которые глава не прошла (по одному разу). */
 export function failedChecks(row: Pick<BookChapter, "checks">): string[] {
@@ -31,19 +67,19 @@ export function activeReview(row: Pick<Row, "source_hash" | "review">): ChapterR
  * кнопки не было.
  */
 export function canShowAnyway(row: Row): boolean {
-  if (row.lang !== "ru" || row.status !== "rejected" || !row.text?.trim()) return false;
+  if (!isMainRow(row) || row.status !== "rejected" || !row.text?.trim()) return false;
   const fails = failedChecks(row);
   return fails.length > 0 && fails.every((c) => OVERRIDABLE_CHECKS.includes(c));
 }
 
 /** Готовую главу можно «показывать рассказами». */
 export function canShowAsStories(row: Row): boolean {
-  return row.lang === "ru" && row.status === "ready";
+  return isMainRow(row) && row.status === "ready";
 }
 
 /** Русская глава показывается главой: готова и человек не вернул её к рассказам, или отклонена, но человек её выпустил. */
 export function isShownChapter(row: Row): boolean {
-  if (row.lang !== "ru") return false;
+  if (!isMainRow(row)) return false;
   const review = activeReview(row);
   if (row.status === "ready") return review?.show !== "stories";
   return review?.show === "chapter" && canShowAnyway(row);
@@ -68,6 +104,10 @@ export function planReview(row: Row, action: string, by: string, now = new Date(
   if (action === "stories") {
     if (!canShowAsStories(row)) return { ok: false, review: row.review ?? null, message: "Рассказами можно показать только готовую главу." };
     return { ok: true, review: { show: "stories", ...base }, message: "Глава будет показана рассказами — на странице семьи и в новом PDF." };
+  }
+  if (action === "chapter" && !isMainRow(row)) {
+    if (!canShowTranslation(row)) return { ok: false, review: row.review ?? null, message: "Этот перевод и так показывается главой — решение не нужно." };
+    return { ok: true, review: { show: "chapter", ...base }, message: "Перевод будет показан главой — на странице семьи и в новом PDF." };
   }
   if (action === "chapter") {
     if (!canShowAnyway(row))

@@ -205,17 +205,24 @@ export async function retryKoIfFlagged<T extends KoOut>(
   first: T,
   dictionary: readonly NamePair[],
   rerun: (note: string) => Promise<T>,
+  /**
+   * #529: ещё одна проверка того же перевода (имена по словарю семьи — lib/pipeline/name-dict.ts): её замечание идёт в
+   * тот же ОДИН повтор, а число её расхождений — в счёт «стало меньше». Не задана — как раньше (#468).
+   */
+  extra?: (out: T) => { note: string | null; count: number },
 ): Promise<{ out: T; flags: KoGuardFlag[]; left: number; retried: boolean; error?: string }> {
   const ruAll = `${ru.title}\n${ru.text}\n${ru.quote}`;
   const flagsOf = (o: T) => koGuardFlags(ruAll, `${o.title_ko}\n${o.text_ko}\n${o.quote_ko}`, [...dictionary, ...(o.names ?? [])]);
   const flags = flagsOf(first);
-  const note = koRetryNote(flags);
+  const more = extra?.(first) ?? { note: null, count: 0 };
+  const note = [koRetryNote(flags), more.note].filter(Boolean).join(" ").slice(0, 600) || null;
+  const total = flags.length + more.count;
   if (!note) return { out: first, flags, left: 0, retried: false };
   try {
     const again = await rerun(note);
-    const left = flagsOf(again);
-    return left.length < flags.length ? { out: again, flags, left: left.length, retried: true } : { out: first, flags, left: flags.length, retried: true };
+    const left = flagsOf(again).length + (extra?.(again).count ?? 0);
+    return left < total ? { out: again, flags, left, retried: true } : { out: first, flags, left: total, retried: true };
   } catch (e) {
-    return { out: first, flags, left: flags.length, retried: true, error: (e as Error).message.slice(0, 120) };
+    return { out: first, flags, left: total, retried: true, error: (e as Error).message.slice(0, 120) };
   }
 }

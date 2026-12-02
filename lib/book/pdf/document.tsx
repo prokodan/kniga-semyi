@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang, SectionBody, SectionChapter } from "./model";
 import { INSERT_KEY, paragraphs } from "./model";
 import { BEHEST_TITLE } from "../level/behest";
-import { WORDS_TITLE } from "../level/words";
+import { WORDS_TITLE, wordLine } from "../level/words";
 import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
@@ -800,6 +800,14 @@ function BehestPage({ book, collect }: { book: BookModel; collect?: BookDocument
         {behest.phrases.map((phrase, i) => (
           <View key={i} wrap={false} style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: big ? 14 : 10 }}>
             <Text style={{ fontStyle: "italic", fontSize: big ? 14 : 12.5, lineHeight: 1.45 }}>«{phrase}»</Text>
+            {/* #548: та же фраза на других языках книги — только годный перевод; нет его — фраза только здесь */}
+            {bookLangs(book).map((l) =>
+              behest.translations?.[i]?.[l] ? (
+                <Text key={l} style={{ fontFamily: secondFont(l), fontSize: big ? 11.5 : 10.5, color: COLOR.inkSoft, lineHeight: 1.5, marginTop: 3 }}>
+                  «{behest.translations[i]![l]}»
+                </Text>
+              ) : null,
+            )}
           </View>
         ))}
         <VoiceBox
@@ -822,8 +830,7 @@ function WordsPage({ book, collect }: { book: BookModel; collect?: BookDocumentP
   const words = book.inserts.words;
   if (!words.length) return null;
   const ko = book.second === "ko";
-  const langs: SecondLang[] = [...(book.second ? [book.second] : []), ...book.extras.map((p) => p.lang)];
-  const showKo = langs.includes("ko");
+  const langs = bookLangs(book);
   return (
     <BookPage title={book.title} collect={collect} ko={ko}>
       <PageMark id={INSERT_KEY.words} collect={collect} />
@@ -843,13 +850,26 @@ function WordsPage({ book, collect }: { book: BookModel; collect?: BookDocumentP
             <Text style={{ width: 104, paddingRight: 8, fontWeight: 700, fontSize: 11, lineHeight: 1.35 }}>{w.word}</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 10.5, lineHeight: 1.4 }}>{w.meaning}</Text>
-              {showKo && w.equivalents.ko && <Text style={{ fontFamily: FAMILY_KO, fontSize: 9, color: COLOR.inkSoft, lineHeight: 1.5 }}>{w.equivalents.ko}</Text>}
+              {/* #545: значение для читателя части на этом языке; нет его — читатель видит русское выше. ko — с эквивалентом. */}
+              {langs.map((l) => {
+                const line = wordLine(w, l);
+                return line ? (
+                  <Text key={l} style={{ fontFamily: secondFont(l), fontSize: 9, color: COLOR.inkSoft, lineHeight: 1.5 }}>
+                    {line}
+                  </Text>
+                ) : null;
+              })}
             </View>
           </View>
         ))}
       </View>
     </BookPage>
   );
+}
+
+/** Языки книги кроме русского: второй язык и докупленные части (#340). */
+function bookLangs(book: BookModel): SecondLang[] {
+  return [...new Set<SecondLang>([...(book.second ? [book.second] : []), ...book.extras.map((p) => p.lang)])];
 }
 
 /** #340: разворот-разделитель части на докупленном языке. */

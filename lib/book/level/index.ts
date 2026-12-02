@@ -6,7 +6,7 @@ import { sha256, stableStringify } from "@/lib/ai/util";
 import type { BookChapter as ChapterRow, FamilyEntity, LifeBlock, Story } from "@/lib/types";
 import { readyChapters, type ReadyChapter } from "../chapters";
 import { orderByLife } from "../order";
-import { legacyBehest, type BehestPhrase } from "./behest";
+import { behestLines, behestView, legacyBehest, type BehestLine, type BehestPhrase, type StoredBehest } from "./behest";
 import { factConflicts, type FactConflict } from "./conflicts";
 import { familyWords, type FamilyWords } from "./words";
 
@@ -19,9 +19,14 @@ export interface BookLevel {
   words: FamilyWords;
   /** «Наказ внукам»: дословные фразы из раздела «Слова внукам» */
   behest: BehestPhrase[];
+  /**
+   * #548 (флаг book_assembler): «Наказ» для книги — строки основной части с переводами на языки книги (сохранённый
+   * перевод главы «Слова внукам»). Перевода нет — те же фразы без переводов (как раньше).
+   */
+  behestLines: BehestLine[];
 }
 
-export const EMPTY_LEVEL: BookLevel = { conflicts: [], words: { words: [], missing: [] }, behest: [] };
+export const EMPTY_LEVEL: BookLevel = { conflicts: [], words: { words: [], missing: [] }, behest: [], behestLines: [] };
 
 const inBook = (s: LevelStory) => s.status === "ready" && !s.parent_story_id && Boolean(s.text_ru?.trim());
 const piecesText = (c: ReadyChapter) => c.texts.ru.pieces.map((p) => (p.kind === "ladder" ? p.lines.join("\n") : p.text)).join("\n\n");
@@ -33,6 +38,8 @@ export interface BookLevelInput {
   chapters: ReadonlyMap<LifeBlock, ReadyChapter>;
   packs: readonly string[];
   entities: readonly Pick<FamilyEntity, "kind" | "name_ru" | "description">[];
+  /** #548: сохранённый перевод «Наказа» (storedBehestOf) */
+  behestStored?: StoredBehest | null;
 }
 
 export function bookLevel(o: BookLevelInput): BookLevel {
@@ -44,10 +51,12 @@ export function bookLevel(o: BookLevelInput): BookLevel {
   const legacy = stories.filter((s) => s.block === "legacy");
   const order = o.chapters.get("legacy")?.storyOrder ?? [];
   const ordered = [...order.map((id) => legacy.find((s) => s.id === id)).filter((s): s is LevelStory => Boolean(s)), ...legacy.filter((s) => !order.includes(s.id))];
+  const behest = legacyBehest(ordered.map((s) => ({ id: s.id, text: s.text_ru ?? "", quote: s.quote })));
   return {
     conflicts: factConflicts(stories.map((s) => ({ id: s.id, block: s.block, title: s.title, facts: Array.isArray(s.facts) ? s.facts : [] }))),
     words: familyWords({ texts, packs: o.packs, entities: o.entities }),
-    behest: legacyBehest(ordered.map((s) => ({ id: s.id, text: s.text_ru ?? "", quote: s.quote }))),
+    behest,
+    behestLines: behestLines(behestView(behest, o.behestStored ?? null)),
   };
 }
 
@@ -72,6 +81,6 @@ export function chaptersUpdated(rows: readonly ChapterRow[], storytellerId: stri
   return rows.some((r) => r.storyteller_id === storytellerId && r.status === "ready" && r.updated_at > book.builtAt!);
 }
 
-export type { BehestPhrase } from "./behest";
+export type { BehestLine, BehestPhrase } from "./behest";
 export type { FactConflict } from "./conflicts";
 export type { FamilyWord, FamilyWords } from "./words";

@@ -14,7 +14,8 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { COHERENCE_MIN, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { getBookLevel, type BookLevelView } from "@/lib/book/build";
 import { conflictText } from "@/lib/book/level/conflicts";
-import { activeReview, canShowAnyway, canShowAsStories } from "@/lib/book/level/review";
+import { needsTranslationReview, readBack, type BackFlag } from "@/lib/book/assemble/back";
+import { activeReview, canShowAnyway, canShowAsStories, canShowTranslation, isMainRow, translationHeld } from "@/lib/book/level/review";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
 import type { BookChapter } from "@/lib/types";
@@ -60,7 +61,10 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
     if (tel.length) for (const t of ((await db.from("storytellers").select("id, name").in("id", tel)).data ?? []) as { id: string; name: string }[]) tellers.set(t.id, t.name);
     options = await familyOptions(db).catch(() => []);
   }
-  const ru = rows.filter((r) => r.lang === "ru");
+  // #495: главная строка главы — сборка (русская или, у главы из казахского оригинала, казахская)
+  const ru = rows.filter((r) => isMainRow(r));
+  // #494 / #529: переводы глав, которые стоит проверить человеку (обратный перевод нашёл major или имя не по словарю)
+  const toReview = rows.filter((r) => needsTranslationReview(r));
   // волна 3a: уровень книги — по семьям с главами (последние первыми); семья без флага — null
   const levels: { id: string; level: BookLevelView }[] = [];
   for (const id of [...new Set(ru.map((r) => r.family_id))].slice(0, LEVEL_FAMILIES)) {
@@ -188,23 +192,37 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         })}
       </Section>
 
-      <Section id="chapters" title={`Главы (${rows.length})`} hint="Последние 200 строк book_chapters: русская сборка и переводы главы.">
+      <Section
+        id="chapters"
+        title={`Главы (${rows.length})`}
+        hint={`Последние 200 строк book_chapters: сборка главы и её переводы.${toReview.length ? ` Проверить перевод — ${toReview.length}: глава показывается семье, но обратный перевод другой моделью нашёл расхождения (#494) или имя не по словарю семьи (#529).` : ""}`}
+      >
         {rows.length === 0 ? <p className="text-sm text-muted">Глав пока нет.</p> : null}
         {rows.map((r) => {
           const s = r.scores as { voice?: { share?: number }; lengthRatio?: number; coherence?: { avg?: number; comment?: string }; names?: { flagged?: number }; models?: Record<string, string> };
           const fails = (r.checks ?? []).filter((c) => c.severity === "fail");
           const fixed = (r.checks ?? []).filter((c) => c.severity === "fixed");
+          const main = isMainRow(r);
+          const back = main ? null : readBack(r.scores);
+          const review = needsTranslationReview(r);
+          const notes = (r.checks ?? []).filter((c) => c.severity === "review" || c.check === "name:dict");
+          const status = !main && r.status === "checking" ? { label: "ждёт обратного перевода", tone: "near" as Tone } : STATUS[r.status];
           return (
             <Card key={r.id}>
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">
                   {names.get(r.family_id) ?? r.family_id.slice(0, 8)} · «{blockRu(r.block)}» · {r.lang}
                 </span>
-                <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
+                <Badge tone={status.tone}>{status.label}</Badge>
+                {review ? <Badge tone="near">проверить перевод</Badge> : null}
+                {!main && r.status === "ready" && translationHeld(r) ? <Badge tone="near">семья видит переводы историй</Badge> : null}
               </p>
               <p className="text-sm text-muted">
                 {tellers.get(r.storyteller_id) ?? "рассказчик"} · историй {r.story_order?.length ?? 0} · {fmtTime(r.updated_at)}
-                {r.lang === "ru" ? ` · голос ${pct(s.voice?.share)} · длина ${num(s.lengthRatio)} · связность ${num(s.coherence?.avg)} · перечень имён ${s.names?.flagged ?? "—"}` : ""}
+                {main ? ` · голос ${pct(s.voice?.share)} · длина ${num(s.lengthRatio)} · связность ${num(s.coherence?.avg)} · перечень имён ${s.names?.flagged ?? "—"}` : ""}
+                {main && r.lang !== "ru" ? " · собрана из оригинала рассказа" : ""}
+                {back ? ` · обратный перевод: смысл ${back.meaning ?? "—"} из 5, major ${back.major.length}, minor ${back.minor}${back.model ? ` (${back.model})` : ""}` : ""}
+                {back?.error ? ` · обратный перевод не состоялся: ${back.error}` : ""}
                 {s.models ? ` · модели: ${Object.entries(s.models).map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}
               </p>
               {r.title ? <p className="text-sm">Подзаголовок: «{r.title}»</p> : null}
@@ -218,9 +236,18 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               ) : null}
+              {notes.length ? (
+                <ul className="list-disc pl-5 text-sm">
+                  {notes.map((c, i) => (
+                    <li key={i}>
+                      {c.check === "name:dict" ? "имя не по словарю семьи" : "обратный перевод"}: {c.detail}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {fixed.length ? <p className="text-sm text-muted">Исправлено без ИИ: {fixed.map((c) => c.detail).join("; ")}</p> : null}
-              {r.lang === "ru" && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
-              {r.lang === "ru" ? <Review row={r} /> : null}
+              {main && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
+              {main ? <Review row={r} /> : <TranslationReview row={r} original={rows.find((x) => isMainRow(x) && x.family_id === r.family_id && x.storyteller_id === r.storyteller_id && x.block === r.block) ?? null} />}
             </Card>
           );
         })}
@@ -277,6 +304,87 @@ function Review({ row }: { row: BookChapter }) {
           ) : null}
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** Текст с подсвеченными фрагментами (точное совпадение; что не нашли — не подсвечиваем). */
+function Marked({ text, marks }: { text: string; marks: readonly string[] }) {
+  const keys = [...new Set(marks.map((m) => m.trim()).filter((m) => m.length >= 2 && text.includes(m)))];
+  if (!keys.length) return <>{text}</>;
+  const re = new RegExp(`(${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
+  return (
+    <>
+      {text.split(re).map((part, i) =>
+        keys.includes(part) ? (
+          <mark key={i} className="rounded-sm bg-gold/25 px-0.5 text-ink">
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+/**
+ * #567 «б» п. 6: перевод главы, который обратный перевод не принял (на этом языке семья видит переводы историй).
+ * Рядом — русский оригинал главы и обратный перевод на русский с подсвеченными местами: решать можно, не читая
+ * корейский. «Показать главой» пишет кто / когда в book_chapters.review этой сборки (как у русской главы).
+ */
+function TranslationReview({ row, original }: { row: BookChapter; original: BookChapter | null }) {
+  const review = activeReview(row);
+  const held = canShowTranslation(row);
+  if (!held && !review) return null;
+  const back = readBack(row.scores);
+  const flags: BackFlag[] = [...(back?.major ?? []), ...(back?.disputed ?? [])];
+  const action = review ? "reset" : "chapter";
+  return (
+    <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3">
+      {review ? (
+        <p className="text-sm">
+          Решение: <b>показывать перевод главой</b> — {review.by}, {fmtTime(review.at)}
+        </p>
+      ) : (
+        <p className="text-sm">Обратный перевод не принял этот перевод — на этом языке семья видит переводы историй. Сравните смысл и решите.</p>
+      )}
+      {back?.disputed?.length ? (
+        <ul className="list-disc pl-5 text-sm text-muted">
+          {back.disputed.map((f, i) => (
+            <li key={i}>
+              спорно (второй взгляд не согласился): {f.issue}
+              {f.fragment ? ` («${f.fragment}»)` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <details className="text-sm">
+        <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Сравнить: русский оригинал и обратный перевод</summary>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">Русский оригинал главы</p>
+            <div className="whitespace-pre-line rounded-card bg-paper-deep p-3">{original?.text ? <Marked text={original.text} marks={flags.map((f) => f.ru)} /> : "—"}</div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">Обратный перевод на русский{back?.model ? ` (${back.model})` : ""}</p>
+            <div className="whitespace-pre-line rounded-card bg-paper-deep p-3">{back?.backRu ? <Marked text={back.backRu} marks={flags.map((f) => f.back)} /> : "Обратный перевод не сохранён (глава переведена до #567) — пересоберите главу."}</div>
+          </div>
+        </div>
+      </details>
+      <form action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <input type="hidden" name="id" value={row.id} />
+        <input type="hidden" name="action" value={action} />
+        {action === "reset" ? null : (
+          <label className="flex flex-1 flex-col gap-1 text-sm">
+            Кто решил
+            <input name="by" required maxLength={60} placeholder="Ваше имя" autoComplete="name" className={inputCls} />
+          </label>
+        )}
+        <button type="submit" className={action === "chapter" ? btnCls : btnGhostCls}>
+          {action === "reset" ? "Вернуть как было" : "Показать главой"}
+        </button>
+      </form>
     </div>
   );
 }

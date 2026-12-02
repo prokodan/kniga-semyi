@@ -163,6 +163,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                   title={sec.ru}
                   titleKo={ko ? sec.ko : null}
                   texts={chapterLangs.flatMap((l) => (ready.texts[l] ? [ready.texts[l]] : []))}
+                  byStories={chapterLangs.filter((l): l is "ko" | "kk" => (l === "ko" || l === "kk") && !ready.texts[l])}
                   listenHref={chapterListenPath(storyteller.id, sec.block)}
                   gender={gender}
                   stories={inChapter.map(link)}
