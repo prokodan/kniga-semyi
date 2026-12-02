@@ -1,0 +1,16 @@
+{
+  "source": "measured",
+  "judge": "gpt-5.4-mini",
+  "measuredAt": "2026-12-02T10:54:55.849Z",
+  "chapters": 6,
+  "repeats": 3,
+  "sd": 0.28867513459481287,
+  "flipShare": 0.5,
+  "orderDisagreeShare": 0.6666666666666666,
+  "rubric": {
+    "sd": 0.3055050463303894,
+    "meanRange": 0.5200000000000001,
+    "chapters": 5
+  },
+  "run": "https://github.com/prokodan/kniga-semyi/actions/runs/46865886645"
+}

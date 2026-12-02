@@ -60,4 +60,14 @@ describe("ОТК: режимы CLI", () => {
     writeFileSync(path.join(d, "ok.json"), JSON.stringify({ source: "measured", chapters: 6, repeats: 3, sd: 0.2, flipShare: 0.3 }));
     expect(loadCalibration(path.join(d, "ok.json"))).toMatchObject({ sd: 0.2 });
   });
+
+  it("калибровка в репозитории — замер, а не запасное число: судья, дата, σ и ссылка на прогон", () => {
+    const c = loadCalibration();
+    expect(c).not.toBeNull();
+    expect(c).toMatchObject({ source: "measured", judge: expect.any(String), measuredAt: expect.stringMatching(/^20\d\d-/), run: expect.stringContaining("/actions/runs/") });
+    expect(c!.chapters).toBeGreaterThanOrEqual(5);
+    expect(c!.repeats).toBeGreaterThanOrEqual(3);
+    expect(c!.sd).toBeGreaterThan(0);
+    expect(c!.sd).toBeLessThan(0.5);
+  });
 });
