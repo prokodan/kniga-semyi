@@ -394,9 +394,11 @@ describe("#593 фраза-ожидание", () => {
     expect(FakeAudio.plays).toHaveLength(1); // фраза-ожидание
     expect(speak.getSpeechState().status).toBe("preparing"); // кнопка всё ещё «голос готовится»
     await vi.advanceTimersByTimeAsync(7000);
-    // поправка 02.12: до вопроса — до двух фраз-ожиданий (вторая — после 2,5 с тишины), затем вопрос
+    // поправка 02.12: до вопроса — до двух фраз-ожиданий (вторая — посередине ожидаемой тишины до синтеза), затем вопрос
     expect(FakeAudio.plays).toHaveLength(3);
-    expect(FakeAudio.at[1]! - FakeAudio.at[0]!).toBeGreaterThanOrEqual(100 + speak.SILENCE_MS);
+    const gap = FakeAudio.at[1]! - (FakeAudio.at[0]! + 100); // тишина между фразами
+    expect(gap).toBeGreaterThanOrEqual(700);
+    expect(gap).toBeLessThanOrEqual(speak.SILENCE_MS);
     expect(synth.spoken).toEqual([]);
     const m = metrics[0]!;
     expect(m).toMatchObject({ outcome: "synth", kind: "live", filler: true });
@@ -655,6 +657,28 @@ describe("поправка 02.12: фраза-ожидание — от нажа�
     expect(m.stages.bridge).toBeGreaterThanOrEqual(9200);
     expect(m.stages.bridge).toBeLessThan(10_000);
     expect(m.stages.question).toBeGreaterThanOrEqual(m.stages.bridge!);
+  });
+
+  it("текст пришёл сразу после первой фразы-ожидания — вторая ставится посередине ожидаемой тишины, мостик её не ждёт", async () => {
+    await preload();
+    const t0 = Date.now();
+    let bridgeReady = false;
+    speakReply = (_n, t) => (t === MB ? [LIVE(MB, bridgeReady ? "mb" : null)] : [LIB(BQ, "q")]);
+    speakDelay = 200;
+    speak.speakAck();
+    await vi.advanceTimersByTimeAsync(3200); // фраза-ожидание прозвучала в 3,0–3,1 с
+    expect(FakeAudio.plays).toHaveLength(2);
+    speak.voiceStage("text"); // текст — в 3,2 с: мостик ждём к 3,2 + 4,3 = 7,5 с
+    speak.speak(FULL, { auto: true, bridge: MB });
+    setTimeout(() => (bridgeReady = true), speak.BRIDGE_EXPECT_MS - 300);
+    await vi.advanceTimersByTimeAsync(5000);
+    const at = FakeAudio.at.map((x) => x - t0);
+    expect(FakeAudio.plays).toHaveLength(4); // отклик, две фразы-ожидания, мостик + вопрос
+    // тишина 3,1 → 7,5 с — 4,4 с: вторая фраза посередине (≈ 5,3 с), а не после 2,5 с тишины (5,6 с) и не вплотную к первой
+    expect(at[2]!).toBeGreaterThanOrEqual(5200);
+    expect(at[2]!).toBeLessThan(5500);
+    expect(at[3]!).toBeLessThan(8000); // мостик — как только готов
+    expect(at[3]! - (at[2]! + 100)).toBeLessThanOrEqual(speak.SILENCE_MS);
   });
 
   it("текст пришёл раньше 3 с и всё готово — фраз-ожиданий нет: отклик → мостик + вопрос", async () => {

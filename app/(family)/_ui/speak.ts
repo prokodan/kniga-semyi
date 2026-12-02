@@ -13,8 +13,9 @@
 //    — фраза-ожидание («Так… сейчас спрошу дальше»). Живой вопрос не готов за 8 с с его очереди / упал / файл не скачался
 //    → голос браузера (поломка).
 //  - Фраза-ожидание — от нажатия «Отправить» (поправка 02.12): текста следующего вопроса нет спустя PRE_TEXT_FILLER_MS
-//    (3 с) — звучит фраза-ожидание, не дожидаясь текста; дальше — не раньше чем через SILENCE_MS тишины; до мостика — не
-//    больше двух, подряд одна и та же не звучит.
+//    (3 с) — звучит фраза-ожидание, не дожидаясь текста; до мостика — не больше двух, подряд одна и та же не звучит.
+//    Вторая: текста всё нет — через SILENCE_MS (2,5 с) тишины; текст уже пришёл — посередине ожидаемой тишины до
+//    мостика (BRIDGE_EXPECT_MS), чтобы мостик не ждал, пока она договорит.
 //  - Каждый вопрос — замер в /admin/voice: синтезом или браузером, время до первого звука и до вопроса (sendBeacon);
 //    после «Отправить» — ещё и этапы от нажатия: загрузка → текст → отклик → мостик → вопрос (voiceStage, stages).
 // Без флага — только голос браузера (ru-RU), всё как было. Флаг включает экран: useQuestionVoice(on, token) и
@@ -58,6 +59,15 @@ const MAX_FILLERS_AFTER_BRIDGE = 1;
 export const PRE_TEXT_FILLER_MS = 3000;
 /** Следующая фраза-ожидание — не раньше чем через столько тишины после прошлой (цель — тишина не дольше ≈ 2,5 с подряд) */
 export const SILENCE_MS = 2500;
+/**
+ * Сколько обычно проходит от прихода текста до готового живого мостика (синтез на сервере начат вместе с ответом):
+ * медиана синтеза gemini-3.8-flash-tts 4,0 с (ai_usage, 02.12) + ≈ 0,3 с на доставку файла. По этому сроку вторая
+ * фраза-ожидание ставится ПОСЕРЕДИНЕ ожидаемой тишины — чтобы не было ни долгой паузы, ни мостика, который ждёт, пока
+ * она договорит. Сменили голос на заметно более быстрый или медленный — поправить (этапы в /admin/voice покажут).
+ */
+export const BRIDGE_EXPECT_MS = 4300;
+/** Меньше такой паузы вокруг фразы-ожидания не оставляем: иначе она сливается с соседним звуком */
+const MIN_GAP_MS = 700;
 /** Текст пришёл (voiceStage("text")), а вопрос не начали озвучивать за столько — ход закончился не вопросом (глава, оплата) */
 const TURN_ADOPT_MS = 3000;
 /** Нажатие «Отправить» старше — уже не «ход» этого вопроса */
@@ -372,18 +382,24 @@ const fillerPool: Pool = { urls: [], last: null };
 const ackPool: Pool = { urls: [], last: null };
 const neutralPool: Pool = { urls: [], last: null };
 
-/** Только уже скачанная (или почти) — ждать такую фразу нельзя; нет — null. */
-async function pickFrom(pool: Pool): Promise<Blob | null> {
+/** Выбрать фразу, но ещё не считать её прозвучавшей (её могут так и не сыграть): файл и «отметить сыгранной». */
+async function choose(pool: Pool): Promise<{ blob: Blob; used: () => void } | null> {
   const rest = pool.urls.filter((u) => u !== pool.last);
   const url = rest[Math.floor(Math.random() * rest.length)] ?? pool.urls[0];
   if (!url) return null;
   try {
-    const b = await withTimeout(loadAudio(url), 300);
-    pool.last = url;
-    return b;
+    const blob = await withTimeout(loadAudio(url), 300);
+    return { blob, used: () => void (pool.last = url) };
   } catch {
     return null;
   }
+}
+
+/** Только уже скачанная (или почти) — ждать такую фразу нельзя; нет — null. */
+async function pickFrom(pool: Pool): Promise<Blob | null> {
+  const c = await choose(pool);
+  c?.used();
+  return c?.blob ?? null;
 }
 
 /**
@@ -582,20 +598,30 @@ function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; br
     set({ status: "blocked", text });
   };
   /**
-   * Пора говорить, а кусок не готов — фраза-ожидание; играет до конца. pre — до мостика: спустя FILLER_AFTER_MS с показа
-   * вопроса, но не раньше чем через SILENCE_MS тишины после прошлой фразы-ожидания; post — мостик уже прозвучал: сразу.
-   * true — фраза прозвучала (можно ждать следующую).
+   * Пора говорить, а кусок не готов — фраза-ожидание; играет до конца. true — прозвучала (можно ждать следующую).
+   * post — мостик уже прозвучал, ждём вопрос: сразу. pre — до мостика: первая — спустя FILLER_AFTER_MS с показа вопроса;
+   * следующая — посередине ожидаемой тишины между прошлой фразой и мостиком (since + BRIDGE_EXPECT_MS): паузы до и
+   * после равны и мостик её не ждёт; если места нет (мостик уже должен быть, а его нет) — после SILENCE_MS тишины.
    */
   const fillIfWaiting = async (r: { p: Promise<unknown>; done: () => unknown }, phase: "pre" | "post"): Promise<boolean> => {
     const can = () => (phase === "pre" ? preFillers < MAX_FILLERS_BEFORE_BRIDGE : postFillers < MAX_FILLERS_AFTER_BRIDGE);
-    if (!can()) return false;
-    const due = phase === "post" ? 0 : Math.max(since + FILLER_AFTER_MS, lastFillerEnd === null ? 0 : lastFillerEnd + SILENCE_MS);
+    if (!can() || r.done()) return false;
+    const picked = await choose(fillerPool); // длительность фразы нужна до того, как решим, когда ей звучать
+    if (!picked) return false;
+    const f = picked.blob;
+    let due = 0;
+    if (phase === "pre") {
+      due = since + FILLER_AFTER_MS;
+      if (lastFillerEnd !== null) {
+        const room = (since + BRIDGE_EXPECT_MS - lastFillerEnd - f.size / MP3_BYTES_PER_MS) / 2;
+        due = Math.max(due, lastFillerEnd + (room >= MIN_GAP_MS ? Math.min(room, SILENCE_MS) : SILENCE_MS));
+      }
+    }
     if (!r.done()) await Promise.race([r.p, sleep(due - Date.now())]);
     if (r.done() || !mine() || !can() || isSpeechBlocked()) return false;
-    const f = await pickFrom(fillerPool);
-    if (!f || !mine() || r.done()) return false;
     if (phase === "pre") preFillers++;
     else postFillers++;
+    picked.used();
     const res = await playClip(mine, [f], () => {
       sound();
       stage("filler");
