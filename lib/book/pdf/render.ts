@@ -2,7 +2,7 @@
 // оглавление с номерами (вёрстка не меняется: номера занимают то же место, что «·»).
 import { createElement, type ReactElement } from "react";
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
-import { BookDocument, type PageCollector, type PageMap } from "./document";
+import { BookDocument, type BookSize, type PageCollector, type PageMap } from "./document";
 import { missingKorean, registerBookFonts } from "./fonts";
 import { composeBook, piecesText, type BookInput, type BookModel } from "./model";
 
@@ -19,7 +19,7 @@ function doc(props: Parameters<typeof BookDocument>[0]): ReactElement<DocumentPr
   return createElement(BookDocument, props) as unknown as ReactElement<DocumentProps>;
 }
 
-export async function renderBook(input: BookInput, opts: { fontsDir?: string } = {}): Promise<RenderedBook> {
+export async function renderBook(input: BookInput, opts: { fontsDir?: string; /** #452: формат листа; не задан — A5, как всегда */ size?: BookSize } = {}): Promise<RenderedBook> {
   const started = Date.now();
   registerBookFonts(opts.fontsDir);
   const book = composeBook(input);
@@ -35,8 +35,9 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
       total = Math.max(total, t ?? n);
     },
   };
-  await renderToBuffer(doc({ book, collect }));
-  const pdf = await renderToBuffer(doc({ book, pages }));
+  const size = opts.size ? { size: opts.size } : {};
+  await renderToBuffer(doc({ book, collect, ...size }));
+  const pdf = await renderToBuffer(doc({ book, pages, ...size }));
 
   // Хангыль ищем во всех текстах: после #97 он печатается и внутри русского («고맙습니다»).
   const koText =
@@ -51,6 +52,8 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
     ` ${book.inserts.words.map((w) => w.equivalents.ko ?? "").join(" ")} ${book.inserts.words.length ? "우리 가족의 말" : ""} ${book.inserts.behest ? "당부" : ""}` +
     // #545 / #548: значения слов по-корейски и переводы «Наказа»
     ` ${book.inserts.words.map((w) => w.meanings?.ko ?? "").join(" ")} ${(book.inserts.behest?.translations ?? []).map((t) => t.ko ?? "").join(" ")}` +
+    // #452: «Рецепт семьи» по-корейски (заголовок, подписи, перевод)
+    ` ${(book.inserts.recipes ?? []).map((r) => (r.tr.ko ? `우리 집 요리법 만든 사람 재료 만드는 법 이야기 속 말 그대로 ${r.tr.ko.dish ?? ""} ${r.tr.ko.cook ?? ""} ${r.tr.ko.ingredients.join(" ")} ${r.tr.ko.steps.join(" ")}` : "")).join(" ")}` +
     // #340: докупленный корейский — та же проверка подмножества шрифта
     book.extras.flatMap((p) => (p.lang === "ko" ? p.chapters.map((c) => ` ${c.title} ${c.quote ?? ""} ${c.text}`) : [])).join("");
   return {
