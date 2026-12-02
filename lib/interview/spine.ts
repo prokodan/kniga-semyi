@@ -786,6 +786,15 @@ export interface SpineGap {
   reason: "нет рассказа" | "пропущен" | "нет имени";
 }
 
+/** Обязательные пункты, которые относятся к этому рассказчику: без пунктов «другому полу» и, если детей нет, без детей и внуков. */
+export function mustItems(packs: readonly string[], spine: SpineState = {}): FamilyItem[] {
+  return spineFor(packs).filter((item) => {
+    if (item.level !== "must") return false;
+    if (item.when?.gender && spine.gender !== item.when.gender) return false;
+    return !(spine.children === "none" && (item.when?.hasChildren || item.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)) || item.id === "L2"));
+  });
+}
+
 /**
  * Пустые must-пункты семьи (§3.4 «Пробелы»): для интервью (must-первыми и отложенные «позже») и для админки.
  * `blocks` — только эти главы (например, начатые); нет — все.
@@ -802,10 +811,8 @@ export function spineGaps(input: {
   const skipped = new Set((input.skipped ?? []).map(baseQuestionId));
   const filled = spine.slots ?? {};
   const out: SpineGap[] = [];
-  for (const item of spineFor(input.packs)) {
-    if (item.level !== "must" || (input.blocks && !input.blocks.includes(item.block))) continue;
-    if (item.when?.gender && spine.gender !== item.when.gender) continue;
-    if (spine.children === "none" && (item.when?.hasChildren || item.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)) || item.id === "L2")) continue;
+  for (const item of mustItems(input.packs, spine)) {
+    if (input.blocks && !input.blocks.includes(item.block)) continue;
     const base = { item: item.id, block: item.block, title: item.title };
     const told = done.has(item.questions[0]!) || item.slots.some((s) => filled[slotId(item.id, s.key)]);
     if (!told) {

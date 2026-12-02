@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tally, type FactCheck, type FactStatus } from "./facts";
+import { fullBookReport } from "./full-book";
 import type { QuestionOutcome, SimResult } from "./run";
 
 export const REPORTS_DIR = path.join(process.cwd(), "eval", "reports");
@@ -60,6 +61,7 @@ export function renderReport(r: SimResult): string {
     `- Те же факты в самом разговоре: прозвучало ${td.found}, искажено ${td.distorted}, не прозвучало ${td.lost}`,
     `- Потеряно при сборке главы (в разговоре было, в главе нет): ${lostInEditing.length}`,
     "",
+    ...(r.fullBook ? fullBookReport(r.fullBook) : []),
     "## Уточнения по вопросам",
     "",
     "| Вопрос | Блок | Уточнений | Исход |",
