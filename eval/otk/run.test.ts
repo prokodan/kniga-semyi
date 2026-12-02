@@ -1,6 +1,7 @@
 // ОТК: прогон одной книги на заглушке ИИ (без ключей и сети) — форма результата, наборы, «полная книга» симулятора.
 import { describe, expect, it } from "vitest";
 import { createRouter } from "@/lib/ai/router";
+import { AiUnavailableError } from "@/lib/ai/types";
 import { MemoryStore } from "@/lib/ai/store";
 import { parseOtkResult } from "@/lib/otk/result";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
@@ -92,5 +93,29 @@ describe("ОТК: прогон одной книги (mock)", () => {
     expect(report.gate.personas).toEqual([]);
     expect(report.verdict).toBe("insufficient");
     expect(report.reports.find((s) => s.id === "hard")?.personas).toEqual(["kim"]);
+  }, 60_000);
+
+  it("#576: сбой ИИ на сборке («ответ не JSON») — раздел «не оценён», а не «рассказами»; в отчёте отдельно от отклонённых", async () => {
+    const router = ai();
+    // сборка первой главы падает как в прогоне 46811004635; остальное — заглушка
+    let failed = 0;
+    const assembleAi = {
+      run: (async (step: string, input: never, opts?: never) => {
+        if (step === "assemble" && failed++ < 3) throw new AiUnavailableError("assemble", [{ provider: "gemini", model: "gemini-3.5-flash-lite", reason: "error: ответ не JSON" }]);
+        return router.run(step as never, input, opts);
+      }) as typeof router.run,
+    };
+    const r = await runOtkPersona({ persona: loadPersona("saule"), member: memberOf("saule"), ai: router, assembleAi, aiMode: "mock" });
+    const broken = r.chapters.filter((c) => c.aiFailure === "assemble");
+    expect(broken.length).toBeGreaterThanOrEqual(1);
+    for (const c of broken) {
+      expect(c.shown).toBe("unrated");
+      expect(c.reasons.join(" ")).toContain("сбой ИИ на сборке");
+    }
+    const report = buildQualityReport([r]);
+    expect(report.gate.passport.shown.aiFailed.assemble).toBe(broken.length);
+    expect(report.gate.passport.shown.stories).toBe(r.chapters.filter((c) => c.shown === "stories").length);
+    expect(report.markdown).toContain("сбой ИИ, не оценено");
+    expect(report.markdown).toContain("это не отклонённые главы");
   }, 60_000);
 });

@@ -5,7 +5,7 @@
 // книга», «Паспорт качества» (HTML-артефакт, один экран), короткий комментарий для PR и сводные цифры для слайда.
 // Без вызовов ИИ и без чтения файлов: --mode rescore пересчитывает ворота по сохранённому артефакту этой же функцией.
 import { LIFE_BLOCKS } from "@/lib/types";
-import { criterionRows, gateStatus, isFullBook, langShareText, langWhyText, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type GateStatus, type Passport } from "@/lib/otk/passport";
+import { aiFailureText, criterionRows, gateStatus, isFullBook, langShareText, langWhyText, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type GateStatus, type Passport } from "@/lib/otk/passport";
 import { parseOtkResult, PAIRWISE_AXES, PAIRWISE_AXIS_RU, type OtkPersonaResult } from "@/lib/otk/result";
 import { ACTION_RU, BOOK_VERSION_RU, LEVEL_RU, METHOD_RU, OTK_THRESHOLDS, PERSONA_SET_RU, type PersonaSetId } from "@/lib/otk/spec";
 import { FALLBACK_CALIBRATION, VERDICT_ICON, VERDICT_RU, type Calibration, type Verdict } from "@/lib/otk/stats";
@@ -132,6 +132,11 @@ function markdownOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: 
     );
   }
   L.push("");
+  // #576: сбой ИИ («ответ не JSON», «неверный формат») — отдельно от отклонённых глав
+  for (const s of [gate, ...reports]) {
+    const t = s.personas.length ? aiFailureText(s.passport) : "";
+    if (t) L.push(`⚠️ ${s.title}: ${t}.`, "");
+  }
   const langs = all.byLang.filter((l) => l.kind === "translation");
   if (langs.length) {
     // #615: две доли — от глав, показанных главой по-русски (зависит от перевода), и от всех разделов (что видит читатель)
@@ -233,7 +238,7 @@ function htmlOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: read
   const lost = results.flatMap((r) =>
     r.chapters
       .filter((c) => c.shown !== "chapter")
-      .map((c) => `<tr><td>${esc(r.persona)} · ${esc(c.title)}</td><td>${c.shown === "unrated" ? "ждёт оценщика" : c.thin ? "не собиралась" : c.pairwise?.verdict === "stories" ? "судья предпочёл рассказы" : "проверки кодом"}</td><td>${esc((c.pairwise?.verdict === "stories" ? [c.pairwise.reason] : c.reasons).join("; ").slice(0, 260))}</td><td>${c.rubric ? `${c.rubric.seams} · ${c.rubric.flow} · ${c.rubric.order} · ${c.rubric.consistency} · ${c.rubric.repeats}` : "—"}</td></tr>`),
+      .map((c) => `<tr><td>${esc(r.persona)} · ${esc(c.title)}</td><td>${c.shown === "unrated" ? (c.aiFailure === "assemble" ? "не собрана: сбой ИИ" : "ждёт оценщика: сбой ИИ") : c.thin ? "не собиралась" : c.pairwise?.verdict === "stories" ? "судья предпочёл рассказы" : "проверки кодом"}</td><td>${esc((c.pairwise?.verdict === "stories" ? [c.pairwise.reason] : c.reasons).join("; ").slice(0, 260))}</td><td>${c.rubric ? `${c.rubric.seams} · ${c.rubric.flow} · ${c.rubric.order} · ${c.rubric.consistency} · ${c.rubric.repeats}` : "—"}</td></tr>`),
   );
   const axes = PAIRWISE_AXES.map((k) => `<tr><td>${PAIRWISE_AXIS_RU[k]}</td><td class="num">${p.axes[k]?.chapter ?? 0}</td><td class="num">${p.axes[k]?.tie ?? 0}</td><td class="num">${p.axes[k]?.stories ?? 0}</td></tr>`).join("");
   const meta = [o.label, o.commit ? `коммит ${o.commit.slice(0, 7)}` : "", `версия книги: ${BOOK_VERSION_RU[results[0]?.bookVersion ?? "standard"]}`, `книг ${results.length}`].filter(Boolean).join(" · ");

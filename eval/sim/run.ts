@@ -308,7 +308,10 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
       // после — приведение к словарю и запоминание написаний новых имён.
       const { inserts, updates } = mergeEntities(entities, entitiesFromChapter(edited), "sim", story.id);
       for (const u of updates) Object.assign(entities.find((e) => e.id === u.id)!, u.patch);
-      for (const i of inserts) entities.push({ ...i, id: `ent-${entities.length + 1}`, updated_at: now().toISOString() });
+      // #605: время записи словаря — по номеру главы, а не по часам (иначе порядок подсказок во входе edit зависит от
+      // того, пришёл ответ из кэша или живым вызовом, и прогон «из кэша» не воспроизводится)
+      const stamp = opts.now ? now() : new Date(Date.UTC(2026, 0, 1) + chapters.length * 60_000);
+      for (const i of inserts) entities.push({ ...i, id: `ent-${entities.length + 1}`, updated_at: stamp.toISOString() });
       // #231: книга ru,kk — перевод ru → kk (как конвейер для семьи с флагом lang_kk); ru — без перевода
       if (langs.includes("kk")) {
         // #298: как конвейер (lib/pipeline/steps/translate.ts → toKazakh): словарь семьи во входе, после — алфавит,

@@ -43,7 +43,11 @@ export interface Passport {
   /** Разделов с историями */
   chapters: number;
   /** Что видит читатель на языке рассказа */
-  shown: { chapter: number; stories: number; unrated: number; share: number };
+  /**
+   * unrated — разделов «не оценено» из-за сбоя ИИ (#576): aiFailed.assemble — глава не собрана, aiFailed.judge — судья не
+   * ответил. Это не отклонённые: `shareDecided` — доля глав среди разделов, по которым решение есть (chapter + stories).
+   */
+  shown: { chapter: number; stories: number; unrated: number; share: number; shareDecided: number | null; aiFailed: { assemble: number; judge: number } };
   /** Разделов, которые не собирались вовсе (рассказчик отвечает одним-двумя словами) */
   thin: number;
   /** По языкам книги: сначала языки рассказа, потом переводы */
@@ -66,7 +70,7 @@ export interface Passport {
   book: {
     /** «Читается как книга»: средняя по книгам; null — не оценивали */
     readable: { n: number; avg: number; thread: number; transitions: number; repeats: number; voice: number } | null;
-    links: { total: number; made: number; violations: string[] };
+    links: { total: number; made: number; violations: string[]; aiFailed?: number };
     conflicts: { found: number; seeded: number; seededFound: number; missed: string[] };
     inserts: { behest: number; behestVerbatim: number; words: number; wordsInText: number; missingWords: number };
   } | null;
@@ -153,7 +157,14 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
   return {
     books: results.length,
     chapters: chapters.length,
-    shown: { chapter: count("chapter"), stories: count("stories"), unrated: count("unrated"), share: chapters.length ? count("chapter") / chapters.length : 0 },
+    shown: {
+      chapter: count("chapter"),
+      stories: count("stories"),
+      unrated: count("unrated"),
+      share: chapters.length ? count("chapter") / chapters.length : 0,
+      shareDecided: count("chapter") + count("stories") ? count("chapter") / (count("chapter") + count("stories")) : null,
+      aiFailed: { assemble: chapters.filter((c) => c.shown === "unrated" && c.aiFailure === "assemble").length, judge: chapters.filter((c) => c.shown === "unrated" && c.aiFailure !== "assemble").length },
+    },
     thin: chapters.filter((c) => c.thin).length,
     byLang,
     preference: verdicts.length ? preference(verdicts, { calibration: o.calibration }) : null,
@@ -173,7 +184,7 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
     book: books.length
       ? {
           readable: read.length ? { n: read.length, avg: mean(read.map((x) => x.avg)), thread: mean(read.map((x) => x.thread)), transitions: mean(read.map((x) => x.transitions)), repeats: mean(read.map((x) => x.repeats)), voice: mean(read.map((x) => x.voice)) } : null,
-          links: { total: sum(books.map((b) => b.links.total)), made: sum(books.map((b) => b.links.made)), violations: books.flatMap((b) => b.links.violations) },
+          links: { total: sum(books.map((b) => b.links.total)), made: sum(books.map((b) => b.links.made)), violations: books.flatMap((b) => b.links.violations), aiFailed: sum(books.map((b) => b.links.aiFailed ?? 0)) },
           conflicts: { found: sum(books.map((b) => b.conflicts.found)), seeded: sum(books.map((b) => b.conflicts.seeded)), seededFound: sum(books.map((b) => b.conflicts.seededFound)), missed: books.flatMap((b) => b.conflicts.missed) },
           inserts: {
             behest: sum(books.map((b) => b.inserts.behest)),
@@ -217,6 +228,13 @@ const WHY_RU: Record<LangWhy, string> = {
   other: "другое",
 };
 
+/** #576: «сбой ИИ, не оценено — 2 (сборка 1, судья 1); среди оценённых главой 89 %» — пусто, если сбоев не было. */
+export function aiFailureText(p: Pick<Passport, "shown">): string {
+  const { unrated, aiFailed, shareDecided } = p.shown;
+  if (!unrated) return "";
+  return `сбой ИИ, не оценено — ${unrated} (сборка ${aiFailed.assemble}, судья ${aiFailed.judge}): это не отклонённые главы${shareDecided === null ? "" : `; среди оценённых главой ${pct(shareDecided)}`}`;
+}
+
 /** #615: «ko 57 % глав (4 из 7) · 50 % разделов (4 из 8)» — две доли перевода главой, знаменатели названы. */
 export function langShareText(l: LangShare): string {
   if (l.kind !== "translation") return `${l.lang} ${pct(l.share)} (${l.chapter} из ${l.total})`;
@@ -253,7 +271,7 @@ export const METRICS: Record<EvalMetric, (p: Passport) => MetricValue> = {
   rubric_coherence: (p) => (p.rubric ? { value: p.rubric.avg, text: `${f2(p.rubric.avg)} · швы ${f2(p.rubric.seams)} · ход ${f2(p.rubric.flow)} · порядок ${f2(p.rubric.order)} · противоречия ${f2(p.rubric.consistency)} · повторы ${f2(p.rubric.repeats)}` } : { value: null, text: "не оценивали" }),
   shown_share: (p) => ({ value: p.chapters ? p.shown.share : null, text: p.byLang.map((l) => `${langLabel(l)} ${pct(l.share)} (${l.chapter} из ${l.total})`).join(" · ") || "—" }),
   book_readable: (p) => (p.book?.readable ? { value: p.book.readable.avg, text: `${f2(p.book.readable.avg)} · ход ${f2(p.book.readable.thread)} · переходы ${f2(p.book.readable.transitions)} · повторы ${f2(p.book.readable.repeats)} · голос ${f2(p.book.readable.voice)}` } : { value: null, text: "не оценивали" }),
-  link_violations: (p) => (p.book ? { value: p.book.links.violations.length, text: `${p.book.links.violations.length} · связок показано ${p.book.links.made} из ${p.book.links.total}${p.book.links.violations.length ? ` · ${p.book.links.violations.slice(0, 2).join("; ")}` : ""}` } : { value: null, text: "уровень книги не считали" }),
+  link_violations: (p) => (p.book ? { value: p.book.links.violations.length, text: `${p.book.links.violations.length} · связок показано ${p.book.links.made} из ${p.book.links.total}${p.book.links.aiFailed ? ` (сбой ИИ — ${p.book.links.aiFailed})` : ""}${p.book.links.violations.length ? ` · ${p.book.links.violations.slice(0, 2).join("; ")}` : ""}` } : { value: null, text: "уровень книги не считали" }),
   conflicts_recall: (p) =>
     p.book ? { value: p.book.conflicts.seeded ? p.book.conflicts.seededFound / p.book.conflicts.seeded : null, text: `посев: найдено ${p.book.conflicts.seededFound} из ${p.book.conflicts.seeded}${p.book.conflicts.missed.length ? ` (не найдено: ${p.book.conflicts.missed.slice(0, 3).join("; ")})` : ""} · в книгах найдено ${p.book.conflicts.found}` } : { value: null, text: "уровень книги не считали" },
   inserts_verbatim: (p) => {

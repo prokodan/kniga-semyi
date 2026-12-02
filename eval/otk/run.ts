@@ -136,6 +136,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     rubric: OtkChapter["rubric"];
     pairwise: PairwiseResult | null;
     unrated: boolean;
+    aiFailure?: "assemble" | "judge";
   }
   const drafts: Draft[] = [];
   const storiesPerBlock: Record<string, number> = {};
@@ -154,8 +155,12 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
         if (!a.checks.ok) d.reasons.push(...a.checks.issues.filter((i) => i.severity === "fail").map((i) => `${i.check}: ${i.detail}`.slice(0, 300)));
       } catch (e) {
         if (!softError(e)) throw e;
+        // #576: сбой ИИ на сборке («ответ не JSON», «неверный формат», лимит) — не отказ главе: в продукте шаг повторит
+        // таймер. Раздел — «не оценён», а не «рассказами»; в долю отклонённых не идёт
+        d.unrated = true;
+        d.aiFailure = "assemble";
         errors.push(`сборка «${d.title}»: ${e.message.slice(0, 200)}`);
-        d.reasons.push(`сборка не удалась: ${e.message.slice(0, 160)}`);
+        d.reasons.push(`не собрана: сбой ИИ на сборке — это не отказ главе (${e.message.slice(0, 160)})`);
       }
     }
     d.text = d.composed?.text.trim() ? readerText(d.composed) : "";
@@ -188,6 +193,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
         } catch (e) {
           if (!softError(e)) throw e;
           d.unrated = true;
+          d.aiFailure = "judge";
           errors.push(`попарное сравнение «${d.title}»: ${e.message.slice(0, 200)}`);
           d.reasons.push(`не оценено: ${e instanceof JudgeUnratedError ? "судья ответил не по формату и после повтора" : "судья не ответил"} — это не отказ главе`);
         }
@@ -216,6 +222,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       shown,
       reasons: d.reasons,
       thin: Boolean(d.thin),
+      ...(d.unrated && d.aiFailure ? { aiFailure: d.aiFailure } : {}),
       code: {
         ok: Boolean(checks?.ok),
         failed: checks ? [...new Set(checks.issues.filter((i) => i.severity === "fail").map((i) => i.check))] : d.thin ? ["structure"] : [],
@@ -237,6 +244,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   // ---- уровень книги ----
   const shownChapters = built.filter((b) => b.chapter.shown === "chapter" && b.composed);
   const links: LinkToCheck[] = [];
+  let linkFailures = 0;
   const present = built.map((b) => b.block);
   for (const cur of shownChapters) {
     if (cur.block === "legacy") continue;
@@ -255,6 +263,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       if (!softError(e)) throw e;
       errors.push(`связка «${chapterTitle(cur.block)}»: ${e.message.slice(0, 200)}`);
       links.push({ block: cur.block, link: null, sources });
+      linkFailures += 1; // #576: сбой ИИ, а не «связка не прошла проверку»
     }
   }
   const ready = new Map<LifeBlock, ReadyChapter>(
@@ -376,7 +385,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     chapters: built.map((b) => b.chapter),
     book: {
       readable,
-      links: linksCheck(links),
+      links: { ...linksCheck(links), ...(linkFailures ? { aiFailed: linkFailures } : {}) },
       conflicts: { found: level.conflicts.length, seeded: seeds.seeded, seededFound: seeds.seededFound, missed: seeds.missed },
       inserts: { behest: inserts.behest, behestVerbatim: inserts.behestVerbatim, words: inserts.words, wordsInText: inserts.wordsInText, missingWords: inserts.missingWords },
     },

@@ -190,9 +190,24 @@ const KZ_RU: Record<string, string> = { і: "и", ә: "а", ө: "о", ү: "у", 
 /** Основа слова для сравнения: казахские буквы ≈ русские («жеті» = «жети»). */
 const stem = (w: string) => w.replace(/[іәөүұқғңһ]/g, (ch) => KZ_RU[ch] ?? ch).slice(0, 4);
 
+/**
+ * #467: предложения для поиска эха. «…» (и «...») перед строчной буквой — пауза рассказчика, а не конец предложения:
+ * «А дома… просто Галя» — одно предложение (раньше обрывок «А дома…» совпадал со словами вопроса «как вы её звали
+ * дома?» и помечался эхом). Перед заглавной — конец, как раньше: «Жеті ата… Я пятерых помню».
+ */
+export function echoSentences(text: string): string[] {
+  const out: string[] = [];
+  for (const s of sentences(text)) {
+    const prev = out.at(-1);
+    if (prev !== undefined && /(?:…|\.{3})["»”)]?$/.test(prev) && /^[«"“(—–-]?\s*\p{Ll}/u.test(s)) out[out.length - 1] = `${prev} ${s}`;
+    else out.push(s);
+  }
+  return out;
+}
+
 export function echoFragments(text: string, questions: string[]): string[] {
   const q = new Set(questions.flatMap((x) => words(x).map(stem)));
-  return sentences(text).filter((s) => {
+  return echoSentences(text).filter((s) => {
     const w = words(s);
     return w.length > 0 && w.length <= 3 && w.every((x) => q.has(stem(x)));
   });
