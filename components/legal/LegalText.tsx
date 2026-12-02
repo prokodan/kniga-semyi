@@ -1,6 +1,7 @@
 // #577: документ content/legal/*.md, разобранный на сервере (lib/consent/markdown.ts) — крупным шрифтом.
 import Link from "next/link";
 import type { Block, Inline } from "@/lib/consent/markdown";
+import { inlineTap } from "./PolicyLink";
 
 function Inlines({ parts }: { parts: Inline[] }) {
   return (
@@ -10,11 +11,11 @@ function Inlines({ parts }: { parts: Inline[] }) {
           <strong key={i}>{p.v}</strong>
         ) : p.t === "a" ? (
           p.href.startsWith("/") ? (
-            <Link key={i} href={p.href} className="text-seal underline underline-offset-4">
+            <Link key={i} href={p.href} className={`${inlineTap} text-seal underline underline-offset-4`}>
               {p.v}
             </Link>
           ) : (
-            <a key={i} href={p.href} className="text-seal underline underline-offset-4">
+            <a key={i} href={p.href} className={`${inlineTap} text-seal underline underline-offset-4`}>
               {p.v}
             </a>
           )

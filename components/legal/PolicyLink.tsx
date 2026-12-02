@@ -14,3 +14,9 @@ export function PolicyFooter({ from }: { from: string }) {
 export function legalHref(doc: "privacy" | "consent", from?: string): string {
   return from ? `/legal/${doc}?from=${encodeURIComponent(from)}` : `/legal/${doc}`;
 }
+
+/**
+ * Ссылка в строке текста, но нажимается пальцем: высота ≥ 48 px. Без отрицательных отступов — иначе зоны нажатия
+ * соседних строк накрывают друг друга (ссылка на второй строке перехватывает нажатие на первой).
+ */
+export const inlineTap = "inline-block min-h-12";

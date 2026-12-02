@@ -52,7 +52,7 @@ async function seed() {
   });
   await must("удалить семью", db.from("families").delete().eq("id", FAMILY));
   await must("семья", db.from("families").insert({ id: FAMILY, name: `Глава E2E · Ахметқызы · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "kk"], culture_packs: ["general", "kz"] }));
-  await must("рассказчица", db.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Сәуле Ахметқызы", gender: "f" }));
+  await must("рассказчица", db.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Сәуле Ахметқызы", gender: "f", consent_at: "2026-11-20T10:00:00+05:00" /* #577: семья с записями — согласие уже было */ }));
   // #516: у рассказов «Корней» есть голос — страница голосов главы показывает плеер, «Рассказ 1 из 3», переходы
   const voice = async (sid: string) => {
     const path = `${FAMILY}/${TELLER}/story-${sid}.wav`;

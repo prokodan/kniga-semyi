@@ -79,7 +79,7 @@ async function seed() {
     "семья KZ",
     db.from("families").insert({ id: KZ.family, name: "Сказка E2E · KZ", access_token: KZ.token, book_langs: ["ru", "kk"], culture_packs: ["general", "kz"] }),
   );
-  await must("рассказчица KZ", db.from("storytellers").insert({ id: KZ.storyteller, family_id: KZ.family, name: "Жақыпова Гүлнар Серікқызы", gender: "f" }));
+  await must("рассказчица KZ", db.from("storytellers").insert({ id: KZ.storyteller, family_id: KZ.family, name: "Жақыпова Гүлнар Серікқызы", gender: "f", consent_at: "2026-11-20T10:00:00+05:00" /* #577: семья с записями — согласие уже было */ }));
   await must(
     "люди KZ",
     db.from("family_entities").insert([
@@ -98,7 +98,7 @@ async function seed() {
   await must("главы KZ", db.from("stories").insert(stories(KZ.family, KZ.storyteller, 0, 3)));
   // ---- RU + KR: 9 историй, внучка с корейским написанием имени (#474) ----
   await must("семья KO", db.from("families").insert({ id: KO.family, name: "Сказка E2E · KO", access_token: KO.token, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"] }));
-  await must("рассказчица KO", db.from("storytellers").insert({ id: KO.storyteller, family_id: KO.family, name: "Ким Анна Петровна", gender: "f" }));
+  await must("рассказчица KO", db.from("storytellers").insert({ id: KO.storyteller, family_id: KO.family, name: "Ким Анна Петровна", gender: "f", consent_at: "2026-11-20T10:00:00+05:00" /* #577: семья с записями — согласие уже было */ }));
   await must(
     "люди KO",
     db.from("family_entities").insert([
