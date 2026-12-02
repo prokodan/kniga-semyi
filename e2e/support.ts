@@ -144,3 +144,73 @@ export async function continueAfterChapter(page: Page, opts: { not?: string; tim
 export function firstStoryLink(page: Page) {
   return page.locator('main a[href^="/chapter/"]').first();
 }
+
+/** #572: что «сыграл» звук-заглушка iosAudio: ссылки (кроме тихого файла разблокировки) и сколько раз глушили. */
+export type AudioLog = { plays: string[]; pauses: number };
+
+/**
+ * #572: HTMLAudioElement как в iPhone Safari (#413): play() без жеста → NotAllowedError; play() в жесте разблокирует
+ * (дальше играет и без жеста); «играет» 4 с (тихий data:-файл — 50 мс), события playing / ended; pause() останавливает.
+ * Лог — window.__audio (audioLog).
+ */
+export async function iosAudio(page: Page) {
+  await page.addInitScript(() => {
+    const log = { plays: [] as string[], pauses: 0 };
+    (window as unknown as { __audio: typeof log }).__audio = log;
+    let gesture = false;
+    let unlocked = false;
+    const mark = () => {
+      gesture = true;
+      setTimeout(() => (gesture = false), 0);
+    };
+    for (const g of ["pointerdown", "click", "touchend"]) window.addEventListener(g, mark, true);
+    type S = { paused: boolean; ended: boolean; t?: ReturnType<typeof setTimeout> };
+    const st = new WeakMap<HTMLMediaElement, S>();
+    Object.defineProperty(HTMLMediaElement.prototype, "paused", {
+      configurable: true,
+      get(this: HTMLMediaElement) {
+        return st.get(this)?.paused ?? true;
+      },
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "ended", {
+      configurable: true,
+      get(this: HTMLMediaElement) {
+        return st.get(this)?.ended ?? false;
+      },
+    });
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      if (gesture) unlocked = true;
+      if (!unlocked) return Promise.reject(new DOMException("play() без жеста", "NotAllowedError"));
+      const old = st.get(this);
+      if (old?.t) clearTimeout(old.t);
+      const s: S = { paused: false, ended: false };
+      st.set(this, s);
+      const src = this.src;
+      const silent = src.startsWith("data:") && src.length < 2000;
+      if (!silent) log.plays.push(src);
+      setTimeout(() => !s.paused && this.dispatchEvent(new Event("playing")), 10);
+      s.t = setTimeout(
+        () => {
+          if (s.paused) return;
+          s.paused = true;
+          s.ended = true;
+          this.dispatchEvent(new Event("ended"));
+        },
+        silent ? 50 : 4000,
+      );
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function (this: HTMLMediaElement) {
+      const s = st.get(this);
+      if (!s || s.paused) return;
+      s.paused = true;
+      if (s.t) clearTimeout(s.t);
+      log.pauses += 1;
+      this.dispatchEvent(new Event("pause"));
+    };
+  });
+}
+
+export async function audioLog(page: Page): Promise<AudioLog> {
+  return page.evaluate(() => (window as unknown as { __audio?: { plays: string[]; pauses: number } }).__audio ?? { plays: [], pauses: 0 });
+}

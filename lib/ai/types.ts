@@ -23,6 +23,10 @@ export const AI_STEPS = [
   "quality_analyze",
   // #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.4, флаг book_assembler): глава = раздел одним связным текстом из историй.
   "assemble",
+  // #572 (флаг question_voice): озвучка вопросов интервью одним голосом. tts — текст → аудио (WAV) в Storage (lib/voice),
+  // pronounce — ударение в именах и местах словаря семьи для русского голоса (дешёвый шаг, кэш ai_cache).
+  "tts",
+  "pronounce",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -469,6 +473,23 @@ export const inputSchemas = {
     /** Уже найденное по паре (не слитое в PR) — чтобы модель помечала дубли (duplicate_of) */
     known: z.array(z.object({ id: z.string().max(40), component: z.string().max(20), summary: z.string().max(400) })).max(40).default([]),
   }),
+  // #572: текст для голоса — уже с формой произношения имён и мест (lib/voice/pronounce.ts); на экране — исходный текст.
+  tts: z.object({
+    text: z.string().trim().min(1).max(1500),
+    /** Имя готового голоса провайдера (Gemini: Sulafat, Vindemiatrix…) — выбирает Данил в /admin/voice */
+    voice: z.string().min(1).max(60),
+    /** Инструкция стиля: «тепло, неспешно, для человека 70–90 лет, паузы между фразами» */
+    style: z.string().max(600).default(""),
+    lang: z.enum(["ru"]).default("ru"),
+  }),
+  // #572: ударение в словах словаря семьи. hint — форма по правилу букв (ү→у, ө→о…): модель только ставит ударение.
+  pronounce: z.object({
+    lang: z.enum(["ru"]).default("ru"),
+    words: z
+      .array(z.object({ word: z.string().min(1).max(80), kind: z.enum(["person", "place", "word"]), hint: z.string().min(1).max(80) }))
+      .min(1)
+      .max(40),
+  }),
 } satisfies Record<AiStep, z.ZodType>;
 
 /** #231: { text, title, quote } (перевод на kk / ru) → { text_ko, title_ko, quote_ko }; ответ с text_ko — как есть. */
@@ -710,7 +731,16 @@ export const outputSchemas = {
       .max(24)
       .default([]),
   }),
+  // #572: аудио base64 (WAV 24 кГц моно у Gemini; заглушка — короткий тихий WAV). В ai_cache не пишется (NO_ROUTER_CACHE_STEPS).
+  tts: z.object({ audioBase64: z.string().min(1), mimeType: z.string().min(1), durationSec: z.number().nonnegative().optional() }),
+  // #572: «как произносить» — та же форма, что hint, плюс знак ударения (U+0301) после ударной гласной. Сверку делает код.
+  pronounce: z.object({
+    words: z.array(z.object({ word: z.string(), say: z.string() })).default([]),
+  }),
 } satisfies Record<AiStep, z.ZodType>;
+
+/** #572: шаги, чей ответ роутер не кладёт в ai_cache — аудио хранит и кэширует lib/voice (Storage + voice_clips). */
+export const NO_ROUTER_CACHE_STEPS: readonly AiStep[] = ["tts"];
 
 export type AiInput<S extends AiStep> = z.input<(typeof inputSchemas)[S]>;
 export type AiParsedInput<S extends AiStep> = z.output<(typeof inputSchemas)[S]>;

@@ -18,6 +18,7 @@ import type { AiStore, UsageStatus } from "./store";
 import {
   AiUnavailableError,
   inputSchemas,
+  NO_ROUTER_CACHE_STEPS,
   outputSchemas,
   ProviderError,
   type AiInput,
@@ -163,11 +164,13 @@ export function createRouter(deps: RouterDeps) {
     const input = inputSchemas[step].parse(rawInput) as AiParsedInput<S>;
     const prompt = await getPrompt(step, promptVariant(step, input), promptAddenda(step, input)); // #231: перевод — по языку `to`; #447: + дополнения режима
     const isMock = mode() === "mock";
+    // #572: аудио (tts) кэширует lib/voice в Storage — в ai_cache base64 не кладём
+    const cacheable = !isMock && !NO_ROUTER_CACHE_STEPS.includes(step);
     const hash = sha256(`${step}|${prompt.version}|${stableStringify(input)}`);
     const attempts: RunResult<S>["attempts"] = [];
 
     // Кэш только для настоящих моделей: результат заглушки не должен попасть в прод.
-    if (!isMock && !opts.noCache) {
+    if (cacheable && !opts.noCache) {
       const cached = await store.cacheGet(hash);
       if (cached) {
         const parsed = outputSchemas[step].safeParse(cached);
@@ -226,7 +229,7 @@ export function createRouter(deps: RouterDeps) {
           },
           opts,
         );
-        if (!isMock) await store.cacheSet(hash, step, entry.provider, entry.model, parsed.data);
+        if (cacheable) await store.cacheSet(hash, step, entry.provider, entry.model, parsed.data);
         return { output: parsed.data as AiOutput<S>, provider: entry.provider, model: entry.model, cached: false, attempts };
       } catch (e) {
         const err = e instanceof ProviderError ? e : new ProviderError((e as Error).message, "error", entry.provider);

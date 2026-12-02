@@ -34,6 +34,9 @@ const sampleInputs: Record<AiStep, unknown> = {
     chapterTitle: "Корни",
     stories: [{ id: "s1", question: "Где вы родились?", title: "Саман үй", text: "Родилась я в Үштөбе в 1949 году.", quote: "Родилась я в Үштөбе" }],
   },
+  // #572: озвучка вопросов
+  tts: { text: "Где вы родились?", voice: "Sulafat", style: "тепло, неспешно" },
+  pronounce: { words: [{ word: "Үштөбе", kind: "place", hint: "Уштобе" }] },
 };
 
 describe("mock provider", () => {

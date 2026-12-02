@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import { ProviderError, type AiProvider, type AiStep, type ProviderCall } from "../types";
 import { parseJsonLoose } from "../util";
 import { fetchJson } from "./http";
+import { pcmRate, pcmToWav, wavDurationSec } from "./wav";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -72,6 +73,7 @@ export const geminiProvider: AiProvider = {
   async call<S extends AiStep>(req: ProviderCall<S>) {
     const key = env.geminiApiKey();
     if (!key) throw new ProviderError("GEMINI_API_KEY не задан", "unsupported", "gemini");
+    if (req.step === "tts") return geminiTts(req as ProviderCall<"tts">, key); // #572: озвучка вопросов — ниже
 
     const parts: Record<string, unknown>[] = [];
     if (req.step === "transcribe") {
@@ -154,3 +156,115 @@ export const geminiProvider: AiProvider = {
     };
   },
 };
+
+// ---------------- #572: озвучка вопросов (шаг tts) ----------------
+
+/** Аудио-токенов в секунду звука (Google: «25 tokens per second of audio») — если ответ не вернул usage. */
+export const TTS_TOKENS_PER_SEC = 25;
+
+/** Модели 3.8+ — Interactions API (POST /v1beta/interactions); старше — generateContent с responseModalities AUDIO. */
+export function usesInteractionsTts(model: string): boolean {
+  const m = /^gemini-(\d+)\.(\d+)/.exec(model);
+  if (!m) return false;
+  const [maj, min] = [Number(m[1]), Number(m[2])];
+  return maj > 3 || (maj === 3 && min >= 8);
+}
+
+/** Тело запроса Interactions API: текст — дословная расшифровка, стиль — speech_metadata, ответ — WAV 24 кГц. */
+export function interactionsTtsBody(model: string, input: { text: string; voice: string; style?: string }) {
+  return {
+    model,
+    input: [
+      {
+        type: "user_input",
+        content: [
+          {
+            type: "text",
+            text: input.text,
+            ...(input.style?.trim() ? { annotations: [{ type: "speech_metadata", style: input.style.trim() }] } : {}),
+          },
+        ],
+      },
+    ],
+    response_format: { type: "audio", mime_type: "audio/wav", sample_rate: 24_000 },
+    generation_config: { speech_config: [{ voice: input.voice }] },
+  };
+}
+
+/** Тело generateContent для TTS 2.5 / 3.1: стиль — словами перед текстом (так советует Google), голос — prebuiltVoiceConfig. */
+export function generateContentTtsBody(input: { text: string; voice: string; style?: string }) {
+  const style = input.style?.trim();
+  return {
+    contents: [{ role: "user", parts: [{ text: style ? `Прочитай вслух по-русски (${style}):\n${input.text}` : input.text }] }],
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
+    },
+  };
+}
+
+interface InteractionsResponse {
+  steps?: { type?: string; content?: { type?: string; data?: string; mime_type?: string; mimeType?: string }[] }[];
+  output_audio?: { data?: string; mime_type?: string };
+  usage?: { input_tokens?: number; output_tokens?: number; total_input_tokens?: number; total_output_tokens?: number };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+}
+
+/** Аудио из ответа Interactions API: последний блок audio шага model_output (как в примере Google). */
+export function interactionsAudio(json: InteractionsResponse): { data: string; mime: string } | null {
+  if (json.output_audio?.data) return { data: json.output_audio.data, mime: json.output_audio.mime_type ?? "audio/wav" };
+  const blocks = (json.steps ?? []).filter((s) => s.type === "model_output").flatMap((s) => s.content ?? []).filter((c) => c.type === "audio" && c.data);
+  const last = blocks.at(-1);
+  return last?.data ? { data: last.data, mime: last.mime_type ?? last.mimeType ?? "audio/wav" } : null;
+}
+
+/** WAV из ответа любого вида: WAV — как есть, сырой L16 — в RIFF. */
+export function toWav(b64: string, mime: string): Buffer {
+  const buf = Buffer.from(b64, "base64");
+  if (buf.toString("latin1", 0, 4) === "RIFF") return buf;
+  if (/l16|pcm/i.test(mime) || !/wav/i.test(mime)) return pcmToWav(buf, { sampleRate: pcmRate(mime), channels: 1, bitsPerSample: 16 });
+  return buf;
+}
+
+async function geminiTts(req: ProviderCall<"tts">, key: string) {
+  const { text, voice, style } = req.input;
+  const headers = { "content-type": "application/json", "x-goog-api-key": key };
+  let audio: { data: string; mime: string } | null;
+  let inputTokens: number | undefined;
+  let outTokens: number | undefined;
+  if (usesInteractionsTts(req.model)) {
+    const json = (await fetchJson("gemini", "https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(interactionsTtsBody(req.model, { text, voice, style })),
+      signal: req.signal,
+    })) as InteractionsResponse;
+    audio = interactionsAudio(json);
+    inputTokens = json.usage?.total_input_tokens ?? json.usage?.input_tokens ?? json.usageMetadata?.promptTokenCount;
+    outTokens = json.usage?.total_output_tokens ?? json.usage?.output_tokens ?? json.usageMetadata?.candidatesTokenCount;
+  } else {
+    const json = (await fetchJson("gemini", `${BASE}/${encodeURIComponent(req.model)}:generateContent`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(generateContentTtsBody({ text, voice, style })),
+      signal: req.signal,
+    })) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] }; finishReason?: string }[]; usageMetadata?: GeminiResponse["usageMetadata"] };
+    const part = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+    audio = part?.data ? { data: part.data, mime: part.mimeType ?? "audio/L16;codec=pcm;rate=24000" } : null;
+    inputTokens = json.usageMetadata?.promptTokenCount;
+    outTokens = json.usageMetadata?.candidatesTokenCount;
+  }
+  if (!audio) throw new ProviderError("нет аудио в ответе", "bad_output", "gemini");
+  const wav = toWav(audio.data, audio.mime);
+  const durationSec = wavDurationSec(wav) ?? 0;
+  if (durationSec < 0.2) throw new ProviderError("слишком короткое аудио", "bad_output", "gemini");
+  return {
+    output: { audioBase64: wav.toString("base64"), mimeType: "audio/wav", durationSec: Math.round(durationSec * 100) / 100 },
+    usage: {
+      // нет usage в ответе — оценка: текст ≈ 4 символа на токен, звук — 25 токенов в секунду
+      inputTokens: inputTokens ?? Math.ceil(((style?.length ?? 0) + text.length) / 4),
+      // audioSeconds не пишем: в ai_usage это минуты расшифровки (вход), у tts звук — выход, он в outputTokens
+      outputTokens: outTokens ?? Math.ceil(durationSec * TTS_TOKENS_PER_SEC),
+    },
+  };
+}

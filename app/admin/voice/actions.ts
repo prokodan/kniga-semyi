@@ -1,0 +1,129 @@
+"use server";
+// #572 /admin/voice: выбор голоса, студийная библиотека (дубли), произношение слов семьи. Только команда (cookie админа).
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { acceptSay, plusToStress, ruRule, wordKey } from "@/lib/voice/pronounce";
+import { CANDIDATE_VOICES, parseChoice } from "@/lib/voice/settings";
+import { getVoiceStore } from "@/lib/voice/store";
+import {
+  chooseTake,
+  fillPronunciations,
+  generateAuditions,
+  generateLibraryBatch,
+  getVoiceChoice,
+  regenerateLibraryText,
+  resetVoiceCaches,
+  wordClip,
+} from "@/lib/voice/synth";
+import { isAdmin } from "../ai/_lib/session";
+
+const PATH = "/admin/voice";
+
+function back(message: string, kind: "ok" | "err" = "ok", anchor = "voice", extra: Record<string, string> = {}): never {
+  revalidatePath(PATH);
+  redirect(`${PATH}?${new URLSearchParams({ [kind]: message.slice(0, 600), ...extra }).toString()}#${anchor}`);
+}
+
+async function guard(): Promise<void> {
+  if (!(await isAdmin())) redirect("/admin");
+}
+
+/** Выбрать голос из кандидатов (стиль — прежний). */
+export async function chooseVoiceAction(fd: FormData): Promise<void> {
+  await guard();
+  const voice = String(fd.get("voice") ?? "");
+  if (!CANDIDATE_VOICES.some((c) => c.voice === voice)) back("Нет такого голоса.", "err");
+  const store = getVoiceStore();
+  const cur = await getVoiceChoice(store);
+  await store.setSetting("voice", parseChoice({ ...cur, voice }));
+  resetVoiceCaches();
+  back(`Голос «${voice}» выбран. Библиотеку для него нужно сгенерировать (ниже) — до этого вопросы банка звучат живым синтезом.`);
+}
+
+/** Инструкция стиля. Смена стиля = новая библиотека (хэш «голос + стиль + модель»). */
+export async function saveStyleAction(fd: FormData): Promise<void> {
+  await guard();
+  const style = String(fd.get("style") ?? "").trim();
+  if (style.length < 10) back("Опишите стиль хотя бы одной фразой.", "err");
+  const store = getVoiceStore();
+  const cur = await getVoiceChoice(store);
+  await store.setSetting("voice", parseChoice({ ...cur, style }));
+  resetVoiceCaches();
+  back("Стиль сохранён. Пробы и библиотека для него — заново (кнопки ниже).");
+}
+
+/** Пробы всех кандидатов: 4 голоса × 3 одинаковых вопроса (готовые не синтезируются заново). */
+export async function auditionsAction(): Promise<void> {
+  await guard();
+  const r = await generateAuditions();
+  back(r.failed ? `Не удалось синтезировать ${r.failed} проб — см. /admin/ai (шаг tts). Повторите позже.` : "Пробы готовы — послушайте.", r.failed ? "err" : "ok");
+}
+
+/** Одна пачка генерации библиотеки — её зовёт кнопка «Сгенерировать библиотеку», пока remaining > 0. */
+export async function libraryBatchAction(): Promise<{ total: number; ready: number; remaining: number; failed: number } | { error: string }> {
+  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  try {
+    const r = await generateLibraryBatch({ maxTexts: 4 });
+    revalidatePath(PATH);
+    return r;
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
+  }
+}
+
+export async function chooseTakeAction(fd: FormData): Promise<void> {
+  await guard();
+  const key = String(fd.get("key") ?? "");
+  const take = Number(fd.get("take"));
+  const ok = await chooseTake(key, take);
+  back(ok ? `Выбран дубль ${take + 1}.` : "Не нашли фразу — обновите страницу.", ok ? "ok" : "err", `t-${key}`);
+}
+
+export async function regenerateAction(fd: FormData): Promise<void> {
+  await guard();
+  const key = String(fd.get("key") ?? "");
+  const r = await regenerateLibraryText(key);
+  back(r.ok ? "Три новых дубля готовы." : `Не все дубли синтезировались (${r.failed}) — повторите.`, r.ok ? "ok" : "err", `t-${key}`);
+}
+
+/** Заполнить произношение слов семьи пакетом (правило букв + ударение ИИ). */
+export async function fillWordsAction(fd: FormData): Promise<void> {
+  await guard();
+  const family = String(fd.get("family") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(family)) back("Выберите семью.", "err", "words");
+  const r = await fillPronunciations(family);
+  back(
+    r.failed ? `Добавлено по правилу: ${r.added}; ударение ИИ не ответило — повторите позже.` : `Добавлено: ${r.added}, ударение поставлено: ${r.stressed}.`,
+    r.failed ? "err" : "ok",
+    "words",
+    { family },
+  );
+}
+
+/** Правка «как произносить» руками (source manual — автоматика больше не трогает). */
+export async function saveWordAction(input: { family: string; word: string; say: string }): Promise<{ ok: boolean; message: string }> {
+  if (!(await isAdmin())) return { ok: false, message: "Нужен вход в админку." };
+  const say = plusToStress(input.say.trim());
+  if (!/^[0-9a-f-]{36}$/i.test(input.family) || !input.word.trim() || !say || say.length > 80) return { ok: false, message: "Пустая или слишком длинная форма." };
+  const store = getVoiceStore();
+  await store.upsertWords(
+    [{ family_id: input.family, word: input.word.trim(), word_key: wordKey(input.word), lang: "ru", say, source: "manual" }],
+    { keepManual: false },
+  );
+  revalidatePath(PATH);
+  // подсказка, если форма ушла далеко от написания (не запрет: человек может знать лучше)
+  const near = acceptSay(ruRule(input.word), say) !== null;
+  return { ok: true, message: near ? "Сохранено." : "Сохранено (форма отличается от написания не только ударением — проверьте на слух)." };
+}
+
+/** «▶ послушать» слово семьи — ссылка на синтез формы произношения. */
+export async function listenWordAction(input: { family: string; say: string }): Promise<{ url: string | null; message?: string }> {
+  if (!(await isAdmin())) return { url: null, message: "Нужен вход в админку." };
+  if (!/^[0-9a-f-]{36}$/i.test(input.family) || !input.say.trim()) return { url: null, message: "Нет формы." };
+  try {
+    const url = await wordClip(input.family, plusToStress(input.say.trim()).slice(0, 80));
+    return url ? { url } : { url: null, message: "Синтез не ответил — повторите через минуту." };
+  } catch (e) {
+    return { url: null, message: e instanceof Error ? e.message.slice(0, 200) : "ошибка" };
+  }
+}

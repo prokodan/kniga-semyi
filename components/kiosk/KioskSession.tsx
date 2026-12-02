@@ -13,7 +13,7 @@ import { postJson, Recorder, uploadAudio, type Take } from "@/components/recorde
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
-import { canSpeak, speak, stopSpeaking, useSpeechBlocked, useSpeechState } from "@/app/(family)/_ui/speak";
+import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState } from "@/app/(family)/_ui/speak";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -68,10 +68,13 @@ export interface KioskSessionProps {
   answeredQuestionIds: string[];
   familyUrl: string;
   familyQrSvg: string;
+  /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
+  voice?: boolean;
 }
 
 export function KioskSession(props: KioskSessionProps) {
   const { token, familyId, storyteller } = props;
+  useQuestionVoice(props.voice, token); // #572
   const storageKey = `ks:kiosk:${storyteller.id}`;
 
   const [phase, setPhase] = useState<Phase>(storyteller.consented ? "loading" : "consent");

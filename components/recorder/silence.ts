@@ -1,14 +1,33 @@
 "use client";
-// Озвучка вопроса (speechSynthesis) не должна попадать в запись (#100).
-// Любой старт записи: сначала глушим озвучку и ждём её фактической остановки, потом включаем микрофон.
-// На iOS speechSynthesis.cancel() срабатывает с задержкой — поэтому проверяем speaking / pending
-// и добавляем страховку 300 мс. Пока идёт запись, озвучка заблокирована (speak() молчит).
+// Озвучка вопроса (speechSynthesis или, с флагом question_voice, аудио хорошим голосом — #572) не должна попадать в
+// запись (#100). Любой старт записи: сначала глушим озвучку и ждём её фактической остановки, потом включаем микрофон.
+// На iOS speechSynthesis.cancel() срабатывает с задержкой — поэтому проверяем speaking / pending и добавляем страховку
+// 300 мс (у аудио — тоже: iOS доигрывает буфер). Пока идёт запись, озвучка заблокирована (speak() молчит).
 
 let blocked = false;
 const listeners = new Set<(blocked: boolean) => void>();
 
 const synth = (): SpeechSynthesis | null =>
   typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null;
+
+/** #572: элемент, которым звучит вопрос хорошим голосом (один на страницу, его создаёт speak.ts). */
+let voiceAudio: HTMLAudioElement | null = null;
+
+export function setVoiceAudio(el: HTMLAudioElement | null): void {
+  voiceAudio = el;
+}
+
+function audioPlaying(): boolean {
+  return Boolean(voiceAudio && !voiceAudio.paused && !voiceAudio.ended);
+}
+
+function stopAudio(): void {
+  try {
+    voiceAudio?.pause();
+  } catch {
+    // элемент уже снят — нечего глушить
+  }
+}
 
 /** Запись идёт (или включается) — озвучка запрещена. */
 export function isSpeechBlocked(): boolean {
@@ -18,7 +37,10 @@ export function isSpeechBlocked(): boolean {
 export function setSpeechBlocked(value: boolean): void {
   if (blocked === value) return;
   blocked = value;
-  if (value) synth()?.cancel();
+  if (value) {
+    synth()?.cancel();
+    stopAudio();
+  }
   for (const l of listeners) l(value);
 }
 
@@ -41,14 +63,15 @@ export const SPEECH_MAX_WAIT_MS = 1500;
  */
 export async function silenceSpeech(opts: { safetyMs?: number; maxWaitMs?: number } = {}): Promise<void> {
   const s = synth();
-  if (!s) return;
   const safety = opts.safetyMs ?? SPEECH_SAFETY_MS;
   const maxWait = opts.maxWaitMs ?? SPEECH_MAX_WAIT_MS;
-  const wasSpeaking = s.speaking || s.pending;
-  s.cancel();
-  if (!wasSpeaking) return;
+  const wasAudio = audioPlaying();
+  const wasSpeaking = Boolean(s && (s.speaking || s.pending));
+  s?.cancel();
+  stopAudio();
+  if (!wasSpeaking && !wasAudio) return;
   const t0 = Date.now();
-  while ((s.speaking || s.pending) && Date.now() - t0 < maxWait) {
+  while (s && (s.speaking || s.pending) && Date.now() - t0 < maxWait) {
     await sleep(50);
     s.cancel(); // iOS иногда «проглатывает» первый cancel
   }

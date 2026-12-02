@@ -13,7 +13,7 @@ import { MicHint } from "@/components/recorder/MicHint";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
-import { canSpeak, speak, stopSpeaking, useSpeechBlocked, useSpeechState } from "../../_ui/speak";
+import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 
 interface QuestionView {
@@ -110,8 +110,11 @@ export function RecordFlow(props: {
   chapterMode?: ChapterMode;
   /** #414 п. 5: основные истории рассказчика по порядку записи — номер главы в подписи кнопки */
   chapterIds?: string[];
+  /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
+  voice?: boolean;
 }) {
   const { token, familyId, storyteller } = props;
+  useQuestionVoice(props.voice, token); // #572
   const showKo = props.showKo ?? true;
   const storageKey = `ks:interview:${storyteller.id}`;
   const draftKey = `story:${storyteller.id}`;

@@ -8,6 +8,7 @@ import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { blockProgress } from "@/lib/db/access";
 import { qrSvg } from "@/lib/book/qr";
 import { env } from "@/lib/env";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
       answeredQuestionIds={[...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))]}
       familyUrl={familyUrl}
       familyQrSvg={svg}
+      voice={flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null })}
     />
   );
 }
