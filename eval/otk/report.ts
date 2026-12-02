@@ -5,7 +5,7 @@
 // книга», «Паспорт качества» (HTML-артефакт, один экран), короткий комментарий для PR и сводные цифры для слайда.
 // Без вызовов ИИ и без чтения файлов: --mode rescore пересчитывает ворота по сохранённому артефакту этой же функцией.
 import { LIFE_BLOCKS } from "@/lib/types";
-import { criterionRows, gateStatus, isFullBook, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type GateStatus, type Passport } from "@/lib/otk/passport";
+import { criterionRows, gateStatus, isFullBook, langShareText, langWhyText, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type GateStatus, type Passport } from "@/lib/otk/passport";
 import { parseOtkResult, PAIRWISE_AXES, PAIRWISE_AXIS_RU, type OtkPersonaResult } from "@/lib/otk/result";
 import { ACTION_RU, BOOK_VERSION_RU, LEVEL_RU, METHOD_RU, OTK_THRESHOLDS, PERSONA_SET_RU, type PersonaSetId } from "@/lib/otk/spec";
 import { FALLBACK_CALIBRATION, VERDICT_ICON, VERDICT_RU, type Calibration, type Verdict } from "@/lib/otk/stats";
@@ -76,8 +76,12 @@ function setReport(id: PersonaSetId, all: readonly OtkPersonaResult[], calibrati
   return { id, title: PERSONA_SET_RU[id], personas: used.map((r) => r.persona), excluded, passport: p, rows: criterionRows(p) };
 }
 
-function slide(p: Passport): QualityReport["slide"] {
+function slide(p: Passport, all?: Passport): QualityReport["slide"] {
   const pr = p.preference;
+  // #615 / #600: перевод главой — от глав, показанных главой на языке рассказа (по всем книгам прогона с переводом)
+  const langTiles = (all?.byLang ?? [])
+    .filter((l) => l.kind === "translation" && l.base > 0 && (l.lang === "ko" || l.lang === "kk"))
+    .map((l) => ({ label: `Перевод главой: ${LANG_RU[l.lang] ?? l.lang} (из ${l.base} глав)`, value: pct(l.shareOfBase ?? 0) }));
   return [
     { label: "Книг проверено", value: String(p.books) },
     { label: "Глав проверено", value: String(p.chapters) },
@@ -87,6 +91,7 @@ function slide(p: Passport): QualityReport["slide"] {
     { label: "Голос рассказчика", value: p.voice ? pct(p.voice.share) : "—" },
     { label: "Фактов потеряно при сборке", value: String(p.lostInAssembly.length) },
     { label: "Выдуманных фактов в связках", value: p.book ? String(p.book.links.violations.length) : "—" },
+    ...langTiles,
   ];
 }
 
@@ -129,7 +134,13 @@ function markdownOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: 
   L.push("");
   const langs = all.byLang.filter((l) => l.kind === "translation");
   if (langs.length) {
-    L.push("Перевод, все книги прогона (доля глав, показанных главой · смысл · major): " + langs.map((l) => `${l.lang} — ${pct(l.share)} (${l.chapter} из ${l.total}) · ${f2(l.meaning)} · ${l.major ?? "—"}`).join("; "), "");
+    // #615: две доли — от глав, показанных главой по-русски (зависит от перевода), и от всех разделов (что видит читатель)
+    L.push("Перевод главой, все книги прогона (от глав, показанных главой на языке рассказа · от всех разделов · смысл · major): " + langs.map((l) => `${langShareText(l)} · смысл ${f2(l.meaning)} · major ${l.major ?? "—"}`).join("; "), "");
+    for (const l of langs) {
+      const why = langWhyText(l);
+      if (why) L.push(`- ${l.lang}: ${why}`);
+    }
+    L.push("");
   }
   const live = results.reduce((n, r) => n + r.calls.live, 0);
   const cached = results.reduce((n, r) => n + r.calls.cached, 0);
@@ -242,9 +253,9 @@ ${prefBar(p)}
 <div class="cols">
   <div><h2>Ворота флага</h2>${rowsTable(gate.rows, true)}${gate.excluded.length ? `<p class="note">Не вошли в ворота: ${esc(gate.excluded.map((e) => `${e.persona} — ${e.why}`).join("; "))}</p>` : ""}</div>
   <div><h2>По осям: кого предпочёл судья</h2><table><tr><th>Ось</th><th class="num">глава</th><th class="num">равно</th><th class="num">рассказы</th></tr>${axes}</table>
-  <h2>По языкам книги</h2><table><tr><th>Книги</th><th>Язык</th><th class="num">Показано главой</th><th class="num">Смысл 1–5</th><th class="num">major</th><th class="num">Имена не по словарю</th></tr>${
-    langRows.map(({ where, l, own }) => `<tr><td>${esc(where)}</td><td>${LANG_RU[l.lang] ?? esc(l.lang)}${own ? " (рассказ)" : ""}</td><td class="num">${pct(l.share)} (${l.chapter} из ${l.total})</td><td class="num">${own ? "—" : f2(l.meaning)}</td><td class="num">${own ? "—" : (l.major ?? "—")}</td><td class="num">${own ? "—" : (l.namesWrong ?? "—")}</td></tr>`).join("") || `<tr><td colspan="6">нет данных</td></tr>`
-  }</table></div>
+  <h2>По языкам книги</h2><table><tr><th>Книги</th><th>Язык</th><th class="num">Показано главой</th><th class="num">От всех разделов</th><th class="num">Смысл 1–5</th><th class="num">major</th><th class="num">Имена не по словарю</th></tr>${
+    langRows.map(({ where, l, own }) => `<tr><td>${esc(where)}</td><td>${LANG_RU[l.lang] ?? esc(l.lang)}${own ? " (рассказ)" : ""}</td><td class="num">${own ? `${pct(l.share)} (${l.chapter} из ${l.total})` : `${l.shareOfBase === null ? "—" : pct(l.shareOfBase)} (${l.chapter} из ${l.base} глав)`}</td><td class="num">${own ? "—" : `${pct(l.share)} (${l.chapter} из ${l.total})`}</td><td class="num">${own ? "—" : f2(l.meaning)}</td><td class="num">${own ? "—" : (l.major ?? "—")}</td><td class="num">${own ? "—" : (l.namesWrong ?? "—")}</td></tr>`).join("") || `<tr><td colspan="7">нет данных</td></tr>`
+  }</table>${langRows.filter((x) => !x.own && langWhyText(x.l)).map((x) => `<p class="note">${LANG_RU[x.l.lang] ?? esc(x.l.lang)} — ${esc(langWhyText(x.l))}</p>`).join("")}</div>
 </div>
 <h2>Для слайда</h2>
 <div class="tiles">${slideRows.map((t) => `<div class="tile"><div class="n">${esc(t.value)}</div><div class="l">${esc(t.label)}</div></div>`).join("")}</div>
@@ -280,7 +291,7 @@ export function buildQualityReport(results: readonly unknown[], o: QualityReport
   const reports = (["langs", "hard"] as const).map((id) => setReport(id, parsed, cal));
   const verdict = gate.personas.length ? runVerdict(gate.rows) : "insufficient";
   const all = passport(parsed, { calibration: cal });
-  const slideRows = slide(gate.passport);
+  const slideRows = slide(gate.passport, all);
   const gs: GateStatus = gate.personas.length ? gateStatus(gate.rows) : { total: 0, passed: 0, failed: [], nodata: [], ok: false };
   const verdictText = `${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]} — глава против рассказов, набор «${gate.title}», ${gate.passport.chapters} глав · ворота флага ${gs.ok ? "🟢 пройдены" : `🔴 не пройдены${gs.failed.length ? `: ${gs.failed.join("; ")}` : ""}`} (${gs.passed} из ${gs.total})`;
   return {

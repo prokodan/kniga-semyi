@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { OTK_RESULT_VERSION } from "@/lib/otk/result";
+import { passport } from "@/lib/otk/passport";
+import { OTK_RESULT_VERSION, otkPersonaResult } from "@/lib/otk/result";
 import { buildQualityReport } from "./report";
 import { fakeBook } from "./fixtures";
 
@@ -83,5 +84,33 @@ describe("ОТК: buildQualityReport — одна функция отчёта", 
     expect(r.gate.passport.preference?.calibrated).toBe(true);
     expect(r.gate.passport.preference?.margin).toBeCloseTo((2 * 0.2) / Math.sqrt(16), 5);
     expect(r.markdown).toContain("калибровка шума судьи");
+  });
+
+  it("#615: перевод главой — две доли: от глав, показанных главой по-русски, и от всех разделов; причины разложены", () => {
+    // 8 разделов: 7 главой по-русски, 1 рассказами; перевод главой — 4
+    const book = fakeBook("lyudmila", ["chapter", null, "tie", "tie", "tie", "tie", "tie", "tie"], { sets: ["full-book", "langs"], langs: ["ru", "ko"] });
+    const shown = [true, false, false, true, true, true, false, true];
+    book.chapters.forEach((c, i) => {
+      const base = c.shown === "chapter";
+      c.langs = [
+        !base
+          ? { lang: "ko", shown: "stories", why: "base_stories", reasons: ["раздел показан рассказами — переводить главой нечего"] }
+          : shown[i]
+            ? { lang: "ko", shown: "chapter", meaning: 5, major: 0, namesWrong: 0 }
+            : i === 2
+              ? { lang: "ko", shown: "stories", meaning: 2, major: 0, namesWrong: 0, why: "meaning", retryError: "раунд 1: ИИ недоступен для шага translate" }
+              : { lang: "ko", shown: "stories", meaning: 4, major: 1, namesWrong: 0, why: "major", rounds: 1 },
+      ];
+    });
+    const r = buildQualityReport([book]);
+    const ko = passport([otkPersonaResult.parse(book)]).byLang.find((l) => l.kind === "translation" && l.lang === "ko")!;
+    expect(ko).toMatchObject({ total: 8, base: 7, chapter: 5, why: { base_stories: 1, meaning: 1, major: 1 }, retry: { needed: 2, done: 1, failed: 1 } });
+    expect(ko.shareOfBase).toBeCloseTo(5 / 7);
+    expect(ko.share).toBeCloseTo(5 / 8);
+    expect(r.markdown).toContain("71 % глав (5 из 7) · 63 % разделов (5 из 8)");
+    expect(r.markdown).toContain("раздел рассказами на языке рассказа 1");
+    expect(r.markdown).toContain("повтор перевода: нужен 2, состоялся 1, не состоялся 1");
+    expect(r.html).toContain("5 из 7 глав");
+    expect(r.slide.some((t) => t.label.startsWith("Перевод главой: ") && t.value === "71 %")).toBe(true);
   });
 });

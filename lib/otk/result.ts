@@ -72,6 +72,17 @@ export const chapterLang = z.object({
   namesWrong: z.number().nullable().default(null),
   /** Почему перевод главы не показан */
   reasons: z.array(z.string()).default([]),
+  /**
+   * #615: причина одним словом — чтобы долю «не главой» можно было разложить без чтения текстов причин.
+   * base_stories — раздел и по-русски показан рассказами (переводить главой нечего): это знаменатель, а не качество перевода;
+   * rules — перевод не прошёл правила без ИИ; major — major обратного перевода, подтверждённый вторым взглядом;
+   * meaning — смысл ≤ порога; error — перевод или обратный перевод не состоялись (сбой ИИ, лимит прогона).
+   */
+  why: z.enum(["base_stories", "rules", "major", "meaning", "error"]).optional(),
+  /** #600: сколько раундов повтора перевода по обратному переводу состоялось (до TRANSLATION_POLICY.paragraphAttempts) */
+  rounds: z.number().int().nonnegative().optional(),
+  /** #600: повтор был нужен, но не состоялся — причина (ИИ недоступен: какие модели и почему; лимит вызовов прогона) */
+  retryError: z.string().optional(),
 });
 
 export const otkChapter = z.object({
