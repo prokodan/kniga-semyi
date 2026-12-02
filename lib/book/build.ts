@@ -34,6 +34,11 @@ export type BookView = Pick<Book, "status" | "page_count" | "built_at" | "error"
   has_pdf: boolean;
   /** Сколько глав готово для книги сейчас */
   chapters_ready: number;
+  /**
+   * #558 (флаг book_assembler): сколько глав-разделов будет в книге — «Глава 1 · Корни», «Глава 2 · Детство»… как в
+   * оглавлении PDF: готовая глава сборщика или раздел рассказами — одна глава. Без флага — null (экран считает рассказы).
+   */
+  sections_ready: number | null;
   updated_at: string | null;
   /** PDF есть, но главы поменялись после сборки (словарь имён #104) — книгу нужно пересобрать */
   outdated: boolean;
@@ -238,6 +243,15 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
   }
 }
 
+/**
+ * #558: главы-разделы книги — как группы оглавления PDF (composeBook): раздел карты жизни с готовой главой сборщика или с
+ * рассказами — одна глава, сколько бы рассказов в ней ни было; рассказ без раздела — сам себе глава.
+ */
+export function countBookSections(stories: readonly Pick<Story, "id" | "block">[]): number {
+  const blocks = new Set(stories.map((s) => s.block ?? `story:${s.id}`));
+  return blocks.size;
+}
+
 export async function getBookView(familyId: string): Promise<BookView> {
   const [book, src] = await Promise.all([latestBook(familyId), loadSource(familyId)]);
   // #517: главы сборщика изменились после последнего PDF — только семьям с флагом и только если PDF уже есть
@@ -256,6 +270,7 @@ export async function getBookView(familyId: string): Promise<BookView> {
     error: stale ? "сборка прервалась" : (book?.error ?? null),
     has_pdf: Boolean(book?.pdf_url),
     chapters_ready: src ? src.stories.filter(isBookChapter).length : 0,
+    sections_ready: src && assemblerOn(src) ? countBookSections(src.stories.filter(isBookChapter)) : null,
     updated_at: book?.updated_at ?? null,
     outdated: !stale && book?.status === "draft" && Boolean(book?.pdf_url),
     added_since_build: src && book?.pdf_url ? countAddedSince(src.stories.filter(isBookChapter), book.built_at) : 0,

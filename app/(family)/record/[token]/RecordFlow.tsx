@@ -13,6 +13,7 @@ import { MicHint } from "@/components/recorder/MicHint";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
+import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
 import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
@@ -139,6 +140,9 @@ export function RecordFlow(props: {
   const session = useRef<string | null>(null); // null — идём по банку сами
   const local = useRef<{ done: Set<string>; later: string[] }>({ done: new Set(props.answeredQuestionIds), later: [] });
   const dontWait = useRef(false);
+  // #554: пройденные разделы для экрана «Спасибо»: вопроса уже нет, а полоса должна остаться с ✓ (progress последнего ответа)
+  const [doneAtEnd, setDoneAtEnd] = useState<InterviewProgressView | null>(null);
+  const lastProgress = useRef<InterviewProgressView | null>(null);
 
   const persist = useCallback(
     (c: Current | null) => {
@@ -153,12 +157,14 @@ export function RecordFlow(props: {
   );
 
   const show = useCallback(
-    (c: Current | null, msg?: string | null) => {
+    (c: Current | null, msg?: string | null, end?: InterviewProgressView | null) => {
       setMessage(msg ?? null);
       setPending(null);
       setConfirmSkip(null);
       setChapter(null);
+      if (c?.progress) lastProgress.current = c.progress;
       if (!c) {
+        setDoneAtEnd(finishedProgress(end, lastProgress.current));
         setCurrent(null);
         setPhase("finished");
         persist(null);
@@ -194,7 +200,11 @@ export function RecordFlow(props: {
       const { done, later } = local.current;
       const q = QUESTIONS.find((x) => !done.has(x.id) && !later.includes(x.id)) ?? QUESTIONS.find((x) => later.includes(x.id) && !done.has(x.id));
       if (q) local.current.later = later.filter((id) => id !== q.id);
-      show(q ? asQuestion(bankView(q), { progress: localProgress(QUESTIONS, done, q) }) : null, msg ?? (q ? null : "Все вопросы позади — спасибо вам огромное!"));
+      show(
+        q ? asQuestion(bankView(q), { progress: localProgress(QUESTIONS, done, q) }) : null,
+        msg ?? (q ? null : "Все вопросы позади — спасибо вам огромное!"),
+        q ? null : { doneBlocks: localDoneBlocks(QUESTIONS, done) },
+      );
     },
     [show],
   );
@@ -214,9 +224,9 @@ export function RecordFlow(props: {
           return show(asQuestion(r.question, { bridge: r.bridge, pause: r.pause, progress: r.progress, offer: r.offer?.message }));
         case "blockDone":
           if (r.paywall) return showPaywall(r.paywall.message);
-          return show(r.nextQuestion ? asQuestion(r.nextQuestion, { bridge: r.bridge, progress: r.progress, offer: r.offer?.message }) : null, r.message);
+          return show(r.nextQuestion ? asQuestion(r.nextQuestion, { bridge: r.bridge, progress: r.progress, offer: r.offer?.message }) : null, r.message, r.progress);
         case "finished":
-          return show(null, r.message);
+          return show(null, r.message, r.progress);
       }
     },
     [show, showPaywall],
@@ -501,7 +511,7 @@ export function RecordFlow(props: {
         </Link>
         <InterviewProgress
           current={current && phase !== "finished" ? { block: current.question.block, title: current.question.blockTitle.ru } : null}
-          progress={current?.progress}
+          progress={current?.progress ?? (phase === "finished" ? doneAtEnd : null)}
           kind={current?.kind ?? "question"}
           showLine={phase === "ask"}
         />
