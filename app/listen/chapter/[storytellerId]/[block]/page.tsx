@@ -51,7 +51,7 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
   const photo = await photoSignedUrl(await storytellerPhotoPath(data.family, storyteller), 12 * 60 * 60);
   const name = storyteller.name;
   const meta = [lifeYears(storyteller), storyteller.birth_place].filter(Boolean).join(" · ");
-  const items = voices.map((v) => ({ storyId: v.storyId, title: v.title, caption: v.caption, href: listenPath(v.storyId), seconds: v.seconds, parts: v.parts }));
+  const items = voices.map((v) => ({ storyId: v.storyId, title: v.title, caption: v.caption, captionSecond: v.captionSecond, href: listenPath(v.storyId), seconds: v.seconds, parts: v.parts }));
   const ru = chapter?.texts.ru ?? null;
 
   return (

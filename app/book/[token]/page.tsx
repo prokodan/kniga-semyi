@@ -24,6 +24,15 @@ function chaptersWord(n: number): string {
   return "глав";
 }
 
+/** #558: «с 5 рассказами» / «4 рассказа» — подсказка «полнее с N» считает рассказы, а не главы-разделы. */
+function storiesWord(n: number): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "рассказ";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "рассказа";
+  return "рассказов";
+}
+
 // Экран книги /book/<токен семьи>: статус сборки, «открыть / скачать PDF», «собрать / пересобрать».
 export default async function BookPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -33,6 +42,8 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // волна 3a (флаг book_assembler): уровень книги — «Проверьте: …», «Слова нашей семьи», «Наказ внукам»; без флага — null
   const [book, level] = await Promise.all([getBookView(family.id), getBookLevel(family.id)]);
   const ready = book.chapters_ready;
+  // #558 (флаг book_assembler): «Готово для книги» — главы-разделы, как в оглавлении PDF; рассказы — в подсказке. Без флага — null
+  const sections = book.sections_ready;
   const builtAt = book.built_at
     ? new Date(book.built_at).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
     : null;
@@ -100,11 +111,14 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
           </p>
         )}
         <p className="text-ink-soft">
-          Готово для книги: {ready} {chaptersWord(ready)}.{" "}
+          Готово для книги: {sections ?? ready} {chaptersWord(sections ?? ready)}
+          {sections !== null && ready > 0 ? ` (${ready} ${storiesWord(ready)})` : ""}.{" "}
           {ready === 0
             ? "Запишите первый рассказ — и здесь появится книга."
             : ready < BOOK_MIN_CHAPTERS
-              ? `Книга будет полнее с ${BOOK_MIN_CHAPTERS} главами, но собрать можно уже сейчас.`
+              ? sections !== null
+                ? `Книга будет полнее с ${BOOK_MIN_CHAPTERS} рассказами, но собрать можно уже сейчас.`
+                : `Книга будет полнее с ${BOOK_MIN_CHAPTERS} главами, но собрать можно уже сейчас.`
               : `В книге будут обложка, оглавление, главы ${bookLangsPhrase(langs)}, QR-коды на голос.`}
         </p>
       </section>

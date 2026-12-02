@@ -58,7 +58,7 @@ export interface SpineItem {
   when?: { gender?: StorytellerGender; hasChildren?: boolean };
   /** Историческая тема — спрашиваем по окну года рождения (HISTORY_WINDOWS). */
   history?: HistoryTopic;
-  /** Бережно: можно пропустить, отказ — без уточнений. */
+  /** Бережная фраза ДЛЯ РАССКАЗЧИКА — дописывается к вопросу и звучит вслух (#582). Правила для движка — в notes. */
   gentle?: string;
   /** Заметки из документа: пакеты, ветвления, «не переспрашивать», #419. */
   notes?: string[];
@@ -302,8 +302,9 @@ export const SPINE: SpineItem[] = [
     id: "H5", block: "hardship", title: "Голод 1930-х, Желтоқсан", level: "nice", onlyPacks: ["kz"], questions: ["hardship-kz-01", "hardship-kz-02"],
     slots: [slot("memory", "text", "что помнит или что рассказывали в семье")],
     caption: same("Что рассказывали в семье"),
-    gentle: "Не первыми, отказ — без уточнений",
-    notes: ["Только kz; ашаршылық — окно asharshylyk, Желтоқсан — окно zheltoksan"],
+    // #582: gentle звучит рассказчику (приписка к вопросу) — правило для движка живёт в notes
+    gentle: "Если не хочется — можно пропустить",
+    notes: ["Только kz; ашаршылық — окно asharshylyk, Желтоқсан — окно zheltoksan", "Не первыми; отказ — без уточнений"],
   },
   {
     // Грумминг 01.12, «Исторические темы»: hardship-06 (nice) для родившихся ≤ 1975. В таблицу «Костяк по главам» не вписан —

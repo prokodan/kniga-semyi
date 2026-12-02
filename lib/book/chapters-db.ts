@@ -9,8 +9,9 @@ import { flag } from "@/lib/flags";
 import { LIFE_BLOCKS, type BookChapter as ChapterRow, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import { chapterAudioParts, type AudioPart } from "./chapter";
 import { readyChapters, storiesInChapterOrder, type ReadyChapter } from "./chapters";
-import { narratorGender } from "./narrator";
-import { loadStoryTexts, withStoryTexts } from "./texts";
+import { itemCaptionIn, narratorGender } from "./narrator";
+import { bookLangs, loadStoryTexts, withStoryTexts } from "./texts";
+import { secondLang, uiLangs } from "@/lib/pipeline/langs";
 
 export const isLifeBlock = (b: unknown): b is LifeBlock => typeof b === "string" && (LIFE_BLOCKS as readonly string[]).includes(b);
 
@@ -43,11 +44,35 @@ export function itemCaption(questionId: string | null, block: LifeBlock, gender:
   return captionFor(item, gender) || item.title || null;
 }
 
+/**
+ * #550: та же подпись второй строкой — на языке базовой пары книги (RU + KZ / RU + KR), как заголовок главы.
+ * Книга только на русском, пункта нет в костяке или перевода подписи нет — null.
+ */
+export function itemCaptionSecond(
+  questionId: string | null,
+  block: LifeBlock,
+  gender: "f" | "m" | null,
+  langs: readonly string[] | null | undefined,
+): { lang: "ko" | "kk"; text: string } | null {
+  const lang = secondLang(uiLangs(bookLangs({ book_langs: langs ?? null })));
+  if (!lang) return null;
+  let item: SpineItem | null = null;
+  try {
+    item = spineItemOf(questionId, block);
+  } catch {
+    item = null;
+  }
+  const text = itemCaptionIn(item?.id, lang, gender);
+  return text ? { lang, text } : null;
+}
+
 export interface ChapterVoice {
   storyId: string;
   title: string | null;
   /** Пункт костяка — подпись над названием истории */
   caption: string | null;
+  /** #550: подпись пункта на втором языке базовой пары книги — вторая строка; null — нет (книга только RU) */
+  captionSecond: { lang: "ko" | "kk"; text: string } | null;
   parts: AudioPart[];
   /** Длительность всех частей, если известна */
   seconds: number | null;
@@ -106,6 +131,7 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
         storyId: s.id,
         title: s.title?.trim() || null,
         caption: itemCaption(s.question_id, block, gender),
+        captionSecond: itemCaptionSecond(s.question_id, block, gender, f.book_langs),
         parts,
         seconds: parts.length && known ? parts.reduce((n, p) => n + (p.durationSec ?? 0), 0) : null,
       };
