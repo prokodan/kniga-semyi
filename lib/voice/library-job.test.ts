@@ -104,8 +104,7 @@ describe("#578 серверная генерация библиотеки", () =
     for (const t of [A, B, C]) for (const h of libraryTakeHashes(t.text, spec, 0)) store.failing.add(h);
     const r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
     expect(r.backoffMs).toBe(15_000);
-    expect(r.batch.failed).toBeGreaterThanOrEqual(3);
-    expect(r.batch.failed).toBeLessThanOrEqual(4); // два потока: начатые — доделали, новых не брали
+    expect(r.batch.failed).toBe(3); // по одному: третье падение — и новых не берём
     expect(r.more).toBe(true);
   });
 
@@ -117,8 +116,8 @@ describe("#578 серверная генерация библиотеки", () =
     store.error = "ИИ недоступен для шага tts: gemini/gemini-3.8-flash-tts: остывает после 429/таймаута; gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
     let r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
     expect(r.batch).toMatchObject({ synthesized: 0, failed: 0 });
-    expect(r.batch.limited).toBeGreaterThanOrEqual(1);
-    expect(r.batch.limited).toBeLessThanOrEqual(2); // по одному на поток — и стоп
+    expect(r.batch.limited).toBe(1); // первый же отказ — и стоп
+    expect(r.job.pace_ms).toBe(9000); // темп реже: 6 с × 1,5
     expect(r.backoffMs).toBe(60_000);
     expect(r.more).toBe(true);
     expect(r.job.attempts).toEqual({}); // попытки дублей целы
@@ -128,6 +127,31 @@ describe("#578 серверная генерация библиотеки", () =
     store.failing.clear();
     for (let i = 0; i < 8 && r.more; i++) r = await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);
     expect(r.job).toMatchObject({ status: "done", ready: 3, failed: 0, takesReady: 9, takesFailed: 0 });
+  });
+
+  it("дубли идут по одному, не чаще темпа; чистая пачка — темп чуть чаще", async () => {
+    let t = Date.parse("2026-12-02T20:00:00Z");
+    const naps: number[] = [];
+    const starts: number[] = [];
+    const orig = store.claimClip.bind(store);
+    store.claimClip = async (row, stale) => (starts.push(t), orig(row, stale)); // когда начат синтез каждого дубля
+    const r = await runLibraryBatch(
+      {
+        only: [A.key],
+        start: true,
+        now: () => (t += 500), // каждое обращение к часам — полсекунды «работы»
+        sleep: async (ms) => {
+          naps.push(ms);
+          t += ms;
+        },
+      },
+      store,
+    );
+    expect(r.batch).toMatchObject({ synthesized: 3, failed: 0, limited: 0 });
+    expect(starts).toHaveLength(3); // ни одного параллельного: следующий — после предыдущего
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(6000);
+    expect(naps.length).toBe(2);
+    expect(r.job.pace_ms).toBe(5400); // 6 с × 0,9
   });
 
   it("лимит не отпускает пять пачек подряд — запуск останавливается с причиной, а не помечает всю библиотеку упавшей", async () => {

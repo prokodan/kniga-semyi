@@ -8,6 +8,7 @@ import "server-only";
 //  - Лимит провайдера в минуту (429) — не падение дубля, а «подождать»: пачка сразу перестаёт начинать новые дубли,
 //    следующая — через минуту; попытки дубля на это не тратятся (на staging 02.12 так упали 6 дублей из 89). Пять пачек
 //    подряд без единого нового дубля из-за лимита — запуск останавливается с понятной причиной.
+//  - Дубли идут по одному, с темпом (PACE_*): параллельные вызовы провайдер режет лимитом, а подряд по одному проходят.
 //  - Голос не меняется: синтез — только выбранной моделью (synth.ts → onlyModel, запасные модели маршрута исключены);
 //    сменили голос или стиль посреди запуска — запуск останавливается, а не смешивает голоса.
 import { priceOf } from "@/lib/ai/config";
@@ -40,8 +41,14 @@ export const BATCH_START_MS = 28_000;
 export const BATCH_HARD_MS = 52_000;
 /** Пока идёт пачка, вторую не начинаем (кнопка и workflow одновременно); пачка умерла — аренда истекает сама */
 export const BATCH_LEASE_MS = 58_000;
-/** Столько дублей синтезируем сразу: у моделей TTS строгие лимиты в минуту (по 3 сразу на staging ловили 429) */
-export const PARALLEL = 2;
+/**
+ * Дубли синтезируем по одному, с шагом между стартами (темп). Замер staging 02.12: подряд по одному (пробы голосов) —
+ * 17 и 12 вызовов без единого отказа; по три сразу — 81 удачный и 80 отказов 429 за 10 минут; по два сразу с минутной
+ * паузой после отказа — 5 дублей за 6 минут. Темп подстраивается сам: отказ по лимиту — шаг × 1,5, чистая пачка — × 0,9.
+ */
+export const PACE_START_MS = 6_000;
+export const PACE_MIN_MS = 4_000;
+export const PACE_MAX_MS = 20_000;
 /** Столько пачек подряд только с отказами по лимиту (429) и без нового дубля — останавливаемся: лимит дня / ключ */
 export const MAX_LIMITED = 5;
 /** После отказа по лимиту в минуту следующую пачку звать не раньше чем через столько */
@@ -90,6 +97,8 @@ export interface LibraryJob extends LibraryProgress {
   stalls: number;
   /** Пачек подряд, где провайдер отказал по лимиту и ни один дубль не вышел */
   limited?: number;
+  /** Темп: не чаще одного дубля в столько мс (подстраивается под лимит провайдера) */
+  pace_ms?: number;
   /** Падения дублей в этом запуске: начало хэша → сколько раз упал */
   attempts: Record<string, number>;
   /** Дублей синтезировано этим запуском и секунд звука в них (для оценки цены) */
@@ -184,6 +193,7 @@ function freshJob(snap: Snapshot, by: JobBy, now: number): LibraryJob {
     batches: 0,
     stalls: 0,
     limited: 0,
+    pace_ms: PACE_START_MS,
     attempts: {},
     synthesized: 0,
     seconds: 0,
@@ -242,7 +252,7 @@ export interface BatchOptions {
 
 /**
  * Одна пачка генерации: дубли, которых нет (нет строки, упал и попытки остались, завис в pending), — синтезировать по
- * PARALLEL сразу, пока не выйдет время пачки. Возвращает прогресс и «звать ли ещё».
+ * одному, не чаще темпа, пока не выйдет время пачки. Возвращает прогресс и «звать ли ещё».
  */
 export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore = getVoiceStore()): Promise<BatchResult> {
   const clock = opts.now ?? Date.now;
@@ -315,36 +325,41 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   let limited = 0;
   let seconds = 0;
   let lastError: string | null = null;
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
-      while (next < jobs.length && failed < BATCH_MAX_FAILS && limited === 0 && clock() < startUntil) {
-        const { req, hash } = jobs[next++]!;
-        let clip: ClipRow | null = null;
-        try {
-          clip = (await ensureClip(req, Math.max(1_000, hardStop - clock()), store)).clip;
-        } catch (e) {
-          lastError = (e as Error).message.slice(0, 200);
-        }
-        if (clip?.status === "ready") {
-          synthesized++;
-          seconds += (clip.duration_ms ?? 0) / 1000;
-          continue;
-        }
-        const row = (await store.getClips([hash])).get(hash);
-        if (row?.status === "failed") {
-          lastError = row.error?.slice(-200) ?? lastError; // причина выбранной модели — в конце текста ошибки роутера
-          if (isRateLimited(row.error)) {
-            limited++; // лимит в минуту: дубль не пробовали по-настоящему — попытку не тратим, новых не начинаем
-            continue;
-          }
-          failed++;
-          attempts[short(hash)] = (attempts[short(hash)] ?? 0) + 1;
-        }
-        // pending — синтез не уложился в срок пачки: не падение, дубль подберёт следующая пачка
+  // по одному дублю, не чаще темпа: параллельные вызовы провайдер режет лимитом (429)
+  const pace = Math.max(PACE_MIN_MS, Math.min(PACE_MAX_MS, job.pace_ms ?? PACE_START_MS));
+  const nap = opts.sleep ?? sleep;
+  let lastStart = 0;
+  for (const { req, hash } of jobs) {
+    if (failed >= BATCH_MAX_FAILS || limited > 0) break;
+    const wait = lastStart + pace - clock();
+    if (lastStart && wait > 0) await nap(wait);
+    if (clock() >= startUntil) break;
+    lastStart = clock();
+    let clip: ClipRow | null = null;
+    try {
+      clip = (await ensureClip(req, Math.max(1_000, hardStop - clock()), store)).clip;
+    } catch (e) {
+      lastError = (e as Error).message.slice(0, 200);
+    }
+    if (clip?.status === "ready") {
+      synthesized++;
+      seconds += (clip.duration_ms ?? 0) / 1000;
+      continue;
+    }
+    const row = (await store.getClips([hash])).get(hash);
+    if (row?.status === "failed") {
+      lastError = row.error?.slice(-200) ?? lastError; // причина выбранной модели — в конце текста ошибки роутера
+      if (isRateLimited(row.error)) {
+        limited++; // лимит в минуту: дубль не пробовали по-настоящему — попытку не тратим, новых не начинаем
+        continue;
       }
-    }),
-  );
+      failed++;
+      attempts[short(hash)] = (attempts[short(hash)] ?? 0) + 1;
+    }
+    // pending — синтез не уложился в срок пачки: не падение, дубль подберёт следующая пачка
+  }
+  // темп на следующую пачку: упёрлись в лимит — реже; прошли чисто — чуть чаще
+  const nextPace = limited > 0 ? Math.min(PACE_MAX_MS, Math.round(pace * 1.5)) : synthesized >= 3 && failed === 0 ? Math.max(PACE_MIN_MS, Math.round(pace * 0.9)) : pace;
 
   const after = await snapshot(store, opts.only);
   const p = progressOf(after.items, after.clips, attempts, after.spec);
@@ -375,6 +390,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     message,
     stalls,
     limited: limitedRuns,
+    pace_ms: nextPace,
     attempts,
     batches: job.batches + 1,
     synthesized: job.synthesized + synthesized,
