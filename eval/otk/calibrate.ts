@@ -6,6 +6,7 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { judgeChapter } from "@/lib/book/assemble/chapter";
 import type { ChapterSource } from "@/lib/book/assemble/source";
+import { judgeBook, type BookChapterText } from "@/lib/otk/book";
 import { judgePairwise } from "@/lib/otk/pairwise";
 import type { PairwiseVerdict } from "@/lib/otk/result";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
@@ -31,8 +32,91 @@ export interface CalibrationRow {
   errors: string[];
 }
 
-/** Калибровка + шум рубрики (для прежнего отчёта «до / после»: gateNoise). */
-export type FullCalibration = Calibration & { rubric?: { sd: number; meanRange: number; chapters: number } };
+/** Шум оценщика книги «читается как книга, 1–5» (#610): σ средней оценки одной книги между повторами мимо кэша. */
+export interface BookNoise {
+  sd: number;
+  /** Размах оценки одной книги между повторами, в среднем */
+  meanRange: number;
+  /** Средняя оценка по книгам замера */
+  mean: number;
+  books: number;
+  repeats: number;
+}
+
+/** Калибровка + шум рубрики (для прежнего отчёта «до / после»: gateNoise) + шум оценщика книги (#610). */
+export type FullCalibration = Calibration & { rubric?: { sd: number; meanRange: number; chapters: number }; book?: BookNoise };
+
+export interface BookSample {
+  persona: string;
+  chapters: BookChapterText[];
+}
+
+export interface BookCalibrationRow {
+  persona: string;
+  avgs: number[];
+  errors: string[];
+}
+
+/**
+ * #610: шум оценщика книги. Одну и ту же книгу (главы и связки так, как их видит читатель) оцениваем несколько раз мимо
+ * кэша. Из σ — можно ли пускать критерий «читается как книга» в ворота и каким брать порог `bookReadableMin`.
+ */
+export async function measureBookCalibration(ai: Ai, books: readonly BookSample[], o: { repeats?: number } = {}): Promise<{ book: BookNoise | null; rows: BookCalibrationRow[] }> {
+  const repeats = o.repeats ?? 3;
+  const rows: BookCalibrationRow[] = [];
+  for (const b of books) {
+    const row: BookCalibrationRow = { persona: b.persona, avgs: [], errors: [] };
+    for (let i = 0; i < repeats; i++) {
+      try {
+        const r = await judgeBook(ai, b.chapters, { noCache: true });
+        if (r) row.avgs.push(r.avg);
+        else row.errors.push("ответ без оценки");
+      } catch (e) {
+        row.errors.push(e instanceof Error ? `${e.name}: ${e.message.slice(0, 300)}` : String(e));
+      }
+    }
+    rows.push(row);
+  }
+  const ok = rows.filter((r) => r.avgs.length >= 2);
+  if (!ok.length) return { book: null, rows };
+  let ss = 0;
+  let df = 0;
+  for (const r of ok) {
+    const m = r.avgs.reduce((a, x) => a + x, 0) / r.avgs.length;
+    ss += r.avgs.reduce((n, x) => n + (x - m) ** 2, 0);
+    df += r.avgs.length - 1;
+  }
+  const all = ok.flatMap((r) => r.avgs);
+  const ranges = ok.map((r) => Math.max(...r.avgs) - Math.min(...r.avgs));
+  return {
+    book: { sd: df ? Math.sqrt(ss / df) : 0, meanRange: ranges.reduce((a, x) => a + x, 0) / ranges.length, mean: all.reduce((a, x) => a + x, 0) / all.length, books: ok.length, repeats: Math.max(...ok.map((r) => r.avgs.length)) },
+    rows,
+  };
+}
+
+/**
+ * #610: порог «читается как книга», при котором критерий можно пустить в ворота: оценка одной книги ниже порога должна
+ * быть ниже и с учётом шума — порог спецификации минус 2σ одной оценки. Пока критерий — отчёт, это подсказка для решения.
+ */
+export const bookGateFloor = (b: Pick<BookNoise, "sd">, min: number = OTK_THRESHOLDS.bookReadableMin): number => Math.round((min - 2 * b.sd) * 100) / 100;
+
+/** Строки отчёта калибровки про оценщика книги. */
+export function renderBookCalibration(book: BookNoise | null, rows: readonly BookCalibrationRow[]): string[] {
+  if (!rows.length) return [];
+  const L: string[] = ["### Оценщик книги — «читается как книга», 1–5 (#610)", ""];
+  L.push("| Книга | Оценки по повторам | Без ответа |", "| --- | --- | --- |");
+  for (const r of rows) L.push(`| ${r.persona} | ${r.avgs.map(f2).join(" · ") || "—"} | ${r.errors.length} |`);
+  L.push("");
+  if (!book) return [...L, "Шум не измерен: нет книг с двумя и более оценками.", ""];
+  const min = OTK_THRESHOLDS.bookReadableMin;
+  L.push(
+    `- σ оценки одной книги: **${f2(book.sd)}** (размах в среднем ${f2(book.meanRange)}; ${book.books} книг × ${book.repeats} повтора мимо кэша); средняя оценка — ${f2(book.mean)}.`,
+    `- Порог спецификации \`bookReadableMin\` = ${min}. С таким шумом одна оценка надёжно «ниже порога», только если она ниже ${f2(bookGateFloor(book, min))} (порог − 2σ); книги замера выше порога на ${f2(book.mean - min)}.`,
+    `- В ворота критерий «читается как книга» пускать, когда σ ≤ 0,25 и книг в замере ≥ 4: сейчас ${book.sd <= 0.25 && book.books >= 4 ? "условие выполнено — решение за Данилом" : "условие не выполнено — остаётся отчётом"}.`,
+    "",
+  );
+  return L;
+}
 
 /** До `count` глав: сначала по одной от личности (разные рассказчики), потом остальные — в порядке прогона. */
 export function pickSamples<T extends { persona: string }>(all: readonly T[], count: number): T[] {

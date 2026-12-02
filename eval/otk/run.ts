@@ -51,6 +51,8 @@ export interface OtkRunOptions {
   rubric?: boolean;
   /** Собранная глава, прошедшая проверки кодом (вход судьи) — для калибровки шума (eval/otk/calibrate.ts) */
   onChapter?: (x: { persona: string; block: LifeBlock; title: string; src: ChapterSource; text: string }) => void;
+  /** Вход оценщика книги (главы и связки так, как их видит читатель) — для калибровки его шума (#610) */
+  onBook?: (x: { persona: string; chapters: BookChapterText[] }) => void;
   /** Не звать попарного судью (калибровка зовёт его сама, мимо кэша) */
   pairwise?: boolean;
   /** Сколько глав судья оценивает одновременно (настоящий ИИ — 4; по умолчанию 1) */
@@ -283,8 +285,9 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   const inserts = insertsCheck(level, { bookText: [...built.map((b) => b.reader), ...withText.map((s) => s.text_ru!)].join("\n\n"), legacyTexts: withText.filter((s) => s.block === "legacy").map((s) => s.text_ru!) });
   if (inserts.notVerbatim.length) errors.push(`вставки не дословны: ${inserts.notVerbatim.slice(0, 4).join("; ")}`);
   let readable: NonNullable<OtkPersonaResult["book"]>["readable"] = null;
+  const chaptersForJudge: BookChapterText[] = built.map((b) => ({ block: b.block, title: b.chapter.title, link: links.find((l) => l.block === b.block)?.link ?? "", text: b.reader, assembled: b.chapter.shown === "chapter" }));
+  if (built.length >= 2) o.onBook?.({ persona: persona.key, chapters: chaptersForJudge });
   if (o.bookJudge !== false && built.length >= 2) {
-    const chaptersForJudge: BookChapterText[] = built.map((b) => ({ block: b.block, title: b.chapter.title, link: links.find((l) => l.block === b.block)?.link ?? "", text: b.reader, assembled: b.chapter.shown === "chapter" }));
     try {
       readable = await judgeBook(judgeRouter, chaptersForJudge);
       if (!readable) errors.push("оценщик книги: ответ без оценки");
