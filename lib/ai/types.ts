@@ -582,15 +582,26 @@ export function neutralTranslation(v: unknown): unknown {
 }
 
 /** Схемы выходов: ответ модели проходит проверку, иначе это ошибка провайдера → следующий. */
-/** ОТК: ответ попарного судьи — A, B или tie; «равно», «=», «ничья», «одинаково» → tie; регистр и пробелы не важны. */
-const pairwiseChoice = z.preprocess((v) => {
+/**
+ * ОТК: ответ попарного судьи — A, B или tie. Модель пишет по-разному: «Вариант A», «a», «Б», «равно», «=», «ничья»,
+ * «оба одинаково», {"winner": "A", …} — приводим к трём значениям; что не распознано — «неверный формат» (повтор).
+ */
+const pairwiseChoice = z.preprocess((raw) => {
+  const v = raw && typeof raw === "object" && "winner" in raw ? (raw as { winner: unknown }).winner : raw;
   if (typeof v !== "string") return v;
-  const x = v.trim().toLowerCase().replace(/[«»"'.]/g, "");
+  const x = v
+    .trim()
+    .toLowerCase()
+    .replace(/[«»"'`.!]/g, "")
+    .replace(/^(вариант|variant|option|текст)\s+/, "")
+    .trim();
   if (x === "a" || x === "а") return "A"; // латинская и кириллическая
   if (x === "b" || x === "б" || x === "в") return "B";
-  if (["tie", "равно", "=", "ничья", "одинаково", "equal", "same"].includes(x)) return "tie";
+  if (/^(tie|равно|=|ничья|одинаково|equal|same|draw|both|оба|никто|none|нет разницы)/.test(x)) return "tie";
   return v;
 }, z.enum(["A", "B", "tie"]));
+/** Причина судьи — строка; список фраз склеиваем, прочее — в строку. */
+const looseText = z.preprocess((v) => (Array.isArray(v) ? v.map(String).join(" ") : v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v)), z.string());
 
 export const outputSchemas = {
   transcribe: z.object({ text: z.string(), language: z.string().default("ru") }),
@@ -749,7 +760,7 @@ export const outputSchemas = {
         axes: z
           .object({ coherence: pairwiseChoice.default("tie"), order: pairwiseChoice.default("tie"), voice: pairwiseChoice.default("tie"), repeats: pairwiseChoice.default("tie") })
           .default({ coherence: "tie", order: "tie", voice: "tie", repeats: "tie" }),
-        reason: z.string().default(""),
+        reason: looseText.default(""),
       })
       .optional(),
     /** ОТК: книга целиком по осям 1–5 — сквозной ход, переходы между главами, повторы между главами, единый голос */

@@ -98,6 +98,8 @@ async function judgeOrder(ai: Ai, input: AiInput<"judge">, first: Side, opts: Ru
     } catch (e) {
       if (!(e instanceof AiUnavailableError)) throw e;
       const format = e.attempts.filter((a) => BAD_FORMAT.test(a.reason));
+      // третий заход «без ответивших не по формату», а других моделей в маршруте нет — это всё ещё «не оценено»
+      if (!format.length && round === 3 && log.length) break;
       if (!format.length) throw e; // лимит, таймаут, бюджет — не формат: уходит вызывающему как раньше
       log.push(...e.attempts);
       for (const a of format) if (!bad.includes(a.model)) bad.push(a.model);

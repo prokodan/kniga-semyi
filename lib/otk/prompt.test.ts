@@ -39,5 +39,8 @@ describe("ОТК: промпты судьи — часть продукта (pro
     const parsed = outputSchemas.judge.parse({ scores: [], pairwise: { winner: "Равно", axes: { coherence: "a", order: " B ", voice: "=", repeats: "ничья" }, reason: "" } });
     expect(parsed.pairwise).toMatchObject({ winner: "tie", axes: { coherence: "A", order: "B", voice: "tie", repeats: "tie" } });
     expect(outputSchemas.judge.safeParse({ scores: [], pairwise: { winner: "C" } }).success).toBe(false);
+    // как модели пишут на самом деле: «Вариант A», объект по оси, причина списком
+    const loose = outputSchemas.judge.parse({ pairwise: { winner: "Вариант B.", axes: { coherence: { winner: "A", why: "…" }, order: "оба одинаково", voice: "«Б»", repeats: "нет разницы" }, reason: ["Первое.", "Второе."] } });
+    expect(loose.pairwise).toMatchObject({ winner: "B", axes: { coherence: "A", order: "tie", voice: "B", repeats: "tie" }, reason: "Первое. Второе." });
   });
 });

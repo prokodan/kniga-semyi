@@ -73,6 +73,11 @@ describe("ОТК: попарное сравнение «глава против 
 
   it("не ответил никто — «не оценено» (JudgeUnratedError), а не половина ответа; лимит и таймаут — не формат", async () => {
     await expect(judgePairwise(fakeJudge(["A", "none", "none", "none"]).ai, src, "ГЛАВА")).rejects.toBeInstanceOf(JudgeUnratedError);
+    // в маршруте судьи одна модель (eval): третий заход «без ответившей не по формату» некому отдать — тоже «не оценено»,
+    // и причина формата не теряется
+    const single = judgePairwise(fakeJudge(["format", "format", "limit"]).ai, src, "ГЛАВА");
+    await expect(single).rejects.toBeInstanceOf(JudgeUnratedError);
+    await expect(single).rejects.toThrow(/неверный формат: pairwise\.winner/);
     const limit = judgePairwise(fakeJudge(["limit"]).ai, src, "ГЛАВА");
     await expect(limit).rejects.toBeInstanceOf(AiUnavailableError);
     await expect(limit).rejects.not.toBeInstanceOf(JudgeUnratedError);
