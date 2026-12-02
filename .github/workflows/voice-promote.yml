@@ -1,0 +1,75 @@
+name: voice-promote
+
+# #578 (флаг question_voice): перенос озвучки staging → прод БЕЗ новой генерации (scripts/voice-promote.ts).
+# Что Данил выбрал на слух на staging, играет в проде байт в байт: голос и стиль (voice_settings.voice), строки библиотеки
+# этого голоса с теми же дублями и выбором (voice_library), строки дублей (voice_clips) и их MP3 из бакета voice-public —
+# по хэшу, тем же путём. Оригиналы провайдера (WAV, приватный бакет), живые фразы семей и замеры не переносятся.
+# apply выключен = dry run: только отчёт в Summary (сколько фраз, какие не готовы, какие файлы уже есть в проде).
+# apply — файлы → дубли → библиотека → голос (последним), затем проверка «в проде играет тот же файл». Повтор безопасен;
+# ничего не удаляет. Неполную библиотеку staging apply не переносит (сначала voice-library), если не включить partial.
+# В лог — числа и имена фраз, без ключей и текстов.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Куда: только prod (источник — всегда staging)"
+        type: choice
+        options: [prod]
+        default: prod
+      apply:
+        description: "Записать в прод (иначе только показать план)"
+        type: boolean
+        default: false
+      partial:
+        description: "Разрешить перенос неполной библиотеки (остальное в проде — живым синтезом)"
+        type: boolean
+        default: false
+      comment:
+        description: "Номер issue для отчёта комментарием (пусто — не писать)"
+        type: string
+        default: ""
+
+concurrency:
+  group: voice-promote
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  promote:
+    name: voice-promote (${{ inputs.apply && 'apply' || 'dry run' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PROMOTE_APPLY: ${{ inputs.apply && '1' || '0' }}
+      PROMOTE_PARTIAL: ${{ inputs.partial && '1' || '0' }}
+    steps:
+      - name: Секреты двух баз
+        run: |
+          for n in STG_SB_URL STG_SB_KEY PROD_SB_URL PROD_SB_KEY; do
+            [ -n "${!n}" ] || { echo "::error::Нужны секреты STAGING_SUPABASE_URL, STAGING_SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY"; exit 1; }
+          done
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Перенос staging → prod (${{ inputs.apply && 'apply' || 'dry run' }})
+        run: npx tsx scripts/voice-promote.ts
+      - name: Отчёт комментарием в issue
+        if: always() && inputs.comment != '' && hashFiles('voice-promote.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.comment }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::warning::comment — не номер issue"; exit 0; }
+          { cat voice-promote.md; echo; echo "Запуск: $RUN_URL"; } > body.md
+          gh api "repos/${{ github.repository }}/issues/$ISSUE/comments" -F body=@body.md --jq .html_url

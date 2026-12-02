@@ -28,6 +28,8 @@
 //    Ошибка автоозвучки до старта («not-allowed» и т. п., кроме нашей отмены) — тоже «blocked», а не тихий idle.
 //  - #572: у аудио то же: play() без жеста → NotAllowedError → «blocked»; верим только событию playing. Звук
 //    разблокируем на первом жесте страницы (тихий файл на том же элементе) и в нажатии «▶ Прослушать вопрос».
+//  - #556: на экран интервью приходят и с другого экрана (после оплаты — «Продолжить запись»): жест был там, а
+//    разблокировать некому — вопрос молчал до «▶». Тот экран зовёт primeVoice() в нажатии и переходит без перезагрузки.
 import { useEffect, useSyncExternalStore } from "react";
 import { isAppleWebKit } from "@/components/recorder/mime";
 import { isSpeechBlocked, onSpeechBlocked, setVoiceAudio } from "@/components/recorder/silence";
@@ -172,6 +174,15 @@ function unlockAudio(): void {
   } catch {
     // нет звука на устройстве — останется голос браузера
   }
+}
+
+/**
+ * #556: нажатие на экране ПЕРЕД интервью («Продолжить запись» после оплаты) — жест. Разблокируем звук прямо в его
+ * обработчике; переход на /record — клиентский (документ и этот элемент аудио те же), поэтому первый вопрос прозвучит
+ * сам, без «▶ Прослушать вопрос». Вызывать только из обработчика нажатия и только семье с флагом question_voice.
+ */
+export function primeVoice(): void {
+  unlockAudio();
 }
 
 const GESTURES = ["touchend", "click", "keydown"] as const;

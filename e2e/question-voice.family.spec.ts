@@ -91,6 +91,10 @@ test("#572: вопрос звучит хорошим голосом; без же
     const log = await voiceLog(page);
     expect(log.plays).toHaveLength(0);
     expect(log.spoken).toBe(0);
+    // #556: кнопка крупная — для пожилого человека (≥ 56 px) и во всю ширину
+    const box = (await listen.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(56);
+    expect(box.width).toBeGreaterThan(300);
     await shot(page, "01-blocked");
   });
 
@@ -119,6 +123,56 @@ test("#572: вопрос звучит хорошим голосом; без же
   });
 });
 
+test("#556: «Продолжить запись» после оплаты — нажатие разблокирует звук, первый вопрос звучит сам, без «▶»", async ({ page }) => {
+  await page.setViewportSize(SIZE);
+  await iosAudio(page);
+  await countingSynth(page);
+  const listen = page.getByRole("button", { name: "▶ Прослушать вопрос" });
+
+  await test.step("новая семья → экран интервью", async () => {
+    await page.goto("/start?pack=koryo");
+    await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 556 ${Date.now().toString(36)}`);
+    await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Ерлан");
+    await agreeConsent(page);
+    await page.getByRole("button", { name: "Создать книгу" }).click();
+    await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
+    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await page.waitForURL(/\/record\//);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+  });
+  const token = /\/record\/([^/?#]+)/.exec(page.url())![1]!;
+
+  await test.step("страница оплаты открыта заново (новый документ — звук под запретом) → «Оплатить (демо)» → «Продолжить запись»", async () => {
+    await page.goto(`/checkout/${token}?from=record`);
+    expect((await voiceLog(page)).plays).toHaveLength(0);
+    await page.getByRole("button", { name: "Оплатить (демо)" }).click();
+    await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана (демо) ✓" })).toBeVisible();
+    await page.getByRole("link", { name: "Продолжить запись" }).click();
+    await page.waitForURL(/\/record\//);
+  });
+
+  await test.step("вопрос звучит сам хорошим голосом: без «▶ Прослушать вопрос» и без голоса браузера", async () => {
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+    // лог звука не обнулился — документ тот же (переход клиентский): разблокированный в нажатии элемент играет вопрос
+    await expect.poll(async () => (await voiceLog(page)).plays.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    const log = await voiceLog(page);
+    expect(log.plays.every((src) => src.startsWith("blob:"))).toBe(true);
+    expect(log.spoken).toBe(0);
+    await expect(listen).toBeHidden();
+    await shot(page, "05-continue-autoplay");
+  });
+
+  await test.step("книга уже оплачена (кнопка с сервера): то же — вопрос звучит сам", async () => {
+    await page.goto(`/checkout/${token}?from=record`);
+    await expect(page.getByText(/Оплачено \(демо\) ✓/)).toBeVisible();
+    await page.getByRole("link", { name: "Продолжить запись" }).first().click();
+    await page.waitForURL(/\/record\//);
+    await expect.poll(async () => (await voiceLog(page)).plays.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    expect((await voiceLog(page)).spoken).toBe(0);
+    await expect(listen).toBeHidden();
+  });
+});
+
 test("#593: /admin/voice — кандидаты Gemini и OpenAI: пробы и замер скорости, библиотека, произношение", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
@@ -138,7 +192,8 @@ test("#593: /admin/voice — кандидаты Gemini и OpenAI: пробы и 
   await expect(page.getByText(/06\.01\.2027/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
   await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %
-  await expect(page.getByRole("button", { name: /Сгенерировать библиотеку/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /на сервере/ })).toBeVisible(); // #578: генерация — на сервере
+  await expect(page.locator("[data-server-progress]")).toContainText(/готово \d+ из \d+ фраз · упало \d+ · осталось \d+/);
   await expect(page.getByRole("heading", { name: "3. Произношение имён и мест" })).toBeVisible();
   await shot(page, "04-admin", false); // страница длинная (84 фразы библиотеки) — WebKit не снимает выше 32 767 px
 });
@@ -164,11 +219,14 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
   test.setTimeout(240_000);
   await page.setViewportSize(SIZE);
 
-  await test.step("библиотека сгенерирована (заглушка tts) — /admin/voice", async () => {
+  await test.step("библиотека сгенерирована на сервере (#578: «Запустить на сервере», заглушка tts) — /admin/voice", async () => {
     await adminLogin(page, "/admin");
     await page.goto("/admin/voice");
-    await page.getByRole("button", { name: /Сгенерировать библиотеку/ }).click();
-    await expect(page.getByText(/Библиотека готова/)).toBeVisible({ timeout: 180_000 });
+    await page.getByRole("button", { name: /Запустить на сервере|Продолжить на сервере/ }).click();
+    // цепочка серверных функций /api/voice/library идёт сама; страница только показывает прогресс: готово / упало / осталось / $
+    await expect(page.locator("[data-server-progress]")).toContainText(/На сервере: готово · готово (\d+) из \1 фраз · упало 0 · осталось 0 · /, { timeout: 180_000 });
+    await expect(page.locator("[data-server-progress]")).toContainText("$");
+    await shot(page, "06-server-library", false);
   });
 
   await iosAudio(page);
@@ -233,6 +291,8 @@ test("#593: отклик сразу после ответа; живой синт
   await test.step("библиотека с откликами, фразами-ожиданиями и нейтральными мостиками (заглушка tts)", async () => {
     await adminLogin(page, "/admin");
     await page.goto("/admin/voice");
+    // запасной способ (из вкладки) — под спойлером; основной — «Запустить на сервере» (тест Slow 3G)
+    await page.getByText("Запасной способ: генерировать из этой вкладки").click();
     await page.getByRole("button", { name: /Сгенерировать библиотеку/ }).click();
     await expect(page.getByText(/Библиотека готова/)).toBeVisible({ timeout: 180_000 });
   });

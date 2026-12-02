@@ -76,6 +76,8 @@ export interface ClipRequest {
   spec: VoiceSpec;
   take?: number;
   familyId?: string | null;
+  /** Крайний срок синтеза (мс эпохи): серверная пачка библиотеки не ждёт дольше своей функции. По умолчанию — 55 с. */
+  deadline?: number;
 }
 
 /** Итоговый MP3 (публичный или приватный бакет — по kind) и оригинал провайдера (только приватный). */
@@ -177,7 +179,7 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string): Promise<
       const res = await ai.runWithMeta(
         "tts",
         { text: req.synthText, voice: req.spec.voice, style: req.spec.style },
-        { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Date.now() + 55_000, avoidModels: await onlyModel(req.spec.model) },
+        { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Math.min(Date.now() + 55_000, req.deadline ?? Infinity), avoidModels: await onlyModel(req.spec.model) },
       );
       const wav = Buffer.from(res.output.audioBase64, "base64");
       // оригинал — для переобработки и пар «оригинал → итог»; итог — обработанный MP3 (чистота, громкость, размер)

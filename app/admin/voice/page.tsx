@@ -1,7 +1,8 @@
 // /admin/voice — #572 (флаг question_voice): озвучка вопросов интервью одним тёплым голосом. Только команда (ADMIN_PIN).
 //  1. Голос: 4 кандидата × 3 одинаковых вопроса — Данил слушает и выбирает; выбор и стиль — в voice_settings, не в коде.
 //  2. Студийная библиотека: все неизменные фразы интервью (вопросы банка v2, мостики, переспросы) × 3 дубля;
-//     прослушать, выбрать дубль, «синтезировать заново». Продукт играет выбранный дубль.
+//     прослушать, выбрать дубль, «синтезировать заново». Продукт играет выбранный дубль. Генерация — на сервере
+//     (#578: «Запустить на сервере» или workflow voice-library), вкладка не нужна.
 //  3. Произношение слов семьи: форма для голоса у людей и мест словаря, «▶ послушать», правка.
 //  4. Цена: ai_usage (шаги tts / pronounce).
 // Окружение — то, где открыта страница: прод — база прода, превью / staging — база staging (у каждой своя библиотека).
@@ -13,6 +14,7 @@ import { getAiMode } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { usageEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { getLibraryJob, jobView, type JobView } from "@/lib/voice/library-job";
 import { summarizeEvents, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
@@ -22,6 +24,7 @@ import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, ty
 import { chooseTakeAction, chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
+import { ServerRunner } from "./_ui/ServerRunner";
 import { WordEditor } from "./_ui/WordEditor";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +78,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let takeUrls = new Map<string, string>();
   const share = new Map<number, EventSummary>();
   let synthMs: number[] = [];
+  let job: JobView | null = null;
   const family = sp.family && /^[0-9a-f-]{36}$/i.test(sp.family) ? sp.family : null;
   try {
     lib = await libraryView(store);
@@ -88,6 +92,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
     if (family) words = await familyWordsView(store, family);
     for (const d of [7, 30]) share.set(d, summarizeEvents(await store.eventRows(d)));
     synthMs = await store.liveSynthMs(7);
+    job = await jobView(await getLibraryJob(store), store);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
@@ -214,7 +219,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         <p>
           Фраз: <b>{items.length}</b> · готовы все 3 дубля: <b>{done}</b> · дубль выбран: <b>{chosen}</b>
         </p>
-        <LibraryRunner env={env} remaining={items.length - done} />
+        <ServerRunner env={env} initial={job} />
+        <details className="text-sm text-muted">
+          <summary className="min-h-12 cursor-pointer py-3">Запасной способ: генерировать из этой вкладки (её нельзя закрывать)</summary>
+          <LibraryRunner env={env} remaining={items.length - done} />
+        </details>
         <div className="flex flex-col gap-2">
           {items.map((it) => (
             <Card key={it.key} id={`t-${it.key}`}>
@@ -243,7 +252,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                   </div>
                 </form>
               ) : (
-                <p className="text-sm text-muted">Дублей ещё нет — «Сгенерировать библиотеку».</p>
+                <p className="text-sm text-muted">Дублей ещё нет — «Запустить на сервере».</p>
               )}
               <form action={regenerateAction} className="mt-2">
                 <input type="hidden" name="key" value={it.key} />

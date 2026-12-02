@@ -615,7 +615,10 @@ export function RecordFlow(props: {
                 title={recording ? "Во время записи вопрос не озвучивается" : undefined}
                 className={`rounded-button disabled:opacity-50 ${
                   // #413: телефон не дал включить звук сам (iPhone Safari без нажатия) — большая заметная кнопка, а не тишина
-                  speechBlocked ? "min-h-14 w-full bg-seal px-6 py-4 text-lg font-semibold text-paper shadow-card" : "self-start border border-line bg-paper px-5 py-3"
+                  // #556: с хорошим голосом (флаг) — ещё крупнее, для пожилого человека (≥ 56 px); звучит файл, не голос браузера
+                  speechBlocked
+                    ? `w-full bg-seal px-6 py-4 font-semibold text-paper shadow-card ${props.voice ? "min-h-16 text-elder" : "min-h-14 text-lg"}`
+                    : "self-start border border-line bg-paper px-5 py-3"
                 }`}
               >
                 <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать вопрос" idle="🔊 Прослушать вопрос" />

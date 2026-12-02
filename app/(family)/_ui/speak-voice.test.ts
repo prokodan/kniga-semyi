@@ -8,7 +8,7 @@ type Silence = typeof import("@/components/recorder/silence");
 
 const g = globalThis as unknown as Record<string, unknown>;
 
-/** Audio как в iPhone Safari: без allow — NotAllowedError; «играет» 100 мс. */
+/** Audio как в iPhone Safari: без allow (жеста) — NotAllowedError; сыгравший в жесте элемент играет и дальше; «играет» 100 мс. */
 class FakeAudio {
   static allow = false;
   static plays: string[] = [];
@@ -21,13 +21,16 @@ class FakeAudio {
   onended: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onpause: (() => void) | null = null;
+  /** play() уже вызывали в жесте — WebKit снимает запрет с этого элемента */
+  blessed = false;
   private t: ReturnType<typeof setTimeout> | null = null;
   constructor() {
     FakeAudio.last = this;
   }
   setAttribute() {}
   play(): Promise<void> {
-    if (!FakeAudio.allow) return Promise.reject(new DOMException("нет жеста", "NotAllowedError"));
+    if (FakeAudio.allow) this.blessed = true;
+    if (!this.blessed) return Promise.reject(new DOMException("нет жеста", "NotAllowedError"));
     if (this.t) clearTimeout(this.t);
     this.paused = false;
     this.ended = false;
@@ -217,6 +220,43 @@ describe("#572 хороший голос: библиотека", () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(FakeAudio.plays).toHaveLength(1);
     expect(speakCalls).toBe(1);
+    expect(synth.spoken).toEqual([]);
+  });
+});
+
+describe("#556 жест на экране перед интервью («Продолжить запись»)", () => {
+  /** Нажатие: play() внутри обработчика — «в жесте»; после него жеста уже нет */
+  const tap = (fn: () => void) => {
+    FakeAudio.allow = true;
+    fn();
+    FakeAudio.allow = false;
+  };
+
+  it("primeVoice() в нажатии → первый вопрос на /record звучит сам, без «▶» и без голоса браузера", async () => {
+    speak.setQuestionVoice(null); // экран оплаты: хороший голос ещё не включён, документ только что загружен
+    const last = () => FakeAudio.last as FakeAudio | null;
+    FakeAudio.last = null;
+    tap(() => speak.primeVoice());
+    expect(last()?.blessed).toBe(true); // тихий файл сыгран в жесте — элемент разблокирован
+    const el = last();
+    await vi.advanceTimersByTimeAsync(50);
+    // клиентский переход: модуль и элемент аудио те же; экран интервью включает голос и озвучивает вопрос сам
+    speak.setQuestionVoice("tok");
+    speak.speak(TEXT, { auto: true });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(speak.getSpeechState().status).not.toBe("blocked");
+    expect(FakeAudio.plays).toHaveLength(1);
+    expect(last()).toBe(el); // тот же элемент: новый был бы снова под запретом
+    expect(synth.spoken).toEqual([]);
+  });
+
+  it("без primeVoice() (старое поведение) — тот же путь даёт «▶ Прослушать вопрос»; голос браузера молчит", async () => {
+    speak.setQuestionVoice(null);
+    speak.setQuestionVoice("tok");
+    speak.speak(TEXT, { auto: true });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(speak.getSpeechState().status).toBe("blocked");
+    expect(FakeAudio.plays).toEqual([]);
     expect(synth.spoken).toEqual([]);
   });
 });
