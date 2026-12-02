@@ -1,0 +1,54 @@
+name: entity-aliases-backfill
+
+# #441: правки имён в словаре семьи, сделанные до #412, — прежнее написание не сохранено: в facts глав осталось старое
+# имя, и древо или пересборка главы возвращают его в словарь строкой. Разбор без ИИ (scripts/entity-aliases-backfill.ts,
+# lib/entities/legacy.ts): где пара «старое → новое» однозначна — прежнее написание становится скрытым псевдонимом записи
+# семьи (same_as), facts этих глав — на новое написание. Текст глав, переводы и книга не трогаются; неоднозначное —
+# строкой в отчёте (решает человек). Демо-семью не трогает. В логах — только id и числа.
+# Только вручную; по умолчанию dry run. Сначала staging, прод — решением Данила.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где чинить — prod или staging"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      families:
+        description: "Короткие id семей через запятую (из diag) или all — все, кроме демо"
+        required: true
+      apply:
+        description: "Записать (иначе только показать план)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      BACKFILL_TARGET: ${{ inputs.target || 'staging' }}
+      BACKFILL_FAMILIES: ${{ inputs.families }}
+      BACKFILL_APPLY: ${{ inputs.apply && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Выбор базы
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+          echo "### entity-aliases-backfill: $TARGET" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/entity-aliases-backfill.ts

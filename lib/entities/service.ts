@@ -1,9 +1,9 @@
 // Словарь имён семьи (#104): правка, добавление, объединение записей и замена написания во всех главах.
 // Без сервера и базы — хранилище и перевод передаются снаружи (index.ts), тесты подставляют свои.
 // #311: у книги RU + KZ (опция `kk`) — ещё казахское написание name_kk: правка семьи → перевод kk этих глав заново.
-import type { FamilyEntity, FamilyEntityKind, StoryStatus } from "@/lib/types";
+import type { FamilyEntity, FamilyEntityKind, StoryFact, StoryStatus } from "@/lib/types";
 import { canonicalEntity, isAlias, sameSpelling } from "./alias";
-import { mentionsRu, normName, replaceKo, replaceRu } from "./replace";
+import { mentionsRu, normName, renameFacts, replaceKo, replaceRu } from "./replace";
 
 /** Глава семьи — то, что словарь читает и правит. Ответы на уточнения сюда не попадают. */
 export interface ChapterText {
@@ -15,10 +15,13 @@ export interface ChapterText {
   title_ko: string | null;
   quote_ko: string | null;
   text_ko: string | null;
+  /** #441: факты главы — правка написания меняет имя и в них (иначе древо и шаг edit возвращают старое имя в словарь) */
+  facts?: StoryFact[] | null;
 }
 
 export type ChapterPatch = Partial<Pick<ChapterText, "status" | "title" | "quote" | "text_ru" | "title_ko" | "quote_ko" | "text_ko">> & {
   error?: null;
+  facts?: StoryFact[];
 };
 
 /** Запись словаря; name_kk — #298 (миграция 20261128140000), в FamilyEntity с #370 (#372). */
@@ -152,6 +155,8 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
   /**
    * Заменить написание во всех главах: RU from → to (затем новый перевод), KR koFrom → koTo в главах,
    * где русский не менялся. Возвращает id глав для перевода и только-KR.
+   * #441: то же русское написание меняется и в facts главы — той же записью; поменялись только facts — перевод, статус
+   * главы и книга не трогаются (на экране и в PDF facts не видны, их читают древо и словарь).
    */
   async function rewrite(
     familyId: string,
@@ -174,9 +179,13 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
           }
         }
       }
+      const renamed = ru ? renameFacts(ch.facts, ru.from, ru.to) : null;
+      const facts = renamed && renamed.count > 0 ? { facts: renamed.facts } : null;
+      let factsSaved = false;
       if (changed > 0) {
         // Русский поменялся → старый перевод неверен: очищаем KR, следующий шаг по данным — translate (как в правке главы).
-        await repo.saveChapter(ch.id, { ...after, title_ko: null, quote_ko: null, text_ko: null, status: "translating", error: null });
+        await repo.saveChapter(ch.id, { ...after, ...facts, title_ko: null, quote_ko: null, text_ko: null, status: "translating", error: null });
+        factsSaved = true;
         retranslate.push(ch.id);
       } else if (ko) {
         const kr = { title_ko: ch.title_ko, quote_ko: ch.quote_ko, text_ko: ch.text_ko };
@@ -189,10 +198,13 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
           }
         }
         if (n > 0) {
-          await repo.saveChapter(ch.id, kr);
+          await repo.saveChapter(ch.id, { ...kr, ...facts });
+          factsSaved = true;
           koOnly.push(ch.id);
         }
       }
+      // #441: в тексте главы старого написания уже нет (правка до #441), а в facts осталось — меняем только facts
+      if (facts && !factsSaved) await repo.saveChapter(ch.id, facts);
       if (ru && chapterMentions({ ...ch, ...after }, ru.to)) mentioned.push(ch.id);
     }
     if (retranslate.length + koOnly.length > 0) await markBookOutdated(familyId);
