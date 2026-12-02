@@ -14,6 +14,7 @@ import { bankForPacks, getQuestionBank, type QuestionBank } from "./bank";
 import {
   SHORT_ANSWER_WORDS,
   addUnique,
+  blockResume,
   blockTransition,
   candidateQuestions,
   cleanBridge,
@@ -41,6 +42,7 @@ import {
   absorbAnswer,
   applySlots,
   askable,
+  baseQuestionId,
   asksName,
   asksPlace,
   RECIPE_FOLLOWUP,
@@ -68,6 +70,7 @@ import {
   type SpineCtx,
   type SpineState,
 } from "./spine";
+import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
 
@@ -94,6 +97,11 @@ export interface QuestionView {
    * экран показывает его как перевод по смыслу («≈ …»). Нет — `ru` и есть вопрос банка.
    */
   koGist?: true;
+  /**
+   * #492: это вопрос по пробелу собранной главы (empty — вопрос пункта, которого в главе нет; name / year — уточнение
+   * к уже записанному рассказу). Экран показывает его как обычный вопрос; поле нужно симулятору и отчётам.
+   */
+  gap?: GapKind;
 }
 
 export interface Progress {
@@ -187,6 +195,17 @@ export interface InterviewDeps {
    * Нет / false / ошибка — как до #446: банк v1, те же входы ИИ и ключи ai_cache.
    */
   bookAssembler?: (familyId: string) => Promise<boolean>;
+  /**
+   * #492 (подфлаг gap_questions, только вместе с book_assembler): вопросы по пробелам собранных глав — до двух за сессию,
+   * после обязательных пунктов раздела (lib/interview/gaps.ts). Решается при старте сессии (sessions.state.spine.gap_on).
+   * Нет / false / ошибка — вопросов по пробелам нет, интервью по костяку идёт как до #492.
+   */
+  gapQuestions?: (familyId: string) => Promise<boolean>;
+  /**
+   * #492: откуда брать вопрос пробела, если его нет в банке сессии. В продукте не нужен (банк сессии — весь банк семьи);
+   * симулятор «полная книга» ведёт интервью по три вопроса на раздел, а пробелы спрашивает из полного банка.
+   */
+  gapBank?: QuestionBank;
 }
 
 /** #105 п. 1: следующий вопрос, выбранный заодно с проверкой полноты, и кандидаты, из которых выбирали. */
@@ -283,6 +302,17 @@ export function createInterview(deps: InterviewDeps) {
     }
   }
 
+  /** #492: включён ли семье подфлаг gap_questions. Ошибка — нет. */
+  async function gapQuestions(familyId: string): Promise<boolean> {
+    if (!deps.gapQuestions) return false;
+    try {
+      return await deps.gapQuestions(familyId);
+    } catch (e) {
+      console.warn("[interview] флаг gap_questions:", (e as Error).message);
+      return false;
+    }
+  }
+
   /**
    * #446: костяк новой сессии — пакеты семьи, пол и год рождения рассказчика (карточка /start), а слоты, дети и темы —
    * из его прошлой сессии: уже известное имя не спрашиваем заново. Сбой чтения — пустой костяк (спросим ещё раз).
@@ -321,6 +351,8 @@ export function createInterview(deps: InterviewDeps) {
       ...(told.heard_cue ? { heard_cue: told.heard_cue } : {}),
       ...(last?.unsure_asked ? { unsure_asked: last.unsure_asked } : {}),
       ...(last?.offer_shown ? { offer_shown: true } : {}),
+      // #492: о каких пробелах уже спрашивали — во всех сессиях рассказчика (счётчик сессии и текущий пробел — нет)
+      ...(last?.asked?.length ? { asked: last.asked } : {}),
     };
   }
 
@@ -341,6 +373,8 @@ export function createInterview(deps: InterviewDeps) {
       // #446: флаг book_assembler решается здесь, один раз на сессию — банк v2 и костяк в sessions.state.spine
       const v2 = await bookAssembler(input.familyId);
       const spine = v2 ? await initialSpine(input, packs) : undefined;
+      // #492: подфлаг gap_questions — тоже один раз на сессию
+      if (spine && (await gapQuestions(input.familyId))) spine.gap_on = true;
       return coreFor(packs, v2).startSession(input, packs, spine);
     },
 
@@ -365,6 +399,13 @@ type Core = ReturnType<typeof createCore>;
 function createCore(deps: InterviewDeps, bank: QuestionBank) {
   const { ai, repo } = deps;
   const now = deps.now ?? Date.now;
+  /** Вопрос по id: банк сессии, а вопрос по пробелу (#492) — ещё и из deps.gapBank (в продукте это один и тот же банк). */
+  const lookup = (id: string): Question | undefined => bank.get(id) ?? deps.gapBank?.get(id);
+  /** #492: вопрос банка семьи по id из костяка — у пакетного слоя id может быть «traditions-01-koryo». */
+  const byItemQuestion = (id: string): Question | undefined => {
+    const hit = (b: QuestionBank) => b.get(id) ?? b.all().find((q) => baseQuestionId(q.id) === id);
+    return hit(bank) ?? (deps.gapBank ? hit(deps.gapBank) : undefined);
+  };
 
   /**
    * #296: уточнение задано — запомнить когда. Конвейер держит главу (interviewHold) только пока уточнение свежее
@@ -428,6 +469,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     return { id: q.id, block: q.block, blockTitle: bank.blockTitle(q.block), ru, ko: q.ko, ...(exact || !q.ko ? {} : { koGist: true as const }) };
   };
 
+  /**
+   * #553: на экране вместо вопроса банка — уточнение (отложенное #140 или по пробелу #492). У сессии по костяку перевод
+   * вопроса банка под ним не показываем: строку даст перевод самого текста (questionLine), до него — пусто.
+   */
+  const detailLine = (state: SessionState, q: Question): Partial<QuestionView> => (state.spine && q.ko ? { ko: "", koGist: true as const } : {});
+
   // ── #446: интервью по костяку (только у сессии со state.spine — флаг book_assembler на её старте) ──
 
   /** Сколько историй уже записано в главе (для «если в „Юности“ ещё есть место»). */
@@ -485,11 +532,46 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     return false;
   }
 
+  /**
+   * #492: вопрос по пробелу собранной главы — или null. Когда спрашивать, решает движок без ИИ:
+   *   • подфлаг был включён на старте сессии, в сессии задано меньше GAPS_PER_SESSION таких вопросов, не после трудной темы;
+   *   • обязательные пункты текущего раздела позади (впереди в нём — только желательные или ничего);
+   *   • момент — граница: только что закрыли обязательный пункт, раздел (или интервью) закончился, вернулись с пробела;
+   *   • пока книга не оплачена — только по бесплатной главе.
+   * О чём спрашивать — gapQueue (собранные главы, без тяжёлых тем, без отказов и повторов). Сбой чтения — без вопроса.
+   */
+  async function pickGap(
+    state: SessionState,
+    sp: SpineCtx,
+    o: { prev: Question; home: LifeBlock; asks: readonly Ask[]; leftGap: boolean; pause: boolean; storytellerId: string },
+  ): Promise<GapAsk | null> {
+    const s = sp.spine;
+    if (!s.gap_on || o.pause || !repo.gapSource || (s.gap_count ?? 0) >= GAPS_PER_SESSION) return null;
+    const first = o.asks[0];
+    if (first && first.level === "must" && first.question.block === o.home) return null;
+    const boundary = !first || first.question.block !== o.home;
+    const prevMust = primaryItem(o.prev.id, sp.packs)?.level === "must";
+    if (!o.leftGap && !prevMust && !boundary) return null;
+    try {
+      const source = await repo.gapSource(o.storytellerId);
+      if (source.chapters.length === 0) return null;
+      const freeOnly = Boolean(s.paywall && !s.paid && repo.bookPaid);
+      return (
+        gapQueue({ source, state, ctx: sp, find: byItemQuestion, inSession: (id) => Boolean(bank.get(id)) }).find(
+          (g) => !freeOnly || g.item.block === FREE_BLOCK,
+        ) ?? null
+      );
+    } catch (e) {
+      console.warn("[interview] пробелы глав:", (e as Error).message);
+      return null;
+    }
+  }
+
   function progress(state: SessionState): Progress {
     const all = bank.all();
     const blocks = new Set(all.map((q) => q.block));
     const doneBlocks = coveredBlocks(bank, state);
-    const current = state.current_question_id ? bank.get(state.current_question_id) : undefined;
+    const current = state.current_question_id ? lookup(state.current_question_id) : undefined;
     let block: Progress["block"] = null;
     if (current && !state.finished) {
       const inBlock = bank.inBlock(current.block);
@@ -516,7 +598,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     }
     const state = structuredClone(session.state ?? {}) as SessionState;
     if (state.finished || session.ended_at) throw new InterviewError("finished", "Интервью уже завершено");
-    const question = state.current_question_id ? bank.get(state.current_question_id) : undefined;
+    const question = state.current_question_id ? lookup(state.current_question_id) : undefined;
     if (!question) throw new InterviewError("not_found", "Текущий вопрос не найден в банке");
     return { session, state, question };
   }
@@ -589,7 +671,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     state.answered_question_ids = addUnique(state.answered_question_ids, d.question.id);
     state.deferred_asked = addUnique(state.deferred_asked, d.ask.storyId);
     // Экран показывает и озвучивает question.ru — подставляем текст уточнения; вопрос целиком — в мосте.
-    return { ...view(d.question), ru: d.ask.text };
+    // #553: по костяку корейская строка вопроса банка под уточнением не к месту — её заменит перевод самого уточнения
+    return { ...view(d.question), ru: d.ask.text, ...detailLine(state, d.question) };
   }
 
   /** Переход к следующему вопросу (или blockDone / finished). Сбрасывает счётчики текущего вопроса. */
@@ -623,10 +706,19 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     state.current_story_id = null;
     state.pending_followup = null;
     delete state.followup_at;
+    // #492: уходим с вопроса по пробелу. К нему не возвращаемся, что бы ни ответили («позже», слёзы, мимо темы —
+    // вопрос закрыт), а разговор продолжается в разделе, из которого к нему ушли.
+    const leftGap = state.spine?.gap ?? null;
     if (state.spine) {
       state.spine.asking = null;
       state.spine.checking = null;
+      state.spine.gap = null;
     }
+    if (leftGap) {
+      state.later_question_ids = removeValue(state.later_question_ids, prev.id);
+      if (!isClosed(state, prev.id)) state.skipped_question_ids = addUnique(state.skipped_question_ids, prev.id);
+    }
+    const home = leftGap?.from ?? prev.block;
     // #149: устоявшуюся главу (старше 30 мин / правка семьи) не пересобираем — ответ уже в её followups
     const storyId = await releasable(opts.storyId);
     state.emotional_pause = Boolean(opts.pause);
@@ -636,17 +728,29 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #99: только вопросы текущего раздела; раздел закрыт — следующий по порядку фаз.
     // #446: по костяку — сначала пустые must главы, потом nice; пункты «не для этой семьи» не задаём.
     const sp = spineOf(state);
-    let asks: Ask[] = sp ? spinePool(state, sp, prev.id, prev.block) : [];
+    let asks: Ask[] = sp ? spinePool(state, sp, prev.id, home) : [];
     let candidates = sp ? asks.map((a) => a.question) : candidateQuestions(bank, state, prev.id, prev.block);
     // Остался только отложенный «позже» текущий вопрос — предлагаем его снова (кроме трудной темы).
     if (candidates.length === 0 && !opts.pause && !isClosed(state, prev.id)) {
       candidates = [prev];
       if (sp) asks = [askOf(prev, state, sp)];
     }
+    // #492: обязательные пункты раздела позади и у собранной главы есть пробел — следующим идёт вопрос о нём.
+    // empty — вопрос банка этого пункта единственным кандидатом (формулирует модель, как всегда); name / year — без ИИ.
+    const gap = sp ? await pickGap(state, sp, { prev, home, asks, leftGap: Boolean(leftGap), pause: Boolean(opts.pause), storytellerId: opts.storytellerId }) : null;
+    const gapTitle = gap ? bank.blockTitle(gap.item.block).ru : "";
+    if (gap && sp && gap.kind === "empty") {
+      const base = askOf(gap.question, state, sp);
+      asks = [{ ...base, note: [gapNote(gapTitle), base.note].filter(Boolean).join("; ") }];
+      candidates = [gap.question];
+    }
+    const gapDetail = gap && gap.kind !== "empty" ? gap : null;
     let next: Question | null = null;
     let modelBridge = "";
     let modelText: string | null = null;
-    if (candidates.length > 0) {
+    if (gapDetail) {
+      next = gapDetail.question;
+    } else if (candidates.length > 0) {
       next = candidates[0]!;
       try {
         const pre = opts.prePick && opts.prePick.ids.join("|") === candidates.map((q) => q.id).join("|") ? opts.prePick.pick : null;
@@ -662,7 +766,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             ...(sp ? { spine: nextSpineInput(asks, sp, candidates[0]!.block) } : {}),
           }, opts.familyId ? { familyId: opts.familyId } : undefined));
         // #99 п. 2: уже отвеченное в прошлых рассказах не спрашиваем (не больше 2 за раз — страховка от ошибки модели).
-        const answeredBefore = (pick.alreadyAnswered ?? [])
+        // #492: у вопроса по пробелу «уже отвечено» не слушаем — в собранной главе об этом ничего нет.
+        const answeredBefore = (gap ? [] : (pick.alreadyAnswered ?? []))
           .filter((id) => candidates.some((q) => q.id === id) && id !== prev.id)
           .slice(0, 2);
         for (const id of answeredBefore) state.covered_question_ids = addUnique(state.covered_question_ids, id);
@@ -676,7 +781,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           next = rest[0]!; // id не из кандидатов — модель ошиблась, берём первый
         } else {
           // Весь остаток раздела уже рассказан — следующий раздел по порядку, без второго вызова ИИ.
-          if (sp) asks = spinePool(state, sp, prev.id, prev.block);
+          if (sp) asks = spinePool(state, sp, prev.id, home);
           const after = sp ? asks.map((a) => a.question) : candidateQuestions(bank, state, prev.id, prev.block);
           next = after[0] ?? null;
         }
@@ -687,21 +792,22 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #446: текст вопроса — формулировка модели (если она годится), иначе вопрос банка с бережной фразой пункта.
     // Вопрос, который текстом банка задавать нельзя («детей нет»), без формулировки модели пропускаем.
     let nextText: string | null = null;
-    if (sp && next) {
+    if (sp && next && !gapDetail) {
       for (let guard = 0; next && guard < 12; guard++) {
         const ask: Ask = asks.find((a) => a.question.id === next!.id) ?? askOf(next, state, sp);
         nextText = questionText(ask, modelText);
         if (nextText !== null) break;
         modelText = null;
         state.covered_question_ids = addUnique(state.covered_question_ids, next.id);
-        asks = spinePool(state, sp, prev.id, prev.block);
+        asks = spinePool(state, sp, prev.id, home);
         next = asks[0]?.question ?? null;
       }
     }
     state.covered_blocks = coveredBlocks(bank, state);
     // #99 п. 4: при смене раздела — мост-переход движка; похвала прошлой теме — только внутри раздела.
     let bridge = opts.bridge ?? modelBridge;
-    if (next && next.block !== prev.block) bridge = [opts.bridge, blockTransition(next.block)].filter(Boolean).join(" ");
+    // #492: после вопроса по пробелу возвращаемся в раздел, который уже начат, — «Продолжим…», а не «Теперь давайте…»
+    if (next && next.block !== prev.block) bridge = [opts.bridge, leftGap && next.block === home ? blockResume(next.block) : blockTransition(next.block)].filter(Boolean).join(" ");
 
     // #140: конец раздела (или всего интервью) — сначала уточнения, отложенные после поздней расшифровки (#107).
     // После трудной темы не давим.
@@ -715,6 +821,33 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         deferred = true;
         nextText = null;
         bridge = [opts.bridge, PHRASES.backTo(d.question.ru)].filter(Boolean).join(" ");
+      }
+    }
+
+    // #492: вопрос по пробелу действительно звучит (его не вытеснило отложенное уточнение) — запоминаем: второй раз о
+    // том же не спросим, в лимит сессии засчитан, после ответа вернёмся в раздел `home`.
+    if (sp && gap && next && nextView && !deferred && next.id === gap.question.id) {
+      sp.spine.asked = addUnique(sp.spine.asked, gap.key);
+      sp.spine.gap_count = (sp.spine.gap_count ?? 0) + 1;
+      sp.spine.gap = { key: gap.key, from: home };
+      if (gapDetail) {
+        // Уточнение к уже записанному рассказу (как отложенное, #140): ответ допишется в его followups. Других уточнений
+        // по нему не задаём — счётчик сразу на пределе.
+        state.current_story_id = gapDetail.storyId!;
+        state.pending_followup = gapDetail.text!;
+        state.followups_asked = MAX_FOLLOWUPS;
+        state.asked_followups = pushAsked(state, gapDetail.text!);
+        state.answered_question_ids = addUnique(state.answered_question_ids, gapDetail.question.id);
+        if (gapDetail.kind === "name") {
+          sp.spine.asking = gapDetail.item.id;
+          sp.spine.name_asked = addUnique(sp.spine.name_asked, gapDetail.item.id);
+        }
+        nextText = null;
+        nextView = { ...view(gapDetail.question), ru: gapDetail.text!, ...detailLine(state, gapDetail.question), gap: gapDetail.kind };
+        bridge = [opts.bridge, GAP_PHRASES.detail(gapTitle)].filter(Boolean).join(" ");
+      } else {
+        nextView = { ...nextView, gap: "empty" };
+        bridge = [opts.bridge, GAP_PHRASES.back(gapTitle)].filter(Boolean).join(" ");
       }
     }
 
@@ -1090,7 +1223,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     async resume(session: Session, input: { familyId: string; storytellerId: string; token?: string }): Promise<StartResult | null> {
       await checkStart(input);
       const state = (session.state ?? {}) as SessionState;
-      const question = state.current_question_id ? bank.get(state.current_question_id) : undefined;
+      const question = state.current_question_id ? lookup(state.current_question_id) : undefined;
       if (!question || state.finished || session.ended_at) return null;
       // #446: по костяку — та же формулировка вопроса, что звучала (её написал next_question)
       const base: StartResult = { sessionId: session.id, mode: session.mode, question: view(question, state.spine?.question_text), greeting: PHRASES.welcomeBack, progress: progress(state), resumed: true };
@@ -1306,6 +1439,13 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #446: что прозвучало — исторические темы (окна «память семьи»), армия, дети, год рождения из R1
       const nameAnswer = Boolean(sp?.spine.asking && answeringFollowup);
       if (sp) absorbAnswer(sp.spine, text, question);
+      // #492: ответ на вопрос о годе по пробелу — год в слот пункта (и год рождения, если спрашивали о нём)
+      if (sp?.spine.gap?.key.endsWith(":year") && answeringFollowup) {
+        const itemId = sp.spine.gap.key.split(":")[0]!;
+        const y = yearFromAnswer(itemId, text);
+        if (y && !sp.spine.slots?.[y.slot]?.sure) sp.spine.slots = { ...(sp.spine.slots ?? {}), [y.slot]: { value: String(y.year), sure: true } };
+        if (y && itemId === "R1" && sp.spine.birth_year == null) sp.spine.birth_year = y.year;
+      }
 
       // Трудная тема: тёплая пауза, предложение вернуться позже, никаких уточнений подряд.
       if (signal === "emotional") {
