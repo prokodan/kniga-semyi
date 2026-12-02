@@ -40,6 +40,15 @@ describe("mergeParts — части матрицы как один послед�
     expect(steps.edit?.calls).toBe(6);
   });
 
+  it("#494: цена перевода главы — суммой; нет ни у кого — нет и в итоге", () => {
+    const withLang = (persona: string, chapters: number): Part => ({ ...part(persona, "x"), langCost: { translate: cost("gemini-3.5-flash-lite", 2, 0.01), back: cost("gpt-5.4-mini", 1, 0.02), chapters } });
+    const { langCost } = mergeParts([withLang("kim", 2), withLang("pak", 3)], ["kim", "pak"]);
+    expect(langCost?.chapters).toBe(5);
+    expect(langCost?.translate.calls).toBe(4);
+    expect(langCost?.back.usd).toBeCloseTo(0.04);
+    expect(mergeParts([part("kim", "x")], ["kim"]).langCost).toBeUndefined();
+  });
+
   it("оценщик без живых вызовов — null, как у последовательного прогона", () => {
     const { costs } = mergeParts([part("kim", "x", { judge: null })], ["kim"]);
     expect(costs[0]!.judge).toBeNull();

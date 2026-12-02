@@ -11,7 +11,8 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import type { AsmSummary } from "@/eval/assembler";
 import { renderAssemblerReport } from "@/eval/assembler";
-import { gates, parseAfterBaseline, parseBaseline, renderCompareReport, type AsmRunCompared, type ChapterCost, type StepCost } from "@/eval/assembler-after";
+import { gates, kkGates, parseAfterBaseline, parseBaseline, renderCompareReport, type AsmRunCompared, type ChapterCost, type StepCost } from "@/eval/assembler-after";
+import { langGates } from "@/eval/assembler-translate";
 import type { StepStat } from "@/eval/quality";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 
@@ -20,7 +21,11 @@ export interface Part extends AsmSummary {
   steps?: Record<string, StepStat>;
   judgeSteps?: Record<string, StepStat>;
   costs?: ChapterCost[];
+  /** #494: цена перевода главы и обратного перевода */
+  langCost?: LangCost;
 }
+
+type LangCost = { translate: StepCost; back: StepCost; chapters: number };
 
 const union = (lists: (string[] | undefined)[]) => [...new Set(lists.flatMap((l) => l ?? []))];
 
@@ -50,7 +55,10 @@ function sumSteps(xs: (Record<string, StepStat> | undefined)[]): Record<string, 
 }
 
 /** Части по личностям → одна сводка, как у последовательного прогона. Порядок — как в `order`. */
-export function mergeParts(parts: Part[], order: string[]): { summary: AsmSummary & { runs: AsmRunCompared[] }; costs: ChapterCost[]; steps: Record<string, StepStat>; judgeSteps: Record<string, StepStat> } {
+export function mergeParts(
+  parts: Part[],
+  order: string[],
+): { summary: AsmSummary & { runs: AsmRunCompared[] }; costs: ChapterCost[]; langCost?: LangCost; steps: Record<string, StepStat>; judgeSteps: Record<string, StepStat> } {
   const rank = (p: Part) => {
     const i = order.indexOf(p.runs[0]?.persona ?? "");
     return i < 0 ? order.length : i;
@@ -72,9 +80,14 @@ export function mergeParts(parts: Part[], order: string[]): { summary: AsmSummar
     return { label, chapters: xs.reduce((n, c) => n + c.chapters, 0), assemble: sumCost(xs.map((c) => c.assemble)), judge: judge && judge.calls ? judge : null };
   });
   const startedAt = sorted.map((p) => p.startedAt).sort()[0]!;
+  const lang = sorted.flatMap((p) => (p.langCost ? [p.langCost] : []));
+  const langCost: LangCost | undefined = lang.length
+    ? { translate: sumCost(lang.map((l) => l.translate)), back: sumCost(lang.map((l) => l.back)), chapters: lang.reduce((n, l) => n + l.chapters, 0) }
+    : undefined;
   return {
     summary: { startedAt, mode: first.mode, label: first.label, commit: first.commit, models, runs: sorted.flatMap((p) => p.runs) as AsmRunCompared[] },
     costs,
+    ...(langCost ? { langCost } : {}),
     steps: sumSteps(sorted.map((p) => p.steps)),
     judgeSteps: sumSteps(sorted.map((p) => p.judgeSteps)),
   };
@@ -110,7 +123,7 @@ function main() {
     console.error("нет ни одной части");
     process.exit(1);
   }
-  const { summary, costs, steps, judgeSteps } = mergeParts(parts, order);
+  const { summary, costs, langCost, steps, judgeSteps } = mergeParts(parts, order);
   const baseline = values.compare ? parseBaseline(readFileSync(values.compare, "utf8")) : undefined;
   const afterBaseline = values["compare-after"] ? parseAfterBaseline(readFileSync(values["compare-after"], "utf8")) : undefined;
   const print = values.print
@@ -120,9 +133,14 @@ function main() {
     .map(([persona, block]) => ({ persona: persona!, block: block as LifeBlock }));
   const warn = missing.length ? `> 🔴 **Нет личностей: ${missing.join(", ")}** — их задачи матрицы упали или отменены; числа и ворота ниже — без них.\n\n` : "";
   for (const f of [values.out, values.json]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(values.out, warn + render(summary, values.after, { baseline, afterBaseline, costs, print }), "utf8");
-  if (values.after) for (const g of gates(summary.runs)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
-  writeFileSync(values.json, JSON.stringify({ ...summary, steps, judgeSteps, costs, ...(missing.length ? { missing } : {}) }, null, 2), "utf8");
+  writeFileSync(values.out, warn + render(summary, values.after, { baseline, afterBaseline, costs, print, ...(langCost ? { langCost } : {}) }), "utf8");
+  if (values.after) {
+    for (const g of gates(summary.runs)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
+    for (const g of kkGates(summary.runs)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
+    for (const g of langGates((summary.runs as AsmRunCompared[]).map((r) => ({ persona: r.persona, name: r.name, ...(r.after?.translate ? { translate: r.after.translate } : {}) }))))
+      console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
+  }
+  writeFileSync(values.json, JSON.stringify({ ...summary, steps, judgeSteps, costs, ...(langCost ? { langCost } : {}), ...(missing.length ? { missing } : {}) }, null, 2), "utf8");
   console.log(`личностей ${got.size}${missing.length ? `, нет: ${missing.join(", ")}` : ""} → ${values.out}`);
   if (missing.length) process.exit(1);
 }
