@@ -78,13 +78,15 @@ test("интервью «дедушки» от /start до «Слов внука
     const koLine = page.locator('h1 + p[lang="ko"]');
     // #553: вопрос звучит формулировкой («…с вашей женой?») — под ним сначала «≈» и вопрос банка, потом перевод самой
     // формулировки (заглушка перевода помечает его «모의 번역»). Ждём замену и снимаем экран RU + KR.
-    if (!followup && (await koLine.count()) && (await koLine.getAttribute("data-gist"))) {
-      const exact = page.locator('h1 + p[lang="ko"]:not([data-gist])');
-      await expect(exact, `#${n}: перевод формулировки «${text}» не пришёл`).toBeVisible({ timeout: 20_000 });
-      await expect(exact).toContainText("모의 번역");
-      await expect(exact).not.toContainText("≈");
-      lines += 1;
-      if (lines === 1) await shot(page, "05-question-line-kr");
+    // Заглушка отвечает за миллисекунды: строка может быть уже заменена — вопрос-формулировку узнаём и по «≈», и по пометке.
+    const exact = page.locator('h1 + p[lang="ko"]:not([data-gist])', { hasText: "모의 번역" });
+    if (!followup && (await koLine.count())) {
+      if (await koLine.getAttribute("data-gist")) await expect(exact, `#${n}: перевод формулировки «${text}» не пришёл`).toBeVisible({ timeout: 20_000 });
+      if (await exact.count()) {
+        await expect(exact).not.toContainText("≈");
+        lines += 1;
+        if (lines === 1) await shot(page, "05-question-line-kr");
+      }
     }
     const ko = (await koLine.count()) ? ((await koLine.textContent()) ?? "").trim() : null;
     turns.push({ n, block, kind: followup ? "followup" : "question", text, ko, ms: Date.now() - t0 });
