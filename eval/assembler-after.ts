@@ -486,8 +486,23 @@ export interface Gate {
   detail: string;
 }
 
-/** Шум оценщика «Связности» на одном и том же тексте (eval #447): прирост меньше — читатель вряд ли заметит. */
+/**
+ * Шум оценщика «Связности» на одном и том же тексте (eval #447): прирост меньше — читатель вряд ли заметит. Запасное
+ * значение — когда прогон шум не мерил. #527: прогон с --judge-noise считает шум разности средних по своим главам
+ * (gateNoise) и ворота берут его.
+ */
 export const COHERENCE_NOISE = 0.25;
+
+/**
+ * #527: шум разности средних «без флага → с флагом» по n главам при σ оценки одной главы: 2σ·√2 / √n (две независимые
+ * средние, ≈ 95 %). Замер 02.12 (gpt-5.4-mini, 6 глав × 3): σ 0,24 → для 38 глав ≈ ±0,11, для 16 — ±0,17.
+ */
+export function gateNoise(sd: number, chapters: number): number {
+  return chapters > 0 && sd > 0 ? (2 * sd * Math.SQRT2) / Math.sqrt(chapters) : COHERENCE_NOISE;
+}
+
+/** Глав с оценкой связности «с флагом» — для шума ворот. */
+export const judgedChapters = (runs: readonly AsmRunCompared[]) => runs.reduce((n, r) => n + (r.after?.chapters.filter((c) => c.coherence).length ?? 0), 0);
 
 /** Доля отклонённых глав (числом, #498): отклонённую главу читатель видит историями-карточками. */
 export function rejectedShare(runs: { after?: AfterRun }[], pick: (r: { after?: AfterRun }) => AfterRun | undefined = (r) => r.after): { rejected: number; total: number; share: number; reasons: Map<string, number>; unrated: number } {
@@ -523,7 +538,7 @@ export function gates(runs: AsmRunCompared[]): Gate[] {
  * (в пределах шума ±0,25); «Голос» с флагом ≥ порога; «потеряно при сборке» = 0; «Перечень имён» не хуже, чем без флага.
  * Ворота включения флага семьям (gates, §4) остаются своей строкой — они строже («выше, чем без»).
  */
-export function levelGates(runs: AsmRunCompared[]): Gate[] {
+export function levelGates(runs: AsmRunCompared[], noise = COHERENCE_NOISE): Gate[] {
   const both = runs.filter((r) => r.after && r.coherence !== null && r.after.coherence !== null);
   const cb = mean(both.map((r) => r.coherence!));
   const ca = mean(both.map((r) => r.after!.coherence!));
@@ -537,7 +552,7 @@ export function levelGates(runs: AsmRunCompared[]): Gate[] {
   const share = (x: { f: number; p: number }) => (x.p ? x.f / x.p : 0);
   const lost = withAfter.flatMap((r) => r.after!.lostInAssembly.map((f) => `${r.persona}: ${f}`));
   return [
-    { name: `«Связность» с флагом не хуже, чем без (тот же оценщик, шум ±${COHERENCE_NOISE})`, ok: both.length > 0 && ca >= cb - COHERENCE_NOISE, detail: `${cb.toFixed(2)} → ${ca.toFixed(2)} (${ca - cb >= 0 ? "+" : "−"}${Math.abs(ca - cb).toFixed(2)})` },
+    { name: `«Связность» с флагом не хуже, чем без (тот же оценщик, шум ±${noise.toFixed(2)}${noise === COHERENCE_NOISE ? "" : " — замер #527"})`, ok: both.length > 0 && ca >= cb - noise, detail: `${cb.toFixed(2)} → ${ca.toFixed(2)} (${ca - cb >= 0 ? "+" : "−"}${Math.abs(ca - cb).toFixed(2)})` },
     { name: `«Голос» с флагом ≥ ${Math.round(VOICE_MIN * 100)} %`, ok: voice !== null && voice >= VOICE_MIN, detail: voice === null ? "—" : `${Math.round(voice * 100)} % (${vv} из ${vs} предложений)` },
     { name: "«Потеряно при сборке» = 0", ok: lost.length === 0, detail: lost.length ? lost.slice(0, 6).join("; ") : "0" },
     { name: "«Перечень имён» не хуже, чем без флага", ok: share(na) <= share(nb), detail: `${nb.f} из ${nb.p} → ${na.f} из ${na.p} абзацев` },
@@ -548,11 +563,11 @@ const f2 = (n: number | null | undefined) => (n === null || n === undefined ? "�
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${Math.round(n * 100)} %`);
 
 /** Волна 3a: ворота уровня книги и что получилось у каждой личности (связки, противоречия, вставки). */
-function renderLevelBlock(runs: AsmRunCompared[]): string[] {
+function renderLevelBlock(runs: AsmRunCompared[], noise?: number): string[] {
   const withLevel = runs.filter((r) => r.after?.level);
   if (!withLevel.length) return [];
   const L: string[] = ["## Уровень книги — волна 3a (§3.7–3.8)", ""];
-  for (const x of levelGates(runs)) L.push(`- ${x.ok ? "🟢" : "🔴"} ${x.name}: ${x.detail}`);
+  for (const x of levelGates(runs, noise)) L.push(`- ${x.ok ? "🟢" : "🔴"} ${x.name}: ${x.detail}`);
   const links = withLevel.flatMap((r) => r.after!.level!.links);
   const made = links.filter((l) => l.link);
   L.push(`- Связки между главами: готово ${made.length} из ${links.length} (не прошла проверки кодом — глава без связки, это не отказ главы)`);
@@ -588,6 +603,8 @@ export interface CompareReportOptions {
   /** #498: цена главы по моделям сборки */
   costs?: ChapterCost[];
   print?: { persona: string; block: LifeBlock }[];
+  /** #527: шум ворот «не хуже» из замера этого прогона (gateNoise); нет — COHERENCE_NOISE */
+  noise?: number;
 }
 
 /** #498: сравнение моделей сборки, доля отклонённых, цена главы, кейсы #483 — блоки между воротами и таблицей «до / после». */
@@ -729,7 +746,7 @@ export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRun
   const rs = rejectedShare(s.runs);
   if (rs.total) L.push(`- Доля отклонённых глав (числом): ${rs.rejected} из ${rs.total} — ${pct(rs.share)}${rs.unrated ? ` · не оценено оценщиком (не отказ): ${rs.unrated}` : ""}`);
   L.push("");
-  L.push(...renderLevelBlock(s.runs));
+  L.push(...renderLevelBlock(s.runs, o.noise));
   L.push(...renderModelsBlock(s, o));
   L.push(`## До / после по личностям${mainLabel ? ` — сборка: ${mainLabel}` : ""}`, "");
   L.push("| Личность | Связность: база #453 → без флага → с флагом | Перечень имён: база → без → с | Голос: база → без → с | Длина с флагом | Факты ✅ ⚠️ ❌: без → с | Потеряно при сборке | Глав собрано / отклонено | ИИ |");

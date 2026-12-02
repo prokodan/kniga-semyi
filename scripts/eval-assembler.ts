@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { renderAssemblerReport, runAssembler, type AsmRun } from "@/eval/assembler";
-import { gates, parseAfterBaseline, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared, type AssembleVariant, type ChapterCost, type StepCost } from "@/eval/assembler-after";
+import { gateNoise, gates, judgedChapters, parseAfterBaseline, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared, type AssembleVariant, type ChapterCost, type StepCost } from "@/eval/assembler-after";
 import { measureJudgeNoise, noiseStats, pickNoiseSamples, renderNoise, type NoiseSample } from "@/eval/judge-noise";
 import { DEFAULT_MAX_CALLS } from "@/eval/sim/budget";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
@@ -198,12 +198,15 @@ async function main() {
   }
   // #527: шум оценщика — те же главы, тот же вход, мимо кэша (до расчёта цены: вызовы входят в расход оценщика)
   let noiseMd = "";
+  let noise: number | undefined;
   if (noiseCount && real) {
     const picked = pickNoiseSamples(noiseSamples, noiseCount);
     const rows = await measureJudgeNoise(judgeInst.ai, picked, 3);
     const total = runs.reduce((n, r) => n + ((r as AsmRunCompared).after?.chapters.length ?? 0), 0);
     noiseMd = renderNoise(rows, { judge: judgeModel ?? "маршрут judge", totalChapters: total });
     const st = noiseStats(rows);
+    // ворота «не хуже, чем без флага» — по шуму этого замера (#527), а не по запасному ±0,25
+    if (st.chapters >= 3) noise = gateNoise(st.sd, judgedChapters(runs as AsmRunCompared[]));
     console.log(`Шум оценщика: глав ${st.chapters}, размах в среднем ${st.meanRange.toFixed(2)}, наибольший ${st.maxRange.toFixed(2)}, σ ${st.sd.toFixed(2)}, через порог — ${st.flips}`);
   }
   const models = { edit: inst.models("edit"), judge: judgeInst.models("judge"), ...(variants.length ? { assemble: variants.map((v) => ({ label: v.label, models: v.inst.models("assemble") })) } : {}) };
@@ -221,7 +224,7 @@ async function main() {
   const out = values.out ?? path.join(REPORTS_DIR, `assembler-${startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";
   for (const f of [out, json]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(out, (after ? renderCompareReport(summary, { baseline, afterBaseline, costs, print }) : renderAssemblerReport(summary)) + (noiseMd ? `\n${noiseMd}` : ""), "utf8");
+  writeFileSync(out, (after ? renderCompareReport(summary, { baseline, afterBaseline, costs, print, noise }) : renderAssemblerReport(summary)) + (noiseMd ? `\n${noiseMd}` : ""), "utf8");
   if (after) for (const g of gates(runs)) console.log(`${g.ok ? "🟢" : "🔴"} ${g.name}: ${g.detail}`);
   writeFileSync(json, JSON.stringify({ ...summary, steps: inst.steps(), judgeSteps: judgeInst.steps(), costs }, null, 2), "utf8");
   console.log(`→ ${out}`);

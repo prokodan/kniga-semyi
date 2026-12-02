@@ -45,3 +45,13 @@ describe("#527: шум оценщика связности", () => {
     expect(renderNoise([])).toContain("Не измерен");
   });
 });
+
+describe("#527: ворота «не хуже» по замеру шума", () => {
+  it("шум разности средних: 2σ·√2/√n; замер 02.12 (σ 0,24) — ±0,11 на 38 главах; нет замера — запасные ±0,25", async () => {
+    const { COHERENCE_NOISE, gateNoise } = await import("./assembler-after");
+    expect(gateNoise(0.24, 38)).toBeCloseTo(0.11, 2);
+    expect(gateNoise(0.24, 16)).toBeCloseTo(0.17, 2);
+    expect(gateNoise(0, 38)).toBe(COHERENCE_NOISE);
+    expect(gateNoise(0.24, 0)).toBe(COHERENCE_NOISE);
+  });
+});
