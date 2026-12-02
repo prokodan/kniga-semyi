@@ -1,6 +1,6 @@
 // #223: флаги функций — окружение (Production / Preview / локально), FLAGS_ON, выкатка по семьям (labs).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanLabs, envFlags, flagsOnEnv, isOn, toggleLab, valuesFor } from "./core";
+import { cleanLabs, envFlags, FLAGS_NONE, flagsOnEnv, isOn, toggleLab, valuesFor } from "./core";
 import { FLAG_NAMES, FLAGS, isFlagName } from "./registry";
 import { isFlagOn } from "./shared";
 
@@ -37,6 +37,21 @@ describe("окружение", () => {
 
   it("локально / в тестах без переменной — включены все", () => {
     expect(flagsOnEnv(envFlags("development", undefined))).toEqual(FLAG_NAMES);
+  });
+
+  it("#518: FLAGS_ON=none — ничего, в любом окружении (e2e «как в проде»); labs семьи работают", () => {
+    for (const env of ["development", "preview", "production"] as const) {
+      const e = envFlags(env, " none ");
+      expect(e).toMatchObject({ all: false, source: "FLAGS_ON" });
+      expect(e.names.size).toBe(0);
+      expect(flagsOnEnv(e)).toEqual([]);
+    }
+    const e = envFlags("development", FLAGS_NONE);
+    expect(isOn("demo_flag", e, { labs: ["demo_flag"] })).toBe(true);
+    expect(isOn("demo_flag", e, { labs: [] })).toBe(false);
+    expect(flagsOnEnv(envFlags("development", "none,*"))).toEqual(FLAG_NAMES);
+    expect(flagsOnEnv(envFlags("development", "none,demo_flag"))).toEqual(["demo_flag"]);
+    expect(isFlagName(FLAGS_NONE)).toBe(false); // имя занято: флаг «none» в реестре сломал бы выключатель
   });
 
   it("FLAGS_ON — список имён; чужие имена не включают ничего", () => {

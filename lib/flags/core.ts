@@ -16,11 +16,16 @@ export interface EnvFlags {
   source: "FLAGS_ON" | "default";
 }
 
+/** #518: `FLAGS_ON=none` — окружением не включено ничего (и не имя флага: в реестр такое имя не заводить). */
+export const FLAGS_NONE = "none";
+
 /**
  * Окружение → включённые флаги.
  * - `FLAGS_ON` задан: список через запятую, `*` = все (в любом окружении, в том числе в Production).
  * - `FLAGS_ON` не задан: Production — ничего; Preview и локально / в тестах / в CI — все.
  *   Preview всё равно ставим явно `FLAGS_ON=*` в Vercel — так видно, что включено.
+ * - `FLAGS_ON=none` (#518): ничего — как Production, но вне Production (второй прогон e2e «как в проде»,
+ *   локально `FLAGS_ON=none npm run dev`). Выкатка по семьям (`labs`) работает как обычно. `none,*` = `*`.
  */
 export function envFlags(vercelEnv: VercelEnv, flagsOn: string | undefined): EnvFlags {
   const raw = flagsOn?.trim();
@@ -31,7 +36,7 @@ export function envFlags(vercelEnv: VercelEnv, flagsOn: string | undefined): Env
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  return { all: parts.includes("*"), names: new Set(parts.filter((p) => p !== "*")), source: "FLAGS_ON" };
+  return { all: parts.includes("*"), names: new Set(parts.filter((p) => p !== "*" && p !== FLAGS_NONE)), source: "FLAGS_ON" };
 }
 
 /** Включён ли флаг: всем (`everyone`) → окружение (`FLAGS_ON` / по умолчанию) → семья (`labs`). */
