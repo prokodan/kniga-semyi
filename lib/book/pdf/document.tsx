@@ -1,6 +1,6 @@
 // Документ книги (I5) на @react-pdf/renderer: обложка → оглавление → главы RU + KR с цитатой и QR
 // на голос → «Слова внукам» → последняя страница. Формат A5, колонтитул с названием, номера страниц.
-import { createContext, useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang, SectionBody, SectionChapter } from "./model";
@@ -39,7 +39,8 @@ export interface BookDocumentProps {
 export type BookSize = "A5" | "A4";
 /** Высота листа, pt: номер страницы стоит на 43 pt выше нижнего края (на A5 — top 552, как было). */
 const SHEET_H: Record<BookSize, number> = { A5: 595.28, A4: 841.89 };
-const SizeCtx = createContext<BookSize>("A5");
+/** Формат листа идёт пропсом `size` от BookDocument до каждой страницы (контекст React здесь недоступен: файл грузится и в серверных компонентах). */
+type Sized = { size?: BookSize };
 
 const s = StyleSheet.create({
   page: {
@@ -178,8 +179,7 @@ function RunningHead({ title, ko }: { title: string; ko: boolean }) {
   );
 }
 
-function Folio({ collect }: { collect?: BookDocumentProps["collect"] }) {
-  const size = useContext(SizeCtx);
+function Folio({ collect, size = "A5" }: { collect?: BookDocumentProps["collect"] } & Sized) {
   return (
     <Text
       style={size === "A5" ? s.footer : { ...s.footer, top: s.footer.top + SHEET_H[size] - SHEET_H.A5 }}
@@ -192,10 +192,9 @@ function Folio({ collect }: { collect?: BookDocumentProps["collect"] }) {
   );
 }
 
-function Cover({ book }: { book: BookModel }) {
+function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
   const st = book.storyteller;
   const meta = [book.years, st.birth_place].filter(Boolean).join(" · ");
-  const size = useContext(SizeCtx);
   return (
     <Page size={size} style={{ backgroundColor: COLOR.paperDeep, color: COLOR.ink, fontFamily: FAMILY_RU, padding: 44 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -564,20 +563,20 @@ function BookPage({
   title,
   collect,
   ko = true,
+  size = "A5",
   children,
-}: {
+}: Sized & {
   title: string;
   collect?: BookDocumentProps["collect"];
   /** #231: в книге есть корейский (по умолчанию — как было) */
   ko?: boolean;
   children: React.ReactNode;
 }) {
-  const size = useContext(SizeCtx);
   return (
     <Page size={size} style={s.page} wrap>
       <RunningHead title={title} ko={ko} />
       {children}
-      <Folio collect={collect} />
+      <Folio collect={collect} size={size} />
     </Page>
   );
 }
@@ -590,7 +589,8 @@ function Chapter({
   second,
   collect,
   recipes,
-}: {
+  size,
+}: Sized & {
   ch: BookChapter;
   legacy: boolean;
   title: string;
@@ -610,7 +610,7 @@ function Chapter({
   const at = new Map<number, RecipeCard[]>();
   for (const r of cards) at.set(recipeAnchor(paraRu, r), [...(at.get(recipeAnchor(paraRu, r)) ?? []), r]);
   return (
-    <BookPage title={title} collect={collect} ko={ko}>
+    <BookPage size={size} title={title} collect={collect} ko={ko}>
       <PageMark id={ch.id} collect={collect} />
       <View>
         <Text style={s.kicker}>
@@ -694,7 +694,13 @@ function RecipeBox({ recipe, lang }: { recipe: Pick<RecipeCard, "dish" | "cook" 
   const body = { fontFamily: font, fontSize: ko ? 9.5 : 10.5, lineHeight: ko ? 1.6 : 1.4 };
   return (
     <View wrap={false} style={{ backgroundColor: COLOR.paperDeep, borderLeftWidth: 2, borderLeftColor: COLOR.gold, paddingVertical: 9, paddingHorizontal: 11, marginTop: 3, marginBottom: 11 }}>
-      <Text style={{ ...s.kicker, fontFamily: font, textTransform: ko ? "none" : "uppercase" }}>{RECIPE_TITLE[lang]}</Text>
+      {/* вразрядку прописными — только по-русски: в казахском заголовке react-pdf терял букву рядом с прописной «І»
+          («БІЗДІҢ» → «ІЗДІҢ»), поэтому казахский и корейский — обычным набором */}
+      {lang === "ru" ? (
+        <Text style={s.kicker}>{RECIPE_TITLE.ru}</Text>
+      ) : (
+        <Text style={{ fontFamily: font, fontSize: ko ? 8.5 : 9, letterSpacing: 0.4, color: COLOR.seal, lineHeight: 1.4 }}>{RECIPE_TITLE[lang]}</Text>
+      )}
       {recipe.dish ? <Text style={{ fontFamily: font, fontSize: ko ? 12 : 13.5, fontWeight: 700, lineHeight: 1.3, marginTop: 3 }}>{recipe.dish}</Text> : null}
       {recipe.cook ? (
         <Text style={{ ...small, marginTop: 2 }}>
@@ -806,7 +812,8 @@ function SectionChapterPage({
   second,
   collect,
   recipes,
-}: {
+  size,
+}: Sized & {
   sec: SectionChapter;
   title: string;
   gender: NarratorGender;
@@ -821,7 +828,7 @@ function SectionChapterPage({
   const cards = recipes ?? [];
   const at = recipePieces(sec.ru.pieces, cards);
   return (
-    <BookPage title={title} collect={collect} ko={ko}>
+    <BookPage size={size} title={title} collect={collect} ko={ko}>
       <PageMark id={sec.key} collect={collect} />
       <View>
         <Text style={s.kicker}>
@@ -908,13 +915,13 @@ function LegacyDivider({ book }: { book: BookModel }) {
  * «Наказ внукам» — в конце книги: 1–5 фраз рассказчика из «Слов внукам», дословно (lib/book/level/behest.ts), и QR на
  * голос этих же историй.
  */
-function BehestPage({ book, collect }: { book: BookModel; collect?: BookDocumentProps["collect"] }) {
+function BehestPage({ book, collect, size }: { book: BookModel; collect?: BookDocumentProps["collect"] } & Sized) {
   const behest = book.inserts.behest;
   if (!behest) return null;
   const ko = book.second === "ko";
   const big = behest.phrases.length <= 3;
   return (
-    <BookPage title={book.title} collect={collect} ko={ko}>
+    <BookPage size={size} title={book.title} collect={collect} ko={ko}>
       <PageMark id={INSERT_KEY.behest} collect={collect} />
       <View>
         <Text style={s.kicker}>{book.storyteller.name}</Text>
@@ -950,13 +957,13 @@ function BehestPage({ book, collect }: { book: BookModel; collect?: BookDocument
  * культурного пакета (lib/book/level/words.ts). Заголовок — на каждом языке книги; корейский эквивалент слова — если
  * в книге есть корейский и он есть в глоссарии.
  */
-function WordsPage({ book, collect }: { book: BookModel; collect?: BookDocumentProps["collect"] }) {
+function WordsPage({ book, collect, size }: { book: BookModel; collect?: BookDocumentProps["collect"] } & Sized) {
   const words = book.inserts.words;
   if (!words.length) return null;
   const ko = book.second === "ko";
   const langs = bookLangs(book);
   return (
-    <BookPage title={book.title} collect={collect} ko={ko}>
+    <BookPage size={size} title={book.title} collect={collect} ko={ko}>
       <PageMark id={INSERT_KEY.words} collect={collect} />
       <View>
         <Text style={s.h1}>{WORDS_TITLE.ru}</Text>
@@ -1012,11 +1019,11 @@ function ExtraDivider({ part }: { part: ExtraPart }) {
 }
 
 /** #340: глава в части на докупленном языке — заголовок, цитата, текст (без QR: он в основной главе). */
-function ExtraChapterPage({ ch, lang, title, ko, collect }: { ch: ExtraChapter; lang: SecondLang; title: string; ko: boolean; collect?: BookDocumentProps["collect"] }) {
+function ExtraChapterPage({ ch, lang, title, ko, collect, size }: { ch: ExtraChapter; lang: SecondLang; title: string; ko: boolean; collect?: BookDocumentProps["collect"] } & Sized) {
   const font = secondFont(lang);
   const isKo = lang === "ko";
   return (
-    <BookPage title={title} collect={collect} ko={ko}>
+    <BookPage size={size} title={title} collect={collect} ko={ko}>
       <PageMark id={extraKey(lang, ch.id)} collect={collect} />
       <View>
         <Text style={{ ...s.kicker, fontFamily: font }}>
@@ -1092,22 +1099,21 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
   const ofStory = (id: string) => (recipes.length ? recipes.filter((r) => r.storyId === id) : undefined);
   const ofSection = (sec: SectionChapter) => (recipes.length ? recipes.filter((r) => sec.storyIds.includes(r.storyId)) : undefined);
   return (
-    <SizeCtx.Provider value={size}>
     <Document title={book.title} author={book.storyteller.name} subject={ko ? "Книга семьи · 우리 이야기" : "Книга семьи"} creator="Книга семьи" producer="Книга семьи" language="ru">
-      <Cover book={book} />
-      <BookPage title={book.title} collect={collect} ko={ko}>
+      <Cover book={book} size={size} />
+      <BookPage size={size} title={book.title} collect={collect} ko={ko}>
         <Toc book={book} pages={pages} />
       </BookPage>
       {/* #415: «Наша семья» (одна страница) → «Ветвь <имя>» → «лесенка» в конце последней страницы древа (не влезла —
           следующей страницей) */}
       {book.tree && (
-        <BookPage title={book.title} collect={collect} ko={ko}>
+        <BookPage size={size} title={book.title} collect={collect} ko={ko}>
           <TreeCorePage tree={book.tree} second={second} pages={pages} />
           {book.tree.ladder && !book.tree.branches.length && <TreeLadder ladder={book.tree.ladder} second={second} />}
         </BookPage>
       )}
       {book.tree?.branches.map((br, i, all) => (
-        <BookPage key={br.key} title={book.title} collect={collect} ko={ko}>
+        <BookPage size={size} key={br.key} title={book.title} collect={collect} ko={ko}>
           <TreeBranchPage branch={br} second={second} collect={collect} />
           {i === all.length - 1 && book.tree!.ladder && <TreeLadder ladder={book.tree!.ladder} second={second} />}
         </BookPage>
@@ -1115,35 +1121,34 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
       {/* #464: глава-раздел сборщика — одной главой; истории без готовой главы — как раньше */}
       {book.units.map((u) =>
         u.kind === "section" ? (
-          <SectionChapterPage key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
+          <SectionChapterPage size={size} key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
         ) : (
-          <Chapter key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(u.chapter.id)} />
+          <Chapter size={size} key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(u.chapter.id)} />
         ),
       )}
       {(book.legacy.chapters.length > 0 || book.legacy.section) && (
-        <BookPage title={book.title} collect={collect} ko={ko}>
+        <BookPage size={size} title={book.title} collect={collect} ko={ko}>
           <LegacyDivider book={book} />
         </BookPage>
       )}
-      {book.legacy.section && <SectionChapterPage sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(book.legacy.section)} />}
+      {book.legacy.section && <SectionChapterPage size={size} sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(book.legacy.section)} />}
       {book.legacy.chapters.map((ch) => (
-        <Chapter key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
+        <Chapter size={size} key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
       ))}
       {/* волна 3a: «Слова нашей семьи» — после глав; нет вставки — книга как раньше */}
-      <WordsPage book={book} collect={collect} />
+      <WordsPage size={size} book={book} collect={collect} />
       {/* #340: докупленные языки — отдельной частью перед последней страницей; нет — книга как раньше */}
       {book.extras.flatMap((part) => [
-        <BookPage key={`extra-${part.lang}`} title={book.title} collect={collect} ko={ko}>
+        <BookPage size={size} key={`extra-${part.lang}`} title={book.title} collect={collect} ko={ko}>
           <ExtraDivider part={part} />
         </BookPage>,
-        ...part.chapters.map((ch) => <ExtraChapterPage key={`${part.lang}-${ch.id}`} ch={ch} lang={part.lang} title={book.title} ko={ko} collect={collect} />),
+        ...part.chapters.map((ch) => <ExtraChapterPage size={size} key={`${part.lang}-${ch.id}`} ch={ch} lang={part.lang} title={book.title} ko={ko} collect={collect} />),
       ])}
       {/* волна 3a: «Наказ внукам» — в конце книги, последним словом рассказчика перед выходными данными */}
-      <BehestPage book={book} collect={collect} />
-      <BookPage title={book.title} collect={collect} ko={ko}>
+      <BehestPage size={size} book={book} collect={collect} />
+      <BookPage size={size} title={book.title} collect={collect} ko={ko}>
         <Colophon book={book} />
       </BookPage>
     </Document>
-    </SizeCtx.Provider>
   );
 }

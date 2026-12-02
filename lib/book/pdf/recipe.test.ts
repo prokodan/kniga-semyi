@@ -110,6 +110,9 @@ describe("PDF: «Рецепт семьи» (#452)", () => {
       expect(kk - kkText).toBeGreaterThanOrEqual(0);
       expect(kk - kkText).toBeLessThanOrEqual(1);
       expect(count(pages, "сарымсақ аршитынбыз")).toBe(2);
+      // заголовки карточек — все буквы на месте (казахский — обычным набором: с прописной «І» react-pdf терял букву)
+      expect(pages[kk]!.replace(/\s+/g, "")).toContain("Біздіңотбасыныңрецепті");
+      expect(pages[ru]!.replace(/\s+/g, "")).toContain("РЕЦЕПТНАШЕЙСЕМЬИ");
       savePages(`recipe-${size}-ru-kk`, book.pdf, [...new Set([told, ru, kkText, kk])]);
     }, 60_000);
   }
