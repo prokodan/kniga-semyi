@@ -34,8 +34,8 @@ interface Reply {
   mode?: string;
   more?: boolean;
   busy?: boolean;
-  backoff?: boolean;
-  batch?: { synthesized: number; failed: number; ms: number };
+  backoff_ms?: number;
+  batch?: { synthesized: number; failed: number; limited?: number; ms: number };
   job?: JobView;
 }
 
@@ -104,10 +104,12 @@ export async function drive(o: DriveOptions, d: DriveDeps): Promise<DriveResult>
     start = false;
     job = r.body.job;
     const b = r.body.batch;
-    d.log(`${line(job)}${b ? ` · пачка: +${b.synthesized} дубл., падений ${b.failed}, ${(b.ms / 1000).toFixed(0)} с` : ""}${r.body.busy ? " · идёт другая пачка" : ""}`);
+    d.log(
+      `${line(job)}${b ? ` · пачка: +${b.synthesized} дубл., падений ${b.failed}${b.limited ? `, лимит провайдера (429) — ждём минуту` : ""}, ${(b.ms / 1000).toFixed(0)} с` : ""}${r.body.busy ? " · идёт другая пачка" : ""}`,
+    );
     if (!r.body.more) break;
     if (r.body.busy) await d.sleep(10_000);
-    else if (r.body.backoff) await d.sleep(20_000); // лимит провайдера в минуту
+    else if (r.body.backoff_ms) await d.sleep(Math.min(90_000, r.body.backoff_ms)); // падения — 15 с, лимит в минуту — 60 с
   }
   if (job.status === "done") return { ok: true, reason: null, job, calls };
   return { ok: false, reason: job.message ?? `запуск закончился статусом «${job.status}»`, job, calls };

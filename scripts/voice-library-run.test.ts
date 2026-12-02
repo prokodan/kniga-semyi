@@ -56,17 +56,19 @@ describe("#578 voice-library: цикл генерации", () => {
   it("первый вызов — новый запуск (start=1), дальше — продолжение; после падений — пауза; конец — «готово»", async () => {
     const { d, calls, logs, sleeps } = deps([
       status({ status: "none" }),
-      status({ ready: 40, remaining: 78 }, { more: true, busy: false, backoff: false, batch: { synthesized: 15, failed: 0, ms: 41000 } }),
-      status({ ready: 60, remaining: 58 }, { more: true, busy: false, backoff: true, batch: { synthesized: 9, failed: 3, ms: 30000 } }),
-      status({ ready: 60, remaining: 58 }, { more: true, busy: true, backoff: false, batch: { synthesized: 0, failed: 0, ms: 0 } }),
-      status({ ready: 118, remaining: 0, status: "done", takesReady: 354 }, { more: false, busy: false, backoff: false, batch: { synthesized: 12, failed: 0, ms: 20000 } }),
+      status({ ready: 40, remaining: 78 }, { more: true, busy: false, backoff_ms: 0, batch: { synthesized: 15, failed: 0, limited: 0, ms: 41000 } }),
+      status({ ready: 60, remaining: 58 }, { more: true, busy: false, backoff_ms: 15_000, batch: { synthesized: 9, failed: 3, limited: 0, ms: 30000 } }),
+      status({ ready: 62, remaining: 56 }, { more: true, busy: false, backoff_ms: 60_000, batch: { synthesized: 4, failed: 0, limited: 1, ms: 9000 } }),
+      status({ ready: 62, remaining: 56 }, { more: true, busy: true, backoff_ms: 0, batch: { synthesized: 0, failed: 0, limited: 0, ms: 0 } }),
+      status({ ready: 118, remaining: 0, status: "done", takesReady: 354 }, { more: false, busy: false, backoff_ms: 0, batch: { synthesized: 12, failed: 0, limited: 0, ms: 20000 } }),
     ]);
     const r = await drive(O, d);
-    expect(r).toMatchObject({ ok: true, reason: null, calls: 4 });
+    expect(r).toMatchObject({ ok: true, reason: null, calls: 5 });
     expect(calls[0]).toMatchObject({ method: "GET", url: "https://staging.example/api/voice/library", auth: "Bearer s3cret" });
     expect(calls[1]).toMatchObject({ method: "POST", url: "https://staging.example/api/voice/library?by=workflow&start=1" });
     expect(calls.slice(2).every((c) => c.method === "POST" && c.url.endsWith("?by=workflow"))).toBe(true);
-    expect(sleeps).toEqual([20_000, 10_000]); // после падений и пока идёт чужая пачка
+    expect(sleeps).toEqual([15_000, 60_000, 10_000]); // после падений, после лимита провайдера в минуту, пока идёт чужая пачка
+    expect(logs.join("\n")).toContain("лимит провайдера (429) — ждём минуту");
     expect(logs.at(-1)).toContain("готово 118 из 118 фраз · упало 0 · осталось 0 · ≈ $0.0123");
     expect(logs.join("\n")).not.toContain("s3cret");
     expect(summary(O, r)).toContain("🟢 библиотека готова");

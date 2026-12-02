@@ -16,11 +16,13 @@ const ttsCalls = () => (getAiStore() as MemoryStore).usage.filter((u) => u.step 
 class FlakyStore extends MemoryVoiceStore {
   failing = new Set<string>();
   tries = new Map<string, number>();
+  /** Текст ошибки — как у роутера ИИ: обычный сбой или отказ по лимиту провайдера */
+  error = "хранилище не ответило";
   async upload(bucket: Bucket, path: string, bytes: Buffer, mime: string) {
     const hash = /([0-9a-f]{64})\.mp3$/.exec(path)?.[1];
     if (hash && this.failing.has(hash)) {
       this.tries.set(hash, (this.tries.get(hash) ?? 0) + 1);
-      throw new Error("хранилище не ответило");
+      throw new Error(this.error);
     }
     return super.upload(bucket, path, bytes, mime);
   }
@@ -101,10 +103,43 @@ describe("#578 серверная генерация библиотеки", () =
     const spec = await currentSpec(store);
     for (const t of [A, B, C]) for (const h of libraryTakeHashes(t.text, spec, 0)) store.failing.add(h);
     const r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
-    expect(r.backoff).toBe(true);
+    expect(r.backoffMs).toBe(15_000);
     expect(r.batch.failed).toBeGreaterThanOrEqual(3);
-    expect(r.batch.failed).toBeLessThanOrEqual(5); // три потока: начатые — доделали, новых не брали
+    expect(r.batch.failed).toBeLessThanOrEqual(4); // два потока: начатые — доделали, новых не брали
     expect(r.more).toBe(true);
+  });
+
+  it("лимит провайдера в минуту (429) — не падение дубля: попытки не тратятся, пачка сразу стоп, следующая — через минуту", async () => {
+    const spec = await currentSpec(store);
+    const all = [A, B, C].flatMap((t) => libraryTakeHashes(t.text, spec, 0));
+    for (const h of all) store.failing.add(h);
+    // текст ошибки — как на staging 02.12 (6 дублей так «упали» при генерации из вкладки)
+    store.error = "ИИ недоступен для шага tts: gemini/gemini-3.8-flash-tts: остывает после 429/таймаута; gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
+    let r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
+    expect(r.batch).toMatchObject({ synthesized: 0, failed: 0 });
+    expect(r.batch.limited).toBeGreaterThanOrEqual(1);
+    expect(r.batch.limited).toBeLessThanOrEqual(2); // по одному на поток — и стоп
+    expect(r.backoffMs).toBe(60_000);
+    expect(r.more).toBe(true);
+    expect(r.job.attempts).toEqual({}); // попытки дублей целы
+    expect(r.job.last_error).toContain("429");
+
+    // минута прошла, лимит отпустил — те же дубли синтезируются, ни один не считается упавшим
+    store.failing.clear();
+    for (let i = 0; i < 8 && r.more; i++) r = await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);
+    expect(r.job).toMatchObject({ status: "done", ready: 3, failed: 0, takesReady: 9, takesFailed: 0 });
+  });
+
+  it("лимит не отпускает пять пачек подряд — запуск останавливается с причиной, а не помечает всю библиотеку упавшей", async () => {
+    const spec = await currentSpec(store);
+    for (const t of [A, B, C]) for (const h of libraryTakeHashes(t.text, spec, 0)) store.failing.add(h);
+    store.error = "gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
+    let r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
+    let n = 1;
+    for (; n < 10 && r.more; n++) r = await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);
+    expect(n).toBe(5);
+    expect(r.job).toMatchObject({ status: "stalled", failed: 0, takesFailed: 0, remaining: 3 });
+    expect(r.job.message).toContain("429");
   });
 
   it("идёт пачка — вторая не начинается (кнопка и workflow одновременно)", async () => {

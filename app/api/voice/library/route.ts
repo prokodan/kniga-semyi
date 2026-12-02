@@ -9,8 +9,7 @@ export const maxDuration = 60;
 
 /** Пачек в одной цепочке: 118 фраз × 3 дубля ≈ 25 пачек; запас — на повторы и ожидание лимита провайдера */
 const MAX_CHAIN = 90;
-/** После пачки с падениями (лимит провайдера в минуту) цепочка ждёт перед следующей — но функция живёт 60 с */
-const BACKOFF_MS = 15_000;
+/** После пачки с падениями или лимитом провайдера цепочка ждёт перед следующей (backoffMs) — но функция живёт 60 с */
 const FUNCTION_MS = 57_000;
 
 function json(data: unknown, status = 200) {
@@ -32,7 +31,8 @@ function guard(req: Request): NextResponse | string {
 //   POST ?chain=1       — после пачки сама позвать следующую (кнопка «Запустить на сервере» в /admin/voice);
 //   GET                 — только состояние.
 // Ответ — цифры (готово / упало / осталось / $), без текстов фраз и без ключей. more = звать ещё; busy = идёт другая
-// пачка, подождать; backoff = были падения, подождать перед следующей. env — чья база: prod | staging.
+// пачка, подождать; backoff_ms = подождать столько перед следующей (падения — 15 с, лимит провайдера в минуту — 60 с).
+// env — чья база: prod | staging.
 export async function POST(req: Request) {
   const secret = guard(req);
   if (typeof secret !== "string") return secret;
@@ -46,12 +46,12 @@ export async function POST(req: Request) {
     });
     const j = r.job;
     console.log(
-      `[voice-library] пачка ${j.batches}: готово ${j.ready}/${j.total}, упало ${j.failed}, осталось ${j.remaining}; дублей +${r.batch.synthesized}, падений ${r.batch.failed}; ${j.status}${r.busy ? " (занято)" : ""}`,
+      `[voice-library] пачка ${j.batches}: готово ${j.ready}/${j.total}, упало ${j.failed}, осталось ${j.remaining}; дублей +${r.batch.synthesized}, падений ${r.batch.failed}, лимит ${r.batch.limited}; ${j.status}${r.busy ? " (занято)" : ""}`,
     );
     if (url.searchParams.get("chain") === "1" && r.more && !r.busy && depth < MAX_CHAIN) {
       try {
         after(async () => {
-          const wait = r.backoff ? Math.min(BACKOFF_MS, FUNCTION_MS - (Date.now() - started)) : 0;
+          const wait = Math.min(r.backoffMs, FUNCTION_MS - (Date.now() - started));
           if (wait > 0) await new Promise((res) => setTimeout(res, wait));
           await fireLibraryBatch(url.origin, secret, depth + 1);
         });
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
         // вне запроса Next — продолжит кнопка «Продолжить на сервере» или workflow
       }
     }
-    return json({ ok: true, env: usageEnv(), mode: getAiMode(), more: r.more, busy: r.busy, backoff: r.backoff, batch: r.batch, job: await jobView(j), ms: Date.now() - started });
+    return json({ ok: true, env: usageEnv(), mode: getAiMode(), more: r.more, busy: r.busy, backoff_ms: r.backoffMs, batch: r.batch, job: await jobView(j), ms: Date.now() - started });
   } catch (e) {
     console.error("[voice-library]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);

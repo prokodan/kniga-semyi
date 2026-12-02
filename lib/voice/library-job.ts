@@ -5,6 +5,9 @@ import "server-only";
 //  - Продолжает с места: пачка каждый раз смотрит в базу, каких дублей нет, — закрытая вкладка или упавшая функция
 //    ничего не теряют.
 //  - Упавший дубль повторяем не больше MAX_RETRIES раз; дальше он «упал» до нового запуска (кнопка / workflow).
+//  - Лимит провайдера в минуту (429) — не падение дубля, а «подождать»: пачка сразу перестаёт начинать новые дубли,
+//    следующая — через минуту; попытки дубля на это не тратятся (на staging 02.12 так упали 6 дублей из 89). Пять пачек
+//    подряд без единого нового дубля из-за лимита — запуск останавливается с понятной причиной.
 //  - Голос не меняется: синтез — только выбранной моделью (synth.ts → onlyModel, запасные модели маршрута исключены);
 //    сменили голос или стиль посреди запуска — запуск останавливается, а не смешивает голоса.
 import { priceOf } from "@/lib/ai/config";
@@ -37,8 +40,17 @@ export const BATCH_START_MS = 28_000;
 export const BATCH_HARD_MS = 52_000;
 /** Пока идёт пачка, вторую не начинаем (кнопка и workflow одновременно); пачка умерла — аренда истекает сама */
 export const BATCH_LEASE_MS = 58_000;
-/** Столько дублей синтезируем сразу: у моделей TTS строгие лимиты в минуту */
-export const PARALLEL = 3;
+/** Столько дублей синтезируем сразу: у моделей TTS строгие лимиты в минуту (по 3 сразу на staging ловили 429) */
+export const PARALLEL = 2;
+/** Столько пачек подряд только с отказами по лимиту (429) и без нового дубля — останавливаемся: лимит дня / ключ */
+export const MAX_LIMITED = 5;
+/** После отказа по лимиту в минуту следующую пачку звать не раньше чем через столько */
+export const LIMIT_BACKOFF_MS = 60_000;
+/** После обычного падения — через столько */
+export const FAIL_BACKOFF_MS = 15_000;
+
+/** Отказ по лимиту провайдера (роутер ИИ: «rate_limited: 429…», «остывает после 429») — ждать, а не считать падением. */
+export const isRateLimited = (error: string | null | undefined) => /rate[_ ]limited|\b429\b|quota|RESOURCE_EXHAUSTED/i.test(error ?? "");
 /** Столько падений за пачку — провайдеру плохо (лимит в минуту): новые дубли в этой пачке не начинаем */
 export const BATCH_MAX_FAILS = 3;
 /** Столько пачек подряд без единого нового дубля и без падений — останавливаемся (нечего ждать) */
@@ -76,6 +88,8 @@ export interface LibraryJob extends LibraryProgress {
   batch_started_at: string | null;
   batches: number;
   stalls: number;
+  /** Пачек подряд, где провайдер отказал по лимиту и ни один дубль не вышел */
+  limited?: number;
   /** Падения дублей в этом запуске: начало хэша → сколько раз упал */
   attempts: Record<string, number>;
   /** Дублей синтезировано этим запуском и секунд звука в них (для оценки цены) */
@@ -169,6 +183,7 @@ function freshJob(snap: Snapshot, by: JobBy, now: number): LibraryJob {
     batch_started_at: null,
     batches: 0,
     stalls: 0,
+    limited: 0,
     attempts: {},
     synthesized: 0,
     seconds: 0,
@@ -207,9 +222,9 @@ export interface BatchResult {
   more: boolean;
   /** Идёт другая пачка — подождать и спросить снова */
   busy: boolean;
-  /** В пачке были падения — перед следующей подождать (лимит провайдера в минуту) */
-  backoff: boolean;
-  batch: { synthesized: number; failed: number; ms: number };
+  /** Перед следующей пачкой подождать столько мс: были падения (15 с) или лимит провайдера в минуту (60 с); 0 — сразу */
+  backoffMs: number;
+  batch: { synthesized: number; failed: number; limited: number; ms: number };
 }
 
 export interface BatchOptions {
@@ -232,7 +247,7 @@ export interface BatchOptions {
 export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore = getVoiceStore()): Promise<BatchResult> {
   const clock = opts.now ?? Date.now;
   const t0 = clock();
-  const none = { synthesized: 0, failed: 0, ms: 0 };
+  const none = { synthesized: 0, failed: 0, limited: 0, ms: 0 };
   const snap = await snapshot(store, opts.only);
   const key = specKey(snap.spec);
   let job = await getLibraryJob(store);
@@ -246,15 +261,15 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
       job = { ...job, status: "stopped", batch_started_at: null, message: "Голос или стиль сменили — запустите генерацию заново.", updated_at: iso(t0) };
       await store.setSetting(JOB_KEY, job);
     }
-    return { job, more: false, busy: false, backoff: false, batch: none };
+    return { job, more: false, busy: false, backoffMs: 0, batch: none };
   } else if (job.status !== "running") {
     // закончен / остановлен, а «start» не просили — только обновить цифры (что-то могли досинтезировать руками)
     const p = progressOf(snap.items, snap.clips, job.attempts, snap.spec);
-    return { job: { ...job, ...p }, more: false, busy: false, backoff: false, batch: none };
+    return { job: { ...job, ...p }, more: false, busy: false, backoffMs: 0, batch: none };
   }
 
   if (job.batch_started_at && t0 - Date.parse(job.batch_started_at) < BATCH_LEASE_MS) {
-    return { job: { ...job, ...progressOf(snap.items, snap.clips, job.attempts, snap.spec) }, more: true, busy: true, backoff: false, batch: none };
+    return { job: { ...job, ...progressOf(snap.items, snap.clips, job.attempts, snap.spec) }, more: true, busy: true, backoffMs: 0, batch: none };
   }
   job = { ...job, status: "running", batch_started_at: iso(t0), updated_at: iso(t0), message: null };
   await store.setSetting(JOB_KEY, job);
@@ -297,12 +312,13 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
 
   let synthesized = 0;
   let failed = 0;
+  let limited = 0;
   let seconds = 0;
   let lastError: string | null = null;
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
-      while (next < jobs.length && failed < BATCH_MAX_FAILS && clock() < startUntil) {
+      while (next < jobs.length && failed < BATCH_MAX_FAILS && limited === 0 && clock() < startUntil) {
         const { req, hash } = jobs[next++]!;
         let clip: ClipRow | null = null;
         try {
@@ -317,9 +333,13 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
         }
         const row = (await store.getClips([hash])).get(hash);
         if (row?.status === "failed") {
+          lastError = row.error?.slice(-200) ?? lastError; // причина выбранной модели — в конце текста ошибки роутера
+          if (isRateLimited(row.error)) {
+            limited++; // лимит в минуту: дубль не пробовали по-настоящему — попытку не тратим, новых не начинаем
+            continue;
+          }
           failed++;
           attempts[short(hash)] = (attempts[short(hash)] ?? 0) + 1;
-          lastError = row.error?.slice(0, 200) ?? lastError;
         }
         // pending — синтез не уложился в срок пачки: не падение, дубль подберёт следующая пачка
       }
@@ -328,7 +348,8 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
 
   const after = await snapshot(store, opts.only);
   const p = progressOf(after.items, after.clips, attempts, after.spec);
-  const stalls = synthesized === 0 && failed === 0 && p.remaining > 0 ? job.stalls + (waiting ? 0 : 1) : 0;
+  const stalls = synthesized === 0 && failed === 0 && limited === 0 && p.remaining > 0 ? job.stalls + (waiting ? 0 : 1) : 0;
+  const limitedRuns = limited > 0 && synthesized === 0 ? (job.limited ?? 0) + 1 : 0;
   let status: JobStatus = "running";
   let message: string | null = null;
   if (p.remaining === 0) {
@@ -337,6 +358,9 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   } else if (stalls >= MAX_STALLS) {
     status = "stalled";
     message = `Нет движения ${MAX_STALLS} пачки подряд — смотрите /admin/ai (шаг tts) и запустите ещё раз.`;
+  } else if (limitedRuns >= MAX_LIMITED) {
+    status = "stalled";
+    message = `Провайдер ${MAX_LIMITED} пачек подряд отвечает «лимит запросов» (429) — похоже на лимит дня или ключа. Запустите позже: продолжит с места.`;
   }
   // остановили кнопкой, пока шла пачка, — не возвращать «идёт»
   const latest = await getLibraryJob(store);
@@ -350,6 +374,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     status,
     message,
     stalls,
+    limited: limitedRuns,
     attempts,
     batches: job.batches + 1,
     synthesized: job.synthesized + synthesized,
@@ -359,7 +384,8 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     updated_at: iso(clock()),
   };
   await store.setSetting(JOB_KEY, done);
-  return { job: done, more: status === "running", busy: false, backoff: failed > 0, batch: { synthesized, failed, ms: clock() - t0 } };
+  const backoffMs = limited > 0 ? LIMIT_BACKOFF_MS : failed > 0 ? FAIL_BACKOFF_MS : 0;
+  return { job: done, more: status === "running", busy: false, backoffMs, batch: { synthesized, failed, limited, ms: clock() - t0 } };
 }
 
 export interface JobCost {
