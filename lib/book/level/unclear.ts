@@ -29,23 +29,18 @@ export interface UnclearPlace {
 }
 
 const MARK = /\[\s*(?:неразборчиво|…|\.\.\.)\s*\]/giu;
-const WORDS_AROUND = 6;
+const WORDS_AROUND = 8;
 
-/** Слова до и после пометки: «…и поехали в … на лошадях к деду…». */
+/** Слова того же предложения до и после пометки: «…запрягали лошадь и ехали в … целый день…». */
 function around(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(MARK)) {
-    const before = text.slice(0, m.index).replace(MARK, " ").split(/\s+/).filter(Boolean).slice(-WORDS_AROUND).join(" ");
-    const after = text
-      .slice(m.index + m[0].length)
-      .split(MARK)[0]!
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, WORDS_AROUND)
-      .join(" ");
+    // до пометки — от начала её предложения; после — до конца предложения (и не дальше следующей пометки)
+    const before = (text.slice(0, m.index).replace(MARK, " ").split(/[.!?…]\s+/).at(-1) ?? "").split(/\s+/).filter(Boolean).slice(-WORDS_AROUND).join(" ");
+    const after = (text.slice(m.index + m[0].length).split(MARK)[0]!.split(/[.!?…](?:\s|$)/)[0] ?? "").split(/\s+/).filter(Boolean).slice(0, WORDS_AROUND).join(" ");
     const s = `…${before ? `${before} ` : ""}…${after ? ` ${after}` : ""}…`.replace(/\s+/g, " ");
     // два места подряд дают один и тот же отрывок — один раз
-    if (before || after) if (!out.includes(s)) out.push(s);
+    if ((before || after) && !out.includes(s)) out.push(s);
   }
   return out;
 }

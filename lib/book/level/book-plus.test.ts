@@ -186,7 +186,8 @@ describe("«здесь было неразборчивое место» (#428)",
       { id: "c", block: "roots", title: "Без пометок", transcript: "Всё слышно.", followups: [], text: "Всё слышно." },
     ]);
     expect(places.map((p) => [p.storyId, p.count, p.inText])).toEqual([["a", 1, false], ["b", 1, true]]);
-    expect(places[0]!.around).toEqual(["…Мы запрягли лошадь и поехали в … на всё лето к деду. Там…"]);
+    expect(places[0]!.around).toEqual(["…Мы запрягли лошадь и поехали в … на всё лето к деду…"]);
+    expect(places[1]!.around).toEqual(["…Дом стоял у … реки…"]);
     expect(unclearText(places[0]!)).toBe("В рассказе «Дорога» одно место в записи мы не расслышали — этих слов нет в тексте. Если помните, что там было, — допишите.");
     expect(unclearText(places[1]!)).toContain("в тексте оно помечено");
   });
