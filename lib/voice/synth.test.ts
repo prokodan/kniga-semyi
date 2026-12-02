@@ -3,7 +3,8 @@ vi.mock("server-only", () => ({})); // в тестах нет сборки Next 
 
 import { getAiStore } from "@/lib/ai";
 import type { MemoryStore } from "@/lib/ai/store";
-import { wavDurationSec } from "@/lib/ai/providers/wav";
+import { pcmToWav, wavDurationSec } from "@/lib/ai/providers/wav";
+import { AUDIO_VERSION } from "./audio";
 import { libraryTexts } from "./library-texts";
 import { STRESS } from "./pronounce";
 import { clipHash } from "./settings";
@@ -14,14 +15,22 @@ import {
   ensureClip,
   fillPronunciations,
   generateLibraryBatch,
+  libraryLinks,
   planSpeech,
+  upgradeClip,
+  upgradeStaleBatch,
   regenerateLibraryText,
   resetVoiceCaches,
 } from "./synth";
 
 const FAMILY = "11111111-1111-4111-8111-111111111111";
-const ttsCalls = () => (getAiStore() as MemoryStore).usage.filter((u) => u.step === "tts" && u.status === "ok").length;
-const pronounceCalls = () => (getAiStore() as MemoryStore).usage.filter((u) => u.step === "pronounce").length;
+const ttsCalls = () =>
+  (getAiStore() as MemoryStore).usage.filter(
+    (u) => u.step === "tts" && u.status === "ok",
+  ).length;
+const pronounceCalls = () =>
+  (getAiStore() as MemoryStore).usage.filter((u) => u.step === "pronounce")
+    .length;
 
 let store: MemoryVoiceStore;
 beforeEach(() => {
@@ -34,7 +43,12 @@ describe("#572 кэш синтеза: повтор не стоит денег", 
     const spec = await currentSpec(store);
     expect(spec.model).toBe("mock");
     const before = ttsCalls();
-    const req = { kind: "live" as const, text: "А кто был рядом?", synthText: "А кто был рядом?", spec };
+    const req = {
+      kind: "live" as const,
+      text: "А кто был рядом?",
+      synthText: "А кто был рядом?",
+      spec,
+    };
     const a = await ensureClip(req, 5_000, store);
     expect(a.clip?.status).toBe("ready");
     expect(ttsCalls()).toBe(before + 1);
@@ -42,26 +56,45 @@ describe("#572 кэш синтеза: повтор не стоит денег", 
     expect(b.clip?.hash).toBe(a.clip?.hash);
     expect(b.background).toBeNull();
     expect(ttsCalls()).toBe(before + 1);
-    const file = store.files.get(a.clip!.path!)!;
-    expect(file.mime).toBe("audio/wav");
-    expect(wavDurationSec(file.bytes)).toBeGreaterThan(0.2);
+    // итог — обработанный MP3 в приватном бакете (живой синтез), оригинал провайдера — WAV рядом
+    const file = store.files.get(`private:${a.clip!.path!}`)!;
+    expect(file.mime).toBe("audio/mpeg");
+    expect(a.clip!.path).toMatch(/^clips\/..\/[0-9a-f]{64}\.mp3$/);
+    expect(a.clip!.public).toBe(false);
+    expect(a.clip!.audio_version).toBe(AUDIO_VERSION);
+    const orig = store.files.get(`private:${a.clip!.orig_path!}`)!;
+    expect(wavDurationSec(orig.bytes)).toBeGreaterThan(0.2);
   });
 
   it("хэш зависит от текста, голоса, стиля, модели и дубля", async () => {
     const spec = await currentSpec(store);
     const h = clipHash("Где вы родились?", spec);
     expect(clipHash("Где вы родились?", spec)).toBe(h);
-    expect(clipHash("Где вы родились?", { ...spec, voice: "Gacrux" })).not.toBe(h);
-    expect(clipHash("Где вы родились?", { ...spec, style: "быстро" })).not.toBe(h);
-    expect(clipHash("Где вы родились?", { ...spec, model: "gemini-3.8-flash-tts" })).not.toBe(h);
+    expect(clipHash("Где вы родились?", { ...spec, voice: "Gacrux" })).not.toBe(
+      h,
+    );
+    expect(clipHash("Где вы родились?", { ...spec, style: "быстро" })).not.toBe(
+      h,
+    );
+    expect(
+      clipHash("Где вы родились?", { ...spec, model: "gemini-3.8-flash-tts" }),
+    ).not.toBe(h);
     expect(clipHash("Где вы родились?", spec, 1)).not.toBe(h);
   });
 
   it("параллельные запросы той же фразы — один синтез", async () => {
     const spec = await currentSpec(store);
     const before = ttsCalls();
-    const req = { kind: "live" as const, text: "Каким был ваш дом?", synthText: "Каким был ваш дом?", spec };
-    const [x, y] = await Promise.all([ensureClip(req, 5_000, store), ensureClip(req, 5_000, store)]);
+    const req = {
+      kind: "live" as const,
+      text: "Каким был ваш дом?",
+      synthText: "Каким был ваш дом?",
+      spec,
+    };
+    const [x, y] = await Promise.all([
+      ensureClip(req, 5_000, store),
+      ensureClip(req, 5_000, store),
+    ]);
     expect(x.clip?.status).toBe("ready");
     expect(y.clip?.status).toBe("ready");
     expect(ttsCalls()).toBe(before + 1);
@@ -70,16 +103,34 @@ describe("#572 кэш синтеза: повтор не стоит денег", 
 
 describe("#572 озвучка вопроса: библиотека + живой синтез", () => {
   it("фраза библиотеки после генерации — выбранный дубль, без нового синтеза", async () => {
-    const t = libraryTexts().find((x) => x.text === "Спасибо, рассказ сохранён. Давайте дальше.")!;
+    const t = libraryTexts().find(
+      (x) => x.text === "Спасибо, рассказ сохранён. Давайте дальше.",
+    )!;
     const r = await generateLibraryBatch({ only: t.key }, store);
     expect(r).toMatchObject({ total: 1, ready: 1, remaining: 0, failed: 0 });
     expect(await chooseTake(t.key, 2, store)).toBe(true);
     const before = ttsCalls();
     const plan = await planSpeech(t.text, { familyId: FAMILY }, store);
-    expect(plan.parts).toEqual([{ kind: "library", text: t.text, ready: true }]);
+    expect(plan.parts).toEqual([
+      {
+        kind: "library",
+        text: t.text,
+        url: expect.stringMatching(/^data:audio\/mpeg/),
+      },
+    ]);
     expect(plan.urls).toHaveLength(1);
+    // библиотека — публичный бакет (постоянная ссылка, кэш по хэшу)
+    const takes = [...store.clips.values()].filter((c) => c.kind === "library");
+    expect(takes).toHaveLength(3);
+    expect(
+      takes.every((c) => c.public && store.files.has(`public:${c.path}`)),
+    ).toBe(true);
     expect(ttsCalls()).toBe(before);
-    const row = (await store.listLibrary((await import("./settings")).specKey(await currentSpec(store))))[0]!;
+    const row = (
+      await store.listLibrary(
+        (await import("./settings")).specKey(await currentSpec(store)),
+      )
+    )[0]!;
     expect(row.takes).toHaveLength(3);
     expect(new Set(row.takes).size).toBe(3);
   });
@@ -99,25 +150,50 @@ describe("#572 озвучка вопроса: библиотека + живой 
   });
 
   it("мостик из библиотеки + вопрос с местом семьи живым синтезом с формой произношения; на экране — как было", async () => {
-    const bridge = libraryTexts().find((x) => x.text === "Спасибо, рассказ сохранён. Давайте дальше.")!;
+    const bridge = libraryTexts().find(
+      (x) => x.text === "Спасибо, рассказ сохранён. Давайте дальше.",
+    )!;
     await generateLibraryBatch({ only: bridge.key }, store);
-    await store.upsertWords([{ family_id: FAMILY, word: "Үштөбе", word_key: "үштөбе", lang: "ru", say: `Уштобе${STRESS}`, source: "manual" }]);
+    await store.upsertWords([
+      {
+        family_id: FAMILY,
+        word: "Үштөбе",
+        word_key: "үштөбе",
+        lang: "ru",
+        say: `Уштобе${STRESS}`,
+        source: "manual",
+      },
+    ]);
     const text = `${bridge.text} Вы выросли в Үштөбе. Каким был ваш дом?`;
-    const plan = await planSpeech(text, { familyId: FAMILY, waitMs: 5_000 }, store);
+    const plan = await planSpeech(
+      text,
+      { familyId: FAMILY, waitMs: 5_000 },
+      store,
+    );
     expect(plan.parts.map((p) => p.kind)).toEqual(["library", "live"]);
     expect(plan.urls).toHaveLength(2);
     const live = [...store.clips.values()].find((c) => c.kind === "live")!;
     expect(live.text).toBe("Вы выросли в Үштөбе. Каким был ваш дом?");
-    expect(live.synth_text).toBe(`Вы выросли в Уштобе${STRESS}. Каким был ваш дом?`);
+    expect(live.synth_text).toBe(
+      `Вы выросли в Уштобе${STRESS}. Каким был ваш дом?`,
+    );
     expect(live.family_id).toBe(FAMILY);
   });
 
   it("живой синтез не успел (waitMs 0) — urls: null, клиент играет голос браузера; синтез идёт в фоне", async () => {
-    const plan = await planSpeech("А кто ещё жил с вами в доме?", { familyId: FAMILY, waitMs: 0 }, store);
+    const plan = await planSpeech(
+      "А кто ещё жил с вами в доме?",
+      { familyId: FAMILY, waitMs: 0 },
+      store,
+    );
     expect(plan.urls).toBeNull();
     expect(plan.background).toHaveLength(1);
     await Promise.all(plan.background);
-    const again = await planSpeech("А кто ещё жил с вами в доме?", { familyId: FAMILY, waitMs: 0 }, store);
+    const again = await planSpeech(
+      "А кто ещё жил с вами в доме?",
+      { familyId: FAMILY, waitMs: 0 },
+      store,
+    );
     expect(again.urls).toHaveLength(1);
   });
 });
@@ -129,22 +205,43 @@ describe("#572 произношение слов семьи: правило, п�
       { kind: "person", name: "Бибігүл" },
       { kind: "person", name: "Анна" },
     ]);
-    await store.upsertWords([{ family_id: FAMILY, word: "Анна", word_key: "анна", lang: "ru", say: `А${STRESS}нна`, source: "manual" }]);
+    await store.upsertWords([
+      {
+        family_id: FAMILY,
+        word: "Анна",
+        word_key: "анна",
+        lang: "ru",
+        say: `А${STRESS}нна`,
+        source: "manual",
+      },
+    ]);
     const onlyRule = await fillPronunciations(FAMILY, { ai: false }, store);
     expect(onlyRule).toMatchObject({ added: 2, stressed: 0 });
     let words = await store.listWords(FAMILY);
-    expect(words.find((w) => w.word === "Үштөбе")).toMatchObject({ say: "Уштобе", source: "rule" });
+    expect(words.find((w) => w.word === "Үштөбе")).toMatchObject({
+      say: "Уштобе",
+      source: "rule",
+    });
 
     const before = pronounceCalls();
     const r = await fillPronunciations(FAMILY, {}, store);
     expect(r).toMatchObject({ added: 0, stressed: 2, failed: false });
     expect(pronounceCalls()).toBe(before + 1);
     words = await store.listWords(FAMILY);
-    expect(words.find((w) => w.word === "Үштөбе")).toMatchObject({ say: `У${STRESS}штобе`, source: "ai" }); // заглушка: первая гласная
-    expect(words.find((w) => w.word === "Анна")).toMatchObject({ say: `А${STRESS}нна`, source: "manual" });
+    expect(words.find((w) => w.word === "Үштөбе")).toMatchObject({
+      say: `У${STRESS}штобе`,
+      source: "ai",
+    }); // заглушка: первая гласная
+    expect(words.find((w) => w.word === "Анна")).toMatchObject({
+      say: `А${STRESS}нна`,
+      source: "manual",
+    });
 
     // повтор — ничего нового: всё уже с ударением
-    expect(await fillPronunciations(FAMILY, {}, store)).toMatchObject({ added: 0, stressed: 0 });
+    expect(await fillPronunciations(FAMILY, {}, store)).toMatchObject({
+      added: 0,
+      stressed: 0,
+    });
   });
 
   it("путь озвучки: только слова этого текста", async () => {
@@ -152,7 +249,72 @@ describe("#572 произношение слов семьи: правило, п�
       { kind: "place", name: "Үштөбе" },
       { kind: "person", name: "Бибігүл" },
     ]);
-    await fillPronunciations(FAMILY, { onlyIn: "Расскажите про Үштөбе", ai: false }, store);
-    expect((await store.listWords(FAMILY)).map((w) => w.word)).toEqual(["Үштөбе"]);
+    await fillPronunciations(
+      FAMILY,
+      { onlyIn: "Расскажите про Үштөбе", ai: false },
+      store,
+    );
+    expect((await store.listWords(FAMILY)).map((w) => w.word)).toEqual([
+      "Үштөбе",
+    ]);
+  });
+});
+
+describe("#572 студия: старые файлы и предзагрузка", () => {
+  it("старый сырой WAV (до обработки) → MP3 из оригинала, без нового синтеза; пачкой — все", async () => {
+    const spec = await currentSpec(store);
+    const hash = clipHash("Старая проба", spec);
+    const wav = pcmToWav(Buffer.alloc(24_000 * 2)); // 1 с тишины 24 кГц
+    await store.upload(
+      "private",
+      `clips/${hash.slice(0, 2)}/${hash}.wav`,
+      wav,
+      "audio/wav",
+    );
+    store.clips.set(hash, {
+      hash,
+      kind: "audition",
+      text: "Старая проба",
+      synth_text: "Старая проба",
+      voice: spec.voice,
+      style: spec.style,
+      model: spec.model,
+      take: 0,
+      status: "ready",
+      path: `clips/${hash.slice(0, 2)}/${hash}.wav`,
+      mime: "audio/wav",
+      audio_version: 0,
+    });
+    const before = ttsCalls();
+    const up = await upgradeClip(store.clips.get(hash)!, store);
+    expect(up).toMatchObject({
+      audio_version: AUDIO_VERSION,
+      mime: "audio/mpeg",
+      public: true,
+      orig_path: `clips/${hash.slice(0, 2)}/${hash}.wav`,
+    });
+    expect(
+      store.files.has(`public:clips/${hash.slice(0, 2)}/${hash}.mp3`),
+    ).toBe(true);
+    expect(ttsCalls()).toBe(before);
+    expect(await upgradeStaleBatch(10, store)).toEqual({ done: 0, left: 0 });
+  });
+
+  it("libraryLinks: готовые куски библиотеки для предзагрузки; живое и несгенерированное — нет", async () => {
+    const t = libraryTexts().find(
+      (x) => x.text === "Хорошо, давайте о другом.",
+    )!;
+    await generateLibraryBatch({ only: t.key }, store);
+    const links = await libraryLinks(
+      [
+        t.text,
+        "А кто был рядом с вами?",
+        "Хорошо, вернёмся к этому, когда захотите.",
+      ],
+      store,
+    );
+    expect(links).toEqual([
+      { text: t.text, url: expect.stringMatching(/^data:audio\/mpeg/) },
+    ]);
   });
 });

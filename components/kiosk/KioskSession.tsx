@@ -13,7 +13,8 @@ import { postJson, Recorder, uploadAudio, type Take } from "@/components/recorde
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
-import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState } from "@/app/(family)/_ui/speak";
+import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
+import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "@/app/(family)/_ui/speak";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -213,6 +214,7 @@ export function KioskSession(props: KioskSessionProps) {
   useEffect(() => {
     if (questionText) speak(questionText, { auto: true });
   }, [questionText]);
+  useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
 
   async function toggleArchive(next: boolean) {
     setArchive(next);
@@ -445,7 +447,7 @@ export function KioskSession(props: KioskSessionProps) {
                 disabled={recording}
                 className={`${speechBlocked ? kPrimary : kGhost} disabled:opacity-50`}
               >
-                {speechBlocked ? "▶ Прослушать" : "🔊 Озвучить"}
+                <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать" idle="🔊 Озвучить" />
               </button>
             )}
             <button type="button" onClick={() => void skip("skip")} className={kGhost}>

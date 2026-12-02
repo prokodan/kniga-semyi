@@ -4,6 +4,7 @@ import "server-only";
 // Кэш — по хэшу «текст для синтеза + голос + стиль + модель (+ дубль)» в voice_clips и бакете voice: повтор бесплатен.
 // Синтез идёт через роутер ИИ (шаг tts) — расход в ai_usage. Произношение имён и мест — lib/voice/pronounce.ts.
 import { ai, getAiMode, getAiStore } from "@/lib/ai";
+import { AUDIO_VERSION, processVoice } from "./audio";
 import { libraryKeySet, libraryTexts, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { CANDIDATE_VOICES, clipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type VoiceChoice, type VoiceSpec } from "./settings";
@@ -14,6 +15,8 @@ import { segmentText } from "./text";
 export const STALE_PENDING_MS = 70_000;
 /** Сколько сервер ждёт живой синтез внутри запроса клиента (клиент ждёт 1,5 с всего, с сетью). */
 export const SERVER_WAIT_MS = 1_200;
+/** Дольше одного запроса клиента сервер не ждёт (клиент ждёт живой синтез 4 с, повторяя запрос) */
+export const MAX_SERVER_WAIT_MS = 3_500;
 const POLL_MS = 150;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -61,8 +64,79 @@ export interface ClipRequest {
   familyId?: string | null;
 }
 
+/** Итоговый MP3 (публичный или приватный бакет — по kind) и оригинал провайдера (только приватный). */
 export function clipPath(hash: string): string {
-  return `clips/${hash.slice(0, 2)}/${hash}.wav`;
+  return `clips/${hash.slice(0, 2)}/${hash}.mp3`;
+}
+export function origPath(hash: string): string {
+  return `orig/${hash.slice(0, 2)}/${hash}.wav`;
+}
+
+/** Библиотека и пробы — тексты банка без данных семьи: публичный бакет, постоянная ссылка. Живое и слова семьи — приватно. */
+export const isPublicKind = (kind: ClipKind) => kind === "library" || kind === "audition";
+
+/** Обработать WAV провайдера (lib/voice/audio.ts) и положить итоговый MP3; поля строки voice_clips. */
+async function storeProcessed(store: VoiceStore, hash: string, kind: ClipKind, wav: Buffer): Promise<Partial<ClipRow>> {
+  const p = await processVoice(wav);
+  const pub = isPublicKind(kind);
+  const path = clipPath(hash);
+  await store.upload(pub ? "public" : "private", path, p.bytes, p.mime);
+  return {
+    path,
+    public: pub,
+    mime: p.mime,
+    bytes: p.bytes.length,
+    duration_ms: Math.round(p.stats.durationSec * 1000),
+    audio_version: AUDIO_VERSION,
+    audio: p.stats as unknown as Record<string, unknown>,
+  };
+}
+
+/**
+ * Старая фраза (сырой WAV до обработки или прошлая версия обработки) → та же обработка, что у новых: из оригинала,
+ * без нового синтеза и без денег. Ошибка — фраза остаётся как была.
+ */
+export async function upgradeClip(clip: ClipRow, store: VoiceStore = getVoiceStore()): Promise<ClipRow> {
+  if (clip.status !== "ready" || (clip.audio_version ?? 0) >= AUDIO_VERSION) return clip;
+  const src = clip.orig_path ?? clip.path; // до обработки path и был оригиналом (WAV в приватном бакете)
+  if (!src) return clip;
+  try {
+    const wav = await store.download("private", src);
+    const patch = { ...(await storeProcessed(store, clip.hash, clip.kind, wav)), orig_path: src };
+    await store.updateClip(clip.hash, patch);
+    return { ...clip, ...patch };
+  } catch (e) {
+    console.warn("[voice] переобработка:", (e as Error).message.slice(0, 300));
+    return clip;
+  }
+}
+
+/** Переобработать пачку старых файлов (кнопка в /admin/voice): сколько обработано и сколько осталось. */
+export async function upgradeStaleBatch(limit = 20, store: VoiceStore = getVoiceStore()): Promise<{ done: number; left: number }> {
+  const stale = await store.staleClips(AUDIO_VERSION, limit);
+  let done = 0;
+  for (const c of stale) if (((await upgradeClip(c, store)).audio_version ?? 0) >= AUDIO_VERSION) done++;
+  const left = (await store.staleClips(AUDIO_VERSION, 1000)).length;
+  return { done, left };
+}
+
+/** Фраза библиотеки, синтезированная раньше живым путём (приватный бакет), — копия итога в публичный бакет. */
+export async function promoteClip(clip: ClipRow, store: VoiceStore = getVoiceStore()): Promise<ClipRow> {
+  if (clip.public || clip.status !== "ready" || !clip.path || (clip.audio_version ?? 0) < AUDIO_VERSION) return clip;
+  try {
+    const bytes = await store.download("private", clip.path);
+    await store.upload("public", clip.path, bytes, clip.mime ?? "audio/mpeg");
+    await store.updateClip(clip.hash, { public: true });
+    return { ...clip, public: true };
+  } catch (e) {
+    console.warn("[voice] перенос в публичный бакет:", (e as Error).message.slice(0, 300));
+    return clip;
+  }
+}
+
+/** Ссылка на итоговый файл фразы: публичный бакет — постоянная, приватный — подписанная. */
+export function fileOf(c: Pick<ClipRow, "path" | "public">): { bucket: "public" | "private"; path: string } | null {
+  return c.path ? { bucket: c.public ? "public" : "private", path: c.path } : null;
 }
 
 /** Синтезировать фразу (если её никто не синтезирует), положить файл в бакет, отметить ready. Ошибка → failed, null. */
@@ -84,20 +158,21 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string): Promise<
     };
     if (!(await store.claimClip(row, STALE_PENDING_MS))) return null; // синтезирует другой запрос / уже готово
     try {
+      const t0 = Date.now();
       const res = await ai.runWithMeta(
         "tts",
         { text: req.synthText, voice: req.spec.voice, style: req.spec.style },
         { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Date.now() + 55_000 },
       );
-      const bytes = Buffer.from(res.output.audioBase64, "base64");
-      const path = clipPath(hash);
-      await store.upload(path, bytes, res.output.mimeType);
+      const wav = Buffer.from(res.output.audioBase64, "base64");
+      // оригинал — для переобработки и пар «оригинал → итог»; итог — обработанный MP3 (чистота, громкость, размер)
+      const [, processed] = await Promise.all([store.upload("private", origPath(hash), wav, res.output.mimeType), storeProcessed(store, hash, req.kind, wav)]);
+      const synthMs = Date.now() - t0; // замер: сколько провайдер синтезировал фразу (цель — живой вопрос за 4 с)
       const done: Partial<ClipRow> = {
         status: "ready",
-        path,
-        mime: res.output.mimeType,
-        bytes: bytes.length,
-        duration_ms: Math.round((res.output.durationSec ?? 0) * 1000),
+        ...processed,
+        audio: { ...processed.audio, synthMs },
+        orig_path: origPath(hash),
         used_model: res.model,
         error: null,
       };
@@ -247,17 +322,26 @@ export function playingTake(row: Pick<LibraryRow, "takes" | "chosen">): string |
 
 // ---------------- озвучка для клиента ----------------
 
+export interface SpeechPart {
+  kind: "library" | "live";
+  text: string;
+  /** Ссылка на итоговый MP3; null — живой синтез ещё не готов */
+  url: string | null;
+  /** Синтез упал (не «ещё идёт») — клиенту ждать нечего */
+  failed?: boolean;
+}
+
 export interface SpeechPlan {
-  /** Ссылки по порядку; null — что-то не успело: клиент играет голос браузера */
+  /** Ссылки по порядку, если готово всё; иначе null */
   urls: string[] | null;
-  /** Куски: library — из библиотеки, live — живой синтез (для отладки и тестов) */
-  parts: { kind: "library" | "live"; text: string; ready: boolean }[];
+  parts: SpeechPart[];
   background: Promise<unknown>[];
 }
 
 /**
- * Текст вопроса → ссылки на аудио по порядку. Куски из библиотеки — выбранный дубль (готов сразу); остальное — живой
- * синтез с формами произношения слов семьи, ждём не дольше waitMs. Не всё готово — urls: null (клиент не ждёт).
+ * Текст вопроса → куски со ссылками по порядку. Куски из библиотеки — выбранный дубль (готов сразу, постоянная ссылка);
+ * остальное — живой синтез с формами произношения слов семьи, ждём не дольше waitMs. Старые файлы (до обработки звука)
+ * по дороге переобрабатываются.
  */
 export async function planSpeech(
   text: string,
@@ -269,35 +353,69 @@ export async function planSpeech(
   const known = libraryKeySet();
   const segments = segmentText(text, (k) => known.has(k) && lib.has(k));
   const says = await familySays(opts.familyId, store);
-  const waitMs = opts.waitMs ?? SERVER_WAIT_MS;
+  const waitMs = Math.max(0, Math.min(opts.waitMs ?? SERVER_WAIT_MS, MAX_SERVER_WAIT_MS));
 
   // готовность дублей библиотеки — одним запросом
   const libHashes = segments.flatMap((s) => (s.kind === "library" ? [playingTake(lib.get(s.key)!)].filter((h): h is string => Boolean(h)) : []));
   const libClips = libHashes.length ? await store.getClips(libHashes) : new Map<string, ClipRow>();
 
   const background: Promise<unknown>[] = [];
-  const parts = await Promise.all(
-    segments.map(async (s): Promise<{ kind: "library" | "live"; text: string; clip: ClipRow | null }> => {
+  const resolved = await Promise.all(
+    segments.map(async (s): Promise<{ kind: "library" | "live"; text: string; clip: ClipRow | null; failed: boolean }> => {
       if (s.kind === "library") {
         const h = playingTake(lib.get(s.key)!);
         const clip = h ? libClips.get(h) : undefined;
-        if (clip?.status === "ready") return { kind: "library", text: s.text, clip };
+        if (clip?.status === "ready") return { kind: "library", text: s.text, clip: await upgradeClip(clip, store), failed: false };
       }
       // живой синтез (или дубль библиотеки ещё не готов — тот же текст первым дублем)
       const synthText = pronounceText(s.text, says);
       const r = await ensureClip({ kind: "live", text: s.text, synthText, spec, take: 0, familyId: opts.familyId ?? null }, waitMs, store);
       if (r.background) background.push(r.background);
-      return { kind: "live", text: s.text, clip: r.clip?.status === "ready" ? r.clip : null };
+      const ready = r.clip?.status === "ready" ? await upgradeClip(r.clip, store) : null;
+      const hash = clipHash(synthText, spec, 0);
+      const failed = !ready && (await store.getClips([hash])).get(hash)?.status === "failed";
+      return { kind: "live", text: s.text, clip: ready, failed };
     }),
   );
-  const ready = parts.every((p) => p.clip?.path);
-  let urls: string[] | null = null;
-  if (ready && parts.length) {
-    const signed = await store.signedUrls(parts.map((p) => p.clip!.path!));
-    const list = parts.map((p) => signed.get(p.clip!.path!));
-    urls = list.every(Boolean) ? (list as string[]) : null;
+  const files = resolved.flatMap((p) => (p.clip ? [fileOf(p.clip)].filter((f): f is NonNullable<typeof f> => f !== null) : []));
+  const links = files.length ? await store.urls(files) : new Map<string, string>();
+  const parts: SpeechPart[] = resolved.map((p) => ({
+    kind: p.kind,
+    text: p.text,
+    url: p.clip?.path ? (links.get(p.clip.path) ?? null) : null,
+    ...(p.failed ? { failed: true } : {}),
+  }));
+  const urls = parts.length && parts.every((p) => p.url) ? parts.map((p) => p.url!) : null;
+  return { urls, parts, background };
+}
+
+/**
+ * Предзагрузка (#572): готовые куски библиотеки для текстов, которые, скорее всего, прозвучат следующими (вопросы
+ * костяка, мостики). Только библиотека — живое заранее не синтезируем. Ответ: фраза → постоянная ссылка.
+ */
+export async function libraryLinks(texts: readonly string[], store: VoiceStore = getVoiceStore()): Promise<{ text: string; url: string }[]> {
+  const spec = await currentSpec(store);
+  const lib = await libraryRows(spec, store);
+  const known = libraryKeySet();
+  const pieces = new Map<string, string>(); // text → hash играющего дубля
+  for (const t of texts) {
+    for (const s of segmentText(t, (k) => known.has(k) && lib.has(k))) {
+      if (s.kind !== "library") continue;
+      const h = playingTake(lib.get(s.key)!);
+      if (h) pieces.set(s.text, h);
+    }
   }
-  return { urls, parts: parts.map((p) => ({ kind: p.kind, text: p.text, ready: Boolean(p.clip?.path) })), background };
+  if (!pieces.size) return [];
+  const clips = await store.getClips([...pieces.values()]);
+  const ready = [...pieces].flatMap(([text, h]) => {
+    const c = clips.get(h);
+    return c?.status === "ready" && (c.audio_version ?? 0) >= AUDIO_VERSION && c.path ? [{ text, c }] : [];
+  });
+  const links = await store.urls(ready.map((r) => fileOf(r.c)!));
+  return ready.flatMap((r) => {
+    const url = links.get(r.c.path!);
+    return url ? [{ text: r.text, url }] : [];
+  });
 }
 
 /**
@@ -378,6 +496,9 @@ export async function generateLibraryBatch(
     });
   }
   await store.upsertLibrary(newRows);
+  // готовые дубли старой обработки или из приватного бакета (фразу раньше синтезировал живой путь) — довести до студийных
+  const touch = [...clips.values()].filter((c) => c.status === "ready" && ((c.audio_version ?? 0) < AUDIO_VERSION || !c.public));
+  for (const c of touch) await promoteClip(await upgradeClip(c, store), store);
   let failed = 0;
   await pool(jobs, 3, async (j) => {
     const r = await ensureClip(j, 50_000, store);
@@ -427,17 +548,43 @@ export async function auditionRequests(store: VoiceStore = getVoiceStore()): Pro
   }));
 }
 
-export async function auditionView(store: VoiceStore = getVoiceStore()) {
+export interface AuditionItem {
+  text: string;
+  status: ClipRow["status"] | null;
+  /** Итоговый MP3 */
+  url: string | null;
+  /** Оригинал провайдера (WAV) — для сравнения «оригинал → итог» */
+  origUrl: string | null;
+  audio: Record<string, unknown> | null;
+  bytes: number | null;
+  error: string | null;
+}
+
+export async function auditionView(store: VoiceStore = getVoiceStore()): Promise<{ voice: string; note: string; items: AuditionItem[] }[]> {
   const groups = await auditionRequests(store);
   const hashes = groups.flatMap((g) => g.items.map((i) => clipHash(i.synthText, i.spec, 0)));
   const clips = await store.getClips(hashes);
-  const urls = await store.signedUrls([...clips.values()].filter((c) => c.status === "ready" && c.path).map((c) => c.path!));
+  // старые пробы (сырой WAV) — та же обработка, что у новых, без нового синтеза
+  for (const [h, c] of clips) if (c.status === "ready" && (c.audio_version ?? 0) < AUDIO_VERSION) clips.set(h, await upgradeClip(c, store));
+  const ready = [...clips.values()].filter((c) => c.status === "ready");
+  const urls = await store.urls([
+    ...ready.map((c) => fileOf(c)).filter((f): f is NonNullable<typeof f> => f !== null),
+    ...ready.filter((c) => c.orig_path).map((c) => ({ bucket: "private" as const, path: c.orig_path! })),
+  ]);
   return groups.map((g) => ({
     voice: g.voice,
     note: g.note,
     items: g.items.map((i) => {
       const c = clips.get(clipHash(i.synthText, i.spec, 0)) ?? null;
-      return { text: i.text, status: c?.status ?? null, url: c?.path ? (urls.get(c.path) ?? null) : null, error: c?.error ?? null };
+      return {
+        text: i.text,
+        status: c?.status ?? null,
+        url: c?.status === "ready" && c.path ? (urls.get(c.path) ?? null) : null,
+        origUrl: c?.orig_path ? (urls.get(c.orig_path) ?? null) : null,
+        audio: (c?.audio as Record<string, unknown> | null) ?? null,
+        bytes: c?.bytes ?? null,
+        error: c?.error ?? null,
+      };
     }),
   }));
 }
@@ -460,6 +607,7 @@ export async function generateAuditions(voice?: string, store: VoiceStore = getV
 export async function wordClip(familyId: string, say: string, store: VoiceStore = getVoiceStore()): Promise<string | null> {
   const spec = await currentSpec(store);
   const r = await ensureClip({ kind: "word", text: say, synthText: say, spec, take: 0, familyId }, 30_000, store);
-  if (!r.clip?.path) return null;
-  return (await store.signedUrls([r.clip.path])).get(r.clip.path) ?? null;
+  const f = r.clip ? fileOf(r.clip) : null;
+  if (!f) return null;
+  return (await store.urls([f])).get(f.path) ?? null;
 }

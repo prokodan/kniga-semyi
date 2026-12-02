@@ -19,8 +19,13 @@ export async function familiesWithWords(db: SupabaseClient): Promise<FamilyWithW
   for (const r of (data ?? []) as { family_id: string }[]) count.set(r.family_id, (count.get(r.family_id) ?? 0) + 1);
   const ids = [...count.keys()].slice(0, 300);
   if (!ids.length) return [];
-  const fams = await db.from("families").select("id, name").in("id", ids);
-  return ((fams.data ?? []) as { id: string; name: string }[])
+  // по 80 id: фильтр in(...) идёт в строке запроса — длинный список не пролезает в лимит URL
+  const rows: { id: string; name: string }[] = [];
+  for (let i = 0; i < ids.length; i += 80) {
+    const fams = await db.from("families").select("id, name").in("id", ids.slice(i, i + 80));
+    rows.push(...((fams.data ?? []) as { id: string; name: string }[]));
+  }
+  return rows
     .map((f) => ({ id: f.id, name: f.name, words: count.get(f.id) ?? 0 }))
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
 }

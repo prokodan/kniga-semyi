@@ -29,4 +29,6 @@ export const BUCKETS = {
   illustrations: "illustrations",
   // #572: озвучка вопросов (lib/voice) — приватный, миграция 20261202120000
   voice: "voice",
+  // #572 студия: итоговые MP3 библиотеки и проб — публичный, имя файла = хэш, кэш на год (миграция 20261202150000)
+  voicePublic: "voice-public",
 } as const;
