@@ -3,7 +3,7 @@
 //   • тексты для WhatsApp: приглашение со ссылкой и напоминание (без ссылки — её целиком мы не храним);
 //   • карточки находок «было / стало / где» + предупреждение «похоже на реалию» (урок «совхоз → ауыл»);
 //   • карточки банка «непонятен оригинал» из отметок носителя.
-import { diffExcerpt, COMPONENT_RU, COMPONENT_WHERE, type QualityFinding } from "./findings";
+import { BANK_COMPONENT, diffExcerpt, COMPONENT_RU, COMPONENT_WHERE, EMPTY_FIX, type FindingDraft, type QualityFinding } from "./findings";
 import { readMarks } from "./marks";
 
 // ---------------- пресет ссылки ----------------
@@ -176,10 +176,45 @@ export interface BankCard {
   at: string;
 }
 
-/** Отметки «Непонятен оригинал» → карточки про банк (не про перевод). Решённые («оставить» — kept) не показываем. */
-export function bankCards(units: readonly BankCardInput[]): BankCard[] {
+/** #477: отпечаток находки про банк — одна на текст ссылки (review_items.id). */
+export const bankFingerprint = (itemId: string) => `bank:${itemId}`;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** #477: находка component = bank из карточки «непонятен оригинал» (без ИИ). feedback_ids — только настоящие uuid отзывов. */
+export function bankDraft(c: Pick<BankCard, "item_id" | "link_id" | "pair" | "title"> & { feedback_ids?: readonly string[] }, digestId: string | null = null): FindingDraft {
+  const fb = (c.feedback_ids ?? []).filter((x) => UUID_RE.test(x));
+  const summary = `Непонятен оригинал: ${c.title.trim() || "текст без названия"}`;
+  return {
+    feedback_id: fb[0] ?? null,
+    feedback_ids: fb,
+    item_ids: [c.item_id],
+    link_ids: [c.link_id],
+    pair: c.pair,
+    component: BANK_COMPONENT,
+    severity: "minor",
+    summary: summary.length > 400 ? `${summary.slice(0, 399)}…` : summary,
+    evidence: [],
+    fix: { ...EMPTY_FIX },
+    fingerprint: bankFingerprint(c.item_id),
+    count: 1,
+    digest_id: digestId,
+  };
+}
+
+/** #477: тексты ссылок, по которым находка про банк уже решена («Оставить» / «Текст в архив») — карточку не показываем. */
+export function decidedBankItems(findings: readonly Pick<QualityFinding, "component" | "status" | "item_ids">[]): Set<string> {
+  return new Set(findings.filter((f) => f.component === BANK_COMPONENT && f.status === "dismissed").flatMap((f) => f.item_ids));
+}
+
+/**
+ * Отметки «Непонятен оригинал» → карточки про банк (не про перевод). Решённые не показываем: `decided` — тексты с
+ * закрытой находкой про банк (#477), kept в отметке — решения, принятые до миграции.
+ */
+export function bankCards(units: readonly BankCardInput[], decided: ReadonlySet<string> = new Set()): BankCard[] {
   const out: BankCard[] = [];
   for (const u of units) {
+    if (decided.has(u.item.id)) continue;
     const marked = u.feedback.filter((f) => {
       const m = readMarks(f.terms, f.paragraph);
       return !m.kept && (m.orig || m.skip === "orig_unclear");

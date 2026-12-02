@@ -14,6 +14,7 @@ import { getAiMode } from "@/lib/env";
 import { SupabaseQualityRepo } from "@/lib/quality/repo";
 import { RUN_STEPS, guardedAi, runPersona, runText, trackingStore, type RunOutcome } from "@/lib/quality/run";
 import { bankIssuesLine, birthYearOf, checkBankText } from "@/lib/quality/bank-check";
+import { judgeBankText, judgeQueue } from "@/lib/quality/bank-judge";
 import { evalSeedFiles, loadSeedFiles, promptVersions, seedRows } from "@/lib/quality/seed";
 import { isQualityPair, PAIR_RU, type QualityPair } from "@/lib/quality/types";
 
@@ -71,7 +72,7 @@ async function main() {
   const ai = guardedAi(router, tracked.cost, limit, NO_CACHE ? { noCache: true } : {});
 
   const routes: Record<string, string[]> = {};
-  for (const step of RUN_STEPS) routes[step] = (await tracked.store.getRoute(step)).providers.map((p) => `${p.provider}/${p.model}`);
+  for (const step of [...RUN_STEPS, "quality_bank_check" as const]) routes[step] = (await tracked.store.getRoute(step)).providers.map((p) => `${p.provider}/${p.model}`);
   const versions = promptVersions();
 
   const [personas, allTexts] = await Promise.all([repo.personas(pair), repo.texts(pair)]);
@@ -86,8 +87,19 @@ async function main() {
   if (rejected.length) await repo.setStatus("text", rejected.map((r) => r.id), "archived");
   const texts = allTexts.filter((t) => !rejected.some((r) => r.id === t.id));
   const pick = <T extends { id: string; status: string }>(xs: T[]) => xs.filter((x) => x.status !== "archived" && (!IDS.length || IDS.some((id) => x.id.startsWith(id))));
+  // #478: оценщик ИИ «живая речь» (шаг quality_bank_check, Flash-Lite, кэш по тексту) — только тексты этой очереди,
+  // до прогона. Ниже 4: сгенерированный — в архив; сидовый / ручной — только строка в отчёте (решает человек).
+  // Оценщик не ответил или лимит $ — текст идёт в прогон без оценки. Забраковал больше половины — не верим ему.
+  const candidates = KIND === "persona" || limit <= 0 ? [] : pick(texts);
+  const judgeErrors: string[] = [];
+  const speech = await judgeQueue(
+    candidates,
+    (t) => judgeBankText(ai, pair, t.text_src, { onError: (e) => judgeErrors.push((e as Error).message?.slice(0, 160) ?? String(e)) }),
+    MAX_ITEMS,
+  );
+  if (speech.archive.length) await repo.setStatus("text", speech.archive.map((a) => a.text.id), "archived");
   const queue = [
-    ...(KIND === "persona" ? [] : pick(texts).map((t) => ({ kind: "text" as const, t }))),
+    ...(KIND === "persona" ? [] : (candidates.length ? speech.pass : pick(texts)).map((t) => ({ kind: "text" as const, t }))),
     ...(KIND === "text" ? [] : pick(personas).map((p) => ({ kind: "persona" as const, p }))),
   ].slice(0, MAX_ITEMS);
 
@@ -98,6 +110,14 @@ async function main() {
   if (rejected.length) {
     log(`Проверка банка (#465): **${rejected.length}** ${rejected.length === 1 ? "текст" : "текстов"} — брак, в архив:`);
     for (const r of rejected.slice(0, 20)) log(`- \`${r.id.slice(0, 8)}\` — ${r.why}`);
+    log("");
+  }
+  if (speech.judged + speech.unjudged) {
+    log(`Оценщик «живая речь» (#478, ${routes.quality_bank_check?.[0] ?? "—"}): оценено **${speech.judged}**${speech.unjudged ? `, без оценки ${speech.unjudged} (оценщик не ответил — идут в прогон)` : ""}, брак — в архив: **${speech.archive.length}**.`);
+    for (const a of speech.archive.slice(0, 20)) log(`- \`${a.text.id.slice(0, 8)}\` — ${a.why}`);
+    if (speech.distrust) log(`- 🔴 оценщик забраковал больше половины оценённых — похоже на сбой оценщика (модель в маршруте? промпт?): **никого не архивируем**, все идут в прогон. Проверьте \`prompts/quality_bank_check.md\` и маршрут.`);
+    for (const w of speech.warn.slice(0, 20)) log(`- 🟡 \`${w.text.id.slice(0, 8)}\` (${w.text.source}) — ${w.why} — не архивирован, решите сами в /admin/quality/bank`);
+    if (judgeErrors.length) log(`- 🟡 оценщик не ответил: ${judgeErrors[0]}`);
     log("");
   }
   if (getAiMode() === "mock") log("⚠️ AI_MODE=mock — нет ключей ИИ, прогон заглушкой (результат не показателен).");

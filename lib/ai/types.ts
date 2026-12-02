@@ -21,6 +21,9 @@ export const AI_STEPS = [
   "quality_generate",
   // #354 (v2 Q3): разбор отзывов проверяющих → находки по компонентам (только /admin/quality, staging).
   "quality_analyze",
+  // #478 (контур качества B): оценщик «живая речь» для текстов банка — звучит ли текст как устный рассказ пожилого
+  // человека (1–5 + причина). Дешёвый шаг (Flash-Lite), кэш по тексту; только /admin/quality и quality-run (staging).
+  "quality_bank_check",
   // #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.4, флаг book_assembler): глава = раздел одним связным текстом из историй.
   "assemble",
   // #572 (флаг question_voice): озвучка вопросов интервью одним голосом. tts — текст → аудио (WAV) в Storage (lib/voice),
@@ -414,10 +417,26 @@ export const inputSchemas = {
             .max(8),
         })
         .optional(),
+      /**
+       * #541 («Сказка 2.0», только eval): сюжет сказки — «сказка с одной целью героя» или «биография в масках»
+       * (пересказ жизни по порядку). Оценщик видит сказку (план, страницы с номером главы-опоры `source`) и главы, по
+       * которым она написана, — заодно сверяет опору страниц. Промпт eval/judge.tale.md; модель — не та, что писала.
+       */
+      tale: z
+        .object({
+          id: z.string(),
+          title: z.string(),
+          moral: z.string().default(""),
+          plan: z.object({ goal: z.string(), trial: z.string().default(""), steps: z.array(z.string()).max(6).default([]) }).optional(),
+          pages: z.array(z.object({ n: z.number().int().min(1), text: z.string().min(1), source: z.number().int().nullable() })).min(1).max(14),
+          /** Главы входа сказки по порядку (номер = `source` страницы); текст — начало главы */
+          stories: z.array(z.object({ n: z.number().int().min(1), title: z.string(), text: z.string() })).min(1).max(14),
+        })
+        .optional(),
     })
     .refine(
-      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined,
-      "judge: нужны chapters (голос), golden (#256) или coherence (#425)",
+      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined,
+      "judge: нужны chapters (голос), golden (#256), coherence (#425) или tale (#541)",
     ),
   back_translate: z.object({
     /**
@@ -462,6 +481,12 @@ export const inputSchemas = {
     avoid: z.array(z.string().max(160)).max(60).default([]),
     /** Номер параллельного вызова — разный вход, разный ключ кэша, разные ответы */
     variant: z.number().int().min(0).max(20).default(0),
+  }),
+  quality_bank_check: z.object({
+    /** Язык текста банка (оригинала пары): ru — у ru-ko и ru-kk, kk — у kk-ru */
+    lang: z.enum(["ru", "kk"]),
+    /** Текст банка — рассказ вымышленной личности от первого лица. Больше во входе ничего: кэш ai_cache — по тексту */
+    text: z.string().min(20).max(4000),
   }),
   quality_analyze: z.object({
     /** Языковая пара «откуда-куда»: ru-ko, ru-kk, kk-ru */
@@ -652,6 +677,22 @@ export const outputSchemas = {
         }),
       )
       .optional(),
+    /**
+     * #541: сюжет «Сказки 2.0». plot: 5 — сказка с одной целью героя, испытанием и развязкой; 3 — цель есть, но страницы
+     * идут по этапам жизни; 1 — биография в масках (родился — учился — работал — женился). goal — цель героя словами
+     * оценщика («» — цели нет). biography_pages — страницы, которые пересказывают этап жизни, а не двигают сюжет;
+     * false_sources — страницы, чья глава-опора `source` названа неверно (мотива в этой главе нет).
+     */
+    tale: z
+      .object({
+        id: z.string(),
+        plot: z.coerce.number().int().min(1).max(5),
+        goal: z.preprocess((v) => v ?? "", z.string()).default(""),
+        biography_pages: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
+        false_sources: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
+        comment: z.preprocess((v) => v ?? "", z.string()).default(""),
+      })
+      .optional(),
   }),
   back_translate: z.object({
     chapters: z.array(
@@ -720,6 +761,14 @@ export const outputSchemas = {
     epigraph: z.preprocess((v) => v ?? "", z.string()).default(""),
     /** Подзаголовок главы из слов рассказчика */
     subtitle: z.preprocess((v) => v ?? "", z.string()).default(""),
+  }),
+  quality_bank_check: z.object({
+    /** 5 — живой устный рассказ пожилого человека … 1 — служебный / машинный текст (якоря — в промпте). Брак: < 4 */
+    score: z.preprocess((v) => (typeof v === "string" ? Number(v.replace(",", ".")) : v), z.number().min(1).max(5)).transform((n) => Math.round(n)),
+    /** Почему такая оценка — одной-двумя фразами по-русски (для админки и Summary quality-run) */
+    reason: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 400) : v), z.string().min(1)),
+    /** До трёх мест текста, которые звучат не как живая речь (дословно); у оценки 5 — пусто */
+    phrases: z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).slice(0, 3) : []), z.array(z.string().max(300))).default([]),
   }),
   quality_analyze: z.object({
     findings: z

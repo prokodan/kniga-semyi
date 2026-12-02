@@ -150,3 +150,69 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  # #518: тот же сайт БЕЗ флагов — как Production (FLAGS_ON=none → /api/health flags_on = []). Обычный e2e идёт со всеми
+  # флагами, поэтому экран, который флаг меняет, там проверяется только в новом виде; здесь — путь v1, который сейчас у
+  # всех живых семей (старт → голосовое согласие → интервью → глава RU | KR → голос по QR → книга PDF → сказка 1.0), и
+  # выкатка флага одной семье через families.labs. Отдельный job параллельно с e2e: свои сборка и база, iPhone (WebKit).
+  e2e-prod:
+    name: e2e-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AI_MODE: mock
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      ADMIN_PIN: "246810"
+      KIOSK_PIN: "1357"
+      LISTEN_SECRET: e2e-only-listen-secret
+      # и сборка, и сайт, и seed:demo — без флагов; E2E_MODE=prod выбирает проект prod (playwright.config.ts)
+      FLAGS_ON: none
+      E2E_MODE: prod
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/supabase-cli
+      - name: Supabase локально (фоном)
+        run: |
+          nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
+            > "$RUNNER_TEMP/supabase.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/supabase.pid"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Кэш браузера Playwright
+        id: pw-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: WebKit (iPhone)
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then npx playwright install-deps webkit; else npx playwright install --with-deps webkit; fi
+      - name: Сборка (без флагов)
+        run: npm run build
+      - name: Ждём Supabase
+        run: |
+          pid=$(cat "$RUNNER_TEMP/supabase.pid")
+          for i in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          tail -n 20 "$RUNNER_TEMP/supabase.log"
+          supabase status -o env > "$RUNNER_TEMP/sb.env"
+          set -a; . "$RUNNER_TEMP/sb.env"; set +a
+          key="${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          [ -n "$key" ] || { echo "::error::supabase start не поднял стек — см. лог выше"; exit 1; }
+          # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
+          echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: E2E как в проде (без флагов) — путь семьи v1 + флаг одной семье (labs)
+        run: npx playwright test --project=prod
+      - name: Отчёт Playwright (скриншоты и трейсы)
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report-prod
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

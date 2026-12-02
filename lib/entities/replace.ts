@@ -113,6 +113,37 @@ export function replaceRu(text: string | null, fromRaw: string, toRaw: string): 
   return { text: out, count };
 }
 
+/**
+ * #441: то же написание — в facts главы (`stories.facts[].value`). Правка словаря меняла только заголовок, цитату и текст:
+ * в facts оставалось старое имя, и древо (loadTree) или шаг edit при пересборке главы возвращали его в словарь строкой.
+ * Меняем значения всех видов фактов (имя бывает и в событии: «переезд в Уштобе»); одинаковые после замены факты — один раз.
+ */
+export function renameFacts<T extends { type: string; value: string; year?: number | null; relation?: string | null }>(
+  facts: readonly T[] | null | undefined,
+  from: string,
+  to: string,
+): { facts: T[]; count: number } {
+  const list = Array.isArray(facts) ? facts : [];
+  let count = 0;
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const f of list) {
+    if (!f || typeof f.value !== "string") {
+      out.push(f);
+      continue;
+    }
+    const r = replaceRu(f.value, from, to);
+    const next = r.count > 0 ? { ...f, value: r.text } : f;
+    count += r.count;
+    const key = `${next.type}|${normName(next.value).toLowerCase()}|${next.year ?? ""}|${next.relation ?? ""}`;
+    // дубль появился из-за замены («Вова» и «Володя» в одной главе) — оставляем первый; исходные дубли не трогаем
+    if (r.count > 0 && seen.has(key)) continue;
+    seen.add(key);
+    out.push(next);
+  }
+  return { facts: count > 0 ? out : [...list], count };
+}
+
 /** Сколько раз имя (с падежными формами для однословных) встречается в тексте. */
 export function countRu(text: string | null, nameRaw: string): number {
   const name = normName(nameRaw);

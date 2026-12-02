@@ -234,6 +234,9 @@ export default async function QualityNowPage({ searchParams }: { searchParams: S
                   <form action={bankDecisionAction}>
                     <Hidden name="item" value={b.item_id} />
                     <Hidden name="ref" value={b.item_ref ?? ""} />
+                    <Hidden name="link" value={b.link_id} />
+                    <Hidden name="pair" value={b.pair} />
+                    <Hidden name="title" value={b.title} />
                     <Hidden name="choice" value="archive" />
                     <button type="submit" className={`${btnCls} w-full`} data-testid="bank-archive">
                       Текст в архив
@@ -241,6 +244,9 @@ export default async function QualityNowPage({ searchParams }: { searchParams: S
                   </form>
                   <form action={bankDecisionAction}>
                     <Hidden name="item" value={b.item_id} />
+                    <Hidden name="link" value={b.link_id} />
+                    <Hidden name="pair" value={b.pair} />
+                    <Hidden name="title" value={b.title} />
                     <Hidden name="choice" value="keep" />
                     <button type="submit" className={`${btnGhostCls} w-full`} data-testid="bank-keep">
                       Оставить

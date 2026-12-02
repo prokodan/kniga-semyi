@@ -8,7 +8,7 @@ import { getDbOrNull } from "@/lib/db";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { EntityError, type ChapterPatch, type ChapterText, type EntityRepo, type EntityRow, type NewEntity } from "./service";
 
-const CHAPTER_FIELDS = "id, status, title, quote, text_ru, title_ko, quote_ko, text_ko, created_at";
+const CHAPTER_FIELDS = "id, status, title, quote, text_ru, title_ko, quote_ko, text_ko, facts, created_at"; // #441: + facts
 
 function conflict(e: { code?: string; message: string }): Error {
   // 23505 — уникальность (family_id, lower(name_ru))
@@ -109,7 +109,7 @@ export class MemoryEntityRepo implements EntityRepo {
     return [...this.stories.stories.values()]
       .filter((s) => s.family_id === familyId && !s.parent_story_id && s.status !== "skipped")
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .map(({ id, status, title, quote, text_ru, title_ko, quote_ko, text_ko }) => ({ id, status, title, quote, text_ru, title_ko, quote_ko, text_ko }));
+      .map(({ id, status, title, quote, text_ru, title_ko, quote_ko, text_ko, facts }) => ({ id, status, title, quote, text_ru, title_ko, quote_ko, text_ko, facts: structuredClone(facts ?? []) }));
   }
 
   async saveChapter(id: string, patch: ChapterPatch) {

@@ -21,7 +21,7 @@ export const DEFAULT_TRANSLATE_TO = "ko";
 
 /**
  * Вариант промпта по входу шага: перевод — язык `to` (нет — ko, как до v2); completeness с `next` (#105 п. 1,
- * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md, mixed без spokenLangs (#418) — transcribe.mixed.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md; next_question / completeness со `spine` (#446, флаг book_assembler) — next_question.v2.md, completeness.v2.md, completeness.nextv2.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
+ * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md, mixed без spokenLangs (#418) — transcribe.mixed.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md; judge с `tale` (#541) — eval/judge.tale.md; next_question / completeness со `spine` (#446, флаг book_assembler) — next_question.v2.md, completeness.v2.md, completeness.nextv2.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
  */
 export function promptVariant(step: AiStep, input: unknown): string | undefined {
   const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; next?: unknown; golden?: unknown; coherence?: unknown; spokenLangs?: unknown };
@@ -43,6 +43,7 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   if (step === "back_translate" && (o as { lang?: unknown }).lang === "kk") return "kk";
   if (step === "judge" && o.golden) return "golden"; // #256: eval/judge.golden.md
   if (step === "judge" && o.coherence) return "coherence"; // #425: eval/judge.coherence.md
+  if (step === "judge" && (o as { tale?: unknown }).tale) return "tale"; // #541: eval/judge.tale.md — сюжет «Сказки 2.0»
   // #426 (флаг book_assembler): пары «уточнение → ответ» — prompts/edit.v2.md; без пар — edit.md, версия и кэш прежние (тест)
   if (step === "edit" && Array.isArray((o as { followups?: unknown }).followups)) return "v2";
   // волна 3a (флаг book_assembler): связка между главами — prompts/assemble.link.md; без link — assemble.md, версия и кэш прежние (тест)

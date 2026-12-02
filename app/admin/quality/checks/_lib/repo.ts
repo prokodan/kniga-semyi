@@ -50,7 +50,11 @@ export interface CheckStore {
   saveFeedback(linkId: string, input: CheckFeedbackInput): Promise<boolean>;
   complete(linkId: string): Promise<void>;
   revoke(linkId: string): Promise<void>;
-  /** #465: «Непонятен оригинал» — Данил решил оставить текст: отметка kept в terms["$"] (карточка банка уходит) */
+  /**
+   * #465: «Непонятен оригинал» — Данил решил оставить текст: отметка kept в terms["$"] (карточка банка уходит).
+   * #477: только запасной путь для базы до миграции — решение теперь в находке про банк (lib/quality/bank-findings.ts),
+   * отзыв не трогаем: эта запись двигает updated_at отзыва (триггер), и quality-digest разбирает текст ещё раз.
+   */
   keepOriginal(itemId: string): Promise<void>;
 }
 
@@ -151,7 +155,7 @@ export class SupabaseCheckStore implements CheckStore {
     if (error) throw new Error(`review_feedback: ${error.message}`);
     for (const r of (data ?? []) as { paragraph: number; terms: unknown }[]) {
       if (!r.terms || typeof r.terms !== "object" || !("$" in (r.terms as object))) continue;
-      // updated_at не трогаем: это решение админа, а не новый отзыв (разбор не должен разбирать текст заново)
+      // запасной путь (#477): триггер set_updated_at всё равно двигает updated_at — разбор увидит текст ещё раз
       const { error: e2 } = await this.db.from("review_feedback").update({ terms: withKept(r.terms) }).eq("item_id", itemId).eq("paragraph", r.paragraph);
       if (e2) throw new Error(`review_feedback: ${e2.message}`);
     }

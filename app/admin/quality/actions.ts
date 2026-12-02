@@ -87,6 +87,8 @@ export async function generateAction(fd: FormData): Promise<void> {
     );
     const what = kind === "persona" ? "личностей" : "текстов";
     msg = r.added ? `Сгенерировано ${what}: ${r.added} — они в «Новых».` : `Ничего не сгенерировано.`;
+    // #478: оценщик «живая речь» — что не пустил в банк и почему (первая причина; остальные — числом)
+    if (r.rejected.length) msg += ` Оценщик не пустил в банк: ${r.rejected.length} (${r.rejected[0]}).`;
     if (r.failed) {
       msg += ` Не получилось вызовов: ${r.failed} (${r.errors[0] ?? "ошибка ИИ"}).`;
       if (!r.added) tone = "err";

@@ -1,10 +1,11 @@
 // E2E (I13): главные пути семьи, киоска, кабинета АКНЦ и админки — в AI_MODE=mock на демо-семье I12.
 //   npm run e2e                                  # все профили: iPhone (WebKit), Pixel (Chromium), iPad (WebKit)
 //   npm run e2e -- --project=iphone              # только семья на iPhone
+//   E2E_MODE=prod npm run e2e                    # #518: «как в проде» — без флагов (FLAGS_ON=none), только проект prod
 // Нужен сайт с ЛОКАЛЬНОЙ базой Supabase (supabase start): тесты сбрасывают демо и создают семьи. На облачную базу
 // не запускаемся — см. assertLocalDb. В CI всё это делает job e2e в .github/workflows/ci.yml.
-import { defineConfig, devices } from "@playwright/test";
-import { E2E_ENV } from "./e2e/env";
+import { defineConfig, devices, type Project } from "@playwright/test";
+import { E2E_ENV, E2E_PROD_MODE } from "./e2e/env";
 
 const PORT = Number(process.env.E2E_PORT ?? 3000);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
@@ -20,6 +21,34 @@ assertLocalDb();
 for (const [k, v] of Object.entries(E2E_ENV)) process.env[k] = v; // seed:demo и тесты видят те же значения
 
 const ci = Boolean(process.env.CI);
+
+// Обычный прогон: все флаги включены (FLAGS_ON не задан).
+const flagsOnProjects: Project[] = [
+  // 1. Демо-семья через npm run seed:demo (как утром перед питчем). Остальные проекты ждут её.
+  { name: "setup", testMatch: /demo\.setup\.ts/ },
+  // 2. Семья и кабинет центра — телефон (iPhone Safari в первую очередь).
+  { name: "iphone", use: { ...devices["iPhone 13"] }, testMatch: /(family|center)\.spec\.ts/, dependencies: ["setup"] },
+  {
+    name: "pixel",
+    // E2E_CHROME — свой Chrome вместо скачанного Chromium (если npx playwright install недоступен)
+    use: { ...devices["Pixel 7"], launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {} },
+    testMatch: /family\.spec\.ts/,
+    dependencies: ["setup"],
+  },
+  // 3. Киоск АКНЦ — планшет в альбомной ориентации.
+  { name: "ipad", use: { ...devices["iPad (gen 7) landscape"] }, testMatch: /kiosk\.spec\.ts/, dependencies: ["setup"] },
+  // #200: киоск на телефоне и планшете — скриншоты шагов (e2e-screens/) и проверка «без горизонтальной прокрутки».
+  { name: "screens", use: { browserName: "webkit" }, testMatch: /kiosk-screens\.spec\.ts/, dependencies: ["setup"] },
+  // 4. «Сбросить демо» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
+  { name: "admin", use: { ...devices["iPhone 13"] }, testMatch: /admin\.spec\.ts/, dependencies: ["iphone", "pixel", "ipad", "screens"] },
+];
+
+// #518: E2E_MODE=prod — сайт без флагов (как Production) и только путь семьи v1 (e2e/*.prod.spec.ts, iPhone WebKit).
+// Обычные проекты в этом режиме не идут: они написаны под «все флаги включены».
+const prodModeProjects: Project[] = [
+  { name: "setup", testMatch: /demo\.setup\.ts/ },
+  { name: "prod", use: { ...devices["iPhone 13"] }, testMatch: /\.prod\.spec\.ts/, dependencies: ["setup"] },
+];
 
 export default defineConfig({
   testDir: "e2e",
@@ -39,25 +68,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "off",
   },
-  projects: [
-    // 1. Демо-семья через npm run seed:demo (как утром перед питчем). Остальные проекты ждут её.
-    { name: "setup", testMatch: /demo\.setup\.ts/ },
-    // 2. Семья и кабинет центра — телефон (iPhone Safari в первую очередь).
-    { name: "iphone", use: { ...devices["iPhone 13"] }, testMatch: /(family|center)\.spec\.ts/, dependencies: ["setup"] },
-    {
-      name: "pixel",
-      // E2E_CHROME — свой Chrome вместо скачанного Chromium (если npx playwright install недоступен)
-      use: { ...devices["Pixel 7"], launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {} },
-      testMatch: /family\.spec\.ts/,
-      dependencies: ["setup"],
-    },
-    // 3. Киоск АКНЦ — планшет в альбомной ориентации.
-    { name: "ipad", use: { ...devices["iPad (gen 7) landscape"] }, testMatch: /kiosk\.spec\.ts/, dependencies: ["setup"] },
-    // #200: киоск на телефоне и планшете — скриншоты шагов (e2e-screens/) и проверка «без горизонтальной прокрутки».
-    { name: "screens", use: { browserName: "webkit" }, testMatch: /kiosk-screens\.spec\.ts/, dependencies: ["setup"] },
-    // 4. «Сбросить демо» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
-    { name: "admin", use: { ...devices["iPhone 13"] }, testMatch: /admin\.spec\.ts/, dependencies: ["iphone", "pixel", "ipad", "screens"] },
-  ],
+  projects: E2E_PROD_MODE ? prodModeProjects : flagsOnProjects,
   webServer: {
     // В CI сайт уже собран шагом «Сборка»; локально — npm run build заранее (или E2E_SERVER="npm run dev").
     command: process.env.E2E_SERVER ?? `npm run start -- -p ${PORT}`,

@@ -80,6 +80,9 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
     [{ provider: "openai", model: "gpt-5.5" }, { provider: "openai", model: "gpt-5.4" }, OPENAI_TEXT],
     45_000,
   ),
+  // #478: оценщик «живая речь» текстов банка — дёшево: Flash-Lite → Flash → платный резерв (как pronounce). Только
+  // /admin/quality и quality-run на staging; 20 с — «Сгенерировать N» зовёт его после quality_generate в той же функции.
+  quality_bank_check: route("quality_bank_check", [FLASH_LITE, FLASH, OPENAI_TEXT], 20_000),
   // #524 (решение Данила 01.12, вечер): сборка главы — Flash-Lite первым, Flash — резерв, потом платный резерв. По eval
   // #511 / #524 Flash и GPT-5.4 не лучше Flash-Lite сверх шума оценщика (±0,25), а дороже в 2–5 раз (было: Flash первым, #498).
   // Оценщик (judge) — gpt-5.4-mini и никогда не та модель, что собрала главу. 50 с — один вызов в своей функции

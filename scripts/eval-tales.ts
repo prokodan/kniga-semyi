@@ -3,16 +3,19 @@
 //   AI_MODE=gemini npx tsx scripts/eval-tales.ts --label "до" --out eval-out/tales.md --json eval-out/tales.json
 // Вручную в Actions: eval → Run workflow → tales ✓ (personas — тестовые личности: saule, lyudmila, nikolai, oksana).
 // Истории — ответы из таблиц + edit как в конвейере (кэш eval общий с eval сборщика); вызовов tale — по одному на объём.
+// #541: «Сказку 2.0» после проверок без ИИ читает оценщик сюжета (шаг judge, eval/judge.tale.md) — «сказка с одной целью
+// героя или пересказ жизни?». Модель оценщика — не та, что писала сказку: маршрут judge здесь Flash-Lite → Flash, а
+// модель автора исключается вызовом (в eval сказку пишет Flash, как в продукте, запасной — Flash-Lite). --no-judge — без него.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { instrument } from "@/eval/quality";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
-import { EvalStore } from "@/eval/store";
+import { EvalStore, evalFlash, evalFlashLite } from "@/eval/store";
 import { renderTaleReport, runTale2Volumes, runTaleVolumes, TALE2_SECTION_VOLUMES, TALE_VOLUMES, taleCost, type TaleEvalSummary } from "@/eval/tales";
 import { estimateCostUsd } from "@/lib/ai/util";
-import { createRouter } from "@/lib/ai/router";
+import { createRouter, type AiRouter } from "@/lib/ai/router";
 import { getAiMode } from "@/lib/env";
 
 async function main() {
@@ -24,6 +27,8 @@ async function main() {
       sections: { type: "string" },
       "skip-v2": { type: "boolean", default: false },
       "skip-little": { type: "boolean", default: false },
+      // #541: без оценщика сюжета — «биография в масках» по словам этапов жизни, как раньше
+      "no-judge": { type: "boolean", default: false },
       label: { type: "string", default: "до" },
       out: { type: "string" },
       json: { type: "string" },
@@ -39,13 +44,25 @@ async function main() {
   const volumes = values.volumes ? values.volumes.split(",").map(Number) : [...TALE_VOLUMES];
   const sections = values.sections ? values.sections.split(",").map(Number) : [...TALE2_SECTION_VOLUMES];
 
-  const store = new EvalStore({
+  const storeOpts = {
     routesFile: process.env.EVAL_ROUTES_FILE?.trim() || undefined,
     cacheFile: process.env.EVAL_CACHE_FILE?.trim() || undefined,
     model: process.env.EVAL_MODEL?.trim() || undefined,
-  });
+  };
+  // #541: оценщик сюжета — Flash-Lite, запасной Flash (модели прода); автора сказки роутер исключит (avoidModels)
+  const prod = new EvalStore({ routesFile: storeOpts.routesFile }).prodRoutes;
+  const judges = [evalFlashLite(prod), evalFlash(prod)].filter((e) => e !== undefined);
+  const store = new EvalStore({ ...storeOpts, ...(judges.length === 2 && !storeOpts.model ? { routes: { judge: judges } } : {}) });
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
-  const inst = instrument(createRouter({ store }), pace);
+  const router = createRouter({ store });
+  // кто написал последнюю «Сказку 2.0»: ответ из кэша — автор неизвестен (null)
+  let tale2Writer: string | null = null;
+  const tap = (async (step, input, opts) => {
+    const res = await router.runWithMeta(step, input, opts);
+    if (step === "tale_v2") tale2Writer = res.cached || res.provider === "mock" ? null : res.model;
+    return res;
+  }) as AiRouter["runWithMeta"];
+  const inst = instrument({ runWithMeta: tap }, pace);
   console.log(`Режим ИИ: ${mode}; личности: ${personas.join(", ")}; объёмы: ${volumes.join(" / ")}`);
 
   const summary: TaleEvalSummary = { startedAt: new Date().toISOString(), mode, label: values.label!, commit: process.env.GITHUB_SHA, models: [], personas: [] };
@@ -53,10 +70,10 @@ async function main() {
     const persona = loadPersona(key);
     const r = values["skip-little"] ? { runs: [], available: 0, errors: [] } : await runTaleVolumes({ persona, ai: inst.ai, volumes });
     // «Сказка 2.0» (prompts/tale_v2.md): порог в разделах и историях — те же истории (кэш edit общий)
-    const r2 = values["skip-v2"] ? null : await runTale2Volumes({ persona, ai: inst.ai, volumes: sections });
+    const r2 = values["skip-v2"] ? null : await runTale2Volumes({ persona, ai: inst.ai, volumes: sections, judge: !values["no-judge"], writer: () => tale2Writer });
     summary.personas.push({ key, ...r, errors: [...r.errors, ...(r2?.errors ?? [])], ...(r2 ? { runs2: r2.runs, sections: r2.sections } : {}) });
     for (const run of r2?.runs ?? []) {
-      console.log(`${key} × ${run.sections} разделов (${run.stories} историй), «Сказка 2.0»: ${run.error ? `⚠️ ${run.error}` : `${run.pages.length} стр., без опоры ${run.unanchored}, флажков ${run.issues.length}, повторы ${run.repeats}`}`);
+      console.log(`${key} × ${run.sections} разделов (${run.stories} историй), «Сказка 2.0»: ${run.error ? `⚠️ ${run.error}` : `${run.pages.length} стр., без опоры ${run.unanchored}, флажков ${run.issues.length}, повторы ${run.repeats}, сюжет ${run.judge ? `${run.judge.plot} из 5` : "не оценён"}`}`);
     }
     for (const run of r.runs) {
       console.log(`${key} × ${run.chapters}: ${run.error ? `⚠️ ${run.error}` : `${run.pages.length} стр., флажков ${run.issues.length}, повторы ${run.repeats}, покрытие ${Math.round(run.coverage * 100)} %`}`);
@@ -65,6 +82,7 @@ async function main() {
   }
   summary.models = inst.models("tale");
   summary.models2 = inst.models("tale_v2");
+  summary.judgeModels = inst.models("judge");
   // себестоимость текста: настоящие токены ответов этого прогона × платный прайс модели (в eval ключ может быть бесплатным)
   summary.cost = taleCost(store.usage, (model, usage) => estimateCostUsd(model, true, usage));
   mkdirSync(REPORTS_DIR, { recursive: true });

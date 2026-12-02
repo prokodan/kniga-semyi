@@ -1,5 +1,15 @@
 // Общие значения e2e (I13): их видят и playwright.config.ts (окружение сайта), и тесты.
+
+/**
+ * #518: режим «как в проде» — `E2E_MODE=prod npm run e2e`. Обычный прогон e2e идёт со всеми флагами (FLAGS_ON не задан),
+ * этот — без единого (`FLAGS_ON=none`, как Production: /api/health → flags_on = []): путь семьи v1, который сейчас у
+ * всех живых семей, и выкатка флага одной семье через `families.labs`. Только проект `prod` (e2e/*.prod.spec.ts).
+ * Сборку делать с тем же FLAGS_ON=none (job e2e-prod в ci.yml так и делает).
+ */
+export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
+
 export const E2E_ENV = {
+  ...(E2E_PROD_MODE ? { FLAGS_ON: "none" } : {}),
   AI_MODE: "mock",
   ADMIN_PIN: process.env.ADMIN_PIN || "246810",
   KIOSK_PIN: process.env.KIOSK_PIN || "1357",
