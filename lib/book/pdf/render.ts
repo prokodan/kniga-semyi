@@ -49,6 +49,8 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string } =
       .join("") +
     // волна 3a: корейские эквиваленты во вставке «Слова нашей семьи» и её заголовок
     ` ${book.inserts.words.map((w) => w.equivalents.ko ?? "").join(" ")} ${book.inserts.words.length ? "우리 가족의 말" : ""} ${book.inserts.behest ? "당부" : ""}` +
+    // #545 / #548: значения слов по-корейски и переводы «Наказа»
+    ` ${book.inserts.words.map((w) => w.meanings?.ko ?? "").join(" ")} ${(book.inserts.behest?.translations ?? []).map((t) => t.ko ?? "").join(" ")}` +
     // #340: докупленный корейский — та же проверка подмножества шрифта
     book.extras.flatMap((p) => (p.lang === "ko" ? p.chapters.map((c) => ` ${c.title} ${c.quote ?? ""} ${c.text}`) : [])).join("");
   return {

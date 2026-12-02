@@ -5,25 +5,40 @@ import "server-only";
 // функции (лимит 60 с): сборка → (повтор с замечанием проверок) → оценщик «Связности» → перевод главы на каждый язык книги.
 // Ответы моделей — в ai_cache по хэшу входа (роутер): повторный заход по тем же историям ничего не стоит.
 // Флаг выключен у семьи — ничего не делаем; глава не прошла проверки — status rejected, семья видит истории, как сейчас.
+//
+// Полировка языков (флаг тот же):
+//   #495 — язык оригинала главы решает рассказ (origin.ts). Рассказ по-казахски: «главная» строка главы — казахская
+//          (сборка из слов рассказчика, проверки, оценщик), русская строка — перевод этой главы kk → ru; показ не
+//          меняется (русская строка ready + казахская той же сборки). Рассказ по-русски — всё как было;
+//   #494 — после перевода главы на корейский / казахский — обратный перевод другой моделью (back.ts): строка перевода
+//          ждёт его в статусе checking, потом ready; флажок major — пометка «проверить перевод», не отказ;
+//   #529 — имена корейской главы по словарю семьи (translate.ts): расхождение — флажок name:dict и та же пометка;
+//   #548 — «Наказ внукам» на языках книги: фразы раздела «Слова внукам» переводятся переводом главы с теми же
+//          проверками (level/behest-run.ts), результат — в scores.behest главной строки.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BLOCKS } from "@/content/questions/blocks";
 import { resolveBankV2 } from "@/content/questions/spine";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
+import { BEHEST_TR_VERSION, legacyBehest, readBehest, type StoredBehest } from "@/lib/book/level/behest";
+import { translateBehest } from "@/lib/book/level/behest-run";
 import { NO_LINK, linkHash, linkable, narratorWords, nextChapter, previousChapter } from "@/lib/book/level/link";
 import { makeLink } from "@/lib/book/level/link-run";
 import { isShownChapter } from "@/lib/book/level/review";
 import { narratorGender } from "@/lib/book/narrator";
 import { bookLangs, loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
+import { sha256, stableStringify } from "@/lib/ai/util";
 import { flag } from "@/lib/flags";
 import { requiredSpellingsKk, namesForTranslateKk } from "@/lib/pipeline/kk";
 import { namesForTranslate } from "@/lib/pipeline/entities";
 import { requiredSpellings } from "@/lib/pipeline/names";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
-import { JudgeUnratedError, assembleOnce, coherencePasses, judgeChapter, readerText } from "./chapter";
+import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type StoredBack } from "./back";
+import { JudgeUnratedError, assembleOnce, coherencePasses, judgeChapter, readerText, type OriginSource } from "./chapter";
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
-import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type ChapterSource, type SourceStory } from "./source";
+import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
+import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
 import { translateChapter } from "./translate";
 
 /** Готовая история раздела не менялась столько — можно собирать главу («после сессии», а не на каждый ответ). */
@@ -35,6 +50,8 @@ export const ASSEMBLE_MAX_PER_RUN = 4;
 /** Шаг завис (функцию убили) — через столько таймер повторит его. */
 export const ASSEMBLE_STALE_MS = 4 * 60_000;
 const MAX_TRANSLATE_ATTEMPTS = 2;
+/** #494: обратный перевод не ответил столько раз — глава перевода показывается без него (причина — в scores.back.error). */
+const MAX_BACK_ATTEMPTS = 2;
 const ACTIVE: readonly string[] = ["uploaded", "transcribing", "editing", "translating"];
 
 export interface ChapterKey {
@@ -44,7 +61,7 @@ export interface ChapterKey {
 }
 
 export interface UnitResult {
-  /** Что сделали: assemble | retry | judge | translate:<lang> | link | link:<lang> | — */
+  /** Что сделали: assemble | retry | judge | translate:<lang> | back:<lang> | link | link:<lang> | behest:<lang> | — */
   unit: string;
   status: string;
   /** Есть следующий шаг — вызвать ещё раз */
@@ -86,7 +103,9 @@ function recordModels(ai: Ai) {
 }
 
 interface Loaded {
-  src: ChapterSource;
+  src: OriginSource;
+  /** #495: язык оригинала главы — язык её «главной» строки book_chapters (сборка); ru — как всегда */
+  origin: ChapterOrigin;
   langs: BookLang[];
   entities: FamilyEntity[];
   /** В разделе есть история, которая ещё в конвейере */
@@ -118,25 +137,33 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   const entities = ((ents ?? []) as (FamilyEntity & { same_as?: string | null })[]).filter((e) => !e.same_as);
   const packs = fam.culture_packs?.length ? fam.culture_packs : [...DEFAULT_CULTURE_PACKS];
   const bank = new Map(resolveBankV2(packs, "ru").map((q) => [q.id, q.ru]));
-  const stories: SourceStory[] = ready
-    .map((raw) => withStoryTexts(raw, texts))
-    .filter((s) => s.text_ru?.trim())
-    .map((s) => ({
+  const withTexts = ready.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim());
+  const answersOf = (s: Story) => [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].map((a) => (a ?? "").trim()).filter(Boolean);
+  // #495: рассказ раздела в основном казахский — глава собирается из оригинала (слов рассказчика), а не из русской версии
+  const origin = chapterOrigin(withTexts.map((s) => ({ answers: answersOf(s) })));
+  const stories: SourceStory[] = withTexts.map((s) => {
+    const answers = answersOf(s);
+    const own = originalText({ answers, textRu: s.text_ru!.trim() }, origin);
+    // заголовок и яркая фраза истории — русские (их писал редактор): в казахскую главу их не берём
+    const kkStory = origin === "kk" && own.lang === "kk" && own.text !== s.text_ru!.trim();
+    return {
       id: s.id,
       questionId: s.question_id,
       question: s.question_id ? (bank.get(s.question_id) ?? "") : "",
-      title: s.title ?? "",
-      text: s.text_ru!.trim(),
-      quote: s.quote ?? "",
+      title: kkStory ? "" : (s.title ?? ""),
+      text: own.text,
+      quote: kkStory ? "" : (s.quote ?? ""),
       facts: Array.isArray(s.facts) ? s.facts : [],
-      answers: [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].map((a) => a.trim()).filter(Boolean),
+      answers,
       followups: (s.followups ?? []).filter((f) => f.answer?.trim()).map((f) => ({ question: f.question ?? "", answer: f.answer })),
       createdAt: s.created_at,
-    }));
+    };
+  });
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
-    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null },
+    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin === "kk" ? { lang: "kk" as const } : {}) },
+    origin,
     langs: bookLangs(fam),
     entities,
     active: all.some((s) => ACTIVE.includes(s.status)),
@@ -190,7 +217,9 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
   if (loaded.active) return { unit: "—", status: "история раздела ещё в конвейере", more: false };
   const hash = sourceHash(src);
   const rows = await rowsOf(db, key);
-  const ru = rows.find((r) => r.lang === "ru");
+  // #495: «главная» строка главы — на языке оригинала (ru — как всегда; kk — рассказ по-казахски)
+  const base: BookLang = loaded.origin;
+  const ru = rows.find((r) => r.lang === base);
   const rec = recordModels(baseAi);
   const opts = { familyId: key.familyId, deadline: o.deadline };
   const gaps = chapterGaps(src);
@@ -201,7 +230,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // #530: рассказчик отвечает одним-двумя словами — связывать нечего: сразу рассказами, без расхода на модель
       const thin = thinChapter(src);
       if (thin) {
-        await upsert(db, key, "ru", {
+        await upsert(db, key, base, {
           title: null,
           text: null,
           story_order: orderStories(src.stories, src.birthYear).map((x) => x.id),
@@ -215,39 +244,40 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           status: "rejected",
           scores: {},
         });
-        const old = rows.filter((r) => r.lang !== "ru").map((r) => r.id);
+        const old = rows.filter((r) => r.lang !== base).map((r) => r.id);
         if (old.length) await db.from("book_chapters").delete().in("id", old);
-        return { unit: "assemble", status: "rejected", more: false, note: "мало слов рассказчика — без модели" };
+        // #548: у раздела «Слова внукам» дальше — перевод «Наказа» (фразы берутся из историй, глава для этого не нужна)
+        return { unit: "assemble", status: "rejected", more: key.block === "legacy", note: "мало слов рассказчика — без модели" };
       }
       const res = await assembleOnce(rec.ai, src, null, opts);
       const status = res.checks.ok ? "checking" : res.checks.retryNote ? "assembling" : "rejected";
-      await upsert(db, key, "ru", ruPatch(res.composed, res.checks, { source_hash: hash, gaps, attempts: 1, status, scores: { ...res.checks.scores, models: { assemble: rec.models.assemble }, attempts: 1 } }));
-      // переводы старого текста главы больше не годятся
-      const stale = rows.filter((r) => r.lang !== "ru").map((r) => r.id);
+      await upsert(db, key, base, ruPatch(res.composed, res.checks, { source_hash: hash, gaps, attempts: 1, status, scores: { ...res.checks.scores, models: { assemble: rec.models.assemble }, attempts: 1, ...(base !== "ru" ? { origin: base } : {}) } }));
+      // переводы старого текста главы больше не годятся (и прежняя главная строка, если язык оригинала сменился)
+      const stale = rows.filter((r) => r.lang !== base).map((r) => r.id);
       if (stale.length) await db.from("book_chapters").delete().in("id", stale);
-      return { unit: "assemble", status, more: status !== "rejected" };
+      return { unit: "assemble", status, more: status !== "rejected" || key.block === "legacy" };
     }
     // 2. повтор с замечанием проверок (один)
     if (ru.status === "assembling") {
       const note = ru.checks.filter((c) => c.severity === "fail").map((c) => `• ${c.detail}`).join("\n").slice(0, 1200);
       if (ru.attempts >= 2 || !note) {
-        await upsert(db, key, "ru", { status: "rejected", source_hash: hash });
-        return { unit: "retry", status: "rejected", more: false };
+        await upsert(db, key, base, { status: "rejected", source_hash: hash });
+        return { unit: "retry", status: "rejected", more: key.block === "legacy" };
       }
       const res = await assembleOnce(rec.ai, src, note, opts);
       const fails = (cs: { severity: string }[]) => cs.filter((c) => c.severity === "fail").length;
       const status = res.checks.ok ? "checking" : "rejected";
       // повтор хуже первой попытки — оставляем текст первой (он всё равно отклонён, но ближе к историям)
       const better = res.checks.ok || fails(res.checks.issues) <= fails(ru.checks);
-      await upsert(db, key, "ru", {
+      await upsert(db, key, base, {
         ...(better ? ruPatch(res.composed, res.checks, {}) : {}),
         source_hash: hash,
         gaps,
         attempts: 2,
         status,
-        scores: { ...(better ? res.checks.scores : ru.scores), models: { assemble: rec.models.assemble }, attempts: 2 },
+        scores: { ...(better ? res.checks.scores : ru.scores), models: { assemble: rec.models.assemble }, attempts: 2, ...(base !== "ru" ? { origin: base } : {}) },
       });
-      return { unit: "retry", status, more: status === "checking" };
+      return { unit: "retry", status, more: status === "checking" || key.block === "legacy" };
     }
     // 3. оценщик «Связности» — другая модель (маршрут judge: gpt-5.4-mini → Flash → Flash-Lite), видит пары «вопрос → ответ».
     // #498: модель, которая собрала главу, из маршрута оценщика исключаем — оценщик ≠ сборщик при любом резерве.
@@ -264,7 +294,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       } catch (e) {
         if (!(e instanceof JudgeUnratedError)) throw e;
         const next: JudgeUnrated = { at: new Date().toISOString(), tries: (unrated?.tries ?? 0) + 1, reason: e.message.slice(0, 300) };
-        await upsert(db, key, "ru", {
+        await upsert(db, key, base, {
           source_hash: hash,
           status: "checking",
           checks: [...ru.checks.filter((x) => x.check !== "coherence"), { check: "coherence", severity: "info", detail: `${UNRATED_STATUS}: оценщик ответил не по формату (попытка ${next.tries})` }],
@@ -279,38 +309,60 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         ...(ok ? [] : [{ check: "coherence", severity: "fail", detail: `связность ${c.avg.toFixed(2)} ниже порога ${COHERENCE_MIN}: ${c.comment}`.slice(0, 500) }]),
         ...(same ? [{ check: "coherence", severity: "info", detail: `оценщик — та же модель, что собирала главу (${rec.models.judge})` }] : []),
       ];
-      await upsert(db, key, "ru", {
+      await upsert(db, key, base, {
         source_hash: hash,
         status: ok ? "ready" : "rejected",
         checks,
         scores: { ...withoutUnrated(ru.scores), coherence: c, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
       });
       // дальше — перевод главы (если у книги есть второй язык) и связка с предыдущей главой (волна 3a)
-      return { unit: "judge", status: ok ? "ready" : "rejected", more: ok };
+      return { unit: "judge", status: ok ? "ready" : "rejected", more: ok || key.block === "legacy" };
     }
     // 4. перевод главы целиком — по языку за заход. Волна 3a: главу, которую человек выпустил в /admin/chapters
     // («Всё равно показать главой»), переводим так же, как готовую.
     if (ru.status === "ready" || isShownChapter(ru)) {
-      const todo = loaded.langs.filter((l): l is Exclude<BookLang, "ru"> => l !== "ru").filter((l) => {
+      // 4а. #494: перевод главы ждёт обратного перевода другой моделью — по языку за заход
+      const waiting = rows.find((r) => r.lang !== base && r.source_hash === hash && r.status === "checking");
+      if (waiting) return await backUnit(db, baseAi, key, ru, waiting, hash, opts);
+      // #495: рассказ по-казахски — русская глава переводом казахской (kk → ru); на остальных языках книги остаются
+      // переводы историй. Рассказ по-русски — перевод на каждый язык книги, как было.
+      const targets: BookLang[] = base === "ru" ? loaded.langs.filter((l) => l !== "ru") : ["ru"];
+      const todo = targets.filter((l) => {
         const row = rows.find((r) => r.lang === l);
         return !row || row.source_hash !== hash || (row.status === "translating" && row.attempts < MAX_TRANSLATE_ATTEMPTS);
       });
       const lang = todo[0];
-      // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы
-      if (!lang) return (await linkUnit(db, rec, key, loaded, ru, rows, hash, opts)) ?? { unit: "—", status: "готово", more: false };
+      // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы; 8 — «Наказ» (#548)
+      if (!lang) {
+        const linked = base === "ru" ? await linkUnit(db, rec, key, loaded, ru, rows, hash, opts) : null;
+        return linked ?? (await behestUnit(db, baseAi, key, loaded, ru, hash, opts)) ?? { unit: "—", status: "готово", more: false };
+      }
       const prev = rows.find((r) => r.lang === lang && r.source_hash === hash);
-      await upsert(db, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order });
+      // #494: повтор по замечанию обратного перевода — у строки есть первая попытка (backFirst) и замечание (backNote)
+      const again = prev ? backRetryOf(prev) : null;
+      await upsert(db, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order, ...(again ? { scores: prev!.scores } : {}) });
+      const fromKk = base === "kk";
       const t = await translateChapter(
         rec.ai,
         {
           lang,
+          ...(fromKk ? { from: "kk" as const } : {}),
           block: key.block,
           chapter: composedFromRow(ru),
-          names: lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
-          required: lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
+          names: fromKk ? [] : lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
+          required: fromKk ? [] : lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
+          ...(again ? { hint: again.note } : {}),
         },
         opts,
       );
+      // #494: повтор не прошёл правила — остаётся первая попытка (она прошла правила; пометка «проверить перевод»)
+      if (again && !t.ok) {
+        await upsert(db, key, lang, { ...again.first.row, source_hash: hash, status: "ready", scores: { ...again.first.scores, back: again.first.back, backRetried: true } });
+        return { unit: `translate:${lang}`, status: "повтор хуже — первая попытка", more: true };
+      }
+      // #494: перевод на корейский / казахский прошёл правила — дальше обратный перевод (статус checking, глава ещё не
+      // показывается); русский перевод казахской главы обратным переводом не проверяем — сразу ready
+      const status = !t.ok ? "failed" : lang === "ru" ? "ready" : "checking";
       await upsert(db, key, lang, {
         source_hash: hash,
         title: t.title || null,
@@ -318,21 +370,150 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         captions: t.captions,
         epigraph: t.epigraph || null,
         story_order: ru.story_order,
-        status: t.ok ? "ready" : "failed",
+        status,
         error: t.ok ? null : "перевод главы не прошёл проверки — показываем переводы историй",
         checks: [
           ...t.flags.map((f) => ({ check: f.rule, severity: f.severity === "major" ? "fail" : "info", detail: f.detail })),
           ...t.fixed.map((detail) => ({ check: "fixed", severity: "fixed", detail })),
         ].slice(0, 60),
-        scores: { attempts: t.attempts, models: { translate: rec.models.translate } },
+        scores: { attempts: t.attempts, models: { translate: rec.models.translate }, ...(fromKk ? { from: "kk" } : {}), ...(again ? { backRetried: true, backFirst: again.first } : {}) },
       });
-      // дальше — следующий язык или связка с предыдущей главой (волна 3a)
-      return { unit: `translate:${lang}`, status: t.ok ? "ready" : "failed", more: true };
+      // дальше — обратный перевод этого языка, следующий язык или связка с предыдущей главой (волна 3a)
+      return { unit: `translate:${lang}`, status, more: true };
+    }
+    // #548: глава «Слова внукам» не собрана (читатель видит рассказы) — «Наказ» всё равно переводим: фразы — из историй
+    if (key.block === "legacy" && ru.status === "rejected") {
+      const b = await behestUnit(db, baseAi, key, loaded, ru, hash, opts);
+      if (b) return b;
     }
     return { unit: "—", status: ru.status, more: false };
   } catch (e) {
     if (e instanceof AiUnavailableError) return { unit: "—", status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
     throw e;
+  }
+}
+
+/** Модель без пометки кэша — для avoidModels (проверяет не та модель, что делала). */
+const plainModel = (m: string | undefined) => (m ?? "").replace(" (кэш)", "").trim();
+const realModel = (m: string) => Boolean(m) && m !== "cache" && m !== "mock";
+
+/**
+ * #494: обратный перевод главы целиком другой моделью. Строка перевода в статусе checking → ready. Флажок major или
+ * смысл ≤ 3 — пометка «проверить перевод» (scores.back.review; в checks — что именно), глава показывается. ИИ недоступен —
+ * попытку повторит таймер; после MAX_BACK_ATTEMPTS глава показывается без проверки (scores.back.error).
+ */
+/** #494: первая попытка перевода — её текст и результат обратного перевода (на случай, если повтор окажется хуже). */
+interface BackFirst {
+  row: Pick<BookChapter, "title" | "text" | "captions" | "epigraph" | "checks">;
+  scores: Record<string, unknown>;
+  back: StoredBack;
+}
+
+/** Строка ждёт повтора перевода по замечанию обратного перевода (сделал backUnit): замечание и первая попытка. */
+function backRetryOf(row: BookChapter): { note: string; first: BackFirst } | null {
+  const s = (row.scores ?? {}) as { backNote?: unknown; backFirst?: unknown; backRetried?: unknown };
+  if (row.status !== "translating" || s.backRetried || typeof s.backNote !== "string" || !s.backFirst || typeof s.backFirst !== "object") return null;
+  return { note: s.backNote, first: s.backFirst as BackFirst };
+}
+
+/**
+ * #494: обратный перевод главы целиком другой моделью. Строка перевода в статусе checking → ready. Флажок major —
+ * ОДИН повтор перевода с замечанием обратного перевода (строка → translating, перевод сделает следующий шаг), потом
+ * обратный перевод ещё раз; остаётся лучшая из двух попыток. Остался major или смысл ≤ 3 — пометка «проверить
+ * перевод» (scores.back.review; в checks — что именно), глава показывается: это не отказ. ИИ недоступен — попытку
+ * повторит таймер; после MAX_BACK_ATTEMPTS глава показывается без проверки (scores.back.error).
+ */
+async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookChapter, tr: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
+  const lang = tr.lang as Exclude<BookLang, "ru">;
+  const scores = (tr.scores ?? {}) as { models?: { translate?: string }; backAttempts?: number; backRetried?: boolean; backFirst?: BackFirst };
+  const translator = plainModel(scores.models?.translate);
+  const tries = (scores.backAttempts ?? 0) + 1;
+  try {
+    const b = await backTranslateChapter(
+      ai,
+      { id: key.block, lang, textRu: readerText(composedFromRow(ru)), text: tr.text ?? "", quote: tr.epigraph ?? "" },
+      { ...opts, ...(realModel(translator) ? { avoidModels: [translator] } : {}) },
+    );
+    const stored = storedBack(b);
+    const backChecks = (back: StoredBack, checks: BookChapter["checks"]) =>
+      [...(checks ?? []).filter((c) => c.check !== "back"), ...back.major.map((f) => ({ check: "back", severity: "review", detail: `${f.issue}${f.fragment ? ` («${f.fragment}»)` : ""}`.slice(0, 300) }))].slice(0, 60);
+    // первая попытка с major — один повтор перевода с замечанием
+    const note = !scores.backRetried ? backNote(b) : null;
+    if (note) {
+      const first: BackFirst = { row: { title: tr.title, text: tr.text, captions: tr.captions, epigraph: tr.epigraph, checks: tr.checks }, scores: { ...tr.scores }, back: stored };
+      await upsert(db, key, lang, { source_hash: hash, status: "translating", scores: { ...tr.scores, backAttempts: tries, back: stored, backNote: note, backFirst: first } });
+      return { unit: `back:${lang}`, status: "major — повтор перевода с замечанием", more: true, note: `смысл ${b.meaning ?? "—"}, major ${b.major.length}` };
+    }
+    // после повтора: первая попытка лучше — возвращаем её
+    const first = scores.backFirst && readBack({ back: scores.backFirst.back }) ? scores.backFirst : null;
+    if (first && backWeight(first.back) < backWeight(stored)) {
+      await upsert(db, key, lang, { ...first.row, source_hash: hash, status: "ready", scores: { ...first.scores, back: first.back, backRetried: true }, checks: backChecks(first.back, first.row.checks) });
+      return { unit: `back:${lang}`, status: "ready — первая попытка лучше, проверить перевод", more: true };
+    }
+    await upsert(db, key, lang, { source_hash: hash, status: "ready", scores: { ...tr.scores, backAttempts: tries, back: stored, backFirst: undefined, backNote: undefined }, checks: backChecks(stored, tr.checks) });
+    return { unit: `back:${lang}`, status: b.review ? "ready — проверить перевод" : "ready", more: true, note: `смысл ${b.meaning ?? "—"}, major ${b.major.length}` };
+  } catch (e) {
+    if (!(e instanceof AiUnavailableError)) throw e;
+    if (tries >= MAX_BACK_ATTEMPTS) {
+      await upsert(db, key, lang, { source_hash: hash, status: "ready", scores: { ...tr.scores, backAttempts: tries, back: { meaning: null, major: [], minor: 0, review: false, model: "", error: e.message.slice(0, 200) } } });
+      return { unit: `back:${lang}`, status: "ready — без обратного перевода", more: true, note: e.message.slice(0, 200) };
+    }
+    await upsert(db, key, lang, { source_hash: hash, scores: { ...tr.scores, backAttempts: tries } });
+    return { unit: `back:${lang}`, status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
+  }
+}
+
+/**
+ * #548: «Наказ внукам» на языках книги — только раздел «Слова внукам». Фразы — дословно из историй раздела на языке
+ * рассказа (legacyBehest), перевод — переводом главы с проверками (имена по словарю, обратный перевод): по языку за
+ * заход. Результат — в scores.behest главной строки (её пересборка сбрасывает и перевод). Фраза без годного перевода
+ * остаётся только на языке рассказа. null — делать нечего. Сбой перевода главу не роняет: «Наказ» остаётся как был.
+ */
+async function behestUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Loaded, main: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult | null> {
+  if (key.block !== "legacy") return null;
+  try {
+    const origin = loaded.origin;
+    const targets: BookLang[] = origin === "ru" ? loaded.langs.filter((l) => l !== "ru") : ["ru"];
+    if (!targets.length) return null;
+    // порядок — как в книге: порядок главы, потом остальные истории раздела по времени записи
+    const order = main.story_order ?? [];
+    const byId = new Map(loaded.src.stories.map((s) => [s.id, s]));
+    const ordered = [...order.map((id) => byId.get(id)).filter((s): s is SourceStory => Boolean(s)), ...orderStories(loaded.src.stories).filter((s) => !order.includes(s.id))];
+    const phrases = legacyBehest(ordered.map((s) => ({ id: s.id, text: s.text, quote: s.quote || null })));
+    const want = sha256(stableStringify({ v: BEHEST_TR_VERSION, origin, targets, phrases: phrases.map((p) => p.text) })).slice(0, 16);
+    const stored = readBehest(main.scores);
+    const current: StoredBehest = stored?.hash === want ? stored : { hash: want, origin, langs: [], phrases: phrases.map((p) => ({ text: p.text, storyId: p.storyId, tr: {} })) };
+    if (!phrases.length) {
+      if (!stored || stored.hash === want) return null;
+      await upsert(db, key, main.lang, { source_hash: hash, scores: { ...main.scores, behest: current } });
+      return { unit: "behest", status: "фраз «Наказа» нет", more: false };
+    }
+    const lang = targets.find((l) => !current.langs.includes(l));
+    if (!lang) return null;
+    const fromKk = origin === "kk";
+    const t = await translateBehest(
+      ai,
+      {
+        phrases: current.phrases.map((p) => p.text),
+        from: origin,
+        lang,
+        names: fromKk ? [] : lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
+        required: fromKk ? [] : lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
+      },
+      opts,
+    );
+    const next: StoredBehest = {
+      ...current,
+      langs: [...current.langs, lang],
+      phrases: current.phrases.map((p, i) => ({ ...p, tr: t.texts[i] ? { ...p.tr, [lang]: t.texts[i]! } : p.tr })),
+    };
+    await upsert(db, key, main.lang, { source_hash: hash, scores: { ...main.scores, behest: next } });
+    const done = t.texts.filter(Boolean).length;
+    return { unit: `behest:${lang}`, status: `«Наказ»: переведено ${done} из ${phrases.length}`, more: true, ...(t.reasons.length ? { note: t.reasons.join("; ").slice(0, 200) } : {}) };
+  } catch (e) {
+    if (e instanceof AiUnavailableError) return { unit: "behest", status: "ИИ недоступен — «Наказ» пока только на языке рассказа", more: false, note: e.message.slice(0, 200) };
+    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: «Наказ» — ${e instanceof Error ? e.message : e}`);
+    return null;
   }
 }
 
@@ -482,11 +663,14 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
   for (const [id, v] of newest) {
     if (out.has(id) || v.at > delay) continue; // история только что готова — ждём, вдруг сессия продолжается
     if (!flag("book_assembler", { familyId: v.key.familyId, labs: labs.get(v.key.familyId) ?? [] })) continue;
-    const ru = chapters.find((c) => c.lang === "ru" && c.family_id === v.key.familyId && c.storyteller_id === v.key.storytellerId && c.block === v.key.block);
+    const mine = chapters.filter((c) => c.family_id === v.key.familyId && c.storyteller_id === v.key.storytellerId && c.block === v.key.block);
+    // #495: главная строка главы из казахского оригинала — казахская; отклонить или собирать можно только её (у перевода
+    // таких статусов нет). Собрана и переведена — смотрим русскую строку, как у всех.
+    const ru = mine.find((c) => c.lang !== "ru" && ["assembling", "rejected"].includes(c.status)) ?? mine.find((c) => c.lang === "ru");
     if (ru && ru.updated_at >= v.at && paused(ru)) continue;
     // глава собрана (или отклонена) уже после последнего изменения историй — делать нечего
     if (ru && ru.updated_at >= v.at && ["ready", "rejected", "failed"].includes(ru.status)) {
-      const done = chapters.filter((c) => c.lang !== "ru" && c.family_id === v.key.familyId && c.storyteller_id === v.key.storytellerId && c.block === v.key.block).map((c) => c.lang);
+      const done = mine.filter((c) => c.lang !== "ru").map((c) => c.lang);
       const need = (langs.get(v.key.familyId) ?? []).filter((l) => l !== "ru" && !done.includes(l));
       if (ru.status !== "ready" || need.length === 0) continue;
     }

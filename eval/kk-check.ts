@@ -211,6 +211,58 @@ export async function backTranslateKk(ai: Pick<AiRouter, "runWithMeta">, items: 
   return { back, flags };
 }
 
+/** Годы оригинала, которых нет в обратном переводе (исправленный рассказчиком год — не потеря, #377). */
+export function lostYearsBack(textRu: string, backRu: string): number[] {
+  const got = years(backRu);
+  const slips = correctedYearsRu(textRu);
+  return [...yearsRu(textRu)].filter((y) => {
+    if (got.includes(y)) return false;
+    const right = slips.get(y);
+    return !(right !== undefined && got.includes(right));
+  });
+}
+
+export interface KkBackJudged {
+  flags: KkFlag[];
+  /** Смысл по обратному переводу, 1–5, по id */
+  meaning: Record<string, number>;
+  back: Record<string, string>;
+  provider: string;
+  model: string;
+}
+
+/**
+ * #494: обратный перевод казахского текста С ОЦЕНКОЙ — шаг back_translate с `lang: "kk"` (eval/back_translate.kk.md):
+ * другая модель переводит kk → ru, ставит «смысл 1–5» и флажки, как у корейского (backTranslate в eval/kr-check.ts).
+ * Плюс проверка без ИИ: год оригинала пропал после обратного перевода — major (как в backTranslateKk).
+ */
+export async function backTranslateKkJudged(
+  ai: Pick<AiRouter, "runWithMeta">,
+  items: readonly KkItem[],
+  opts?: Parameters<AiRouter["runWithMeta"]>[2],
+): Promise<KkBackJudged> {
+  const res = await ai.runWithMeta(
+    "back_translate",
+    { lang: "kk" as const, chapters: items.slice(0, 20).map((i) => ({ id: i.id, text_ru: i.text_ru, text_ko: i.text_kk, quote_ko: i.quote_kk ?? "" })) },
+    opts,
+  );
+  const flags: KkFlag[] = [];
+  const meaning: Record<string, number> = {};
+  const back: Record<string, string> = {};
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const c of res.output.chapters) {
+    const item = byId.get(c.id);
+    if (!item) continue;
+    meaning[c.id] = c.meaning;
+    back[c.id] = c.back_ru;
+    for (const f of c.flags) flags.push({ id: c.id, rule: "back_translate", kk: f.ko, issue: `${f.issue}${f.ru ? ` (в оригинале: «${f.ru.slice(0, 60)}»)` : ""}`, severity: f.severity });
+    for (const y of lostYearsBack(item.text_ru, c.back_ru)) flags.push({ id: c.id, rule: "back:years", kk: String(y), issue: `после обратного перевода нет года ${y}`, severity: "major" });
+    if (c.meaning <= 3 && !flags.some((f) => f.id === c.id && f.severity === "major"))
+      flags.push({ id: c.id, rule: "meaning", kk: "", issue: `смысл расходится с оригиналом (${c.meaning} из 5)`, severity: "major" });
+  }
+  return { flags, meaning, back, provider: res.provider, model: res.model };
+}
+
 // ── Отчёт ────────────────────────────────────────────────────────────────────
 
 export function kkTotals(flags: readonly KkFlag[]): { major: number; minor: number } {

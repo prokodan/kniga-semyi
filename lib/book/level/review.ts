@@ -11,7 +11,17 @@ import type { BookChapter, ChapterReview } from "@/lib/types";
 /** Проверки, отказ по которым человек может снять: оценщик «Связности» и доля «Голоса». */
 export const OVERRIDABLE_CHECKS: readonly string[] = ["coherence", "voice"];
 
-type Row = Pick<BookChapter, "status" | "lang" | "text" | "checks" | "source_hash"> & { review?: ChapterReview | null };
+type Row = Pick<BookChapter, "status" | "lang" | "text" | "checks" | "source_hash"> & { review?: ChapterReview | null; scores?: Record<string, unknown> | null };
+
+/**
+ * #495: главная строка главы — сама сборка (её проверяет оценщик, о ней решает человек). Обычно русская; у главы из
+ * казахского оригинала — казахская (scores.origin = "kk"), а русская строка — её перевод (scores.from = "kk").
+ */
+export function isMainRow(row: Pick<Row, "lang" | "scores">): boolean {
+  const s = (row.scores ?? {}) as { origin?: unknown; from?: unknown };
+  if (row.lang === "ru") return s.from !== "kk";
+  return s.origin === row.lang;
+}
 
 /** Проверки, которые глава не прошла (по одному разу). */
 export function failedChecks(row: Pick<BookChapter, "checks">): string[] {
@@ -31,19 +41,19 @@ export function activeReview(row: Pick<Row, "source_hash" | "review">): ChapterR
  * кнопки не было.
  */
 export function canShowAnyway(row: Row): boolean {
-  if (row.lang !== "ru" || row.status !== "rejected" || !row.text?.trim()) return false;
+  if (!isMainRow(row) || row.status !== "rejected" || !row.text?.trim()) return false;
   const fails = failedChecks(row);
   return fails.length > 0 && fails.every((c) => OVERRIDABLE_CHECKS.includes(c));
 }
 
 /** Готовую главу можно «показывать рассказами». */
 export function canShowAsStories(row: Row): boolean {
-  return row.lang === "ru" && row.status === "ready";
+  return isMainRow(row) && row.status === "ready";
 }
 
 /** Русская глава показывается главой: готова и человек не вернул её к рассказам, или отклонена, но человек её выпустил. */
 export function isShownChapter(row: Row): boolean {
-  if (row.lang !== "ru") return false;
+  if (!isMainRow(row)) return false;
   const review = activeReview(row);
   if (row.status === "ready") return review?.show !== "stories";
   return review?.show === "chapter" && canShowAnyway(row);

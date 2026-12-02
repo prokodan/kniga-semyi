@@ -479,10 +479,18 @@ export function withoutGlossaryNoise<T extends { ko: string; ru?: string; back_r
   return { kept, dropped };
 }
 
-export async function backTranslate(ai: Pick<AiRouter, "runWithMeta">, items: KrItem[], glossary?: GlossaryEntry[]): Promise<BackResult> {
-  const res = await ai.runWithMeta("back_translate", {
-    chapters: items.slice(0, 20).map((i) => ({ id: i.id, text_ru: i.text_ru, text_ko: i.text_ko, quote_ko: i.quote_ko ?? "" })),
-  });
+export async function backTranslate(
+  ai: Pick<AiRouter, "runWithMeta">,
+  items: KrItem[],
+  glossary?: GlossaryEntry[],
+  /** #494: вызов из продукта — семья, дедлайн шага, модель перевода в avoidModels (проверяет другая модель) */
+  opts?: Parameters<AiRouter["runWithMeta"]>[2],
+): Promise<BackResult> {
+  const res = await ai.runWithMeta(
+    "back_translate",
+    { chapters: items.slice(0, 20).map((i) => ({ id: i.id, text_ru: i.text_ru, text_ko: i.text_ko, quote_ko: i.quote_ko ?? "" })) },
+    opts,
+  );
   const flags: KrFlag[] = [];
   const meaning: Record<string, number> = {};
   const back: Record<string, string> = {};

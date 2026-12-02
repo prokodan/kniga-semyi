@@ -6,6 +6,7 @@ import { namesForTranslate } from "../entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "../kk";
 import { kkLogLines, translateKk } from "../kk-translate";
 import { fixKoOut, retryKoIfFlagged } from "../ko-guard";
+import { dictNameNote, enforceDictNames, guardSpelling } from "../name-dict";
 import { applySpellings, learnSpellings, requiredSpellings } from "../names";
 import type { BookLang } from "@/lib/types";
 import type { PipelinePatch } from "../repo";
@@ -86,12 +87,24 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   // вход и ключ кэша, что всегда; если год потерял цифры («в 1952 году» → 1년에) или младший брат стал 오빠 — один повтор
   // с замечанием (prompts/translate.retry.md), потом исправления без ИИ. Флаг выключен — ветка не выполняется (RU+KR прода).
   const guard = Boolean(repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false)));
+  const ruAll = `${story.title ?? ""}\n${story.text_ru}\n${story.quote ?? ""}`;
   if (guard) {
-    const r = await retryKoIfFlagged({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, raw, [...requiredSpellings(entities), ...names], (note) =>
-      ai.run("translate", translateInput("ru", "ko", { ...base, retry_note: note }), { storyId: story.id, familyId: story.family_id, deadline }),
+    // #529: имена — по словарю семьи. Что код не может заменить однозначно (имени нет, вариантов несколько) — в то же
+    // замечание того же одного повтора, что годы и старшинство (#468).
+    const required = requiredSpellings(entities);
+    const nameCheck = (o: typeof raw) => {
+      const open = enforceDictNames(ruAll, applySpellings(o, required).out, required).open;
+      return { note: dictNameNote(open), count: open.length };
+    };
+    const r = await retryKoIfFlagged(
+      { text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" },
+      raw,
+      [...required, ...names],
+      (note) => ai.run("translate", translateInput("ru", "ko", { ...base, retry_note: note }), { storyId: story.id, familyId: story.family_id, deadline }),
+      nameCheck,
     );
     raw = r.out;
-    if (r.retried) console.info(`[pipeline] #468 ${story.id.slice(0, 8)}: ${r.flags.map((f) => f.rule).join(", ")} → повтор, осталось ${r.left}${r.error ? ` (${r.error})` : ""}`);
+    if (r.retried) console.info(`[pipeline] #468 #529 ${story.id.slice(0, 8)}: ${[...r.flags.map((f) => f.rule), ...(nameCheck(raw).count ? ["name:dict"] : [])].join(", ") || "name:dict"} → повтор, осталось ${r.left}${r.error ? ` (${r.error})` : ""}`);
   }
   // #124: переводчик всё же написал имя по-своему — его вариант меняем на словарный (правка семьи важнее)
   let { out, fixed } = applySpellings(raw, requiredSpellings(entities));
@@ -100,7 +113,8 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   // Словарь — помощник: его сбой главу не роняет.
   if (repo.saveSpellings && repo.familyEntities) {
     try {
-      const learn = learnSpellings(entities, raw.names, story.id);
+      // #529 (флаг): написание, потерявшее слог («Гешка» → 겐시), в словарь не идёт — вместо него транслитерация по правилам
+      const learn = learnSpellings(entities, raw.names, story.id, guard ? guardSpelling : undefined);
       if (learn.length) {
         await repo.saveSpellings(story, learn);
         const again = applySpellings(out, requiredSpellings(await repo.familyEntities(story)));
@@ -121,6 +135,11 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
     const fx = fixKoOut({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, out, [...requiredSpellings(entities), ...(out.names ?? []), ...names]);
     out = fx.out;
     if (fx.fixed.length) console.info(`[pipeline] #468 без ИИ ${story.id.slice(0, 8)}: ${fx.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")}`);
+    // #529: итоговая сверка имён со словарём (с написаниями, которые эта история только что задала)
+    const dn = enforceDictNames(ruAll, out, requiredSpellings(repo.familyEntities ? await repo.familyEntities(story).catch(() => entities) : entities));
+    out = dn.out;
+    if (dn.fixed.length) console.info(`[pipeline] #529 имена по словарю ${story.id.slice(0, 8)}: ${dn.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")}`);
+    if (dn.open.length) console.warn(`[pipeline] #529 ${story.id.slice(0, 8)}: имя не по словарю семьи — ${dn.open.map((i) => `${i.ru} (${i.ko})`).join(", ")}`);
   }
   return { text_ko: out.text_ko, title_ko: out.title_ko, quote_ko: out.quote_ko };
 }

@@ -13,7 +13,8 @@
 // главы числом, кейсы главы «Корни» Сәуле из #483 (eval/assembler-cases.ts). Колонка «Flash-Lite #483» — прошлый отчёт
 // (eval/baseline/assembler-after.md, --compare-after): его судил Flash, поэтому с новыми числами он сравним лишь грубо.
 import { AiUnavailableError } from "@/lib/ai/types";
-import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText } from "@/lib/book/assemble/chapter";
+import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText, type OriginSource } from "@/lib/book/assemble/chapter";
+import { chapterOrigin, originalText } from "@/lib/book/assemble/origin";
 import { COHERENCE_MIN, VOICE_MIN, namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
 import { chapterGaps, chapterTitle, orderStories, thinChapter, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
 import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
@@ -40,6 +41,8 @@ import {
 import { runAssemblerCases, runTailCases, type CaseResult } from "./assembler-cases";
 import { SimBudgetError, withBudget } from "./sim/budget";
 import { checkFacts, tally, type FactCheck } from "./sim/facts";
+import { KK_PERSONAS, renderTranslateBlock, translateAssembled, type LangGate, type TranslateRun } from "./assembler-translate";
+import type { NamePair } from "@/lib/pipeline/names";
 
 export interface AfterChapter {
   block: LifeBlock;
@@ -94,6 +97,10 @@ export interface AfterRun {
   cases: CaseResult[];
   /** Волна 3a: уровень книги — связки между главами, противоречия, вставки (нет — прогон без уровня книги) */
   level?: AfterLevel;
+  /** Полировка языков: перевод собранных глав и «Наказа», обратный перевод (#494 #529 #548) */
+  translate?: TranslateRun;
+  /** #495: главы, собранные из казахского оригинала */
+  kkChapters?: LifeBlock[];
 }
 
 /** Волна 3a (§3.7–3.8): что получилось на уровне книги у одной личности. */
@@ -125,22 +132,28 @@ export type AsmRunCompared = AsmRun & { after?: AfterRun; afterLabel?: string; v
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-function toSource(persona: AsmOptions["persona"], block: LifeBlock, stories: AsmStory[], entities: FamilyEntity[]): ChapterSource {
-  const own: SourceStory[] = stories
-    .filter((s) => s.block === block && s.text_ru)
-    .map((s, i) => ({
+function toSource(persona: AsmOptions["persona"], block: LifeBlock, stories: AsmStory[], entities: FamilyEntity[]): OriginSource {
+  const mine = stories.filter((s) => s.block === block && s.text_ru);
+  const answersOf = (s: AsmStory) => [s.answer, ...s.followups.map((f) => f.a)].filter((a) => a.trim());
+  // #495: язык главы — по словам рассказчика (как на сервере, lib/book/assemble/job.ts)
+  const origin = chapterOrigin(mine.map((s) => ({ answers: answersOf(s) })));
+  const own: SourceStory[] = mine.map((s, i) => {
+    const text = originalText({ answers: answersOf(s), textRu: s.text_ru!, textKk: s.text_kk ?? null }, origin);
+    const kkStory = origin === "kk" && text.lang === "kk" && text.text !== s.text_ru;
+    return {
       id: s.id,
       questionId: s.questionId,
       question: s.question,
-      title: s.title ?? "",
-      text: s.text_ru!,
-      quote: s.quote ?? "",
+      title: kkStory ? "" : (s.title ?? ""),
+      text: text.text,
+      quote: kkStory ? "" : (s.quote ?? ""),
       facts: s.facts ?? [],
-      answers: [s.answer, ...s.followups.map((f) => f.a)].filter((a) => a.trim()),
+      answers: answersOf(s),
       followups: s.followups.map((f) => ({ question: f.q, answer: f.a })),
       // порядок записи = порядок, в котором спрашивали
       createdAt: new Date(Date.UTC(2026, 0, 1) + (stories.indexOf(s) * 60 + i) * 1000).toISOString(),
-    }));
+    };
+  });
   return {
     block,
     storytellerName: persona.name,
@@ -149,6 +162,7 @@ function toSource(persona: AsmOptions["persona"], block: LifeBlock, stories: Asm
     stories: own,
     entities: entities.map((e) => ({ kind: e.kind, name_ru: e.name_ru, description: e.description })),
     birthYear: persona.birthYear ?? null,
+    ...(origin === "kk" ? { lang: "kk" as const } : {}),
   };
 }
 
@@ -164,7 +178,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   const asm = o.assembleAi ? withBudget(o.assembleAi, LIFE_BLOCKS.length * 2 + 2) : budget;
   // волна 3a: связки между главами — тем же роутером сборки, своим лимитом (≤ 2 захода на связку)
   const linker = withBudget(o.assembleAi ?? o.ai, LIFE_BLOCKS.length * 2);
-  const assembledChapters: { block: LifeBlock; src: ChapterSource; composed: Composed }[] = [];
+  const assembledChapters: { block: LifeBlock; src: OriginSource; composed: Composed }[] = [];
   const thin: LifeBlock[] = [];
   // #527: + запас на повтор оценки, если оценщик ответил не по формату
   const judge = withBudget(o.judgeAi ?? o.ai, LIFE_BLOCKS.length * 2 + 4);
@@ -172,11 +186,22 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   const scripted = o.persona.script.length > 0;
   const entities: FamilyEntity[] = [];
   const cases: CaseResult[] = [];
+  // полировка языков: языки книги личности (не задано — книга v1, RU + KR) и что переводить
+  const bookLangs = o.persona.bookLangs ?? (["ru", "ko"] as const);
+  const translating = o.translate !== false && o.links !== false;
+  const simNames: NamePair[] = [];
   const stories = scripted
     ? await storiesFromScript(o.persona, budget.ai, { blocks: o.blocks, v2: true, entitiesOut: entities })
-    : await storiesFromSimulation(o.persona, budget.ai, { questions: o.questions ?? 4, maxCalls: o.maxCalls, bookAssembler: true });
+    : await storiesFromSimulation(o.persona, budget.ai, {
+        questions: o.questions ?? 4,
+        maxCalls: o.maxCalls,
+        bookAssembler: true,
+        // #529: семья RU + KR — истории переводятся на корейский (словарь семьи), как в конвейере
+        ...(translating && bookLangs.includes("ko") ? { withKo: true, namesOut: simNames } : {}),
+      });
   for (const s of stories) if (s.error) errors.push(`${s.questionId}: ${s.error}`);
   const kkOriginal = !scripted && o.persona.bookLangs?.[0] === "kk";
+  const kkChapters: LifeBlock[] = [];
 
   const chapters: AfterChapter[] = [];
   const texts: AfterRun["texts"] = [];
@@ -184,6 +209,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   for (const block of LIFE_BLOCKS) {
     const src = toSource(o.persona, block, stories, entities);
     if (!src.stories.length) continue;
+    if (src.lang === "kk") kkChapters.push(block);
     storiesText.push(src.stories.map((s) => s.text).join("\n\n"));
     const answers = orderStories(src.stories, src.birthYear).flatMap((s) => s.answers);
     let composed: Composed | null = null;
@@ -245,7 +271,10 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
         coherence = null;
       }
     }
-    const voice = kkOriginal ? null : voiceMetric(shown.voiceText, answers);
+    // #495: «Голос» — по ответам на языке рассказа: у главы из казахского оригинала ответы и текст на одном языке. Рассказ
+    // по-казахски, а глава из русского перевода (старый путь) — «Голос» мерить нечем, как раньше
+    const sameLang = !kkOriginal || src.lang === "kk";
+    const voice = sameLang ? voiceMetric(shown.voiceText, answers) : null;
     chapters.push({
       block,
       title: chapterTitle(block),
@@ -257,7 +286,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       attempts,
       coherence,
       assembledCoherence: assembledScore?.avg ?? null,
-      assembledVoice: checks && !kkOriginal ? checks.scores.voice.share : null,
+      assembledVoice: checks && sameLang ? checks.scores.voice.share : null,
       assembledLength: checks ? checks.scores.lengthRatio : null,
       voice,
       names: shown.names,
@@ -324,6 +353,25 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     };
   }
 
+  // полировка языков (#494 #529 #548): собранные главы, прошедшие проверки, — на второй язык книги и обратно другой
+  // моделью; «Наказ внукам» — тем же переводом. Рассказ по-казахски (глава из оригинала) — русская глава переводом kk → ru
+  // в продукте; здесь не проверяем (обратного перевода у неё в продукте нет).
+  let translate: TranslateRun | undefined;
+  const targets = bookLangs.filter((l): l is "ko" | "kk" => l !== "ru");
+  if (translating && targets.length && !kkOriginal) {
+    const tr = withBudget(o.ai, LIFE_BLOCKS.length * targets.length * 2 + 4);
+    const bk = withBudget(o.backAi ?? o.judgeAi ?? o.ai, LIFE_BLOCKS.length * targets.length + 4);
+    translate = await translateAssembled({
+      chapters: assembledChapters.filter((c) => c.src.lang !== "kk").map((c) => ({ block: c.block, composed: c.composed })),
+      langs: targets,
+      dictionary: simNames,
+      behest: level?.behest ?? [],
+      translateAi: tr.ai,
+      backAi: bk.ai,
+      calls: () => tr.used() + bk.used(),
+    });
+  }
+
   const judged = chapters.filter((c) => c.coherence);
   const axes = judged.length
     ? { seams: mean(judged.map((c) => c.coherence!.seams)), flow: mean(judged.map((c) => c.coherence!.flow)), order: mean(judged.map((c) => c.coherence!.order)), consistency: mean(judged.map((c) => c.coherence!.consistency)), repeats: mean(judged.map((c) => c.coherence!.repeats)) }
@@ -349,11 +397,13 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     lostInAssembly,
     assembled: chapters.filter((c) => c.status === "assembled").length,
     rejected: chapters.filter((c) => c.status === "rejected").length,
-    aiCalls: budget.used() + (asm === budget ? 0 : asm.used()) + judge.used() + linker.used(),
+    aiCalls: budget.used() + (asm === budget ? 0 : asm.used()) + judge.used() + linker.used() + (translate?.aiCalls ?? 0),
     errors,
     texts,
     cases,
     ...(level ? { level } : {}),
+    ...(translate ? { translate } : {}),
+    ...(kkChapters.length ? { kkChapters } : {}),
   };
 }
 
@@ -559,6 +609,25 @@ export function levelGates(runs: AsmRunCompared[], noise = COHERENCE_NOISE): Gat
   ];
 }
 
+/**
+ * #495: запрет «не включать флаг семьям с book_langs[0] = kk» снимается только если у kk-личностей (saule, kuljamal,
+ * serik) связность с флагом не хуже, чем без флага — тот же оценщик и тот же порог шума, что у ворот уровня книги
+ * (levelGates: ±0,25 или замер #527, если он был в прогоне).
+ */
+export function kkGates(runs: AsmRunCompared[], noise = COHERENCE_NOISE): LangGate[] {
+  const kk = runs.filter((r) => (KK_PERSONAS as readonly string[]).includes(r.persona) && r.after && r.coherence !== null && r.after.coherence !== null);
+  if (!kk.length) return [];
+  const worse = kk.filter((r) => r.after!.coherence! < r.coherence! - noise);
+  const fromKk = kk.flatMap((r) => (r.after!.kkChapters ?? []).map((b) => `${r.persona} «${chapterTitle(b)}»`));
+  return [
+    {
+      name: `kk-личности: «Связность» с флагом не хуже, чем без (шум ±${noise.toFixed(2)}${noise === COHERENCE_NOISE ? "" : " — замер #527"})`,
+      ok: worse.length === 0,
+      detail: kk.map((r) => `${r.persona} ${r.coherence!.toFixed(2)} → ${r.after!.coherence!.toFixed(2)}`).join("; ") + (fromKk.length ? ` · из казахского оригинала: ${fromKk.join(", ")}` : " · глав из казахского оригинала нет"),
+    },
+  ];
+}
+
 const f2 = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toFixed(2));
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${Math.round(n * 100)} %`);
 
@@ -602,6 +671,8 @@ export interface CompareReportOptions {
   afterBaseline?: AfterBaselineRow[];
   /** #498: цена главы по моделям сборки */
   costs?: ChapterCost[];
+  /** #494: цена перевода главы и обратного перевода (всего; глав переведено) */
+  langCost?: { translate: StepCost; back: StepCost; chapters: number };
   print?: { persona: string; block: LifeBlock }[];
   /** #527: шум ворот «не хуже» из замера этого прогона (gateNoise); нет — COHERENCE_NOISE */
   noise?: number;
@@ -747,6 +818,16 @@ export function renderCompareReport(s: Omit<AsmSummary, "runs"> & { runs: AsmRun
   if (rs.total) L.push(`- Доля отклонённых глав (числом): ${rs.rejected} из ${rs.total} — ${pct(rs.share)}${rs.unrated ? ` · не оценено оценщиком (не отказ): ${rs.unrated}` : ""}`);
   L.push("");
   L.push(...renderLevelBlock(s.runs, o.noise));
+  L.push(...renderTranslateBlock(s.runs.map((r) => ({ persona: r.persona, name: r.name, ...(r.after?.translate ? { translate: r.after.translate } : {}) })), kkGates(s.runs, o.noise)));
+  if (o.langCost?.chapters) {
+    const c = o.langCost;
+    const per = (x: StepCost) => (x.calls ? `$${(x.usd / c.chapters).toFixed(4)}` : "кэш");
+    L.push(
+      `Цена на главу и язык (${c.chapters} глав-переводов): перевод — ${per(c.translate)} (${c.translate.model || "кэш"}; живых вызовов ${c.translate.calls}, в т. ч. перевод историй на корейский в симуляторе — оценка сверху), ` +
+        `обратный перевод — ${per(c.back)} (${c.back.model || "кэш"}; живых ${c.back.calls}). Всего: перевод $${c.translate.usd.toFixed(3)}, обратный перевод $${c.back.usd.toFixed(3)}.`,
+      "",
+    );
+  }
   L.push(...renderModelsBlock(s, o));
   L.push(`## До / после по личностям${mainLabel ? ` — сборка: ${mainLabel}` : ""}`, "");
   L.push("| Личность | Связность: база #453 → без флага → с флагом | Перечень имён: база → без → с | Голос: база → без → с | Длина с флагом | Факты ✅ ⚠️ ❌: без → с | Потеряно при сборке | Глав собрано / отклонено | ИИ |");

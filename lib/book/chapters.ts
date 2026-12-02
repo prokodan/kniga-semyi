@@ -13,7 +13,7 @@
 import { BLOCKS } from "@/content/questions/blocks";
 import type { BookChapter as ChapterRow, BookLang, LifeBlock } from "@/lib/types";
 import { linkHash, linkable, previousChapter } from "./level/link-key";
-import { isShownChapter } from "./level/review";
+import { isMainRow, isShownChapter } from "./level/review";
 
 const ORDER = BLOCKS.map((b) => b.id);
 
@@ -112,22 +112,26 @@ export function readyChapters(rows: readonly ChapterRow[], storytellerId: string
   const out = new Map<LifeBlock, ReadyChapter>();
   if (!storytellerId) return out;
   const mine = rows.filter((r) => r.storyteller_id === storytellerId);
-  for (const ru of mine) {
+  // #495: главная строка — сборка главы (русская или, у главы из казахского оригинала, казахская)
+  const mains = mine.filter((r) => isMainRow(r));
+  for (const ru of mains) {
     // волна 3a: готова (и человек не вернул её к рассказам) или отклонена по связности / голосу, но человек её выпустил
-    if (ru.lang !== "ru" || !isShownChapter(ru)) continue;
-    // связка действительна, пока обе главы те же: перед этой главой — показываемая глава той самой сборки
-    const prev = linkable(ru.block) ? previousChapter(ru.block, mine.filter((r) => r.lang === "ru"), ORDER) : null;
+    if (!isShownChapter(ru)) continue;
+    // связка действительна, пока обе главы те же: перед этой главой — показываемая глава той самой сборки (только у русских сборок)
+    const prev = ru.lang === "ru" && linkable(ru.block) ? previousChapter(ru.block, mains, ORDER) : null;
     const link = ru.link?.trim() && prev && isShownChapter(prev) && ru.link_hash === linkHash(prev.source_hash, ru.source_hash, prev.block) ? ru.link : null;
     const text = textOf(ru, link);
     if (!text) continue;
-    const texts: ReadyChapter["texts"] = { ru: text };
+    const texts: Partial<Record<BookLang, ChapterText>> = { [ru.lang]: text };
     for (const tr of mine) {
-      if (tr.lang === "ru" || tr.status !== "ready" || tr.block !== ru.block || tr.source_hash !== ru.source_hash) continue;
+      if (tr === ru || isMainRow(tr) || tr.status !== "ready" || tr.block !== ru.block || tr.source_hash !== ru.source_hash) continue;
       // связка в переводе — только перевод этой же русской связки (иначе перевод главы без связки)
       const t = textOf(tr, link && tr.link?.trim() && tr.link_hash === ru.link_hash ? tr.link : null);
       if (t) texts[tr.lang] = t;
     }
-    out.set(ru.block, { block: ru.block, storytellerId, storyOrder: [...(ru.story_order ?? [])], texts });
+    // книга читается по-русски: глава из казахского оригинала — главой, только когда готов её русский перевод
+    if (!texts.ru) continue;
+    out.set(ru.block, { block: ru.block, storytellerId, storyOrder: [...(ru.story_order ?? [])], texts: texts as ReadyChapter["texts"] });
   }
   return out;
 }

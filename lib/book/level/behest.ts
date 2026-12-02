@@ -35,11 +35,20 @@ const IMPERATIVE = /(?<![\p{L}])[\p{L}]{2,}(?:йте|йтесь|ите|итес�
 /** «…ите» бывает не только в обращении: «родители», «учителя», «жители» — такие слова обращением не считаем. */
 const NOT_IMPERATIVE = /^(родител|учител|жител|строител|водител|зрител|любител|посетител|воспитател|председател|руководител)/i;
 
+/**
+ * Казахское обращение (#548, рассказ по-казахски): повелительное множественного числа («сақтаңдар», «ұмытпаңдар»,
+ * «біліңіздер») и отрицательное единственного от шести букв («ұмытпа», «тастама» — короче бывают обычные слова: «алма»).
+ */
+const IMPERATIVE_KK = /(?<![\p{L}])(?:[\p{L}]{2,}(?:ңдар|ңдер|ңыздар|ңіздер)|[\p{L}]{4,}(?:па|пе|ба|бе|ма|ме))(?![\p{L}])/iu;
+const KK_LETTER = /[әғқңөұүһі]/i;
+
 /** После предлога «…ите» — существительное («в защите», «на орбите»), а не обращение. */
 const AFTER_PREPOSITION = /(?<![\p{L}])(в|во|на|о|об|при|по|к|у|от|из|для|без|с|со)\s+$/iu;
 
 function isAddress(sentence: string): boolean {
   if (DIRECT.test(sentence)) return true;
+  // казахская фраза (есть казахские буквы) с повелительной формой
+  if (KK_LETTER.test(sentence) && IMPERATIVE_KK.test(sentence)) return true;
   return [...sentence.matchAll(IMPERATIVE)].some((m) => !NOT_IMPERATIVE.test(m[0]) && !AFTER_PREPOSITION.test(sentence.slice(0, m.index)));
 }
 
@@ -83,4 +92,96 @@ export function legacyBehest(stories: readonly BehestStory[], max = BEHEST_MAX):
     }
   }
   return out;
+}
+
+// ---------------- «Наказ» на языках книги (#548) ----------------
+
+/**
+ * Перевод фраз «Наказа» (флаг book_assembler). Фразы — дословно на языке рассказа (origin): по-русски или, если рассказ
+ * по-казахски, по-казахски. Перевод на другой язык книги делает перевод главы (те же правила и проверки: имена по
+ * словарю семьи, обратный перевод другой моделью — lib/book/level/behest-run.ts). Фраза, у которой годного перевода нет,
+ * остаётся только на языке рассказа: вставка из-за этого не пропадает. Хранится в scores.behest ГЛАВНОЙ строки главы
+ * «Слова внукам» (book_chapters, язык оригинала) — пересборка главы сбрасывает и перевод.
+ */
+export interface StoredBehest {
+  /** Из чего сделано: фразы, язык оригинала, языки перевода, версия правил */
+  hash: string;
+  /** Язык фраз */
+  origin: "ru" | "kk";
+  /** Языки, на которые перевод уже сделан (у фразы без годного перевода в tr этого языка нет) */
+  langs: string[];
+  phrases: { text: string; storyId: string; tr: Record<string, string> }[];
+}
+
+export const BEHEST_TR_VERSION = 1;
+
+/** Прочитать scores.behest (осторожно: форма из базы). */
+export function readBehest(scores: Record<string, unknown> | null | undefined): StoredBehest | null {
+  const b = (scores ?? {})["behest"];
+  if (!b || typeof b !== "object") return null;
+  const o = b as Partial<StoredBehest>;
+  if (typeof o.hash !== "string" || !Array.isArray(o.phrases)) return null;
+  return {
+    hash: o.hash,
+    origin: o.origin === "kk" ? "kk" : "ru",
+    langs: Array.isArray(o.langs) ? o.langs.filter((l): l is string => typeof l === "string") : [],
+    phrases: o.phrases
+      .filter((p): p is StoredBehest["phrases"][number] => Boolean(p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string"))
+      .map((p) => ({ text: p.text, storyId: typeof p.storyId === "string" ? p.storyId : "", tr: p.tr && typeof p.tr === "object" ? Object.fromEntries(Object.entries(p.tr).filter(([, v]) => typeof v === "string" && v.trim())) : {} })),
+  };
+}
+
+/** «Наказ» для показа: фразы на языке рассказа и их переводы на языки книги. */
+export interface BehestView {
+  /** Язык фраз (язык рассказа) */
+  lang: "ru" | "kk";
+  phrases: { text: string; storyId: string; tr: Record<string, string> }[];
+}
+
+/**
+ * Что показать во вставке. Рассказ по-русски — фразы считаются на лету (live, как раньше), перевод берём из сохранённого
+ * по точному совпадению фразы: фраза изменилась — перевода нет, она идёт только по-русски. Рассказ по-казахски —
+ * сохранённые фразы целиком (дословный казахский оригинал) с русским переводом; сохранённого нет — как раньше (live).
+ */
+export function behestView(live: readonly BehestPhrase[], stored: StoredBehest | null): BehestView {
+  if (stored?.origin === "kk" && stored.phrases.length) return { lang: "kk", phrases: stored.phrases.map((p) => ({ ...p, tr: { ...p.tr } })) };
+  const byText = new Map((stored?.origin === "ru" ? stored.phrases : []).map((p) => [squeeze(p.text), p.tr]));
+  return { lang: "ru", phrases: live.map((p) => ({ text: p.text, storyId: p.storyId, tr: { ...(byText.get(squeeze(p.text)) ?? {}) } })) };
+}
+
+/** Строка «Наказа» для показа: в основной (русской) части и переводы на остальные языки книги. */
+export interface BehestLine {
+  /** Как фраза стоит в основной части книги */
+  text: string;
+  /** Та же фраза на других языках книги; языка нет — у фразы нет годного перевода, она идёт только в основной части */
+  tr: Partial<Record<"ko" | "kk", string>>;
+  storyId: string;
+}
+
+/**
+ * Строки «Наказа» для книги. Рассказ по-русски: фраза дословно, ниже — переводы, какие годны. Рассказ по-казахски:
+ * в основной части — русский перевод, ниже — казахский оригинал дословно; годного русского перевода нет — фраза стоит
+ * казахским оригиналом один раз (не пропадает).
+ */
+export function behestLines(view: BehestView): BehestLine[] {
+  return view.phrases.map((p) => {
+    if (view.lang === "kk") {
+      const ru = p.tr.ru?.trim();
+      return ru ? { text: ru, tr: { kk: p.text }, storyId: p.storyId } : { text: p.text, tr: {}, storyId: p.storyId };
+    }
+    const tr: BehestLine["tr"] = {};
+    for (const l of ["ko", "kk"] as const) if (p.tr[l]?.trim()) tr[l] = p.tr[l]!.trim();
+    return { text: p.text, tr, storyId: p.storyId };
+  });
+}
+
+/** Сохранённый перевод «Наказа» рассказчика: scores.behest строки главы «Слова внукам» (любой язык строки). */
+export function storedBehestOf(rows: readonly { block: string; storyteller_id: string | null; scores?: Record<string, unknown> | null }[], storytellerId: string | null | undefined): StoredBehest | null {
+  if (!storytellerId) return null;
+  for (const r of rows) {
+    if (r.block !== "legacy" || r.storyteller_id !== storytellerId) continue;
+    const b = readBehest(r.scores);
+    if (b) return b;
+  }
+  return null;
 }

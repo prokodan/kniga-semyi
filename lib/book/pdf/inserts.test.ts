@@ -36,6 +36,32 @@ describe("PDF: вставки уровня книги (волна 3a)", () => {
     expect((await renderBook({ ...DEMO_BOOK, voiceUrl, builtAt, inserts: { behest: inserts.behest } })).pageCount).toBe(base.pageCount + 1);
   });
 
+  it("#545 / #548: значения на языке книги и переводы «Наказа» печатаются; корейский без пропусков; без переводов — модель как раньше", async () => {
+    const withLangs: BookInserts = {
+      words: [
+        { word: "кукси", meaning: "холодная лапша", equivalents: { ko: "국수" }, meanings: { ko: "고려인식 차가운 국수, 잔치의 대표 음식" }, source: "koryo" },
+        { word: "хансик", meaning: "весенний день поминовения", equivalents: {}, source: "family" },
+      ],
+      behest: { ...inserts.behest!, translations: [{ ko: "함께 지내라. 일이 없어도 서로 전화해라." }, {}] },
+    };
+    const book = await renderBook({ ...DEMO_BOOK, voiceUrl, builtAt, inserts: withLangs });
+    expect(book.missingKorean).toEqual([]);
+    if (process.env.PDF_OUT) writeFileSync(`${process.env.PDF_OUT}/inserts-ru-ko-545.pdf`, book.pdf);
+    const model = composeBook({ ...DEMO_BOOK, voiceUrl, builtAt, inserts: withLangs });
+    expect(model.inserts.behest?.translations).toEqual([{ ko: "함께 지내라. 일이 없어도 서로 전화해라." }, {}]);
+    // переводов нет ни у одной фразы — поля нет вовсе
+    expect(composeBook({ ...DEMO_BOOK, voiceUrl, builtAt, inserts: { behest: { ...inserts.behest!, translations: [{}, {}] } } }).inserts.behest).not.toHaveProperty("translations");
+    // RU + KZ: казахское значение и казахский перевод фразы
+    const kz = await renderBook({
+      ...DEMO_BOOK,
+      voiceUrl,
+      builtAt,
+      langs: ["ru", "kk"],
+      inserts: { words: [{ word: "әже", meaning: "бабушка", equivalents: {}, meanings: { kk: "әкенің немесе ананың анасы" }, source: "kz" }], behest: { ...inserts.behest!, translations: [{ kk: "Бірге болыңдар." }, {}] } },
+    });
+    expect(kz.pageCount).toBeGreaterThan(0);
+  });
+
   it("RU + KZ: вставки печатаются без корейского шрифта; длинный список слов переносится на следующую страницу", async () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ word: `сөз ${i + 1}`, meaning: "праздничная похлёбка из семи продуктов на Наурыз", equivalents: {}, source: "kz" }));
     const base = await renderBook({ ...DEMO_BOOK, voiceUrl, builtAt, langs: ["ru", "kk"] });

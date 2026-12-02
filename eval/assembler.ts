@@ -20,6 +20,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { entitiesForEdit, entitiesFromChapter, mergeEntities } from "@/lib/pipeline/entities";
 import { spineItemsForQuestion } from "@/content/questions/spine";
+import type { NamePair } from "@/lib/pipeline/names";
 import { dropRepeats, joinParts } from "@/lib/pipeline/sources";
 import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type FamilyEntity, type LifeBlock, type StoryFact } from "@/lib/types";
@@ -42,6 +43,8 @@ export interface AsmStory {
   quote?: string;
   /** #447: facts истории (ответ edit) — их сверяет проверка главы «ничего не потеряно» */
   facts?: StoryFact[];
+  /** #495: рассказ по-казахски — оригинал на языке рассказа (text_ru тогда — перевод kk → ru) */
+  text_kk?: string;
   /** Повтор рассказа из ранней главы — отдельной истории нет (как StepSkip конвейера) */
   skipped?: string;
   error?: string;
@@ -184,7 +187,23 @@ export async function storiesFromScript(
 }
 
 /** Истории персонажа без сценария — интервью-симулятор на первых `questions` вопросах (как обычный eval). */
-export async function storiesFromSimulation(persona: Persona, ai: Pick<AiRouter, "run">, o: { questions: number; maxCalls?: number; /** #447: edit v2 (флаг book_assembler) */ bookAssembler?: boolean }): Promise<AsmStory[]> {
+export async function storiesFromSimulation(
+  persona: Persona,
+  ai: Pick<AiRouter, "run">,
+  o: {
+    questions: number;
+    maxCalls?: number;
+    /** #447: edit v2 (флаг book_assembler) */
+    bookAssembler?: boolean;
+    /**
+     * #529: перевести истории и на корейский — как конвейер семьи RU + KR: словарь семьи получает корейские написания
+     * (для проверки имён в переводе главы). Нет — только русский, как раньше.
+     */
+    withKo?: boolean;
+    /** #529: словарь семьи после прогона (ru → ko) */
+    namesOut?: NamePair[];
+  },
+): Promise<AsmStory[]> {
   const kkOriginal = persona.bookLangs?.[0] === "kk";
   const sim = await runSimulation({
     persona,
@@ -192,9 +211,10 @@ export async function storiesFromSimulation(persona: Persona, ai: Pick<AiRouter,
     maxCalls: o.maxCalls,
     ai,
     // перевод для связности не нужен (русский текст); рассказ по-казахски — русский текст = перевод kk → ru, как в конвейере
-    bookLangs: kkOriginal ? ["kk", "ru"] : ["ru"],
+    bookLangs: kkOriginal ? ["kk", "ru"] : o.withKo ? ["ru", "ko"] : ["ru"],
     ...(o.bookAssembler ? { bookAssembler: true } : {}),
   });
+  if (o.namesOut) o.namesOut.push(...(sim.names ?? []));
   return sim.chapters.map((c) => {
     const turns = sim.turns.filter((t) => t.questionId === c.questionId && (t.role === "persona" || t.role === "followup"));
     const firstPersona = turns.findIndex((t) => t.role === "persona");
@@ -213,6 +233,7 @@ export async function storiesFromSimulation(persona: Persona, ai: Pick<AiRouter,
       title: c.title,
       text_ru: c.text_ru,
       quote: c.quote,
+      ...(c.original === "kk" && c.text_kk ? { text_kk: c.text_kk } : {}),
       ...(c.facts ? { facts: c.facts } : {}),
       ...(c.error ? { error: c.error } : {}),
     };
@@ -282,6 +303,13 @@ export interface AsmOptions {
    * противоречий, вставки. По умолчанию — да; у моделей сравнения (не основной) выключаем: связки — только у основной.
    */
   links?: boolean;
+  /**
+   * Полировка языков (#494 #529 #548): перевод собранных глав на второй язык книги и обратный перевод — этим роутером
+   * (другая модель, чем перевод; scripts/eval-assembler.ts даёт роутер оценщика). Нет — роутер оценщика (judgeAi).
+   */
+  backAi?: Pick<AiRouter, "run">;
+  /** Переводить главы (по умолчанию — да, вместе со связками; у моделей сравнения выключено) */
+  translate?: boolean;
 }
 
 export async function runAssembler(o: AsmOptions): Promise<AsmRun> {

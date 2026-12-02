@@ -19,6 +19,11 @@ export interface FamilyWord {
   meaning: string;
   /** Эквивалент на языке книги, если он есть в глоссарии: ko — «아버지» (глоссарий корё мар → 한국어) */
   equivalents: Partial<Record<Exclude<BookLang, "ru">, string>>;
+  /**
+   * #545: значение на языке части книги — kk по-казахски, ko по-корейски (поля meaning_kk / meaning_ko глоссария, черновик
+   * на вычитку носителем). Нет значения на языке — читатель этой части видит русское (meaningIn).
+   */
+  meanings?: Partial<Record<Exclude<BookLang, "ru">, string>>;
   /** Откуда значение: family — словарь семьи, иначе id пакета (kz, koryo) */
   source: string;
 }
@@ -56,10 +61,36 @@ export function readerMeaning(raw: string | null | undefined): string {
     .trim();
 }
 
+/**
+ * #545: значение слова для читателя части книги на языке `lang`. Нет значения на этом языке — русское: слово во вставке
+ * остаётся, а не пропадает. `own` — значение действительно на языке части (для пометки lang у текста).
+ */
+export function meaningIn(w: Pick<FamilyWord, "meaning" | "meanings">, lang: BookLang): { text: string; lang: BookLang; own: boolean } {
+  const t = lang === "ru" ? undefined : w.meanings?.[lang]?.trim();
+  return t ? { text: t, lang, own: true } : { text: w.meaning, lang: "ru", own: lang === "ru" };
+}
+
+/**
+ * #545: строка слова для части книги на языке `l` (под русским значением). ko: эквивалент и значение по-корейски
+ * («아버지», «국수 — 고려인식 차가운 국수…»); kk: значение по-казахски. Ни того, ни другого — null: читатель этой части
+ * видит русское значение (слово не пропадает).
+ */
+export function wordLine(w: Pick<FamilyWord, "equivalents" | "meanings">, l: Exclude<BookLang, "ru">): string | null {
+  const own = w.meanings?.[l]?.trim();
+  const eq = l === "ko" ? w.equivalents.ko?.trim() : undefined;
+  if (eq && own) return own === eq || own.startsWith(eq) || own.includes(`(${eq})`) ? own : `${eq} — ${own}`;
+  return own || eq || null;
+}
+
 // ---------------- поиск слова в тексте ----------------
 
 const low = (s: string) => s.toLowerCase().replace(/ё/g, "е");
-const wordsOf = (s: string) => low(s).match(/[\p{L}]+/gu) ?? [];
+/**
+ * Составное название через дефис, где обе части с заглавной («Алма-Ата», «Кзыл-Орда», «Усть-Каменогорск»), — одно
+ * слово: иначе «Ата» из «Алма-Аты» находилась как «ата — дедушка». «корё-сарам», «Күләш-апа» — не трогаем.
+ */
+const joinPlaceNames = (s: string) => s.replace(/(\p{Lu}[\p{Ll}]*)-(?=\p{Lu})/gu, "$1");
+const wordsOf = (s: string) => low(joinPlaceNames(s)).match(/[\p{L}]+/gu) ?? [];
 /** Окончания короткого слова (до трёх букв): казахские аффиксы («апам», «атама», «әжеге») и русский падеж. */
 const SHORT_TAILS = new Set(["", "м", "ма", "ме", "мыз", "міз", "ға", "ге", "қа", "ке", "ны", "ні", "дан", "ден", "сы", "сі", "лар", "лер", "й", "ю"]);
 const VOWEL_END = /[аеиоуыэюяіәөүұ]$/u;
@@ -102,6 +133,7 @@ interface Candidate {
   labels?: Record<string, string>;
   meaning: string;
   equivalents: FamilyWord["equivalents"];
+  meanings: NonNullable<FamilyWord["meanings"]>;
   source: string;
 }
 
@@ -152,7 +184,8 @@ function glossaryCandidates(packs: readonly string[]): Candidate[] {
       // «аул — аул, село»: значение начинается с самого слова — пояснять нечего
       const raw = [t.kk, ...t.ru.filter((r) => isSpelling(r, t.kk))];
       const forms = [...new Set(raw.map(low))].filter((f) => !AMBIGUOUS.has(f) && low(meaning).split(/[\s,;]+/)[0] !== f);
-      if (forms.length) out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: {}, source: "kz" });
+      const kk = t.meaning_kk?.trim();
+      if (forms.length) out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: {}, meanings: kk ? { kk } : {}, source: "kz" });
     }
   }
   if (ids.includes("koryo")) {
@@ -164,7 +197,8 @@ function glossaryCandidates(packs: readonly string[]): Candidate[] {
       const forms = raw.map(low).filter((f) => f.length >= 3 && !AMBIGUOUS.has(f));
       if (!forms.length) continue;
       const ko = koEquivalent(t.ko[0]);
-      out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: ko ? { ko } : {}, source: "koryo" });
+      const own = t.meaning_ko?.trim();
+      out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: ko ? { ko } : {}, meanings: own ? { ko: own } : {}, source: "koryo" });
     }
   }
   // слова пакетов из pack.glossary.words (если пакет держит глоссарий так) — на будущее: ua (#281)
@@ -173,7 +207,7 @@ function glossaryCandidates(packs: readonly string[]): Candidate[] {
     for (const w of CULTURE_PACKS[id]?.glossary?.words ?? []) {
       const meaning = readerMeaning(w.meaning);
       const form = low(w.term);
-      if (meaning && form.length >= 3 && !AMBIGUOUS.has(form)) out.push({ word: form, forms: [form], meaning, equivalents: {}, source: id });
+      if (meaning && form.length >= 3 && !AMBIGUOUS.has(form)) out.push({ word: form, forms: [form], meaning, equivalents: {}, meanings: {}, source: id });
     }
   }
   return out;
@@ -221,7 +255,8 @@ export function familyWords(input: FamilyWordsInput): FamilyWords {
     if (word.length < 2) continue;
     const own = e.description?.trim();
     const known = byForm.get(word) ?? byForm.get(BASE[word] ?? "");
-    if (own) candidates.push({ word, forms: [word], labels: { [word]: e.name_ru.trim() }, meaning: own.replace(/\s+/g, " "), equivalents: known?.equivalents ?? {}, source: "family" });
+    // своё пояснение семьи — по-русски; значение глоссария на другом языке могло бы ему противоречить — его не берём
+    if (own) candidates.push({ word, forms: [word], labels: { [word]: e.name_ru.trim() }, meaning: own.replace(/\s+/g, " "), equivalents: known?.equivalents ?? {}, meanings: {}, source: "family" });
     else if (!known) unexplained.push(word);
   }
   // 2. глоссарий пакетов семьи
@@ -268,7 +303,7 @@ export function familyWords(input: FamilyWordsInput): FamilyWords {
     seenWord.add(shown);
     found.push({ c: { ...c, word: c.labels?.[shown] ?? shown }, at: best });
   }
-  const words = found.sort((a, b) => a.at - b.at).map(({ c }) => ({ word: c.word, meaning: c.meaning, equivalents: c.equivalents, source: c.source }));
+  const words = found.sort((a, b) => a.at - b.at).map(({ c }) => ({ word: c.word, meaning: c.meaning, equivalents: c.equivalents, meanings: c.meanings, source: c.source }));
   const explained = new Set(words.map((w) => w.word));
   const missing = [...new Set(unexplained)].filter((w) => !explained.has(w) && findWord(text, w) >= 0).sort((a, b) => a.localeCompare(b, "ru"));
   return { words, missing };

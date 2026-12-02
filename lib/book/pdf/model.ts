@@ -63,8 +63,11 @@ export interface BookInput {
 export interface BookInserts {
   /** «Слова нашей семьи» — в порядке появления в книге; пусто — вставки нет */
   words?: readonly FamilyWord[];
-  /** «Наказ внукам»: фразы дословно и ссылка QR на голос этих историй; нет фраз — вставки нет */
-  behest?: { phrases: readonly string[]; voiceUrl: string } | null;
+  /**
+   * «Наказ внукам»: фразы дословно и ссылка QR на голос этих историй; нет фраз — вставки нет. translations (#548) — по
+   * фразе, на других языках книги; языка у фразы нет — годного перевода нет, фраза только в основной части.
+   */
+  behest?: { phrases: readonly string[]; voiceUrl: string; translations?: readonly Partial<Record<SecondLang, string>>[] } | null;
 }
 
 /** Ключи вставок в карте страниц оглавления. */
@@ -260,7 +263,7 @@ export interface BookModel {
   /** #340: части на докупленных языках (пусто — книга как раньше) */
   extras: ExtraPart[];
   /** Волна 3a: вставки уровня книги; words пуст и behest null — вставок нет */
-  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string } | null };
+  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null };
 }
 
 /**
@@ -434,7 +437,14 @@ export function composeBook(input: BookInput): BookModel {
     extras,
     inserts: {
       words: [...(input.inserts?.words ?? [])],
-      behest: input.inserts?.behest?.phrases.length ? { phrases: [...input.inserts.behest.phrases], voiceUrl: input.inserts.behest.voiceUrl } : null,
+      behest: input.inserts?.behest?.phrases.length
+        ? {
+            phrases: [...input.inserts.behest.phrases],
+            voiceUrl: input.inserts.behest.voiceUrl,
+            // #548: переводы — только если есть хоть один (иначе модель байт в байт как раньше)
+            ...(input.inserts.behest.translations?.some((t) => Object.keys(t).length) ? { translations: input.inserts.behest.translations.map((t) => ({ ...t })) } : {}),
+          }
+        : null,
     },
   };
 }

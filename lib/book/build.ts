@@ -10,6 +10,7 @@ import { chapterListenPath, chapterListenUrl, listenPath, listenUrl } from "./qr
 import { readyChapters } from "./chapters";
 import { loadChapterRows } from "./chapters-db";
 import { bookLevel, chaptersSignature, chaptersUpdated, type BookLevel } from "./level";
+import { storedBehestOf } from "./level/behest";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSince } from "./added";
@@ -209,7 +210,7 @@ export interface BookLevelView extends BookLevel {
 
 /** Откуда слушать «Наказ внукам»: одна история — её страница голоса, несколько — страница голосов главы «Слова внукам». */
 function behestVoice(level: BookLevel, storytellerId: string): string | null {
-  const ids = [...new Set(level.behest.map((p) => p.storyId))];
+  const ids = [...new Set(level.behestLines.map((p) => p.storyId).filter(Boolean))];
   if (!ids.length) return null;
   return ids.length === 1 ? listenPath(ids[0]!) : chapterListenPath(storytellerId, "legacy");
 }
@@ -228,6 +229,7 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
       chapters: readyChapters(rows, src.storyteller.id),
       packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
       entities,
+      behestStored: storedBehestOf(rows, src.storyteller.id),
     });
     return { ...level, behestVoicePath: behestVoice(level, src.storyteller.id) };
   } catch (e) {
@@ -328,11 +330,15 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
           chapters: ready,
           packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
           entities: await loadEntities(familyId),
+          behestStored: storedBehestOf(rows, st.id),
         });
         const voice = behestVoice(level, st.id);
+        const lines = level.behestLines;
+        // #548: переводы фраз на языки книги — только если хотя бы одна фраза переведена (иначе модель как раньше)
+        const translated = lines.some((l) => Object.keys(l.tr).length > 0);
         inserts = {
           words: level.words.words,
-          behest: voice && level.behest.length ? { phrases: level.behest.map((p) => p.text), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}` } : null,
+          behest: voice && lines.length ? { phrases: lines.map((p) => p.text), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}`, ...(translated ? { translations: lines.map((l) => ({ ...l.tr })) } : {}) } : null,
         };
       } catch (e) {
         console.warn(`[book] ${familyId}: вставки не собрались — ${e instanceof Error ? e.message : e}`);

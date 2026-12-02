@@ -89,14 +89,23 @@ export function applySpellings<T extends Translated>(out: T, required: NamePair[
  * Запомнить написание: люди и места этой главы, у которых в словаре ещё нет name_ko, — как их написал переводчик.
  * Первая переведённая глава задаёт написание для всей книги; уже заданное (правка семьи #104) не меняем.
  */
-export function learnSpellings(list: Entity[], names: NamePair[] | undefined, storyId: string): { id: string; name_ko: string }[] {
+export function learnSpellings(
+  list: Entity[],
+  names: NamePair[] | undefined,
+  storyId: string,
+  /**
+   * #529 (флаг book_assembler): написание переводчика сверяется с именем (lib/pipeline/name-dict.ts → guardSpelling) —
+   * «Гешка» → 겐시 (слог потерян) в словарь не идёт, вместо него транслитерация по правилам (게슈카). Не задано — как раньше.
+   */
+  guard?: (ru: string, ko: string) => { ko: string },
+): { id: string; name_ko: string }[] {
   const out: { id: string; name_ko: string }[] = [];
   for (const e of list) {
     if (e.kind !== "person" && e.kind !== "place") continue;
     if (validKo(e.name_ko)) continue; // написание уже есть (в т. ч. правка семьи) — не трогаем
     if (!(e.story_ids ?? []).includes(storyId)) continue;
     const ko = reportedKo(names, e.name_ru);
-    if (ko) out.push({ id: e.id, name_ko: ko });
+    if (ko) out.push({ id: e.id, name_ko: guard ? (validKo(guard(e.name_ru, ko).ko) ?? ko) : ko });
   }
   return out;
 }

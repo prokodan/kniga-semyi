@@ -14,7 +14,8 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { COHERENCE_MIN, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { getBookLevel, type BookLevelView } from "@/lib/book/build";
 import { conflictText } from "@/lib/book/level/conflicts";
-import { activeReview, canShowAnyway, canShowAsStories } from "@/lib/book/level/review";
+import { needsTranslationReview, readBack } from "@/lib/book/assemble/back";
+import { activeReview, canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/review";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
 import type { BookChapter } from "@/lib/types";
@@ -60,7 +61,10 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
     if (tel.length) for (const t of ((await db.from("storytellers").select("id, name").in("id", tel)).data ?? []) as { id: string; name: string }[]) tellers.set(t.id, t.name);
     options = await familyOptions(db).catch(() => []);
   }
-  const ru = rows.filter((r) => r.lang === "ru");
+  // #495: главная строка главы — сборка (русская или, у главы из казахского оригинала, казахская)
+  const ru = rows.filter((r) => isMainRow(r));
+  // #494 / #529: переводы глав, которые стоит проверить человеку (обратный перевод нашёл major или имя не по словарю)
+  const toReview = rows.filter((r) => needsTranslationReview(r));
   // волна 3a: уровень книги — по семьям с главами (последние первыми); семья без флага — null
   const levels: { id: string; level: BookLevelView }[] = [];
   for (const id of [...new Set(ru.map((r) => r.family_id))].slice(0, LEVEL_FAMILIES)) {
@@ -188,23 +192,36 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         })}
       </Section>
 
-      <Section id="chapters" title={`Главы (${rows.length})`} hint="Последние 200 строк book_chapters: русская сборка и переводы главы.">
+      <Section
+        id="chapters"
+        title={`Главы (${rows.length})`}
+        hint={`Последние 200 строк book_chapters: сборка главы и её переводы.${toReview.length ? ` Проверить перевод — ${toReview.length}: глава показывается семье, но обратный перевод другой моделью нашёл расхождения (#494) или имя не по словарю семьи (#529).` : ""}`}
+      >
         {rows.length === 0 ? <p className="text-sm text-muted">Глав пока нет.</p> : null}
         {rows.map((r) => {
           const s = r.scores as { voice?: { share?: number }; lengthRatio?: number; coherence?: { avg?: number; comment?: string }; names?: { flagged?: number }; models?: Record<string, string> };
           const fails = (r.checks ?? []).filter((c) => c.severity === "fail");
           const fixed = (r.checks ?? []).filter((c) => c.severity === "fixed");
+          const main = isMainRow(r);
+          const back = main ? null : readBack(r.scores);
+          const review = needsTranslationReview(r);
+          const notes = (r.checks ?? []).filter((c) => c.severity === "review" || c.check === "name:dict");
+          const status = !main && r.status === "checking" ? { label: "ждёт обратного перевода", tone: "near" as Tone } : STATUS[r.status];
           return (
             <Card key={r.id}>
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">
                   {names.get(r.family_id) ?? r.family_id.slice(0, 8)} · «{blockRu(r.block)}» · {r.lang}
                 </span>
-                <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
+                <Badge tone={status.tone}>{status.label}</Badge>
+                {review ? <Badge tone="near">проверить перевод</Badge> : null}
               </p>
               <p className="text-sm text-muted">
                 {tellers.get(r.storyteller_id) ?? "рассказчик"} · историй {r.story_order?.length ?? 0} · {fmtTime(r.updated_at)}
-                {r.lang === "ru" ? ` · голос ${pct(s.voice?.share)} · длина ${num(s.lengthRatio)} · связность ${num(s.coherence?.avg)} · перечень имён ${s.names?.flagged ?? "—"}` : ""}
+                {main ? ` · голос ${pct(s.voice?.share)} · длина ${num(s.lengthRatio)} · связность ${num(s.coherence?.avg)} · перечень имён ${s.names?.flagged ?? "—"}` : ""}
+                {main && r.lang !== "ru" ? " · собрана из оригинала рассказа" : ""}
+                {back ? ` · обратный перевод: смысл ${back.meaning ?? "—"} из 5, major ${back.major.length}, minor ${back.minor}${back.model ? ` (${back.model})` : ""}` : ""}
+                {back?.error ? ` · обратный перевод не состоялся: ${back.error}` : ""}
                 {s.models ? ` · модели: ${Object.entries(s.models).map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}
               </p>
               {r.title ? <p className="text-sm">Подзаголовок: «{r.title}»</p> : null}
@@ -218,9 +235,18 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               ) : null}
+              {notes.length ? (
+                <ul className="list-disc pl-5 text-sm">
+                  {notes.map((c, i) => (
+                    <li key={i}>
+                      {c.check === "name:dict" ? "имя не по словарю семьи" : "обратный перевод"}: {c.detail}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {fixed.length ? <p className="text-sm text-muted">Исправлено без ИИ: {fixed.map((c) => c.detail).join("; ")}</p> : null}
-              {r.lang === "ru" && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
-              {r.lang === "ru" ? <Review row={r} /> : null}
+              {main && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
+              {main ? <Review row={r} /> : null}
             </Card>
           );
         })}

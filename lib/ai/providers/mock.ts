@@ -122,16 +122,18 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
     case "back_translate": {
       // Заглушка «переводит обратно» оригиналом; флажок только если корейского текста нет вовсе.
       const i = input as ProviderCall<"back_translate">["input"];
+      // #494: казахская глава (lang kk) — то же, но признак «перевод есть» — казахские буквы, а не хангыль
+      const kk = i.lang === "kk";
       return {
         chapters: i.chapters.map((c) => {
-          const hasHangul = /[\uac00-\ud7a3]/.test(c.text_ko);
+          const hasHangul = kk ? /[әғқңөұүһіӘҒҚҢӨҰҮҺІ]/.test(c.text_ko) : /[\uac00-\ud7a3]/.test(c.text_ko);
           return {
             id: c.id,
             back_ru: c.text_ru,
             meaning: hasHangul ? 5 : 1,
             flags: hasHangul
               ? []
-              : [{ ko: c.text_ko.slice(0, 60), back_ru: "", ru: c.text_ru.slice(0, 60), issue: "в корейской версии нет хангыля", severity: "major" }],
+              : [{ ko: c.text_ko.slice(0, 60), back_ru: "", ru: c.text_ru.slice(0, 60), issue: kk ? "в казахской версии нет казахских букв" : "в корейской версии нет хангыля", severity: "major" }],
           };
         }),
       };

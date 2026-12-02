@@ -37,6 +37,8 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   if (step === "next_question" && spine) return "v2";
   if (step === "completeness" && (spine || nextSpine)) return o.next ? "nextv2" : "v2";
   if (step === "completeness" && o.next) return "next";
+  // #494 (флаг book_assembler): обратный перевод казахской главы — eval/back_translate.kk.md; без lang — back_translate.md, версия и кэш прежние (тест)
+  if (step === "back_translate" && (o as { lang?: unknown }).lang === "kk") return "kk";
   if (step === "judge" && o.golden) return "golden"; // #256: eval/judge.golden.md
   if (step === "judge" && o.coherence) return "coherence"; // #425: eval/judge.coherence.md
   // #426 (флаг book_assembler): пары «уточнение → ответ» — prompts/edit.v2.md; без пар — edit.md, версия и кэш прежние (тест)
@@ -58,6 +60,9 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
   // prompts/tale.little.md («История для самых маленьких»: все внуки, пол, финал по выбору, внешность, портрет на страницу).
   // Сказка 1.0 этих полей не шлёт — промпт, версия и ключ ai_cache прежние (тест).
   if (step === "tale") return Array.isArray((input as { grandchildren?: unknown } | null)?.grandchildren) ? ["little"] : [];
+  // #495 (флаг book_assembler): глава из казахского оригинала (`lang: "kk"`) → к prompts/assemble.md дописывается
+  // prompts/assemble.kk.md. Без поля — промпт, версия и ключ ai_cache сборки прежние (тест).
+  if (step === "assemble") return (input as { lang?: unknown } | null)?.lang === "kk" ? ["kk"] : [];
   if (step !== "translate") return [];
   const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; chapter?: unknown; retry_note?: unknown };
   const out: string[] = [];

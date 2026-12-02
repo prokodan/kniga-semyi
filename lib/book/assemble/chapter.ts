@@ -6,6 +6,7 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type Composed } from "./checks";
+import type { ChapterOrigin } from "./origin";
 import { assembleInput, chapterTitle, orderStories, type ChapterSource } from "./source";
 
 type Ai = Pick<AiRouter, "run">;
@@ -20,13 +21,21 @@ export interface Assembled {
   attempts: number;
 }
 
-export async function assembleOnce(ai: Ai, src: ChapterSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
-  const out = await ai.run("assemble", assembleInput(src, retryNote ?? undefined), opts);
+/**
+ * #495: глава из оригинала на языке рассказа. `lang: "kk"` — тексты историй в src казахские (lib/book/assemble/origin.ts):
+ * модель получает дополнение prompts/assemble.kk.md и складывает главу по-казахски; проверки кодом — те же (они сверяют
+ * главу с текстами и ответами src, на каком бы языке те ни были). Нет поля — русская глава, вход и ключ кэша прежние.
+ */
+export type OriginSource = ChapterSource & { lang?: ChapterOrigin };
+
+export async function assembleOnce(ai: Ai, src: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
+  const input = assembleInput(src, retryNote ?? undefined);
+  const out = await ai.run("assemble", src.lang === "kk" ? { ...input, lang: "kk" as const } : input, opts);
   const composed = compose(src, out);
   return { composed, checks: checkChapter(src, composed) };
 }
 
-export async function assembleWithRetry(ai: Ai, src: ChapterSource, opts?: RunOpts): Promise<Assembled> {
+export async function assembleWithRetry(ai: Ai, src: OriginSource, opts?: RunOpts): Promise<Assembled> {
   const first = await assembleOnce(ai, src, null, opts);
   if (first.checks.ok || !first.checks.retryNote) return { ...first, attempts: 1 };
   const second = await assembleOnce(ai, src, first.checks.retryNote, opts);

@@ -262,6 +262,12 @@ export const inputSchemas = {
      * промпт и ключ ai_cache сборки главы как раньше.
      */
     link: z.object({ previousTitle: z.string().max(120), previousEnd: z.string().min(1).max(4000) }).optional(),
+    /**
+     * #495 (флаг book_assembler): язык оригинала главы. kk — истории на казахском (рассказ по-казахски): к промпту
+     * дописывается prompts/assemble.kk.md — глава остаётся казахской, связки — казахские. Не задан — русская глава: вход,
+     * промпт и ключ ai_cache как раньше.
+     */
+    lang: z.enum(["kk"]).optional(),
   }),
   completeness: z.object({
     /**
@@ -414,6 +420,11 @@ export const inputSchemas = {
       "judge: нужны chapters (голос), golden (#256) или coherence (#425)",
     ),
   back_translate: z.object({
+    /**
+     * #494 (флаг book_assembler): язык проверяемого перевода. kk — казахский (eval/back_translate.kk.md; текст перевода —
+     * в тех же полях text_ko / quote_ko, имя поля — с L0). Не задан — корейский: вход, промпт и ключ ai_cache как раньше.
+     */
+    lang: z.enum(["ko", "kk"]).optional(),
     chapters: z
       .array(
         z.object({
