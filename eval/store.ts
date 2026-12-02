@@ -30,6 +30,8 @@ export function deriveEvalSteps(db: Record<string, RouteEntry[] | null>): Record
   if (!out.assemble?.length) out.assemble = tpl;
   // «Сказка 2.0»: до migrate строки tale_v2 в прод-ai_routes нет — модели прода из tale (evalRoute поставит Flash первым)
   if (!out.tale_v2?.length) out.tale_v2 = db.tale ?? tpl;
+  // #614: до migrate строки tale_plan в прод-ai_routes нет — те же модели, что у tale_v2 (план и текст пишет одна модель)
+  if (!out.tale_plan?.length) out.tale_plan = out.tale_v2;
   if (!out.back_translate?.length) {
     out.back_translate = [...tpl.filter((e) => e.provider === "gemini" && !isFlashLite(e)), ...tpl.filter((e) => e.provider !== "gemini"), ...tpl.filter(isFlashLite)];
   }
@@ -90,7 +92,7 @@ export function evalRoute(
     const g = source.filter((e) => e.provider === "gemini");
     providers = [...g.filter((e) => !isFlashLite(e)), ...g.filter(isFlashLite)];
   } else if (step === "back_translate") providers = source;
-  else if (step === "tale_v2" && !model) {
+  else if ((step === "tale_v2" || step === "tale_plan") && !model) {
     // «Сказка 2.0» оцениваем той же моделью, что в продукте: Flash первым, Flash-Lite — запасной (12 вызовов на прогон)
     const g = source.filter((e) => e.provider === "gemini");
     providers = g.length ? [...g.filter((e) => !isFlashLite(e)), ...g.filter(isFlashLite)] : source;

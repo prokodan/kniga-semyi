@@ -539,7 +539,7 @@ describe("#614: план сказки, проверка кодом, шаги з�
     const bad = await chronological();
     // второй план хуже первого: ещё и число из жизни — текст пишется по первому (меньше нарушений)
     const worse = (input: unknown) => {
-      const p = bad(input) as { goal: string };
+      const p = bad(input) as unknown as { goal: string };
       return { ...p, goal: `${p.goal}, как сорок лет подряд` };
     };
     const { calls } = await planSpy([bad, worse]);
@@ -590,6 +590,27 @@ describe("#614: план сказки, проверка кодом, шаги з�
     expect(view).toMatchObject({ status: "ready", title: firstTale.title });
     expect(view.access?.rewritesLeft).toBe(1);
     expect((await adminTalePlans())[0]).toMatchObject({ status: "ready", plan: { passed: true } });
+  });
+
+  it("«История для самых маленьких»: вход и ключ ai_cache шагов tale и illustrate — как в main до #614", async () => {
+    // Снято кодом main до этого PR (a1ecfdf, lib/tale/index.ts) на этой же семье с флагом little_story. Сказка 1.0 —
+    // в тесте «сказка 1.0 без флагов — байт в байт с main» выше (ключи те же, что до #614).
+    const MAIN_LITTLE = {
+      tale: { input: "1ec04c629cc54329f9089b9a1256c0a4fe20539e899fee85e3d5b907544c81dd", key: "b43b7d0d22b1fd837a8fa7687c6b2c8140c155d786509070cd96fd6483e2a80e" },
+      illustrate: { input: "01ff4dae591d3bfe4a97d219e2e9a2dcc43ebf3b343acad3dc66b339bb4bebbc", key: "4d6d344568316e2a7205eeca2c4ff17ceba9fc784d3c4c2c943233a4878a342a" },
+    };
+    flags("little_story");
+    const id = await family(3);
+    await gift(id);
+    const { inputOf } = await spyAi();
+    await writeTale(id, { childName: "Алиса" });
+    await illustratePage(id, 0);
+    for (const step of ["tale", "illustrate"] as const) {
+      const input = inputOf(step)!;
+      expect(sha256(JSON.stringify(input)), `вход ${step}`).toBe(MAIN_LITTLE[step].input);
+      expect(await cacheKey(step, input), `ключ ${step}`).toBe(MAIN_LITTLE[step].key);
+    }
+    expect(promptAddenda("tale", inputOf("tale"))).toEqual(["little"]);
   });
 
   it("сказка 1.0 и «История для самых маленьких» шаг tale_plan не зовут; маршрут и промпт плана — свои", async () => {

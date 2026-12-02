@@ -139,3 +139,16 @@ test("#464 / #497 «Собрать главы семьи сейчас»: кно�
   // шаги идут своими функциями (/api/cron/assemble) — строка раздела, который таймер ещё не собирал, появляется сама
   await reloadUntil(page, () => expect(page.getByText(`${DEMO_FAMILY.name} · «Детство» · ru`)).toBeVisible({ timeout: 2000 }), 60_000);
 });
+
+test("#614 /admin/tales: план «Сказки 2.0» и результат проверки кода — только команде", async ({ page }) => {
+  await adminLogin(page, "/admin");
+  await page.getByRole("link", { name: "Сказки 2.0: план и проверка →" }).click();
+  await page.waitForURL(/\/admin\/tales/);
+  await expect(page.getByRole("heading", { name: "Сказки 2.0: план и проверка" })).toBeVisible();
+  await expect(page.getByText("Не удалось прочитать сказки")).toHaveCount(0);
+  // сказки написаны тестом tales.family.spec (проекты iphone / pixel идут раньше): план заглушки проходит проверку кода
+  await expect(page.getByText(/Планов прошло проверку кода: \d+ из \d+/)).toBeVisible();
+  await expect(page.getByText("план прошёл проверку с первой попытки").first()).toBeVisible();
+  await expect(page.getByText("Цель героя:").first()).toBeVisible();
+  await expect(page.getByText("Шаги и истории-опоры:").first()).toBeVisible();
+});

@@ -16,10 +16,28 @@
 // «сказка с одной целью героя или пересказ жизни по порядку?» 1–5, страницы-этапы жизни, и заодно сверка опоры страниц
 // на главы (`source` — со слов автора). Прежняя эвристика по словам этапов жизни (BIOGRAPHY в eval/prompt-checks.ts)
 // остаётся запасной (оценщик недоступен) и колонкой для сравнения. Плюс проверка без ИИ: числа из жизни («35 лет»).
+//
+// #614 (вариант Б): «Сказка 2.0» пишется как в продукте — два вызова: план (шаг tale_plan) → проверка плана кодом
+// (lib/tale/plan.ts → checkPlan) → один повтор плана с замечанием → текст строго по лучшему плану (tale_v2, план во входе).
+// Опора страницы = опора шага плана (её ставит код). Ворота PR — tale2Gates(): планов прошло проверку кода ≥ 90 %,
+// «биография в масках» (≤ 2) — не больше 2 из 24, «сказка» (4–5) — не меньше 12 из 24, неверных опор страниц — 0,
+// «N лет», настоящих мест и дат — 0; себестоимость текста «до / после» — числом.
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { familyLooks, firstName, namesOnly, taleStorytellerName } from "@/lib/tale/base";
 import { pickTale2Stories, taleInputStories, type TaleStory } from "@/lib/tale/pick";
+import {
+  LIFE_NUMBER_MIN as PLAN_LIFE_NUMBER_MIN,
+  needsPlanRetry,
+  planAttempt,
+  planForText,
+  planStories,
+  storedPlan,
+  taleV2Input,
+  yearSpans as planYearSpans,
+  type PlanAttempt,
+  type PlanViolationCode,
+} from "@/lib/tale/plan";
 import { TALE2_MIN_SECTIONS, TALE2_MIN_STORIES, TALE2_PAGES } from "@/lib/tale/types";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { storiesFromScript, type AsmStory } from "./assembler";
@@ -106,6 +124,8 @@ export interface TaleEvalOptions {
   judge?: boolean;
   /** #541: модель, которая написала последнюю сказку (null — ответ из кэша, автор неизвестен): оценщик её не берёт */
   writer?: () => string | null;
+  /** #614: оценщик сюжета — мимо кэша (повторный прогон, чтобы увидеть шум оценщика на тех же сказках) */
+  judgeFresh?: boolean;
   persona: Persona;
   ai: Pick<AiRouter, "run">;
   volumes?: readonly number[];
@@ -197,43 +217,18 @@ export function tale2FlagKind(issue: string): Tale2FlagKind {
 
 // ---------------- #541: числа из жизни и оценщик сюжета ----------------
 
-const NUM_UNITS: Record<string, number> = {
-  один: 1, одна: 1, одного: 1, одну: 1, два: 2, две: 2, двух: 2, три: 3, трех: 3, четыре: 4, четырех: 4, пять: 5, пяти: 5, шесть: 6, шести: 6,
-  семь: 7, семи: 7, восемь: 8, восьми: 8, девять: 9, девяти: 9, десять: 10, десяти: 10, одиннадцать: 11, одиннадцати: 11, двенадцать: 12,
-  двенадцати: 12, тринадцать: 13, тринадцати: 13, четырнадцать: 14, четырнадцати: 14, пятнадцать: 15, пятнадцати: 15, шестнадцать: 16,
-  шестнадцати: 16, семнадцать: 17, семнадцати: 17, восемнадцать: 18, восемнадцати: 18, девятнадцать: 19, девятнадцати: 19,
-};
-const NUM_TENS: Record<string, number> = {
-  двадцать: 20, двадцати: 20, тридцать: 30, тридцати: 30, сорок: 40, сорока: 40, пятьдесят: 50, пятидесяти: 50, шестьдесят: 60, шестидесяти: 60,
-  семьдесят: 70, семидесяти: 70, восемьдесят: 80, восьмидесяти: 80, девяносто: 90, девяноста: 90, сто: 100, ста: 100,
-};
-
-/** Сроки и возраст в тексте: «тридцать пять лет», «35 лет», «в семнадцать лет», «сорок годов» → число и как сказано. */
+/**
+ * Сроки и возраст в тексте: «тридцать пять лет», «35 лет», «в семнадцать лет» → число и как сказано. Одна реализация с
+ * проверкой плана в продукте (lib/tale/plan.ts); здесь — только сроки годами, как в #541 («зимы» считает lifeNumbers ниже).
+ */
 export function yearSpans(text: string): { n: number; phrase: string }[] {
-  const out: { n: number; phrase: string }[] = [];
-  const t = text.toLowerCase().replace(/ё/g, "е");
-  for (const m of t.matchAll(/(?<![\p{L}\d])((?:\d{1,3})|(?:[а-я]+(?:\s+[а-я]+)?))\s+(?:лет|года|год|годов|годам|годами)(?![\p{L}])/gu)) {
-    const raw = m[1]!;
-    let n = 0;
-    let phrase = raw;
-    if (/^\d+$/.test(raw)) n = Number(raw);
-    else {
-      const [a, b] = raw.split(/\s+/) as [string, string | undefined];
-      if (b !== undefined && NUM_TENS[a] && NUM_UNITS[b] && NUM_UNITS[b] < 10) n = NUM_TENS[a] + NUM_UNITS[b];
-      else {
-        // одно числительное перед «лет»: «прошло сорок лет» (слово перед ним — не число)
-        const w = b ?? a;
-        n = NUM_TENS[w] ?? NUM_UNITS[w] ?? 0;
-        phrase = w;
-      }
-    }
-    if (n > 0 && n < 130) out.push({ n, phrase: `${phrase} ${m[0].trim().split(/\s+/).at(-1)}` });
-  }
-  return out;
+  return planYearSpans(text)
+    .filter((x) => !x.mask)
+    .map(({ n, phrase }) => ({ n, phrase }));
 }
 
 /** Меньше — не проверяем: «три года», «два лета» совпадают случайно и в сказке на месте («три дня и три ночи») */
-export const LIFE_NUMBER_MIN = 5;
+export const LIFE_NUMBER_MIN = PLAN_LIFE_NUMBER_MIN;
 
 /**
  * #541 (комментарий по eval #542): числа из жизни в сказке — срок или возраст, который есть и в главах («тридцать пять лет
@@ -243,7 +238,8 @@ export function lifeNumbers(pages: readonly string[], stories: readonly { text_r
   const life = new Set(stories.flatMap((s) => yearSpans(s.text_ru)).map((x) => x.n));
   const out: TextIssue[] = [];
   pages.forEach((p, i) => {
-    for (const x of yearSpans(p)) {
+    // #614: и срок «зимами / вёснами» — то же число из жизни («тридцать пять зим» при «35 лет проработала»)
+    for (const x of planYearSpans(p)) {
       if (x.n >= LIFE_NUMBER_MIN && life.has(x.n)) out.push({ text: p, issue: `стр. ${i + 1}: число из жизни — «${x.phrase}» (в главах тоже ${x.n})` });
     }
   });
@@ -352,7 +348,27 @@ export interface Tale2Run {
   judgeError?: string;
   /** #541: страниц со словами этапов жизни (школа, работа, свадьба…) — прежняя эвристика, для сравнения с оценщиком */
   bioWords?: number;
+  /** #614: план сказки и проверка кода (как в продукте: попытка → один повтор с замечанием → лучший из двух) */
+  plan?: Tale2PlanRun;
   error?: string;
+}
+
+/** #614: что стало с планом сказки в прогоне */
+export interface Tale2PlanRun {
+  /** Прошёл проверку кода — с первой попытки или после одного повтора */
+  passed: boolean;
+  retried: boolean;
+  /** По какой попытке написан текст (с 1) */
+  chosen: number;
+  /** Нарушения каждой попытки: код и замечание */
+  attempts: { code: PlanViolationCode; message: string }[][];
+  goal: string;
+  obstacles: string[];
+  /** Опоры шагов: код истории («s6») или «—», и номер раздела жизни опоры (с 1) или null */
+  anchors: string[];
+  sections: (number | null)[];
+  /** τ-b опор по разделам жизни (1 — строго по порядку жизни) */
+  tau: number | null;
 }
 
 /** Первые n разделов карты жизни, где у личности есть готовые истории (порядок жизни — так идёт интервью). */
@@ -396,8 +412,6 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       grandchildren: TALE2_EVAL_GRANDCHILDREN,
       finale: true,
       appearance: familyLooks(o.persona.packs ?? null, o.persona.name),
-      pages: TALE2_PAGES,
-      stories,
     };
     const base: Tale2Run = {
       persona: o.persona.key,
@@ -416,13 +430,45 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       sectionCoverage: 0,
       storyCoverage: 0,
     };
+    // #614: как в продукте (lib/tale/index.ts → tale2Step): план → проверка кодом → один повтор с замечанием → текст по плану
+    const forPlan = planStories(picked);
+    const attempts: PlanAttempt[] = [];
     let tale: AiOutput<"tale_v2">;
+    let planRun: Tale2PlanRun | undefined;
     try {
-      tale = await o.ai.run("tale_v2", input, {});
+      attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES }));
+      if (needsPlanRetry(attempts)) attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES, prev: attempts[0]! }));
+      const stored = storedPlan(attempts, forPlan);
+      if (!stored) throw new AiUnavailableError("tale_plan", [{ provider: "eval", model: "—", reason: "план не получился: нет цели или шагов" }]);
+      const rank = (id: string | null) => {
+        const st = forPlan.find((x) => x.id === id);
+        const at = st?.block ? (LIFE_BLOCKS as readonly string[]).indexOf(st.block) : -1;
+        return at === -1 ? null : at + 1;
+      };
+      planRun = {
+        passed: stored.passed,
+        retried: stored.retried,
+        chosen: stored.chosen,
+        attempts: attempts.map((a) => a.check.violations.map((v) => ({ code: v.code, message: v.message }))),
+        goal: stored.plan.goal,
+        obstacles: stored.plan.obstacles,
+        anchors: stored.check.anchors.map((a) => a ?? "—"),
+        sections: stored.check.anchors.map(rank),
+        tau: stored.check.tau.sections,
+      };
+      const forText = planForText(stored.plan, forPlan, new Map(forPlan.map((p, i) => [p.id, picked[i]!.text_ru ?? ""])));
+      const out = await o.ai.run("tale_v2", taleV2Input(input, forText), {});
+      // сказка для проверок и оценщика: герои и цель — из плана; опора страницы = опора шага (номер истории по порядку жизни)
+      tale = {
+        ...out,
+        heroes: forText.plan.heroes,
+        plan: { goal: stored.plan.goal, trial: stored.plan.obstacles[0] ?? "", steps: stored.plan.obstacles.slice(0, 3), moral: stored.plan.moral },
+        pages: out.pages.map((p, i) => ({ ...p, source: forText.anchors[i] ? forPlan.indexOf(forText.anchors[i]!) + 1 : null })),
+      };
     } catch (e) {
       if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
       errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй): ${e.message}`);
-      runs.push({ ...base, error: e.message });
+      runs.push({ ...base, ...(planRun ? { plan: planRun } : {}), error: e.message });
       continue;
     }
     const checks = checkTale2(tale, { storytellerName: input.storytellerName, fullName: o.persona.name, finale: true, pages: TALE2_PAGES, grandchildren: input.grandchildren, stories });
@@ -431,7 +477,10 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
     let judged: { verdict: TaleJudge | null; error?: string } | undefined;
     if (o.judge !== false) {
       const writer = o.writer?.() ?? null;
-      judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), writer ? { avoidModels: [writer] } : {});
+      const judgeOpts = { ...(writer ? { avoidModels: [writer] } : {}), ...(o.judgeFresh ? { noCache: true } : {}) };
+      judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), judgeOpts);
+      // #614: ворота считают от всех 24 сказок — оценщик не ответил (модель занята, не тот формат), пробуем ещё раз
+      if (!judged.verdict) judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), { ...judgeOpts, noCache: true });
       if (judged.error) errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй), оценщик сюжета: ${judged.error}`);
     }
     checks.issues.push(...lifeNumbers(checks.pages, stories));
@@ -461,6 +510,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       sectionCoverage: blocks.size ? usedBlocks.size / blocks.size : 0,
       storyCoverage: stories.length ? checks.usedSources.length / stories.length : 0,
       bioWords,
+      ...(planRun ? { plan: planRun } : {}),
       ...(judged ? { judge: judged.verdict, ...(judged.error ? { judgeError: judged.error } : {}) } : {}),
     });
   }
@@ -565,6 +615,120 @@ export function proposeThreshold(personas: readonly { runs2?: Tale2Run[] }[]): {
   return { sections: Math.min(...ok.map((v) => v.sections)), stories: Math.min(...ok.map((v) => v.minStories)) };
 }
 
+// ---------------- #614: ворота PR ----------------
+
+/** Цели ворот на 24 сказках (4 личности × 3 объёма × 2 плотности); на другом числе сказок — те же доли */
+export const TALE2_GATES = { plans: 0.9, biographyOf24: 2, fineOf24: 12 } as const;
+/** Себестоимость текста «Сказки 2.0» до #614 — один вызов tale_v2 (eval/baseline/tales-judge-541.md, Actions 46859976665), $ */
+export const TALE2_TEXT_COST_BEFORE_USD = 0.0091;
+/** Себестоимость сказки целиком до #614 (текст + 11 картинок medium; docs/DECISIONS.md 01.12, #532), $, и цена продажи, ₸ */
+export const TALE2_COST_BEFORE_USD = 0.46;
+export const TALE2_PRICE_KZT = 6900;
+
+export interface Tale2Gate {
+  name: string;
+  now: string;
+  target: string;
+  /** null — судить не по чему (оценщик не оценил ни одной сказки) */
+  ok: boolean | null;
+}
+
+export interface Tale2Gates {
+  tales: number;
+  /** Планов прошло проверку кода: всего (с первой попытки или после повтора) и с первой попытки */
+  plansPassed: number;
+  plansFirstTry: number;
+  judged: number;
+  biography: number;
+  fine: number;
+  falseSources: number;
+  /** «N лет», настоящие имена и места, годы и даты в тексте сказок */
+  lifeFlags: number;
+  gates: Tale2Gate[];
+  ok: boolean | null;
+}
+
+/** Ворота #614 по сказкам прогона. Сказок с планом нет (прогон до #614) — null. */
+export function tale2Gates(personas: readonly { runs2?: Tale2Run[] }[]): Tale2Gates | null {
+  const all = personas.flatMap((p) => p.runs2 ?? []);
+  if (!all.some((r) => r.plan)) return null;
+  const tales = all.length;
+  const done = all.filter((r) => !r.error);
+  const plansPassed = all.filter((r) => r.plan?.passed).length;
+  const plansFirstTry = all.filter((r) => r.plan?.passed && !r.plan.retried).length;
+  const judged = done.filter((r) => r.judge);
+  const biography = judged.filter((r) => r.judge!.plot <= TALE2_PLOT_BIOGRAPHY).length;
+  const fine = judged.filter((r) => r.judge!.plot > TALE2_PLOT_WEAK).length;
+  const falseSources = judged.reduce((a, r) => a + r.judge!.falseSources.length, 0);
+  const lifeFlags = done.reduce((a, r) => a + r.flags.life + r.flags.real + r.flags.years, 0);
+  const needPlans = Math.ceil(TALE2_GATES.plans * tales);
+  const maxBio = Math.floor((TALE2_GATES.biographyOf24 * tales) / 24);
+  const needFine = Math.ceil((TALE2_GATES.fineOf24 * tales) / 24);
+  const any = judged.length > 0;
+  const gates: Tale2Gate[] = [
+    { name: "Планов прошло проверку кода (с первой попытки или после одного повтора)", now: `${plansPassed} из ${tales} (с первой попытки — ${plansFirstTry})`, target: `≥ ${needPlans} из ${tales} (90 %)`, ok: plansPassed >= needPlans },
+    { name: "«Биография в масках» (оценщик ≤ 2)", now: any ? `${biography} из ${tales}` : "не оценено", target: `≤ ${maxBio} из ${tales}`, ok: any ? biography <= maxBio : null },
+    { name: "«Сказка» (оценщик 4–5)", now: any ? `${fine} из ${tales}` : "не оценено", target: `≥ ${needFine} из ${tales}`, ok: any ? fine >= needFine : null },
+    { name: "Неверных опор страниц (оценщик)", now: any ? String(falseSources) : "не оценено", target: "0", ok: any ? falseSources === 0 : null },
+    { name: "«N лет», настоящих имён, мест и дат в тексте", now: String(lifeFlags), target: "0", ok: lifeFlags === 0 },
+  ];
+  return { tales, plansPassed, plansFirstTry, judged: judged.length, biography, fine, falseSources, lifeFlags, gates, ok: gates.some((g) => g.ok === false) ? false : gates.some((g) => g.ok === null) ? null : true };
+}
+
+/**
+ * Себестоимость текста одной «Сказки 2.0» после #614, $: вызовы плана (в среднем на сказку — с повторами) + текст, по
+ * ответам моделей этого прогона (платный прайс). null — прогон целиком из кэша или в mock: считать не по чему.
+ */
+export function tale2TextCost(s: Pick<TaleEvalSummary, "cost" | "personas">): { plan: number; planCalls: number; text: number; total: number } | null {
+  const avg = (step: string) => {
+    const rows = (s.cost ?? []).filter((r) => r.step === step);
+    const calls = rows.reduce((a, r) => a + r.calls, 0);
+    return calls ? rows.reduce((a, r) => a + r.usd * r.calls, 0) / calls : null;
+  };
+  const plan = avg("tale_plan");
+  const text = avg("tale_v2");
+  const planned = s.personas.flatMap((p) => p.runs2 ?? []).filter((r) => r.plan);
+  // заглушка отвечает бесплатно — «$0» было бы неправдой
+  if (plan === null || text === null || !planned.length || plan + text === 0) return null;
+  const planCalls = planned.reduce((a, r) => a + r.plan!.attempts.length, 0) / planned.length;
+  return { plan, planCalls, text, total: plan * planCalls + text };
+}
+
+/** «6 900» — обычным пробелом (toLocaleString ставит неразрывный, а отчёт читают и ищут как текст) */
+const kzt = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+/** Раздел отчёта «Ворота #614». Сказок с планом нет — пусто. */
+export function renderTale2Gates(s: TaleEvalSummary): string[] {
+  const g = tale2Gates(s.personas);
+  if (!g) return [];
+  const icon = (ok: boolean | null) => (ok === null ? "⚪" : ok ? "✅" : "🔴");
+  const cost = tale2TextCost(s);
+  const usd = (x: number) => `$${x.toFixed(4)}`;
+  return [
+    `### ${icon(g.ok)} Ворота #614: план → проверка кодом → текст по плану`,
+    "",
+    "| Ворота | Сейчас | Цель | |",
+    "| --- | --- | --- | --- |",
+    ...g.gates.map((x) => `| ${x.name} | ${x.now} | ${x.target} | ${icon(x.ok)} |`),
+    "",
+    ...(s.mode === "mock" ? ["Режим mock: сказку и план отдаёт заглушка, оценщик-заглушка всегда ставит 3 из 5 — ворота сюжета здесь не показательны (нужен прогон на моделях: Actions → eval → tales ✓).", ""] : []),
+    `Оценено оценщиком сюжета: ${g.judged} из ${g.tales}. Модели плана (tale_plan): ${s.modelsPlan?.join(", ") || "—"}; текста (tale_v2): ${s.models2?.join(", ") || "—"}.`,
+    "",
+    cost
+      ? `**Цена сказки (себестоимость текста): до #614 — ${usd(TALE2_TEXT_COST_BEFORE_USD)} (один вызов tale_v2), после — ${usd(cost.total)}** (план ${usd(cost.plan)} × ${cost.planCalls.toFixed(2)} вызова на сказку + текст ${usd(cost.text)}). ` +
+        `Сказка целиком с 11 картинками: $${TALE2_COST_BEFORE_USD.toFixed(2)} → $${(TALE2_COST_BEFORE_USD - TALE2_TEXT_COST_BEFORE_USD + cost.total).toFixed(2)}. Цена продажи — ${kzt(TALE2_PRICE_KZT)} ₸, не меняется.`
+      : `**Цена сказки:** в этом прогоне ответы моделей — из кэша или заглушки, себестоимость не посчитана (до #614 текст — $${TALE2_TEXT_COST_BEFORE_USD}; сказка целиком — $${TALE2_COST_BEFORE_USD.toFixed(2)}). Цена продажи — ${kzt(TALE2_PRICE_KZT)} ₸, не меняется.`,
+    "",
+  ];
+}
+
+/** Ячейка «План»: прошёл проверку кода с первой попытки / после повтора / не прошёл */
+function planCell(r: Tale2Run): string {
+  if (!r.plan) return "—";
+  if (!r.plan.passed) return `🔴 не прошёл (${r.plan.attempts[r.plan.chosen - 1]?.length ?? 0} нар.)`;
+  return r.plan.retried ? "✅ после повтора" : "✅";
+}
+
 // ---------------- отчёт ----------------
 
 export interface TaleEvalSummary {
@@ -576,6 +740,8 @@ export interface TaleEvalSummary {
   personas: { key: string; available: number; runs: TaleVolumeRun[]; errors: string[]; /** «Сказка 2.0» по разделам */ runs2?: Tale2Run[]; sections?: number }[];
   /** Модели шага tale_v2 */
   models2?: string[];
+  /** #614: модели шага tale_plan */
+  modelsPlan?: string[];
   /** #541: модели оценщика сюжета (шаг judge, eval/judge.tale.md) */
   judgeModels?: string[];
   /** Себестоимость текста по ответам моделей в этом прогоне (без кэша): шаг и модель → вызовы, токены, цена по прайсу */
@@ -600,7 +766,7 @@ export function taleCost(
   price: (model: string, usage: { inputTokens: number; outputTokens: number }) => number,
 ): TaleCostRow[] {
   const by = new Map<string, typeof rows[number][]>();
-  for (const r of rows) if (r.status === "ok" && (r.step === "tale" || r.step === "tale_v2")) by.set(`${r.step}|${r.model}`, [...(by.get(`${r.step}|${r.model}`) ?? []), r]);
+  for (const r of rows) if (r.status === "ok" && (r.step === "tale" || r.step === "tale_v2" || r.step === "tale_plan")) by.set(`${r.step}|${r.model}`, [...(by.get(`${r.step}|${r.model}`) ?? []), r]);
   return [...by.entries()].map(([k, rs]) => {
     const avg = (f: (r: typeof rows[number]) => number) => rs.reduce((a, r) => a + f(r), 0) / rs.length;
     const inputTokens = Math.round(avg((r) => r.input_tokens ?? 0));
@@ -651,7 +817,8 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
   if (!vols.length) return [];
   const prop = proposeThreshold(s.personas);
   const out: string[] = [
-    "### «Сказка 2.0» (prompts/tale_v2.md, 10 страниц) — порог в разделах и историях",
+    ...renderTale2Gates(s),
+    "### «Сказка 2.0» (prompts/tale_plan.md → prompts/tale_v2.md, 10 страниц) — порог в разделах и историях",
     "",
     `Модели tale_v2: ${s.models2?.join(", ") || "—"}. Вход — как в продукте: первые N разделов карты жизни, до 12 историй, явные поля (#470).`,
     "",
@@ -667,19 +834,19 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
       ? `**Предложение порога по таблице: ≥ ${prop.stories} историй из ≥ ${prop.sections} разделов** («держится» 🟢 — у всех сказок объёма ≤ 2 страниц без опоры на главу, один мотив не больше чем на 2 страницах, годов из жизни нет, в среднем меньше одного повтора; историй — наименьшее число, при котором держится, разделов — наименьшее среди объёмов, которые держатся). В коде сейчас: ${TALE2_MIN_STORIES} историй из ${TALE2_MIN_SECTIONS} разделов.`
       : `**Порог по таблице не определился** — ни на одном объёме все сказки не прошли (≤ 2 страниц без опоры, один мотив ≤ 2 страниц, без годов). В коде сейчас: ${TALE2_MIN_STORIES} историй из ${TALE2_MIN_SECTIONS} разделов.`,
     "",
-    "| Личность | Разделов | Историй | Страниц | Слов | Без опоры | Опора неверна (оценщик) | Не из списка героев | Настоящие имена | Годы | Числа из жизни | Страшное | Финал | Мораль | Картинки | Сюжет (оценщик 1–5) | Страниц-этапов: оценщик / слова | Повторы | Макс. страниц на мотив | Покрытие разделов |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Личность | Разделов | Историй | План (проверка кода) | Страниц | Слов | Без опоры | Опора неверна (оценщик) | Не из списка героев | Настоящие имена | Годы | Числа из жизни | Страшное | Финал | Мораль | Картинки | Сюжет (оценщик 1–5) | Страниц-этапов: оценщик / слова | Повторы | Макс. страниц на мотив | Покрытие разделов |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const p of s.personas) {
-    if (p.runs2 && !p.runs2.length) out.push(`| ${p.key} | разделов с историями ${p.sections ?? 0} — мало | | | | | | | | | | | | | | | | | | |`);
+    if (p.runs2 && !p.runs2.length) out.push(`| ${p.key} | разделов с историями ${p.sections ?? 0} — мало | | | | | | | | | | | | | | | | | | | |`);
     for (const r of p.runs2 ?? []) {
       if (r.error) {
-        out.push(`| ${p.key} | ${r.sections} | ${r.stories} | ⚠️ ${cell(r.error.slice(0, 80))} | | | | | | | | | | | | | | | | |`);
+        out.push(`| ${p.key} | ${r.sections} | ${r.stories} | ${planCell(r)} | ⚠️ ${cell(r.error.slice(0, 80))} | | | | | | | | | | | | | | | | |`);
         continue;
       }
       const f = r.flags;
       out.push(
-        `| ${p.key} | ${r.sections} | ${r.stories} | ${r.pages.length} | ${r.words} | ${r.unanchored || "—"} | ${r.judge ? r.judge.falseSources.length || "—" : "не оценено"} | ${f.cast || "—"} | ${f.real ? `🟡 ${f.real}` : "—"} | ${f.years || "—"} | ${f.life ? `🟡 ${f.life}` : "—"} | ${f.scary ? `🔴 ${f.scary}` : "—"} | ${f.finale ? "нет" : "есть"} | ${f.moral ? "⚠️" : "есть"} | ${f.pictures ? `⚠️ ${f.pictures}` : "ок"} | ${plotCell(r)} | ${r.judge ? r.judge.biographyPages.length : "—"} / ${r.bioWords ?? "—"} | ${r.repeats || "—"} | ${r.maxReuse} | ${pct(r.sectionCoverage)} |`,
+        `| ${p.key} | ${r.sections} | ${r.stories} | ${planCell(r)} | ${r.pages.length} | ${r.words} | ${r.unanchored || "—"} | ${r.judge ? r.judge.falseSources.length || "—" : "не оценено"} | ${f.cast || "—"} | ${f.real ? `🟡 ${f.real}` : "—"} | ${f.years || "—"} | ${f.life ? `🟡 ${f.life}` : "—"} | ${f.scary ? `🔴 ${f.scary}` : "—"} | ${f.finale ? "нет" : "есть"} | ${f.moral ? "⚠️" : "есть"} | ${f.pictures ? `⚠️ ${f.pictures}` : "ок"} | ${plotCell(r)} | ${r.judge ? r.judge.biographyPages.length : "—"} / ${r.bioWords ?? "—"} | ${r.repeats || "—"} | ${r.maxReuse} | ${pct(r.sectionCoverage)} |`,
       );
     }
   }
@@ -689,6 +856,15 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
       if (r.error) continue;
       out.push(`**${p.key} · ${r.sections} разделов (${r.stories} историй): «${cell(r.title ?? "")}»** — мораль: ${cell(r.moral) || "—"}`, "");
       r.pages.forEach((t, i) => out.push(`${i + 1}. ${cell(t)}`));
+      if (r.plan) {
+        const pl = r.plan;
+        out.push(
+          "",
+          `- 🗺️ план (${pl.passed ? (pl.retried ? "прошёл проверку кода после повтора" : "прошёл проверку кода") : `не прошёл проверку кода — текст по попытке ${pl.chosen} из ${pl.attempts.length}`}): цель — «${cell(pl.goal)}»; препятствия — ${pl.obstacles.map((x) => `«${cell(x)}»`).join(", ") || "—"}`,
+          `- 🗺️ опоры шагов: ${pl.anchors.join(" → ")}; разделы жизни: ${pl.sections.map((x) => x ?? "—").join(", ")}${pl.tau === null ? "" : `; τ = ${pl.tau.toFixed(2)}`}`,
+          ...pl.attempts.flatMap((vs, k) => vs.map((x) => `- 🗺️ попытка ${k + 1}, ${x.code}: ${cell(x.message)}`)),
+        );
+      }
       const j = r.judge;
       const verdict = j
         ? [`- 🧑‍⚖️ сюжет ${j.plot} из 5 — цель героя: ${j.goal ? `«${cell(j.goal)}»` : "нет"}${j.comment ? `. ${cell(j.comment)}` : ""}`]
