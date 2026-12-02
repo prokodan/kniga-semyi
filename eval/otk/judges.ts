@@ -52,7 +52,15 @@ export interface Judging {
   verdict: PairwiseVerdict;
   /** Порядки A/B и B/A дали один ответ */
   agreed: boolean;
+  /**
+   * Что выбрал судья в каждом из двух порядков ПО МЕСТУ: первый вариант (буква A), второй (B) или «равно». Судья без
+   * перекоса по месту выбирает A и B поровну; у пары судей не считается.
+   */
+  picks?: ("first" | "second" | "tie")[];
 }
+
+/** Ответ одного порядка → выбор по месту: победил тот, кто стоял первым (под буквой A), вторым или «равно». */
+export const pickOf = (o: { first: "chapter" | "stories"; winner: PairwiseVerdict }): "first" | "second" | "tie" => (o.winner === "tie" ? "tie" : o.winner === o.first ? "first" : "second");
 
 export interface JudgeRow {
   persona: string;
@@ -89,7 +97,7 @@ export async function measureJudge(ai: Ai, samples: readonly CalibrationSample[]
         for (let i = 0; i < repeats; i++) {
           try {
             const p = await judgePairwise(ai, job.s.src, job.s.text, { noCache: true });
-            job.row.judgings.push({ verdict: p.verdict, agreed: p.agreed });
+            job.row.judgings.push({ verdict: p.verdict, agreed: p.agreed, picks: p.orders.map(pickOf) });
           } catch (e) {
             job.row.judgings.push(null);
             job.row.errors.push(e instanceof Error ? `${e.name}: ${e.message.slice(0, 300)}` : String(e));
@@ -116,7 +124,7 @@ export function combineJudges(a: readonly JudgeRow[], b: readonly JudgeRow[]): J
       if (!x || !y) judgings.push(null);
       else {
         const agreed = x.agreed && y.agreed && x.verdict === y.verdict;
-        judgings.push({ verdict: agreed ? x.verdict : "tie", agreed });
+        judgings.push({ verdict: agreed ? x.verdict : "tie", agreed }); // picks у пары нет: выбор по месту — свойство одной модели
       }
     }
     return { persona: ra.persona, title: ra.title, judgings, errors: [...ra.errors, ...(rb?.errors ?? [])] };
@@ -140,6 +148,8 @@ export interface JudgeStats {
   losses: number;
   /** Допуск «не хуже» 2σ/√n на 40 главах (набор «Полная книга») */
   margin40: number;
+  /** Выбор по месту в отдельных ответах (два на заход): первый вариант / второй / «равно»; null — нет данных (пара судей) */
+  position: { first: number; second: number; tie: number } | null;
 }
 
 export function judgeStats(rows: readonly JudgeRow[]): JudgeStats {
@@ -147,6 +157,8 @@ export function judgeStats(rows: readonly JudgeRow[]): JudgeStats {
   const failed = rows.reduce((n, r) => n + r.judgings.filter((j) => j === null).length, 0);
   const cal = calibrationFrom(rows.map((r) => ({ verdicts: r.judgings.filter((j): j is Judging => j !== null).map((j) => j.verdict), agreed: r.judgings.filter((j): j is Judging => j !== null).map((j) => j.agreed) })));
   const count = (v: PairwiseVerdict) => got.filter((j) => j.verdict === v).length;
+  const picks = got.flatMap((j) => j.picks ?? []);
+  const pick = (v: "first" | "second" | "tie") => picks.filter((x) => x === v).length;
   return {
     chapters: rows.length,
     judgings: got.length,
@@ -159,6 +171,7 @@ export function judgeStats(rows: readonly JudgeRow[]): JudgeStats {
     ties: count("tie"),
     losses: count("stories"),
     margin40: marginFor(cal, 40),
+    position: picks.length ? { first: pick("first"), second: pick("second"), tie: pick("tie") } : null,
   };
 }
 
@@ -204,14 +217,14 @@ export function renderJudges(lines: readonly JudgeLine[], o: { chapters: number;
     "",
   );
   L.push(
-    `| Судья | Согласие порядков A/B ↔ B/A (цель ≥ ${pct(ORDER_AGREE_TARGET)}) | σ очка главы | Вердикт менялся у глав | Итог не «равно» | глава · равно · рассказы | Допуск «не хуже» на 40 главах | Цена на главу | Цена на книгу (${BOOK_CHAPTERS} глав) | Вызов, с | Без ответа |`,
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    `| Судья | Согласие порядков A/B ↔ B/A (цель ≥ ${pct(ORDER_AGREE_TARGET)}) | σ очка главы | Вердикт менялся у глав | Итог не «равно» | глава · равно · рассказы | Выбор по месту: первый · второй · равно | Допуск «не хуже» на 40 главах | Цена на главу | Цена на книгу (${BOOK_CHAPTERS} глав) | Вызов, с | Без ответа |`,
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   );
   for (const l of lines) {
     const s = l.stats;
     L.push(
       `| ${l.key === o.current ? `**${l.key}** (сейчас)` : l.key} | ${s.orderAgree === null ? "—" : `${l.ok ? "🟢" : "🔴"} ${pct(s.orderAgree)} (${Math.round(s.orderAgree * s.judgings)} из ${s.judgings})`} | ${f2(s.sd)} | ${pct(s.flipShare)} | ${s.decisive === null ? "—" : pct(s.decisive)} | ` +
-        `${s.wins} · ${s.ties} · ${s.losses} | ±${pct(s.margin40)} | ${l.perChapterUsd === null ? "—" : usd(l.perChapterUsd)} | ${l.perBookUsd === null ? "—" : usd(l.perBookUsd)} | ${l.avgMs === null ? "—" : (l.avgMs / 1000).toFixed(1).replace(".", ",")} | ${s.failed} |`,
+        `${s.wins} · ${s.ties} · ${s.losses} | ${s.position ? `${s.position.first} · ${s.position.second} · ${s.position.tie}` : "—"} | ±${pct(s.margin40)} | ${l.perChapterUsd === null ? "—" : usd(l.perChapterUsd)} | ${l.perBookUsd === null ? "—" : usd(l.perBookUsd)} | ${l.avgMs === null ? "—" : (l.avgMs / 1000).toFixed(1).replace(".", ",")} | ${s.failed} |`,
     );
   }
   L.push(
@@ -219,6 +232,7 @@ export function renderJudges(lines: readonly JudgeLine[], o: { chapters: number;
     "- **Согласие порядков** — доля заходов, где судья дал один ответ в порядках A/B и B/A (у пары — где итог засчитан). Не согласны — «равно».",
     "- **σ очка главы** — насколько оценка одной и той же главы гуляет между повторами (1 — глава, 0,5 — равно, 0 — рассказы); из неё допуск «не хуже» = 2σ/√n.",
     "- **Итог не «равно»** — чувствительность: судья, который почти всегда отвечает «равно», согласен сам с собой, но ничего не различает.",
+    "- **Выбор по месту** — что судья выбрал в отдельных ответах (два на заход): вариант, стоявший первым (A), вторым (B), или «равно». Без перекоса первый и второй выбираются поровну; перекос — судья читает место, а не текст.",
     "- **Цена** — по токенам живых вызовов (lib/ai/config.ts PRICING): заход = два вызова (у пары — четыре). В продукте — один заход на главу.",
     "",
     "Маршрут `judge` этим прогоном не меняется: до решения судья — gpt-5.4-mini.",

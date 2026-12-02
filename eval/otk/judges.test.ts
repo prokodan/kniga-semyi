@@ -73,7 +73,9 @@ describe("ОТК #609: сравнение судей", () => {
     const rows = await measureJudge(ai, samples, { repeats: 3 });
     expect(seen.every((s) => s.noCache === true)).toBe(true);
     // судья-заглушка всегда выбирает «A»: в порядке A/B это глава, в B/A — рассказы → порядки не согласны → «равно»
-    expect(rows[0]!.judgings[0]).toEqual({ verdict: "tie", agreed: false });
+    expect(rows[0]!.judgings[0]).toEqual({ verdict: "tie", agreed: false, picks: ["first", "first"] });
+    // перекос по месту виден числом: все ответы — «первый вариант»
+    expect(judgeStats(rows).position).toEqual({ first: 4, second: 0, tie: 0 });
     expect(rows[0]!.judgings.filter((j) => j === null).length).toBe(1);
     expect(rows[0]!.errors.length).toBe(1);
   });
