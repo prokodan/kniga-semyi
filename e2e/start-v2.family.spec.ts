@@ -2,6 +2,7 @@
 // три пронумерованных блока (флаг start_v2; в e2e FLAGS_ON не задан → включён), строка-итог языков, название из имени;
 // приглашение команды /start?invite=<TEAM_INVITE_SECRET> — в форме билет, не секрет. Снимки 390×844 — e2e-screens/start/.
 import { expect, test, type Page } from "@playwright/test";
+import { agreeConsent } from "./support";
 import { E2E_ENV } from "./env";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -53,6 +54,7 @@ test("новый /start: три блока, строка-итог, назван�
     expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
   }
 
+  await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Книга семьи Ивановых" })).toBeVisible();
@@ -83,6 +85,7 @@ test("приглашение команды: билет вместо секре�
 
   await page.getByLabel("Имя, как зовут в семье").fill("Сәуле Ахметова");
   await page.getByRole("checkbox", { name: "Казахская" }).check();
+  await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Книга семьи Ахметовых" })).toBeVisible();

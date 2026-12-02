@@ -56,6 +56,7 @@ describe("приглашение команды", () => {
       "followup_addition",
       // #572 (02.12): озвучка вопросов хорошим голосом
       "question_voice",
+      "consent_v2", // #577 (02.12)
     ]);
     expect(TEAM_INVITE_LABS.every((n) => isFlagName(n))).toBe(true);
     expect(inviteLabs(true)).toEqual(cleanLabs(TEAM_INVITE_LABS));

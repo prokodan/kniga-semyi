@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { giveConsent, isAgreed } from "@/lib/consent";
 import { getFamilyStore } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
@@ -52,7 +53,9 @@ const Fields = z.object({
 // не читаются, семья получает умолчания базы (как сейчас).
 // Приглашение команды (решение Данила 01.12): invite — билет из формы /start?invite= (HMAC от TEAM_INVITE_SECRET).
 // Верный → анкета читается как с флагами v2, семье пишутся labs = TEAM_INVITE_LABS. Неверный / нет — как без него.
-// Ответ 201: { familyId, storytellerId, token, url: "/f/<token>" }.
+// #577 (флаг consent_v2 или приглашение): consent=1 — галочка согласия на /start → строка family_consents (method start,
+// версии документов). Без галочки семья создаётся как раньше (скрипты, старые клиенты), а согласие спросит запасной экран.
+// Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent? }.
 export async function POST(req: Request) {
   try {
     const form = await req.formData();
@@ -111,7 +114,15 @@ export async function POST(req: Request) {
       ...(langs ? { langs } : {}),
       ...(invited ? { labs: inviteLabs(true) } : {}),
     });
-    return ok({ familyId: family.id, storytellerId: storyteller.id, token: family.access_token, url: `/f/${family.access_token}` }, 201);
+    // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
+    let consent = false;
+    if (on("consent_v2") && isAgreed(get("consent"))) {
+      consent = await giveConsent(family.id, storyteller.id, "start").then(
+        () => true,
+        (e: unknown) => (console.error("[families] согласие:", e instanceof Error ? e.message : e), false),
+      );
+    }
+    return ok({ familyId: family.id, storytellerId: storyteller.id, token: family.access_token, url: `/f/${family.access_token}`, ...(consent ? { consent } : {}) }, 201);
   } catch (e) {
     return errorResponse(e);
   }

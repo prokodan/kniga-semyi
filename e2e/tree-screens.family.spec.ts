@@ -166,7 +166,7 @@ test("древо 2.0: синтетическая семья на 40 челове
   const st = src.storytellers[0]!;
   await must(
     "рассказчик",
-    db.from("storytellers").insert({ id: BIG_STORYTELLER_ID, family_id: BIG_FAMILY_ID, name: st.name, name_ko: st.name_ko, birth_year: st.birth_year, birth_place: st.birth_place }),
+    db.from("storytellers").insert({ id: BIG_STORYTELLER_ID, family_id: BIG_FAMILY_ID, name: st.name, name_ko: st.name_ko, birth_year: st.birth_year, birth_place: st.birth_place, consent_at: "2026-11-20T10:00:00+05:00" /* #577: семья с записями — согласие уже было */ }),
   );
   await must(
     "люди",

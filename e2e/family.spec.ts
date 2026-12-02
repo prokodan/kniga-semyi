@@ -1,4 +1,4 @@
-// Путь семьи (I13): новая семья — старт → согласие → ответ → уточнение → глава RU | KR → страница голоса по QR;
+// Путь семьи (I13): новая семья — старт (+ галочка согласия, #577) → ответ → уточнение → глава RU | KR → страница голоса по QR;
 // демо-семья I12 — правка черновика → книга PDF → оплата (демо) и допы → сказка.
 // Микрофон — загрузка файла (запись через MediaRecorder проверяется руками на телефоне).
 import { expect, test } from "@playwright/test";
@@ -6,7 +6,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_ENTITIES, DEMO_FAMILY, DEMO_STORY_SEEDS, DEMO_TALE } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent } from "./support";
 
 const T = DEMO_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
@@ -23,6 +23,7 @@ test("новая семья: старт → согласие → ответ → 
     await page.getByLabel("Год рождения").fill("1941");
     await page.getByLabel("Где родились").fill("Уштобе");
     await page.getByLabel(/Имя по-корейски/).fill("김마리아");
+    await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
     await expect(page.getByRole("heading", { name: familyName })).toBeVisible();
@@ -30,13 +31,8 @@ test("новая семья: старт → согласие → ответ → 
   const token = new URL(page.url()).pathname.split("/").pop()!;
   expect(token).toMatch(/^[0-9a-f]{64}$/);
 
-  await test.step("голосовое согласие (файлом)", async () => {
-    await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-    await expect(page.getByRole("heading", { name: "Согласие на запись" })).toBeVisible();
-    await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-    await expect(page.getByText(/Файл выбран/)).toBeVisible();
-    await page.getByRole("button", { name: "Сохранить согласие" }).click();
-    await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
+  await test.step("#577: согласие — галочкой на /start, голосового шага нет", async () => {
+    await expect(page.getByRole("link", { name: "Начать: согласие на запись" })).toHaveCount(0);
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
   });
 

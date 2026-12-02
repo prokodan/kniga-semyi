@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
+import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { StartForm } from "./StartForm";
 import { StartFormV2 } from "./StartFormV2";
 
@@ -41,6 +42,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const on = (name: InviteFormFlag) => invited || flag(name);
   const v2 = invited || flag("start_v2");
   const packsOn = on("culture_packs");
+  // #577: галочка согласия вместо голосового — флаг consent_v2 или приглашение команды
+  const consentOn = on("consent_v2");
   const packParams = [q.pack].flat().filter((v): v is string => typeof v === "string");
   const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim())))];
   const initialSpoken = one("spoken") ?? null;
@@ -59,10 +62,11 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         {second && <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
       </header>
       {v2 ? (
-        <StartFormV2 prefill={prefill} genderOn={on("storyteller_gender")} choices={choices} invite={invited && secret ? inviteTicket(secret) : undefined} />
+        <StartFormV2 prefill={prefill} genderOn={on("storyteller_gender")} choices={choices} invite={invited && secret ? inviteTicket(secret) : undefined} consentOn={consentOn} />
       ) : (
-        <StartForm prefill={prefill} genderOn={flag("storyteller_gender")} choices={choices} />
+        <StartForm prefill={prefill} genderOn={flag("storyteller_gender")} choices={choices} consentOn={consentOn} />
       )}
+      {consentOn && <PolicyFooter from="/start" />}
     </main>
   );
 }

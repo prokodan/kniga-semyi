@@ -214,3 +214,12 @@ export async function iosAudio(page: Page) {
 export async function audioLog(page: Page): Promise<AudioLog> {
   return page.evaluate(() => (window as unknown as { __audio?: { plays: string[]; pauses: number } }).__audio ?? { plays: [], pauses: 0 });
 }
+
+/**
+ * #577 (флаг consent_v2 — в e2e включены все флаги): на /start галочка «Рассказчик знает, что его рассказ записывается
+ * для семейной книги, и согласен»; без неё «Создать книгу» недоступна. Голосового согласия в пути нет — после создания
+ * книги сразу «Записать первый рассказ».
+ */
+export async function agreeConsent(page: Page) {
+  await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+}

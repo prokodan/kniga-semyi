@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({})); // в тестах нет сборки Next 
 import { POST as createFamily } from "../families/route";
 import { POST as uploadUrl } from "../upload-url/route";
 import { POST as consent } from "../consent/route";
+import { POST as agree } from "../consent/agree/route";
 import { POST as stories } from "../stories/route";
 
 function json(body: unknown, token?: string) {
@@ -15,8 +16,9 @@ function json(body: unknown, token?: string) {
   });
 }
 
-async function newFamily() {
+async function newFamily(extra: Record<string, string> = {}) {
   const form = new FormData();
+  for (const [k, v] of Object.entries(extra)) form.set(k, v);
   form.set("name", "Книга семьи Пак");
   form.set("storytellerName", "Дедушка Николай");
   form.set("birthYear", "1938");
@@ -65,6 +67,46 @@ describe("API семьи", () => {
     const res = await stories(json(body, f.token));
     expect(res.status).toBe(201);
     expect((await res.json()).status).toBe("uploaded");
+  });
+
+  // #577 (флаг consent_v2; в тестах флаги включены): запись без голосового согласия — по галочке
+  describe("согласие галочкой (consent_v2)", () => {
+    async function storyBody(f: { token: string; storytellerId: string }) {
+      const up = await (await uploadUrl(json({ storytellerId: f.storytellerId, kind: "story", mime: "audio/mp4" }, f.token))).json();
+      return { storytellerId: f.storytellerId, path: up.path as string, questionId: "roots-01", block: "roots", durationSec: 30 };
+    }
+
+    it("галочка на /start → запись принимается без голосового согласия", async () => {
+      const f = await newFamily({ consent: "1" });
+      expect((f as { consent?: boolean }).consent).toBe(true);
+      const res = await stories(json(await storyBody(f), f.token));
+      expect(res.status).toBe(201);
+      expect((await res.json()).status).toBe("uploaded");
+    });
+
+    it("без галочки книга создаётся, но запись — 409, пока нет согласия; запасной экран → можно", async () => {
+      const f = await newFamily();
+      expect((f as { consent?: boolean }).consent).toBeUndefined();
+      const body = await storyBody(f);
+      const early = await stories(json(body, f.token));
+      expect(early.status).toBe(409);
+      expect((await early.json()).error).toBe("consent_required");
+
+      expect((await agree(json({ storytellerId: f.storytellerId, agree: false }, f.token))).status).toBe(400);
+      const ok1 = await agree(json({ storytellerId: f.storytellerId, agree: true }, f.token));
+      expect(ok1.status).toBe(200);
+      expect((await ok1.json()).already).toBeUndefined();
+      // повторная галочка — уже есть, вторую строку не пишем
+      expect((await (await agree(json({ agree: true }, f.token))).json()).already).toBe(true);
+      expect((await stories(json(body, f.token))).status).toBe(201);
+    });
+
+    it("галочка чужой семьи не открывает запись", async () => {
+      const a = await newFamily({ consent: "1" });
+      const b = await newFamily();
+      expect((await agree(json({ storytellerId: a.storytellerId, agree: true }, b.token))).status).toBe(403);
+      expect((await stories(json(await storyBody(b), b.token))).status).toBe(409);
+    });
   });
 
   it("чужой путь и чужой рассказчик отклоняются", async () => {

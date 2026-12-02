@@ -7,7 +7,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent } from "./support";
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -33,6 +33,7 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
     await page.getByRole("checkbox", { name: "Корё-сарам" }).uncheck();
     await page.getByRole("checkbox", { name: "Казахская" }).check();
     await expect(page.getByRole("radio", { name: /^Русский и казахский/ })).toBeChecked();
+    await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   });
@@ -40,10 +41,6 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
   expect(token).toMatch(/^[0-9a-f]{64}$/);
 
   await test.step("согласие → ответ → уточнение (как в family.spec)", async () => {
-    await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-    await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-    await page.getByRole("button", { name: "Сохранить согласие" }).click();
-    await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toBeVisible({ timeout: 30_000 });

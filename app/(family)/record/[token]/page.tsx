@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { consentV2, recordingAllowed } from "@/lib/consent";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
@@ -10,12 +11,15 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Запись рассказа · Книга семьи", robots: { index: false, follow: false } };
 
 // Экран записи по вопросам. Без голосового согласия — сначала на /consent.
+// #577 (флаг consent_v2): согласие любого вида (галочка или голосовое); нет — запасной экран /consent/<токен>?next=record.
 export default async function RecordPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound />;
   const st = view.storyteller;
-  if (!st.consent_at) redirect(`/consent/${token}`);
+  if (consentV2(view.family)) {
+    if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
+  } else if (!st.consent_at) redirect(`/consent/${token}`);
 
   const mine = view.stories.filter((s) => s.storyteller_id === st.id && !s.parent_story_id);
   const answered = [...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))];

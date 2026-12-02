@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LIFE_BLOCKS } from "@/lib/types";
+import { recordingAllowed } from "@/lib/consent";
 import { AccessError, findStoryteller, getFamilyStore, isOwnAudioPath } from "@/lib/db/access";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { continueInBackground } from "@/lib/pipeline/chain";
@@ -20,7 +21,8 @@ const Body = z.object({
 
 // POST /api/stories — аудио уже в Storage → строка stories со status 'uploaded'.
 // Тело: { token, storytellerId, path, questionId?, block?, durationSec?, sessionId?, parentStoryId? }. Ответ 201: { storyId, status }.
-// Нужна запись согласия рассказчика (иначе 409 consent_required). Дальше конвейер I2:
+// Нужно согласие рассказчика (иначе 409 consent_required): голосовое или — #577, флаг consent_v2 — галочка
+// (family_consents, lib/consent). Дальше конвейер I2:
 // сервер сам запускает POST /api/stories/:id/process (lib/pipeline/chain.ts); клиентский вызов — подстраховка.
 export async function POST(req: Request) {
   try {
@@ -29,7 +31,7 @@ export async function POST(req: Request) {
     const view = await requireFamily(token);
     const body = Body.parse(raw ?? {});
     const st = findStoryteller(view, body.storytellerId);
-    if (!st.consent_at) throw new AccessError("consent_required", "Сначала нужно записать согласие рассказчика");
+    if (!(await recordingAllowed(view, st))) throw new AccessError("consent_required", "Сначала нужно согласие рассказчика на запись");
     if (!isOwnAudioPath(body.path, view.family.id, st.id, "story")) throw new AccessError("bad_request", "Неверный путь записи");
     const parent = body.parentStoryId ? view.stories.find((s) => s.id === body.parentStoryId) : null;
     if (body.parentStoryId && (!parent || parent.storyteller_id !== st.id)) throw new AccessError("bad_request", "Основная история не найдена");

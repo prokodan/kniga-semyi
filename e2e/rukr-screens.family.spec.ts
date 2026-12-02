@@ -3,6 +3,7 @@
 // kiosk-screens) и разметка <main> в лог (строки «RUKR <имя> <base64>») — для сравнения прогонов до и после PR.
 // Только проект iphone: одного набора хватает.
 import { expect, test, type Page } from "@playwright/test";
+import { agreeConsent } from "./support";
 import { DEMO_FAMILY } from "@/fixtures/demo/family";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -28,6 +29,7 @@ test("RU + KR: снимки до / после", async ({ page }) => {
   await page.getByLabel("Как назовём книгу?").fill("Книга семьи RUKR");
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Мария");
   await page.getByLabel(/Имя по-корейски/).fill("김마리아");
+  await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
@@ -37,7 +39,7 @@ test("RU + KR: снимки до / после", async ({ page }) => {
   await snap(page, "02-f-new", token);
 
   await page.goto(`/consent/${token}`);
-  await expect(page.locator("blockquote")).toBeVisible();
+  await expect(page.getByText("Согласие есть ✓ Спасибо!")).toBeVisible(); // #577: согласие — галочкой на /start
   await snap(page, "03-consent", token);
 
   await page.goto(`/f/${DEMO_FAMILY.access_token}`);

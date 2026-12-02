@@ -5,7 +5,7 @@
 // Снимки 390×844 — e2e-screens/interview/ (артефакт CI).
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
-import { audioFile, audioLog, firstStoryLink, iosAudio } from "./support";
+import { audioFile, audioLog, firstStoryLink, iosAudio, agreeConsent } from "./support";
 
 // Уточнение на короткий ответ — как в family.spec.ts
 const FOLLOWUP =
@@ -91,14 +91,11 @@ async function familyOnFollowup(page: Page): Promise<{ token: string; followup: 
   await page.goto("/start?pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 413 ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Борис");
+  await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
   expect(token).toMatch(/^[0-9a-f]{64}$/);
-  await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-  await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-  await page.getByRole("button", { name: "Сохранить согласие" }).click();
-  await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
   await page.getByRole("link", { name: "Записать первый рассказ" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
