@@ -183,7 +183,18 @@ export const failuresFile = (cacheFile: string | undefined) => (cacheFile ? path
  * Вызов «мимо кэша» (`noCache`: повтор формата у судьи и сборщика) запоминается отдельно. Удачный ответ стирает запись.
  * `retry` (EVAL_RETRY_FAILED=1) — не читать записи: дать моделям ещё одну попытку. Сбои квоты, сети, таймаута не запоминаем.
  */
-export function withFailureReplay<R extends Pick<AiRouter, "runWithMeta">>(router: R, file: string | undefined, o: { retry?: boolean } = {}): R & { replayed: () => number } {
+export function withFailureReplay<R extends Pick<AiRouter, "runWithMeta">>(
+  router: R,
+  file: string | undefined,
+  o: {
+    retry?: boolean;
+    /**
+     * Есть ли в кэше роутера удачный ответ на этот вход (ключ — как у роутера). Запись о сбое могла вернуться из общего
+     * кэша веток после удачного повтора (объединение кэшей только добавляет ключи): ответ важнее записи о сбое.
+     */
+    cached?: (hash: string) => Promise<unknown>;
+  } = {},
+): R & { replayed: () => number } {
   const known: Record<string, { step: string; attempts: AiUnavailableError["attempts"] }> = readJson(file, {});
   let replayed = 0;
   const save = () => {
@@ -197,7 +208,12 @@ export function withFailureReplay<R extends Pick<AiRouter, "runWithMeta">>(route
     const avoid = [...(opts.avoidModels ?? [])].sort().join(",");
     const base = `fail|${step}|${prompt.version}|${stableStringify(input)}|${avoid}|`;
     const key = sha256(base + (opts.noCache ? "nocache" : ""));
-    const hit = known[key];
+    let hit = known[key];
+    if (hit && !opts.noCache && o.cached && (await o.cached(sha256(`${step}|${prompt.version}|${stableStringify(input)}`)))) {
+      delete known[key];
+      save();
+      hit = undefined;
+    }
     if (hit && !o.retry) {
       replayed += 1;
       throw new AiUnavailableError(step, hit.attempts.map((a) => ({ ...a, reason: a.reason.includes("(сбой из кэша прогона)") ? a.reason : `${a.reason} (сбой из кэша прогона)` })));

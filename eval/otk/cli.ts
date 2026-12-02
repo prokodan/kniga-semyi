@@ -151,9 +151,9 @@ function liveCap(inner: Ai, live: () => number, cap: number): Ai {
 function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) {
   const retryFailed = process.env.EVAL_RETRY_FAILED?.trim() === "1";
   const replays: (() => number)[] = [];
-  const guard = <R extends Pick<AiRouter, "runWithMeta">>(router: R, cache: string | undefined): R => {
+  const guard = <R extends Pick<AiRouter, "runWithMeta">>(router: R, cache: string | undefined, st: EvalStore): R => {
     if (o.replayFailures === false) return router;
-    const g = withFailureReplay(router, failuresFile(cache), { retry: retryFailed });
+    const g = withFailureReplay(router, failuresFile(cache), { retry: retryFailed, cached: (hash) => st.cacheGet(hash) });
     replays.push(g.replayed);
     return g;
   };
@@ -166,13 +166,13 @@ function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) 
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   // истории: как весь eval — Flash-Lite прода, общий кэш
   const store = new EvalStore({ routesFile, cacheFile, model: process.env.EVAL_MODEL?.trim() || undefined });
-  const stories = instrument(guard(createRouter({ store }), cacheFile), pace);
+  const stories = instrument(guard(createRouter({ store }), cacheFile, store), pace);
   // сборка — своей моделью и своим кэшем (ключ кэша модель не включает); те же файлы, что у прежнего eval сборщика
   const pick: Record<string, (r: Record<string, RouteEntry[] | null>) => RouteEntry | undefined> = { flash: evalFlash, "flash-lite": evalFlashLite };
   if (!pick[assembleKey]) throw new Error(`--assemble: нет модели «${assembleKey}» (есть: ${Object.keys(pick).join(", ")})`);
   const entry = pick[assembleKey]!(routes);
   const asmStore = new EvalStore({ routesFile, cacheFile: sideCache(`assemble-${assembleKey}`), ...(entry ? { routes: { assemble: [entry] } } : {}) });
-  const assemble = instrument(guard(createRouter({ store: asmStore }), sideCache(`assemble-${assembleKey}`)), pace);
+  const assemble = instrument(guard(createRouter({ store: asmStore }), sideCache(`assemble-${assembleKey}`), asmStore), pace);
   // судья — другая модель и другой провайдер (gpt-5.4-mini); нет ключа OpenAI — Flash прода (сборка тогда только Flash-Lite)
   const judgeOpenai = real && process.env.EVAL_JUDGE?.trim() !== "flash" && Boolean(process.env.OPENAI_API_KEY?.trim()) ? evalOpenai(routes) : undefined;
   const judgeModel = judgeOpenai?.model ?? (process.env.EVAL_JUDGE_MODEL?.trim() || evalFlash(routes)?.model);
@@ -180,7 +180,7 @@ function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) 
     ? new EvalStore({ routesFile, cacheFile: sideCache("judge-openai"), routes: { judge: [judgeOpenai] } })
     : new EvalStore({ routesFile, cacheFile: sideCache("judge-coherence"), model: judgeModel });
   if (judgeOpenai) judgeStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
-  const judge = instrument(guard(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), sideCache(judgeOpenai ? "judge-openai" : "judge-coherence")), judgeOpenai ? { minIntervalMs: 0, retryAfterMs: 20_000 } : pace);
+  const judge = instrument(guard(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), sideCache(judgeOpenai ? "judge-openai" : "judge-coherence"), judgeStore), judgeOpenai ? { minIntervalMs: 0, retryAfterMs: 20_000 } : pace);
   if (real && entry && judgeModel === entry.model) throw new Error(`судья и сборщик — одна модель (${judgeModel}): задайте OPENAI_API_KEY или --assemble flash-lite`);
   // #600: повтор перевода главы — следующей моделью маршрута translate, как у семьи (Flash-Lite → Flash → gpt-5.4-mini).
   // Роутер историй знает только Flash-Lite и работает в режиме gemini: с avoidModels = [Flash-Lite] моделей не оставалось,
@@ -188,7 +188,7 @@ function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) 
   const translateRoute = (routes.translate?.length ? routes.translate : DEFAULT_ROUTES.translate.providers).map((e) => ({ provider: e.provider, model: e.model }));
   const retryStore = new EvalStore({ routesFile, cacheFile: sideCache("translate-retry"), routes: { translate: translateRoute } });
   retryStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 3, monthly_budget_usd: 3, cooldown_minutes: 0 };
-  const translateRetry = instrument(guard(createRouter(real ? { store: retryStore, mode: () => "auto" } : { store: retryStore }), sideCache("translate-retry")), pace);
+  const translateRetry = instrument(guard(createRouter(real ? { store: retryStore, mode: () => "auto" } : { store: retryStore }), sideCache("translate-retry"), retryStore), pace);
   const meter = usageMeter([store, asmStore, judgeStore, retryStore]);
   const models = () => ({ stories: stories.models("edit"), assemble: assemble.models("assemble"), judge: judge.models("judge") });
   return { mode, real, stories, assemble, judge, translateRetry, replayedFailures: () => replays.reduce((n, f) => n + f(), 0), translateLadder: real ? translateRoute.map((e) => e.model) : [], judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };

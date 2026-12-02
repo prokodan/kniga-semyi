@@ -76,4 +76,13 @@ describe("eval: повтор сбоев формата из файла (#605)", 
     await withFailureReplay(next, file).runWithMeta("edit", INPUT, { avoidModels: ["lite"] });
     expect(next.calls()).toBe(1);
   });
+
+  it("в кэше роутера есть удачный ответ — старая запись о сбое (вернулась из общего кэша веток) не повторяется и стирается", async () => {
+    const file = failuresFile(path.join(mkdtempSync(path.join(tmpdir(), "fail-")), "cache.json"))!;
+    await expect(withFailureReplay(fake([bad]), file).runWithMeta("edit", INPUT)).rejects.toThrow();
+    const ok = fake([() => ({ ok: true })]);
+    await withFailureReplay(ok, file, { cached: async () => ({ any: "answer" }) }).runWithMeta("edit", INPUT);
+    expect(ok.calls()).toBe(1);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({});
+  });
 });
