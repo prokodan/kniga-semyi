@@ -94,7 +94,7 @@ function gateLines(s: SetReport): string[] {
   return s.rows.filter((r) => r.criterion.eval.gate).map((r) => `- ${STATUS_ICON[r.status]} **${r.criterion.title}** (${r.target}): ${cell(r.metric.text)}`);
 }
 
-function markdownOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[]): string {
+function markdownOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], all: Passport): string {
   const L: string[] = [];
   const p = gate.passport;
   L.push(`## ОТК книги — ${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]}${o.label ? ` · ${o.label}` : ""}`, "");
@@ -120,9 +120,9 @@ function markdownOf(verdict: Verdict, gate: SetReport, reports: readonly SetRepo
     );
   }
   L.push("");
-  const langs = [gate, ...reports].flatMap((s) => s.passport.byLang.slice(1).map((l) => ({ s, l })));
+  const langs = all.byLang.filter((l) => l.kind === "translation");
   if (langs.length) {
-    L.push("Перевод (доля глав, показанных главой · смысл · major): " + langs.map(({ s, l }) => `${s.title} ${l.lang} — ${pct(l.share)} · ${f2(l.meaning)} · ${l.major ?? "—"}`).join("; "), "");
+    L.push("Перевод, все книги прогона (доля глав, показанных главой · смысл · major): " + langs.map((l) => `${l.lang} — ${pct(l.share)} (${l.chapter} из ${l.total}) · ${f2(l.meaning)} · ${l.major ?? "—"}`).join("; "), "");
   }
   const live = results.reduce((n, r) => n + r.calls.live, 0);
   const cached = results.reduce((n, r) => n + r.calls.cached, 0);
@@ -187,7 +187,7 @@ function rowsTable(rows: readonly CriterionRow[], gateOnly: boolean): string {
   );
 }
 
-function htmlOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], slideRows: QualityReport["slide"]): string {
+function htmlOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], slideRows: QualityReport["slide"], all: Passport): string {
   const p = gate.passport;
   const tiles: { n: string; l: string }[] = [
     { n: pct(p.shown.share), l: `глав показано главой (${p.shown.chapter} из ${p.chapters})` },
@@ -199,7 +199,11 @@ function htmlOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[]
     { n: p.book?.readable ? f2(p.book.readable.avg) : "—", l: "читается как книга, 1–5 (диагностика)" },
     { n: p.rubric ? f2(p.rubric.avg) : "—", l: "связность глав, 1–5 (диагностика)" },
   ];
-  const langRows = [gate, ...reports].flatMap((s) => s.passport.byLang.map((l, i) => ({ s, l, own: i === 0 }))).filter((x) => x.l.total > 0);
+  // язык рассказа — у набора-ворот; переводы — по всем книгам прогона (их даёт набор «Языки»)
+  const langRows = [
+    ...gate.passport.byLang.filter((l) => l.kind === "story" && l.total > 0).map((l) => ({ where: `«${gate.title}»`, l, own: true })),
+    ...all.byLang.filter((l) => l.kind === "translation" && l.total > 0).map((l) => ({ where: "все книги прогона", l, own: false })),
+  ];
   const personaRows = results.map((r) => {
     const judged = r.chapters.filter((c) => c.pairwise);
     const w = judged.filter((c) => c.pairwise!.verdict === "chapter").length;
@@ -230,8 +234,8 @@ ${prefBar(p)}
 <div class="cols">
   <div><h2>Ворота флага</h2>${rowsTable(gate.rows, true)}${gate.excluded.length ? `<p class="note">Не вошли в ворота: ${esc(gate.excluded.map((e) => `${e.persona} — ${e.why}`).join("; "))}</p>` : ""}</div>
   <div><h2>По осям: кого предпочёл судья</h2><table><tr><th>Ось</th><th class="num">глава</th><th class="num">равно</th><th class="num">рассказы</th></tr>${axes}</table>
-  <h2>По языкам книги</h2><table><tr><th>Набор</th><th>Язык</th><th class="num">Показано главой</th><th class="num">Смысл 1–5</th><th class="num">major</th><th class="num">Имена не по словарю</th></tr>${
-    langRows.map(({ s, l, own }) => `<tr><td>${esc(s.title)}</td><td>${LANG_RU[l.lang] ?? esc(l.lang)}${own ? " (рассказ)" : ""}</td><td class="num">${pct(l.share)} (${l.chapter} из ${l.total})</td><td class="num">${own ? "—" : f2(l.meaning)}</td><td class="num">${own ? "—" : (l.major ?? "—")}</td><td class="num">${own ? "—" : (l.namesWrong ?? "—")}</td></tr>`).join("") || `<tr><td colspan="6">нет данных</td></tr>`
+  <h2>По языкам книги</h2><table><tr><th>Книги</th><th>Язык</th><th class="num">Показано главой</th><th class="num">Смысл 1–5</th><th class="num">major</th><th class="num">Имена не по словарю</th></tr>${
+    langRows.map(({ where, l, own }) => `<tr><td>${esc(where)}</td><td>${LANG_RU[l.lang] ?? esc(l.lang)}${own ? " (рассказ)" : ""}</td><td class="num">${pct(l.share)} (${l.chapter} из ${l.total})</td><td class="num">${own ? "—" : f2(l.meaning)}</td><td class="num">${own ? "—" : (l.major ?? "—")}</td><td class="num">${own ? "—" : (l.namesWrong ?? "—")}</td></tr>`).join("") || `<tr><td colspan="6">нет данных</td></tr>`
   }</table></div>
 </div>
 <h2>Для слайда</h2>
@@ -267,6 +271,7 @@ export function buildQualityReport(results: readonly unknown[], o: QualityReport
   const gate = setReport("full-book", parsed, cal);
   const reports = (["langs", "hard"] as const).map((id) => setReport(id, parsed, cal));
   const verdict = gate.personas.length ? runVerdict(gate.rows) : "insufficient";
+  const all = passport(parsed, { calibration: cal });
   const slideRows = slide(gate.passport);
   const verdictText = `${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]} — набор «${gate.title}», ${gate.passport.chapters} глав`;
   return {
@@ -275,8 +280,8 @@ export function buildQualityReport(results: readonly unknown[], o: QualityReport
     gate,
     reports,
     slide: slideRows,
-    markdown: markdownOf(verdict, gate, reports, o, cal, parsed),
-    html: htmlOf(verdict, gate, reports, o, cal, parsed, slideRows),
+    markdown: markdownOf(verdict, gate, reports, o, cal, parsed, all),
+    html: htmlOf(verdict, gate, reports, o, cal, parsed, slideRows, all),
     parsed: parsed.length,
     rejected,
   };

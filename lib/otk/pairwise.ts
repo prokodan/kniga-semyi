@@ -64,7 +64,10 @@ type OrderResult = PairwiseResult["orders"][number];
 export function nameSides(reason: string, first: Side): string {
   const a = first === "chapter" ? "глава" : "рассказы";
   const b = first === "chapter" ? "рассказы" : "глава";
-  return reason.replace(/(?<![\p{L}\p{N}])[«"]?([ABАВ])[»"]?(?![\p{L}\p{N}])/gu, (_m, l: string) => `«${l === "A" || l === "А" ? a : b}»`);
+  // латинские A / B — всегда буквы вариантов; кириллические «А» / «Б» / «В» — только в кавычках (иначе это предлог и союз)
+  return reason
+    .replace(/[«"]([АБВ])[»"]/gu, (_m, l: string) => `«${l === "А" ? a : b}»`)
+    .replace(/(?<![\p{L}\p{N}])[«"]?([AB])[»"]?(?![\p{L}\p{N}])/gu, (_m, l: string) => `«${l === "A" ? a : b}»`);
 }
 
 /** Два порядка → итог: согласны — их ответ, не согласны — «равно» (и так же по каждой оси). */
@@ -103,23 +106,37 @@ async function judgeOrder(ai: Ai, input: AiInput<"judge">, first: Side, opts: Ru
   return null;
 }
 
+/** О чём сравнение: раздел и что рассказчик сказал на самом деле (судья сверяет оба текста с этим). */
+export interface PairBase {
+  id: string;
+  title: string;
+  stories: { id: string; question: string; answer: string; followups?: { question: string; answer: string }[] }[];
+}
+
 /**
- * Попарное сравнение раздела: `chapter` — глава так, как её читает читатель (readerText). Оба порядка обязательны:
- * один не получен — JudgeUnratedError («не оценено, повторить»), а не половина ответа.
+ * Два текста одного раздела в двух порядках. Роль `chapter` — то, что проверяем (глава; в --mode ab — вариант B), роль
+ * `stories` — то, с чем сравниваем (рассказы по отдельности; в ab — вариант A). Оба порядка обязательны: один не
+ * получен — JudgeUnratedError («не оценено, повторить»), а не половина ответа.
  */
-export async function judgePairwise(ai: Ai, src: Src, chapter: string, opts?: RunOpts): Promise<PairwiseResult> {
-  const texts = { chapter, stories: storiesText(src) };
+export async function judgeSides(ai: Ai, base: PairBase, texts: { chapter: string; stories: string }, opts?: RunOpts): Promise<PairwiseResult> {
   const bad: string[] = [];
   const log: ConstructorParameters<typeof AiUnavailableError>[1] = [];
   const orders: OrderResult[] = [];
   const models = new Set<string>();
   for (const first of ["chapter", "stories"] as const) {
-    const res = await judgeOrder(ai, pairwiseInput(src, texts, first), first, opts, bad, log);
+    const input: AiInput<"judge"> = { storytellerName: "", manner: "", chapters: [], pairwise: { id: base.id, title: base.title, a: first === "chapter" ? texts.chapter : texts.stories, b: first === "chapter" ? texts.stories : texts.chapter, stories: base.stories.map((s) => ({ ...s, followups: s.followups ?? [] })) } };
+    const res = await judgeOrder(ai, input, first, opts, bad, log);
     if (!res) throw new JudgeUnratedError(log);
     orders.push(res.order);
     if (res.model) models.add(res.model);
   }
   return combineOrders(orders, [...models].join(", "));
+}
+
+/** Попарное сравнение раздела: `chapter` — глава так, как её читает читатель (readerText), против рассказов карточками. */
+export async function judgePairwise(ai: Ai, src: Src, chapter: string, opts?: RunOpts): Promise<PairwiseResult> {
+  const p = pairwiseInput(src, { chapter, stories: "-" }, "chapter").pairwise!;
+  return judgeSides(ai, { id: p.id, title: p.title, stories: p.stories }, { chapter, stories: storiesText(src) }, opts);
 }
 
 /**

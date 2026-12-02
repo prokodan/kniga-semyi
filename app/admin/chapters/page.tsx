@@ -181,8 +181,8 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
             <p className="text-sm">
               Показано главой:{" "}
               {p.byLang.map((l) => (
-                <span key={l.lang} className="mr-3">
-                  <b>{l.lang}</b> {l.chapter} из {l.total} ({sharePct(l.share)})
+                <span key={`${l.kind}-${l.lang}`} className="mr-3">
+                  <b>{l.kind === "translation" ? `перевод ${l.lang}` : l.lang}</b> {l.chapter} из {l.total} ({sharePct(l.share)})
                 </span>
               ))}
               {p.shown.unrated ? <span className="text-muted">· ждут оценщика — {p.shown.unrated}</span> : null}
