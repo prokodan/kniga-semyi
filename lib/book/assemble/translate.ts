@@ -164,8 +164,12 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
   // топоним и фамилия — ещё и в required (код приводит к ним после перевода). Глоссарий важнее словаря для мест (как guardSpelling).
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   // термин, который словарь семьи уже пишет так же (то же корейское написание), не дублируем
-  const gloss = (input.lang === "ko" && from === "ru" ? glossaryNamesIn(ruAll, koryoGlossary()) : []).filter((g) => ![...input.names, ...input.required].some((n) => same(n.ko, g.ko)));
-  const glossRequired: NamePair[] = gloss.filter((g) => g.section === "place" || g.section === "surname").map(({ ru: r, ko }) => ({ ru: r, ko }));
+  // только топонимы и фамилии: реалии (печка, чеки…) в names переводчик возвращает как «имена» — словарь семьи
+  // засорялся ими, и следующие главы падали на «имя не по словарю» (прогон eval 46844565215). Реалии — правила промпта.
+  const gloss = (input.lang === "ko" && from === "ru" ? glossaryNamesIn(ruAll, koryoGlossary()) : []).filter(
+    (g) => (g.section === "place" || g.section === "surname") && ![...input.names, ...input.required].some((n) => same(n.ko, g.ko)),
+  );
+  const glossRequired: NamePair[] = gloss.map(({ ru: r, ko }) => ({ ru: r, ko }));
   const required = [...input.required.filter((r) => !glossRequired.some((g) => same(g.ru, r.ru))), ...glossRequired];
   const names = [...input.names.filter((n) => !gloss.some((g) => same(g.ru, n.ru))), ...gloss.map(({ ru: r, ko }) => ({ ru: r, ko }))].slice(0, 80);
   const base = { text_ru: ru.text, title: ru.title, quote: ru.quote, ...(names.length ? { names } : {}), chapter: true as const };
@@ -273,39 +277,45 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
     if (paras.length === input.chapter.paragraphs.length && [...plan.paras.keys()].every((i) => i >= 0 && i < paras.length)) {
       const cap = new Map(prev.captions.map((c) => [c.paragraph, c.text]));
       const order = [...plan.paras.entries()].sort((a, b) => a[0] - b[0]);
-      // один проход по абзацам с замечаниями; extra — замечание правил к прошлому проходу (имена, годы, скобки…)
+      // один проход по абзацам с замечаниями — ОДНИМ вызовом (абзацы через пустую строку); extra — замечание правил к
+      // прошлому проходу (имена, годы…). Модель вернула другое число абзацев — каждый абзац своим вызовом.
+      const clean = (s0: string) =>
+        s0
+          .split("\n")
+          .filter((l) => !/^#{1,6}\s+/.test(l))
+          .join("\n")
+          .split(/\n{2,}/)
+          .map((x) => x.trim())
+          .filter(Boolean);
+      const callOne = (idx: number[], items: string[]) =>
+        ai.run("translate", translateInput(from, input.lang, { ...base, text_ru: idx.map((i) => input.chapter.paragraphs[i]!.text).join("\n\n"), title: "", quote: "", retry_note: paragraphNote(items, idx.length) }), opts);
       const pass = async (base0: string[], extra: string | null) => {
         const paras1 = [...base0];
-        const done: number[] = [];
-        for (const [i, items] of order) {
-          const note = paragraphNote(extra ? [...items, extra] : items);
-          const out = await ai.run("translate", translateInput(from, input.lang, { ...base, text_ru: input.chapter.paragraphs[i]!.text, title: "", quote: "", retry_note: note }), opts);
-          // абзац без подзаголовков; если модель разбила его на несколько — склеиваем (лесенка держит одиночные переводы строки)
-          const text = out.text_ko
-            .split("\n")
-            .filter((l) => !/^#{1,6}\s+/.test(l))
-            .join("\n")
-            .split(/\n{2,}/)
-            .map((x) => x.trim())
-            .filter(Boolean)
-            .join("\n");
-          if (!text) continue;
-          paras1[i] = text;
-          done.push(i + 1);
-        }
+        const idx = order.map(([i]) => i);
+        const items = [...order.flatMap(([, it], k) => it.map((x) => (idx.length > 1 ? `абзац ${k + 1}: ${x}` : x))), ...(extra ? [extra] : [])];
+        const blocks = clean((await callOne(idx, items)).text_ko);
+        let calls = 1;
+        if (blocks.length === idx.length) idx.forEach((i, k) => (paras1[i] = blocks[k]!));
+        else if (idx.length === 1 && blocks.length) paras1[idx[0]!] = blocks.join("\n");
+        else
+          for (const [i, it] of order) {
+            const one = clean((await callOne([i], extra ? [...it, extra] : it)).text_ko);
+            calls += 1;
+            if (one.length) paras1[i] = one.join("\n");
+          }
         const merged = paras1.map((p, i) => (cap.has(i) ? `## ${cap.get(i)}\n\n${p}` : p)).join("\n\n");
-        return { attempt: finish({ text_ko: merged, title_ko: prev.title, quote_ko: prev.epigraph }), done };
+        return { attempt: finish({ text_ko: merged, title_ko: prev.title, quote_ko: prev.epigraph }), done: idx.map((i) => i + 1), calls };
       };
       let best = await pass(paras, null);
-      let calls = order.length;
+      let calls = best.calls;
       // как у перевода целиком: остались флажки правил — ещё один проход тех же абзацев с замечанием; хуже — не берём
       if (best.attempt.note && (majors(best.attempt) > 0 || best.attempt.nameErrors.length > 0)) {
         try {
           const again = await pass(paras, best.attempt.note.slice(0, 300));
-          calls += order.length;
+          calls += again.calls;
           if (weight(again.attempt) <= weight(best.attempt)) best = again;
         } catch {
-          calls += order.length;
+          calls += 1;
         }
       }
       return result(best.attempt, calls, best.done);

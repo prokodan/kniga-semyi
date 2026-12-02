@@ -225,8 +225,12 @@ export async function backTranslateKk(ai: Pick<AiRouter, "runWithMeta">, items: 
 }
 
 /** Годы оригинала, которых нет в обратном переводе (исправленный рассказчиком год — не потеря, #377). */
-export function lostYearsBack(textRu: string, backRu: string): number[] {
-  const got = years(backRu);
+/**
+ * Годы оригинала, которых нет в обратном переводе. `asSaid` (перевод главы, решение 02.12 #567): год в обратном переводе
+ * может стоять и словами («в сорок третьем», «в семьдесят пятом») — как и в переводе, форма года повторяет оригинал.
+ */
+export function lostYearsBack(textRu: string, backRu: string, asSaid = false): number[] {
+  const got = asSaid ? [...new Set([...years(backRu), ...yearsRu(backRu)])] : years(backRu);
   const slips = correctedYearsRu(textRu);
   return [...yearsRu(textRu)].filter((y) => {
     if (got.includes(y)) return false;
@@ -253,6 +257,8 @@ export async function backTranslateKkJudged(
   ai: Pick<AiRouter, "runWithMeta">,
   items: readonly KkItem[],
   opts?: Parameters<AiRouter["runWithMeta"]>[2],
+  /** Перевод главы (#567): год в обратном переводе засчитываем и словами (lostYearsBack `asSaid`) */
+  check: { yearsAsSaid?: boolean } = {},
 ): Promise<KkBackJudged> {
   const res = await ai.runWithMeta(
     "back_translate",
@@ -269,7 +275,7 @@ export async function backTranslateKkJudged(
     meaning[c.id] = c.meaning;
     back[c.id] = c.back_ru;
     for (const f of c.flags) flags.push({ id: c.id, rule: "back_translate", kk: f.ko, issue: `${f.issue}${f.ru ? ` (в оригинале: «${f.ru.slice(0, 60)}»)` : ""}`, severity: f.severity });
-    for (const y of lostYearsBack(item.text_ru, c.back_ru)) flags.push({ id: c.id, rule: "back:years", kk: String(y), issue: `после обратного перевода нет года ${y}`, severity: "major" });
+    for (const y of lostYearsBack(item.text_ru, c.back_ru, check.yearsAsSaid)) flags.push({ id: c.id, rule: "back:years", kk: String(y), issue: `после обратного перевода нет года ${y}`, severity: "major" });
     if (c.meaning <= 3 && !flags.some((f) => f.id === c.id && f.severity === "major"))
       flags.push({ id: c.id, rule: "meaning", kk: "", issue: `смысл расходится с оригиналом (${c.meaning} из 5)`, severity: "major" });
   }

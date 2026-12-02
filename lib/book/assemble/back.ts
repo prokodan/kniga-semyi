@@ -153,7 +153,7 @@ export async function backTranslateChapter(ai: Ai, c: BackInput, opts?: RunOpts)
     meaning = r.meaning[c.id] ?? null;
     backRu = r.back[c.id] ?? "";
   } else {
-    const r = await backTranslateKkJudged(ai, [{ id: c.id, label: c.id, text_ru: textRu, text_kk: c.text, quote_kk: c.quote ?? "" }], opts);
+    const r = await backTranslateKkJudged(ai, [{ id: c.id, label: c.id, text_ru: textRu, text_kk: c.text, quote_kk: c.quote ?? "" }], opts, { yearsAsSaid: true });
     raw = r.flags
       .filter((f) => f.id === c.id)
       .map((f) => ({ fragment: clip(f.kk, 80), back: "", ru: "", issue: clip(f.issue, 200), severity: f.severity, rule: f.rule === "meaning" ? ("meaning" as const) : f.rule === "back:years" ? ("back:years" as const) : ("back_translate" as const) }));
@@ -284,9 +284,10 @@ export function parseBackNote(note: string | null | undefined): { paras: Map<num
   return { paras, whole: whole || !paras.size };
 }
 
-/** Замечание к повтору одного абзаца (вход retry_note, ≤ 600). */
-export function paragraphNote(items: readonly string[]): string {
-  return `${NOTE_HEAD} В этом абзаце: ${items.join("; ")}. Переведи абзац заново. ${NOTE_TAIL}`.slice(0, 600);
+/** Замечание к повтору абзацев (вход retry_note, ≤ 600): один абзац — «В этом абзаце», несколько — по номерам присланных. */
+export function paragraphNote(items: readonly string[], paragraphs = 1): string {
+  const where = paragraphs > 1 ? `Присланы ${paragraphs} абзаца(ев) главы, переводи каждый отдельно, абзацы через пустую строку. Замечания: ` : "В этом абзаце: ";
+  return `${NOTE_HEAD} ${where}${items.join("; ")}. Переведи заново. ${NOTE_TAIL}`.slice(0, 600);
 }
 
 /** Чем меньше, тем лучше результат обратного перевода: сначала засчитанные major, потом смысл. */

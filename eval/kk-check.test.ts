@@ -3,7 +3,7 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import translateKk from "@/fixtures/ai/translate.kk.json";
 import editFixture from "@/fixtures/ai/edit.json";
-import { backTranslateKk, checkKk, correctedYearsRu, kkFlagRows, kkTotals, type KkItem } from "./kk-check";
+import { backTranslateKk, checkKk, correctedYearsRu, kkFlagRows, kkTotals, lostYearsBack, type KkItem } from "./kk-check";
 import { parseBookLangs } from "./sim/persona";
 
 const good: KkItem = {
@@ -39,6 +39,14 @@ describe("kk-check (#231): правила без ИИ", () => {
   it("годы: цифрами как в оригинале; лишний год — 🔴", () => {
     expect(rules({ text_kk: translateKk.text.replace("1940", "қырқыншы") })).toContain("years");
     expect(rules({ text_kk: `${translateKk.text} 1950 жылы.` })).toContain("years");
+  });
+
+  it("#567: обратный перевод главы — год засчитываем и словами (asSaid); у историй — только цифрами, как было", () => {
+    const ru = "В 1975 году мы поженились, а в сорок третьем отец ушёл на фронт.";
+    const back = "В семьдесят пятом году мы поженились, а в сорок третьем отец ушёл на фронт.";
+    expect(lostYearsBack(ru, back)).toEqual([1975, 1943]);
+    expect(lostYearsBack(ru, back, true)).toEqual([]);
+    expect(lostYearsBack(ru, "Мы поженились, отец ушёл на фронт.", true)).toEqual([1975, 1943]);
   });
 
   it("решение 02.12 (#567): yearsAsSaid — цифрами только годы, которые в оригинале цифрами", () => {
