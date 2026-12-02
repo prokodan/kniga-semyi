@@ -1,0 +1,370 @@
+// ОТК книги (docs/v2/QUALITY_OTK.md): ОДНА спецификация качества для сборщика в продукте и для eval.
+//
+// Здесь — каталог критериев и ВСЕ пороги. Сборщик (lib/book/assemble/*, lib/book/level/*) и eval (eval/otk/*,
+// eval/assembler*.ts) берут числа только отсюда: поменяли порог — он поменялся и у семьи, и в воротах прогона.
+// Тест паритета (lib/otk/spec.test.ts): у каждого правила продукта есть метрика eval, у каждой метрики eval — правило.
+//
+// НЕ путать с контуром качества носителей (docs/v2/QUALITY_LOOP.md, lib/quality/*): тот проверяет банк текстов людьми,
+// ОТК — готовую книгу семьи автоматически. Файл без server-only: его читают сервер, eval и тесты.
+
+// ---------------- пороги ----------------
+
+/**
+ * Числа ОТК. Откуда каждое — docs/DECISIONS.md (номер issue в комментарии). Менять только здесь.
+ */
+export const OTK_THRESHOLDS = {
+  /** «Голос»: доля предложений главы, почти дословно взятых из ответов рассказчика (#447: 70 % отклонял связные главы, пересказ — ≤ 40 %). */
+  voiceMin: 0.55,
+  /** Длина главы к сумме историй (§3.5): повторы убираются, нового не добавляется. */
+  lengthMin: 0.85,
+  lengthMax: 1.2,
+  /** Новых (не из историй и не из вопросов) слов-связок — не больше этой доли слов главы. */
+  newWordsMax: 0.04,
+  /** «Перечень имён»: абзац с ≥ стольких новых людей, названных по имени, — перечень (§3.8, #501). */
+  namesThreshold: 3,
+  /** Подзаголовки по пунктам костяка — в главах длиннее стольких слов. */
+  captionMinWords: 600,
+  /**
+   * Рубрика «Связность 1–5» (оценщик gpt-5.4-mini, #498). Без подфлага judge_pairwise средняя ниже — глава рассказами;
+   * с подфлагом рубрика — только диагностика «где чинить», показ решает попарное сравнение.
+   */
+  coherenceMin: 2.8,
+  /** Запасной шум разности средних рубрики, когда калибровки нет (#447). Ворота берут калибровку (eval/otk/calibration.json). */
+  coherenceNoiseFallback: 0.25,
+  /** Связка между главами: не длиннее (§3.7). */
+  linkMaxWords: 40,
+  linkMaxSentences: 2,
+  /** «Наказ внукам»: не больше фраз во вставке. */
+  behestMax: 5,
+  /** Попарное сравнение «глава против рассказов». */
+  pairwise: {
+    /** Точка равенства: глава и рассказы предпочитаются одинаково часто. */
+    parity: 0.5,
+    /** Меньше глав с вердиктом судьи — «мало данных», ворота не голосуют. */
+    minChapters: 12,
+    /** Повторов bootstrap по главам для 95 % интервала. */
+    bootstrap: 4000,
+    /**
+     * Запасной допуск «не хуже» (доля), пока шум судьи не откалиброван: 2σ/√n при σ = 0,25 (судья в повторе меняет
+     * вердикт у каждой четвёртой главы на одну ступень) и n = 32. Настоящее значение — из --mode calibrate.
+     */
+    marginFallback: 0.09,
+  },
+  /** «Полная книга»: в каждом разделе не меньше стольких историй — иначе личность в ворота не идёт. */
+  fullBookMinStories: 3,
+  /** Оценщик книги (рубрика 1–5 «читается как книга»): ниже — пометить человеку. Пока отчёт, не ворота. */
+  bookReadableMin: 3,
+  /** Перевод главы: смысл по обратному переводу 1–5 (ворота чата B, #567) и major-расхождения. */
+  translationMeaningMin: 4,
+  translationMajorMax: 0,
+  /** Имена в переводе не по словарю семьи (#529). */
+  translationNamesWrongMax: 0,
+} as const;
+
+// ---------------- каталог ----------------
+
+export type OtkLevel = "story" | "chapter" | "book" | "translation";
+export type OtkMethod = "code" | "pairwise" | "rubric" | "backtranslation";
+/** Что делает продукт, когда критерий не выполнен: показать как есть / скрыть (рассказами, без связки…) / пометить человеку. */
+export type ProductAction = "show" | "hide" | "flag";
+/** Версия книги (v2.5: Короткая / Стандарт / Полная). Сейчас у всех критериев одно значение — «Стандарт». */
+export type BookVersion = "short" | "standard" | "full";
+export const BOOK_VERSION: BookVersion = "standard";
+export const BOOK_VERSION_RU: Record<BookVersion, string> = { short: "Короткая", standard: "Стандарт", full: "Полная" };
+
+/** Наборы личностей eval (eval/otk/sets.ts). Ворота флага — только «Полная книга». */
+export type PersonaSetId = "full-book" | "langs" | "hard";
+export const PERSONA_SET_RU: Record<PersonaSetId, string> = { "full-book": "Полная книга", langs: "Языки", hard: "Трудные" };
+
+/**
+ * Правила продукта, на которые ссылаются критерии. Проверки главы — имена `CheckName` из lib/book/assemble/checks.ts
+ * (тест паритета сверяет список); остальные — правила уровня книги и перевода.
+ */
+export const PRODUCT_RULES = {
+  // история
+  "edit.facts": "lib/pipeline/edit-v2.ts — факты истории (`stories.facts`)",
+  // глава: lib/book/assemble/checks.ts (CheckName)
+  structure: "checks.ts — глава не пустая, все истории вошли, предложения не разорваны",
+  facts: "checks.ts — ни одного имени, места, года, числа сверх историй и ни одного потерянного; новые слова в связках",
+  voice: "checks.ts — «Голос» ≥ порога",
+  length: "checks.ts — длина к историям",
+  words: "checks.ts — слова семьи и слова родства как в историях",
+  names: "checks.ts — «Перечень имён»",
+  clean: "checks.ts — без голоса ведущего, «[неразборчиво]», скобок, заголовков",
+  coherence: "chapter.ts judgeChapter — рубрика «Связность 1–5»",
+  pairwise: "lib/otk/pairwise.ts — попарное сравнение «глава против рассказов» (подфлаг judge_pairwise)",
+  status: "book_chapters.status / review — глава показывается главой или рассказами",
+  // книга: lib/book/level/*
+  link: "level/link.ts checkLink — связка без новых фактов и слов",
+  conflicts: "level/conflicts.ts — противоречия между главами → «Проверьте: …»",
+  inserts: "level/behest.ts, level/words.ts — «Наказ внукам» дословно, «Слова нашей семьи» из текста",
+  // перевод: lib/book/assemble/translate.ts (+ #567: back.ts, name-dict.ts)
+  "translate.rules": "translate.ts — правила kr-check / kk-check на главу",
+  "translate.back": "back.ts (#567) — обратный перевод главы другой моделью",
+  "translate.names": "name-dict.ts (#567) — имена перевода по словарю семьи",
+} as const;
+export type ProductRule = keyof typeof PRODUCT_RULES;
+
+/** Метрики eval, которые считает eval/otk/report.ts (тест паритета сверяет с реестром METRICS). */
+export const EVAL_METRICS = [
+  "key_facts",
+  "code_structure",
+  "lost_in_assembly",
+  "voice_share",
+  "length_ratio",
+  "family_words",
+  "names_list",
+  "clean",
+  "pairwise_preference",
+  "rubric_coherence",
+  "shown_share",
+  "book_readable",
+  "link_violations",
+  "conflicts_recall",
+  "inserts_verbatim",
+  "translation_shown",
+  "translation_meaning",
+  "translation_major",
+  "translation_names",
+] as const;
+export type EvalMetric = (typeof EVAL_METRICS)[number];
+
+/** Как ворота eval сравнивают метрику с порогом. `verdict` — попарное: вердикт «лучше» или «не хуже». */
+export type GateOp = ">=" | "<=" | "==" | "verdict" | "report";
+
+export interface OtkCriterion {
+  id: string;
+  level: OtkLevel;
+  method: OtkMethod;
+  /** Одной строкой — для паспорта и питча */
+  title: string;
+  /**
+   * Правило продукта. `rules` — где оно в коде; `onFail` — что видит семья, когда не выполнено; `threshold` — число из
+   * OTK_THRESHOLDS (если правило числовое). null + `evalOnly` — правила в продукте нет, и почему.
+   */
+  product: { rules: readonly ProductRule[]; onFail: ProductAction; threshold?: number; note: string } | null;
+  /** Почему критерий есть только в eval (исключение из паритета — их список закреплён тестом). */
+  evalOnly?: string;
+  /** Метрика eval и порог ворот. `gate: false` — отчёт без голосования. */
+  eval: { metric: EvalMetric; op: GateOp; threshold?: number; gate: boolean; note: string };
+  /** Набор личностей, на котором решаем */
+  set: PersonaSetId;
+  bookVersion: BookVersion;
+  /** Данных пока нет: код появится с этим PR (метрика в отчёте — «нет данных») */
+  pending?: string;
+}
+
+const T = OTK_THRESHOLDS;
+const std = { set: "full-book" as const, bookVersion: BOOK_VERSION };
+
+export const OTK_SPEC: readonly OtkCriterion[] = [
+  // ---- история ----
+  {
+    id: "story.key_facts",
+    level: "story",
+    method: "code",
+    title: "Факты рассказчика дошли до книги",
+    product: null,
+    evalOnly: "эталон «Ключевые факты» есть только у вымышленных личностей eval; в продукте факты истории проверяет chapter.facts",
+    eval: { metric: "key_facts", op: "report", gate: false, note: "✅ найден / ⚠️ искажён / ❌ потерян — по тексту, который видит читатель" },
+    ...std,
+  },
+  // ---- глава: проверки кодом ----
+  {
+    id: "chapter.structure",
+    level: "chapter",
+    method: "code",
+    title: "Глава цела: все истории вошли, фразы не разорваны",
+    product: { rules: ["structure"], onFail: "hide", note: "не прошла — раздел рассказами" },
+    eval: { metric: "code_structure", op: "report", gate: false, note: "глав с отказом по структуре" },
+    ...std,
+  },
+  {
+    id: "chapter.facts",
+    level: "chapter",
+    method: "code",
+    title: "Ничего не добавлено и не потеряно",
+    product: { rules: ["facts"], onFail: "hide", threshold: T.newWordsMax, note: "имя, место, год, число сверх историй или потерянное — раздел рассказами; человек не выпускает" },
+    eval: { metric: "lost_in_assembly", op: "==", threshold: 0, gate: true, note: "факты-якоря, которые были в историях, а из показанного пропали" },
+    ...std,
+  },
+  {
+    id: "chapter.voice",
+    level: "chapter",
+    method: "code",
+    title: "Голос рассказчика сохранён",
+    product: { rules: ["voice"], onFail: "hide", threshold: T.voiceMin, note: "ниже порога — рассказами; человек может выпустить главой" },
+    eval: { metric: "voice_share", op: ">=", threshold: T.voiceMin, gate: true, note: "доля почти дословных предложений в показанном" },
+    ...std,
+  },
+  {
+    id: "chapter.length",
+    level: "chapter",
+    method: "code",
+    title: "Длина как у историй",
+    product: { rules: ["length"], onFail: "hide", threshold: T.lengthMin, note: `${T.lengthMin}–${T.lengthMax} от суммы историй` },
+    eval: { metric: "length_ratio", op: "report", gate: false, note: "глав с отказом по длине" },
+    ...std,
+  },
+  {
+    id: "chapter.words",
+    level: "chapter",
+    method: "code",
+    title: "Слова семьи как в историях",
+    product: { rules: ["words"], onFail: "hide", note: "слово семьи пропало или заменено русским — рассказами" },
+    eval: { metric: "family_words", op: "report", gate: false, note: "глав с отказом по словам семьи" },
+    ...std,
+  },
+  {
+    id: "chapter.names",
+    level: "chapter",
+    method: "code",
+    title: "Нет абзацев-перечней имён",
+    product: { rules: ["names"], onFail: "hide", threshold: T.namesThreshold, note: `абзац с ≥ ${T.namesThreshold} новыми людьми по имени — рассказами` },
+    eval: { metric: "names_list", op: "==", threshold: 0, gate: true, note: "абзацев-перечней в показанном" },
+    ...std,
+  },
+  {
+    id: "chapter.clean",
+    level: "chapter",
+    method: "code",
+    title: "Без голоса ведущего и служебных пометок",
+    product: { rules: ["clean"], onFail: "hide", note: "«Теперь про…», «[неразборчиво]», скобки, заголовки — рассказами" },
+    eval: { metric: "clean", op: "report", gate: false, note: "глав с отказом по чистоте" },
+    ...std,
+  },
+  // ---- глава: главный вопрос ----
+  {
+    id: "chapter.pairwise",
+    level: "chapter",
+    method: "pairwise",
+    title: "Глава читается не хуже рассказов по отдельности",
+    product: {
+      rules: ["pairwise"],
+      onFail: "flag",
+      threshold: T.pairwise.parity,
+      note: "подфлаг judge_pairwise: судья предпочёл главу или «равно» при чистых проверках кодом — глава; предпочёл рассказы — рассказами + пометка в /admin/chapters («Всё равно показать главой»)",
+    },
+    eval: {
+      metric: "pairwise_preference",
+      op: "verdict",
+      threshold: T.pairwise.parity,
+      gate: true,
+      note: "доля побед главы с 95 % интервалом (bootstrap по главам); ворота — вердикт «лучше» или «не хуже», допуск — из калибровки шума",
+    },
+    ...std,
+  },
+  {
+    id: "chapter.rubric",
+    level: "chapter",
+    method: "rubric",
+    title: "Диагностика: связность по осям 1–5",
+    product: { rules: ["coherence"], onFail: "hide", threshold: T.coherenceMin, note: "без подфлага judge_pairwise средняя ниже порога — рассказами; с подфлагом — только подсказка «где чинить»" },
+    eval: { metric: "rubric_coherence", op: "report", gate: false, note: "швы · ход · порядок · противоречия · повторы — где чинить, не ворота" },
+    ...std,
+  },
+  {
+    id: "chapter.shown",
+    level: "chapter",
+    method: "code",
+    title: "Доля глав, показанных главой",
+    product: { rules: ["status"], onFail: "show", note: "глава не прошла — семья видит рассказы, как раньше" },
+    eval: { metric: "shown_share", op: "report", gate: false, note: "по языкам книги; сколько глав дошло до читателя главой" },
+    ...std,
+  },
+  // ---- книга ----
+  {
+    id: "book.readable",
+    level: "book",
+    method: "rubric",
+    title: "Читается как одна книга",
+    product: null,
+    evalOnly: "оценщик книги пока только в eval (v2.5: кнопка в «Паспорте книги»); в продукте связность книги держат связки и сверка противоречий",
+    eval: { metric: "book_readable", op: "report", threshold: T.bookReadableMin, gate: false, note: "сквозной ход · переходы · повторы между главами · единый голос, 1–5; не откалиброван — отчёт" },
+    ...std,
+  },
+  {
+    id: "book.links",
+    level: "book",
+    method: "code",
+    title: "Связки между главами без новых фактов",
+    product: { rules: ["link"], onFail: "hide", threshold: T.linkMaxWords, note: "связка не прошла проверку — глава выходит без связки" },
+    eval: { metric: "link_violations", op: "==", threshold: 0, gate: true, note: "показанных связок с новым именем, местом, годом или словом" },
+    ...std,
+  },
+  {
+    id: "book.conflicts",
+    level: "book",
+    method: "code",
+    title: "Противоречия между главами найдены",
+    product: { rules: ["conflicts"], onFail: "flag", note: "семье — «Проверьте: …» со ссылками на обе истории; сами не правим" },
+    eval: { metric: "conflicts_recall", op: "report", gate: false, note: "посев: год события сдвинут в другой главе — доля найденных; и сколько найдено в самих книгах" },
+    ...std,
+  },
+  {
+    id: "book.inserts",
+    level: "book",
+    method: "code",
+    title: "Вставки дословны",
+    product: { rules: ["inserts"], onFail: "hide", threshold: T.behestMax, note: "«Наказ внукам» — только дословные фразы; слово без значения во вставку не идёт" },
+    eval: { metric: "inserts_verbatim", op: "==", threshold: 1, gate: true, note: "доля фраз «Наказа» и слов вставки, которые дословно стоят в тексте книги" },
+    ...std,
+  },
+  // ---- перевод ----
+  {
+    id: "translation.rules",
+    level: "translation",
+    method: "code",
+    title: "Перевод главы проходит правила языка",
+    product: { rules: ["translate.rules"], onFail: "hide", note: "не прошёл — на этом языке раздел показывается переводами рассказов" },
+    eval: { metric: "translation_shown", op: "report", gate: false, note: "доля глав, показанных главой, по языкам" },
+    set: "langs",
+    bookVersion: BOOK_VERSION,
+  },
+  {
+    id: "translation.meaning",
+    level: "translation",
+    method: "backtranslation",
+    title: "Смысл перевода сохранён",
+    product: { rules: ["translate.back"], onFail: "flag", threshold: T.translationMeaningMin, note: "#567: расхождение смысла — «проверить перевод» в /admin/chapters" },
+    eval: { metric: "translation_meaning", op: ">=", threshold: T.translationMeaningMin, gate: false, note: "смысл 1–5 по обратному переводу другой моделью" },
+    set: "langs",
+    bookVersion: BOOK_VERSION,
+    pending: "#567",
+  },
+  {
+    id: "translation.major",
+    level: "translation",
+    method: "backtranslation",
+    title: "Нет грубых расхождений перевода",
+    product: { rules: ["translate.back"], onFail: "flag", threshold: T.translationMajorMax, note: "#567: major → один повтор перевода, потом пометка человеку" },
+    eval: { metric: "translation_major", op: "<=", threshold: T.translationMajorMax, gate: false, note: "major обратного перевода у показанных глав" },
+    set: "langs",
+    bookVersion: BOOK_VERSION,
+    pending: "#567",
+  },
+  {
+    id: "translation.names",
+    level: "translation",
+    method: "code",
+    title: "Имена в переводе — по словарю семьи",
+    product: { rules: ["translate.names"], onFail: "hide", threshold: T.translationNamesWrongMax, note: "#567: имя приводится к словарю кодом" },
+    eval: { metric: "translation_names", op: "<=", threshold: T.translationNamesWrongMax, gate: false, note: "имён не по словарю" },
+    set: "langs",
+    bookVersion: BOOK_VERSION,
+    pending: "#567",
+  },
+];
+
+export const criterion = (id: string): OtkCriterion => {
+  const c = OTK_SPEC.find((x) => x.id === id);
+  if (!c) throw new Error(`ОТК: нет критерия «${id}»`);
+  return c;
+};
+
+/** Критерии, которые голосуют в воротах флага (набор «Полная книга»). */
+export const gateCriteria = (): OtkCriterion[] => OTK_SPEC.filter((c) => c.eval.gate);
+
+export const LEVEL_RU: Record<OtkLevel, string> = { story: "история", chapter: "глава", book: "книга", translation: "перевод" };
+export const METHOD_RU: Record<OtkMethod, string> = { code: "код", pairwise: "попарно", rubric: "рубрика", backtranslation: "обратный перевод" };
+export const ACTION_RU: Record<ProductAction, string> = { show: "показать", hide: "скрыть", flag: "пометить человеку" };
