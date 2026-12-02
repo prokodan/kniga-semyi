@@ -64,12 +64,12 @@ export async function measureCalibration(ai: Ai, samples: readonly CalibrationSa
         row.verdicts.push(p.verdict);
         row.agreed.push(p.agreed);
       } catch (e) {
-        row.errors.push(e instanceof Error ? e.message.slice(0, 160) : String(e));
+        row.errors.push(e instanceof Error ? `${e.name}: ${e.message.slice(0, 400)}` : String(e));
       }
       try {
         row.rubric.push((await judgeChapter(ai, s.src, s.text, { noCache: true })).avg);
       } catch (e) {
-        row.errors.push(e instanceof Error ? e.message.slice(0, 160) : String(e));
+        row.errors.push(e instanceof Error ? `${e.name}: ${e.message.slice(0, 400)}` : String(e));
       }
     }
     rows.push(row);
@@ -96,7 +96,10 @@ const f2 = (n: number) => n.toFixed(2).replace(".", ",");
 
 export function renderCalibration(c: FullCalibration, rows: readonly CalibrationRow[]): string {
   const L: string[] = ["## ОТК — калибровка шума судьи", ""];
-  if (c.source !== "measured") return [...L, "Не измерен: нет глав с двумя и более повторами.", ""].join("\n");
+  if (c.source !== "measured") {
+    const errors = [...new Set(rows.flatMap((r) => r.errors))].slice(0, 6);
+    return [...L, `Не измерен: нет глав с двумя и более повторами (глав ${rows.length}).`, ...(errors.length ? ["", "Судья не ответил:", ...errors.map((e) => `- ${e}`)] : []), ""].join("\n");
+  }
   L.push(`Судья — ${c.judge ?? "маршрут judge"}. ${c.chapters} глав × ${c.repeats} повтора мимо кэша (тот же текст, тот же вход; каждый повтор — два порядка A/B и B/A).`, "");
   L.push("| Личность · глава | Вердикты по повторам | Порядки согласны | Рубрика по повторам |", "| --- | --- | --- | --- |");
   for (const r of rows) L.push(`| ${r.persona} · ${r.title} | ${r.verdicts.map((v) => RU[v]).join(" · ") || "—"} | ${r.agreed.map((a) => (a ? "да" : "нет")).join(" · ") || "—"} | ${r.rubric.map(f2).join(" · ") || "—"}${r.errors.length ? ` ⚠️ ${r.errors.length} без ответа` : ""} |`);

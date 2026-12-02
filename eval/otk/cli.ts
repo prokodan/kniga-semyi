@@ -247,6 +247,7 @@ async function calibrate(args: OtkCliArgs): Promise<number> {
   const picked = pickSamples(samples, args.chapters ?? 6);
   console.log(`Калибровка: ${picked.length} глав × ${args.repeats ?? 3} повтора, судья ${r.judgeModel}`);
   const { calibration, rows } = await measureCalibration(r.judge.ai, picked, { repeats: args.repeats ?? 3, judge: r.judgeModel, measuredAt: new Date().toISOString(), run: process.env.RUN_URL });
+  for (const e of [...new Set(rows.flatMap((x) => x.errors))].slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 500)}`);
   const md = renderCalibration(calibration, rows);
   writeReport(args, md, null, { mode: "calibrate", calibration, rows });
   // локально (не в CI) — сразу в файл репозитория: остаётся закоммитить
