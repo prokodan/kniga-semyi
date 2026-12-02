@@ -9,7 +9,7 @@
 // #495: глава, собранная из казахского оригинала (`from: "kk"`), переводится на русский (translate.ru + дополнение
 // главы); проверки — структура абзацев и годы (в казахском — в той же форме, что в оригинале, решение 02.12).
 import { checkKk } from "@/eval/kk-check";
-import { checkItem, koryoGlossary } from "@/eval/kr-check";
+import { checkItem, glossaryNamesIn, koryoGlossary, stripExtraParens } from "@/eval/kr-check";
 import type { AiRouter } from "@/lib/ai/router";
 import { translateInput, type AiOutput } from "@/lib/ai/types";
 import { fixCyrillic } from "@/lib/pipeline/cyrillic";
@@ -18,7 +18,9 @@ import { fixKoOut, koGuardFlags, koRetryNote } from "@/lib/pipeline/ko-guard";
 import { dictNameNote, enforceDictNames, mentionsRu, type DictNameIssue } from "@/lib/pipeline/name-dict";
 import { applySpellings, type NamePair } from "@/lib/pipeline/names";
 import type { BookLang } from "@/lib/types";
+import { chapterParas, paragraphNote, parseBackNote } from "./back";
 import { readerText, type ChapterCaption, type Composed } from "./checks";
+import { TRANSLATION_POLICY } from "./translate-policy";
 
 type Ai = Pick<AiRouter, "run">;
 type RunOpts = Parameters<AiRouter["run"]>[2];
@@ -47,6 +49,8 @@ export interface ChapterTranslation {
   names: NamePair[];
   /** #529: имя названо в оригинале, а словарного написания в переводе нет (после замен и повтора) */
   nameErrors: DictNameIssue[];
+  /** #567 «б» п. 3: какие абзацы (с 1) переведены заново по замечанию обратного перевода; нет — перевод целиком */
+  retranslated?: number[];
 }
 
 export interface TranslateChapterInput {
@@ -65,6 +69,12 @@ export interface TranslateChapterInput {
   names: NamePair[];
   /** Обязательные написания словаря семьи (правка семьи важнее варианта переводчика) */
   required: NamePair[];
+  /**
+   * #567 «б» п. 3: прошлый перевод этой главы (лучший на сейчас), к которому относится `hint`. Замечание по абзацам —
+   * заново переводим только их, остальной текст берём отсюда. Не задано — прошлый перевод получаем тем же вызовом без
+   * `hint` (ключ ai_cache тот же — бесплатно; так делает eval).
+   */
+  previous?: { title: string; text: string; captions: ChapterCaption[]; epigraph: string } | null;
 }
 
 /** Перевод с подзаголовками «## …» → текст без них + подзаголовки по номерам абзацев. */
@@ -125,13 +135,40 @@ export function kkNameErrors(ru: string, kk: string, required: readonly NamePair
 
 const fourDigitYears = (s: string) => new Set([...s.matchAll(/(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g)].map((m) => m[1]!));
 
+/**
+ * Перевод главы без замечания, уже сделанный этим же роутером в этом процессе (eval: повтор по абзацам берёт прошлый
+ * перевод отсюда, а не новым вызовом — и бюджет вызовов eval не тратится). Сервер передаёт прошлый перевод сам (`previous`).
+ */
+const firstAttempts = new WeakMap<object, Map<string, ChapterTranslation>>();
+const attemptKey = (i: TranslateChapterInput) =>
+  JSON.stringify([i.lang, i.from ?? "ru", i.block, i.chapter.paragraphs.map((p) => p.text), i.chapter.captions, i.chapter.epigraph, i.chapter.subtitle, i.names, i.required]);
+
 export async function translateChapter(ai: Ai, input: TranslateChapterInput, opts?: RunOpts): Promise<ChapterTranslation> {
+  const res = await translateChapterOnce(ai, input, opts);
+  if (!input.hint?.trim()) {
+    const memo = firstAttempts.get(ai) ?? new Map<string, ChapterTranslation>();
+    if (memo.size > 200) memo.clear();
+    memo.set(attemptKey(input), res);
+    firstAttempts.set(ai, memo);
+  }
+  return res;
+}
+
+async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?: RunOpts): Promise<ChapterTranslation> {
   const from = input.from ?? "ru";
   if (from === input.lang) throw new Error(`Перевод главы ${from} → ${input.lang} не нужен`);
   const ruText = readerText(input.chapter);
   const ru = { text: ruText, title: input.chapter.subtitle, quote: input.chapter.epigraph };
   const ruAll = `${ru.title}\n${ru.text}\n${ru.quote}`;
-  const base = { text_ru: ru.text, title: ru.title, quote: ru.quote, ...(input.names.length ? { names: input.names } : {}), chapter: true as const };
+  // #567 «б» п. 2: топонимы, фамилии и реалии глоссария из этой главы — в инструкцию перевода (names) как обязательные;
+  // топоним и фамилия — ещё и в required (код приводит к ним после перевода). Глоссарий важнее словаря для мест (как guardSpelling).
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  // термин, который словарь семьи уже пишет так же (то же корейское написание), не дублируем
+  const gloss = (input.lang === "ko" && from === "ru" ? glossaryNamesIn(ruAll, koryoGlossary()) : []).filter((g) => ![...input.names, ...input.required].some((n) => same(n.ko, g.ko)));
+  const glossRequired: NamePair[] = gloss.filter((g) => g.section === "place" || g.section === "surname").map(({ ru: r, ko }) => ({ ru: r, ko }));
+  const required = [...input.required.filter((r) => !glossRequired.some((g) => same(g.ru, r.ru))), ...glossRequired];
+  const names = [...input.names.filter((n) => !gloss.some((g) => same(g.ru, n.ru))), ...gloss.map(({ ru: r, ko }) => ({ ru: r, ko }))].slice(0, 80);
+  const base = { text_ru: ru.text, title: ru.title, quote: ru.quote, ...(names.length ? { names } : {}), chapter: true as const };
 
   const finish = (raw: AiOutput<"translate">): Attempt => {
     const fixed: string[] = [];
@@ -140,23 +177,29 @@ export async function translateChapter(ai: Ai, input: TranslateChapterInput, opt
     let note: string | null = null;
     let nameErrors: DictNameIssue[] = [];
     if (input.lang === "ko") {
-      const sp = applySpellings(out, input.required);
+      const sp = applySpellings(out, required);
       out = sp.out;
       fixed.push(...sp.fixed.map((f) => `имя ${f.from} → ${f.to}`));
-      const cyr = fixCyrillic(out, input.required);
+      const cyr = fixCyrillic(out, required);
       out = cyr.out;
       fixed.push(...cyr.fixed.map((f) => `кириллица ${f.from} → ${f.to}`));
-      const names = [...input.required, ...(out.names ?? []), ...input.names];
+      const names = [...required, ...(out.names ?? []), ...input.names];
       // #468: замечание — по тому, что вернула модель; исправления без ИИ — после
       const guard = koGuardFlags(ruAll, `${out.title_ko}\n${out.text_ko}\n${out.quote_ko}`, names);
       note = koRetryNote(guard);
       const fx = fixKoOut(ru, out, names);
       out = fx.out;
       fixed.push(...fx.fixed.map((f) => `${f.rule}: ${f.from} → ${f.to}`));
+      // #567 «б» п. 1: пояснения в скобках, которых нет в оригинале, — убираем кодом (правило paren их больше не найдёт)
+      const pr = stripExtraParens(out.text_ko, ru.text.replace(/^## .*$/gm, ""), koryoGlossary());
+      if (pr.removed.length) {
+        out = { ...out, text_ko: pr.text };
+        fixed.push(...pr.removed.map((x) => `скобки: ${x} → без пояснения`));
+      }
       const left = koGuardFlags(ruAll, `${out.title_ko}\n${out.text_ko}\n${out.quote_ko}`, names);
       flags.push(...left.map((f) => ({ rule: `guard:${f.rule}`, severity: "major" as const, detail: f.detail })));
       // #529: имена — по словарю семьи; однозначное — заменяем, остальное — в замечание повтора и флажком
-      const dn = enforceDictNames(ruAll, out, input.required);
+      const dn = enforceDictNames(ruAll, out, required);
       out = dn.out;
       fixed.push(...dn.fixed.map((f) => `имя по словарю ${f.from} → ${f.to}`));
       nameErrors = dn.open;
@@ -198,6 +241,77 @@ export async function translateChapter(ai: Ai, input: TranslateChapterInput, opt
     return { out, split, flags, fixed, note, nameErrors };
   };
 
+  const result = (best: Attempt, attempts: number, retranslated?: number[]): ChapterTranslation => ({
+    lang: input.lang,
+    title: best.out.title_ko,
+    text: best.split.text,
+    captions: best.split.captions,
+    epigraph: best.out.quote_ko,
+    flags: best.flags,
+    fixed: best.fixed,
+    ok: majors(best) === 0 && Boolean(best.split.text.trim()),
+    attempts,
+    names: best.out.names ?? [],
+    nameErrors: best.nameErrors,
+    ...(retranslated ? { retranslated } : {}),
+  });
+
+  // #567 «б» п. 3: замечание обратного перевода по абзацам — заново только эти абзацы (каждый своим вызовом, с замечанием),
+  // остальной текст главы — из прошлого перевода. Место не найдено / абзацев слишком много / прошлый перевод не той
+  // структуры — повтор главы целиком, как раньше.
+  const plan = parseBackNote(input.hint);
+  if (plan && !plan.whole && plan.paras.size <= TRANSLATION_POLICY.paragraphsPerRetry) {
+    const prev =
+      input.previous ??
+      (await (async () => {
+        // прошлый перевод — тем же входом без замечания (ключ ai_cache тот же); модели-исключения повтора к нему не относятся
+        const plain = opts ? { ...opts, avoidModels: undefined } : undefined;
+        const p = firstAttempts.get(ai)?.get(attemptKey({ ...input, hint: null })) ?? (await translateChapter(ai, { ...input, hint: null, previous: null }, plain));
+        return { title: p.title, text: p.text, captions: p.captions, epigraph: p.epigraph };
+      })());
+    const paras = chapterParas(prev.text);
+    if (paras.length === input.chapter.paragraphs.length && [...plan.paras.keys()].every((i) => i >= 0 && i < paras.length)) {
+      const cap = new Map(prev.captions.map((c) => [c.paragraph, c.text]));
+      const order = [...plan.paras.entries()].sort((a, b) => a[0] - b[0]);
+      // один проход по абзацам с замечаниями; extra — замечание правил к прошлому проходу (имена, годы, скобки…)
+      const pass = async (base0: string[], extra: string | null) => {
+        const paras1 = [...base0];
+        const done: number[] = [];
+        for (const [i, items] of order) {
+          const note = paragraphNote(extra ? [...items, extra] : items);
+          const out = await ai.run("translate", translateInput(from, input.lang, { ...base, text_ru: input.chapter.paragraphs[i]!.text, title: "", quote: "", retry_note: note }), opts);
+          // абзац без подзаголовков; если модель разбила его на несколько — склеиваем (лесенка держит одиночные переводы строки)
+          const text = out.text_ko
+            .split("\n")
+            .filter((l) => !/^#{1,6}\s+/.test(l))
+            .join("\n")
+            .split(/\n{2,}/)
+            .map((x) => x.trim())
+            .filter(Boolean)
+            .join("\n");
+          if (!text) continue;
+          paras1[i] = text;
+          done.push(i + 1);
+        }
+        const merged = paras1.map((p, i) => (cap.has(i) ? `## ${cap.get(i)}\n\n${p}` : p)).join("\n\n");
+        return { attempt: finish({ text_ko: merged, title_ko: prev.title, quote_ko: prev.epigraph }), done };
+      };
+      let best = await pass(paras, null);
+      let calls = order.length;
+      // как у перевода целиком: остались флажки правил — ещё один проход тех же абзацев с замечанием; хуже — не берём
+      if (best.attempt.note && (majors(best.attempt) > 0 || best.attempt.nameErrors.length > 0)) {
+        try {
+          const again = await pass(paras, best.attempt.note.slice(0, 300));
+          calls += order.length;
+          if (weight(again.attempt) <= weight(best.attempt)) best = again;
+        } catch {
+          calls += order.length;
+        }
+      }
+      return result(best.attempt, calls, best.done);
+    }
+  }
+
   const first = input.hint?.trim() ? { ...base, retry_note: input.hint.trim().slice(0, 600) } : base;
   let best = finish(await ai.run("translate", translateInput(from, input.lang, first), opts));
   let attempts = 1;
@@ -211,17 +325,5 @@ export async function translateChapter(ai: Ai, input: TranslateChapterInput, opt
       attempts = 2;
     }
   }
-  return {
-    lang: input.lang,
-    title: best.out.title_ko,
-    text: best.split.text,
-    captions: best.split.captions,
-    epigraph: best.out.quote_ko,
-    flags: best.flags,
-    fixed: best.fixed,
-    ok: majors(best) === 0 && Boolean(best.split.text.trim()),
-    attempts,
-    names: best.out.names ?? [],
-    nameErrors: best.nameErrors,
-  };
+  return result(best, attempts);
 }

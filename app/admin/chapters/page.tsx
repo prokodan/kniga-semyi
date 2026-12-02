@@ -14,8 +14,8 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { COHERENCE_MIN, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { getBookLevel, type BookLevelView } from "@/lib/book/build";
 import { conflictText } from "@/lib/book/level/conflicts";
-import { needsTranslationReview, readBack } from "@/lib/book/assemble/back";
-import { activeReview, canShowAnyway, canShowAsStories, isMainRow, translationHeld } from "@/lib/book/level/review";
+import { needsTranslationReview, readBack, type BackFlag } from "@/lib/book/assemble/back";
+import { activeReview, canShowAnyway, canShowAsStories, canShowTranslation, isMainRow, translationHeld } from "@/lib/book/level/review";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
 import type { BookChapter } from "@/lib/types";
@@ -247,7 +247,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
               ) : null}
               {fixed.length ? <p className="text-sm text-muted">Исправлено без ИИ: {fixed.map((c) => c.detail).join("; ")}</p> : null}
               {main && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
-              {main ? <Review row={r} /> : null}
+              {main ? <Review row={r} /> : <TranslationReview row={r} original={rows.find((x) => isMainRow(x) && x.family_id === r.family_id && x.storyteller_id === r.storyteller_id && x.block === r.block) ?? null} />}
             </Card>
           );
         })}
@@ -304,6 +304,87 @@ function Review({ row }: { row: BookChapter }) {
           ) : null}
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** Текст с подсвеченными фрагментами (точное совпадение; что не нашли — не подсвечиваем). */
+function Marked({ text, marks }: { text: string; marks: readonly string[] }) {
+  const keys = [...new Set(marks.map((m) => m.trim()).filter((m) => m.length >= 2 && text.includes(m)))];
+  if (!keys.length) return <>{text}</>;
+  const re = new RegExp(`(${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
+  return (
+    <>
+      {text.split(re).map((part, i) =>
+        keys.includes(part) ? (
+          <mark key={i} className="rounded-sm bg-gold/25 px-0.5 text-ink">
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+/**
+ * #567 «б» п. 6: перевод главы, который обратный перевод не принял (на этом языке семья видит переводы историй).
+ * Рядом — русский оригинал главы и обратный перевод на русский с подсвеченными местами: решать можно, не читая
+ * корейский. «Показать главой» пишет кто / когда в book_chapters.review этой сборки (как у русской главы).
+ */
+function TranslationReview({ row, original }: { row: BookChapter; original: BookChapter | null }) {
+  const review = activeReview(row);
+  const held = canShowTranslation(row);
+  if (!held && !review) return null;
+  const back = readBack(row.scores);
+  const flags: BackFlag[] = [...(back?.major ?? []), ...(back?.disputed ?? [])];
+  const action = review ? "reset" : "chapter";
+  return (
+    <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3">
+      {review ? (
+        <p className="text-sm">
+          Решение: <b>показывать перевод главой</b> — {review.by}, {fmtTime(review.at)}
+        </p>
+      ) : (
+        <p className="text-sm">Обратный перевод не принял этот перевод — на этом языке семья видит переводы историй. Сравните смысл и решите.</p>
+      )}
+      {back?.disputed?.length ? (
+        <ul className="list-disc pl-5 text-sm text-muted">
+          {back.disputed.map((f, i) => (
+            <li key={i}>
+              спорно (второй взгляд не согласился): {f.issue}
+              {f.fragment ? ` («${f.fragment}»)` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <details className="text-sm">
+        <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Сравнить: русский оригинал и обратный перевод</summary>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">Русский оригинал главы</p>
+            <div className="whitespace-pre-line rounded-card bg-paper-deep p-3">{original?.text ? <Marked text={original.text} marks={flags.map((f) => f.ru)} /> : "—"}</div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">Обратный перевод на русский{back?.model ? ` (${back.model})` : ""}</p>
+            <div className="whitespace-pre-line rounded-card bg-paper-deep p-3">{back?.backRu ? <Marked text={back.backRu} marks={flags.map((f) => f.back)} /> : "Обратный перевод не сохранён (глава переведена до #567) — пересоберите главу."}</div>
+          </div>
+        </div>
+      </details>
+      <form action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <input type="hidden" name="id" value={row.id} />
+        <input type="hidden" name="action" value={action} />
+        {action === "reset" ? null : (
+          <label className="flex flex-1 flex-col gap-1 text-sm">
+            Кто решил
+            <input name="by" required maxLength={60} placeholder="Ваше имя" autoComplete="name" className={inputCls} />
+          </label>
+        )}
+        <button type="submit" className={action === "chapter" ? btnCls : btnGhostCls}>
+          {action === "reset" ? "Вернуть как было" : "Показать главой"}
+        </button>
+      </form>
     </div>
   );
 }

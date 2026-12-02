@@ -35,6 +35,7 @@ import { requiredSpellings } from "@/lib/pipeline/names";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type StoredBack } from "./back";
+import { TRANSLATION_POLICY } from "./translate-policy";
 import { JudgeUnratedError, assembleOnce, coherencePasses, judgeChapter, readerText, type OriginSource } from "./chapter";
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
 import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
@@ -51,7 +52,7 @@ export const ASSEMBLE_MAX_PER_RUN = 4;
 export const ASSEMBLE_STALE_MS = 4 * 60_000;
 const MAX_TRANSLATE_ATTEMPTS = 2;
 /** #494: обратный перевод не ответил столько раз — глава перевода показывается без него (причина — в scores.back.error). */
-const MAX_BACK_ATTEMPTS = 2;
+const MAX_BACK_ATTEMPTS = TRANSLATION_POLICY.backUnavailableAttempts;
 const ACTIVE: readonly string[] = ["uploaded", "transcribing", "editing", "translating"];
 
 export interface ChapterKey {
@@ -329,7 +330,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       const targets: BookLang[] = base === "ru" ? loaded.langs.filter((l) => l !== "ru") : ["ru"];
       const todo = targets.filter((l) => {
         const row = rows.find((r) => r.lang === l);
-        return !row || row.source_hash !== hash || (row.status === "translating" && row.attempts < MAX_TRANSLATE_ATTEMPTS);
+        // #567: повтор по замечанию обратного перевода считает свои раунды (TRANSLATION_POLICY.paragraphAttempts), не attempts
+        return !row || row.source_hash !== hash || (row.status === "translating" && (row.attempts < MAX_TRANSLATE_ATTEMPTS || Boolean(backRetryOf(row))));
       });
       const lang = todo[0];
       // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы; 8 — «Наказ» (#548)
@@ -338,10 +340,13 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         return linked ?? (await behestUnit(db, baseAi, key, loaded, ru, hash, opts)) ?? { unit: "—", status: "готово", more: false };
       }
       const prev = rows.find((r) => r.lang === lang && r.source_hash === hash);
-      // #494: повтор по замечанию обратного перевода — у строки есть первая попытка (backFirst) и замечание (backNote)
+      // #494 / #567: повтор по замечанию обратного перевода — у строки есть лучшая попытка (backBest) и замечание (backNote).
+      // Замечание по абзацам — заново только эти абзацы (остальное — из лучшей попытки), иначе глава целиком; повтор —
+      // следующей моделью маршрута translate (avoidModels: модели прошлых попыток).
       const again = prev ? backRetryOf(prev) : null;
       await upsert(db, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order, ...(again ? { scores: prev!.scores } : {}) });
       const fromKk = base === "kk";
+      const avoid = again && TRANSLATION_POLICY.escalateModel ? again.avoid : [];
       const t = await translateChapter(
         rec.ai,
         {
@@ -351,14 +356,19 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           chapter: composedFromRow(ru),
           names: fromKk ? [] : lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
           required: fromKk ? [] : lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
-          ...(again ? { hint: again.note } : {}),
+          ...(again
+            ? {
+                hint: again.note,
+                previous: { title: again.best.row.title ?? "", text: again.best.row.text ?? "", captions: again.best.row.captions ?? [], epigraph: again.best.row.epigraph ?? "" },
+              }
+            : {}),
         },
-        opts,
+        avoid.length ? { ...opts, avoidModels: avoid } : opts,
       );
-      // #494: повтор не прошёл правила — остаётся первая попытка (она прошла правила; пометка «проверить перевод»)
+      // #494: повтор не прошёл правила — остаётся лучшая попытка (она прошла правила); дальше не повторяем
       if (again && !t.ok) {
-        await upsert(db, key, lang, { ...again.first.row, source_hash: hash, status: "ready", scores: { ...again.first.scores, back: again.first.back, backRetried: true } });
-        return { unit: `translate:${lang}`, status: "повтор хуже — первая попытка", more: true };
+        await upsert(db, key, lang, { ...again.best.row, source_hash: hash, status: "ready", scores: { ...again.best.scores, back: again.best.back, backRounds: again.rounds + 1 }, checks: backChecks(again.best.back, again.best.row.checks) });
+        return { unit: `translate:${lang}`, status: "повтор не прошёл правила — лучшая попытка", more: true };
       }
       // #494: перевод на корейский / казахский прошёл правила — дальше обратный перевод (статус checking, глава ещё не
       // показывается); русский перевод казахской главы обратным переводом не проверяем — сразу ready
@@ -376,7 +386,13 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           ...t.flags.map((f) => ({ check: f.rule, severity: f.severity === "major" ? "fail" : "info", detail: f.detail })),
           ...t.fixed.map((detail) => ({ check: "fixed", severity: "fixed", detail })),
         ].slice(0, 60),
-        scores: { attempts: t.attempts, models: { translate: rec.models.translate }, ...(fromKk ? { from: "kk" } : {}), ...(again ? { backRetried: true, backFirst: again.first } : {}) },
+        scores: {
+          attempts: t.attempts,
+          models: { translate: rec.models.translate },
+          ...(fromKk ? { from: "kk" } : {}),
+          ...(again ? { backRounds: again.rounds + 1, backBest: again.best, translateAvoid: [...new Set([...avoid, plainModel(rec.models.translate)].filter(realModel))] } : {}),
+          ...(t.retranslated ? { retranslated: t.retranslated } : {}),
+        },
       });
       // дальше — обратный перевод этого языка, следующий язык или связка с предыдущей главой (волна 3a)
       return { unit: `translate:${lang}`, status, more: true };
@@ -397,63 +413,82 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
 const plainModel = (m: string | undefined) => (m ?? "").replace(" (кэш)", "").trim();
 const realModel = (m: string) => Boolean(m) && m !== "cache" && m !== "mock";
 
-/**
- * #494: обратный перевод главы целиком другой моделью. Строка перевода в статусе checking → ready. Флажок major или
- * смысл ≤ 3 — пометка «проверить перевод» (scores.back.review; в checks — что именно), перевод главой не показывается
- * (на этом языке — переводы историй, translationHeld). ИИ недоступен —
- * попытку повторит таймер; после MAX_BACK_ATTEMPTS глава показывается без проверки (scores.back.error).
- */
-/** #494: первая попытка перевода — её текст и результат обратного перевода (на случай, если повтор окажется хуже). */
+/** #494: попытка перевода — её текст и результат обратного перевода (лучшая на сейчас — остаётся, если повтор хуже). */
 interface BackFirst {
   row: Pick<BookChapter, "title" | "text" | "captions" | "epigraph" | "checks">;
   scores: Record<string, unknown>;
   back: StoredBack;
 }
 
-/** Строка ждёт повтора перевода по замечанию обратного перевода (сделал backUnit): замечание и первая попытка. */
-function backRetryOf(row: BookChapter): { note: string; first: BackFirst } | null {
-  const s = (row.scores ?? {}) as { backNote?: unknown; backFirst?: unknown; backRetried?: unknown };
-  if (row.status !== "translating" || s.backRetried || typeof s.backNote !== "string" || !s.backFirst || typeof s.backFirst !== "object") return null;
-  return { note: s.backNote, first: s.backFirst as BackFirst };
+/** Служебные поля повтора — не тащим их внутрь сохранённой попытки (иначе попытки вкладываются друг в друга). */
+const SCRATCH = ["backBest", "backFirst", "backNote", "backRetried"] as const;
+const cleanScores = (s: Record<string, unknown> | null | undefined) => Object.fromEntries(Object.entries(s ?? {}).filter(([k]) => !(SCRATCH as readonly string[]).includes(k)));
+
+/** Сколько раундов повтора по обратному переводу уже было (старые строки — backRetried) и лучшая попытка. */
+function backState(row: BookChapter): { rounds: number; best: BackFirst | null } {
+  const s = (row.scores ?? {}) as { backRounds?: unknown; backRetried?: unknown; backBest?: unknown; backFirst?: unknown };
+  const rounds = typeof s.backRounds === "number" ? s.backRounds : s.backRetried ? 1 : 0;
+  const raw = (s.backBest ?? s.backFirst) as BackFirst | undefined;
+  const best = raw && typeof raw === "object" && raw.row && readBack({ back: raw.back }) ? { ...raw, back: readBack({ back: raw.back })! } : null;
+  return { rounds, best };
 }
 
+/** Строка ждёт повтора перевода по замечанию обратного перевода (сделал backUnit): замечание, лучшая попытка, модели прошлых попыток. */
+function backRetryOf(row: BookChapter): { note: string; best: BackFirst; rounds: number; avoid: string[] } | null {
+  const s = (row.scores ?? {}) as { backNote?: unknown; models?: { translate?: string }; translateAvoid?: unknown };
+  const { rounds, best } = backState(row);
+  if (row.status !== "translating" || typeof s.backNote !== "string" || !best || rounds >= TRANSLATION_POLICY.paragraphAttempts) return null;
+  const prior = Array.isArray(s.translateAvoid) ? s.translateAvoid.filter((m): m is string => typeof m === "string") : [];
+  const last = plainModel(s.models?.translate);
+  return { note: s.backNote, best, rounds, avoid: [...new Set([...prior, ...(realModel(last) ? [last] : [])])] };
+}
+
+const backChecks = (back: StoredBack, checks: BookChapter["checks"]) =>
+  [
+    ...(checks ?? []).filter((c) => c.check !== "back" && c.check !== "back:disputed"),
+    ...back.major.map((f) => ({ check: "back", severity: "review", detail: `${f.issue}${f.fragment ? ` («${f.fragment}»)` : ""}`.slice(0, 300) })),
+    ...(back.disputed ?? []).map((f) => ({ check: "back:disputed", severity: "info", detail: `спорно: ${f.issue}${f.fragment ? ` («${f.fragment}»)` : ""}`.slice(0, 300) })),
+  ].slice(0, 60);
+
 /**
- * #494: обратный перевод главы целиком другой моделью. Строка перевода в статусе checking → ready. Флажок major —
- * ОДИН повтор перевода с замечанием обратного перевода (строка → translating, перевод сделает следующий шаг), потом
- * обратный перевод ещё раз; остаётся лучшая из двух попыток. Остался major или смысл ≤ 3 — пометка «проверить
- * перевод» (scores.back.review; в checks — что именно); перевод главой на этом языке не показывается — там переводы
- * историй (translationHeld, решение 02.12), русская глава — как была. ИИ недоступен — попытку
- * повторит таймер; после MAX_BACK_ATTEMPTS глава показывается без проверки (scores.back.error).
+ * #494 / #567: обратный перевод главы целиком другой моделью. Строка перевода в статусе checking → ready. major
+ * засчитывается, только если его подтвердил второй взгляд оценщика (иначе «спорно»). Остался major или смысл ≤ порога —
+ * повтор (до TRANSLATION_POLICY.paragraphAttempts раундов): только абзацы с замечаниями, место не нашли — глава
+ * целиком; каждый раз следующей моделью маршрута translate; строка → translating, перевод сделает следующий шаг, потом
+ * обратный перевод ещё раз. Остаётся лучшая попытка. Не помогло — пометка «проверить перевод» (scores.back.review; в
+ * checks — что именно), перевод главой на этом языке не показывается (translationHeld; человек может выпустить его в
+ * /admin/chapters). ИИ недоступен — попытку повторит таймер; после MAX_BACK_ATTEMPTS перевод показывается без проверки
+ * (scores.back.error).
  */
 async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookChapter, tr: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
   const lang = tr.lang as Exclude<BookLang, "ru">;
-  const scores = (tr.scores ?? {}) as { models?: { translate?: string }; backAttempts?: number; backRetried?: boolean; backFirst?: BackFirst };
+  const scores = (tr.scores ?? {}) as { models?: { translate?: string }; backAttempts?: number };
   const translator = plainModel(scores.models?.translate);
   const tries = (scores.backAttempts ?? 0) + 1;
   try {
     const b = await backTranslateChapter(
       ai,
-      { id: key.block, lang, textRu: readerText(composedFromRow(ru)), text: tr.text ?? "", quote: tr.epigraph ?? "" },
+      { id: key.block, lang, textRu: readerText(composedFromRow(ru)), text: tr.text ?? "", quote: tr.epigraph ?? "", confirm: TRANSLATION_POLICY.confirmMajor },
       { ...opts, ...(realModel(translator) ? { avoidModels: [translator] } : {}) },
     );
     const stored = storedBack(b);
-    const backChecks = (back: StoredBack, checks: BookChapter["checks"]) =>
-      [...(checks ?? []).filter((c) => c.check !== "back"), ...back.major.map((f) => ({ check: "back", severity: "review", detail: `${f.issue}${f.fragment ? ` («${f.fragment}»)` : ""}`.slice(0, 300) }))].slice(0, 60);
-    // первая попытка с major — один повтор перевода с замечанием
-    const note = !scores.backRetried ? backNote(b) : null;
+    const { rounds, best: prevBest } = backState(tr);
+    const cur: BackFirst = { row: { title: tr.title, text: tr.text, captions: tr.captions, epigraph: tr.epigraph, checks: tr.checks }, scores: cleanScores(tr.scores), back: stored };
+    const best = prevBest && backWeight(prevBest.back) < backWeight(stored) ? prevBest : cur;
+    // остался major или смысл ≤ порога — ещё раунд повтора (абзацы или глава), если раунды не кончились
+    const note = best.back.review && rounds < TRANSLATION_POLICY.paragraphAttempts ? backNote(best.back) : null;
     if (note) {
-      const first: BackFirst = { row: { title: tr.title, text: tr.text, captions: tr.captions, epigraph: tr.epigraph, checks: tr.checks }, scores: { ...tr.scores }, back: stored };
-      await upsert(db, key, lang, { source_hash: hash, status: "translating", scores: { ...tr.scores, backAttempts: tries, back: stored, backNote: note, backFirst: first } });
-      return { unit: `back:${lang}`, status: "major — повтор перевода с замечанием", more: true, note: `смысл ${b.meaning ?? "—"}, major ${b.major.length}` };
+      await upsert(db, key, lang, { source_hash: hash, status: "translating", scores: { ...tr.scores, backAttempts: tries, back: stored, backNote: note, backBest: best, backRounds: rounds } });
+      return { unit: `back:${lang}`, status: `повтор перевода с замечанием (раунд ${rounds + 1})`, more: true, note: `смысл ${b.meaning ?? "—"}, major ${b.major.length}, спорно ${b.disputed.length}` };
     }
-    // после повтора: первая попытка лучше — возвращаем её
-    const first = scores.backFirst && readBack({ back: scores.backFirst.back }) ? scores.backFirst : null;
-    if (first && backWeight(first.back) < backWeight(stored)) {
-      await upsert(db, key, lang, { ...first.row, source_hash: hash, status: "ready", scores: { ...first.scores, back: first.back, backRetried: true }, checks: backChecks(first.back, first.row.checks) });
-      return { unit: `back:${lang}`, status: "ready — первая попытка лучше, проверить перевод", more: true };
-    }
-    await upsert(db, key, lang, { source_hash: hash, status: "ready", scores: { ...tr.scores, backAttempts: tries, back: stored, backFirst: undefined, backNote: undefined }, checks: backChecks(stored, tr.checks) });
-    return { unit: `back:${lang}`, status: b.review ? "ready — проверить перевод" : "ready", more: true, note: `смысл ${b.meaning ?? "—"}, major ${b.major.length}` };
+    const final = { ...cleanScores(best.scores), back: best.back, backRounds: rounds, backAttempts: tries };
+    await upsert(db, key, lang, { ...(best === cur ? {} : best.row), source_hash: hash, status: "ready", scores: final, checks: backChecks(best.back, best.row.checks) });
+    return {
+      unit: `back:${lang}`,
+      status: `${best === cur ? "ready" : "ready — лучшая из попыток"}${best.back.review ? " — проверить перевод, главой не показываем" : ""}`,
+      more: true,
+      note: `смысл ${best.back.meaning ?? "—"}, major ${best.back.major.length}, спорно ${(best.back.disputed ?? []).length}`,
+    };
   } catch (e) {
     if (!(e instanceof AiUnavailableError)) throw e;
     if (tries >= MAX_BACK_ATTEMPTS) {

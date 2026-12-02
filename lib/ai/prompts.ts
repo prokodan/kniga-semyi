@@ -38,6 +38,8 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   if (step === "completeness" && (spine || nextSpine)) return o.next ? "nextv2" : "v2";
   if (step === "completeness" && o.next) return "next";
   // #494 (флаг book_assembler): обратный перевод казахской главы — eval/back_translate.kk.md; без lang — back_translate.md, версия и кэш прежние (тест)
+  // #567 «б» п. 5: второй взгляд на major обратного перевода — eval/back_translate.confirm.md (ko и kk одним промптом)
+  if (step === "back_translate" && (o as { confirm?: unknown }).confirm === true) return "confirm";
   if (step === "back_translate" && (o as { lang?: unknown }).lang === "kk") return "kk";
   if (step === "judge" && o.golden) return "golden"; // #256: eval/judge.golden.md
   if (step === "judge" && o.coherence) return "coherence"; // #425: eval/judge.coherence.md

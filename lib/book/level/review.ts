@@ -29,11 +29,24 @@ export function isMainRow(row: Pick<Row, "lang" | "scores">): boolean {
  * семья видит переводы историй этой главы (путь v1), русская глава — как была; в /admin/chapters — «проверить перевод».
  * Обратный перевод не состоялся (ИИ недоступен, scores.back.error) — показываем, как раньше. Главная строка (сборка из
  * казахского оригинала) и русский перевод такой главы этим правилом не скрываются: книга читается по-русски.
+ * #567 «б» п. 6: человек может выпустить такой перевод в /admin/chapters («Показать главой», book_chapters.review той
+ * же сборки) — тогда показываем.
  */
-export function translationHeld(row: Pick<Row, "lang" | "scores">): boolean {
+export function translationHeld(row: Pick<Row, "lang" | "scores" | "source_hash"> & { review?: ChapterReview | null }): boolean {
+  if (!backHeld(row)) return false;
+  return activeReview(row)?.show !== "chapter";
+}
+
+/** Обратный перевод не принял перевод главы (major / смысл ≤ порога после повторов) — без учёта решения человека. */
+function backHeld(row: Pick<Row, "lang" | "scores">): boolean {
   if (row.lang === "ru" || isMainRow(row)) return false;
   const back = ((row.scores ?? {}) as Record<string, unknown>).back as { review?: unknown } | null | undefined;
   return Boolean(back && typeof back === "object" && back.review === true);
+}
+
+/** #567 «б» п. 6: готовый перевод главы, который обратный перевод не принял, человек может «Показать главой». */
+export function canShowTranslation(row: Row): boolean {
+  return row.status === "ready" && Boolean(row.text?.trim()) && backHeld(row);
 }
 
 /** Проверки, которые глава не прошла (по одному разу). */
@@ -91,6 +104,10 @@ export function planReview(row: Row, action: string, by: string, now = new Date(
   if (action === "stories") {
     if (!canShowAsStories(row)) return { ok: false, review: row.review ?? null, message: "Рассказами можно показать только готовую главу." };
     return { ok: true, review: { show: "stories", ...base }, message: "Глава будет показана рассказами — на странице семьи и в новом PDF." };
+  }
+  if (action === "chapter" && !isMainRow(row)) {
+    if (!canShowTranslation(row)) return { ok: false, review: row.review ?? null, message: "Этот перевод и так показывается главой — решение не нужно." };
+    return { ok: true, review: { show: "chapter", ...base }, message: "Перевод будет показан главой — на странице семьи и в новом PDF." };
   }
   if (action === "chapter") {
     if (!canShowAnyway(row))

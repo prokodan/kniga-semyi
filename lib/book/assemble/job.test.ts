@@ -94,7 +94,7 @@ const CHILD_PLAIN = "В школу я пошла рано. Школа была �
 
 type BackReply = { meaning: number; flags: { ko: string; back_ru: string; ru: string; issue: string; severity: "major" | "minor" }[] } | "down";
 
-function setup(o: { langs?: string[]; link?: string[]; plain?: boolean; judge?: ("ok" | "empty" | "format")[]; stories?: Row[]; back?: BackReply[] } = {}) {
+function setup(o: { langs?: string[]; link?: string[]; plain?: boolean; judge?: ("ok" | "empty" | "format")[]; stories?: Row[]; back?: BackReply[]; confirm?: ("agree" | "dispute")[] } = {}) {
   const judgeScript = [...(o.judge ?? [])];
   const { db, tables } = fakeDb({
     families: [{ id: FAM, labs: ["book_assembler"], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
@@ -104,11 +104,17 @@ function setup(o: { langs?: string[]; link?: string[]; plain?: boolean; judge?: 
     story_texts: [],
     book_chapters: [],
   });
-  const calls: { step: string; link: boolean; note?: string; lang?: string; from?: string; avoid?: string[] }[] = [];
+  const calls: { step: string; link: boolean; note?: string; lang?: string; from?: string; avoid?: string[]; confirm?: boolean; text?: string }[] = [];
   const backs = [...(o.back ?? [])];
+  const confirms = [...(o.confirm ?? [])];
   const links = [...(o.link ?? ["Так мы и жили на краю города, а потом началась моя школа."])];
   const run = async (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[] }) => {
-    calls.push({ step, link: Boolean(input.link), ...(input.retry_note ? { note: String(input.retry_note) } : {}), ...(input.lang ? { lang: String(input.lang) } : {}), ...(input.from ? { from: String(input.from) } : {}), ...(opts?.avoidModels ? { avoid: opts.avoidModels } : {}) });
+    calls.push({ step, link: Boolean(input.link), ...(input.retry_note ? { note: String(input.retry_note) } : {}), ...(input.lang ? { lang: String(input.lang) } : {}), ...(input.from ? { from: String(input.from) } : {}), ...(opts?.avoidModels ? { avoid: opts.avoidModels } : {}), ...(input.confirm ? { confirm: true } : {}), ...(step === "translate" ? { text: String(input.text_ru) } : {}) });
+    // #567: второй взгляд на major — по своему сценарию (по умолчанию соглашается)
+    if (step === "back_translate" && input.confirm) {
+      const agree = (confirms.shift() ?? "agree") === "agree";
+      return { chapters: (input.chapters as { id: string; text_ru: string; text_ko: string }[]).map((c) => ({ id: c.id, back_ru: c.text_ru, meaning: agree ? 3 : 5, flags: agree ? [{ ko: c.text_ko.slice(0, 20), back_ru: "", ru: "", issue: "согласна", severity: "major" }] : [] })) };
+    }
     // #494: обратный перевод — по сценарию (по умолчанию «смысл 5, флажков нет»)
     if (step === "back_translate") {
       const reply = backs.shift() ?? { meaning: 5, flags: [] };
@@ -399,7 +405,8 @@ describe("runChapterUnit: обратный перевод главы целик�
 
   it("повтор не помог — пометка «проверить перевод», перевод главой не показываем (вариант «г»: рассказы), русская глава — да; повтор хуже — первая попытка", async () => {
     const major = (issue: string) => ({ meaning: 4, flags: [{ ko: "Солай", back_ru: "Так", ru: "Жили", issue, severity: "major" as const }] });
-    const t = setup({ langs: ["ru", "kk"], plain: true, back: [major("одно"), { meaning: 3, flags: [major("раз").flags[0]!, major("два").flags[0]!] }] });
+    const worse = { meaning: 3, flags: [major("раз").flags[0]!, major("два").flags[0]!] };
+    const t = setup({ langs: ["ru", "kk"], plain: true, back: [major("одно"), worse, worse] });
     await t.drive("roots");
     const row = t.chapter("roots", "kk")!;
     expect(row.status).toBe("ready");
@@ -411,17 +418,37 @@ describe("runChapterUnit: обратный перевод главы целик�
     const shown = readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).get("roots");
     expect(shown?.texts.ru).toBeTruthy();
     expect(shown?.texts.kk).toBeUndefined();
-    // повтор был ровно один
-    expect(t.calls.filter((c) => c.step === "translate")).toHaveLength(2);
-    expect(t.calls.filter((c) => c.step === "back_translate")).toHaveLength(2);
+    // повторов — TRANSLATION_POLICY.paragraphAttempts (2), каждый — только абзац с замечанием, следующей моделью
+    const translates = t.calls.filter((c) => c.step === "translate");
+    expect(translates).toHaveLength(3);
+    // повтор — один абзац (тот, где фрагмент), с замечанием про этот абзац; остальной текст главы сохранён
+    for (const c of translates.slice(1)) {
+      expect(c.text).not.toContain("\n\n");
+      expect(c.note).toMatch(/В этом абзаце: «Солай» — /);
+    }
+    expect(translates[2]!.avoid).toEqual(["mock-translate"]); // модели прошлых попыток (в заглушке — одна)
+    expect(translates[1]!.avoid).toEqual(["mock-translate"]);
+    expect(t.calls.filter((c) => c.step === "back_translate" && !c.confirm)).toHaveLength(3);
   });
 
   it("смысл ≤ 3 без флажков — тоже «проверить перевод»", async () => {
     // у казахской проверки смысл ≤ 3 — сам по себе major: один повтор; не помог — пометка
-    const t = setup({ langs: ["ru", "kk"], plain: true, back: [{ meaning: 3, flags: [] }, { meaning: 3, flags: [] }] });
+    const t = setup({ langs: ["ru", "kk"], plain: true, back: [{ meaning: 3, flags: [] }, { meaning: 3, flags: [] }, { meaning: 3, flags: [] }] });
     await t.drive("roots");
     expect(needsTranslationReview(t.chapter("roots", "kk")!)).toBe(true);
     expect(t.chapter("roots", "kk")!.status).toBe("ready");
+  });
+
+  it("#567: второй взгляд не согласен с major — «спорно», без повтора; перевод показываем главой", async () => {
+    const major = { meaning: 4, flags: [{ ko: "Солай тұрдық", back_ru: "Так мы стояли", ru: "Жили мы", issue: "«жили» → «стояли»", severity: "major" as const }] };
+    const t = setup({ langs: ["ru", "kk"], plain: true, back: [major], confirm: ["dispute"] });
+    await t.drive("roots");
+    const row = t.chapter("roots", "kk")!;
+    expect(readBack(row.scores)).toMatchObject({ meaning: 4, review: false, major: [], disputed: [expect.objectContaining({ issue: expect.stringMatching(/^«жили» → «стояли»/) })] });
+    expect(row.checks.map((c) => c.check)).toContain("back:disputed");
+    expect(t.calls.filter((c) => c.step === "translate")).toHaveLength(1);
+    expect(t.calls.find((c) => c.confirm)).toMatchObject({ lang: "kk", avoid: ["mock-translate"] });
+    expect(readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).get("roots")?.texts.kk).toBeTruthy();
   });
 
   it("проверка не ответила: первый раз — ждём таймер, второй — показываем без неё и пишем причину", async () => {

@@ -124,6 +124,9 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const i = input as ProviderCall<"back_translate">["input"];
       // #494: казахская глава (lang kk) — то же, но признак «перевод есть» — казахские буквы, а не хангыль
       const kk = i.lang === "kk";
+      // #567: второй взгляд на major — заглушка соглашается с первым проверяющим (major остаётся major)
+      if (i.confirm)
+        return { chapters: i.chapters.map((c) => ({ id: c.id, back_ru: c.text_ru, meaning: 3, flags: [{ ko: c.text_ko.slice(0, 60), back_ru: "", ru: c.text_ru.slice(0, 60), issue: `mock: согласна — ${c.claim ?? ""}`.slice(0, 200), severity: "major" }] })) };
       return {
         chapters: i.chapters.map((c) => {
           const hasHangul = kk ? /[әғқңөұүһіӘҒҚҢӨҰҮҺІ]/.test(c.text_ko) : /[\uac00-\ud7a3]/.test(c.text_ko);
