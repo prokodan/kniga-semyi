@@ -96,6 +96,8 @@ test("интервью «дедушки» от /start до «Слов внука
     if (!(await finished.isVisible())) await continueAfterChapter(page, { not: text, timeout: 90_000 });
   }
 
+  // #554: на экране «Спасибо» полоса разделов — с ✓ у пройденных, а не пустая
+  await expect(page.getByRole("list", { name: "Разделы книги" }).locator('li[aria-label$="пройден"]').first()).toBeVisible();
   await shot(page, "99-finished");
   writeFileSync(`${DIR}/${test.info().project.name}-turns.json`, JSON.stringify({ turns, problems }, null, 2));
   expect(paid, "стена оплаты перед «Детством» была").toBe(true);
