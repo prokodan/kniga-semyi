@@ -5,7 +5,7 @@ import { loadPersona } from "./sim/persona";
 import { EvalStore } from "./store";
 import taleV2 from "@/fixtures/ai/tale_v2.json";
 import { checkTale2, heroStem, SCARY } from "./prompt-checks";
-import { renderTaleCost, renderTale2Gates, tale2Gates, tale2TextCost, taleCost, TALE2_TEXT_COST_BEFORE_USD } from "./tales";
+import { realWorldIssues, renderTaleCost, renderTale2Gates, tale2Gates, tale2TextCost, taleCost, TALE2_TEXT_COST_BEFORE_USD } from "./tales";
 import { TALE_HARD } from "@/lib/tale/plan";
 import {
   byTale2Volume,
@@ -431,6 +431,12 @@ describe("#614: план сказки в eval и ворота", () => {
     expect(renderTale2Gates({ ...summary, cost: undefined }).join("\n")).toContain("себестоимость не посчитана");
     // строки расхода плана попадают в «Себестоимость текста»
     expect(taleCost([{ step: "tale_plan", model: "m", status: "ok", input_tokens: 10, output_tokens: 5, latency_ms: 1000 }], () => 0.001)).toHaveLength(1);
+  });
+
+  it("настоящие места и народы в тексте сказки — флажок «настоящее», дата без года — «годы»: оба идут в ворота", () => {
+    const issues = realWorldIssues(["Мама Синица напевает ласковые корейские песни.", "К 9 мая стая долетела до реки.", "Журавлёнок летит над широкой степью."]);
+    expect(issues.map((i) => i.issue)).toEqual(["стр. 1: настоящее место или народ — «корейск»", "стр. 2: дата «9 мая» — в сказке дат нет"]);
+    expect(issues.map((i) => tale2FlagKind(i.issue))).toEqual(["real", "years"]);
   });
 
   it("трудные темы: в плане (продукт) и в тексте (eval) — одни и те же основы", () => {

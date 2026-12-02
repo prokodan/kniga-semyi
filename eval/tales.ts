@@ -27,11 +27,13 @@ import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types"
 import { familyLooks, firstName, namesOnly, taleStorytellerName } from "@/lib/tale/base";
 import { pickTale2Stories, taleInputStories, type TaleStory } from "@/lib/tale/pick";
 import {
+  dateIn,
   LIFE_NUMBER_MIN as PLAN_LIFE_NUMBER_MIN,
   needsPlanRetry,
   planAttempt,
   planForText,
   planStories,
+  realWorldIn,
   storedPlan,
   taleV2Input,
   yearSpans as planYearSpans,
@@ -203,7 +205,8 @@ export function tale2FlagKind(issue: string): Tale2FlagKind {
   if (/^страниц \d+/.test(issue)) return "pages";
   if (/предложени|длинное/.test(issue)) return "length";
   if (/страшное/.test(issue)) return "scary";
-  if (/настоящее имя/.test(issue)) return "real";
+  if (/настоящее (?:имя|место)/.test(issue)) return "real"; // #614: и «настоящее место или народ» (список стран, городов, народов)
+  if (/^стр\. \d+: дата/.test(issue)) return "years"; // #614: «9 мая», «45-го года»
   if (/нет в списке героев/.test(issue)) return "cast";
   if (/год \d+/.test(issue)) return "years";
   if (/число из жизни/.test(issue)) return "life"; // #541
@@ -242,6 +245,21 @@ export function lifeNumbers(pages: readonly string[], stories: readonly { text_r
     for (const x of planYearSpans(p)) {
       if (x.n >= LIFE_NUMBER_MIN && life.has(x.n)) out.push({ text: p, issue: `стр. ${i + 1}: число из жизни — «${x.phrase}» (в главах тоже ${x.n})` });
     }
+  });
+  return out;
+}
+
+/**
+ * #614: настоящие страны, города и народы («корейские песни», «Сибирь») и даты без года («9 мая») в тексте сказки — те же
+ * списки, что в проверке плана (lib/tale/plan.ts). Имена и места из глав и годы четырьмя цифрами ловит checkTale2.
+ */
+export function realWorldIssues(pages: readonly string[]): TextIssue[] {
+  const out: TextIssue[] = [];
+  pages.forEach((p, i) => {
+    const world = realWorldIn(p);
+    if (world) out.push({ text: p, issue: `стр. ${i + 1}: настоящее место или народ — «${world}»` });
+    const date = dateIn(p);
+    if (date && !/^\d{4}$/.test(date)) out.push({ text: p, issue: `стр. ${i + 1}: дата «${date}» — в сказке дат нет` });
   });
   return out;
 }
@@ -483,7 +501,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       if (!judged.verdict) judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), { ...judgeOpts, noCache: true });
       if (judged.error) errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй), оценщик сюжета: ${judged.error}`);
     }
-    checks.issues.push(...lifeNumbers(checks.pages, stories));
+    checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages));
     const v = judged?.verdict;
     if (v) {
       // оценщик ответил — «биографию в масках» решает он, а не слова этапов жизни (они остаются числом bioWords)

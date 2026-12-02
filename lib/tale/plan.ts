@@ -171,8 +171,19 @@ const DATE_RES = [
   new RegExp(`(?<!\\d)\\d{1,2}(?:-го)?\\s+(?:${MONTHS})\\p{L}*`, "iu"),
 ];
 
+/** Дата в тексте («в 1949 году», «9 мая», «45-го года») — как сказано; нет — null. */
+export function dateIn(text: string): string | null {
+  return DATE_RES.map((re) => text.match(re)?.[0]).find(Boolean) ?? null;
+}
+
+/** Настоящая страна, край, город или народ в тексте («корейские песни», «Сибирь») — как сказано; нет — null. */
+export function realWorldIn(text: string): string | null {
+  return text.match(REAL_WORLD)?.[0] ?? null;
+}
+
 /** Герой-человек: во внешности (по-английски) или в поле kind (по-русски). Герои сказки — звери и сказочные существа */
-const HUMAN_LOOK = /\b(?:boy|girl|man|woman|men|women|human|person|people|child|children|kid|lady|gentleman|grandmother|grandfather|grandma|grandpa|peasant|farmer|villager|soldier|king|queen|prince|princess)\b/i;
+// (без kid / king / queen: «a goat kid», «a bee queen» — звери)
+const HUMAN_LOOK = /\b(?:boy|girl|man|woman|men|women|human|person|people|child|children|lady|gentleman|grandmother|grandfather|grandma|grandpa|peasant|farmer|villager|soldier)\b/i;
 const HUMAN_KIND = /(?<![\p{L}])(?:человек|люди|мальчик|девочк|девушк|юнош|женщин|мужчин|старик|старушк|крестьян|солдат|цар[ьяе]|царевн|принц|корол)/iu;
 
 /** Слова с большой буквы, которые не имена и не места: праздники, обращения, зачины */
@@ -362,9 +373,9 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
   for (const f of fields) {
     const at = f.step === null ? [] : [f.step];
     for (const phrase of lifeNumbersIn(f.text, life)) v.push({ code: "life_number", steps: at, message: `${f.label}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много зим»)` });
-    const date = DATE_RES.map((re) => f.text.match(re)?.[0]).find(Boolean);
+    const date = dateIn(f.text);
     if (date) v.push({ code: "date", steps: at, message: `${f.label}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
-    const world = f.text.match(REAL_WORLD)?.[0];
+    const world = realWorldIn(f.text);
     const names = [...new Set(properNouns(f.text).filter((w) => real.has(stem(w)) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w))))];
     if (world || names.length) {
       v.push({ code: "real", steps: at, message: `${f.label}: настоящее имя, место или народ — «${[world, ...names].filter(Boolean).join("», «")}». Мир сказочный: «широкая степь», «далёкий берег»` });
