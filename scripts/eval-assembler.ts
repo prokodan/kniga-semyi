@@ -15,6 +15,7 @@
 //   npm run eval:assembler -- --mode full                       # все наборы: ворота + отчёты «Языки» и «Трудные»
 //   npm run eval:assembler -- --mode rescore --from eval-out/otk/full.json   # ворота по артефакту, без ИИ
 //   npm run eval:assembler -- --mode ab --a main.json --b branch.json        # две ветки или два промпта попарно
+//   npm run eval:assembler -- --mode ab --judges gpt-5.4-mini,gpt-5.4,gpt-5.4-mini+gpt-5.4   # #609: какой судья сильнее
 //   npm run eval:assembler -- --mode calibrate                  # шум судьи: 6 глав × 3, раз в неделю
 //   --personas saule,@langs — ключи и наборы (@full-book, @langs, @hard, @all); --result-dir — JSON по личности
 //   (lib/otk/result.ts; матрица: по личности на процесс с --no-report, потом --mode rescore --from <папка>).
@@ -36,7 +37,7 @@ import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
 import { deriveEvalSteps, EvalStore, evalFlash, evalFlashLite, evalOpenai } from "@/eval/store";
 import { instrument } from "@/eval/quality";
-import { DEFAULT_PROVIDERS, priceOf, type RouteEntry } from "@/lib/ai/config";
+import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, priceOf, type RouteEntry } from "@/lib/ai/config";
 import { createRouter } from "@/lib/ai/router";
 import type { AiStep } from "@/lib/ai/types";
 import { getAiMode } from "@/lib/env";
@@ -113,6 +114,7 @@ async function main() {
       from: { type: "string" },
       a: { type: "string" },
       b: { type: "string" },
+      judges: { type: "string" },
       chapters: { type: "string" },
       repeats: { type: "string" },
       "no-report": { type: "boolean", default: false },
@@ -142,6 +144,7 @@ async function main() {
       ...(values.a ? { a: values.a } : {}),
       ...(values.b ? { b: values.b } : {}),
       ...(values.assemble ? { assemble: values.assemble.split(",")[0]!.trim() } : {}),
+      ...((values.judges ?? process.env.OTK_JUDGES)?.trim() ? { judges: (values.judges ?? process.env.OTK_JUDGES)!.trim() } : {}),
       ...(values.chapters ? { chapters: Number(values.chapters) } : {}),
       ...(values.repeats ? { repeats: Number(values.repeats) } : {}),
       noReport: values["no-report"],
@@ -204,6 +207,11 @@ async function main() {
   if (judgeOpenai) judgeStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
   const judgeInst = instrument(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), judgeOpenai ? { minIntervalMs: 300, retryAfterMs: 20_000 } : pace);
   console.log(`Оценщик связности: ${real ? (judgeModel ?? "маршрут judge") : "mock"}`);
+  // #600: повтор перевода главы следующей моделью маршрута translate — роутер с полным маршрутом прода (как в eval/otk/cli.ts)
+  const translateRoute = (routes.translate?.length ? routes.translate : DEFAULT_ROUTES.translate.providers).map((e) => ({ provider: e.provider, model: e.model }));
+  const retryStore = new EvalStore({ routesFile, cacheFile: sideCache("translate-retry"), routes: { translate: translateRoute } });
+  retryStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 3, monthly_budget_usd: 3, cooldown_minutes: 0 };
+  const retryInst = instrument(createRouter(real ? { store: retryStore, mode: () => "auto" } : { store: retryStore }), pace);
   // #498: модели сборки — каждая своим хранилищем и кэшем (ключ кэша модель не включает); истории — общий роутер inst
   const variants = assembleKeys.map((key) => {
     const def = ASSEMBLE_MODELS[key]!;
@@ -224,7 +232,7 @@ async function main() {
     const persona = loadPersona(key);
     const t0 = performance.now();
     // полировка языков (#494): обратный перевод главы — роутером оценщика (другая модель, чем перевод)
-    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, backAi: judgeInst.ai, mode, questions, blocks, maxCalls };
+    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, backAi: judgeInst.ai, translateRetryAi: retryInst.ai, translateLadder: real ? translateRoute.map((e) => e.model) : [], mode, questions, blocks, maxCalls };
     const r: AsmRun | AsmRunCompared = after ? await runAssemblerCompared(opts, assembleVariants) : await runAssembler(opts);
     runs.push(r);
     console.log(

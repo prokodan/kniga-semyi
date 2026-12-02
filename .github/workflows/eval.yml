@@ -80,6 +80,9 @@ on:
       personas_set:
         description: "Сборщик: личности — all | tables (saule, lyudmila, nikolai, oksana) | sim (остальные) | список через запятую"
         default: "all"
+      judges:
+        description: "Сборщик, mode=ab: сравнить судей на главах из кэша (#609) — модели через запятую, пара через «+»: gpt-5.4-mini,gpt-5.4,gpt-5.4-mini+gpt-5.4 (personas_set — до 4 личностей, напр. saule,lyudmila)"
+        default: ""
       pace_ms:
         description: "Сборщик: пауза между живыми вызовами Gemini, мс (платный ключ — 500; бесплатный — 6500)"
         default: "500"
@@ -365,6 +368,8 @@ jobs:
             echo "## 🔴 eval сборщика: pace_ms — число мс от 0 до 60000 (сейчас: $PACE)" >> "$GITHUB_STEP_SUMMARY"; exit 1
           fi
           layout="${LAYOUT:-matrix}"; [ "$MODE" = "calibrate" ] && layout=sequential
+          # #609: сравнение судей (mode=ab + judges) — одной задачей: одни и те же главы всем кандидатам
+          [ "$MODE" = "ab" ] && layout=sequential
           # --mode в CLI появится с чатом Q: до него режим сводится к нынешнему прогону (calibrate — с --judge-noise)
           mode_flag=""; grep -Eq '(^|[^-])mode: *\{ *type' scripts/eval-assembler.ts && mode_flag=1
           echo "list=$list" >> "$GITHUB_OUTPUT"
@@ -393,6 +398,9 @@ jobs:
       LABEL: ${{ inputs.label || 'до / после' }}
       MODE: ${{ inputs.mode || 'full' }}
       MODE_FLAG: ${{ needs.assembler-prep.outputs.mode_flag }}
+      # #609: mode=ab + judges — сравнение судей (eval/otk/judges.ts); CLI читает OTK_JUDGES
+      OTK_JUDGES: ${{ inputs.judges }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       # #447: только база «без флага» (как в #425) — поставить здесь '1'; тексты глав в отчёт — личность:раздел через запятую
       BEFORE_ONLY: ""
       PRINT: "saule:roots,saule:hardship,saule:work"

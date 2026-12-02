@@ -312,6 +312,9 @@ export interface AsmOptions {
    * (другая модель, чем перевод; scripts/eval-assembler.ts даёт роутер оценщика). Нет — роутер оценщика (judgeAi).
    */
   backAi?: Pick<AiRouter, "run">;
+  /** #600: роутер повтора перевода главы — полный маршрут translate прода; модели маршрута по порядку — translateLadder */
+  translateRetryAi?: Pick<AiRouter, "run">;
+  translateLadder?: readonly string[];
   /** Переводить главы (по умолчанию — да, вместе со связками; у моделей сравнения выключено) */
   translate?: boolean;
 }

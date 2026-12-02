@@ -62,6 +62,12 @@ export interface ChapterLangResult {
   disputed?: string[];
   /** #567: второй повтор не состоялся — кончился лимит вызовов eval (в продукте лимита нет) */
   budgetCut?: boolean;
+  /**
+   * #600: повтор перевода был нужен (major или смысл ≤ порога), но не состоялся — причина: «ИИ недоступен …» со списком
+   * моделей и почему каждая не подошла, или лимит вызовов прогона. Раньше AiUnavailableError повтора глоталась молча, и
+   * в отчёте стояло «повторов 0» без объяснения.
+   */
+  retryError?: string;
   /** Текст перевода, если флажки major остались, — для разбора в отчёте (до 1200 знаков) */
   text?: string;
   error?: string;
@@ -109,8 +115,29 @@ export interface TranslateEvalInput {
   behest: readonly string[];
   translateAi: Run;
   backAi: Run;
+  /**
+   * #600: роутер ПОВТОРА перевода — с полным маршрутом translate прода (Flash-Lite → Flash → gpt-5.4-mini), как у семьи.
+   * Роутер историй eval (`translateAi`) знает только Flash-Lite и работает в режиме gemini: с avoidModels = [Flash-Lite]
+   * у него не оставалось ни одной модели — повтор «следующей моделью» падал с «ИИ недоступен» до живого вызова.
+   * Не задан — повтор идёт через `translateAi` (mock, тесты).
+   */
+  retryAi?: Run;
+  /** #600: модели маршрута translate по порядку — для avoidModels повтора; не заданы — из EVAL_ROUTES_FILE */
+  ladder?: readonly string[];
   /** Считает вызовы обоих роутеров (бюджет eval) */
   calls: () => number;
+}
+
+/**
+ * #615 / #600: лимит вызовов eval на перевод глав — из политики перевода, а не «по два на главу». Раньше лимит обратного
+ * перевода был «глав × языков + 4»: первый проход (обратный перевод + второй взгляд на major) у книги из семи глав съедал
+ * его целиком (7 + 5 = 12 из 12), и повторы абзацев обрывались бы на «лимит eval», даже когда модель есть.
+ * Перевод: первая попытка — до 3 вызовов (правила, имена), каждый раунд повтора — до 3. Обратный перевод: проверка +
+ * второй взгляд на major — на первую попытку и на каждый раунд. Плюс «Наказ внукам» (4).
+ */
+export function translateBudget(chapters: number, langs: number, rounds: number = TRANSLATION_POLICY.paragraphAttempts): { translate: number; back: number } {
+  const units = Math.max(1, chapters) * Math.max(1, langs) * (1 + rounds);
+  return { translate: units * 3 + 4, back: units * 2 + 4 };
 }
 
 /**
@@ -170,7 +197,8 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
         chapters.push({ ...base, held: true, error: `перевод «${chapterTitle(block)}»: ${e.message.slice(0, 120)}` });
       }
     }
-    const ladder = translateLadder();
+    const ladder = o.ladder?.length ? [...o.ladder] : translateLadder();
+    const retryAi = o.retryAi ?? o.translateAi;
     for (let round = 1; round <= TRANSLATION_POLICY.paragraphAttempts; round++) {
       for (const c of live) {
         if (!c.b || !c.b.review || c.res.budgetCut) continue;
@@ -179,13 +207,14 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
         try {
           const avoid = TRANSLATION_POLICY.escalateModel ? ladder.slice(0, round) : [];
           const t2 = await translateChapter(
-            o.translateAi,
+            retryAi,
             { lang, block: c.block, chapter: c.composed, names: c.required, required: c.required, hint: note, previous: { title: c.t.title, text: c.t.text, captions: c.t.captions, epigraph: c.t.epigraph } },
             avoid.length ? { avoidModels: avoid } : undefined,
           );
           c.res.attempts += t2.attempts;
           c.res.retried = { firstMajor: c.first!.major.length, firstMeaning: c.first!.meaning, kept: c.res.retried?.kept ?? "first" };
           c.res.rounds = round;
+          delete c.res.retryError;
           if (!t2.ok) continue;
           const b2 = await backTranslateChapter(back, { id: c.block, lang, textRu: c.textRu, text: t2.text, quote: t2.epigraph, confirm: TRANSLATION_POLICY.confirmMajor });
           if (backWeight(b2) <= backWeight(c.b)) {
@@ -195,8 +224,14 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
             c.res.nameErrors = t2.nameErrors.map((e) => `${e.ru} → ${e.ko}`);
           }
         } catch (e) {
-          if (e instanceof SimBudgetError) c.res.budgetCut = true;
-          else if (!(e instanceof AiUnavailableError)) throw e;
+          // #600: причина неудачного повтора — в результат главы и в лог (раньше глоталась молча)
+          if (e instanceof SimBudgetError) {
+            c.res.budgetCut = true;
+            c.res.retryError = `раунд ${round}: ${e.message}`.slice(0, 300);
+          } else if (e instanceof AiUnavailableError) {
+            c.res.retryError = `раунд ${round}: ${e.message}`.slice(0, 300);
+          } else throw e;
+          console.log(`[перевод главы] ${lang} «${chapterTitle(c.block)}»: повтор не состоялся — ${c.res.retryError}`);
         }
       }
     }
@@ -215,8 +250,12 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
     // #567: доля глав, показанных главой, — строкой в лог (отчёт не меняем: его перестраивает чат Q)
     for (const r of chapters.filter((x) => x.lang === lang))
       console.log(
-        `[перевод главы] ${lang} «${chapterTitle(r.block)}»: ${r.held === false ? "ГЛАВОЙ" : "рассказами"} · правила ${r.ok ? "ок" : "нет"} · смысл ${r.meaning ?? "—"} · major ${r.backMajor.length} · спорно ${r.disputed?.length ?? 0} · повторов ${r.rounds ?? 0}${r.budgetCut ? " · лимит eval" : ""}${r.error ? ` · ${r.error}` : ""}`,
+        `[перевод главы] ${lang} «${chapterTitle(r.block)}»: ${r.held === false ? "ГЛАВОЙ" : "рассказами"} · правила ${r.ok ? "ок" : "нет"} · смысл ${r.meaning ?? "—"} · major ${r.backMajor.length} · спорно ${r.disputed?.length ?? 0} · повторов ${r.rounds ?? 0}${r.retried ? ` (было: смысл ${r.retried.firstMeaning ?? "—"}, major ${r.retried.firstMajor}; осталась ${r.retried.kept === "second" ? "новая" : "первая"} попытка)` : ""}${r.budgetCut ? " · лимит eval" : ""}${r.retryError ? ` · повтор не состоялся: ${r.retryError.slice(0, 160)}` : ""}${r.nameErrors.length ? ` · имена не по словарю: ${r.nameErrors.slice(0, 3).join(", ")}` : ""}${r.error ? ` · ${r.error}` : ""}`,
       );
+    // #615: причины «рассказами» — в лог (артефакт из песочницы агента не скачать, лог — да)
+    for (const r of chapters.filter((x) => x.lang === lang && x.held !== false))
+      for (const m of [...r.ruleMajor.map((x) => `правила: ${x}`), ...r.backMajor.map((x) => `major: ${x}`), ...(r.disputed ?? []).slice(0, 2).map((x) => `спорно: ${x}`)].slice(0, 5))
+        console.log(`[перевод главы] ${lang} «${chapterTitle(r.block)}» — ${m.slice(0, 220)}`);
     if (!o.behest.length) continue;
     try {
       const required = lang === "ko" ? dict : [];
