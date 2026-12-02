@@ -20,7 +20,7 @@ import { getAiMode } from "@/lib/env";
 import { digestDailyUsd, runDigest } from "@/lib/quality/digest";
 import { SupabaseDigestRepo } from "@/lib/quality/digest-repo";
 import { SupabaseQualityRepo } from "@/lib/quality/repo";
-import { COMPONENT_RU, stuckFindingIds, type QualityFinding, type QualityProposal } from "@/lib/quality/findings";
+import { COMPONENT_RU, OPEN_STATUSES, stuckFindingIds, type QualityFinding, type QualityProposal } from "@/lib/quality/findings";
 import { PatchRefusedError, assertAllowedPatch, branchName, changedPaths, planProposal, proposalBody, selectForProposal } from "@/lib/quality/propose";
 import { SELFTEST_SAMPLES } from "@/lib/quality/selftest";
 import { PAIR_RU, isQualityPair, type QualityPair } from "@/lib/quality/types";
@@ -167,7 +167,7 @@ async function healStuck(db: SupabaseClient, repo: SupabaseDigestRepo, pair: Qua
 async function propose(repo: SupabaseDigestRepo, pair: QualityPair, opts: { ids?: string[]; component?: string; selftest?: boolean }) {
   // #465: ids — полные uuid или их начало (`02b77515`): в базу префиксы не отдаём (invalid input syntax for type uuid),
   // а сверяем здесь; в предложение — только находки, принятые человеком (selftest — без глоссария и реалий)
-  const pick = selectForProposal(await repo.findings({ pair, statuses: ["new"] }), { ids: opts.ids, component: opts.component, selftest: opts.selftest });
+  const pick = selectForProposal(await repo.findings({ pair, statuses: OPEN_STATUSES }), { ids: opts.ids, component: opts.component, selftest: opts.selftest });
   const findings = pick.findings;
   log(`Находок ${PAIR_RU[pair]}${opts.component ? ` · ${opts.component}` : ""} в предложение: **${findings.length}**`);
   for (const n of pick.notes) log(`- ${n}`);
@@ -285,7 +285,7 @@ async function main() {
     if (r.archived.personas + r.archived.texts) log(`Банк → архив (#364): личностей ${r.archived.personas}, текстов ${r.archived.texts}`);
     for (const e of r.errors) log(`- 🟡 ${e}`);
     if (ACTION === "digest") return;
-    const mine = (await repo.findings({ pair, statuses: ["new"] })).filter((f: QualityFinding) => f.link_ids.includes(linkId!));
+    const mine = (await repo.findings({ pair, statuses: OPEN_STATUSES })).filter((f: QualityFinding) => f.link_ids.includes(linkId!));
     log(`Находок этой ссылки: **${mine.length}**`);
     log("");
     if (!mine.length) {

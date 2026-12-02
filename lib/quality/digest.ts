@@ -8,9 +8,12 @@
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import type { AiOutput } from "@/lib/ai/types";
 import { autoArchive } from "./archive";
+import { recordBankFindings } from "./bank-findings";
 import type { DigestRepo } from "./digest-repo";
 import type { QualityRepo } from "./repo";
 import {
+  BANK_COMPONENT,
+  LIVE_STATUSES,
   analyzeInput,
   buildUnit,
   draftsFrom,
@@ -96,6 +99,8 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
       return at && (!was || Date.parse(at) > Date.parse(was));
     });
     res.itemsSeen = fresh.length;
+    // #477: «непонятен оригинал» — находка про банк, без ИИ (в разбор перевода такие отметки не идут)
+    await recordBankFindings(repo, fresh, digest.id, log).catch((e) => res.errors.push(`банк: ${errText(e)}`));
     // нечего разбирать (одни оценки без замечаний / «пропустить») — отмечаем без ИИ
     const units: ReviewUnit[] = [];
     const quiet: { item_id: string; feedback_at: string; digest_id: string; findings: number }[] = [];
@@ -134,7 +139,7 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
         break;
       }
       const pair = batch[0]!.pair;
-      const known = await repo.findings({ pair, statuses: ["new", "proposed"] });
+      const known = (await repo.findings({ pair, statuses: LIVE_STATUSES })).filter((f) => f.component !== BANK_COMPONENT);
       let out: AiOutput<"quality_analyze">;
       try {
         const opts: RunOptions = deps.deadline ? { deadline: deps.deadline } : {};
@@ -192,7 +197,7 @@ export async function runDigest(deps: DigestDeps): Promise<DigestResult> {
 async function archiveBank(deps: DigestDeps, res: DigestResult, log: (l: string) => void): Promise<void> {
   if (!deps.bank || deps.linkId || (res.status !== "ok" && res.status !== "idle")) return;
   try {
-    res.archived = await autoArchive(deps.bank, (pair) => deps.repo.findings({ pair, statuses: ["new", "proposed"] }));
+    res.archived = await autoArchive(deps.bank, (pair) => deps.repo.findings({ pair, statuses: LIVE_STATUSES }));
     if (res.archived.personas + res.archived.texts) log(`[quality-digest] в архив: личностей ${res.archived.personas}, текстов ${res.archived.texts}`);
   } catch (e) {
     res.errors.push(`автоархив: ${errText(e)}`);

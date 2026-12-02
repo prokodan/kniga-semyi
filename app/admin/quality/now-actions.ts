@@ -8,8 +8,10 @@ import { qrSvg } from "@/lib/book/qr";
 import { getDbOrNull } from "@/lib/db";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
-import { decide, decisionOf, type DecisionVerdict } from "@/lib/quality/findings";
+import { decideBank } from "@/lib/quality/bank-findings";
+import { BANK_COMPONENT, OPEN_STATUSES, decide, isAccepted, undecide, type DecisionVerdict } from "@/lib/quality/findings";
 import { pickPreset, presetById, presetItems, whatsappInvite } from "@/lib/quality/now";
+import { isQualityPair } from "@/lib/quality/types";
 import { isAdmin } from "../ai/_lib/session";
 import { CheckLinkError, checkStore, createCheckLink, loadMaterials } from "./checks/_lib/store";
 import { fitsKind } from "./checks/_lib/materials";
@@ -94,9 +96,7 @@ export async function decideAction(fd: FormData): Promise<void> {
   if (!f) back("Нет такой находки.", "err");
   if (v === "reopen") {
     // «Вернуть к решению»: снять решение (и скрытие), находка снова в «Решить»
-    const { decision: _d, ...fix } = f.fix;
-    void _d;
-    await repo.updateFinding(id, { fix, status: "new" });
+    await repo.updateFinding(id, undecide(f));
     back("Находка снова ждёт решения.", "ok", "decide");
   }
   const verdict = VERDICTS[v];
@@ -111,7 +111,7 @@ export async function proposeAcceptedAction(fd: FormData): Promise<void> {
   await guard();
   const pair = str(fd, "pair");
   const { repo } = digestRepo();
-  const accepted = (await repo.findings({ pair, statuses: ["new"] })).filter((f) => !f.proposal_id && decisionOf(f)?.verdict === "accepted");
+  const accepted = (await repo.findings({ pair, statuses: OPEN_STATUSES })).filter((f) => !f.proposal_id && f.component !== BANK_COMPONENT && isAccepted(f));
   if (!accepted.length) back("Принятых находок нет — сначала «Принять».", "err");
   const ids = accepted.map((f) => f.id);
   if (!canDispatch()) back(`Нет GITHUB_TOKEN — Actions → quality-propose вручную: pair ${pair}, ids ${ids.join(",")}`, "err");
@@ -153,7 +153,19 @@ export async function bankDecisionAction(fd: FormData): Promise<void> {
       archived = true;
     }
   }
-  if (itemId) await checkStore().store.keepOriginal(itemId);
+  // #477: решение — в находке про банк (quality_findings, component = bank), отзыв носителя не трогаем: его updated_at
+  // не двигается, и quality-digest не разбирает текст заново. Записать не вышло (база до миграции) — прежняя отметка kept.
+  if (itemId) {
+    const linkId = str(fd, "link");
+    const pair = str(fd, "pair");
+    const card = {
+      item_id: itemId,
+      ...(UUID.test(linkId) && isQualityPair(pair) ? { link_id: linkId, pair } : {}),
+      title: str(fd, "title").slice(0, 200),
+    };
+    const how = await decideBank(digestRepo().repo, card, choice === "archive" ? "accepted" : "rejected", new Date().toISOString(), choice === "archive" ? (archived ? "текст в архив" : "не текст банка") : "текст оставлен");
+    if (how === "legacy") await checkStore().store.keepOriginal(itemId);
+  }
   if (choice === "archive")
     back(archived ? "Текст банка — в архив: носителям больше не выдаём." : "Это не текст банка (набор eval / демо) — отметили как решённое.", "ok", "bank");
   back("Оставили текст — отметка снята.", "ok", "bank");

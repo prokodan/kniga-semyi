@@ -3,7 +3,8 @@ import "server-only";
 // принятые (ждут предложения), «спросить второго», карточки банка «непонятен оригинал» и брак банка.
 import { linkStatus } from "@/app/admin/reviews/_lib/core";
 import { REVIEW_PAIRS } from "@/lib/types";
-import { decisionOf, needsDecision, type QualityFinding } from "@/lib/quality/findings";
+import { decidedBank } from "@/lib/quality/bank-findings";
+import { BANK_COMPONENT, OPEN_STATUSES, decisionOf, isAccepted, needsDecision, type QualityFinding } from "@/lib/quality/findings";
 import { bankCards, type BankCard } from "@/lib/quality/now";
 import { itemState, linkPhase, progressCount, type ItemState, type LinkPhase } from "../checks/_lib/core";
 import { loadMaterials } from "../checks/_lib/store";
@@ -94,9 +95,16 @@ export async function loadNow(): Promise<NowData> {
 
   let open: QualityFinding[] = [];
   try {
-    open = await digestRepo().repo.findings({ statuses: ["new"] });
+    open = await digestRepo().repo.findings({ statuses: OPEN_STATUSES });
   } catch (e) {
     errors.push(`находки: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  // #477: решения по карточкам банка — в находках component = bank; решённые тексты карточкой не показываем
+  let bankDecided = new Set<string>();
+  try {
+    bankDecided = await decidedBank(digestRepo().repo);
+  } catch (e) {
+    errors.push(`решения по банку: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   const bank = bankCards(
@@ -107,6 +115,7 @@ export async function loadNow(): Promise<NowData> {
         feedback: b.feedback.filter((f) => f.item_id === item.id).map((f) => ({ id: `${f.item_id}:${f.paragraph}`, paragraph: f.paragraph, terms: f.terms, comment: f.comment, updated_at: f.updated_at })),
       })),
     ),
+    bankDecided,
   );
 
   let defects: Material[] = [];
@@ -120,8 +129,8 @@ export async function loadNow(): Promise<NowData> {
   return {
     reviewers,
     decide: open.filter(needsDecision),
-    accepted: open.filter((f) => !f.proposal_id && decisionOf(f)?.verdict === "accepted"),
-    second: open.filter((f) => !f.proposal_id && decisionOf(f)?.verdict === "second"),
+    accepted: open.filter((f) => !f.proposal_id && f.component !== BANK_COMPONENT && isAccepted(f)),
+    second: open.filter((f) => !f.proposal_id && f.status === "new" && decisionOf(f)?.verdict === "second"),
     bank,
     defects,
     memory,

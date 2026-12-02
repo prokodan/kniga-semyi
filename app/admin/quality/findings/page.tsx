@@ -6,12 +6,14 @@ import Link from "next/link";
 import { Badge, Card, Notice, Section, btnCls, btnGhostCls, fmtTime, fmtUsd } from "@/components/admin/ui";
 import { digestDailyUsd } from "@/lib/quality/digest";
 import {
+  BANK_COMPONENT,
   COMPONENT_RU,
   COMPONENT_WHERE,
   PROPOSAL_RU,
   diffExcerpt,
   SEVERITY_RU,
   groupByComponent,
+  isOpen,
   type FindingSeverity,
   type QualityDigest,
   type QualityFinding,
@@ -89,6 +91,8 @@ function FindingRow({ f, pair, prs }: { f: QualityFinding; pair: QualityPair; pr
           </span>
         ) : f.status === "dismissed" ? (
           <span className={chip}>скрыта</span>
+        ) : f.status === "accepted" ? (
+          <span className={chip}>принята — ждёт предложения</span>
         ) : null}
         <span className="text-xs text-muted">{fmtTime(f.updated_at)}</span>
       </div>
@@ -135,7 +139,10 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
   const daily = digestDailyUsd();
   const groups = groupByComponent(findings);
   const prs = new Map(proposals.map((p) => [p.id, p]));
-  const count = (s: QualityFinding["status"]) => findings.filter((f) => f.status === s).length;
+  // #477: находки про банк («непонятен оригинал») — не про перевод, решаются на экране «Сейчас» → «Банк»
+  const translation = findings.filter((f) => f.component !== BANK_COMPONENT);
+  // «новых» — открытые: ждут решения (new) или предложения (accepted, #477)
+  const count = (s: "new" | "proposed" | "dismissed") => translation.filter((f) => (s === "new" ? isOpen(f) : f.status === s)).length;
   const last = digests[0];
   const dispatchOk = canDispatch();
   const href = (q: { pair?: string; all?: boolean }) => {
@@ -208,7 +215,7 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
       </Section>
 
       {groups.map((g) => {
-        const shown = g.findings.filter((f) => showAll || f.status === "new");
+        const shown = g.findings.filter((f) => showAll || isOpen(f));
         return (
           <Card key={g.component}>
             <div className="flex flex-col gap-3" data-component={g.component}>

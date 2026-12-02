@@ -6,8 +6,16 @@
 import type { AiOutput } from "@/lib/ai/types";
 import { REASON_RU, readMarks } from "./marks";
 
+/** Компоненты перевода: их называет модель разбора, по ним группирует вкладка «Находки», их правит quality-propose. */
 export const FINDING_COMPONENTS = ["prompt", "glossary", "check_rule", "names", "model_route"] as const;
-export type FindingComponent = (typeof FINDING_COMPONENTS)[number];
+export type TranslationComponent = (typeof FINDING_COMPONENTS)[number];
+/**
+ * #477: находка про БАНК — носитель отметил «непонятен оригинал» (текст банка плохой, а не перевод). Одна на текст
+ * ссылки, отпечаток `bank:<review_items.id>`. В разбор перевода, «Находки» и предложения (PR) не идёт: решается в
+ * «Что сделать сейчас» → «Банк» («Текст в архив» / «Оставить»), решение — в самой находке.
+ */
+export const BANK_COMPONENT = "bank" as const;
+export type FindingComponent = TranslationComponent | typeof BANK_COMPONENT;
 
 export const COMPONENT_RU: Record<FindingComponent, string> = {
   prompt: "Промпт перевода",
@@ -15,6 +23,7 @@ export const COMPONENT_RU: Record<FindingComponent, string> = {
   check_rule: "Правило проверки",
   names: "Словарь имён",
   model_route: "Модель",
+  bank: "Банк текстов",
 };
 
 /** Куда уходит правка компонента (для подписи в «Находках»). Маршруты моделей и код — только issue, не патч. */
@@ -24,6 +33,7 @@ export const COMPONENT_WHERE: Record<FindingComponent, string> = {
   check_rule: "eval/kk-check.ts · eval/kr-check.ts",
   names: "промпт перевода + золотой набор",
   model_route: "только issue",
+  bank: "/admin/quality/bank — текст в архив или оставить",
 };
 
 export const SEVERITIES = ["minor", "major", "critical"] as const;
@@ -31,7 +41,14 @@ export type FindingSeverity = (typeof SEVERITIES)[number];
 export const SEVERITY_RU: Record<FindingSeverity, string> = { minor: "мелочь", major: "важно", critical: "критично" };
 export const severityRank = (s: FindingSeverity) => SEVERITIES.indexOf(s);
 
-export type FindingStatus = "new" | "proposed" | "dismissed";
+// new — ждёт решения; accepted (#477) — «Принять»: ждёт предложения (PR), раньше это было new + fix.decision;
+// proposed — в предложении (proposal_id); dismissed — скрыта / отклонена / (банк) решена.
+export type FindingStatus = "new" | "accepted" | "proposed" | "dismissed";
+/** Открытые: ещё не в предложении и не скрыты. Везде, где раньше спрашивали только new. */
+export const OPEN_STATUSES: FindingStatus[] = ["new", "accepted"];
+/** Живые: открытые + в предложении — цели слияния дублей, держат карточку банка от автоархива. */
+export const LIVE_STATUSES: FindingStatus[] = ["new", "accepted", "proposed"];
+export const isOpen = (f: { status: FindingStatus }) => f.status === "new" || f.status === "accepted";
 /**
  * #388 (решение Данила 28.11): «Отклонить» во вкладке «Изменения» — две кнопки, что делать с находками предложения:
  * «Находки неверные → скрыть» (dismissed) или «Правка неудачная → вернуть в новые» (new, без ссылки на предложение —
@@ -74,15 +91,16 @@ export interface FindingFix {
   src: string;
   wrong: string;
   right: string;
-  /** #465: решение человека (Принять / Отклонить / Спросить второго носителя) */
+  /** #465: решение человека — так хранилось до #477 (без миграции). Новые решения — в колонке quality_findings.decision. */
   decision?: FindingDecision;
 }
 export const EMPTY_FIX: FindingFix = { kind: "none", rule: "", src: "", wrong: "", right: "" };
 
 // ---------------- #465 решение Данила по находке (вариант B) ----------------
 // Автопорога «≥ 3» больше нет: предложение (PR) собирается только из ПРИНЯТЫХ человеком находок. Решение хранится в
-// quality_findings.fix.decision (jsonb, без миграции): accepted — «Принять» (status остаётся new, ждёт предложения);
-// second — «Спросить второго носителя» (new; слово попадает в режим «слова» следующей ссылки); «Отклонить» = dismissed.
+// колонке quality_findings.decision (#477; до миграции — в fix.decision, читаем оба места): accepted — «Принять»
+// (status accepted, ждёт предложения); second — «Спросить второго носителя» (new; слово попадает в режим «слова»
+// следующей ссылки); «Отклонить» = dismissed. У находки про банк: accepted — «Текст в архив», rejected — «Оставить».
 export type DecisionVerdict = "accepted" | "second" | "rejected";
 export interface FindingDecision {
   verdict: DecisionVerdict;
@@ -91,24 +109,56 @@ export interface FindingDecision {
 }
 export const DECISION_RU: Record<DecisionVerdict, string> = { accepted: "принято", second: "спросить второго носителя", rejected: "отклонено" };
 
-export function decisionOf(f: { fix?: unknown }): FindingDecision | null {
-  const d = (f.fix as { decision?: unknown } | null | undefined)?.decision;
+function parseDecision(d: unknown): FindingDecision | null {
   if (!d || typeof d !== "object") return null;
   const x = d as Partial<FindingDecision>;
   if (x.verdict !== "accepted" && x.verdict !== "second" && x.verdict !== "rejected") return null;
   return { verdict: x.verdict, at: typeof x.at === "string" ? x.at : "", ...(typeof x.note === "string" && x.note ? { note: x.note } : {}) };
 }
 
-export const isAccepted = (f: { fix?: unknown; status?: string }) => decisionOf(f)?.verdict === "accepted";
-
-/** Что записать в находку при решении: fix с decision и статус. */
-export function decide(f: Pick<QualityFinding, "fix">, verdict: DecisionVerdict, at: string, note?: string): { fix: FindingFix; status: FindingStatus } {
-  const decision: FindingDecision = { verdict, at, ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) };
-  return { fix: { ...f.fix, decision }, status: verdict === "rejected" ? "dismissed" : "new" };
+/** Решение по находке: колонка decision (#477), иначе прежнее место — fix.decision (строки и код до миграции). */
+export function decisionOf(f: { decision?: unknown; fix?: unknown }): FindingDecision | null {
+  return parseDecision(f.decision) ?? parseDecision((f.fix as { decision?: unknown } | null | undefined)?.decision);
 }
 
-/** Находки, ждущие решения Данила: новые, без решения (или «спросить второго» — ждут второго носителя). */
-export const needsDecision = (f: Pick<QualityFinding, "status" | "fix" | "proposal_id">) => f.status === "new" && !f.proposal_id && !decisionOf(f);
+/** Принята и ждёт предложения: status accepted, либо по-старому — new с решением «принято». В предложении — уже нет. */
+export const isAccepted = (f: { decision?: unknown; fix?: unknown; status?: string }) =>
+  f.status === "accepted" || ((f.status === undefined || f.status === "new") && decisionOf(f)?.verdict === "accepted");
+
+export type DecisionPatch = { fix: FindingFix; status: FindingStatus; decision: FindingDecision | null };
+
+const withoutDecision = (fix: FindingFix): FindingFix => {
+  const { decision: _old, ...rest } = fix;
+  void _old;
+  return rest;
+};
+
+/** Что записать в находку при решении: колонка decision, статус; из fix прежняя копия решения убирается. */
+export function decide(f: Pick<QualityFinding, "fix">, verdict: DecisionVerdict, at: string, note?: string): DecisionPatch {
+  const decision: FindingDecision = { verdict, at, ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) };
+  return { fix: withoutDecision(f.fix), decision, status: verdict === "rejected" ? "dismissed" : verdict === "accepted" ? "accepted" : "new" };
+}
+
+/** «Вернуть к решению»: решения нет нигде (ни в колонке, ни в fix), находка снова новая. */
+export function undecide(f: Pick<QualityFinding, "fix">): DecisionPatch {
+  return { fix: withoutDecision(f.fix), decision: null, status: "new" };
+}
+
+/**
+ * Та же запись в виде «до миграции #477» — для базы, где ещё нет колонки decision и статуса accepted (код выложен, а
+ * workflow migrate ещё не дошёл): решение — в fix.decision, «принято» — status new.
+ */
+export function legacyDecisionShape<T extends { fix?: FindingFix; status?: FindingStatus; decision?: FindingDecision | null }>(patch: T): Omit<T, "decision"> {
+  const { decision, ...rest } = patch;
+  const out = rest as Omit<T, "decision"> & { fix?: FindingFix; status?: FindingStatus };
+  if (decision !== undefined && out.fix) out.fix = decision ? { ...withoutDecision(out.fix), decision } : withoutDecision(out.fix);
+  if (out.status === "accepted") out.status = "new";
+  return out;
+}
+
+/** Находки, ждущие решения Данила: новые, без решения («спросить второго» — ждут второго носителя, не Данила). */
+export const needsDecision = (f: Pick<QualityFinding, "status" | "fix" | "proposal_id"> & { decision?: unknown; component?: FindingComponent }) =>
+  f.status === "new" && !f.proposal_id && f.component !== BANK_COMPONENT && !decisionOf(f);
 
 /** Доказательство «было → правка носителя». edit — абзац; term — фокус-слово; note — только слова модели разбора. */
 export interface FindingEvidence {
@@ -142,6 +192,8 @@ export interface QualityFinding {
   summary: string;
   evidence: FindingEvidence[];
   fix: FindingFix;
+  /** #477: решение человека (колонка). undefined / null — решения нет или оно ещё в fix.decision (до миграции). */
+  decision?: FindingDecision | null;
   fingerprint: string;
   count: number;
   status: FindingStatus;
@@ -509,7 +561,7 @@ export function groupByComponent(findings: readonly QualityFinding[]): Component
     const fs = findings
       .filter((f) => f.component === component)
       .sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || b.count - a.count || b.updated_at.localeCompare(a.updated_at));
-    const open = fs.filter((f) => f.status === "new");
+    const open = fs.filter(isOpen);
     const worst = open.reduce<FindingSeverity | null>((m, f) => (!m || severityRank(f.severity) > severityRank(m) ? f.severity : m), null);
     return { component, findings: fs, hits: fs.reduce((s, f) => s + f.count, 0), open: open.length, worst };
   });
@@ -528,6 +580,7 @@ export function autoProposeGroups(findings: readonly QualityFinding[], min = AUT
   return [...m.values()].filter((g) => g.count >= min);
 }
 
-export function isFindingComponent(v: unknown): v is FindingComponent {
+/** Компонент перевода (банк сюда не входит: его нет ни в ответе модели разбора, ни в quality-propose). */
+export function isFindingComponent(v: unknown): v is TranslationComponent {
   return typeof v === "string" && (FINDING_COMPONENTS as readonly string[]).includes(v);
 }

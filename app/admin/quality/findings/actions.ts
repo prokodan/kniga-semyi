@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { flag } from "@/lib/flags";
-import { isFindingComponent } from "@/lib/quality/findings";
+import { decisionOf, isFindingComponent, undecide } from "@/lib/quality/findings";
 import { isQualityPair, type QualityPair } from "@/lib/quality/types";
 import { isAdmin } from "../../ai/_lib/session";
 import { canDispatch, digestNow, digestRepo, dispatchPropose } from "./_lib/store";
@@ -72,6 +72,16 @@ export async function setFindingAction(fd: FormData): Promise<void> {
   const id = str(fd, "id");
   const status = str(fd, "status") === "new" ? "new" : "dismissed";
   if (!/^[0-9a-f-]{36}$/i.test(id)) back(pair, "Нет такой находки.", "err");
-  await digestRepo().repo.setFindingStatus([id], status);
+  const { repo } = digestRepo();
+  if (status === "dismissed") await repo.setFindingStatus([id], status);
+  else {
+    // «Вернуть»: отклонённая («Отклонить» на экране «Сейчас») возвращается без решения — раньше оставалась new с
+    // решением rejected и не попадала ни в «Решить», ни в предложения; принятая до скрытия — снова «принята» (#477).
+    const [f] = await repo.findings({ ids: [id] });
+    if (!f) back(pair, "Нет такой находки.", "err");
+    const verdict = decisionOf(f)?.verdict;
+    if (verdict === "rejected") await repo.updateFinding(id, undecide(f));
+    else await repo.updateFinding(id, { status: verdict === "accepted" ? "accepted" : "new" });
+  }
   back(pair, status === "dismissed" ? "Находка скрыта — в предложения не попадёт." : "Находка возвращена в новые.");
 }

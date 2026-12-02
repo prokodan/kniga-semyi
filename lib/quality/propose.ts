@@ -7,7 +7,7 @@
 // проверяет и этот модуль, и scripts/quality-propose.ts по `git status` перед коммитом.
 // Чистые функции — без git, сети и базы (тест lib/quality/propose.test.ts).
 import { goldenKey, mergeGolden, parseGolden, renderGolden, type GoldenEntry } from "@/eval/reviews/format";
-import { COMPONENT_RU, SEVERITY_RU, decisionOf, isFindingComponent, type FindingComponent, type FindingFix, type QualityFinding } from "./findings";
+import { BANK_COMPONENT, COMPONENT_RU, SEVERITY_RU, isAccepted, isFindingComponent, isOpen, type FindingComponent, type FindingFix, type QualityFinding } from "./findings";
 
 // ---------------- разрешённые файлы ----------------
 
@@ -71,7 +71,8 @@ export function selectForProposal(
 ): { findings: QualityFinding[]; notes: string[] } {
   const notes: string[] = [];
   const prefixes = (opts.ids ?? []).map((x) => x.trim().toLowerCase()).filter((x) => ID_PREFIX_RE.test(x));
-  let fs = all.filter((f) => f.status === "new" && !f.proposal_id);
+  // открытые (new / accepted, #477), не в другом предложении; находки про банк правкой перевода не лечатся
+  let fs = all.filter((f) => isOpen(f) && !f.proposal_id && f.component !== BANK_COMPONENT);
   if (prefixes.length) {
     fs = fs.filter((f) => prefixes.some((p) => f.id.toLowerCase().startsWith(p)));
     const missed = prefixes.filter((p) => !all.some((f) => f.id.toLowerCase().startsWith(p)));
@@ -83,7 +84,7 @@ export function selectForProposal(
     if (human.length) notes.push(`глоссарий и реалии — только решением человека: пропущено ${human.length}`);
     return { findings: fs.filter((f) => f.component !== "glossary"), notes };
   }
-  const accepted = fs.filter((f) => decisionOf(f)?.verdict === "accepted");
+  const accepted = fs.filter(isAccepted);
   const waiting = fs.length - accepted.length;
   if (waiting) notes.push(`без решения «Принять» (ждут в «Что сделать сейчас»): ${waiting}`);
   return { findings: accepted, notes };

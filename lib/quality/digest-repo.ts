@@ -3,7 +3,9 @@
 // quality_digest_items / quality_proposals. Без server-only: тот же код у scripts/quality-propose.ts.
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { EMPTY_FIX, type FindingDraft, type FindingStatus, type QualityDigest, type QualityFinding, type QualityProposal, type RawUnit } from "./findings";
+import { EMPTY_FIX, legacyDecisionShape, type FindingComponent, type FindingDraft, type FindingStatus, type QualityDigest, type QualityFinding, type QualityProposal, type RawUnit } from "./findings";
+
+export type FindingsQuery = { pair?: string; statuses?: FindingStatus[]; ids?: string[]; component?: FindingComponent; fingerprints?: string[] };
 
 export type NewProposal = Pick<QualityProposal, "pair" | "findings" | "components" | "summary" | "trigger"> & Partial<Pick<QualityProposal, "run_id" | "status">>;
 export type ProposalPatch = Partial<Pick<QualityProposal, "branch" | "pr_number" | "pr_url" | "files" | "issues" | "summary" | "status" | "error">>;
@@ -14,7 +16,7 @@ export interface DigestRepo {
   /** item_id → отметка отзыва, которую разбор уже видел */
   seen(itemIds: string[]): Promise<Map<string, string>>;
   markSeen(rows: { item_id: string; feedback_at: string; digest_id: string; findings: number }[]): Promise<void>;
-  findings(opts?: { pair?: string; statuses?: FindingStatus[]; ids?: string[] }): Promise<QualityFinding[]>;
+  findings(opts?: FindingsQuery): Promise<QualityFinding[]>;
   insertFindings(drafts: FindingDraft[]): Promise<QualityFinding[]>;
   updateFinding(id: string, patch: Partial<Omit<QualityFinding, "id" | "created_at" | "updated_at">>): Promise<void>;
   setFindingStatus(ids: string[], status: FindingStatus, proposalId?: string | null): Promise<void>;
@@ -29,8 +31,19 @@ export interface DigestRepo {
   proposals(opts?: { pair?: string; limit?: number }): Promise<QualityProposal[]>;
 }
 
-const F_COLS =
+const F_COLS_LEGACY =
   "id, feedback_id, feedback_ids, item_ids, link_ids, pair, component, severity, summary, evidence, fix, fingerprint, count, status, proposal_id, digest_id, created_at, updated_at";
+/** #477: + колонка decision (миграция 20261202180000) */
+const F_COLS = `${F_COLS_LEGACY}, decision`;
+
+// #477: код выкладывается раньше, чем workflow migrate применит миграцию (и превью других веток смотрят в ту же базу
+// staging). Пока колонки decision / статуса accepted / компонента bank в базе нет — читаем и пишем по-старому
+// (решение в fix.decision, «принято» = new), а не роняем /admin/quality. Проверяем каждый раз: после миграции
+// запасной путь просто перестаёт срабатывать.
+type DbError = { code?: string; message?: string } | null;
+const noDecisionColumn = (e: DbError) => Boolean(e && (e.code === "42703" || e.code === "PGRST204") && /decision/.test(e.message ?? ""));
+/** База до миграции #477: нет колонки decision или проверки схемы не знают accepted / bank */
+export const beforeQualityB = (e: DbError) => noDecisionColumn(e) || Boolean(e && e.code === "23514" && /quality_findings_(status|component)_check/.test(e.message ?? ""));
 const D_COLS = "id, trigger, status, items_seen, items_analyzed, findings_new, findings_merged, calls, cost_usd, proposed, error, started_at, finished_at";
 const P_COLS =
   "id, pair, findings, components, branch, pr_number, pr_url, files, issues, summary, eval_before, eval_after, status, reject_reason, trigger, run_id, error, created_at, updated_at";
@@ -103,26 +116,37 @@ export class SupabaseDigestRepo implements DigestRepo {
     if (error) throw new Error(`quality_digest_items: ${error.message}`);
   }
 
-  async findings(opts: { pair?: string; statuses?: FindingStatus[]; ids?: string[] } = {}): Promise<QualityFinding[]> {
-    let q = this.db.from("quality_findings").select(F_COLS).order("updated_at", { ascending: false });
-    if (opts.pair) q = q.eq("pair", opts.pair);
-    if (opts.statuses?.length) q = q.in("status", opts.statuses);
-    if (opts.ids?.length) q = q.in("id", opts.ids);
-    const { data, error } = await q.limit(500);
+  async findings(opts: FindingsQuery = {}): Promise<QualityFinding[]> {
+    const run = (cols: string) => {
+      let q = this.db.from("quality_findings").select(cols).order("updated_at", { ascending: false });
+      if (opts.pair) q = q.eq("pair", opts.pair);
+      if (opts.statuses?.length) q = q.in("status", opts.statuses);
+      if (opts.ids?.length) q = q.in("id", opts.ids);
+      if (opts.component) q = q.eq("component", opts.component);
+      if (opts.fingerprints?.length) q = q.in("fingerprint", opts.fingerprints);
+      return q.limit(500);
+    };
+    let { data, error } = await run(F_COLS);
+    if (noDecisionColumn(error)) ({ data, error } = await run(F_COLS_LEGACY));
     if (error) throw new Error(`quality_findings: ${error.message}`);
-    return ((data ?? []) as QualityFinding[]).map(normF);
+    return ((data ?? []) as unknown as QualityFinding[]).map(normF);
   }
 
   async insertFindings(drafts: FindingDraft[]): Promise<QualityFinding[]> {
     if (!drafts.length) return [];
-    const { data, error } = await this.db.from("quality_findings").insert(drafts).select(F_COLS);
-    if (error) throw new Error(`quality_findings: ${error.message}`);
-    return ((data ?? []) as QualityFinding[]).map(normF);
+    let { data, error } = await this.db.from("quality_findings").insert(drafts).select(F_COLS);
+    // до миграции #477: без колонки decision вставка откатывается целиком (select в том же запросе) — повторяем по-старому
+    if (noDecisionColumn(error)) ({ data, error } = await this.db.from("quality_findings").insert(drafts).select(F_COLS_LEGACY));
+    if (error) throw Object.assign(new Error(`quality_findings: ${error.message}`), { code: error.code });
+    return ((data ?? []) as unknown as QualityFinding[]).map(normF);
   }
 
   async updateFinding(id: string, patch: Partial<Omit<QualityFinding, "id" | "created_at" | "updated_at">>): Promise<void> {
-    const { error } = await this.db.from("quality_findings").update(patch).eq("id", id);
-    if (error) throw new Error(`quality_findings: ${error.message}`);
+    let { error } = await this.db.from("quality_findings").update(patch).eq("id", id);
+    if (beforeQualityB(error) && ("decision" in patch || patch.status === "accepted")) {
+      ({ error } = await this.db.from("quality_findings").update(legacyDecisionShape(patch)).eq("id", id));
+    }
+    if (error) throw Object.assign(new Error(`quality_findings: ${error.message}`), { code: error.code });
   }
 
   async setFindingStatus(ids: string[], status: FindingStatus, proposalId?: string | null): Promise<void> {
@@ -204,9 +228,16 @@ export class MemoryDigestRepo implements DigestRepo {
   async markSeen(rows: { item_id: string; feedback_at: string }[]) {
     for (const r of rows) this.seenRows.set(r.item_id, r.feedback_at);
   }
-  async findings(opts: { pair?: string; statuses?: FindingStatus[]; ids?: string[] } = {}) {
+  async findings(opts: FindingsQuery = {}) {
     return this.findingRows
-      .filter((f) => (!opts.pair || f.pair === opts.pair) && (!opts.statuses?.length || opts.statuses.includes(f.status)) && (!opts.ids?.length || opts.ids.includes(f.id)))
+      .filter(
+        (f) =>
+          (!opts.pair || f.pair === opts.pair) &&
+          (!opts.statuses?.length || opts.statuses.includes(f.status)) &&
+          (!opts.ids?.length || opts.ids.includes(f.id)) &&
+          (!opts.component || f.component === opts.component) &&
+          (!opts.fingerprints?.length || opts.fingerprints.includes(f.fingerprint)),
+      )
       .map((f) => structuredClone(f));
   }
   async insertFindings(drafts: FindingDraft[]) {
