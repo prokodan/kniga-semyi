@@ -417,10 +417,26 @@ export const inputSchemas = {
             .max(8),
         })
         .optional(),
+      /**
+       * #541 («Сказка 2.0», только eval): сюжет сказки — «сказка с одной целью героя» или «биография в масках»
+       * (пересказ жизни по порядку). Оценщик видит сказку (план, страницы с номером главы-опоры `source`) и главы, по
+       * которым она написана, — заодно сверяет опору страниц. Промпт eval/judge.tale.md; модель — не та, что писала.
+       */
+      tale: z
+        .object({
+          id: z.string(),
+          title: z.string(),
+          moral: z.string().default(""),
+          plan: z.object({ goal: z.string(), trial: z.string().default(""), steps: z.array(z.string()).max(6).default([]) }).optional(),
+          pages: z.array(z.object({ n: z.number().int().min(1), text: z.string().min(1), source: z.number().int().nullable() })).min(1).max(14),
+          /** Главы входа сказки по порядку (номер = `source` страницы); текст — начало главы */
+          stories: z.array(z.object({ n: z.number().int().min(1), title: z.string(), text: z.string() })).min(1).max(14),
+        })
+        .optional(),
     })
     .refine(
-      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined,
-      "judge: нужны chapters (голос), golden (#256) или coherence (#425)",
+      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined,
+      "judge: нужны chapters (голос), golden (#256), coherence (#425) или tale (#541)",
     ),
   back_translate: z.object({
     /**
@@ -660,6 +676,22 @@ export const outputSchemas = {
           comment: z.string().default(""),
         }),
       )
+      .optional(),
+    /**
+     * #541: сюжет «Сказки 2.0». plot: 5 — сказка с одной целью героя, испытанием и развязкой; 3 — цель есть, но страницы
+     * идут по этапам жизни; 1 — биография в масках (родился — учился — работал — женился). goal — цель героя словами
+     * оценщика («» — цели нет). biography_pages — страницы, которые пересказывают этап жизни, а не двигают сюжет;
+     * false_sources — страницы, чья глава-опора `source` названа неверно (мотива в этой главе нет).
+     */
+    tale: z
+      .object({
+        id: z.string(),
+        plot: z.coerce.number().int().min(1).max(5),
+        goal: z.preprocess((v) => v ?? "", z.string()).default(""),
+        biography_pages: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
+        false_sources: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
+        comment: z.preprocess((v) => v ?? "", z.string()).default(""),
+      })
       .optional(),
   }),
   back_translate: z.object({

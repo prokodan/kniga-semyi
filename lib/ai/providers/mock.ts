@@ -118,7 +118,9 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const golden = (i.golden?.items ?? []).map((g) => ({ id: g.id, x: 3, y: 3, lost_x: [], lost_y: [], comment: "mock: оценка не показательна" }));
       // #425: связность — тоже нейтральная 3 по всем осям
       const coherence = (i.coherence?.chapters ?? []).map((c) => ({ id: c.id, seams: 3, flow: 3, order: 3, consistency: 3, repeats: 3, comment: "mock: оценка не показательна" }));
-      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}) };
+      // #541: сюжет сказки — нейтральная 3 («не показательна»), страниц-биографий и ложных опор заглушка не называет
+      const tale = i.tale ? { id: i.tale.id, plot: 3, goal: i.tale.plan?.goal ?? "", biography_pages: [], false_sources: [], comment: "mock: оценка не показательна" } : undefined;
+      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}), ...(tale ? { tale } : {}) };
     }
     case "back_translate": {
       // Заглушка «переводит обратно» оригиналом; флажок только если корейского текста нет вовсе.
