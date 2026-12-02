@@ -4,6 +4,8 @@
 // Волна 3a: «Уровень книги» (противоречия между главами, слова семьи без значения, связки) и проверка главы человеком —
 // «Показывать рассказами» / «Всё равно показать главой» (только при отказе по связности или голосу). Чтобы решать не
 // вслепую, текст главы раскрывается под «Прочитать главу» — только у глав, по которым возможно решение.
+// ОТК #599 (docs/v2/QUALITY_OTK.md): «Паспорт книги» семьи — те же функции, что считают паспорт прогона eval
+// (lib/otk/passport.ts), по строкам book_chapters; у главы — ответ попарного судьи (подфлаг judge_pairwise).
 // #464 / #497: «Собрать главы семьи сейчас» — внутренний инструмент: все разделы семьи тем же путём, что таймер, без
 // ожидания 10 минут и без окна 48 ч (тестовые семьи staging записаны раньше — таймер их уже не видит).
 import type { Metadata } from "next";
@@ -16,9 +18,13 @@ import { getBookLevel, type BookLevelView } from "@/lib/book/build";
 import { conflictText } from "@/lib/book/level/conflicts";
 import { needsTranslationReview, readBack, type BackFlag } from "@/lib/book/assemble/back";
 import { activeReview, canShowAnyway, canShowAsStories, canShowTranslation, isMainRow, translationHeld } from "@/lib/book/level/review";
+import { bookLangs } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
-import type { BookChapter } from "@/lib/types";
+import { resultFromRows } from "@/lib/otk/from-rows";
+import { criterionRows, passport, pct as sharePct, STATUS_ICON } from "@/lib/otk/passport";
+import { PAIRWISE_AXES, PAIRWISE_AXIS_RU } from "@/lib/otk/result";
+import type { BookChapter, BookLang } from "@/lib/types";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familyOptions, type FamilyOption } from "./_lib/assemble-now";
 import { assembleNowAction, reviewChapterAction } from "./actions";
@@ -51,13 +57,18 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
   let error: string | null = null;
   const names = new Map<string, string>();
   const tellers = new Map<string, string>();
+  const famLangs = new Map<string, BookLang[]>();
   if (db) {
     const res = await db.from("book_chapters").select("*").order("updated_at", { ascending: false }).limit(200);
     if (res.error) error = res.error.message;
     rows = (res.data ?? []) as BookChapter[];
     const fam = [...new Set(rows.map((r) => r.family_id))];
     const tel = [...new Set(rows.map((r) => r.storyteller_id))];
-    if (fam.length) for (const f of ((await db.from("families").select("id, name").in("id", fam)).data ?? []) as { id: string; name: string }[]) names.set(f.id, f.name);
+    if (fam.length)
+      for (const f of ((await db.from("families").select("id, name, book_langs").in("id", fam)).data ?? []) as { id: string; name: string; book_langs?: BookLang[] }[]) {
+        names.set(f.id, f.name);
+        famLangs.set(f.id, bookLangs(f));
+      }
     if (tel.length) for (const t of ((await db.from("storytellers").select("id, name").in("id", tel)).data ?? []) as { id: string; name: string }[]) tellers.set(t.id, t.name);
     options = await familyOptions(db).catch(() => []);
   }
@@ -71,6 +82,14 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
     const level = await getBookLevel(id);
     if (level) levels.push({ id, level });
   }
+  // ОТК: паспорт книги каждого рассказчика этих семей — по тем же строкам и тем же функциям, что отчёт eval
+  const passports = levels.flatMap(({ id, level }) =>
+    [...new Set(ru.filter((r) => r.family_id === id).map((r) => r.storyteller_id))].map((storytellerId) => {
+      const result = resultFromRows({ storytellerId, name: tellers.get(storytellerId) ?? "рассказчик", langs: famLangs.get(id) ?? ["ru"], rows: rows.filter((r) => r.family_id === id), level });
+      const p = passport([result]);
+      return { id, storytellerId, result, p, rows: criterionRows(p) };
+    }),
+  );
   const gaps = ru.filter((r) => r.gaps?.length);
   const blockRu = (b: string) => BLOCKS.find((x) => x.id === b)?.ru ?? b;
 
@@ -81,7 +100,8 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         Глава = раздел карты жизни одним связным текстом (флаг <code className="font-mono">book_assembler</code>:{" "}
         {flag("book_assembler") ? "включён в этом окружении" : "здесь выключен — только семьям из «Семьи»"}). Собирается через ~10 минут после
         готовой истории. Порог «Голоса» — {pct(VOICE_MIN)}, «Связности» — {COHERENCE_MIN}. Готовую главу семья с флагом видит на своей
-        странице и в PDF (#464); отклонённую — историями, как раньше.
+        странице и в PDF (#464); отклонённую — историями, как раньше. С подфлагом <code className="font-mono">judge_pairwise</code> показ решает
+        сравнение «глава против рассказов» (ОТК), а «Связность» — только подсказка, где чинить.
       </p>
       <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
         ← Пульт
@@ -148,6 +168,71 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
       </Section>
 
       <Section
+        id="passport"
+        title="Паспорт книги"
+        hint="ОТК: что семья видит в книге и почему — по той же спецификации, что прогон eval (lib/otk/spec.ts). «Глава против рассказов» — ответ отдельной модели-судьи в двух порядках; считается у семей с подфлагом judge_pairwise."
+      >
+        {passports.length === 0 ? <p className="text-sm text-muted">Семей с флагом и главами нет.</p> : null}
+        {passports.map(({ id, storytellerId, result, p, rows: crit }) => (
+          <Card key={`passport-${id}-${storytellerId}`}>
+            <p className="font-medium">
+              {names.get(id) ?? id.slice(0, 8)} · {result.name}
+            </p>
+            <p className="text-sm">
+              Показано главой:{" "}
+              {p.byLang.map((l) => (
+                <span key={l.lang} className="mr-3">
+                  <b>{l.lang}</b> {l.chapter} из {l.total} ({sharePct(l.share)})
+                </span>
+              ))}
+              {p.shown.unrated ? <span className="text-muted">· ждут оценщика — {p.shown.unrated}</span> : null}
+              {p.thin ? <span className="text-muted"> · не собирались (мало слов) — {p.thin}</span> : null}
+            </p>
+            <p className="text-sm">
+              Глава против рассказов:{" "}
+              {p.preference ? (
+                <>
+                  глава — <b>{p.preference.wins}</b>, равно — <b>{p.preference.ties}</b>, рассказы — <b>{p.preference.losses}</b> из {p.preference.n}
+                </>
+              ) : (
+                <span className="text-muted">судья не сравнивал (подфлаг judge_pairwise выключен или главы собраны до него)</span>
+              )}
+              {p.preference ? (
+                <span className="text-muted">
+                  {" "}
+                  · по осям (глава / равно / рассказы): {PAIRWISE_AXES.map((k) => `${PAIRWISE_AXIS_RU[k]} ${p.axes[k]?.chapter ?? 0}/${p.axes[k]?.tie ?? 0}/${p.axes[k]?.stories ?? 0}`).join(", ")}
+                </span>
+              ) : null}
+            </p>
+            <ul className="text-sm">
+              {crit
+                .filter((r) => r.criterion.level !== "translation" && r.status !== "nodata" && r.criterion.id !== "chapter.pairwise" && r.criterion.id !== "chapter.shown")
+                .map((r) => (
+                  <li key={r.criterion.id}>
+                    {STATUS_ICON[r.status]} {r.criterion.title}: {r.metric.text}
+                    {r.criterion.eval.gate && r.target !== "—" ? <span className="text-muted"> (нужно {r.target})</span> : null}
+                  </li>
+                ))}
+            </ul>
+            {result.chapters.some((c) => c.shown === "stories") ? (
+              <details className="text-sm">
+                <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Разделы рассказами: почему</summary>
+                <ul className="list-disc pl-5">
+                  {result.chapters
+                    .filter((c) => c.shown === "stories")
+                    .map((c) => (
+                      <li key={c.block}>
+                        «{c.title}» — {c.thin ? "не собиралась: рассказчик отвечает очень коротко" : c.reasons.join("; ") || "отклонена проверками"}
+                      </li>
+                    ))}
+                </ul>
+              </details>
+            ) : null}
+          </Card>
+        ))}
+      </Section>
+
+      <Section
         id="level"
         title="Уровень книги"
         hint="Что видно только на всей книге: противоречия между главами (семья видит их на странице книги как «Проверьте: …» и правит истории сама — мы не правим), слова семьи без значения в глоссарии (во вставку «Слова нашей семьи» не попали) и связки между главами."
@@ -199,7 +284,8 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
       >
         {rows.length === 0 ? <p className="text-sm text-muted">Глав пока нет.</p> : null}
         {rows.map((r) => {
-          const s = r.scores as { voice?: { share?: number }; lengthRatio?: number; coherence?: { avg?: number; comment?: string }; names?: { flagged?: number }; models?: Record<string, string> };
+          const s = r.scores as { voice?: { share?: number }; lengthRatio?: number; coherence?: { avg?: number; comment?: string }; names?: { flagged?: number }; models?: Record<string, string>; pairwise?: { verdict?: string } };
+          const otk = (r.checks ?? []).find((c) => c.check === "pairwise" && c.severity === "info");
           const fails = (r.checks ?? []).filter((c) => c.severity === "fail");
           const fixed = (r.checks ?? []).filter((c) => c.severity === "fixed");
           const main = isMainRow(r);
@@ -227,6 +313,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
               </p>
               {r.title ? <p className="text-sm">Подзаголовок: «{r.title}»</p> : null}
               {s.coherence?.comment ? <p className="text-sm">Оценщик: {s.coherence.comment}</p> : null}
+              {otk ? <p className="text-sm">{otk.detail}</p> : null}
               {fails.length ? (
                 <ul className="list-disc pl-5 text-sm text-seal">
                   {fails.map((c, i) => (
@@ -300,7 +387,9 @@ function Review({ row }: { row: BookChapter }) {
             </button>
           </form>
           {action === "chapter" ? (
-            <p className="text-sm text-muted">Глава отклонена только по связности или голосу — факты, годы и слова рассказчика на месте. Прочитайте её перед решением.</p>
+            <p className="text-sm text-muted">
+              Глава отклонена только по связности, голосу или сравнению с рассказами (ОТК) — факты, годы и слова рассказчика на месте. Прочитайте её перед решением.
+            </p>
           ) : null}
         </>
       ) : null}

@@ -29,6 +29,8 @@ import { narratorGender } from "@/lib/book/narrator";
 import { bookLangs, loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { flag } from "@/lib/flags";
+import { judgePairwise, pairwiseLine, pairwiseShowsChapter } from "@/lib/otk/pairwise";
+import type { PairwiseResult } from "@/lib/otk/result";
 import { requiredSpellingsKk, namesForTranslateKk } from "@/lib/pipeline/kk";
 import { namesForTranslate } from "@/lib/pipeline/entities";
 import { requiredSpellings } from "@/lib/pipeline/names";
@@ -114,6 +116,8 @@ interface Loaded {
   /** Последнее изменение готовых историй раздела */
   newest: string;
   flagOn: boolean;
+  /** ОТК (подфлаг judge_pairwise, #599): показ главы решает попарное сравнение «глава против рассказов» */
+  pairwiseOn: boolean;
 }
 
 export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Promise<Loaded | null> {
@@ -170,6 +174,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
     active: all.some((s) => ACTIVE.includes(s.status)),
     newest: ready.map((s) => s.updated_at).sort().at(-1) ?? "",
     flagOn: flag("book_assembler", { familyId: fam.id, labs: fam.labs ?? [] }),
+    pairwiseOn: flag("judge_pairwise", { familyId: fam.id, labs: fam.labs ?? [] }),
   };
 }
 
@@ -289,11 +294,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // повторит (с растущей паузой, чтобы сломанный оценщик не тратил бюджет каждые 5 минут)
       const unrated = (ru.scores as { judge_unrated?: JudgeUnrated }).judge_unrated;
       if (unrated && Date.now() - Date.parse(unrated.at) < unratedPause(unrated.tries)) return { unit: "—", status: UNRATED_STATUS, more: false, note: "ждёт повтора оценки" };
-      let c: Awaited<ReturnType<typeof judgeChapter>>;
-      try {
-        c = await judgeChapter(rec.ai, src, readerText(composedFromRow(ru)), { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) });
-      } catch (e) {
-        if (!(e instanceof JudgeUnratedError)) throw e;
+      const judgeOpts = { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) };
+      const keepUnrated = async (e: JudgeUnratedError): Promise<UnitResult> => {
         const next: JudgeUnrated = { at: new Date().toISOString(), tries: (unrated?.tries ?? 0) + 1, reason: e.message.slice(0, 300) };
         await upsert(db, key, base, {
           source_hash: hash,
@@ -302,6 +304,37 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           scores: { ...ru.scores, judge_unrated: next },
         });
         return { unit: "judge", status: UNRATED_STATUS, more: false, note: e.message.slice(0, 200) };
+      };
+      // ОТК (подфлаг judge_pairwise, docs/v2/QUALITY_OTK.md §3): показ решает попарное сравнение «глава против рассказов
+      // по отдельности» — тот же маршрут judge, те же страховки (судья ≠ сборщик, «неверный формат» — не отказ). Проверки
+      // кодом к этому шагу уже чистые: судья предпочёл главу или «равно» — глава; предпочёл рассказы — рассказами и
+      // пометка человеку (в /admin/chapters такую главу можно «Всё равно показать главой»).
+      if (loaded.pairwiseOn) {
+        let p: PairwiseResult;
+        try {
+          p = await judgePairwise(rec.ai, src, readerText(composedFromRow(ru)), judgeOpts);
+        } catch (e) {
+          if (!(e instanceof JudgeUnratedError)) throw e;
+          return keepUnrated(e);
+        }
+        const shows = pairwiseShowsChapter(p);
+        await upsert(db, key, "ru", {
+          source_hash: hash,
+          status: shows ? "ready" : "rejected",
+          checks: [
+            ...ru.checks.filter((x) => x.check !== "coherence" && x.check !== "pairwise"),
+            { check: "pairwise", severity: shows ? "info" : "fail", detail: `ОТК, глава против рассказов: ${pairwiseLine(p)}`.slice(0, 500) },
+          ],
+          scores: { ...withoutUnrated(ru.scores), pairwise: p, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
+        });
+        return { unit: "judge", status: shows ? "ready" : "rejected", more: shows, note: `ОТК: ${p.verdict}` };
+      }
+      let c: Awaited<ReturnType<typeof judgeChapter>>;
+      try {
+        c = await judgeChapter(rec.ai, src, readerText(composedFromRow(ru)), judgeOpts);
+      } catch (e) {
+        if (!(e instanceof JudgeUnratedError)) throw e;
+        return keepUnrated(e);
       }
       const ok = coherencePasses(c);
       const same = Boolean(assembleModel && rec.models.judge && assembleModel.replace(" (кэш)", "") === rec.models.judge.replace(" (кэш)", ""));

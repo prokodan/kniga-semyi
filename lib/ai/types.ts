@@ -433,10 +433,46 @@ export const inputSchemas = {
           stories: z.array(z.object({ n: z.number().int().min(1), title: z.string(), text: z.string() })).min(1).max(14),
         })
         .optional(),
+      /**
+       * ОТК (docs/v2/QUALITY_OTK.md §3, подфлаг judge_pairwise): попарное сравнение «глава против рассказов по
+       * отдельности». a / b — два варианта одного раздела (какой из них глава, судья не знает — lib/otk/pairwise.ts
+       * зовёт дважды, в порядках A/B и B/A); stories — что рассказчик сказал. Промпт prompts/judge-pairwise.md.
+       */
+      pairwise: z
+        .object({
+          id: z.string(),
+          title: z.string(),
+          a: z.string().min(1),
+          b: z.string().min(1),
+          stories: z
+            .array(
+              z.object({
+                id: z.string(),
+                question: z.string(),
+                answer: z.string(),
+                followups: z.array(z.object({ question: z.string(), answer: z.string() })).max(8).default([]),
+              }),
+            )
+            .min(1)
+            .max(20),
+        })
+        .optional(),
+      /**
+       * ОТК: оценщик всей книги — «читается ли как одна книга» (главы по порядку, перед главой — её связка).
+       * Промпт prompts/judge-book.md. Только eval (и «Паспорт книги» в v2.5).
+       */
+      book: z
+        .object({
+          chapters: z
+            .array(z.object({ id: z.string(), title: z.string(), link: z.string().default(""), text: z.string().min(1), assembled: z.boolean().default(true) }))
+            .min(1)
+            .max(8),
+        })
+        .optional(),
     })
     .refine(
-      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined,
-      "judge: нужны chapters (голос), golden (#256), coherence (#425) или tale (#541)",
+      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined || i.pairwise !== undefined || i.book !== undefined,
+      "judge: нужны chapters (голос), golden (#256), coherence (#425), tale (#541), pairwise или book (ОТК)",
     ),
   back_translate: z.object({
     /**
@@ -546,6 +582,16 @@ export function neutralTranslation(v: unknown): unknown {
 }
 
 /** Схемы выходов: ответ модели проходит проверку, иначе это ошибка провайдера → следующий. */
+/** ОТК: ответ попарного судьи — A, B или tie; «равно», «=», «ничья», «одинаково» → tie; регистр и пробелы не важны. */
+const pairwiseChoice = z.preprocess((v) => {
+  if (typeof v !== "string") return v;
+  const x = v.trim().toLowerCase().replace(/[«»"'.]/g, "");
+  if (x === "a" || x === "а") return "A"; // латинская и кириллическая
+  if (x === "b" || x === "б" || x === "в") return "B";
+  if (["tie", "равно", "=", "ничья", "одинаково", "equal", "same"].includes(x)) return "tie";
+  return v;
+}, z.enum(["A", "B", "tie"]));
+
 export const outputSchemas = {
   transcribe: z.object({ text: z.string(), language: z.string().default("ru") }),
   edit: z.object({
@@ -691,6 +737,29 @@ export const outputSchemas = {
         biography_pages: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
         false_sources: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
         comment: z.preprocess((v) => v ?? "", z.string()).default(""),
+      })
+      .optional(),
+    /**
+     * ОТК: попарное сравнение — какой вариант лучше (A / B / tie) в целом и по осям: связность, порядок, голос, повторы.
+     * «равно», «=», «ничья» принимаются как tie.
+     */
+    pairwise: z
+      .object({
+        winner: pairwiseChoice,
+        axes: z
+          .object({ coherence: pairwiseChoice.default("tie"), order: pairwiseChoice.default("tie"), voice: pairwiseChoice.default("tie"), repeats: pairwiseChoice.default("tie") })
+          .default({ coherence: "tie", order: "tie", voice: "tie", repeats: "tie" }),
+        reason: z.string().default(""),
+      })
+      .optional(),
+    /** ОТК: книга целиком по осям 1–5 — сквозной ход, переходы между главами, повторы между главами, единый голос */
+    book: z
+      .object({
+        thread: z.coerce.number().int().min(1).max(5),
+        transitions: z.coerce.number().int().min(1).max(5),
+        repeats: z.coerce.number().int().min(1).max(5),
+        voice: z.coerce.number().int().min(1).max(5),
+        comment: z.string().default(""),
       })
       .optional(),
   }),

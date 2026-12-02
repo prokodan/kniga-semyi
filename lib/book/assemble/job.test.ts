@@ -4,6 +4,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// Окружение тестов включает все флаги; здесь — только сборщик, чтобы подфлаг ОТК judge_pairwise решали labs семьи
+vi.stubEnv("FLAGS_ON", "book_assembler");
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AiRouter } from "@/lib/ai/router";
@@ -11,7 +13,7 @@ import { AiUnavailableError } from "@/lib/ai/types";
 import { readyChapters } from "@/lib/book/chapters";
 import { behestView, readBehest } from "@/lib/book/level/behest";
 import { NO_LINK, linkHash } from "@/lib/book/level/link";
-import { canShowAsStories, isMainRow } from "@/lib/book/level/review";
+import { canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/review";
 import type { BookChapter } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { BLOCKS } from "@/content/questions/blocks";
@@ -94,10 +96,23 @@ const CHILD_PLAIN = "В школу я пошла рано. Школа была �
 
 type BackReply = { meaning: number; flags: { ko: string; back_ru: string; ru: string; issue: string; severity: "major" | "minor" }[] } | "down";
 
-function setup(o: { langs?: string[]; link?: string[]; plain?: boolean; judge?: ("ok" | "empty" | "format")[]; stories?: Row[]; back?: BackReply[]; confirm?: ("agree" | "dispute")[] } = {}) {
+function setup(
+  o: {
+    langs?: string[];
+    link?: string[];
+    plain?: boolean;
+    judge?: ("ok" | "empty" | "format")[];
+    stories?: Row[];
+    back?: BackReply[];
+    confirm?: ("agree" | "dispute")[];
+    labs?: string[];
+    pairwise?: ("A" | "B" | "tie" | "format")[];
+  } = {},
+) {
   const judgeScript = [...(o.judge ?? [])];
+  const pairScript = [...(o.pairwise ?? [])];
   const { db, tables } = fakeDb({
-    families: [{ id: FAM, labs: ["book_assembler"], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
+    families: [{ id: FAM, labs: o.labs ?? ["book_assembler"], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
     storytellers: [{ id: ST, family_id: FAM, name: "Сәуле", gender: "f" }],
     stories: o.stories ?? [story("s1", "roots", "roots-01", o.plain ? ROOTS_PLAIN : ROOTS), story("s2", "childhood", "childhood-01", o.plain ? CHILD_PLAIN : CHILD)],
     family_entities: [],
@@ -125,6 +140,12 @@ function setup(o: { langs?: string[]; link?: string[]; plain?: boolean; judge?: 
     if (step === "assemble") {
       const stories = input.stories as { id: string; text: string; title: string }[];
       return { parts: stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: stories[0]!.title };
+    }
+    if (step === "judge" && input.pairwise) {
+      // ОТК: попарный судья по сценарию — буква победителя для каждого захода (A/B, потом B/A)
+      const w = pairScript.shift() ?? "tie";
+      if (w === "format") throw new AiUnavailableError("judge", [{ provider: "openai", model: "mock-judge", reason: "error: неверный формат: pairwise.winner" }]);
+      return { scores: [], pairwise: { winner: w, axes: { coherence: w, order: "tie", voice: "tie", repeats: w }, reason: w === "tie" ? "читаются одинаково" : `${w} связнее` } };
     }
     if (step === "judge") {
       const id = (input.coherence as { chapters: { id: string }[] }).chapters[0]!.id;
@@ -610,5 +631,68 @@ describe("runChapterUnit: «Наказ внукам» на языках книг
     const other = setup({ langs: ["ru", "kk"], plain: true });
     await other.drive("roots");
     expect(readBehest(other.chapter("roots")!.scores)).toBeNull();
+  });
+});
+
+describe("ОТК #599 (подфлаг judge_pairwise): показ главы решает попарное сравнение «глава против рассказов»", () => {
+  const labs = ["book_assembler", "judge_pairwise"];
+  const pairCalls = (t: ReturnType<typeof setup>) => t.calls.filter((c) => c.step === "judge").length;
+
+  it("подфлага нет — судья рубрики, как раньше: попарного сравнения в scores нет", async () => {
+    const t = setup();
+    await t.drive("roots");
+    const scores = t.chapter("roots")!.scores as { coherence?: unknown; pairwise?: unknown };
+    expect(scores.coherence).toBeDefined();
+    expect(scores.pairwise).toBeUndefined();
+  });
+
+  it("оба порядка за главу (A в порядке A/B, B в порядке B/A) — глава готова; два вызова судьи", async () => {
+    const t = setup({ labs, pairwise: ["A", "B"] });
+    const { units } = await t.drive("roots");
+    expect(units.slice(0, 2)).toEqual(["assemble:checking", "judge:ready"]);
+    expect(pairCalls(t)).toBe(2);
+    const row = t.chapter("roots")!;
+    expect(row.status).toBe("ready");
+    expect((row.scores as { pairwise: { verdict: string; agreed: boolean }; coherence?: unknown }).pairwise).toMatchObject({ verdict: "chapter", agreed: true });
+    expect((row.scores as { coherence?: unknown }).coherence).toBeUndefined();
+    expect(row.checks.find((c) => c.check === "pairwise")).toMatchObject({ severity: "info", detail: expect.stringContaining("лучше — глава") });
+    expect(readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).has("roots")).toBe(true);
+  });
+
+  it("судья выбирает по месту (оба раза A) — порядки не согласны → «равно» → при чистых проверках кодом глава показывается", async () => {
+    const t = setup({ labs, pairwise: ["A", "A"] });
+    await t.drive("roots");
+    const row = t.chapter("roots")!;
+    expect(row.status).toBe("ready");
+    expect((row.scores as { pairwise: { verdict: string; agreed: boolean } }).pairwise).toMatchObject({ verdict: "tie", agreed: false });
+  });
+
+  it("оба порядка за рассказы — раздел рассказами, пометка с причиной по осям; человек может «Всё равно показать главой»", async () => {
+    const t = setup({ labs, pairwise: ["B", "A"] });
+    const { units } = await t.drive("roots");
+    expect(units).toEqual(["assemble:checking", "judge:rejected"]);
+    const row = t.chapter("roots")!;
+    expect(row.status).toBe("rejected");
+    expect(row.checks.filter((c) => c.severity === "fail").map((c) => c.check)).toEqual(["pairwise"]);
+    expect(row.checks.find((c) => c.check === "pairwise")!.detail).toMatch(/лучше — рассказы.*связность: рассказы.*порядок: равно/);
+    expect(readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).has("roots")).toBe(false);
+    expect(canShowAnyway(row)).toBe(true);
+    Object.assign(t.tables.book_chapters!.find((r) => r.block === "roots")!, { review: { show: "chapter", by: "Данил", at: "2026-12-02T10:00:00Z", hash: row.source_hash, was: "rejected" } });
+    expect(readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).has("roots")).toBe(true);
+  });
+
+  it("«неверный формат» — повтор и следующая модель; не ответил никто — «не оценено», а не отказ (как #527)", async () => {
+    const ok = setup({ labs, pairwise: ["format", "A", "B"] });
+    await ok.drive("roots");
+    expect(ok.chapter("roots")).toMatchObject({ status: "ready" });
+    expect(pairCalls(ok)).toBe(3);
+
+    const t = setup({ labs, pairwise: ["format", "format", "format"] });
+    const { units } = await t.drive("roots");
+    expect(units).toEqual(["assemble:checking", `judge:${UNRATED_STATUS}`]);
+    const row = t.chapter("roots")!;
+    expect(row.status).toBe("checking");
+    expect(row.checks.filter((c) => c.severity === "fail")).toEqual([]);
+    expect((row.scores as { judge_unrated: { tries: number } }).judge_unrated.tries).toBe(1);
   });
 });

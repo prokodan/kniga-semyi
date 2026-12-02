@@ -57,6 +57,7 @@ describe("приглашение команды", () => {
       // #572 (02.12): озвучка вопросов хорошим голосом
       "question_voice",
       "consent_v2", // #577 (02.12)
+      "judge_pairwise", // #599 (02.12): ОТК — попарное сравнение «глава против рассказов»
     ]);
     expect(TEAM_INVITE_LABS.every((n) => isFlagName(n))).toBe(true);
     expect(inviteLabs(true)).toEqual(cleanLabs(TEAM_INVITE_LABS));
