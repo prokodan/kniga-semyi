@@ -21,6 +21,7 @@ import type { Composed } from "@/lib/book/assemble/checks";
 import { chapterTitle } from "@/lib/book/assemble/source";
 import { translateChapter, type ChapterTranslation } from "@/lib/book/assemble/translate";
 import { TRANSLATION_POLICY } from "@/lib/book/assemble/translate-policy";
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { translateBehest } from "@/lib/book/level/behest-run";
 import { guardSpelling } from "@/lib/pipeline/name-dict";
 import { validKo, type NamePair } from "@/lib/pipeline/names";
@@ -245,7 +246,7 @@ export interface LangGate {
 /** Личности, на которых снимается запрет #495 (`book_langs[0] = kk`): связность с флагом не хуже, чем без флага. */
 export const KK_PERSONAS = ["saule", "kuljamal", "serik"] as const;
 /** Порог смысла обратного перевода (среднее по главам языка). */
-export const MEANING_MIN = 4;
+export const MEANING_MIN: number = OTK_THRESHOLDS.translationMeaningMin; // ОТК #599: число — в lib/otk/spec.ts
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 

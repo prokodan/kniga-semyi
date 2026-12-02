@@ -13,6 +13,7 @@
 // главы числом, кейсы главы «Корни» Сәуле из #483 (eval/assembler-cases.ts). Колонка «Flash-Lite #483» — прошлый отчёт
 // (eval/baseline/assembler-after.md, --compare-after): его судил Flash, поэтому с новыми числами он сравним лишь грубо.
 import { AiUnavailableError } from "@/lib/ai/types";
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText, type OriginSource } from "@/lib/book/assemble/chapter";
 import { chapterOrigin, originalText } from "@/lib/book/assemble/origin";
 import { COHERENCE_MIN, VOICE_MIN, namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
@@ -132,7 +133,7 @@ export type AsmRunCompared = AsmRun & { after?: AfterRun; afterLabel?: string; v
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-function toSource(persona: AsmOptions["persona"], block: LifeBlock, stories: AsmStory[], entities: FamilyEntity[]): OriginSource {
+export function toSource(persona: AsmOptions["persona"], block: LifeBlock, stories: AsmStory[], entities: FamilyEntity[]): OriginSource {
   const mine = stories.filter((s) => s.block === block && s.text_ru);
   const answersOf = (s: AsmStory) => [s.answer, ...s.followups.map((f) => f.a)].filter((a) => a.trim());
   // #495: язык главы — по словам рассказчика (как на сервере, lib/book/assemble/job.ts)
@@ -167,7 +168,7 @@ function toSource(persona: AsmOptions["persona"], block: LifeBlock, stories: Asm
 }
 
 /** Истории v2 карточками в порядке костяка — то, что видит читатель, если глава не прошла проверки. */
-function cards(src: ChapterSource) {
+export function cards(src: ChapterSource) {
   const ordered = orderStories(src.stories, src.birthYear);
   return { text: ordered.map((s) => `## ${s.title}\n\n${s.text}`).join("\n\n"), paragraphs: ordered.flatMap((s) => splitParagraphs(s.text)) };
 }
@@ -541,7 +542,7 @@ export interface Gate {
  * значение — когда прогон шум не мерил. #527: прогон с --judge-noise считает шум разности средних по своим главам
  * (gateNoise) и ворота берут его.
  */
-export const COHERENCE_NOISE = 0.25;
+export const COHERENCE_NOISE: number = OTK_THRESHOLDS.coherenceNoiseFallback;
 
 /**
  * #527: шум разности средних «без флага → с флагом» по n главам при σ оценки одной главы: 2σ·√2 / √n (две независимые

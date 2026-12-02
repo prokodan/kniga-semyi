@@ -7,6 +7,7 @@
 // это не отказ главы. Связка — отдельное поле book_chapters.link: текст главы, её проверки, «Голос» и порядок историй
 // не меняются. Чистые функции: их вызывают сервер (job.ts) и eval.
 import type { AiInput } from "@/lib/ai/types";
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { LifeBlock } from "@/lib/types";
 import { announcerSentences } from "../assemble/checks";
@@ -16,8 +17,8 @@ import { chapterTitle, type ChapterSource } from "../assemble/source";
 export { LINK_VERSION, NO_LINK, linkHash, linkable, nextChapter, previousChapter } from "./link-key";
 
 /** Связка — короткая: не больше стольких слов и предложений. */
-export const LINK_MAX_WORDS = 40;
-export const LINK_MAX_SENTENCES = 2;
+export const LINK_MAX_WORDS: number = OTK_THRESHOLDS.linkMaxWords;
+export const LINK_MAX_SENTENCES: number = OTK_THRESHOLDS.linkMaxSentences;
 
 /** Всё, что рассказчик сказал в главе: тексты историй, его ответы, заголовки и яркие фразы историй. */
 export function narratorWords(src: Pick<ChapterSource, "stories">): string {

@@ -5,6 +5,7 @@
 // что quote раздела — чаще ответ о внуках («Максим весной на рыбалку со мной ездил»), а не наказ. Нет раздела или нет
 // годных фраз — вставки нет. Голос вставки — QR на свои же истории (страница голосов главы «Слова внукам» или голос одной
 // истории). Чистые функции.
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { splitParagraphs, splitSentences, tokens } from "../assemble/metrics";
 
 export interface BehestStory {
@@ -20,7 +21,7 @@ export interface BehestPhrase {
 }
 
 export const BEHEST_TITLE = "Наказ внукам";
-export const BEHEST_MAX = 5;
+export const BEHEST_MAX: number = OTK_THRESHOLDS.behestMax;
 /** Фраз из одной истории — не больше: наказ собирается из разных рассказов. */
 const PER_STORY = 2;
 const MIN_WORDS = 3;

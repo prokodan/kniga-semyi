@@ -8,8 +8,11 @@
 // больше не действует. Чистые функции: их читают показ (lib/book/chapters.ts), сборка (job.ts) и админка.
 import type { BookChapter, ChapterReview } from "@/lib/types";
 
-/** Проверки, отказ по которым человек может снять: оценщик «Связности» и доля «Голоса». */
-export const OVERRIDABLE_CHECKS: readonly string[] = ["coherence", "voice"];
+/**
+ * Проверки, отказ по которым человек может снять: оценщик «Связности», доля «Голоса» и попарное сравнение ОТК
+ * (подфлаг judge_pairwise: судья предпочёл рассказы — «Всё равно показать главой»).
+ */
+export const OVERRIDABLE_CHECKS: readonly string[] = ["coherence", "voice", "pairwise"];
 
 type Row = Pick<BookChapter, "status" | "lang" | "text" | "checks" | "source_hash"> & { review?: ChapterReview | null; scores?: Record<string, unknown> | null };
 

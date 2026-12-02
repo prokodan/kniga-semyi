@@ -17,6 +17,7 @@
 import { resolveBank } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import type { AiRouter } from "@/lib/ai/router";
+import type { QuestionBank } from "@/lib/interview/bank";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { entitiesForEdit, entitiesFromChapter, mergeEntities } from "@/lib/pipeline/entities";
 import { spineItemsForQuestion } from "@/content/questions/spine";
@@ -202,6 +203,8 @@ export async function storiesFromSimulation(
     withKo?: boolean;
     /** #529: словарь семьи после прогона (ru → ko) */
     namesOut?: NamePair[];
+    /** ОТК #599: свой банк интервью — «полная книга» по N вопросов на раздел (eval/otk/sets.ts perBlockBank) */
+    bank?: QuestionBank;
   },
 ): Promise<AsmStory[]> {
   const kkOriginal = persona.bookLangs?.[0] === "kk";
@@ -210,6 +213,7 @@ export async function storiesFromSimulation(
     maxQuestions: o.questions,
     maxCalls: o.maxCalls,
     ai,
+    ...(o.bank ? { bank: o.bank } : {}),
     // перевод для связности не нужен (русский текст); рассказ по-казахски — русский текст = перевод kk → ru, как в конвейере
     bookLangs: kkOriginal ? ["kk", "ru"] : o.withKo ? ["ru", "ko"] : ["ru"],
     ...(o.bookAssembler ? { bookAssembler: true } : {}),

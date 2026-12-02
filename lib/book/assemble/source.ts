@@ -9,6 +9,7 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { ANCESTOR_ITEMS, PORTRAIT_ITEMS, SPINE, captionFor, spineFor, spineItemsForQuestion, spineOrder, type SpineItem } from "@/content/questions/spine";
 import type { AiInput } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { factPeople } from "@/lib/pipeline/entities";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
@@ -20,8 +21,8 @@ export const ASSEMBLE_VERSION = 4;
 /** Предложение рассказчика «в полную фразу» — от стольких слов (короче — «Не было.», «Мама.»). */
 const FULL_SENTENCE_WORDS = 4;
 /** Глава собирается, если у рассказчика в разделе есть хотя бы столько полных фраз и столько слов. */
-export const THIN_MIN_SENTENCES = 3;
-export const THIN_MIN_WORDS = 30;
+export const THIN_MIN_SENTENCES: number = OTK_THRESHOLDS.thinMinSentences;
+export const THIN_MIN_WORDS: number = OTK_THRESHOLDS.thinMinWords;
 
 /**
  * #530 (разбор отказов eval #498, «Корни» Цоя): рассказчик отвечает одним-двумя словами («Не было. Собрал радиоприёмник.

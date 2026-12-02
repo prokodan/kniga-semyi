@@ -1,0 +1,299 @@
+// ОТК: режимы прогона — scripts/eval-assembler.ts --mode … (docs/v2/QUALITY_OTK.md §8).
+//   quick      набор «Полная книга»; истории и сборка — из кэша, новые вызовы только там, где изменился вход; цель ≤ 10 мин
+//   full       все наборы: «Полная книга» (ворота) + «Языки» и «Трудные» (отчёты), перевод глав
+//   rescore    пересчёт ворот по сохранённому артефакту — без единого вызова ИИ
+//   ab         два артефакта (две ветки или два промпта) попарно
+//   calibrate  шум судьи: 6 глав × 3 повтора мимо кэша — раз в неделю, не в каждом прогоне
+// Прогон одной личности пишет <папка>/<личность>.json (lib/otk/result.ts); отчёт — buildQualityReport (eval/otk/report.ts).
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { instrument } from "@/eval/quality";
+import { SimBudgetError } from "@/eval/sim/budget";
+import { listPersonas, loadPersona } from "@/eval/sim/persona";
+import { deriveEvalSteps, EvalStore, evalFlash, evalFlashLite, evalOpenai } from "@/eval/store";
+import { DEFAULT_PROVIDERS, priceOf, type RouteEntry } from "@/lib/ai/config";
+import { createRouter, type AiRouter } from "@/lib/ai/router";
+import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
+import { getAiMode } from "@/lib/env";
+import { parseOtkResult, type OtkPersonaResult } from "@/lib/otk/result";
+import { VERDICT_ICON, VERDICT_RU, type Calibration } from "@/lib/otk/stats";
+import { runAb } from "./ab";
+import { measureCalibration, pickSamples, renderCalibration, type CalibrationSample, type FullCalibration } from "./calibrate";
+import { buildQualityReport } from "./report";
+import { runOtkPersona } from "./run";
+import { memberOf, resolvePersonas } from "./sets";
+
+export const OTK_MODES = ["quick", "full", "rescore", "ab", "calibrate"] as const;
+export type OtkMode = (typeof OTK_MODES)[number];
+export const isOtkMode = (m: string | undefined): m is OtkMode => (OTK_MODES as readonly string[]).includes(m ?? "");
+
+export const CALIBRATION_FILE = path.join(process.cwd(), "eval", "otk", "calibration.json");
+/** Цель quick — столько минут; дольше — предупреждение в отчёте. */
+export const QUICK_TARGET_MIN = 10;
+/** quick: личности симулятора — не больше стольких ЖИВЫХ вызовов на истории (интервью должно прийти из кэша). */
+const QUICK_SIM_LIVE = 20;
+const MAX_CALLS = { script: 150, sim: 150, simFull: 340 };
+
+export interface OtkCliArgs {
+  mode: OtkMode;
+  personas?: string;
+  label?: string;
+  /** Отчёт: markdown (комментарий PR), рядом — .html (паспорт) и .json (артефакт для rescore / ab) */
+  out?: string;
+  json?: string;
+  html?: string;
+  /** Папка JSON-ов личностей (по умолчанию eval-out/otk) */
+  resultDir?: string;
+  /** rescore: артефакт или папка результатов */
+  from?: string;
+  /** ab: артефакты двух вариантов */
+  a?: string;
+  b?: string;
+  /** Модель сборки: flash-lite (по умолчанию, как в продукте) | flash */
+  assemble?: string;
+  /** calibrate: сколько глав и повторов */
+  chapters?: number;
+  repeats?: number;
+  /** Не собирать отчёт (матрица: одна личность — один процесс; отчёт — потом, --mode rescore --from <папка>) */
+  noReport?: boolean;
+  /** Код выхода 1, если вердикт «хуже» или не пройден критерий-ворота */
+  strict?: boolean;
+}
+
+/** Калибровка из репозитория; файла нет или он битый — null (ворота возьмут запасной допуск и скажут об этом). */
+export function loadCalibration(file = CALIBRATION_FILE): FullCalibration | null {
+  if (!existsSync(file)) return null;
+  try {
+    const c = JSON.parse(readFileSync(file, "utf8")) as FullCalibration;
+    return c && c.source === "measured" && typeof c.sd === "number" && c.chapters > 0 ? c : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Результаты из артефакта: файл {results: […]} / […] / один результат или папка с <личность>.json. */
+export function readResults(from: string): unknown[] {
+  if (!existsSync(from)) throw new Error(`нет файла или папки ${from}`);
+  if (statSync(from).isDirectory()) {
+    return readdirSync(from)
+      .filter((f) => f.endsWith(".json"))
+      .sort()
+      .flatMap((f) => readResults(path.join(from, f)));
+  }
+  const raw = JSON.parse(readFileSync(from, "utf8")) as unknown;
+  if (Array.isArray(raw)) return raw;
+  const o = raw as { results?: unknown[]; version?: unknown };
+  if (Array.isArray(o.results)) return o.results;
+  return o.version !== undefined ? [raw] : [];
+}
+
+function writeReport(args: OtkCliArgs, md: string, html: string | null, artifact: unknown) {
+  const out = args.out ?? path.join("eval-out", "otk", `${args.mode}.md`);
+  const json = args.json ?? out.replace(/\.md$/, "") + ".json";
+  const htmlFile = args.html ?? out.replace(/\.md$/, "") + ".html";
+  for (const f of [out, json, htmlFile]) mkdirSync(path.dirname(f), { recursive: true });
+  writeFileSync(out, md, "utf8");
+  writeFileSync(json, JSON.stringify(artifact, null, 2), "utf8");
+  if (html) writeFileSync(htmlFile, html, "utf8");
+  console.log(`→ ${out}${html ? `\n→ ${htmlFile} (паспорт качества)` : ""}\n→ ${json}`);
+}
+
+// ---------------- роутеры: истории, сборка, судья ----------------
+
+type Ai = Pick<AiRouter, "run">;
+
+/** Счётчик расхода по хранилищам прогона: живые вызовы, кэш, цена живых по PRICING. */
+function usageMeter(stores: readonly EvalStore[]) {
+  return () => {
+    let live = 0;
+    let cached = 0;
+    let usd = 0;
+    const now = new Date();
+    for (const st of stores)
+      for (const r of st.usage) {
+        if (r.status === "ok") {
+          live += 1;
+          const p = priceOf(r.model, now);
+          usd += ((r.input_tokens ?? 0) / 1e6) * (p.inPerM ?? 0) + ((r.output_tokens ?? 0) / 1e6) * (p.outPerM ?? 0);
+        } else if (r.status === "cache_hit") cached += 1;
+      }
+    return { live, cached, usd };
+  };
+}
+
+/** quick: не больше `cap` живых вызовов через этот роутер; дальше — SimBudgetError (интервью обрывается, книга неполная). */
+function liveCap(inner: Ai, live: () => number, cap: number): Ai {
+  const start = live();
+  return {
+    async run<S extends AiStep>(step: S, input: AiInput<S>, opts?: Parameters<AiRouter["run"]>[2]): Promise<AiOutput<S>> {
+      if (live() - start > cap) throw new SimBudgetError(step, cap);
+      return inner.run(step, input, opts);
+    },
+  };
+}
+
+function makeRouters(assembleKey: string) {
+  const mode = getAiMode();
+  const real = mode !== "mock";
+  const routesFile = process.env.EVAL_ROUTES_FILE?.trim() || undefined;
+  const cacheFile = process.env.EVAL_CACHE_FILE?.trim() || undefined;
+  const sideCache = (name: string) => (cacheFile ? path.join(path.dirname(cacheFile), `${name}.json`) : undefined);
+  const routes = deriveEvalSteps(routesFile && existsSync(routesFile) ? (JSON.parse(readFileSync(routesFile, "utf8")) as Parameters<typeof deriveEvalSteps>[0]) : {});
+  const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
+  // истории: как весь eval — Flash-Lite прода, общий кэш
+  const store = new EvalStore({ routesFile, cacheFile, model: process.env.EVAL_MODEL?.trim() || undefined });
+  const stories = instrument(createRouter({ store }), pace);
+  // сборка — своей моделью и своим кэшем (ключ кэша модель не включает); те же файлы, что у прежнего eval сборщика
+  const pick: Record<string, (r: Record<string, RouteEntry[] | null>) => RouteEntry | undefined> = { flash: evalFlash, "flash-lite": evalFlashLite };
+  if (!pick[assembleKey]) throw new Error(`--assemble: нет модели «${assembleKey}» (есть: ${Object.keys(pick).join(", ")})`);
+  const entry = pick[assembleKey]!(routes);
+  const asmStore = new EvalStore({ routesFile, cacheFile: sideCache(`assemble-${assembleKey}`), ...(entry ? { routes: { assemble: [entry] } } : {}) });
+  const assemble = instrument(createRouter({ store: asmStore }), pace);
+  // судья — другая модель и другой провайдер (gpt-5.4-mini); нет ключа OpenAI — Flash прода (сборка тогда только Flash-Lite)
+  const judgeOpenai = real && process.env.EVAL_JUDGE?.trim() !== "flash" && Boolean(process.env.OPENAI_API_KEY?.trim()) ? evalOpenai(routes) : undefined;
+  const judgeModel = judgeOpenai?.model ?? (process.env.EVAL_JUDGE_MODEL?.trim() || evalFlash(routes)?.model);
+  const judgeStore = judgeOpenai
+    ? new EvalStore({ routesFile, cacheFile: sideCache("judge-openai"), routes: { judge: [judgeOpenai] } })
+    : new EvalStore({ routesFile, cacheFile: sideCache("judge-coherence"), model: judgeModel });
+  if (judgeOpenai) judgeStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
+  const judge = instrument(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), judgeOpenai ? { minIntervalMs: 0, retryAfterMs: 20_000 } : pace);
+  if (real && entry && judgeModel === entry.model) throw new Error(`судья и сборщик — одна модель (${judgeModel}): задайте OPENAI_API_KEY или --assemble flash-lite`);
+  const meter = usageMeter([store, asmStore, judgeStore]);
+  const models = () => ({ stories: stories.models("edit"), assemble: assemble.models("assemble"), judge: judge.models("judge") });
+  return { mode, real, stories, assemble, judge, judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };
+}
+
+// ---------------- режимы ----------------
+
+async function runBooks(args: OtkCliArgs): Promise<number> {
+  const started = Date.now();
+  const known = listPersonas();
+  const personas = resolvePersonas(args.personas?.trim() || (args.mode === "quick" ? "@full-book" : "@all"), known);
+  const r = makeRouters(args.assemble ?? "flash-lite");
+  const dir = args.resultDir ?? path.join("eval-out", "otk");
+  mkdirSync(dir, { recursive: true });
+  console.log(`ОТК --mode ${args.mode}: ${personas.join(", ")} · режим ИИ ${r.mode}${r.real ? ` · сборка ${r.assembleModel} · судья ${r.judgeModel}` : " (бесплатно, оценка не показательна)"}`);
+  const results: OtkPersonaResult[] = [];
+  for (const key of personas) {
+    const persona = loadPersona(key);
+    const member = memberOf(key);
+    const sim = persona.script.length === 0;
+    const quickSim = args.mode === "quick" && sim && r.real;
+    const res = await runOtkPersona({
+      persona,
+      member,
+      ai: quickSim ? liveCap(r.stories.ai, r.storyLive, QUICK_SIM_LIVE) : r.stories.ai,
+      assembleAi: r.assemble.ai,
+      judgeAi: r.judge.ai,
+      aiMode: r.mode,
+      ...(r.real ? { maxCalls: sim ? (member.perBlock && member.perBlock > 1 ? MAX_CALLS.simFull : MAX_CALLS.sim) : MAX_CALLS.script } : {}),
+      // перевод глав — только у набора «Языки» и только в full (quick считает язык рассказа)
+      translate: args.mode === "full" && member.sets.includes("langs"),
+      judgeConcurrency: r.judgeParallel ? 4 : 1,
+      commit: process.env.GITHUB_SHA,
+      ...(args.label ? { variant: args.label } : {}),
+      meter: r.meter,
+      models: r.models,
+    });
+    results.push(res);
+    writeFileSync(path.join(dir, `${key}.json`), JSON.stringify(res, null, 2), "utf8");
+    const judged = res.chapters.filter((c) => c.pairwise);
+    console.log(
+      `${key} (${res.source === "script" ? "таблица" : "симулятор"}) [${res.sets.join(", ") || "вне наборов"}]: глав ${res.chapters.length}, главой ${res.chapters.filter((c) => c.shown === "chapter").length}, ` +
+        `судья: глава ${judged.filter((c) => c.pairwise!.verdict === "chapter").length} / равно ${judged.filter((c) => c.pairwise!.verdict === "tie").length} / рассказы ${judged.filter((c) => c.pairwise!.verdict === "stories").length}, ` +
+        `факты ${res.facts ? `✅${res.facts.found} ⚠️${res.facts.distorted} ❌${res.facts.lost}` : "—"}, ИИ ${res.calls.live} живых / ${res.calls.cached} кэш, ${Math.round(res.durationMs / 1000)} с`,
+    );
+    for (const e of res.errors.slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 300)}`);
+  }
+  if (args.noReport) return 0;
+  const minutes = (Date.now() - started) / 60_000;
+  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
+  const tail = `\n\nВремя прогона: ${minutes.toFixed(1)} мин${args.mode === "quick" ? ` (цель quick — ≤ ${QUICK_TARGET_MIN} мин${minutes > QUICK_TARGET_MIN ? " — ⚠️ превышена: изменился вход историй или сборки, вызовы были живыми" : ""})` : ""}.`;
+  writeReport(args, report.markdown + tail, report.html, { mode: args.mode, label: args.label ?? "", verdict: report.verdict, gates: report.gates, slide: report.slide, minutes, results });
+  console.log(report.verdictText);
+  for (const row of report.gate.rows.filter((x) => x.criterion.eval.gate)) console.log(`${row.status === "pass" ? "🟢" : row.status === "fail" ? "🔴" : "⚪"} ${row.criterion.title}: ${row.metric.text}`);
+  return args.strict && (report.verdict === "worse" || report.gates.failed.length > 0) ? 1 : 0;
+}
+
+function rescore(args: OtkCliArgs): number {
+  if (!args.from) throw new Error("--mode rescore: нужен --from <артефакт.json | папка результатов>");
+  const results = readResults(args.from);
+  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `rescore${args.label ? ` · ${args.label}` : ""}`, commit: (results[0] as { commit?: string } | undefined)?.commit });
+  writeReport(args, `${report.markdown}\n\nПересчёт по артефакту \`${args.from}\` — без вызовов ИИ (результатов: ${report.parsed}${report.rejected.length ? `, отброшено: ${report.rejected.join("; ")}` : ""}).`, report.html, { mode: "rescore", verdict: report.verdict, gates: report.gates, slide: report.slide, results });
+  console.log(report.verdictText);
+  return args.strict && (report.verdict === "worse" || report.gates.failed.length > 0) ? 1 : 0;
+}
+
+async function ab(args: OtkCliArgs): Promise<number> {
+  if (!args.a || !args.b) throw new Error("--mode ab: нужны --a <артефакт A> и --b <артефакт B>");
+  const parse = (from: string) => readResults(from).map(parseOtkResult);
+  const r = makeRouters(args.assemble ?? "flash-lite");
+  const report = await runAb(r.judge.ai, parse(args.a), parse(args.b), { calibration: loadCalibration() });
+  writeReport(args, report.markdown, null, { mode: "ab", labelA: report.labelA, labelB: report.labelB, preference: report.preference, chapters: report.chapters });
+  if (report.preference) console.log(`${VERDICT_ICON[report.preference.verdict]} «${report.labelB}» ${VERDICT_RU[report.preference.verdict]}, чем «${report.labelA}»`);
+  return 0;
+}
+
+async function calibrate(args: OtkCliArgs): Promise<number> {
+  const known = listPersonas();
+  // как в #527: полные главы двух разных рассказчиков
+  let personas = resolvePersonas(args.personas?.trim() || "saule,lyudmila", known);
+  if (personas.length > 3) {
+    // форма Actions по умолчанию шлёт все личности: калибровке нужны 6 глав, а не десять интервью
+    console.log(`calibrate: личностей ${personas.length} — берём saule, lyudmila (6 глав двух разных рассказчиков); свой набор — до трёх ключей в --personas`);
+    personas = ["saule", "lyudmila"];
+  }
+  const r = makeRouters(args.assemble ?? "flash-lite");
+  if (!r.real) console.log("⚠️ mock: судья-заглушка всегда отвечает «равно» — шум будет нулевой, калибровку не сохранять.");
+  const samples: CalibrationSample[] = [];
+  for (const key of personas) {
+    await runOtkPersona({ persona: loadPersona(key), member: memberOf(key), ai: r.stories.ai, assembleAi: r.assemble.ai, judgeAi: r.judge.ai, aiMode: r.mode, ...(r.real ? { maxCalls: MAX_CALLS.script } : {}), rubric: false, bookJudge: false, pairwise: false, onChapter: (x) => void samples.push(x) });
+  }
+  const picked = pickSamples(samples, args.chapters ?? 6);
+  console.log(`Калибровка: ${picked.length} глав × ${args.repeats ?? 3} повтора, судья ${r.judgeModel}`);
+  const { calibration, rows } = await measureCalibration(r.judge.ai, picked, { repeats: args.repeats ?? 3, judge: r.judgeModel, measuredAt: new Date().toISOString(), run: process.env.RUN_URL });
+  for (const e of [...new Set(rows.flatMap((x) => x.errors))].slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 500)}`);
+  const md = renderCalibration(calibration, rows);
+  writeReport(args, md, null, { mode: "calibrate", calibration, rows });
+  // локально (не в CI) — сразу в файл репозитория: остаётся закоммитить
+  if (r.real && calibration.source === "measured" && !process.env.CI) {
+    writeFileSync(CALIBRATION_FILE, JSON.stringify(calibration, null, 2) + "\n", "utf8");
+    console.log(`→ ${CALIBRATION_FILE}`);
+  }
+  console.log(`Шум судьи: σ ${calibration.sd.toFixed(2)}, вердикт менялся у ${Math.round(calibration.flipShare * 100)} % глав`);
+  return 0;
+}
+
+/**
+ * Матрица Actions (scripts/eval-matrix/merge.ts): задачи личностей с --mode пишут результаты книг в <parts>/<личность>.json;
+ * здесь — один отчёт по ним той же функцией buildQualityReport, без вызовов ИИ. Возвращает null, если в папке нет
+ * результатов ОТК (прогон без --mode — отчёт собирает прежний путь), иначе код выхода: 1 — каких-то личностей нет.
+ */
+export function mergeOtkParts(o: { parts: string; out: string; json: string; order?: readonly string[] }): number | null {
+  if (!existsSync(o.parts)) return null;
+  const results = readResults(o.parts).filter((r) => (r as { version?: unknown } | null)?.version !== undefined);
+  if (!results.length) return null;
+  const got = new Set(results.map((r) => (r as { persona?: string }).persona ?? ""));
+  const missing = (o.order ?? []).filter((p) => !got.has(p));
+  const label = (results[0] as { variant?: string }).variant;
+  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `матрица${label ? ` · ${label}` : ""}`, commit: process.env.GITHUB_SHA ?? (results[0] as { commit?: string }).commit, runUrl: process.env.RUN_URL });
+  const warn = missing.length ? `> 🔴 **Нет личностей: ${missing.join(", ")}** — их задачи матрицы упали или отменены; вердикт ниже — без них.\n\n` : "";
+  const html = o.out.replace(/\.md$/, "") + ".html";
+  for (const f of [o.out, o.json, html]) mkdirSync(path.dirname(f), { recursive: true });
+  writeFileSync(o.out, warn + report.markdown + (report.rejected.length ? `\n\nОтброшено: ${report.rejected.join("; ")}` : ""), "utf8");
+  writeFileSync(html, report.html, "utf8");
+  writeFileSync(o.json, JSON.stringify({ mode: "matrix", verdict: report.verdict, gates: report.gates, slide: report.slide, ...(missing.length ? { missing } : {}), results }, null, 2), "utf8");
+  console.log(report.verdictText);
+  for (const row of report.gate.rows.filter((x) => x.criterion.eval.gate)) console.log(`${row.status === "pass" ? "🟢" : row.status === "fail" ? "🔴" : "⚪"} ${row.criterion.title}: ${row.metric.text}`);
+  console.log(`личностей ${got.size}${missing.length ? `, нет: ${missing.join(", ")}` : ""} → ${o.out}`);
+  return missing.length ? 1 : 0;
+}
+
+export async function runOtkMode(args: OtkCliArgs): Promise<number> {
+  if (args.mode === "rescore") return rescore(args);
+  if (args.mode === "ab") return ab(args);
+  if (args.mode === "calibrate") return calibrate(args);
+  return runBooks(args);
+}
+
+export type { Calibration };

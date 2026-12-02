@@ -10,8 +10,18 @@
 //   же историях и том же оценщике; оценщик — gpt-5.4-mini (OPENAI_API_KEY; нет ключа или EVAL_JUDGE=flash — Flash, как в #447);
 //   --compare-after eval/baseline/assembler-after.md — колонка «Flash-Lite #483»; в отчёте — доля отклонённых и цена главы.
 //   npm run eval:assembler -- --after --assemble flash,flash-lite --compare eval/baseline/assembler-before.md --compare-after eval/baseline/assembler-after.md
-// #527: --judge-noise 6 — шум оценщика: 6 собранных глав прогона оцениваются ещё по 3 раза мимо кэша (≈ 18 вызовов
-//   gpt-5.4-mini, центы); раздел «Шум оценщика связности» в отчёте. Только с --after и настоящим ИИ.
+// ОТК #599 (docs/v2/QUALITY_OTK.md §8) — режимы: --mode quick | full | rescore | ab | calibrate (eval/otk/cli.ts).
+//   npm run eval:assembler -- --mode quick                      # набор «Полная книга», всё из кэша, цель ≤ 10 мин
+//   npm run eval:assembler -- --mode full                       # все наборы: ворота + отчёты «Языки» и «Трудные»
+//   npm run eval:assembler -- --mode rescore --from eval-out/otk/full.json   # ворота по артефакту, без ИИ
+//   npm run eval:assembler -- --mode ab --a main.json --b branch.json        # две ветки или два промпта попарно
+//   npm run eval:assembler -- --mode calibrate                  # шум судьи: 6 глав × 3, раз в неделю
+//   --personas saule,@langs — ключи и наборы (@full-book, @langs, @hard, @all); --result-dir — JSON по личности
+//   (lib/otk/result.ts; матрица: по личности на процесс с --no-report, потом --mode rescore --from <папка>).
+//   Из Actions режим задаёт поле mode (scripts/eval-matrix/run.sh шлёт --mode); запасные пути — OTK_MODE и подпись
+//   «otk:<режим> …» (--label). Без режима — прежний отчёт «до / после» ниже.
+// #527 → ОТК: --judge-noise больше НЕ меряет шум в каждом прогоне: флаг принимается (его шлёт workflow) и пропускается,
+//   шум берётся из калибровки eval/otk/calibration.json (--mode calibrate).
 // Тестовые личности (saule, lyudmila, nikolai, oksana) — ответы из таблиц, без ИИ-персонажа; остальные — симулятор, --questions.
 // Ключи — только в .env.local / Secrets; в тестах — mock (eval/assembler.test.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +30,7 @@ import { parseArgs } from "node:util";
 import { renderAssemblerReport, runAssembler, type AsmRun } from "@/eval/assembler";
 import { gateNoise, gates, judgedChapters, kkGates, parseAfterBaseline, parseBaseline, renderCompareReport, runAssemblerCompared, type AsmRunCompared, type AssembleVariant, type ChapterCost, type StepCost } from "@/eval/assembler-after";
 import { langGates } from "@/eval/assembler-translate";
-import { measureJudgeNoise, noiseStats, pickNoiseSamples, renderNoise, type NoiseSample } from "@/eval/judge-noise";
+import { isOtkMode, loadCalibration, runOtkMode } from "@/eval/otk/cli";
 import { DEFAULT_MAX_CALLS } from "@/eval/sim/budget";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
@@ -96,12 +106,49 @@ async function main() {
       assemble: { type: "string" },
       print: { type: "string", default: "saule:roots" },
       "judge-noise": { type: "string" },
+      // ОТК #599: режимы (eval/otk/cli.ts)
+      mode: { type: "string" },
+      "result-dir": { type: "string" },
+      html: { type: "string" },
+      from: { type: "string" },
+      a: { type: "string" },
+      b: { type: "string" },
+      chapters: { type: "string" },
+      repeats: { type: "string" },
+      "no-report": { type: "boolean", default: false },
+      strict: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
   });
   if (values.help) usage();
   for (const f of [".env.local", ".env"]) if (existsSync(f)) process.loadEnvFile(f);
+  // ОТК: режим — --mode, иначе OTK_MODE, иначе подпись «otk:<режим> …» (её можно задать из Actions без правки workflow)
+  const labelMode = /^otk:([a-z]+)\b\s*/.exec(values.label ?? "");
+  const otkMode = values.mode ?? process.env.OTK_MODE?.trim() ?? labelMode?.[1];
+  if (otkMode !== undefined && otkMode !== "") {
+    if (!isOtkMode(otkMode)) usage(`--mode: нет режима «${otkMode}» (есть: quick, full, rescore, ab, calibrate)`);
+    const label = labelMode ? (values.label ?? "").slice(labelMode[0].length) : values.label === "до" || values.label === "до / после" ? "" : values.label; // подписи прежнего отчёта по умолчанию
+    const personas = process.env.OTK_PERSONAS?.trim() || values.personas;
+    const code = await runOtkMode({
+      mode: otkMode,
+      ...(personas ? { personas } : {}),
+      ...(label ? { label } : {}),
+      ...(values.out ? { out: values.out } : {}),
+      ...(values.json ? { json: values.json } : {}),
+      ...(values.html ? { html: values.html } : {}),
+      ...(values["result-dir"] ? { resultDir: values["result-dir"] } : {}),
+      ...(values.from ? { from: values.from } : {}),
+      ...(values.a ? { a: values.a } : {}),
+      ...(values.b ? { b: values.b } : {}),
+      ...(values.assemble ? { assemble: values.assemble.split(",")[0]!.trim() } : {}),
+      ...(values.chapters ? { chapters: Number(values.chapters) } : {}),
+      ...(values.repeats ? { repeats: Number(values.repeats) } : {}),
+      noReport: values["no-report"],
+      strict: values.strict,
+    });
+    process.exit(code);
+  }
   const mode = getAiMode();
   const real = mode !== "mock";
 
@@ -123,9 +170,9 @@ async function main() {
   const assembleKeys = (values.assemble ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   for (const k of assembleKeys) if (!ASSEMBLE_MODELS[k]) usage(`--assemble: нет модели «${k}» (есть: ${Object.keys(ASSEMBLE_MODELS).join(", ")})`);
   if (assembleKeys.length && !after) usage("--assemble работает только с --after");
-  const noiseCount = values["judge-noise"] ? Number(values["judge-noise"]) : 0;
-  if (!Number.isInteger(noiseCount) || noiseCount < 0 || noiseCount > 12) usage("--judge-noise — число глав от 0 до 12");
-  if (noiseCount && !after) usage("--judge-noise работает только с --after");
+  // ОТК #599: шум судьи в каждом прогоне больше не меряем — калибровка раз в неделю (--mode calibrate)
+  if (values["judge-noise"] && values["judge-noise"] !== "0") console.log("--judge-noise пропущен: шум судьи берётся из калибровки eval/otk/calibration.json (npm run eval:assembler -- --mode calibrate)");
+  const calibration = loadCalibration();
   const print = values.print
     .split(",")
     .map((x) => x.trim().split(":"))
@@ -171,14 +218,13 @@ async function main() {
   console.log(`Режим ИИ: ${mode}${real ? `, до ${maxCalls} запросов на личность, ${personas.length} личностей` : " (бесплатно, оценка не показательна)"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
-  const noiseSamples: NoiseSample[] = [];
   const runs: (AsmRun | AsmRunCompared)[] = [];
   const startedAt = new Date().toISOString();
   for (const key of personas) {
     const persona = loadPersona(key);
     const t0 = performance.now();
     // полировка языков (#494): обратный перевод главы — роутером оценщика (другая модель, чем перевод)
-    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, backAi: judgeInst.ai, mode, questions, blocks, maxCalls, ...(noiseCount ? { onJudged: (x: NoiseSample) => void noiseSamples.push(x) } : {}) };
+    const opts = { persona, ai: inst.ai, judgeAi: judgeInst.ai, backAi: judgeInst.ai, mode, questions, blocks, maxCalls };
     const r: AsmRun | AsmRunCompared = after ? await runAssemblerCompared(opts, assembleVariants) : await runAssembler(opts);
     runs.push(r);
     console.log(
@@ -198,19 +244,9 @@ async function main() {
     for (const v of (r as AsmRunCompared).variants ?? [])
       console.log(`  сборка «${v.label}»: собрано ${v.run.assembled}, отклонено ${v.run.rejected}, связность ${v.run.coherence?.toFixed(2) ?? "—"}, перечень имён ${v.run.names.flagged}/${v.run.names.paragraphs}, потеряно при сборке ${v.run.lostInAssembly.length}`);
   }
-  // #527: шум оценщика — те же главы, тот же вход, мимо кэша (до расчёта цены: вызовы входят в расход оценщика)
-  let noiseMd = "";
-  let noise: number | undefined;
-  if (noiseCount && real) {
-    const picked = pickNoiseSamples(noiseSamples, noiseCount);
-    const rows = await measureJudgeNoise(judgeInst.ai, picked, 3);
-    const total = runs.reduce((n, r) => n + ((r as AsmRunCompared).after?.chapters.length ?? 0), 0);
-    noiseMd = renderNoise(rows, { judge: judgeModel ?? "маршрут judge", totalChapters: total });
-    const st = noiseStats(rows);
-    // ворота «не хуже, чем без флага» — по шуму этого замера (#527), а не по запасному ±0,25
-    if (st.chapters >= 3) noise = gateNoise(st.sd, judgedChapters(runs as AsmRunCompared[]));
-    console.log(`Шум оценщика: глав ${st.chapters}, размах в среднем ${st.meanRange.toFixed(2)}, наибольший ${st.maxRange.toFixed(2)}, σ ${st.sd.toFixed(2)}, через порог — ${st.flips}`);
-  }
+  // шум ворот «не хуже, чем без флага» — по калибровке рубрики (eval/otk/calibration.json), иначе запасной ±0,25
+  const noise = after && calibration?.rubric && calibration.rubric.chapters >= 3 ? gateNoise(calibration.rubric.sd, judgedChapters(runs as AsmRunCompared[])) : undefined;
+  const noiseMd = calibration?.rubric ? `\n## Шум оценщика связности\n\nИз калибровки ${calibration.measuredAt?.slice(0, 10) ?? ""} (${calibration.rubric.chapters} глав × ${calibration.repeats}, ${calibration.judge ?? "судья"}): σ средней оценки одной главы ${calibration.rubric.sd.toFixed(2)}, размах в среднем ${calibration.rubric.meanRange.toFixed(2)}. Перемерить — \`--mode calibrate\`.\n` : "";
   const models = { edit: inst.models("edit"), judge: judgeInst.models("judge"), ...(variants.length ? { assemble: variants.map((v) => ({ label: v.label, models: v.inst.models("assemble") })) } : {}) };
   const summary = { startedAt, mode, label: values.label, commit: process.env.GITHUB_SHA, models, runs };
   // #498: цена главы — по токенам живых вызовов (сборка — своя у каждой модели; оценщик — общий)

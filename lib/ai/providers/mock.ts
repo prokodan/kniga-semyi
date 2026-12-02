@@ -120,7 +120,11 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const coherence = (i.coherence?.chapters ?? []).map((c) => ({ id: c.id, seams: 3, flow: 3, order: 3, consistency: 3, repeats: 3, comment: "mock: оценка не показательна" }));
       // #541: сюжет сказки — нейтральная 3 («не показательна»), страниц-биографий и ложных опор заглушка не называет
       const tale = i.tale ? { id: i.tale.id, plot: 3, goal: i.tale.plan?.goal ?? "", biography_pages: [], false_sources: [], comment: "mock: оценка не показательна" } : undefined;
-      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}), ...(tale ? { tale } : {}) };
+      // ОТК: попарное — «равно» (заглушка не умеет судить: при чистых проверках кодом глава показывается); книга — 3
+      const tie = "tie" as const;
+      const pairwise = i.pairwise ? { winner: tie, axes: { coherence: tie, order: tie, voice: tie, repeats: tie }, reason: "mock: оценка не показательна" } : undefined;
+      const book = i.book ? { thread: 3, transitions: 3, repeats: 3, voice: 3, comment: "mock: оценка не показательна" } : undefined;
+      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}), ...(tale ? { tale } : {}), ...(pairwise ? { pairwise } : {}), ...(book ? { book } : {}) };
     }
     case "back_translate": {
       // Заглушка «переводит обратно» оригиналом; флажок только если корейского текста нет вовсе.
