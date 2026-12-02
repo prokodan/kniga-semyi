@@ -13,7 +13,7 @@
 import { BLOCKS } from "@/content/questions/blocks";
 import type { BookChapter as ChapterRow, BookLang, LifeBlock } from "@/lib/types";
 import { linkHash, linkable, previousChapter } from "./level/link-key";
-import { isMainRow, isShownChapter } from "./level/review";
+import { isMainRow, isShownChapter, translationHeld } from "./level/review";
 
 const ORDER = BLOCKS.map((b) => b.id);
 
@@ -106,7 +106,8 @@ function textOf(row: Pick<ChapterRow, "lang" | "title" | "epigraph" | "text" | "
 /**
  * Готовые главы рассказчика по разделам. Раздел попадает сюда, только если русская строка показывается главой
  * (isShownChapter: status ready и текст есть; решение человека из /admin/chapters может это изменить). Перевод показываем, только если он готов и сделан с этой же сборки (тот же source_hash): перевод прежнего
- * текста главы рядом с новым русским хуже, чем переводы историй.
+ * текста главы рядом с новым русским хуже, чем переводы историй. Перевод, который обратный перевод не принял (major или
+ * смысл ≤ 3 после одного повтора, translationHeld), тоже не показываем — на этом языке остаются переводы историй.
  */
 export function readyChapters(rows: readonly ChapterRow[], storytellerId: string | null | undefined): Map<LifeBlock, ReadyChapter> {
   const out = new Map<LifeBlock, ReadyChapter>();
@@ -125,6 +126,8 @@ export function readyChapters(rows: readonly ChapterRow[], storytellerId: string
     const texts: Partial<Record<BookLang, ChapterText>> = { [ru.lang]: text };
     for (const tr of mine) {
       if (tr === ru || isMainRow(tr) || tr.status !== "ready" || tr.block !== ru.block || tr.source_hash !== ru.source_hash) continue;
+      // #494 (вариант «г», 02.12): перевод с major / смыслом ≤ 3 после повтора — на этом языке переводы историй
+      if (translationHeld(tr)) continue;
       // связка в переводе — только перевод этой же русской связки (иначе перевод главы без связки)
       const t = textOf(tr, link && tr.link?.trim() && tr.link_hash === ru.link_hash ? tr.link : null);
       if (t) texts[tr.lang] = t;

@@ -114,7 +114,17 @@ function variantRe(v: string): RegExp {
 }
 
 /** Правила без ИИ для одной главы. */
-export function checkKk(item: KkItem, glossary: readonly KzTerm[] = KZ_GLOSSARY): KkFlag[] {
+/**
+ * Опции checkKk. `yearsAsSaid` (перевод главы, флаг book_assembler; решение Данила 02.12, #567 вариант «г»): форма года
+ * в переводе повторяет оригинал — как решение 01.12 «в сорок третьем — как сказано». Цифрами обязаны быть только годы,
+ * которые в оригинале цифрами; год словами («в сорок третьем», «в тридцатые») может остаться словами — его смысл
+ * проверяет обратный перевод. Без опции (истории, eval историй) — как было: каждый год оригинала цифрами.
+ */
+export interface CheckKkOptions {
+  yearsAsSaid?: boolean;
+}
+
+export function checkKk(item: KkItem, glossary: readonly KzTerm[] = KZ_GLOSSARY, opts: CheckKkOptions = {}): KkFlag[] {
   const flags: KkFlag[] = [];
   const add = (rule: string, kk: string, issue: string, severity: KkSeverity) => flags.push({ id: item.id, rule, kk, issue, severity });
   const all = [item.title_kk ?? "", item.text_kk, item.quote_kk ?? ""].join("\n");
@@ -144,8 +154,11 @@ export function checkKk(item: KkItem, glossary: readonly KzTerm[] = KZ_GLOSSARY)
   const ruYears = yearsRu(item.text_ru);
   const kYears = kkYears(all);
   const slips = correctedYearsRu(item.text_ru);
+  const ruDigits = new Set(years(item.text_ru));
   for (const y of ruYears) {
     if (kYears.has(y)) continue;
+    if (opts.yearsAsSaid && !ruDigits.has(y)) continue; // в оригинале словами — и в переводе можно словами
+
     const right = slips.get(y);
     if (right !== undefined && kYears.has(right)) add("years:slip", String(y), `оговорка рассказчика: ${y} исправлен на ${right} — ${right} в переводе есть`, "minor");
     else add("years", String(y), `год ${y} из оригинала не написан цифрами в переводе`, "major");

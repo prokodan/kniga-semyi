@@ -41,6 +41,18 @@ describe("kk-check (#231): правила без ИИ", () => {
     expect(rules({ text_kk: `${translateKk.text} 1950 жылы.` })).toContain("years");
   });
 
+  it("решение 02.12 (#567): yearsAsSaid — цифрами только годы, которые в оригинале цифрами", () => {
+    const text_ru = `${editFixture.text_ru} В сорок третьем отец ушёл на фронт.`;
+    const text_kk = `${translateKk.text} Қырық үшінші жылы әкем майданға кетті.`;
+    const yearRules = (o: { yearsAsSaid?: boolean }, kk = text_kk) => checkKk({ ...good, text_ru, text_kk: kk }, undefined, o).filter((f) => f.rule === "years");
+    expect(yearRules({})).toHaveLength(1); // без опции (истории) — как было: 1943 не цифрами
+    expect(yearRules({ yearsAsSaid: true })).toEqual([]); // словами в оригинале — словами в переводе
+    // год цифрами в оригинале и словами в переводе — по-прежнему major
+    expect(yearRules({ yearsAsSaid: true }, text_kk.replace("1940", "қырқыншы"))).toHaveLength(1);
+    // год цифрами в переводе, которого нет в оригинале, — major и с опцией
+    expect(yearRules({ yearsAsSaid: true }, `${text_kk} 1950 жылы.`).map((f) => f.kk)).toEqual(["1950"]);
+  });
+
   it("имя пропало, хангыль, цитата не из текста", () => {
     expect(rules({ text_kk: translateKk.text.replace("Үштөбеде", "ауылда") })).toContain("names");
     expect(rules({ text_kk: `${translateKk.text} 우슈토베` })).toContain("hangul");

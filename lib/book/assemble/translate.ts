@@ -7,7 +7,7 @@
 // сам, неоднозначное идёт замечанием в тот же один повтор; что осталось — флажок `name:dict` (глава показывается, в
 // /admin/chapters — «проверить перевод»). У казахской главы — та же сверка «имя названо → словарное написание есть».
 // #495: глава, собранная из казахского оригинала (`from: "kk"`), переводится на русский (translate.ru + дополнение
-// главы); проверки — структура абзацев и годы цифрами.
+// главы); проверки — структура абзацев и годы (в казахском — в той же форме, что в оригинале, решение 02.12).
 import { checkKk } from "@/eval/kk-check";
 import { checkItem, koryoGlossary } from "@/eval/kr-check";
 import type { AiRouter } from "@/lib/ai/router";
@@ -191,7 +191,8 @@ export async function translateChapter(ai: Ai, input: TranslateChapterInput, opt
         if (!seen.has(f.issue)) flags.push({ rule: f.rule, severity: f.severity, detail: `${f.issue}${f.ko ? ` («${f.ko.slice(0, 40)}»)` : ""}` });
       }
     } else if (input.lang === "kk") {
-      for (const f of checkKk({ id: input.block, label: input.block, text_ru: ru.text.replace(/^## .*$/gm, ""), text_kk: split.text, title_kk: out.title_ko, quote_kk: out.quote_ko }))
+      // решение 02.12 (#567): год в переводе — в той же форме, что в оригинале (цифры — где цифры, слова — где слова)
+      for (const f of checkKk({ id: input.block, label: input.block, text_ru: ru.text.replace(/^## .*$/gm, ""), text_kk: split.text, title_kk: out.title_ko, quote_kk: out.quote_ko }, undefined, { yearsAsSaid: true }))
         flags.push({ rule: f.rule, severity: f.severity, detail: `${f.issue}${f.kk ? ` («${f.kk.slice(0, 40)}»)` : ""}` });
     }
     return { out, split, flags, fixed, note, nameErrors };

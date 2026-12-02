@@ -397,7 +397,7 @@ describe("runChapterUnit: обратный перевод главы целик�
     expect(needsTranslationReview(row)).toBe(false);
   });
 
-  it("повтор не помог — пометка «проверить перевод», глава показывается (не отказ); повтор хуже — первая попытка", async () => {
+  it("повтор не помог — пометка «проверить перевод», перевод главой не показываем (вариант «г»: рассказы), русская глава — да; повтор хуже — первая попытка", async () => {
     const major = (issue: string) => ({ meaning: 4, flags: [{ ko: "Солай", back_ru: "Так", ru: "Жили", issue, severity: "major" as const }] });
     const t = setup({ langs: ["ru", "kk"], plain: true, back: [major("одно"), { meaning: 3, flags: [major("раз").flags[0]!, major("два").flags[0]!] }] });
     await t.drive("roots");
@@ -408,7 +408,9 @@ describe("runChapterUnit: обратный перевод главы целик�
     expect(readBack(row.scores)!.major.map((f) => f.issue)).toEqual([expect.stringMatching(/^одно/)]);
     expect(row.checks.filter((c) => c.check === "back").map((c) => c.detail)).toEqual([expect.stringContaining("одно")]);
     expect(needsTranslationReview(row)).toBe(true);
-    expect(readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).get("roots")?.texts.kk).toBeTruthy();
+    const shown = readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).get("roots");
+    expect(shown?.texts.ru).toBeTruthy();
+    expect(shown?.texts.kk).toBeUndefined();
     // повтор был ровно один
     expect(t.calls.filter((c) => c.step === "translate")).toHaveLength(2);
     expect(t.calls.filter((c) => c.step === "back_translate")).toHaveLength(2);

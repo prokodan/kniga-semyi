@@ -23,6 +23,19 @@ export function isMainRow(row: Pick<Row, "lang" | "scores">): boolean {
   return s.origin === row.lang;
 }
 
+/**
+ * #494, решение Данила 02.12 (#567, вариант «г»): перевод главы на ko / kk, у которого после одного повтора остался
+ * major обратного перевода или смысл ≤ 3 (scores.back.review), главой на этом языке НЕ показывается — на этом языке
+ * семья видит переводы историй этой главы (путь v1), русская глава — как была; в /admin/chapters — «проверить перевод».
+ * Обратный перевод не состоялся (ИИ недоступен, scores.back.error) — показываем, как раньше. Главная строка (сборка из
+ * казахского оригинала) и русский перевод такой главы этим правилом не скрываются: книга читается по-русски.
+ */
+export function translationHeld(row: Pick<Row, "lang" | "scores">): boolean {
+  if (row.lang === "ru" || isMainRow(row)) return false;
+  const back = ((row.scores ?? {}) as Record<string, unknown>).back as { review?: unknown } | null | undefined;
+  return Boolean(back && typeof back === "object" && back.review === true);
+}
+
 /** Проверки, которые глава не прошла (по одному разу). */
 export function failedChecks(row: Pick<BookChapter, "checks">): string[] {
   return [...new Set((row.checks ?? []).filter((c) => c.severity === "fail").map((c) => c.check))];

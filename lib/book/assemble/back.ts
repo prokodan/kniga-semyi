@@ -4,9 +4,11 @@
 // казахскую главу обратно на русский, ставит «смысл 1–5» и флажки сомнительных мест. Те же функции, что у историй в
 // eval: backTranslate (eval/kr-check.ts) и backTranslateKkJudged (eval/kk-check.ts).
 //
-// Флажок major (или смысл ≤ 3) — НЕ отказ: семья видит главу на этом языке, а в /admin/chapters она помечена
-// «проверить перевод» (scores.back.review у строки перевода). Проверка не ответила (ИИ недоступен) — глава показывается
-// без пометки, причина — в scores.back.error. Без базы: вызывают сервер (job.ts) и eval (eval/assembler-translate.ts).
+// Флажок major (или смысл ≤ 3), оставшийся после одного повтора перевода, — пометка «проверить перевод»
+// (scores.back.review у строки перевода) в /admin/chapters, и (решение 02.12, вариант «г») перевод главы на этом языке
+// НЕ показывается: семья видит переводы историй этой главы (translationHeld, lib/book/level/review.ts); русская глава
+// и другие языки — как были. Проверка не ответила (ИИ недоступен) — перевод показывается без пометки, причина — в
+// scores.back.error. Без базы: вызывают сервер (job.ts) и eval (eval/assembler-translate.ts).
 import { backTranslateKkJudged } from "@/eval/kk-check";
 import { backTranslate, koryoGlossary } from "@/eval/kr-check";
 import type { AiRouter } from "@/lib/ai/router";

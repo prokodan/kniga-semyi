@@ -15,7 +15,7 @@ import { COHERENCE_MIN, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { getBookLevel, type BookLevelView } from "@/lib/book/build";
 import { conflictText } from "@/lib/book/level/conflicts";
 import { needsTranslationReview, readBack } from "@/lib/book/assemble/back";
-import { activeReview, canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/review";
+import { activeReview, canShowAnyway, canShowAsStories, isMainRow, translationHeld } from "@/lib/book/level/review";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
 import type { BookChapter } from "@/lib/types";
@@ -215,6 +215,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                 </span>
                 <Badge tone={status.tone}>{status.label}</Badge>
                 {review ? <Badge tone="near">проверить перевод</Badge> : null}
+                {!main && r.status === "ready" && translationHeld(r) ? <Badge tone="near">семья видит переводы историй</Badge> : null}
               </p>
               <p className="text-sm text-muted">
                 {tellers.get(r.storyteller_id) ?? "рассказчик"} · историй {r.story_order?.length ?? 0} · {fmtTime(r.updated_at)}

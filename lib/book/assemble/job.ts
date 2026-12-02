@@ -399,7 +399,8 @@ const realModel = (m: string) => Boolean(m) && m !== "cache" && m !== "mock";
 
 /**
  * #494: обратный перевод главы целиком другой моделью. Строка перевода в статусе checking → ready. Флажок major или
- * смысл ≤ 3 — пометка «проверить перевод» (scores.back.review; в checks — что именно), глава показывается. ИИ недоступен —
+ * смысл ≤ 3 — пометка «проверить перевод» (scores.back.review; в checks — что именно), перевод главой не показывается
+ * (на этом языке — переводы историй, translationHeld). ИИ недоступен —
  * попытку повторит таймер; после MAX_BACK_ATTEMPTS глава показывается без проверки (scores.back.error).
  */
 /** #494: первая попытка перевода — её текст и результат обратного перевода (на случай, если повтор окажется хуже). */
@@ -420,7 +421,8 @@ function backRetryOf(row: BookChapter): { note: string; first: BackFirst } | nul
  * #494: обратный перевод главы целиком другой моделью. Строка перевода в статусе checking → ready. Флажок major —
  * ОДИН повтор перевода с замечанием обратного перевода (строка → translating, перевод сделает следующий шаг), потом
  * обратный перевод ещё раз; остаётся лучшая из двух попыток. Остался major или смысл ≤ 3 — пометка «проверить
- * перевод» (scores.back.review; в checks — что именно), глава показывается: это не отказ. ИИ недоступен — попытку
+ * перевод» (scores.back.review; в checks — что именно); перевод главой на этом языке не показывается — там переводы
+ * историй (translationHeld, решение 02.12), русская глава — как была. ИИ недоступен — попытку
  * повторит таймер; после MAX_BACK_ATTEMPTS глава показывается без проверки (scores.back.error).
  */
 async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookChapter, tr: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
