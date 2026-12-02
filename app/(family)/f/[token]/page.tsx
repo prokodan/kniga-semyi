@@ -27,6 +27,12 @@ import { loadChapterRows } from "@/lib/book/chapters-db";
 import { narratorGender } from "@/lib/book/narrator";
 import { chapterListenPath } from "@/lib/book/qr";
 import { ChapterSection } from "./ChapterSection";
+import { after } from "next/server";
+import { getBookLevel } from "@/lib/book/build";
+import { recipesToTranslate } from "@/lib/book/level/recipe";
+import { decisionsView } from "@/lib/decisions/items";
+import { loadDecisions } from "@/lib/decisions/store";
+import { Decisions } from "./Decisions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
@@ -44,9 +50,9 @@ function chapterLabel(c: { status: string; title?: string | null }, section: str
 const cta = "button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark";
 
 // Главная семьи по ссылке /f/<token>: рассказчик, прогресс «3 из 8», «записать».
-export default async function FamilyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string }> }) {
+export default async function FamilyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; decided?: string; undecided?: string }> }) {
   const { token } = await params;
-  const { new: isNew } = await searchParams;
+  const { new: isNew, decided, undecided } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
   // #577 (флаг consent_v2): семья без согласия (создана админкой / кабинетом АКНЦ / до флага) — сначала запасной экран
@@ -87,6 +93,18 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
     chapterRows.filter((r) => r.lang === "ru" && r.storyteller_id === storyteller?.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block),
   );
   const sections = groupBySection(chapters);
+  // #452 (волна 5, чат E; флаг book_assembler): блок «Решения» — вопросы уровня книги (противоречия между главами, сверка
+  // с анкетой, неразборчивые места), «Рецепт семьи» и «главой / рассказами». Только здесь, в PDF не идёт.
+  const level = assembler && storyteller && chapters.length > 0 ? await getBookLevel(family.id) : null;
+  const stored = level ? await loadDecisions(family.id) : [];
+  const decisions = level ? decisionsView({ token, level, rows: chapterRows, storytellerId: storyteller?.id, blocks: sections.map((x) => x.block), stored }) : null;
+  const decisionNote = decided ? { text: decided.slice(0, 300), ok: true } : undecided ? { text: undecided.slice(0, 300), ok: false } : null;
+  const decisionsTop = Boolean(decisions && (decisions.count > 0 || decisionNote));
+  // перевод рецепта на второй язык книги — своей функцией после ответа страницы (если его ещё не пробовали)
+  if (level && recipesToTranslate(level.recipes, stored, langs.slice(0, 2)).length) {
+    const origin = await requestOrigin();
+    after(() => fetch(`${origin}/f/${encodeURIComponent(token)}/recipe`, { method: "POST", signal: AbortSignal.timeout(2_500) }).catch(() => undefined));
+  }
   const chapterLangs = effectiveBookLangs(family, langKk);
   const gender = narratorGender({ storyteller: storyteller?.gender ?? null, name: storyteller?.name });
   // #532 (флаг little_story): подарок «История для самых маленьких» — открывается, когда книга записана целиком.
@@ -145,6 +163,9 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           {progress.stories > 0 ? "Записать ещё рассказ" : "Записать первый рассказ"}
         </Link>
       ) : null}
+
+      {/* #452: вопросы ждут ответа (или только что ответили) — блок над главами; иначе — под ними, не заслоняя книгу */}
+      {decisions && decisionsTop ? <Decisions token={token} view={decisions} message={decisionNote} /> : null}
 
       {chapters.length > 0 && (
         <section className="flex flex-col gap-2">
@@ -252,6 +273,8 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           </Link>
         </section>
       )}
+
+      {decisions && !decisionsTop ? <Decisions token={token} view={decisions} message={null} /> : null}
 
       {gift ? (
         <Link

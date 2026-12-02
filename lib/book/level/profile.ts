@@ -56,9 +56,11 @@ function ownBirth(fact: StoryFact): { places: string[] } | null {
     if (i === 0 || !/^\p{Lu}/u.test(w)) continue;
     // с заглавной после предлога — место («в Уштобе», «под Талдыкорганом»); иначе — человек («родился Ербол»)
     const prev = fold(words[i - 1] ?? "");
-    const afterPlace = places.length > 0 && /^\p{Lu}/u.test(words[i - 1] ?? "");
-    if (["в", "во", "на", "под", "из", "около", "у", "близ"].includes(prev) || afterPlace) places.push(w);
-    else return null;
+    const afterPlace = i > 1 && /^\p{Lu}/u.test(words[i - 1] ?? "");
+    if (!["в", "во", "на", "под", "из", "около", "у", "близ"].includes(prev) && !afterPlace) return null;
+    // «в Талдыкорганской области», «в Приморском крае» — широкое место, с селом из анкеты не спорит
+    if (BROAD.test(fold(words[i + 1] ?? "")) || /(ской|ском|ского|ская|ский|ское)$/u.test(fold(w))) continue;
+    places.push(w);
   }
   return { places };
 }
