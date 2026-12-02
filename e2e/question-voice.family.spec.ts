@@ -115,7 +115,8 @@ test("#572: вопрос звучит хорошим голосом; без же
 
 test("#572: /admin/voice — кандидаты голосов с пробами, библиотека, произношение", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await adminLogin(page, "/admin/voice");
+  await adminLogin(page, "/admin"); // /admin/voice без входа уводит на пульт с PIN
+  await page.goto("/admin/voice");
   await expect(page.getByRole("heading", { name: "Голос вопросов" })).toBeVisible();
   await page.getByRole("button", { name: /Синтезировать пробы/ }).click();
   await expect(page.getByText("Пробы готовы — послушайте.")).toBeVisible({ timeout: 60_000 });
