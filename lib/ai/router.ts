@@ -14,6 +14,7 @@ import { loadPrompt, promptAddenda, promptVariant } from "./prompts";
 import { geminiProvider } from "./providers/gemini";
 import { mockProvider } from "./providers/mock";
 import { openaiProvider } from "./providers/openai";
+import { vertexProvider } from "./providers/vertex";
 import type { AiStore, UsageStatus } from "./store";
 import {
   AiUnavailableError,
@@ -83,6 +84,7 @@ const DEFAULT_PROVIDER_IMPLS: Record<AiProviderName, AiProvider> = {
   mock: mockProvider,
   gemini: geminiProvider,
   openai: openaiProvider,
+  vertex: vertexProvider,
 };
 
 export function createRouter(deps: RouterDeps) {
