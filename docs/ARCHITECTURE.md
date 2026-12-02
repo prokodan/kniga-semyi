@@ -4,7 +4,7 @@
 - **Next.js 16** (App Router, TypeScript strict, Tailwind 4) на **Vercel**, регион `fra1` (`vercel.json`).
 - **Supabase** (Postgres + Storage), регион Frankfurt. Доступ только с сервера по service-ключу.
 - **GitHub Actions:** `ci` (каждый PR), `migrate` (слияние в main), `smoke` (ежедневно), `notify` (Telegram).
-- **ИИ:** роутер `lib/ai` → провайдеры `mock | gemini | openai`.
+- **ИИ:** роутер `lib/ai` → провайдеры `mock | gemini | openai | vertex` (vertex — Google Vertex AI по сервисному аккаунту, только озвучка `tts`, #632).
 
 ## Поток данных
 ```

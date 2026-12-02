@@ -1,11 +1,16 @@
-import "server-only";
-// #632: проба Vertex AI для озвучки. У ключа Gemini API (AI Studio, Tier 1) суточный лимит — 100 запросов к модели TTS;
-// тот же голос через Vertex AI (проект Google Cloud, сервисный аккаунт) идёт по другим квотам. Здесь — только то, что
-// нужно пробе: вход сервисным аккаунтом (JWT → токен), один вызов generateContent и разбор ответа. В продукт этот путь
-// пока не включён: озвучка по-прежнему ходит через роутер ИИ и ключ Gemini API. Секреты не печатаются и не возвращаются.
+// Google Vertex AI (проект Google Cloud, сервисный аккаунт) — провайдер `vertex` роутера ИИ. Только шаг tts (#632).
+// Зачем: у ключа Gemini API (AI Studio, Tier 1) суточный лимит — 100 запросов к модели TTS, библиотека фраз в него не
+// влезает; та же модель и тот же голос через Vertex идут по квотам проекта (проба 03.12: 130 вызовов подряд без отказа,
+// p50 ≈ 2,4 с на фразу ≈ 6 с). Ключ: GOOGLE_VERTEX_CREDENTIALS (JSON ключа сервисного аккаунта, можно в base64),
+// проект: GOOGLE_VERTEX_PROJECT, регион: GOOGLE_VERTEX_LOCATION (по умолчанию global). Нет ключа — роутер пропускает
+// провайдера («нет ключа») и идёт к следующей записи маршрута (gemini — та же модель, тот же голос).
+// Без зависимостей: вход — подписанная заявка (JWT RS256) → токен доступа; вызов — generateContent.
+// Секреты не печатаются: в ошибки попадают только ответы Google.
 import { createSign } from "node:crypto";
-import { generateContentTtsBody, toWav } from "@/lib/ai/providers/gemini";
-import { wavDurationSec } from "@/lib/ai/providers/wav";
+import { env } from "@/lib/env";
+import { ProviderError, type AiProvider, type AiStep, type ProviderCall } from "../types";
+import { generateContentTtsBody, toWav, TTS_TOKENS_PER_SEC, usesInteractionsTts } from "./gemini";
+import { wavDurationSec } from "./wav";
 
 export interface VertexCreds {
   client_email: string;
@@ -32,10 +37,15 @@ export function parseVertexCreds(raw: string | undefined | null): VertexCreds | 
   return null;
 }
 
-export function vertexEnv(): { creds: VertexCreds | null; project: string | null } {
-  const creds = parseVertexCreds(process.env.GOOGLE_VERTEX_CREDENTIALS);
-  const project = process.env.GOOGLE_VERTEX_PROJECT?.trim() || creds?.project_id || null;
-  return { creds, project };
+let parsed: { raw: string; creds: VertexCreds | null } | null = null;
+
+/** Ключ, проект и регион из окружения (ключ разбираем один раз на значение переменной). */
+export function vertexEnv(): { creds: VertexCreds | null; project: string | null; location: string } {
+  const raw = env.vertexCredentials() ?? "";
+  if (!parsed || parsed.raw !== raw) parsed = { raw, creds: parseVertexCreds(raw) };
+  const creds = parsed.creds;
+  const project = env.vertexProject() ?? creds?.project_id ?? null;
+  return { creds, project, location: env.vertexLocation() };
 }
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
@@ -54,13 +64,13 @@ export function jwtAssertion(creds: VertexCreds, nowSec: number): string {
 let cached: { email: string; token: string; until: number } | null = null;
 
 /** Токен доступа сервисного аккаунта; держим до истечения (минус минута). */
-export async function vertexToken(creds: VertexCreds, f: typeof fetch = fetch, now = Date.now()): Promise<string> {
+export async function vertexToken(creds: VertexCreds, f: typeof fetch = fetch, now = Date.now(), signal?: AbortSignal): Promise<string> {
   if (cached && cached.email === creds.client_email && cached.until > now) return cached.token;
   const res = await f(creds.token_uri ?? TOKEN_URI, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwtAssertion(creds, Math.floor(now / 1000)) }),
-    signal: AbortSignal.timeout(10_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
   });
   const j = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
   if (!res.ok || !j.access_token) throw new Error(`вход сервисным аккаунтом: HTTP ${res.status} ${j.error ?? ""} ${j.error_description ?? ""}`.trim().slice(0, 300));
@@ -75,8 +85,8 @@ export function vertexUrl(project: string, location: string, model: string): str
 }
 
 /**
- * Вид тела запроса. Какой из них Vertex принимает для моделей 3.8 — и выясняет проба:
- *  v38        — как в Gemini API для 3.8: стиль в speech_metadata, голос в voiceConfig.voice;
+ * Вид тела запроса. Проба 03.12: модели 3.8 на Vertex принимают v38 (130 из 130). Остальные виды — для пробы и старых моделей:
+ *  v38        — стиль в speech_metadata, голос в voiceConfig.voice;
  *  v38-named  — стиль в speech_metadata, голос по-старому в prebuiltVoiceConfig.voiceName;
  *  legacy     — как для 2.5 / 3.1: стиль словами перед текстом, голос в prebuiltVoiceConfig.voiceName.
  */
@@ -142,3 +152,78 @@ export async function vertexTts(
     return { ...base, ok: false, status: 0, ms: Date.now() - t0, seconds: null, bytes: null, error: (e as Error).message.slice(0, 300), wav: null };
   }
 }
+
+// ---------------- провайдер роутера ----------------
+
+/** Вид запроса по модели: 3.8+ — v38 (проверено пробой), старше — как для 2.5 / 3.1. */
+export const schemaFor = (model: string): VertexSchema => (usesInteractionsTts(model) ? "v38" : "legacy");
+
+interface VertexUsage {
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+}
+
+const failure = (status: number, body: VertexResponse) => {
+  const why = body.error ? `${body.error.status ?? ""} ${body.error.message ?? ""}`.trim() : "";
+  return new ProviderError(`HTTP ${status}${why ? `: ${why.slice(0, 300)}` : ""}`, status === 429 ? "rate_limited" : "error", "vertex");
+};
+
+export const vertexProvider: AiProvider = {
+  name: "vertex",
+  isConfigured: () => {
+    const v = vertexEnv();
+    return Boolean(v.creds && v.project);
+  },
+  supports: (step: AiStep) => step === "tts",
+
+  async call<S extends AiStep>(req: ProviderCall<S>) {
+    const { creds, project, location } = vertexEnv();
+    if (!creds || !project) throw new ProviderError("GOOGLE_VERTEX_CREDENTIALS / GOOGLE_VERTEX_PROJECT не заданы", "unsupported", "vertex");
+    if (req.step !== "tts") throw new ProviderError(`vertex не умеет шаг ${req.step}`, "unsupported", "vertex");
+    const { text, voice, style } = (req as ProviderCall<"tts">).input;
+    const timedOut = () => new ProviderError("timeout", "timeout", "vertex");
+
+    let token: string;
+    try {
+      token = await vertexToken(creds, fetch, Date.now(), req.signal);
+    } catch (e) {
+      if (req.signal.aborted) throw timedOut();
+      throw new ProviderError((e as Error).message, "error", "vertex");
+    }
+    const send = async () => {
+      let res: Response;
+      try {
+        res = await fetch(vertexUrl(project, location, req.model), {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify(vertexTtsBody(schemaFor(req.model), { text, voice, style })),
+          signal: req.signal,
+        });
+      } catch (e) {
+        if (req.signal.aborted) throw timedOut();
+        throw new ProviderError(`network: ${(e as Error).message}`, "error", "vertex");
+      }
+      const body = (await res.json().catch(() => ({}))) as VertexResponse & VertexUsage;
+      return { res, body };
+    };
+    let { res, body } = await send();
+    // 503 / 500 — разовая перегрузка: один повтор, потом следующая запись маршрута
+    if ((res.status === 503 || res.status === 500) && !req.signal.aborted) {
+      await new Promise((r) => setTimeout(r, 800));
+      ({ res, body } = await send());
+    }
+    if (!res.ok) throw failure(res.status, body);
+    const part = body.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+    if (!part?.data) throw new ProviderError("нет аудио в ответе", "bad_output", "vertex");
+    const wav = toWav(part.data, part.mimeType ?? "audio/wav");
+    const durationSec = wavDurationSec(wav) ?? 0;
+    if (durationSec < 0.2) throw new ProviderError("слишком короткое аудио", "bad_output", "vertex");
+    return {
+      output: { audioBase64: wav.toString("base64"), mimeType: "audio/wav", durationSec: Math.round(durationSec * 100) / 100 },
+      usage: {
+        // как у gemini: нет usage в ответе — оценка (текст ≈ 4 символа на токен, звук — 25 токенов в секунду)
+        inputTokens: body.usageMetadata?.promptTokenCount ?? Math.ceil(((style?.length ?? 0) + text.length) / 4),
+        outputTokens: body.usageMetadata?.candidatesTokenCount ?? Math.ceil(durationSec * TTS_TOKENS_PER_SEC),
+      },
+    };
+  },
+};
