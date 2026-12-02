@@ -87,6 +87,11 @@ on:
       judges:
         description: "Сборщик, mode=calibrate: сравнить судей на главах из кэша (#609) — модели через запятую, пара через «+»: gpt-5.4-mini,gpt-5.4,gpt-5.4-mini+gpt-5.4 (personas_set — до 4 личностей, напр. saule,lyudmila). Пусто — обычная калибровка"
         default: ""
+      translate:
+        description: "Сборщик, mode=full: чьи главы переводить на языки книги — langs (набор «Языки») | all (все книги с двумя языками: цифра «перевод главой» для слайда, #600)"
+        type: choice
+        options: [langs, all]
+        default: langs
       pace_ms:
         description: "Сборщик: пауза между живыми вызовами Gemini, мс (платный ключ — 500; бесплатный — 6500)"
         default: "500"
@@ -406,6 +411,8 @@ jobs:
       MODE_FLAG: ${{ needs.assembler-prep.outputs.mode_flag }}
       # #609: mode=calibrate + judges — сравнение судей (eval/otk/judges.ts); CLI читает OTK_JUDGES
       OTK_JUDGES: ${{ inputs.judges }}
+      # #600: translate=all — перевод глав у всех книг прогона с двумя языками
+      OTK_TRANSLATE: ${{ inputs.translate || 'langs' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       # #447: только база «без флага» (как в #425) — поставить здесь '1'; тексты глав в отчёт — личность:раздел через запятую
       BEFORE_ONLY: ""

@@ -57,6 +57,12 @@ export interface OtkCliArgs {
    * засчитывается, только если оба согласны). Без --a / --b. Маршрут judge не меняет.
    */
   judges?: string;
+  /**
+   * #600, full: чьи главы переводить на языки книги. langs (по умолчанию) — набор «Языки»; all — каждая книга прогона, у
+   * которой больше одного языка (цифра «перевод главой» для слайда на всех личностях: KR — lyudmila, pak…; KZ — saule,
+   * oksana, serik).
+   */
+  translate?: "langs" | "all";
   /** calibrate и ab --judges: сколько глав и повторов */
   chapters?: number;
   repeats?: number;
@@ -213,7 +219,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
       aiMode: r.mode,
       ...(r.real ? { maxCalls: sim ? (member.perBlock && member.perBlock > 1 ? MAX_CALLS.simFull : MAX_CALLS.sim) : MAX_CALLS.script } : {}),
       // перевод глав — только у набора «Языки» и только в full (quick считает язык рассказа)
-      translate: args.mode === "full" && member.sets.includes("langs"),
+      translate: args.mode === "full" && (member.sets.includes("langs") || args.translate === "all"),
       translateRetryAi: r.translateRetry.ai,
       translateLadder: r.translateLadder,
       judgeConcurrency: r.judgeParallel ? 4 : 1,

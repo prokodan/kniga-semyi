@@ -1,6 +1,10 @@
 // #605: прогон «из кэша» должен давать те же входы шагов ИИ, что и прогон с живыми вызовами — иначе кэш промахивается.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRouter } from "@/lib/ai/router";
+import { MemoryStore } from "@/lib/ai/store";
 import { storiesFromScript } from "./assembler";
+import { runOtkPersona } from "./otk/run";
+import { memberOf } from "./otk/sets";
 import { loadPersona } from "./sim/persona";
 
 const NAMES = ["Айша", "Болат", "Гульнар", "Марат", "Дина", "Ержан", "Канат", "Жанна", "Тимур", "Алия", "Нурлан", "Зарина", "Аскар", "Мадина", "Данияр", "Камила"];
@@ -51,4 +55,22 @@ describe("eval сборщика: воспроизводимость входов
     expect(fast.inputs.length).toBeGreaterThan(3);
     expect(slow.inputs).toEqual(fast.inputs);
   });
+
+  it("личности не влияют друг на друга в одном процессе: входы ИИ у saule те же после lyudmila, что и в отдельном прогоне", async () => {
+    const run = async (personas: string[]) => {
+      const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+      const seen = new Map<string, string[]>();
+      for (const key of personas) {
+        const inputs: string[] = [];
+        seen.set(key, inputs);
+        const ai = { run: ((step: never, input: never, opts?: never) => (inputs.push(`${String(step)}:${JSON.stringify(input)}`), router.run(step, input, opts))) as typeof router.run };
+        await runOtkPersona({ persona: loadPersona(key), member: memberOf(key), ai, aiMode: "mock", translate: true });
+      }
+      return seen;
+    };
+    const together = await run(["lyudmila", "saule"]);
+    const alone = await run(["saule"]);
+    expect(alone.get("saule")!.length).toBeGreaterThan(40);
+    expect(together.get("saule")).toEqual(alone.get("saule"));
+  }, 60_000);
 });

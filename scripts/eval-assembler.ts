@@ -13,6 +13,7 @@
 // ОТК #599 (docs/v2/QUALITY_OTK.md §8) — режимы: --mode quick | full | rescore | ab | calibrate (eval/otk/cli.ts).
 //   npm run eval:assembler -- --mode quick                      # набор «Полная книга», всё из кэша, цель ≤ 10 мин
 //   npm run eval:assembler -- --mode full                       # все наборы: ворота + отчёты «Языки» и «Трудные»
+//   npm run eval:assembler -- --mode full --translate all       # #600: перевод глав у всех книг с двумя языками (цифра для слайда)
 //   npm run eval:assembler -- --mode rescore --from eval-out/otk/full.json   # ворота по артефакту, без ИИ
 //   npm run eval:assembler -- --mode ab --a main.json --b branch.json        # две ветки или два промпта попарно
 //   npm run eval:assembler -- --mode ab --judges gpt-5.4-mini,gpt-5.4,gpt-5.4-mini+gpt-5.4   # #609: какой судья сильнее
@@ -115,6 +116,7 @@ async function main() {
       a: { type: "string" },
       b: { type: "string" },
       judges: { type: "string" },
+      translate: { type: "string" },
       chapters: { type: "string" },
       repeats: { type: "string" },
       "no-report": { type: "boolean", default: false },
@@ -145,6 +147,7 @@ async function main() {
       ...(values.b ? { b: values.b } : {}),
       ...(values.assemble ? { assemble: values.assemble.split(",")[0]!.trim() } : {}),
       ...((values.judges ?? process.env.OTK_JUDGES)?.trim() ? { judges: (values.judges ?? process.env.OTK_JUDGES)!.trim() } : {}),
+      ...((values.translate ?? process.env.OTK_TRANSLATE)?.trim() === "all" ? { translate: "all" as const } : {}),
       ...(values.chapters ? { chapters: Number(values.chapters) } : {}),
       ...(values.repeats ? { repeats: Number(values.repeats) } : {}),
       noReport: values["no-report"],
