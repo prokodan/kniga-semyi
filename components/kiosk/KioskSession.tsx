@@ -14,7 +14,7 @@ import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
-import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "@/app/(family)/_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "@/app/(family)/_ui/speak";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -209,11 +209,12 @@ export function KioskSession(props: KioskSessionProps) {
 
   // #169: каждый новый вопрос озвучивается сам, один раз (ключ — текст). Не стартовал за ~1 с — «▶ Прослушать вопрос».
   const questionText = current && phase === "ask" ? [current.bridge, current.prompt].filter(Boolean).join(" ") : null;
+  const questionBridge = current && phase === "ask" ? (current.bridge ?? null) : null; // #593: мостик — отдельным запросом
   const speech = useSpeechState();
   const speechBlocked = Boolean(questionText) && speech.status === "blocked" && speech.text === questionText;
   useEffect(() => {
-    if (questionText) speak(questionText, { auto: true });
-  }, [questionText]);
+    if (questionText) speak(questionText, { auto: true, bridge: questionBridge });
+  }, [questionText, questionBridge]);
   useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
 
   async function toggleArchive(next: boolean) {
@@ -300,6 +301,7 @@ export function KioskSession(props: KioskSessionProps) {
   async function onSend(t: Take, onProgress: (p: number) => void) {
     if (!current) return;
     stopSpeaking();
+    speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
     const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
@@ -343,7 +345,7 @@ export function KioskSession(props: KioskSessionProps) {
 
   function listen() {
     if (!current || recording) return;
-    speak([current.bridge, current.prompt].filter(Boolean).join(" "));
+    speak([current.bridge, current.prompt].filter(Boolean).join(" "), { bridge: current.bridge });
   }
 
   function finish() {

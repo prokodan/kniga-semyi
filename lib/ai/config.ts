@@ -89,7 +89,17 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // запасной — 3.1 Flash TTS Preview (generateContent). OpenAI TTS (gpt-4o-mini-tts, tts-1) в маршрут не ставим: OpenAI
   // закрывает их 06.01.2027, замены для /v1/audio/speech нет. Голос другого провайдера посреди интервью — хуже, чем голос
   // браузера: его и играет клиент, если синтез не успел (1,5 с). 25 с — библиотека и живой синтез идут в фоне.
-  tts: route("tts", [{ provider: "gemini", model: "gemini-3.8-flash-tts" }, { provider: "gemini", model: "gemini-3.1-flash-tts-preview" }], 25_000),
+  // #593: в маршруте — все модели кандидатов голоса; lib/voice зовёт только выбранную (avoidModels), без смешивания голосов
+  tts: route(
+    "tts",
+    [
+      { provider: "gemini", model: "gemini-3.8-flash-tts" },
+      { provider: "gemini", model: "gemini-3.8-flash-lite-tts" },
+      { provider: "openai", model: "gpt-4o-mini-tts" },
+      { provider: "gemini", model: "gemini-3.1-flash-tts-preview" },
+    ],
+    25_000,
+  ),
   // #572: ударение в именах и местах — дешёвый текстовый шаг, как completeness: Flash-Lite → Flash → платный резерв.
   pronounce: route("pronounce", [FLASH_LITE, FLASH, OPENAI_TEXT], 15_000),
 };
@@ -138,6 +148,8 @@ export const PRICING: Record<string, Price> = {
   "gemini-3.8-flash-tts": { inPerM: 0.5, outPerM: 9 },
   "gemini-3.8-flash-lite-tts": { inPerM: 0.5, outPerM: 6 },
   "gemini-3.1-flash-tts-preview": { inPerM: 1, outPerM: 20 },
+  // #593: кандидат голоса OpenAI (снимается 06.01.2027): $0,60 текст / $12 аудио за 1M (≈ $0,015 за минуту звука)
+  "gpt-4o-mini-tts": { inPerM: 0.6, outPerM: 12 },
 };
 
 /** Плановые смены цен: с даты (UTC, включительно) действует новая цена модели. */

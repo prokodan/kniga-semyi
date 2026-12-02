@@ -11,6 +11,11 @@ const Body = z.object({
   kind: z.enum(["library", "live", "mixed"]),
   waitMs: z.number().int().min(0).max(600_000).nullable().optional(),
   reason: z.enum(["timeout", "failed", "network", "error"]).nullable().optional(),
+  /** #593: прозвучала фраза-ожидание; мс до звука самого вопроса */
+  filler: z.boolean().optional(),
+  totalMs: z.number().int().min(0).max(600_000).nullable().optional(),
+  /** #593: живой мостик модели не успел за 8 с — прозвучал нейтральный из библиотеки */
+  bridgeNeutral: z.boolean().optional(),
 });
 
 // POST /api/voice/metric — #572 замер: как прозвучал вопрос — синтезом или голосом браузера (цель ≥ 95 % синтезом).
@@ -20,7 +25,16 @@ export async function POST(req: Request) {
     const b = Body.parse(await readJson(req));
     const family = await voiceFamily(b.token);
     if (!voiceOn(family)) return ok({ ok: false });
-    await getVoiceStore().addEvent({ family_id: family.id, outcome: b.outcome, kind: b.kind, wait_ms: b.waitMs ?? null, reason: b.reason ?? null });
+    await getVoiceStore().addEvent({
+      family_id: family.id,
+      outcome: b.outcome,
+      kind: b.kind,
+      wait_ms: b.waitMs ?? null,
+      reason: b.reason ?? null,
+      filler: b.filler ?? false,
+      total_ms: b.totalMs ?? null,
+      bridge_neutral: b.bridgeNeutral ?? false,
+    });
     return ok({ ok: true });
   } catch (e) {
     console.warn("[voice] metric:", e instanceof Error ? e.message : e);

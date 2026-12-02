@@ -4,6 +4,7 @@ import "server-only";
 // Supabase, unit-тесты): файлы отдаём data:-ссылками.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
+import type { EventRow } from "./metrics";
 
 /** Итоговые файлы живут вечно под хэшем: кэш браузера и CDN — год (immutable по смыслу: новый звук — новый хэш). */
 export const AUDIO_CACHE_SEC = 31_536_000;
@@ -44,7 +45,7 @@ export interface LibraryRow {
   text_key: string;
   spec_key: string;
   text: string;
-  kind: "question" | "bridge" | "reask" | "gentle";
+  kind: "question" | "bridge" | "reask" | "gentle" | "filler" | "ack" | "neutral";
   ref: string | null;
   takes: string[];
   round: number;
@@ -74,8 +75,15 @@ export interface VoiceEvent {
   family_id: string | null;
   outcome: "synth" | "browser";
   kind: "library" | "live" | "mixed";
+  /** мс от показа вопроса до первого звука (фраза-ожидание тоже звук) */
   wait_ms: number | null;
   reason: string | null;
+  /** #593: прозвучала фраза-ожидание */
+  filler?: boolean;
+  /** #593: мс до звука самого вопроса */
+  total_ms?: number | null;
+  /** #593: вместо живого мостика модели — нейтральный из библиотеки */
+  bridge_neutral?: boolean;
 }
 
 export interface VoiceStore {
@@ -99,6 +107,8 @@ export interface VoiceStore {
   addEvent(e: VoiceEvent): Promise<void>;
   /** Доля синтеза за последние days дней */
   eventStats(days: number): Promise<{ outcome: string; kind: string; n: number; avg_wait_ms: number | null }[]>;
+  /** #593: события за days дней — для медианы и 90-го процентиля (lib/voice/metrics.ts) */
+  eventRows(days: number): Promise<(EventRow & { reason: string | null })[]>;
   /** Сколько провайдер синтезировал живые фразы (мс, audio.synthMs) за days дней — для цели «живой вопрос за 4 с» */
   liveSynthMs(days: number): Promise<number[]>;
 }
@@ -246,6 +256,17 @@ export class SupabaseVoiceStore implements VoiceStore {
     return synthTimes((data ?? []) as { audio: Record<string, unknown> | null }[]);
   }
 
+  async eventRows(days: number) {
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const { data, error } = await this.db
+      .from("voice_events")
+      .select("outcome, kind, wait_ms, filler, total_ms, bridge_neutral, reason")
+      .gte("created_at", since)
+      .limit(20_000);
+    if (error) throw new Error(`voice_events: ${error.message}`);
+    return (data ?? []) as (EventRow & { reason: string | null })[];
+  }
+
   async eventStats(days: number) {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
     const { data, error } = await this.db.from("voice_events").select("outcome, kind, wait_ms").gte("created_at", since).limit(50_000);
@@ -353,6 +374,12 @@ export class MemoryVoiceStore implements VoiceStore {
   async liveSynthMs(days: number) {
     const since = Date.now() - days * 86_400_000;
     return synthTimes([...this.clips.values()].filter((c) => c.kind === "live" && c.status === "ready" && Date.parse(c.created_at ?? "") >= since));
+  }
+  async eventRows(days: number) {
+    const since = Date.now() - days * 86_400_000;
+    return this.events
+      .filter((e) => Date.parse(e.created_at) >= since)
+      .map((e) => ({ outcome: e.outcome, kind: e.kind, wait_ms: e.wait_ms, filler: e.filler ?? false, total_ms: e.total_ms ?? null, bridge_neutral: e.bridge_neutral ?? false, reason: e.reason }));
   }
   async eventStats(days: number) {
     const since = Date.now() - days * 86_400_000;

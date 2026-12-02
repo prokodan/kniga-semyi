@@ -9,7 +9,7 @@ import { RECIPE_FOLLOWUP } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { normalizeText, textKey } from "./text";
 
-export type LibraryKind = "question" | "bridge" | "reask" | "gentle";
+export type LibraryKind = "question" | "bridge" | "reask" | "gentle" | "filler" | "ack" | "neutral";
 
 export interface LibraryText {
   key: string;
@@ -34,6 +34,52 @@ export const ENGINE_PHRASES: Readonly<Record<string, string>> = {
   pause: "Спасибо, что поделились этим. Давайте немного передохнём — к этой теме можно вернуться позже, когда захотите.",
   finished: "Спасибо вам огромное! Все вопросы позади — теперь из ваших рассказов соберём книгу.",
 };
+
+/**
+ * #593 фразы-ожидания: звучат, только если живой синтез (мостик модели, вопрос с именем, уточнение) не готов к моменту,
+ * когда пора говорить, — вместо тишины. Короткие, нейтральные, без «спасибо» (его часто говорит мостик), голосом
+ * интервьюера (женский род). Подряд одна и та же не звучит (speak.ts).
+ */
+export const FILLERS: readonly string[] = [
+  "Так… сейчас спрошу дальше.",
+  "Хорошо… минуточку.",
+  "Секундочку, подберу следующий вопрос.",
+  "Так, так… одну минуту.",
+  "Хорошо. Сейчас продолжим.",
+  "Минутку… я записываю.",
+  "Угу… сейчас спрошу.",
+  "Так… дайте мне секунду.",
+  "Хорошо, хорошо… сейчас.",
+  "Сейчас-сейчас… минуточку.",
+];
+
+/**
+ * #593 (поправка Данила) отклики: звучат сразу, как рассказчик закончил ответ (нажал «Отправить»), — пока идут
+ * расшифровка и next_question. Около секунды, без вопроса; подряд один и тот же не звучит (speak.ts → speakAck).
+ */
+export const ACKS: readonly string[] = [
+  "Спасибо.",
+  "Понимаю…",
+  "Угу, спасибо.",
+  "Спасибо вам.",
+  "Хорошо, спасибо.",
+  "Ясно… спасибо.",
+  "Угу…",
+  "Понятно.",
+  "Спасибо, очень интересно.",
+  "Да-да, понимаю.",
+];
+
+/**
+ * #593 нейтральные мостики: живой мостик модели («Спасибо, что поделились рассказом о вашей маме, Күләш») не успел за
+ * 8 с — вместо него звучит один из этих, затем вопрос. Не совпадают с мостиком заглушки ИИ (mock), чтобы e2e проверял живой.
+ */
+export const NEUTRAL_BRIDGES: readonly string[] = [
+  "Спасибо, что рассказали.",
+  "Спасибо вам за рассказ.",
+  "Спасибо, что поделились.",
+  "Спасибо, это важно для книги.",
+];
 
 /** Бережная приписка пункта костяка — как gentlePhrase в lib/interview/spine.ts (с точкой в конце). */
 const gentlePhrase = (g: string) => (/[.!?…]$/.test(g.trim()) ? g.trim() : `${g.trim()}.`);
@@ -67,6 +113,9 @@ export function libraryTexts(): LibraryText[] {
   for (const b of LIFE_BLOCKS) add(blockTransition(b), "bridge", `transition:${b}`);
   for (const item of SPINE) if (item.gentle) add(gentlePhrase(item.gentle), "gentle", item.id);
   add(CONFIRM_TAIL, "reask", "confirm_tail");
+  FILLERS.forEach((f, i) => add(f, "filler", `filler:${i + 1}`));
+  ACKS.forEach((f, i) => add(f, "ack", `ack:${i + 1}`));
+  NEUTRAL_BRIDGES.forEach((f, i) => add(f, "neutral", `neutral:${i + 1}`));
   add(RECIPE_FOLLOWUP, "reask", "recipe");
   cached = [...out.values()];
   return cached;
