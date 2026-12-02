@@ -23,6 +23,7 @@ export function ServerRunner({ env, initial }: { env: string; initial: JobView |
   const [job, setJob] = useState<JobView | null>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [takes, setTakes] = useState(3);
   const wasRunning = useRef(initial?.status === "running");
 
   const running = job?.status === "running";
@@ -60,14 +61,22 @@ export function ServerRunner({ env, initial }: { env: string; initial: JobView |
   return (
     <div className="flex flex-col gap-2" data-server-runner="">
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnCls} disabled={busy || (running && !broken)} onClick={() => call(startLibraryServerAction)}>
+        <button type="button" className={btnCls} disabled={busy || (running && !broken)} onClick={() => call(() => startLibraryServerAction(takes))}>
           {running && !broken ? "Сервер генерирует…" : broken ? `Продолжить на сервере (${env})` : `Запустить на сервере (${env})`}
         </button>
         {running ? (
           <button type="button" className={btnGhostCls} disabled={busy} onClick={() => call(stopLibraryServerAction)}>
             Остановить
           </button>
-        ) : null}
+        ) : (
+          <label className="flex min-h-12 items-center gap-2 text-sm">
+            дублей на фразу
+            <select className="min-h-12 rounded-button border border-line bg-paper px-3" value={takes} onChange={(e) => setTakes(Number(e.target.value))}>
+              <option value={3}>3 — полная библиотека</option>
+              <option value={1}>1 — чтобы зазвучали все фразы</option>
+            </select>
+          </label>
+        )}
       </div>
       {job ? (
         <p aria-live="polite" data-server-progress="">
@@ -78,7 +87,8 @@ export function ServerRunner({ env, initial }: { env: string; initial: JobView |
       ) : null}
       {job && job.status !== "none" ? (
         <p className="text-sm text-muted">
-          Дублей готово {job.takesReady} из {job.takesTotal}
+          Уже звучит из библиотеки (готов играющий дубль): {job.playable} из {job.total} фраз · все три дубля — у {job.full}
+          {job.takes < 3 ? ` · этот запуск — по ${job.takes} дубл. на фразу` : ""} · дублей готово {job.takesReady} из {job.takesTotal}
           {job.takesFailed ? ` · не синтезировались: ${job.takesFailed}` : ""} · в этом запуске синтезировано {job.synthesized} ({Math.round(job.seconds)} с звука), пачек{" "}
           {job.batches} · голос {job.voice}
           {job.message ? ` · ${job.message}` : ""}
@@ -87,8 +97,9 @@ export function ServerRunner({ env, initial }: { env: string; initial: JobView |
       ) : null}
       {broken ? <p className="text-sm text-muted">Запуск не обновлялся больше двух минут — цепочка прервалась. Нажмите «Продолжить на сервере».</p> : null}
       <p className="text-sm text-muted">
-        Вкладку можно закрыть: сервер идёт пачками сам и продолжает с места. Упавший дубль повторяется до 2 раз; голос и модель — только
-        выбранные, запасные модели выключены. То же — Actions → voice-library (target: {env}).
+        Вкладку можно закрыть: сервер идёт пачками сам и продолжает с места. Сначала — первый дубль каждой фразы, потом вторые и третьи.
+        Упавший дубль повторяется до 2 раз; голос и модель — только выбранные, запасные модели выключены. У провайдера суточный лимит запросов:
+        упёрлись — запуск остановится и скажет почему, позже продолжит с места. То же — Actions → voice-library (target: {env}).
       </p>
       {error ? (
         <p role="alert" className="text-sm text-danger">

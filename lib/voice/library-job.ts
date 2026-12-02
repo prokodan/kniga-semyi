@@ -9,8 +9,13 @@ import "server-only";
 //    следующая — через минуту; попытки дубля на это не тратятся (на staging 02.12 так упали 6 дублей из 89). Пять пачек
 //    подряд без единого нового дубля из-за лимита — запуск останавливается с понятной причиной.
 //  - Дубли идут по одному, с темпом (PACE_*): параллельные вызовы провайдер режет лимитом, а подряд по одному проходят.
+//  - Сначала — первый дубль КАЖДОЙ фразы, потом вторые, потом третьи: у ключа staging суточный лимит ≈ 100 запросов к
+//    модели TTS (02.12 после 107-го удачного вызова — только отказы), и важнее, чтобы зазвучали все фразы (отклики,
+//    фразы-ожидания, мостики), чем чтобы у первых вопросов было по три дубля. Запуск можно ограничить числом дублей на
+//    фразу (takes: 1) — остаток суточного лимита останется живому интервью.
 //  - Голос не меняется: синтез — только выбранной моделью (synth.ts → onlyModel, запасные модели маршрута исключены);
 //    сменили голос или стиль посреди запуска — запуск останавливается, а не смешивает голоса.
+import { getAiMode } from "@/lib/ai";
 import { priceOf } from "@/lib/ai/config";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
 import { getDbOrNull } from "@/lib/db";
@@ -71,8 +76,12 @@ export type JobBy = "admin" | "workflow";
 export interface LibraryProgress {
   /** Фраз в библиотеке (по коду) */
   total: number;
-  /** Фраз, у которых готовы все дубли */
+  /** Фраз, у которых готовы все дубли этого запуска (первые `takes` из трёх; по умолчанию — все три) */
   ready: number;
+  /** Фраз, у которых готовы все три дубля */
+  full: number;
+  /** Фраз, которые уже звучат из библиотеки: готов играющий дубль (выбранный, а без выбора — первый) */
+  playable: number;
   /** Фраз, у которых дубль упал и попытки исчерпаны */
   failed: number;
   /** Фраз, которые ещё синтезируются */
@@ -83,6 +92,8 @@ export interface LibraryProgress {
 }
 
 export interface LibraryJob extends LibraryProgress {
+  /** Сколько дублей на фразу делает этот запуск: 1–3 (сначала первые у всех фраз) */
+  takes?: number;
   spec_key: string;
   /** Для показа: каким голосом идёт запуск */
   voice: string;
@@ -123,25 +134,33 @@ function takeHashes(item: LibraryItemView, spec: { voice: string; style: string;
   return item.row && item.row.takes.length === TAKES ? item.row.takes : libraryTakeHashes(item.text, spec, 0);
 }
 
-/** Прогресс библиотеки по состоянию базы и счётчику падений запуска. */
+/** Сколько дублей на фразу просили: 1–3. */
+export const depthOf = (takes: number | null | undefined) => Math.max(1, Math.min(TAKES, Math.round(Number(takes) || TAKES)));
+
+/** Прогресс библиотеки по состоянию базы и счётчику падений запуска; depth — сколько дублей на фразу нужно запуску. */
 export function progressOf(
   items: readonly LibraryItemView[],
   clips: ReadonlyMap<string, ClipRow>,
   attempts: Readonly<Record<string, number>>,
   spec: { voice: string; style: string; model: string },
+  depth: number = TAKES,
 ): LibraryProgress {
-  const p: LibraryProgress = { total: items.length, ready: 0, failed: 0, remaining: 0, takesTotal: items.length * TAKES, takesReady: 0, takesFailed: 0 };
+  const p: LibraryProgress = { total: items.length, ready: 0, full: 0, playable: 0, failed: 0, remaining: 0, takesTotal: items.length * depth, takesReady: 0, takesFailed: 0 };
   for (const it of items) {
+    const hashes = takeHashes(it, spec);
+    const isReady = (h: string | undefined) => Boolean(h) && clips.get(h!)?.status === "ready";
     let ready = 0;
     let dead = 0;
-    for (const h of takeHashes(it, spec)) {
-      if (clips.get(h)?.status === "ready") ready++;
+    for (const h of hashes.slice(0, depth)) {
+      if (isReady(h)) ready++;
       else if (exhausted(attempts, h)) dead++;
     }
     p.takesReady += ready;
     p.takesFailed += dead;
-    if (ready === TAKES) p.ready++;
-    else if (ready + dead === TAKES) p.failed++;
+    if (hashes.every(isReady)) p.full++;
+    if (isReady(hashes[it.row?.chosen ?? 0] ?? hashes[0])) p.playable++;
+    if (ready === depth) p.ready++;
+    else if (ready + dead === depth) p.failed++;
     else p.remaining++;
   }
   return p;
@@ -180,8 +199,9 @@ async function snapshot(store: VoiceStore, only?: readonly string[]): Promise<Sn
   return { spec, items, clips };
 }
 
-function freshJob(snap: Snapshot, by: JobBy, now: number): LibraryJob {
+function freshJob(snap: Snapshot, by: JobBy, now: number, takes: number = TAKES): LibraryJob {
   return {
+    takes: depthOf(takes),
     spec_key: specKey(snap.spec),
     voice: snap.spec.voice,
     model: snap.spec.model,
@@ -199,7 +219,7 @@ function freshJob(snap: Snapshot, by: JobBy, now: number): LibraryJob {
     seconds: 0,
     last_error: null,
     message: null,
-    ...progressOf(snap.items, snap.clips, {}, snap.spec),
+    ...progressOf(snap.items, snap.clips, {}, snap.spec, depthOf(takes)),
   };
 }
 
@@ -207,11 +227,11 @@ function freshJob(snap: Snapshot, by: JobBy, now: number): LibraryJob {
  * Начать запуск (кнопка «Запустить на сервере», первый вызов workflow): счётчик падений — с нуля, упавшие дубли получают
  * новые попытки. Запуск того же голоса уже идёт — не трогаем его (продолжится как есть).
  */
-export async function startLibraryJob(by: JobBy, store: VoiceStore = getVoiceStore(), now = Date.now()): Promise<LibraryJob> {
+export async function startLibraryJob(by: JobBy, store: VoiceStore = getVoiceStore(), now = Date.now(), takes: number = TAKES): Promise<LibraryJob> {
   const snap = await snapshot(store);
   const old = await getLibraryJob(store);
   if (old && old.spec_key === specKey(snap.spec) && jobAlive(old, now)) return old;
-  const job = freshJob(snap, by, now);
+  const job = freshJob(snap, by, now, takes);
   if (job.remaining === 0) job.status = job.failed ? "failed" : "done";
   await store.setSetting(JOB_KEY, job);
   return job;
@@ -241,11 +261,15 @@ export interface BatchOptions {
   by?: JobBy;
   /** Начать новый запуск, если прежний закончен или прерван (сбросить счётчик падений) */
   start?: boolean;
+  /** Сколько дублей на фразу делает новый запуск (1–3, по умолчанию 3); у продолжения — как у запуска */
+  takes?: number;
   /** Часы и сроки — для тестов */
   now?: () => number;
   startMs?: number;
   hardMs?: number;
   sleep?: (ms: number) => Promise<void>;
+  /** Шаг между стартами дублей (тесты); по умолчанию — темп запуска, а с заглушкой ИИ — 0 */
+  paceMs?: number;
   /** Только эти фразы (ключи) — для тестов: вся библиотека — сотни дублей */
   only?: readonly string[];
 }
@@ -264,7 +288,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
 
   if (!job || (opts.start && !(job.spec_key === key && jobAlive(job, t0)))) {
     // первого запуска ещё не было, или просили новый (прежний закончен / прерван / другим голосом): счётчик падений — с нуля
-    job = freshJob(snap, opts.by ?? job?.by ?? "admin", t0);
+    job = freshJob(snap, opts.by ?? job?.by ?? "admin", t0, opts.takes);
   } else if (job.spec_key !== key) {
     // голос или стиль сменили посреди запуска — не смешиваем: старый запуск останавливаем, новый — только явно
     if (job.status === "running") {
@@ -274,46 +298,49 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     return { job, more: false, busy: false, backoffMs: 0, batch: none };
   } else if (job.status !== "running") {
     // закончен / остановлен, а «start» не просили — только обновить цифры (что-то могли досинтезировать руками)
-    const p = progressOf(snap.items, snap.clips, job.attempts, snap.spec);
+    const p = progressOf(snap.items, snap.clips, job.attempts, snap.spec, depthOf(job.takes));
     return { job: { ...job, ...p }, more: false, busy: false, backoffMs: 0, batch: none };
   }
 
   if (job.batch_started_at && t0 - Date.parse(job.batch_started_at) < BATCH_LEASE_MS) {
-    return { job: { ...job, ...progressOf(snap.items, snap.clips, job.attempts, snap.spec) }, more: true, busy: true, backoffMs: 0, batch: none };
+    return { job: { ...job, ...progressOf(snap.items, snap.clips, job.attempts, snap.spec, depthOf(job.takes)) }, more: true, busy: true, backoffMs: 0, batch: none };
   }
   job = { ...job, status: "running", batch_started_at: iso(t0), updated_at: iso(t0), message: null };
   await store.setSetting(JOB_KEY, job);
 
   const attempts = { ...job.attempts };
+  const depth = depthOf(job.takes);
   const startUntil = t0 + (opts.startMs ?? BATCH_START_MS);
   const hardStop = t0 + (opts.hardMs ?? BATCH_HARD_MS);
 
-  // что синтезировать: по порядку библиотеки (вопросы → мостики → прочее), дубль за дублем
+  // что синтезировать: сначала первый дубль каждой фразы (по порядку библиотеки: вопросы → мостики → прочее), потом
+  // вторые, потом третьи — чтобы при суточном лимите провайдера сначала зазвучали ВСЕ фразы
   const newRows: LibraryRow[] = [];
   const jobs: { req: ClipRequest; hash: string }[] = [];
   const touch: ClipRow[] = [];
-  for (const it of snap.items) {
-    const hashes = takeHashes(it, snap.spec);
-    const round = it.row && it.row.takes.length === TAKES ? it.row.round : 0;
+  const plan = snap.items.map((it) => ({ it, hashes: takeHashes(it, snap.spec), round: it.row && it.row.takes.length === TAKES ? it.row.round : 0 }));
+  for (const { it, hashes } of plan) {
     if (!it.row || it.row.takes.length !== TAKES) {
       newRows.push({ text_key: it.key, spec_key: key, text: it.text, kind: it.kind, ref: it.ref, takes: hashes, round: 0, chosen: null });
     }
-    takeNumbers(round).forEach((take, i) => {
+  }
+  for (let i = 0; i < TAKES; i++) {
+    for (const { it, hashes, round } of plan) {
       const c = snap.clips.get(hashes[i]!);
       if (c?.status === "ready") {
         // готовый дубль старой обработки или из приватного бакета (фразу синтезировал живой путь) — довести до студийного
         if ((c.audio_version ?? 0) < AUDIO_VERSION || !c.public) touch.push(c);
-        return;
+        continue;
       }
-      if (exhausted(attempts, hashes[i]!)) return;
-      if (c?.status === "pending" && t0 - Date.parse(c.updated_at ?? "") < STALE_PENDING_MS) return; // синтезирует другой
-      jobs.push({ req: { kind: "library", text: it.text, synthText: ruRule(it.text), spec: snap.spec, take, deadline: hardStop }, hash: hashes[i]! });
-    });
+      if (i >= depth || exhausted(attempts, hashes[i]!)) continue;
+      if (c?.status === "pending" && t0 - Date.parse(c.updated_at ?? "") < STALE_PENDING_MS) continue; // синтезирует другой
+      jobs.push({ req: { kind: "library", text: it.text, synthText: ruRule(it.text), spec: snap.spec, take: takeNumbers(round)[i]!, deadline: hardStop }, hash: hashes[i]! });
+    }
   }
   await store.upsertLibrary(newRows);
   // синтезировать нечего, но не всё готово — недостающие дубли ещё синтезирует другая пачка (или её pending не истёк):
   // подождать, а не крутить пустые пачки
-  const waiting = jobs.length === 0 && progressOf(snap.items, snap.clips, attempts, snap.spec).remaining > 0;
+  const waiting = jobs.length === 0 && progressOf(snap.items, snap.clips, attempts, snap.spec, depth).remaining > 0;
   if (waiting) await (opts.sleep ?? sleep)(WAIT_PENDING_MS);
   for (const c of touch) {
     if (clock() > startUntil) break;
@@ -326,7 +353,9 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   let seconds = 0;
   let lastError: string | null = null;
   // по одному дублю, не чаще темпа: параллельные вызовы провайдер режет лимитом (429)
-  const pace = Math.max(PACE_MIN_MS, Math.min(PACE_MAX_MS, job.pace_ms ?? PACE_START_MS));
+  const basePace = Math.max(PACE_MIN_MS, Math.min(PACE_MAX_MS, job.pace_ms ?? PACE_START_MS));
+  // заглушка ИИ (mock: локально, e2e) лимитов не имеет — там без пауз
+  const pace = opts.paceMs ?? (getAiMode() === "mock" ? 0 : basePace);
   const nap = opts.sleep ?? sleep;
   let lastStart = 0;
   for (const { req, hash } of jobs) {
@@ -359,10 +388,10 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     // pending — синтез не уложился в срок пачки: не падение, дубль подберёт следующая пачка
   }
   // темп на следующую пачку: упёрлись в лимит — реже; прошли чисто — чуть чаще
-  const nextPace = limited > 0 ? Math.min(PACE_MAX_MS, Math.round(pace * 1.5)) : synthesized >= 3 && failed === 0 ? Math.max(PACE_MIN_MS, Math.round(pace * 0.9)) : pace;
+  const nextPace = limited > 0 ? Math.min(PACE_MAX_MS, Math.round(basePace * 1.5)) : synthesized >= 3 && failed === 0 ? Math.max(PACE_MIN_MS, Math.round(basePace * 0.9)) : basePace;
 
   const after = await snapshot(store, opts.only);
-  const p = progressOf(after.items, after.clips, attempts, after.spec);
+  const p = progressOf(after.items, after.clips, attempts, after.spec, depth);
   const stalls = synthesized === 0 && failed === 0 && limited === 0 && p.remaining > 0 ? job.stalls + (waiting ? 0 : 1) : 0;
   const limitedRuns = limited > 0 && synthesized === 0 ? (job.limited ?? 0) + 1 : 0;
   let status: JobStatus = "running";
@@ -370,12 +399,13 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   if (p.remaining === 0) {
     status = p.failed ? "failed" : "done";
     message = p.failed ? `Не синтезировались после ${MAX_RETRIES + 1} попыток: ${p.takesFailed} дубл. у ${p.failed} фраз.` : null;
+    if (!p.failed && depth < TAKES) message = `Готово по ${depth} дубл. на фразу. Остальные дубли — запуском с «3 дубля».`;
   } else if (stalls >= MAX_STALLS) {
     status = "stalled";
     message = `Нет движения ${MAX_STALLS} пачки подряд — смотрите /admin/ai (шаг tts) и запустите ещё раз.`;
   } else if (limitedRuns >= MAX_LIMITED) {
     status = "stalled";
-    message = `Провайдер ${MAX_LIMITED} пачек подряд отвечает «лимит запросов» (429) — похоже на лимит дня или ключа. Запустите позже: продолжит с места.`;
+    message = `Провайдер ${MAX_LIMITED} пачек подряд отвечает «лимит запросов» (429) — похоже на суточный лимит ключа (сбрасывается в 08:00 UTC = 13:00 Алматы). Запустите позже: продолжит с места.`;
   }
   // остановили кнопкой, пока шла пачка, — не возвращать «идёт»
   const latest = await getLibraryJob(store);
@@ -433,6 +463,8 @@ export async function jobCost(job: Pick<LibraryJob, "seconds" | "model" | "start
 
 /** Ответ ручки и админки: цифры запуска без текстов фраз и без счётчика падений по хэшам. */
 export interface JobView extends LibraryProgress {
+  /** Сколько дублей на фразу делает запуск (1–3) */
+  takes: number;
   status: JobStatus | "none";
   alive: boolean;
   voice: string | null;
@@ -456,6 +488,7 @@ export async function jobView(job: LibraryJob | null, store: VoiceStore = getVoi
     const snap = await snapshot(store);
     return {
       ...progressOf(snap.items, snap.clips, {}, snap.spec),
+      takes: TAKES,
       status: "none",
       alive: false,
       voice: snap.spec.voice,
@@ -474,8 +507,11 @@ export async function jobView(job: LibraryJob | null, store: VoiceStore = getVoi
   }
   const cost = await jobCost(job);
   return {
+    takes: depthOf(job.takes),
     total: job.total,
     ready: job.ready,
+    full: job.full ?? 0,
+    playable: job.playable ?? 0,
     failed: job.failed,
     remaining: job.remaining,
     takesTotal: job.takesTotal,
