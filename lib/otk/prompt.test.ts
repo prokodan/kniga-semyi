@@ -39,6 +39,12 @@ describe("ОТК: промпты судьи — часть продукта (pro
     const parsed = outputSchemas.judge.parse({ scores: [], pairwise: { winner: "Равно", axes: { coherence: "a", order: " B ", voice: "=", repeats: "ничья" }, reason: "" } });
     expect(parsed.pairwise).toMatchObject({ winner: "tie", axes: { coherence: "A", order: "B", voice: "tie", repeats: "tie" } });
     expect(outputSchemas.judge.safeParse({ scores: [], pairwise: { winner: "C" } }).success).toBe(false);
+    // прогон 02.12: gpt-5.4-mini клал в `scores` записи не по схеме — ответ попарного судьи из-за этого не терялся бы
+    const junk = outputSchemas.judge.parse({ scores: [{ axis: "coherence", value: "A" }, 5, { id: "roots", voice: 4 }], pairwise: { winner: "A", axes: {}, reason: "" } });
+    expect(junk.scores).toEqual([{ id: "roots", voice: 4, comment: "" }]);
+    expect(junk.pairwise?.winner).toBe("A");
+    // оценка голоса (только scores) — как раньше: мусор остаётся «неверным форматом»
+    expect(outputSchemas.judge.safeParse({ scores: [{ axis: "coherence" }] }).success).toBe(false);
     // как модели пишут на самом деле: «Вариант A», объект по оси, причина списком
     const loose = outputSchemas.judge.parse({ pairwise: { winner: "Вариант B.", axes: { coherence: { winner: "A", why: "…" }, order: "оба одинаково", voice: "«Б»", repeats: "нет разницы" }, reason: ["Первое.", "Второе."] } });
     expect(loose.pairwise).toMatchObject({ winner: "B", axes: { coherence: "A", order: "tie", voice: "B", repeats: "tie" }, reason: "Первое. Второе." });

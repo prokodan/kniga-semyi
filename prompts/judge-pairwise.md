@@ -32,5 +32,5 @@
 - `reason` — одно-два коротких предложения по-русски: по каким осям и на каком месте текста видна разница. Называй
   варианты «A» и «B».
 
-Ответ — только JSON:
-{"scores": [], "pairwise": {"winner": "A", "axes": {"coherence": "A", "order": "tie", "voice": "B", "repeats": "A"}, "reason": "..."}}
+Ответ — только JSON, ровно в этой форме, без других полей:
+{"pairwise": {"winner": "A", "axes": {"coherence": "A", "order": "tie", "voice": "B", "repeats": "A"}, "reason": "..."}}
