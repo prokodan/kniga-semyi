@@ -75,6 +75,17 @@ export interface SpineState {
   locked?: boolean;
   /** Книга оплачена (демо-заказ) — проверили один раз, больше в базу не ходим */
   paid?: boolean;
+  /** #492 (подфлаг gap_questions на старте сессии): интервью задаёт вопросы по пробелам собранных глав (lib/interview/gaps.ts) */
+  gap_on?: boolean;
+  /**
+   * #492: пробелы, о которых уже спросили («R4:empty», «R3:name», «C1:year») — во всех сессиях рассказчика (новая сессия
+   * берёт список из прошлой): второй раз о том же не спрашиваем, что бы ни ответили.
+   */
+  asked?: string[];
+  /** #492: сколько вопросов по пробелам задано в этой сессии — не больше GAPS_PER_SESSION */
+  gap_count?: number;
+  /** #492: сейчас звучит вопрос по пробелу: какой и из какого раздела к нему ушли (туда вернёмся после ответа) */
+  gap?: { key: string; from: LifeBlock } | null;
 }
 
 export interface SpineCtx {
@@ -428,6 +439,17 @@ const PERSON: Record<string, { ask: (home: string | null, g: StorytellerGender |
   R4: { ask: (home) => (home ? `Вы называли его ${home}, а как его звали по имени?` : "А как звали вашего папу?") },
   L1: { ask: (_h, g) => (g === "f" ? "А как звали вашего мужа?" : g === "m" ? "А как звали вашу жену?" : "А как звали вашу вторую половину?") },
 };
+/**
+ * #492: вопрос об имени близкого без ИИ — тот же текст, что у правила имён («Вы называли её апа, а как её звали по
+ * имени?» / «А как звали вашу маму?»). null — у пункта имя не спрашиваем (не мама, не папа и не супруг).
+ */
+export function nameAskText(itemId: string, spine: SpineState): string | null {
+  const person = PERSON[itemId];
+  if (!person) return null;
+  const home = spine.slots?.[slotId(itemId, "home_name")]?.value ?? null;
+  return person.ask(home && !/^(мама|папа)$/i.test(home) ? home : null, spine.gender);
+}
+
 /** Слоты-имена и списки имён, которые берём из любого ответа любой главы (древо, сказка, подписи). */
 const GLOBAL_SLOTS = ["R3.name", "R3.home_name", "R4.name", "R4.home_name", "L1.name", "L2.names", "L2.count", "G1.grandchildren", "R1.place", "R1.year"];
 

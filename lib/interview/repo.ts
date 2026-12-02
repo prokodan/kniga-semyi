@@ -8,6 +8,7 @@ import { familyPacks } from "./bank";
 import { familyEditedIn } from "./edited";
 import type { SessionState } from "./policy";
 import type { SpineState } from "./spine";
+import type { ChapterGapsRow, GapSource, TellerStory } from "./gaps";
 import { isAlias } from "@/lib/entities/alias";
 
 export type StoryDraft = Pick<Story, "family_id" | "storyteller_id" | "session_id" | "question_id" | "block" | "transcript">;
@@ -69,6 +70,12 @@ export interface InterviewRepo {
    * Нет реализации — бесплатная глава не ограничивает интервью (тесты, симулятор, локальный режим, киоск).
    */
   bookPaid?(familyId: string): Promise<boolean>;
+  /**
+   * #492 (подфлаг gap_questions): собранные главы рассказчика с их пробелами (book_chapters.gaps — пишет сборщик) и его
+   * основные рассказы — по ним интервью решает, о чём можно спросить (lib/interview/gaps.ts). Нет реализации / ошибка —
+   * вопросов по пробелам нет.
+   */
+  gapSource?(storytellerId: string): Promise<GapSource>;
 }
 
 export interface StorytellerCard {
@@ -111,6 +118,8 @@ function storyAnswer(s: Pick<Story, "transcript" | "followups">): string {
 
 /** Сколько последних историй смотреть для «уже отвечено». */
 const EARLIER_STORIES = 30;
+/** #492: сколько основных рассказов рассказчика читать для пробелов (полная книга — около 45). */
+const GAP_STORIES = 200;
 
 // ---------------- Memory ----------------
 
@@ -245,6 +254,18 @@ export class MemoryInterviewRepo implements InterviewRepo {
   }
   async nameHints(storytellerId: string) {
     return nameHints({ storytellerName: this.names.get(storytellerId) });
+  }
+  /**
+   * #492: собранные главы рассказчиков с пробелами — тесты кладут сами (`chapters`), симулятор считает на лету
+   * (`chaptersResolver`: что «собрал бы» сборщик из рассказов на эту минуту). Нет ни того, ни другого — глав нет.
+   */
+  chapters = new Map<string, ChapterGapsRow[]>();
+  chaptersResolver?: (storytellerId: string) => ChapterGapsRow[];
+  async gapSource(storytellerId: string): Promise<GapSource> {
+    const stories: TellerStory[] = [...this.stories.values()]
+      .filter((s) => s.storyteller_id === storytellerId && !s.parent_story_id)
+      .map((s) => ({ id: s.id, questionId: s.question_id, status: s.status, answer: storyAnswer(s) }));
+    return { chapters: this.chapters.get(storytellerId) ?? this.chaptersResolver?.(storytellerId) ?? [], stories };
   }
   async answeredQuestionIds(storytellerId: string) {
     return [...this.stories.values()]
@@ -417,6 +438,29 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .limit(1);
     if (error) fail("оплата книги", error);
     return (data ?? []).length > 0;
+  }
+  async gapSource(storytellerId: string): Promise<GapSource> {
+    // Глава раздела — строка на языке оригинала; у строк-переводов gaps пустой (значение по умолчанию), они не мешают.
+    const [ch, st] = await Promise.all([
+      this.db.from("book_chapters").select("block, gaps").eq("storyteller_id", storytellerId).neq("status", "failed").limit(40),
+      this.db
+        .from("stories")
+        .select("id, question_id, status, transcript, followups")
+        .eq("storyteller_id", storytellerId)
+        .is("parent_story_id", null)
+        .order("created_at", { ascending: true })
+        .limit(GAP_STORIES),
+    ]);
+    if (ch.error) fail("пробелы глав", ch.error);
+    if (st.error) fail("рассказы для пробелов", st.error);
+    const chapters = ((ch.data ?? []) as { block: ChapterGapsRow["block"]; gaps: ChapterGapsRow["gaps"] | null }[]).map((r) => ({ block: r.block, gaps: Array.isArray(r.gaps) ? r.gaps : [] }));
+    const stories = ((st.data ?? []) as Pick<Story, "id" | "question_id" | "status" | "transcript" | "followups">[]).map((s) => ({
+      id: s.id,
+      questionId: s.question_id,
+      status: s.status,
+      answer: storyAnswer(s),
+    }));
+    return { chapters, stories };
   }
   async nameHints(storytellerId: string) {
     try {

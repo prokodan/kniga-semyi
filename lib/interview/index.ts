@@ -69,8 +69,26 @@ async function bookAssembler(familyId: string): Promise<boolean> {
   return flag("book_assembler", { familyId, labs: (data as { labs?: string[] } | null)?.labs ?? null });
 }
 
+/**
+ * #492: вопросы по пробелам собранных глав — подфлаг gap_questions, только вместе с book_assembler (без сборщика глав
+ * и пробелов нет). Решается на старте сессии.
+ */
+async function gapQuestions(familyId: string): Promise<boolean> {
+  const db = getDbOrNull();
+  let labs: string[] | null = null;
+  if (!db) {
+    const store = getFamilyStore();
+    labs = (store instanceof MemoryFamilyStore ? store.families.get(familyId)?.labs : null) ?? null;
+  } else {
+    // "*": labs — колонка из миграции #223; ошибка / нет семьи — решает окружение
+    const { data } = await db.from("families").select("*").eq("id", familyId).maybeSingle();
+    labs = (data as { labs?: string[] } | null)?.labs ?? null;
+  }
+  return flag("book_assembler", { familyId, labs }) && flag("gap_questions", { familyId, labs });
+}
+
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler });
+  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions });
   return instance;
 }
 
