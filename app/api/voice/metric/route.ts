@@ -1,0 +1,29 @@
+import { z } from "zod";
+import { ok, readJson } from "@/lib/interview/http";
+import { voiceFamily, voiceOn } from "@/lib/voice/family";
+import { getVoiceStore } from "@/lib/voice/store";
+
+export const dynamic = "force-dynamic";
+
+const Body = z.object({
+  token: z.string().min(16).max(200),
+  outcome: z.enum(["synth", "browser"]),
+  kind: z.enum(["library", "live", "mixed"]),
+  waitMs: z.number().int().min(0).max(600_000).nullable().optional(),
+  reason: z.enum(["timeout", "failed", "network", "error"]).nullable().optional(),
+});
+
+// POST /api/voice/metric — #572 замер: как прозвучал вопрос — синтезом или голосом браузера (цель ≥ 95 % синтезом).
+// Шлёт клиент (navigator.sendBeacon — без заголовков, поэтому токен семьи в теле). Ответ всегда 200: замер не мешает интервью.
+export async function POST(req: Request) {
+  try {
+    const b = Body.parse(await readJson(req));
+    const family = await voiceFamily(b.token);
+    if (!voiceOn(family)) return ok({ ok: false });
+    await getVoiceStore().addEvent({ family_id: family.id, outcome: b.outcome, kind: b.kind, wait_ms: b.waitMs ?? null, reason: b.reason ?? null });
+    return ok({ ok: true });
+  } catch (e) {
+    console.warn("[voice] metric:", e instanceof Error ? e.message : e);
+    return ok({ ok: false });
+  }
+}

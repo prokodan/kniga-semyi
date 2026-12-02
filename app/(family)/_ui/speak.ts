@@ -2,10 +2,16 @@
 // Озвучка вопроса. Во время записи озвучка заблокирована (#100): старт записи сам глушит её и ждёт тишины — см.
 // components/recorder/silence.ts.
 //
-// #572 (флаг question_voice): вопрос звучит одним хорошим голосом — аудиофайлом с сервера (HTMLAudioElement): куски из
-// студийной библиотеки + живой синтез. Ссылки не пришли за VOICE_WAIT_MS (1,5 с), сети нет, файл не играет — голос
-// браузера, как раньше; интервью не ждёт. Без флага — только голос браузера (ru-RU), всё как было. Флаг включает экран:
-// useQuestionVoice(on, token). Сигнатура speak() прежняя.
+// #572 (флаг question_voice): вопрос звучит одним хорошим голосом — обработанными MP3 (HTMLAudioElement, файлы из
+// памяти браузера): куски студийной библиотеки + живой синтез. Решение Данила 02.12: голос браузера — только запасной,
+// на поломку. Пока синтез готовится — status "preparing" (кнопка «Вопрос · голос готовится»).
+//  - Вопрос целиком из библиотеки: файлы уже предзагружены (useVoicePreload) или скачиваются — ждём их, без запасного
+//    голоса (запасной — только если файл не скачался: поломка сети).
+//  - Есть живой кусок (уточнение, имя): синтез стартовал на сервере, как только готов текст; ждём до LIVE_WAIT_MS (4 с)
+//    с показа вопроса — не готов или упал → голос браузера.
+//  - Каждый вопрос — замер в /admin/voice: прозвучал синтезом или браузером (navigator.sendBeacon).
+// Без флага — только голос браузера (ru-RU), всё как было. Флаг включает экран: useQuestionVoice(on, token) и
+// useVoicePreload(on, token, session, вопрос). Сигнатура speak() прежняя.
 //
 // #169: одна озвучка за раз.
 //  - Перед любым speak — cancel (и пауза аудио); у каждого запуска свой номер: события старой фразы (onend / onerror
@@ -22,15 +28,21 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAppleWebKit } from "@/components/recorder/mime";
 import { isSpeechBlocked, onSpeechBlocked, setVoiceAudio } from "@/components/recorder/silence";
+import { normalizeText, segmentWith } from "@/lib/voice/segment";
 
 /** Столько ждём старта автоозвучки, потом — кнопка «▶ Прослушать вопрос» */
 export const AUTO_START_MS = 1000;
-/** #572: столько ждём ссылки на аудио хорошим голосом, потом — голос браузера */
-export const VOICE_WAIT_MS = 1500;
+/** #572: столько с показа вопроса ждём живой синтез (уточнение, имя), потом — голос браузера */
+export const LIVE_WAIT_MS = 4000;
+/** #572: дольше файл библиотеки не качаем — это уже поломка сети, тогда голос браузера */
+export const LIBRARY_WAIT_MS = 30_000;
+/** Сколько сервер держит один запрос, дожидаясь живого синтеза (меньше LIVE_WAIT_MS — успеть повторить) */
+const SERVER_WAIT_MS = 3500;
 /** Повторное нажатие быстрее этого, пока фраза стартует, — то же нажатие (двойной тап) */
 const DOUBLE_TAP_MS = 400;
 
-export type SpeechStatus = "idle" | "starting" | "speaking" | "blocked";
+/** preparing — #572: хороший голос готовится (синтез / скачивание файла); starting — play() вызван, ждём звука */
+export type SpeechStatus = "idle" | "preparing" | "starting" | "speaking" | "blocked";
 export interface SpeechState {
   status: SpeechStatus;
   text: string | null;
@@ -77,9 +89,16 @@ let cloud: { token: string } | null = null;
 let audio: HTMLAudioElement | null = null;
 let unlocked = false;
 let silentUri: string | null = null;
-/** Ссылки на аудио по тексту: повтор и «▶ Прослушать» — без запроса (подпись живёт час, берём 50 мин). */
+/** Куски библиотеки, которые браузер уже знает: нормализованный текст → постоянная ссылка (предзагрузка, ответы сервера). */
+const known = new Map<string, string>();
+/** Файлы в памяти браузера: ссылка → blob-URL. Играем из памяти: без сети в момент вопроса и без Range-запросов Safari. */
+const blobs = new Map<string, Promise<string>>();
+const BLOB_MAX = 40;
+/** Ссылки на весь вопрос (повтор, «▶ Прослушать») — без нового запроса; подписанные живут час, берём 50 мин. */
 const urlCache = new Map<string, { urls: string[]; at: number }>();
 const URL_TTL_MS = 50 * 60 * 1000;
+/** Замер: о каждом вопросе — один раз */
+const reported = new Set<string>();
 
 /** Тихий WAV (50 мс, 8 кГц) — разблокировать элемент в жесте пользователя. */
 function silentWavUri(): string {
@@ -153,28 +172,114 @@ function hookFirstGesture(): void {
   for (const g of GESTURES) document.addEventListener(g, onGesture, true);
 }
 
-async function fetchUrls(text: string, token: string): Promise<string[] | null> {
-  const hit = urlCache.get(text);
-  if (hit && Date.now() - hit.at < URL_TTL_MS) return hit.urls;
+/** Скачать файл в память (предзагрузка или перед проигрыванием). Повтор — тот же промис; ошибка — забываем. */
+export function loadAudio(url: string): Promise<string> {
+  let p = blobs.get(url);
+  if (p) return p;
+  p = fetch(url, { cache: "force-cache" })
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.blob();
+    })
+    .then((b) => URL.createObjectURL(b));
+  p.catch(() => blobs.delete(url));
+  blobs.set(url, p);
+  while (blobs.size > BLOB_MAX) {
+    const [oldUrl, old] = blobs.entries().next().value as [string, Promise<string>];
+    blobs.delete(oldUrl);
+    void old.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+  }
+  return p;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("timeout")), ms);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    );
+  });
+}
+
+type Kind = "library" | "live" | "mixed";
+type Resolved = { ok: true; urls: string[]; kind: Kind } | { ok: false; reason: "timeout" | "failed" | "network"; kind: Kind };
+
+interface SpeakPart {
+  kind: "library" | "live";
+  text: string;
+  url: string | null;
+  failed?: boolean;
+}
+
+async function askServer(text: string, token: string, waitMs: number): Promise<SpeakPart[] | null> {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), VOICE_WAIT_MS);
+  const t = setTimeout(() => ctrl.abort(), LIBRARY_WAIT_MS);
   try {
     const res = await fetch("/api/voice/speak", {
       method: "POST",
       headers: { "content-type": "application/json", "x-family-token": token },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, waitMs }),
       signal: ctrl.signal,
       cache: "no-store",
     });
     if (!res.ok) return null;
-    const j = (await res.json()) as { urls?: unknown };
-    const urls = Array.isArray(j.urls) && j.urls.length && j.urls.every((u) => typeof u === "string") ? (j.urls as string[]) : null;
-    if (urls) urlCache.set(text, { urls, at: Date.now() });
-    return urls;
+    const j = (await res.json()) as { parts?: SpeakPart[] };
+    if (!Array.isArray(j.parts) || !j.parts.length) return null;
+    for (const p of j.parts) if (p.kind === "library" && p.url) known.set(normalizeText(p.text), p.url); // запомнить и предзагрузить
+    return j.parts;
   } catch {
-    return null; // таймаут 1,5 с или нет сети — голос браузера
+    return null;
   } finally {
     clearTimeout(t);
+  }
+}
+
+/**
+ * Ссылки на файлы вопроса. Весь вопрос из известных кусков библиотеки — без сервера. Иначе сервер: библиотека — сразу,
+ * живой синтез — ждём до LIVE_WAIT_MS с показа вопроса (запрос повторяем). Готовые файлы скачиваем в память.
+ */
+async function resolveAudio(text: string, token: string, since: number): Promise<Resolved> {
+  const cached = urlCache.get(text);
+  if (cached && Date.now() - cached.at < URL_TTL_MS) return load(cached.urls, "library");
+  const local = segmentWith(text, (t) => known.has(t));
+  if (local.length && local.every((p) => p.kind === "library")) return load(local.map((p) => known.get(normalizeText(p.text))!), "library");
+
+  let kind: Kind = "live";
+  for (;;) {
+    const left = since + LIVE_WAIT_MS - Date.now();
+    const parts = await askServer(text, token, Math.max(0, Math.min(SERVER_WAIT_MS, left - 300)));
+    if (!parts) return { ok: false, reason: "network", kind };
+    const live = parts.filter((p) => p.kind === "live");
+    kind = live.length === 0 ? "library" : live.length === parts.length ? "live" : "mixed";
+    if (parts.every((p) => p.url)) {
+      const urls = parts.map((p) => p.url!);
+      urlCache.set(text, { urls, at: Date.now() });
+      return load(urls, kind);
+    }
+    if (live.some((p) => p.failed)) return { ok: false, reason: "failed", kind };
+    if (since + LIVE_WAIT_MS - Date.now() <= 0) return { ok: false, reason: "timeout", kind };
+  }
+
+  async function load(urls: string[], k: Kind): Promise<Resolved> {
+    try {
+      return { ok: true, urls: await withTimeout(Promise.all(urls.map(loadAudio)), LIBRARY_WAIT_MS), kind: k };
+    } catch {
+      return { ok: false, reason: "network", kind: k };
+    }
+  }
+}
+
+/** Замер (#572): вопрос прозвучал синтезом или голосом браузера — один раз на вопрос. */
+function report(text: string, token: string, outcome: "synth" | "browser", kind: Kind, waitMs: number, reason?: string): void {
+  if (reported.has(text)) return;
+  reported.add(text);
+  const body = JSON.stringify({ token, outcome, kind, waitMs: Math.round(waitMs), ...(reason ? { reason } : {}) });
+  try {
+    if (typeof navigator !== "undefined" && navigator.sendBeacon?.("/api/voice/metric", new Blob([body], { type: "application/json" }))) return;
+    void fetch("/api/voice/metric", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
+  } catch {
+    // замер не мешает интервью
   }
 }
 
@@ -186,28 +291,33 @@ function stopAudio(): void {
   }
 }
 
-/** Хорошим голосом: ссылки с сервера → файлы по порядку; не вышло — голос браузера (тот же запуск, без двойного звука). */
+/** Хорошим голосом: файлы по порядку из памяти; не вышло — голос браузера (тот же запуск, без двойного звука). */
 function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void }, token: string): void {
   const my = ++gen;
   clearTimer();
   if (hasSynth()) window.speechSynthesis.cancel();
   stopAudio();
-  if (!opts.auto) unlockAudio(); // нажатие «▶ Прослушать» — жест: файл заиграет и после ожидания ссылок
-  startedAt = Date.now();
-  set({ status: "starting", text });
+  if (!opts.auto) unlockAudio(); // нажатие «▶ Прослушать» — жест: файл заиграет и после ожидания
+  const since = Date.now();
+  startedAt = since;
+  set({ status: "preparing", text });
 
-  void fetchUrls(text, token).then((urls) => {
+  void resolveAudio(text, token, since).then((r) => {
     if (my !== gen) return; // перебили: новый вопрос, стоп, нажатие
-    if (isSpeechBlocked()) return set({ status: "idle", text }); // пока ждали ссылки, началась запись
-    if (!urls) return speakBrowser(text, opts); // не успели / нет сети — голос браузера
-    playUrls(urls, my, text, opts);
+    if (isSpeechBlocked()) return set({ status: "idle", text }); // пока готовили, началась запись
+    if (!r.ok) {
+      report(text, token, "browser", r.kind, Date.now() - since, r.reason);
+      return speakBrowser(text, opts); // синтез не готов за 4 с / упал / файл не скачался — запасной голос
+    }
+    playUrls(r.urls, my, text, opts, () => report(text, token, "synth", r.kind, Date.now() - since));
   });
 }
 
-function playUrls(urls: string[], my: number, text: string, opts: { auto?: boolean; onEnd?: () => void }): void {
+function playUrls(urls: string[], my: number, text: string, opts: { auto?: boolean; onEnd?: () => void }, onFirstSound?: () => void): void {
   const a = audioEl();
   let i = 0;
   let started = false;
+  set({ status: "starting", text });
   const finish = () => {
     clearTimer();
     set({ status: "idle", text });
@@ -226,6 +336,7 @@ function playUrls(urls: string[], my: number, text: string, opts: { auto?: boole
   };
   a.onplaying = () => {
     if (my !== gen) return;
+    if (!started) onFirstSound?.();
     started = true;
     clearTimer();
     if (state.status !== "speaking") set({ status: "speaking", text });
@@ -271,6 +382,59 @@ function playUrls(urls: string[], my: number, text: string, opts: { auto?: boole
     }, AUTO_START_MS);
   }
   playNext();
+}
+
+/** Адрес хранилища (Supabase) — preconnect при открытии экрана записи: первый файл не ждёт TLS. */
+function storageOrigin(): string | null {
+  try {
+    const u = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    return u ? new URL(u).origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Предзагрузить то, что, скорее всего, прозвучит следующим (GET /api/voice/upcoming): ссылки запомнить, файлы — в память. */
+export async function preloadVoice(token: string, session: string | null): Promise<number> {
+  try {
+    const q = session ? `?session=${encodeURIComponent(session)}` : "";
+    const res = await fetch(`/api/voice/upcoming${q}`, { headers: { "x-family-token": token }, cache: "no-store" });
+    if (!res.ok) return 0;
+    const j = (await res.json()) as { items?: { text: string; url: string }[] };
+    const items = Array.isArray(j.items) ? j.items : [];
+    for (const it of items) known.set(normalizeText(it.text), it.url);
+    // по одному: не отнимать канал у файла текущего вопроса на медленной сети
+    for (const it of items) await loadAudio(it.url).catch(() => {});
+    return items.length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * #572 предзагрузка: экран с флагом зовёт при каждом новом вопросе (`at` — его текст). Через секунду после показа
+ * (сначала — звук текущего вопроса) качаем следующий вопрос костяка, через одного, переход главы и частые мостики.
+ * При открытии экрана — preconnect к хранилищу и приветствие.
+ */
+export function useVoicePreload(on: boolean | undefined, token: string, session: () => string | null, at: string | null): void {
+  useEffect(() => {
+    if (!on || typeof window === "undefined") return;
+    const origin = storageOrigin();
+    if (origin && !document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+      const l = document.createElement("link");
+      l.rel = "preconnect";
+      l.href = origin;
+      l.crossOrigin = "anonymous";
+      document.head.appendChild(l);
+    }
+  }, [on]);
+  useEffect(() => {
+    if (!on) return;
+    // сессия — в ref экрана: читаем в момент предзагрузки (она назначается раньше показа вопроса)
+    const t = setTimeout(() => void preloadVoice(token, session()), at ? 1000 : 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- session — геттер ref, новая функция на каждом рендере
+  }, [on, token, at]);
 }
 
 /**
@@ -376,6 +540,8 @@ export function speak(text: string, opts: { auto?: boolean; onEnd?: () => void }
   const same = state.text === text;
   if (opts.auto && same && state.status !== "idle") return; // уже звучит / стартует / показали кнопку — без повторов
   if (!opts.auto && same && state.status === "starting" && Date.now() - startedAt < DOUBLE_TAP_MS) return;
+  // #572: нажали «Вопрос», пока голос готовится, — не начинать заново (4 с не сбрасываем), только разблокировать звук
+  if (!opts.auto && same && state.status === "preparing") return unlockAudio();
   if (cloud && hasAudio()) return speakCloud(text, opts, cloud.token);
   speakBrowser(text, opts);
 }

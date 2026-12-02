@@ -15,10 +15,10 @@ import { usageEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { CANDIDATE_VOICES, SAMPLE_QUESTIONS } from "@/lib/voice/settings";
 import { getVoiceStore } from "@/lib/voice/store";
-import { auditionView, libraryView } from "@/lib/voice/synth";
+import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { auditionsAction, chooseTakeAction, chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction } from "./actions";
+import { auditionsAction, chooseTakeAction, chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { LibraryRunner } from "./_ui/LibraryRunner";
 import { WordEditor } from "./_ui/WordEditor";
 
@@ -27,6 +27,26 @@ export const maxDuration = 60;
 export const metadata: Metadata = { title: "Голос вопросов · админка · Книга семьи", robots: { index: false, follow: false } };
 
 const KIND: Record<string, string> = { question: "вопрос", bridge: "мостик", reask: "переспрос", gentle: "бережно" };
+const KIND_EVENT: Record<string, string> = { library: "из библиотеки", live: "живой синтез", mixed: "мостик + живое" };
+
+/** Перцентиль отсортированного массива */
+const pct = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+
+/** Цифры студийной обработки файла: громкость до → после, пик, срезанная тишина, размер. */
+function AudioFacts({ audio, bytes }: { audio: Record<string, unknown> | null; bytes: number | null }) {
+  if (!audio) return null;
+  const n = (k: string) => (typeof audio[k] === "number" ? (audio[k] as number) : null);
+  const kb = bytes ? `${(bytes / 1024).toFixed(0)} КБ` : "";
+  const dur = n("durationSec");
+  return (
+    <span className="text-xs text-muted">
+      MP3 {n("kbps")} кбит/с · {kb}
+      {dur ? ` · ${dur} с · ${(bytes! / 1024 / dur).toFixed(1)} КБ/с` : ""}
+      {n("synthMs") ? ` · синтез ${((n("synthMs") ?? 0) / 1000).toFixed(1)} с` : ""} · громкость {n("inLufs") ?? "—"} → {n("outLufs") ?? "—"} LUFS · пик {n("peakDb") ?? "—"} dBFS ·
+      тишина срезана {n("trimStartMs")} / {n("trimEndMs")} мс
+    </span>
+  );
+}
 
 export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string }> }) {
   if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
@@ -42,17 +62,21 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let words: WordView[] = [];
   let cost: VoiceCost | null = null;
   let takeUrls = new Map<string, string>();
+  const share = new Map<number, Awaited<ReturnType<typeof store.eventStats>>>();
+  let synthMs: number[] = [];
   const family = sp.family && /^[0-9a-f-]{36}$/i.test(sp.family) ? sp.family : null;
   try {
     lib = await libraryView(store);
     auditions = await auditionView(store);
-    const paths = lib.items.flatMap((i) => i.takes.filter((c) => c?.status === "ready" && c.path).map((c) => c!.path!));
-    takeUrls = await store.signedUrls(paths);
+    const files = lib.items.flatMap((i) => i.takes.flatMap((c) => (c?.status === "ready" ? [fileOf(c)].filter((f) => f !== null) : [])));
+    takeUrls = await store.urls(files);
     if (db) {
       families = await familiesWithWords(db);
       cost = await voiceCost(db, lib.spec.model);
     }
     if (family) words = await familyWordsView(store, family);
+    for (const d of [7, 30]) share.set(d, await store.eventStats(d));
+    synthMs = await store.liveSynthMs(7);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
@@ -102,6 +126,15 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             Синтезировать пробы ({CANDIDATE_VOICES.length} × {SAMPLE_QUESTIONS.length})
           </button>
         </form>
+        <p className="text-sm text-muted">
+          Каждый файл проходит студийную обработку: тишина по краям срезается, громкость выравнивается к −16 LUFS (пик ≤ −1,5 dBFS),
+          края — плавные 15 мс, итог — MP3 64 кбит/с моно 24 кГц (≈ 8 КБ в секунду).
+        </p>
+        <form action={upgradeAudioAction}>
+          <button type="submit" className={btnGhostCls}>
+            Обработать старые файлы (до студийной обработки)
+          </button>
+        </form>
         {auditions.map((a) => (
           <Card key={a.voice}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -122,7 +155,16 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                 <li key={i} className="flex flex-col gap-1">
                   <span className="text-sm">{it.text}</span>
                   {it.url ? (
-                    <audio controls preload="none" src={it.url} className="w-full" />
+                    <>
+                      <audio controls preload="none" src={it.url} className="w-full" />
+                      <AudioFacts audio={it.audio} bytes={it.bytes} />
+                      {it.origUrl ? (
+                        <details className="text-sm text-muted">
+                          <summary className="min-h-12 cursor-pointer py-3">Оригинал провайдера (WAV) — сравнить</summary>
+                          <audio controls preload="none" src={it.origUrl} className="w-full" />
+                        </details>
+                      ) : null}
+                    </>
                   ) : (
                     <span className="text-sm text-muted">{it.status === "failed" ? `не вышло: ${it.error ?? ""}` : it.status === "pending" ? "синтезируется…" : "ещё нет пробы"}</span>
                   )}
@@ -220,7 +262,52 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         ) : null}
       </Section>
 
-      <Section id="cost" title="4. Цена" hint="По ai_usage за 60 дней (шаги tts и pronounce, только удачные вызовы). Библиотека и пробы — вызовы без семьи, живой синтез — с семьёй.">
+      <Section
+        id="share"
+        title="4. Как прозвучали вопросы"
+        hint="Каждый вопрос интервью с флагом: прозвучал хорошим голосом (синтез) или запасным голосом браузера. Цель — не меньше 95 % синтезом. Браузер — когда живой синтез не готов за 4 с, упал или файл не скачался."
+      >
+        <Card>
+          <p>
+            Живой синтез за 7 дней (время провайдера, цель — готово за 4 с с показа вопроса):{" "}
+            {synthMs.length ? (
+              <b>
+                медиана {(pct(synthMs, 0.5) / 1000).toFixed(1)} с · 90 % — до {(pct(synthMs, 0.9) / 1000).toFixed(1)} с · фраз {synthMs.length}
+              </b>
+            ) : (
+              "фраз ещё не было"
+            )}
+          </p>
+        </Card>
+        {[7, 30].map((d) => {
+          const rows = share.get(d) ?? [];
+          const synth = rows.filter((r) => r.outcome === "synth").reduce((a, r) => a + r.n, 0);
+          const total = rows.reduce((a, r) => a + r.n, 0);
+          const pct = total ? Math.round((synth / total) * 1000) / 10 : null;
+          return (
+            <Card key={d}>
+              <p>
+                За {d} дней: {total ? <b>{pct} % синтезом</b> : "вопросов ещё не было"}
+                {total ? ` (${synth} из ${total})` : ""} {pct !== null ? <Badge tone={pct >= 95 ? "ok" : "over"}>{pct >= 95 ? "цель есть" : "ниже 95 %"}</Badge> : null}
+              </p>
+              {rows.length ? (
+                <ul className="mt-1 text-sm text-muted">
+                  {rows
+                    .sort((a, b) => b.n - a.n)
+                    .map((r) => (
+                      <li key={`${r.outcome}-${r.kind}`}>
+                        {r.outcome === "synth" ? "синтез" : "браузер"} · {KIND_EVENT[r.kind] ?? r.kind}: {r.n}
+                        {r.avg_wait_ms !== null ? ` · ждали в среднем ${(r.avg_wait_ms / 1000).toFixed(1)} с` : ""}
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
+            </Card>
+          );
+        })}
+      </Section>
+
+      <Section id="cost" title="5. Цена" hint="По ai_usage за 60 дней (шаги tts и pronounce, только удачные вызовы). Библиотека и пробы — вызовы без семьи, живой синтез — с семьёй.">
         {cost ? (
           <Card>
             <ul className="flex flex-col gap-1">

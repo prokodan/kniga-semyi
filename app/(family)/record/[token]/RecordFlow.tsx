@@ -13,7 +13,8 @@ import { MicHint } from "@/components/recorder/MicHint";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
-import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState } from "../../_ui/speak";
+import { ListenLabel } from "../../_ui/ListenLabel";
+import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 
 interface QuestionView {
@@ -355,6 +356,7 @@ export function RecordFlow(props: {
   useEffect(() => {
     if (questionText) speak(questionText, { auto: true });
   }, [questionText]);
+  useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
 
   /** Конвейер I2 по шагам. Ошибки не мешают интервью: история перезапускается с того же шага позже. */
   const drive = useCallback(
@@ -604,7 +606,7 @@ export function RecordFlow(props: {
                   speechBlocked ? "min-h-14 w-full bg-seal px-6 py-4 text-lg font-semibold text-paper shadow-card" : "self-start border border-line bg-paper px-5 py-3"
                 }`}
               >
-                {speechBlocked ? "▶ Прослушать вопрос" : "🔊 Прослушать вопрос"}
+                <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать вопрос" idle="🔊 Прослушать вопрос" />
               </button>
             )}
             {canSpeak() && speechBlocked && <p className="-mt-1 text-sm text-muted">Нажмите — и вопрос прозвучит.</p>}

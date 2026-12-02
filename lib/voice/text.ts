@@ -1,75 +1,22 @@
 // #572: текст вопроса для озвучки — нормализация, ключ, разбиение на фразы и сборка «плейлиста»: куски из студийной
 // библиотеки (готовые файлы, без задержки) + остальное — живым синтезом. Чистые функции: их зовут сервер и тесты.
 import { createHash } from "node:crypto";
+import { normalizeText, segmentWith } from "./segment";
 
-/** Пробелы схлопываем, неразрывные — в обычные; буквы и знаки не трогаем (ё и кавычки влияют на звук). */
-export function normalizeText(text: string): string {
-  return text.replace(/[   ]/g, " ").replace(/\s+/g, " ").trim();
-}
+export { normalizeText, splitSentences } from "./segment";
 
 /** Ключ фразы в библиотеке: хэш нормализованного текста. */
 export function textKey(text: string): string {
   return createHash("sha256").update(normalizeText(text)).digest("hex").slice(0, 32);
 }
 
-/**
- * Фразы по концу предложения: «.», «?», «!», «…» (и закрывающая кавычка после них) + пробел. Сокращения вида «т. д.»
- * в вопросах не встречаются; ошибка разбиения безопасна — кусок просто уйдёт в живой синтез.
- */
-export function splitSentences(text: string): string[] {
-  const t = normalizeText(text);
-  if (!t) return [];
-  return t
-    .split(/(?<=[.?!…][»"”)]?)\s+(?=[«"“(]?[\p{Lu}\d])/u)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 export type Segment = { kind: "library"; text: string; key: string } | { kind: "live"; text: string };
 
-/**
- * Озвучиваемый текст → куски по порядку. Кусок библиотеки — подряд идущие фразы, чей текст целиком есть в библиотеке
- * (вопрос банка бывает из двух фраз: «Где вы родились? Где тогда жила ваша семья?»). Остальное — живые куски; соседние
- * живые фразы склеиваются в один кусок (один вызов синтеза, ровная интонация). Предпочитаем покрыть библиотекой больше.
- */
+/** Куски текста; кусок библиотеки — с ключом (lib/voice/segment.ts → segmentWith). */
 export function segmentText(text: string, inLibrary: (key: string) => boolean, maxRun = 4): Segment[] {
-  const s = splitSentences(text);
-  const n = s.length;
-  // best[i] — сколько фраз с i до конца можно закрыть библиотекой (динамика справа налево)
-  const best = new Array<number>(n + 1).fill(0);
-  const step = new Array<number>(n).fill(0); // длина куска библиотеки, начинающегося с i (0 — фраза живая)
-  for (let i = n - 1; i >= 0; i--) {
-    best[i] = best[i + 1]!;
-    step[i] = 0;
-    for (let len = 1; len <= Math.min(maxRun, n - i); len++) {
-      if (!inLibrary(textKey(s.slice(i, i + len).join(" ")))) continue;
-      const covered = len + best[i + len]!;
-      if (covered > best[i]!) {
-        best[i] = covered;
-        step[i] = len;
-      }
-    }
-  }
-  const out: Segment[] = [];
-  let live: string[] = [];
-  const flush = () => {
-    if (live.length) out.push({ kind: "live", text: live.join(" ") });
-    live = [];
-  };
-  for (let i = 0; i < n; ) {
-    const len = step[i]!;
-    if (len > 0) {
-      flush();
-      const t = s.slice(i, i + len).join(" ");
-      out.push({ kind: "library", text: t, key: textKey(t) });
-      i += len;
-    } else {
-      live.push(s[i]!);
-      i += 1;
-    }
-  }
-  flush();
-  return out;
+  return segmentWith(text, (t) => inLibrary(textKey(t)), maxRun).map((p) =>
+    p.kind === "library" ? { kind: "library" as const, text: p.text, key: textKey(p.text) } : { kind: "live" as const, text: p.text },
+  );
 }
 
 /** То, что озвучивает экран интервью: мостик + вопрос / уточнение (RecordFlow и KioskSession склеивают так же). */

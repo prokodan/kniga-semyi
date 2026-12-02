@@ -5,11 +5,22 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 
+/** Итоговые файлы живут вечно под хэшем: кэш браузера и CDN — год (immutable по смыслу: новый звук — новый хэш). */
+export const AUDIO_CACHE_SEC = 31_536_000;
+const bucketId = (b: Bucket) => (b === "public" ? BUCKETS.voicePublic : BUCKETS.voice);
+
 export type ClipKind = "library" | "live" | "audition" | "word";
 export type ClipStatus = "pending" | "ready" | "failed";
 
 export interface ClipRow {
   hash: string;
+  /** #572 студия: итоговый файл в публичном бакете voice-public (библиотека, пробы) — постоянная ссылка, долгий HTTP-кэш */
+  public?: boolean;
+  /** Оригинал провайдера (WAV) в приватном бакете voice — для переобработки и пар «оригинал → итог» */
+  orig_path?: string | null;
+  /** Версия обработки звука (lib/voice/audio.ts → AUDIO_VERSION); 0 — сырой WAV до обработки */
+  audio_version?: number;
+  audio?: Record<string, unknown> | null;
   kind: ClipKind;
   text: string;
   synth_text: string;
@@ -56,21 +67,40 @@ export interface FamilyWord {
   name: string;
 }
 
+export type Bucket = "private" | "public";
+
+/** Событие озвучки вопроса (замер #572): звучал синтез или голос браузера. */
+export interface VoiceEvent {
+  family_id: string | null;
+  outcome: "synth" | "browser";
+  kind: "library" | "live" | "mixed";
+  wait_ms: number | null;
+  reason: string | null;
+}
+
 export interface VoiceStore {
   getSetting(key: string): Promise<unknown | null>;
   setSetting(key: string, value: unknown): Promise<void>;
   getClips(hashes: readonly string[]): Promise<Map<string, ClipRow>>;
+  /** Готовые фразы со старой обработкой (audio_version < version) — для переобработки */
+  staleClips(version: number, limit: number): Promise<ClipRow[]>;
   /** Занять синтез фразы: true — мы синтезируем; false — уже готова или синтезирует другой (свежий pending). */
   claimClip(row: ClipRow, staleMs: number): Promise<boolean>;
   updateClip(hash: string, patch: Partial<ClipRow>): Promise<void>;
-  upload(path: string, bytes: Buffer, mime: string): Promise<void>;
-  /** Подписанные ссылки на файлы (час); путь → ссылка */
-  signedUrls(paths: readonly string[]): Promise<Map<string, string>>;
+  upload(bucket: Bucket, path: string, bytes: Buffer, mime: string): Promise<void>;
+  download(bucket: Bucket, path: string): Promise<Buffer>;
+  /** Ссылки: публичный бакет — постоянная ссылка (кэш по хэшу), приватный — подписанная на час; путь → ссылка */
+  urls(files: readonly { bucket: Bucket; path: string }[]): Promise<Map<string, string>>;
   listLibrary(specKey: string): Promise<LibraryRow[]>;
   upsertLibrary(rows: readonly LibraryRow[]): Promise<void>;
   listWords(familyId: string): Promise<WordRow[]>;
   upsertWords(rows: readonly WordRow[], opts?: { keepManual?: boolean }): Promise<void>;
   familyWords(familyId: string): Promise<FamilyWord[]>;
+  addEvent(e: VoiceEvent): Promise<void>;
+  /** Доля синтеза за последние days дней */
+  eventStats(days: number): Promise<{ outcome: string; kind: string; n: number; avg_wait_ms: number | null }[]>;
+  /** Сколько провайдер синтезировал живые фразы (мс, audio.synthMs) за days дней — для цели «живой вопрос за 4 с» */
+  liveSynthMs(days: number): Promise<number[]>;
 }
 
 const URL_TTL_SEC = 60 * 60;
@@ -121,16 +151,39 @@ export class SupabaseVoiceStore implements VoiceStore {
     if (error) throw new Error(`voice_clips: ${error.message}`);
   }
 
-  async upload(path: string, bytes: Buffer, mime: string) {
-    const { error } = await this.db.storage.from(BUCKETS.voice).upload(path, bytes, { contentType: mime, upsert: true });
-    if (error) throw new Error(`storage voice: ${error.message}`);
+  async staleClips(version: number, limit: number) {
+    const { data, error } = await this.db
+      .from("voice_clips")
+      .select("*")
+      .eq("status", "ready")
+      .lt("audio_version", version)
+      .order("created_at", { ascending: true })
+      .limit(limit);
+    if (error) throw new Error(`voice_clips: ${error.message}`);
+    return (data ?? []) as ClipRow[];
   }
 
-  async signedUrls(paths: readonly string[]) {
+  async upload(bucket: Bucket, path: string, bytes: Buffer, mime: string) {
+    const { error } = await this.db.storage
+      .from(bucketId(bucket))
+      .upload(path, bytes, { contentType: mime, upsert: true, cacheControl: String(AUDIO_CACHE_SEC) });
+    if (error) throw new Error(`storage ${bucketId(bucket)}: ${error.message}`);
+  }
+
+  async download(bucket: Bucket, path: string) {
+    const { data, error } = await this.db.storage.from(bucketId(bucket)).download(path);
+    if (error || !data) throw new Error(`storage ${bucketId(bucket)}: ${error?.message ?? "нет файла"}`);
+    return Buffer.from(await data.arrayBuffer());
+  }
+
+  async urls(files: readonly { bucket: Bucket; path: string }[]) {
     const out = new Map<string, string>();
-    const list = [...new Set(paths)].filter(Boolean);
-    for (let i = 0; i < list.length; i += 500) {
-      const { data, error } = await this.db.storage.from(BUCKETS.voice).createSignedUrls(list.slice(i, i + 500), URL_TTL_SEC);
+    const priv = [...new Set(files.filter((f) => f.bucket === "private" && f.path).map((f) => f.path))];
+    for (const f of files) {
+      if (f.bucket === "public" && f.path) out.set(f.path, this.db.storage.from(BUCKETS.voicePublic).getPublicUrl(f.path).data.publicUrl);
+    }
+    for (let i = 0; i < priv.length; i += 500) {
+      const { data, error } = await this.db.storage.from(BUCKETS.voice).createSignedUrls(priv.slice(i, i + 500), URL_TTL_SEC);
       if (error) throw new Error(`storage voice: ${error.message}`);
       for (const d of data ?? []) if (d.path && d.signedUrl) out.set(d.path, d.signedUrl);
     }
@@ -179,6 +232,44 @@ export class SupabaseVoiceStore implements VoiceStore {
       .filter((e) => e.name_ru?.trim())
       .map((e) => ({ kind: e.kind, name: e.name_ru.trim() }));
   }
+
+  async addEvent(e: VoiceEvent) {
+    const { error } = await this.db.from("voice_events").insert(e);
+    if (error) throw new Error(`voice_events: ${error.message}`);
+  }
+
+  async liveSynthMs(days: number) {
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const { data, error } = await this.db.from("voice_clips").select("audio").eq("kind", "live").eq("status", "ready").gte("created_at", since).limit(5000);
+    if (error) throw new Error(`voice_clips: ${error.message}`);
+    return synthTimes((data ?? []) as { audio: Record<string, unknown> | null }[]);
+  }
+
+  async eventStats(days: number) {
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const { data, error } = await this.db.from("voice_events").select("outcome, kind, wait_ms").gte("created_at", since).limit(50_000);
+    if (error) throw new Error(`voice_events: ${error.message}`);
+    return aggregate((data ?? []) as { outcome: string; kind: string; wait_ms: number | null }[]);
+  }
+}
+
+function synthTimes(rows: readonly { audio?: Record<string, unknown> | null }[]): number[] {
+  return rows.map((r) => r.audio?.synthMs).filter((v): v is number => typeof v === "number").sort((a, b) => a - b);
+}
+
+function aggregate(rows: readonly { outcome: string; kind: string; wait_ms: number | null }[]) {
+  const m = new Map<string, { outcome: string; kind: string; n: number; sum: number; waits: number }>();
+  for (const r of rows) {
+    const k = `${r.outcome}|${r.kind}`;
+    const a = m.get(k) ?? { outcome: r.outcome, kind: r.kind, n: 0, sum: 0, waits: 0 };
+    a.n++;
+    if (typeof r.wait_ms === "number") {
+      a.sum += r.wait_ms;
+      a.waits++;
+    }
+    m.set(k, a);
+  }
+  return [...m.values()].map((a) => ({ outcome: a.outcome, kind: a.kind, n: a.n, avg_wait_ms: a.waits ? Math.round(a.sum / a.waits) : null }));
 }
 
 /** Без базы: всё в памяти процесса (переживает hot-reload через globalThis). Файлы — data:-ссылками. */
@@ -215,14 +306,22 @@ export class MemoryVoiceStore implements VoiceStore {
     const old = this.clips.get(hash);
     if (old) this.clips.set(hash, { ...old, ...patch, updated_at: new Date().toISOString() });
   }
-  async upload(path: string, bytes: Buffer, mime: string) {
-    this.files.set(path, { bytes, mime });
+  async staleClips(version: number, limit: number) {
+    return [...this.clips.values()].filter((c) => c.status === "ready" && (c.audio_version ?? 0) < version).slice(0, limit);
   }
-  async signedUrls(paths: readonly string[]) {
+  async upload(bucket: Bucket, path: string, bytes: Buffer, mime: string) {
+    this.files.set(`${bucket}:${path}`, { bytes, mime });
+  }
+  async download(bucket: Bucket, path: string) {
+    const f = this.files.get(`${bucket}:${path}`);
+    if (!f) throw new Error("нет файла");
+    return f.bytes;
+  }
+  async urls(files: readonly { bucket: Bucket; path: string }[]) {
     const out = new Map<string, string>();
-    for (const p of paths) {
-      const f = this.files.get(p);
-      if (f) out.set(p, `data:${f.mime};base64,${f.bytes.toString("base64")}`);
+    for (const { bucket, path } of files) {
+      const f = this.files.get(`${bucket}:${path}`);
+      if (f) out.set(path, `data:${f.mime};base64,${f.bytes.toString("base64")}`);
     }
     return out;
   }
@@ -245,6 +344,18 @@ export class MemoryVoiceStore implements VoiceStore {
   }
   async familyWords(familyId: string) {
     return this.entities.get(familyId) ?? [];
+  }
+  events: (VoiceEvent & { created_at: string })[] = [];
+  async addEvent(e: VoiceEvent) {
+    this.events.push({ ...e, created_at: new Date().toISOString() });
+  }
+  async liveSynthMs(days: number) {
+    const since = Date.now() - days * 86_400_000;
+    return synthTimes([...this.clips.values()].filter((c) => c.kind === "live" && c.status === "ready" && Date.parse(c.created_at ?? "") >= since));
+  }
+  async eventStats(days: number) {
+    const since = Date.now() - days * 86_400_000;
+    return aggregate(this.events.filter((e) => Date.parse(e.created_at) >= since));
   }
 }
 

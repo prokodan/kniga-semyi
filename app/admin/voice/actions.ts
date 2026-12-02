@@ -13,6 +13,7 @@ import {
   getVoiceChoice,
   regenerateLibraryText,
   resetVoiceCaches,
+  upgradeStaleBatch,
   wordClip,
 } from "@/lib/voice/synth";
 import { isAdmin } from "../ai/_lib/session";
@@ -126,4 +127,11 @@ export async function listenWordAction(input: { family: string; say: string }): 
   } catch (e) {
     return { url: null, message: e instanceof Error ? e.message.slice(0, 200) : "ошибка" };
   }
+}
+
+/** Старые файлы (сырой WAV до студийной обработки) → та же обработка из оригинала, без нового синтеза и без денег. */
+export async function upgradeAudioAction(): Promise<void> {
+  await guard();
+  const r = await upgradeStaleBatch(40);
+  back(r.left ? `Обработано ${r.done}, осталось ${r.left} — нажмите ещё раз.` : `Готово: обработано ${r.done}, старых файлов не осталось.`);
 }
