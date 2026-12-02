@@ -190,6 +190,14 @@ const DEFS = {
     owner: "Данил",
     issue: 599,
   },
+  third_lang: {
+    description:
+      "Докупленный третий язык книги #514, подфлаг сборщика book_assembler: глава целиком переводится на все языки книги " +
+      "(«Добавить язык» — третий в book_langs), а не только на базовую пару; проверки перевода и обратный перевод — те же. " +
+      "Нужны lang_kk и lang_change у семьи. Выключен — на третьем языке переводы рассказов, как сейчас.",
+    owner: "Данил",
+    issue: 514,
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

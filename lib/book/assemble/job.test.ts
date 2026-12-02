@@ -17,8 +17,10 @@ import { canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/rev
 import type { BookChapter } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { BLOCKS } from "@/content/questions/blocks";
-import { JudgeUnratedError, judgeChapter } from "./chapter";
-import { ASSEMBLE_STALE_MS, UNRATED_STATUS, dueChapters, runChapterUnit, unratedPause, type ChapterKey } from "./job";
+import { JudgeUnratedError, SECOND_JUDGE_BAND, judgeChapter, nearThreshold } from "./chapter";
+import { COHERENCE_MIN } from "./checks";
+import { assembleInput } from "./source";
+import { ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unratedLabel, unratedPause, type ChapterKey } from "./job";
 import { needsTranslationReview, readBack } from "./back";
 
 const FAM = "d2b1c47f-e5af-40de-97ca-1fa3db27ccb2";
@@ -101,7 +103,7 @@ function setup(
     langs?: string[];
     link?: string[];
     plain?: boolean;
-    judge?: ("ok" | "empty" | "format")[];
+    judge?: ("ok" | "empty" | "format" | number)[];
     stories?: Row[];
     back?: BackReply[];
     confirm?: ("agree" | "dispute")[];
@@ -119,12 +121,12 @@ function setup(
     story_texts: [],
     book_chapters: [],
   });
-  const calls: { step: string; link: boolean; note?: string; lang?: string; from?: string; avoid?: string[]; confirm?: boolean; text?: string }[] = [];
+  const calls: { step: string; link: boolean; note?: string; lang?: string; from?: string; avoid?: string[]; confirm?: boolean; text?: string; noCache?: boolean; questions?: string[]; to?: string }[] = [];
   const backs = [...(o.back ?? [])];
   const confirms = [...(o.confirm ?? [])];
   const links = [...(o.link ?? ["Так мы и жили на краю города, а потом началась моя школа."])];
-  const run = async (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[] }) => {
-    calls.push({ step, link: Boolean(input.link), ...(input.retry_note ? { note: String(input.retry_note) } : {}), ...(input.lang ? { lang: String(input.lang) } : {}), ...(input.from ? { from: String(input.from) } : {}), ...(opts?.avoidModels ? { avoid: opts.avoidModels } : {}), ...(input.confirm ? { confirm: true } : {}), ...(step === "translate" ? { text: String(input.text_ru) } : {}) });
+  const run = async (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[]; noCache?: boolean }) => {
+    calls.push({ step, link: Boolean(input.link), ...(opts?.noCache ? { noCache: true } : {}), ...(step === "translate" ? { to: String(input.to ?? "ko") } : {}), ...(step === "assemble" && !input.link ? { questions: (input.stories as { question: string }[]).map((x) => x.question) } : {}), ...(step === "judge" && input.coherence ? { questions: (input.coherence as { chapters: { stories: { question: string }[] }[] }).chapters[0]!.stories.map((x) => x.question) } : {}), ...(input.retry_note ? { note: String(input.retry_note) } : {}), ...(input.lang ? { lang: String(input.lang) } : {}), ...(input.from ? { from: String(input.from) } : {}), ...(opts?.avoidModels ? { avoid: opts.avoidModels } : {}), ...(input.confirm ? { confirm: true } : {}), ...(step === "translate" ? { text: String(input.text_ru) } : {}) });
     // #567: второй взгляд на major — по своему сценарию (по умолчанию соглашается)
     if (step === "back_translate" && input.confirm) {
       const agree = (confirms.shift() ?? "agree") === "agree";
@@ -152,12 +154,14 @@ function setup(
       const mode = judgeScript.shift() ?? "ok";
       if (mode === "empty") return { scores: [] };
       if (mode === "format") throw new AiUnavailableError("judge", [{ provider: "openai", model: "mock-judge", reason: "error: неверный формат: coherence.0.seams" }]);
-      return { scores: [], coherence: [{ id, seams: 4, flow: 4, order: 4, consistency: 4, repeats: 4, comment: "ровно" }] };
+      // #569: число в сценарии — оценка по всем осям (средняя равна ему)
+      const v = typeof mode === "number" ? mode : 4;
+      return { scores: [], coherence: [{ id, seams: v, flow: v, order: v, consistency: v, repeats: v, comment: typeof mode === "number" ? `оценка ${v}` : "ровно" }] };
     }
     if (step === "translate") return { text_ko: (input.text_ru as string).split(/\n{2,}/).map((_, i) => (i ? `Бұл ${i + 1}-ші абзац еді.` : "Солай тұрдық, сосын мектебім басталды.")).join("\n\n"), title_ko: "", quote_ko: "", names: [] };
     throw new Error(`не ждали шага ${step}`);
   };
-  const ai = { run, runWithMeta: async (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[] }) => ({ output: await run(step, input, opts), model: `mock-${step}`, provider: "mock", cached: false }) } as unknown as Pick<AiRouter, "run" | "runWithMeta">;
+  const ai = { run, runWithMeta: async (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[]; noCache?: boolean }) => ({ output: await run(step, input, opts), model: `mock-${step}`, provider: "mock", cached: false }) } as unknown as Pick<AiRouter, "run" | "runWithMeta">;
   const key = (block: string): ChapterKey => ({ familyId: FAM, storytellerId: ST, block: block as ChapterKey["block"] });
   /** Все шаги главы подряд, как цепочка /api/cron/assemble */
   const drive = async (block: string) => {
@@ -694,5 +698,151 @@ describe("ОТК #599 (подфлаг judge_pairwise): показ главы р�
     expect(row.status).toBe("checking");
     expect(row.checks.filter((c) => c.severity === "fail")).toEqual([]);
     expect((row.scores as { judge_unrated: { tries: number } }).judge_unrated.tries).toBe(1);
+  });
+});
+
+describe("#569: связность у порога — вторая оценка мимо кэша, решение по средней двух", () => {
+  const judges = (t: ReturnType<typeof setup>) => t.calls.filter((c) => c.step === "judge");
+
+  it("полоса — порог ± 0,2 включительно: 2,6 и 3,0 — в полосе, 2,4 и 3,2 — нет", () => {
+    expect([COHERENCE_MIN, SECOND_JUDGE_BAND]).toEqual([2.8, 0.2]);
+    expect([2.6, 2.8, 3.0].map(nearThreshold)).toEqual([true, true, true]);
+    expect([2.4, 3.2, 4].map(nearThreshold)).toEqual([false, false, false]);
+  });
+
+  it("первая оценка 3,0 (прошла бы), вторая 2,0 — средняя 2,5 ниже порога: глава рассказами, в замечании обе оценки", async () => {
+    const t = setup({ judge: [3, 2] });
+    const { units } = await t.drive("roots");
+    expect(units.slice(0, 2)).toEqual(["assemble:checking", "judge:rejected"]);
+    expect(judges(t).map((c) => Boolean(c.noCache))).toEqual([false, true]);
+    const row = t.chapter("roots")!;
+    expect(row.scores).toMatchObject({ coherence: { avg: 2.5, runs: [3, 2], seams: 2.5 } });
+    expect(row.checks.find((c) => c.check === "coherence" && c.severity === "fail")!.detail).toContain("связность 2.50 ниже порога 2.8 (две оценки: 3.00 и 2.00)");
+  });
+
+  it("первая 2,6 (не прошла бы), вторая 4 — средняя 3,3: глава готова, обе оценки записаны", async () => {
+    const t = setup({ judge: [2.6, 4] });
+    await t.drive("roots");
+    const row = t.chapter("roots")!;
+    expect(row.status).toBe("ready");
+    expect(row.scores).toMatchObject({ coherence: { runs: [2.6, 4] } });
+    expect(row.checks.filter((c) => c.severity === "fail")).toEqual([]);
+    expect(row.checks.find((c) => c.check === "coherence")).toMatchObject({ severity: "info", detail: expect.stringContaining("решение по средней двух оценок") });
+  });
+
+  it("вне полосы — одна оценка, как раньше: 4 — готова, 2 — отклонена", async () => {
+    const ok = setup({ judge: [4] });
+    await ok.drive("roots");
+    expect(judges(ok)).toHaveLength(1);
+    expect(ok.chapter("roots")).toMatchObject({ status: "ready" });
+    expect((ok.chapter("roots")!.scores as { coherence: { runs?: number[] } }).coherence.runs).toBeUndefined();
+    const bad = setup({ judge: [2] });
+    await bad.drive("roots");
+    expect(judges(bad)).toHaveLength(1);
+    expect(bad.chapter("roots")).toMatchObject({ status: "rejected" });
+  });
+
+  it("вторая оценка не по формату — глава не отклонена и не готова: «не оценено», повторит таймер", async () => {
+    const t = setup({ judge: [3, "empty", "format", "empty"] });
+    const { units } = await t.drive("roots");
+    expect(units).toEqual(["assemble:checking", `judge:${UNRATED_STATUS}`]);
+    expect(t.chapter("roots")).toMatchObject({ status: "checking" });
+  });
+
+  it("с подфлагом judge_pairwise показ решает попарный судья — второй оценки рубрики нет", async () => {
+    const t = setup({ labs: ["book_assembler", "judge_pairwise"], pairwise: ["A", "B"], judge: [3, 2] });
+    await t.drive("roots");
+    expect(t.calls.filter((c) => c.step === "judge" && c.questions)).toEqual([]);
+    expect(t.chapter("roots")).toMatchObject({ status: "ready" });
+  });
+});
+
+describe("#570: ячейка статуса главы в /admin/chapters — «не оценено, попытка N, следующая через …»", () => {
+  const at = "2026-12-02T10:00:00.000Z";
+  const now = Date.parse(at);
+  const row = (tries: number, status: BookChapter["status"] = "checking") => ({ status, scores: { judge_unrated: { at, tries, reason: "неверный формат" } } }) as unknown as Pick<BookChapter, "status" | "scores">;
+
+  it("пауза — та же, что у таймера (unratedPause): 4 мин, 8, 16… до 2 ч", () => {
+    expect(unratedLabel(row(1), now)).toBe("не оценено, попытка 1, следующая через 4 мин");
+    expect(unratedLabel(row(2), now + 3 * 60_000)).toBe("не оценено, попытка 2, следующая через 5 мин");
+    expect(unratedLabel(row(5), now)).toBe("не оценено, попытка 5, следующая через 1 ч 4 мин");
+    expect(unratedLabel(row(9), now)).toBe("не оценено, попытка 9, следующая через 2 ч");
+    expect(unratedPause(9)).toBe(2 * 60 * 60_000);
+  });
+
+  it("пауза вышла — «при следующем заходе таймера»; обычная глава — без подписи", () => {
+    expect(unratedLabel(row(1), now + 5 * 60_000)).toBe("не оценено, попытка 1, следующая при следующем заходе таймера");
+    expect(unratedLabel({ status: "checking", scores: {} } as unknown as BookChapter)).toBeNull();
+    expect(unratedLabel(row(2, "ready"), now)).toBeNull();
+  });
+
+  it("после сбоя оценщика строка главы даёт эту подпись", async () => {
+    const t = setup({ judge: ["empty", "format", "empty"] });
+    await t.drive("roots");
+    const r = t.chapter("roots")!;
+    expect(unratedLabel(r, Date.parse((r.scores as { judge_unrated: { at: string } }).judge_unrated.at))).toBe("не оценено, попытка 1, следующая через 4 мин");
+  });
+});
+
+describe("#552: вопрос во входе сборки и судьи — как он прозвучал в интервью (stories.question_text)", () => {
+  const key = { familyId: FAM, storytellerId: ST, block: "roots" as const };
+  const asked = "А где вы родились, Сәуле-апа? Где тогда жила семья?";
+
+  it("поля нет или оно пустое — вопрос банка: вход assemble (и ключ ai_cache) тот же, что раньше", async () => {
+    const plain = (await loadChapterSource(setup().db, key))!;
+    const empty = (await loadChapterSource(setup({ stories: [story("s1", "roots", "roots-01", ROOTS, { question_text: null })] }).db, key))!;
+    const blank = (await loadChapterSource(setup({ stories: [story("s1", "roots", "roots-01", ROOTS, { question_text: "  " })] }).db, key))!;
+    expect(plain.src.stories[0]!.question).toMatch(/Где вы родились/);
+    expect(plain.src.stories[0]!.bankQuestion).toBeUndefined();
+    expect(JSON.stringify(assembleInput(empty.src))).toBe(JSON.stringify(assembleInput(plain.src)));
+    expect(JSON.stringify(assembleInput(blank.src))).toBe(JSON.stringify(assembleInput(plain.src)));
+    expect(Object.keys(empty.src.stories[0]!)).toEqual(Object.keys(plain.src.stories[0]!));
+  });
+
+  it("поле есть — сборщик и оценщик видят тот же вопрос, что слышал рассказчик; вопрос банка остаётся для сверки годов", async () => {
+    const t = setup({ stories: [story("s1", "roots", "roots-01", ROOTS, { question_text: asked })] });
+    const loaded = (await loadChapterSource(t.db, key))!;
+    expect(loaded.src.stories[0]).toMatchObject({ question: asked, bankQuestion: expect.stringMatching(/Где вы родились/) });
+    await t.drive("roots");
+    expect(t.calls.find((c) => c.step === "assemble")!.questions).toEqual([asked]);
+    expect(t.calls.find((c) => c.step === "judge")!.questions).toEqual([asked]);
+  });
+});
+
+describe("#514 (подфлаг third_lang): докупленный третий язык — глава переводится целиком на все языки книги", () => {
+  const fam = (labs: string[], book_langs = ["ru", "kk", "ko"]) => ({ id: FAM, labs, book_langs });
+  const all = ["book_assembler", "third_lang", "lang_kk", "lang_change"];
+
+  it("языки главы: без подфлага — базовая пара; с ним (и с lang_kk, lang_change) — ещё докупленный", () => {
+    expect(chapterLangs(fam(["book_assembler", "lang_kk", "lang_change"]))).toEqual(["ru", "kk"]);
+    expect(chapterLangs(fam(all))).toEqual(["ru", "kk", "ko"]);
+    expect(chapterLangs(fam(["book_assembler", "third_lang", "lang_kk"]))).toEqual(["ru", "kk"]);
+    expect(chapterLangs(fam(["book_assembler", "third_lang", "lang_change"]))).toEqual(["ru", "kk"]);
+    // книга «только RU» + язык или пара без докупленного — как было
+    expect(chapterLangs(fam(all, ["ru", "ko"]))).toEqual(["ru", "ko"]);
+    expect(chapterLangs(fam(all, ["ru"]))).toEqual(["ru"]);
+  });
+
+  it("сборщик: с подфлагом глава переводится на казахский и на корейский; без него — только на казахский", async () => {
+    const off = setup({ langs: ["ru", "kk", "ko"], plain: true, labs: ["book_assembler", "lang_kk", "lang_change"] });
+    await off.drive("roots");
+    expect([...new Set(off.calls.filter((c) => c.step === "translate").map((c) => c.to))]).toEqual(["kk"]);
+    expect(off.chapter("roots", "ko")).toBeUndefined();
+
+    const on = setup({ langs: ["ru", "kk", "ko"], plain: true, labs: all });
+    await on.drive("roots");
+    expect([...new Set(on.calls.filter((c) => c.step === "translate").map((c) => c.to))]).toEqual(["kk", "ko"]);
+    expect(on.chapter("roots", "kk")).toMatchObject({ status: "ready" });
+    expect(on.chapter("roots", "ko")).toBeDefined();
+    // таймер: глава готова, а перевода на третий язык ещё нет — раздел снова в работе
+    const ready = setup({ langs: ["ru", "kk", "ko"], plain: true, labs: ["book_assembler", "lang_kk", "lang_change"] });
+    await ready.drive("roots");
+    ready.tables.stories!.splice(1, 1);
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    for (const r of ready.tables.stories!) r.updated_at = new Date(now - 60 * 60_000).toISOString();
+    for (const r of ready.tables.book_chapters!) r.updated_at = new Date(now - 30 * 60_000).toISOString();
+    expect(await dueChapters(ready.db, now)).toEqual([]);
+    (ready.tables.families![0] as { labs: string[] }).labs = all;
+    expect(await dueChapters(ready.db, now)).toEqual([{ familyId: FAM, storytellerId: ST, block: "roots" }]);
   });
 });

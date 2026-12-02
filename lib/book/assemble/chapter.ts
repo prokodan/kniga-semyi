@@ -52,6 +52,8 @@ export interface Coherence {
   repeats: number;
   comment: string;
   avg: number;
+  /** #569: средние каждой из оценок, если их было две (глава у порога); оси и avg тогда — средние двух */
+  runs?: number[];
 }
 
 /** Вход оценщика: глава так, как её читает читатель, и её истории с уточнениями «вопрос → ответ» (как судья в #463). */
@@ -126,5 +128,36 @@ export async function judgeChapter(ai: JudgeAi, src: Pick<ChapterSource, "block"
 }
 
 export const coherencePasses = (c: Pick<Coherence, "avg">) => c.avg >= COHERENCE_MIN;
+
+/**
+ * #569: полуширина полосы у порога «Связности», где одна оценка решает почти случайно. Замер шума оценщика 02.12 (#527):
+ * σ оценки одной главы 0,24, размах до 0,60; 1 глава из 6 в повторах оказывалась по обе стороны порога. Порог 2,8 →
+ * полоса [2,6; 3,0]. Это не порог показа (он в спецификации ОТК — COHERENCE_MIN), а то, когда спросить оценщика ещё раз.
+ */
+export const SECOND_JUDGE_BAND = 0.2;
+export const nearThreshold = (avg: number) => Math.abs(avg - COHERENCE_MIN) <= SECOND_JUDGE_BAND + 1e-9;
+
+/**
+ * #569: оценка «Связности» для решения о показе. Средняя первой оценки в полосе у порога — глава оценивается второй раз
+ * мимо кэша (тот же оценщик, те же страховки #527), решение — по средней двух: оси и avg — средние, runs — обе средние.
+ * Вне полосы — одна оценка, как раньше. Цена второй оценки — ≈ $0,002 за главу. Вторая оценка не состоялась
+ * (JudgeUnratedError, ИИ недоступен) — ошибка уходит вызывающему: глава ждёт таймера, первая оценка лежит в кэше.
+ */
+export async function judgeForDecision(ai: JudgeAi, src: Pick<ChapterSource, "block" | "stories" | "birthYear">, text: string, opts?: RunOpts): Promise<Coherence> {
+  const first = await judgeChapter(ai, src, text, opts);
+  if (!nearThreshold(first.avg)) return first;
+  const second = await judgeChapter(ai, src, text, { ...opts, noCache: true });
+  const mean = (a: number, b: number) => (a + b) / 2;
+  return {
+    seams: mean(first.seams, second.seams),
+    flow: mean(first.flow, second.flow),
+    order: mean(first.order, second.order),
+    consistency: mean(first.consistency, second.consistency),
+    repeats: mean(first.repeats, second.repeats),
+    comment: first.comment === second.comment ? first.comment : `${first.comment} · вторая оценка: ${second.comment}`,
+    avg: mean(first.avg, second.avg),
+    runs: [first.avg, second.avg],
+  };
+}
 
 export { readerText };

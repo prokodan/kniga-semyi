@@ -17,6 +17,7 @@ import { COHERENCE_MIN, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { getBookLevel, type BookLevelView } from "@/lib/book/build";
 import { conflictText } from "@/lib/book/level/conflicts";
 import { needsTranslationReview, readBack, type BackFlag } from "@/lib/book/assemble/back";
+import { unratedLabel } from "@/lib/book/assemble/job";
 import { activeReview, canShowAnyway, canShowAsStories, canShowTranslation, isMainRow, translationHeld } from "@/lib/book/level/review";
 import { bookLangs } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
@@ -292,7 +293,9 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
           const back = main ? null : readBack(r.scores);
           const review = needsTranslationReview(r);
           const notes = (r.checks ?? []).filter((c) => c.severity === "review" || c.check === "name:dict");
-          const status = !main && r.status === "checking" ? { label: "ждёт обратного перевода", tone: "near" as Tone } : STATUS[r.status];
+          // #570: оценщик ответил не по формату — «не оценено, попытка N, следующая через …» (пауза — unratedPause)
+          const unrated = main ? unratedLabel(r) : null;
+          const status = unrated ? { label: unrated, tone: "near" as Tone } : !main && r.status === "checking" ? { label: "ждёт обратного перевода", tone: "near" as Tone } : STATUS[r.status];
           return (
             <Card key={r.id}>
               <p className="flex flex-wrap items-center gap-2">
