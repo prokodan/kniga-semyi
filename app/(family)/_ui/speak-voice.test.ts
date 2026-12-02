@@ -750,10 +750,17 @@ describe("поправка 02.12: фраза-ожидание — от нажа�
     expect(FakeAudio.plays).toHaveLength(2);
     silence.setSpeechBlocked(false);
 
+    // запись не загрузилась / сохранена к другому вопросу — экран говорит «ход закончен»: отклик договаривает, фраз нет
+    speak.speakAck();
+    await vi.advanceTimersByTimeAsync(20);
+    speak.voiceTurnOver();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(FakeAudio.plays).toHaveLength(3);
+
     speak.setQuestionVoice(null);
     speak.speakAck();
     speak.voiceStage("upload");
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(FakeAudio.plays).toHaveLength(2);
+    expect(FakeAudio.plays).toHaveLength(3);
   });
 });

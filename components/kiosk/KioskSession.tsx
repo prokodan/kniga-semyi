@@ -14,7 +14,7 @@ import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage } from "@/app/(family)/_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "@/app/(family)/_ui/speak";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -296,7 +296,9 @@ export function KioskSession(props: KioskSessionProps) {
           await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
         }
       }
-      apply(await sessionCall("skip", { action: "skip", storyId }), prev); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
+      const skipped = await sessionCall("skip", { action: "skip", storyId }); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
+      voiceStage("text");
+      apply(skipped, prev);
     } catch (e) {
       if (isGone(e)) return restart(prev);
       console.warn("[kiosk] агент не ответил, идём по банку:", e instanceof Error ? e.message : e);
@@ -312,7 +314,10 @@ export function KioskSession(props: KioskSessionProps) {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+      voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
+      throw e;
+    });
     voiceStage("upload"); // замер по этапам: запись загружена
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
@@ -322,6 +327,9 @@ export function KioskSession(props: KioskSessionProps) {
       durationSec: t.durationSec || null,
       sessionId: session.current,
       parentStoryId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null,
+    }).catch((e: unknown) => {
+      voiceTurnOver(); // история не создалась — следующего вопроса не будет
+      throw e;
     });
     if (prev.kind === "question") setCount((n) => n + 1);
     setSaved(prev.kind === "followup" ? "Дополнение сохранено ✓" : "Рассказ сохранён ✓");

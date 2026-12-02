@@ -15,7 +15,7 @@ import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
 import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage } from "../../_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 
 interface QuestionView {
@@ -418,7 +418,9 @@ export function RecordFlow(props: {
         }
       }
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
-      apply(await sessionCall("skip", { action: "skip", storyId }), prev, recorded);
+      const skipped = await sessionCall("skip", { action: "skip", storyId });
+      voiceStage("text");
+      apply(skipped, prev, recorded);
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -440,7 +442,10 @@ export function RecordFlow(props: {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+      voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
+      throw e;
+    });
     voiceStage("upload"); // замер по этапам: запись загружена
     // #65: восстановленная запись к другому вопросу (интервью ушло дальше) — сохраняем к её вопросу, этот остаётся
     if (t.restored && !sameQuestion(t.restored, prev)) {
@@ -456,6 +461,7 @@ export function RecordFlow(props: {
         parentStoryId: m.kind === "followup" ? str(m.mainStoryId) : null,
       });
       void drive(storyId);
+      voiceTurnOver(); // запись — к другому вопросу: этот остаётся на экране, нового не будет
       await clearDraft(draftKey); // до новой чистой записи: она не должна снова найти этот черновик
       setSaved(str(m.prompt) ? `Спасибо! Запись к вопросу «${str(m.prompt)}» сохранена.` : "Спасибо! Запись сохранена.");
       setPending(null);
@@ -470,6 +476,9 @@ export function RecordFlow(props: {
       durationSec: t.durationSec || null,
       sessionId: session.current,
       parentStoryId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null,
+    }).catch((e: unknown) => {
+      voiceTurnOver(); // история не создалась — следующего вопроса не будет
+      throw e;
     });
     setSaved(prev.kind === "followup" ? "Спасибо! Дополнение сохранено." : "Спасибо! Рассказ сохранён.");
     setPhase("waiting");
