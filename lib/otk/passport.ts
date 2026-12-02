@@ -265,18 +265,32 @@ export function criterionRows(p: Passport): CriterionRow[] {
 }
 
 /**
- * Вердикт прогона (ворота флага — по набору «Полная книга»):
- *   хуже — любой критерий-ворота не пройден (потеряно при сборке, перечень имён, голос, связки, вставки) или попарное «хуже»;
- *   мало данных — попарное «мало данных» или у критерия-ворот нет данных;
- *   иначе — вердикт попарного сравнения: лучше / не хуже.
+ * Вердикт прогона — ответ на главный вопрос «глава против рассказов» (lib/otk/stats.ts): лучше / не хуже / хуже /
+ * мало данных. Остальные критерии-ворота в вердикт НЕ подмешиваются: «хуже» из-за одного абзаца-перечня читалось бы как
+ * «глава хуже рассказов». Они — отдельной строкой: gateStatus().
  */
 export function runVerdict(rows: readonly CriterionRow[]): Verdict {
+  const pair = rows.find((r) => r.criterion.eval.gate && r.criterion.eval.op === "verdict");
+  return pair?.metric.verdict ?? "insufficient";
+}
+
+export interface GateStatus {
+  /** Критериев-ворот всего (вместе с главным вопросом) / пройдено */
+  total: number;
+  passed: number;
+  /** Не пройдены и без данных — названия критериев */
+  failed: string[];
+  nodata: string[];
+  /** Ворота флага пройдены: вердикт «лучше» или «не хуже» и ни одного красного критерия */
+  ok: boolean;
+}
+
+/** Ворота флага: все критерии с `gate` спецификации. Перевод без данных (quick его не считает) воротам не мешает. */
+export function gateStatus(rows: readonly CriterionRow[]): GateStatus {
   const gates = rows.filter((r) => r.criterion.eval.gate);
-  if (gates.some((r) => r.status === "fail")) return "worse";
-  const pair = gates.find((r) => r.criterion.eval.op === "verdict");
-  if (!pair || pair.metric.verdict === undefined || pair.metric.verdict === "insufficient") return "insufficient";
-  if (gates.some((r) => r.status === "nodata" && r.criterion.level !== "translation")) return "insufficient";
-  return pair.metric.verdict;
+  const failed = gates.filter((r) => r.status === "fail").map((r) => r.criterion.title);
+  const nodata = gates.filter((r) => r.status === "nodata" && r.criterion.level !== "translation").map((r) => r.criterion.title);
+  return { total: gates.length, passed: gates.filter((r) => r.status === "pass").length, failed, nodata, ok: gates.length > 0 && failed.length === 0 && nodata.length === 0 };
 }
 
 /** Полная ли книга: в каждом из восьми разделов не меньше OTK_THRESHOLDS.fullBookMinStories историй. */

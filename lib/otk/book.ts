@@ -104,10 +104,11 @@ const squash = (s: string) => fold(s).replace(/\s+/g, " ");
 export function insertsCheck(level: Pick<BookLevel, "words" | "behest">, o: { bookText: string; legacyTexts: readonly string[] }): OtkBook["inserts"] & { notVerbatim: string[] } {
   const legacy = o.legacyTexts.join("\n\n");
   const notVerbatim = level.behest.filter((p) => !isVerbatim(p.text, legacy)).map((p) => p.text.slice(0, 80));
-  const text = ` ${squash(o.bookText)} `;
+  // только буквы и цифры: «шеше», шеше — и (шеше) — одно слово
+  const text = ` ${squash(o.bookText).replace(/[^\p{L}\p{N}]+/gu, " ")} `;
   // слово вставки стоит в тексте книги (в любой форме: сверяем начало слова — «кукси» ← «куксу»)
   const inText = (word: string) => {
-    const w = squash(word);
+    const w = squash(word).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const head = w.length > 4 ? w.slice(0, w.length - 1) : w;
     return text.includes(` ${head}`);
   };

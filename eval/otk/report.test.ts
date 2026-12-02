@@ -30,12 +30,20 @@ describe("ОТК: buildQualityReport — одна функция отчёта", 
     expect(r.verdict).toBe("insufficient");
   });
 
-  it("потерянный при сборке факт — «хуже», даже если судья за главу", () => {
+  it("потерянный при сборке факт: вердикт остаётся ответом судьи, а ворота флага — не пройдены, с названием критерия", () => {
     const bad = fakeBook("a", win);
     bad.facts = { found: 8, distorted: 0, lost: 1, lostInAssembly: ["родилась в 1949 году"] };
     const r = buildQualityReport([bad, fakeBook("b", win)]);
-    expect(r.verdict).toBe("worse");
+    expect(r.verdict).toBe("better");
+    expect(r.gates).toMatchObject({ ok: false, total: 6, passed: 5, failed: ["Ничего не добавлено и не потеряно"] });
     expect(r.markdown).toContain("🔴 **Ничего не добавлено и не потеряно**");
+    expect(r.markdown).toContain("Ворота флага: 🔴 не пройдены (5 из 6 критериев) — не пройдено: «Ничего не добавлено и не потеряно»");
+    expect(r.verdictText).toContain("ворота флага 🔴 не пройдены");
+    expect(r.html).toContain("Ворота флага не пройдены");
+    // всё зелёное — ворота пройдены
+    const ok = buildQualityReport([fakeBook("a", win), fakeBook("b", win)]);
+    expect(ok.gates).toMatchObject({ ok: true, passed: 6, failed: [], nodata: [] });
+    expect(ok.markdown).toContain("Ворота флага: 🟢 пройдены (6 из 6 критериев)");
   });
 
   it("ворота — только набор «Полная книга»: «Трудные» и неполные книги не голосуют", () => {

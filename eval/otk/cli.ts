@@ -56,7 +56,7 @@ export interface OtkCliArgs {
   repeats?: number;
   /** Не собирать отчёт (матрица: одна личность — один процесс; отчёт — потом, --mode rescore --from <папка>) */
   noReport?: boolean;
-  /** Код выхода 1, если вердикт «хуже» */
+  /** Код выхода 1, если вердикт «хуже» или не пройден критерий-ворота */
   strict?: boolean;
 }
 
@@ -209,19 +209,19 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
   const minutes = (Date.now() - started) / 60_000;
   const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
   const tail = `\n\nВремя прогона: ${minutes.toFixed(1)} мин${args.mode === "quick" ? ` (цель quick — ≤ ${QUICK_TARGET_MIN} мин${minutes > QUICK_TARGET_MIN ? " — ⚠️ превышена: изменился вход историй или сборки, вызовы были живыми" : ""})` : ""}.`;
-  writeReport(args, report.markdown + tail, report.html, { mode: args.mode, label: args.label ?? "", verdict: report.verdict, slide: report.slide, minutes, results });
+  writeReport(args, report.markdown + tail, report.html, { mode: args.mode, label: args.label ?? "", verdict: report.verdict, gates: report.gates, slide: report.slide, minutes, results });
   console.log(report.verdictText);
   for (const row of report.gate.rows.filter((x) => x.criterion.eval.gate)) console.log(`${row.status === "pass" ? "🟢" : row.status === "fail" ? "🔴" : "⚪"} ${row.criterion.title}: ${row.metric.text}`);
-  return args.strict && report.verdict === "worse" ? 1 : 0;
+  return args.strict && (report.verdict === "worse" || report.gates.failed.length > 0) ? 1 : 0;
 }
 
 function rescore(args: OtkCliArgs): number {
   if (!args.from) throw new Error("--mode rescore: нужен --from <артефакт.json | папка результатов>");
   const results = readResults(args.from);
   const report = buildQualityReport(results, { calibration: loadCalibration(), label: `rescore${args.label ? ` · ${args.label}` : ""}`, commit: (results[0] as { commit?: string } | undefined)?.commit });
-  writeReport(args, `${report.markdown}\n\nПересчёт по артефакту \`${args.from}\` — без вызовов ИИ (результатов: ${report.parsed}${report.rejected.length ? `, отброшено: ${report.rejected.join("; ")}` : ""}).`, report.html, { mode: "rescore", verdict: report.verdict, slide: report.slide, results });
+  writeReport(args, `${report.markdown}\n\nПересчёт по артефакту \`${args.from}\` — без вызовов ИИ (результатов: ${report.parsed}${report.rejected.length ? `, отброшено: ${report.rejected.join("; ")}` : ""}).`, report.html, { mode: "rescore", verdict: report.verdict, gates: report.gates, slide: report.slide, results });
   console.log(report.verdictText);
-  return args.strict && report.verdict === "worse" ? 1 : 0;
+  return args.strict && (report.verdict === "worse" || report.gates.failed.length > 0) ? 1 : 0;
 }
 
 async function ab(args: OtkCliArgs): Promise<number> {
@@ -282,7 +282,7 @@ export function mergeOtkParts(o: { parts: string; out: string; json: string; ord
   for (const f of [o.out, o.json, html]) mkdirSync(path.dirname(f), { recursive: true });
   writeFileSync(o.out, warn + report.markdown + (report.rejected.length ? `\n\nОтброшено: ${report.rejected.join("; ")}` : ""), "utf8");
   writeFileSync(html, report.html, "utf8");
-  writeFileSync(o.json, JSON.stringify({ mode: "matrix", verdict: report.verdict, slide: report.slide, ...(missing.length ? { missing } : {}), results }, null, 2), "utf8");
+  writeFileSync(o.json, JSON.stringify({ mode: "matrix", verdict: report.verdict, gates: report.gates, slide: report.slide, ...(missing.length ? { missing } : {}), results }, null, 2), "utf8");
   console.log(report.verdictText);
   for (const row of report.gate.rows.filter((x) => x.criterion.eval.gate)) console.log(`${row.status === "pass" ? "🟢" : row.status === "fail" ? "🔴" : "⚪"} ${row.criterion.title}: ${row.metric.text}`);
   console.log(`личностей ${got.size}${missing.length ? `, нет: ${missing.join(", ")}` : ""} → ${o.out}`);

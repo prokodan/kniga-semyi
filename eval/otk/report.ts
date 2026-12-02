@@ -5,7 +5,7 @@
 // книга», «Паспорт качества» (HTML-артефакт, один экран), короткий комментарий для PR и сводные цифры для слайда.
 // Без вызовов ИИ и без чтения файлов: --mode rescore пересчитывает ворота по сохранённому артефакту этой же функцией.
 import { LIFE_BLOCKS } from "@/lib/types";
-import { criterionRows, isFullBook, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type Passport } from "@/lib/otk/passport";
+import { criterionRows, gateStatus, isFullBook, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type GateStatus, type Passport } from "@/lib/otk/passport";
 import { parseOtkResult, PAIRWISE_AXES, PAIRWISE_AXIS_RU, type OtkPersonaResult } from "@/lib/otk/result";
 import { ACTION_RU, BOOK_VERSION_RU, LEVEL_RU, METHOD_RU, OTK_THRESHOLDS, PERSONA_SET_RU, type PersonaSetId } from "@/lib/otk/spec";
 import { FALLBACK_CALIBRATION, VERDICT_ICON, VERDICT_RU, type Calibration, type Verdict } from "@/lib/otk/stats";
@@ -32,9 +32,11 @@ export interface SetReport {
 }
 
 export interface QualityReport {
-  /** Вердикт ворот флага — только по набору «Полная книга» */
+  /** Вердикт — ответ на главный вопрос «глава против рассказов», только по набору «Полная книга» */
   verdict: Verdict;
   verdictText: string;
+  /** Ворота флага: вердикт + остальные критерии-ворота (потеряно при сборке, голос, перечни, связки, вставки) */
+  gates: GateStatus;
   /** Набор «Полная книга»: по нему решаем */
   gate: SetReport;
   /** Остальные наборы — отчёты без голосования */
@@ -94,13 +96,15 @@ function gateLines(s: SetReport): string[] {
   return s.rows.filter((r) => r.criterion.eval.gate).map((r) => `- ${STATUS_ICON[r.status]} **${r.criterion.title}** (${r.target}): ${cell(r.metric.text)}`);
 }
 
-function markdownOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], all: Passport): string {
+function markdownOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], all: Passport): string {
   const L: string[] = [];
   const p = gate.passport;
-  const p0 = p;
   L.push(`## ОТК книги — ${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]}${o.label ? ` · ${o.label}` : ""}`, "");
-  const failed = gate.rows.filter((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict");
-  if (failed.length && p0.preference) L.push(`Вердикт «хуже» — из-за ворот ${failed.map((r) => `«${r.criterion.title}»`).join(", ")}; сам вопрос «глава против рассказов» — **${VERDICT_RU[p0.preference.verdict]}**.`, "");
+  L.push(
+    `**Глава против рассказов по отдельности — ${VERDICT_RU[verdict]}.** Ворота флага: ${gs.ok ? "🟢 пройдены" : "🔴 не пройдены"} (${gs.passed} из ${gs.total} критериев)` +
+      `${gs.failed.length ? ` — не пройдено: ${gs.failed.map((t) => `«${t}»`).join(", ")}` : ""}${gs.nodata.length ? ` — нет данных: ${gs.nodata.map((t) => `«${t}»`).join(", ")}` : ""}.`,
+    "",
+  );
   if (p.mock) L.push("> ⚠️ **mock — оценка не показательна**: судья-заглушка отвечает «равно», сборка — истории подряд.", "");
   L.push(`Ворота флага — набор «${gate.title}»: ${gate.personas.join(", ") || "нет личностей"} · глав ${p.chapters}${o.commit ? ` · коммит ${o.commit.slice(0, 7)}` : ""}${o.runUrl ? ` · [прогон](${o.runUrl})` : ""}`, "");
   L.push(...gateLines(gate), "");
@@ -190,7 +194,7 @@ function rowsTable(rows: readonly CriterionRow[], gateOnly: boolean): string {
   );
 }
 
-function htmlOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], slideRows: QualityReport["slide"], all: Passport): string {
+function htmlOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], slideRows: QualityReport["slide"], all: Passport): string {
   const p = gate.passport;
   const tiles: { n: string; l: string }[] = [
     { n: pct(p.shown.share), l: `глав показано главой (${p.shown.chapter} из ${p.chapters})` },
@@ -229,11 +233,8 @@ function htmlOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[]
 <div class="sub">ОТК «Книги семьи» · ${esc(meta)}${o.runUrl ? ` · <a href="${esc(o.runUrl)}">прогон</a>` : ""}</div>
 ${p.mock ? `<div class="warn">⚠️ Прогон на заглушке ИИ (mock): судья отвечает «равно», сборка — истории подряд. Числа показывают, что отчёт собирается, а не качество.</div>` : ""}
 <div class="top">
-  <div class="seal ${verdict}"><span class="k">Вердикт · набор «${esc(gate.title)}»</span><span class="v">${VERDICT_RU[verdict]}</span><span class="note">${
-    gate.rows.some((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict") && p.preference
-      ? `Не пройдены ворота: ${esc(gate.rows.filter((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict").map((r) => r.criterion.title).join("; "))}. Глава против рассказов — ${VERDICT_RU[p.preference.verdict]}`
-      : `Глава против рассказов по отдельности${gate.personas.length ? ` · ${esc(gate.personas.join(", "))}` : ""}`
-  }</span></div>
+  <div class="seal ${verdict}"><span class="k">Вердикт · набор «${esc(gate.title)}»</span><span class="v">${VERDICT_RU[verdict]}</span><span class="note">Глава против рассказов по отдельности${gate.personas.length ? ` · ${esc(gate.personas.join(", "))}` : ""}</span>
+  <span class="note" style="margin-top:8px"><b class="${gs.ok ? "pass" : "fail"}">Ворота флага ${gs.ok ? "пройдены" : "не пройдены"}</b> — ${gs.passed} из ${gs.total} критериев${gs.failed.length ? `. Не пройдено: ${esc(gs.failed.join("; "))}` : ""}${gs.nodata.length ? `. Нет данных: ${esc(gs.nodata.join("; "))}` : ""}</span></div>
   <div><div class="tiles">${tiles.map((t) => `<div class="tile"><div class="n">${esc(t.n)}</div><div class="l">${esc(t.l)}</div></div>`).join("")}</div></div>
 </div>
 <h2>Главный вопрос: глава против рассказов по отдельности</h2>
@@ -280,19 +281,17 @@ export function buildQualityReport(results: readonly unknown[], o: QualityReport
   const verdict = gate.personas.length ? runVerdict(gate.rows) : "insufficient";
   const all = passport(parsed, { calibration: cal });
   const slideRows = slide(gate.passport);
-  // «хуже» из-за критерия-ворот, а не из-за судьи — так и говорим
-  const failed = gate.rows.filter((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict").map((r) => `«${r.criterion.title}»`);
-  const pair = gate.passport.preference;
-  const why = failed.length ? ` · не пройдены ворота: ${failed.join(", ")}${pair ? `; глава против рассказов — ${VERDICT_RU[pair.verdict]}` : ""}` : "";
-  const verdictText = `${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]} — набор «${gate.title}», ${gate.passport.chapters} глав${why}`;
+  const gs: GateStatus = gate.personas.length ? gateStatus(gate.rows) : { total: 0, passed: 0, failed: [], nodata: [], ok: false };
+  const verdictText = `${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]} — глава против рассказов, набор «${gate.title}», ${gate.passport.chapters} глав · ворота флага ${gs.ok ? "🟢 пройдены" : `🔴 не пройдены${gs.failed.length ? `: ${gs.failed.join("; ")}` : ""}`} (${gs.passed} из ${gs.total})`;
   return {
     verdict,
     verdictText,
+    gates: gs,
     gate,
     reports,
     slide: slideRows,
-    markdown: markdownOf(verdict, gate, reports, o, cal, parsed, all),
-    html: htmlOf(verdict, gate, reports, o, cal, parsed, slideRows, all),
+    markdown: markdownOf(verdict, gs, gate, reports, o, cal, parsed, all),
+    html: htmlOf(verdict, gs, gate, reports, o, cal, parsed, slideRows, all),
     parsed: parsed.length,
     rejected,
   };

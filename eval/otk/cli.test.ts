@@ -44,7 +44,12 @@ describe("ОТК: режимы CLI", () => {
     expect(artifact.results).toHaveLength(2);
     expect(readFileSync(path.join(d, "rescore.md"), "utf8")).toContain("без вызовов ИИ");
     expect(readFileSync(path.join(d, "rescore.html"), "utf8")).toContain("Паспорт качества книги");
-    // «хуже» со --strict — код выхода 1 (ворота в CI)
+    // «хуже» или красный критерий-ворота со --strict — код выхода 1 (ворота в CI)
+    const lost = fakeBook("a", win);
+    lost.facts = { found: 8, distorted: 0, lost: 1, lostInAssembly: ["год"] };
+    writeFileSync(path.join(d, "lost.json"), JSON.stringify({ results: [lost, fakeBook("b", win)] }));
+    expect(await runOtkMode({ mode: "rescore", from: path.join(d, "lost.json"), out: path.join(d, "lost.md"), strict: true })).toBe(1);
+    expect(await runOtkMode({ mode: "rescore", from: path.join(d, "lost.json"), out: path.join(d, "lost.md") })).toBe(0);
     const lose = Array.from({ length: 8 }, () => "stories" as const);
     writeFileSync(path.join(d, "bad.json"), JSON.stringify({ results: [fakeBook("a", lose), fakeBook("b", lose)] }));
     expect(await runOtkMode({ mode: "rescore", from: path.join(d, "bad.json"), out: path.join(d, "bad.md"), strict: true })).toBe(1);

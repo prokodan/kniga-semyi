@@ -132,6 +132,9 @@ describe("ОТК: уровень книги", () => {
     const r = insertsCheck(level as never, { bookText: "По праздникам мама готовила куксу. Берегите друг друга.", legacyTexts: ["Что сказать внукам? Берегите друг друга. И помните, откуда вы родом."] });
     expect(r).toMatchObject({ behest: 2, behestVerbatim: 1, words: 2, wordsInText: 1, missingWords: 1 });
     expect(r.notVerbatim).toEqual(["Помните, откуда вы родом!", "чартоги"]);
+    // прогон 02.12: слово в кавычках и со знаком рядом — то же слово («шеше», а не «не найдено»)
+    const quoted = insertsCheck({ behest: [], words: { words: [{ word: "шеше", meaning: "мама", equivalents: {}, source: "glossary" as const }], missing: [] } } as never, { bookText: "Мою маму мы звали «шеше», так у нас принято.", legacyTexts: [] });
+    expect(quoted).toMatchObject({ words: 1, wordsInText: 1, notVerbatim: [] });
   });
 
   it("оценщик книги: одна глава — не книга; длинная глава уходит судье началом и концом", async () => {
