@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ContinueRecording } from "./ContinueRecording";
 import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
@@ -14,6 +15,7 @@ export function CheckoutForm({
   extras,
   soon = [],
   recordHref,
+  voice = false,
 }: {
   token: string;
   plans: Plan[];
@@ -21,6 +23,8 @@ export function CheckoutForm({
   soon?: SoonExtra[];
   /** #488: оплату начали из интервью — после оплаты кнопка «Продолжить запись» (по жесту: iPhone озвучит вопрос) */
   recordHref?: string;
+  /** #556: флаг question_voice — нажатие «Продолжить запись» разблокирует звук первого вопроса */
+  voice?: boolean;
 }) {
   const router = useRouter();
   const [planId, setPlanId] = useState(plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""));
@@ -72,12 +76,11 @@ export function CheckoutForm({
           Спасибо! Книга заказана (демо) ✓
         </h2>
         <p className="text-ink-soft">Продолжим разговор с того места, где остановились.</p>
-        <Link
+        <ContinueRecording
           href={recordHref}
+          voice={voice}
           className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper"
-        >
-          Продолжить запись
-        </Link>
+        />
         <Link href={`/extras/${token}?paid=1`} className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink">
           К допам →
         </Link>

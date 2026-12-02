@@ -1,0 +1,67 @@
+name: voice-library
+
+# #578 (флаг question_voice): студийная библиотека озвучки — генерация НА СЕРВЕРЕ, а не из вкладки /admin/voice.
+# Зовём ручку сайта POST /api/voice/library пачку за пачкой (scripts/voice-library-run.ts): пачка укладывается в 60 с
+# функции, продолжает с места, упавший дубль повторяет до 2 раз; голос — только выбранный в /admin/voice этого окружения
+# (запасные модели выключены — голос не меняется). Итог числами — в Summary: готово / упало / осталось / $.
+# target: staging — база превью (сайт STAGING_URL), prod — боевая (PROD_URL). Прод тратит деньги провайдера — только по
+# команде Данила; обычно библиотеку в прод не генерируем, а переносим со staging (workflow voice-promote).
+# Секрет — тот же, что у /api/cron/* (CRON_SECRET): GitHub Secret CRON_SECRET, а если его нет — из Supabase Vault этой
+# базы (cron_secret, оттуда же его берёт таймер pg_cron). Нового секрета не заводим; в лог он не попадает.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где генерировать: staging — база превью, prod — боевая (деньги провайдера!)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      max_minutes:
+        description: "Не дольше стольких минут (не успели — запустить ещё раз, продолжит с места)"
+        type: string
+        default: "45"
+
+concurrency:
+  group: voice-library-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: voice-library (${{ inputs.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ inputs.target }}
+      VOICE_TARGET: ${{ inputs.target }}
+      VOICE_MAX_MINUTES: ${{ inputs.max_minutes }}
+    steps:
+      - name: Сайт и секрет
+        env:
+          PROD_URL: ${{ secrets.PROD_URL }}
+          STAGING_URL: ${{ secrets.STAGING_URL }}
+          GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STAGING_URL"; db="$STG_DB_URL"; names="STAGING_URL"; else url="$PROD_URL"; db="$PROD_DB_URL"; names="PROD_URL"; fi
+          [ -n "$url" ] || { echo "::error::Нужен секрет $names ($TARGET)"; exit 1; }
+          secret="$GH_CRON_SECRET"
+          if [ -z "$secret" ] && [ -n "$db" ]; then
+            # тот же секрет, что у таймера pg_cron: Supabase Vault этой базы (миграция 20261125200000_cron_kick.sql)
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || { echo "::error::Нет CRON_SECRET: добавьте GitHub Secret CRON_SECRET (то же значение, что в Vercel) или секрет cron_secret в Supabase Vault ($TARGET)"; exit 1; }
+          echo "::add-mask::$secret"
+          { echo "VOICE_URL=$url"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Генерация библиотеки (${{ inputs.target }})
+        run: npx tsx scripts/voice-library-run.ts

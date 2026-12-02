@@ -16,6 +16,9 @@ import {
   upgradeStaleBatch,
   wordClip,
 } from "@/lib/voice/synth";
+import { requestOrigin } from "@/lib/book/chapter";
+import { env } from "@/lib/env";
+import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, type JobView } from "@/lib/voice/library-job";
 import { isAdmin } from "../ai/_lib/session";
 
 const PATH = "/admin/voice";
@@ -78,6 +81,45 @@ export async function libraryBatchAction(): Promise<{ total: number; ready: numb
     const r = await generateLibraryBatch({ maxTexts: 4 });
     revalidatePath(PATH);
     return r;
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
+  }
+}
+
+/**
+ * «Запустить на сервере» (#578): генерация идёт цепочкой серверных функций /api/voice/library — вкладку можно закрыть.
+ * Тот же секрет, что у таймеров (CRON_SECRET). Запуск уже идёт — просто показываем его; прерван — продолжаем.
+ */
+export async function startLibraryServerAction(): Promise<JobView | { error: string }> {
+  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  const secret = env.cronSecret();
+  if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем. Ниже — запасная кнопка «из этой вкладки»." };
+  try {
+    const job = await startLibraryJob("admin");
+    if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
+    revalidatePath(PATH);
+    return await jobView(job);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
+  }
+}
+
+/** Состояние серверной генерации — страница опрашивает, пока запуск идёт. */
+export async function libraryServerStatusAction(): Promise<JobView | { error: string }> {
+  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  try {
+    return await jobView(await getLibraryJob());
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
+  }
+}
+
+export async function stopLibraryServerAction(): Promise<JobView | { error: string }> {
+  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  try {
+    const job = await stopLibraryJob();
+    revalidatePath(PATH);
+    return await jobView(job);
   } catch (e) {
     return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
   }

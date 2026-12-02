@@ -99,20 +99,23 @@ jobs:
           nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
             > "$RUNNER_TEMP/supabase.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/supabase.pid"
+      # #618: браузеры и их системные библиотеки — готовым образом Playwright ТОЙ ЖЕ версии, что в package-lock.json.
+      # apt на раннере больше не трогаем: 02.12 зеркало Ubuntu отдавало пакет по 100–160 с → установка 13–16 мин и
+      # отмена job по таймауту. Образ тянется фоном, пока идут npm ci и сборка; кэш не нужен — холодный запуск такой же.
+      - name: Образ Playwright (фоном)
+        run: |
+          v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::в package-lock.json нет версии @playwright/test"; exit 1; }
+          img="mcr.microsoft.com/playwright:v$v-noble"
+          echo "PW_IMAGE=$img" >> "$GITHUB_ENV"
+          nohup bash -c 's=$(date +%s); for i in 1 2 3; do docker pull -q "$0" && { echo "образ за $(( $(date +%s) - s )) с"; exit 0; }; echo "повтор $i"; sleep $((i * 5)); done; exit 1' "$img" \
+            > "$RUNNER_TEMP/pw-pull.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pw-pull.pid"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Кэш браузера Playwright
-        id: pw-cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-webkit-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: WebKit (iPhone / iPad) и Chromium (Android)
-        run: |
-          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then npx playwright install-deps webkit chromium; else npx playwright install --with-deps webkit chromium; fi
       - name: Сборка
         run: npm run build
       - name: Ждём Supabase
@@ -126,8 +129,20 @@ jobs:
           [ -n "$key" ] || { echo "::error::supabase start не поднял стек — см. лог выше"; exit 1; }
           # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
           echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Ждём образ Playwright
+        run: |
+          pid=$(cat "$RUNNER_TEMP/pw-pull.pid")
+          for i in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          cat "$RUNNER_TEMP/pw-pull.log"
+          docker image inspect "$PW_IMAGE" > /dev/null || { echo "::error::образ $PW_IMAGE не скачался — см. лог выше"; exit 1; }
       - name: E2E — seed:demo → семья (iPhone, Android) · киоск (iPad + телефоны, скриншоты) · кабинет · админка
-        run: npx playwright test --project=iphone --project=pixel --project=ipad --project=screens --project=admin
+        # Тесты и сайт (next start) — внутри образа, в сети раннера (база Supabase — на 127.0.0.1) и от пользователя раннера;
+        # папка проекта — по тому же пути, что на раннере (пути сборки и ссылки на строки в отчёте совпадают).
+        run: |
+          docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+            -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
+            "$PW_IMAGE" npx playwright test --project=iphone --project=pixel --project=ipad --project=screens --project=admin
       # #200: скриншоты киоска на 430×932 / 390×844 / 820×1180 — для PR (артефакт kiosk-screens, 7 дней).
       - name: Скриншоты киоска
         if: always() && hashFiles('e2e-screens/**') != ''
@@ -178,20 +193,23 @@ jobs:
           nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
             > "$RUNNER_TEMP/supabase.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/supabase.pid"
+      # #618: браузеры и их системные библиотеки — готовым образом Playwright ТОЙ ЖЕ версии, что в package-lock.json.
+      # apt на раннере больше не трогаем: 02.12 зеркало Ubuntu отдавало пакет по 100–160 с → установка 13–16 мин и
+      # отмена job по таймауту. Образ тянется фоном, пока идут npm ci и сборка; кэш не нужен — холодный запуск такой же.
+      - name: Образ Playwright (фоном)
+        run: |
+          v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::в package-lock.json нет версии @playwright/test"; exit 1; }
+          img="mcr.microsoft.com/playwright:v$v-noble"
+          echo "PW_IMAGE=$img" >> "$GITHUB_ENV"
+          nohup bash -c 's=$(date +%s); for i in 1 2 3; do docker pull -q "$0" && { echo "образ за $(( $(date +%s) - s )) с"; exit 0; }; echo "повтор $i"; sleep $((i * 5)); done; exit 1' "$img" \
+            > "$RUNNER_TEMP/pw-pull.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pw-pull.pid"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Кэш браузера Playwright
-        id: pw-cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: WebKit (iPhone)
-        run: |
-          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then npx playwright install-deps webkit; else npx playwright install --with-deps webkit; fi
       - name: Сборка (без флагов)
         run: npm run build
       - name: Ждём Supabase
@@ -205,8 +223,20 @@ jobs:
           [ -n "$key" ] || { echo "::error::supabase start не поднял стек — см. лог выше"; exit 1; }
           # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
           echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Ждём образ Playwright
+        run: |
+          pid=$(cat "$RUNNER_TEMP/pw-pull.pid")
+          for i in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          cat "$RUNNER_TEMP/pw-pull.log"
+          docker image inspect "$PW_IMAGE" > /dev/null || { echo "::error::образ $PW_IMAGE не скачался — см. лог выше"; exit 1; }
       - name: E2E как в проде (без флагов) — путь семьи v1 + флаг одной семье (labs)
-        run: npx playwright test --project=prod
+        # Тесты и сайт (next start) — внутри образа, в сети раннера (база Supabase — на 127.0.0.1) и от пользователя раннера;
+        # папка проекта — по тому же пути, что на раннере (пути сборки и ссылки на строки в отчёте совпадают).
+        run: |
+          docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+            -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET -e FLAGS_ON -e E2E_MODE \
+            "$PW_IMAGE" npx playwright test --project=prod
       - name: Отчёт Playwright (скриншоты и трейсы)
         if: failure()
         uses: actions/upload-artifact@v6

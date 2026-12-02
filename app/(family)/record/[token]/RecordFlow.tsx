@@ -15,7 +15,7 @@ import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
 import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "../../_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 
 interface QuestionView {
@@ -77,6 +77,11 @@ type Phase = "loading" | "ask" | "waiting" | "chapter" | "finished" | "paywall";
 const POLL_TRIES = 20;
 const MAX_STEPS = 6;
 const POLL_MS = 2500;
+// Поправка 02.12 (флаг question_voice): расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
+// отвечает сразу, как она готова; экран повторяет через 0,5 с, а не спит 2,5 с. Общий срок ожидания прежний (≈ 50 с).
+const ANSWER_WAIT_MS = 8000;
+const POLL_FAST_MS = 500;
+const POLL_TOTAL_MS = POLL_TRIES * POLL_MS;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -400,17 +405,22 @@ export function RecordFlow(props: {
     }
     dontWait.current = false;
     try {
-      for (let i = 0; i < POLL_TRIES && !dontWait.current; i++) {
+      const t0 = Date.now();
+      // с хорошим голосом — по времени (запрос сам ждёт до 8 с), без него — 20 опросов по 2,5 с, как было
+      for (let i = 0; (props.voice ? Date.now() - t0 < POLL_TOTAL_MS : i < POLL_TRIES) && !dontWait.current; i++) {
         try {
-          const r = await sessionCall("answer", { storyId });
+          const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
+          voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           return apply(r, prev, recorded);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
-          await sleep(POLL_MS);
+          await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
         }
       }
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
-      apply(await sessionCall("skip", { action: "skip", storyId }), prev, recorded);
+      const skipped = await sessionCall("skip", { action: "skip", storyId });
+      voiceStage("text");
+      apply(skipped, prev, recorded);
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -432,7 +442,11 @@ export function RecordFlow(props: {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+      voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
+      throw e;
+    });
+    voiceStage("upload"); // замер по этапам: запись загружена
     // #65: восстановленная запись к другому вопросу (интервью ушло дальше) — сохраняем к её вопросу, этот остаётся
     if (t.restored && !sameQuestion(t.restored, prev)) {
       const m = t.restored;
@@ -447,6 +461,7 @@ export function RecordFlow(props: {
         parentStoryId: m.kind === "followup" ? str(m.mainStoryId) : null,
       });
       void drive(storyId);
+      voiceTurnOver(); // запись — к другому вопросу: этот остаётся на экране, нового не будет
       await clearDraft(draftKey); // до новой чистой записи: она не должна снова найти этот черновик
       setSaved(str(m.prompt) ? `Спасибо! Запись к вопросу «${str(m.prompt)}» сохранена.` : "Спасибо! Запись сохранена.");
       setPending(null);
@@ -461,6 +476,9 @@ export function RecordFlow(props: {
       durationSec: t.durationSec || null,
       sessionId: session.current,
       parentStoryId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null,
+    }).catch((e: unknown) => {
+      voiceTurnOver(); // история не создалась — следующего вопроса не будет
+      throw e;
     });
     setSaved(prev.kind === "followup" ? "Спасибо! Дополнение сохранено." : "Спасибо! Рассказ сохранён.");
     setPhase("waiting");
@@ -615,7 +633,10 @@ export function RecordFlow(props: {
                 title={recording ? "Во время записи вопрос не озвучивается" : undefined}
                 className={`rounded-button disabled:opacity-50 ${
                   // #413: телефон не дал включить звук сам (iPhone Safari без нажатия) — большая заметная кнопка, а не тишина
-                  speechBlocked ? "min-h-14 w-full bg-seal px-6 py-4 text-lg font-semibold text-paper shadow-card" : "self-start border border-line bg-paper px-5 py-3"
+                  // #556: с хорошим голосом (флаг) — ещё крупнее, для пожилого человека (≥ 56 px); звучит файл, не голос браузера
+                  speechBlocked
+                    ? `w-full bg-seal px-6 py-4 font-semibold text-paper shadow-card ${props.voice ? "min-h-16 text-elder" : "min-h-14 text-lg"}`
+                    : "self-start border border-line bg-paper px-5 py-3"
                 }`}
               >
                 <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать вопрос" idle="🔊 Прослушать вопрос" />

@@ -5,6 +5,9 @@ import { getVoiceStore } from "@/lib/voice/store";
 
 export const dynamic = "force-dynamic";
 
+/** Этап хода — мс от нажатия «Отправить» */
+const Ms = z.number().int().min(0).max(600_000).optional();
+
 const Body = z.object({
   token: z.string().min(16).max(200),
   outcome: z.enum(["synth", "browser"]),
@@ -16,6 +19,8 @@ const Body = z.object({
   totalMs: z.number().int().min(0).max(600_000).nullable().optional(),
   /** #593: живой мостик модели не успел за 8 с — прозвучал нейтральный из библиотеки */
   bridgeNeutral: z.boolean().optional(),
+  /** Поправка 02.12: этапы от нажатия «Отправить» — загрузка готова, текст пришёл, отклик, фраза-ожидание, мостик, вопрос */
+  stages: z.object({ upload: Ms, text: Ms, ack: Ms, filler: Ms, bridge: Ms, question: Ms }).optional(),
 });
 
 // POST /api/voice/metric — #572 замер: как прозвучал вопрос — синтезом или голосом браузера (цель ≥ 95 % синтезом).
@@ -34,6 +39,7 @@ export async function POST(req: Request) {
       filler: b.filler ?? false,
       total_ms: b.totalMs ?? null,
       bridge_neutral: b.bridgeNeutral ?? false,
+      stages: b.stages && Object.keys(b.stages).length ? b.stages : null,
     });
     return ok({ ok: true });
   } catch (e) {

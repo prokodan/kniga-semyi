@@ -14,7 +14,7 @@ import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "@/app/(family)/_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "@/app/(family)/_ui/speak";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -49,6 +49,11 @@ type Phase = "consent" | "loading" | "ask" | "waiting" | "finished";
 
 const POLL_TRIES = 6;
 const POLL_MS = 2500;
+// Поправка 02.12 (флаг question_voice): расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
+// отвечает сразу, как она готова; экран повторяет через 0,5 с, а не спит 2,5 с. Общий срок ожидания прежний (≈ 50 с).
+const ANSWER_WAIT_MS = 8000;
+const POLL_FAST_MS = 500;
+const POLL_TOTAL_MS = POLL_TRIES * POLL_MS;
 const MAX_STEPS = 6;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -278,17 +283,22 @@ export function KioskSession(props: KioskSessionProps) {
     }
     dontWait.current = false;
     try {
-      for (let i = 0; i < POLL_TRIES && !dontWait.current; i++) {
+      const t0 = Date.now();
+      // с хорошим голосом — по времени (запрос сам ждёт до 8 с), без него — 20 опросов по 2,5 с, как было
+      for (let i = 0; (props.voice ? Date.now() - t0 < POLL_TOTAL_MS : i < POLL_TRIES) && !dontWait.current; i++) {
         try {
-          const r = await sessionCall("answer", { storyId });
+          const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
+          voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           rebuildIfFollowups(prev, r);
           return apply(r, prev);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
-          await sleep(POLL_MS);
+          await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
         }
       }
-      apply(await sessionCall("skip", { action: "skip", storyId }), prev); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
+      const skipped = await sessionCall("skip", { action: "skip", storyId }); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
+      voiceStage("text");
+      apply(skipped, prev);
     } catch (e) {
       if (isGone(e)) return restart(prev);
       console.warn("[kiosk] агент не ответил, идём по банку:", e instanceof Error ? e.message : e);
@@ -304,7 +314,11 @@ export function KioskSession(props: KioskSessionProps) {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+      voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
+      throw e;
+    });
+    voiceStage("upload"); // замер по этапам: запись загружена
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
       path,
@@ -313,6 +327,9 @@ export function KioskSession(props: KioskSessionProps) {
       durationSec: t.durationSec || null,
       sessionId: session.current,
       parentStoryId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null,
+    }).catch((e: unknown) => {
+      voiceTurnOver(); // история не создалась — следующего вопроса не будет
+      throw e;
     });
     if (prev.kind === "question") setCount((n) => n + 1);
     setSaved(prev.kind === "followup" ? "Дополнение сохранено ✓" : "Рассказ сохранён ✓");
