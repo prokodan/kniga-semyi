@@ -129,7 +129,7 @@ export const otkBook = z.object({
   /** Связки: сколько пар соседних глав, сколько связок показано, какие из показанных нарушают «без новых фактов» */
   links: z.object({ total: z.number(), made: z.number(), violations: z.array(z.string()).default([]) }),
   /** Противоречия: найдено в книге; посев (год события сдвинут в другой главе) — сколько посеяно и найдено */
-  conflicts: z.object({ found: z.number(), seeded: z.number(), seededFound: z.number() }),
+  conflicts: z.object({ found: z.number(), seeded: z.number(), seededFound: z.number(), /** посеянные события, которые сверка не нашла */ missed: z.array(z.string()).default([]) }),
   /** Вставки: фраз «Наказа» всего / дословных; слов вставки всего / стоящих в тексте; слов без значения */
   inserts: z.object({ behest: z.number(), behestVerbatim: z.number(), words: z.number(), wordsInText: z.number(), missingWords: z.number() }),
 });

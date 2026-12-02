@@ -44,8 +44,8 @@ export interface Passport {
   lostInAssembly: string[];
   /** «Голос» показанного: доля почти дословных предложений; null — не меряем */
   voice: { sentences: number; verbatim: number; share: number } | null;
-  /** «Перечень имён» в показанном */
-  names: { paragraphs: number; flagged: number };
+  /** «Перечень имён» в показанном; where — в каких разделах («saule · Корни (рассказами)») */
+  names: { paragraphs: number; flagged: number; where: string[] };
   /** Отказы проверок кодом по именам проверок */
   codeFails: Record<string, number>;
   /** Рубрика-диагностика собранных глав: средняя и по осям; null — не оценивали */
@@ -54,7 +54,7 @@ export interface Passport {
     /** «Читается как книга»: средняя по книгам; null — не оценивали */
     readable: { n: number; avg: number; thread: number; transitions: number; repeats: number; voice: number } | null;
     links: { total: number; made: number; violations: string[] };
-    conflicts: { found: number; seeded: number; seededFound: number };
+    conflicts: { found: number; seeded: number; seededFound: number; missed: string[] };
     inserts: { behest: number; behestVerbatim: number; words: number; wordsInText: number; missingWords: number };
   } | null;
   calls: { live: number; cached: number; usd: number | null };
@@ -131,7 +131,11 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
     facts: withFacts.length ? { found: sum(withFacts.map((r) => r.facts!.found)), distorted: sum(withFacts.map((r) => r.facts!.distorted)), lost: sum(withFacts.map((r) => r.facts!.lost)) } : null,
     lostInAssembly: results.flatMap((r) => (r.facts?.lostInAssembly ?? []).map((f) => `${r.persona}: ${f}`)),
     voice: vs ? { sentences: vs, verbatim: vv, share: vv / vs } : null,
-    names: { paragraphs: sum(chapters.map((c) => c.reader.names.paragraphs)), flagged: sum(chapters.map((c) => c.reader.names.flagged)) },
+    names: {
+      paragraphs: sum(chapters.map((c) => c.reader.names.paragraphs)),
+      flagged: sum(chapters.map((c) => c.reader.names.flagged)),
+      where: results.flatMap((r) => r.chapters.filter((c) => c.reader.names.flagged > 0).map((c) => `${r.persona} · ${c.title} (${c.shown === "chapter" ? "главой" : "рассказами"}) — ${c.reader.names.flagged}`)),
+    },
     codeFails,
     rubric: rub.length
       ? { n: rub.length, avg: mean(rub.map((x) => x.avg)), seams: mean(rub.map((x) => x.seams)), flow: mean(rub.map((x) => x.flow)), order: mean(rub.map((x) => x.order)), consistency: mean(rub.map((x) => x.consistency)), repeats: mean(rub.map((x) => x.repeats)) }
@@ -140,7 +144,7 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
       ? {
           readable: read.length ? { n: read.length, avg: mean(read.map((x) => x.avg)), thread: mean(read.map((x) => x.thread)), transitions: mean(read.map((x) => x.transitions)), repeats: mean(read.map((x) => x.repeats)), voice: mean(read.map((x) => x.voice)) } : null,
           links: { total: sum(books.map((b) => b.links.total)), made: sum(books.map((b) => b.links.made)), violations: books.flatMap((b) => b.links.violations) },
-          conflicts: { found: sum(books.map((b) => b.conflicts.found)), seeded: sum(books.map((b) => b.conflicts.seeded)), seededFound: sum(books.map((b) => b.conflicts.seededFound)) },
+          conflicts: { found: sum(books.map((b) => b.conflicts.found)), seeded: sum(books.map((b) => b.conflicts.seeded)), seededFound: sum(books.map((b) => b.conflicts.seededFound)), missed: books.flatMap((b) => b.conflicts.missed) },
           inserts: {
             behest: sum(books.map((b) => b.inserts.behest)),
             behestVerbatim: sum(books.map((b) => b.inserts.behestVerbatim)),
@@ -182,7 +186,7 @@ export const METRICS: Record<EvalMetric, (p: Passport) => MetricValue> = {
   voice_share: (p) => (p.voice ? { value: p.voice.share, text: `${pct(p.voice.share)} (${p.voice.verbatim} из ${p.voice.sentences} предложений)` } : { value: null, text: "не меряем" }),
   length_ratio: (p) => fails(p, "length"),
   family_words: (p) => fails(p, "words"),
-  names_list: (p) => ({ value: p.names.flagged, text: `${p.names.flagged} из ${p.names.paragraphs} абзацев` }),
+  names_list: (p) => ({ value: p.names.flagged, text: `${p.names.flagged} из ${p.names.paragraphs} абзацев${p.names.where.length ? `: ${p.names.where.slice(0, 4).join("; ")}` : ""}` }),
   clean: (p) => fails(p, "clean"),
   pairwise_preference: (p) =>
     p.preference
@@ -197,7 +201,7 @@ export const METRICS: Record<EvalMetric, (p: Passport) => MetricValue> = {
   book_readable: (p) => (p.book?.readable ? { value: p.book.readable.avg, text: `${f2(p.book.readable.avg)} · ход ${f2(p.book.readable.thread)} · переходы ${f2(p.book.readable.transitions)} · повторы ${f2(p.book.readable.repeats)} · голос ${f2(p.book.readable.voice)}` } : { value: null, text: "не оценивали" }),
   link_violations: (p) => (p.book ? { value: p.book.links.violations.length, text: `${p.book.links.violations.length} · связок показано ${p.book.links.made} из ${p.book.links.total}${p.book.links.violations.length ? ` · ${p.book.links.violations.slice(0, 2).join("; ")}` : ""}` } : { value: null, text: "уровень книги не считали" }),
   conflicts_recall: (p) =>
-    p.book ? { value: p.book.conflicts.seeded ? p.book.conflicts.seededFound / p.book.conflicts.seeded : null, text: `посев: найдено ${p.book.conflicts.seededFound} из ${p.book.conflicts.seeded} · в книгах найдено ${p.book.conflicts.found}` } : { value: null, text: "уровень книги не считали" },
+    p.book ? { value: p.book.conflicts.seeded ? p.book.conflicts.seededFound / p.book.conflicts.seeded : null, text: `посев: найдено ${p.book.conflicts.seededFound} из ${p.book.conflicts.seeded}${p.book.conflicts.missed.length ? ` (не найдено: ${p.book.conflicts.missed.slice(0, 3).join("; ")})` : ""} · в книгах найдено ${p.book.conflicts.found}` } : { value: null, text: "уровень книги не считали" },
   inserts_verbatim: (p) => {
     if (!p.book) return { value: null, text: "уровень книги не считали" };
     const i = p.book.inserts;

@@ -97,7 +97,10 @@ function gateLines(s: SetReport): string[] {
 function markdownOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[], o: QualityReportOptions, cal: Calibration, results: readonly OtkPersonaResult[], all: Passport): string {
   const L: string[] = [];
   const p = gate.passport;
+  const p0 = p;
   L.push(`## ОТК книги — ${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]}${o.label ? ` · ${o.label}` : ""}`, "");
+  const failed = gate.rows.filter((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict");
+  if (failed.length && p0.preference) L.push(`Вердикт «хуже» — из-за ворот ${failed.map((r) => `«${r.criterion.title}»`).join(", ")}; сам вопрос «глава против рассказов» — **${VERDICT_RU[p0.preference.verdict]}**.`, "");
   if (p.mock) L.push("> ⚠️ **mock — оценка не показательна**: судья-заглушка отвечает «равно», сборка — истории подряд.", "");
   L.push(`Ворота флага — набор «${gate.title}»: ${gate.personas.join(", ") || "нет личностей"} · глав ${p.chapters}${o.commit ? ` · коммит ${o.commit.slice(0, 7)}` : ""}${o.runUrl ? ` · [прогон](${o.runUrl})` : ""}`, "");
   L.push(...gateLines(gate), "");
@@ -226,7 +229,11 @@ function htmlOf(verdict: Verdict, gate: SetReport, reports: readonly SetReport[]
 <div class="sub">ОТК «Книги семьи» · ${esc(meta)}${o.runUrl ? ` · <a href="${esc(o.runUrl)}">прогон</a>` : ""}</div>
 ${p.mock ? `<div class="warn">⚠️ Прогон на заглушке ИИ (mock): судья отвечает «равно», сборка — истории подряд. Числа показывают, что отчёт собирается, а не качество.</div>` : ""}
 <div class="top">
-  <div class="seal ${verdict}"><span class="k">Вердикт · набор «${esc(gate.title)}»</span><span class="v">${VERDICT_RU[verdict]}</span><span class="note">Глава против рассказов по отдельности${gate.personas.length ? ` · ${esc(gate.personas.join(", "))}` : ""}</span></div>
+  <div class="seal ${verdict}"><span class="k">Вердикт · набор «${esc(gate.title)}»</span><span class="v">${VERDICT_RU[verdict]}</span><span class="note">${
+    gate.rows.some((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict") && p.preference
+      ? `Не пройдены ворота: ${esc(gate.rows.filter((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict").map((r) => r.criterion.title).join("; "))}. Глава против рассказов — ${VERDICT_RU[p.preference.verdict]}`
+      : `Глава против рассказов по отдельности${gate.personas.length ? ` · ${esc(gate.personas.join(", "))}` : ""}`
+  }</span></div>
   <div><div class="tiles">${tiles.map((t) => `<div class="tile"><div class="n">${esc(t.n)}</div><div class="l">${esc(t.l)}</div></div>`).join("")}</div></div>
 </div>
 <h2>Главный вопрос: глава против рассказов по отдельности</h2>
@@ -273,7 +280,11 @@ export function buildQualityReport(results: readonly unknown[], o: QualityReport
   const verdict = gate.personas.length ? runVerdict(gate.rows) : "insufficient";
   const all = passport(parsed, { calibration: cal });
   const slideRows = slide(gate.passport);
-  const verdictText = `${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]} — набор «${gate.title}», ${gate.passport.chapters} глав`;
+  // «хуже» из-за критерия-ворот, а не из-за судьи — так и говорим
+  const failed = gate.rows.filter((r) => r.criterion.eval.gate && r.status === "fail" && r.criterion.eval.op !== "verdict").map((r) => `«${r.criterion.title}»`);
+  const pair = gate.passport.preference;
+  const why = failed.length ? ` · не пройдены ворота: ${failed.join(", ")}${pair ? `; глава против рассказов — ${VERDICT_RU[pair.verdict]}` : ""}` : "";
+  const verdictText = `${VERDICT_ICON[verdict]} ${VERDICT_RU[verdict]} — набор «${gate.title}», ${gate.passport.chapters} глав${why}`;
   return {
     verdict,
     verdictText,

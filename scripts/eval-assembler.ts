@@ -128,7 +128,7 @@ async function main() {
   const otkMode = values.mode ?? process.env.OTK_MODE?.trim() ?? labelMode?.[1];
   if (otkMode !== undefined && otkMode !== "") {
     if (!isOtkMode(otkMode)) usage(`--mode: нет режима «${otkMode}» (есть: quick, full, rescore, ab, calibrate)`);
-    const label = labelMode ? (values.label ?? "").slice(labelMode[0].length) : values.label === "до" ? "" : values.label;
+    const label = labelMode ? (values.label ?? "").slice(labelMode[0].length) : values.label === "до" || values.label === "до / после" ? "" : values.label; // подписи прежнего отчёта по умолчанию
     const personas = process.env.OTK_PERSONAS?.trim() || values.personas;
     const code = await runOtkMode({
       mode: otkMode,

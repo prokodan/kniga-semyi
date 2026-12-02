@@ -3,7 +3,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { JudgeUnratedError } from "@/lib/book/assemble/chapter";
 import type { ChapterSource, SourceStory } from "@/lib/book/assemble/source";
-import { seededConflicts, insertsCheck, linkNewFacts, linksCheck, bookInput, judgeBook } from "./book";
+import { seededConflicts, insertsCheck, isEvent, linkNewFacts, linksCheck, bookInput, judgeBook } from "./book";
 import { combineOrders, judgePairwise, nameSides, pairwiseInput, pairwiseLine, pairwiseShowsChapter, storiesText, toSide } from "./pairwise";
 
 const story = (id: string, title: string, text: string): SourceStory => ({ id, questionId: `roots-0${id}`, question: `Вопрос ${id}?`, title, text, quote: "", facts: [], answers: [text], followups: [{ question: "А где?", answer: "В Уштобе." }], createdAt: `2026-01-01T00:0${id}:00Z` });
@@ -116,6 +116,15 @@ describe("ОТК: уровень книги", () => {
     const r = seededConflicts(stories as never);
     expect(r).toMatchObject({ seeded: 2, seededFound: 2, missed: [] });
     expect(seededConflicts([]).seeded).toBe(0);
+    // факт из одних слов даты — не событие: не сеем (иначе «не найдено» мерило бы не сверку, а посев)
+    expect(isEvent("Летом 1958 года")).toBe(false);
+    expect(isEvent("январь 1951 года")).toBe(false);
+    expect(isEvent("в 1975 году")).toBe(false);
+    expect(isEvent("переехали в Алма-Ату в 1975 году")).toBe(true);
+    expect(seededConflicts([{ id: "d", block: "youth", title: "Лето", facts: [{ type: "date", value: "Летом 1958 года", year: 1958 }] }] as never).seeded).toBe(0);
+    // одно обычное слово действия — сверке мало (нужны два или событие «раз в жизни»): посев честно «не найден»
+    const one = seededConflicts([{ id: "m", block: "work", title: "Переезд", facts: [{ type: "event", value: "переехали в 1975 году", year: 1975 }] }] as never);
+    expect(one).toMatchObject({ seeded: 1, seededFound: 0, missed: ["переехали в 1975 году"] });
   });
 
   it("вставки дословны: фраза «Наказа» стоит в рассказе знак в знак, слово вставки — в тексте книги", () => {

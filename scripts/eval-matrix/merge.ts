@@ -5,7 +5,7 @@
 //   npx tsx scripts/eval-matrix/merge.ts --parts eval-out/parts --personas saule,lyudmila --after \
 //     --compare eval/baseline/assembler-before.md --compare-after eval/baseline/assembler-after.md --print saule:roots \
 //     --out eval-out/assembler.md --json eval-out/assembler.json
-// После слияния чата Q (eval/otk/report.ts, схема lib/otk/result.ts) — заменить тело render() на buildQualityReport.
+// ОТК #599: части с результатами по схеме lib/otk/result.ts (прогон с --mode) собирает buildQualityReport — см. main().
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -13,6 +13,7 @@ import type { AsmSummary } from "@/eval/assembler";
 import { renderAssemblerReport } from "@/eval/assembler";
 import { gates, kkGates, parseAfterBaseline, parseBaseline, renderCompareReport, type AsmRunCompared, type ChapterCost, type StepCost } from "@/eval/assembler-after";
 import { langGates } from "@/eval/assembler-translate";
+import { mergeOtkParts } from "@/eval/otk/cli";
 import type { StepStat } from "@/eval/quality";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 
@@ -113,6 +114,10 @@ function main() {
   });
   if (!values.parts || !values.out || !values.json) throw new Error("нужны --parts, --out, --json");
   const order = (values.personas ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  // ОТК #599: задачи матрицы с --mode пишут результаты книг по схеме lib/otk/result.ts — отчёт по ним собирает одна
+  // функция buildQualityReport (eval/otk/report.ts). Частей ОТК нет (прогон без --mode) — прежний отчёт ниже.
+  const otk = mergeOtkParts({ parts: values.parts, out: values.out, json: values.json, order });
+  if (otk !== null) process.exit(otk);
   const files = existsSync(values.parts) ? readdirSync(values.parts).filter((f) => f.endsWith(".json")) : [];
   const parts = files.map((f) => JSON.parse(readFileSync(path.join(values.parts!, f), "utf8")) as Part).filter((p) => p.runs?.length);
   const got = new Set(parts.flatMap((p) => p.runs.map((r) => r.persona)));

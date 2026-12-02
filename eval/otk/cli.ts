@@ -199,7 +199,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
     writeFileSync(path.join(dir, `${key}.json`), JSON.stringify(res, null, 2), "utf8");
     const judged = res.chapters.filter((c) => c.pairwise);
     console.log(
-      `${key} (${res.source === "script" ? "таблица" : "симулятор"}; ${res.sets.join(", ") || "вне наборов"}): глав ${res.chapters.length}, главой ${res.chapters.filter((c) => c.shown === "chapter").length}, ` +
+      `${key} (${res.source === "script" ? "таблица" : "симулятор"}) [${res.sets.join(", ") || "вне наборов"}]: глав ${res.chapters.length}, главой ${res.chapters.filter((c) => c.shown === "chapter").length}, ` +
         `судья: глава ${judged.filter((c) => c.pairwise!.verdict === "chapter").length} / равно ${judged.filter((c) => c.pairwise!.verdict === "tie").length} / рассказы ${judged.filter((c) => c.pairwise!.verdict === "stories").length}, ` +
         `факты ${res.facts ? `✅${res.facts.found} ⚠️${res.facts.distorted} ❌${res.facts.lost}` : "—"}, ИИ ${res.calls.live} живых / ${res.calls.cached} кэш, ${Math.round(res.durationMs / 1000)} с`,
     );
@@ -237,7 +237,12 @@ async function ab(args: OtkCliArgs): Promise<number> {
 async function calibrate(args: OtkCliArgs): Promise<number> {
   const known = listPersonas();
   // как в #527: полные главы двух разных рассказчиков
-  const personas = resolvePersonas(args.personas?.trim() || "saule,lyudmila", known);
+  let personas = resolvePersonas(args.personas?.trim() || "saule,lyudmila", known);
+  if (personas.length > 3) {
+    // форма Actions по умолчанию шлёт все личности: калибровке нужны 6 глав, а не десять интервью
+    console.log(`calibrate: личностей ${personas.length} — берём saule, lyudmila (6 глав двух разных рассказчиков); свой набор — до трёх ключей в --personas`);
+    personas = ["saule", "lyudmila"];
+  }
   const r = makeRouters(args.assemble ?? "flash-lite");
   if (!r.real) console.log("⚠️ mock: судья-заглушка всегда отвечает «равно» — шум будет нулевой, калибровку не сохранять.");
   const samples: CalibrationSample[] = [];
@@ -257,6 +262,31 @@ async function calibrate(args: OtkCliArgs): Promise<number> {
   }
   console.log(`Шум судьи: σ ${calibration.sd.toFixed(2)}, вердикт менялся у ${Math.round(calibration.flipShare * 100)} % глав`);
   return 0;
+}
+
+/**
+ * Матрица Actions (scripts/eval-matrix/merge.ts): задачи личностей с --mode пишут результаты книг в <parts>/<личность>.json;
+ * здесь — один отчёт по ним той же функцией buildQualityReport, без вызовов ИИ. Возвращает null, если в папке нет
+ * результатов ОТК (прогон без --mode — отчёт собирает прежний путь), иначе код выхода: 1 — каких-то личностей нет.
+ */
+export function mergeOtkParts(o: { parts: string; out: string; json: string; order?: readonly string[] }): number | null {
+  if (!existsSync(o.parts)) return null;
+  const results = readResults(o.parts).filter((r) => (r as { version?: unknown } | null)?.version !== undefined);
+  if (!results.length) return null;
+  const got = new Set(results.map((r) => (r as { persona?: string }).persona ?? ""));
+  const missing = (o.order ?? []).filter((p) => !got.has(p));
+  const label = (results[0] as { variant?: string }).variant;
+  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `матрица${label ? ` · ${label}` : ""}`, commit: process.env.GITHUB_SHA ?? (results[0] as { commit?: string }).commit, runUrl: process.env.RUN_URL });
+  const warn = missing.length ? `> 🔴 **Нет личностей: ${missing.join(", ")}** — их задачи матрицы упали или отменены; вердикт ниже — без них.\n\n` : "";
+  const html = o.out.replace(/\.md$/, "") + ".html";
+  for (const f of [o.out, o.json, html]) mkdirSync(path.dirname(f), { recursive: true });
+  writeFileSync(o.out, warn + report.markdown + (report.rejected.length ? `\n\nОтброшено: ${report.rejected.join("; ")}` : ""), "utf8");
+  writeFileSync(html, report.html, "utf8");
+  writeFileSync(o.json, JSON.stringify({ mode: "matrix", verdict: report.verdict, slide: report.slide, ...(missing.length ? { missing } : {}), results }, null, 2), "utf8");
+  console.log(report.verdictText);
+  for (const row of report.gate.rows.filter((x) => x.criterion.eval.gate)) console.log(`${row.status === "pass" ? "🟢" : row.status === "fail" ? "🔴" : "⚪"} ${row.criterion.title}: ${row.metric.text}`);
+  console.log(`личностей ${got.size}${missing.length ? `, нет: ${missing.join(", ")}` : ""} → ${o.out}`);
+  return missing.length ? 1 : 0;
 }
 
 export async function runOtkMode(args: OtkCliArgs): Promise<number> {

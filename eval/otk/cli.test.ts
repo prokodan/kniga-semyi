@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isOtkMode, loadCalibration, readResults, runOtkMode } from "./cli";
+import { isOtkMode, loadCalibration, mergeOtkParts, readResults, runOtkMode } from "./cli";
 import { fakeBook } from "./fixtures";
 import { buildQualityReport } from "./report";
 
@@ -69,5 +69,28 @@ describe("ОТК: режимы CLI", () => {
     expect(c!.repeats).toBeGreaterThanOrEqual(3);
     expect(c!.sd).toBeGreaterThan(0);
     expect(c!.sd).toBeLessThan(0.5);
+  });
+
+  it("матрица Actions: части личностей → один отчёт; частей ОТК нет — null (прежний отчёт); нет личности — код 1", () => {
+    const d = dir();
+    const parts = path.join(d, "parts");
+    mkdirSync(parts);
+    // так пишет задача личности: артефакт её прогона с одним результатом
+    writeFileSync(path.join(parts, "a.json"), JSON.stringify({ mode: "full", results: [fakeBook("a", win)] }));
+    writeFileSync(path.join(parts, "b.json"), JSON.stringify({ mode: "full", results: [fakeBook("b", win)] }));
+    writeFileSync(path.join(parts, "a.md"), "отчёт личности");
+    const out = path.join(d, "assembler.md");
+    expect(mergeOtkParts({ parts, out, json: path.join(d, "assembler.json"), order: ["a", "b"] })).toBe(0);
+    expect(readFileSync(out, "utf8")).toContain("ОТК книги — 🟢 лучше");
+    expect(readFileSync(path.join(d, "assembler.html"), "utf8")).toContain("Паспорт качества книги");
+    expect((JSON.parse(readFileSync(path.join(d, "assembler.json"), "utf8")) as { results: unknown[] }).results).toHaveLength(2);
+    expect(mergeOtkParts({ parts, out, json: path.join(d, "assembler.json"), order: ["a", "b", "c"] })).toBe(1);
+    expect(readFileSync(out, "utf8")).toContain("Нет личностей: c");
+    // прогон без --mode: части прежнего формата
+    const legacy = path.join(d, "legacy");
+    mkdirSync(legacy);
+    writeFileSync(path.join(legacy, "a.json"), JSON.stringify({ startedAt: "x", runs: [{ persona: "a" }] }));
+    expect(mergeOtkParts({ parts: legacy, out, json: path.join(d, "x.json") })).toBeNull();
+    expect(mergeOtkParts({ parts: path.join(d, "none"), out, json: path.join(d, "x.json") })).toBeNull();
   });
 });

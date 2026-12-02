@@ -103,7 +103,7 @@ export function resultFromRows(o: FamilyBookRows): OtkPersonaResult {
     book: level
       ? {
           links: { total: pairs, made: Math.min(made, pairs), violations: [] },
-          conflicts: { found: level.conflicts.length, seeded: 0, seededFound: 0 },
+          conflicts: { found: level.conflicts.length, seeded: 0, seededFound: 0, missed: [] },
           // вставки строит код из текста книги — здесь показываем, сколько их; дословность сверяет eval (book.inserts)
           inserts: { behest: level.behest.length, behestVerbatim: level.behest.length, words: level.words.words.length, wordsInText: level.words.words.length, missingWords: level.words.missing.length },
         }

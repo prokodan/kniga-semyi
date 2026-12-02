@@ -59,6 +59,11 @@ export function linksCheck(links: readonly LinkToCheck[]): OtkBook["links"] {
 
 // ---------------- противоречия: посев ----------------
 
+/** Слова даты: факт из одних таких слов («летом 1958 года», «январь 1951 года») — дата, а не событие; сеять нечего. */
+const DATE_WORD = /^(январ|феврал|март|апрел|ма[йяе]|июн|июл|август|сентябр|октябр|ноябр|декабр|весн|лет[оа]|осен|зим|год|нача|конц|серед|десят|двадцат|тридцат|сорок|пятидесят|шестидесят|семидесят|восьмидесят|девяност|нулев)/;
+/** Факт называет событие: есть хотя бы одно слово от четырёх букв, которое не про дату. */
+export const isEvent = (value: string) => tokens(value).some((t) => t.length >= 4 && !/^\d+$/.test(t) && !DATE_WORD.test(t));
+
 /** Сколько посевов на книгу: по одному событию из первых разделов, где есть факт с годом. */
 export const CONFLICT_SEEDS = 3;
 /** На сколько сдвигаем год посева (сверка событий ловит любой сдвиг; людей с годом — только 1–2). */
@@ -75,7 +80,7 @@ export function seededConflicts(stories: readonly ConflictStory[], seeds = CONFL
   const usedBlocks = new Set<LifeBlock>();
   for (const s of own) {
     if (picked.length >= seeds || usedBlocks.has(s.block)) continue;
-    const fact = (s.facts ?? []).find((f) => (f.type === "event" || f.type === "date") && typeof f.year === "number" && f.year >= 1800 && f.year <= 2100 && tokens(f.value ?? "").some((t) => t.length >= 4 && !/^\d+$/.test(t)));
+    const fact = (s.facts ?? []).find((f) => (f.type === "event" || f.type === "date") && typeof f.year === "number" && f.year >= 1800 && f.year <= 2100 && isEvent(f.value ?? ""));
     if (!fact) continue;
     picked.push({ story: s, fact });
     usedBlocks.add(s.block);

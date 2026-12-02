@@ -266,7 +266,6 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   const seeds = seededConflicts(withText.map((s) => ({ id: s.id, block: s.block, title: s.title ?? null, facts: s.facts ?? [] })));
   const inserts = insertsCheck(level, { bookText: [...built.map((b) => b.reader), ...withText.map((s) => s.text_ru!)].join("\n\n"), legacyTexts: withText.filter((s) => s.block === "legacy").map((s) => s.text_ru!) });
   if (inserts.notVerbatim.length) errors.push(`вставки не дословны: ${inserts.notVerbatim.slice(0, 4).join("; ")}`);
-  if (seeds.missed.length) errors.push(`посев противоречий не найден: ${seeds.missed.slice(0, 3).join("; ")}`);
   let readable: NonNullable<OtkPersonaResult["book"]>["readable"] = null;
   if (o.bookJudge !== false && built.length >= 2) {
     const chaptersForJudge: BookChapterText[] = built.map((b) => ({ block: b.block, title: b.chapter.title, link: links.find((l) => l.block === b.block)?.link ?? "", text: b.reader, assembled: b.chapter.shown === "chapter" }));
@@ -345,7 +344,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     book: {
       readable,
       links: linksCheck(links),
-      conflicts: { found: level.conflicts.length, seeded: seeds.seeded, seededFound: seeds.seededFound },
+      conflicts: { found: level.conflicts.length, seeded: seeds.seeded, seededFound: seeds.seededFound, missed: seeds.missed },
       inserts: { behest: inserts.behest, behestVerbatim: inserts.behestVerbatim, words: inserts.words, wordsInText: inserts.wordsInText, missingWords: inserts.missingWords },
     },
     facts: persona.keyFacts.length ? { found: facts.found, distorted: facts.distorted, lost: facts.lost, lostInAssembly } : null,
