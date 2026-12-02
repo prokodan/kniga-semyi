@@ -48,6 +48,8 @@ describe("ОТК #610: калибровка оценщика книги", () => 
     const rows = [{ persona: "saule", avgs: [3.75, 3.75, 3.5], errors: [] }];
     const quiet = renderBookCalibration({ sd: 0.1, meanRange: 0.25, mean: 3.7, books: 4, repeats: 3 }, rows).join("\n");
     expect(quiet).toContain("условие выполнено — решение за Данилом");
+    expect(quiet).toContain("выше порога на 0,70");
+    expect(renderBookCalibration({ sd: 0.14, meanRange: 0.25, mean: 2.96, books: 4, repeats: 3 }, rows).join("\n")).toContain("ниже порога на 0,04");
     const noisy = renderBookCalibration({ sd: 0.4, meanRange: 0.8, mean: 3.7, books: 4, repeats: 3 }, rows).join("\n");
     expect(noisy).toContain("условие не выполнено — остаётся отчётом");
     const few = renderBookCalibration({ sd: 0.1, meanRange: 0.25, mean: 3.7, books: 2, repeats: 3 }, rows).join("\n");

@@ -111,7 +111,7 @@ export function renderBookCalibration(book: BookNoise | null, rows: readonly Boo
   const min = OTK_THRESHOLDS.bookReadableMin;
   L.push(
     `- σ оценки одной книги: **${f2(book.sd)}** (размах в среднем ${f2(book.meanRange)}; ${book.books} книг × ${book.repeats} повтора мимо кэша); средняя оценка — ${f2(book.mean)}.`,
-    `- Порог спецификации \`bookReadableMin\` = ${min}. С таким шумом одна оценка надёжно «ниже порога», только если она ниже ${f2(bookGateFloor(book, min))} (порог − 2σ); книги замера выше порога на ${f2(book.mean - min)}.`,
+    `- Порог спецификации \`bookReadableMin\` = ${min}. С таким шумом одна оценка надёжно «ниже порога», только если она ниже ${f2(bookGateFloor(book, min))} (порог − 2σ); средняя по книгам замера ${book.mean >= min ? `выше порога на ${f2(book.mean - min)}` : `ниже порога на ${f2(min - book.mean)}`}.`,
     `- В ворота критерий «читается как книга» пускать, когда σ ≤ 0,25 и книг в замере ≥ 4: сейчас ${book.sd <= 0.25 && book.books >= 4 ? "условие выполнено — решение за Данилом" : "условие не выполнено — остаётся отчётом"}.`,
     "",
   );
