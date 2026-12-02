@@ -85,6 +85,13 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // Оценщик (judge) — gpt-5.4-mini и никогда не та модель, что собрала главу. 50 с — один вызов в своей функции
   // (лимит 60 с), повтор с замечанием проверок — отдельным заходом.
   assemble: route("assemble", [FLASH_LITE, FLASH, OPENAI_TEXT], 50_000),
+  // #572 (флаг question_voice): озвучка вопросов. Gemini 3.8 Flash TTS (Interactions API, 130+ языков, русский — в списке),
+  // запасной — 3.1 Flash TTS Preview (generateContent). OpenAI TTS (gpt-4o-mini-tts, tts-1) в маршрут не ставим: OpenAI
+  // закрывает их 06.01.2027, замены для /v1/audio/speech нет. Голос другого провайдера посреди интервью — хуже, чем голос
+  // браузера: его и играет клиент, если синтез не успел (1,5 с). 25 с — библиотека и живой синтез идут в фоне.
+  tts: route("tts", [{ provider: "gemini", model: "gemini-3.8-flash-tts" }, { provider: "gemini", model: "gemini-3.1-flash-tts-preview" }], 25_000),
+  // #572: ударение в именах и местах — дешёвый текстовый шаг, как completeness: Flash-Lite → Flash → платный резерв.
+  pronounce: route("pronounce", [FLASH_LITE, FLASH, OPENAI_TEXT], 15_000),
 };
 
 export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {
@@ -125,12 +132,21 @@ export const PRICING: Record<string, Price> = {
   // gpt-image-2 квадрат ≈ $0.053, портрет 1024×1536 ≈ $0.041). perImage — оценка, если usage в ответе нет.
   "gpt-image-2": { inPerM: 5, outPerM: 30, perImage: 0.05 },
   "gpt-image-1.5": { inPerM: 5, outPerM: 32, perImage: 0.05 },
+  // #572 TTS Gemini: вход — текст, выход — аудио-токены (25 токенов в секунду звука), за 1M. 3.8 Flash TTS — страница цен
+  // Gemini-TTS Google Cloud (cloud.google.com/text-to-speech/pricing, 02.12.2026): $0.50 / $9 до 31.12.2026, с 01.01.2027 —
+  // $1 / $18 (PRICING_FROM). 3.1 Flash TTS Preview — ai.google.dev/gemini-api/docs/pricing (02.12.2026): $1 / $20.
+  "gemini-3.8-flash-tts": { inPerM: 0.5, outPerM: 9 },
+  "gemini-3.8-flash-lite-tts": { inPerM: 0.5, outPerM: 6 },
+  "gemini-3.1-flash-tts-preview": { inPerM: 1, outPerM: 20 },
 };
 
 /** Плановые смены цен: с даты (UTC, включительно) действует новая цена модели. */
 export const PRICING_FROM: { from: string; model: string; price: Price }[] = [
   // Google: акционная цена 3.6 Flash — по 31.12.2026
   { from: "2027-01-01", model: "gemini-3.6-flash", price: { inPerM: 1.5, outPerM: 7.5 } },
+  // #572: TTS 3.8 — акционная цена по 31.12.2026
+  { from: "2027-01-01", model: "gemini-3.8-flash-tts", price: { inPerM: 1, outPerM: 18 } },
+  { from: "2027-01-01", model: "gemini-3.8-flash-lite-tts", price: { inPerM: 1, outPerM: 12 } },
 ];
 
 /** Цена модели на момент `at` (последняя наступившая смена из PRICING_FROM, иначе PRICING, иначе FALLBACK). */

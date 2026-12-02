@@ -10,6 +10,7 @@ import taleV2Fixture from "@/fixtures/ai/tale_v2.json";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import type { AiOutput, AiProvider, AiStep, ProviderCall } from "../types";
 import { sha256 } from "../util";
+import { silentWav } from "./wav";
 
 const PALETTE = ["#f2eadc", "#e8d5b5", "#d9c4a0", "#cfe0d6", "#f4d6cc"];
 
@@ -211,6 +212,9 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
         subtitle: i.stories[0]?.title ?? "",
       };
     }
+    case "tts":
+    case "pronounce":
+      return mockVoice(step, input); // #572 — заглушки озвучки в конце файла
     default:
       throw new Error(`mock: неизвестный шаг ${String(step)}`);
   }
@@ -256,4 +260,19 @@ function firstWordDiff(before: string, after: string): [string, string] {
   const wrong = strip(a.slice(i, a.length - j).join(" ")).slice(0, 120) || "—";
   const right = strip(b.slice(i, b.length - j).join(" ")).slice(0, 120) || "—";
   return [wrong, right];
+}
+
+// ---------------- #572: озвучка вопросов ----------------
+
+/** Длина тихого файла заглушки tts: коротко, но настоящий WAV, который играет HTMLAudioElement (e2e). */
+export const MOCK_TTS_SEC = 0.4;
+
+/**
+ * Заглушки шагов озвучки. tts — короткий тихий WAV (8 кГц), без сети и денег; pronounce — ударение на первую гласную
+ * формы hint (код сверяет форму: модель может только поставить ударение).
+ */
+function mockVoice(step: "tts" | "pronounce", input: unknown): unknown {
+  if (step === "tts") return { audioBase64: silentWav(MOCK_TTS_SEC).toString("base64"), mimeType: "audio/wav", durationSec: MOCK_TTS_SEC };
+  const i = input as ProviderCall<"pronounce">["input"];
+  return { words: i.words.map((w) => ({ word: w.word, say: w.hint.replace(/([аеёиоуыэюяАЕЁИОУЫЭЮЯ])/u, "$1\u0301") })) };
 }

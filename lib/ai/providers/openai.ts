@@ -29,7 +29,8 @@ function auth(): string {
 export const openaiProvider: AiProvider = {
   name: "openai",
   isConfigured: () => Boolean(env.openaiApiKey()),
-  supports: () => true,
+  // #572: tts — только Gemini (OpenAI закрывает gpt-4o-mini-tts / tts-1 06.01.2027; голос другой — интервью одним голосом)
+  supports: (step: AiStep) => step !== "tts",
 
   async call<S extends AiStep>(req: ProviderCall<S>) {
     if (req.step === "transcribe") {

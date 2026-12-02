@@ -23,6 +23,7 @@ export const TEAM_INVITE_LABS = [
   "tales_v2",
   "lang_change",
   "followup_addition",
+  "question_voice",
 ] as const satisfies readonly FlagName[];
 
 /** Флаги, по которым рисуется и разбирается форма /start по приглашению (подмножество `TEAM_INVITE_LABS`). */

@@ -5,7 +5,7 @@
 // Снимки 390×844 — e2e-screens/interview/ (артефакт CI).
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
-import { audioFile, firstStoryLink } from "./support";
+import { audioFile, audioLog, firstStoryLink, iosAudio } from "./support";
 
 // Уточнение на короткий ответ — как в family.spec.ts
 const FOLLOWUP =
@@ -122,6 +122,7 @@ test("#413: глава ждёт уточнения — объяснение и �
 
   const mac = await otherDevice(browser, page);
   await iosSpeech(mac);
+  await iosAudio(mac); // #572 (флаг question_voice): вопрос звучит файлом — тот же запрет звука без жеста
   const id = await firstChapterId(mac, token);
 
   await test.step("экран главы: «Ждём ответ на уточнение», само уточнение, «Ответить» и «Собрать без ответа»", async () => {
@@ -149,7 +150,10 @@ test("#413: глава ждёт уточнения — объяснение и �
       await expect(mac.getByText("Нажмите — и вопрос прозвучит.")).toBeVisible();
       await shot(mac, "03-play-blocked");
       await play.click();
-      await expect.poll(() => mac.evaluate(() => (window.speechSynthesis as unknown as { spoken: number }).spoken)).toBeGreaterThan(0);
+      // голосом браузера или, с флагом question_voice (#572), файлом хорошего голоса
+      await expect
+        .poll(async () => (await mac.evaluate(() => (window.speechSynthesis as unknown as { spoken: number }).spoken)) + (await audioLog(mac)).plays.length)
+        .toBeGreaterThan(0);
       await expect(mac.getByText("Нажмите — и вопрос прозвучит.")).toBeHidden();
     });
 

@@ -38,6 +38,7 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
       // «Посмотреть главу «Корни»» ведёт на страницу семьи к якорю #chapter-<раздел> (показ главы — #464)
       chapterMode={flag("book_assembler", { familyId: view.family.id, labs: view.family.labs ?? null }) ? "section" : "story"}
       chapterIds={chapterIds}
+      voice={flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null })}
     />
   );
 }

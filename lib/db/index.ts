@@ -27,4 +27,6 @@ export const BUCKETS = {
   photos: "photos",
   books: "books",
   illustrations: "illustrations",
+  // #572: озвучка вопросов (lib/voice) — приватный, миграция 20261202120000
+  voice: "voice",
 } as const;
