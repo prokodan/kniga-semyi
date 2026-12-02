@@ -31,3 +31,25 @@ describe("#593 замер озвучки", () => {
     expect(summarizeEvents([]).synthShare).toBeNull();
   });
 });
+
+describe("поправка 02.12: замер по этапам от нажатия «Отправить»", () => {
+  it("p50 / p90 по каждому этапу; ходы без этапа в его счёт не идут; вопросы без нажатия не считаются", async () => {
+    const { summarizeStages, STAGES } = await import("./metrics");
+    const turn = (i: number) => ({ stages: { upload: 500 + i * 10, ack: 60, text: 4000 + i * 100, bridge: 8000 + i * 200, question: 9500 + i * 200, ...(i % 2 ? { filler: 3050 } : {}) } });
+    const rows = [...Array.from({ length: 10 }, (_, i) => turn(i)), { stages: null }, {}, { stages: { text: 1200, question: 1300 } }];
+    const s = summarizeStages(rows);
+    expect(s.turns).toBe(11);
+    expect(s.stages.map((x) => x.key)).toEqual(STAGES.map((x) => x.key));
+    const by = Object.fromEntries(s.stages.map((x) => [x.key, x]));
+    expect(by.upload).toMatchObject({ n: 10, p50: 540, p90: 580 });
+    expect(by.filler).toMatchObject({ n: 5, p50: 3050 });
+    expect(by.text).toMatchObject({ n: 11, p50: 4400, p90: 4800 });
+    expect(by.bridge).toMatchObject({ n: 10, p50: 8800, p90: 9600 });
+    expect(by.question).toMatchObject({ n: 11, p90: 11_100 });
+  });
+
+  it("этапов ещё нет (до первого интервью, до миграции) — пусто", async () => {
+    const { summarizeStages } = await import("./metrics");
+    expect(summarizeStages([{ stages: null }, {}])).toEqual({ turns: 0, stages: [] });
+  });
+});

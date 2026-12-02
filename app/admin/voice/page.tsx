@@ -15,7 +15,7 @@ import { getDbOrNull } from "@/lib/db";
 import { usageEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { getLibraryJob, jobView, type JobView } from "@/lib/voice/library-job";
-import { summarizeEvents, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
+import { summarizeEvents, summarizeStages, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
@@ -77,6 +77,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let cost: VoiceCost | null = null;
   let takeUrls = new Map<string, string>();
   const share = new Map<number, EventSummary>();
+  const stages = new Map<number, ReturnType<typeof summarizeStages>>();
   let synthMs: number[] = [];
   let job: JobView | null = null;
   const family = sp.family && /^[0-9a-f-]{36}$/i.test(sp.family) ? sp.family : null;
@@ -90,7 +91,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       cost = await voiceCost(db, lib.spec.model);
     }
     if (family) words = await familyWordsView(store, family);
-    for (const d of [7, 30]) share.set(d, summarizeEvents(await store.eventRows(d)));
+    for (const d of [7, 30]) {
+      const rows = await store.eventRows(d);
+      share.set(d, summarizeEvents(rows));
+      stages.set(d, summarizeStages(rows));
+    }
     synthMs = await store.liveSynthMs(7);
     job = await jobView(await getLibraryJob(store), store);
   } catch (e) {
@@ -305,7 +310,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       <Section
         id="share"
         title="4. Как прозвучали вопросы"
-        hint="Каждый вопрос интервью с флагом: прозвучал хорошим голосом (синтез, в том числе после фразы-ожидания) или запасным голосом браузера — только при поломке: синтез не готов за 8 с, упал или файл не скачался. Цель — не меньше 90 % синтезом."
+        hint="Каждый вопрос интервью с флагом: прозвучал хорошим голосом (синтез, в том числе после фразы-ожидания) или запасным голосом браузера — только при поломке: синтез не готов за 8 с, упал или файл не скачался. Цель — не меньше 90 % синтезом. Ниже — и этапы хода от нажатия «Отправить»: загрузка → текст → отклик → мостик → вопрос."
       >
         <Card>
           <p>
@@ -353,6 +358,28 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                     </li>
                   ) : null}
                 </ul>
+              ) : null}
+              {/* поправка 02.12: где теряется время — этапы от нажатия «Отправить» до звука вопроса */}
+              {stages.get(d)?.turns ? (
+                <div className="mt-3" data-stages={d}>
+                  <p className="text-sm">
+                    По этапам от нажатия «Отправить» (ходов: {stages.get(d)!.turns}) — медиана · 90 %:
+                  </p>
+                  <ol className="mt-1 list-decimal pl-5 text-sm text-muted">
+                    {stages.get(d)!.stages.map((st) => (
+                      <li key={st.key} data-stage={st.key}>
+                        {st.title}: {st.n ? `${s(st.p50)} · ${s(st.p90)}` : "—"}
+                        {st.n && st.n !== stages.get(d)!.turns ? ` (в ${st.n} ходах)` : ""}
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-1 text-xs text-muted">
+                    Цель — мостик ≈ через 7,5–8 с после нажатия и тишина не дольше ≈ 2,5 с подряд. Разница соседних строк — сколько занял шаг:
+                    «загружена → текст» — расшифровка и выбор вопроса, «текст → мостик» — синтез.
+                  </p>
+                </div>
+              ) : m.total ? (
+                <p className="mt-2 text-xs text-muted">Этапы от нажатия «Отправить» появятся после первого ответа голосом (и миграции voice_event_stages).</p>
               ) : null}
             </Card>
           );

@@ -336,4 +336,14 @@ test("#593: отклик сразу после ответа; живой синт
     expect(after.spoken).toBe(before.spoken); // голос браузера молчит
     await shot(page, "09-filler-then-synth");
   });
+
+  await test.step("поправка 02.12: замер по этапам от нажатия «Отправить» — /admin/voice, «4. Как прозвучали вопросы»", async () => {
+    await page.goto("/admin/voice");
+    const stages = page.locator('[data-stages="7"]');
+    await expect(stages).toBeVisible({ timeout: 30_000 });
+    // запись загружена → отклик → текст пришёл → вопрос зазвучал: у каждого — медиана и 90 %
+    for (const key of ["upload", "ack", "text", "question"]) await expect(stages.locator(`[data-stage="${key}"]`)).toContainText(/\d+\.\d с · \d+\.\d с/);
+    await stages.scrollIntoViewIfNeeded();
+    await shot(page, "10-admin-stages", false);
+  });
 });

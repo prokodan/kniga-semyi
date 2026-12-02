@@ -8,6 +8,40 @@ export interface EventRow {
   filler?: boolean | null;
   total_ms?: number | null;
   bridge_neutral?: boolean | null;
+  /** Поправка 02.12: этапы хода, мс от нажатия «Отправить» */
+  stages?: Record<string, number> | null;
+}
+
+/** Этапы хода по порядку — как идёт время от нажатия «Отправить» до звука вопроса. */
+export const STAGES = [
+  { key: "upload", title: "запись загружена" },
+  { key: "ack", title: "отклик зазвучал" },
+  { key: "filler", title: "фраза-ожидание зазвучала" },
+  { key: "text", title: "текст вопроса пришёл" },
+  { key: "bridge", title: "мостик зазвучал" },
+  { key: "question", title: "вопрос зазвучал" },
+] as const;
+
+export interface StageSummary {
+  key: string;
+  title: string;
+  /** сколько ходов дошло до этапа */
+  n: number;
+  p50: number | null;
+  p90: number | null;
+}
+
+/** p50 / p90 по каждому этапу (мс от нажатия) — видно, где теряется время. Ходов с этапами нет — пустой список. */
+export function summarizeStages(rows: readonly Pick<EventRow, "stages">[]): { turns: number; stages: StageSummary[] } {
+  const withStages = rows.map((r) => r.stages).filter((s): s is Record<string, number> => Boolean(s) && typeof s === "object");
+  if (!withStages.length) return { turns: 0, stages: [] };
+  return {
+    turns: withStages.length,
+    stages: STAGES.map(({ key, title }) => {
+      const v = withStages.map((s) => s[key]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+      return { key, title, n: v.length, p50: percentile(v, 0.5), p90: percentile(v, 0.9) };
+    }),
+  };
 }
 
 export const SYNTH_TARGET = 0.9;

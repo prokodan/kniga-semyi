@@ -15,7 +15,7 @@ import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
 import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "../../_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 
 interface QuestionView {
@@ -77,6 +77,11 @@ type Phase = "loading" | "ask" | "waiting" | "chapter" | "finished" | "paywall";
 const POLL_TRIES = 20;
 const MAX_STEPS = 6;
 const POLL_MS = 2500;
+// Поправка 02.12 (флаг question_voice): расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
+// отвечает сразу, как она готова; экран повторяет через 0,5 с, а не спит 2,5 с. Общий срок ожидания прежний (≈ 50 с).
+const ANSWER_WAIT_MS = 8000;
+const POLL_FAST_MS = 500;
+const POLL_TOTAL_MS = POLL_TRIES * POLL_MS;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -400,13 +405,16 @@ export function RecordFlow(props: {
     }
     dontWait.current = false;
     try {
-      for (let i = 0; i < POLL_TRIES && !dontWait.current; i++) {
+      const t0 = Date.now();
+      // с хорошим голосом — по времени (запрос сам ждёт до 8 с), без него — 20 опросов по 2,5 с, как было
+      for (let i = 0; (props.voice ? Date.now() - t0 < POLL_TOTAL_MS : i < POLL_TRIES) && !dontWait.current; i++) {
         try {
-          const r = await sessionCall("answer", { storyId });
+          const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
+          voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           return apply(r, prev, recorded);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
-          await sleep(POLL_MS);
+          await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
         }
       }
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
@@ -433,6 +441,7 @@ export function RecordFlow(props: {
     setError(null);
     const prev = current;
     const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    voiceStage("upload"); // замер по этапам: запись загружена
     // #65: восстановленная запись к другому вопросу (интервью ушло дальше) — сохраняем к её вопросу, этот остаётся
     if (t.restored && !sameQuestion(t.restored, prev)) {
       const m = t.restored;
