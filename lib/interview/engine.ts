@@ -71,6 +71,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
+import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
 
@@ -97,6 +98,13 @@ export interface QuestionView {
    * экран показывает его как перевод по смыслу («≈ …»). Нет — `ru` и есть вопрос банка.
    */
   koGist?: true;
+  /**
+   * #553: `ru` — не текст банка (формулировка модели, уточнение к рассказу): экран просит перевод того, что прозвучало
+   * (POST /api/sessions/:id/line), и показывает его вместо «≈» банка. Только у сессии по костяку.
+   */
+  formulated?: true;
+  /** #553: вопрос банка по-казахски (если есть в банке) — строка под вопросом для рассказчика, говорящего по-казахски */
+  kk?: string;
   /**
    * #492: это вопрос по пробелу собранной главы (empty — вопрос пункта, которого в главе нет; name / year — уточнение
    * к уже записанному рассказу). Экран показывает его как обычный вопрос; поле нужно симулятору и отчётам.
@@ -206,6 +214,11 @@ export interface InterviewDeps {
    * симулятор «полная книга» ведёт интервью по три вопроса на раздел, а пробелы спрашивает из полного банка.
    */
   gapBank?: QuestionBank;
+  /**
+   * #553: на какие языки из запрошенных экраном семье можно переводить строку вопроса (ko — книга с корейским, kk — флаг
+   * spoken_kk). Нет — как запрошено (тесты); ошибка — ни на какие.
+   */
+  lineLangs?: (familyId: string, wanted: readonly LineLang[]) => Promise<LineLang[]>;
 }
 
 /** #105 п. 1: следующий вопрос, выбранный заодно с проверкой полноты, и кандидаты, из которых выбирали. */
@@ -390,6 +403,11 @@ export function createInterview(deps: InterviewDeps) {
     async leave(sessionId: string, opts: { token?: string } = {}): Promise<{ storyId: string | null }> {
       return withSession(sessionId, (core, session) => core.leave(sessionId, opts, session));
     },
+
+    /** #553: перевод формулировки вопроса, которая сейчас на экране, — на языки семьи (ko, kk). */
+    async questionLine(sessionId: string, opts: { token?: string; langs: readonly LineLang[] }): Promise<QuestionLine> {
+      return withSession(sessionId, (core, session) => core.questionLine(sessionId, opts, session));
+    },
   };
 }
 
@@ -462,18 +480,34 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   }
 
   /** `text` — формулировка вопроса по костяку (#446): её написал next_question; нет — текст банка. */
-  const view = (q: Question, text?: string | null): QuestionView => {
+  const view = (q: Question, text?: string | null, v2 = false): QuestionView => {
     const ru = text?.trim() || q.ru;
     // текст банка (+ бережная фраза пункта) — перевод точный; иначе корейская строка — смысл вопроса банка (#485)
     const exact = ru.startsWith(q.ru.trim());
-    return { id: q.id, block: q.block, blockTitle: bank.blockTitle(q.block), ru, ko: q.ko, ...(exact || !q.ko ? {} : { koGist: true as const }) };
+    return {
+      id: q.id,
+      block: q.block,
+      blockTitle: bank.blockTitle(q.block),
+      ru,
+      ko: q.ko,
+      ...(exact || !q.ko ? {} : { koGist: true as const }),
+      // #553: только у сессии по костяку (v2) — пометка «это формулировка» и казахский текст вопроса банка
+      ...(v2 && !exact ? { formulated: true as const } : {}),
+      ...(v2 && q.kk?.trim() ? { kk: q.kk.trim() } : {}),
+    };
   };
 
   /**
    * #553: на экране вместо вопроса банка — уточнение (отложенное #140 или по пробелу #492). У сессии по костяку перевод
    * вопроса банка под ним не показываем: строку даст перевод самого текста (questionLine), до него — пусто.
    */
-  const detailLine = (state: SessionState, q: Question): Partial<QuestionView> => (state.spine && q.ko ? { ko: "", koGist: true as const } : {});
+  const detailLine = (state: SessionState, q: Question): Partial<QuestionView> =>
+    state.spine ? { ...(q.ko ? { ko: "", koGist: true as const } : {}), formulated: true as const, kk: undefined } : {};
+
+  /** #553: на экране как вопрос стоит уточнение к рассказу — отложенное (#140) или по пробелу (#492). */
+  const detailShown = (state: SessionState): boolean =>
+    Boolean(state.pending_followup && state.current_story_id) &&
+    (/:(name|year)$/.test(state.spine?.gap?.key ?? "") || (state.deferred_asked ?? []).includes(state.current_story_id!));
 
   // ── #446: интервью по костяку (только у сессии со state.spine — флаг book_assembler на её старте) ──
 
@@ -672,7 +706,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     state.deferred_asked = addUnique(state.deferred_asked, d.ask.storyId);
     // Экран показывает и озвучивает question.ru — подставляем текст уточнения; вопрос целиком — в мосте.
     // #553: по костяку корейская строка вопроса банка под уточнением не к месту — её заменит перевод самого уточнения
-    return { ...view(d.question), ru: d.ask.text, ...detailLine(state, d.question) };
+    return { ...view(d.question, null, Boolean(state.spine)), ru: d.ask.text, ...detailLine(state, d.question) };
   }
 
   /** Переход к следующему вопросу (или blockDone / finished). Сбрасывает счётчики текущего вопроса. */
@@ -811,7 +845,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
     // #140: конец раздела (или всего интервью) — сначала уточнения, отложенные после поздней расшифровки (#107).
     // После трудной темы не давим.
-    let nextView: QuestionView | null = next ? view(next, nextText) : null;
+    let nextView: QuestionView | null = next ? view(next, nextText, Boolean(sp)) : null;
     let deferred = false;
     if ((!next || next.block !== prev.block) && !opts.pause) {
       const d = await pickDeferred(opts.storytellerId, state);
@@ -845,7 +879,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           sp.spine.name_asked = addUnique(sp.spine.name_asked, gapDetail.item.id);
         }
         nextText = null;
-        nextView = { ...view(gapDetail.question), ru: gapDetail.text!, ...detailLine(state, gapDetail.question), gap: gapDetail.kind };
+        nextView = { ...view(gapDetail.question, null, true), ru: gapDetail.text!, ...detailLine(state, gapDetail.question), gap: gapDetail.kind };
         bridge = [opts.bridge, again ? GAP_PHRASES.more : GAP_PHRASES.detail(gapTitle)].filter(Boolean).join(" ");
       } else {
         nextView = { ...nextView, gap: "empty" };
@@ -1228,7 +1262,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const question = state.current_question_id ? lookup(state.current_question_id) : undefined;
       if (!question || state.finished || session.ended_at) return null;
       // #446: по костяку — та же формулировка вопроса, что звучала (её написал next_question)
-      const base: StartResult = { sessionId: session.id, mode: session.mode, question: view(question, state.spine?.question_text), greeting: PHRASES.welcomeBack, progress: progress(state), resumed: true };
+      const base: StartResult = { sessionId: session.id, mode: session.mode, question: view(question, state.spine?.question_text, Boolean(state.spine)), greeting: PHRASES.welcomeBack, progress: progress(state), resumed: true };
       // #446: сессия ждала оплату книги. Оплатили — продолжаем с первого вопроса следующей главы; нет — экран оплаты.
       if (state.spine?.locked) {
         const st = structuredClone(state);
@@ -1311,7 +1345,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         state,
       });
       const greeting = answered.length > 0 ? PHRASES.welcomeBack : PHRASES.greeting;
-      return { sessionId: session.id, mode, question: view(first, firstText), greeting, progress: progress(state), ...(paywall ? { paywall } : {}) };
+      return { sessionId: session.id, mode, question: view(first, firstText, Boolean(sp)), greeting, progress: progress(state), ...(paywall ? { paywall } : {}) };
     },
 
     /** Ответ на текущий вопрос или на уточнение: текстом или готовой историей (transcript после I2). */
@@ -1495,6 +1529,56 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         latest: text,
         nameAnswer,
       });
+    },
+
+    /**
+     * #553: перевод того, что сейчас стоит на экране как вопрос, — на языки семьи. Текст берётся из состояния сессии
+     * (экран его не присылает): формулировка вопроса по костяку или уточнение к рассказу (#140, #492). Переводить нечего
+     * (вопрос банка — его перевод уже на экране; обычное уточнение; сессия без костяка) — пустой ответ без вызова ИИ.
+     */
+    async questionLine(
+      sessionId: string,
+      opts: { token?: string; langs: readonly LineLang[] },
+      pre?: Session | null,
+    ): Promise<QuestionLine> {
+      const session = pre !== undefined ? pre : await repo.getSession(sessionId);
+      if (!session) throw new InterviewError("not_found", "Сессия не найдена");
+      if (opts.token !== undefined && !(await repo.checkFamilyToken(session.family_id, opts.token))) {
+        throw new InterviewError("forbidden", "Ссылка семьи не подходит к этой сессии");
+      }
+      const state = (session.state ?? {}) as SessionState;
+      const question = state.current_question_id ? lookup(state.current_question_id) : undefined;
+      const none: QuestionLine = { questionId: question?.id ?? null, text: null, lines: {} };
+      if (!state.spine || !question || state.finished || session.ended_at || state.spine.locked) return none;
+      const detail = detailShown(state);
+      const text = (detail ? state.pending_followup : state.pending_followup ? null : state.spine.question_text)?.trim();
+      if (!text || (!detail && text.startsWith(question.ru.trim()))) return none;
+      let langs = [...new Set(opts.langs)].filter((l) => l === "kk" || Boolean(question.ko || bank.blockTitle(question.block).ko));
+      if (deps.lineLangs && langs.length) {
+        try {
+          langs = await deps.lineLangs(session.family_id, langs);
+        } catch (e) {
+          console.warn("[interview] языки строки вопроса:", (e as Error).message);
+          langs = [];
+        }
+      }
+      if (langs.length === 0) return { ...none, text };
+      let names: Partial<Record<LineLang, NamePair[]>> = {};
+      if (repo.lineNames) {
+        try {
+          names = await repo.lineNames(session.family_id, langs);
+        } catch (e) {
+          console.warn("[interview] словарь для строки вопроса:", (e as Error).message);
+        }
+      }
+      const lines: QuestionLine["lines"] = {};
+      await Promise.all(
+        langs.map(async (lang) => {
+          const line = await translateLine(ai, text, lang, { familyId: session.family_id, names: names[lang] });
+          if (line) lines[lang] = line;
+        }),
+      );
+      return { questionId: question.id, text, lines };
     },
 
     /**

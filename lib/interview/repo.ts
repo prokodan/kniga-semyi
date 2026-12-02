@@ -9,6 +9,9 @@ import { familyEditedIn } from "./edited";
 import type { SessionState } from "./policy";
 import type { SpineState } from "./spine";
 import type { ChapterGapsRow, GapSource, TellerStory } from "./gaps";
+import type { LineLang, NamePair } from "./question-line";
+import { namesForTranslate } from "@/lib/pipeline/entities";
+import { namesForTranslateKk } from "@/lib/pipeline/kk";
 import { isAlias } from "@/lib/entities/alias";
 
 export type StoryDraft = Pick<Story, "family_id" | "storyteller_id" | "session_id" | "question_id" | "block" | "transcript">;
@@ -76,6 +79,11 @@ export interface InterviewRepo {
    * вопросов по пробелам нет.
    */
   gapSource?(storytellerId: string): Promise<GapSource>;
+  /**
+   * #553: как семья пишет имена и места на языке строки вопроса (словарь семьи) — чтобы имя в строке под вопросом было
+   * написано так же, как в книге. Нет реализации / ошибка — перевод без словаря.
+   */
+  lineNames?(familyId: string, langs: readonly LineLang[]): Promise<Partial<Record<LineLang, NamePair[]>>>;
 }
 
 export interface StorytellerCard {
@@ -438,6 +446,16 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .limit(1);
     if (error) fail("оплата книги", error);
     return (data ?? []).length > 0;
+  }
+  async lineNames(familyId: string, langs: readonly LineLang[]) {
+    // "*": name_kk — колонка миграции #230; до неё поля просто нет
+    const { data, error } = await this.db.from("family_entities").select("*").eq("family_id", familyId).limit(300);
+    if (error) fail("словарь семьи", error);
+    const list = (data ?? []) as Parameters<typeof namesForTranslateKk>[0] & Parameters<typeof namesForTranslate>[0];
+    const out: Partial<Record<LineLang, NamePair[]>> = {};
+    if (langs.includes("ko")) out.ko = namesForTranslate(list);
+    if (langs.includes("kk")) out.kk = namesForTranslateKk(list);
+    return out;
   }
   async gapSource(storytellerId: string): Promise<GapSource> {
     // Глава раздела — строка на языке оригинала; у строк-переводов gaps пустой (значение по умолчанию), они не мешают.

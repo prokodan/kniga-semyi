@@ -37,6 +37,12 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
       initialCovered={blockProgress(view.stories, st.id).covered}
       answeredQuestionIds={answered}
       showKo={familyBookLangs(view.family).includes("ko")}
+      // #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk), интервью по костяку
+      showKk={
+        flag("book_assembler", { familyId: view.family.id, labs: view.family.labs ?? null }) &&
+        flag("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null }) &&
+        (st.spoken_langs ?? []).includes("kk")
+      }
       ux={flag("interview_ux", { familyId: view.family.id, labs: view.family.labs ?? null })}
       // #414 п. 5: глава = история; со сборщиком книги (#407 / #436, флаг book_assembler) — "section": глава = раздел,
       // «Посмотреть главу «Корни»» ведёт на страницу семьи к якорю #chapter-<раздел> (показ главы — #464)
