@@ -10,8 +10,8 @@ import { adminLogin, audioFile, audioLog, fakeMicrophone, iosAudio } from "./sup
 
 const SIZE = { width: 390, height: 844 } as const;
 
-async function shot(page: Page, name: string) {
-  await page.screenshot({ path: `e2e-screens/voice/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+async function shot(page: Page, name: string, fullPage = true) {
+  await page.screenshot({ path: `e2e-screens/voice/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage });
 }
 
 /** Голос браузера: только считаем — он не должен звучать, когда есть хороший голос. Без жеста — not-allowed, как Chrome. */
@@ -124,5 +124,5 @@ test("#572: /admin/voice — кандидаты голосов с пробами
   await expect(page.locator("#voice audio")).toHaveCount(12);
   await expect(page.getByRole("button", { name: /Сгенерировать библиотеку/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "3. Произношение имён и мест" })).toBeVisible();
-  await shot(page, "04-admin");
+  await shot(page, "04-admin", false); // страница длинная (84 фразы библиотеки) — WebKit не снимает выше 32 767 px
 });
