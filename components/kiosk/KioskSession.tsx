@@ -15,6 +15,7 @@ import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
 import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "@/app/(family)/_ui/speak";
+import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -25,6 +26,8 @@ interface QuestionView {
   ko: string;
   /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
   koGist?: boolean;
+  /** #553: вопрос звучит формулировкой — экран просит её перевод и заменяет им строку «≈» */
+  formulated?: boolean;
 }
 
 type P = { progress?: InterviewProgressView };
@@ -62,6 +65,9 @@ function bankView(q: (typeof QUESTIONS)[number]): QuestionView {
   return { id: q.id, block: q.block, blockTitle: { ru: b?.ru ?? q.block, ko: b?.ko ?? "" }, ru: q.ru, ko: q.ko };
 }
 const asQuestion = (q: QuestionView, extra: Partial<Current> = {}): Current => ({ question: q, prompt: q.ru, kind: "question", ...extra });
+
+/** #553: киоск АКНЦ показывает корейскую строку (казахской на киоске нет). */
+const KIOSK_LINE_LANGS = ["ko"] as const;
 
 export interface KioskSessionProps {
   token: string;
@@ -221,6 +227,15 @@ export function KioskSession(props: KioskSessionProps) {
     if (questionText) speak(questionText, { auto: true, bridge: questionBridge });
   }, [questionText, questionBridge]);
   useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
+  // #553: корейская строка под вопросом — перевод формулировки (после показа вопроса; до него — «≈» и вопрос банка)
+  const line = useQuestionLine({
+    token,
+    sessionId: () => session.current,
+    question: current?.question ?? null,
+    prompt: current?.prompt ?? null,
+    active: phase === "ask" && current?.kind === "question",
+    langs: KIOSK_LINE_LANGS,
+  });
 
   async function toggleArchive(next: boolean) {
     setArchive(next);
@@ -446,12 +461,8 @@ export function KioskSession(props: KioskSessionProps) {
             </p>
             {(message || current.bridge) && <p className="text-elder text-ink-soft italic">{message ?? current.bridge}</p>}
             <h1 className="font-serif text-kiosk leading-snug break-words lg:text-4xl lg:leading-snug">{current.prompt}</h1>
-            {current.kind === "question" && (
-              <p className="text-elder text-ink-soft" lang="ko">
-                {current.question.koGist && <span title="Перевод по смыслу">≈ </span>}
-                {current.question.ko}
-              </p>
-            )}
+            {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
+            {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={KIOSK_LINE_LANGS} className="text-elder text-ink-soft" />}
             {current.pause && <p className="text-elder text-jade">Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».</p>}
             {error && <p className="text-elder text-danger">{error}</p>}
           </section>

@@ -95,6 +95,11 @@ export function blockTransition(block: LifeBlock): string {
   return `Спасибо! Теперь давайте поговорим о ${BLOCK_ABOUT[block]}.`;
 }
 
+/** #492: вернулись в раздел после вопроса по пробелу другой главы — раздел уже начат, «Теперь давайте…» не годится. */
+export function blockResume(block: LifeBlock): string {
+  return `Спасибо! Продолжим разговор о ${BLOCK_ABOUT[block]}.`;
+}
+
 // ---------------- Сигналы в ответе (без ИИ, бесплатно) ----------------
 
 export type AnswerSignal = "refuses" | "emotional" | null;

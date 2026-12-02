@@ -5,6 +5,7 @@ import "server-only";
 //   await interview.submitAnswer(sessionId, { text } | { storyId }, { token });
 //   await interview.skip(sessionId, "skip" | "later", { token });
 //   await interview.leave(sessionId, { token });   // #321: закрыли страницу на уточнении
+//   await interview.questionLine(sessionId, { token, langs: ["ko"] });   // #553: перевод формулировки вопроса
 // ИИ — только через роутер (@/lib/ai). Без Supabase — память процесса (локальная разработка).
 import { ai } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
@@ -12,6 +13,7 @@ import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { familyPacks } from "./bank";
 import { createInterview, type Interview } from "./engine";
+import type { LineLang } from "./question-line";
 import { MemoryInterviewRepo, SupabaseInterviewRepo, type InterviewRepo } from "./repo";
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo };
@@ -69,16 +71,48 @@ async function bookAssembler(familyId: string): Promise<boolean> {
   return flag("book_assembler", { familyId, labs: (data as { labs?: string[] } | null)?.labs ?? null });
 }
 
+/**
+ * #492: вопросы по пробелам собранных глав — подфлаг gap_questions, только вместе с book_assembler (без сборщика глав
+ * и пробелов нет). Решается на старте сессии.
+ */
+async function gapQuestions(familyId: string): Promise<boolean> {
+  const labs = await labsOf(familyId);
+  return flag("book_assembler", { familyId, labs }) && flag("gap_questions", { familyId, labs });
+}
+
+/** families.labs семьи (в памяти — из локального хранилища). Ошибка / нет семьи — null: решает окружение. */
+async function labsOf(familyId: string): Promise<string[] | null> {
+  const db = getDbOrNull();
+  if (!db) {
+    const store = getFamilyStore();
+    return (store instanceof MemoryFamilyStore ? store.families.get(familyId)?.labs : null) ?? null;
+  }
+  // "*": labs — колонка из миграции #223
+  const { data } = await db.from("families").select("*").eq("id", familyId).maybeSingle();
+  return (data as { labs?: string[] } | null)?.labs ?? null;
+}
+
+/**
+ * #553: на какие языки переводить строку под вопросом. Только с флагом book_assembler; корейский — как просит экран
+ * (он показывает строку у книги с корейским), казахский — только с флагом spoken_kk.
+ */
+async function lineLangs(familyId: string, wanted: readonly LineLang[]): Promise<LineLang[]> {
+  const labs = await labsOf(familyId);
+  if (!flag("book_assembler", { familyId, labs })) return [];
+  return wanted.filter((l) => l === "ko" || flag("spoken_kk", { familyId, labs }));
+}
+
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler });
+  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, lineLangs });
   return instance;
 }
 
-export const interview: Pick<Interview, "startSession" | "submitAnswer" | "skip" | "leave"> = {
+export const interview: Pick<Interview, "startSession" | "submitAnswer" | "skip" | "leave" | "questionLine"> = {
   startSession: (input) => get().startSession(input),
   submitAnswer: (id, input, opts) => get().submitAnswer(id, input, opts),
   skip: (id, action, opts) => get().skip(id, action, opts),
   leave: (id, opts) => get().leave(id, opts),
+  questionLine: (id, opts) => get().questionLine(id, opts),
 };
 
 export { InterviewError, type AnswerResult, type StartResult, type QuestionView } from "./engine";

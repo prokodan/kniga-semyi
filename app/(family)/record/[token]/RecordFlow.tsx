@@ -17,6 +17,7 @@ import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
 import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
+import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 
 interface QuestionView {
   id: string;
@@ -26,6 +27,10 @@ interface QuestionView {
   ko: string;
   /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
   koGist?: boolean;
+  /** #553: вопрос звучит формулировкой — экран просит её перевод и заменяет им строку «≈» */
+  formulated?: boolean;
+  /** #553: вопрос банка по-казахски */
+  kk?: string;
 }
 
 type P = { progress?: InterviewProgressView; storyId?: string | null };
@@ -111,6 +116,8 @@ export function RecordFlow(props: {
   answeredQuestionIds: string[];
   /** #304: корейская строка вопроса и раздела — только у книги с корейским (RU + KR); не задано — как раньше */
   showKo?: boolean;
+  /** #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаги book_assembler + spoken_kk) */
+  showKk?: boolean;
   /** #413 / #414 п. 5: флаг interview_ux — «Посмотреть главу» после законченной главы, подсказка про микрофон */
   ux?: boolean;
   /** #414 п. 5: что такое глава — история (сейчас) или раздел карты жизни (сборщик #407) */
@@ -373,6 +380,16 @@ export function RecordFlow(props: {
     if (questionText) speak(questionText, { auto: true, bridge: questionBridge });
   }, [questionText, questionBridge]);
   useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
+  // #553: строка под вопросом — перевод формулировки (после показа вопроса; до него — «≈» и вопрос банка)
+  const lineLangs: LineLang[] = [...(showKo ? (["ko"] as const) : []), ...(props.showKk ? (["kk"] as const) : [])];
+  const line = useQuestionLine({
+    token,
+    sessionId: () => session.current,
+    question: current?.question ?? null,
+    prompt: current?.prompt ?? null,
+    active: phase === "ask" && current?.kind === "question",
+    langs: lineLangs,
+  });
 
   /** Конвейер I2 по шагам. Ошибки не мешают интервью: история перезапускается с того же шага позже. */
   const drive = useCallback(
@@ -619,12 +636,8 @@ export function RecordFlow(props: {
             )}
             <h1 className="font-serif text-elder leading-snug sm:text-kiosk">{current.prompt}</h1>
             {/* #233: корейская строка — только у семей с пакетом корё-сарам (у остальных банк отдаёт ko пустым); #304 — и с корейским в книге */}
-            {showKo && current.kind === "question" && current.question.ko && (
-              <p className="text-ink-soft" lang="ko">
-                {current.question.koGist && <span title="Перевод по смыслу">≈ </span>}
-                {current.question.ko}
-              </p>
-            )}
+            {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
+            {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} />}
             {canSpeak() && (
               <button
                 type="button"

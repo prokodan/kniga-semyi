@@ -1,5 +1,7 @@
 // Текстовый симулятор интервью (I15).
 //   npm run sim -- --persona kim [--behavior wanders|all] [--questions N] [--max-calls 60] [--pdf]
+//   npm run sim -- --persona pak --full-book   # #492: «полная книга» (#599, по три вопроса на раздел, флаг book_assembler +
+//                                              # gap_questions): повторов вопросов, обязательные пункты, «пробелов закрыто N из M»
 // По умолчанию AI_MODE=mock (бесплатно). Реальный режим: GEMINI_API_KEY в .env.local и AI_MODE=gemini|auto.
 // В реальном режиме один прогон — не больше --max-calls запросов к ИИ (по умолчанию 60; квота ~500 в сутки).
 import { existsSync } from "node:fs";
@@ -10,6 +12,9 @@ import { MemoryStore } from "@/lib/ai/store";
 import { getAiMode } from "@/lib/env";
 import { DEFAULT_MAX_CALLS } from "@/eval/sim/budget";
 import { tally } from "@/eval/sim/facts";
+import { fullBookLine } from "@/eval/sim/full-book";
+import { perBlockBank } from "@/eval/otk/sets";
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { BEHAVIORS, listPersonas, loadPersona, resolveBehavior } from "@/eval/sim/persona";
 import { writeReport } from "@/eval/sim/report";
 import { runSimulation } from "@/eval/sim/run";
@@ -25,7 +30,7 @@ function loadLocalEnv() {
 function usage(): never {
   console.error(
     [
-      "Использование: npm run sim -- --persona <kim|pak|tsoi> [--behavior <профиль>|all] [--questions N] [--max-calls N] [--pdf]",
+      "Использование: npm run sim -- --persona <kim|pak|tsoi> [--behavior <профиль>|all] [--questions N] [--max-calls N] [--full-book] [--pdf]",
       `Персонажи: ${listPersonas().join(", ")}`,
       `Профили: ${BEHAVIORS.join(", ")} (all — все по очереди, только в mock)`,
     ].join("\n"),
@@ -41,6 +46,7 @@ async function main() {
       questions: { type: "string" },
       "max-calls": { type: "string" },
       pdf: { type: "boolean", default: false },
+      "full-book": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -67,7 +73,9 @@ async function main() {
 
   for (const b of behaviors) {
     const behavior = resolveBehavior(persona, b);
-    const result = await runSimulation({ persona, behavior, maxQuestions, maxCalls, ai: router, mode });
+    // #492: «полная книга» — банк как у ОТК #599 (по три вопроса на раздел, обязательные первыми) + вопросы по пробелам
+    const fullBook = values["full-book"] ? { bank: perBlockBank(persona.packs, OTK_THRESHOLDS.fullBookMinStories), bookAssembler: true, gapQuestions: true } : {};
+    const result = await runSimulation({ persona, behavior, maxQuestions, maxCalls, ai: router, mode, ...fullBook });
     const file = writeReport(result, { explicitBehavior: b });
     const t = tally(result.factsInChapters);
     const followups = result.questions.reduce((n, q) => n + q.followups, 0);
@@ -75,6 +83,7 @@ async function main() {
       `${persona.key}${b ? ` [${b}]` : ""}: вопросов ${result.questions.length}, уточнений ${followups}, глав ${result.chapters.length}, ` +
         `факты ✅${t.found} ⚠️${t.distorted} ❌${t.lost}, ИИ ${result.aiCalls.used} → ${path.relative(process.cwd(), file)}`,
     );
+    if (result.fullBook) console.log(`  полная книга: ${fullBookLine(result.fullBook)}${result.stoppedBy ? ` (прогон остановлен: ${result.stopDetail ?? result.stoppedBy})` : ""}`);
   }
 
   if (values.pdf) {
