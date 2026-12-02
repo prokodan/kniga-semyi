@@ -1,0 +1,129 @@
+name: voice-vertex-probe
+
+# #632: проба Vertex AI для озвучки. У ключа Gemini API (AI Studio, Tier 1) суточный лимит — 100 запросов к модели TTS;
+# тот же голос через Vertex AI (проект Google Cloud, сервисный аккаунт) идёт по другим квотам. Проба зовёт ручку сайта
+# POST /api/voice/vertex-probe (секрет таймеров CRON_SECRET; ключ сервисного аккаунта — в Vercel, сюда не попадает):
+#   matrix — для каждой модели TTS найти работающее сочетание «регион × вид запроса» и положить образец послушать;
+#   burst  — подряд пачки по 10 вызовов: сколько прошло, сколько отказов 429, скорость. 12 пачек = 120 вызовов — видно,
+#            есть ли суточный потолок в 100 запросов (≈ $0,15 на прогон).
+# В продукте ничего не меняет: озвучка по-прежнему идёт через ключ Gemini API.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Чья выкладка: staging — превью, prod — боевая (ключ Vertex один — проект Story Book)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      mode:
+        description: "matrix — какой запрос работает (+ образец); burst — пачки вызовов подряд"
+        type: choice
+        options: [matrix, burst]
+        default: matrix
+      model:
+        description: "burst: модель"
+        type: string
+        default: "gemini-3.8-flash-tts"
+      location:
+        description: "burst: регион (из результата matrix)"
+        type: string
+        default: "global"
+      schema:
+        description: "burst: вид запроса (из результата matrix): v38 | v38-named | legacy"
+        type: string
+        default: "v38"
+      batches:
+        description: "burst: сколько пачек по 10 вызовов (12 = 120 вызовов — больше суточного лимита AI Studio)"
+        type: string
+        default: "12"
+
+concurrency:
+  group: voice-vertex-probe
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: vertex-probe (${{ inputs.target }}, ${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ inputs.target }}
+      MODE: ${{ inputs.mode }}
+      MODEL: ${{ inputs.model }}
+      LOCATION: ${{ inputs.location }}
+      SCHEMA: ${{ inputs.schema }}
+      BATCHES: ${{ inputs.batches }}
+    steps:
+      - name: Сайт и секрет
+        env:
+          PROD_URL: ${{ secrets.PROD_URL }}
+          STAGING_URL: ${{ secrets.STAGING_URL }}
+          GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STAGING_URL"; db="$STG_DB_URL"; else url="$PROD_URL"; db="$PROD_DB_URL"; fi
+          [ -n "$url" ] || { echo "::error::Нет адреса сайта ($TARGET)"; exit 1; }
+          secret="$GH_CRON_SECRET"
+          if [ -z "$secret" ] && [ -n "$db" ]; then
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || { echo "::error::Нет CRON_SECRET (GitHub Secret или cron_secret в Supabase Vault, $TARGET)"; exit 1; }
+          echo "::add-mask::$secret"
+          { echo "SITE=${url%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+      - name: Проба (${{ inputs.mode }})
+        run: |
+          call() { curl -sS --max-time 75 -X POST -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" -d '{}' "$SITE/api/voice/vertex-probe?$1"; }
+          {
+            echo "## voice-vertex-probe · $TARGET · $MODE"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MODE" = "matrix" ]; then
+            out=$(call "mode=matrix&save=1")
+            echo "$out" | jq . || { echo "::error::ручка ответила не JSON: ${out:0:200}"; exit 1; }
+            if [ "$(echo "$out" | jq -r '.ok')" != "true" ] || [ "$(echo "$out" | jq -r '.results // empty | length')" = "" ]; then
+              echo "🔴 $(echo "$out" | jq -r '.message // .error // "нет результата"') (этап: $(echo "$out" | jq -r '.stage // "окружение"'); переменные: $(echo "$out" | jq -c '.present // {}'))" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::проба не дошла до Vertex"; exit 1
+            fi
+            {
+              echo "Голос: $(echo "$out" | jq -r '.voice') · база: $(echo "$out" | jq -r '.env')"
+              echo
+              echo "| Модель | Работает | Регион | Вид запроса | Время | Звук | Образец |"
+              echo "| --- | --- | --- | --- | --- | --- | --- |"
+              echo "$out" | jq -r '.results[] | "| \(.model) | \(if .works then "🟢" else "🔴" end) | \(.works.location // "—") | \(.works.schema // "—") | \(if .works then "\(.works.ms / 1000 * 10 | round / 10) с" else "—" end) | \(if .works then "\(.works.seconds * 10 | round / 10) с" else "—" end) | \(.sample // "—") |"'
+              echo
+              echo "Что не подошло:"
+              echo
+              echo "$out" | jq -r '.results[] | .model as $m | .tried[] | select(.ok | not) | "- \($m) · \(.location) · \(.schema): HTTP \(.status) — \(.error)"'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "$out" | jq -e '[.results[] | select(.works)] | length > 0' > /dev/null || { echo "::error::ни одна модель TTS через Vertex не ответила"; exit 1; }
+          else
+            passed=0; limited=0; failed=0; n=0
+            {
+              echo "$MODEL · $LOCATION · $SCHEMA"
+              echo
+              echo "| Пачка | Прошло | Отказов 429 | Других ошибок | p50 | p90 | Первая ошибка |"
+              echo "| --- | --- | --- | --- | --- | --- | --- |"
+            } >> "$GITHUB_STEP_SUMMARY"
+            for i in $(seq 1 "$BATCHES"); do
+              out=$(call "mode=burst&n=10&model=$MODEL&location=$LOCATION&schema=$SCHEMA")
+              echo "$out" | jq -c . || { echo "::error::ручка ответила не JSON: ${out:0:200}"; exit 1; }
+              [ "$(echo "$out" | jq -r '.ok')" = "true" ] || { echo "🔴 $(echo "$out" | jq -r '.message // .error')" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+              p=$(echo "$out" | jq -r '.passed'); l=$(echo "$out" | jq -r '.limited'); f=$(echo "$out" | jq -r '.failed'); d=$(echo "$out" | jq -r '.done')
+              passed=$((passed + p)); limited=$((limited + l)); failed=$((failed + f)); n=$((n + d))
+              echo "| $i | $p из $d | $l | $f | $(echo "$out" | jq -r '.p50_ms // "—"') мс | $(echo "$out" | jq -r '.p90_ms // "—"') мс | $(echo "$out" | jq -r '.first_error // "—"' | cut -c1-120 | tr '|' '/') |" >> "$GITHUB_STEP_SUMMARY"
+              # три пачки подряд без единого удачного вызова — дальше не тратим
+              if [ "$p" = "0" ]; then zero=$((${zero:-0} + 1)); else zero=0; fi
+              [ "${zero:-0}" -ge 3 ] && break
+            done
+            {
+              echo
+              echo "**Итого: прошло $passed из $n · отказов 429: $limited · других ошибок: $failed.**"
+              echo
+              echo "Суточный лимит ключа AI Studio (Tier 1) — 100 запросов: если здесь прошло больше 100 без 429 — на Vertex этого потолка нет."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

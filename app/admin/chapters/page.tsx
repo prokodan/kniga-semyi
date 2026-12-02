@@ -28,6 +28,7 @@ import type { BookChapter, BookLang } from "@/lib/types";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familyOptions, type FamilyOption } from "./_lib/assemble-now";
 import { assembleNowAction, reviewChapterAction } from "./actions";
+import { BookPlus } from "./BookPlus";
 
 /** Столько семей (последних по главам) показываем в блоке «Уровень книги» — у каждой свои запросы к базе. */
 const LEVEL_FAMILIES = 12;
@@ -276,6 +277,9 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
           );
         })}
       </Section>
+
+      {/* волна 5, чат E: «Решения» семьи и «Рецепт семьи» — отдельным блоком (app/admin/chapters/BookPlus.tsx) */}
+      <BookPlus levels={levels} names={names} />
 
       <Section
         id="chapters"
