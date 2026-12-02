@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_FAMILY } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const WARNING = "После бесплатной главы сменить язык книги нельзя — можно только докупить ещё один язык.";
@@ -19,6 +19,7 @@ async function createFamily(page: Page, url: string, name: string) {
   await page.goto(url);
   await page.getByLabel("Как назовём книгу?").fill(name);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Мария");
+  await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
@@ -41,8 +42,9 @@ test("RU + KR по ссылке АКНЦ: как было — снимки /star
   await expect(page.getByText(WARNING)).toBeVisible(); // #306: заранее, до первой главы
   await shot(page, "kr-02-f-new");
 
-  await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-  await expect(page.locator("blockquote")).toContainText("помогают с переводом на корейский.");
+  // #577 (флаг consent_v2): голосового согласия нет — галочка на /start; /consent/<токен> — «Согласие есть ✓»
+  await page.goto(`/consent/${token}`);
+  await expect(page.getByText("Согласие есть ✓ Спасибо!")).toBeVisible();
   await shot(page, "kr-03-consent");
 
   await page.goto(`/f/${DEMO_FAMILY.access_token}`);
@@ -90,10 +92,6 @@ test("RU + KR: первая глава → смена закрыта → «До�
   const token = await createFamily(page, "/start?pack=koryo", `Книга семьи E2E add ${Date.now().toString(36)}`);
 
   await test.step("согласие и рассказ", async () => {
-    await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-    await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-    await page.getByRole("button", { name: "Сохранить согласие" }).click();
-    await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toBeVisible({ timeout: 30_000 });

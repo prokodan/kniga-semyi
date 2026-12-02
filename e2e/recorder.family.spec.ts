@@ -4,7 +4,7 @@
 // Микрофон — заглушка: MediaRecorder отдаёт куски WAV раз в timeslice, как настоящий (start(1000)).
 // Снимки 390×844 — e2e-screens/recorder/ (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
-import { audioFile, wav, continueAfterChapter } from "./support";
+import { wav, continueAfterChapter, agreeConsent } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const RESTORED = /Нашли запись, которую вы не успели отправить/;
@@ -111,12 +111,9 @@ for (const c of CASES) {
         await page.getByRole("checkbox", { name: "Казахская" }).check();
         await page.getByRole("radio", { name: c.choice }).check();
       }
+      await agreeConsent(page);
       await page.getByRole("button", { name: "Создать книгу" }).click();
       await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-      await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-      await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-      await page.getByRole("button", { name: "Сохранить согласие" }).click();
-      await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
       await page.getByRole("link", { name: "Записать первый рассказ" }).click();
       await page.waitForURL(/\/record\//);
     });

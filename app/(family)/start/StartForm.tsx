@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { START_DEFAULT_PACKS } from "@/lib/interview/start-choices";
 import { FamilyChoices } from "./FamilyChoices";
 
@@ -70,10 +71,13 @@ export function StartForm({
   prefill = {},
   choices = null,
   genderOn = false,
+  consentOn = false,
 }: {
   prefill?: StartPrefill;
   /** #415: флаг storyteller_gender — поле пола рассказчика */
   genderOn?: boolean;
+  /** #577: флаг consent_v2 — галочка согласия, без неё книгу не создать */
+  consentOn?: boolean;
   choices?: {
     kkOn: boolean;
     spokenKkOn?: boolean;
@@ -87,6 +91,7 @@ export function StartForm({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState(false);
   const [photo, setPhoto] = useState<{ blob: Blob; preview: string } | null>(null);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   // #233: «Имя по-корейски» — без анкеты (флаг выключен) всегда, с анкетой — когда выбраны корё-сарам
@@ -195,9 +200,18 @@ export function StartForm({
 
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
 
-      <button type="submit" disabled={busy} className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60">
+      {/* #577 (флаг consent_v2): галочка согласия; без неё «Создать книгу» недоступна */}
+      {consentOn && <ConsentCheck checked={agreed} onChange={setAgreed} from="/start" />}
+
+      <button
+        type="submit"
+        disabled={busy || (consentOn && !agreed)}
+        aria-describedby={consentOn && !agreed ? "consent-hint" : undefined}
+        className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
+      >
         {busy ? "Создаём книгу…" : "Создать книгу"}
       </button>
+      {consentOn && !agreed && <ConsentHint id="consent-hint" />}
     </form>
   );
 }

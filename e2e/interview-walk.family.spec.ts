@@ -5,7 +5,7 @@
 // e2e-screens/interview-walk/ (артефакт CI): по журналу видно, где интервью спотыкается (повторы, тупики, ошибки).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { audioFile, continueAfterChapter } from "./support";
+import { audioFile, continueAfterChapter, agreeConsent } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -31,12 +31,9 @@ test("интервью «дедушки» от /start до «Слов внука
     await page.locator("label", { hasText: "Мужчина" }).click();
     await page.getByPlaceholder("Например, 1950").fill("1940");
     await page.getByPlaceholder("Город или село").fill("Уштобе");
+    await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-    await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-    await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-    await page.getByRole("button", { name: "Сохранить согласие" }).click();
-    await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
     await shot(page, "01-first-question");

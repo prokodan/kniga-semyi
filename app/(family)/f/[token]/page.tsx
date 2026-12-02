@@ -1,7 +1,10 @@
 import { groupBySection } from "@/lib/book/order";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { requestOrigin } from "@/lib/book/chapter";
+import { consentV2, needsConsentScreen } from "@/lib/consent";
 import { blockProgress, getFamilyByToken, getFamilyStore } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
@@ -46,6 +49,9 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const { new: isNew } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
+  // #577 (флаг consent_v2): семья без согласия (создана админкой / кабинетом АКНЦ / до флага) — сначала запасной экран
+  if (await needsConsentScreen(view)) redirect(`/consent/${token}`);
+  const consentOn = consentV2(view.family);
 
   // #166: открыли страницу семьи — подтолкнуть главы, которые стоят на шаге (после ответа страницы, в after())
   healFamily(await requestOrigin(), token);
@@ -127,7 +133,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
         </p>
       </section>
 
-      {storyteller && !storyteller.consent_at ? (
+      {storyteller && !storyteller.consent_at && !consentOn ? (
         <div className="flex flex-col gap-2">
           <Link href={`/consent/${token}`} className={cta}>
             Начать: согласие на запись
@@ -282,6 +288,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           <ShareLink token={token} title={family.name} />
         </section>
       )}
+      {consentOn && <PolicyFooter from={`/f/${token}`} />}
     </main>
   );
 }

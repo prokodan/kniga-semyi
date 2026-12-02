@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const HANGUL = /[가-힣]/;
@@ -47,23 +47,19 @@ for (const c of CASES) {
       await page.getByRole("checkbox", { name: "Корё-сарам" }).uncheck();
       await page.getByRole("checkbox", { name: "Казахская" }).check();
       await page.getByRole("radio", { name: c.choice }).check();
+      await agreeConsent(page);
       await page.getByRole("button", { name: "Создать книгу" }).click();
       await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
     });
     const token = new URL(page.url()).pathname.split("/").pop()!;
     expect(token).toMatch(/^[0-9a-f]{64}$/);
 
-    await test.step("согласие: про перевод — по языкам книги", async () => {
-      await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-      const consent = page.locator("blockquote");
-      await expect(consent).toContainText("внешние сервисы искусственного интеллекта");
-      if (c.phrase) await expect(consent).toContainText("помогают с переводом на казахский.");
-      else await expect(consent).toContainText("они переводят речь в текст. Записи и книгу видит только наша семья.");
+    await test.step("согласие: галочкой на /start (#577), экран согласия без корейского", async () => {
+      await page.goto(`/consent/${token}`);
+      await expect(page.getByText("Согласие есть ✓ Спасибо!")).toBeVisible();
       await noKorean(page, "согласие");
       await shot(page, `${c.id}-01-consent`);
-      await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-      await page.getByRole("button", { name: "Сохранить согласие" }).click();
-      await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
+      await page.goto(`/f/${token}`);
     });
 
     await test.step("ответ → уточнение (как в chapter-kk.family.spec)", async () => {

@@ -1,6 +1,7 @@
 // #415 / #414 п. 1–2 (в e2e все флаги включены): на /start — «Укажите пол рассказчика»; на странице семьи фото
 // рассказчика нажимается (тот же выбор фото, что на древе), и фото с древа видно на странице семьи.
 import { expect, test, type Page } from "@playwright/test";
+import { agreeConsent } from "./support";
 
 /** JPEG 640 × 480 из canvas браузера (как в tree-screens) */
 async function testPhoto(page: Page): Promise<Buffer> {
@@ -26,6 +27,7 @@ test("пол рассказчика на /start, фото рассказчика
   expect((await woman.boundingBox())!.height).toBeGreaterThanOrEqual(47.5); // кнопки ≥ 48 px
   await woman.click();
   await expect(page.locator('input[name="storytellerGender"][value="f"]')).toBeChecked();
+  await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
