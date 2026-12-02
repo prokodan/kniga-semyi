@@ -61,7 +61,7 @@ const FOLLOWUPS: FollowUp[] = [
 ];
 const MAIN = "Көке на полуторке работал, зерно возил. Уезжал в пять утра. Там […] пел.";
 
-async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string[]; mixedOn?: boolean; asked?: string }) {
+async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string[]; mixedOn?: boolean; asked?: string; transcript?: string }) {
   const repo = new MemoryPipelineRepo();
   repo.names.set("st-1", "Сәуле");
   repo.bookAssemblerOn = opts.on;
@@ -76,15 +76,22 @@ async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string
     },
   };
   const bank = { get: (id: string) => (id === "roots-03" ? { ru: "А каким был ваш папа? Что вы о нём помните?" } : undefined) } as never;
-  const patch = await edit({ story: story({ transcript: MAIN, followups: structuredClone(FOLLOWUPS), ...(opts.asked ? { question_text: opts.asked } : {}) }), ai, repo, bank });
+  const patch = await edit({ story: story({ transcript: opts.transcript ?? MAIN, followups: structuredClone(FOLLOWUPS), ...(opts.asked ? { question_text: opts.asked } : {}) }), ai, repo, bank });
   return { input: inputs[0]!, patch };
 }
 
 describe("edit v2 (#426, флаг book_assembler)", () => {
   it("флаг выключен: вход edit, prompts/edit.md, ключ ai_cache и глава — как до #426 (RU+KR и RU+KZ)", async () => {
-    // Снято кодом main до #426 (lib/pipeline/steps/edit.ts из def4a09) на этой же истории: ключ ai_cache и sha входа.
-    const MAIN_KEY = "ed76b7b733fd0b6a77c4b133dff8792737ae4f449508f8656a26347281e84afe";
-    const MAIN_INPUT_SHA = "c620f6da55cd55fa95bd0d8c3a22201844a483da946eb2c93f068365491ddf6c";
+    // Снято кодом main (lib/pipeline/steps/edit.ts — тот же вход, что до #426) на этой же истории: ключ ai_cache и sha входа.
+    // #461 (02.12, багфикс без флага): пометка неразборчивого «[…]» больше не рвётся на «[… ]» — у историй с такой
+    // пометкой вход edit стал чище, и ключ ai_cache у них новый (прежний — c620f6da… / ed76b7b7…). У историй без «[…]»
+    // вход и ключ прежние байт в байт: PLAIN — та же история без пометки, её числа сняты кодом main до правки.
+    const MAIN_KEY = "961b7209e96b16ed7638844bf05951bc7d6ac8947d73e42ad01cfbfd03bc536a";
+    const MAIN_INPUT_SHA = "abb006d8deebc2540da411e819923e01ce610d94fe31ce58187c487a57e37763";
+    const PLAIN = MAIN.replace(" Там […] пел.", " Там он пел.");
+    const plain = await runEdit({ on: false, packs: ["general", "koryo"], transcript: PLAIN });
+    expect(sha256(JSON.stringify(plain.input))).toBe("1a6c338325bb0323237a5237d113d2e20b48ec613e691b5c4d0ee5c889817394");
+    expect(await cacheKey(plain.input)).toBe("ad33ad1989fe61d87b2334c28304180ad36a6569cc9ee5f68e63f8e77629d039");
     for (const packs of [["general", "koryo"], ["general", "kz"]]) {
       const off = await runEdit({ on: false, packs });
       const noMethod = await runEdit({ on: true, withMethod: false, packs });
@@ -104,7 +111,9 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     expect(on.input.questionText).toBe(asked);
     expect((await runEdit({ on: true })).input.questionText).toBe("А каким был ваш папа? Что вы о нём помните?");
     const off = await runEdit({ on: false, packs: ["general", "koryo"], asked });
-    expect(sha256(JSON.stringify(off.input))).toBe("c620f6da55cd55fa95bd0d8c3a22201844a483da946eb2c93f068365491ddf6c");
+    // без флага вход тот же, что без question_text (sha — после #461: пометка «[…]» в MAIN больше не рвётся)
+    expect(off.input).toEqual((await runEdit({ on: false, packs: ["general", "koryo"] })).input);
+    expect(sha256(JSON.stringify(off.input))).toBe("abb006d8deebc2540da411e819923e01ce610d94fe31ce58187c487a57e37763");
   });
 
   it("флаг выключен + spoken_mixed: как #418 (только «[неразборчиво]» выпадает), вход тот же", async () => {
@@ -116,7 +125,7 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
 
   it("флаг включён: основной ответ + пары, prompts/edit.v2.md, другой ключ кэша; правки без ИИ", async () => {
     const on = await runEdit({ on: true });
-    expect(on.input.transcript).toBe(MAIN.replace("[…]", "[… ]")); // как и без флага: источник проходит dropRepeats (#98)
+    expect(on.input.transcript).toBe(MAIN); // источник проходит dropRepeats (#98); #461: пометка «[…]» остаётся целой
     expect(on.input.followups).toEqual([
       { followupQuestion: "Сколько вам было лет?", answer: "Лет шесть-семь, до школы ещё." },
       { followupQuestion: "Как его звали?", answer: "Ахмет Жақсыбекұлы." },

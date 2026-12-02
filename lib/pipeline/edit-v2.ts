@@ -12,7 +12,8 @@ import type { AiInput, AiOutput } from "@/lib/ai/types";
 import type { FollowUp } from "@/lib/types";
 import { dropUnclear, dropUnclearShort } from "./asr";
 import { containment, sentences, shingles, words } from "./sources";
-import { splitCrowdedText } from "@/lib/book/assemble/metrics";
+import { ladderInText } from "@/lib/book/assemble/ladder";
+import { hasAlias, splitCrowdedText, tokens as nameTokens } from "@/lib/book/assemble/metrics";
 import { looseNames, peopleOf, type ChapterSource } from "@/lib/book/assemble/source";
 import { fullYearsToDigits, yearsAsSaid } from "./years";
 
@@ -242,6 +243,25 @@ export function splitNameLists(text: string, facts: AiOutput<"edit">["facts"], p
   return splitCrowdedText(text, [...known, ...looseNames(mini, known)]);
 }
 
+/**
+ * #547: цепочка предков в тексте истории — лесенкой (строки «имя + сказанное о человеке»), как в собранной главе:
+ * раздел, который идёт рассказами (глава отклонена или ещё не собрана), читается так же. Люди — те же, что для
+ * абзаца-перечня: facts, словарь семьи и имена из самого текста. `ancestors` — история пункта «Жеті ата».
+ */
+export function ladderStory(text: string, facts: AiOutput<"edit">["facts"], people: readonly string[] = [], ancestors = false): { text: string; ladders: number } {
+  const mini = {
+    stories: [{ text, facts }],
+    entities: people.map((name_ru) => ({ kind: "person", name_ru })),
+  } as unknown as Pick<ChapterSource, "stories" | "entities">;
+  const known = peopleOf(mini);
+  const all = [...known, ...looseNames(mini, known)];
+  const hasPerson = (t: string) => {
+    const toks = nameTokens(t);
+    return all.filter((aliases) => aliases.some((a) => hasAlias(toks, a))).length;
+  };
+  return ladderInText(text, hasPerson, ancestors);
+}
+
 // ---------------- всё вместе ----------------
 
 export interface EditV2Notes {
@@ -253,6 +273,8 @@ export interface EditV2Notes {
   years: number;
   /** #501: абзац с ≥ 3 новыми названными по имени людьми разделён между предложениями */
   names: number;
+  /** #547: цепочка предков разложена лесенкой */
+  ladders: number;
 }
 
 /**
@@ -262,7 +284,7 @@ export interface EditV2Notes {
 export function finishEditV2(
   out: AiOutput<"edit">,
   /** people — люди из словаря семьи (имена): по ним и по facts делится абзац-перечень имён (#501) */
-  ctx: { source: string; questions: string[]; people?: readonly string[] },
+  ctx: { source: string; questions: string[]; people?: readonly string[]; /** история пункта «Жеті ата» (#547) */ ancestors?: boolean },
 ): { text_ru: string; title: string; quote: string | null; facts: AiOutput<"edit">["facts"]; notes: EditV2Notes } {
   const u = dropUnclear(out.text_ru);
   const k = keepKinship(u.text, ctx.source);
@@ -273,11 +295,12 @@ export function finishEditV2(
   const rawTitle = dropUnclearShort(out.title, "title") ?? out.title;
   const rawQuote = dropUnclearShort(out.quote, "quote");
   const n = splitNameLists(e.text || y.text, out.facts, ctx.people);
+  const l = ladderStory(n.text, out.facts, ctx.people, ctx.ancestors);
   return {
-    text_ru: n.text,
+    text_ru: l.text,
     title: fixShort(rawTitle),
     quote: rawQuote === null ? null : fixShort(rawQuote),
     facts: out.facts,
-    notes: { unclear: u.dropped, kinship: k.restored, time: t.fixed, echo: e.dropped, years: y.fixed, names: n.split },
+    notes: { unclear: u.dropped, kinship: k.restored, time: t.fixed, echo: e.dropped, years: y.fixed, names: n.split, ladders: l.ladders },
   };
 }

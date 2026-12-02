@@ -1,0 +1,98 @@
+// Лесенка предков (§3.8, #483, #547): цепочка «жеті ата» — не проза-перечень, а строки «имя + сказанное о человеке».
+// Чистые функции без сервера и без проверок главы: их зовут compose (lib/book/assemble/checks.ts) и edit v2
+// (lib/pipeline/edit-v2.ts — #547: лесенка и в тексте истории, чтобы раздел, который идёт рассказами, читался так же).
+import { splitParagraphs, splitSentences, tokens } from "./metrics";
+
+const STEP_LEAD = /^(?:а\s+)?(?:потом|дальше|далее|затем|после\s+него|за\s+ним|и|ещё|еще)[\s,—–-]+/iu;
+const STEP_TAIL = /[\s,—–-]+(?:потом|дальше|далее|затем)$/iu;
+
+/**
+ * Ступенька лесенки предков — имя и то, что о человеке сказал рассказчик («Жақсыбек — его отец», «Байжан, от него и
+ * фамилия наша»), без слов порядка: «потом Есім» → «Есім», «Төлеу — дальше» → «Төлеу», «и Төлеу» → «Төлеу». Порядок
+ * и так виден по лесенке; «потом / дальше» в ней — пустые строки-указатели (разбор главы «Корни» из #483).
+ */
+export function ladderStep(line: string): string {
+  let out = line.trim().replace(/[.;,]$/, "").trim();
+  for (let i = 0; i < 3; i++) {
+    // слово порядка в начале снимаем, только если за ним имя («потом Есім»; «и фамилия наша от него» — не трогаем)
+    const lead = out.replace(STEP_LEAD, "");
+    const next = (/^\p{Lu}/u.test(lead) ? lead : out).replace(STEP_TAIL, "").trim();
+    if (next === out) break;
+    out = next;
+  }
+  // ступенька начинается с имени: «его отец Жақсыбек» → «Жақсыбек — его отец» (те же слова рассказчика)
+  const kin = /^((?:его|её|ее)\s+(?:отец|дед|прадед|мать|әкесі))\s+(\p{Lu}[\p{L}-]+)(.*)$/u.exec(out);
+  if (kin) out = `${kin[2]} — ${kin[1]}${kin[3]}`;
+  return out || line.trim();
+}
+
+/** Признаки цепочки предков в предложении: «его отец …, дальше …, потом …». */
+export const ANCESTOR_CHAIN = /(его|её|ее) (отец|дед|әкесі)|отец его|прадед|жеті ата|жети ата/i;
+
+/**
+ * «Ахмет — это мой көке, его отец Жақсыбек, дальше Байжан, от него и фамилия наша, потом Есім и Төлеу.» → строки лесенки.
+ * «А у Қайрата я выучила, Ұлжан-ене заставила: Қайрат, Жұмабай, Сапар, Дәулет…» → фраза до двоеточия остаётся прозой
+ * (head), имена после него — ступеньки. `hasPerson` — сколько известных людей названо в куске текста. Меньше трёх
+ * ступенек — не цепочка (null).
+ */
+export function chainLadder(sentence: string, hasPerson: (text: string) => number): { head: string | null; lines: string[] } | null {
+  const colon = sentence.indexOf(":");
+  const after = colon > 0 ? sentence.slice(colon + 1) : "";
+  const listed = after.replace(/[.!…]+$/, "").split(/[,;]\s+|\s+и\s+/).map((x) => x.trim()).filter(Boolean);
+  if (colon > 0 && listed.length >= 3 && listed.every((x) => hasPerson(x) >= 1 && tokens(x).length <= 4))
+    return { head: `${sentence.slice(0, colon).trim()}:`, lines: listed.map(ladderStep) };
+  const segments = sentence.replace(/[.!…]+$/, "").split(/[,;]\s+/).map((x) => x.trim()).filter(Boolean);
+  const lines: string[] = [];
+  for (const seg of segments) {
+    if (!hasPerson(seg) && lines.length) lines[lines.length - 1] += `, ${seg}`; // пояснение без имени — к своему предку
+    else if (hasPerson(seg) >= 2 && / и /.test(seg)) {
+      const [a, ...rest] = seg.split(/ (?=и )/);
+      lines.push(a!, ...rest);
+    } else lines.push(seg);
+  }
+  return lines.length >= 3 ? { head: null, lines: lines.map(ladderStep) } : null;
+}
+
+/** Ступенька — короткая строка без точки на конце, с заглавной буквы («Жақсыбек — его отец»). */
+const isStepLine = (l: string) => /^\p{Lu}/u.test(l) && !/[.!?…:]$/.test(l) && !/[.!?…]\s+\S/.test(l) && tokens(l).length <= 12;
+
+/** Блок текста (между пустыми строками) — лесенка: три и больше строк-ступенек. Обычные фразы с точками — не она. */
+export function isLadderBlock(block: string): boolean {
+  const lines = block.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  return lines.length >= 3 && lines.every(isStepLine);
+}
+
+/**
+ * #547: цепочка предков в тексте ИСТОРИИ — лесенкой, как в собранной главе. Когда глава отклонена, раздел идёт
+ * рассказами, и жеті ата одним предложением читался перечнем имён. Предложение-цепочка (в нём названы три и больше
+ * человек и это рассказ о предках: пункт «Жеті ата» или слова «его отец …», «прадед») становится блоком строк
+ * «имя + сказанное о человеке»; фразы до и после остаются абзацами. Слова рассказчика те же — уходят только «потом /
+ * дальше / и» (ladderStep). Страница истории и PDF показывают каждую строку отдельной строкой.
+ */
+export function ladderInText(text: string, hasPerson: (text: string) => number, ancestors = false): { text: string; ladders: number } {
+  const out: string[] = [];
+  let ladders = 0;
+  for (const block of text.split(/\n{2,}/)) {
+    if (isLadderBlock(block)) {
+      out.push(block.trim());
+      continue;
+    }
+    for (const p of splitParagraphs(block)) {
+      let cur: string[] = [];
+      for (const s of splitSentences(p)) {
+        const steps = hasPerson(s) >= 3 && (ancestors || ANCESTOR_CHAIN.test(s)) ? chainLadder(s, hasPerson) : null;
+        if (!steps) {
+          cur.push(s);
+          continue;
+        }
+        if (steps.head) cur.push(steps.head);
+        if (cur.length) out.push(cur.join(" "));
+        out.push(steps.lines.join("\n"));
+        ladders += 1;
+        cur = [];
+      }
+      if (cur.length) out.push(cur.join(" "));
+    }
+  }
+  return ladders ? { text: out.join("\n\n"), ladders } : { text, ladders: 0 };
+}

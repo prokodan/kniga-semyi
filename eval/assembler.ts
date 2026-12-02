@@ -19,6 +19,7 @@ import { BLOCKS } from "@/content/questions/blocks";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { entitiesForEdit, entitiesFromChapter, mergeEntities } from "@/lib/pipeline/entities";
+import { spineItemsForQuestion } from "@/content/questions/spine";
 import { dropRepeats, joinParts } from "@/lib/pipeline/sources";
 import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type FamilyEntity, type LifeBlock, type StoryFact } from "@/lib/types";
@@ -166,7 +167,7 @@ export async function storiesFromScript(
         // #447: как lib/pipeline/steps/edit.ts с флагом book_assembler (#426 / #463)
         const fu = s.followups.map((f) => ({ question: f.q }));
         const people = entities.filter((e) => e.kind === "person").map((e) => e.name_ru);
-        const done = finishEditV2(await ai.run("edit", editInputV2(base, deduped.parts, fu)), { source: transcript, questions: fu.map((f) => f.question), people });
+        const done = finishEditV2(await ai.run("edit", editInputV2(base, deduped.parts, fu)), { source: transcript, questions: fu.map((f) => f.question), people, ancestors: spineItemsForQuestion(q.id).some((i) => /жеті ата|жети ата|колен/i.test(i.title)) });
         out = { title: done.title, text_ru: done.text_ru, quote: done.quote ?? "", facts: done.facts };
       } else out = await ai.run("edit", { transcript, ...base });
       Object.assign(story, { title: out.title, text_ru: out.text_ru, quote: out.quote, facts: out.facts });
@@ -252,6 +253,11 @@ export interface AsmRun {
 }
 
 export interface AsmOptions {
+  /**
+   * #527: собранный и оценённый текст главы прогона «с флагом» (прошла она проверки кода или нет) — для замера шума
+   * оценщика (eval/judge-noise.ts). В отчёт и JSON не попадает.
+   */
+  onJudged?: (x: { persona: string; block: LifeBlock; title: string; src: import("@/lib/book/assemble/source").ChapterSource; text: string; first: number }) => void;
   persona: Persona;
   ai: Pick<AiRouter, "run">;
   mode?: string;

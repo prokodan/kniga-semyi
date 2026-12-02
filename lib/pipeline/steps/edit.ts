@@ -3,6 +3,7 @@
 // #426 (флаг book_assembler): основной ответ + пары «уточнение → ответ» (lib/pipeline/edit-v2.ts, prompts/edit.v2.md).
 // #98: сначала собираем источник главы — приклеиваем записи-уточнения, которые интервью не успело добавить,
 // и убираем предложения, уже рассказанные в более ранней главе (одна история — одна глава).
+import { spineItemsForQuestion } from "@/content/questions/spine";
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { dropUnclear, dropUnclearShort } from "../asr";
 import { editInputV2, finishEditV2 } from "../edit-v2";
@@ -49,7 +50,9 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
     const input = editInputV2(asked ? { ...base, questionText: asked } : base, deduped.parts, followups);
     const raw = await ai.run("edit", input, { storyId: story.id, familyId: story.family_id, deadline });
     const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
-    const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people });
+    // #547: рассказ о предках (пункт костяка «Жеті ата») — цепочку раскладываем лесенкой и в тексте истории
+    const ancestors = Boolean(story.question_id && spineItemsForQuestion(story.question_id).some((i) => /жеті ата|жети ата|колен/i.test(i.title)));
+    const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors });
     return { ...keep, text_ru: done.text_ru, title: done.title, quote: done.quote, facts: done.facts };
   }
   const out = await ai.run("edit", { transcript, ...base }, { storyId: story.id, familyId: story.family_id, deadline });
