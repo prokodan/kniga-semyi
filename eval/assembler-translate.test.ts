@@ -60,10 +60,10 @@ describe("eval: перевод главы и обратный перевод", (
     const r = await translateAssembled({ chapters: [{ block: "roots", composed: composed(ROOTS) }], langs: ["ko"], dictionary: [{ ru: "Гешка", ko: "게슈카" }], behest: [], translateAi: tr.ai, backAi: bk.ai, calls: () => 0 });
     // имени нет вовсе — повтор перевода с замечанием (тот же ответ), осталось расхождение; потом major обратного
     // перевода — ещё одна попытка с его замечанием (и её повтор по имени): 4 вызова перевода, 2 обратного
-    expect(tr.calls).toHaveLength(4);
+    expect(tr.calls).toHaveLength(6); // #567: два раунда повтора, как в продукте
     expect(String(tr.calls[1]!.input.retry_note)).toMatch(/«Гешка» по словарю семьи пишется 게슈카/);
     expect(String(tr.calls[2]!.input.retry_note)).toMatch(/обратным переводом нашла расхождения.*имя брата пропало/);
-    expect(bk.calls).toHaveLength(2);
+    expect(bk.calls.filter((c) => !c.input.confirm)).toHaveLength(3); // #567: + второй взгляд на major (confirm)
     expect(r.chapters[0]!.retried).toEqual({ firstMajor: 1, firstMeaning: 3, kept: "second" });
     expect(r.chapters[0]!.text).toContain("남동생은");
     expect(r.chapters[0]).toMatchObject({ meaning: 3, review: true, nameErrors: ["Гешка → 게슈카"] });

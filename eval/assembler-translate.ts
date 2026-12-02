@@ -5,22 +5,28 @@
 // один повтор), backTranslateChapter (lib/book/assemble/back.ts — обратный перевод другой моделью), translateBehest
 // (lib/book/level/behest-run.ts). Переводит роутер историй (Flash-Lite), обратный перевод — роутер оценщика (другая
 // модель: gpt-5.4-mini или Flash прода), как в продукте «проверяет не та модель, что переводила».
+// #567 (решение Данила 02.12): как в продукте — второй взгляд на major (confirm), до 2 раундов повтора только абзацев с
+// замечаниями, каждый раунд следующей моделью маршрута translate; глава «показана главой» (held = false), только если
+// прошла правила и обратный перевод после повторов не нашёл major и смысл > порога (TRANSLATION_POLICY).
 //
 // Словарь семьи, как в продукте: написания из перевода историй (симулятор с корейским — SimResult.names); у личностей
 // по таблицам историй на корейский не переводим — словарь пополняется написаниями из перевода первых глав (guardSpelling
 // не даёт запомнить искажённое, «Гешка» → 겐시). Казахских написаний в eval нет — у KZ-глав проверяется только смысл.
 import { AiUnavailableError } from "@/lib/ai/types";
 import type { AiRouter, RunResult } from "@/lib/ai/router";
+import { existsSync, readFileSync } from "node:fs";
 import { backNote, backTranslateChapter, backWeight, type ChapterBack } from "@/lib/book/assemble/back";
 import { readerText } from "@/lib/book/assemble/chapter";
 import type { Composed } from "@/lib/book/assemble/checks";
 import { chapterTitle } from "@/lib/book/assemble/source";
-import { translateChapter } from "@/lib/book/assemble/translate";
+import { translateChapter, type ChapterTranslation } from "@/lib/book/assemble/translate";
+import { TRANSLATION_POLICY } from "@/lib/book/assemble/translate-policy";
 import { translateBehest } from "@/lib/book/level/behest-run";
 import { guardSpelling } from "@/lib/pipeline/name-dict";
 import { validKo, type NamePair } from "@/lib/pipeline/names";
 import type { BookLang, LifeBlock } from "@/lib/types";
 import { SimBudgetError } from "./sim/budget";
+import { deriveEvalSteps } from "./store";
 
 type Run = Pick<AiRouter, "run">;
 type Lang = Exclude<BookLang, "ru">;
@@ -44,6 +50,17 @@ export interface ChapterLangResult {
   review: boolean;
   /** #494: был повтор перевода по замечанию обратного перевода; first — флажки major первой попытки */
   retried?: { firstMajor: number; firstMeaning: number | null; kept: "first" | "second" };
+  /** #567: сколько раундов повтора по обратному переводу было (до TRANSLATION_POLICY.paragraphAttempts) */
+  rounds?: number;
+  /**
+   * #567: перевод главой НЕ показывается (как translationHeld в продукте): после повторов остался major обратного
+   * перевода (подтверждённый вторым взглядом) или смысл ≤ порога. Не прошёл правила (ok = false) — тоже не показывается.
+   */
+  held?: boolean;
+  /** #567: major обратного перевода, с которым второй взгляд не согласился, — «спорно» */
+  disputed?: string[];
+  /** #567: второй повтор не состоялся — кончился лимит вызовов eval (в продукте лимита нет) */
+  budgetCut?: boolean;
   /** Текст перевода, если флажки major остались, — для разбора в отчёте (до 1200 знаков) */
   text?: string;
   error?: string;
@@ -95,6 +112,21 @@ export interface TranslateEvalInput {
   calls: () => number;
 }
 
+/**
+ * #567: модели маршрута translate по порядку (Flash-Lite → Flash → gpt-5.4-mini) — для повтора следующей моделью, как в
+ * продукте. Маршруты прода eval читает из EVAL_ROUTES_FILE; нет файла (mock, тесты) — без смены модели.
+ */
+function translateLadder(): string[] {
+  const file = process.env.EVAL_ROUTES_FILE?.trim();
+  if (!file || !existsSync(file)) return [];
+  try {
+    const routes = deriveEvalSteps(JSON.parse(readFileSync(file, "utf8")) as Parameters<typeof deriveEvalSteps>[0]);
+    return (routes.translate ?? []).map((r) => r.model).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function translateAssembled(o: TranslateEvalInput): Promise<TranslateRun> {
   const dict: NamePair[] = [...o.dictionary];
   const chapters: ChapterLangResult[] = [];
@@ -102,11 +134,16 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
   const back = withMeta(o.backAi);
   const meta = withMeta(o.translateAi);
   for (const lang of o.langs) {
+    // #567: как в продукте (job.ts): сначала все главы — перевод и обратный перевод со вторым взглядом на major, потом
+    // повторы (до TRANSLATION_POLICY.paragraphAttempts раундов: только абзацы с замечаниями, каждый раунд — следующей
+    // моделью маршрута translate). Так лимит вызовов eval съедает только повторы, а не первые переводы глав.
+    type Live = { res: ChapterLangResult; block: LifeBlock; composed: Composed; required: NamePair[]; textRu: string; t: ChapterTranslation; b: ChapterBack | null; first: ChapterBack | null };
+    const live: Live[] = [];
     for (const { block, composed } of o.chapters) {
       const required = lang === "ko" ? dict : [];
       const base: ChapterLangResult = { block, lang, ok: false, attempts: 0, ruleMajor: [], meaning: null, backMajor: [], backMinor: 0, nameErrors: [], review: false };
       try {
-        const t = await translateChapter(o.translateAi, { lang, block, chapter: composed, names: required, required });
+        const t = await translateChapter(o.translateAi, { lang, block, chapter: composed, names: required, required: [...required] });
         if (lang === "ko") learn(dict, t.names);
         const res: ChapterLangResult = {
           ...base,
@@ -114,48 +151,71 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
           attempts: t.attempts,
           ruleMajor: t.flags.filter((f) => f.severity === "major").map((f) => `${f.rule}: ${f.detail}`.slice(0, 200)),
           nameErrors: t.nameErrors.map((e) => `${e.ru} → ${e.ko}`),
+          held: !t.ok,
         };
-        // как в продукте: обратный перевод — только у перевода, прошедшего правила (иначе читатель видит переводы историй);
-        // major — ОДИН повтор перевода с замечанием обратного перевода, потом обратный перевод ещё раз, лучшая попытка
-        if (t.ok) {
-          try {
-            const textRu = readerText(composed);
-            let b: ChapterBack = await backTranslateChapter(back, { id: block, lang, textRu, text: t.text, quote: t.epigraph });
-            let text = t.text;
-            const note = backNote(b);
-            if (note) {
-              const first = b;
-              const t2 = await translateChapter(o.translateAi, { lang, block, chapter: composed, names: required, required, hint: note });
-              let kept: "first" | "second" = "first";
-              if (t2.ok) {
-                const b2 = await backTranslateChapter(back, { id: block, lang, textRu, text: t2.text, quote: t2.epigraph });
-                if (backWeight(b2) <= backWeight(first)) {
-                  b = b2;
-                  text = t2.text;
-                  kept = "second";
-                  Object.assign(res, { attempts: res.attempts + t2.attempts, nameErrors: t2.nameErrors.map((e) => `${e.ru} → ${e.ko}`) });
-                }
-              }
-              res.retried = { firstMajor: first.major.length, firstMeaning: first.meaning, kept };
-            }
-            Object.assign(res, {
-              meaning: b.meaning,
-              backMajor: b.major.map((f) => `${f.issue}${f.fragment ? ` («${f.fragment}»)` : ""}`.slice(0, 240)),
-              backMinor: b.minor,
-              review: b.review || res.nameErrors.length > 0,
-              ...(b.major.length ? { text: text.slice(0, 1200) } : {}),
-            });
-          } catch (e) {
-            if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-            res.error = `обратный перевод: ${e.message.slice(0, 120)}`;
-          }
-        }
         chapters.push(res);
+        // как в продукте: обратный перевод — только у перевода, прошедшего правила (иначе читатель видит переводы историй)
+        if (!t.ok) continue;
+        const textRu = readerText(composed);
+        try {
+          const b = await backTranslateChapter(back, { id: block, lang, textRu, text: t.text, quote: t.epigraph, confirm: TRANSLATION_POLICY.confirmMajor });
+          live.push({ res, block, composed, required: [...required], textRu, t, b, first: b });
+        } catch (e) {
+          if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
+          res.error = `обратный перевод: ${e.message.slice(0, 120)}`;
+        }
       } catch (e) {
         if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-        chapters.push({ ...base, error: `перевод «${chapterTitle(block)}»: ${e.message.slice(0, 120)}` });
+        chapters.push({ ...base, held: true, error: `перевод «${chapterTitle(block)}»: ${e.message.slice(0, 120)}` });
       }
     }
+    const ladder = translateLadder();
+    for (let round = 1; round <= TRANSLATION_POLICY.paragraphAttempts; round++) {
+      for (const c of live) {
+        if (!c.b || !c.b.review || c.res.budgetCut) continue;
+        const note = backNote(c.b);
+        if (!note) continue;
+        try {
+          const avoid = TRANSLATION_POLICY.escalateModel ? ladder.slice(0, round) : [];
+          const t2 = await translateChapter(
+            o.translateAi,
+            { lang, block: c.block, chapter: c.composed, names: c.required, required: c.required, hint: note, previous: { title: c.t.title, text: c.t.text, captions: c.t.captions, epigraph: c.t.epigraph } },
+            avoid.length ? { avoidModels: avoid } : undefined,
+          );
+          c.res.attempts += t2.attempts;
+          c.res.retried = { firstMajor: c.first!.major.length, firstMeaning: c.first!.meaning, kept: c.res.retried?.kept ?? "first" };
+          c.res.rounds = round;
+          if (!t2.ok) continue;
+          const b2 = await backTranslateChapter(back, { id: c.block, lang, textRu: c.textRu, text: t2.text, quote: t2.epigraph, confirm: TRANSLATION_POLICY.confirmMajor });
+          if (backWeight(b2) <= backWeight(c.b)) {
+            c.t = t2;
+            c.b = b2;
+            c.res.retried.kept = "second";
+            c.res.nameErrors = t2.nameErrors.map((e) => `${e.ru} → ${e.ko}`);
+          }
+        } catch (e) {
+          if (e instanceof SimBudgetError) c.res.budgetCut = true;
+          else if (!(e instanceof AiUnavailableError)) throw e;
+        }
+      }
+    }
+    for (const c of live) {
+      const b = c.b!;
+      Object.assign(c.res, {
+        meaning: b.meaning,
+        backMajor: b.major.map((f) => `${f.issue}${f.fragment ? ` («${f.fragment}»)` : ""}`.slice(0, 240)),
+        backMinor: b.minor,
+        disputed: b.disputed.map((f) => `${f.issue}${f.fragment ? ` («${f.fragment}»)` : ""}`.slice(0, 240)),
+        review: b.review || c.res.nameErrors.length > 0,
+        held: b.review,
+        ...(b.major.length || b.review ? { text: c.t.text.slice(0, 1200) } : {}),
+      });
+    }
+    // #567: доля глав, показанных главой, — строкой в лог (отчёт не меняем: его перестраивает чат Q)
+    for (const r of chapters.filter((x) => x.lang === lang))
+      console.log(
+        `[перевод главы] ${lang} «${chapterTitle(r.block)}»: ${r.held === false ? "ГЛАВОЙ" : "рассказами"} · правила ${r.ok ? "ок" : "нет"} · смысл ${r.meaning ?? "—"} · major ${r.backMajor.length} · спорно ${r.disputed?.length ?? 0} · повторов ${r.rounds ?? 0}${r.budgetCut ? " · лимит eval" : ""}${r.error ? ` · ${r.error}` : ""}`,
+      );
     if (!o.behest.length) continue;
     try {
       const required = lang === "ko" ? dict : [];
