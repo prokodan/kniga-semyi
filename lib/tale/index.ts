@@ -52,6 +52,7 @@ import { buyTale2, getTaleAccess, grantTaleAccess, isStageFamily, refundTaleRewr
 import { fixMixedScript, latinPrompt } from "./clean";
 import { pdfFriendly } from "./image";
 import { cleanChildName, isTaleStory, pickTale2Stories, pickTaleStories, taleInputStories } from "./pick";
+import { betterPlan, needsPlanRetry, planAttempt, planForText, planStories, storedPlan, taleV2Input, type PlanAttempt, type StoredPlan } from "./plan";
 import {
   TALE2_MAX_PAGES,
   TALE2_MIN_SECTIONS,
@@ -75,6 +76,15 @@ export * from "./types";
 
 /** Сказка «пишется» дольше — функция (лимит Vercel 60 с) точно упала, разрешаем начать заново. */
 const WRITING_STALE_MS = 75 * 1000;
+/**
+ * #614: «Сказка 2.0» — задание из шагов, каждый в своей функции (лимит 60 с): план → (повтор плана) → текст. Шаг зовёт
+ * роутер с таким сроком: маршруты tale_plan / tale_v2 дают 35 с на попытку — если Flash не успел, Flash-Lite ещё ответит.
+ */
+const TALE2_STEP_DEADLINE_MS = 50 * 1000;
+/** Шаг «выполняется» дольше — функцию убили: шаг можно начать снова */
+const TALE2_STEP_STALE_MS = 70 * 1000;
+/** Один и тот же шаг начинали столько раз и не закончили — сказка «не получилась» (попытка возвращается) */
+const TALE2_STEP_TRIES = 3;
 const IMAGE_URL_TTL = 60 * 60;
 
 export interface TalePage {
@@ -102,6 +112,48 @@ export interface TaleData {
   cover?: { illustrationPrompt: string } | null;
   /** «Сказка 2.0»: герои (кого напоминают и как выглядят) */
   heroes?: TaleHero[];
+  /** #614: план, по которому написана сказка, и результат проверки кода — видит только команда (/admin/tales) */
+  plan?: StoredPlan;
+  /** #614: задание «Сказки 2.0» по шагам — только пока сказка пишется (status = writing) */
+  job?: Tale2Job;
+}
+
+/** #614: явные поля входа сказки (#470) — считаются один раз, на первом шаге задания */
+interface TaleExplicit {
+  storytellerName: string;
+  grandchildren: string[];
+  gender: NarratorGender;
+  finale: boolean;
+  appearance: string;
+}
+
+/**
+ * #614: задание «Сказки 2.0». Каждый шаг — отдельный запрос action write (страница шлёт его, пока view.resume): шаг
+ * сохраняет результат в строке сказки, следующий запрос продолжает с него. Функцию убили посреди шага — через
+ * TALE2_STEP_STALE_MS шаг начинается снова (ответ модели, если она успела, уже в ai_cache).
+ */
+export interface Tale2Job {
+  /** Какой шаг делать: план, повтор плана с замечанием проверки кода, текст по плану */
+  next: "plan" | "plan_retry" | "text";
+  /** Шаг выполняется с этого времени (ISO); null — ждёт запуска */
+  runningSince: string | null;
+  /** Сколько раз этот шаг начинали */
+  tries: number;
+  /** «Написать заново»: план и текст — мимо кэша */
+  noCache: boolean;
+  /** Списана перегенерация — не вышло, возвращаем */
+  charged: boolean;
+  /** У строки были картинки прошлой сказки — убрать, когда новая написана */
+  clean: boolean;
+  /** Попытки плана с результатом проверки кода */
+  attempts: PlanAttempt[];
+  /** Истории входа плана (код, id, заголовок, раздел) — /admin/tales показывает опоры, пока сказка ещё пишется */
+  stories?: StoredPlan["stories"];
+  /** Прошлая готовая сказка: новая не вышла — возвращаем её как была */
+  restore: TaleData | null;
+  explicit: TaleExplicit;
+  fullNames: string[];
+  people: Parameters<typeof castCard>[1];
 }
 
 export interface TaleBaseData {
@@ -471,7 +523,14 @@ function dataOf(extra: Extra | null): TaleData | null {
     ...(d.moral ? { moral: d.moral } : {}),
     ...(d.cover?.illustrationPrompt ? { cover: d.cover } : {}),
     ...(Array.isArray(d.heroes) && d.heroes.length ? { heroes: d.heroes } : {}),
+    ...(d.plan?.plan ? { plan: d.plan } : {}),
+    ...(d.job?.next ? { job: d.job } : {}),
   };
+}
+
+/** #614: что с шагом задания: running — выполняется (ждём), due — пора запускать (или шаг завис — запускаем снова). */
+function jobState(job: Tale2Job): "running" | "due" {
+  return job.runningSince && Date.now() - Date.parse(job.runningSince) <= TALE2_STEP_STALE_MS ? "running" : "due";
 }
 
 /** #466: что показать семье в блоке «Для кого сказка» и в выборе языка; база продукта выключена — null. */
@@ -526,7 +585,9 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
       ...(base ? { base } : {}),
     };
   }
-  const stale = extra.status === "writing" && isStale(extra);
+  // #614: «Сказка 2.0» с заданием по шагам не «зависает» по времени: ждёт следующего шага (resume) или выполняет его
+  const job = extra.status === "writing" ? (data.job ?? null) : null;
+  const stale = extra.status === "writing" && !job && isStale(extra);
   const status = stale ? "failed" : extra.status === "ready" || extra.status === "writing" || extra.status === "failed" ? extra.status : "failed";
   const withCover = Boolean(data.cover);
   const images = status === "ready" ? await imageUrls(extra, data.pages.length, withCover) : [];
@@ -539,6 +600,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   return {
     ...common,
     ...(data.portrait ? { portrait: true } : {}),
+    ...(job ? { stage: job.next === "text" ? ("text" as const) : ("plot" as const), resume: jobState(job) === "due" } : {}),
     ...(status === "ready" && data.moral ? { moral: data.moral } : {}),
     ...(status === "ready" && withCover ? { cover: { text: "", image: coverImage?.url ?? null, imageError: null, fallback: coverImage?.fallback ?? false } } : {}),
     status,
@@ -589,6 +651,13 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   const [current, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
   const baseOn = taleBaseOn(flagCtx(src), kind);
   if (kind === "tale2" && !baseOn) throw new TaleError("off", "«Сказка 2.0» пока недоступна");
+  // #614: «Сказка 2.0» пишется по шагам — этот запрос продолжает начатое задание (план готов → текст)
+  const job = kind === "tale2" && current?.status === "writing" ? (dataOf(current)?.job ?? null) : null;
+  if (job && current) {
+    if (jobState(job) === "running") throw new TaleError("busy", "Сказка уже пишется — подождите минутку");
+    await tale2Step(familyId, current, src);
+    return getTaleView(familyId, kind);
+  }
   if (current?.status === "writing" && !isStale(current)) throw new TaleError("busy", "Сказка уже пишется — подождите минутку");
   if (current?.status === "ready" && !opts.again) return getTaleView(familyId, kind);
 
@@ -627,7 +696,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   let taleBase: TaleBaseData | undefined;
   let fullNames: string[] = [];
   /** #470: явные поля входа — внуки, пол, финал, внешность */
-  let explicit: { storytellerName: string; grandchildren: string[]; gender: NarratorGender; finale: boolean; appearance: string } | null = null;
+  let explicit: TaleExplicit | null = null;
   let people: Parameters<typeof castCard>[1] | null = null;
   if (baseOn) {
     const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
@@ -671,53 +740,48 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
 
   // Прошлую готовую сказку не стираем, пока новая не написана: не вышло — возвращаем её как была.
   const restore = current?.status === "ready" && prev && prev.pages.length > 0 ? { ...prev, error: null } : null;
+
+  if (kind === "tale2" && explicit && people) {
+    // #614 «Сказка 2.0», вариант Б: задание из шагов — план (tale_plan) → проверка кодом → (один повтор плана) → текст
+    // (tale_v2 строго по плану). Этот запрос делает первый шаг; следующие — следующими запросами action write.
+    const first: Tale2Job = {
+      next: "plan",
+      runningSince: null,
+      tries: 0,
+      noCache: Boolean(opts.again),
+      charged,
+      clean: Boolean(current),
+      attempts: [],
+      restore,
+      explicit,
+      fullNames,
+      people,
+    };
+    const started = await saveTale(familyId, current, { status: "writing", data: { ...base, job: first } }, kind);
+    await tale2Step(familyId, started, src);
+    return getTaleView(familyId, kind);
+  }
+
   let extra = await saveTale(familyId, current, { status: "writing", data: base }, kind);
 
-  /** Функция сервера живёт 60 с: «Сказке 2.0» (10 страниц) — срок, чтобы роутер успел перейти к запасной модели */
-  const startedAt = Date.now();
   try {
-    const run = { noCache: Boolean(opts.again), familyId };
-    let title: string;
-    let pages: TalePage[];
-    let extraData: Partial<TaleData> = {};
-    if (kind === "tale2" && explicit && people) {
-      // «Сказка 2.0»: аллегория ~10 страниц с моралью (prompts/tale_v2.md)
-      const tale = await ai.run("tale_v2", { ...explicit, pages: TALE2_PAGES, stories: taleInputStories(stories, 1500) }, { ...run, deadline: startedAt + 55_000 });
-      const heroes: TaleHero[] = tale.heroes.map((h) => ({ name: h.name.trim(), standsFor: h.standsFor.trim(), look: h.look.trim() })).filter((h) => h.name);
-      title = tale.title.trim() || "Сказка";
-      // #523: промпт картинки — только латиницей (русские имена героев → их внешность из look)
-      pages = tale.pages
-        .filter((p) => p.text.trim())
-        .slice(0, TALE2_MAX_PAGES)
-        .map((p) => ({ text: p.text.trim(), illustrationPrompt: latinPrompt(p.illustrationPrompt.trim() || "a gentle fairy-tale scene", heroes) }));
-      const heroLook = heroes.find((h) => h.look)?.look ?? "the main character of the fairy tale";
-      extraData = {
-        moral: fixMixedScript(namesOnly(tale.moral.trim(), fullNames)) || null,
-        heroes,
-        cover: { illustrationPrompt: latinPrompt(tale.coverPrompt.trim() || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
-      };
-      // карточка героев и людей — в начало каждой картинки (один герой одинаков на всех страницах)
-      if (taleBase) taleBase.appearance = castCard(heroes, people);
-    } else {
-      // «История для самых маленьких» (явные поля, prompts/tale.md + tale.little.md) или сказка 1.0 (вход как был)
-      const input = explicit
-        ? { ...explicit, stories: taleInputStories(stories) }
-        : { storytellerName, ...(childName ? { childName } : {}), stories: taleInputStories(stories) };
-      const tale = await ai.run("tale", input, run);
-      title = tale.title.trim() || "Сказка";
-      pages = tale.pages
-        .filter((p) => p.text.trim())
-        .slice(0, TALE_MAX_PAGES)
-        .map((p) => ({ text: p.text.trim(), illustrationPrompt: p.illustrationPrompt.trim() || p.text.trim() }));
-    }
+    // «История для самых маленьких» (явные поля, prompts/tale.md + tale.little.md) или сказка 1.0 (вход как был)
+    const input = explicit
+      ? { ...explicit, stories: taleInputStories(stories) }
+      : { storytellerName, ...(childName ? { childName } : {}), stories: taleInputStories(stories) };
+    const tale = await ai.run("tale", input, { noCache: Boolean(opts.again), familyId });
+    let title = tale.title.trim() || "Сказка";
+    let pages: TalePage[] = tale.pages
+      .filter((p) => p.text.trim())
+      .slice(0, TALE_MAX_PAGES)
+      .map((p) => ({ text: p.text.trim(), illustrationPrompt: p.illustrationPrompt.trim() || p.text.trim() }));
     if (pages.length === 0) throw new Error("в сказке нет страниц");
     const last = pages.length - 1;
     if (explicit ? explicit.grandchildren.length === 0 : !childName) {
       // Имени внука не дали — модель не должна его придумывать (#44): нейтральное обращение «дружок».
-      // У «Сказки 2.0» герои носят прозвища («Журавлёнок, послушай…») — их знаем и проверяем только последнюю страницу.
-      const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]), ...(extraData.heroes ?? []).map((h) => h.name), kind === "tale2" ? title : "");
-      if (kind !== "tale2") title = neutralizeChildName(title, known);
-      pages = pages.map((p, i) => (kind === "tale2" && i !== last ? p : { ...p, text: neutralizeChildName(p.text, known, { vocative: i === last }) }));
+      const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]));
+      title = neutralizeChildName(title, known);
+      pages = pages.map((p, i) => ({ ...p, text: neutralizeChildName(p.text, known, { vocative: i === last }) }));
     }
     if (taleBase) {
       // #466: только имена (подстраховка, если модель вставила отчество / фамилию) и финал по выбору семьи
@@ -725,25 +789,131 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
       title = fixMixedScript(namesOnly(title, fullNames));
       pages = pages.map((p, i) => {
         const text = fixMixedScript(namesOnly(p.text, fullNames));
-        return { text: !taleBase.finale && i === last ? dropFinale(text) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, extraData.heroes ?? []) };
+        return { text: !taleBase.finale && i === last ? dropFinale(text) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, []) };
       });
     }
     if (current) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
-    extra = await saveTale(familyId, extra, { status: "ready", data: { ...base, ...extraData, title, pages } }, kind);
+    extra = await saveTale(familyId, extra, { status: "ready", data: { ...base, title, pages } }, kind);
   } catch (e) {
-    const unavailable = e instanceof AiUnavailableError;
-    const message = unavailable
-      ? "Сказочник сейчас занят: все модели заняты или не ответили вовремя. Нажмите «Попробовать ещё раз» через минуту."
-      : "Сказка не получилась — нажмите «Попробовать ещё раз».";
-    // Полная причина (модели и ответы) — в логах Vercel и в /admin/ai (ai_usage).
-    console.error("[tale] текст:", e instanceof Error ? e.message : e);
+    const failed = taleFailure(e);
     // «Написать заново» не получилось — попытка не сгорает, прежняя сказка на месте
     if (charged) await refundTaleRewrite(familyId, kind);
     if (restore) await saveTale(familyId, extra, { status: "ready", data: restore }, kind);
-    else await saveTale(familyId, extra, { status: "failed", data: { ...base, error: message } }, kind);
-    throw new TaleError(unavailable ? "unavailable" : "not_ready", message);
+    else await saveTale(familyId, extra, { status: "failed", data: { ...base, error: failed.message } }, kind);
+    throw failed;
   }
   return getTaleView(familyId, kind);
+}
+
+/** Что сказать семье, когда текст сказки не получился. Полная причина (модели и ответы) — в логах Vercel и в /admin/ai (ai_usage). */
+function taleFailure(e: unknown): TaleError {
+  const unavailable = e instanceof AiUnavailableError;
+  console.error("[tale] текст:", e instanceof Error ? e.message : e);
+  return new TaleError(
+    unavailable ? "unavailable" : "not_ready",
+    unavailable
+      ? "Сказочник сейчас занят: все модели заняты или не ответили вовремя. Нажмите «Попробовать ещё раз» через минуту."
+      : "Сказка не получилась — нажмите «Попробовать ещё раз».",
+  );
+}
+
+/**
+ * #614: один шаг задания «Сказки 2.0» (в своей функции, лимит 60 с; модель — ≤ 35 с на попытку):
+ *   plan        — план (шаг ИИ tale_plan) и проверка кодом (lib/tale/plan.ts → checkPlan);
+ *   plan_retry  — проверка нашла нарушения: один повтор плана с замечаниями;
+ *   text        — текст строго по лучшему из планов (tale_v2, план во входе); план не прошёл проверку и после повтора —
+ *                 сказка всё равно пишется (покупку не блокируем), в /admin/tales — пометка.
+ * Результат шага — в строке сказки (data.job); не вышло — попытка «Написать заново» возвращается, прежняя сказка на месте.
+ */
+async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise<void> {
+  const kind: TaleKind = "tale2";
+  const saved = dataOf(row);
+  const job = saved?.job;
+  if (!saved || !job) return;
+  const { job: _job, ...base } = saved;
+  void _job;
+  const startedAt = Date.now();
+  const running: Tale2Job = { ...job, runningSince: new Date(startedAt).toISOString(), tries: job.tries + 1 };
+  let extra = row;
+  try {
+    if (job.tries >= TALE2_STEP_TRIES) throw new Error(`шаг «${job.next}» не завершился за ${job.tries} попытки`);
+    extra = await saveTale(familyId, row, { status: "writing", data: { ...base, job: running } }, kind);
+    // истории задания — те же, что выбраны на первом шаге (по id, в том же порядке жизни)
+    const byId = new Map(src.stories.map((s) => [s.id, s]));
+    const stories = base.storyIds.flatMap((id) => (byId.get(id) && isTaleStory(byId.get(id)!) ? [byId.get(id)!] : []));
+    if (stories.length < TALE_MIN_STORIES) throw new Error("истории сказки больше не готовы");
+    const forPlan = planStories(stories);
+    const run = { noCache: job.noCache, familyId, deadline: startedAt + TALE2_STEP_DEADLINE_MS };
+
+    if (job.next !== "text") {
+      const prev = job.next === "plan_retry" ? job.attempts[0] : undefined;
+      const attempt = await planAttempt(ai, forPlan, { gender: job.explicit.gender, pages: TALE2_PAGES, ...(prev ? { prev } : {}) }, run);
+      const attempts = [...job.attempts, attempt];
+      const retry = needsPlanRetry(attempts);
+      if (!retry && !betterPlan(attempts)) throw new Error("план сказки не получился: нет цели или шагов");
+      if (!attempt.check.ok) console.warn(`[tale] ${familyId}: план, попытка ${attempts.length} — ${attempt.check.violations.map((v) => v.code).join(", ")}`);
+      await saveTale(familyId, extra, { status: "writing", data: { ...base, job: { ...job, attempts, stories: forPlan.map((p) => ({ id: p.id, storyId: p.storyId, title: p.title, block: p.block })), next: retry ? "plan_retry" : "text", runningSince: null, tries: 0 } } }, kind);
+      return;
+    }
+
+    const plan = storedPlan(job.attempts, forPlan);
+    if (!plan) throw new Error("плана сказки нет");
+    const texts = new Map(forPlan.map((p, i) => [p.id, stories[i]!.text_ru ?? ""]));
+    const forText = planForText(plan.plan, forPlan, texts);
+    const tale = await ai.run("tale_v2", taleV2Input(job.explicit, forText), run);
+    // герои — из плана: одни и те же на всех страницах, внешность не меняется (#614)
+    const heroes: TaleHero[] = forText.plan.heroes.filter((h) => h.name);
+    const title = fixMixedScript(namesOnly(tale.title.trim() || "Сказка", job.fullNames));
+    // #523: промпт картинки — только латиницей (русские имена героев → их внешность из look)
+    let pages: TalePage[] = tale.pages
+      .filter((p) => p.text.trim())
+      .slice(0, TALE2_MAX_PAGES)
+      .map((p) => ({ text: p.text.trim(), illustrationPrompt: latinPrompt(p.illustrationPrompt.trim() || "a gentle fairy-tale scene", heroes) }));
+    if (pages.length === 0) throw new Error("в сказке нет страниц");
+    const last = pages.length - 1;
+    if (job.explicit.grandchildren.length === 0) {
+      // Имени внука не дали — модель не должна его придумывать (#44). Герои носят прозвища («Журавлёнок, послушай…») —
+      // их знаем и проверяем только последнюю страницу.
+      const storytellerName = base.storytellerName ?? job.explicit.storytellerName;
+      const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]), ...heroes.map((h) => h.name), title);
+      pages = pages.map((p, i) => (i !== last ? p : { ...p, text: neutralizeChildName(p.text, known, { vocative: true }) }));
+    }
+    // #466: только имена и финал по выбору семьи; #523: латинская буква-двойник в русском слове → кириллица
+    pages = pages.map((p, i) => {
+      const text = fixMixedScript(namesOnly(p.text, job.fullNames));
+      return { ...p, text: !job.explicit.finale && i === last ? dropFinale(text) : text };
+    });
+    const heroLook = heroes.find((h) => h.look)?.look ?? "the main character of the fairy tale";
+    const data: TaleData = {
+      ...base,
+      title,
+      pages,
+      moral: fixMixedScript(namesOnly((tale.moral.trim() || plan.plan.moral).trim(), job.fullNames)) || null,
+      heroes,
+      cover: { illustrationPrompt: latinPrompt(tale.coverPrompt.trim() || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
+      // карточка героев — в начало каждой картинки (один герой одинаков на всех страницах)
+      ...(base.base ? { base: { ...base.base, appearance: castCard(heroes, job.people) } } : {}),
+      plan,
+    };
+    if (job.clean) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
+    await saveTale(familyId, extra, { status: "ready", data }, kind);
+  } catch (e) {
+    const failed = taleFailure(e);
+    if (job.charged) await refundTaleRewrite(familyId, kind);
+    if (job.restore) await saveTale(familyId, extra, { status: "ready", data: job.restore }, kind);
+    else await saveTale(familyId, extra, { status: "failed", data: { ...base, error: failed.message } }, kind);
+    throw failed;
+  }
+}
+
+/**
+ * #614: все шаги задания подряд, пока сказка не готова (тесты, сид демо, createTale): то же, что делает страница, когда
+ * шлёт action write, пока view.resume. В продукте шаги идут отдельными запросами — каждый в своей функции.
+ */
+export async function writeTaleSteps(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
+  let view = await writeTale(familyId, opts);
+  for (let i = 0; i < 4 && view.status === "writing" && view.resume; i++) view = await writeTale(familyId, { kind: opts.kind });
+  return view;
 }
 
 export interface IllustrateResult {
@@ -924,10 +1094,48 @@ export async function taleForPdf(familyId: string, lang: BookLang, kind: TaleKin
   };
 }
 
+// ---------------- #614 план сказки для команды (/admin/tales) ----------------
+
+export interface AdminTalePlan {
+  familyId: string;
+  status: string;
+  title: string | null;
+  updatedAt: string;
+  /** План, по которому написана сказка (или лучший из готовых попыток, пока она пишется); null — плана ещё нет */
+  plan: StoredPlan | null;
+  /** Сказка пишется: какой шаг задания следующий */
+  next: Tale2Job["next"] | null;
+}
+
+/**
+ * Планы последних «Сказок 2.0» — только для команды (/admin/tales): цель, препятствия, шаги с историями-опорами и
+ * результат проверки кода. Семье план не показываем: в TaleView его нет.
+ */
+export async function adminTalePlans(limit = 30): Promise<AdminTalePlan[]> {
+  const db = getDbOrNull();
+  let rows: Extra[];
+  if (!db) rows = [...memory().values()].map((m) => m.extra).filter((e) => e.type === EXTRA_TYPE.tale2);
+  else {
+    const { data, error } = await db.from("extras").select("*").eq("type", EXTRA_TYPE.tale2).order("updated_at", { ascending: false }).limit(limit);
+    if (error) throw new Error(`сказки: ${error.message}`);
+    rows = (data ?? []) as Extra[];
+  }
+  return rows
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, limit)
+    .map((e) => {
+      const d = dataOf(e)!;
+      const job = e.status === "writing" ? (d.job ?? null) : null;
+      // пока сказка пишется — показываем то, что уже есть: лучший из готовых планов задания
+      const pending = job?.attempts.length ? storedPlan(job.attempts, (job.stories ?? []).map((x) => ({ ...x, year: null, text_ru: "" }))) : null;
+      return { familyId: e.family_id, status: e.status, title: d.title, updatedAt: e.updated_at, plan: job ? pending : (d.plan ?? null), next: job?.next ?? null };
+    });
+}
+
 /** Вся сказка за один вызов: текст, затем все картинки параллельно. Неудачные картинки не роняют сказку. */
 export async function createTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const kind = opts.kind ?? "little";
-  const view = await writeTale(familyId, opts);
+  const view = await writeTaleSteps(familyId, opts);
   await Promise.allSettled([...view.pages.map((_, i) => i), ...(view.cover ? [TALE_COVER_PAGE] : [])].map((i) => illustratePage(familyId, i, { kind })));
   return getTaleView(familyId, kind);
 }

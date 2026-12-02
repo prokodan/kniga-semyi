@@ -30,6 +30,10 @@ export const AI_STEPS = [
   // pronounce — ударение в именах и местах словаря семьи для русского голоса (дешёвый шаг, кэш ai_cache).
   "tts",
   "pronounce",
+  // #614 (флаг tales_v2, вариант Б): план «Сказки 2.0» до текста — герои-звери, ОДНА цель, 3 препятствия, 10 шагов-страниц,
+  // у шага — история-опора и черта рассказчика, мораль (prompts/tale_plan.md). План проверяет код (lib/tale/plan.ts),
+  // текст пишет tale_v2 строго по плану. Отдельный шаг — свой маршрут, своя строка расхода и свои ≤ 35 с на попытку.
+  "tale_plan",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -331,6 +335,24 @@ export const inputSchemas = {
     appearance: z.string(),
     pages: z.number().int().min(6).max(12).default(10),
     stories: z.array(z.object({ title: z.string(), text_ru: z.string() })).min(1),
+    /**
+     * #614: план сказки (шаг tale_plan, проверен кодом — lib/tale/plan.ts): текст пишется строго по нему, страница i =
+     * шаг i. `source` шага — номер истории-опоры в `stories` (с 1; с планом `stories` — только истории-опоры),
+     * null — шаг без опоры (последняя страница — сегодняшний день).
+     */
+    plan: z
+      .object({
+        world: z.string(),
+        goal: z.string(),
+        obstacles: z.array(z.string()).max(6),
+        moral: z.string(),
+        heroes: z.array(z.object({ name: z.string(), standsFor: z.string(), look: z.string() })).max(8),
+        steps: z
+          .array(z.object({ what: z.string(), obstacle: z.number().int().nullable(), trait: z.string(), source: z.number().int().nullable() }))
+          .min(1)
+          .max(12),
+      })
+      .optional(),
   }),
   illustrate: z.object({
     prompt: z.string().min(1),
@@ -569,6 +591,17 @@ export const inputSchemas = {
       .array(z.object({ word: z.string().min(1).max(80), kind: z.enum(["person", "place", "word"]), hint: z.string().min(1).max(80) }))
       .min(1)
       .max(40),
+  }),
+  // #614: план «Сказки 2.0». stories — истории семьи в порядке жизни: id — короткий код («s1» — самая ранняя), part —
+  // раздел карты жизни по-русски. retry — повтор плана: прошлый план (JSON строкой) и замечания проверки кода.
+  tale_plan: z.object({
+    gender: z.enum(["f", "m"]).nullable(),
+    pages: z.number().int().min(6).max(12).default(10),
+    stories: z
+      .array(z.object({ id: z.string().min(1).max(40), part: z.string().max(60), title: z.string(), text_ru: z.string() }))
+      .min(1)
+      .max(14),
+    retry: z.object({ plan: z.string().max(12_000), notes: z.array(z.string().max(400)).min(1).max(12) }).optional(),
   }),
 } satisfies Record<AiStep, z.ZodType>;
 
@@ -897,6 +930,37 @@ export const outputSchemas = {
   // #572: «как произносить» — та же форма, что hint, плюс знак ударения (U+0301) после ударной гласной. Сверку делает код.
   pronounce: z.object({
     words: z.array(z.object({ word: z.string(), say: z.string() })).default([]),
+  }),
+  // #614: план «Сказки 2.0». Схема мягкая (модель ошиблась в поле — план всё равно дойдёт до проверки): число шагов и
+  // препятствий, одну цель, опоры, порядок жизни, числа, места и даты проверяет КОД (lib/tale/plan.ts → checkPlan).
+  // story шага — id истории из входа («s3») или null; obstacle — номер препятствия (1–3), которое шаг преодолевает, или null.
+  tale_plan: z.object({
+    world: z.preprocess((v) => v ?? "", z.string()).catch(""),
+    heroes: z
+      .array(
+        z.object({
+          name: z.string(),
+          kind: z.preprocess((v) => v ?? "", z.string()).catch(""),
+          standsFor: z.preprocess((v) => v ?? "", z.string()).catch(""),
+          look: z.preprocess((v) => v ?? "", z.string()).catch(""),
+        }),
+      )
+      .max(8)
+      .catch([]),
+    goal: z.preprocess((v) => v ?? "", z.string()).catch(""),
+    obstacles: z.array(z.string()).max(6).catch([]),
+    steps: z
+      .array(
+        z.object({
+          what: z.string(),
+          obstacle: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.coerce.number().int().nullable()).catch(null),
+          story: z.preprocess((v) => (v === null || v === undefined || v === "" ? null : String(v)), z.string().nullable()).catch(null),
+          trait: z.preprocess((v) => v ?? "", z.string()).catch(""),
+        }),
+      )
+      .min(1)
+      .max(14),
+    moral: z.preprocess((v) => v ?? "", z.string()).catch(""),
   }),
 } satisfies Record<AiStep, z.ZodType>;
 

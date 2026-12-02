@@ -105,6 +105,10 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   ),
   // #572: ударение в именах и местах — дешёвый текстовый шаг, как completeness: Flash-Lite → Flash → платный резерв.
   pronounce: route("pronounce", [FLASH_LITE, FLASH, OPENAI_TEXT], 15_000),
+  // #614: план «Сказки 2.0» — те же модели и те же 35 с на попытку, что у tale_v2 (Flash сочиняет сюжет, Flash-Lite —
+  // запасной, потом платный резерв). План и текст — разные шаги задания, каждый в своей функции (лимит 60 с): шаг зовёт
+  // роутер с deadline 50 с — если Flash не успел за 35 с, Flash-Lite ещё успевает ответить.
+  tale_plan: route("tale_plan", [FLASH, FLASH_LITE, OPENAI_TEXT], 35_000),
 };
 
 export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {
