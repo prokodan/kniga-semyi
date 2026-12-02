@@ -45,7 +45,7 @@ describe("#578 серверная генерация библиотеки", () =
   it("пачка в пределах своего времени, следующая продолжает с места: готовые дубли заново не синтезируются", async () => {
     const before = ttsCalls();
     // часы: новые дубли пачка начинает только «первые 28 с» — после первого же круга время вышло
-    let t = Date.parse("2026-12-02T20:00:00Z");
+    let t = Date.now() /* от настоящего времени: хранилище теста ставит отметки по настоящим часам (#645) */;
     const first = await runLibraryBatch({ only: ONLY, start: true, by: "workflow", now: () => (t += 10_000), sleep: noSleep }, store);
     expect(first.more).toBe(true);
     expect(first.job.status).toBe("running");
@@ -130,7 +130,7 @@ describe("#578 серверная генерация библиотеки", () =
   });
 
   it("дубли идут по одному, не чаще темпа; чистая пачка — темп чуть чаще", async () => {
-    let t = Date.parse("2026-12-02T20:00:00Z");
+    let t = Date.now() /* от настоящего времени: хранилище теста ставит отметки по настоящим часам (#645) */;
     const naps: number[] = [];
     const starts: number[] = [];
     const orig = store.claimClip.bind(store);
@@ -181,7 +181,7 @@ describe("#578 серверная генерация библиотеки", () =
   });
 
   it("голос сменили посреди запуска — запуск останавливается, другим голосом ничего не синтезируется", async () => {
-    let t = Date.parse("2026-12-02T20:00:00Z");
+    let t = Date.now() /* от настоящего времени: хранилище теста ставит отметки по настоящим часам (#645) */;
     const first = await runLibraryBatch({ only: ONLY, start: true, now: () => (t += 10_000), sleep: noSleep }, store);
     expect(first.more).toBe(true);
     await store.setSetting("voice", { model: "gemini-3.8-flash-tts", voice: "Gacrux", style: (await currentSpec(store)).style });
@@ -197,7 +197,7 @@ describe("#578 серверная генерация библиотеки", () =
   });
 
   it("«Остановить» — следующая пачка не начинается; «Запустить» — продолжает", async () => {
-    let t = Date.parse("2026-12-02T20:00:00Z");
+    let t = Date.now() /* от настоящего времени: хранилище теста ставит отметки по настоящим часам (#645) */;
     await runLibraryBatch({ only: ONLY, start: true, now: () => (t += 10_000), sleep: noSleep }, store);
     expect((await stopLibraryJob(store))?.status).toBe("stopped");
     const before = ttsCalls();
