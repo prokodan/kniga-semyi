@@ -10,6 +10,8 @@ export interface DriveOptions {
   secret: string;
   target: "staging" | "prod";
   maxMinutes: number;
+  /** Сколько дублей на фразу делает запуск: 1–3 (сначала первые у всех фраз) */
+  takes?: number;
 }
 
 export interface DriveDeps {
@@ -43,7 +45,8 @@ interface Reply {
 const MAX_ERRORS = 5;
 const usd = (j: JobView) => (j.usd_usage ? `$${j.usd_usage.toFixed(4)}` : `≈ $${j.usd_estimate.toFixed(4)}`);
 
-export const line = (j: JobView) => `готово ${j.ready} из ${j.total} фраз · упало ${j.failed} · осталось ${j.remaining} · ${usd(j)}`;
+export const line = (j: JobView) =>
+  `готово ${j.ready} из ${j.total} фраз${j.takes < 3 ? ` (по ${j.takes} дубл.)` : ""} · упало ${j.failed} · осталось ${j.remaining} · звучит ${j.playable} · ${usd(j)}`;
 
 async function call(o: DriveOptions, d: DriveDeps, method: "GET" | "POST", query: string): Promise<{ status: number; body: Reply }> {
   const res = await d.fetch(`${o.url.replace(/\/+$/, "")}/api/voice/library${query}`, {
@@ -86,7 +89,7 @@ export async function drive(o: DriveOptions, d: DriveDeps): Promise<DriveResult>
     if (d.now() > deadline) return { ok: false, reason: `не уложились в ${o.maxMinutes} мин — запустите ещё раз, продолжит с места`, job, calls };
     let r: { status: number; body: Reply };
     try {
-      r = await call(o, d, "POST", `?by=workflow${start ? "&start=1" : ""}`);
+      r = await call(o, d, "POST", `?by=workflow${start ? `&start=1${o.takes ? `&takes=${o.takes}` : ""}` : ""}`);
     } catch (e) {
       r = { status: 0, body: { message: (e as Error).message } };
     }
@@ -121,7 +124,9 @@ export function summary(o: Pick<DriveOptions, "target">, r: DriveResult): string
   const rows = j
     ? [
         `| Голос | ${j.voice} · ${j.model} |`,
-        `| Фраз готово (все 3 дубля) | **${j.ready} из ${j.total}** |`,
+        `| Фраз готово (${j.takes < 3 ? `по ${j.takes} дубл. — как просили` : "все 3 дубля"}) | **${j.ready} из ${j.total}** |`,
+        `| Фраз уже звучит из библиотеки (готов играющий дубль) | **${j.playable} из ${j.total}** |`,
+        `| Фраз со всеми тремя дублями | ${j.full} из ${j.total} |`,
         `| Фраз упало (попытки исчерпаны) | ${j.failed} |`,
         `| Фраз осталось | ${j.remaining} |`,
         `| Дублей готово | ${j.takesReady} из ${j.takesTotal}${j.takesFailed ? ` (не вышло: ${j.takesFailed})` : ""} |`,
@@ -141,7 +146,8 @@ async function main() {
     console.error("::error::Нужны VOICE_URL и CRON_SECRET");
     process.exit(1);
   }
-  const o: DriveOptions = { url, secret, target, maxMinutes: Math.max(1, Math.min(55, Number(process.env.VOICE_MAX_MINUTES) || 45)) };
+  const takes = Number(process.env.VOICE_TAKES) || 3;
+  const o: DriveOptions = { url, secret, target, maxMinutes: Math.max(1, Math.min(55, Number(process.env.VOICE_MAX_MINUTES) || 45)), takes: Math.max(1, Math.min(3, takes)) };
   const r = await drive(o, { fetch, sleep: (ms) => new Promise((res) => setTimeout(res, ms)), log: (l) => console.log(l), now: Date.now });
   const md = summary(o, r);
   console.log(`\n${md}`);

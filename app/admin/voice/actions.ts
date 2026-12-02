@@ -90,12 +90,12 @@ export async function libraryBatchAction(): Promise<{ total: number; ready: numb
  * «Запустить на сервере» (#578): генерация идёт цепочкой серверных функций /api/voice/library — вкладку можно закрыть.
  * Тот же секрет, что у таймеров (CRON_SECRET). Запуск уже идёт — просто показываем его; прерван — продолжаем.
  */
-export async function startLibraryServerAction(): Promise<JobView | { error: string }> {
+export async function startLibraryServerAction(takes = 3): Promise<JobView | { error: string }> {
   if (!(await isAdmin())) return { error: "Нужен вход в админку." };
   const secret = env.cronSecret();
   if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем. Ниже — запасная кнопка «из этой вкладки»." };
   try {
-    const job = await startLibraryJob("admin");
+    const job = await startLibraryJob("admin", undefined, undefined, takes);
     if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
     revalidatePath(PATH);
     return await jobView(job);

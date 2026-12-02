@@ -4,8 +4,11 @@ import type { JobView } from "../lib/voice/library-job";
 import { drive, line, summary, type DriveDeps } from "./voice-library-run";
 
 const job = (p: Partial<JobView>): JobView => ({
+  takes: 3,
   total: 118,
   ready: 30,
+  full: 30,
+  playable: 31,
   failed: 0,
   remaining: 88,
   takesTotal: 354,
@@ -60,7 +63,7 @@ describe("#578 voice-library: цикл генерации", () => {
       status({ ready: 60, remaining: 58 }, { more: true, busy: false, backoff_ms: 15_000, batch: { synthesized: 9, failed: 3, limited: 0, ms: 30000 } }),
       status({ ready: 62, remaining: 56 }, { more: true, busy: false, backoff_ms: 60_000, batch: { synthesized: 4, failed: 0, limited: 1, ms: 9000 } }),
       status({ ready: 62, remaining: 56 }, { more: true, busy: true, backoff_ms: 0, batch: { synthesized: 0, failed: 0, limited: 0, ms: 0 } }),
-      status({ ready: 118, remaining: 0, status: "done", takesReady: 354 }, { more: false, busy: false, backoff_ms: 0, batch: { synthesized: 12, failed: 0, limited: 0, ms: 20000 } }),
+      status({ ready: 118, full: 118, playable: 118, remaining: 0, status: "done", takesReady: 354 }, { more: false, busy: false, backoff_ms: 0, batch: { synthesized: 12, failed: 0, limited: 0, ms: 20000 } }),
     ]);
     const r = await drive(O, d);
     expect(r).toMatchObject({ ok: true, reason: null, calls: 5 });
@@ -69,7 +72,7 @@ describe("#578 voice-library: цикл генерации", () => {
     expect(calls.slice(2).every((c) => c.method === "POST" && c.url.endsWith("?by=workflow"))).toBe(true);
     expect(sleeps).toEqual([15_000, 60_000, 10_000]); // после падений, после лимита провайдера в минуту, пока идёт чужая пачка
     expect(logs.join("\n")).toContain("лимит провайдера (429) — ждём минуту");
-    expect(logs.at(-1)).toContain("готово 118 из 118 фраз · упало 0 · осталось 0 · ≈ $0.0123");
+    expect(logs.at(-1)).toContain("готово 118 из 118 фраз · упало 0 · осталось 0 · звучит 118 · ≈ $0.0123");
     expect(logs.join("\n")).not.toContain("s3cret");
     expect(summary(O, r)).toContain("🟢 библиотека готова");
     expect(summary(O, r)).toContain("**118 из 118**");
@@ -117,7 +120,18 @@ describe("#578 voice-library: цикл генерации", () => {
   });
 
   it("строка прогресса: факт по ai_usage важнее оценки", () => {
-    expect(line(job({ usd_usage: 0.31 }))).toBe("готово 30 из 118 фраз · упало 0 · осталось 88 · $0.3100");
-    expect(line(job({}))).toBe("готово 30 из 118 фраз · упало 0 · осталось 88 · ≈ $0.0123");
+    expect(line(job({ usd_usage: 0.31 }))).toBe("готово 30 из 118 фраз · упало 0 · осталось 88 · звучит 31 · $0.3100");
+    expect(line(job({}))).toBe("готово 30 из 118 фраз · упало 0 · осталось 88 · звучит 31 · ≈ $0.0123");
+  });
+
+  it("запуск «по одному дублю»: takes уходит в первый вызов; итог — сколько фраз уже звучит", async () => {
+    const { d, calls } = deps([status(), status({ takes: 1, ready: 118, full: 30, playable: 118, remaining: 0, status: "done", message: "Готово по 1 дубл. на фразу." }, { more: false })]);
+    const r = await drive({ ...O, takes: 1 }, d);
+    expect(r.ok).toBe(true);
+    expect(calls[1]!.url).toBe("https://staging.example/api/voice/library?by=workflow&start=1&takes=1");
+    const md = summary(O, r);
+    expect(md).toContain("| Фраз готово (по 1 дубл. — как просили) | **118 из 118** |");
+    expect(md).toContain("| Фраз уже звучит из библиотеки (готов играющий дубль) | **118 из 118** |");
+    expect(md).toContain("| Фраз со всеми тремя дублями | 30 из 118 |");
   });
 });

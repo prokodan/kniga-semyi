@@ -192,7 +192,8 @@ test("#593: /admin/voice — кандидаты Gemini и OpenAI: пробы и 
   await expect(page.getByText(/06\.01\.2027/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
   await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %
-  await expect(page.getByRole("button", { name: /на сервере/ })).toBeVisible(); // #578: генерация — на сервере
+  // #578: генерация — на сервере (кнопка «Запустить / Продолжить на сервере» или, пока идёт запуск соседнего теста, «Сервер генерирует…»)
+  await expect(page.getByRole("button", { name: /на сервере|Сервер генерирует/ })).toBeVisible();
   await expect(page.locator("[data-server-progress]")).toContainText(/готово \d+ из \d+ фраз · упало \d+ · осталось \d+/);
   await expect(page.getByRole("heading", { name: "3. Произношение имён и мест" })).toBeVisible();
   await shot(page, "04-admin", false); // страница длинная (84 фразы библиотеки) — WebKit не снимает выше 32 767 px
@@ -222,7 +223,9 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
   await test.step("библиотека сгенерирована на сервере (#578: «Запустить на сервере», заглушка tts) — /admin/voice", async () => {
     await adminLogin(page, "/admin");
     await page.goto("/admin/voice");
-    await page.getByRole("button", { name: /Запустить на сервере|Продолжить на сервере/ }).click();
+    // запуск мог уже начать соседний проект (pixel) — тогда кнопка занята, а прогресс идёт
+    const start = page.getByRole("button", { name: /Запустить на сервере|Продолжить на сервере/ });
+    if (await start.isVisible().catch(() => false)) await start.click();
     // цепочка серверных функций /api/voice/library идёт сама; страница только показывает прогресс: готово / упало / осталось / $
     await expect(page.locator("[data-server-progress]")).toContainText(/На сервере: готово · готово (\d+) из \1 фраз · упало 0 · осталось 0 · /, { timeout: 180_000 });
     await expect(page.locator("[data-server-progress]")).toContainText("$");

@@ -104,8 +104,7 @@ describe("#578 серверная генерация библиотеки", () =
     for (const t of [A, B, C]) for (const h of libraryTakeHashes(t.text, spec, 0)) store.failing.add(h);
     const r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
     expect(r.backoffMs).toBe(15_000);
-    expect(r.batch.failed).toBeGreaterThanOrEqual(3);
-    expect(r.batch.failed).toBeLessThanOrEqual(4); // два потока: начатые — доделали, новых не брали
+    expect(r.batch.failed).toBe(3); // по одному: третье падение — и новых не берём
     expect(r.more).toBe(true);
   });
 
@@ -117,8 +116,8 @@ describe("#578 серверная генерация библиотеки", () =
     store.error = "ИИ недоступен для шага tts: gemini/gemini-3.8-flash-tts: остывает после 429/таймаута; gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
     let r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
     expect(r.batch).toMatchObject({ synthesized: 0, failed: 0 });
-    expect(r.batch.limited).toBeGreaterThanOrEqual(1);
-    expect(r.batch.limited).toBeLessThanOrEqual(2); // по одному на поток — и стоп
+    expect(r.batch.limited).toBe(1); // первый же отказ — и стоп
+    expect(r.job.pace_ms).toBe(9000); // темп реже: 6 с × 1,5
     expect(r.backoffMs).toBe(60_000);
     expect(r.more).toBe(true);
     expect(r.job.attempts).toEqual({}); // попытки дублей целы
@@ -128,6 +127,32 @@ describe("#578 серверная генерация библиотеки", () =
     store.failing.clear();
     for (let i = 0; i < 8 && r.more; i++) r = await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);
     expect(r.job).toMatchObject({ status: "done", ready: 3, failed: 0, takesReady: 9, takesFailed: 0 });
+  });
+
+  it("дубли идут по одному, не чаще темпа; чистая пачка — темп чуть чаще", async () => {
+    let t = Date.parse("2026-12-02T20:00:00Z");
+    const naps: number[] = [];
+    const starts: number[] = [];
+    const orig = store.claimClip.bind(store);
+    store.claimClip = async (row, stale) => (starts.push(t), orig(row, stale)); // когда начат синтез каждого дубля
+    const r = await runLibraryBatch(
+      {
+        only: [A.key],
+        start: true,
+        paceMs: 6000, // как с настоящим провайдером (с заглушкой ИИ по умолчанию пауз нет)
+        now: () => (t += 500), // каждое обращение к часам — полсекунды «работы»
+        sleep: async (ms) => {
+          naps.push(ms);
+          t += ms;
+        },
+      },
+      store,
+    );
+    expect(r.batch).toMatchObject({ synthesized: 3, failed: 0, limited: 0 });
+    expect(starts).toHaveLength(3); // ни одного параллельного: следующий — после предыдущего
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(6000);
+    expect(naps.length).toBe(2);
+    expect(r.job.pace_ms).toBe(5400); // 6 с × 0,9
   });
 
   it("лимит не отпускает пять пачек подряд — запуск останавливается с причиной, а не помечает всю библиотеку упавшей", async () => {
@@ -216,6 +241,36 @@ describe("#578 серверная генерация библиотеки", () =
     const ready = (hash: string) => [hash, { hash, status: "ready" }] as const;
     const clips = new Map<string, never>([...h(0).map(ready), ready(h(1)[0]!), ready(h(1)[2]!)] as never);
     const attempts = { [h(1)[1]!.slice(0, 16)]: MAX_RETRIES + 1, [h(2)[0]!.slice(0, 16)]: MAX_RETRIES };
-    expect(progressOf(three, clips, attempts, spec)).toEqual({ total: 3, ready: 1, failed: 1, remaining: 1, takesTotal: 9, takesReady: 5, takesFailed: 1 });
+    expect(progressOf(three, clips, attempts, spec)).toEqual({ total: 3, ready: 1, full: 1, playable: 2, failed: 1, remaining: 1, takesTotal: 9, takesReady: 5, takesFailed: 1 });
+    // запуск «по одному дублю»: считаем только первый дубль каждой фразы
+    expect(progressOf(three, clips, attempts, spec, 1)).toEqual({ total: 3, ready: 2, full: 1, playable: 2, failed: 0, remaining: 1, takesTotal: 3, takesReady: 2, takesFailed: 0 });
+  });
+
+  it("сначала первый дубль КАЖДОЙ фразы, потом вторые и третьи; запуск «по одному дублю» оставляет остальное на потом", async () => {
+    const spec = await currentSpec(store);
+    const order: string[] = [];
+    const orig = store.claimClip.bind(store);
+    store.claimClip = async (row, stale) => (order.push(row.hash), orig(row, stale));
+    const first = (t: typeof A) => libraryTakeHashes(t.text, spec, 0)[0]!;
+
+    // суточный лимит провайдера: запуск только первых дублей — все фразы зазвучали за 3 вызова, а не за 9
+    const before = ttsCalls();
+    let r = await runLibraryBatch({ only: ONLY, start: true, takes: 1, by: "workflow", sleep: noSleep }, store);
+    expect(ttsCalls() - before).toBe(3);
+    expect(new Set(order)).toEqual(new Set([A, B, C].map(first)));
+    expect(r.more).toBe(false);
+    expect(r.job).toMatchObject({ status: "done", takes: 1, ready: 3, playable: 3, full: 0, remaining: 0, takesTotal: 3, takesReady: 3 });
+    expect(r.job.message).toContain("по 1 дубл.");
+    // продолжение без «start» ничего не досинтезирует — остаток лимита остаётся живому интервью
+    await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);
+    expect(ttsCalls() - before).toBe(3);
+
+    // полный запуск: сначала вторые дубли всех фраз, потом третьи
+    order.length = 0;
+    r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
+    for (let i = 0; i < 6 && r.more; i++) r = await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);
+    expect(r.job).toMatchObject({ status: "done", takes: 3, ready: 3, full: 3, playable: 3 });
+    const idx = (h: string) => [A, B, C].map((t) => libraryTakeHashes(t.text, spec, 0).indexOf(h)).find((i) => i >= 0)!;
+    expect(order.map(idx)).toEqual([1, 1, 1, 2, 2, 2]);
   });
 });
