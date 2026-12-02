@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { MEANING_MIN } from "@/eval/assembler-translate";
+import { BACK_MEANING_REVIEW } from "@/lib/book/assemble/back";
+import { TRANSLATION_POLICY } from "@/lib/book/assemble/translate-policy";
 import { CHECK_NAMES, COHERENCE_MIN, LENGTH_MAX, LENGTH_MIN, NAMES_THRESHOLD, NEW_WORDS_MAX, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { BEHEST_MAX } from "@/lib/book/level/behest";
 import { LINK_MAX_SENTENCES, LINK_MAX_WORDS } from "@/lib/book/level/link";
@@ -40,6 +43,16 @@ describe("ОТК: спецификация — одна на продукт и e
       const src = readFileSync(file, "utf8");
       expect(src, file).not.toMatch(/export const (VOICE_MIN|LENGTH_MIN|LENGTH_MAX|NEW_WORDS_MAX|NAMES_THRESHOLD|CAPTION_MIN_WORDS|COHERENCE_MIN|COHERENCE_NOISE|LINK_MAX_WORDS|LINK_MAX_SENTENCES|BEHEST_MAX|THIN_MIN_SENTENCES|THIN_MIN_WORDS)(: number)? = [\d.]/);
     }
+  });
+
+  it("пороги перевода (#567) — тоже из спецификации: TRANSLATION_POLICY и ворота eval читают её числа", () => {
+    expect(TRANSLATION_POLICY).toBe(OTK_THRESHOLDS.translation);
+    expect(BACK_MEANING_REVIEW).toBe(OTK_THRESHOLDS.translation.meaningHide);
+    expect(MEANING_MIN).toBe(OTK_THRESHOLDS.translationMeaningMin);
+    expect(readFileSync("lib/book/assemble/translate-policy.ts", "utf8")).not.toMatch(/:\s*\d/);
+    expect(readFileSync("eval/assembler-translate.ts", "utf8")).not.toMatch(/export const MEANING_MIN(: number)? = [\d.]/);
+    // данные перевода в отчёте есть: критерии перевода больше не «ждут PR»
+    for (const c of OTK_SPEC) expect(c.pending, c.id).toBeUndefined();
   });
 
   it("у каждого критерия — уровень, метод, набор и версия книги «Стандарт»; пороги ворот заданы", () => {

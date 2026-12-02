@@ -57,11 +57,42 @@ export const OTK_THRESHOLDS = {
   fullBookMinStories: 3,
   /** Оценщик книги (рубрика 1–5 «читается как книга»): ниже — пометить человеку. Пока отчёт, не ворота. */
   bookReadableMin: 3,
-  /** Перевод главы: смысл по обратному переводу 1–5 (ворота чата B, #567) и major-расхождения. */
+  /** Перевод главы в eval: средний смысл по обратному переводу 1–5 на языке не ниже (ворота #567). */
   translationMeaningMin: 4,
-  translationMajorMax: 0,
   /** Имена в переводе не по словарю семьи (#529). */
   translationNamesWrongMax: 0,
+  /**
+   * Перевод главы в продукте (#494, решения Данила 02.12 по #567 — варианты «г» и «б»): показ / скрытие перевода главой,
+   * подтверждение major, повторы абзацев. Под этим именем их читает сборщик: lib/book/assemble/translate-policy.ts
+   * (TRANSLATION_POLICY) → back.ts, translate.ts, job.ts, lib/book/level/review.ts.
+   */
+  translation: {
+    /**
+     * Смысл обратного перевода (1–5) ниже или равен этому — перевод главы на этом языке главой НЕ показывается
+     * (на этом языке — переводы историй), в /admin/chapters — «проверить перевод». Перед этим — повтор абзацев.
+     */
+    meaningHide: 3,
+    /**
+     * Сколько major обратного перевода терпим у показанной главы. major засчитывается, только если его подтвердил
+     * второй взгляд оценщика (`confirmMajor`); неподтверждённый — «спорно», не major.
+     */
+    majorMax: 0,
+    /** major от обратного перевода засчитывается, только если оценщик (модель ≠ переводчика) согласен с ним отдельным вопросом. */
+    confirmMajor: true,
+    /** Сколько major одной главы отправляем на подтверждение (остальные — как major, без подтверждения). */
+    confirmMax: 6,
+    /**
+     * Повторов перевода по замечаниям обратного перевода после первого перевода главы. Каждый повтор — только абзацы с
+     * замечаниями (остальной текст сохраняем), а если место не найдено — глава целиком. «До 2 попыток на абзац».
+     */
+    paragraphAttempts: 2,
+    /** Сколько абзацев главы переводим заново за один повтор (больше — повтор главы целиком). */
+    paragraphsPerRetry: 6,
+    /** Повтор перевода (целиком или абзаца) — следующей моделью маршрута translate (avoidModels с моделью прошлой попытки). */
+    escalateModel: true,
+    /** Попыток обратного перевода, когда ИИ недоступен; после — перевод показывается без проверки (scores.back.error). */
+    backUnavailableAttempts: 2,
+  },
 } as const;
 
 // ---------------- каталог ----------------
@@ -99,10 +130,10 @@ export const PRODUCT_RULES = {
   link: "level/link.ts checkLink — связка без новых фактов и слов",
   conflicts: "level/conflicts.ts — противоречия между главами → «Проверьте: …»",
   inserts: "level/behest.ts, level/words.ts — «Наказ внукам» дословно, «Слова нашей семьи» из текста",
-  // перевод: lib/book/assemble/translate.ts (+ #567: back.ts, name-dict.ts)
+  // перевод: lib/book/assemble/translate.ts, back.ts, lib/pipeline/name-dict.ts
   "translate.rules": "translate.ts — правила kr-check / kk-check на главу",
-  "translate.back": "back.ts (#567) — обратный перевод главы другой моделью",
-  "translate.names": "name-dict.ts (#567) — имена перевода по словарю семьи",
+  "translate.back": "back.ts — обратный перевод главы другой моделью, второй взгляд на major (#494, #567)",
+  "translate.names": "lib/pipeline/name-dict.ts — имена перевода по словарю семьи (#529)",
 } as const;
 export type ProductRule = keyof typeof PRODUCT_RULES;
 
@@ -327,33 +358,30 @@ export const OTK_SPEC: readonly OtkCriterion[] = [
     level: "translation",
     method: "backtranslation",
     title: "Смысл перевода сохранён",
-    product: { rules: ["translate.back"], onFail: "flag", threshold: T.translationMeaningMin, note: "#567: расхождение смысла — «проверить перевод» в /admin/chapters" },
+    product: { rules: ["translate.back"], onFail: "flag", threshold: T.translation.meaningHide, note: "смысл ≤ порога после повторов абзацев — на этом языке переводы рассказов и «проверить перевод» в /admin/chapters" },
     eval: { metric: "translation_meaning", op: ">=", threshold: T.translationMeaningMin, gate: false, note: "смысл 1–5 по обратному переводу другой моделью" },
     set: "langs",
     bookVersion: BOOK_VERSION,
-    pending: "#567",
   },
   {
     id: "translation.major",
     level: "translation",
     method: "backtranslation",
     title: "Нет грубых расхождений перевода",
-    product: { rules: ["translate.back"], onFail: "flag", threshold: T.translationMajorMax, note: "#567: major → один повтор перевода, потом пометка человеку" },
-    eval: { metric: "translation_major", op: "<=", threshold: T.translationMajorMax, gate: false, note: "major обратного перевода у показанных глав" },
+    product: { rules: ["translate.back"], onFail: "flag", threshold: T.translation.majorMax, note: "major, подтверждённый вторым взглядом, после повторов абзацев — переводы рассказов и «проверить перевод»" },
+    eval: { metric: "translation_major", op: "<=", threshold: T.translation.majorMax, gate: false, note: "major обратного перевода у показанных глав" },
     set: "langs",
     bookVersion: BOOK_VERSION,
-    pending: "#567",
   },
   {
     id: "translation.names",
     level: "translation",
     method: "code",
     title: "Имена в переводе — по словарю семьи",
-    product: { rules: ["translate.names"], onFail: "hide", threshold: T.translationNamesWrongMax, note: "#567: имя приводится к словарю кодом" },
+    product: { rules: ["translate.names"], onFail: "hide", threshold: T.translationNamesWrongMax, note: "имя приводится к словарю кодом; не вышло — «проверить перевод»" },
     eval: { metric: "translation_names", op: "<=", threshold: T.translationNamesWrongMax, gate: false, note: "имён не по словарю" },
     set: "langs",
     bookVersion: BOOK_VERSION,
-    pending: "#567",
   },
 ];
 

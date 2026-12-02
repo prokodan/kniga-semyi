@@ -318,7 +318,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           return keepUnrated(e);
         }
         const shows = pairwiseShowsChapter(p);
-        await upsert(db, key, "ru", {
+        await upsert(db, key, base, {
           source_hash: hash,
           status: shows ? "ready" : "rejected",
           checks: [
@@ -327,7 +327,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           ],
           scores: { ...withoutUnrated(ru.scores), pairwise: p, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
         });
-        return { unit: "judge", status: shows ? "ready" : "rejected", more: shows, note: `ОТК: ${p.verdict}` };
+        // дальше — как после рубрики: перевод главы и связка; «Слова внукам» идут дальше и рассказами («Наказ внукам»)
+        return { unit: "judge", status: shows ? "ready" : "rejected", more: shows || key.block === "legacy", note: `ОТК: ${p.verdict}` };
       }
       let c: Awaited<ReturnType<typeof judgeChapter>>;
       try {

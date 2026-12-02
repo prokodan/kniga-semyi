@@ -8,11 +8,10 @@
 // Личности независимы: каждую можно гнать отдельным процессом и складывать JSON в одну папку (buildQualityReport).
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
-import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText } from "@/lib/book/assemble/chapter";
+import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText, type OriginSource } from "@/lib/book/assemble/chapter";
 import { namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
 import { namesMetric, voiceMetric } from "@/lib/book/assemble/metrics";
 import { chapterTitle, orderStories, thinChapter, type ChapterSource } from "@/lib/book/assemble/source";
-import { translateChapter } from "@/lib/book/assemble/translate";
 import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
 import { bookLevel } from "@/lib/book/level";
 import { narratorWords } from "@/lib/book/level/link";
@@ -21,12 +20,11 @@ import { insertsCheck, judgeBook, linksCheck, seededConflicts, type BookChapterT
 import { judgePairwise, storiesText } from "@/lib/otk/pairwise";
 import { OTK_RESULT_VERSION, otkPersonaResult, type OtkChapter, type OtkPersonaResult, type PairwiseResult } from "@/lib/otk/result";
 import { BOOK_VERSION } from "@/lib/otk/spec";
-import { namesForTranslate } from "@/lib/pipeline/entities";
-import { namesForTranslateKk, requiredSpellingsKk } from "@/lib/pipeline/kk";
-import { requiredSpellings } from "@/lib/pipeline/names";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookLang, type FamilyEntity, type LifeBlock } from "@/lib/types";
+import type { NamePair } from "@/lib/pipeline/names";
 import { storiesFromScript, storiesFromSimulation, type AsmStory } from "../assembler";
 import { cards, toSource } from "../assembler-after";
+import { translateAssembled } from "../assembler-translate";
 import { SimBudgetError, withBudget } from "../sim/budget";
 import { checkFacts, tally } from "../sim/facts";
 import type { Persona } from "../sim/persona";
@@ -58,7 +56,10 @@ export interface OtkRunOptions {
   judgeConcurrency?: number;
   /** Оценщик книги (по умолчанию да) */
   bookJudge?: boolean;
-  /** Перевод глав на языки книги (набор «Языки»; по умолчанию нет — quick считает только язык рассказа) */
+  /**
+   * Перевод глав на языки книги и его проверка обратным переводом — теми же функциями, что в продукте
+   * (eval/assembler-translate.ts, #567). Набор «Языки»; по умолчанию нет — quick считает только язык рассказа.
+   */
   translate?: boolean;
   commit?: string;
   variant?: string;
@@ -72,7 +73,7 @@ const softError = (e: unknown): e is AiUnavailableError | SimBudgetError => e in
 
 interface Built {
   block: LifeBlock;
-  src: ChapterSource;
+  src: OriginSource;
   composed: Composed | null;
   chapter: OtkChapter;
   /** Что видит читатель */
@@ -92,11 +93,19 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   // ---- истории (edit v2, как у семьи с флагом) ----
   const budget = withBudget(o.ai, o.maxCalls);
   const entities: FamilyEntity[] = [];
+  const simNames: NamePair[] = [];
   let stories: AsmStory[];
   if (scripted) stories = await storiesFromScript(persona, budget.ai, { v2: true, entitiesOut: entities });
   else {
     const bank = member.perBlock ? perBlockBank(persona.packs, member.perBlock) : undefined;
-    stories = await storiesFromSimulation(persona, budget.ai, { questions: bank ? bank.all().length : (member.questions ?? 4), maxCalls: o.maxCalls, bookAssembler: true, ...(bank ? { bank } : {}) });
+    stories = await storiesFromSimulation(persona, budget.ai, {
+      questions: bank ? bank.all().length : (member.questions ?? 4),
+      maxCalls: o.maxCalls,
+      bookAssembler: true,
+      ...(bank ? { bank } : {}),
+      // #529: семья RU + KR — истории переводятся на корейский (словарь семьи), как в конвейере
+      ...(o.translate && langs.includes("ko") ? { withKo: true, namesOut: simNames } : {}),
+    });
   }
   for (const s of stories) if (s.error) errors.push(`${s.questionId}: ${s.error}`);
 
@@ -104,12 +113,11 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   const linker = withBudget(o.assembleAi ?? o.ai, LIFE_BLOCKS.length * 2);
   // попарно — два захода на главу (+ повторы формата), рубрика — один, книга — один
   const judgeRouter: JudgeAi = o.judgeAi ?? o.ai;
-  const translator = withBudget(o.ai, LIFE_BLOCKS.length * 2 * Math.max(1, langs.length - 1) + 4);
 
   // ---- главы: сначала сборка всех разделов (модель сборки, свой темп), потом судья по всем главам ----
   interface Draft {
     block: LifeBlock;
-    src: ChapterSource;
+    src: OriginSource;
     title: string;
     answers: string[];
     reasons: string[];
@@ -190,7 +198,10 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     const shown: OtkChapter["shown"] = d.unrated ? "unrated" : d.text && checks?.ok && d.pairwise && d.pairwise.verdict !== "stories" ? "chapter" : "stories";
     const isChapter = shown === "chapter" && composed !== null;
     const names = isChapter ? namesMetricWithLadders(composed!.paragraphs, persona.people) : namesMetric(asCards.paragraphs, persona.people);
-    const voice = kkOriginal ? null : voiceMetric(isChapter ? composed!.text : asCards.text, d.answers);
+    // #495: «Голос» — по ответам на языке рассказа: у главы из казахского оригинала ответы и текст на одном языке;
+    // рассказ по-казахски, а глава из русского перевода — мерить нечем
+    const sameLang = !kkOriginal || src.lang === "kk";
+    const voice = sameLang ? voiceMetric(isChapter ? composed!.text : asCards.text, d.answers) : null;
     const chapter: OtkChapter = {
       block,
       title: d.title,
@@ -201,7 +212,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       code: {
         ok: Boolean(checks?.ok),
         failed: checks ? [...new Set(checks.issues.filter((i) => i.severity === "fail").map((i) => i.check))] : d.thin ? ["structure"] : [],
-        voice: checks && !kkOriginal ? checks.scores.voice.share : null,
+        voice: checks && sameLang ? checks.scores.voice.share : null,
         lengthRatio: checks ? checks.scores.lengthRatio : null,
         lost: checks?.scores.facts.lost ?? [],
         fixed: composed?.fixed.length ?? 0,
@@ -215,37 +226,6 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     };
     return { block, src, composed, chapter, reader: isChapter ? d.text : asCards.text };
   });
-
-  // ---- перевод глав на языки книги (набор «Языки») ----
-  if (o.translate && langs.length > 1) {
-    for (const b of built) {
-      for (const lang of langs.slice(1)) {
-        if (b.chapter.shown !== "chapter" || !b.composed) {
-          b.chapter.langs.push({ lang, shown: "stories", meaning: null, major: null, namesWrong: null, reasons: ["раздел показан рассказами — переводить главой нечего"] });
-          continue;
-        }
-        if (lang === "ru") {
-          // рассказ по-казахски: русская глава — уже перевод; глава из казахского оригинала — #567
-          b.chapter.langs.push({ lang, shown: "chapter", meaning: null, major: null, namesWrong: null, reasons: ["русский текст — перевод рассказа (kk первым)"] });
-          continue;
-        }
-        try {
-          const t = await translateChapter(translator.ai, {
-            lang,
-            block: b.block,
-            chapter: b.composed,
-            names: lang === "ko" ? namesForTranslate(entities) : namesForTranslateKk(entities),
-            required: lang === "ko" ? requiredSpellings(entities) : requiredSpellingsKk(entities),
-          });
-          b.chapter.langs.push({ lang, shown: t.ok ? "chapter" : "stories", meaning: null, major: null, namesWrong: null, reasons: t.ok ? [] : t.flags.filter((f) => f.severity === "major").map((f) => `${f.rule}: ${f.detail}`.slice(0, 200)).slice(0, 6) });
-        } catch (e) {
-          if (!softError(e)) throw e;
-          errors.push(`перевод «${b.chapter.title}» → ${lang}: ${e.message.slice(0, 200)}`);
-          b.chapter.langs.push({ lang, shown: "stories", meaning: null, major: null, namesWrong: null, reasons: [`перевод не удался: ${e.message.slice(0, 120)}`] });
-        }
-      }
-    }
-  }
 
   // ---- уровень книги ----
   const shownChapters = built.filter((b) => b.chapter.shown === "chapter" && b.composed);
@@ -296,6 +276,45 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     } catch (e) {
       if (!softError(e)) throw e;
       errors.push(`оценщик книги: ${e.message.slice(0, 200)}`);
+    }
+  }
+
+  // ---- перевод глав на языки книги (набор «Языки»): перевод целиком, обратный перевод другой моделью, имена по словарю ----
+  const targets = langs.filter((l): l is "ko" | "kk" => l !== "ru" && l !== langs[0]);
+  if (o.translate && langs.length > 1) {
+    const note = (b: Built, lang: BookLang, reason: string) => void b.chapter.langs.push({ lang, shown: "stories", meaning: null, major: null, namesWrong: null, reasons: [reason] });
+    // рассказ по-казахски: русская глава в продукте — перевод казахской (kk → ru), обратным переводом не проверяется
+    if (kkOriginal) for (const b of built) b.chapter.langs.push({ lang: "ru", shown: b.chapter.shown === "chapter" ? "chapter" : "stories", meaning: null, major: null, namesWrong: null, reasons: ["рассказ по-казахски: русская глава — перевод казахской, обратным переводом не проверяется"] });
+    else if (targets.length) {
+      const toTranslate = shownChapters.filter((c) => c.src.lang !== "kk");
+      const tr = withBudget(o.ai, LIFE_BLOCKS.length * targets.length * 2 + 4);
+      const bk = withBudget(judgeRouter, LIFE_BLOCKS.length * targets.length + 4);
+      try {
+        const t = await translateAssembled({ chapters: toTranslate.map((c) => ({ block: c.block, composed: c.composed! })), langs: targets, dictionary: simNames, behest: level.behest.map((p) => p.text), translateAi: tr.ai, backAi: bk.ai, calls: () => tr.used() + bk.used() });
+        for (const b of built) {
+          for (const lang of targets) {
+            const c = t.chapters.find((x) => x.block === b.block && x.lang === lang);
+            if (!c) {
+              note(b, lang, "раздел показан рассказами — переводить главой нечего");
+              continue;
+            }
+            const shown = c.ok && !c.held && !c.error;
+            b.chapter.langs.push({
+              lang,
+              shown: shown ? "chapter" : "stories",
+              meaning: c.meaning,
+              major: c.backMajor.length,
+              namesWrong: c.nameErrors.length,
+              reasons: shown ? [] : [...c.ruleMajor.map((x) => `правила: ${x}`), ...c.backMajor.map((x) => `обратный перевод: ${x}`), ...(c.error ? [c.error] : [])].map((x) => x.slice(0, 200)).slice(0, 6),
+            });
+            if (c.error) errors.push(`перевод «${b.chapter.title}» → ${lang}: ${c.error.slice(0, 200)}`);
+          }
+        }
+      } catch (e) {
+        if (!softError(e)) throw e;
+        errors.push(`перевод глав: ${e.message.slice(0, 200)}`);
+        for (const b of built) for (const lang of targets) note(b, lang, `перевод не удался: ${e.message.slice(0, 120)}`);
+      }
     }
   }
 

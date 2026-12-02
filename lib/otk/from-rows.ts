@@ -2,10 +2,11 @@
 // но собранный из строк book_chapters одного рассказчика. Дальше — те же passport() и criterionRows(), что в отчёте eval.
 // Чистая функция без базы: её зовёт /admin/chapters и проверяют тесты.
 import { BLOCKS } from "@/content/questions/blocks";
+import { readBack } from "@/lib/book/assemble/back";
 import { readyChapters } from "@/lib/book/chapters";
 import type { BookLevel } from "@/lib/book/level";
 import { linkable } from "@/lib/book/level/link";
-import { isShownChapter } from "@/lib/book/level/review";
+import { isMainRow, isShownChapter } from "@/lib/book/level/review";
 import { LIFE_BLOCKS, type BookChapter, type BookLang } from "@/lib/types";
 import { OTK_RESULT_VERSION, otkPersonaResult, pairwiseResult, rubricResult, type OtkPersonaResult } from "./result";
 
@@ -28,21 +29,26 @@ export interface FamilyBookRows {
 
 export function resultFromRows(o: FamilyBookRows): OtkPersonaResult {
   const mine = o.rows.filter((r) => r.storyteller_id === o.storytellerId);
-  const ru = mine.filter((r) => r.lang === "ru").sort((a, b) => LIFE_BLOCKS.indexOf(a.block) - LIFE_BLOCKS.indexOf(b.block));
-  const shownBlocks = [...readyChapters(mine, o.storytellerId).keys()];
-  const others = o.langs.filter((l) => l !== "ru");
-  const chapters = ru.map((r) => {
+  // #495: главная строка главы — сама сборка: русская или, у рассказа по-казахски, казахская (русская тогда — её перевод)
+  const mains = mine.filter((r) => isMainRow(r)).sort((a, b) => LIFE_BLOCKS.indexOf(a.block) - LIFE_BLOCKS.indexOf(b.block));
+  // что семья видит на самом деле — тем же правилом, что страница семьи и PDF
+  const ready = readyChapters(mine, o.storytellerId);
+  const own: BookLang = mains[0]?.lang ?? o.langs[0] ?? "ru";
+  const langs = [own, ...o.langs.filter((l) => l !== own)];
+  const chapters = mains.map((r) => {
     const s = (r.scores ?? {}) as { voice?: { share?: number; sentences?: number; verbatim?: number }; lengthRatio?: number; names?: { paragraphs?: number; flagged?: number }; facts?: { lost?: string[] }; pairwise?: unknown; coherence?: unknown; attempts?: number };
     const fails = (r.checks ?? []).filter((c) => c.severity === "fail");
     const codeFails = [...new Set(fails.map((c) => c.check).filter((c) => !JUDGE_CHECKS.includes(c)))];
-    const shown = isShownChapter(r);
+    const shown = ready.has(r.block);
+    // сборка готова, но книга читается по-русски: глава из казахского оригинала ждёт русского перевода
+    const waiting = !shown && (IN_WORK.includes(r.status) || isShownChapter(r));
     const pair = pairwiseResult.safeParse(s.pairwise);
     const rubric = rubricResult.safeParse(s.coherence);
     return {
       block: r.block,
       title: title(r.block),
       stories: r.story_order?.length ?? 0,
-      shown: shown ? ("chapter" as const) : IN_WORK.includes(r.status) ? ("unrated" as const) : ("stories" as const),
+      shown: shown ? ("chapter" as const) : waiting ? ("unrated" as const) : ("stories" as const),
       reasons: shown ? [] : fails.map((c) => `${c.check}: ${c.detail}`.slice(0, 300)),
       thin: r.status === "rejected" && !r.text?.trim() && (r.attempts ?? 0) === 0,
       code: {
@@ -61,16 +67,27 @@ export function resultFromRows(o: FamilyBookRows): OtkPersonaResult {
       },
       pairwise: pair.success ? pair.data : null,
       rubric: rubric.success ? rubric.data : null,
-      langs: others.map((lang) => {
-        const tr = mine.find((x) => x.lang === lang && x.block === r.block && x.source_hash === r.source_hash);
-        const ok = shown && tr?.status === "ready";
-        return { lang, shown: ok ? ("chapter" as const) : ("stories" as const), reasons: ok ? [] : tr ? (tr.checks ?? []).filter((c) => c.severity === "fail").map((c) => `${c.check}: ${c.detail}`.slice(0, 200)) : ["перевода главы нет"] };
+      langs: langs.slice(1).map((lang) => {
+        const tr = mine.find((x) => x !== r && x.lang === lang && x.block === r.block && x.source_hash === r.source_hash);
+        const ok = Boolean(ready.get(r.block)?.texts[lang]);
+        // #494: обратный перевод главы другой моделью (scores.back) и имена не по словарю (#529)
+        const back = tr ? readBack(tr.scores) : null;
+        const why = tr ? [...(tr.checks ?? []).filter((c) => c.severity === "fail").map((c) => `${c.check}: ${c.detail}`), ...(back?.review ? [`обратный перевод: смысл ${back.meaning ?? "—"}, major ${back.major.length} — «проверить перевод»`] : [])] : ["перевода главы нет"];
+        return {
+          lang,
+          shown: ok ? ("chapter" as const) : ("stories" as const),
+          meaning: back?.meaning ?? null,
+          major: back && !back.error ? back.major.length : null,
+          namesWrong: tr ? (tr.checks ?? []).filter((c) => c.check === "name:dict").length : null,
+          reasons: ok ? [] : why.map((x) => x.slice(0, 200)),
+        };
       }),
     };
   });
   // пар соседних показанных глав (перед «Словами внукам» связки не бывает) и сколько связок показано
+  const shownBlocks = [...ready.keys()].sort((a, b) => LIFE_BLOCKS.indexOf(a) - LIFE_BLOCKS.indexOf(b));
   const pairs = shownBlocks.filter((b, i) => i > 0 && linkable(b)).length;
-  const made = ru.filter((r) => isShownChapter(r) && r.link?.trim()).length;
+  const made = mains.filter((r) => ready.has(r.block) && r.link?.trim()).length;
   const level = o.level;
   return otkPersonaResult.parse({
     version: OTK_RESULT_VERSION,
@@ -79,9 +96,9 @@ export function resultFromRows(o: FamilyBookRows): OtkPersonaResult {
     sets: [],
     source: "family",
     aiMode: "prod",
-    langs: [...o.langs],
-    startedAt: ru.map((r) => r.updated_at).sort().at(-1) ?? new Date(0).toISOString(),
-    storiesPerBlock: Object.fromEntries(ru.map((r) => [r.block, r.story_order?.length ?? 0])),
+    langs,
+    startedAt: mains.map((r) => r.updated_at).sort().at(-1) ?? new Date(0).toISOString(),
+    storiesPerBlock: Object.fromEntries(mains.map((r) => [r.block, r.story_order?.length ?? 0])),
     chapters,
     book: level
       ? {
