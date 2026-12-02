@@ -6,7 +6,7 @@
 // разблокирует элемент; «играет» 4 с, pause() останавливает. Голос браузера — заглушка speechSynthesis со счётчиком.
 // Снимки 390×844 — e2e-screens/voice/ (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
-import { adminLogin, audioFile, audioLog, fakeMicrophone, iosAudio } from "./support";
+import { adminLogin, agreeConsent, audioLog, fakeMicrophone, iosAudio } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 
@@ -64,16 +64,13 @@ test("#572: вопрос звучит хорошим голосом; без же
   await countingSynth(page);
   await fakeMicrophone(page);
 
-  await test.step("новая семья → согласие → первый вопрос", async () => {
+  await test.step("новая семья (галочка согласия, #577) → первый вопрос", async () => {
     await page.goto("/start?pack=koryo");
     await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E voice ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
+    await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-    await page.getByRole("link", { name: "Начать: согласие на запись" }).click();
-    await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
-    await page.getByRole("button", { name: "Сохранить согласие" }).click();
-    await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
     await page.waitForURL(/\/record\//);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
