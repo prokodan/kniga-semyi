@@ -121,8 +121,9 @@ export class SupabaseVoiceStore implements VoiceStore {
   async getClips(hashes: readonly string[]) {
     const out = new Map<string, ClipRow>();
     const list = [...new Set(hashes)];
-    for (let i = 0; i < list.length; i += 200) {
-      const { data, error } = await this.db.from("voice_clips").select("*").in("hash", list.slice(i, i + 200));
+    // по 50: хэш — 64 знака, фильтр in(...) идёт в строке запроса; 200 хэшей (≈ 13 КБ) не пролезают в лимит URL
+    for (let i = 0; i < list.length; i += 50) {
+      const { data, error } = await this.db.from("voice_clips").select("*").in("hash", list.slice(i, i + 50));
       if (error) throw new Error(`voice_clips: ${error.message}`);
       for (const r of (data ?? []) as ClipRow[]) out.set(r.hash, r);
     }

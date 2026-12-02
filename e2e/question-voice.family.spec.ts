@@ -124,7 +124,9 @@ test("#572: /admin/voice — кандидаты голосов с пробами
   await page.getByRole("button", { name: /Синтезировать пробы/ }).click();
   await expect(page.getByText("Пробы готовы — послушайте.")).toBeVisible({ timeout: 60_000 });
   // 4 кандидата × 3 одинаковых вопроса — у каждой пробы плеер
-  await expect(page.locator("#voice audio")).toHaveCount(12);
+  await expect(page.locator("#voice audio[data-final]")).toHaveCount(12);
+  // #572 студия: у каждой пробы — оригинал провайдера для сравнения
+  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(12);
   await expect(page.getByRole("button", { name: /Сгенерировать библиотеку/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "3. Произношение имён и мест" })).toBeVisible();
   await shot(page, "04-admin", false); // страница длинная (84 фразы библиотеки) — WebKit не снимает выше 32 767 px

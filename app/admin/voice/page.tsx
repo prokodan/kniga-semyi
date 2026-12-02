@@ -156,7 +156,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                   <span className="text-sm">{it.text}</span>
                   {it.url ? (
                     <>
-                      <audio controls preload="none" src={it.url} className="w-full" />
+                      <audio controls preload="none" src={it.url} className="w-full" data-final="" />
                       <AudioFacts audio={it.audio} bytes={it.bytes} />
                       {it.origUrl ? (
                         <details className="text-sm text-muted">
