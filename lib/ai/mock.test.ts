@@ -27,6 +27,7 @@ const sampleInputs: Record<AiStep, unknown> = {
     pair: "ru-kk",
     items: [{ ref: "i0", source: "Апам пекла баурсаки.", model: "Әжем бауырсақ пісірді.", edits: [{ paragraph: 0, before: "Әжем бауырсақ пісірді.", after: "Апам бауырсақ пісірді." }], terms: [{ term: "әже", hint: "апа", fix: "апа" }] }],
   },
+  quality_bank_check: { lang: "ru", text: "Ну вот, внучата мои, расскажу, как мы с Колей в школу ходили. Четыре километра, а зимой темно ещё." },
   assemble: {
     storytellerName: "Сәуле",
     gender: "f",

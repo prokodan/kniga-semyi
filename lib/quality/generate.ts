@@ -1,7 +1,10 @@
 // #352: «Сгенерировать N» в /admin/quality — шаг ИИ quality_generate (самая сильная модель OpenAI по маршруту),
 // параллельные вызовы по ≤ 2 штуки, чтобы уложиться в лимит функции 60 с. Результат — строки банка со статусом new,
 // source=generated (черновик; дальше — прогон и проверка носителем).
+// #478: каждый сочинённый текст сразу оценивает шаг quality_bank_check («живая речь», Flash-Lite): ниже 4 — в банк не
+// кладём (причина — в ответе кнопки). Оценщик не ответил — текст кладём: его оценит quality-run перед прогоном.
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
+import { judgeBankText, speechLine } from "./bank-judge";
 import { cleanFocus, cleanTags, defaultPack, generateCalls, tagCounts, tagsForCall, wordCount } from "./core";
 import type { QualityRepo } from "./repo";
 import type { NuanceTag, QualityKind, QualityPair, QualityPersona } from "./types";
@@ -19,6 +22,8 @@ export interface GenerateResult {
   added: number;
   failed: number;
   errors: string[];
+  /** #478: тексты, которые оценщик «живая речь» не пустил в банк: «событие — не живая речь — 2 из 5: …» */
+  rejected: string[];
 }
 
 export async function generateBank(
@@ -36,10 +41,11 @@ export async function generateBank(
   let speakers: QualityPersona[] = [];
   if (req.kind === "text") {
     const chosen = req.personaId ? live.find((p) => p.id === req.personaId) : undefined;
-    if (req.personaId && !chosen) return { added: 0, failed: calls.length, errors: ["Эта личность в архиве или не из этой пары."] };
+    if (req.personaId && !chosen) return { added: 0, failed: calls.length, errors: ["Эта личность в архиве или не из этой пары."], rejected: [] };
     speakers = chosen ? [chosen] : live;
-    if (!speakers.length) return { added: 0, failed: calls.length, errors: ["В паре нет активных личностей — сначала добавьте личность."] };
+    if (!speakers.length) return { added: 0, failed: calls.length, errors: ["В паре нет активных личностей — сначала добавьте личность."], rejected: [] };
   }
+  const rejected: string[] = [];
 
   const results = await Promise.allSettled(
     calls.map(async (count, i) => {
@@ -68,6 +74,12 @@ export async function generateBank(
         for (const t of out.texts.slice(0, count)) {
           const words = wordCount(t.text);
           if (words < 40 || words > 400) continue; // модель промахнулась с длиной — не в банк
+          // #478: «живая речь» — другой, дешёвой моделью; не ответила за остаток времени функции — кладём без оценки
+          const verdict = await judgeBankText(ai, req.pair, t.text, opts);
+          if (verdict && !verdict.ok) {
+            rejected.push(`«${t.event.trim().slice(0, 60)}» — ${speechLine(verdict)}`);
+            continue;
+          }
           const tags = cleanTags(t.nuance_tags);
           await repo.addText({
             pair: req.pair,
@@ -84,7 +96,7 @@ export async function generateBank(
       return added;
     }),
   );
-  const res: GenerateResult = { added: 0, failed: 0, errors: [] };
+  const res: GenerateResult = { added: 0, failed: 0, errors: [], rejected };
   for (const r of results) {
     if (r.status === "fulfilled") res.added += r.value;
     else {

@@ -21,6 +21,9 @@ export const AI_STEPS = [
   "quality_generate",
   // #354 (v2 Q3): разбор отзывов проверяющих → находки по компонентам (только /admin/quality, staging).
   "quality_analyze",
+  // #478 (контур качества B): оценщик «живая речь» для текстов банка — звучит ли текст как устный рассказ пожилого
+  // человека (1–5 + причина). Дешёвый шаг (Flash-Lite), кэш по тексту; только /admin/quality и quality-run (staging).
+  "quality_bank_check",
   // #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.4, флаг book_assembler): глава = раздел одним связным текстом из историй.
   "assemble",
   // #572 (флаг question_voice): озвучка вопросов интервью одним голосом. tts — текст → аудио (WAV) в Storage (lib/voice),
@@ -463,6 +466,12 @@ export const inputSchemas = {
     /** Номер параллельного вызова — разный вход, разный ключ кэша, разные ответы */
     variant: z.number().int().min(0).max(20).default(0),
   }),
+  quality_bank_check: z.object({
+    /** Язык текста банка (оригинала пары): ru — у ru-ko и ru-kk, kk — у kk-ru */
+    lang: z.enum(["ru", "kk"]),
+    /** Текст банка — рассказ вымышленной личности от первого лица. Больше во входе ничего: кэш ai_cache — по тексту */
+    text: z.string().min(20).max(4000),
+  }),
   quality_analyze: z.object({
     /** Языковая пара «откуда-куда»: ru-ko, ru-kk, kk-ru */
     pair: z.string().regex(/^[a-z]{2}-[a-z]{2}$/),
@@ -720,6 +729,14 @@ export const outputSchemas = {
     epigraph: z.preprocess((v) => v ?? "", z.string()).default(""),
     /** Подзаголовок главы из слов рассказчика */
     subtitle: z.preprocess((v) => v ?? "", z.string()).default(""),
+  }),
+  quality_bank_check: z.object({
+    /** 5 — живой устный рассказ пожилого человека … 1 — служебный / машинный текст (якоря — в промпте). Брак: < 4 */
+    score: z.preprocess((v) => (typeof v === "string" ? Number(v.replace(",", ".")) : v), z.number().min(1).max(5)).transform((n) => Math.round(n)),
+    /** Почему такая оценка — одной-двумя фразами по-русски (для админки и Summary quality-run) */
+    reason: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 400) : v), z.string().min(1)),
+    /** До трёх мест текста, которые звучат не как живая речь (дословно); у оценки 5 — пусто */
+    phrases: z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).slice(0, 3) : []), z.array(z.string().max(300))).default([]),
   }),
   quality_analyze: z.object({
     findings: z

@@ -8,6 +8,7 @@ import translateRuFixture from "@/fixtures/ai/translate.ru.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import taleV2Fixture from "@/fixtures/ai/tale_v2.json";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
+import { speechIssues } from "@/lib/quality/bank-check";
 import type { AiOutput, AiProvider, AiStep, ProviderCall } from "../types";
 import { sha256 } from "../util";
 import { silentWav } from "./wav";
@@ -166,6 +167,15 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
         focus_terms: ["младший брат", "старшая сестра", "Внуки мои"],
       }));
       return { personas: [], texts };
+    }
+    case "quality_bank_check": {
+      // #478: заглушка оценщика «живая речь» — без ИИ: канцелярит или длинные книжные фразы (speechIssues) → 2, иначе 5
+      const i = input as ProviderCall<"quality_bank_check">["input"];
+      const issues = speechIssues(i.text);
+      const bureau = i.text.match(/[^.!?…]*(?:осуществля|являл(?:ся|ась)|в рамках|вышеуказанн|в целях)[^.!?…]*[.!?…]?/iu)?.[0]?.trim();
+      return issues.length
+        ? { score: 2, reason: `Заглушка: ${issues.map((x) => x.ru).join("; ")}.`, phrases: bureau ? [bureau.slice(0, 300)] : [] }
+        : { score: 5, reason: "Заглушка: короткие разговорные фразы от первого лица, канцелярита нет.", phrases: [] };
     }
     case "quality_analyze": {
       // #354: заглушка разбора — одна находка на каждую правку абзаца (промпт: «пишите X, не Y» по первому отличию),
