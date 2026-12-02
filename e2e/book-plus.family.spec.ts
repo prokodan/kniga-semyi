@@ -99,7 +99,7 @@ async function seed() {
 }
 
 /** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/book-plus*), как в chapter-section. */
-const LOG = /^z3\/book-plus/.test(process.env.GITHUB_HEAD_REF ?? "");
+const LOG = /^z3\/book-plus/.test(process.env.GITHUB_HEAD_REF ?? "") || Boolean(process.env.CI); // ВРЕМЕННО: снимки для PR #642, следующим коммитом убрать
 
 async function shot(page: Page, name: string, o: { full?: boolean; locator?: string } = {}) {
   mkdirSync(DIR, { recursive: true });
