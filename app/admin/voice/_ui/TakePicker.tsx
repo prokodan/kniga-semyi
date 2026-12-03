@@ -1,7 +1,7 @@
 "use client";
 // «2. Библиотека»: дубли одной фразы. Нажали дубль — он выбран сразу и сохраняется в фоне (POST /api/voice/take), страница
 // не перезагружается; можно идти по фразам подряд. Что играет продукт: выбранный дубль, не выбран — первый.
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { createTakeSaver, type TakeState } from "./take-saver";
 
 export interface TakeView {
@@ -21,17 +21,17 @@ async function send(key: string, take: number): Promise<{ ok: boolean; message?:
 export function TakePicker({ textKey, chosen: initial, takes }: { textKey: string; chosen: number | null; takes: TakeView[] }) {
   const [chosen, setChosen] = useState<number | null>(initial);
   const [state, setState] = useState<TakeState>({ status: "idle" });
-  const saver = useMemo(
-    () =>
-      createTakeSaver({
-        initial,
-        send: (take) => send(textKey, take),
-        on: (s) => {
-          setState(s);
-          if (s.status === "error") setChosen(s.take);
-        },
-      }),
-    [textKey, initial],
+  // Очередь сохранения — одна на всё время жизни карточки. Страница может перерисоваться сама (закончилась генерация на
+  // сервере → router.refresh) и принести прежний `chosen`: новый выбор в этой вкладке важнее, очередь не пересоздаём.
+  const [saver] = useState(() =>
+    createTakeSaver({
+      initial,
+      send: (take) => send(textKey, take),
+      on: (s) => {
+        setState(s);
+        if (s.status === "error") setChosen(s.take);
+      },
+    }),
   );
 
   return (

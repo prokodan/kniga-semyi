@@ -239,27 +239,36 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
     await page.reload();
     const pickers = page.locator("[data-take-picker]");
     await expect(pickers.first()).toBeVisible({ timeout: 30_000 });
-    let navigated = 0;
-    page.on("framenavigated", (f) => f === page.mainFrame() && navigated++);
+    const radio = (phrase: number, take: number) => pickers.nth(phrase).getByRole("radio").nth(take);
+    const state = (phrase: number) => pickers.nth(phrase).locator("[data-take-state]");
+    /** Вернуть первый дубль (и в начале — на случай повтора теста, и в конце: следующие шаги слушают библиотеку) */
+    const reset = async () => {
+      for (const p of [0, 1, 2]) {
+        if (await radio(p, 0).isChecked()) continue;
+        await radio(p, 0).check();
+        await expect(state(p)).toHaveText("Сохранено: играет дубль 1 ✓", { timeout: 20_000 });
+      }
+    };
+    await reset();
+    // отметка в окне: полная перезагрузка страницы её сотрёт
+    await page.evaluate(() => ((window as unknown as { __same?: boolean }).__same = true));
     const url = page.url();
     // быстро, подряд: у первой фразы — дубль 2, затем передумали — дубль 3; у второй — дубль 2; у третьей — дубль 3
-    await pickers.nth(0).getByRole("radio").nth(1).check();
-    await pickers.nth(0).getByRole("radio").nth(2).check();
-    await pickers.nth(1).getByRole("radio").nth(1).check();
-    await pickers.nth(2).getByRole("radio").nth(2).check();
-    await expect(pickers.nth(0).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
-    await expect(pickers.nth(1).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 2 ✓", { timeout: 20_000 });
-    await expect(pickers.nth(2).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
-    expect(navigated).toBe(0); // страница не перезагружалась и никуда не уходила
+    await radio(0, 1).check();
+    await radio(0, 2).check();
+    await radio(1, 1).check();
+    await radio(2, 2).check();
+    await expect(state(0)).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
+    await expect(state(1)).toHaveText("Сохранено: играет дубль 2 ✓", { timeout: 20_000 });
+    await expect(state(2)).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
+    expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true); // страница не перезагружалась
     expect(page.url()).toBe(url);
     await shot(page, "06-take-picked", false);
     await page.reload();
-    await expect(pickers.nth(0).getByRole("radio").nth(2)).toBeChecked({ timeout: 30_000 });
-    await expect(pickers.nth(1).getByRole("radio").nth(1)).toBeChecked();
-    await expect(pickers.nth(2).getByRole("radio").nth(2)).toBeChecked();
-    // вернуть первый дубль первой фразе (её слушает следующий шаг: мостик-приветствие и вопрос — любой дубль годится)
-    await pickers.nth(0).getByRole("radio").nth(0).check();
-    await expect(pickers.nth(0).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 1 ✓", { timeout: 20_000 });
+    await expect(radio(0, 2)).toBeChecked({ timeout: 30_000 });
+    await expect(radio(1, 1)).toBeChecked();
+    await expect(radio(2, 2)).toBeChecked();
+    await reset();
   });
 
   await iosAudio(page);
