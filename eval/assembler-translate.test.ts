@@ -2,7 +2,9 @@
 // ИИ по сценарию — без ключей и сети.
 import { describe, expect, it } from "vitest";
 import type { Composed } from "@/lib/book/assemble/checks";
-import { langGates, renderTranslateBlock, translateAssembled } from "./assembler-translate";
+import { AiUnavailableError } from "@/lib/ai/types";
+import { TRANSLATION_POLICY } from "@/lib/book/assemble/translate-policy";
+import { langGates, renderTranslateBlock, translateAssembled, translateBudget } from "./assembler-translate";
 
 const composed = (text: string): Composed => ({
   text,
@@ -94,5 +96,53 @@ describe("eval: перевод главы и обратный перевод", (
     // обратный перевод «Наказа» тоже ушёл в роутер проверки
     expect(bk.calls).toHaveLength(2);
     expect(tr.calls.some((c) => c.step === "back_translate")).toBe(false);
+  });
+
+  // #600 / #615: повтор перевода главы следующей моделью
+  const KO = "어머니는 우리를 혼자 키우셨다.\n\n남동생 게슈카는 늘 아팠고, 나는 게슈카를 업고 다녔다.";
+  const back = (meaning: number) => ({ input }: Call) => ({ chapters: (input.chapters as { id: string; text_ru: string }[]).map((c) => ({ id: c.id, back_ru: c.text_ru, meaning, flags: [] })) });
+
+  it("#600: повтор идёт роутером повтора с avoidModels = модели маршрута по порядку — и доходит до вызова", async () => {
+    const tr = router(() => ({ text_ko: KO, title_ko: "", quote_ko: "", names: [] }));
+    const seen: { avoid: readonly string[] | undefined; hint: unknown }[] = [];
+    const rt = {
+      run: async (_step: string, input: Record<string, unknown>, opts?: { avoidModels?: readonly string[] }) => {
+        seen.push({ avoid: opts?.avoidModels, hint: input.retry_note });
+        return { text_ko: KO.replace("늘 아팠고", "자주 아팠고"), title_ko: "", quote_ko: "", names: [] };
+      },
+    } as never;
+    // первая проверка — смысл 2 (перевод главой не показать), после повтора — 5
+    let n = 0;
+    const bk = router((c) => back(n++ === 0 ? 2 : 5)(c));
+    const r = await translateAssembled({ chapters: [{ block: "roots", composed: composed(ROOTS) }], langs: ["ko"], dictionary: [], behest: [], translateAi: tr.ai, backAi: bk.ai, retryAi: rt, ladder: ["lite", "flash", "mini"], calls: () => 0 });
+    expect(seen.length).toBe(1);
+    expect(seen[0]!.avoid).toEqual(["lite"]);
+    expect(String(seen[0]!.hint)).toContain("обратным переводом");
+    expect(r.chapters[0]).toMatchObject({ held: false, meaning: 5, rounds: 1, retried: { firstMeaning: 2, kept: "second" } });
+    expect(r.chapters[0]!.retryError).toBeUndefined();
+  });
+
+  it("#600: повтор не состоялся (ИИ недоступен) — причина в результате главы, глава остаётся рассказами; не молча", async () => {
+    const tr = router(() => ({ text_ko: KO, title_ko: "", quote_ko: "", names: [] }));
+    const rt = {
+      run: async () => {
+        throw new AiUnavailableError("translate", [{ provider: "gemini", model: "lite", reason: "исключена вызовом" }]);
+      },
+    } as never;
+    const bk = router(back(3));
+    const r = await translateAssembled({ chapters: [{ block: "roots", composed: composed(ROOTS) }], langs: ["ko"], dictionary: [], behest: [], translateAi: tr.ai, backAi: bk.ai, retryAi: rt, ladder: ["lite"], calls: () => 0 });
+    expect(r.chapters[0]).toMatchObject({ held: true, meaning: 3 });
+    expect(r.chapters[0]!.rounds).toBeUndefined();
+    expect(r.chapters[0]!.retryError).toMatch(/раунд \d: .*translate/);
+  });
+
+  it("#615: лимит вызовов — из политики: первый проход с вторым взглядом на major не съедает повторы", () => {
+    const rounds = TRANSLATION_POLICY.paragraphAttempts;
+    const cap = translateBudget(8, 1);
+    // обратный перевод: (проверка + второй взгляд) × (первая попытка + раунды) на каждую главу
+    expect(cap.back).toBeGreaterThanOrEqual(8 * 2 * (1 + rounds));
+    expect(cap.translate).toBeGreaterThanOrEqual(8 * 2 * (1 + rounds));
+    // прежний лимит обратного перевода (глав × языков + 4 = 12) был меньше одного первого прохода семи глав с пятью подтверждениями
+    expect(cap.back).toBeGreaterThan(12);
   });
 });

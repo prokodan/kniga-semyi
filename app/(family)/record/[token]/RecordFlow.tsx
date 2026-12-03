@@ -15,8 +15,9 @@ import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
 import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "../../_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "../../_ui/speak";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
+import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 
 interface QuestionView {
   id: string;
@@ -26,6 +27,10 @@ interface QuestionView {
   ko: string;
   /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
   koGist?: boolean;
+  /** #553: вопрос звучит формулировкой — экран просит её перевод и заменяет им строку «≈» */
+  formulated?: boolean;
+  /** #553: вопрос банка по-казахски */
+  kk?: string;
 }
 
 type P = { progress?: InterviewProgressView; storyId?: string | null };
@@ -77,6 +82,11 @@ type Phase = "loading" | "ask" | "waiting" | "chapter" | "finished" | "paywall";
 const POLL_TRIES = 20;
 const MAX_STEPS = 6;
 const POLL_MS = 2500;
+// Поправка 02.12 (флаг question_voice): расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
+// отвечает сразу, как она готова; экран повторяет через 0,5 с, а не спит 2,5 с. Общий срок ожидания прежний (≈ 50 с).
+const ANSWER_WAIT_MS = 8000;
+const POLL_FAST_MS = 500;
+const POLL_TOTAL_MS = POLL_TRIES * POLL_MS;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -106,6 +116,8 @@ export function RecordFlow(props: {
   answeredQuestionIds: string[];
   /** #304: корейская строка вопроса и раздела — только у книги с корейским (RU + KR); не задано — как раньше */
   showKo?: boolean;
+  /** #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаги book_assembler + spoken_kk) */
+  showKk?: boolean;
   /** #413 / #414 п. 5: флаг interview_ux — «Посмотреть главу» после законченной главы, подсказка про микрофон */
   ux?: boolean;
   /** #414 п. 5: что такое глава — история (сейчас) или раздел карты жизни (сборщик #407) */
@@ -368,6 +380,16 @@ export function RecordFlow(props: {
     if (questionText) speak(questionText, { auto: true, bridge: questionBridge });
   }, [questionText, questionBridge]);
   useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
+  // #553: строка под вопросом — перевод формулировки (после показа вопроса; до него — «≈» и вопрос банка)
+  const lineLangs: LineLang[] = [...(showKo ? (["ko"] as const) : []), ...(props.showKk ? (["kk"] as const) : [])];
+  const line = useQuestionLine({
+    token,
+    sessionId: () => session.current,
+    question: current?.question ?? null,
+    prompt: current?.prompt ?? null,
+    active: phase === "ask" && current?.kind === "question",
+    langs: lineLangs,
+  });
 
   /** Конвейер I2 по шагам. Ошибки не мешают интервью: история перезапускается с того же шага позже. */
   const drive = useCallback(
@@ -400,17 +422,22 @@ export function RecordFlow(props: {
     }
     dontWait.current = false;
     try {
-      for (let i = 0; i < POLL_TRIES && !dontWait.current; i++) {
+      const t0 = Date.now();
+      // с хорошим голосом — по времени (запрос сам ждёт до 8 с), без него — 20 опросов по 2,5 с, как было
+      for (let i = 0; (props.voice ? Date.now() - t0 < POLL_TOTAL_MS : i < POLL_TRIES) && !dontWait.current; i++) {
         try {
-          const r = await sessionCall("answer", { storyId });
+          const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
+          voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           return apply(r, prev, recorded);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
-          await sleep(POLL_MS);
+          await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
         }
       }
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
-      apply(await sessionCall("skip", { action: "skip", storyId }), prev, recorded);
+      const skipped = await sessionCall("skip", { action: "skip", storyId });
+      voiceStage("text");
+      apply(skipped, prev, recorded);
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -432,7 +459,11 @@ export function RecordFlow(props: {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+      voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
+      throw e;
+    });
+    voiceStage("upload"); // замер по этапам: запись загружена
     // #65: восстановленная запись к другому вопросу (интервью ушло дальше) — сохраняем к её вопросу, этот остаётся
     if (t.restored && !sameQuestion(t.restored, prev)) {
       const m = t.restored;
@@ -447,6 +478,7 @@ export function RecordFlow(props: {
         parentStoryId: m.kind === "followup" ? str(m.mainStoryId) : null,
       });
       void drive(storyId);
+      voiceTurnOver(); // запись — к другому вопросу: этот остаётся на экране, нового не будет
       await clearDraft(draftKey); // до новой чистой записи: она не должна снова найти этот черновик
       setSaved(str(m.prompt) ? `Спасибо! Запись к вопросу «${str(m.prompt)}» сохранена.` : "Спасибо! Запись сохранена.");
       setPending(null);
@@ -461,6 +493,9 @@ export function RecordFlow(props: {
       durationSec: t.durationSec || null,
       sessionId: session.current,
       parentStoryId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null,
+    }).catch((e: unknown) => {
+      voiceTurnOver(); // история не создалась — следующего вопроса не будет
+      throw e;
     });
     setSaved(prev.kind === "followup" ? "Спасибо! Дополнение сохранено." : "Спасибо! Рассказ сохранён.");
     setPhase("waiting");
@@ -601,12 +636,8 @@ export function RecordFlow(props: {
             )}
             <h1 className="font-serif text-elder leading-snug sm:text-kiosk">{current.prompt}</h1>
             {/* #233: корейская строка — только у семей с пакетом корё-сарам (у остальных банк отдаёт ko пустым); #304 — и с корейским в книге */}
-            {showKo && current.kind === "question" && current.question.ko && (
-              <p className="text-ink-soft" lang="ko">
-                {current.question.koGist && <span title="Перевод по смыслу">≈ </span>}
-                {current.question.ko}
-              </p>
-            )}
+            {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
+            {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} />}
             {canSpeak() && (
               <button
                 type="button"
@@ -615,7 +646,10 @@ export function RecordFlow(props: {
                 title={recording ? "Во время записи вопрос не озвучивается" : undefined}
                 className={`rounded-button disabled:opacity-50 ${
                   // #413: телефон не дал включить звук сам (iPhone Safari без нажатия) — большая заметная кнопка, а не тишина
-                  speechBlocked ? "min-h-14 w-full bg-seal px-6 py-4 text-lg font-semibold text-paper shadow-card" : "self-start border border-line bg-paper px-5 py-3"
+                  // #556: с хорошим голосом (флаг) — ещё крупнее, для пожилого человека (≥ 56 px); звучит файл, не голос браузера
+                  speechBlocked
+                    ? `w-full bg-seal px-6 py-4 font-semibold text-paper shadow-card ${props.voice ? "min-h-16 text-elder" : "min-h-14 text-lg"}`
+                    : "self-start border border-line bg-paper px-5 py-3"
                 }`}
               >
                 <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать вопрос" idle="🔊 Прослушать вопрос" />

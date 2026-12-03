@@ -58,6 +58,8 @@ describe("приглашение команды", () => {
       "question_voice",
       "consent_v2", // #577 (02.12)
       "judge_pairwise", // #599 (02.12): ОТК — попарное сравнение «глава против рассказов»
+      "gap_questions", // #492 (02.12): вопросы интервью по пробелам собранных глав
+      "family_recipe", // #452 (02.12): «Рецепт семьи» — подфлаг сборщика
     ]);
     expect(TEAM_INVITE_LABS.every((n) => isFlagName(n))).toBe(true);
     expect(inviteLabs(true)).toEqual(cleanLabs(TEAM_INVITE_LABS));

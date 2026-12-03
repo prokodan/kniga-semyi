@@ -12,6 +12,9 @@ import { addedNote } from "@/lib/book/added";
 import { flag } from "@/lib/flags";
 import { bookLangsPhrase, langUi, uiHasKorean } from "@/lib/pipeline/langs";
 import { BookActions } from "./BookActions";
+import { RecipeCard } from "@/app/(family)/f/[token]/RecipeCard";
+import { conflictKey } from "@/lib/decisions/items";
+import { loadDecisions } from "@/lib/decisions/store";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
@@ -53,6 +56,9 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const ui = langUi(langs);
   const ko = uiHasKorean(langs); // #411: подписи — по базовой паре, докупленный корейский их не меняет
   const pair = langs.slice(0, 2); // волна 3a: заголовок вставки «Слова нашей семьи» — тоже по базовой паре
+  // #452: противоречия, о которых семья в «Решениях» ответила «оставить как есть», здесь больше не показываем
+  const kept = level?.conflicts.length ? new Set((await loadDecisions(family.id)).filter((d) => d.kind === "conflict" && d.choice === "keep").map((d) => d.key)) : new Set<string>();
+  const conflicts = (level?.conflicts ?? []).filter((c) => !kept.has(conflictKey(c)));
   // #414 п. 3 (флаг family_review): после сборки записали ещё главы — пометка над «Пересобрать»
   const added = flag("family_review", { familyId: family.id, labs: family.labs }) ? addedNote(book.added_since_build) : null;
 
@@ -126,7 +132,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} />
 
       {/* волна 3a: противоречия между главами — сами не правим, просим семью посмотреть обе истории */}
-      {level && level.conflicts.length > 0 && (
+      {level && conflicts.length > 0 && (
         <section aria-labelledby="book-check" className="flex flex-col gap-4 rounded-card border border-line bg-paper px-5 py-5">
           <div className="flex flex-col gap-1">
             <h2 id="book-check" className="font-serif text-xl">
@@ -137,7 +143,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
             </p>
           </div>
           <ul className="flex flex-col gap-4">
-            {level.conflicts.map((c, i) => (
+            {conflicts.map((c, i) => (
               <li key={i} className="flex flex-col gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0">
                 <p className="text-elder">Проверьте: {conflictText(c)}</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -154,6 +160,31 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
               </li>
             ))}
           </ul>
+          {/* #452: ответить «так и было — оставить как есть» можно в блоке «Решения» на странице семьи */}
+          <Link href={`/f/${token}#decisions`} data-testid="book-decisions" className="inline-flex min-h-12 items-center text-ink underline underline-offset-4">
+            Если всё так и было — ответьте в «Решениях» на странице семьи →
+          </Link>
+        </section>
+      )}
+
+      {/* #452 (подфлаг family_recipe): «Рецепт семьи» — словами рассказчика; в книге встанет рядом с главой о блюде */}
+      {level && level.recipeCards.length > 0 && (
+        <section aria-labelledby="book-recipe" className="flex flex-col gap-4 rounded-card bg-paper px-5 py-5 shadow-card">
+          <div className="flex flex-col gap-1">
+            <h2 id="book-recipe" className="font-serif text-xl">
+              {level.recipeCards.length > 1 ? "Рецепты нашей семьи" : "Рецепт нашей семьи"}
+            </h2>
+            <p className="text-ink-soft">Собран из рассказа — словами рассказчика, мы ничего не добавляли. В книге он встанет рядом с главой, где о нём рассказано.</p>
+          </div>
+          {level.recipeCards.map((r) => (
+            <div key={r.storyId} className="flex flex-col gap-3">
+              <RecipeCard recipe={r} />
+              {/* перевод — только годный (те же проверки, что у перевода главы); нет его — рецепт только по-русски */}
+              {pair
+                .filter((l): l is "ko" | "kk" => l !== "ru")
+                .map((l) => (r.tr[l] ? <RecipeCard key={l} recipe={r.tr[l]!} lang={l} /> : null))}
+            </div>
+          ))}
         </section>
       )}
 

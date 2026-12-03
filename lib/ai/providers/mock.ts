@@ -51,6 +51,13 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const to = ti.to;
       // #447: глава сборщика целиком — заглушка держит структуру (абзацы, «## » подзаголовки, лесенку, годы), текст условный
       if (ti.chapter) return mockChapterTranslation(ti.text_ru, to ?? "ko");
+      // #553: строка под вопросом интервью (lib/interview/question-line.ts) — один короткий вопрос без заголовка и цитаты.
+      // Заглушка отвечает коротким вопросом с пометкой «пробный перевод», чтобы экран и e2e видели замену строки «≈».
+      if (to !== "ru" && !ti.title && !ti.quote && ti.text_ru.length <= 400 && !ti.text_ru.includes("\n") && ti.text_ru.includes("?")) {
+        return to === "kk"
+          ? { text: "(сынақ аударма) Сол кез туралы тағы да айтып бересіз бе?", title: "", quote: "" }
+          : { text_ko: "(모의 번역) 그때 이야기를 조금 더 들려주시겠어요?", title_ko: "", quote_ko: "" };
+      }
       return to === "kk" ? translateKkFixture : to === "ru" ? translateRuFixture : translateFixture;
     }
     case "completeness": {

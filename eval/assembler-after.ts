@@ -42,7 +42,7 @@ import {
 import { runAssemblerCases, runTailCases, type CaseResult } from "./assembler-cases";
 import { SimBudgetError, withBudget } from "./sim/budget";
 import { checkFacts, tally, type FactCheck } from "./sim/facts";
-import { KK_PERSONAS, renderTranslateBlock, translateAssembled, type LangGate, type TranslateRun } from "./assembler-translate";
+import { KK_PERSONAS, renderTranslateBlock, translateAssembled, translateBudget, type LangGate, type TranslateRun } from "./assembler-translate";
 import type { NamePair } from "@/lib/pipeline/names";
 
 export interface AfterChapter {
@@ -360,8 +360,11 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   let translate: TranslateRun | undefined;
   const targets = bookLangs.filter((l): l is "ko" | "kk" => l !== "ru");
   if (translating && targets.length && !kkOriginal) {
-    const tr = withBudget(o.ai, LIFE_BLOCKS.length * targets.length * 2 + 4);
-    const bk = withBudget(o.backAi ?? o.judgeAi ?? o.ai, LIFE_BLOCKS.length * targets.length + 4);
+    // #615 / #600: лимит — из политики перевода (первая попытка + раунды повтора); повтор — роутером с полным маршрутом
+    const cap = translateBudget(LIFE_BLOCKS.length, targets.length);
+    const tr = withBudget(o.ai, cap.translate);
+    const rt = o.translateRetryAi ? withBudget(o.translateRetryAi, cap.translate) : null;
+    const bk = withBudget(o.backAi ?? o.judgeAi ?? o.ai, cap.back);
     translate = await translateAssembled({
       chapters: assembledChapters.filter((c) => c.src.lang !== "kk").map((c) => ({ block: c.block, composed: c.composed })),
       langs: targets,
@@ -369,7 +372,9 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       behest: level?.behest ?? [],
       translateAi: tr.ai,
       backAi: bk.ai,
-      calls: () => tr.used() + bk.used(),
+      ...(rt ? { retryAi: rt.ai } : {}),
+      ...(o.translateLadder?.length ? { ladder: o.translateLadder } : {}),
+      calls: () => tr.used() + bk.used() + (rt?.used() ?? 0),
     });
   }
 

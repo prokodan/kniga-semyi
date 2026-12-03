@@ -136,6 +136,9 @@ export async function judgeCoherence(ai: Pick<AiRouter, "run">, ch: AsmChapter):
 
 // ---------------- истории ----------------
 
+/** #605: начало отсчёта «времени» словаря семьи в eval — записи истории N получают ENTITY_EPOCH + N минут (воспроизводимо). */
+export const ENTITY_EPOCH = Date.UTC(2026, 0, 1);
+
 /** Истории тестовой личности из её сценария: ответы и уточнения из таблиц, edit как в конвейере (lib/pipeline/steps/edit.ts). */
 export async function storiesFromScript(
   persona: Persona,
@@ -177,7 +180,11 @@ export async function storiesFromScript(
       Object.assign(story, { title: out.title, text_ru: out.text_ru, quote: out.quote, facts: out.facts });
       const { inserts, updates } = mergeEntities(entities, entitiesFromChapter(out), "asm", story.id);
       for (const u of updates) Object.assign(entities.find((e) => e.id === u.id)!, u.patch);
-      for (const i of inserts) entities.push({ ...i, id: `ent-${entities.length + 1}`, updated_at: now().toISOString() } as FamilyEntity);
+      // #605: время записи словаря — по номеру истории, а не по часам. rankEntities при равном числе историй ставит
+      // «свежее» первым: с часами порядок подсказок во входе edit зависел от того, шёл ответ из кэша (записи в одну
+      // миллисекунду) или живым вызовом, — вход менялся, кэш промахивался, и прогон «из кэша» шёл в живые вызовы.
+      const stamp = o.now ? now() : new Date(ENTITY_EPOCH + stories.length * 60_000);
+      for (const i of inserts) entities.push({ ...i, id: `ent-${entities.length + 1}`, updated_at: stamp.toISOString() } as FamilyEntity);
     } catch (e) {
       if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
       story.error = e.message;
@@ -312,6 +319,9 @@ export interface AsmOptions {
    * (другая модель, чем перевод; scripts/eval-assembler.ts даёт роутер оценщика). Нет — роутер оценщика (judgeAi).
    */
   backAi?: Pick<AiRouter, "run">;
+  /** #600: роутер повтора перевода главы — полный маршрут translate прода; модели маршрута по порядку — translateLadder */
+  translateRetryAi?: Pick<AiRouter, "run">;
+  translateLadder?: readonly string[];
   /** Переводить главы (по умолчанию — да, вместе со связками; у моделей сравнения выключено) */
   translate?: boolean;
 }

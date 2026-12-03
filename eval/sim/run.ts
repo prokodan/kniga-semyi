@@ -5,7 +5,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, translateInput, type AiStep } from "@/lib/ai/types";
 import { bankForPacks, type QuestionBank } from "@/lib/interview/bank";
 import { createInterview, type AnswerResult } from "@/lib/interview/engine";
-import type { SessionState } from "@/lib/interview/policy";
+import { isClosed, type SessionState } from "@/lib/interview/policy";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { fixCyrillic } from "@/lib/pipeline/cyrillic";
 import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
@@ -18,6 +18,7 @@ import { applySpellings, learnSpellings, requiredSpellings, type NamePair } from
 import type { BookLang, FamilyEntity, LifeBlock, Story, StoryFact } from "@/lib/types";
 import { SimBudgetError, withBudget } from "./budget";
 import { checkFacts, type FactCheck } from "./facts";
+import { fullBookStats, repeatCheck, simChapters, type FullBookStats } from "./full-book";
 import type { Persona } from "./persona";
 
 /** Вызовов ИИ на один ход интервью: persona_reply + completeness + next_question. */
@@ -89,6 +90,8 @@ export interface SimResult {
   stopDetail?: string;
   /** #121: словарь семьи после прогона — люди и места с корейским написанием (как в конвейере) */
   names?: NamePair[];
+  /** #492 (только с gapQuestions): повторы вопросов, покрытие обязательных пунктов, «пробелов закрыто N из M» */
+  fullBook?: FullBookStats;
 }
 
 export interface SimOptions {
@@ -120,6 +123,13 @@ export interface SimOptions {
    * prompts/next_question.v2.md, completeness.v2.md / completeness.nextv2.md). Бесплатная глава в симуляторе не ограничивает.
    */
   bookAssembler?: boolean;
+  /**
+   * #492: подфлаг gap_questions (вместе с bookAssembler) — интервью спрашивает о пробелах «собранных» глав: раздел,
+   * который интервью закрыло, считается собранным, пробелы — функцией сборщика (eval/sim/full-book.ts). Вопрос пробела,
+   * которого нет в банке прогона («полная книга» — по три вопроса на раздел), берётся из полного банка v2 личности.
+   * В результате — `fullBook`. По умолчанию выключен: прогон и входы ИИ как раньше (общий кэш eval не трогается).
+   */
+  gapQuestions?: boolean;
 }
 
 const FAMILY = "sim-family";
@@ -144,13 +154,25 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     if (opts.persona.packs) repo.packs.set(FAMILY, opts.persona.packs);
     repo.cards.set(STORYTELLER, { gender: opts.persona.gender ?? null, birthYear: opts.persona.birthYear ?? null });
   }
+  const gapsOn = v2 && Boolean(opts.gapQuestions);
   const interview = createInterview({
     ai: budget.ai,
     repo,
     bank,
     ...(opts.fewerCalls ? { fewerCalls: async () => true } : {}),
     ...(v2 ? { bookAssembler: async () => true } : {}),
+    ...(gapsOn ? { gapQuestions: async () => true, gapBank: bankForPacks(opts.persona.packs ?? null, "ru", { bookAssembler: true }) } : {}),
   });
+  // #492: «собранные» главы и их пробелы — на лету, по рассказам на эту минуту; что нашлось за прогон — в отчёт
+  const reported = new Map<string, string>();
+  const repeats = repeatCheck();
+  if (gapsOn) {
+    repo.chaptersResolver = (storytellerId) => {
+      const rows = simChapters({ repo, storytellerId, bank: bank ?? interview.bank, packs: opts.persona.packs, gender: opts.persona.gender ?? null });
+      for (const r of rows) for (const g of r.gaps) reported.set(g.item, r.block);
+      return rows;
+    };
+  }
   const maxQuestions = opts.maxQuestions ?? Number.POSITIVE_INFINITY;
 
   const turns: Turn[] = [];
@@ -161,7 +183,12 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
 
   const mainStories = () => [...repo.stories.values()].filter((s) => !s.parent_story_id);
   /** Агент задаёт основной вопрос (с фразой-связкой). Возвращает текст, который слышит рассказчик. */
-  const ask = (q: { id: string; block: LifeBlock; ru: string }, bridge = "") => {
+  const ask = (q: { id: string; block: LifeBlock; ru: string; gap?: string }, bridge = "") => {
+    if (gapsOn) {
+      // состояние уже сохранено движком: закрытый вопрос, который звучит снова не как пробел и не как уточнение, — повтор
+      const st = ([...repo.sessions.values()].at(-1)?.state ?? {}) as SessionState;
+      repeats.ask(q, { closed: isClosed(st, q.id), detail: Boolean(q.gap) || Boolean(st.pending_followup) });
+    }
     if (!stats.has(q.id)) stats.set(q.id, { id: q.id, block: q.block, text: q.ru, followups: 0, outcome: "not_finished" });
     const text = bridge ? `${bridge} ${q.ru}` : q.ru;
     turns.push({ role: "agent", text, questionId: q.id });
@@ -281,7 +308,10 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
       // после — приведение к словарю и запоминание написаний новых имён.
       const { inserts, updates } = mergeEntities(entities, entitiesFromChapter(edited), "sim", story.id);
       for (const u of updates) Object.assign(entities.find((e) => e.id === u.id)!, u.patch);
-      for (const i of inserts) entities.push({ ...i, id: `ent-${entities.length + 1}`, updated_at: now().toISOString() });
+      // #605: время записи словаря — по номеру главы, а не по часам (иначе порядок подсказок во входе edit зависит от
+      // того, пришёл ответ из кэша или живым вызовом, и прогон «из кэша» не воспроизводится)
+      const stamp = opts.now ? now() : new Date(Date.UTC(2026, 0, 1) + chapters.length * 60_000);
+      for (const i of inserts) entities.push({ ...i, id: `ent-${entities.length + 1}`, updated_at: stamp.toISOString() });
       // #231: книга ru,kk — перевод ru → kk (как конвейер для семьи с флагом lang_kk); ru — без перевода
       if (langs.includes("kk")) {
         // #298: как конвейер (lib/pipeline/steps/translate.ts → toKazakh): словарь семьи во входе, после — алфавит,
@@ -350,5 +380,6 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     stoppedBy,
     stopDetail,
     names: requiredSpellings(entities),
+    ...(gapsOn ? { fullBook: fullBookStats({ repo, storytellerId: STORYTELLER, state, packs: opts.persona.packs, reported, repeats: repeats.repeats }) } : {}),
   };
 }
