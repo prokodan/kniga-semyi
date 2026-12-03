@@ -334,8 +334,15 @@ export function applyTouched(
     const q = ctx.find(item.questions[0]!);
     if (!q || q.id === ctx.question.id) continue;
     res.entries.push({ ...t, questionId: q.id });
-    if (isClosed(state, q.id) || !forFamily(item, s) || ctx.except?.includes(q.id)) continue;
     const key = baseQuestionId(q.id);
+    if (isClosed(state, q.id) || !forFamily(item, s) || ctx.except?.includes(q.id)) {
+      // #712: вопрос уже закрыт (задан раньше), а тему теперь отклонили — ждущее углубление по ней снимаем
+      if (s.deepen?.[key] && isClosed(state, q.id) && refusedTouch({ ...t, refused: saidNo }, ctx.answer)) {
+        delete s.deepen[key];
+        state.later_question_ids = removeValue(state.later_question_ids, q.id);
+      }
+      continue;
+    }
     if (refusedTouch({ ...t, refused: saidNo }, ctx.answer)) {
       // #698 (решение Данила): отказ рядом с куском = пропуск темы, как кнопка «пропустить». #712: и не возвращается —
       // ни «позже», ни углублением, ни вопросом по пробелу (#492)

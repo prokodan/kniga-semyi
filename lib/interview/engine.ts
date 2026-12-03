@@ -1188,7 +1188,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       let storyTouched = main.touched ?? [];
       if (multi) {
         // #711: сначала опоздавшая разметка прошлого ответа, потом — этого (touch, если успел; иначе проверки полноты)
-        await applyLateTouch(state);
+        await applyLateTouch(state, { main });
         const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: question.id, ...(ctx.latestId ? { latestId: ctx.latestId } : {}), checkMs });
         storyTouched = await markTouched(state, sp, question, main, marks, { answer, latest: ctx.latest ?? answer, latestId: ctx.latestId });
       }
@@ -1456,7 +1456,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
    * отказ — тема пропущена; запись — в stories.touched той истории. Вопрос, что звучит сейчас, не трогаем. Нет ответа —
    * оставляем до следующего хода (`endOfTurn` — ход кончился: считаем попытку; после TOUCH_WAIT_TURNS забываем).
    */
-  async function applyLateTouch(state: SessionState, o: { endOfTurn?: boolean } = {}): Promise<void> {
+  async function applyLateTouch(state: SessionState, o: { endOfTurn?: boolean; main?: Story } = {}): Promise<void> {
     const sp = spineOf(state);
     const wait = sp?.spine.touch_wait;
     const run = touchRuns.get(state);
@@ -1475,7 +1475,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     touchFlights.delete(wait.storyId);
     if (!marks?.length) return;
     try {
-      const story = await repo.getStory(wait.storyId);
+      // История этого хода (уточнение к тому же рассказу) — берём её же объект: разметку хода запишут поверх него, и
+      // свежая копия из базы потеряла бы записи опоздавшей разметки (в stories.touched их не оказалось бы)
+      const story = o.main?.id === wait.storyId ? o.main : await repo.getStory(wait.storyId);
       const question = lookup(wait.questionId) ?? byItemQuestion(wait.questionId);
       if (!story || !question) return;
       const current = state.current_question_id;
@@ -1519,7 +1521,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #711: длинный рассказ — разметка своим шагом, параллельно с проверкой полноты
     const touchRun = startTouch(state, sp, question, main, text);
     const checkStarted = performance.now();
-    await applyLateTouch(state);
+    await applyLateTouch(state, { main });
     try {
       const answer = combinedAnswer(main, text);
       const res = await ai.run(
@@ -1604,7 +1606,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const homeItem = primaryItem(home.id, sp.packs)?.id ?? "";
       const touchRun = startTouch(state, sp, eq, main, text, [homeItem]);
       const checkStarted = performance.now();
-      await applyLateTouch(state);
+      await applyLateTouch(state, { main });
       try {
         const res = await ai.run(
           "completeness",

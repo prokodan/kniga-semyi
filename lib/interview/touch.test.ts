@@ -507,6 +507,57 @@ describe("#715: отметка экскурсии в уточнении исто
   });
 });
 
+describe("#711: опоздавшая разметка и уточнение к тому же рассказу", () => {
+  it("уточнение к рассказу, чья разметка опоздала: записи опоздавшей разметки остаются в stories.touched (не затираются разметкой хода)", async () => {
+    // монолог размечается дольше ожидания; интервью задаёт уточнение к тому же рассказу; ответ на уточнение — длинный
+    // со своей разметкой touch (блюда дома): запись хода не должна стереть опоздавшие записи монолога
+    const follow = "Ну что ещё сказать, жили мы дружно, работали много, родители нас в строгости держали, но любили. А по праздникам омани кукси варила на всю родню, это я хорошо помню.";
+    const cache = new Map<string, AiOutput<"touch">>();
+    const t = setupKim({
+      multi: true,
+      override: {
+        completeness: async (input, base) => {
+          const res = await base();
+          // на монолог — уточнение (рассказ остаётся открытым), дальше — принят
+          return input.answer === ROOTS.text ? { ...res, covered: [], done: false, missing: ["год рождения"], followup: "А в каком году это было?", touched: [] } : { ...res, touched: [] };
+        },
+        touch: async (input) => {
+          const key = JSON.stringify(input);
+          if (!cache.has(key)) {
+            if (input.answer === ROOTS.text) await sleep(TOUCH_GRACE_MS + 300);
+            const own = input.answer === follow ? [{ item: "T1", cue: "по праздникам омани кукси варила на всю родню", quote: { start: "А по праздникам омани", end: "на всю родню" }, found: [{ need: "какие блюда", words: "кукси варила" }] }] : [];
+            cache.set(key, { touched: [...goldTouched(input), ...own] });
+          }
+          return cache.get(key)!;
+        },
+      },
+    });
+    const s = await t.start();
+    const r = await t.answer(s.sessionId, ROOTS.text);
+    expect(r.type).toBe("followup");
+    expect((await t.state(s.sessionId)).spine?.touch_wait).toMatchObject({ questionId: "roots-01" });
+    await t.answer(s.sessionId, follow);
+    const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01" && !x.parent_story_id)!;
+    expect(story.touched?.map((x) => x.item)).toEqual(expect.arrayContaining(["R2", "R4", "R3", "R8", "H4", "T1"]));
+    const st = await t.state(s.sessionId);
+    expect(st.spine?.touch_wait ?? null).toBeNull();
+    expect(Object.keys(st.spine?.deepen ?? {})).toEqual(expect.arrayContaining([qid("R3")]));
+  });
+
+  it("#712: вопрос уже задан, углубление по нему ждёт, а тему отклонили — ждущее углубление снято", () => {
+    const h6 = qid("H6");
+    const state: SessionState = { answered_question_ids: [h6], later_question_ids: [] };
+    const sp = ctxOf({ deepen: { [h6]: { cue: "В пятнадцатом году она ушла от нас", missing: [], storyId: "s0" } } });
+    const mark: TouchMark = { item: "H6", level: "partial", missing: [], cue: "Галя ушла в пятнадцатом", quote: { start: "Галя ушла в пятнадцатом", end: "не хочу об этом" } };
+    applyTouched(state, sp, [mark], { find, question: q("traditions-01"), answer: TRADITIONS.text, storyId: "s1" });
+    expect(sp.spine.deepen?.[h6]).toBeUndefined();
+    // без отказа ждущее углубление закрытого вопроса не трогаем
+    const sp2 = ctxOf({ deepen: { [h6]: { cue: "x", missing: [], storyId: "s0" } } });
+    applyTouched({ answered_question_ids: [h6] }, sp2, [{ ...mark, cue: "Мама шила на всю улицу", quote: { start: "Мама шила", end: "стучала" } }], { find, question: q("roots-01"), answer: ROOTS.text, storyId: "s1" });
+    expect(sp2.spine.deepen?.[h6]).toBeDefined();
+  });
+});
+
 describe("#735: решения Данила 03.12", () => {
   const kim = needKinds(find, KIM_PACKS);
   const itemsOf = (ids: string[]) => touchItems(find, {}, ctxOf(), q("roots-01")).filter((i) => ids.includes(i.id));
