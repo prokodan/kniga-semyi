@@ -15,7 +15,8 @@ import "server-only";
 //    фразу (takes: 1) — остаток суточного лимита останется живому интервью.
 //  - Голос не меняется: синтез — только выбранной моделью (synth.ts → onlyModel, запасные модели маршрута исключены);
 //    сменили голос или стиль посреди запуска — запуск останавливается, а не смешивает голоса.
-import { getAiMode } from "@/lib/ai";
+import { getAiMode, getAiStore } from "@/lib/ai";
+import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { priceOf } from "@/lib/ai/config";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
 import { getDbOrNull } from "@/lib/db";
@@ -54,12 +55,36 @@ export const BATCH_LEASE_MS = 58_000;
 export const PACE_START_MS = 6_000;
 export const PACE_MIN_MS = 4_000;
 export const PACE_MAX_MS = 20_000;
+/**
+ * #632: темп, когда озвучку обслуживает Vertex AI (первая запись маршрута tts для модели голоса — vertex, провайдер включён,
+ * ключ задан). Замер 03.12 (проба, прод): 130 вызовов подряд без паузы ≈ 24 в минуту — ни одного 429. Дубли по-прежнему
+ * идут по одному, а один дубль занимает ≈ 4–5 с (синтез ≈ 2,4 с + обработка и загрузка), так что при шаге 2,5 с между
+ * стартами выходит ≈ 12–14 в минуту — вдвое ниже проверенного. Упрёмся в лимит — шаг растёт так же (× 1,5).
+ */
+export const VERTEX_PACE_START_MS = 2_500;
+export const VERTEX_PACE_MIN_MS = 1_000;
 /** Столько пачек подряд только с отказами по лимиту (429) и без нового дубля — останавливаемся: лимит дня / ключ */
 export const MAX_LIMITED = 5;
 /** После отказа по лимиту в минуту следующую пачку звать не раньше чем через столько */
 export const LIMIT_BACKOFF_MS = 60_000;
 /** После обычного падения — через столько */
 export const FAIL_BACKOFF_MS = 15_000;
+
+/**
+ * #632: озвучку этой моделью обслуживает Vertex — в маршруте tts первая запись с моделью голоса принадлежит vertex,
+ * провайдер включён в настройках и ключ задан. Любая ошибка чтения настроек — «нет» (осторожный темп).
+ */
+export async function ttsOnVertex(model: string): Promise<boolean> {
+  try {
+    if (!vertexProvider.isConfigured()) return false;
+    const store = getAiStore();
+    const first = (await store.getRoute("tts")).providers.find((e) => e.model === realModel(model));
+    if (first?.provider !== "vertex") return false;
+    return (await store.getProviderSettings("vertex")).enabled;
+  } catch {
+    return false;
+  }
+}
 
 /** Отказ по лимиту провайдера (роутер ИИ: «rate_limited: 429…», «остывает после 429») — ждать, а не считать падением. */
 export const isRateLimited = (error: string | null | undefined) => /rate[_ ]limited|\b429\b|quota|RESOURCE_EXHAUSTED/i.test(error ?? "");
@@ -213,7 +238,6 @@ function freshJob(snap: Snapshot, by: JobBy, now: number, takes: number = TAKES)
     batches: 0,
     stalls: 0,
     limited: 0,
-    pace_ms: PACE_START_MS,
     attempts: {},
     synthesized: 0,
     seconds: 0,
@@ -270,6 +294,8 @@ export interface BatchOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Шаг между стартами дублей (тесты); по умолчанию — темп запуска, а с заглушкой ИИ — 0 */
   paceMs?: number;
+  /** Озвучку обслуживает Vertex (тесты); по умолчанию — по маршруту tts и настройкам провайдера */
+  vertex?: boolean;
   /** Только эти фразы (ключи) — для тестов: вся библиотека — сотни дублей */
   only?: readonly string[];
 }
@@ -353,9 +379,12 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   let seconds = 0;
   let lastError: string | null = null;
   // по одному дублю, не чаще темпа: параллельные вызовы провайдер режет лимитом (429)
-  const basePace = Math.max(PACE_MIN_MS, Math.min(PACE_MAX_MS, job.pace_ms ?? PACE_START_MS));
+  const mock = getAiMode() === "mock";
+  const vertex = opts.vertex ?? (mock ? false : await ttsOnVertex(job.model));
+  const [paceStart, paceMin] = vertex ? [VERTEX_PACE_START_MS, VERTEX_PACE_MIN_MS] : [PACE_START_MS, PACE_MIN_MS];
+  const basePace = Math.max(paceMin, Math.min(PACE_MAX_MS, job.pace_ms ?? paceStart));
   // заглушка ИИ (mock: локально, e2e) лимитов не имеет — там без пауз
-  const pace = opts.paceMs ?? (getAiMode() === "mock" ? 0 : basePace);
+  const pace = opts.paceMs ?? (mock ? 0 : basePace);
   const nap = opts.sleep ?? sleep;
   let lastStart = 0;
   for (const { req, hash } of jobs) {
@@ -388,7 +417,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     // pending — синтез не уложился в срок пачки: не падение, дубль подберёт следующая пачка
   }
   // темп на следующую пачку: упёрлись в лимит — реже; прошли чисто — чуть чаще
-  const nextPace = limited > 0 ? Math.min(PACE_MAX_MS, Math.round(basePace * 1.5)) : synthesized >= 3 && failed === 0 ? Math.max(PACE_MIN_MS, Math.round(basePace * 0.9)) : basePace;
+  const nextPace = limited > 0 ? Math.min(PACE_MAX_MS, Math.round(basePace * 1.5)) : synthesized >= 3 && failed === 0 ? Math.max(paceMin, Math.round(basePace * 0.9)) : basePace;
 
   const after = await snapshot(store, opts.only);
   const p = progressOf(after.items, after.clips, attempts, after.spec, depth);

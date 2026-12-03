@@ -14,6 +14,7 @@ import { getAiMode } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { usageEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { clipProvider, comparePairs, providerLabel } from "@/lib/voice/compare";
 import { getLibraryJob, jobView, type JobView } from "@/lib/voice/library-job";
 import { summarizeEvents, summarizeStages, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
@@ -106,6 +107,8 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   const chosenModel = lib ? realModel(lib.spec.model) : "—";
   const done = items.filter((i) => i.takes.length === 3 && i.takes.every((c) => c?.status === "ready")).length;
   const chosen = items.filter((i) => i.row?.chosen !== null && i.row?.chosen !== undefined).length;
+  // #632: фразы, где рядом лежат дубли прежнего ключа и Vertex, — послушать и сравнить
+  const pairs = comparePairs(items);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 px-4 py-6">
@@ -229,6 +232,38 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           <summary className="min-h-12 cursor-pointer py-3">Запасной способ: генерировать из этой вкладки (её нельзя закрывать)</summary>
           <LibraryRunner env={env} remaining={items.length - done} />
         </details>
+        {pairs.length ? (
+          <Card id="compare">
+            <div data-compare className="flex flex-col gap-3">
+              <p>
+                <b>Сравнить на слух: прежний ключ ↔ Vertex.</b> Одна и та же фраза, тот же голос и стиль — разный путь синтеза (#632). Звучат одинаково — библиотеку
+                не перегенерируем.
+              </p>
+              {pairs.map(({ item, before, vertex }) => (
+                <div key={item.key} className="flex flex-col gap-2 border-t border-line pt-3">
+                  <p>
+                    {item.text}{" "}
+                    <a href={`#t-${item.key}`} className="text-sm text-ink-soft underline underline-offset-4">
+                      к фразе
+                    </a>
+                  </p>
+                  {[...before, ...vertex].map((i) => {
+                    const c = item.takes[i]!;
+                    const url = c.path ? takeUrls.get(c.path) : undefined;
+                    return (
+                      <div key={i} className="flex min-h-12 flex-wrap items-center gap-2">
+                        <span className="w-44 text-sm">
+                          Дубль {i + 1} · <b>{providerLabel(c)}</b>
+                        </span>
+                        {url ? <audio controls preload="none" src={url} className="min-w-0 flex-1" /> : <span className="text-sm text-muted">нет файла</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : null}
         <div className="flex flex-col gap-2">
           {items.map((it) => (
             <Card key={it.key} id={`t-${it.key}`}>
@@ -243,6 +278,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                     <label key={i} className="flex min-h-12 flex-wrap items-center gap-2">
                       <input type="radio" name="take" value={i} defaultChecked={(it.row?.chosen ?? 0) === i} className="size-5" />
                       <span className="w-16 text-sm">Дубль {i + 1}</span>
+                      {c?.status === "ready" ? (
+                        <span className="text-xs text-muted" data-via={clipProvider(c) ?? "before"}>
+                          {providerLabel(c)}
+                        </span>
+                      ) : null}
                       {c?.status === "ready" && c.path && takeUrls.get(c.path) ? (
                         <audio controls preload="none" src={takeUrls.get(c.path)} className="min-w-0 flex-1" />
                       ) : (

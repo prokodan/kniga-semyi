@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { BLOCKS } from "@/content/questions/blocks";
 import { bankFor } from "@/content/questions/spine";
+import { createQuestionBank } from "@/lib/interview/bank";
+import { GAP_PHRASES, YEAR_ASK } from "@/lib/interview/gaps";
+import { blockResume } from "@/lib/interview/policy";
+import { GENDER_TEXTS, nameAskText } from "@/lib/interview/spine";
+import { LIFE_BLOCKS } from "@/lib/types";
 import { ENGINE_PHRASES, libraryTexts } from "./library-texts";
-import { textKey } from "./text";
+import { segmentText, textKey } from "./text";
 
 describe("#572 студийная библиотека: что в неё входит", () => {
   it("фразы движка дословно есть в lib/interview/engine.ts (поменяли там — поменяйте в ENGINE_PHRASES)", () => {
@@ -25,5 +31,50 @@ describe("#572 студийная библиотека: что в неё вхо�
     expect(t.some((x) => x.kind === "gentle" && x.text === "Если не хочется — можно пропустить.")).toBe(true);
     expect(t.some((x) => x.kind === "reask" && x.text === "Если не так — поправьте меня.")).toBe(true);
     expect(t.every((x) => !/\$\{|«\s*»/.test(x.text))).toBe(true);
+  });
+
+  const keys = () => new Set(libraryTexts().map((t) => t.key));
+  /** Весь текст закрыт библиотекой — живого синтеза нет */
+  const allLibrary = (text: string) => segmentText(text, (k) => keys().has(k)).every((p) => p.kind === "library");
+
+  it("#621: вопросы банка по полу рассказчика — все варианты GENDER_TEXTS; переспросы имени мамы, папы и супруга", () => {
+    const t = libraryTexts();
+    for (const [id, v] of Object.entries(GENDER_TEXTS)) {
+      for (const text of [v.m, v.f, v.n]) expect(t.some((x) => x.kind === "question" && x.text === text), `${id}: ${text}`).toBe(true);
+    }
+    expect(Object.keys(GENDER_TEXTS).length).toBeGreaterThanOrEqual(2);
+    for (const text of ["А как звали вашу маму?", "А как звали вашего папу?", "А как звали вашего мужа?", "А как звали вашу жену?", "А как звали вашу вторую половину?"]) {
+      expect(t.some((x) => x.kind === "reask" && x.text === text), text).toBe(true);
+    }
+    // тексты берутся из движка, а не копируются: поменяют там — библиотека попросит новый текст сама
+    for (const item of ["R3", "R4", "L1"]) for (const gender of ["m", "f", null] as const) expect(keys().has(textKey(nameAskText(item, { gender })!))).toBe(true);
+    // с бережной припиской вопрос по полу тоже целиком из библиотеки
+    expect(allLibrary(`${GENDER_TEXTS["love-01"]!.n} Если не хочется — можно пропустить.`)).toBe(true);
+  });
+
+  it("#657: вопросы о годе, возврат к главе и возврат в раздел — в библиотеке; заголовки глав — как у банка интервью", () => {
+    const t = libraryTexts();
+    for (const [item, y] of Object.entries(YEAR_ASK)) expect(t.some((x) => x.kind === "reask" && x.text === y.text), item).toBe(true);
+    expect(Object.keys(YEAR_ASK).length).toBeGreaterThanOrEqual(6);
+    expect(t.some((x) => x.kind === "bridge" && x.text === GAP_PHRASES.more)).toBe(true);
+    const bank = createQuestionBank();
+    for (const b of LIFE_BLOCKS) {
+      const title = bank.blockTitle(b).ru; // тот же заголовок, что движок подставляет в GAP_PHRASES (engine.ts → gapTitle)
+      expect(BLOCKS.find((x) => x.id === b)?.ru).toBe(title);
+      expect(keys().has(textKey(GAP_PHRASES.back(title))), `back: ${title}`).toBe(true);
+      expect(keys().has(textKey(GAP_PHRASES.detail(title))), `detail: ${title}`).toBe(true);
+      expect(keys().has(textKey(blockResume(b))), `resume: ${b}`).toBe(true);
+    }
+  });
+
+  it("#657: то, что звучит целиком, — из библиотеки: возврат к главе + вопрос о годе; возврат в раздел + вопрос банка", () => {
+    const title = BLOCKS.find((b) => b.id === "childhood")!.ru;
+    expect(allLibrary(`${GAP_PHRASES.detail(title)} ${YEAR_ASK.C1!.text}`)).toBe(true);
+    expect(allLibrary(`${GAP_PHRASES.more} ${YEAR_ASK.R1!.text}`)).toBe(true);
+    const q = bankFor(["general"], "ru", { bookAssembler: true }).find((x) => x.block === "work")!;
+    expect(allLibrary(`${blockResume("work")} ${q.ru}`)).toBe(true);
+    // живой мостик модели перед возвратом — живым и остаётся, остальное — из библиотеки
+    const parts = segmentText(`Спасибо, что рассказали о Күләш-апа. ${GAP_PHRASES.back(title)} ${q.ru}`, (k) => keys().has(k));
+    expect(parts.map((p) => p.kind)).toEqual(["live", "library", "library"]);
   });
 });

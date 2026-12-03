@@ -350,3 +350,56 @@ test("#593: отклик сразу после ответа; живой синт
     await shot(page, "10-admin-stages", false);
   });
 });
+
+test("#630 (б): расшифровка зависла — первые ≈ 10 с на экране ожидания индикатор, потом «Дальше, не ждать»", async ({ page }) => {
+  test.skip(test.info().project.name !== "iphone", "один проект: проверяем отсчёт, а не вёрстку");
+  test.setTimeout(150_000);
+  await page.setViewportSize(SIZE);
+  await iosAudio(page);
+  await countingSynth(page);
+
+  await page.goto("/start?pack=koryo");
+  await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E ожидание ${Date.now().toString(36)}`);
+  await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Роза");
+  await agreeConsent(page);
+  await page.getByRole("button", { name: "Создать книгу" }).click();
+  await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
+
+  // «расшифровка зависла»: ответ ручки answer придерживаем на 14 с — дольше, чем экран показывает только индикатор
+  const HOLD_MS = 14_000;
+  await page.route(/\/api\/sessions\/[^/]+\/answer/, async (route) => {
+    await new Promise((r) => setTimeout(r, HOLD_MS));
+    await route.continue().catch(() => {});
+  });
+
+  await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
+  await page.getByRole("button", { name: "Отправить рассказ" }).click();
+  await expect(page.getByText("Слушаем ваш рассказ и готовим следующий вопрос…")).toBeVisible({ timeout: 60_000 });
+  const t0 = Date.now();
+  const skip = page.getByRole("button", { name: "Дальше, не ждать" });
+
+  await test.step("сразу и через 6 с — индикатор, кнопки нет", async () => {
+    await expect(page.locator("[data-wait-indicator]")).toBeVisible();
+    await expect(skip).toHaveCount(0);
+    await shot(page, "08-wait-indicator");
+    await page.waitForTimeout(6_000);
+    await expect(page.locator("[data-wait-indicator]")).toBeVisible();
+    await expect(skip).toHaveCount(0);
+  });
+
+  await test.step("через ≈ 10 с — кнопка вместо индикатора, не раньше", async () => {
+    await expect(skip).toBeVisible({ timeout: 8_000 });
+    expect(Date.now() - t0).toBeGreaterThan(8_000); // t0 снят чуть позже открытия экрана — запас 2 с
+    await expect(page.locator("[data-wait-indicator]")).toHaveCount(0);
+    await shot(page, "09-wait-skip");
+  });
+
+  await test.step("ответ дошёл — экран ожидания закрылся, интервью идёт дальше", async () => {
+    await expect(page.getByText("Слушаем ваш рассказ и готовим следующий вопрос…")).toHaveCount(0, { timeout: 60_000 });
+    await expect(skip).toHaveCount(0);
+  });
+  await page.unroute(/\/api\/sessions\/[^/]+\/answer/);
+});
+

@@ -118,7 +118,11 @@ export async function upgradeClip(clip: ClipRow, store: VoiceStore = getVoiceSto
   if (!src) return clip;
   try {
     const wav = await store.download("private", src);
-    const patch = { ...(await storeProcessed(store, clip.hash, clip.kind, wav)), orig_path: src };
+    const processed = await storeProcessed(store, clip.hash, clip.kind, wav);
+    // замер синтеза и провайдер (#632) — сведения о синтезе, а не об обработке: переобработка их не стирает
+    const was = (clip.audio ?? {}) as Record<string, unknown>;
+    const kept = Object.fromEntries(["synthMs", "provider"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
+    const patch = { ...processed, audio: { ...processed.audio, ...kept }, orig_path: src };
     await store.updateClip(clip.hash, patch);
     return { ...clip, ...patch };
   } catch (e) {
@@ -188,7 +192,8 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string): Promise<
       const done: Partial<ClipRow> = {
         status: "ready",
         ...processed,
-        audio: { ...processed.audio, synthMs },
+        // provider (#632) — через кого синтезирован дубль (vertex / gemini / …): в /admin/voice видно, чем сделан каждый
+        audio: { ...processed.audio, synthMs, provider: res.provider },
         orig_path: origPath(hash),
         used_model: res.model,
         error: null,
