@@ -6,8 +6,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
+import { createElement, type ReactElement } from "react";
+import { Document, Page, Text, renderToBuffer } from "@react-pdf/renderer";
 import { describe, expect, it } from "vitest";
 import { DEMO_BOOK, DEMO_STORIES } from "./demo";
+import { FAMILY_RU, primeBookFonts, primeGlyphs, registerBookFonts } from "./fonts";
 import { renderBook } from "./render";
 
 const MIXED = "Ерлан 질 ЗИЛ 고맙습니다";
@@ -131,5 +134,48 @@ describe("PDF: казахские буквы (#231)", () => {
       for (const g of glyphs) if (g.c.trim()) expect(g.font, g.c).toMatch(/NotoSerif-(Regular|Bold|Italic)/);
       for (let k = 1; k < glyphs.length; k++) expect(glyphs[k]!.x).toBeGreaterThanOrEqual(glyphs[k - 1]!.x + glyphs[k - 1]!.w - 0.5);
     }
+  }, 60_000);
+});
+
+// #641: строка из issue. Причина — кэш глифов fontkit: «Ы» составлена из «Ь» + «І», и после PDF с прописной «Ы» глиф «І»
+// оставался без символа до конца процесса. Тест повторяет порядок: сначала документ с «Ы», потом заголовок вразрядку.
+describe("PDF: прописная казахская «І» в заголовке вразрядку (#641)", () => {
+  const TITLE = "Біздің отбасының рецепті";
+  const kicker = { fontFamily: FAMILY_RU, fontSize: 8, letterSpacing: 1.6, textTransform: "uppercase" as const };
+  const pageText = async (el: ReactElement) => {
+    const pdf = await renderToBuffer(createElement(Document, null, createElement(Page, { size: "A5" }, el)));
+    return mupdf.Document.openDocument(pdf, "application/pdf").loadPage(0).toStructuredText("preserve-whitespace").asText();
+  };
+
+  it("«БІЗДІҢ ОТБАСЫНЫҢ РЕЦЕПТІ» после документа с «Ы»: все буквы на месте, «І» с юникодом — три начертания", async () => {
+    registerBookFonts();
+    await primeBookFonts();
+    for (const face of [{}, { fontWeight: 700 }, { fontStyle: "italic" as const }]) {
+      // документ с составными глифами: «Ы» и «Ї» (части — «І»), «Ì» (часть — латинская «I»)
+      expect(await pageText(createElement(Text, { style: { ...face, fontFamily: FAMILY_RU } }, "СЫН Ї Ì"))).toContain("СЫН");
+      const text = await pageText(createElement(Text, { style: { ...kicker, ...face } }, `${TITLE} · Chapter III`));
+      expect(text).not.toContain("\ufffd");
+      expect(text.replace(/\s+/g, "")).toContain("БІЗДІҢОТБАСЫНЫҢРЕЦЕПТІ·CHAPTERIII");
+    }
+  }, 60_000);
+
+  it("primeGlyphs чинит и уже испорченный кэш: глиф без символа получает свой", () => {
+    const glyph: { codePoints?: number[] } = { codePoints: [] };
+    const font = { characterSet: [0x406], glyphForCodePoint: () => glyph };
+    primeGlyphs(font);
+    expect(glyph.codePoints).toEqual([0x406]);
+  });
+
+  it("книга за книгой в одном процессе: казахская «І» прописными в тексте главы цела после книги с «Ы»", async () => {
+    const one = DEMO_STORIES[0]!;
+    await renderBook({ ...DEMO_BOOK, stories: [{ ...one, title: "СЫН И МЫ" }], voiceUrl });
+    const texts = [{ story_id: one.id, lang: "kk" as const, title: "БІЗДІҢ ОТБАСЫ", text: "ІЛИЯС пен ІҢКӘР. БІЗДІҢ ОТБАСЫНЫҢ РЕЦЕПТІ.", quote: null }];
+    const r = await renderBook({ ...DEMO_BOOK, stories: [one], voiceUrl, langs: ["ru", "kk"], texts });
+    const doc = mupdf.Document.openDocument(r.pdf, "application/pdf");
+    let all = "";
+    for (let i = 0; i < doc.countPages(); i++) all += doc.loadPage(i).toStructuredText("preserve-whitespace").asText();
+    expect(all).not.toContain("\ufffd");
+    expect(all.replace(/\s+/g, "")).toContain("БІЗДІҢОТБАСЫНЫҢРЕЦЕПТІ");
+    expect(all).toContain("ІЛИЯС");
   }, 60_000);
 });
