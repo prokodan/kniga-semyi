@@ -94,6 +94,12 @@ export interface SpineState {
    * Когда вопрос приходит в своей главе — не задаём заново, а углубляем: «Вы рассказывали: «cue». <вопрос о missing[0]>».
    */
   deepen?: Record<string, { cue: string; missing: string[]; storyId: string }>;
+  /**
+   * Решение Данила 04.12 (ночь): рядом с рассказом об этом пункте в чужом ответе прозвучало горе или пауза («слёзы сами
+   * текут, как маму вспомню»). Тема не снята: вопрос пункта звучит из банка, без цитаты, с припиской «Если не хочется —
+   * можно пропустить»; углублений и экскурсий по нему нет. Ключ — вопрос пункта без суффикса пакета.
+   */
+  tender?: string[];
   /** #677 B2: сколько экскурсий задано — по разделу, из которого ушли, и за сессию */
   excursions?: { perBlock: Partial<Record<LifeBlock, number>>; total: number };
   /** #677 B2: сейчас звучит экскурсия — уточнение по «чужой» истории к рассказу storyId; после ответа — назад в home */
@@ -177,6 +183,8 @@ export interface Ask {
   recall?: { topic: HeardTopic; cue: string | null; missing?: string | null } | { topic?: undefined; cue: string; missing: string | null };
   /** Флаг multi_topic включён (решение Данила 04.12): формулировку модели со словами горя, паузы или смерти близкого не берём. */
   multi?: true;
+  /** Рядом с этой темой прозвучало горе (spine.tender): вопрос — только из банка, без цитаты, с припиской «можно пропустить». */
+  tender?: true;
 }
 
 function windowsFor(questionId: string, packs: readonly string[]) {
@@ -246,7 +254,8 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
   // рождения (выше) и бережность (ниже) остаются; у исторической темы цитата из разметки точнее цитаты словаря.
   // Решение Данила 04.12: цитата с горем, паузой или отказом в «Вы рассказывали: «…»» не звучит никогда — последний
   // рубеж (такую запись не пропускает и разметка, lib/interview/multi.ts)
-  const kept = spine.multi_on ? spine.deepen?.[base] : undefined;
+  const tender = Boolean(spine.multi_on && spine.tender?.includes(base));
+  const kept = spine.multi_on && !tender ? spine.deepen?.[base] : undefined;
   const deep = kept && !(griefPause(kept.cue) || detectSignal(kept.cue) === "refuses" || saysDeath(kept.cue)) ? kept : undefined;
   if (deep) {
     const missing = deepMissing(item, deep.missing);
@@ -263,12 +272,13 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     item,
     level: item?.level ?? "nice",
     ...(notes.length ? { note: notes.join("; ") } : {}),
-    ...(item?.gentle ? { gentle: gentlePhrase(item.gentle) } : {}),
+    ...(item?.gentle || tender ? { gentle: gentlePhrase(item?.gentle ?? TENDER_PHRASE) } : {}),
     gender: spine.gender ?? null,
     ...(reword ? { reword } : {}),
     ...(window ? { window } : {}),
     ...(recall ? { recall } : {}),
     ...(spine.multi_on ? { multi: true as const } : {}),
+    ...(tender ? { tender: true as const } : {}),
   };
 }
 
@@ -284,6 +294,9 @@ export function deepMissing(item: Pick<SpineItem, "id"> | null | undefined, miss
   if (ask[0] && /^фамили/i.test(ask[0]) && ask.slice(1).some((m) => /(^|\s)(год|годы|когда|лет)(\s|$)/i.test(m))) return "фамилия и год";
   return ask[0] ?? null;
 }
+
+/** Приписка к вопросу о теме, рядом с которой прозвучало горе. */
+export const TENDER_PHRASE = "Если не хочется — можно пропустить";
 
 const gentlePhrase = (g: string) => (/[.!?…]$/.test(g.trim()) ? g.trim() : `${g.trim()}.`);
 
@@ -878,6 +891,12 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
     if (!tail) return bankText(ask);
     const text = `${deepenPrefix(ask.recall!.cue!)} ${tail}`;
     return ask.gentle && !HAS_PERMISSION.test(text) ? `${text} ${ask.gentle}` : text;
+  }
+  // Решение Данила 04.12 (ночь): рядом с темой прозвучало горе — вопрос только из банка: без формулировки модели и
+  // без цитаты рассказчика (даже той, что знает словарь исторических тем), с припиской «можно пропустить»
+  if (ask.tender && !ask.reword) {
+    const q = genderText(ask);
+    return ask.gentle && !HAS_PERMISSION.test(q) ? `${q} ${ask.gentle}` : q;
   }
   const t = (modelText ?? "").replace(/\s+/g, " ").trim();
   const bad = t.length < 12 || t.length > 260 || !t.includes("?") || (t.match(/\?/g) ?? []).length > 2 || /[{}[\]]|questionId|bridge/.test(t);

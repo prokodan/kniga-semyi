@@ -11,10 +11,10 @@ import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiO
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { TOUCH_GRACE_LONG_MS, TOUCH_GRACE_MS, TOUCH_LONG_WORDS, TOUCH_WAIT_TURNS, touchGrace } from "./engine";
-import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, lastOfBlock, nameTokens, needKinds, noDeepen, normalizeTouch, pickExcursion, refusalZones, refusedTouch, saysYear, touchItems, touchWorthy, type TouchMark } from "./multi";
+import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, dropsTopic, lastOfBlock, nameTokens, needKinds, noDeepen, normalizeTouch, pickExcursion, refusalZones, refusedTouch, saysYear, touchItems, touchWorthy, type TouchMark } from "./multi";
 import { KIM_EXCURSION_ANSWER, KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
 import { griefPause, isClosed, saysDeath, wordCount, type SessionState } from "./policy";
-import { askable, deepenTail, isDeepening, missingQuestion, questionText, recallText, type SpineCtx } from "./spine";
+import { TENDER_PHRASE, askable, deepenTail, isDeepening, missingQuestion, questionText, recallText, type SpineCtx } from "./spine";
 
 const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
 const find = (id: string) => bank.get(id);
@@ -1003,5 +1003,97 @@ describe("R8 «истории старших» и H4 «переезд 1937» —
     expect(prompt).toContain("Семейная легенда, история старших");
     // пример — не из золота персонажа: монолог Кима в промпт не подставляем
     expect(prompt).not.toContain("Посьет");
+  });
+});
+
+describe("решение Данила 04.12 (ночь): горе в чужом ответе не снимает тему", () => {
+  // слёзы о маме в ответе на «Где вы родились?»
+  const answer = "Родился я в Уштобе, в сороковом году, дом наш на окраине стоял. Мама шила на всю улицу, машинка до ночи стучала… простите, слёзы сами текут, как маму вспомню. Отец бригадиром на рисе был, с утра до ночи на чеке.";
+  const mama = { item: "R3", cue: "Мама шила на всю улицу, машинка до ночи стучала", quote: { start: "Мама шила на всю улицу", end: "как маму вспомню" }, found: [{ need: "чем занимался(-ась)", words: "Мама шила на всю улицу" }] };
+  const papa = { item: "R4", cue: "Отец бригадиром на рисе был, с утра до ночи на чеке", quote: { start: "Отец бригадиром на рисе был", end: "на чеке" }, found: [{ need: "чем занимался(-ась)", words: "Отец бригадиром на рисе был" }] };
+  const BANK = "Расскажите о вашей маме. Какой она была?";
+
+  it("слёзы о маме в ответе на roots-01 → roots-02 звучит из банка, без цитаты, с припиской «Если не хочется — можно пропустить»", async () => {
+    expect(q("roots-02").ru).toBe(BANK);
+    // модель на каждый вопрос пишет свою формулировку с цитатой — к вопросу о маме она не попадает
+    const t = setupKim({
+      multi: true,
+      override: {
+        touch: async (input) => ({ touched: input.answer === answer ? [mama, papa].filter((m) => input.spineAll.some((i) => i.id === m.item)) : [] }),
+        next_question: async (_i, b) => ({ ...(await b()), text: "Вы рассказывали: «Мама шила на всю улицу». А как её звали?" }),
+        completeness: async (_i, b) => {
+          const res = await b();
+          return res.next ? { ...res, next: { ...res.next, text: "Вы рассказывали: «Мама шила на всю улицу». А как её звали?" } } : res;
+        },
+      },
+    });
+    const s = await t.start();
+    let r = await t.answer(s.sessionId, answer);
+    const st = await t.state(s.sessionId);
+    // тема не снята: вопрос открыт, углубления нет, отметка «бережно» стоит; у папы (без горя) — углубление, как раньше
+    expect(isClosed(st, "roots-02")).toBe(false);
+    expect(st.skipped_question_ids ?? []).not.toContain("roots-02");
+    expect(st.spine?.deepen?.["roots-02"]).toBeUndefined();
+    expect(st.spine?.tender).toEqual(["roots-02"]);
+    expect(st.spine?.deepen?.["roots-03"]).toMatchObject({ cue: papa.cue });
+    let asked: string | null = null;
+    for (let i = 0; i < 40 && r.type !== "finished" && asked === null; i++) {
+      const next = r.type === "nextQuestion" ? r.question : r.type === "blockDone" ? r.nextQuestion : null;
+      if (next?.id === "roots-02") asked = next.ru;
+      else r = await t.answer(s.sessionId, KIM_PLAIN);
+    }
+    expect(asked).toBe(`${BANK} ${TENDER_PHRASE}.`);
+    expect(asked).not.toMatch(/Вы рассказывали|шила|слёзы/);
+  });
+
+  it("позже мама задета в другом ответе без горя — углубления всё равно нет, вопрос остаётся бережным", () => {
+    const state: SessionState = {};
+    const sp = ctxOf();
+    const items = touchItems(find, state, sp, q("roots-01")).filter((i) => i.id === "R3");
+    applyTouched(state, sp, normalizeTouch([mama], items, answer, needKinds(find, KIM_PACKS)), { find, question: q("roots-01"), answer, storyId: "s1" });
+    expect(sp.spine.tender).toEqual(["roots-02"]);
+    const later: TouchMark = { item: "R3", level: "partial", missing: ["имя мамы"], cue: "Мама кукси варила по праздникам", quote: { start: "Мама кукси варила", end: "по праздникам" } };
+    const r = applyTouched(state, sp, [later], { find, question: q("traditions-01"), answer: "Мама кукси варила по праздникам, на всю родню.", storyId: "s2" });
+    expect(r.deepened).toEqual([]);
+    expect(sp.spine.deepen?.["roots-02"]).toBeUndefined();
+    expect(pickExcursion(state, sp, q("traditions-01"), [later], find)).toBeNull();
+    const ask = askable(q("roots-02"), sp)!;
+    expect(ask).toMatchObject({ tender: true, gentle: `${TENDER_PHRASE}.` });
+    expect(questionText(ask, "Вы рассказывали: «Мама кукси варила». А как её звали?")).toBe(`${BANK} ${TENDER_PHRASE}.`);
+    // рассказана полностью в другом ответе — вопрос закрывается, как обычно
+    applyTouched(state, sp, [{ ...later, level: "full", missing: [] }], { find, question: q("traditions-01"), answer: "Мама кукси варила по праздникам.", storyId: "s3" });
+    expect(isClosed(state, "roots-02")).toBe(true);
+  });
+
+  it("что пропускается целиком: прямой отказ, H5 и H6, смерть супруга; остальное при горе остаётся вопросом", () => {
+    const item = (id: string) => spineFor(KIM_PACKS).find((i) => i.id === id)!;
+    const grief = "Мама шила на всю улицу… простите, слёзы сами текут.";
+    const m = { cue: "Мама шила на всю улицу", quote: { start: "Мама шила", end: "слёзы сами текут" } };
+    expect(refusedTouch(m, grief)).toBe(true);
+    expect(dropsTopic(item("R3"), m, grief)).toBe(false); // мама, горе — вопрос остаётся
+    expect(dropsTopic(item("R3"), { cue: "про маму не хочу говорить", quote: m.quote }, "Про маму не хочу говорить.")).toBe(true); // прямой отказ (#698)
+    expect(dropsTopic(item("H6"), m, grief)).toBe(true); // утрата
+    const wife = "С Галей мы в клубе познакомились… в пятнадцатом её не стало, тяжело вспоминать.";
+    const w = { cue: "С Галей мы в клубе познакомились", quote: { start: "С Галей мы в клубе", end: "тяжело вспоминать" } };
+    expect(dropsTopic(item("L1"), w, wife)).toBe(true); // смерть супруга
+    // горе о жене без слов о смерти — вопрос о жене остаётся, бережно
+    const missing = "С Галей мы в клубе познакомились… простите, слёзы.";
+    expect(dropsTopic(item("L1"), { cue: w.cue, quote: { start: "С Галей мы в клубе", end: "слёзы" } }, missing)).toBe(false);
+    // и в состоянии: жена при смерти — пропущена; мама — открыта
+    const state: SessionState = {};
+    const sp = ctxOf();
+    applyTouched(state, sp, [{ item: "L1", level: "partial", missing: [], ...w }, { item: "R3", level: "partial", missing: [], cue: "тяжело вспоминать маму", quote: { start: "тяжело", end: "маму" } }], { find, question: q("work-01"), answer: `${wife} А маму… тяжело вспоминать маму.`, storyId: "s" });
+    expect(state.skipped_question_ids).toEqual(["love-01"]);
+    expect(sp.spine.tender).toEqual(["roots-02"]);
+  });
+
+  it("«извините» без паузы — не горе: углубление по маме остаётся", () => {
+    const polite = "Родился я в Уштобе, в сороковом. Мама, извините, шила на всю улицу, машинка до ночи стучала. Отец бригадиром был.";
+    expect(griefPause(polite)).toBe(false);
+    const state: SessionState = {};
+    const sp = ctxOf();
+    const r = applyTouched(state, sp, [{ item: "R3", level: "partial", missing: ["имя мамы"], cue: "Мама, извините, шила на всю улицу", quote: { start: "Мама, извините, шила", end: "до ночи стучала" } }], { find, question: q("roots-01"), answer: polite, storyId: "s" });
+    expect(r.deepened).toEqual(["roots-02"]);
+    expect(sp.spine.tender).toBeUndefined();
   });
 });
