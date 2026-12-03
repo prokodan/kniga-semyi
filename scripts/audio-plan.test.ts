@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLimit, copyLooksRight, decide, extOf, ffmpegArgs, playsOnOldIphone, SCHEDULED_MAX, uniqueRows, type StoredObject } from "./audio-plan";
+import { applyLimit, copyLooksRight, decide, extOf, ffmpegArgs, playsOnOldIphone, runLimit, SCHEDULED_MAX, storyRows, uniqueRows, type StoredObject } from "./audio-plan";
 
 const at = (iso: string, size = 1000): StoredObject => ({ updatedAt: iso, size });
 const T1 = "2026-11-20T10:00:00Z";
@@ -66,5 +66,57 @@ describe("audio-plan: что делать с записью (#325)", () => {
     expect(applyLimit({ apply: true, scheduled: true, todo: SCHEDULED_MAX + 1, max: 300 }).apply).toBe(false);
     expect(applyLimit({ apply: true, scheduled: true, todo: 5, max: 300 })).toEqual({ apply: true });
     expect(applyLimit({ apply: true, scheduled: false, todo: 500, max: 300 }).apply).toBe(true);
+  });
+});
+
+// #722 (флаг long_record): запись длиннее 5:00 лежит частями — копия для iPhone нужна каждой части.
+describe("audio-plan: части длинной записи (#722)", () => {
+  const part = (index: number, audio_url: string, duration_sec: number) => ({ index, audio_url, duration_sec, transcript: "…", status: "ready" });
+  const story = { id: "s1", family_id: "f1", audio_url: "audio/f/s/story-a.webm", duration_sec: "684.5" };
+  const parts = [part(1, "f/s/story-b.webm", 300), part(0, "/audio/f/s/story-a.webm", 300), part(2, "f/s/story-c.webm", 84.5)];
+
+  it("обычная запись — одна строка, как раньше: путь без префикса, длительность истории, поля part нет", () => {
+    expect(storyRows(story, false)).toStrictEqual([{ storyId: "s1", familyId: "f1", demo: false, path: "f/s/story-a.webm", durationSec: 684.5 }]);
+    expect(storyRows({ ...story, audio_parts: null }, true)).toStrictEqual([{ storyId: "s1", familyId: "f1", demo: true, path: "f/s/story-a.webm", durationSec: 684.5 }]);
+    expect(storyRows({ ...story, audio_url: null }, false)).toEqual([]);
+  });
+
+  it("запись частями — строка на каждую часть по порядку номеров, длительность — части, а не всей записи", () => {
+    expect(storyRows({ ...story, audio_parts: parts }, false).map((r) => [r.path, r.durationSec, r.part])).toEqual([
+      ["f/s/story-a.webm", 300, 0],
+      ["f/s/story-b.webm", 300, 1],
+      ["f/s/story-c.webm", 84.5, 2],
+    ]);
+  });
+
+  it("с длительностью всей записи копию первой части отбраковала бы проверка; с длительностью части — годится", () => {
+    const copy = { format: "mov,mp4,m4a,3gp,3g2,mj2", codecs: ["aac"], durationSec: 300.02 };
+    expect(copyLooksRight(copy, 684.5).ok).toBe(false);
+    expect(copyLooksRight(copy, storyRows({ ...story, audio_parts: parts }, false)[0]!.durationSec).ok).toBe(true);
+  });
+
+  it("кривое значение audio_parts или одна часть — как обычная запись (первый файл)", () => {
+    for (const audio_parts of ["мусор", [], [part(0, "f/s/story-a.webm", 300)], [{ index: 0 }, { index: 1 }], 5]) {
+      expect(storyRows({ ...story, audio_parts }, false).map((r) => r.path)).toEqual(["f/s/story-a.webm"]);
+    }
+  });
+
+  it("все части доходят до плана: без повторов, копии и ссылки не берём; каждой части — своё решение", () => {
+    const rows = uniqueRows([...storyRows({ ...story, audio_parts: parts }, false), ...storyRows({ ...story, id: "s2" }, false)]);
+    expect(rows.map((r) => r.path)).toEqual(["f/s/story-a.webm", "f/s/story-b.webm", "f/s/story-c.webm"]);
+    const objects = new Map([
+      ["f/s/story-a.webm", at(T1)],
+      ["f/s/story-a.aac.m4a", at(T2)],
+      ["f/s/story-b.webm", at(T1)],
+      ["f/s/story-c.webm", at(T1)],
+    ]);
+    expect(rows.map((r) => decide(r.path, objects))).toEqual(["copy_ok", "convert", "convert"]);
+  });
+
+  it("запуск по одной истории (сайт шлёт max = 1) перекодирует все её файлы; общий запуск — как задан max", () => {
+    expect(runLimit(1, "0b56f0a6-6c67-4df9-8423-56ea8e379048", 3)).toBe(3);
+    expect(runLimit(1, "0b56f0a6-6c67-4df9-8423-56ea8e379048", 0)).toBe(1);
+    expect(runLimit(300, "", 500)).toBe(300);
+    expect(applyLimit({ apply: true, scheduled: false, todo: 3, max: runLimit(1, "id", 3) })).toEqual({ apply: true });
   });
 });
