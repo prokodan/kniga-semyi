@@ -14,6 +14,7 @@ import { namesMetric, voiceMetric } from "@/lib/book/assemble/metrics";
 import { chapterTitle, orderStories, thinChapter, type ChapterSource } from "@/lib/book/assemble/source";
 import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
 import { chapterPieces as tellerPieces, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
+import { sentencesOf } from "@/lib/book/assemble/fragments";
 import { bookLevel } from "@/lib/book/level";
 import { narratorWords } from "@/lib/book/level/link";
 import { spineFor } from "@/content/questions/spine";
@@ -111,6 +112,17 @@ export interface MultiTopicPieces {
   spinePerBlock: Record<string, number>;
   /** историй по разделам после раскладки (свои минус унесённое + пришедшие куски) — раздел с 0 остаётся без главы (#735) */
   noChapter: string[];
+  /**
+   * #745: чужие куски глазами читателя. `total` — сколько кусков пришло в главы; `oneSentence` — куски из одного
+   * предложения; `chaptersWith` — глав, куда пришёл хотя бы один кусок; `openedBy` — главы, которые чужим куском
+   * ОТКРЫВАЮТСЯ (первый рассказ главы: у собранной — по порядку текста, у показанной рассказами — по порядку карточек).
+   */
+  foreign: {
+    total: number;
+    oneSentence: { from: string; to: string; items: string[]; text: string }[];
+    chaptersWith: number;
+    openedBy: { block: string; shown: "chapter" | "stories" | "unrated"; from: string; items: string[]; sentences: number; text: string }[];
+  };
 }
 
 const softError = (e: unknown): e is AiUnavailableError | SimBudgetError => e instanceof AiUnavailableError || e instanceof SimBudgetError;
@@ -184,6 +196,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   const own = new Map(LIFE_BLOCKS.map((b) => [b, toSource(persona, b, stories, entities)] as const));
   let piecesOf: ((block: LifeBlock) => OriginSource["stories"]) | null = null;
   let spinePerBlock: Record<string, number> | undefined;
+  let piecesInfo: Omit<MultiTopicPieces, "foreign"> | null = null;
   if (o.multiTopic && !scripted) {
     const touchedOf = new Map(stories.map((s) => [s.id, s.touched ?? []] as const));
     const teller: TellerStory[] = LIFE_BLOCKS.flatMap((b) => own.get(b)!.stories.map((s) => ({ ...s, block: b, touched: touchedOf.get(s.id) ?? [] })));
@@ -214,7 +227,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
         if (st) diags.push(pieceBlock({ persona: persona.key, block: b, item: k.item, reason: k.reason, questionId: st.questionId, quote: mark?.quote ?? null, cue: mark?.cue ?? null, text: st.text, answers: st.answers }));
       }
     }
-    o.onPieces?.({
+    piecesInfo = {
       persona: persona.key,
       marked: teller.filter((s) => s.touched.length).length,
       stories: teller.length,
@@ -223,7 +236,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       kept: LIFE_BLOCKS.flatMap((b) => laid.get(b)!.kept.map((k) => `${b} · ${k.item}: ${k.reason}`)),
       spinePerBlock,
       noChapter: LIFE_BLOCKS.filter((b) => laid.get(b)!.stories.length === 0),
-    });
+    };
   }
   for (const block of LIFE_BLOCKS) {
     const src: OriginSource = piecesOf ? { ...own.get(block)!, stories: piecesOf(block) } : own.get(block)!;
@@ -332,6 +345,24 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     };
     return { block, src, composed, chapter, reader: isChapter ? d.text : asCards.text };
   });
+
+  // #745 (флаг multi_topic): чужие куски глазами читателя — сколько глав открывается чужим куском и сколько кусков из
+  // одного предложения. Считаем по тому, что показано: у собранной главы первый рассказ — по порядку её текста.
+  if (piecesInfo) {
+    const cut = (t: string) => (t.length <= 200 ? t : `${t.slice(0, 200).replace(/\s+\S*$/u, "")}…`);
+    const foreign: MultiTopicPieces["foreign"] = { total: 0, oneSentence: [], chaptersWith: 0, openedBy: [] };
+    for (const b of built) {
+      const pieces = b.src.stories.filter((s) => s.from);
+      if (!pieces.length) continue;
+      foreign.total += pieces.length;
+      foreign.chaptersWith += 1;
+      for (const s of pieces) if (sentencesOf(s.text).length === 1) foreign.oneSentence.push({ from: s.from!.block, to: b.block, items: s.from!.items, text: cut(s.text.trim()) });
+      const firstId = b.chapter.shown === "chapter" && b.composed?.storyOrder.length ? b.composed.storyOrder[0] : orderStories(b.src.stories, b.src.birthYear)[0]?.id;
+      const first = b.src.stories.find((s) => s.id === firstId);
+      if (first?.from) foreign.openedBy.push({ block: b.block, shown: b.chapter.shown, from: first.from.block, items: first.from.items, sentences: sentencesOf(first.text).length, text: cut(first.text.trim()) });
+    }
+    o.onPieces?.({ ...piecesInfo, foreign });
+  }
 
   // ---- уровень книги ----
   const shownChapters = built.filter((b) => b.chapter.shown === "chapter" && b.composed);
