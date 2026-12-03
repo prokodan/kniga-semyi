@@ -366,7 +366,9 @@ jobs:
           LAYOUT: ${{ inputs.layout }}
           PACE: ${{ inputs.pace_ms }}
         run: |
-          all=$(ls eval/personas/*.md | xargs -n1 basename | sed 's/\.md$//' | paste -sd, -)
+          # #677: «говоруны» (персонажи со сценарными монологами, eval → talkers ✓) в наборы сборщика не входят —
+          # их книгу ОТК не судит; явным списком в personas_set запустить можно
+          all=$(grep -L '^## Сценарные монологи' eval/personas/*.md | xargs -n1 basename | sed 's/\.md$//' | paste -sd, -)
           tables="saule,lyudmila,nikolai,oksana"
           case "${SET:-all}" in
             all) list="$all" ;;
