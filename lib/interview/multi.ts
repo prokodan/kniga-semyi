@@ -13,7 +13,7 @@
 import { spineFor } from "@/content/questions/spine";
 import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
 import { isHeavyItem } from "./gaps";
-import { addUnique, detectSignal, isClosed, removeValue, wordCount, type SessionState } from "./policy";
+import { addUnique, detectSignal, griefPause, isClosed, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
 import { NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
 
 /** Решение Данила 03.12 (#677 B2): экскурсий не больше 1 на основной ответ, 3 на главу, 6 на сессию. */
@@ -233,21 +233,26 @@ export function normalizeTouch(
   return [...out.values()].slice(0, 12);
 }
 
+/** Отказ или горе / пауза в словах (решение Данила 04.12): для разметки и углублений это одно и то же — тему не трогаем. */
+const turnsAway = (text: string): boolean => detectSignal(text) === "refuses" || griefPause(text);
+
 /**
  * #712: «зона отказа» в ответе — предложения, где рассказчик отказался говорить («Галя чимчи лучше всех солила… Галя
- * ушла в пятнадцатом… не хочу об этом.»: многоточие предложение не кончает). Отказ отдельной короткой фразой («Не хочу об
- * этом.») относится к сказанному перед ним — в зону входит и предыдущее предложение. Нет отказа — пусто.
+ * ушла в пятнадцатом… не хочу об этом.») или остановился от горя («в пятнадцатом году Галя моя умерла… прервусь я на
+ * минутку, извините… тяжело это вспом…»): многоточие предложение не кончает. Отказ или пауза отдельной короткой фразой
+ * («Не хочу об этом.», «Тяжело вспоминать.») относится к сказанному перед ней — в зону входит и предыдущее предложение.
+ * Нет ни отказа, ни горя — пусто.
  */
 export function refusalZones(answer: string): string[] {
   const text = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").trim();
-  if (!text || detectSignal(text) !== "refuses") return [];
+  if (!text || !turnsAway(text)) return [];
   const sentences = text.split(/(?<=[.!?])\s+/u).filter(Boolean);
   const zones: string[] = [];
   sentences.forEach((sentence, i) => {
-    if (detectSignal(sentence) !== "refuses") return;
+    if (!turnsAway(sentence)) return;
     zones.push(flat(sentence));
     // «Давайте дальше.» — не отказ от темы, а просьба идти дальше: предыдущее предложение не трогаем
-    if (wordCount(sentence) <= 6 && i > 0 && /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence)) zones.push(flat(sentences[i - 1]!));
+    if (wordCount(sentence) <= 6 && i > 0 && (griefPause(sentence) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence))) zones.push(flat(sentences[i - 1]!));
   });
   return zones.filter(Boolean);
 }
@@ -272,7 +277,7 @@ function inZone(phrase: string, zones: readonly string[]): boolean {
  * рассказывали: «…»». Шаг `touch` может пометить отказ сам (`refused`) — верим, только если отказ в ответе вообще есть.
  */
 export function refusedTouch(t: Pick<TouchMark, "cue" | "quote" | "refused">, answer: string): boolean {
-  if (detectSignal(t.cue) === "refuses") return true;
+  if (turnsAway(t.cue)) return true;
   const zones = refusalZones(answer);
   if (zones.length === 0) return false;
   if (t.refused) return true;
@@ -287,7 +292,22 @@ export function refusedTouch(t: Pick<TouchMark, "cue" | "quote" | "refused">, an
   // кусок и конец его предложения («…не хочу об этом.»)
   const after = answer.slice(b, b + 120);
   const stop = after.search(/[.!?](\s|$)/u);
-  return detectSignal(answer.slice(a, b) + (stop >= 0 ? after.slice(0, stop + 1) : after)) === "refuses";
+  return turnsAway(answer.slice(a, b) + (stop >= 0 ? after.slice(0, stop + 1) : after));
+}
+
+/** Пункты «Трудных времён» про утрату: по ним углублений «Вы рассказывали: «…»» нет вообще (решение Данила 04.12). */
+export const NO_DEEPEN_ITEMS: readonly string[] = ["H5", "H6"];
+
+/**
+ * По этой записи разметки углубления не будет: пункт про утрату (H5, H6) или в цитате / её предложении — смерть
+ * близкого («Галя моя умерла», «мужа не стало»). Вопрос пункта остаётся и прозвучит как есть, с бережной фразой, —
+ * без цитаты рассказчика.
+ */
+export function noDeepen(item: string, t: Pick<StoryTouched, "cue" | "quote">, answer: string): boolean {
+  if (NO_DEEPEN_ITEMS.includes(item) || saysDeath(t.cue) || saysDeath(t.quote.start) || saysDeath(t.quote.end)) return true;
+  const text = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").trim();
+  const cue = flat(t.cue);
+  return Boolean(cue) && text.split(/(?<=[.!?])\s+/u).some((sentence) => saysDeath(sentence) && flat(sentence).includes(cue));
 }
 
 /** Слить разметку истории: по пункту — full сильнее partial, иначе свежая запись. */
@@ -353,6 +373,10 @@ export function applyTouched(
       res.refused.push(q.id);
       continue;
     }
+    // Решение Данила 04.12: по утрате углублений нет — ни по пункту про утрату, ни по фразе о смерти близкого
+    const silent = noDeepen(item.id, t, ctx.answer);
+    if (silent && s.deepen?.[key]) delete s.deepen[key];
+    if (silent && (t.level === "partial" || lastOfBlock(state, sp, q, ctx.find, ctx.question.block))) continue;
     if (t.level === "full" && lastOfBlock(state, sp, q, ctx.find, ctx.question.block)) {
       // #735 п. 1 (решение Данила 03.12): раздел не закрывается целиком по разметке. Это последний открытый вопрос
       // раздела, а своих ответов в разделе ещё нет — вопрос остаётся и придёт углублением «Вы рассказывали: «…»»:
