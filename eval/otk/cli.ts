@@ -177,9 +177,11 @@ function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) 
   const assemble = instrument(guard(createRouter({ store: asmStore }), sideCache(`assemble-${assembleKey}`), asmStore), pace);
   // судья — другая модель и другой провайдер (gpt-5.4-mini); нет ключа OpenAI — Flash прода (сборка тогда только Flash-Lite)
   const judgeOpenai = real && process.env.EVAL_JUDGE?.trim() !== "flash" && Boolean(process.env.OPENAI_API_KEY?.trim()) ? evalOpenai(routes) : undefined;
+  // #609: попарный судья — свой шаг и маршрут (gpt-5.4 → gpt-5.4-mini), как в продукте; рубрика и книга — шаг judge
+  const pairwiseRoute = (routes.judge_pairwise?.length ? routes.judge_pairwise : DEFAULT_ROUTES.judge_pairwise.providers).map((e) => ({ provider: e.provider, model: e.model }));
   const judgeModel = judgeOpenai?.model ?? (process.env.EVAL_JUDGE_MODEL?.trim() || evalFlash(routes)?.model);
   const judgeStore = judgeOpenai
-    ? new EvalStore({ routesFile, cacheFile: sideCache("judge-openai"), routes: { judge: [judgeOpenai] } })
+    ? new EvalStore({ routesFile, cacheFile: sideCache("judge-openai"), routes: { judge: [judgeOpenai], judge_pairwise: pairwiseRoute } })
     : new EvalStore({ routesFile, cacheFile: sideCache("judge-coherence"), model: judgeModel });
   if (judgeOpenai) judgeStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
   const judge = instrument(guard(createRouter(judgeOpenai ? { store: judgeStore, mode: () => "openai" } : { store: judgeStore }), sideCache(judgeOpenai ? "judge-openai" : "judge-coherence"), judgeStore), judgeOpenai ? { minIntervalMs: 0, retryAfterMs: 20_000 } : pace);
@@ -193,7 +195,7 @@ function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) 
   const translateRetry = instrument(guard(createRouter(real ? { store: retryStore, mode: () => "auto" } : { store: retryStore }), sideCache("translate-retry"), retryStore), pace);
   const meter = usageMeter([store, asmStore, judgeStore, retryStore]);
   const models = () => ({ stories: stories.models("edit"), assemble: assemble.models("assemble"), judge: judge.models("judge") });
-  return { mode, real, stories, assemble, judge, translateRetry, replayedFailures: () => replays.reduce((n, f) => n + f(), 0), translateLadder: real ? translateRoute.map((e) => e.model) : [], judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };
+  return { mode, real, stories, assemble, judge, translateRetry, replayedFailures: () => replays.reduce((n, f) => n + f(), 0), translateLadder: real ? translateRoute.map((e) => e.model) : [], pairwiseModel: real && judgeOpenai ? pairwiseRoute[0]!.model : undefined, judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };
 }
 
 // ---------------- режимы ----------------
@@ -205,7 +207,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
   const r = makeRouters(args.assemble ?? "flash-lite");
   const dir = args.resultDir ?? path.join("eval-out", "otk");
   mkdirSync(dir, { recursive: true });
-  console.log(`ОТК --mode ${args.mode}: ${personas.join(", ")} · режим ИИ ${r.mode}${r.real ? ` · сборка ${r.assembleModel} · судья ${r.judgeModel}` : " (бесплатно, оценка не показательна)"}`);
+  console.log(`ОТК --mode ${args.mode}: ${personas.join(", ")} · режим ИИ ${r.mode}${r.real ? ` · сборка ${r.assembleModel} · попарный судья ${r.pairwiseModel ?? r.judgeModel} · рубрика и книга ${r.judgeModel}` : " (бесплатно, оценка не показательна)"}`);
   const results: OtkPersonaResult[] = [];
   for (const key of personas) {
     const persona = loadPersona(key);
@@ -266,7 +268,7 @@ function judgeCandidate(model: string) {
   const routesFile = process.env.EVAL_ROUTES_FILE?.trim() || undefined;
   const cacheFile = process.env.EVAL_CACHE_FILE?.trim() || undefined;
   const provider = /^gemini/.test(model) ? ("gemini" as const) : ("openai" as const);
-  const store = new EvalStore({ routesFile, cacheFile: cacheFile ? path.join(path.dirname(cacheFile), `judge-cmp-${model.replace(/[^a-z0-9.-]/gi, "_")}.json`) : undefined, routes: { judge: [{ provider, model }] } });
+  const store = new EvalStore({ routesFile, cacheFile: cacheFile ? path.join(path.dirname(cacheFile), `judge-cmp-${model.replace(/[^a-z0-9.-]/gi, "_")}.json`) : undefined, routes: { judge_pairwise: [{ provider, model }] } });
   if (provider === "openai") store.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 6, monthly_budget_usd: 6, cooldown_minutes: 0 };
   const getRoute = store.getRoute.bind(store);
   store.getRoute = async (step) => ({ ...(await getRoute(step)), timeout_ms: 90_000 });
@@ -321,7 +323,7 @@ async function compareJudges(args: OtkCliArgs): Promise<number> {
     for (const e of [...new Set(rows.flatMap((x) => x.errors))].slice(0, 4)) console.log(`    ⚠️ ${e.slice(0, 300)}`);
   }
   const lines = judgeLines(measures, specs);
-  const md = renderJudges(lines, { chapters: picked.length, repeats, current: r.real ? r.judgeModel : undefined, run: process.env.RUN_URL, samples: picked });
+  const md = renderJudges(lines, { chapters: picked.length, repeats, current: r.real ? (r.pairwiseModel ?? r.judgeModel) : undefined, run: process.env.RUN_URL, samples: picked });
   writeReport(args, md, null, { mode: "ab-judges", chapters: picked.map((s) => ({ persona: s.persona, block: s.block, title: s.title })), repeats, lines, measures });
   return 0;
 }
@@ -371,8 +373,8 @@ async function calibrate(args: OtkCliArgs): Promise<number> {
     });
   }
   const picked = pickSamples(samples, args.chapters ?? 6);
-  console.log(`Калибровка: ${picked.length} глав × ${args.repeats ?? 3} повтора, судья ${r.judgeModel}; оценщик книги — ${books.length} книг × ${args.repeats ?? 3}`);
-  const { calibration: base, rows } = await measureCalibration(r.judge.ai, picked, { repeats: args.repeats ?? 3, judge: r.judgeModel, measuredAt: new Date().toISOString(), run: process.env.RUN_URL });
+  console.log(`Калибровка: ${picked.length} глав × ${args.repeats ?? 3} повтора, попарный судья ${r.pairwiseModel ?? r.judgeModel}, рубрика и книга — ${r.judgeModel}; оценщик книги — ${books.length} книг × ${args.repeats ?? 3}`);
+  const { calibration: base, rows } = await measureCalibration(r.judge.ai, picked, { repeats: args.repeats ?? 3, judge: r.pairwiseModel ?? r.judgeModel, measuredAt: new Date().toISOString(), run: process.env.RUN_URL });
   for (const e of [...new Set(rows.flatMap((x) => x.errors))].slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 500)}`);
   const bookCal = await measureBookCalibration(r.judge.ai, books, { repeats: args.repeats ?? 3 });
   for (const e of [...new Set(bookCal.rows.flatMap((x) => x.errors))].slice(0, 4)) console.log(`  ⚠️ оценщик книги: ${e.slice(0, 300)}`);

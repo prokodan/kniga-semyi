@@ -287,7 +287,7 @@ export interface AsmRun {
 export interface AsmOptions {
   /**
    * #527: собранный и оценённый текст главы прогона «с флагом» (прошла она проверки кода или нет) — для замера шума
-   * оценщика (eval/judge-noise.ts). В отчёт и JSON не попадает.
+   * оценщика (теперь его меряет eval/otk/calibrate.ts). В отчёт и JSON не попадает.
    */
   onJudged?: (x: { persona: string; block: LifeBlock; title: string; src: import("@/lib/book/assemble/source").ChapterSource; text: string; first: number }) => void;
   persona: Persona;

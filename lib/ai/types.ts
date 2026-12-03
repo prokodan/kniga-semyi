@@ -34,6 +34,11 @@ export const AI_STEPS = [
   // у шага — история-опора и черта рассказчика, мораль (prompts/tale_plan.md). План проверяет код (lib/tale/plan.ts),
   // текст пишет tale_v2 строго по плану. Отдельный шаг — свой маршрут, своя строка расхода и свои ≤ 35 с на попытку.
   "tale_plan",
+  // ОТК #609 (решение Данила 03.12): попарный судья «глава против рассказов» — он решает показ главы под подфлагом
+  // judge_pairwise. Отдельный шаг — свой маршрут (gpt-5.4 первым, gpt-5.4-mini запасным), своя строка расхода и свой
+  // кэш; рубрика «Связность» и оценщик книги остаются на шаге judge (gpt-5.4-mini) — их пороги откалиброваны на нём.
+  // Вход и ответ — как у judge (поле pairwise), промпт — prompts/judge-pairwise.md.
+  "judge_pairwise",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -163,6 +168,133 @@ const taleExplicit = {
   finale: z.boolean().optional(),
   appearance: z.string().optional(),
 };
+
+// Вход оценщика (шаги judge и judge_pairwise — одна форма: попарному судье нужно только поле `pairwise`).
+const judgeInput = z
+    .object({
+      storytellerName: z.string(),
+      /** Манера речи рассказчика (из персонажа) — эталон «голоса» */
+      manner: z.string(),
+      /** Главы для оценки голоса; пусто — только при `golden` (#256) */
+      chapters: z
+        .array(
+          z.object({
+            id: z.string(),
+            transcript: z.string().min(1),
+            text_ru: z.string().min(1),
+            /**
+             * #426: вопросы интервью — те же пары «вопрос → ответ», что у edit v2 (основной вопрос и уточнения). Есть —
+             * судья не считает связку из слов вопроса выдумкой. Нет — вход судьи как до #426.
+             */
+            questionText: z.string().max(400).optional(),
+            followups: z
+              .array(z.object({ followupQuestion: z.string().max(400), answer: z.string().min(1) }))
+              .max(12)
+              .optional(),
+          }),
+        )
+        .max(20),
+      /**
+       * #256: сверка с золотым набором носителей — какой перевод ближе по смыслу к правке носителя (промпт
+       * eval/judge.golden.md). x / y — два перевода абзаца в случайном порядке (один — тот, что правил носитель,
+       * другой — новый). Только eval, ≤ 8 абзацев на пару.
+       */
+      golden: z
+        .object({
+          pair: z.string(),
+          items: z
+            .array(z.object({ id: z.string(), source: z.string().min(1), gold: z.string().min(1), x: z.string().min(1), y: z.string().min(1) }))
+            .min(1)
+            .max(8),
+        })
+        .optional(),
+      /**
+       * #425 (сборщик 2.0, docs/v2/BOOK_ASSEMBLER.md §3.5): «Связность 1–5» — глава (раздел) так, как её читает читатель,
+       * и её истории с уточнениями «вопрос → ответ». Промпт eval/judge.coherence.md; модель — маршрут judge (не та, что
+       * собирала главу). Только eval.
+       */
+      coherence: z
+        .object({
+          chapters: z
+            .array(
+              z.object({
+                id: z.string(),
+                title: z.string(),
+                text: z.string().min(1),
+                stories: z
+                  .array(
+                    z.object({
+                      id: z.string(),
+                      question: z.string(),
+                      answer: z.string(),
+                      followups: z.array(z.object({ question: z.string(), answer: z.string() })).max(8).default([]),
+                    }),
+                  )
+                  .min(1)
+                  .max(20),
+              }),
+            )
+            .min(1)
+            .max(8),
+        })
+        .optional(),
+      /**
+       * #541 («Сказка 2.0», только eval): сюжет сказки — «сказка с одной целью героя» или «биография в масках»
+       * (пересказ жизни по порядку). Оценщик видит сказку (план, страницы с номером главы-опоры `source`) и главы, по
+       * которым она написана, — заодно сверяет опору страниц. Промпт eval/judge.tale.md; модель — не та, что писала.
+       */
+      tale: z
+        .object({
+          id: z.string(),
+          title: z.string(),
+          moral: z.string().default(""),
+          plan: z.object({ goal: z.string(), trial: z.string().default(""), steps: z.array(z.string()).max(6).default([]) }).optional(),
+          pages: z.array(z.object({ n: z.number().int().min(1), text: z.string().min(1), source: z.number().int().nullable() })).min(1).max(14),
+          /** Главы входа сказки по порядку (номер = `source` страницы); текст — начало главы */
+          stories: z.array(z.object({ n: z.number().int().min(1), title: z.string(), text: z.string() })).min(1).max(14),
+        })
+        .optional(),
+      /**
+       * ОТК (docs/v2/QUALITY_OTK.md §3, подфлаг judge_pairwise): попарное сравнение «глава против рассказов по
+       * отдельности». a / b — два варианта одного раздела (какой из них глава, судья не знает — lib/otk/pairwise.ts
+       * зовёт дважды, в порядках A/B и B/A); stories — что рассказчик сказал. Промпт prompts/judge-pairwise.md.
+       */
+      pairwise: z
+        .object({
+          id: z.string(),
+          title: z.string(),
+          a: z.string().min(1),
+          b: z.string().min(1),
+          stories: z
+            .array(
+              z.object({
+                id: z.string(),
+                question: z.string(),
+                answer: z.string(),
+                followups: z.array(z.object({ question: z.string(), answer: z.string() })).max(8).default([]),
+              }),
+            )
+            .min(1)
+            .max(20),
+        })
+        .optional(),
+      /**
+       * ОТК: оценщик всей книги — «читается ли как одна книга» (главы по порядку, перед главой — её связка).
+       * Промпт prompts/judge-book.md. Только eval (и «Паспорт книги» в v2.5).
+       */
+      book: z
+        .object({
+          chapters: z
+            .array(z.object({ id: z.string(), title: z.string(), link: z.string().default(""), text: z.string().min(1), assembled: z.boolean().default(true) }))
+            .min(1)
+            .max(8),
+        })
+        .optional(),
+    })
+    .refine(
+      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined || i.pairwise !== undefined || i.book !== undefined,
+      "judge: нужны chapters (голос), golden (#256), coherence (#425), tale (#541), pairwise или book (ОТК)",
+    );
 
 export const inputSchemas = {
   transcribe: z.object({
@@ -377,131 +509,9 @@ export const inputSchemas = {
     question: z.string(),
     history: z.array(z.object({ q: z.string(), a: z.string() })).max(40),
   }),
-  judge: z
-    .object({
-      storytellerName: z.string(),
-      /** Манера речи рассказчика (из персонажа) — эталон «голоса» */
-      manner: z.string(),
-      /** Главы для оценки голоса; пусто — только при `golden` (#256) */
-      chapters: z
-        .array(
-          z.object({
-            id: z.string(),
-            transcript: z.string().min(1),
-            text_ru: z.string().min(1),
-            /**
-             * #426: вопросы интервью — те же пары «вопрос → ответ», что у edit v2 (основной вопрос и уточнения). Есть —
-             * судья не считает связку из слов вопроса выдумкой. Нет — вход судьи как до #426.
-             */
-            questionText: z.string().max(400).optional(),
-            followups: z
-              .array(z.object({ followupQuestion: z.string().max(400), answer: z.string().min(1) }))
-              .max(12)
-              .optional(),
-          }),
-        )
-        .max(20),
-      /**
-       * #256: сверка с золотым набором носителей — какой перевод ближе по смыслу к правке носителя (промпт
-       * eval/judge.golden.md). x / y — два перевода абзаца в случайном порядке (один — тот, что правил носитель,
-       * другой — новый). Только eval, ≤ 8 абзацев на пару.
-       */
-      golden: z
-        .object({
-          pair: z.string(),
-          items: z
-            .array(z.object({ id: z.string(), source: z.string().min(1), gold: z.string().min(1), x: z.string().min(1), y: z.string().min(1) }))
-            .min(1)
-            .max(8),
-        })
-        .optional(),
-      /**
-       * #425 (сборщик 2.0, docs/v2/BOOK_ASSEMBLER.md §3.5): «Связность 1–5» — глава (раздел) так, как её читает читатель,
-       * и её истории с уточнениями «вопрос → ответ». Промпт eval/judge.coherence.md; модель — маршрут judge (не та, что
-       * собирала главу). Только eval.
-       */
-      coherence: z
-        .object({
-          chapters: z
-            .array(
-              z.object({
-                id: z.string(),
-                title: z.string(),
-                text: z.string().min(1),
-                stories: z
-                  .array(
-                    z.object({
-                      id: z.string(),
-                      question: z.string(),
-                      answer: z.string(),
-                      followups: z.array(z.object({ question: z.string(), answer: z.string() })).max(8).default([]),
-                    }),
-                  )
-                  .min(1)
-                  .max(20),
-              }),
-            )
-            .min(1)
-            .max(8),
-        })
-        .optional(),
-      /**
-       * #541 («Сказка 2.0», только eval): сюжет сказки — «сказка с одной целью героя» или «биография в масках»
-       * (пересказ жизни по порядку). Оценщик видит сказку (план, страницы с номером главы-опоры `source`) и главы, по
-       * которым она написана, — заодно сверяет опору страниц. Промпт eval/judge.tale.md; модель — не та, что писала.
-       */
-      tale: z
-        .object({
-          id: z.string(),
-          title: z.string(),
-          moral: z.string().default(""),
-          plan: z.object({ goal: z.string(), trial: z.string().default(""), steps: z.array(z.string()).max(6).default([]) }).optional(),
-          pages: z.array(z.object({ n: z.number().int().min(1), text: z.string().min(1), source: z.number().int().nullable() })).min(1).max(14),
-          /** Главы входа сказки по порядку (номер = `source` страницы); текст — начало главы */
-          stories: z.array(z.object({ n: z.number().int().min(1), title: z.string(), text: z.string() })).min(1).max(14),
-        })
-        .optional(),
-      /**
-       * ОТК (docs/v2/QUALITY_OTK.md §3, подфлаг judge_pairwise): попарное сравнение «глава против рассказов по
-       * отдельности». a / b — два варианта одного раздела (какой из них глава, судья не знает — lib/otk/pairwise.ts
-       * зовёт дважды, в порядках A/B и B/A); stories — что рассказчик сказал. Промпт prompts/judge-pairwise.md.
-       */
-      pairwise: z
-        .object({
-          id: z.string(),
-          title: z.string(),
-          a: z.string().min(1),
-          b: z.string().min(1),
-          stories: z
-            .array(
-              z.object({
-                id: z.string(),
-                question: z.string(),
-                answer: z.string(),
-                followups: z.array(z.object({ question: z.string(), answer: z.string() })).max(8).default([]),
-              }),
-            )
-            .min(1)
-            .max(20),
-        })
-        .optional(),
-      /**
-       * ОТК: оценщик всей книги — «читается ли как одна книга» (главы по порядку, перед главой — её связка).
-       * Промпт prompts/judge-book.md. Только eval (и «Паспорт книги» в v2.5).
-       */
-      book: z
-        .object({
-          chapters: z
-            .array(z.object({ id: z.string(), title: z.string(), link: z.string().default(""), text: z.string().min(1), assembled: z.boolean().default(true) }))
-            .min(1)
-            .max(8),
-        })
-        .optional(),
-    })
-    .refine(
-      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined || i.pairwise !== undefined || i.book !== undefined,
-      "judge: нужны chapters (голос), golden (#256), coherence (#425), tale (#541), pairwise или book (ОТК)",
-    ),
+  judge: judgeInput,
+  // ОТК #609: попарный судья «глава против рассказов» — свой шаг и свой маршрут (gpt-5.4 → gpt-5.4-mini), форма та же
+  judge_pairwise: judgeInput,
   back_translate: z.object({
     /**
      * #494 (флаг book_assembler): язык проверяемого перевода. kk — казахский (eval/back_translate.kk.md; текст перевода —
@@ -655,6 +665,86 @@ function dropJunkVoiceScores(raw: unknown): unknown {
   return { ...o, scores: ok };
 }
 
+// Ответ оценщика (шаги judge и judge_pairwise — одна форма).
+const judgeOutput = z.preprocess(dropJunkVoiceScores, z.object({
+    scores: z
+      .array(
+        z.object({
+          id: z.string(),
+          /** 1 — голос потерян (канцелярит / пересказ), 5 — звучит как сам рассказчик */
+          voice: z.coerce.number().int().min(1).max(5),
+          comment: z.string().default(""),
+        }),
+      )
+      .default([]),
+    /** #256: по абзацу золотого набора — смысл x и y относительно правки носителя (1–5) и потерянные факты правки */
+    golden: z
+      .array(
+        z.object({
+          id: z.string(),
+          x: z.coerce.number().int().min(1).max(5),
+          y: z.coerce.number().int().min(1).max(5),
+          lost_x: z.array(z.string()).default([]),
+          lost_y: z.array(z.string()).default([]),
+          comment: z.string().default(""),
+        }),
+      )
+      .optional(),
+    /** #425: связность главы по пяти осям 1–5 (§3.5): швы «уточнение ↔ ответ», ход истории, порядок и связки, противоречия, повторы */
+    coherence: z
+      .array(
+        z.object({
+          id: z.string(),
+          seams: z.coerce.number().int().min(1).max(5),
+          flow: z.coerce.number().int().min(1).max(5),
+          order: z.coerce.number().int().min(1).max(5),
+          consistency: z.coerce.number().int().min(1).max(5),
+          repeats: z.coerce.number().int().min(1).max(5),
+          comment: z.string().default(""),
+        }),
+      )
+      .optional(),
+    /**
+     * #541: сюжет «Сказки 2.0». plot: 5 — сказка с одной целью героя, испытанием и развязкой; 3 — цель есть, но страницы
+     * идут по этапам жизни; 1 — биография в масках (родился — учился — работал — женился). goal — цель героя словами
+     * оценщика («» — цели нет). biography_pages — страницы, которые пересказывают этап жизни, а не двигают сюжет;
+     * false_sources — страницы, чья глава-опора `source` названа неверно (мотива в этой главе нет).
+     */
+    tale: z
+      .object({
+        id: z.string(),
+        plot: z.coerce.number().int().min(1).max(5),
+        goal: z.preprocess((v) => v ?? "", z.string()).default(""),
+        biography_pages: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
+        false_sources: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
+        comment: z.preprocess((v) => v ?? "", z.string()).default(""),
+      })
+      .optional(),
+    /**
+     * ОТК: попарное сравнение — какой вариант лучше (A / B / tie) в целом и по осям: связность, порядок, голос, повторы.
+     * «равно», «=», «ничья» принимаются как tie.
+     */
+    pairwise: z
+      .object({
+        winner: pairwiseChoice,
+        axes: z
+          .object({ coherence: pairwiseChoice.default("tie"), order: pairwiseChoice.default("tie"), voice: pairwiseChoice.default("tie"), repeats: pairwiseChoice.default("tie") })
+          .default({ coherence: "tie", order: "tie", voice: "tie", repeats: "tie" }),
+        reason: looseText.default(""),
+      })
+      .optional(),
+    /** ОТК: книга целиком по осям 1–5 — сквозной ход, переходы между главами, повторы между главами, единый голос */
+    book: z
+      .object({
+        thread: z.coerce.number().int().min(1).max(5),
+        transitions: z.coerce.number().int().min(1).max(5),
+        repeats: z.coerce.number().int().min(1).max(5),
+        voice: z.coerce.number().int().min(1).max(5),
+        comment: z.string().default(""),
+      })
+      .optional(),
+  }));
+
 export const outputSchemas = {
   transcribe: z.object({ text: z.string(), language: z.string().default("ru") }),
   edit: z.object({
@@ -748,84 +838,8 @@ export const outputSchemas = {
   }),
   illustrate: z.object({ imageBase64: z.string(), mimeType: z.string() }),
   persona_reply: z.object({ answer: z.string() }),
-  judge: z.preprocess(dropJunkVoiceScores, z.object({
-    scores: z
-      .array(
-        z.object({
-          id: z.string(),
-          /** 1 — голос потерян (канцелярит / пересказ), 5 — звучит как сам рассказчик */
-          voice: z.coerce.number().int().min(1).max(5),
-          comment: z.string().default(""),
-        }),
-      )
-      .default([]),
-    /** #256: по абзацу золотого набора — смысл x и y относительно правки носителя (1–5) и потерянные факты правки */
-    golden: z
-      .array(
-        z.object({
-          id: z.string(),
-          x: z.coerce.number().int().min(1).max(5),
-          y: z.coerce.number().int().min(1).max(5),
-          lost_x: z.array(z.string()).default([]),
-          lost_y: z.array(z.string()).default([]),
-          comment: z.string().default(""),
-        }),
-      )
-      .optional(),
-    /** #425: связность главы по пяти осям 1–5 (§3.5): швы «уточнение ↔ ответ», ход истории, порядок и связки, противоречия, повторы */
-    coherence: z
-      .array(
-        z.object({
-          id: z.string(),
-          seams: z.coerce.number().int().min(1).max(5),
-          flow: z.coerce.number().int().min(1).max(5),
-          order: z.coerce.number().int().min(1).max(5),
-          consistency: z.coerce.number().int().min(1).max(5),
-          repeats: z.coerce.number().int().min(1).max(5),
-          comment: z.string().default(""),
-        }),
-      )
-      .optional(),
-    /**
-     * #541: сюжет «Сказки 2.0». plot: 5 — сказка с одной целью героя, испытанием и развязкой; 3 — цель есть, но страницы
-     * идут по этапам жизни; 1 — биография в масках (родился — учился — работал — женился). goal — цель героя словами
-     * оценщика («» — цели нет). biography_pages — страницы, которые пересказывают этап жизни, а не двигают сюжет;
-     * false_sources — страницы, чья глава-опора `source` названа неверно (мотива в этой главе нет).
-     */
-    tale: z
-      .object({
-        id: z.string(),
-        plot: z.coerce.number().int().min(1).max(5),
-        goal: z.preprocess((v) => v ?? "", z.string()).default(""),
-        biography_pages: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
-        false_sources: z.preprocess((v) => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1) : []), z.array(z.number())).default([]),
-        comment: z.preprocess((v) => v ?? "", z.string()).default(""),
-      })
-      .optional(),
-    /**
-     * ОТК: попарное сравнение — какой вариант лучше (A / B / tie) в целом и по осям: связность, порядок, голос, повторы.
-     * «равно», «=», «ничья» принимаются как tie.
-     */
-    pairwise: z
-      .object({
-        winner: pairwiseChoice,
-        axes: z
-          .object({ coherence: pairwiseChoice.default("tie"), order: pairwiseChoice.default("tie"), voice: pairwiseChoice.default("tie"), repeats: pairwiseChoice.default("tie") })
-          .default({ coherence: "tie", order: "tie", voice: "tie", repeats: "tie" }),
-        reason: looseText.default(""),
-      })
-      .optional(),
-    /** ОТК: книга целиком по осям 1–5 — сквозной ход, переходы между главами, повторы между главами, единый голос */
-    book: z
-      .object({
-        thread: z.coerce.number().int().min(1).max(5),
-        transitions: z.coerce.number().int().min(1).max(5),
-        repeats: z.coerce.number().int().min(1).max(5),
-        voice: z.coerce.number().int().min(1).max(5),
-        comment: z.string().default(""),
-      })
-      .optional(),
-  })),
+  judge: judgeOutput,
+  judge_pairwise: judgeOutput,
   back_translate: z.object({
     chapters: z.array(
       z.object({

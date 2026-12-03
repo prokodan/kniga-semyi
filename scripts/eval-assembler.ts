@@ -22,8 +22,7 @@
 //   (lib/otk/result.ts; матрица: по личности на процесс с --no-report, потом --mode rescore --from <папка>).
 //   Из Actions режим задаёт поле mode (scripts/eval-matrix/run.sh шлёт --mode); запасные пути — OTK_MODE и подпись
 //   «otk:<режим> …» (--label). Без режима — прежний отчёт «до / после» ниже.
-// #527 → ОТК: --judge-noise больше НЕ меряет шум в каждом прогоне: флаг принимается (его шлёт workflow) и пропускается,
-//   шум берётся из калибровки eval/otk/calibration.json (--mode calibrate).
+// Шум судьи меряет только --mode calibrate (eval/otk/calibrate.ts) → eval/otk/calibration.json; флага --judge-noise нет (#612).
 // Тестовые личности (saule, lyudmila, nikolai, oksana) — ответы из таблиц, без ИИ-персонажа; остальные — симулятор, --questions.
 // Ключи — только в .env.local / Secrets; в тестах — mock (eval/assembler.test.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -107,7 +106,6 @@ async function main() {
       "compare-after": { type: "string" },
       assemble: { type: "string" },
       print: { type: "string", default: "saule:roots" },
-      "judge-noise": { type: "string" },
       // ОТК #599: режимы (eval/otk/cli.ts)
       mode: { type: "string" },
       "result-dir": { type: "string" },
@@ -177,7 +175,6 @@ async function main() {
   for (const k of assembleKeys) if (!ASSEMBLE_MODELS[k]) usage(`--assemble: нет модели «${k}» (есть: ${Object.keys(ASSEMBLE_MODELS).join(", ")})`);
   if (assembleKeys.length && !after) usage("--assemble работает только с --after");
   // ОТК #599: шум судьи в каждом прогоне больше не меряем — калибровка раз в неделю (--mode calibrate)
-  if (values["judge-noise"] && values["judge-noise"] !== "0") console.log("--judge-noise пропущен: шум судьи берётся из калибровки eval/otk/calibration.json (npm run eval:assembler -- --mode calibrate)");
   const calibration = loadCalibration();
   const print = values.print
     .split(",")

@@ -143,10 +143,11 @@ function setup(
       const stories = input.stories as { id: string; text: string; title: string }[];
       return { parts: stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: stories[0]!.title };
     }
-    if (step === "judge" && input.pairwise) {
-      // ОТК: попарный судья по сценарию — буква победителя для каждого захода (A/B, потом B/A)
+    if (step === "judge_pairwise") {
+      // ОТК: попарный судья по сценарию — буква победителя для каждого захода (A/B, потом B/A).
+      // #609: это отдельный шаг ИИ judge_pairwise (свой маршрут: gpt-5.4 → gpt-5.4-mini), рубрика — шаг judge
       const w = pairScript.shift() ?? "tie";
-      if (w === "format") throw new AiUnavailableError("judge", [{ provider: "openai", model: "mock-judge", reason: "error: неверный формат: pairwise.winner" }]);
+      if (w === "format") throw new AiUnavailableError("judge_pairwise", [{ provider: "openai", model: "mock-judge", reason: "error: неверный формат: pairwise.winner" }]);
       return { scores: [], pairwise: { winner: w, axes: { coherence: w, order: "tie", voice: "tie", repeats: w }, reason: w === "tie" ? "читаются одинаково" : `${w} связнее` } };
     }
     if (step === "judge") {
@@ -640,7 +641,7 @@ describe("runChapterUnit: «Наказ внукам» на языках книг
 
 describe("ОТК #599 (подфлаг judge_pairwise): показ главы решает попарное сравнение «глава против рассказов»", () => {
   const labs = ["book_assembler", "judge_pairwise"];
-  const pairCalls = (t: ReturnType<typeof setup>) => t.calls.filter((c) => c.step === "judge").length;
+  const pairCalls = (t: ReturnType<typeof setup>) => t.calls.filter((c) => c.step === "judge" || c.step === "judge_pairwise").length;
 
   it("подфлага нет — судья рубрики, как раньше: попарного сравнения в scores нет", async () => {
     const t = setup();
