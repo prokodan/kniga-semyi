@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { runKick } from "@/lib/pipeline/kick";
 import { fireChapter } from "@/lib/book/assemble/fire";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
+import { fireTale, writingTales2 } from "@/lib/tale/fire";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,7 +38,18 @@ async function handle(req: Request) {
     } catch (e) {
       console.warn("[kick] главы:", (e as Error).message.slice(0, 200));
     }
-    return json({ ok: true, dry_run: dryRun, ...report, chapters, ms: Date.now() - started });
+    // #651 (флаг tales_v2): тем же таймером — «Сказки 2.0», которые остановились между шагами задания (семья закрыла
+    // вкладку). Здесь только счётчик «сказок пишется»; есть такие — /api/cron/tale своей функцией сам найдёт, каким пора,
+    // и допишет. Флаг выключен у всех семей (прод) — один лёгкий запрос и ничего больше; сбой конвейер историй не трогает.
+    let tales = 0;
+    try {
+      tales = await writingTales2(getDb());
+      if (tales && !dryRun) await fireTale(new URL(req.url).origin, secret);
+      if (tales) console.log(`[kick] сказок пишется: ${tales}`);
+    } catch (e) {
+      console.warn("[kick] сказки:", (e as Error).message.slice(0, 200));
+    }
+    return json({ ok: true, dry_run: dryRun, ...report, chapters, tales, ms: Date.now() - started });
   } catch (e) {
     console.error("[kick]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
