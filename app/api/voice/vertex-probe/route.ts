@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
-import { env, usageEnv } from "@/lib/env";
+import { env, getVercelEnv, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
+import { compareReport } from "@/lib/voice/compare";
+import { runCompare } from "@/lib/voice/compare-run";
 import { currentSpec } from "@/lib/voice/synth";
 import { VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
 
@@ -27,13 +29,19 @@ const pct = (v: number[], p: number) => (v.length ? [...v].sort((a, b) => a - b)
 //        &save=1 — положить образец в voice-public/probe/ и вернуть ссылку (послушать, тот ли голос);
 //   POST ?mode=burst&model=…&location=…&schema=…&n=10 — n вызовов подряд: сколько прошло, сколько 429, p50 / p90.
 //        Workflow повторяет пачки — так проверяется, есть ли на Vertex суточный потолок в 100 запросов.
+//   POST ?mode=compare — чат V «голос через Vertex звучит площе»: пять фраз библиотеки × три вида запроса (v38 — как
+//        сейчас, legacy — стиль словами, v38 + стиль словами) → пробные дубли рядом с прежними в /admin/voice и замер
+//        «живости» (lib/voice/compare-run.ts). Только вне Production (на проде — 403). Не больше 15 синтезов за вызов,
+//        готовые не повторяются; только Vertex; библиотеку, выбранные дубли и маршрут tts не меняет.
 export async function POST(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
   const started = Date.now();
   const url = new URL(req.url);
-  const { creds, project } = vertexEnv();
+  const compare = url.searchParams.get("mode") === "compare";
+  if (compare && getVercelEnv() === "production") return json({ error: "forbidden", message: "Проба сравнения пишет дубли — только staging / превью, не Production" }, 403);
+  const { creds, project, location: envLocation } = vertexEnv();
   const present = { credentials: Boolean(process.env.GOOGLE_VERTEX_CREDENTIALS?.trim()), parsed: Boolean(creds), project: Boolean(project) };
   if (!creds || !project) {
     return json({ ok: false, env: usageEnv(), present, message: "Нет GOOGLE_VERTEX_CREDENTIALS (JSON ключа сервисного аккаунта) или GOOGLE_VERTEX_PROJECT в окружении этой выкладки" });
@@ -49,6 +57,30 @@ export async function POST(req: Request) {
   const style = spec?.style;
   const common = { project, token, text: TEXT, voice, ...(style ? { style } : {}) };
   const left = () => BUDGET_MS - (Date.now() - started);
+
+  if (compare) {
+    if (!getDbOrNull()) return json({ error: "not_configured", message: "Supabase не настроен — дубли некуда положить" }, 503);
+    try {
+      const r = await runCompare({
+        budgetMs: left(),
+        // напрямую в Vertex: вид запроса роутер ИИ не выбирает; ключ AI Studio (провайдер gemini) здесь не участвует
+        synth: (o) => vertexTts({ project, token, location: envLocation, timeoutMs: 20_000, ...o }),
+      });
+      console.log(`[vertex-probe] compare: синтезировано ${r.synthesized}, упало ${r.failed}, уже было ${r.existed}, ещё звать: ${r.more}`);
+      return json({
+        ok: true,
+        env: usageEnv(),
+        mode: "compare",
+        ...r,
+        report: compareReport({ ...r, env: usageEnv() }),
+        listen: `${env.prodUrl()?.replace(/\/+$/, "") ?? url.origin}/admin/voice#compare`,
+        ms: Date.now() - started,
+      });
+    } catch (e) {
+      console.error("[vertex-probe] compare:", (e as Error).message);
+      return json({ ok: false, env: usageEnv(), stage: "compare", message: (e as Error).message.slice(0, 300) }, 500);
+    }
+  }
 
   if (url.searchParams.get("mode") === "burst") {
     const model = url.searchParams.get("model") || MODELS[0]!;

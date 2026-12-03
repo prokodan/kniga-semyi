@@ -6,6 +6,10 @@ name: voice-vertex-probe
 #   matrix — для каждой модели TTS найти работающее сочетание «регион × вид запроса» и положить образец послушать;
 #   burst  — подряд пачки по 10 вызовов: сколько прошло, сколько отказов 429, скорость. 12 пачек = 120 вызовов — видно,
 #            есть ли суточный потолок в 100 запросов (≈ $0,15 на прогон).
+#   compare — чат V «голос через Vertex звучит площе»: пять фраз библиотеки × три вида запроса (v38 — как сейчас, legacy —
+#            стиль словами, v38 + стиль словами) → пробные дубли рядом с прежними в /admin/voice и таблица «живости»
+#            (паузы, разброс громкости и высоты). Только staging; не больше 15 синтезов, готовые не повторяются (≈ $0,02).
+#            Библиотеку, выбранные дубли и маршрут tts не меняет — вариант выбирает Данил на слух.
 # Сама проба в продукте ничего не меняет. Рабочая озвучка идёт через Vertex с 03.12 (провайдер vertex роутера ИИ,
 # lib/ai/providers/vertex.ts); проба осталась для диагностики: ключ, регион, лимиты.
 on:
@@ -17,9 +21,9 @@ on:
         options: [staging, prod]
         default: staging
       mode:
-        description: "matrix — какой запрос работает (+ образец); burst — пачки вызовов подряд"
+        description: "matrix — какой запрос работает (+ образец); burst — пачки вызовов подряд; compare — три вида запроса на пяти фразах (только staging)"
         type: choice
-        options: [matrix, burst]
+        options: [matrix, burst, compare]
         default: matrix
       model:
         description: "burst: модель"
@@ -83,7 +87,23 @@ jobs:
             echo "## voice-vertex-probe · $TARGET · $MODE"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$MODE" = "matrix" ]; then
+          if [ "$MODE" = "compare" ]; then
+            [ "$TARGET" = "staging" ] || { echo "::error::compare пишет пробные дубли — только staging"; exit 1; }
+            # вызов укладывается в 60 с функции и продолжает с места; готовые дубли не повторяет — не больше 4 вызовов
+            for i in 1 2 3 4; do
+              out=$(call "mode=compare")
+              echo "$out" | jq -c 'del(.report)' || { echo "::error::ручка ответила не JSON: ${out:0:200}"; exit 1; }
+              [ "$(echo "$out" | jq -r '.ok')" = "true" ] || { echo "🔴 $(echo "$out" | jq -r '.message // .error // "нет результата"') (этап: $(echo "$out" | jq -r '.stage // "окружение"'))" >> "$GITHUB_STEP_SUMMARY"; echo "::error::проба сравнения не прошла"; exit 1; }
+              echo "вызов $i: синтезировано $(echo "$out" | jq -r '.synthesized'), упало $(echo "$out" | jq -r '.failed'), уже было $(echo "$out" | jq -r '.existed')"
+              [ "$(echo "$out" | jq -r '.more')" = "true" ] || break
+            done
+            {
+              echo "Слушать: $(echo "$out" | jq -r '.listen')"
+              echo
+              echo "$out" | jq -r '.report'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$(echo "$out" | jq -r '.more')" != "true" ] || echo "::warning::не всё успели за 4 вызова — запустите ещё раз, продолжит с места"
+          elif [ "$MODE" = "matrix" ]; then
             out=$(call "mode=matrix&save=1")
             echo "$out" | jq . || { echo "::error::ручка ответила не JSON: ${out:0:200}"; exit 1; }
             if [ "$(echo "$out" | jq -r '.ok')" != "true" ] || [ "$(echo "$out" | jq -r '.results // empty | length')" = "" ]; then
