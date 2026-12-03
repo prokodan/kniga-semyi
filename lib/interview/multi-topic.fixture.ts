@@ -111,7 +111,7 @@ type Override = { [S in AiStep]?: (input: AiInput<S>, base: () => Promise<AiOutp
  * (только открытые пункты из spineAll: модель видит только их). Без spineAll — чистая заглушка (как сейчас).
  * `multi` — флаг multi_topic семье (undefined — зависимость не передаётся вовсе, как до #677).
  */
-export function setupKim(o: { multi?: boolean; override?: Override; /** #711: как after() в продукте */ background?: (work: Promise<unknown>) => void } = {}) {
+export function setupKim(o: { multi?: boolean; override?: Override; /** #711: как after() в продукте */ background?: (work: Promise<unknown>) => void; /** второй движок над той же базой — «другой процесс» */ repo?: MemoryInterviewRepo } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
@@ -126,11 +126,13 @@ export function setupKim(o: { multi?: boolean; override?: Override; /** #711: к
       return base();
     },
   };
-  const repo = new MemoryInterviewRepo();
-  repo.addFamily("fam", "tok", ["kim"]);
-  repo.names.set("kim", "Ким Николай Петрович");
-  repo.packs.set("fam", KIM_PACKS);
-  repo.cards.set("kim", { gender: "m", birthYear: 1940 });
+  const repo = o.repo ?? new MemoryInterviewRepo();
+  if (!o.repo) {
+    repo.addFamily("fam", "tok", ["kim"]);
+    repo.names.set("kim", "Ким Николай Петрович");
+    repo.packs.set("fam", KIM_PACKS);
+    repo.cards.set("kim", { gender: "m", birthYear: 1940 });
+  }
   const interview = createInterview({
     ai,
     repo,

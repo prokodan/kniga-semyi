@@ -159,22 +159,32 @@ describe("#711: шаг touch в интервью", () => {
     expect([qid("R2"), qid("R4")]).not.toContain(next);
   });
 
+  /** Слабая проверка полноты + touch: монолог «Корни» размечается 400 мс, повтор того же входа — сразу (кэш ИИ). */
+  function slowRoots(o: { repo?: ReturnType<typeof setupKim>["repo"]; cache?: Map<string, AiOutput<"touch">>; held?: Promise<unknown>[]; always?: boolean } = {}) {
+    const cache = o.cache ?? new Map<string, AiOutput<"touch">>();
+    const t = setupKim({
+      multi: true,
+      ...(o.repo ? { repo: o.repo } : {}),
+      override: {
+        completeness: async (input, base) => ({ ...(await base()), ...(input.spineAll ? { touched: weak(input) } : {}) }),
+        touch: async (input) => {
+          const key = JSON.stringify(input);
+          if (o.always || !cache.has(key)) {
+            if (input.answer === ROOTS.text) await sleep(400);
+            cache.set(key, { touched: goldTouched(input) });
+          }
+          return cache.get(key)!;
+        },
+      },
+      ...(o.held ? { background: (w: Promise<unknown>) => void o.held!.push(w) } : {}),
+    });
+    return { ...t, cache, touchCalls: () => t.calls.filter((c) => c.step === "touch").map((c) => c.input as AiInput<"touch">) };
+  }
+
   it("замер: touch дольше проверки полноты — ответ интервью его не ждёт; разметка применяется со следующего хода", async () => {
     const held: Promise<unknown>[] = [];
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    // первый вызов идёт 400 мс; повтор с тем же входом — сразу (в продукте это кэш ИИ: ai_cache по шагу, промпту и входу)
-    const cache = new Map<string, AiOutput<"touch">>();
-    const t = setup({
-      touch: async (input) => {
-        const key = JSON.stringify(input);
-        if (!cache.has(key)) {
-          if (input.answer === ROOTS.text) await sleep(400);
-          cache.set(key, { touched: goldTouched(input) });
-        }
-        return cache.get(key)!;
-      },
-      background: (w) => void held.push(w),
-    });
+    const t = slowRoots({ held });
     const s = await t.start();
     const t0 = performance.now();
     await t.answer(s.sessionId, ROOTS.text);
@@ -188,15 +198,13 @@ describe("#711: шаг touch в интервью", () => {
     expect(st.spine?.touch_wait).toMatchObject({ questionId: "roots-01", tries: 1, input: { answer: ROOTS.text } });
     // вызов держат живым до ответа (after() в продукте)
     expect(held).toHaveLength(1);
-    await Promise.all(held);
     expect(info.mock.calls.map((c) => String(c[0])).some((l) => l.includes("не ждём"))).toBe(true);
     info.mockRestore();
 
-    // следующий ход: тот же вход touch (в продукте — ответ из кэша ИИ) → разметка применена до выбора вопроса
-    const before = t.touchCalls().length;
+    // следующий ход того же процесса: вызов ещё идёт — берём его же (нового вызова с этим входом нет) и дожидаемся:
+    // в жизни рассказчик говорил дольше; разметка применена до выбора вопроса
     await t.answer(s.sessionId, KIM_PLAIN);
-    expect(t.touchCalls().length).toBeGreaterThan(before);
-    expect(t.touchCalls()[before]).toEqual(t.touchCalls()[0]);
+    expect(t.touchCalls().filter((c) => c.answer === ROOTS.text)).toHaveLength(1);
     st = await t.state(s.sessionId);
     // рассказанное полностью (братья и сёстры, папа) закрыто: вопрос, что уже звучал на этом ходу, — отвечен, остальные —
     // «рассказано»; и следующий вопрос — не о них
@@ -206,6 +214,21 @@ describe("#711: шаг touch в интервью", () => {
     expect(st.spine?.touch_wait ?? null).toBeNull();
     const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01")!;
     expect(story.touched?.map((x) => x.item)).toEqual(expect.arrayContaining(["R2", "R4", "R3", "R8", "H4"]));
+  });
+
+  it("следующий ход в другом процессе (функция Vercel): тот же вход touch — ответ из кэша ИИ, разметка применена", async () => {
+    const held: Promise<unknown>[] = [];
+    const a = slowRoots({ held });
+    const s = await a.start();
+    await a.answer(s.sessionId, ROOTS.text);
+    await Promise.all(held); // after(): вызов доработал и лёг в кэш
+    const b = slowRoots({ repo: a.repo, cache: a.cache });
+    await b.answer(s.sessionId, KIM_PLAIN);
+    // тот же вход, что у первого вызова, — по нему и находится ответ в кэше
+    expect(b.touchCalls()[0]).toEqual(a.touchCalls()[0]);
+    const st = await b.state(s.sessionId);
+    for (const item of ["R2", "R4"]) expect(isClosed(st, qid(item)), item).toBe(true);
+    expect(st.spine?.touch_wait ?? null).toBeNull();
   });
 
   it("опоздавшая разметка не трогает вопрос, который звучит сейчас", () => {
@@ -219,22 +242,20 @@ describe("#711: шаг touch в интервью", () => {
     expect(r.entries.map((e) => e.item)).toEqual(["R2", "R4", "R3"]); // в stories.touched — всё: кусок нужен сборщику
   });
 
-  it("опоздавшая разметка забывается через TOUCH_WAIT_TURNS ходов", async () => {
-    // разметка монолога не успевает ни к своему ходу, ни к следующему
-    const t = setup({
-      touch: async (input) => {
-        if (input.answer === ROOTS.text) await sleep(300);
-        return { touched: goldTouched(input) };
-      },
-    });
-    const s = await t.start();
-    await t.answer(s.sessionId, ROOTS.text);
-    expect((await t.state(s.sessionId)).spine?.touch_wait).toMatchObject({ tries: 1 });
+  it("опоздавшая разметка, которой нет и на следующем ходу (другой процесс, кэш пуст), забывается через TOUCH_WAIT_TURNS ходов", async () => {
+    const a = slowRoots();
+    const s = await a.start();
+    await a.answer(s.sessionId, ROOTS.text);
+    expect((await a.state(s.sessionId)).spine?.touch_wait).toMatchObject({ tries: 1 });
     expect(TOUCH_WAIT_TURNS).toBe(2);
-    await t.answer(s.sessionId, KIM_PLAIN);
-    const st = await t.state(s.sessionId);
+    // другой процесс, а модель снова не успевает: ход её не ждёт
+    const b = slowRoots({ repo: a.repo, always: true });
+    const t0 = performance.now();
+    await b.answer(s.sessionId, KIM_PLAIN);
+    expect(performance.now() - t0).toBeLessThan(250);
+    const st = await b.state(s.sessionId);
     expect(st.spine?.touch_wait ?? null).toBeNull();
-    expect(st.covered_question_ids ?? []).not.toContain(qid("R2"));
+    expect(st.covered_question_ids ?? []).not.toContain(qid("R4"));
   });
 
   it("touch ничего не отметил, а проверка полноты отметила — её пункты остаются (разметка не беднеет)", async () => {

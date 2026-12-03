@@ -1337,6 +1337,15 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
   /** Вызовы touch этого запроса: по объекту состояния сессии (он свой у каждого запроса). */
   const touchRuns = new WeakMap<SessionState, TouchRun>();
+  /**
+   * Опоздавшие вызовы, которые ещё идут в ЭТОМ процессе, — по истории. Следующий ход того же процесса (симулятор eval,
+   * тесты, «тёплая» функция) берёт сам вызов, а не начинает новый: пока рассказчик говорил следующий ответ, вызов давно
+   * доработал. Другой процесс — вход из spine.touch_wait и кэш ИИ.
+   */
+  const touchFlights = new Map<string, TouchRun>();
+  const TOUCH_FLIGHTS_MAX = 200;
+  /** Сколько следующий ход ждёт опоздавший вызов своего процесса (в жизни он давно готов: рассказчик говорил дольше). */
+  const TOUCH_FLIGHT_WAIT_MS = 8_000;
 
   function runTouch(input: AiInput<"touch">, ids: { storyId: string; familyId: string }): TouchRun {
     let marks: TouchMark[] | null | undefined;
@@ -1393,6 +1402,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     console.info(`[interview] touch: ещё в пути, полнота ${o.checkMs} мс — не ждём: разметка со следующего хода`);
     sp.spine.touch_wait = { storyId: o.storyId, questionId: o.questionId, ...(o.latestId ? { latestId: o.latestId } : {}), tries: 0, input: run.input };
     touchRuns.set(state, run);
+    if (touchFlights.size >= TOUCH_FLIGHTS_MAX) touchFlights.delete(touchFlights.keys().next().value!);
+    touchFlights.set(o.storyId, run);
     const work = run.done.then((v) => console.info(`[interview] touch: ответил через ${run.ms()} мс (после ответа интервью)${v ? `, записей ${v.length}` : " — без разметки"}`));
     try {
       deps.background?.(work);
@@ -1406,7 +1417,21 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   function kickLateTouch(state: SessionState, familyId: string): void {
     const wait = spineOf(state)?.spine.touch_wait;
     if (!wait || touchRuns.has(state)) return;
-    touchRuns.set(state, runTouch(wait.input, { storyId: wait.storyId, familyId }));
+    touchRuns.set(state, touchFlights.get(wait.storyId) ?? runTouch(wait.input, { storyId: wait.storyId, familyId }));
+  }
+
+  /**
+   * Новый ответ рассказчика, а опоздавший вызов прошлого ответа ещё идёт в этом же процессе — дожидаемся его (не дольше
+   * TOUCH_FLIGHT_WAIT_MS). В жизни ждать нечего: между ответами — рассказ на десятки секунд; ждёт только симулятор eval,
+   * чей персонаж отвечает мгновенно, — так он и меряет то же, что увидит семья: разметка работает со следующего хода.
+   */
+  async function awaitTouchFlight(state: SessionState): Promise<void> {
+    const wait = spineOf(state)?.spine.touch_wait;
+    const flight = wait ? touchFlights.get(wait.storyId) : undefined;
+    if (!flight || flight.marks() !== undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([flight.done, new Promise<void>((resolve) => (timer = setTimeout(resolve, TOUCH_FLIGHT_WAIT_MS)))]);
+    clearTimeout(timer);
   }
 
   /**
@@ -1430,6 +1455,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     }
     sp.spine.touch_wait = null;
     touchRuns.delete(state);
+    touchFlights.delete(wait.storyId);
     if (!marks?.length) return;
     try {
       const story = await repo.getStory(wait.storyId);
@@ -1756,6 +1782,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const { session, state, question } = await load(sessionId, opts.token, pre);
       // #711: опоздавшая разметка прошлого ответа — берём из кэша ИИ, пока идёт этот ход
       kickLateTouch(state, session.family_id);
+      await awaitTouchFlight(state);
 
       let incoming: Story | null = null;
       let text: string;
