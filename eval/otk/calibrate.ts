@@ -47,7 +47,7 @@ export interface BookNoise {
 }
 
 /** Калибровка + шум рубрики (для прежнего отчёта «до / после»: gateNoise) + шум оценщика книги (#610). */
-export type FullCalibration = Calibration & { rubric?: { sd: number; meanRange: number; chapters: number }; book?: BookNoise };
+export type FullCalibration = Calibration & { rubric?: { sd: number; meanRange: number; chapters: number }; book?: BookNoise; /** Как получены числа, если это не один прогон калибровки */ note?: string };
 
 export interface BookSample {
   persona: string;

@@ -1,25 +1,26 @@
 {
   "source": "measured",
-  "judge": "gpt-5.4-mini",
-  "measuredAt": "2026-12-02T10:54:55.849Z",
-  "chapters": 6,
+  "judge": "gpt-5.4",
+  "measuredAt": "2026-12-03T07:09:10.753Z",
+  "run": "https://github.com/prokodan/kniga-semyi/actions/runs/47055498216",
+  "note": "Попарный судья gpt-5.4 (шаг judge_pairwise, #609): σ объединена по трём замерам 03.12 — прогоны 46946136426 и 46947803530 (по 12 глав × 3) и калибровка 47055498216 (6 глав × 3, все 18 заходов «равно», σ 0). Одна калибровка на 6 главах дала бы σ 0 — это не шум, а мало глав. Рубрика — из калибровки 47055498216 (gpt-5.4-mini). Оценщик книги — два замера (46957488276, 47055498216), gpt-5.4-mini.",
+  "chapters": 30,
   "repeats": 3,
-  "sd": 0.28867513459481287,
-  "flipShare": 0.5,
-  "orderDisagreeShare": 0.6666666666666666,
+  "sd": 0.09121403400793104,
+  "flipShare": 0.1,
+  "orderDisagreeShare": 0.6,
   "rubric": {
-    "sd": 0.3055050463303894,
-    "meanRange": 0.5200000000000001,
-    "chapters": 5
+    "sd": 0.29439202887759486,
+    "meanRange": 0.4666666666666666,
+    "chapters": 6
   },
-  "run": "https://github.com/prokodan/kniga-semyi/actions/runs/46865886645",
   "book": {
-    "sd": 0.14433756729740643,
-    "meanRange": 0.25,
-    "mean": 2.9583333333333335,
-    "books": 4,
+    "sd": 0.2282177322938192,
+    "meanRange": 0.34375,
+    "mean": 3.0,
+    "books": 8,
     "repeats": 3,
-    "measuredAt": "2026-12-02T19:56:01.923Z",
-    "run": "https://github.com/prokodan/kniga-semyi/actions/runs/46957488276"
+    "measuredAt": "2026-12-03T07:09:10.753Z",
+    "run": "https://github.com/prokodan/kniga-semyi/actions/runs/47055498216"
   }
 }
