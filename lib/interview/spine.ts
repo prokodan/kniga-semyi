@@ -87,6 +87,17 @@ export interface SpineState {
   gap_count?: number;
   /** #492: сейчас звучит вопрос по пробелу: какой и из какого раздела к нему ушли (туда вернёмся после ответа) */
   gap?: { key: string; from: LifeBlock } | null;
+  /** #677 (флаг multi_topic на старте сессии): длинный ответ размечается по всем главам (lib/interview/multi.ts) */
+  multi_on?: boolean;
+  /**
+   * #677 B1: пункты, которые рассказчик уже задел частично в другом ответе, — ключ: id вопроса пункта (без суффикса пакета).
+   * Когда вопрос приходит в своей главе — не задаём заново, а углубляем: «Вы рассказывали: «cue». <вопрос о missing[0]>».
+   */
+  deepen?: Record<string, { cue: string; missing: string[]; storyId: string }>;
+  /** #677 B2: сколько экскурсий задано — по разделу, из которого ушли, и за сессию */
+  excursions?: { perBlock: Partial<Record<LifeBlock, number>>; total: number };
+  /** #677 B2: сейчас звучит экскурсия — уточнение по «чужой» истории к рассказу storyId; после ответа — назад в home */
+  excursion?: { questionId: string; item: string; home: LifeBlock; storyId: string; cue: string } | null;
 }
 
 export interface SpineCtx {
@@ -148,8 +159,10 @@ export interface Ask {
   /**
    * #486: тема вопроса уже прозвучала — не задаём его заново, а уточняем сказанное (cue — слова рассказчика, null — тема
    * известна, а цитаты нет). Без ИИ — текст уточнения из recallText, с ИИ — пометка в note для next_question.
+   * #677 B1 (флаг multi_topic): углубление пункта, задетого частично в другом ответе, — `missing` (чего не хватает); `topic`
+   * — только у исторической темы.
    */
-  recall?: { topic: HeardTopic; cue: string | null };
+  recall?: { topic: HeardTopic; cue: string | null; missing?: string | null } | { topic?: undefined; cue: string; missing: string | null };
 }
 
 function windowsFor(questionId: string, packs: readonly string[]) {
@@ -215,6 +228,18 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     }
   }
 
+  // #677 B1 (флаг multi_topic): пункт уже задет частично в другом ответе — углубление вместо вопроса заново. Окна по году
+  // рождения (выше) и бережность (ниже) остаются; у исторической темы цитата из разметки точнее цитаты словаря.
+  const deep = spine.multi_on ? spine.deepen?.[base] : undefined;
+  if (deep) {
+    const missing = deepMissing(item, deep.missing);
+    notes.push(
+      `углубление: рассказчик уже рассказывал об этом: «${deep.cue}» — не задавайте вопрос заново: начните с «Вы рассказывали: «${deep.cue}».» ` +
+        `и задайте один вопрос${missing ? ` о том, чего не хватает: ${missing}` : " — попросите рассказать подробнее"}`,
+    );
+    recall = recall?.topic ? { topic: recall.topic, cue: deep.cue, missing } : { cue: deep.cue, missing };
+  }
+
   if (item?.gentle) notes.push(`бережно: в конце добавьте «${gentlePhrase(item.gentle)}»`);
   return {
     question: q,
@@ -227,6 +252,15 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     ...(window ? { window } : {}),
     ...(recall ? { recall } : {}),
   };
+}
+
+/**
+ * #677: чего не хватает пункту — первый пункт минимума, о котором можно спросить в углублении. Имя мамы, папы, супруга
+ * спрашивает правило имён (nameStep) после ответа — в углублении его не спрашиваем. null — спрашивать «подробнее».
+ */
+export function deepMissing(item: Pick<SpineItem, "id"> | null | undefined, missing: readonly string[]): string | null {
+  const person = item && PERSON[item.id];
+  return missing.map((m) => m.trim()).find((m) => m && !(person && /^имя|как\s+звали/i.test(m))) ?? null;
 }
 
 const gentlePhrase = (g: string) => (/[.!?…]$/.test(g.trim()) ? g.trim() : `${g.trim()}.`);
@@ -703,7 +737,18 @@ const TOPIC_ABOUT: Record<HeardTopic, string> = {
  */
 export function recallText(ask: Ask): string | null {
   if (!ask.recall) return null;
+  // #677 B1 (флаг multi_topic): углубление — «Вы рассказывали: «…». <вопрос о недостающем>»; память семьи — хвост окна
+  if (ask.recall.missing !== undefined && ask.recall.cue) {
+    const tail =
+      ask.window === "family"
+        ? "Что ещё об этом рассказывали в семье?"
+        : ask.window === "postwar_childhood"
+          ? "Расскажите об этом подробнее — каким было ваше детство в те годы?"
+          : missingQuestion(ask.recall.missing);
+    return `Вы рассказывали: «${ask.recall.cue}». ${tail}`;
+  }
   const { topic, cue } = ask.recall;
+  if (!topic) return null;
   const head = cue ? `Вы рассказывали: «${cue}».` : `Вы уже вспоминали ${TOPIC_ABOUT[topic]}.`;
   const tail =
     topic === "army"
@@ -714,6 +759,24 @@ export function recallText(ask: Ask): string | null {
           ? "Расскажите об этом подробнее — каким было ваше детство в те годы?"
           : "Расскажите об этом подробнее — что вы сами помните о тех годах?";
   return `${head} ${tail}`;
+}
+
+/**
+ * #677 B1: вопрос о недостающем пункте минимума без ИИ (запасной путь: формулирует модель по note). Минимум написан
+ * пометками для модели («кто готовил», «примерно какие годы», «живая деталь или чувство») — по виду пометки берём готовый
+ * тёплый вопрос на «вы»; «кто …» звучит как есть («А кто готовил?»). Нет пометки — «расскажите подробнее».
+ */
+export function missingQuestion(missing: string | null | undefined): string {
+  const m = (missing ?? "").replace(/\s+/g, " ").trim().replace(/[.?!…]+$/u, "");
+  if (!m) return "Расскажите об этом подробнее — что вам особенно запомнилось?";
+  if (/^кто\s+[\p{L}\s-]+$/iu.test(m) && m.split(" ").length <= 4) return `А ${m.toLowerCase()}?`;
+  if (/(^|\s)(год|годы|когда|лет)(\s|$)/i.test(m)) return "А примерно когда это было?";
+  if (/^(где|откуда)|место/i.test(m)) return "А где это было?";
+  if (/^имя|звали/i.test(m)) return "А как звали этого человека?";
+  if (/праздник|каждый\s+день/i.test(m)) return "А когда это бывало — по праздникам или каждый день?";
+  if (/вкус|запах/i.test(m)) return "А какой это был вкус или запах — что вспоминается?";
+  if (/случай|истори/i.test(m)) return "А можете вспомнить один случай?";
+  return "Расскажите об этом подробнее — что вам особенно запомнилось?";
 }
 
 /**

@@ -63,6 +63,7 @@ import {
   placeKnown,
   primaryItem,
   questionText,
+  recallText,
   slotId,
   spineCandidates,
   spineOf,
@@ -71,6 +72,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
+import { applyTouched, countExcursion, mergeTouched, multiOn, pickExcursion, spineAllInput, storyDigest, withStoryIds, type Excursion } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
@@ -210,6 +212,12 @@ export interface InterviewDeps {
    */
   gapQuestions?: (familyId: string) => Promise<boolean>;
   /**
+   * #677 (флаг multi_topic, только вместе с book_assembler): «один ответ — несколько историй» — разметка ответа по всем
+   * главам, углубление вместо повтора, одна экскурсия (lib/interview/multi.ts). Решается при старте сессии
+   * (sessions.state.spine.multi_on). Нет / false / ошибка — интервью по костяку как до #677, входы ИИ байт в байт.
+   */
+  multiTopic?: (familyId: string) => Promise<boolean>;
+  /**
    * #492: откуда брать вопрос пробела, если его нет в банке сессии. В продукте не нужен (банк сессии — весь банк семьи);
    * симулятор «полная книга» ведёт интервью по три вопроса на раздел, а пробелы спрашивает из полного банка.
    */
@@ -326,6 +334,17 @@ export function createInterview(deps: InterviewDeps) {
     }
   }
 
+  /** #677: включён ли семье флаг multi_topic. Ошибка — нет. */
+  async function multiTopic(familyId: string): Promise<boolean> {
+    if (!deps.multiTopic) return false;
+    try {
+      return await deps.multiTopic(familyId);
+    } catch (e) {
+      console.warn("[interview] флаг multi_topic:", (e as Error).message);
+      return false;
+    }
+  }
+
   /**
    * #446: костяк новой сессии — пакеты семьи, пол и год рождения рассказчика (карточка /start), а слоты, дети и темы —
    * из его прошлой сессии: уже известное имя не спрашиваем заново. Сбой чтения — пустой костяк (спросим ещё раз).
@@ -388,6 +407,8 @@ export function createInterview(deps: InterviewDeps) {
       const spine = v2 ? await initialSpine(input, packs) : undefined;
       // #492: подфлаг gap_questions — тоже один раз на сессию
       if (spine && (await gapQuestions(input.familyId))) spine.gap_on = true;
+      // #677: флаг multi_topic — тоже один раз на сессию
+      if (spine && (await multiTopic(input.familyId))) spine.multi_on = true;
       return coreFor(packs, v2).startSession(input, packs, spine);
     },
 
@@ -650,6 +671,17 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
   /** Прошлые ответы рассказчика (все сессии семьи, если хранилище умеет; иначе последние в сессии). */
   async function knownAnswers(storytellerId: string, state: SessionState): Promise<string[]> {
+    // #677 B4 (флаг multi_topic): дайджест истории (начало ответа + cue всех touched + известное из слотов) вместо обрезки
+    const sp = spineOf(state);
+    if (multiOn(sp) && repo.earlierStories) {
+      try {
+        const facts = knownFacts(sp.packs, sp.spine);
+        const digests = (await repo.earlierStories(storytellerId)).map((r) => storyDigest(r.answer, r.touched, facts)).filter(Boolean);
+        if (digests.length > 0) return digests.slice(-KNOWN_ANSWERS);
+      } catch (e) {
+        console.warn("[interview] дайджест рассказов:", (e as Error).message);
+      }
+    }
     let list: string[] = [];
     if (repo.earlierAnswers) {
       try {
@@ -743,16 +775,19 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #492: уходим с вопроса по пробелу. К нему не возвращаемся, что бы ни ответили («позже», слёзы, мимо темы —
     // вопрос закрыт), а разговор продолжается в разделе, из которого к нему ушли.
     const leftGap = state.spine?.gap ?? null;
+    // #677 B3: уходим с экскурсии (ответили, пропустили, отказ, слёзы) — следующий вопрос из домашней главы
+    const leftExcursion = state.spine?.excursion ?? null;
     if (state.spine) {
       state.spine.asking = null;
       state.spine.checking = null;
       state.spine.gap = null;
+      if (leftExcursion) state.spine.excursion = null;
     }
     if (leftGap) {
       state.later_question_ids = removeValue(state.later_question_ids, prev.id);
       if (!isClosed(state, prev.id)) state.skipped_question_ids = addUnique(state.skipped_question_ids, prev.id);
     }
-    const home = leftGap?.from ?? prev.block;
+    const home = leftGap?.from ?? leftExcursion?.home ?? prev.block;
     // #149: устоявшуюся главу (старше 30 мин / правка семьи) не пересобираем — ответ уже в её followups
     const storyId = await releasable(opts.storyId);
     state.emotional_pause = Boolean(opts.pause);
@@ -771,7 +806,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     }
     // #492: обязательные пункты раздела позади и у собранной главы есть пробел — следующим идёт вопрос о нём.
     // empty — вопрос банка этого пункта единственным кандидатом (формулирует модель, как всегда); name / year — без ИИ.
-    const gap = sp ? await pickGap(state, sp, { prev, home, asks, leftGap: Boolean(leftGap), pause: Boolean(opts.pause), storytellerId: opts.storytellerId }) : null;
+    // #677 B3: сразу после экскурсии — возврат в домашнюю главу, вопрос по пробелу другой главы не вклиниваем
+    const gap = sp && !leftExcursion ? await pickGap(state, sp, { prev, home, asks, leftGap: Boolean(leftGap), pause: Boolean(opts.pause), storytellerId: opts.storytellerId }) : null;
     const gapTitle = gap ? bank.blockTitle(gap.item.block).ru : "";
     if (gap && sp && gap.kind === "empty") {
       const base = askOf(gap.question, state, sp);
@@ -842,6 +878,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     let bridge = opts.bridge ?? modelBridge;
     // #492: после вопроса по пробелу возвращаемся в раздел, который уже начат, — «Продолжим…», а не «Теперь давайте…»
     if (next && next.block !== prev.block) bridge = [opts.bridge, leftGap && next.block === home ? blockResume(next.block) : blockTransition(next.block)].filter(Boolean).join(" ");
+    // #677 B3: после экскурсии — «Спасибо! Продолжим разговор о …» (глава ещё не кончилась) или обычный переход
+    if (next && leftExcursion) bridge = [opts.bridge, next.block === home ? blockResume(home) : blockTransition(next.block)].filter(Boolean).join(" ");
 
     // #140: конец раздела (или всего интервью) — сначала уточнения, отложенные после поздней расшифровки (#107).
     // После трудной темы не давим.
@@ -912,6 +950,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
     }
     if (sp) sp.spine.question_text = nextText;
+    // #677 B7: вопрос звучит углублением — ключ в spine.asked: вопрос-пробел (#492) о том же пункте не задаём
+    if (multiOn(sp) && next && !deferred && !(gap && next.id === gap.question.id) && sp.spine.deepen?.[baseQuestionId(next.id)]) {
+      const item = primaryItem(next.id, sp.packs);
+      if (item) sp.spine.asked = addUnique(sp.spine.asked, `${item.id}:deepen`);
+    }
 
     if (!next || !nextView) {
       state.finished = true;
@@ -1017,6 +1060,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       /** #446: последний ответ отдельно (без прошлых частей рассказа) и был ли он ответом на наш вопрос об имени */
       latest?: string;
       nameAnswer?: boolean;
+      /** #677: запись последнего ответа (голос уточнения), если это не сама история — для stories.touched */
+      latestId?: string;
     },
   ): Promise<AnswerResult> {
     const { name, storytellerId, wasBlockDone, answeringFollowup } = ctx;
@@ -1024,6 +1069,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #446: интервью по костяку — слоты главы, известные факты, «как уточнять» (prompts/completeness.v2.md)
     const sp = spineOf(state);
     const ask = sp ? askOf(question, state, sp) : null;
+    // #677 (флаг multi_topic): ответ размечается по всем главам — spineAll во входе, touched в ответе
+    const multi = multiOn(sp);
     // Прошлые ответы (без текущего) — чтобы уточнение не спрашивало уже рассказанное.
     // #446 / #419: по костяку — рассказы всех глав (город и дом из «Корней», место работы), а не только последние в сессии.
     let earlier = (state.recent_answers ?? []).slice(0, -1).map((a) => a.slice(0, KNOWN_ANSWER_CHARS));
@@ -1032,7 +1079,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const all = (await knownAnswers(storytellerId, state)).filter((a) => !own || !a.startsWith(own));
       if (all.length > 0) earlier = all;
     }
-    const fewer = await fewerCalls(main.family_id);
+    // #677: разметку touched знает промпт completeness.nextv2.md — с флагом multi_topic полнота и следующий вопрос всегда
+    // одним вызовом (как у #105)
+    const fewer = (await fewerCalls(main.family_id)) || multi;
     const asked = state.followups_asked ?? 0;
     let prePick: PrePick | undefined;
     // #105 п. 2: короткий первый ответ всё равно получит уточнение (decideAfterCompleteness, SHORT_ANSWER_WORDS) —
@@ -1079,6 +1128,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           ...((state.asked_followups ?? []).length > 0 ? { askedFollowups: state.asked_followups } : {}),
           ...(earlier.length > 0 ? { earlierAnswers: earlier } : {}),
           ...(sp ? { spine: slotsInput(sp, question, ask) } : {}),
+          ...(multi ? { spineAll: spineAllInput(byItemQuestion, state, sp, question) } : {}),
         },
         { storyId: main.id, familyId: main.family_id },
       );
@@ -1093,7 +1143,13 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     return decide(res);
 
     async function decide(res: AiOutput<"completeness">): Promise<AnswerResult> {
+      // #677 B5 (флаг multi_topic): «ушёл в другую тему», но на вопрос хоть что-то ответил — это ответ: другая тема уйдёт
+      // в свою главу кусками (touched → fragments), а не всей историей
+      if (multi && res.offTopicBlock && res.covered.length > 0) res = { ...res, offTopicBlock: null };
       let decision = decideAfterCompleteness(res, { question, state, answeringFollowup, bank, answer });
+      // #677 B1: разметка по всем главам — full больше не спрашиваем, partial углубим в своей главе; в stories.touched
+      let storyTouched = main.touched ?? [];
+      if (multi) storyTouched = await markTouched(state, sp, question, main, res.touched, { answer, latest: ctx.latest ?? answer, latestId: ctx.latestId });
 
       if (sp) {
         // Слоты: из ответа модели, а имя близкого — ещё и запасным путём без ИИ (модель недоступна или промолчала).
@@ -1166,12 +1222,18 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
       if (decision.kind === "offtopic") {
         // Рассказ не теряем: он уходит в свой блок и не считается ответом на текущий вопрос.
-        await repo.updateStory(main.id, { block: decision.block, question_id: null });
-        await keepAsked(main.id, state, null);
+        // #677 B5 (флаг multi_topic): историю целиком не переносим — она остаётся в текущей главе (куски о другой главе
+        // уйдут через touched → fragments), ответ на «А если вернуться к вопросу…» допишется к ней же.
+        if (!multi) {
+          await repo.updateStory(main.id, { block: decision.block, question_id: null });
+          await keepAsked(main.id, state, null);
+          state.current_story_id = null;
+        }
         state.offtopic_blocks = addUnique(state.offtopic_blocks, decision.block);
-        state.current_story_id = null;
         if (decision.returnText) {
           state.followups_asked = (state.followups_asked ?? 0) + 1;
+          // #677 B5: история осталась текущей — ответ на «А если вернуться к вопросу…» допишется к ней уточнением
+          if (multi) state.pending_followup = decision.returnText;
           state.emotional_pause = false;
           markFollowup(state);
           await repo.saveState(sessionId, state);
@@ -1190,8 +1252,181 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
       state.answered_question_ids = addUnique(state.answered_question_ids, question.id);
       state.later_question_ids = removeValue(state.later_question_ids, question.id);
+      // #677 B2: ответ принят — не больше одного уточнения по самой важной «чужой» истории, пока рассказчик «в ней».
+      // Ответ на саму экскурсию сюда не приходит (excursionAnswer): вложенных экскурсий нет.
+      if (multi && !answeringExcursion(state)) {
+        const ex = pickExcursion(state, sp, question, storyTouched, byItemQuestion);
+        if (ex) return askExcursion(sessionId, state, question, main, ex, { name, storytellerId });
+      }
       return advance(sessionId, state, question, { storyteller: name, storytellerId, storyId: main.id, wasBlockDone, familyId: main.family_id, prePick });
     }
+  }
+
+  // ── #677 (флаг multi_topic): «один ответ — несколько историй» (lib/interview/multi.ts) ──
+
+  /** Сейчас звучит экскурсия — ответ на неё не порождает новой. */
+  const answeringExcursion = (state: SessionState) => Boolean(state.spine?.excursion);
+
+  /**
+   * #677 B1: применить разметку ответа (full → пропуск, partial → углубление, отказ рядом → пропуск темы) и записать её в
+   * stories.touched основной истории (слитно с прошлой разметкой). Отдельной записью: до migrate колонки нет — ответ не
+   * теряется. Возвращает разметку истории целиком.
+   */
+  async function markTouched(
+    state: SessionState,
+    sp: SpineCtx,
+    question: Question,
+    main: Story,
+    touched: AiOutput<"completeness">["touched"],
+    o: { answer: string; latest: string; latestId?: string },
+  ): Promise<NonNullable<Story["touched"]>> {
+    const applied = applyTouched(state, sp, touched, { find: byItemQuestion, question, answer: o.answer, storyId: main.id });
+    const prev = main.touched ?? [];
+    if (applied.entries.length === 0) return prev;
+    const merged = mergeTouched(prev, withStoryIds(applied.entries, main, o.latest, o.latestId));
+    main.touched = merged;
+    try {
+      await repo.updateStory(main.id, { touched: merged });
+    } catch (e) {
+      console.warn("[interview] разметка touched:", (e as Error).message);
+    }
+    return merged;
+  }
+
+  /**
+   * #677: вход `next` для вызова полноты, когда вопрос уже принят (экскурсия, рассказ с отказом / слезами): по нему
+   * выбирается промпт completeness.nextv2.md (он знает touched), а выбор следующего вопроса пригодится advance().
+   */
+  async function acceptedNext(state: SessionState, sp: SpineCtx, question: Question, name: string, storytellerId: string): Promise<{ next?: AiInput<"completeness">["next"]; prePick?: PrePick }> {
+    const covered = coveredBlocks(bank, state);
+    const asks = spineCandidates(bank, { ...state, covered_blocks: covered }, sp, question.id, question.block).asks;
+    if (asks.length === 0) return {};
+    const next = {
+      storytellerName: name,
+      coveredBlocks: covered,
+      recentAnswers: state.recent_answers ?? [],
+      candidateQuestions: asks.map((a) => ({ id: a.question.id, block: a.question.block, text: a.question.ru })),
+      ...(await knownInput(storytellerId, state)),
+      spine: nextSpineInput(asks, sp, asks[0]!.question.block),
+    };
+    return { next, prePick: { ids: asks.map((a) => a.question.id), pick: { questionId: "", bridge: "" } } };
+  }
+
+  /**
+   * #677: рассказ принят без уточнений (длинный рассказ с отказом в конце, трудная тема) — только разметить его по главам,
+   * чтобы рассказанное не спросить снова. Уточнений не задаём. Сбой ИИ — без разметки.
+   */
+  async function markOnly(state: SessionState, sp: SpineCtx, question: Question, main: Story, text: string, o: { name: string; storytellerId: string; latestId?: string }): Promise<PrePick | undefined> {
+    const accepted: SessionState = { ...state, answered_question_ids: addUnique(state.answered_question_ids, question.id) };
+    const { next, prePick } = await acceptedNext(accepted, sp, question, o.name, o.storytellerId);
+    try {
+      const answer = combinedAnswer(main, text);
+      const res = await ai.run(
+        "completeness",
+        {
+          ...(next ? { next } : {}),
+          questionText: question.ru,
+          block: question.block,
+          minimum: question.minimum,
+          answer,
+          followupsAsked: MAX_FOLLOWUPS,
+          maxFollowups: MAX_FOLLOWUPS,
+          spine: slotsInput(sp, question, askOf(question, state, sp)),
+          spineAll: spineAllInput(byItemQuestion, state, sp, question),
+        },
+        { storyId: main.id, familyId: main.family_id },
+      );
+      applySlots(sp.spine, res.slots, sp.packs, answer);
+      await markTouched(state, sp, question, main, res.touched, { answer, latest: text, latestId: o.latestId });
+      return prePick && res.next ? { ids: prePick.ids, pick: res.next } : undefined;
+    } catch (e) {
+      if (!(e instanceof AiUnavailableError)) throw e;
+      return undefined;
+    }
+  }
+
+  /**
+   * #677 B2: задать экскурсию — уточнение к ТОЙ ЖЕ истории о пункте другой главы: «Вы рассказывали: «…». <о недостающем>».
+   * Формулирует next_question (кандидат — вопрос пункта, note углубления), запасной путь — recallText без ИИ. В лимит
+   * уточнений (MAX_FOLLOWUPS) не входит. Основной вопрос уже принят: после ответа — назад в домашнюю главу.
+   */
+  async function askExcursion(sessionId: string, state: SessionState, home: Question, main: Story, ex: Excursion, o: { name: string; storytellerId: string }): Promise<AnswerResult> {
+    const sp = spineOf(state)!;
+    let modelText: string | null = null;
+    try {
+      const pick = await ai.run(
+        "next_question",
+        {
+          storytellerName: o.name,
+          coveredBlocks: coveredBlocks(bank, state),
+          recentAnswers: state.recent_answers ?? [],
+          candidateQuestions: [{ id: ex.question.id, block: ex.question.block, text: ex.question.ru }],
+          sameBlock: true,
+          ...(await knownInput(o.storytellerId, state)),
+          spine: nextSpineInput([ex.ask], sp, ex.question.block),
+        },
+        { familyId: main.family_id },
+      );
+      modelText = pick.questionId === ex.question.id ? (pick.text ?? null) : null;
+    } catch (e) {
+      if (!(e instanceof AiUnavailableError)) throw e;
+    }
+    const text = questionText(ex.ask, modelText) ?? recallText(ex.ask)!;
+    countExcursion(sp, home.block, ex, main.id);
+    state.current_story_id = main.id;
+    state.pending_followup = text;
+    state.asked_followups = pushAsked(state, text);
+    state.emotional_pause = false;
+    markFollowup(state);
+    await repo.saveState(sessionId, state);
+    return { type: "followup", questionId: home.id, text, followupsLeft: MAX_FOLLOWUPS - (state.followups_asked ?? 0), storyId: main.id, progress: progress(state) };
+  }
+
+  /**
+   * #677 B2–B3: ответ на экскурсию — уточнение к той же истории (уже дописан в followups). Проверка полноты по пункту
+   * экскурсии: собран — вопрос пункта больше не задаём, нет — углубление с тем, чего не хватает; его touched тоже пишем,
+   * но вторую экскурсию не задаём никогда. Затем — следующий вопрос домашней главы с мостиком blockResume(home).
+   */
+  async function excursionAnswer(sessionId: string, state: SessionState, home: Question, main: Story, text: string, o: { name: string; storytellerId: string; wasBlockDone: boolean; latestId?: string }): Promise<AnswerResult> {
+    const sp = spineOf(state)!;
+    const exc = sp.spine.excursion!;
+    const eq = lookup(exc.questionId) ?? byItemQuestion(exc.questionId);
+    let prePick: PrePick | undefined;
+    if (eq) {
+      const { next, prePick: pre } = await acceptedNext(state, sp, home, o.name, o.storytellerId);
+      const answer = combinedAnswer(main, text);
+      try {
+        const res = await ai.run(
+          "completeness",
+          {
+            ...(next ? { next } : {}),
+            questionText: eq.ru,
+            block: eq.block,
+            minimum: eq.minimum,
+            answer,
+            followupsAsked: MAX_FOLLOWUPS,
+            maxFollowups: MAX_FOLLOWUPS,
+            spine: slotsInput(sp, eq, askOf(eq, state, sp)),
+            spineAll: spineAllInput(byItemQuestion, state, sp, eq, [primaryItem(home.id, sp.packs)?.id ?? ""]),
+          },
+          { storyId: main.id, familyId: main.family_id },
+        );
+        applySlots(sp.spine, res.slots, sp.packs, answer);
+        await markTouched(state, sp, eq, main, res.touched, { answer, latest: text, latestId: o.latestId });
+        const key = baseQuestionId(eq.id);
+        if (res.done || res.missing.length === 0) {
+          state.covered_question_ids = addUnique(state.covered_question_ids, eq.id);
+          if (sp.spine.deepen?.[key]) delete sp.spine.deepen[key];
+          sp.spine.asked = addUnique(sp.spine.asked, `${exc.item}:told`);
+        } else if (sp.spine.deepen?.[key]) {
+          sp.spine.deepen[key] = { ...sp.spine.deepen[key]!, missing: res.missing.slice(0, 3) };
+        }
+        prePick = pre && res.next ? { ids: pre.ids, pick: res.next } : undefined;
+      } catch (e) {
+        if (!(e instanceof AiUnavailableError)) throw e;
+      }
+    }
+    return advance(sessionId, state, home, { storyteller: o.name, storytellerId: o.storytellerId, storyId: main.id, wasBlockDone: o.wasBlockDone, familyId: main.family_id, prePick });
   }
 
   /**
@@ -1483,9 +1718,15 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         if (y && itemId === "R1" && sp.spine.birth_year == null) sp.spine.birth_year = y.year;
       }
 
+      // #677 (флаг multi_topic): запись ответа-уточнения, если это не сама история, — для stories.touched
+      const latestId = incoming && incoming.id !== main.id ? incoming.id : undefined;
+      const multi = multiOn(sp);
+
       // Трудная тема: тёплая пауза, предложение вернуться позже, никаких уточнений подряд.
       if (signal === "emotional") {
         state.later_question_ids = addUnique(state.later_question_ids, question.id);
+        // #677: рассказанное всё равно размечаем по главам — чтобы не спросить его снова (уточнений нет)
+        if (multi && !answeringExcursion(state)) await markOnly(state, sp, question, main, text, { name, storytellerId: session.storyteller_id, latestId });
         return advance(sessionId, state, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES.pause, pause: true, storyId: main.id, wasBlockDone, familyId: session.family_id });
       }
 
@@ -1493,7 +1734,14 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         // Длинный рассказ, отказ — про часть: глава есть, уточнений нет.
         state.answered_question_ids = addUnique(state.answered_question_ids, question.id);
         state.later_question_ids = removeValue(state.later_question_ids, question.id);
-        return advance(sessionId, state, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES.refused, storyId: main.id, wasBlockDone, familyId: session.family_id });
+        // #677: рассказ размечаем по главам (тема отказа рядом с куском — не уточняем и не углубляем), уточнений нет
+        const prePick = multi && !answeringExcursion(state) ? await markOnly(state, sp, question, main, text, { name, storytellerId: session.storyteller_id, latestId }) : undefined;
+        return advance(sessionId, state, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES.refused, storyId: main.id, wasBlockDone, familyId: session.family_id, ...(prePick ? { prePick } : {}) });
+      }
+
+      // #677 B2: ответ на экскурсию — уточнение к той же истории; дальше — назад в домашнюю главу
+      if (multi && answeringFollowup && answeringExcursion(state)) {
+        return excursionAnswer(sessionId, state, question, main, text, { name, storytellerId: session.storyteller_id, wasBlockDone, latestId });
       }
 
       // Имя или место распознано неуверенно («У штабе» ≈ Уштобе) — один раз переспросить.
@@ -1528,6 +1776,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         answeringFollowup,
         latest: text,
         nameAnswer,
+        ...(latestId ? { latestId } : {}),
       });
     },
 

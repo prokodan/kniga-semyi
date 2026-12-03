@@ -15,7 +15,7 @@ import { namesForTranslateKk } from "@/lib/pipeline/kk";
 import { isAlias } from "@/lib/entities/alias";
 
 export type StoryDraft = Pick<Story, "family_id" | "storyteller_id" | "session_id" | "question_id" | "block" | "transcript">;
-export type StoryPatch = Partial<Pick<Story, "question_id" | "block" | "followups" | "transcript" | "parent_story_id" | "status" | "deferred_followup" | "addition_pending" | "question_text">>;
+export type StoryPatch = Partial<Pick<Story, "question_id" | "block" | "followups" | "transcript" | "parent_story_id" | "status" | "deferred_followup" | "addition_pending" | "question_text" | "touched">>;
 
 export interface InterviewRepo {
   createSession(s: { family_id: string; storyteller_id: string; mode: SessionMode; volunteer_id: string | null; state: SessionState }): Promise<Session>;
@@ -36,6 +36,11 @@ export interface InterviewRepo {
   nameHints?(storytellerId: string): Promise<string[]>;
   /** #99: прошлые ответы рассказчика (основной ответ + уточнения, по времени) — не спрашивать уже рассказанное */
   earlierAnswers?(storytellerId: string): Promise<string[]>;
+  /**
+   * #677 B4 (флаг multi_topic): прошлые рассказы с их разметкой (stories.touched) — для дайджеста вместо обрезки до 300
+   * знаков. Нет реализации / нет колонки / ошибка — earlierAnswers, как раньше.
+   */
+  earlierStories?(storytellerId: string): Promise<{ answer: string; touched: Story["touched"] }[]>;
   /** #486: события из facts прошлых глав рассказчика («война», «депортация 1937») — «тема звучала» по смыслу без ИИ */
   earlierEvents?(storytellerId: string): Promise<string[]>;
   /**
@@ -293,6 +298,13 @@ export class MemoryInterviewRepo implements InterviewRepo {
       .map(storyAnswer)
       .filter(Boolean);
   }
+  async earlierStories(storytellerId: string) {
+    return [...this.stories.values()]
+      .filter((s) => s.storyteller_id === storytellerId && s.status !== "skipped" && !s.parent_story_id)
+      .slice(-EARLIER_STORIES)
+      .map((s) => ({ answer: storyAnswer(s), touched: s.touched ?? null }))
+      .filter((s) => s.answer);
+  }
   async earlierEvents(storytellerId: string) {
     return [...this.stories.values()]
       .filter((s) => s.storyteller_id === storytellerId && s.status !== "skipped" && !s.parent_story_id)
@@ -520,6 +532,22 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .limit(EARLIER_STORIES);
     if (error) fail("прошлые ответы", error);
     return ((data ?? []) as Pick<Story, "transcript" | "followups">[]).reverse().map(storyAnswer).filter(Boolean);
+  }
+  async earlierStories(storytellerId: string) {
+    // #677: колонка touched — миграция 20261203110000; до неё запрос падает → движок берёт earlierAnswers
+    const { data, error } = await this.db
+      .from("stories")
+      .select("transcript, followups, touched, created_at")
+      .eq("storyteller_id", storytellerId)
+      .is("parent_story_id", null)
+      .neq("status", "skipped")
+      .order("created_at", { ascending: false })
+      .limit(EARLIER_STORIES);
+    if (error) fail("прошлые рассказы с разметкой", error);
+    return ((data ?? []) as Pick<Story, "transcript" | "followups" | "touched">[])
+      .reverse()
+      .map((s) => ({ answer: storyAnswer(s), touched: s.touched ?? null }))
+      .filter((s) => s.answer);
   }
   async earlierEvents(storytellerId: string) {
     const { data, error } = await this.db
