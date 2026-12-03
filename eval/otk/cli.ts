@@ -18,7 +18,7 @@ import { getAiMode } from "@/lib/env";
 import { parseOtkResult, type OtkPersonaResult } from "@/lib/otk/result";
 import { VERDICT_ICON, VERDICT_RU, type Calibration } from "@/lib/otk/stats";
 import { runAb } from "./ab";
-import { measureCalibration, pickSamples, renderCalibration, type CalibrationSample, type FullCalibration } from "./calibrate";
+import { measureBookCalibration, measureCalibration, pickSamples, renderBookCalibration, renderCalibration, type BookSample, type CalibrationSample, type FullCalibration } from "./calibrate";
 import { judgeLines, judgeStats, measureJudge, parseJudges, renderJudges, type JudgeMeasure, type JudgeUsage } from "./judges";
 import { buildQualityReport } from "./report";
 import { runOtkPersona } from "./run";
@@ -34,6 +34,8 @@ export const QUICK_TARGET_MIN = 10;
 /** quick: личности симулятора — не больше стольких ЖИВЫХ вызовов на истории (интервью должно прийти из кэша). */
 const QUICK_SIM_LIVE = 20;
 const MAX_CALLS = { script: 150, sim: 150, simFull: 340 };
+/** #610: книги для калибровки оценщика книги — полные книги из таблиц (ответы из кэша). */
+const BOOK_CALIBRATION_PERSONAS = ["saule", "lyudmila", "nikolai", "oksana"] as const;
 
 export interface OtkCliArgs {
   mode: OtkMode;
@@ -349,15 +351,34 @@ async function calibrate(args: OtkCliArgs): Promise<number> {
   const r = makeRouters(args.assemble ?? "flash-lite", { replayFailures: false });
   if (!r.real) console.log("⚠️ mock: судья-заглушка всегда отвечает «равно» — шум будет нулевой, калибровку не сохранять.");
   const samples: CalibrationSample[] = [];
-  for (const key of personas) {
-    await runOtkPersona({ persona: loadPersona(key), member: memberOf(key), ai: r.stories.ai, assembleAi: r.assemble.ai, judgeAi: r.judge.ai, aiMode: r.mode, ...(r.real ? { maxCalls: MAX_CALLS.script } : {}), rubric: false, bookJudge: false, pairwise: false, onChapter: (x) => void samples.push(x) });
+  const books: BookSample[] = [];
+  // #610: шум оценщика книги — на полных книгах: к личностям калибровки добавляем остальные таблицы (истории и сборка — из кэша)
+  const bookPersonas = [...new Set([...personas, ...BOOK_CALIBRATION_PERSONAS.filter((p) => known.includes(p))])].slice(0, 4);
+  for (const key of bookPersonas) {
+    await runOtkPersona({
+      persona: loadPersona(key),
+      member: memberOf(key),
+      ai: r.stories.ai,
+      assembleAi: r.assemble.ai,
+      judgeAi: r.judge.ai,
+      aiMode: r.mode,
+      ...(r.real ? { maxCalls: MAX_CALLS.script } : {}),
+      rubric: false,
+      bookJudge: false,
+      pairwise: false,
+      onChapter: (x) => void (personas.includes(key) && samples.push(x)),
+      onBook: (x) => void books.push(x),
+    });
   }
   const picked = pickSamples(samples, args.chapters ?? 6);
-  console.log(`Калибровка: ${picked.length} глав × ${args.repeats ?? 3} повтора, судья ${r.judgeModel}`);
-  const { calibration, rows } = await measureCalibration(r.judge.ai, picked, { repeats: args.repeats ?? 3, judge: r.judgeModel, measuredAt: new Date().toISOString(), run: process.env.RUN_URL });
+  console.log(`Калибровка: ${picked.length} глав × ${args.repeats ?? 3} повтора, судья ${r.judgeModel}; оценщик книги — ${books.length} книг × ${args.repeats ?? 3}`);
+  const { calibration: base, rows } = await measureCalibration(r.judge.ai, picked, { repeats: args.repeats ?? 3, judge: r.judgeModel, measuredAt: new Date().toISOString(), run: process.env.RUN_URL });
   for (const e of [...new Set(rows.flatMap((x) => x.errors))].slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 500)}`);
-  const md = renderCalibration(calibration, rows);
-  writeReport(args, md, null, { mode: "calibrate", calibration, rows });
+  const bookCal = await measureBookCalibration(r.judge.ai, books, { repeats: args.repeats ?? 3 });
+  for (const e of [...new Set(bookCal.rows.flatMap((x) => x.errors))].slice(0, 4)) console.log(`  ⚠️ оценщик книги: ${e.slice(0, 300)}`);
+  const calibration: FullCalibration = { ...base, ...(bookCal.book ? { book: bookCal.book } : {}) };
+  const md = [renderCalibration(calibration, rows), ...renderBookCalibration(bookCal.book, bookCal.rows)].join("\n");
+  writeReport(args, md, null, { mode: "calibrate", calibration, rows, bookRows: bookCal.rows });
   // локально (не в CI) — сразу в файл репозитория: остаётся закоммитить
   if (r.real && calibration.source === "measured" && !process.env.CI) {
     writeFileSync(CALIBRATION_FILE, JSON.stringify(calibration, null, 2) + "\n", "utf8");
