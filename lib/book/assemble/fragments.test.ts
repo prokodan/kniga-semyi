@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { outputSchemas } from "@/lib/ai/types";
 import type { LifeBlock } from "@/lib/types";
 import { checkChapter, compose } from "./checks";
-import { anchorSentences, cutStory, locateQuote, readTouched, sentencesOf, textWithout, type Touched } from "./fragments";
-import { KIM_ROOTS, KIM_TALKER, KIM_YOUTH, type TalkerStory } from "./multi-topic.fixture";
+import { anchorSentences, cutStory, excursionAnswers, locateQuote, readTouched, sentencesOf, textWithout, type Touched } from "./fragments";
+import { KIM_ROOTS, KIM_TALKER, KIM_YOUTH, KIM_YOUTH_EXCURSION, type TalkerStory } from "./multi-topic.fixture";
 import { chapterPieces, sentenceLedger, tellerCuts, type TellerStory } from "./multi-topic";
 import { chapterGaps, orderStories, sourceHash, type ChapterSource, type SourceStory } from "./source";
 
@@ -28,7 +28,7 @@ const opts = { question: (q: string) => `Вопрос банка ${q}` };
 const src = (block: LifeBlock, stories: SourceStory[]): ChapterSource => ({ block, storytellerName: "Ким Николай Петрович", gender: "m", packs: ["general", "koryo"], stories, entities: [] });
 
 describe("разметка touched и цитата в расшифровке", () => {
-  it("кривые записи отбрасываются, остальные читаются (≤ 8)", () => {
+  it("кривые записи отбрасываются, остальные читаются (≤ 24 — столько хранит интервью)", () => {
     const raw = [
       { item: "Y6", level: "full", missing: [], cue: "армия", quote: { start: "служил в Чите", end: "три года" } },
       { item: "", level: "full", quote: { start: "a", end: "b" } },
@@ -42,7 +42,8 @@ describe("разметка touched и цитата в расшифровке", (
       { item: "W1", level: "partial", missing: ["год", "место", "x"], cue: "", quote: { start: "агрономом", end: "агрономом" } },
     ]);
     expect(readTouched(null)).toEqual([]);
-    expect(readTouched(Array.from({ length: 12 }, () => raw[0]))).toHaveLength(8);
+    expect(readTouched(Array.from({ length: 12 }, () => raw[0]))).toHaveLength(12);
+    expect(readTouched(Array.from({ length: 30 }, () => raw[0]))).toHaveLength(24);
   });
 
   it("цитата находится неточно: регистр, «ё», пропущенное «ну» и окончания не мешают; вторая такая же — ненадёжно", () => {
@@ -205,6 +206,162 @@ describe("кусок в другую главу", () => {
   it("textWithout: абзацы и разделители как были, пустой абзац исчезает", () => {
     expect(textWithout("А. Б.\n\nВ.\nГ. Д.", new Set([2]))).toBe("А. Б.\n\nГ. Д.");
     expect(textWithout("А. Б.\n\nВ.\nГ. Д.", new Set([1, 4]))).toBe("А.\n\nВ.\nГ.");
+  });
+});
+
+// #713: ответ на уточнение-экскурсию уходит в главу своего пункта вместе с куском, из-за которого её задали; кусок,
+// который редактор переписал, ищется по словам ответа, а не только по месту quote.
+describe("#713: ответ на экскурсию и кусок, переписанный редактором", () => {
+  const all = teller([KIM_ROOTS, KIM_YOUTH_EXCURSION, ...KIM_TALKER.slice(2)]);
+  const youthStory = all[1]!;
+  const input = (over: Partial<Parameters<typeof cutStory>[0]> = {}) => ({ block: "youth" as LifeBlock, text: youthStory.text, answers: youthStory.answers, touched: youthStory.touched, followups: youthStory.followups, ...over });
+
+  it("экскурсия узнаётся по вопросу: «Вы рассказывали: «cue»…» о пункте другой главы; обычное уточнение — нет", () => {
+    expect([...excursionAnswers(input())]).toEqual([[1, "W1"]]);
+    // модель переставила слова цитаты и сменила падеж — та же запись
+    expect([...excursionAnswers(input({ followups: [{ question: "Вы рассказывали, что «агрономом пришли в совхоз в шестьдесят втором». А с кем вы работали?", answer: youthStory.answers[1]! }] }))]).toEqual([[1, "W1"]]);
+    // уточнение по своему вопросу (не ссылается на сказанное) и ссылка на слова, которых в разметке нет
+    expect(excursionAnswers(input({ followups: [{ question: "А как звали вашего учителя физкультуры?", answer: youthStory.answers[1]! }] })).size).toBe(0);
+    expect(excursionAnswers(input({ followups: [{ question: "Вы рассказывали: «корейский только дома». На каком языке говорили во дворе?", answer: youthStory.answers[1]! }] })).size).toBe(0);
+    // пункт своей главы в разметке — не экскурсия (экскурсия только в другую главу)
+    const own: Touched = { item: "Y2", level: "partial", missing: [], cue: "я в сельхозинститут в Алма-Ату", quote: { start: "и я в сельхозинститут в Алма-Ату", end: "в пятьдесят восьмом" } };
+    expect(excursionAnswers(input({ touched: [own], followups: [{ question: "Вы рассказывали: «я в сельхозинститут в Алма-Ату». Как вы решили туда поступать?", answer: youthStory.answers[1]! }] })).size).toBe(0);
+    // пункт задет и в более раннем рассказе — интервью цитирует его первый cue: узнаём по cue рассказчика
+    const earlier = { question: "Вы рассказывали: «отец меня с собой на чек брал, там и остался работать». Кем вы работали?", answer: youthStory.answers[1]! };
+    expect(excursionAnswers(input({ followups: [earlier] })).size).toBe(0);
+    expect([...excursionAnswers(input({ followups: [earlier], cues: [{ item: "W1", cue: "отец меня с собой на чек брал, там и остался работать" }] }))]).toEqual([[1, "W1"]]);
+    // без уточнений во входе — как раньше
+    expect(excursionAnswers(input({ followups: undefined })).size).toBe(0);
+  });
+
+  it("прогон 47104017526: редактор заменил конец монолога ответом на экскурсию — рассказ о совхозе уходит в «Работу», танцы — в «Любовь»", () => {
+    // до #713: «кусок не найден в тексте после редактора» (W1) — всё оставалось в «Юности»
+    const before = cutStory(input({ followups: undefined }), () => true);
+    expect(before.fragments.map((f) => f.item)).toEqual(["L1"]);
+    expect(before.kept).toEqual([{ item: "W1", reason: "кусок не найден в тексте после редактора" }]);
+
+    const cut = tellerCuts(all).get(KIM_YOUTH_EXCURSION.id)!;
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences, f.excursion ?? null])).toEqual([
+      ["W1", "work", [3, 4, 5], 1],
+      ["L1", "love", [6], null],
+    ]);
+
+    const youth = chapterPieces("youth", all, opts);
+    const mine = youth.stories.find((s) => s.id === KIM_YOUTH_EXCURSION.id)!;
+    expect(mine.text).toBe(
+      "Школа у меня была в Уштобе, учились по-русски, а корейский — только дома. Физрук Иван Семёнович учил нас волейболу.\n\nОтец сказал: «Рис — наш хлеб», — и в пятьдесят восьмом я поступил в сельхозинститут в Алма-Ате.",
+    );
+    // эталон «Голоса» «Юности»: ни ответа на экскурсию, ни слов монолога, из-за которых её задали, ни танцев
+    expect(mine.answers).toHaveLength(1);
+    expect(mine.answers[0]).not.toMatch(/агрономом в совхоз|Галю|шиворот/);
+    expect(mine.answers[0]).toMatch(/пятьдесят восьмом/);
+    expect(mine.facts.map((f) => f.year ?? f.value)).toEqual(["Уштобе", "Иван Семёнович", 1958]);
+
+    const work = chapterPieces("work", all, opts);
+    const piece = work.stories.find((s) => s.id === KIM_YOUTH_EXCURSION.id)!;
+    expect(piece.text).toBe(
+      "В совхоз «Ленинский путь» я пришёл агрономом, мне дали третье отделение. В первый день пошёл смотреть чеки и провалился в сапогах по пояс — бригадир Цой вытащил меня за шиворот. Потом мы выводили новый сорт, и в семьдесят девятом за него дали медаль.",
+    );
+    expect(piece).toMatchObject({ questionId: "work-01", from: { block: "youth", items: ["W1"], level: "partial" } });
+    // слова монолога, которые редактор заменил рассказом из ответа, уходят с ним: голос и эталон «Голоса» — в «Работе»
+    expect(piece.answers).toEqual(["В шестьдесят втором агрономом в совхоз", KIM_YOUTH_EXCURSION.followups![0]!.answer]);
+    expect(piece.facts.map((f) => f.year)).toEqual([1979]);
+    expect(work.in).toEqual([
+      { storyId: KIM_YOUTH_EXCURSION.id, block: "youth", items: ["W1"], sentences: [3, 4, 5], spans: [{ index: 0, from: expect.any(Number), to: expect.any(Number) }, { index: 1, from: 0, to: KIM_YOUTH_EXCURSION.followups![0]!.answer.length }] },
+    ]);
+
+    const love = chapterPieces("love", all, opts).stories.find((s) => s.id === KIM_YOUTH_EXCURSION.id)!;
+    expect(love.text).toBe("А в шестьдесят третьем на танцах в клубе я увидел Галю Тен, учительницу.");
+    expect(sentenceLedger(all, opts)).toEqual({ lost: [], dup: [] });
+  });
+
+  it("кусок монолога остался в тексте — уходит и он, и ответ на экскурсию (один перенос в главу пункта)", () => {
+    const text = KIM_YOUTH_EXCURSION.text_ru.replace("В совхоз «Ленинский путь»", "В шестьдесят втором я стал агрономом в совхозе. В совхоз «Ленинский путь»");
+    const cut = cutStory(input({ text }), () => true);
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.sentences, f.excursion ?? null, f.more ?? null])).toEqual([
+      ["W1", [3], null, null],
+      ["W1", [4, 5, 6], 1, null],
+      ["L1", [7], null, null],
+    ]);
+    const xs = all.map((s) => (s.id === KIM_YOUTH_EXCURSION.id ? { ...s, text } : s));
+    expect(chapterPieces("work", xs, opts).in[0]).toMatchObject({ items: ["W1"], sentences: [3, 4, 5, 6] });
+    expect(sentenceLedger(xs, opts)).toEqual({ lost: [], dup: [] });
+  });
+
+  it("в ответе на экскурсию — кусок о третьей главе и о своей: каждый в своей главе, экскурсия их не уносит", () => {
+    const answer = `${youthStory.answers[1]} А Галю я там же встретил, в совхозном клубе на танцах, она учительницей приехала. В институте я ещё в волейбол за сборную играл.`;
+    const text = `${KIM_YOUTH_EXCURSION.text_ru.split("\n\n").slice(0, 3).join("\n\n")} Галю я встретил там же, в совхозном клубе на танцах, — она приехала учительницей. А в институте я ещё играл в волейбол за сборную.`;
+    const touched: Touched[] = [
+      youthStory.touched[0]!,
+      { item: "L1", questionId: "love-01", level: "partial", missing: [], cue: "Галю я там же встретил", quote: { start: "А Галю я там же встретил", end: "она учительницей приехала" } },
+      { item: "Y3", level: "partial", missing: [], cue: "в волейбол за сборную играл", quote: { start: "В институте я ещё в волейбол", end: "за сборную играл" } },
+    ];
+    const cut = cutStory(input({ text, answers: [youthStory.answers[0]!, answer], touched, followups: [{ question: youthStory.followups[0]!.question, answer }] }), () => true);
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([
+      ["W1", "work", [3, 4, 5]],
+      ["L1", "love", [6]],
+    ]);
+    // слова о Гале и об институте — не в голосе «Работы»
+    const w = cut.fragments[0]!;
+    const voice = [w.answer, ...(w.more ?? [])].map((x) => x.text).join(" ");
+    expect(voice).toMatch(/шиворот/);
+    expect(voice).not.toMatch(/Галю|волейбол/);
+  });
+
+  it("редактор переписал кусок словами другого ответа — находится по словам куска, а не по месту цитаты", () => {
+    const answers = [
+      "Школа в Уштобе, по-русски, корейский только дома. А в шестьдесят третьем на танцах в клубе увидел Галю Тен, учительницу.",
+      "Она в синем платье пришла, Галя Тен, учительница, на танцы в клуб, в шестьдесят третьем, я её сразу увидел, платье синее в горошек.",
+    ];
+    const text = "Школа у меня была в Уштобе, учились по-русски, а корейский — только дома.\n\nВ шестьдесят третьем на танцах в клубе я увидел Галю Тен, учительницу, — она пришла в синем платье в горошек.";
+    const touched: Touched[] = [{ item: "L1", level: "partial", missing: [], cue: "", quote: { start: "А в шестьдесят третьем на танцах в клубе", end: "увидел Галю Тен, учительницу" } }];
+    // предложение текста привязано ко второму ответу — по месту цитаты (первый ответ) его не найти
+    const anchors = anchorSentences(text, answers);
+    expect(anchors[1]!.hits.every((g) => g >= 8)).toBe(true);
+    const cut = cutStory({ block: "youth", text, answers, touched, followups: [{ question: "А в чём она была?", answer: answers[1]! }] }, () => true);
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["L1", "love", [1]]]);
+    // слов куска в тексте нет вовсе — остаётся на месте с причиной
+    const gone = cutStory({ block: "youth", text: "Школа у меня была в Уштобе, учились по-русски, а корейский — только дома. Потом была целая жизнь.", answers, touched }, () => true);
+    expect(gone.fragments).toEqual([]);
+    expect(gone.kept[0]!.reason).toMatch(/не найден в тексте после редактора/);
+  });
+
+  it("ответ на экскурсию ещё не в тексте (#320: дописан в followups, редактор не прошёл) — ничего не уносится, причина записана", () => {
+    const cut = cutStory(input({ text: KIM_YOUTH.text_ru, touched: [youthStory.touched[1]!, { ...youthStory.touched[0]!, quote: { start: "служил в армии в Чите", end: "три года" } }] }), () => true);
+    expect(cut.fragments.map((f) => f.item)).toEqual(["L1"]);
+    expect(cut.kept.map((k) => k.item)).toEqual(["W1", "W1"]);
+    expect(cut.kept[1]!.reason).toMatch(/ответ на уточнение об этом не найден/);
+  });
+
+  it("раздела пункта экскурсии у рассказчика ещё нет — ответ остаётся в домашней главе", () => {
+    const cut = cutStory(input(), (b) => b !== "work");
+    expect(cut.fragments.map((f) => f.block)).toEqual(["love"]);
+    expect(cut.kept).toEqual([{ item: "W1", reason: expect.stringMatching(/нет своих рассказов/) }]);
+  });
+
+  it("инвариант с экскурсией: 200 случайных разметок и вопросов-ссылок — ни дублей, ни потерь", () => {
+    let seed = 11;
+    const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
+    const items = ["R1", "C1", "Y1", "Y3", "W1", "W2", "W3", "L1", "L3", "H1", "T1", "G6"];
+    for (let round = 0; round < 200; round++) {
+      const xs = all.map((s) => {
+        if (s.id !== KIM_YOUTH_EXCURSION.id) return s;
+        const touched: Touched[] = Array.from({ length: 1 + rnd(4) }, () => {
+          const words = s.answers[rnd(s.answers.length)]!.split(/\s+/);
+          const a = rnd(words.length);
+          const b = Math.min(words.length - 1, a + rnd(20));
+          const start = words.slice(a, a + 1 + rnd(8)).join(" ");
+          return { item: items[rnd(items.length)]!, level: "partial", missing: [], cue: start, quote: { start, end: words.slice(Math.max(a, b - rnd(8)), b + 1).join(" ") } };
+        });
+        const cue = touched[rnd(touched.length)]!.cue;
+        return { ...s, touched, followups: [{ question: `Вы рассказывали: «${cue}». Расскажите подробнее?`, answer: s.answers[1]! }] };
+      });
+      expect(sentenceLedger(xs, opts)).toEqual({ lost: [], dup: [] });
+    }
   });
 });
 

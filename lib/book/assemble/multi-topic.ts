@@ -4,7 +4,7 @@
 // Чистая функция без базы и ИИ: её зовут сервер (job.ts) и eval — одна и та же раскладка. Без флага её не зовут:
 // источник главы — свои истории раздела, как было (тест job.test.ts «без multi_topic — байт в байт»).
 import type { LifeBlock } from "@/lib/types";
-import { cutStory, answersWithout, factPlaces, mergeSpans, sentencesOf, textOnly, textWithout, type StoryCut, type Touched } from "./fragments";
+import { cutStory, answersWithout, factPlaces, mergeSpans, sentencesOf, spansOf, textOnly, textWithout, type StoryCut, type Touched } from "./fragments";
 import { spineOrder } from "@/content/questions/spine";
 import { tokens } from "./metrics";
 import type { SourceStory } from "./source";
@@ -52,9 +52,10 @@ export function tellerCuts(all: readonly TellerStory[], o: Pick<TellerOptions, "
   const blocks = new Set(all.map((s) => s.block));
   const origin = o.originOf ?? (() => "ru");
   const out = new Map<string, StoryCut>();
+  const cues = all.flatMap((s) => s.touched.filter((t) => t.cue.trim()).map(({ item, cue }) => ({ item, cue })));
   for (const s of all) {
     if (!s.touched.length) continue;
-    out.set(s.id, cutStory({ block: s.block, text: s.text, answers: s.answers, touched: s.touched }, (b) => blocks.has(b) && origin(b) === origin(s.block)));
+    out.set(s.id, cutStory({ block: s.block, text: s.text, answers: s.answers, touched: s.touched, followups: s.followups, cues }, (b) => blocks.has(b) && origin(b) === origin(s.block)));
   }
   return out;
 }
@@ -89,13 +90,13 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
       const moved = frags.map((f) => textOnly(s.text, new Set(f.sentences)));
       for (const b of [...new Set(frags.map((f) => f.block))]) {
         const mine = frags.filter((f) => f.block === b);
-        out.push({ storyId: s.id, block: b, items: mine.map((f) => f.item), sentences: [...new Set(mine.flatMap((f) => f.sentences))].sort((x, y) => x - y) });
+        out.push({ storyId: s.id, block: b, items: [...new Set(mine.map((f) => f.item))], sentences: [...new Set(mine.flatMap((f) => f.sentences))].sort((x, y) => x - y) });
       }
       stories.push({
         ...plain(s),
         text,
         quote: s.quote && !quoteFits(s.quote, text) ? "" : s.quote,
-        answers: answersWithout(s.answers, frags.map((f) => f.answer)).filter(Boolean),
+        answers: answersWithout(s.answers, frags.flatMap(spansOf)).filter(Boolean),
         // факт уходит вместе с куском, где он звучит; звучит и здесь или нигде — остаётся здесь
         facts: s.facts.filter((f) => {
           const at = factPlaces(f, [text, ...moved]);
@@ -112,8 +113,10 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
     const rest = textWithout(s.text, new Set((cut?.fragments ?? []).flatMap((f) => f.sentences)));
     const others = (cut?.fragments ?? []).filter((f) => f.block !== block).map((f) => textOnly(s.text, new Set(f.sentences)));
     const lead = [...mine].sort((a, b) => spineOrder(a.questionId) - spineOrder(b.questionId))[0]!;
-    const spans = mergeSpans(mine.map((f) => f.answer), s.answers).map(({ index, from, to }) => ({ index, from, to }));
-    into.push({ storyId: s.id, block: s.block, items: mine.map((f) => f.item), sentences: [...take].sort((x, y) => x - y), spans });
+    const pieces = mergeSpans(mine.flatMap(spansOf), s.answers);
+    const items = [...new Set(mine.map((f) => f.item))];
+    const spans = pieces.map(({ index, from, to }) => ({ index, from, to }));
+    into.push({ storyId: s.id, block: s.block, items, sentences: [...take].sort((x, y) => x - y), spans });
     stories.push({
       id: s.id,
       questionId: lead.questionId,
@@ -122,10 +125,10 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
       text,
       quote: s.quote && quoteFits(s.quote, text) ? s.quote : "",
       facts: s.facts.filter((f) => factPlaces(f, [text, rest, ...others]).includes(0)),
-      answers: mergeSpans(mine.map((f) => f.answer), s.answers).map((a) => a.text).filter(Boolean),
+      answers: pieces.map((a) => a.text).filter(Boolean),
       followups: [],
       createdAt: s.createdAt,
-      from: { block: s.block, items: mine.map((f) => f.item), level: mine.some((f) => f.level === "full") ? "full" : "partial" },
+      from: { block: s.block, items, level: mine.some((f) => f.level === "full") ? "full" : "partial" },
     });
   }
   return { stories, out, in: into, kept };
