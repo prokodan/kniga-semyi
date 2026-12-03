@@ -416,6 +416,28 @@ function spanMinus(answer: string, index: number, cuts: readonly { index: number
 }
 
 const NOT_FOUND = "кусок не найден в тексте после редактора";
+/** #745: кусок держится на оставленной фразе, а взять её с собой нельзя — остаётся на месте. */
+export const LEANS = "держится на соседнем предложении";
+
+/** Слова в начале фразы, которые её не открывают: междометия, частицы, «какой он был…». */
+const FILLERS = new Set(["ой", "ох", "эх", "ах", "ай", "ну", "а", "и", "да", "вот", "так", "же", "ведь", "знаете", "знаешь", "какой", "какая", "какое", "какие"]);
+/** Местоимение без имени рядом — о ком речь, сказано в предыдущей фразе. Ищем среди первых трёх слов («Стоял он возле шахты»). */
+const PRONOUNS = new Set(["он", "она", "оно", "они", "это"]);
+/** Связка с предыдущей фразой — только первым словом («Хотя, знаете…», «Потом переехали»). */
+const LINKS = new Set(["там", "тогда", "хотя", "потом"]);
+
+/**
+ * #745 (решение Данила 03.12): фраза начинается со слова-связки — «он», «она», «оно», «они», «это» (среди первых трёх
+ * слов после междометий), «там», «тогда», «хотя», «потом» (первым словом), «а ещё». Такая фраза без предыдущей не
+ * читается: «Стоял он возле шахты…», «Хотя, знаете, меня больше шахта тянула…», «Ой, какой он у меня был водитель…».
+ */
+export function leansOnPrevious(sentence: string): boolean {
+  const words = tokens(sentence);
+  if (words[0] === "а" && (words[1] === "ещё" || words[1] === "еще")) return true;
+  const head = words.filter((w, i) => !(FILLERS.has(w) && i < 6)).slice(0, 3);
+  return LINKS.has(head[0] ?? "") || head.some((w) => PRONOUNS.has(w));
+}
+
 
 /**
  * Куски одной истории в другие главы. canMove(block) — у рассказчика в этом разделе есть свои готовые рассказы (иначе
@@ -552,6 +574,32 @@ export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean
       ...(spans.length > 1 ? { more: spans.slice(1) } : {}),
       excursion: index,
     });
+  }
+  // #745: кусок начинается со слова-связки — берёт с собой предыдущее предложение рассказа (в главе-получателе понятно,
+  // о ком или о чём речь). Предыдущее уже идёт в ту же главу — связь цела. Его нет (кусок открывает рассказ), оно ушло
+  // в другую главу или вместе с ним кусок — весь рассказ — кусок остаётся на месте. Ответ на экскурсию не трогаем: он
+  // отвечает на свой вопрос и идёт вместе с куском, из-за которого его задали.
+  for (const f of [...found]) {
+    if (f.excursion != null) continue;
+    const first = Math.min(...f.sentences);
+    if (!leansOnPrevious(anchors[first]!.text)) continue;
+    const prev = first - 1;
+    const claims = found.filter((x) => x !== f && x.sentences.includes(prev));
+    if (prev >= 0 && claims.some((x) => x.block === f.block)) continue;
+    if (prev < 0 || claims.length > 0 || stay.has(prev) || f.sentences.length + 1 >= anchors.length) {
+      found.splice(found.indexOf(f), 1);
+      kept.push({ item: f.item, reason: LEANS });
+      continue;
+    }
+    f.sentences = [prev, ...f.sentences];
+    // голос и эталон «Голоса»: слова предыдущей фразы в том же ответе, сразу перед куском
+    const before = sure(anchors[prev]!) ? anchors[prev]!.hits.map((g) => stream[g]!).filter((x) => x.a === f.answer.index && x.from < f.answer.from) : [];
+    let from = before.length ? Math.min(...before.map((x) => x.from)) : f.answer.from;
+    // первое значимое слово фразы — не обязательно первое («Но справедливо…»): до начала фразы ответа
+    const head = input.answers[f.answer.index]!.slice(0, from);
+    const start = Math.max(...[...head.matchAll(/[.!?…]+["»)]*\s+/g)].map((m) => m.index! + m[0].length), 0);
+    if (from - start <= 40) from = start;
+    if (from < f.answer.from && f.answer.from - from <= 400) f.answer = { ...f.answer, from, text: input.answers[f.answer.index]!.slice(from, f.answer.to).trim() };
   }
   // пересечения: куски в одну главу сливаются; кусок в другую главу, задевший уже взятые предложения, остаётся
   found.sort((x, y) => x.sentences[0]! - y.sentences[0]! || x.item.localeCompare(y.item));

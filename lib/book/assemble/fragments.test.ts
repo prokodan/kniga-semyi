@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { outputSchemas } from "@/lib/ai/types";
 import type { LifeBlock } from "@/lib/types";
 import { checkChapter, compose } from "./checks";
-import { anchorSentences, cutStory, excursionAnswers, locateQuote, readTouched, sentencesOf, textWithout, type Touched } from "./fragments";
+import { anchorSentences, cutStory, excursionAnswers, LEANS, leansOnPrevious, locateQuote, readTouched, sentencesOf, textWithout, type Touched } from "./fragments";
+import { PAK_CHILDHOOD, PAK_RUN, PAK_WORK, RUN_PIECES, SERIK_ROOTS, SERIK_RUN, SERIK_YOUTH } from "./run-47143166812.fixture";
 import { KIM_ROOTS, KIM_TALKER, KIM_YOUTH, KIM_YOUTH_EXCURSION, type TalkerStory } from "./multi-topic.fixture";
 import { chapterPieces, sentenceLedger, tellerCuts, type TellerStory } from "./multi-topic";
 import { chapterGaps, orderStories, sourceHash, type ChapterSource, type SourceStory } from "./source";
@@ -250,9 +251,112 @@ describe("#727: начало цитаты повторяется в расшиф
     const t = (cue: string): Touched => ({ item: "W1", level: "partial", missing: [], cue, quote });
     const moved = cutStory({ block: "roots", text, answers: [A], touched: [t("работал бригадиром на рисе")] }, () => true);
     expect(moved.kept).toEqual([]);
-    expect(moved.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["W1", "work", [1]]]);
+    // #745: «Он работал…» держится на «Отец у меня был строгий» — уходит вместе с ним
+    expect(moved.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["W1", "work", [0, 1]]]);
     const stays = cutStory({ block: "roots", text, answers: [A], touched: [t("")] }, () => true);
     expect(stays).toEqual({ fragments: [], kept: [{ item: "W1", reason: "начало куска встречается в расшифровке не один раз" }] });
+  });
+});
+
+// #745 (решение Данила 03.12): кусок, который начинается со слова-связки, берёт с собой предыдущее предложение рассказа;
+// взять нельзя — остаётся с причиной «держится на соседнем». Чужие куски в главе — после своих рассказов раздела.
+// Рассказы — из прогона ОТК 47143166812 (run-47143166812.fixture.ts).
+describe("#745: кусок держится на оставленной фразе", () => {
+  const at = (s: TalkerStory, sentence: string) => sentencesOf(s.text_ru).findIndex((x) => x === sentence);
+  const serik = teller(SERIK_RUN);
+  const pak = teller(PAK_RUN);
+  const chapterText = (block: LifeBlock, all: TellerStory[]) => orderStories(chapterPieces(block, all, opts).stories).map((s) => s.text);
+
+  it("слово-связка: «он / она / оно / они / это» среди первых трёх слов, «там / тогда / хотя / потом» первым словом, «а ещё»", () => {
+    for (const x of Object.values(RUN_PIECES)) expect(leansOnPrevious(x), x).toBe(true);
+    for (const x of ["Она шила платья на заказ.", "Эх, это было в сорок шестом.", "Потом мы переехали в Алма-Ату.", "Там и остался работать.", "Тогда все так жили.", "А ещё мама пекла чальтоги.", "Ну, они ведь не знали."]) {
+      expect(leansOnPrevious(x), x).toBe(true);
+    }
+    for (const x of [
+      "Эх, барак у нас был на четыре семьи, дружно жили, тату-тәтті!",
+      "А зимой с терриконов на санках катились, балалық шақ, эх...",
+      "Муж мой, Борис, потом, когда мы уже в Алма-Ате жили, тоже любил праздники!",
+      "Мама ведь так тяжело работала на хлопке, а потом она ещё шила.",
+      "В семьдесят втором году мы переехали в Алма-Ату.",
+      "",
+    ]) {
+      expect(leansOnPrevious(x), x).toBe(false);
+    }
+  });
+
+  it("serik, «Хотя, знаете, меня больше шахта тянула…»: кусок уходит в «Работу» вместе с предыдущей фразой рассказа", () => {
+    const cut = tellerCuts(serik).get(SERIK_YOUTH.id)!;
+    const piece = at(SERIK_YOUTH, RUN_PIECES.serikMine);
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["W1", "work", [piece - 1, piece]]]);
+    const moved = chapterPieces("work", serik, opts).stories.find((s) => s.id === SERIK_YOUTH.id)!;
+    expect(moved.text).toBe(`Но справедливо спрашивал, спуску не давал, түсінесің бе? ${RUN_PIECES.serikMine}`);
+    // голос и эталон «Голоса» — обе фразы
+    expect(moved.answers).toEqual([`Но справедливо спрашивал, спуску не давал, түсінесің бе? ${RUN_PIECES.serikMine}`]);
+    // в «Юности» обеих фраз нет, остальное на месте
+    const home = chapterPieces("youth", serik, opts).stories.find((s) => s.id === SERIK_YOUTH.id)!;
+    expect(home.text).not.toMatch(/шахта тянула|спуску не давал/);
+    expect(home.text).toMatch(/трудно у него было учиться!\n\nА я же после армии пришел/);
+  });
+
+  it("serik, «Работа»: свой рассказ раздела идёт первым, чужой кусок — после него (в прогоне кусок открывал главу)", () => {
+    const work = chapterText("work", serik);
+    expect(work).toHaveLength(2);
+    expect(work[0]).toMatch(/^Эх, кем я работал/);
+    expect(work[1]).toMatch(/^Но справедливо спрашивал/);
+    // порядок без кусков — прежний: у рассказов без from ничего не переставляется
+    const own = chapterPieces("work", teller(SERIK_RUN, false), opts).stories;
+    expect(orderStories(own).map((s) => s.id)).toEqual(own.map((s) => s.id));
+  });
+
+  it("serik, «Стоял он возле шахты…»: предыдущая фраза о бараке ушла в «Детство» — кусок остаётся в «Корнях» с причиной", () => {
+    const cut = tellerCuts(serik).get(SERIK_ROOTS.id)!;
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([
+      ["C1", "childhood", [at(SERIK_ROOTS, "Эх, барак у нас был на четыре семьи, дружно жили, тату-тәтті!")]],
+      ["C4", "childhood", [at(SERIK_ROOTS, "А зимой с терриконов на санках катились, балалық шақ, эх...")]],
+    ]);
+    expect(cut.kept).toEqual([{ item: "H3", reason: LEANS }]);
+    // «Трудные времена» больше не открываются фразой про «он»: куска там нет
+    expect(chapterText("hardship", serik).join("\n")).not.toMatch(/Стоял он/);
+    expect(chapterPieces("roots", serik, opts).stories.find((s) => s.id === SERIK_ROOTS.id)!.text).toContain(RUN_PIECES.serikBarrack);
+    expect(sentenceLedger(serik, opts)).toEqual({ lost: [], dup: [] });
+  });
+
+  it("serik: фразу о бараке никто не унёс — «Стоял он…» уходит в «Трудные времена» вместе с ней", () => {
+    const only = teller([{ ...SERIK_ROOTS, touched: SERIK_ROOTS.touched!.filter((t) => t.item === "H3") }, ...SERIK_RUN.slice(1)]);
+    const cut = tellerCuts(only).get(SERIK_ROOTS.id)!;
+    const piece = at(SERIK_ROOTS, RUN_PIECES.serikBarrack);
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["H3", "hardship", [piece - 1, piece]]]);
+    const hardship = chapterText("hardship", only);
+    expect(hardship[0]).toMatch(/^Эх, трудные времена/);
+    expect(hardship[1]).toBe(`Эх, барак у нас был на четыре семьи, дружно жили, тату-тәтті! ${RUN_PIECES.serikBarrack}`);
+  });
+
+  it("pak, «Ой, какой он у меня был водитель…»: кусок уходит в «Любовь» вместе с фразой «Муж мой, Борис…»", () => {
+    const cut = tellerCuts(pak).get(PAK_CHILDHOOD.id)!;
+    const piece = at(PAK_CHILDHOOD, RUN_PIECES.pakDriver);
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["L1", "love", [piece - 1, piece]]]);
+    const love = chapterText("love", pak);
+    expect(love[0]).toMatch(/^Ой, про детей-то моих/);
+    expect(love[1]).toBe(`Муж мой, Борис, потом, когда мы уже в Алма-Ате жили, тоже любил праздники, особенно когда соберётся вся родня! ${RUN_PIECES.pakDriver}`);
+    expect(sentenceLedger(pak, opts)).toEqual({ lost: [], dup: [] });
+  });
+
+  it("pak, «Он меня в автобусе повстречал, помните, я рассказывала?»: фраза открывает рассказ — расширять некуда, остаётся", () => {
+    const cut = tellerCuts(pak).get(PAK_WORK.id)!;
+    expect(cut).toEqual({ fragments: [], kept: [{ item: "L5", reason: LEANS }] });
+  });
+
+  it("предыдущая фраза уже идёт в ту же главу — кусок не трогаем; вместе с ней кусок стал бы всем рассказом — остаётся", () => {
+    const text = "Мужа моего звали Борис. Он был водителем автобуса. А я работала медсестрой.";
+    const t = (start: string, end: string): Touched => ({ item: "L1", level: "partial", missing: [], cue: "", quote: { start, end } });
+    const both = cutStory({ block: "work", text, answers: [text], touched: [t("Мужа моего звали Борис", "звали Борис"), { ...t("Он был водителем автобуса", "водителем автобуса"), item: "L2" }] }, () => true);
+    expect(both.kept).toEqual([]);
+    expect(both.fragments.map((f) => [f.item, f.sentences])).toEqual([["L1", [0]], ["L2", [1]]]);
+    const short = "Мужа моего звали Борис. Он был водителем автобуса.";
+    expect(cutStory({ block: "work", text: short, answers: [short], touched: [t("Он был водителем автобуса", "водителем автобуса")] }, () => true)).toEqual({ fragments: [], kept: [{ item: "L1", reason: LEANS }] });
   });
 });
 
