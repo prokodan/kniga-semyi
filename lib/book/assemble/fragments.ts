@@ -122,8 +122,17 @@ function findSeq(stream: readonly Tok[], words: readonly string[], lo: number, h
   return out;
 }
 
-/** Кусок в ответах: сквозные позиции первого и последнего слова. null — не нашли надёжно (и почему). */
-export function locateQuote(answers: readonly string[], quote: Touched["quote"]): { from: number; to: number; answer: number } | { error: string } {
+const TWICE = "начало куска встречается в расшифровке не один раз";
+
+/**
+ * Кусок в ответах: сквозные позиции первого и последнего слова. null — не нашли надёжно (и почему).
+ * cue — слова рассказчика из куска (Touched.cue). Нужен, только когда начало цитаты повторяется в расшифровке (#727):
+ *   • конец цитаты стоит в том же ответе лишь за одним из начал — кусок найден;
+ *   • за несколькими — берём тот, в котором звучит cue; если такие куски вложены (кончаются одним словом) — самый
+ *     короткий из них: лишнего из домашней главы не унесём;
+ *   • иначе — не нашли надёжно, кусок остаётся на месте.
+ */
+export function locateQuote(answers: readonly string[], quote: Touched["quote"], cue?: string): { from: number; to: number; answer: number } | { error: string } {
   const stream = streamOf(answers);
   const startW = tokens(quote.start).slice(0, QUOTE_WORDS);
   const endW = tokens(quote.end).slice(-QUOTE_WORDS);
@@ -132,17 +141,25 @@ export function locateQuote(answers: readonly string[], quote: Touched["quote"])
   if (!starts.length) return { error: "начало куска не найдено в расшифровке" };
   const best = Math.max(...starts.map((s) => s.score));
   const top = starts.filter((s) => s.score === best);
-  if (top.length > 1) return { error: "начало куска встречается в расшифровке не один раз" };
-  const s = top[0]!;
-  // конец ищем в том же ответе, от начала куска; ближайший с лучшим совпадением
-  const answerEnd = stream.findIndex((x) => x.a > stream[s.at]!.a);
-  const hi = answerEnd < 0 ? stream.length : answerEnd;
-  const ends = findSeq(stream, endW, s.at, hi);
-  if (!ends.length) return { error: "конец куска не найден в расшифровке" };
-  const bestEnd = Math.max(...ends.map((e) => e.score));
-  const e = ends.find((x) => x.score === bestEnd)!;
-  const to = Math.max(e.last, s.last);
-  return { from: s.at, to, answer: stream[s.at]!.a };
+  /** Конец ищем в том же ответе, от начала куска; ближайший с лучшим совпадением. */
+  const spanFrom = (s: { at: number; last: number }) => {
+    const answerEnd = stream.findIndex((x) => x.a > stream[s.at]!.a);
+    const hi = answerEnd < 0 ? stream.length : answerEnd;
+    const ends = findSeq(stream, endW, s.at, hi);
+    if (!ends.length) return null;
+    const bestEnd = Math.max(...ends.map((e) => e.score));
+    const e = ends.find((x) => x.score === bestEnd)!;
+    return { from: s.at, to: Math.max(e.last, s.last), answer: stream[s.at]!.a };
+  };
+  if (top.length === 1) return spanFrom(top[0]!) ?? { error: "конец куска не найден в расшифровке" };
+  const spans = top.map(spanFrom).filter((x): x is NonNullable<typeof x> => !!x);
+  if (spans.length === 1) return spans[0]!;
+  const cueW = tokens(cue ?? "").slice(0, QUOTE_WORDS);
+  if (spans.length < 2 || cueW.length < 2) return { error: TWICE };
+  const withCue = spans.filter((sp) => findSeq(stream, cueW, sp.from, sp.to + 1).some((c) => c.last <= sp.to));
+  if (withCue.length === 1) return withCue[0]!;
+  if (withCue.length > 1 && withCue.every((sp) => sp.to === withCue[0]!.to && sp.answer === withCue[0]!.answer)) return withCue.reduce((x, y) => (y.from > x.from ? y : x));
+  return { error: TWICE };
 }
 
 // ---------------- предложения текста после редактора → место в ответах ----------------
@@ -436,7 +453,7 @@ export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean
     }
     if (item.block === input.block) {
       // пункт своей главы — переносить некуда; в ответе на экскурсию — не даём унести его вместе с ответом
-      const at = excursions.size ? locateQuote(input.answers, t.quote) : null;
+      const at = excursions.size ? locateQuote(input.answers, t.quote, t.cue) : null;
       if (at && !("error" in at) && excursions.has(at.answer)) {
         anchors.forEach((a, i) => sure(a) && within(a, at.from, at.to) && stay.add(i));
         staySpans.push(spanOf(at.from, at.to));
@@ -447,7 +464,7 @@ export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean
       kept.push({ item: t.item, reason: `в разделе «${item.block}» у рассказчика ещё нет своих рассказов — кусок остаётся` });
       continue;
     }
-    const at = locateQuote(input.answers, t.quote);
+    const at = locateQuote(input.answers, t.quote, t.cue);
     if ("error" in at) {
       kept.push({ item: t.item, reason: at.error });
       continue;
