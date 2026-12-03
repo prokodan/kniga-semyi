@@ -242,6 +242,8 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
             multiTopic: true,
             onPieces: (x: MultiTopicPieces) => {
               console.log(`  multi_topic ${x.persona}: разметка у ${x.marked} из ${x.stories} историй (записей ${x.touched}) · кусков перенесено ${x.moved.length}, осталось на месте ${x.kept.length}`);
+              console.log(`    пунктов костяка по разделам (рассказано или задето, #727): ${Object.entries(x.spinePerBlock).map(([b, n]) => `${b} ${n}`).join(" · ")}`);
+              if (x.noChapter.length) console.log(`    ⚠️ разделы без главы — ни своих рассказов, ни кусков (#735): ${x.noChapter.join(", ")}`);
               for (const m of x.moved.slice(0, 12)) console.log(`    ↪ ${m}`);
               for (const k of x.kept.slice(0, 12)) console.log(`    · на месте — ${k}`.slice(0, 300));
             },

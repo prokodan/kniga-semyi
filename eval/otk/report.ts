@@ -5,7 +5,7 @@
 // книга», «Паспорт качества» (HTML-артефакт, один экран), короткий комментарий для PR и сводные цифры для слайда.
 // Без вызовов ИИ и без чтения файлов: --mode rescore пересчитывает ворота по сохранённому артефакту этой же функцией.
 import { LIFE_BLOCKS } from "@/lib/types";
-import { aiFailureText, criterionRows, gateStatus, isFullBook, langShareText, langWhyText, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type GateStatus, type Passport } from "@/lib/otk/passport";
+import { aiFailureText, criterionRows, fullBookCounts, gateStatus, isFullBook, langShareText, langWhyText, passport, pct, runVerdict, STATUS_ICON, type CriterionRow, type GateStatus, type Passport } from "@/lib/otk/passport";
 import { parseOtkResult, PAIRWISE_AXES, PAIRWISE_AXIS_RU, type OtkPersonaResult } from "@/lib/otk/result";
 import { ACTION_RU, BOOK_VERSION_RU, LEVEL_RU, METHOD_RU, OTK_THRESHOLDS, PERSONA_SET_RU, type PersonaSetId } from "@/lib/otk/spec";
 import { FALLBACK_CALIBRATION, VERDICT_ICON, VERDICT_RU, type Calibration, type Verdict } from "@/lib/otk/stats";
@@ -67,8 +67,10 @@ function setReport(id: PersonaSetId, all: readonly OtkPersonaResult[], calibrati
     for (const r of inSet) {
       if (isFullBook(r, LIFE_BLOCKS)) used.push(r);
       else {
-        const short = LIFE_BLOCKS.filter((b) => (r.storiesPerBlock[b] ?? 0) < OTK_THRESHOLDS.fullBookMinStories).map((b) => `«${BLOCK_RU[b]}» — ${r.storiesPerBlock[b] ?? 0}`);
-        excluded.push({ persona: r.persona, why: `неполная книга (нужно ≥ ${OTK_THRESHOLDS.fullBookMinStories} историй в разделе): ${short.join(", ")}` });
+        // #727: с флагом multi_topic считаем пункты костяка (рассказано или задето), а не истории
+        const { per, unit } = fullBookCounts(r);
+        const short = LIFE_BLOCKS.filter((b) => (per[b] ?? 0) < OTK_THRESHOLDS.fullBookMinStories).map((b) => `«${BLOCK_RU[b]}» — ${per[b] ?? 0}`);
+        excluded.push({ persona: r.persona, why: `неполная книга (нужно ≥ ${OTK_THRESHOLDS.fullBookMinStories} ${unit === "items" ? "пунктов костяка в разделе — рассказано или задето" : "историй в разделе"}): ${short.join(", ")}` });
       }
     }
   }

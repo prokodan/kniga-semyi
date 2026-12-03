@@ -175,6 +175,12 @@ export const otkPersonaResult = z.object({
   calls: z.object({ live: z.number(), cached: z.number(), usd: z.number().nullable().default(null) }).default({ live: 0, cached: 0, usd: null }),
   /** Историй по разделам — «Полная книга» требует ≥ 3 в каждом */
   storiesPerBlock: z.record(z.string(), z.number()).default({}),
+  /**
+   * #727 (решение Данила 03.12): книга с флагом multi_topic — пунктов костяка раздела, о которых рассказано: свой рассказ
+   * на вопрос пункта или пункт задет в другом ответе (stories.touched). С флагом интервью задаёт меньше вопросов, и
+   * «Полная книга» считается по этому полю, а не по числу историй. Нет поля — книга без флага: по storiesPerBlock.
+   */
+  spinePerBlock: z.record(z.string(), z.number()).optional(),
   chapters: z.array(otkChapter),
   book: otkBook.nullable().default(null),
   /** Эталон «Ключевые факты» личности в том, что видит читатель; null — эталона нет (продукт) */

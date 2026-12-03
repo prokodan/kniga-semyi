@@ -113,4 +113,23 @@ describe("ОТК: buildQualityReport — одна функция отчёта", 
     expect(r.html).toContain("5 из 7 глав");
     expect(r.slide.some((t) => t.label.startsWith("Перевод главой: ") && t.value === "71 %")).toBe(true);
   });
+
+  it("#727: книга с флагом multi_topic — «Полная книга» по пунктам костяка (spinePerBlock), а не по числу историй", () => {
+    const blocks = ["roots", "childhood", "youth", "work", "love", "hardship", "traditions", "legacy"];
+    const few = Object.fromEntries(blocks.map((b) => [b, b === "youth" ? 1 : 2]));
+    const v = ["chapter", "tie", "tie", "tie", "chapter", "tie", "tie", "tie"] as const;
+    // историй меньше трёх в каждом разделе, но пункты рассказаны или задеты — книга полная
+    const full = { ...fakeBook("pak", v), storiesPerBlock: few, spinePerBlock: Object.fromEntries(blocks.map((b) => [b, 3])) };
+    // без флага (поля нет) те же истории — неполная, как раньше
+    const plain = { ...fakeBook("serik", v), storiesPerBlock: few };
+    // с флагом, но в разделе пунктов не хватает — неполная, с понятной причиной
+    const short = { ...fakeBook("kim", v), storiesPerBlock: few, spinePerBlock: Object.fromEntries(blocks.map((b) => [b, b === "traditions" ? 2 : 3])) };
+    const r = buildQualityReport([full, plain, short]);
+    expect(r.gate.personas).toEqual(["pak"]);
+    const why = Object.fromEntries(r.gate.excluded.map((e) => [e.persona, e.why]));
+    expect(why.serik).toContain("историй в разделе");
+    expect(why.serik).toContain("«Юность» — 1");
+    expect(why.kim).toContain("пунктов костяка в разделе — рассказано или задето");
+    expect(why.kim).toMatch(/«Традиции» — 2$/);
+  });
 });
