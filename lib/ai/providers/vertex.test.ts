@@ -75,11 +75,6 @@ describe("#632 Vertex: запрос синтеза", () => {
     const legacy = vertexTtsBody("legacy", input) as typeof v38;
     expect(legacy.contents[0]!.parts[0]!.text).toContain("тепло и неспешно");
     expect(legacy.contents[0]!.parts[0]!.speech_metadata).toBeUndefined();
-    // проба «площе» (чат V): стиль и в speech_metadata, и словами перед текстом; голос — как у v38
-    const styled = vertexTtsBody("v38-styled", input) as typeof v38;
-    expect(styled.contents[0]!.parts[0]).toEqual({ text: legacy.contents[0]!.parts[0]!.text, speech_metadata: { style: "тепло и неспешно" } });
-    expect(styled.generationConfig.speechConfig.voiceConfig).toEqual({ voice: "Gacrux" });
-    expect(schemaFor("gemini-3.8-flash-tts")).toBe("v38"); // рабочий маршрут пробу не видит
     // без стиля — текст дословно, лишних полей нет
     expect((vertexTtsBody("v38", { text: "Да.", voice: "Gacrux" }) as typeof v38).contents[0]!.parts[0]).toEqual({ text: "Да." });
   });

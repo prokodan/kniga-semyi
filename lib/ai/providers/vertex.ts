@@ -88,23 +88,19 @@ export function vertexUrl(project: string, location: string, model: string): str
  * Вид тела запроса. Проба 03.12: модели 3.8 на Vertex принимают v38 (130 из 130). Остальные виды — для пробы и старых моделей:
  *  v38        — стиль в speech_metadata, голос в voiceConfig.voice;
  *  v38-named  — стиль в speech_metadata, голос по-старому в prebuiltVoiceConfig.voiceName;
- *  legacy     — как для 2.5 / 3.1: стиль словами перед текстом, голос в prebuiltVoiceConfig.voiceName;
- *  v38-styled — только проба «голос звучит площе» (чат V): как v38 и ещё тот же стиль словами перед текстом.
- * Рабочий маршрут (schemaFor) — по-прежнему только v38 / legacy.
+ *  legacy     — как для 2.5 / 3.1: стиль словами перед текстом, голос в prebuiltVoiceConfig.voiceName.
  */
-export const VERTEX_SCHEMAS = ["v38", "v38-named", "legacy", "v38-styled"] as const;
+export const VERTEX_SCHEMAS = ["v38", "v38-named", "legacy"] as const;
 export type VertexSchema = (typeof VERTEX_SCHEMAS)[number];
 
 export function vertexTtsBody(schema: VertexSchema, input: { text: string; voice: string; style?: string }) {
   if (schema === "legacy") return generateContentTtsBody(input);
   const style = input.style?.trim();
-  // v38-styled: текст с подводкой стиля — тот же, что уходит в legacy (одна формулировка на оба варианта пробы)
-  const text = schema === "v38-styled" ? generateContentTtsBody(input).contents[0]!.parts[0]!.text : input.text;
   return {
-    contents: [{ role: "user", parts: [{ text, ...(style ? { speech_metadata: { style } } : {}) }] }],
+    contents: [{ role: "user", parts: [{ text: input.text, ...(style ? { speech_metadata: { style } } : {}) }] }],
     generationConfig: {
       responseModalities: ["AUDIO"],
-      speechConfig: { voiceConfig: schema === "v38-named" ? { prebuiltVoiceConfig: { voiceName: input.voice } } : { voice: input.voice } },
+      speechConfig: { voiceConfig: schema === "v38" ? { voice: input.voice } : { prebuiltVoiceConfig: { voiceName: input.voice } } },
     },
   };
 }

@@ -86,6 +86,27 @@ export async function ttsOnVertex(model: string): Promise<boolean> {
   }
 }
 
+/**
+ * #762 «Единый голос»: каким путём пойдёт синтез этой моделью сейчас — первый рабочий провайдер маршрута tts с моделью
+ * голоса (выключенный в настройках и vertex без ключа — пропускаем: роутер их тоже пропустит). Заглушка ИИ — «mock».
+ * Маршрут не прочитали или записи с моделью нет — null (путь не проверяем).
+ */
+export async function ttsFirstProvider(model: string): Promise<string | null> {
+  if (getAiMode() === "mock") return "mock";
+  try {
+    const store = getAiStore();
+    for (const e of (await store.getRoute("tts")).providers) {
+      if (e.model !== realModel(model)) continue;
+      if (e.provider === "vertex" && !vertexProvider.isConfigured()) continue;
+      if (!(await store.getProviderSettings(e.provider)).enabled) continue;
+      return e.provider;
+    }
+  } catch {
+    // настройки не прочитались — не знаем
+  }
+  return null;
+}
+
 /** Отказ по лимиту провайдера (роутер ИИ: «rate_limited: 429…», «остывает после 429») — ждать, а не считать падением. */
 export const isRateLimited = (error: string | null | undefined) => /rate[_ ]limited|\b429\b|quota|RESOURCE_EXHAUSTED/i.test(error ?? "");
 /** Столько падений за пачку — провайдеру плохо (лимит в минуту): новые дубли в этой пачке не начинаем */
@@ -215,7 +236,7 @@ interface Snapshot {
 
 async function snapshot(store: VoiceStore, only?: readonly string[]): Promise<Snapshot> {
   resetVoiceCaches();
-  const view = await libraryView(store, { probes: false }); // пробные дубли (чат V) — не библиотека
+  const view = await libraryView(store);
   const spec = view.spec;
   const items = only ? view.items.filter((it) => only.includes(it.key)) : view.items;
   // дубли фраз, у которых строки библиотеки ещё нет (первый раунд), могли синтезироваться раньше — смотрим и их
