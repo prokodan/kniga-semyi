@@ -456,6 +456,65 @@ describe("runChapterUnit: обратный перевод главы целик�
     expect(t.calls.filter((c) => c.step === "back_translate" && !c.confirm)).toHaveLength(3);
   });
 
+  it("#633: первый раунд повтора не принят — второй идёт мимо кэша и без моделей прошлых раундов (доходит до третьей модели маршрута)", async () => {
+    // смысл 3 без флажков → замечание «вся глава»; первый раунд хуже (смысл 2) — лучшая попытка и замечание прежние,
+    // вход второго раунда тот же, что у первого. Роутер-заглушка — как настоящий: кэш по входу (моделей в ключе нет),
+    // маршрут translate из трёх моделей.
+    const t = setup({ langs: ["ru", "kk"], plain: true, back: [{ meaning: 3, flags: [] }, { meaning: 2, flags: [] }, { meaning: 5, flags: [] }] });
+    const route = ["tr-1", "tr-2", "tr-3"];
+    const cache = new Map<string, unknown>();
+    const made: { model: string; noCache: boolean; avoid: string[]; note: boolean }[] = [];
+    type Meta = (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[]; noCache?: boolean }) => Promise<{ output: unknown; provider: string; model: string; cached: boolean; attempts: never[] }>;
+    const inner = t.ai as unknown as { run: (...a: Parameters<Meta>) => Promise<unknown>; runWithMeta: Meta };
+    const runWithMeta: Meta = async (step, input, opts) => {
+      if (step !== "translate") return inner.runWithMeta(step, input, opts);
+      const k = JSON.stringify(input);
+      const seen = { noCache: Boolean(opts?.noCache), avoid: [...(opts?.avoidModels ?? [])], note: Boolean(input.retry_note) };
+      if (!opts?.noCache && cache.has(k)) {
+        made.push({ model: "cache", ...seen });
+        return { output: cache.get(k), provider: "cache", model: "cache", cached: true, attempts: [] };
+      }
+      const model = route.find((m) => !seen.avoid.includes(m));
+      if (!model) throw new AiUnavailableError("translate", route.map((m) => ({ provider: "mock", model: m, reason: "исключена вызовом" })));
+      const output = await inner.run(step, input, opts);
+      cache.set(k, output);
+      made.push({ model, ...seen });
+      return { output, provider: "mock", model, cached: false, attempts: [] };
+    };
+    const ai = { run: async (...a: Parameters<Meta>) => (await runWithMeta(...a)).output, runWithMeta } as unknown as typeof t.ai;
+    const units: string[] = [];
+    for (let i = 0; i < 16; i++) {
+      const res = await runChapterUnit(t.db, ai, t.key("roots"));
+      units.push(res.unit);
+      if (!res.more) break;
+    }
+    expect(units.slice(0, 8)).toEqual(["assemble", "judge", "translate:kk", "back:kk", "translate:kk", "back:kk", "translate:kk", "back:kk"]);
+    expect(made).toEqual([
+      { model: "tr-1", noCache: false, avoid: [], note: false },
+      { model: "tr-2", noCache: false, avoid: ["tr-1"], note: true },
+      // раньше здесь был ответ из кэша (model: "cache") — раунд вхолостую
+      { model: "tr-3", noCache: true, avoid: ["tr-1", "tr-2"], note: true },
+    ]);
+    const row = t.chapter("roots", "kk")!;
+    expect(row.status).toBe("ready");
+    expect(readBack(row.scores)).toMatchObject({ meaning: 5, review: false });
+    expect((row.scores as { models?: { translate?: string } }).models?.translate).toBe("tr-3");
+    expect(row.scores).not.toHaveProperty("backNoteUsed"); // служебное поле повтора в готовой строке не остаётся
+    expect(needsTranslationReview(row)).toBe(false);
+  });
+
+  it("#633: раунд принят (замечание другое) — следующий раунд обычный, кэш читается", async () => {
+    const major = (issue: string) => ({ meaning: 4, flags: [{ ko: "Солай", back_ru: "Так", ru: "Жили", issue, severity: "major" as const }] });
+    // второй перевод не хуже первого (тот же вес) — он становится лучшей попыткой, замечание меняется: вход третьего другой
+    const t = setup({ langs: ["ru", "kk"], plain: true, back: [major("одно"), major("другое"), { meaning: 5, flags: [] }] });
+    await t.drive("roots");
+    const translates = t.calls.filter((c) => c.step === "translate");
+    expect(translates).toHaveLength(3);
+    expect(translates.map((c) => Boolean(c.noCache))).toEqual([false, false, false]);
+    expect(translates[1]!.note).toContain("одно");
+    expect(translates[2]!.note).toContain("другое");
+  });
+
   it("смысл ≤ 3 без флажков — тоже «проверить перевод»", async () => {
     // у казахской проверки смысл ≤ 3 — сам по себе major: один повтор; не помог — пометка
     const t = setup({ langs: ["ru", "kk"], plain: true, back: [{ meaning: 3, flags: [] }, { meaning: 3, flags: [] }, { meaning: 3, flags: [] }] });

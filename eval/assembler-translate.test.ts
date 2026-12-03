@@ -122,6 +122,57 @@ describe("eval: перевод главы и обратный перевод", (
     expect(r.chapters[0]!.retryError).toBeUndefined();
   });
 
+  it("#633: первый раунд не принят — второй раунд мимо кэша и без двух первых моделей маршрута (как в продукте)", async () => {
+    const tr = router(() => ({ text_ko: KO, title_ko: "", quote_ko: "", names: [] }));
+    const seen: { avoid: readonly string[] | undefined; noCache: boolean; hint: string }[] = [];
+    const rt = {
+      run: async (_step: string, input: Record<string, unknown>, opts?: { avoidModels?: readonly string[]; noCache?: boolean }) => {
+        seen.push({ avoid: opts?.avoidModels, noCache: Boolean(opts?.noCache), hint: String(input.retry_note) });
+        return { text_ko: KO.replace("늘 아팠고", seen.length === 1 ? "자주 아팠고" : "언제나 아팠고"), title_ko: "", quote_ko: "", names: [] };
+      },
+    } as never;
+    // первая проверка — смысл 3, первый раунд хуже (2): лучшая попытка и замечание прежние; второй раунд — 5
+    const marks = [3, 2, 5];
+    let n = 0;
+    const bk = router((c) => back(marks[n++] ?? 5)(c));
+    const r = await translateAssembled({ chapters: [{ block: "roots", composed: composed(ROOTS) }], langs: ["ko"], dictionary: [], behest: [], translateAi: tr.ai, backAi: bk.ai, retryAi: rt, ladder: ["lite", "flash", "mini"], calls: () => 0 });
+    expect(seen.map((x) => ({ avoid: x.avoid, noCache: x.noCache }))).toEqual([
+      { avoid: ["lite"], noCache: false },
+      { avoid: ["lite", "flash"], noCache: true },
+    ]);
+    expect(seen[1]!.hint).toBe(seen[0]!.hint); // вход тот же — без noCache ответил бы кэш первого раунда
+    expect(r.chapters[0]).toMatchObject({ held: false, meaning: 5, rounds: 2, retried: { firstMeaning: 3, kept: "second" } });
+  });
+
+  it("#633: раунд принят (замечание стало другим) — следующий раунд обычный; повтор не прошёл правила — дальше не повторяем", async () => {
+    const flag = (issue: string) => ({ input }: Call) => ({ chapters: (input.chapters as { id: string; text_ru: string }[]).map((c) => ({ id: c.id, back_ru: c.text_ru, meaning: 4, flags: [{ ko: "", back_ru: "", ru: "", issue, severity: "major" }] })) });
+    const tr = router(() => ({ text_ko: KO, title_ko: "", quote_ko: "", names: [] }));
+    const seen: boolean[] = [];
+    const rt = {
+      run: async (_step: string, _input: Record<string, unknown>, opts?: { noCache?: boolean }) => {
+        seen.push(Boolean(opts?.noCache));
+        return { text_ko: KO.replace("늘 아팠고", `자주 아팠고 ${seen.length}`), title_ko: "", quote_ko: "", names: [] };
+      },
+    } as never;
+    const issues = ["одно", "другое", "третье"];
+    let n = 0;
+    const bk = router((c) => (c.input.confirm ? flag("согласна")(c) : flag(issues[n++] ?? "ещё")(c)));
+    await translateAssembled({ chapters: [{ block: "roots", composed: composed(ROOTS) }], langs: ["ko"], dictionary: [], behest: [], translateAi: tr.ai, backAi: bk.ai, retryAi: rt, ladder: ["lite", "flash", "mini"], calls: () => 0 });
+    expect(seen).toEqual([false, false]);
+
+    // повтор вернул один абзац вместо двух — правила не пройдены: как в продукте, второго раунда нет
+    const broken: boolean[] = [];
+    const rt2 = {
+      run: async (_step: string, _input: Record<string, unknown>, opts?: { noCache?: boolean }) => {
+        broken.push(Boolean(opts?.noCache));
+        return { text_ko: "어머니는 우리를 혼자 키우셨다.", title_ko: "", quote_ko: "", names: [] };
+      },
+    } as never;
+    const r2 = await translateAssembled({ chapters: [{ block: "roots", composed: composed(ROOTS) }], langs: ["ko"], dictionary: [], behest: [], translateAi: router(() => ({ text_ko: KO, title_ko: "", quote_ko: "", names: [] })).ai, backAi: router(back(3)).ai, retryAi: rt2, ladder: ["lite", "flash", "mini"], calls: () => 0 });
+    expect(broken.every((x) => !x)).toBe(true);
+    expect(r2.chapters[0]).toMatchObject({ held: true, rounds: 1, retried: { kept: "first" } });
+  });
+
   it("#600: повтор не состоялся (ИИ недоступен) — причина в результате главы, глава остаётся рассказами; не молча", async () => {
     const tr = router(() => ({ text_ko: KO, title_ko: "", quote_ko: "", names: [] }));
     const rt = {
