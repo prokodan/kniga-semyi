@@ -15,8 +15,9 @@ import { parseArgs } from "node:util";
 import { instrument } from "@/eval/quality";
 import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { REPORTS_DIR } from "@/eval/sim/report";
-import { EvalStore, evalFlash, evalFlashLite } from "@/eval/store";
+import { EvalStore, evalFlash, evalFlashLite, evalOpenai } from "@/eval/store";
 import { renderTaleReport, runTale2Volumes, runTaleVolumes, tale2Gates, TALE2_SECTION_VOLUMES, TALE_VOLUMES, taleCost, type TaleEvalSummary } from "@/eval/tales";
+import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
 import { estimateCostUsd } from "@/lib/ai/util";
 import { createRouter, type AiRouter } from "@/lib/ai/router";
 import { getAiMode } from "@/lib/env";
@@ -73,6 +74,20 @@ async function main() {
     return res;
   }) as AiRouter["runWithMeta"];
   const inst = instrument({ runWithMeta: tap }, pace);
+  // #675: «следующая модель» оценщика сюжета. Основной роутер — только Gemini (AI_MODE=gemini), а Flash — автор сказки:
+  // после «не JSON» у Flash-Lite спросить было некого. Свой роутер в режиме auto с маршрутом Flash-Lite → Flash → модель
+  // OpenAI прода (как оценщик сборщика в scripts/eval-assembler.ts); свой файл кэша и свой потолок расходов.
+  // Нет OPENAI_API_KEY — роутера нет, повторы идут как раньше.
+  const judgeOpenai = real && process.env.OPENAI_API_KEY?.trim() ? evalOpenai(prod) : undefined;
+  let judgeNext: ReturnType<typeof instrument> | null = null;
+  if (judgeOpenai && judges.length === 2) {
+    const cacheFile = storeOpts.cacheFile ? path.join(path.dirname(storeOpts.cacheFile), "tales-judge-next.json") : undefined;
+    const nextStore = new EvalStore({ routesFile: storeOpts.routesFile, cacheFile, routes: { judge: [...judges, judgeOpenai] } });
+    // оценка сюжета ≈ $0,01; следующая модель нужна считаным сказкам — потолок $2 на прогон
+    nextStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 2, monthly_budget_usd: 2, cooldown_minutes: 0 };
+    judgeNext = instrument(createRouter({ store: nextStore, mode: () => "auto" }), pace);
+  }
+  console.log(`Оценщик сюжета, следующая модель после «не JSON»: ${judgeNext ? judgeOpenai!.model : "нет (нет OPENAI_API_KEY) — повторы той же моделью"}`);
   console.log(`Режим ИИ: ${mode}; личности: ${personas.join(", ")}; объёмы: ${volumes.join(" / ")}`);
 
   const summary: TaleEvalSummary = { startedAt: new Date().toISOString(), mode, label: values.label!, commit: process.env.GITHUB_SHA, models: [], personas: [] };
@@ -80,7 +95,7 @@ async function main() {
     const persona = loadPersona(key);
     const r = values["skip-little"] ? { runs: [], available: 0, errors: [] } : await runTaleVolumes({ persona, ai: inst.ai, volumes });
     // «Сказка 2.0» (prompts/tale_v2.md): порог в разделах и историях — те же истории (кэш edit общий)
-    const r2 = values["skip-v2"] ? null : await runTale2Volumes({ persona, ai: inst.ai, volumes: sections, judge: !values["no-judge"], judgeFresh, writer: () => tale2Writer });
+    const r2 = values["skip-v2"] ? null : await runTale2Volumes({ persona, ai: inst.ai, volumes: sections, judge: !values["no-judge"], judgeFresh, writer: () => tale2Writer, ...(judgeNext ? { judgeNextAi: judgeNext.ai } : {}) });
     summary.personas.push({ key, ...r, errors: [...r.errors, ...(r2?.errors ?? [])], ...(r2 ? { runs2: r2.runs, sections: r2.sections } : {}) });
     for (const run of r2?.runs ?? []) {
       console.log(`${key} × ${run.sections} разделов (${run.stories} историй), «Сказка 2.0»: ${run.error ? `⚠️ ${run.error}` : `план ${run.plan ? (run.plan.passed ? (run.plan.retried ? "прошёл после повтора" : "прошёл") : "не прошёл") : "—"}, ${run.pages.length} стр., без опоры ${run.unanchored}, флажков ${run.issues.length}, повторы ${run.repeats}, сюжет ${run.judge ? `${run.judge.plot} из 5` : "не оценён"}`}`);
@@ -93,7 +108,7 @@ async function main() {
   summary.models = inst.models("tale");
   summary.models2 = inst.models("tale_v2");
   summary.modelsPlan = inst.models("tale_plan");
-  summary.judgeModels = inst.models("judge");
+  summary.judgeModels = [...new Set([...inst.models("judge"), ...(judgeNext?.models("judge") ?? [])])];
   // себестоимость текста: настоящие токены ответов этого прогона × платный прайс модели (в eval ключ может быть бесплатным)
   summary.cost = taleCost(store.usage, (model, usage) => estimateCostUsd(model, true, usage));
   mkdirSync(REPORTS_DIR, { recursive: true });
