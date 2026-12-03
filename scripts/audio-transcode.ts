@@ -17,10 +17,13 @@ import {
   DECISION_RU,
   ffmpegArgs,
   playsOnOldIphone,
+  runLimit,
+  storyRows,
   uniqueRows,
   type AudioRow,
   type Probe,
   type StoredObject,
+  type StoryAudio,
 } from "./audio-plan";
 
 const run = promisify(execFile);
@@ -40,28 +43,33 @@ if (STORY && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.
 
 const db = createClient(SB || "http://localhost", KEY || "none", { auth: { persistSession: false } });
 const short = (id: string) => id.slice(0, 8);
-const strip = (p: string) => p.replace(/^\/+/, "").replace(/^audio\//, "");
 
 async function rows(): Promise<AudioRow[]> {
   const fams = await db.from("families").select("id, is_demo").limit(5000);
   if (fams.error) throw new Error(`families: ${fams.error.message}`);
   const demo = new Set((fams.data ?? []).filter((f) => f.is_demo).map((f) => f.id as string));
   const out: AudioRow[] = [];
+  // #722: части длинной записи (stories.audio_parts) — каждой свою копию; колонки нет (база до миграции #677) — как раньше
+  let withParts = true;
   for (let from = 0; ; from += 1000) {
-    let q = db.from("stories").select("id, family_id, audio_url, duration_sec, status");
-    if (STORY) q = q.eq("id", STORY);
-    const r = await q
-      .not("audio_url", "is", null)
-      .neq("status", "skipped") // «не буду» в плеер не попадает
-      .order("created_at", { ascending: true })
-      .range(from, from + 999);
-    if (r.error) throw new Error(`stories: ${r.error.message}`);
-    for (const s of r.data ?? []) {
-      const url = String(s.audio_url);
-      if (/^https?:\/\//i.test(url)) continue;
-      out.push({ storyId: s.id, familyId: s.family_id, demo: demo.has(s.family_id), path: strip(url), durationSec: s.duration_sec != null ? Number(s.duration_sec) : null });
+    const page = (columns: string) => {
+      let q = db.from("stories").select(columns);
+      if (STORY) q = q.eq("id", STORY);
+      return q
+        .not("audio_url", "is", null)
+        .neq("status", "skipped") // «не буду» в плеер не попадает
+        .order("created_at", { ascending: true })
+        .range(from, from + 999);
+    };
+    let r = await page(`id, family_id, audio_url, duration_sec, status${withParts ? ", audio_parts" : ""}`);
+    if (r.error && withParts) {
+      withParts = false;
+      r = await page("id, family_id, audio_url, duration_sec, status");
     }
-    if ((r.data ?? []).length < 1000) break;
+    if (r.error) throw new Error(`stories: ${r.error.message}`);
+    const data = (r.data ?? []) as unknown as StoryAudio[];
+    for (const s of data) out.push(...storyRows(s, demo.has(s.family_id)).filter((x) => !/^https?:\/\//i.test(x.path)));
+    if (data.length < 1000) break;
   }
   return uniqueRows(out);
 }
@@ -143,7 +151,8 @@ async function main() {
     }
   }
   const todo = items.filter((i) => i.decision === "convert" || i.decision === "stale");
-  const lim = applyLimit({ apply: APPLY, scheduled: SCHEDULED, todo: todo.length, max: MAX });
+  const LIMIT = runLimit(MAX, STORY, todo.length);
+  const lim = applyLimit({ apply: APPLY, scheduled: SCHEDULED, todo: todo.length, max: LIMIT });
 
   log(`# audio-transcode · ${TARGET} · ${new Date().toISOString()} · ${lim.apply ? "ЗАПИСЬ" : "dry run"}${SCHEDULED ? " · по расписанию" : ""}${STORY ? ` · история ${short(STORY)}` : ""}`);
   log("");
@@ -153,7 +162,7 @@ async function main() {
 
   // 2. Перекодировка (apply): скачать → ffmpeg → проверить ffprobe → загрузить рядом (upsert только копии).
   if (lim.apply) {
-    for (const it of todo.slice(0, MAX)) {
+    for (const it of todo.slice(0, LIMIT)) {
       const dir = mkdtempSync(join(tmp, "c"));
       try {
         const input = await download(it.path, dir);
@@ -199,7 +208,7 @@ async function main() {
   if (failed.length) {
     log("");
     log("Ошибки:");
-    for (const it of failed) log(`- история ${short(it.storyId)} (.${it.path.split(".").pop()}): ${it.why}`);
+    for (const it of failed) log(`- история ${short(it.storyId)}${it.part != null ? ` · часть ${it.part + 1}` : ""} (.${it.path.split(".").pop()}): ${it.why}`);
   }
   log("");
   log(lim.apply ? "Оригиналы и stories.audio_url не менялись." : "Это план: ничего не записано. Запись — тот же workflow с apply.");

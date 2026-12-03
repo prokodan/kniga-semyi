@@ -2,6 +2,7 @@
 // Исполняет scripts/audio-transcode.ts (workflow audio-transcode). Копия — `*.aac.m4a` рядом с оригиналом
 // (lib/book/playable.ts); оригинал и stories.audio_url не трогаем никогда.
 import { isPlayableCopy, playablePath } from "@/lib/book/playable";
+import { audioPartsOf } from "@/lib/pipeline/parts";
 
 /** Голос истории, который может играть плеер (основной ответ или уточнение). */
 export interface AudioRow {
@@ -11,6 +12,40 @@ export interface AudioRow {
   /** Путь в бакете audio (без префикса `audio/`) */
   path: string;
   durationSec: number | null;
+  /** #722 (флаг long_record): номер части записи с нуля, если запись лежит несколькими файлами; иначе поля нет */
+  part?: number;
+}
+
+/** Строка stories, как её читает workflow: audio_parts — части записи длиннее 5:00 (#677 D), у обычной записи null. */
+export interface StoryAudio {
+  id: string;
+  family_id: string;
+  audio_url: string | null;
+  duration_sec: number | string | null;
+  audio_parts?: unknown;
+}
+
+const stripPath = (p: string) => p.replace(/^\/+/, "").replace(/^audio\//, "");
+const num = (x: number | string | null | undefined) => (x != null ? Number(x) : null);
+
+/**
+ * Файлы одной истории, которым может понадобиться копия. Обычная запись — один файл audio_url с длительностью истории.
+ * #722: запись частями — КАЖДАЯ часть со своей длительностью (у истории duration_sec — сумма частей: с ней проверка
+ * копии «длительность не та» отбраковала бы и первую часть). Кривое значение audio_parts — как обычная запись.
+ */
+export function storyRows(s: StoryAudio, demo: boolean): AudioRow[] {
+  if (!s.audio_url) return [];
+  const parts = audioPartsOf({ audio_parts: s.audio_parts as never });
+  if (!parts) return [{ storyId: s.id, familyId: s.family_id, demo, path: stripPath(String(s.audio_url)), durationSec: num(s.duration_sec) }];
+  return parts.map((p) => ({ storyId: s.id, familyId: s.family_id, demo, path: stripPath(p.audio_url), durationSec: num(p.duration_sec), part: p.index }));
+}
+
+/**
+ * Сколько записей перекодировать за запуск. Запуск по одной истории (сайт после загрузки, вход max = 1) — все её
+ * файлы: у записи частями их несколько, и плеер играет их подряд (#722). Общий запуск — как задан max.
+ */
+export function runLimit(max: number, story: string, todo: number): number {
+  return story ? Math.max(max, todo) : max;
 }
 
 /** Объект в бакете: когда записан и сколько весит. */
