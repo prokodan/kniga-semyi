@@ -3,6 +3,7 @@
 // решения Данила (экскурсия — только в другую главу; отказ рядом с куском = пропуск темы).
 // «Модели» — подмена шагов заглушки: completeness — слабая (как Flash-Lite в прогоне #711: часть пунктов, всё partial),
 // touch — золото монолога (lib/interview/multi-topic.fixture.ts). Ключи, база и сеть не нужны.
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { spineFor } from "@/content/questions/spine";
 import { DEFAULT_ROUTES } from "@/lib/ai/config";
@@ -10,9 +11,9 @@ import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiO
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { TOUCH_GRACE_LONG_MS, TOUCH_GRACE_MS, TOUCH_LONG_WORDS, TOUCH_WAIT_TURNS, touchGrace } from "./engine";
-import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, lastOfBlock, nameTokens, needKinds, normalizeTouch, pickExcursion, refusalZones, refusedTouch, saysYear, touchItems, touchWorthy, type TouchMark } from "./multi";
+import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, lastOfBlock, nameTokens, needKinds, noDeepen, normalizeTouch, pickExcursion, refusalZones, refusedTouch, saysYear, touchItems, touchWorthy, type TouchMark } from "./multi";
 import { KIM_EXCURSION_ANSWER, KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
-import { isClosed, wordCount, type SessionState } from "./policy";
+import { griefPause, isClosed, saysDeath, wordCount, type SessionState } from "./policy";
 import { askable, deepenTail, isDeepening, missingQuestion, questionText, recallText, type SpineCtx } from "./spine";
 
 const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
@@ -864,5 +865,143 @@ describe("решения Данила 04.12 (по прогону 47173527943)", 
       for (const x of own) expect(x.text, x.questionId).toMatch(/Вы рассказывали: «[^«»]+»\. А что вам особенно запомнилось из этого\?$/);
       expect(deep.find((x) => x.questionId === "hardship-02")?.text).toMatch(/^Вы рассказывали: «После войны голодно[^»]*»\. Расскажите об этом подробнее — каким было ваше детство в те годы\?/);
     });
+  });
+});
+
+describe("блокер ночного замера 04.12 (talkers 47196862644): горе и пауза — отказ темы; по утрате углублений нет", () => {
+  // ответ персонажа на «Что давало силы», вопрос 14 прогона: углубление H6 прозвучало с цитатой горя
+  const GRIEF_CUE = "в пятнадцатом году Галя моя умерла… прервусь я на минутку, извините… тяжело это вспом…";
+  const answer = `Силы давала земля, наш огород, да семья. Галя моя огород вела и пигоди пекла с утра до ночи, на ней всё держалось, так и выжили. А ${GRIEF_CUE}`;
+  const h6 = qid("H6");
+  const h6mark = { item: "H6", cue: GRIEF_CUE, quote: { start: "А в пятнадцатом году Галя моя умерла", end: "тяжело это вспом…" }, found: [{ need: "кто этот человек", words: "Галя моя" }] };
+
+  it("слова горя и паузы распознаны; память и вежливость — нет", () => {
+    for (const yes of [GRIEF_CUE, "Тяжело вспоминать.", "тяжело это вспом…", "Прервусь я на минутку.", "Извините… не могу.", "Простите, я сейчас.", "Не могу об этом говорить.", "Не могу…", "Слёзы сами текут.", "(плачет)", "Больно об этом рассказывать.", "Давайте прервёмся."]) {
+      expect(griefPause(yes), yes).toBe(true);
+    }
+    for (const no of ["Не могу вспомнить, как его звали.", "Извините, забыл, в каком году.", "Простите, а можно повторить вопрос?", "Тяжело было, но жили дружно.", "Мама шила на всю улицу.", "Не могу сказать точно, в сорок седьмом или восьмом."]) {
+      expect(griefPause(no), no).toBe(false);
+    }
+    expect(saysDeath("Галя моя умерла")).toBe(true);
+    expect(saysDeath("мужа не стало в девяносто втором")).toBe(true);
+    expect(saysDeath("После войны голодно было, весной лебеду ели")).toBe(false);
+  });
+
+  it("зона отказа — всё предложение с горем: «Галя моя умерла… прервусь… извините… тяжело это вспом…»", () => {
+    const zones = refusalZones(answer);
+    expect(zones).toHaveLength(1);
+    expect(zones[0]).toContain("галя моя умерла");
+    expect(refusedTouch({ cue: GRIEF_CUE, quote: h6mark.quote }, answer)).toBe(true);
+    // цитата без слов горя, но из того же предложения — тоже отказ
+    expect(refusedTouch({ cue: "в пятнадцатом году Галя моя умерла", quote: h6mark.quote }, answer)).toBe(true);
+    // рассказ из другого предложения того же ответа отказом не считается
+    expect(refusedTouch({ cue: "Галя моя огород вела и пигоди пекла с утра до ночи", quote: { start: "Галя моя огород вела", end: "так и выжили" } }, answer)).toBe(false);
+    // пауза отдельной короткой фразой относится к сказанному перед ней
+    expect(refusalZones("В пятнадцатом году Гали не стало. Тяжело вспоминать.")).toEqual(["тяжело вспоминать", "в пятнадцатом году гали не стало"]);
+  });
+
+  it("этот текст в интервью: H6 не углубляется, не возвращается, цитата горя не звучит ни в одном вопросе", async () => {
+    const t = setupKim({ multi: true, override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "H6") ? [h6mark] : [] }) } });
+    const s = await t.start();
+    const seen: { id: string; text: string }[] = [];
+    let r = await t.answer(s.sessionId, answer);
+    const st0 = await t.state(s.sessionId);
+    // тема отклонена сразу: вопрос пропущен, углубления нет, «позже» нет, вопрос по пробелу о ней не зададим
+    expect(st0.skipped_question_ids).toContain(h6);
+    expect(st0.spine?.deepen?.[h6]).toBeUndefined();
+    expect(st0.later_question_ids ?? []).not.toContain(h6);
+    expect(st0.spine?.asked).toContain("H6:told");
+    for (let i = 0; i < 120 && r.type !== "finished"; i++) {
+      if (r.type === "followup") seen.push({ id: r.questionId, text: r.text });
+      else if (r.type === "nextQuestion") seen.push({ id: r.question.id, text: r.question.ru });
+      else if (r.type === "blockDone" && r.nextQuestion) seen.push({ id: r.nextQuestion.id, text: r.nextQuestion.ru });
+      else break;
+      r = await t.answer(s.sessionId, KIM_PLAIN);
+    }
+    expect(seen.length).toBeGreaterThan(20);
+    expect(seen.some((x) => x.id === h6)).toBe(false);
+    expect(seen.some((x) => /умерла|прервусь|тяжело это вспом|извините/.test(x.text))).toBe(false);
+    const st = await t.state(s.sessionId);
+    expect(st.spine?.deepen?.[h6]).toBeUndefined();
+    expect(st.answered_question_ids ?? []).not.toContain(h6);
+  });
+
+  it("по утрате углублений нет вообще: H5 и H6 — и без слов горя; вопрос остаётся и звучит как есть", () => {
+    expect(noDeepen("H6", { cue: "Скучаю по сестре Вале, она в Караганде живёт", quote: { start: "Скучаю по сестре", end: "в Караганде живёт" } }, "Скучаю по сестре Вале, она в Караганде живёт.")).toBe(true);
+    expect(noDeepen("H5", { cue: "әже рассказывала про голод", quote: { start: "әже", end: "голод" } }, "")).toBe(true);
+    const state: SessionState = {};
+    const sp = ctxOf();
+    const mark: TouchMark = { item: "H6", level: "partial", missing: ["одно светлое воспоминание"], cue: "Скучаю по сестре Вале, она в Караганде живёт", quote: { start: "Скучаю по сестре", end: "в Караганде живёт" } };
+    const r = applyTouched(state, sp, [mark], { find, question: q("roots-01"), answer: "Скучаю по сестре Вале, она в Караганде живёт.", storyId: "s" });
+    expect(r.deepened).toEqual([]);
+    expect(sp.spine.deepen?.[h6]).toBeUndefined();
+    expect(isClosed(state, h6)).toBe(false);
+    expect(pickExcursion(state, sp, q("roots-01"), [mark], find)).toBeNull();
+    const ask = askable(q(h6), sp)!;
+    expect(ask.recall).toBeUndefined();
+    expect(questionText(ask, null)).not.toMatch(/Вы рассказывали/);
+  });
+
+  it("смерть супруга: цитата из фразы о смерти углублением не становится; вопрос о муже или жене остаётся обычным", () => {
+    const told = "С Галей мы в клубе познакомились, на танцах, а в пятнадцатом её не стало. Дети уже взрослые были.";
+    const mark: TouchMark = { item: "L1", level: "partial", missing: ["когда познакомились"], cue: "С Галей мы в клубе познакомились, на танцах", quote: { start: "С Галей мы в клубе", end: "её не стало" } };
+    expect(noDeepen("L1", mark, told)).toBe(true);
+    const state: SessionState = {};
+    const sp = ctxOf({ deepen: { "love-01": { cue: "старое", missing: [], storyId: "s0" } } });
+    applyTouched(state, sp, [mark], { find, question: q("roots-01"), answer: told, storyId: "s" });
+    expect(sp.spine.deepen?.["love-01"]).toBeUndefined();
+    expect(isClosed(state, "love-01")).toBe(false);
+    // та же история без слов о смерти — углубление, как раньше
+    const alive = "С Галей мы в клубе познакомились, на танцах. Дети уже взрослые.";
+    expect(noDeepen("L1", { cue: mark.cue, quote: { start: "С Галей мы в клубе", end: "на танцах" } }, alive)).toBe(false);
+    // голод и война — не смерть близкого: углубление остаётся (H3 «После войны голодно было»)
+    expect(noDeepen("H3", { cue: "После войны голодно было, весной лебеду ели", quote: { start: "После войны", end: "лебеду ели" } }, "После войны голодно было, весной лебеду ели.")).toBe(false);
+  });
+
+  it("последний рубеж: углубление с цитатой горя, смерти или отказа в состоянии сессии (старая запись) вопросом не становится", () => {
+    for (const cue of [GRIEF_CUE, "Галя моя умерла в пятнадцатом", "про войну не хочу говорить"]) {
+      const sp = ctxOf({ deepen: { [qid("T1")]: { cue, missing: ["кто готовил"], storyId: "s" } } });
+      const ask = askable(q(qid("T1")), sp)!;
+      expect(ask.recall, cue).toBeUndefined();
+      expect(isDeepening(ask), cue).toBe(false);
+    }
+    // и модель сама процитировать горе не может: её формулировка со словами горя или смерти заменяется вопросом банка
+    const plain = askable(q(qid("T1")), ctxOf())!;
+    for (const own of [`Вы рассказывали: «${GRIEF_CUE}». А кто готовил?`, "Вы говорили, что Галя умерла в пятнадцатом. А кто у вас дома готовил?", "Понимаю, вам тяжело вспоминать. А какие блюда готовили дома?"]) {
+      expect(questionText(plain, own), own).toBe(questionText(plain, null));
+    }
+    expect(questionText(plain, "А какие блюда готовили у вас дома?")).toBe("А какие блюда готовили у вас дома?");
+  });
+});
+
+describe("R8 «истории старших» и H4 «переезд 1937» — из одного отрывка монолога roots-01 (ночной замер 04.12)", () => {
+  // «Родители из-под Посьета, в тридцать седьмом нас… их привезли в товарняке — хальмони рассказывала, месяц ехали, на
+  // стоянках рис варили.» — в прогонах 47196862644 и 47197497149 размечен только как H4
+  const both = [
+    { item: "H4", cue: "Родители из-под Посьета, в тридцать седьмом нас… их привезли в товарняке", quote: { start: "Родители из-под Посьета", end: "на стоянках рис варили" }, found: [{ need: "кто переезжал", words: "Родители" }, { need: "откуда и куда", words: "из-под Посьета" }, { need: "что помнит или что рассказывали", words: "месяц ехали, на стоянках рис варили" }] },
+    { item: "R8", cue: "хальмони рассказывала, месяц ехали, на стоянках рис варили", quote: { start: "Родители из-под Посьета", end: "на стоянках рис варили" }, found: [{ need: "кто рассказывал", words: "хальмони рассказывала" }, { need: "одна история целиком", words: "месяц ехали, на стоянках рис варили" }] },
+  ];
+
+  it("один отрывок закрывает оба пункта: слова доказательств у разных пунктов могут совпадать", () => {
+    const items = touchItems(find, {}, ctxOf(), q("roots-01")).filter((i) => ["H4", "R8"].includes(i.id));
+    expect(items.map((i) => i.id).sort()).toEqual(["H4", "R8"]);
+    const marks = normalizeTouch(both, items, ROOTS.text, needKinds(find, KIM_PACKS));
+    expect(marks.map((m) => `${m.item}:${m.level}`).sort()).toEqual(["H4:full", "R8:full"]);
+  });
+
+  it("в интервью: после монолога roots-01 вопрос «Какие истории рассказывали старшие» (R8) заново не звучит, кусок размечен обоим пунктам", async () => {
+    const t = setupKim({ multi: true, override: { touch: async (input) => ({ touched: input.answer === ROOTS.text ? both.filter((b) => input.spineAll.some((i) => i.id === b.item)) : [] }) } });
+    const { turns } = await walkKim(t);
+    const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01" && !x.parent_story_id)!;
+    expect(story.touched?.filter((x) => ["H4", "R8"].includes(x.item)).map((x) => `${x.item}:${x.level}`).sort()).toEqual(["H4:full", "R8:full"]);
+    expect(turns.map((x) => x.questionId)).not.toContain(qid("R8"));
+  });
+
+  it("промпт шага touch: правило «один отрывок — два пункта» и пример пересказа чужого рассказа на месте", () => {
+    const prompt = readFileSync("prompts/touch.md", "utf8");
+    expect(prompt).toContain("Один и тот же отрывок может закрывать ДВА пункта");
+    expect(prompt).toContain("Семейная легенда, история старших");
+    // пример — не из золота персонажа: монолог Кима в промпт не подставляем
+    expect(prompt).not.toContain("Посьет");
   });
 });

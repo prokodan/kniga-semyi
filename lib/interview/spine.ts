@@ -23,7 +23,7 @@ import {
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
 import { CONFIRM_TAIL } from "./names";
-import { BLOCK_ORDER, isClosed, type SessionState } from "./policy";
+import { BLOCK_ORDER, detectSignal, griefPause, isClosed, saysDeath, type SessionState } from "./policy";
 
 // ---------------- Состояние ----------------
 
@@ -175,6 +175,8 @@ export interface Ask {
    * — только у исторической темы.
    */
   recall?: { topic: HeardTopic; cue: string | null; missing?: string | null } | { topic?: undefined; cue: string; missing: string | null };
+  /** Флаг multi_topic включён (решение Данила 04.12): формулировку модели со словами горя, паузы или смерти близкого не берём. */
+  multi?: true;
 }
 
 function windowsFor(questionId: string, packs: readonly string[]) {
@@ -242,7 +244,10 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
 
   // #677 B1 (флаг multi_topic): пункт уже задет частично в другом ответе — углубление вместо вопроса заново. Окна по году
   // рождения (выше) и бережность (ниже) остаются; у исторической темы цитата из разметки точнее цитаты словаря.
-  const deep = spine.multi_on ? spine.deepen?.[base] : undefined;
+  // Решение Данила 04.12: цитата с горем, паузой или отказом в «Вы рассказывали: «…»» не звучит никогда — последний
+  // рубеж (такую запись не пропускает и разметка, lib/interview/multi.ts)
+  const kept = spine.multi_on ? spine.deepen?.[base] : undefined;
+  const deep = kept && !(griefPause(kept.cue) || detectSignal(kept.cue) === "refuses" || saysDeath(kept.cue)) ? kept : undefined;
   if (deep) {
     const missing = deepMissing(item, deep.missing);
     notes.push(
@@ -263,6 +268,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     ...(reword ? { reword } : {}),
     ...(window ? { window } : {}),
     ...(recall ? { recall } : {}),
+    ...(spine.multi_on ? { multi: true as const } : {}),
   };
 }
 
@@ -876,6 +882,9 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
   const t = (modelText ?? "").replace(/\s+/g, " ").trim();
   const bad = t.length < 12 || t.length > 260 || !t.includes("?") || (t.match(/\?/g) ?? []).length > 2 || /[{}[\]]|questionId|bridge/.test(t);
   if (bad) return ask.reword ? null : bankText(ask);
+  // Решение Данила 04.12 (флаг multi_topic): модель сама сослалась на горе рассказчика («Вы говорили, что Галя умерла…»,
+  // «…вам тяжело вспоминать») — такие слова в вопросе не звучат: берём вопрос банка
+  if (ask.multi && !ask.reword && (griefPause(t) || saysDeath(t))) return bankText(ask);
   // #486: тема уже прозвучала, а модель спросила о ней заново, без отсылки к сказанному — уточнение без ИИ
   if (ask.recall && !RECALLS.test(t)) return bankText(ask);
   return ask.gentle && !HAS_PERMISSION.test(t) ? `${t} ${ask.gentle}` : t;
