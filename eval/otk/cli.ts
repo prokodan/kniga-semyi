@@ -23,6 +23,7 @@ import { judgeLines, judgeStats, measureJudge, parseJudges, renderJudges, type J
 import { buildQualityReport } from "./report";
 import { runOtkPersona, type MultiTopicPieces } from "./run";
 import { memberOf, resolvePersonas } from "./sets";
+import { onlyEvalPersonas, renderDiagLog, renderDiagMarkdown, type DiagBlock } from "./diag";
 
 export const OTK_MODES = ["quick", "full", "rescore", "ab", "calibrate"] as const;
 export type OtkMode = (typeof OTK_MODES)[number];
@@ -106,6 +107,39 @@ export function readResults(from: string): unknown[] {
   if (Array.isArray(o.results)) return o.results;
   return o.version !== undefined ? [raw] : [];
 }
+
+/**
+ * «Разбор красного» личности — файлом `<личность>.diag` рядом с её результатом: задача матрицы кладёт его в parts/, общий
+ * отчёт (mergeOtkParts) собирает блоки всех личностей. Расширение не .json — readResults его не читает.
+ */
+const DIAG_EXT = ".diag";
+
+function writeDiag(dirs: readonly string[], persona: string, blocks: readonly DiagBlock[]) {
+  for (const dir of new Set(dirs)) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `${persona}${DIAG_EXT}`), JSON.stringify(blocks, null, 1), "utf8");
+  }
+}
+
+/** Блоки разбора из папки частей; кривой файл — пропускаем (разбор — подсказка, отчёт от него не зависит). */
+export function readDiag(dir: string): DiagBlock[] {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return [];
+  const out: DiagBlock[] = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(DIAG_EXT)).sort()) {
+    try {
+      const raw = JSON.parse(readFileSync(path.join(dir, f), "utf8")) as unknown;
+      if (Array.isArray(raw)) out.push(...(raw as DiagBlock[]).filter((b) => b && typeof b.persona === "string" && typeof b.head === "string" && Array.isArray(b.lines)));
+    } catch {
+      console.warn(`разбор красного: файл ${f} не читается — пропущен`);
+    }
+  }
+  return onlyEvalPersonas(out, listPersonas());
+}
+
+const withDiag = (md: string, blocks: readonly DiagBlock[]) => {
+  const section = renderDiagMarkdown(blocks);
+  return section ? `${md}\n\n${section}` : md;
+};
 
 function writeReport(args: OtkCliArgs, md: string, html: string | null, artifact: unknown) {
   const out = args.out ?? path.join("eval-out", "otk", `${args.mode}.md`);
@@ -215,6 +249,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
   mkdirSync(dir, { recursive: true });
   console.log(`ОТК --mode ${args.mode}: ${personas.join(", ")} · режим ИИ ${r.mode}${r.real ? ` · сборка ${r.assembleModel} · попарный судья ${r.pairwiseModel ?? r.judgeModel} · рубрика и книга ${r.judgeModel}` : " (бесплатно, оценка не показательна)"}`);
   const results: OtkPersonaResult[] = [];
+  const diags: DiagBlock[] = [];
   const multiTopic = args.multiTopic ?? process.env.OTK_MULTI_TOPIC?.trim() === "1";
   if (multiTopic) console.log("флаг multi_topic: включён у личностей симулятора (#677; у личностей из таблиц интервью нет — их книги не меняются)");
   for (const key of personas) {
@@ -222,6 +257,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
     const member = memberOf(key);
     const sim = persona.script.length === 0;
     const quickSim = args.mode === "quick" && sim && r.real;
+    const mine: DiagBlock[] = [];
     const res = await runOtkPersona({
       persona,
       member,
@@ -251,8 +287,12 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
         : {}),
       meter: r.meter,
       models: r.models,
+      onDiag: (blocks) => void mine.push(...onlyEvalPersonas(blocks, known)),
     });
     results.push(res);
+    diags.push(...mine);
+    // задача матрицы — одна личность на процесс: файл разбора ложится рядом с её результатом (parts/) и в папку результатов
+    writeDiag([dir, ...(args.json ? [path.dirname(args.json)] : [])], key, mine);
     writeFileSync(path.join(dir, `${key}.json`), JSON.stringify(res, null, 2), "utf8");
     const judged = res.chapters.filter((c) => c.pairwise);
     console.log(
@@ -262,12 +302,15 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
     );
     for (const e of res.errors.slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 300)}`);
   }
+  // «Разбор красного» — в журнал задачи: агенту артефакты прогона недоступны, журнал он читает
+  const diagLog = renderDiagLog(diags);
+  if (diagLog) console.log(`\n${diagLog}\n`);
   if (r.replayedFailures()) console.log(`#605: сбоев формата повторено из файла сбоев (без вызова ИИ): ${r.replayedFailures()} — дать моделям ещё попытку: EVAL_RETRY_FAILED=1`);
   if (args.noReport) return 0;
   const minutes = (Date.now() - started) / 60_000;
   const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${multiTopic ? " · multi_topic" : ""}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
   const tail = `\n\nВремя прогона: ${minutes.toFixed(1)} мин${args.mode === "quick" ? ` (цель quick — ≤ ${QUICK_TARGET_MIN} мин${minutes > QUICK_TARGET_MIN ? " — ⚠️ превышена: изменился вход историй или сборки, вызовы были живыми" : ""})` : ""}.`;
-  writeReport(args, report.markdown + tail, report.html, { mode: args.mode, label: args.label ?? "", verdict: report.verdict, gates: report.gates, slide: report.slide, minutes, results });
+  writeReport(args, withDiag(report.markdown, diags) + tail, report.html, { mode: args.mode, label: args.label ?? "", verdict: report.verdict, gates: report.gates, slide: report.slide, minutes, results });
   console.log(report.verdictText);
   for (const row of report.gate.rows.filter((x) => x.criterion.eval.gate)) console.log(`${row.status === "pass" ? "🟢" : row.status === "fail" ? "🔴" : "⚪"} ${row.criterion.title}: ${row.metric.text}`);
   return args.strict && (report.verdict === "worse" || report.gates.failed.length > 0) ? 1 : 0;
@@ -426,11 +469,14 @@ export function mergeOtkParts(o: { parts: string; out: string; json: string; ord
   const warn = missing.length ? `> 🔴 **Нет личностей: ${missing.join(", ")}** — их задачи матрицы упали или отменены; вердикт ниже — без них.\n\n` : "";
   const html = o.out.replace(/\.md$/, "") + ".html";
   for (const f of [o.out, o.json, html]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(o.out, warn + report.markdown + (report.rejected.length ? `\n\nОтброшено: ${report.rejected.join("; ")}` : ""), "utf8");
+  const diags = readDiag(o.parts);
+  writeFileSync(o.out, warn + withDiag(report.markdown, diags) + (report.rejected.length ? `\n\nОтброшено: ${report.rejected.join("; ")}` : ""), "utf8");
   writeFileSync(html, report.html, "utf8");
   writeFileSync(o.json, JSON.stringify({ mode: "matrix", verdict: report.verdict, gates: report.gates, slide: report.slide, ...(missing.length ? { missing } : {}), results }, null, 2), "utf8");
   console.log(report.verdictText);
   for (const row of report.gate.rows.filter((x) => x.criterion.eval.gate)) console.log(`${row.status === "pass" ? "🟢" : row.status === "fail" ? "🔴" : "⚪"} ${row.criterion.title}: ${row.metric.text}`);
+  const diagLog = renderDiagLog(diags);
+  if (diagLog) console.log(`\n${diagLog}\n`);
   console.log(`личностей ${got.size}${missing.length ? `, нет: ${missing.join(", ")}` : ""} → ${o.out}`);
   return missing.length ? 1 : 0;
 }
