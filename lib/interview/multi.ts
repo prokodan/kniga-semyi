@@ -1,0 +1,222 @@
+// #677 «Один ответ — несколько историй» (флаг multi_topic, только у сессии по костяку — book_assembler). Раздел B эпика.
+//
+// Длинный ответ проверка полноты размечает по ВСЕМ главам (вход spineAll → ответ touched, контракт #677 A). Здесь — что
+// интервью с этой разметкой делает, без базы и ИИ (чистые функции, их гоняют тесты и eval):
+//   • full — пункт рассказан: его вопрос больше не задаём (covered_question_ids);
+//   • partial — задет частично: вопрос пункта в своей главе станет углублением «Вы рассказывали: «…». <о недостающем>»
+//     (spine.deepen → askable / recallText в spine.ts);
+//   • отказ рядом с пунктом («…не хочу об этом») — тему не уточняем и не углубляем: вопрос пункта пропущен;
+//   • экскурсия — после принятого основного ответа не больше одного уточнения по самой важной «чужой» истории (пункт
+//     другой главы, must, partial, не тяжёлый), лимиты EXCURSIONS; ответ на экскурсию — уточнение к той же истории,
+//     вторую экскурсию из него не задаём; затем возврат в домашнюю главу фразой blockResume(home);
+//   • память интервью — дайджест истории (начало ответа + cue всех touched + известное из слотов) вместо обрезки.
+import { spineFor } from "@/content/questions/spine";
+import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
+import { isHeavyItem } from "./gaps";
+import { addUnique, detectSignal, isClosed, removeValue, type SessionState } from "./policy";
+import { NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
+
+/** Решение Данила 03.12 (#677 B2): экскурсий не больше 1 на основной ответ, 3 на главу, 6 на сессию. */
+export const EXCURSIONS = { perAnswer: 1, perBlock: 3, perSession: 6 } as const;
+
+/** Сессия по костяку с флагом multi_topic на старте. */
+export function multiOn(sp: SpineCtx | null | undefined): sp is SpineCtx {
+  return Boolean(sp?.spine.multi_on);
+}
+
+type Find = (id: string) => Question | undefined;
+
+/** Пункт задаём этой семье: не пункт другого пола и, если детей нет, не о детях и внуках (как mustItems). */
+function forFamily(item: FamilyItem, spine: SpineState): boolean {
+  if (item.when?.gender && spine.gender !== item.when.gender) return false;
+  if (spine.children === "none" && (item.when?.hasChildren || item.id === "L2" || item.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)))) return false;
+  return true;
+}
+
+/** Обрезать по слову, без висящих знаков. */
+function cut(s: string, max: number): string {
+  const t = s.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const c = t.slice(0, max);
+  const at = c.lastIndexOf(" ");
+  return (at > max / 2 ? c.slice(0, at) : c).replace(/[\s,;:—-]+$/u, "");
+}
+
+/**
+ * #677 A: вход `spineAll` — открытые пункты костяка семьи по всем главам, кроме пункта текущего вопроса (и `exclude`).
+ * Порядок — костяка (стабильно для кэша). Минимум — часть заголовка пункта после «:», иначе первые пункты минимума вопроса.
+ */
+export function spineAllInput(find: Find, state: SessionState, sp: SpineCtx, question: Question, exclude: readonly string[] = []) {
+  const own = primaryItem(question.id, sp.packs)?.id;
+  const out: { id: string; questionId: string; block: LifeBlock; title: string; minimum: string }[] = [];
+  for (const item of spineFor(sp.packs) as FamilyItem[]) {
+    if (item.id === own || exclude.includes(item.id) || !forFamily(item, sp.spine)) continue;
+    const q = find(item.questions[0]!);
+    if (!q || q.id === question.id || isClosed(state, q.id)) continue;
+    const [head, ...rest] = item.title.split(":");
+    const tail = rest.join(":").trim();
+    out.push({ id: item.id, questionId: q.id, block: item.block, title: cut(head!, 80), minimum: cut(tail || q.minimum.slice(0, 2).join(", "), 60) });
+  }
+  return out.slice(0, 80);
+}
+
+/** Рядом с куском — отказ рассказчика («Галя ушла в пятнадцатом… не хочу об этом»): тему не уточняем и не углубляем. */
+export function refusedTouch(t: Pick<StoryTouched, "cue" | "quote">, answer: string): boolean {
+  if (detectSignal(t.cue) === "refuses") return true;
+  const start = t.quote.start.trim();
+  const end = t.quote.end.trim();
+  const from = start ? answer.indexOf(start) : -1;
+  const to = end ? answer.indexOf(end, Math.max(from, 0)) : -1;
+  if (from < 0 && to < 0) return false;
+  const a = Math.max(from, 0);
+  const b = to >= 0 ? to + end.length : a + start.length;
+  // кусок и конец его предложения («…не хочу об этом.»)
+  const after = answer.slice(b, b + 120);
+  const stop = after.search(/[.!?](\s|$)/u);
+  return detectSignal(answer.slice(a, b) + (stop >= 0 ? after.slice(0, stop + 1) : after)) === "refuses";
+}
+
+/** Слить разметку истории: по пункту — full сильнее partial, иначе свежая запись. */
+export function mergeTouched(prev: readonly StoryTouched[] | null | undefined, next: readonly StoryTouched[]): StoryTouched[] {
+  const out = new Map<string, StoryTouched>();
+  for (const t of prev ?? []) out.set(t.item, t);
+  for (const t of next) {
+    const was = out.get(t.item);
+    if (was?.level === "full" && t.level === "partial") continue;
+    out.set(t.item, t);
+  }
+  return [...out.values()].slice(0, 24);
+}
+
+export interface TouchedApplied {
+  /** Разметка для stories.touched (с questionId пункта; уже закрытые пункты тоже — их кусок нужен сборщику) */
+  entries: StoryTouched[];
+  /** Вопросы пунктов, рассказанных полностью, — больше не задаём */
+  covered: string[];
+  /** Вопросы пунктов, задетых частично, — углубление в своей главе */
+  deepened: string[];
+  /** Вопросы тем, от которых рассказчик отказался рядом с куском, — пропущены */
+  refused: string[];
+}
+
+/**
+ * #677 B1: учесть разметку ответа. `answer` — всё сказанное по истории (для поиска отказа рядом с куском), `storyId` —
+ * основная история. Пункт текущего вопроса и пункты, которых нет у семьи, пропускаем.
+ */
+export function applyTouched(
+  state: SessionState,
+  sp: SpineCtx,
+  touched: readonly StoryTouched[] | undefined,
+  ctx: { find: Find; question: Question; answer: string; storyId: string },
+): TouchedApplied {
+  const res: TouchedApplied = { entries: [], covered: [], deepened: [], refused: [] };
+  if (!touched?.length) return res;
+  const items = spineFor(sp.packs) as FamilyItem[];
+  const own = primaryItem(ctx.question.id, sp.packs)?.id;
+  const s = sp.spine;
+  for (const t of touched) {
+    const item = items.find((i) => i.id === t.item);
+    if (!item || item.id === own) continue;
+    const q = ctx.find(item.questions[0]!);
+    if (!q || q.id === ctx.question.id) continue;
+    res.entries.push({ ...t, questionId: q.id });
+    if (isClosed(state, q.id) || !forFamily(item, s)) continue;
+    const key = baseQuestionId(q.id);
+    if (refusedTouch(t, ctx.answer)) {
+      state.skipped_question_ids = addUnique(state.skipped_question_ids, q.id);
+      state.later_question_ids = removeValue(state.later_question_ids, q.id);
+      if (s.deepen?.[key]) delete s.deepen[key];
+      res.refused.push(q.id);
+      continue;
+    }
+    if (t.level === "full") {
+      state.covered_question_ids = addUnique(state.covered_question_ids, q.id);
+      state.later_question_ids = removeValue(state.later_question_ids, q.id);
+      if (s.deepen?.[key]) delete s.deepen[key];
+      // #677 B7: пункт рассказан — вопрос-пробел «пустой пункт» (#492) о нём не задаём
+      s.asked = addUnique(s.asked, `${item.id}:told`);
+      res.covered.push(q.id);
+      continue;
+    }
+    const cue = cueOf(t.cue, 0);
+    if (!cue) continue;
+    const prev = s.deepen?.[key];
+    s.deepen = { ...(s.deepen ?? {}), [key]: { cue: prev?.cue ?? cue, missing: t.missing.slice(0, 3), storyId: prev?.storyId ?? ctx.storyId } };
+    res.deepened.push(q.id);
+  }
+  return res;
+}
+
+export interface Excursion {
+  question: Question;
+  item: FamilyItem;
+  ask: Ask;
+  entry: StoryTouched;
+}
+
+/**
+ * #677 B2: экскурсия после принятого основного ответа — самая важная «чужая» история: пункт другой главы, must, задет
+ * частично, есть чего не хватает, не тяжёлый (isHeavyItem: «Трудные времена», исторические темы, супруг), тема не
+ * отклонена и не отложена, нет трудной паузы, вопрос этой семье задаём (не «детей нет»), углубления по пункту ещё не было.
+ * Лимиты — EXCURSIONS. null — экскурсии нет.
+ */
+export function pickExcursion(state: SessionState, sp: SpineCtx, home: Question, touched: readonly StoryTouched[], find: Find): Excursion | null {
+  const s = sp.spine;
+  if (!multiOn(sp) || state.emotional_pause || s.excursion) return null;
+  const ex = s.excursions ?? { perBlock: {}, total: 0 };
+  if (ex.total >= EXCURSIONS.perSession || (ex.perBlock[home.block] ?? 0) >= EXCURSIONS.perBlock) return null;
+  const items = spineFor(sp.packs) as FamilyItem[];
+  const order = (id: string) => items.findIndex((i) => i.id === id);
+  const asked = new Set(s.asked ?? []);
+  const candidates = touched
+    .filter((t) => t.level === "partial" && t.missing.length > 0)
+    .sort((a, b) => order(a.item) - order(b.item));
+  for (const entry of candidates) {
+    const item = items.find((i) => i.id === entry.item);
+    if (!item || item.level !== "must" || item.block === home.block || isHeavyItem(item) || !forFamily(item, s)) continue;
+    if (asked.has(`${item.id}:deepen`)) continue;
+    const question = find(item.questions[0]!);
+    if (!question || isClosed(state, question.id) || (state.later_question_ids ?? []).includes(question.id)) continue;
+    if (!s.deepen?.[baseQuestionId(question.id)] || noFollowups(question.id, s)) continue;
+    const ask = askable(question, sp);
+    if (!ask || ask.reword || !ask.recall) continue;
+    return { question, item, ask, entry };
+  }
+  return null;
+}
+
+/** Экскурсия задана: лимиты и «углубление по пункту было» (B7: ключ в spine.asked — вопрос-пробел о нём не задаём). */
+export function countExcursion(sp: SpineCtx, home: LifeBlock, ex: Excursion, storyId: string): void {
+  const s = sp.spine;
+  const prev = s.excursions ?? { perBlock: {}, total: 0 };
+  s.excursions = { perBlock: { ...prev.perBlock, [home]: (prev.perBlock[home] ?? 0) + 1 }, total: prev.total + 1 };
+  s.asked = addUnique(s.asked, `${ex.item.id}:deepen`);
+  s.excursion = { questionId: ex.question.id, item: ex.item.id, home, storyId, cue: s.deepen?.[baseQuestionId(ex.question.id)]?.cue ?? ex.entry.cue };
+}
+
+/**
+ * #677 B4: память интервью об истории — вместо первых 300 знаков: начало ответа, cue всех задетых пунктов и известное
+ * из слотов, что звучит в этом ответе. Отдельного вызова ИИ нет.
+ */
+export function storyDigest(answer: string, touched: readonly StoryTouched[] | null | undefined, facts: readonly string[] = []): string {
+  const text = answer.replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const head = text.length > 240 ? `${cut(text, 240)}…` : text;
+  const cues = [...new Set((touched ?? []).map((t) => t.cue.trim()).filter(Boolean))].map((c) => `«${c}»`);
+  const low = text.toLowerCase().replace(/ё/g, "е");
+  const said = facts.filter((f) => {
+    const value = f.split(": ").slice(1).join(": ").toLowerCase().replace(/ё/g, "е");
+    const stem = value.match(/[\p{L}]{3,}/u)?.[0]?.slice(0, 5);
+    return Boolean(stem && low.includes(stem));
+  });
+  return [head, cues.length ? `ещё о: ${cues.join("; ")}` : "", said.length ? `известно: ${said.join("; ")}` : ""]
+    .filter(Boolean)
+    .join(" — ")
+    .slice(0, 900);
+}
+
+/** Запись истории: `latest` — последний ответ (уточнение); кусок из него — помечаем записью уточнения. */
+export function withStoryIds(entries: readonly StoryTouched[], main: { transcript: string | null }, latest: string, latestId?: string): StoryTouched[] {
+  if (!latestId) return [...entries];
+  return entries.map((t) => (!(main.transcript ?? "").includes(t.quote.start) && latest.includes(t.quote.start) ? { ...t, story_id: latestId } : t));
+}

@@ -146,6 +146,8 @@ export function gapQueue(input: {
       const item = byId.get(g.item);
       const key = gapKey(g.item, "empty");
       if (!item || item.block !== row.block || asked.has(key) || empty.some((e) => e.key === key)) continue;
+      // #677 B7 (флаг multi_topic): пункт рассказан в другом ответе или уже углублён — пробелом его не спрашиваем
+      if (asked.has(`${g.item}:told`) || asked.has(`${g.item}:deepen`)) continue;
       // запись сборщика могла устареть: рассказ на этот пункт уже есть (ещё в конвейере или глава не пересобрана)
       if (source.stories.some((s) => LIVE(s) && on(s, item.questions))) continue;
       const question = find(item.questions[0]!);
