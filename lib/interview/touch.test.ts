@@ -10,7 +10,7 @@ import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiO
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { TOUCH_WAIT_TURNS } from "./engine";
-import { TOUCH_MIN_WORDS, applyTouched, normalizeTouch, pickExcursion, refusalZones, refusedTouch, touchWorthy, type TouchMark } from "./multi";
+import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, normalizeTouch, pickExcursion, refusalZones, refusedTouch, touchItems, touchWorthy, type TouchMark } from "./multi";
 import { KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
 import { isClosed, wordCount, type SessionState } from "./policy";
 import { askable, missingQuestion, recallText, type SpineCtx } from "./spine";
@@ -59,31 +59,57 @@ describe("#711: шаг touch — контракт и маршрут", () => {
     expect(new Set(DEFAULT_ROUTES.touch.providers.map((p) => p.provider)).size).toBe(2);
   });
 
-  it("схемы: вход — вопрос, ответ и открытые пункты; ответ мягок к длине (режет движок), кривой уровень — ошибка", () => {
+  it("схемы: вход — вопрос, ответ и открытые пункты; ответ — доказательства, мягок к длине (режет движок)", () => {
     const spineAll = [{ id: "R2", questionId: "roots-06", block: "roots" as const, title: "Кто был в семье", question: "Были ли у вас братья и сёстры?", need: ["имена братьев и сестёр"] }];
     expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll }).success).toBe(true);
     expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll: [] }).success).toBe(false);
-    const entry = { item: "R2", level: "full", cue: "я".repeat(300), quote: { start: "Нас четверо", end: "Коля, Люба" } };
+    const entry = { item: "R2", cue: "я".repeat(300), quote: { start: "Нас четверо", end: "Коля, Люба" }, found: [{ need: "имена братьев и сестёр", words: "Валя старшая, я, Коля, Люба" }] };
     expect(outputSchemas.touch.safeParse({ touched: [entry] }).success).toBe(true);
-    expect(outputSchemas.touch.safeParse({ touched: [{ ...entry, level: "almost" }] }).success).toBe(false);
+    // уровень модель не решает: поля level в ответе нет, без found — запись без доказательств (движок её отбросит)
+    expect(outputSchemas.touch.parse({ touched: [{ item: "R2", cue: "Нас четверо", quote: entry.quote }] }).touched[0]!.found).toEqual([]);
+    expect(outputSchemas.touch.safeParse({ touched: [{ ...entry, found: "да" }] }).success).toBe(false);
   });
 
-  it("normalizeTouch: только пункты входа, один пункт — одна запись (full сильнее), cue ≤ 120 по слову, missing ≤ 3, у full — пусто", () => {
-    const long = "Аппади, Ким Пётр Санхович, бригадир на рисе был, с утра до ночи на чеке, и все его в колхозе знали, уважали и звали на каждое собрание бригады";
+  it("normalizeTouch: уровень считает движок по доказательствам — full, только когда слова ответа есть у каждой части по фактам", () => {
+    const answer = "Отец, Жақсыбек, на железной дороге работал, обходчиком. Апа хлеб пекла на всю родню. Нас трое было: Сара старшая, я и Болат младший. Жизнь была трудная.";
+    const items = [
+      { id: "R4", need: ["имя папы", "чем он занимался", "один случай или привычка", "живая деталь или чувство"] },
+      { id: "R3", need: ["имя мамы", "чем она занималась", "одна черта или привычка", "живая деталь или чувство"] },
+      { id: "R2", need: ["имена братьев и сестёр", "кто старше, кто младше", "один случай или черта"] },
+      { id: "H1", need: ["какое это было время", "что или кто давал силы", "чему это научило"] },
+      { id: "G1", need: ["имена внуков", "чьи это дети", "правнуки, если есть"] },
+    ];
+    const q0 = { start: "Отец, Жақсыбек", end: "обходчиком" };
     const marks = normalizeTouch(
       [
-        { item: "R4", level: "partial", missing: ["случай"], cue: long, quote: { start: "Аппади", end: "на чеке" } },
-        { item: "R4", level: "full", missing: ["лишнее"], cue: "«Аппади, Ким Пётр Санхович»", quote: { start: "Аппади", end: "на чеке" } },
-        { item: "ZZ", level: "full", cue: "нет такого пункта", quote: { start: "a", end: "b" } },
-        { item: "R3", level: "partial", missing: ["имя", "чем занималась", "какой была", "четвёртое"], cue: "Мама шила", quote: { start: "Мама шила", end: "стучала" }, refused: true },
-        { item: "R2", level: "full", cue: "  ", quote: { start: "a", end: "b" } },
+        // все части по фактам подтверждены словами ответа; красок нет — всё равно full
+        { item: "R4", cue: "«Отец, Жақсыбек, на железной дороге работал, обходчиком»", quote: q0, found: [{ need: "имя папы", words: "Отец, Жақсыбек" }, { need: "чем он занимался", words: "на железной дороге работал, обходчиком" }] },
+        // имени мамы нет — partial; missing — сначала факты, потом краски, не больше трёх
+        { item: "R3", cue: "Апа хлеб пекла на всю родню", quote: q0, found: [{ need: "чем она занималась", words: "Апа хлеб пекла на всю родню" }], refused: true },
+        // модель «подтвердила» часть словами, которых в ответе нет, — не засчитано: кто старше — не подтверждено → partial
+        { item: "R2", cue: "Нас трое было: Сара старшая, я и Болат младший", quote: q0, found: [{ need: "имена братьев и сестёр", words: "Сара старшая, я и Болат младший" }, { need: "кто старше, кто младше", words: "Марат был самый старший из нас" }] },
+        // общая фраза без единой подтверждённой части — записи нет вовсе
+        { item: "H1", cue: "Жизнь была трудная", quote: q0, found: [] },
+        { item: "H1", cue: "Жизнь была трудная", quote: q0, found: [{ need: "что или кто давал силы", words: "вера и семья давали силы" }] },
+        { item: "ZZ", cue: "нет такого пункта", quote: q0, found: [{ need: "имя", words: "Отец" }] },
+        // второй раз тот же пункт — первая запись
+        { item: "R4", cue: "Отец", quote: q0, found: [{ need: "имя папы", words: "Отец, Жақсыбек" }] },
       ],
-      ["R2", "R3", "R4"],
+      items,
+      answer,
     );
-    expect(marks.map((m) => `${m.item}:${m.level}`)).toEqual(["R4:full", "R3:partial"]);
-    expect(marks[0]).toMatchObject({ missing: [], cue: "Аппади, Ким Пётр Санхович" });
-    expect(marks[1]).toMatchObject({ missing: ["имя", "чем занималась", "какой была"], refused: true });
-    expect(normalizeTouch([{ item: "R4", level: "partial", cue: long, quote: { start: "a", end: "b" } }], ["R4"])[0]!.cue.length).toBeLessThanOrEqual(120);
+    expect(marks.map((m) => `${m.item}:${m.level}`)).toEqual(["R4:full", "R3:partial", "R2:partial"]);
+    expect(marks[0]).toMatchObject({ missing: [], cue: "Отец, Жақсыбек, на железной дороге работал, обходчиком" });
+    expect(marks[1]).toMatchObject({ missing: ["имя мамы", "одна черта или привычка", "живая деталь или чувство"], refused: true });
+    expect(marks[2]!.missing).toEqual(["кто старше, кто младше", "один случай или черта"]);
+    // необязательная часть («если есть») и краски не мешают full
+    const g1 = normalizeTouch([{ item: "G1", cue: "Сара старшая", quote: q0, found: [{ need: "имена внуков", words: "Сара" }, { need: "чьи это дети", words: "Болат младший" }] }], items, answer);
+    expect(g1[0]).toMatchObject({ level: "full", missing: [] });
+    // cue не из ответа — берём подтверждённые слова; длинный cue режем по слову
+    const odd = normalizeTouch([{ item: "R3", cue: "Мама у рассказчицы пекла хлеб для родственников", quote: q0, found: [{ need: "чем она занималась", words: "Апа хлеб пекла на всю родню" }] }], items, answer);
+    expect(odd[0]!.cue).toBe("Апа хлеб пекла на всю родню");
+    expect(isColorNeed("живая деталь или чувство")).toBe(true);
+    expect(isColorNeed("чем он занимался")).toBe(false);
   });
 
   it("порог: все пять монологов золота #677 E длиннее порога; короткий ответ размечает проверка полноты", () => {
@@ -185,7 +211,8 @@ describe("#711: шаг touch в интервью", () => {
   it("опоздавшая разметка не трогает вопрос, который звучит сейчас", () => {
     const state: SessionState = {};
     const sp = ctxOf();
-    const marks = goldTouched({ answer: ROOTS.text, spineAll: ["R2", "R3", "R4"].map((id) => ({ id, block: "roots" as const, title: id, question: "", need: [] })) });
+    const items = touchItems(find, {}, ctxOf(), q("roots-01")).filter((i) => ["R2", "R3", "R4"].includes(i.id));
+    const marks = normalizeTouch(goldTouched({ answer: ROOTS.text, spineAll: items }), items, ROOTS.text);
     const r = applyTouched(state, sp, marks, { find, question: q("roots-01"), answer: ROOTS.text, storyId: "s", except: [qid("R4"), qid("R3")] });
     expect(r.covered).toEqual([qid("R2")]);
     expect(r.deepened).toEqual([]);
@@ -293,7 +320,12 @@ describe("#712: фраза рядом с отказом не становитс�
       override: {
         // как в прогоне #712: пункт «Лучший повар» с cue из предложения с отказом
         touch: async (input) => ({
-          touched: [...goldTouched(input).filter((g) => g.item !== "T3"), ...(input.answer === TRADITIONS.text && input.spineAll.some((i) => i.id === "T3") ? [{ ...best, questionId: "traditions-02" }] : [])],
+          touched: [
+            ...goldTouched(input).filter((g) => g.item !== "T3"),
+            ...(input.answer === TRADITIONS.text && input.spineAll.some((i) => i.id === "T3")
+              ? [{ item: "T3", questionId: "traditions-02", cue: best.cue, quote: best.quote, found: [{ need: "кто готовил", words: "Галя чимчи лучше всех солила" }] }]
+              : []),
+          ],
         }),
       },
     });

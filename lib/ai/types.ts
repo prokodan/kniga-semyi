@@ -921,17 +921,19 @@ export const outputSchemas = {
   persona_reply: z.object({ answer: z.string() }),
   judge: judgeOutput,
   judge_pairwise: judgeOutput,
-  // #711: разметка длинного ответа — те же записи, что `touched` у completeness (контракт #677 A), плюс `refused`.
-  // Мягче к длине: лишние записи и длинные строки обрезает движок (lib/interview/multi.ts), а не схема — иначе одна
-  // длинная цитата стоила бы всей разметки. Записей до 12: у монолога из золота #677 E — до 6 пунктов.
+  // #711: разметка длинного ответа. Уровень (full / partial) модель не решает: она приводит доказательства — какие части
+  // `need` пункта прозвучали и какими словами ответа (`found`), а уровень считает движок (lib/interview/multi.ts →
+  // normalizeTouch): full — только когда у каждой части «по фактам» есть слова из ответа. Так пункт нельзя закрыть
+  // «рассказанным полностью» по одной общей фразе. Схема мягка к длине: лишнее режет движок, а не схема — иначе одна
+  // длинная цитата стоила бы всей разметки. Записей до 24: у монолога из золота #677 E — до 6 пунктов.
   touch: z.object({
     touched: z
       .array(
         z.object({
           item: z.string().max(12),
           questionId: z.string().max(40).optional(),
-          level: z.enum(["full", "partial"]),
-          missing: z.array(z.string().max(200)).max(6).default([]),
+          /** Части need, которые прозвучали: need — как во входе, words — дословно из answer */
+          found: z.array(z.object({ need: z.string().max(200), words: z.string().max(400) })).max(12).default([]),
           cue: z.string().max(400),
           quote: z.object({ start: z.string().max(400), end: z.string().max(400) }),
           /** #712: рассказчик сам сказал, что говорить об этом не хочет («не хочу об этом») — тему не трогаем */

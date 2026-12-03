@@ -9,6 +9,7 @@ import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { createInterview, type AnswerResult } from "./engine";
+import { isColorNeed } from "./multi";
 import type { SessionState } from "./policy";
 import { MemoryInterviewRepo } from "./repo";
 
@@ -145,12 +146,24 @@ export function setupKim(o: { multi?: boolean; override?: Override; /** #711: к
   return { interview, repo, calls, start, answer, state };
 }
 
-/** Золото монолога — только открытые пункты из spineAll (модель видит только их). */
-export function goldTouched(input: { answer: string; spineAll: readonly { id: string; questionId?: string }[] }) {
+/**
+ * Золото монолога как ответ шага touch — только открытые пункты из spineAll (модель видит только их), с
+ * «доказательствами»: у full — слова ответа к каждой части need, у partial — ко всем частям, кроме `missing` золота.
+ */
+export function goldTouched(input: { answer: string; spineAll: readonly { id: string; questionId?: string; need?: readonly string[] }[] }) {
   const open = new Map(input.spineAll.map((i) => [i.id, i]));
   return (monologueIn(input.answer)?.gold ?? [])
     .filter((g) => open.has(g.item))
-    .map((g) => ({ ...g, ...(open.get(g.item)!.questionId ? { questionId: open.get(g.item)!.questionId } : {}) }));
+    .map(({ level, missing, ...g }) => {
+      const it = open.get(g.item)!;
+      const need = it.need ?? [];
+      let said = level === "full" ? [...need] : need.filter((n) => !missing.includes(n));
+      // золото partial, а по need не хватает только «красок» — у «модели» нет и одной части по фактам (иначе это full)
+      const facts = need.filter((n) => !isColorNeed(n));
+      if (level === "partial" && facts.every((n) => said.includes(n))) said = said.filter((n) => n !== facts.at(-1));
+      const found = said.map((n) => ({ need: n, words: g.quote.start }));
+      return { ...g, found, ...(it.questionId ? { questionId: it.questionId } : {}) };
+    });
 }
 
 async function goldCompleteness(input: AiInput<"completeness">, base: () => Promise<AiOutput<"completeness">>): Promise<AiOutput<"completeness">> {

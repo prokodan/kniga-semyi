@@ -1342,9 +1342,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     let marks: TouchMark[] | null | undefined;
     let ms: number | undefined;
     const t0 = performance.now();
-    const known = input.spineAll.map((i) => i.id);
     const done = ai.run("touch", input, ids).then(
-      (r) => normalizeTouch(r.touched, known),
+      (r) => normalizeTouch(r.touched, input.spineAll, input.answer),
       (e: unknown) => {
         // ИИ недоступен — остаётся разметка проверки полноты; прочее — в лог, разговор не роняем
         if (!(e instanceof AiUnavailableError)) console.warn("[interview] разметка touch:", (e as Error).message);

@@ -88,26 +88,62 @@ export function touchWorthy(latest: string): boolean {
   return wordCount(latest) >= TOUCH_MIN_WORDS;
 }
 
+/** Для сравнения фраз: без регистра, «ё» и знаков. */
+const flat = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\d]+/gu, " ").trim();
+
 /**
- * #711: ответ шага `touch` → записи разметки. Схема шага мягкая к длине (одна длинная цитата не должна стоить всей
- * разметки) — режем здесь: cue ≤ 120 знаков по слову, missing ≤ 3, границы куска ≤ 160 знаков, записей ≤ 12, пункт
- * только из входа (`known`), один пункт — одна запись (full сильнее partial).
+ * #711: части минимума-«краски» — без них пункт всё равно рассказан («живая деталь или чувство», «один случай»,
+ * «черта или привычка», «чьи-то слова», «что запомнилось») и необязательные («правнуки, если есть»). Остальные части —
+ * «по фактам» (кто, имя, что, где, когда, почему): без любой из них пункт рассказан частично.
+ */
+const COLOR_NEED = /деталь|чувств|случай|черт[аы]\b|привычк|чьи-то\s+слова|его\s+слова|что\s+запомнилось|воспоминани|если\s+есть/iu;
+export const isColorNeed = (need: string): boolean => COLOR_NEED.test(need);
+
+/** Слова есть в ответе: дословно (без знаков и регистра) или почти — не меньше 80 % слов от 4 букв. */
+function grounded(words: string, flatAnswer: string, answerWords: ReadonlySet<string>): boolean {
+  const w = flat(words);
+  if (!w) return false;
+  if (flatAnswer.includes(w)) return true;
+  const long = w.split(" ").filter((x) => x.length >= 4);
+  return long.length >= 2 && long.filter((x) => answerWords.has(x)).length / long.length >= 0.8;
+}
+
+/**
+ * #711: ответ шага `touch` → записи разметки. Модель приводит доказательства (`found`: часть need → слова ответа), уровень
+ * считает движок: слова должны быть в ответе; нет ни одной подтверждённой части — записи нет (тема только названа);
+ * full — подтверждены ВСЕ части «по фактам» (краски не нужны); иначе partial, `missing` — чего нет (сначала факты).
+ * Заодно режем длину: cue ≤ 120 знаков по слову (и он тоже из ответа — иначе берём подтверждённые слова), missing ≤ 3,
+ * границы куска ≤ 160 знаков, записей ≤ 12, пункт только из входа, один пункт — одна запись.
  */
 export function normalizeTouch(
-  raw: readonly { item: string; questionId?: string; level: "full" | "partial"; missing?: string[]; cue: string; quote: { start: string; end: string }; refused?: boolean }[],
-  known: readonly string[],
+  raw: readonly { item: string; questionId?: string; found?: readonly { need: string; words: string }[]; cue: string; quote: { start: string; end: string }; refused?: boolean }[],
+  items: readonly { id: string; need: readonly string[] }[],
+  answer: string,
 ): TouchMark[] {
+  const flatAnswer = flat(answer);
+  const answerWords = new Set(flatAnswer.split(" "));
   const out = new Map<string, TouchMark>();
   for (const r of raw) {
-    const item = r.item.trim();
-    const cue = cut(r.cue, 120).replace(/^[«"]+|[»"]+$/gu, "");
-    if (!known.includes(item) || !cue) continue;
-    const was = out.get(item);
-    if (was && (was.level === "full" || r.level === "partial")) continue;
-    out.set(item, {
-      item,
-      level: r.level,
-      missing: r.level === "full" ? [] : (r.missing ?? []).map((m) => cut(m, 120)).filter(Boolean).slice(0, 3),
+    const item = items.find((i) => i.id === r.item.trim());
+    if (!item || out.has(item.id)) continue;
+    const proven = (need: string) =>
+      (r.found ?? []).some((f) => {
+        const a = flat(f.need);
+        const b = flat(need);
+        return Boolean(a) && (a === b || a.includes(b) || b.includes(a)) && grounded(f.words, flatAnswer, answerWords);
+      });
+    const have = item.need.filter(proven);
+    if (have.length === 0) continue;
+    const facts = item.need.filter((n) => !isColorNeed(n));
+    const lacking = [...facts.filter((n) => !have.includes(n)), ...item.need.filter((n) => isColorNeed(n) && !have.includes(n) && !/если\s+есть/iu.test(n))];
+    const full = facts.every((n) => have.includes(n));
+    let cue = cut(r.cue, 120).replace(/^[«"]+|[»"]+$/gu, "");
+    if (!grounded(cue, flatAnswer, answerWords)) cue = cut((r.found ?? []).find((f) => grounded(f.words, flatAnswer, answerWords))?.words ?? "", 120);
+    if (!cue) continue;
+    out.set(item.id, {
+      item: item.id,
+      level: full ? "full" : "partial",
+      missing: full ? [] : lacking.map((m) => cut(m, 120)).slice(0, 3),
       cue,
       quote: { start: r.quote.start.trim().slice(0, 160), end: r.quote.end.trim().slice(0, 160) },
       ...(r.refused ? { refused: true } : {}),
@@ -115,9 +151,6 @@ export function normalizeTouch(
   }
   return [...out.values()].slice(0, 12);
 }
-
-/** Для сравнения фраз: без регистра, «ё» и знаков. */
-const flat = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\d]+/gu, " ").trim();
 
 /**
  * #712: «зона отказа» в ответе — предложения, где рассказчик отказался говорить («Галя чимчи лучше всех солила… Галя
