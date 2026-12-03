@@ -2,8 +2,11 @@ name: sim
 
 # Симулятор интервью I15 на настоящем Gemini (запуск вручную, Actions → sim → Run workflow).
 # Персонаж ↔ интервью-агент → главы edit + translate → отчёт: в summary запуска и артефактом.
-# Ключ — GEMINI_API_KEY из Secrets, AI_MODE=auto, только Flash-Lite, не больше 60 запросов на прогон
+# Ключ — GEMINI_API_KEY из Secrets, AI_MODE=auto, только Flash-Lite, не больше 60 запросов на прогон (full_book — 200)
 # (бесплатная квота ~500/сутки общая с продом — не больше 4 прогонов на задачу).
+# #658: full_book=true — «полная книга» (npm run sim -- --full-book, #492 / #599): по три вопроса на раздел, флаг
+# book_assembler и вопросы по пробелам; лимит — до 200 запросов (по умолчанию 200), темп 2 с, до 60 минут.
+# Один такой прогон — до 40 % суточной квоты: не чаще двух в сутки и не в день показа.
 # Модели берутся из ai_routes прода (если задан SUPABASE_DB_URL), иначе из lib/ai/config.ts.
 # replay=true: кэш ответов прошлых прогонов этого персонажа — диалог повторяется один в один, заново
 # считаются только шаги, чей промпт изменился (так сравнивают «до/после» правки prompts/*.md).
@@ -23,9 +26,13 @@ on:
       questions:
         description: "Сколько основных вопросов (пусто — пока хватает лимита)"
         default: ""
+      full_book:
+        description: "#658: «полная книга» — по три вопроса на раздел, флаг book_assembler, вопросы по пробелам (--full-book); лимит до 200"
+        type: boolean
+        default: false
       max_calls:
-        description: "Лимит запросов к ИИ на прогон (не больше 60)"
-        default: "60"
+        description: "Лимит запросов к ИИ на прогон: пусто — 60 (с full_book — 200); не больше 60 (с full_book — 200)"
+        default: ""
       replay:
         description: "Повторить диалог из кэша прошлых прогонов (для сравнения «до/после»)"
         type: boolean
@@ -47,7 +54,7 @@ permissions:
 jobs:
   sim:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.full_book && 60 || 30 }}
     env:
       AI_MODE: auto
       NEXT_TELEMETRY_DISABLED: "1"
@@ -57,6 +64,9 @@ jobs:
       BEHAVIOR: ${{ inputs.behavior }}
       QUESTIONS: ${{ inputs.questions }}
       MAX_CALLS: ${{ inputs.max_calls }}
+      FULL_BOOK: ${{ inputs.full_book && '1' || '' }}
+      # #658: 200 запросов с темпом 6,5 с — это 22 минуты пауз; у «полной книги» темп 2 с (платный ключ, как у eval)
+      SIM_MIN_INTERVAL_MS: ${{ inputs.full_book && '2000' || '' }}
       SIM_MODEL: ${{ inputs.model }}
       LABEL: ${{ inputs.label }}
       SIM_ROUTES_FILE: ${{ github.workspace }}/sim-out/routes.json
@@ -76,10 +86,14 @@ jobs:
             echo "## 🔴 sim: GEMINI_API_KEY не задан в GitHub Secrets" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          if ! [[ "$MAX_CALLS" =~ ^[0-9]+$ ]] || [ "$MAX_CALLS" -lt 5 ] || [ "$MAX_CALLS" -gt 60 ]; then
-            echo "## 🔴 sim: max_calls должен быть числом от 5 до 60 (сейчас: $MAX_CALLS)" >> "$GITHUB_STEP_SUMMARY"
+          # #658: обычный прогон — до 60 запросов, «полная книга» — до 200; пусто — верхняя граница своего вида прогона
+          if [ -n "$FULL_BOOK" ]; then cap=200; else cap=60; fi
+          [ -z "$MAX_CALLS" ] && MAX_CALLS=$cap
+          if ! [[ "$MAX_CALLS" =~ ^[0-9]+$ ]] || [ "$MAX_CALLS" -lt 5 ] || [ "$MAX_CALLS" -gt "$cap" ]; then
+            echo "## 🔴 sim: max_calls должен быть числом от 5 до $cap${FULL_BOOK:+ (full_book)} (сейчас: $MAX_CALLS)" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          echo "MAX_CALLS=$MAX_CALLS" >> "$GITHUB_ENV"
           if [ -n "$QUESTIONS" ] && ! [[ "$QUESTIONS" =~ ^[0-9]+$ ]]; then
             echo "## 🔴 sim: questions должен быть числом" >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -103,14 +117,16 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: sim-cache
-          key: sim-cache-${{ inputs.persona }}-${{ inputs.behavior }}-${{ github.run_id }}
-          restore-keys: sim-cache-${{ inputs.persona }}-${{ inputs.behavior }}-
+          # «полная книга» — свой кэш: другой банк вопросов и флаг, диалог с обычным прогоном не совпадает
+          key: sim-cache-${{ inputs.persona }}-${{ inputs.behavior }}${{ inputs.full_book && '-full' || '' }}-${{ github.run_id }}
+          restore-keys: sim-cache-${{ inputs.persona }}-${{ inputs.behavior }}${{ inputs.full_book && '-full' || '' }}-
 
       - name: Симулятор
         run: |
           args=(--persona "$PERSONA" --max-calls "$MAX_CALLS")
           [ "$BEHAVIOR" != "none" ] && args+=(--behavior "$BEHAVIOR")
           [ -n "$QUESTIONS" ] && args+=(--questions "$QUESTIONS")
+          [ -n "$FULL_BOOK" ] && args+=(--full-book)
           set -o pipefail
           npx tsx --import ./.github/sim/preload.ts scripts/sim.ts "${args[@]}" 2>&1 | tee sim-out/sim.log
 
@@ -120,7 +136,12 @@ jobs:
           report=$(ls -t eval/reports/*.md 2>/dev/null | head -1 || true)
           [ -n "$report" ] && cp "$report" sim-out/
           {
-            echo "# sim: $PERSONA${BEHAVIOR:+ [$BEHAVIOR]}${LABEL:+ — $LABEL}"
+            echo "# sim: $PERSONA${BEHAVIOR:+ [$BEHAVIOR]}${FULL_BOOK:+ · полная книга}${LABEL:+ — $LABEL}"
+            if [ -n "$FULL_BOOK" ]; then
+              full=$(grep -m1 'полная книга:' sim-out/sim.log 2>/dev/null | sed 's/^ *//' || true)
+              echo
+              echo "- ${full:-полная книга: строки итога нет — см. лог шага «Симулятор»}"
+            fi
             echo
             echo "- Коммит: \`${GITHUB_SHA::7}\` (${GITHUB_REF_NAME})"
             echo "- Версии промптов: $(for f in prompts/*.md; do printf '%s %s · ' "$(basename "$f" .md)" "$(sha256sum "$f" | cut -c1-12)"; done)"
@@ -140,11 +161,11 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: sim-cache
-          key: sim-cache-${{ inputs.persona }}-${{ inputs.behavior }}-${{ github.run_id }}
+          key: sim-cache-${{ inputs.persona }}-${{ inputs.behavior }}${{ inputs.full_book && '-full' || '' }}-${{ github.run_id }}
 
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: sim-${{ inputs.persona }}-${{ inputs.behavior }}-${{ github.run_number }}
+          name: sim-${{ inputs.persona }}-${{ inputs.behavior }}${{ inputs.full_book && '-full' || '' }}-${{ github.run_number }}
           path: sim-out/
           if-no-files-found: ignore
