@@ -16,7 +16,18 @@ export function fmt(sec: number) {
 export interface VoicePart {
   src: string;
   durationSec: number | null;
+  /**
+   * #677 C.5 (флаг multi_topic): кусок записи — играем с startSec до endSec того же файла, без перекодирования (кусок
+   * рассказа, перенесённый в другую главу). Нет полей — запись целиком, как всегда.
+   */
+  startSec?: number;
+  endSec?: number;
 }
+
+/** Длительность части: у куска — от startSec до endSec, иначе — из метаданных / базы. */
+export const partLength = (p: VoicePart) => (p.startSec != null && p.endSec != null && p.endSec > p.startSec ? p.endSec - p.startSec : (p.durationSec ?? 0));
+/** Начало части в файле, с. */
+const startOf = (p: VoicePart | undefined) => p?.startSec ?? 0;
 
 /** Часть и смещение для позиции `t` (с) по всей главе. */
 export function locate(durations: number[], t: number): { index: number; offset: number } {
@@ -55,10 +66,11 @@ export function useVoiceChain(parts: VoicePart[]): [React.RefObject<HTMLAudioEle
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0); // внутри текущей части
-  const [durations, setDurations] = useState<number[]>(() => parts.map((p) => p.durationSec ?? 0));
+  const [durations, setDurations] = useState<number[]>(() => parts.map(partLength));
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const want = useRef<number | null>(null); // смещение, которое поставить, когда запись загрузит метаданные
+  // смещение (секунды файла), которое поставить, когда запись загрузит метаданные; кусок с первой части — с его начала
+  const want = useRef<number | null>(parts[0]?.startSec ? parts[0].startSec : null);
   const idx = useRef(0);
   const partsRef = useRef(parts);
   useEffect(() => {
@@ -73,14 +85,15 @@ export function useVoiceChain(parts: VoicePart[]): [React.RefObject<HTMLAudioEle
     const a = audio.current;
     const p = partsRef.current[i];
     if (!a || !p) return;
+    const at = startOf(p) + offset; // секунды файла (у куска — от его начала)
     if (i === idx.current && a.readyState >= 1) {
-      a.currentTime = offset;
+      a.currentTime = at;
       setTime(offset);
     } else {
       idx.current = i;
       setIndex(i);
       setTime(offset);
-      want.current = offset > 0 ? offset : null;
+      want.current = at > 0 ? at : null;
       a.src = p.src;
     }
     if (play) {
@@ -95,10 +108,28 @@ export function useVoiceChain(parts: VoicePart[]): [React.RefObject<HTMLAudioEle
     const on = (ev: string, fn: () => void) => (a.addEventListener(ev, fn), () => a.removeEventListener(ev, fn));
     const setDur = () => {
       if (!Number.isFinite(a.duration) || a.duration <= 0) return;
+      // у куска длина — от startSec до endSec, а не длина файла
+      if (partsRef.current[idx.current]?.endSec != null) return;
       setDurations((d) => (Math.abs((d[idx.current] ?? 0) - a.duration) < 0.3 ? d : d.map((x, i) => (i === idx.current ? a.duration : x))));
     };
+    // конец части: следующая запись — без паузы и без нового нажатия (iPhone: тот же <audio>, play() прямо здесь)
+    const finish = () => {
+      const n = partsRef.current.length;
+      if (idx.current < n - 1) go(idx.current + 1, 0, true);
+      else {
+        if (!a.paused) a.pause();
+        setPlaying(false);
+        if (idx.current !== 0 || startOf(partsRef.current[0]) > 0) go(0, 0, false);
+        else setTime(0);
+      }
+    };
     const offs = [
-      on("timeupdate", () => setTime(a.currentTime)),
+      on("timeupdate", () => {
+        const p = partsRef.current[idx.current];
+        // #677 C.5: кусок кончился — дальше, как по концу записи
+        if (p?.endSec != null && a.currentTime >= p.endSec && !a.paused) return finish();
+        setTime(Math.max(0, a.currentTime - startOf(p)));
+      }),
       on("loadedmetadata", () => {
         setDur();
         const w = want.current;
@@ -112,17 +143,7 @@ export function useVoiceChain(parts: VoicePart[]): [React.RefObject<HTMLAudioEle
       on("playing", () => setLoading(false)),
       on("waiting", () => setLoading(true)),
       on("pause", () => setPlaying(false)),
-      on("ended", () => {
-        const n = partsRef.current.length;
-        if (idx.current < n - 1) {
-          // следующая запись — без паузы и без нового нажатия (iPhone: тот же <audio>, play() прямо здесь)
-          go(idx.current + 1, 0, true);
-        } else {
-          setPlaying(false);
-          if (idx.current !== 0) go(0, 0, false);
-          else setTime(0);
-        }
-      }),
+      on("ended", finish),
       on("error", () => (setFailed(true), setLoading(false))),
     ];
     return () => offs.forEach((off) => off());

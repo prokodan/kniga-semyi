@@ -58,7 +58,7 @@ export function readTouched(raw: unknown): Touched[] {
 
 // ---------------- слова ответа с местом ----------------
 
-interface Tok {
+export interface Tok {
   /** слово, fold (нижний регистр, ё → е, казахские буквы → русские) */
   t: string;
   /** номер ответа */
@@ -70,7 +70,7 @@ interface Tok {
   to: number;
 }
 
-function streamOf(answers: readonly string[]): Tok[] {
+export function streamOf(answers: readonly string[]): Tok[] {
   const out: Tok[] = [];
   answers.forEach((text, a) => {
     for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) out.push({ t: fold(m[0]), a, g: out.length, from: m.index!, to: m.index! + m[0].length });
@@ -79,8 +79,8 @@ function streamOf(answers: readonly string[]): Tok[] {
 }
 
 /** Основа слова для неточного совпадения: падежи и окончания («Уштобе / Уштобе,», «рис / рисе», «чеке / чек»). */
-const stem = (t: string) => (t.length <= 4 ? t : t.slice(0, 5));
-const sameWord = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && stem(a) === stem(b));
+export const stem = (t: string) => (t.length <= 4 ? t : t.slice(0, 5));
+export const sameWord = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && stem(a) === stem(b));
 /** Значимое слово для привязки предложений: от трёх букв (числа — любые). */
 const content = (t: string) => t.length >= 3 || /^\d+$/.test(t);
 

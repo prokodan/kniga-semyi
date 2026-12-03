@@ -23,6 +23,11 @@ export interface MovedPiece {
   items: string[];
   /** номера предложений текста истории */
   sentences: number[];
+  /**
+   * #677 C.5: куски ответов рассказчика (номер ответа: 0 — основной, дальше — уточнения по порядку; позиции в тексте
+   * ответа) — по ним шаг align находит секунды куска в аудио. Только у пришедших в главу.
+   */
+  spans?: { index: number; from: number; to: number }[];
 }
 
 export interface ChapterPieces {
@@ -107,7 +112,8 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
     const rest = textWithout(s.text, new Set((cut?.fragments ?? []).flatMap((f) => f.sentences)));
     const others = (cut?.fragments ?? []).filter((f) => f.block !== block).map((f) => textOnly(s.text, new Set(f.sentences)));
     const lead = [...mine].sort((a, b) => spineOrder(a.questionId) - spineOrder(b.questionId))[0]!;
-    into.push({ storyId: s.id, block: s.block, items: mine.map((f) => f.item), sentences: [...take].sort((x, y) => x - y) });
+    const spans = mergeSpans(mine.map((f) => f.answer), s.answers).map(({ index, from, to }) => ({ index, from, to }));
+    into.push({ storyId: s.id, block: s.block, items: mine.map((f) => f.item), sentences: [...take].sort((x, y) => x - y), spans });
     stories.push({
       id: s.id,
       questionId: lead.questionId,

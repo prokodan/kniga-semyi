@@ -119,6 +119,8 @@ function setup(
     confirm?: ("agree" | "dispute")[];
     labs?: string[];
     pairwise?: ("A" | "B" | "tie" | "format")[];
+    /** #677 C.5: ответ шага align по входу (по умолчанию — слов нет) */
+    align?: (input: Record<string, unknown>) => unknown;
   } = {},
 ) {
   const judgeScript = [...(o.judge ?? [])];
@@ -170,6 +172,7 @@ function setup(
       return { scores: [], coherence: [{ id, seams: v, flow: v, order: v, consistency: v, repeats: v, comment: typeof mode === "number" ? `оценка ${v}` : "ровно" }] };
     }
     if (step === "translate") return { text_ko: (input.text_ru as string).split(/\n{2,}/).map((_, i) => (i ? `Бұл ${i + 1}-ші абзац еді.` : "Солай тұрдық, сосын мектебім басталды.")).join("\n\n"), title_ko: "", quote_ko: "", names: [] };
+    if (step === "align") return (o.align ?? (() => ({ text: "", words: [] })))(input);
     throw new Error(`не ждали шага ${step}`);
   };
   const ai = { run, runWithMeta: async (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[]; noCache?: boolean }) => ({ output: await run(step, input, opts), model: `mock-${step}`, provider: "mock", cached: false }) } as unknown as Pick<AiRouter, "run" | "runWithMeta">;
@@ -1066,7 +1069,7 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     expect((t.chapter("youth")!.scores as { fragments: { out: { block: string }[] } }).fragments.out.map((p) => p.block)).toEqual(["work", "love"]);
     expect(t.chapter("work")!.text).toMatch(/В шестьдесят втором пришёл агрономом в совхоз/);
     expect((t.chapter("work")!.scores as { fragments: { in: { storyId: string; block: string }[] } }).fragments.in).toEqual([
-      { storyId: KIM_YOUTH.id, block: "youth", items: ["W1", "W3"], sentences: [3] },
+      { storyId: KIM_YOUTH.id, block: "youth", items: ["W1", "W3"], sentences: [3], spans: [{ index: 0, from: KIM_YOUTH.transcript.indexOf("В шестьдесят втором"), to: KIM_YOUTH.transcript.indexOf(" А в шестьдесят третьем") }], seconds: [null] },
     ]);
     // ссылка на исходный рассказ: его id — в порядке историй главы (рассказ в «Рассказах» своего раздела)
     expect(t.chapter("work")!.story_order).toContain(KIM_YOUTH.id);
@@ -1142,5 +1145,33 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     await ok.drive("roots");
     await ok.drive("childhood");
     expect((ok.chapter("childhood")!.gaps as { kind?: string }[]).some((g) => g.kind === "link")).toBe(false);
+  });
+
+  it("вторая очередь: секунды куска — шаг align фоном, когда глава готова; повтор не зовёт модель; без секунд — весь рассказ", async () => {
+    const audio = "fam/youth.webm";
+    const words = (KIM_YOUTH.transcript.match(/[\p{L}\p{N}]+/gu) ?? []).map((word, k) => ({ word, start: 0.3 + k * 0.5, end: 0.7 + k * 0.5 }));
+    const seen: string[] = [];
+    const t = setup({
+      stories: kim().map((r) => (r.id === KIM_YOUTH.id ? { ...r, audio_url: audio, duration_sec: 40 } : r)),
+      labs: ["book_assembler", "multi_topic"],
+      align: (input) => (seen.push(Buffer.from(String(input.audioBase64), "base64").toString()), { text: "", words }),
+    });
+    (t.db as unknown as { storage: unknown }).storage = { from: () => ({ download: async (path: string) => ({ data: new Blob([path], { type: "audio/webm" }), error: null }) }) };
+    const run = await t.drive("work");
+    expect(run.units.map((u) => u.split(":")[0])).toContain("align");
+    expect(seen).toEqual([audio]);
+    const piece = (t.chapter("work")!.scores as { fragments: { in: { seconds: unknown[] }[] } }).fragments.in[0]!;
+    const first = words.findIndex((w, k) => w.word === "В" && words[k + 1]?.word === "шестьдесят");
+    const last = words.findIndex((w) => w.word === "утонул");
+    expect(piece.seconds).toEqual([{ index: 0, audio, startSec: Math.round((words[first]!.start - 0.15) * 100) / 100, endSec: Math.round((words[last]!.end + 0.35) * 100) / 100 }]);
+    // повторный заход: секунды уже есть — ни скачивания, ни модели
+    const before = t.calls.length;
+    expect((await t.drive("work")).units).toEqual(["—:готово"]);
+    expect(t.calls.length).toBe(before);
+    expect(seen).toHaveLength(1);
+
+    // без флага шага нет
+    const off = setup({ stories: kim().map((r) => (r.id === KIM_YOUTH.id ? { ...r, audio_url: audio, duration_sec: 40 } : r)) });
+    expect((await off.drive("work")).units.some((u) => u.startsWith("align"))).toBe(false);
   });
 });

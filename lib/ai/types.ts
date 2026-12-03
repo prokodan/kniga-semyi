@@ -39,6 +39,10 @@ export const AI_STEPS = [
   // кэш; рубрика «Связность» и оценщик книги остаются на шаге judge (gpt-5.4-mini) — их пороги откалиброваны на нём.
   // Вход и ответ — как у judge (поле pairwise), промпт — prompts/judge-pairwise.md.
   "judge_pairwise",
+  // #677 C.5 (флаг multi_topic, вторая очередь): метки слов в аудио рассказа — секунды начала и конца куска, который
+  // сборщик перенёс в другую главу (плеер главы играет кусок исходного файла). OpenAI whisper-1, verbose_json + слова;
+  // только для историй с перенесёнными кусками. Не текстовый шаг: prompts/align.md модели не отправляется (версия шага).
+  "align",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -531,6 +535,13 @@ export const inputSchemas = {
   judge: judgeInput,
   // ОТК #609: попарный судья «глава против рассказов» — свой шаг и свой маршрут (gpt-5.4 → gpt-5.4-mini), форма та же
   judge_pairwise: judgeInput,
+  // #677 C.5: аудио одной записи (основной ответ или ответ на уточнение) — до 20 минут (#677 D, флаг long_record)
+  align: z.object({
+    audioBase64: z.string().min(1),
+    mimeType: z.string(),
+    durationSec: z.number().positive().max(1200),
+    languageHint: z.enum(["ru", "ko", "kk", "mixed"]).default("ru"),
+  }),
   back_translate: z.object({
     /**
      * #494 (флаг book_assembler): язык проверяемого перевода. kk — казахский (eval/back_translate.kk.md; текст перевода —
@@ -881,6 +892,14 @@ export const outputSchemas = {
   persona_reply: z.object({ answer: z.string() }),
   judge: judgeOutput,
   judge_pairwise: judgeOutput,
+  // #677 C.5: слова с секундами (как их услышала модель меток — не обязательно те же, что в stories.transcript)
+  align: z.object({
+    text: z.string().default(""),
+    words: z
+      .array(z.object({ word: z.string(), start: z.coerce.number().nonnegative(), end: z.coerce.number().nonnegative() }))
+      .max(20_000)
+      .default([]),
+  }),
   back_translate: z.object({
     chapters: z.array(
       z.object({

@@ -42,6 +42,8 @@ import { TRANSLATION_POLICY } from "./translate-policy";
 import { JudgeUnratedError, assembleOnce, coherencePasses, judgeForDecision, readerText, type OriginSource } from "./chapter";
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
 import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
+import { BUCKETS } from "@/lib/db";
+import { audioMimeOf, pieceSeconds, type PieceSeconds } from "./align";
 import { readTouched } from "./fragments";
 import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
 import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
@@ -447,7 +449,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы; 8 — «Наказ» (#548)
       if (!lang) {
         const linked = base === "ru" ? await linkUnit(db, rec, key, loaded, ru, rows, hash, opts) : null;
-        return linked ?? (await behestUnit(db, baseAi, key, loaded, ru, hash, opts)) ?? { unit: "—", status: "готово", more: false };
+        return linked ?? (await behestUnit(db, baseAi, key, loaded, ru, hash, opts)) ?? (await alignUnit(db, baseAi, key, loaded, ru, opts)) ?? { unit: "—", status: "готово", more: false };
       }
       const prev = rows.find((r) => r.lang === lang && r.source_hash === hash);
       // #494 / #567: повтор по замечанию обратного перевода — у строки есть лучшая попытка (backBest) и замечание (backNote).
@@ -669,6 +671,77 @@ async function behestUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: L
     console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: «Наказ» — ${e instanceof Error ? e.message : e}`);
     return null;
   }
+}
+
+/**
+ * #677 C.5 (флаг multi_topic, вторая очередь): секунды пришедших в главу кусков — фоном, когда глава уже готова. По
+ * одной чужой истории за заход: качаем аудио записи (основной ответ или уточнение), шаг align (whisper-1, метки слов;
+ * ответ кэшируется по аудио — повтор бесплатно), секунды куска — pieceSeconds. Пишем в scores.fragments.in главы
+ * (не в stories: правка строки истории сдвигает её updated_at, и таймер пересобирал бы главы по кругу).
+ * Не нашли надёжно / нет файла — секунды null: плеер играет весь рассказ. null — делать нечего.
+ */
+async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Loaded, main: BookChapter, opts: { familyId: string; deadline?: number }): Promise<UnitResult | null> {
+  if (!loaded.multiOn) return null;
+  const stored = (main.scores as { fragments?: { in?: (MovedPiece & { seconds?: unknown })[] } } | null)?.fragments;
+  const todo = (stored?.in ?? []).findIndex((p) => p.spans?.length && !Array.isArray(p.seconds));
+  if (!stored || todo < 0) return null;
+  const piece = stored.in![todo]!;
+  let seconds: PieceSeconds[] = [];
+  let note = "";
+  try {
+    const { data: top } = await db.from("stories").select("*").eq("id", piece.storyId);
+    const { data: kids } = await db.from("stories").select("*").eq("parent_story_id", piece.storyId);
+    const story = ((top ?? []) as Story[])[0];
+    if (!story) throw new Error("исходного рассказа нет");
+    // ответы — как у сборщика (answersOf): основной, потом ответы на уточнения; у каждого — своя запись
+    const children = ((kids ?? []) as Story[]).filter((c) => c.audio_url && c.status !== "skipped");
+    const sources = [
+      { text: story.transcript ?? "", audio: story.audio_url, duration: story.duration_sec },
+      ...(story.followups ?? []).map((f) => {
+        const c = children.find((x) => (x.transcript ?? "").trim() === (f.answer ?? "").trim());
+        return { text: f.answer ?? "", audio: c?.audio_url ?? null, duration: c?.duration_sec ?? null };
+      }),
+    ]
+      .map((x) => ({ ...x, text: x.text.trim() }))
+      .filter((x) => x.text);
+    for (const span of piece.spans!) {
+      const src = sources[span.index];
+      if (!src?.audio) {
+        seconds.push(null);
+        continue;
+      }
+      const audio = await downloadAudio(db, src.audio);
+      const out = await ai.run("align", { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec: Math.min(1200, Math.max(1, Number(src.duration) || 60)) }, opts);
+      const sec = pieceSeconds(src.text, span, out.words);
+      seconds.push(sec ? { index: span.index, audio: src.audio, ...sec } : null);
+    }
+  } catch (e) {
+    if (e instanceof AiUnavailableError) return { unit: "align", status: "ИИ недоступен — секунды куска повторит таймер", more: false, note: e.message.slice(0, 200) };
+    // файла нет / битый — без секунд: плеер играет весь рассказ, заново не пробуем
+    note = e instanceof Error ? e.message.slice(0, 200) : String(e);
+    seconds = piece.spans!.map(() => null);
+  }
+  const next = { ...stored, in: stored.in!.map((p, i) => (i === todo ? { ...p, seconds } : p)) };
+  await upsert(db, key, main.lang, { scores: { ...main.scores, fragments: next } });
+  const found = seconds.filter(Boolean).length;
+  return { unit: "align", status: `секунды куска: ${found} из ${seconds.length}`, more: true, ...(note ? { note } : {}) };
+}
+
+/** Аудио из бакета audio (или по ссылке) → base64 и тип. */
+async function downloadAudio(db: SupabaseClient, url: string): Promise<{ base64: string; mimeType: string }> {
+  let blob: Blob;
+  if (/^https?:\/\//i.test(url)) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`аудио по ссылке: HTTP ${res.status}`);
+    blob = await res.blob();
+  } else {
+    const path = url.replace(/^\/+/, "").replace(new RegExp(`^${BUCKETS.audio}/`), "");
+    const { data, error } = await db.storage.from(BUCKETS.audio).download(path);
+    if (error || !data) throw new Error(`аудио из хранилища: ${error?.message ?? "файл не найден"}`);
+    blob = data;
+  }
+  if (!blob.size) throw new Error("аудиофайл пустой");
+  return { base64: Buffer.from(await blob.arrayBuffer()).toString("base64"), mimeType: audioMimeOf(blob.type, url) };
 }
 
 /**

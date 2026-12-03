@@ -62,6 +62,28 @@ export const openaiProvider: AiProvider = {
       return { output: { text: json.text ?? "", language: input.languageHint }, usage: { audioSeconds: input.durationSec } };
     }
 
+    // #677 C.5: метки слов — whisper-1, verbose_json с timestamp_granularities[]=word (секунды начала и конца слова)
+    if (req.step === "align") {
+      const input = req.input as ProviderCall<"align">["input"];
+      const form = new FormData();
+      const ext = input.mimeType.includes("mp4") ? "m4a" : input.mimeType.split("/")[1]?.split(";")[0] ?? "webm";
+      form.append("file", new Blob([Buffer.from(input.audioBase64, "base64")], { type: input.mimeType }), `audio.${ext}`);
+      form.append("model", req.model);
+      form.append("response_format", "verbose_json");
+      form.append("timestamp_granularities[]", "word");
+      if (input.languageHint !== "mixed") form.append("language", input.languageHint);
+      const json = (await fetchJson("openai", `${BASE}/audio/transcriptions`, {
+        method: "POST",
+        headers: { authorization: auth() },
+        body: form,
+        signal: req.signal,
+      })) as { text?: string; words?: { word?: string; start?: number; end?: number }[] };
+      const words = (json.words ?? [])
+        .filter((w) => typeof w.word === "string" && Number.isFinite(w.start) && Number.isFinite(w.end))
+        .map((w) => ({ word: w.word!, start: w.start!, end: w.end! }));
+      return { output: { text: json.text ?? "", words }, usage: { audioSeconds: input.durationSec } };
+    }
+
     if (req.step === "illustrate") {
       const input = req.input as ProviderCall<"illustrate">["input"];
       // #475: портрет на всю страницу — 1024×1536, сразу JPEG (PNG такого размера ≈ 3 МБ: PDF на 10 страниц был бы 30 МБ;

@@ -4,6 +4,7 @@ import { outputSchemas, AI_STEPS, inputSchemas, type AiStep } from "./types";
 
 const sampleInputs: Record<AiStep, unknown> = {
   transcribe: { audioBase64: "AAAA", mimeType: "audio/webm", durationSec: 30 },
+  align: { audioBase64: "AAAA", mimeType: "audio/webm", durationSec: 30 },
   edit: { transcript: "текст", storytellerName: "Ким", questionText: "Где вы родились?", block: "childhood" },
   translate: { text_ru: "текст", title: "т", quote: "ц" },
   completeness: { questionText: "Где вы родились?", block: "childhood", minimum: ["где", "когда"], answer: "В Уштобе", followupsAsked: 0 },

@@ -2,12 +2,12 @@ import "server-only";
 // #464 (флаг book_assembler): чтение book_chapters с сервера для показа — страница семьи, PDF, страница голосов главы.
 // Без Supabase (локальный режим, память) глав сборщика нет — показываем истории, как раньше. Любая ошибка чтения
 // (таблицы ещё нет, сбой сети) — тоже истории: показ главы никогда не роняет страницу и книгу.
-import { captionFor, type SpineItem } from "@/content/questions/spine";
+import { SPINE, captionFor, type SpineItem } from "@/content/questions/spine";
 import { spineItemOf } from "@/lib/book/assemble/source";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
 import { LIFE_BLOCKS, type BookChapter as ChapterRow, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
-import { chapterAudioParts, type AudioPart } from "./chapter";
+import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
 import { readyChapters, storiesInChapterOrder, type ReadyChapter } from "./chapters";
 import { itemCaptionIn, narratorGender } from "./narrator";
 import { bookLangs, loadStoryTexts, withStoryTexts } from "./texts";
@@ -119,12 +119,20 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
   const texts = await loadStoryTexts(db, raw.map((s) => s.id));
   const stories = raw.map((s) => withStoryTexts(s, texts));
 
-  const chapter = readyChapters(await loadChapterRows(f.id), storytellerId).get(block) ?? null;
-  const { inChapter, later } = storiesInChapterOrder(chapter?.storyOrder ?? [], stories);
+  const rows = await loadChapterRows(f.id);
+  const chapter = readyChapters(rows, storytellerId).get(block) ?? null;
+  // #677 C.5 (флаг multi_topic): куски чужих рассказов, перенесённые в эту главу, — их голос: кусок исходной записи
+  // по секундам (scores.fragments.in[].seconds, шаг align), секунд нет — рассказ целиком
+  const multi = Boolean(chapter) && flag("multi_topic", { familyId: f.id, labs: f.labs ?? [] });
+  const incoming = multi ? incomingPieces(rows, storytellerId, block) : [];
+  const foreign = await loadForeign(db, f.id, storytellerId, incoming.map((p) => p.storyId));
+  const { inChapter, later } = storiesInChapterOrder(chapter?.storyOrder ?? [], [...stories, ...foreign]);
   const ordered = [...inChapter, ...later];
   const gender = narratorGender({ storyteller: storyteller.gender ?? null, answers: stories.map((s) => s.text_ru), name: storyteller.name });
   const voices = await Promise.all(
     ordered.map(async (s): Promise<ChapterVoice> => {
+      const piece = s.block !== block ? incoming.find((p) => p.storyId === s.id) : undefined;
+      if (piece) return pieceVoice(s, piece, block, gender, f.book_langs ?? null);
       const parts = await chapterAudioParts(s);
       const known = parts.every((p) => p.durationSec != null);
       return {
@@ -138,4 +146,55 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
     }),
   );
   return { block, storyteller, family: { id: f.id, name: f.name, book_langs: f.book_langs ?? null, labs: f.labs ?? null }, chapter, voices };
+}
+
+// ---------------- #677 C.5: голос чужого куска ----------------
+
+interface IncomingPiece {
+  storyId: string;
+  items: string[];
+  seconds?: ({ index: number; audio: string; startSec: number; endSec: number } | null)[];
+}
+
+/** Пришедшие в главу куски (scores.fragments.in главной строки главы). */
+export function incomingPieces(rows: readonly ChapterRow[], storytellerId: string, block: LifeBlock): IncomingPiece[] {
+  const main = rows.filter((r) => r.storyteller_id === storytellerId && r.block === block).find((r) => Array.isArray((r.scores as { fragments?: { in?: unknown } } | null)?.fragments?.in));
+  const list = ((main?.scores as { fragments?: { in?: IncomingPiece[] } } | null)?.fragments?.in ?? []).filter((p) => p && typeof p.storyId === "string");
+  return list;
+}
+
+async function loadForeign(db: NonNullable<ReturnType<typeof getDbOrNull>>, familyId: string, storytellerId: string, ids: string[]): Promise<Story[]> {
+  if (!ids.length) return [];
+  const { data, error } = await db.from("stories").select("*").eq("family_id", familyId).eq("storyteller_id", storytellerId).eq("status", "ready").in("id", ids);
+  if (error) return [];
+  const raw = (data ?? []) as Story[];
+  const texts = await loadStoryTexts(db, raw.map((s) => s.id));
+  return raw.map((s) => withStoryTexts(s, texts));
+}
+
+/**
+ * Части голоса куска для плеера главы: каждая — запись (основной ответ или уточнение) с startSec / endSec. Если хоть
+ * у одной части куска секунд нет (шаг align ещё не прошёл или не нашёл кусок) — весь рассказ, как раньше.
+ */
+export function pieceParts(seconds: IncomingPiece["seconds"], signed: (string | null)[]): AudioPart[] | null {
+  if (!Array.isArray(seconds) || !seconds.length || seconds.some((x) => !x)) return null;
+  const parts = seconds.map((x, i) => (signed[i] ? { src: signed[i]!, durationSec: Math.round((x!.endSec - x!.startSec) * 100) / 100, startSec: x!.startSec, endSec: x!.endSec } : null));
+  return parts.every(Boolean) ? (parts as AudioPart[]) : null;
+}
+
+async function pieceVoice(s: Story, piece: IncomingPiece, block: LifeBlock, gender: "f" | "m" | null, langs: string[] | null): Promise<ChapterVoice> {
+  const sec = Array.isArray(piece.seconds) ? piece.seconds : [];
+  const signed = sec.length && sec.every(Boolean) ? await playableSignedUrls(sec.map((x) => x!.audio)) : [];
+  const parts = pieceParts(piece.seconds, signed) ?? (await chapterAudioParts(s));
+  const known = parts.every((p) => p.durationSec != null);
+  // подпись — пункт костяка этой главы, о котором кусок
+  const question = SPINE.find((i) => i.id === piece.items[0] && i.block === block)?.questions[0] ?? null;
+  return {
+    storyId: s.id,
+    title: s.title?.trim() || null,
+    caption: itemCaption(question, block, gender),
+    captionSecond: itemCaptionSecond(question, block, gender, langs),
+    parts,
+    seconds: parts.length && known ? parts.reduce((n, p) => n + (p.durationSec ?? 0), 0) : null,
+  };
 }
