@@ -700,6 +700,25 @@ describe("#735: решения Данила 03.12", () => {
       expect(r.covered).toEqual([qid("Y2")]);
     });
 
+    it("экскурсия не уводит последний обязательный вопрос раздела (talkers 47168573159: «Любовь» — L1 закрыт, L2 ушёл экскурсией, раздел без вопроса)", () => {
+      const l2: StoryTouched = { item: "L2", level: "partial", missing: ["годы рождения"], cue: "Потом дети пошли — Ирочка и Серёжа", quote: { start: "Потом дети пошли", end: "Серёжа" } };
+      // «Муж или жена» уже рассказан полностью и закрыт — «Дети» остались последним обязательным вопросом «Любви»
+      const state: SessionState = { covered_question_ids: ["love-01"] };
+      const sp = ctxOf();
+      applyTouched(state, sp, [l2], { find, question: q("work-02"), answer: "", storyId: "s" });
+      expect(lastOfBlock(state, sp, q("love-06"), find, "work")).toBe(true);
+      expect(pickExcursion(state, sp, q("work-02"), [l2], find)).toBeNull();
+      // вопрос придёт в своей главе углублением
+      expect(recallText(askable(q("love-06"), sp)!)).toMatch(/^Вы рассказывали: «Потом дети пошли — Ирочка и Серёжа»\. /);
+      // пока «Муж или жена» открыт — экскурсия к «Детям» возможна, как раньше
+      const open: SessionState = {};
+      const sp2 = ctxOf();
+      applyTouched(open, sp2, [l2], { find, question: q("work-02"), answer: "", storyId: "s" });
+      expect(pickExcursion(open, sp2, q("work-02"), [l2], find)?.item.id).toBe("L2");
+      // необязательный (nice) вопрос раздел не держит: закрывается разметкой, даже если он последний открытый
+      expect(lastOfBlock({ covered_question_ids: ["love-01", "love-06"] }, ctxOf(), q("love-03"), find)).toBe(false);
+    });
+
     it("в интервью: вся «Юность» рассказана в ответе о детстве — в разделе всё равно звучит вопрос, и это углубление", async () => {
       const told = "Школу я в Уштобе кончил, десять классов, на русском учились. Физрук Иван Семёнович в волейбол нас учил. Отец сказал: «Рис — наш хлеб», — и я в сельхозинститут в Алма-Ату, в пятьдесят восьмом.";
       const t = setupKim({

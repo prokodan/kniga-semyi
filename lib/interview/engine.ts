@@ -870,6 +870,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         const answeredBefore = (gap ? [] : (pick.alreadyAnswered ?? []))
           .filter((id) => candidates.some((q) => q.id === id) && id !== prev.id)
           .slice(0, 2);
+        // #735 п. 1 (флаг multi_topic): «уже рассказано» от модели не закрывает раздел целиком — в разделе без своих
+        // ответов последний кандидат остаётся вопросом
+        if (sp && multiOn(sp) && answeredBefore.length === candidates.length && answeredIn(state, candidates[0]!.block) === 0 && candidates[0]!.block !== prev.block) answeredBefore.pop();
         for (const id of answeredBefore) state.covered_question_ids = addUnique(state.covered_question_ids, id);
         const rest = candidates.filter((q) => !answeredBefore.includes(q.id));
         const chosen = rest.find((q) => q.id === pick.questionId);

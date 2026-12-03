@@ -353,7 +353,7 @@ export function applyTouched(
       res.refused.push(q.id);
       continue;
     }
-    if (t.level === "full" && lastOfBlock(state, sp, q, ctx.find)) {
+    if (t.level === "full" && lastOfBlock(state, sp, q, ctx.find, ctx.question.block)) {
       // #735 п. 1 (решение Данила 03.12): раздел не закрывается целиком по разметке. Это последний открытый вопрос
       // раздела, а своих ответов в разделе ещё нет — вопрос остаётся и придёт углублением «Вы рассказывали: «…»»:
       // у раздела будет свой рассказ, и куски о нём из чужих ответов лягут в его главу.
@@ -385,19 +385,23 @@ export function applyTouched(
 }
 
 /**
- * #735 п. 1: вопрос `q` — последний открытый вопрос своего раздела, и своих ответов в разделе ещё нет (ни одного
- * отвеченного вопроса): закрыть его разметкой — значит оставить раздел без единого вопроса, а книгу — без главы.
- * Разделы считаем по главным вопросам пунктов костяка, которые эта семья получает (как в spineAll).
+ * #735 п. 1: вопрос `q` — последний открытый обязательный (must) вопрос своего раздела, и своих ответов в разделе ещё
+ * нет (ни одного отвеченного вопроса): закрыть его разметкой или увести экскурсией — значит оставить раздел без единого
+ * вопроса (после must интервью переходит к следующему разделу), а книгу — без главы. Разделы считаем по главным
+ * вопросам must-пунктов костяка, которые эта семья получает. `home` — раздел вопроса, на который сейчас отвечают: в нём
+ * свой ответ уже есть.
  */
-export function lastOfBlock(state: SessionState, sp: SpineCtx, q: Question, find: Find): boolean {
-  const ids = new Set<string>();
-  for (const item of spineFor(sp.packs) as FamilyItem[]) {
-    if (item.block !== q.block || !forFamily(item, sp.spine)) continue;
-    const main = find(item.questions[0]!);
-    if (main) ids.add(main.id);
-  }
+export function lastOfBlock(state: SessionState, sp: SpineCtx, q: Question, find: Find, home?: LifeBlock): boolean {
+  if (q.block === home) return false;
   if ((state.answered_question_ids ?? []).some((id) => find(id)?.block === q.block)) return false;
-  return ![...ids].some((id) => id !== q.id && !isClosed(state, id));
+  const must = new Set<string>();
+  for (const item of spineFor(sp.packs) as FamilyItem[]) {
+    if (item.block !== q.block || item.level !== "must" || !forFamily(item, sp.spine)) continue;
+    const main = find(item.questions[0]!);
+    if (main && askable(main, sp)) must.add(main.id);
+  }
+  if (!must.has(q.id)) return false;
+  return ![...must].some((id) => id !== q.id && !isClosed(state, id));
 }
 
 export interface Excursion {
@@ -430,6 +434,9 @@ export function pickExcursion(state: SessionState, sp: SpineCtx, home: Question,
     if (asked.has(`${item.id}:deepen`)) continue;
     const question = find(item.questions[0]!);
     if (!question || isClosed(state, question.id) || (state.later_question_ids ?? []).includes(question.id)) continue;
+    // #735 п. 1: последний обязательный вопрос раздела без своих ответов экскурсией не уводим — он прозвучит в своей
+    // главе углублением, и у раздела будет свой рассказ
+    if (lastOfBlock(state, sp, question, find, home.block)) continue;
     if (!s.deepen?.[baseQuestionId(question.id)] || noFollowups(question.id, s)) continue;
     const ask = askable(question, sp);
     if (!ask || ask.reword || !ask.recall) continue;
