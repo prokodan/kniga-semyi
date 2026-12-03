@@ -11,7 +11,7 @@ import { envFlags, flagsOnEnv, isOn, valuesFor, type EnvFlags, type FlagCtx } fr
 import type { FlagName } from "./registry";
 
 export { FLAGS, FLAG_NAMES, isFlagName, type FlagName } from "./registry";
-export { cleanLabs, toggleLab, type FlagCtx } from "./core";
+export { cleanLabs, toggleLab, isLabOff, offLab, type FlagCtx } from "./core";
 
 /** Окружение читаем при каждом вызове — дёшево, и тесты могут менять process.env. */
 export function currentEnvFlags(): EnvFlags {

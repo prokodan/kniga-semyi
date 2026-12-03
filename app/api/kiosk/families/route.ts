@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { kioskLabs } from "@/lib/flags/kiosk";
-import { kioskNewFamilyFlag, kioskV2State } from "@/lib/flags/kiosk-switch";
+import { kioskNewFamilyFlag, kioskNewFamilyLabs, kioskV2State } from "@/lib/flags/kiosk-switch";
 import { setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
 import { kioskError, ok, requireKioskApi } from "../_lib/http";
@@ -74,7 +73,7 @@ export async function POST(req: Request) {
     }
 
     const v2 = await kioskV2State();
-    const labs = kioskLabs(v2.on);
+    const labs = kioskNewFamilyLabs(v2); // чат P4: KIOSK_LABS или набор режима «v2» / «новая v2» (/admin/families)
     const gender = kioskNewFamilyFlag("storyteller_gender", v2) ? (f.storytellerGender ?? null) : null;
     const { family, storyteller } = await store.createElder({
       labs,
