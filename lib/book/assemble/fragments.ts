@@ -1,0 +1,430 @@
+// #677 M2 (флаг multi_topic вместе с book_assembler): «Один ответ — несколько историй» в книге. Кусок ответа о другой
+// главе переносится в свою главу: в исходной главе его нет, в своей — он есть, со ссылкой на исходный рассказ. Полный
+// рассказ и его аудио в «Рассказах» не меняются — режем только источник главы (SourceStory), строки stories не трогаем.
+//
+// Откуда куски: разметка stories.touched (контракт #677 A — пишет интервью, M1): пункт костяка вне вопроса и quote —
+// первые и последние ≤ 8 слов куска дословно из ответа. Строим здесь, при сборке главы, чистым кодом, без вызова ИИ:
+//   1. находим кусок в расшифровке (ответ рассказчика) по quote.start … quote.end — неточно, по словам;
+//   2. переносим его на текст после редактора: каждое предложение текста привязываем к месту в ответах (окно, где
+//      больше всего его слов, — по порядку предложений), в кусок идут предложения, чьи слова в основном внутри куска;
+//   3. проверяем надёжность: предложения куска идут подряд, покрывают ≥ половины слов куска, кусок — не весь рассказ,
+//      не пересекается с другим куском в другую главу. Не нашли надёжно — кусок остаётся в исходной главе (лучше не
+//      перенести, чем потерять), причина — в списке kept.
+// Единица переноса — целое предложение текста после редактора: так «каждое предложение ровно в одной главе» проверяется
+// напрямую (тест fragments.test.ts) — сумма источников глав рассказчика = все предложения всех его рассказов.
+import { SPINE, spineItemsForQuestion, type SpineItem } from "@/content/questions/spine";
+import { exactYearsRu } from "@/lib/pipeline/years";
+import type { LifeBlock, StoryFact } from "@/lib/types";
+import { fold, splitSentences, tokens } from "./metrics";
+
+/** Запись разметки (#677 A). Кривое — отбрасываем (как .catch(undefined) у slots). */
+export interface Touched {
+  item: string;
+  questionId?: string;
+  level: "full" | "partial";
+  missing: string[];
+  cue: string;
+  quote: { start: string; end: string };
+}
+
+const MAX_TOUCHED = 8;
+const QUOTE_WORDS = 8;
+
+/** stories.touched → проверенный список. Не массив, нет пункта, уровня или начала цитаты — запись пропускаем. */
+export function readTouched(raw: unknown): Touched[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Touched[] = [];
+  for (const x of raw) {
+    if (out.length >= MAX_TOUCHED) break;
+    if (!x || typeof x !== "object") continue;
+    const r = x as Record<string, unknown>;
+    const q = r.quote as Record<string, unknown> | undefined;
+    const item = typeof r.item === "string" ? r.item.trim() : "";
+    const level = r.level === "full" || r.level === "partial" ? r.level : null;
+    const start = q && typeof q.start === "string" ? q.start.trim() : "";
+    const end = q && typeof q.end === "string" ? q.end.trim() : "";
+    if (!item || !level || !start) continue;
+    out.push({
+      item,
+      ...(typeof r.questionId === "string" && r.questionId.trim() ? { questionId: r.questionId.trim() } : {}),
+      level,
+      missing: Array.isArray(r.missing) ? r.missing.filter((m): m is string => typeof m === "string").slice(0, 3) : [],
+      cue: typeof r.cue === "string" ? r.cue.slice(0, 120) : "",
+      quote: { start, end: end || start },
+    });
+  }
+  return out;
+}
+
+// ---------------- слова ответа с местом ----------------
+
+interface Tok {
+  /** слово, fold (нижний регистр, ё → е, казахские буквы → русские) */
+  t: string;
+  /** номер ответа */
+  a: number;
+  /** сквозная позиция во всех ответах */
+  g: number;
+  /** позиция в тексте ответа */
+  from: number;
+  to: number;
+}
+
+function streamOf(answers: readonly string[]): Tok[] {
+  const out: Tok[] = [];
+  answers.forEach((text, a) => {
+    for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) out.push({ t: fold(m[0]), a, g: out.length, from: m.index!, to: m.index! + m[0].length });
+  });
+  return out;
+}
+
+/** Основа слова для неточного совпадения: падежи и окончания («Уштобе / Уштобе,», «рис / рисе», «чеке / чек»). */
+const stem = (t: string) => (t.length <= 4 ? t : t.slice(0, 5));
+const sameWord = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && stem(a) === stem(b));
+/** Значимое слово для привязки предложений: от трёх букв (числа — любые). */
+const content = (t: string) => t.length >= 3 || /^\d+$/.test(t);
+
+/**
+ * Где в ответе стоит последовательность слов цитаты: позиции начала с числом совпавших слов ≥ need. Совпадение — по
+ * основе слова, допускаются пропуски (модель могла выбросить «ну», «значит»): слово цитаты ищем в окне 2 слов вперёд.
+ */
+function findSeq(stream: readonly Tok[], words: readonly string[], lo: number, hi: number): { at: number; last: number; score: number }[] {
+  if (!words.length) return [];
+  const need = words.length <= 2 ? words.length : Math.ceil(words.length * 0.75);
+  const out: { at: number; last: number; score: number }[] = [];
+  for (let i = lo; i < hi; i++) {
+    if (!sameWord(stream[i]!.t, words[0]!) && !(words.length > 2 && sameWord(stream[i]!.t, words[1]!))) continue;
+    let p = i;
+    let score = 0;
+    let last = i;
+    for (const w of words) {
+      let hit = -1;
+      for (let k = p; k < Math.min(hi, p + 3); k++) {
+        if (stream[k]!.a !== stream[i]!.a) break;
+        if (sameWord(stream[k]!.t, w)) {
+          hit = k;
+          break;
+        }
+      }
+      if (hit >= 0) {
+        score += 1;
+        last = hit;
+        p = hit + 1;
+      }
+    }
+    if (score >= need) out.push({ at: i, last, score });
+  }
+  return out;
+}
+
+/** Кусок в ответах: сквозные позиции первого и последнего слова. null — не нашли надёжно (и почему). */
+export function locateQuote(answers: readonly string[], quote: Touched["quote"]): { from: number; to: number; answer: number } | { error: string } {
+  const stream = streamOf(answers);
+  const startW = tokens(quote.start).slice(0, QUOTE_WORDS);
+  const endW = tokens(quote.end).slice(-QUOTE_WORDS);
+  if (!startW.length) return { error: "пустая цитата" };
+  const starts = findSeq(stream, startW, 0, stream.length);
+  if (!starts.length) return { error: "начало куска не найдено в расшифровке" };
+  const best = Math.max(...starts.map((s) => s.score));
+  const top = starts.filter((s) => s.score === best);
+  if (top.length > 1) return { error: "начало куска встречается в расшифровке не один раз" };
+  const s = top[0]!;
+  // конец ищем в том же ответе, от начала куска; ближайший с лучшим совпадением
+  const answerEnd = stream.findIndex((x) => x.a > stream[s.at]!.a);
+  const hi = answerEnd < 0 ? stream.length : answerEnd;
+  const ends = findSeq(stream, endW, s.at, hi);
+  if (!ends.length) return { error: "конец куска не найден в расшифровке" };
+  const bestEnd = Math.max(...ends.map((e) => e.score));
+  const e = ends.find((x) => x.score === bestEnd)!;
+  const to = Math.max(e.last, s.last);
+  return { from: s.at, to, answer: stream[s.at]!.a };
+}
+
+// ---------------- предложения текста после редактора → место в ответах ----------------
+
+export interface SentenceAnchor {
+  /** предложение текста истории (как splitSentences) */
+  text: string;
+  /** номер абзаца текста */
+  paragraph: number;
+  /** доля значимых слов предложения, найденных в окне ответов (0…1) */
+  score: number;
+  /** сквозные позиции найденных слов в ответах */
+  hits: number[];
+}
+
+interface Para {
+  /** абзац, как в тексте */
+  raw: string;
+  /** разделитель ПОСЛЕ абзаца, как в тексте («\n», «\n\n») */
+  sep: string;
+  sentences: string[];
+}
+
+/** Текст → абзацы с разделителями и предложения (те же, что splitSentences у сборщика и проверок). */
+function parasOf(text: string): Para[] {
+  const parts = text.split(/(\n+)/);
+  const out: Para[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const raw = parts[i] ?? "";
+    const sep = parts[i + 1] ?? "";
+    if (!raw.trim()) {
+      if (out.length && sep) out[out.length - 1]!.sep += sep;
+      continue;
+    }
+    out.push({ raw, sep, sentences: splitSentences(raw) });
+  }
+  return out;
+}
+
+/**
+ * Привязка предложений к ответам: для каждого предложения — окно ответов, где больше всего его разных значимых слов
+ * (окно не длиннее 2× слов предложения + 8). При равенстве — ближайшее к предыдущему предложению: редактор порядок
+ * не меняет. Предложение, которого в ответах нет (связка редактора), получает score 0 и пустые hits.
+ */
+export function anchorSentences(text: string, answers: readonly string[]): SentenceAnchor[] {
+  const stream = streamOf(answers);
+  const where = new Map<string, number[]>();
+  for (const x of stream) if (content(x.t)) where.set(stem(x.t), [...(where.get(stem(x.t)) ?? []), x.g]);
+  const out: SentenceAnchor[] = [];
+  let prev = 0;
+  parasOf(text).forEach((p, paragraph) => {
+    for (const sentence of p.sentences) {
+      const words = [...new Set(tokens(sentence).filter(content).map(stem))];
+      const hits: { g: number; w: number }[] = [];
+      words.forEach((w, wi) => {
+        for (const g of where.get(w) ?? []) hits.push({ g, w: wi });
+      });
+      hits.sort((a, b) => a.g - b.g);
+      const span = 2 * tokens(sentence).length + 8;
+      let best: { lo: number; hi: number; distinct: number; dist: number } | null = null;
+      const count = new Map<number, number>();
+      let lo = 0;
+      for (let hi = 0; hi < hits.length; hi++) {
+        count.set(hits[hi]!.w, (count.get(hits[hi]!.w) ?? 0) + 1);
+        while (hits[hi]!.g - hits[lo]!.g > span) {
+          const w = hits[lo]!.w;
+          const c = (count.get(w) ?? 1) - 1;
+          if (c) count.set(w, c);
+          else count.delete(w);
+          lo += 1;
+        }
+        const distinct = count.size;
+        const dist = Math.abs((hits[lo]!.g + hits[hi]!.g) / 2 - prev);
+        if (!best || distinct > best.distinct || (distinct === best.distinct && dist < best.dist)) best = { lo, hi, distinct, dist };
+      }
+      const score = words.length && best ? best.distinct / words.length : 0;
+      const win = best ? hits.slice(best.lo, best.hi + 1).map((h) => h.g) : [];
+      if (score >= 0.5 && win.length) prev = (win[0]! + win[win.length - 1]!) / 2;
+      out.push({ text: sentence, paragraph, score, hits: score >= 0.5 ? win : [] });
+    }
+  });
+  return out;
+}
+
+// ---------------- кусок ----------------
+
+/** Предложение привязано к ответам уверенно — его место можно сравнивать с куском. */
+const ANCHORED = 0.5;
+/** Предложение в куске: такая доля его найденных слов — внутри куска. */
+const INSIDE = 0.5;
+/** Кусок покрыт текстом: такая доля разных значимых слов куска есть в выбранных предложениях. */
+const COVERAGE = 0.5;
+
+export interface Fragment {
+  /** пункт костяка, из-за которого кусок уходит */
+  item: string;
+  level: Touched["level"];
+  /** вопрос банка, под которым кусок встаёт в свою главу (порядок по костяку, подзаголовок) */
+  questionId: string;
+  /** глава, куда кусок уходит */
+  block: LifeBlock;
+  /** номера предложений текста истории (splitSentences по абзацам, сквозные) */
+  sentences: number[];
+  /** кусок ответа рассказчика (эталон «Голоса» для своей главы) */
+  answer: { index: number; from: number; to: number; text: string };
+}
+
+export interface StoryCut {
+  fragments: Fragment[];
+  /** куски, которые остались в исходной главе, — с причиной (видно в scores главы и в eval) */
+  kept: { item: string; reason: string }[];
+}
+
+const itemById = new Map(SPINE.map((i) => [i.id, i]));
+
+/** Вопрос, под которым кусок встаёт в главу пункта: вопрос из разметки, если он закрывает этот пункт, иначе основной. */
+function questionFor(item: SpineItem, questionId?: string): string {
+  if (questionId && spineItemsForQuestion(questionId).some((i) => i.id === item.id)) return questionId;
+  return item.questions[0]!;
+}
+
+export interface CutInput {
+  /** раздел, где рассказ записан */
+  block: LifeBlock;
+  /** текст истории для главы (после редактора) */
+  text: string;
+  /** ответы рассказчика: основной, потом уточнения */
+  answers: readonly string[];
+  /** разметка истории и её уточнений (экскурсия пишет свою) */
+  touched: readonly Touched[];
+}
+
+/**
+ * Куски одной истории в другие главы. canMove(block) — у рассказчика в этом разделе есть свои готовые рассказы (иначе
+ * у куска нет главы, и он остаётся в исходной: раздела в книге ещё нет).
+ */
+export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean): StoryCut {
+  const kept: StoryCut["kept"] = [];
+  if (!input.touched.length) return { fragments: [], kept };
+  const stream = streamOf(input.answers);
+  const anchors = anchorSentences(input.text, input.answers);
+  const found: Fragment[] = [];
+  for (const t of input.touched) {
+    const item = itemById.get(t.item);
+    if (!item) {
+      kept.push({ item: t.item, reason: "нет такого пункта костяка" });
+      continue;
+    }
+    if (item.block === input.block) continue; // пункт своей главы — переносить некуда
+    if (!canMove(item.block)) {
+      kept.push({ item: t.item, reason: `в разделе «${item.block}» у рассказчика ещё нет своих рассказов — кусок остаётся` });
+      continue;
+    }
+    const at = locateQuote(input.answers, t.quote);
+    if ("error" in at) {
+      kept.push({ item: t.item, reason: at.error });
+      continue;
+    }
+    const inside = (a: SentenceAnchor) => a.hits.length > 0 && a.hits.filter((g) => g >= at.from && g <= at.to).length / a.hits.length >= INSIDE;
+    const sure = (a: SentenceAnchor) => a.score >= ANCHORED && a.hits.length > 0;
+    const picked = anchors.map((a, i) => (sure(a) && inside(a) ? i : -1)).filter((i) => i >= 0);
+    if (!picked.length) {
+      kept.push({ item: t.item, reason: "кусок не найден в тексте после редактора" });
+      continue;
+    }
+    const first = picked[0]!;
+    const last = picked[picked.length - 1]!;
+    const range = Array.from({ length: last - first + 1 }, (_, k) => first + k);
+    // между предложениями куска уверенно стоит чужое предложение — кусок в тексте не подряд
+    if (range.some((i) => !picked.includes(i) && sure(anchors[i]!))) {
+      kept.push({ item: t.item, reason: "кусок в тексте после редактора идёт не подряд" });
+      continue;
+    }
+    if (range.length === anchors.length) {
+      kept.push({ item: t.item, reason: "кусок — весь рассказ: рассказ остаётся в своей главе целиком" });
+      continue;
+    }
+    const piece = stream.slice(at.from, at.to + 1);
+    const want = new Set(piece.map((x) => x.t).filter(content).map(stem));
+    const got = new Set(range.flatMap((i) => tokens(anchors[i]!.text).filter(content).map(stem)));
+    const coverage = want.size ? [...want].filter((w) => got.has(w)).length / want.size : 0;
+    if (coverage < COVERAGE) {
+      kept.push({ item: t.item, reason: `текст после редактора покрывает кусок на ${Math.round(coverage * 100)} % — мало` });
+      continue;
+    }
+    const a = piece[0]!.a;
+    const answer = input.answers[a]!;
+    const fromChar = piece[0]!.from;
+    // до конца предложения ответа: точка, «!», «?», «…» сразу после последнего слова
+    const tail = /^[^\p{L}\p{N}]*?[.!?…]+/u.exec(answer.slice(piece[piece.length - 1]!.to))?.[0] ?? "";
+    const toChar = piece[piece.length - 1]!.to + (tail.length <= 4 ? tail.length : 0);
+    found.push({
+      item: item.id,
+      level: t.level,
+      questionId: questionFor(item, t.questionId),
+      block: item.block,
+      sentences: range,
+      answer: { index: a, from: fromChar, to: toChar, text: answer.slice(fromChar, toChar).trim() },
+    });
+  }
+  // пересечения: куски в одну главу сливаются; кусок в другую главу, задевший уже взятые предложения, остаётся
+  found.sort((x, y) => x.sentences[0]! - y.sentences[0]! || x.item.localeCompare(y.item));
+  const owner = new Map<number, LifeBlock>();
+  const fragments: Fragment[] = [];
+  for (const f of found) {
+    if (f.sentences.some((i) => owner.has(i) && owner.get(i) !== f.block)) {
+      kept.push({ item: f.item, reason: "кусок пересекается с куском в другую главу" });
+      continue;
+    }
+    for (const i of f.sentences) owner.set(i, f.block);
+    fragments.push(f);
+  }
+  // все куски вместе не должны унести весь рассказ
+  if (fragments.length && owner.size >= anchors.length) {
+    const last = fragments.pop()!;
+    kept.push({ item: last.item, reason: "куски вместе — весь рассказ: последний остаётся в своей главе" });
+  }
+  return { fragments, kept };
+}
+
+// ---------------- текст частей ----------------
+
+/** Текст истории без предложений из drop — абзацы и разделители как были; абзац без предложений исчезает. */
+export function textWithout(text: string, drop: ReadonlySet<number>): string {
+  let n = 0;
+  const out: string[] = [];
+  for (const p of parasOf(text)) {
+    const keep = p.sentences.filter(() => !drop.has(n++));
+    if (!keep.length) continue;
+    out.push(keep.length === p.sentences.length ? p.raw.trim() : keep.join(" "));
+    out.push(p.sep || "\n\n");
+  }
+  out.pop();
+  return out.join("").trim();
+}
+
+/** Текст только из предложений take (по абзацам, как в истории). */
+export function textOnly(text: string, take: ReadonlySet<number>): string {
+  const total = parasOf(text).reduce((n, p) => n + p.sentences.length, 0);
+  return textWithout(text, new Set(Array.from({ length: total }, (_, i) => i).filter((i) => !take.has(i))));
+}
+
+/** Все предложения текста по порядку — те же, что у textWithout / textOnly. */
+export function sentencesOf(text: string): string[] {
+  return parasOf(text).flatMap((p) => p.sentences);
+}
+
+/** Куски ответов, слитые по ответу: пересекающиеся и соседние — в один (два пункта на одни слова). */
+export function mergeSpans(spans: readonly Fragment["answer"][], answers: readonly string[]): Fragment["answer"][] {
+  const out: Fragment["answer"][] = [];
+  for (const c of [...spans].sort((a, b) => a.index - b.index || a.from - b.from)) {
+    const last = out[out.length - 1];
+    if (last && last.index === c.index && c.from <= last.to + 1) {
+      last.to = Math.max(last.to, c.to);
+      last.text = answers[c.index]!.slice(last.from, last.to).trim();
+    } else out.push({ ...c });
+  }
+  return out;
+}
+
+/** Ответ без вырезанных кусков (эталон «Голоса» исходной главы). */
+export function answersWithout(answers: readonly string[], cuts: readonly Fragment["answer"][]): string[] {
+  const merged = mergeSpans(cuts, answers);
+  return answers.map((text, i) => {
+    const mine = merged.filter((c) => c.index === i).sort((a, b) => b.from - a.from);
+    let out = text;
+    for (const c of mine) out = `${out.slice(0, c.from)} ${out.slice(c.to)}`;
+    return out.replace(/[ \t]{2,}/g, " ").trim();
+  });
+}
+
+const valueIn = (f: StoryFact, text: string) => {
+  const words = (f.value.match(/[\p{L}][\p{L}-]*/gu) ?? []).filter((w) => w.length >= 3).map((w) => stem(fold(w)));
+  if (!words.length) return false;
+  const have = new Set(tokens(text).map(stem));
+  return words.some((w) => have.has(w));
+};
+
+/**
+ * Части текста, к которым относится факт: год факта звучит в части — по году (год точнее имени: «из-под Посьета» есть и
+ * в «Родители мои из-под Посьета», а 1937 — только в куске о переезде); года нигде нет — по имени / месту (основа
+ * слова). Пусто — факт нигде не звучит (модель edit вывела его сама): он остаётся у своей истории.
+ */
+export function factPlaces(f: StoryFact, texts: readonly string[]): number[] {
+  if (f.year) {
+    const byYear = texts.map((t, i) => (exactYearsRu(t).has(f.year!) ? i : -1)).filter((i) => i >= 0);
+    if (byYear.length) return byYear;
+  }
+  return texts.map((t, i) => (valueIn(f, t) ? i : -1)).filter((i) => i >= 0);
+}

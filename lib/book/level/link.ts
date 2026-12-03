@@ -188,3 +188,48 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   const ok = reasons.length === 0;
   return { ok, link: ok ? link : "", reasons, retryNote: ok ? null : reasons.map((r) => `• ${r}`).join("\n").slice(0, 1200) };
 }
+
+// ---------------- #656: «связку не на чем строить» ----------------
+
+/** Пробел главы вида «связка» (#656, флаг multi_topic): чего не хватило, чтобы связать главу с предыдущей. */
+export interface LinkGap {
+  /**
+   * `link:<раздел>` — НЕ пункт костяка: нынешнее интервью (lib/interview/gaps.ts) читает из gaps только пункты костяка
+   * и такую запись пропускает; новый читатель берёт её по kind.
+   */
+  item: string;
+  title: string;
+  /** Вопросы банка первого пункта главы — о нём (переход: когда и куда) спрашивать */
+  questions: string[];
+  kind: "link";
+  /** Чего не хватило: год и / или место перехода */
+  missing: ("year" | "place")[];
+  /** Пункт костяка, с которого начинается глава (переход в неё) */
+  at?: string;
+  /** Предыдущая глава — с ней связка не построилась */
+  previous: LifeBlock;
+}
+
+export const isLinkGap = (g: { item?: string; kind?: unknown }) => g.kind === "link" || (typeof g.item === "string" && g.item.startsWith("link:"));
+
+/**
+ * Связка не прошла проверки потому, что модели не на что опереться: для перехода ей понадобились год или место, которых
+ * рассказчик не называл (причины checkLink «в связке год или число…», «в связке имя или место…»). Другие причины (голос,
+ * длина, первое лицо) — не пробел рассказа, а промах модели: null. Без ИИ.
+ */
+export function linkGap(o: { block: LifeBlock; previous: LifeBlock; reasons: readonly string[]; firstItem?: { id: string; questions: readonly string[] } | null }): LinkGap | null {
+  const missing: LinkGap["missing"] = [];
+  if (o.reasons.some((r) => r.startsWith("в связке год или число"))) missing.push("year");
+  if (o.reasons.some((r) => r.startsWith("в связке имя или место"))) missing.push("place");
+  if (!missing.length) return null;
+  const what = missing.map((m) => (m === "year" ? "год" : "место")).join(" и ");
+  return {
+    item: `link:${o.block}`,
+    title: `Связку «${chapterTitle(o.previous)}» → «${chapterTitle(o.block)}» не на чем строить: рассказчик не назвал ${what} перехода`,
+    questions: o.firstItem ? [...o.firstItem.questions] : [],
+    kind: "link",
+    missing,
+    ...(o.firstItem ? { at: o.firstItem.id } : {}),
+    previous: o.previous,
+  };
+}
