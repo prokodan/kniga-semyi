@@ -17,12 +17,12 @@ import "server-only";
 //          проверками (level/behest-run.ts), результат — в scores.behest главной строки.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BLOCKS } from "@/content/questions/blocks";
-import { resolveBankV2 } from "@/content/questions/spine";
+import { SPINE, resolveBankV2, spineFor } from "@/content/questions/spine";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { BEHEST_TR_VERSION, legacyBehest, readBehest, type StoredBehest } from "@/lib/book/level/behest";
 import { translateBehest } from "@/lib/book/level/behest-run";
-import { NO_LINK, linkHash, linkable, narratorWords, nextChapter, previousChapter } from "@/lib/book/level/link";
+import { NO_LINK, isLinkGap, linkGap, linkHash, linkable, narratorWords, nextChapter, previousChapter, type LinkGap } from "@/lib/book/level/link";
 import { makeLink } from "@/lib/book/level/link-run";
 import { isShownChapter } from "@/lib/book/level/review";
 import { narratorGender } from "@/lib/book/narrator";
@@ -42,6 +42,8 @@ import { TRANSLATION_POLICY } from "./translate-policy";
 import { JudgeUnratedError, assembleOnce, coherencePasses, judgeForDecision, readerText, type OriginSource } from "./chapter";
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
 import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
+import { readTouched } from "./fragments";
+import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
 import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
 import { translateChapter } from "./translate";
 
@@ -145,6 +147,10 @@ interface Loaded {
   flagOn: boolean;
   /** ОТК (подфлаг judge_pairwise, #599): показ главы решает попарное сравнение «глава против рассказов» */
   pairwiseOn: boolean;
+  /** #677: флаг multi_topic — куски по главам и пробел «связку не на чем строить» (#656) */
+  multiOn?: boolean;
+  /** #677: куски, пришедшие в главу, унесённые из неё и оставшиеся на месте (с причиной) — в scores.fragments */
+  fragments?: { in: MovedPiece[]; out: MovedPiece[]; kept: ChapterPieces["kept"] };
 }
 
 export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Promise<Loaded | null> {
@@ -154,26 +160,30 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   const { data: st } = await db.from("storytellers").select("*").eq("id", key.storytellerId).maybeSingle();
   if (!st) return null;
   const teller = st as { name: string; gender?: "f" | "m" | null; entity_id?: string | null; birth_year?: number | null };
-  const { data: rows, error } = await db
-    .from("stories")
-    .select("*")
-    .eq("family_id", key.familyId)
-    .eq("storyteller_id", key.storytellerId)
-    .eq("block", key.block)
-    .is("parent_story_id", null);
+  const ctx = { familyId: fam.id, labs: fam.labs ?? [] };
+  // #677 (флаг multi_topic вместе с book_assembler): глава собирается из всех рассказов рассказчика — свои истории
+  // минус унесённые куски + чужие куски о главе (multi-topic.ts). Без флага — запрос и раскладка как были.
+  const multi = flag("book_assembler", ctx) && flag("multi_topic", ctx);
+  const { data: rows, error } = multi
+    ? await db.from("stories").select("*").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId)
+    : await db.from("stories").select("*").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId).eq("block", key.block).is("parent_story_id", null);
   if (error) throw new Error(`stories: ${error.message}`);
-  const all = (rows ?? []) as Story[];
+  const fetched = (rows ?? []) as Story[];
+  const top = multi ? fetched.filter((s) => !s.parent_story_id && s.block) : fetched;
+  const all = multi ? top.filter((s) => s.block === key.block) : top;
   const ready = all.filter((s) => s.status === "ready");
-  const texts = await loadStoryTexts(db, ready.map((s) => s.id));
+  const readyAll = multi ? top.filter((s) => s.status === "ready") : ready;
+  const texts = await loadStoryTexts(db, readyAll.map((s) => s.id));
   const { data: ents } = await db.from("family_entities").select("*").eq("family_id", key.familyId);
   const entities = ((ents ?? []) as (FamilyEntity & { same_as?: string | null })[]).filter((e) => !e.same_as);
   const packs = fam.culture_packs?.length ? fam.culture_packs : [...DEFAULT_CULTURE_PACKS];
   const bank = new Map(resolveBankV2(packs, "ru").map((q) => [q.id, q.ru]));
-  const withTexts = ready.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim());
+  const textsAll = readyAll.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim());
+  const withTexts = multi ? textsAll.filter((s) => s.block === key.block) : textsAll;
   const answersOf = (s: Story) => [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].map((a) => (a ?? "").trim()).filter(Boolean);
   // #495: рассказ раздела в основном казахский — глава собирается из оригинала (слов рассказчика), а не из русской версии
   const origin = chapterOrigin(withTexts.map((s) => ({ answers: answersOf(s) })));
-  const stories: SourceStory[] = withTexts.map((s) => {
+  const toSource = (s: Story, origin: ChapterOrigin): SourceStory => {
     const answers = answersOf(s);
     const own = originalText({ answers, textRu: s.text_ru!.trim() }, origin);
     // заголовок и яркая фраза истории — русские (их писал редактор): в казахскую главу их не берём
@@ -195,7 +205,25 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
       followups: (s.followups ?? []).filter((f) => f.answer?.trim()).map((f) => ({ question: f.question ?? "", answer: f.answer })),
       createdAt: s.created_at,
     };
-  });
+  };
+  let stories: SourceStory[] = withTexts.map((s) => toSource(s, origin));
+  let fragments: Loaded["fragments"];
+  if (multi) {
+    const byBlock = new Map<string, Story[]>();
+    for (const s of textsAll) byBlock.set(s.block!, [...(byBlock.get(s.block!) ?? []), s]);
+    const origins = new Map([...byBlock].map(([b, xs]) => [b, b === key.block ? origin : chapterOrigin(xs.map((x) => ({ answers: answersOf(x) })))]));
+    const originOf = (b: LifeBlock) => origins.get(b) ?? "ru";
+    // разметка рассказа и его уточнений: ответ на экскурсию — уточнение к той же истории со своей разметкой (#677 B.2)
+    const touchedOf = (id: string) => {
+      const list = fetched.filter((x) => x.id === id || x.parent_story_id === id).flatMap((x) => readTouched(x.touched));
+      // одна и та же запись могла прийти и в основной истории (story_id уточнения), и в самом уточнении
+      return list.filter((t, i) => list.findIndex((u) => u.item === t.item && u.quote.start === t.quote.start && u.quote.end === t.quote.end) === i);
+    };
+    const tellerStories: TellerStory[] = textsAll.map((s) => ({ ...toSource(s, originOf(s.block!)), block: s.block!, touched: touchedOf(s.id) }));
+    const pieces = chapterPieces(key.block, tellerStories, { question: (q) => bank.get(q) ?? "", originOf });
+    stories = pieces.stories;
+    if (pieces.in.length || pieces.out.length || pieces.kept.length) fragments = { in: pieces.in, out: pieces.out, kept: pieces.kept.slice(0, 20) };
+  }
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
@@ -205,8 +233,10 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
     entities,
     active: all.some((s) => ACTIVE.includes(s.status)),
     newest: ready.map((s) => s.updated_at).sort().at(-1) ?? "",
-    flagOn: flag("book_assembler", { familyId: fam.id, labs: fam.labs ?? [] }),
-    pairwiseOn: flag("judge_pairwise", { familyId: fam.id, labs: fam.labs ?? [] }),
+    flagOn: flag("book_assembler", ctx),
+    pairwiseOn: flag("judge_pairwise", ctx),
+    ...(multi ? { multiOn: true } : {}),
+    ...(fragments ? { fragments } : {}),
   };
 }
 
@@ -280,7 +310,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           gaps,
           attempts: 0,
           status: "rejected",
-          scores: {},
+          scores: loaded.fragments ? { fragments: loaded.fragments } : {},
         });
         const old = rows.filter((r) => r.lang !== base).map((r) => r.id);
         if (old.length) await db.from("book_chapters").delete().in("id", old);
@@ -289,7 +319,18 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       }
       const res = await assembleOnce(rec.ai, src, null, opts);
       const status = res.checks.ok ? "checking" : res.checks.retryNote ? "assembling" : "rejected";
-      await upsert(db, key, base, ruPatch(res.composed, res.checks, { source_hash: hash, gaps, attempts: 1, status, scores: { ...res.checks.scores, models: { assemble: rec.models.assemble }, attempts: 1, ...(base !== "ru" ? { origin: base } : {}) } }));
+      await upsert(
+        db,
+        key,
+        base,
+        ruPatch(res.composed, res.checks, {
+          source_hash: hash,
+          gaps,
+          attempts: 1,
+          status,
+          scores: { ...res.checks.scores, models: { assemble: rec.models.assemble }, attempts: 1, ...(base !== "ru" ? { origin: base } : {}), ...(loaded.fragments ? { fragments: loaded.fragments } : {}) },
+        }),
+      );
       // переводы старого текста главы больше не годятся (и прежняя главная строка, если язык оригинала сменился)
       const stale = rows.filter((r) => r.lang !== base).map((r) => r.id);
       if (stale.length) await db.from("book_chapters").delete().in("id", stale);
@@ -313,7 +354,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         gaps,
         attempts: 2,
         status,
-        scores: { ...(better ? res.checks.scores : ru.scores), models: { assemble: rec.models.assemble }, attempts: 2, ...(base !== "ru" ? { origin: base } : {}) },
+        scores: { ...(better ? res.checks.scores : ru.scores), models: { assemble: rec.models.assemble }, attempts: 2, ...(base !== "ru" ? { origin: base } : {}), ...(loaded.fragments ? { fragments: loaded.fragments } : {}) },
       });
       return { unit: "retry", status, more: status === "checking" || key.block === "legacy" };
     }
@@ -658,8 +699,10 @@ async function linkUnit(
 
     // 5. связка этой главы
     if ((ru.link_hash ?? null) !== want) {
+      // #656 (флаг multi_topic): пробел «связку не на чем строить» живёт в gaps главы, пока связка не построена
+      const gapsWith = (gap: LinkGap | null) => (loaded.multiOn ? { gaps: [...(ru.gaps ?? []).filter((g) => !isLinkGap(g)), ...(gap ? [gap as unknown as BookChapter["gaps"][number]] : [])] } : {});
       if (want === NO_LINK || !prev) {
-        await upsert(db, key, "ru", { source_hash: hash, link: null, link_hash: NO_LINK });
+        await upsert(db, key, "ru", { source_hash: hash, link: null, link_hash: NO_LINK, ...gapsWith(null) });
         return { unit: "link", status: "связки нет — перед главой нет главы", more: true };
       }
       const before = await loadChapterSource(db, { ...key, block: prev.block });
@@ -675,11 +718,14 @@ async function linkUnit(
         },
         opts,
       );
+      const first = spineFor(loaded.src.packs, key.block).find((i) => i.level === "must") ?? null;
+      const gap = made.link ? null : linkGap({ block: key.block, previous: prev.block, reasons: made.reasons, firstItem: first });
       await upsert(db, key, "ru", {
         source_hash: hash,
         link: made.link,
         link_hash: want,
         scores: { ...ru.scores, link: { ok: Boolean(made.link), reasons: made.reasons.slice(0, 6), attempts: made.attempts, previous: prev.block, model: rec.models.assemble } },
+        ...gapsWith(gap),
       });
       return { unit: "link", status: made.link ? "связка готова" : "без связки — не прошла проверки", more: true };
     }
@@ -722,6 +768,50 @@ async function linkUnit(
     if (e instanceof AiUnavailableError) throw e;
     console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: связка — ${e instanceof Error ? e.message : e}`);
     return null;
+  }
+}
+
+/**
+ * #677: разделы, связанные кусками с недавно изменёнными рассказами. Для рассказчиков из newest (семьи с multi_topic)
+ * читаем рассказы с разметкой: рассказ с куском в раздел T изменился → T «изменился» тогда же; в разделе T изменился
+ * рассказ → раздел рассказа с куском в T «изменился» тогда же. Колонки touched ещё нет / ошибка — ничего не добавляем.
+ */
+async function addFragmentNeighbours(db: SupabaseClient, newest: Map<string, { key: ChapterKey; at: string }>, labs: Map<string, string[]>, now: number): Promise<void> {
+  const on = (familyId: string) => flag("book_assembler", { familyId, labs: labs.get(familyId) ?? [] }) && flag("multi_topic", { familyId, labs: labs.get(familyId) ?? [] });
+  const tellers = [...new Set([...newest.values()].filter((v) => on(v.key.familyId)).map((v) => v.key.storytellerId))];
+  if (!tellers.length) return;
+  try {
+    const { data, error } = await db
+      .from("stories")
+      .select("id, family_id, storyteller_id, block, parent_story_id, updated_at, touched")
+      .in("storyteller_id", tellers)
+      .not("touched", "is", null)
+      .limit(500);
+    if (error) return;
+    const rows = (data ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock | null; updated_at: string; touched?: unknown }[];
+    const keyOf = (k: ChapterKey) => `${k.familyId}|${k.storytellerId}|${k.block}`;
+    // раздел без своей главы (и без свежих рассказов) не будим: в нём ещё нет своих рассказов — куску некуда уйти
+    const { data: built } = await db.from("book_chapters").select("family_id, storyteller_id, block").in("storyteller_id", tellers);
+    const hasChapter = new Set(((built ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock }[]).map((c) => keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block })));
+    const since = new Date(now - ASSEMBLE_WINDOW_MS).toISOString();
+    const bump = (k: ChapterKey, at: string) => {
+      const was = newest.get(keyOf(k));
+      if (!was || was.at < at) newest.set(keyOf(k), { key: k, at });
+    };
+    const snapshot = new Map([...newest].map(([id, v]) => [id, v.at]));
+    for (const r of rows) {
+      if (!r.block || !on(r.family_id)) continue;
+      const home = { familyId: r.family_id, storytellerId: r.storyteller_id, block: r.block };
+      const targets = [...new Set(readTouched(r.touched).map((t) => SPINE.find((i) => i.id === t.item)?.block).filter((b): b is LifeBlock => Boolean(b) && b !== r.block))];
+      for (const block of targets) {
+        const target = { ...home, block };
+        if (r.updated_at > since && (hasChapter.has(keyOf(target)) || snapshot.has(keyOf(target)))) bump(target, r.updated_at);
+        const changed = snapshot.get(keyOf(target));
+        if (changed) bump(home, changed);
+      }
+    }
+  } catch {
+    // разметка не прочиталась — разделы соберутся по своим историям, как без флага
   }
 }
 
@@ -772,6 +862,9 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
       langs.set(f.id, chapterLangs(f));
     }
   }
+  // #677 (флаг multi_topic): глава зависит и от чужих рассказов — кусок из «Корней» о юности меняет главу «Юность»,
+  // а первый свой рассказ в «Юности» позволяет унести кусок из «Корней». Такие разделы — тоже «история изменилась».
+  await addFragmentNeighbours(db, newest, labs, now);
   const delay = new Date(now - ASSEMBLE_DELAY_MS).toISOString();
   for (const [id, v] of newest) {
     if (out.has(id) || v.at > delay) continue; // история только что готова — ждём, вдруг сессия продолжается

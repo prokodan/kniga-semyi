@@ -20,7 +20,16 @@ import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { BLOCKS } from "@/content/questions/blocks";
 import { JudgeUnratedError, SECOND_JUDGE_BAND, judgeChapter, nearThreshold, runAssemble } from "./chapter";
 import { COHERENCE_MIN } from "./checks";
-import { assembleInput } from "./source";
+import { assembleInput, sourceHash } from "./source";
+import { KIM_LOVE, KIM_TALKER, KIM_WORK, KIM_YOUTH, type TalkerStory } from "./multi-topic.fixture";
+import { SPINE, resolveBankV2 } from "@/content/questions/spine";
+
+/** #677: хэш источника глав Кима без флага — посчитан на main 603c07d (до #677), тем же кодом. */
+const MAIN_HASH: Record<string, string> = {
+  roots: "284933da1770d6b1ec8afacb6de1e0a81f03dabaa3e82611a2b588397250634e",
+  youth: "9ce6a41807687aec5671972736b9fa72376b7228097479b626e4139d32843252",
+  work: "65be801a57eddb6c43b05a3b67c209a5f0374875158a7d5eafebabbe4e51f4f9",
+};
 import { ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unratedLabel, unratedPause, type ChapterKey } from "./job";
 import { needsTranslationReview, readBack } from "./back";
 
@@ -1006,5 +1015,132 @@ describe("#514 (подфлаг third_lang): докупленный третий 
     expect(await dueChapters(ready.db, now)).toEqual([]);
     (ready.tables.families![0] as { labs: string[] }).labs = all;
     expect(await dueChapters(ready.db, now)).toEqual([{ familyId: FAM, storytellerId: ST, block: "roots" }]);
+  });
+});
+
+describe("#677 M2 (флаг multi_topic): куски ответа по своим главам", () => {
+  const row = (s: TalkerStory, o: Row = {}) =>
+    story(s.id, s.block, s.question_id, s.text_ru, { transcript: s.transcript, facts: s.facts, touched: s.touched, title: `Заголовок ${s.block}`, ...o });
+  const kim = (o: { touched?: boolean } = {}) => KIM_TALKER.map((s) => row(s, o.touched === false ? { touched: null } : {}));
+  const KEY = (block: string) => ({ familyId: FAM, storytellerId: ST, block: block as ChapterKey["block"] });
+  /** Строка главы без служебного (id, время) — для сравнения «байт в байт». */
+  const plainRow = (r: BookChapter | undefined) => {
+    if (!r) return r;
+    const rest: Record<string, unknown> = { ...r };
+    for (const k of ["id", "created_at", "updated_at"]) delete rest[k];
+    return rest;
+  };
+
+  it("без multi_topic — сборка байт в байт: разметка в stories ничего не меняет (источник, вход модели, хэш, строка главы)", async () => {
+    for (const block of ["roots", "youth", "work"]) {
+      const withT = (await loadChapterSource(setup({ stories: kim() }).db, KEY(block)))!;
+      const without = (await loadChapterSource(setup({ stories: kim({ touched: false }) }).db, KEY(block)))!;
+      expect(withT).toEqual(without);
+      expect(withT.multiOn).toBeUndefined();
+      expect(withT.fragments).toBeUndefined();
+      expect(JSON.stringify(assembleInput(withT.src))).toBe(JSON.stringify(assembleInput(without.src)));
+      // хэш источника посчитан на main до #677 (тот же код без флага): изменится — пересоберутся все главы семей
+      expect(sourceHash(withT.src)).toBe(MAIN_HASH[block]);
+      const a = setup({ stories: kim() });
+      const b = setup({ stories: kim({ touched: false }) });
+      await a.drive(block);
+      await b.drive(block);
+      expect(plainRow(a.chapter(block))).toEqual(plainRow(b.chapter(block)));
+      expect(a.calls).toEqual(b.calls);
+    }
+  });
+
+  it("с флагом: кусок «Юности» о работе агрономом уходит в главу «Работа», в «Юности» его нет; полный рассказ в stories не тронут", async () => {
+    const t = setup({ stories: kim(), labs: ["book_assembler", "multi_topic"] });
+    const youth = (await loadChapterSource(t.db, KEY("youth")))!;
+    expect(youth.multiOn).toBe(true);
+    expect(youth.src.stories.map((s) => s.text).join(" ")).not.toMatch(/агрономом|Галю/);
+    expect(youth.fragments!.out.map((p) => [p.block, p.items])).toEqual([
+      ["work", ["W1", "W3"]],
+      ["love", ["L1"]],
+    ]);
+    await t.drive("youth");
+    await t.drive("work");
+    // «Юность» без двух кусков — три фразы: глава «мало слов» (рассказами), но и в её строке видно, что унесено
+    expect(t.chapter("youth")).toMatchObject({ status: "rejected" });
+    expect((t.chapter("youth")!.scores as { fragments: { out: { block: string }[] } }).fragments.out.map((p) => p.block)).toEqual(["work", "love"]);
+    expect(t.chapter("work")!.text).toMatch(/В шестьдесят втором пришёл агрономом в совхоз/);
+    expect((t.chapter("work")!.scores as { fragments: { in: { storyId: string; block: string }[] } }).fragments.in).toEqual([
+      { storyId: KIM_YOUTH.id, block: "youth", items: ["W1", "W3"], sentences: [3] },
+    ]);
+    // ссылка на исходный рассказ: его id — в порядке историй главы (рассказ в «Рассказах» своего раздела)
+    expect(t.chapter("work")!.story_order).toContain(KIM_YOUTH.id);
+    // вход модели «Работы» — вопрос банка пункта куска, а не вопрос «Юности»
+    expect(t.calls.filter((c) => c.step === "assemble").at(-1)!.questions).toContain(new Map(resolveBankV2(["kz"], "ru").map((q) => [q.id, q.ru])).get("work-01"));
+    // строки stories не меняются: полный рассказ и аудио — в «Рассказах»
+    expect(t.tables.stories!.find((r) => r.id === KIM_YOUTH.id)!.text_ru).toBe(KIM_YOUTH.text_ru);
+  });
+
+  it("ответ на экскурсию (уточнение со своей записью) тоже размечен: его кусок уходит в свою главу", async () => {
+    const answer = "В армии служил в Чите, три года, танкистом. Вернулся в пятьдесят девятом.";
+    const ex: TalkerStory = {
+      ...KIM_WORK,
+      id: "11111111-0000-4000-8000-000000000010",
+      block: "work",
+      question_id: "work-01",
+      transcript: "Агрономом я сорок лет проработал, в совхозе.",
+      text_ru: "Агрономом я сорок лет проработал, в совхозе. В армии я служил в Чите три года, танкистом. Вернулся в пятьдесят девятом.",
+      followups: [{ question: "Вы упомянули армию — где служили?", answer }],
+      touched: null,
+    };
+    const youthOwn: TalkerStory = { ...KIM_LOVE, id: "11111111-0000-4000-8000-000000000011", block: "youth", question_id: "youth-04", transcript: "Учился в сельхозинституте.", text_ru: "Учился я в сельхозинституте." };
+    const child = { ...story("11111111-0000-4000-8000-000000000012", "work", "work-01", "", { transcript: answer, parent_story_id: ex.id, status: "ready" }), touched: [{ item: "Y6", level: "full", missing: [], cue: "служил в Чите", quote: { start: "В армии служил в Чите", end: "Вернулся в пятьдесят девятом" } }] };
+    const t = setup({ stories: [row(ex, { followups: ex.followups }), row(youthOwn), child], labs: ["book_assembler", "multi_topic"] });
+    const work = (await loadChapterSource(t.db, KEY("work")))!;
+    expect(work.src.stories[0]!.text).toBe("Агрономом я сорок лет проработал, в совхозе.");
+    const youth = (await loadChapterSource(t.db, KEY("youth")))!;
+    expect(youth.src.stories.find((s) => s.id === ex.id)).toMatchObject({ questionId: "youth-06", text: "В армии я служил в Чите три года, танкистом. Вернулся в пятьдесят девятом.", from: { block: "work", items: ["Y6"] } });
+  });
+
+  it("таймер: изменился рассказ с куском — будит и главу, куда кусок уходит; первый свой рассказ в разделе будит главу, откуда кусок можно унести", async () => {
+    const now = Date.parse("2026-12-03T12:00:00Z");
+    const t = setup({ stories: kim(), labs: ["book_assembler", "multi_topic"] });
+    for (const b of ["roots", "youth", "work", "love", "hardship"]) await t.drive(b);
+    const at = (m: number) => new Date(now - m * 60_000).toISOString();
+    for (const r of t.tables.book_chapters!) r.updated_at = at(60);
+    for (const r of t.tables.stories!) r.updated_at = at(120);
+    expect(await dueChapters(t.db, now)).toEqual([]);
+    // рассказ «Юности» поправили (полчаса назад): «Юность», «Работа» и «Любовь»
+    t.tables.stories!.find((r) => r.id === KIM_YOUTH.id)!.updated_at = at(30);
+    expect((await dueChapters(t.db, now)).map((k) => k.block).sort()).toEqual(["love", "work", "youth"]);
+    // без флага — только «Юность»
+    (t.tables.families![0] as { labs: string[] }).labs = ["book_assembler"];
+    expect((await dueChapters(t.db, now)).map((k) => k.block)).toEqual(["youth"]);
+    (t.tables.families![0] as { labs: string[] }).labs = ["book_assembler", "multi_topic"];
+    t.tables.stories!.find((r) => r.id === KIM_YOUTH.id)!.updated_at = at(120);
+    // новый рассказ в «Трудных временах» — будит и «Корни» (кусок о переезде 1937 года)
+    // (заглушка базы не сортирует — свежий рассказ ставим первым, как order(updated_at desc))
+    t.tables.stories!.unshift(story("11111111-0000-4000-8000-000000000020", "hardship", "hardship-06", "В девяностые зарплату рисом давали.", { updated_at: at(30) }));
+    expect((await dueChapters(t.db, now)).map((k) => k.block).sort()).toEqual(["hardship", "roots"]);
+  });
+
+  it("#656: связку не на чем строить (модели понадобилось место, которого рассказчик не называл) — пробел вида «связка» в gaps; без флага — нет", async () => {
+    const fail = ["Потом мы уехали в Алма-Ату.", "Потом мы переехали в Алма-Ату."];
+    const on = setup({ link: fail, labs: ["book_assembler", "multi_topic"] });
+    await on.drive("roots");
+    await on.drive("childhood");
+    const gaps = on.chapter("childhood")!.gaps as (BookChapter["gaps"][number] & { kind?: string; missing?: string[]; at?: string; previous?: string })[];
+    const link = gaps.filter((g) => g.kind === "link");
+    expect(link).toEqual([
+      expect.objectContaining({ item: "link:childhood", kind: "link", missing: ["place"], at: "C1", previous: "roots", questions: ["childhood-01"], title: expect.stringMatching(/не на чем строить.*место перехода/) }),
+    ]);
+    // нынешнее интервью читает из gaps только пункты костяка — запись «link:…» ни одному пункту не соответствует
+    expect(SPINE.some((i) => i.id === link[0]!.item)).toBe(false);
+
+    const off = setup({ link: fail });
+    await off.drive("roots");
+    await off.drive("childhood");
+    expect((off.chapter("childhood")!.gaps as { kind?: string }[]).some((g) => g.kind === "link")).toBe(false);
+
+    // связка построилась — пробела нет
+    const ok = setup({ labs: ["book_assembler", "multi_topic"] });
+    await ok.drive("roots");
+    await ok.drive("childhood");
+    expect((ok.chapter("childhood")!.gaps as { kind?: string }[]).some((g) => g.kind === "link")).toBe(false);
   });
 });
