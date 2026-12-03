@@ -215,7 +215,7 @@ interface Snapshot {
 
 async function snapshot(store: VoiceStore, only?: readonly string[]): Promise<Snapshot> {
   resetVoiceCaches();
-  const view = await libraryView(store);
+  const view = await libraryView(store, { probes: false }); // пробные дубли (чат V) — не библиотека
   const spec = view.spec;
   const items = only ? view.items.filter((it) => only.includes(it.key)) : view.items;
   // дубли фраз, у которых строки библиотеки ещё нет (первый раунд), могли синтезироваться раньше — смотрим и их

@@ -5,9 +5,10 @@ import "server-only";
 // Синтез идёт через роутер ИИ (шаг tts) — расход в ai_usage. Произношение имён и мест — lib/voice/pronounce.ts.
 import { ai, getAiMode, getAiStore } from "@/lib/ai";
 import { AUDIO_VERSION, processVoice } from "./audio";
+import { parseCompareSetting, probeHash, PROBE_VARIANTS } from "./compare";
 import { libraryKeySet, libraryTexts, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
-import { CANDIDATES, clipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
+import { CANDIDATES, clipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, TAKES, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
 import { percentile } from "./metrics";
 import { mockLiveDelay, mockLiveTake } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
@@ -92,7 +93,7 @@ export function origPath(hash: string): string {
 export const isPublicKind = (kind: ClipKind) => kind === "library" || kind === "audition";
 
 /** Обработать WAV провайдера (lib/voice/audio.ts) и положить итоговый MP3; поля строки voice_clips. */
-async function storeProcessed(store: VoiceStore, hash: string, kind: ClipKind, wav: Buffer): Promise<Partial<ClipRow>> {
+export async function storeProcessed(store: VoiceStore, hash: string, kind: ClipKind, wav: Buffer): Promise<Partial<ClipRow>> {
   const p = await processVoice(wav);
   const pub = isPublicKind(kind);
   const path = clipPath(hash);
@@ -121,7 +122,7 @@ export async function upgradeClip(clip: ClipRow, store: VoiceStore = getVoiceSto
     const processed = await storeProcessed(store, clip.hash, clip.kind, wav);
     // замер синтеза и провайдер (#632) — сведения о синтезе, а не об обработке: переобработка их не стирает
     const was = (clip.audio ?? {}) as Record<string, unknown>;
-    const kept = Object.fromEntries(["synthMs", "provider"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
+    const kept = Object.fromEntries(["synthMs", "provider", "variant", "prosody"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
     const patch = { ...processed, audio: { ...processed.audio, ...kept }, orig_path: src };
     await store.updateClip(clip.hash, patch);
     return { ...clip, ...patch };
@@ -464,19 +465,48 @@ export interface LibraryItemView extends LibraryText {
   takes: (ClipRow | null)[];
 }
 
-export async function libraryView(store: VoiceStore = getVoiceStore()): Promise<{ spec: VoiceSpec; items: LibraryItemView[] }> {
+/**
+ * Библиотека для админки. `probes` (по умолчанию да) — к дублям фраз, выбранных для пробы «голос через Vertex звучит
+ * площе» (чат V, `voice_settings.compare`), дописать пробные дубли: в карточке фразы они идут после трёх дублей
+ * библиотеки, с подписью варианта. В строку библиотеки они не входят: выбрать их нельзя, продукт их не играет.
+ */
+export async function libraryView(store: VoiceStore = getVoiceStore(), opts: { probes?: boolean } = {}): Promise<{ spec: VoiceSpec; items: LibraryItemView[] }> {
   const spec = await currentSpec(store, true);
   const rows = await libraryRows(spec, store, true);
   const texts = libraryTexts();
   const hashes = texts.flatMap((t) => rows.get(t.key)?.takes ?? []);
   const clips = hashes.length ? await store.getClips(hashes) : new Map<string, ClipRow>();
-  return {
-    spec,
-    items: texts.map((t) => {
-      const row = rows.get(t.key) ?? null;
-      return { ...t, row, takes: (row?.takes ?? []).map((h) => clips.get(h) ?? null) };
-    }),
-  };
+  const items = texts.map((t) => {
+    const row = rows.get(t.key) ?? null;
+    return { ...t, row, takes: (row?.takes ?? []).map((h) => clips.get(h) ?? null) };
+  });
+  if (opts.probes !== false) {
+    try {
+      await attachProbes(store, spec, items);
+    } catch (e) {
+      console.warn("[voice] пробные дубли:", (e as Error).message.slice(0, 300)); // библиотека важнее пробы
+    }
+  }
+  return { spec, items };
+}
+
+/** Хэши пробных дублей фразы — по порядку PROBE_VARIANTS. Текст для синтеза — как у дублей библиотеки. */
+export function probeHashes(text: string, spec: VoiceSpec): string[] {
+  return PROBE_VARIANTS.map((v) => probeHash(v.key, ruRule(text), spec));
+}
+
+async function attachProbes(store: VoiceStore, spec: VoiceSpec, items: LibraryItemView[]): Promise<void> {
+  const setting = parseCompareSetting(await store.getSetting("compare"));
+  if (!setting || setting.spec_key !== specKey(spec)) return;
+  const keys = new Set(setting.phrases.map((p) => p.key));
+  // только фразы с тремя дублями библиотеки: пробные встают четвёртым–шестым, номера прежних не сдвигаются
+  const picked = items.filter((it) => keys.has(it.key) && it.takes.length === TAKES);
+  if (!picked.length) return;
+  const clips = await store.getClips(picked.flatMap((it) => probeHashes(it.text, spec)));
+  for (const it of picked) {
+    const probes = probeHashes(it.text, spec).map((h) => clips.get(h) ?? null);
+    if (probes.some(Boolean)) it.takes = [...it.takes, ...probes];
+  }
 }
 
 async function pool<T>(items: readonly T[], size: number, fn: (x: T) => Promise<unknown>): Promise<void> {
