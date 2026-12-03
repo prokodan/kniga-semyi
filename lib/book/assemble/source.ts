@@ -84,7 +84,7 @@ export interface ChapterSource {
 
 export const chapterTitle = (block: LifeBlock) => BLOCKS.find((b) => b.id === block)?.ru ?? block;
 
-type Orderable = Pick<SourceStory, "questionId" | "createdAt" | "id"> & Partial<Pick<SourceStory, "facts" | "text">>;
+type Orderable = Pick<SourceStory, "questionId" | "createdAt" | "id"> & Partial<Pick<SourceStory, "facts" | "text" | "from">>;
 
 /**
  * Пункты костяка, чья история открывает главу при любом годе: рассказ о рождении (R1) — первый в «Корнях». Иначе история
@@ -182,7 +182,11 @@ export function orderStories<T extends Orderable>(stories: readonly T[], birthYe
   const ancestors = rest.filter(isAncestor);
   const others = rest.filter((x) => !isAncestor(x));
 
-  return [...opening, ...chronological(ancestors), ...chronological(others)];
+  const ordered = [...opening, ...chronological(ancestors), ...chronological(others)];
+  // #745 (флаг multi_topic): чужие куски (from) — после своих рассказов раздела, каждый ряд в своём порядке: глава не
+  // открывается фразой, вырванной из чужого рассказа. Без флага кусков нет — порядок прежний.
+  if (!ordered.some((s) => s.from) || ordered.every((s) => s.from)) return ordered;
+  return [...ordered.filter((s) => !s.from), ...ordered.filter((s) => s.from)];
 }
 
 /** Пункт костяка истории (первый по порядку главы) — для подзаголовка и для поля item во входе модели. */
