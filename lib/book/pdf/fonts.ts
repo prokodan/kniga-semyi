@@ -50,6 +50,49 @@ export function registerBookFonts(dir = fontsDir()): void {
   registered = dir;
 }
 
+/** Минимум от шрифта fontkit, который нужен primeGlyphs. */
+interface GlyphFont {
+  characterSet: number[];
+  glyphForCodePoint(cp: number): { codePoints?: number[] };
+}
+
+const primed = new WeakSet<object>();
+
+/**
+ * #641: у каждого глифа шрифта — свой символ, до первой вёрстки.
+ *
+ * fontkit кэширует глиф по номеру вместе с символами, с которыми его создали ВПЕРВЫЕ. Составной глиф («Ы» = «Ь» + «І»,
+ * «Ї» = «І» + точки, «Ì» = «I» + знак) при встраивании шрифта в PDF создаёт свои части без символов. Процесс живёт
+ * дольше одной книги: после любого PDF с прописной «Ы» глиф «І» оставался в кэше «без юникода», и в следующей книге
+ * казахская «І» уходила в PDF как «�», а вразрядку (kicker) ещё и съедала соседнюю букву: «БІЗДІҢ» → «ІЗДІҢ».
+ * Здесь проходим таблицу символов шрифта: глиф создаётся (или дополняется) со своим символом — порядок книг больше
+ * не важен. Один раз на шрифт, несколько миллисекунд.
+ */
+export function primeGlyphs(font: GlyphFont | null | undefined): void {
+  if (!font || primed.has(font)) return;
+  for (const cp of font.characterSet) {
+    const glyph = font.glyphForCodePoint(cp);
+    if (!glyph.codePoints?.length) glyph.codePoints = [cp];
+  }
+  primed.add(font);
+}
+
+/** Загружает все начертания семейств и готовит их глифы (#641). Вызывать после регистрации, перед renderToBuffer. */
+export async function primeFamilies(families: readonly string[]): Promise<void> {
+  const registry = Font.getRegisteredFonts();
+  for (const family of families) {
+    for (const source of registry[family]?.sources ?? []) {
+      await source.load();
+      primeGlyphs(source.data as unknown as GlyphFont | null);
+    }
+  }
+}
+
+/** Шрифты книги загружены, глифы готовы (#641). */
+export async function primeBookFonts(): Promise<void> {
+  await primeFamilies([FONT_RU, FONT_KO]);
+}
+
 let syllables: Set<string> | null = null;
 
 /**

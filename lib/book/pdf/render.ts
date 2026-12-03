@@ -3,7 +3,7 @@
 import { createElement, type ReactElement } from "react";
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import { BookDocument, type BookSize, type PageCollector, type PageMap } from "./document";
-import { missingKorean, registerBookFonts } from "./fonts";
+import { missingKorean, primeBookFonts, registerBookFonts } from "./fonts";
 import { composeBook, piecesText, type BookInput, type BookModel } from "./model";
 
 export interface RenderedBook {
@@ -30,6 +30,7 @@ function doc(props: Parameters<typeof BookDocument>[0]): ReactElement<DocumentPr
 export async function renderBook(input: BookInput, opts: { fontsDir?: string; /** #452: формат листа; не задан — A5, как всегда */ size?: BookSize } = {}): Promise<RenderedBook> {
   const started = Date.now();
   registerBookFonts(opts.fontsDir);
+  await primeBookFonts(); // #641: «І» не теряет юникод после книги с «Ы»
   const book = composeBook(input);
   if (book.chapters.length === 0 && book.sections.length === 0) throw new Error("В книге пока нет готовых глав");
 
