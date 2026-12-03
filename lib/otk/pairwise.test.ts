@@ -4,7 +4,9 @@ import { AiUnavailableError } from "@/lib/ai/types";
 import { JudgeUnratedError } from "@/lib/book/assemble/chapter";
 import type { ChapterSource, SourceStory } from "@/lib/book/assemble/source";
 import { seededConflicts, insertsCheck, isEvent, linkNewFacts, linksCheck, bookInput, judgeBook } from "./book";
-import { combineOrders, judgePairwise, nameSides, pairwiseInput, pairwiseLine, pairwiseShowsChapter, storiesText, toSide } from "./pairwise";
+import { DEFAULT_ROUTES } from "@/lib/ai/config";
+import { promptPath } from "@/lib/ai/prompts";
+import { combineOrders, judgePairwise, PAIRWISE_STEP, nameSides, pairwiseInput, pairwiseLine, pairwiseShowsChapter, storiesText, toSide } from "./pairwise";
 
 const story = (id: string, title: string, text: string): SourceStory => ({ id, questionId: `roots-0${id}`, question: `Вопрос ${id}?`, title, text, quote: "", facts: [], answers: [text], followups: [{ question: "А где?", answer: "В Уштобе." }], createdAt: `2026-01-01T00:0${id}:00Z` });
 const src: Pick<ChapterSource, "block" | "stories" | "birthYear"> = { block: "roots", birthYear: 1949, stories: [story("1", "Дом", "Жили мы в Уштобе."), story("2", "Мама", "Мама работала в поле.")] };
@@ -147,5 +149,23 @@ describe("ОТК: уровень книги", () => {
     expect(input.book!.chapters[1]).toMatchObject({ link: "Так и жили.", assembled: false });
     const ai = { run: async () => ({ scores: [], book: { thread: 4, transitions: 2, repeats: 3, voice: 5, comment: "связок мало" } }) } as never;
     expect(await judgeBook(ai, [...one, { block: "childhood", title: "Детство", link: "", text: "Ещё.", assembled: true }])).toMatchObject({ avg: 3.5, comment: "связок мало" });
+  });
+
+  it("#609: попарный судья — свой шаг judge_pairwise с маршрутом gpt-5.4 → gpt-5.4-mini; рубрика остаётся на judge (gpt-5.4-mini первым)", async () => {
+    const steps: string[] = [];
+    const ai = {
+      run: async (step: string) => {
+        steps.push(step);
+        return { scores: [], pairwise: { winner: "A", axes: { coherence: "A", order: "tie", voice: "tie", repeats: "tie" }, reason: "A связнее" } };
+      },
+    } as unknown as Pick<AiRouter, "run">;
+    await judgePairwise(ai, src, "ГЛАВА");
+    expect(steps).toEqual([PAIRWISE_STEP, PAIRWISE_STEP]);
+    expect(PAIRWISE_STEP).toBe("judge_pairwise");
+    expect(DEFAULT_ROUTES.judge_pairwise.providers.map((e) => e.model)).toEqual(["gpt-5.4", "gpt-5.4-mini"]);
+    // пороги рубрики и оценщика книги откалиброваны на gpt-5.4-mini — маршрут judge не меняется
+    expect(DEFAULT_ROUTES.judge.providers[0]!.model).toBe("gpt-5.4-mini");
+    // промпт попарного судьи — тот же файл, что был у варианта judge + pairwise
+    expect(promptPath("judge_pairwise")).toMatch(/prompts[\\/]judge-pairwise\.md$/);
   });
 });

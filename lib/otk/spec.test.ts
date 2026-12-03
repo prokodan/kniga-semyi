@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MEANING_MIN } from "@/eval/assembler-translate";
 import { BACK_MEANING_REVIEW } from "@/lib/book/assemble/back";
 import { TRANSLATION_POLICY } from "@/lib/book/assemble/translate-policy";
+import { nearThreshold, SECOND_JUDGE_BAND } from "@/lib/book/assemble/chapter";
 import { CHECK_NAMES, COHERENCE_MIN, LENGTH_MAX, LENGTH_MIN, NAMES_THRESHOLD, NEW_WORDS_MAX, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { BEHEST_MAX } from "@/lib/book/level/behest";
 import { LINK_MAX_SENTENCES, LINK_MAX_WORDS } from "@/lib/book/level/link";
@@ -38,6 +39,10 @@ describe("ОТК: спецификация — одна на продукт и e
     const T = OTK_THRESHOLDS;
     expect([VOICE_MIN, LENGTH_MIN, LENGTH_MAX, NEW_WORDS_MAX, NAMES_THRESHOLD, COHERENCE_MIN]).toEqual([T.voiceMin, T.lengthMin, T.lengthMax, T.newWordsMax, T.namesThreshold, T.coherenceMin]);
     expect([LINK_MAX_WORDS, LINK_MAX_SENTENCES, BEHEST_MAX]).toEqual([T.linkMaxWords, T.linkMaxSentences, T.behestMax]);
+    // #625: полоса второй оценки «Связности» — тоже из спецификации; у порога спрашиваем ещё раз, вне полосы — нет
+    expect(SECOND_JUDGE_BAND).toBe(T.secondJudgeBand);
+    expect([nearThreshold(T.coherenceMin - T.secondJudgeBand), nearThreshold(T.coherenceMin + T.secondJudgeBand), nearThreshold(T.coherenceMin + T.secondJudgeBand + 0.05)]).toEqual([true, true, false]);
+    expect(readFileSync("lib/book/assemble/chapter.ts", "utf8")).not.toMatch(/export const SECOND_JUDGE_BAND(: number)? = [\d.]/);
     // числовой литерал порога в коде сборщика и eval — только через OTK_THRESHOLDS
     for (const file of ["lib/book/assemble/checks.ts", "lib/book/assemble/source.ts", "lib/book/level/link.ts", "lib/book/level/behest.ts", "eval/assembler-after.ts"]) {
       const src = readFileSync(file, "utf8");

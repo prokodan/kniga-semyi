@@ -65,6 +65,11 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // (RunOptions.avoidModels, lib/book/assemble/job.ts). eval голоса (scripts/eval.ts) берёт из маршрута только Flash-Lite
   // (eval/store.ts) — его судья и «до / после» не меняются.
   judge: route("judge", [OPENAI_TEXT, FLASH, FLASH_LITE], 40_000),
+  // ОТК #609 (решение Данила 03.12): попарный судья «глава против рассказов» — gpt-5.4 первым, gpt-5.4-mini запасным.
+  // Замер 03.12 (72 захода на судью): gpt-5.4 втрое тише (σ 0,08–0,12 против 0,24–0,26) и почти не голосует за
+  // рассказы по шуму (1 из 72 против 11 из 72) — а ответ «рассказы» под judge_pairwise скрывает главу. Gemini в
+  // маршруте нет нарочно: Flash — семья сборщика. Оба недоступны — глава «ждёт оценщика», шаг повторит таймер.
+  judge_pairwise: route("judge_pairwise", [{ provider: "openai", model: "gpt-5.4" }, OPENAI_TEXT], 40_000),
   // I11: обратный перевод — сначала ДРУГАЯ модель (Flash), чем у translate.
   back_translate: route("back_translate", [FLASH, OPENAI_TEXT, FLASH_LITE], 60_000),
   // #352: банк проверок — самая сильная модель OpenAI, которую видит ключ (gpt-5.5 → 404 → gpt-5.4 → gpt-5.4-mini).

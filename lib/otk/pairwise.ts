@@ -58,6 +58,13 @@ export function pairwiseInput(src: Src, texts: { chapter: string; stories: strin
 /** Ответ судьи «A / B / tie» → «глава / рассказы / равно» с учётом того, кто стоял под A. */
 export const toSide = (choice: Choice, first: Side): PairwiseVerdict => (choice === "tie" ? "tie" : (choice === "A") === (first === "chapter") ? "chapter" : "stories");
 
+/**
+ * #609 (решение Данила 03.12): попарный судья — отдельный шаг ИИ со своим маршрутом: gpt-5.4 первым, gpt-5.4-mini
+ * запасным (`DEFAULT_ROUTES.judge_pairwise`, миграция 20261203070000). Рубрика «Связность» и оценщик книги остаются на
+ * шаге `judge` (gpt-5.4-mini): их пороги (COHERENCE_MIN, bookReadableMin) откалиброваны на нём и от смены судьи не плывут.
+ */
+export const PAIRWISE_STEP = "judge_pairwise" as const;
+
 type OrderResult = PairwiseResult["orders"][number];
 
 /** Причина судьи говорит «A» и «B» — в двух порядках это разные варианты. Подставляем, что под буквой стояло. */
@@ -87,7 +94,7 @@ async function judgeOrder(ai: Ai, input: AiInput<"judge">, first: Side, opts: Ru
     if (round === 3 && !bad.length) break; // кто ответил не по формату — неизвестно: исключать некого
     const o: RunOpts = { ...opts, ...(round > 1 ? { noCache: true } : {}), ...(round === 3 ? { avoidModels: [...(opts?.avoidModels ?? []), ...bad] } : {}) };
     try {
-      const res: { output: AiOutput<"judge">; provider: string; model: string } = ai.runWithMeta ? await ai.runWithMeta("judge", input, o) : { output: await ai.run("judge", input, o), provider: "—", model: "" };
+      const res: { output: AiOutput<"judge">; provider: string; model: string } = ai.runWithMeta ? await ai.runWithMeta(PAIRWISE_STEP, input, o) : { output: await ai.run(PAIRWISE_STEP, input, o), provider: "—", model: "" };
       const p = res.output.pairwise;
       if (p) {
         const axes = Object.fromEntries(PAIRWISE_AXES.map((k) => [k, toSide(p.axes[k], first)])) as OrderResult["axes"];

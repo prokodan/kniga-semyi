@@ -84,6 +84,8 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
 export const PRODUCT_JUDGE_VARIANTS: readonly string[] = ["pairwise", "book"];
 
 export function promptPath(step: AiStep, root = process.cwd(), variant?: string): string {
+  // ОТК #609: попарный судья — свой шаг (свой маршрут), промпт тот же, что был у варианта judge + pairwise
+  if (step === "judge_pairwise") return path.join(root, "prompts", "judge-pairwise.md");
   if (step === "judge" && variant && PRODUCT_JUDGE_VARIANTS.includes(variant)) return path.join(root, "prompts", `judge-${variant}.md`);
   const dir = EVAL_PROMPT_STEPS.includes(step) ? "eval" : "prompts";
   const v = step === "translate" ? (variant ?? DEFAULT_TRANSLATE_TO) : variant;

@@ -6,6 +6,7 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type Composed } from "./checks";
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import type { ChapterOrigin } from "./origin";
 import { assembleInput, chapterTitle, orderStories, type ChapterSource } from "./source";
 
@@ -134,7 +135,7 @@ export const coherencePasses = (c: Pick<Coherence, "avg">) => c.avg >= COHERENCE
  * σ оценки одной главы 0,24, размах до 0,60; 1 глава из 6 в повторах оказывалась по обе стороны порога. Порог 2,8 →
  * полоса [2,6; 3,0]. Это не порог показа (он в спецификации ОТК — COHERENCE_MIN), а то, когда спросить оценщика ещё раз.
  */
-export const SECOND_JUDGE_BAND = 0.2;
+export const SECOND_JUDGE_BAND: number = OTK_THRESHOLDS.secondJudgeBand; // #625: число — в спецификации ОТК (lib/otk/spec.ts)
 export const nearThreshold = (avg: number) => Math.abs(avg - COHERENCE_MIN) <= SECOND_JUDGE_BAND + 1e-9;
 
 /**
