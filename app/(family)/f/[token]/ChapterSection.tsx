@@ -4,6 +4,8 @@
 import Link from "next/link";
 import type { ChapterText } from "@/lib/book/chapters";
 import { chapterVoiceCaption, type NarratorGender } from "@/lib/book/narrator";
+import type { ForeignPiece } from "@/lib/book/pieces";
+import { ForeignLinks } from "@/components/chapter/ForeignPieces";
 import { ChapterReader } from "./ChapterReader";
 
 const LANG_NAME = { ko: "корейский (한국어)", kk: "казахский (қазақша)" } as const;
@@ -27,6 +29,7 @@ export function ChapterSection({
   stories,
   later,
   byStories = [],
+  foreign = [],
 }: {
   token: string;
   anchor: string;
@@ -43,6 +46,8 @@ export function ChapterSection({
   later: ChapterStoryLink[];
   /** #494: языки книги, на которых перевода главы целиком нет (не готов или не прошёл обратный перевод) — там рассказы */
   byStories?: ("ko" | "kk")[];
+  /** #684 (флаг multi_topic): чужие куски главы — «Из рассказа «…»» со ссылкой на исходный рассказ; без флага — пусто */
+  foreign?: readonly ForeignPiece[];
 }) {
   return (
     <section id={anchor} data-testid="section-chapter" className="mt-2 flex scroll-mt-4 flex-col gap-4 rounded-card bg-paper-deep p-4 shadow-card">
@@ -83,6 +88,7 @@ export function ChapterSection({
             <StoryLink key={s.id} token={token} story={s} />
           ))}
         </ul>
+        <ForeignLinks token={token} pieces={foreign} />
         {later.length > 0 && (
           <>
             <p className="mt-1 text-sm text-muted">Записано после сборки главы — войдёт в неё при следующей сборке:</p>
