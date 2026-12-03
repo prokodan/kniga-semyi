@@ -115,13 +115,19 @@ export function flaggedParagraphs(paragraphs: readonly string[], people: readonl
   return out;
 }
 
-export function namesBlocks(o: { persona: string; block: string; shown: "chapter" | "stories" | "unrated"; paragraphs: readonly string[]; people: readonly (readonly string[])[]; threshold?: number }): DiagBlock[] {
+/** Как раздел показан читателю и почему не главой (причины проверок кодом и судьи) — одной строкой. */
+export function shownLine(shown: "chapter" | "stories" | "unrated", reasons: readonly string[] = []): string {
+  const how = shown === "chapter" ? "главой" : shown === "stories" ? "рассказами" : "не оценено";
+  return `показано: ${how}${shown !== "chapter" && reasons.length ? ` — почему: ${clip(reasons.map(oneLine).join("; "), 500)}` : ""}`;
+}
+
+export function namesBlocks(o: { persona: string; block: string; shown: "chapter" | "stories" | "unrated"; reasons?: readonly string[]; paragraphs: readonly string[]; people: readonly (readonly string[])[]; threshold?: number }): DiagBlock[] {
   return flaggedParagraphs(o.paragraphs, o.people, o.threshold).map((p) => ({
     kind: "names" as const,
     persona: o.persona,
     block: o.block,
     head: `абзац ${p.index + 1} из ${o.paragraphs.length} — новых людей по имени: ${p.people.length || "≥ 3"}${p.people.length ? ` (${p.people.join(", ")})` : ""}`,
-    lines: [`показано: ${o.shown === "chapter" ? "главой" : o.shown === "stories" ? "рассказами" : "не оценено"}`, `абзац целиком: «${clip(oneLine(p.text), BLOCK_MAX)}»`],
+    lines: [shownLine(o.shown, o.reasons), `абзац целиком: «${clip(oneLine(p.text), BLOCK_MAX)}»`],
   }));
 }
 
@@ -165,13 +171,13 @@ export function factBlocks(o: {
 }
 
 /** Проверка главы кодом: факт рассказа не дошёл до собранной главы (scores.facts.lost) — факт и места в главе и рассказах. */
-export function chapterLostBlocks(o: { persona: string; block: string; lost: readonly string[]; chapterText: string; storiesText: string }): DiagBlock[] {
+export function chapterLostBlocks(o: { persona: string; block: string; lost: readonly string[]; chapterText: string; storiesText: string; shown?: "chapter" | "stories" | "unrated"; reasons?: readonly string[] }): DiagBlock[] {
   return o.lost.map((fact) => ({
     kind: "fact" as const,
     persona: o.persona,
     block: o.block,
     head: `факт рассказа не дошёл до собранной главы: «${clip(oneLine(fact), 200)}»`,
-    lines: [`в собранной главе: ${found(around(o.chapterText, fact), "слов факта нет")}`, `в рассказах раздела: ${found(around(o.storiesText, fact), "слов факта нет")}`],
+    lines: [...(o.shown ? [shownLine(o.shown, o.reasons)] : []), `в собранной главе: ${found(around(o.chapterText, fact), "слов факта нет")}`, `в рассказах раздела: ${found(around(o.storiesText, fact), "слов факта нет")}`],
   }));
 }
 

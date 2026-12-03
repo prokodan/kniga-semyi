@@ -299,10 +299,10 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     if (names.flagged > 0) {
       // те же абзацы, что считала метрика: у главы лесенка-перечень идёт построчно (её люди — «виденные»)
       const paragraphs = isChapter ? composed!.paragraphs.flatMap((p) => (p.ladder ? p.text.split("\n") : [p.text])) : asCards.paragraphs;
-      diags.push(...namesBlocks({ persona: persona.key, block, shown, paragraphs, people: persona.people }));
+      diags.push(...namesBlocks({ persona: persona.key, block, shown, reasons: d.reasons, paragraphs, people: persona.people }));
     }
     if (d.pairwise?.verdict === "stories" && d.text) diags.push(worseBlock({ persona: persona.key, block, reason: d.pairwise.reason, axes: d.pairwise.axes, judge: d.pairwise.judge ?? null, chapterText: d.text }));
-    if (checks?.scores.facts.lost.length && d.text) diags.push(...chapterLostBlocks({ persona: persona.key, block, lost: checks.scores.facts.lost, chapterText: d.text, storiesText: storiesText(src) }));
+    if (checks?.scores.facts.lost.length && d.text) diags.push(...chapterLostBlocks({ persona: persona.key, block, lost: checks.scores.facts.lost, chapterText: d.text, storiesText: storiesText(src), shown, reasons: d.reasons }));
     // #495: «Голос» — по ответам на языке рассказа: у главы из казахского оригинала ответы и текст на одном языке;
     // рассказ по-казахски, а глава из русского перевода — мерить нечем
     const sameLang = !kkOriginal || src.lang === "kk";

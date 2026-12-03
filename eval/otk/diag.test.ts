@@ -25,6 +25,8 @@ describe("разбор красного: абзац-перечень имён", 
     const [b] = namesBlocks({ persona: "pak", block: "hardship", shown: "stories", paragraphs: PARAS, people: PEOPLE });
     expect(b!.head).toContain("абзац 2 из 3");
     expect(b!.lines.join("\n")).toContain("показано: рассказами");
+    // почему не главой — причины проверок рядом
+    expect(namesBlocks({ persona: "pak", block: "hardship", shown: "stories", reasons: ["voice: голос 40 %"], paragraphs: PARAS, people: PEOPLE })[0]!.lines[0]).toBe("показано: рассказами — почему: voice: голос 40 %");
     // абзац — целиком, до последнего слова
     expect(b!.lines.join("\n")).toContain("Так было каждый вечер.");
   });
