@@ -489,4 +489,12 @@ describe("#652: назидательные фразы «до» — по текс
     // у 18 сказок из 24 — две фразы и больше (порог повтора текста)
     expect(before.perTale.filter((n) => n >= 2)).toHaveLength(18);
   });
+
+  it("eval/baseline/tales-polish-652.md — «после»: 2 фразы на 24 сказки (в 31 раз меньше), ни у одной сказки нет двух", () => {
+    const after = reportDidactic(readFileSync("eval/baseline/tales-polish-652.md", "utf8"));
+    expect(after.tales).toBe(24);
+    expect(after.total).toBe(2);
+    expect(Math.max(...after.perTale)).toBe(1);
+    expect(after.total * 3).toBeLessThanOrEqual(TALE2_DIDACTIC_BEFORE);
+  });
 });
