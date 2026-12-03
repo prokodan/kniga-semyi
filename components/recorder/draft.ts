@@ -4,6 +4,8 @@
 // отправить то, что успели (теряется не больше последней секунды). Отправили / «Записать заново» / пропустили
 // вопрос — черновик удаляется. Только на этом устройстве, на сервер ничего не уходит. Киоск черновики не ведёт
 // (общий планшет — чужая запись не должна всплыть у следующего старейшины).
+// #677 D (флаг long_record): длинная запись — несколько файлов-частей; кусок помнит номер своей части, черновик
+// возвращает части отдельными файлами (`parts`), как их записал телефон. Запись одним файлом — как раньше.
 // Нет IndexedDB (старый приватный режим Safari) или ошибка — молча работаем как раньше, запись это не ломает.
 
 const DB = "ks-recorder";
@@ -19,7 +21,10 @@ export interface Draft {
   durationSec: number;
   updatedAt: number;
   meta: DraftMeta;
+  /** Запись целиком; у записи частями — первая часть */
   blob: Blob;
+  /** #677 D: части длинной записи по порядку (две и больше); у обычной записи поля нет */
+  parts?: { blob: Blob; durationSec: number }[];
 }
 
 interface MetaRow {
@@ -28,6 +33,29 @@ interface MetaRow {
   durationSec: number;
   updatedAt: number;
   meta: DraftMeta;
+  /** #677 D: сколько секунд записи было к концу каждой части (по последнему куску части) */
+  partEnds?: number[];
+}
+
+const round1 = (sec: number) => Math.round(sec * 10) / 10;
+
+/** Куски черновика → части записи: по номеру части, с длительностью каждой. Чистая функция — для теста. */
+export function draftParts(rows: readonly { seq: number; data: ArrayBuffer; part?: number }[], mime: string, partEnds: readonly number[] | undefined, totalSec: number) {
+  const byPart = new Map<number, ArrayBuffer[]>();
+  for (const r of [...rows].sort((a, b) => a.seq - b.seq)) {
+    const list = byPart.get(r.part ?? 0) ?? [];
+    list.push(r.data);
+    byPart.set(r.part ?? 0, list);
+  }
+  const ids = [...byPart.keys()].sort((a, b) => a - b);
+  const last = ids[ids.length - 1];
+  return ids
+    .map((id) => {
+      const end = id === last ? Math.max(totalSec, partEnds?.[id] ?? 0) : (partEnds?.[id] ?? 0);
+      const start = id > 0 ? (partEnds?.[id - 1] ?? 0) : 0;
+      return { blob: new Blob(byPart.get(id)!, { type: mime }), durationSec: round1(Math.max(0, end - start)) };
+    })
+    .filter((p) => p.blob.size > 0);
 }
 
 let dbp: Promise<IDBDatabase | null> | null = null;
@@ -107,7 +135,7 @@ export function loadDraft(key: string): Promise<Draft | null> {
     const metaReq = tx.objectStore(META).get(key);
     const rowsReq = tx.objectStore(CHUNKS).getAll(range(key));
     const meta = (await request(metaReq)) as MetaRow | undefined;
-    const rows = ((await request(rowsReq)) ?? []) as { seq: number; data: ArrayBuffer }[];
+    const rows = ((await request(rowsReq)) ?? []) as { seq: number; data: ArrayBuffer; part?: number }[];
     if (!meta || rows.length === 0 || Date.now() - meta.updatedAt > MAX_AGE_MS) {
       if (meta || rows.length) await wipe(db, key);
       return null;
@@ -121,7 +149,16 @@ export function loadDraft(key: string): Promise<Draft | null> {
       await wipe(db, key);
       return null;
     }
-    return { key, mime: meta.mime, durationSec: meta.durationSec, updatedAt: meta.updatedAt, meta: meta.meta ?? {}, blob };
+    const parts = draftParts(rows, meta.mime, meta.partEnds, meta.durationSec);
+    return {
+      key,
+      mime: meta.mime,
+      durationSec: meta.durationSec,
+      updatedAt: meta.updatedAt,
+      meta: meta.meta ?? {},
+      blob: parts.length > 1 ? parts[0]!.blob : blob,
+      ...(parts.length > 1 ? { parts } : {}),
+    };
   });
 }
 
@@ -136,17 +173,21 @@ export function startDraft(key: string, mime: string, meta: DraftMeta) {
     await done(tx);
   });
   return {
-    /** Кусок из ondataavailable; durationSec — сколько записано к этому моменту. */
-    append(data: Blob, durationSec: number, type?: string) {
+    /** Кусок из ondataavailable; durationSec — сколько записано к этому моменту; part — номер файла-части (#677 D). */
+    append(data: Blob, durationSec: number, type?: string, part = 0) {
       if (!data || data.size === 0) return;
       const n = seq++;
       void enqueue(async (db) => {
         const buf = await data.arrayBuffer(); // ArrayBuffer, не Blob: старые Safari хранили Blob в IndexedDB с ошибками
         row.durationSec = Math.max(row.durationSec, Math.round(durationSec * 10) / 10);
+        const ends = [...(row.partEnds ?? [])];
+        for (let i = ends.length; i < part; i++) ends[i] = ends[i - 1] ?? 0; // пустая часть: конец = концу предыдущей
+        ends[part] = Math.max(ends[part] ?? 0, round1(durationSec));
+        row.partEnds = ends;
         row.updatedAt = Date.now();
         if (type) row.mime = type;
         const tx = db.transaction([META, CHUNKS], "readwrite");
-        tx.objectStore(CHUNKS).put({ key, seq: n, data: buf });
+        tx.objectStore(CHUNKS).put(part > 0 ? { key, seq: n, data: buf, part } : { key, seq: n, data: buf });
         tx.objectStore(META).put({ ...row });
         await done(tx);
       });

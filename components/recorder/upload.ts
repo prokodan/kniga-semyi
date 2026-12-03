@@ -37,22 +37,34 @@ function put(url: string, blob: Blob, mime: string, onProgress?: (p: number) => 
   });
 }
 
+/** Загрузить аудиофайл; вернуть путь в bucket audio. */
+export async function uploadBlob(opts: {
+  token: string;
+  storytellerId: string;
+  kind: "story" | "consent";
+  blob: Blob;
+  mime: string;
+  onProgress?: (p: number) => void;
+}): Promise<string> {
+  const { path, signedUrl } = await postJson<{ path: string; signedUrl: string | null }>("/api/upload-url", opts.token, {
+    storytellerId: opts.storytellerId,
+    kind: opts.kind,
+    mime: opts.mime,
+  });
+  if (signedUrl) await put(signedUrl, opts.blob, opts.mime, opts.onProgress);
+  opts.onProgress?.(1);
+  return path;
+}
+
 /** Загрузить дубль; вернуть путь в bucket audio. */
-export async function uploadAudio(opts: {
+export function uploadAudio(opts: {
   token: string;
   storytellerId: string;
   kind: "story" | "consent";
   take: Take;
   onProgress?: (p: number) => void;
 }): Promise<string> {
-  const { path, signedUrl } = await postJson<{ path: string; signedUrl: string | null }>("/api/upload-url", opts.token, {
-    storytellerId: opts.storytellerId,
-    kind: opts.kind,
-    mime: opts.take.mime,
-  });
-  if (signedUrl) await put(signedUrl, opts.take.blob, opts.take.mime, opts.onProgress);
-  opts.onProgress?.(1);
-  return path;
+  return uploadBlob({ token: opts.token, storytellerId: opts.storytellerId, kind: opts.kind, blob: opts.take.blob, mime: opts.take.mime, onProgress: opts.onProgress });
 }
 
 /** Длительность файла из диктофона: читаем метаданные через <audio>. */
