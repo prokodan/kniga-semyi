@@ -694,12 +694,12 @@ function RecipeBox({ recipe, lang }: { recipe: Pick<RecipeCard, "dish" | "cook" 
   const body = { fontFamily: font, fontSize: ko ? 9.5 : 10.5, lineHeight: ko ? 1.6 : 1.4 };
   return (
     <View wrap={false} style={{ backgroundColor: COLOR.paperDeep, borderLeftWidth: 2, borderLeftColor: COLOR.gold, paddingVertical: 9, paddingHorizontal: 11, marginTop: 3, marginBottom: 11 }}>
-      {/* вразрядку прописными — только по-русски: в казахском заголовке react-pdf терял букву рядом с прописной «І»
-          («БІЗДІҢ» → «ІЗДІҢ»), поэтому казахский и корейский — обычным набором */}
-      {lang === "ru" ? (
-        <Text style={s.kicker}>{RECIPE_TITLE.ru}</Text>
+      {/* #641: казахский заголовок — тоже прописными вразрядку (причина потери буквы у «І» устранена в fonts.ts → primeGlyphs);
+          корейский — обычным набором: у хангыля нет прописных */}
+      {ko ? (
+        <Text style={{ fontFamily: font, fontSize: 8.5, letterSpacing: 0.4, color: COLOR.seal, lineHeight: 1.4 }}>{RECIPE_TITLE.ko}</Text>
       ) : (
-        <Text style={{ fontFamily: font, fontSize: ko ? 8.5 : 9, letterSpacing: 0.4, color: COLOR.seal, lineHeight: 1.4 }}>{RECIPE_TITLE[lang]}</Text>
+        <Text style={{ ...s.kicker, fontFamily: font }}>{RECIPE_TITLE[lang]}</Text>
       )}
       {recipe.dish ? <Text style={{ fontFamily: font, fontSize: ko ? 12 : 13.5, fontWeight: 700, lineHeight: 1.3, marginTop: 3 }}>{recipe.dish}</Text> : null}
       {recipe.cook ? (

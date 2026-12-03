@@ -157,6 +157,23 @@ const spineSlots = z.object({
   note: z.string().max(400).optional(),
 });
 
+/**
+ * #677 A (флаг multi_topic): открытые пункты костяка семьи по ВСЕМ главам — что ещё задел длинный ответ. Компактно и
+ * стабильно (порядок костяка), чтобы работал кэш. Не задано — вход, промпт и ключ ai_cache как раньше.
+ */
+const spineAllItem = z.object({
+  /** Пункт костяка: «Y6» */
+  id: z.string().max(12),
+  /** Основной вопрос пункта в банке: «youth-06» */
+  questionId: z.string().max(40).optional(),
+  /** Глава пункта */
+  block: lifeBlock,
+  /** Заголовок пункта: «Свадьба» */
+  title: z.string().max(80),
+  /** Минимум пункта, ≤ 60 знаков */
+  minimum: z.string().max(60),
+});
+
 /** Схемы входов: роутер валидирует вход до вызова провайдера. */
 /**
  * #470: явные поля сказки (общая база #466) — к кому обращаться, пол рассказчика, нужен ли финал «герой — твоя бабушка»,
@@ -427,6 +444,8 @@ export const inputSchemas = {
       .optional(),
     /** #446 (флаг book_assembler): слоты костяка этого вопроса и главы */
     spine: spineSlots.optional(),
+    /** #677 A (флаг multi_topic): открытые пункты костяка по всем главам — в ответе `touched` */
+    spineAll: z.array(spineAllItem).max(80).optional(),
     questionText: z.string(),
     block: lifeBlock,
     minimum: z.array(z.string()).min(1),
@@ -795,6 +814,28 @@ export const outputSchemas = {
       .catch(undefined),
     /** #446 / #432: имя или место, записанное, похоже, с ошибкой («из-под Томбора» → «Тамбова») — один переспрос */
     unsure: z.object({ heard: z.string().min(2).max(80), guess: z.string().min(2).max(80) }).nullable().optional().catch(undefined),
+    /**
+     * #677 A (только если во входе был spineAll, флаг multi_topic): какие пункты костяка ВНЕ текущего вопроса задел ответ.
+     * full — больше не спрашиваем; partial — углубление «Вы рассказывали: «cue». <вопрос о missing[0]>». quote — границы
+     * куска дословно из answer (для переноса в свою главу, #677 C). Кривое — нет разметки (как slots).
+     */
+    touched: z
+      .array(
+        z.object({
+          item: z.string().max(12),
+          questionId: z.string().max(40).optional(),
+          level: z.enum(["full", "partial"]),
+          /** ≤ 3 пункта минимума, которых нет */
+          missing: z.array(z.string().max(120)).max(3),
+          /** ≤ 120 знаков, словами рассказчика */
+          cue: z.string().max(120),
+          /** первые и последние ≤ 8 слов куска дословно из answer */
+          quote: z.object({ start: z.string().max(160), end: z.string().max(160) }),
+        }),
+      )
+      .max(8)
+      .optional()
+      .catch(undefined),
   }),
   next_question: z.object({
     questionId: z.string(),

@@ -57,6 +57,11 @@ export interface SourceStory {
   /** Уточнения «вопрос → ответ» — их видит оценщик связности (как судья в #463) */
   followups: { question: string; answer: string }[];
   createdAt: string;
+  /**
+   * #677 (флаг multi_topic): кусок чужого рассказа о пунктах этой главы — ссылка на исходный рассказ (id — его
+   * stories.id), раздел, где он записан, и пункты костяка. Нет поля — своя история раздела, как всегда.
+   */
+  from?: { block: LifeBlock; items: string[]; level: "full" | "partial" };
 }
 
 export interface ChapterSource {
@@ -556,7 +561,7 @@ export function sourceHash(src: ChapterSource): string {
       gender: src.gender,
       name: src.storytellerName,
       packs: [...src.packs].sort(),
-      stories: ordered.map((s) => ({ id: s.id, q: s.questionId, title: s.title, text: s.text, quote: s.quote, answers: s.answers, facts: s.facts })),
+      stories: ordered.map((s) => ({ id: s.id, q: s.questionId, title: s.title, text: s.text, quote: s.quote, answers: s.answers, facts: s.facts, ...(s.from ? { from: s.from } : {}) })),
     }),
   );
 }
@@ -577,8 +582,10 @@ export interface ChapterGap {
  * в /admin/chapters и в интервью (2c).
  */
 export function chapterGaps(src: Pick<ChapterSource, "block" | "packs" | "stories" | "gender">): ChapterGap[] {
-  const answered = new Set(src.stories.map((s) => (s.questionId ?? "").replace(/-(kz|koryo|ua)$/, "")).filter(Boolean));
-  const raw = new Set(src.stories.map((s) => s.questionId ?? ""));
+  // #677: чужой кусок закрывает пункт, только если задел его полностью; частичный — пробел остаётся (интервью углубит)
+  const stories = src.stories.filter((s) => s.from?.level !== "partial");
+  const answered = new Set(stories.map((s) => (s.questionId ?? "").replace(/-(kz|koryo|ua)$/, "")).filter(Boolean));
+  const raw = new Set(stories.map((s) => s.questionId ?? ""));
   return spineFor(src.packs, src.block)
     .filter((i) => i.level === "must")
     .filter((i) => !i.when?.gender || i.when.gender === src.gender)

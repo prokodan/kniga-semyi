@@ -539,9 +539,11 @@ export function topicHeardByKeywords(topic: HistoryTopic, text: string): boolean
 }
 
 // ── Ветвление по детям (документ: «детей нет» → love-04 и G2 по детям пропускаются, без уточнений) ──
+// #654: «детей нет» уже известно → не задаём и сам вопрос о детях (love-06, L2), и вопрос о внуках (legacy-06, G1 —
+// решение 2c, Данил 01.12, #484). Один список на всё: очередь вопросов, пробелы, уточнения по слотам.
 export const CHILDREN_BRANCH = {
   /** Ответ «детей нет» (или так в анкете) */
-  none: { skipQuestions: ["love-04"], partial: [{ question: "legacy-03", part: "по детям" }], followups: false },
+  none: { skipQuestions: ["love-06", "love-04", "legacy-06"], partial: [{ question: "legacy-03", part: "по детям" }], followups: false },
   /** Один ребёнок — формулировки в единственном числе (2c) */
   one: { singular: true },
 } as const;
@@ -549,6 +551,11 @@ export const CHILDREN_BRANCH = {
 /** Вопросы, которые не задаём семье без детей. */
 export function skippedWithoutChildren(): readonly string[] {
   return CHILDREN_BRANCH.none.skipQuestions;
+}
+
+/** Пункт костяка, который семье без детей не задаём совсем (L2 дети, L4 имена детей, G1 внуки) — и слоты его не уточняем. */
+export function itemSkippedWithoutChildren(item: Pick<SpineItem, "questions" | "when">): boolean {
+  return Boolean(item.when?.hasChildren) || item.questions.some((q) => skippedWithoutChildren().includes(q));
 }
 
 // ── Банк v2 (за флагом book_assembler) ──

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
 import { BLOCKS } from "@/content/questions/blocks";
-import { clearDraft, postJson, Recorder, UploadError, uploadAudio, type DraftMeta, type Take } from "@/components/recorder";
+import { clearDraft, postJson, Recorder, UploadError, useLongRecord, type DraftMeta, type Take } from "@/components/recorder";
 import { dropMic } from "@/components/recorder/mic";
 import { MicHint } from "@/components/recorder/MicHint";
 import type { LifeBlock } from "@/lib/types";
@@ -127,9 +127,12 @@ export function RecordFlow(props: {
   chapterIds?: string[];
   /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
   voice?: boolean;
+  /** #677 D: флаг long_record — запись до 20 минут, кусок по 5 минут грузится по ходу записи. Без него — 5:00. */
+  longRecord?: boolean;
 }) {
   const { token, familyId, storyteller } = props;
   useQuestionVoice(props.voice, token); // #572
+  const long = useLongRecord({ enabled: Boolean(props.longRecord), token, storytellerId: storyteller.id }); // #677 D
   const showKo = props.showKo ?? true;
   const storageKey = `ks:interview:${storyteller.id}`;
   const draftKey = `story:${storyteller.id}`;
@@ -460,7 +463,8 @@ export function RecordFlow(props: {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+    // #677 D (флаг long_record): у записи частями ранние части уже на сервере — ждём только последнюю
+    const { path, parts } = await long.upload(t, onProgress).catch((e: unknown) => {
       voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
       throw e;
     });
@@ -472,6 +476,7 @@ export function RecordFlow(props: {
       const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
         storytellerId: storyteller.id,
         path,
+        ...(parts ? { parts } : {}),
         questionId: str(m.questionId),
         block: str(m.block),
         durationSec: t.durationSec || null,
@@ -489,6 +494,7 @@ export function RecordFlow(props: {
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
       path,
+      ...(parts ? { parts } : {}),
       questionId: prev.question.id,
       block: prev.question.block,
       durationSec: t.durationSec || null,
@@ -664,7 +670,7 @@ export function RecordFlow(props: {
 
           {props.ux && <MicHint />}
 
-          <Recorder key={take} onSend={onSend} sendLabel="Отправить рассказ" draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
+          <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Отправить рассказ" draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 
           {confirmSkip ? (
             <div className="mt-2 flex flex-col gap-3 rounded-card border border-warning/40 bg-paper p-4" role="alertdialog" aria-label="Запись не отправлена">

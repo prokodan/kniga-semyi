@@ -80,6 +80,15 @@ async function gapQuestions(familyId: string): Promise<boolean> {
   return flag("book_assembler", { familyId, labs }) && flag("gap_questions", { familyId, labs });
 }
 
+/**
+ * #677: «один ответ — несколько историй» — флаг multi_topic, только вместе с book_assembler (разметка — по костяку глав).
+ * Решается на старте сессии.
+ */
+async function multiTopic(familyId: string): Promise<boolean> {
+  const labs = await labsOf(familyId);
+  return flag("book_assembler", { familyId, labs }) && flag("multi_topic", { familyId, labs });
+}
+
 /** families.labs семьи (в памяти — из локального хранилища). Ошибка / нет семьи — null: решает окружение. */
 async function labsOf(familyId: string): Promise<string[] | null> {
   const db = getDbOrNull();
@@ -103,7 +112,7 @@ async function lineLangs(familyId: string, wanted: readonly LineLang[]): Promise
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, lineLangs });
+  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, lineLangs });
   return instance;
 }
 

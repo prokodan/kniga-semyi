@@ -224,7 +224,7 @@ describe("правило слотов (данные для 2c)", () => {
   it("армия — только мужчинам; «детей нет» → love-04 и часть legacy-03 пропускаются, без уточнений", () => {
     expect(SPINE.find((i) => i.id === "Y6")!.when).toEqual({ gender: "m" });
     expect(SPINE.find((i) => i.id === "L4")!.when).toEqual({ hasChildren: true });
-    expect(CHILDREN_BRANCH.none.skipQuestions).toEqual(["love-04"]);
+    expect(CHILDREN_BRANCH.none.skipQuestions).toEqual(["love-06", "love-04", "legacy-06"]); // #654
     expect(CHILDREN_BRANCH.none.partial).toEqual([{ question: "legacy-03", part: "по детям" }]);
     expect(CHILDREN_BRANCH.none.followups).toBe(false);
   });
