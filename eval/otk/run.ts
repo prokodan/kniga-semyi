@@ -33,6 +33,7 @@ import { SimBudgetError, withBudget } from "../sim/budget";
 import { checkFacts, tally } from "../sim/facts";
 import type { Persona } from "../sim/persona";
 import { perBlockBank, type SetMember } from "./sets";
+import { chapterLostBlocks, factBlocks, namesBlocks, pieceBlock, pieceNeedsText, worseBlock, type DiagBlock } from "./diag";
 
 type Ai = Pick<AiRouter, "run">;
 type JudgeAi = Ai & Partial<Pick<AiRouter, "runWithMeta">>;
@@ -81,6 +82,11 @@ export interface OtkRunOptions {
   multiTopic?: boolean;
   /** #689: что разложила раскладка кусков (только с multiTopic у личности симулятора) */
   onPieces?: (x: MultiTopicPieces) => void;
+  /**
+   * «Разбор красного» (eval/otk/diag.ts): что стоит за красным — абзац-перечень целиком, потерянный факт и текст вокруг,
+   * глава хуже рассказов, кусок, не найденный в тексте после редактора. Только личности eval — CLI печатает в журнал.
+   */
+  onDiag?: (blocks: DiagBlock[]) => void;
   commit?: string;
   variant?: string;
   /** Счётчики прогона на момент вызова: живые вызовы, кэш, цена — результат пишет разницу «после − до» */
@@ -171,6 +177,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     aiFailure?: "assemble" | "judge";
   }
   const drafts: Draft[] = [];
+  const diags: DiagBlock[] = [];
   const storiesPerBlock: Record<string, number> = {};
   // #689 (флаг multi_topic): источник главы — из всех рассказов рассказчика, раскладкой сервера (job.ts): свои истории
   // минус унесённые куски + чужие куски о главе. Без флага и у личностей из таблиц — свои истории раздела, как было.
@@ -198,6 +205,15 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       }
     }
     spinePerBlock = Object.fromEntries(LIFE_BLOCKS.map((b) => [b, told.get(b)!.size]));
+    // разбор: кусок остался на месте, потому что не нашёлся в тексте, — цитата и текст после редактора вокруг места
+    for (const b of LIFE_BLOCKS) {
+      for (const k of laid.get(b)!.kept) {
+        if (!pieceNeedsText(k.reason)) continue;
+        const st = teller.find((x) => x.id === k.storyId);
+        const mark = st?.touched.find((t) => t.item === k.item);
+        if (st) diags.push(pieceBlock({ persona: persona.key, block: b, item: k.item, reason: k.reason, questionId: st.questionId, quote: mark?.quote ?? null, cue: mark?.cue ?? null, text: st.text, answers: st.answers }));
+      }
+    }
     o.onPieces?.({
       persona: persona.key,
       marked: teller.filter((s) => s.touched.length).length,
@@ -280,6 +296,13 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     const shown: OtkChapter["shown"] = d.unrated ? "unrated" : d.text && checks?.ok && d.pairwise && d.pairwise.verdict !== "stories" ? "chapter" : "stories";
     const isChapter = shown === "chapter" && composed !== null;
     const names = isChapter ? namesMetricWithLadders(composed!.paragraphs, persona.people) : namesMetric(asCards.paragraphs, persona.people);
+    if (names.flagged > 0) {
+      // те же абзацы, что считала метрика: у главы лесенка-перечень идёт построчно (её люди — «виденные»)
+      const paragraphs = isChapter ? composed!.paragraphs.flatMap((p) => (p.ladder ? p.text.split("\n") : [p.text])) : asCards.paragraphs;
+      diags.push(...namesBlocks({ persona: persona.key, block, shown, reasons: d.reasons, paragraphs, people: persona.people }));
+    }
+    if (d.pairwise?.verdict === "stories" && d.text) diags.push(worseBlock({ persona: persona.key, block, reason: d.pairwise.reason, axes: d.pairwise.axes, judge: d.pairwise.judge ?? null, chapterText: d.text }));
+    if (checks?.scores.facts.lost.length && d.text) diags.push(...chapterLostBlocks({ persona: persona.key, block, lost: checks.scores.facts.lost, chapterText: d.text, storiesText: storiesText(src), shown, reasons: d.reasons }));
     // #495: «Голос» — по ответам на языке рассказа: у главы из казахского оригинала ответы и текст на одном языке;
     // рассказ по-казахски, а глава из русского перевода — мерить нечем
     const sameLang = !kkOriginal || src.lang === "kk";
@@ -434,6 +457,18 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   const inStories = checkFacts(persona.keyFacts, built.map((b) => b.src.stories.map((s) => s.text).join("\n\n")).join("\n\n"));
   const lostInAssembly = factChecks.filter((f, i) => f.status !== "found" && inStories[i]?.status === "found").map((f) => f.fact);
   const facts = tally(factChecks);
+  diags.push(
+    ...factBlocks({
+      persona: persona.key,
+      checks: factChecks,
+      reader: built.map((b) => ({ block: b.block, text: b.reader })),
+      stories: built.map((b) => ({ block: b.block, text: b.src.stories.map((s) => s.text).join("\n\n") })),
+      // слова рассказчика — по всем историям прогона (и тем, что в книгу не попали)
+      answers: LIFE_BLOCKS.map((b) => ({ block: b, text: stories.filter((s) => s.block === b).flatMap((s) => [s.answer, ...s.followups.map((f) => f.a)]).join("\n\n") })),
+      lostInAssembly,
+    }),
+  );
+  if (diags.length) o.onDiag?.(diags);
 
   const meter1 = o.meter?.();
   return otkPersonaResult.parse({

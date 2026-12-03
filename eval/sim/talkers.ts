@@ -27,6 +27,10 @@ import { primaryItem } from "@/lib/interview/spine";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { resolveBehavior, type GoldMark, type Persona } from "./persona";
 import { runSimulation, type SimResult, type SimStep } from "./run";
+import { pieceBlock, pieceNeedsText } from "../otk/diag";
+
+/** Сколько кусков «не найден в тексте» разбираем в отчёте подробно (цитата и текст вокруг). */
+const TALKER_PIECE_DIAG = 10;
 
 /** Наборы `--set`: пока один — «говоруны». */
 export const TALKER_SETS: Record<string, readonly string[]> = { talkers: ["kim-talker"] };
@@ -420,11 +424,20 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     }
     const made = new Set<string>();
     const kept: string[] = [];
+    let shownPieces = 0;
     for (const [trigger, asked] of at) {
       for (const s of teller.filter((x) => x.questionId === asked)) {
         const cut = cuts.get(s.id);
         for (const f of cut?.fragments ?? []) made.add(`${trigger} → ${f.block}`);
-        for (const k of cut?.kept ?? []) kept.push(`остался в своей главе: ${trigger} · ${k.item} — ${k.reason}`);
+        for (const k of cut?.kept ?? []) {
+          kept.push(`остался в своей главе: ${trigger} · ${k.item} — ${k.reason}`);
+          // разбор по журналу (артефакты агентам недоступны): цитата куска и текст после редактора вокруг места — до 10 кусков
+          if (!pieceNeedsText(k.reason) || shownPieces >= TALKER_PIECE_DIAG) continue;
+          shownPieces += 1;
+          const mark = s.touched.find((t) => t.item === k.item);
+          const d = pieceBlock({ persona: "talker", block: s.block, item: k.item, reason: k.reason, questionId: s.questionId, quote: mark?.quote ?? null, cue: mark?.cue ?? null, text: s.text, answers: s.answers });
+          for (const l of d.lines) kept.push(`  🔎 ${k.item}: ${l}`);
+        }
       }
     }
     const union = new Set([...expected, ...made]);
