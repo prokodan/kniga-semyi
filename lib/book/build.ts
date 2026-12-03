@@ -25,6 +25,7 @@ import { storytellerPhotoPath } from "./photo";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
+import { orphanPieces, orphanStories } from "./pieces";
 import type { NarratorGender } from "./narrator";
 
 /** Минимум глав, с которого книга «как настоящая» (собрать можно и раньше — экран предупредит). */
@@ -360,9 +361,15 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     // волна 3a: вставки уровня книги («Слова нашей семьи», «Наказ внукам») и подпись состава глав (#517) — только с флагом
     let inserts: BookInserts | null = null;
     let assembled: string | null = null;
+    // #685 (флаг multi_topic): кусок, унесённый из главы в раздел, который печатается рассказами, — записью этого раздела
+    let moved: ReturnType<typeof orphanStories> | null = null;
     if (st && assemblerOn(src)) {
       const rows = await loadChapterRows(familyId);
       const ready = readyChapters(rows, st.id);
+      if (flag("multi_topic", { familyId: src.family.id, labs: src.family.labs })) {
+        const mine = src.stories.filter((s) => s.storyteller_id === st.id && isBookChapter(s));
+        moved = orphanStories(orphanPieces(rows, st.id, mine), mine);
+      }
       sections = [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, st.id, c.block) }));
       assembled = chaptersSignature(rows, st.id);
       try {
@@ -400,8 +407,8 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
       },
       // #454 (флаг family_tree): фото человека древа рассказчика, иначе фото со /start; без флага — как было
       photo: await loadPhoto(await storytellerPhotoPath(src.family, st)),
-      stories: src.stories,
-      voiceUrl: (id) => listenUrl(origin, id),
+      stories: moved?.stories.length ? [...src.stories, ...moved.stories] : src.stories,
+      voiceUrl: (id) => listenUrl(origin, moved?.sourceOf.get(id) ?? id),
       elder,
       // #415: пол — поле рассказчика (/start), иначе человек древа; нет — cover.elder, ответы, имя (composeBook)
       gender: st?.gender || src.entityGender || undefined,

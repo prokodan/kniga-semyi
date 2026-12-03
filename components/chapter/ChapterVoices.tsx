@@ -17,6 +17,8 @@ export interface ChapterVoiceItem {
   href: string;
   seconds: number | null;
   parts: VoicePart[];
+  /** #684 (флаг multi_topic): чужой кусок главы — «Из рассказа «…» (глава «…»)»; у своих рассказов поля нет */
+  source?: string;
 }
 
 export function ChapterVoices({
@@ -104,6 +106,7 @@ export function ChapterVoices({
               {story.captionSecond.text}
             </p>
           )}
+          {story?.source && <p className="text-sm text-muted">{story.source}</p>}
         </div>
         {chain.failed ? (
           <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} />
@@ -173,14 +176,14 @@ export function ChapterVoices({
                     aria-label={`Слушать: ${label}`}
                     className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left"
                   >
-                    <StoryLine caption={v.caption} second={v.captionSecond} label={label} />
+                    <StoryLine caption={v.caption} second={v.captionSecond} label={label} source={v.source} />
                     <span className={`shrink-0 text-sm ${on ? "text-seal" : "text-ink-soft"}`}>
                       {on && chain.playing ? "звучит" : v.seconds ? `${fmt(v.seconds)} ▶` : "▶"}
                     </span>
                   </button>
                 ) : (
                   <div className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3">
-                    <StoryLine caption={v.caption} second={v.captionSecond} label={label} />
+                    <StoryLine caption={v.caption} second={v.captionSecond} label={label} source={v.source} />
                     <span className="shrink-0 text-sm text-muted">нет записи</span>
                   </div>
                 )}
@@ -202,7 +205,7 @@ export function ChapterVoices({
   );
 }
 
-function StoryLine({ caption, second, label }: { caption: string | null; second?: { lang: string; text: string } | null | undefined; label: string }) {
+function StoryLine({ caption, second, label, source }: { caption: string | null; second?: { lang: string; text: string } | null | undefined; label: string; source?: string | undefined }) {
   return (
     <span className="flex min-w-0 flex-col">
       {caption && <span className="text-xs tracking-widest text-seal uppercase">{caption}</span>}
@@ -213,6 +216,12 @@ function StoryLine({ caption, second, label }: { caption: string | null; second?
         </span>
       )}
       <span className="font-serif text-lg leading-snug">{label}</span>
+      {/* #684: чужой кусок главы — откуда он */}
+      {source && (
+        <span className="text-xs text-ink-soft" data-testid="chapter-voice-source">
+          {source}
+        </span>
+      )}
     </span>
   );
 }
