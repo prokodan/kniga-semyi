@@ -9,6 +9,7 @@ import { asrCasesLine } from "@/eval/asr-cases";
 import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-v2-cases";
 import { SPINE_PERSONAS, renderSpineEval, runSpineEval } from "@/eval/interview-spine";
 import { loadKkTerms, renderKkTermCases, runKkTermCases, saveKkTerms } from "@/eval/kk-term-cases";
+import { loadTranslateCases, renderTranslateCases, runTranslateCases, saveTranslateCases, translateCaseLangs, translateCasesFor } from "@/eval/translate-cases";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -253,12 +254,24 @@ async function main() {
   writeFileSync(out, renderEvalReport(summary, before), "utf8");
   writeFileSync(json, JSON.stringify(summary, null, 2), "utf8");
   // #479: термины ru → kk («трудармия») — в обоих прогонах, когда есть serik (eval добавляет его сам на PR с казахскими промптами)
-  const kkTerms = personas.includes("serik") ? await runKkTermCases(inst.ai, { real }) : undefined;
+  // #668: только термины — кейсы правил перевода ниже, своим файлом «до»
+  const kkTerms = personas.includes("serik") ? await runKkTermCases(inst.ai, { real, rules: false }) : undefined;
   if (kkTerms) saveKkTerms(json, kkTerms);
+  // #668: кейсы правил перевода (#318 #319 #393) — в обоих прогонах на любом PR, по вторым языкам книг личностей:
+  // kim / pak / tsoi → ko (PR с одним translate.ko.md раньше их не запускал), serik → kk. Из кэша — 0 вызовов.
+  const caseLangs = translateCaseLangs(personas.map((k) => loadPersona(k)));
+  const trCases = caseLangs.length ? await runTranslateCases(inst.ai, { real, cases: translateCasesFor(caseLangs) }) : undefined;
+  if (trCases) saveTranslateCases(json, trCases);
   if (values.comment) {
     writeFileSync(values.comment, renderPrComment(summary, before, { link: values.link }), "utf8");
     if (kkTerms) {
       const block = renderKkTermCases(kkTerms, loadKkTerms(values.compare));
+      appendFileSync(values.comment, `\n${block}\n`, "utf8");
+      appendFileSync(out, `\n\n${block}\n`, "utf8");
+      console.log(block);
+    }
+    if (trCases?.length) {
+      const block = renderTranslateCases(trCases, loadTranslateCases(values.compare));
       appendFileSync(values.comment, `\n${block}\n`, "utf8");
       appendFileSync(out, `\n\n${block}\n`, "utf8");
       console.log(block);
