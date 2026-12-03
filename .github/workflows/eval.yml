@@ -745,8 +745,8 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      # #711 (правка Z6 разрешена Данилом 03.12): шаг touch — gpt-5.4-mini первой в маршруте; остальные шаги eval
-      # по-прежнему сводит к Flash-Lite (eval/store.ts)
+      # #711 (правка Z6 разрешена Данилом 03.12): в маршруте шага touch есть gpt-5.4-mini (запасная); остальные шаги
+      # eval по-прежнему сводит к Flash-Lite (eval/store.ts)
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       LABEL: ${{ inputs.label || github.ref_name }}
