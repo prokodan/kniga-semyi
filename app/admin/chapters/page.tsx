@@ -23,7 +23,7 @@ import { bookLangs } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
 import { resultFromRows } from "@/lib/otk/from-rows";
-import { criterionRows, passport, pct as sharePct, STATUS_ICON } from "@/lib/otk/passport";
+import { criterionRows, langWhyText, passport, pct as sharePct, STATUS_ICON } from "@/lib/otk/passport";
 import { PAIRWISE_AXES, PAIRWISE_AXIS_RU } from "@/lib/otk/result";
 import type { BookChapter, BookLang } from "@/lib/types";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
@@ -184,12 +184,29 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
               Показано главой:{" "}
               {p.byLang.map((l) => (
                 <span key={`${l.kind}-${l.lang}`} className="mr-3">
-                  <b>{l.kind === "translation" ? `перевод ${l.lang}` : l.lang}</b> {l.chapter} из {l.total} ({sharePct(l.share)})
+                  {l.kind === "translation" ? (
+                    // #634: перевод главой — две доли: от глав, показанных главой на языке рассказа (только их и можно
+                    // показать главой в переводе), и от всех разделов (что видит читатель)
+                    <>
+                      <b>перевод {l.lang}</b> {l.shareOfBase === null ? "—" : sharePct(l.shareOfBase)} глав ({l.chapter} из {l.base}) · {sharePct(l.share)} разделов ({l.chapter} из {l.total})
+                    </>
+                  ) : (
+                    <>
+                      <b>{l.lang}</b> {l.chapter} из {l.total} ({sharePct(l.share)})
+                    </>
+                  )}
                 </span>
               ))}
               {p.shown.unrated ? <span className="text-muted">· ждут оценщика — {p.shown.unrated}</span> : null}
               {p.thin ? <span className="text-muted"> · не собирались (мало слов) — {p.thin}</span> : null}
             </p>
+            {p.byLang
+              .filter((l) => l.kind === "translation" && langWhyText(l))
+              .map((l) => (
+                <p key={`why-${l.lang}`} className="text-sm text-muted">
+                  Перевод {l.lang} — {langWhyText(l)}
+                </p>
+              ))}
             <p className="text-sm">
               Глава против рассказов:{" "}
               {p.preference ? (

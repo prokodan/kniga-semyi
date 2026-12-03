@@ -412,10 +412,13 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // #494 / #567: повтор по замечанию обратного перевода — у строки есть лучшая попытка (backBest) и замечание (backNote).
       // Замечание по абзацам — заново только эти абзацы (остальное — из лучшей попытки), иначе глава целиком; повтор —
       // следующей моделью маршрута translate (avoidModels: модели прошлых попыток).
+      // #633: прошлый раунд не принят — лучшая попытка и замечание прежние, вход повтора тот же, а ключ ai_cache моделей
+      // не знает: раунд получал из кэша ответ прошлого раунда и шёл вхолостую. Такой раунд зовём мимо кэша (again.repeat).
       const again = prev ? backRetryOf(prev) : null;
       await upsert(db, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order, ...(again ? { scores: prev!.scores } : {}) });
       const fromKk = base === "kk";
       const avoid = again && TRANSLATION_POLICY.escalateModel ? again.avoid : [];
+      const retryOpts = { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}), ...(again?.repeat ? { noCache: true } : {}) };
       const t = await translateChapter(
         rec.ai,
         {
@@ -432,7 +435,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
               }
             : {}),
         },
-        avoid.length ? { ...opts, avoidModels: avoid } : opts,
+        retryOpts,
       );
       // #494: повтор не прошёл правила — остаётся лучшая попытка (она прошла правила); дальше не повторяем
       if (again && !t.ok) {
@@ -459,7 +462,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           attempts: t.attempts,
           models: { translate: rec.models.translate },
           ...(fromKk ? { from: "kk" } : {}),
-          ...(again ? { backRounds: again.rounds + 1, backBest: again.best, translateAvoid: [...new Set([...avoid, plainModel(rec.models.translate)].filter(realModel))] } : {}),
+          ...(again ? { backRounds: again.rounds + 1, backBest: again.best, backNoteUsed: again.note, translateAvoid: [...new Set([...avoid, plainModel(rec.models.translate)].filter(realModel))] } : {}),
           ...(t.retranslated ? { retranslated: t.retranslated } : {}),
         },
       });
@@ -490,7 +493,7 @@ interface BackFirst {
 }
 
 /** Служебные поля повтора — не тащим их внутрь сохранённой попытки (иначе попытки вкладываются друг в друга). */
-const SCRATCH = ["backBest", "backFirst", "backNote", "backRetried"] as const;
+const SCRATCH = ["backBest", "backFirst", "backNote", "backNoteUsed", "backRetried"] as const;
 const cleanScores = (s: Record<string, unknown> | null | undefined) => Object.fromEntries(Object.entries(s ?? {}).filter(([k]) => !(SCRATCH as readonly string[]).includes(k)));
 
 /** Сколько раундов повтора по обратному переводу уже было (старые строки — backRetried) и лучшая попытка. */
@@ -502,14 +505,18 @@ function backState(row: BookChapter): { rounds: number; best: BackFirst | null }
   return { rounds, best };
 }
 
-/** Строка ждёт повтора перевода по замечанию обратного перевода (сделал backUnit): замечание, лучшая попытка, модели прошлых попыток. */
-function backRetryOf(row: BookChapter): { note: string; best: BackFirst; rounds: number; avoid: string[] } | null {
-  const s = (row.scores ?? {}) as { backNote?: unknown; models?: { translate?: string }; translateAvoid?: unknown };
+/**
+ * Строка ждёт повтора перевода по замечанию обратного перевода (сделал backUnit): замечание, лучшая попытка, модели прошлых попыток.
+ * `repeat` (#633): прошлый раунд шёл с тем же замечанием (scores.backNoteUsed) — он не принят, лучшая попытка прежняя,
+ * вход повтора тот же. Такой раунд — мимо кэша: иначе вместо перевода следующей моделью вернётся ответ прошлого раунда.
+ */
+function backRetryOf(row: BookChapter): { note: string; best: BackFirst; rounds: number; avoid: string[]; repeat: boolean } | null {
+  const s = (row.scores ?? {}) as { backNote?: unknown; backNoteUsed?: unknown; models?: { translate?: string }; translateAvoid?: unknown };
   const { rounds, best } = backState(row);
   if (row.status !== "translating" || typeof s.backNote !== "string" || !best || rounds >= TRANSLATION_POLICY.paragraphAttempts) return null;
   const prior = Array.isArray(s.translateAvoid) ? s.translateAvoid.filter((m): m is string => typeof m === "string") : [];
   const last = plainModel(s.models?.translate);
-  return { note: s.backNote, best, rounds, avoid: [...new Set([...prior, ...(realModel(last) ? [last] : [])])] };
+  return { note: s.backNote, best, rounds, avoid: [...new Set([...prior, ...(realModel(last) ? [last] : [])])], repeat: rounds >= 1 && s.backNoteUsed === s.backNote };
 }
 
 const backChecks = (back: StoredBack, checks: BookChapter["checks"]) =>

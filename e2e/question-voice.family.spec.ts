@@ -173,23 +173,26 @@ test("#556: «Продолжить запись» после оплаты — н
   });
 });
 
-test("#593: /admin/voice — кандидаты Gemini и OpenAI: пробы и замер скорости, библиотека, произношение", async ({ page }) => {
+test("#593: /admin/voice — кандидаты Gemini: пробы и замер скорости, путь синтеза, библиотека, произношение", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await adminLogin(page, "/admin"); // /admin/voice без входа уводит на пульт с PIN
   await page.goto("/admin/voice");
   await expect(page.getByRole("heading", { name: "Голос вопросов" })).toBeVisible();
-  // 10 кандидатов (Gemini 3.8 Flash TTS ×4, Flash-Lite ×3 с Gacrux, OpenAI gpt-4o-mini-tts ×3) × 5 фраз разной длины
-  await page.getByRole("button", { name: /Синтезировать пробы и замерить скорость \(10 кандидатов × 5 фраз\)/ }).click();
-  await expect(page.getByText("Готово: 10 кандидатов — сравните скорость и послушайте.")).toBeVisible({ timeout: 150_000 });
-  await expect(page.locator("#voice audio[data-final]")).toHaveCount(50);
+  // 7 кандидатов (Gemini 3.8 Flash TTS ×4, Flash-Lite ×3 с Gacrux) × 5 фраз разной длины; голоса OpenAI убраны 03.12 (модель снимают)
+  await page.getByRole("button", { name: /Синтезировать пробы и замерить скорость \(7 кандидатов × 5 фраз\)/ }).click();
+  await expect(page.getByText("Готово: 7 кандидатов — сравните скорость и послушайте.")).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator("#voice audio[data-final]")).toHaveCount(35);
   // #572 студия: у каждой пробы — оригинал провайдера для сравнения
-  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(50);
-  // #593: у каждого кандидата — медиана времени синтеза рядом с прослушиванием; OpenAI — с датой отключения
-  await expect(page.locator("[data-speed]")).toHaveCount(10);
+  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(35);
+  // #593: у каждого кандидата — медиана времени синтеза рядом с прослушиванием
+  await expect(page.locator("[data-speed]")).toHaveCount(7);
   // в mock фраза, уже синтезированная другим тестом, берётся из кэша и в замер не идёт — фраз может быть меньше 5
   for (const el of await page.locator("[data-speed]").all()) await expect(el).toContainText(/медиана \d+\.\d с по [1-5] фраз/);
-  await expect(page.getByText(/06\.01\.2027/).first()).toBeVisible();
+  await expect(page.locator("#voice").getByText(/OpenAI|gpt-4o|06\.01\.2027/)).toHaveCount(0); // снимаемых моделей в выборе нет
+  // у каждого кандидата и у выбранного голоса — каким путём идёт синтез (в e2e — заглушка ИИ; в бою — «через Vertex» / «ключ Gemini API»)
+  await expect(page.locator("#voice [data-route]")).toHaveCount(7);
+  await expect(page.locator("[data-route-now]")).toHaveText("заглушка ИИ");
   await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
   await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %
   // #578: генерация — на сервере (кнопка «Запустить / Продолжить на сервере» или, пока идёт запуск соседнего теста, «Сервер генерирует…»)
@@ -230,6 +233,42 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
     await expect(page.locator("[data-server-progress]")).toContainText(/На сервере: готово · готово (\d+) из \1 фраз · упало 0 · осталось 0 · /, { timeout: 180_000 });
     await expect(page.locator("[data-server-progress]")).toContainText("$");
     await shot(page, "06-server-library", false);
+  });
+
+  await test.step("выбор дубля без перезагрузки: три фразы подряд, не дожидаясь ответа, — всё сохранено; после перезагрузки выбор на месте", async () => {
+    await page.reload();
+    const pickers = page.locator("[data-take-picker]");
+    await expect(pickers.first()).toBeVisible({ timeout: 30_000 });
+    const radio = (phrase: number, take: number) => pickers.nth(phrase).getByRole("radio").nth(take);
+    const state = (phrase: number) => pickers.nth(phrase).locator("[data-take-state]");
+    /** Вернуть первый дубль (и в начале — на случай повтора теста, и в конце: следующие шаги слушают библиотеку) */
+    const reset = async () => {
+      for (const p of [0, 1, 2]) {
+        if (await radio(p, 0).isChecked()) continue;
+        await radio(p, 0).check();
+        await expect(state(p)).toHaveText("Сохранено: играет дубль 1 ✓", { timeout: 20_000 });
+      }
+    };
+    await reset();
+    // отметка в окне: полная перезагрузка страницы её сотрёт
+    await page.evaluate(() => ((window as unknown as { __same?: boolean }).__same = true));
+    const url = page.url();
+    // быстро, подряд: у первой фразы — дубль 2, затем передумали — дубль 3; у второй — дубль 2; у третьей — дубль 3
+    await radio(0, 1).check();
+    await radio(0, 2).check();
+    await radio(1, 1).check();
+    await radio(2, 2).check();
+    await expect(state(0)).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
+    await expect(state(1)).toHaveText("Сохранено: играет дубль 2 ✓", { timeout: 20_000 });
+    await expect(state(2)).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
+    expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true); // страница не перезагружалась
+    expect(page.url()).toBe(url);
+    await shot(page, "06-take-picked", false);
+    await page.reload();
+    await expect(radio(0, 2)).toBeChecked({ timeout: 30_000 });
+    await expect(radio(1, 1)).toBeChecked();
+    await expect(radio(2, 2)).toBeChecked();
+    await reset();
   });
 
   await iosAudio(page);
@@ -350,3 +389,56 @@ test("#593: отклик сразу после ответа; живой синт
     await shot(page, "10-admin-stages", false);
   });
 });
+
+test("#630 (б): расшифровка зависла — первые ≈ 10 с на экране ожидания индикатор, потом «Дальше, не ждать»", async ({ page }) => {
+  test.skip(test.info().project.name !== "iphone", "один проект: проверяем отсчёт, а не вёрстку");
+  test.setTimeout(150_000);
+  await page.setViewportSize(SIZE);
+  await iosAudio(page);
+  await countingSynth(page);
+
+  await page.goto("/start?pack=koryo");
+  await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E ожидание ${Date.now().toString(36)}`);
+  await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Роза");
+  await agreeConsent(page);
+  await page.getByRole("button", { name: "Создать книгу" }).click();
+  await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
+
+  // «расшифровка зависла»: ответ ручки answer придерживаем на 14 с — дольше, чем экран показывает только индикатор
+  const HOLD_MS = 14_000;
+  await page.route(/\/api\/sessions\/[^/]+\/answer/, async (route) => {
+    await new Promise((r) => setTimeout(r, HOLD_MS));
+    await route.continue().catch(() => {});
+  });
+
+  await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
+  await page.getByRole("button", { name: "Отправить рассказ" }).click();
+  await expect(page.getByText("Слушаем ваш рассказ и готовим следующий вопрос…")).toBeVisible({ timeout: 60_000 });
+  const t0 = Date.now();
+  const skip = page.getByRole("button", { name: "Дальше, не ждать" });
+
+  await test.step("сразу и через 6 с — индикатор, кнопки нет", async () => {
+    await expect(page.locator("[data-wait-indicator]")).toBeVisible();
+    await expect(skip).toHaveCount(0);
+    await shot(page, "08-wait-indicator");
+    await page.waitForTimeout(6_000);
+    await expect(page.locator("[data-wait-indicator]")).toBeVisible();
+    await expect(skip).toHaveCount(0);
+  });
+
+  await test.step("через ≈ 10 с — кнопка вместо индикатора, не раньше", async () => {
+    await expect(skip).toBeVisible({ timeout: 8_000 });
+    expect(Date.now() - t0).toBeGreaterThan(8_000); // t0 снят чуть позже открытия экрана — запас 2 с
+    await expect(page.locator("[data-wait-indicator]")).toHaveCount(0);
+    await shot(page, "09-wait-skip");
+  });
+
+  await test.step("ответ дошёл — экран ожидания закрылся, интервью идёт дальше", async () => {
+    await expect(page.getByText("Слушаем ваш рассказ и готовим следующий вопрос…")).toHaveCount(0, { timeout: 60_000 });
+    await expect(skip).toHaveCount(0);
+  });
+  await page.unroute(/\/api\/sessions\/[^/]+\/answer/);
+});
+

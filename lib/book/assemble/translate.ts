@@ -309,8 +309,9 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
     const prev =
       input.previous ??
       (await (async () => {
-        // прошлый перевод — тем же входом без замечания (ключ ai_cache тот же); модели-исключения повтора к нему не относятся
-        const plain = opts ? { ...opts, avoidModels: undefined } : undefined;
+        // прошлый перевод — тем же входом без замечания (ключ ai_cache тот же); модели-исключения повтора и «мимо кэша»
+        // (#633: раунд повтора после непринятого) к нему не относятся
+        const plain = opts ? { ...opts, avoidModels: undefined, noCache: undefined } : undefined;
         const p = firstAttempts.get(ai)?.get(attemptKey({ ...input, hint: null })) ?? (await translateChapter(ai, { ...input, hint: null, previous: null }, plain));
         return { title: p.title, text: p.text, captions: p.captions, epigraph: p.epigraph };
       })());

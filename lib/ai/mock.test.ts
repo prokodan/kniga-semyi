@@ -21,6 +21,7 @@ const sampleInputs: Record<AiStep, unknown> = {
   illustrate: { prompt: "boy by the canal", style: "watercolor" },
   persona_reply: { persona: "# Ким\n- Родился в 1940 году в Уштобе, в семье рисоводов колхоза.", question: "Где вы родились?", history: [] },
   judge: { storytellerName: "Ким", manner: "Говорит коротко", chapters: [{ id: "s1", transcript: "Ну, значит…", text_ru: "Я родился" }] },
+  judge_pairwise: { storytellerName: "", manner: "", chapters: [], pairwise: { id: "roots", title: "Корни", a: "Я родился в Уштобе.", b: "Родился я в Уштобе.", stories: [{ id: "s1", question: "Где вы родились?", answer: "В Уштобе." }] } },
   back_translate: { chapters: [{ id: "s1", text_ru: "Я родился", text_ko: "나는 태어났다" }] },
   quality_generate: { kind: "text", pair: "ru-kk", count: 2, nuance_tags: ["kinship"], persona: { name: "Айгүл", bio: "…", speech_style: "…" } },
   quality_analyze: {

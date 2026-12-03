@@ -120,6 +120,7 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const pick = lines[parseInt(sha256(i.question).slice(0, 4), 16) % Math.max(lines.length, 1)];
       return { answer: pick ?? "Ну, это было давно… Дайте вспомнить." };
     }
+    case "judge_pairwise": // ОТК #609: та же форма, что у judge (поле pairwise)
     case "judge": {
       // Заглушка не умеет судить: ставит нейтральную 3, чтобы отчёт честно не дотягивал до цели ≥ 4.
       const i = input as ProviderCall<"judge">["input"];

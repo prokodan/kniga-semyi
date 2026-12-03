@@ -32,6 +32,8 @@ export function deriveEvalSteps(db: Record<string, RouteEntry[] | null>): Record
   if (!out.tale_v2?.length) out.tale_v2 = db.tale ?? tpl;
   // #614: до migrate строки tale_plan в прод-ai_routes нет — те же модели, что у tale_v2 (план и текст пишет одна модель)
   if (!out.tale_plan?.length) out.tale_plan = out.tale_v2;
+  // #609: до migrate строки judge_pairwise в прод-ai_routes нет — маршрут по умолчанию (gpt-5.4 → gpt-5.4-mini)
+  if (!out.judge_pairwise?.length) out.judge_pairwise = DEFAULT_ROUTES.judge_pairwise.providers.map((e) => ({ provider: e.provider, model: e.model }));
   if (!out.back_translate?.length) {
     out.back_translate = [...tpl.filter((e) => e.provider === "gemini" && !isFlashLite(e)), ...tpl.filter((e) => e.provider !== "gemini"), ...tpl.filter(isFlashLite)];
   }

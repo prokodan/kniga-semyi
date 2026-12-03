@@ -15,6 +15,7 @@
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
+import { DIDACTIC_RETRY_MIN, didacticOutsideMoral, latinKnown, latinWords, moralPageIndex } from "./didactic";
 import type { TaleStory } from "./pick";
 import { TALE2_PAGES } from "./types";
 
@@ -505,7 +506,8 @@ export function storedPlan(attempts: readonly (PlanAttempt & { model?: string | 
 // ---------------- проверка текста сказки ----------------
 
 export interface TextViolation {
-  code: "life_number" | "date" | "real" | "hard";
+  // #652: didactic — назидательные фразы вне страницы морали (от порога DIDACTIC_RETRY_MIN), latin — слово латиницей (опечатка модели)
+  code: "life_number" | "date" | "real" | "hard" | "didactic" | "latin";
   /** Страница (с 1) */
   page: number;
   message: string;
@@ -516,6 +518,11 @@ export interface TextViolation {
  * настоящие имена, места и народы (из историй семьи и из списка REAL_WORLD), трудные темы, названные прямо. Имя
  * рассказчика и внуков (allowed) — только на последней странице, в разгадке. Нарушение — один повтор текста с замечанием
  * (как у плана); снова не прошёл — берём текст с меньшим числом нарушений, сказку не блокируем.
+ * #652: язык — «показывать делом, а не выводом». Назидательные фразы (lib/tale/didactic.ts: «Упорный труд победил все
+ * невзгоды», «Верный друг всегда рядом», «Так Барсучок научил всех…») считаются по всем страницам, кроме предпоследней —
+ * страницы морали; набралось DIDACTIC_RETRY_MIN и больше — нарушение на каждой такой странице (одна фраза на сказку —
+ * не повод для повтора: шаблоны не безошибочны, а повтор стоит семье ещё одного шага). Слово латиницей («mechanism») —
+ * опечатка модели, нарушение всегда.
  */
 export function checkText(
   pages: readonly string[],
@@ -540,13 +547,28 @@ export function checkText(
     }
     const hard = text.match(TALE_HARD)?.[0];
     if (hard) v.push({ code: "hard", page, message: `стр. ${page}: трудная тема названа прямо («${hard}…») — только мягкая метафора, и без отрицаний` });
+    const latin = latinWords(text, latinKnown(ctx.stories));
+    if (latin.length) v.push({ code: "latin", page, message: `стр. ${page}: слово латиницей — «${latin.join("», «")}». Это опечатка: напиши его по-русски` });
   });
+  const didactic = didacticOutsideMoral(pages);
+  if (didactic.reduce((a, p) => a + p.hits.length, 0) >= DIDACTIC_RETRY_MIN) {
+    const moral = moralPageIndex(pages.length) + 1;
+    for (const p of didactic) {
+      // замечание — не длиннее 400 знаков (схема входа tale_v2): две фразы страницы, каждая до 100 знаков
+      const quoted = p.hits.slice(0, 2).map((h) => `«${h.sentence.length > 100 ? `${h.sentence.slice(0, 100)}…` : h.sentence}»`).join(", ");
+      v.push({
+        code: "didactic",
+        page: p.page,
+        message: `стр. ${p.page}: вывод вместо дела — ${quoted}. Убери или замени тем, что герой сделал, сказал или увидел; без «всегда», «любой», «помогает», «главное». Мораль — только на стр. ${moral}`,
+      });
+    }
+  }
   return v;
 }
 
 /** Замечания для повтора текста: по одному на нарушение, не больше десяти. */
 export function textNotes(violations: readonly TextViolation[]): string[] {
-  return [...new Set(violations.map((x) => x.message))].slice(0, 10);
+  return [...new Set(violations.map((x) => x.message.slice(0, 400)))].slice(0, 10);
 }
 
 /** Что из проверки текста хранит строка сказки и показывает /admin */

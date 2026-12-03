@@ -119,6 +119,9 @@ describe("PDF: глава-раздел (#464)", () => {
     if (process.env.BOOK_SECTIONS_OUT) writeFileSync(process.env.BOOK_SECTIONS_OUT, r.pdf);
     expect(r.pdf.toString("latin1").startsWith("%PDF-")).toBe(true);
     expect(r.chapters).toBe(7); // 3 главы-раздела + 4 истории
+    // #623: главы-разделы (их buildBook отдаёт в ответе сборки с флагом book_assembler) и рассказы книги
+    expect(r.sections).toBe(new Set(DEMO_BOOK.stories.map((s) => s.block)).size);
+    expect(r.stories).toBe(DEMO_BOOK.stories.length);
     expect(r.pageCount).toBe(countPages(r.pdf));
     expect(r.pageCount).toBeGreaterThanOrEqual(1 + 1 + 3 * 2 + 4 * 2 + 1 + 1); // обложка, оглавление, 3 главы и 4 истории RU | KR, разделитель, последняя
     expect(r.missingKorean).toEqual([]);
@@ -129,6 +132,7 @@ describe("PDF: глава-раздел (#464)", () => {
     const r = await renderBook({ ...one, sections: [section("roots", { ru: RU, kk: KK, ko: KO }, [roots!.id])] });
     if (process.env.BOOK_SECTIONS_KK_OUT) writeFileSync(process.env.BOOK_SECTIONS_KK_OUT, r.pdf);
     expect(r.chapters).toBe(1);
+    expect({ sections: r.sections, stories: r.stories }).toEqual({ sections: 1, stories: 1 });
     expect(r.pageCount).toBeGreaterThanOrEqual(1 + 1 + 2 + 2 + 1); // обложка, оглавление, RU + KZ, разделитель + KR, последняя
     expect(r.missingKorean).toEqual([]);
   }, 60_000);

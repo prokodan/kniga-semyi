@@ -12,8 +12,10 @@ describe("#479: кейсы терминов ru → kk", () => {
 
   it("с ИИ: верный перевод 🟢, калька 🔴; mock — не проверено", async () => {
     const ai = (text: string) => ({ run: async () => ({ text_ko: text, title: "", quote: "" }) }) as never;
+    const terms = <T extends object>(rs: T[]) => rs.filter((r) => !("to" in r));
     const ok = await runKkTermCases(ai("Әкемді 1942 жылы еңбек әскеріне алды."), { real: true });
-    expect(ok.every((r) => r.ok)).toBe(true);
+    expect(terms(ok)).toHaveLength(KK_TERM_CASES.length);
+    expect(terms(ok).every((r) => r.ok)).toBe(true);
     const bad = await runKkTermCases(ai("Әкемді еңбек армиясына алды."), { real: true });
     expect(bad[0]).toMatchObject({ ok: false, wrong: ["еңбек армия"] });
     expect(renderKkTermCases(bad, ok)).toContain("🔴");

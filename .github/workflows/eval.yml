@@ -381,7 +381,7 @@ jobs:
           fi
           # calibrate (и сравнение судей #609: calibrate + judges) — одной задачей: одни и те же главы
           layout="${LAYOUT:-matrix}"; [ "$MODE" = "calibrate" ] && layout=sequential
-          # --mode в CLI появится с чатом Q: до него режим сводится к нынешнему прогону (calibrate — с --judge-noise)
+          # режим идёт в CLI как --mode (eval/otk/cli.ts); шум судьи меряет только calibrate
           mode_flag=""; grep -Eq '(^|[^-])mode: *\{ *type' scripts/eval-assembler.ts && mode_flag=1
           echo "list=$list" >> "$GITHUB_OUTPUT"
           echo "personas=$(echo "$list" | jq -Rc 'split(",")')" >> "$GITHUB_OUTPUT"
@@ -420,7 +420,6 @@ jobs:
       # #524 (решение Данила 01.12, вечер): в продукте сборка — Flash-Lite первым → в ворота идёт он; второй сборщик не гоняем.
       ASSEMBLE: "flash-lite"
       # #527: шум оценщика — столько собранных глав оценить ещё по 3 раза мимо кэша (≈ 18 вызовов gpt-5.4-mini); только calibrate.
-      JUDGE_NOISE: "6"
       # темп Gemini внутри личности (instrument в eval/quality.ts); оценщик OpenAI — свой темп 300 мс в скрипте
       EVAL_MIN_INTERVAL_MS: ${{ inputs.pace_ms || '500' }}
       EVAL_RETRY_WAIT_MS: "30000"

@@ -98,6 +98,11 @@ const TALE2_STEP_DEADLINE_MS = 50 * 1000;
 const TALE2_STEP_STALE_MS = 70 * 1000;
 /** Один и тот же шаг начинали столько раз и не закончили — сказка «не получилась» (попытка возвращается) */
 const TALE2_STEP_TRIES = 3;
+/**
+ * #651: сервер подхватывает задание, если следующий шаг ждёт запуска дольше этого срока — страницу закрыли (открытая
+ * страница шлёт следующий write сразу после ответа на предыдущий). Раньше не вмешиваемся: шаги ведёт страница.
+ */
+export const TALE2_SERVER_GRACE_MS = 30 * 1000;
 const IMAGE_URL_TTL = 60 * 60;
 
 export interface TalePage {
@@ -377,8 +382,9 @@ async function latestTale(familyId: string, kind: TaleKind = "little"): Promise<
 async function saveTale(familyId: string, current: Extra | null, patch: { status: string; data: TaleData }, kind: TaleKind = "little"): Promise<Extra> {
   const db = getDbOrNull();
   if (!db) {
-    const now = new Date().toISOString();
     const prev = memory().get(memKey(familyId, kind));
+    // время записи — версия строки (как триггер extras_updated_at в базе): две записи в одну миллисекунду различимы
+    const now = new Date(Math.max(Date.now(), prev ? Date.parse(prev.extra.updated_at) + 1 : 0)).toISOString();
     const extra: Extra = {
       id: current?.id ?? crypto.randomUUID(),
       family_id: familyId,
@@ -397,6 +403,31 @@ async function saveTale(familyId: string, current: Extra | null, patch: { status
   const { data, error } = await q;
   if (error || !data) throw new Error(`запись сказки: ${error?.message ?? "нет данных"}`);
   return data as Extra;
+}
+
+/**
+ * #651: запись «только если строку никто не менял» — лок шага по строке сказки. Шаги «Сказки 2.0» толкают и страница
+ * (action write), и сервер (/api/cron/tale); оба читают строку и видят «шаг ждёт запуска». Шаг достаётся тому, чья запись
+ * первой прошла условие updated_at = «каким я его прочитал» (в базе его меняет триггер extras_updated_at при каждой
+ * записи, условие проверяется под блокировкой строки); второму — null: шаг уже взят, модель второй раз не зовём.
+ * Тем же условием шаг сохраняет результат: строку успел забрать другой (шаг завис и его начали заново) — не перетираем.
+ */
+async function saveTaleIfSame(familyId: string, read: Extra, patch: { status: string; data: TaleData }, kind: TaleKind): Promise<Extra | null> {
+  const db = getDbOrNull();
+  if (!db) {
+    // память процесса: между проверкой и записью нет await — другой запрос вклиниться не может
+    const prev = memory().get(memKey(familyId, kind));
+    if (!prev || prev.extra.id !== read.id || prev.extra.updated_at !== read.updated_at) return null;
+    return saveTale(familyId, read, patch, kind);
+  }
+  const { data, error } = await db.from("extras").update(patch).eq("id", read.id).eq("updated_at", read.updated_at).select("*");
+  if (error) {
+    // условная запись не прошла из-за сбоя, а не из-за чужого шага: пишем как до #651 (без лока) — оплаченная сказка
+    // важнее редкого двойного шага; база лежит целиком — saveTale бросит ту же ошибку
+    console.error(`[tale] ${familyId}: запись с проверкой версии строки не прошла (${error.message}) — пишем без проверки`);
+    return saveTale(familyId, read, patch, kind);
+  }
+  return ((data ?? [])[0] as Extra | undefined) ?? null;
 }
 
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" };
@@ -863,10 +894,18 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
   void _job;
   const startedAt = Date.now();
   const running: Tale2Job = { ...job, runningSince: new Date(startedAt).toISOString(), tries: job.tries + 1 };
-  let extra = row;
+  // #651: лок по строке — шаг берёт тот, чья запись «выполняется» прошла первой; страница и сервер один шаг дважды не делают
+  const claimed = await saveTaleIfSame(familyId, row, { status: "writing", data: { ...base, job: running } }, kind);
+  if (!claimed) throw new TaleError("busy", "Сказка уже пишется — подождите минутку");
+  const extra = claimed;
+  /** Записать итог шага, если строка всё ещё наша (её не забрал другой запуск зависшего шага) */
+  const finish = async (patch: { status: string; data: TaleData }): Promise<boolean> => {
+    const saved = await saveTaleIfSame(familyId, extra, patch, kind);
+    if (!saved) console.warn(`[tale] ${familyId}: шаг «${job.next}» — строку сказки уже изменил другой запуск, результат не пишем`);
+    return Boolean(saved);
+  };
   try {
     if (job.tries >= TALE2_STEP_TRIES) throw new Error(`шаг «${job.next}» не завершился за ${job.tries} попытки`);
-    extra = await saveTale(familyId, row, { status: "writing", data: { ...base, job: running } }, kind);
     // истории задания — те же, что выбраны на первом шаге (по id, в том же порядке жизни)
     const byId = new Map(src.stories.map((s) => [s.id, s]));
     const stories = base.storyIds.flatMap((id) => (byId.get(id) && isTaleStory(byId.get(id)!) ? [byId.get(id)!] : []));
@@ -881,7 +920,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       const retry = needsPlanRetry(attempts);
       if (!retry && !betterPlan(attempts)) throw new Error("план сказки не получился: нет цели или шагов");
       if (!attempt.check.ok) console.warn(`[tale] ${familyId}: план, попытка ${attempts.length} — ${attempt.check.violations.map((v) => v.code).join(", ")}`);
-      await saveTale(familyId, extra, { status: "writing", data: { ...base, job: { ...job, attempts, stories: forPlan.map((p) => ({ id: p.id, storyId: p.storyId, title: p.title, block: p.block })), next: retry ? "plan_retry" : "text", runningSince: null, tries: 0 } } }, kind);
+      await finish({ status: "writing", data: { ...base, job: { ...job, attempts, stories: forPlan.map((p) => ({ id: p.id, storyId: p.storyId, title: p.title, block: p.block })), next: retry ? "plan_retry" : "text", runningSince: null, tries: 0 } } });
       return;
     }
 
@@ -922,7 +961,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     const current: Tale2Draft = { title, moral: tale.moral.trim(), coverPrompt: tale.coverPrompt.trim(), pages, violations };
     if (!prior && violations.length) {
       console.warn(`[tale] ${familyId}: текст, нарушения — ${violations.map((v) => `${v.code} стр. ${v.page}`).join(", ")}`);
-      await saveTale(familyId, extra, { status: "writing", data: { ...base, job: { ...job, next: "text_retry", draft: current, runningSince: null, tries: 0 } } }, kind);
+      await finish({ status: "writing", data: { ...base, job: { ...job, next: "text_retry", draft: current, runningSince: null, tries: 0 } } });
       return;
     }
     const best = prior && prior.violations.length < violations.length ? prior : current;
@@ -939,15 +978,83 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       plan,
       textCheck: { violations: best.violations, retried: Boolean(prior), first: prior ? prior.violations.length : violations.length },
     };
-    if (job.clean) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
-    await saveTale(familyId, extra, { status: "ready", data }, kind);
+    // картинки прошлой сказки убираем до записи «готова» (после неё страница сразу просит новые) и только если строка ещё
+    // наша: иначе этот же шаг уже закончил другой запуск и картинки в папке — уже новой сказки
+    if (job.clean && (await latestTale(familyId, kind))?.updated_at === extra.updated_at) {
+      await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
+    }
+    await finish({ status: "ready", data });
   } catch (e) {
     const failed = taleFailure(e);
-    if (job.charged) await refundTaleRewrite(familyId, kind);
-    if (job.restore) await saveTale(familyId, extra, { status: "ready", data: job.restore }, kind);
-    else await saveTale(familyId, extra, { status: "failed", data: { ...base, error: failed.message } }, kind);
+    // попытку возвращаем один раз — тот запуск, чья запись «не получилась» прошла
+    const mine = await finish(job.restore ? { status: "ready", data: job.restore } : { status: "failed", data: { ...base, error: failed.message } });
+    if (mine && job.charged) await refundTaleRewrite(familyId, kind);
     throw failed;
   }
+}
+
+// ---------------- #651 сервер дописывает сказку без открытой страницы ----------------
+
+export interface Tale2Continue {
+  /** Шаг, который сделал этот вызов (null — не делал: нечего, рано или шаг уже взят) */
+  step: Tale2Job["next"] | null;
+  /** Что со сказкой после вызова: none — задания нет (готова, не начата, не получилась) */
+  status: "writing" | "ready" | "failed" | "none" | "off";
+  /** Следующий шаг ждёт запуска — цепочка зовёт себя ещё раз */
+  more: boolean;
+  /** Почему шаг не сделан */
+  skipped?: "busy" | "grace";
+}
+
+/** Шаг ждёт запуска достаточно долго, чтобы считать, что страницу закрыли (или шаг завис: функцию убили) */
+function serverDue(row: Extra, job: Tale2Job): boolean {
+  return jobState(job) === "due" && Date.now() - Date.parse(row.updated_at) >= TALE2_SERVER_GRACE_MS;
+}
+
+/**
+ * #651: семьи, чья оплаченная «Сказка 2.0» остановилась между шагами задания: страницу закрыли, следующий шаг ждёт дольше
+ * TALE2_SERVER_GRACE_MS (или шаг завис). Их подхватывает таймер конвейера (/api/cron/kick → /api/cron/tale).
+ */
+export async function dueTales2(limit = 20): Promise<string[]> {
+  const db = getDbOrNull();
+  let rows: Extra[];
+  if (!db) rows = [...memory().values()].map((m) => m.extra).filter((e) => e.type === EXTRA_TYPE.tale2 && e.status === "writing");
+  else {
+    const { data, error } = await db.from("extras").select("*").eq("type", EXTRA_TYPE.tale2).eq("status", "writing").order("updated_at", { ascending: true }).limit(100);
+    if (error) throw new Error(`сказки: ${error.message}`);
+    rows = (data ?? []) as Extra[];
+  }
+  const due = rows.filter((e) => {
+    const job = dataOf(e)?.job;
+    return job ? serverDue(e, job) : false;
+  });
+  return [...new Set(due.map((e) => e.family_id))].slice(0, limit);
+}
+
+/**
+ * #651: один шаг задания «Сказки 2.0» от имени сервера — без открытой страницы (/api/cron/tale). Тот же tale2Step и тот же
+ * лок по строке, что у запроса страницы: шаг уже взят — не делаем. first — подхват таймером: только если шаг ждёт дольше
+ * TALE2_SERVER_GRACE_MS (страница, если она открыта, толкает шаги сама); дальше по цепочке — сразу. Сбой шага сюда не
+ * летит: сказка уже отмечена «не получилась» (или возвращена прежняя), попытка возвращена — как у запроса страницы.
+ */
+export async function continueTale2(familyId: string, opts: { first?: boolean } = {}): Promise<Tale2Continue> {
+  const kind: TaleKind = "tale2";
+  const [row, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
+  if (!taleBaseOn(flagCtx(src), kind)) return { step: null, status: "off", more: false };
+  const job = row?.status === "writing" ? (dataOf(row)?.job ?? null) : null;
+  if (!row || !job) return { step: null, status: row?.status === "ready" || row?.status === "failed" ? row.status : "none", more: false };
+  if (jobState(job) === "running") return { step: null, status: "writing", more: false, skipped: "busy" };
+  if (opts.first && !serverDue(row, job)) return { step: null, status: "writing", more: false, skipped: "grace" };
+  try {
+    await tale2Step(familyId, row, src);
+  } catch (e) {
+    if (e instanceof TaleError && e.code === "busy") return { step: null, status: "writing", more: false, skipped: "busy" };
+    if (!(e instanceof TaleError)) throw e;
+  }
+  const after = await latestTale(familyId, kind);
+  const next = after?.status === "writing" ? (dataOf(after)?.job ?? null) : null;
+  const status = after?.status === "ready" || after?.status === "failed" || after?.status === "writing" ? after.status : "none";
+  return { step: job.next, status, more: Boolean(next && jobState(next) === "due") };
 }
 
 /**

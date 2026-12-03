@@ -9,7 +9,15 @@ import { composeBook, piecesText, type BookInput, type BookModel } from "./model
 export interface RenderedBook {
   pdf: Buffer;
   pageCount: number;
+  /** Единиц оглавления: рассказы вне глав + готовые главы сборщика. Без флага book_assembler — число глав книги, как всегда */
   chapters: number;
+  /**
+   * #623 (флаг book_assembler): главы-разделы книги — раздел карты жизни (готовая глава сборщика или его рассказы) одна
+   * глава, рассказ без раздела — сам себе глава. То же число, что «Готово для книги: N глав» экрана книги (#558).
+   */
+  sections: number;
+  /** #623: рассказов в книге — и вошедших в главы сборщика, и напечатанных отдельно */
+  stories: number;
   /** Корейские слоги, которых нет в подмножестве шрифта (пропадут в PDF) — для лога */
   missingKorean: string[];
   ms: number;
@@ -61,6 +69,9 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string; /*
     pageCount: total || countPages(pdf),
     // #464: глава-раздел считается одной главой (её истории отдельно не печатаются)
     chapters: book.chapters.length + book.sections.length,
+    // #623: одна цифра глав с флагом book_assembler — главы-разделы; какую из двух отдать в ответе сборки, решает buildBook
+    sections: new Set([...book.sections.map((x) => x.block as string), ...book.chapters.map((c) => c.block ?? `story:${c.id}`)]).size,
+    stories: book.chapters.length + book.sections.reduce((n, x) => n + x.storyIds.length, 0),
     missingKorean: missingKorean(koText, opts.fontsDir),
     ms: Date.now() - started,
   };
