@@ -39,8 +39,9 @@ const cand = (provider: TtsProvider, model: string, voice: string, note: string,
 /**
  * Кандидаты для выбора в /admin/voice (#593: скорость — критерий выбора). Женские голоса (интервьюер в банке —
  * «Правильно ли я поняла»). Gemini — описания Google: Sulafat — Warm, Vindemiatrix — Gentle, Achernar — Soft, Gacrux —
- * Mature. Flash-Lite TTS — те же голоса, дешевле и, вероятно, быстрее. OpenAI gpt-4o-mini-tts: marin — лучший по
- * качеству у OpenAI, coral и sage — тёплые; OpenAI снимает модель 06.01.2027 (developers.openai.com/docs/deprecations).
+ * Mature. Flash-Lite TTS — те же голоса, дешевле и, вероятно, быстрее.
+ * Голоса OpenAI (gpt-4o-mini-tts: marin, coral, sage) убраны из выбора 03.12 по просьбе Данила: OpenAI снимает модель
+ * 06.01.2027. Их пробы в базе остались, запись маршрута tts — тоже (lib/voice зовёт только модель выбранного голоса).
  */
 export const CANDIDATES: readonly Candidate[] = [
   cand("gemini", "gemini-3.8-flash-tts", "Sulafat", "тёплый"),
@@ -50,9 +51,6 @@ export const CANDIDATES: readonly Candidate[] = [
   cand("gemini", "gemini-3.8-flash-lite-tts", "Sulafat", "тёплый · Flash-Lite"),
   cand("gemini", "gemini-3.8-flash-lite-tts", "Vindemiatrix", "мягкий · Flash-Lite"),
   cand("gemini", "gemini-3.8-flash-lite-tts", "Gacrux", "зрелый · Flash-Lite"),
-  cand("openai", "gpt-4o-mini-tts", "marin", "естественный · OpenAI", "06.01.2027"),
-  cand("openai", "gpt-4o-mini-tts", "coral", "тёплый · OpenAI", "06.01.2027"),
-  cand("openai", "gpt-4o-mini-tts", "sage", "спокойный · OpenAI", "06.01.2027"),
 ];
 
 /** Прежнее имя (до #593 — только голоса Gemini Flash) */

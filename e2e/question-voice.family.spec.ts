@@ -173,23 +173,26 @@ test("#556: «Продолжить запись» после оплаты — н
   });
 });
 
-test("#593: /admin/voice — кандидаты Gemini и OpenAI: пробы и замер скорости, библиотека, произношение", async ({ page }) => {
+test("#593: /admin/voice — кандидаты Gemini: пробы и замер скорости, путь синтеза, библиотека, произношение", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await adminLogin(page, "/admin"); // /admin/voice без входа уводит на пульт с PIN
   await page.goto("/admin/voice");
   await expect(page.getByRole("heading", { name: "Голос вопросов" })).toBeVisible();
-  // 10 кандидатов (Gemini 3.8 Flash TTS ×4, Flash-Lite ×3 с Gacrux, OpenAI gpt-4o-mini-tts ×3) × 5 фраз разной длины
-  await page.getByRole("button", { name: /Синтезировать пробы и замерить скорость \(10 кандидатов × 5 фраз\)/ }).click();
-  await expect(page.getByText("Готово: 10 кандидатов — сравните скорость и послушайте.")).toBeVisible({ timeout: 150_000 });
-  await expect(page.locator("#voice audio[data-final]")).toHaveCount(50);
+  // 7 кандидатов (Gemini 3.8 Flash TTS ×4, Flash-Lite ×3 с Gacrux) × 5 фраз разной длины; голоса OpenAI убраны 03.12 (модель снимают)
+  await page.getByRole("button", { name: /Синтезировать пробы и замерить скорость \(7 кандидатов × 5 фраз\)/ }).click();
+  await expect(page.getByText("Готово: 7 кандидатов — сравните скорость и послушайте.")).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator("#voice audio[data-final]")).toHaveCount(35);
   // #572 студия: у каждой пробы — оригинал провайдера для сравнения
-  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(50);
-  // #593: у каждого кандидата — медиана времени синтеза рядом с прослушиванием; OpenAI — с датой отключения
-  await expect(page.locator("[data-speed]")).toHaveCount(10);
+  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(35);
+  // #593: у каждого кандидата — медиана времени синтеза рядом с прослушиванием
+  await expect(page.locator("[data-speed]")).toHaveCount(7);
   // в mock фраза, уже синтезированная другим тестом, берётся из кэша и в замер не идёт — фраз может быть меньше 5
   for (const el of await page.locator("[data-speed]").all()) await expect(el).toContainText(/медиана \d+\.\d с по [1-5] фраз/);
-  await expect(page.getByText(/06\.01\.2027/).first()).toBeVisible();
+  await expect(page.locator("#voice").getByText(/OpenAI|gpt-4o|06\.01\.2027/)).toHaveCount(0); // снимаемых моделей в выборе нет
+  // у каждого кандидата и у выбранного голоса — каким путём идёт синтез (в e2e — заглушка ИИ; в бою — «через Vertex» / «ключ Gemini API»)
+  await expect(page.locator("#voice [data-route]")).toHaveCount(7);
+  await expect(page.locator("[data-route-now]")).toHaveText("заглушка ИИ");
   await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
   await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %
   // #578: генерация — на сервере (кнопка «Запустить / Продолжить на сервере» или, пока идёт запуск соседнего теста, «Сервер генерирует…»)
@@ -230,6 +233,33 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
     await expect(page.locator("[data-server-progress]")).toContainText(/На сервере: готово · готово (\d+) из \1 фраз · упало 0 · осталось 0 · /, { timeout: 180_000 });
     await expect(page.locator("[data-server-progress]")).toContainText("$");
     await shot(page, "06-server-library", false);
+  });
+
+  await test.step("выбор дубля без перезагрузки: три фразы подряд, не дожидаясь ответа, — всё сохранено; после перезагрузки выбор на месте", async () => {
+    await page.reload();
+    const pickers = page.locator("[data-take-picker]");
+    await expect(pickers.first()).toBeVisible({ timeout: 30_000 });
+    let navigated = 0;
+    page.on("framenavigated", (f) => f === page.mainFrame() && navigated++);
+    const url = page.url();
+    // быстро, подряд: у первой фразы — дубль 2, затем передумали — дубль 3; у второй — дубль 2; у третьей — дубль 3
+    await pickers.nth(0).getByRole("radio").nth(1).check();
+    await pickers.nth(0).getByRole("radio").nth(2).check();
+    await pickers.nth(1).getByRole("radio").nth(1).check();
+    await pickers.nth(2).getByRole("radio").nth(2).check();
+    await expect(pickers.nth(0).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
+    await expect(pickers.nth(1).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 2 ✓", { timeout: 20_000 });
+    await expect(pickers.nth(2).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
+    expect(navigated).toBe(0); // страница не перезагружалась и никуда не уходила
+    expect(page.url()).toBe(url);
+    await shot(page, "06-take-picked", false);
+    await page.reload();
+    await expect(pickers.nth(0).getByRole("radio").nth(2)).toBeChecked({ timeout: 30_000 });
+    await expect(pickers.nth(1).getByRole("radio").nth(1)).toBeChecked();
+    await expect(pickers.nth(2).getByRole("radio").nth(2)).toBeChecked();
+    // вернуть первый дубль первой фразе (её слушает следующий шаг: мостик-приветствие и вопрос — любой дубль годится)
+    await pickers.nth(0).getByRole("radio").nth(0).check();
+    await expect(pickers.nth(0).locator("[data-take-state]")).toHaveText("Сохранено: играет дубль 1 ✓", { timeout: 20_000 });
   });
 
   await iosAudio(page);

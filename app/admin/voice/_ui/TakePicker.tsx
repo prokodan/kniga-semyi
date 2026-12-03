@@ -1,0 +1,78 @@
+"use client";
+// «2. Библиотека»: дубли одной фразы. Нажали дубль — он выбран сразу и сохраняется в фоне (POST /api/voice/take), страница
+// не перезагружается; можно идти по фразам подряд. Что играет продукт: выбранный дубль, не выбран — первый.
+import { useMemo, useState } from "react";
+import { createTakeSaver, type TakeState } from "./take-saver";
+
+export interface TakeView {
+  status: "ready" | "failed" | "pending" | "none";
+  url: string | null;
+  /** Чем синтезирован: «Vertex», «прежний ключ, до Vertex»… */
+  via: string | null;
+  viaKey: string | null;
+}
+
+async function send(key: string, take: number): Promise<{ ok: boolean; message?: string }> {
+  const res = await fetch("/api/voice/take", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, take }) });
+  const j = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: res.ok && j.ok === true, ...(j.message ? { message: j.message } : {}) };
+}
+
+export function TakePicker({ textKey, chosen: initial, takes }: { textKey: string; chosen: number | null; takes: TakeView[] }) {
+  const [chosen, setChosen] = useState<number | null>(initial);
+  const [state, setState] = useState<TakeState>({ status: "idle" });
+  const saver = useMemo(
+    () =>
+      createTakeSaver({
+        initial,
+        send: (take) => send(textKey, take),
+        on: (s) => {
+          setState(s);
+          if (s.status === "error") setChosen(s.take);
+        },
+      }),
+    [textKey, initial],
+  );
+
+  return (
+    <div className="mt-2 flex flex-col gap-2" data-take-picker={textKey}>
+      {takes.map((c, i) => (
+        <label key={i} className="flex min-h-12 flex-wrap items-center gap-2">
+          <input
+            type="radio"
+            name={`take-${textKey}`}
+            value={i}
+            checked={(chosen ?? 0) === i}
+            onChange={() => {
+              setChosen(i);
+              saver.pick(i);
+            }}
+            className="size-5"
+          />
+          <span className="w-16 text-sm">Дубль {i + 1}</span>
+          {c.status === "ready" && c.via ? (
+            <span className="text-xs text-muted" data-via={c.viaKey ?? "before"}>
+              {c.via}
+            </span>
+          ) : null}
+          {c.status === "ready" && c.url ? (
+            <audio controls preload="none" src={c.url} className="min-w-0 flex-1" />
+          ) : (
+            <span className="text-sm text-muted">{c.status === "failed" ? "не вышло" : c.status === "pending" ? "синтезируется…" : "нет"}</span>
+          )}
+        </label>
+      ))}
+      <p className={`min-h-6 text-sm ${state.status === "error" ? "text-danger" : "text-muted"}`} data-take-state={state.status} role="status">
+        {state.status === "saving"
+          ? `Сохраняем дубль ${state.take + 1}…`
+          : state.status === "saved"
+            ? `Сохранено: играет дубль ${state.take + 1} ✓`
+            : state.status === "error"
+              ? state.message
+              : chosen === null
+                ? "Дубль не выбран — играет первый. Нажмите на нужный: сохранится сам."
+                : `Играет дубль ${chosen + 1}. Нажмите на другой — сохранится сам.`}
+      </p>
+    </div>
+  );
+}

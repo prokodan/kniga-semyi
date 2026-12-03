@@ -326,14 +326,15 @@ describe("#572 студия: старые файлы и предзагрузка
 });
 
 describe("#593 кандидаты голоса: скорость — критерий выбора", () => {
-  it("10 кандидатов: Gemini Flash, Flash-Lite (с Gacrux) и OpenAI; у кандидата 5 фраз; замер — медиана по впервые синтезированным", async () => {
+  it("7 кандидатов: Gemini Flash и Flash-Lite (с Gacrux), без OpenAI (модель снимают 06.01.2027); у кандидата 5 фраз; замер — медиана по впервые синтезированным", async () => {
     const { CANDIDATES, SAMPLE_QUESTIONS } = await import("./settings");
-    expect(CANDIDATES.map((c) => c.model)).toEqual(expect.arrayContaining(["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gpt-4o-mini-tts"]));
-    expect(CANDIDATES).toHaveLength(10);
+    expect([...new Set(CANDIDATES.map((c) => c.model))]).toEqual(["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]);
+    expect(CANDIDATES).toHaveLength(7);
     expect(CANDIDATES.some((c) => c.key === "gemini-3.8-flash-lite-tts/Gacrux")).toBe(true);
-    expect(CANDIDATES.filter((c) => c.provider === "openai").every((c) => c.shutdown === "06.01.2027")).toBe(true);
+    // 03.12: голоса OpenAI убраны из выбора — снимаемых моделей среди кандидатов нет
+    expect(CANDIDATES.some((c) => c.provider === "openai" || c.model.startsWith("gpt-") || c.shutdown)).toBe(false);
     expect(SAMPLE_QUESTIONS).toHaveLength(5);
-    const key = CANDIDATES.find((c) => c.model === "gpt-4o-mini-tts")!.key;
+    const key = CANDIDATES.find((c) => c.model === "gemini-3.8-flash-lite-tts")!.key;
     const before = ttsCalls();
     const r = (await measureCandidate(key, {}, store))!;
     expect(ttsCalls()).toBe(before + 5);
@@ -351,8 +352,10 @@ describe("#593 кандидаты голоса: скорость — крите�
   it("выбор голоса — модель + голос; разные модели с одним голосом — разные файлы", async () => {
     const { parseChoice, clipHash } = await import("./settings");
     expect(parseChoice({ voice: "Sulafat" })).toMatchObject({ model: "gemini-3.8-flash-tts", voice: "Sulafat" }); // до #593
-    expect(parseChoice({ model: "gpt-4o-mini-tts", voice: "marin", style: "тепло" })).toEqual({ model: "gpt-4o-mini-tts", voice: "marin", style: "тепло" });
-    expect(parseChoice({ model: "gpt-4o-mini-tts", voice: "Sulafat" }).model).toBe("gemini-3.8-flash-tts"); // нет такого кандидата
+    expect(parseChoice({ model: "gemini-3.8-flash-lite-tts", voice: "Gacrux", style: "тепло" })).toEqual({ model: "gemini-3.8-flash-lite-tts", voice: "Gacrux", style: "тепло" });
+    // нет такого кандидата (в том числе голос OpenAI, сохранённый до 03.12) — голос по умолчанию
+    expect(parseChoice({ model: "gpt-4o-mini-tts", voice: "marin", style: "тепло" })).toMatchObject({ model: "gemini-3.8-flash-tts", voice: "Sulafat" });
+    expect(parseChoice({ model: "gemini-3.8-flash-lite-tts", voice: "Achernar" }).model).toBe("gemini-3.8-flash-tts");
     const a = clipHash("Где?", { model: "gemini-3.8-flash-tts", voice: "Sulafat", style: "" });
     const b = clipHash("Где?", { model: "gemini-3.8-flash-lite-tts", voice: "Sulafat", style: "" });
     expect(a).not.toBe(b);

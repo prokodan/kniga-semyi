@@ -44,3 +44,12 @@ export function comparePairs<T extends { takes: readonly ClipLike[] }>(items: re
   }
   return out;
 }
+
+/**
+ * Каким путём пойдёт синтез модели голоса сейчас — подпись у кандидата в /admin/voice. Путь задаёт маршрут `tts` роутера
+ * ИИ для модели, а не для отдельного голоса: все голоса одной модели идут одинаково.
+ */
+export function routeLabel(o: { mock: boolean; vertex: boolean }): { key: "mock" | "vertex" | "gemini"; text: string } {
+  if (o.mock) return { key: "mock", text: "заглушка ИИ" };
+  return o.vertex ? { key: "vertex", text: "через Vertex" } : { key: "gemini", text: "ключ Gemini API" };
+}

@@ -14,18 +14,19 @@ import { getAiMode } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { usageEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
-import { clipProvider, comparePairs, providerLabel } from "@/lib/voice/compare";
-import { getLibraryJob, jobView, type JobView } from "@/lib/voice/library-job";
+import { clipProvider, comparePairs, providerLabel, routeLabel } from "@/lib/voice/compare";
+import { getLibraryJob, jobView, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
 import { summarizeEvents, summarizeStages, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { chooseTakeAction, chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
+import { chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
 import { ServerRunner } from "./_ui/ServerRunner";
+import { TakePicker } from "./_ui/TakePicker";
 import { WordEditor } from "./_ui/WordEditor";
 
 export const dynamic = "force-dynamic";
@@ -109,6 +110,13 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   const chosen = items.filter((i) => i.row?.chosen !== null && i.row?.chosen !== undefined).length;
   // #632: фразы, где рядом лежат дубли прежнего ключа и Vertex, — послушать и сравнить
   const pairs = comparePairs(items);
+  // Каким путём идёт синтез каждой модели сейчас (маршрут tts роутера ИИ): через Vertex или через ключ Gemini API
+  const mock = getAiMode() === "mock";
+  const routes = new Map<string, ReturnType<typeof routeLabel>>();
+  for (const model of new Set([...auditions.map((a) => a.model), ...(lib ? [chosenModel] : [])])) {
+    routes.set(model, routeLabel({ mock, vertex: mock ? false : await ttsOnVertex(model) }));
+  }
+  const routeOf = (model: string) => routes.get(model) ?? routeLabel({ mock, vertex: false });
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 px-4 py-6">
@@ -135,6 +143,16 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         <Card>
           <p>
             Сейчас: <b>{lib?.spec.voice ?? "—"}</b> · {chosenModel}
+            {lib ? (
+              <>
+                {" "}
+                · синтез: <b data-route-now={routeOf(chosenModel).key}>{routeOf(chosenModel).text}</b>
+              </>
+            ) : null}
+          </p>
+          <p className="text-sm text-muted">
+            Путь синтеза задаётся для модели, а не для голоса: все голоса одной модели идут одинаково. «Через Vertex» — проект Google Cloud без суточного лимита
+            запросов; не ответил — тот же голос через ключ Gemini API. «Ключ Gemini API» — прежний путь с суточным лимитом (#632).
           </p>
           <form action={saveStyleAction} className="mt-2 flex flex-col gap-2">
             <label className="text-sm text-muted" htmlFor="style">
@@ -175,7 +193,9 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                     </form>
                   ) : null}
                 </div>
-                <p className="text-sm text-muted">{a.model}</p>
+                <p className="text-sm text-muted">
+                  {a.model} · <span data-route={routeOf(a.model).key}>{routeOf(a.model).text}</span>
+                </p>
                 <p className="mt-1" data-speed={a.key}>
                   Скорость синтеза:{" "}
                   {a.speed?.median != null ? (
@@ -222,7 +242,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       <Section
         id="library"
         title="2. Студийная библиотека"
-        hint="Все фразы, которые интервью говорит одинаково для всех: вопросы банка v2 (и v1), мостики, переходы, бережные приписки, переспросы. Каждая — 3 дубля; продукт играет выбранный (не выбран — первый). Фраз с именами здесь нет — их синтез живой."
+        hint="Все фразы, которые интервью говорит одинаково для всех: вопросы банка v2 (и v1), мостики, переходы, бережные приписки, переспросы. Каждая — 3 дубля; продукт играет выбранный (не выбран — первый). Нажмите на дубль — он сохранится сам, страница не перезагружается. Фраз с именами здесь нет — их синтез живой."
       >
         <p>
           Фраз: <b>{items.length}</b> · готовы все 3 дубля: <b>{done}</b> · дубль выбран: <b>{chosen}</b>
@@ -272,30 +292,16 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               </p>
               <p>{it.text}</p>
               {it.takes.length ? (
-                <form action={chooseTakeAction} className="mt-2 flex flex-col gap-2">
-                  <input type="hidden" name="key" value={it.key} />
-                  {it.takes.map((c, i) => (
-                    <label key={i} className="flex min-h-12 flex-wrap items-center gap-2">
-                      <input type="radio" name="take" value={i} defaultChecked={(it.row?.chosen ?? 0) === i} className="size-5" />
-                      <span className="w-16 text-sm">Дубль {i + 1}</span>
-                      {c?.status === "ready" ? (
-                        <span className="text-xs text-muted" data-via={clipProvider(c) ?? "before"}>
-                          {providerLabel(c)}
-                        </span>
-                      ) : null}
-                      {c?.status === "ready" && c.path && takeUrls.get(c.path) ? (
-                        <audio controls preload="none" src={takeUrls.get(c.path)} className="min-w-0 flex-1" />
-                      ) : (
-                        <span className="text-sm text-muted">{c?.status === "failed" ? "не вышло" : c?.status === "pending" ? "синтезируется…" : "нет"}</span>
-                      )}
-                    </label>
-                  ))}
-                  <div className="flex flex-wrap gap-2">
-                    <button type="submit" className={btnGhostCls}>
-                      Выбрать дубль
-                    </button>
-                  </div>
-                </form>
+                <TakePicker
+                  textKey={it.key}
+                  chosen={it.row?.chosen ?? null}
+                  takes={it.takes.map((c) => ({
+                    status: c?.status === "ready" || c?.status === "failed" || c?.status === "pending" ? c.status : "none",
+                    url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
+                    via: c?.status === "ready" ? providerLabel(c) : null,
+                    viaKey: clipProvider(c),
+                  }))}
+                />
               ) : (
                 <p className="text-sm text-muted">Дублей ещё нет — «Запустить на сервере».</p>
               )}
