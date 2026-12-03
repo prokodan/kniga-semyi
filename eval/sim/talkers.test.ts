@@ -11,7 +11,7 @@ import { KIM_HARDSHIP, KIM_LOVE, KIM_ROOTS } from "@/lib/book/assemble/multi-top
 import type { Story } from "@/lib/types";
 import { isMultiTopic, loadPersona, parseGold, replyBehavior, resolveBehavior } from "./persona";
 import type { Chapter, SimStep, Turn } from "./run";
-import { NO_DATA, TALKERS_MARKER, baselineQuestionsOf, parseTalkerSummary, readTouched, renderTalkersComment, renderTalkersReport, runTalker, summarizeTalkers, talkerMetrics, talkersBank, tellerStories, type TalkerMetric } from "./talkers";
+import { NO_DATA, TALKERS_MARKER, baselineQuestionsOf, parseTalkerSummary, readTouched, refusalZone, renderTalkersComment, renderTalkersReport, runTalker, summarizeTalkers, talkerMetrics, talkersBank, tellerStories, type TalkerMetric } from "./talkers";
 
 const PACKS = ["general", "koryo"];
 const talker = loadPersona("kim-talker");
@@ -291,6 +291,24 @@ describe("#677 метрики на прогоне с разметкой (рас�
     expect(m.fragments).toMatchObject({ status: "fail", value: "0 % (0 из 1)" });
     expect(m.fragments.details.join("\n")).toMatch(/не перенесён: roots-01 → hardship[\s\S]*остался в своей главе: roots-01 · H4 — /);
     expect(m.sentences).toMatchObject({ status: "ok", value: "0 / 0" });
+  });
+
+  it("пункт, закрытый до монолога, в счёт разметки и кусков не идёт; вопрос, цитирующий фразу с отказом, — нарушение", () => {
+    // до монолога roots-01 уже был ход, после которого вопрос о переселении (H4, hardship-03) закрыт
+    const before: SimStep = { questionId: "roots-04", block: "roots", asked: "", followup: false, answer: "…", scripted: false, result: { type: "nextQuestion", question: q("roots-01"), bridge: "", pause: false, storyId: "s0", progress }, state: { covered_question_ids: ["hardship-03"] } as SessionState };
+    const st = [before, ...steps()];
+    const m = run([story(KIM_ROOTS, { touched: touched.filter((t) => t.item !== "H4") }), story(KIM_HARDSHIP)], { steps: st });
+    expect(m.markup).toMatchObject({ status: "ok", value: "100 % (4 из 4)" });
+    expect(m.markup.details.join("\n")).toMatch(/roots-01: H4 partial — вопрос пункта закрыт ещё до монолога, в счёт не идёт/);
+    expect(m.fragments).toMatchObject({ status: "na", value: NO_DATA });
+
+    expect(refusalZone(talker.monologues[4]!.answer)).toBe("галя чимчи лучше всех солила галя ушла в пятнадцатом не хочу об этом");
+    expect(refusalZone("Просто рассказ. Без отказа.")).toBe("");
+    const told = { ...persona, monologues: [{ ...persona.monologues[0]!, answer: `${KIM_ROOTS.transcript} Галя чимчи лучше всех солила… Галя ушла в пятнадцатом… не хочу об этом.` }] };
+    const quoting: Turn[] = [...turns.slice(0, 6), { role: "agent", text: "Хорошо, не будем об этом. Вы рассказывали: «Галя чимчи лучше всех солила». Расскажите об этом подробнее.", questionId: "roots-05" }, { role: "persona", text: "…", questionId: "roots-05" }];
+    const r = byKey(talkerMetrics({ persona: told, sim: { turns: quoting, questions, stoppedBy: null, chapters: [], raw: { state: state(1), stories: [] } }, steps: steps(), bank, multiTopic: true }));
+    expect(r.refused).toMatchObject({ status: "fail", num: 1 });
+    expect(r.refused.details[0]).toMatch(/вопрос цитирует фразу с отказом \(roots-05/);
   });
 
   it("без флага и без разметки — «нет данных»; кривая разметка не роняет прогон", () => {

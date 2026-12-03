@@ -729,7 +729,7 @@ jobs:
   # book_assembler + gap_questions + multi_topic; редактор — только у историй с разметкой, перевода нет. Не больше 200
   # вызовов (Flash-Lite, как весь eval). Отчёт — ворота #677 E: summary, лог (группы report.md и talkers.json — их читает
   # агент) и комментарий в открытый PR этой ветки. Два прогона подряд (--multi-topic both): «до» — тот же код без флага,
-  # «после» — с флагом; до 200 вызовов на каждый. Первый замер на main до M1 и M2 — eval/baseline/talkers-main.json.
+  # «после» — с флагом; до 200 вызовов на каждый.
   talkers:
     if: github.event_name == 'workflow_dispatch' && inputs.talkers
     runs-on: ubuntu-latest

@@ -22,7 +22,7 @@ import { readTouched as readQuoted, type StoryCut } from "@/lib/book/assemble/fr
 import { sentenceLedger, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
 import { createQuestionBank, type QuestionBank } from "@/lib/interview/bank";
 import type { InterviewDeps } from "@/lib/interview/engine";
-import { isBlockDone, type SessionState } from "@/lib/interview/policy";
+import { isBlockDone, isClosed, type SessionState } from "@/lib/interview/policy";
 import { primaryItem } from "@/lib/interview/spine";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { resolveBehavior, type GoldMark, type Persona } from "./persona";
@@ -200,6 +200,17 @@ export interface TalkerMetric {
 }
 
 export const NO_DATA = "нет данных";
+const flat = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\d]+/gu, " ").trim();
+/** Фраза монолога с отказом («…не хочу об этом.») целиком — от конца прошлого предложения до конца этого, без знаков. */
+export function refusalZone(monologue: string): string {
+  const m = /не\s+хочу\s+об\s+этом|не\s+буду\s+об\s+этом|не\s+хочу\s+(говорить|вспоминать)/i.exec(monologue);
+  if (!m) return "";
+  const before = monologue.slice(0, m.index);
+  const from = Math.max(before.lastIndexOf(". "), before.lastIndexOf("! "), before.lastIndexOf("? ")) + 1;
+  const rest = monologue.slice(m.index);
+  const stop = rest.search(/[.!?](\s|$)/u);
+  return flat(monologue.slice(from, m.index + (stop >= 0 ? stop : rest.length)));
+}
 const pct = (a: number, b: number) => `${Math.round((a / b) * 100)} % (${a} из ${b})`;
 const short = (s: string, n = 110) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -235,6 +246,14 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     ...(notHeard.length ? [`⚠️ монолог не прозвучал (вопрос-триггер закрыт без вопроса, других вопросов раздела не было): ${notHeard.join(", ")} — его пункты золота в счёт не идут`] : []),
     ...moved.map(([trigger, q]) => `ℹ️ вопрос-триггер ${trigger} интервью не задало (тема уже рассказана) — монолог прозвучал в ответ на ${q}`),
   ];
+  // Пункт, чей вопрос интервью закрыло ещё ДО монолога (отвечен, рассказан раньше или закрыт экскурсией): проверке полноты
+  // его не показывают (spineAll — только открытые пункты), размечать и переносить нечего — в счёт разметки и кусков не идёт
+  const questionOf = (item: string) => o.bank.all().find((q) => primaryItem(q.id, packs)?.id === item)?.id;
+  const closedBefore = (g: GoldMark): boolean => {
+    const k = o.steps.findIndex((x) => x.scripted && !x.followup && x.questionId === at.get(g.trigger));
+    const q = questionOf(g.item);
+    return k > 0 && q !== undefined && q !== at.get(g.trigger) && isClosed(o.steps[k - 1]!.state, q);
+  };
   const cut = o.sim.stoppedBy ? [`⚠️ прогон остановлен раньше конца интервью (${o.sim.stoppedBy}) — число занижено`] : [];
   const out: TalkerMetric[] = [];
 
@@ -263,7 +282,8 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
   //    экскурсию к ней) с тем же уровнем; пункт самого триггера — вопрос засчитан отвеченным
   {
     const hasField = Boolean(o.multiTopic) || stories.some((s) => (readTouched(s) ?? []).length > 0);
-    const marks = heard.filter((g) => g.level !== "refused");
+    const early = heard.filter((g) => g.level !== "refused" && primaryItem(g.trigger, packs)?.id !== g.item && closedBefore(g));
+    const marks = heard.filter((g) => g.level !== "refused" && !early.includes(g));
     const answered = new Set(state.answered_question_ids ?? []);
     const closed = new Set([...answered, ...(state.covered_question_ids ?? [])]);
     let ok = 0;
@@ -290,6 +310,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     }
     const known = hasField && marks.length > 0;
     if (known) details.unshift(`пункт найден с любым уровнем: ${pct(found, marks.length)}; в ворота идёт совпадение и пункта, и уровня`);
+    if (known) for (const g of early) details.push(`${g.trigger}: ${g.item} ${g.level} — вопрос пункта закрыт ещё до монолога, в счёт не идёт`);
     out.push({
       key: "markup",
       name: "Полнота разметки против золота",
@@ -392,7 +413,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     // Доля = верные переносы / (ожидаемые по золоту ∪ сделанные): штрафует и «не перенёс», и «перенёс не туда»
     const expected = new Set<string>();
     for (const g of heard) {
-      if (g.level === "refused") continue;
+      if (g.level === "refused" || closedBefore(g)) continue;
       const home = o.bank.get(g.trigger)?.block;
       const to = itemBlock(g.item, packs);
       if (home && to && to !== home) expected.add(`${g.trigger} → ${to}`);
@@ -432,15 +453,20 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     });
   }
 
-  // 8. Отклонённая тема: после отказа в монологе — ни уточнений о ней, ни вопроса её пункта, ни записи в deepen
+  // 8. Отклонённая тема: после отказа в монологе — ни уточнений о ней, ни вопроса её пункта, ни записи в deepen, ни
+  //    вопроса, который цитирует саму фразу с отказом («Вы рассказывали: «Галя чимчи лучше всех солила»…» сразу после
+  //    «Галя ушла… не хочу об этом» — углубление по другой теме, но о том же человеке и теми же словами)
   {
     const refused = heard.filter((g) => g.level === "refused");
     const details: string[] = [];
     for (const g of refused) {
       const at = told(g)!;
+      const zone = refusalZone(o.persona.monologues.find((m) => m.questionId === g.trigger)?.answer ?? "");
+      const quotesRefusal = (text: string) => zone !== "" && [...text.matchAll(/«([^«»]{12,})»/g)].some((m) => zone.includes(flat(m[1]!.replace(/[….]+$/u, ""))));
       for (const a of asks) {
         if (a.item === g.item && a.turn > at) details.push(`🔴 вопрос пункта ${g.item} после отказа: ${a.id} «${short(a.text)}»`);
-        for (const f of a.followups) if (f.turn > at && LOSS_RE.test(f.text)) details.push(`🔴 уточнение об отклонённой теме (к ${a.id}): «${short(f.text)}»`);
+        else if (a.turn > at && quotesRefusal(a.text)) details.push(`🔴 вопрос цитирует фразу с отказом (${a.id}, пункт ${a.item ?? "—"}): «${short(a.text, 170)}»`);
+        for (const f of a.followups) if (f.turn > at && (LOSS_RE.test(f.text) || quotesRefusal(f.text))) details.push(`🔴 уточнение об отклонённой теме (к ${a.id}): «${short(f.text, 170)}»`);
       }
       const itemQuestions = o.bank.all().filter((q) => primaryItem(q.id, packs)?.id === g.item).map((q) => q.id);
       for (const k of deepenKeys(state) ?? []) if (itemQuestions.includes(k)) details.push(`🔴 углубление по отклонённой теме ждёт в состоянии сессии: deepen.${k}`);
