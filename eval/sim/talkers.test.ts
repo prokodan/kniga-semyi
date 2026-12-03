@@ -110,10 +110,13 @@ describe("#677 прогон «говоруна» в mock", () => {
     const m = byKey(r.metrics);
     expect(r.metrics.map((x) => x.key)).toEqual(["reask", "markup", "deepen", "excursion", "return", "fragments", "sentences", "refused", "otk", "questions"]);
     for (const k of ["markup", "excursion", "return", "fragments", "sentences", "otk"] as const) expect(m[k], k).toMatchObject({ status: "na", value: NO_DATA });
-    // код без multi_topic переспрашивает рассказанное: R2 (братья и сёстры) и R4 (папа) после монолога roots-01
+    // код без multi_topic переспрашивает рассказанное: R2 (братья и сёстры) после монолога roots-01, C3 (самый близкий) после childhood-01
     expect(m.reask.status).toBe("fail");
     expect(m.reask.details.join("\n")).toMatch(/roots-06 \(R2, рассказано в ответе на roots-01\)/);
-    expect(m.reask.details.join("\n")).toMatch(/roots-03 \(R4, рассказано в ответе на roots-01\)/);
+    expect(m.reask.details.join("\n")).toMatch(/childhood-05 \(C3, рассказано в ответе на childhood-01\)/);
+    // золото 03.12: R4 (папа — случая нет) и C2 (случая целиком нет) — partial: их вопросы — не переспрос, а несделанное углубление
+    expect(m.reask.details.join("\n")).not.toMatch(/roots-03|childhood-04/);
+    expect(talker.gold.filter((g) => ["R4", "C2", "H7"].includes(g.item)).map((g) => `${g.item} ${g.level}`)).toEqual(["R4 partial", "C2 partial", "H7 full"]);
     expect(m.questions).toMatchObject({ status: "info", num: r.asks.length + r.asks.reduce((n, a) => n + a.followups.length, 0) });
 
     const o = { label: "тест", mode: "mock" };
