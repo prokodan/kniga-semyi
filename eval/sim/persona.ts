@@ -6,8 +6,46 @@ import path from "node:path";
 import type { BookLang } from "@/lib/types";
 
 /** Профили поведения из eval/behaviors.md. */
-export const BEHAVIORS = ["one-word", "wanders", "confuses-dates", "koryo-mar", "refuses", "long", "emotional"] as const;
+export const BEHAVIORS = ["one-word", "wanders", "confuses-dates", "koryo-mar", "refuses", "long", "emotional", "multi-topic"] as const;
 export type Behavior = (typeof BEHAVIORS)[number];
+
+/**
+ * #677 (eval M3): `multi-topic` — профиль симулятора, а не ИИ-персонажа: на вопрос-триггер звучит сценарный монолог
+ * (раздел «Сценарные монологи»), на остальные вопросы отвечает persona_reply с профилем `long`. В persona_reply ключ
+ * `multi-topic` не уходит (prompts/persona_reply.md его не знает) — уходит `long`.
+ */
+export const MULTI_TOPIC = "multi-topic" satisfies Behavior;
+const profiles = (behavior: string | undefined) => (behavior ?? "").split(",").map((b) => b.trim()).filter(Boolean);
+export const isMultiTopic = (behavior: string | undefined) => profiles(behavior).includes(MULTI_TOPIC);
+/** Строка behavior для persona_reply: `multi-topic` → `long`; остальные профили — как есть (вход и кэш прежних прогонов не меняются). */
+export function replyBehavior(behavior: string | undefined): string | undefined {
+  if (!isMultiTopic(behavior)) return behavior;
+  return [...new Set(profiles(behavior).map((b) => (b === MULTI_TOPIC ? "long" : b)))].join(", ");
+}
+
+/** #677: уровень пункта костяка в золотой разметке монолога. refused — тема отклонена: ни уточнений, ни углублений. */
+export type GoldLevel = "full" | "partial" | "refused";
+export interface GoldMark {
+  /** Вопрос-триггер, чей монолог задевает пункт */
+  trigger: string;
+  /** Пункт костяка: R1 … G6 */
+  item: string;
+  level: GoldLevel;
+  note?: string;
+}
+
+/** Раздел «Золото разметки»: «- roots-01: R1 full, R3 partial (имени нет), H6 refused (…)» → пункты с уровнем. */
+export function parseGold(body: string): GoldMark[] {
+  const out: GoldMark[] = [];
+  for (const line of body.split("\n")) {
+    const m = line.match(/^-\s*([a-z0-9-]+):\s*(.+)$/);
+    if (!m) continue;
+    for (const g of m[2]!.matchAll(/([A-Z]\d+)\s+(full|partial|refused)(?:\s*\(([^)]*)\))?/g)) {
+      out.push({ trigger: m[1]!, item: g[1]!, level: g[2] as GoldLevel, ...(g[3] ? { note: g[3].trim() } : {}) });
+    }
+  }
+  return out;
+}
 
 export interface Persona {
   key: string;
@@ -49,6 +87,13 @@ export interface Persona {
    * и домашнего обращения. persona_reply раздел не получает (как «Ключевые факты»).
    */
   people: string[][];
+  /**
+   * #677: сценарные монологи профиля `multi-topic` (раздел «Сценарные монологи»): звучат дословно, без ИИ, в ответ на
+   * вопрос-триггер. Нет раздела — []. persona_reply раздел не получает (сказанное персонаж видит в history).
+   */
+  monologues: ScriptedAnswer[];
+  /** #677: золотая разметка монологов (раздел «Золото разметки») — эталон eval; persona_reply не получает. Нет — []. */
+  gold: GoldMark[];
   /**
    * #425: ответы из таблицы «Тестовых личностей» (раздел «Ответы по вопросам (сценарий)»): eval сборщика берёт их как
    * готовые истории, без ИИ-персонажа. Нет раздела — [].
@@ -169,6 +214,8 @@ export function parsePersona(key: string, md: string): Persona {
   const v2Section = all.find((s) => /^Новые вопросы банка v2/i.test(s.title));
   const genericSection = all.find((s) => /^Общие уточнения/i.test(s.title));
   const familySection = all.find((s) => /^Семья и словарь/i.test(s.title));
+  const monologueSection = all.find((s) => /^Сценарные монологи/i.test(s.title));
+  const goldSection = all.find((s) => /^Золото разметки/i.test(s.title));
   const keyFacts = factsSection
     ? md
         .slice(factsSection.start, factsSection.end)
@@ -179,7 +226,8 @@ export function parsePersona(key: string, md: string): Persona {
     : [];
   // Эталон и служебные разделы eval (#425: «Люди») персонажу не отдаём; markdown прежних персонажей — байт в байт как раньше
   let markdown = md;
-  for (const s of [factsSection, peopleSection].filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.start - a.start)) {
+  // #677: монологи и золото — тоже служебные (есть только у «говорунов»)
+  for (const s of [factsSection, peopleSection, monologueSection, goldSection].filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.start - a.start)) {
     markdown = markdown.slice(0, s.start) + markdown.slice(s.end);
   }
   markdown = markdown.trim();
@@ -193,6 +241,8 @@ export function parsePersona(key: string, md: string): Persona {
   const birth = md.match(/^- Родил(?:ась|ся):\s*(\d{4})/m)?.[1];
   const generic = genericSection ? parseGeneric(md.slice(genericSection.start, genericSection.end)) : {};
   const family = familySection ? parseFamily(md.slice(familySection.start, familySection.end)) : [];
+  const monologues = monologueSection ? parseScript(md.slice(monologueSection.start, monologueSection.end)) : [];
+  const gold = goldSection ? parseGold(md.slice(goldSection.start, goldSection.end)) : [];
   return {
     key,
     name,
@@ -204,6 +254,8 @@ export function parsePersona(key: string, md: string): Persona {
     ...(gender ? { gender } : {}),
     ...(birth ? { birthYear: Number(birth) } : {}),
     people,
+    monologues,
+    gold,
     script,
     scriptV2,
     family,

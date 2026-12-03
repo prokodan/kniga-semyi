@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "label": "до (main 603c07d)",
+  "commit": "8e1dc44ca9ca97cd7e60ac6380d21e31aaf6ceb5",
+  "mode": "gemini",
+  "startedAt": "2026-12-03T11:15:35.728Z",
+  "personas": [
+    {
+      "key": "kim-talker",
+      "aiCalls": 94,
+      "stoppedBy": null,
+      "metrics": [
+        {
+          "key": "reask",
+          "value": "9",
+          "status": "fail",
+          "num": 9
+        },
+        {
+          "key": "markup",
+          "value": "нет данных",
+          "status": "na"
+        },
+        {
+          "key": "deepen",
+          "value": "0 % (0 из 11)",
+          "status": "fail",
+          "num": 0
+        },
+        {
+          "key": "excursion",
+          "value": "нет данных",
+          "status": "na"
+        },
+        {
+          "key": "return",
+          "value": "нет данных",
+          "status": "na"
+        },
+        {
+          "key": "fragments",
+          "value": "нет данных",
+          "status": "na"
+        },
+        {
+          "key": "sentences",
+          "value": "нет данных",
+          "status": "na"
+        },
+        {
+          "key": "refused",
+          "value": "0",
+          "status": "ok",
+          "num": 0
+        },
+        {
+          "key": "otk",
+          "value": "нет данных",
+          "status": "na"
+        },
+        {
+          "key": "questions",
+          "value": "36 (основных 30 + уточнений 6)",
+          "status": "info",
+          "num": 36
+        }
+      ]
+    }
+  ],
+  "models": {
+    "persona_reply": [
+      "gemini-3.5-flash-lite",
+      "gemini-3.6-flash"
+    ],
+    "completeness": [
+      "gemini-3.5-flash-lite"
+    ],
+    "next_question": [
+      "gemini-3.5-flash-lite"
+    ]
+  }
+}

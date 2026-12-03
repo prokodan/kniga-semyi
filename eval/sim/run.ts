@@ -4,7 +4,7 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, translateInput, type AiStep } from "@/lib/ai/types";
 import { bankForPacks, type QuestionBank } from "@/lib/interview/bank";
-import { createInterview, type AnswerResult } from "@/lib/interview/engine";
+import { createInterview, type AnswerResult, type InterviewDeps } from "@/lib/interview/engine";
 import { isClosed, type SessionState } from "@/lib/interview/policy";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { fixCyrillic } from "@/lib/pipeline/cyrillic";
@@ -19,7 +19,7 @@ import type { BookLang, FamilyEntity, LifeBlock, Story, StoryFact } from "@/lib/
 import { SimBudgetError, withBudget } from "./budget";
 import { checkFacts, type FactCheck } from "./facts";
 import { fullBookStats, repeatCheck, simChapters, type FullBookStats } from "./full-book";
-import type { Persona } from "./persona";
+import { isMultiTopic, replyBehavior, type Persona } from "./persona";
 
 /** Вызовов ИИ на один ход интервью: persona_reply + completeness + next_question. */
 const TURN_COST = 3;
@@ -33,6 +33,24 @@ export interface Turn {
   role: TurnRole;
   text: string;
   questionId?: string;
+  /** #677: ответ — сценарный монолог профиля multi-topic (дословно из персонажа, без ИИ) */
+  scripted?: true;
+}
+
+/** #677: один ход интервью глазами наблюдателя — что спросили, что ответили, чем ответил движок и состояние сессии после. */
+export interface SimStep {
+  /** Основной вопрос, к которому относится ход (у уточнения — вопрос, к которому оно задано) */
+  questionId: string;
+  block: LifeBlock;
+  /** Что услышал рассказчик: вопрос со связкой или уточнение */
+  asked: string;
+  /** Ход — ответ на уточнение (а не на основной вопрос) */
+  followup: boolean;
+  answer: string;
+  scripted: boolean;
+  result: AnswerResult;
+  /** Состояние сессии после ответа (копия) */
+  state: SessionState;
 }
 
 export type QuestionOutcome = "answered" | "skipped" | "later" | "offtopic" | "not_finished";
@@ -92,6 +110,8 @@ export interface SimResult {
   names?: NamePair[];
   /** #492 (только с gapQuestions): повторы вопросов, покрытие обязательных пунктов, «пробелов закрыто N из M» */
   fullBook?: FullBookStats;
+  /** #677 (только с keepRaw): состояние сессии и истории после прогона — метрики «говоруна» читают touched / fragments / deepen */
+  raw?: { state: SessionState; stories: Story[] };
 }
 
 export interface SimOptions {
@@ -130,6 +150,20 @@ export interface SimOptions {
    * В результате — `fullBook`. По умолчанию выключен: прогон и входы ИИ как раньше (общий кэш eval не трогается).
    */
   gapQuestions?: boolean;
+  /**
+   * #677: главы (edit + translate) не собирать — прогон меряет только интервью, весь лимит вызовов идёт на разговор.
+   * По умолчанию собираем, как раньше.
+   */
+  chapters?: boolean;
+  /** #677: наблюдатель — после каждого ответа рассказчика (ход интервью и состояние сессии после него) */
+  onStep?: (step: SimStep) => void;
+  /** #677: вернуть в результате состояние сессии и истории (`raw`) */
+  keepRaw?: boolean;
+  /**
+   * #677: дополнительные зависимости интервью — флаги, которых симулятор ещё не знает по имени (multi_topic после M1).
+   * Накладываются поверх собранных здесь.
+   */
+  deps?: Partial<InterviewDeps>;
 }
 
 const FAMILY = "sim-family";
@@ -162,7 +196,13 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     ...(opts.fewerCalls ? { fewerCalls: async () => true } : {}),
     ...(v2 ? { bookAssembler: async () => true } : {}),
     ...(gapsOn ? { gapQuestions: async () => true, gapBank: bankForPacks(opts.persona.packs ?? null, "ru", { bookAssembler: true }) } : {}),
+    ...opts.deps,
   });
+  // #677: профиль multi-topic — на вопрос-триггер (в первый раз, как бы он ни был сформулирован) звучит сценарный
+  // монолог без ИИ; на остальные вопросы и уточнения — persona_reply с профилем long
+  const monologues = new Map(isMultiTopic(opts.behavior) ? opts.persona.monologues.map((m) => [m.questionId, m.answer] as const) : []);
+  const behavior = replyBehavior(opts.behavior);
+  const withChapters = opts.chapters !== false;
   // #492: «собранные» главы и их пробелы — на лету, по рассказам на эту минуту; что нашлось за прогон — в отчёт
   const reported = new Map<string, string>();
   const repeats = repeatCheck();
@@ -198,11 +238,13 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   const start = await interview.startSession({ familyId: FAMILY, storytellerId: STORYTELLER, mode: "family", token: TOKEN });
   turns.push({ role: "note", text: start.greeting });
   let questionId = start.question.id;
+  let questionBlock = start.question.block;
   let asked = ask(start.question);
+  let onFollowup = false;
 
   for (;;) {
     // Резерв на главы: каждая уже собранная история + та, что может появиться на этом ходу.
-    const reserve = CHAPTER_COST * (mainStories().length + 1);
+    const reserve = withChapters ? CHAPTER_COST * (mainStories().length + 1) : 0;
     if (budget.used() + TURN_COST + reserve > budget.limit) {
       stoppedBy = "budget";
       stopDetail = `осталось ${budget.remaining()} из ${budget.limit} запросов — оставлены на главы`;
@@ -211,21 +253,31 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
 
     let res: AnswerResult;
     try {
-      const replyInput = { persona: opts.persona.markdown, behavior: opts.behavior, question: asked, history: history.slice(-HISTORY_MAX) };
+      const replyInput = { persona: opts.persona.markdown, behavior, question: asked, history: history.slice(-HISTORY_MAX) };
       let reply: { answer: string };
-      try {
-        reply = await budget.ai.run("persona_reply", replyInput);
-      } catch (e) {
-        // #275: модель персонажа иногда отвечает не JSON (kuljamal на gemini-3.5-flash-lite) — один повтор, а не конец
-        // интервью на 2-й главе. Неудачный ответ не кэшируется, повтор — новый вызов в пределах лимита прогона.
-        if (!(e instanceof AiUnavailableError) || budget.used() + TURN_COST + reserve > budget.limit) throw e;
-        turns.push({ role: "note", text: `(персонаж: повтор после «${e.message.slice(0, 80)}»)` });
-        reply = await budget.ai.run("persona_reply", replyInput);
+      const monologue = onFollowup ? undefined : monologues.get(questionId);
+      if (monologue !== undefined) {
+        monologues.delete(questionId);
+        reply = { answer: monologue };
+      } else {
+        try {
+          reply = await budget.ai.run("persona_reply", replyInput);
+        } catch (e) {
+          // #275: модель персонажа иногда отвечает не JSON (kuljamal на gemini-3.5-flash-lite) — один повтор, а не конец
+          // интервью на 2-й главе. Неудачный ответ не кэшируется, повтор — новый вызов в пределах лимита прогона.
+          if (!(e instanceof AiUnavailableError) || budget.used() + TURN_COST + reserve > budget.limit) throw e;
+          turns.push({ role: "note", text: `(персонаж: повтор после «${e.message.slice(0, 80)}»)` });
+          reply = await budget.ai.run("persona_reply", replyInput);
+        }
       }
       const answer = reply.answer.trim() || "…";
-      turns.push({ role: "persona", text: answer, questionId });
+      turns.push({ role: "persona", text: answer, questionId, ...(monologue !== undefined ? { scripted: true as const } : {}) });
       history.push({ q: asked, a: answer });
       res = await interview.submitAnswer(start.sessionId, { text: answer }, { token: TOKEN });
+      if (opts.onStep) {
+        const state = structuredClone(((await repo.getSession(start.sessionId))?.state ?? {}) as SessionState);
+        opts.onStep({ questionId, block: questionBlock, asked, followup: onFollowup, answer, scripted: monologue !== undefined, result: res, state });
+      }
     } catch (e) {
       if (e instanceof AiUnavailableError || e instanceof SimBudgetError) {
         stoppedBy = e instanceof SimBudgetError ? "budget" : "ai_unavailable";
@@ -239,6 +291,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
       stats.get(questionId)!.followups += 1;
       turns.push({ role: "followup", text: res.text, questionId });
       asked = res.text;
+      onFollowup = true;
       continue;
     }
     if (res.type === "finished") {
@@ -256,6 +309,8 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
       break;
     }
     questionId = next.id;
+    questionBlock = next.block;
+    onFollowup = false;
     asked = ask(next, res.bridge);
   }
 
@@ -276,7 +331,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   const chapters: Chapter[] = [];
   const entities: FamilyEntity[] = [];
   const langs = opts.bookLangs ?? opts.persona.bookLangs ?? ["ru", "ko"];
-  for (const story of mainStories()) {
+  for (const story of withChapters ? mainStories() : []) {
     const transcript = combined(story);
     const ch: Chapter = { storyId: story.id, questionId: story.question_id, block: story.block, transcript };
     // #426: судье — те же вопросы, что видит edit v2 (и без флага тоже: сравнение «выкл → вкл» одним судьёй)
@@ -381,5 +436,6 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     stopDetail,
     names: requiredSpellings(entities),
     ...(gapsOn ? { fullBook: fullBookStats({ repo, storytellerId: STORYTELLER, state, packs: opts.persona.packs, reported, repeats: repeats.repeats }) } : {}),
+    ...(opts.keepRaw ? { raw: { state: structuredClone(state), stories: structuredClone([...repo.stories.values()]) } } : {}),
   };
 }

@@ -74,6 +74,10 @@ on:
         description: "#466: сказки — порог и объём (3 / 5 / 8 глав) на тестовых личностях (вместо обычного eval; personas: saule,lyudmila,nikolai,oksana)"
         type: boolean
         default: false
+      talkers:
+        description: "#677 E: «рассказчик-говорун» kim-talker — переспросы, разметка, углубления, экскурсии (вместо обычного eval; поля label и pace_ms — те же)"
+        type: boolean
+        default: false
       # z6/eval-speed: входы сборщика (assembler ✓). Каждая личность — своя задача, время прогона = самая долгая личность.
       # #608: rescore и ab из формы убраны — им нужны артефакты прошлых прогонов (только из CLI: npm run eval:assembler)
       mode:
@@ -103,7 +107,7 @@ on:
 
 # По ветке (PR — по номеру): новый прогон того же вида отменяет старый. Сборщик, сказки и обычный eval — разные группы.
 concurrency:
-  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || '') || '' }}${{ github.event_name == 'schedule' && '-calibrate' || '' }}
+  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || inputs.talkers && '-talkers' || '') || '' }}${{ github.event_name == 'schedule' && '-calibrate' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -143,7 +147,7 @@ jobs:
 
   eval:
     needs: scope
-    if: needs.scope.outputs.run == '1' && !inputs.assembler && !inputs.tales
+    if: needs.scope.outputs.run == '1' && !inputs.assembler && !inputs.tales && !inputs.talkers
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -715,6 +719,93 @@ jobs:
         if: always()
         with:
           name: eval-tales-${{ github.run_number }}
+          path: |
+            eval-out/
+            !eval-out/routes.json
+          if-no-files-found: ignore
+
+  # #677, раздел E (eval M3): «рассказчик-говорун» — только вручную, talkers ✓. Персонаж kim-talker (вымышленный): на пять
+  # вопросов-триггеров — сценарный монолог без ИИ, на остальные — persona_reply (long); интервью — код этой ветки с флагами
+  # book_assembler + gap_questions, главы не собираются. Не больше 200 вызовов (Flash-Lite, как весь eval). Отчёт — ворота
+  # #677 E: summary, лог (группы report.md и talkers.json — их читает агент) и комментарий в открытый PR этой ветки.
+  # Колонка «до» — eval/baseline/talkers-main.json (замер на main до M1 и M2), если файл есть.
+  talkers:
+    if: github.event_name == 'workflow_dispatch' && inputs.talkers
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      LABEL: ${{ inputs.label || github.ref_name }}
+      EVAL_MIN_INTERVAL_MS: ${{ inputs.pace_ms || '500' }}
+      EVAL_RETRY_WAIT_MS: "30000"
+      OUT: ${{ github.workspace }}/eval-out
+      EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
+      EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Режим
+        run: |
+          mkdir -p "$OUT" eval-cache
+          if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
+      - name: Модели из ai_routes прода
+        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        run: |
+          command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+            -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
+            || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
+      - name: Кэш ответов
+        uses: actions/cache/restore@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+          restore-keys: eval-cache-
+      - name: «Говорун» — прогон
+        run: |
+          set -o pipefail
+          npx tsx eval/sim/talkers-cli.ts --set talkers --max-calls 200 --label "$LABEL" \
+            --out "$OUT/talkers.md" --comment "$OUT/talkers-comment.md" --json "$OUT/talkers.json" 2>&1 | tee "$OUT/talkers.log"
+      - name: Отчёт в summary и лог
+        if: always()
+        run: |
+          if [ -f "$OUT/talkers.md" ]; then cat "$OUT/talkers.md" >> "$GITHUB_STEP_SUMMARY"; else echo "## 🔴 eval «говорун»: отчёт не создан — см. лог" >> "$GITHUB_STEP_SUMMARY"; fi
+          # Агент читает отчёт через REST API (артефакты ему недоступны). Только вымышленный персонаж eval.
+          if [ -f "$OUT/talkers.md" ]; then echo "::group::report.md"; cat "$OUT/talkers.md"; echo "::endgroup::"; fi
+          if [ -f "$OUT/talkers.json" ]; then echo "::group::talkers.json"; echo "=== TALKERS-JSON-BEGIN"; cat "$OUT/talkers.json"; echo "=== TALKERS-JSON-END"; echo "::endgroup::"; fi
+      - name: Комментарий в PR этой ветки
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          [ -f "$OUT/talkers-comment.md" ] || exit 0
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}&per_page=1" --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then echo "открытого PR у ветки $BRANCH нет — комментарий не пишем"; exit 0; fi
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" \
+            --jq '[.[] | select(.body | startswith("<!-- kniga-talkers -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$OUT/talkers-comment.md" > /dev/null
+            echo "комментарий обновлён: PR #$pr, $id"
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -F body=@"$OUT/talkers-comment.md" > /dev/null
+            echo "комментарий создан: PR #$pr"
+          fi
+      - name: Сохранить кэш
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-talkers-${{ github.run_number }}
           path: |
             eval-out/
             !eval-out/routes.json
