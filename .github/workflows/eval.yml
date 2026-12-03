@@ -96,6 +96,10 @@ on:
         type: choice
         options: [langs, all]
         default: langs
+      multi_topic:
+        description: "Сборщик, #689: книги личностей симулятора (pak, serik…) — с флагом multi_topic (#677): разметка ответа по всем главам, куски по своим главам. Вход интервью другой → живые вызовы: mode=full, personas_set=pak,serik"
+        type: boolean
+        default: false
       pace_ms:
         description: "Сборщик: пауза между живыми вызовами Gemini, мс (платный ключ — 500; бесплатный — 6500)"
         default: "500"
@@ -419,6 +423,8 @@ jobs:
       OTK_JUDGES: ${{ inputs.judges }}
       # #600: translate=all — перевод глав у всех книг прогона с двумя языками
       OTK_TRANSLATE: ${{ inputs.translate || 'langs' }}
+      # #689: флаг multi_topic у личностей симулятора (eval/otk/cli.ts читает OTK_MULTI_TOPIC)
+      OTK_MULTI_TOPIC: ${{ inputs.multi_topic && '1' || '' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       # #447: только база «без флага» (как в #425) — поставить здесь '1'; тексты глав в отчёт — личность:раздел через запятую
       BEFORE_ONLY: ""
