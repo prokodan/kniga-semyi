@@ -1,14 +1,15 @@
 // Чат P4 «Переключатель режима семьи»: на staging-подобном окружении (флаги включены ВСЕ — в e2e FLAGS_ON не задан)
 // семью можно держать на «v2» или «v1»: /admin/families → «Режим: v1 / v2 / новая v2» переписывает families.labs
 // готовым набором (lib/flags/presets.ts), запись "!имя" выключает флаг семье поверх окружения (lib/flags/core.ts).
-//  1. «v2»: labs = TEAM_INVITE_LABS + "!multi_topic", "!long_record" → multi_topic и long_record у семьи не действуют
+//  1. «v2» (#747 — точно как в проде): labs = TEAM_INVITE_LABS + «!» остальным флагам → multi_topic и long_record у семьи не действуют
 //     (карточка семьи: data-flags-on; экран записи: предел 5:00 без «до 20 минут»), остальное v2 — на месте. Режим посреди
 //     интервью меняется только после подтверждения.
 //  2. «v1»: все флаги с «!» → путь семьи как в проде: голосовое согласие, банк v1, уточнение, после главы сразу следующий
 //     вопрос, страница семьи без глав-разделов и древа.
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { modeLabs } from "@/lib/flags/presets";
+import { TEAM_INVITE_LABS } from "@/lib/flags/invite";
+import { ADMIN_ONLY_FLAGS, modeLabs } from "@/lib/flags/presets";
 import { adminLogin, agreeConsent, audioFile, fakeMicrophone, firstStoryLink, reloadUntil } from "./support";
 
 test.beforeAll(async ({ request }) => {
@@ -70,10 +71,11 @@ test("режим «v2» на окружении со всеми флагами: 
     await expect(row.getByRole("group", { name: "Режим семьи" })).toHaveAttribute("data-mode", "v2");
     await expect(modeButton(row, "v2")).toHaveAttribute("aria-pressed", "true");
     await expect(row).toContainText(`labs: ${modeLabs("v2").join(", ")}`);
-    await expect(row).toContainText("!long_record, !multi_topic");
+    for (const n of ["multi_topic", "long_record", "third_lang", "start_v2", "demo_flag"]) await expect(row).toContainText(`!${n}`);
     const on = await flagsOn(row);
-    expect(on).not.toContain("multi_topic");
-    expect(on).not.toContain("long_record");
+    for (const n of ["multi_topic", "long_record", "third_lang", "start_v2", "demo_flag"]) expect(on).not.toContain(n);
+    // #747: действует ровно то, что у приглашённой семьи в проде (+ только-админские — их решает окружение)
+    expect(on.filter((n) => !(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)).sort()).toEqual([...TEAM_INVITE_LABS].sort());
     expect(on).toEqual(expect.arrayContaining(["book_assembler", "consent_v2", "interview_ux", "family_tree", "question_voice"]));
     // запрет виден и в переключателях флагов; остальные кнопки на месте
     await expect(row.getByRole("button", { name: "⊘ multi_topic — выключен семье, снять запрет" })).toBeVisible();

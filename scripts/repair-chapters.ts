@@ -24,6 +24,8 @@
 // загрузкой (ru / ko / kk; казахские переводы ИИ — из тех же строк, origin ai). До migrate таблицы нет — колонки.
 // Запуск: Actions → repair-chapters (families, apply). По умолчанию — только показать (dry run).
 import { appendFileSync } from "node:fs";
+import { isOn } from "@/lib/flags/core";
+import { isFlagName, type FlagName } from "@/lib/flags/registry";
 import type { Story, StoryText } from "@/lib/types";
 import { withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
 import { grandkidsHaeyo } from "@/eval/kr-check";
@@ -50,7 +52,12 @@ const TARGET = process.env.REPAIR_TARGET === "staging" ? "staging" : "prod";
  * флагов сайта нет (только labs семьи, как раньше). REPAIR_FLAGS_ON (через запятую, `*` = все) — вместо health.
  */
 const FLAGS_ON = new Set<string>();
-const siteFlag = (name: string) => FLAGS_ON.has("*") || FLAGS_ON.has(name);
+/**
+ * #746: флаг семьи решает lib/flags (isOn) — как сайт: everyone → запрет "!имя" в labs → флаги сайта → labs семьи.
+ * Раньше скрипт смотрел в labs сам и запрет «!» (режимы семьи, чат P4) не видел.
+ */
+const familyFlag = (name: FlagName, labs: readonly string[] | null | undefined) =>
+  isOn(name, { all: FLAGS_ON.has("*"), names: new Set([...FLAGS_ON].filter(isFlagName)), source: "FLAGS_ON" }, { labs: labs ?? null });
 async function loadSiteFlags(): Promise<string> {
   const env = (process.env.REPAIR_FLAGS_ON ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (env.length) {
@@ -149,8 +156,8 @@ async function main() {
     const rows = raw.map((r) => withStoryTexts(r, texts));
     const plan: Plan[] = [];
     // #298: казахские переводы ИИ — только семьям с kk в книге и флагом lang_kk (иначе translate переведёт на KR);
-    // #312: флаг — у семьи в labs или у всего сайта (staging: FLAGS_ON=*)
-    const kkOn = (fam.book_langs ?? []).includes("kk") && ((fam.labs ?? []).includes("lang_kk") || siteFlag("lang_kk"));
+    // #312: флаг — у семьи в labs или у всего сайта (staging: FLAGS_ON=*); #746: запрет "!lang_kk" в labs — выключен
+    const kkOn = (fam.book_langs ?? []).includes("kk") && familyFlag("lang_kk", fam.labs);
     const kkTexts = kkOn && (REASONS.has("kk-script") || REASONS.has("kk-style")) ? kkRows(texts) : new Map<string, KkRow>();
     for (const s of rows) {
       if (s.parent_story_id || s.status === "skipped") continue;
