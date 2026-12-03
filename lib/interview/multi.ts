@@ -71,23 +71,59 @@ export const TOUCH_MIN_WORDS = 25;
 export type TouchMark = StoryTouched & { refused?: boolean };
 
 /**
+ * Вид части минимума — для проверки доказательства движком (#735 п. 3): `year` — в словах должен быть год или возраст,
+ * `person` — имя человека (у супруга — ещё и фамилия: одного имени мало), остальное не проверяем.
+ */
+export type NeedKind = "year" | "person" | "spouse" | "optional" | "plain";
+
+/** Части минимума пункта: что должно прозвучать (`label`), вид части и обязательна ли она для full. */
+export function itemNeeds(item: FamilyItem, q: Question): { label: string; kind: NeedKind }[] {
+  // 1) слоты пункта костяка — минимум по частям с видом (правило золота #677 E: «заголовок после «:» и слоты пункта»).
+  //    «Как звали дома» — не обязательно (не у всех было домашнее имя).
+  if (item.slots?.length) {
+    const seen = new Set<string>();
+    return item.slots
+      .filter((sl) => !seen.has(sl.label) && Boolean(seen.add(sl.label)))
+      .slice(0, 8)
+      .map((sl) => ({
+        label: cut(sl.label, 120),
+        kind: sl.kind === "home_name" ? "optional" : sl.kind === "year" ? "year" : sl.kind === "name" && sl.key === "name" ? (/мужа|жены|супруг/iu.test(sl.label) ? "spouse" : "person") : "plain",
+      }));
+  }
+  // 2) слотов нет — заголовок после «:» (обязателен весь), иначе минимум вопроса банка (обязательны части по фактам)
+  const tail = item.title.split(":").slice(1).join(":");
+  const own = tail.split(",").map((m) => cut(m, 120)).filter(Boolean);
+  if (own.length) return own.slice(0, 8).map((label) => ({ label, kind: "plain" as const }));
+  return q.minimum
+    .map((m) => cut(m.split(/\s[—(]/u)[0]!, 120))
+    .filter((m) => m && !/^для ответа/i.test(m))
+    .slice(0, 8)
+    .map((label) => ({ label, kind: isColorNeed(label) ? ("optional" as const) : ("plain" as const) }));
+}
+
+/**
  * #711: вход шага `touch` — те же открытые пункты, что в `spineAll` проверки полноты, но с вопросом банка и минимумом
  * по частям (`need`), а не одной строкой. Правило уровня — как у золота #677 E (сверка N3 03.12): full — только если
- * сказан ВЕСЬ минимум пункта костяка (заголовок после «:» — «Папа: имя, чем занимался, случай»). У пункта без такого
- * минимума — минимум вопроса банка: обязательны части «по фактам», «краски» (живая деталь или чувство) — нет.
- * `must` — обязательные части. Пометки для модели в скобках и после «—» в минимуме вопроса отрезаем.
+ * сказан ВЕСЬ минимум пункта костяка (его слоты: у «Мужа или жены» — имя, когда познакомились, где, живая деталь).
+ * `must` — обязательные части (все, кроме «как звали дома» и «красок» минимума вопроса у пункта без слотов).
  */
 export function touchItems(find: Find, state: SessionState, sp: SpineCtx, question: Question, exclude: readonly string[] = []) {
   const spine = spineFor(sp.packs) as FamilyItem[];
   return spineAllInput(find, state, sp, question, exclude).map((i) => {
     const q = find(i.questionId)!;
-    const tail = spine.find((x) => x.id === i.id)?.title.split(":").slice(1).join(":") ?? "";
-    const own = tail.split(",").map((m) => cut(m, 120)).filter(Boolean);
-    const bank = q.minimum.map((m) => cut(m.split(/\s[—(]/u)[0]!, 120)).filter((m) => m && !/^для ответа/i.test(m));
-    const need = (own.length ? own : bank).slice(0, 8);
-    const must = own.length ? need : need.filter((n) => !isColorNeed(n));
-    return { id: i.id, questionId: i.questionId, block: i.block, title: i.title, question: cut(q.ru, 300), need, must };
+    const needs = itemNeeds(spine.find((x) => x.id === i.id)!, q);
+    return { id: i.id, questionId: i.questionId, block: i.block, title: i.title, question: cut(q.ru, 300), need: needs.map((n) => n.label), must: needs.filter((n) => n.kind !== "optional").map((n) => n.label) };
   });
+}
+
+/** Вид части `need` пункта `itemId` — по костяку (вход шага touch видов не несёт: модели они не нужны). */
+export function needKinds(find: Find, packs: SpineCtx["packs"]): (itemId: string, need: string) => NeedKind {
+  const spine = spineFor(packs) as FamilyItem[];
+  return (itemId, need) => {
+    const item = spine.find((x) => x.id === itemId);
+    const q = item && find(item.questions[0]!);
+    return (item && q ? itemNeeds(item, q).find((n) => n.label === need)?.kind : undefined) ?? "plain";
+  };
 }
 
 /** #711: стоит ли звать шаг `touch` на эту реплику. */
@@ -115,11 +151,32 @@ function grounded(words: string, flatAnswer: string, answerWords: ReadonlySet<st
   return long.length >= 2 && long.filter((x) => answerWords.has(x)).length / long.length >= 0.8;
 }
 
+/** В словах назван год или возраст: цифры или числительное («в сорок восьмом», «восьми лет», «в 1969-м»). */
+const YEAR_WORDS = /\d|(?:^|[^\p{L}])(?:дв[ауе]|тр[иеё]|четыр|пят|шест|сем|вос[еь]м|девят|десят|сорок|сорока|сто|ста|тысяч|перв|втор|трет|нулев|одиннадцат|двенадцат)\p{L}*/iu;
+export const saysYear = (words: string): boolean => YEAR_WORDS.test(words);
+
+/** Слова с большой буквы, которые не имя: начало фразы, родня, местоимения. */
+const NOT_NAMES = new Set(
+  ("я мы он она они оно его её ее их мой моя мои наш наша наши это этот эта тот та те а и но да ну вот так там тут тогда потом когда где как что кто он же " +
+    "мама мать мамы маму папа отец отца папы папу муж мужа жена жену жены супруг супруга бабушка дедушка дед баба брат сестра сын дочь дядя тётя тетя " +
+    "апа ата аже әже омани омма аппа аппади хальмони харабоджи хальмэ абай ага көке тате").split(" "),
+);
+/** Имена собственные в словах: слова с большой буквы, кроме родни, местоимений и служебных («Борис» → 1, «Хван Борис» → 2). */
+export function nameTokens(words: string): string[] {
+  return [...new Set((words.match(/\p{Lu}[\p{Ll}ʼ'-]+/gu) ?? []).filter((w) => !NOT_NAMES.has(w.toLowerCase())))];
+}
+
+/** #735 п. 3: недостающая часть «фамилия» — имя супруга названо, а фамилии нет (в минимуме слота — «имя мужа или жены»). */
+export const SURNAME_NEED = "фамилия";
+
 /**
  * #711: ответ шага `touch` → записи разметки. Модель приводит доказательства (`found`: часть need → слова ответа), уровень
  * считает движок: слова должны быть в ответе; нет ни одной подтверждённой части — записи нет (тема только названа);
- * full — подтверждены ВСЕ обязательные части (`must` пункта: весь минимум пункта костяка, а у пункта без него — части
- * «по фактам» минимума вопроса); иначе partial, `missing` — чего нет (сначала обязательное).
+ * full — подтверждены ВСЕ обязательные части (`must` пункта); иначе partial, `missing` — чего нет (сначала обязательное).
+ * #735 п. 3 — пункт с минимумом из нескольких частей не становится full по одной фразе:
+ * - одни и те же слова не доказывают две части (вторая остаётся недосказанной);
+ * - часть-год (`kindOf` → year) засчитана, только если в словах есть год или возраст; часть-имя — если есть имя;
+ * - у супруга одного имени мало: «Борис» без фамилии — часть есть, но в `missing` идёт «фамилия», и пункт partial.
  * Заодно режем длину: cue ≤ 120 знаков по слову (и он тоже из ответа — иначе берём подтверждённые слова), missing ≤ 3,
  * границы куска ≤ 160 знаков, записей ≤ 12, пункт только из входа, один пункт — одна запись.
  */
@@ -127,6 +184,7 @@ export function normalizeTouch(
   raw: readonly { item: string; questionId?: string; found?: readonly { need: string; words: string }[]; cue: string; quote: { start: string; end: string }; refused?: boolean }[],
   items: readonly { id: string; need: readonly string[]; must?: readonly string[] }[],
   answer: string,
+  kindOf: (itemId: string, need: string) => NeedKind = () => "plain",
 ): TouchMark[] {
   const flatAnswer = flat(answer);
   const answerWords = new Set(flatAnswer.split(" "));
@@ -134,17 +192,32 @@ export function normalizeTouch(
   for (const r of raw) {
     const item = items.find((i) => i.id === r.item.trim());
     if (!item || out.has(item.id)) continue;
-    const proven = (need: string) =>
-      (r.found ?? []).some((f) => {
+    const used = new Set<string>();
+    let surname = false;
+    const have = item.need.filter((need) => {
+      const kind = kindOf(item.id, need);
+      const b = flat(need);
+      const hit = (r.found ?? []).find((f) => {
         const a = flat(f.need);
-        const b = flat(need);
-        return Boolean(a) && (a === b || a.includes(b) || b.includes(a)) && grounded(f.words, flatAnswer, answerWords);
+        if (!a || !(a === b || a.includes(b) || b.includes(a)) || !grounded(f.words, flatAnswer, answerWords)) return false;
+        if (used.has(flat(f.words))) return false;
+        if (kind === "year" && !saysYear(f.words)) return false;
+        if ((kind === "person" || kind === "spouse") && nameTokens(f.words).length === 0) return false;
+        return true;
       });
-    const have = item.need.filter(proven);
+      if (!hit) return false;
+      used.add(flat(hit.words));
+      if (kind === "spouse" && nameTokens(hit.words).length < 2) surname = true;
+      return true;
+    });
     if (have.length === 0) continue;
     const facts = item.must ?? item.need.filter((n) => !isColorNeed(n));
-    const lacking = [...facts.filter((n) => !have.includes(n)), ...item.need.filter((n) => !facts.includes(n) && !have.includes(n) && !/если\s+есть/iu.test(n))];
-    const full = facts.every((n) => have.includes(n));
+    const lacking = [
+      ...(surname ? [SURNAME_NEED] : []),
+      ...facts.filter((n) => !have.includes(n)),
+      ...item.need.filter((n) => !facts.includes(n) && !have.includes(n) && kindOf(item.id, n) !== "optional" && !/если\s+есть/iu.test(n)),
+    ];
+    const full = !surname && facts.every((n) => have.includes(n));
     let cue = cut(r.cue, 120).replace(/^[«"]+|[»"]+$/gu, "");
     if (!grounded(cue, flatAnswer, answerWords)) cue = cut((r.found ?? []).find((f) => grounded(f.words, flatAnswer, answerWords))?.words ?? "", 120);
     if (!cue) continue;
@@ -273,6 +346,19 @@ export function applyTouched(
       res.refused.push(q.id);
       continue;
     }
+    if (t.level === "full" && lastOfBlock(state, sp, q, ctx.find)) {
+      // #735 п. 1 (решение Данила 03.12): раздел не закрывается целиком по разметке. Это последний открытый вопрос
+      // раздела, а своих ответов в разделе ещё нет — вопрос остаётся и придёт углублением «Вы рассказывали: «…»»:
+      // у раздела будет свой рассказ, и куски о нём из чужих ответов лягут в его главу.
+      const cue = cueOf(t.cue, 0);
+      if (cue) {
+        const prev = s.deepen?.[key];
+        s.deepen = { ...(s.deepen ?? {}), [key]: { cue: prev?.cue ?? cue, missing: [], storyId: prev?.storyId ?? ctx.storyId } };
+        s.asked = addUnique(s.asked, `${item.id}:told`);
+        res.deepened.push(q.id);
+      }
+      continue;
+    }
     if (t.level === "full") {
       state.covered_question_ids = addUnique(state.covered_question_ids, q.id);
       state.later_question_ids = removeValue(state.later_question_ids, q.id);
@@ -289,6 +375,22 @@ export function applyTouched(
     res.deepened.push(q.id);
   }
   return res;
+}
+
+/**
+ * #735 п. 1: вопрос `q` — последний открытый вопрос своего раздела, и своих ответов в разделе ещё нет (ни одного
+ * отвеченного вопроса): закрыть его разметкой — значит оставить раздел без единого вопроса, а книгу — без главы.
+ * Разделы считаем по главным вопросам пунктов костяка, которые эта семья получает (как в spineAll).
+ */
+export function lastOfBlock(state: SessionState, sp: SpineCtx, q: Question, find: Find): boolean {
+  const ids = new Set<string>();
+  for (const item of spineFor(sp.packs) as FamilyItem[]) {
+    if (item.block !== q.block || !forFamily(item, sp.spine)) continue;
+    const main = find(item.questions[0]!);
+    if (main) ids.add(main.id);
+  }
+  if ((state.answered_question_ids ?? []).some((id) => find(id)?.block === q.block)) return false;
+  return ![...ids].some((id) => id !== q.id && !isClosed(state, id));
 }
 
 export interface Excursion {

@@ -268,11 +268,15 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
 
 /**
  * #677: чего не хватает пункту — первый пункт минимума, о котором можно спросить в углублении. Имя мамы, папы, супруга
- * спрашивает правило имён (nameStep) после ответа — в углублении его не спрашиваем. null — спрашивать «подробнее».
+ * спрашивает правило имён (nameStep) после ответа — в углублении его не спрашиваем; фамилию супруга (#735 п. 3: имя
+ * названо, фамилии нет) правило имён не спрашивает — её спрашивает углубление. null — спрашивать «подробнее».
  */
 export function deepMissing(item: Pick<SpineItem, "id"> | null | undefined, missing: readonly string[]): string | null {
   const person = item && PERSON[item.id];
-  return missing.map((m) => m.trim()).find((m) => m && !(person && /^имя|как\s+звали/i.test(m))) ?? null;
+  const ask = missing.map((m) => m.trim()).filter((m) => m && !(person && /^имя|как\s+звали/i.test(m)));
+  // #735 п. 3: у супруга названо только имя и нет года знакомства — спрашиваем фамилию и год одним вопросом
+  if (ask[0] && /^фамили/i.test(ask[0]) && ask.slice(1).some((m) => /(^|\s)(год|годы|когда|лет)(\s|$)/i.test(m))) return "фамилия и год";
+  return ask[0] ?? null;
 }
 
 const gentlePhrase = (g: string) => (/[.!?…]$/.test(g.trim()) ? g.trim() : `${g.trim()}.`);
@@ -782,9 +786,11 @@ export function missingQuestion(missing: string | null | undefined): string {
   const m = (missing ?? "").replace(/\s+/g, " ").trim().replace(/[.?!…]+$/u, "");
   if (!m) return "Расскажите об этом подробнее — что вам особенно запомнилось?";
   if (/^кто\s+[\p{L}\s-]+$/iu.test(m) && m.split(" ").length <= 4) return `А ${m.toLowerCase()}?`;
+  if (/^фамилия и год$/i.test(m)) return "А фамилию назовёте — и в каком году это было?";
   if (/(^|\s)(год|годы|когда|лет)(\s|$)/i.test(m)) return "А примерно когда это было?";
   if (/^(где|откуда)|место/i.test(m)) return "А где это было?";
   if (/^имя|звали/i.test(m)) return "А как звали этого человека?";
+  if (/фамили/i.test(m)) return "А фамилию назовёте?";
   if (/праздник|каждый\s+день/i.test(m)) return "А это бывало по праздникам или каждый день?";
   if (/вкус|запах/i.test(m)) return "А вкус или запах помните — какими они были?";
   if (/случай|истори/i.test(m)) return "А можете вспомнить какой-нибудь один случай?";

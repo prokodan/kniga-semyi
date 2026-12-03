@@ -72,7 +72,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, mergeTouched, multiOn, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, mergeTouched, multiOn, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
@@ -1356,12 +1356,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   /** Сколько следующий ход ждёт опоздавший вызов своего процесса (в жизни он давно готов: рассказчик говорил дольше). */
   const TOUCH_FLIGHT_WAIT_MS = 8_000;
 
-  function runTouch(input: AiInput<"touch">, ids: { storyId: string; familyId: string }): TouchRun {
+  function runTouch(input: AiInput<"touch">, ids: { storyId: string; familyId: string }, packs: SpineCtx["packs"]): TouchRun {
     let marks: TouchMark[] | null | undefined;
     let ms: number | undefined;
     const t0 = performance.now();
     const done = ai.run("touch", input, ids).then(
-      (r) => normalizeTouch(r.touched, input.spineAll, input.answer),
+      (r) => normalizeTouch(r.touched, input.spineAll, input.answer, needKinds(byItemQuestion, packs)),
       (e: unknown) => {
         // ИИ недоступен — остаётся разметка проверки полноты; прочее — в лог, разговор не роняем
         if (!(e instanceof AiUnavailableError)) console.warn("[interview] разметка touch:", (e as Error).message);
@@ -1380,7 +1380,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     if (!touchWorthy(latest)) return null;
     const spineAll = touchItems(byItemQuestion, state, sp, question, exclude);
     if (spineAll.length === 0) return null;
-    return runTouch({ questionText: question.ru, block: question.block, answer: latest.trim(), spineAll }, { storyId: main.id, familyId: main.family_id });
+    return runTouch({ questionText: question.ru, block: question.block, answer: latest.trim(), spineAll }, { storyId: main.id, familyId: main.family_id }, sp.packs);
   }
 
   /** Дать уже готовому ответу дойти (один оборот цикла событий) — без ожидания модели. */
@@ -1431,9 +1431,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
   /** Начало хода: опоздавшая разметка прошлого ответа — вызов с тем же входом (ответ из кэша ИИ, если доработал). */
   function kickLateTouch(state: SessionState, familyId: string): void {
-    const wait = spineOf(state)?.spine.touch_wait;
-    if (!wait || touchRuns.has(state)) return;
-    touchRuns.set(state, touchFlights.get(wait.storyId) ?? runTouch(wait.input, { storyId: wait.storyId, familyId }));
+    const sp = spineOf(state);
+    const wait = sp?.spine.touch_wait;
+    if (!sp || !wait || touchRuns.has(state)) return;
+    touchRuns.set(state, touchFlights.get(wait.storyId) ?? runTouch(wait.input, { storyId: wait.storyId, familyId }, sp.packs));
   }
 
   /**
