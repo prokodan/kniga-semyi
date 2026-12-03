@@ -7,6 +7,7 @@ import "server-only";
 //   await interview.leave(sessionId, { token });   // #321: закрыли страницу на уточнении
 //   await interview.questionLine(sessionId, { token, langs: ["ko"] });   // #553: перевод формулировки вопроса
 // ИИ — только через роутер (@/lib/ai). Без Supabase — память процесса (локальная разработка).
+import { after } from "next/server";
 import { ai } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
@@ -111,8 +112,21 @@ async function lineLangs(familyId: string, wanted: readonly LineLang[]): Promise
   return wanted.filter((l) => l === "ko" || flag("spoken_kk", { familyId, labs }));
 }
 
+/**
+ * #711: вызов ИИ, которого ответ интервью не ждёт (разметка шага touch), — держим функцию живой через after(), чтобы он
+ * доработал и лёг в кэш ИИ: на следующем ходу разметка берётся оттуда. Вне запроса (скрипты) after() бросает — тогда
+ * вызов просто дорабатывает в этом процессе.
+ */
+function background(work: Promise<unknown>): void {
+  try {
+    after(() => work);
+  } catch {
+    void work;
+  }
+}
+
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, lineLangs });
+  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, lineLangs, background });
   return instance;
 }
 

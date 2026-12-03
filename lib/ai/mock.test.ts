@@ -29,6 +29,7 @@ const sampleInputs: Record<AiStep, unknown> = {
     pair: "ru-kk",
     items: [{ ref: "i0", source: "Апам пекла баурсаки.", model: "Әжем бауырсақ пісірді.", edits: [{ paragraph: 0, before: "Әжем бауырсақ пісірді.", after: "Апам бауырсақ пісірді." }], terms: [{ term: "әже", hint: "апа", fix: "апа" }] }],
   },
+  touch: { questionText: "Где вы родились?", block: "roots", answer: "Родился я в Уштобе, нас четверо было: Валя, я, Коля, Люба.", spineAll: [{ id: "R2", questionId: "roots-06", block: "roots", title: "Кто был в семье", question: "Были ли у вас братья и сёстры?", need: ["имена братьев и сестёр", "кто старше, кто младше"], must: ["имена братьев и сестёр"] }] },
   quality_bank_check: { lang: "ru", text: "Ну вот, внучата мои, расскажу, как мы с Колей в школу ходили. Четыре километра, а зимой темно ещё." },
   assemble: {
     storytellerName: "Сәуле",

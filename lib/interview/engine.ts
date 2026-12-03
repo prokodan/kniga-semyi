@@ -72,7 +72,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, mergeTouched, multiOn, pickExcursion, spineAllInput, storyDigest, withStoryIds, type Excursion } from "./multi";
+import { applyTouched, countExcursion, mergeTouched, multiOn, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
@@ -218,6 +218,11 @@ export interface InterviewDeps {
    */
   multiTopic?: (familyId: string) => Promise<boolean>;
   /**
+   * #711: держать функцию живой, пока доработает вызов ИИ, которого ответ интервью не ждёт (разметка шага `touch`):
+   * в продукте — `after()` Next.js. Нет — вызов просто доработает в этом процессе (тесты, симулятор eval).
+   */
+  background?: (work: Promise<unknown>) => void;
+  /**
    * #492: откуда брать вопрос пробела, если его нет в банке сессии. В продукте не нужен (банк сессии — весь банк семьи);
    * симулятор «полная книга» ведёт интервью по три вопроса на раздел, а пробелы спрашивает из полного банка.
    */
@@ -234,6 +239,20 @@ interface PrePick {
   ids: string[];
   pick: NonNullable<AiOutput<"completeness">["next"]>;
 }
+
+/**
+ * #711: вызов шага `touch` в пути. `marks()` — undefined, пока ответа нет; null — шаг не ответил (ИИ недоступен);
+ * массив — разметка. `ms()` — сколько шёл вызов (для замера «успел ли к ответу интервью»).
+ */
+interface TouchRun {
+  input: AiInput<"touch">;
+  done: Promise<TouchMark[] | null>;
+  marks: () => TouchMark[] | null | undefined;
+  ms: () => number | undefined;
+}
+
+/** #711: сколько ходов ждём опоздавшую разметку (ответ берём из кэша ИИ), потом забываем. */
+export const TOUCH_WAIT_TURNS = 2;
 
 /** #321: отметка уточнения «семья ушла» — давно в прошлом, конвейер главу не держит (holdsStory). */
 export const LEFT_AT = new Date(0).toISOString();
@@ -768,6 +787,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         console.warn("[interview] снять отложенное уточнение:", (e as Error).message);
       }
     }
+    // #711: разметка touch, не успевшая к проверке полноты (этого или прошлого ответа), — если уже есть, применяем до
+    // выбора следующего вопроса; нет — не ждём
+    if (state.spine?.touch_wait) await applyLateTouch(state, { endOfTurn: true });
     state.followups_asked = 0;
     state.current_story_id = null;
     state.pending_followup = null;
@@ -1084,6 +1106,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     const fewer = (await fewerCalls(main.family_id)) || multi;
     const asked = state.followups_asked ?? 0;
     let prePick: PrePick | undefined;
+    // #711: вызов шага touch этого ответа и время проверки полноты (для замера) — задаются ниже, перед вызовом ИИ
+    let touchRun: TouchRun | null = null;
+    let checkMs = 0;
     // #105 п. 2: короткий первый ответ всё равно получит уточнение (decideAfterCompleteness, SHORT_ANSWER_WORDS) —
     // берём его из шаблона по минимуму вопроса без вызова ИИ. #446: по костяку шаблон вслепую не берём — он спрашивал
     // уже названное место (#419); полноту смотрит модель со слотами и известными фактами.
@@ -1114,6 +1139,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         prePick = { ids: candidates.map((q) => q.id), pick: { questionId: "", bridge: "" } };
       }
     }
+    // #711: разметка длинного ответа — своим шагом, параллельно с проверкой полноты (её ответа не задерживает)
+    touchRun = multi ? startTouch(state, sp, question, main, ctx.latest ?? answer) : null;
+    const checkStarted = performance.now();
     try {
       res = await ai.run(
         "completeness",
@@ -1140,6 +1168,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     }
     // модель выбрала следующий вопрос — advance() возьмёт его без next_question; не выбрала — вызовет как раньше
     prePick = prePick && res.next ? { ids: prePick.ids, pick: res.next } : undefined;
+    checkMs = Math.round(performance.now() - checkStarted);
     return decide(res);
 
     async function decide(res: AiOutput<"completeness">): Promise<AnswerResult> {
@@ -1149,7 +1178,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       let decision = decideAfterCompleteness(res, { question, state, answeringFollowup, bank, answer });
       // #677 B1: разметка по всем главам — full больше не спрашиваем, partial углубим в своей главе; в stories.touched
       let storyTouched = main.touched ?? [];
-      if (multi) storyTouched = await markTouched(state, sp, question, main, res.touched, { answer, latest: ctx.latest ?? answer, latestId: ctx.latestId });
+      if (multi) {
+        // #711: сначала опоздавшая разметка прошлого ответа, потом — этого (touch, если успел; иначе проверки полноты)
+        await applyLateTouch(state);
+        const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: question.id, ...(ctx.latestId ? { latestId: ctx.latestId } : {}), checkMs });
+        storyTouched = await markTouched(state, sp, question, main, marks, { answer, latest: ctx.latest ?? answer, latestId: ctx.latestId });
+      }
 
       if (sp) {
         // Слоты: из ответа модели, а имя близкого — ещё и запасным путём без ИИ (модель недоступна или промолчала).
@@ -1277,10 +1311,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     sp: SpineCtx,
     question: Question,
     main: Story,
-    touched: AiOutput<"completeness">["touched"],
-    o: { answer: string; latest: string; latestId?: string },
+    touched: readonly TouchMark[] | undefined,
+    o: { answer: string; latest: string; latestId?: string; except?: readonly string[] },
   ): Promise<NonNullable<Story["touched"]>> {
-    const applied = applyTouched(state, sp, touched, { find: byItemQuestion, question, answer: o.answer, storyId: main.id });
+    const applied = applyTouched(state, sp, touched, { find: byItemQuestion, question, answer: o.answer, storyId: main.id, ...(o.except ? { except: o.except } : {}) });
     const prev = main.touched ?? [];
     if (applied.entries.length === 0) return prev;
     const merged = mergeTouched(prev, withStoryIds(applied.entries, main, o.latest, o.latestId));
@@ -1291,6 +1325,152 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       console.warn("[interview] разметка touched:", (e as Error).message);
     }
     return merged;
+  }
+
+  // ── #711 (флаг multi_topic): разметка длинного ответа отдельным шагом ИИ `touch` ──
+  //
+  // Проверка полноты (Flash-Lite) на монолог размечала треть пунктов. Разметку делает свой шаг с моделью сильнее; он идёт
+  // ПАРАЛЛЕЛЬНО с completeness, и ответ интервью его не ждёт: успел к концу проверки полноты — разметка применяется сразу
+  // (по пункту главнее запись touch; пункты, которые отметила только проверка полноты, остаются), не успел — сейчас
+  // работает разметка completeness, а разметка touch применяется со следующего хода (вход вызова — в spine.touch_wait,
+  // ответ — из кэша ИИ: вызов дорабатывает в фоне).
+
+  /** Вызовы touch этого запроса: по объекту состояния сессии (он свой у каждого запроса). */
+  const touchRuns = new WeakMap<SessionState, TouchRun>();
+  /**
+   * Опоздавшие вызовы, которые ещё идут в ЭТОМ процессе, — по истории. Следующий ход того же процесса (симулятор eval,
+   * тесты, «тёплая» функция) берёт сам вызов, а не начинает новый: пока рассказчик говорил следующий ответ, вызов давно
+   * доработал. Другой процесс — вход из spine.touch_wait и кэш ИИ.
+   */
+  const touchFlights = new Map<string, TouchRun>();
+  const TOUCH_FLIGHTS_MAX = 200;
+  /** Сколько следующий ход ждёт опоздавший вызов своего процесса (в жизни он давно готов: рассказчик говорил дольше). */
+  const TOUCH_FLIGHT_WAIT_MS = 8_000;
+
+  function runTouch(input: AiInput<"touch">, ids: { storyId: string; familyId: string }): TouchRun {
+    let marks: TouchMark[] | null | undefined;
+    let ms: number | undefined;
+    const t0 = performance.now();
+    const done = ai.run("touch", input, ids).then(
+      (r) => normalizeTouch(r.touched, input.spineAll, input.answer),
+      (e: unknown) => {
+        // ИИ недоступен — остаётся разметка проверки полноты; прочее — в лог, разговор не роняем
+        if (!(e instanceof AiUnavailableError)) console.warn("[interview] разметка touch:", (e as Error).message);
+        return null;
+      },
+    ).then((v) => {
+      marks = v;
+      ms = Math.round(performance.now() - t0);
+      return v;
+    });
+    return { input, done, marks: () => marks, ms: () => ms };
+  }
+
+  /** Запустить разметку реплики `latest` (ответ от TOUCH_MIN_WORDS слов; короче — размечает проверка полноты). */
+  function startTouch(state: SessionState, sp: SpineCtx, question: Question, main: Story, latest: string, exclude: readonly string[] = []): TouchRun | null {
+    if (!touchWorthy(latest)) return null;
+    const spineAll = touchItems(byItemQuestion, state, sp, question, exclude);
+    if (spineAll.length === 0) return null;
+    return runTouch({ questionText: question.ru, block: question.block, answer: latest.trim(), spineAll }, { storyId: main.id, familyId: main.family_id });
+  }
+
+  /** Дать уже готовому ответу дойти (один оборот цикла событий) — без ожидания модели. */
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  /**
+   * Разметка ответа: шаг touch, если он уже ответил (плюс пункты, отмеченные только проверкой полноты), иначе разметка
+   * проверки полноты — а touch ждём к следующему ходу.
+   * `checkMs` — сколько шла проверка полноты (в лог: по нему видно, что ответ интервью touch не ждал).
+   */
+  async function marksNow(
+    state: SessionState,
+    sp: SpineCtx,
+    run: TouchRun | null,
+    fromCheck: readonly TouchMark[] | undefined,
+    o: { storyId: string; questionId: string; latestId?: string; checkMs: number },
+  ): Promise<readonly TouchMark[] | undefined> {
+    if (!run) return fromCheck;
+    await Promise.race([run.done, tick()]);
+    const marks = run.marks();
+    if (marks !== undefined) {
+      console.info(`[interview] touch: ${run.ms()} мс, полнота ${o.checkMs} мс — успел: ${marks ? `записей ${marks.length}` : "шаг не ответил, разметка полноты"}`);
+      if (!marks) return fromCheck;
+      // по пункту — запись touch; что отметила только проверка полноты — добавляем (разметка не должна стать беднее)
+      const own = new Set(marks.map((m) => m.item));
+      return [...marks, ...(fromCheck ?? []).filter((m) => !own.has(m.item))];
+    }
+    console.info(`[interview] touch: ещё в пути, полнота ${o.checkMs} мс — не ждём: разметка со следующего хода`);
+    sp.spine.touch_wait = { storyId: o.storyId, questionId: o.questionId, ...(o.latestId ? { latestId: o.latestId } : {}), tries: 0, input: run.input };
+    touchRuns.set(state, run);
+    if (touchFlights.size >= TOUCH_FLIGHTS_MAX) touchFlights.delete(touchFlights.keys().next().value!);
+    touchFlights.set(o.storyId, run);
+    const work = run.done.then((v) => console.info(`[interview] touch: ответил через ${run.ms()} мс (после ответа интервью)${v ? `, записей ${v.length}` : " — без разметки"}`));
+    try {
+      deps.background?.(work);
+    } catch (e) {
+      console.warn("[interview] фоновая разметка touch:", (e as Error).message);
+    }
+    return fromCheck;
+  }
+
+  /** Начало хода: опоздавшая разметка прошлого ответа — вызов с тем же входом (ответ из кэша ИИ, если доработал). */
+  function kickLateTouch(state: SessionState, familyId: string): void {
+    const wait = spineOf(state)?.spine.touch_wait;
+    if (!wait || touchRuns.has(state)) return;
+    touchRuns.set(state, touchFlights.get(wait.storyId) ?? runTouch(wait.input, { storyId: wait.storyId, familyId }));
+  }
+
+  /**
+   * Новый ответ рассказчика, а опоздавший вызов прошлого ответа ещё идёт в этом же процессе — дожидаемся его (не дольше
+   * TOUCH_FLIGHT_WAIT_MS). В жизни ждать нечего: между ответами — рассказ на десятки секунд; ждёт только симулятор eval,
+   * чей персонаж отвечает мгновенно, — так он и меряет то же, что увидит семья: разметка работает со следующего хода.
+   */
+  async function awaitTouchFlight(state: SessionState): Promise<void> {
+    const wait = spineOf(state)?.spine.touch_wait;
+    const flight = wait ? touchFlights.get(wait.storyId) : undefined;
+    if (!flight || flight.marks() !== undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([flight.done, new Promise<void>((resolve) => (timer = setTimeout(resolve, TOUCH_FLIGHT_WAIT_MS)))]);
+    clearTimeout(timer);
+  }
+
+  /**
+   * Применить опоздавшую разметку, если она уже есть (не ждём): full — вопрос пункта не зададим, partial — углубим,
+   * отказ — тема пропущена; запись — в stories.touched той истории. Вопрос, что звучит сейчас, не трогаем. Нет ответа —
+   * оставляем до следующего хода (`endOfTurn` — ход кончился: считаем попытку; после TOUCH_WAIT_TURNS забываем).
+   */
+  async function applyLateTouch(state: SessionState, o: { endOfTurn?: boolean } = {}): Promise<void> {
+    const sp = spineOf(state);
+    const wait = sp?.spine.touch_wait;
+    const run = touchRuns.get(state);
+    if (!sp || !wait) return;
+    if (run) await Promise.race([run.done, tick()]);
+    const marks = run?.marks();
+    if (marks === undefined) {
+      if (o.endOfTurn) {
+        if (wait.tries + 1 >= TOUCH_WAIT_TURNS) sp.spine.touch_wait = null;
+        else sp.spine.touch_wait = { ...wait, tries: wait.tries + 1 };
+      }
+      return;
+    }
+    sp.spine.touch_wait = null;
+    touchRuns.delete(state);
+    touchFlights.delete(wait.storyId);
+    if (!marks?.length) return;
+    try {
+      const story = await repo.getStory(wait.storyId);
+      const question = lookup(wait.questionId) ?? byItemQuestion(wait.questionId);
+      if (!story || !question) return;
+      const current = state.current_question_id;
+      await markTouched(state, sp, question, story, marks, {
+        answer: combinedAnswer(story, wait.input.answer),
+        latest: wait.input.answer,
+        ...(wait.latestId ? { latestId: wait.latestId } : {}),
+        ...(current && current !== question.id ? { except: [current] } : {}),
+      });
+    } catch (e) {
+      console.warn("[interview] опоздавшая разметка touch:", (e as Error).message);
+    }
   }
 
   /**
@@ -1319,6 +1499,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   async function markOnly(state: SessionState, sp: SpineCtx, question: Question, main: Story, text: string, o: { name: string; storytellerId: string; latestId?: string }): Promise<PrePick | undefined> {
     const accepted: SessionState = { ...state, answered_question_ids: addUnique(state.answered_question_ids, question.id) };
     const { next, prePick } = await acceptedNext(accepted, sp, question, o.name, o.storytellerId);
+    // #711: длинный рассказ — разметка своим шагом, параллельно с проверкой полноты
+    const touchRun = startTouch(state, sp, question, main, text);
+    const checkStarted = performance.now();
+    await applyLateTouch(state);
     try {
       const answer = combinedAnswer(main, text);
       const res = await ai.run(
@@ -1337,10 +1521,14 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         { storyId: main.id, familyId: main.family_id },
       );
       applySlots(sp.spine, res.slots, sp.packs, answer);
-      await markTouched(state, sp, question, main, res.touched, { answer, latest: text, latestId: o.latestId });
+      const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: question.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
+      await markTouched(state, sp, question, main, marks, { answer, latest: text, latestId: o.latestId });
       return prePick && res.next ? { ids: prePick.ids, pick: res.next } : undefined;
     } catch (e) {
       if (!(e instanceof AiUnavailableError)) throw e;
+      // проверка полноты недоступна — разметка шага touch всё равно пригодится (сейчас или со следующего хода)
+      const marks = await marksNow(state, sp, touchRun, undefined, { storyId: main.id, questionId: question.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
+      if (marks?.length) await markTouched(state, sp, question, main, marks, { answer: combinedAnswer(main, text), latest: text, latestId: o.latestId });
       return undefined;
     }
   }
@@ -1395,6 +1583,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     if (eq) {
       const { next, prePick: pre } = await acceptedNext(state, sp, home, o.name, o.storytellerId);
       const answer = combinedAnswer(main, text);
+      // #711: длинный ответ на экскурсию — тоже своим шагом (вторую экскурсию из него всё равно не задаём)
+      const homeItem = primaryItem(home.id, sp.packs)?.id ?? "";
+      const touchRun = startTouch(state, sp, eq, main, text, [homeItem]);
+      const checkStarted = performance.now();
+      await applyLateTouch(state);
       try {
         const res = await ai.run(
           "completeness",
@@ -1407,12 +1600,13 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             followupsAsked: MAX_FOLLOWUPS,
             maxFollowups: MAX_FOLLOWUPS,
             spine: slotsInput(sp, eq, askOf(eq, state, sp)),
-            spineAll: spineAllInput(byItemQuestion, state, sp, eq, [primaryItem(home.id, sp.packs)?.id ?? ""]),
+            spineAll: spineAllInput(byItemQuestion, state, sp, eq, [homeItem]),
           },
           { storyId: main.id, familyId: main.family_id },
         );
         applySlots(sp.spine, res.slots, sp.packs, answer);
-        await markTouched(state, sp, eq, main, res.touched, { answer, latest: text, latestId: o.latestId });
+        const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: eq.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
+        await markTouched(state, sp, eq, main, marks, { answer, latest: text, latestId: o.latestId });
         const key = baseQuestionId(eq.id);
         if (res.done || res.missing.length === 0) {
           state.covered_question_ids = addUnique(state.covered_question_ids, eq.id);
@@ -1586,6 +1780,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     /** Ответ на текущий вопрос или на уточнение: текстом или готовой историей (transcript после I2). */
     async submitAnswer(sessionId: string, input: AnswerInput, opts: { token?: string } = {}, pre?: Session | null): Promise<AnswerResult> {
       const { session, state, question } = await load(sessionId, opts.token, pre);
+      // #711: опоздавшая разметка прошлого ответа — берём из кэша ИИ, пока идёт этот ход
+      kickLateTouch(state, session.family_id);
+      await awaitTouchFlight(state);
 
       let incoming: Story | null = null;
       let text: string;
@@ -1858,6 +2055,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
      */
     async skip(sessionId: string, action: "skip" | "later", opts: { token?: string; storyId?: string } = {}, pre?: Session | null): Promise<AnswerResult> {
       const { session, state, question } = await load(sessionId, opts.token, pre);
+      kickLateTouch(state, session.family_id); // #711: опоздавшая разметка прошлого ответа
       // #446: сессия ждёт оплату книги — пропускать нечего
       if (await stillLocked(state, session.family_id)) return paywallResult(state, null);
       const name = await storytellerName(session);

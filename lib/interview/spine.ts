@@ -98,6 +98,18 @@ export interface SpineState {
   excursions?: { perBlock: Partial<Record<LifeBlock, number>>; total: number };
   /** #677 B2: сейчас звучит экскурсия — уточнение по «чужой» истории к рассказу storyId; после ответа — назад в home */
   excursion?: { questionId: string; item: string; home: LifeBlock; storyId: string; cue: string } | null;
+  /**
+   * #711: разметка шага `touch` не успела к ответу интервью (её не ждём — задержка до мостика прежняя): вход вызова
+   * запоминаем и на следующем ходу берём ответ из кэша ИИ (вызов доработал в фоне) — разметка применяется к выбору
+   * следующих вопросов. `tries` — сколько ходов уже ждали (не больше TOUCH_WAIT_TURNS, потом забываем).
+   */
+  touch_wait?: {
+    storyId: string;
+    questionId: string;
+    latestId?: string;
+    tries: number;
+    input: { questionText: string; block: LifeBlock; answer: string; spineAll: { id: string; questionId?: string; block: LifeBlock; title: string; question: string; need: string[]; must: string[] }[] };
+  } | null;
 }
 
 export interface SpineCtx {
@@ -234,8 +246,8 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
   if (deep) {
     const missing = deepMissing(item, deep.missing);
     notes.push(
-      `углубление: рассказчик уже рассказывал об этом: «${deep.cue}» — не задавайте вопрос заново: начните с «Вы рассказывали: «${deep.cue}».» ` +
-        `и задайте один вопрос${missing ? ` о том, чего не хватает: ${missing}` : " — попросите рассказать подробнее"}`,
+      `углубление: об этом рассказчик уже говорил: «${deep.cue}» — вопрос банка заново не задавайте: начните с «Вы рассказывали: «${deep.cue}».» ` +
+        `и задайте один короткий вопрос${missing ? ` о том, чего не хватает: ${missing}` : " — попросите рассказать подробнее"}`,
     );
     recall = recall?.topic ? { topic: recall.topic, cue: deep.cue, missing } : { cue: deep.cue, missing };
   }
@@ -773,9 +785,9 @@ export function missingQuestion(missing: string | null | undefined): string {
   if (/(^|\s)(год|годы|когда|лет)(\s|$)/i.test(m)) return "А примерно когда это было?";
   if (/^(где|откуда)|место/i.test(m)) return "А где это было?";
   if (/^имя|звали/i.test(m)) return "А как звали этого человека?";
-  if (/праздник|каждый\s+день/i.test(m)) return "А когда это бывало — по праздникам или каждый день?";
-  if (/вкус|запах/i.test(m)) return "А какой это был вкус или запах — что вспоминается?";
-  if (/случай|истори/i.test(m)) return "А можете вспомнить один случай?";
+  if (/праздник|каждый\s+день/i.test(m)) return "А это бывало по праздникам или каждый день?";
+  if (/вкус|запах/i.test(m)) return "А вкус или запах помните — какими они были?";
+  if (/случай|истори/i.test(m)) return "А можете вспомнить какой-нибудь один случай?";
   return "Расскажите об этом подробнее — что вам особенно запомнилось?";
 }
 

@@ -9,6 +9,7 @@ import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { createInterview, type AnswerResult } from "./engine";
+import { isColorNeed } from "./multi";
 import type { SessionState } from "./policy";
 import { MemoryInterviewRepo } from "./repo";
 
@@ -110,7 +111,7 @@ type Override = { [S in AiStep]?: (input: AiInput<S>, base: () => Promise<AiOutp
  * (только открытые пункты из spineAll: модель видит только их). Без spineAll — чистая заглушка (как сейчас).
  * `multi` — флаг multi_topic семье (undefined — зависимость не передаётся вовсе, как до #677).
  */
-export function setupKim(o: { multi?: boolean; override?: Override } = {}) {
+export function setupKim(o: { multi?: boolean; override?: Override; /** #711: как after() в продукте */ background?: (work: Promise<unknown>) => void; /** второй движок над той же базой — «другой процесс» */ repo?: MemoryInterviewRepo } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
@@ -120,26 +121,51 @@ export function setupKim(o: { multi?: boolean; override?: Override } = {}) {
       const fn = o.override?.[step] as Override[S] | undefined;
       if (fn) return fn(input, base);
       if (step === "completeness") return goldCompleteness(input as AiInput<"completeness">, base as () => Promise<AiOutput<"completeness">>) as Promise<AiOutput<S>>;
+      // #711: шаг touch размечает монолог золотом (как сильная модель); заглушка сама ничего не размечает
+      if (step === "touch") return { touched: goldTouched(input as AiInput<"touch">) } as AiOutput<S>;
       return base();
     },
   };
-  const repo = new MemoryInterviewRepo();
-  repo.addFamily("fam", "tok", ["kim"]);
-  repo.names.set("kim", "Ким Николай Петрович");
-  repo.packs.set("fam", KIM_PACKS);
-  repo.cards.set("kim", { gender: "m", birthYear: 1940 });
+  const repo = o.repo ?? new MemoryInterviewRepo();
+  if (!o.repo) {
+    repo.addFamily("fam", "tok", ["kim"]);
+    repo.names.set("kim", "Ким Николай Петрович");
+    repo.packs.set("fam", KIM_PACKS);
+    repo.cards.set("kim", { gender: "m", birthYear: 1940 });
+  }
   const interview = createInterview({
     ai,
     repo,
     bank: bankForPacks(KIM_PACKS, "ru", { bookAssembler: true }),
     bookAssembler: async () => true,
     ...(o.multi === undefined ? {} : { multiTopic: async () => o.multi! }),
+    ...(o.background ? { background: o.background } : {}),
     now: () => Date.parse("2026-12-03T10:00:00Z"),
   });
   const start = () => interview.startSession({ familyId: "fam", storytellerId: "kim", mode: "family", token: "tok" });
   const answer = (id: string, text: string) => interview.submitAnswer(id, { text }, { token: "tok" });
   const state = async (id: string) => (await repo.getSession(id))!.state as SessionState;
   return { interview, repo, calls, start, answer, state };
+}
+
+/**
+ * Золото монолога как ответ шага touch — только открытые пункты из spineAll (модель видит только их), с
+ * «доказательствами»: у full — слова ответа к каждой части need, у partial — ко всем частям, кроме `missing` золота.
+ */
+export function goldTouched(input: { answer: string; spineAll: readonly { id: string; questionId?: string; need?: readonly string[] }[] }) {
+  const open = new Map(input.spineAll.map((i) => [i.id, i]));
+  return (monologueIn(input.answer)?.gold ?? [])
+    .filter((g) => open.has(g.item))
+    .map(({ level, missing, ...g }) => {
+      const it = open.get(g.item)!;
+      const need = it.need ?? [];
+      let said = level === "full" ? [...need] : need.filter((n) => !missing.includes(n));
+      // золото partial, а по need не хватает только «красок» — у «модели» нет и одной части по фактам (иначе это full)
+      const facts = need.filter((n) => !isColorNeed(n));
+      if (level === "partial" && facts.every((n) => said.includes(n))) said = said.filter((n) => n !== facts.at(-1));
+      const found = said.map((n) => ({ need: n, words: g.quote.start }));
+      return { ...g, found, ...(it.questionId ? { questionId: it.questionId } : {}) };
+    });
 }
 
 async function goldCompleteness(input: AiInput<"completeness">, base: () => Promise<AiOutput<"completeness">>): Promise<AiOutput<"completeness">> {
