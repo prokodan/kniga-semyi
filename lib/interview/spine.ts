@@ -108,7 +108,7 @@ export interface SpineState {
     questionId: string;
     latestId?: string;
     tries: number;
-    input: { questionText: string; block: LifeBlock; answer: string; spineAll: { id: string; questionId?: string; block: LifeBlock; title: string; question: string; need: string[] }[] };
+    input: { questionText: string; block: LifeBlock; answer: string; spineAll: { id: string; questionId?: string; block: LifeBlock; title: string; question: string; need: string[]; must: string[] }[] };
   } | null;
 }
 

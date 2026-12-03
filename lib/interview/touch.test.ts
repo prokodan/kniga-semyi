@@ -60,7 +60,7 @@ describe("#711: шаг touch — контракт и маршрут", () => {
   });
 
   it("схемы: вход — вопрос, ответ и открытые пункты; ответ — доказательства, мягок к длине (режет движок)", () => {
-    const spineAll = [{ id: "R2", questionId: "roots-06", block: "roots" as const, title: "Кто был в семье", question: "Были ли у вас братья и сёстры?", need: ["имена братьев и сестёр"] }];
+    const spineAll = [{ id: "R2", questionId: "roots-06", block: "roots" as const, title: "Кто был в семье", question: "Были ли у вас братья и сёстры?", need: ["родители", "братья и сёстры"], must: ["родители", "братья и сёстры"] }];
     expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll }).success).toBe(true);
     expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll: [] }).success).toBe(false);
     const entry = { item: "R2", cue: "я".repeat(300), quote: { start: "Нас четверо", end: "Коля, Люба" }, found: [{ need: "имена братьев и сестёр", words: "Валя старшая, я, Коля, Люба" }] };
@@ -108,6 +108,11 @@ describe("#711: шаг touch — контракт и маршрут", () => {
     // cue не из ответа — берём подтверждённые слова; длинный cue режем по слову
     const odd = normalizeTouch([{ item: "R3", cue: "Мама у рассказчицы пекла хлеб для родственников", quote: q0, found: [{ need: "чем она занималась", words: "Апа хлеб пекла на всю родню" }] }], items, answer);
     expect(odd[0]!.cue).toBe("Апа хлеб пекла на всю родню");
+    // минимум пункта костяка обязателен весь (`must`): имя и занятие есть, случая нет — partial («случай» — не краска)
+    const r4 = { id: "R4", need: ["имя", "чем занимался", "случай"], must: ["имя", "чем занимался", "случай"] };
+    const dad = [{ need: "имя", words: "Отец, Жақсыбек" }, { need: "чем занимался", words: "на железной дороге работал" }];
+    expect(normalizeTouch([{ item: "R4", cue: "Отец, Жақсыбек", quote: q0, found: dad }], [r4], answer)[0]).toMatchObject({ level: "partial", missing: ["случай"] });
+    expect(normalizeTouch([{ item: "R4", cue: "Отец, Жақсыбек", quote: q0, found: [...dad, { need: "случай", words: "Нас трое было" }] }], [r4], answer)[0]!.level).toBe("full");
     expect(isColorNeed("живая деталь или чувство")).toBe(true);
     expect(isColorNeed("чем он занимался")).toBe(false);
   });
@@ -133,11 +138,17 @@ describe("#711: шаг touch в интервью", () => {
     const check = s2.calls.find((c) => c.step === "completeness")!.input as AiInput<"completeness">;
     expect(call).toMatchObject({ questionText: check.questionText, block: "roots", answer: ROOTS.text });
     expect(call!.spineAll.map((i) => i.id)).toEqual(check.spineAll!.map((i) => i.id));
-    // у пункта — вопрос банка и его полный минимум без пометок для модели (а не короткий минимум из заголовка)
+    // у пункта — вопрос банка и минимум по частям. Минимум пункта костяка («Мама: имя, чем занималась, какой была») —
+    // обязателен весь (правило золота #677 E); у пункта без него — минимум вопроса: обязательны части по фактам
     expect(call!.spineAll.find((i) => i.id === "R3")).toMatchObject({
       questionId: "roots-02",
       question: "Расскажите о вашей маме. Какой она была?",
-      need: ["имя мамы", "чем она занималась", "одна черта или привычка", "живая деталь или чувство"],
+      need: ["имя", "чем занималась", "какой была"],
+      must: ["имя", "чем занималась", "какой была"],
+    });
+    expect(call!.spineAll.find((i) => i.id === "C2")).toMatchObject({
+      need: ["что произошло", "сколько было лет", "кто был рядом", "живая деталь или чувство"],
+      must: ["что произошло", "сколько было лет", "кто был рядом"],
     });
     expect(call!.spineAll.find((i) => i.id === "T3")!.need.join("; ")).not.toMatch(/для ответа-рецепта/);
     // touch стартует раньше проверки полноты — параллельно, а не после неё
@@ -154,7 +165,7 @@ describe("#711: шаг touch в интервью", () => {
     expect(st.spine?.touch_wait ?? null).toBeNull();
     const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01")!;
     expect(story.touched?.map((x) => `${x.item}:${x.level}`)).toEqual(["R2:full", "R4:full", "R3:partial", "R8:partial", "H4:partial"]);
-    expect(story.touched?.find((x) => x.item === "R3")?.missing).toEqual(["имя мамы", "одна черта или привычка"]);
+    expect(story.touched?.find((x) => x.item === "R3")?.missing).toEqual(["какой была"]);
     const next = r.type === "nextQuestion" ? r.question.id : r.type === "followup" ? r.questionId : "";
     expect([qid("R2"), qid("R4")]).not.toContain(next);
   });

@@ -71,15 +71,22 @@ export const TOUCH_MIN_WORDS = 25;
 export type TouchMark = StoryTouched & { refused?: boolean };
 
 /**
- * #711: вход шага `touch` — те же открытые пункты, что в `spineAll` проверки полноты, но с вопросом банка и его полным
- * минимумом: по короткому минимуму из заголовка пункта («имя, чем занималась, какой была») модель считала пункт
- * рассказанным по одной фразе. Пометки для модели в скобках и после «—» в минимуме отрезаем.
+ * #711: вход шага `touch` — те же открытые пункты, что в `spineAll` проверки полноты, но с вопросом банка и минимумом
+ * по частям (`need`), а не одной строкой. Правило уровня — как у золота #677 E (сверка N3 03.12): full — только если
+ * сказан ВЕСЬ минимум пункта костяка (заголовок после «:» — «Папа: имя, чем занимался, случай»). У пункта без такого
+ * минимума — минимум вопроса банка: обязательны части «по фактам», «краски» (живая деталь или чувство) — нет.
+ * `must` — обязательные части. Пометки для модели в скобках и после «—» в минимуме вопроса отрезаем.
  */
 export function touchItems(find: Find, state: SessionState, sp: SpineCtx, question: Question, exclude: readonly string[] = []) {
+  const spine = spineFor(sp.packs) as FamilyItem[];
   return spineAllInput(find, state, sp, question, exclude).map((i) => {
     const q = find(i.questionId)!;
-    const need = q.minimum.map((m) => cut(m.split(/\s[—(]/u)[0]!, 120)).filter((m) => m && !/^для ответа/i.test(m)).slice(0, 6);
-    return { id: i.id, questionId: i.questionId, block: i.block, title: i.title, question: cut(q.ru, 300), need };
+    const tail = spine.find((x) => x.id === i.id)?.title.split(":").slice(1).join(":") ?? "";
+    const own = tail.split(",").map((m) => cut(m, 120)).filter(Boolean);
+    const bank = q.minimum.map((m) => cut(m.split(/\s[—(]/u)[0]!, 120)).filter((m) => m && !/^для ответа/i.test(m));
+    const need = (own.length ? own : bank).slice(0, 8);
+    const must = own.length ? need : need.filter((n) => !isColorNeed(n));
+    return { id: i.id, questionId: i.questionId, block: i.block, title: i.title, question: cut(q.ru, 300), need, must };
   });
 }
 
@@ -111,13 +118,14 @@ function grounded(words: string, flatAnswer: string, answerWords: ReadonlySet<st
 /**
  * #711: ответ шага `touch` → записи разметки. Модель приводит доказательства (`found`: часть need → слова ответа), уровень
  * считает движок: слова должны быть в ответе; нет ни одной подтверждённой части — записи нет (тема только названа);
- * full — подтверждены ВСЕ части «по фактам» (краски не нужны); иначе partial, `missing` — чего нет (сначала факты).
+ * full — подтверждены ВСЕ обязательные части (`must` пункта: весь минимум пункта костяка, а у пункта без него — части
+ * «по фактам» минимума вопроса); иначе partial, `missing` — чего нет (сначала обязательное).
  * Заодно режем длину: cue ≤ 120 знаков по слову (и он тоже из ответа — иначе берём подтверждённые слова), missing ≤ 3,
  * границы куска ≤ 160 знаков, записей ≤ 12, пункт только из входа, один пункт — одна запись.
  */
 export function normalizeTouch(
   raw: readonly { item: string; questionId?: string; found?: readonly { need: string; words: string }[]; cue: string; quote: { start: string; end: string }; refused?: boolean }[],
-  items: readonly { id: string; need: readonly string[] }[],
+  items: readonly { id: string; need: readonly string[]; must?: readonly string[] }[],
   answer: string,
 ): TouchMark[] {
   const flatAnswer = flat(answer);
@@ -134,8 +142,8 @@ export function normalizeTouch(
       });
     const have = item.need.filter(proven);
     if (have.length === 0) continue;
-    const facts = item.need.filter((n) => !isColorNeed(n));
-    const lacking = [...facts.filter((n) => !have.includes(n)), ...item.need.filter((n) => isColorNeed(n) && !have.includes(n) && !/если\s+есть/iu.test(n))];
+    const facts = item.must ?? item.need.filter((n) => !isColorNeed(n));
+    const lacking = [...facts.filter((n) => !have.includes(n)), ...item.need.filter((n) => !facts.includes(n) && !have.includes(n) && !/если\s+есть/iu.test(n))];
     const full = facts.every((n) => have.includes(n));
     let cue = cut(r.cue, 120).replace(/^[«"]+|[»"]+$/gu, "");
     if (!grounded(cue, flatAnswer, answerWords)) cue = cut((r.found ?? []).find((f) => grounded(f.words, flatAnswer, answerWords))?.words ?? "", 120);
