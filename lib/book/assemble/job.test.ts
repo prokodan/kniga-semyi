@@ -1034,6 +1034,22 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     return rest;
   };
 
+  it("#715: отметка экскурсии в уточнении (excursion_item) доходит до раскладки; у уточнений без отметки вид источника прежний", async () => {
+    const answer = "Пришёл я в совхоз «Ленинский путь» агрономом, дали мне третье отделение. Бригадир Цой меня в первый день за шиворот из чека вытащил.";
+    const text_ru = `${KIM_YOUTH.text_ru.split("\n\n").slice(0, 2).join("\n\n")}\n\nВ совхоз «Ленинский путь» я пришёл агрономом, мне дали третье отделение. В первый день бригадир Цой вытащил меня из чека за шиворот.`;
+    const rows = (mark: boolean) =>
+      KIM_TALKER.map((s) => (s.id === KIM_YOUTH.id ? row(s, { touched: null, text_ru, followups: [{ question: "А чем вы там занимались?", answer, ...(mark ? { excursion_item: "W1" } : {}) }] }) : row(s, { touched: null })));
+    const on = { labs: ["book_assembler", "multi_topic"] };
+    const marked = (await loadChapterSource(setup({ stories: rows(true), ...on }).db, KEY("work")))!;
+    expect(marked.fragments!.in).toMatchObject([{ storyId: KIM_YOUTH.id, block: "youth", items: ["W1"] }]);
+    // без отметки и без разметки переносить нечего — как до #715
+    const bare = (await loadChapterSource(setup({ stories: rows(false), ...on }).db, KEY("work")))!;
+    expect(bare.fragments).toBeUndefined();
+    // без флага отметка ничего не меняет
+    const off = (stories: unknown[]) => loadChapterSource(setup({ stories: stories as never }).db, KEY("youth"));
+    expect(await off(rows(true))).toEqual(await off(rows(false)));
+  });
+
   it("без multi_topic — сборка байт в байт: разметка в stories ничего не меняет (источник, вход модели, хэш, строка главы)", async () => {
     for (const block of ["roots", "youth", "work"]) {
       const withT = (await loadChapterSource(setup({ stories: kim() }).db, KEY(block)))!;

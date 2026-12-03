@@ -54,7 +54,7 @@ export function tellerCuts(all: readonly TellerStory[], o: Pick<TellerOptions, "
   const out = new Map<string, StoryCut>();
   const cues = all.flatMap((s) => s.touched.filter((t) => t.cue.trim()).map(({ item, cue }) => ({ item, cue })));
   for (const s of all) {
-    if (!s.touched.length) continue;
+    if (!s.touched.length && !s.followups.some((f) => f.excursion_item)) continue;
     out.set(s.id, cutStory({ block: s.block, text: s.text, answers: s.answers, touched: s.touched, followups: s.followups, cues }, (b) => blocks.has(b) && origin(b) === origin(s.block)));
   }
   return out;

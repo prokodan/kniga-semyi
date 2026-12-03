@@ -205,7 +205,12 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
       quote: kkStory ? "" : (s.quote ?? ""),
       facts: Array.isArray(s.facts) ? s.facts : [],
       answers,
-      followups: (s.followups ?? []).filter((f) => f.answer?.trim()).map((f) => ({ question: f.question ?? "", answer: f.answer })),
+      // #715: отметка экскурсии (пишет интервью) — только с флагом multi_topic и только когда она есть: у остальных
+      // уточнений и без флага вид источника прежний, хэш тот же
+      followups: (s.followups ?? []).filter((f) => f.answer?.trim()).map((f) => {
+        const mark = multi ? (f as { excursion_item?: unknown }).excursion_item : undefined;
+        return { question: f.question ?? "", answer: f.answer, ...(typeof mark === "string" && mark.trim() ? { excursion_item: mark.trim() } : {}) };
+      }),
       createdAt: s.created_at,
     };
   };
