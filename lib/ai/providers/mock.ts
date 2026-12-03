@@ -64,6 +64,8 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const i = input as ProviderCall<"completeness">["input"];
       // #105 п. 1: следующий вопрос в том же ответе — как next_question заглушки
       const next = i.next ? { next: mockOutput("next_question", { ...i.next, sameBlock: true } as never) } : {};
+      // #677 A (флаг multi_topic): заглушка ничего вне вопроса не размечает — touched пустой (только при spineAll во входе)
+      if (i.spineAll) Object.assign(next, { touched: [] });
       const short = wordCount(i.answer) < 25;
       const canAsk = i.followupsAsked < i.maxFollowups;
       if (i.answer.trim() === "" || (short && canAsk)) {
