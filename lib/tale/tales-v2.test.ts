@@ -17,7 +17,7 @@ import type { Story } from "@/lib/types";
 import { castCard, dropFinale, firstNameKo, taleThreshold } from "./base";
 import { pdfFriendly, sniffMime } from "./image";
 import { grantTaleAccess } from "./access";
-import { buyTale, createTale, dedicationNames, getTaleView, illustratePage, taleForPdf, thresholdMessage, translateTale, writeTale } from "./index";
+import { adminTalePlans, buyTale, createTale, dedicationNames, getTaleView, illustratePage, taleForPdf, thresholdMessage, translateTale, writeTale, writeTaleSteps } from "./index";
 import { pickTale2Stories, type TaleStory } from "./pick";
 import { TALE2_MIN_SECTIONS, TALE2_MIN_STORIES, TALE2_PAGES, TALE_COVER_PAGE, TALE_STYLE, TALE_STYLE_PORTRAIT } from "./types";
 
@@ -257,11 +257,21 @@ describe("«Сказка 2.0» (tales_v2)", () => {
     const id = await family(12, { name: "Ким Анна Петровна", gender: "f", packs: ["general", "koryo"] });
     await buyTale(id);
     const { inputOf, spy } = await spyAi();
-    const view = await writeTale(id, { kind: "tale2", childName: "Алиса" });
+    // #614: сказка пишется по шагам задания (план → текст) — все шаги подряд
+    const view = await writeTaleSteps(id, { kind: "tale2", childName: "Алиса" });
     const input = inputOf("tale_v2")!;
     expect(input).toMatchObject({ storytellerName: "Анна", gender: "f", grandchildren: ["Алиса"], finale: true, pages: TALE2_PAGES });
-    expect((input.stories as unknown[]).length).toBe(12);
+    // во входе текста — план и только истории-опоры (а не вся жизнь по порядку)
+    const plan = input.plan as { steps: { source: number | null }[]; heroes: unknown[] };
+    expect(plan.steps).toHaveLength(TALE2_PAGES);
+    const anchors = input.stories as unknown[];
+    expect(anchors.length).toBeGreaterThanOrEqual(5);
+    expect(anchors.length).toBeLessThanOrEqual(9);
+    for (const st of plan.steps.slice(0, -1)) expect(st.source).toBeGreaterThanOrEqual(1);
+    expect(plan.steps.at(-1)!.source).toBeNull();
+    expect((inputOf("tale_plan")!.stories as unknown[]).length).toBe(12);
     expect(path.basename(promptPath("tale_v2"))).toBe("tale_v2.md");
+    expect(path.basename(promptPath("tale_plan"))).toBe("tale_plan.md");
     expect(spy.mock.calls.filter((c) => c[0] === "tale")).toHaveLength(0);
     expect(view.kind).toBe("tale2");
     expect(view.pages).toHaveLength(10);
@@ -296,7 +306,7 @@ describe("«Сказка 2.0» (tales_v2)", () => {
     flags("tales_v2");
     const id = await family(12, { gender: "m" });
     await buyTale(id);
-    const view = await writeTale(id, { kind: "tale2", finale: false });
+    const view = await writeTaleSteps(id, { kind: "tale2", finale: false });
     const last = view.pages.at(-1)!.text;
     expect(last).not.toMatch(/тво[йя] (дедушка|бабушка)/);
     expect(last).not.toMatch(/кто был тем/);
@@ -406,8 +416,9 @@ describe("#532: подарок, покупка, одна перегенерац�
     expect(orders()).toEqual([expect.objectContaining({ product: "tale2", amount_kzt: 6900 })]);
     expect(a.access).toMatchObject({ open: true, source: "purchase", rewritesLeft: 1 });
     expect(b.access?.open).toBe(true);
-    const view = await writeTale(id, { kind: "tale2" });
+    const view = await writeTaleSteps(id, { kind: "tale2" });
     expect(view.pages).toHaveLength(TALE2_PAGES);
+    expect(calls(spy, "tale_plan")).toBe(1);
     expect(calls(spy, "tale_v2")).toBe(1);
   });
 
@@ -442,5 +453,206 @@ describe("#532: подарок, покупка, одна перегенерац�
     expect(view.access).toMatchObject({ open: true, rewritesLeft: null });
     await writeTale(DEMO_FAMILY.id, { again: true });
     await expect(writeTale(DEMO_FAMILY.id, { again: true })).resolves.toMatchObject({ status: "ready" });
+  });
+});
+
+// #614 «Сказка 2.0», вариант Б: два вызова (план → текст), проверка плана кодом, шаги задания — отдельными запросами.
+describe("#614: план сказки, проверка кодом, шаги задания", () => {
+  /** План заглушки по тем же историям, но опоры — по порядку жизни (s1, s2, s3…): «биография в масках» */
+  async function chronological() {
+    const { mockOutput } = await import("@/lib/ai/providers/mock");
+    return (input: unknown) => {
+      const i = inputSchemas.tale_plan.parse(input);
+      const plan = mockOutput("tale_plan", i) as { steps: { story: string | null }[] };
+      return { ...plan, steps: plan.steps.map((st, n) => ({ ...st, story: n === plan.steps.length - 1 ? null : i.stories[Math.min(n, i.stories.length - 1)]!.id })) };
+    };
+  }
+  /** ai.run: шаг tale_plan отвечает по очереди из plans (кончились — как заглушка), остальные шаги — как есть */
+  async function planSpy(plans: ((input: unknown) => unknown)[]) {
+    const { ai } = await import("@/lib/ai");
+    const real = ai.run.bind(ai);
+    let n = 0;
+    const spy = vi.spyOn(ai, "run").mockImplementation((async (step: AiStep, input: unknown, opts: unknown) => {
+      if (step === "tale_plan" && n < plans.length) return plans[n++]!(input);
+      return real(step as never, input as never, opts as never);
+    }) as never);
+    const calls = (step: AiStep) => spy.mock.calls.filter((c) => c[0] === step);
+    return { spy, calls };
+  }
+
+  it("первый запрос — только план: сказка «пишется», шаг text ждёт; второй запрос пишет текст по плану", async () => {
+    flags("tales_v2");
+    const id = await family(12, { gender: "f" });
+    await buyTale(id);
+    const { calls } = await planSpy([]);
+    const first = await writeTale(id, { kind: "tale2" });
+    expect(first).toMatchObject({ status: "writing", stage: "text", resume: true, pages: [] });
+    expect(calls("tale_plan")).toHaveLength(1);
+    expect(calls("tale_v2")).toHaveLength(0);
+    // каждый шаг — со своим сроком: модель ≤ 35 с на попытку, функция — 60 с
+    const opts = calls("tale_plan")[0]![2] as { deadline: number; familyId: string };
+    expect(opts.deadline - Date.now()).toBeLessThanOrEqual(50_000);
+    expect(opts.familyId).toBe(id);
+    // статус между шагами не «зависает» и не считается неудачей
+    expect(await getTaleView(id, "tale2")).toMatchObject({ status: "writing", stage: "text", resume: true, error: null });
+    const second = await writeTale(id, { kind: "tale2" });
+    expect(second.status).toBe("ready");
+    expect(second.pages).toHaveLength(TALE2_PAGES);
+    expect(second.stage).toBeUndefined();
+    expect(calls("tale_plan")).toHaveLength(1);
+    expect(calls("tale_v2")).toHaveLength(1);
+    // семье план не показываем; команде — показываем
+    expect(JSON.stringify(second)).not.toContain("obstacles");
+    const [admin] = await adminTalePlans();
+    expect(admin).toMatchObject({ familyId: id, status: "ready", next: null, plan: { passed: true, retried: false, chosen: 1 } });
+    expect(admin!.plan!.plan.obstacles).toHaveLength(3);
+    expect(admin!.plan!.plan.steps).toHaveLength(TALE2_PAGES);
+    expect(admin!.plan!.stories).toHaveLength(12);
+  });
+
+  it("план идёт по этапам жизни → один повтор с замечанием проверки кода → текст по исправленному плану", async () => {
+    flags("tales_v2");
+    const id = await family(12, { gender: "f" });
+    await buyTale(id);
+    const { calls } = await planSpy([await chronological()]);
+    const first = await writeTale(id, { kind: "tale2" });
+    expect(first).toMatchObject({ status: "writing", stage: "plot", resume: true });
+    expect((await adminTalePlans())[0]).toMatchObject({ next: "plan_retry", plan: { passed: false } });
+    const second = await writeTale(id, { kind: "tale2" });
+    expect(second).toMatchObject({ status: "writing", stage: "text", resume: true });
+    const retry = (calls("tale_plan")[1]![1] as { retry?: { plan: string; notes: string[] } }).retry!;
+    expect(retry.notes.join(" ")).toMatch(/идут по порядку жизни/);
+    expect(JSON.parse(retry.plan).steps).toHaveLength(TALE2_PAGES);
+    const third = await writeTale(id, { kind: "tale2" });
+    expect(third.status).toBe("ready");
+    expect(calls("tale_plan")).toHaveLength(2);
+    const [admin] = await adminTalePlans();
+    expect(admin!.plan).toMatchObject({ passed: true, retried: true, chosen: 2 });
+    expect(admin!.plan!.attempts[0]!.violations.map((v) => v.code)).toContain("life_order");
+    expect(admin!.plan!.attempts[1]!.violations).toEqual([]);
+  });
+
+  it("план не прошёл и после повтора → сказка всё равно написана (покупку не блокируем), в /admin — пометка; третьего плана нет", async () => {
+    flags("tales_v2");
+    const id = await family(12, { gender: "m" });
+    await buyTale(id);
+    const bad = await chronological();
+    // второй план хуже первого: ещё и число из жизни — текст пишется по первому (меньше нарушений)
+    const worse = (input: unknown) => {
+      const p = bad(input) as unknown as { goal: string };
+      return { ...p, goal: `${p.goal}, как сорок лет подряд` };
+    };
+    const { calls } = await planSpy([bad, worse]);
+    const view = await writeTaleSteps(id, { kind: "tale2" });
+    expect(view.status).toBe("ready");
+    expect(view.pages).toHaveLength(TALE2_PAGES);
+    expect(calls("tale_plan")).toHaveLength(2);
+    expect(calls("tale_v2")).toHaveLength(1);
+    const [admin] = await adminTalePlans();
+    expect(admin!.plan).toMatchObject({ passed: false, retried: true, chosen: 1 });
+    expect(admin!.plan!.attempts[1]!.violations.map((v) => v.code)).toEqual(expect.arrayContaining(["life_order", "life_number"]));
+  });
+
+  it("в тексте настоящее место → один повтор текста с замечанием проверки кода → семье уходит исправленный текст", async () => {
+    flags("tales_v2");
+    const id = await family(12, { gender: "m" });
+    await buyTale(id);
+    const { ai } = await import("@/lib/ai");
+    const real = ai.run.bind(ai);
+    let texts = 0;
+    const spy = vi.spyOn(ai, "run").mockImplementation((async (step: AiStep, input: unknown, opts: unknown) => {
+      const out = await real(step as never, input as never, opts as never);
+      if (step !== "tale_v2" || texts++ > 0) return out;
+      // первый текст: на второй странице — «русская печь» и срок годами
+      const t = structuredClone(out) as { pages: { text: string }[] };
+      t.pages[1]!.text = "Тёплый дух русской печи грел стаю сорок лет.";
+      return t;
+    }) as never);
+    const calls = (step: AiStep) => spy.mock.calls.filter((c) => c[0] === step);
+    await writeTale(id, { kind: "tale2" }); // план
+    const first = await writeTale(id, { kind: "tale2" }); // текст — с нарушениями
+    expect(first).toMatchObject({ status: "writing", stage: "text", resume: true, pages: [] });
+    expect((await adminTalePlans())[0]).toMatchObject({ next: "text_retry", text: null });
+    const second = await writeTale(id, { kind: "tale2" }); // повтор текста
+    expect(second.status).toBe("ready");
+    expect(calls("tale_v2")).toHaveLength(2);
+    const retry = (calls("tale_v2")[1]![1] as { retry?: { pages: string[]; notes: string[] } }).retry!;
+    expect(retry.pages[1]).toBe("Тёплый дух русской печи грел стаю сорок лет.");
+    expect(retry.notes.join(" ")).toMatch(/стр\. 2: число из жизни «сорок лет».*стр\. 2: настоящее имя, место или народ — «русск»/);
+    expect(second.pages[1]!.text).not.toMatch(/русск|сорок лет/);
+    expect((await adminTalePlans())[0]).toMatchObject({ status: "ready", text: { violations: [], retried: true, first: 2 } });
+  });
+
+  it("шаг уже выполняется — busy; шаг завис (функцию убили) — запускается снова; три зависания — «не получилась»", async () => {
+    flags("tales_v2");
+    const id = await family(12);
+    await buyTale(id);
+    await writeTale(id, { kind: "tale2" });
+    const mem = (globalThis as { __taleMemory?: Map<string, { extra: { status: string; data: { job?: { runningSince: string | null; tries: number } } } }> }).__taleMemory!.get(`${id}:tale2`)!;
+    mem.extra.data.job!.runningSince = new Date().toISOString();
+    await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "busy" });
+    expect(await getTaleView(id, "tale2")).toMatchObject({ status: "writing", resume: false });
+    mem.extra.data.job!.runningSince = new Date(Date.now() - 80_000).toISOString();
+    expect(await getTaleView(id, "tale2")).toMatchObject({ status: "writing", resume: true });
+    mem.extra.data.job!.tries = 3;
+    await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "not_ready" });
+    expect(await getTaleView(id, "tale2")).toMatchObject({ status: "failed", error: expect.stringMatching(/Попробовать ещё раз/) });
+  });
+
+  it("«Написать заново» — заново план и текст мимо кэша; текст не вышел — попытка возвращается, прежняя сказка и её план на месте", async () => {
+    flags("tales_v2");
+    const id = await family(12);
+    await buyTale(id);
+    const firstTale = await writeTaleSteps(id, { kind: "tale2" });
+    const { ai, AiUnavailableError } = await import("@/lib/ai");
+    const real = ai.run.bind(ai);
+    const spy = vi.spyOn(ai, "run").mockImplementation((async (step: AiStep, input: unknown, opts: unknown) => {
+      if (step === "tale_v2") throw new AiUnavailableError("tale_v2", []);
+      return real(step as never, input as never, opts as never);
+    }) as never);
+    const planStep = await writeTale(id, { kind: "tale2", again: true });
+    expect(planStep).toMatchObject({ status: "writing", stage: "text" });
+    expect(planStep.access?.rewritesLeft).toBe(0);
+    expect((spy.mock.calls.find((c) => c[0] === "tale_plan")![2] as { noCache: boolean }).noCache).toBe(true);
+    await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "unavailable" });
+    expect((spy.mock.calls.find((c) => c[0] === "tale_v2")![2] as { noCache: boolean }).noCache).toBe(true);
+    const view = await getTaleView(id, "tale2");
+    expect(view).toMatchObject({ status: "ready", title: firstTale.title });
+    expect(view.access?.rewritesLeft).toBe(1);
+    expect((await adminTalePlans())[0]).toMatchObject({ status: "ready", plan: { passed: true } });
+  });
+
+  it("«История для самых маленьких»: вход и ключ ai_cache шагов tale и illustrate — как в main до #614", async () => {
+    // Снято кодом main до этого PR (a1ecfdf, lib/tale/index.ts) на этой же семье с флагом little_story. Сказка 1.0 —
+    // в тесте «сказка 1.0 без флагов — байт в байт с main» выше (ключи те же, что до #614).
+    const MAIN_LITTLE = {
+      tale: { input: "1ec04c629cc54329f9089b9a1256c0a4fe20539e899fee85e3d5b907544c81dd", key: "b43b7d0d22b1fd837a8fa7687c6b2c8140c155d786509070cd96fd6483e2a80e" },
+      illustrate: { input: "01ff4dae591d3bfe4a97d219e2e9a2dcc43ebf3b343acad3dc66b339bb4bebbc", key: "4d6d344568316e2a7205eeca2c4ff17ceba9fc784d3c4c2c943233a4878a342a" },
+    };
+    flags("little_story");
+    const id = await family(3);
+    await gift(id);
+    const { inputOf } = await spyAi();
+    await writeTale(id, { childName: "Алиса" });
+    await illustratePage(id, 0);
+    for (const step of ["tale", "illustrate"] as const) {
+      const input = inputOf(step)!;
+      expect(sha256(JSON.stringify(input)), `вход ${step}`).toBe(MAIN_LITTLE[step].input);
+      expect(await cacheKey(step, input), `ключ ${step}`).toBe(MAIN_LITTLE[step].key);
+    }
+    expect(promptAddenda("tale", inputOf("tale"))).toEqual(["little"]);
+  });
+
+  it("сказка 1.0 и «История для самых маленьких» шаг tale_plan не зовут; маршрут и промпт плана — свои", async () => {
+    flags("little_story");
+    const id = await family(3);
+    await gift(id);
+    const { spy } = await spyAi();
+    await createTale(id);
+    expect(spy.mock.calls.filter((c) => c[0] === "tale_plan" || c[0] === "tale_v2")).toHaveLength(0);
+    const { DEFAULT_ROUTES } = await import("@/lib/ai/config");
+    expect(DEFAULT_ROUTES.tale_plan.timeout_ms).toBeLessThanOrEqual(35_000);
+    expect(DEFAULT_ROUTES.tale_v2.timeout_ms).toBeLessThanOrEqual(35_000);
+    expect(DEFAULT_ROUTES.tale_plan.providers).toEqual(DEFAULT_ROUTES.tale_v2.providers);
   });
 });

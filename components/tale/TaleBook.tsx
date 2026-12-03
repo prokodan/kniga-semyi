@@ -50,6 +50,8 @@ type Illustrated = { page: number; image: string; fallback: boolean; notice: str
 
 /** Сколько картинок рисуем одновременно: у «Сказки 2.0» их 11 — не шлём художнику все разом */
 const DRAW_PARALLEL = 4;
+/** #614: шагов задания «Сказки 2.0» — три (сюжет, повтор сюжета, текст); с запасом на повтор зависшего шага */
+const TALE2_STEPS_MAX = 6;
 const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동화", kk: "Ертегі" };
 const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것" };
 const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝" };
@@ -67,6 +69,8 @@ export function TaleBook({ token, initial }: Props) {
   const [current, setCurrent] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const requested = useRef<Set<number>>(new Set());
+  /** #614: сколько раз страница сама продолжала задание «Сказки 2.0» (страницу открыли, а шаг ждёт) — не бесконечно */
+  const resumed = useRef(0);
   // #466 (little_story / tales_v2): внуки из древа, финал, язык сказки
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set(initial.base?.grandchildren.filter((g) => !g.checked).map((g) => g.id) ?? []));
   const [finale, setFinale] = useState(initial.base?.finale ?? true);
@@ -157,6 +161,14 @@ export function TaleBook({ token, initial }: Props) {
     return () => clearInterval(id);
   }, [tale.status, busy, token, kind]);
 
+  // #614: страницу открыли, а задание «Сказки 2.0» ждёт следующего шага (закрыли вкладку между шагами) — продолжаем сами
+  useEffect(() => {
+    if (tale.status !== "writing" || !tale.resume || busy || resumed.current >= TALE2_STEPS_MAX) return;
+    resumed.current += 1;
+    void write(false, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- write читает свежие token / kind; запуск — только по смене статуса задания
+  }, [tale.status, tale.resume, busy]);
+
   const working = busy || drawing.size > 0;
   useEffect(() => {
     if (!working) return;
@@ -164,15 +176,24 @@ export function TaleBook({ token, initial }: Props) {
     return () => clearInterval(id);
   }, [working]);
 
-  async function write(again = false) {
+  /**
+   * Написать сказку. #614: «Сказка 2.0» пишется по шагам задания (сюжет → текст), каждый шаг — свой запрос: пока сервер
+   * отвечает «пишется, следующий шаг ждёт» (resume), шлём запрос ещё раз — он сам продолжит с нужного шага.
+   * resume — продолжаем начатое (страницу открыли посреди задания): экран уже «пишется», настройки не шлём.
+   */
+  async function write(again = false, resume = false) {
     setBusy(true);
     setError(null);
     setStartedAt(Date.now());
     requested.current = new Set();
-    setTale((t) => ({ ...t, status: "writing", pages: [], illustrated: 0 }));
+    if (!resume) setTale((t) => ({ ...t, status: "writing", pages: [], illustrated: 0, ...(kind === "tale2" ? { stage: "plot" as const } : {}) }));
     try {
       const extra = base ? { excluded: [...excluded], finale } : {};
-      const view = await call<TaleView>(token, { action: "write", kind, childName, again, ...extra });
+      let view = await call<TaleView>(token, resume ? { action: "write", kind } : { action: "write", kind, childName, again, ...extra });
+      for (let step = 0; step < TALE2_STEPS_MAX && view.status === "writing" && view.resume; step++) {
+        setTale(view);
+        view = await call<TaleView>(token, { action: "write", kind });
+      }
       setTale(view);
       setLang("ru");
       setCurrent(0);
@@ -241,8 +262,11 @@ export function TaleBook({ token, initial }: Props) {
         )}
         {writing ? (
           <div className="flex flex-col gap-2" aria-live="polite">
-            <p className="font-serif text-2xl">Сказка пишется…</p>
-            <p className="text-muted">Это займёт около минуты{elapsed ? ` · ${elapsed} с` : ""}. Потом нарисуем картинки.</p>
+            <p className="font-serif text-2xl">{tale.stage === "plot" ? "Придумываем сюжет…" : "Сказка пишется…"}</p>
+            <p className="text-muted">
+              {tale.stage === "plot" ? "Сначала сюжет, потом текст — около минуты" : "Это займёт около минуты"}
+              {elapsed ? ` · ${elapsed} с` : ""}. Потом нарисуем картинки.
+            </p>
             <div className="h-2 overflow-hidden rounded-button bg-line">
               <div className="h-full w-1/3 animate-pulse rounded-button bg-seal" />
             </div>
