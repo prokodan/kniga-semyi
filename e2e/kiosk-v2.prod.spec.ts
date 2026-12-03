@@ -40,8 +40,8 @@ test.afterAll(async ({ browser }) => {
   await resetSwitch(browser); // переключатель общий — не оставляем его включённым для других прогонов
 });
 
-/** PIN → «+ Новый старейшина» → карточка → /kiosk/session/<id>. */
-async function newElder(page: Page, elder: string) {
+/** PIN → «+ Новый старейшина» → карточка → /kiosk/session/<id>. gender — #728: поле есть только у v2. */
+async function newElder(page: Page, elder: string, gender?: "Женщина" | "Мужчина") {
   await page.goto("/kiosk");
   const pin = page.getByLabel("PIN волонтёра");
   if (await pin.isVisible().catch(() => false)) {
@@ -53,6 +53,13 @@ async function newElder(page: Page, elder: string) {
   await page.getByLabel("Как зовут старейшину").fill(elder);
   await page.getByLabel("Год рождения").fill("1939");
   await page.getByLabel("Где родились").fill("Уштобе");
+  const genderField = page.getByRole("group", { name: "Пол рассказчика" });
+  if (gender) {
+    await genderField.getByText(gender, { exact: true }).click();
+    await expect(genderField.getByRole("radio", { name: new RegExp(gender) })).toBeChecked();
+  } else {
+    await expect(genderField).toHaveCount(0);
+  }
   const newVolunteer = page.getByRole("button", { name: "+ Я новый волонтёр" });
   if (await newVolunteer.isVisible()) await newVolunteer.click();
   await page.getByPlaceholder("Ваше имя").fill("Волонтёр prod");
@@ -88,7 +95,7 @@ test("без «Киоск на v2»: семья киоска без labs, гол
     await expect(page.locator("[data-kiosk-v2]")).toHaveAttribute("data-kiosk-v2", "off");
   });
 
-  await test.step("голосовое согласие, галочки согласия нет", async () => {
+  await test.step("карточка без поля пола, голосовое согласие, галочки согласия нет", async () => {
     await newElder(page, elder);
     await expect(page.getByRole("checkbox", { name: /Рассказчик знает/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Дальше — к вопросам" })).toHaveCount(0);
@@ -140,8 +147,8 @@ test("«Киоск на v2» включён: labs новой семье, сог�
     await expect(page.locator("[data-kiosk-labs]")).toHaveText(kioskLabs(true).join(", "));
   });
 
-  await test.step("согласие галочкой (consent_v2 из labs) + архив", async () => {
-    await newElder(page, elder);
+  await test.step("карточка с полом рассказчика (#728), согласие галочкой (consent_v2 из labs) + архив", async () => {
+    await newElder(page, elder, "Мужчина");
     await expect(page.getByRole("button", { name: "Записать согласие" })).toHaveCount(0);
     await page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ }).check();
     const next = page.getByRole("button", { name: "Дальше — к вопросам" });

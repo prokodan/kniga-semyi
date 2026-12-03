@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { kioskLabs } from "@/lib/flags/kiosk";
-import { kioskV2State } from "@/lib/flags/kiosk-switch";
+import { kioskNewFamilyFlag, kioskV2State } from "@/lib/flags/kiosk-switch";
 import { setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
 import { kioskError, ok, requireKioskApi } from "../_lib/http";
@@ -30,10 +30,13 @@ const Fields = z.object({
   birthPlace: optionalText(160),
   volunteerId: optionalText(80),
   volunteerName: optionalText(80),
+  /** #728 (флаг storyteller_gender у новой семьи): «Пол рассказчика» — f | m, необязательно */
+  storytellerGender: z.enum(["f", "m"]).optional(),
 });
 
 // POST /api/kiosk/families — карточка старейшины (multipart/form-data):
-// name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр).
+// name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр),
+// storytellerGender? (f | m — #728, пишется, только если у новой семьи будет флаг storyteller_gender).
 // Создаёт families (source = 'kiosk') + storytellers. Ответ 201: { familyId, storytellerId, volunteerId, url }.
 // #587: «Киоск на v2» включён (флаг kiosk_v2 / переключатель в /admin/families) — семье сразу labs = KIOSK_LABS.
 export async function POST(req: Request) {
@@ -51,6 +54,7 @@ export async function POST(req: Request) {
       birthPlace: get("birthPlace"),
       volunteerId: get("volunteerId"),
       volunteerName: get("volunteerName"),
+      storytellerGender: get("storytellerGender") || undefined,
     });
 
     const store = getKioskStore();
@@ -69,9 +73,12 @@ export async function POST(req: Request) {
       photo = { bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type };
     }
 
-    const labs = kioskLabs((await kioskV2State()).on);
+    const v2 = await kioskV2State();
+    const labs = kioskLabs(v2.on);
+    const gender = kioskNewFamilyFlag("storyteller_gender", v2) ? (f.storytellerGender ?? null) : null;
     const { family, storyteller } = await store.createElder({
       labs,
+      ...(gender ? { gender } : {}),
       name: f.name,
       name_ko: f.nameKo,
       birth_year: f.birthYear,

@@ -4,12 +4,17 @@ import "server-only";
 // имя рассказчика, годы, место, главы RU / KR. Никаких access_token, ссылок /f/, /book/, /chapter/?token, /draft
 // и голоса: согласие на запись говорит «записи и книгу видит только наша семья» (consent/[token]/text.ts).
 // Свой загрузчик, а не app/api/center/_lib/archive.ts: там ссылки с токеном для кабинета центра.
+// #729 (эпик #587): семья со сборщиком книги (флаг book_assembler) — раздел с готовой связной главой (readyChapters, та же
+// глава, что на странице семьи и в книге) показывается одной главой вместо рассказов раздела; разделы без готовой
+// главы — рассказами, как раньше. Без флага — витрина прежняя.
 import { BLOCKS } from "@/content/questions/blocks";
+import { readyChapters, type ChapterPiece, type ChapterText } from "@/lib/book/chapters";
 import { orderByLife } from "@/lib/book/order";
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
-import type { Family, Story, Storyteller } from "@/lib/types";
+import { flag } from "@/lib/flags";
+import type { BookChapter, Family, Story, Storyteller } from "@/lib/types";
 
 export interface ShowChapter {
   id: string;
@@ -21,6 +26,8 @@ export interface ShowChapter {
   quoteKo: string | null;
   textRu: string;
   textKo: string | null;
+  /** #729: связная глава раздела (книга 2.0), а не отдельный рассказ; у v1 поля нет */
+  linked?: true;
 }
 
 export interface ShowFamily {
@@ -34,17 +41,19 @@ export interface ShowFamily {
 }
 
 type FamilyPick = Pick<Family, "id" | "name" | "is_demo" | "created_at">;
-type StPick = Pick<Storyteller, "family_id" | "name" | "name_ko" | "birth_year" | "birth_place" | "created_at">;
+type StPick = Pick<Storyteller, "family_id" | "name" | "name_ko" | "birth_year" | "birth_place" | "created_at"> & { id?: string };
 type StoryPick = Pick<Story, "id" | "family_id" | "storyteller_id" | "block" | "title" | "title_ko" | "quote" | "quote_ko" | "text_ru" | "text_ko" | "created_at">;
 
 export interface ShowRows {
   families: FamilyPick[];
   storytellers: StPick[];
   stories: StoryPick[];
+  /** #729: семьи со сборщиком книги (флаг решён на сервере) и их главы book_chapters; нет — витрина v1 */
+  assembled?: { familyIds: string[]; chapters: BookChapter[] };
 }
 
 const FAMILY_COLS = "id, name, is_demo, created_at";
-const ST_COLS = "family_id, name, name_ko, birth_year, birth_place, created_at";
+const ST_COLS = "id, family_id, name, name_ko, birth_year, birth_place, created_at";
 const STORY_COLS = "id, family_id, storyteller_id, block, title, title_ko, quote, quote_ko, text_ru, text_ko, created_at";
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.map((k) => [k, o[k]])) as Pick<T, K>;
@@ -57,7 +66,7 @@ export function pickShowRows(all: { families: Family[]; storytellers: Storytelle
     families: families.map((f) => pick(f, ["id", "name", "is_demo", "created_at"])),
     storytellers: all.storytellers
       .filter((s) => ids.has(s.family_id))
-      .map((s) => pick(s, ["family_id", "name", "name_ko", "birth_year", "birth_place", "created_at"])),
+      .map((s) => pick(s, ["id", "family_id", "name", "name_ko", "birth_year", "birth_place", "created_at"])),
     stories: all.stories
       .filter((s) => ids.has(s.family_id) && s.status === "ready" && !s.parent_story_id)
       .map((s) => pick(s, ["id", "family_id", "storyteller_id", "block", "title", "title_ko", "quote", "quote_ko", "text_ru", "text_ko", "created_at"])),
@@ -74,9 +83,12 @@ async function rows(): Promise<ShowRows> {
       stories: [...(store.stories?.values() ?? [])],
     });
   }
-  const fam = await db.from("families").select(FAMILY_COLS).eq("source", "kiosk").eq("archive_consent", true).limit(500);
+  // labs — только чтобы решить флаг сборщика здесь, на сервере; в витрину не попадают
+  const fam = await db.from("families").select(`${FAMILY_COLS}, labs`).eq("source", "kiosk").eq("archive_consent", true).limit(500);
   if (fam.error) throw new Error(`архив киоска: ${fam.error.message}`);
-  const families = (fam.data ?? []) as FamilyPick[];
+  const withLabs = (fam.data ?? []) as (FamilyPick & { labs?: string[] | null })[];
+  const families = withLabs.map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
+  const assembledIds = withLabs.filter((f) => flag("book_assembler", { familyId: f.id, labs: f.labs ?? null })).map((f) => f.id);
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [] };
   const [st, stories] = await Promise.all([
@@ -88,7 +100,35 @@ async function rows(): Promise<ShowRows> {
   // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
   const list = (stories.data ?? []) as StoryPick[];
   const texts = await loadStoryTexts(db, list.map((s) => s.id));
-  return { families, storytellers: (st.data ?? []) as StPick[], stories: list.map((s) => withStoryTexts(s, texts)) };
+  const out: ShowRows = { families, storytellers: (st.data ?? []) as StPick[], stories: list.map((s) => withStoryTexts(s, texts)) };
+  if (assembledIds.length === 0) return out;
+  // #729: главы сборщика; не прочитались — эти семьи показываются рассказами, как раньше
+  const ch = await db.from("book_chapters").select("*").in("family_id", assembledIds).limit(5000);
+  if (ch.error) console.warn("[kiosk] архив, главы сборщика не прочитаны —", ch.error.message);
+  return { ...out, assembled: { familyIds: assembledIds, chapters: ch.error ? [] : ((ch.data ?? []) as BookChapter[]) } };
+}
+
+/** Текст главы для витрины: абзацы и подзаголовки через пустую строку, «лесенка» — строками. */
+function piecesText(pieces: readonly ChapterPiece[]): string {
+  return pieces
+    .map((p) => (p.kind === "ladder" ? p.lines.join("\n") : p.text).trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function chapterSlide(t: { ru: ChapterText; ko?: ChapterText }, id: string, section: { ru: string; ko: string }): ShowChapter {
+  return {
+    id,
+    section: section.ru,
+    sectionKo: section.ko,
+    title: t.ru.title?.trim() || section.ru,
+    titleKo: t.ko?.title?.trim() || null,
+    quote: t.ru.epigraph?.trim() || null,
+    quoteKo: t.ko?.epigraph?.trim() || null,
+    textRu: piecesText(t.ru.pieces),
+    textKo: t.ko ? piecesText(t.ko.pieces) || null : null,
+    linked: true,
+  };
 }
 
 const byCreated = <T extends { created_at: string }>(xs: T[]) => [...xs].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -98,7 +138,14 @@ export function buildShow(r: ShowRows): ShowFamily[] {
   return byCreated(r.families)
     .map((f): ShowFamily => {
       const st = byCreated(r.storytellers.filter((s) => s.family_id === f.id))[0] ?? null;
-      const chapters = orderByLife(r.stories.filter((s) => s.family_id === f.id && (s.text_ru ?? "").trim())).map((s, i): ShowChapter => {
+      const ready = r.assembled?.familyIds.includes(f.id)
+        ? readyChapters(
+            r.assembled.chapters.filter((c) => c.family_id === f.id),
+            st?.id,
+          )
+        : null;
+      const stories = orderByLife(r.stories.filter((s) => s.family_id === f.id && (s.text_ru ?? "").trim()));
+      const chapters = stories.map((s, i): ShowChapter => {
         const b = BLOCKS.find((x) => x.id === s.block);
         return {
           id: s.id,
@@ -112,6 +159,14 @@ export function buildShow(r: ShowRows): ShowFamily[] {
           textKo: s.text_ko?.trim() || null,
         };
       });
+      // #729: книга 2.0 — раздел с готовой связной главой одной главой (на месте своего раздела), остальное — рассказами
+      const shown = ready?.size
+        ? BLOCKS.flatMap((b) => {
+            const ch = ready.get(b.id);
+            if (ch) return [chapterSlide(ch.texts, `chapter-${ch.storytellerId}-${b.id}`, b)];
+            return chapters.filter((_, i) => stories[i]!.block === b.id);
+          }).concat(chapters.filter((_, i) => !BLOCKS.some((b) => b.id === stories[i]!.block)))
+        : chapters;
       return {
         id: f.id,
         isDemo: f.is_demo,
@@ -119,7 +174,7 @@ export function buildShow(r: ShowRows): ShowFamily[] {
         nameKo: st?.name_ko ?? null,
         birthYear: st?.birth_year ?? null,
         birthPlace: st?.birth_place ?? null,
-        chapters,
+        chapters: shown,
       };
     })
     .filter((f) => f.chapters.length > 0);

@@ -9,7 +9,8 @@ import "server-only";
 // Таблицы ещё нет (выкладка раньше миграции) или база не ответила — «не задан», решает окружение.
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "./index";
-import { parseKioskSetting, resolveKioskV2, type KioskSwitchSetting, type KioskV2State } from "./kiosk";
+import { kioskLabs, parseKioskSetting, resolveKioskV2, type KioskSwitchSetting, type KioskV2State } from "./kiosk";
+import type { FlagName } from "./registry";
 
 export const KIOSK_SETTING_KEY = "kiosk_v2";
 
@@ -31,6 +32,14 @@ async function readSetting(): Promise<KioskSwitchSetting> {
 /** Действует ли сейчас «Киоск на v2» и откуда это решение. */
 export async function kioskV2State(): Promise<KioskV2State> {
   return resolveKioskV2(await readSetting(), flag("kiosk_v2"));
+}
+
+/**
+ * #728: новая семья киоска будет с флагом? — решаем по тем labs, которые она получит (KIOSK_LABS при «Киоск на v2»)
+ * или по окружению. Карточка старейшины показывает поле, ручка пишет — по одному правилу.
+ */
+export function kioskNewFamilyFlag(name: FlagName, state: KioskV2State): boolean {
+  return flag(name, { labs: kioskLabs(state.on) });
 }
 
 /** Переключатель из админки: true / false — вручную, null — «как в окружении» (строку удаляем). */

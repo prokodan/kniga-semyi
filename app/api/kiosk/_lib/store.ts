@@ -19,6 +19,8 @@ export interface NewElder {
   photo: NewFamily["photo"];
   /** #587 «Киоск на v2»: флаги v2 новой семье (KIOSK_LABS); пусто — семья без labs, как раньше (v1) */
   labs?: string[];
+  /** #728 (флаг storyteller_gender): пол рассказчика с карточки; нет — колонку не пишем, как раньше */
+  gender?: "f" | "m";
 }
 
 export interface QueueItem {
@@ -202,7 +204,13 @@ function toNewFamily(input: NewElder): NewFamily {
     name: familyNameFor(input.name),
     gift_date: null,
     contact: null,
-    storyteller: { name: input.name, name_ko: input.name_ko, birth_year: input.birth_year, birth_place: input.birth_place },
+    storyteller: {
+      name: input.name,
+      name_ko: input.name_ko,
+      birth_year: input.birth_year,
+      birth_place: input.birth_place,
+      ...(input.gender ? { gender: input.gender } : {}),
+    },
     photo: input.photo,
     // #587: «Киоск на v2» — labs пишутся при создании семьи (как приглашение команды); пусто — колонку не трогаем
     ...(input.labs?.length ? { labs: input.labs } : {}),
