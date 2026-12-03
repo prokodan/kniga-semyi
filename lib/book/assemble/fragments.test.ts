@@ -360,6 +360,40 @@ describe("#745: кусок держится на оставленной фраз
   });
 });
 
+// #735 п. 2 (решение Данила 03.12): раздел без своих рассказов принимает куски — глава из одних кусков.
+describe("#735: раздел без своих рассказов принимает куски", () => {
+  // Ким без рассказов «Работы» и «Любви»: интервью эти разделы пропустило, а о работе и о Гале сказано в «Юности»
+  const some = teller(KIM_TALKER.filter((s) => s.block !== "work" && s.block !== "love"));
+
+  it("кусок «Юности» о работе уходит в «Работу», хотя своих рассказов там нет; глава — из одного куска", () => {
+    const cut = tellerCuts(some).get(KIM_YOUTH.id)!;
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block])).toEqual([["W1", "work"], ["W3", "work"], ["L1", "love"]]);
+    const work = chapterPieces("work", some, opts);
+    expect(work.stories).toHaveLength(1);
+    expect(work.stories[0]).toMatchObject({ id: KIM_YOUTH.id, questionId: "work-01", from: { block: "youth" } });
+    expect(work.stories[0]!.text).toMatch(/агрономом в совхоз/);
+    expect(work.in.map((p) => [p.storyId, p.block])).toEqual([[KIM_YOUTH.id, "youth"]]);
+    // в «Юности» куска нет — рассказанное не лежит в двух главах и не пропало
+    expect(chapterPieces("youth", some, opts).stories.find((s) => s.id === KIM_YOUTH.id)!.text).not.toMatch(/агрономом|Галю/);
+    expect(sentenceLedger(some, opts)).toEqual({ lost: [], dup: [] });
+  });
+
+  it("инвариант считает и разделы без своих рассказов: предложение в главе из одних кусков — не потеря", () => {
+    // сверка независимым полным обходом карты жизни
+    const blocks: LifeBlock[] = ["roots", "childhood", "youth", "work", "love", "hardship", "traditions", "legacy"];
+    const got = blocks.flatMap((b) => chapterPieces(b, some, opts).stories.flatMap((s) => sentencesOf(s.text).map((x) => `${s.id}|${x}`)));
+    const all = some.flatMap((s) => sentencesOf(s.text).map((x) => `${s.id}|${x}`));
+    expect([...got].sort()).toEqual([...all].sort());
+  });
+
+  it("между главами с разным языком оригинала кусок не переносится — причина записана", () => {
+    const cut = tellerCuts(some, { originOf: (b) => (b === "work" ? "kk" : "ru") }).get(KIM_YOUTH.id)!;
+    expect(cut.fragments.map((f) => f.block)).toEqual(["love"]);
+    expect(cut.kept.map((k) => k.reason)).toEqual([expect.stringMatching(/на другом языке/), expect.stringMatching(/на другом языке/)]);
+  });
+});
+
 // #713: ответ на уточнение-экскурсию уходит в главу своего пункта вместе с куском, из-за которого её задали; кусок,
 // который редактор переписал, ищется по словам ответа, а не только по месту quote.
 describe("#713: ответ на экскурсию и кусок, переписанный редактором", () => {

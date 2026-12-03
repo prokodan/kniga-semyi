@@ -883,9 +883,19 @@ async function addFragmentNeighbours(db: SupabaseClient, newest: Map<string, { k
     if (error) return;
     const rows = (data ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock | null; updated_at: string; touched?: unknown }[];
     const keyOf = (k: ChapterKey) => `${k.familyId}|${k.storytellerId}|${k.block}`;
-    // раздел без своей главы (и без свежих рассказов) не будим: в нём ещё нет своих рассказов — куску некуда уйти
-    const { data: built } = await db.from("book_chapters").select("family_id, storyteller_id, block").in("storyteller_id", tellers);
-    const hasChapter = new Set(((built ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock }[]).map((c) => keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block })));
+    // Раздел будим, если у него есть глава или свежие рассказы — либо (#735) раскладка уже унесла в него кусок: у
+    // главы-источника он записан в scores.fragments.out. Раздел без своих рассказов кусок принимает (глава из одних
+    // кусков), но будить его по одной разметке нельзя: кусок мог остаться на месте, и раздел занимал бы место в заходе
+    // таймера впустую (их всего ASSEMBLE_MAX_PER_RUN).
+    const { data: built } = await db.from("book_chapters").select("family_id, storyteller_id, block, scores").in("storyteller_id", tellers);
+    const chapters = (built ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock; scores?: unknown }[];
+    const hasChapter = new Set(chapters.map((c) => keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block })));
+    const expects = new Set(
+      chapters.flatMap((c) => {
+        const out = (c.scores as { fragments?: { out?: unknown } } | null)?.fragments?.out;
+        return Array.isArray(out) ? out.map((p) => keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: (p as { block: LifeBlock }).block })) : [];
+      }),
+    );
     const since = new Date(now - ASSEMBLE_WINDOW_MS).toISOString();
     const bump = (k: ChapterKey, at: string) => {
       const was = newest.get(keyOf(k));
@@ -898,7 +908,7 @@ async function addFragmentNeighbours(db: SupabaseClient, newest: Map<string, { k
       const targets = [...new Set(readTouched(r.touched).map((t) => SPINE.find((i) => i.id === t.item)?.block).filter((b): b is LifeBlock => Boolean(b) && b !== r.block))];
       for (const block of targets) {
         const target = { ...home, block };
-        if (r.updated_at > since && (hasChapter.has(keyOf(target)) || snapshot.has(keyOf(target)))) bump(target, r.updated_at);
+        if (r.updated_at > since && (hasChapter.has(keyOf(target)) || snapshot.has(keyOf(target)) || expects.has(keyOf(target)))) bump(target, r.updated_at);
         const changed = snapshot.get(keyOf(target));
         if (changed) bump(home, changed);
       }

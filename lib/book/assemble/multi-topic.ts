@@ -49,13 +49,16 @@ export interface TellerOptions {
 
 /** Куски всех рассказов рассказчика — один раз на раскладку. */
 export function tellerCuts(all: readonly TellerStory[], o: Pick<TellerOptions, "originOf"> = {}): Map<string, StoryCut> {
-  const blocks = new Set(all.map((s) => s.block));
   const origin = o.originOf ?? (() => "ru");
+  // #735 (решение Данила 03.12): раздел без своих рассказов кусок принимает — глава из одних кусков: рассказанное о
+  // разделе не теряется, даже если интервью его пропустило (пункты закрыты разметкой). Не переносим только между
+  // главами с разным языком оригинала (#495).
+  const canMove = (from: LifeBlock) => (to: LifeBlock) => origin(to) === origin(from) || `глава раздела «${to}» собирается из оригинала на другом языке — кусок остаётся`;
   const out = new Map<string, StoryCut>();
   const cues = all.flatMap((s) => s.touched.filter((t) => t.cue.trim()).map(({ item, cue }) => ({ item, cue })));
   for (const s of all) {
     if (!s.touched.length && !s.followups.some((f) => f.excursion_item)) continue;
-    out.set(s.id, cutStory({ block: s.block, text: s.text, answers: s.answers, touched: s.touched, followups: s.followups, cues }, (b) => blocks.has(b) && origin(b) === origin(s.block)));
+    out.set(s.id, cutStory({ block: s.block, text: s.text, answers: s.answers, touched: s.touched, followups: s.followups, cues }, canMove(s.block)));
   }
   return out;
 }
@@ -140,7 +143,8 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
  */
 export function sentenceLedger(all: readonly TellerStory[], o: TellerOptions): { lost: string[]; dup: string[] } {
   const cuts = tellerCuts(all, o);
-  const blocks = [...new Set(all.map((s) => s.block))];
+  // #735: считаем и разделы без своих рассказов — кусок, ушедший в главу из одних кусков, не потеря
+  const blocks = [...new Set([...all.map((s) => s.block), ...[...cuts.values()].flatMap((c) => c.fragments.map((f) => f.block))])];
   const count = new Map<string, number>();
   for (const b of blocks) {
     for (const s of chapterPieces(b, all, o, cuts).stories) for (const x of sentencesOf(s.text)) count.set(`${s.id}\u0000${x}`, (count.get(`${s.id}\u0000${x}`) ?? 0) + 1);

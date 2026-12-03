@@ -119,12 +119,15 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
     .order("created_at", { ascending: true });
   if (error) return null;
   const raw = (data ?? []) as Story[];
-  if (!raw.length) return null;
+  // #735 (флаг multi_topic): у раздела нет своих рассказов, но есть показанная глава из одних кусков — её голоса: куски
+  const piecesOnly = !raw.length && flag("multi_topic", { familyId: f.id, labs: f.labs ?? [] });
+  if (!raw.length && !piecesOnly) return null;
+  const rows = await loadChapterRows(f.id);
+  const chapter = readyChapters(rows, storytellerId).get(block) ?? null;
+  if (!raw.length && !chapter) return null;
   const texts = await loadStoryTexts(db, raw.map((s) => s.id));
   const stories = raw.map((s) => withStoryTexts(s, texts));
 
-  const rows = await loadChapterRows(f.id);
-  const chapter = readyChapters(rows, storytellerId).get(block) ?? null;
   // #677 C.5 (флаг multi_topic): куски чужих рассказов, перенесённые в эту главу, — их голос: кусок исходной записи
   // по секундам (scores.fragments.in[].seconds, шаг align), секунд нет — рассказ целиком
   const multi = Boolean(chapter) && flag("multi_topic", { familyId: f.id, labs: f.labs ?? [] });

@@ -27,7 +27,7 @@ import { loadChapterRows } from "@/lib/book/chapters-db";
 import { narratorGender } from "@/lib/book/narrator";
 import { chapterListenPath } from "@/lib/book/qr";
 import { ChapterSection } from "./ChapterSection";
-import { chapterForeign, orphanPieces } from "@/lib/book/pieces";
+import { chapterForeign, orphanPieces, withPieceSections } from "@/lib/book/pieces";
 import { OrphanPieces } from "@/components/chapter/ForeignPieces";
 import { after } from "next/server";
 import { getBookLevel } from "@/lib/book/build";
@@ -98,11 +98,13 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const assembling = new Set(
     chapterRows.filter((r) => r.lang === "ru" && r.storyteller_id === storyteller?.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block),
   );
-  const sections = groupBySection(chapters);
   // #684, #685 (флаг multi_topic): куски, перенесённые между главами, — ссылка на исходный рассказ у главы и сам кусок
   // у раздела, показанного рассказами, пока его глава не показана главой (lib/book/pieces.ts). Без флага — не считаем.
   const pieces = assembler && storyteller && chapterRows.length > 0 && flag("multi_topic", { familyId: family.id, labs: family.labs }) ? storyteller.id : null;
   const orphans = pieces ? orphanPieces(chapterRows, pieces, chapters) : null;
+  // #735: раздел без своих рассказов, у которого есть глава из одних кусков или куски, — тоже раздел страницы
+  const byStories = groupBySection(chapters);
+  const sections = pieces ? withPieceSections(byStories, [...assembled.keys(), ...(orphans?.keys() ?? [])]) : byStories;
   // #452 (волна 5, чат E; флаг book_assembler): блок «Решения» — вопросы уровня книги (противоречия между главами, сверка
   // с анкетой, неразборчивые места), «Рецепт семьи» и «главой / рассказами». Только здесь, в PDF не идёт.
   const level = assembler && storyteller && chapters.length > 0 ? await getBookLevel(family.id) : null;

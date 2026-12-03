@@ -121,6 +121,37 @@ export function orphanPieces(rows: readonly Row[], storytellerId: string | null 
   return out;
 }
 
+// ---------------- #735: раздел без своих рассказов ----------------
+
+/** Раздел страницы семьи (lib/book/order.ts → Section). */
+interface PageSection<T> {
+  block: LifeBlock | null;
+  ru: string;
+  ko: string;
+  items: T[];
+}
+
+/**
+ * #735 (решение Данила 03.12): раздел без своих рассказов принимает куски — у него может быть глава из одних кусков
+ * (или куски, которые ждут главу). Страница семьи строит разделы по рассказам, поэтому такой раздел добавляем сами:
+ * blocks — разделы с показанной главой и разделы с кусками-сиротами. Порядок — карты жизни; раздел «без раздела» — в конце.
+ */
+export function withPieceSections<T>(sections: readonly PageSection<T>[], blocks: Iterable<LifeBlock>): PageSection<T>[] {
+  const have = new Set(sections.map((s) => s.block));
+  const extra = [...new Set(blocks)].filter((b) => !have.has(b));
+  if (!extra.length) return [...sections];
+  const index = (b: LifeBlock | null) => {
+    const i = BLOCKS.findIndex((x) => x.id === b);
+    return i < 0 ? BLOCKS.length : i;
+  };
+  const added = extra.map((b): PageSection<T> => {
+    const meta = BLOCKS.find((x) => x.id === b);
+    return { block: b, ru: meta?.ru ?? "Рассказы", ko: meta?.ko ?? "", items: [] };
+  });
+  // устойчиво: свои разделы остаются в прежнем порядке, новые встают на место по карте жизни
+  return [...sections, ...added].map((s, i) => ({ s, i })).sort((x, y) => index(x.s.block) - index(y.s.block) || x.i - y.i).map((x) => x.s);
+}
+
 // ---------------- #685: кусок в PDF ----------------
 
 /** id записи книги для куска: не совпадает ни с одним stories.id (у исходного рассказа — свой, он уже в своей главе). */

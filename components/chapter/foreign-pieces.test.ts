@@ -21,6 +21,13 @@ describe("блоки кусков на странице семьи", () => {
     expect(html).toContain("min-h-12"); // ссылка не ниже 48 px
   });
 
+  it("#735: глава из одних кусков — подпись говорит, что глава собрана из других рассказов", () => {
+    const html = renderToStaticMarkup(createElement(ForeignLinks, { token: "tok", pieces: [piece()], alone: true }));
+    expect(html).toContain("Глава собрана из того, что прозвучало в других рассказах");
+    expect(html).not.toContain("В главу вошли и слова из других рассказов");
+    expect(html).toContain('href="/chapter/s-1?token=tok"');
+  });
+
   it("#685: у раздела рассказами — текст куска по абзацам и ссылка «весь рассказ»; без текста — только ссылка", () => {
     const html = renderToStaticMarkup(createElement(OrphanPieces, { token: "tok", pieces: [piece({ text: "Первый абзац куска.\n\nВторой абзац." })] }));
     expect(html.match(/<p /g)).toHaveLength(2);
