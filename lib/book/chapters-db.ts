@@ -10,6 +10,8 @@ import { LIFE_BLOCKS, type BookChapter as ChapterRow, type LifeBlock, type Story
 import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
 import { readyChapters, storiesInChapterOrder, type ReadyChapter } from "./chapters";
 import { itemCaptionIn, narratorGender } from "./narrator";
+import { foreignCaption } from "./pieces";
+import { BLOCKS } from "@/content/questions/blocks";
 import { bookLangs, loadStoryTexts, withStoryTexts } from "./texts";
 import { secondLang, uiLangs } from "@/lib/pipeline/langs";
 
@@ -76,6 +78,8 @@ export interface ChapterVoice {
   parts: AudioPart[];
   /** Длительность всех частей, если известна */
   seconds: number | null;
+  /** #684 (флаг multi_topic): чужой кусок — «Из рассказа «…» (глава «…»)»; у своих рассказов главы поля нет */
+  source?: string;
 }
 
 export interface ChapterVoices {
@@ -196,5 +200,6 @@ async function pieceVoice(s: Story, piece: IncomingPiece, block: LifeBlock, gend
     captionSecond: itemCaptionSecond(question, block, gender, langs),
     parts,
     seconds: parts.length && known ? parts.reduce((n, p) => n + (p.durationSec ?? 0), 0) : null,
+    ...(s.block ? { source: foreignCaption({ title: s.title?.trim() || null, fromRu: BLOCKS.find((b) => b.id === s.block)?.ru ?? "Рассказы" }) } : {}),
   };
 }
