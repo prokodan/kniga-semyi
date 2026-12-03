@@ -65,7 +65,8 @@ export function translateInput<T extends Omit<AiInput<"translate">, "from" | "to
   return { ...input, from, to };
 }
 
-export const AI_PROVIDERS = ["mock", "gemini", "openai"] as const;
+// vertex (#632) — Google Vertex AI по сервисному аккаунту; умеет только tts
+export const AI_PROVIDERS = ["mock", "gemini", "openai", "vertex"] as const;
 export type AiProviderName = (typeof AI_PROVIDERS)[number];
 
 const lifeBlock = z.enum(LIFE_BLOCKS);

@@ -93,9 +93,13 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // закрывает их 06.01.2027, замены для /v1/audio/speech нет. Голос другого провайдера посреди интервью — хуже, чем голос
   // браузера: его и играет клиент, если синтез не успел (1,5 с). 25 с — библиотека и живой синтез идут в фоне.
   // #593: в маршруте — все модели кандидатов голоса; lib/voice зовёт только выбранную (avoidModels), без смешивания голосов
+  // #632: первой — та же gemini-3.8-flash-tts через Vertex AI (провайдер vertex): у ключа AI Studio (Tier 1) суточный лимит
+  // 100 запросов к модели TTS, у проекта Vertex его нет (проба 03.12: 130 из 130). Модель и голос те же → хэши клипов
+  // библиотеки не меняются; Vertex не настроен / упал / остывает — следующая запись, тот же голос через ключ Gemini API.
   tts: route(
     "tts",
     [
+      { provider: "vertex", model: "gemini-3.8-flash-tts" },
       { provider: "gemini", model: "gemini-3.8-flash-tts" },
       { provider: "gemini", model: "gemini-3.8-flash-lite-tts" },
       { provider: "openai", model: "gpt-4o-mini-tts" },
@@ -115,6 +119,9 @@ export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {
   mock: { provider: "mock", enabled: true, paid: false, daily_budget_usd: null, monthly_budget_usd: null, cooldown_minutes: 0 },
   gemini: { provider: "gemini", enabled: true, paid: false, daily_budget_usd: null, monthly_budget_usd: null, cooldown_minutes: 10 },
   openai: { provider: "openai", enabled: true, paid: true, daily_budget_usd: 2, monthly_budget_usd: 10, cooldown_minutes: 10 },
+  // #632: Vertex всегда платный (квоты проекта Google Cloud). Вся библиотека (≈ 320 дублей) ≈ $0,4; бюджет исчерпан —
+  // роутер идёт к следующей записи маршрута (gemini, тот же голос).
+  vertex: { provider: "vertex", enabled: true, paid: true, daily_budget_usd: 2, monthly_budget_usd: 10, cooldown_minutes: 10 },
 };
 
 export interface Price {
@@ -184,4 +191,5 @@ export const QUOTA_TIMEZONE: Record<AiProviderName, string> = {
   mock: "UTC",
   gemini: "America/Los_Angeles",
   openai: "UTC",
+  vertex: "America/Los_Angeles",
 };

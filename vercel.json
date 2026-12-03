@@ -1,8 +1,21 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["fra1"],
+  "regions": [
+    "fra1"
+  ],
   "ignoreCommand": "node scripts/vercel-ignore.mjs",
+  "git": {
+    "deploymentEnabled": {
+      "*": false,
+      "**": false,
+      "main": true,
+      "staging": true,
+      "preview/**": true
+    }
+  },
   "functions": {
-    "app/api/**/*": { "maxDuration": 60 }
+    "app/api/**/*": {
+      "maxDuration": 60
+    }
   }
 }

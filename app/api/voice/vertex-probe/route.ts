@@ -3,7 +3,7 @@ import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { env, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { currentSpec } from "@/lib/voice/synth";
-import { VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/voice/vertex";
+import { VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,7 +21,7 @@ function json(data: unknown, status = 200) {
 const pct = (v: number[], p: number) => (v.length ? [...v].sort((a, b) => a - b)[Math.max(0, Math.ceil(p * v.length) - 1)]! : null);
 
 // #632: проба Vertex AI для озвучки (внутренний инструмент, секрет таймеров CRON_SECRET; workflow voice-vertex-probe).
-// В продукт ничего не включает и настроек не меняет. Ключ сервисного аккаунта — из GOOGLE_VERTEX_CREDENTIALS, проект — из
+// Настроек не меняет и клипов библиотеки не пишет; рабочая озвучка — провайдер vertex роутера ИИ (lib/ai/providers/vertex.ts). Ключ сервисного аккаунта — из GOOGLE_VERTEX_CREDENTIALS, проект — из
 // GOOGLE_VERTEX_PROJECT (Vercel). В ответе — только замеры и тексты ошибок Google, без ключей.
 //   POST ?mode=matrix (по умолчанию) — для каждой модели найти работающее сочетание «регион × вид запроса»;
 //        &save=1 — положить образец в voice-public/probe/ и вернуть ссылку (послушать, тот ли голос);
