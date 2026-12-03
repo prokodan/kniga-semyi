@@ -35,6 +35,8 @@ export interface Turn {
   questionId?: string;
   /** #677: ответ — сценарный монолог профиля multi-topic (дословно из персонажа, без ИИ) */
   scripted?: true;
+  /** #677: чей это монолог — id вопроса-триггера (совпадает с questionId, кроме запасного пути: триггер закрыт без вопроса) */
+  monologue?: string;
 }
 
 /** #677: один ход интервью глазами наблюдателя — что спросили, что ответили, чем ответил движок и состояние сессии после. */
@@ -199,7 +201,9 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     ...opts.deps,
   });
   // #677: профиль multi-topic — на вопрос-триггер (в первый раз, как бы он ни был сформулирован) звучит сценарный
-  // монолог без ИИ; на остальные вопросы и уточнения — persona_reply с профилем long
+  // монолог без ИИ; на остальные вопросы и уточнения — persona_reply с профилем long. Запасной путь: интервью закрыло
+  // вопрос-триггер, не задав его (с флагом multi_topic тема уже рассказана в других ответах), — монолог звучит на
+  // ближайший основной вопрос того же раздела: иначе его золото осталось бы без замера.
   const monologues = new Map(isMultiTopic(opts.behavior) ? opts.persona.monologues.map((m) => [m.questionId, m.answer] as const) : []);
   const behavior = replyBehavior(opts.behavior);
   const wantsChapter = (story: Story) => (typeof opts.chapters === "function" ? opts.chapters(story) : opts.chapters !== false);
@@ -255,9 +259,17 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     try {
       const replyInput = { persona: opts.persona.markdown, behavior, question: asked, history: history.slice(-HISTORY_MAX) };
       let reply: { answer: string };
-      const monologue = onFollowup ? undefined : monologues.get(questionId);
-      if (monologue !== undefined) {
-        monologues.delete(questionId);
+      let trigger: string | undefined;
+      if (!onFollowup && monologues.size) {
+        if (monologues.has(questionId)) trigger = questionId;
+        else {
+          const now = ((await repo.getSession(start.sessionId))?.state ?? {}) as SessionState;
+          trigger = [...monologues.keys()].find((id) => interview.bank.get(id)?.block === questionBlock && isClosed(now, id));
+        }
+      }
+      const monologue = trigger === undefined ? undefined : monologues.get(trigger);
+      if (trigger !== undefined && monologue !== undefined) {
+        monologues.delete(trigger);
         reply = { answer: monologue };
       } else {
         try {
@@ -271,7 +283,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
         }
       }
       const answer = reply.answer.trim() || "…";
-      turns.push({ role: "persona", text: answer, questionId, ...(monologue !== undefined ? { scripted: true as const } : {}) });
+      turns.push({ role: "persona", text: answer, questionId, ...(monologue !== undefined ? { scripted: true as const, monologue: trigger! } : {}) });
       history.push({ q: asked, a: answer });
       res = await interview.submitAnswer(start.sessionId, { text: answer }, { token: TOKEN });
       if (opts.onStep) {

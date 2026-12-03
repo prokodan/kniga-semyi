@@ -152,6 +152,33 @@ describe("#677 прогон «говоруна» в mock", () => {
     expect(renderTalkersComment([r], { label: "тест", mode: "mock" })).toContain("`multi_topic`: **включён**");
   });
 
+  it("запасной путь: интервью закрыло вопрос-триггер, не задав, — монолог звучит на первый вопрос того же раздела", async () => {
+    const inner = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+    let first = true;
+    // проверка полноты первого же ответа размечает «Блюда дома» (T1) рассказанными полностью → traditions-01 не зададут
+    const ai = {
+      run: (async (step, input, opts) => {
+        const out = await inner.run(step, input, opts);
+        if (step !== "completeness" || !first || !(input as { spineAll?: unknown }).spineAll) return out;
+        first = false;
+        return { ...out, touched: [{ item: "T1", level: "full", missing: [], cue: "на стоянках рис варили", quote: { start: "месяц ехали", end: "на стоянках рис варили" } }] };
+      }) as AiRouter["run"],
+    };
+    const r = await runTalker({ persona: talker, ai, mode: "mock" });
+    expect(r.sim.questions.map((q) => q.id)).not.toContain("traditions-01");
+    const turn = r.sim.turns.find((t) => t.monologue === "traditions-01")!;
+    expect(turn).toMatchObject({ scripted: true, text: talker.monologues[4]!.answer });
+    expect(turn.questionId).not.toBe("traditions-01");
+    expect(r.asks.find((a) => a.id === turn.questionId)!.block).toBe("traditions");
+    expect(r.sim.turns.filter((t) => t.scripted)).toHaveLength(5);
+    const m = byKey(r.metrics);
+    expect(m.reask.details.join("\n")).toContain(`вопрос-триггер traditions-01 интервью не задало (тема уже рассказана) — монолог прозвучал в ответ на ${turn.questionId}`);
+    // золото монолога в счёте: отклонённая тема измерена, пункт триггера T1 засчитан (вопрос закрыт разметкой)
+    expect(m.refused.status).not.toBe("na");
+    expect(m.markup.details.join("\n")).not.toMatch(/traditions-01: T1/);
+    expect(renderTalkersReport([r], { label: "тест", mode: "mock" })).toContain(`| traditions-01 | прозвучал в ответ на ${turn.questionId} | вопрос не задан |`);
+  });
+
   it("не «говорун» — понятная ошибка", async () => {
     await expect(runTalker({ persona: kim, ai: createRouter({ store: new MemoryStore(), mode: () => "mock" }) })).rejects.toThrow(/не «говорун»/);
   });

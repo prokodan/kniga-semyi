@@ -67,7 +67,16 @@ export interface Touched {
   level: "full" | "partial";
   missing: string[];
   cue: string;
+  /** Границы куска: «начало … конец» (для отчёта) */
+  quote: string;
 }
+
+const quoteOf = (q: unknown): string => {
+  const o = (q ?? {}) as Record<string, unknown>;
+  const start = typeof o.start === "string" ? o.start.trim() : "";
+  const end = typeof o.end === "string" ? o.end.trim() : "";
+  return start && end && end !== start ? `${start} … ${end}` : start || end;
+};
 
 /** stories.touched: null — поля в истории нет вовсе (код до M1); [] — поле есть, разметки нет или она кривая. */
 export function readTouched(story: Story): Touched[] | null {
@@ -83,6 +92,7 @@ export function readTouched(story: Story): Touched[] | null {
         level: o.level,
         missing: Array.isArray(o.missing) ? o.missing.filter((m): m is string => typeof m === "string") : [],
         cue: typeof o.cue === "string" ? o.cue : "",
+        quote: quoteOf(o.quote),
         ...(typeof o.questionId === "string" ? { questionId: o.questionId } : {}),
       },
     ];
@@ -209,15 +219,22 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
   const asks = talkerAsks(o.sim, o.steps, packs);
   const state = o.sim.raw?.state ?? ({} as SessionState);
   const stories = o.sim.raw?.stories ?? [];
-  // монолог триггера прозвучал на этой реплике
+  // монолог триггера прозвучал на этой реплике — в ответ на вопрос `at` (сам триггер; запасной путь — другой вопрос раздела)
   const delivered = new Map<string, number>();
+  const at = new Map<string, string>();
   o.sim.turns.forEach((t, i) => {
-    if (t.role === "persona" && t.scripted && t.questionId) delivered.set(t.questionId, i);
+    if (t.role !== "persona" || !t.scripted || !t.questionId) return;
+    delivered.set(t.monologue ?? t.questionId, i);
+    at.set(t.monologue ?? t.questionId, t.questionId);
   });
   const told = (g: GoldMark) => delivered.get(g.trigger);
   const heard = o.persona.gold.filter((g) => told(g) !== undefined);
   const notHeard = [...new Set(o.persona.gold.filter((g) => told(g) === undefined).map((g) => g.trigger))];
-  const missedNote = notHeard.length ? [`⚠️ монолог не прозвучал (вопрос-триггер не задан): ${notHeard.join(", ")} — его пункты золота в счёт не идут`] : [];
+  const moved = [...at].filter(([trigger, q]) => trigger !== q);
+  const missedNote = [
+    ...(notHeard.length ? [`⚠️ монолог не прозвучал (вопрос-триггер закрыт без вопроса, других вопросов раздела не было): ${notHeard.join(", ")} — его пункты золота в счёт не идут`] : []),
+    ...moved.map(([trigger, q]) => `ℹ️ вопрос-триггер ${trigger} интервью не задало (тема уже рассказана) — монолог прозвучал в ответ на ${q}`),
+  ];
   const cut = o.sim.stoppedBy ? [`⚠️ прогон остановлен раньше конца интервью (${o.sim.stoppedBy}) — число занижено`] : [];
   const out: TalkerMetric[] = [];
 
@@ -226,7 +243,8 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     const again = asks.filter((a) => heard.some((x) => x.level === "full" && x.item === a.item && told(x)! < a.turn));
     const hits = again.map((a) => {
       const g = heard.find((x) => x.level === "full" && x.item === a.item && told(x)! < a.turn)!;
-      return `🔴 ${a.id} (${g.item}, рассказано в ответе на ${g.trigger})${a.gap ? ` — вопрос по пробелу «${a.gap}»` : ""}: «${short(a.text)}»`;
+      const how = a.gap ? ` — вопрос по пробелу «${a.gap}»` : DEEPEN_RE.test(a.text) ? " — углублением «Вы рассказывали…» (интервью сочло пункт неполным)" : "";
+      return `🔴 ${a.id} (${g.item}, рассказано в ответе на ${g.trigger})${how}: «${short(a.text, 150)}»`;
     });
     // один вопрос может прозвучать дважды (отложен «позже» и задан снова) — считаем каждый раз, число разных — рядом
     const distinct = new Set(again.map((a) => a.id)).size;
@@ -247,22 +265,31 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     const hasField = Boolean(o.multiTopic) || stories.some((s) => (readTouched(s) ?? []).length > 0);
     const marks = heard.filter((g) => g.level !== "refused");
     const answered = new Set(state.answered_question_ids ?? []);
+    const closed = new Set([...answered, ...(state.covered_question_ids ?? [])]);
     let ok = 0;
+    let found = 0;
     const details: string[] = [];
     for (const g of marks) {
-      if (primaryItem(g.trigger, packs)?.id === g.item) {
-        if (answered.has(g.trigger)) ok += 1;
-        else details.push(`${g.trigger}: ${g.item} ${g.level} — вопрос-триггер не засчитан отвеченным`);
+      const asked = at.get(g.trigger)!; // вопрос, в ответ на который прозвучал монолог
+      // пункт самого вопроса в touched не попадает (контракт: «вне текущего вопроса») — засчитан, если вопрос принят
+      const own = [g.trigger, asked].find((q) => primaryItem(q, packs)?.id === g.item);
+      if (own) {
+        if (own === asked ? answered.has(own) : closed.has(own)) {
+          ok += 1;
+          found += 1;
+        } else details.push(`${g.trigger}: ${g.item} ${g.level} — вопрос ${own} не засчитан отвеченным`);
         continue;
       }
-      const main = stories.filter((s) => !s.parent_story_id && s.question_id === g.trigger);
+      const main = stories.filter((s) => !s.parent_story_id && s.question_id === asked);
       const ids = new Set(main.map((s) => s.id));
       const touched = stories.filter((s) => ids.has(s.id) || (s.parent_story_id && ids.has(s.parent_story_id))).flatMap((s) => readTouched(s) ?? []);
       const same = touched.filter((t) => t.item === g.item);
+      if (same.length) found += 1;
       if (same.some((t) => t.level === g.level)) ok += 1;
       else details.push(`${g.trigger}: ${g.item} ${g.level} — ${same.length ? `размечен как ${same.map((t) => t.level).join(", ")}` : "не размечен"}`);
     }
     const known = hasField && marks.length > 0;
+    if (known) details.unshift(`пункт найден с любым уровнем: ${pct(found, marks.length)}; в ворота идёт совпадение и пункта, и уровня`);
     out.push({
       key: "markup",
       name: "Полнота разметки против золота",
@@ -372,10 +399,12 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     }
     const made = new Set<string>();
     const kept: string[] = [];
-    for (const s of teller.filter((x) => x.questionId && delivered.has(x.questionId))) {
-      const cut = cuts.get(s.id);
-      for (const f of cut?.fragments ?? []) made.add(`${s.questionId} → ${f.block}`);
-      for (const k of cut?.kept ?? []) kept.push(`остался в своей главе: ${s.questionId} · ${k.item} — ${k.reason}`);
+    for (const [trigger, asked] of at) {
+      for (const s of teller.filter((x) => x.questionId === asked)) {
+        const cut = cuts.get(s.id);
+        for (const f of cut?.fragments ?? []) made.add(`${trigger} → ${f.block}`);
+        for (const k of cut?.kept ?? []) kept.push(`остался в своей главе: ${trigger} · ${k.item} — ${k.reason}`);
+      }
     }
     const union = new Set([...expected, ...made]);
     const right = [...expected].filter((e) => made.has(e));
@@ -576,10 +605,12 @@ function triggersTable(r: TalkerRun): string[] {
   const out = ["| Триггер | Монолог | Исход вопроса | Уточнений | Золото |", "| --- | --- | --- | --- | --- |"];
   const OUTCOME = { answered: "ответ принят", skipped: "пропущен", later: "отложен", offtopic: "«не по теме»", not_finished: "не закончен" } as const;
   for (const m of r.persona.monologues) {
-    const said = r.sim.turns.some((t) => t.scripted && t.questionId === m.questionId);
+    const turn = r.sim.turns.find((t) => t.scripted && (t.monologue ?? t.questionId) === m.questionId);
+    const said = Boolean(turn);
     const q = r.sim.questions.find((x) => x.id === m.questionId);
     const gold = r.persona.gold.filter((g) => g.trigger === m.questionId).map((g) => `${g.item} ${g.level}`).join(", ");
-    out.push(`| ${m.questionId} | ${said ? "прозвучал" : "⚠️ не прозвучал"} | ${q ? OUTCOME[q.outcome] : "вопрос не задан"} | ${q?.followups ?? "—"} | ${cell(gold)} |`);
+    const where = !said ? "⚠️ не прозвучал" : turn!.questionId === m.questionId ? "прозвучал" : `прозвучал в ответ на ${turn!.questionId}`;
+    out.push(`| ${m.questionId} | ${where} | ${q ? OUTCOME[q.outcome] : "вопрос не задан"} | ${q?.followups ?? "—"} | ${cell(gold)} |`);
   }
   return out;
 }
@@ -624,7 +655,7 @@ export function renderTalkersComment(runs: readonly TalkerRun[], o: TalkerReport
 }
 
 /** Что разметило интервью: история (её вопрос) → пункты вне вопроса с уровнем и цитатой для «Вы рассказывали…». */
-export function touchedRows(r: Pick<TalkerRun, "sim">): { questionId: string; scripted: boolean; item: string; level: string; cue: string; missing: string[] }[] {
+export function touchedRows(r: Pick<TalkerRun, "sim">): { questionId: string; scripted: boolean; item: string; level: string; cue: string; missing: string[]; quote: string }[] {
   const stories = r.sim.raw?.stories ?? [];
   const scripted = new Set(r.sim.turns.filter((t) => t.scripted).map((t) => t.questionId));
   return stories
@@ -633,7 +664,7 @@ export function touchedRows(r: Pick<TalkerRun, "sim">): { questionId: string; sc
       stories
         .filter((x) => x.id === s.id || x.parent_story_id === s.id)
         .flatMap((x) => readTouched(x) ?? [])
-        .map((t) => ({ questionId: s.question_id!, scripted: scripted.has(s.question_id!), item: t.item, level: t.level, cue: t.cue, missing: t.missing })),
+        .map((t) => ({ questionId: s.question_id!, scripted: scripted.has(s.question_id!), item: t.item, level: t.level, cue: t.cue, missing: t.missing, quote: t.quote })),
     );
 }
 
@@ -654,8 +685,11 @@ export function renderTalkersReport(runs: readonly TalkerRun[], o: TalkerReportO
     out.push("", "### Разметка интервью (`touched`)", "");
     if (!marks.length) out.push(r.multiTopic ? "Интервью ничего не разметило." : "Интервью шло без флага `multi_topic` — разметки нет.");
     else {
-      out.push("| Ответ на вопрос | Пункт | Уровень | Цитата (`cue`) | Не хватает |", "| --- | --- | --- | --- | --- |");
-      for (const t of marks) out.push(`| ${t.questionId}${t.scripted ? " (монолог)" : ""} | ${t.item} | ${t.level} | ${cell(short(t.cue, 90))} | ${cell(t.missing.join("; "))} |`);
+      out.push("| Ответ на вопрос | Пункт | Уровень | Цитата (`cue`) | Границы куска (`quote`) | Не хватает |", "| --- | --- | --- | --- | --- | --- |");
+      for (const t of marks) out.push(`| ${t.questionId}${t.scripted ? " (монолог)" : ""} | ${t.item} | ${t.level} | ${cell(short(t.cue, 90))} | ${cell(short(t.quote, 120))} | ${cell(t.missing.join("; "))} |`);
+      // текст после редактора — по нему сборщик ищет куски (причины «остался в своей главе» — в подробностях метрики)
+      const edited = r.sim.chapters.filter((c) => c.text_ru?.trim());
+      if (edited.length) out.push("", "<details><summary>Тексты после редактора (истории с разметкой)</summary>", "", ...edited.flatMap((c) => [`**${c.questionId}**`, "", c.text_ru!.trim(), ""]), "</details>");
     }
     out.push("", "### Диалог", "");
     for (const t of r.sim.turns) {
