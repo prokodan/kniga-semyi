@@ -6,12 +6,15 @@
 //     и строка из отзыва «→ еңбек әскері» — противоречие);
 //   • с ИИ (только в реальном режиме, 1 вызов translate на кейс, кэш eval) — перевод фразы содержит правильный вариант
 //     и не содержит неверного.
+// #318 / #319 / #393: вместе с терминами идут кейсы правил перевода (eval/translate-cases.ts, ru → ko и ru → kk) — их
+// результаты лежат в том же списке и в том же файле «до», блок в комментарии — второй таблицей.
 // Запускается в обоих прогонах eval (и «до» — промпты базовой ветки, и «после»), когда среди персонажей есть serik — его
 // eval добавляет сам, если PR меняет казахские промпты. Результат «до» — файл рядом с before.json, «после» его сравнивает.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { promptPath } from "@/lib/ai/prompts";
 import type { AiRouter } from "@/lib/ai/router";
 import { translateInput } from "@/lib/ai/types";
+import { renderTranslateCases, runTranslateCases, type TranslateCaseResult } from "./translate-cases";
 
 export interface KkTermCase {
   id: string;
@@ -54,6 +57,12 @@ export interface KkTermResult {
   text?: string;
 }
 
+/** Результат прогона: термины ru → kk и кейсы правил перевода (у них есть поле `to`). */
+export type KkCaseResult = KkTermResult | TranslateCaseResult;
+const isRule = (r: KkCaseResult): r is TranslateCaseResult => "to" in r;
+const termsOf = (rs: readonly KkCaseResult[] | undefined) => rs?.filter((r): r is KkTermResult => !isRule(r));
+const rulesOf = (rs: readonly KkCaseResult[] | undefined) => rs?.filter(isRule);
+
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е");
 
 /** Куда промпт велит переводить слова термина: всё после «→» в правилах, где слева есть одно из слов. */
@@ -74,10 +83,10 @@ export function promptTargets(prompt: string, ru: readonly string[]): string[] {
   return [...out];
 }
 
-export async function runKkTermCases(ai: Pick<AiRouter, "run">, opts: { real: boolean; root?: string }): Promise<KkTermResult[]> {
+export async function runKkTermCases(ai: Pick<AiRouter, "run">, opts: { real: boolean; root?: string }): Promise<KkCaseResult[]> {
   const file = promptPath("translate", opts.root ?? process.cwd(), "kk");
   const prompt = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const results: KkTermResult[] = [];
+  const results: KkCaseResult[] = [];
   for (const c of KK_TERM_CASES) {
     const r: KkTermResult = { id: c.id, promptTargets: promptTargets(prompt, c.ru), checked: false, ok: null, found: [], wrong: [] };
     if (opts.real) {
@@ -98,6 +107,7 @@ export async function runKkTermCases(ai: Pick<AiRouter, "run">, opts: { real: bo
     }
     results.push(r);
   }
+  results.push(...(await runTranslateCases(ai, opts)));
   return results;
 }
 
@@ -109,7 +119,10 @@ function cell(r: KkTermResult | undefined): string {
 }
 
 /** Блок в комментарий eval: «до → после» по каждому кейсу. 🔴 — неверный перевод или противоречие в промпте «после». */
-export function renderKkTermCases(after: KkTermResult[], before?: KkTermResult[]): string {
+export function renderKkTermCases(allAfter: KkCaseResult[], allBefore?: KkCaseResult[]): string {
+  const after = termsOf(allAfter) ?? [];
+  const before = termsOf(allBefore);
+  const rules = rulesOf(allAfter) ?? [];
   const rows = after.map((a) => {
     const b = before?.find((x) => x.id === a.id);
     return `| ${a.id} | ${before ? cell(b) : "—"} | ${cell(a)} |`;
@@ -121,20 +134,21 @@ export function renderKkTermCases(after: KkTermResult[], before?: KkTermResult[]
     "| Кейс | До | После |",
     "| --- | --- | --- |",
     ...rows,
+    ...(rules.length ? ["", renderTranslateCases(rules, allBefore ? rulesOf(allBefore) : undefined)] : []),
   ].join("\n");
 }
 
 /** Файл результата рядом с JSON прогона: before.json → before.kk-terms.json */
 export const kkTermsFile = (json: string) => json.replace(/\.json$/, "") + ".kk-terms.json";
 
-export function saveKkTerms(json: string, results: KkTermResult[]): void {
+export function saveKkTerms(json: string, results: KkCaseResult[]): void {
   writeFileSync(kkTermsFile(json), JSON.stringify(results, null, 2), "utf8");
 }
 
-export function loadKkTerms(json: string | undefined): KkTermResult[] | undefined {
+export function loadKkTerms(json: string | undefined): KkCaseResult[] | undefined {
   if (!json || !existsSync(kkTermsFile(json))) return undefined;
   try {
-    return JSON.parse(readFileSync(kkTermsFile(json), "utf8")) as KkTermResult[];
+    return JSON.parse(readFileSync(kkTermsFile(json), "utf8")) as KkCaseResult[];
   } catch {
     return undefined;
   }
