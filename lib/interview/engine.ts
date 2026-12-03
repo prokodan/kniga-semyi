@@ -72,7 +72,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, mergeTouched, multiOn, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, mergeTouched, multiOn, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
@@ -870,6 +870,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         const answeredBefore = (gap ? [] : (pick.alreadyAnswered ?? []))
           .filter((id) => candidates.some((q) => q.id === id) && id !== prev.id)
           .slice(0, 2);
+        // #735 п. 1 (флаг multi_topic): «уже рассказано» от модели не закрывает раздел целиком — в разделе без своих
+        // ответов последний кандидат остаётся вопросом
+        if (sp && multiOn(sp) && answeredBefore.length === candidates.length && answeredIn(state, candidates[0]!.block) === 0 && candidates[0]!.block !== prev.block) answeredBefore.pop();
         for (const id of answeredBefore) state.covered_question_ids = addUnique(state.covered_question_ids, id);
         const rest = candidates.filter((q) => !answeredBefore.includes(q.id));
         const chosen = rest.find((q) => q.id === pick.questionId);
@@ -1188,7 +1191,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       let storyTouched = main.touched ?? [];
       if (multi) {
         // #711: сначала опоздавшая разметка прошлого ответа, потом — этого (touch, если успел; иначе проверки полноты)
-        await applyLateTouch(state);
+        await applyLateTouch(state, { main });
         const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: question.id, ...(ctx.latestId ? { latestId: ctx.latestId } : {}), checkMs });
         storyTouched = await markTouched(state, sp, question, main, marks, { answer, latest: ctx.latest ?? answer, latestId: ctx.latestId });
       }
@@ -1356,12 +1359,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   /** Сколько следующий ход ждёт опоздавший вызов своего процесса (в жизни он давно готов: рассказчик говорил дольше). */
   const TOUCH_FLIGHT_WAIT_MS = 8_000;
 
-  function runTouch(input: AiInput<"touch">, ids: { storyId: string; familyId: string }): TouchRun {
+  function runTouch(input: AiInput<"touch">, ids: { storyId: string; familyId: string }, packs: SpineCtx["packs"]): TouchRun {
     let marks: TouchMark[] | null | undefined;
     let ms: number | undefined;
     const t0 = performance.now();
     const done = ai.run("touch", input, ids).then(
-      (r) => normalizeTouch(r.touched, input.spineAll, input.answer),
+      (r) => normalizeTouch(r.touched, input.spineAll, input.answer, needKinds(byItemQuestion, packs)),
       (e: unknown) => {
         // ИИ недоступен — остаётся разметка проверки полноты; прочее — в лог, разговор не роняем
         if (!(e instanceof AiUnavailableError)) console.warn("[interview] разметка touch:", (e as Error).message);
@@ -1380,7 +1383,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     if (!touchWorthy(latest)) return null;
     const spineAll = touchItems(byItemQuestion, state, sp, question, exclude);
     if (spineAll.length === 0) return null;
-    return runTouch({ questionText: question.ru, block: question.block, answer: latest.trim(), spineAll }, { storyId: main.id, familyId: main.family_id });
+    return runTouch({ questionText: question.ru, block: question.block, answer: latest.trim(), spineAll }, { storyId: main.id, familyId: main.family_id }, sp.packs);
   }
 
   /** Дать уже готовому ответу дойти (один оборот цикла событий) — без ожидания модели. */
@@ -1431,9 +1434,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
   /** Начало хода: опоздавшая разметка прошлого ответа — вызов с тем же входом (ответ из кэша ИИ, если доработал). */
   function kickLateTouch(state: SessionState, familyId: string): void {
-    const wait = spineOf(state)?.spine.touch_wait;
-    if (!wait || touchRuns.has(state)) return;
-    touchRuns.set(state, touchFlights.get(wait.storyId) ?? runTouch(wait.input, { storyId: wait.storyId, familyId }));
+    const sp = spineOf(state);
+    const wait = sp?.spine.touch_wait;
+    if (!sp || !wait || touchRuns.has(state)) return;
+    touchRuns.set(state, touchFlights.get(wait.storyId) ?? runTouch(wait.input, { storyId: wait.storyId, familyId }, sp.packs));
   }
 
   /**
@@ -1455,7 +1459,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
    * отказ — тема пропущена; запись — в stories.touched той истории. Вопрос, что звучит сейчас, не трогаем. Нет ответа —
    * оставляем до следующего хода (`endOfTurn` — ход кончился: считаем попытку; после TOUCH_WAIT_TURNS забываем).
    */
-  async function applyLateTouch(state: SessionState, o: { endOfTurn?: boolean } = {}): Promise<void> {
+  async function applyLateTouch(state: SessionState, o: { endOfTurn?: boolean; main?: Story } = {}): Promise<void> {
     const sp = spineOf(state);
     const wait = sp?.spine.touch_wait;
     const run = touchRuns.get(state);
@@ -1474,7 +1478,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     touchFlights.delete(wait.storyId);
     if (!marks?.length) return;
     try {
-      const story = await repo.getStory(wait.storyId);
+      // История этого хода (уточнение к тому же рассказу) — берём её же объект: разметку хода запишут поверх него, и
+      // свежая копия из базы потеряла бы записи опоздавшей разметки (в stories.touched их не оказалось бы)
+      const story = o.main?.id === wait.storyId ? o.main : await repo.getStory(wait.storyId);
       const question = lookup(wait.questionId) ?? byItemQuestion(wait.questionId);
       if (!story || !question) return;
       const current = state.current_question_id;
@@ -1518,7 +1524,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #711: длинный рассказ — разметка своим шагом, параллельно с проверкой полноты
     const touchRun = startTouch(state, sp, question, main, text);
     const checkStarted = performance.now();
-    await applyLateTouch(state);
+    await applyLateTouch(state, { main });
     try {
       const answer = combinedAnswer(main, text);
       const res = await ai.run(
@@ -1603,7 +1609,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const homeItem = primaryItem(home.id, sp.packs)?.id ?? "";
       const touchRun = startTouch(state, sp, eq, main, text, [homeItem]);
       const checkStarted = performance.now();
-      await applyLateTouch(state);
+      await applyLateTouch(state, { main });
       try {
         const res = await ai.run(
           "completeness",

@@ -9,7 +9,7 @@ import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { createInterview, type AnswerResult } from "./engine";
-import { isColorNeed } from "./multi";
+import { nameTokens, needKinds, saysYear, type NeedKind } from "./multi";
 import type { SessionState } from "./policy";
 import { MemoryInterviewRepo } from "./repo";
 
@@ -148,22 +148,45 @@ export function setupKim(o: { multi?: boolean; override?: Override; /** #711: к
   return { interview, repo, calls, start, answer, state };
 }
 
+const KIM_BANK = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
+
+/** Слова ответа для части минимума: свои у каждой части (движок не засчитывает одни слова дважды), по виду части. */
+function evidence(answer: string, kind: NeedKind, used: Set<string>): string | null {
+  const words = answer.split(/\s+/).filter(Boolean);
+  for (let n = 2; n <= 4; n++) {
+    for (let i = 0; i + n <= words.length; i++) {
+      const w = words.slice(i, i + n).join(" ").replace(/[.,:;!?…—]+$/u, "");
+      if (used.has(w)) continue;
+      if (kind === "year" && !saysYear(w)) continue;
+      if ((kind === "person" || kind === "spouse") && nameTokens(w).length < 1) continue;
+      used.add(w);
+      return w;
+    }
+  }
+  return null;
+}
+
 /**
  * Золото монолога как ответ шага touch — только открытые пункты из spineAll (модель видит только их), с
- * «доказательствами»: у full — слова ответа к каждой части need, у partial — ко всем частям, кроме `missing` золота.
+ * «доказательствами»: у full — слова ответа к каждой обязательной части need, у partial — ко всем, кроме одной
+ * обязательной (первой из `missing` золота, если она есть в need, иначе последней). Слова — свои у каждой части и по
+ * её виду (год — с числом, имя — с именем): как у честной модели; уровень по ним считает движок.
  */
-export function goldTouched(input: { answer: string; spineAll: readonly { id: string; questionId?: string; need?: readonly string[] }[] }) {
+export function goldTouched(input: { answer: string; spineAll: readonly { id: string; questionId?: string; need?: readonly string[]; must?: readonly string[] }[] }) {
   const open = new Map(input.spineAll.map((i) => [i.id, i]));
+  const kindOf = needKinds((id) => KIM_BANK.get(id), KIM_PACKS);
   return (monologueIn(input.answer)?.gold ?? [])
     .filter((g) => open.has(g.item))
     .map(({ level, missing, ...g }) => {
       const it = open.get(g.item)!;
       const need = it.need ?? [];
-      let said = level === "full" ? [...need] : need.filter((n) => !missing.includes(n));
-      // золото partial, а по need не хватает только «красок» — у «модели» нет и одной части по фактам (иначе это full)
-      const facts = need.filter((n) => !isColorNeed(n));
-      if (level === "partial" && facts.every((n) => said.includes(n))) said = said.filter((n) => n !== facts.at(-1));
-      const found = said.map((n) => ({ need: n, words: g.quote.start }));
+      const must = it.must ?? need;
+      const drop = level === "full" ? null : (must.find((n) => missing.includes(n)) ?? must.at(-1) ?? null);
+      const used = new Set<string>();
+      const found = must
+        .filter((n) => n !== drop)
+        .map((n) => ({ need: n, words: evidence(input.answer, kindOf(g.item, n), used) }))
+        .filter((f): f is { need: string; words: string } => f.words !== null);
       return { ...g, found, ...(it.questionId ? { questionId: it.questionId } : {}) };
     });
 }

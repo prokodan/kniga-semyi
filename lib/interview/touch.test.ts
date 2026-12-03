@@ -10,7 +10,7 @@ import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiO
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { TOUCH_GRACE_MS, TOUCH_WAIT_TURNS } from "./engine";
-import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, normalizeTouch, pickExcursion, refusalZones, refusedTouch, touchItems, touchWorthy, type TouchMark } from "./multi";
+import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, lastOfBlock, nameTokens, needKinds, normalizeTouch, pickExcursion, refusalZones, refusedTouch, saysYear, touchItems, touchWorthy, type TouchMark } from "./multi";
 import { KIM_EXCURSION_ANSWER, KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
 import { isClosed, wordCount, type SessionState } from "./policy";
 import { askable, missingQuestion, recallText, type SpineCtx } from "./spine";
@@ -138,18 +138,19 @@ describe("#711: шаг touch в интервью", () => {
     const check = s2.calls.find((c) => c.step === "completeness")!.input as AiInput<"completeness">;
     expect(call).toMatchObject({ questionText: check.questionText, block: "roots", answer: ROOTS.text });
     expect(call!.spineAll.map((i) => i.id)).toEqual(check.spineAll!.map((i) => i.id));
-    // у пункта — вопрос банка и минимум по частям. Минимум пункта костяка («Мама: имя, чем занималась, какой была») —
-    // обязателен весь (правило золота #677 E); у пункта без него — минимум вопроса: обязательны части по фактам
+    // у пункта — вопрос банка и минимум по частям: слоты пункта костяка (правило золота #677 E — обязателен весь
+    // минимум; «как звали дома» — нет)
     expect(call!.spineAll.find((i) => i.id === "R3")).toMatchObject({
       questionId: "roots-02",
       question: "Расскажите о вашей маме. Какой она была?",
-      need: ["имя", "чем занималась", "какой была"],
-      must: ["имя", "чем занималась", "какой была"],
+      need: ["имя мамы", "как звали дома (мамы)", "чем занимался(-ась)", "черта или случай", "живая деталь"],
+      must: ["имя мамы", "чем занимался(-ась)", "черта или случай", "живая деталь"],
     });
-    expect(call!.spineAll.find((i) => i.id === "C2")).toMatchObject({
-      need: ["что произошло", "сколько было лет", "кто был рядом", "живая деталь или чувство"],
-      must: ["что произошло", "сколько было лет", "кто был рядом"],
+    expect(call!.spineAll.find((i) => i.id === "L1")).toMatchObject({
+      need: ["имя мужа или жены", "когда познакомились", "где познакомились", "живая деталь"],
+      must: ["имя мужа или жены", "когда познакомились", "где познакомились", "живая деталь"],
     });
+    expect(call!.spineAll.find((i) => i.id === "Y2")!.must).toEqual(["что выбрал(а)", "где учился дальше", "когда", "кто повлиял"]);
     expect(call!.spineAll.find((i) => i.id === "T3")!.need.join("; ")).not.toMatch(/для ответа-рецепта/);
     // touch стартует раньше проверки полноты — параллельно, а не после неё
     expect(s2.calls.findIndex((c) => c.step === "touch")).toBeLessThan(s2.calls.findIndex((c) => c.step === "completeness"));
@@ -165,7 +166,7 @@ describe("#711: шаг touch в интервью", () => {
     expect(st.spine?.touch_wait ?? null).toBeNull();
     const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01")!;
     expect(story.touched?.map((x) => `${x.item}:${x.level}`)).toEqual(["R2:full", "R4:full", "R3:partial", "R8:partial", "H4:partial"]);
-    expect(story.touched?.find((x) => x.item === "R3")?.missing).toEqual(["какой была"]);
+    expect(story.touched?.find((x) => x.item === "R3")?.missing).toEqual(["имя мамы"]);
     const next = r.type === "nextQuestion" ? r.question.id : r.type === "followup" ? r.questionId : "";
     expect([qid("R2"), qid("R4")]).not.toContain(next);
   });
@@ -503,5 +504,265 @@ describe("#715: отметка экскурсии в уточнении исто
       expect(all.length).toBeGreaterThan(0);
       expect(all.some((f) => "excursion_item" in f)).toBe(false);
     }
+  });
+});
+
+describe("#711: опоздавшая разметка и уточнение к тому же рассказу", () => {
+  it("уточнение к рассказу, чья разметка опоздала: записи опоздавшей разметки остаются в stories.touched (не затираются разметкой хода)", async () => {
+    // монолог размечается дольше ожидания; интервью задаёт уточнение к тому же рассказу; ответ на уточнение — длинный
+    // со своей разметкой touch (блюда дома): запись хода не должна стереть опоздавшие записи монолога
+    const follow = "Ну что ещё сказать, жили мы дружно, работали много, родители нас в строгости держали, но любили. А по праздникам омани кукси варила на всю родню, это я хорошо помню.";
+    const cache = new Map<string, AiOutput<"touch">>();
+    const t = setupKim({
+      multi: true,
+      override: {
+        completeness: async (input, base) => {
+          const res = await base();
+          // на монолог — уточнение (рассказ остаётся открытым), дальше — принят
+          return input.answer === ROOTS.text ? { ...res, covered: [], done: false, missing: ["год рождения"], followup: "А в каком году это было?", touched: [] } : { ...res, touched: [] };
+        },
+        touch: async (input) => {
+          const key = JSON.stringify(input);
+          if (!cache.has(key)) {
+            if (input.answer === ROOTS.text) await sleep(TOUCH_GRACE_MS + 300);
+            const own = input.answer === follow ? [{ item: "T1", cue: "по праздникам омани кукси варила на всю родню", quote: { start: "А по праздникам омани", end: "на всю родню" }, found: [{ need: "какие блюда", words: "кукси варила" }] }] : [];
+            cache.set(key, { touched: [...goldTouched(input), ...own] });
+          }
+          return cache.get(key)!;
+        },
+      },
+    });
+    const s = await t.start();
+    const r = await t.answer(s.sessionId, ROOTS.text);
+    expect(r.type).toBe("followup");
+    expect((await t.state(s.sessionId)).spine?.touch_wait).toMatchObject({ questionId: "roots-01" });
+    await t.answer(s.sessionId, follow);
+    const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01" && !x.parent_story_id)!;
+    expect(story.touched?.map((x) => x.item)).toEqual(expect.arrayContaining(["R2", "R4", "R3", "R8", "H4", "T1"]));
+    const st = await t.state(s.sessionId);
+    expect(st.spine?.touch_wait ?? null).toBeNull();
+    expect(Object.keys(st.spine?.deepen ?? {})).toEqual(expect.arrayContaining([qid("R3")]));
+  });
+
+  it("#712: вопрос уже задан, углубление по нему ждёт, а тему отклонили — ждущее углубление снято", () => {
+    const h6 = qid("H6");
+    const state: SessionState = { answered_question_ids: [h6], later_question_ids: [] };
+    const sp = ctxOf({ deepen: { [h6]: { cue: "В пятнадцатом году она ушла от нас", missing: [], storyId: "s0" } } });
+    const mark: TouchMark = { item: "H6", level: "partial", missing: [], cue: "Галя ушла в пятнадцатом", quote: { start: "Галя ушла в пятнадцатом", end: "не хочу об этом" } };
+    applyTouched(state, sp, [mark], { find, question: q("traditions-01"), answer: TRADITIONS.text, storyId: "s1" });
+    expect(sp.spine.deepen?.[h6]).toBeUndefined();
+    // без отказа ждущее углубление закрытого вопроса не трогаем
+    const sp2 = ctxOf({ deepen: { [h6]: { cue: "x", missing: [], storyId: "s0" } } });
+    applyTouched({ answered_question_ids: [h6] }, sp2, [{ ...mark, cue: "Мама шила на всю улицу", quote: { start: "Мама шила", end: "стучала" } }], { find, question: q("roots-01"), answer: ROOTS.text, storyId: "s1" });
+    expect(sp2.spine.deepen?.[h6]).toBeDefined();
+  });
+});
+
+describe("#735: решения Данила 03.12", () => {
+  const kim = needKinds(find, KIM_PACKS);
+  const itemsOf = (ids: string[]) => touchItems(find, {}, ctxOf(), q("roots-01")).filter((i) => ids.includes(i.id));
+
+  describe("п. 3: пункт с минимумом из нескольких частей не становится full по одной фразе", () => {
+    // kim-talker, ответ о детстве: одна фраза о выборе пути (talkers 47133486643 — Y2 закрыт как full, «Юность» без вопросов)
+    const answer = "Школу я в Уштобе кончил, а в пятьдесят седьмом уехал учиться на агронома. Дом саманный был, печка посередине, зимой все у неё грелись, а летом во дворе жили, под навесом.";
+    const y2 = itemsOf(["Y2"]);
+    const quote = { start: "в пятьдесят седьмом", end: "на агронома" };
+
+    it("Y2 «Выбор пути» (что выбрал, где учился, когда, кто повлиял): «в пятьдесят седьмом… уехал учиться на агронома» → partial", () => {
+      // честная модель: показывает слова для двух частей из четырёх
+      const honest = normalizeTouch(
+        [{ item: "Y2", cue: "в пятьдесят седьмом уехал учиться на агронома", quote, found: [{ need: "что выбрал(а)", words: "учиться на агронома" }, { need: "когда", words: "в пятьдесят седьмом" }] }],
+        y2, answer, kim,
+      );
+      expect(honest[0]).toMatchObject({ level: "partial", missing: ["где учился дальше", "кто повлиял"] });
+      // модель «доказывает» все четыре части одной и той же фразой — засчитана одна часть, и год — только словами с годом
+      const phrase = "в пятьдесят седьмом уехал учиться на агронома";
+      const greedy = normalizeTouch(
+        [{ item: "Y2", cue: phrase, quote, found: ["что выбрал(а)", "где учился дальше", "когда", "кто повлиял"].map((need) => ({ need, words: phrase })) }],
+        y2, answer, kim,
+      );
+      expect(greedy[0]!.level).toBe("partial");
+      expect(greedy[0]!.missing).toEqual(["где учился дальше", "когда", "кто повлиял"]);
+      // «когда» словами без года («уехал учиться») — не засчитано
+      const noYear = normalizeTouch([{ item: "Y2", cue: phrase, quote, found: [{ need: "что выбрал(а)", words: "на агронома" }, { need: "когда", words: "уехал учиться" }] }], y2, answer, kim);
+      expect(noYear[0]!.missing).toContain("когда");
+    });
+
+    it("тот же пункт рассказан целиком (монолог «Юность») — full: у каждой части свои слова ответа", () => {
+      const youth = KIM_MONOLOGUES.find((m) => m.trigger === "youth-01")!.text;
+      const full = normalizeTouch(
+        [{
+          item: "Y2", cue: "я в сельхозинститут в Алма-Ату, в пятьдесят восьмом", quote: { start: "Отец сказал", end: "в пятьдесят восьмом" },
+          found: [{ need: "что выбрал(а)", words: "в сельхозинститут" }, { need: "где учился дальше", words: "в Алма-Ату" }, { need: "когда", words: "в пятьдесят восьмом" }, { need: "кто повлиял", words: "Отец сказал" }],
+        }],
+        y2, youth, kim,
+      );
+      expect(full[0]).toMatchObject({ level: "full", missing: [] });
+    });
+
+    it("в интервью: фраза в ответе о детстве не закрывает «Выбор пути» — вопрос остаётся и приходит углублением", async () => {
+      const t = setupKim({
+        multi: true,
+        override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "Y2") ? [{ item: "Y2", cue: "в пятьдесят седьмом уехал учиться на агронома", quote, found: ["что выбрал(а)", "где учился дальше", "когда", "кто повлиял"].map((need) => ({ need, words: "в пятьдесят седьмом уехал учиться на агронома" })) }] : [] }) },
+      });
+      const s = await t.start();
+      await t.answer(s.sessionId, answer);
+      const st = await t.state(s.sessionId);
+      expect(isClosed(st, qid("Y2"))).toBe(false);
+      expect(st.spine?.deepen?.[qid("Y2")]).toMatchObject({ cue: "в пятьдесят седьмом уехал учиться на агронома", missing: ["где учился дальше", "когда", "кто повлиял"] });
+      expect(recallText(askable(q(qid("Y2")), ctxOf(st.spine ?? {}))!)).toBe("Вы рассказывали: «в пятьдесят седьмом уехал учиться на агронома». А где это было?");
+    });
+  });
+
+  describe("п. 3: углубление спрашивает недостающее из минимума, включая фамилию и год (pak, L1 «Муж»)", () => {
+    // pak: «Хван Борис, познакомились в 1969 году в автобусе» — в рассказах звучало «Борис» и автобус, без фамилии и года
+    const answer = "А с Борисом мы в автобусе познакомились: он мне место уступил и свою остановку проехал. Борис водителем работал, всю жизнь за рулём, и меня потом на работу возил каждое утро.";
+    const l1 = itemsOf(["L1"]);
+    const quote = { start: "А с Борисом мы в автобусе", end: "свою остановку проехал" };
+    const found = [{ need: "имя мужа или жены", words: "с Борисом" }, { need: "где познакомились", words: "в автобусе познакомились" }, { need: "живая деталь", words: "он мне место уступил и свою остановку проехал" }];
+
+    it("почему углубления не было: минимумом была одна часть «когда и где познакомились» — место закрывало и год; теперь год — своя часть", () => {
+      expect(l1[0]!.must).toEqual(["имя мужа или жены", "когда познакомились", "где познакомились", "живая деталь"]);
+      const marks = normalizeTouch([{ item: "L1", cue: "с Борисом мы в автобусе познакомились", quote, found }], l1, answer, kim);
+      // имя есть, но без фамилии; года нет — partial, спросить есть что
+      expect(marks[0]).toMatchObject({ level: "partial", missing: ["фамилия", "когда познакомились"] });
+      // «когда» словами без года модель доказать не может
+      const cheat = normalizeTouch([{ item: "L1", cue: "с Борисом мы в автобусе познакомились", quote, found: [...found, { need: "когда познакомились", words: "мы в автобусе" }] }], l1, answer, kim);
+      expect(cheat[0]!.missing).toEqual(["фамилия", "когда познакомились"]);
+    });
+
+    it("имя с фамилией и год названы — full; только фамилии нет — partial с вопросом о фамилии", () => {
+      const told = "Муж мой, Хван Борис, водителем был. Познакомились мы в шестьдесят девятом в автобусе: он мне место уступил и свою остановку проехал.";
+      const all = [{ need: "имя мужа или жены", words: "Хван Борис" }, { need: "когда познакомились", words: "в шестьдесят девятом" }, { need: "где познакомились", words: "в автобусе" }, { need: "живая деталь", words: "он мне место уступил" }];
+      expect(normalizeTouch([{ item: "L1", cue: "Муж мой, Хван Борис, водителем был", quote: { start: "Муж мой", end: "остановку проехал" }, found: all }], l1, told, kim)[0]).toMatchObject({ level: "full", missing: [] });
+      const noSurname = told.replace("Хван Борис", "Борис");
+      const m = normalizeTouch([{ item: "L1", cue: "Муж мой, Борис, водителем был", quote: { start: "Муж мой", end: "остановку проехал" }, found: [{ need: "имя мужа или жены", words: "Муж мой, Борис" }, ...all.slice(1)] }], l1, noSurname, kim);
+      expect(m[0]).toMatchObject({ level: "partial", missing: ["фамилия"] });
+      // родня и местоимения с большой буквы — не имена
+      expect(nameTokens("Муж мой, Борис")).toEqual(["Борис"]);
+      expect(nameTokens("Мама Она Отец")).toEqual([]);
+      expect(saysYear("в шестьдесят девятом")).toBe(true);
+      expect(saysYear("в 1969 году")).toBe(true);
+      expect(saysYear("мы в автобусе")).toBe(false);
+    });
+
+    it("в интервью: вопрос о муже приходит углублением и спрашивает фамилию и год одним вопросом", async () => {
+      const t = setupKim({ multi: true, override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "L1") ? [{ item: "L1", cue: "с Борисом мы в автобусе познакомились", quote, found }] : [] }) } });
+      const s = await t.start();
+      await t.answer(s.sessionId, answer);
+      const st = await t.state(s.sessionId);
+      expect(st.spine?.deepen?.["love-01"]).toMatchObject({ missing: ["фамилия", "когда познакомились"] });
+      expect(isClosed(st, "love-01")).toBe(false);
+      const ask = askable(q("love-01"), ctxOf(st.spine ?? {}))!;
+      expect(recallText(ask)).toBe("Вы рассказывали: «с Борисом мы в автобусе познакомились». А фамилию назовёте — и в каком году это было?");
+      // только год — вопрос о годе; только фамилия — вопрос о фамилии
+      expect(missingQuestion("когда познакомились")).toBe("А примерно когда это было?");
+      expect(missingQuestion("фамилия")).toBe("А фамилию назовёте?");
+    });
+  });
+
+  describe("п. 1: раздел не закрывается целиком по разметке", () => {
+    const blockQs = (block: string) => [...new Set(spineFor(KIM_PACKS).filter((i) => i.block === block).map((i) => i.questions[0]!))].filter((id) => Boolean(bank.get(id)));
+    const fullMark = (item: string): TouchMark => ({ item, level: "full", missing: [], cue: `рассказ о ${item}`, quote: { start: "a", end: "b" } });
+
+    it("последний открытый вопрос раздела без своих ответов разметка не закрывает — он придёт углублением «Вы рассказывали…»", () => {
+      const youth = blockQs("youth");
+      const items = spineFor(KIM_PACKS).filter((i) => i.block === "youth" && Boolean(bank.get(i.questions[0]!)));
+      const state: SessionState = {};
+      const sp = ctxOf();
+      const r = applyTouched(state, sp, items.map((i) => fullMark(i.id)), { find, question: q("childhood-01"), answer: "", storyId: "s" });
+      // закрыты все, кроме последнего по порядку разметки
+      const kept = youth.filter((id) => !isClosed(state, id));
+      expect(kept).toHaveLength(1);
+      expect(r.covered).toHaveLength(youth.length - 1);
+      expect(sp.spine.deepen?.[kept[0]!]).toMatchObject({ missing: [] });
+      const ask = askable(q(kept[0]!), sp)!;
+      expect(recallText(ask)).toMatch(/^Вы рассказывали: «рассказ о [A-Z]\d». Расскажите об этом подробнее — что вам особенно запомнилось\?$/);
+      // и повторная разметка его не закроет
+      applyTouched(state, sp, items.map((i) => fullMark(i.id)), { find, question: q("work-01"), answer: "", storyId: "s2" });
+      expect(isClosed(state, kept[0]!)).toBe(false);
+    });
+
+    it("в разделе уже есть свой ответ — пропуск полностью рассказанных вопросов остаётся", () => {
+      const youth = blockQs("youth");
+      const items = spineFor(KIM_PACKS).filter((i) => i.block === "youth" && Boolean(bank.get(i.questions[0]!)));
+      const state: SessionState = { answered_question_ids: [youth[0]!] };
+      const sp = ctxOf();
+      applyTouched(state, sp, items.map((i) => fullMark(i.id)), { find, question: q("childhood-01"), answer: "", storyId: "s" });
+      expect(youth.every((id) => isClosed(state, id))).toBe(true);
+      expect(lastOfBlock(state, sp, q(youth[1]!), find)).toBe(false);
+    });
+
+    it("в разделе остаётся другой открытый вопрос (не задет или задет частично) — рассказанный полностью закрывается", () => {
+      const state: SessionState = {};
+      const sp = ctxOf();
+      const r = applyTouched(state, sp, [fullMark("Y2")], { find, question: q("childhood-01"), answer: "", storyId: "s" });
+      expect(r.covered).toEqual([qid("Y2")]);
+    });
+
+    it("экскурсия не уводит последний обязательный вопрос раздела (talkers 47168573159: «Любовь» — L1 закрыт, L2 ушёл экскурсией, раздел без вопроса)", () => {
+      const l2: StoryTouched = { item: "L2", level: "partial", missing: ["годы рождения"], cue: "Потом дети пошли — Ирочка и Серёжа", quote: { start: "Потом дети пошли", end: "Серёжа" } };
+      // «Муж или жена» уже рассказан полностью и закрыт — «Дети» остались последним обязательным вопросом «Любви»
+      const state: SessionState = { covered_question_ids: ["love-01"] };
+      const sp = ctxOf();
+      applyTouched(state, sp, [l2], { find, question: q("work-02"), answer: "", storyId: "s" });
+      expect(lastOfBlock(state, sp, q("love-06"), find, "work")).toBe(true);
+      expect(pickExcursion(state, sp, q("work-02"), [l2], find)).toBeNull();
+      // вопрос придёт в своей главе углублением
+      expect(recallText(askable(q("love-06"), sp)!)).toMatch(/^Вы рассказывали: «Потом дети пошли — Ирочка и Серёжа»\. /);
+      // пока «Муж или жена» открыт — экскурсия к «Детям» возможна, как раньше
+      const open: SessionState = {};
+      const sp2 = ctxOf();
+      applyTouched(open, sp2, [l2], { find, question: q("work-02"), answer: "", storyId: "s" });
+      expect(pickExcursion(open, sp2, q("work-02"), [l2], find)?.item.id).toBe("L2");
+      // необязательный (nice) вопрос раздел не держит: закрывается разметкой, даже если он последний открытый
+      expect(lastOfBlock({ covered_question_ids: ["love-01", "love-06"] }, ctxOf(), q("love-03"), find)).toBe(false);
+    });
+
+    it("в интервью: вся «Юность» рассказана в ответе о детстве — в разделе всё равно звучит вопрос, и это углубление", async () => {
+      const told = "Школу я в Уштобе кончил, десять классов, на русском учились. Физрук Иван Семёнович в волейбол нас учил. Отец сказал: «Рис — наш хлеб», — и я в сельхозинститут в Алма-Ату, в пятьдесят восьмом.";
+      const t = setupKim({
+        multi: true,
+        override: {
+          // «модель» закрывает всю «Юность» одним ответом (как в talkers 47133486643, только целиком)
+          touch: async (input) => ({
+            touched: input.answer === told
+              ? input.spineAll.filter((i) => i.block === "youth").map((i) => {
+                  const used = new Set<string>();
+                  const words = told.split(/\s+/);
+                  const kindOf = needKinds(find, KIM_PACKS);
+                  const pick = (need: string) => {
+                    for (let n = 2; n <= 3; n++) for (let k = 0; k + n <= words.length; k++) {
+                      const w = words.slice(k, k + n).join(" ").replace(/[.,:;!?…—«»]+$/u, "");
+                      const kind = kindOf(i.id, need);
+                      if (used.has(w) || (kind === "year" && !saysYear(w)) || ((kind === "person" || kind === "spouse") && nameTokens(w).length === 0)) continue;
+                      used.add(w);
+                      return w;
+                    }
+                    return "";
+                  };
+                  return { item: i.id, questionId: i.questionId, cue: "Школу я в Уштобе кончил, десять классов", quote: { start: "Школу я в Уштобе", end: "в пятьдесят восьмом" }, found: i.need.map((need) => ({ need, words: pick(need) })).filter((f) => f.words) };
+                })
+              : [],
+          }),
+        },
+      });
+      const s = await t.start();
+      const seen: { id: string; block: string; text: string }[] = [];
+      let r = await t.answer(s.sessionId, told);
+      for (let i = 0; i < 120 && r.type !== "finished"; i++) {
+        if (r.type === "followup") seen.push({ id: r.questionId, block: q(r.questionId)?.block ?? "", text: r.text });
+        else if (r.type === "nextQuestion") seen.push({ id: r.question.id, block: r.question.block, text: r.question.ru });
+        else if (r.type === "blockDone" && r.nextQuestion) seen.push({ id: r.nextQuestion.id, block: r.nextQuestion.block, text: r.nextQuestion.ru });
+        else break;
+        r = await t.answer(s.sessionId, KIM_PLAIN);
+      }
+      const youth = seen.filter((x) => x.block === "youth");
+      // ни одного раздела без вопроса
+      for (const block of ["roots", "childhood", "youth", "work", "love", "hardship", "traditions", "legacy"]) expect(seen.some((x) => x.block === block), block).toBe(true);
+      // в «Юности» — один вопрос, и он углубление по рассказанному, а не вопрос банка заново
+      expect(youth).toHaveLength(1);
+      expect(youth[0]!.text).toMatch(/^(?:[^«]*)Вы рассказывали: «Школу я в Уштобе кончил, десять классов»/);
+    });
   });
 });
