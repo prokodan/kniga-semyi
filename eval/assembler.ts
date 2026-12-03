@@ -14,6 +14,7 @@
 // Истории: у тестовых личностей из «Тестовых личностей» (раздел персонажа «Ответы по вопросам») — ответы и уточнения из таблиц,
 // edit как в конвейере (lib/pipeline/steps/edit.ts: повторы из ранних глав убираются, словарь семьи во входе), без ИИ-персонажа;
 // у прочих персонажей — интервью-симулятор (eval/sim/run.ts) на первых N вопросах.
+import { evalConcurrency, mapLimit } from "./concurrency";
 import { resolveBank } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import type { AiRouter } from "@/lib/ai/router";
@@ -324,6 +325,8 @@ export interface AsmOptions {
   translateLadder?: readonly string[];
   /** Переводить главы (по умолчанию — да, вместе со связками; у моделей сравнения выключено) */
   translate?: boolean;
+  /** #607: сколько глав личности считать сразу (сборка, оценка, связки). Не задано — EVAL_CONCURRENCY (по умолчанию 3); 1 — по очереди */
+  concurrency?: number;
 }
 
 export async function runAssembler(o: AsmOptions): Promise<AsmRun> {
@@ -338,14 +341,19 @@ export async function runAssembler(o: AsmOptions): Promise<AsmRun> {
   // «до»: порядок историй в главе — как спрашивали (lib/book/order.ts: created_at). «После» (2a) — по костяку (spineOrder).
   const kkOriginal = !scripted && o.persona.bookLangs?.[0] === "kk";
   const chapters: AsmChapterResult[] = [];
-  for (const ch of chaptersBefore(stories)) {
-    let coherence: CoherenceScore | null = null;
+  // #607: оценки глав независимы — по нескольку сразу (EVAL_CONCURRENCY), результаты и ошибки — в порядке глав
+  const before = chaptersBefore(stories);
+  const judged0 = await mapLimit(before, o.concurrency ?? evalConcurrency(), async (ch) => {
     try {
-      coherence = await judgeCoherence(judge.ai, ch);
+      return { coherence: await judgeCoherence(judge.ai, ch), error: null };
     } catch (e) {
       if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-      errors.push(`связность «${ch.title}»: ${e.message}`);
+      return { coherence: null, error: `связность «${ch.title}»: ${e.message}` };
     }
+  });
+  for (const [i, ch] of before.entries()) {
+    const coherence: CoherenceScore | null = judged0[i]!.coherence;
+    if (judged0[i]!.error) errors.push(judged0[i]!.error!);
     const answers = ch.stories.flatMap((s) => [s.answer, ...s.followups.map((f) => f.a)]);
     chapters.push({
       block: ch.block,

@@ -65,15 +65,45 @@ export function instrument(router: Pick<AiRouter, "runWithMeta">, o: InstrumentO
   const interval = o.minIntervalMs ?? 0;
   let lastLive = Number.NEGATIVE_INFINITY;
   const stats: Partial<Record<AiStep, StepStat>> = {};
+  // #607: вызовы могут идти параллельно (главы одной личности). К старту — по одному (очередь `turn`); темп общий на
+  // роутер: следующий стартует, когда предыдущий ответил (из кэша — сразу, живой — через interval после ответа) или через
+  // interval после его старта, если тот ещё в пути. По очереди (как до #607) паузы те же: ответ уже есть, ждём от его конца.
+  let turn: Promise<void> = Promise.resolve();
+  let flight: { started: number; settled: boolean; done: Promise<void> } | null = null;
   const call = async <S extends AiStep>(step: S, input: AiInput<S>, opts?: RunOptions) => {
-    const wait = lastLive + interval - clock();
-    if (wait > 0) await sleep(wait);
+    const attempt = () =>
+      router.runWithMeta(step, input, opts).then((res) => {
+        if (!res.cached) lastLive = clock();
+        return res;
+      });
+    let first: ReturnType<typeof attempt>;
+    const before = turn;
+    let release!: () => void;
+    turn = new Promise<void>((r) => (release = r));
+    await before;
     try {
-      return await router.runWithMeta(step, input, opts);
+      if (interval > 0 && flight && !flight.settled) {
+        const left = flight.started + interval - clock();
+        if (left > 0) await Promise.race([flight.done, sleep(left)]);
+      }
+      const wait = lastLive + interval - clock();
+      if (wait > 0) await sleep(wait);
+      first = attempt();
+      const mine = { started: clock(), settled: false, done: first.then(
+        () => undefined,
+        () => undefined,
+      ) };
+      void mine.done.then(() => (mine.settled = true));
+      flight = mine;
+    } finally {
+      release();
+    }
+    try {
+      return await first;
     } catch (e) {
       if (!wasRateLimited(e) || !o.retryAfterMs) throw e;
       await sleep(o.retryAfterMs);
-      return await router.runWithMeta(step, input, opts);
+      return await attempt();
     }
   };
   return {
@@ -83,7 +113,6 @@ export function instrument(router: Pick<AiRouter, "runWithMeta">, o: InstrumentO
       async run<S extends AiStep>(step: S, input: AiInput<S>, opts?: RunOptions): Promise<AiOutput<S>> {
         const t0 = clock();
         const res = await call(step, input, opts);
-        if (!res.cached) lastLive = clock();
         const s: StepStat = (stats[step] ??= { calls: 0, cached: 0, totalMs: 0, models: [] as string[] });
         s.calls += 1;
         s.totalMs += clock() - t0;
