@@ -119,7 +119,7 @@ describe("прогон сборщика: параллельно = по очер�
     };
   };
 
-  it("Сәуле, три главы: отчёт при concurrency 4 совпадает с concurrency 1 до байта; одновременно — не больше 4", async () => {
+  it("Сәуле, три главы: отчёт при concurrency 4 совпадает с concurrency 1 до байта; одновременно — не больше 4 на сторону", async () => {
     const persona = loadPersona("saule");
     const blocks = ["roots", "childhood", "youth"] as const;
     const seq = slow(2);
@@ -132,6 +132,7 @@ describe("прогон сборщика: параллельно = по очер�
     expect(a.after!.chapters.map((c) => c.block)).toEqual([...blocks]);
     expect(seq.peak()).toBe(1);
     expect(par.peak()).toBeGreaterThan(1);
-    expect(par.peak()).toBeLessThanOrEqual(4);
+    // «без флага» и «с флагом» у личности из таблиц идут вместе, у каждой стороны — свой предел: всего не больше 2 × 4
+    expect(par.peak()).toBeLessThanOrEqual(8);
   }, 60_000);
 });
