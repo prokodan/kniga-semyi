@@ -112,7 +112,7 @@ test("режим «v2» на окружении со всеми флагами: 
     expect(await flagsOn(row)).not.toContain("multi_topic");
   });
 
-  await test.step("«Да, сменить» — «новая v2»: multi_topic и long_record включены, записей с «!» нет", async () => {
+  await test.step("«Да, сменить» — «новая v2»: как «v2», но multi_topic и long_record включены", async () => {
     const row = await adminRow(page, book);
     await modeButton(row, "новая v2").click();
     await row.getByRole("button", { name: "Да, сменить на «новая v2»" }).click();
@@ -121,7 +121,10 @@ test("режим «v2» на окружении со всеми флагами: 
     await expect(row).toContainText(`labs: ${modeLabs("v2new").join(", ")}`);
     await expect(row).not.toContainText("!multi_topic");
     await expect(row).not.toContainText("!long_record");
-    expect(await flagsOn(row)).toEqual(expect.arrayContaining(["multi_topic", "long_record", "book_assembler"]));
+    for (const n of ["third_lang", "start_v2", "demo_flag"]) await expect(row).toContainText(`!${n}`);
+    // действует ровно то, что у приглашённой семьи в проде, + два флага #677 (+ только-админские — их решает окружение)
+    const on = await flagsOn(row);
+    expect(on.filter((n) => !(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)).sort()).toEqual([...TEAM_INVITE_LABS, "multi_topic", "long_record"].sort());
   });
 });
 

@@ -7,7 +7,7 @@
 //   v1        — все флаги семьи из реестра с «!»: семья как в Production без labs, на любом окружении.
 //   v2        — точно как в Production (#747): флаги v2 (как у приглашения команды / киоска) + «!» для всех остальных
 //               флагов семьи из реестра, кроме только-админских (ADMIN_ONLY_FLAGS). Среди них — "!multi_topic", "!long_record".
-//   новая v2  — те же флаги v2 + multi_topic + long_record (эпик #677), без «!»: остальное решает окружение.
+//   новая v2  — точно как «v2» (как в Production), но multi_topic и long_record (эпик #677) включены, а не выключены.
 //   свой набор — labs не совпали ни с одним режимом (флаги включали кнопками по одному, или в реестр добавили флаг).
 //
 // Основа v2 зависит от источника семьи: сама (/start) — TEAM_INVITE_LABS (./invite.ts), киоск АКНЦ — KIOSK_LABS (./kiosk.ts).
@@ -64,7 +64,7 @@ export function v2OffFlags(source: ModeSource = "family"): FlagName[] {
 export function modeLabs(mode: FamilyMode, source: ModeSource = "family"): string[] {
   if (mode === "v1") return v1OffFlags().map(offLab).sort();
   const base: readonly FlagName[] = v2Base(source);
-  const extra = mode === "v2" ? v2OffFlags(source).map(offLab) : [...NEW_V2_FLAGS];
+  const extra = v2OffFlags(source).map((n) => (mode === "v2new" && (NEW_V2_FLAGS as readonly FlagName[]).includes(n) ? n : offLab(n)));
   return [...new Set([...base, ...extra])].sort();
 }
 
@@ -97,7 +97,7 @@ export function parseKioskMode(value: unknown): KioskModeSetting {
 }
 
 /**
- * labs новой семьи киоска («v2» — KIOSK_LABS + «!» остальным флагам, «новая v2» — KIOSK_LABS + флаги #677). «Киоск на v2» выключен — пусто (v1, колонку не пишем). Режим не выбран — KIOSK_LABS, как
+ * labs новой семьи киоска («v2» — KIOSK_LABS + «!» остальным флагам, «новая v2» — то же, но флаги #677 включены). «Киоск на v2» выключен — пусто (v1, колонку не пишем). Режим не выбран — KIOSK_LABS, как
  * раньше: multi_topic и long_record решает окружение (Production — выключены, staging — включены).
  */
 export function kioskModeLabs(on: boolean, mode: KioskModeSetting): string[] {

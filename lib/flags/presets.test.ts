@@ -130,13 +130,42 @@ describe("режимы семьи", () => {
     for (const n of ADMIN_ONLY_FLAGS) expect(valuesFor(staging, { labs })[n]).toBe(true);
   });
 
-  it("новая v2 — TEAM_INVITE_LABS + multi_topic + long_record, без «!»; в Production — те же флаги, что на staging из списка", () => {
+  it("новая v2 — точно как в проде (как «v2») + multi_topic + long_record", () => {
     const labs = modeLabs("v2new");
-    expect(labs).toEqual([...TEAM_INVITE_LABS, ...NEW_V2_FLAGS].sort());
-    expect(labs.some((l) => l.startsWith("!"))).toBe(false);
-    const v = valuesFor(prod, { labs });
-    expect(v.multi_topic && v.long_record && v.book_assembler).toBe(true);
-    expect(v.third_lang).toBe(false);
+    const off = v2OffFlags().filter((n) => !(NEW_V2_FLAGS as readonly string[]).includes(n));
+    expect(labs).toEqual([...TEAM_INVITE_LABS, ...NEW_V2_FLAGS, ...off.map(offLab)].sort());
+    // от «v2» отличается только двумя флагами #677: там «!имя», здесь «имя»
+    expect(labs).toEqual(modeLabs("v2").map((l) => (l === "!multi_topic" || l === "!long_record" ? l.slice(1) : l)).sort());
+    for (const n of NEW_V2_FLAGS) {
+      expect(labs).toContain(n);
+      expect(labs).not.toContain(`!${n}`);
+    }
+    for (const n of ["third_lang", "start_v2", "demo_flag"] as const) expect(labs).toContain(`!${n}`);
+    for (const n of ADMIN_ONLY_FLAGS) {
+      expect(labs).not.toContain(`!${n}`);
+      expect(labs).not.toContain(n);
+    }
+    expect(labs).not.toContain("!kiosk_v2"); // глобальный
+    // каждый флаг семьи — либо в основе, либо флаг #677, либо с «!», либо только-админский; пересечений нет
+    for (const n of v1OffFlags()) {
+      const kinds = [
+        (TEAM_INVITE_LABS as readonly string[]).includes(n),
+        (NEW_V2_FLAGS as readonly string[]).includes(n),
+        off.includes(n),
+        (ADMIN_ONLY_FLAGS as readonly string[]).includes(n),
+      ];
+      expect(kinds.filter(Boolean).length, n).toBe(1);
+    }
+    // на любом окружении семья в «новой v2» = приглашённая семья в Production + multi_topic + long_record
+    const want = valuesFor(prod, { labs: [...inviteLabs(true), ...NEW_V2_FLAGS] });
+    expect(want.multi_topic && want.long_record).toBe(true);
+    for (const e of [staging, envFlags("preview", undefined), envFlags("development", undefined), prod]) {
+      const got = valuesFor(e, { labs });
+      for (const n of v1OffFlags()) if (!(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)) expect(got[n], n).toBe(want[n]);
+      for (const n of [...TEAM_INVITE_LABS, ...NEW_V2_FLAGS]) expect(got[n]).toBe(true);
+    }
+    // только-админские не трогает: решает окружение
+    for (const n of ADMIN_ONLY_FLAGS) expect(valuesFor(staging, { labs })[n]).toBe(true);
   });
 
   it("киоск: основа — KIOSK_LABS; «v2» на staging = семья киоска в Production", () => {
@@ -144,7 +173,12 @@ describe("режимы семьи", () => {
     expect(labs).toEqual([...KIOSK_LABS, ...v2OffFlags("kiosk").map(offLab)].sort());
     expect(labs).toEqual(expect.arrayContaining(["!multi_topic", "!long_record"]));
     for (const n of KIOSK_LABS) expect(labs).not.toContain(`!${n}`);
-    expect(modeLabs("v2new", "kiosk")).toEqual([...KIOSK_LABS, "multi_topic", "long_record"].sort());
+    const labsNew = modeLabs("v2new", "kiosk");
+    expect(labsNew).toEqual(labs.map((l) => (l === "!multi_topic" || l === "!long_record" ? l.slice(1) : l)).sort());
+    const gotNew = valuesFor(staging, { labs: labsNew });
+    const wantNew = valuesFor(prod, { labs: [...kioskLabs(true), ...NEW_V2_FLAGS] });
+    for (const n of v1OffFlags()) if (!(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)) expect(gotNew[n], n).toBe(wantNew[n]);
+    expect(gotNew.multi_topic && gotNew.long_record).toBe(true);
     const got = valuesFor(staging, { labs });
     const want = valuesFor(prod, { labs: kioskLabs(true) });
     for (const n of v1OffFlags()) if (!(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)) expect(got[n], n).toBe(want[n]);
