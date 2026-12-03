@@ -183,7 +183,11 @@ jobs:
           done
           buckets=$(curl -sS "${h[@]}" "${SUPABASE_URL%/}/storage/v1/bucket" | jq -r '[.[].id] | sort | join(",")')
           echo "buckets: $buckets"
-          [ "$buckets" = "audio,books,illustrations,photos" ]
+          # #709: нужные хранилища есть (лишнее — не ошибка): voice и voice-public добавила озвучка вопросов (#572),
+          # миграции идут в обе базы — список один для prod и staging. Список = BUCKETS в lib/db/index.ts.
+          for b in audio books illustrations photos voice voice-public; do
+            echo ",$buckets," | grep -q ",$b," || { echo "::error::нет хранилища $b"; exit 1; }
+          done
           routes=$(curl -sS "${h[@]}" "${SUPABASE_URL%/}/rest/v1/ai_routes?select=step" | jq length)
           echo "ai_routes: $routes"; [ "$routes" -ge 8 ]
 
