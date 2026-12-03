@@ -53,6 +53,14 @@ describe("карточка и очередь киоска (память)", () =>
     expect(view?.storyteller?.id).toBe(storyteller.id);
   });
 
+  it("#587: «Киоск на v2» — labs новой семье; без него labs не пишутся (v1)", async () => {
+    const { kiosk } = setup();
+    const v2 = await kiosk.createElder({ ...elder, labs: ["book_assembler", "consent_v2"] });
+    expect(v2.family.labs).toEqual(["book_assembler", "consent_v2"]);
+    const v1 = await kiosk.createElder({ ...elder, labs: [] });
+    expect(v1.family.labs ?? []).toEqual([]);
+  });
+
   it("не открывает семьи, созданные не в киоске", async () => {
     const { kiosk, families } = setup();
     const { family } = await families.createFamily({ name: "Семья", gift_date: null, contact: null, storyteller: { ...elder, name: "Дед" }, photo: null });
@@ -141,5 +149,21 @@ describe("сводка очереди", () => {
     });
     expect(q.map((x) => x.familyId)).toEqual(["a", "b"]);
     expect(q[1]!.archive).toBe(true);
+  });
+
+  it("#587: согласие галочкой (consent_v2) — «✓ согласие» в очереди; чужая семья не считается", () => {
+    const st = (id: string, family_id: string) => ({ id, family_id, name: id, birth_year: null, photo_url: null, consent_at: null, created_at: "2026-11-23T05:00:00Z" });
+    const q = buildQueue({
+      families: [
+        { id: "a", archive_consent: false, created_at: "2026-11-23T05:00:00Z" },
+        { id: "b", archive_consent: false, created_at: "2026-11-23T06:00:00Z" },
+      ],
+      storytellers: [st("A", "a"), st("B", "b")],
+      stories: [],
+      sessions: [],
+      volunteers: [],
+      consents: [{ family_id: "a", storyteller_id: "A", kind: "recording" }],
+    });
+    expect(Object.fromEntries(q.map((x) => [x.familyId, x.consent]))).toEqual({ a: true, b: false });
   });
 });

@@ -2,6 +2,7 @@
 // статус книги, цена книги (тариф + допы из demo_orders), расход ИИ, ссылки на семью, книгу и словарь имён.
 // Вход — наш ADMIN_PIN (cookie та же, что у /admin и /admin/ai). Токены семей — только в ссылках этой страницы.
 // #223: флаги функций — список с описанием и где включены; у семьи — переключатели families.labs.
+// #587: «Киоск на v2» — переключатель (app_settings, поверх флага окружения kiosk_v2) и список KIOSK_LABS новой семьи киоска.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,6 +14,8 @@ import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { buildAdminFamilies, filterAdminFamilies, gapsLabel, labsCount, priceLabel, totals, type AdminFamily, type SourceView } from "./_lib/families";
 import { loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
+import { KIOSK_LABS, type KioskV2State } from "@/lib/flags/kiosk";
+import { kioskV2State, setKioskV2 } from "@/lib/flags/kiosk-switch";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -78,6 +81,63 @@ async function toggleLabAction(fd: FormData) {
   backTo(ret, "ok", message);
 }
 
+async function kioskV2Action(fd: FormData) {
+  "use server";
+  const ret = fd.get("return");
+  if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  const v = String(fd.get("kiosk_v2") ?? "");
+  const setting = v === "on" ? true : v === "off" ? false : v === "env" ? null : undefined;
+  if (setting === undefined) backTo(ret, "err", "Неизвестное значение переключателя.");
+  try {
+    await setKioskV2(setting);
+  } catch (e) {
+    console.error("[admin/families] kiosk_v2:", e instanceof Error ? e.message : e);
+    backTo(ret, "err", `Не удалось переключить «Киоск на v2»: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  revalidatePath("/admin/families");
+  backTo(ret, "ok", setting === null ? "«Киоск на v2»: как в окружении" : `«Киоск на v2»: ${setting ? "включён" : "выключен"} вручную`);
+}
+
+function KioskV2Section({ state, returnTo }: { state: KioskV2State; returnTo: string }) {
+  const why = state.source === "admin" ? "вручную в админке" : `окружением (${env.vercelEnv()})`;
+  const buttons: { value: "on" | "off" | "env"; label: string; current: boolean }[] = [
+    { value: "on", label: "Включить", current: state.setting === true },
+    { value: "off", label: "Выключить", current: state.setting === false },
+    { value: "env", label: `Как в окружении (${state.envOn ? "включён" : "выключен"})`, current: state.setting === null },
+  ];
+  return (
+    <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4 text-sm shadow-card" aria-label="Киоск на v2" data-kiosk-v2={state.on ? "on" : "off"}>
+      <h2 className="flex flex-wrap items-center gap-2 font-serif text-lg">
+        Киоск на v2 <Badge tone={state.on ? "ok" : "off"}>{state.on ? "включён" : "выключен"}</Badge>
+      </h2>
+      <p className="text-ink-soft">
+        Сейчас {state.on ? "включён" : "выключен"} {why}. Включён — новая семья из киоска АКНЦ сразу получает в labs флаги ниже (интервью по
+        костяку, связные главы, согласие галочкой); выключен — семья киоска без labs, киоск и кабинет центра v1. Уже созданные семьи не
+        меняются — им флаги включают кнопками в карточке.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {buttons.map((b) => (
+          <form key={b.value} action={kioskV2Action}>
+            <input type="hidden" name="kiosk_v2" value={b.value} />
+            <input type="hidden" name="return" value={returnTo} />
+            <button
+              type="submit"
+              aria-pressed={b.current}
+              className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${b.current ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
+            >
+              {b.current ? `✓ ${b.label}` : b.label}
+            </button>
+          </form>
+        ))}
+      </div>
+      <p className="text-muted">Флаги новой семьи киоска ({KIOSK_LABS.length}, lib/flags/kiosk.ts · docs/v2/KIOSK_V2.md):</p>
+      <p className="font-mono" data-kiosk-labs>
+        {[...KIOSK_LABS].sort().join(", ")}
+      </p>
+    </section>
+  );
+}
+
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
   if (FLAGS[name].everyone) return { text: "включён всем (everyone)", tone: "ok" };
@@ -105,7 +165,7 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
               </p>
               <p>{info.description}</p>
               <p className="text-muted">
-                семей с флагом: {counts.get(n) ?? 0} · ведёт {info.owner} ·{" "}
+                {info.scope === "global" ? "глобальный — семьёй не включается" : `семей с флагом: ${counts.get(n) ?? 0}`} · ведёт {info.owner} ·{" "}
                 <a className="underline" href={`${ISSUES}/${info.issue}`}>
                   #{info.issue}
                 </a>
@@ -119,10 +179,12 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
 }
 
 function LabToggles({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
-  if (FLAG_NAMES.length === 0) return null;
+  // #587: глобальные флаги (kiosk_v2) семьёй не включаются — кнопок для них нет
+  const names = FLAG_NAMES.filter((n) => FLAGS[n].scope !== "global");
+  if (names.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-2">
-      {FLAG_NAMES.map((n) => {
+      {names.map((n) => {
         const on = f.labs.includes(n);
         return (
           <form key={n} action={toggleLabAction}>
@@ -210,6 +272,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
 
   let all: AdminFamily[] | null = null;
   let memory = false;
+  const kioskV2 = await kioskV2State();
   try {
     const r = await loadAdminFamilyRows();
     memory = r.source === "memory";
@@ -276,6 +339,8 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
           </p>
         </section>
       ) : null}
+
+      <KioskV2Section state={kioskV2} returnTo={returnTo} />
 
       {all ? <FlagsSection counts={labsCount(all)} /> : null}
 

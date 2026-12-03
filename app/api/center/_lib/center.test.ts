@@ -56,6 +56,21 @@ describe("счётчики кабинета АКНЦ", () => {
     expect(c.books).toEqual({ none: 1, draft: 1, building: 0, ready: 1, failed: 0 });
     expect(c.booksBuiltToday).toBe(1);
     expect(c.archive).toBe(2);
+    expect(c.checkConsented).toBe(0); // галочек нет — подпись «Голосовое согласие», как раньше
+  });
+
+  it("#587: согласие галочкой (family_consents) считается согласием; за всю семью — тоже", () => {
+    const r = rows();
+    r.storytellers.push({ id: "s4", family_id: "f1", name: "Ким Пётр", birth_year: 1935, consent_at: null, created_at: OLD });
+    r.consents = [
+      { family_id: "f1", storyteller_id: "s4", kind: "recording" },
+      { family_id: "f2", storyteller_id: null, kind: "recording" },
+    ];
+    const c = buildCounters(r, since);
+    expect(c.consented).toBe(4);
+    expect(c.checkConsented).toBe(2);
+    const kim = buildFamilies(applyFilter(r)).find((f) => f.id === "f1")!;
+    expect(kim.storytellers.map((s) => s.consent)).toEqual([true, true]);
   });
 
   it("#201: кабинет центра — только семьи киоска; семьи /start (source=family) не видны нигде", () => {
