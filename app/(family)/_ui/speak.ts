@@ -12,7 +12,12 @@
 //  - Живой мостик не готов за LIVE_WAIT_MS (8 с) — нейтральный мостик из библиотеки, затем вопрос. Пора говорить, а нечего
 //    — фраза-ожидание («Так… сейчас спрошу дальше»). Живой вопрос не готов за 8 с с его очереди / упал / файл не скачался
 //    → голос браузера (поломка).
-//  - Каждый вопрос — замер в /admin/voice: синтезом или браузером, время до первого звука и до вопроса (sendBeacon).
+//  - Фраза-ожидание — от нажатия «Отправить» (поправка 02.12): текста следующего вопроса нет спустя PRE_TEXT_FILLER_MS
+//    (3 с) — звучит фраза-ожидание, не дожидаясь текста; до мостика — не больше двух, подряд одна и та же не звучит.
+//    Вторая: текста всё нет — через SILENCE_MS (2,5 с) тишины; текст уже пришёл — посередине ожидаемой тишины до
+//    мостика (BRIDGE_EXPECT_MS), чтобы мостик не ждал, пока она договорит.
+//  - Каждый вопрос — замер в /admin/voice: синтезом или браузером, время до первого звука и до вопроса (sendBeacon);
+//    после «Отправить» — ещё и этапы от нажатия: загрузка → текст → отклик → мостик → вопрос (voiceStage, stages).
 // Без флага — только голос браузера (ru-RU), всё как было. Флаг включает экран: useQuestionVoice(on, token) и
 // useVoicePreload(on, token, session, вопрос). speak(text, { bridge }) — мостик отдельно (начало text).
 //
@@ -28,6 +33,8 @@
 //    Ошибка автоозвучки до старта («not-allowed» и т. п., кроме нашей отмены) — тоже «blocked», а не тихий idle.
 //  - #572: у аудио то же: play() без жеста → NotAllowedError → «blocked»; верим только событию playing. Звук
 //    разблокируем на первом жесте страницы (тихий файл на том же элементе) и в нажатии «▶ Прослушать вопрос».
+//  - #556: на экран интервью приходят и с другого экрана (после оплаты — «Продолжить запись»): жест был там, а
+//    разблокировать некому — вопрос молчал до «▶». Тот экран зовёт primeVoice() в нажатии и переходит без перезагрузки.
 import { useEffect, useSyncExternalStore } from "react";
 import { isAppleWebKit } from "@/components/recorder/mime";
 import { isSpeechBlocked, onSpeechBlocked, setVoiceAudio } from "@/components/recorder/silence";
@@ -42,8 +49,31 @@ export const AUTO_START_MS = 1000;
 export const LIVE_WAIT_MS = 8000;
 /** #593: пора говорить (показан вопрос), а нечего — спустя столько звучит фраза-ожидание из библиотеки */
 export const FILLER_AFTER_MS = 600;
-/** #593: не больше стольких фраз-ожиданий на вопрос: одна — пока ждём мостик, одна — пока ждём вопрос после мостика */
-const MAX_FILLERS = 2;
+/**
+ * Фразы-ожидания (#593, поправка 02.12): до мостика — не больше двух (считая ту, что прозвучала ещё до прихода текста);
+ * после прозвучавшего мостика, пока ждём вопрос, — ещё одна.
+ */
+const MAX_FILLERS_BEFORE_BRIDGE = 2;
+const MAX_FILLERS_AFTER_BRIDGE = 1;
+/** Нажали «Отправить», а текста следующего вопроса нет спустя столько — фраза-ожидание (отсчёт от нажатия, не от текста) */
+export const PRE_TEXT_FILLER_MS = 3000;
+/** Следующая фраза-ожидание — не раньше чем через столько тишины после прошлой (цель — тишина не дольше ≈ 2,5 с подряд) */
+export const SILENCE_MS = 2500;
+/**
+ * Сколько обычно проходит от прихода текста до готового живого мостика (синтез на сервере начат вместе с ответом):
+ * медиана синтеза gemini-3.8-flash-tts 4,0 с (ai_usage, 02.12) + ≈ 0,3 с на доставку файла. По этому сроку вторая
+ * фраза-ожидание ставится ПОСЕРЕДИНЕ ожидаемой тишины — чтобы не было ни долгой паузы, ни мостика, который ждёт, пока
+ * она договорит. Сменили голос на заметно более быстрый или медленный — поправить (этапы в /admin/voice покажут).
+ */
+export const BRIDGE_EXPECT_MS = 4300;
+/** Меньше такой паузы вокруг фразы-ожидания не оставляем: иначе она сливается с соседним звуком */
+const MIN_GAP_MS = 700;
+/** Текст пришёл (voiceStage("text")), а вопрос не начали озвучивать за столько — ход закончился не вопросом (глава, оплата) */
+const TURN_ADOPT_MS = 3000;
+/** Нажатие «Отправить» старше — уже не «ход» этого вопроса */
+const TURN_TTL_MS = 90_000;
+/** MP3 библиотеки и живого синтеза — 64 кбит/с: 8 байт на миллисекунду (длительность мостика в склеенном файле) */
+const MP3_BYTES_PER_MS = 8;
 /** #593: мостик готов, а вопрос докачивается — столько ждём, чтобы сыграть их одним MP3 */
 const JOIN_GRACE_MS = 250;
 /** #572: дольше файл библиотеки не качаем — это уже поломка сети, тогда голос браузера */
@@ -172,6 +202,15 @@ function unlockAudio(): void {
   } catch {
     // нет звука на устройстве — останется голос браузера
   }
+}
+
+/**
+ * #556: нажатие на экране ПЕРЕД интервью («Продолжить запись» после оплаты) — жест. Разблокируем звук прямо в его
+ * обработчике; переход на /record — клиентский (документ и этот элемент аудио те же), поэтому первый вопрос прозвучит
+ * сам, без «▶ Прослушать вопрос». Вызывать только из обработчика нажатия и только семье с флагом question_voice.
+ */
+export function primeVoice(): void {
+  unlockAudio();
 }
 
 const GESTURES = ["touchend", "click", "keydown"] as const;
@@ -303,7 +342,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0,
 function report(
   text: string,
   token: string,
-  m: { outcome: "synth" | "browser"; kind: Kind; waitMs: number; totalMs: number; filler: boolean; bridgeNeutral: boolean; reason?: string },
+  m: { outcome: "synth" | "browser"; kind: Kind; waitMs: number; totalMs: number; filler: boolean; bridgeNeutral: boolean; reason?: string; stages?: Stages | null },
 ): void {
   if (reported.has(text)) return;
   reported.add(text);
@@ -316,6 +355,7 @@ function report(
     filler: m.filler,
     bridgeNeutral: m.bridgeNeutral,
     ...(m.reason ? { reason: m.reason } : {}),
+    ...(m.stages && Object.keys(m.stages).length ? { stages: m.stages } : {}),
   });
   try {
     if (typeof navigator !== "undefined" && navigator.sendBeacon?.("/api/voice/metric", new Blob([body], { type: "application/json" }))) return;
@@ -342,18 +382,24 @@ const fillerPool: Pool = { urls: [], last: null };
 const ackPool: Pool = { urls: [], last: null };
 const neutralPool: Pool = { urls: [], last: null };
 
-/** Только уже скачанная (или почти) — ждать такую фразу нельзя; нет — null. */
-async function pickFrom(pool: Pool): Promise<Blob | null> {
+/** Выбрать фразу, но ещё не считать её прозвучавшей (её могут так и не сыграть): файл и «отметить сыгранной». */
+async function choose(pool: Pool): Promise<{ blob: Blob; used: () => void } | null> {
   const rest = pool.urls.filter((u) => u !== pool.last);
   const url = rest[Math.floor(Math.random() * rest.length)] ?? pool.urls[0];
   if (!url) return null;
   try {
-    const b = await withTimeout(loadAudio(url), 300);
-    pool.last = url;
-    return b;
+    const blob = await withTimeout(loadAudio(url), 300);
+    return { blob, used: () => void (pool.last = url) };
   } catch {
     return null;
   }
+}
+
+/** Только уже скачанная (или почти) — ждать такую фразу нельзя; нет — null. */
+async function pickFrom(pool: Pool): Promise<Blob | null> {
+  const c = await choose(pool);
+  c?.used();
+  return c?.blob ?? null;
 }
 
 /**
@@ -387,32 +433,138 @@ function playClip(my: () => boolean, blobs: Blob[], onSound: () => void): Promis
   });
 }
 
-/** #593: играет отклик после ответа — новый вопрос ждёт его конца, а не обрывает. */
+/** #593: играет отклик после ответа или фраза-ожидание до прихода текста — новый вопрос ждёт конца, а не обрывает. */
 let ackPlaying: Promise<unknown> | null = null;
+
+function prelude(p: Promise<unknown>): void {
+  const q = p.finally(() => {
+    if (ackPlaying === q) ackPlaying = null;
+  });
+  ackPlaying = q;
+}
+
+/** Этапы от нажатия «Отправить», мс: загрузка готова → текст пришёл → отклик → (фраза-ожидание) → мостик → вопрос. */
+export interface Stages {
+  upload?: number;
+  text?: number;
+  ack?: number;
+  filler?: number;
+  bridge?: number;
+  question?: number;
+}
+
+/** Ход: от нажатия «Отправить» до звука следующего вопроса. */
+interface Turn {
+  /** Когда нажали */
+  at: number;
+  /** Фраз-ожиданий уже прозвучало (до мостика) и когда стихла последняя */
+  fillers: number;
+  lastFillerEnd: number | null;
+  /** Ответ интервью пришёл (voiceStage("text")) — фразы-ожидания «до текста» больше не нужны */
+  textAt: number | null;
+  /** Следующий вопрос уже озвучивается — ход его */
+  taken: boolean;
+  stages: Stages;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+let turn: Turn | null = null;
+
+function dropTurn(): void {
+  if (turn?.timer) clearTimeout(turn.timer);
+  turn = null;
+}
+
+/** Вопрос начинает озвучиваться: если он — продолжение нажатия «Отправить», забрать ход (счётчик фраз, этапы). */
+function adoptTurn(now: number): Turn | null {
+  const t = turn;
+  if (!t || t.taken) return null;
+  if (t.timer) clearTimeout(t.timer);
+  t.timer = null;
+  const fresh = t.textAt !== null ? now - t.textAt < TURN_ADOPT_MS : now - t.at < TURN_TTL_MS;
+  if (!fresh) {
+    turn = null;
+    return null;
+  }
+  t.taken = true;
+  t.stages.text ??= now - t.at;
+  return t;
+}
+
+/**
+ * Этап хода для замера (/admin/voice → «Как прозвучали вопросы»): экран зовёт после загрузки записи ("upload") и когда
+ * пришёл ответ интервью ("text"). С приходом текста фразы-ожидания «до текста» прекращаются. Без нажатия — ничего.
+ */
+export function voiceStage(stage: "upload" | "text"): void {
+  const t = turn;
+  if (!t || t.taken) return;
+  const now = Date.now();
+  t.stages[stage] ??= now - t.at;
+  if (stage !== "text") return;
+  t.textAt ??= now;
+  if (t.timer) clearTimeout(t.timer);
+  t.timer = null;
+}
+
+/**
+ * Ход закончился без следующего вопроса (запись не загрузилась; сохранили запись к другому вопросу): фразы-ожидания
+ * больше не нужны. Уже звучащий отклик договаривает.
+ */
+export function voiceTurnOver(): void {
+  dropTurn();
+}
 
 /**
  * #593 (поправка Данила): рассказчик закончил ответ (нажал «Отправить») — сразу короткий отклик из библиотеки («Спасибо.»,
  * «Понимаю…»), пока идут расшифровка и next_question. Подряд один и тот же не звучит. Только с хорошим голосом.
+ * Отсюда же — отсчёт хода: текста следующего вопроса нет спустя PRE_TEXT_FILLER_MS — фраза-ожидание, не дожидаясь текста
+ * (и ещё одна через SILENCE_MS тишины; всего до мостика — не больше MAX_FILLERS_BEFORE_BRIDGE).
  */
 export function speakAck(): void {
-  if (!cloud || !hasAudio() || isSpeechBlocked() || !ackPool.urls.length) return;
+  if (!cloud || !hasAudio() || isSpeechBlocked()) return;
   unlockAudio(); // нажатие «Отправить» — жест
   const my = ++gen;
   clearTimer();
+  dropTurn();
   if (hasSynth()) window.speechSynthesis.cancel();
   set({ status: "idle", text: null });
-  const play = pickFrom(ackPool).then((b) => (b && my === gen && !isSpeechBlocked() ? playClip(() => my === gen, [b], () => {}) : null));
-  const p = play.finally(() => {
-    if (ackPlaying === p) ackPlaying = null;
-  });
-  ackPlaying = p;
+  const t: Turn = { at: Date.now(), fillers: 0, lastFillerEnd: null, textAt: null, taken: false, stages: {}, timer: null };
+  turn = t;
+  if (ackPool.urls.length) {
+    prelude(pickFrom(ackPool).then((b) => (b && my === gen && !isSpeechBlocked() ? playClip(() => my === gen, [b], () => (t.stages.ack ??= Date.now() - t.at)) : null)));
+  }
+  /** всё ещё ждём текст этого хода: вопрос не начался, ответ не пришёл, ничего не перебило */
+  const waiting = () => turn === t && !t.taken && t.textAt === null && my === gen && !isSpeechBlocked();
+  const arm = (at: number) => {
+    t.timer = setTimeout(
+      () => {
+        t.timer = null;
+        void (async () => {
+          if (ackPlaying) await ackPlaying; // отклик договаривает
+          if (!waiting() || t.fillers >= MAX_FILLERS_BEFORE_BRIDGE) return;
+          const f = await pickFrom(fillerPool);
+          if (!f || !waiting()) return;
+          t.fillers++;
+          const p = playClip(() => turn === t, [f], () => (t.stages.filler ??= Date.now() - t.at)).then((r) => {
+            t.lastFillerEnd = Date.now();
+            return r;
+          });
+          prelude(p);
+          await p;
+          if (waiting() && t.fillers < MAX_FILLERS_BEFORE_BRIDGE) arm(Date.now() + SILENCE_MS);
+        })();
+      },
+      Math.max(0, at - Date.now()),
+    );
+  };
+  arm(t.at + PRE_TEXT_FILLER_MS);
 }
 
 /**
  * Хорошим голосом (#593): мостик и вопрос — два запроса сразу (на сервере синтез обоих уже идёт с момента, как готов
  * текст). Оба готовы — один склеенный MP3 без паузы: мостик → вопрос. Живой мостик не готов за LIVE_WAIT_MS — нейтральный
- * мостик из библиотеки. Пора говорить, а нечего — фраза-ожидание (не больше двух на вопрос). Живой вопрос не готов за
- * LIVE_WAIT_MS с его очереди или поломка — голос браузера (только вопрос, если мостик уже прозвучал).
+ * мостик из библиотеки. Пора говорить, а нечего — фраза-ожидание (до мостика — не больше двух, считая прозвучавшую до
+ * прихода текста; между ними — не меньше SILENCE_MS тишины). Живой вопрос не готов за LIVE_WAIT_MS с его очереди или
+ * поломка — голос браузера (только вопрос, если мостик уже прозвучал).
  */
 function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; bridge?: string | null }, token: string): void {
   const my = ++gen;
@@ -424,6 +576,11 @@ function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; br
   const since = Date.now();
   startedAt = since;
   set({ status: "preparing", text });
+  // вопрос — продолжение нажатия «Отправить»: счётчик фраз-ожиданий и этапы замера — от нажатия
+  const t = adoptTurn(since);
+  const stage = (k: keyof Stages, at = Date.now()) => {
+    if (t) t.stages[k] ??= Math.max(0, Math.round(at - t.at));
+  };
 
   const b = opts.bridge?.trim();
   const split = b && text.startsWith(b) && text.length > b.length ? { bridge: b, question: text.slice(b.length).trim() } : null;
@@ -435,7 +592,9 @@ function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; br
 
   let firstSound: number | null = null;
   const sound = () => (firstSound ??= Date.now());
-  let fillersPlayed = 0;
+  let preFillers = t?.fillers ?? 0;
+  let postFillers = 0;
+  let lastFillerEnd: number | null = null;
   let bridgeNeutral = false;
   let bridgeSounded = false;
   let blocked = false;
@@ -446,25 +605,54 @@ function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; br
     gen++;
     set({ status: "blocked", text });
   };
-  /** пора говорить, а кусок не готов спустя `after` мс — фраза-ожидание (одна на кусок); играет до конца */
-  const fillIfWaiting = async (r: { p: Promise<unknown>; done: () => unknown }, after: number): Promise<void> => {
-    if (!r.done()) await Promise.race([r.p, sleep(after)]);
-    if (r.done() || !mine() || fillersPlayed >= MAX_FILLERS || isSpeechBlocked()) return;
-    const f = await pickFrom(fillerPool);
-    if (!f || !mine() || r.done()) return;
-    fillersPlayed++;
-    if ((await playClip(mine, [f], sound)) === "blocked" && mine()) block();
+  /**
+   * Пора говорить, а кусок не готов — фраза-ожидание; играет до конца. true — прозвучала (можно ждать следующую).
+   * post — мостик уже прозвучал, ждём вопрос: сразу. pre — до мостика: первая — спустя FILLER_AFTER_MS с показа вопроса;
+   * следующая — посередине ожидаемой тишины между прошлой фразой и мостиком (since + BRIDGE_EXPECT_MS): паузы до и
+   * после равны и мостик её не ждёт; если места нет (мостик уже должен быть, а его нет) — после SILENCE_MS тишины.
+   */
+  const fillIfWaiting = async (r: { p: Promise<unknown>; done: () => unknown }, phase: "pre" | "post"): Promise<boolean> => {
+    const can = () => (phase === "pre" ? preFillers < MAX_FILLERS_BEFORE_BRIDGE : postFillers < MAX_FILLERS_AFTER_BRIDGE);
+    if (!can() || r.done()) return false;
+    const picked = await choose(fillerPool); // длительность фразы нужна до того, как решим, когда ей звучать
+    if (!picked) return false;
+    const f = picked.blob;
+    let due = 0;
+    if (phase === "pre") {
+      due = since + FILLER_AFTER_MS;
+      if (lastFillerEnd !== null) {
+        const room = (since + BRIDGE_EXPECT_MS - lastFillerEnd - f.size / MP3_BYTES_PER_MS) / 2;
+        due = Math.max(due, lastFillerEnd + (room >= MIN_GAP_MS ? Math.min(room, SILENCE_MS) : SILENCE_MS));
+      }
+    }
+    if (!r.done()) await Promise.race([r.p, sleep(due - Date.now())]);
+    if (r.done() || !mine() || !can() || isSpeechBlocked()) return false;
+    if (phase === "pre") preFillers++;
+    else postFillers++;
+    picked.used();
+    const res = await playClip(mine, [f], () => {
+      sound();
+      stage("filler");
+    });
+    lastFillerEnd = Date.now();
+    if (res === "blocked" && mine()) block();
+    return res === "ended";
+  };
+  /** до мостика: фразы-ожидания одна за другой (через тишину), пока кусок не готов и лимит не исчерпан */
+  const fillUntilReady = async (r: { p: Promise<unknown>; done: () => unknown }): Promise<void> => {
+    while (!r.done() && mine() && !blocked && (await fillIfWaiting(r, "pre")));
   };
 
   void (async () => {
     if (ackPlaying) await ackPlaying;
     if (!mine()) return;
+    lastFillerEnd = t?.lastFillerEnd ?? null; // фраза-ожидание до прихода текста могла только что доиграть
 
     // 1. мостик
     let bridgeBlobs: Blob[] = [];
     let bridgeKind: Kind | null = null;
     if (bridgeR) {
-      await fillIfWaiting(bridgeR, Math.max(0, since + FILLER_AFTER_MS - Date.now()));
+      await fillUntilReady(bridgeR);
       const r = await bridgeR.p;
       if (!mine()) return;
       if (r.ok) {
@@ -485,7 +673,10 @@ function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; br
       if (bridgeBlobs.length && !questionR.done()?.ok) {
         // вопрос ещё не готов — мостик звучит сам, вопрос — следом
         set({ status: "speaking", text });
-        const res = await playClip(mine, bridgeBlobs, sound);
+        const res = await playClip(mine, bridgeBlobs, () => {
+          sound();
+          stage("bridge");
+        });
         if (res === "blocked" && mine()) return block();
         if (!mine()) return;
         bridgeSounded = res === "ended";
@@ -497,23 +688,29 @@ function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; br
     // 2. вопрос: его очередь — с этого момента LIVE_WAIT_MS
     const turn = Date.now();
     questionDl.at = Math.min(questionDl.at, turn + LIVE_WAIT_MS);
-    if (fillersPlayed === 0 || bridgeSounded) await fillIfWaiting(questionR, bridgeSounded ? 0 : Math.max(0, since + FILLER_AFTER_MS - Date.now()));
+    if (bridgeSounded) await fillIfWaiting(questionR, "post");
+    else await fillUntilReady(questionR);
     const q = await questionR.p;
     if (!mine() || blocked) return; // перебили: новый вопрос, стоп, нажатие, блокировка звука
     if (isSpeechBlocked()) return set({ status: "idle", text }); // пока готовили, началась запись
 
     const kinds = [bridgeKind, q.kind].filter((k): k is Kind => k !== null);
     const kind: Kind = kinds.every((k) => k === "library") ? "library" : kinds.every((k) => k === "live") ? "live" : "mixed";
-    const base = { kind, filler: fillersPlayed > 0, bridgeNeutral };
+    const base = () => ({ kind, filler: preFillers + postFillers > 0, bridgeNeutral, stages: t?.stages ?? null });
     if (!q.ok) {
       const now = Date.now();
-      report(text, token, { outcome: "browser", ...base, waitMs: (firstSound ?? now) - since, totalMs: now - since, reason: q.reason });
+      stage("question", now);
+      report(text, token, { outcome: "browser", ...base(), waitMs: (firstSound ?? now) - since, totalMs: now - since, reason: q.reason });
       // поломка: синтез вопроса не готов / упал / файл не скачался — голос браузера, только то, что ещё не прозвучало
       return speakBrowser(split && bridgeSounded ? split.question : text, { ...opts, display: text });
     }
+    const bridgeMs = bridgeBlobs.reduce((n, x) => n + x.size, 0) / MP3_BYTES_PER_MS;
     playUrls([joined([...bridgeBlobs, ...q.blobs])], my, text, opts, () => {
       const now = Date.now();
-      report(text, token, { outcome: "synth", ...base, waitMs: (firstSound ?? now) - since, totalMs: now - since });
+      // мостик и вопрос одним MP3: мостик зазвучал сейчас, вопрос — после его длительности (по размеру файла)
+      if (bridgeBlobs.length) stage("bridge", now);
+      stage("question", now + bridgeMs);
+      report(text, token, { outcome: "synth", ...base(), waitMs: (firstSound ?? now) - since, totalMs: now - since });
     });
   })();
 }
@@ -760,6 +957,7 @@ export function speak(text: string, opts: { auto?: boolean; onEnd?: () => void; 
 export function stopSpeaking(): void {
   gen++;
   clearTimer();
+  dropTurn();
   if (hasSynth()) window.speechSynthesis.cancel();
   stopAudio();
   if (state.status !== "idle") set({ status: "idle", text: state.text });

@@ -39,6 +39,12 @@ export const OTK_THRESHOLDS = {
   linkMaxSentences: 2,
   /** «Наказ внукам»: не больше фраз во вставке. */
   behestMax: 5,
+  /**
+   * «Рецепт семьи» (#452, подфлаг family_recipe; решения Данила 02.12): не больше рецептов в книге; в карточке — не
+   * больше шагов и продуктов (карточка не отрывается от абзаца о блюде и должна влезть на страницу A5 вместе с переводом);
+   * рецепт — когда названо не меньше стольких продуктов; предложение длиннее — уже рассказ, а не шаг.
+   */
+  recipe: { max: 2, maxSteps: 5, maxIngredients: 12, minIngredients: 2, stepMaxWords: 32 },
   /** Попарное сравнение «глава против рассказов». */
   pairwise: {
     /** Точка равенства: глава и рассказы предпочитаются одинаково часто. */
@@ -130,6 +136,8 @@ export const PRODUCT_RULES = {
   link: "level/link.ts checkLink — связка без новых фактов и слов",
   conflicts: "level/conflicts.ts — противоречия между главами → «Проверьте: …»",
   inserts: "level/behest.ts, level/words.ts — «Наказ внукам» дословно, «Слова нашей семьи» из текста",
+  recipe: "level/recipe.ts recipeOutside — «Рецепт семьи»: каждое слово карточки стоит в истории о блюде (подфлаг family_recipe)",
+  profile: "level/profile.ts — сверка с анкетой (год и место рождения, имена родителей) → «Решения» семьи",
   // перевод: lib/book/assemble/translate.ts, back.ts, lib/pipeline/name-dict.ts
   "translate.rules": "translate.ts — правила kr-check / kk-check на главу",
   "translate.back": "back.ts — обратный перевод главы другой моделью, второй взгляд на major (#494, #567)",
@@ -329,7 +337,7 @@ export const OTK_SPEC: readonly OtkCriterion[] = [
     level: "book",
     method: "code",
     title: "Противоречия между главами найдены",
-    product: { rules: ["conflicts"], onFail: "flag", note: "семье — «Проверьте: …» со ссылками на обе истории; сами не правим" },
+    product: { rules: ["conflicts", "profile"], onFail: "flag", note: "семье — блок «Решения» на её странице со ссылками на обе истории (и сверка с анкетой: год и место рождения, имена родителей); сами не правим, в PDF блок не идёт" },
     eval: { metric: "conflicts_recall", op: "report", gate: false, note: "посев: год события сдвинут в другой главе — доля найденных; и сколько найдено в самих книгах" },
     ...std,
   },
@@ -338,7 +346,7 @@ export const OTK_SPEC: readonly OtkCriterion[] = [
     level: "book",
     method: "code",
     title: "Вставки дословны",
-    product: { rules: ["inserts"], onFail: "hide", threshold: T.behestMax, note: "«Наказ внукам» — только дословные фразы; слово без значения во вставку не идёт" },
+    product: { rules: ["inserts", "recipe"], onFail: "hide", threshold: T.behestMax, note: "«Наказ внукам» — только дословные фразы; слово без значения во вставку не идёт; «Рецепт семьи» — каждое слово карточки стоит в истории о блюде, иначе карточки нет" },
     eval: { metric: "inserts_verbatim", op: "==", threshold: 1, gate: true, note: "доля фраз «Наказа» и слов вставки, которые дословно стоят в тексте книги" },
     ...std,
   },

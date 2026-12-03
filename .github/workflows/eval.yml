@@ -34,6 +34,9 @@ on:
       - "eval/golden/**"
       - "eval/kk-check.ts"
       - "eval/kr-check.ts"
+  # #608: шум судьи ОТК — раз в неделю (вс 21:17 UTC = пн 02:17 Алматы): calibrate → PR с eval/otk/calibration.json
+  schedule:
+    - cron: "17 21 * * 0"
   workflow_dispatch:
     inputs:
       personas:
@@ -72,14 +75,23 @@ on:
         type: boolean
         default: false
       # z6/eval-speed: входы сборщика (assembler ✓). Каждая личность — своя задача, время прогона = самая долгая личность.
+      # #608: rescore и ab из формы убраны — им нужны артефакты прошлых прогонов (только из CLI: npm run eval:assembler)
       mode:
-        description: "Сборщик: режим → CLI --mode (quick | full | rescore | ab | calibrate). Шум оценщика (≈ 18 вызовов) — только calibrate"
+        description: "Сборщик: режим → CLI --mode. full — все наборы; quick — «Полная книга» из кэша (personas_set = full-book); calibrate — шум судьи (и по расписанию раз в неделю)"
         type: choice
-        options: [full, quick, rescore, ab, calibrate]
+        options: [full, quick, calibrate]
         default: full
       personas_set:
-        description: "Сборщик: личности — all | tables (saule, lyudmila, nikolai, oksana) | sim (остальные) | список через запятую"
+        description: "Сборщик: личности — all | full-book (ворота: saule, lyudmila, nikolai, oksana, pak, serik) | tables (saule, lyudmila, nikolai, oksana) | sim (остальные) | список через запятую"
         default: "all"
+      judges:
+        description: "Сборщик, mode=calibrate: сравнить судей на главах из кэша (#609) — модели через запятую, пара через «+»: gpt-5.4-mini,gpt-5.4,gpt-5.4-mini+gpt-5.4 (personas_set — до 4 личностей, напр. saule,lyudmila). Пусто — обычная калибровка"
+        default: ""
+      translate:
+        description: "Сборщик, mode=full: чьи главы переводить на языки книги — langs (набор «Языки») | all (все книги с двумя языками: цифра «перевод главой» для слайда, #600)"
+        type: choice
+        options: [langs, all]
+        default: langs
       pace_ms:
         description: "Сборщик: пауза между живыми вызовами Gemini, мс (платный ключ — 500; бесплатный — 6500)"
         default: "500"
@@ -91,7 +103,7 @@ on:
 
 # По ветке (PR — по номеру): новый прогон того же вида отменяет старый. Сборщик, сказки и обычный eval — разные группы.
 concurrency:
-  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || '') || '' }}
+  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || '') || '' }}${{ github.event_name == 'schedule' && '-calibrate' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -104,7 +116,8 @@ permissions:
 jobs:
   # #355: нужен ли прогон и для какой пары (quality/<пара>-<дата> → только она). Обычный PR без промптов / судьи — пропуск.
   scope:
-    if: github.event.action != 'closed'
+    # по расписанию (#608) идёт только калибровка судьи ОТК — обычный eval не запускаем
+    if: github.event.action != 'closed' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -328,7 +341,7 @@ jobs:
   #   каждого ответа и сохраняется после каждой личности (if: always()) — сбой или таймаут одной не теряет остальные.
   # Темп: pace_ms между живыми вызовами Gemini внутри личности (было 6500 под бесплатный ключ), повтор после 429 — через 30 с.
   assembler-prep:
-    if: github.event_name == 'workflow_dispatch' && inputs.assembler
+    if: (github.event_name == 'workflow_dispatch' && inputs.assembler) || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -345,7 +358,7 @@ jobs:
       - id: p
         env:
           SET: ${{ inputs.personas_set }}
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ github.event_name == 'schedule' && 'calibrate' || inputs.mode }}
           LAYOUT: ${{ inputs.layout }}
           PACE: ${{ inputs.pace_ms }}
         run: |
@@ -353,6 +366,8 @@ jobs:
           tables="saule,lyudmila,nikolai,oksana"
           case "${SET:-all}" in
             all) list="$all" ;;
+            # #608: набор-ворота ОТК (eval/otk/sets.ts, «Полная книга») — для quick
+            full-book) list="saule,lyudmila,nikolai,oksana,pak,serik" ;;
             tables) list="$tables" ;;
             sim) list=$(echo "$all" | tr , '\n' | grep -vxF -f <(echo "$tables" | tr , '\n') | paste -sd, -) ;;
             *) list=$(echo "$SET" | tr -d ' ') ;;
@@ -364,6 +379,7 @@ jobs:
           if ! [[ "${PACE:-500}" =~ ^[0-9]+$ ]] || [ "${PACE:-500}" -gt 60000 ]; then
             echo "## 🔴 eval сборщика: pace_ms — число мс от 0 до 60000 (сейчас: $PACE)" >> "$GITHUB_STEP_SUMMARY"; exit 1
           fi
+          # calibrate (и сравнение судей #609: calibrate + judges) — одной задачей: одни и те же главы
           layout="${LAYOUT:-matrix}"; [ "$MODE" = "calibrate" ] && layout=sequential
           # --mode в CLI появится с чатом Q: до него режим сводится к нынешнему прогону (calibrate — с --judge-noise)
           mode_flag=""; grep -Eq '(^|[^-])mode: *\{ *type' scripts/eval-assembler.ts && mode_flag=1
@@ -391,8 +407,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       QUESTIONS: ${{ inputs.questions || '4' }}
       LABEL: ${{ inputs.label || 'до / после' }}
-      MODE: ${{ inputs.mode || 'full' }}
+      MODE: ${{ github.event_name == 'schedule' && 'calibrate' || inputs.mode || 'full' }}
       MODE_FLAG: ${{ needs.assembler-prep.outputs.mode_flag }}
+      # #609: mode=calibrate + judges — сравнение судей (eval/otk/judges.ts); CLI читает OTK_JUDGES
+      OTK_JUDGES: ${{ inputs.judges }}
+      # #600: translate=all — перевод глав у всех книг прогона с двумя языками
+      OTK_TRANSLATE: ${{ inputs.translate || 'langs' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       # #447: только база «без флага» (как в #425) — поставить здесь '1'; тексты глав в отчёт — личность:раздел через запятую
       BEFORE_ONLY: ""
       PRINT: "saule:roots,saule:hardship,saule:work"
@@ -504,14 +525,25 @@ jobs:
           args=(--parts "$OUT/parts" --personas "$PERSONAS" --print "$PRINT" --out "$OUT/assembler.md" --json "$OUT/assembler.json")
           [ -z "$BEFORE_ONLY" ] && args+=(--after --compare eval/baseline/assembler-before.md --compare-after eval/baseline/assembler-after.md)
           npx tsx scripts/eval-matrix/merge.ts "${args[@]}" 2>&1 | tee "$OUT/merge.log"
-      - name: Отчёт в summary и лог
+      # #608: «Паспорт качества» (assembler.html) — в артефакт eval-assembler-<N>; ссылка — в summary и комментарий PR
+      - name: Артефакт — отчёт и паспорт
+        id: art
         if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: eval-assembler-${{ github.run_number }}
+          path: eval-out/
+          if-no-files-found: ignore
+      - name: Отчёт — summary, лог, комментарий PR
+        if: always()
+        env:
+          MODE: ${{ inputs.mode || 'full' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARTIFACT_URL: ${{ steps.art.outputs.artifact-url }}
         run: |
-          if [ -f "$OUT/assembler.md" ]; then cat "$OUT/assembler.md" >> "$GITHUB_STEP_SUMMARY"; else echo "## 🔴 eval сборщика: отчёт не создан — см. лог" >> "$GITHUB_STEP_SUMMARY"; fi
-          # Агент читает отчёт через REST API (артефакты ему недоступны). Только вымышленные личности eval.
-          if [ -f "$OUT/assembler.md" ]; then echo "::group::report.md"; cat "$OUT/assembler.md"; echo "::endgroup::"; fi
-          # строки личностей (время, вызовы ИИ) — из логов задач матрицы
-          for f in "$OUT"/parts/*.log; do grep -E '^[a-z]+ \((таблица|симулятор)\)|^  (с флагом|сборка)' "$f" || true; done
+          bash scripts/eval-matrix/publish.sh "$OUT/assembler.md"
+          # строки личностей (время, вызовы ИИ, сбои) — из логов задач матрицы; формат — eval/otk/cli.ts runBooks
+          for f in "$OUT"/parts/*.log; do grep -E '^[a-z]+ \((таблица|симулятор)\)|^  ⚠️|^#605|^\[перевод главы\]' "$f" || true; done
       - name: Сохранить кэш
         if: always() && hashFiles('eval-cache/*.json') != ''
         uses: actions/cache/save@v5
@@ -525,12 +557,6 @@ jobs:
           name: eval-cache
           path: eval-cache/
           retention-days: 30
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: eval-assembler-${{ github.run_number }}
-          path: eval-out/
-          if-no-files-found: ignore
 
   # Одной задачей, как до z6/eval-speed: layout=sequential (запасной путь, замер «до») или mode=calibrate.
   assembler-sequential:
@@ -538,6 +564,12 @@ jobs:
     if: needs.assembler-prep.outputs.layout == 'sequential'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # #608: калибровка по расписанию открывает PR с eval/otk/calibration.json — этой задаче нужна запись в репозиторий
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
     env: *asm-env
     steps:
       - uses: actions/checkout@v7
@@ -569,12 +601,45 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/eval-matrix/run.sh "${{ needs.assembler-prep.outputs.list }}" "$OUT/assembler.md" "$OUT/assembler.json" 2>&1 | tee "$OUT/assembler.log"
-      - name: Отчёт в summary и лог
+      - name: Артефакт — отчёт и паспорт
+        id: art
         if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: eval-assembler-${{ github.run_number }}
+          path: |
+            eval-out/
+            !eval-out/routes.json
+          if-no-files-found: ignore
+      - name: Отчёт — summary, лог, комментарий PR
+        if: always()
+        env:
+          ARTIFACT_URL: ${{ steps.art.outputs.artifact-url }}
+        run: bash scripts/eval-matrix/publish.sh "$OUT/assembler.md"
+      # #608: калибровка по расписанию → PR с eval/otk/calibration.json (ворота ОТК берут допуск «не хуже» оттуда).
+      # PR от GITHUB_TOKEN не запускает ci сам: перед слиянием — закрыть и открыть заново (или «Update branch»).
+      - name: Калибровка → PR
+        if: github.event_name == 'schedule' && hashFiles('eval-out/assembler.json') != ''
         run: |
-          if [ -f "$OUT/assembler.md" ]; then cat "$OUT/assembler.md" >> "$GITHUB_STEP_SUMMARY"; else echo "## 🔴 eval сборщика: отчёт не создан — см. лог" >> "$GITHUB_STEP_SUMMARY"; fi
-          # Агент читает отчёт через REST API (артефакты ему недоступны). Только вымышленные личности eval.
-          if [ -f "$OUT/assembler.md" ]; then echo "::group::report.md"; cat "$OUT/assembler.md"; echo "::endgroup::"; fi
+          jq -e '.calibration | select(.source == "measured" and .chapters > 0)' "$OUT/assembler.json" > "$RUNNER_TEMP/cal.json" || { echo "калибровка не измерена — PR не открываем" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          jq . "$RUNNER_TEMP/cal.json" > eval/otk/calibration.json
+          if git diff --quiet -- eval/otk/calibration.json; then echo "калибровка не изменилась"; exit 0; fi
+          branch="z2/calibration-$(date -u +%Y%m%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "$branch"
+          git add eval/otk/calibration.json
+          git commit -q -m "[Z2] ОТК: калибровка шума судьи $(date -u +%d.%m) (eval.yml, раз в неделю)"
+          git push -q -f origin "$branch"
+          sd=$(jq -r '.sd * 100 | round / 100' "$RUNNER_TEMP/cal.json"); dis=$(jq -r '(.orderDisagreeShare // 0) * 100 | round' "$RUNNER_TEMP/cal.json"); judge=$(jq -r '.judge // "маршрут judge"' "$RUNNER_TEMP/cal.json")
+          body="Калибровка шума судьи ОТК по расписанию (eval.yml, #608): судья ${judge}, σ очка главы ${sd}, порядки A/B и B/A не согласны в ${dis} % заходов. Ворота ОТК берут допуск «не хуже» из этого файла (docs/v2/QUALITY_OTK.md §4).
+
+          Как проверить: [прогон]($RUN_URL) — таблица по главам в summary.
+
+          PR открыт GITHUB_TOKEN: проверки ci сами не запускаются — закройте и откройте PR заново (или «Update branch»), потом сливайте.
+
+          Флаг: не нужен — данные калибровки eval, продукт не меняется"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" -f title="[Z2] ОТК: калибровка судьи $(date -u +%d.%m)" -f head="$branch" -f base="${GITHUB_REF_NAME}" -f body="$(echo "$body" | sed 's/^          //')" --jq '.html_url' | tee -a "$GITHUB_STEP_SUMMARY" || echo "::warning::PR с калибровкой не открыт (возможно, уже есть) — ветка $branch запушена"
       - name: Сохранить кэш
         if: always() && hashFiles('eval-cache/*.json') != ''
         uses: actions/cache/save@v5
@@ -588,14 +653,6 @@ jobs:
           name: eval-cache
           path: eval-cache/
           retention-days: 30
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: eval-assembler-${{ github.run_number }}
-          path: |
-            eval-out/
-            !eval-out/routes.json
-          if-no-files-found: ignore
 
   # #466: сказки — порог и объём (docs/v2/TALES.md §4.3): сказка по 3 / 5 / 8 главам у тестовых личностей (ответы из таблиц,
   # edit как в конвейере — кэш общий с eval сборщика). Только вручную, tales ✓. Отчёт — summary, лог (группа report.md),

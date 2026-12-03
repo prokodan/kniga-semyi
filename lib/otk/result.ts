@@ -72,6 +72,17 @@ export const chapterLang = z.object({
   namesWrong: z.number().nullable().default(null),
   /** Почему перевод главы не показан */
   reasons: z.array(z.string()).default([]),
+  /**
+   * #615: причина одним словом — чтобы долю «не главой» можно было разложить без чтения текстов причин.
+   * base_stories — раздел и по-русски показан рассказами (переводить главой нечего): это знаменатель, а не качество перевода;
+   * rules — перевод не прошёл правила без ИИ; major — major обратного перевода, подтверждённый вторым взглядом;
+   * meaning — смысл ≤ порога; error — перевод или обратный перевод не состоялись (сбой ИИ, лимит прогона).
+   */
+  why: z.enum(["base_stories", "rules", "major", "meaning", "error"]).optional(),
+  /** #600: сколько раундов повтора перевода по обратному переводу состоялось (до TRANSLATION_POLICY.paragraphAttempts) */
+  rounds: z.number().int().nonnegative().optional(),
+  /** #600: повтор был нужен, но не состоялся — причина (ИИ недоступен: какие модели и почему; лимит вызовов прогона) */
+  retryError: z.string().optional(),
 });
 
 export const otkChapter = z.object({
@@ -80,9 +91,14 @@ export const otkChapter = z.object({
   stories: z.number().int().nonnegative(),
   /**
    * Что видит читатель по правилам продукта (lib/otk/spec.ts): chapter — глава; stories — рассказы по отдельности;
-   * unrated — глава ждёт оценщика (сбой судьи, не отказ).
+   * unrated — глава ждёт: сбой ИИ на сборке или у судьи (не отказ главе — в продукте шаг повторит таймер).
    */
   shown: z.enum(["chapter", "stories", "unrated"]),
+  /**
+   * #576: у unrated — на каком шаге сбой ИИ («ответ не JSON», «неверный формат», модель недоступна): assemble — глава не
+   * собрана, judge — собрана, но судья не ответил. Такие разделы не «отклонённые» и в долю отклонённых не идут.
+   */
+  aiFailure: z.enum(["assemble", "judge"]).optional(),
   /** Почему рассказами (проверки кодом и / или судья) */
   reasons: z.array(z.string()).default([]),
   /** Глава не собиралась вовсе: рассказчик отвечает одним-двумя словами (#530) */
@@ -127,7 +143,8 @@ export const otkBook = z.object({
     .nullable()
     .default(null),
   /** Связки: сколько пар соседних глав, сколько связок показано, какие из показанных нарушают «без новых фактов» */
-  links: z.object({ total: z.number(), made: z.number(), violations: z.array(z.string()).default([]) }),
+  /** aiFailed (#576) — связок, не сделанных из-за сбоя ИИ («неверный формат»): не «связка не прошла проверку» */
+  links: z.object({ total: z.number(), made: z.number(), violations: z.array(z.string()).default([]), aiFailed: z.number().optional() }),
   /** Противоречия: найдено в книге; посев (год события сдвинут в другой главе) — сколько посеяно и найдено */
   conflicts: z.object({ found: z.number(), seeded: z.number(), seededFound: z.number(), /** посеянные события, которые сверка не нашла */ missed: z.array(z.string()).default([]) }),
   /** Вставки: фраз «Наказа» всего / дословных; слов вставки всего / стоящих в тексте; слов без значения */

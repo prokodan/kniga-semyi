@@ -75,6 +75,17 @@ export interface SpineState {
   locked?: boolean;
   /** Книга оплачена (демо-заказ) — проверили один раз, больше в базу не ходим */
   paid?: boolean;
+  /** #492 (подфлаг gap_questions на старте сессии): интервью задаёт вопросы по пробелам собранных глав (lib/interview/gaps.ts) */
+  gap_on?: boolean;
+  /**
+   * #492: пробелы, о которых уже спросили («R4:empty», «R3:name», «C1:year») — во всех сессиях рассказчика (новая сессия
+   * берёт список из прошлой): второй раз о том же не спрашиваем, что бы ни ответили.
+   */
+  asked?: string[];
+  /** #492: сколько вопросов по пробелам задано в этой сессии — не больше GAPS_PER_SESSION */
+  gap_count?: number;
+  /** #492: сейчас звучит вопрос по пробелу: какой и из какого раздела к нему ушли (туда вернёмся после ответа) */
+  gap?: { key: string; from: LifeBlock } | null;
 }
 
 export interface SpineCtx {
@@ -126,6 +137,8 @@ export interface Ask {
   note?: string;
   /** Бережная фраза пункта: «Если не хочется — можно пропустить» */
   gentle?: string;
+  /** #555: пол рассказчика для текста банка без ИИ (m / f; null — не указан). Нет поля — текст банка как есть. */
+  gender?: StorytellerGender | null;
   /** Текст банка задавать нельзя (детей нет, а вопрос «о детях и внуках») — только в формулировке next_question */
   reword?: boolean;
   window?: WindowMode;
@@ -205,6 +218,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     level: item?.level ?? "nice",
     ...(notes.length ? { note: notes.join("; ") } : {}),
     ...(item?.gentle ? { gentle: gentlePhrase(item.gentle) } : {}),
+    gender: spine.gender ?? null,
     ...(reword ? { reword } : {}),
     ...(window ? { window } : {}),
     ...(recall ? { recall } : {}),
@@ -423,8 +437,19 @@ export const slotId = (item: string, key: string) => `${item}.${key}`;
 const PERSON: Record<string, { ask: (home: string | null, g: StorytellerGender | null | undefined) => string }> = {
   R3: { ask: (home) => (home ? `Вы называли её ${home}, а как её звали по имени?` : "А как звали вашу маму?") },
   R4: { ask: (home) => (home ? `Вы называли его ${home}, а как его звали по имени?` : "А как звали вашего папу?") },
-  L1: { ask: (_h, g) => (g === "f" ? "А как звали вашего мужа?" : g === "m" ? "А как звали вашу жену?" : "А как звали вашего мужа или жену?") },
+  L1: { ask: (_h, g) => (g === "f" ? "А как звали вашего мужа?" : g === "m" ? "А как звали вашу жену?" : "А как звали вашу вторую половину?") },
 };
+/**
+ * #492: вопрос об имени близкого без ИИ — тот же текст, что у правила имён («Вы называли её апа, а как её звали по
+ * имени?» / «А как звали вашу маму?»). null — у пункта имя не спрашиваем (не мама, не папа и не супруг).
+ */
+export function nameAskText(itemId: string, spine: SpineState): string | null {
+  const person = PERSON[itemId];
+  if (!person) return null;
+  const home = spine.slots?.[slotId(itemId, "home_name")]?.value ?? null;
+  return person.ask(home && !/^(мама|папа)$/i.test(home) ? home : null, spine.gender);
+}
+
 /** Слоты-имена и списки имён, которые берём из любого ответа любой главы (древо, сказка, подписи). */
 const GLOBAL_SLOTS = ["R3.name", "R3.home_name", "R4.name", "R4.home_name", "L1.name", "L2.names", "L2.count", "G1.grandchildren", "R1.place", "R1.year"];
 
@@ -685,9 +710,39 @@ export function recallText(ask: Ask): string | null {
   return `${head} ${tail}`;
 }
 
+/**
+ * #555: тексты банка, где в вопросе «муж или жена», «дед или бабушка», — по полу рассказчика, без ИИ. Ключ — id вопроса
+ * костяка; n — пол не указан: нейтрально, без «или». Только интервью по костяку (флаг book_assembler): сам банк и входы ИИ
+ * (candidateQuestions → ключ ai_cache) не меняются — модель и так получает пол в spine.gender.
+ * Пакеты, которые переформулируют эти вопросы, должны добавить сюда свой вариант (тест: вопросов с «или» по полу нет).
+ */
+export const GENDER_TEXTS: Record<string, { m: string; f: string; n: string }> = {
+  "love-01": {
+    m: "Как вы познакомились с вашей женой?",
+    f: "Как вы познакомились с вашим мужем?",
+    n: "Как вы встретили свою вторую половину?",
+  },
+  "legacy-05": {
+    m: "Слова деда: что самое важное вы хотите сказать внукам? Скажите так, как сказали бы им сами.",
+    f: "Слова бабушки: что самое важное вы хотите сказать внукам? Скажите так, как сказали бы им сами.",
+    n: "Слова внукам: что самое важное вы хотите им сказать? Скажите так, как сказали бы им сами.",
+  },
+};
+
+/** Вопрос банка по полу рассказчика: вариант есть только для текста общего банка (пакет переписал вопрос — его текст). */
+function genderText(ask: Ask): string {
+  const ru = ask.question.ru.trim();
+  if (ask.gender === undefined) return ru;
+  const v = GENDER_TEXTS[baseQuestionId(ask.question.id)];
+  if (!v || !GENDER_OR.test(ru)) return ru;
+  return ask.gender === "m" ? v.m : ask.gender === "f" ? v.f : v.n;
+}
+/** «мужем или женой», «деда или бабушки» — выбор по полу, который рассказчику слышать не нужно. */
+export const GENDER_OR = /(муж\S*\s+или\s+жен|жен\S*\s+или\s+муж|дед\S*\s+или\s+баб|баб\S*\s+или\s+дед|супруг\S*\s+или\s+супруг|он\s+или\s+она|его\s+или\s+её)/i;
+
 /** Текст вопроса без ИИ: вопрос банка (или уточнение уже прозвучавшей темы, #486) + бережная фраза пункта. */
 export function bankText(ask: Ask): string {
-  const q = recallText(ask) ?? ask.question.ru.trim();
+  const q = recallText(ask) ?? genderText(ask);
   return ask.gentle && !HAS_PERMISSION.test(q) ? `${q} ${ask.gentle}` : q;
 }
 
@@ -731,6 +786,15 @@ export interface SpineGap {
   reason: "нет рассказа" | "пропущен" | "нет имени";
 }
 
+/** Обязательные пункты, которые относятся к этому рассказчику: без пунктов «другому полу» и, если детей нет, без детей и внуков. */
+export function mustItems(packs: readonly string[], spine: SpineState = {}): FamilyItem[] {
+  return spineFor(packs).filter((item) => {
+    if (item.level !== "must") return false;
+    if (item.when?.gender && spine.gender !== item.when.gender) return false;
+    return !(spine.children === "none" && (item.when?.hasChildren || item.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)) || item.id === "L2"));
+  });
+}
+
 /**
  * Пустые must-пункты семьи (§3.4 «Пробелы»): для интервью (must-первыми и отложенные «позже») и для админки.
  * `blocks` — только эти главы (например, начатые); нет — все.
@@ -747,10 +811,8 @@ export function spineGaps(input: {
   const skipped = new Set((input.skipped ?? []).map(baseQuestionId));
   const filled = spine.slots ?? {};
   const out: SpineGap[] = [];
-  for (const item of spineFor(input.packs)) {
-    if (item.level !== "must" || (input.blocks && !input.blocks.includes(item.block))) continue;
-    if (item.when?.gender && spine.gender !== item.when.gender) continue;
-    if (spine.children === "none" && (item.when?.hasChildren || item.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)) || item.id === "L2")) continue;
+  for (const item of mustItems(input.packs, spine)) {
+    if (input.blocks && !input.blocks.includes(item.block)) continue;
     const base = { item: item.id, block: item.block, title: item.title };
     const told = done.has(item.questions[0]!) || item.slots.some((s) => filled[slotId(item.id, s.key)]);
     if (!told) {

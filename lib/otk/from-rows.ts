@@ -9,6 +9,7 @@ import { linkable } from "@/lib/book/level/link";
 import { isMainRow, isShownChapter } from "@/lib/book/level/review";
 import { LIFE_BLOCKS, type BookChapter, type BookLang } from "@/lib/types";
 import { OTK_RESULT_VERSION, otkPersonaResult, pairwiseResult, rubricResult, type OtkPersonaResult } from "./result";
+import { OTK_THRESHOLDS } from "./spec";
 
 /** Проверки кодом (не судья): отказ по ним — «проверки кодом», а не мнение оценщика. */
 const JUDGE_CHECKS = ["coherence", "pairwise"];
@@ -80,6 +81,20 @@ export function resultFromRows(o: FamilyBookRows): OtkPersonaResult {
           major: back && !back.error ? back.major.length : null,
           namesWrong: tr ? (tr.checks ?? []).filter((c) => c.check === "name:dict").length : null,
           reasons: ok ? [] : why.map((x) => x.slice(0, 200)),
+          // #615: причина одним словом — «Паспорт книги» раскладывает долю перевода главой так же, как eval
+          ...(ok
+            ? {}
+            : {
+                why: !shown
+                  ? ("base_stories" as const)
+                  : tr && (tr.checks ?? []).some((c) => c.severity === "fail")
+                    ? ("rules" as const)
+                    : back?.review
+                      ? back.major.length > OTK_THRESHOLDS.translation.majorMax
+                        ? ("major" as const)
+                        : ("meaning" as const)
+                      : ("error" as const),
+              }),
         };
       }),
     };

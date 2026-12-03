@@ -8,6 +8,8 @@ import type { OtkPersonaResult, PairwiseVerdict } from "./result";
 import { OTK_SPEC, OTK_THRESHOLDS, type EvalMetric, type OtkCriterion } from "./spec";
 import { VERDICT_RU, preference, type Calibration, type Preference, type Verdict } from "./stats";
 
+export type LangWhy = "base_stories" | "rules" | "major" | "meaning" | "error" | "other";
+
 export interface LangShare {
   lang: string;
   /** story — язык рассказа (что показано читателю); translation — перевод главы на язык книги */
@@ -17,6 +19,17 @@ export interface LangShare {
   /** Из них показано главой */
   chapter: number;
   share: number;
+  /**
+   * #615, перевод: разделов, показанных главой на языке рассказа, — только их и можно показать главой в переводе.
+   * `share` считает от всех разделов (в знаменателе и разделы, показанные рассказами по-русски), `shareOfBase` — от этих.
+   * У языка рассказа base = total.
+   */
+  base: number;
+  shareOfBase: number | null;
+  /** #615, перевод: почему не главой — по причинам (ChapterLang.why); без причины — «other» */
+  why: Partial<Record<LangWhy, number>>;
+  /** #600, перевод: глав, которым нужен был повтор перевода / у скольких он состоялся / у скольких не состоялся (сбой, лимит) */
+  retry: { needed: number; done: number; failed: number };
   /** Смысл перевода 1–5 (средний по измеренным главам); null — не мерили */
   meaning: number | null;
   /** major обратного перевода у показанных глав; null — не мерили */
@@ -30,7 +43,11 @@ export interface Passport {
   /** Разделов с историями */
   chapters: number;
   /** Что видит читатель на языке рассказа */
-  shown: { chapter: number; stories: number; unrated: number; share: number };
+  /**
+   * unrated — разделов «не оценено» из-за сбоя ИИ (#576): aiFailed.assemble — глава не собрана, aiFailed.judge — судья не
+   * ответил. Это не отклонённые: `shareDecided` — доля глав среди разделов, по которым решение есть (chapter + stories).
+   */
+  shown: { chapter: number; stories: number; unrated: number; share: number; shareDecided: number | null; aiFailed: { assemble: number; judge: number } };
   /** Разделов, которые не собирались вовсе (рассказчик отвечает одним-двумя словами) */
   thin: number;
   /** По языкам книги: сначала языки рассказа, потом переводы */
@@ -53,7 +70,7 @@ export interface Passport {
   book: {
     /** «Читается как книга»: средняя по книгам; null — не оценивали */
     readable: { n: number; avg: number; thread: number; transitions: number; repeats: number; voice: number } | null;
-    links: { total: number; made: number; violations: string[] };
+    links: { total: number; made: number; violations: string[]; aiFailed?: number };
     conflicts: { found: number; seeded: number; seededFound: number; missed: string[] };
     inserts: { behest: number; behestVerbatim: number; words: number; wordsInText: number; missingWords: number };
   } | null;
@@ -72,18 +89,31 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
   const count = (k: "chapter" | "stories" | "unrated") => chapters.filter((c) => c.shown === k).length;
 
   // по языкам: язык рассказа — что показано; переводы — что показано на этом языке
-  const langs = new Map<string, { lang: string; kind: LangShare["kind"]; total: number; chapter: number; meaning: number[]; major: number[]; namesWrong: number[] }>();
-  const at = (lang: string, kind: LangShare["kind"]) => langs.get(`${kind}:${lang}`) ?? langs.set(`${kind}:${lang}`, { lang, kind, total: 0, chapter: 0, meaning: [], major: [], namesWrong: [] }).get(`${kind}:${lang}`)!;
+  const langs = new Map<string, { lang: string; kind: LangShare["kind"]; total: number; chapter: number; base: number; why: Partial<Record<LangWhy, number>>; retry: LangShare["retry"]; meaning: number[]; major: number[]; namesWrong: number[] }>();
+  const at = (lang: string, kind: LangShare["kind"]) =>
+    langs.get(`${kind}:${lang}`) ?? langs.set(`${kind}:${lang}`, { lang, kind, total: 0, chapter: 0, base: 0, why: {}, retry: { needed: 0, done: 0, failed: 0 }, meaning: [], major: [], namesWrong: [] }).get(`${kind}:${lang}`)!;
   for (const r of results) {
     const own = r.langs[0] ?? "ru";
     for (const c of r.chapters) {
       const a = at(own, "story");
       a.total += 1;
+      a.base += 1;
       if (c.shown === "chapter") a.chapter += 1;
       for (const t of c.langs) {
         const b = at(t.lang, "translation");
         b.total += 1;
+        // #615: главой в переводе можно показать только раздел, показанный главой на языке рассказа
+        if (c.shown === "chapter") b.base += 1;
         if (t.shown === "chapter") b.chapter += 1;
+        else {
+          const w: LangWhy = t.why ?? (c.shown !== "chapter" ? "base_stories" : "other");
+          b.why[w] = (b.why[w] ?? 0) + 1;
+        }
+        if (t.rounds || t.retryError) {
+          b.retry.needed += 1;
+          if (t.rounds) b.retry.done += 1;
+          else b.retry.failed += 1;
+        }
         if (t.meaning !== null) b.meaning.push(t.meaning);
         if (t.major !== null && t.shown === "chapter") b.major.push(t.major);
         if (t.namesWrong !== null) b.namesWrong.push(t.namesWrong);
@@ -96,6 +126,10 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
     total: v.total,
     chapter: v.chapter,
     share: v.total ? v.chapter / v.total : 0,
+    base: v.base,
+    shareOfBase: v.base ? Math.min(1, v.chapter / v.base) : null,
+    why: v.why,
+    retry: v.retry,
     meaning: v.meaning.length ? mean(v.meaning) : null,
     major: v.major.length ? sum(v.major) : null,
     namesWrong: v.namesWrong.length ? sum(v.namesWrong) : null,
@@ -123,7 +157,14 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
   return {
     books: results.length,
     chapters: chapters.length,
-    shown: { chapter: count("chapter"), stories: count("stories"), unrated: count("unrated"), share: chapters.length ? count("chapter") / chapters.length : 0 },
+    shown: {
+      chapter: count("chapter"),
+      stories: count("stories"),
+      unrated: count("unrated"),
+      share: chapters.length ? count("chapter") / chapters.length : 0,
+      shareDecided: count("chapter") + count("stories") ? count("chapter") / (count("chapter") + count("stories")) : null,
+      aiFailed: { assemble: chapters.filter((c) => c.shown === "unrated" && c.aiFailure === "assemble").length, judge: chapters.filter((c) => c.shown === "unrated" && c.aiFailure !== "assemble").length },
+    },
     thin: chapters.filter((c) => c.thin).length,
     byLang,
     preference: verdicts.length ? preference(verdicts, { calibration: o.calibration }) : null,
@@ -143,7 +184,7 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
     book: books.length
       ? {
           readable: read.length ? { n: read.length, avg: mean(read.map((x) => x.avg)), thread: mean(read.map((x) => x.thread)), transitions: mean(read.map((x) => x.transitions)), repeats: mean(read.map((x) => x.repeats)), voice: mean(read.map((x) => x.voice)) } : null,
-          links: { total: sum(books.map((b) => b.links.total)), made: sum(books.map((b) => b.links.made)), violations: books.flatMap((b) => b.links.violations) },
+          links: { total: sum(books.map((b) => b.links.total)), made: sum(books.map((b) => b.links.made)), violations: books.flatMap((b) => b.links.violations), aiFailed: sum(books.map((b) => b.links.aiFailed ?? 0)) },
           conflicts: { found: sum(books.map((b) => b.conflicts.found)), seeded: sum(books.map((b) => b.conflicts.seeded)), seededFound: sum(books.map((b) => b.conflicts.seededFound)), missed: books.flatMap((b) => b.conflicts.missed) },
           inserts: {
             behest: sum(books.map((b) => b.inserts.behest)),
@@ -178,6 +219,37 @@ const fails = (p: Passport, check: string): MetricValue => ({ value: p.codeFails
 const translated = (p: Passport) => p.byLang.filter((l) => l.kind === "translation");
 const langLabel = (l: LangShare) => (l.kind === "translation" ? `→ ${l.lang}` : l.lang);
 
+const WHY_RU: Record<LangWhy, string> = {
+  base_stories: "раздел рассказами на языке рассказа",
+  rules: "правила без ИИ",
+  major: "major обратного перевода",
+  meaning: "смысл ≤ порога",
+  error: "перевод не состоялся",
+  other: "другое",
+};
+
+/** #576: «сбой ИИ, не оценено — 2 (сборка 1, судья 1); среди оценённых главой 89 %» — пусто, если сбоев не было. */
+export function aiFailureText(p: Pick<Passport, "shown">): string {
+  const { unrated, aiFailed, shareDecided } = p.shown;
+  if (!unrated) return "";
+  return `сбой ИИ, не оценено — ${unrated} (сборка ${aiFailed.assemble}, судья ${aiFailed.judge}): это не отклонённые главы${shareDecided === null ? "" : `; среди оценённых главой ${pct(shareDecided)}`}`;
+}
+
+/** #615: «ko 57 % глав (4 из 7) · 50 % разделов (4 из 8)» — две доли перевода главой, знаменатели названы. */
+export function langShareText(l: LangShare): string {
+  if (l.kind !== "translation") return `${l.lang} ${pct(l.share)} (${l.chapter} из ${l.total})`;
+  const ofBase = l.shareOfBase === null ? "глав, показанных главой на языке рассказа, нет" : `${pct(l.shareOfBase)} глав (${l.chapter} из ${l.base})`;
+  return `${l.lang} ${ofBase} · ${pct(l.share)} разделов (${l.chapter} из ${l.total})`;
+}
+
+/** #615: «не главой: раздел рассказами на языке рассказа 1 · смысл ≤ порога 2; повтор перевода: нужен 3, состоялся 2, не состоялся 1». */
+export function langWhyText(l: LangShare): string {
+  const order: LangWhy[] = ["base_stories", "rules", "major", "meaning", "error", "other"];
+  const parts = order.filter((w) => l.why[w]).map((w) => `${WHY_RU[w]} ${l.why[w]}`);
+  const retry = l.retry.needed ? `повтор перевода: нужен ${l.retry.needed}, состоялся ${l.retry.done}, не состоялся ${l.retry.failed}` : "";
+  return [parts.length ? `не главой: ${parts.join(" · ")}` : "", retry].filter(Boolean).join("; ");
+}
+
 /** Реестр метрик eval: ключи — ровно EVAL_METRICS спецификации (тест паритета). */
 export const METRICS: Record<EvalMetric, (p: Passport) => MetricValue> = {
   key_facts: (p) => (p.facts ? { value: p.facts.lost, text: `✅ ${p.facts.found} · ⚠️ ${p.facts.distorted} · ❌ ${p.facts.lost}` } : { value: null, text: "эталона нет" }),
@@ -199,7 +271,7 @@ export const METRICS: Record<EvalMetric, (p: Passport) => MetricValue> = {
   rubric_coherence: (p) => (p.rubric ? { value: p.rubric.avg, text: `${f2(p.rubric.avg)} · швы ${f2(p.rubric.seams)} · ход ${f2(p.rubric.flow)} · порядок ${f2(p.rubric.order)} · противоречия ${f2(p.rubric.consistency)} · повторы ${f2(p.rubric.repeats)}` } : { value: null, text: "не оценивали" }),
   shown_share: (p) => ({ value: p.chapters ? p.shown.share : null, text: p.byLang.map((l) => `${langLabel(l)} ${pct(l.share)} (${l.chapter} из ${l.total})`).join(" · ") || "—" }),
   book_readable: (p) => (p.book?.readable ? { value: p.book.readable.avg, text: `${f2(p.book.readable.avg)} · ход ${f2(p.book.readable.thread)} · переходы ${f2(p.book.readable.transitions)} · повторы ${f2(p.book.readable.repeats)} · голос ${f2(p.book.readable.voice)}` } : { value: null, text: "не оценивали" }),
-  link_violations: (p) => (p.book ? { value: p.book.links.violations.length, text: `${p.book.links.violations.length} · связок показано ${p.book.links.made} из ${p.book.links.total}${p.book.links.violations.length ? ` · ${p.book.links.violations.slice(0, 2).join("; ")}` : ""}` } : { value: null, text: "уровень книги не считали" }),
+  link_violations: (p) => (p.book ? { value: p.book.links.violations.length, text: `${p.book.links.violations.length} · связок показано ${p.book.links.made} из ${p.book.links.total}${p.book.links.aiFailed ? ` (сбой ИИ — ${p.book.links.aiFailed})` : ""}${p.book.links.violations.length ? ` · ${p.book.links.violations.slice(0, 2).join("; ")}` : ""}` } : { value: null, text: "уровень книги не считали" }),
   conflicts_recall: (p) =>
     p.book ? { value: p.book.conflicts.seeded ? p.book.conflicts.seededFound / p.book.conflicts.seeded : null, text: `посев: найдено ${p.book.conflicts.seededFound} из ${p.book.conflicts.seeded}${p.book.conflicts.missed.length ? ` (не найдено: ${p.book.conflicts.missed.slice(0, 3).join("; ")})` : ""} · в книгах найдено ${p.book.conflicts.found}` } : { value: null, text: "уровень книги не считали" },
   inserts_verbatim: (p) => {
@@ -208,9 +280,11 @@ export const METRICS: Record<EvalMetric, (p: Passport) => MetricValue> = {
     const all = i.behest + i.words;
     return { value: all ? (i.behestVerbatim + i.wordsInText) / all : 1, text: `«Наказ» ${i.behestVerbatim} из ${i.behest} фраз · слова ${i.wordsInText} из ${i.words} · без значения ${i.missingWords}` };
   },
+  // #615: главное число — от глав, показанных главой на языке рассказа (то, что зависит от перевода); от всех разделов — рядом
   translation_shown: (p) => {
     const t = translated(p);
-    return t.length ? { value: sum(t.map((l) => l.chapter)) / Math.max(1, sum(t.map((l) => l.total))), text: t.map((l) => `${l.lang} ${pct(l.share)} (${l.chapter} из ${l.total})`).join(" · ") } : { value: null, text: "переводов в прогоне нет" };
+    const base = sum(t.map((l) => l.base));
+    return t.length ? { value: base ? sum(t.map((l) => l.chapter)) / base : null, text: t.map(langShareText).join(" · ") } : { value: null, text: "переводов в прогоне нет" };
   },
   translation_meaning: (p) => {
     const t = translated(p).filter((l) => l.meaning !== null);

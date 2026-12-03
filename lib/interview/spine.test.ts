@@ -218,7 +218,8 @@ describe("#446 порядок: must → nice, кому какой пункт", (
     const t = setup({ packs: GENERAL });
     const bank = t.interview.bank;
     const ask = askable(bank.get("love-01")!, { packs: GENERAL, spine: {} })!;
-    expect(questionText(ask, null)).toBe(`${bank.get("love-01")!.ru} Если не хочется — можно пропустить.`);
+    // #555: пол не указан — нейтрально, без «мужем или женой»
+    expect(questionText(ask, null)).toBe("Как вы встретили свою вторую половину? Если не хочется — можно пропустить.");
     expect(questionText(ask, "Как вы встретили Серіка?")).toBe("Как вы встретили Серіка? Если не хочется — можно пропустить.");
     const { texts, order } = await walk(t, 30, (id) => (id === "love-01" ? "Не хочу об этом говорить." : LONG));
     expect(texts["love-01"]).toContain("можно пропустить");

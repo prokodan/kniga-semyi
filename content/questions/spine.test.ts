@@ -271,3 +271,23 @@ describe("окна по году рождения", () => {
     expect(topicHeardByKeywords("asharshylyk", "что угодно")).toBeNull();
   });
 });
+
+describe("#582 gentle — фраза для рассказчика, а не пометка движку", () => {
+  it("ни одно gentle костяка не похоже на служебную пометку; каждое — обращение к человеку", () => {
+    const gentle = SPINE.filter((i) => i.gentle);
+    expect(gentle.length).toBeGreaterThan(0);
+    for (const i of gentle) {
+      expect(i.gentle, i.id).not.toMatch(/отказ|уточнен|не\s+первыми|движ|пропуск(?!ать)|окно|must|nice|#\d/i);
+      // фраза рассказчику: разрешение не отвечать, словами «можно…» / «только то, чем хочется…»
+      expect(i.gentle, i.id).toMatch(/можно\s+(не\s+отвечать|пропустить)|чем\s+хочется\s+поделиться/i);
+      expect(i.gentle!.length, i.id).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it("H5: рассказчику — «Если не хочется — можно пропустить», правило «не первыми / без уточнений» — в notes", () => {
+    const h5 = SPINE.find((i) => i.id === "H5")!;
+    expect(h5.gentle).toBe("Если не хочется — можно пропустить");
+    expect(h5.notes!.join(" ")).toMatch(/Не первыми/);
+    expect(h5.notes!.join(" ")).toMatch(/без уточнений/);
+  });
+});

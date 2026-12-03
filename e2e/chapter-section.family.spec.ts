@@ -217,6 +217,9 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     const voices = page.getByTestId("chapter-voice");
     await expect(voices).toHaveText([/1\. Апа и самовар/, /2\. Аул под Талдықорғаном/, /3\. Легенда о колодце/]);
     await expect(voices.first()).toContainText(/мама|апа/i); // подпись пункта костяка R3
+    // #550: книга RU + KZ — подпись пункта второй строкой по-казахски (как заголовок главы — на языке базовой пары)
+    await expect(voices.first().getByTestId("chapter-voice-caption-second")).toHaveText("Анам");
+    await expect(voices.first().getByTestId("chapter-voice-caption-second")).toHaveAttribute("lang", "kk");
     // #516: видно, какой рассказ звучит; «Следующий» переходит к следующему рассказу и подсвечивает его в списке
     const now = page.getByTestId("chapter-now");
     await expect(now).toContainText("Рассказ 1 из 3");

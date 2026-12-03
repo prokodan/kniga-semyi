@@ -39,3 +39,45 @@ describe("#415 пол рассказчика", () => {
     expect(voiceCaption(null)).toBe("Послушайте этот рассказ голосом рассказчика");
   });
 });
+
+describe("#550 подписи пунктов костяка на втором языке книги", () => {
+  it("у каждого пункта костяка есть подпись по-корейски и по-казахски; лишних пунктов в таблице нет", async () => {
+    const { SPINE } = await import("@/content/questions/spine");
+    const { ITEM_CAPTIONS, itemCaptionIn } = await import("./narrator");
+    expect(Object.keys(ITEM_CAPTIONS).sort()).toEqual(SPINE.map((i) => i.id).sort());
+    for (const item of SPINE) {
+      for (const g of ["f", "m", null] as const) {
+        const ko = itemCaptionIn(item.id, "ko", g)!;
+        const kk = itemCaptionIn(item.id, "kk", g)!;
+        expect(ko, `${item.id} ko`).toMatch(/[가-힣]/);
+        expect(ko, `${item.id} ko`).not.toMatch(/[а-яё]/i);
+        // нейтральный 해요체: без панмаля («했어», «했다») и без 합쇼체 («습니다»)
+        expect(ko, `${item.id} ko`).not.toMatch(/(습니다|ㅂ니다|했다|었다|았다)$/);
+        expect(kk, `${item.id} kk`).toMatch(/[а-яёәғқңөұүһі]/i);
+        expect(kk.length, `${item.id} kk`).toBeLessThanOrEqual(48);
+        expect(ko.length, `${item.id} ko`).toBeLessThanOrEqual(24);
+      }
+    }
+  });
+
+  it("по полу разнятся только «муж / жена»; пол не знаем — «супруг»; kk — слова глоссария", async () => {
+    const { itemCaptionIn } = await import("./narrator");
+    expect(itemCaptionIn("L1", "ko", "f")).toContain("남편");
+    expect(itemCaptionIn("L1", "ko", "m")).toContain("아내");
+    expect(itemCaptionIn("L1", "ko", null)).toContain("배우자");
+    expect(itemCaptionIn("L1", "kk", "m")).toBe("Әйеліммен қалай таныстым");
+    expect(itemCaptionIn("L1", "kk", null)).toBe("Жұбайыммен қалай таныстым");
+    expect(itemCaptionIn("R3", "kk", "f")).toBe("Анам");
+    expect(itemCaptionIn("R4", "kk", "f")).toBe("Әкем");
+    expect(itemCaptionIn("R7", "kk", "f")).toContain("Нағашы");
+    expect(itemCaptionIn("C6", "kk", "f")).toBe("Жайлау");
+  });
+
+  it("русский, неизвестный язык или пункт — null (остаётся одна русская строка)", async () => {
+    const { itemCaptionIn } = await import("./narrator");
+    expect(itemCaptionIn("R3", "ru", "f")).toBeNull();
+    expect(itemCaptionIn("R3", null, "f")).toBeNull();
+    expect(itemCaptionIn("ZZ", "ko", "f")).toBeNull();
+    expect(itemCaptionIn(null, "ko", "f")).toBeNull();
+  });
+});

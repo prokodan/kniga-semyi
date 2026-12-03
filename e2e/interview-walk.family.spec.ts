@@ -43,6 +43,7 @@ test("интервью «дедушки» от /start до «Слов внука
   const paywall = page.getByRole("heading", { name: "Глава «Корни» записана" });
   const finished = page.getByText(/^Спасибо, .+!$/);
   let paid = false;
+  let lines = 0; // #553: сколько вопросов-формулировок получили свой перевод вместо «≈»
   let prev = "";
   let t0 = Date.now();
 
@@ -75,6 +76,18 @@ test("интервью «дедушки» от /start до «Слов внука
     const followup = await page.getByText(/· уточнение/).isVisible();
     const block = ((await page.locator("section:has(h1) > p.text-sm").first().textContent()) ?? "").split("·")[0]!.trim();
     const koLine = page.locator('h1 + p[lang="ko"]');
+    // #553: вопрос звучит формулировкой («…с вашей женой?») — под ним сначала «≈» и вопрос банка, потом перевод самой
+    // формулировки (заглушка перевода помечает его «모의 번역»). Ждём замену и снимаем экран RU + KR.
+    // Заглушка отвечает за миллисекунды: строка может быть уже заменена — вопрос-формулировку узнаём и по «≈», и по пометке.
+    const exact = page.locator('h1 + p[lang="ko"]:not([data-gist])', { hasText: "모의 번역" });
+    if (!followup && (await koLine.count())) {
+      if (await koLine.getAttribute("data-gist")) await expect(exact, `#${n}: перевод формулировки «${text}» не пришёл`).toBeVisible({ timeout: 20_000 });
+      if (await exact.count()) {
+        await expect(exact).not.toContainText("≈");
+        lines += 1;
+        if (lines === 1) await shot(page, "05-question-line-kr");
+      }
+    }
     const ko = (await koLine.count()) ? ((await koLine.textContent()) ?? "").trim() : null;
     turns.push({ n, block, kind: followup ? "followup" : "question", text, ko, ms: Date.now() - t0 });
     if (/называли (её|его) (\S+)/.test(text)) {
@@ -96,9 +109,13 @@ test("интервью «дедушки» от /start до «Слов внука
     if (!(await finished.isVisible())) await continueAfterChapter(page, { not: text, timeout: 90_000 });
   }
 
+  // #554: на экране «Спасибо» полоса разделов — с ✓ у пройденных, а не пустая
+  await expect(page.getByRole("list", { name: "Разделы книги" }).locator('li[aria-label$="пройден"]').first()).toBeVisible();
   await shot(page, "99-finished");
   writeFileSync(`${DIR}/${test.info().project.name}-turns.json`, JSON.stringify({ turns, problems }, null, 2));
   expect(paid, "стена оплаты перед «Детством» была").toBe(true);
   expect(turns.some((t) => /Слова внукам|Наказ/i.test(t.block)), "дошли до «Слов внукам»").toBe(true);
   expect(problems).toEqual([]);
+  // #553: у мужчины «Как вы познакомились с вашей женой?» и «Слова деда…» — формулировки: строка под ними переведена
+  expect(lines, "вопросы-формулировки с переводом вместо «≈»").toBeGreaterThanOrEqual(1);
 });

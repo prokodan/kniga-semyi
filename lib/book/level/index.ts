@@ -8,9 +8,14 @@ import { readyChapters, type ReadyChapter } from "../chapters";
 import { orderByLife } from "../order";
 import { behestLines, behestView, legacyBehest, type BehestLine, type BehestPhrase, type StoredBehest } from "./behest";
 import { factConflicts, type FactConflict } from "./conflicts";
+import { profileConflicts, type Profile, type ProfileConflict } from "./profile";
+import { familyRecipes, type FamilyRecipe } from "./recipe";
+import { unclearPlaces, type UnclearPlace } from "./unclear";
 import { familyWords, type FamilyWords } from "./words";
 
-export type LevelStory = Pick<Story, "id" | "block" | "title" | "quote" | "text_ru" | "facts" | "status" | "parent_story_id" | "created_at">;
+export type LevelStory = Pick<Story, "id" | "block" | "title" | "quote" | "text_ru" | "facts" | "status" | "parent_story_id" | "created_at"> &
+  // волна 5 (чат E): вопрос банка — для «Рецепта семьи», расшифровка и ответы на уточнения — для «неразборчивого места»
+  Partial<Pick<Story, "question_id" | "transcript" | "followups">>;
 
 export interface BookLevel {
   /** Один человек или событие — разные годы или места в разных главах */
@@ -24,9 +29,18 @@ export interface BookLevel {
    * перевод главы «Слова внукам»). Перевода нет — те же фразы без переводов (как раньше).
    */
   behestLines: BehestLine[];
+  /**
+   * Волна 5 (чат E, #452, подфлаг family_recipe): «Рецепт семьи» — до двух рецептов из историй с блюдом, словами
+   * рассказчика. Подфлаг выключен или рецепта в историях нет — пусто (блока нет).
+   */
+  recipes: FamilyRecipe[];
+  /** #548: расхождения рассказов с анкетой (год и место рождения, имена родителей) — семье в «Решения» */
+  profile: ProfileConflict[];
+  /** #428: истории, где расшифровка не расслышала место, — семье в «Решения», команде в /admin/chapters */
+  unclear: UnclearPlace[];
 }
 
-export const EMPTY_LEVEL: BookLevel = { conflicts: [], words: { words: [], missing: [] }, behest: [], behestLines: [] };
+export const EMPTY_LEVEL: BookLevel = { conflicts: [], words: { words: [], missing: [] }, behest: [], behestLines: [], recipes: [], profile: [], unclear: [] };
 
 const inBook = (s: LevelStory) => s.status === "ready" && !s.parent_story_id && Boolean(s.text_ru?.trim());
 const piecesText = (c: ReadyChapter) => c.texts.ru.pieces.map((p) => (p.kind === "ladder" ? p.lines.join("\n") : p.text)).join("\n\n");
@@ -40,6 +54,10 @@ export interface BookLevelInput {
   entities: readonly Pick<FamilyEntity, "kind" | "name_ru" | "description">[];
   /** #548: сохранённый перевод «Наказа» (storedBehestOf) */
   behestStored?: StoredBehest | null;
+  /** #452: подфлаг family_recipe у семьи — искать ли «Рецепт семьи» */
+  recipes?: boolean;
+  /** #548: анкета рассказчика (год и место рождения, имена родителей, вписанные семьёй) — для сверки */
+  profile?: Profile | null;
 }
 
 export function bookLevel(o: BookLevelInput): BookLevel {
@@ -52,11 +70,15 @@ export function bookLevel(o: BookLevelInput): BookLevel {
   const order = o.chapters.get("legacy")?.storyOrder ?? [];
   const ordered = [...order.map((id) => legacy.find((s) => s.id === id)).filter((s): s is LevelStory => Boolean(s)), ...legacy.filter((s) => !order.includes(s.id))];
   const behest = legacyBehest(ordered.map((s) => ({ id: s.id, text: s.text_ru ?? "", quote: s.quote })));
+  const withFacts = stories.map((s) => ({ id: s.id, block: s.block, title: s.title, facts: Array.isArray(s.facts) ? s.facts : [] }));
   return {
-    conflicts: factConflicts(stories.map((s) => ({ id: s.id, block: s.block, title: s.title, facts: Array.isArray(s.facts) ? s.facts : [] }))),
+    conflicts: factConflicts(withFacts),
     words: familyWords({ texts, packs: o.packs, entities: o.entities }),
     behest,
     behestLines: behestLines(behestView(behest, o.behestStored ?? null)),
+    recipes: o.recipes ? familyRecipes(stories.map((s) => ({ id: s.id, block: s.block, questionId: s.question_id ?? null, title: s.title, text: s.text_ru ?? "" }))) : [],
+    profile: o.profile ? profileConflicts(o.profile, withFacts) : [],
+    unclear: unclearPlaces(stories.map((s) => ({ id: s.id, block: s.block, title: s.title, transcript: s.transcript ?? null, followups: s.followups ?? [], text: s.text_ru }))),
   };
 }
 
@@ -83,4 +105,7 @@ export function chaptersUpdated(rows: readonly ChapterRow[], storytellerId: stri
 
 export type { BehestLine, BehestPhrase } from "./behest";
 export type { FactConflict } from "./conflicts";
+export type { Profile, ProfileConflict } from "./profile";
+export type { FamilyRecipe } from "./recipe";
+export type { UnclearPlace } from "./unclear";
 export type { FamilyWord, FamilyWords } from "./words";

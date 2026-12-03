@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { getFamilyByToken } from "@/lib/db/access";
+import { flag } from "@/lib/flags";
 import { B2B_KZT_PER_STORY } from "@/lib/payments";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { CheckoutForm } from "./CheckoutForm";
+import { ContinueRecording } from "./ContinueRecording";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +27,8 @@ export default async function CheckoutPage({
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
 
+  // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
+  const voice = flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null });
   const paid = await getDemoOrderStore().latestPaid(view.family.id);
   const paidPlan = paid ? planOfOrder(paid) : undefined;
 
@@ -47,12 +51,11 @@ export default async function CheckoutPage({
             Оплачено (демо) ✓ · {paidPlan?.fullTitle ?? "книга"} · {formatKzt(paid.amount_kzt)}
           </p>
           {recordHref && (
-            <Link
+            <ContinueRecording
               href={recordHref}
+              voice={voice}
               className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper"
-            >
-              Продолжить запись
-            </Link>
+            />
           )}
           <Link
             href={`/extras/${token}`}
@@ -67,7 +70,7 @@ export default async function CheckoutPage({
         </section>
       )}
 
-      <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref } : {})} />
+      <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice } : {})} />
 
       <p className="border-t border-line pt-5 text-sm text-muted">
         Для Алматинского корейского национального центра: {formatKzt(B2B_KZT_PER_STORY)} за записанную историю старейшины.

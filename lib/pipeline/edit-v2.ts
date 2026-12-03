@@ -55,7 +55,17 @@ interface KinGroup {
   /** Как это слово пишет редактор по-русски (все формы — по ним и ищем замену) */
   russian: Paradigm[];
   /** Слова рассказчика: формы, по которым узнаём слово в рассказе, и склонение (как говорит рассказчик) */
-  own: { forms: string[]; paradigm: Paradigm }[];
+  own: KinOwn[];
+}
+
+interface KinOwn {
+  forms: string[];
+  paradigm: Paradigm;
+  /**
+   * #462: слово, которое рассказчик ставит перед этим («нағашы ата», «нағашы әже» — родня по маме). Если в рассказе слово
+   * каждый раз звучит с ним — возвращаем вместе: «дедушка Сәрсен» → «нағашы ата Сәрсен», а не просто «ата».
+   */
+  prefix?: string;
 }
 
 const PAPA: Paradigm = ["папа", "папы", "папе", "папу", "папой", "папе"];
@@ -64,6 +74,12 @@ const MAMA: Paradigm = ["мама", "мамы", "маме", "маму", "мам�
 const MAT: Paradigm = ["мать", "матери", "матери", "мать", "матерью", "матери"];
 const BABUSHKA: Paradigm = ["бабушка", "бабушки", "бабушке", "бабушку", "бабушкой", "бабушке"];
 const DEDUSHKA: Paradigm = ["дедушка", "дедушки", "дедушке", "дедушку", "дедушкой", "дедушке"];
+const DED: Paradigm = ["дед", "деда", "деду", "деда", "дедом", "деде"];
+// #462: слова со своим склонением — как их склоняет рассказчик в русской речи («у тата», «к тату», «с батей»)
+const TATO: Paradigm = ["тато", "тата", "тату", "тата", "татом", "тате"];
+const BATYA: Paradigm = ["батя", "бати", "бате", "батю", "батей", "бате"];
+const BATKO: Paradigm = ["батько", "батька", "батьку", "батька", "батьком", "батьке"];
+const APA: Paradigm = ["апа", "апы", "апе", "апу", "апой", "апе"];
 
 /**
  * Родство рассказчика, которое нельзя менять на «папа / мама» (§3.3). Казахские и корё мар — не склоняются
@@ -73,15 +89,19 @@ const KIN: KinGroup[] = [
   {
     russian: [PAPA, OTEC],
     own: [
-      { forms: ["көке", "көкем", "көкемнің", "көкеме", "көкемді"], paradigm: fixed("көке") },
+      { forms: ["көке", "көкем", "көкемнің", "көкеме", "көкемді", "көкеммен", "көкемде"], paradigm: fixed("көке") },
       { forms: ["аппади"], paradigm: fixed("аппади") },
-      { forms: ["әке", "әкем", "әкемнің", "әкеме"], paradigm: fixed("әке") },
+      { forms: ["әке", "әкем", "әкемнің", "әкеме", "әкемді", "әкеммен", "әкемде"], paradigm: fixed("әке") },
+      // #462: украинское «тато» (и «татові», «таті»), «батя», «батько» — склоняются, как говорит рассказчик
+      { forms: [...TATO, "татові", "таті", "татко"], paradigm: TATO },
+      { forms: [...BATYA, "батею"], paradigm: BATYA },
+      { forms: [...BATKO, "батькові", "батьки"], paradigm: BATKO },
     ],
   },
   {
     russian: [MAMA, MAT],
     own: [
-      { forms: ["апа", "апы", "апе", "апу", "апой", "апам", "апамның", "апама"], paradigm: ["апа", "апы", "апе", "апу", "апой", "апе"] },
+      { forms: [...APA, "апою", "апам", "апамның", "апама", "апамды", "апаммен", "апамда"], paradigm: APA },
       { forms: ["омани"], paradigm: fixed("омани") },
       { forms: ["ене", "енем"], paradigm: fixed("ене") },
     ],
@@ -89,16 +109,19 @@ const KIN: KinGroup[] = [
   {
     russian: [BABUSHKA],
     own: [
-      { forms: ["әже", "әжем", "әжемнің", "әжеме"], paradigm: fixed("әже") },
+      // #462: казахские падежи («әжемнің», «әжеме», «әжемді», «әжеммен») узнаём, в русский текст возвращаем «әже»
+      { forms: ["әже", "әжем", "әжемнің", "әжеме", "әжемді", "әжеммен", "әжемде", "әжей"], paradigm: fixed("әже"), prefix: "нағашы" },
+      // расшифровка без казахских букв: «аже» — как записано
+      { forms: ["аже", "ажем", "ажека"], paradigm: fixed("аже") },
       { forms: ["хальмони"], paradigm: fixed("хальмони") },
       { forms: ["бабуся", "бабуси", "бабусе", "бабусю", "бабусей"], paradigm: ["бабуся", "бабуси", "бабусе", "бабусю", "бабусей", "бабусе"] },
     ],
   },
   {
-    russian: [DEDUSHKA],
+    russian: [DEDUSHKA, DED],
     own: [
       { forms: ["харабади"], paradigm: fixed("харабади") },
-      { forms: ["ата", "атам"], paradigm: fixed("ата") },
+      { forms: ["ата", "атам", "атамның", "атама", "атамды", "атаммен"], paradigm: fixed("ата"), prefix: "нағашы" },
     ],
   },
 ];
@@ -110,10 +133,47 @@ function tokens(s: string): Set<string> {
 }
 const withCase = (like: string, w: string) => (like[0] && like[0] !== like[0].toLowerCase() ? w[0]!.toUpperCase() + w.slice(1) : w);
 
+// #462: одна русская форма — два падежа («отца» — род. и вин., «папе» — дат. и предл., «мать» — им. и вин.), а у слова
+// рассказчика формы разные («бати» / «батю», «тату» / «тате»). Падеж берём по слову перед: предлог или глагол.
+const GEN_CUES = new Set(["у", "от", "для", "без", "до", "из", "после", "около", "кроме", "вместо", "возле", "нет", "нету", "было", "стало"]);
+const PREP_CUES = new Set(["о", "об", "обо", "при", "на", "в", "во"]);
+const ACC_PREPS = new Set(["про", "за", "на", "в", "через"]);
+const ACC_VERBS = /^(помн|люб|вид|увид|зна|слуш|зва|называ|встре|жале|уважа|жда|иска|наш|забра|увез|привез|потеря|хорон|схорон|слыш|вспомина|благодар|обнима|провожа)/;
+
+/** Падеж русской формы в этом месте текста: индекс в парадигме (им., род., дат., вин., твор., предл.). */
+function caseIndex(p: Paradigm, form: string, prev: string): number {
+  const hits = p.map((f, i) => (lower(f) === form ? i : -1)).filter((i) => i >= 0);
+  if (hits.length <= 1) return hits[0] ?? -1;
+  const has = (i: number) => hits.includes(i);
+  if (has(1) && has(3)) return GEN_CUES.has(prev) ? 1 : 3; // «у отца» — род.; «помню отца» — вин.
+  if (has(2) && has(5)) return PREP_CUES.has(prev) ? 5 : 2; // «о папе» — предл.; «папе», «к папе» — дат.
+  if (has(0) && has(3)) return ACC_PREPS.has(prev) || ACC_VERBS.test(prev) ? 3 : 0; // «про мать», «помню мать» — вин.
+  return hits[0]!;
+}
+
+/** Слово перед позицией `at` (в нижнем регистре); между ними — только пробелы, иначе пусто. */
+function wordBefore(text: string, at: number): string {
+  const m = /([\p{L}]+)\s+$/u.exec(text.slice(Math.max(0, at - 40), at));
+  return m ? lower(m[1]!) : "";
+}
+
+/** #462: в рассказе слово каждый раз звучит со словом перед ним («нағашы ата») — вернуть вместе. */
+function alwaysPrefixed(source: string, own: KinOwn): boolean {
+  if (!own.prefix) return false;
+  let seen = 0;
+  for (const m of source.matchAll(TOKEN)) {
+    if (!own.forms.some((f) => lower(f) === lower(m[0]))) continue;
+    seen += 1;
+    if (wordBefore(source, m.index) !== lower(own.prefix)) return false;
+  }
+  return seen > 0;
+}
+
 /**
  * Слово родства рассказчика, которое редактор заменил на русское («Көке» → «Папа»), — вернуть. Только когда это
  * однозначно: в рассказе одно слово этой группы и ни одного русского («папа», «отец»), а в тексте нет ни одного
  * слова рассказчика и есть русское. Иначе (рассказчик сам говорит и «папа», и «көке») — не трогаем.
+ * #462: слова со своим склонением («тато», «батя», «батько») ставятся в падеж русского слова в этом месте.
  */
 export function keepKinship(text: string, source: string): { text: string; restored: string[] } {
   const src = tokens(source);
@@ -127,19 +187,65 @@ export function keepKinship(text: string, source: string): { text: string; resto
     const own = said[0]!;
     const have = tokens(out);
     if (own.forms.some((f) => have.has(lower(f)))) continue;
+    const prefix = alwaysPrefixed(source, own) ? `${own.prefix} ` : "";
     let hit = false;
-    out = out.replace(TOKEN, (w) => {
+    const before = out;
+    out = before.replace(TOKEN, (w, at: number) => {
       const lw = lower(w);
       for (const p of g.russian) {
-        const i = p.findIndex((f) => lower(f) === lw);
+        const i = caseIndex(p, lw, wordBefore(before, at));
         if (i >= 0) {
           hit = true;
-          return withCase(w, own.paradigm[i]!);
+          return withCase(w, `${prefix}${own.paradigm[i]!}`);
         }
       }
       return w;
     });
-    if (hit) restored.push(own.paradigm[0]);
+    if (hit) {
+      restored.push(`${prefix}${own.paradigm[0]}`);
+      out = fixAbout(out, [...new Set(own.paradigm.map((f) => `${prefix}${f}`))]);
+    }
+  }
+  const voc = keepVocative(out, source);
+  return { text: voc.text, restored: [...restored, ...voc.restored] };
+}
+
+/** #462: «об отце» → «о тате», «о маме» → «об апе»: предлог «о / об» — по первой букве слова, которое вернули. */
+function fixAbout(text: string, words: string[]): string {
+  const re = new RegExp(`(^|[^\\p{L}])(о|об)(\\s+)(?=(${words.join("|")})(?![\\p{L}]))`, "giu");
+  return text.replace(re, (_m, lead: string, o: string, gap: string, word: string) => {
+    const vowel = /^[аеёиоуыэюяәөүұі]/iu.test(word);
+    const fixed = vowel ? "об" : "о";
+    return `${lead}${o[0] === o[0]!.toLowerCase() ? fixed : fixed[0]!.toUpperCase() + fixed.slice(1)}${gap}`;
+  });
+}
+
+/**
+ * #462: украинское обращение «мамо», «тату» (звательный падеж) редактор пишет «мама», «папа». Возвращаем только в
+ * обращении — слово в начале реплики, после него запятая или восклицательный знак («Мама, — говорю, — …» → «Мамо, — …»),
+ * и не больше раз, чем оно прозвучало в рассказе. В рассказе о маме («Мама была строгая») ничего не меняется.
+ */
+const VOCATIVE: { said: string; russian: string[] }[] = [
+  { said: "мамо", russian: ["мама", "мам"] },
+  { said: "тату", russian: ["папа", "пап", "тато"] },
+];
+
+function keepVocative(text: string, source: string): { text: string; restored: string[] } {
+  let out = text;
+  const restored: string[] = [];
+  for (const v of VOCATIVE) {
+    // в рассказе слово звучит как обращение: после него запятая или восклицание
+    let left = [...source.matchAll(new RegExp(`(?<![\\p{L}])${v.said}(?![\\p{L}])\\s*[,!]`, "giu"))].length;
+    if (left === 0 || tokens(out).has(v.said)) continue;
+    const re = new RegExp(`(^|[«"“—–-]\\s*|[.!?…]\\s+|\\n\\s*)(${v.russian.join("|")})(?=\\s*[,!])`, "giu");
+    let hit = false;
+    out = out.replace(re, (m, lead: string, w: string) => {
+      if (left <= 0) return m;
+      left -= 1;
+      hit = true;
+      return `${lead}${withCase(w, v.said)}`;
+    });
+    if (hit) restored.push(v.said);
   }
   return { text: out, restored };
 }
@@ -185,7 +291,74 @@ export function timeInWords(text: string, source: string): { text: string; fixed
     if (!said) return m;
     return `${swap(m, lead, prep, hh)} ${said[1]}`;
   });
+  // #462: время с минутами — «в половине шестого» редактор пишет «в 5:30»: возвращаем слова рассказчика
+  const said = spokenTimes(source);
+  if (said.size) {
+    out = out.replace(TIME_MIN_RE, (m, lead: string, prep: string | undefined, hh: string, mm: string) => {
+      const phrase = said.get(timeKey(Number(hh), Number(mm)));
+      if (!phrase || Number(hh) > 23 || Number(mm) > 59) return m;
+      fixedCount += 1;
+      // «без четверти шесть» идёт без «в»; у остального — предлог рассказчика, если он был, иначе как в тексте
+      const p = /^без(?![\p{L}])/u.test(phrase.words) ? (prep && lower(prep) !== "в" ? prep : "") : (phrase.prep ?? prep ?? "");
+      const body = p ? `${p} ${phrase.words}` : phrase.words;
+      const upper = (prep ?? hh)[0] !== (prep ?? hh)[0]!.toLowerCase();
+      return `${lead}${prep && upper ? body[0]!.toUpperCase() + body.slice(1) : body}`;
+    });
+  }
   return { text: out, fixed: fixedCount };
+}
+
+// ---------------- время с минутами (#462: «в половине шестого» → «в 5:30») ----------------
+
+/** «в 5:30», «к 17.45», «5:15» — час и минуты цифрами (минуты не «00»: их правит правило выше). */
+const TIME_MIN_RE = /(^|[^\p{L}\d:.])(?:([ВвКкДдСсОоПп][\p{L}]{0,5})\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d:]|\.\d)/gu;
+
+const HOUR_WORDS: Record<string, number> = {
+  час: 1, один: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10, одиннадцать: 11, двенадцать: 12,
+};
+/** «половина шестого» — шестой час: 5:30 */
+const HOUR_ORD_GEN: Record<string, number> = {
+  первого: 1, второго: 2, третьего: 3, четвертого: 4, пятого: 5, шестого: 6, седьмого: 7, восьмого: 8, девятого: 9, десятого: 10, одиннадцатого: 11, двенадцатого: 12,
+};
+const MINUTE_WORDS: Record<string, number> = {
+  пять: 5, десять: 10, пятнадцать: 15, двадцать: 20, "двадцать пять": 25, тридцать: 30, "тридцать пять": 35, сорок: 40, "сорок пять": 45, пятьдесят: 50, "пятьдесят пять": 55,
+};
+const MINUTES_LEFT: Record<string, number> = { пяти: 5, десяти: 10, четверти: 15, пятнадцати: 15, двадцати: 20, "двадцати пяти": 25 };
+
+const alt = (o: Record<string, number>) => Object.keys(o).sort((a, b) => b.length - a.length).join("|");
+/** Ключ времени: час 1–12 (12-часовой счёт, как говорят) и минуты. */
+const timeKey = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, "0")}`;
+const prevHour = (h: number) => (h - 1) % 12 || 12;
+
+const NB = "(?<![\\p{L}])";
+const NA = "(?![\\p{L}])";
+const PREP = "(?:(в|во|к|ко|до|с|со|около|после)\\s+)?";
+const SPOKEN: { re: RegExp; at: (m: RegExpExecArray) => [number, number] | null }[] = [
+  // «в половине шестого», «полшестого», «пол шестого», «половина шестого»
+  { re: new RegExp(`${NB}${PREP}((?:половин[аеуы]\\s+|пол\\s*-?\\s*)(${alt(HOUR_ORD_GEN)}))${NA}`, "giu"), at: (m) => [prevHour(HOUR_ORD_GEN[m[3]!]!), 30] },
+  // «четверть шестого»
+  { re: new RegExp(`${NB}${PREP}(четверть\\s+(${alt(HOUR_ORD_GEN)}))${NA}`, "giu"), at: (m) => [prevHour(HOUR_ORD_GEN[m[3]!]!), 15] },
+  // «десять минут шестого»
+  { re: new RegExp(`${NB}${PREP}((${alt(MINUTE_WORDS)})\\s+минут\\s+(${alt(HOUR_ORD_GEN)}))${NA}`, "giu"), at: (m) => [prevHour(HOUR_ORD_GEN[m[4]!]!), MINUTE_WORDS[m[3]!.replace(/\s+/g, " ")]!] },
+  // «без четверти шесть», «без десяти минут семь»
+  { re: new RegExp(`${NB}()(без\\s+(${alt(MINUTES_LEFT)})(?:\\s+минут)?\\s+(${alt(HOUR_WORDS)}))${NA}`, "giu"), at: (m) => [prevHour(HOUR_WORDS[m[4]!]!), 60 - MINUTES_LEFT[m[3]!.replace(/\s+/g, " ")]!] },
+  // «в пять тридцать», «в шесть часов пятнадцать минут»
+  { re: new RegExp(`${NB}${PREP}((${alt(HOUR_WORDS)})(?:\\s+час(?:ов|а)?)?\\s+(${alt(MINUTE_WORDS)})(?:\\s+минут)?)${NA}`, "giu"), at: (m) => [HOUR_WORDS[m[3]!]!, MINUTE_WORDS[m[4]!.replace(/\s+/g, " ")]!] },
+];
+
+/** Время с минутами, как его сказал рассказчик: «5:30» → { prep: «в», words: «половине шестого» }. Первое упоминание остаётся. */
+export function spokenTimes(source: string): Map<string, { prep?: string; words: string }> {
+  const out = new Map<string, { prep?: string; words: string }>();
+  const text = lower(source).replace(/\s+/g, " ");
+  for (const s of SPOKEN) {
+    for (const m of text.matchAll(s.re)) {
+      const t = s.at(m as RegExpExecArray);
+      if (!t) continue;
+      const key = timeKey(t[0], t[1]);
+      if (!out.has(key)) out.set(key, { ...(m[1] ? { prep: m[1] } : {}), words: m[2]!.trim() });
+    }
+  }
+  return out;
 }
 
 // ---------------- вопрос интервьюера в тексте ----------------

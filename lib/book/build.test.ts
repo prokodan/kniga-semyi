@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
 import type { Story } from "@/lib/types";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
-import { BookBusyError, bookPdf, buildBook, getBookView, markBookOutdated } from "./build";
+import { BookBusyError, bookPdf, buildBook, countBookSections, getBookView, markBookOutdated } from "./build";
 import { DEMO_STORIES } from "./pdf/demo";
 
 async function demoFamily(chapters = DEMO_STORIES.length) {
@@ -100,5 +100,32 @@ describe("buildBook (память, без Supabase)", () => {
     entry.book.updated_at = new Date(Date.now() - 3 * 60 * 1000).toISOString();
     expect((await getBookView(family.id)).status).toBe("failed");
     expect((await buildBook(family.id, { origin: "https://kniga.example" })).status).toBe("ready");
+  });
+});
+
+describe("#558 «Готово для книги»: главы-разделы, как в оглавлении PDF (флаг book_assembler)", () => {
+  it("раздел с любым числом рассказов — одна глава; рассказ без раздела — сам себе глава", () => {
+    const s = (id: string, block: Story["block"]) => ({ id, block });
+    expect(countBookSections([])).toBe(0);
+    // пример из issue: «Корни» — 2 рассказа в главе + рассказ после сборки, «Детство» — 1 рассказ → 2 главы, 4 рассказа
+    expect(countBookSections([s("a", "roots"), s("b", "roots"), s("c", "roots"), s("d", "childhood")])).toBe(2);
+    expect(countBookSections([s("a", "roots"), s("b", null), s("c", null)])).toBe(3);
+  });
+
+  it("с флагом — sections_ready = число разделов демо-книги, chapters_ready (рассказы) прежний; без флага — null", async () => {
+    const family = await demoFamily();
+    const blocks = new Set(DEMO_STORIES.map((d) => d.block)).size;
+    vi.stubEnv("FLAGS_ON", "book_assembler");
+    try {
+      const on = await getBookView(family.id);
+      expect(on.chapters_ready).toBe(7);
+      expect(on.sections_ready).toBe(blocks);
+      vi.stubEnv("FLAGS_ON", "none");
+      const off = await getBookView(family.id);
+      expect(off.chapters_ready).toBe(7);
+      expect(off.sections_ready).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

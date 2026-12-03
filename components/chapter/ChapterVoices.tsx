@@ -11,6 +11,8 @@ export interface ChapterVoiceItem {
   storyId: string;
   title: string | null;
   caption: string | null;
+  /** #550: подпись пункта на втором языке базовой пары книги (KZ / KR) — второй строкой; нет — только русская */
+  captionSecond?: { lang: string; text: string } | null;
   /** /listen/<id>?s=… — отдельная страница голоса рассказа */
   href: string;
   seconds: number | null;
@@ -97,6 +99,11 @@ export function ChapterVoices({
           </p>
           <p className="font-serif text-xl leading-snug">{story?.title ?? "Рассказ"}</p>
           {story?.caption && <p className="text-sm text-muted">{story.caption}</p>}
+          {story?.caption && story.captionSecond && (
+            <p className="text-sm text-muted" lang={story.captionSecond.lang} data-testid="chapter-now-caption-second">
+              {story.captionSecond.text}
+            </p>
+          )}
         </div>
         {chain.failed ? (
           <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} />
@@ -166,14 +173,14 @@ export function ChapterVoices({
                     aria-label={`Слушать: ${label}`}
                     className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left"
                   >
-                    <StoryLine caption={v.caption} label={label} />
+                    <StoryLine caption={v.caption} second={v.captionSecond} label={label} />
                     <span className={`shrink-0 text-sm ${on ? "text-seal" : "text-ink-soft"}`}>
                       {on && chain.playing ? "звучит" : v.seconds ? `${fmt(v.seconds)} ▶` : "▶"}
                     </span>
                   </button>
                 ) : (
                   <div className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3">
-                    <StoryLine caption={v.caption} label={label} />
+                    <StoryLine caption={v.caption} second={v.captionSecond} label={label} />
                     <span className="shrink-0 text-sm text-muted">нет записи</span>
                   </div>
                 )}
@@ -195,10 +202,16 @@ export function ChapterVoices({
   );
 }
 
-function StoryLine({ caption, label }: { caption: string | null; label: string }) {
+function StoryLine({ caption, second, label }: { caption: string | null; second?: { lang: string; text: string } | null | undefined; label: string }) {
   return (
     <span className="flex min-w-0 flex-col">
       {caption && <span className="text-xs tracking-widest text-seal uppercase">{caption}</span>}
+      {/* #550: вторая строка подписи — на языке базовой пары книги; без uppercase и разрядки: хангыль и казахский читаются как есть */}
+      {caption && second && (
+        <span className="text-xs text-ink-soft" lang={second.lang} data-testid="chapter-voice-caption-second">
+          {second.text}
+        </span>
+      )}
       <span className="font-serif text-lg leading-snug">{label}</span>
     </span>
   );

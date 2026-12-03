@@ -14,7 +14,8 @@ import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload } from "@/app/(family)/_ui/speak";
+import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "@/app/(family)/_ui/speak";
+import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -25,6 +26,8 @@ interface QuestionView {
   ko: string;
   /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
   koGist?: boolean;
+  /** #553: вопрос звучит формулировкой — экран просит её перевод и заменяет им строку «≈» */
+  formulated?: boolean;
 }
 
 type P = { progress?: InterviewProgressView };
@@ -49,6 +52,11 @@ type Phase = "consent" | "loading" | "ask" | "waiting" | "finished";
 
 const POLL_TRIES = 6;
 const POLL_MS = 2500;
+// Поправка 02.12 (флаг question_voice): расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
+// отвечает сразу, как она готова; экран повторяет через 0,5 с, а не спит 2,5 с. Общий срок ожидания прежний (≈ 50 с).
+const ANSWER_WAIT_MS = 8000;
+const POLL_FAST_MS = 500;
+const POLL_TOTAL_MS = POLL_TRIES * POLL_MS;
 const MAX_STEPS = 6;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -57,6 +65,9 @@ function bankView(q: (typeof QUESTIONS)[number]): QuestionView {
   return { id: q.id, block: q.block, blockTitle: { ru: b?.ru ?? q.block, ko: b?.ko ?? "" }, ru: q.ru, ko: q.ko };
 }
 const asQuestion = (q: QuestionView, extra: Partial<Current> = {}): Current => ({ question: q, prompt: q.ru, kind: "question", ...extra });
+
+/** #553: киоск АКНЦ показывает корейскую строку (казахской на киоске нет). */
+const KIOSK_LINE_LANGS = ["ko"] as const;
 
 export interface KioskSessionProps {
   token: string;
@@ -216,6 +227,15 @@ export function KioskSession(props: KioskSessionProps) {
     if (questionText) speak(questionText, { auto: true, bridge: questionBridge });
   }, [questionText, questionBridge]);
   useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
+  // #553: корейская строка под вопросом — перевод формулировки (после показа вопроса; до него — «≈» и вопрос банка)
+  const line = useQuestionLine({
+    token,
+    sessionId: () => session.current,
+    question: current?.question ?? null,
+    prompt: current?.prompt ?? null,
+    active: phase === "ask" && current?.kind === "question",
+    langs: KIOSK_LINE_LANGS,
+  });
 
   async function toggleArchive(next: boolean) {
     setArchive(next);
@@ -278,17 +298,22 @@ export function KioskSession(props: KioskSessionProps) {
     }
     dontWait.current = false;
     try {
-      for (let i = 0; i < POLL_TRIES && !dontWait.current; i++) {
+      const t0 = Date.now();
+      // с хорошим голосом — по времени (запрос сам ждёт до 8 с), без него — 20 опросов по 2,5 с, как было
+      for (let i = 0; (props.voice ? Date.now() - t0 < POLL_TOTAL_MS : i < POLL_TRIES) && !dontWait.current; i++) {
         try {
-          const r = await sessionCall("answer", { storyId });
+          const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
+          voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           rebuildIfFollowups(prev, r);
           return apply(r, prev);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
-          await sleep(POLL_MS);
+          await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
         }
       }
-      apply(await sessionCall("skip", { action: "skip", storyId }), prev); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
+      const skipped = await sessionCall("skip", { action: "skip", storyId }); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
+      voiceStage("text");
+      apply(skipped, prev);
     } catch (e) {
       if (isGone(e)) return restart(prev);
       console.warn("[kiosk] агент не ответил, идём по банку:", e instanceof Error ? e.message : e);
@@ -304,7 +329,11 @@ export function KioskSession(props: KioskSessionProps) {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+      voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
+      throw e;
+    });
+    voiceStage("upload"); // замер по этапам: запись загружена
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
       path,
@@ -313,6 +342,9 @@ export function KioskSession(props: KioskSessionProps) {
       durationSec: t.durationSec || null,
       sessionId: session.current,
       parentStoryId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null,
+    }).catch((e: unknown) => {
+      voiceTurnOver(); // история не создалась — следующего вопроса не будет
+      throw e;
     });
     if (prev.kind === "question") setCount((n) => n + 1);
     setSaved(prev.kind === "followup" ? "Дополнение сохранено ✓" : "Рассказ сохранён ✓");
@@ -429,12 +461,8 @@ export function KioskSession(props: KioskSessionProps) {
             </p>
             {(message || current.bridge) && <p className="text-elder text-ink-soft italic">{message ?? current.bridge}</p>}
             <h1 className="font-serif text-kiosk leading-snug break-words lg:text-4xl lg:leading-snug">{current.prompt}</h1>
-            {current.kind === "question" && (
-              <p className="text-elder text-ink-soft" lang="ko">
-                {current.question.koGist && <span title="Перевод по смыслу">≈ </span>}
-                {current.question.ko}
-              </p>
-            )}
+            {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
+            {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={KIOSK_LINE_LANGS} className="text-elder text-ink-soft" />}
             {current.pause && <p className="text-elder text-jade">Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».</p>}
             {error && <p className="text-elder text-danger">{error}</p>}
           </section>

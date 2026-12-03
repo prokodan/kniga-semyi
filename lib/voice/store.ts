@@ -84,7 +84,13 @@ export interface VoiceEvent {
   total_ms?: number | null;
   /** #593: вместо живого мостика модели — нейтральный из библиотеки */
   bridge_neutral?: boolean;
+  /** Поправка 02.12: этапы хода, мс от нажатия «Отправить» (upload, text, ack, filler, bridge, question); без нажатия — null */
+  stages?: Record<string, number> | null;
 }
+
+/** Колонки ещё нет (миграция 20261202213000 не применена): PostgREST — PGRST204, Postgres — 42703 */
+const noStagesColumn = (e: { code?: string; message?: string } | null) =>
+  Boolean(e && (e.code === "PGRST204" || e.code === "42703") && /stages/.test(e.message ?? ""));
 
 export interface VoiceStore {
   getSetting(key: string): Promise<unknown | null>;
@@ -245,7 +251,13 @@ export class SupabaseVoiceStore implements VoiceStore {
   }
 
   async addEvent(e: VoiceEvent) {
-    const { error } = await this.db.from("voice_events").insert(e);
+    let { error } = await this.db.from("voice_events").insert(e);
+    if (noStagesColumn(error)) {
+      // сайт обновился раньше базы — замер без этапов лучше, чем потерянный замер
+      const { stages: _stages, ...rest } = e;
+      void _stages;
+      ({ error } = await this.db.from("voice_events").insert(rest));
+    }
     if (error) throw new Error(`voice_events: ${error.message}`);
   }
 
@@ -258,13 +270,12 @@ export class SupabaseVoiceStore implements VoiceStore {
 
   async eventRows(days: number) {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
-    const { data, error } = await this.db
-      .from("voice_events")
-      .select("outcome, kind, wait_ms, filler, total_ms, bridge_neutral, reason")
-      .gte("created_at", since)
-      .limit(20_000);
+    const cols = "outcome, kind, wait_ms, filler, total_ms, bridge_neutral, reason";
+    const read = (c: string) => this.db.from("voice_events").select(c).gte("created_at", since).limit(20_000);
+    let { data, error } = await read(`${cols}, stages`);
+    if (noStagesColumn(error)) ({ data, error } = await read(cols)); // до миграции — без этапов
     if (error) throw new Error(`voice_events: ${error.message}`);
-    return (data ?? []) as (EventRow & { reason: string | null })[];
+    return (data ?? []) as unknown as (EventRow & { reason: string | null })[];
   }
 
   async eventStats(days: number) {
@@ -379,7 +390,7 @@ export class MemoryVoiceStore implements VoiceStore {
     const since = Date.now() - days * 86_400_000;
     return this.events
       .filter((e) => Date.parse(e.created_at) >= since)
-      .map((e) => ({ outcome: e.outcome, kind: e.kind, wait_ms: e.wait_ms, filler: e.filler ?? false, total_ms: e.total_ms ?? null, bridge_neutral: e.bridge_neutral ?? false, reason: e.reason }));
+      .map((e) => ({ outcome: e.outcome, kind: e.kind, wait_ms: e.wait_ms, filler: e.filler ?? false, total_ms: e.total_ms ?? null, bridge_neutral: e.bridge_neutral ?? false, reason: e.reason, stages: e.stages ?? null }));
   }
   async eventStats(days: number) {
     const since = Date.now() - days * 86_400_000;
