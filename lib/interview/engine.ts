@@ -251,6 +251,14 @@ interface TouchRun {
   ms: () => number | undefined;
 }
 
+/**
+ * #733 (решение Данила 03.12, вариант 2): после длинного ответа (от TOUCH_MIN_WORDS слов — только на него шаг touch и
+ * зовётся) ответ интервью ждёт разметку touch не дольше стольких мс СВЕРХ проверки полноты. Шаг медленнее проверки
+ * полноты на ≈ 0,5 с (замер #724): без ожидания к ответу успевала треть вызовов, и вопрос сразу после монолога выбирался
+ * по слабой разметке. Не успел и за это время — как раньше: разметка со следующего хода.
+ */
+export const TOUCH_GRACE_MS = 700;
+
 /** #711: сколько ходов ждём опоздавшую разметку (ответ берём из кэша ИИ), потом забываем. */
 export const TOUCH_WAIT_TURNS = 2;
 
@@ -1330,7 +1338,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   // ── #711 (флаг multi_topic): разметка длинного ответа отдельным шагом ИИ `touch` ──
   //
   // Проверка полноты (Flash-Lite) на монолог размечала треть пунктов. Разметку делает свой шаг с моделью сильнее; он идёт
-  // ПАРАЛЛЕЛЬНО с completeness, и ответ интервью его не ждёт: успел к концу проверки полноты — разметка применяется сразу
+  // ПАРАЛЛЕЛЬНО с completeness; ответ интервью ждёт его не дольше TOUCH_GRACE_MS сверх проверки полноты (#733): успел —
+  // разметка применяется сразу
   // (по пункту главнее запись touch; пункты, которые отметила только проверка полноты, остаются), не успел — сейчас
   // работает разметка completeness, а разметка touch применяется со следующего хода (вход вызова — в spine.touch_wait,
   // ответ — из кэша ИИ: вызов дорабатывает в фоне).
@@ -1390,16 +1399,23 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     o: { storyId: string; questionId: string; latestId?: string; checkMs: number },
   ): Promise<readonly TouchMark[] | undefined> {
     if (!run) return fromCheck;
-    await Promise.race([run.done, tick()]);
+    // #733: ждём touch не дольше TOUCH_GRACE_MS сверх проверки полноты; `waited` — сколько ответ интервью ждал на деле
+    const waitStarted = performance.now();
+    if (run.marks() === undefined) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([run.done, new Promise<void>((resolve) => (timer = setTimeout(resolve, TOUCH_GRACE_MS)))]);
+      clearTimeout(timer);
+    }
+    const waited = Math.round(performance.now() - waitStarted);
     const marks = run.marks();
     if (marks !== undefined) {
-      console.info(`[interview] touch: ${run.ms()} мс, полнота ${o.checkMs} мс — успел: ${marks ? `записей ${marks.length}` : "шаг не ответил, разметка полноты"}`);
+      console.info(`[interview] touch: ${run.ms()} мс, полнота ${o.checkMs} мс, ожидание ${waited} мс — успел: ${marks ? `записей ${marks.length}` : "шаг не ответил, разметка полноты"}`);
       if (!marks) return fromCheck;
       // по пункту — запись touch; что отметила только проверка полноты — добавляем (разметка не должна стать беднее)
       const own = new Set(marks.map((m) => m.item));
       return [...marks, ...(fromCheck ?? []).filter((m) => !own.has(m.item))];
     }
-    console.info(`[interview] touch: ещё в пути, полнота ${o.checkMs} мс — не ждём: разметка со следующего хода`);
+    console.info(`[interview] touch: ещё в пути, полнота ${o.checkMs} мс, ожидание ${waited} мс — дальше не ждём: разметка со следующего хода`);
     sp.spine.touch_wait = { storyId: o.storyId, questionId: o.questionId, ...(o.latestId ? { latestId: o.latestId } : {}), tries: 0, input: run.input };
     touchRuns.set(state, run);
     if (touchFlights.size >= TOUCH_FLIGHTS_MAX) touchFlights.delete(touchFlights.keys().next().value!);
@@ -1871,7 +1887,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         const recId = incoming && incoming.id !== main.id ? incoming.id : undefined;
         const already = recId !== undefined && (main.followups ?? []).some((f) => f.story_id === recId);
         if (!already) {
-          const entry = { question: state.pending_followup!, answer: text.trim(), ...(recId ? { story_id: recId } : {}) };
+          // #715 (флаг multi_topic): ответ на экскурсию — отметка пункта другой главы, сборщику не нужно угадывать по тексту
+          const exc = multiOn(sp) && sp.spine.excursion?.storyId === main.id ? sp.spine.excursion.item : undefined;
+          const entry = { question: state.pending_followup!, answer: text.trim(), ...(recId ? { story_id: recId } : {}), ...(exc ? { excursion_item: exc } : {}) };
           const followups = [...(main.followups ?? []), entry];
           await repo.updateStory(main.id, { followups });
           main = { ...main, followups };

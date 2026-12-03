@@ -9,9 +9,9 @@ import { DEFAULT_ROUTES } from "@/lib/ai/config";
 import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiOutput } from "@/lib/ai/types";
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
-import { TOUCH_WAIT_TURNS } from "./engine";
+import { TOUCH_GRACE_MS, TOUCH_WAIT_TURNS } from "./engine";
 import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, normalizeTouch, pickExcursion, refusalZones, refusedTouch, touchItems, touchWorthy, type TouchMark } from "./multi";
-import { KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
+import { KIM_EXCURSION_ANSWER, KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
 import { isClosed, wordCount, type SessionState } from "./policy";
 import { askable, missingQuestion, recallText, type SpineCtx } from "./spine";
 
@@ -170,8 +170,12 @@ describe("#711: шаг touch в интервью", () => {
     expect([qid("R2"), qid("R4")]).not.toContain(next);
   });
 
-  /** Слабая проверка полноты + touch: монолог «Корни» размечается 400 мс, повтор того же входа — сразу (кэш ИИ). */
-  function slowRoots(o: { repo?: ReturnType<typeof setupKim>["repo"]; cache?: Map<string, AiOutput<"touch">>; held?: Promise<unknown>[]; always?: boolean } = {}) {
+  /**
+   * Слабая проверка полноты + touch: монолог «Корни» размечается `ms` (по умолчанию дольше ожидания #733), повтор того же
+   * входа — сразу (кэш ИИ).
+   */
+  const SLOW = TOUCH_GRACE_MS + 400;
+  function slowRoots(o: { repo?: ReturnType<typeof setupKim>["repo"]; cache?: Map<string, AiOutput<"touch">>; held?: Promise<unknown>[]; always?: boolean; ms?: number } = {}) {
     const cache = o.cache ?? new Map<string, AiOutput<"touch">>();
     const t = setupKim({
       multi: true,
@@ -181,7 +185,7 @@ describe("#711: шаг touch в интервью", () => {
         touch: async (input) => {
           const key = JSON.stringify(input);
           if (o.always || !cache.has(key)) {
-            if (input.answer === ROOTS.text) await sleep(400);
+            if (input.answer === ROOTS.text) await sleep(o.ms ?? SLOW);
             cache.set(key, { touched: goldTouched(input) });
           }
           return cache.get(key)!;
@@ -192,7 +196,31 @@ describe("#711: шаг touch в интервью", () => {
     return { ...t, cache, touchCalls: () => t.calls.filter((c) => c.step === "touch").map((c) => c.input as AiInput<"touch">) };
   }
 
-  it("замер: touch дольше проверки полноты — ответ интервью его не ждёт; разметка применяется со следующего хода", async () => {
+  it("#733: touch чуть дольше проверки полноты (в пределах ожидания) — ответ интервью ждёт его, разметка применяется сразу", async () => {
+    const t = slowRoots({ ms: 300 });
+    const s = await t.start();
+    const t0 = performance.now();
+    await t.answer(s.sessionId, ROOTS.text);
+    const answered = performance.now() - t0;
+    // ждали ровно столько, сколько шёл шаг (≈ 300 мс), а не все TOUCH_GRACE_MS
+    expect(answered).toBeGreaterThanOrEqual(280);
+    expect(answered).toBeLessThan(TOUCH_GRACE_MS - 100);
+    const st = await t.state(s.sessionId);
+    expect(st.covered_question_ids).toEqual(expect.arrayContaining([qid("R2"), qid("R4")]));
+    expect(st.spine?.touch_wait ?? null).toBeNull();
+    expect([qid("R2"), qid("R4")]).not.toContain(st.current_question_id);
+  });
+
+  it("#733: touch уже готов к концу проверки полноты — ожидания нет вовсе", async () => {
+    const t = setup({ checkMs: 60 });
+    const s = await t.start();
+    const t0 = performance.now();
+    await t.answer(s.sessionId, ROOTS.text);
+    expect(performance.now() - t0).toBeLessThan(300);
+    expect((await t.state(s.sessionId)).covered_question_ids).toEqual(expect.arrayContaining([qid("R2"), qid("R4")]));
+  });
+
+  it("#733 замер: touch дольше ожидания — ответ интервью ждёт не дольше TOUCH_GRACE_MS сверх проверки полноты; разметка — со следующего хода", async () => {
     const held: Promise<unknown>[] = [];
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const t = slowRoots({ held });
@@ -200,8 +228,10 @@ describe("#711: шаг touch в интервью", () => {
     const t0 = performance.now();
     await t.answer(s.sessionId, ROOTS.text);
     const answered = performance.now() - t0;
-    // ответ интервью — время проверки полноты (заглушка, миллисекунды), а не 400 мс шага touch
-    expect(answered).toBeLessThan(250);
+    // ответ интервью — проверка полноты (заглушка, миллисекунды) + ожидание 700 мс, а не 1100 мс шага touch
+    expect(TOUCH_GRACE_MS).toBe(700);
+    expect(answered).toBeGreaterThanOrEqual(TOUCH_GRACE_MS - 20);
+    expect(answered).toBeLessThan(TOUCH_GRACE_MS + 250);
     let st = await t.state(s.sessionId);
     // сейчас — разметка проверки полноты (слабая): мама — углубление; братья и сёстры, папа ещё открыты
     expect(Object.keys(st.spine?.deepen ?? {})).toEqual([qid("R3")]);
@@ -209,7 +239,7 @@ describe("#711: шаг touch в интервью", () => {
     expect(st.spine?.touch_wait).toMatchObject({ questionId: "roots-01", tries: 1, input: { answer: ROOTS.text } });
     // вызов держат живым до ответа (after() в продукте)
     expect(held).toHaveLength(1);
-    expect(info.mock.calls.map((c) => String(c[0])).some((l) => l.includes("не ждём"))).toBe(true);
+    expect(info.mock.calls.map((c) => String(c[0])).some((l) => l.includes("дальше не ждём"))).toBe(true);
     info.mockRestore();
 
     // следующий ход того же процесса: вызов ещё идёт — берём его же (нового вызова с этим входом нет) и дожидаемся:
@@ -259,7 +289,7 @@ describe("#711: шаг touch в интервью", () => {
     await a.answer(s.sessionId, ROOTS.text);
     expect((await a.state(s.sessionId)).spine?.touch_wait).toMatchObject({ tries: 1 });
     expect(TOUCH_WAIT_TURNS).toBe(2);
-    // другой процесс, а модель снова не успевает: ход её не ждёт
+    // другой процесс, а модель снова не успевает: опоздавшую разметку прошлого ответа ход не ждёт вовсе
     const b = slowRoots({ repo: a.repo, always: true });
     const t0 = performance.now();
     await b.answer(s.sessionId, KIM_PLAIN);
@@ -448,5 +478,30 @@ describe("#698: решения Данила (подтверждены 03.12)", (
     expect(st.answered_question_ids ?? []).not.toContain(h6);
     expect(st.later_question_ids ?? []).not.toContain(h6);
     expect(st.spine?.deepen?.[h6]).toBeUndefined();
+  });
+});
+
+describe("#715: отметка экскурсии в уточнении истории (FollowUp.excursion_item)", () => {
+  it("ответ на экскурсию — уточнение основной истории с пунктом другой главы; обычные уточнения — без отметки", async () => {
+    const t = setupKim({ multi: true });
+    const { turns } = await walkKim(t);
+    expect(turns.filter((x) => x.kind === "f" && x.text.startsWith("Вы рассказывали")).map((x) => x.questionId)).toEqual(["work-05"]);
+    const stories = [...t.repo.stories.values()];
+    const work = stories.find((x) => x.question_id === "work-05" && !x.parent_story_id)!;
+    expect(work.followups).toEqual([{ question: expect.stringMatching(/^Вы рассказывали: «Галя пигоди/), answer: KIM_EXCURSION_ANSWER, excursion_item: "T1" }]);
+    const marked = stories.flatMap((x) => x.followups ?? []).filter((f) => "excursion_item" in f);
+    expect(marked).toHaveLength(1);
+    // после ответа экскурсия снята: следующие уточнения к той же истории отметки не получают
+    expect((await t.state((await t.repo.getSession([...t.repo.sessions.keys()][0]!))!.id)).spine?.excursion ?? null).toBeNull();
+  });
+
+  it("без флага отметки нет ни у одного уточнения", async () => {
+    for (const multi of [undefined, false]) {
+      const t = setupKim(multi === undefined ? {} : { multi });
+      await walkKim(t);
+      const all = [...t.repo.stories.values()].flatMap((x) => x.followups ?? []);
+      expect(all.length).toBeGreaterThan(0);
+      expect(all.some((f) => "excursion_item" in f)).toBe(false);
+    }
   });
 });
