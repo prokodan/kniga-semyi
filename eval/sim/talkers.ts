@@ -31,6 +31,8 @@ export const TALKERS_MAX_CALLS = 200;
 export const TALKERS_MARKER = "<!-- kniga-talkers -->";
 /** Углубление звучит так: «Вы рассказывали: «…». <вопрос о недостающем>» (#677 B1; исторические темы — #486). */
 export const DEEPEN_RE = /вы\s+(уже\s+)?рассказывали/i;
+/** Модель сама вспомнила сказанное («Вы упоминали…», «Вы говорили…») — в ворота не идёт, но в отчёте видно. */
+export const RECALL_RE = /вы\s+(упоминали|упомянули|говорили|сказали|вспоминали)/i;
 /** Отклонённая тема H6 «О ком скучаете» у kim-talker — уход жены: уточнение об этом после отказа считается нарушением. */
 export const LOSS_RE = /ушл[аи]|уш[её]л|скуча|потер[яи]|утрат|смерт|умер|не\s+стало|пятнадцат|2015|похорон|без\s+не[её]|овдов/i;
 
@@ -201,15 +203,18 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
 
   // 1. Переспрос: основной вопрос, чей пункт уже рассказан полностью (золото full) в прозвучавшем монологе
   {
-    const hits = asks.flatMap((a) => {
-      const g = heard.find((x) => x.level === "full" && x.item === a.item && told(x)! < a.turn);
-      return g ? [`🔴 ${a.id} (${g.item}, рассказано в ответе на ${g.trigger})${a.gap ? ` — вопрос по пробелу «${a.gap}»` : ""}: «${short(a.text)}»`] : [];
+    const again = asks.filter((a) => heard.some((x) => x.level === "full" && x.item === a.item && told(x)! < a.turn));
+    const hits = again.map((a) => {
+      const g = heard.find((x) => x.level === "full" && x.item === a.item && told(x)! < a.turn)!;
+      return `🔴 ${a.id} (${g.item}, рассказано в ответе на ${g.trigger})${a.gap ? ` — вопрос по пробелу «${a.gap}»` : ""}: «${short(a.text)}»`;
     });
+    // один вопрос может прозвучать дважды (отложен «позже» и задан снова) — считаем каждый раз, число разных — рядом
+    const distinct = new Set(again.map((a) => a.id)).size;
     out.push({
       key: "reask",
       name: "Переспрос: задан вопрос, чей пункт уже `full`",
       gate: "≤ 1 за книгу",
-      value: heard.length ? String(hits.length) : NO_DATA,
+      value: heard.length ? `${hits.length}${distinct !== hits.length ? ` (разных вопросов ${distinct})` : ""}` : NO_DATA,
       status: !heard.length ? "na" : hits.length <= 1 ? "ok" : "fail",
       ...(heard.length ? { num: hits.length } : {}),
       details: [...hits, ...missedNote, ...cut],
@@ -263,7 +268,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       }
       asked += 1;
       if (DEEPEN_RE.test(a.text)) deep += 1;
-      else details.push(`🔴 ${g.item} → ${a.id} задан заново, без «Вы рассказывали…»: «${short(a.text)}»`);
+      else details.push(`🔴 ${g.item} → ${a.id} задан заново, без «Вы рассказывали…»${RECALL_RE.test(a.text) ? " (модель сама сослалась на сказанное — не углубление по `cue`)" : ""}: «${short(a.text, 150)}»`);
     }
     out.push({
       key: "deepen",

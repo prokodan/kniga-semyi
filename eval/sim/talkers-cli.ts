@@ -47,7 +47,8 @@ async function main() {
   const maxCalls = values["max-calls"] ? Number(values["max-calls"]) : real ? TALKERS_MAX_CALLS : undefined;
   if (maxCalls !== undefined && (!Number.isInteger(maxCalls) || maxCalls < 10)) throw new Error("--max-calls: целое число ≥ 10");
 
-  const compare = values.compare ?? (existsSync(TALKERS_BASELINE) ? TALKERS_BASELINE : undefined);
+  // mock с настоящим замером не сравниваем: колонка «до» по умолчанию — только у живого прогона
+  const compare = values.compare ?? (real && existsSync(TALKERS_BASELINE) ? TALKERS_BASELINE : undefined);
   const before = compare && existsSync(compare) ? parseTalkerSummary(JSON.parse(readFileSync(compare, "utf8"))) : null;
   if (values.compare && !before) console.warn(`--compare ${values.compare}: файл не найден или не итог talkers — колонки «до» не будет`);
 
