@@ -112,6 +112,9 @@ export async function requestOrigin(): Promise<string> {
 export interface AudioPart {
   src: string;
   durationSec: number | null;
+  /** #677 C.5 (флаг multi_topic): кусок записи — с startSec до endSec того же файла; нет — запись целиком */
+  startSec?: number;
+  endSec?: number;
 }
 
 /**

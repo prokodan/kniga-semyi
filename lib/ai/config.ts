@@ -70,6 +70,9 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // рассказы по шуму (1 из 72 против 11 из 72) — а ответ «рассказы» под judge_pairwise скрывает главу. Gemini в
   // маршруте нет нарочно: Flash — семья сборщика. Оба недоступны — глава «ждёт оценщика», шаг повторит таймер.
   judge_pairwise: route("judge_pairwise", [{ provider: "openai", model: "gpt-5.4" }, OPENAI_TEXT], 40_000),
+  // #677 C.5 (флаг multi_topic): секунды кусков — метки слов whisper-1 (≈ $0,006 / мин), только истории с перенесёнными
+  // кусками, ответ кэшируется по аудио (ai_cache). 50 с — запись до 20 минут; функция сборки живёт 60 с.
+  align: route("align", [{ provider: "openai", model: "whisper-1" }], 50_000),
   // I11: обратный перевод — сначала ДРУГАЯ модель (Flash), чем у translate.
   back_translate: route("back_translate", [FLASH, OPENAI_TEXT, FLASH_LITE], 60_000),
   // #352: банк проверок — самая сильная модель OpenAI, которую видит ключ (gpt-5.5 → 404 → gpt-5.4 → gpt-5.4-mini).
@@ -156,6 +159,8 @@ export const PRICING: Record<string, Price> = {
   "gpt-5-mini": { inPerM: 0.25, outPerM: 2 },
   "gpt-4o-mini": { inPerM: 0.15, outPerM: 0.6 },
   "gpt-4o-transcribe": { perAudioMin: 0.006 },
+  // #677 C.5: метки слов (шаг align) — openai.com/api/pricing, 03.12.2026: $0,006 за минуту
+  "whisper-1": { perAudioMin: 0.006 },
   // Картинки (#475): OpenAI считает токенами — текст промпта во входе, картинка в выходе (за 1M: gpt-image-2 — $5 / $30,
   // gpt-image-1.5 — $5 / $32; openai.com/api/pricing, 01.12.2026). Ответ API отдаёт usage → цена по токенам (medium:
   // gpt-image-2 квадрат ≈ $0.053, портрет 1024×1536 ≈ $0.041). perImage — оценка, если usage в ответе нет.

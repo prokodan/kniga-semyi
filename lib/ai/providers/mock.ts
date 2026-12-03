@@ -248,6 +248,12 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
     case "tts":
     case "pronounce":
       return mockVoice(step, input); // #572 — заглушки озвучки в конце файла
+    case "align": {
+      // #677 C.5: слова расшифровки-заглушки по 0,4 с (сколько уместится в запись) — предсказуемо, без сети
+      const i = input as ProviderCall<"align">["input"];
+      const words = (transcribeFixture.text.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, Math.max(1, Math.floor(i.durationSec / 0.4)));
+      return { text: words.join(" "), words: words.map((word, k) => ({ word, start: k * 0.4, end: k * 0.4 + 0.35 })) };
+    }
     default:
       throw new Error(`mock: неизвестный шаг ${String(step)}`);
   }

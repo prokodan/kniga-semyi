@@ -101,7 +101,9 @@ describe("кусок в другую главу", () => {
       from: { block: "youth", items: ["W1", "W3"], level: "full" },
     });
     expect(piece.facts.map((f) => f.year)).toEqual([1962]);
-    expect(work.in).toEqual([{ storyId: KIM_YOUTH.id, block: "youth", items: ["W1", "W3"], sentences: [3] }]);
+    expect(work.in).toEqual([{ storyId: KIM_YOUTH.id, block: "youth", items: ["W1", "W3"], sentences: [3], spans: [{ index: 0, from: expect.any(Number), to: expect.any(Number) }] }]);
+    const span = work.in[0]!.spans![0]!;
+    expect(KIM_YOUTH.transcript.slice(span.from, span.to)).toBe("В шестьдесят втором агрономом в совхоз, первый день в сапогах на чеке утонул.");
 
     const love = chapterPieces("love", all, opts).stories.find((s) => s.id === KIM_YOUTH.id)!;
     expect(love).toMatchObject({ questionId: "love-01", text: "А в шестьдесят третьем на танцах в клубе я увидел Галю Тен, учительницу.", from: { level: "partial" } });
