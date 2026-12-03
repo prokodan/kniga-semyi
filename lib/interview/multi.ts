@@ -235,6 +235,8 @@ export function normalizeTouch(
 
 /** Отказ или горе / пауза в словах (решение Данила 04.12): для разметки и углублений это одно и то же — тему не трогаем. */
 const turnsAway = (text: string): boolean => detectSignal(text) === "refuses" || griefPause(text);
+/** Только прямой отказ словами («не хочу об этом», «пропустим») — без горя и пауз. */
+const saysNo = (text: string): boolean => detectSignal(text) === "refuses";
 
 /**
  * #712: «зона отказа» в ответе — предложения, где рассказчик отказался говорить («Галя чимчи лучше всех солила… Галя
@@ -243,16 +245,16 @@ const turnsAway = (text: string): boolean => detectSignal(text) === "refuses" ||
  * («Не хочу об этом.», «Тяжело вспоминать.») относится к сказанному перед ней — в зону входит и предыдущее предложение.
  * Нет ни отказа, ни горя — пусто.
  */
-export function refusalZones(answer: string): string[] {
+export function refusalZones(answer: string, test: (text: string) => boolean = turnsAway): string[] {
   const text = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").trim();
-  if (!text || !turnsAway(text)) return [];
+  if (!text || !test(text)) return [];
   const sentences = text.split(/(?<=[.!?])\s+/u).filter(Boolean);
   const zones: string[] = [];
   sentences.forEach((sentence, i) => {
-    if (!turnsAway(sentence)) return;
+    if (!test(sentence)) return;
     zones.push(flat(sentence));
     // «Давайте дальше.» — не отказ от темы, а просьба идти дальше: предыдущее предложение не трогаем
-    if (wordCount(sentence) <= 6 && i > 0 && (griefPause(sentence) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence))) zones.push(flat(sentences[i - 1]!));
+    if (wordCount(sentence) <= 6 && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence))) zones.push(flat(sentences[i - 1]!));
   });
   return zones.filter(Boolean);
 }
@@ -276,9 +278,9 @@ function inZone(phrase: string, zones: readonly string[]): boolean {
  * солила» из «…солила… Галя ушла в пятнадцатом… не хочу об этом.») — такая фраза не должна прозвучать в «Вы
  * рассказывали: «…»». Шаг `touch` может пометить отказ сам (`refused`) — верим, только если отказ в ответе вообще есть.
  */
-export function refusedTouch(t: Pick<TouchMark, "cue" | "quote" | "refused">, answer: string): boolean {
-  if (turnsAway(t.cue)) return true;
-  const zones = refusalZones(answer);
+export function refusedTouch(t: Pick<TouchMark, "cue" | "quote" | "refused">, answer: string, test: (text: string) => boolean = turnsAway): boolean {
+  if (test(t.cue)) return true;
+  const zones = refusalZones(answer, test);
   if (zones.length === 0) return false;
   if (t.refused) return true;
   if (inZone(t.cue, zones)) return true;
@@ -292,7 +294,30 @@ export function refusedTouch(t: Pick<TouchMark, "cue" | "quote" | "refused">, an
   // кусок и конец его предложения («…не хочу об этом.»)
   const after = answer.slice(b, b + 120);
   const stop = after.search(/[.!?](\s|$)/u);
-  return turnsAway(answer.slice(a, b) + (stop >= 0 ? after.slice(0, stop + 1) : after));
+  return test(answer.slice(a, b) + (stop >= 0 ? after.slice(0, stop + 1) : after));
+}
+
+/** Рядом с куском — прямой отказ словами («не хочу об этом»), а не горе или пауза. */
+export const saidNoTouch = (t: Pick<TouchMark, "cue" | "quote" | "refused">, answer: string): boolean => refusedTouch(t, answer, saysNo);
+
+/** Пункт о супруге: «Муж или жена», «Что понравилось в супруге». */
+const isSpouseItem = (item: Pick<FamilyItem, "title">): boolean => /(?<![\p{L}])(муж|жен[аеуы]|супруг)/iu.test(item.title);
+
+/** В цитате записи или в её предложении — смерть близкого. */
+function deathNear(t: Pick<StoryTouched, "cue" | "quote">, answer: string): boolean {
+  if (saysDeath(t.cue) || saysDeath(t.quote.start) || saysDeath(t.quote.end)) return true;
+  const text = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").trim();
+  const cue = flat(t.cue);
+  return Boolean(cue) && text.split(/(?<=[.!?])\s+/u).some((sentence) => saysDeath(sentence) && flat(sentence).includes(cue));
+}
+
+/**
+ * Решение Данила 04.12 (ночь): горе в чужом ответе тему НЕ снимает — вопрос пункта остаётся (из банка, без цитаты, с
+ * припиской «Если не хочется — можно пропустить»). Полностью пропускаются только прямой отказ словами (#698), пункты про
+ * утрату H5 и H6 и смерть супруга. true — тему пропускаем целиком.
+ */
+export function dropsTopic(item: Pick<FamilyItem, "id" | "title">, t: Pick<TouchMark, "cue" | "quote" | "refused">, answer: string): boolean {
+  return saidNoTouch(t, answer) || NO_DEEPEN_ITEMS.includes(item.id) || (isSpouseItem(item) && deathNear(t, answer));
 }
 
 /** Пункты «Трудных времён» про утрату: по ним углублений «Вы рассказывали: «…»» нет вообще (решение Данила 04.12). */
@@ -304,10 +329,7 @@ export const NO_DEEPEN_ITEMS: readonly string[] = ["H5", "H6"];
  * без цитаты рассказчика.
  */
 export function noDeepen(item: string, t: Pick<StoryTouched, "cue" | "quote">, answer: string): boolean {
-  if (NO_DEEPEN_ITEMS.includes(item) || saysDeath(t.cue) || saysDeath(t.quote.start) || saysDeath(t.quote.end)) return true;
-  const text = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").trim();
-  const cue = flat(t.cue);
-  return Boolean(cue) && text.split(/(?<=[.!?])\s+/u).some((sentence) => saysDeath(sentence) && flat(sentence).includes(cue));
+  return NO_DEEPEN_ITEMS.includes(item) || deathNear(t, answer);
 }
 
 /** Слить разметку истории: по пункту — full сильнее partial, иначе свежая запись. */
@@ -363,7 +385,16 @@ export function applyTouched(
       }
       continue;
     }
-    if (refusedTouch({ ...t, refused: saidNo }, ctx.answer)) {
+    const away = refusedTouch({ ...t, refused: saidNo }, ctx.answer);
+    if (away && !dropsTopic(item, { ...t, refused: saidNo }, ctx.answer)) {
+      // Решение Данила 04.12 (ночь): горе или пауза рядом с куском (не прямой отказ и не утрата) — тема остаётся: вопрос
+      // пункта прозвучит в своей главе из банка, без цитаты рассказчика, с припиской «можно пропустить». Углубления и
+      // экскурсии по нему нет — ни сейчас, ни по разметке других ответов.
+      if (s.deepen?.[key]) delete s.deepen[key];
+      s.tender = addUnique(s.tender, key);
+      continue;
+    }
+    if (away) {
       // #698 (решение Данила): отказ рядом с куском = пропуск темы, как кнопка «пропустить». #712: и не возвращается —
       // ни «позже», ни углублением, ни вопросом по пробелу (#492)
       state.skipped_question_ids = addUnique(state.skipped_question_ids, q.id);
@@ -373,8 +404,9 @@ export function applyTouched(
       res.refused.push(q.id);
       continue;
     }
-    // Решение Данила 04.12: по утрате углублений нет — ни по пункту про утрату, ни по фразе о смерти близкого
-    const silent = noDeepen(item.id, t, ctx.answer);
+    // Решение Данила 04.12: по утрате углублений нет — ни по пункту про утрату, ни по фразе о смерти близкого; и по
+    // теме, рядом с которой раньше прозвучало горе (tender), — тоже
+    const silent = noDeepen(item.id, t, ctx.answer) || Boolean(s.tender?.includes(key));
     if (silent && s.deepen?.[key]) delete s.deepen[key];
     if (silent && (t.level === "partial" || lastOfBlock(state, sp, q, ctx.find, ctx.question.block))) continue;
     if (t.level === "full" && lastOfBlock(state, sp, q, ctx.find, ctx.question.block)) {
