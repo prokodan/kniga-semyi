@@ -165,7 +165,7 @@ test("«Киоск на v2» включён: labs новой семье, сог�
     await setKioskMode(page, "v2");
     await expect(page.locator("[data-kiosk-mode]")).toHaveAttribute("data-kiosk-mode", "v2");
     await expect(page.locator("[data-kiosk-labs]")).toHaveText(kioskModeLabs(true, "v2").join(", "));
-    await expect(page.locator("[data-kiosk-labs]")).toContainText("!long_record, !multi_topic");
+    for (const n of ["!long_record", "!multi_topic", "!demo_flag"]) await expect(page.locator("[data-kiosk-labs]")).toContainText(n);
     await setKioskMode(page, "Не выбирать");
     await expect(page.locator("[data-kiosk-mode]")).toHaveAttribute("data-kiosk-mode", "env");
     await expect(page.locator("[data-kiosk-labs]")).toHaveText(kioskLabs(true).join(", "));
