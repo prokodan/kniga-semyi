@@ -6,7 +6,6 @@ import { acceptSay, plusToStress, ruRule, wordKey } from "@/lib/voice/pronounce"
 import { CANDIDATES, parseChoice } from "@/lib/voice/settings";
 import { getVoiceStore } from "@/lib/voice/store";
 import {
-  chooseTake,
   fillPronunciations,
   measureCandidate,
   generateLibraryBatch,
@@ -125,13 +124,7 @@ export async function stopLibraryServerAction(): Promise<JobView | { error: stri
   }
 }
 
-export async function chooseTakeAction(fd: FormData): Promise<void> {
-  await guard();
-  const key = String(fd.get("key") ?? "");
-  const take = Number(fd.get("take"));
-  const ok = await chooseTake(key, take);
-  back(ok ? `Выбран дубль ${take + 1}.` : "Не нашли фразу — обновите страницу.", ok ? "ok" : "err", `t-${key}`);
-}
+// Выбор дубля — без перезагрузки страницы: POST /api/voice/take (app/admin/voice/_ui/TakePicker.tsx).
 
 export async function regenerateAction(fd: FormData): Promise<void> {
   await guard();

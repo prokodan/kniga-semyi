@@ -1,6 +1,6 @@
 // #632: подпись «через кого синтезирован дубль» и подбор фраз для сравнения на слух.
 import { describe, expect, it } from "vitest";
-import { clipProvider, comparePairs, providerLabel } from "./compare";
+import { clipProvider, comparePairs, providerLabel, routeLabel } from "./compare";
 
 const ready = (provider?: string) => ({ status: "ready", audio: { kbps: 64, ...(provider ? { provider } : {}) } });
 
@@ -32,5 +32,11 @@ describe("#632 сравнение дублей: прежний ключ ↔ Vert
     expect(pairs[1]).toMatchObject({ before: [0, 1], vertex: [2] });
     expect(comparePairs(items, 10).map((p) => p.item.key)).toEqual(["one-old", "two-old", "fallback", "extra"]);
     expect(comparePairs([{ takes: [] }])).toEqual([]);
+  });
+
+  it("путь синтеза модели — подпись у кандидата: Vertex, ключ Gemini API или заглушка", () => {
+    expect(routeLabel({ mock: false, vertex: true })).toEqual({ key: "vertex", text: "через Vertex" });
+    expect(routeLabel({ mock: false, vertex: false })).toEqual({ key: "gemini", text: "ключ Gemini API" });
+    expect(routeLabel({ mock: true, vertex: true }).key).toBe("mock"); // в заглушке настоящих путей нет
   });
 });
