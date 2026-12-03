@@ -23,6 +23,8 @@ import {
   detectHomeWord,
   detectName,
   nameStep,
+  noFollowups,
+  openSlots,
   parseYear,
   primaryItem,
   questionText,
@@ -212,6 +214,41 @@ describe("#446 порядок: must → nice, кому какой пункт", (
     expect(questionText(ask, "Кем из близких вы гордитесь больше всего?")).toBe("Кем из близких вы гордитесь больше всего?");
     const one = askable(bank.get("love-04")!, { packs: GENERAL, spine: { children: "one" } })!;
     expect(one.note).toContain("единственном числе");
+  });
+
+  // #654: сценарий из issue — «детей нет» известно ДО вопроса о детях (из другого ответа), а love-06 всё равно задавался
+  it("#654 «детей нет» известно заранее: love-06, love-04, legacy-06 не задаются, уточнений по детям нет", async () => {
+    const bank = bankForPacks(GENERAL, "ru", { bookAssembler: true });
+    const none = { packs: GENERAL, spine: { children: "none" } as SpineState };
+    for (const id of ["love-06", "love-04", "legacy-06"]) {
+      expect(bank.get(id), id).toBeDefined();
+      expect(askable(bank.get(id)!, none), id).toBeNull();
+      expect(askable(bank.get(id)!, { packs: GENERAL, spine: {} }), id).not.toBeNull(); // неизвестно — спрашиваем
+      expect(noFollowups(id, none.spine), id).toBe(true);
+    }
+    // очередь: при любой открытой главе этих вопросов среди кандидатов нет
+    for (const block of ["love", "legacy"] as const) {
+      const { asks } = spineCandidates(bank, {} as SessionState, none, undefined, block);
+      expect(asks.map((a) => a.question.id)).not.toEqual(expect.arrayContaining(["love-06"]));
+      for (const id of ["love-06", "love-04", "legacy-06"]) expect(asks.map((a) => a.question.id)).not.toContain(id);
+    }
+    // пробелы и очередь согласны: L2 и G1 — не пробел
+    expect(spineGaps({ packs: GENERAL, spine: none.spine, answered: [] }).map((g) => g.item)).not.toEqual(expect.arrayContaining(["L2"]));
+    expect(spineGaps({ packs: GENERAL, spine: none.spine, answered: [] }).map((g) => g.item)).not.toContain("G1");
+    // уточнения по слотам детей и внуков проверке полноты не предлагаем — ни в своей главе, ни из других глав
+    for (const block of ["roots", "love", "legacy"] as const) {
+      const ids = openSlots(GENERAL, block, none.spine).map((x) => x.id);
+      expect(ids.filter((x) => /^(L2|L4|G1)\./.test(x)), block).toEqual([]);
+    }
+    expect(openSlots(GENERAL, "roots", {}).map((x) => x.id)).toContain("L2.names"); // без «детей нет» — как было
+
+    // сквозной проход: «детей у нас не было» сказано в ответе на вопрос о супруге — до вопроса о детях
+    const t = setup({ packs: GENERAL });
+    const { order } = await walk(t, 60, (id) => (id === "love-01" ? `${LONG} Детей у нас не было.` : LONG));
+    expect(order).toContain("love-01");
+    expect(order).not.toContain("love-06");
+    expect(order).not.toContain("love-04");
+    expect(order).not.toContain("legacy-06");
   });
 
   it("супруг (L1, L5) — бережно: фраза «можно пропустить» в вопросе; отказ — дальше без уточнений", async () => {
