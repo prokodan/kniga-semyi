@@ -8,6 +8,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { DEMO_KIOSK_STORYTELLER } from "@/fixtures/demo/family";
 import { kioskLabs } from "@/lib/flags/kiosk";
+import { kioskModeLabs } from "@/lib/flags/presets";
 import { adminLogin, E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
 
 test.describe.configure({ mode: "serial" });
@@ -27,10 +28,18 @@ async function setKioskV2(page: Page, value: "Включить" | "Выключ�
   await expect(page.locator("[data-kiosk-v2]")).toBeVisible();
 }
 
+/** Чат P4: режим новых семей киоска — кнопки в том же блоке «Киоск на v2». */
+async function setKioskMode(page: Page, value: "v2" | "новая v2" | "Не выбирать") {
+  const group = page.getByRole("group", { name: "Режим новых семей киоска" });
+  await group.getByRole("button", { name: new RegExp(`^(✓ )?${value}`) }).click();
+  await expect(page.locator("[data-kiosk-mode]")).toBeVisible();
+}
+
 async function resetSwitch(browser: Browser) {
   const page = await browser.newPage();
   try {
     await setKioskV2(page, "Как в окружении");
+    await setKioskMode(page, "Не выбирать");
   } finally {
     await page.close();
   }
@@ -144,6 +153,21 @@ test("«Киоск на v2» включён: labs новой семье, сог�
     await setKioskV2(page, "Включить");
     await expect(page.getByText("«Киоск на v2»: включён вручную")).toBeVisible();
     await expect(page.locator("[data-kiosk-v2]")).toHaveAttribute("data-kiosk-v2", "on");
+    await expect(page.locator("[data-kiosk-labs]")).toHaveText(kioskLabs(true).join(", "));
+  });
+
+  await test.step("чат P4: режим новых семей киоска — «новая v2» / «v2» меняют набор labs, «Не выбирать» — как раньше", async () => {
+    await expect(page.locator("[data-kiosk-mode]")).toHaveAttribute("data-kiosk-mode", "env");
+    await setKioskMode(page, "новая v2");
+    await expect(page.getByText("Режим новых семей киоска: «новая v2»")).toBeVisible();
+    await expect(page.locator("[data-kiosk-labs]")).toHaveText(kioskModeLabs(true, "v2new").join(", "));
+    await expect(page.locator("[data-kiosk-labs]")).toContainText("multi_topic");
+    await setKioskMode(page, "v2");
+    await expect(page.locator("[data-kiosk-mode]")).toHaveAttribute("data-kiosk-mode", "v2");
+    await expect(page.locator("[data-kiosk-labs]")).toHaveText(kioskModeLabs(true, "v2").join(", "));
+    await expect(page.locator("[data-kiosk-labs]")).toContainText("!long_record, !multi_topic");
+    await setKioskMode(page, "Не выбирать");
+    await expect(page.locator("[data-kiosk-mode]")).toHaveAttribute("data-kiosk-mode", "env");
     await expect(page.locator("[data-kiosk-labs]")).toHaveText(kioskLabs(true).join(", "));
   });
 

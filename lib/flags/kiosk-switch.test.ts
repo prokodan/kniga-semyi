@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 import { resolveKioskV2 } from "./kiosk";
-import { kioskNewFamilyFlag } from "./kiosk-switch";
+import { kioskNewFamilyFlag, kioskNewFamilyLabs } from "./kiosk-switch";
+import { kioskLabs } from "./kiosk";
+import { modeLabs } from "./presets";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -18,5 +20,31 @@ describe("kioskNewFamilyFlag", () => {
   it("окружение включило флаг — поле есть и при выключенном «Киоск на v2»", () => {
     vi.stubEnv("FLAGS_ON", "storyteller_gender");
     expect(kioskNewFamilyFlag("storyteller_gender", resolveKioskV2(false, false))).toBe(true);
+  });
+
+  it("чат P4: режим не выбран — labs = KIOSK_LABS, как раньше; выключен — пусто", () => {
+    expect(kioskNewFamilyLabs(resolveKioskV2(true, false))).toEqual(kioskLabs(true));
+    expect(kioskNewFamilyLabs({ ...resolveKioskV2(true, false), mode: null })).toEqual(kioskLabs(true));
+    expect(kioskNewFamilyLabs({ ...resolveKioskV2(false, true), mode: "v2new" })).toEqual([]);
+  });
+
+  it("чат P4: на staging (все флаги) режим «v2» выключает новой семье киоска multi_topic и long_record, «новая v2» — нет", () => {
+    vi.stubEnv("FLAGS_ON", "*");
+    const v2 = { ...resolveKioskV2(true, true), mode: "v2" as const };
+    const v2new = { ...resolveKioskV2(true, true), mode: "v2new" as const };
+    expect(kioskNewFamilyLabs(v2)).toEqual(modeLabs("v2", "kiosk"));
+    expect(kioskNewFamilyFlag("multi_topic", v2)).toBe(false);
+    expect(kioskNewFamilyFlag("long_record", v2)).toBe(false);
+    expect(kioskNewFamilyFlag("book_assembler", v2)).toBe(true);
+    expect(kioskNewFamilyFlag("multi_topic", v2new)).toBe(true);
+    expect(kioskNewFamilyFlag("multi_topic", { ...resolveKioskV2(true, true), mode: null })).toBe(true); // не выбран — окружение
+  });
+
+  it("чат P4: как в проде (FLAGS_ON=none) «новая v2» включает новой семье киоска multi_topic и long_record", () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    const v2new = { ...resolveKioskV2(true, false), mode: "v2new" as const };
+    expect(kioskNewFamilyFlag("multi_topic", v2new)).toBe(true);
+    expect(kioskNewFamilyFlag("long_record", v2new)).toBe(true);
+    expect(kioskNewFamilyFlag("multi_topic", { ...resolveKioskV2(true, false), mode: "v2" as const })).toBe(false);
   });
 });

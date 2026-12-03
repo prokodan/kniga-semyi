@@ -1,0 +1,187 @@
+// Чат P4: запись "!имя" в families.labs выключает флаг семье поверх окружения; режимы семьи «v1 / v2 / новая v2».
+import { describe, expect, it } from "vitest";
+import { clearLabOff, envFlags, isLabOff, isOn, offLab, toggleLab, valuesFor, type EnvFlags, type FlagCtx } from "./core";
+import { TEAM_INVITE_LABS, inviteLabs } from "./invite";
+import { KIOSK_LABS, kioskLabs } from "./kiosk";
+import { FAMILY_MODES, isFamilyMode, kioskModeLabs, modeLabs, modeOf, NEW_V2_FLAGS, parseKioskMode, v1OffFlags } from "./presets";
+import { FLAG_NAMES, FLAGS, type FlagName } from "./registry";
+
+/** isOn до чата P4 — слово в слово (lib/flags/core.ts на 8d039fb): эталон «без "!" поведение прежнее». */
+function isOnBefore(name: FlagName, e: EnvFlags, ctx?: FlagCtx): boolean {
+  if (FLAGS[name].everyone) return true;
+  if (e.all || e.names.has(name)) return true;
+  return Boolean(ctx?.labs?.includes(name));
+}
+
+const ENVS: [string, EnvFlags][] = [
+  ["production", envFlags("production", undefined)],
+  ["production + FLAGS_ON список", envFlags("production", "book_assembler, long_record")],
+  ["staging (preview, все флаги)", envFlags("preview", undefined)],
+  ["FLAGS_ON=*", envFlags("production", "*")],
+  ["FLAGS_ON=none", envFlags("development", "none")],
+];
+const staging = envFlags("preview", "*");
+const prod = envFlags("production", undefined);
+
+describe('"!имя" в labs', () => {
+  it('без "!" поведение прежнее — каждый флаг, каждое окружение, наборы labs без "!"', () => {
+    const labsSets: (readonly string[] | null | undefined)[] = [
+      undefined,
+      null,
+      [],
+      ["demo_flag"],
+      [...TEAM_INVITE_LABS],
+      inviteLabs(true),
+      kioskLabs(true),
+      [...FLAG_NAMES],
+      ["z_old", "multi_topic", "multi_topic"],
+      ["нет_такого", "MULTI_TOPIC", "multi_topic!", " !multi_topic", "! multi_topic"], // похожее на запрет — не запрет
+    ];
+    let checked = 0;
+    for (const [, e] of ENVS) {
+      for (const labs of labsSets) {
+        const ctx = labs === undefined ? undefined : { familyId: "f", labs };
+        for (const n of FLAG_NAMES) {
+          expect(isOn(n, e, ctx)).toBe(isOnBefore(n, e, ctx));
+          checked++;
+        }
+        expect(valuesFor(e, ctx)).toEqual(Object.fromEntries(FLAG_NAMES.map((n) => [n, isOnBefore(n, e, ctx)])));
+      }
+      for (const n of FLAG_NAMES) expect(isOn(n, e)).toBe(isOnBefore(n, e)); // без семьи вовсе
+    }
+    expect(checked).toBe(ENVS.length * labsSets.length * FLAG_NAMES.length);
+  });
+
+  it("выключает флаг семье поверх окружения, остальные флаги не трогает", () => {
+    for (const [, e] of ENVS) {
+      expect(isOn("multi_topic", e, { labs: ["!multi_topic"] })).toBe(false);
+      expect(isOn("long_record", e, { labs: ["!multi_topic"] })).toBe(isOnBefore("long_record", e, { labs: [] }));
+    }
+    expect(isOn("multi_topic", staging, { labs: [] })).toBe(true);
+    expect(isOn("multi_topic", staging)).toBe(true); // без семьи запрет ни на что не влияет
+    expect(valuesFor(staging, { labs: ["!multi_topic"] })).toMatchObject({ multi_topic: false, long_record: true, book_assembler: true });
+  });
+
+  it('и "имя", и "!имя" — выключен; запрет чужого / неизвестного имени ничего не ломает', () => {
+    expect(isOn("multi_topic", prod, { labs: ["multi_topic", "!multi_topic"] })).toBe(false);
+    expect(isOn("multi_topic", staging, { labs: ["!multi_topic", "multi_topic"] })).toBe(false);
+    expect(isOn("multi_topic", staging, { labs: ["!нет_такого", "!"] })).toBe(true);
+    expect(isLabOff(["!multi_topic"], "multi_topic")).toBe(true);
+    expect(isLabOff(["multi_topic"], "multi_topic")).toBe(false);
+    expect(isLabOff(null, "multi_topic")).toBe(false);
+    expect(offLab("multi_topic")).toBe("!multi_topic");
+  });
+
+  it("флаг everyone записью «!» не выключается", () => {
+    const everyone = FLAG_NAMES.filter((n) => (FLAGS[n] as { everyone?: boolean }).everyone);
+    for (const n of everyone) expect(isOn(n, prod, { labs: [offLab(n)] })).toBe(true);
+    // в реестре таких может не быть — правило проверяем по коду: everyone решается раньше labs
+    expect(v1OffFlags().some((n) => (FLAGS[n] as { everyone?: boolean }).everyone)).toBe(false);
+  });
+
+  it("кнопки флагов: «включить семье» снимает запрет, «снять запрет» не включает", () => {
+    expect(toggleLab(["!multi_topic", "book_assembler"], "multi_topic", true)).toEqual(["book_assembler", "multi_topic"]);
+    expect(toggleLab(["!multi_topic", "multi_topic"], "multi_topic", false)).toEqual(["!multi_topic"]);
+    expect(clearLabOff(["!multi_topic", "!long_record", "z_old"], "multi_topic")).toEqual(["!long_record", "z_old"]);
+    expect(clearLabOff(null, "multi_topic")).toEqual([]);
+  });
+});
+
+describe("режимы семьи", () => {
+  it("v1 — все флаги семьи с «!»: на staging семья как в Production без labs", () => {
+    const labs = modeLabs("v1");
+    expect(labs).toEqual(v1OffFlags().map(offLab).sort());
+    expect(labs.every((l) => l.startsWith("!"))).toBe(true);
+    for (const n of ["book_assembler", "consent_v2", "interview_ux", "multi_topic", "long_record", "start_v2", "third_lang", "demo_flag"] as const) {
+      expect(labs).toContain(`!${n}`);
+    }
+    expect(labs).not.toContain("!kiosk_v2"); // глобальный — семьёй не решается
+    for (const e of [staging, envFlags("preview", undefined), envFlags("development", undefined)]) {
+      const got = valuesFor(e, { labs });
+      const want = valuesFor(prod, { labs: [] });
+      for (const n of v1OffFlags()) expect(got[n]).toBe(want[n]);
+    }
+    expect(modeLabs("v1", "kiosk")).toEqual(labs); // v1 у киоска — тот же набор
+  });
+
+  it("v2 — TEAM_INVITE_LABS + !multi_topic, !long_record: на staging без флагов #677, остальное v2 включено", () => {
+    const labs = modeLabs("v2");
+    expect(labs).toEqual([...TEAM_INVITE_LABS, "!multi_topic", "!long_record"].sort());
+    for (const e of [staging, prod]) {
+      const v = valuesFor(e, { labs });
+      expect(v.multi_topic).toBe(false);
+      expect(v.long_record).toBe(false);
+      for (const n of TEAM_INVITE_LABS) expect(v[n]).toBe(true);
+    }
+  });
+
+  it("новая v2 — TEAM_INVITE_LABS + multi_topic + long_record, без «!»; в Production — те же флаги, что на staging из списка", () => {
+    const labs = modeLabs("v2new");
+    expect(labs).toEqual([...TEAM_INVITE_LABS, ...NEW_V2_FLAGS].sort());
+    expect(labs.some((l) => l.startsWith("!"))).toBe(false);
+    const v = valuesFor(prod, { labs });
+    expect(v.multi_topic && v.long_record && v.book_assembler).toBe(true);
+    expect(v.third_lang).toBe(false);
+  });
+
+  it("киоск: основа — KIOSK_LABS", () => {
+    expect(modeLabs("v2", "kiosk")).toEqual([...KIOSK_LABS, "!multi_topic", "!long_record"].sort());
+    expect(modeLabs("v2new", "kiosk")).toEqual([...KIOSK_LABS, "multi_topic", "long_record"].sort());
+    expect(valuesFor(staging, { labs: modeLabs("v2", "kiosk") })).toMatchObject({ multi_topic: false, long_record: false, book_assembler: true });
+  });
+
+  it("текущий режим считается по labs; не совпал — «свой набор»", () => {
+    for (const source of ["family", "kiosk"] as const) {
+      for (const m of FAMILY_MODES) {
+        const labs = modeLabs(m, source);
+        expect(modeOf(labs, source)).toBe(m);
+        expect(modeOf([...labs].reverse(), source)).toBe(m); // порядок не важен
+        expect(modeOf([...labs, labs[0]!], source)).toBe(m); // повторы — тоже
+        expect(modeOf(labs.slice(1), source)).toBe("custom");
+        expect(modeOf([...labs, "z_old"], source)).toBe("custom");
+      }
+    }
+    expect(modeOf([])).toBe("custom"); // без labs — решает окружение: в проде это v1, на staging — всё включено
+    expect(modeOf(null)).toBe("custom");
+    expect(modeOf(inviteLabs(true))).toBe("custom"); // приглашение без изменений: флаги #677 решает окружение
+    expect(modeOf(kioskLabs(true), "kiosk")).toBe("custom");
+    expect(modeOf(modeLabs("v2", "kiosk"), "family")).toBe("custom"); // основа другая
+    expect(modeOf(toggleLab(modeLabs("v2"), "third_lang", true))).toBe("custom");
+    expect(new Set(FAMILY_MODES.map((m) => modeLabs(m).join())).size).toBe(FAMILY_MODES.length);
+  });
+
+  it("isFamilyMode — только известные режимы", () => {
+    for (const m of FAMILY_MODES) expect(isFamilyMode(m)).toBe(true);
+    for (const v of ["custom", "", "V1", null, undefined, 1]) expect(isFamilyMode(v)).toBe(false);
+  });
+});
+
+describe("приглашение команды — без изменений", () => {
+  it("inviteLabs = TEAM_INVITE_LABS по алфавиту, без «!»", () => {
+    expect(inviteLabs(true)).toEqual([...TEAM_INVITE_LABS].sort());
+    expect(inviteLabs(true).some((l) => l.startsWith("!"))).toBe(false);
+    expect(inviteLabs(false)).toEqual([]);
+  });
+});
+
+describe("режим новых семей киоска", () => {
+  it("«Киоск на v2» выключен — пусто при любом режиме", () => {
+    for (const m of [null, "v2", "v2new"] as const) expect(kioskModeLabs(false, m)).toEqual([]);
+  });
+
+  it("режим не выбран — KIOSK_LABS, как раньше", () => {
+    expect(kioskModeLabs(true, null)).toEqual(kioskLabs(true));
+  });
+
+  it("v2 / новая v2 — KIOSK_LABS ± multi_topic, long_record", () => {
+    expect(kioskModeLabs(true, "v2")).toEqual(modeLabs("v2", "kiosk"));
+    expect(kioskModeLabs(true, "v2new")).toEqual(modeLabs("v2new", "kiosk"));
+    for (const n of KIOSK_LABS) for (const m of ["v2", "v2new"] as const) expect(kioskModeLabs(true, m)).toContain(n);
+  });
+
+  it("значение из app_settings: только {mode: v2 | v2new}, мусор — не выбран", () => {
+    expect(parseKioskMode({ mode: "v2" })).toBe("v2");
+    expect(parseKioskMode({ mode: "v2new" })).toBe("v2new");
+    for (const v of [null, undefined, {}, { mode: "v1" }, { mode: true }, "v2", 1, []]) expect(parseKioskMode(v)).toBeNull();
+  });
+});

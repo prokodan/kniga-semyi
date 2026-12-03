@@ -39,9 +39,27 @@ export function envFlags(vercelEnv: VercelEnv, flagsOn: string | undefined): Env
   return { all: parts.includes("*"), names: new Set(parts.filter((p) => p !== "*" && p !== FLAGS_NONE)), source: "FLAGS_ON" };
 }
 
-/** Включён ли флаг: всем (`everyone`) → окружение (`FLAGS_ON` / по умолчанию) → семья (`labs`). */
+/**
+ * Чат P4: запись `"!имя"` в `families.labs` выключает флаг этой семье поверх окружения — так на staging (окружение
+ * включает все флаги) семью можно держать на v1 или «старой v2» (режимы — ./presets.ts). Флаги `everyone` не выключает.
+ * В labs есть и `"имя"`, и `"!имя"` — выключен. Нет записей с «!» — всё решается как раньше.
+ */
+export const LAB_OFF = "!";
+
+/** Запись labs, которая выключает флаг семье: `"!имя"`. */
+export function offLab(name: FlagName): string {
+  return `${LAB_OFF}${name}`;
+}
+
+/** Выключен ли флаг семье записью `"!имя"` в labs. */
+export function isLabOff(labs: readonly string[] | null | undefined, name: FlagName): boolean {
+  return Boolean(labs?.includes(offLab(name)));
+}
+
+/** Включён ли флаг: всем (`everyone`) → выключен семье (`"!имя"` в labs) → окружение (`FLAGS_ON` / по умолчанию) → семья (`labs`). */
 export function isOn(name: FlagName, e: EnvFlags, ctx?: FlagCtx): boolean {
   if (FLAGS[name].everyone) return true;
+  if (isLabOff(ctx?.labs, name)) return false;
   if (e.all || e.names.has(name)) return true;
   return Boolean(ctx?.labs?.includes(name));
 }
@@ -61,10 +79,23 @@ export function cleanLabs(labs: readonly string[] | null | undefined): FlagName[
   return [...new Set((labs ?? []).filter(isFlagName))].sort();
 }
 
-/** Включить / выключить флаг семье: новый массив labs (неизвестные имена сохраняем — их мог завести другой PR). */
+/**
+ * Включить / выключить флаг семье: новый массив labs (неизвестные имена сохраняем — их мог завести другой PR).
+ * Включение снимает и запрет `"!имя"` (иначе кнопка «включить семье» ничего бы не меняла); выключение убирает только
+ * `"имя"` — запрет поверх окружения ставят режимы (./presets.ts).
+ */
 export function toggleLab(labs: readonly string[] | null | undefined, name: FlagName, on: boolean): string[] {
   const set = new Set(labs ?? []);
-  if (on) set.add(name);
-  else set.delete(name);
+  if (on) {
+    set.add(name);
+    set.delete(offLab(name));
+  } else set.delete(name);
+  return [...set].sort();
+}
+
+/** Снять запрет `"!имя"` у семьи: флаг снова решают окружение и `"имя"` в labs. */
+export function clearLabOff(labs: readonly string[] | null | undefined, name: FlagName): string[] {
+  const set = new Set(labs ?? []);
+  set.delete(offLab(name));
   return [...set].sort();
 }
