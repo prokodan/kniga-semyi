@@ -44,4 +44,15 @@ describe("главы после сборки книги", () => {
     expect(addedNote(0, 0)).toBeNull();
     expect(addedNote(3, null)).toBe("Добавлено 3 главы после сборки — пересоберите книгу");
   });
+  // #673: экран книги пишет «Готово для книги» теми же словами — bookCountText(sections ?? ready, sections !== null ? ready : 0)
+  it("#673: «Готово для книги» на /book — без флага «N глав», с флагом «N глав (M рассказов)»; пометка «после сборки» с рассказами", () => {
+    const ready = (sections: number | null, stories: number) => bookCountText(sections ?? stories, sections !== null ? stories : 0);
+    expect(ready(null, 0)).toBe("0 глав");
+    expect(ready(null, 7)).toBe("7 глав");
+    expect(ready(0, 0)).toBe("0 глав");
+    expect(ready(2, 5)).toBe("2 главы (5 рассказов)");
+    // BookView: без флага added_stories_since_build = null, с флагом — число рассказов
+    expect(addedNote(2, null)).toBe("Добавлено 2 главы после сборки — пересоберите книгу");
+    expect(addedNote(1, 2)).toBe("Добавлена 1 глава (2 рассказа) после сборки — пересоберите книгу");
+  });
 });

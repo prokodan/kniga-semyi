@@ -8,7 +8,7 @@ import { WORDS_TITLE, wordLine } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { addedNote } from "@/lib/book/added";
+import { addedNote, bookCountText } from "@/lib/book/added";
 import { flag } from "@/lib/flags";
 import { bookLangsPhrase, langUi, uiHasKorean } from "@/lib/pipeline/langs";
 import { BookActions } from "./BookActions";
@@ -18,23 +18,6 @@ import { loadDecisions } from "@/lib/decisions/store";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
-
-function chaptersWord(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "глава";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "главы";
-  return "глав";
-}
-
-/** #558: «с 5 рассказами» / «4 рассказа» — подсказка «полнее с N» считает рассказы, а не главы-разделы. */
-function storiesWord(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "рассказ";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "рассказа";
-  return "рассказов";
-}
 
 // Экран книги /book/<токен семьи>: статус сборки, «открыть / скачать PDF», «собрать / пересобрать».
 export default async function BookPage({ params }: { params: Promise<{ token: string }> }) {
@@ -59,8 +42,9 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // #452: противоречия, о которых семья в «Решениях» ответила «оставить как есть», здесь больше не показываем
   const kept = level?.conflicts.length ? new Set((await loadDecisions(family.id)).filter((d) => d.kind === "conflict" && d.choice === "keep").map((d) => d.key)) : new Set<string>();
   const conflicts = (level?.conflicts ?? []).filter((c) => !kept.has(conflictKey(c)));
-  // #414 п. 3 (флаг family_review): после сборки записали ещё главы — пометка над «Пересобрать»
-  const added = flag("family_review", { familyId: family.id, labs: family.labs }) ? addedNote(book.added_since_build) : null;
+  // #414 п. 3 (флаг family_review): после сборки записали ещё главы — пометка над «Пересобрать».
+  // #673: с флагом book_assembler — с рассказами, как на /f: «Добавлена 1 глава (2 рассказа) после сборки» (без флага число null — подпись прежняя)
+  const added = flag("family_review", { familyId: family.id, labs: family.labs }) ? addedNote(book.added_since_build, book.added_stories_since_build) : null;
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
@@ -117,8 +101,8 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
           </p>
         )}
         <p className="text-ink-soft">
-          Готово для книги: {sections ?? ready} {chaptersWord(sections ?? ready)}
-          {sections !== null && ready > 0 ? ` (${ready} ${storiesWord(ready)})` : ""}.{" "}
+          {/* #673: те же слова счёта, что на /f (bookCountText); без флага — «N глав», как было */}
+          Готово для книги: {bookCountText(sections ?? ready, sections !== null ? ready : 0)}.{" "}
           {ready === 0
             ? "Запишите первый рассказ — и здесь появится книга."
             : ready < BOOK_MIN_CHAPTERS
