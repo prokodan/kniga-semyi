@@ -61,6 +61,14 @@ describe("карточка и очередь киоска (память)", () =>
     expect(v1.family.labs ?? []).toEqual([]);
   });
 
+  it("#728: пол рассказчика с карточки — в storytellers.gender; без поля колонку не пишем", async () => {
+    const { kiosk } = setup();
+    const withGender = await kiosk.createElder({ ...elder, labs: ["storyteller_gender"], gender: "m" });
+    expect(withGender.storyteller.gender).toBe("m");
+    const without = await kiosk.createElder({ ...elder });
+    expect(without.storyteller.gender ?? null).toBeNull();
+  });
+
   it("не открывает семьи, созданные не в киоске", async () => {
     const { kiosk, families } = setup();
     const { family } = await families.createFamily({ name: "Семья", gift_date: null, contact: null, storyteller: { ...elder, name: "Дед" }, photo: null });

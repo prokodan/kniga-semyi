@@ -77,4 +77,46 @@ describe("архив киоска", () => {
   it("семья без готовых глав не показывается", () => {
     expect(buildShow(pickShowRows({ ...all, stories: [] }))).toEqual([]);
   });
+
+  it("#729: книга 2.0 — раздел с готовой связной главой одной главой, остальные разделы рассказами; без флага — как было", () => {
+    const row = (over: Record<string, unknown>) =>
+      ({
+        id: `bc-${String(over.block)}-${String(over.lang ?? "ru")}`,
+        family_id: "k1",
+        storyteller_id: "st-k1",
+        block: "roots",
+        lang: "ru",
+        title: "Мы из Уштобе",
+        text: "Отец привёз нас осенью.\n\nМама пекла хлеб.",
+        captions: [],
+        epigraph: "Корень у нас один",
+        story_order: ["c1"],
+        source_hash: "h1",
+        status: "ready",
+        created_at: "2026-11-21T15:00:00Z",
+        updated_at: "2026-11-21T15:00:00Z",
+        ...over,
+      }) as never;
+    const chapters = [row({}), row({ lang: "ko", title: "우슈토베에서", text: "아버지는 가을에.", epigraph: "뿌리는 하나" }), row({ block: "work", status: "assembling", text: null })];
+    const rows = pickShowRows({ ...all, stories: [...all.stories, story("c3", "k1", "roots", "2026-11-21T12:30:00Z")] });
+    const v2 = buildShow({ ...rows, assembled: { familyIds: ["k1"], chapters } }).find((f) => f.id === "k1")!;
+    expect(v2.chapters.map((c) => c.id)).toEqual(["chapter-st-k1-roots", "c2"]);
+    expect(v2.chapters[0]).toEqual({
+      id: "chapter-st-k1-roots",
+      section: "Корни",
+      sectionKo: expect.any(String),
+      title: "Мы из Уштобе",
+      titleKo: "우슈토베에서",
+      quote: "Корень у нас один",
+      quoteKo: "뿌리는 하나",
+      textRu: "Отец привёз нас осенью.\n\nМама пекла хлеб.",
+      textKo: "아버지는 가을에.",
+      linked: true,
+    });
+    expect(JSON.stringify(v2)).not.toMatch(/tok-|access_token|\/f\/|\/book\/|\/chapter\/|\/draft|token=|audio|listen/);
+    // семья не в списке сборщика — витрина v1, поля linked нет
+    const v1 = buildShow({ ...rows, assembled: { familyIds: [], chapters } }).find((f) => f.id === "k1")!;
+    expect(v1.chapters.map((c) => c.id)).toEqual(["c1", "c3", "c2"]);
+    expect(v1.chapters.some((c) => "linked" in c)).toBe(false);
+  });
 });

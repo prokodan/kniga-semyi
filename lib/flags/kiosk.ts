@@ -20,9 +20,10 @@ export const KIOSK_LABS = [
   "interview_ux",
   "followup_addition",
   "little_story",
-  // киоск: озвучка вопросов и согласие галочкой
+  // киоск: озвучка вопросов, согласие галочкой, пол рассказчика на карточке старейшины (#728)
   "question_voice",
   "consent_v2",
+  "storyteller_gender",
 ] as const satisfies readonly FlagName[];
 
 /** labs новой семьи киоска: «Киоск на v2» включён — флаги v2 (по алфавиту, как cleanLabs), иначе — пусто (колонку не пишем). */

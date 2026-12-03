@@ -60,7 +60,8 @@ export default async function KioskArchivePage() {
                       href={`/kiosk/archive/show?from=${encodeURIComponent(c.id)}`}
                       className="flex min-h-12 flex-col justify-center rounded-card bg-paper px-4 py-2 active:bg-paper-deep"
                     >
-                      <span className="text-base text-muted">{c.section}</span>
+                      {/* #729: связная глава раздела (книга 2.0) — с пометкой; рассказ — как раньше */}
+                      <span className="text-base text-muted">{c.linked ? `${c.section} · связная глава` : c.section}</span>
                       <span className="break-words">{c.title}</span>
                       {c.titleKo && (
                         <span className="text-base break-words text-ink-soft" lang="ko">

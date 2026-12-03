@@ -27,7 +27,38 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   }
 }
 
-export function ElderForm({ volunteers, currentVolunteerId }: { volunteers: { id: string; name: string }[]; currentVolunteerId: string | null }) {
+/** #728 (флаг storyteller_gender у новой семьи): «Пол рассказчика» — одно нажатие, по желанию */
+function GenderField() {
+  const [value, setValue] = useState<"f" | "m" | "">("");
+  const opt = (v: "f" | "m", text: string) => (
+    <label
+      className={`flex min-h-16 flex-1 cursor-pointer items-center justify-center rounded-button border px-4 text-elder ${value === v ? "border-ink bg-paper font-semibold text-ink" : "border-line bg-paper text-ink-soft"}`}
+    >
+      <input type="radio" name="storytellerGender" value={v} checked={value === v} onChange={() => setValue(v)} className="sr-only" />
+      {value === v ? `✓ ${text}` : text}
+    </label>
+  );
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-ink-soft">Пол рассказчика</legend>
+      <div className="flex gap-3">
+        {opt("f", "Женщина")}
+        {opt("m", "Мужчина")}
+      </div>
+    </fieldset>
+  );
+}
+
+export function ElderForm({
+  volunteers,
+  currentVolunteerId,
+  genderOn = false,
+}: {
+  volunteers: { id: string; name: string }[];
+  currentVolunteerId: string | null;
+  /** #728: поле пола рассказчика (флаг storyteller_gender у новой семьи) */
+  genderOn?: boolean;
+}) {
   const router = useRouter();
   const [volunteerId, setVolunteerId] = useState<string | null>(
     currentVolunteerId && volunteers.some((v) => v.id === currentVolunteerId) ? currentVolunteerId : null,
@@ -95,6 +126,7 @@ export function ElderForm({ volunteers, currentVolunteerId }: { volunteers: { id
             <input name="birthPlace" maxLength={160} className={kField} placeholder="Уштобе" />
           </label>
         </div>
+        {genderOn && <GenderField />}
         <label className={kLabel}>
           <span>
             Имя по-корейски <span className="text-muted">(если есть)</span>
