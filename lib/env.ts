@@ -28,6 +28,13 @@ export const env = {
   geminiApiKey: () => read("GEMINI_API_KEY"),
   openaiApiKey: () => read("OPENAI_API_KEY"),
   /**
+   * #632: озвучка через Vertex AI (провайдер `vertex`, только шаг tts). Ключ — JSON сервисного аккаунта (или он же в
+   * base64) с ролью Vertex AI User; проект Google Cloud; регион — по умолчанию global.
+   */
+  vertexCredentials: () => read("GOOGLE_VERTEX_CREDENTIALS"),
+  vertexProject: () => read("GOOGLE_VERTEX_PROJECT"),
+  vertexLocation: () => read("GOOGLE_VERTEX_LOCATION") ?? "global",
+  /**
    * #94: качество картинок сказки (low | medium | high). По умолчанию low: ~10–20 с вместо ~40 с при лимите
    * шага 45 с — на сцене не уходим в таймаут и готовые акварели. После питча можно вернуть medium в Vercel Env.
    */

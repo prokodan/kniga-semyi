@@ -1,11 +1,35 @@
 // #414 п. 6 (флаг family_review): «семья подтвердила» — одно действие для всего, что семья проверяет без правки.
-// Сейчас — записи словаря имён («Имя верное» / «Место верное» / «Слово верное»). Позже то же действие соберёт общий блок
-// «Решения» на странице семьи (DECISIONS 01.12: волна 3e — противоречия дат и т. п.): новый вид = новая ветка `type`.
+// Сначала — записи словаря имён («Имя верное» / «Место верное» / «Слово верное»). Волна 5 (чат E, #452, флаг
+// book_assembler): то же действие собирает блок «Решения» на странице семьи — новые виды вопроса = новые ветки `type`:
+// противоречие между главами, расхождение с анкетой (#548), неразборчивое место (#428), «Рецепт семьи», показ главы.
 // Без server-only: подписи и тип нужны и клиентской кнопке (components/decisions/ConfirmButton.tsx).
 import type { FamilyEntityKind } from "@/lib/types";
 
-/** Что подтверждает семья. Новый вид решения — новый вариант union. */
-export type DecisionRef = { type: "entity"; id: string };
+/** Виды вопросов блока «Решения» (family_decisions.kind; chapter хранится в book_chapters.review). */
+export const DECISION_KINDS = ["conflict", "profile", "unclear", "recipe", "chapter"] as const;
+export type DecisionKind = (typeof DECISION_KINDS)[number];
+
+/** Что решает семья. Новый вид решения — новый вариант union. */
+export type DecisionRef = { type: "entity"; id: string } | { type: DecisionKind; id: string };
+
+/**
+ * Что семья может ответить. keep — «оставить как есть» (вопрос закрыт без правки); reopen — вернуть вопрос;
+ * show / hide — «Рецепт семьи» в книге; stories / chapter / reset — показ главы (lib/book/level/review.ts).
+ */
+export const DECISION_CHOICES = ["keep", "reopen", "show", "hide", "stories", "chapter", "reset"] as const;
+export type DecisionChoice = (typeof DECISION_CHOICES)[number];
+
+/** Какие ответы допустимы у вида вопроса. */
+export const CHOICES_BY_KIND: Readonly<Record<DecisionKind, readonly DecisionChoice[]>> = {
+  conflict: ["keep", "reopen"],
+  profile: ["keep", "reopen"],
+  unclear: ["keep", "reopen"],
+  recipe: ["show", "hide"],
+  chapter: ["stories", "chapter", "reset"],
+};
+
+export const isDecisionKind = (s: string): s is DecisionKind => (DECISION_KINDS as readonly string[]).includes(s);
+export const isDecisionChoice = (s: string): s is DecisionChoice => (DECISION_CHOICES as readonly string[]).includes(s);
 
 /** Подпись кнопки подтверждения записи словаря по её виду. */
 export const ENTITY_CONFIRM_LABEL: Readonly<Record<FamilyEntityKind, string>> = {
@@ -16,6 +40,9 @@ export const ENTITY_CONFIRM_LABEL: Readonly<Record<FamilyEntityKind, string>> = 
 
 /** Метка после подтверждения (и после правки семьи) — та же, что в словаре с #104. */
 export const CONFIRMED_LABEL = "✓ проверено семьёй";
+
+/** Кто решил — пишется рядом с решением о показе главы (book_chapters.review.by). */
+export const FAMILY_BY = "семья";
 
 /** Тело POST /api/families/<токен>/decisions. */
 export function decisionBody(ref: DecisionRef): { action: "confirm" } & DecisionRef {

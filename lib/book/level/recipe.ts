@@ -1,0 +1,453 @@
+// Волна 5, чат E (#452, флаг book_assembler + подфлаг family_recipe): вставка «Рецепт семьи».
+// Решения Данила 02.12: рецепт — из истории с блюдом (обычно «Традиции и кухня»): ингредиенты и шаги СЛОВАМИ РАССКАЗЧИКА,
+// без выдумок; печатается на той же странице или развороте, что глава с блюдом; до двух рецептов в книге; рецепта в
+// историях нет — блока нет. Перевод — на странице второго языка (lib/book/level/recipe-run.ts).
+//
+// Выбор — КОДОМ, без ИИ (как «Наказ внукам» и «Слова нашей семьи»):
+//   • шаг — целое предложение истории, дословно (знак в знак), в котором есть слово готовки («месила», «варили», «тушила»)
+//     или названы хотя бы два продукта;
+//   • ингредиент — слово рассказчика из списка продуктов; печатается в начальной форме ТОГО ЖЕ слова («лапшу» → «лапша»),
+//     уменьшительное остаётся уменьшительным («огурчик»); слова, которого рассказчик не говорил, в карточке быть не может;
+//   • блюдо и «кто готовил» — как сказано в истории.
+// Проверка кодом (recipeOutside) — отдельной функцией, а не тем же проходом: каждое слово карточки должно стоять в тексте
+// истории (шаг — подстрокой, остальное — словом в любой его форме). Не прошёл — рецепт не показываем нигде.
+// Чистые функции, без сервера: их читают страница семьи, страница книги, PDF, админка, ОТК и тесты.
+import { sha256, stableStringify } from "@/lib/ai/util";
+import { OTK_THRESHOLDS } from "@/lib/otk/spec";
+import type { BookLang, LifeBlock } from "@/lib/types";
+import { fold, splitParagraphs, splitSentences } from "../assemble/metrics";
+import { isKinWord } from "../assemble/source";
+
+export const RECIPE_MAX: number = OTK_THRESHOLDS.recipe.max;
+export const RECIPE_MAX_STEPS: number = OTK_THRESHOLDS.recipe.maxSteps;
+export const RECIPE_MAX_INGREDIENTS: number = OTK_THRESHOLDS.recipe.maxIngredients;
+export const RECIPE_MIN_INGREDIENTS: number = OTK_THRESHOLDS.recipe.minIngredients;
+/** Шаг длиннее стольких слов — уже рассказ, а не шаг: в карточку не идёт. */
+const STEP_MAX_WORDS: number = OTK_THRESHOLDS.recipe.stepMaxWords;
+
+/** Версия правил выбора: меняется — сохранённые переводы рецептов считаются устаревшими. */
+export const RECIPE_VERSION = 1;
+
+/** Заголовок вставки на языках книги (ko / kk — на вычитку носителю, как остальные подписи книги). */
+export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепті" };
+/** Подписи карточки на языках книги. */
+export const RECIPE_LABELS: Readonly<Record<BookLang, { cook: string; need: string; steps: string; said: string }>> = {
+  ru: { cook: "Кто готовил", need: "Что нужно", steps: "Как готовили", said: "Словами рассказчика, как в рассказе" },
+  ko: { cook: "만든 사람", need: "재료", steps: "만드는 법", said: "이야기 속 말 그대로" },
+  kk: { cook: "Кім пісірген", need: "Не керек", steps: "Қалай пісірген", said: "Әңгімедегі сөздермен" },
+};
+
+export interface RecipeStory {
+  id: string;
+  block: LifeBlock | null;
+  /** Вопрос банка, на который отвечает история (stories.question_id) */
+  questionId?: string | null;
+  title: string | null;
+  /** Текст истории после редактора (text_ru) */
+  text: string;
+}
+
+export interface FamilyRecipe {
+  storyId: string;
+  block: LifeBlock | null;
+  /** Заголовок истории, из которой рецепт */
+  storyTitle: string | null;
+  /** Блюдо — как его называют в семье (слово рассказчика); не названо — null */
+  dish: string | null;
+  /** Кто готовил — как сказал рассказчик («омани», «бабка Пелагея»); не ясно — null */
+  cook: string | null;
+  /** Продукты в порядке рассказа, начальная форма слова рассказчика */
+  ingredients: string[];
+  /** Шаги — предложения истории дословно, в порядке рассказа */
+  steps: string[];
+}
+
+// ---------------- слова: формы без ИИ ----------------
+
+const squeeze = (s: string) => s.replace(/\s+/g, " ").trim();
+const wordsOf = (s: string) => fold(s).match(/[\p{L}]+/gu) ?? [];
+
+/** Падежные окончания существительного по последней букве начальной формы (после fold: ё → е). */
+function nounForms(base: string): string[] {
+  const b = fold(base);
+  const last = b.at(-1)!;
+  const stem = b.slice(0, -1);
+  if (last === "а") return ["а", "ы", "и", "е", "у", "ой", "ою", "", "ам", "ами", "ах", "ек", "ок"].map((e) => stem + e);
+  if (last === "я") return ["я", "и", "е", "ю", "ей", "ею", "й", "ь", "ям", "ями", "ях"].map((e) => stem + e);
+  if (last === "ь") return ["ь", "я", "и", "ю", "ью", "ем", "е", "ей", "ям", "ями", "ях"].map((e) => stem + e);
+  if (last === "о") return ["о", "а", "у", "ом", "е", "", "ам", "ами", "ах", "и", "ов"].map((e) => stem + e);
+  if (last === "е") return ["е", "я", "ю", "ем", "и", "й", "ям", "ями", "ях"].map((e) => stem + e);
+  if (last === "й") return ["й", "я", "ю", "ем", "е", "и", "ев", "ям", "ями", "ях"].map((e) => stem + e);
+  if (last === "ы" || last === "и") return [last, "", "ов", "ей", "ам", "ям", "ами", "ями", "ах", "ях"].map((e) => stem + e); // мн. число: «пельмени»
+  // согласная: «рис», «лук», «айран»
+  return ["", "а", "у", "ом", "ем", "е", "ы", "и", "ов", "ей", "ам", "ами", "ах"].map((e) => b + e);
+}
+
+const ADJ_ENDINGS = ["ый", "ий", "ой", "ая", "яя", "ое", "ее", "ого", "его", "ому", "ему", "ым", "им", "ом", "ем", "ую", "юю", "ей", "ые", "ие", "ых", "их", "ыми", "ими"];
+const adjForms = (base: string): string[] => {
+  const b = fold(base);
+  const stem = b.slice(0, -2);
+  return ADJ_ENDINGS.map((e) => stem + e);
+};
+
+interface Term {
+  /** Как печатаем: начальная форма */
+  base: string;
+  /** Слова названия; у каждого — набор форм (после fold) */
+  parts: Set<string>[];
+}
+
+/**
+ * Термин из записи: «лапша» · «соевый соус» (прилагательное + существительное) · «огурец|огурц» (после «|» — вторая
+ * основа: беглая гласная) · «кукси!» (не склоняется).
+ */
+function term(entry: string): Term {
+  const exact = entry.endsWith("!");
+  const [name, ...alts] = entry.replace(/!$/, "").split("|");
+  const words = name!.split(" ");
+  const parts = words.map((w, i) => {
+    if (exact) return new Set([fold(w)]);
+    const adjective = i < words.length - 1 && /(ый|ий|ой|ая|яя|ое|ее)$/.test(fold(w));
+    const forms = new Set(adjective ? adjForms(w) : nounForms(w));
+    // вторая основа — только у последнего слова: «огурц» + окончания согласной основы
+    if (i === words.length - 1) for (const alt of alts) for (const f of nounForms(alt)) forms.add(f);
+    return forms;
+  });
+  return { base: name!, parts };
+}
+
+/**
+ * Продукты. Только то, что кладут в блюдо; общие слова («еда», «продукты») и посуда сюда не входят. Уменьшительные —
+ * отдельными словами: рассказчик сказал «огурчик» — в карточке «огурчик».
+ */
+const FOOD_WORDS = [
+  "соевый соус", "растительное масло", "сливочное масло", "топлёное масло", "подсолнечное масло", "квашеная капуста", "красный перец", "чёрный перец", "острый перец",
+  "лавровый лист", "рисовая мука", "сушёные яблоки", "луковая шелуха", "курдючный жир", "конина", "баранина", "говядина", "свинина", "курица|куриц",
+  "мука", "вода", "соль", "сахар", "масло", "жир", "сало", "мясо", "рыба", "молоко", "айран", "кефир", "сметана", "сливки", "творог", "сыр", "қаймақ", "каймак",
+  "құрт", "курт", "қазы", "казы", "яйцо|яиц", "яичко", "дрожжи|дрожж", "закваска", "тесто", "лапша", "рис", "пшено", "пшеница", "ячмень|ячмен", "гречка", "крупа",
+  "картошка", "картофель|картофел", "лук", "лучок|лучк", "чеснок", "чесночок|чесночк", "морковь|морков", "морковка", "капуста", "свёкла", "свеколка", "редька", "тыква",
+  "огурец|огурц", "огурчик", "помидор", "перец|перц", "баклажан", "кабачок|кабачк", "фасоль|фасол", "горох", "соя", "кунжут", "папоротник", "зелень|зелен",
+  "укроп", "петрушка", "кинза", "уксус", "мёд", "мак", "изюм", "курага", "орех", "яблоко", "груша", "вишня", "ягода", "бульон", "сорпа", "шурпа", "кипяток|кипятк",
+  "хлеб", "чай", "кислое молоко", "простокваша", "сыворотка", "кость|кост", "печень|печен", "сердце|сердец", "требуха", "кишка", "голова", "хвост",
+].map(term);
+
+/** Блюда — как их называют в семьях наших пакетов. Название печатаем начальной формой слова рассказчика. */
+const DISH_WORDS = [
+  "наурыз көже", "наурыз коже", "кукси!", "куксу!", "чимчи!", "кимчи!", "хе!", "хве!", "панчан", "морковча", "кадича", "пигоди!", "чартоги!", "чальтоги!", "тямури",
+  "сирягтямури", "пуктяй", "тяй", "сундя", "кимпаб", "бесбармақ", "бесбармак", "бешбармак", "бауырсақ", "бауырсак", "баурсак", "құймақ", "куырдак", "қуырдақ", "курдак",
+  "көже", "коже", "шелпек", "плов", "манты!", "лагман", "самса", "чебуреки", "беляши", "борщ", "щи!", "вареники", "галушки", "пампушки", "кутя", "узвар", "голубцы",
+  "пельмени", "шаньги", "блины", "оладьи", "пироги", "пирожки", "пирог", "лепёшки", "лепёшка", "каша", "суп", "окрошка", "холодец|холодц", "уха", "котлеты", "драники",
+  "сырники", "квас", "компот", "кисель|кисел", "варенье", "соленья", "хлеб", "каравай", "кулич", "пасха",
+].map(term);
+
+/** Слова готовки — по основе глагола (после fold). Слова с той же основой, но не про еду, — в NOT_COOKING. */
+const COOKING = /^(?:(?:за|по|от|с|на|при|вы|пере|раз|рас|до|про|об|под|из|ис)?(?:вар[иеяюё]|жар[иеяю]|туш[иеау]|пек[лу]|печ[ьеё]|мес[ияюл]|меш[аи]|леп[ил]|лепл|реза[лт]|реж[еу]|руб[ия]|крош[иа]|шинк|т[её]р[лт]|трут|натира|натер[лт]|толк|толч|сол[ияю][лтшм]|квас[ия]|мочи[лт]|мариновал|копти[лт]|суши[лт]|томи[лт]|пари[лт]|кипят|чист[ия]|мыл[аи]?$|мыть|промыва|промы[лт]|смаз|маза[лт]|мажу|мажь|тяну[лт]|катал|раскат|сып[аел]|лил[аи]?$|лить|лью|зали|доли|клал|кладу|клад[её]|класть|положи|добавл|добави|став[ия]|настаива|настоя|постоя[тл]|остуд|остужа|охлажд|взби|процеж|процед|начиня|заверн|заворачива|обвалива|обжар|запека|запеч|отбива|отбил))/u;
+const NOT_COOKING = /^(мешал[аи]?сь|мешать(ся)?$|печал|печат|печк|ставк|ставн|толк[аун]|толком|толку$|сыпь|лепет|вареж|чисто|чист[ыао][йяегм]?$|солдат|солнц|солом|жарк|жара$|тушь|катался|каталась|катались)/u;
+/** «Готовил» — не шаг, а указание на повара. */
+const MADE = /^(?:при|на)?(?:готов[ия][лт]|готовк|стряпа|пекл[аи]?$|делал[аи]?$|варил[аи]?$)/u;
+
+const isCooking = (w: string) => COOKING.test(w) && !NOT_COOKING.test(w);
+
+interface Hit {
+  term: Term;
+  /** Номер первого слова в предложении */
+  at: number;
+  size: number;
+}
+
+/** Термины списка в словах предложения: длинные названия закрывают свои слова («соевый соус» — не «соус» отдельно). */
+function findTerms(words: readonly string[], list: readonly Term[]): Hit[] {
+  const hits: Hit[] = [];
+  const taken = new Set<number>();
+  const byLength = [...list].sort((a, b) => b.parts.length - a.parts.length);
+  for (const t of byLength) {
+    for (let i = 0; i + t.parts.length <= words.length; i++) {
+      if (!t.parts.every((forms, j) => forms.has(words[i + j]!) && !taken.has(i + j))) continue;
+      for (let j = 0; j < t.parts.length; j++) taken.add(i + j);
+      hits.push({ term: t, at: i, size: t.parts.length });
+    }
+  }
+  return hits.sort((a, b) => a.at - b.at);
+}
+
+// ---------------- выбор ----------------
+
+/** Вопросы банка о рецепте (пункт костяка T3 «Лучший повар и рецепт»): «traditions-02» и варианты пакетов. */
+export const isRecipeQuestion = (questionId: string | null | undefined) => /^traditions-02(?:-|$)/.test(questionId ?? "");
+
+interface Sentence {
+  text: string;
+  words: string[];
+  foods: Hit[];
+  dishes: Hit[];
+  cooking: boolean;
+}
+
+function sentencesOf(text: string): Sentence[] {
+  return splitParagraphs(text)
+    .flatMap(splitSentences)
+    .map(squeeze)
+    .filter(Boolean)
+    .map((s) => {
+      const words = wordsOf(s);
+      return { text: s, words, foods: findTerms(words, FOOD_WORDS), dishes: findTerms(words, DISH_WORDS), cooking: words.some(isCooking) };
+    });
+}
+
+/** Годный шаг: целое предложение, не вопрос, без «[неразборчиво]», не длиннее порога; слово готовки или два продукта. */
+function isStep(s: Sentence): boolean {
+  if (/[?]/.test(s.text) || /\[\s*(неразборчиво|…|\.\.\.)\s*\]/i.test(s.text)) return false;
+  if (s.words.length < 2 || s.words.length > STEP_MAX_WORDS) return false;
+  if (!/^[\p{Lu}\d«"—–-]/u.test(s.text)) return false;
+  const things = new Set([...s.foods, ...s.dishes].map((h) => h.term.base)).size;
+  return (s.cooking && things >= 1) || new Set(s.foods.map((h) => h.term.base)).size >= 2 || (s.cooking && s.words.length <= 8);
+}
+
+/** Слово в том виде, как оно стоит в предложении (с регистром и казахскими буквами). */
+function original(sentence: string, at: number, size = 1): string {
+  const raw = sentence.match(/[\p{L}]+/gu) ?? [];
+  return raw.slice(at, at + size).join(" ");
+}
+
+/**
+ * Кто готовил — только когда это сказано прямо: слово родства (с именем, если оно названо следом) в начале предложения
+ * («Апам.», «Бабка Пелагея, шаньги.»), после тире («Кукси — омани.») или рядом со словом «готовила / пекла / делала».
+ * Слово печатаем как сказано; косвенный падеж («у мамы», «маму») не берём — нет прямого ответа, строки «кто готовил» нет.
+ */
+function cookOf(sentences: readonly Sentence[]): string | null {
+  for (const s of sentences.slice(0, 3)) {
+    const raw = s.text.match(/[\p{L}]+/gu) ?? [];
+    for (let i = 0; i < raw.length; i++) {
+      const w = raw[i]!;
+      if (!isKinLike(w)) continue;
+      const first = i === 0;
+      const afterDash = new RegExp(`[—–-]\\s*${escapeRe(w)}(?![\\p{L}])`, "u").test(s.text);
+      const nearMade = [s.words[i - 1], s.words[i + 1], s.words[i + 2]].some((x) => x && MADE.test(x));
+      if (!first && !afterDash && !nearMade) continue;
+      if (!isNominative(w)) continue;
+      const next = raw[i + 1];
+      const named = next && /^\p{Lu}/u.test(next) && !findTerms([fold(next)], DISH_WORDS).length && !findTerms([fold(next)], FOOD_WORDS).length;
+      // слово родства — со строчной («Мама солила…» → «мама»), имя — как сказано
+      const kin = w[0]!.toLowerCase() + w.slice(1);
+      return named ? `${kin} ${next}` : kin;
+    }
+  }
+  return null;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const KIN_RU = new Set(["мама", "папа", "мать", "отец", "бабушка", "дедушка", "бабка", "баба", "дед", "тётя", "тетя", "дядя", "свекровь", "тёща", "теща", "сестра", "брат", "жена", "муж", "прабабушка", "мамо", "бабуся", "ене", "апа", "апам", "әже", "әжем", "ана", "анам", "омани", "хальмони", "аджимай"]);
+const isKinLike = (w: string) => KIN_RU.has(w.toLowerCase()) || KIN_RU.has(fold(w)) || isKinWord(w);
+/** Именительный падеж слова родства: не «маму / мамы / маме / мамой», не «бабушку»… */
+const isNominative = (w: string) => !/(у|ю|ы|ой|ою|ей|ею|е)$/u.test(w.toLowerCase()) || /^(ене|мамо|әже|аже|көке|коке|әке|аке|хальмони|аппади|омани|харабоджи|харабади)$/u.test(w.toLowerCase());
+
+/** Начальная форма названия: «Кукси» из «кукси», «Бауырсақ» — как в истории, если там именительный, иначе из списка. */
+const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+/** Рецепт одной истории или null: нужны хотя бы один шаг и не меньше двух продуктов. */
+export function recipeOf(story: RecipeStory): FamilyRecipe | null {
+  const text = story.text ?? "";
+  if (!text.trim()) return null;
+  const sentences = sentencesOf(text);
+  const steps = sentences.filter(isStep);
+  if (!steps.length) return null;
+  // продукты — из шагов и из остальных предложений истории о блюде (рассказчик перечисляет их и отдельной фразой)
+  const ingredients: string[] = [];
+  for (const s of sentences) {
+    if (!isStep(s) && s.foods.length < 2 && !s.dishes.length) continue;
+    for (const h of s.foods) if (!ingredients.includes(h.term.base)) ingredients.push(h.term.base);
+  }
+  if (ingredients.length < RECIPE_MIN_INGREDIENTS) return null;
+  // блюдо: первое название блюда в истории; слово, которое стоит в именительном, печатаем как сказано (с буквами рассказчика)
+  let dish: string | null = null;
+  for (const s of sentences) {
+    const h = s.dishes[0];
+    if (!h) continue;
+    const said = original(s.text, h.at, h.size);
+    dish = cap(fold(said) === fold(h.term.base) ? said : h.term.base);
+    break;
+  }
+  const recipe: FamilyRecipe = {
+    storyId: story.id,
+    block: story.block,
+    storyTitle: story.title?.trim() || null,
+    dish,
+    cook: cookOf(sentences),
+    // блюдо — не продукт самого себя («хлеб» в рецепте хлеба)
+    ingredients: ingredients.filter((x) => !dish || fold(x) !== fold(dish)).slice(0, RECIPE_MAX_INGREDIENTS),
+    steps: steps.slice(0, RECIPE_MAX_STEPS).map((s) => s.text),
+  };
+  if (recipe.ingredients.length < RECIPE_MIN_INGREDIENTS) return null;
+  // проверка кодом — та же, что у ОТК: слово не из истории → рецепта нет (лучше без карточки, чем с выдумкой)
+  return recipeOutside(recipe, text).length ? null : recipe;
+}
+
+/**
+ * Рецепты книги: не больше двух. Первыми — истории-ответы на вопрос о рецепте (пункт костяка T3), потом остальные
+ * истории «Традиций и кухни», потом другие разделы — в порядке, в каком переданы (порядок книги). Одно блюдо — один раз.
+ */
+export function familyRecipes(stories: readonly RecipeStory[], max = RECIPE_MAX): FamilyRecipe[] {
+  const rank = (s: RecipeStory) => (isRecipeQuestion(s.questionId) ? 0 : s.block === "traditions" ? 1 : 2);
+  const ordered = stories.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i);
+  const out: FamilyRecipe[] = [];
+  for (const { s } of ordered) {
+    if (out.length >= max) break;
+    const r = recipeOf(s);
+    if (!r) continue;
+    // вне «Традиций» берём только историю, где блюдо названо: иначе любой рассказ про огород стал бы «рецептом»
+    if (rank(s) === 2 && !r.dish) continue;
+    if (r.dish && out.some((x) => x.dish && fold(x.dish) === fold(r.dish!))) continue;
+    out.push(r);
+  }
+  return out;
+}
+
+// ---------------- проверка кодом ----------------
+
+/** Формы слова карточки, которые ищем в истории: само слово и, если оно из списков, все формы этого слова. */
+function formsOfCardWord(words: readonly string[]): Set<string>[] {
+  const lists = [...FOOD_WORDS, ...DISH_WORDS];
+  const t = lists.find((x) => x.parts.length === words.length && x.parts.every((forms, i) => forms.has(words[i]!)));
+  return t ? t.parts : words.map((w) => new Set([w]));
+}
+
+/**
+ * Слова рецепта, которых НЕТ в истории (пусто — рецепт чист). Шаг — подстрока текста истории (пробелы и переводы строк
+ * не различаем, остальное — знак в знак); блюдо, «кто готовил» и каждый продукт — слово истории (в любой его форме,
+ * несколько слов — подряд). Независимо от выбора: функция смотрит только на карточку и на текст.
+ */
+export function recipeOutside(recipe: Pick<FamilyRecipe, "dish" | "cook" | "ingredients" | "steps">, storyText: string): string[] {
+  const flat = squeeze(storyText);
+  const story = wordsOf(storyText);
+  const out: string[] = [];
+  const has = (phrase: string): boolean => {
+    const parts = formsOfCardWord(wordsOf(phrase));
+    if (!parts.length) return true;
+    for (let i = 0; i + parts.length <= story.length; i++) if (parts.every((forms, j) => forms.has(story[i + j]!))) return true;
+    return false;
+  };
+  for (const step of recipe.steps) if (!squeeze(step) || !flat.includes(squeeze(step))) out.push(step);
+  for (const phrase of [recipe.dish, recipe.cook, ...recipe.ingredients]) if (phrase?.trim() && !has(phrase)) out.push(phrase);
+  return out;
+}
+
+// ---------------- перевод (хранение и показ) ----------------
+
+/** Рецепт на другом языке книги — те же поля, перевод главы (lib/book/level/recipe-run.ts). */
+export interface RecipeTr {
+  dish: string | null;
+  cook: string | null;
+  ingredients: string[];
+  steps: string[];
+}
+
+export type RecipeLang = "ko" | "kk";
+
+/** Что хранится о рецепте истории (family_decisions.payload, kind = recipe). */
+export interface StoredRecipe {
+  /** Из чего сделан перевод: поля рецепта + версия правил */
+  hash: string;
+  /** Годные переводы по языкам */
+  tr: Partial<Record<RecipeLang, RecipeTr>>;
+  /** Языки, на которые перевод уже пробовали (годного нет — рецепт на этом языке только по-русски) */
+  tried: string[];
+  /** Почему перевода нет — по языку (для /admin/chapters) */
+  reasons?: Record<string, string>;
+}
+
+export const recipeHash = (r: Pick<FamilyRecipe, "dish" | "cook" | "ingredients" | "steps">): string =>
+  sha256(stableStringify({ v: RECIPE_VERSION, dish: r.dish, cook: r.cook, ingredients: r.ingredients, steps: r.steps })).slice(0, 16);
+
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string" && Boolean(v.trim())) : []);
+const text = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x.trim() : null);
+
+/** Прочитать сохранённое о рецепте (осторожно: форма из базы). */
+export function readStoredRecipe(payload: unknown): StoredRecipe | null {
+  if (!payload || typeof payload !== "object") return null;
+  const o = payload as Record<string, unknown>;
+  if (typeof o.hash !== "string") return null;
+  const tr: StoredRecipe["tr"] = {};
+  for (const l of ["ko", "kk"] as const) {
+    const t = (o.tr as Record<string, unknown> | undefined)?.[l];
+    if (!t || typeof t !== "object") continue;
+    const v = t as Record<string, unknown>;
+    const one: RecipeTr = { dish: text(v.dish), cook: text(v.cook), ingredients: strings(v.ingredients), steps: strings(v.steps) };
+    if (one.steps.length) tr[l] = one;
+  }
+  const reasons = o.reasons && typeof o.reasons === "object" ? Object.fromEntries(Object.entries(o.reasons as Record<string, unknown>).filter(([, v]) => typeof v === "string")) : undefined;
+  return { hash: o.hash, tr, tried: strings(o.tried), ...(reasons && Object.keys(reasons).length ? { reasons: reasons as Record<string, string> } : {}) };
+}
+
+/**
+ * Перевод рецепта для показа: только сделанный с ЭТОГО рецепта (hash) и той же формы (столько же продуктов и шагов).
+ * Иначе — null: рецепт на этом языке печатается только по-русски.
+ */
+export function recipeTranslation(recipe: FamilyRecipe, stored: StoredRecipe | null | undefined, lang: RecipeLang): RecipeTr | null {
+  if (!stored || stored.hash !== recipeHash(recipe)) return null;
+  const t = stored.tr[lang];
+  if (!t || t.steps.length !== recipe.steps.length || t.ingredients.length !== recipe.ingredients.length) return null;
+  return t;
+}
+
+/** Рецепт для книги: карточка и её годные переводы на языки книги. */
+export interface RecipeCard extends FamilyRecipe {
+  tr: Partial<Record<RecipeLang, RecipeTr>>;
+}
+
+/**
+ * Рецепты, которые идут в книгу: те, что семья не сняла в «Решениях» (choice = hide), с годными переводами на языки
+ * книги. stored — строки family_decisions вида recipe (key = история рецепта).
+ */
+export function recipeCards(recipes: readonly FamilyRecipe[], stored: readonly { kind: string; key: string; choice: string | null; payload?: unknown }[], langs: readonly BookLang[]): RecipeCard[] {
+  const out: RecipeCard[] = [];
+  for (const r of recipes) {
+    const row = stored.find((d) => d.kind === "recipe" && d.key === r.storyId);
+    if (row?.choice === "hide") continue;
+    const saved = readStoredRecipe(row?.payload);
+    const tr: RecipeCard["tr"] = {};
+    for (const l of langs) {
+      if (l !== "ko" && l !== "kk") continue;
+      const t = recipeTranslation(r, saved, l);
+      if (t) tr[l] = t;
+    }
+    out.push({ ...r, tr });
+  }
+  return out;
+}
+
+/** Каким рецептам и на какие языки ещё не пробовали сделать перевод. */
+export function recipesToTranslate(recipes: readonly FamilyRecipe[], stored: readonly { kind: string; key: string; choice: string | null; payload?: unknown }[], langs: readonly BookLang[]): { recipe: FamilyRecipe; lang: RecipeLang }[] {
+  const out: { recipe: FamilyRecipe; lang: RecipeLang }[] = [];
+  for (const r of recipes) {
+    const row = stored.find((d) => d.kind === "recipe" && d.key === r.storyId);
+    if (row?.choice === "hide") continue;
+    const saved = readStoredRecipe(row?.payload);
+    const fresh = saved?.hash === recipeHash(r) ? saved : null;
+    for (const l of langs) if ((l === "ko" || l === "kk") && !fresh?.tried.includes(l)) out.push({ recipe: r, lang: l });
+  }
+  return out;
+}
+
+// ---------------- место в главе ----------------
+
+/**
+ * После какого абзаца главы ставить карточку: абзац, в котором стоит последний шаг рецепта (глава ≥ 55 % дословна, шаг
+ * обычно цел); нет такого — абзац с названием блюда; нет и его — последний абзац. Карточка печатается сразу за этим
+ * абзацем и не отрывается от него: та же страница, что рассказ о блюде. −1 — абзацев нет.
+ */
+export function recipeAnchor(paragraphs: readonly string[], recipe: Pick<FamilyRecipe, "dish" | "steps">): number {
+  if (!paragraphs.length) return -1;
+  const flat = paragraphs.map(squeeze);
+  for (const step of [...recipe.steps].reverse()) {
+    const i = flat.findIndex((p) => p.includes(squeeze(step)));
+    if (i >= 0) return i;
+  }
+  if (recipe.dish) {
+    const forms = formsOfCardWord(wordsOf(recipe.dish));
+    for (let i = flat.length - 1; i >= 0; i--) {
+      const w = wordsOf(flat[i]!);
+      for (let k = 0; k + forms.length <= w.length; k++) if (forms.every((f, j) => f.has(w[k + j]!))) return i;
+    }
+  }
+  return flat.length - 1;
+}

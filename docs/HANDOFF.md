@@ -47,6 +47,7 @@ Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровен
 | База Supabase | боевой проект | `kniga-semyi-staging` (Free; ping раз в день — workflow **staging-ping**) |
 | Supabase в Vercel | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` — **Production** | те же имена, значения staging — **Preview** |
 | Ключи ИИ | `GEMINI_API_KEY`, `OPENAI_API_KEY` — **Production** | **свои** (#237): те же имена — **Preview** (отдельный проект Google, отдельный ключ OpenAI) |
+| Озвучка через Vertex AI (#632) | `GOOGLE_VERTEX_CREDENTIALS` (JSON ключа сервисного аккаунта `kniga-tts`, роль Vertex AI User), `GOOGLE_VERTEX_PROJECT` — **Production** | те же имена и **тот же ключ** — **Preview** (один проект Google Cloud «Story Book» на оба окружения); `/api/health` → `config.vertex_key` |
 | Расход ИИ (#218) | квоты, «остывание», бюджет — **только прод** (`env <> 'staging'`); строки превью — только для отчёта `/admin/ai` | всё по своей базе staging (свой бюджет); каждую строку ещё шлёт в прод `POST /api/ai/usage` — для отчёта |
 | Настройки ИИ (#222) | `ai_routes`, `ai_providers` — эталон (админка / ai-models) | = прод: копирует `scripts/ai-config-sync.mjs` при **seed-demo** target=staging и в **staging-sync**; бюджеты свои (вход `ai_budgets` / переменная `STAGING_AI_BUDGETS`, иначе не трогаем); ai-models в staging не запускать |
 | Общий секрет | `AI_USAGE_SECRET` — Production + Preview, одно значение; нет секрета → отправка в отчёт прода выключена | |

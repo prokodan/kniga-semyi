@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
+import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { getDbOrNull } from "@/lib/db";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
@@ -83,6 +84,7 @@ export async function GET(req: Request) {
         admin_pin: Boolean(env.adminPin()),
         kiosk_pin: Boolean(env.kioskPin()),
         openai_key: Boolean(env.openaiApiKey()),
+        vertex_key: vertexProvider.isConfigured(), // #632: ключ и проект Vertex заданы и ключ разобрался (озвучка)
         listen_secret: Boolean(env.listenSecret()),
         cron_secret: Boolean(env.cronSecret()),
         team_invite_secret: Boolean(env.teamInviteSecret()), // приглашение команды /start?invite= (01.12)
