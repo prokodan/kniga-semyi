@@ -13,6 +13,7 @@ import {
   firstSections,
   flagKind,
   judgeTale,
+  judgeTaleLadder,
   lifeNumbers,
   patronymicLeaks,
   plotSummary,
@@ -235,6 +236,93 @@ describe("#541: оценщик сюжета «Сказки 2.0»", () => {
     const { verdict } = await judgeTale(ai, taleJudgeInput("x", t, stories));
     expect(verdict).toEqual({ plot: 2, goal: "дойти до озера", biographyPages: [2, 3], falseSources: [2], comment: "пересказ" });
     expect((await judgeTale(fakeAi(t, null).ai, taleJudgeInput("x", t, stories))).verdict).toBeNull();
+  });
+
+  // #675: «не JSON» у оценщика — повтор мимо кэша, затем следующая модель маршрута (как судья сборщика, #643)
+  describe("#675: лестница оценщика сюжета", () => {
+    const t = structuredClone(taleV2) as AiOutput<"tale_v2">;
+    const input = taleJudgeInput("saule:3:thin", t, stories);
+    const notJson = (model: string) => ({ provider: "gemini", model, reason: "error: ответ не JSON" });
+    const skipped = (model: string) => ({ provider: "gemini", model, reason: "исключена вызовом (не та же модель, что на прошлом шаге)" });
+    /** Роутер с маршрутом judge из `route`: модели из `broken` отвечают «не JSON», остальные — вердиктом; avoidModels — как в роутере. */
+    function ladderAi(route: string[], broken: string[]) {
+      const calls: RunOptions[] = [];
+      const answered: string[] = [];
+      const run = async (_step: string, raw: unknown, opts: RunOptions = {}) => {
+        calls.push(opts);
+        const attempts: AiUnavailableError["attempts"] = [];
+        for (const model of route) {
+          if (opts.avoidModels?.includes(model)) attempts.push(skipped(model));
+          else if (broken.includes(model)) attempts.push(notJson(model));
+          else {
+            answered.push(model);
+            const id = (inputSchemas.judge.parse(raw) as { tale: { id: string } }).tale.id;
+            return outputSchemas.judge.parse({ scores: [], tale: { id, plot: 4, goal: "дойти до озера", biography_pages: [], false_sources: [], comment: "сказка" } });
+          }
+        }
+        throw new AiUnavailableError("judge", attempts);
+      };
+      return { ai: { run } as unknown as Pick<AiRouter, "run">, calls, answered };
+    }
+
+    it("строка из issue: Flash-Lite дважды «не JSON» → повтор мимо кэша → следующая модель маршрута, автор сказки исключён", async () => {
+      const main = ladderAi(["flash-lite", "flash"], ["flash-lite"]);
+      const next = ladderAi(["flash-lite", "flash", "gpt-mini"], ["flash-lite"]);
+      const r = await judgeTaleLadder(main.ai, input, { avoidModels: ["flash"] }, { nextAi: next.ai });
+      expect(r.verdict).toMatchObject({ plot: 4, goal: "дойти до озера" });
+      expect(r).toMatchObject({ asked: 3, badFormat: ["flash-lite"] });
+      expect(r.error).toBeUndefined();
+      // 1) кэш разрешён, 2) мимо кэша — основным роутером, без исключений сверх автора
+      expect(main.calls).toEqual([{ avoidModels: ["flash"] }, { avoidModels: ["flash"], noCache: true }]);
+      // 3) следующая модель: без автора и без ответившей не по формату; ответила модель другого провайдера
+      expect(next.calls).toEqual([{ avoidModels: ["flash", "flash-lite"], noCache: true }]);
+      expect(next.answered).toEqual(["gpt-mini"]);
+    });
+
+    it("оценщик ответил сразу — один заход, кэш не обходим; ответил со второго — следующая модель не нужна", async () => {
+      const ok = ladderAi(["flash-lite"], []);
+      expect(await judgeTaleLadder(ok.ai, input)).toMatchObject({ asked: 1, badFormat: [] });
+      expect(ok.calls).toEqual([{}]);
+      let n = 0;
+      const flaky = ladderAi(["flash-lite"], []);
+      const ai = { run: (async (step: string, raw: unknown, opts?: RunOptions) => (++n === 1 ? Promise.reject(new AiUnavailableError("judge", [notJson("flash-lite")])) : (flaky.ai.run as never as (...a: unknown[]) => unknown)(step, raw, opts))) } as unknown as Pick<AiRouter, "run">;
+      const r = await judgeTaleLadder(ai, input);
+      expect(r).toMatchObject({ asked: 2, badFormat: ["flash-lite"] });
+      expect(r.verdict?.plot).toBe(4);
+    });
+
+    it("в маршруте есть кому ответить — роутер сам идёт дальше за один заход; никого не осталось — остаток попыток прежним маршрутом, итог «не оценено»", async () => {
+      // маршрут с моделями другого провайдера: «не JSON» у двух моделей роутер обходит сам, лестница не нужна
+      const chain = ladderAi(["flash-lite", "flash", "gpt-mini", "gpt-big"], ["flash-lite", "gpt-mini"]);
+      const r = await judgeTaleLadder(chain.ai, input, { avoidModels: ["flash"] });
+      expect(r).toMatchObject({ asked: 1, badFormat: [] });
+      expect(chain.answered).toEqual(["gpt-big"]);
+
+      const only = ladderAi(["flash-lite", "flash"], ["flash-lite"]);
+      const none = await judgeTaleLadder(only.ai, input, { avoidModels: ["flash"] }, { max: 5 });
+      expect(none.verdict).toBeNull();
+      expect(none.error).toContain("не JSON");
+      expect(none.asked).toBe(5);
+      // заход 3 — «следующая модель»: спросить некого; заходы 4–5 — снова прежним маршрутом (Flash-Lite не по формату отвечает не всегда)
+      expect(only.calls.map((c) => c.avoidModels)).toEqual([["flash"], ["flash"], ["flash", "flash-lite"], ["flash"], ["flash"]]);
+    });
+
+    it("лимит вызовов eval и недоступность без «не JSON» — не формат: никого не исключаем", async () => {
+      const down = { run: async () => Promise.reject(new AiUnavailableError("judge", [{ provider: "gemini", model: "flash-lite", reason: "rate_limited: HTTP 429" }])) } as unknown as Pick<AiRouter, "run">;
+      const r = await judgeTaleLadder(down, input, {}, { max: 3 });
+      expect(r).toMatchObject({ verdict: null, asked: 3, badFormat: [] });
+    });
+
+    it("прогон: оценщик «не JSON» дважды, потом следующая модель — сказка оценена, в ошибках пусто", async () => {
+      const main = ladderAi(["flash-lite", "flash"], ["flash-lite"]);
+      const next = ladderAi(["flash-lite", "flash", "gpt-mini"], ["flash-lite"]);
+      const base = fakeAi(t, { plot: 4 });
+      const ai = { run: (async (step: string, raw: unknown, opts?: RunOptions) => (step === "judge" ? (main.ai.run as never as (...a: unknown[]) => unknown)(step, raw, opts) : (base.ai.run as never as (...a: unknown[]) => unknown)(step, raw, opts))) } as unknown as Pick<AiRouter, "run">;
+      const r = await runTale2Volumes({ persona: loadPersona("saule"), ai, volumes: [3], densities: ["thin"], stories: asm(8) as never, writer: () => "flash", judgeNextAi: next.ai });
+      expect(r.runs[0]!.judge).toMatchObject({ plot: 4 });
+      expect(r.errors.filter((e) => e.includes("оценщик сюжета"))).toEqual([]);
+      expect(next.answered).toEqual(["gpt-mini"]);
+    });
   });
 
   it("оценщик решает вместо слов: слова этапов жизни есть, а оценщик говорит «сказка» — флажка нет; и наоборот", async () => {

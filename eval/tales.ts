@@ -131,6 +131,8 @@ export interface TaleEvalOptions {
   writer?: () => string | null;
   /** #614: оценщик сюжета — мимо кэша (повторный прогон, чтобы увидеть шум оценщика на тех же сказках) */
   judgeFresh?: boolean;
+  /** #675: роутер шага «следующая модель» оценщика сюжета — полный маршрут judge (Flash-Lite → Flash → модель OpenAI). Нет — тот же, что у сказок */
+  judgeNextAi?: Pick<AiRouter, "run">;
   persona: Persona;
   ai: Pick<AiRouter, "run">;
   volumes?: readonly number[];
@@ -312,7 +314,11 @@ export function taleJudgeInput(id: string, tale: AiOutput<"tale_v2">, stories: r
  * Оценщик сюжета. null — не оценено (модель недоступна, лимит вызовов, ответ без поля tale): тогда работает прежняя
  * эвристика. Номера страниц чистим: этапы — только существующие страницы, «опора неверна» — только страницы с опорой.
  */
-export async function judgeTale(ai: Pick<AiRouter, "run">, input: AiInput<"judge">, opts: RunOptions = {}): Promise<{ verdict: TaleJudge | null; error?: string }> {
+export async function judgeTale(
+  ai: Pick<AiRouter, "run">,
+  input: AiInput<"judge">,
+  opts: RunOptions = {},
+): Promise<{ verdict: TaleJudge | null; error?: string; /** #675: что ответили модели маршрута (у AiUnavailableError) */ attempts?: AiUnavailableError["attempts"] }> {
   const pages = input.tale?.pages ?? [];
   if (!pages.length) return { verdict: null, error: "нет страниц" };
   let out: AiOutput<"judge">;
@@ -320,7 +326,7 @@ export async function judgeTale(ai: Pick<AiRouter, "run">, input: AiInput<"judge
     out = await ai.run("judge", input, opts);
   } catch (e) {
     if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-    return { verdict: null, error: e.message };
+    return { verdict: null, error: e.message, ...(e instanceof AiUnavailableError ? { attempts: e.attempts } : {}) };
   }
   const t = out.tale;
   if (!t) return { verdict: null, error: "оценщик не вернул tale" };
@@ -335,6 +341,56 @@ export async function judgeTale(ai: Pick<AiRouter, "run">, input: AiInput<"judge
       comment: t.comment.trim(),
     },
   };
+}
+
+/** Модель ответила, но не по формату: «ответ не JSON» провайдера или «неверный формат» схемы роутера. */
+const JUDGE_BAD_FORMAT = /не JSON|неверный формат/i;
+/** Модель в этом заходе действительно спрашивали (а не пропустили: «исключена вызовом», «нет ключа», «остывает»). */
+const JUDGE_WAS_CALLED = /^(error|timeout|rate_limited)\s*:/;
+
+export interface TaleJudged {
+  verdict: TaleJudge | null;
+  error?: string;
+  /** Сколько раз спросили оценщика */
+  asked: number;
+  /** #675: модели, ответившие не по формату, — следующие заходы шли без них */
+  badFormat: string[];
+}
+
+/**
+ * #675: оценка сюжета с лестницей, как у судьи «Связности» сборщика (#643, judgeChapter):
+ *   1) оценка (кэш разрешён); 2) повтор МИМО кэша — в нём мог остаться ответ без оценки;
+ *   3) следующая модель маршрута judge — без моделей, ответивших «не JSON» / «неверный формат» (и без автора сказки:
+ *      avoidModels вызывающего). Она тоже не по формату — исключаем и её, пока в маршруте есть кого спросить.
+ * Шаг 3 идёт роутером `nextAi`, если он задан (scripts/eval-tales.ts: маршрут Flash-Lite → Flash → модель OpenAI в режиме
+ * auto — основной роутер eval работает только с Gemini, а Flash — автор сказки).
+ * В маршруте не осталось никого (все исключены или без ключа) — оставшиеся попытки, как до #675 (#652), идут мимо кэша
+ * прежним маршрутом: Flash-Lite не по формату отвечает не каждый раз. Всего — не больше `max` заходов.
+ * Раньше все повторы шли в ту же модель: на сказках с казахскими словами она отвечала «не JSON» раз за разом, и ворота
+ * «сказка ≥ 18 из 24» краснели из-за «не оценено», а не из-за сказок.
+ */
+export async function judgeTaleLadder(
+  ai: Pick<AiRouter, "run">,
+  input: AiInput<"judge">,
+  opts: RunOptions = {},
+  o: { max?: number; /** роутер шага «следующая модель»: полный маршрут judge (с моделью другого провайдера). Нет — тот же */ nextAi?: Pick<AiRouter, "run"> } = {},
+): Promise<TaleJudged> {
+  const max = o.max ?? TALE2_JUDGE_ATTEMPTS;
+  const bad: string[] = [];
+  let exhausted = false;
+  let last: Awaited<ReturnType<typeof judgeTale>> = { verdict: null, error: "оценщика не спрашивали" };
+  let asked = 0;
+  for (let n = 1; n <= Math.max(1, max); n++) {
+    const next = n >= 3 && bad.length > 0 && !exhausted;
+    const run: RunOptions = { ...opts, ...(n > 1 ? { noCache: true } : {}), ...(next ? { avoidModels: [...(opts.avoidModels ?? []), ...bad] } : {}) };
+    last = await judgeTale(next ? (o.nextAi ?? ai) : ai, input, run);
+    asked = n;
+    if (last.verdict) break;
+    if (!last.attempts) continue; // лимит вызовов eval или ответ без поля tale: кто отвечал — неизвестно, исключать некого
+    for (const a of last.attempts) if (JUDGE_BAD_FORMAT.test(a.reason) && a.model && !bad.includes(a.model)) bad.push(a.model);
+    if (next && !last.attempts.some((a) => JUDGE_WAS_CALLED.test(a.reason))) exhausted = true;
+  }
+  return { verdict: last.verdict, ...(last.verdict ? {} : { error: last.error ?? "оценщик не ответил" }), asked, badFormat: bad };
 }
 
 /** #523: внуки во входе «Сказки 2.0» на eval (вымышленные имена) */
@@ -525,13 +581,11 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
     if (o.judge !== false) {
       const writer = o.writer?.() ?? null;
       const judgeOpts = { ...(writer ? { avoidModels: [writer] } : {}), ...(o.judgeFresh ? { noCache: true } : {}) };
-      judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), judgeOpts);
       // #614: ворота считают от всех 24 сказок — оценщик не ответил (модель занята, не тот формат), пробуем ещё раз.
       // #652: до TALE2_JUDGE_ATTEMPTS попыток — на сказках с казахскими словами (дастархан, текемет, бауырсак) Flash-Lite
-      // отвечал «не JSON» дважды подряд у 3–4 сказок saule из 6, и ворота «сказка ≥ 18 из 24» краснели из-за «не оценено»
-      for (let attempt = 2; attempt <= TALE2_JUDGE_ATTEMPTS && !judged.verdict; attempt++) {
-        judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), { ...judgeOpts, noCache: true });
-      }
+      // отвечал «не JSON» дважды подряд у 3–4 сказок saule из 6, и ворота «сказка ≥ 18 из 24» краснели из-за «не оценено».
+      // #675: повтор мимо кэша, затем следующая модель маршрута (без ответивших не по формату) — judgeTaleLadder
+      judged = await judgeTaleLadder(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), judgeOpts, o.judgeNextAi ? { nextAi: o.judgeNextAi } : {});
       if (judged.error) errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй), оценщик сюжета: ${judged.error}`);
     }
     checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages));
