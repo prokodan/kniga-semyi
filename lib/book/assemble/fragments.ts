@@ -583,31 +583,69 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
       excursion: index,
     });
   }
-  // #745: кусок начинается со слова-связки — берёт с собой предыдущее предложение рассказа (в главе-получателе понятно,
-  // о ком или о чём речь). Предыдущее уже идёт в ту же главу — связь цела. Его нет (кусок открывает рассказ), оно ушло
-  // в другую главу или вместе с ним кусок — весь рассказ — кусок остаётся на месте. Ответ на экскурсию не трогаем: он
-  // отвечает на свой вопрос и идёт вместе с куском, из-за которого его задали.
-  for (const f of [...found]) {
-    if (f.excursion != null) continue;
-    const first = Math.min(...f.sentences);
-    if (!leansOnPrevious(anchors[first]!.text)) continue;
-    const prev = first - 1;
-    const claims = found.filter((x) => x !== f && x.sentences.includes(prev));
-    if (prev >= 0 && claims.some((x) => x.block === f.block)) continue;
-    if (prev < 0 || claims.length > 0 || stay.has(prev) || f.sentences.length + 1 >= anchors.length) {
-      found.splice(found.indexOf(f), 1);
+  // #745, #752 (решения Данила 03–04.12): предложения, которые держатся друг за друга (второе начинается со
+  // слова-связки: «…барак у нас был на четыре семьи… Стоял он возле шахты…»), не разлучаем — ни в главе-получателе, ни в
+  // домашней. Пара «A, B» на границе куска:
+  //   • размечено одно из двух (другое — нет) — кусок берёт соседнее предложение с собой, пара уходит вместе;
+  //   • размечены оба и идут в одну главу — связь цела, ничего не делаем;
+  //   • размечены оба в разные главы (или соседнее — о пункте своей главы) — пара остаётся на месте, оба куска — с причиной;
+  //   • кусок открывает рассказ фразой-связкой или вместе с соседним стал бы всем рассказом — остаётся.
+  // Ответ на экскурсию не трогаем: он отвечает на свой вопрос и идёт вместе с куском, из-за которого его задали.
+  {
+    const plain = () => found.filter((f) => f.excursion == null);
+    /** куда размечено предложение: главы кусков, которые его держат (и тех, что уже оставлены на месте) */
+    const left = new Map<number, LifeBlock[]>();
+    const marks = (i: number) => [...new Set([...found.filter((f) => f.sentences.includes(i)).map((f) => f.block), ...(left.get(i) ?? [])])];
+    const leave = (f: Fragment) => {
+      const at = found.indexOf(f);
+      if (at < 0) return;
+      found.splice(at, 1);
+      for (const i of f.sentences) left.set(i, [...(left.get(i) ?? []), f.block]);
       kept.push({ item: f.item, reason: LEANS });
-      continue;
+    };
+    /** Голос и эталон «Голоса»: слова соседней фразы в том же ответе, вплотную к куску — до границы фразы ответа. */
+    const stretch = (f: Fragment, i: number, back: boolean) => {
+      const answer = input.answers[f.answer.index]!;
+      const words = sure(anchors[i]!) ? anchors[i]!.hits.map((g) => stream[g]!).filter((x) => x.a === f.answer.index && (back ? x.from < f.answer.from : x.to > f.answer.to)) : [];
+      if (!words.length) return;
+      if (back) {
+        let from = Math.min(...words.map((x) => x.from));
+        // первое значимое слово фразы — не обязательно первое («Но справедливо…»): до начала фразы ответа
+        const start = Math.max(...[...answer.slice(0, from).matchAll(/[.!?…]+["»)]*\s+/g)].map((m) => m.index! + m[0].length), 0);
+        if (from - start <= 40) from = start;
+        if (f.answer.from - from <= 400) f.answer = { ...f.answer, from, text: answer.slice(from, f.answer.to).trim() };
+      } else {
+        let to = Math.max(...words.map((x) => x.to));
+        const tail = /^[^\p{L}\p{N}]*?[.!?…]+/u.exec(answer.slice(to))?.[0] ?? "";
+        if (tail.length <= 4) to += tail.length;
+        if (to - f.answer.to <= 400) f.answer = { ...f.answer, to, text: answer.slice(f.answer.from, to).trim() };
+      }
+    };
+    const take = (f: Fragment, i: number, back: boolean) => {
+      if (f.sentences.length + 1 >= anchors.length) return leave(f);
+      f.sentences = back ? [i, ...f.sentences] : [...f.sentences, i];
+      stretch(f, i, back);
+    };
+    // кусок открывает рассказ фразой-связкой: взять с собой нечего
+    if (anchors.length && leansOnPrevious(anchors[0]!.text)) for (const f of plain().filter((x) => x.sentences.includes(0))) leave(f);
+    for (let b = 1; b < anchors.length; b++) {
+      if (!leansOnPrevious(anchors[b]!.text)) continue;
+      const a = b - 1;
+      const [ma, mb] = [marks(a), marks(b)];
+      if (!ma.length && !mb.length) continue;
+      const holders = (i: number) => plain().filter((f) => f.sentences.includes(i));
+      if (ma.length && mb.length) {
+        // оба размечены: в одну главу — вместе и так; в разные — пара остаётся на месте
+        if (new Set([...ma, ...mb]).size > 1) for (const f of [...holders(a), ...holders(b)]) leave(f);
+        continue;
+      }
+      // размечено одно: соседнее — о пункте своей главы (stay) — пара остаётся; иначе уходит вместе
+      const [marked, other, back] = mb.length ? [b, a, true] : [a, b, false];
+      for (const f of holders(marked)) {
+        if (stay.has(other)) leave(f);
+        else take(f, other, back);
+      }
     }
-    f.sentences = [prev, ...f.sentences];
-    // голос и эталон «Голоса»: слова предыдущей фразы в том же ответе, сразу перед куском
-    const before = sure(anchors[prev]!) ? anchors[prev]!.hits.map((g) => stream[g]!).filter((x) => x.a === f.answer.index && x.from < f.answer.from) : [];
-    let from = before.length ? Math.min(...before.map((x) => x.from)) : f.answer.from;
-    // первое значимое слово фразы — не обязательно первое («Но справедливо…»): до начала фразы ответа
-    const head = input.answers[f.answer.index]!.slice(0, from);
-    const start = Math.max(...[...head.matchAll(/[.!?…]+["»)]*\s+/g)].map((m) => m.index! + m[0].length), 0);
-    if (from - start <= 40) from = start;
-    if (from < f.answer.from && f.answer.from - from <= 400) f.answer = { ...f.answer, from, text: input.answers[f.answer.index]!.slice(from, f.answer.to).trim() };
   }
   // пересечения: куски в одну главу сливаются; кусок в другую главу, задевший уже взятые предложения, остаётся
   found.sort((x, y) => x.sentences[0]! - y.sentences[0]! || x.item.localeCompare(y.item));
