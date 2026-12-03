@@ -187,6 +187,15 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
     for (const b of LIFE_BLOCKS) expect(r.spinePerBlock![b], b).toBeGreaterThanOrEqual(OTK_THRESHOLDS.fullBookMinStories);
     expect(pieces[0]!.spinePerBlock).toEqual(r.spinePerBlock);
     expect(pieces[0]!.noChapter).toEqual([]);
+    // #745: кусок — одно предложение (последняя фраза ответа); в главе-получателе он один чужой
+    const f = pieces[0]!.foreign;
+    expect(f.total).toBe(1);
+    expect(f.chaptersWith).toBe(1);
+    expect(f.oneSentence).toHaveLength(1);
+    expect(f.oneSentence[0]).toMatchObject({ to: mark.block, items: [mark.item] });
+    // открывает ли он главу — решает порядок рассказов главы; если да, то это он
+    expect(f.openedBy.length).toBeLessThanOrEqual(1);
+    for (const x of f.openedBy) expect(x).toMatchObject({ block: mark.block, sentences: 1 });
   }, 60_000);
 
   it("личность из таблиц: интервью нет — флаг ничего не меняет", async () => {
