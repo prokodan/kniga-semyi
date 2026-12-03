@@ -70,6 +70,19 @@ export const TOUCH_MIN_WORDS = 25;
 /** #711: запись разметки шага `touch` — как StoryTouched, плюс «рассказчик сам отказался говорить об этом» (#712). */
 export type TouchMark = StoryTouched & { refused?: boolean };
 
+/**
+ * #711: вход шага `touch` — те же открытые пункты, что в `spineAll` проверки полноты, но с вопросом банка и его полным
+ * минимумом: по короткому минимуму из заголовка пункта («имя, чем занималась, какой была») модель считала пункт
+ * рассказанным по одной фразе. Пометки для модели в скобках и после «—» в минимуме отрезаем.
+ */
+export function touchItems(find: Find, state: SessionState, sp: SpineCtx, question: Question, exclude: readonly string[] = []) {
+  return spineAllInput(find, state, sp, question, exclude).map((i) => {
+    const q = find(i.questionId)!;
+    const need = q.minimum.map((m) => cut(m.split(/\s[—(]/u)[0]!, 120)).filter((m) => m && !/^для ответа/i.test(m)).slice(0, 6);
+    return { id: i.id, questionId: i.questionId, block: i.block, title: i.title, question: cut(q.ru, 300), need };
+  });
+}
+
 /** #711: стоит ли звать шаг `touch` на эту реплику. */
 export function touchWorthy(latest: string): boolean {
   return wordCount(latest) >= TOUCH_MIN_WORDS;

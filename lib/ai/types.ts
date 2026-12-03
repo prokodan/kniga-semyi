@@ -548,11 +548,28 @@ export const inputSchemas = {
   }),
   // #711 (флаг multi_topic): разметка длинного ответа по всем главам. Вход — только то, что нужно разметке: вопрос, на
   // который отвечали, сам ответ (последняя реплика рассказчика) и открытые пункты костяка (как spineAll у completeness).
+  // Пункт — с вопросом банка и его полным минимумом (`need`): по короткому минимуму из заголовка пункта (как у
+  // completeness) модель закрывала пункт «рассказанным полностью» по одной фразе, и интервью теряло вопросы.
   touch: z.object({
     questionText: z.string(),
     block: lifeBlock,
     answer: z.string().min(1),
-    spineAll: z.array(spineAllItem).min(1).max(80),
+    spineAll: z
+      .array(
+        z.object({
+          id: z.string().max(12),
+          questionId: z.string().max(40).optional(),
+          block: lifeBlock,
+          /** Заголовок пункта: «Мама» */
+          title: z.string().max(80),
+          /** Вопрос банка этого пункта — его не зададим, если пункт рассказан полностью */
+          question: z.string().max(300),
+          /** Минимум вопроса: что должно прозвучать, чтобы вопрос не задавать */
+          need: z.array(z.string().max(120)).max(6),
+        }),
+      )
+      .min(1)
+      .max(80),
   }),
   back_translate: z.object({
     /**

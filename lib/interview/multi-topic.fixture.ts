@@ -146,7 +146,7 @@ export function setupKim(o: { multi?: boolean; override?: Override; /** #711: к
 }
 
 /** Золото монолога — только открытые пункты из spineAll (модель видит только их). */
-export function goldTouched(input: Pick<AiInput<"touch">, "answer" | "spineAll">) {
+export function goldTouched(input: { answer: string; spineAll: readonly { id: string; questionId?: string }[] }) {
   const open = new Map(input.spineAll.map((i) => [i.id, i]));
   return (monologueIn(input.answer)?.gold ?? [])
     .filter((g) => open.has(g.item))

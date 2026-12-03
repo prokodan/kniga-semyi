@@ -72,7 +72,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, mergeTouched, multiOn, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, mergeTouched, multiOn, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
@@ -1361,7 +1361,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   /** Запустить разметку реплики `latest` (ответ от TOUCH_MIN_WORDS слов; короче — размечает проверка полноты). */
   function startTouch(state: SessionState, sp: SpineCtx, question: Question, main: Story, latest: string, exclude: readonly string[] = []): TouchRun | null {
     if (!touchWorthy(latest)) return null;
-    const spineAll = spineAllInput(byItemQuestion, state, sp, question, exclude);
+    const spineAll = touchItems(byItemQuestion, state, sp, question, exclude);
     if (spineAll.length === 0) return null;
     return runTouch({ questionText: question.ru, block: question.block, answer: latest.trim(), spineAll }, { storyId: main.id, familyId: main.family_id });
   }

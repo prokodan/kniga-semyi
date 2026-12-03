@@ -60,7 +60,7 @@ describe("#711: шаг touch — контракт и маршрут", () => {
   });
 
   it("схемы: вход — вопрос, ответ и открытые пункты; ответ мягок к длине (режет движок), кривой уровень — ошибка", () => {
-    const spineAll = [{ id: "R2", questionId: "roots-06", block: "roots" as const, title: "Кто был в семье", minimum: "родители, братья и сёстры" }];
+    const spineAll = [{ id: "R2", questionId: "roots-06", block: "roots" as const, title: "Кто был в семье", question: "Были ли у вас братья и сёстры?", need: ["имена братьев и сестёр"] }];
     expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll }).success).toBe(true);
     expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll: [] }).success).toBe(false);
     const entry = { item: "R2", level: "full", cue: "я".repeat(300), quote: { start: "Нас четверо", end: "Коля, Люба" } };
@@ -105,7 +105,15 @@ describe("#711: шаг touch в интервью", () => {
     const [call] = s2.touchCalls();
     expect(s2.touchCalls()).toHaveLength(1);
     const check = s2.calls.find((c) => c.step === "completeness")!.input as AiInput<"completeness">;
-    expect(call).toEqual({ questionText: check.questionText, block: "roots", answer: ROOTS.text, spineAll: check.spineAll });
+    expect(call).toMatchObject({ questionText: check.questionText, block: "roots", answer: ROOTS.text });
+    expect(call!.spineAll.map((i) => i.id)).toEqual(check.spineAll!.map((i) => i.id));
+    // у пункта — вопрос банка и его полный минимум без пометок для модели (а не короткий минимум из заголовка)
+    expect(call!.spineAll.find((i) => i.id === "R3")).toMatchObject({
+      questionId: "roots-02",
+      question: "Расскажите о вашей маме. Какой она была?",
+      need: ["имя мамы", "чем она занималась", "одна черта или привычка", "живая деталь или чувство"],
+    });
+    expect(call!.spineAll.find((i) => i.id === "T3")!.need.join("; ")).not.toMatch(/для ответа-рецепта/);
     // touch стартует раньше проверки полноты — параллельно, а не после неё
     expect(s2.calls.findIndex((c) => c.step === "touch")).toBeLessThan(s2.calls.findIndex((c) => c.step === "completeness"));
   });
@@ -177,7 +185,7 @@ describe("#711: шаг touch в интервью", () => {
   it("опоздавшая разметка не трогает вопрос, который звучит сейчас", () => {
     const state: SessionState = {};
     const sp = ctxOf();
-    const marks = goldTouched({ answer: ROOTS.text, spineAll: ["R2", "R3", "R4"].map((id) => ({ id, block: "roots" as const, title: id, minimum: "" })) });
+    const marks = goldTouched({ answer: ROOTS.text, spineAll: ["R2", "R3", "R4"].map((id) => ({ id, block: "roots" as const, title: id, question: "", need: [] })) });
     const r = applyTouched(state, sp, marks, { find, question: q("roots-01"), answer: ROOTS.text, storyId: "s", except: [qid("R4"), qid("R3")] });
     expect(r.covered).toEqual([qid("R2")]);
     expect(r.deepened).toEqual([]);
