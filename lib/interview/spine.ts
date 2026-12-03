@@ -10,6 +10,7 @@ import {
   SPINE,
   historyWindow,
   isHomeWordOnly,
+  itemSkippedWithoutChildren,
   nameSlotAction,
   skippedWithoutChildren,
   spineFor,
@@ -128,6 +129,8 @@ export const CHAPTER_ROOM = 5;
  * (вопрос «Как зовут ваших внуков?» бездетному человеку ранит), подтверждено Данилом 01.12 (#484, docs/DECISIONS.md).
  */
 export const NO_CHILDREN_ALSO_SKIP: readonly string[] = ["legacy-06"];
+// #654: список «детей нет» теперь один — CHILDREN_BRANCH.none.skipQuestions (love-06, love-04, legacy-06); константа выше
+// осталась для читающих её тестов и eval.
 
 export interface Ask {
   question: Question;
@@ -186,7 +189,8 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
 
   // Ветка «детей нет»
   if (spine.children === "none") {
-    if (item?.when?.hasChildren || skippedWithoutChildren().includes(base) || NO_CHILDREN_ALSO_SKIP.includes(base)) return null;
+    // #654: и сам вопрос о детях (love-06, L2) — «детей нет» уже известно, спрашивать «расскажите о ваших детях» нельзя
+    if ((item && itemSkippedWithoutChildren(item)) || skippedWithoutChildren().includes(base) || NO_CHILDREN_ALSO_SKIP.includes(base)) return null;
     const partial = CHILDREN_BRANCH.none.partial.find((p) => p.question === base);
     if (partial) {
       notes.push(`детей нет — часть «${partial.part}» не спрашивайте совсем; без уточнений`);
@@ -463,7 +467,9 @@ const slotLabel = (d: { item: SpineItem; slot: { label: string } }) => `${d.slot
 /** Открытые слоты для проверки полноты: вся текущая глава + имена близких из других глав. Не больше 40. */
 export function openSlots(packs: readonly string[], block: LifeBlock, spine: SpineState): { id: string; label: string }[] {
   const filled = spine.slots ?? {};
-  const defs = slotDefs(packs).filter((d) => !filled[d.id]?.sure);
+  // #654: «детей нет» — слоты детей и внуков (L2, L4, G1) проверке полноты не даём: уточнений «как зовут детей?» не будет
+  const noKids = spine.children === "none";
+  const defs = slotDefs(packs).filter((d) => !filled[d.id]?.sure && !(noKids && itemSkippedWithoutChildren(d.item)));
   const own = defs.filter((d) => d.item.block === block);
   const global = defs.filter((d) => d.item.block !== block && GLOBAL_SLOTS.includes(d.id));
   return [...own, ...global].slice(0, 40).map((d) => ({ id: d.id, label: slotLabel(d).slice(0, 120) }));
@@ -791,7 +797,7 @@ export function mustItems(packs: readonly string[], spine: SpineState = {}): Fam
   return spineFor(packs).filter((item) => {
     if (item.level !== "must") return false;
     if (item.when?.gender && spine.gender !== item.when.gender) return false;
-    return !(spine.children === "none" && (item.when?.hasChildren || item.questions.some((q) => NO_CHILDREN_ALSO_SKIP.includes(q)) || item.id === "L2"));
+    return !(spine.children === "none" && itemSkippedWithoutChildren(item));
   });
 }
 
