@@ -12,6 +12,7 @@
 // сравнение с прежней моделью сборки (Flash-Lite) на том же оценщике и тех же историях, доля отклонённых глав и цена
 // главы числом, кейсы главы «Корни» Сәуле из #483 (eval/assembler-cases.ts). Колонка «Flash-Lite #483» — прошлый отчёт
 // (eval/baseline/assembler-after.md, --compare-after): его судил Flash, поэтому с новыми числами он сравним лишь грубо.
+import { evalConcurrency, mapLimit } from "./concurrency";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText, type OriginSource } from "@/lib/book/assemble/chapter";
@@ -207,11 +208,13 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   const chapters: AfterChapter[] = [];
   const texts: AfterRun["texts"] = [];
   const storiesText: string[] = [];
-  for (const block of LIFE_BLOCKS) {
+  // #607: главы личности независимы (истории и словарь уже готовы) — сборка и оценка идут по нескольку глав сразу
+  // (EVAL_CONCURRENCY); всё, что копится по ходу (ошибки, onJudged, кейсы), собираем после — в порядке глав карты жизни.
+  const perBlock = await mapLimit(LIFE_BLOCKS, o.concurrency ?? evalConcurrency(), async (block) => {
     const src = toSource(o.persona, block, stories, entities);
-    if (!src.stories.length) continue;
-    if (src.lang === "kk") kkChapters.push(block);
-    storiesText.push(src.stories.map((s) => s.text).join("\n\n"));
+    if (!src.stories.length) return null;
+    const errs: string[] = [];
+    let judgedInfo: Parameters<NonNullable<AsmOptions["onJudged"]>>[0] | null = null;
     const answers = orderStories(src.stories, src.birthYear).flatMap((s) => s.answers);
     let composed: Composed | null = null;
     let checks: ChapterChecks | null = null;
@@ -220,7 +223,6 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     // #530: рассказчик отвечает одним-двумя словами — главу не собираем (как в продукте): сразу карточки, без модели
     const thinReason = thinChapter(src);
     if (thinReason) {
-      thin.push(block);
       reasons.push(`thin: ${thinReason}`);
     }
     try {
@@ -233,7 +235,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       }
     } catch (e) {
       if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-      errors.push(`сборка «${chapterTitle(block)}»: ${e.message}`);
+      errs.push(`сборка «${chapterTitle(block)}»: ${e.message}`);
       reasons.push(`сборка не удалась: ${e.message.slice(0, 160)}`);
     }
     // оценщик — тот же, что у «без флага»; собранный текст оцениваем всегда (порог подбираем на всех главах)
@@ -243,11 +245,11 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       try {
         const c = await judgeChapter(judge.ai, src, readerText(composed));
         assembledScore = { ...c, id: block };
-        o.onJudged?.({ persona: o.persona.key, block, title: chapterTitle(block), src, text: readerText(composed), first: c.avg });
+        judgedInfo = { persona: o.persona.key, block, title: chapterTitle(block), src, text: readerText(composed), first: c.avg };
         if (c.avg < COHERENCE_MIN) reasons.push(`coherence: связность ${c.avg.toFixed(2)} ниже порога ${COHERENCE_MIN}`);
       } catch (e) {
         if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-        errors.push(`связность «${chapterTitle(block)}»: ${e.message}`);
+        errs.push(`связность «${chapterTitle(block)}»: ${e.message}`);
         // #527: сбой оценщика — не отказ главе; «не оценено» считаем отдельно от отклонённых
         unrated = Boolean(checks?.ok);
         reasons.push(`не оценено: ${e instanceof JudgeUnratedError ? "оценщик ответил не по формату и после повтора" : "оценщик не ответил"} — это не отказ главе`);
@@ -268,7 +270,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
         coherence = await judgeCoherence(judge.ai, { block, title: chapterTitle(block), stories: orderStories(src.stories, src.birthYear).map((s) => stories.find((x) => x.id === s.id)!), text: c.text, paragraphs: c.paragraphs });
       } catch (e) {
         if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-        errors.push(`связность карточек «${chapterTitle(block)}»: ${e.message}`);
+        errs.push(`связность карточек «${chapterTitle(block)}»: ${e.message}`);
         coherence = null;
       }
     }
@@ -276,7 +278,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
     // по-казахски, а глава из русского перевода (старый путь) — «Голос» мерить нечем, как раньше
     const sameLang = !kkOriginal || src.lang === "kk";
     const voice = sameLang ? voiceMetric(shown.voiceText, answers) : null;
-    chapters.push({
+    const chapter: AfterChapter = {
       block,
       title: chapterTitle(block),
       stories: src.stories.length,
@@ -295,11 +297,31 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
       captions: ok && composed ? composed.captions.length : 0,
       gaps: chapterGaps(src).map((g) => `${g.item} ${g.title}`),
       lost: checks?.scores.facts.lost ?? [],
-    });
-    texts.push({ block, status: ok ? "assembled" : "rejected", subtitle: ok ? composed!.subtitle : "", epigraph: ok ? composed!.epigraph : "", text: shown.text });
-    if (ok && composed) assembledChapters.push({ block, src, composed });
+    };
     const caseChapter = composed ? { text: readerText(composed), answers, epigraph: composed.epigraph, subtitle: composed.subtitle } : null;
-    cases.push(...runAssemblerCases(o.persona.key, block, caseChapter), ...runTailCases(o.persona.key, block, caseChapter));
+    return {
+      block,
+      src,
+      chapter,
+      thin: Boolean(thinReason),
+      errs,
+      judgedInfo,
+      text: { block, status: ok ? ("assembled" as const) : ("rejected" as const), subtitle: ok ? composed!.subtitle : "", epigraph: ok ? composed!.epigraph : "", text: shown.text },
+      assembled: ok && composed ? { block, src, composed } : null,
+      cases: [...runAssemblerCases(o.persona.key, block, caseChapter), ...runTailCases(o.persona.key, block, caseChapter)],
+    };
+  });
+  for (const r of perBlock) {
+    if (!r) continue;
+    if (r.src.lang === "kk") kkChapters.push(r.block);
+    storiesText.push(r.src.stories.map((s) => s.text).join("\n\n"));
+    if (r.thin) thin.push(r.block);
+    errors.push(...r.errs);
+    if (r.judgedInfo) o.onJudged?.(r.judgedInfo);
+    chapters.push(r.chapter);
+    texts.push(r.text);
+    if (r.assembled) assembledChapters.push(r.assembled);
+    cases.push(...r.cases);
   }
 
   // волна 3a: уровень книги — связки между соседними собранными главами (перед главой — тоже собранная глава), сверка
@@ -308,11 +330,12 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
   if (o.links !== false) {
     const links: AfterLevel["links"] = [];
     const present = chapters.map((c) => c.block);
-    for (const cur of assembledChapters) {
-      if (cur.block === "legacy") continue;
+    // #607: связки независимы друг от друга — тоже по нескольку сразу, в отчёт — в порядке глав
+    const made = await mapLimit(assembledChapters, o.concurrency ?? evalConcurrency(), async (cur) => {
+      if (cur.block === "legacy") return null;
       const before = present[present.indexOf(cur.block) - 1];
       const prev = before ? assembledChapters.find((x) => x.block === before) : undefined;
-      if (!prev) continue;
+      if (!prev) return null;
       try {
         const made = await makeLink(
           linker.ai,
@@ -324,11 +347,15 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
             gender: cur.src.gender,
           },
         );
-        links.push({ block: cur.block, previous: prev.block, link: made.link, reasons: made.reasons, attempts: made.attempts });
+        return { link: { block: cur.block, previous: prev.block, link: made.link, reasons: made.reasons, attempts: made.attempts }, error: null };
       } catch (e) {
         if (!(e instanceof AiUnavailableError || e instanceof SimBudgetError)) throw e;
-        errors.push(`связка «${chapterTitle(cur.block)}»: ${e.message}`);
+        return { link: null, error: `связка «${chapterTitle(cur.block)}»: ${e.message}` };
       }
+    });
+    for (const m of made) {
+      if (m?.link) links.push(m.link);
+      if (m?.error) errors.push(m.error);
     }
     const ready = new Map<LifeBlock, ReadyChapter>(
       assembledChapters.map((c) => [
@@ -425,12 +452,22 @@ export interface AssembleVariant {
  * основная (её числа идут в ворота), остальные — для сравнения (истории edit v2 те же — из кэша).
  */
 export async function runAssemblerCompared(o: AsmOptions, variants: AssembleVariant[] = []): Promise<AsmRunCompared> {
-  const before = await runAssembler(o);
   const [main, ...rest] = variants;
-  const after = await runAssemblerAfter(main ? { ...o, assembleAi: main.ai } : o);
-  const others: AfterVariant[] = [];
-  // уровень книги (связки) — только у основной модели сборки
-  for (const v of rest) others.push({ key: v.key, label: v.label, run: await runAssemblerAfter({ ...o, assembleAi: v.ai, links: false, onJudged: undefined }) });
+  const limit = o.concurrency ?? evalConcurrency();
+  const afterOf = () => runAssemblerAfter(main ? { ...o, assembleAi: main.ai } : o);
+  // #607: «без флага» и «с флагом» у личности из таблиц независимы (ответы — из сценария, входы edit v1 и v2 разные) —
+  // идут вместе. У личности-симуляции — по очереди, как раньше: реплики персонажа второго прогона берутся из кэша первого.
+  const scripted = o.persona.script.length > 0;
+  let before: AsmRun;
+  let after: AfterRun;
+  if (scripted && limit > 1) [before, after] = await Promise.all([runAssembler(o), afterOf()]);
+  else {
+    before = await runAssembler(o);
+    after = await afterOf();
+  }
+  // уровень книги (связки) — только у основной модели сборки. Модели сравнения — после основной (истории edit v2 — из её
+  // кэша), между собой независимы: по нескольку сразу, в отчёте — в порядке списка
+  const others: AfterVariant[] = await mapLimit(rest, limit, async (v) => ({ key: v.key, label: v.label, run: await runAssemblerAfter({ ...o, assembleAi: v.ai, links: false, onJudged: undefined }) }));
   return { ...before, after, ...(main ? { afterLabel: main.label } : {}), ...(others.length ? { variants: others } : {}) };
 }
 
