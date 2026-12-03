@@ -10,6 +10,9 @@ export function PolicyFooter({ from }: { from: string }) {
   );
 }
 
+/** #768: память галочки согласия в sessionStorage (ConsentCheck) — ключ `<префикс><from>`. */
+export const LEGAL_RETURN_PREFIX = "kniga:legal-return:";
+
 /** /legal/<doc>?from=<откуда> — «Назад» вернёт туда, если вкладку нельзя закрыть. */
 export function legalHref(doc: "privacy" | "consent", from?: string): string {
   return from ? `/legal/${doc}?from=${encodeURIComponent(from)}` : `/legal/${doc}`;

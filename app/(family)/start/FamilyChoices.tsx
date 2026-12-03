@@ -17,6 +17,14 @@ function Hint({ c }: { c: Choice }) {
   return c.hint ? <span className="block text-sm text-muted">{c.hint}</span> : null;
 }
 
+/** #768: выбор из черновика /start — вместо начального по точке входа (смысл «открытой» анкеты — по initialPacks). */
+export interface FamilyChoicesState {
+  packs: string[];
+  generalPicked: boolean;
+  spoken: string | null;
+  book: string | null;
+}
+
 /** `onPacks` — форма прячет «Имя по-корейски», когда корё-сарам не выбраны. */
 /** `spokenKkOn` — флаг spoken_kk (#300): вариант «По-казахски». */
 export function FamilyChoices({
@@ -26,6 +34,7 @@ export function FamilyChoices({
   initialPacks = START_DEFAULT_PACKS,
   initialSpoken = null,
   initialBook = null,
+  restored,
   onPacks,
 }: {
   kkOn: boolean;
@@ -37,19 +46,20 @@ export function FamilyChoices({
   /** #341: с древа — отмечено заранее; не из вариантов — как без него (умолчание по пакетам) */
   initialSpoken?: string | null;
   initialBook?: string | null;
+  restored?: FamilyChoicesState;
   onPacks?: (packs: string[]) => void;
 }) {
   const layers = packChoices();
   // #301: «открытая» анкета (общая ссылка) — «Просто общие вопросы» отмечается только нажатием семьи
   const open = initialPacks.length === 0;
-  const [packs, setPacksState] = useState<string[]>(initialPacks);
-  const [generalPicked, setGeneralPicked] = useState(false);
+  const [packs, setPacksState] = useState<string[]>(restored?.packs ?? initialPacks);
+  const [generalPicked, setGeneralPicked] = useState(restored?.generalPicked ?? false);
   const setPacks = (v: string[]) => {
     setPacksState(v);
     onPacks?.(v);
   };
-  const [spoken, setSpoken] = useState<string | null>(initialSpoken);
-  const [book, setBook] = useState<string | null>(initialBook);
+  const [spoken, setSpoken] = useState<string | null>(restored?.spoken ?? initialSpoken);
+  const [book, setBook] = useState<string | null>(restored?.book ?? initialBook);
 
   const general = packs.length === 0 && (!open || generalPicked);
   const effective = packs.length === 0 ? ["general"] : packs;

@@ -4,6 +4,7 @@ import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
+import { startBackPath } from "./draft";
 import { StartForm } from "./StartForm";
 import { StartFormV2 } from "./StartFormV2";
 
@@ -49,6 +50,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const initialSpoken = one("spoken") ?? null;
   const initialBook = one("langs") ?? null;
   const ko = initialPacks.includes("koryo");
+  const from = startBackPath(q);
   const choices = packsOn ? { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook } : null;
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
@@ -62,11 +64,11 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         {second && <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
       </header>
       {v2 ? (
-        <StartFormV2 prefill={prefill} genderOn={on("storyteller_gender")} choices={choices} invite={invited && secret ? inviteTicket(secret) : undefined} consentOn={consentOn} />
+        <StartFormV2 prefill={prefill} genderOn={on("storyteller_gender")} choices={choices} invite={invited && secret ? inviteTicket(secret) : undefined} consentOn={consentOn} from={from} />
       ) : (
-        <StartForm prefill={prefill} genderOn={flag("storyteller_gender")} choices={choices} consentOn={consentOn} />
+        <StartForm prefill={prefill} genderOn={flag("storyteller_gender")} choices={choices} consentOn={consentOn} from={from} />
       )}
-      {consentOn && <PolicyFooter from="/start" />}
+      {consentOn && <PolicyFooter from={from} />}
     </main>
   );
 }
