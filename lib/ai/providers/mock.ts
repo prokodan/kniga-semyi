@@ -96,6 +96,8 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const pages = i.pages >= all.length ? all : [...all.slice(0, i.pages - 1), all.at(-1)!];
       return { ...taleV2Fixture, pages };
     }
+    case "tale_plan":
+      return mockTalePlan(input as ProviderCall<"tale_plan">["input"]);
     case "illustrate": {
       const i = input as ProviderCall<"illustrate">["input"];
       // #475: портрет на всю страницу — картинка из набора (по промпту — всегда одна и та же), обложка — своя
@@ -294,6 +296,44 @@ function firstWordDiff(before: string, after: string): [string, string] {
 
 /** Длина тихого файла заглушки tts: коротко, но настоящий WAV, который играет HTMLAudioElement (e2e). */
 export const MOCK_TTS_SEC = 0.4;
+
+/** #614: что происходит на шаге плана и какую черту рассказчика он показывает — под готовую сказку заглушки (fixtures/ai/tale_v2.json) */
+const MOCK_PLAN_STEPS: { what: string; obstacle: number | null; trait: string }[] = [
+  { what: "Журавлёнок живёт у тихой реки и мечтает о тёплом месте, где поместится вся стая", obstacle: null, trait: "умеет ждать и слушать" },
+  { what: "сильный ветер уносит старое гнездо — стая собирается в дорогу", obstacle: 1, trait: "дом — там, где мы вместе" },
+  { what: "в долгом пути крылья устают — старший брат Журавлик подставляет своё крыло", obstacle: 2, trait: "терпение и помощь младшим" },
+  { what: "в широкой степи стаю встречают сурки и делятся лепёшками", obstacle: 2, trait: "благодарность добрым соседям" },
+  { what: "на новом месте нет гнезда — Журавлёнок носит веточки, брат укладывает их одну к одной", obstacle: 3, trait: "труд без спешки" },
+  { what: "зимой мама Журавлиха варит похлёбку, и Журавлёнок ждёт, пока она поспеет для всех", obstacle: 3, trait: "делиться и ждать своей очереди" },
+  { what: "у братьев одно пёрышко на двоих — пишут по очереди и не спорят", obstacle: 3, trait: "уступать и стараться" },
+  { what: "долгими вечерами Журавлёнок смотрит на звёзды и верит в весну", obstacle: 3, trait: "надежда" },
+  { what: "приходит весна: гнездо выстояло, вся стая собирается за большим столом — цель достигнута", obstacle: null, trait: "кто умеет ждать и делиться, не останется один" },
+  { what: "сегодняшний день: мудрый журавль рассказывает эту сказку малышам своего рода", obstacle: null, trait: "" },
+];
+
+/**
+ * #614: заглушка плана «Сказки 2.0». Герои и цель — из готовой сказки заглушки; опоры шагов — истории входа «зигзагом»
+ * (последняя, первая, предпоследняя, вторая…), а не по порядку жизни: такой план проходит проверку кода (lib/tale/plan.ts,
+ * тест). Просили меньше страниц — первые N − 1 шагов и последний.
+ */
+function mockTalePlan(i: ProviderCall<"tale_plan">["input"]): AiOutput<"tale_plan"> {
+  const ids = i.stories.map((s) => s.id);
+  const zigzag: string[] = [];
+  for (let lo = 0, hi = ids.length - 1; lo <= hi; lo++, hi--) {
+    zigzag.push(ids[hi]!);
+    if (lo !== hi) zigzag.push(ids[lo]!);
+  }
+  const all = MOCK_PLAN_STEPS;
+  const steps = i.pages >= all.length ? all : [...all.slice(0, i.pages - 1), all.at(-1)!];
+  return {
+    world: "широкая степь у тихой реки",
+    heroes: taleV2Fixture.heroes.map((h) => ({ ...h, kind: /сурк/i.test(h.name) ? "сурки" : "журавль" })),
+    goal: taleV2Fixture.plan.goal,
+    obstacles: ["холодный ветер унёс старое гнездо", "долгая дорога через степь, крылья устают", "на новом месте нет гнезда, а впереди зима"],
+    steps: steps.map((s, n) => ({ ...s, story: n === steps.length - 1 ? null : zigzag[n % zigzag.length]! })),
+    moral: taleV2Fixture.plan.moral,
+  };
+}
 
 /**
  * Заглушки шагов озвучки. tts — короткий тихий WAV (8 кГц), без сети и денег; pronounce — ударение на первую гласную

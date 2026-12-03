@@ -62,7 +62,7 @@ describe("волна 3a: кейсы хвостов сборщика (#513, #531)
   ].join("\n\n");
 
   it("глава после #511 — три кейса #531 🔴; та же глава после правок кодом (compose) — 🟢", () => {
-    expect(TAIL_CASES.map((c) => c.id)).toEqual(["531-subject", "531-ladder-head", "531-naming", "513-epigraph-childhood", "513-epigraph-love", "513-epigraph-legacy"]);
+    expect(TAIL_CASES.map((c) => c.id)).toEqual(["531-subject", "531-ladder-head", "531-naming", "513-epigraph-childhood", "513-epigraph-love", "513-epigraph-legacy", "616-name-list"]);
     const before = runTailCases("saule", "roots", { text: ROOTS_511, answers });
     expect(before.map((x) => [x.id, x.ok])).toEqual([["531-subject", false], ["531-ladder-head", false], ["531-naming", false]]);
     expect(before[0]!.detail).toContain("Тихий, высокий");
@@ -70,6 +70,22 @@ describe("волна 3a: кейсы хвостов сборщика (#513, #531)
     expect(before[2]!.detail).toContain("3 раза");
     const c = compose(SAULE_ROOTS, outputSchemas.assemble.parse(structuredClone(SAULE_ROOTS_ASSEMBLED)));
     expect(runTailCases("saule", "roots", { text: readerText(c), answers, epigraph: c.epigraph, subtitle: c.subtitle }).filter((x) => !x.ok)).toEqual([]);
+  });
+
+  it("#616: nikolai · Корни — фраза-перечень из прогона ОТК 02.12 🔴; после раскладки кодом (compose) — 🟢; #571: кейс 483-repeat после правки кодом — 🟢", () => {
+    const said = "Родился я в пятьдесят первом, в январе, в Покровке, на Алтае. Семья наша — родители, Серёга старший, потом Валька и бабка Пелагея. Отец трактористом, мать в конторе счета вела.";
+    expect(runTailCases("nikolai", "roots", { text: said, answers: [said] })).toMatchObject([{ id: "616-name-list", ok: false, detail: expect.stringContaining("Серёга, Валька, Пелагея") }]);
+    const story = { ...SAULE_ROOTS.stories[0]!, id: "n1", text: said, answers: [said], title: "В Покровке", quote: "", facts: [], followups: [] };
+    const source = { ...SAULE_ROOTS, storytellerName: "Николай", gender: "m" as const, packs: ["general"], stories: [story], entities: [] };
+    const c = compose(source, outputSchemas.assemble.parse({ parts: [{ stories: ["s1"], ladder: false, text: said }], epigraph: "", subtitle: "" }));
+    expect(runTailCases("nikolai", "roots", { text: readerText(c), answers: [said] })).toMatchObject([{ id: "616-name-list", ok: true }]);
+    expect(readerText(c)).toContain("Семья наша:\n\nРодители\nСерёга старший\nВалька\nБабка Пелагея");
+
+    // #571: модель оставила оба упоминания («шофёром» и «на полуторке») — код оставляет подробное
+    const twice = structuredClone(SAULE_ROOTS_ASSEMBLED);
+    twice.parts[0]!.text = twice.parts[0]!.text.replace("Апа в колхозе работала.", "Көке мой шофёром работал, апа в колхозе.");
+    const fixed = compose(SAULE_ROOTS, outputSchemas.assemble.parse(twice));
+    expect(runAssemblerCases("saule", "roots", { text: readerText(fixed), answers }).filter((x) => !x.ok)).toEqual([]);
   });
 
   it("#513: эпиграф = начало главы или подзаголовок — 🔴; фраза из середины и глава без эпиграфа — 🟢", () => {

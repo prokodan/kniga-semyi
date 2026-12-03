@@ -4,8 +4,9 @@ import { createRouter } from "@/lib/ai/router";
 import { loadPersona } from "./sim/persona";
 import { EvalStore } from "./store";
 import taleV2 from "@/fixtures/ai/tale_v2.json";
-import { checkTale2, heroStem } from "./prompt-checks";
-import { renderTaleCost, taleCost } from "./tales";
+import { checkTale2, heroStem, SCARY } from "./prompt-checks";
+import { realWorldIssues, renderTaleCost, renderTale2Gates, tale2Gates, tale2TextCost, taleCost, TALE2_TEXT_COST_BEFORE_USD } from "./tales";
+import { TALE_HARD } from "@/lib/tale/plan";
 import {
   byTale2Volume,
   coverage,
@@ -143,7 +144,12 @@ describe("метрики сказки", () => {
     expect(r.runs.map((x) => `${x.sections}:${x.density}:${x.stories}`)).toEqual(["3:thin:3", "3:full:12", "5:thin:5", "5:full:12", "8:thin:8", "8:full:12"]);
     expect(r.runs.every((x) => x.pages.length === 10)).toBe(true);
     const md = renderTaleReport({ startedAt: "2026-12-01T10:00:00Z", mode: "mock", label: "тест", models: [], models2: ["mock"], personas: [{ key: "saule", available: 0, runs: [], errors: [], runs2: r.runs, sections: r.sections }] });
-    expect(md).toContain("«Сказка 2.0» (prompts/tale_v2.md, 10 страниц) — порог в разделах и историях");
+    expect(md).toContain("«Сказка 2.0» (prompts/tale_plan.md → prompts/tale_v2.md, 10 страниц) — порог в разделах и историях");
+    // #614: два вызова, как в продукте, — у каждой сказки план, прошедший проверку кода; ворота — первым разделом
+    expect(r.runs.every((x) => x.plan?.passed && !x.plan.retried && x.plan.anchors.length === 10)).toBe(true);
+    expect(md).toContain("Ворота #614: план → проверка кодом → текст по плану");
+    expect(md).toContain("| Планов прошло проверку кода (с первой попытки или после одного повтора) | 6 из 6 (с первой попытки — 6) | ≥ 6 из 6 (90 %) | ✅ |");
+    expect(md).toContain("🗺️ опоры шагов: s3 → s1 → s2 → s3");
     expect(md).toContain("| 5 | 5.0 (по одной из раздела) |");
     expect(md).toMatch(/Предложение порога по таблице|Порог по таблице не определился/);
   }, 60_000);
@@ -299,8 +305,166 @@ describe("#541: оценщик сюжета «Сказки 2.0»", () => {
     expect(md).toContain("Биография в масках (≤ 2) — **1**");
     expect(md).toContain("оценщик нашёл, слова — нет: nikolai × 3 (3 ист.)");
     expect(md).toContain("слова нашли, оценщик — нет: saule × 3 (3 ист.)");
-    expect(md).toMatch(/\| saule \| 3 \| 3 \| 10 \|.*\| 🟢 5 \| 0 \/ 3 \|/);
-    expect(md).toMatch(/\| nikolai \| 3 \| 3 \| 10 \|.*\| 🔴 1 \| 3 \/ \d \|/);
+    expect(md).toMatch(/\| saule \| 3 \| 3 \| ✅ \| 10 \|.*\| 🟢 5 \| 0 \/ 3 \|/);
+    expect(md).toMatch(/\| nikolai \| 3 \| 3 \| ✅ \| 10 \|.*\| 🔴 1 \| 3 \/ \d \|/);
     expect(md).toContain("🧑‍⚖️ сюжет 5 из 5 — цель героя: «довести стаю до озера». одна цель");
+  });
+});
+
+// #614: два вызова (план → текст) в eval — как в продукте; ворота PR и цена «до / после».
+describe("#614: план сказки в eval и ворота", () => {
+  const stories = [
+    { title: "Переезд", text_ru: "Мы приехали в Уштобе осенью, соседи принесли молоко." },
+    { title: "Работа", text_ru: "Тридцать пять лет я проработала врачом в районной больнице." },
+    { title: "Тетрадь", text_ru: "С братом была одна тетрадь на двоих." },
+    { title: "Весна", text_ru: "Весной собирались за столом." },
+  ];
+  const asm = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, block: ["roots", "childhood", "youth", "work", "love"][i % 5]!, title: stories[i % 4]!.title, text_ru: stories[i % 4]!.text_ru }));
+  /** Роутер-заглушка: первые `bad` планов — по порядку жизни (s1, s2, s3…); judge — заданная оценка сюжета */
+  function fakeAi(bad: number, plot: number | null) {
+    const calls: { step: string; input: unknown; opts?: RunOptions }[] = [];
+    let plans = 0;
+    const run = async (step: string, input: unknown, opts?: RunOptions) => {
+      const parsed = (inputSchemas as Record<string, { parse: (v: unknown) => unknown }>)[step]!.parse(input);
+      calls.push({ step, input: parsed, opts });
+      if (step === "tale_plan") {
+        const i = parsed as { stories: { id: string }[] };
+        const plan = mockOutput("tale_plan", parsed as never) as { steps: { story: string | null }[] };
+        if (plans++ >= bad) return plan;
+        return { ...plan, steps: plan.steps.map((st, n) => ({ ...st, story: n === plan.steps.length - 1 ? null : i.stories[Math.min(n, i.stories.length - 1)]!.id })) };
+      }
+      if (step === "judge") {
+        if (plot === null) throw new AiUnavailableError("judge", []);
+        return outputSchemas.judge.parse({ scores: [], tale: { id: (parsed as { tale: { id: string } }).tale.id, plot, goal: "найти дом" } });
+      }
+      return mockOutput(step as never, parsed as never);
+    };
+    return { ai: { run } as unknown as Pick<AiRouter, "run">, calls };
+  }
+  const run1 = async (ai: Pick<AiRouter, "run">, o: { judgeFresh?: boolean } = {}) =>
+    (await runTale2Volumes({ persona: loadPersona("saule"), ai, volumes: [5], densities: ["thin"], stories: asm(10) as never, ...o })).runs[0]!;
+
+  it("план по этапам жизни → повтор с замечанием → прошёл; текст — по плану, опора страницы = опора шага", async () => {
+    const f = fakeAi(1, 4);
+    const r = await run1(f.ai);
+    expect(f.calls.filter((c) => c.step === "tale_plan")).toHaveLength(2);
+    const retry = (f.calls.filter((c) => c.step === "tale_plan")[1]!.input as { retry?: { notes: string[] } }).retry!;
+    expect(retry.notes.join(" ")).toMatch(/идут по порядку жизни/);
+    expect(r.plan).toMatchObject({ passed: true, retried: true, chosen: 2 });
+    expect(r.plan!.attempts[0]!.map((v) => v.code)).toContain("life_order");
+    expect(r.plan!.attempts[1]).toEqual([]);
+    // во входе текста — план и только истории-опоры; у оценщика — страницы с опорой шага (номер истории по порядку жизни)
+    const text = f.calls.find((c) => c.step === "tale_v2")!.input as { plan: { steps: { source: number | null }[] }; stories: unknown[] };
+    expect(text.plan.steps).toHaveLength(10);
+    const judge = f.calls.find((c) => c.step === "judge")!.input as { tale: { pages: { source: number | null }[]; stories: unknown[]; plan?: { goal: string; steps: string[] } } };
+    expect(judge.tale.stories).toHaveLength(5);
+    expect(judge.tale.pages.slice(0, 9).every((p) => p.source !== null && p.source >= 1 && p.source <= 5)).toBe(true);
+    expect(judge.tale.pages[9]!.source).toBeNull();
+    expect(judge.tale.plan!.steps).toHaveLength(3); // три препятствия
+    expect(r.unanchored).toBe(1); // только последняя страница — сегодняшний день
+    expect(r.issues.filter((i) => /^план/.test(i.issue))).toEqual([]);
+  });
+
+  it("план не прошёл и после повтора — сказка всё равно написана, в воротах — «не прошёл»; третьего плана нет", async () => {
+    const f = fakeAi(2, 2);
+    const r = await run1(f.ai);
+    expect(f.calls.filter((c) => c.step === "tale_plan")).toHaveLength(2);
+    expect(r.plan).toMatchObject({ passed: false, retried: true });
+    expect(r.pages).toHaveLength(10);
+    const g = tale2Gates([{ runs2: [r] }])!;
+    expect(g).toMatchObject({ tales: 1, plansPassed: 0, biography: 1, fine: 0, ok: false });
+    expect(g.gates[0]).toMatchObject({ now: "0 из 1 (с первой попытки — 0)", ok: false });
+  });
+
+  it("оценщик не ответил — ещё одна попытка мимо кэша; повторный прогон «шум оценщика» — оценщик сразу мимо кэша", async () => {
+    const down = fakeAi(0, null);
+    const r = await run1(down.ai);
+    expect(r.judge).toBeNull();
+    const judges = down.calls.filter((c) => c.step === "judge");
+    expect(judges.map((c) => c.opts)).toEqual([{}, { noCache: true }]);
+    const fresh = fakeAi(0, 5);
+    await run1(fresh.ai, { judgeFresh: true });
+    expect(fresh.calls.filter((c) => c.step === "judge").map((c) => c.opts)).toEqual([{ noCache: true }]);
+    // сказка и план при этом — из кэша (без noCache)
+    expect(fresh.calls.filter((c) => c.step !== "judge").every((c) => !c.opts?.noCache)).toBe(true);
+  });
+
+  it("ворота на 24 сказках: планы ≥ 22, биографий ≤ 2, сказок ≥ 12, неверных опор и чисел из жизни — 0", async () => {
+    const good = await run1(fakeAi(0, 5).ai);
+    const weak = await run1(fakeAi(0, 3).ai);
+    const bio = await run1(fakeAi(0, 2).ai);
+    const failedPlan = await run1(fakeAi(2, 4).ai);
+    const set = (n: { good: number; weak: number; bio: number; failed: number }) => [
+      { runs2: [...Array(n.good).fill(good), ...Array(n.weak).fill(weak), ...Array(n.bio).fill(bio), ...Array(n.failed).fill(failedPlan)] as Tale2Run[] },
+    ];
+    const pass = tale2Gates(set({ good: 12, weak: 8, bio: 2, failed: 2 }))!;
+    expect(pass).toMatchObject({ tales: 24, plansPassed: 22, biography: 2, fine: 14, falseSources: 0, lifeFlags: 0, ok: true });
+    expect(pass.gates.map((x) => x.target)).toEqual(["≥ 22 из 24 (90 %)", "≤ 2 из 24", "≥ 12 из 24", "0", "0"]);
+    expect(tale2Gates(set({ good: 12, weak: 6, bio: 3, failed: 3 }))!.ok).toBe(false); // планов 21, биографий 3
+    expect(tale2Gates(set({ good: 11, weak: 11, bio: 2, failed: 0 }))!.gates[2]).toMatchObject({ now: "11 из 24", ok: false });
+    // число из жизни в тексте — ворота красные
+    const numbered = { ...good, flags: { ...good.flags, life: 1 } };
+    expect(tale2Gates([{ runs2: [numbered] }])!.gates[4]).toMatchObject({ now: "1", ok: false });
+    // оценщик не оценил ни одной — судить сюжет не по чему (⚪), а не «прошли»
+    const unjudged = await run1(fakeAi(0, null).ai);
+    expect(tale2Gates([{ runs2: [unjudged] }])!.ok).toBeNull();
+    // сказки до #614 (без плана) — ворот нет
+    expect(tale2Gates([{ runs2: [{ ...good, plan: undefined }] }])).toBeNull();
+  });
+
+  it("цена сказки «до / после» — числом: план × вызовов на сказку + текст; из кэша — честно «не посчитана»", async () => {
+    const once = await run1(fakeAi(0, 5).ai);
+    const twice = await run1(fakeAi(1, 5).ai);
+    const personas = [{ key: "saule", available: 0, runs: [], errors: [], runs2: [once, twice], sections: 8 }];
+    const cost = [
+      { step: "tale_plan", model: "gemini-3.6-flash", calls: 3, inputTokens: 5000, outputTokens: 900, usd: 0.007, seconds: 9 },
+      { step: "tale_v2", model: "gemini-3.6-flash", calls: 2, inputTokens: 3500, outputTokens: 1700, usd: 0.009, seconds: 11 },
+    ];
+    const c = tale2TextCost({ cost, personas })!;
+    expect(c.planCalls).toBe(1.5);
+    expect(c.total).toBeCloseTo(0.007 * 1.5 + 0.009);
+    const summary = { startedAt: "2026-12-03T10:00:00Z", mode: "gemini", label: "после", models: [], models2: ["gemini-3.6-flash"], modelsPlan: ["gemini-3.6-flash"], personas, cost };
+    const md = renderTale2Gates(summary).join("\n");
+    expect(md).toContain(`до #614 — $${TALE2_TEXT_COST_BEFORE_USD.toFixed(4)} (один вызов tale_v2), после — $0.0195** (план $0.0070 × 1.50 вызова на сказку + текст $0.0090 × 1.00)`);
+    expect(md).toContain("Цена продажи — 6 900 ₸, не меняется.");
+    expect(tale2TextCost({ personas })).toBeNull();
+    expect(renderTale2Gates({ ...summary, cost: undefined }).join("\n")).toContain("себестоимость не посчитана");
+    // строки расхода плана попадают в «Себестоимость текста»
+    expect(taleCost([{ step: "tale_plan", model: "m", status: "ok", input_tokens: 10, output_tokens: 5, latency_ms: 1000 }], () => 0.001)).toHaveLength(1);
+  });
+
+  it("текст с настоящим местом → повтор текста по замечанию, как в продукте; в воротах — исправленный текст", async () => {
+    const f = fakeAi(0, 5);
+    const run = f.ai.run as unknown as (step: string, input: unknown, opts?: RunOptions) => Promise<unknown>;
+    let texts = 0;
+    const ai = {
+      run: async (step: string, input: unknown, opts?: RunOptions) => {
+        const out = await run(step, input, opts);
+        if (step !== "tale_v2" || texts++ > 0) return out;
+        const t = structuredClone(out) as { pages: { text: string }[] };
+        t.pages[2]!.text = "Мама Журавлиха напевала корейские песни.";
+        return t;
+      },
+    } as unknown as Pick<AiRouter, "run">;
+    const r = await run1(ai);
+    const textCalls = f.calls.filter((c) => c.step === "tale_v2");
+    expect(textCalls).toHaveLength(2);
+    expect((textCalls[1]!.input as { retry?: { notes: string[] } }).retry!.notes[0]).toContain("корейск");
+    expect(r.plan!.text).toMatchObject({ retried: true, left: [] });
+    expect(r.flags.real).toBe(0);
+    expect(r.pages[2]).not.toContain("корейск");
+    expect(tale2Gates([{ runs2: [r] }])).toMatchObject({ textRetried: 1, textLeft: 0, lifeFlags: 0 });
+    expect(tale2TextCost({ cost: [{ step: "tale_plan", model: "m", calls: 1, inputTokens: 1, outputTokens: 1, usd: 0.01, seconds: 1 }, { step: "tale_v2", model: "m", calls: 2, inputTokens: 1, outputTokens: 1, usd: 0.01, seconds: 1 }], personas: [{ key: "saule", available: 0, runs: [], errors: [], runs2: [r] }] })).toMatchObject({ textCalls: 2, total: 0.03 });
+  });
+
+  it("настоящие места и народы в тексте сказки — флажок «настоящее», дата без года — «годы»: оба идут в ворота", () => {
+    const issues = realWorldIssues(["Мама Синица напевает ласковые корейские песни.", "К 9 мая стая долетела до реки.", "Журавлёнок летит над широкой степью."]);
+    expect(issues.map((i) => i.issue)).toEqual(["стр. 1: настоящее место или народ — «корейск»", "стр. 2: дата «9 мая» — в сказке дат нет"]);
+    expect(issues.map((i) => tale2FlagKind(i.issue))).toEqual(["real", "years"]);
+  });
+
+  it("трудные темы: в плане (продукт) и в тексте (eval) — одни и те же основы", () => {
+    expect(TALE_HARD.source).toBe(SCARY.source);
+    expect(TALE_HARD.flags).toBe(SCARY.flags);
   });
 });
