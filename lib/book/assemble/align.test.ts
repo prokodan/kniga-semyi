@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 
 import { partLength } from "@/components/chapter/VoicePlayer";
 import { pieceParts } from "@/lib/book/chapters-db";
-import { audioMimeOf, pieceSeconds, type TimedWord } from "./align";
+import { audioMimeOf, partSeconds, partStarts, pieceSeconds, spanParts, type TimedWord } from "./align";
 import { KIM_YOUTH } from "./multi-topic.fixture";
 
 /** Слова «другой расшифровки» того же аудио: по 0,5 с на слово, с паузой 2 с перед словом №k (если задано). */
@@ -70,5 +70,52 @@ describe("плеер главы: кусок записи", () => {
     expect(pieceParts([sec[0]!, null], ["https://x/a", null])).toBeNull();
     expect(pieceParts(sec, ["https://x/a", null])).toBeNull();
     expect(pieceParts(undefined, [])).toBeNull();
+  });
+});
+
+// #691 (флаг long_record): запись длиннее 5:00 — несколько файлов; секунды куска — с учётом номера части.
+describe("#691: секунды куска в записи частями", () => {
+  // расшифровки частей — «как услышано»: без сверки со словарём (Тэн вместо Тен), стык — посреди рассказа
+  const P0 = "Школа в Уштобе, по-русски, корейский только дома. Физрук Иван Семёнович — волейбол. Отец сказал: «Рис — наш хлеб», — и я в сельхозинститут в Алма-Ату, в пятьдесят восьмом.";
+  const P1 = "В шестьдесят втором агрономом в совхоз, первый день в сапогах на чеке утонул. А в шестьдесят третьем на танцах в клубе увидел Галю Тэн, учительницу…";
+  const at = (part: string) => timed(part);
+  const dur = [300, 21.5];
+
+  it("начала частей в ответе — по первым словам расшифровки части; не нашлись — по доле длины", () => {
+    expect(partStarts(A, [P0, P1])).toEqual([0, A.indexOf("В шестьдесят втором")]);
+    expect(partStarts(A, [A])).toEqual([0]);
+    const guess = partStarts(A, [P0, "совсем другие слова"])[1]!;
+    expect(guess).toBeGreaterThan(A.indexOf("сельхозинститут"));
+    expect(guess).toBeLessThanOrEqual(A.length);
+  });
+
+  it("кусок во второй части — секунды от начала ЕЁ файла, а не всей записи", () => {
+    const slices = spanParts(A, span, [P0, P1]);
+    expect(slices.map((x) => [x.part, x.head, x.tail])).toEqual([[1, true, true]]);
+    const words = at(P1);
+    const last = words.findIndex((w) => w.word === "утонул");
+    expect(partSeconds(slices, (i) => (i === 1 ? words : []), (i) => dur[i]!)).toEqual([{ part: 1, startSec: Math.round((words[0]!.start - 0.15) * 100) / 100, endSec: Math.round((words[last]!.end + 0.35) * 100) / 100 }]);
+  });
+
+  it("кусок через стык частей — конец первой части и начало второй, подряд", () => {
+    const wide = { from: A.indexOf("Отец сказал"), to: A.indexOf(" А в шестьдесят третьем") };
+    const slices = spanParts(A, wide, [P0, P1]);
+    expect(slices.map((x) => [x.part, x.head, x.tail])).toEqual([[0, true, false], [1, false, true]]);
+    const w0 = at(P0);
+    const w1 = at(P1);
+    const got = partSeconds(slices, (i) => (i === 0 ? w0 : w1), (i) => dur[i]!)!;
+    expect(got).toHaveLength(2);
+    expect(got[0]).toEqual({ part: 0, startSec: Math.round((w0.find((w) => w.word === "Отец")!.start - 0.15) * 100) / 100, endSec: 300 });
+    expect(got[1]).toMatchObject({ part: 1, startSec: 0 });
+    expect(got[1]!.endSec).toBeCloseTo(w1.find((w) => w.word === "утонул")!.end + 0.35, 2);
+    // длительность части неизвестна — до последнего слова её меток
+    expect(partSeconds(slices, (i) => (i === 0 ? w0 : w1), () => null)![0]!.endSec).toBeCloseTo(w0[w0.length - 1]!.end + 0.35, 2);
+  });
+
+  it("край не нашёлся в своей части — секунд нет (плеер играет весь рассказ)", () => {
+    const slices = spanParts(A, span, [P0, P1]);
+    expect(partSeconds(slices, () => [], (i) => dur[i]!)).toBeNull();
+    expect(partSeconds(slices, () => at("Совсем другая запись про огород и картошку."), (i) => dur[i]!)).toBeNull();
+    expect(partSeconds([], () => [], () => null)).toBeNull();
   });
 });

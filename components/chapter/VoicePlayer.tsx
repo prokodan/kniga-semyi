@@ -22,6 +22,19 @@ export interface VoicePart {
    */
   startSec?: number;
   endSec?: number;
+  /**
+   * #691 (флаг long_record): номер записи (0 — рассказ, дальше — ответы на уточнения), когда запись длиннее 5:00 лежит
+   * несколькими файлами: подпись «Запись 2 из 3» считает записи, а не файлы. Нет поля — файл = запись.
+   */
+  rec?: number;
+}
+
+/** Подпись «Запись N из M»: по записям (rec), если они заданы, иначе по файлам. */
+export function recordingOf(parts: readonly VoicePart[], index: number): { n: number; of: number } {
+  if (!parts.some((p) => p.rec != null)) return { n: index + 1, of: parts.length };
+  const recs = [...new Set(parts.map((p, i) => p.rec ?? `f${i}`))];
+  const cur = parts[index];
+  return { n: recs.indexOf(cur?.rec ?? `f${index}`) + 1, of: recs.length };
 }
 
 /** Длительность части: у куска — от startSec до endSec, иначе — из метаданных / базы. */
@@ -236,9 +249,9 @@ export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
       <audio ref={audio} src={chain.initialSrc} preload="metadata" playsInline />
       <VoiceControls chain={chain} />
       {!chain.playing && chain.global === 0 && <p className="text-ink-soft">Нажмите, чтобы услышать живой голос</p>}
-      {parts.length > 1 && (
+      {recordingOf(parts, chain.index).of > 1 && (
         <p className="text-sm text-muted">
-          Запись {chain.index + 1} из {parts.length}: рассказ и ответы на уточнения
+          Запись {recordingOf(parts, chain.index).n} из {recordingOf(parts, chain.index).of}: рассказ и ответы на уточнения
         </p>
       )}
     </div>
