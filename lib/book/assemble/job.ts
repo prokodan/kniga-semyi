@@ -35,6 +35,7 @@ import { requiredSpellingsKk, namesForTranslateKk } from "@/lib/pipeline/kk";
 import { namesForTranslate } from "@/lib/pipeline/entities";
 import { extraBookLangs } from "@/lib/pipeline/langs";
 import { requiredSpellings } from "@/lib/pipeline/names";
+import { audioPartsOf } from "@/lib/pipeline/parts";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type StoredBack } from "./back";
@@ -43,7 +44,7 @@ import { JudgeUnratedError, assembleOnce, coherencePasses, judgeForDecision, rea
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
 import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
 import { BUCKETS } from "@/lib/db";
-import { audioMimeOf, pieceSeconds, type PieceSeconds } from "./align";
+import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, type TimedWord } from "./align";
 import { readTouched } from "./fragments";
 import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
 import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
@@ -696,23 +697,37 @@ async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Lo
     // ответы — как у сборщика (answersOf): основной, потом ответы на уточнения; у каждого — своя запись
     const children = ((kids ?? []) as Story[]).filter((c) => c.audio_url && c.status !== "skipped");
     const sources = [
-      { text: story.transcript ?? "", audio: story.audio_url, duration: story.duration_sec },
+      { text: story.transcript ?? "", audio: story.audio_url, duration: story.duration_sec, parts: audioPartsOf(story) },
       ...(story.followups ?? []).map((f) => {
         const c = children.find((x) => (x.transcript ?? "").trim() === (f.answer ?? "").trim());
-        return { text: f.answer ?? "", audio: c?.audio_url ?? null, duration: c?.duration_sec ?? null };
+        return { text: f.answer ?? "", audio: c?.audio_url ?? null, duration: c?.duration_sec ?? null, parts: c ? audioPartsOf(c) : null };
       }),
     ]
       .map((x) => ({ ...x, text: x.text.trim() }))
       .filter((x) => x.text);
+    const words = async (audioUrl: string, duration: number | null | undefined): Promise<TimedWord[]> => {
+      const audio = await downloadAudio(db, audioUrl);
+      const out = await ai.run("align", { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec: Math.min(1200, Math.max(1, Number(duration) || 60)) }, opts);
+      return out.words;
+    };
     for (const span of piece.spans!) {
       const src = sources[span.index];
       if (!src?.audio) {
         seconds.push(null);
         continue;
       }
-      const audio = await downloadAudio(db, src.audio);
-      const out = await ai.run("align", { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec: Math.min(1200, Math.max(1, Number(src.duration) || 60)) }, opts);
-      const sec = pieceSeconds(src.text, span, out.words);
+      if (src.parts) {
+        // #691 (флаг long_record): запись частями — метки слов по файлу каждой задетой части, секунды — с номером части
+        const parts = src.parts;
+        const slices = spanParts(src.text, span, parts.map((p) => p.transcript ?? ""));
+        const timed = new Map<number, TimedWord[]>();
+        for (const sl of slices) timed.set(sl.part, await words(parts[sl.part]!.audio_url, parts[sl.part]!.duration_sec));
+        const found = partSeconds(slices, (i) => timed.get(i) ?? [], (i) => (parts[i]!.duration_sec != null ? Number(parts[i]!.duration_sec) : null));
+        if (found) for (const f of found) seconds.push({ index: span.index, audio: parts[f.part]!.audio_url, startSec: f.startSec, endSec: f.endSec, part: f.part });
+        else seconds.push(null);
+        continue;
+      }
+      const sec = pieceSeconds(src.text, span, await words(src.audio, src.duration));
       seconds.push(sec ? { index: span.index, audio: src.audio, ...sec } : null);
     }
   } catch (e) {

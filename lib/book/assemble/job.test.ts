@@ -1174,4 +1174,29 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     const off = setup({ stories: kim().map((r) => (r.id === KIM_YOUTH.id ? { ...r, audio_url: audio, duration_sec: 40 } : r)) });
     expect((await off.drive("work")).units.some((u) => u.startsWith("align"))).toBe(false);
   });
+
+  it("#691: запись частями — метки слов по файлу той части, где кусок; секунды — от начала её файла, с номером части", async () => {
+    const cutAt = KIM_YOUTH.transcript.indexOf("В шестьдесят втором");
+    const texts = [KIM_YOUTH.transcript.slice(0, cutAt).trim(), KIM_YOUTH.transcript.slice(cutAt)];
+    const audio_parts = texts.map((transcript, index) => ({ index, audio_url: `fam/youth-${index}.webm`, duration_sec: index ? 22 : 300, transcript, status: "ready" }));
+    const wordsOf = (text: string) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).map((word, k) => ({ word, start: 0.3 + k * 0.5, end: 0.7 + k * 0.5 }));
+    const seen: string[] = [];
+    const t = setup({
+      stories: kim().map((r) => (r.id === KIM_YOUTH.id ? { ...r, audio_url: "fam/youth-0.webm", duration_sec: 322, audio_parts } : r)),
+      labs: ["book_assembler", "multi_topic"],
+      align: (input) => {
+        const path = Buffer.from(String(input.audioBase64), "base64").toString();
+        seen.push(path);
+        return { text: "", words: wordsOf(texts[path.endsWith("-1.webm") ? 1 : 0]!) };
+      },
+    });
+    (t.db as unknown as { storage: unknown }).storage = { from: () => ({ download: async (path: string) => ({ data: new Blob([path], { type: "audio/webm" }), error: null }) }) };
+    await t.drive("work");
+    // первая часть (5 минут) модели не отдаётся: куска в ней нет
+    expect(seen).toEqual(["fam/youth-1.webm"]);
+    const piece = (t.chapter("work")!.scores as { fragments: { in: { seconds: unknown[] }[] } }).fragments.in[0]!;
+    const words = wordsOf(texts[1]!);
+    const last = words.findIndex((w) => w.word === "утонул");
+    expect(piece.seconds).toEqual([{ index: 0, audio: "fam/youth-1.webm", part: 1, startSec: Math.round((words[0]!.start - 0.15) * 100) / 100, endSec: Math.round((words[last]!.end + 0.35) * 100) / 100 }]);
+  });
 });

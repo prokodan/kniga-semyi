@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 import type { Family, Story, Storyteller } from "@/lib/types";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, isTokenShape, MemoryFamilyStore } from "@/lib/db/access";
+import { audioPartsOf } from "@/lib/pipeline/parts";
 import { playablePath } from "./playable";
 import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
 
@@ -115,35 +116,64 @@ export interface AudioPart {
   /** #677 C.5 (флаг multi_topic): кусок записи — с startSec до endSec того же файла; нет — запись целиком */
   startSec?: number;
   endSec?: number;
+  /**
+   * #691 (флаг long_record): номер записи главы (0 — основной ответ, дальше — уточнения), если хоть одна запись идёт
+   * несколькими файлами: плеер считает «Запись 2 из 3» по записям, а не по файлам. Нет поля — файл = запись, как всегда.
+   */
+  rec?: number;
+}
+
+type Recording = Pick<Story, "audio_url" | "duration_sec"> & { audio_parts?: Story["audio_parts"] };
+
+/**
+ * #691 (флаг long_record): файлы одной записи по порядку. Запись длиннее 5:00 лежит частями (stories.audio_parts,
+ * audio_url — первая часть) — играем все части подряд; частей нет (обычная запись, кривое значение) — один audio_url.
+ */
+export function recordingFiles(rec: Recording): { path: string | null; durationSec: number | null }[] {
+  const parts = audioPartsOf(rec);
+  if (!parts) return [{ path: rec.audio_url, durationSec: rec.duration_sec != null ? Number(rec.duration_sec) : null }];
+  return parts.map((p) => ({ path: p.audio_url, durationSec: p.duration_sec != null ? Number(p.duration_sec) : null }));
+}
+
+/** Файлы записей главы по порядку и номер записи у каждого (rec) — только если есть запись частями. */
+export function chapterFiles(recordings: readonly Recording[]): { path: string | null; durationSec: number | null; rec?: number }[] {
+  const files = recordings.map(recordingFiles);
+  const split = files.some((f) => f.length > 1);
+  return files.flatMap((f, rec) => f.map((x) => (split ? { ...x, rec } : x)));
 }
 
 /**
  * Голос главы целиком: основной ответ + голосовые ответы на уточнения (parent_story_id), по времени записи.
  * Раньше /listen играл только основной ответ — глава, где рассказ продолжался в уточнениях, «обрывалась»
  * (первый велосипед: 22 с из ~2 мин). Части без файла пропускаются.
+ * #691: запись длиннее 5:00 (audio_parts) — все её части подряд; копия для iPhone (#325) — у каждой части своя.
  */
-export async function chapterAudioParts(story: Pick<Story, "id" | "audio_url" | "duration_sec">): Promise<AudioPart[]> {
+export async function chapterAudioParts(story: Pick<Story, "id" | "audio_url" | "duration_sec"> & { audio_parts?: Story["audio_parts"] }): Promise<AudioPart[]> {
   const db = getDbOrNull();
-  let children: Pick<Story, "audio_url" | "duration_sec" | "created_at">[] = [];
+  let children: (Pick<Story, "audio_url" | "duration_sec" | "created_at"> & { audio_parts?: Story["audio_parts"] })[] = [];
   if (db) {
-    const { data, error } = await db
-      .from("stories")
-      .select("audio_url, duration_sec, created_at")
-      .eq("parent_story_id", story.id)
-      .not("audio_url", "is", null)
-      .neq("status", "skipped") // «не буду» и «да, Уштобе» на переспрос — не часть рассказа
-      .order("created_at", { ascending: true });
-    if (error) console.error("[chapter] уточнения для голоса:", error.message);
-    children = (data as typeof children | null) ?? [];
+    const kids = (columns: string) =>
+      db
+        .from("stories")
+        .select(columns)
+        .eq("parent_story_id", story.id)
+        .not("audio_url", "is", null)
+        .neq("status", "skipped") // «не буду» и «да, Уштобе» на переспрос — не часть рассказа
+        .order("created_at", { ascending: true });
+    let res = await kids("audio_url, duration_sec, created_at, audio_parts");
+    // колонки audio_parts ещё нет (база до миграции #677) — как раньше, без частей
+    if (res.error) res = await kids("audio_url, duration_sec, created_at");
+    if (res.error) console.error("[chapter] уточнения для голоса:", res.error.message);
+    children = (res.data as unknown as typeof children | null) ?? [];
   } else {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     children = [...(store.stories?.values() ?? [])]
       .filter((s) => s.parent_story_id === story.id && s.audio_url && s.status !== "skipped")
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
   }
-  const all = [story, ...children];
-  const urls = await playableSignedUrls(all.map((s) => s.audio_url));
-  return all.flatMap((s, i) => (urls[i] ? [{ src: urls[i]!, durationSec: s.duration_sec != null ? Number(s.duration_sec) : null }] : []));
+  const files = chapterFiles([story, ...children]);
+  const urls = await playableSignedUrls(files.map((f) => f.path));
+  return files.flatMap((f, i) => (urls[i] ? [{ src: urls[i]!, durationSec: f.durationSec, ...(f.rec != null ? { rec: f.rec } : {}) }] : []));
 }
 
 /**
