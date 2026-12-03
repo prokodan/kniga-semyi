@@ -309,17 +309,46 @@ describe("#745: кусок держится на оставленной фраз
     expect(orderStories(own).map((s) => s.id)).toEqual(own.map((s) => s.id));
   });
 
-  it("serik, «Стоял он возле шахты…»: предыдущая фраза о бараке ушла в «Детство» — кусок остаётся в «Корнях» с причиной", () => {
+  it("#752 serik, «…барак…» + «Стоял он возле шахты…»: размечены в разные главы — пара остаётся в «Корнях», обе с причиной", () => {
     const cut = tellerCuts(serik).get(SERIK_ROOTS.id)!;
-    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([
-      ["C1", "childhood", [at(SERIK_ROOTS, "Эх, барак у нас был на четыре семьи, дружно жили, тату-тәтті!")]],
-      ["C4", "childhood", [at(SERIK_ROOTS, "А зимой с терриконов на санках катились, балалық шақ, эх...")]],
+    // до #752: барак уходил в «Детство», а «Стоял он…» оставался в «Корнях» без фразы, на которой держится
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["C4", "childhood", [at(SERIK_ROOTS, "А зимой с терриконов на санках катились, балалық шақ, эх...")]]]);
+    expect(cut.kept).toEqual([
+      { item: "C1", reason: LEANS },
+      { item: "H3", reason: LEANS },
     ]);
-    expect(cut.kept).toEqual([{ item: "H3", reason: LEANS }]);
-    // «Трудные времена» больше не открываются фразой про «он»: куска там нет
+    const roots = chapterPieces("roots", serik, opts).stories.find((s) => s.id === SERIK_ROOTS.id)!.text;
+    expect(roots).toContain(`Эх, барак у нас был на четыре семьи, дружно жили, тату-тәтті! ${RUN_PIECES.serikBarrack}`);
+    expect(roots).not.toMatch(/на санках катились/);
+    // ни «Трудные времена», ни «Детство» не получают половину пары
     expect(chapterText("hardship", serik).join("\n")).not.toMatch(/Стоял он/);
-    expect(chapterPieces("roots", serik, opts).stories.find((s) => s.id === SERIK_ROOTS.id)!.text).toContain(RUN_PIECES.serikBarrack);
+    expect(chapterText("childhood", serik).join("\n")).not.toMatch(/барак у нас был/);
+    expect(chapterText("childhood", serik).join("\n")).toMatch(/на санках катились/);
     expect(sentenceLedger(serik, opts)).toEqual({ lost: [], dup: [] });
+  });
+
+  it("#752 serik: «Стоял он…» не размечено — уходит в «Детство» парой с фразой о бараке, в «Корнях» не остаётся", () => {
+    const only = teller([{ ...SERIK_ROOTS, touched: SERIK_ROOTS.touched!.filter((t) => t.item !== "H3") }, ...SERIK_RUN.slice(1)]);
+    const cut = tellerCuts(only).get(SERIK_ROOTS.id)!;
+    const barrack = at(SERIK_ROOTS, "Эх, барак у нас был на четыре семьи, дружно жили, тату-тәтті!");
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([
+      ["C1", "childhood", [barrack, barrack + 1]],
+      ["C4", "childhood", [barrack + 2]],
+    ]);
+    // голос и эталон «Голоса» куска — обе фразы
+    expect(cut.fragments[0]!.answer.text).toBe(`Эх, барак у нас был на четыре семьи, дружно жили, тату-тәтті! ${RUN_PIECES.serikBarrack}`);
+    const roots = chapterPieces("roots", only, opts).stories.find((s) => s.id === SERIK_ROOTS.id)!.text;
+    expect(roots).not.toMatch(/Стоял он|барак у нас был/);
+    expect(chapterText("childhood", only).join("\n")).toContain(`тату-тәтті! ${RUN_PIECES.serikBarrack} А зимой с терриконов`);
+    expect(sentenceLedger(only, opts)).toEqual({ lost: [], dup: [] });
+  });
+
+  it("#752: оба размечены разными пунктами одной главы — уходят вместе, как размечены", () => {
+    const same = teller([{ ...SERIK_ROOTS, touched: SERIK_ROOTS.touched!.map((t) => (t.item === "H3" ? { ...t, item: "C2" } : t)) }, ...SERIK_RUN.slice(1)]);
+    const cut = tellerCuts(same).get(SERIK_ROOTS.id)!;
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block])).toEqual([["C1", "childhood"], ["C2", "childhood"], ["C4", "childhood"]]);
   });
 
   it("serik: фразу о бараке никто не унёс — «Стоял он…» уходит в «Трудные времена» вместе с ней", () => {
