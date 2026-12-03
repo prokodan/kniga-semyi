@@ -10,7 +10,7 @@
 //   4. лесенка жеті ата — только люди, без «потом / дальше»;
 //   5. один факт своими словами дважды («көке шофёром» и «көке на полуторке») — оставить один.
 import { announcerSentences, startsWithoutSubject } from "@/lib/book/assemble/checks";
-import { splitSentences, tokens } from "@/lib/book/assemble/metrics";
+import { namesMetric, splitSentences, tokens } from "@/lib/book/assemble/metrics";
 import type { LifeBlock } from "@/lib/types";
 
 export interface CaseChapter {
@@ -181,6 +181,24 @@ export const TAIL_CASES: AssemblerCase[] = [
   epigraphCase("childhood"),
   epigraphCase("love"),
   epigraphCase("legacy"),
+  // волна 5 (#616): единственный красный критерий ворот ОТК 02.12 — nikolai · Корни. Фраза рассказа «Семья наша —
+  // родители, Серёга старший, потом Валька и бабка Пелагея.» — три новых человека одним предложением: между
+  // предложениями не делится, глава не проходила «Перечень имён», и раздел шёл рассказами с тем же абзацем.
+  {
+    id: "616-name-list",
+    note: "«Семья наша — родители, Серёга старший, потом Валька и бабка Пелагея.» — три новых человека одной фразой: абзац-перечень имён",
+    persona: "nikolai",
+    block: "roots",
+    check: ({ text }) => {
+      const people = [["Серёга", "Сергей"], ["Валька", "Валя"], ["Пелагея"], ["Пётр Иванович"], ["Мария Степановна"], ["Иван"]];
+      // лесенка — строка на человека: её строки считаем по одной, как метрика главы
+      const m = namesMetric(paragraphsOf(text).flatMap((p) => (p.ladder ? p.text.split("\n") : [p.text])), people);
+      if (m.flagged) return { ok: false, detail: `абзац-перечень (${m.examples[0]!.people.join(", ")}): «${short(m.examples[0]!.paragraph)}»` };
+      const lost = ["серёг", "вальк", "пелаге"].filter((n) => !text.toLowerCase().includes(n));
+      if (lost.length) return { ok: false, detail: `потеряны люди: ${lost.join(", ")}` };
+      return { ok: true, detail: `новых людей в абзаце — не больше ${m.maxNew}` };
+    },
+  },
 ];
 
 export interface CaseResult {

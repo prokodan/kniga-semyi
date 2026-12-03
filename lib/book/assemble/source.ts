@@ -16,7 +16,7 @@ import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
 import { hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
-export const ASSEMBLE_VERSION = 4;
+export const ASSEMBLE_VERSION = 5;
 
 /** Предложение рассказчика «в полную фразу» — от стольких слов (короче — «Не было.», «Мама.»). */
 const FULL_SENTENCE_WORDS = 4;
@@ -43,8 +43,10 @@ export interface SourceStory {
   /** stories.id */
   id: string;
   questionId: string | null;
-  /** Текст вопроса интервью */
+  /** Текст вопроса интервью — как он прозвучал (#552: stories.question_text), иначе вопрос банка */
   question: string;
+  /** #552: вопрос банка, если в интервью прозвучала другая формулировка. Год из вопроса «известен» главе только отсюда (#530) */
+  bankQuestion?: string;
   title: string;
   /** Готовый текст истории (после edit v2) */
   text: string;
@@ -443,7 +445,7 @@ export function looseNames(src: Pick<ChapterSource, "stories" | "entities">, kno
 // ---------------- «один факт — один раз»: где проверить повтор другими словами (#483) ----------------
 
 /** Слова, по которым совпадение двух фраз ничего не значит: связки, «был», «жили», «говорил», местоимения. */
-const WEAK_STEMS = new Set(
+export const WEAK_STEMS = new Set(
   ["была", "было", "были", "быть", "есть", "жила", "жили", "жить", "говорил", "говорила", "сказал", "сказала", "помню", "звали", "называли", "очень", "всегда", "тогда", "потом", "когда", "который", "которая", "этого", "своего", "моего", "нашего", "только", "такой", "такая", "после", "перед", "человек", "время", "годы", "стала", "стали", "можно", "нужно", "ничего", "никогда", "тоже", "даже", "много", "сразу", "ещё", "уже"].map(
     (w) => tokens(w)[0]!.slice(0, 5),
   ),
@@ -456,10 +458,11 @@ const WEAK_STEMS = new Set(
  * как стих» — разные факты, и решает модель. Разбор главы «Корни» из #483: «көке шофёром работал» и «көке на полуторке
  * работал, зерно возил» модель оставляла оба, хотя правило и пример есть в промпте, — теперь пара названа во входе.
  */
-export function repeatHints(src: Pick<ChapterSource, "stories" | "entities" | "birthYear">, max = 6): string[] {
-  const ordered = orderStories(src.stories, src.birthYear);
-  const ids = shortIds(ordered);
-  const people = peopleOf(src);
+/**
+ * О ком фраза: люди главы по имени (`p<номер>`) и домашние обращения / слова родства по основе (`r:көке`, `r:апа`) —
+ * «көке» и «көкем», «апа» и «апам» дают один ключ. Одна и та же мерка у подсказки repeats и у правки повторов (#571).
+ */
+export function personFinder(people: readonly (readonly string[])[]): { who: (toks: string[]) => Set<string>; isWho: (t: string) => boolean } {
   const roleStems = new Set([...KIN_WORDS, ...ROLE_WORDS].flatMap((w) => tokens(w)).map((t) => (t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4))));
   const who = (toks: string[]): Set<string> => {
     const out = new Set<string>();
@@ -473,6 +476,13 @@ export function repeatHints(src: Pick<ChapterSource, "stories" | "entities" | "b
     return out;
   };
   const isWho = (t: string) => roleStems.has(t.length <= 4 ? t.slice(0, 3) : t.slice(0, 4)) || people.some((aliases) => aliases.some((a) => hasAlias([t], a)));
+  return { who, isWho };
+}
+
+export function repeatHints(src: Pick<ChapterSource, "stories" | "entities" | "birthYear">, max = 6): string[] {
+  const ordered = orderStories(src.stories, src.birthYear);
+  const ids = shortIds(ordered);
+  const { who, isWho } = personFinder(peopleOf(src));
   const sentencesOf = ordered.map((s) =>
     splitParagraphs(s.text)
       .flatMap(splitSentences)

@@ -270,9 +270,21 @@ test("две сказки — две страницы: подарок за кн�
   await test.step("корейская семья: подарок открыт, «Сказка 2.0» куплена — обе сказки написаны, картинки на месте", async () => {
     expect((await post({ action: "buy", kind: "tale2" }, KO.token)).status()).toBe(200);
     for (const kind of ["little", "tale2"] as const) {
-      const res = await post({ action: "write", kind }, KO.token);
+      let res = await post({ action: "write", kind }, KO.token);
       expect(res.status(), kind).toBe(200);
-      const view = await res.json();
+      let view = await res.json();
+      // #614: «Сказка 2.0» пишется по шагам задания (сюжет → текст), каждый шаг — свой запрос: после первого сказка
+      // «пишется», страниц ещё нет, следующий шаг ждёт (resume) — шлём write ещё раз, как это делает страница
+      if (kind === "tale2") {
+        expect(view).toMatchObject({ status: "writing", resume: true, pages: [] });
+        expect(JSON.stringify(view)).not.toContain("obstacles"); // семье план не показываем
+      }
+      for (let step = 0; step < 4 && view.status === "writing" && view.resume; step++) {
+        res = await post({ action: "write", kind }, KO.token);
+        expect(res.status(), `${kind}, шаг ${step + 2}`).toBe(200);
+        view = await res.json();
+      }
+      expect(view.status, kind).toBe("ready");
       expect(view.pages).toHaveLength(kind === "tale2" ? 10 : 4);
       // картинки первых страниц и обложки — для снимков (заглушка mock, SVG-портрет)
       for (const p of kind === "tale2" ? [100, 0, 1, 2, 3] : [0, 1, 2, 3]) {

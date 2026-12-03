@@ -33,12 +33,13 @@ import { judgePairwise, pairwiseLine, pairwiseShowsChapter } from "@/lib/otk/pai
 import type { PairwiseResult } from "@/lib/otk/result";
 import { requiredSpellingsKk, namesForTranslateKk } from "@/lib/pipeline/kk";
 import { namesForTranslate } from "@/lib/pipeline/entities";
+import { extraBookLangs } from "@/lib/pipeline/langs";
 import { requiredSpellings } from "@/lib/pipeline/names";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type StoredBack } from "./back";
 import { TRANSLATION_POLICY } from "./translate-policy";
-import { JudgeUnratedError, assembleOnce, coherencePasses, judgeChapter, readerText, type OriginSource } from "./chapter";
+import { JudgeUnratedError, assembleOnce, coherencePasses, judgeForDecision, readerText, type OriginSource } from "./chapter";
 import { COHERENCE_MIN, type ChapterChecks, type CheckIssue, type Composed } from "./checks";
 import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
 import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
@@ -85,6 +86,32 @@ export interface JudgeUnrated {
 }
 /** Пауза перед следующим повтором оценки: 4 мин, 8, 16… не больше 2 часов (таймер ходит раз в 5 минут, окно — 48 часов). */
 export const unratedPause = (tries: number) => Math.min(ASSEMBLE_STALE_MS * 2 ** Math.max(0, tries - 1), 2 * 60 * 60_000);
+/**
+ * #570: подпись ячейки статуса главы в /admin/chapters — «не оценено, попытка N, следующая через …». Глава ждёт повтора
+ * оценки (#527): статус checking и scores.judge_unrated. null — глава повтора оценки не ждёт (обычная подпись статуса).
+ */
+export function unratedLabel(row: Pick<BookChapter, "status" | "scores">, now = Date.now()): string | null {
+  if (row.status !== "checking") return null;
+  const u = (row.scores as { judge_unrated?: Partial<JudgeUnrated> } | null)?.judge_unrated;
+  if (!u || typeof u.tries !== "number" || typeof u.at !== "string") return null;
+  const left = Date.parse(u.at) + unratedPause(u.tries) - now;
+  const mins = Math.ceil(left / 60_000);
+  const when = !(left > 0) ? "при следующем заходе таймера" : mins < 60 ? `через ${mins} мин` : `через ${Math.floor(mins / 60)} ч${mins % 60 ? ` ${mins % 60} мин` : ""}`;
+  return `не оценено, попытка ${u.tries}, следующая ${when}`;
+}
+
+/**
+ * #514 (подфлаг third_lang): языки, на которые глава переводится целиком. Без подфлага — базовая пара книги, как раньше.
+ * С подфлагом — ещё докупленные языки («Добавить язык», третий в book_langs): те же условия, что у печати этой части
+ * книги в PDF (lang_kk и lang_change у семьи). Политика перевода и обратный перевод — те же, по языку за заход.
+ */
+export function chapterLangs(fam: { id: string; labs?: string[] | null; book_langs?: readonly string[] | null }): BookLang[] {
+  const base = bookLangs(fam);
+  const ctx = { familyId: fam.id, labs: fam.labs ?? [] };
+  if (!flag("third_lang", ctx) || !flag("lang_kk", ctx) || !flag("lang_change", ctx)) return base;
+  return [...base, ...extraBookLangs(fam, base)];
+}
+
 const withoutUnrated = (scores: BookChapter["scores"]) => {
   const { judge_unrated: _drop, ...rest } = (scores ?? {}) as Record<string, unknown>;
   void _drop;
@@ -151,10 +178,15 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
     const own = originalText({ answers, textRu: s.text_ru!.trim() }, origin);
     // заголовок и яркая фраза истории — русские (их писал редактор): в казахскую главу их не берём
     const kkStory = origin === "kk" && own.lang === "kk" && own.text !== s.text_ru!.trim();
+    // #552: вопрос — как он прозвучал в интервью (stories.question_text: с вплетённым именем, уточнение вместо вопроса
+    // заново — #485); поля нет (старые строки, без флага интервью) — вопрос банка, вход сборки и ключ кэша прежние
+    const bankQuestion = s.question_id ? (bank.get(s.question_id) ?? "") : "";
+    const asked = s.question_text?.trim() || bankQuestion;
     return {
       id: s.id,
       questionId: s.question_id,
-      question: s.question_id ? (bank.get(s.question_id) ?? "") : "",
+      question: asked,
+      ...(asked !== bankQuestion && bankQuestion ? { bankQuestion } : {}),
       title: kkStory ? "" : (s.title ?? ""),
       text: own.text,
       quote: kkStory ? "" : (s.quote ?? ""),
@@ -169,7 +201,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   return {
     src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin === "kk" ? { lang: "kk" as const } : {}) },
     origin,
-    langs: bookLangs(fam),
+    langs: chapterLangs(fam),
     entities,
     active: all.some((s) => ACTIVE.includes(s.status)),
     newest: ready.map((s) => s.updated_at).sort().at(-1) ?? "",
@@ -330,18 +362,21 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         // дальше — как после рубрики: перевод главы и связка; «Слова внукам» идут дальше и рассказами («Наказ внукам»)
         return { unit: "judge", status: shows ? "ready" : "rejected", more: shows || key.block === "legacy", note: `ОТК: ${p.verdict}` };
       }
-      let c: Awaited<ReturnType<typeof judgeChapter>>;
+      // #569: средняя у порога (COHERENCE_MIN ± SECOND_JUDGE_BAND) — вторая оценка мимо кэша, решение по средней двух
+      let c: Awaited<ReturnType<typeof judgeForDecision>>;
       try {
-        c = await judgeChapter(rec.ai, src, readerText(composedFromRow(ru)), judgeOpts);
+        c = await judgeForDecision(rec.ai, src, readerText(composedFromRow(ru)), judgeOpts);
       } catch (e) {
         if (!(e instanceof JudgeUnratedError)) throw e;
         return keepUnrated(e);
       }
       const ok = coherencePasses(c);
+      const twice = c.runs ? ` (две оценки: ${c.runs.map((x) => x.toFixed(2)).join(" и ")})` : "";
       const same = Boolean(assembleModel && rec.models.judge && assembleModel.replace(" (кэш)", "") === rec.models.judge.replace(" (кэш)", ""));
       const checks = [
         ...ru.checks.filter((x) => x.check !== "coherence"),
-        ...(ok ? [] : [{ check: "coherence", severity: "fail", detail: `связность ${c.avg.toFixed(2)} ниже порога ${COHERENCE_MIN}: ${c.comment}`.slice(0, 500) }]),
+        ...(ok ? [] : [{ check: "coherence", severity: "fail", detail: `связность ${c.avg.toFixed(2)} ниже порога ${COHERENCE_MIN}${twice}: ${c.comment}`.slice(0, 500) }]),
+        ...(ok && c.runs ? [{ check: "coherence", severity: "info", detail: `связность ${c.avg.toFixed(2)}${twice} — у порога, решение по средней двух оценок` }] : []),
         ...(same ? [{ check: "coherence", severity: "info", detail: `оценщик — та же модель, что собирала главу (${rec.models.judge})` }] : []),
       ];
       await upsert(db, key, base, {
@@ -727,7 +762,7 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
     const { data } = await db.from("families").select("id, labs, book_langs").in("id", families);
     for (const f of (data ?? []) as { id: string; labs?: string[]; book_langs?: BookLang[] }[]) {
       labs.set(f.id, f.labs ?? []);
-      langs.set(f.id, bookLangs(f));
+      langs.set(f.id, chapterLangs(f));
     }
   }
   const delay = new Date(now - ASSEMBLE_DELAY_MS).toISOString();

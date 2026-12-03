@@ -38,6 +38,8 @@ const sampleInputs: Record<AiStep, unknown> = {
   // #572: озвучка вопросов
   tts: { text: "Где вы родились?", voice: "Sulafat", style: "тепло, неспешно" },
   pronounce: { words: [{ word: "Үштөбе", kind: "place", hint: "Уштобе" }] },
+  // #614: план «Сказки 2.0»
+  tale_plan: { gender: "m", stories: [{ id: "s1", part: "2 · детство", title: "т", text_ru: "текст" }, { id: "s2", part: "4 · работа и дело жизни", title: "т", text_ru: "текст" }] },
 };
 
 describe("mock provider", () => {

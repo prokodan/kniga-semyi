@@ -377,15 +377,22 @@ describe("проверки: что не проходит", () => {
     expect(k.ok).toBe(true);
   });
 
-  it("перечень имён: три новых человека в трёх предложениях — абзац делится; в одном предложении (не предки) — не проходит", () => {
+  it("перечень имён: три новых человека в трёх предложениях — абзац делится; фраза-перечень — лесенкой (#616); фраза-рассказ с тремя именами — не проходит", () => {
     const text = "Жил у нас Марат. Заходила Роза. Приезжал Тимур.";
     const people = [{ type: "person" as const, value: "Марат" }, { type: "person" as const, value: "Роза" }, { type: "person" as const, value: "Тимур" }];
     const src = (t: string): ChapterSource => ({ ...SAULE_ROOTS, stories: [{ ...SAULE_ROOTS.stories[0]!, text: t, answers: [t], facts: people, quote: "", followups: [] }], entities: [] });
     const split = run({ parts: [{ stories: ["s1"], ladder: false, text }], epigraph: "", subtitle: "" }, src(text));
     expect(split.c.paragraphs.map((p) => p.text)).toEqual(["Жил у нас Марат. Заходила Роза.", "Приезжал Тимур."]);
     expect(split.k.scores.names.flagged).toBe(0);
+    // #616: чистый перечень одним предложением — строками, как лесенка предков; слова те же, глава проходит
     const list = "Жили у нас Марат, Роза и Тимур.";
-    const one = run({ parts: [{ stories: ["s1"], ladder: false, text: list }], epigraph: "", subtitle: "" }, src(list));
+    const laid = run({ parts: [{ stories: ["s1"], ladder: false, text: list }], epigraph: "", subtitle: "" }, src(list));
+    expect(laid.c.paragraphs.map((p) => [p.ladder, p.text])).toEqual([[false, "Жили у нас:"], [true, "Марат\nРоза\nТимур"]]);
+    expect(laid.k.scores.names.flagged).toBe(0);
+    expect(fails(laid.k).filter((f) => f.startsWith("names") || f.startsWith("facts"))).toEqual([]);
+    // фраза с действием — не перечень: её не раскладываем и не рвём, глава не проходит (повтор модели, потом рассказами)
+    const tale = "Марат с Розой уехали к Тимуру в город, а мы остались.";
+    const one = run({ parts: [{ stories: ["s1"], ladder: false, text: tale }], epigraph: "", subtitle: "" }, src(tale));
     expect(fails(one.k).join("\n")).toMatch(/names: перечень имён/);
     expect(one.k.retryNote).toMatch(/названных по имени \(Марат, Роза, Тимур\)/);
     // #501: роли без имён — не перечень: фраза остаётся целой и проходит

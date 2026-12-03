@@ -12,9 +12,9 @@ import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
-import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, ladderStep } from "./ladder";
+import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, ladderStep, listLadder } from "./ladder";
 import { fold, hasAlias, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
-import { HOME_WORDS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, shortIds, spineItemOf, type ChapterSource } from "./source";
+import { HOME_WORDS, WEAK_STEMS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
 
 export { ladderStep };
 
@@ -270,6 +270,222 @@ export function shortenRepeatedNamings(paragraphs: ChapterParagraph[], namings: 
   return { paragraphs: out, shortened };
 }
 
+// ---------------- один факт о человеке другими словами (#571) ----------------
+
+/** Вид факта о человеке — по глаголу фразы (слова уже без «ё» и казахских букв — fold). */
+const FACT_KINDS: readonly { kind: string; verb: RegExp }[] = [
+  { kind: "work", verb: /^(работа|прорабо|отрабо|трудил|служил)/ },
+  { kind: "home", verb: /^(жил|жила|жили|прожил|прожила|прожили)$/ },
+  { kind: "birth", verb: /^(родил|рожден)/ },
+  { kind: "death", verb: /^(умер|умерл|погиб|сконча)/ },
+  { kind: "wedding", verb: /^(женил|пожени|замуж|свадьб)/ },
+  { kind: "move", verb: /^(переех|приех|уехал|пересел)/ },
+];
+
+/**
+ * Слова одного дела: дело названо одним словом («шофёром») — и о том же деле рассказано подробно («на полуторке, зерно
+ * возил»). Без модели пересказ не узнать, поэтому список короткий и только из очевидных пар «профессия ↔ её орудие,
+ * место, действие»; дела вне списка код не трогает — о них модели говорит подсказка repeats во входе assemble. Место
+ * работы («в колхозе») — не название дела: «на ферму, дояркой» его не заменяет.
+ */
+const TRADES: readonly { name: RegExp; told: RegExp }[] = [
+  { name: /^(шофер|водител)/, told: /^(полуторк|грузовик|машин|автобаз|возил|рейс|баранк)/ },
+  { name: /^доярк/, told: /^(ферм|коров|доил|молок)/ },
+  { name: /^(тракторист|механизатор|комбайнер)/, told: /^(трактор|комбайн|пахал|сеял)/ },
+  { name: /^(учител|педагог|преподавател)/, told: /^(школ|урок|класс|ученик|учениц|преподава)/ },
+  { name: /^кузнец/, told: /^(кузн|ковал|подков|молот)/ },
+  { name: /^(пчеловод|пасечник)/, told: /^(пчел|улей|улья|ульев|пасек|соты)/ },
+  { name: /^(бухгалтер|счетовод)/, told: /^(счет|контор|ведомост)/ },
+  { name: /^(шахтер|горняк)/, told: /^(шахт|забо[йе]|уголь|угля)/ },
+  { name: /^(врач|доктор|фельдшер|медсестр)/, told: /^(больниц|лечил|госпитал|медпункт|роддом|поликлиник)/ },
+  { name: /^(повар|кухарк)/, told: /^(столов|готовил|варил|кухн)/ },
+  { name: /^(чабан|пастух)/, told: /^(отар|овец|овцы|пасл|жайлау|стад)/ },
+  { name: /^(машинист|железнодорожник)/, told: /^(паровоз|тепловоз|депо|поезд|станци)/ },
+  { name: /^(портних|шве[яию])/, told: /^(шила|шил|машинк|ателье|кроил)/ },
+  { name: /^(продав|завмаг)/, told: /^(магазин|прилав|торгов|лавк)/ },
+];
+
+const NARRATOR = new Set(["я", "мы"]);
+/** Отрицание меняет факт на обратный («шофёром не работал») — такую фразу повтором не считаем и подробной не берём. */
+const NEGATION = new Set(["не", "ни", "нет", "никогда", "никто", "нигде", "некогда"]);
+const negated = (toks: string[]) => toks.some((t) => NEGATION.has(t));
+const CLAUSE_LEAD = /^(?:а|и|но|да)\s+/iu;
+/** Род человека по слову, которым его зовёт рассказчик, — чтобы поставить его же глагол в нужной форме («апа … работала»). */
+const FEMININE = new Set<string>([...HOME_WORDS.mother, ...HOME_WORDS.grandmother, "мама", "мать", "бабушка", "бабка", "баба", "сестра", "тётя", "тетя", "жена", "дочь", "дочка", "апай", "тәте", "жеңге"].map((w) => fold(w)));
+const MASCULINE = new Set<string>([...HOME_WORDS.father, ...HOME_WORDS.grandfather, "папа", "отец", "дед", "дедушка", "деда", "брат", "дядя", "муж", "сын", "аға", "ағай"].map((w) => fold(w)));
+
+/** Глагол прошедшего времени в роде человека: «работал» → «работала» (ж.), «трудилась» → «трудился» (м.). Не умеем — null. */
+function verbFor(verb: string, gender: "f" | "m"): string | null {
+  const m = /^(.+л)(а|и|о)?(с[ья])?$/u.exec(verb);
+  if (!m) return null;
+  const reflexive = Boolean(m[3]);
+  return gender === "f" ? `${m[1]}а${reflexive ? "сь" : ""}` : `${m[1]}${reflexive ? "ся" : ""}`;
+}
+
+interface ToldSentence {
+  /** Номер абзаца и фразы в нём */
+  pi: number;
+  si: number;
+  story: string;
+  text: string;
+  toks: string[];
+  /** О ком фраза (personFinder); у фразы без подлежащего — тот, о ком была предыдущая фраза той же истории */
+  who: Set<string>;
+  inherited: boolean;
+}
+
+/**
+ * #571 — один факт о человеке сказан дважды РАЗНЫМИ словами в двух историях главы: «Көке мой шофёром работал, апа в
+ * колхозе.» в рассказе о рождении и «Көке на полуторке работал, зерно возил.» в рассказе об отце. Дословный повтор и
+ * повтор теми же словами убирают правила выше (#547); здесь — пересказ. Уходит БЕДНОЕ упоминание (о человеке — одно
+ * слово дела), подробное остаётся — где бы в главе они ни стояли. Фраза делится на части по людям («көке …, апа …»);
+ * часть — повтор, если в другой истории о том же сказано подробнее:
+ *   — тот же человек (имя или домашнее обращение) и тот же вид факта — по глаголу: работа, где жили, рождение, смерть,
+ *     свадьба, переезд (у части без глагола — «апа в колхозе» — глагол предыдущей части);
+ *   — каждое значимое слово части есть в подробной фразе или это название дела, о котором она рассказывает
+ *     (TRADES: «шофёром» ↔ «на полуторке… возил»), и подробная фраза богаче по содержанию.
+ * Все части — повторы: фраза выпадает. Повтор — только часть: она уходит, остальные остаются фразой; части без глагола
+ * возвращается глагол рассказчика из той же фразы в роде человека («Апа в колхозе работала.») — род знаем только по
+ * слову родства, иначе фразу не трогаем. Как в #547, фраза остаётся, если следующая фраза истории на неё опирается.
+ * И ничего не теряется: после правки в главе те же имена, места, годы и числа (lostFacts), те же слова семьи, длина не
+ * ниже порога — иначе правки нет (о повторе модели говорит подсказка repeats).
+ */
+export function dropRetold(
+  paragraphs: ChapterParagraph[],
+  src: Pick<ChapterSource, "stories" | "entities" | "birthYear">,
+  leans: (next: string | undefined) => boolean,
+): { paragraphs: ChapterParagraph[]; dropped: string[] } {
+  const ordered = orderStories(src.stories, src.birthYear);
+  const { who, isWho } = personFinder(peopleOf(src));
+  const kindOf = (toks: string[]) => FACT_KINDS.find((k) => toks.some((t) => k.verb.test(t)))?.kind ?? null;
+  const isKindVerb = (t: string) => FACT_KINDS.some((k) => k.verb.test(t));
+  const contentOf = (toks: string[]) => toks.filter((t) => t.length >= 4 && !isWho(t) && !isKindVerb(t) && !WEAK_STEMS.has(t.slice(0, 5)) && !CONNECTIVES.has(t.slice(0, 5)));
+  const stemSet = (words: string[]) => new Set(words.map((x) => x.slice(0, 5)));
+  const hasVerb = (toks: string[]) => toks.some((t) => t.length >= 4 && PAST_VERB_END.test(t));
+
+  const all: ToldSentence[] = [];
+  let last: { story: string; who: Set<string> } | null = null;
+  paragraphs.forEach((p, pi) => {
+    if (p.ladder) return;
+    const story = p.stories[0] ?? "";
+    splitSentences(p.text).forEach((text, si) => {
+      const toks = tokens(text);
+      const own = who(toks);
+      const narrator = toks.some((t) => NARRATOR.has(t));
+      const inherit = own.size === 0 && !narrator && last !== null && last.story === story;
+      all.push({ pi, si, story, text, toks, who: inherit ? last!.who : own, inherited: inherit });
+      if (own.size) last = { story, who: own };
+      else if (narrator || !last || last.story !== story) last = null;
+    });
+  });
+
+  // глава с правками: фраза → null (убрана) или новый текст
+  const edits = new Map<ToldSentence, string | null>();
+  const render = (extra?: [ToldSentence, string | null]) => {
+    const at = (pi: number, si: number) => all.find((x) => x.pi === pi && x.si === si);
+    return paragraphs
+      .map((p, pi) => {
+        if (p.ladder) return p;
+        const kept = splitSentences(p.text).flatMap((sentence, si) => {
+          const s = at(pi, si);
+          const edit = s && extra && extra[0] === s ? extra[1] : s && edits.has(s) ? edits.get(s)! : sentence;
+          return edit === null ? [] : [edit];
+        });
+        return { ...p, text: kept.join(" ") };
+      })
+      .filter((p) => p.text.trim());
+  };
+  const textOf = (ps: ChapterParagraph[]) => ps.map((p) => p.text).join("\n\n");
+  const vocabulary = familyVocabulary(src);
+  const sourceWords = wordCount(ordered.map((s) => s.text).join("\n\n"));
+  const safe = (s: ToldSentence, edit: string | null) => {
+    const before = textOf(render());
+    const after = textOf(render([s, edit]));
+    if (lostFacts(ordered, after).length > lostFacts(ordered, before).length) return false;
+    if (familyWordsIn(after, vocabulary).size < familyWordsIn(before, vocabulary).size) return false;
+    return !sourceWords || wordCount(after) / sourceWords >= LENGTH_MIN || wordCount(before) / sourceWords < LENGTH_MIN;
+  };
+
+  const keepers = new Set<ToldSentence>();
+  const dropped: string[] = [];
+  for (const s of all) {
+    if (s.inherited || s.toks.length < 3 || keepers.has(s)) continue;
+    // части фразы — по людям: «Көке мой шофёром работал» + «апа в колхозе»; кусок без человека — к предыдущей части
+    const clauses: { raw: string; toks: string[]; who: Set<string> }[] = [];
+    for (const chunk of s.text.replace(/[.!?…]+$/u, "").split(/[,;]\s+/)) {
+      const toks = tokens(chunk.replace(CLAUSE_LEAD, ""));
+      const w = who(toks);
+      if (w.size || !clauses.length) clauses.push({ raw: chunk.trim(), toks, who: w });
+      else {
+        const prev = clauses[clauses.length - 1]!;
+        prev.raw = `${prev.raw}, ${chunk.trim()}`;
+        prev.toks.push(...toks);
+      }
+    }
+    if (clauses.some((c) => c.who.size === 0)) continue;
+    const used: ToldSentence[] = [];
+    let kind: string | null = null;
+    let verb: string | null = null;
+    const parts = clauses.map((c) => {
+      const own = kindOf(c.toks);
+      const gapped = !own && !hasVerb(c.toks);
+      // «апа в колхозе» — глагола нет: тот же, что у предыдущей части фразы («работал»)
+      kind = own ?? (gapped ? kind : null);
+      if (own) verb = (c.raw.match(/[\p{L}]+/gu) ?? []).find((w) => FACT_KINDS.some((k) => k.kind === own && k.verb.test(fold(w)))) ?? null;
+      const content = contentOf(c.toks);
+      const k = kind;
+      const fuller =
+        k && content.length && !negated(c.toks)
+          ? all.find((t) => {
+              if (t === s || t.story === s.story || edits.has(t) || negated(t.toks)) return false;
+              if (![...c.who].some((x) => t.who.has(x))) return false;
+              const verbs = t.toks.filter((x) => FACT_KINDS.some((f) => f.kind === k && f.verb.test(x)));
+              // у фразы без подлежащего человек — по соседней фразе: «работали» (все) к одному человеку не относим
+              if (!verbs.length || (t.inherited && verbs.every((x) => x.endsWith("ли")))) return false;
+              const stems = stemSet(t.toks);
+              // слова дела — в той же части фразы, что и глагол («на полуторке работал»), или в части без своего человека
+              // сразу за ней («…, зерно возил»): «на машине приехал, а работал уже бригадиром» — не о деле шофёра
+              const chunks = t.text.split(/[,;]\s+/).map((x) => tokens(x));
+              const at = chunks.findIndex((ch) => ch.some((x) => verbs.includes(x)));
+              const near = [...(chunks[at] ?? []), ...(chunks[at + 1] && who(chunks[at + 1]!).size === 0 && !chunks[at + 1]!.some((x) => NARRATOR.has(x)) ? chunks[at + 1]! : [])];
+              const told = (word: string) => TRADES.some((tr) => tr.name.test(word) && near.some((x) => tr.told.test(x)));
+              return content.every((word) => stems.has(word.slice(0, 5)) || told(word)) && stemSet(contentOf(t.toks)).size > stemSet(content).size;
+            })
+          : undefined;
+      if (fuller) used.push(fuller);
+      return { c, gapped, verb, repeat: Boolean(fuller) };
+    });
+    if (!parts.some((x) => x.repeat)) continue;
+    // что остаётся от фразы: части-не-повторы; части без глагола — глагол рассказчика в роде человека
+    let edit: string | null = null;
+    const rest = parts.filter((x) => !x.repeat);
+    if (rest.length) {
+      const kept: string[] = [];
+      for (const x of rest) {
+        if (!x.gapped) {
+          kept.push(x.c.raw);
+          continue;
+        }
+        const gender = x.c.toks.some((t) => FEMININE.has(t)) ? "f" : x.c.toks.some((t) => MASCULINE.has(t)) ? "m" : null;
+        const v = gender && x.verb ? verbFor(x.verb, gender) : null;
+        if (!v) break;
+        kept.push(`${x.c.raw} ${v}`);
+      }
+      if (kept.length !== rest.length) continue;
+      const joined = kept.join(", ").replace(CLAUSE_LEAD, "");
+      edit = `${joined[0]!.toUpperCase()}${joined.slice(1)}${/[.!?…]+$/u.exec(s.text)?.[0] ?? "."}`;
+    }
+    const here = all.filter((x) => x.pi === s.pi);
+    const after = paragraphs[s.pi + 1];
+    const next = here.find((x) => x.si === s.si + 1)?.text ?? (after && !after.ladder && after.stories[0] === s.story ? splitSentences(after.text)[0] : undefined);
+    if (leans(next) || !safe(s, edit)) continue;
+    edits.set(s, edit);
+    dropped.push(edit === null ? s.text : `${s.text} → ${edit}`);
+    for (const t of used) keepers.add(t);
+  }
+  return edits.size ? { paragraphs: render(), dropped } : { paragraphs, dropped: [] };
+}
+
 /** Абзац, где появляются ≥ 3 новых человека, делим по предложениям: третий новый человек начинает новый абзац. */
 function splitCrowded(
   paragraphs: ChapterParagraph[],
@@ -310,7 +526,9 @@ function splitCrowded(
     let curNew = 0;
     for (const s of splitSentences(p.text)) {
       const n = fresh(s, false).length;
-      const steps = n >= NAMES_THRESHOLD && (isAncestors(p) || ANCESTOR_CHAIN.test(s)) ? ladderOf(s) : null;
+      // #616: не предки, а фраза-перечень родных («родители, Серёга старший, потом Валька и бабка Пелагея») — тоже
+      // строками: три новых человека в одном предложении между предложениями не разделить
+      const steps = n >= NAMES_THRESHOLD ? ((isAncestors(p) || ANCESTOR_CHAIN.test(s) ? ladderOf(s) : null) ?? listLadder(s, hasPerson)) : null;
       if (steps) {
         // цепочка предков в одном предложении — лесенка словами рассказчика (§3.8), а не абзац-перечень
         if (steps.head) cur.push(steps.head);
@@ -480,7 +698,7 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   // 3а″. #547 (повторы фактов об одном человеке): фраза, ВСЕ слова которой уже есть в одной фразе другой истории выше по
   // главе («Көке мой шофёром работал, апа в колхозе.» … «Көке шофёром работал.»), нового не говорит — выпадает. Имён, годов
   // и мест при этом не теряется: они все есть в первой фразе. Пересказ другими словами («на полуторке работал, зерно
-  // возил») сюда не попадает — это по-прежнему дело модели (подсказка repeats во входе).
+  // возил») сюда не попадает — его разбирает следующий шаг (#571, dropRetold).
   // Фразу не убираем, если следующая фраза той же истории опирается на неё: начинается без подлежащего («Иногда брал меня
   // в кабину…») или с «он / она / они» — без убранной фразы было бы неясно, о ком речь.
   const knownPeople = peopleOf(src);
@@ -517,6 +735,12 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
     .filter((p) => p.text.trim());
   if (subsets) fixed.push(`повтор факта теми же словами в другой истории убран: ${subsets}`);
 
+  // 3а‴. #571: тот же факт о человеке другими словами («көке шофёром работал» ↔ «көке на полуторке работал, зерно возил»):
+  // бедная фраза выпадает, подробная остаётся — если ничего не теряется и следующая фраза на неё не опирается
+  const retold = dropRetold(paragraphs, src, leansOnPrevious);
+  paragraphs = retold.paragraphs;
+  if (retold.dropped.length) fixed.push(`повтор факта другими словами убран — подробнее сказано в другой истории: ${retold.dropped.map((x) => `«${x}»`).join(", ")}`.slice(0, 300));
+
   // 3в. #531: абзац без подлежащего — к предыдущему абзацу той же истории; «әже Бибігүл» в третий раз — «әже»
   const glue = glueSubjectless(paragraphs, knownPeople);
   paragraphs = glue.paragraphs;
@@ -533,7 +757,7 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   const crowded = splitCrowded(paragraphs, [...known, ...looseNames(src, known)], ancestors);
   paragraphs = crowded.paragraphs;
   if (crowded.split) fixed.push(`абзац-перечень имён разделён: ${crowded.split}`);
-  if (crowded.ladders) fixed.push(`цепочка предков разложена лесенкой: ${crowded.ladders}`);
+  if (crowded.ladders) fixed.push(`цепочка предков или перечень родных разложены лесенкой: ${crowded.ladders}`);
 
   const text = paragraphs.map((p) => p.text).join("\n\n");
 
@@ -661,6 +885,43 @@ function properNouns(paragraphs: { text: string; ladder?: boolean }[]): string[]
 
 const stem5 = (w: string) => fold(w).slice(0, Math.max(3, Math.min(5, fold(w).length - 1)));
 
+/**
+ * «Потеряно при сборке»: что есть в историях и чего нет в главе — числа и годы (цифрами и словами), имена и места
+ * (слова с заглавной буквы), люди, места и годы из facts историй. Одна функция у проверки главы и у правок compose,
+ * которые убирают фразу (#571): правка, после которой здесь появилось бы новое, не делается.
+ */
+export function lostFacts(ordered: readonly Pick<SourceStory, "text" | "facts" | "answers" | "title" | "quote">[], chapterText: string): string[] {
+  const sourceText = ordered.map((s) => s.text).join("\n\n");
+  const everything = `${sourceText}\n${ordered.flatMap((s) => s.answers).join("\n")}\n${ordered.map((s) => `${s.title}\n${s.quote}`).join("\n")}`;
+  const srcStems = new Set(tokens(everything).map((t) => t.slice(0, 5)));
+  const srcShort = new Set(tokens(everything).map(stem5));
+  const known = (w: string) => srcStems.has(fold(w).slice(0, 5)) || srcShort.has(stem5(w));
+  const chYears = exactYearsRu(chapterText);
+  const chapterToks = tokens(chapterText);
+  const chDigits = digits(chapterText);
+  const lost: string[] = [];
+  for (const d of digits(sourceText)) if (!chDigits.has(d) && !(/^(1[89]\d\d|20[0-4]\d)$/.test(d) && chYears.has(Number(d)))) lost.push(d);
+  for (const y of exactYearsRu(sourceText)) if (!chYears.has(y)) lost.push(String(y));
+  const chStems = new Set(chapterToks.map((t) => t.slice(0, 5)));
+  const chShort = new Set(chapterToks.map(stem5));
+  const inChapter = (w: string) => chStems.has(fold(w).slice(0, 5)) || chShort.has(stem5(w));
+  for (const w of new Set(properNouns(ordered.flatMap((s) => s.text.split(/\n+/).map((text) => ({ text })))))) if (!inChapter(w)) lost.push(w);
+  for (const s of ordered) {
+    for (const f of s.facts) {
+      if ((f.type === "person" || f.type === "place") && f.value.trim()) {
+        const names = f.value.split(/\s+и\s+|,|\//).map((x) => x.trim()).filter(Boolean);
+        for (const n of names) {
+          const main = (n.match(/[\p{L}][\p{L}-]*/gu) ?? []).filter((w) => w.length >= 3);
+          // факт считается, если он был в тексте истории (модель edit иногда пишет в facts то, чего нет в тексте)
+          if (main.length && main.some((w) => known(w) && hasAlias(tokens(s.text), w)) && !main.some((w) => inChapter(w))) lost.push(n);
+        }
+      }
+      if (f.year && exactYearsRu(s.text).has(f.year) && !chYears.has(f.year)) lost.push(String(f.year));
+    }
+  }
+  return [...new Set(lost)];
+}
+
 export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   const issues: CheckIssue[] = c.fixed.map((detail) => ({ check: "fixed" as const, severity: "fixed" as const, detail }));
   const fail = (check: CheckName, detail: string) => issues.push({ check, severity: "fail", detail });
@@ -683,7 +944,8 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   // отвечает история («о голоде начала 1930-х», «о декабре 1986 года»), — не выдумка модели: это тема вопроса, и промпт
   // сам велит достраивать ответ-обрывок словами вопроса. Только год основного вопроса (банк вычитан людьми); годы из
   // уточнений ИИ, другие числа, имена и места из вопросов новыми быть по-прежнему не могут.
-  const askedYears = exactYearsRu(ordered.map((s) => s.question).join("\n"));
+  // #552: в интервью мог прозвучать вопрос в формулировке модели (stories.question_text) — год берём только из вопроса банка
+  const askedYears = exactYearsRu(ordered.map((s) => s.bankQuestion ?? s.question).join("\n"));
   const isKnownYear = (d: string) => /^(1[89]\d\d|20[0-4]\d)$/.test(d) && (srcYears.has(Number(d)) || askedYears.has(Number(d)));
   const extraNumbers = [...new Set([...[...digits(c.text)].filter((d) => !srcDigits.has(d) && !isKnownYear(d)), ...[...chYears].filter((y) => !srcYears.has(y) && !askedYears.has(y)).map(String)])];
   const srcStems = new Set(tokens(everything).map((t) => t.slice(0, 5)));
@@ -703,29 +965,7 @@ export function checkChapter(src: ChapterSource, c: Composed): ChapterChecks {
   if (newShare > NEW_WORDS_MAX) fail("facts", `связки добавляют новое содержание — слова не из историй: ${newWords.slice(0, 12).join(", ")}`);
 
   // факты: ничего не потеряно — числа и годы историй, имена и места историй, facts историй
-  const chapterToks = tokens(c.text);
-  const chDigits = digits(c.text);
-  const lost: string[] = [];
-  for (const d of digits(sourceText)) if (!chDigits.has(d) && !(/^(1[89]\d\d|20[0-4]\d)$/.test(d) && chYears.has(Number(d)))) lost.push(d);
-  for (const y of exactYearsRu(sourceText)) if (!chYears.has(y)) lost.push(String(y));
-  const chStems = new Set(chapterToks.map((t) => t.slice(0, 5)));
-  const chShort = new Set(chapterToks.map(stem5));
-  const inChapter = (w: string) => chStems.has(fold(w).slice(0, 5)) || chShort.has(stem5(w));
-  for (const w of new Set(properNouns(ordered.flatMap((s) => s.text.split(/\n+/).map((text) => ({ text })))))) if (!inChapter(w)) lost.push(w);
-  for (const s of ordered) {
-    for (const f of s.facts) {
-      if ((f.type === "person" || f.type === "place") && f.value.trim()) {
-        const names = f.value.split(/\s+и\s+|,|\//).map((x) => x.trim()).filter(Boolean);
-        for (const n of names) {
-          const main = (n.match(/[\p{L}][\p{L}-]*/gu) ?? []).filter((w) => w.length >= 3);
-          // факт считается, если он был в тексте истории (модель edit иногда пишет в facts то, чего нет в тексте)
-          if (main.length && main.some((w) => known(w) && hasAlias(tokens(s.text), w)) && !main.some((w) => inChapter(w))) lost.push(n);
-        }
-      }
-      if (f.year && exactYearsRu(s.text).has(f.year) && !chYears.has(f.year)) lost.push(String(f.year));
-    }
-  }
-  const lostUnique = [...new Set(lost)];
+  const lostUnique = lostFacts(ordered, c.text);
   if (lostUnique.length) fail("facts", `потеряно при сборке (есть в историях, нет в главе): ${lostUnique.slice(0, 12).join(", ")}`);
 
   // голос и длина
