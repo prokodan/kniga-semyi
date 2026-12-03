@@ -10,6 +10,8 @@ import {
   measureCandidate,
   generateLibraryBatch,
   getVoiceChoice,
+  libraryView,
+  nextRoundFor,
   regenerateLibraryText,
   resetVoiceCaches,
   upgradeStaleBatch,
@@ -17,7 +19,8 @@ import {
 } from "@/lib/voice/synth";
 import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
-import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, type JobView } from "@/lib/voice/library-job";
+import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, ttsFirstProvider, type JobView } from "@/lib/voice/library-job";
+import { voiceUnity } from "@/lib/voice/unity";
 import { isAdmin } from "../ai/_lib/session";
 
 const PATH = "/admin/voice";
@@ -131,6 +134,30 @@ export async function regenerateAction(fd: FormData): Promise<void> {
   const key = String(fd.get("key") ?? "");
   const r = await regenerateLibraryText(key);
   back(r.ok ? "Три новых дубля готовы." : `Не все дубли синтезировались (${r.failed}) — повторите.`, r.ok ? "ok" : "err", `t-${key}`);
+}
+
+/**
+ * #762 «Единый голос» → «Пересинтезировать только их»: фразы, чей играющий дубль сделан не тем голосом, моделью, стилем
+ * или путём синтеза, что живые фразы сейчас, получают три новых дубля (выбор дубля у них сбрасывается). Список считаем
+ * заново на сервере (а не берём из формы). Синтез — серверной генерацией: остальные фразы она не трогает.
+ */
+export async function resynthMismatchedAction(): Promise<void> {
+  await guard();
+  const secret = env.cronSecret();
+  if (!secret) back("На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем.", "err", "unity");
+  let n = 0;
+  try {
+    const view = await libraryView();
+    const unity = voiceUnity(view.items, view.spec, await ttsFirstProvider(view.spec.model));
+    n = await nextRoundFor(unity.mismatched.map((m) => m.key));
+    if (n) {
+      const job = await startLibraryJob("admin");
+      if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
+    }
+  } catch (e) {
+    back(`Не удалось запустить пересинтез: ${e instanceof Error ? e.message.slice(0, 300) : "ошибка"}`, "err", "unity");
+  }
+  back(n ? `Пересинтез запущен на сервере: фраз — ${n}, у каждой будет три новых дубля (выбор дубля у них сброшен). Ход — в разделе 2.` : "Пересинтезировать нечего: голос уже единый.", "ok", "unity");
 }
 
 /** Заполнить произношение слов семьи пакетом (правило букв + ударение ИИ). */

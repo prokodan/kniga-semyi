@@ -15,14 +15,15 @@ import { getDbOrNull } from "@/lib/db";
 import { usageEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { clipProvider, comparePairs, providerLabel, routeLabel } from "@/lib/voice/compare";
-import { getLibraryJob, jobView, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
+import { getLibraryJob, jobView, ttsFirstProvider, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
+import { voiceUnity } from "@/lib/voice/unity";
 import { summarizeEvents, summarizeStages, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
+import { chooseVoiceAction, fillWordsAction, regenerateAction, resynthMismatchedAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
 import { ServerRunner } from "./_ui/ServerRunner";
@@ -117,6 +118,8 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
     routes.set(model, routeLabel({ mock, vertex: mock ? false : await ttsOnVertex(model) }));
   }
   const routeOf = (model: string) => routes.get(model) ?? routeLabel({ mock, vertex: false });
+  // #762 «Единый голос»: играющие дубли библиотеки сделаны тем же голосом и путём, каким сейчас идёт живой синтез
+  const unity = lib ? voiceUnity(items, lib.spec, await ttsFirstProvider(lib.spec.model)) : null;
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 px-4 py-6">
@@ -130,6 +133,50 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           {getAiMode() === "mock" ? " (заглушка: тихие файлы)" : ""} · флаг question_voice здесь{" "}
           {flag("question_voice") ? "включён всем" : "включён семьям из labs"}
         </p>
+        {unity ? (
+          <div id="unity" data-unity={unity.ok ? "ok" : "mismatch"} className="flex flex-col gap-2">
+            <p>
+              Единый голос: <b className={unity.ok ? "" : "text-danger"}>{unity.ok ? "✓" : "✗"}</b>{" "}
+              {unity.ok ? (
+                <>
+                  все играющие дубли библиотеки ({unity.checked}) сделаны так же, как выбрано ниже: <b>{lib?.spec.voice}</b> · {chosenModel}
+                  {unity.providerName ? ` · путь синтеза: ${unity.providerName}` : ""}
+                </>
+              ) : (
+                <>
+                  фраз библиотеки, которые звучат не так, как выбрано ниже (<b>{lib?.spec.voice}</b> · {chosenModel}
+                  {unity.providerName ? ` · путь синтеза: ${unity.providerName}` : ""}): <b>{unity.mismatched.length}</b> из {unity.checked}
+                </>
+              )}
+              {unity.missing ? ` · без готового дубля: ${unity.missing} (звучат живым синтезом — тем же голосом)` : ""}
+            </p>
+            {!unity.ok ? (
+              <>
+                <details>
+                  <summary className="min-h-12 cursor-pointer py-3">Какие фразы надо пересинтезировать ({unity.mismatched.length})</summary>
+                  <ul className="flex flex-col gap-1 text-sm">
+                    {unity.mismatched.map((m) => (
+                      <li key={m.key} data-unity-item={m.key}>
+                        <a href={`#t-${m.key}`} className="underline underline-offset-4">
+                          {m.text}
+                        </a>{" "}
+                        <span className="text-muted">
+                          — играет дубль {m.take}: {m.reasons.join(", ")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+                <form action={resynthMismatchedAction}>
+                  <button type="submit" className={btnCls}>
+                    Пересинтезировать только их
+                  </button>
+                </form>
+                <p className="text-sm text-muted">У этих фраз появятся три новых дубля, выбор дубля у них сбросится. Остальные фразы не трогаем.</p>
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </header>
       {sp.ok ? <Notice tone="ok">{sp.ok}</Notice> : null}
       {sp.err ? <Notice tone="err">{sp.err}</Notice> : null}
@@ -150,6 +197,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               </>
             ) : null}
           </p>
+          <p data-voice-scope>Этим голосом звучат и фразы библиотеки, и вопросы, которые ИИ пишет на ходу.</p>
           <p className="text-sm text-muted">
             Путь синтеза задаётся для модели, а не для голоса: все голоса одной модели идут одинаково. «Через Vertex» — проект Google Cloud без суточного лимита
             запросов; не ответил — тот же голос через ключ Gemini API. «Ключ Gemini API» — прежний путь с суточным лимитом (#632).

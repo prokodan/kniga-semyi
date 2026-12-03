@@ -1,4 +1,4 @@
-// Чат V: проба сравнения (mode=compare) пишет пробные дубли — на Production её нет вовсе.
+// #762: уборка пробы чата V (mode=compare-cleanup) удаляет строки и файлы — на Production её нет вовсе.
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
 
@@ -8,12 +8,11 @@ const call = (query: string, secret = "s3cret") => POST(new Request(`https://sit
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("POST /api/voice/vertex-probe?mode=compare", () => {
-  it("Production — 403, до ключа Vertex и до базы дело не доходит", async () => {
+describe("POST /api/voice/vertex-probe?mode=compare-cleanup", () => {
+  it("Production — 403", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("GOOGLE_VERTEX_CREDENTIALS", "");
-    const res = await call("mode=compare");
+    const res = await call("mode=compare-cleanup");
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: "forbidden" });
   });
@@ -21,18 +20,15 @@ describe("POST /api/voice/vertex-probe?mode=compare", () => {
   it("без секрета таймеров — 401, и на превью тоже", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     vi.stubEnv("VERCEL_ENV", "preview");
-    expect((await call("mode=compare", "wrong")).status).toBe(401);
+    expect((await call("mode=compare-cleanup", "wrong")).status).toBe(401);
   });
 
-  it("превью без ключа Vertex — понятный отказ без синтеза (ключ AI Studio запасным путём не идёт)", async () => {
+  it("прежний режим пробы compare убран: синтеза пробных дублей больше нет", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("GOOGLE_VERTEX_CREDENTIALS", "");
-    vi.stubEnv("GEMINI_API_KEY", "ключ-который-нельзя-тратить");
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const res = await call("mode=compare");
-    expect(await res.json()).toMatchObject({ ok: false, present: { credentials: false } });
-    expect(fetchSpy).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    const body = (await (await call("mode=compare")).json()) as { mode?: string; ok?: boolean };
+    expect(body.ok).toBe(false); // без ключа Vertex — обычный отказ пробы, не режим compare
+    expect(body.mode).toBeUndefined();
   });
 });

@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { env, getVercelEnv, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
-import { compareReport } from "@/lib/voice/compare";
-import { runCompare } from "@/lib/voice/compare-run";
+import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
 import { currentSpec } from "@/lib/voice/synth";
 import { VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
 
@@ -29,19 +28,17 @@ const pct = (v: number[], p: number) => (v.length ? [...v].sort((a, b) => a - b)
 //        &save=1 — положить образец в voice-public/probe/ и вернуть ссылку (послушать, тот ли голос);
 //   POST ?mode=burst&model=…&location=…&schema=…&n=10 — n вызовов подряд: сколько прошло, сколько 429, p50 / p90.
 //        Workflow повторяет пачки — так проверяется, есть ли на Vertex суточный потолок в 100 запросов.
-//   POST ?mode=compare — чат V «голос через Vertex звучит площе»: пять фраз библиотеки × три вида запроса (v38 — как
-//        сейчас, legacy — стиль словами, v38 + стиль словами) → пробные дубли рядом с прежними в /admin/voice и замер
-//        «живости» (lib/voice/compare-run.ts). Только вне Production (на проде — 403). Не больше 15 синтезов за вызов,
-//        готовые не повторяются; только Vertex; библиотеку, выбранные дубли и маршрут tts не меняет.
+//   POST ?mode=compare-cleanup — уборка пробы чата V (#762: остаёмся на v38): удалить пробные дубли (строки voice_clips
+//        с номером дубля 900–902 и пометкой варианта, их MP3 и оригиналы) и настройку `compare`. Только вне Production
+//        (на проде — 403; пробных дублей там и не было). Ничего не синтезирует, Vertex не зовёт; повтор — «удалено 0».
 export async function POST(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
   const started = Date.now();
   const url = new URL(req.url);
-  const compare = url.searchParams.get("mode") === "compare";
-  if (compare && getVercelEnv() === "production") return json({ error: "forbidden", message: "Проба сравнения пишет дубли — только staging / превью, не Production" }, 403);
-  const { creds, project, location: envLocation } = vertexEnv();
+  if (url.searchParams.get("mode") === "compare-cleanup") return cleanup();
+  const { creds, project } = vertexEnv();
   const present = { credentials: Boolean(process.env.GOOGLE_VERTEX_CREDENTIALS?.trim()), parsed: Boolean(creds), project: Boolean(project) };
   if (!creds || !project) {
     return json({ ok: false, env: usageEnv(), present, message: "Нет GOOGLE_VERTEX_CREDENTIALS (JSON ключа сервисного аккаунта) или GOOGLE_VERTEX_PROJECT в окружении этой выкладки" });
@@ -57,30 +54,6 @@ export async function POST(req: Request) {
   const style = spec?.style;
   const common = { project, token, text: TEXT, voice, ...(style ? { style } : {}) };
   const left = () => BUDGET_MS - (Date.now() - started);
-
-  if (compare) {
-    if (!getDbOrNull()) return json({ error: "not_configured", message: "Supabase не настроен — дубли некуда положить" }, 503);
-    try {
-      const r = await runCompare({
-        budgetMs: left(),
-        // напрямую в Vertex: вид запроса роутер ИИ не выбирает; ключ AI Studio (провайдер gemini) здесь не участвует
-        synth: (o) => vertexTts({ project, token, location: envLocation, timeoutMs: 20_000, ...o }),
-      });
-      console.log(`[vertex-probe] compare: синтезировано ${r.synthesized}, упало ${r.failed}, уже было ${r.existed}, ещё звать: ${r.more}`);
-      return json({
-        ok: true,
-        env: usageEnv(),
-        mode: "compare",
-        ...r,
-        report: compareReport({ ...r, env: usageEnv() }),
-        listen: `${env.prodUrl()?.replace(/\/+$/, "") ?? url.origin}/admin/voice#compare`,
-        ms: Date.now() - started,
-      });
-    } catch (e) {
-      console.error("[vertex-probe] compare:", (e as Error).message);
-      return json({ ok: false, env: usageEnv(), stage: "compare", message: (e as Error).message.slice(0, 300) }, 500);
-    }
-  }
 
   if (url.searchParams.get("mode") === "burst") {
     const model = url.searchParams.get("model") || MODELS[0]!;
@@ -140,3 +113,39 @@ export async function POST(req: Request) {
   );
   return json({ ok: true, env: usageEnv(), mode: "matrix", voice, present, results, ms: Date.now() - started });
 }
+
+/** Уборка пробы чата V: только пробные дубли (isProbeClip) — файлы, строки и настройка `compare`. Библиотеку не трогает. */
+async function cleanup() {
+  if (getVercelEnv() === "production") return json({ error: "forbidden", message: "Пробные дубли были только на staging — на Production убирать нечего" }, 403);
+  const db = getDbOrNull();
+  if (!db) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  try {
+    const found = await db.from("voice_clips").select("hash, kind, take, audio, path, public, orig_path").eq("kind", "library").in("take", [...PROBE_TAKES]);
+    if (found.error) throw new Error(`voice_clips: ${found.error.message}`);
+    const rows = ((found.data ?? []) as { hash: string; kind: string; take: number; audio: unknown; path: string | null; public: boolean | null; orig_path: string | null }[]).filter(isProbeClip);
+    const paths = (pick: (r: (typeof rows)[number]) => string | null | false) => [...new Set(rows.map(pick).filter((p): p is string => Boolean(p)))];
+    const pub = paths((r) => r.public === true && r.path);
+    const priv = [...paths((r) => r.public !== true && r.path), ...paths((r) => r.orig_path)];
+    if (pub.length) {
+      const rm = await db.storage.from(BUCKETS.voicePublic).remove(pub);
+      if (rm.error) throw new Error(`storage ${BUCKETS.voicePublic}: ${rm.error.message}`);
+    }
+    if (priv.length) {
+      const rm = await db.storage.from(BUCKETS.voice).remove(priv);
+      if (rm.error) throw new Error(`storage ${BUCKETS.voice}: ${rm.error.message}`);
+    }
+    if (rows.length) {
+      // по хэшам найденных пробных строк — под удаление не попадёт ничего, кроме них
+      const del = await db.from("voice_clips").delete().in("hash", rows.map((r) => r.hash));
+      if (del.error) throw new Error(`voice_clips: ${del.error.message}`);
+    }
+    const setting = await db.from("voice_settings").delete().eq("key", "compare").select("key");
+    if (setting.error) throw new Error(`voice_settings: ${setting.error.message}`);
+    console.log(`[vertex-probe] compare-cleanup: строк ${rows.length}, файлов ${pub.length + priv.length}, настройка: ${(setting.data ?? []).length}`);
+    return json({ ok: true, env: usageEnv(), mode: "compare-cleanup", removed: rows.length, files: pub.length + priv.length, setting: (setting.data ?? []).length });
+  } catch (e) {
+    console.error("[vertex-probe] compare-cleanup:", (e as Error).message);
+    return json({ ok: false, env: usageEnv(), stage: "compare-cleanup", message: (e as Error).message.slice(0, 300) }, 500);
+  }
+}
+
