@@ -11,7 +11,6 @@ import { instrument } from "@/eval/quality";
 import { EvalStore } from "@/eval/store";
 import { createRouter } from "@/lib/ai/router";
 import { getAiMode } from "@/lib/env";
-import { isFlagName } from "@/lib/flags/registry";
 import { listPersonas, loadPersona } from "./persona";
 import { REPORTS_DIR } from "./report";
 import { TALKER_SETS, TALKERS_MAX_CALLS, baselineQuestionsOf, parseTalkerSummary, renderTalkersComment, renderTalkersReport, runTalker, summarizeTalkers, talkerLine, type TalkerRun } from "./talkers";
@@ -30,6 +29,8 @@ async function main() {
       comment: { type: "string" },
       json: { type: "string" },
       compare: { type: "string" },
+      // флаг multi_topic у интервью: on (по умолчанию — замер «после») | off (код «как до эпика»)
+      "multi-topic": { type: "string", default: "on" },
       // код выхода 1, если не пройдены ворота (🔴); «нет данных» воротами не считается
       strict: { type: "boolean", default: false },
     },
@@ -59,16 +60,15 @@ async function main() {
   });
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   const inst = instrument(createRouter({ store }), pace);
-  // Флаг multi_topic появится с M1 (#677 A–B). Пока его нет в реестре — это код «до»; когда появится, включить его в
-  // интервью симулятора — зависимость createInterview из PR M1 (runTalker: deps) — отдельной правкой после слияния M1.
-  const multiTopic = isFlagName("multi_topic") ? "есть в реестре — в симулятор ещё не подключён" : "в коде нет (до M1)";
-  console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${multiTopic}`);
+  if (values["multi-topic"] !== "on" && values["multi-topic"] !== "off") throw new Error("--multi-topic: on | off");
+  const multiTopic = values["multi-topic"] === "on";
+  console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${multiTopic ? "включён" : "выключен"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
   const runs: TalkerRun[] = [];
   for (const key of keys) {
     const persona = loadPersona(key);
-    const run = await runTalker({ persona, ai: inst.ai, maxCalls, mode, baselineQuestions: baselineQuestionsOf(before, key) });
+    const run = await runTalker({ persona, ai: inst.ai, maxCalls, mode, multiTopic, baselineQuestions: baselineQuestionsOf(before, key) });
     runs.push(run);
     console.log(`${key}: вопросов ${run.asks.length}, уточнений ${run.asks.reduce((n, a) => n + a.followups.length, 0)}, ИИ ${run.sim.aiCalls.used} — ${talkerLine(run.metrics)}${run.sim.stoppedBy ? ` (остановлен: ${run.sim.stopDetail ?? run.sim.stoppedBy})` : ""}`);
     for (const m of run.metrics) console.log(`  ${m.status === "ok" ? "✅" : m.status === "fail" ? "🔴" : m.status === "na" ? "⚪" : "ℹ️"} ${m.name}: ${m.value} (ворота: ${m.gate})`);
@@ -76,8 +76,8 @@ async function main() {
 
   const commit = process.env.GITHUB_SHA;
   const link = process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY ? `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : undefined;
-  const opts = { label: values.label!, mode, ...(commit ? { commit } : {}), multiTopic, before, ...(link ? { link } : {}) };
-  const summary = { ...summarizeTalkers(runs, opts), models: { persona_reply: inst.models("persona_reply"), completeness: inst.models("completeness"), next_question: inst.models("next_question") } };
+  const opts = { label: values.label!, mode, ...(commit ? { commit } : {}), before, ...(link ? { link } : {}) };
+  const summary = { ...summarizeTalkers(runs, opts), multiTopic, models: { edit: inst.models("edit"), persona_reply: inst.models("persona_reply"), completeness: inst.models("completeness"), next_question: inst.models("next_question") } };
   const out = values.out ?? path.join(REPORTS_DIR, `talkers-${summary.startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";
   const comment = values.comment ?? out.replace(/\.md$/, "") + "-comment.md";

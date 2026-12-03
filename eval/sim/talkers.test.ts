@@ -1,16 +1,17 @@
 // #677, раздел E: «рассказчик-говорун» — персонаж с монологами и золотом, прогон в mock (без ключей), метрики и ворота.
-// Поля M1 / M2 (touched, fragments, excursions) до их слияния дают «нет данных», а не ошибку; на собранном руками
-// прогоне с этими полями ворота считаются.
+// Без флага multi_topic метрики разметки, экскурсий и кусков — «нет данных», а не ошибка; на собранном руками прогоне
+// с разметкой (рассказы — из фикстуры сборщика M2) ворота считаются.
 import { describe, expect, it } from "vitest";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import type { AiRouter } from "@/lib/ai/router";
 import type { SessionState } from "@/lib/interview/policy";
 import { primaryItem } from "@/lib/interview/spine";
+import { KIM_HARDSHIP, KIM_LOVE, KIM_ROOTS } from "@/lib/book/assemble/multi-topic.fixture";
 import type { Story } from "@/lib/types";
 import { isMultiTopic, loadPersona, parseGold, replyBehavior, resolveBehavior } from "./persona";
-import type { SimStep, Turn } from "./run";
-import { NO_DATA, TALKERS_MARKER, baselineQuestionsOf, parseTalkerSummary, readFragments, readTouched, renderTalkersComment, renderTalkersReport, runTalker, summarizeTalkers, talkerMetrics, talkersBank, type TalkerMetric } from "./talkers";
+import type { Chapter, SimStep, Turn } from "./run";
+import { NO_DATA, TALKERS_MARKER, baselineQuestionsOf, parseTalkerSummary, readTouched, renderTalkersComment, renderTalkersReport, runTalker, summarizeTalkers, talkerMetrics, talkersBank, tellerStories, type TalkerMetric } from "./talkers";
 
 const PACKS = ["general", "koryo"];
 const talker = loadPersona("kim-talker");
@@ -72,7 +73,7 @@ describe("#677 персонаж kim-talker", () => {
 });
 
 describe("#677 прогон «говоруна» в mock", () => {
-  it("монологи звучат дословно и без ИИ; метрики M1 / M2 — «нет данных», отчёт собирается", async () => {
+  const mockAi = () => {
     const inner = createRouter({ store: new MemoryStore(), mode: () => "mock" });
     const replies: { behavior?: string; persona: string }[] = [];
     const ai = {
@@ -81,7 +82,12 @@ describe("#677 прогон «говоруна» в mock", () => {
         return inner.run(step, input, opts);
       }) as AiRouter["run"],
     };
-    const r = await runTalker({ persona: talker, ai, mode: "mock" });
+    return { ai, replies };
+  };
+
+  it("без multi_topic (замер «до»): монологи дословно и без ИИ; разметка, экскурсии, куски — «нет данных»", async () => {
+    const { ai, replies } = mockAi();
+    const r = await runTalker({ persona: talker, ai, mode: "mock", multiTopic: false });
     expect(r.sim.stoppedBy).toBeNull();
     const said = r.sim.turns.filter((t) => t.role === "persona");
     const scripted = said.filter((t) => t.scripted);
@@ -91,9 +97,10 @@ describe("#677 прогон «говоруна» в mock", () => {
     expect(replies).toHaveLength(said.length - scripted.length);
     expect(new Set(replies.map((x) => x.behavior))).toEqual(new Set(["long"]));
     expect(replies[0]!.persona).toBe(talker.markdown);
-    // главы не собираются: весь лимит — на разговор
+    // разметки нет — редактор не зовётся: весь лимит — на разговор
     expect(r.sim.chapters).toEqual([]);
     expect(r.sim.aiCalls.byStep.edit).toBeUndefined();
+    expect(r.sim.aiCalls.byStep.translate).toBeUndefined();
     expect(r.steps).toHaveLength(said.length);
 
     const m = byKey(r.metrics);
@@ -105,9 +112,10 @@ describe("#677 прогон «говоруна» в mock", () => {
     expect(m.reask.details.join("\n")).toMatch(/roots-03 \(R4, рассказано в ответе на roots-01\)/);
     expect(m.questions).toMatchObject({ status: "info", num: r.asks.length + r.asks.reduce((n, a) => n + a.followups.length, 0) });
 
-    const o = { label: "тест", mode: "mock", multiTopic: "в коде нет (до M1)" };
+    const o = { label: "тест", mode: "mock" };
     const comment = renderTalkersComment([r], o);
     expect(comment.startsWith(TALKERS_MARKER)).toBe(true);
+    expect(comment).toContain("`multi_topic`: **выключен**");
     expect(comment).toContain("| Полнота разметки против золота | ≥ 85 % | нет данных | ⚪ |");
     expect(comment).toContain("mock, числа не показательны");
     expect(comment.length).toBeLessThan(60_000);
@@ -119,8 +127,25 @@ describe("#677 прогон «говоруна» в mock", () => {
     expect(baselineQuestionsOf(summary, "kim-talker")).toBe(m.questions.num);
     expect(renderTalkersComment([r], { ...o, before: summary })).toContain("| Метрика | Ворота | до (main) | Сейчас | |");
     expect(parseTalkerSummary({ version: 2 })).toBeNull();
-    const again = await runTalker({ persona: talker, ai, mode: "mock", baselineQuestions: m.questions.num! + 1 });
+    const again = await runTalker({ persona: talker, ai, mode: "mock", multiTopic: false, baselineQuestions: m.questions.num! + 1 });
     expect(byKey(again.metrics).questions.status).toBe("ok");
+  });
+
+  it("с multi_topic (по умолчанию): интервью идёт с флагом; пустая разметка заглушки — проценты, а не «нет данных»", async () => {
+    const { ai } = mockAi();
+    const r = await runTalker({ persona: talker, ai, mode: "mock" });
+    expect(r.multiTopic).toBe(true);
+    expect(r.sim.stoppedBy).toBeNull();
+    expect(r.sim.raw?.state.spine?.multi_on).toBe(true);
+    expect(r.sim.turns.filter((t) => t.scripted)).toHaveLength(5);
+    const m = byKey(r.metrics);
+    // заглушка ничего вне вопроса не размечает: засчитаны только пункты самих триггеров, кусков нет
+    expect(m.markup).toMatchObject({ status: "fail", value: "20 % (5 из 25)" });
+    expect(m.fragments).toMatchObject({ status: "fail", value: "0 % (0 из 7)" });
+    expect(m.sentences).toMatchObject({ status: "ok", value: "0 / 0" });
+    expect(m.excursion).toMatchObject({ status: "ok", num: 0 });
+    expect(m.return).toMatchObject({ status: "na", details: ["экскурсий в прогоне не было"] });
+    expect(renderTalkersComment([r], { label: "тест", mode: "mock" })).toContain("`multi_topic`: **включён**");
   });
 
   it("не «говорун» — понятная ошибка", async () => {
@@ -128,19 +153,19 @@ describe("#677 прогон «говоруна» в mock", () => {
   });
 });
 
-describe("#677 метрики на прогоне с полями M1 / M2 (контракт раздела A)", () => {
+describe("#677 метрики на прогоне с разметкой (рассказы — фикстура сборщика M2)", () => {
   // Собранный руками прогон: монолог roots-01 → экскурсия → возврат в «Корни» → углубление R3 → H4 задан заново.
   const persona = {
     packs: PACKS,
-    monologues: [{ questionId: "roots-01", question: "", answer: "монолог", followups: [] }],
-    gold: parseGold("- roots-01: R1 full, R2 full, R3 partial, H4 partial, H6 refused"),
+    monologues: [{ questionId: "roots-01", question: "", answer: KIM_ROOTS.transcript, followups: [] }],
+    gold: parseGold("- roots-01: R1 full, R2 full, R4 full, R3 partial, H4 partial, H6 refused"),
   };
   const bank = talkersBank(persona);
   const q = (id: string) => ({ id, block: bank.get(id)!.block, blockTitle: { ru: "", ko: "" }, ru: bank.get(id)!.ru, ko: "" });
   const turns: Turn[] = [
     { role: "agent", text: "Где вы родились?", questionId: "roots-01" },
-    { role: "persona", text: "монолог", questionId: "roots-01", scripted: true },
-    { role: "followup", text: "Вы упомянули маму — как её звали?", questionId: "roots-01" },
+    { role: "persona", text: KIM_ROOTS.transcript, questionId: "roots-01", scripted: true },
+    { role: "followup", text: "Вы рассказывали: «мама шила на всю улицу». Как её звали?", questionId: "roots-01" },
     { role: "persona", text: "Ли Анна.", questionId: "roots-01" },
     { role: "agent", text: "Спасибо! Продолжим разговор о корнях вашей семьи. Вы рассказывали: «мама шила на всю улицу». Какой она была?", questionId: "roots-02" },
     { role: "persona", text: "Тихая.", questionId: "roots-02" },
@@ -148,9 +173,14 @@ describe("#677 метрики на прогоне с полями M1 / M2 (ко�
     { role: "persona", text: "Привезли.", questionId: "hardship-03" },
   ];
   const progress = { blocksDone: 0, blocksTotal: 8, questionsDone: 0, questionsTotal: 30, doneBlocks: [], block: null, followups: { asked: 0, max: 3 } };
-  const state = (total: number, extra: Record<string, unknown> = {}) => ({ answered_question_ids: ["roots-01"], excursions: { perBlock: { roots: total }, total }, ...extra }) as unknown as SessionState;
+  // состояние как у M1: углубления и экскурсии — в state.spine
+  const state = (total: number, o: { open?: boolean; deepen?: Record<string, unknown> } = {}) =>
+    ({
+      answered_question_ids: ["roots-01"],
+      spine: { multi_on: true, excursions: { perBlock: { roots: total }, total }, excursion: o.open ? { questionId: "roots-02", item: "R3", home: "roots", storyId: "s1", cue: "" } : null, ...(o.deepen ? { deepen: o.deepen } : {}) },
+    }) as unknown as SessionState;
   const steps = (o: { nested?: boolean; away?: boolean } = {}): SimStep[] => [
-    { questionId: "roots-01", block: "roots", asked: "", followup: false, answer: "монолог", scripted: true, result: { type: "followup", questionId: "roots-01", text: "Вы упомянули маму — как её звали?", followupsLeft: 2, storyId: "s1", progress }, state: state(1) },
+    { questionId: "roots-01", block: "roots", asked: "", followup: false, answer: "монолог", scripted: true, result: { type: "followup", questionId: "roots-01", text: "Вы рассказывали…", followupsLeft: 2, storyId: "s1", progress }, state: state(1, { open: true }) },
     {
       questionId: "roots-01",
       block: "roots",
@@ -164,11 +194,15 @@ describe("#677 метрики на прогоне с полями M1 / M2 (ко�
     { questionId: "roots-02", block: "roots", asked: "", followup: false, answer: "Тихая.", scripted: false, result: { type: "nextQuestion", question: q("hardship-03"), bridge: "", pause: false, storyId: "s2", progress }, state: state(o.nested ? 2 : 1) },
     { questionId: "hardship-03", block: "hardship", asked: "", followup: false, answer: "Привезли.", scripted: false, result: { type: "finished", message: "", storyId: "s3", progress }, state: state(o.nested ? 2 : 1) },
   ];
-  const story = (id: string, questionId: string, extra: Record<string, unknown>) => ({ id, question_id: questionId, block: bank.get(questionId)!.block, parent_story_id: null, ...extra }) as unknown as Story;
+  type Fx = typeof KIM_ROOTS;
+  const story = (f: Fx, extra: Record<string, unknown> = {}) =>
+    ({ id: f.id, question_id: f.question_id, block: f.block, parent_story_id: null, transcript: f.transcript, followups: [], status: "ready", created_at: "2026-01-01T00:00:00Z", touched: f.touched, ...extra }) as unknown as Story;
+  const chapter = (f: Fx): Chapter => ({ storyId: f.id, questionId: f.question_id, block: f.block as Chapter["block"], transcript: f.transcript, text_ru: f.text_ru });
+  // разметка фикстуры (R4 full, H4 partial → «Трудные времена») + пункты своей главы (их не переносят)
   const touched = [
-    { item: "R2", level: "full", missing: [], cue: "нас четверо", quote: { start: "Нас четверо", end: "Коля, Люба" } },
-    { item: "R3", questionId: "roots-02", level: "partial", missing: ["имя"], cue: "мама шила на всю улицу" },
-    { item: "H4", level: "partial", missing: ["как устроились"], cue: "привезли в товарняке" },
+    ...KIM_ROOTS.touched!,
+    { item: "R2", level: "full", missing: [], cue: "нас четверо", quote: { start: "Нас четверо: Валя старшая", end: "я, Коля, Люба" } },
+    { item: "R3", questionId: "roots-02", level: "partial", missing: ["имя"], cue: "мама шила на всю улицу", quote: { start: "Мама шила на всю улицу", end: "машинка до ночи стучала" } },
     { item: "??", level: "maybe" },
   ];
   const questions = [
@@ -176,27 +210,42 @@ describe("#677 метрики на прогоне с полями M1 / M2 (ко�
     { id: "roots-02", block: "roots" as const, text: "", followups: 0, outcome: "answered" as const },
     { id: "hardship-03", block: "hardship" as const, text: "", followups: 0, outcome: "answered" as const },
   ];
-  const run = (stories: Story[], st: SimStep[] = steps(), finalState = state(1)) => byKey(talkerMetrics({ persona, sim: { turns, questions, stoppedBy: null, raw: { state: finalState, stories } }, steps: st, bank }));
+  const run = (stories: Story[], o: { steps?: SimStep[]; state?: SessionState; multiTopic?: boolean; chapters?: Chapter[] } = {}) =>
+    byKey(talkerMetrics({ persona, sim: { turns, questions, stoppedBy: null, chapters: o.chapters ?? [chapter(KIM_ROOTS)], raw: { state: o.state ?? state(1), stories } }, steps: o.steps ?? steps(), bank, multiTopic: o.multiTopic ?? true }));
 
-  it("ворота считаются: разметка, углубление, экскурсия, возврат, куски, отклонённая тема", () => {
-    const m = run([story("s1", "roots-01", { touched, fragments: [{ item: "H4", text: "привезли в товарняке" }] }), story("s2", "roots-02", { touched: null })]);
+  it("ворота считаются: разметка, углубление, экскурсия, возврат, куски по раскладке сборщика, предложения", () => {
+    const stories = [story(KIM_ROOTS, { touched }), story(KIM_HARDSHIP)];
+    const m = run(stories);
     expect(m.reask).toMatchObject({ status: "ok", num: 0 });
-    expect(m.markup).toMatchObject({ status: "ok", value: "100 % (4 из 4)" });
+    expect(m.markup).toMatchObject({ status: "ok", value: "100 % (5 из 5)" });
     // R3 спрошен через «Вы рассказывали…», H4 — заново
     expect(m.deepen).toMatchObject({ status: "fail", value: "50 % (1 из 2)" });
     expect(m.deepen.details.join("\n")).toMatch(/H4 → hardship-03 задан заново/);
     expect(m.excursion).toMatchObject({ status: "ok", value: "всего 1 · на ответ не больше 1 · вложенных 0" });
     expect(m.return).toMatchObject({ status: "ok", value: "100 % (1 из 1)" });
+    // кусок о переселении ушёл в «Трудные времена» — как в тесте сборщика; ни одно предложение не потеряно и не удвоено
     expect(m.fragments).toMatchObject({ status: "ok", value: "100 % (1 из 1)" });
+    expect(m.sentences).toMatchObject({ status: "ok", value: "0 / 0" });
     expect(m.refused).toMatchObject({ status: "ok", num: 0 });
-    expect(m.sentences.status).toBe("na");
+    // рассказы для раскладки — как у сервера: текст после редактора, разметка без кривых записей
+    const teller = tellerStories({ chapters: [chapter(KIM_ROOTS)], raw: { state: state(1), stories } }, bank);
+    expect(teller.map((t) => [t.block, t.touched.map((x) => x.item).join(" ")])).toEqual([["roots", "R4 H4 R2 R3"], ["hardship", ""]]);
+    expect(teller[0]!.text).toBe(KIM_ROOTS.text_ru);
   });
 
-  it("красное: пункт размечен не тем уровнем, вложенная экскурсия, нет возврата, кусок не туда, углубление по отклонённой теме", () => {
-    const wrong = touched.map((t) => (t.item === "R2" ? { ...t, level: "partial" } : t)).filter((t) => t.item !== "H4");
-    const m = run([story("s1", "roots-01", { touched: wrong, fragments: [{ block: "love" }] })], steps({ nested: true, away: true }), state(2, { deepen: { "hardship-04": { cue: "Галя ушла", missing: [], storyId: "s1" } } }));
-    expect(m.markup).toMatchObject({ status: "fail", value: "50 % (2 из 4)" });
-    expect(m.markup.details.join("\n")).toMatch(/R2 full — размечен как partial[\s\S]*H4 partial — не размечен/);
+  it("красное: не тот уровень, вложенная экскурсия, нет возврата, кусок не туда, углубление по отклонённой теме", () => {
+    const wrong = [
+      { item: "R2", level: "partial", missing: [], cue: "", quote: { start: "Нас четверо: Валя старшая", end: "я, Коля, Люба" } },
+      { item: "R3", level: "partial", missing: ["имя"], cue: "", quote: { start: "Мама шила на всю улицу", end: "машинка до ночи стучала" } },
+      // кусок об отце размечен как «Любовь и семья» — уйдёт не туда; о переселении (H4) разметки нет
+      { item: "L1", level: "partial", missing: [], cue: "", quote: KIM_ROOTS.touched![0]!.quote },
+    ];
+    const m = run([story(KIM_ROOTS, { touched: wrong }), story(KIM_HARDSHIP), story(KIM_LOVE)], {
+      steps: steps({ nested: true, away: true }),
+      state: state(2, { deepen: { "hardship-04": { cue: "Галя ушла", missing: [], storyId: "s1" } } }),
+    });
+    expect(m.markup).toMatchObject({ status: "fail", value: "40 % (2 из 5)" });
+    expect(m.markup.details.join("\n")).toMatch(/R2 full — размечен как partial[\s\S]*R4 full — не размечен[\s\S]*H4 partial — не размечен/);
     expect(m.excursion.status).toBe("fail");
     expect(m.excursion.details.join("\n")).toMatch(/вложенная экскурсия/);
     expect(m.return).toMatchObject({ status: "fail", value: "0 % (0 из 1)" });
@@ -205,16 +254,22 @@ describe("#677 метрики на прогоне с полями M1 / M2 (ко�
     expect(m.refused).toMatchObject({ status: "fail", num: 1 });
   });
 
-  it("полей нет (код до M1 и M2) — «нет данных»; кривые поля не роняют прогон", () => {
-    const m = run([story("s1", "roots-01", {})], steps().map((s) => ({ ...s, state: { answered_question_ids: ["roots-01"] } as SessionState })), {} as SessionState);
-    for (const k of ["markup", "excursion", "return", "fragments"] as const) expect(m[k], k).toMatchObject({ status: "na", value: NO_DATA });
-    expect(readTouched(story("s", "roots-01", {}))).toBeNull();
-    expect(readTouched(story("s", "roots-01", { touched: "оно" }))).toEqual([]);
-    expect(readTouched(story("s", "roots-01", { touched }))).toHaveLength(3);
-    expect(readFragments(story("s", "roots-01", {}), PACKS)).toBeNull();
-    expect(readFragments(story("s", "roots-01", { fragments: null }), PACKS)).toEqual([]);
-    expect(readFragments(story("s", "roots-01", { fragments: [{ что: "то" }] }), PACKS)).toBeNull();
-    expect(readFragments(story("s", "roots-01", { fragments: [{ item: "H4" }, { block: "love", item: "L1" }] }), PACKS)).toEqual([{ block: "hardship", item: "H4" }, { block: "love", item: "L1" }]);
-    expect(run([story("s1", "roots-01", { fragments: { a: 1 } })]).fragments.details[0]).toMatch(/формат .* не распознан/);
+  it("кусок не нашёлся в тексте — остаётся в своей главе с причиной, предложения целы", () => {
+    const lost = [{ item: "H4", level: "partial", missing: [], cue: "", quote: { start: "этих слов в рассказе нет совсем", end: "и этих тоже нет" } }];
+    const m = run([story(KIM_ROOTS, { touched: lost }), story(KIM_HARDSHIP)]);
+    expect(m.fragments).toMatchObject({ status: "fail", value: "0 % (0 из 1)" });
+    expect(m.fragments.details.join("\n")).toMatch(/не перенесён: roots-01 → hardship[\s\S]*остался в своей главе: roots-01 · H4 — /);
+    expect(m.sentences).toMatchObject({ status: "ok", value: "0 / 0" });
+  });
+
+  it("без флага и без разметки — «нет данных»; кривая разметка не роняет прогон", () => {
+    const plain = steps().map((s) => ({ ...s, state: { answered_question_ids: ["roots-01"] } as SessionState }));
+    const m = run([story(KIM_ROOTS, { touched: undefined })], { steps: plain, state: {} as SessionState, multiTopic: false, chapters: [] });
+    for (const k of ["markup", "excursion", "return", "fragments", "sentences"] as const) expect(m[k], k).toMatchObject({ status: "na", value: NO_DATA });
+    expect(readTouched(story(KIM_ROOTS, { touched: undefined }))).toBeNull();
+    expect(readTouched(story(KIM_ROOTS, { touched: null }))).toEqual([]);
+    expect(readTouched(story(KIM_ROOTS, { touched: "оно" }))).toEqual([]);
+    expect(readTouched(story(KIM_ROOTS, { touched }))).toHaveLength(4);
+    expect(run([story(KIM_ROOTS, { touched: "оно" })], { multiTopic: false, chapters: [] }).fragments.status).toBe("na");
   });
 });

@@ -151,10 +151,10 @@ export interface SimOptions {
    */
   gapQuestions?: boolean;
   /**
-   * #677: главы (edit + translate) не собирать — прогон меряет только интервью, весь лимит вызовов идёт на разговор.
-   * По умолчанию собираем, как раньше.
+   * #677: главы (edit + translate) не собирать (false) или собирать только для выбранных историй (функция) — прогон
+   * меряет интервью, лимит вызовов идёт на разговор. По умолчанию собираем все, как раньше.
    */
-  chapters?: boolean;
+  chapters?: boolean | ((story: Story) => boolean);
   /** #677: наблюдатель — после каждого ответа рассказчика (ход интервью и состояние сессии после него) */
   onStep?: (step: SimStep) => void;
   /** #677: вернуть в результате состояние сессии и истории (`raw`) */
@@ -202,7 +202,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   // монолог без ИИ; на остальные вопросы и уточнения — persona_reply с профилем long
   const monologues = new Map(isMultiTopic(opts.behavior) ? opts.persona.monologues.map((m) => [m.questionId, m.answer] as const) : []);
   const behavior = replyBehavior(opts.behavior);
-  const withChapters = opts.chapters !== false;
+  const wantsChapter = (story: Story) => (typeof opts.chapters === "function" ? opts.chapters(story) : opts.chapters !== false);
   // #492: «собранные» главы и их пробелы — на лету, по рассказам на эту минуту; что нашлось за прогон — в отчёт
   const reported = new Map<string, string>();
   const repeats = repeatCheck();
@@ -244,7 +244,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
 
   for (;;) {
     // Резерв на главы: каждая уже собранная история + та, что может появиться на этом ходу.
-    const reserve = withChapters ? CHAPTER_COST * (mainStories().length + 1) : 0;
+    const reserve = opts.chapters === false ? 0 : CHAPTER_COST * (mainStories().filter(wantsChapter).length + 1);
     if (budget.used() + TURN_COST + reserve > budget.limit) {
       stoppedBy = "budget";
       stopDetail = `осталось ${budget.remaining()} из ${budget.limit} запросов — оставлены на главы`;
@@ -331,7 +331,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   const chapters: Chapter[] = [];
   const entities: FamilyEntity[] = [];
   const langs = opts.bookLangs ?? opts.persona.bookLangs ?? ["ru", "ko"];
-  for (const story of withChapters ? mainStories() : []) {
+  for (const story of mainStories().filter(wantsChapter)) {
     const transcript = combined(story);
     const ch: Chapter = { storyId: story.id, questionId: story.question_id, block: story.block, transcript };
     // #426: судье — те же вопросы, что видит edit v2 (и без флага тоже: сравнение «выкл → вкл» одним судьёй)

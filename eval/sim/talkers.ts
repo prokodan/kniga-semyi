@@ -8,14 +8,18 @@
 //
 // Банк прогона — не «по три вопроса на раздел», а вопросы всех пунктов золота + все обязательные пункты костяка (30 из 45
 // вопросов банка v2 корё-сарам): иначе вопросы половины пунктов, рассказанных в монологах, в прогон не попали бы, и
-// «переспросов» было бы меньше, чем у семьи. Главы (edit / translate) не собираются: весь лимит ≈ 200 вызовов — на разговор.
+// «переспросов» было бы меньше, чем у семьи. Перевод не делается; редактор (edit v2) — только у историй с разметкой: на
+// его текст сборщик переносит куски. Остальной лимит ≈ 200 вызовов — на разговор.
 //
-// Поля M1 / M2 читаются по контракту #677 A: stories.touched, stories.fragments, состояние сессии deepen / excursions.
-// Пока их нет в коде (до слияния M1 и M2), метрика показывает «нет данных», а не ошибку.
+// Флаг multi_topic (M1, #688): разметка stories.touched, углубления spine.deepen, экскурсии spine.excursions. Куски по
+// главам и «каждое предложение ровно в одной главе» — той же раскладкой, что у сервера (M2, #683: lib/book/assemble/
+// multi-topic.ts). Флаг выключен и разметки нет — метрика показывает «нет данных», а не ошибку.
 import { normalizePacks } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import { bankFor, spineFor } from "@/content/questions/spine";
 import type { AiRouter } from "@/lib/ai/router";
+import { readTouched as readQuoted, type StoryCut } from "@/lib/book/assemble/fragments";
+import { sentenceLedger, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
 import { createQuestionBank, type QuestionBank } from "@/lib/interview/bank";
 import type { InterviewDeps } from "@/lib/interview/engine";
 import { isBlockDone, type SessionState } from "@/lib/interview/policy";
@@ -85,40 +89,54 @@ export function readTouched(story: Story): Touched[] | null {
   });
 }
 
-export interface Fragment {
-  /** Раздел, куда кусок переносится */
-  block: LifeBlock;
-  item?: string;
-}
-
-/**
- * stories.fragments (M2): null — поля нет или формат не распознан. Нужен только раздел назначения: поле `block` или раздел
- * пункта `item`. Точная форма кусков — за M2; после слияния сверить (#677 «после»).
- */
-export function readFragments(story: Story, packs: readonly string[]): Fragment[] | null {
-  const raw = (story as { fragments?: unknown }).fragments;
-  if (raw === undefined) return null;
-  if (raw === null) return [];
-  if (!Array.isArray(raw)) return null;
-  const out: Fragment[] = [];
-  for (const f of raw) {
-    const o = (f ?? {}) as Record<string, unknown>;
-    const item = typeof o.item === "string" ? o.item : undefined;
-    const block = (LIFE_BLOCKS as readonly string[]).includes(o.block as string) ? (o.block as LifeBlock) : item ? itemBlock(item, packs) : null;
-    if (!block) return null;
-    out.push({ block, ...(item ? { item } : {}) });
-  }
-  return out;
-}
-
+/** Состояние костяка сессии: с M1 углубления и экскурсии живут в state.spine (на случай старой формы — и в корне). */
+const spineState = (state: SessionState): Record<string, unknown> => ({ ...(state as Record<string, unknown>), ...((state.spine ?? {}) as Record<string, unknown>) });
 const excursionsTotal = (state: SessionState): number | null => {
-  const e = (state as { excursions?: { total?: unknown } | null }).excursions;
+  const e = spineState(state).excursions as { total?: unknown } | null | undefined;
   return e && typeof e.total === "number" ? e.total : null;
 };
 const deepenKeys = (state: SessionState): string[] | null => {
-  const d = (state as { deepen?: unknown }).deepen;
+  const d = spineState(state).deepen;
   return d && typeof d === "object" ? Object.keys(d) : null;
 };
+/** Домашняя глава звучащей сейчас экскурсии (spine.excursion.home) */
+const excursionHome = (state: SessionState): LifeBlock | null => {
+  const e = spineState(state).excursion as { home?: unknown } | null | undefined;
+  return e && (LIFE_BLOCKS as readonly unknown[]).includes(e.home) ? (e.home as LifeBlock) : null;
+};
+
+/**
+ * Рассказы прогона так, как их видит сборщик (lib/book/assemble/job.ts): основные истории с ответами, текст после
+ * редактора (у историй с разметкой; у остальных — сами ответы: их раскладка не трогает) и разметка истории вместе с
+ * записями-уточнениями (ответ на экскурсию пишет свою).
+ */
+export function tellerStories(sim: Pick<SimResult, "chapters" | "raw">, bank: QuestionBank): TellerStory[] {
+  const all = sim.raw?.stories ?? [];
+  const edited = new Map(sim.chapters.filter((c) => c.text_ru?.trim()).map((c) => [c.storyId, c]));
+  const out: TellerStory[] = [];
+  for (const s of all) {
+    if (s.parent_story_id || !s.block || s.status === "skipped" || s.status === "failed") continue;
+    const answers = [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].map((a) => (a ?? "").trim()).filter(Boolean);
+    if (!answers.length) continue;
+    const list = all.filter((x) => x.id === s.id || x.parent_story_id === s.id).flatMap((x) => readQuoted(x.touched));
+    const ch = edited.get(s.id);
+    out.push({
+      id: s.id,
+      questionId: s.question_id,
+      question: s.question_text?.trim() || (s.question_id ? (bank.get(s.question_id)?.ru ?? "") : ""),
+      title: ch?.title ?? "",
+      text: ch?.text_ru?.trim() || answers.join("\n\n"),
+      quote: "",
+      facts: ch?.facts ?? [],
+      answers,
+      followups: (s.followups ?? []).filter((f) => f.answer?.trim()).map((f) => ({ question: f.question ?? "", answer: f.answer })),
+      createdAt: s.created_at,
+      block: s.block,
+      touched: list.filter((t, i) => list.findIndex((u) => u.item === t.item && u.quote.start === t.quote.start && u.quote.end === t.quote.end) === i),
+    });
+  }
+  return out;
+}
 
 const itemBlock = (item: string, packs: readonly string[]): LifeBlock | null => spineFor(packs).find((i) => i.id === item)?.block ?? null;
 
@@ -177,7 +195,9 @@ const short = (s: string, n = 110) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 export interface TalkerInput {
   persona: Pick<Persona, "packs" | "gold" | "monologues">;
-  sim: Pick<SimResult, "turns" | "questions" | "stoppedBy" | "raw">;
+  sim: Pick<SimResult, "turns" | "questions" | "stoppedBy" | "raw" | "chapters">;
+  /** Интервью шло с флагом multi_topic: пустая разметка — это 0 %, а не «нет данных» */
+  multiTopic?: boolean;
   steps: readonly SimStep[];
   bank: QuestionBank;
   /** Число вопросов (основные + уточнения) в прогоне «до» — для ворот «меньше, чем на main» */
@@ -224,7 +244,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
   // 2. Полнота разметки против золота: пункты вне своего вопроса — stories.touched истории монолога (и ответов на
   //    экскурсию к ней) с тем же уровнем; пункт самого триггера — вопрос засчитан отвеченным
   {
-    const hasField = stories.some((s) => readTouched(s) !== null);
+    const hasField = Boolean(o.multiTopic) || stories.some((s) => (readTouched(s) ?? []).length > 0);
     const marks = heard.filter((g) => g.level !== "refused");
     const answered = new Set(state.answered_question_ids ?? []);
     let ok = 0;
@@ -250,7 +270,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       value: known ? pct(ok, marks.length) : NO_DATA,
       status: !known ? "na" : ok / marks.length >= 0.85 ? "ok" : "fail",
       ...(known ? { num: Math.round((ok / marks.length) * 100) } : {}),
-      details: known ? [...details, ...missedNote] : ["в историях нет поля `touched` (контракт #677 A, M1)"],
+      details: known ? [...details, ...missedNote] : ["разметки `touched` в историях нет — интервью шло без флага `multi_topic`"],
     });
   }
 
@@ -283,7 +303,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
 
   // 4–5. Экскурсии — по счётчику состояния сессии excursions.total (#677 A): выросло после ответа → следующее уточнение — экскурсия
   {
-    const hasField = o.steps.some((s) => excursionsTotal(s.state) !== null);
+    const hasField = Boolean(o.multiTopic) || o.steps.some((s) => excursionsTotal(s.state) !== null);
     let prev = 0;
     let openHome: { questionId: string; block: LifeBlock } | null = null; // экскурсия задана, ждём ответ на неё
     const perMain = new Map<string, number>();
@@ -309,7 +329,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
           nested += 1;
           exDetails.push(`🔴 вложенная экскурсия после ответа на экскурсию (${s.questionId})`);
         } else perMain.set(s.questionId, (perMain.get(s.questionId) ?? 0) + (now - prev));
-        if (s.result.type === "followup") openHome = { questionId: s.questionId, block: s.block };
+        if (s.result.type === "followup") openHome = { questionId: s.questionId, block: excursionHome(s.state) ?? s.block };
       }
       prev = now;
     }
@@ -322,7 +342,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       value: hasField ? `всего ${total} · на ответ не больше ${worst} · вложенных ${nested}` : NO_DATA,
       status: !hasField ? "na" : worst <= 1 && nested === 0 ? "ok" : "fail",
       ...(hasField ? { num: total } : {}),
-      details: hasField ? exDetails : ["в состоянии сессии нет `excursions` (контракт #677 A, M1)"],
+      details: hasField ? exDetails : ["счётчика экскурсий в состоянии сессии нет — интервью шло без флага `multi_topic`"],
     });
     const answeredTotal = returned + retDetails.length;
     out.push({
@@ -332,13 +352,17 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       value: hasField && answeredTotal ? pct(returned, answeredTotal) : NO_DATA,
       status: !hasField || !answeredTotal ? "na" : returned === answeredTotal ? "ok" : "fail",
       ...(hasField && answeredTotal ? { num: Math.round((returned / answeredTotal) * 100) } : {}),
-      details: !hasField ? ["в состоянии сессии нет `excursions` (контракт #677 A, M1)"] : answeredTotal ? retDetails : ["экскурсий в прогоне не было"],
+      details: !hasField ? ["счётчика экскурсий в состоянии сессии нет — интервью шло без флага `multi_topic`"] : answeredTotal ? retDetails : ["экскурсий в прогоне не было"],
     });
   }
 
-  // 6. Куски в нужной главе: золото — пункты монолога из других глав; найдено — stories.fragments истории монолога.
-  //    Доля = верные переносы / (ожидаемые ∪ сделанные): штрафует и «не перенёс», и «перенёс не туда».
+  // 6–7. Куски по главам и «каждое предложение ровно в одной главе» — раскладкой сборщика (M2): куски строятся из
+  //      stories.touched по тексту после редактора; не нашёл надёжно — кусок остаётся в исходной главе (kept).
   {
+    const teller = tellerStories(o.sim, o.bank);
+    const known = Boolean(o.multiTopic) || teller.some((s) => s.touched.length > 0);
+    const cuts = known ? tellerCuts(teller) : new Map<string, StoryCut>();
+    // Доля = верные переносы / (ожидаемые по золоту ∪ сделанные): штрафует и «не перенёс», и «перенёс не туда»
     const expected = new Set<string>();
     for (const g of heard) {
       if (g.level === "refused") continue;
@@ -347,17 +371,11 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       if (home && to && to !== home) expected.add(`${g.trigger} → ${to}`);
     }
     const made = new Set<string>();
-    let known = false;
-    let broken = false;
-    for (const s of stories.filter((x) => !x.parent_story_id && x.question_id && delivered.has(x.question_id))) {
-      if ((s as { fragments?: unknown }).fragments === undefined) continue;
-      const fr = readFragments(s, packs);
-      if (fr === null) {
-        broken = true;
-        continue;
-      }
-      known = true;
-      for (const f of fr) if (f.block !== s.block) made.add(`${s.question_id} → ${f.block}`);
+    const kept: string[] = [];
+    for (const s of teller.filter((x) => x.questionId && delivered.has(x.questionId))) {
+      const cut = cuts.get(s.id);
+      for (const f of cut?.fragments ?? []) made.add(`${s.questionId} → ${f.block}`);
+      for (const k of cut?.kept ?? []) kept.push(`остался в своей главе: ${s.questionId} · ${k.item} — ${k.reason}`);
     }
     const union = new Set([...expected, ...made]);
     const right = [...expected].filter((e) => made.has(e));
@@ -370,20 +388,20 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       status: !has ? "na" : right.length / union.size >= 0.85 ? "ok" : "fail",
       ...(has ? { num: Math.round((right.length / union.size) * 100) } : {}),
       details: has
-        ? [...[...expected].filter((e) => !made.has(e)).map((e) => `не перенесён: ${e}`), ...[...made].filter((e) => !expected.has(e)).map((e) => `лишний перенос: ${e}`), ...missedNote]
-        : [broken ? "формат `stories.fragments` не распознан — сверить с M2" : "в историях нет поля `fragments` (контракт #677 A, M2)"],
+        ? [...[...expected].filter((e) => !made.has(e)).map((e) => `не перенесён: ${e}`), ...[...made].filter((e) => !expected.has(e)).map((e) => `лишний перенос: ${e}`), ...kept, ...missedNote]
+        : ["разметки `touched` в историях нет — интервью шло без флага `multi_topic`"],
+    });
+    const ledger = known ? sentenceLedger(teller, { question: (id) => o.bank.get(id)?.ru ?? "" }) : null;
+    out.push({
+      key: "sentences",
+      name: "Предложения: дубли между главами / потери",
+      gate: "0 / 0",
+      value: ledger ? `${ledger.dup.length} / ${ledger.lost.length}` : NO_DATA,
+      status: !ledger ? "na" : ledger.dup.length + ledger.lost.length === 0 ? "ok" : "fail",
+      ...(ledger ? { num: ledger.dup.length + ledger.lost.length } : {}),
+      details: ledger ? [...ledger.dup.map((x) => `🔴 дубль: «${short(x)}»`), ...ledger.lost.map((x) => `🔴 потеряно: «${short(x)}»`)] : ["разметки `touched` в историях нет — интервью шло без флага `multi_topic`"],
     });
   }
-
-  // 7. Предложения: дубли между главами / потери — по источнику главы сборщика (#677 C2–C3, M2); симулятор главы не собирает
-  out.push({
-    key: "sentences",
-    name: "Предложения: дубли между главами / потери",
-    gate: "0 / 0",
-    value: NO_DATA,
-    status: "na",
-    details: ["считается по источнику главы сборщика (#677 C2–C3, M2) — подключается после слияния M2"],
-  });
 
   // 8. Отклонённая тема: после отказа в монологе — ни уточнений о ней, ни вопроса её пункта, ни записи в deepen
   {
@@ -416,7 +434,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
     gate: "6 из 6, факты не хуже",
     value: NO_DATA,
     status: "na",
-    details: ["отдельный прогон: Actions → eval → assembler ✓, mode full (после слияния M1 и M2)"],
+    details: ["отдельный прогон: Actions → eval → assembler ✓, mode full"],
   });
 
   // 10. Число вопросов за интервью: основные + уточнения
@@ -443,6 +461,7 @@ export interface TalkerRun {
   persona: Persona;
   sim: SimResult;
   steps: SimStep[];
+  multiTopic: boolean;
   asks: TalkerAsk[];
   metrics: TalkerMetric[];
 }
@@ -453,13 +472,16 @@ export async function runTalker(o: {
   maxCalls?: number;
   mode?: string;
   baselineQuestions?: number;
-  /** Флаги интервью, которых симулятор ещё не знает по имени (multi_topic после слияния M1) */
+  /** Флаг multi_topic у интервью (#677 B). По умолчанию включён; false — код «как до эпика» (замер «до») */
+  multiTopic?: boolean;
+  /** Ещё зависимости интервью — поверх собранных здесь */
   deps?: Partial<InterviewDeps>;
   now?: () => Date;
 }): Promise<TalkerRun> {
   if (!o.persona.monologues.length || !o.persona.gold.length) throw new Error(`«${o.persona.key}» — не «говорун»: нет разделов «Сценарные монологи» и «Золото разметки»`);
   const bank = talkersBank(o.persona);
   for (const m of o.persona.monologues) if (!bank.get(m.questionId)) throw new Error(`${o.persona.key}: вопроса-триггера ${m.questionId} нет в банке`);
+  const multiTopic = o.multiTopic !== false;
   const steps: SimStep[] = [];
   const sim = await runSimulation({
     persona: o.persona,
@@ -470,14 +492,16 @@ export async function runTalker(o: {
     bank,
     bookAssembler: true,
     gapQuestions: true,
-    chapters: false,
+    // редактор — только у историй с разметкой (на его текст сборщик переносит куски); перевода нет
+    chapters: (story) => (readTouched(story) ?? []).length > 0,
+    bookLangs: ["ru"],
     keepRaw: true,
     onStep: (s) => steps.push(s),
-    ...(o.deps ? { deps: o.deps } : {}),
+    deps: { ...(multiTopic ? { multiTopic: async () => true } : {}), ...o.deps },
     ...(o.now ? { now: o.now } : {}),
   });
   const packs = packsOf(o.persona);
-  return { persona: o.persona, sim, steps, asks: talkerAsks(sim, steps, packs), metrics: talkerMetrics({ persona: o.persona, sim, steps, bank, baselineQuestions: o.baselineQuestions }) };
+  return { persona: o.persona, sim, steps, multiTopic, asks: talkerAsks(sim, steps, packs), metrics: talkerMetrics({ persona: o.persona, sim, steps, bank, multiTopic, baselineQuestions: o.baselineQuestions }) };
 }
 
 // ---------------- итог для сравнения «до / после» ----------------
@@ -557,13 +581,13 @@ function triggersTable(r: TalkerRun): string[] {
   return out;
 }
 
-function header(r: TalkerRun, o: { label: string; mode: string; commit?: string; multiTopic?: string }): string[] {
+function header(r: TalkerRun, o: { label: string; mode: string; commit?: string }): string[] {
   const steps = Object.entries(r.sim.aiCalls.byStep).map(([s, n]) => `${s} ${n}`).join(", ");
   const limit = Number.isFinite(r.sim.aiCalls.limit) ? ` из ${r.sim.aiCalls.limit}` : "";
   return [
     `- Прогон: **${o.label}**${o.commit ? ` · коммит \`${o.commit.slice(0, 7)}\`` : ""} · режим ИИ: ${o.mode}${o.mode === "mock" ? " (заглушка — числа не показательны)" : ""}`,
     `- Персонаж: ${r.persona.name} (\`${r.persona.key}\`), профиль \`multi-topic\`: монологов прозвучало ${r.sim.turns.filter((t) => t.scripted).length} из ${r.persona.monologues.length}; банк — ${talkersBank(r.persona).all().length} вопросов (пункты золота + обязательные)`,
-    `- Флаги интервью: \`book_assembler\`, \`gap_questions\`${o.multiTopic ? ` · \`multi_topic\`: ${o.multiTopic}` : ""}`,
+    `- Флаги интервью: \`book_assembler\`, \`gap_questions\` · \`multi_topic\`: **${r.multiTopic ? "включён" : "выключен"}**`,
     `- Запросов к ИИ: ${r.sim.aiCalls.used}${limit} (${steps || "нет"}) · ${r.sim.stoppedBy ? `⚠️ остановлено: ${STOP[r.sim.stoppedBy]}${r.sim.stopDetail ? ` (${r.sim.stopDetail})` : ""}` : "интервью завершено агентом"}`,
   ];
 }
@@ -572,8 +596,6 @@ export interface TalkerReportOptions {
   label: string;
   mode: string;
   commit?: string;
-  /** Что с флагом multi_topic в этом коде: «включён» / «в коде нет (до M1)» */
-  multiTopic?: string;
   before?: TalkerSummary | null;
   /** Ссылка на прогон Actions */
   link?: string;
@@ -593,7 +615,7 @@ export function renderTalkersComment(runs: readonly TalkerRun[], o: TalkerReport
     }
     out.push("<details><summary>Триггеры и золото</summary>", "", ...triggersTable(r), "", "</details>", "");
   }
-  out.push("⚪ «нет данных» — метрике нужны поля `touched` / `fragments` / `excursions` (M1, M2) или отдельный прогон; это не ошибка.");
+  out.push("⚪ «нет данных» — метрике нужна разметка интервью с флагом `multi_topic` или отдельный прогон (ОТК); это не ошибка.");
   if (o.link) out.push("", `Полный отчёт с диалогом — [прогон Actions](${o.link}) (summary и артефакт).`);
   return out.join("\n");
 }
