@@ -25,6 +25,7 @@
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { familyLooks, firstName, namesOnly, taleStorytellerName } from "@/lib/tale/base";
+import { DIDACTIC_RETRY_MIN, didacticCount, didacticOutsideMoral } from "@/lib/tale/didactic";
 import { pickTale2Stories, taleInputStories, type TaleStory } from "@/lib/tale/pick";
 import {
   dateIn,
@@ -370,6 +371,12 @@ export interface Tale2Run {
   bioWords?: number;
   /** #614: план сказки и проверка кода (как в продукте: попытка → один повтор с замечанием → лучший из двух) */
   plan?: Tale2PlanRun;
+  /**
+   * #652: назидательные фразы вне страницы морали в тексте, который ушёл бы семье (lib/tale/didactic.ts): страница и фраза.
+   * first — сколько их было в первом тексте, до повтора по замечанию кода (что дал промпт, а что — повтор).
+   */
+  didactic?: { page: number; sentence: string }[];
+  didacticFirst?: number;
   error?: string;
 }
 
@@ -457,6 +464,8 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
     const attempts: PlanAttempt[] = [];
     let tale: AiOutput<"tale_v2">;
     let planRun: Tale2PlanRun | undefined;
+    let didacticFirst = 0;
+    let didactic: { page: number; sentence: string }[] = [];
     try {
       attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES }));
       if (needsPlanRetry(attempts)) attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES, prev: attempts[0]! }));
@@ -485,11 +494,14 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       const textCheck = (t: AiOutput<"tale_v2">): TextViolation[] =>
         checkText(t.pages.map((p) => p.text.trim()), { stories: full, heroes: forText.plan.heroes, allowed: [input.storytellerName, o.persona.name, ...input.grandchildren] });
       const firstText = textCheck(out);
+      const didacticOf = (t: AiOutput<"tale_v2">) => didacticOutsideMoral(t.pages.map((p) => p.text.trim())).flatMap((p) => p.hits.map((h) => ({ page: p.page, sentence: h.sentence })));
+      didacticFirst = didacticOf(out).length;
       if (firstText.length) {
         const again = await o.ai.run("tale_v2", taleV2Input(input, forText, { pages: out.pages.map((p) => p.text.trim()), violations: firstText }), {});
         if (textCheck(again).length <= firstText.length) out = again;
       }
       planRun.text = { retried: firstText.length > 0, first: firstText.map((x) => x.message), left: textCheck(out).map((x) => x.message) };
+      didactic = didacticOf(out);
       // сказка для проверок и оценщика: герои и цель — из плана; опора страницы = опора шага (номер истории по порядку жизни)
       tale = {
         ...out,
@@ -543,6 +555,8 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       sectionCoverage: blocks.size ? usedBlocks.size / blocks.size : 0,
       storyCoverage: stories.length ? checks.usedSources.length / stories.length : 0,
       bioWords,
+      didactic,
+      didacticFirst,
       ...(planRun ? { plan: planRun } : {}),
       ...(judged ? { judge: judged.verdict, ...(judged.error ? { judgeError: judged.error } : {}) } : {}),
     });
@@ -651,11 +665,22 @@ export function proposeThreshold(personas: readonly { runs2?: Tale2Run[] }[]): {
 // ---------------- #614: ворота PR ----------------
 
 /** Цели ворот на 24 сказках (4 личности × 3 объёма × 2 плотности); на другом числе сказок — те же доли */
-export const TALE2_GATES = { plans: 0.9, biographyOf24: 2, fineOf24: 12 } as const;
-/** Себестоимость текста «Сказки 2.0» до #614 — один вызов tale_v2 (eval/baseline/tales-judge-541.md, Actions 46859976665), $ */
-export const TALE2_TEXT_COST_BEFORE_USD = 0.0091;
-/** Себестоимость сказки целиком до #614 (текст + 11 картинок medium; docs/DECISIONS.md 01.12, #532), $, и цена продажи, ₸ */
-export const TALE2_COST_BEFORE_USD = 0.46;
+// #652: «сказка» (4–5) — не меньше 18 из 24 (в #614 цель была 12, а вышло 18 и 19: правка языка не должна ронять сюжет)
+export const TALE2_GATES = { plans: 0.9, biographyOf24: 2, fineOf24: 18, didacticDrop: 3 } as const;
+/**
+ * #652: назидательных фраз вне страницы морали в 24 сказках до правки языка — счёт lib/tale/didactic.ts по текстам
+ * eval/baseline/tales-plan-614.md (тест eval/tales.test.ts пересчитывает число по файлу). Цель — в 3 раза меньше и больше.
+ */
+export const TALE2_DIDACTIC_BEFORE = 63;
+/**
+ * Себестоимость текста «Сказки 2.0» до #652 — план + текст после #614 (eval/baseline/tales-plan-614.md, Actions 46978038725), $:
+ * план $0.0075 × 1.25 вызова на сказку + текст $0.0077 × 1.04. До #614 был один вызов tale_v2 — $0.0091.
+ */
+export const TALE2_TEXT_COST_BEFORE_USD = 0.0175;
+/** Цена одного вызова плана по тому же прогону — когда планы этого прогона пришли из кэша (промпт плана не менялся), $ */
+export const TALE2_PLAN_CALL_USD = 0.0075;
+/** Себестоимость сказки целиком до #652 (текст + 11 картинок medium; baseline #614), $, и цена продажи, ₸ */
+export const TALE2_COST_BEFORE_USD = 0.47;
 export const TALE2_PRICE_KZT = 6900;
 
 export interface Tale2Gate {
@@ -680,6 +705,10 @@ export interface Tale2Gates {
   /** Сказок, где проверка текста кодом потребовала повтора, и где нарушения остались и после него */
   textRetried: number;
   textLeft: number;
+  /** #652: назидательных фраз вне страницы морали — в итоговых текстах и в первых (до повтора), и сколько было до правки на том же числе сказок */
+  didactic: number;
+  didacticFirst: number;
+  didacticBefore: number;
   gates: Tale2Gate[];
   ok: boolean | null;
 }
@@ -701,23 +730,35 @@ export function tale2Gates(personas: readonly { runs2?: Tale2Run[] }[]): Tale2Ga
   const maxBio = Math.floor((TALE2_GATES.biographyOf24 * tales) / 24);
   const needFine = Math.ceil((TALE2_GATES.fineOf24 * tales) / 24);
   const any = judged.length > 0;
+  const didactic = done.reduce((a, r) => a + (r.didactic?.length ?? 0), 0);
+  const didacticFirst = done.reduce((a, r) => a + (r.didacticFirst ?? 0), 0);
+  // «до» — на 24 сказках; на другом числе сказок — та же доля
+  const didacticBefore = Math.round((TALE2_DIDACTIC_BEFORE * tales) / 24);
+  const maxDidactic = Math.floor(didacticBefore / TALE2_GATES.didacticDrop);
   const gates: Tale2Gate[] = [
     { name: "Планов прошло проверку кода (с первой попытки или после одного повтора)", now: `${plansPassed} из ${tales} (с первой попытки — ${plansFirstTry})`, target: `≥ ${needPlans} из ${tales} (90 %)`, ok: plansPassed >= needPlans },
     { name: "«Биография в масках» (оценщик ≤ 2)", now: any ? `${biography} из ${tales}` : "не оценено", target: `≤ ${maxBio} из ${tales}`, ok: any ? biography <= maxBio : null },
     { name: "«Сказка» (оценщик 4–5)", now: any ? `${fine} из ${tales}` : "не оценено", target: `≥ ${needFine} из ${tales}`, ok: any ? fine >= needFine : null },
     { name: "Неверных опор страниц (оценщик)", now: any ? String(falseSources) : "не оценено", target: "0", ok: any ? falseSources === 0 : null },
     { name: "«N лет», настоящих имён, мест и дат в тексте", now: String(lifeFlags), target: "0", ok: lifeFlags === 0 },
+    // сказки, которые не написались, в счёт не идут: меньше сказок — меньше фраз, поэтому ворота судим только по полному прогону
+    {
+      name: "Назидательных фраз вне страницы морали (#652)",
+      now: `${didactic} (до — ${didacticBefore}; в первых текстах, до повтора по замечанию кода, — ${didacticFirst})`,
+      target: `≤ ${maxDidactic} — в ${TALE2_GATES.didacticDrop} раза меньше`,
+      ok: done.length === tales ? didactic <= maxDidactic : null,
+    },
   ];
   const textRetried = all.filter((r) => r.plan?.text?.retried).length;
   const textLeft = all.filter((r) => r.plan?.text?.left.length).length;
-  return { tales, plansPassed, plansFirstTry, judged: judged.length, biography, fine, falseSources, lifeFlags, textRetried, textLeft, gates, ok: gates.some((g) => g.ok === false) ? false : gates.some((g) => g.ok === null) ? null : true };
+  return { tales, plansPassed, plansFirstTry, judged: judged.length, biography, fine, falseSources, lifeFlags, textRetried, textLeft, didactic, didacticFirst, didacticBefore, gates, ok: gates.some((g) => g.ok === false) ? false : gates.some((g) => g.ok === null) ? null : true };
 }
 
 /**
  * Себестоимость текста одной «Сказки 2.0» после #614, $: вызовы плана (в среднем на сказку — с повторами) + текст, по
  * ответам моделей этого прогона (платный прайс). null — прогон целиком из кэша или в mock: считать не по чему.
  */
-export function tale2TextCost(s: Pick<TaleEvalSummary, "cost" | "personas">): { plan: number; planCalls: number; text: number; textCalls: number; total: number } | null {
+export function tale2TextCost(s: Pick<TaleEvalSummary, "cost" | "personas">): { plan: number; planCalls: number; text: number; textCalls: number; total: number; planCached?: boolean } | null {
   const avg = (step: string) => {
     const rows = (s.cost ?? []).filter((r) => r.step === step);
     const calls = rows.reduce((a, r) => a + r.calls, 0);
@@ -727,10 +768,12 @@ export function tale2TextCost(s: Pick<TaleEvalSummary, "cost" | "personas">): { 
   const text = avg("tale_v2");
   const planned = s.personas.flatMap((p) => p.runs2 ?? []).filter((r) => r.plan);
   // заглушка отвечает бесплатно — «$0» было бы неправдой
-  if (plan === null || text === null || !planned.length || plan + text === 0) return null;
+  if (text === null || !planned.length || (plan ?? 0) + text === 0) return null;
   const planCalls = planned.reduce((a, r) => a + r.plan!.attempts.length, 0) / planned.length;
   const textCalls = planned.reduce((a, r) => a + (r.plan!.text?.retried ? 2 : 1), 0) / planned.length;
-  return { plan, planCalls, text, textCalls, total: plan * planCalls + text * textCalls };
+  // #652: промпт плана не менялся — планы приходят из кэша, живых вызовов плана нет: цена вызова — из прогона #614
+  const planUsd = plan ?? TALE2_PLAN_CALL_USD;
+  return { plan: planUsd, planCalls, text, textCalls, total: planUsd * planCalls + text * textCalls, ...(plan === null ? { planCached: true } : {}) };
 }
 
 /** «6 900» — обычным пробелом (toLocaleString ставит неразрывный, а отчёт читают и ищут как текст) */
@@ -744,7 +787,7 @@ export function renderTale2Gates(s: TaleEvalSummary): string[] {
   const cost = tale2TextCost(s);
   const usd = (x: number) => `$${x.toFixed(4)}`;
   return [
-    `### ${icon(g.ok)} Ворота #614: план → проверка кодом → текст по плану`,
+    `### ${icon(g.ok)} Ворота «Сказки 2.0» (#614, #652): план → проверка кодом → текст по плану → проверка языка`,
     "",
     "| Ворота | Сейчас | Цель | |",
     "| --- | --- | --- | --- |",
@@ -753,14 +796,43 @@ export function renderTale2Gates(s: TaleEvalSummary): string[] {
     ...(s.mode === "mock" ? ["Режим mock: сказку и план отдаёт заглушка, оценщик-заглушка всегда ставит 3 из 5 — ворота сюжета здесь не показательны (нужен прогон на моделях: Actions → eval → tales ✓).", ""] : []),
     `Текст: проверка кода нашла нарушения и был повтор — ${g.textRetried} из ${g.tales} сказок; нарушения остались после повтора — ${g.textLeft}.`,
     "",
+    `Язык (#652): назидательных фраз вне страницы морали — ${g.didactic} на ${g.tales} сказок (до правки — ${g.didacticBefore}); в первых текстах, до повтора, — ${g.didacticFirst}. Счёт — шаблоны lib/tale/didactic.ts; повтор текста — от ${DIDACTIC_RETRY_MIN} фраз на сказку.`,
+    "",
     `Оценено оценщиком сюжета: ${g.judged} из ${g.tales}. Модели плана (tale_plan): ${s.modelsPlan?.join(", ") || "—"}; текста (tale_v2): ${s.models2?.join(", ") || "—"}.`,
     "",
     cost
-      ? `**Цена сказки (себестоимость текста): до #614 — ${usd(TALE2_TEXT_COST_BEFORE_USD)} (один вызов tale_v2), после — ${usd(cost.total)}** (план ${usd(cost.plan)} × ${cost.planCalls.toFixed(2)} вызова на сказку + текст ${usd(cost.text)} × ${cost.textCalls.toFixed(2)}). ` +
+      ? `**Цена сказки (себестоимость текста): до #652 — ${usd(TALE2_TEXT_COST_BEFORE_USD)} (план + текст после #614), после — ${usd(cost.total)}** (план ${usd(cost.plan)}${cost.planCached ? " (планы из кэша — цена вызова из прогона #614)" : ""} × ${cost.planCalls.toFixed(2)} вызова на сказку + текст ${usd(cost.text)} × ${cost.textCalls.toFixed(2)}). ` +
         `Сказка целиком с 11 картинками: $${TALE2_COST_BEFORE_USD.toFixed(2)} → $${(TALE2_COST_BEFORE_USD - TALE2_TEXT_COST_BEFORE_USD + cost.total).toFixed(2)}. Цена продажи — ${kzt(TALE2_PRICE_KZT)} ₸, не меняется.`
-      : `**Цена сказки:** в этом прогоне ответы моделей — из кэша или заглушки, себестоимость не посчитана (до #614 текст — $${TALE2_TEXT_COST_BEFORE_USD}; сказка целиком — $${TALE2_COST_BEFORE_USD.toFixed(2)}). Цена продажи — ${kzt(TALE2_PRICE_KZT)} ₸, не меняется.`,
+      : `**Цена сказки:** в этом прогоне ответы моделей — из кэша или заглушки, себестоимость не посчитана (до #652 текст — $${TALE2_TEXT_COST_BEFORE_USD}; сказка целиком — $${TALE2_COST_BEFORE_USD.toFixed(2)}). Цена продажи — ${kzt(TALE2_PRICE_KZT)} ₸, не меняется.`,
     "",
   ];
+}
+
+/**
+ * #652: страницы «Сказок 2.0» из готового отчёта (раздел «тексты и флажки»: строка «**личность · N разделов (M историй): …»,
+ * под ней нумерованные страницы) — чтобы посчитать назидательные фразы «до» по baseline тем же кодом, что считает «после».
+ */
+export function reportTale2Pages(md: string): { tale: string; pages: string[] }[] {
+  const out: { tale: string; pages: string[] }[] = [];
+  let cur: { tale: string; pages: string[] } | null = null;
+  for (const line of md.split("\n")) {
+    const head = /^\*\*(\S+ · \d+ разделов \(\d+ историй\)): «/.exec(line);
+    if (head) {
+      cur = { tale: head[1]!, pages: [] };
+      out.push(cur);
+      continue;
+    }
+    const page = /^(\d+)\. (.+)$/.exec(line);
+    if (cur && page && Number(page[1]) === cur.pages.length + 1) cur.pages.push(page[2]!.trim());
+    else if (cur && /^- /.test(line)) cur = null; // дальше — план и флажки этой сказки
+  }
+  return out;
+}
+
+/** #652: назидательных фраз вне страницы морали во всех «Сказках 2.0» отчёта. */
+export function reportDidactic(md: string): { tales: number; total: number; perTale: number[] } {
+  const perTale = reportTale2Pages(md).map((t) => didacticCount(t.pages));
+  return { tales: perTale.length, total: perTale.reduce((a, b) => a + b, 0), perTale };
 }
 
 /** Ячейка «План»: прошёл проверку кода с первой попытки / после повтора / не прошёл */
@@ -913,7 +985,8 @@ export function renderTale2Section(s: TaleEvalSummary): string[] {
         : r.judge === null
           ? [`- 🧑‍⚖️ сюжет не оценён${r.judgeError ? ` (${cell(r.judgeError.slice(0, 120))})` : ""} — «биография в масках» по словам этапов жизни`]
           : [];
-      out.push("", ...verdict, ...r.issues.map((it) => `- ⚠️ ${cell(it.issue)}`), "");
+      const lang = r.didactic?.length ? [`- 🗣️ назидательных фраз вне страницы морали: ${r.didactic.length} — ${r.didactic.map((d) => `стр. ${d.page} «${cell(d.sentence)}»`).join("; ")}`] : [];
+      out.push("", ...verdict, ...lang, ...r.issues.map((it) => `- ⚠️ ${cell(it.issue)}`), "");
     }
   }
   out.push("</details>", "");

@@ -5,7 +5,7 @@ import { loadPersona } from "./sim/persona";
 import { EvalStore } from "./store";
 import taleV2 from "@/fixtures/ai/tale_v2.json";
 import { checkTale2, heroStem, SCARY } from "./prompt-checks";
-import { realWorldIssues, renderTaleCost, renderTale2Gates, tale2Gates, tale2TextCost, taleCost, TALE2_TEXT_COST_BEFORE_USD } from "./tales";
+import { realWorldIssues, renderTaleCost, renderTale2Gates, reportDidactic, tale2Gates, tale2TextCost, taleCost, TALE2_DIDACTIC_BEFORE, TALE2_PLAN_CALL_USD, TALE2_TEXT_COST_BEFORE_USD } from "./tales";
 import { TALE_HARD } from "@/lib/tale/plan";
 import {
   byTale2Volume,
@@ -147,7 +147,7 @@ describe("метрики сказки", () => {
     expect(md).toContain("«Сказка 2.0» (prompts/tale_plan.md → prompts/tale_v2.md, 10 страниц) — порог в разделах и историях");
     // #614: два вызова, как в продукте, — у каждой сказки план, прошедший проверку кода; ворота — первым разделом
     expect(r.runs.every((x) => x.plan?.passed && !x.plan.retried && x.plan.anchors.length === 10)).toBe(true);
-    expect(md).toContain("Ворота #614: план → проверка кодом → текст по плану");
+    expect(md).toContain("Ворота «Сказки 2.0» (#614, #652): план → проверка кодом → текст по плану → проверка языка");
     expect(md).toContain("| Планов прошло проверку кода (с первой попытки или после одного повтора) | 6 из 6 (с первой попытки — 6) | ≥ 6 из 6 (90 %) | ✅ |");
     expect(md).toContain("🗺️ опоры шагов: s3 → s1 → s2 → s3");
     expect(md).toContain("| 5 | 5.0 (по одной из раздела) |");
@@ -389,7 +389,7 @@ describe("#614: план сказки в eval и ворота", () => {
     expect(fresh.calls.filter((c) => c.step !== "judge").every((c) => !c.opts?.noCache)).toBe(true);
   });
 
-  it("ворота на 24 сказках: планы ≥ 22, биографий ≤ 2, сказок ≥ 12, неверных опор и чисел из жизни — 0", async () => {
+  it("ворота на 24 сказках: планы ≥ 22, биографий ≤ 2, сказок ≥ 18 (#652), неверных опор и чисел из жизни — 0, назидательных фраз — в 3 раза меньше", async () => {
     const good = await run1(fakeAi(0, 5).ai);
     const weak = await run1(fakeAi(0, 3).ai);
     const bio = await run1(fakeAi(0, 2).ai);
@@ -397,11 +397,16 @@ describe("#614: план сказки в eval и ворота", () => {
     const set = (n: { good: number; weak: number; bio: number; failed: number }) => [
       { runs2: [...Array(n.good).fill(good), ...Array(n.weak).fill(weak), ...Array(n.bio).fill(bio), ...Array(n.failed).fill(failedPlan)] as Tale2Run[] },
     ];
-    const pass = tale2Gates(set({ good: 12, weak: 8, bio: 2, failed: 2 }))!;
-    expect(pass).toMatchObject({ tales: 24, plansPassed: 22, biography: 2, fine: 14, falseSources: 0, lifeFlags: 0, ok: true });
-    expect(pass.gates.map((x) => x.target)).toEqual(["≥ 22 из 24 (90 %)", "≤ 2 из 24", "≥ 12 из 24", "0", "0"]);
-    expect(tale2Gates(set({ good: 12, weak: 6, bio: 3, failed: 3 }))!.ok).toBe(false); // планов 21, биографий 3
-    expect(tale2Gates(set({ good: 11, weak: 11, bio: 2, failed: 0 }))!.gates[2]).toMatchObject({ now: "11 из 24", ok: false });
+    const pass = tale2Gates(set({ good: 16, weak: 4, bio: 2, failed: 2 }))!;
+    expect(pass).toMatchObject({ tales: 24, plansPassed: 22, biography: 2, fine: 18, falseSources: 0, lifeFlags: 0, didactic: 0, didacticBefore: TALE2_DIDACTIC_BEFORE, ok: true });
+    expect(pass.gates.map((x) => x.target)).toEqual(["≥ 22 из 24 (90 %)", "≤ 2 из 24", "≥ 18 из 24", "0", "0", "≤ 21 — в 3 раза меньше"]);
+    expect(tale2Gates(set({ good: 16, weak: 2, bio: 3, failed: 3 }))!.ok).toBe(false); // планов 21, биографий 3
+    expect(tale2Gates(set({ good: 17, weak: 5, bio: 2, failed: 0 }))!.gates[2]).toMatchObject({ now: "17 из 24", ok: false });
+    // #652: назидательные фразы вне страницы морали — 21 на 24 сказки проходит (63 → в 3 раза меньше), 22 — нет
+    const preachy = (n: number) => ({ ...good, didactic: Array.from({ length: n }, (_, i) => ({ page: i + 1, sentence: "Верный друг всегда рядом." })), didacticFirst: n + 1 });
+    const lang = (total: number) => tale2Gates([{ runs2: [preachy(total), ...Array(23).fill(good)] as Tale2Run[] }])!;
+    expect(lang(21).gates[5]).toMatchObject({ now: "21 (до — 63; в первых текстах, до повтора по замечанию кода, — 22)", ok: true });
+    expect(lang(22)).toMatchObject({ didactic: 22, ok: false });
     // число из жизни в тексте — ворота красные
     const numbered = { ...good, flags: { ...good.flags, life: 1 } };
     expect(tale2Gates([{ runs2: [numbered] }])!.gates[4]).toMatchObject({ now: "1", ok: false });
@@ -425,7 +430,12 @@ describe("#614: план сказки в eval и ворота", () => {
     expect(c.total).toBeCloseTo(0.007 * 1.5 + 0.009);
     const summary = { startedAt: "2026-12-03T10:00:00Z", mode: "gemini", label: "после", models: [], models2: ["gemini-3.6-flash"], modelsPlan: ["gemini-3.6-flash"], personas, cost };
     const md = renderTale2Gates(summary).join("\n");
-    expect(md).toContain(`до #614 — $${TALE2_TEXT_COST_BEFORE_USD.toFixed(4)} (один вызов tale_v2), после — $0.0195** (план $0.0070 × 1.50 вызова на сказку + текст $0.0090 × 1.00)`);
+    expect(md).toContain(`до #652 — $${TALE2_TEXT_COST_BEFORE_USD.toFixed(4)} (план + текст после #614), после — $0.0195** (план $0.0070 × 1.50 вызова на сказку + текст $0.0090 × 1.00)`);
+    // #652: промпт плана не менялся — планы из кэша, живых вызовов плана нет: цена вызова плана — из прогона #614
+    const cached = tale2TextCost({ cost: cost.slice(1), personas })!;
+    expect(cached).toMatchObject({ plan: TALE2_PLAN_CALL_USD, planCached: true });
+    expect(cached.total).toBeCloseTo(TALE2_PLAN_CALL_USD * 1.5 + 0.009);
+    expect(renderTale2Gates({ ...summary, cost: cost.slice(1) }).join("\n")).toContain("(планы из кэша — цена вызова из прогона #614)");
     expect(md).toContain("Цена продажи — 6 900 ₸, не меняется.");
     expect(tale2TextCost({ personas })).toBeNull();
     expect(renderTale2Gates({ ...summary, cost: undefined }).join("\n")).toContain("себестоимость не посчитана");
@@ -466,5 +476,16 @@ describe("#614: план сказки в eval и ворота", () => {
   it("трудные темы: в плане (продукт) и в тексте (eval) — одни и те же основы", () => {
     expect(TALE_HARD.source).toBe(SCARY.source);
     expect(TALE_HARD.flags).toBe(SCARY.flags);
+  });
+});
+
+describe("#652: назидательные фразы «до» — по текстам baseline", () => {
+  it("eval/baseline/tales-plan-614.md: 24 сказки, счёт вне страницы морали = TALE2_DIDACTIC_BEFORE", () => {
+    const md = readFileSync("eval/baseline/tales-plan-614.md", "utf8");
+    const before = reportDidactic(md);
+    expect(before.tales).toBe(24);
+    expect(before.total).toBe(TALE2_DIDACTIC_BEFORE);
+    // у 18 сказок из 24 — две фразы и больше (порог повтора текста)
+    expect(before.perTale.filter((n) => n >= 2)).toHaveLength(18);
   });
 });
