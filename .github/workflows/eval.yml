@@ -78,6 +78,9 @@ on:
         description: "#677 E: «рассказчик-говорун» kim-talker — переспросы, разметка, углубления, экскурсии (вместо обычного eval; поля label и pace_ms — те же)"
         type: boolean
         default: false
+      touch_model:
+        description: "#711, только talkers: модель шага touch (разметка длинного ответа) вместо маршрута — gemini-3.6-flash | gpt-5.4-mini; пусто — маршрут из кода. У каждой модели свой файл кэша"
+        default: ""
       # z6/eval-speed: входы сборщика (assembler ✓). Каждая личность — своя задача, время прогона = самая долгая личность.
       # #608: rescore и ab из формы убраны — им нужны артефакты прошлых прогонов (только из CLI: npm run eval:assembler)
       mode:
@@ -745,6 +748,9 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # #711: сравнение моделей шага touch — gpt-5.4-mini зовётся, только если она задана входом touch_model
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      TOUCH_MODEL: ${{ inputs.touch_model }}
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       LABEL: ${{ inputs.label || github.ref_name }}
       EVAL_MIN_INTERVAL_MS: ${{ inputs.pace_ms || '500' }}
@@ -762,7 +768,11 @@ jobs:
       - name: Режим
         run: |
           mkdir -p "$OUT" eval-cache
-          if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
+          if ! [[ "$TOUCH_MODEL" =~ ^[a-z0-9.-]*$ ]]; then echo "## 🔴 eval «говорун»: touch_model — имя модели (буквы, цифры, точка, дефис)" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
+          if [ -z "$GEMINI_API_KEY" ]; then echo "AI_MODE=mock" >> "$GITHUB_ENV"
+          # #711: модель OpenAI у шага touch — режим auto (остальные шаги eval всё равно сводит к Flash-Lite, eval/store.ts)
+          elif [[ "$TOUCH_MODEL" == gpt-* ]] && [ -n "$OPENAI_API_KEY" ]; then echo "AI_MODE=auto" >> "$GITHUB_ENV"
+          else echo "AI_MODE=gemini" >> "$GITHUB_ENV"; fi
       - name: Модели из ai_routes прода
         if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
         run: |
@@ -776,6 +786,18 @@ jobs:
           path: eval-cache
           key: eval-cache-${{ github.run_id }}
           restore-keys: eval-cache-
+      - name: Модель шага touch (#711)
+        if: env.TOUCH_MODEL != '' && env.GEMINI_API_KEY != ''
+        run: |
+          # маршрут шага touch — одна заданная модель (eval/store.ts берёт маршруты шагов из этого файла)
+          provider=gemini; [[ "$TOUCH_MODEL" == gpt-* ]] && provider=openai
+          [ -f "$EVAL_ROUTES_FILE" ] || echo '{}' > "$EVAL_ROUTES_FILE"
+          jq --arg p "$provider" --arg m "$TOUCH_MODEL" '.touch = [{provider: $p, model: $m}]' "$EVAL_ROUTES_FILE" > "$EVAL_ROUTES_FILE.tmp" && mv "$EVAL_ROUTES_FILE.tmp" "$EVAL_ROUTES_FILE"
+          # ключ кэша ответов модель не включает — у каждой модели touch свой файл (начало — общий кэш: ответы персонажа те же)
+          own="eval-cache/talkers-touch-$TOUCH_MODEL.json"
+          [ -f "$own" ] || { [ -f "$EVAL_CACHE_FILE" ] && cp "$EVAL_CACHE_FILE" "$own" || true; }
+          echo "EVAL_CACHE_FILE=${{ github.workspace }}/$own" >> "$GITHUB_ENV"
+          echo "Шаг touch: $provider / $TOUCH_MODEL · кэш: $own" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: «Говорун» — прогон
         run: |
           set -o pipefail

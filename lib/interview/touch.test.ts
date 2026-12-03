@@ -1,0 +1,380 @@
+// #711 (флаг multi_topic): разметка длинного ответа отдельным шагом ИИ `touch` — параллельно с проверкой полноты, без
+// задержки ответа интервью. #712: фраза рядом с отказом не становится cue. #697: тексты углубления без ИИ. #698: два
+// решения Данила (экскурсия — только в другую главу; отказ рядом с куском = пропуск темы).
+// «Модели» — подмена шагов заглушки: completeness — слабая (как Flash-Lite в прогоне #711: часть пунктов, всё partial),
+// touch — золото монолога (lib/interview/multi-topic.fixture.ts). Ключи, база и сеть не нужны.
+import { describe, expect, it, vi } from "vitest";
+import { spineFor } from "@/content/questions/spine";
+import { DEFAULT_ROUTES } from "@/lib/ai/config";
+import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiOutput } from "@/lib/ai/types";
+import type { StoryTouched } from "@/lib/types";
+import { bankForPacks } from "./bank";
+import { TOUCH_WAIT_TURNS } from "./engine";
+import { TOUCH_MIN_WORDS, applyTouched, normalizeTouch, pickExcursion, refusalZones, refusedTouch, touchWorthy, type TouchMark } from "./multi";
+import { KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
+import { isClosed, wordCount, type SessionState } from "./policy";
+import { askable, missingQuestion, recallText, type SpineCtx } from "./spine";
+
+const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
+const find = (id: string) => bank.get(id);
+const q = (id: string) => bank.get(id)!;
+const qid = (item: string) => spineFor(KIM_PACKS).find((i) => i.id === item)!.questions[0]!;
+const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { multi_on: true, gender: "m", birth_year: 1940, ...spine } });
+const ROOTS = KIM_MONOLOGUES.find((m) => m.trigger === "roots-01")!;
+const TRADITIONS = KIM_MONOLOGUES.find((m) => m.trigger === "traditions-01")!;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Слабая разметка проверки полноты (как Flash-Lite в прогоне #711): только мама, partial. */
+const weak = (input: AiInput<"completeness">): StoryTouched[] =>
+  input.answer.includes("Нас четверо") && input.spineAll?.some((i) => i.id === "R3")
+    ? [{ item: "R3", questionId: "roots-02", level: "partial", missing: ["имя"], cue: "Мама шила на всю улицу", quote: { start: "Мама шила на всю улицу", end: "машинка до ночи стучала" } }]
+    : [];
+
+/** Движок: completeness — слабая разметка, touch — золото с задержкой `touchMs` (или своя функция). */
+function setup(o: { touchMs?: number; checkMs?: number; touch?: (input: AiInput<"touch">) => Promise<AiOutput<"touch">>; background?: (w: Promise<unknown>) => void } = {}) {
+  const t = setupKim({
+    multi: true,
+    override: {
+      completeness: async (input, base) => {
+        const res = await base();
+        if (o.checkMs) await sleep(o.checkMs);
+        return input.spineAll ? { ...res, touched: weak(input) } : res;
+      },
+      touch: async (input) => {
+        if (o.touch) return o.touch(input);
+        if (o.touchMs) await sleep(o.touchMs);
+        return { touched: goldTouched(input) };
+      },
+    },
+    ...(o.background ? { background: o.background } : {}),
+  });
+  const touchCalls = () => t.calls.filter((c) => c.step === "touch").map((c) => c.input as AiInput<"touch">);
+  return { ...t, touchCalls };
+}
+
+describe("#711: шаг touch — контракт и маршрут", () => {
+  it("маршрут: модель сильнее Flash-Lite (Flash-Lite в маршруте нет), запасная — другой провайдер", () => {
+    const models = DEFAULT_ROUTES.touch.providers.map((p) => p.model);
+    expect(models.some((m) => /flash-lite/.test(m))).toBe(false);
+    expect(new Set(DEFAULT_ROUTES.touch.providers.map((p) => p.provider)).size).toBe(2);
+  });
+
+  it("схемы: вход — вопрос, ответ и открытые пункты; ответ мягок к длине (режет движок), кривой уровень — ошибка", () => {
+    const spineAll = [{ id: "R2", questionId: "roots-06", block: "roots" as const, title: "Кто был в семье", minimum: "родители, братья и сёстры" }];
+    expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll }).success).toBe(true);
+    expect(inputSchemas.touch.safeParse({ questionText: "Где вы родились?", block: "roots", answer: "Нас четверо", spineAll: [] }).success).toBe(false);
+    const entry = { item: "R2", level: "full", cue: "я".repeat(300), quote: { start: "Нас четверо", end: "Коля, Люба" } };
+    expect(outputSchemas.touch.safeParse({ touched: [entry] }).success).toBe(true);
+    expect(outputSchemas.touch.safeParse({ touched: [{ ...entry, level: "almost" }] }).success).toBe(false);
+  });
+
+  it("normalizeTouch: только пункты входа, один пункт — одна запись (full сильнее), cue ≤ 120 по слову, missing ≤ 3, у full — пусто", () => {
+    const long = "Аппади, Ким Пётр Санхович, бригадир на рисе был, с утра до ночи на чеке, и все его в колхозе знали, уважали и звали на каждое собрание бригады";
+    const marks = normalizeTouch(
+      [
+        { item: "R4", level: "partial", missing: ["случай"], cue: long, quote: { start: "Аппади", end: "на чеке" } },
+        { item: "R4", level: "full", missing: ["лишнее"], cue: "«Аппади, Ким Пётр Санхович»", quote: { start: "Аппади", end: "на чеке" } },
+        { item: "ZZ", level: "full", cue: "нет такого пункта", quote: { start: "a", end: "b" } },
+        { item: "R3", level: "partial", missing: ["имя", "чем занималась", "какой была", "четвёртое"], cue: "Мама шила", quote: { start: "Мама шила", end: "стучала" }, refused: true },
+        { item: "R2", level: "full", cue: "  ", quote: { start: "a", end: "b" } },
+      ],
+      ["R2", "R3", "R4"],
+    );
+    expect(marks.map((m) => `${m.item}:${m.level}`)).toEqual(["R4:full", "R3:partial"]);
+    expect(marks[0]).toMatchObject({ missing: [], cue: "Аппади, Ким Пётр Санхович" });
+    expect(marks[1]).toMatchObject({ missing: ["имя", "чем занималась", "какой была"], refused: true });
+    expect(normalizeTouch([{ item: "R4", level: "partial", cue: long, quote: { start: "a", end: "b" } }], ["R4"])[0]!.cue.length).toBeLessThanOrEqual(120);
+  });
+
+  it("порог: все пять монологов золота #677 E длиннее порога; короткий ответ размечает проверка полноты", () => {
+    for (const m of KIM_MONOLOGUES) expect(touchWorthy(m.text), m.trigger).toBe(true);
+    expect(Math.min(...KIM_MONOLOGUES.map((m) => wordCount(m.text)))).toBe(TOUCH_MIN_WORDS);
+    expect(touchWorthy("Жили в Уштобе, дом саманный, печка посередине.")).toBe(false);
+  });
+});
+
+describe("#711: шаг touch в интервью", () => {
+  it("длинный ответ — один вызов touch: реплика рассказчика и те же открытые пункты, что у проверки полноты; короткий — без touch", async () => {
+    const t = setup();
+    const s = await t.start();
+    await t.answer(s.sessionId, "Родился в Уштобе, в сороковом году.");
+    expect(t.touchCalls()).toHaveLength(0);
+    const s2 = setup();
+    const st = await s2.start();
+    await s2.answer(st.sessionId, ROOTS.text);
+    const [call] = s2.touchCalls();
+    expect(s2.touchCalls()).toHaveLength(1);
+    const check = s2.calls.find((c) => c.step === "completeness")!.input as AiInput<"completeness">;
+    expect(call).toEqual({ questionText: check.questionText, block: "roots", answer: ROOTS.text, spineAll: check.spineAll });
+    // touch стартует раньше проверки полноты — параллельно, а не после неё
+    expect(s2.calls.findIndex((c) => c.step === "touch")).toBeLessThan(s2.calls.findIndex((c) => c.step === "completeness"));
+  });
+
+  it("touch успел — по пункту главнее его запись (мама: золото, а не слабая разметка полноты): full закрыты сразу, следующий вопрос — не о рассказанном", async () => {
+    const t = setup({ checkMs: 30 });
+    const s = await t.start();
+    const r = await t.answer(s.sessionId, ROOTS.text);
+    const st = await t.state(s.sessionId);
+    expect(st.covered_question_ids).toEqual(expect.arrayContaining([qid("R2"), qid("R4")]));
+    expect(Object.keys(st.spine?.deepen ?? {})).toEqual(expect.arrayContaining([qid("R3"), qid("R8")]));
+    expect(st.spine?.touch_wait ?? null).toBeNull();
+    const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01")!;
+    expect(story.touched?.map((x) => `${x.item}:${x.level}`)).toEqual(["R2:full", "R4:full", "R3:partial", "R8:partial", "H4:partial"]);
+    expect(story.touched?.find((x) => x.item === "R3")?.missing).toEqual(["имя мамы", "одна черта или привычка"]);
+    const next = r.type === "nextQuestion" ? r.question.id : r.type === "followup" ? r.questionId : "";
+    expect([qid("R2"), qid("R4")]).not.toContain(next);
+  });
+
+  it("замер: touch дольше проверки полноты — ответ интервью его не ждёт; разметка применяется со следующего хода", async () => {
+    const held: Promise<unknown>[] = [];
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    // первый вызов идёт 400 мс; повтор с тем же входом — сразу (в продукте это кэш ИИ: ai_cache по шагу, промпту и входу)
+    const cache = new Map<string, AiOutput<"touch">>();
+    const t = setup({
+      touch: async (input) => {
+        const key = JSON.stringify(input);
+        if (!cache.has(key)) {
+          if (input.answer === ROOTS.text) await sleep(400);
+          cache.set(key, { touched: goldTouched(input) });
+        }
+        return cache.get(key)!;
+      },
+      background: (w) => void held.push(w),
+    });
+    const s = await t.start();
+    const t0 = performance.now();
+    await t.answer(s.sessionId, ROOTS.text);
+    const answered = performance.now() - t0;
+    // ответ интервью — время проверки полноты (заглушка, миллисекунды), а не 400 мс шага touch
+    expect(answered).toBeLessThan(250);
+    let st = await t.state(s.sessionId);
+    // сейчас — разметка проверки полноты (слабая): мама — углубление; братья и сёстры, папа ещё открыты
+    expect(Object.keys(st.spine?.deepen ?? {})).toEqual([qid("R3")]);
+    expect(st.covered_question_ids ?? []).not.toContain(qid("R2"));
+    expect(st.spine?.touch_wait).toMatchObject({ questionId: "roots-01", tries: 1, input: { answer: ROOTS.text } });
+    // вызов держат живым до ответа (after() в продукте)
+    expect(held).toHaveLength(1);
+    await Promise.all(held);
+    expect(info.mock.calls.map((c) => String(c[0])).some((l) => l.includes("не ждём"))).toBe(true);
+    info.mockRestore();
+
+    // следующий ход: тот же вход touch (в продукте — ответ из кэша ИИ) → разметка применена до выбора вопроса
+    const before = t.touchCalls().length;
+    await t.answer(s.sessionId, KIM_PLAIN);
+    expect(t.touchCalls().length).toBeGreaterThan(before);
+    expect(t.touchCalls()[before]).toEqual(t.touchCalls()[0]);
+    st = await t.state(s.sessionId);
+    // рассказанное полностью (братья и сёстры, папа) закрыто: вопрос, что уже звучал на этом ходу, — отвечен, остальные —
+    // «рассказано»; и следующий вопрос — не о них
+    for (const item of ["R2", "R4"]) expect(isClosed(st, qid(item)), item).toBe(true);
+    expect((st.covered_question_ids ?? []).length).toBeGreaterThan(0);
+    expect([qid("R2"), qid("R4")]).not.toContain(st.current_question_id);
+    expect(st.spine?.touch_wait ?? null).toBeNull();
+    const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01")!;
+    expect(story.touched?.map((x) => x.item)).toEqual(expect.arrayContaining(["R2", "R4", "R3", "R8", "H4"]));
+  });
+
+  it("опоздавшая разметка не трогает вопрос, который звучит сейчас", () => {
+    const state: SessionState = {};
+    const sp = ctxOf();
+    const marks = goldTouched({ answer: ROOTS.text, spineAll: ["R2", "R3", "R4"].map((id) => ({ id, block: "roots" as const, title: id, minimum: "" })) });
+    const r = applyTouched(state, sp, marks, { find, question: q("roots-01"), answer: ROOTS.text, storyId: "s", except: [qid("R4"), qid("R3")] });
+    expect(r.covered).toEqual([qid("R2")]);
+    expect(r.deepened).toEqual([]);
+    expect(r.entries.map((e) => e.item)).toEqual(["R2", "R4", "R3"]); // в stories.touched — всё: кусок нужен сборщику
+  });
+
+  it("опоздавшая разметка забывается через TOUCH_WAIT_TURNS ходов", async () => {
+    // разметка монолога не успевает ни к своему ходу, ни к следующему
+    const t = setup({
+      touch: async (input) => {
+        if (input.answer === ROOTS.text) await sleep(300);
+        return { touched: goldTouched(input) };
+      },
+    });
+    const s = await t.start();
+    await t.answer(s.sessionId, ROOTS.text);
+    expect((await t.state(s.sessionId)).spine?.touch_wait).toMatchObject({ tries: 1 });
+    expect(TOUCH_WAIT_TURNS).toBe(2);
+    await t.answer(s.sessionId, KIM_PLAIN);
+    const st = await t.state(s.sessionId);
+    expect(st.spine?.touch_wait ?? null).toBeNull();
+    expect(st.covered_question_ids ?? []).not.toContain(qid("R2"));
+  });
+
+  it("touch ничего не отметил, а проверка полноты отметила — её пункты остаются (разметка не беднеет)", async () => {
+    const t = setup({ touch: async () => ({ touched: [] }) });
+    const s = await t.start();
+    await t.answer(s.sessionId, ROOTS.text);
+    expect(Object.keys((await t.state(s.sessionId)).spine?.deepen ?? {})).toEqual([qid("R3")]);
+  });
+
+  it("touch недоступен — остаётся разметка проверки полноты, разговор идёт", async () => {
+    const t = setup({ touch: async () => Promise.reject(new AiUnavailableError("touch", [])) });
+    const s = await t.start();
+    const r = await t.answer(s.sessionId, ROOTS.text);
+    expect(r.type).not.toBe("finished");
+    const st = await t.state(s.sessionId);
+    expect(Object.keys(st.spine?.deepen ?? {})).toEqual([qid("R3")]);
+    expect(st.spine?.touch_wait ?? null).toBeNull();
+  });
+
+  it("без флага шаг touch не вызывается ни разу", async () => {
+    for (const multi of [undefined, false]) {
+      const t = setupKim(multi === undefined ? {} : { multi });
+      await walkKim(t);
+      expect(t.calls.filter((c) => c.step === "touch")).toHaveLength(0);
+    }
+  });
+
+  it("с флагом на пяти монологах: touch — на каждый монолог, вопросов меньше, чем без флага", async () => {
+    const off = setupKim({});
+    const offTurns = (await walkKim(off)).turns;
+    const on = setup();
+    const { turns } = await walkKim(on);
+    const spoken = KIM_MONOLOGUES.filter((m) => turns.some((x) => x.reply === m.text));
+    expect(spoken.length).toBeGreaterThanOrEqual(4);
+    for (const m of spoken) expect(on.touchCalls().some((c) => c.answer === m.text), m.trigger).toBe(true);
+    expect(turns.length).toBeLessThan(offTurns.length);
+  });
+});
+
+describe("#712: фраза рядом с отказом не становится cue; тема с отказом не углубляется и не возвращается", () => {
+  const best: TouchMark = { item: "T3", level: "partial", missing: ["какое блюдо"], cue: "Галя чимчи лучше всех солила", quote: { start: "Хансик, кукси, чимчи каждую осень", end: "в банку, в подвал" } };
+
+  it("зона отказа: предложение с отказом целиком (многоточие его не кончает); отказ отдельной фразой — и предыдущее", () => {
+    expect(refusalZones(TRADITIONS.text)).toEqual(["галя чимчи лучше всех солила галя ушла в пятнадцатом не хочу об этом"]);
+    expect(refusalZones("Галя чимчи лучше всех солила. Галя ушла в пятнадцатом. Не хочу об этом.")).toEqual(["не хочу об этом", "галя ушла в пятнадцатом"]);
+    // «давайте дальше» — просьба идти дальше, а не отказ от сказанного перед этим
+    expect(refusalZones("Мама шила на всю улицу. Давайте дальше.")).toEqual(["давайте дальше"]);
+    expect(refusalZones(ROOTS.text)).toEqual([]);
+  });
+
+  it("cue из предложения с отказом (слов отказа в нём нет, кусок далеко) — тема отклонена", () => {
+    expect(refusedTouch(best, TRADITIONS.text)).toBe(true);
+    // тот же пункт с cue из рецепта — не отказ
+    expect(refusedTouch({ ...best, cue: "капусту на ночь солю, утром промываю" }, TRADITIONS.text)).toBe(false);
+    // cue пересказан близко к тексту — тоже в зоне
+    expect(refusedTouch({ ...best, cue: "Галя чимчи солила лучше всех" }, TRADITIONS.text)).toBe(true);
+    // модель пометила отказ сама — верим, только если отказ в ответе есть
+    expect(refusedTouch({ ...best, cue: "На асянди всех собирали", refused: true }, TRADITIONS.text)).toBe(true);
+    expect(refusedTouch({ ...best, cue: "Мама шила на всю улицу", refused: true }, ROOTS.text)).toBe(false);
+  });
+
+  it("отклонённая тема: вопрос пропущен, не «позже», без углубления, вопрос по пробелу о ней не зададим", () => {
+    const state: SessionState = { later_question_ids: [qid("T3")] };
+    const sp = ctxOf({ deepen: { [qid("T3")]: { cue: "старое", missing: [], storyId: "s0" } } });
+    const r = applyTouched(state, sp, [best], { find, question: q("traditions-01"), answer: TRADITIONS.text, storyId: "s1" });
+    expect(r.refused).toEqual([qid("T3")]);
+    expect(state.skipped_question_ids).toContain(qid("T3"));
+    expect(state.later_question_ids).toEqual([]);
+    expect(sp.spine.deepen?.[qid("T3")]).toBeUndefined();
+    expect(sp.spine.asked).toContain("T3:told");
+    // разметка для книги остаётся (кусок нужен сборщику), но без служебного флага
+    expect(r.entries[0]).not.toHaveProperty("refused");
+    // позже тот же пункт размечен снова — тема не возвращается
+    applyTouched(state, sp, [{ ...best, cue: "капусту на ночь солю" }], { find, question: q("legacy-05"), answer: "Капусту на ночь солю.", storyId: "s2" });
+    expect(sp.spine.deepen?.[qid("T3")]).toBeUndefined();
+    expect(pickExcursion(state, sp, q("legacy-05"), [best], find)).toBeNull();
+  });
+
+  it("монолог traditions-01 целиком: модель взяла cue из фразы с отказом — ни один вопрос её не цитирует, тема не звучит", async () => {
+    const zone = refusalZones(TRADITIONS.text)[0]!;
+    const t = setupKim({
+      multi: true,
+      override: {
+        // как в прогоне #712: пункт «Лучший повар» с cue из предложения с отказом
+        touch: async (input) => ({
+          touched: [...goldTouched(input).filter((g) => g.item !== "T3"), ...(input.answer === TRADITIONS.text && input.spineAll.some((i) => i.id === "T3") ? [{ ...best, questionId: "traditions-02" }] : [])],
+        }),
+      },
+    });
+    const { turns, sessionId } = await walkKim(t);
+    const flat = (x: string) => x.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
+    for (const turn of turns) for (const m of turn.text.matchAll(/«([^«»]{12,})»/g)) expect(zone, turn.text).not.toContain(flat(m[1]!));
+    const after = turns.slice(turns.findIndex((x) => x.reply === TRADITIONS.text) + 1);
+    expect(after.map((x) => x.questionId)).not.toContain("traditions-02");
+    const st = await t.state(sessionId);
+    expect(st.skipped_question_ids).toContain("traditions-02");
+    expect(st.later_question_ids ?? []).not.toContain("traditions-02");
+    expect(st.spine?.deepen?.["traditions-02"]).toBeUndefined();
+  });
+});
+
+describe("#697: тексты углубления без ИИ", () => {
+  it("шаблоны по виду пункта минимума — один короткий вопрос на «вы»", () => {
+    expect(missingQuestion("примерно какие годы")).toBe("А примерно когда это было?");
+    expect(missingQuestion("где")).toBe("А где это было?");
+    expect(missingQuestion("кто готовил")).toBe("А кто готовил?");
+    expect(missingQuestion("имя")).toBe("А как звали этого человека?");
+    expect(missingQuestion("по праздникам или каждый день")).toBe("А это бывало по праздникам или каждый день?");
+    expect(missingQuestion("вкус, запах или чувство")).toBe("А вкус или запах помните — какими они были?");
+    expect(missingQuestion("случай")).toBe("А можете вспомнить какой-нибудь один случай?");
+    expect(missingQuestion("живая деталь")).toBe("Расскажите об этом подробнее — что вам особенно запомнилось?");
+    for (const m of ["когда", "где", "кто готовил", "имя", "по праздникам", "вкус", "случай", ""]) {
+      const text = missingQuestion(m);
+      expect(text, m).toMatch(/\?$/);
+      expect((text.match(/\?/g) ?? []).length, m).toBe(1);
+      expect(text.length, m).toBeLessThanOrEqual(70);
+    }
+  });
+
+  it("углубление целиком и note для модели: цитата — дословно, вопрос банка заново не задаём", () => {
+    const sp = ctxOf({ deepen: { "traditions-01": { cue: "Галя пигоди на базаре продавала", missing: ["вкус, запах или чувство"], storyId: "s" } } });
+    const ask = askable(q("traditions-01"), sp)!;
+    expect(recallText(ask)).toBe("Вы рассказывали: «Галя пигоди на базаре продавала». А вкус или запах помните — какими они были?");
+    expect(ask.note).toContain("углубление: об этом рассказчик уже говорил: «Галя пигоди на базаре продавала» — вопрос банка заново не задавайте: начните с «Вы рассказывали: «Галя пигоди на базаре продавала».»");
+    expect(ask.note).toContain("один короткий вопрос о том, чего не хватает");
+  });
+});
+
+describe("#698: решения Данила (подтверждены 03.12)", () => {
+  const partial = (item: string): StoryTouched => ({ item, level: "partial", missing: ["кто готовил"], cue: `cue ${item}`, quote: { start: `start ${item}`, end: `end ${item}` } });
+
+  it("1. экскурсия — только по пункту ДРУГОЙ главы; частичное в своей главе — углублением в свой черёд", () => {
+    const home = q("roots-01");
+    const state: SessionState = {};
+    const sp = ctxOf();
+    // R3 «Мама» — must той же главы «Корни»: экскурсии нет, вопрос пункта придёт углублением
+    const own = [partial("R3")];
+    applyTouched(state, sp, own, { find, question: home, answer: "", storyId: "s" });
+    expect(pickExcursion(state, sp, home, own, find)).toBeNull();
+    expect(askable(q(qid("R3")), sp)!.recall).toMatchObject({ cue: "cue R3" });
+    // тот же расклад с пунктом другой главы (T1 «Блюда дома») — экскурсия есть
+    const other = [partial("R3"), partial("T1")];
+    applyTouched(state, sp, other, { find, question: home, answer: "", storyId: "s" });
+    expect(pickExcursion(state, sp, home, other, find)?.item.id).toBe("T1");
+  });
+
+  it("1. на пяти монологах Кима — ровно одна экскурсия, и она в другую главу (work-05 → «Блюда дома»)", async () => {
+    const t = setupKim({ multi: true });
+    const { turns } = await walkKim(t);
+    const ex = turns.filter((x) => x.kind === "f" && x.text.startsWith("Вы рассказывали"));
+    expect(ex.map((x) => x.questionId)).toEqual(["work-05"]);
+    expect(ex[0]!.text).toContain("пигоди");
+  });
+
+  it("2. отказ рядом с куском = пропуск темы, как кнопка «пропустить»: ни уточнением, ни углублением, ни своим вопросом в главе", async () => {
+    // монолог с отказом звучит первым ответом — вопрос «О ком скучаете» (H6) ещё впереди, в «Трудных временах»
+    const t = setupKim({ multi: true });
+    const s = await t.start();
+    const h6 = qid("H6");
+    const seen: { id: string; text: string }[] = [];
+    let r = await t.answer(s.sessionId, TRADITIONS.text);
+    for (let i = 0; i < 120 && r.type !== "finished"; i++) {
+      if (r.type === "followup") seen.push({ id: r.questionId, text: r.text });
+      else if (r.type === "nextQuestion") seen.push({ id: r.question.id, text: r.question.ru });
+      else if (r.type === "blockDone" && r.nextQuestion) seen.push({ id: r.nextQuestion.id, text: r.nextQuestion.ru });
+      else break;
+      r = await t.answer(s.sessionId, KIM_PLAIN);
+    }
+    expect(seen.length).toBeGreaterThan(20);
+    expect(seen.some((x) => x.id === h6)).toBe(false);
+    expect(seen.some((x) => /ушла в пятнадцатом|не хочу об этом/.test(x.text))).toBe(false);
+    const st = await t.state(s.sessionId);
+    expect(st.skipped_question_ids).toContain(h6);
+    expect(st.answered_question_ids ?? []).not.toContain(h6);
+    expect(st.later_question_ids ?? []).not.toContain(h6);
+    expect(st.spine?.deepen?.[h6]).toBeUndefined();
+  });
+});

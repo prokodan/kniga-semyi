@@ -186,6 +186,9 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       }));
       return { personas: [], texts };
     }
+    case "touch":
+      // #711: заглушка ничего не размечает (как completeness со spineAll) — тесты подменяют ответ шага своей разметкой
+      return { touched: [] };
     case "quality_bank_check": {
       // #478: заглушка оценщика «живая речь» — без ИИ: канцелярит или длинные книжные фразы (speechIssues) → 2, иначе 5
       const i = input as ProviderCall<"quality_bank_check">["input"];

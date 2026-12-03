@@ -110,7 +110,7 @@ type Override = { [S in AiStep]?: (input: AiInput<S>, base: () => Promise<AiOutp
  * (только открытые пункты из spineAll: модель видит только их). Без spineAll — чистая заглушка (как сейчас).
  * `multi` — флаг multi_topic семье (undefined — зависимость не передаётся вовсе, как до #677).
  */
-export function setupKim(o: { multi?: boolean; override?: Override } = {}) {
+export function setupKim(o: { multi?: boolean; override?: Override; /** #711: как after() в продукте */ background?: (work: Promise<unknown>) => void } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
@@ -120,6 +120,8 @@ export function setupKim(o: { multi?: boolean; override?: Override } = {}) {
       const fn = o.override?.[step] as Override[S] | undefined;
       if (fn) return fn(input, base);
       if (step === "completeness") return goldCompleteness(input as AiInput<"completeness">, base as () => Promise<AiOutput<"completeness">>) as Promise<AiOutput<S>>;
+      // #711: шаг touch размечает монолог золотом (как сильная модель); заглушка сама ничего не размечает
+      if (step === "touch") return { touched: goldTouched(input as AiInput<"touch">) } as AiOutput<S>;
       return base();
     },
   };
@@ -134,12 +136,21 @@ export function setupKim(o: { multi?: boolean; override?: Override } = {}) {
     bank: bankForPacks(KIM_PACKS, "ru", { bookAssembler: true }),
     bookAssembler: async () => true,
     ...(o.multi === undefined ? {} : { multiTopic: async () => o.multi! }),
+    ...(o.background ? { background: o.background } : {}),
     now: () => Date.parse("2026-12-03T10:00:00Z"),
   });
   const start = () => interview.startSession({ familyId: "fam", storytellerId: "kim", mode: "family", token: "tok" });
   const answer = (id: string, text: string) => interview.submitAnswer(id, { text }, { token: "tok" });
   const state = async (id: string) => (await repo.getSession(id))!.state as SessionState;
   return { interview, repo, calls, start, answer, state };
+}
+
+/** Золото монолога — только открытые пункты из spineAll (модель видит только их). */
+export function goldTouched(input: Pick<AiInput<"touch">, "answer" | "spineAll">) {
+  const open = new Map(input.spineAll.map((i) => [i.id, i]));
+  return (monologueIn(input.answer)?.gold ?? [])
+    .filter((g) => open.has(g.item))
+    .map((g) => ({ ...g, ...(open.get(g.item)!.questionId ? { questionId: open.get(g.item)!.questionId } : {}) }));
 }
 
 async function goldCompleteness(input: AiInput<"completeness">, base: () => Promise<AiOutput<"completeness">>): Promise<AiOutput<"completeness">> {

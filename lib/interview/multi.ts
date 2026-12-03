@@ -13,7 +13,7 @@
 import { spineFor } from "@/content/questions/spine";
 import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
 import { isHeavyItem } from "./gaps";
-import { addUnique, detectSignal, isClosed, removeValue, type SessionState } from "./policy";
+import { addUnique, detectSignal, isClosed, removeValue, wordCount, type SessionState } from "./policy";
 import { NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
 
 /** Решение Данила 03.12 (#677 B2): экскурсий не больше 1 на основной ответ, 3 на главу, 6 на сессию. */
@@ -60,9 +60,96 @@ export function spineAllInput(find: Find, state: SessionState, sp: SpineCtx, que
   return out.slice(0, 80);
 }
 
-/** Рядом с куском — отказ рассказчика («Галя ушла в пятнадцатом… не хочу об этом»): тему не уточняем и не углубляем. */
-export function refusedTouch(t: Pick<StoryTouched, "cue" | "quote">, answer: string): boolean {
+/**
+ * #711: разметка отдельным шагом ИИ `touch` (модель сильнее, чем у проверки полноты) — для ответа от стольких слов.
+ * Короче — размечает сама проверка полноты, как раньше. Порог — как у «длинного рассказа» (REFUSE_STORY_WORDS): самый
+ * короткий монолог золота #677 E — 25 слов, самый длинный — 58.
+ */
+export const TOUCH_MIN_WORDS = 25;
+
+/** #711: запись разметки шага `touch` — как StoryTouched, плюс «рассказчик сам отказался говорить об этом» (#712). */
+export type TouchMark = StoryTouched & { refused?: boolean };
+
+/** #711: стоит ли звать шаг `touch` на эту реплику. */
+export function touchWorthy(latest: string): boolean {
+  return wordCount(latest) >= TOUCH_MIN_WORDS;
+}
+
+/**
+ * #711: ответ шага `touch` → записи разметки. Схема шага мягкая к длине (одна длинная цитата не должна стоить всей
+ * разметки) — режем здесь: cue ≤ 120 знаков по слову, missing ≤ 3, границы куска ≤ 160 знаков, записей ≤ 12, пункт
+ * только из входа (`known`), один пункт — одна запись (full сильнее partial).
+ */
+export function normalizeTouch(
+  raw: readonly { item: string; questionId?: string; level: "full" | "partial"; missing?: string[]; cue: string; quote: { start: string; end: string }; refused?: boolean }[],
+  known: readonly string[],
+): TouchMark[] {
+  const out = new Map<string, TouchMark>();
+  for (const r of raw) {
+    const item = r.item.trim();
+    const cue = cut(r.cue, 120).replace(/^[«"]+|[»"]+$/gu, "");
+    if (!known.includes(item) || !cue) continue;
+    const was = out.get(item);
+    if (was && (was.level === "full" || r.level === "partial")) continue;
+    out.set(item, {
+      item,
+      level: r.level,
+      missing: r.level === "full" ? [] : (r.missing ?? []).map((m) => cut(m, 120)).filter(Boolean).slice(0, 3),
+      cue,
+      quote: { start: r.quote.start.trim().slice(0, 160), end: r.quote.end.trim().slice(0, 160) },
+      ...(r.refused ? { refused: true } : {}),
+    });
+  }
+  return [...out.values()].slice(0, 12);
+}
+
+/** Для сравнения фраз: без регистра, «ё» и знаков. */
+const flat = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\d]+/gu, " ").trim();
+
+/**
+ * #712: «зона отказа» в ответе — предложения, где рассказчик отказался говорить («Галя чимчи лучше всех солила… Галя
+ * ушла в пятнадцатом… не хочу об этом.»: многоточие предложение не кончает). Отказ отдельной короткой фразой («Не хочу об
+ * этом.») относится к сказанному перед ним — в зону входит и предыдущее предложение. Нет отказа — пусто.
+ */
+export function refusalZones(answer: string): string[] {
+  const text = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").trim();
+  if (!text || detectSignal(text) !== "refuses") return [];
+  const sentences = text.split(/(?<=[.!?])\s+/u).filter(Boolean);
+  const zones: string[] = [];
+  sentences.forEach((sentence, i) => {
+    if (detectSignal(sentence) !== "refuses") return;
+    zones.push(flat(sentence));
+    // «Давайте дальше.» — не отказ от темы, а просьба идти дальше: предыдущее предложение не трогаем
+    if (wordCount(sentence) <= 6 && i > 0 && /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence)) zones.push(flat(sentences[i - 1]!));
+  });
+  return zones.filter(Boolean);
+}
+
+/** Фраза (cue, начало или конец куска) лежит в зоне отказа: дословно или почти (≥ 70 % её слов от 4 букв — в зоне). */
+function inZone(phrase: string, zones: readonly string[]): boolean {
+  const p = flat(phrase);
+  if (!p) return false;
+  const words = p.split(" ").filter((w) => w.length >= 4);
+  return zones.some((z) => {
+    if (z.includes(p)) return true;
+    if (words.length < 3) return false;
+    const zw = new Set(z.split(" "));
+    return words.filter((w) => zw.has(w)).length / words.length >= 0.7;
+  });
+}
+
+/**
+ * Рядом с куском — отказ рассказчика («Галя ушла в пятнадцатом… не хочу об этом»): тему не уточняем и не углубляем.
+ * #712: отказом считается и то, что cue взят из предложения с отказом, хотя слов отказа в нём нет («Галя чимчи лучше всех
+ * солила» из «…солила… Галя ушла в пятнадцатом… не хочу об этом.») — такая фраза не должна прозвучать в «Вы
+ * рассказывали: «…»». Шаг `touch` может пометить отказ сам (`refused`) — верим, только если отказ в ответе вообще есть.
+ */
+export function refusedTouch(t: Pick<TouchMark, "cue" | "quote" | "refused">, answer: string): boolean {
   if (detectSignal(t.cue) === "refuses") return true;
+  const zones = refusalZones(answer);
+  if (zones.length === 0) return false;
+  if (t.refused) return true;
+  if (inZone(t.cue, zones)) return true;
   const start = t.quote.start.trim();
   const end = t.quote.end.trim();
   const from = start ? answer.indexOf(start) : -1;
@@ -106,26 +193,29 @@ export interface TouchedApplied {
 export function applyTouched(
   state: SessionState,
   sp: SpineCtx,
-  touched: readonly StoryTouched[] | undefined,
-  ctx: { find: Find; question: Question; answer: string; storyId: string },
+  touched: readonly TouchMark[] | undefined,
+  ctx: { find: Find; question: Question; answer: string; storyId: string; /** #711: вопросы, которые разметка не трогает (поздняя разметка — вопрос, что звучит сейчас) */ except?: readonly string[] },
 ): TouchedApplied {
   const res: TouchedApplied = { entries: [], covered: [], deepened: [], refused: [] };
   if (!touched?.length) return res;
   const items = spineFor(sp.packs) as FamilyItem[];
   const own = primaryItem(ctx.question.id, sp.packs)?.id;
   const s = sp.spine;
-  for (const t of touched) {
+  for (const { refused: saidNo, ...t } of touched) {
     const item = items.find((i) => i.id === t.item);
     if (!item || item.id === own) continue;
     const q = ctx.find(item.questions[0]!);
     if (!q || q.id === ctx.question.id) continue;
     res.entries.push({ ...t, questionId: q.id });
-    if (isClosed(state, q.id) || !forFamily(item, s)) continue;
+    if (isClosed(state, q.id) || !forFamily(item, s) || ctx.except?.includes(q.id)) continue;
     const key = baseQuestionId(q.id);
-    if (refusedTouch(t, ctx.answer)) {
+    if (refusedTouch({ ...t, refused: saidNo }, ctx.answer)) {
+      // #698 (решение Данила): отказ рядом с куском = пропуск темы, как кнопка «пропустить». #712: и не возвращается —
+      // ни «позже», ни углублением, ни вопросом по пробелу (#492)
       state.skipped_question_ids = addUnique(state.skipped_question_ids, q.id);
       state.later_question_ids = removeValue(state.later_question_ids, q.id);
       if (s.deepen?.[key]) delete s.deepen[key];
+      s.asked = addUnique(s.asked, `${item.id}:told`);
       res.refused.push(q.id);
       continue;
     }

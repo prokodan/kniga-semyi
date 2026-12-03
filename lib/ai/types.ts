@@ -43,6 +43,10 @@ export const AI_STEPS = [
   // сборщик перенёс в другую главу (плеер главы играет кусок исходного файла). OpenAI whisper-1, verbose_json + слова;
   // только для историй с перенесёнными кусками. Не текстовый шаг: prompts/align.md модели не отправляется (версия шага).
   "align",
+  // #711 (флаг multi_topic): разметка длинного ответа по всем главам отдельным шагом — проверка полноты (Flash-Lite)
+  // на монолог размечала треть пунктов золота. Свой промпт prompts/touch.md, свой маршрут (модель сильнее Flash-Lite),
+  // своя строка расхода и свой кэш. Идёт параллельно с completeness; ответа интервью не задерживает.
+  "touch",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -542,6 +546,14 @@ export const inputSchemas = {
     durationSec: z.number().positive().max(1200),
     languageHint: z.enum(["ru", "ko", "kk", "mixed"]).default("ru"),
   }),
+  // #711 (флаг multi_topic): разметка длинного ответа по всем главам. Вход — только то, что нужно разметке: вопрос, на
+  // который отвечали, сам ответ (последняя реплика рассказчика) и открытые пункты костяка (как spineAll у completeness).
+  touch: z.object({
+    questionText: z.string(),
+    block: lifeBlock,
+    answer: z.string().min(1),
+    spineAll: z.array(spineAllItem).min(1).max(80),
+  }),
   back_translate: z.object({
     /**
      * #494 (флаг book_assembler): язык проверяемого перевода. kk — казахский (eval/back_translate.kk.md; текст перевода —
@@ -892,6 +904,25 @@ export const outputSchemas = {
   persona_reply: z.object({ answer: z.string() }),
   judge: judgeOutput,
   judge_pairwise: judgeOutput,
+  // #711: разметка длинного ответа — те же записи, что `touched` у completeness (контракт #677 A), плюс `refused`.
+  // Мягче к длине: лишние записи и длинные строки обрезает движок (lib/interview/multi.ts), а не схема — иначе одна
+  // длинная цитата стоила бы всей разметки. Записей до 12: у монолога из золота #677 E — до 6 пунктов.
+  touch: z.object({
+    touched: z
+      .array(
+        z.object({
+          item: z.string().max(12),
+          questionId: z.string().max(40).optional(),
+          level: z.enum(["full", "partial"]),
+          missing: z.array(z.string().max(200)).max(6).default([]),
+          cue: z.string().max(400),
+          quote: z.object({ start: z.string().max(400), end: z.string().max(400) }),
+          /** #712: рассказчик сам сказал, что говорить об этом не хочет («не хочу об этом») — тему не трогаем */
+          refused: z.boolean().optional().catch(undefined),
+        }),
+      )
+      .max(24),
+  }),
   // #677 C.5: слова с секундами (как их услышала модель меток — не обязательно те же, что в stories.transcript)
   align: z.object({
     text: z.string().default(""),
