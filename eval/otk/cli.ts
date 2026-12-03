@@ -21,7 +21,7 @@ import { runAb } from "./ab";
 import { measureBookCalibration, measureCalibration, pickSamples, renderBookCalibration, renderCalibration, type BookSample, type CalibrationSample, type FullCalibration } from "./calibrate";
 import { judgeLines, judgeStats, measureJudge, parseJudges, renderJudges, type JudgeMeasure, type JudgeUsage } from "./judges";
 import { buildQualityReport } from "./report";
-import { runOtkPersona } from "./run";
+import { runOtkPersona, type MultiTopicPieces } from "./run";
 import { memberOf, resolvePersonas } from "./sets";
 
 export const OTK_MODES = ["quick", "full", "rescore", "ab", "calibrate"] as const;
@@ -68,6 +68,12 @@ export interface OtkCliArgs {
   /** calibrate и ab --judges: сколько глав и повторов */
   chapters?: number;
   repeats?: number;
+  /**
+   * #689: книги личностей симулятора — как у семьи с флагом multi_topic (#677): разметка ответа по всем главам и куски
+   * по своим главам. Нет в аргументах — переменная OTK_MULTI_TOPIC=1 (вход multi_topic у Actions → eval → assembler).
+   * Вход интервью другой → истории симулятора идут живыми вызовами: гонять в full (в quick упрётся в лимит кэша).
+   */
+  multiTopic?: boolean;
   /** Не собирать отчёт (матрица: одна личность — один процесс; отчёт — потом, --mode rescore --from <папка>) */
   noReport?: boolean;
   /** Код выхода 1, если вердикт «хуже» или не пройден критерий-ворота */
@@ -209,6 +215,8 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
   mkdirSync(dir, { recursive: true });
   console.log(`ОТК --mode ${args.mode}: ${personas.join(", ")} · режим ИИ ${r.mode}${r.real ? ` · сборка ${r.assembleModel} · попарный судья ${r.pairwiseModel ?? r.judgeModel} · рубрика и книга ${r.judgeModel}` : " (бесплатно, оценка не показательна)"}`);
   const results: OtkPersonaResult[] = [];
+  const multiTopic = args.multiTopic ?? process.env.OTK_MULTI_TOPIC?.trim() === "1";
+  if (multiTopic) console.log("флаг multi_topic: включён у личностей симулятора (#677; у личностей из таблиц интервью нет — их книги не меняются)");
   for (const key of personas) {
     const persona = loadPersona(key);
     const member = memberOf(key);
@@ -229,6 +237,16 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
       judgeConcurrency: r.judgeParallel ? 4 : 1,
       commit: process.env.GITHUB_SHA,
       ...(args.label ? { variant: args.label } : {}),
+      ...(multiTopic && sim
+        ? {
+            multiTopic: true,
+            onPieces: (x: MultiTopicPieces) => {
+              console.log(`  multi_topic ${x.persona}: разметка у ${x.marked} из ${x.stories} историй (записей ${x.touched}) · кусков перенесено ${x.moved.length}, осталось на месте ${x.kept.length}`);
+              for (const m of x.moved.slice(0, 12)) console.log(`    ↪ ${m}`);
+              for (const k of x.kept.slice(0, 12)) console.log(`    · на месте — ${k}`.slice(0, 300));
+            },
+          }
+        : {}),
       meter: r.meter,
       models: r.models,
     });
@@ -245,7 +263,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
   if (r.replayedFailures()) console.log(`#605: сбоев формата повторено из файла сбоев (без вызова ИИ): ${r.replayedFailures()} — дать моделям ещё попытку: EVAL_RETRY_FAILED=1`);
   if (args.noReport) return 0;
   const minutes = (Date.now() - started) / 60_000;
-  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
+  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${multiTopic ? " · multi_topic" : ""}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
   const tail = `\n\nВремя прогона: ${minutes.toFixed(1)} мин${args.mode === "quick" ? ` (цель quick — ≤ ${QUICK_TARGET_MIN} мин${minutes > QUICK_TARGET_MIN ? " — ⚠️ превышена: изменился вход историй или сборки, вызовы были живыми" : ""})` : ""}.`;
   writeReport(args, report.markdown + tail, report.html, { mode: args.mode, label: args.label ?? "", verdict: report.verdict, gates: report.gates, slide: report.slide, minutes, results });
   console.log(report.verdictText);

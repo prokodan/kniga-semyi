@@ -8,7 +8,7 @@ import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { listPersonas, loadPersona } from "../sim/persona";
 import { buildQualityReport } from "./report";
-import { runOtkPersona } from "./run";
+import { runOtkPersona, type MultiTopicPieces } from "./run";
 import { OTK_PERSONAS, memberOf, perBlockBank, personasOfSet, resolvePersonas } from "./sets";
 
 const ai = () => createRouter({ store: new MemoryStore(), mode: () => "mock" });
@@ -119,3 +119,75 @@ describe("ОТК: прогон одной книги (mock)", () => {
     expect(report.markdown).toContain("это не отклонённые главы");
   }, 60_000);
 });
+
+describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
+  // «модель» размечает первый длинный ответ: его последнее предложение — о пункте из другого раздела (первый открытый в spineAll)
+  // echoEdit: «редактор» возвращает слова рассказчика как есть (заглушка edit отдаёт один и тот же готовый текст — в нём куска нет)
+  const marking = (o: { echoEdit?: boolean } = {}) => {
+    const router = ai();
+    const seen: { spineAll: boolean }[] = [];
+    let marked: { item: string; block: string } | null = null;
+    const run = (async (step: string, input: never, opts?: never) => {
+      const res = await router.run(step as never, input, opts);
+      if (step === "edit" && o.echoEdit) return { ...(res as object), text_ru: (input as unknown as { transcript: string }).transcript } as never;
+      if (step !== "completeness") return res;
+      const inp = input as unknown as { answer: string; block: string; spineAll?: { id: string; questionId: string; block: string }[] };
+      seen.push({ spineAll: Boolean(inp.spineAll) });
+      const other = inp.spineAll?.find((i) => i.block !== inp.block);
+      const last = inp.answer.split(/(?<=[.!?…])\s+/).filter((x) => x.trim().split(/\s+/).length >= 4).at(-1);
+      if (!other || !last || marked) return res;
+      marked = { item: other.id, block: other.block };
+      const words = last.trim().split(/\s+/);
+      return { ...(res as object), touched: [{ item: other.id, questionId: other.questionId, level: "partial", missing: [], cue: last.slice(0, 100), quote: { start: words.slice(0, 4).join(" "), end: words.slice(-4).join(" ") } }] } as never;
+    }) as typeof router.run;
+    return { ai: { run }, seen, marked: () => marked };
+  };
+
+  it("без флага интервью симулятора не получает spineAll и раскладку не зовёт — как раньше", async () => {
+    const m = marking();
+    const pieces: MultiTopicPieces[] = [];
+    await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, onPieces: (x) => void pieces.push(x) });
+    expect(m.seen.length).toBeGreaterThan(0);
+    expect(m.seen.some((x) => x.spineAll)).toBe(false);
+    expect(pieces).toEqual([]);
+  }, 60_000);
+
+  it("с флагом: интервью размечает ответ, кусок уходит в свою главу или остаётся на месте с причиной; результат проходит схему", async () => {
+    const m = marking();
+    const pieces: MultiTopicPieces[] = [];
+    const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, onPieces: (x) => void pieces.push(x) });
+    expect(() => parseOtkResult(JSON.parse(JSON.stringify(r)))).not.toThrow();
+    expect(m.seen.some((x) => x.spineAll)).toBe(true);
+    expect(m.marked()).not.toBeNull();
+    expect(pieces).toHaveLength(1);
+    const p = pieces[0]!;
+    expect(p.persona).toBe("pak");
+    expect(p.touched).toBeGreaterThanOrEqual(1);
+    expect(p.marked).toBeGreaterThanOrEqual(1);
+    // раскладка сервера: нашла кусок в тексте после редактора — перенесла в раздел пункта, нет — оставила с причиной
+    expect(p.moved.length + p.kept.length).toBeGreaterThanOrEqual(1);
+    for (const x of p.moved) expect(x).toContain(`→ ${m.marked()!.block}: ${m.marked()!.item}`);
+  }, 60_000);
+
+  it("с флагом, кусок найден в тексте после редактора: уходит в раздел своего пункта, в исходной главе его нет", async () => {
+    const m = marking({ echoEdit: true });
+    const pieces: MultiTopicPieces[] = [];
+    const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, onPieces: (x) => void pieces.push(x) });
+    expect(() => parseOtkResult(JSON.parse(JSON.stringify(r)))).not.toThrow();
+    const mark = m.marked()!;
+    expect(pieces[0]!.kept).toEqual([]);
+    expect(pieces[0]!.moved).toHaveLength(1);
+    expect(pieces[0]!.moved[0]).toMatch(new RegExp(`^\\w+ → ${mark.block}: ${mark.item}$`));
+    // глава-получатель считает кусок своей историей: 3 вопроса на раздел + кусок
+    expect(r.chapters.find((c) => c.block === mark.block)!.stories).toBe(4);
+  }, 60_000);
+
+  it("личность из таблиц: интервью нет — флаг ничего не меняет", async () => {
+    const a = await runOtkPersona({ persona: loadPersona("saule"), member: memberOf("saule"), ai: ai(), aiMode: "mock", rubric: false, bookJudge: false, now: () => 0 });
+    const pieces: MultiTopicPieces[] = [];
+    const b = await runOtkPersona({ persona: loadPersona("saule"), member: memberOf("saule"), ai: ai(), aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, onPieces: (x) => void pieces.push(x), now: () => 0 });
+    expect(pieces).toEqual([]);
+    expect(b.chapters).toEqual(a.chapters);
+  }, 60_000);
+});
+

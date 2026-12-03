@@ -26,6 +26,7 @@ import type { NamePair } from "@/lib/pipeline/names";
 import { dropRepeats, joinParts } from "@/lib/pipeline/sources";
 import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type FamilyEntity, type LifeBlock, type StoryFact } from "@/lib/types";
+import { readTouched, type Touched } from "@/lib/book/assemble/fragments";
 import { SimBudgetError, withBudget } from "./sim/budget";
 import { checkFacts, tally, type FactCheck } from "./sim/facts";
 import type { Persona } from "./sim/persona";
@@ -50,6 +51,8 @@ export interface AsmStory {
   /** Повтор рассказа из ранней главы — отдельной истории нет (как StepSkip конвейера) */
   skipped?: string;
   error?: string;
+  /** #689 (только с multiTopic): разметка рассказа и его записей-уточнений (stories.touched) — для раскладки кусков по главам */
+  touched?: Touched[];
 }
 
 export interface AsmChapter {
@@ -213,6 +216,11 @@ export async function storiesFromSimulation(
     namesOut?: NamePair[];
     /** ОТК #599: свой банк интервью — «полная книга» по N вопросов на раздел (eval/otk/sets.ts perBlockBank) */
     bank?: QuestionBank;
+    /**
+     * #689: интервью с флагом multi_topic (#677) — ответ размечается по всем главам; разметка историй возвращается в
+     * `touched`. Нет — интервью и его входы ИИ как раньше (кэш прежний).
+     */
+    multiTopic?: boolean;
   },
 ): Promise<AsmStory[]> {
   const kkOriginal = persona.bookLangs?.[0] === "kk";
@@ -225,7 +233,14 @@ export async function storiesFromSimulation(
     // перевод для связности не нужен (русский текст); рассказ по-казахски — русский текст = перевод kk → ru, как в конвейере
     bookLangs: kkOriginal ? ["kk", "ru"] : o.withKo ? ["ru", "ko"] : ["ru"],
     ...(o.bookAssembler ? { bookAssembler: true } : {}),
+    ...(o.multiTopic ? { keepRaw: true, deps: { multiTopic: async () => true } } : {}),
   });
+  // #689: разметка истории вместе с записями-уточнениями (ответ на экскурсию пишет свою) — как сервер (lib/book/assemble/job.ts)
+  const raw = sim.raw?.stories ?? [];
+  const touchedOf = (storyId: string): Touched[] => {
+    const list = raw.filter((x) => x.id === storyId || x.parent_story_id === storyId).flatMap((x) => readTouched(x.touched));
+    return list.filter((t, i) => list.findIndex((u) => u.item === t.item && u.quote.start === t.quote.start && u.quote.end === t.quote.end) === i);
+  };
   if (o.namesOut) o.namesOut.push(...(sim.names ?? []));
   return sim.chapters.map((c) => {
     const turns = sim.turns.filter((t) => t.questionId === c.questionId && (t.role === "persona" || t.role === "followup"));
@@ -248,6 +263,7 @@ export async function storiesFromSimulation(
       ...(c.original === "kk" && c.text_kk ? { text_kk: c.text_kk } : {}),
       ...(c.facts ? { facts: c.facts } : {}),
       ...(c.error ? { error: c.error } : {}),
+      ...(o.multiTopic ? { touched: touchedOf(c.storyId) } : {}),
     };
   });
 }

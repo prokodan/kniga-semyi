@@ -13,6 +13,7 @@ import { namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib
 import { namesMetric, voiceMetric } from "@/lib/book/assemble/metrics";
 import { chapterTitle, orderStories, thinChapter, type ChapterSource } from "@/lib/book/assemble/source";
 import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
+import { chapterPieces as tellerPieces, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
 import { bookLevel } from "@/lib/book/level";
 import { narratorWords } from "@/lib/book/level/link";
 import { makeLink } from "@/lib/book/level/link-run";
@@ -70,12 +71,34 @@ export interface OtkRunOptions {
    */
   translateRetryAi?: Ai;
   translateLadder?: readonly string[];
+  /**
+   * #689 (#677 E, ворота «ОТК на остальных персонажах»): книга как у семьи с флагом multi_topic — интервью симулятора
+   * размечает ответы по всем главам, источник главы = свои истории минус унесённые куски + чужие куски о ней (та же
+   * раскладка, что на сервере: lib/book/assemble/multi-topic.ts). У личностей из таблиц интервью нет — их книги не меняются.
+   */
+  multiTopic?: boolean;
+  /** #689: что разложила раскладка кусков (только с multiTopic у личности симулятора) */
+  onPieces?: (x: MultiTopicPieces) => void;
   commit?: string;
   variant?: string;
   /** Счётчики прогона на момент вызова: живые вызовы, кэш, цена — результат пишет разницу «после − до» */
   meter?: () => { live: number; cached: number; usd: number | null };
   models?: () => { stories: string[]; assemble: string[]; judge: string[] };
   now?: () => number;
+}
+
+/** #689: итог раскладки кусков по главам книги одной личности. */
+export interface MultiTopicPieces {
+  persona: string;
+  /** историй с разметкой / всего историй */
+  marked: number;
+  stories: number;
+  /** записей разметки (touched) */
+  touched: number;
+  /** перенесённые куски: «откуда → куда: пункты» */
+  moved: string[];
+  /** куски, оставшиеся на месте, с причиной */
+  kept: string[];
 }
 
 const softError = (e: unknown): e is AiUnavailableError | SimBudgetError => e instanceof AiUnavailableError || e instanceof SimBudgetError;
@@ -112,6 +135,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       maxCalls: o.maxCalls,
       bookAssembler: true,
       ...(bank ? { bank } : {}),
+      ...(o.multiTopic ? { multiTopic: true } : {}),
       // #529: семья RU + KR — истории переводятся на корейский (словарь семьи), как в конвейере
       ...(o.translate && langs.includes("ko") ? { withKo: true, namesOut: simNames } : {}),
     });
@@ -142,8 +166,28 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   }
   const drafts: Draft[] = [];
   const storiesPerBlock: Record<string, number> = {};
+  // #689 (флаг multi_topic): источник главы — из всех рассказов рассказчика, раскладкой сервера (job.ts): свои истории
+  // минус унесённые куски + чужие куски о главе. Без флага и у личностей из таблиц — свои истории раздела, как было.
+  const own = new Map(LIFE_BLOCKS.map((b) => [b, toSource(persona, b, stories, entities)] as const));
+  let piecesOf: ((block: LifeBlock) => OriginSource["stories"]) | null = null;
+  if (o.multiTopic && !scripted) {
+    const touchedOf = new Map(stories.map((s) => [s.id, s.touched ?? []] as const));
+    const teller: TellerStory[] = LIFE_BLOCKS.flatMap((b) => own.get(b)!.stories.map((s) => ({ ...s, block: b, touched: touchedOf.get(s.id) ?? [] })));
+    const opts = { question: (q: string) => stories.find((s) => s.questionId === q)?.question ?? "", originOf: (b: LifeBlock) => own.get(b)!.lang ?? "ru" };
+    const cuts = tellerCuts(teller, opts);
+    const laid = new Map(LIFE_BLOCKS.map((b) => [b, tellerPieces(b, teller, opts, cuts)] as const));
+    piecesOf = (b) => laid.get(b)!.stories;
+    o.onPieces?.({
+      persona: persona.key,
+      marked: teller.filter((s) => s.touched.length).length,
+      stories: teller.length,
+      touched: teller.reduce((n, s) => n + s.touched.length, 0),
+      moved: LIFE_BLOCKS.flatMap((b) => laid.get(b)!.in.map((p) => `${p.block} → ${b}: ${p.items.join(", ")}`)),
+      kept: LIFE_BLOCKS.flatMap((b) => laid.get(b)!.kept.map((k) => `${b} · ${k.item}: ${k.reason}`)),
+    });
+  }
   for (const block of LIFE_BLOCKS) {
-    const src = toSource(persona, block, stories, entities);
+    const src: OriginSource = piecesOf ? { ...own.get(block)!, stories: piecesOf(block) } : own.get(block)!;
     storiesPerBlock[block] = src.stories.length;
     if (!src.stories.length) continue;
     const d: Draft = { block, src, title: chapterTitle(block), answers: orderStories(src.stories, src.birthYear).flatMap((s) => s.answers), reasons: [], composed: null, checks: null, attempts: 0, thin: thinChapter(src), text: "", rubric: null, pairwise: null, unrated: false };

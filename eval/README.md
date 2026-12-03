@@ -118,6 +118,7 @@ npm run eval:assembler -- --mode full       # все наборы: ворота 
 npm run eval:assembler -- --mode rescore --from eval-out/otk/full.json    # ворота по артефакту, без ИИ
 npm run eval:assembler -- --mode ab --a main.json --b branch.json         # две ветки или два промпта попарно
 npm run eval:assembler -- --mode calibrate  # шум судьи: 6 глав × 3 — раз в неделю → eval/otk/calibration.json
+OTK_MULTI_TOPIC=1 npm run eval:assembler -- --mode full --personas pak,serik   # #689: книги симулятора с флагом multi_topic
 ```
 
 - **Как читать.** Вердикт — ответ на главный вопрос: «лучше» / «не хуже» / «хуже» (судья предпочитает рассказы) / «мало
@@ -129,6 +130,14 @@ npm run eval:assembler -- --mode calibrate  # шум судьи: 6 глав × 3
 - **Спецификация** — `lib/otk/spec.ts`: критерии и пороги, общие с продуктом. Поменяли порог → `--mode rescore` покажет новый
   вердикт по старому артефакту без вызовов ИИ.
 - **Из Actions:** eval → Run workflow → assembler ✓, mode `quick` / `full` / `calibrate`, personas_set `all` или список.
+- **С флагом `multi_topic`** (#689, ворота #677 E «ОТК на остальных персонажах»): вход **multi_topic ✓** (или
+  `OTK_MULTI_TOPIC=1`) — интервью личностей симулятора (`pak`, `serik`) размечает ответ по всем главам, источник главы
+  собирается раскладкой сервера (`lib/book/assemble/multi-topic.ts`: свои истории минус унесённые куски + чужие куски). В
+  логе личности — строка «multi_topic <личность>: разметка у N из M историй · кусков перенесено X, осталось на месте Y».
+  У личностей из таблиц интервью нет — их книги не меняются. Вход интервью другой → вызовы живые: только `mode full`
+  (в quick истории упрутся в лимит кэша), `personas_set pak,serik`.
+- **Интервью без флага не меняется** — `eval/interview-flag-off.test.ts`: отпечатки входов ИИ, реплик и состояния сессии
+  на 24 сочетаниях флагов, снятые на коммите до #688 (`eval/baseline/interview-flag-off.json`).
   Матрица: личность — задача, отчёт собирает `scripts/eval-matrix/merge.ts` той же `buildQualityReport`. Прежний отчёт
   «до / после» — только локально, запуском без `--mode`.
 - Код — `eval/otk/*` (прогон, наборы, отчёт, калибровка, ab), `lib/otk/*` (спецификация, судья, статистика, паспорт).
