@@ -349,17 +349,21 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   // #745 (флаг multi_topic): чужие куски глазами читателя — сколько глав открывается чужим куском и сколько кусков из
   // одного предложения. Считаем по тому, что показано: у собранной главы первый рассказ — по порядку её текста.
   if (piecesInfo) {
-    const cut = (t: string) => (t.length <= 200 ? t : `${t.slice(0, 200).replace(/\s+\S*$/u, "")}…`);
+    // одной строкой (абзацы куска — через « ⏎ »): пример идёт пунктом списка в отчёте
+    const cut = (raw: string) => {
+      const t = raw.replace(/\s*\n+\s*/g, " ⏎ ").replace(/[ \t]+/g, " ").trim();
+      return t.length <= 200 ? t : `${t.slice(0, 200).replace(/\s+\S*$/u, "")}…`;
+    };
     const foreign: MultiTopicPieces["foreign"] = { total: 0, oneSentence: [], chaptersWith: 0, openedBy: [] };
     for (const b of built) {
       const pieces = b.src.stories.filter((s) => s.from);
       if (!pieces.length) continue;
       foreign.total += pieces.length;
       foreign.chaptersWith += 1;
-      for (const s of pieces) if (sentencesOf(s.text).length === 1) foreign.oneSentence.push({ from: s.from!.block, to: b.block, items: s.from!.items, text: cut(s.text.trim()) });
+      for (const s of pieces) if (sentencesOf(s.text).length === 1) foreign.oneSentence.push({ from: s.from!.block, to: b.block, items: s.from!.items, text: cut(s.text) });
       const firstId = b.chapter.shown === "chapter" && b.composed?.storyOrder.length ? b.composed.storyOrder[0] : orderStories(b.src.stories, b.src.birthYear)[0]?.id;
       const first = b.src.stories.find((s) => s.id === firstId);
-      if (first?.from) foreign.openedBy.push({ block: b.block, shown: b.chapter.shown, from: first.from.block, items: first.from.items, sentences: sentencesOf(first.text).length, text: cut(first.text.trim()) });
+      if (first?.from) foreign.openedBy.push({ block: b.block, shown: b.chapter.shown, from: first.from.block, items: first.from.items, sentences: sentencesOf(first.text).length, text: cut(first.text) });
     }
     o.onPieces?.({ ...piecesInfo, foreign });
   }
