@@ -180,8 +180,63 @@ export interface Story {
    * вместо вопроса заново). Нет в старых строках / до миграции / без флага — null: вопрос банка по question_id.
    */
   question_text?: string | null;
+  /**
+   * #677 (флаг multi_topic): какие пункты костяка вне своего вопроса задел ответ (`touched` проверки полноты, основной ответ
+   * и ответы на уточнения). Нет до миграции / без флага — null.
+   */
+  touched?: StoryTouched[] | null;
+  /** #677 C (флаг multi_topic): куски ответа о других главах — для сборщика (M2) и секунды аудио. Нет — null. */
+  fragments?: StoryFragment[] | null;
+  /** #677 D (флаг long_record): части записи до 20 минут, по 5 минут (M4). Нет — null: запись одним файлом. */
+  audio_parts?: StoryAudioPart[] | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
+}
+
+/** #677 A: пункт костяка вне текущего вопроса, задетый ответом (= элемент `touched` ответа completeness). */
+export interface StoryTouched {
+  /** Пункт костяка: «Y6» */
+  item: string;
+  /** Вопрос банка пункта: «youth-06» */
+  questionId?: string;
+  level: "full" | "partial";
+  /** ≤ 3 пункта минимума, которых нет */
+  missing: string[];
+  /** ≤ 120 знаков словами рассказчика — для «Вы рассказывали: «…»» */
+  cue: string;
+  /** Первые и последние ≤ 8 слов куска дословно из ответа */
+  quote: { start: string; end: string };
+  /** Запись, в чьём ответе нашлось (уточнение — своя запись с parent_story_id); нет — сама история */
+  story_id?: Uuid;
+}
+
+/**
+ * #677 C (M2 уточняет поля своим PR через Z6): кусок рассказа о другой главе. Строится из `touched.quote` по расшифровке,
+ * переносится на текст после редактора; не нашли надёжно — куска нет (остаётся в исходной главе).
+ */
+export interface StoryFragment {
+  /** Пункт костяка, о котором кусок */
+  item: string;
+  /** Глава, куда кусок переносится */
+  block: LifeBlock;
+  quote: { start: string; end: string };
+  /** Текст куска после редактора (то, что уходит в чужую главу) */
+  text?: string;
+  /** Секунды в исходном аудио (вторая очередь); нет — играем весь рассказ */
+  start_sec?: number | null;
+  end_sec?: number | null;
+}
+
+/** #677 D (M4 уточняет поля своим PR через Z6): часть длинной записи — кусок до 5 минут, грузится по ходу записи. */
+export interface StoryAudioPart {
+  /** Номер части с 0 */
+  index: number;
+  /** Путь в бакете audio */
+  audio_url: string;
+  duration_sec?: number | null;
+  /** Расшифровка части (склейка частей = stories.transcript) */
+  transcript?: string | null;
+  status?: "uploaded" | "transcribing" | "ready" | "failed";
 }
 
 /** #447: статус главы сборщика (book_chapters.status). Показывать можно только ready. */
