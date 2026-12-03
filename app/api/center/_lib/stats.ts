@@ -1,12 +1,15 @@
 // Кабинет АКНЦ (I9): чистая сводка из строк базы — счётчики, список семей, архив, волонтёры.
 // Без next/* и без базы — проверяется тестами. Источник строк — ./source.ts (Supabase или память).
 import type { BookStatus, Family, KioskVolunteer, SessionMode, Story, Storyteller } from "@/lib/types";
+import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
 
 export type FamilyRow = Pick<Family, "id" | "name" | "source" | "archive_consent" | "is_demo" | "created_at">;
 export type StorytellerRow = Pick<Storyteller, "id" | "family_id" | "name" | "birth_year" | "consent_at" | "created_at">;
 export type StoryRow = Pick<Story, "family_id" | "status" | "parent_story_id" | "duration_sec" | "created_at">;
 export type BookRow = { family_id: string; status: BookStatus; built_at: string | null; created_at: string };
 export type SessionRow = { family_id: string; volunteer_id: string | null; mode: SessionMode; started_at: string };
+/** #587: согласие галочкой (family_consents, флаг consent_v2) — у семей киоска на v2; без флага строк нет */
+export type ConsentRow = Pick<FamilyConsent, "family_id" | "storyteller_id" | "kind">;
 
 export interface CenterRows {
   families: FamilyRow[];
@@ -15,6 +18,7 @@ export interface CenterRows {
   books: BookRow[];
   sessions: SessionRow[];
   volunteers: KioskVolunteer[];
+  consents?: ConsentRow[];
 }
 
 /** Статус книги семьи: последняя строка books или «нет книги». */
@@ -30,8 +34,10 @@ export interface CenterCounters {
   families: Counter;
   kioskFamilies: Counter;
   elders: Counter;
-  /** Старейшины, давшие голосовое согласие */
+  /** Старейшины, давшие согласие: голосовое или (#587, consent_v2) галочкой */
   consented: number;
+  /** #587: из них — галочкой (0 — у всех голосовое, подпись «Голосовое согласие», как раньше) */
+  checkConsented: number;
   stories: Counter;
   readyStories: Counter;
   /** Минуты голоса: сумма duration_sec всех записей, включая ответы на уточнения */
@@ -83,8 +89,13 @@ export function applyFilter(rows: CenterRows, filter: CenterFilter = {}): Center
     books: own(rows.books),
     sessions: own(rows.sessions),
     volunteers: rows.volunteers,
+    ...(rows.consents ? { consents: own(rows.consents) } : {}),
   };
 }
+
+/** Есть ли у рассказчика согласие любого вида (голосовое или галочка за него / за всю семью). */
+const consentOf = (rows: CenterRows, st: Pick<StorytellerRow, "id" | "family_id" | "consent_at">) =>
+  hasRecordingConsent(st, (rows.consents ?? []).filter((c) => c.family_id === st.family_id));
 
 /** Последняя книга каждой семьи. */
 function latestBooks(books: BookRow[]): Map<string, BookRow> {
@@ -117,7 +128,8 @@ export function buildCounters(rows: CenterRows, since: Date): CenterCounters {
       (f) => f.created_at,
     ),
     elders: count(rows.storytellers, (s) => s.created_at),
-    consented: rows.storytellers.filter((s) => s.consent_at).length,
+    consented: rows.storytellers.filter((s) => consentOf(rows, s)).length,
+    checkConsented: rows.storytellers.filter((s) => !s.consent_at && consentOf(rows, s)).length,
     stories: count(main, (s) => s.created_at),
     readyStories: count(ready, (s) => s.created_at),
     minutes: { total: minutes(sec(rows.stories)), today: minutes(sec(rows.stories.filter((s) => isToday(s.created_at)))) },
@@ -154,7 +166,7 @@ export function buildFamilies(rows: CenterRows): CenterFamily[] {
         isDemo: f.is_demo,
         archive: f.archive_consent,
         createdAt: f.created_at,
-        storytellers: st.map((s) => ({ name: s.name, birthYear: s.birth_year, consent: Boolean(s.consent_at) })),
+        storytellers: st.map((s) => ({ name: s.name, birthYear: s.birth_year, consent: consentOf(rows, s) })),
         stories: c,
         minutes: minutes(all.reduce((sum, s) => sum + (Number(s.duration_sec) || 0), 0)),
         book: latest.get(f.id)?.status ?? "none",

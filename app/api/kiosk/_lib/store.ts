@@ -8,6 +8,8 @@ import type { Family, KioskVolunteer, Session, StoryStatus, Storyteller } from "
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore, type FamilyStore, type FamilyView, type NewFamily } from "@/lib/db/access";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
+import { familyConsents } from "@/lib/consent";
+import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
 
 export interface NewElder {
   name: string;
@@ -15,6 +17,8 @@ export interface NewElder {
   birth_year: number | null;
   birth_place: string | null;
   photo: NewFamily["photo"];
+  /** #587 «Киоск на v2»: флаги v2 новой семье (KIOSK_LABS); пусто — семья без labs, как раньше (v1) */
+  labs?: string[];
 }
 
 export interface QueueItem {
@@ -64,6 +68,8 @@ export const isUuid = (v: string) => UUID_RE.test(v);
 
 type StoryRow = { family_id: string; status: StoryStatus; parent_story_id: string | null };
 type SessionRow = { family_id: string; volunteer_id: string | null; started_at: string; mode?: string };
+/** #577 / #587: согласие галочкой (family_consents) — у семей киоска с consent_v2; без флага строк нет */
+type ConsentRow = Pick<FamilyConsent, "family_id" | "storyteller_id" | "kind">;
 
 /**
  * Счётчики глав: ответы на уточнения — часть основной истории, отдельно не считаем.
@@ -93,6 +99,7 @@ export function buildQueue(input: {
   sessions: SessionRow[];
   volunteers: Pick<KioskVolunteer, "id" | "name">[];
   photoUrls?: Map<string, string | null>;
+  consents?: ConsentRow[];
 }): QueueItem[] {
   const vol = new Map(input.volunteers.map((v) => [v.id, v.name]));
   return input.families
@@ -108,7 +115,7 @@ export function buildQueue(input: {
         birthYear: st?.birth_year ?? null,
         photoUrl: st ? (input.photoUrls?.get(st.id) ?? null) : null,
         createdAt: f.created_at,
-        consent: Boolean(st?.consent_at),
+        consent: st ? hasRecordingConsent(st, (input.consents ?? []).filter((c) => c.family_id === f.id)) : false,
         archive: f.archive_consent,
         volunteer: volunteerId ? (vol.get(volunteerId) ?? null) : null,
         lastAt,
@@ -185,6 +192,7 @@ export class MemoryKioskStore implements KioskStore {
       stories: [...this.families.stories.values()].filter((s) => ids.has(s.family_id)),
       sessions: sessions.filter((s: Session) => ids.has(s.family_id)),
       volunteers: [...this.volunteers.values()],
+      consents: (await Promise.all([...ids].map((id) => familyConsents(id)))).flat(),
     });
   }
 }
@@ -196,6 +204,8 @@ function toNewFamily(input: NewElder): NewFamily {
     contact: null,
     storyteller: { name: input.name, name_ko: input.name_ko, birth_year: input.birth_year, birth_place: input.birth_place },
     photo: input.photo,
+    // #587: «Киоск на v2» — labs пишутся при создании семьи (как приглашение команды); пусто — колонку не трогаем
+    ...(input.labs?.length ? { labs: input.labs } : {}),
   };
 }
 
@@ -283,6 +293,8 @@ export class SupabaseKioskStore implements KioskStore {
       if (r.error) fail(`очередь: ${what}`, r.error);
     }
     const storytellers = (st.data ?? []) as QueueStoryteller[];
+    // #587: галочки согласия (consent_v2). Таблицы может ещё не быть — тогда согласие только голосовое, как раньше
+    const consents = await this.db.from("family_consents").select("family_id, storyteller_id, kind").in("family_id", ids);
     const photoUrls = new Map<string, string | null>();
     await Promise.all(
       storytellers.filter((s) => s.photo_url).map(async (s) => photoUrls.set(s.id, await this.families.photoUrl(s.photo_url!))),
@@ -294,6 +306,7 @@ export class SupabaseKioskStore implements KioskStore {
       sessions: (sessions.data ?? []) as SessionRow[],
       volunteers: (volunteers.data ?? []) as Pick<KioskVolunteer, "id" | "name">[],
       photoUrls,
+      consents: consents.error ? [] : ((consents.data ?? []) as ConsentRow[]),
     });
   }
 }

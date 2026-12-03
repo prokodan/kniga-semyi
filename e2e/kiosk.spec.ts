@@ -1,4 +1,4 @@
-// Киоск АКНЦ (I13) на планшете: PIN → новый старейшина → голосовое согласие + архив → запись → очередь дня.
+// Киоск АКНЦ (I13) на планшете: PIN → новый старейшина → согласие + архив → запись → очередь дня.
 // На киоске нет «загрузить файл», поэтому микрофон — заглушка MediaRecorder (см. fakeMicrophone).
 import { expect, test } from "@playwright/test";
 import { E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
@@ -27,12 +27,18 @@ test("киоск: PIN → старейшина → согласие → запи
     await page.waitForURL(/\/kiosk\/session\//);
   });
 
-  await test.step("голосовое согласие и галочка архива АКНЦ", async () => {
+  // #587: в этом прогоне включены все флаги — согласие галочкой (consent_v2), как на /start v2. Голосовое согласие
+  // (киоск v1, как в проде) — e2e/kiosk-v2.prod.spec.ts.
+  await test.step("согласие галочкой и галочка архива АКНЦ", async () => {
     await expect(page.getByRole("heading", { name: "Согласие на запись" })).toBeVisible();
-    await page.getByRole("checkbox").check();
-    await expect(page.getByRole("checkbox")).toBeChecked();
-    await recordWithMic(page, "Записать согласие", 800);
-    await page.getByRole("button", { name: "Сохранить согласие" }).click();
+    await expect(page.getByRole("button", { name: "Записать согласие" })).toHaveCount(0);
+    const archive = page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ });
+    await archive.check();
+    await expect(archive).toBeChecked();
+    const next = page.getByRole("button", { name: "Дальше — к вопросам" });
+    await expect(next).toBeDisabled();
+    await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+    await next.click();
     await expect(page.getByText(/Записано рассказов сегодня: 0/)).toBeVisible({ timeout: 30_000 });
   });
 

@@ -6,7 +6,7 @@ import type { Book, KioskVolunteer, Session } from "@/lib/types";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { getKioskStore, isUuid, type MemoryKioskStore } from "@/app/api/kiosk/_lib/store";
-import type { BookRow, CenterRows, SessionRow } from "./stats";
+import type { BookRow, CenterRows, ConsentRow, SessionRow } from "./stats";
 
 export class CenterError extends Error {
   constructor(
@@ -56,7 +56,10 @@ class SupabaseCenterSource implements CenterSource {
     ] as const) {
       if (r.error) fail(what, r.error);
     }
+    // #587: галочки согласия (consent_v2). Таблицы может ещё не быть — тогда только голосовые, как раньше
+    const consents = await this.db.from("family_consents").select("family_id, storyteller_id, kind").range(0, MAX);
     return {
+      consents: consents.error ? [] : ((consents.data ?? []) as ConsentRow[]),
       families: (families.data ?? []) as CenterRows["families"],
       storytellers: (storytellers.data ?? []) as CenterRows["storytellers"],
       stories: (stories.data ?? []) as CenterRows["stories"],

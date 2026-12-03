@@ -61,12 +61,14 @@ for (const vp of SCREENS) {
       await page.getByRole("button", { name: "Дальше — согласие и запись" }).click();
       await page.waitForURL(/\/kiosk\/session\//);
 
+      // #587: в этом прогоне включены все флаги — согласие галочкой (consent_v2), как на /start v2. Голосовое — в
+      // e2e/kiosk-v2.prod.spec.ts (без флагов, как в проде).
       await expect(page.getByRole("heading", { name: "Согласие на запись" })).toBeVisible();
-      await page.getByRole("checkbox").check();
+      await page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ }).check();
       await shot(page, "consent");
-      await recordWithMic(page, "Записать согласие", 600);
-      await shot(page, "consent-recorded");
-      await page.getByRole("button", { name: "Сохранить согласие" }).click();
+      await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+      await shot(page, "consent-checked");
+      await page.getByRole("button", { name: "Дальше — к вопросам" }).click();
 
       await expect(page.getByRole("button", { name: "Начать запись" })).toBeVisible({ timeout: 30_000 });
       await shot(page, "question");

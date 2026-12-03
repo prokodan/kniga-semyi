@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { kioskLabs } from "@/lib/flags/kiosk";
+import { kioskV2State } from "@/lib/flags/kiosk-switch";
 import { setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
 import { kioskError, ok, requireKioskApi } from "../_lib/http";
@@ -33,6 +35,7 @@ const Fields = z.object({
 // POST /api/kiosk/families — карточка старейшины (multipart/form-data):
 // name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр).
 // Создаёт families (source = 'kiosk') + storytellers. Ответ 201: { familyId, storytellerId, volunteerId, url }.
+// #587: «Киоск на v2» включён (флаг kiosk_v2 / переключатель в /admin/families) — семье сразу labs = KIOSK_LABS.
 export async function POST(req: Request) {
   try {
     await requireKioskApi();
@@ -66,7 +69,9 @@ export async function POST(req: Request) {
       photo = { bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type };
     }
 
+    const labs = kioskLabs((await kioskV2State()).on);
     const { family, storyteller } = await store.createElder({
+      labs,
       name: f.name,
       name_ko: f.nameKo,
       birth_year: f.birthYear,

@@ -5,6 +5,9 @@
 // (components/recorder) и те же ручки семьи (/api/upload-url, /api/consent, /api/stories) по токену семьи,
 // который сервер отдаёт только вошедшему по PIN планшету. Интервью-агент I10 — /api/sessions с mode = 'kiosk'
 // и volunteer_id; недоступен — идём по банку вопросов сами.
+// #587 «Киоск на v2» (флаги семьи): consentMode "check" (consent_v2) — согласие галочкой вместо голосового, как на /start;
+// assembler (book_assembler) — интервью по костяку: вопросы ведёт только сервер, без него — «Попробовать ещё раз»
+// (банк v1 на планшете костяк не знает).
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
@@ -17,6 +20,7 @@ import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
 import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "@/app/(family)/_ui/speak";
 import { WaitSkip } from "@/app/(family)/_ui/WaitSkip";
 import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
+import { ConsentCheck } from "@/components/legal/ConsentCheck";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
 interface QuestionView {
@@ -49,7 +53,7 @@ interface Current {
   progress?: InterviewProgressView;
 }
 
-type Phase = "consent" | "loading" | "ask" | "waiting" | "finished";
+type Phase = "consent" | "loading" | "ask" | "waiting" | "finished" | "offline";
 
 const POLL_TRIES = 6;
 const POLL_MS = 2500;
@@ -85,6 +89,10 @@ export interface KioskSessionProps {
   voice?: boolean;
   /** #677 D: флаг long_record — запись рассказа до 20 минут частями по 5 (согласие — как раньше, до 2 минут) */
   longRecord?: boolean;
+  /** #587 (флаг consent_v2): "check" — согласие галочкой (/api/consent/agree); по умолчанию — голосовое */
+  consentMode?: "voice" | "check";
+  /** #587 (флаг book_assembler): интервью по костяку — без интервью-агента не идём по банку v1, а просим повторить */
+  assembler?: boolean;
 }
 
 export function KioskSession(props: KioskSessionProps) {
@@ -103,6 +111,8 @@ export function KioskSession(props: KioskSessionProps) {
   const [take, setTake] = useState(0);
   const recording = useSpeechBlocked(); // #100: идёт запись — «Озвучить» недоступна
   const [count, setCount] = useState(0);
+  const [agreed, setAgreed] = useState(false);
+  const [agreeBusy, setAgreeBusy] = useState(false);
 
   const session = useRef<string | null>(null);
   const local = useRef<{ done: Set<string>; later: string[] }>({ done: new Set(props.answeredQuestionIds), later: [] });
@@ -146,6 +156,17 @@ export function KioskSession(props: KioskSessionProps) {
       show(q ? asQuestion(bankView(q), { progress: localProgress(QUESTIONS, done, q) }) : null, msg ?? (q ? null : "Все вопросы позади — спасибо огромное!"));
     },
     [show],
+  );
+
+  /** Интервью-агент недоступен: v1 — дальше по банку на планшете; по костяку (#587) — экран «Попробовать ещё раз». */
+  const agentDown = useCallback(
+    (msg?: string | null) => {
+      if (!props.assembler) return nextLocal(msg);
+      persist(null);
+      setCurrent(null);
+      setPhase("offline");
+    },
+    [nextLocal, persist, props.assembler],
   );
 
   const apply = useCallback(
@@ -207,11 +228,11 @@ export function KioskSession(props: KioskSessionProps) {
       }
       show(c);
     } catch (e) {
-      console.warn("[kiosk] интервью-агент недоступен, идём по банку:", e instanceof Error ? e.message : e);
+      console.warn("[kiosk] интервью-агент недоступен:", e instanceof Error ? e.message : e);
       session.current = null;
-      nextLocal();
+      agentDown();
     }
-  }, [apply, familyId, nextLocal, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
+  }, [agentDown, apply, familyId, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
 
   useEffect(() => {
     if (phase !== "loading" || started.current) return;
@@ -250,6 +271,27 @@ export function KioskSession(props: KioskSessionProps) {
       setArchive(!next);
       setArchiveError(e instanceof Error ? e.message : "Не сохранилось. Нажмите ещё раз.");
     }
+  }
+
+  // #587 (consent_v2): галочка согласия — та же ручка, что у запасного экрана семьи
+  async function agreeConsent() {
+    if (!agreed || agreeBusy) return;
+    setAgreeBusy(true);
+    setError(null);
+    try {
+      await postJson("/api/consent/agree", token, { storytellerId: storyteller.id, agree: true });
+      setPhase("loading");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не сохранилось. Нажмите ещё раз.");
+    } finally {
+      setAgreeBusy(false);
+    }
+  }
+
+  function retry() {
+    setError(null);
+    started.current = false;
+    setPhase("loading");
   }
 
   async function sendConsent(t: Take, onProgress: (p: number) => void) {
@@ -320,10 +362,10 @@ export function KioskSession(props: KioskSessionProps) {
       apply(skipped, prev);
     } catch (e) {
       if (isGone(e)) return restart(prev);
-      console.warn("[kiosk] агент не ответил, идём по банку:", e instanceof Error ? e.message : e);
+      console.warn("[kiosk] агент не ответил:", e instanceof Error ? e.message : e);
       session.current = null;
       local.current.done.add(prev.question.id);
-      nextLocal();
+      agentDown();
     }
   }
 
@@ -423,7 +465,7 @@ export function KioskSession(props: KioskSessionProps) {
         </div>
       )}
 
-      {phase === "consent" && (
+      {phase === "consent" && props.consentMode !== "check" && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-8">
           <section className="flex min-h-0 flex-col gap-4">
             <h1 className="font-serif text-3xl leading-tight sm:text-4xl">Согласие на запись</h1>
@@ -443,6 +485,46 @@ export function KioskSession(props: KioskSessionProps) {
             </label>
             {archiveError && <p className="text-danger">{archiveError}</p>}
           </section>
+        </div>
+      )}
+
+      {/* #587 (consent_v2): согласие галочкой — как на /start v2; архив АКНЦ — отдельной галочкой, как раньше */}
+      {phase === "consent" && props.consentMode === "check" && (
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-8">
+          <section className="flex min-h-0 flex-col gap-4">
+            <h1 className="font-serif text-3xl leading-tight sm:text-4xl">Согласие на запись</h1>
+            <p className="text-elder text-ink-soft">
+              Расскажите, что рассказ запишется для книги семьи, и спросите, согласен ли {storyteller.name}. Если да — поставьте галочку.
+            </p>
+            <div className="text-elder [&_input]:size-8">
+              <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen />
+            </div>
+          </section>
+          <section className="flex min-h-0 flex-col justify-center gap-6">
+            <button type="button" onClick={() => void agreeConsent()} disabled={!agreed || agreeBusy} className={kPrimary}>
+              {agreeBusy ? "Сохраняем…" : "Дальше — к вопросам"}
+            </button>
+            {!agreed && <p className="text-center text-ink-soft">Поставьте галочку согласия — тогда можно начать запись.</p>}
+            {error && <p className="text-elder text-danger">{error}</p>}
+            <label className="flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-line bg-paper p-5 text-elder">
+              <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
+              <span>
+                Семья согласна передать записи в архив АКНЦ
+                <span className="block text-base text-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
+              </span>
+            </label>
+            {archiveError && <p className="text-danger">{archiveError}</p>}
+          </section>
+        </div>
+      )}
+
+      {phase === "offline" && (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
+          <p className="text-kiosk text-ink-soft">Не получилось получить следующий вопрос. Рассказы сохранены.</p>
+          <p className="text-elder text-muted">Проверьте интернет и попробуйте ещё раз.</p>
+          <button type="button" onClick={retry} className={kPrimary}>
+            Попробовать ещё раз
+          </button>
         </div>
       )}
 
