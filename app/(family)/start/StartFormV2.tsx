@@ -7,12 +7,13 @@
 // без выбора, он в строке-итоге), умолчания из выбранной семьи (как в #233 / #301), живая строка «Рассказ: … · Книга: …».
 // Название книги подсказываем из имени или фамилии рассказчика, пока семья не написала своё.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { GENERAL_CHOICE, START_DEFAULT_PACKS, bookChoicesFor, defaultsFor, packChoices, spokenChoices, startSummary, type Choice } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
-import { GenderChoice, field, label, shrinkPhoto, type StartPrefill } from "./StartForm";
+import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./StartForm";
+import { useStartDraft } from "./useStartDraft";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
@@ -63,6 +64,7 @@ export function StartFormV2({
   genderOn = false,
   invite,
   consentOn = false,
+  from = "/start",
 }: {
   prefill?: StartPrefill;
   /** флаг storyteller_gender (или приглашение) — поле пола */
@@ -73,6 +75,8 @@ export function StartFormV2({
   invite?: string;
   /** #577: флаг consent_v2 (или приглашение) — галочка согласия, без неё книгу не создать */
   consentOn?: boolean;
+  /** #768: адрес этой формы с параметрами — для «Назад» с документа */
+  from?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -118,6 +122,48 @@ export function StartFormV2({
 
   const n = { who: 1, langs: 2, book: choices ? 3 : 2 };
 
+  // #768: остальные поля — в состоянии, чтобы черновик (sessionStorage) вернул их после «Назад» с политики
+  const [vals, setVals] = useState<Record<string, string>>({
+    birthYear: prefill.birthYear ?? "",
+    birthPlace: prefill.birthPlace ?? "",
+    storytellerNameKo: prefill.storytellerNameKo ?? "",
+    giftDate: "",
+  });
+  const [gender, setGender] = useState<"f" | "m" | "">(prefill.gender ?? "");
+  const bind = (k: string) => ({
+    name: k,
+    value: vals[k] ?? "",
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setVals((v) => ({ ...v, [k]: e.target.value })),
+  });
+  const formRef = useRef<HTMLFormElement>(null);
+  const draft = useStartDraft({
+    kind: "v2",
+    formRef,
+    extra: () => ({ titleTouched }),
+    onRestore(d, blob) {
+      const f = d.fields;
+      setVals((v) => {
+        const next = { ...v };
+        for (const k of Object.keys(next)) if (typeof f[k] === "string") next[k] = f[k];
+        return next;
+      });
+      if (typeof f.storytellerName === "string") setWho(f.storytellerName);
+      if (f.storytellerGender !== undefined) setGender(genderOf(f.storytellerGender));
+      if (d.titleTouched && typeof f.name === "string") {
+        setTitleTouched(true);
+        setTitle(f.name);
+      }
+      if (choices) {
+        setPacks(d.packs.filter((p) => p !== "general"));
+        setGeneralPicked(d.packs.includes("general"));
+        if (f.spoken) setSpoken(f.spoken);
+        if (f.book) setBook(f.book);
+      }
+      setAgreed(d.agreed);
+      if (blob) setPhoto({ blob, preview: URL.createObjectURL(blob) });
+    },
+  });
+
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     setPhotoNote(null);
@@ -125,11 +171,14 @@ export function StartFormV2({
     try {
       const blob = await shrinkPhoto(file);
       setPhoto({ blob, preview: URL.createObjectURL(blob) });
+      draft.keepPhoto(blob);
     } catch {
       if (file.size <= 3.5 * 1024 * 1024 && file.type.startsWith("image/")) {
         setPhoto({ blob: file, preview: URL.createObjectURL(file) });
+        draft.keepPhoto(file);
       } else {
         setPhoto(null);
+        draft.keepPhoto(null);
         setPhotoNote("Это фото не получилось открыть. Можно выбрать другое или добавить позже.");
       }
     }
@@ -153,6 +202,7 @@ export function StartFormV2({
       const res = await fetch("/api/families", { method: "POST", body: form });
       const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string };
       if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось создать книгу. Попробуйте ещё раз.");
+      draft.clear();
       router.push(`${data.url}?new=1`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не получилось создать книгу. Попробуйте ещё раз.");
@@ -161,7 +211,7 @@ export function StartFormV2({
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-6" data-start="v2">
+    <form ref={formRef} onSubmit={(e) => void onSubmit(e)} onChange={draft.save} className="flex flex-col gap-6" data-start="v2">
       {invite && <input type="hidden" name="invite" value={invite} />}
 
       <fieldset className={block}>
@@ -179,21 +229,21 @@ export function StartFormV2({
             autoComplete="off"
           />
         </label>
-        {genderOn && <GenderChoice initial={prefill.gender} />}
+        {genderOn && <GenderChoice value={gender} onChange={setGender} />}
         <div className="flex flex-col gap-4">
           <label className={label}>
             Год рождения
-            <input name="birthYear" defaultValue={prefill.birthYear} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="Например, 1950" />
+            <input {...bind("birthYear")} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="Например, 1950" />
           </label>
           <label className={label}>
             Где родились
-            <input name="birthPlace" defaultValue={prefill.birthPlace} maxLength={160} className={field} placeholder="Город или село" />
+            <input {...bind("birthPlace")} maxLength={160} className={field} placeholder="Город или село" />
           </label>
         </div>
         {showKo && (
           <label className={label}>
             Имя по-корейски <span className="text-sm text-muted">(если есть, можно пропустить)</span>
-            <input name="storytellerNameKo" defaultValue={prefill.storytellerNameKo} maxLength={120} className={field} placeholder="Хангылем, если знаете" lang="ko" />
+            <input {...bind("storytellerNameKo")} maxLength={120} className={field} placeholder="Хангылем, если знаете" lang="ko" />
           </label>
         )}
         <div className="flex items-center gap-4">
@@ -269,14 +319,14 @@ export function StartFormV2({
         </label>
         <label className={label}>
           Когда хотите подарить книгу? <span className="text-sm text-muted">(можно пропустить)</span>
-          <input name="giftDate" type="date" className={`${field} min-h-12`} />
+          <input {...bind("giftDate")} type="date" className={`${field} min-h-12`} />
         </label>
       </fieldset>
 
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
 
       {/* #577 (флаг consent_v2): галочка согласия; без неё «Создать книгу» недоступна */}
-      {consentOn && <ConsentCheck checked={agreed} onChange={setAgreed} from="/start" />}
+      {consentOn && <ConsentCheck checked={agreed} onChange={setAgreed} from={from} />}
 
       <button
         type="submit"

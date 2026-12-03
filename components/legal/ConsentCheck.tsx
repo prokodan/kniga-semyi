@@ -1,12 +1,55 @@
 "use client";
 // #577 (флаг consent_v2): галочка согласия — на /start (при создании книги) и на запасном экране /consent/<токен>.
 // Галочка ставится без открытия ссылки; ссылка на политику открывается в новой вкладке — введённое не теряется.
+// #768: на iPhone документ часто открывается в той же вкладке, и при возврате «Назад» страница грузится заново.
+// Галочку помним в sessionStorage этой вкладки по странице `from` (30 мин) и ставим обратно при возврате — так на
+// /consent и в киоске (и по ссылке в подвале) она не слетает; поля /start возвращает их черновик (start/draft.ts).
+import { useEffect, useRef } from "react";
 import { CONSENT_UI } from "@/lib/consent/rules";
-import { inlineTap, legalHref } from "./PolicyLink";
+import { LEGAL_RETURN_PREFIX as RETURN_PREFIX, inlineTap, legalHref } from "./PolicyLink";
+
+const RETURN_TTL_MS = 30 * 60 * 1000;
+
+function remember(from: string, checked: boolean) {
+  try {
+    if (checked) window.sessionStorage.setItem(RETURN_PREFIX + from, JSON.stringify({ checked, at: Date.now() }));
+    else window.sessionStorage.removeItem(RETURN_PREFIX + from);
+  } catch {
+    /* приватный режим — без памяти */
+  }
+}
+
+/** Ставила ли семья галочку на этой странице в этой вкладке (не раньше 30 мин назад). */
+function recall(from: string): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(RETURN_PREFIX + from);
+    if (!raw) return false;
+    const v = JSON.parse(raw) as { checked?: unknown; at?: unknown };
+    return v.checked === true && typeof v.at === "number" && Date.now() - v.at < RETURN_TTL_MS;
+  } catch {
+    return false;
+  }
+}
 
 const link = `${inlineTap} text-seal underline underline-offset-4`;
 
 export function ConsentCheck({ checked, onChange, from, screen = false }: { checked: boolean; onChange: (v: boolean) => void; from: string; screen?: boolean }) {
+  const restore = useRef(onChange);
+  const mounted = useRef(false);
+  useEffect(() => {
+    restore.current = onChange;
+  });
+  useEffect(() => {
+    if (recall(from)) restore.current(true);
+  }, [from]);
+  useEffect(() => {
+    // первый проход — не затирать то, что только что восстановили
+    if (!mounted.current) {
+      mounted.current = true;
+      if (!checked) return;
+    }
+    remember(from, checked);
+  }, [from, checked]);
   return (
     <div className="flex flex-col gap-4" data-testid="consent-check">
       <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink">
