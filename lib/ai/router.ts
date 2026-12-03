@@ -214,6 +214,8 @@ export function createRouter(deps: RouterDeps) {
           ),
         ]);
         const parsed = outputSchemas[step].safeParse(res.output);
+        if (step === "assemble" && (input as { link?: unknown }).link) console.log(`[probe-643] ${entry.model} ok=${parsed.success} raw=${JSON.stringify(res.output).slice(0, 700)}${parsed.success ? "" : ` err=${JSON.stringify(parsed.error.issues).slice(0, 600)}`}`);
+        if (!parsed.success && step === "assemble") console.log(`[probe-643] ${entry.model} chapter bad format: ${JSON.stringify(parsed.error.issues).slice(0, 600)} raw=${JSON.stringify(res.output).slice(0, 400)}`);
         if (!parsed.success) throw new ProviderError(`неверный формат: ${parsed.error.message.slice(0, 200)}`, "bad_output", entry.provider);
 
         const cost = estimateCostUsd(entry.model, settings.paid, res.usage, now());
