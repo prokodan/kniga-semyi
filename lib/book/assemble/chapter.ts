@@ -1,10 +1,11 @@
 // #447 (docs/v2/BOOK_ASSEMBLER.md §3.4–3.5): один заход сборки главы и оценка «Связности». Без базы: сервер
 // (lib/book/assemble/job.ts) и eval (eval/assembler.ts) вызывают одно и то же.
+//   runAssemble — вызов шага assemble с повтором при «неверном формате» / «ответ не JSON» (#643, #576 п. 2);
 //   assembleOnce — шаг ИИ assemble (ai_cache по хэшу входа — в роутере) → compose → проверки кодом;
 //   assembleWithRetry — то же + ОДИН повтор с замечанием проверок (eval; сервер делает повтор отдельным заходом);
 //   judgeChapter — отдельная модель-оценщик (шаг judge, eval/judge.coherence.md): видит главу и пары «вопрос → ответ».
 import type { AiRouter } from "@/lib/ai/router";
-import { AiUnavailableError } from "@/lib/ai/types";
+import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type Composed } from "./checks";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import type { ChapterOrigin } from "./origin";
@@ -29,9 +30,45 @@ export interface Assembled {
  */
 export type OriginSource = ChapterSource & { lang?: ChapterOrigin };
 
+/** Сбой формата шага assemble: ответ не прошёл схему («неверный формат: … too_big …») или вовсе не JSON. */
+const ASSEMBLE_BAD_FORMAT = /неверный формат|не JSON/i;
+
+/**
+ * #643 / #576 п. 2: шаг assemble (сборка главы и связка между главами) ответил не по формату — это ещё не сбой шага.
+ * Тот же приём, что у оценщика (#527, judgeChapter) и попарного судьи (judgeOrder в lib/otk/pairwise.ts):
+ *   1) вызов как есть; 2) ОДИН повтор мимо кэша; 3) следующая модель маршрута assemble — без моделей, ответивших не по
+ *   формату (роутер и сам идёт по маршруту дальше; этот заход нужен, когда маршрут сужен или модель осталась одна).
+ * `formatNote` — замечание о форме ответа для повтора (вход retry_note; у связки — «в stories номер истории, а не текст»):
+ * вход повтора тогда другой, у него свой ключ ai_cache — читать кэш можно (сбойный ответ в кэш не попадает), и прогон
+ * eval «из кэша» остаётся воспроизводимым (#605). Без замечания вход тот же — повтор идёт мимо кэша.
+ * Не помогло — уходит ошибка со сбоем формата: сервер пишет «ИИ недоступен — повторит таймер», eval — «сбой ИИ» (не отказ
+ * главе). Лимит, таймаут, бюджет, «не хватило времени шага» — не формат: AiUnavailableError уходит вызывающему сразу.
+ */
+export async function runAssemble(ai: Ai, input: AiInput<"assemble">, opts?: RunOpts, o: { formatNote?: string } = {}): Promise<AiOutput<"assemble">> {
+  const bad: string[] = [];
+  let failed: AiUnavailableError | null = null;
+  const note = o.formatNote?.trim();
+  const noted: AiInput<"assemble"> = note ? { ...input, retry_note: [input.retry_note, note].filter(Boolean).join("\n").slice(0, 1200) } : input;
+  for (const round of [1, 2, 3]) {
+    if (round === 3 && !bad.length) break; // кто ответил не по формату — неизвестно: исключать некого
+    const ro: RunOpts = { ...opts, ...(round > 1 && !note ? { noCache: true } : {}), ...(round === 3 ? { avoidModels: [...(opts?.avoidModels ?? []), ...bad] } : {}) };
+    try {
+      return await ai.run("assemble", round > 1 ? noted : input, ro);
+    } catch (e) {
+      if (!(e instanceof AiUnavailableError)) throw e;
+      const format = e.attempts.filter((a) => ASSEMBLE_BAD_FORMAT.test(a.reason));
+      // других моделей в маршруте нет (или на них не хватило времени) — итог захода: сбой формата, а не «все исключены»
+      if (!format.length) throw failed && round > 1 ? failed : e;
+      failed = e;
+      for (const a of format) if (a.model && !bad.includes(a.model)) bad.push(a.model);
+    }
+  }
+  throw failed ?? new AiUnavailableError("assemble", []);
+}
+
 export async function assembleOnce(ai: Ai, src: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
   const input = assembleInput(src, retryNote ?? undefined);
-  const out = await ai.run("assemble", src.lang === "kk" ? { ...input, lang: "kk" as const } : input, opts);
+  const out = await runAssemble(ai, src.lang === "kk" ? { ...input, lang: "kk" as const } : input, opts);
   const composed = compose(src, out);
   return { composed, checks: checkChapter(src, composed) };
 }

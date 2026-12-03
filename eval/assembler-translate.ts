@@ -165,7 +165,8 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
     // #567: как в продукте (job.ts): сначала все главы — перевод и обратный перевод со вторым взглядом на major, потом
     // повторы (до TRANSLATION_POLICY.paragraphAttempts раундов: только абзацы с замечаниями, каждый раунд — следующей
     // моделью маршрута translate). Так лимит вызовов eval съедает только повторы, а не первые переводы глав.
-    type Live = { res: ChapterLangResult; block: LifeBlock; composed: Composed; required: NamePair[]; textRu: string; t: ChapterTranslation; b: ChapterBack | null; first: ChapterBack | null };
+    // lastNote / stop (#633) — как в продукте (job.ts): замечание прошлого раунда и «повтор не прошёл правила — дальше не повторяем»
+    type Live = { res: ChapterLangResult; block: LifeBlock; composed: Composed; required: NamePair[]; textRu: string; t: ChapterTranslation; b: ChapterBack | null; first: ChapterBack | null; lastNote?: string; stop?: boolean };
     const live: Live[] = [];
     for (const { block, composed } of o.chapters) {
       const required = lang === "ko" ? dict : [];
@@ -201,21 +202,30 @@ export async function translateAssembled(o: TranslateEvalInput): Promise<Transla
     const retryAi = o.retryAi ?? o.translateAi;
     for (let round = 1; round <= TRANSLATION_POLICY.paragraphAttempts; round++) {
       for (const c of live) {
-        if (!c.b || !c.b.review || c.res.budgetCut) continue;
+        if (!c.b || !c.b.review || c.res.budgetCut || c.stop) continue;
         const note = backNote(c.b);
         if (!note) continue;
         try {
           const avoid = TRANSLATION_POLICY.escalateModel ? ladder.slice(0, round) : [];
+          // #633, как в продукте (backRetryOf в job.ts): прошлый раунд не принят — лучшая попытка и замечание прежние, вход
+          // повтора тот же. Ключ кэша моделей не знает: раунд получал из кэша ответ прошлого раунда, а не перевод следующей
+          // моделью. Такой раунд — мимо кэша (сбой формата у него запоминается отдельно — withFailureReplay).
+          const repeat = round >= 2 && c.lastNote === note;
+          c.lastNote = note;
           const t2 = await translateChapter(
             retryAi,
             { lang, block: c.block, chapter: c.composed, names: c.required, required: c.required, hint: note, previous: { title: c.t.title, text: c.t.text, captions: c.t.captions, epigraph: c.t.epigraph } },
-            avoid.length ? { avoidModels: avoid } : undefined,
+            avoid.length || repeat ? { ...(avoid.length ? { avoidModels: avoid } : {}), ...(repeat ? { noCache: true } : {}) } : undefined,
           );
           c.res.attempts += t2.attempts;
           c.res.retried = { firstMajor: c.first!.major.length, firstMeaning: c.first!.meaning, kept: c.res.retried?.kept ?? "first" };
           c.res.rounds = round;
           delete c.res.retryError;
-          if (!t2.ok) continue;
+          // как в продукте: повтор не прошёл правила — остаётся лучшая попытка, дальше не повторяем
+          if (!t2.ok) {
+            c.stop = true;
+            continue;
+          }
           const b2 = await backTranslateChapter(back, { id: c.block, lang, textRu: c.textRu, text: t2.text, quote: t2.epigraph, confirm: TRANSLATION_POLICY.confirmMajor });
           if (backWeight(b2) <= backWeight(c.b)) {
             c.t = t2;

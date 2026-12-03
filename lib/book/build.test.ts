@@ -83,7 +83,7 @@ describe("buildBook (память, без Supabase)", () => {
     }
     const r = await buildBook(family.id, { origin: "https://kniga.example" });
     expect(r.status).toBe("ready");
-    expect(r.chapters).toBe(10);
+    expect(r.stories).toBe(10); // #623: рассказов 10; глав с флагом book_assembler — по разделам (тест ниже)
     expect(r.ms).toBeLessThan(20_000);
     expect(r.bytes).toBeLessThan(1_500_000);
     console.info(`[book] 10 длинных глав: ${r.page_count} стр., ${Math.round(r.bytes / 1024)} КБ, ${r.ms} мс`);
@@ -101,6 +101,44 @@ describe("buildBook (память, без Supabase)", () => {
     expect((await getBookView(family.id)).status).toBe("failed");
     expect((await buildBook(family.id, { origin: "https://kniga.example" })).status).toBe("ready");
   });
+});
+
+describe("#623: одна цифра глав с флагом book_assembler — ответ сборки PDF и «после сборки» считают главы-разделы", () => {
+  it("ответ сборки: с флагом chapters = главы-разделы (как sections_ready), stories = рассказы; без флага — как было", async () => {
+    const blocks = new Set(DEMO_STORIES.map((d) => d.block)).size;
+    try {
+      vi.stubEnv("FLAGS_ON", "book_assembler");
+      const on = await demoFamily(10); // 10 рассказов в 7 разделах
+      const view = await getBookView(on.id);
+      const built = await buildBook(on.id, { origin: "https://kniga.example" });
+      expect(built).toMatchObject({ status: "ready", chapters: blocks, stories: 10 });
+      expect(built.chapters).toBe(view.sections_ready);
+      expect(built.stories).toBe(view.chapters_ready);
+      vi.stubEnv("FLAGS_ON", "none");
+      const off = await demoFamily(10);
+      expect(await buildBook(off.id, { origin: "https://kniga.example" })).toMatchObject({ status: "ready", chapters: 10, stories: 10 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
+
+  it("после сборки записали два рассказа в один раздел: с флагом — 1 глава (2 рассказа), без флага — 2 главы", async () => {
+    const store = getFamilyStore() as MemoryFamilyStore;
+    try {
+      vi.stubEnv("FLAGS_ON", "book_assembler");
+      const family = await demoFamily();
+      await buildBook(family.id, { origin: "https://kniga.example" });
+      expect(await getBookView(family.id)).toMatchObject({ added_since_build: 0, added_stories_since_build: 0 });
+      const first = [...store.stories.values()].find((s) => s.family_id === family.id && s.status === "ready" && !s.parent_story_id)!;
+      const later = new Date(Date.now() + 60_000).toISOString();
+      for (const id of ["late-1", "late-2"]) store.stories.set(`${family.id}-${id}`, { ...first, id: `${family.id}-${id}`, created_at: later });
+      expect(await getBookView(family.id)).toMatchObject({ added_since_build: 1, added_stories_since_build: 2 });
+      vi.stubEnv("FLAGS_ON", "none");
+      expect(await getBookView(family.id)).toMatchObject({ added_since_build: 2, added_stories_since_build: null });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
 });
 
 describe("#558 «Готово для книги»: главы-разделы, как в оглавлении PDF (флаг book_assembler)", () => {
