@@ -1095,6 +1095,41 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     expect(t.tables.stories!.find((r) => r.id === KIM_YOUTH.id)!.text_ru).toBe(KIM_YOUTH.text_ru);
   });
 
+  it("#735: раздел без своих рассказов — глава из одних кусков; таймер будит такой раздел, хотя главы у него ещё нет", async () => {
+    const now = Date.parse("2026-12-03T12:00:00Z");
+    const at = (m: number) => new Date(now - m * 60_000).toISOString();
+    // интервью пропустило «Работу» и «Любовь»: о них сказано только в «Юности»
+    const rows = kim().filter((r) => r.block !== "work" && r.block !== "love");
+    const t = setup({ stories: rows, labs: ["book_assembler", "multi_topic"] });
+    const work = (await loadChapterSource(t.db, KEY("work")))!;
+    expect(work.src.stories.map((s) => s.id)).toEqual([KIM_YOUTH.id]);
+    expect(work.src.stories[0]!.text).toMatch(/агрономом в совхоз/);
+    expect(work.fragments!.in.map((p) => p.block)).toEqual(["youth"]);
+    // таймер. «Корни» и «Трудные времена» собраны давно; рассказ «Юности» готов полчаса назад. Пока «Юность» не
+    // собрана, куда уйдут её куски, неизвестно — будим её одну: разделы без рассказов не занимают заход таймера впустую
+    for (const b of ["roots", "hardship"]) await t.drive(b);
+    for (const r of t.tables.book_chapters!) r.updated_at = at(60);
+    for (const r of t.tables.stories!) r.updated_at = at(120);
+    t.tables.stories!.find((r) => r.id === KIM_YOUTH.id)!.updated_at = at(30);
+    expect((await dueChapters(t.db, now)).map((k) => k.block)).toEqual(["youth"]);
+    await t.drive("youth");
+    for (const r of t.tables.book_chapters!) r.updated_at = at(20);
+    // «Юность» собрана, в её строке записано, что куски ушли в «Работу» и «Любовь», — будим оба раздела без рассказов
+    expect((await dueChapters(t.db, now)).map((k) => k.block).sort()).toEqual(["love", "work"]);
+    await t.drive("work");
+    for (const r of t.tables.book_chapters!) r.updated_at = at(10);
+    // у «Работы» теперь есть строка главы — больше не будим; «Любовь» ещё ждёт
+    expect((await dueChapters(t.db, now)).map((k) => k.block)).toEqual(["love"]);
+    // строка главы «Работа» есть: одна фраза — «мало слов», показ рассказами, но кусок записан (страница покажет его в разделе)
+    expect(t.chapter("work")).toMatchObject({ status: "rejected", story_order: [KIM_YOUTH.id] });
+    expect((t.chapter("work")!.scores as { fragments: { in: { storyId: string }[] } }).fragments.in.map((p) => p.storyId)).toEqual([KIM_YOUTH.id]);
+    // без флага раздел без рассказов не собирается и не будится
+    const off = setup({ stories: rows });
+    expect((await loadChapterSource(off.db, KEY("work")))!.src.stories).toEqual([]);
+    for (const r of off.tables.stories!) r.updated_at = at(30);
+    expect((await dueChapters(off.db, now)).map((k) => k.block)).not.toContain("work");
+  });
+
   it("ответ на экскурсию (уточнение со своей записью) тоже размечен: его кусок уходит в свою главу", async () => {
     const answer = "В армии служил в Чите, три года, танкистом. Вернулся в пятьдесят девятом.";
     const ex: TalkerStory = {

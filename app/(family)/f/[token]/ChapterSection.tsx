@@ -82,13 +82,18 @@ export function ChapterSection({
       </a>
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-muted">Рассказы главы — каждый можно открыть, послушать и поправить имена и даты:</p>
-        <ul className="flex flex-col gap-2">
-          {stories.map((s) => (
-            <StoryLink key={s.id} token={token} story={s} />
-          ))}
-        </ul>
-        <ForeignLinks token={token} pieces={foreign} />
+        {/* #735 (флаг multi_topic): глава из одних кусков — своих рассказов у раздела нет, остаются ссылки на исходные */}
+        {stories.length > 0 || foreign.length === 0 ? (
+          <>
+            <p className="text-sm text-muted">Рассказы главы — каждый можно открыть, послушать и поправить имена и даты:</p>
+            <ul className="flex flex-col gap-2">
+              {stories.map((s) => (
+                <StoryLink key={s.id} token={token} story={s} />
+              ))}
+            </ul>
+          </>
+        ) : null}
+        <ForeignLinks token={token} pieces={foreign} alone={stories.length === 0} />
         {later.length > 0 && (
           <>
             <p className="mt-1 text-sm text-muted">Записано после сборки главы — войдёт в неё при следующей сборке:</p>

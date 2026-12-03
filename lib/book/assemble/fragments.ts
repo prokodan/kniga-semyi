@@ -440,10 +440,18 @@ export function leansOnPrevious(sentence: string): boolean {
 
 
 /**
- * Куски одной истории в другие главы. canMove(block) — у рассказчика в этом разделе есть свои готовые рассказы (иначе
- * у куска нет главы, и он остаётся в исходной: раздела в книге ещё нет).
+ * Куски одной истории в другие главы. canMove(block) — можно ли унести кусок в главу этого раздела: true — да; строка —
+ * нет, и это причина (она пишется в kept); false — нет, «в разделе ещё нет своих рассказов» (так было до #735; теперь
+ * раздел без своих рассказов кусок принимает, и раскладка сервера false не возвращает).
  */
-export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean): StoryCut {
+export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boolean | string): StoryCut {
+  const noStories = (block: LifeBlock) => `в разделе «${block}» у рассказчика ещё нет своих рассказов — кусок остаётся`;
+  /** null — можно; строка — причина, почему нельзя */
+  const refusal = (block: LifeBlock): string | null => {
+    const can = canMoveTo(block);
+    return can === true ? null : typeof can === "string" ? can : noStories(block);
+  };
+  const canMove = (block: LifeBlock) => refusal(block) === null;
   let kept: StoryCut["kept"] = [];
   if (!input.touched.length && !(input.followups ?? []).some((f) => f.excursion_item)) return { fragments: [], kept };
   const stream = streamOf(input.answers);
@@ -483,7 +491,7 @@ export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean
       continue;
     }
     if (!canMove(item.block)) {
-      kept.push({ item: t.item, reason: `в разделе «${item.block}» у рассказчика ещё нет своих рассказов — кусок остаётся` });
+      kept.push({ item: t.item, reason: refusal(item.block)! });
       continue;
     }
     const at = locateQuote(input.answers, t.quote, t.cue);
@@ -533,7 +541,7 @@ export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean
     // #715: экскурсия по отметке может быть о пункте без записи разметки в этой истории (его задел более ранний рассказ)
     const t = input.touched.find((x) => x.item === id);
     if (!canMove(item.block)) {
-      if (!t) kept.push({ item: id, reason: `в разделе «${item.block}» у рассказчика ещё нет своих рассказов — кусок остаётся` });
+      if (!t) kept.push({ item: id, reason: refusal(item.block)! });
       continue; // у куска с записью разметки причина уже записана
     }
     const toks = stream.filter((x) => x.a === index);

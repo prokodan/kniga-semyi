@@ -6,7 +6,7 @@ import { KIM_YOUTH } from "./assemble/multi-topic.fixture";
 import { chapterPieces } from "./chapters";
 import { DEMO_BOOK } from "./pdf/demo";
 import { composeBook, type ChapterStory, type SectionInput } from "./pdf/model";
-import { chapterForeign, foreignCaption, orphanPieces, orphanStories, orphanStoryId, storedPieces } from "./pieces";
+import { chapterForeign, foreignCaption, orphanPieces, orphanStories, orphanStoryId, storedPieces, withPieceSections } from "./pieces";
 
 const ST = "5f2194db-a5f5-4d2e-b3fa-09d14f903b71";
 const Y = KIM_YOUTH.id;
@@ -166,5 +166,37 @@ describe("#685: кусок в книге (PDF) — запись раздела, 
     // кусок без текста (только ссылка) в книгу не идёт
     const short = [{ ...mine[0]!, text_ru: "Одно предложение." }, mine[1]!];
     expect(orphanStories(orphanPieces(rows, ST, short), short).stories).toEqual([]);
+  });
+});
+
+// #735 (решение Данила 03.12): раздел без своих рассказов принимает куски — он тоже раздел страницы семьи.
+describe("#735: раздел без своих рассказов на странице семьи", () => {
+  const sec = (block: LifeBlock | null, ru: string, items: string[]) => ({ block, ru, ko: "", items });
+  const page = [sec("roots", "Корни", ["r1"]), sec("youth", "Юность и учёба", ["y1"]), sec(null, "Другие рассказы", ["x"])];
+
+  it("нет таких разделов — список тот же", () => {
+    expect(withPieceSections(page, [])).toEqual(page);
+    expect(withPieceSections(page, ["roots", "youth"])).toEqual(page);
+  });
+
+  it("раздел с главой из одних кусков встаёт на своё место по карте жизни, без рассказов; «без раздела» — в конце", () => {
+    const got = withPieceSections(page, ["work", "childhood", "work"]);
+    expect(got.map((s) => [s.block, s.items.length])).toEqual([["roots", 1], ["childhood", 0], ["youth", 1], ["work", 0], [null, 1]]);
+    expect(got.find((s) => s.block === "work")!.ru).toMatch(/Работа/i);
+    expect(got.find((s) => s.block === "childhood")!.ko).not.toBe("");
+  });
+
+  it("кусок унесён в раздел без своих рассказов, а его глава не показана (мало слов) — кусок виден в этом разделе", () => {
+    // «Юность» показана главой, предложение 3 унесено в «Работу»; своих рассказов в «Работе» нет, глава отклонена
+    const only = [stories[0]!];
+    const rows = [row("youth", { scores: out }), row("work", { status: "rejected", text: null, scores: into })];
+    const orphans = orphanPieces(rows, ST, only);
+    expect(orphans.get("work")).toEqual([{ storyId: Y, title: "Школа и институт", from: "youth", fromRu: "Юность и учёба", to: "work", text: PIECE }]);
+    const sections = withPieceSections([sec("youth", "Юность и учёба", [Y])], orphans.keys());
+    expect(sections.map((s) => s.block)).toEqual(["youth", "work"]);
+    // глава из одних кусков показана главой — у неё ссылка на исходный рассказ, сирот нет
+    const ready = [row("youth", { scores: out }), row("work", { scores: into })];
+    expect(orphanPieces(ready, ST, only).size).toBe(0);
+    expect(chapterForeign(ready, ST, "work", only).map((p) => p.storyId)).toEqual([Y]);
   });
 });

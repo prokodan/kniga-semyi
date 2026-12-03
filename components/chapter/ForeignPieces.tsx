@@ -8,11 +8,16 @@ import { foreignCaption, type ForeignPiece } from "@/lib/book/pieces";
 
 const href = (token: string, id: string) => `/chapter/${id}?token=${token}`;
 
-export function ForeignLinks({ token, pieces }: { token: string; pieces: readonly ForeignPiece[] }) {
+/** alone (#735): глава собрана из одних кусков — своих рассказов у раздела нет, подпись другая. */
+export function ForeignLinks({ token, pieces, alone = false }: { token: string; pieces: readonly ForeignPiece[]; alone?: boolean }) {
   if (!pieces.length) return null;
   return (
     <>
-      <p className="mt-1 text-sm text-muted">В главу вошли и слова из других рассказов — полный рассказ и его голос остались на месте:</p>
+      <p className="mt-1 text-sm text-muted">
+        {alone
+          ? "Глава собрана из того, что прозвучало в других рассказах, — каждый можно открыть, послушать и поправить имена и даты:"
+          : "В главу вошли и слова из других рассказов — полный рассказ и его голос остались на месте:"}
+      </p>
       <ul className="flex flex-col gap-2">
         {pieces.map((p) => (
           <li key={p.storyId} data-testid="foreign-piece-link">
