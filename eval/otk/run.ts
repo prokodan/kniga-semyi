@@ -16,6 +16,8 @@ import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
 import { chapterPieces as tellerPieces, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
 import { bookLevel } from "@/lib/book/level";
 import { narratorWords } from "@/lib/book/level/link";
+import { spineFor } from "@/content/questions/spine";
+import { primaryItem } from "@/lib/interview/spine";
 import { makeLink } from "@/lib/book/level/link-run";
 import { insertsCheck, judgeBook, linksCheck, seededConflicts, type BookChapterText, type LinkToCheck } from "@/lib/otk/book";
 import { judgePairwise, storiesText } from "@/lib/otk/pairwise";
@@ -99,6 +101,10 @@ export interface MultiTopicPieces {
   moved: string[];
   /** куски, оставшиеся на месте, с причиной */
   kept: string[];
+  /** #727: пунктов костяка по разделам — рассказано или задето (по ним считается «Полная книга» с флагом) */
+  spinePerBlock: Record<string, number>;
+  /** историй по разделам после раскладки (свои минус унесённое + пришедшие куски) — раздел с 0 остаётся без главы (#735) */
+  noChapter: string[];
 }
 
 const softError = (e: unknown): e is AiUnavailableError | SimBudgetError => e instanceof AiUnavailableError || e instanceof SimBudgetError;
@@ -170,6 +176,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   // минус унесённые куски + чужие куски о главе. Без флага и у личностей из таблиц — свои истории раздела, как было.
   const own = new Map(LIFE_BLOCKS.map((b) => [b, toSource(persona, b, stories, entities)] as const));
   let piecesOf: ((block: LifeBlock) => OriginSource["stories"]) | null = null;
+  let spinePerBlock: Record<string, number> | undefined;
   if (o.multiTopic && !scripted) {
     const touchedOf = new Map(stories.map((s) => [s.id, s.touched ?? []] as const));
     const teller: TellerStory[] = LIFE_BLOCKS.flatMap((b) => own.get(b)!.stories.map((s) => ({ ...s, block: b, touched: touchedOf.get(s.id) ?? [] })));
@@ -177,6 +184,20 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     const cuts = tellerCuts(teller, opts);
     const laid = new Map(LIFE_BLOCKS.map((b) => [b, tellerPieces(b, teller, opts, cuts)] as const));
     piecesOf = (b) => laid.get(b)!.stories;
+    // #727: «Полная книга» с флагом — по пунктам костяка: свой рассказ на вопрос пункта или пункт задет в другом ответе
+    const packs = persona.packs ?? DEFAULT_CULTURE_PACKS;
+    const items = spineFor(packs);
+    const told = new Map(LIFE_BLOCKS.map((b) => [b, new Set<string>()] as const));
+    for (const s of stories) {
+      if (!s.block || !s.text_ru) continue;
+      const own = s.questionId ? primaryItem(s.questionId, packs) : null;
+      if (own && own.block === s.block) told.get(s.block)!.add(own.id);
+      for (const t of s.touched ?? []) {
+        const b = items.find((i) => i.id === t.item)?.block;
+        if (b) told.get(b)!.add(t.item);
+      }
+    }
+    spinePerBlock = Object.fromEntries(LIFE_BLOCKS.map((b) => [b, told.get(b)!.size]));
     o.onPieces?.({
       persona: persona.key,
       marked: teller.filter((s) => s.touched.length).length,
@@ -184,6 +205,8 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       touched: teller.reduce((n, s) => n + s.touched.length, 0),
       moved: LIFE_BLOCKS.flatMap((b) => laid.get(b)!.in.map((p) => `${p.block} → ${b}: ${p.items.join(", ")}`)),
       kept: LIFE_BLOCKS.flatMap((b) => laid.get(b)!.kept.map((k) => `${b} · ${k.item}: ${k.reason}`)),
+      spinePerBlock,
+      noChapter: LIFE_BLOCKS.filter((b) => laid.get(b)!.stories.length === 0),
     });
   }
   for (const block of LIFE_BLOCKS) {
@@ -429,6 +452,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     models: o.models?.() ?? { stories: [], assemble: [], judge: [] },
     calls: meter0 && meter1 ? { live: meter1.live - meter0.live, cached: meter1.cached - meter0.cached, usd: meter1.usd !== null && meter0.usd !== null ? meter1.usd - meter0.usd : null } : { live: 0, cached: 0, usd: null },
     storiesPerBlock,
+    ...(spinePerBlock ? { spinePerBlock } : {}),
     chapters: built.map((b) => b.chapter),
     book: {
       readable,

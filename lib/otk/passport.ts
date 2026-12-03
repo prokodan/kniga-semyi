@@ -367,7 +367,16 @@ export function gateStatus(rows: readonly CriterionRow[]): GateStatus {
   return { total: gates.length, passed: gates.filter((r) => r.status === "pass").length, failed, nodata, ok: gates.length > 0 && failed.length === 0 && nodata.length === 0 };
 }
 
-/** Полная ли книга: в каждом из восьми разделов не меньше OTK_THRESHOLDS.fullBookMinStories историй. */
-export function isFullBook(r: Pick<OtkPersonaResult, "storiesPerBlock">, blocks: readonly string[]): boolean {
-  return blocks.every((b) => (r.storiesPerBlock[b] ?? 0) >= OTK_THRESHOLDS.fullBookMinStories);
+/**
+ * По чему считать «Полную книгу»: без флага multi_topic — историй в разделе; с флагом (#727) — пунктов костяка раздела,
+ * рассказанных или задетых (spinePerBlock): рассказанное в чужом ответе заново не спрашивают, историй меньше по замыслу.
+ */
+export function fullBookCounts(r: Pick<OtkPersonaResult, "storiesPerBlock" | "spinePerBlock">): { per: Record<string, number>; unit: "stories" | "items" } {
+  return r.spinePerBlock ? { per: r.spinePerBlock, unit: "items" } : { per: r.storiesPerBlock, unit: "stories" };
+}
+
+/** Полная ли книга: в каждом из восьми разделов не меньше OTK_THRESHOLDS.fullBookMinStories историй (с флагом multi_topic — пунктов костяка). */
+export function isFullBook(r: Pick<OtkPersonaResult, "storiesPerBlock" | "spinePerBlock">, blocks: readonly string[]): boolean {
+  const { per } = fullBookCounts(r);
+  return blocks.every((b) => (per[b] ?? 0) >= OTK_THRESHOLDS.fullBookMinStories);
 }

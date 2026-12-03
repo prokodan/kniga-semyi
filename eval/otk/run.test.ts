@@ -146,10 +146,12 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
   it("без флага интервью симулятора не получает spineAll и раскладку не зовёт — как раньше", async () => {
     const m = marking();
     const pieces: MultiTopicPieces[] = [];
-    await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, onPieces: (x) => void pieces.push(x) });
+    const r0 = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, onPieces: (x) => void pieces.push(x) });
     expect(m.seen.length).toBeGreaterThan(0);
     expect(m.seen.some((x) => x.spineAll)).toBe(false);
     expect(pieces).toEqual([]);
+    // #727: без флага «Полная книга» — по числу историй, поля spinePerBlock нет
+    expect(r0.spinePerBlock).toBeUndefined();
   }, 60_000);
 
   it("с флагом: интервью размечает ответ, кусок уходит в свою главу или остаётся на месте с причиной; результат проходит схему", async () => {
@@ -180,6 +182,11 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
     expect(pieces[0]!.moved[0]).toMatch(new RegExp(`^\\w+ → ${mark.block}: ${mark.item}$`));
     // глава-получатель считает кусок своей историей: 3 вопроса на раздел + кусок
     expect(r.chapters.find((c) => c.block === mark.block)!.stories).toBe(4);
+    // #727: «Полная книга» с флагом — по пунктам костяка: свои три пункта раздела (+ задетый, если он не из них)
+    expect(r.spinePerBlock).toBeDefined();
+    for (const b of LIFE_BLOCKS) expect(r.spinePerBlock![b], b).toBeGreaterThanOrEqual(OTK_THRESHOLDS.fullBookMinStories);
+    expect(pieces[0]!.spinePerBlock).toEqual(r.spinePerBlock);
+    expect(pieces[0]!.noChapter).toEqual([]);
   }, 60_000);
 
   it("личность из таблиц: интервью нет — флаг ничего не меняет", async () => {
