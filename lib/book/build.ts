@@ -16,7 +16,7 @@ import { recipeCards, type RecipeCard } from "./level/recipe";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
-import { countAddedSections, countAddedSince } from "./added";
+import { countAddedSections, countAddedSince, countSections } from "./added";
 import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./pdf/model";
 import { flag } from "@/lib/flags";
 import { loadTree } from "@/lib/tree";
@@ -273,8 +273,7 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
  * рассказами — одна глава, сколько бы рассказов в ней ни было; рассказ без раздела — сам себе глава.
  */
 export function countBookSections(stories: readonly Pick<Story, "id" | "block">[]): number {
-  const blocks = new Set(stories.map((s) => s.block ?? `story:${s.id}`));
-  return blocks.size;
+  return countSections(stories); // #673: правило одно — lib/book/added.ts (то же считает пометка «после сборки»)
 }
 
 export async function getBookView(familyId: string): Promise<BookView> {
