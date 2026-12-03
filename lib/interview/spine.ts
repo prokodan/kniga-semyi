@@ -761,7 +761,7 @@ export function recallText(ask: Ask): string | null {
         : ask.window === "postwar_childhood"
           ? "Расскажите об этом подробнее — каким было ваше детство в те годы?"
           : missingQuestion(ask.recall.missing);
-    return `Вы рассказывали: «${ask.recall.cue}». ${tail}`;
+    return `${deepenPrefix(ask.recall.cue)} ${tail}`;
   }
   const { topic, cue } = ask.recall;
   if (!topic) return null;
@@ -837,7 +837,42 @@ export function bankText(ask: Ask): string {
  * Формулировка модели → текст на экран. Кривая (нет вопроса, слишком длинная, несколько вопросов подряд, служебный текст)
  * — берём вопрос банка. Бережную фразу пункта добавляем, если модель её потеряла.
  */
+/** #677 B1: это углубление по разметке — есть цитата рассказчика и «чего не хватает» (только при флаге multi_topic). */
+export const isDeepening = (ask: Ask): boolean => Boolean(ask.recall?.cue && ask.recall.missing !== undefined);
+
+/** Начало углубления — дословная цитата рассказчика. Собирает код, а не модель. */
+export const deepenPrefix = (cue: string): string => `Вы рассказывали: «${cue}».`;
+
+/**
+ * Из формулировки модели — только вопрос о недостающем: последний вопрос текста, без отсылки к сказанному («Вы
+ * рассказывали: «…».», «Вы упоминали, что…») — её добавит код. null — годного вопроса нет: слишком короткий или
+ * длинный, не один, с цитатой внутри или служебный текст.
+ */
+export function deepenTail(modelText: string | null | undefined): string | null {
+  const t = (modelText ?? "").replace(/\s+/g, " ").trim();
+  if (!t || /[{}[\]]|questionId|bridge/.test(t)) return null;
+  // всё до закрывающей кавычки цитаты — отсылка модели; дальше — её вопрос
+  const rest = t.includes("»") ? t.slice(t.lastIndexOf("»") + 1).replace(/^[\s.!?…,:;—-]+/u, "") : t;
+  const sentences = rest.split(/(?<=[.!?…])\s+/u).filter(Boolean);
+  const last = sentences.at(-1) ?? "";
+  if (!last.endsWith("?") || (rest.match(/\?/g) ?? []).length !== 1) return null;
+  // вопрос — последнее предложение; перед ним могла остаться отсылка без кавычек («Вы упоминали клуб.») — её не берём
+  const q = last.charAt(0).toUpperCase() + last.slice(1);
+  // отсылка к сказанному внутри самого вопроса («Вы упоминали клуб, а когда это было?») — вышла бы двойной: берём вопрос без ИИ
+  if (q.length < 8 || q.length > 160 || /[«»"]/.test(q) || RECALLS.test(q)) return null;
+  return q;
+}
+
 export function questionText(ask: Ask, modelText: string | null | undefined): string | null {
+  // Решение Данила 04.12: у углубления префикс «Вы рассказывали: «cue».» собирает код, от модели — только вопрос о
+  // недостающем. Углубление без цитаты невозможно: модель не может ни пропустить её, ни пересказать своими словами.
+  if (isDeepening(ask)) {
+    // историческая тема по окну года рождения («память семьи», «детство после войны») — вопрос всегда без ИИ
+    const tail = ask.window === "family" || ask.window === "postwar_childhood" ? null : deepenTail(modelText);
+    if (!tail) return bankText(ask);
+    const text = `${deepenPrefix(ask.recall!.cue!)} ${tail}`;
+    return ask.gentle && !HAS_PERMISSION.test(text) ? `${text} ${ask.gentle}` : text;
+  }
   const t = (modelText ?? "").replace(/\s+/g, " ").trim();
   const bad = t.length < 12 || t.length > 260 || !t.includes("?") || (t.match(/\?/g) ?? []).length > 2 || /[{}[\]]|questionId|bridge/.test(t);
   if (bad) return ask.reword ? null : bankText(ask);

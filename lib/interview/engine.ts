@@ -258,6 +258,16 @@ interface TouchRun {
  * по слабой разметке. Не успел и за это время — как раньше: разметка со следующего хода.
  */
 export const TOUCH_GRACE_MS = 700;
+/**
+ * Решение Данила 04.12 (по прогону 47173527943: «Мама» задана заново сразу после монолога — разметка не успела и за
+ * 700 мс): после ответа от TOUCH_LONG_WORDS слов ждём touch до TOUCH_GRACE_LONG_MS. Чем длиннее рассказ, тем дольше его
+ * размечает модель и тем обиднее вопрос о только что рассказанном; на фоне рассказа в минуту и больше полторы секунды
+ * незаметны. Короче — как раньше, TOUCH_GRACE_MS.
+ */
+export const TOUCH_LONG_WORDS = 80;
+export const TOUCH_GRACE_LONG_MS = 1500;
+/** Сколько ждать touch сверх проверки полноты после реплики `latest`. */
+export const touchGrace = (latest: string): number => (wordCount(latest) >= TOUCH_LONG_WORDS ? TOUCH_GRACE_LONG_MS : TOUCH_GRACE_MS);
 
 /** #711: сколько ходов ждём опоздавшую разметку (ответ берём из кэша ИИ), потом забываем. */
 export const TOUCH_WAIT_TURNS = 2;
@@ -1402,23 +1412,25 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     o: { storyId: string; questionId: string; latestId?: string; checkMs: number },
   ): Promise<readonly TouchMark[] | undefined> {
     if (!run) return fromCheck;
-    // #733: ждём touch не дольше TOUCH_GRACE_MS сверх проверки полноты; `waited` — сколько ответ интервью ждал на деле
+    // #733: ждём touch не дольше touchGrace (700 мс; после ответа от 80 слов — 1500 мс) сверх проверки полноты;
+    // `waited` — сколько ответ интервью ждал на деле
+    const grace = touchGrace(run.input.answer);
     const waitStarted = performance.now();
     if (run.marks() === undefined) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([run.done, new Promise<void>((resolve) => (timer = setTimeout(resolve, TOUCH_GRACE_MS)))]);
+      await Promise.race([run.done, new Promise<void>((resolve) => (timer = setTimeout(resolve, grace)))]);
       clearTimeout(timer);
     }
     const waited = Math.round(performance.now() - waitStarted);
     const marks = run.marks();
     if (marks !== undefined) {
-      console.info(`[interview] touch: ${run.ms()} мс, полнота ${o.checkMs} мс, ожидание ${waited} мс — успел: ${marks ? `записей ${marks.length}` : "шаг не ответил, разметка полноты"}`);
+      console.info(`[interview] touch: ${run.ms()} мс, полнота ${o.checkMs} мс, ожидание ${waited} мс из ${grace} — успел: ${marks ? `записей ${marks.length}` : "шаг не ответил, разметка полноты"}`);
       if (!marks) return fromCheck;
       // по пункту — запись touch; что отметила только проверка полноты — добавляем (разметка не должна стать беднее)
       const own = new Set(marks.map((m) => m.item));
       return [...marks, ...(fromCheck ?? []).filter((m) => !own.has(m.item))];
     }
-    console.info(`[interview] touch: ещё в пути, полнота ${o.checkMs} мс, ожидание ${waited} мс — дальше не ждём: разметка со следующего хода`);
+    console.info(`[interview] touch: ещё в пути, полнота ${o.checkMs} мс, ожидание ${waited} мс из ${grace} — дальше не ждём: разметка со следующего хода`);
     sp.spine.touch_wait = { storyId: o.storyId, questionId: o.questionId, ...(o.latestId ? { latestId: o.latestId } : {}), tries: 0, input: run.input };
     touchRuns.set(state, run);
     if (touchFlights.size >= TOUCH_FLIGHTS_MAX) touchFlights.delete(touchFlights.keys().next().value!);

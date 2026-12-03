@@ -9,11 +9,11 @@ import { DEFAULT_ROUTES } from "@/lib/ai/config";
 import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiOutput } from "@/lib/ai/types";
 import type { StoryTouched } from "@/lib/types";
 import { bankForPacks } from "./bank";
-import { TOUCH_GRACE_MS, TOUCH_WAIT_TURNS } from "./engine";
+import { TOUCH_GRACE_LONG_MS, TOUCH_GRACE_MS, TOUCH_LONG_WORDS, TOUCH_WAIT_TURNS, touchGrace } from "./engine";
 import { TOUCH_MIN_WORDS, applyTouched, isColorNeed, lastOfBlock, nameTokens, needKinds, normalizeTouch, pickExcursion, refusalZones, refusedTouch, saysYear, touchItems, touchWorthy, type TouchMark } from "./multi";
 import { KIM_EXCURSION_ANSWER, KIM_MONOLOGUES, KIM_PACKS, KIM_PLAIN, goldTouched, setupKim, walkKim } from "./multi-topic.fixture";
 import { isClosed, wordCount, type SessionState } from "./policy";
-import { askable, missingQuestion, recallText, type SpineCtx } from "./spine";
+import { askable, deepenTail, isDeepening, missingQuestion, questionText, recallText, type SpineCtx } from "./spine";
 
 const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
 const find = (id: string) => bank.get(id);
@@ -763,6 +763,106 @@ describe("#735: решения Данила 03.12", () => {
       // в «Юности» — один вопрос, и он углубление по рассказанному, а не вопрос банка заново
       expect(youth).toHaveLength(1);
       expect(youth[0]!.text).toMatch(/^(?:[^«]*)Вы рассказывали: «Школу я в Уштобе кончил, десять классов»/);
+    });
+  });
+});
+
+describe("решения Данила 04.12 (по прогону 47173527943)", () => {
+  describe("1. после ответа от 80 слов ждём touch до 1500 мс; короче — 700 мс", () => {
+    const long = Array.from({ length: 8 }, () => "Жили мы тогда в Уштобе, дом саманный, печка посередине, зимой у неё грелись.").join(" ");
+
+    it("порог и время ожидания", () => {
+      expect([TOUCH_LONG_WORDS, TOUCH_GRACE_MS, TOUCH_GRACE_LONG_MS]).toEqual([80, 700, 1500]);
+      expect(wordCount(long)).toBeGreaterThanOrEqual(80);
+      expect(touchGrace(long)).toBe(1500);
+      expect(touchGrace(ROOTS.text)).toBe(700); // монолог золота — 58 слов
+      expect(touchGrace(Array.from({ length: 79 }, () => "слово").join(" "))).toBe(700);
+      expect(touchGrace(Array.from({ length: 80 }, () => "слово").join(" "))).toBe(1500);
+    });
+
+    it("длинный ответ: touch идёт 1100 мс — ответ интервью дожидается его, разметка применена сразу", async () => {
+      const mark = { item: "R4", cue: "дом саманный, печка посередине", quote: { start: "Жили мы тогда в Уштобе", end: "у неё грелись" }, found: [{ need: "чем занимался(-ась)", words: "дом саманный" }] };
+      const t = setupKim({ multi: true, override: { touch: async (input) => { if (input.answer === long) await sleep(1100); return { touched: input.answer === long ? [mark] : [] }; } } });
+      const s = await t.start();
+      const t0 = performance.now();
+      await t.answer(s.sessionId, long);
+      const answered = performance.now() - t0;
+      expect(answered).toBeGreaterThanOrEqual(1050);
+      expect(answered).toBeLessThan(TOUCH_GRACE_LONG_MS);
+      const st = await t.state(s.sessionId);
+      expect(st.spine?.touch_wait ?? null).toBeNull();
+      expect(st.spine?.deepen?.[qid("R4")]).toMatchObject({ cue: "дом саманный, печка посередине" });
+    });
+
+    it("длинный ответ: touch дольше 1500 мс — дальше не ждём, разметка со следующего хода", async () => {
+      const t = setupKim({ multi: true, override: { touch: async (input) => { if (input.answer === long) await sleep(TOUCH_GRACE_LONG_MS + 400); return { touched: [] }; } } });
+      const s = await t.start();
+      const t0 = performance.now();
+      await t.answer(s.sessionId, long);
+      const answered = performance.now() - t0;
+      expect(answered).toBeGreaterThanOrEqual(TOUCH_GRACE_LONG_MS - 20);
+      expect(answered).toBeLessThan(TOUCH_GRACE_LONG_MS + 300);
+      expect((await t.state(s.sessionId)).spine?.touch_wait).toMatchObject({ questionId: "roots-01" });
+    });
+  });
+
+  describe("2. углубление: «Вы рассказывали: «cue».» собирает код, модель пишет только вопрос", () => {
+    const cue = "Ближе всех мне Валя была";
+    const sp = ctxOf({ deepen: { [qid("C3")]: { cue, missing: ["один случай вместе"], storyId: "s" } } });
+    const ask = askable(q(qid("C3")), sp)!;
+    const prefix = `Вы рассказывали: «${cue}».`;
+
+    it("это углубление; у вопроса без разметки поведение прежнее", () => {
+      expect(isDeepening(ask)).toBe(true);
+      const plain = askable(q(qid("C3")), ctxOf())!;
+      expect(isDeepening(plain)).toBe(false);
+      expect(questionText(plain, "А кто в детстве был вам ближе всех?")).toBe("А кто в детстве был вам ближе всех?");
+    });
+
+    it("модель написала вопрос без цитаты — цитата добавлена кодом, дословно", () => {
+      expect(questionText(ask, "А почему именно она была вам ближе всех?")).toBe(`${prefix} А почему именно она была вам ближе всех?`);
+      // как в прогоне 47173527943: модель сослалась на сказанное своими словами — от неё остаётся только вопрос
+      expect(questionText(ask, "Вы упоминали свою сестру Валю. А можете вспомнить какой-нибудь случай с ней?")).toBe(`${prefix} А можете вспомнить какой-нибудь случай с ней?`);
+    });
+
+    it("модель написала цитату сама — точно, с ошибкой или пересказом: в тексте всегда цитата из разметки", () => {
+      for (const own of [`Вы рассказывали: «${cue}». А почему именно она?`, "Вы рассказывали: «Валя была мне ближе всех». А почему именно она?", "Вы говорили: «сестра Валя». а почему именно она?"]) {
+        expect(questionText(ask, own), own).toBe(`${prefix} А почему именно она?`);
+      }
+    });
+
+    it("годного вопроса от модели нет — вопрос без ИИ, тоже с цитатой", () => {
+      const bank = `${prefix} А можете вспомнить какой-нибудь один случай?`;
+      expect(recallText(ask)).toBe(bank);
+      for (const bad of [null, "", "Спасибо за рассказ.", "А почему она? А когда это было?", "Вы упоминали сестру Валю, а почему именно она была ближе всех?", `А что значит «${cue}»?`, "{\"questionId\": \"childhood-05\"}", `А ${"очень ".repeat(40)}почему?`]) {
+        expect(questionText(ask, bad), String(bad)).toBe(bank);
+      }
+      expect(deepenTail("А почему именно она?")).toBe("А почему именно она?");
+      expect(deepenTail("Спасибо.")).toBeNull();
+    });
+
+    it("в интервью: модель ни разу не пишет цитату — каждое углубление всё равно начинается с «Вы рассказывали: «…».»", async () => {
+      const plainQ = "А что вам особенно запомнилось из этого?";
+      const t = setupKim({
+        multi: true,
+        override: {
+          next_question: async (_i, b) => ({ ...(await b()), text: plainQ }),
+          completeness: async (_i, b) => {
+            const res = await b();
+            return res.next ? { ...res, next: { ...res.next, text: plainQ } } : res;
+          },
+        },
+      });
+      const { turns } = await walkKim(t);
+      const deep = turns.filter((x) => x.text.includes("Вы рассказывали: «"));
+      // углубления есть, и у каждого — цитата из разметки и вопрос модели
+      expect(deep.length).toBeGreaterThanOrEqual(3);
+      for (const x of deep) expect(x.text, x.questionId).toMatch(/Вы рассказывали: «[^«»]+»\. \S/);
+      // вопрос после цитаты — от модели; у исторической темы по окну года рождения («Трудные времена») — всегда без ИИ
+      const own = deep.filter((x) => x.kind !== "f" && x.text.endsWith(plainQ));
+      expect(own.length).toBeGreaterThanOrEqual(2);
+      for (const x of own) expect(x.text, x.questionId).toMatch(/Вы рассказывали: «[^«»]+»\. А что вам особенно запомнилось из этого\?$/);
+      expect(deep.find((x) => x.questionId === "hardship-02")?.text).toMatch(/^Вы рассказывали: «После войны голодно[^»]*»\. Расскажите об этом подробнее — каким было ваше детство в те годы\?/);
     });
   });
 });
