@@ -517,6 +517,8 @@ export interface TalkerSummary {
     aiCalls: number;
     stoppedBy: SimResult["stoppedBy"];
     metrics: Pick<TalkerMetric, "key" | "value" | "status" | "num">[];
+    /** Что разметило интервью: «roots-01 (монолог): R3 partial, R4 partial» — для разбора «до / после» */
+    touched?: string[];
   }[];
 }
 
@@ -532,6 +534,7 @@ export function summarizeTalkers(runs: readonly TalkerRun[], o: { label: string;
       aiCalls: r.sim.aiCalls.used,
       stoppedBy: r.sim.stoppedBy,
       metrics: r.metrics.map((m) => ({ key: m.key, value: m.value, status: m.status, ...(m.num !== undefined ? { num: m.num } : {}) })),
+      touched: Object.entries(Object.groupBy(touchedRows(r), (t) => `${t.questionId}${t.scripted ? " (монолог)" : ""}`)).map(([k, v]) => `${k}: ${(v ?? []).map((t) => `${t.item} ${t.level}`).join(", ")}`),
     })),
   };
 }
@@ -620,6 +623,20 @@ export function renderTalkersComment(runs: readonly TalkerRun[], o: TalkerReport
   return out.join("\n");
 }
 
+/** Что разметило интервью: история (её вопрос) → пункты вне вопроса с уровнем и цитатой для «Вы рассказывали…». */
+export function touchedRows(r: Pick<TalkerRun, "sim">): { questionId: string; scripted: boolean; item: string; level: string; cue: string; missing: string[] }[] {
+  const stories = r.sim.raw?.stories ?? [];
+  const scripted = new Set(r.sim.turns.filter((t) => t.scripted).map((t) => t.questionId));
+  return stories
+    .filter((s) => !s.parent_story_id && s.question_id)
+    .flatMap((s) =>
+      stories
+        .filter((x) => x.id === s.id || x.parent_story_id === s.id)
+        .flatMap((x) => readTouched(x) ?? [])
+        .map((t) => ({ questionId: s.question_id!, scripted: scripted.has(s.question_id!), item: t.item, level: t.level, cue: t.cue, missing: t.missing })),
+    );
+}
+
 /** Полный отчёт: то же + вопросы по порядку и диалог. */
 export function renderTalkersReport(runs: readonly TalkerRun[], o: TalkerReportOptions): string {
   const out = [`# eval «рассказчик-говорун» (#677 E) — ${o.label}`, ""];
@@ -633,6 +650,13 @@ export function renderTalkersReport(runs: readonly TalkerRun[], o: TalkerReportO
       const kind = a.gap ? `пробел «${a.gap}»` : DEEPEN_RE.test(a.text) ? "углубление" : "вопрос";
       out.push(`| ${i + 1} | ${a.id} | ${a.block} | ${a.item ?? "—"} | ${kind} | ${a.followups.length} | ${cell(short(a.text, 160))} |`);
     });
+    const marks = touchedRows(r);
+    out.push("", "### Разметка интервью (`touched`)", "");
+    if (!marks.length) out.push(r.multiTopic ? "Интервью ничего не разметило." : "Интервью шло без флага `multi_topic` — разметки нет.");
+    else {
+      out.push("| Ответ на вопрос | Пункт | Уровень | Цитата (`cue`) | Не хватает |", "| --- | --- | --- | --- | --- |");
+      for (const t of marks) out.push(`| ${t.questionId}${t.scripted ? " (монолог)" : ""} | ${t.item} | ${t.level} | ${cell(short(t.cue, 90))} | ${cell(t.missing.join("; "))} |`);
+    }
     out.push("", "### Диалог", "");
     for (const t of r.sim.turns) {
       if (t.role === "note") out.push(`_${t.text}_`, "");

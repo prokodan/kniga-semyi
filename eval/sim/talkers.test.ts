@@ -24,8 +24,12 @@ describe("#677 персонаж kim-talker", () => {
     expect(talker.birthYear).toBe(1940);
     expect(talker.keyFacts).toEqual(kim.keyFacts);
     expect(talker.people).toEqual(kim.people);
-    const bio = (md: string) => md.slice(md.indexOf("## Манера речи"));
+    const bio = (md: string) => md.slice(md.indexOf("## Биография по блокам"));
     expect(bio(talker.markdown)).toBe(bio(kim.markdown));
+    // манера речи — та же + «вперёд не забегает»: иначе ИИ-персонаж расскажет тему триггера раньше, и монолог не прозвучит
+    const manner = (md: string) => md.slice(md.indexOf("## Манера речи"), md.indexOf("## Биография по блокам")).trim();
+    expect(manner(talker.markdown).startsWith(manner(kim.markdown))).toBe(true);
+    expect(manner(talker.markdown)).toContain("вперёд не забегает");
     expect(talker.monologues.map((m) => m.questionId)).toEqual(["roots-01", "childhood-01", "youth-01", "work-05", "traditions-01"]);
     expect(talker.monologues[0]!.answer).toMatch(/^Ну, значит, родился я в Уштобе, в сороковом\..*Нас четверо: Валя старшая, я, Коля, Люба\.$/);
     expect(talker.monologues[2]!.answer).toContain("Отец сказал: «Рис — наш хлеб», — и я в сельхозинститут в Алма-Ату, в пятьдесят восьмом.");

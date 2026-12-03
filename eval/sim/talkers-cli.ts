@@ -29,7 +29,8 @@ async function main() {
       comment: { type: "string" },
       json: { type: "string" },
       compare: { type: "string" },
-      // флаг multi_topic у интервью: on (по умолчанию — замер «после») | off (код «как до эпика»)
+      // флаг multi_topic у интервью: on (по умолчанию) | off (код «как до эпика») | both — оба прогона подряд: «до» без
+      // флага и «после» с флагом на том же персонаже и кэше, колонка «до» — из этого же запуска
       "multi-topic": { type: "string", default: "on" },
       // код выхода 1, если не пройдены ворота (🔴); «нет данных» воротами не считается
       strict: { type: "boolean", default: false },
@@ -60,29 +61,45 @@ async function main() {
   });
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   const inst = instrument(createRouter({ store }), pace);
-  if (values["multi-topic"] !== "on" && values["multi-topic"] !== "off") throw new Error("--multi-topic: on | off");
-  const multiTopic = values["multi-topic"] === "on";
-  console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${multiTopic ? "включён" : "выключен"}`);
+  const flag = values["multi-topic"];
+  if (flag !== "on" && flag !== "off" && flag !== "both") throw new Error("--multi-topic: on | off | both");
+  const multiTopic = flag !== "off";
+  console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа и прогон` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${flag === "both" ? "без флага → с флагом" : multiTopic ? "включён" : "выключен"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
+  const log = (key: string, run: TalkerRun) => {
+    console.log(`${key} [multi_topic ${run.multiTopic ? "вкл" : "выкл"}]: вопросов ${run.asks.length}, уточнений ${run.asks.reduce((n, a) => n + a.followups.length, 0)}, ИИ ${run.sim.aiCalls.used} — ${talkerLine(run.metrics)}${run.sim.stoppedBy ? ` (остановлен: ${run.sim.stopDetail ?? run.sim.stoppedBy})` : ""}`);
+    for (const m of run.metrics) console.log(`  ${m.status === "ok" ? "✅" : m.status === "fail" ? "🔴" : m.status === "na" ? "⚪" : "ℹ️"} ${m.name}: ${m.value} (ворота: ${m.gate})`);
+  };
+  // both: сначала «до» — тот же код без флага; его итог — колонка «до» и число вопросов для ворот «меньше, чем на main»
+  const offRuns: TalkerRun[] = [];
+  let was = before;
+  if (flag === "both") {
+    for (const key of keys) {
+      const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic: false });
+      offRuns.push(run);
+      log(key, run);
+    }
+    was = summarizeTalkers(offRuns, { label: "до: без multi_topic", mode, ...(process.env.GITHUB_SHA ? { commit: process.env.GITHUB_SHA } : {}) });
+  }
   const runs: TalkerRun[] = [];
   for (const key of keys) {
-    const persona = loadPersona(key);
-    const run = await runTalker({ persona, ai: inst.ai, maxCalls, mode, multiTopic, baselineQuestions: baselineQuestionsOf(before, key) });
+    const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic, baselineQuestions: baselineQuestionsOf(was, key) });
     runs.push(run);
-    console.log(`${key}: вопросов ${run.asks.length}, уточнений ${run.asks.reduce((n, a) => n + a.followups.length, 0)}, ИИ ${run.sim.aiCalls.used} — ${talkerLine(run.metrics)}${run.sim.stoppedBy ? ` (остановлен: ${run.sim.stopDetail ?? run.sim.stoppedBy})` : ""}`);
-    for (const m of run.metrics) console.log(`  ${m.status === "ok" ? "✅" : m.status === "fail" ? "🔴" : m.status === "na" ? "⚪" : "ℹ️"} ${m.name}: ${m.value} (ворота: ${m.gate})`);
+    log(key, run);
   }
 
   const commit = process.env.GITHUB_SHA;
   const link = process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY ? `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : undefined;
-  const opts = { label: values.label!, mode, ...(commit ? { commit } : {}), before, ...(link ? { link } : {}) };
-  const summary = { ...summarizeTalkers(runs, opts), multiTopic, models: { edit: inst.models("edit"), persona_reply: inst.models("persona_reply"), completeness: inst.models("completeness"), next_question: inst.models("next_question") } };
+  const opts = { label: values.label!, mode, ...(commit ? { commit } : {}), before: was, ...(link ? { link } : {}) };
+  const summary = { ...summarizeTalkers(runs, opts), multiTopic, ...(offRuns.length ? { before: was } : {}), models: { edit: inst.models("edit"), persona_reply: inst.models("persona_reply"), completeness: inst.models("completeness"), next_question: inst.models("next_question") } };
   const out = values.out ?? path.join(REPORTS_DIR, `talkers-${summary.startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";
   const comment = values.comment ?? out.replace(/\.md$/, "") + "-comment.md";
   for (const f of [out, json, comment]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(out, renderTalkersReport(runs, opts), "utf8");
+  // both: полный отчёт «до» (без флага) — следом, чтобы оба диалога были рядом
+  const full = renderTalkersReport(runs, opts) + (offRuns.length ? `\n\n---\n\n${renderTalkersReport(offRuns, { label: was!.label, mode, ...(commit ? { commit } : {}) })}` : "");
+  writeFileSync(out, full, "utf8");
   writeFileSync(comment, renderTalkersComment(runs, opts), "utf8");
   writeFileSync(json, JSON.stringify(summary, null, 2) + "\n", "utf8");
   console.log(`→ ${out}\n→ ${comment}\n→ ${json}`);

@@ -728,7 +728,8 @@ jobs:
   # вопросов-триггеров — сценарный монолог без ИИ, на остальные — persona_reply (long); интервью — код этой ветки с флагами
   # book_assembler + gap_questions + multi_topic; редактор — только у историй с разметкой, перевода нет. Не больше 200
   # вызовов (Flash-Lite, как весь eval). Отчёт — ворота #677 E: summary, лог (группы report.md и talkers.json — их читает
-  # агент) и комментарий в открытый PR этой ветки. Колонка «до» — eval/baseline/talkers-main.json (main до M1 и M2).
+  # агент) и комментарий в открытый PR этой ветки. Два прогона подряд (--multi-topic both): «до» — тот же код без флага,
+  # «после» — с флагом; до 200 вызовов на каждый. Первый замер на main до M1 и M2 — eval/baseline/talkers-main.json.
   talkers:
     if: github.event_name == 'workflow_dispatch' && inputs.talkers
     runs-on: ubuntu-latest
@@ -770,7 +771,8 @@ jobs:
       - name: «Говорун» — прогон
         run: |
           set -o pipefail
-          npx tsx eval/sim/talkers-cli.ts --set talkers --max-calls 200 --label "$LABEL" \
+          # both: «до» (тот же код без multi_topic) и «после» (с флагом) одним запуском — колонка «до» из этого же прогона
+          npx tsx eval/sim/talkers-cli.ts --set talkers --multi-topic both --max-calls 200 --label "$LABEL" \
             --out "$OUT/talkers.md" --comment "$OUT/talkers-comment.md" --json "$OUT/talkers.json" 2>&1 | tee "$OUT/talkers.log"
       - name: Отчёт в summary и лог
         if: always()
