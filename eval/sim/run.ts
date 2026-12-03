@@ -35,6 +35,8 @@ export interface Turn {
   questionId?: string;
   /** #677: ответ — сценарный монолог профиля multi-topic (дословно из персонажа, без ИИ) */
   scripted?: true;
+  /** #677: чей это монолог — id вопроса-триггера (совпадает с questionId, кроме запасного пути: триггер закрыт без вопроса) */
+  monologue?: string;
 }
 
 /** #677: один ход интервью глазами наблюдателя — что спросили, что ответили, чем ответил движок и состояние сессии после. */
@@ -151,10 +153,10 @@ export interface SimOptions {
    */
   gapQuestions?: boolean;
   /**
-   * #677: главы (edit + translate) не собирать — прогон меряет только интервью, весь лимит вызовов идёт на разговор.
-   * По умолчанию собираем, как раньше.
+   * #677: главы (edit + translate) не собирать (false) или собирать только для выбранных историй (функция) — прогон
+   * меряет интервью, лимит вызовов идёт на разговор. По умолчанию собираем все, как раньше.
    */
-  chapters?: boolean;
+  chapters?: boolean | ((story: Story) => boolean);
   /** #677: наблюдатель — после каждого ответа рассказчика (ход интервью и состояние сессии после него) */
   onStep?: (step: SimStep) => void;
   /** #677: вернуть в результате состояние сессии и истории (`raw`) */
@@ -199,10 +201,12 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     ...opts.deps,
   });
   // #677: профиль multi-topic — на вопрос-триггер (в первый раз, как бы он ни был сформулирован) звучит сценарный
-  // монолог без ИИ; на остальные вопросы и уточнения — persona_reply с профилем long
+  // монолог без ИИ; на остальные вопросы и уточнения — persona_reply с профилем long. Запасной путь: интервью закрыло
+  // вопрос-триггер, не задав его (с флагом multi_topic тема уже рассказана в других ответах), — монолог звучит на
+  // ближайший основной вопрос того же раздела: иначе его золото осталось бы без замера.
   const monologues = new Map(isMultiTopic(opts.behavior) ? opts.persona.monologues.map((m) => [m.questionId, m.answer] as const) : []);
   const behavior = replyBehavior(opts.behavior);
-  const withChapters = opts.chapters !== false;
+  const wantsChapter = (story: Story) => (typeof opts.chapters === "function" ? opts.chapters(story) : opts.chapters !== false);
   // #492: «собранные» главы и их пробелы — на лету, по рассказам на эту минуту; что нашлось за прогон — в отчёт
   const reported = new Map<string, string>();
   const repeats = repeatCheck();
@@ -244,7 +248,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
 
   for (;;) {
     // Резерв на главы: каждая уже собранная история + та, что может появиться на этом ходу.
-    const reserve = withChapters ? CHAPTER_COST * (mainStories().length + 1) : 0;
+    const reserve = opts.chapters === false ? 0 : CHAPTER_COST * (mainStories().filter(wantsChapter).length + 1);
     if (budget.used() + TURN_COST + reserve > budget.limit) {
       stoppedBy = "budget";
       stopDetail = `осталось ${budget.remaining()} из ${budget.limit} запросов — оставлены на главы`;
@@ -255,9 +259,17 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
     try {
       const replyInput = { persona: opts.persona.markdown, behavior, question: asked, history: history.slice(-HISTORY_MAX) };
       let reply: { answer: string };
-      const monologue = onFollowup ? undefined : monologues.get(questionId);
-      if (monologue !== undefined) {
-        monologues.delete(questionId);
+      let trigger: string | undefined;
+      if (!onFollowup && monologues.size) {
+        if (monologues.has(questionId)) trigger = questionId;
+        else {
+          const now = ((await repo.getSession(start.sessionId))?.state ?? {}) as SessionState;
+          trigger = [...monologues.keys()].find((id) => interview.bank.get(id)?.block === questionBlock && isClosed(now, id));
+        }
+      }
+      const monologue = trigger === undefined ? undefined : monologues.get(trigger);
+      if (trigger !== undefined && monologue !== undefined) {
+        monologues.delete(trigger);
         reply = { answer: monologue };
       } else {
         try {
@@ -271,7 +283,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
         }
       }
       const answer = reply.answer.trim() || "…";
-      turns.push({ role: "persona", text: answer, questionId, ...(monologue !== undefined ? { scripted: true as const } : {}) });
+      turns.push({ role: "persona", text: answer, questionId, ...(monologue !== undefined ? { scripted: true as const, monologue: trigger! } : {}) });
       history.push({ q: asked, a: answer });
       res = await interview.submitAnswer(start.sessionId, { text: answer }, { token: TOKEN });
       if (opts.onStep) {
@@ -331,7 +343,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   const chapters: Chapter[] = [];
   const entities: FamilyEntity[] = [];
   const langs = opts.bookLangs ?? opts.persona.bookLangs ?? ["ru", "ko"];
-  for (const story of withChapters ? mainStories() : []) {
+  for (const story of mainStories().filter(wantsChapter)) {
     const transcript = combined(story);
     const ch: Chapter = { storyId: story.id, questionId: story.question_id, block: story.block, transcript };
     // #426: судье — те же вопросы, что видит edit v2 (и без флага тоже: сравнение «выкл → вкл» одним судьёй)

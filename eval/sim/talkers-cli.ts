@@ -2,7 +2,8 @@
 //   npx tsx eval/sim/talkers-cli.ts --set talkers                       # mock: бесплатно (числа не показательны)
 //   AI_MODE=gemini npx tsx eval/sim/talkers-cli.ts --set talkers --label "до (main)" \
 //     --out eval-out/talkers.md --comment eval-out/talkers-comment.md --json eval-out/talkers.json
-//   … --compare eval/baseline/talkers-main.json                          # колонка «до» и ворота «меньше вопросов, чем на main»
+//   … --multi-topic both                                                  # «до» (без флага) и «после» одним запуском
+//   … --compare <итог.json>                                               # колонка «до» из прошлого прогона
 // Actions → eval → Run workflow → talkers ✓. Только вымышленный персонаж (eval/personas/kim-talker.md).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -11,13 +12,9 @@ import { instrument } from "@/eval/quality";
 import { EvalStore } from "@/eval/store";
 import { createRouter } from "@/lib/ai/router";
 import { getAiMode } from "@/lib/env";
-import { isFlagName } from "@/lib/flags/registry";
 import { listPersonas, loadPersona } from "./persona";
 import { REPORTS_DIR } from "./report";
 import { TALKER_SETS, TALKERS_MAX_CALLS, baselineQuestionsOf, parseTalkerSummary, renderTalkersComment, renderTalkersReport, runTalker, summarizeTalkers, talkerLine, type TalkerRun } from "./talkers";
-
-/** Итог прогона на main до M1 и M2 — колонка «до» по умолчанию. */
-export const TALKERS_BASELINE = path.join("eval", "baseline", "talkers-main.json");
 
 async function main() {
   const { values } = parseArgs({
@@ -30,6 +27,9 @@ async function main() {
       comment: { type: "string" },
       json: { type: "string" },
       compare: { type: "string" },
+      // флаг multi_topic у интервью: on (по умолчанию) | off (код «как до эпика») | both — оба прогона подряд: «до» без
+      // флага и «после» с флагом на том же персонаже и кэше, колонка «до» — из этого же запуска
+      "multi-topic": { type: "string", default: "on" },
       // код выхода 1, если не пройдены ворота (🔴); «нет данных» воротами не считается
       strict: { type: "boolean", default: false },
     },
@@ -47,8 +47,7 @@ async function main() {
   const maxCalls = values["max-calls"] ? Number(values["max-calls"]) : real ? TALKERS_MAX_CALLS : undefined;
   if (maxCalls !== undefined && (!Number.isInteger(maxCalls) || maxCalls < 10)) throw new Error("--max-calls: целое число ≥ 10");
 
-  // mock с настоящим замером не сравниваем: колонка «до» по умолчанию — только у живого прогона
-  const compare = values.compare ?? (real && existsSync(TALKERS_BASELINE) ? TALKERS_BASELINE : undefined);
+  const compare = values.compare;
   const before = compare && existsSync(compare) ? parseTalkerSummary(JSON.parse(readFileSync(compare, "utf8"))) : null;
   if (values.compare && !before) console.warn(`--compare ${values.compare}: файл не найден или не итог talkers — колонки «до» не будет`);
 
@@ -59,30 +58,45 @@ async function main() {
   });
   const pace = real ? { minIntervalMs: Number(process.env.EVAL_MIN_INTERVAL_MS ?? 6500), retryAfterMs: Number(process.env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   const inst = instrument(createRouter({ store }), pace);
-  // Флаг multi_topic появится с M1 (#677 A–B). Пока его нет в реестре — это код «до»; когда появится, включить его в
-  // интервью симулятора — зависимость createInterview из PR M1 (runTalker: deps) — отдельной правкой после слияния M1.
-  const multiTopic = isFlagName("multi_topic") ? "есть в реестре — в симулятор ещё не подключён" : "в коде нет (до M1)";
-  console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${multiTopic}`);
+  const flag = values["multi-topic"];
+  if (flag !== "on" && flag !== "off" && flag !== "both") throw new Error("--multi-topic: on | off | both");
+  const multiTopic = flag !== "off";
+  console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа и прогон` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${flag === "both" ? "без флага → с флагом" : multiTopic ? "включён" : "выключен"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
+  const log = (key: string, run: TalkerRun) => {
+    console.log(`${key} [multi_topic ${run.multiTopic ? "вкл" : "выкл"}]: вопросов ${run.asks.length}, уточнений ${run.asks.reduce((n, a) => n + a.followups.length, 0)}, ИИ ${run.sim.aiCalls.used} — ${talkerLine(run.metrics)}${run.sim.stoppedBy ? ` (остановлен: ${run.sim.stopDetail ?? run.sim.stoppedBy})` : ""}`);
+    for (const m of run.metrics) console.log(`  ${m.status === "ok" ? "✅" : m.status === "fail" ? "🔴" : m.status === "na" ? "⚪" : "ℹ️"} ${m.name}: ${m.value} (ворота: ${m.gate})`);
+  };
+  // both: сначала «до» — тот же код без флага; его итог — колонка «до» и число вопросов для ворот «меньше, чем на main»
+  const offRuns: TalkerRun[] = [];
+  let was = before;
+  if (flag === "both") {
+    for (const key of keys) {
+      const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic: false });
+      offRuns.push(run);
+      log(key, run);
+    }
+    was = summarizeTalkers(offRuns, { label: "до: без multi_topic", mode, ...(process.env.GITHUB_SHA ? { commit: process.env.GITHUB_SHA } : {}) });
+  }
   const runs: TalkerRun[] = [];
   for (const key of keys) {
-    const persona = loadPersona(key);
-    const run = await runTalker({ persona, ai: inst.ai, maxCalls, mode, baselineQuestions: baselineQuestionsOf(before, key) });
+    const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic, baselineQuestions: baselineQuestionsOf(was, key) });
     runs.push(run);
-    console.log(`${key}: вопросов ${run.asks.length}, уточнений ${run.asks.reduce((n, a) => n + a.followups.length, 0)}, ИИ ${run.sim.aiCalls.used} — ${talkerLine(run.metrics)}${run.sim.stoppedBy ? ` (остановлен: ${run.sim.stopDetail ?? run.sim.stoppedBy})` : ""}`);
-    for (const m of run.metrics) console.log(`  ${m.status === "ok" ? "✅" : m.status === "fail" ? "🔴" : m.status === "na" ? "⚪" : "ℹ️"} ${m.name}: ${m.value} (ворота: ${m.gate})`);
+    log(key, run);
   }
 
   const commit = process.env.GITHUB_SHA;
   const link = process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY ? `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : undefined;
-  const opts = { label: values.label!, mode, ...(commit ? { commit } : {}), multiTopic, before, ...(link ? { link } : {}) };
-  const summary = { ...summarizeTalkers(runs, opts), models: { persona_reply: inst.models("persona_reply"), completeness: inst.models("completeness"), next_question: inst.models("next_question") } };
+  const opts = { label: values.label!, mode, ...(commit ? { commit } : {}), before: was, ...(link ? { link } : {}) };
+  const summary = { ...summarizeTalkers(runs, opts), multiTopic, ...(offRuns.length ? { before: was } : {}), models: { edit: inst.models("edit"), persona_reply: inst.models("persona_reply"), completeness: inst.models("completeness"), next_question: inst.models("next_question") } };
   const out = values.out ?? path.join(REPORTS_DIR, `talkers-${summary.startedAt.slice(0, 10)}.md`);
   const json = values.json ?? out.replace(/\.md$/, "") + ".json";
   const comment = values.comment ?? out.replace(/\.md$/, "") + "-comment.md";
   for (const f of [out, json, comment]) mkdirSync(path.dirname(f), { recursive: true });
-  writeFileSync(out, renderTalkersReport(runs, opts), "utf8");
+  // both: полный отчёт «до» (без флага) — следом, чтобы оба диалога были рядом
+  const full = renderTalkersReport(runs, opts) + (offRuns.length ? `\n\n---\n\n${renderTalkersReport(offRuns, { label: was!.label, mode, ...(commit ? { commit } : {}) })}` : "");
+  writeFileSync(out, full, "utf8");
   writeFileSync(comment, renderTalkersComment(runs, opts), "utf8");
   writeFileSync(json, JSON.stringify(summary, null, 2) + "\n", "utf8");
   console.log(`→ ${out}\n→ ${comment}\n→ ${json}`);
