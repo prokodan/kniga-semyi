@@ -16,6 +16,7 @@ import { localProgress, type InterviewProgressView } from "../../_ui/progress-li
 import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
 import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "../../_ui/speak";
+import { WaitSkip } from "../../_ui/WaitSkip";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 
@@ -561,15 +562,14 @@ export function RecordFlow(props: {
       {phase === "waiting" && (
         <div className="flex flex-col gap-4 rounded-card bg-paper-deep p-5">
           <p className="text-elder">Слушаем ваш рассказ и готовим следующий вопрос…</p>
-          <button
-            type="button"
-            onClick={() => {
+          {/* #630 (б): с флагом question_voice кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
+          <WaitSkip
+            voice={Boolean(props.voice)}
+            onSkip={() => {
               dontWait.current = true;
             }}
             className="rounded-button border border-line bg-paper px-4 py-3"
-          >
-            Дальше, не ждать
-          </button>
+          />
         </div>
       )}
 

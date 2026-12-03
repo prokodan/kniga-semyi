@@ -155,6 +155,34 @@ describe("#578 серверная генерация библиотеки", () =
     expect(r.job.pace_ms).toBe(5400); // 6 с × 0,9
   });
 
+  it("#632: озвучку обслуживает Vertex — шаг между стартами 2,5 с вместо 6 с, быстрее 1 с не бывает; отказ по лимиту — так же реже", async () => {
+    // чистая пачка: 2,5 с × 0,9
+    let r = await runLibraryBatch({ only: [A.key], start: true, vertex: true, sleep: noSleep }, store);
+    expect(r.batch).toMatchObject({ synthesized: 3, failed: 0, limited: 0 });
+    expect(r.job.pace_ms).toBe(2250);
+    // без Vertex тот же запуск стартует с 6 с
+    r = await runLibraryBatch({ only: [B.key], start: true, vertex: false, sleep: noSleep }, store);
+    expect(r.job.pace_ms).toBe(5400);
+
+    // нижняя граница: шаг уже 1 с — чаще не становится
+    const job = (await store.getSetting(JOB_KEY)) as LibraryJob;
+    await store.setSetting(JOB_KEY, { ...job, status: "running", pace_ms: 1000, batch_started_at: null });
+    r = await runLibraryBatch({ only: [C.key], vertex: true, sleep: noSleep }, store);
+    expect(r.batch.synthesized).toBe(3);
+    expect(r.job.pace_ms).toBe(1000);
+  });
+
+  it("#632: Vertex ответил 429 — шаг × 1,5 от быстрого темпа, попытки дублей целы", async () => {
+    const spec = await currentSpec(store);
+    for (const h of libraryTakeHashes(A.text, spec, 0)) store.failing.add(h);
+    store.error = "ИИ недоступен для шага tts: vertex/gemini-3.8-flash-tts: rate_limited: HTTP 429: RESOURCE_EXHAUSTED Quota exceeded; gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
+    const r = await runLibraryBatch({ only: [A.key], start: true, vertex: true, sleep: noSleep }, store);
+    expect(r.batch).toMatchObject({ synthesized: 0, failed: 0, limited: 1 });
+    expect(r.job.pace_ms).toBe(3750);
+    expect(r.backoffMs).toBe(60_000);
+    expect(r.job.attempts).toEqual({});
+  });
+
   it("лимит не отпускает пять пачек подряд — запуск останавливается с причиной, а не помечает всю библиотеку упавшей", async () => {
     const spec = await currentSpec(store);
     for (const t of [A, B, C]) for (const h of libraryTakeHashes(t.text, spec, 0)) store.failing.add(h);

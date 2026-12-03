@@ -52,6 +52,7 @@ describe("#572 кэш синтеза: повтор не стоит денег", 
       spec,
     };
     const a = await ensureClip(req, 5_000, store);
+    expect(a.clip?.audio).toMatchObject({ provider: "mock" }); // #632: через кого синтезирован дубль
     expect(a.clip?.status).toBe("ready");
     expect(ttsCalls()).toBe(before + 1);
     const b = await ensureClip(req, 5_000, store);
@@ -286,9 +287,12 @@ describe("#572 студия: старые файлы и предзагрузка
       path: `clips/${hash.slice(0, 2)}/${hash}.wav`,
       mime: "audio/wav",
       audio_version: 0,
+      audio: { synthMs: 2400, provider: "vertex" },
     });
     const before = ttsCalls();
     const up = await upgradeClip(store.clips.get(hash)!, store);
+    // #632: замер синтеза и провайдер переживают переобработку (это сведения о синтезе, а не об обработке)
+    expect(up.audio).toMatchObject({ synthMs: 2400, provider: "vertex", kbps: expect.any(Number) });
     expect(up).toMatchObject({
       audio_version: AUDIO_VERSION,
       mime: "audio/mpeg",

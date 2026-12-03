@@ -2,10 +2,12 @@
 // Вопросы банка (v1 и v2, все культурные пакеты, по-русски), фразы-мостики движка, переходы между разделами, бережные
 // приписки костяка и стандартные переспросы. Фразы с вплетёнными именами и местами, уточнения модели — живой синтез (Г).
 import { CULTURE_PACKS, resolveBank } from "@/content/packs";
+import { BLOCKS } from "@/content/questions/blocks";
 import { bankFor, SPINE } from "@/content/questions/spine";
-import { blockTransition } from "@/lib/interview/policy";
+import { GAP_PHRASES, YEAR_ASK } from "@/lib/interview/gaps";
+import { blockResume, blockTransition } from "@/lib/interview/policy";
 import { CONFIRM_TAIL } from "@/lib/interview/names";
-import { RECIPE_FOLLOWUP } from "@/lib/interview/spine";
+import { GENDER_TEXTS, nameAskText, RECIPE_FOLLOWUP } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { normalizeText, textKey } from "./text";
 
@@ -117,6 +119,23 @@ export function libraryTexts(): LibraryText[] {
   ACKS.forEach((f, i) => add(f, "ack", `ack:${i + 1}`));
   NEUTRAL_BRIDGES.forEach((f, i) => add(f, "neutral", `neutral:${i + 1}`));
   add(RECIPE_FOLLOWUP, "reask", "recipe");
+  // #621: вопрос банка по полу рассказчика (м / ж / пол не указан) и переспрос имени близкого без домашнего слова.
+  // Переспрос с домашним словом («Вы называли её апа, а как её звали по имени?») — живой синтез.
+  for (const [id, v] of Object.entries(GENDER_TEXTS)) for (const g of ["m", "f", "n"] as const) add(v[g], "question", `${id}:${g}`);
+  for (const item of ["R3", "R4", "L1"]) {
+    for (const gender of ["m", "f", null] as const) {
+      const ask = nameAskText(item, { gender });
+      if (ask) add(ask, "reask", `name:${item}${gender ? `:${gender}` : ""}`);
+    }
+  }
+  // #657: вопросы о годе, возврат к собранной главе (название главы — заголовок раздела, их восемь) и возврат в раздел
+  for (const [item, y] of Object.entries(YEAR_ASK)) add(y.text, "reask", `year:${item}`);
+  add(GAP_PHRASES.more, "bridge", "gap:more");
+  for (const b of BLOCKS) {
+    add(GAP_PHRASES.back(b.ru), "bridge", `gap:back:${b.id}`);
+    add(GAP_PHRASES.detail(b.ru), "bridge", `gap:detail:${b.id}`);
+  }
+  for (const b of LIFE_BLOCKS) add(blockResume(b), "bridge", `resume:${b}`);
   cached = [...out.values()];
   return cached;
 }

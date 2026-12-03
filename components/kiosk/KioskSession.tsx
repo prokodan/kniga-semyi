@@ -15,6 +15,7 @@ import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
 import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "@/app/(family)/_ui/speak";
+import { WaitSkip } from "@/app/(family)/_ui/WaitSkip";
 import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
 import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
 
@@ -444,11 +445,8 @@ export function KioskSession(props: KioskSessionProps) {
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
           {saved && phase === "waiting" && <p className="text-kiosk text-success">{saved}</p>}
           <p className="text-kiosk text-muted">{phase === "waiting" ? "Слушаем рассказ и готовим следующий вопрос…" : "Готовим вопрос…"}</p>
-          {phase === "waiting" && (
-            <button type="button" onClick={() => (dontWait.current = true)} className={kGhost}>
-              Дальше, не ждать
-            </button>
-          )}
+          {/* #630 (б): с флагом question_voice кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
+          {phase === "waiting" && <WaitSkip voice={Boolean(props.voice)} onSkip={() => (dontWait.current = true)} className={kGhost} size="kiosk" />}
         </div>
       )}
 
