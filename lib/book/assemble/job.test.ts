@@ -13,11 +13,12 @@ import { AiUnavailableError } from "@/lib/ai/types";
 import { readyChapters } from "@/lib/book/chapters";
 import { behestView, readBehest } from "@/lib/book/level/behest";
 import { NO_LINK, linkHash } from "@/lib/book/level/link";
+import { LINK_FORMAT_NOTE } from "@/lib/book/level/link-run";
 import { canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/review";
 import type { BookChapter } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { BLOCKS } from "@/content/questions/blocks";
-import { JudgeUnratedError, SECOND_JUDGE_BAND, judgeChapter, nearThreshold } from "./chapter";
+import { JudgeUnratedError, SECOND_JUDGE_BAND, judgeChapter, nearThreshold, runAssemble } from "./chapter";
 import { COHERENCE_MIN } from "./checks";
 import { assembleInput } from "./source";
 import { ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unratedLabel, unratedPause, type ChapterKey } from "./job";
@@ -242,6 +243,107 @@ describe("runChapterUnit: связка между главами (волна 3a)
     await t.drive("childhood");
     expect(t.chapter("childhood")).toMatchObject({ link: null, link_hash: NO_LINK });
     expect(t.chapter("childhood", "kk")).toMatchObject({ link: null, link_hash: NO_LINK });
+  });
+});
+
+describe("#643 / #576: шаг assemble ответил не по формату — повтор и следующая модель, а не сбой шага", () => {
+  const TOO_BIG = 'error: неверный формат: [\n  {\n    "origin": "string",\n    "code": "too_big",\n    "maximum": 8,\n    "inclusive": true,\n    "path';
+  type Fail = "format" | "json" | "quota";
+  /** Роутер-заглушка: вызовы шага assemble, выбранные `pick`, отвечают по сценарию (сбой или «ok» — как обычно). */
+  function scripted(t: ReturnType<typeof setup>, pick: (input: Record<string, unknown>) => boolean, script: (Fail | "ok")[]) {
+    const seen: { note?: string; noCache: boolean; avoid: string[] }[] = [];
+    const left = [...script];
+    type Meta = (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[]; noCache?: boolean }) => Promise<unknown>;
+    const inner = t.ai as unknown as { runWithMeta: Meta };
+    const runWithMeta: Meta = async (step, input, opts) => {
+      if (step !== "assemble" || !pick(input)) return inner.runWithMeta(step, input, opts);
+      seen.push({ ...(input.retry_note ? { note: String(input.retry_note) } : {}), noCache: Boolean(opts?.noCache), avoid: [...(opts?.avoidModels ?? [])] });
+      const mode = left.shift() ?? "ok";
+      const model = ["lite", "flash", "mini"].find((m) => !(opts?.avoidModels ?? []).includes(m));
+      if (!model) throw new AiUnavailableError("assemble", [{ provider: "gemini", model: "lite", reason: "исключена вызовом (не та же модель, что на прошлом шаге)" }]);
+      if (mode === "format") throw new AiUnavailableError("assemble", [{ provider: "gemini", model, reason: TOO_BIG }]);
+      if (mode === "json") throw new AiUnavailableError("assemble", [{ provider: "gemini", model, reason: "error: ответ не JSON" }]);
+      if (mode === "quota") throw new AiUnavailableError("assemble", [{ provider: "gemini", model, reason: "rate_limited: HTTP 429" }]);
+      return inner.runWithMeta(step, input, opts);
+    };
+    const ai = { run: async (...a: Parameters<Meta>) => ((await runWithMeta(...a)) as { output: unknown }).output, runWithMeta } as unknown as typeof t.ai;
+    return { ai, seen };
+  }
+  const isLink = (input: Record<string, unknown>) => Boolean(input.link);
+  const toLink = async (t: ReturnType<typeof setup>) => {
+    await t.drive("roots");
+    for (let i = 0; i < 2; i++) await runChapterUnit(t.db, t.ai, t.key("childhood")); // сборка и оценка — дальше шаг связки
+  };
+
+  it("связка: «неверный формат: too_big» — один повтор с замечанием о форме ответа, связка готова за тот же заход", async () => {
+    const t = setup();
+    await toLink(t);
+    const s = scripted(t, isLink, ["format"]);
+    expect(await runChapterUnit(t.db, s.ai, t.key("childhood"))).toMatchObject({ unit: "link", status: "связка готова" });
+    expect(s.seen).toHaveLength(2);
+    expect(s.seen[0]).toEqual({ noCache: false, avoid: [] });
+    // вход повтора другой (замечание о форме) — свой ключ ai_cache, читать кэш можно: прогон eval «из кэша» воспроизводим
+    expect(s.seen[1]).toEqual({ note: LINK_FORMAT_NOTE, noCache: false, avoid: [] });
+    expect(t.chapter("childhood")).toMatchObject({ link: "Так мы и жили на краю города, а потом началась моя школа." });
+  });
+
+  it("связка: повтор тоже не по формату — третий заход без модели, ответившей не по формату (следующая модель маршрута assemble)", async () => {
+    const t = setup();
+    await toLink(t);
+    const s = scripted(t, isLink, ["format", "format"]);
+    expect(await runChapterUnit(t.db, s.ai, t.key("childhood"))).toMatchObject({ unit: "link", status: "связка готова" });
+    expect(s.seen.map((x) => x.avoid)).toEqual([[], [], ["lite"]]);
+    expect(s.seen[2]!.note).toBe(LINK_FORMAT_NOTE);
+  });
+
+  it("связка: не ответил никто — «ИИ недоступен — повторит таймер» (сбой формата, а не «все модели исключены»), связка не записана", async () => {
+    const t = setup();
+    await toLink(t);
+    const s = scripted(t, isLink, ["format", "format", "format", "format"]);
+    const res = await runChapterUnit(t.db, s.ai, t.key("childhood"));
+    expect(res).toMatchObject({ status: "ИИ недоступен — повторит таймер" });
+    expect(res.note).toMatch(/неверный формат/);
+    expect(s.seen).toHaveLength(3);
+    expect(t.chapter("childhood")!.link_hash ?? null).toBeNull(); // шаг связки повторит таймер (#548)
+  });
+
+  it("связка: лимит и таймаут — не формат: повтора нет", async () => {
+    const t = setup();
+    await toLink(t);
+    const s = scripted(t, isLink, ["quota"]);
+    expect(await runChapterUnit(t.db, s.ai, t.key("childhood"))).toMatchObject({ status: "ИИ недоступен — повторит таймер" });
+    expect(s.seen).toHaveLength(1);
+  });
+
+  it("сборка главы: «ответ не JSON» — один повтор мимо кэша (вход тот же), потом следующая модель; глава собрана за тот же заход", async () => {
+    const t = setup();
+    const once = scripted(t, (i) => !isLink(i), ["json"]);
+    expect(await runChapterUnit(t.db, once.ai, t.key("roots"))).toMatchObject({ unit: "assemble", status: "checking" });
+    expect(once.seen).toEqual([{ noCache: false, avoid: [] }, { noCache: true, avoid: [] }]);
+
+    const t2 = setup();
+    const twice = scripted(t2, (i) => !isLink(i), ["json", "format"]);
+    expect(await runChapterUnit(t2.db, twice.ai, t2.key("roots"))).toMatchObject({ unit: "assemble", status: "checking" });
+    expect(twice.seen).toEqual([{ noCache: false, avoid: [] }, { noCache: true, avoid: [] }, { noCache: true, avoid: ["lite"] }]);
+    expect(t2.chapter("roots")).toMatchObject({ status: "checking", text: ROOTS });
+  });
+
+  it("runAssemble: модели вызывающего остаются исключёнными; не формат после сбоя формата — уходит сбой формата", async () => {
+    const calls: { avoid: string[]; noCache: boolean }[] = [];
+    const ai = {
+      run: async (_step: string, _input: unknown, opts?: { avoidModels?: string[]; noCache?: boolean }) => {
+        calls.push({ avoid: [...(opts?.avoidModels ?? [])], noCache: Boolean(opts?.noCache) });
+        if (calls.length < 3) throw new AiUnavailableError("assemble", [{ provider: "gemini", model: "lite", reason: "error: ответ не JSON" }]);
+        throw new AiUnavailableError("assemble", [{ provider: "gemini", model: "lite", reason: "исключена вызовом" }, { provider: "openai", model: "mini", reason: "не хватило времени шага" }]);
+      },
+    } as unknown as Pick<AiRouter, "run">;
+    const input = assembleInput({ block: "roots", storytellerName: "Сәуле", gender: "f", packs: ["kz"], stories: [], entities: [], birthYear: null });
+    await expect(runAssemble(ai, { ...input, stories: [{ id: "s1", question: "", title: "", text: "Текст", quote: "" }] }, { avoidModels: ["judge-model"] })).rejects.toThrow(/не JSON/);
+    expect(calls).toEqual([
+      { avoid: ["judge-model"], noCache: false },
+      { avoid: ["judge-model"], noCache: true },
+      { avoid: ["judge-model", "lite"], noCache: true },
+    ]);
   });
 });
 

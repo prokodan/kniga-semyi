@@ -141,6 +141,8 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     await expect(page.getByTestId("section-chapter")).toHaveCount(1);
     await expect(chapter.getByText("Глава 1", { exact: true })).toBeVisible();
     await expect(chapter.getByRole("heading", { name: "Корни" })).toBeVisible();
+    // #623: одна цифра глав с экраном книги — «Корни» (глава + рассказ после сборки) и «Детство» = 2 главы, 4 рассказа
+    await expect(page.getByText("Готово для книги: 2 главы (4 рассказа)")).toBeVisible();
 
     await test.step("русский: подзаголовок главы, эпиграф, начало текста; целиком — по кнопке", async () => {
       const ru = chapter.getByTestId("section-chapter-ru");
@@ -260,8 +262,10 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     expect(res.ok(), await res.text()).toBe(true);
     const built = await res.json();
     expect(built.status).toBe("ready");
-    // «Корни» — одна глава (2 рассказа внутри) + рассказ после сборки + «Детство» рассказом = 3, а не 4
-    expect(built.chapters).toBe(3);
+    // #623: одна цифра глав с экраном книги (#558) — главы-разделы: «Корни» (глава из 2 рассказов + рассказ после сборки)
+    // и «Детство» (рассказом) = 2 главы, 4 рассказа
+    expect(built.chapters).toBe(2);
+    expect(built.stories).toBe(4);
     const pdf = await page.request.get(`/api/books/${FAMILY}/pdf?token=${TOKEN}`);
     expect(pdf.status()).toBe(200);
     expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
@@ -299,6 +303,8 @@ test.describe("#464 глава сборщика из book_chapters", () => {
 
     await page.goto(`/book/${TOKEN}`);
     await expect(page.locator("main")).toBeVisible();
+    // #623: та же цифра, что на странице семьи и в ответе сборки PDF
+    await expect(page.getByText(/Готово для книги: 2 главы \(4 рассказа\)/)).toBeVisible();
     await shot(page, "16-path-book", false);
   });
 });

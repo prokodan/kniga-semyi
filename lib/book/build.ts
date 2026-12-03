@@ -16,7 +16,7 @@ import { recipeCards, type RecipeCard } from "./level/recipe";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
-import { countAddedSince } from "./added";
+import { countAddedSections, countAddedSince } from "./added";
 import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./pdf/model";
 import { flag } from "@/lib/flags";
 import { loadTree } from "@/lib/tree";
@@ -45,8 +45,13 @@ export type BookView = Pick<Book, "status" | "page_count" | "built_at" | "error"
   updated_at: string | null;
   /** PDF есть, но главы поменялись после сборки (словарь имён #104) — книгу нужно пересобрать */
   outdated: boolean;
-  /** #414 п. 3: сколько готовых глав записано после последней удачной сборки PDF (нет PDF — 0) */
+  /**
+   * #414 п. 3: сколько готовых глав записано после последней удачной сборки PDF (нет PDF — 0).
+   * #623 (флаг book_assembler): главы-разделы, в которых после сборки появились рассказы, — та же единица, что sections_ready.
+   */
   added_since_build: number;
+  /** #623 (флаг book_assembler): сколько рассказов записано после сборки PDF — «1 глава (2 рассказа)». Без флага — null */
+  added_stories_since_build: number | null;
   /** #517 (флаг book_assembler): главы сборщика собраны или пересобраны после последнего PDF — «пересоберите книгу» */
   chapters_updated: boolean;
 };
@@ -54,7 +59,10 @@ export type BookView = Pick<Book, "status" | "page_count" | "built_at" | "error"
 export interface BuildResult {
   status: BookStatus;
   page_count: number | null;
+  /** Глав в книге. #623 (флаг book_assembler): главы-разделы, как «Готово для книги» экрана книги; без флага — как было */
   chapters: number;
+  /** #623: рассказов в книге (без флага book_assembler равно chapters) */
+  stories: number;
   bytes: number;
   ms: number;
   error: string | null;
@@ -290,7 +298,9 @@ export async function getBookView(familyId: string): Promise<BookView> {
     sections_ready: src && assemblerOn(src) ? countBookSections(src.stories.filter(isBookChapter)) : null,
     updated_at: book?.updated_at ?? null,
     outdated: !stale && book?.status === "draft" && Boolean(book?.pdf_url),
-    added_since_build: src && book?.pdf_url ? countAddedSince(src.stories.filter(isBookChapter), book.built_at) : 0,
+    // #623: с флагом book_assembler — главы-разделы с новыми рассказами (и число самих рассказов), без флага — как было
+    added_since_build: src && book?.pdf_url ? (assemblerOn(src) ? countAddedSections : countAddedSince)(src.stories.filter(isBookChapter), book.built_at) : 0,
+    added_stories_since_build: src && assemblerOn(src) ? (book?.pdf_url ? countAddedSince(src.stories.filter(isBookChapter), book.built_at) : 0) : null,
     chapters_updated,
   };
 }
@@ -429,11 +439,14 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
       ...(assembled !== null ? { cover: { ...(book.cover ?? {}), assembled } } : {}),
     });
     const ms = Date.now() - started;
-    console.info(`[book] ${familyId}: ${rendered.chapters} глав, ${rendered.pageCount} стр., ${Math.round(rendered.pdf.length / 1024)} КБ, ${ms} мс`);
+    // #623: с флагом book_assembler глава = раздел (одна цифра с экраном книги и страницей семьи), рассказы — отдельно
+    const chapters = assemblerOn(src) ? rendered.sections : rendered.chapters;
+    console.info(`[book] ${familyId}: ${chapters} глав${assemblerOn(src) ? ` (рассказов ${rendered.stories})` : ""}, ${rendered.pageCount} стр., ${Math.round(rendered.pdf.length / 1024)} КБ, ${ms} мс`);
     return {
       status: "ready",
       page_count: rendered.pageCount,
-      chapters: rendered.chapters,
+      chapters,
+      stories: rendered.stories,
       bytes: rendered.pdf.length,
       ms,
       error: null,
@@ -444,7 +457,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     console.error(`[book] ${familyId}: сборка упала:`, message);
     // pdf_url прошлой удачной сборки оставляем — её по-прежнему можно скачать
     await saveBook(familyId, book, { status: "failed", error: message.slice(0, 500) });
-    return { status: "failed", page_count: null, chapters: 0, bytes: 0, ms: Date.now() - started, error: message, missing_korean: [] };
+    return { status: "failed", page_count: null, chapters: 0, stories: 0, bytes: 0, ms: Date.now() - started, error: message, missing_korean: [] };
   }
 }
 
