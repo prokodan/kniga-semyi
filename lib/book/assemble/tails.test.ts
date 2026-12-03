@@ -2,11 +2,13 @@
 // придуманные тут же.
 import { describe, expect, it } from "vitest";
 import { SAULE_ROOTS, SAULE_ROOTS_ASSEMBLED } from "@/fixtures/assemble/saule-roots";
+import { runAssemblerCases } from "@/eval/assembler-cases";
 import { outputSchemas, type AiOutput } from "@/lib/ai/types";
 import { chapterPieces } from "../chapters";
-import { checkChapter, compose, glueSubjectless, shortenRepeatedNamings, startsWithoutSubject } from "./checks";
+import { checkChapter, compose, glueSubjectless, readerText, shortenRepeatedNamings, startsWithoutSubject } from "./checks";
 import { ladderStory } from "@/lib/pipeline/edit-v2";
-import { isLadderBlock } from "./ladder";
+import { isLadderBlock, listLadder } from "./ladder";
+import { hasAlias, namesMetric, splitParagraphs, tokens } from "./metrics";
 import { homeNamings, looseNames, thinChapter, type ChapterSource, type SourceStory } from "./source";
 
 const st = (id: string, questionId: string, text: string, o: Partial<SourceStory> = {}): SourceStory => ({
@@ -265,10 +267,144 @@ describe("#547: повтор факта теми же словами в друг
   });
 
   it("не повтор: другое слово во фразе (отрицание, новый факт), та же история, короткая фраза", () => {
-    expect(fixedOf("Көке на полуторке работал, зерно возил. Көке пел в дороге, всегда одну песню.").fixed).not.toContain("повтор факта");
+    expect(fixedOf("Көке на полуторке работал, зерно возил. Көке пел в дороге, всегда одну песню.").fixed).not.toContain("повтор факта теми же словами"); // пересказ — #571, ниже
     expect(fixedOf("Көке шофёром не работал. Көке пел в дороге, всегда одну песню.").fixed).not.toContain("повтор факта");
     expect(fixedOf("Көке работал. Көке пел в дороге, всегда одну песню, и я её помню.").fixed).not.toContain("повтор факта"); // два слова — не судим
     const same = [st("s1", "roots-01", "Көке мой шофёром работал, апа в колхозе. Көке шофёром работал, я это хорошо помню с детства.")];
     expect(compose(src(same), out([{ stories: ["s1"], text: same[0]!.text }])).fixed.join(" · ")).not.toContain("повтор факта");
+  });
+});
+
+describe("#571: повтор факта другими словами в другой истории", () => {
+  const birth = "Родилась я в Үштөбе, весной. Жили мы в саман үй, на краю города.";
+  const run = (one: string, two: string, o: { q1?: string; q2?: string } = {}) => {
+    const stories = [st("s1", o.q1 ?? "roots-01", one), st("s2", o.q2 ?? "roots-03", two)];
+    const source = src(stories);
+    const c = compose(source, out(stories.map((x, i) => ({ stories: [`s${i + 1}`], text: x.text }))));
+    return { c, source, fixed: c.fixed.join(" · ") };
+  };
+  const father = "Көке на полуторке работал, зерно возил. Иногда брал меня в кабину, и я сидела как царица.";
+
+  it("глава «Корни» Сәуле: «Көке мой шофёром работал, апа в колхозе.» → «Апа в колхозе работала.», подробное «на полуторке» остаётся; кейс 483-repeat 🟢", () => {
+    const model = structuredClone(SAULE_ROOTS_ASSEMBLED);
+    model.parts[0]!.text = model.parts[0]!.text.replace("Апа в колхозе работала.", "Көке мой шофёром работал, апа в колхозе.");
+    expect(model.parts[0]!.text).toContain("шофёром");
+    const c = compose(SAULE_ROOTS, outputSchemas.assemble.parse(model));
+    expect(c.text).not.toMatch(/шофёр/);
+    expect(c.text).toContain("сразу за ним арык и поля. Апа в колхозе работала. И әже Бибігүл с нами жила");
+    expect(c.text).toContain("А көке мой на полуторке работал, зерно возил.");
+    expect(c.fixed.join(" · ")).toContain("повтор факта другими словами убран");
+    const k = checkChapter(SAULE_ROOTS, c);
+    expect(k.issues.filter((i) => i.severity === "fail")).toEqual([]);
+    expect(k.scores.facts.lost).toEqual([]);
+    const cases = runAssemblerCases("saule", "roots", { text: readerText(c), answers: SAULE_ROOTS.stories.flatMap((x) => x.answers) });
+    expect(cases.find((x) => x.id === "483-repeat")).toMatchObject({ ok: true });
+    // та же глава без правки (как в прогоне 02.12) — кейс красный: правку делает код, а не удача модели
+    const raw = runAssemblerCases("saule", "roots", { text: model.parts.map((p) => p.text).join("\n\n"), answers: [] });
+    expect(raw.find((x) => x.id === "483-repeat")).toMatchObject({ ok: false });
+  });
+
+  it("вся фраза — повтор: выпадает бедная, где бы ни стояла; подробная остаётся", () => {
+    const a = run(`${birth} Көке шофёром работал.`, father);
+    expect(a.c.text).not.toContain("шофёром");
+    expect(a.c.text).toContain(father);
+    expect(a.fixed).toContain("повтор факта другими словами убран");
+    // бедная фраза ниже подробной — тоже выпадает
+    const b = run(father, `${birth} А көке мой шофёром работал.`, { q1: "roots-03", q2: "roots-05" });
+    expect(b.c.text).not.toContain("шофёром");
+    expect(checkChapter(b.source, b.c).scores.facts.lost).toEqual([]);
+  });
+
+  it("фраза остаётся: на неё опирается следующая, дело другое или не из списка, в ней есть своё (год, место), род человека неизвестен", () => {
+    const same = (one: string, two = father) => {
+      const r = run(one, two);
+      expect(r.fixed, one).not.toContain("другими словами");
+      expect(r.c.text, one).toContain(one.split(". ").at(-1)!.replace(/\.$/, ""));
+    };
+    same("Көке шофёром работал. Он пел в дороге, всегда одну песню.");
+    same("Көке бригадиром работал.");
+    same("Көке шофёром работал.", "Көке много работал, домой поздно приходил, уставший совсем.");
+    same("Көке шофёром работал в Талдықорғане.");
+    same("Көке шофёром работал с сорок шестого.");
+    same("Көке мой шофёром работал, Гүлнар в колхозе.");
+    // слово дела стоит не при глаголе: «на машине приехал» — не рассказ о работе шофёра
+    same("Көке шофёром работал.", "Көке на машине приехал, а работал он тогда уже бригадиром в колхозе, далеко от дома.");
+    // другой человек: о көке — подробно, а «шофёром» сказано про ата
+    same("Ата шофёром работал.");
+  });
+
+  it("часть фразы — повтор, у остальных свой глагол: остаются как сказаны", () => {
+    const r = run(`${birth} Көке мой шофёром работал, а апа дома с нами сидела.`, father);
+    expect(r.c.text).toContain("Апа дома с нами сидела.");
+    expect(r.c.text).not.toContain("шофёром");
+  });
+});
+
+describe("#616: фраза-перечень людей — лесенкой, и в рассказе, и в главе", () => {
+  const people = [["Серёга", "Сергей"], ["Валька", "Валя"], ["Пелагея"], ["Марат"], ["Олег"], ["Витька"], ["Аркадий Семёнович"], ["Нина Петровна", "Нина"]];
+  const has = (t: string) => people.filter((a) => a.some((x) => hasAlias(tokens(t), x))).length;
+
+  it("чистый перечень: строка на человека, слова те же; слова до первого имени — абзац с двоеточием", () => {
+    expect(listLadder("В семье были родители, Серёга старший, потом Валька и бабка Пелагея.", has)).toEqual({ head: null, lines: ["В семье были родители", "Серёга старший", "Валька", "Бабка Пелагея"] });
+    expect(listLadder("Учили нас Нина Петровна, Олег и Марат.", has)).toEqual({ head: "Учили нас:", lines: ["Нина Петровна", "Олег", "Марат"] });
+    // так сказал Николай в прогоне ОТК 02.12 (nikolai · Корни — единственный красный критерий ворот)
+    expect(listLadder("Семья наша — родители, Серёга старший, потом Валька и бабка Пелагея.", has)).toEqual({ head: "Семья наша:", lines: ["Родители", "Серёга старший", "Валька", "Бабка Пелагея"] });
+    expect(listLadder("Нас трое: Серёга, я и Валька, а ещё бабка Пелагея.", has)).toEqual({ head: "Нас трое:", lines: ["Серёга", "Я и Валька", "Бабка Пелагея"] });
+    expect(listLadder("Серёга, Валька младшая, с пятьдесят пятого, и бабка Пелагея.", has)).toEqual({ head: null, lines: ["Серёга", "Валька младшая, с пятьдесят пятого", "Бабка Пелагея"] });
+  });
+
+  it("не перечень — не трогаем: действие, «все с жёнами», тире, прямая речь, два имени", () => {
+    for (const t of [
+      "Мы с Серёгой и Витькой поехали к Аркадию Семёновичу, а он уже ждал.",
+      "На свадьбу пришли Марат, Олег и Серёга, все с жёнами.",
+      "Серёга — старший, Валька — младшая, а Пелагея — бабка наша.",
+      "Серёга, Валька и Пелагея кричали: «Домой!»",
+      "Были Серёга старший и Валька.",
+    ])
+      expect(listLadder(t, has), t).toBeNull();
+  });
+
+  it("nikolai · Корни (ОТК 02.12): «Семья наша — родители, Серёга старший, потом Валька и бабка Пелагея.» — и рассказ, и глава без абзаца-перечня", () => {
+    const text = "Семья наша — родители, Серёга старший, потом Валька и бабка Пелагея. Отец трактористом, мать в конторе счета вела.";
+    expect(namesMetric(splitParagraphs(text), people).flagged).toBe(1);
+    const story = ladderStory(text, [], [], false);
+    expect(story.text).toBe("Семья наша:\n\nРодители\nСерёга старший\nВалька\nБабка Пелагея\n\nОтец трактористом, мать в конторе счета вела.");
+    expect(namesMetric(splitParagraphs(story.text), people).flagged).toBe(0);
+    // глава: и из прежнего текста рассказа, и из разложенного
+    for (const t of [text, story.text]) {
+      const source = src([st("s1", "roots-01", t, { answers: [text] })], { packs: ["general"], storytellerName: "Николай", gender: "m" });
+      const c = compose(source, out([{ stories: ["s1"], text: t }]));
+      expect(c.paragraphs.map((p) => [p.ladder, p.text])).toEqual([[false, "Семья наша:"], [true, "Родители\nСерёга старший\nВалька\nБабка Пелагея"], [false, "Отец трактористом, мать в конторе счета вела."]]);
+      const k = checkChapter(source, c);
+      expect(k.scores.names.flagged).toBe(0);
+      expect(k.issues.filter((i) => i.severity === "fail" && ["names", "facts", "structure", "clean"].includes(i.check))).toEqual([]);
+    }
+  });
+
+  it("рассказ (edit v2): фраза с тремя новыми людьми — лесенкой, абзацев-перечней не остаётся; те же люди во второй раз — фраза остаётся прозой", () => {
+    const text = "Родился я в Покровке, на Алтае. В семье были родители, Серёга старший, потом Валька и бабка Пелагея. Потом Серёга, Валька и Пелагея часто вспоминали тот дом.";
+    const story = ladderStory(text, [], [], false);
+    expect(story.ladders).toBe(1);
+    expect(story.text).toBe("Родился я в Покровке, на Алтае.\n\nВ семье были родители\nСерёга старший\nВалька\nБабка Пелагея\n\nПотом Серёга, Валька и Пелагея часто вспоминали тот дом.");
+    expect(isLadderBlock(story.text.split("\n\n")[1]!)).toBe(true);
+    expect(namesMetric(splitParagraphs(text), people).flagged).toBe(1);
+    expect(namesMetric(splitParagraphs(story.text), people).flagged).toBe(0);
+  });
+
+  it("глава: фраза-перечень в ответе модели — лесенкой; проверки «Перечень имён», «потеряно», «разорвано» проходят", () => {
+    const one = "Родился я в Покровке, на Алтае. В семье были родители, Серёга старший, потом Валька и бабка Пелагея. Жили мы дружно, хоть и тесно.";
+    const stories = [st("s1", "roots-01", one)];
+    const source = src(stories, { packs: ["general"], storytellerName: "Николай", gender: "m" });
+    const c = compose(source, out([{ stories: ["s1"], text: one }]));
+    expect(c.paragraphs.map((p) => p.ladder)).toEqual([false, true, false]);
+    expect(c.paragraphs[1]!.text).toBe("В семье были родители\nСерёга старший\nВалька\nБабка Пелагея");
+    const k = checkChapter(source, c);
+    expect(k.scores.names.flagged).toBe(0);
+    expect(k.scores.facts.lost).toEqual([]);
+    expect(k.issues.filter((i) => i.severity === "fail" && ["names", "facts", "structure"].includes(i.check))).toEqual([]);
+    // модель вернула лесенку рассказа как есть — она остаётся лесенкой
+    const laddered = ladderStory(one, [], [], false).text;
+    const again = compose(src([st("s1", "roots-01", laddered, { answers: [one] })], { packs: ["general"], gender: "m" }), out([{ stories: ["s1"], text: laddered }]));
+    expect(again.paragraphs.map((p) => p.ladder)).toEqual([false, true, false]);
   });
 });

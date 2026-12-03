@@ -1,4 +1,5 @@
 // Лесенка предков (§3.8, #483, #547): цепочка «жеті ата» — не проза-перечень, а строки «имя + сказанное о человеке».
+// #616: так же раскладывается фраза-перечень родных с тремя и больше новыми людьми (listLadder) — и в истории, и в главе.
 // Чистые функции без сервера и без проверок главы: их зовут compose (lib/book/assemble/checks.ts) и edit v2
 // (lib/pipeline/edit-v2.ts — #547: лесенка и в тексте истории, чтобы раздел, который идёт рассказами, читался так же).
 import { splitParagraphs, splitSentences, tokens } from "./metrics";
@@ -53,6 +54,76 @@ export function chainLadder(sentence: string, hasPerson: (text: string) => numbe
   return lines.length >= 3 ? { head: null, lines: lines.map(ladderStep) } : null;
 }
 
+const LIST_LEAD = /^(?:а\s+)?(?:потом|дальше|далее|затем|ещё|еще|и|да|а)\s+/iu;
+/** Глагол прошедшего времени в куске перечня — со строчной буквы (имена «Михаил», «Павел» — не глаголы) и не «родители». */
+const LIST_VERB = /^\p{Ll}[\p{L}]{2,}(?:л|ла|ло|ли|лся|лась|лось|лись)$/u;
+const LIST_NOUN = /^(родител|учител|жител|строител|приятел|председател|свидетел|воспитател)/iu;
+const hasListVerb = (item: string) => (item.match(/[\p{L}]+/gu) ?? []).some((w) => LIST_VERB.test(w) && !LIST_NOUN.test(w));
+/** Кусок про всех сразу («все с жёнами», «оба на фронте») — это уже не строка одного человека. */
+const LIST_ALL = /^(?:все|всех|всем|оба|обе|вместе|тоже|вдво[её]м|втро[её]м|вчетвером)(?![\p{L}])/iu;
+/** Больше слов в строке перечня — это уже не перечень, а рассказ. */
+const LIST_ITEM_WORDS = 5;
+const LIST_HEAD_WORDS = 6;
+
+/**
+ * #616: фраза-перечень людей — «Родители, Серёга старший, потом Валька и бабка Пелагея.», «Жили у нас Марат, Роза и
+ * Тимур.» Три новых человека в одном предложении между предложениями не разделить (предложение не рвём), а читается оно
+ * перечнем имён. Раскладываем так же, как цепочку предков: строка на человека, слова рассказчика те же — уходят только
+ * «потом / и / а» перед именем. Слова до первого имени («Жили у нас», «Семья наша —») остаются абзацем перед лесенкой с
+ * двоеточием; кусок без имени в начале («Родители») — первой строкой.
+ * Только чистый перечень: после начала фразы — короткие куски без глагола, в каждом человек (имя и одно-два слова о нём:
+ * «Серёга старший», «бабка Пелагея») или пояснение к предыдущему («младшая»), людей — три и больше. Фраза с действием
+ * («Мы с Серёгой и Витькой поехали к Аркадию Семёновичу»), с куском про всех сразу («все с жёнами»), с прямой речью —
+ * рассказ, её не трогаем (null): лучше оставить фразу целой, чем разложить её с другим смыслом.
+ */
+export function listLadder(sentence: string, hasPerson: (text: string) => number): { head: string | null; lines: string[] } | null {
+  const body = sentence.trim().replace(/[.!…]+$/u, "");
+  if (/[?]$/.test(sentence.trim()) || /[«»"]/.test(body)) return null;
+  // начало без имён до двоеточия или тире («Нас трое: …», «Семья наша — …») — абзац перед лесенкой, с двоеточием
+  const colon = body.indexOf(":");
+  const dash = body.search(/\s[—–]\s/);
+  const cut = colon > 0 ? colon : dash;
+  const lead = cut > 0 ? body.slice(0, cut).trim() : "";
+  let head = lead && hasPerson(lead) === 0 && tokens(lead).length <= LIST_HEAD_WORDS ? `${lead}:` : null;
+  const listed = head ? body.slice(cut).replace(/^\s*[:—–]\s*/u, "") : body;
+  // тире дальше по фразе — это уже «Серёга — старший, Валька — младшая»: рассказ о каждом, а не перечень
+  if (/[—–]/.test(listed)) return null;
+  const lines: string[] = [];
+  const raw = listed.split(/[,;]\s+/).map((x) => x.trim()).filter(Boolean);
+  for (const [i, seg] of raw.entries()) {
+    // «Валька и бабка Пелагея» — два человека через «и»: каждому своя строка
+    const parts = hasPerson(seg) >= 2 && /\s+(?:и|да)\s+/.test(seg) ? seg.split(/\s+(?=(?:и|да)\s)/) : [seg];
+    for (const [j, part] of parts.entries()) {
+      let item = part.replace(LIST_LEAD, "");
+      if (i === 0 && j === 0 && !head) {
+        // начало фразы: слова до первого имени («Жили у нас») — абзац перед лесенкой; без имени («Родители») — первая строка
+        item = part;
+        const words = item.match(/[\p{L}]+(?:-[\p{L}]+)*/gu) ?? [];
+        if (words.length > LIST_HEAD_WORDS) return null;
+        const at = hasPerson(item) ? words.findIndex((_, k) => hasPerson(words.slice(0, k + 1).join(" ")) > 0) : -1;
+        // имя из двух слов («Нина Петровна»): человек найден на втором слове — строка начинается с первого
+        const start = at > 0 && /^\p{Lu}/u.test(words[at - 1]!) && hasPerson(words[at]!) === 0 ? at - 1 : at;
+        if (start > 0) {
+          head = `${words.slice(0, start).join(" ")}:`;
+          item = item.slice(item.indexOf(words[start]!, words.slice(0, start).join(" ").length));
+        }
+        lines.push(item);
+        continue;
+      }
+      const words = tokens(item);
+      if (words.length > LIST_ITEM_WORDS || hasListVerb(item) || LIST_ALL.test(item)) return null;
+      if (hasPerson(item) === 0) {
+        // первым в перечне могут стоять роли без имён («родители»); дальше кусок без имени — пояснение к человеку перед ним
+        if (!lines.length) lines.push(item);
+        else if (hasPerson(lines[lines.length - 1]!) === 0) return null;
+        else lines[lines.length - 1] += `, ${part}`;
+      } else lines.push(item);
+    }
+  }
+  if (lines.length < 3 || lines.filter((l) => hasPerson(l) >= 1).length < 3 || lines.some((l) => hasPerson(l) > 2)) return null;
+  return { head, lines: lines.map((l) => `${l[0]!.toUpperCase()}${l.slice(1)}`) };
+}
+
 /** Ступенька — короткая строка без точки на конце, с заглавной буквы («Жақсыбек — его отец»). */
 const isStepLine = (l: string) => /^\p{Lu}/u.test(l) && !/[.!?…:]$/.test(l) && !/[.!?…]\s+\S/.test(l) && tokens(l).length <= 12;
 
@@ -72,15 +143,21 @@ export function isLadderBlock(block: string): boolean {
 export function ladderInText(text: string, hasPerson: (text: string) => number, ancestors = false): { text: string; ladders: number } {
   const out: string[] = [];
   let ladders = 0;
+  // что уже прочитано: по нему видно, сколько НОВЫХ людей называет фраза (#616 — перечень только из новых людей)
+  let before = "";
   for (const block of text.split(/\n{2,}/)) {
     if (isLadderBlock(block)) {
       out.push(block.trim());
+      before += `\n${block}`;
       continue;
     }
     for (const p of splitParagraphs(block)) {
       let cur: string[] = [];
       for (const s of splitSentences(p)) {
-        const steps = hasPerson(s) >= 3 && (ancestors || ANCESTOR_CHAIN.test(s)) ? chainLadder(s, hasPerson) : null;
+        const fresh = hasPerson(s) >= 3 ? hasPerson(`${before}\n${s}`) - hasPerson(before) : 0;
+        const steps =
+          hasPerson(s) >= 3 && (ancestors || ANCESTOR_CHAIN.test(s)) ? (chainLadder(s, hasPerson) ?? (fresh >= 3 ? listLadder(s, hasPerson) : null)) : fresh >= 3 ? listLadder(s, hasPerson) : null;
+        before += `\n${s}`;
         if (!steps) {
           cur.push(s);
           continue;
