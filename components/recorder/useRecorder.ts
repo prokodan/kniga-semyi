@@ -7,15 +7,32 @@
 // - #413 → откат 01.12 (#437): поток микрофона НЕ переиспользуется — на iPhone это ломало запись и озвучку;
 // - #65: с `draftKey` куски сразу пишутся в черновик на телефоне (draft.ts) — закрыли вкладку посреди записи или
 //   до отправки, при следующем открытии запись предлагается прослушать и отправить. Без `draftKey` — как раньше.
+// - #677 D (флаг long_record): с `partSec` запись идёт файлами-частями. Каждые partSec секунд рекордер части
+//   останавливается (получается самостоятельный файл — его можно расшифровать отдельно) и на том же потоке
+//   микрофона сразу стартует следующий; готовая часть уходит в `onPart` (экран грузит её, пока рассказ идёт).
+//   Поток при этом живой и не простаивает — это не случай #437 (там новый рекордер садился на поток, оставленный
+//   после прошлой записи). Не получилось начать следующую часть — мягко завершаем запись с тем, что есть.
+//   Без `partSec` — один рекордер и один файл, как раньше.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { recorderNow } from "./clock";
 import { clearDraft, loadDraft, startDraft, type DraftMeta } from "./draft";
+import { lastPartSec, partDue } from "./long";
 import { acquireMic, dropMic } from "./mic";
 import { blobType, browserMime, formatTime, isAppleWebKit } from "./mime";
 import { setSpeechBlocked, silenceSpeech } from "./silence";
 
 export type RecorderState = "idle" | "requesting" | "recording" | "paused" | "stopped" | "error";
 
+/** #677 D: файл-часть длинной записи */
+export interface TakePart {
+  blob: Blob;
+  url: string;
+  mime: string;
+  durationSec: number;
+}
+
 export interface Take {
+  /** Запись; у записи частями — её первая часть */
   blob: Blob;
   url: string;
   mime: string;
@@ -23,11 +40,59 @@ export interface Take {
   source: "mic" | "file";
   /** #65: запись восстановлена из черновика — что записал в него экран (вопрос и т. п.) */
   restored?: DraftMeta;
+  /** #677 D: запись длиннее одной части — все части по порядку (две и больше); у обычной записи поля нет */
+  parts?: TakePart[];
+}
+
+type RawPart = { blob: Blob; mime: string; durationSec: number };
+
+/** Дубль из готовых частей: одна — обычная запись одним файлом, несколько — `parts`. */
+function takeOf(raw: RawPart[], durationSec: number, restored?: DraftMeta): Take {
+  const parts = raw.map((p) => ({ ...p, url: URL.createObjectURL(p.blob) }));
+  const first = parts[0]!;
+  return {
+    blob: first.blob,
+    url: first.url,
+    mime: first.mime,
+    durationSec,
+    source: "mic",
+    ...(restored ? { restored } : {}),
+    ...(parts.length > 1 ? { parts } : {}),
+  };
+}
+
+function revoke(t: Take | null) {
+  if (!t) return;
+  URL.revokeObjectURL(t.url);
+  for (const p of t.parts ?? []) if (p.url !== t.url) URL.revokeObjectURL(p.url);
+}
+
+/** Рекордер одной части и её данные */
+interface Segment {
+  index: number;
+  chunks: Blob[];
+  startMs: number;
+  endMs: number | null;
+  /** true — это последняя часть: по её onstop собирается дубль */
+  final: boolean;
+  closed: () => void;
+}
+
+export interface RecorderOptions {
+  maxSec?: number;
+  draftKey?: string;
+  draftMeta?: DraftMeta;
+  /** #677 D: длина файла-части, секунд. Не задана — запись одним файлом. */
+  partSec?: number;
+  /** #677 D: часть (не последняя) готова, запись продолжается */
+  onPart?: (part: { blob: Blob; mime: string; durationSec: number }, index: number) => void;
 }
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
 
-export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: number; draftKey?: string; draftMeta?: DraftMeta } = {}) {
+const now = recorderNow;
+
+export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart }: RecorderOptions = {}) {
   const [state, setState] = useState<RecorderState>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [take, setTake] = useState<Take | null>(null);
@@ -36,7 +101,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
 
   const rec = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
-  const chunks = useRef<Blob[]>([]);
+  const seg = useRef<Segment | null>(null); // часть, которая пишется сейчас
   const acc = useRef(0); // накопленные мс записи без пауз
   const segStart = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -44,12 +109,14 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
   const stopReason = useRef<"user" | "limit" | "interrupted">("user");
   const metaRef = useRef<DraftMeta | undefined>(draftMeta);
   const stateRef = useRef<RecorderState>("idle");
+  const onPartRef = useRef(onPart);
   useEffect(() => {
+    onPartRef.current = onPart;
     metaRef.current = draftMeta;
     stateRef.current = state;
   });
 
-  const now = () => performance.now();
+
 
   const releaseWake = useCallback(() => {
     wake.current?.release().catch(() => undefined);
@@ -162,51 +229,124 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
     stream.current = s;
     const apple = isAppleWebKit(navigator.userAgent, navigator.maxTouchPoints);
     const mime = browserMime();
-    let r: MediaRecorder;
-    try {
-      r = new MediaRecorder(s, mime ? { mimeType: mime, audioBitsPerSecond: 64_000 } : undefined);
-    } catch {
-      r = new MediaRecorder(s); // формат не принят — пусть браузер выберет сам
-    }
-    rec.current = r;
-    chunks.current = [];
     acc.current = 0;
     stopReason.current = "user";
-    const writer = draftKey ? startDraft(draftKey, blobType(r.mimeType || mime, apple), metaRef.current ?? {}) : null;
+    const limits = { maxSec, partSec };
+    const elapsedMs = () => acc.current + (segStart.current != null ? now() - segStart.current : 0);
+    const finished: (RawPart | undefined)[] = []; // закрытые части по номеру
+    const closing: Promise<void>[] = []; // части, чей файл ещё собирается (onstop не пришёл)
+    let writer: ReturnType<typeof startDraft> | null = null;
 
-    r.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) {
-        chunks.current.push(e.data);
-        const sec = (acc.current + (segStart.current != null ? now() - segStart.current : 0)) / 1000;
-        writer?.append(e.data, sec, blobType(r.mimeType || mime, apple));
-      }
-    };
-    r.onerror = () => {
-      setNotice("Запись прервалась. Мы сохранили то, что успели — прослушайте и отправьте или запишите заново.");
-      stop("interrupted");
-    };
-    r.onstop = () => {
-      if (segStart.current != null) {
-        acc.current += now() - segStart.current;
-        segStart.current = null;
-      }
-      const type = blobType(r.mimeType || mime, apple);
-      const blob = new Blob(chunks.current, { type });
+    /** Дубль из всех частей: последняя часть остановлена, предыдущие уже собраны. */
+    const finish = (last: Segment, type: string) => {
+      const blob = new Blob(last.chunks, { type });
       cleanup();
-      if (blob.size === 0) {
+      const durationSec = Math.round(acc.current / 100) / 10;
+      const earlier = finished.filter((p): p is RawPart => Boolean(p));
+      const all = blob.size > 0 ? [...earlier, { blob, mime: type, durationSec: lastPartSec(durationSec, earlier.map((p) => p.durationSec)) }] : earlier;
+      if (all.length === 0) {
         dropMic(); // пустой файл — следующая попытка только со свежим микрофоном
         if (draftKey) void clearDraft(draftKey);
         setError("Запись не сохранилась. Попробуйте ещё раз или загрузите файл.");
         setState("error");
         return;
       }
-      const durationSec = Math.round(acc.current / 100) / 10;
       writer?.finish(durationSec, type);
       setElapsed(durationSec);
-      setTake({ blob, url: URL.createObjectURL(blob), mime: type, durationSec, source: "mic" });
+      setTake(takeOf(all, durationSec));
       if (stopReason.current === "limit") setNotice(`Прошло ${Math.round(maxSec / 60)} минут — запись остановлена. Продолжение можно записать следующим рассказом.`);
       setState("stopped");
     };
+
+    /** Рекордер файла-части на потоке микрофона (ещё не запущен). */
+    const spawn = (index: number, startMs: number) => {
+      let r: MediaRecorder;
+      try {
+        r = new MediaRecorder(s, mime ? { mimeType: mime, audioBitsPerSecond: 64_000 } : undefined);
+      } catch {
+        r = new MediaRecorder(s); // формат не принят — пусть браузер выберет сам
+      }
+      const mine: Segment = { index, chunks: [], startMs, endMs: null, final: true, closed: () => undefined };
+      r.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          mine.chunks.push(e.data);
+          writer?.append(e.data, elapsedMs() / 1000, blobType(r.mimeType || mime, apple), index);
+        }
+      };
+      r.onerror = () => {
+        if (rec.current !== r) return; // часть уже закрыта — её данные собраны
+        setNotice("Запись прервалась. Мы сохранили то, что успели — прослушайте и отправьте или запишите заново.");
+        stop("interrupted");
+      };
+      r.onstop = () => {
+        const type = blobType(r.mimeType || mime, apple);
+        if (!mine.final) {
+          // #677 D: часть закрыта по ходу записи — файл готов, запись уже идёт в следующую
+          const blob = new Blob(mine.chunks, { type });
+          if (blob.size > 0) {
+            const part = { blob, mime: type, durationSec: Math.round(((mine.endMs ?? mine.startMs) - mine.startMs) / 100) / 10 };
+            finished[index] = part;
+            onPartRef.current?.(part, index);
+          }
+          mine.closed();
+          return;
+        }
+        if (segStart.current != null) {
+          acc.current += now() - segStart.current;
+          segStart.current = null;
+        }
+        // ждём файлы закрытых частей (обычно уже готовы); не пришли за 3 с — собираем дубль из того, что есть
+        void Promise.race([Promise.all(closing), new Promise((resolve) => setTimeout(resolve, 3000))]).then(() => finish(mine, type));
+      };
+      return { r, mine };
+    };
+
+    /** #677 D: закрыть текущую часть и сразу писать следующую на том же потоке. */
+    const rotate = () => {
+      const old = rec.current;
+      const prev = seg.current;
+      if (!old || !prev || old.state !== "recording") return;
+      const at = elapsedMs();
+      const giveUp = () => {
+        // следующую часть начать не удалось: текущая становится последней, запись мягко завершается
+        setNotice("Телефон не дал продолжить запись. Мы сохранили то, что вы рассказали, — прослушайте и отправьте, а продолжение запишите следующим рассказом.");
+        stop("interrupted");
+      };
+      let next: ReturnType<typeof spawn>;
+      try {
+        next = spawn(prev.index + 1, at);
+      } catch {
+        return giveUp();
+      }
+      prev.final = false;
+      prev.endMs = at;
+      try {
+        old.stop(); // onstop соберёт файл части (приходит отдельной задачей — флаги выше уже стоят)
+      } catch {
+        /* уже остановлен системой */
+      }
+      try {
+        next.r.start(1000);
+      } catch {
+        prev.final = true; // её onstop ещё не пришёл — он и соберёт дубль
+        stopReason.current = "interrupted";
+        if (segStart.current != null) {
+          acc.current += now() - segStart.current;
+          segStart.current = null;
+        }
+        setNotice("Телефон не дал продолжить запись. Мы сохранили то, что вы рассказали, — прослушайте и отправьте, а продолжение запишите следующим рассказом.");
+        return;
+      }
+      closing.push(new Promise<void>((resolve) => (prev.closed = resolve)));
+      rec.current = next.r;
+      seg.current = next.mine;
+    };
+
+    const first = spawn(0, 0);
+    const r = first.r;
+    rec.current = r;
+    seg.current = first.mine;
+    writer = draftKey ? startDraft(draftKey, blobType(r.mimeType || mime, apple), metaRef.current ?? {}) : null;
 
     const track = s.getAudioTracks()[0];
     if (track) {
@@ -225,17 +365,18 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
     setState("recording");
     void requestWake();
     timer.current = setInterval(() => {
-      const sec = (acc.current + (segStart.current != null ? now() - segStart.current : 0)) / 1000;
+      const sec = elapsedMs() / 1000;
       setElapsed(sec);
       if (sec >= maxSec) stop("limit");
+      else if (seg.current && partDue(sec, seg.current.index, limits)) rotate();
     }, 250);
-  }, [cleanup, draftKey, maxSec, pause, requestWake, stop]);
+  }, [cleanup, draftKey, maxSec, partSec, pause, requestWake, stop]);
 
   /** Выбросить дубль и вернуться к началу (и черновик — отправлен или «записать заново»). */
   const reset = useCallback(() => {
     if (draftKey) void clearDraft(draftKey);
     setTake((t) => {
-      if (t) URL.revokeObjectURL(t.url);
+      revoke(t);
       return null;
     });
     setElapsed(0);
@@ -250,8 +391,9 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
     let alive = true;
     void loadDraft(draftKey).then((d) => {
       if (!alive || !d || stateRef.current !== "idle") return;
-      const url = URL.createObjectURL(d.blob);
-      setTake({ blob: d.blob, url, mime: d.mime, durationSec: d.durationSec, source: "mic", restored: d.meta });
+      // #677 D: черновик длинной записи — частями, как их писал телефон (каждая — свой файл)
+      const raw = d.parts?.length ? d.parts.map((p) => ({ blob: p.blob, mime: d.mime, durationSec: p.durationSec })) : [{ blob: d.blob, mime: d.mime, durationSec: d.durationSec }];
+      setTake(takeOf(raw, d.durationSec, d.meta));
       setElapsed(d.durationSec);
       setNotice(
         `Нашли запись, которую вы не успели отправить${d.durationSec > 0 ? ` (${formatTime(d.durationSec)})` : ""}. Прослушайте и отправьте — или запишите заново.`,
@@ -267,7 +409,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta }: { maxSec?: nu
   const loadFile = useCallback((t: Take) => {
     if (draftKey) void clearDraft(draftKey); // выбрали файл вместо записи — старый черновик больше не нужен
     setTake((old) => {
-      if (old) URL.revokeObjectURL(old.url);
+      revoke(old);
       return t;
     });
     setElapsed(t.durationSec);

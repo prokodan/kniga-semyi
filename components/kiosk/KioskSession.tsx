@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
 import { BLOCKS } from "@/content/questions/blocks";
-import { postJson, Recorder, uploadAudio, type Take } from "@/components/recorder";
+import { postJson, Recorder, uploadAudio, useLongRecord, type Take } from "@/components/recorder";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
@@ -83,11 +83,14 @@ export interface KioskSessionProps {
   familyQrSvg: string;
   /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
   voice?: boolean;
+  /** #677 D: флаг long_record — запись рассказа до 20 минут частями по 5 (согласие — как раньше, до 2 минут) */
+  longRecord?: boolean;
 }
 
 export function KioskSession(props: KioskSessionProps) {
   const { token, familyId, storyteller } = props;
   useQuestionVoice(props.voice, token); // #572
+  const long = useLongRecord({ enabled: Boolean(props.longRecord), token, storytellerId: storyteller.id }); // #677 D
   const storageKey = `ks:kiosk:${storyteller.id}`;
 
   const [phase, setPhase] = useState<Phase>(storyteller.consented ? "loading" : "consent");
@@ -330,7 +333,8 @@ export function KioskSession(props: KioskSessionProps) {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress }).catch((e: unknown) => {
+    // #677 D (флаг long_record): у записи частями ранние части уже на сервере — ждём только последнюю
+    const { path, parts } = await long.upload(t, onProgress).catch((e: unknown) => {
       voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
       throw e;
     });
@@ -338,6 +342,7 @@ export function KioskSession(props: KioskSessionProps) {
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
       path,
+      ...(parts ? { parts } : {}),
       questionId: prev.question.id,
       block: prev.question.block,
       durationSec: t.durationSec || null,
@@ -465,7 +470,7 @@ export function KioskSession(props: KioskSessionProps) {
             {error && <p className="text-elder text-danger">{error}</p>}
           </section>
           <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${kRecorderWrap}`}>
-            <Recorder key={take} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} />
+            <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} />
           </section>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-start-1 lg:row-start-2">
             {canSpeak() && (

@@ -2,8 +2,11 @@ import { z } from "zod";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { recordingAllowed } from "@/lib/consent";
 import { AccessError, findStoryteller, getFamilyStore, isOwnAudioPath } from "@/lib/db/access";
+import { flag } from "@/lib/flags";
+import { saveAudioParts } from "@/lib/pipeline";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { continueInBackground } from "@/lib/pipeline/chain";
+import { AudioPartsSchema, partsDurationSec } from "@/lib/pipeline/parts";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 
 export const dynamic = "force-dynamic";
@@ -17,10 +20,14 @@ const Body = z.object({
   sessionId: z.string().max(80).nullish(),
   /** Ответ на уточнение агента: id основной истории вопроса (AnswerResult.followup.storyId) */
   parentStoryId: z.string().max(80).nullish(),
+  /** #677 D (флаг long_record): запись длиннее 5 минут — файлы-части по порядку; path = путь первой части */
+  parts: AudioPartsSchema.nullish(),
 });
 
 // POST /api/stories — аудио уже в Storage → строка stories со status 'uploaded'.
-// Тело: { token, storytellerId, path, questionId?, block?, durationSec?, sessionId?, parentStoryId? }. Ответ 201: { storyId, status }.
+// Тело: { token, storytellerId, path, questionId?, block?, durationSec?, sessionId?, parentStoryId?, parts? }. Ответ 201: { storyId, status }.
+// #677 D (флаг long_record): parts — запись частями по 5 минут ([{ path, durationSec }], path = parts[0].path); части
+// ложатся в stories.audio_parts, расшифровка истории — склейка частей (lib/pipeline/parts.ts).
 // Нужно согласие рассказчика (иначе 409 consent_required): голосовое или — #577, флаг consent_v2 — галочка
 // (family_consents, lib/consent). Дальше конвейер I2:
 // сервер сам запускает POST /api/stories/:id/process (lib/pipeline/chain.ts); клиентский вызов — подстраховка.
@@ -33,6 +40,12 @@ export async function POST(req: Request) {
     const st = findStoryteller(view, body.storytellerId);
     if (!(await recordingAllowed(view, st))) throw new AccessError("consent_required", "Сначала нужно согласие рассказчика на запись");
     if (!isOwnAudioPath(body.path, view.family.id, st.id, "story")) throw new AccessError("bad_request", "Неверный путь записи");
+    const parts = body.parts ?? null;
+    if (parts) {
+      if (!flag("long_record", { familyId: view.family.id, labs: view.family.labs ?? null })) throw new AccessError("bad_request", "Длинная запись этой семье не включена");
+      if (parts[0]!.path !== body.path || new Set(parts.map((p) => p.path)).size !== parts.length) throw new AccessError("bad_request", "Неверные части записи");
+      if (parts.some((p) => !isOwnAudioPath(p.path, view.family.id, st.id, "story"))) throw new AccessError("bad_request", "Неверный путь записи");
+    }
     const parent = body.parentStoryId ? view.stories.find((s) => s.id === body.parentStoryId) : null;
     if (body.parentStoryId && (!parent || parent.storyteller_id !== st.id)) throw new AccessError("bad_request", "Основная история не найдена");
 
@@ -41,11 +54,14 @@ export async function POST(req: Request) {
       audio_path: body.path,
       question_id: body.questionId ?? null,
       block: body.block ?? null,
-      duration_sec: body.durationSec != null ? Math.round(body.durationSec * 100) / 100 : null,
+      duration_sec: parts ? partsDurationSec(parts) : body.durationSec != null ? Math.round(body.durationSec * 100) / 100 : null,
       session_id: body.sessionId ?? null,
       parent_story_id: parent?.id ?? null,
     });
 
+    // #677 D: части — до запуска конвейера (шаг transcribe читает их). Не сохранились — история помечается failed
+    // (lib/pipeline saveAudioParts), ручка отвечает ошибкой: запись остаётся на телефоне, «Отправить» можно повторить.
+    if (parts) await saveAudioParts(story.id, parts);
     // Расшифровку (и дальше по цепочке) запускает сервер — не ждём, пока телефон вызовет /process.
     if (token) continueInBackground(req, story.id, token);
     // #347: запись, которую iPhone < 17 не сыграет (webm / ogg / Opus) → копия AAC сразу, а не ночью

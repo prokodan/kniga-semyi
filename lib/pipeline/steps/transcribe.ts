@@ -2,10 +2,12 @@
 import { KZ_HINTS_KK, KZ_HINTS_RU_WORDS } from "@/content/packs/kz/pack";
 import type { AiInput } from "@/lib/ai/types";
 import { reconcileNames } from "@/lib/interview/names";
-import type { SpokenLang } from "@/lib/types";
-import type { StepFn } from "./context";
+import type { SpokenLang, Story, StoryAudioPart } from "@/lib/types";
+import type { StepContext, StepFn } from "./context";
 import { StepError } from "./context";
 import { mixedInput } from "../asr";
+import { audioPartsOf, joinTranscripts, partsDurationSec, PART_MAX_SEC, type AudioPart } from "../parts";
+import type { AudioFile, PipelineRepo } from "../repo";
 
 const MAX_SEC = 600; // лимит входа transcribe в lib/ai/types.ts
 
@@ -39,7 +41,68 @@ export function spokenInput(
   };
 }
 
+/**
+ * Вход расшифровки для записей этой истории: подсказки и язык считаются один раз, вход для каждого аудиофайла — `input`.
+ * #677 D: общий для шага и для расшифровки куска «по приходе» (transcribePart) — одинаковый вход = тот же ключ ai_cache.
+ */
+export async function transcribeContext(story: Story, repo: PipelineRepo) {
+  const hints = repo.nameHints ? await repo.nameHints(story) : undefined;
+  // #300: язык рассказа — только с флагом spoken_kk (repo вернёт null без флага); сбой — как до #300
+  const spoken = spokenInput(repo.spokenLangs ? await repo.spokenLangs(story).catch(() => null) : null, hints);
+  // #418 (флаг spoken_mixed): пакеты kz / ua — слова пакетов и словарь семьи в подсказки; без kz / ua — null (как раньше)
+  const mixed = mixedInput(repo.mixedPacks ? await repo.mixedPacks(story).catch(() => null) : null, spoken, hints);
+  return {
+    input(audio: AudioFile, durationSec: number): AiInput<"transcribe"> {
+      return mixed
+        ? { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: mixed.languageHint, hints: mixed.hints, ...(mixed.spokenLangs ? { spokenLangs: mixed.spokenLangs } : {}) }
+        : spoken
+          ? { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: spoken.languageHint, hints: spoken.hints, spokenLangs: spoken.spokenLangs }
+          : { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: "ru", ...(hints?.length ? { hints } : {}) };
+    },
+    /** #102: с чем сверять услышанное (словарь семьи и глоссарий) */
+    known: mixed ? mixed.reconcile : spoken ? spoken.reconcile : hints,
+  };
+}
+
+type Run = Pick<StepContext, "ai" | "repo" | "deadline">;
+
+/** Одна часть длинной записи → её текст (пустой — в части тишина). Вход — как у шага: повтор берётся из ai_cache. */
+async function partText(part: Pick<StoryAudioPart, "audio_url" | "duration_sec">, n: number, story: Story, ctx: Awaited<ReturnType<typeof transcribeContext>>, { ai, repo, deadline }: Run): Promise<string> {
+  if ((part.duration_sec ?? 0) > PART_MAX_SEC) throw new StepError(`Часть ${n} записи длиннее 10 минут — пожалуйста, запишите рассказ ещё раз`);
+  let audio;
+  try {
+    audio = await repo.loadAudio(part.audio_url);
+  } catch (e) {
+    throw new StepError(`Не удалось открыть запись (часть ${n}): ${(e as Error).message}`);
+  }
+  const durationSec = part.duration_sec && part.duration_sec > 0 ? part.duration_sec : estimateDurationSec(audio.bytes);
+  const out = await ai.run("transcribe", ctx.input(audio, durationSec), { ...(story.id ? { storyId: story.id } : {}), familyId: story.family_id, deadline });
+  return out.text.trim();
+}
+
+/**
+ * #677 D: кусок пришёл по ходу записи (истории ещё нет) — расшифровать сразу. Результат остаётся в ai_cache роутера:
+ * шаг transcribe истории соберёт тот же вход и получит его без нового вызова модели. После «Отправить» настоящая
+ * расшифровка идёт только для последнего куска. Сбой здесь ничего не ломает — шаг расшифрует часть сам.
+ */
+export async function transcribePart(part: AudioPart, who: { familyId: string; storytellerId: string }, run: Run): Promise<void> {
+  const story = { id: "", family_id: who.familyId, storyteller_id: who.storytellerId } as Story;
+  await partText({ audio_url: part.path, duration_sec: part.durationSec }, 1, story, await transcribeContext(story, run.repo), run);
+}
+
 export const transcribe: StepFn = async ({ story, ai, repo, deadline }) => {
+  // #677 D: запись частями — расшифровка каждой (параллельно; ранние уже в кэше) и склейка по порядку
+  const parts = audioPartsOf(story);
+  if (parts) {
+    const ctx = await transcribeContext(story, repo);
+    const texts = await Promise.all(parts.map((p, i) => partText(p, i + 1, story, ctx, { ai, repo, deadline })));
+    const heard = joinTranscripts(texts);
+    if (!heard) throw new StepError("В записи не удалось разобрать речь — попробуйте записать ближе к телефону");
+    const text = ctx.known?.length ? reconcileNames(heard, ctx.known).text : heard;
+    // расшифровка каждой части остаётся в audio_parts (как услышано, до сверки со словарём) — контракт PR-0
+    const audio_parts: StoryAudioPart[] = parts.map((p, i) => ({ ...p, transcript: texts[i]!, status: "ready" }));
+    return { transcript: text, audio_parts, ...(story.duration_sec ? {} : { duration_sec: partsDurationSec(parts) }) };
+  }
   if (!story.audio_url) throw new StepError("Нет ни записи, ни текста ответа — запишите рассказ ещё раз");
   const duration = story.duration_sec ? Number(story.duration_sec) : null;
   if (duration !== null && duration > MAX_SEC) {
@@ -52,21 +115,11 @@ export const transcribe: StepFn = async ({ story, ai, repo, deadline }) => {
     throw new StepError(`Не удалось открыть запись: ${(e as Error).message}`);
   }
   const durationSec = duration && duration > 0 ? duration : estimateDurationSec(audio.bytes);
-  const hints = repo.nameHints ? await repo.nameHints(story) : undefined;
-  // #300: язык рассказа — только с флагом spoken_kk (repo вернёт null без флага); сбой — как до #300
-  const spoken = spokenInput(repo.spokenLangs ? await repo.spokenLangs(story).catch(() => null) : null, hints);
-  // #418 (флаг spoken_mixed): пакеты kz / ua — слова пакетов и словарь семьи в подсказки; без kz / ua — null (как раньше)
-  const mixed = mixedInput(repo.mixedPacks ? await repo.mixedPacks(story).catch(() => null) : null, spoken, hints);
-  const input: AiInput<"transcribe"> = mixed
-    ? { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: mixed.languageHint, hints: mixed.hints, ...(mixed.spokenLangs ? { spokenLangs: mixed.spokenLangs } : {}) }
-    : spoken
-      ? { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: spoken.languageHint, hints: spoken.hints, spokenLangs: spoken.spokenLangs }
-      : { audioBase64: audio.base64, mimeType: audio.mimeType, durationSec, languageHint: "ru", ...(hints?.length ? { hints } : {}) };
-  const out = await ai.run("transcribe", input, { storyId: story.id, familyId: story.family_id, deadline });
+  const ctx = await transcribeContext(story, repo);
+  const out = await ai.run("transcribe", ctx.input(audio, durationSec), { storyId: story.id, familyId: story.family_id, deadline });
   const heard = out.text.trim();
   if (!heard) throw new StepError("В записи не удалось разобрать речь — попробуйте записать ближе к телефону");
   // #102: сверка со словарём семьи и глоссарием — «опаса уле» → «апа Сауле», «кончана» → «кочжана»
-  const known = mixed ? mixed.reconcile : spoken ? spoken.reconcile : hints;
-  const text = known?.length ? reconcileNames(heard, known).text : heard;
+  const text = ctx.known?.length ? reconcileNames(heard, ctx.known).text : heard;
   return duration ? { transcript: text } : { transcript: text, duration_sec: durationSec };
 };

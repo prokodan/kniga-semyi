@@ -11,7 +11,9 @@ import { getAiMode } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { loadTree } from "@/lib/tree";
-import { createPipeline, type Pipeline } from "./engine";
+import { createPipeline, STEP_BUDGET_MS, type Pipeline } from "./engine";
+import { toStoredParts, type AudioPart } from "./parts";
+import { transcribePart } from "./steps/transcribe";
 import { MemoryPipelineRepo, SupabasePipelineRepo, type PipelineRepo } from "./repo";
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo; __pipelineMemoryRepo?: MemoryPipelineRepo };
@@ -79,6 +81,37 @@ export async function dropStaleTranslations(storyId: string): Promise<void> {
   if (!repo.dropTranslations) return;
   const story = await repo.getStory(storyId);
   if (story) await repo.dropTranslations(story);
+}
+
+/**
+ * #677 D (флаг long_record): части длинной записи → stories.audio_parts. До запуска конвейера: шаг transcribe читает их.
+ */
+export async function saveAudioParts(storyId: string, parts: AudioPart[]): Promise<void> {
+  const repo = getRepo();
+  try {
+    await repo.updateStory(storyId, { audio_parts: toStoredParts(parts) });
+  } catch (e) {
+    // Строка истории уже есть, а частей в ней нет: без отметки подстраховка (kick) расшифровала бы одну первую часть
+    // и собрала главу из четверти рассказа. Ставим failed с причиной; телефон получит ошибку и отправит запись ещё раз.
+    await repo
+      .updateStory(storyId, { status: "failed", error: "Длинная запись не сохранилась целиком — отправьте её ещё раз, пожалуйста." })
+      .catch(() => undefined);
+    throw e;
+  }
+}
+
+/**
+ * #677 D: кусок записи пришёл по ходу рассказа — расшифровать сразу (ответ ляжет в ai_cache, шаг transcribe истории
+ * возьмёт его оттуда). Ошибки — только в лог (короткий код): шаг расшифрует часть сам.
+ */
+export async function transcribePartEarly(part: AudioPart, who: { familyId: string; storytellerId: string }): Promise<"done" | "failed"> {
+  try {
+    await transcribePart(part, who, { ai, repo: getRepo(), deadline: Date.now() + STEP_BUDGET_MS });
+    return "done";
+  } catch (e) {
+    console.warn(`[pipeline] кусок записи ${who.familyId.slice(0, 8)}:`, e instanceof Error ? e.message.slice(0, 160) : "error");
+    return "failed";
+  }
 }
 
 export { PipelineError, PIPELINE_STEPS, STATUS_MESSAGE, nextStep, type PipelineStep, type StepResult, type StoryView } from "./engine";

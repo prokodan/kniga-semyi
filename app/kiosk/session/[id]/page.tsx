@@ -57,6 +57,8 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
       familyUrl={familyUrl}
       familyQrSvg={svg}
       voice={flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null })}
+      // #677 D: запись до 20 минут — как на телефоне семьи
+      longRecord={flag("long_record", { familyId: view.family.id, labs: view.family.labs ?? null })}
     />
   );
 }
