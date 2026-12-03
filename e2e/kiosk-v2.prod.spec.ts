@@ -6,8 +6,9 @@
 // Переключатель общий на сайт, поэтому тесты идут по порядку в одном файле и в конце возвращают «Как в окружении».
 // Запуск: E2E_MODE=prod npm run e2e (job e2e-prod). Имя *.prod.spec.ts — только проект prod.
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { DEMO_KIOSK_STORYTELLER } from "@/fixtures/demo/family";
 import { kioskLabs } from "@/lib/flags/kiosk";
-import { adminLogin, E2E_ENV, fakeMicrophone, recordWithMic, reloadUntil } from "./support";
+import { adminLogin, E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -121,7 +122,10 @@ test("без «Киоск на v2»: семья киоска без labs, гол
     await expect(article).toBeVisible();
     await expect(page.locator("[data-v2-chapter]")).toHaveCount(0);
     await expect(article).toContainText(/глав: \d+/);
-    await reloadUntil(page, () => expect(page.locator("article").filter({ hasText: elder }).getByRole("link", { name: "Глава RU · KR" }).first()).toBeVisible({ timeout: 2000 }));
+    // рассказ новой семьи ждёт ответа на уточнение (глава ещё не готова) — прежнюю витрину видно на примере киоска из seed:demo
+    const demo = page.locator("article").filter({ hasText: DEMO_KIOSK_STORYTELLER.name });
+    await expect(demo.getByRole("link", { name: "Глава RU · KR" }).first()).toHaveAttribute("href", /^\/chapter\/.+\?token=/);
+    await expect(page.getByRole("link", { name: "Рассказ RU · KR" })).toHaveCount(0);
   });
 });
 
