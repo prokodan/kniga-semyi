@@ -376,12 +376,13 @@ describe("#614: план сказки в eval и ворота", () => {
     expect(g.gates[0]).toMatchObject({ now: "0 из 1 (с первой попытки — 0)", ok: false });
   });
 
-  it("оценщик не ответил — ещё одна попытка мимо кэша; повторный прогон «шум оценщика» — оценщик сразу мимо кэша", async () => {
+  it("оценщик не ответил — ещё попытки мимо кэша (всего до шести); повторный прогон «шум оценщика» — оценщик сразу мимо кэша", async () => {
     const down = fakeAi(0, null);
     const r = await run1(down.ai);
     expect(r.judge).toBeNull();
     const judges = down.calls.filter((c) => c.step === "judge");
-    expect(judges.map((c) => c.opts)).toEqual([{}, { noCache: true }]);
+    // #652: до шести попыток — первая из кэша, остальные мимо
+    expect(judges.map((c) => c.opts)).toEqual([{}, ...Array(5).fill({ noCache: true })]);
     const fresh = fakeAi(0, 5);
     await run1(fresh.ai, { judgeFresh: true });
     expect(fresh.calls.filter((c) => c.step === "judge").map((c) => c.opts)).toEqual([{ noCache: true }]);

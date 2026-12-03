@@ -285,6 +285,8 @@ export const TALE2_PLOT_BIOGRAPHY = 2;
 export const TALE2_PLOT_WEAK = 3;
 /** Сколько символов главы видит оценщик: мотив и предмет — в начале, а 12 глав целиком — лишние токены */
 export const TALE2_JUDGE_STORY_CHARS = 700;
+/** Сколько раз спрашиваем оценщика сюжета об одной сказке, пока он не ответит в нужном формате (первая попытка — из кэша) */
+export const TALE2_JUDGE_ATTEMPTS = 6;
 
 const clipText = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
@@ -524,8 +526,12 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       const writer = o.writer?.() ?? null;
       const judgeOpts = { ...(writer ? { avoidModels: [writer] } : {}), ...(o.judgeFresh ? { noCache: true } : {}) };
       judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), judgeOpts);
-      // #614: ворота считают от всех 24 сказок — оценщик не ответил (модель занята, не тот формат), пробуем ещё раз
-      if (!judged.verdict) judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), { ...judgeOpts, noCache: true });
+      // #614: ворота считают от всех 24 сказок — оценщик не ответил (модель занята, не тот формат), пробуем ещё раз.
+      // #652: до TALE2_JUDGE_ATTEMPTS попыток — на сказках с казахскими словами (дастархан, текемет, бауырсак) Flash-Lite
+      // отвечал «не JSON» дважды подряд у 3–4 сказок saule из 6, и ворота «сказка ≥ 18 из 24» краснели из-за «не оценено»
+      for (let attempt = 2; attempt <= TALE2_JUDGE_ATTEMPTS && !judged.verdict; attempt++) {
+        judged = await judgeTale(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), { ...judgeOpts, noCache: true });
+      }
       if (judged.error) errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй), оценщик сюжета: ${judged.error}`);
     }
     checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages));
