@@ -83,7 +83,10 @@ export function promptTargets(prompt: string, ru: readonly string[]): string[] {
   return [...out];
 }
 
-export async function runKkTermCases(ai: Pick<AiRouter, "run">, opts: { real: boolean; root?: string }): Promise<KkCaseResult[]> {
+export async function runKkTermCases(
+  ai: Pick<AiRouter, "run">,
+  opts: { real: boolean; root?: string; /** #668: false — только термины; кейсы правил перевода scripts/eval.ts гонит сам, по языкам прогона */ rules?: boolean },
+): Promise<KkCaseResult[]> {
   const file = promptPath("translate", opts.root ?? process.cwd(), "kk");
   const prompt = existsSync(file) ? readFileSync(file, "utf8") : "";
   const results: KkCaseResult[] = [];
@@ -107,7 +110,7 @@ export async function runKkTermCases(ai: Pick<AiRouter, "run">, opts: { real: bo
     }
     results.push(r);
   }
-  results.push(...(await runTranslateCases(ai, opts)));
+  if (opts.rules !== false) results.push(...(await runTranslateCases(ai, opts)));
   return results;
 }
 

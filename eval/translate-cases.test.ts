@@ -1,7 +1,20 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { renderKkTermCases, runKkTermCases } from "./kk-term-cases";
-import { checkTranslateCase, renderTranslateCases, runTranslateCases, TRANSLATE_CASES } from "./translate-cases";
+import { KK_TERM_CASES, renderKkTermCases, runKkTermCases, saveKkTerms } from "./kk-term-cases";
+import { loadPersona } from "./sim/persona";
+import {
+  checkTranslateCase,
+  loadTranslateCases,
+  renderTranslateCases,
+  runTranslateCases,
+  saveTranslateCases,
+  TRANSLATE_CASES,
+  translateCaseLangs,
+  translateCasesFile,
+  translateCasesFor,
+} from "./translate-cases";
 
 const byId = (id: string) => TRANSLATE_CASES.find((c) => c.id === id)!;
 const check = (id: string, text: string) => checkTranslateCase(byId(id), text);
@@ -77,5 +90,61 @@ describe("#318 / #319 / #393: кейсы правил перевода", () => {
     const ai = { run: async () => Promise.reject(new Error("503")) } as never;
     const rs = await runTranslateCases(ai, { real: true, cases: [byId("ko-bieup")] });
     expect(rs).toEqual([{ id: "ko-bieup", issue: 319, to: "ko", checked: false, ok: null, missing: [], wrong: [] }]);
+  });
+
+  // #668: кейсы — на любом PR, по языкам книг личностей; результат «до» — своим файлом рядом с JSON прогона
+  describe("#668: кейсы по языкам прогона и свой файл «до»", () => {
+    const ai = (text: string) => ({ run: async () => ({ text_ko: text, title: "", quote: "" }) }) as never;
+
+    it("языки прогона: kim / pak / tsoi → ko (обычный PR с translate.ko.md), serik → kk, вместе — оба", () => {
+      const langsOf = (...keys: string[]) => translateCaseLangs(keys.map((k) => loadPersona(k)));
+      expect(langsOf("kim", "pak", "tsoi")).toEqual(["ko"]);
+      expect(langsOf("serik")).toEqual(["kk"]);
+      expect(langsOf("kim", "serik")).toEqual(["ko", "kk"]);
+      expect(translateCaseLangs([{}])).toEqual(["ko"]); // книга v1: RU + KR
+      expect(translateCaseLangs([{ bookLangs: ["ru"] }])).toEqual([]);
+      expect(translateCaseLangs([])).toEqual([]);
+      const ko = translateCasesFor(["ko"]);
+      expect(ko.length).toBeGreaterThan(0);
+      expect(ko.every((c) => c.to === "ko")).toBe(true);
+      expect(translateCasesFor(["ko", "kk"])).toHaveLength(TRANSLATE_CASES.length);
+      expect(translateCasesFor([])).toEqual([]);
+    });
+
+    it("прогон без serik: корейские кейсы идут, термины kk — нет; «до → после» из своих файлов", async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "tr-cases-"));
+      const beforeJson = path.join(dir, "before.json");
+      const before = await runTranslateCases(ai("어머니는 나와 오빠에게 주셨다."), { real: true, cases: translateCasesFor(["ko"]) });
+      saveTranslateCases(beforeJson, before);
+      expect(translateCasesFile(beforeJson)).toBe(path.join(dir, "before.translate-cases.json"));
+      expect(loadTranslateCases(beforeJson)).toEqual(before);
+      const after = await runTranslateCases(ai("할머니와 어머니는 나와 남동생에게 주셨다."), { real: true, cases: translateCasesFor(["ko"]) });
+      const block = renderTranslateCases(after, loadTranslateCases(beforeJson));
+      expect(block).toContain("Правила перевода — кейсы");
+      expect(block).not.toContain("Термины ru → kk");
+      expect(block).toMatch(/\| ko-younger-brother \| #318 · ko \| .* \| 🔴 есть «오빠»; нет `동생` \| 🟢 \|/);
+      expect(block).not.toContain("kk-year-slip");
+    });
+
+    it("термины и кейсы — два файла: runKkTermCases с rules: false отдаёт только термины", async () => {
+      const terms = await runKkTermCases(ai("Әкемді 1942 жылы еңбек әскеріне алды."), { real: true, rules: false });
+      expect(terms).toHaveLength(KK_TERM_CASES.length);
+      expect(terms.some((r) => "to" in r)).toBe(false);
+      expect(renderKkTermCases(terms)).not.toContain("Правила перевода — кейсы");
+    });
+
+    it("прогон «до» шёл кодом до #668: кейсы берутся из прежнего общего файла .kk-terms.json; файлов нет — undefined", async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "tr-cases-"));
+      const json = path.join(dir, "before.json");
+      expect(loadTranslateCases(json)).toBeUndefined();
+      expect(loadTranslateCases(undefined)).toBeUndefined();
+      const legacy = await runKkTermCases(ai("어머니는 나와 오빠에게 주셨다."), { real: true });
+      saveKkTerms(json, legacy);
+      const loaded = loadTranslateCases(json)!;
+      expect(loaded).toHaveLength(TRANSLATE_CASES.length);
+      expect(loaded.every((r) => "to" in r)).toBe(true);
+      writeFileSync(translateCasesFile(json), "не json");
+      expect(loadTranslateCases(json)).toHaveLength(TRANSLATE_CASES.length);
+    });
   });
 });

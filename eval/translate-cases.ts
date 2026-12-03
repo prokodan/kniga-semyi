@@ -8,6 +8,7 @@
 //
 // Запуск — вместе с кейсами терминов (eval/kk-term-cases.ts → runKkTermCases): в обоих прогонах eval, «до» — с промптами
 // базовой ветки, «после» — с промптами PR; блок «до → после» уходит в комментарий eval. В mock перевод не проверяется.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { AiRouter } from "@/lib/ai/router";
 import { translateInput } from "@/lib/ai/types";
 import { bieupFlags } from "./kr-check";
@@ -194,4 +195,46 @@ export function renderTranslateCases(after: readonly TranslateCaseResult[], befo
     lines.push("", "</details>");
   }
   return lines.join("\n");
+}
+
+// ---------------- #668: кейсы — на любом прогоне с языком книги, результат — своим файлом ----------------
+
+/**
+ * На какие языки гонять кейсы: вторые языки книг личностей прогона (не задано у личности — книга v1, RU + KR).
+ * Обычный PR (kim, pak, tsoi) → ko: правка одного prompts/translate.ko.md теперь проверяется кейсами; serik → kk.
+ */
+export function translateCaseLangs(personas: readonly { bookLangs?: readonly string[] }[]): ("ko" | "kk")[] {
+  const langs = new Set(personas.flatMap((p) => p.bookLangs ?? ["ru", "ko"]));
+  return (["ko", "kk"] as const).filter((l) => langs.has(l));
+}
+
+export const translateCasesFor = (langs: readonly string[]): TranslateCase[] => TRANSLATE_CASES.filter((c) => langs.includes(c.to));
+
+/** Файл результата рядом с JSON прогона: before.json → before.translate-cases.json (термины ru → kk — отдельно, .kk-terms.json) */
+export const translateCasesFile = (json: string) => json.replace(/\.json$/, "") + ".translate-cases.json";
+
+export function saveTranslateCases(json: string, results: readonly TranslateCaseResult[]): void {
+  writeFileSync(translateCasesFile(json), JSON.stringify(results, null, 2), "utf8");
+}
+
+/**
+ * Кейсы прогона «до». Своего файла нет (прогон «до» шёл кодом до #668) — берём кейсы из прежнего общего файла
+ * .kk-terms.json: там они лежали вместе с терминами (у кейса есть поле `to`). Нет ни того, ни другого — undefined.
+ */
+export function loadTranslateCases(json: string | undefined): TranslateCaseResult[] | undefined {
+  if (!json) return undefined;
+  const read = (file: string): unknown[] | undefined => {
+    if (!existsSync(file)) return undefined;
+    try {
+      const data: unknown = JSON.parse(readFileSync(file, "utf8"));
+      return Array.isArray(data) ? data : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const isCase = (r: unknown): r is TranslateCaseResult => typeof r === "object" && r !== null && "to" in r && "id" in r;
+  const own = read(translateCasesFile(json));
+  if (own) return own.filter(isCase);
+  const legacy = read(json.replace(/\.json$/, "") + ".kk-terms.json")?.filter(isCase);
+  return legacy?.length ? legacy : undefined;
 }
