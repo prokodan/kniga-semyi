@@ -38,17 +38,22 @@ const ASSEMBLE_BAD_FORMAT = /неверный формат|не JSON/i;
  * Тот же приём, что у оценщика (#527, judgeChapter) и попарного судьи (judgeOrder в lib/otk/pairwise.ts):
  *   1) вызов как есть; 2) ОДИН повтор мимо кэша; 3) следующая модель маршрута assemble — без моделей, ответивших не по
  *   формату (роутер и сам идёт по маршруту дальше; этот заход нужен, когда маршрут сужен или модель осталась одна).
+ * `formatNote` — замечание о форме ответа для повтора (вход retry_note; у связки — «в stories номер истории, а не текст»):
+ * вход повтора тогда другой, у него свой ключ ai_cache — читать кэш можно (сбойный ответ в кэш не попадает), и прогон
+ * eval «из кэша» остаётся воспроизводимым (#605). Без замечания вход тот же — повтор идёт мимо кэша.
  * Не помогло — уходит ошибка со сбоем формата: сервер пишет «ИИ недоступен — повторит таймер», eval — «сбой ИИ» (не отказ
  * главе). Лимит, таймаут, бюджет, «не хватило времени шага» — не формат: AiUnavailableError уходит вызывающему сразу.
  */
-export async function runAssemble(ai: Ai, input: AiInput<"assemble">, opts?: RunOpts): Promise<AiOutput<"assemble">> {
+export async function runAssemble(ai: Ai, input: AiInput<"assemble">, opts?: RunOpts, o: { formatNote?: string } = {}): Promise<AiOutput<"assemble">> {
   const bad: string[] = [];
   let failed: AiUnavailableError | null = null;
+  const note = o.formatNote?.trim();
+  const noted: AiInput<"assemble"> = note ? { ...input, retry_note: [input.retry_note, note].filter(Boolean).join("\n").slice(0, 1200) } : input;
   for (const round of [1, 2, 3]) {
     if (round === 3 && !bad.length) break; // кто ответил не по формату — неизвестно: исключать некого
-    const o: RunOpts = { ...opts, ...(round > 1 ? { noCache: true } : {}), ...(round === 3 ? { avoidModels: [...(opts?.avoidModels ?? []), ...bad] } : {}) };
+    const ro: RunOpts = { ...opts, ...(round > 1 && !note ? { noCache: true } : {}), ...(round === 3 ? { avoidModels: [...(opts?.avoidModels ?? []), ...bad] } : {}) };
     try {
-      return await ai.run("assemble", input, o);
+      return await ai.run("assemble", round > 1 ? noted : input, ro);
     } catch (e) {
       if (!(e instanceof AiUnavailableError)) throw e;
       const format = e.attempts.filter((a) => ASSEMBLE_BAD_FORMAT.test(a.reason));
