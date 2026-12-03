@@ -283,8 +283,11 @@ export interface CutInput {
   answers: readonly string[];
   /** разметка истории и её уточнений (экскурсия пишет свою) */
   touched: readonly Touched[];
-  /** #713: уточнения «вопрос → ответ» — по вопросу узнаём уточнение-экскурсию; нет — как раньше, только по quote */
-  followups?: readonly { question: string; answer: string }[];
+  /**
+   * #713: уточнения «вопрос → ответ»; нет — как раньше, только по quote. Экскурсию узнаём по отметке интервью
+   * excursion_item (#715), у уточнений без отметки — по тексту вопроса (запасной путь: строки до отметки).
+   */
+  followups?: readonly { question: string; answer: string; excursion_item?: string }[];
   /**
    * #713: cue тех же пунктов из других рассказов рассказчика. Пункт задет и раньше — интервью цитирует в экскурсии
    * первый cue (spine.deepen хранит его), а не слова этого рассказа.
@@ -311,13 +314,27 @@ const shareIn = (of: ReadonlySet<string>, inside: ReadonlySet<string>) => (of.si
 export function excursionAnswers(input: Pick<CutInput, "block" | "answers" | "touched" | "followups" | "cues">): Map<number, string> {
   const out = new Map<number, string>();
   const followups = input.followups ?? [];
-  if (!followups.length || !input.touched.length) return out;
+  if (!followups.length) return out;
   const offset = Math.max(0, input.answers.length - followups.length);
+  const place = (f: { answer: string }, i: number) => {
+    const same = (j: number) => j >= 0 && !out.has(j) && (input.answers[j] ?? "").trim() === f.answer.trim();
+    return same(offset + i) ? offset + i : input.answers.findIndex((_, j) => j >= offset && same(j));
+  };
+  // #715: отметка интервью — точный путь. Пункт своей главы или неизвестный — отметка не про перенос, пропускаем.
+  followups.forEach((f, i) => {
+    const item = f.excursion_item ? itemById.get(f.excursion_item) : undefined;
+    if (!item || item.block === input.block || !f.answer?.trim()) return;
+    const at = place(f, i);
+    if (at >= 0) out.set(at, item.id);
+  });
+  if (!input.touched.length) return out;
   const foreign = input.touched.filter((t) => {
     const item = itemById.get(t.item);
     return item && item.block !== input.block;
   });
   followups.forEach((f, i) => {
+    // отметка есть — текст вопроса не гадаем (и когда она о пункте своей главы: интервью знает точнее)
+    if (f.excursion_item) return;
     const m = RECALL.exec(f.question ?? "");
     if (!m || !f.answer?.trim()) return;
     const quoted = [...f.question.matchAll(/«([^»]+)»/g)].map((x) => x[1]).join(" ");
@@ -334,8 +351,7 @@ export function excursionAnswers(input: Pick<CutInput, "block" | "answers" | "to
     if (!best) return;
     const rival = scored.find((x) => x.score === best.score && itemById.get(x.t.item)!.block !== itemById.get(best.t.item)!.block);
     if (rival) return;
-    const same = (j: number) => j >= 0 && !out.has(j) && (input.answers[j] ?? "").trim() === f.answer.trim();
-    const at = same(offset + i) ? offset + i : input.answers.findIndex((_, j) => j >= offset && same(j));
+    const at = place(f, i);
     if (at >= 0) out.set(at, best.t.item);
   });
   return out;
@@ -390,7 +406,7 @@ const NOT_FOUND = "кусок не найден в тексте после ре�
  */
 export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean): StoryCut {
   let kept: StoryCut["kept"] = [];
-  if (!input.touched.length) return { fragments: [], kept };
+  if (!input.touched.length && !(input.followups ?? []).some((f) => f.excursion_item)) return { fragments: [], kept };
   const stream = streamOf(input.answers);
   const anchors = anchorSentences(input.text, input.answers);
   const excursions = excursionAnswers(input);
@@ -475,8 +491,12 @@ export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean
   // которого её задали. Не уносит: предложения кусков в третьи главы (у них своя запись разметки) и пунктов своей главы.
   for (const [index, id] of excursions) {
     const item = itemById.get(id)!;
-    const t = input.touched.find((x) => x.item === id)!;
-    if (!canMove(item.block)) continue; // причина уже записана у куска
+    // #715: экскурсия по отметке может быть о пункте без записи разметки в этой истории (его задел более ранний рассказ)
+    const t = input.touched.find((x) => x.item === id);
+    if (!canMove(item.block)) {
+      if (!t) kept.push({ item: id, reason: `в разделе «${item.block}» у рассказчика ещё нет своих рассказов — кусок остаётся` });
+      continue; // у куска с записью разметки причина уже записана
+    }
     const toks = stream.filter((x) => x.a === index);
     if (!toks.length) continue;
     const [lo, hi] = [toks[0]!.g, toks[toks.length - 1]!.g];
@@ -507,8 +527,8 @@ export function cutStory(input: CutInput, canMove: (block: LifeBlock) => boolean
     if (!spans.length) continue;
     found.push({
       item: item.id,
-      level: t.level,
-      questionId: questionFor(item, t.questionId),
+      level: t?.level ?? "partial",
+      questionId: questionFor(item, t?.questionId),
       block: item.block,
       sentences,
       answer: spans[0]!,

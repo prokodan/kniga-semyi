@@ -234,6 +234,34 @@ describe("#713: ответ на экскурсию и кусок, перепис
     expect(excursionAnswers(input({ followups: undefined })).size).toBe(0);
   });
 
+  it("#715: отметка интервью excursion_item — точный путь; угадывание по тексту — только у уточнений без отметки", () => {
+    const answer = youthStory.answers[1]!;
+    // модель задала экскурсию своими словами, без «Вы рассказывали» и без цитаты — по тексту её не узнать
+    const plain = { question: "А чем вы занимались в совхозе?", answer };
+    expect(excursionAnswers(input({ followups: [plain] })).size).toBe(0);
+    expect([...excursionAnswers(input({ followups: [{ ...plain, excursion_item: "W1" }] }))]).toEqual([[1, "W1"]]);
+    // отметка важнее текста: вопрос цитирует cue W1, а интервью знает, что спрашивало о L1
+    expect([...excursionAnswers(input({ followups: [{ question: youthStory.followups[0]!.question, answer, excursion_item: "L1" }] }))]).toEqual([[1, "L1"]]);
+    // отметка о пункте своей главы или о неизвестном пункте — не перенос; текст вопроса при отметке не гадаем
+    expect(excursionAnswers(input({ followups: [{ question: youthStory.followups[0]!.question, answer, excursion_item: "Y2" }] })).size).toBe(0);
+    expect(excursionAnswers(input({ followups: [{ question: youthStory.followups[0]!.question, answer, excursion_item: "нет такого" }] })).size).toBe(0);
+    // пункт задет более ранним рассказом — записи разметки в этой истории нет, отметки хватает
+    expect([...excursionAnswers(input({ touched: [], followups: [{ ...plain, excursion_item: "W1" }] }))]).toEqual([[1, "W1"]]);
+  });
+
+  it("#715: экскурсия по отметке без записи разметки в этой истории — ответ всё равно уходит в главу пункта", () => {
+    const followups = [{ question: "А чем вы занимались в совхозе?", answer: youthStory.answers[1]!, excursion_item: "W1" }];
+    const cut = cutStory(input({ touched: [], followups }), () => true);
+    expect(cut.kept).toEqual([]);
+    expect(cut.fragments.map((f) => [f.item, f.block, f.level, f.questionId, f.sentences, f.excursion])).toEqual([["W1", "work", "partial", "work-01", [3, 4, 5], 1]]);
+    // раскладка рассказчика видит такую историю, хотя разметки у неё нет
+    const xs = all.map((s) => (s.id === KIM_YOUTH_EXCURSION.id ? { ...s, touched: [], followups } : s));
+    expect(tellerCuts(xs).get(KIM_YOUTH_EXCURSION.id)!.fragments.map((f) => f.item)).toEqual(["W1"]);
+    expect(sentenceLedger(xs, opts)).toEqual({ lost: [], dup: [] });
+    // раздела пункта у рассказчика нет — остаётся дома, причина записана
+    expect(cutStory(input({ touched: [], followups }), () => false)).toEqual({ fragments: [], kept: [{ item: "W1", reason: expect.stringMatching(/нет своих рассказов/) }] });
+  });
+
   it("прогон 47104017526: редактор заменил конец монолога ответом на экскурсию — рассказ о совхозе уходит в «Работу», танцы — в «Любовь»", () => {
     // до #713: «кусок не найден в тексте после редактора» (W1) — всё оставалось в «Юности»
     const before = cutStory(input({ followups: undefined }), () => true);
