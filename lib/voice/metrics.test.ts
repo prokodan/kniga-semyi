@@ -53,3 +53,23 @@ describe("поправка 02.12: замер по этапам от нажати
     expect(summarizeStages([{ stages: null }, {}])).toEqual({ turns: 0, stages: [] });
   });
 });
+
+describe("U2 (флаг voice_sync): журнал очереди звука", () => {
+  it("p50 / p95 «Отправить → первый звук» и «текст → звук мостика», доля страховки, фразы-ожидания; без флага не считаем", async () => {
+    const { summarizeSync } = await import("./metrics");
+    const rows: { stages: Record<string, number> | null }[] = [
+      ...Array.from({ length: 19 }, (_, i) => ({ stages: { voice: 2000 + i * 100, textBridge: 1000 + i * 50, fallback: 0, fillers: i % 3 === 0 ? 2 : 0 } })),
+      { stages: { voice: 9000, fallback: 1, fillers: 2 } }, // мостик не успел — textBridge нет
+      { stages: { upload: 500, question: 4000 } }, // ход без флага
+      { stages: null },
+    ];
+    const s = summarizeSync(rows);
+    expect(s.turns).toBe(20);
+    expect(s.voiceP50).toBe(2900);
+    expect(s.voiceP95).toBe(3800);
+    expect(s.textBridgeP95).toBe(1900);
+    expect(s.fallbackShare).toBeCloseTo(1 / 20);
+    expect(s.fillersTwo).toBe(8);
+    expect(summarizeSync([{ stages: { question: 1 } }])).toMatchObject({ turns: 0, voiceP50: null, fallbackShare: null });
+  });
+});

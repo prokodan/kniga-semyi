@@ -5,20 +5,32 @@ import "server-only";
 import { getAiMode } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 
-const slowFamilies = new Map<string, boolean>();
+const slowFamilies = new Map<string, number>();
+
+/**
+ * U2 e2e (флаг voice_sync): задержка живого синтеза прямо в названии семьи — «[голос 2000 мс]» (0,5 / 2 / 5 с в
+ * e2e/voice-sync.family.spec.ts). Тоже только в mock.
+ */
+const DELAY_MARK = /\[голос (\d{2,5}) мс\]/;
+
+/** Задержка живого синтеза семьи в mock, мс (0 — без задержки). */
+export function mockDelayOf(name: string | null | undefined, mark: string | undefined, markMs: number): number {
+  const n = name ?? "";
+  const m = n.match(DELAY_MARK);
+  if (m) return Math.min(30_000, Number(m[1]));
+  return mark && markMs && n.includes(mark) ? markMs : 0;
+}
 
 async function isSlow(familyId: string | null | undefined): Promise<number> {
-  const mark = process.env.VOICE_MOCK_SLOW_MARK;
-  const ms = Number(process.env.VOICE_MOCK_LIVE_DELAY_MS ?? 0);
-  if (getAiMode() !== "mock" || !mark || !ms || !familyId) return 0;
-  let slow = slowFamilies.get(familyId);
-  if (slow === undefined) {
+  if (getAiMode() !== "mock" || !familyId) return 0;
+  let ms = slowFamilies.get(familyId);
+  if (ms === undefined) {
     const db = getDbOrNull();
     const { data } = db ? await db.from("families").select("name").eq("id", familyId).maybeSingle() : { data: null };
-    slow = Boolean((data as { name?: string } | null)?.name?.includes(mark));
-    slowFamilies.set(familyId, slow);
+    ms = mockDelayOf((data as { name?: string } | null)?.name, process.env.VOICE_MOCK_SLOW_MARK, Number(process.env.VOICE_MOCK_LIVE_DELAY_MS ?? 0));
+    slowFamilies.set(familyId, ms);
   }
-  return slow ? ms : 0;
+  return ms;
 }
 
 export async function mockLiveDelay(req: { kind: string; familyId?: string | null }): Promise<void> {

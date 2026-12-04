@@ -17,7 +17,7 @@ import { flag } from "@/lib/flags";
 import { clipProvider, comparePairs, providerLabel, routeLabel } from "@/lib/voice/compare";
 import { getLibraryJob, jobView, ttsFirstProvider, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
-import { summarizeEvents, summarizeStages, SYNTH_TARGET, type EventSummary } from "@/lib/voice/metrics";
+import { summarizeEvents, summarizeStages, summarizeSync, SYNTH_TARGET, type EventSummary, type SyncSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
@@ -81,6 +81,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let takeUrls = new Map<string, string>();
   const share = new Map<number, EventSummary>();
   const stages = new Map<number, ReturnType<typeof summarizeStages>>();
+  const syncs = new Map<number, SyncSummary>(); // U2 (флаг voice_sync)
   let synthMs: number[] = [];
   let job: JobView | null = null;
   const family = sp.family && /^[0-9a-f-]{36}$/i.test(sp.family) ? sp.family : null;
@@ -98,6 +99,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       const rows = await store.eventRows(d);
       share.set(d, summarizeEvents(rows));
       stages.set(d, summarizeStages(rows));
+      syncs.set(d, summarizeSync(rows));
     }
     synthMs = await store.liveSynthMs(7);
     job = await jobView(await getLibraryJob(store), store);
@@ -471,6 +473,13 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                     Цель — мостик ≈ через 7,5–8 с после нажатия и тишина не дольше ≈ 2,5 с подряд. Разница соседних строк — сколько занял шаг:
                     «загружена → текст» — расшифровка и выбор вопроса, «текст → мостик» — синтез.
                   </p>
+                  {syncs.get(d)?.turns ? (
+                    <p className="mt-1 text-sm" data-sync={d}>
+                      Экран под голос (voice_sync, ходов: {syncs.get(d)!.turns}): «Отправить → первый звук» {s(syncs.get(d)!.voiceP50)} · p95{" "}
+                      {s(syncs.get(d)!.voiceP95)}; «текст → звук мостика» {s(syncs.get(d)!.textBridgeP50)} · p95 {s(syncs.get(d)!.textBridgeP95)};
+                      страховка — {Math.round((syncs.get(d)!.fallbackShare ?? 0) * 100)} % ходов; две фразы-ожидания — в {syncs.get(d)!.fillersTwo} ходах.
+                    </p>
+                  ) : null}
                 </div>
               ) : m.total ? (
                 <p className="mt-2 text-xs text-muted">Этапы от нажатия «Отправить» появятся после первого ответа голосом (и миграции voice_event_stages).</p>

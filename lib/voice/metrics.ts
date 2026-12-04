@@ -20,7 +20,43 @@ export const STAGES = [
   { key: "text", title: "текст вопроса пришёл" },
   { key: "bridge", title: "мостик зазвучал" },
   { key: "question", title: "вопрос зазвучал" },
+  { key: "voice", title: "первый звук вопроса — мостик или вопрос (voice_sync)" },
 ] as const;
+
+export interface SyncSummary {
+  /** ходов с очередью звука (флаг voice_sync) */
+  turns: number;
+  /** «Отправить» → первый звук вопроса, мс */
+  voiceP50: number | null;
+  voiceP95: number | null;
+  /** текст пришёл → звук мостика готов, мс */
+  textBridgeP50: number | null;
+  textBridgeP95: number | null;
+  /** доля ходов, где сработала страховка (мостик пропущен), 0…1 */
+  fallbackShare: number | null;
+  /** фраз-ожиданий за ход: в среднем и сколько ходов дошли до двух */
+  fillersAvg: number | null;
+  fillersTwo: number;
+}
+
+/** U2 (флаг voice_sync): журнал одной очереди звука — p50 / p95, страховка, фразы-ожидания. Ходы без него не считаются. */
+export function summarizeSync(rows: readonly Pick<EventRow, "stages">[]): SyncSummary {
+  const s = rows.map((r) => r.stages).filter((x): x is Record<string, number> => Boolean(x) && typeof x === "object" && typeof x!.fallback === "number");
+  const nums = (k: string) => s.map((x) => x[k]).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const voice = nums("voice");
+  const tb = nums("textBridge");
+  const fillers = nums("fillers");
+  return {
+    turns: s.length,
+    voiceP50: percentile(voice, 0.5),
+    voiceP95: percentile(voice, 0.95),
+    textBridgeP50: percentile(tb, 0.5),
+    textBridgeP95: percentile(tb, 0.95),
+    fallbackShare: s.length ? s.filter((x) => x.fallback === 1).length / s.length : null,
+    fillersAvg: fillers.length ? fillers.reduce((a, b) => a + b, 0) / fillers.length : null,
+    fillersTwo: fillers.filter((f) => f >= 2).length,
+  };
+}
 
 export interface StageSummary {
   key: string;

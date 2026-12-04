@@ -8,7 +8,7 @@ import { GAP_PHRASES, YEAR_ASK } from "@/lib/interview/gaps";
 import { blockResume } from "@/lib/interview/policy";
 import { GENDER_TEXTS, nameAskText } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
-import { ENGINE_PHRASES, libraryTexts } from "./library-texts";
+import { ACKS, ENGINE_PHRASES, FILLERS, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS } from "./library-texts";
 import { segmentText, textKey } from "./text";
 
 describe("#572 студийная библиотека: что в неё входит", () => {
@@ -76,5 +76,28 @@ describe("#572 студийная библиотека: что в неё вхо�
     // живой мостик модели перед возвратом — живым и остаётся, остальное — из библиотеки
     const parts = segmentText(`Спасибо, что рассказали о Күләш-апа. ${GAP_PHRASES.back(title)} ${q.ru}`, (k) => keys().has(k));
     expect(parts.map((p) => p.kind)).toEqual(["live", "library", "library"]);
+  });
+});
+
+describe("U2 (флаг voice_sync): фразы-ожидания одной очереди звука", () => {
+  it("15–18 фраз, все разные, короткие (≤ 1,5 с: до трёх слов), без «спасибо»; в библиотеке — kind filler", () => {
+    expect(SYNC_FILLERS.length).toBeGreaterThanOrEqual(15);
+    expect(SYNC_FILLERS.length).toBeLessThanOrEqual(18);
+    expect(new Set(SYNC_FILLERS.map(textKey)).size).toBe(SYNC_FILLERS.length);
+    const t = libraryTexts();
+    for (const f of SYNC_FILLERS) {
+      expect(f.split(/\s+/).length, f).toBeLessThanOrEqual(3);
+      expect(f.length, f).toBeLessThanOrEqual(20);
+      expect(f.toLowerCase(), f).not.toContain("спасибо");
+      expect(t.find((x) => x.text === f)?.kind, f).toBe("filler");
+      // одна фраза — один кусок библиотеки (клиент играет её отдельным файлом)
+      expect(segmentText(f, (k) => k === textKey(f)).length, f).toBe(1);
+    }
+  });
+
+  it("не совпадают с прежними фразами-ожиданиями, откликами и нейтральными мостиками (без флага всё как было)", () => {
+    const old = new Set([...FILLERS, ...ACKS, ...NEUTRAL_BRIDGES].map(textKey));
+    for (const f of SYNC_FILLERS) expect(old.has(textKey(f)), f).toBe(false);
+    expect(libraryTexts().filter((x) => x.ref.startsWith("filler:")).map((x) => x.text)).toEqual([...FILLERS]);
   });
 });

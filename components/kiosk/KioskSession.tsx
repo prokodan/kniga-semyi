@@ -17,7 +17,21 @@ import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "@/app/(family)/_ui/speak";
+import {
+  canSpeak,
+  speak,
+  speakAck,
+  stopSpeaking,
+  useQuestionVoice,
+  useSpeechBlocked,
+  useSpeechState,
+  useVoicePreload,
+  useVoiceSync,
+  voiceStage,
+  voiceSyncGate,
+  voiceTurnOver,
+} from "@/app/(family)/_ui/speak";
+import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "@/app/(family)/_ui/WaitSkip";
 import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
 import { ConsentCheck } from "@/components/legal/ConsentCheck";
@@ -87,6 +101,8 @@ export interface KioskSessionProps {
   familyQrSvg: string;
   /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
   voice?: boolean;
+  /** U2: флаг voice_sync — экран следующего вопроса появляется под голос (та же очередь звука, что у семьи) */
+  voiceSync?: boolean;
   /** #677 D: флаг long_record — запись рассказа до 20 минут частями по 5 (согласие — как раньше, до 2 минут) */
   longRecord?: boolean;
   /** #587 (флаг consent_v2): "check" — согласие галочкой (/api/consent/agree); по умолчанию — голосовое */
@@ -98,6 +114,8 @@ export interface KioskSessionProps {
 export function KioskSession(props: KioskSessionProps) {
   const { token, familyId, storyteller } = props;
   useQuestionVoice(props.voice, token); // #572
+  const sync = Boolean(props.voice && props.voiceSync); // U2
+  useVoiceSync(sync);
   const long = useLongRecord({ enabled: Boolean(props.longRecord), token, storytellerId: storyteller.id }); // #677 D
   const storageKey = `ks:kiosk:${storyteller.id}`;
 
@@ -351,6 +369,8 @@ export function KioskSession(props: KioskSessionProps) {
           const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           rebuildIfFollowups(prev, r);
+          const spoken = sync ? spokenOfAnswer(r) : null; // U2: экран — под голос
+          if (spoken) await voiceSyncGate(spoken.text, spoken.bridge);
           return apply(r, prev);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
@@ -359,6 +379,8 @@ export function KioskSession(props: KioskSessionProps) {
       }
       const skipped = await sessionCall("skip", { action: "skip", storyId }); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
       voiceStage("text");
+      const spokenSkip = sync ? spokenOfAnswer(skipped) : null; // U2
+      if (spokenSkip) await voiceSyncGate(spokenSkip.text, spokenSkip.bridge);
       apply(skipped, prev);
     } catch (e) {
       if (isGone(e)) return restart(prev);

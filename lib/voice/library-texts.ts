@@ -56,6 +56,31 @@ export const FILLERS: readonly string[] = [
 ];
 
 /**
+ * U2 (флаг voice_sync) фразы-ожидания одной очереди звука: короткие (≤ 1,5 с — до трёх слов), тёплые, без «спасибо»
+ * (его скажет мостик) и без обещания вопроса (экран может смениться и без мостика). За одно ожидание — не больше двух,
+ * две одинаковые подряд и одна и та же в соседних ожиданиях не звучат (speak.ts → voice-sync.ts). Пул 15–18 фраз.
+ * Синтез — маршрут tts, как у всей библиотеки (Actions → voice-library: новые фразы без дублей).
+ */
+export const SYNC_FILLERS: readonly string[] = [
+  "Так… минутку.",
+  "Угу… сейчас.",
+  "Секундочку…",
+  "Одну минутку.",
+  "Хорошо… сейчас.",
+  "Так-так…",
+  "Минуточку…",
+  "Да-да… сейчас.",
+  "Ага… секундочку.",
+  "Сейчас-сейчас.",
+  "Угу… минутку.",
+  "Мгм… сейчас.",
+  "Так… одну секунду.",
+  "Хорошо, минутку.",
+  "Да… сейчас.",
+  "Ага… сейчас.",
+];
+
+/**
  * #593 (поправка Данила) отклики: звучат сразу, как рассказчик закончил ответ (нажал «Отправить»), — пока идут
  * расшифровка и next_question. Около секунды, без вопроса; подряд один и тот же не звучит (speak.ts → speakAck).
  */
@@ -116,6 +141,7 @@ export function libraryTexts(): LibraryText[] {
   for (const item of SPINE) if (item.gentle) add(gentlePhrase(item.gentle), "gentle", item.id);
   add(CONFIRM_TAIL, "reask", "confirm_tail");
   FILLERS.forEach((f, i) => add(f, "filler", `filler:${i + 1}`));
+  SYNC_FILLERS.forEach((f, i) => add(f, "filler", `wait:${i + 1}`)); // U2 (флаг voice_sync)
   ACKS.forEach((f, i) => add(f, "ack", `ack:${i + 1}`));
   NEUTRAL_BRIDGES.forEach((f, i) => add(f, "neutral", `neutral:${i + 1}`));
   add(RECIPE_FOLLOWUP, "reask", "recipe");

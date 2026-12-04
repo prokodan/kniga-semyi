@@ -11,7 +11,7 @@ import { CONFIRM_TAIL } from "@/lib/interview/names";
 import { blockTransition, candidateQuestions, type SessionState } from "@/lib/interview/policy";
 import { bankText, spineCandidates, spineOf } from "@/lib/interview/spine";
 import type { Session } from "@/lib/types";
-import { ACKS, ENGINE_PHRASES, FILLERS, NEUTRAL_BRIDGES } from "./library-texts";
+import { ACKS, ENGINE_PHRASES, FILLERS, NEUTRAL_BRIDGES, SYNC_FILLERS } from "./library-texts";
 import { libraryLinks } from "./synth";
 
 /** Мостики, которые звучат чаще всего — их держим в кэше браузера с первой минуты. */
@@ -55,12 +55,14 @@ export function upcomingTexts(state: SessionState, ahead = 2): string[] {
  * Что предзагрузить для сессии семьи: { text, url } кусков библиотеки. Без сессии (страница только открылась) —
  * приветствие и частые мостики. Чужая или закрытая сессия — только частые мостики.
  */
-/** #593: роль фразы на клиенте — отклик после ответа, фраза-ожидание, нейтральный мостик */
-export type VoiceRole = "ack" | "filler" | "neutral";
+/** #593: роль фразы на клиенте — отклик после ответа, фраза-ожидание, нейтральный мостик; U2 — фраза одной очереди звука */
+export type VoiceRole = "ack" | "filler" | "neutral" | "wait";
 
 export async function upcomingLinks(
   familyId: string,
   sessionId: string | null,
+  /** U2: семье с флагом voice_sync — ещё фразы-ожидания одной очереди звука (роль "wait"); без флага — как было */
+  opts: { sync?: boolean } = {},
 ): Promise<{ text: string; url: string; role?: VoiceRole }[]> {
   // #593: отклики, фразы-ожидания и нейтральные мостики — всегда, их держим в памяти браузера с открытия экрана
   const roles = new Map<string, VoiceRole>([
@@ -69,6 +71,10 @@ export async function upcomingLinks(
     ...NEUTRAL_BRIDGES.map((t) => [t, "neutral"] as const),
   ]);
   const texts = [...ACKS, ...COMMON, ...FILLERS, ...NEUTRAL_BRIDGES];
+  if (opts.sync) {
+    for (const t of SYNC_FILLERS) roles.set(t, "wait");
+    texts.push(...SYNC_FILLERS);
+  }
   if (!sessionId) texts.unshift(ENGINE_PHRASES.greeting!, ENGINE_PHRASES.welcomeBack!);
   else {
     try {

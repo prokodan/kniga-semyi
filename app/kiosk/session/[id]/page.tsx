@@ -63,6 +63,8 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
       familyUrl={familyUrl}
       familyQrSvg={svg}
       voice={flag("question_voice", ctx)}
+      // U2: экран следующего вопроса — под голос, как у семьи (только вместе с question_voice)
+      voiceSync={flag("voice_sync", ctx)}
       // #677 D: запись до 20 минут — как на телефоне семьи
       longRecord={flag("long_record", ctx)}
       // #587: согласие галочкой вместо голосового (как на /start v2) и интервью по костяку (вопросы ведёт только сервер)

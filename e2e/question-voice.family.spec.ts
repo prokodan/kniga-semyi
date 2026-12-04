@@ -366,9 +366,10 @@ test("#593: отклик сразу после ответа; живой синт
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
     await expect.poll(added, { timeout: 3_000 }).toBe(1); // отклик — сразу, пока идут расшифровка и выбор вопроса
     await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible({ timeout: 60_000 });
-    // отклик отзвучал, уточнения (короткий ответ в mock) ещё нет — фраза-ожидание, кнопка «голос готовится»
+    // отклик отзвучал, уточнения (короткий ответ в mock) ещё нет — фраза-ожидание; кнопка «голос готовится», а с флагом
+    // voice_sync (U2, в e2e включены все флаги) — ещё экран ожидания: вопрос появится под голос (e2e/voice-sync.family.spec.ts)
     await expect.poll(added, { timeout: 15_000 }).toBe(2);
-    await expect(page.getByRole("button", { name: /голос готовится/ })).toBeVisible();
+    await expect(page.getByText("Слушаем ваш рассказ и готовим следующий вопрос…").or(page.getByRole("button", { name: /голос готовится/ }))).toBeVisible();
     await shot(page, "08-filler-preparing");
     // затем — уточнение синтезом
     await expect.poll(added, { timeout: 20_000 }).toBe(3);
