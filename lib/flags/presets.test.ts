@@ -267,6 +267,35 @@ describe("U2: voice_sync в режимах «v2» и «новая v2»", () => {
   });
 });
 
+describe("чат G3 (#840): welcome_intro в режимах «v2» и «новая v2»", () => {
+  it("включён в обоих режимах v2 (семья по приглашению и киоск), в v1 — выключен «!»", () => {
+    expect(MODE_V2_FLAGS).toContain("welcome_intro");
+    for (const source of ["family", "kiosk"] as const) {
+      for (const mode of ["v2", "v2new"] as const) {
+        expect(modeLabs(mode, source)).toContain("welcome_intro");
+        expect(modeLabs(mode, source)).not.toContain("!welcome_intro");
+        expect(valuesFor(prod, { labs: modeLabs(mode, source) }).welcome_intro).toBe(true);
+        expect(modeOf(modeLabs(mode, source), source)).toBe(mode);
+      }
+      expect(modeLabs("v1", source)).toContain("!welcome_intro");
+      expect(valuesFor(staging, { labs: modeLabs("v1", source) }).welcome_intro).toBe(false);
+    }
+  });
+  it("в Production по умолчанию выключен: без labs, у приглашённой семьи без режима, у семьи киоска без режима", () => {
+    expect(valuesFor(prod, { labs: [] }).welcome_intro).toBe(false);
+    expect(valuesFor(prod, { labs: inviteLabs(true) }).welcome_intro).toBe(false);
+    expect(valuesFor(prod, { labs: inviteModeLabs(true, null) }).welcome_intro).toBe(false);
+    expect(valuesFor(prod, { labs: kioskLabs(true) }).welcome_intro).toBe(false);
+    expect(valuesFor(prod, { labs: kioskModeLabs(true, null) }).welcome_intro).toBe(false);
+  });
+  it("режим, выбранный для приглашения и для киоска, даёт приветствие", () => {
+    for (const mode of ["v2", "v2new"] as const) {
+      expect(valuesFor(prod, { labs: inviteModeLabs(true, mode) }).welcome_intro).toBe(true);
+      expect(valuesFor(prod, { labs: kioskModeLabs(true, mode) }).welcome_intro).toBe(true);
+    }
+  });
+});
+
 describe("чат D3: режим семьи по приглашению команды (app_settings, invite_mode)", () => {
   it("режим не выбран — labs = TEAM_INVITE_LABS, как раньше; не по приглашению — пусто при любом режиме", () => {
     expect(inviteModeLabs(true, null)).toEqual(inviteLabs(true));

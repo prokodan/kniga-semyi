@@ -29,11 +29,13 @@ describe("KIOSK_LABS", () => {
 
   it("#792 (решение Данила 04.12): book_nav и voice_sync — в основе киоска, как у режимов «v2» / «новая v2»", () => {
     // без book_nav новая семья «Киоска на v2» в кабинете центра выглядела как v1 (U5: книжный модуль = book_assembler + book_nav)
-    for (const n of MODE_V2_FLAGS) expect(KIOSK_LABS as readonly string[]).toContain(n);
+    for (const n of ["book_nav", "voice_sync"]) expect(KIOSK_LABS as readonly string[]).toContain(n);
     expect(kioskLabs(true)).toEqual(expect.arrayContaining(["book_assembler", "book_nav", "question_voice", "voice_sync"]));
-    // режим «Не выбирать» и режим «v2» включают семье киоска одни и те же флаги
+    // режим «Не выбирать» и режим «v2» включают семье киоска одни и те же флаги — кроме приветствия рассказчика (чат G3, #840):
+    // welcome_intro даёт только режим (MODE_V2_FLAGS), в основу киоска его не кладём — стойка идёт своим экраном
     const on = modeLabs("v2", "kiosk").filter((l) => !l.startsWith("!"));
-    expect(on).toEqual(kioskLabs(true));
+    expect(on).toEqual([...kioskLabs(true), "welcome_intro"].sort());
+    expect(MODE_V2_FLAGS.filter((n) => !(KIOSK_LABS as readonly string[]).includes(n))).toEqual(["welcome_intro"]);
   });
 
   it("kiosk_v2 — глобальный флаг: семьёй не включается", () => {

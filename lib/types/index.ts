@@ -68,6 +68,10 @@ export interface Family {
   book_langs?: BookLang[];
   /** #230: культурные пакеты вопросов (general + слои). В базе default '{general,koryo}'; нет — DEFAULT_CULTURE_PACKS. */
   culture_packs?: string[];
+  /** Чат G3 (флаг welcome_intro, #840): звук приветствия рассказчика реально пошёл. Нет колонки / не было — null или нет поля. */
+  welcome_autoplayed_at?: IsoDateTime | null;
+  /** Чат G3 (#840): нажали «К первому вопросу» — приветствие больше не показывается. */
+  welcome_done_at?: IsoDateTime | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
 }
