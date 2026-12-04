@@ -18,7 +18,7 @@ import { normalizePacks } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import { bankFor, spineFor } from "@/content/questions/spine";
 import type { AiRouter } from "@/lib/ai/router";
-import { readTouched as readQuoted, type StoryCut } from "@/lib/book/assemble/fragments";
+import { HOME_PAIR, readTouched as readQuoted, type StoryCut } from "@/lib/book/assemble/fragments";
 import { sentenceLedger, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
 import { createQuestionBank, type QuestionBank } from "@/lib/interview/bank";
 import type { InterviewDeps } from "@/lib/interview/engine";
@@ -423,6 +423,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       if (home && to && to !== home) expected.add(`${g.trigger} → ${to}`);
     }
     const made = new Set<string>();
+    const homePairs = new Set<string>();
     const kept: string[] = [];
     let shownPieces = 0;
     for (const [trigger, asked] of at) {
@@ -430,6 +431,9 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
         const cut = cuts.get(s.id);
         for (const f of cut?.fragments ?? []) made.add(`${trigger} → ${f.block}`);
         for (const k of cut?.kept ?? []) {
+          // F2 (#790 п. 4): пара с обязательным пунктом своей главы остаётся дома по решению Данила — не промах раскладки
+          const to = itemBlock(k.item, packs);
+          if (k.reason === HOME_PAIR && to) homePairs.add(`${trigger} → ${to}`);
           kept.push(`остался в своей главе: ${trigger} · ${k.item} — ${k.reason}`);
           // разбор по журналу (артефакты агентам недоступны): цитата куска и текст после редактора вокруг места — до 10 кусков
           if (!pieceNeedsText(k.reason) || shownPieces >= TALKER_PIECE_DIAG) continue;
@@ -441,7 +445,8 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       }
     }
     const union = new Set([...expected, ...made]);
-    const right = [...expected].filter((e) => made.has(e));
+    // пара осталась дома по правилу «обязательный пункт своей главы» — кусок на своём месте, это верный исход
+    const right = [...expected].filter((e) => made.has(e) || homePairs.has(e));
     const has = known && union.size > 0;
     out.push({
       key: "fragments",
@@ -451,7 +456,7 @@ export function talkerMetrics(o: TalkerInput): TalkerMetric[] {
       status: !has ? "na" : right.length / union.size >= 0.85 ? "ok" : "fail",
       ...(has ? { num: Math.round((right.length / union.size) * 100) } : {}),
       details: has
-        ? [...[...expected].filter((e) => !made.has(e)).map((e) => `не перенесён: ${e}`), ...[...made].filter((e) => !expected.has(e)).map((e) => `лишний перенос: ${e}`), ...kept, ...missedNote]
+        ? [...[...expected].filter((e) => !made.has(e) && !homePairs.has(e)).map((e) => `не перенесён: ${e}`), ...[...homePairs].filter((e) => expected.has(e) && !made.has(e)).map((e) => `на месте по правилу #790 п. 4 (пара с обязательным пунктом своей главы): ${e}`), ...[...made].filter((e) => !expected.has(e)).map((e) => `лишний перенос: ${e}`), ...kept, ...missedNote]
         : ["разметки `touched` в историях нет — интервью шло без флага `multi_topic`"],
     });
     const ledger = known ? sentenceLedger(teller, { question: (id) => o.bank.get(id)?.ru ?? "" }) : null;

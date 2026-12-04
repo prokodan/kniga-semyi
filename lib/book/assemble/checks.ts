@@ -401,7 +401,9 @@ export function dropRetold(
   const safe = (s: ToldSentence, edit: string | null) => {
     const before = textOf(render());
     const after = textOf(render([s, edit]));
-    if (lostFacts(ordered, after).length > lostFacts(ordered, before).length) return false;
+    // F2: сравниваем сами потери, а не их число — правка не должна терять имя, даже если другая «потеря» при этом ушла
+    const lostBefore = new Set(lostFacts(ordered, before));
+    if (lostFacts(ordered, after).some((x) => !lostBefore.has(x))) return false;
     if (familyWordsIn(after, vocabulary).size < familyWordsIn(before, vocabulary).size) return false;
     return !sourceWords || wordCount(after) / sourceWords >= LENGTH_MIN || wordCount(before) / sourceWords < LENGTH_MIN;
   };
@@ -972,10 +974,6 @@ const stem5 = (w: string) => fold(w).slice(0, Math.max(3, Math.min(5, fold(w).le
  */
 export function lostFacts(ordered: readonly Pick<SourceStory, "text" | "facts" | "answers" | "title" | "quote">[], chapterText: string): string[] {
   const sourceText = ordered.map((s) => s.text).join("\n\n");
-  const everything = `${sourceText}\n${ordered.flatMap((s) => s.answers).join("\n")}\n${ordered.map((s) => `${s.title}\n${s.quote}`).join("\n")}`;
-  const srcStems = new Set(tokens(everything).map((t) => t.slice(0, 5)));
-  const srcShort = new Set(tokens(everything).map(stem5));
-  const known = (w: string) => srcStems.has(fold(w).slice(0, 5)) || srcShort.has(stem5(w));
   const chYears = exactYearsRu(chapterText);
   const chapterToks = tokens(chapterText);
   const chDigits = digits(chapterText);
@@ -984,7 +982,12 @@ export function lostFacts(ordered: readonly Pick<SourceStory, "text" | "facts" |
   for (const y of exactYearsRu(sourceText)) if (!chYears.has(y)) lost.push(String(y));
   const chStems = new Set(chapterToks.map((t) => t.slice(0, 5)));
   const chShort = new Set(chapterToks.map(stem5));
-  const inChapter = (w: string) => chStems.has(fold(w).slice(0, 5)) || chShort.has(stem5(w));
+  // F2 (ОТК 47304673319, pak «Детство»): «Света Ли» в facts и «Светой Ли» в главе — то же имя. Основа в 5 букв («света» ≠
+  // «свето») падеж не узнаёт, и глава с именем на месте отклонялась как «потерявшая» его. Имя в другом падеже узнаём тем же
+  // сравнением, что «Перечень имён» (nameFinder: основа без последней буквы, у имени с заглавной — слово с заглавной;
+  // «светлая» — не «Света»).
+  const chName = nameFinder(chapterText);
+  const inChapter = (w: string) => chStems.has(fold(w).slice(0, 5)) || chShort.has(stem5(w)) || (/^\p{Lu}/u.test(w) && chName(w));
   // #750: название через дефис — одно слово; в главе оно может стоять в другом падеже («Алма-Ате» → «Алма-Ату»)
   const chCompounds = chapterText.match(COMPOUND) ?? [];
   const keptCompound = (c: string) => chCompounds.some((x) => sameCompound(x, c));
@@ -995,8 +998,10 @@ export function lostFacts(ordered: readonly Pick<SourceStory, "text" | "facts" |
         const names = f.value.split(/\s+и\s+|,|\//).map((x) => x.trim()).filter(Boolean);
         for (const n of names) {
           const main = (n.match(/[\p{L}][\p{L}-]*/gu) ?? []).filter((w) => w.length >= 3);
-          // факт считается, если он был в тексте истории (модель edit иногда пишет в facts то, чего нет в тексте)
-          if (main.length && main.some((w) => known(w) && hasAlias(tokens(s.text), w)) && !main.some((w) => inChapter(w))) lost.push(n);
+          // факт считается, если он был в тексте истории (модель edit иногда пишет в facts то, чего нет в тексте). F2: в
+          // тексте — в любом падеже («Света Ли» в facts, «со Светой Ли» в рассказе): раньше такой факт не считался вовсе, и
+          // глава, потерявшая имя, проходила проверку, если имя стояло первым словом фразы (properNouns его не берёт)
+          if (main.length && main.some((w) => hasAlias(tokens(s.text), w)) && !main.some((w) => inChapter(w))) lost.push(n);
         }
       }
       if (f.year && exactYearsRu(s.text).has(f.year) && !chYears.has(f.year)) lost.push(String(f.year));

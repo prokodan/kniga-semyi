@@ -10,7 +10,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText, type OriginSource } from "@/lib/book/assemble/chapter";
 import { namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
-import { namesMetric, voiceMetric } from "@/lib/book/assemble/metrics";
+import { voiceMetric } from "@/lib/book/assemble/metrics";
 import { chapterTitle, orderStories, thinChapter, type ChapterSource } from "@/lib/book/assemble/source";
 import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
 import { chapterPieces as tellerPieces, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
@@ -134,6 +134,17 @@ interface Built {
   chapter: OtkChapter;
   /** Что видит читатель */
   reader: string;
+}
+
+/**
+ * F2 (#782, #785): «Абзац-перечень имён» в том, что видит читатель. Глава (composed) — абзацы главы, лесенка построчно, с
+ * правилом короткого перечисления (namesMetric → isShortList). Раздел, показанный рассказами (null), — слова рассказчика:
+ * абзацев в счёте нет (так же считает lib/otk/from-rows.ts у живых семей).
+ */
+export function readerNames(chapter: Pick<Composed, "paragraphs"> | null, people: string[][]): { paragraphs: number; flagged: number } {
+  if (!chapter) return { paragraphs: 0, flagged: 0 };
+  const m = namesMetricWithLadders(chapter.paragraphs as Composed["paragraphs"], people);
+  return { paragraphs: m.paragraphs, flagged: m.flagged };
 }
 
 export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult> {
@@ -308,10 +319,14 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     const asCards = cards(src);
     const shown: OtkChapter["shown"] = d.unrated ? "unrated" : d.text && checks?.ok && d.pairwise && d.pairwise.verdict !== "stories" ? "chapter" : "stories";
     const isChapter = shown === "chapter" && composed !== null;
-    const names = isChapter ? namesMetricWithLadders(composed!.paragraphs, persona.people) : namesMetric(asCards.paragraphs, persona.people);
-    if (names.flagged > 0) {
+    // F2 (#782, #785): «Абзац-перечень имён» — критерий собранной главы. Раздел, показанный рассказами, — слова самого
+    // рассказчика (как у живых семей в lib/otk/from-rows.ts): в нём абзацы не считаем и разбора не печатаем. В главе —
+    // то же правило короткого перечисления, что у проверки главы (namesMetric → isShortList: меньше пяти названных по
+    // имени, в том числе с хвостом фразы, — не перечень).
+    const names = readerNames(isChapter ? composed : null, persona.people);
+    if (isChapter && names.flagged > 0) {
       // те же абзацы, что считала метрика: у главы лесенка-перечень идёт построчно (её люди — «виденные»)
-      const paragraphs = isChapter ? composed!.paragraphs.flatMap((p) => (p.ladder ? p.text.split("\n") : [p.text])) : asCards.paragraphs;
+      const paragraphs = composed!.paragraphs.flatMap((p) => (p.ladder ? p.text.split("\n") : [p.text]));
       diags.push(...namesBlocks({ persona: persona.key, block, shown, reasons: d.reasons, paragraphs, people: persona.people }));
     }
     if (d.pairwise?.verdict === "stories" && d.text) diags.push(worseBlock({ persona: persona.key, block, reason: d.pairwise.reason, axes: d.pairwise.axes, judge: d.pairwise.judge ?? null, chapterText: d.text }));
