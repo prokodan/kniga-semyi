@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { cleanLabs } from "./core";
 import { TEAM_INVITE_LABS } from "./invite";
 import { KIOSK_LABS, kioskLabs, parseKioskSetting, resolveKioskV2 } from "./kiosk";
+import { MODE_V2_FLAGS, modeLabs } from "./presets";
 import { FLAGS, isFlagName } from "./registry";
 
 describe("KIOSK_LABS", () => {
@@ -19,10 +20,20 @@ describe("KIOSK_LABS", () => {
     expect(kioskLabs(false)).toEqual([]);
   });
 
-  it("всё из списка — проверено приглашением команды; эпик #677 и покупки в киоск не идут", () => {
-    for (const n of KIOSK_LABS) expect(TEAM_INVITE_LABS as readonly string[]).toContain(n);
+  it("всё из списка — проверено приглашением команды или режимом «v2» (#792); эпик #677 и покупки в киоск не идут", () => {
+    const proven: readonly string[] = [...TEAM_INVITE_LABS, ...MODE_V2_FLAGS];
+    for (const n of KIOSK_LABS) expect(proven).toContain(n);
     for (const n of ["multi_topic", "long_record", "tales_v2", "lang_kk", "kiosk_v2"]) expect(KIOSK_LABS as readonly string[]).not.toContain(n);
     for (const n of ["book_assembler", "consent_v2", "question_voice", "family_recipe", "family_tree"]) expect(KIOSK_LABS as readonly string[]).toContain(n);
+  });
+
+  it("#792 (решение Данила 04.12): book_nav и voice_sync — в основе киоска, как у режимов «v2» / «новая v2»", () => {
+    // без book_nav новая семья «Киоска на v2» в кабинете центра выглядела как v1 (U5: книжный модуль = book_assembler + book_nav)
+    for (const n of MODE_V2_FLAGS) expect(KIOSK_LABS as readonly string[]).toContain(n);
+    expect(kioskLabs(true)).toEqual(expect.arrayContaining(["book_assembler", "book_nav", "question_voice", "voice_sync"]));
+    // режим «Не выбирать» и режим «v2» включают семье киоска одни и те же флаги
+    const on = modeLabs("v2", "kiosk").filter((l) => !l.startsWith("!"));
+    expect(on).toEqual(kioskLabs(true));
   });
 
   it("kiosk_v2 — глобальный флаг: семьёй не включается", () => {

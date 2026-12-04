@@ -108,8 +108,15 @@ export function properName(name: string, source: string | null | undefined, refe
  * U3: бытовое слово, которое редактор написал с заглавной («бригадир на Рисе»), — со строчной, как в расшифровке.
  * Только слово не в начале фразы, которое в расшифровке есть ровно в этой форме или падеже и всегда со строчной,
  * и которого нет в справочнике.
+ * #798: `only` — трогать лишь эти слова (в любом падеже). Само по себе правило задевает имя, которое расшифровка
+ * записала со строчной («бабка пелагея»), и праздники («Первое мая») — конвейер зовёт его через `lowerDroppedPlaces`.
  */
-export function lowerCommonWords(text: string, source: string | null | undefined, reference: readonly string[] = []): { text: string; fixed: string[] } {
+export function lowerCommonWords(
+  text: string,
+  source: string | null | undefined,
+  reference: readonly string[] = [],
+  only?: readonly string[],
+): { text: string; fixed: string[] } {
   if (!text || !source?.trim()) return { text, fixed: [] };
   const tokens = [...source.matchAll(LETTERS)].map((m) => ({ w: m[0], i: m.index! }));
   const lower = new Set(tokens.filter((t) => t.w[0] === t.w[0]!.toLowerCase()).map((t) => yo(t.w)));
@@ -120,6 +127,7 @@ export function lowerCommonWords(text: string, source: string | null | undefined
     if (w[0] === w[0]!.toLowerCase() || w.length < 3 || /^[А-ЯЁA-Z]{2,}$/u.test(w)) return w;
     if (at === 0 || SENTENCE_END.test(text.slice(0, at)) || /[«"—–:]\s*$/.test(text.slice(0, at))) return w;
     const y = yo(w);
+    if (only && !only.some((o) => sameEntity(o, y))) return w;
     if (!lower.has(y) && ![...lower].some((l) => sameEntity(l, y))) return w;
     if (capital.some((c) => c === y || sameEntity(c, y))) return w;
     if (ref.some((r) => sameEntity(r, w) || yo(r).split(" ").includes(y))) return w;
@@ -127,6 +135,40 @@ export function lowerCommonWords(text: string, source: string | null | undefined
     return w[0]!.toLowerCase() + w.slice(1);
   });
   return { text: out, fixed };
+}
+
+/**
+ * #798: места из facts, которые `cleanFacts` выбросит как бытовые слова («Товарняке», «Рисе»), — по одному слову.
+ * Название из нескольких слов по первому слову не судим (#798 п. 2) — в текст за ним не идём.
+ */
+export function droppedPlaces(facts: readonly Pick<StoryFact, "type" | "value">[], source: string | null | undefined, reference: readonly string[] = []): string[] {
+  const out: string[] = [];
+  for (const f of facts ?? []) {
+    if (f.type !== "place") continue;
+    const names = splitNames(f.value ?? "");
+    if (names.some((n) => properName(n, source, reference))) continue;
+    for (const n of names) if (!/\s/.test(n) && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+/**
+ * #798 (багфикс, без флага): текст главы после редактуры — как в чистке словарей (#799, lib/entities/cleanup.ts, правило
+ * text). Со строчной пишем только бытовое слово, которое редактор назвал местом, а `cleanFacts` из мест убрал («в
+ * Товарняке» → «в товарняке», «на Рисе» → «на рисе»). Имя, которое расшифровка записала со строчной («бабка пелагея» →
+ * редактор: «бабка Пелагея»), и праздник («Первое мая») остаются с заглавной. `names` — имена и названия словаря семьи
+ * (и автоматики тоже): их не опускаем, даже если расшифровка этой главы записала их со строчной.
+ */
+export function lowerDroppedPlaces(
+  text: string,
+  facts: readonly Pick<StoryFact, "type" | "value">[],
+  source: string | null | undefined,
+  reference: readonly string[] = [],
+  names: readonly string[] = [],
+): { text: string; fixed: string[] } {
+  const dropped = droppedPlaces(facts, source, reference);
+  if (!dropped.length) return { text, fixed: [] };
+  return lowerCommonWords(text, source, [...reference, ...names], dropped);
 }
 
 /**

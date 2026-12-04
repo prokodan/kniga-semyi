@@ -20,8 +20,12 @@ export const KIOSK_LABS = [
   "interview_ux",
   "followup_addition",
   "little_story",
+  // книжный модуль: страница семьи — хаб; кабинет центра и архив киоска — на модели книги (U1, U5; #792, решение Данила 04.12)
+  "book_nav",
   // киоск: озвучка вопросов, согласие галочкой, пол рассказчика на карточке старейшины (#728)
   "question_voice",
+  // экран следующего вопроса появляется под голос — только вместе с question_voice (U2; #792, решение Данила 04.12)
+  "voice_sync",
   "consent_v2",
   "storyteller_gender",
 ] as const satisfies readonly FlagName[];
