@@ -8,12 +8,12 @@
 //   • слова семьи  — `koryoKin` (lib/interview/names.ts): «амани», «омони» → слово «омани»;
 //   • склейка      — `planTree` с правилом U3 (lib/tree/build.ts, `merges`): человек без имени + названный с той же ролью;
 //   • корейское    — `respell` (lib/entities/service.ts): глоссарий → прежнее, если похоже → транслитерация;
-//   • тексты       — `lowerCommonWords`: «на Рисе» → «на рисе».
+//   • тексты       — `lowerCommonWords`, только для слов, которые чистка убрала из мест: «на Рисе» → «на рисе».
 // Правки семьи («✓ проверено семьёй», source = family) не меняем: ни имя, ни вид, ни корейское, ни описание — такой
 // записи только дописываются главы (как делает автоматика, mergeEntities). Текст главы, который правила семья, не трогаем.
 // Чистые функции: скрипт scripts/entities-cleanup.ts и тесты.
 import { koryoKin } from "@/lib/interview/names";
-import { cleanFacts, entityKey, lowerCommonWords, properName } from "@/lib/pipeline/entities";
+import { cleanFacts, entityKey, lowerCommonWords, properName, sameEntity } from "@/lib/pipeline/entities";
 import { planTree, type TreeEdge, type TreePerson, type TreeStoryteller } from "@/lib/tree/build";
 import type { FamilyEntity, StoryFact } from "@/lib/types";
 import { isAlias } from "./alias";
@@ -84,7 +84,7 @@ export interface CleanupPlan {
   respell: { id: string; from: string | null; to: string; how: "glossary" | "translit"; chapters: string[] }[];
   /** Корейский текст этих глав после всех замен (в главе может быть несколько мест) */
   ko: { id: string; title_ko: string | null; quote_ko: string | null; text_ko: string | null }[];
-  /** Русский текст глав: бытовые слова со строчной */
+  /** Русский текст глав: слова, убранные из мест как бытовые, — со строчной */
   texts: { id: string; text_ru: string; fixed: string[] }[];
   notes: CleanupNote[];
 }
@@ -95,6 +95,18 @@ const auto = (e: CleanupEntity) => e.source === "auto" && !e.same_as && !isAlias
 /** Справочник имён собственных семьи — тот же, что у шага edit: имена рассказчиков и записи, которые правила семья. */
 export function cleanupReference(input: Pick<CleanupInput, "entities" | "storytellers">): string[] {
   return [...input.storytellers.map((s) => s.name), ...input.entities.filter((e) => e.source === "family" && e.kind !== "word").map((e) => e.name_ru)].filter(Boolean);
+}
+
+/**
+ * Место — бытовое слово: ни одно его слово расшифровка не называет с заглавной и ни одного нет в справочнике.
+ * `properName` судит по первому слову — для новых глав этого хватает, а удалять из готового словаря по нему нельзя:
+ * «шахта имени Ленина», «улица Бая Жорокова», «педагогический институт имени Абая» (staging, dry run 04.12) — места,
+ * хотя первое слово у них со строчной. Поэтому здесь — каждое слово названия.
+ */
+export function commonPlace(name: string, source: string, reference: readonly string[]): boolean {
+  if (properName(name, source, reference)) return false;
+  const words = name.split(/[\s,]+/).filter((w) => /\p{L}{3,}/u.test(w));
+  return words.length > 0 && words.every((w) => !properName(w, source, reference));
 }
 
 export function planCleanup(input: CleanupInput): CleanupPlan {
@@ -112,7 +124,7 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
     for (const e of input.entities) {
       if (e.kind !== "place" || !auto(e) || pointedAt.has(e.id)) continue;
       const linked = (e.story_ids ?? []).map((id) => chapterById.get(id)).filter((c): c is CleanupChapter => !!c?.source.trim());
-      if (!linked.length || linked.some((c) => properName(e.name_ru, c.source, reference))) continue;
+      if (!linked.length || linked.some((c) => !commonPlace(e.name_ru, c.source, reference))) continue;
       dropped.add(e.id);
       plan.places.push({ id: e.id, name: e.name_ru, chapters: linked.map((c) => c.id) });
     }
@@ -128,7 +140,8 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
     const next: StoryFact[] = [];
     for (const f of ch.facts) {
       if (f.type === "place" && on("places")) {
-        if (cleanFacts([f], ch.source, reference).length) next.push(f);
+        // правило то же (cleanFacts), но выбрасываем, только если и по каждому слову названия это не имя собственное
+        if (cleanFacts([f], ch.source, reference).length || !commonPlace(f.value ?? "", ch.source, reference)) next.push(f);
         else places += 1;
         continue;
       }
@@ -155,6 +168,8 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
     /** написание пакета → что уже решили с его записью в этом плане */
     const pending = new Map<string, Extract<WordAction, { do: "insert" | "stories" | "rename" }>>();
     const give = (main: string, row: CleanupEntity | undefined, ids: readonly string[], from: CleanupEntity): boolean => {
+      // человек подписан самим словом семьи («Хальмони» — бабушка без имени): слово занято им же, второй записи не нужно
+      if (!row && from.kind === "person" && entityKey(from.name_ru) === main) return false;
       const cur = pending.get(main);
       if (cur) {
         if (cur.do !== "rename") cur.storyIds = uniq([...cur.storyIds, ...ids]);
@@ -168,7 +183,7 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
         plan.words.push(a);
         return true;
       }
-      if (taken(main, from.id) || (from.kind === "person" && entityKey(from.name_ru) === main)) {
+      if (taken(main, from.id)) {
         plan.notes.push({ why: "word-taken", id: from.id });
         return false;
       }
@@ -270,11 +285,24 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
     }
   }
 
-  // 6. русский текст глав: бытовое слово с заглавной посреди фразы — со строчной, как в расшифровке
+  // 6. русский текст глав: слово, которое эта чистка убирает из мест как бытовое, с заглавной посреди фразы — со
+  // строчной, как в расшифровке («на Рисе» → «на рисе»). Правило — lowerCommonWords, но в готовых текстах правим только
+  // такие слова: по всему тексту оно задевает имена, которые расшифровка записала со строчной («бабка пелагея»), и
+  // праздники («Первое мая») — staging, dry run 04.12. Всё прочее, что правило хотело бы опустить, отдаём ему справочником.
   if (on("text")) {
+    const gone = [...plan.places.map((p) => p.name)];
+    const goneIn = new Map<string, string[]>();
+    for (const ch of input.chapters) {
+      const after = new Set((factsOf.get(ch.id) ?? ch.facts ?? []).filter((f) => f.type === "place").map((f) => f.value));
+      goneIn.set(ch.id, factsOf.has(ch.id) ? (ch.facts ?? []).filter((f) => f.type === "place" && !after.has(f.value)).map((f) => f.value ?? "") : []);
+    }
     for (const ch of input.chapters) {
       if (!ch.text_ru || !ch.source.trim()) continue;
-      const r = lowerCommonWords(ch.text_ru, ch.source, reference);
+      const mine = [...gone, ...(goneIn.get(ch.id) ?? [])].filter((n) => n && !/\s/.test(n.trim()));
+      if (!mine.length) continue;
+      const all = lowerCommonWords(ch.text_ru, ch.source, reference);
+      const keep = all.fixed.filter((w) => !mine.some((n) => sameEntity(n, w)));
+      const r = keep.length ? lowerCommonWords(ch.text_ru, ch.source, [...reference, ...keep]) : all;
       if (!r.fixed.length) continue;
       if (ch.textLocked) plan.notes.push({ why: "text-locked", id: ch.id, lock: ch.textLocked, words: r.fixed.length });
       else plan.texts.push({ id: ch.id, text_ru: r.text, fixed: r.fixed });
