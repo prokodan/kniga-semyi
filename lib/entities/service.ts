@@ -3,7 +3,9 @@
 // #311: у книги RU + KZ (опция `kk`) — ещё казахское написание name_kk: правка семьи → перевод kk этих глав заново.
 import type { FamilyEntity, FamilyEntityKind, StoryFact, StoryStatus } from "@/lib/types";
 import { canonicalEntity, isAlias, sameSpelling } from "./alias";
-import { mentionsRu, normName, renameFacts, replaceKo, replaceRu } from "./replace";
+import { glossaryKo, hangulizeName, plausibleKo } from "@/lib/pipeline/name-dict";
+import { validKo } from "@/lib/pipeline/names";
+import { mentionsRu, normName, renameFacts, replaceKo, replaceRu, type ReplaceOptions } from "./replace";
 
 /** Глава семьи — то, что словарь читает и правит. Ответы на уточнения сюда не попадают. */
 export interface ChapterText {
@@ -61,6 +63,25 @@ export interface EntityInput {
 /** #311: книга семьи с казахским (RU + KZ, флаг lang_kk) — правится и name_kk. Без опции — как до #311. */
 export interface EntityOptions {
   kk?: boolean;
+  /**
+   * U3 (флаг book_assembler): правка написания переписывает затронутые фразы с сохранением падежа: прежнее написание
+   * в косвенном падеже («Посьета», «Товарнике») — не основа нового («Посьет»), и замена строки давала «из Посьет».
+   * Без опции — замена как раньше.
+   */
+  inflect?: boolean;
+}
+
+/**
+ * U3 (багфикс, без флага): семья поправила русское написание, а корейское не трогала — корейское посчитано от ошибочного
+ * варианта («Подпосьет» → 퐛포시). Пересчитываем: топоним или фамилия глоссария — его написание (Посьет → 포시에트),
+ * иначе прежнее, если оно похоже на новое имя, иначе транслитерация по правилам. null — оставить как есть.
+ */
+export function respell(nameRu: string, oldKo: string | null): string | null {
+  const gl = glossaryKo(nameRu);
+  if (gl) return gl === oldKo ? null : gl;
+  if (!oldKo || plausibleKo(nameRu, oldKo)) return null;
+  const own = validKo(hangulizeName(nameRu));
+  return own && own !== oldKo ? own : null;
 }
 
 /** Что изменилось: главы с новым русским текстом ждут перевода; koFix — поправить KR после перевода. */
@@ -162,6 +183,7 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
     familyId: string,
     ru: { from: string; to: string } | null,
     ko: { from: string; to: string } | null,
+    how: ReplaceOptions = {},
   ): Promise<{ retranslate: string[]; koOnly: string[]; mentioned: string[] }> {
     const retranslate: string[] = [];
     const koOnly: string[] = [];
@@ -172,14 +194,14 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       let changed = 0;
       if (ru) {
         for (const k of ["title", "quote", "text_ru"] as const) {
-          const r = replaceRu(after[k], ru.from, ru.to);
+          const r = replaceRu(after[k], ru.from, ru.to, how);
           if (r.count > 0) {
             after[k] = r.text;
             changed += r.count;
           }
         }
       }
-      const renamed = ru ? renameFacts(ch.facts, ru.from, ru.to) : null;
+      const renamed = ru ? renameFacts(ch.facts, ru.from, ru.to, how) : null;
       const facts = renamed && renamed.count > 0 ? { facts: renamed.facts } : null;
       let factsSaved = false;
       if (changed > 0) {
@@ -280,7 +302,12 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       if (isAlias(entity)) throw new EntityError("not_found", "Такой записи в словаре нет — обновите страницу");
       const name_ru = input.name_ru === undefined ? entity.name_ru : clean(input.name_ru, MAX.name);
       if (!name_ru) throw new EntityError("bad_request", "Впишите, как это пишется по-русски");
-      const name_ko = input.name_ko === undefined ? entity.name_ko : clean(input.name_ko, MAX.name);
+      let name_ko = input.name_ko === undefined ? entity.name_ko : clean(input.name_ko, MAX.name);
+      // U3: русское поправили, корейское семья не меняла (не прислала или прислала прежнее) и раньше не правила (запись
+      // автоматики: написание выучено переводом от прежнего варианта) — пересчитать от нового
+      if (name_ru !== entity.name_ru && name_ko === entity.name_ko && entity.source !== "family" && KO_REWRITE_KINDS.includes(input.kind ?? entity.kind)) {
+        name_ko = respell(name_ru, entity.name_ko) ?? name_ko;
+      }
       const description = input.description === undefined ? entity.description : clean(input.description, MAX.description);
       // #412: вернули прежнее написание — его псевдоним больше не нужен (и мешал бы уникальности имени)
       const back = name_ru.toLowerCase() !== entity.name_ru.toLowerCase() ? assertFree(all, name_ru, [id]) : null;
@@ -289,7 +316,7 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       const ru = name_ru !== entity.name_ru ? { from: entity.name_ru, to: name_ru } : null;
       const koText = KO_REWRITE_KINDS.includes(input.kind ?? entity.kind) && KO_REWRITE_KINDS.includes(entity.kind);
       const ko = koText && entity.name_ko && name_ko && entity.name_ko !== name_ko ? { from: entity.name_ko, to: name_ko } : null;
-      const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko);
+      const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko, { inflect: Boolean(opts.inflect) });
 
       // #311: книга RU + KZ — казахское написание (только люди и места: их берёт вход перевода kk)
       const kkPatch: Partial<NewEntity> = {};
@@ -337,7 +364,7 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       const koTo = into.name_ko ?? from.name_ko;
       const koText = KO_REWRITE_KINDS.includes(from.kind) && KO_REWRITE_KINDS.includes(into.kind);
       const ko = koText && from.name_ko && koTo && from.name_ko !== koTo ? { from: from.name_ko, to: koTo } : null;
-      const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko);
+      const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko, { inflect: Boolean(opts.inflect) });
       if (opts.kk) await dropKk(retranslate); // #311: перевод kk этих глав — заново
 
       // #412: «Вова» → «Володя» — «Вова» остаётся псевдонимом «Володи» (same_as, без глав): новые «Вовы» из глав сольются

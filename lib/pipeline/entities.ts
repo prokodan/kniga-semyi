@@ -6,7 +6,7 @@
 // #412: прежнее написание после правки семьи — скрытый псевдоним (same_as → главная запись, lib/entities/alias.ts):
 // совпадение с ним дописывает главу главной записи; в подсказки и входы ИИ псевдонимы не попадают.
 import { canonicalEntity, isAlias } from "@/lib/entities/alias";
-import { GLOSSARY_KORYO } from "@/lib/interview/names";
+import { GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES, KORYO_KIN_VARIANTS, koryoKin } from "@/lib/interview/names";
 import type { FamilyEntity, FamilyEntityKind, StoryFact } from "@/lib/types";
 import { wordsInText } from "./asr";
 
@@ -34,19 +34,144 @@ function splitNames(v: string): string[] {
     .filter((p) => p.length >= 2 && p.length <= 40 && !/\d/.test(p) && p.split(" ").length <= 4);
 }
 
+/** U3: слово родства корё мар перед именем — обращение, не часть имени: «Амани Пак Ён Сук» → «Пак Ён Сук». */
+export function dropKinPrefix(name: string): string {
+  const [first, ...rest] = name.split(" ");
+  return rest.length && first && koryoKin(first) ? rest.join(" ") : name;
+}
+
 /**
  * #235: люди одного факта главы («Олег и Лена» → два имени) — тот же разбор, что у словаря, чтобы древо и словарь
- * понимали факт одинаково. Не person — пусто.
+ * понимали факт одинаково. Не person — пусто. U3: «Амани Пак Ён Сук» — один человек «Пак Ён Сук».
  */
 export function factPeople(f: Pick<StoryFact, "type" | "value">): string[] {
-  return f.type === "person" ? splitNames(f.value ?? "") : [];
+  return f.type === "person" ? [...new Set(splitNames(f.value ?? "").map(dropKinPrefix))] : [];
 }
+
+// ---------------- U3: имя собственное — только по расшифровке или справочнику ----------------
+
+const LETTERS = /\p{L}[\p{L}-]*/gu;
+const SENTENCE_END = /[.!?…]["»)]?\s*$/;
+/** Справочник: топонимы и фамилии глоссария корё-сарам — их пишем с заглавной, даже если расшифровка ошиблась. */
+const REFERENCE: readonly string[] = [...GLOSSARY_PLACES, ...GLOSSARY_SURNAMES];
+
+interface Seen {
+  /** Слово с заглавной не в начале фразы */
+  capital: boolean;
+  /** Слово со строчной */
+  lower: boolean;
+  /** Только в начале фразы с заглавной (по одной букве не поймёшь) */
+  start: boolean;
+}
+
+/** Как слово (по основе) записано в расшифровке. Основа — без последней гласной, не короче трёх букв. */
+/** Для сравнения: казахские буквы — как русские («Сәуле» ≈ «Сауле»). */
+const KK_FOLD: Record<string, string> = { ә: "а", і: "и", ң: "н", ғ: "г", ү: "у", ұ: "у", қ: "к", ө: "о", һ: "х" };
+const fold = (s: string) => [...yo(s)].map((c) => KK_FOLD[c] ?? c).join("");
+
+function seenIn(source: string, word: string): Seen {
+  const w = fold(word);
+  const base = w.length > 4 && /[аеиоуыэюяй]$/u.test(w) ? w.slice(0, -1) : w;
+  // основа с запасом на падеж и беглую гласную: «Товарнике» ↔ «товарняке», «Посьета» ↔ «Посьет»
+  const prefix = base.slice(0, Math.max(4, base.length - 3));
+  const out: Seen = { capital: false, lower: false, start: false };
+  for (const m of source.matchAll(LETTERS)) {
+    const t = m[0];
+    const f = fold(t);
+    if (!f.startsWith(prefix) || f.length - prefix.length > 6) continue;
+    const upper = t[0] !== t[0]!.toLowerCase();
+    if (!upper) out.lower = true;
+    else if (m.index === 0 || SENTENCE_END.test(source.slice(0, m.index))) out.start = true;
+    else out.capital = true;
+  }
+  return out;
+}
+
+/**
+ * U3 (багфикс, без флага): место или имя из facts — имя собственное, только если оно есть в справочнике (глоссарий,
+ * `reference` — словарь семьи, правленный семьёй, имя рассказчика) или в расшифровке названо с заглавной буквы.
+ * «в товарняке» → «Товарнике», «на рисе» → «Рисе» — бытовые слова, не места (в расшифровке только со строчной).
+ * Нет расшифровки — как раньше.
+ */
+export function properName(name: string, source: string | null | undefined, reference: readonly string[] = []): boolean {
+  if (!source?.trim()) return true;
+  if ([...REFERENCE, ...reference].some((r) => sameEntity(r, name) || yo(r).split(" ").includes(yo(name)))) return true;
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  if (!first) return false;
+  const s = seenIn(source, first);
+  // со строчной в расшифровке и ни разу с заглавной посреди фразы — бытовое слово; не нашли вовсе (расшифровка написала
+  // иначе, казахскими буквами) — оставляем: потерять человека хуже, чем лишняя строка словаря
+  return s.capital || !s.lower;
+}
+
+/**
+ * U3: бытовое слово, которое редактор написал с заглавной («бригадир на Рисе»), — со строчной, как в расшифровке.
+ * Только слово не в начале фразы, которое в расшифровке есть ровно в этой форме или падеже и всегда со строчной,
+ * и которого нет в справочнике.
+ */
+export function lowerCommonWords(text: string, source: string | null | undefined, reference: readonly string[] = []): { text: string; fixed: string[] } {
+  if (!text || !source?.trim()) return { text, fixed: [] };
+  const tokens = [...source.matchAll(LETTERS)].map((m) => ({ w: m[0], i: m.index! }));
+  const lower = new Set(tokens.filter((t) => t.w[0] === t.w[0]!.toLowerCase()).map((t) => yo(t.w)));
+  const capital = tokens.filter((t) => t.w[0] !== t.w[0]!.toLowerCase()).map((t) => yo(t.w));
+  const ref = [...REFERENCE, ...reference];
+  const fixed: string[] = [];
+  const out = text.replace(LETTERS, (w: string, at: number) => {
+    if (w[0] === w[0]!.toLowerCase() || w.length < 3 || /^[А-ЯЁA-Z]{2,}$/u.test(w)) return w;
+    if (at === 0 || SENTENCE_END.test(text.slice(0, at)) || /[«"—–:]\s*$/.test(text.slice(0, at))) return w;
+    const y = yo(w);
+    if (!lower.has(y) && ![...lower].some((l) => sameEntity(l, y))) return w;
+    if (capital.some((c) => c === y || sameEntity(c, y))) return w;
+    if (ref.some((r) => sameEntity(r, w) || yo(r).split(" ").includes(y))) return w;
+    fixed.push(w);
+    return w[0]!.toLowerCase() + w.slice(1);
+  });
+  return { text: out, fixed };
+}
+
+/**
+ * U3: факты главы после редактуры. «Амани Пак Ён Сук» → «Пак Ён Сук» (родство — в relation, если его не было);
+ * место или человек, которых нет ни в справочнике, ни с заглавной в расшифровке, выпадают («Товарнике», «Рисе»).
+ * Слово родства без имени («Амани») остаётся фактом: это мама без имени для древа, в словарь людей оно не идёт.
+ */
+export function cleanFacts<T extends Pick<StoryFact, "type" | "value" | "relation">>(facts: readonly T[], source: string | null | undefined, reference: readonly string[] = []): T[] {
+  const out: T[] = [];
+  for (const f of facts ?? []) {
+    if (f.type === "person") {
+      const raw = clean(f.value ?? "");
+      const [first, ...rest] = raw.split(" ");
+      const kin = rest.length && first ? koryoKin(first) : null;
+      const value = kin ? rest.join(" ") : raw;
+      if (koryoKin(value)) {
+        out.push(f);
+        continue;
+      }
+      const names = splitNames(value).filter((n) => properName(n, source, reference));
+      if (!names.length) continue;
+      const relation = f.relation?.trim() || (kin ? KIN_RU[kin] : undefined);
+      const whole = splitNames(value).length === names.length;
+      out.push({ ...f, value: kin || !whole ? names.join(", ") : f.value, ...(relation ? { relation } : {}) });
+      continue;
+    }
+    if (f.type === "place" && !splitNames(f.value ?? "").some((n) => properName(n, source, reference))) continue;
+    out.push(f);
+  }
+  return out;
+}
+
+/** Что значит слово родства корё мар — relation факта. */
+const KIN_RU: Record<string, string> = { омани: "мама", аппади: "отец", хальмони: "бабушка" };
 
 /** Сущности одной главы: люди и места из facts, слова корё мар из текста. */
 export function entitiesFromChapter(
   ch: { text_ru: string | null; facts: Pick<StoryFact, "type" | "value" | "relation">[] },
   /** #418 (флаг spoken_mixed): слова пакетов kz / ua семьи — найденные в тексте идут в словарь как слова. Нет — как раньше. */
   packWords: readonly string[] = [],
+  /**
+   * U3: расшифровка главы (ответ + ответы на уточнения) — места и имена только с заглавной в ней или из справочника.
+   * Нет — как раньше.
+   */
+  source?: string | null,
 ): EntityDraft[] {
   const out: EntityDraft[] = [];
   const seen = new Set<string>();
@@ -58,8 +183,15 @@ export function entitiesFromChapter(
   };
   for (const f of ch.facts ?? []) {
     if (f.type !== "person" && f.type !== "place") continue;
-    const names = splitNames(f.value ?? "");
+    const names = f.type === "person" ? factPeople(f) : splitNames(f.value ?? "");
     for (const n of names) {
+      // U3: «Амани» — слово семьи «мама», не человек: в «Слова нашей семьи» написанием пакета («омани»)
+      const kin = koryoKin(n);
+      if (kin) {
+        add({ kind: "word", name_ru: kin, description: null });
+        continue;
+      }
+      if (!properName(n, source)) continue;
       add({ kind: f.type, name_ru: n, description: f.type === "person" && f.relation && names.length === 1 ? clean(f.relation).slice(0, 120) : null });
     }
   }
@@ -70,6 +202,9 @@ export function entitiesFromChapter(
     const re = new RegExp(`(^|[^а-яе])${yo(w).replace(/[-]/g, "\\-")}[а-я]{0,3}(?![а-я])`, "u");
     if (re.test(text)) add({ kind: "word", name_ru: w, description: null });
   }
+  // U3: варианты слов родства («амани», «омони») — то же слово семьи
+  const tokens = new Set(text.split(/[^а-яё]+/u));
+  for (const [main, vars] of Object.entries(KORYO_KIN_VARIANTS)) if (vars.some((v) => tokens.has(v))) add({ kind: "word", name_ru: main, description: null });
   for (const w of wordsInText(ch.text_ru, packWords)) add({ kind: "word", name_ru: w, description: null });
   return out;
 }

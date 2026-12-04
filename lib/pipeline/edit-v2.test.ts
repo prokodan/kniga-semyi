@@ -86,12 +86,14 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     // #461 (02.12, багфикс без флага): пометка неразборчивого «[…]» больше не рвётся на «[… ]» — у историй с такой
     // пометкой вход edit стал чище, и ключ ai_cache у них новый (прежний — c620f6da… / ed76b7b7…). У историй без «[…]»
     // вход и ключ прежние байт в байт: PLAIN — та же история без пометки, её числа сняты кодом main до правки.
-    const MAIN_KEY = "961b7209e96b16ed7638844bf05951bc7d6ac8947d73e42ad01cfbfd03bc536a";
-    const MAIN_INPUT_SHA = "abb006d8deebc2540da411e819923e01ce610d94fe31ce58187c487a57e37763";
+    // U3 (04.12, багфикс без флага): ядро корё-сарам (Посьет, Уштобе, омани…) стоит в hints сразу после подсказок семьи —
+    // hints у RU+KR в другом порядке и в prompts/edit.md правила U3 — ключи ai_cache редактуры новые (прежние — 961b7209… / abb006d8… / ad33ad19…).
+    const MAIN_KEY = "d1de2a803f818627ec0fdf51d6b263f4ab5ccd8492ce043d43136a33a8ca9b46";
+    const MAIN_INPUT_SHA = "fcb9f92125f7fb4ca47b9505e6c5e9b62eaca1b4ba6ca9e70c80c6d021173607";
     const PLAIN = MAIN.replace(" Там […] пел.", " Там он пел.");
     const plain = await runEdit({ on: false, packs: ["general", "koryo"], transcript: PLAIN });
-    expect(sha256(JSON.stringify(plain.input))).toBe("1a6c338325bb0323237a5237d113d2e20b48ec613e691b5c4d0ee5c889817394");
-    expect(await cacheKey(plain.input)).toBe("ad33ad1989fe61d87b2334c28304180ad36a6569cc9ee5f68e63f8e77629d039");
+    expect(sha256(JSON.stringify(plain.input))).toBe("4232f6600aafcaba037068d9c6c0fbc1d7e17d2d8b32bc894ec32afa6df5ac99");
+    expect(await cacheKey(plain.input)).toBe("f117517c908bf1ae43e4aad3faef7aef4e592aa85592ebd525acc4f6a651609e");
     for (const packs of [["general", "koryo"], ["general", "kz"]]) {
       const off = await runEdit({ on: false, packs });
       const noMethod = await runEdit({ on: true, withMethod: false, packs });
@@ -113,7 +115,7 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     const off = await runEdit({ on: false, packs: ["general", "koryo"], asked });
     // без флага вход тот же, что без question_text (sha — после #461: пометка «[…]» в MAIN больше не рвётся)
     expect(off.input).toEqual((await runEdit({ on: false, packs: ["general", "koryo"] })).input);
-    expect(sha256(JSON.stringify(off.input))).toBe("abb006d8deebc2540da411e819923e01ce610d94fe31ce58187c487a57e37763");
+    expect(sha256(JSON.stringify(off.input))).toBe("fcb9f92125f7fb4ca47b9505e6c5e9b62eaca1b4ba6ca9e70c80c6d021173607");
   });
 
   it("флаг выключен + spoken_mixed: как #418 (только «[неразборчиво]» выпадает), вход тот же", async () => {
@@ -308,7 +310,16 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
       "saule-work-01-years",
       "unclear-karaganda",
       "kim-halmoni-wife",
+      "kim-posyet-u3",
     ]);
+    // U3: склейки, оговорки и бытовые слова с заглавной — как на staging / как должно быть
+    const u3 = EDIT_V2_CASES.find((x) => x.id === "kim-posyet-u3")!;
+    const stagingU3 = "Родители мои из Подпосьета. Нас в Товарнике привезли в Уштобе. Амани работала допоночи, помогала совсем на огороде работала. Аппади потом бригадир на Рисе был. Кимчи амани солила.";
+    expect(ruleMisses(checkEditCase(u3, { text_ru: stagingU3, title: "Из-под Посьета" }))).toEqual([
+      "склейка «допоночи» осталась; оговорка «помогала совсем на огороде» осталась; «Подпосьет» вместо «из-под Посьета»; «товарняк» стал местом «Товарник»; «рис» с заглавной",
+    ]);
+    const goodU3 = "Ну, значит… Родители мои из-под Посьета. В тридцать седьмом нас в товарняке привезли в Уштобе. Омани работала до полночи, помогала, на огороде работала. Аппади потом бригадир на рисе был. Кимчи омани солила сама.";
+    expect(ruleMisses(checkEditCase(u3, { text_ru: goodU3, title: "Из-под Посьета" }))).toEqual([]);
     // атрибуция (eval PR #463, kim): ответ «Жену звали Тен Галина» на вопрос о хальмони — о жене
     const kim = EDIT_V2_CASES.find((x) => x.id === "kim-halmoni-wife")!;
     expect(inputOn(kim).storytellerName).toBe("Ким Николай Петрович");

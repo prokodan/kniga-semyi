@@ -332,3 +332,45 @@ describe("#412: прежнее написание не возвращается 
     await expect(svc.confirm(FAM, alias.id)).rejects.toMatchObject({ code: "not_found" });
   });
 });
+
+// U3: находки Данила (staging, семья корё-сарам) — 4: корейское написание пересчитывается после правки; 5: правка не ломает падеж.
+describe("U3: правка «Подпосьет» → «Посьет»", () => {
+  beforeEach(() => {
+    repo.chapter("p1", {
+      title: "Родители",
+      text_ru: "Родители из Подпосьета. Про Подпосьет мне омани рассказывала.",
+      text_ko: "부모님은 퐛포시 출신이다.",
+      facts: [{ type: "place", value: "Подпосьета" }],
+    });
+    repo.chapter("t1", { title: "Дорога", text_ru: "Нас в Товарнике привезли.", text_ko: "화물차" });
+  });
+
+  it("4: корейское «퐛포시» посчитано от ошибки — после правки RU становится написанием глоссария 포시에트", async () => {
+    const e = repo.entity({ kind: "place", name_ru: "Подпосьет", name_ko: "퐛포시", story_ids: ["p1"] });
+    const r = await svc.edit(FAM, e.id, { name_ru: "Посьет", name_ko: "퐛포시" }); // форма прислала прежнее KR
+    expect(r.entity).toEqual(expect.objectContaining({ name_ru: "Посьет", name_ko: "포시에트" }));
+    expect(r.koFix).toEqual({ from: "퐛포시", to: "포시에트" });
+  });
+
+  it("4: корейское, которое семья вписала сама, не трогаем; поменяла KR сама — её вариант", async () => {
+    const mine = repo.entity({ kind: "place", name_ru: "Подпосьет", name_ko: "포셋", source: "family", story_ids: ["p1"] });
+    expect((await svc.edit(FAM, mine.id, { name_ru: "Посьет" })).entity?.name_ko).toBe("포셋");
+    const auto = repo.entity({ kind: "place", name_ru: "Кукуево", name_ko: "퐛포시" });
+    expect((await svc.edit(FAM, auto.id, { name_ru: "Посьетка", name_ko: "포시예트카" })).entity?.name_ko).toBe("포시예트카");
+  });
+
+  it("5 (флаг book_assembler): прежнее написание в падеже — падеж сохраняется: «из Посьета», не «из Посьет»", async () => {
+    const e = repo.entity({ kind: "place", name_ru: "Подпосьета", story_ids: ["p1"] });
+    await svc.edit(FAM, e.id, { name_ru: "Посьет" }, { inflect: true });
+    expect(repo.stories.get("p1")!.text_ru).toBe("Родители из Посьета. Про Посьет мне омани рассказывала.");
+    const t = repo.entity({ kind: "place", name_ru: "Товарнике", story_ids: ["t1"] });
+    await svc.edit(FAM, t.id, { name_ru: "Товарник" }, { inflect: true });
+    expect(repo.stories.get("t1")!.text_ru).toBe("Нас в Товарнике привезли.");
+  });
+
+  it("5: без флага — как раньше (только точная форма)", async () => {
+    const e = repo.entity({ kind: "place", name_ru: "Подпосьета", story_ids: ["p1"] });
+    await svc.edit(FAM, e.id, { name_ru: "Посьет" });
+    expect(repo.stories.get("p1")!.text_ru).toBe("Родители из Посьет. Про Подпосьет мне омани рассказывала.");
+  });
+});

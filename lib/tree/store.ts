@@ -29,6 +29,8 @@ export async function applyPlanToRepo(repo: TreeRepo, familyId: string, plan: Tr
   const ok = new Set(await repo.insertPeople(plan.people));
   const failed = new Set(plan.people.map((p) => p.id).filter((id) => !ok.has(id)));
   for (const gg of plan.genders) await repo.updatePerson(familyId, gg.id, { gender: gg.gender });
+  // U3 (флаг book_assembler): человек без имени — тот же, что названный (same_as)
+  for (const m of plan.merges ?? []) await repo.updatePerson(familyId, m.id, { same_as: m.into });
   for (const l of plan.links) if (!failed.has(l.entityId)) await repo.linkStoryteller(l.storytellerId, l.entityId);
   await repo.insertEdges(
     familyId,

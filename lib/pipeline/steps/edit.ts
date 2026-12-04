@@ -4,10 +4,11 @@
 // #98: сначала собираем источник главы — приклеиваем записи-уточнения, которые интервью не успело добавить,
 // и убираем предложения, уже рассказанные в более ранней главе (одна история — одна глава).
 import { spineItemsForQuestion } from "@/content/questions/spine";
+import type { AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { dropUnclear, dropUnclearShort } from "../asr";
 import { editInputV2, finishEditV2 } from "../edit-v2";
-import { entitiesForEdit } from "../entities";
+import { cleanFacts, entitiesForEdit, lowerCommonWords } from "../entities";
 import { attachChildren, dropRepeats, fullSource, joinParts } from "../sources";
 import type { StepFn } from "./context";
 import { StepError, StepSkip } from "./context";
@@ -41,6 +42,14 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   const family = repo.familyEntities ? await repo.familyEntities(story) : [];
   const entities = entitiesForEdit(family);
   const base = { storytellerName, questionText, block, ...(hints?.length ? { hints } : {}), ...(entities.length ? { entities } : {}) };
+  // U3 (багфикс, без флага): имена и места — только с заглавной в расшифровке или из справочника (глоссарий, правка
+  // семьи, имя рассказчика): «в товарняке» не становится местом «Товарнике», «на рисе» — «на Рисе». Ответ модели и кэш те же.
+  const reference = [storytellerName, ...family.filter((e) => e.source === "family" && e.kind !== "word").map((e) => e.name_ru)];
+  const tidy = <T extends { text_ru: string; facts: AiOutput<"edit">["facts"] }>(o: T): T => ({
+    ...o,
+    text_ru: lowerCommonWords(o.text_ru, transcript, reference).text,
+    facts: cleanFacts(o.facts, transcript, reference),
+  });
   // #426 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ» → prompts/edit.v2.md; ответ
   // модели правим без ИИ словами рассказчика (родство, время, «[неразборчиво]», вопрос в тексте). Флаг выключен —
   // ветка ниже не меняется: вход, prompts/edit.md и ключ ai_cache как до #426 (тест edit-v2.test.ts).
@@ -53,9 +62,10 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
     // #547: рассказ о предках (пункт костяка «Жеті ата») — цепочку раскладываем лесенкой и в тексте истории
     const ancestors = Boolean(story.question_id && spineItemsForQuestion(story.question_id).some((i) => /жеті ата|жети ата|колен/i.test(i.title)));
     const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors });
-    return { ...keep, text_ru: done.text_ru, title: done.title, quote: done.quote, facts: done.facts };
+    const t = tidy({ text_ru: done.text_ru, facts: done.facts });
+    return { ...keep, text_ru: t.text_ru, title: done.title, quote: done.quote, facts: t.facts };
   }
-  const out = await ai.run("edit", { transcript, ...base }, { storyId: story.id, familyId: story.family_id, deadline });
+  const out = tidy(await ai.run("edit", { transcript, ...base }, { storyId: story.id, familyId: story.family_id, deadline }));
   // #418 (флаг spoken_mixed): «[неразборчиво]» в текст главы не попадает — предложение выпадает, слово не угадываем.
   // Ответ модели (и кэш) тот же; расшифровка с […] остаётся в stories.transcript. Флаг выключен — как раньше.
   if (repo.mixedPacks && (await repo.mixedPacks(story).catch(() => null)) !== null) {

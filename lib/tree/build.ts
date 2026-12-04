@@ -41,6 +41,12 @@ const PARENT_ADDRESS = ["апа", "апам", "анам", "омани", "омм�
 
 export interface TreeSource {
   familyId: string;
+  /**
+   * U3 (флаг book_assembler): склейка людей и подписи по слову семьи. Человек без имени («Амани», «мама») и названный
+   * («Пак Ён Сук», мама) с той же ролью у того же рассказчика — один человек (same_as); человек без имени подписан
+   * словом семьи («Хальмони»). Нет / false — как раньше.
+   */
+  assembler?: boolean;
   storytellers: TreeStoryteller[];
   /** Весь словарь семьи (люди, места, слова) */
   entities: TreePerson[];
@@ -65,6 +71,8 @@ export interface TreePlan {
   edges: (TreeEdge & { source: "auto" })[];
   /** Все утверждения о родстве (для подписей и рядов у людей без рёбер) */
   claims: Claim[];
+  /** U3 (флаг book_assembler): «это один человек» — человек без имени → названный с той же ролью */
+  merges?: { id: string; into: string }[];
 }
 
 /** Главная запись для «это один человек»: идём по same_as (с защитой от петли). */
@@ -164,18 +172,19 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     !!kin && !!narrator && isKinOnlyName(name) && !!hasRole(narrator, kin, person ? canon(person) : null);
 
   // 2. люди из facts глав (как словарь, #102): «отец» без имени — тоже человек
-  for (const ch of src.chapters) {
+  const mentions = src.chapters.flatMap((ch) =>
+    (ch.facts ?? []).filter((f) => f.type === "person").flatMap((f) => factPeople(f).map((name) => ({ ch, f, name }))),
+  );
+  // U3 (флаг book_assembler): сначала названные по имени во всех главах, потом «Амани» / «отец» без имени — иначе
+  // безымянная мама из ранней главы вставала на древо рядом с мамой по имени из поздней
+  if (src.assembler) mentions.sort((a, b) => Number(isKinOnlyName(a.name)) - Number(isKinOnlyName(b.name)));
+  for (const { ch, f, name } of mentions) {
     const narrator = chapterNarrator.get(ch.id) ?? null;
-    for (const f of ch.facts ?? []) {
-      if (f.type !== "person") continue;
-      const kin = parseKin(f.relation) ?? parseKin(f.value);
-      for (const name of factPeople(f)) {
-        let p = findPerson(name);
-        if (duplicateKin(name, kin, narrator, p?.id ?? null)) continue;
-        p ??= addPerson({ name_ru: name, description: f.relation?.trim() || null, story_ids: [ch.id], gender: kin?.gender ?? null });
-        if (p) claim(p.id, narrator, kin);
-      }
-    }
+    const kin = parseKin(f.relation) ?? parseKin(f.value);
+    let p = findPerson(name);
+    if (duplicateKin(name, kin, narrator, p?.id ?? null)) continue;
+    p ??= addPerson({ name_ru: name, description: f.relation?.trim() || null, story_ids: [ch.id], gender: kin?.gender ?? null });
+    if (p) claim(p.id, narrator, kin);
   }
 
   // 3. люди словаря с родством в описании («жена, бабушка внуков»)
@@ -229,6 +238,43 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     const gender: TreeGender | null = mine === "f" ? "m" : mine === "m" ? "f" : (p.gender ?? null);
     if (gender && p.gender && p.gender !== gender) continue; // тот же пол, что у рассказчика по ответам — не угадываем
     claim(p.id, narrator, { role: "spouse", gender, side: null, gen: 0, ru: plainName("spouse", gender) });
+  }
+
+  // 4г. U3 (флаг book_assembler): человек без имени («Амани · мама»), чья роль у рассказчика уже занята человеком
+  // с именем («Пак Ён Сук · мама»), — тот же человек: «это один человек» (same_as), на древе одна мама.
+  // Только автоматика: человека, которого поставила или подписала семья, не склеиваем.
+  if (src.assembler) {
+    const familyEdge = new Set(src.relations.filter((r) => r.source === "family").flatMap((r) => [canon(r.from_entity_id), canon(r.to_entity_id)]));
+    plan.merges = [];
+    const namedFor = (narrator: string, kin: Kin) =>
+      claims.find(
+        (o) =>
+          o.narrator === narrator &&
+          o.kin.role === kin.role &&
+          (o.kin.gender ?? null) === (kin.gender ?? null) &&
+          (o.kin.side ?? null) === (kin.side ?? null) &&
+          !isKinOnlyName(byId.get(o.person)?.name_ru ?? ""),
+      );
+    for (const p of persons()) {
+      if (p.same_as || p.source === "family" || familyEdge.has(p.id) || !isKinOnlyName(p.name_ru)) continue;
+      const own = claims.find((c) => c.person === p.id);
+      const narrator = own?.narrator ?? narratorOfStories(p.story_ids ?? []);
+      const kin = own?.kin ?? parseKin(p.description) ?? parseKin(p.name_ru);
+      if (!narrator || !kin) continue;
+      const named = namedFor(narrator, kin);
+      if (!named || named.person === p.id) continue;
+      if (own) claims.splice(claims.indexOf(own), 1);
+      const fresh = plan.people.findIndex((n) => n.id === p.id);
+      if (fresh >= 0) {
+        // новый в этом плане — просто не ставим
+        plan.people.splice(fresh, 1);
+        all.splice(all.indexOf(p), 1);
+        byId.delete(p.id);
+      } else {
+        p.same_as = named.person;
+        plan.merges.push({ id: p.id, into: named.person });
+      }
+    }
   }
 
   // 5. пол из слова родства, где пусто
@@ -327,14 +373,21 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
 export function applyPlan(src: TreeSource, plan: TreePlan): TreeSource {
   const genders = new Map(plan.genders.map((g) => [g.id, g.gender]));
   const links = new Map(plan.links.map((l) => [l.storytellerId, l.entityId]));
+  const merges = new Map((plan.merges ?? []).map((m) => [m.id, m.into]));
   return {
     ...src,
     storytellers: src.storytellers.map((s) => (links.has(s.id) ? { ...s, entity_id: links.get(s.id)! } : s)),
-    entities: [...src.entities.map((e) => (genders.has(e.id) ? { ...e, gender: genders.get(e.id)! } : e)), ...plan.people.map((p) => ({ ...p, same_as: null }))],
+    entities: [
+      ...src.entities.map((e) => {
+        const g = genders.has(e.id) ? { ...e, gender: genders.get(e.id)! } : e;
+        return merges.has(e.id) ? { ...g, same_as: merges.get(e.id)! } : g;
+      }),
+      ...plan.people.map((p) => ({ ...p, same_as: null })),
+    ],
     relations: [...src.relations, ...plan.edges],
   };
 }
 
 export function planIsEmpty(plan: TreePlan): boolean {
-  return !plan.people.length && !plan.genders.length && !plan.links.length && !plan.edges.length;
+  return !plan.people.length && !plan.genders.length && !plan.links.length && !plan.edges.length && !plan.merges?.length;
 }

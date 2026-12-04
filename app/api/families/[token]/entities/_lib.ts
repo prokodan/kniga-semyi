@@ -20,7 +20,9 @@ export { ok, requireFamily };
 export function bookOf(family: Parameters<typeof familyBookLangs>[0]): { langs: BookLang[]; shown: BookLang[]; opts: EntityOptions } {
   const langs = familyBookLangs(family);
   const shown = langs.length > 2 ? shownBookLangs(langs, flag("lang_change", { familyId: family.id, labs: family.labs ?? null })) : langs;
-  return { langs, shown, opts: langs.includes("kk") ? { kk: true } : {} };
+  // U3 (флаг book_assembler): правка написания склоняет от основы прежнего («Посьета» → «Посьет» не даёт «из Посьет»)
+  const inflect = flag("book_assembler", { familyId: family.id, labs: family.labs ?? null });
+  return { langs, shown, opts: { ...(langs.includes("kk") ? { kk: true } : {}), ...(inflect ? { inflect: true } : {}) } };
 }
 
 export const EntityBody = z.object({

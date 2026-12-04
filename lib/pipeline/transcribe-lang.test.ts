@@ -64,7 +64,9 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 describe("расшифровка по языку рассказа (#300, флаг spoken_kk)", () => {
   it("RU+KR: prompts/transcribe.md не изменён ни на байт (версия промпта = ключ кэша)", () => {
-    expect(sha(readFileSync("prompts/transcribe.md", "utf8"))).toBe("b5894a641a7330b3635aab22a22007c69dcd9146cfc4a1f521c16e4f3f88933e");
+    // U3 (04.12): правило о предлоге («из-под Посьета», не «Подпосьет») и вариантах «амани» → «омани» — промпт новый
+    // намеренно (прежний — b5894a64…); spoken_kk его по-прежнему не меняет
+    expect(sha(readFileSync("prompts/transcribe.md", "utf8"))).toBe("91100a772ef22d6548318b6cb711b3d76c34146f53a20f80ce2fb5221c598247");
   });
 
   it("ru + корё мар, просто ru, флаг выключен — вход как до #300 (те же ключи в том же порядке, без spokenLangs)", async () => {

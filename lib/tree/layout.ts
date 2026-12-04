@@ -4,7 +4,7 @@
 import type { TreeGender } from "@/lib/types";
 import { canonical, type Claim, type TreeEdge, type TreePerson, type TreeSource } from "./build";
 import { birthYearsFromFacts } from "./birth";
-import { isKinOnlyName } from "./kinship";
+import { homeWord, homeWordsFor, isKinOnlyName, parseKin } from "./kinship";
 import { kinPaths, labelFor, type KinLabel } from "./labels";
 
 /**
@@ -245,6 +245,19 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
 
   const storyIdsOf = (id: string) => [...(chapters.get(id) ?? [])];
 
+  /** U3: домашнее слово для человека без имени: из подписи «(хальмони)», из имени «Хальмони» или из текста его глав */
+  const familyWord = (e: TreePerson, address: string | undefined, ids: string[]): string | null => {
+    const own = homeWord(address) ?? homeWord(e.name_ru);
+    if (own) return own;
+    const kin = parseKin(e.name_ru);
+    if (!kin) return null;
+    const want = homeWordsFor(kin.role, kin.gender);
+    const texts = src.chapters.filter((c) => ids.includes(c.id)).map((c) => (c.text_ru ?? "").toLowerCase().replace(/ё/g, "е"));
+    const found = want.filter((w) => texts.some((t) => new RegExp(`(^|[^\\p{L}])${w}(?![\\p{L}])`, "u").test(t)));
+    const words = [...new Set(found.map((w) => homeWord(w)))];
+    return words.length === 1 ? words[0]! : null;
+  };
+
   const makeNode = (id: string, gen: number, loose: boolean): TreeNode => {
     const e = people.get(id)!;
     const st = storytellerOf.get(id) ?? null;
@@ -260,9 +273,11 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     const ids = storyIdsOf(id);
     // #416: у человека без имени — как его звали в рассказе: «Мама (апа)», «Мама (омани)»
     const address = kinOnly ? /\(([^()]+)\)\s*$/.exec(e.description ?? "")?.[1]?.trim() : undefined;
+    // U3 (флаг book_assembler): так, как говорит семья, — «Хальмони», а не «Бабушка»; слово семьи — из записи или из её глав
+    const word = src.assembler && kinOnly ? familyWord(e, address, ids) : null;
     return {
       id,
-      name: kinOnly ? cap(label?.ru && !label.ru.startsWith("расск") ? label.ru : e.name_ru) + (address ? ` (${address})` : "") : e.name_ru,
+      name: kinOnly ? (word ? cap(word) : cap(label?.ru && !label.ru.startsWith("расск") ? label.ru : e.name_ru) + (address ? ` (${address})` : "")) : e.name_ru,
       nameKo: kinOnly ? (label?.ko ?? null) : (e.name_ko ?? st?.name_ko ?? null),
       realName: kinOnly ? null : e.name_ru,
       years: yearsText(b, d),

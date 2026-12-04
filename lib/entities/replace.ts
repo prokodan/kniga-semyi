@@ -96,11 +96,38 @@ function scanRu(text: string, from: string, inflect: boolean, repl: (found: stri
   return { text: out, count };
 }
 
+export interface ReplaceOptions {
+  /** U3 (флаг book_assembler): прежнее написание в косвенном падеже — склонять от его основы (см. obliqueBase) */
+  inflect?: boolean;
+}
+
+/**
+ * U3: прежнее написание записано в косвенном падеже («Посьета», «Товарнике» — так их взял шаг edit из текста), новое —
+ * основа без окончания («Посьет»). Тогда склоняем от основы прежнего: «из Посьета» → «из Посьета» (а не «из Посьет»),
+ * «из Подпосьета» → «из Посьета», «о Подпосьете» → «о Посьете». null — правило не подходит (замена как раньше).
+ */
+export function obliqueBase(fromRaw: string, toRaw: string): string | null {
+  const from = normName(fromRaw);
+  const to = normName(toRaw);
+  if (!isSingleWord(from) || !isSingleWord(to) || VOWEL_END.test(to) || inflection(from, to) !== null) return null;
+  const lower = from.toLowerCase();
+  const ending = RU_ENDINGS.filter((e) => e && lower.endsWith(e) && from.length - e.length >= 3).sort((a, b) => b.length - a.length)[0];
+  if (!ending) return null;
+  const base = from.slice(0, -ending.length);
+  return VOWEL_END.test(base) ? null : base;
+}
+
 /** Заменить русское написание имени в тексте. Пустой / null текст — без изменений. */
-export function replaceRu(text: string | null, fromRaw: string, toRaw: string): Replaced {
+export function replaceRu(text: string | null, fromRaw: string, toRaw: string, o: ReplaceOptions = {}): Replaced {
   const from = normName(fromRaw);
   const to = normName(toRaw);
   if (!text || !from || !to || from === to) return { text: text ?? "", count: 0 };
+  const base = o.inflect ? obliqueBase(from, to) : null;
+  if (base) {
+    // формы прежней основы → формы новой; совпавшие с текстом формы («Посьета» при новом «Посьет») не считаем заменой
+    const r = replaceRu(text, base, to);
+    return { text: r.text, count: r.text === text ? 0 : r.count };
+  }
   const toStem = stem(to);
   const map = inflection(from, to);
   let count = 0;
@@ -122,6 +149,7 @@ export function renameFacts<T extends { type: string; value: string; year?: numb
   facts: readonly T[] | null | undefined,
   from: string,
   to: string,
+  o: ReplaceOptions = {},
 ): { facts: T[]; count: number } {
   const list = Array.isArray(facts) ? facts : [];
   let count = 0;
@@ -132,7 +160,7 @@ export function renameFacts<T extends { type: string; value: string; year?: numb
       out.push(f);
       continue;
     }
-    const r = replaceRu(f.value, from, to);
+    const r = replaceRu(f.value, from, to, o);
     const next = r.count > 0 ? { ...f, value: r.text } : f;
     count += r.count;
     const key = `${next.type}|${normName(next.value).toLowerCase()}|${next.year ?? ""}|${next.relation ?? ""}`;
