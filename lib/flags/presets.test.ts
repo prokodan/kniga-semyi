@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { clearLabOff, envFlags, isLabOff, isOn, offLab, toggleLab, valuesFor, type EnvFlags, type FlagCtx } from "./core";
 import { TEAM_INVITE_LABS, inviteLabs } from "./invite";
 import { KIOSK_LABS, kioskLabs } from "./kiosk";
-import { ADMIN_ONLY_FLAGS, FAMILY_MODES, isFamilyMode, kioskModeLabs, MODE_V2_FLAGS, modeLabs, modeOf, NEW_V2_FLAGS, parseKioskMode, v1OffFlags, v2OffFlags } from "./presets";
+import { ADMIN_ONLY_FLAGS, FAMILY_MODES, isFamilyMode, inviteModeLabs, kioskModeLabs, MODE_V2_FLAGS, modeLabs, modeOf, NEW_V2_FLAGS, parseInviteMode, parseKioskMode, v1OffFlags, v2OffFlags } from "./presets";
 import { FLAG_NAMES, FLAGS, type FlagName } from "./registry";
 
 /** isOn до чата P4 — слово в слово (lib/flags/core.ts на 8d039fb): эталон «без "!" поведение прежнее». */
@@ -264,5 +264,49 @@ describe("U2: voice_sync в режимах «v2» и «новая v2»", () => {
     expect(valuesFor(prod, { labs: kioskLabs(true) }).voice_sync).toBe(true);
     expect(valuesFor(prod, { labs: kioskLabs(true) }).book_nav).toBe(true);
     expect(valuesFor(prod, { labs: kioskLabs(false) }).voice_sync).toBe(false);
+  });
+});
+
+describe("чат D3: режим семьи по приглашению команды (app_settings, invite_mode)", () => {
+  it("режим не выбран — labs = TEAM_INVITE_LABS, как раньше; не по приглашению — пусто при любом режиме", () => {
+    expect(inviteModeLabs(true, null)).toEqual(inviteLabs(true));
+    for (const m of [null, "v2", "v2new"] as const) expect(inviteModeLabs(false, m)).toEqual([]);
+  });
+
+  it("«v2» — основа приглашения + book_nav + voice_sync, multi_topic и long_record выключены записью «!»", () => {
+    const labs = inviteModeLabs(true, "v2");
+    expect(labs).toEqual(modeLabs("v2", "family"));
+    for (const n of [...TEAM_INVITE_LABS, "book_nav", "voice_sync"]) expect(labs).toContain(n);
+    for (const n of NEW_V2_FLAGS) expect(labs).toContain(`!${n}`);
+    expect(modeOf(labs, "family")).toBe("v2");
+  });
+
+  it("«новая v2» — то же плюс multi_topic и long_record", () => {
+    const labs = inviteModeLabs(true, "v2new");
+    expect(labs).toEqual(modeLabs("v2new", "family"));
+    for (const n of [...TEAM_INVITE_LABS, "book_nav", "voice_sync", ...NEW_V2_FLAGS]) expect(labs).toContain(n);
+    for (const n of NEW_V2_FLAGS) expect(labs).not.toContain(`!${n}`);
+    expect(modeOf(labs, "family")).toBe("v2new");
+  });
+
+  it("в Production: не выбран — без book_nav и multi_topic; «v2» — с book_nav и voice_sync; «новая v2» — ещё multi_topic и long_record", () => {
+    const none = valuesFor(prod, { labs: inviteModeLabs(true, null) });
+    const v2 = valuesFor(prod, { labs: inviteModeLabs(true, "v2") });
+    const v2new = valuesFor(prod, { labs: inviteModeLabs(true, "v2new") });
+    expect([none.book_nav, none.voice_sync, none.multi_topic, none.long_record]).toEqual([false, false, false, false]);
+    expect([v2.book_nav, v2.voice_sync, v2.multi_topic, v2.long_record]).toEqual([true, true, false, false]);
+    expect([v2new.book_nav, v2new.voice_sync, v2new.multi_topic, v2new.long_record]).toEqual([true, true, true, true]);
+    for (const v of [none, v2, v2new]) expect(v.book_assembler && v.consent_v2).toBe(true);
+  });
+
+  it("на staging (все флаги) «v2» держит семью без multi_topic и long_record", () => {
+    const v2 = valuesFor(staging, { labs: inviteModeLabs(true, "v2") });
+    expect([v2.multi_topic, v2.long_record, v2.book_nav]).toEqual([false, false, true]);
+  });
+
+  it("значение из app_settings: только {mode: v2 | v2new}, мусор — не выбран", () => {
+    expect(parseInviteMode({ mode: "v2" })).toBe("v2");
+    expect(parseInviteMode({ mode: "v2new" })).toBe("v2new");
+    for (const v of [null, undefined, {}, { mode: "v1" }, { on: true }, "v2new", 1, []]) expect(parseInviteMode(v)).toBeNull();
   });
 });

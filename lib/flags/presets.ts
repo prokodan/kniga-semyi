@@ -5,17 +5,21 @@
 // это полный набор labs, который /admin/families пишет семье одной операцией.
 //
 //   v1        — все флаги семьи из реестра с «!»: семья как в Production без labs, на любом окружении.
-//   v2        — точно как в Production (#747): флаги v2 (как у приглашения команды / киоска) + «!» для всех остальных
-//               флагов семьи из реестра, кроме только-админских (ADMIN_ONLY_FLAGS). Среди них — "!multi_topic", "!long_record".
-//   новая v2  — точно как «v2» (как в Production), но multi_topic и long_record (эпик #677) включены, а не выключены.
-//   U1 / U2: в обоих режимах v2 включены ещё book_nav и voice_sync (MODE_V2_FLAGS, решения Данила 04.12) — их нет в
-//   основе приглашения / киоска, поэтому в Production без labs он выключен, а семья в режиме «v2» его видит.
+//   v2        — основа v2 по источнику семьи + book_nav и voice_sync (MODE_V2_FLAGS) + «!» для всех остальных флагов
+//               семьи из реестра, кроме только-админских (ADMIN_ONLY_FLAGS, #747). Среди выключенных — "!multi_topic",
+//               "!long_record".
+//   новая v2  — точно как «v2», но multi_topic и long_record (эпик #677) включены, а не выключены.
 //   свой набор — labs не совпали ни с одним режимом (флаги включали кнопками по одному, или в реестр добавили флаг).
+//
+// book_nav и voice_sync (U1 / U2, решения Данила 04.12) — где они лежат (#801):
+//   киоск       — уже в основе: KIOSK_LABS их содержит с #792, MODE_V2_FLAGS для киоска — повтор (modeLabs его убирает);
+//   приглашение — в основе TEAM_INVITE_LABS их нет: семье по приглашению их даёт только режим. Режим не выбран
+//                 («Режим семьи по приглашению» в /admin/families, ./invite-switch.ts) — в Production она их не видит.
 //
 // Основа v2 зависит от источника семьи: сама (/start) — TEAM_INVITE_LABS (./invite.ts), киоск АКНЦ — KIOSK_LABS (./kiosk.ts).
 // Чистые функции без server-only: их зовут админка, ручка киоска и тесты.
 import { offLab } from "./core";
-import { TEAM_INVITE_LABS } from "./invite";
+import { inviteLabs, TEAM_INVITE_LABS } from "./invite";
 import { KIOSK_LABS } from "./kiosk";
 import { FLAG_NAMES, FLAGS, type FlagName } from "./registry";
 
@@ -31,8 +35,9 @@ export const MODE_LABELS: Record<FamilyModeView, string> = { v1: "v1", v2: "v2",
 export const NEW_V2_FLAGS = ["multi_topic", "long_record"] as const satisfies readonly FlagName[];
 
 /**
- * U1 (#770): флаги, которые режимы «v2» и «новая v2» включают поверх основы (в основе приглашения / киоска их нет).
- * U2 (решение Данила 04.12): ещё voice_sync — экран следующего вопроса под голос.
+ * U1 (#770): флаги, которые режимы «v2» и «новая v2» включают поверх основы. U2 (решение Данила 04.12): ещё voice_sync —
+ * экран следующего вопроса под голос. В основе приглашения (TEAM_INVITE_LABS) их нет; в основе киоска (KIOSK_LABS) они
+ * есть с #792 — для киоска этот список ничего не добавляет (#801).
  */
 export const MODE_V2_FLAGS = ["book_nav", "voice_sync"] as const satisfies readonly FlagName[];
 
@@ -111,4 +116,22 @@ export function parseKioskMode(value: unknown): KioskModeSetting {
 export function kioskModeLabs(on: boolean, mode: KioskModeSetting): string[] {
   if (!on) return [];
   return mode ? modeLabs(mode, "kiosk") : [...KIOSK_LABS].sort();
+}
+
+// ── Приглашение команды: режим семьи по /start?invite=… (чат D3) ──
+
+/** Значение из app_settings (key = 'invite_mode'): режим или null — «не выбран» (labs = TEAM_INVITE_LABS, как раньше). */
+export type InviteModeSetting = KioskMode | null;
+
+/** jsonb из app_settings → режим. Мусор — «не выбран». Формат тот же, что у режима киоска. */
+export const parseInviteMode: (value: unknown) => InviteModeSetting = parseKioskMode;
+
+/**
+ * labs семьи по приглашению команды: «v2» — TEAM_INVITE_LABS + book_nav + voice_sync + «!» остальным флагам,
+ * «новая v2» — то же, но multi_topic и long_record включены. Режим не выбран — TEAM_INVITE_LABS, как раньше.
+ * Не по приглашению — пусто (колонку не пишем), режим на такую семью не действует.
+ */
+export function inviteModeLabs(invited: boolean, mode: InviteModeSetting): string[] {
+  if (!invited) return [];
+  return mode ? modeLabs(mode, "family") : inviteLabs(true);
 }
