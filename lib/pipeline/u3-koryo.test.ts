@@ -108,7 +108,10 @@ describe("U3-3: бытовые слова не делаем именами со�
 describe("U3-7: склейки и оговорки — правило редактора", () => {
   it.each(["prompts/edit.md", "prompts/edit.v2.md"])("%s: примеры Данила и «кимчи» как сказано", (file) => {
     const p = readFileSync(file, "utf8");
-    expect(p).toContain("«допоночи»");
+    expect(p).toContain("«допоночи» → «до ночи»");
+    expect(p).not.toContain("«допоночи» → «до полночи»");
+    // S2 (04.12): общее правило — при склейке не добавлять смысла, которого не было
+    expect(p).toContain("не добавляй смысла, которого не было");
     expect(p).toContain("«помогала совсем на огороде работала»");
     expect(p).toContain("«кимчи»");
   });

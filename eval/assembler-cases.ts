@@ -143,6 +143,22 @@ const epigraphCase = (block: LifeBlock): AssemblerCase => ({
   },
 });
 
+// S2 (находка Данила 04.12, #782 п. 5): «Уштобе, сорок первый» — и подзаголовок, и начало текста. Строка об этом — в
+// prompts/assemble.md; сборка кодом (compose, 6б) страхует. Кейс видит главу уже после кода: 🔴 — прошло мимо обоих.
+const subtitleCase = (persona: string, block: LifeBlock): AssemblerCase => ({
+  id: `782-subtitle-${persona}-${block}`,
+  note: "подзаголовок главы повторяет её первую фразу — одна фраза дважды подряд",
+  persona,
+  block,
+  check: ({ text, subtitle }) => {
+    const key = plainKey(subtitle ?? "");
+    if (!key) return { ok: true, detail: "подзаголовка нет" };
+    const first = plainKey(splitSentences(paragraphsOf(text).find((p) => !p.ladder)?.text ?? "")[0] ?? "");
+    const repeats = first === key || (key.includes(" ") && first.startsWith(`${key} `)) || (first.length >= 8 && key.startsWith(first));
+    return repeats ? { ok: false, detail: `подзаголовок = начало главы: «${short(subtitle!)}»` } : { ok: true, detail: `«${short(subtitle!)}»` };
+  },
+});
+
 export const TAIL_CASES: AssemblerCase[] = [
   {
     id: "531-subject",
@@ -181,6 +197,8 @@ export const TAIL_CASES: AssemblerCase[] = [
   epigraphCase("childhood"),
   epigraphCase("love"),
   epigraphCase("legacy"),
+  subtitleCase("saule", "childhood"),
+  subtitleCase("pak", "hardship"),
   // волна 5 (#616): единственный красный критерий ворот ОТК 02.12 — nikolai · Корни. Фраза рассказа «Семья наша —
   // родители, Серёга старший, потом Валька и бабка Пелагея.» — три новых человека одним предложением: между
   // предложениями не делится, глава не проходила «Перечень имён», и раздел шёл рассказами с тем же абзацем.
