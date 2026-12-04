@@ -10,7 +10,7 @@ import { legalVersions } from "./docs";
 import { hasRecordingConsent, type ConsentMethod, type FamilyConsent } from "./rules";
 import { getConsentStore } from "./store";
 
-export { CONSENT_UI, hasRecordingConsent, isAgreed, type ConsentMethod, type FamilyConsent } from "./rules";
+export { agreesWord, CONSENT_UI, consentCheckbox, hasRecordingConsent, isAgreed, type ConsentGender, type ConsentMethod, type FamilyConsent } from "./rules";
 
 /** Флаг consent_v2 у семьи. */
 export function consentV2(family: { id: string; labs?: string[] | null }): boolean {

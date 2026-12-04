@@ -5,7 +5,7 @@
 // Галочку помним в sessionStorage этой вкладки по странице `from` (30 мин) и ставим обратно при возврате — так на
 // /consent и в киоске (и по ссылке в подвале) она не слетает; поля /start возвращает их черновик (start/draft.ts).
 import { useEffect, useRef } from "react";
-import { CONSENT_UI } from "@/lib/consent/rules";
+import { CONSENT_UI, consentCheckbox, type ConsentGender } from "@/lib/consent/rules";
 import { LEGAL_RETURN_PREFIX as RETURN_PREFIX, inlineTap, legalHref } from "./PolicyLink";
 
 const RETURN_TTL_MS = 30 * 60 * 1000;
@@ -33,7 +33,20 @@ function recall(from: string): boolean {
 
 const link = `${inlineTap} text-seal underline underline-offset-4`;
 
-export function ConsentCheck({ checked, onChange, from, screen = false }: { checked: boolean; onChange: (v: boolean) => void; from: string; screen?: boolean }) {
+/** gender — пол рассказчика (флаг storyteller_gender): текст галочки по роду; не указан — «согласен (согласна)». */
+export function ConsentCheck({
+  checked,
+  onChange,
+  from,
+  screen = false,
+  gender,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  from: string;
+  screen?: boolean;
+  gender?: ConsentGender;
+}) {
   const restore = useRef(onChange);
   const mounted = useRef(false);
   useEffect(() => {
@@ -61,7 +74,7 @@ export function ConsentCheck({ checked, onChange, from, screen = false }: { chec
           onChange={(e) => onChange(e.target.checked)}
           className="mt-1 size-6 shrink-0 accent-seal"
         />
-        <span>{CONSENT_UI.checkbox}</span>
+        <span>{consentCheckbox(gender)}</span>
       </label>
       <p className="px-1 leading-12 text-ink-soft">
         {screen ? CONSENT_UI.screenBefore : CONSENT_UI.noteBefore}{" "}

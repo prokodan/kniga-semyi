@@ -9,7 +9,7 @@ import {
   quoteKzt,
   SOON_EXTRAS_KZT,
 } from "./index";
-import { EXTRA_OPTIONS, findPlan, PLANS, SOON_EXTRAS } from "./plans";
+import { EXTRA_OPTIONS, findPlan, PLANS, SOON_EXTRAS, soonExtrasFor } from "./plans";
 
 describe("цены из финмодели", () => {
   it("цифровая книга 6 900 / 14 900 / 24 900 ₸", () => {
@@ -72,5 +72,16 @@ describe("demo payments", () => {
     expect(res.redirectUrl).toBeNull();
     expect(res.amountKzt).toBe(PRICES_KZT.print + (EXTRAS_KZT.tale ?? 0));
     expect(saved).toHaveLength(1);
+  });
+});
+
+describe("#825 допы «скоро» по флагам семьи", () => {
+  const ids = (has: { tree?: boolean; kk?: boolean }) => soonExtrasFor(has).map((e) => e.id);
+  it("без флагов — все", () => expect(ids({})).toEqual(SOON_EXTRAS.map((e) => e.id)));
+  it("family_tree — без «Семейного древа», lang_kk — без «Перевода KZ / EN»", () => {
+    expect(ids({ tree: true })).not.toContain("tree");
+    expect(ids({ tree: true })).toContain("translation");
+    expect(ids({ kk: true })).not.toContain("translation");
+    expect(ids({ tree: true, kk: true })).toEqual(["copy", "video", "archive", "legacy"]);
   });
 });

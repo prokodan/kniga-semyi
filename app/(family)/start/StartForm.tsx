@@ -268,7 +268,7 @@ export function StartForm({
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
 
       {/* #577 (флаг consent_v2): галочка согласия; без неё «Создать книгу» недоступна */}
-      {consentOn && <ConsentCheck checked={agreed} onChange={setAgreed} from={from} />}
+      {consentOn && <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={genderOn ? gender : null} />}
 
       <button
         type="submit"

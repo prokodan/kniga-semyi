@@ -26,7 +26,7 @@ async function createFamily(page: Page, book: string, storyteller: string): Prom
   // прежняя форма: без «Кто ваша семья?» (culture_packs), без галочки согласия (consent_v2), без пола (storyteller_gender)
   await expect(page.getByRole("heading", { level: 1, name: "Создадим книгу" })).toBeVisible();
   await expect(page.getByText("Кто ваша семья?")).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: /Рассказчик знает/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /Рассказчи.* знает/ })).toHaveCount(0);
   await expect(page.getByText("Укажите пол рассказчика")).toHaveCount(0);
   await page.getByLabel("Как назовём книгу?").fill(book);
   await page.getByLabel("Имя, как зовут в семье").fill(storyteller);

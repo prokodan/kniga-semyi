@@ -36,6 +36,7 @@ import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "@/app/(family)/_ui/WaitSkip";
 import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
 import { ConsentCheck } from "@/components/legal/ConsentCheck";
+import { agreesWord } from "@/lib/consent/rules";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { cardCls } from "@/components/ui/Card";
 import { kDark, kGhost, kioskPost, kPrimary, kQuiet, kRecorderWrap } from "./ui";
@@ -94,7 +95,8 @@ const KIOSK_LINE_LANGS = ["ko"] as const;
 export interface KioskSessionProps {
   token: string;
   familyId: string;
-  storyteller: { id: string; name: string; consented: boolean };
+  /** gender — пол рассказчика (флаг storyteller_gender): «согласна ли» / «согласен ли»; не указан — оба */
+  storyteller: { id: string; name: string; consented: boolean; gender?: "f" | "m" | null };
   archive: boolean;
   volunteerId: string | null;
   consentText: string;
@@ -526,10 +528,10 @@ export function KioskSession(props: KioskSessionProps) {
           <section className="flex min-h-0 flex-col gap-4">
             <h1 className="font-serif text-3xl leading-tight sm:text-4xl">Согласие на запись</h1>
             <p className="text-elder text-ink-soft">
-              Расскажите, что рассказ запишется для книги семьи, и спросите, согласен ли {storyteller.name}. Если да — поставьте галочку.
+              Расскажите, что рассказ запишется для книги семьи, и спросите, {agreesWord(storyteller.gender)} ли {storyteller.name}. Если да — поставьте галочку.
             </p>
             <div className="text-elder [&_input]:size-8">
-              <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen />
+              <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen gender={storyteller.gender} />
             </div>
           </section>
           <section className="flex min-h-0 flex-col justify-center gap-6">

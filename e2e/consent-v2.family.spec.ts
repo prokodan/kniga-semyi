@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { agreeConsent, audioFile, startFormReady } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
-const CHECKBOX = /Рассказчик знает, что его рассказ записывается/;
+const CHECKBOX = /знает, что (его|её|его \(её\)) рассказ записывается/;
 
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: `e2e-screens/consent/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });

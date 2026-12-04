@@ -89,3 +89,15 @@ describe("markdown документов", () => {
     expect(parseInline("[тут](/legal/consent)")).toEqual([{ t: "a", v: "тут", href: "/legal/consent" }]);
   });
 });
+
+describe("галочка согласия по роду рассказчика (аудит 04.12 п. 3.3)", () => {
+  it("рассказчица — «её… согласна», рассказчик — «его… согласен», не указан — оба", async () => {
+    const { consentCheckbox, agreesWord } = await import("./rules");
+    expect(consentCheckbox("f")).toBe("Рассказчица знает, что её рассказ записывается для семейной книги, и согласна");
+    expect(consentCheckbox("m")).toBe("Рассказчик знает, что его рассказ записывается для семейной книги, и согласен");
+    for (const g of [null, undefined, ""] as const) expect(consentCheckbox(g)).toContain("и согласен (согласна)");
+    expect(agreesWord("f")).toBe("согласна");
+    expect(agreesWord("m")).toBe("согласен");
+    expect(agreesWord(null)).toBe("согласен (согласна)");
+  });
+});

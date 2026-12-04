@@ -37,7 +37,7 @@ test("киоск: PIN → старейшина → согласие → запи
     await expect(archive).toBeChecked();
     const next = page.getByRole("button", { name: "Дальше — к вопросам" });
     await expect(next).toBeDisabled();
-    await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+    await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
     await next.click();
     await expect(page.getByText(/Записано рассказов сегодня: 0/)).toBeVisible({ timeout: 30_000 });
   });

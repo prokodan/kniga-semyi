@@ -7,7 +7,18 @@ import { useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { postJson } from "@/components/recorder";
 
-export function ConsentAgree({ token, storytellerId, next }: { token: string; storytellerId: string; next: "family" | "record" }) {
+/** gender — пол рассказчика (если указан): галочка «её… согласна» / «его… согласен» */
+export function ConsentAgree({
+  token,
+  storytellerId,
+  next,
+  gender = null,
+}: {
+  token: string;
+  storytellerId: string;
+  next: "family" | "record";
+  gender?: "f" | "m" | null;
+}) {
   const router = useRouter();
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,7 +40,7 @@ export function ConsentAgree({ token, storytellerId, next }: { token: string; st
 
   return (
     <div className="flex flex-col gap-4">
-      <ConsentCheck checked={agreed} onChange={setAgreed} from={`/consent/${token}`} screen />
+      <ConsentCheck checked={agreed} onChange={setAgreed} from={`/consent/${token}`} screen gender={gender} />
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
       <button
         type="button"

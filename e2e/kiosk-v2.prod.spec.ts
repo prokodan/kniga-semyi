@@ -108,7 +108,7 @@ test("без «Киоск на v2»: семья киоска без labs, гол
 
   await test.step("карточка без поля пола, голосовое согласие, галочки согласия нет", async () => {
     await newElder(page, elder);
-    await expect(page.getByRole("checkbox", { name: /Рассказчик знает/ })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: /Рассказчи.* знает/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Дальше — к вопросам" })).toHaveCount(0);
     await page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ }).check();
     await recordWithMic(page, "Записать согласие", 800);
@@ -180,7 +180,7 @@ test("«Киоск на v2» включён: labs новой семье, сог�
     await page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ }).check();
     const next = page.getByRole("button", { name: "Дальше — к вопросам" });
     await expect(next).toBeDisabled();
-    await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+    await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
     await next.click();
     await expect(page.getByText(/Записано рассказов сегодня: 0/)).toBeVisible({ timeout: 30_000 });
   });

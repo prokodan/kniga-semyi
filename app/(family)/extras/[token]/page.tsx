@@ -4,7 +4,7 @@ import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
-import { EXTRA_OPTIONS, formatKzt, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
+import { EXTRA_OPTIONS, formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { TaleBuy } from "./TaleBuy";
@@ -31,6 +31,8 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   const tale2 = flag("tales_v2", ctx);
   // D1 (флаг book_nav): «Сказка» покупается здесь — «Оформить · 6 900 ₸»; после покупки плашка и «К сказке»
   const nav = flag("book_nav", ctx);
+  // #825: древо и казахский уже в книге семьи — не предлагать их как «скоро»
+  const soon = soonExtrasFor({ tree: flag("family_tree", ctx), kk: flag("lang_kk", ctx) });
   const t2: TaleView | null =
     nav && tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
   const t2Open = Boolean(t2?.access?.open);
@@ -146,7 +148,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
           </article>
         )}
 
-        {SOON_EXTRAS.map((s) => (
+        {soon.map((s) => (
           <article key={s.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper p-5">
             <div className="flex items-baseline justify-between gap-3">
               <p className="font-serif text-xl">{s.title}</p>
