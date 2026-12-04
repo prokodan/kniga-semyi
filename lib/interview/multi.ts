@@ -544,8 +544,10 @@ export interface Excursion {
  * частично, есть чего не хватает, не тяжёлый (isHeavyItem: «Трудные времена», исторические темы, супруг), тема не
  * отклонена и не отложена, нет трудной паузы, вопрос этой семье задаём (не «детей нет»), углубления по пункту ещё не было.
  * Лимиты — EXCURSIONS. null — экскурсии нет.
+ * `only` (#446) — экскурсия только в эту главу: книга не оплачена — движок передаёт бесплатную главу, пункт другой главы
+ * остаётся частичным и прозвучит углублением в своей главе после оплаты.
  */
-export function pickExcursion(state: SessionState, sp: SpineCtx, home: Question, touched: readonly StoryTouched[], find: Find): Excursion | null {
+export function pickExcursion(state: SessionState, sp: SpineCtx, home: Question, touched: readonly StoryTouched[], find: Find, only?: LifeBlock): Excursion | null {
   const s = sp.spine;
   if (!multiOn(sp) || state.emotional_pause || s.excursion) return null;
   const ex = s.excursions ?? { perBlock: {}, total: 0 };
@@ -559,6 +561,7 @@ export function pickExcursion(state: SessionState, sp: SpineCtx, home: Question,
   for (const entry of candidates) {
     const item = items.find((i) => i.id === entry.item);
     if (!item || item.level !== "must" || item.block === home.block || isHeavyItem(item) || !forFamily(item, s)) continue;
+    if (only && item.block !== only) continue;
     if (asked.has(`${item.id}:deepen`)) continue;
     const question = find(item.questions[0]!);
     if (!question || isClosed(state, question.id) || (state.later_question_ids ?? []).includes(question.id)) continue;

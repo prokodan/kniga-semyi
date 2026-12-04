@@ -1310,7 +1310,14 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #677 B2: ответ принят — не больше одного уточнения по самой важной «чужой» истории, пока рассказчик «в ней».
       // Ответ на саму экскурсию сюда не приходит (excursionAnswer): вложенных экскурсий нет.
       if (multi && !answeringExcursion(state)) {
-        const ex = pickExcursion(state, sp, question, storyTouched, byItemQuestion);
+        let ex = pickExcursion(state, sp, question, storyTouched, byItemQuestion);
+        // #446: экскурсия — вопрос мимо стены в advance(). Пока книга не оплачена (только семья; киоск и центр — без
+        // ограничений), уводим только в бесплатную главу: оплату проверяем один раз, тем же bookPaid, что и стена.
+        // Пункт платной главы остаётся частичным — прозвучит углублением «Вы рассказывали…» в своей главе после оплаты.
+        if (ex && ex.item.block !== FREE_BLOCK && sp.spine.paywall && !sp.spine.paid && repo.bookPaid) {
+          if (await bookPaid(main.family_id)) sp.spine.paid = true;
+          else ex = pickExcursion(state, sp, question, storyTouched, byItemQuestion, FREE_BLOCK);
+        }
         if (ex) return askExcursion(sessionId, state, question, main, ex, { name, storytellerId });
       }
       return advance(sessionId, state, question, { storyteller: name, storytellerId, storyId: main.id, wasBlockDone, familyId: main.family_id, prePick });
