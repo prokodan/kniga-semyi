@@ -48,7 +48,7 @@ export async function GET(req: Request) {
     return new Response(new Uint8Array(r.pdf), {
       headers: {
         "content-type": "application/pdf",
-        "content-disposition": `${q.download === "1" ? "attachment" : "inline"}; filename="${FILE[q.lang]}${q.kind === "tale2" ? "-2" : ""}-${q.size.toLowerCase()}.pdf"`,
+        "content-disposition": `${q.download === "1" ? "attachment" : "inline"}; filename="${FILE[q.lang]}-${q.size.toLowerCase()}.pdf"`,
         "cache-control": "no-store",
         "x-robots-tag": "noindex",
       },

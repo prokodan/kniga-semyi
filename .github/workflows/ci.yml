@@ -156,8 +156,9 @@ jobs:
         if: always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('e2e-screens/**') != ''
         run: |
           find e2e-screens -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
+      # #819: и при «flaky» (упало, прошло со 2-й попытки): job зелёный, а трейс упавшей попытки нужен для разбора
       - name: Отчёт Playwright (скриншоты и трейсы)
-        if: failure()
+        if: failure() || (always() && hashFiles('test-results/**/trace.zip') != '')
         uses: actions/upload-artifact@v6
         with:
           name: playwright-report
@@ -237,8 +238,9 @@ jobs:
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET -e FLAGS_ON -e E2E_MODE \
             "$PW_IMAGE" npx playwright test --project=prod
+      # #819: и при «flaky» (упало, прошло со 2-й попытки): job зелёный, а трейс упавшей попытки нужен для разбора
       - name: Отчёт Playwright (скриншоты и трейсы)
-        if: failure()
+        if: failure() || (always() && hashFiles('test-results/**/trace.zip') != '')
         uses: actions/upload-artifact@v6
         with:
           name: playwright-report-prod

@@ -1,43 +1,53 @@
 "use client";
 // #768: черновик /start — общий для StartForm и StartFormV2. Восстановление — после монтирования (на сервере
 // sessionStorage нет, иначе разъедется гидратация); сохранение — после того, как React применил изменение.
+// #819: там же, после черновика — то, что человек напечатал до гидрации (onEarlyInput): набранное позже черновика.
 import { useCallback, useEffect, useRef } from "react";
-import { blobToDataUrl, clearDrafts, dataUrlToBlob, draftKey, loadDraft, loadPhoto, readForm, saveDraft, savePhoto, type StartDraft } from "./draft";
+import { blobToDataUrl, clearDrafts, dataUrlToBlob, draftKey, loadDraft, loadPhoto, readForm, saveDraft, savePhoto, typedBeforeHydration, type StartDraft, type TextFieldLike } from "./draft";
 
 export function useStartDraft({
   kind,
   formRef,
   onRestore,
+  onEarlyInput,
   extra,
 }: {
   kind: "v1" | "v2";
   formRef: React.RefObject<HTMLFormElement | null>;
   onRestore: (d: StartDraft, photo: Blob | null) => void;
+  /** #819: текстовые поля, набранные до гидрации (имя → значение) — перенести в состояние формы */
+  onEarlyInput?: (fields: Record<string, string>) => void;
   /** то, чего нет в DOM формы (v2: правила ли семья название) */
   extra?: () => Partial<Pick<StartDraft, "titleTouched">>;
 }) {
   const keyRef = useRef<string | null>(null);
-  const live = useRef({ onRestore, extra });
+  const live = useRef({ onRestore, onEarlyInput, extra });
   useEffect(() => {
-    live.current = { onRestore, extra };
+    live.current = { onRestore, onEarlyInput, extra };
   });
 
   useEffect(() => {
     const key = draftKey(kind, window.location.search);
     keyRef.current = key;
+    // #819: читаем DOM до любых setState — после ререндера React вернёт в поля серверные значения
+    const form = formRef.current;
+    const early = form ? typedBeforeHydration(Array.from(form.elements) as unknown as TextFieldLike[]) : {};
     const d = loadDraft(key);
-    if (!d) return;
-    let photo: Blob | null = null;
-    const p = loadPhoto(key);
-    if (p) {
-      try {
-        photo = dataUrlToBlob(p);
-      } catch {
-        photo = null;
+    if (d) {
+      let photo: Blob | null = null;
+      const p = loadPhoto(key);
+      if (p) {
+        try {
+          photo = dataUrlToBlob(p);
+        } catch {
+          photo = null;
+        }
       }
+      live.current.onRestore(d, photo);
     }
-    live.current.onRestore(d, photo);
-  }, [kind]);
+    if (Object.keys(early).length > 0) live.current.onEarlyInput?.(early);
+    if (form) form.dataset.ready = "1"; // e2e: форма ожила (гидрация прошла, набранное до неё перенесено)
+  }, [kind, formRef]);
 
   /** Вызывать на каждое изменение формы: снимок берём, когда React уже применил новое состояние. */
   const save = useCallback(() => {
