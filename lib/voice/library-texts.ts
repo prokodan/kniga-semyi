@@ -114,6 +114,14 @@ const gentlePhrase = (g: string) => (/[.!?…]$/.test(g.trim()) ? g.trim() : `${
 let cached: LibraryText[] | null = null;
 
 /** Все фразы библиотеки, без повторов (по нормализованному тексту), в стабильном порядке: вопросы → мостики → прочее. */
+/** #776: новые короткие фразы-ожидания очереди звука (voice_sync) — в базе вид `filler`, отличаются только `ref = wait:N`. */
+export const isSyncFiller = (t: { kind: string; ref: string }) => t.kind === "filler" && /^wait:\d+$/.test(t.ref);
+
+/** #776: библиотека для /admin/voice — прежние фразы и отдельной группой новые фразы-ожидания (порядок внутри — как был). */
+export function splitSyncFillers<T extends { kind: string; ref: string }>(items: readonly T[]): { main: T[]; sync: T[] } {
+  return { main: items.filter((t) => !isSyncFiller(t)), sync: items.filter(isSyncFiller) };
+}
+
 export function libraryTexts(): LibraryText[] {
   if (cached) return cached;
   const out = new Map<string, LibraryText>();

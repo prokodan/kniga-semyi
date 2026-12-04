@@ -140,24 +140,44 @@ export async function regenerateAction(fd: FormData): Promise<void> {
  * #762 «Единый голос» → «Пересинтезировать только их»: фразы, чей играющий дубль сделан не тем голосом, моделью, стилем
  * или путём синтеза, что живые фразы сейчас, получают три новых дубля (выбор дубля у них сбрасывается). Список считаем
  * заново на сервере (а не берём из формы). Синтез — серверной генерацией: остальные фразы она не трогает.
+ * Без перезагрузки страницы (баг 04.12: плашка «запущен» висела и после конца): запуск помнит эти фразы (focus), плашка
+ * опрашивает libraryServerStatusAction и показывает ход «готово N из M, ошибок K».
  */
-export async function resynthMismatchedAction(): Promise<void> {
-  await guard();
+export async function resynthMismatchedAction(): Promise<{ n: number; job: JobView | null } | { error: string }> {
+  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
   const secret = env.cronSecret();
-  if (!secret) back("На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем.", "err", "unity");
-  let n = 0;
+  if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем." };
   try {
     const view = await libraryView();
     const unity = voiceUnity(view.items, view.spec, await ttsFirstProvider(view.spec.model));
-    n = await nextRoundFor(unity.mismatched.map((m) => m.key));
-    if (n) {
-      const job = await startLibraryJob("admin");
-      if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
-    }
+    const keys = unity.mismatched.map((m) => m.key);
+    const n = await nextRoundFor(keys);
+    if (!n) return { n: 0, job: null };
+    const job = await startLibraryJob("admin", undefined, undefined, undefined, keys);
+    if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
+    return { n, job: await jobView(job) };
   } catch (e) {
-    back(`Не удалось запустить пересинтез: ${e instanceof Error ? e.message.slice(0, 300) : "ошибка"}`, "err", "unity");
+    return { error: `Не удалось запустить пересинтез: ${e instanceof Error ? e.message.slice(0, 300) : "ошибка"}` };
   }
-  back(n ? `Пересинтез запущен на сервере: фраз — ${n}, у каждой будет три новых дубля (выбор дубля у них сброшен). Ход — в разделе 2.` : "Пересинтезировать нечего: голос уже единый.", "ok", "unity");
+}
+
+/**
+ * «Повторить для ошибок»: новый запуск по тем же фразам пересинтеза — упавшим дублям снова даются попытки, готовые не
+ * трогаются; прерванный запуск продолжается с места. Раунд не меняем: дубли и выбор — те же.
+ */
+export async function resynthRetryAction(): Promise<JobView | { error: string }> {
+  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  const secret = env.cronSecret();
+  if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем." };
+  try {
+    const old = await getLibraryJob();
+    if (!old?.focus?.length) return { error: "Нечего повторять: пересинтез не запускали." };
+    const job = await startLibraryJob("admin", undefined, undefined, undefined, old.focus);
+    if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
+    return await jobView(job);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
+  }
 }
 
 /** Заполнить произношение слов семьи пакетом (правило букв + ударение ИИ). */

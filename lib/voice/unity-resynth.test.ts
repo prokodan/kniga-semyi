@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
 
-import { ttsFirstProvider } from "./library-job";
+import { jobView, runLibraryBatch, startLibraryJob, ttsFirstProvider } from "./library-job";
 import { MemoryVoiceStore } from "./store";
 import { generateLibraryBatch, libraryView, nextRoundFor, resetVoiceCaches } from "./synth";
 import { voiceUnity } from "./unity";
@@ -57,3 +57,32 @@ describe("#762 единый голос: пересинтез только отл
     expect(await nextRoundFor(["нет-такой-фразы"], store)).toBe(0);
   });
 });
+
+describe("баг 04.12: ход пересинтеза — по его фразам (focus), без перезагрузки страницы", () => {
+  it("запуск помнит фразы пересинтеза; jobView отдаёт «готово N из M» по ним; пачки focus не теряют", async () => {
+    for (let i = 0; i < 80; i++) if ((await generateLibraryBatch({ maxTexts: 40 }, store)).remaining === 0) break;
+    const { view } = await unityNow();
+    const keys = view.items.slice(0, 2).map((it) => it.key);
+    expect(await nextRoundFor(keys, store)).toBe(2);
+
+    const job = await startLibraryJob("admin", store, Date.now(), undefined, keys);
+    expect(job.focus).toEqual(keys);
+    expect((await jobView(job, store)).focus).toEqual({ total: 2, ready: 0, failed: 0, remaining: 2, takesFailed: 0 });
+
+    let r = await runLibraryBatch({ sleep: async () => {} }, store);
+    for (let i = 0; i < 10 && r.more; i++) r = await runLibraryBatch({ sleep: async () => {}, now: () => Date.now() + (i + 1) * 120_000 }, store);
+    expect(r.job.focus).toEqual(keys);
+    expect((await jobView(r.job, store)).focus).toEqual({ total: 2, ready: 2, failed: 0, remaining: 0, takesFailed: 0 });
+  });
+
+  it("пересинтез во время идущего запуска — focus добавляется к нему, запуск не начинается заново", async () => {
+    const t = Date.now();
+    const first = await startLibraryJob("admin", store, t);
+    expect(first.focus).toBeUndefined();
+    const keys = (await libraryView(store)).items.slice(0, 1).map((it) => it.key);
+    const again = await startLibraryJob("admin", store, t + 1000, undefined, keys);
+    expect(again.started_at).toBe(first.started_at);
+    expect(again.focus).toEqual(keys);
+  });
+});
+
