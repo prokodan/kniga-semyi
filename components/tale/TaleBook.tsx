@@ -11,7 +11,12 @@ import { formatKzt } from "@/lib/payments/plans";
 import { TALE_COVER_PAGE, TALE_MIN_STORIES, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
 import { dedication, GiftLocked, TaleFontFaces, taleFontFamily, TaleFor, TaleLangs, TaleLocked, Tale2Advice, TaleRewrite } from "./TaleBase";
 
-type Props = { token: string; initial: TaleView };
+type Props = {
+  token: string;
+  initial: TaleView;
+  /** D1 (флаг book_nav): «Сказка» покупается только в допах — вместо «Оформить» ссылка «Оформить в допах →» сюда */
+  buyHref?: string;
+};
 
 const btn = "button flex items-center justify-center rounded-button px-6 py-4 text-elder font-semibold";
 const primary = `${btn} bg-seal text-paper active:bg-seal-dark disabled:opacity-60`;
@@ -56,7 +61,7 @@ const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동
 const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것" };
 const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝" };
 
-export function TaleBook({ token, initial }: Props) {
+export function TaleBook({ token, initial, buyHref }: Props) {
   const kind: TaleKind = initial.kind ?? "little";
   const [tale, setTale] = useState<TaleView>(initial);
   const [childName, setChildName] = useState(initial.childName ?? "");
@@ -251,7 +256,7 @@ export function TaleBook({ token, initial }: Props) {
       <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card">
         {access ? null : tale2 ? (
           <p className="text-ink-soft">
-            Настоящая сказка для детей 5–10 лет: свои герои и свой мир, а в сюжете угадывается жизненный путь рассказчика
+            Настоящая сказка для детей от 4–5 лет: свои герои и свой мир, а в сюжете угадывается жизненный путь рассказчика
             {tale.storytellerName ? ` — ${tale.storytellerName}` : ""}. 10 страниц с картинками на всю страницу, обложка и мораль.
           </p>
         ) : (
@@ -275,6 +280,16 @@ export function TaleBook({ token, initial }: Props) {
           <TaleLocked token={token} threshold={locked} complete={access?.book.complete ?? false} />
         ) : giftLocked ? (
           <GiftLocked book={giftLocked.book} />
+        ) : toBuy && buyHref ? (
+          <>
+            {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} /> : null}
+            <Link href={buyHref} className={`${primary} min-h-12 gap-2`}>
+              Оформить в допах →
+            </Link>
+            <p className="text-sm text-muted">
+              Сказку оформляют в допах к книге — {formatKzt(toBuy.priceKzt ?? 0)}, демо-оплата. Потом вернётесь сюда и напишете её — около минуты.
+            </p>
+          </>
         ) : toBuy ? (
           <>
             {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} /> : null}

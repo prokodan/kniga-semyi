@@ -37,8 +37,11 @@ const NO_HREFS: BookHrefs = {
   checkout: null,
 };
 
-/** Ссылки страниц семьи по токену. */
-export function familyHrefs(token: string, o: { tree: boolean }): BookHrefs {
+/**
+ * Ссылки страниц семьи по токену. nav — книжный модуль (book_nav): «Сказки и истории» — своя страница /f/<токен>/tales
+ * (две сказки с вложенностью, D1); без него — прежняя страница сказки в допах.
+ */
+export function familyHrefs(token: string, o: { tree: boolean; nav?: boolean }): BookHrefs {
   const t = encodeURIComponent(token);
   return {
     hub: `/f/${t}`,
@@ -49,7 +52,7 @@ export function familyHrefs(token: string, o: { tree: boolean }): BookHrefs {
     book: `/book/${t}`,
     record: `/record/${t}`,
     extras: `/extras/${t}`,
-    tales: `/extras/${t}/tale`,
+    tales: o.nav ? `/f/${t}/tales` : `/extras/${t}/tale`,
     checkout: `/checkout/${t}`,
   };
 }
@@ -116,7 +119,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const stories: ViewStory[] = view.stories.map((s) => (texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s));
   const token = family.access_token;
   // U5: центр смотрит древо у себя (/center/tree/<семья>, только чтение), а не на странице семьи
-  const base = caps.showTokens ? familyHrefs(token, { tree }) : NO_HREFS;
+  const base = caps.showTokens ? familyHrefs(token, { tree, nav: flag("book_nav", ctx) }) : NO_HREFS;
   const hrefs = opts.audience === "center" ? { ...base, tree: tree ? `/center/tree/${encodeURIComponent(family.id)}` : null } : base;
   const input = {
     familyId: family.id,

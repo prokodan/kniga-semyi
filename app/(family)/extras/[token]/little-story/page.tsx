@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TaleHeading } from "@/components/tale/TaleBase";
+import { TaleBackLinks, TaleHeading } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
@@ -21,7 +20,8 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
   const { token } = await params;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
-  if (!flag("little_story", { familyId: view.family.id, labs: view.family.labs })) redirect(`/extras/${token}/tale`);
+  const ctx = { familyId: view.family.id, labs: view.family.labs };
+  if (!flag("little_story", ctx)) redirect(`/extras/${token}/tale`);
   const tale = await getTaleView(view.family.id, "little");
   const ko = uiHasKorean(familyBookLangs(view.family));
 
@@ -29,22 +29,16 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <TaleHeading
         set="little"
-        kicker="Подарок · книга семьи"
+        kicker="Подарок · малышам от 2–3 лет"
         title="История для самых маленьких"
         ko={ko ? "가장 어린 손주를 위한 이야기" : null}
-        lead="Наш подарок вашей семье за книгу, записанную целиком: настоящая история из книги простыми словами — 4 страницы с картинками, чтобы читать малышам вслух."
+        lead="Наш подарок вашей семье за книгу, записанную целиком: настоящая история из книги простыми словами — 4 страницы с картинками, чтобы читать вслух малышам от 2–3 лет."
       />
 
       <TaleBook key="little" token={token} initial={tale} />
 
-      <div className="flex flex-col gap-2">
-        <Link href={`/f/${token}`} className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
-          ← К книге семьи
-        </Link>
-        <Link href={`/extras/${token}`} className="button flex min-h-12 items-center justify-center rounded-button px-6 py-3 text-ink-soft">
-          Допы к книге
-        </Link>
-      </div>
+      {/* D1 (флаг book_nav): «назад» — к «Сказкам и историям» */}
+      <TaleBackLinks token={token} nav={flag("book_nav", ctx)} />
     </main>
   );
 }

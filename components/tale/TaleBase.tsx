@@ -158,7 +158,7 @@ export function TaleLangs({ token, kind, base, lang, onPick, busy }: LangProps) 
   );
 }
 
-/** #532: совет на странице «Сказки 2.0», пока книга не записана целиком (купить уже можно) */
+/** #532: совет на странице «Сказки» (бывшая «Сказка 2.0»), пока книга не записана целиком (купить уже можно) */
 export const TALE2_ADVICE = "Лучше всего сказка получается, когда книга записана целиком.";
 
 /** #532: «Сказка 2.0» после порога, книга ещё не целиком — совет подождать; кнопка «Оформить» остаётся доступной. */
@@ -256,6 +256,39 @@ export function TaleHeading({ set, kicker, title, lead, ko }: { set: TaleFontSet
         </p>
       ) : null}
       <p className="text-ink-soft">{lead}</p>
+    </div>
+  );
+}
+
+/**
+ * Ссылки внизу страниц сказок. D1 (флаг book_nav): «← Сказки и истории» (/f/<токен>/tales) и «К книге семьи»;
+ * без флага — как было: «← К книге семьи» и «Допы к книге».
+ */
+export function TaleBackLinks({ token, nav }: { token: string; nav: boolean }) {
+  const t = encodeURIComponent(token);
+  const main = "button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink";
+  const quiet = "button flex min-h-12 items-center justify-center rounded-button px-6 py-3 text-ink-soft";
+  return (
+    <div className="flex flex-col gap-2">
+      {nav ? (
+        <>
+          <Link href={`/f/${t}/tales`} className={main}>
+            ← Сказки и истории
+          </Link>
+          <Link href={`/f/${t}`} className={quiet}>
+            К книге семьи
+          </Link>
+        </>
+      ) : (
+        <>
+          <Link href={`/f/${t}`} className={main}>
+            ← К книге семьи
+          </Link>
+          <Link href={`/extras/${t}`} className={quiet}>
+            Допы к книге
+          </Link>
+        </>
+      )}
     </div>
   );
 }

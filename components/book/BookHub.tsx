@@ -45,7 +45,7 @@ export function hubTiles(view: BookView, caps: BookCapabilities): Tile[] {
   if (h.book && caps.showTokens) tiles.push({ key: "book", title: "Книга PDF", note: "собрать и скачать", href: h.book });
   const voice = caps.showVoices ? view.sections.find((s) => s.listenHref)?.listenHref : null;
   if (voice) tiles.push({ key: "voices", title: "Голоса", note: `${view.voices} ${plural(view.voices, "запись", "записи", "записей")}`, href: voice });
-  if (caps.adminActions && h.tales) tiles.push({ key: "tales", title: "Сказки", note: "для внуков", href: h.tales });
+  if (caps.adminActions && h.tales) tiles.push({ key: "tales", title: "Сказки и истории", note: "малышам и постарше", href: h.tales });
   if (caps.adminActions && h.extras) tiles.push({ key: "extras", title: "Допы", note: "печать, подарки", href: h.extras });
   if (caps.adminActions && caps.showTokens) tiles.push({ key: "invite", title: "Пригласить родных", note: "записывать вместе", href: "#invite" });
   return tiles;
