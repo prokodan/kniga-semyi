@@ -21,7 +21,7 @@ const check = (id: string, text: string) => checkTranslateCase(byId(id), text);
 
 describe("#318 / #319 / #393: кейсы правил перевода", () => {
   it("на каждую задачу есть кейс; id не повторяются", () => {
-    expect(new Set(TRANSLATE_CASES.map((c) => c.issue))).toEqual(new Set([318, 319, 393]));
+    expect(new Set(TRANSLATE_CASES.map((c) => c.issue))).toEqual(new Set([318, 319, 393, 823]));
     expect(new Set(TRANSLATE_CASES.map((c) => c.id)).size).toBe(TRANSLATE_CASES.length);
   });
 

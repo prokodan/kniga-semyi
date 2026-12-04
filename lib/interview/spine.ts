@@ -46,6 +46,8 @@ export interface SpineState {
   gender?: StorytellerGender | null;
   /** Год рождения — карточка /start, иначе из ответа на R1; null — неизвестен (= «не застал», самое бережное) */
   birth_year?: number | null;
+  /** Место рождения из анкеты /start (QA-аудит 04.12, п. 1.3); нет поля — не указано */
+  birth_place?: string;
   /** Дети: нет поля — ещё не знаем */
   children?: ChildrenKnown;
   /** Слоты «R3.name» → значение; заполняются из любого ответа и уточнения */

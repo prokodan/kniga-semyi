@@ -38,7 +38,8 @@ function getRepo(): InterviewRepo {
     const store = getFamilyStore();
     const st = store instanceof MemoryFamilyStore ? store.storytellers.get(storytellerId) : undefined;
     if (!st) return null;
-    return { gender: st.gender === "f" || st.gender === "m" ? st.gender : null, birthYear: typeof st.birth_year === "number" ? st.birth_year : null };
+    const birthPlace = st.birth_place?.trim() || null;
+    return { gender: st.gender === "f" || st.gender === "m" ? st.gender : null, birthYear: typeof st.birth_year === "number" ? st.birth_year : null, ...(birthPlace ? { birthPlace } : {}) };
   };
   return g.__interviewMemoryRepo;
 }

@@ -313,6 +313,9 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
       "unclear-karaganda",
       "kim-halmoni-wife",
       "kim-posyet-u3",
+      "audit-823-koryo-korean",
+      "audit-823-koryo-russian",
+      "audit-823-kazakh",
     ]);
     // U3: склейки, оговорки и бытовые слова с заглавной — как на staging / как должно быть
     const u3 = EDIT_V2_CASES.find((x) => x.id === "kim-posyet-u3")!;

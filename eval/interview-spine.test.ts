@@ -87,7 +87,7 @@ describe("#446 eval интервью по костяку: тестовые ли�
   it("кейсы #419 / #432: входы проходят схему и идут в completeness.v2; проверка ловит «спросили известное»", () => {
     for (const c of SPINE_CASES) {
       const parsed = inputSchemas.completeness.parse(c.input);
-      expect(promptVariant("completeness", parsed), c.id).toBe("v2");
+      expect(promptVariant("completeness", parsed), c.id).toBe(c.variant === "v1" ? undefined : (c.variant ?? "v2"));
     }
     const out = (o: Partial<AiOutput<"completeness">>): AiOutput<"completeness"> => ({ covered: [], missing: [], followup: null, done: true, offTopicBlock: null, ...o });
     const work = SPINE_CASES.find((c) => c.id === "saule-work-02")!;
@@ -102,6 +102,16 @@ describe("#446 eval интервью по костяку: тестовые ли�
     const apa = SPINE_CASES.find((c) => c.id === "saule-roots-02")!;
     expect(checkCase(apa, out({ slots: [{ id: "R3.name", value: "апа", sure: true }] })).ok).toBe(false);
     expect(checkCase(apa, out({ slots: [{ id: "R3.home_name", value: "апа", sure: true }] })).ok).toBe(true);
+    // QA-аудит 04.12 (#826): уточнение и следующий вопрос — не про отсутствие внуков и не про смерть мужа; G1 не задет
+    const kids = SPINE_CASES.find((c) => c.id === "audit-826-grandkids-multi")!;
+    expect(checkCase(kids, out({ followup: "Вы рассказывали: «Внуков у нас нет». А планировались ли они или как складывалась жизнь ваших детей?" })).ok).toBe(false);
+    expect(checkCase(kids, out({ touched: [{ item: "G1", level: "partial", missing: [], cue: "Внуков у нас нет", quote: { start: "Внуков", end: "нет" } }] })).ok).toBe(false);
+    expect(checkCase(kids, out({ next: { questionId: "roots-03", bridge: "", text: "А как ваш муж Николай относился к маме?" } })).ok).toBe(false);
+    expect(checkCase(kids, out({ followup: "А какую песню мама пела чаще всего?" })).ok).toBe(true);
+    // п. 1.3: год рождения из анкеты
+    const year = SPINE_CASES.find((c) => c.id === "audit-anketa-year-v2")!;
+    expect(checkCase(year, out({ followup: "А в каком году вы родились?" })).ok).toBe(false);
+    expect(checkCase(year, out({ followup: "А как звали ваших братьев и сестёр?" })).ok).toBe(true);
   });
 
   it("отчёт для комментария PR: таблица по личностям и «Корни» Сәуле до / после", async () => {
