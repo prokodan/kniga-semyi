@@ -2,7 +2,8 @@
 // 1. Переключатель «Киоск на v2» не задан → окружение его выключает: семья киоска без labs, голосовое согласие,
 //    интервью v1, кабинет центра — прежняя витрина (глава = рассказ, «Глава RU · KR»).
 // 2. Переключатель включён в /admin/families → новая семья киоска получает labs = KIOSK_LABS (lib/flags/kiosk.ts):
-//    согласие галочкой, интервью по костяку — проходит первый вопрос; в кабинете центра — книга 2.0.
+//    согласие галочкой, интервью по костяку — проходит первый вопрос. U5: кабинет центра на книжном модуле — только с
+//    book_nav у семьи (KIOSK_LABS его не дают): без него — прежняя витрина, с ним (кнопка в /admin/families) — книга 2.0.
 // Переключатель общий на сайт, поэтому тесты идут по порядку в одном файле и в конце возвращают «Как в окружении».
 // Запуск: E2E_MODE=prod npm run e2e (job e2e-prod). Имя *.prod.spec.ts — только проект prod.
 import { expect, test, type Browser, type Page } from "@playwright/test";
@@ -200,13 +201,26 @@ test("«Киоск на v2» включён: labs новой семье, сог�
     await expect(row).toContainText(`labs: ${kioskLabs(true).join(", ")}`);
   });
 
-  await test.step("кабинет центра: книга 2.0 у этой семьи", async () => {
+  await test.step("U5: без book_nav — кабинет центра как раньше (v1)", async () => {
+    await adminLogin(page, "/center/families");
+    const card = page.getByRole("listitem").filter({ hasText: `Книга семьи · ${elder}` });
+    await expect(card).toContainText("✓ согласие");
+    await expect(card.locator("[data-v2-family]")).toHaveCount(0);
+    await page.goto("/center/archive");
+    const article = page.locator("article").filter({ hasText: elder });
+    await expect(article).toBeVisible();
+    await expect(article.locator("[data-v2-chapter]")).toHaveCount(0);
+  });
+
+  await test.step("U5: book_nav семье — кабинет центра на книжном модуле: книга 2.0", async () => {
+    const row = await adminRow(page, elder);
+    await row.getByRole("button", { name: "book_nav — включить семье" }).click();
+    await expect((await adminRow(page, elder)).getByRole("button", { name: "✓ book_nav — выключить семье" })).toBeVisible();
     await adminLogin(page, "/center");
     await expect(page.locator("[data-v2-totals]")).toBeVisible();
     await page.goto("/center/families");
     const card = page.getByRole("listitem").filter({ hasText: `Книга семьи · ${elder}` });
     await expect(card.locator("[data-v2-family]")).toContainText("книга 2.0");
-    await expect(card).toContainText("✓ согласие");
     await page.goto("/center/archive");
     const article = page.locator("article").filter({ hasText: elder });
     await expect(article).toContainText("книга 2.0");
