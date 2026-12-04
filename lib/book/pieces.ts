@@ -171,12 +171,15 @@ export interface OrphanStory {
   created_at: string;
   status: "ready";
   parent_story_id: null;
+  /** Раздел без своих рассказов: заголовок записи — название раздела, а откуда кусок — подписью (lib/book/pdf/model.ts → BookStory.source) */
+  source?: string;
 }
 
 /**
  * #685: куски для книги — раздел, который печатается рассказами, получает и кусок, унесённый из главы другого раздела:
  * отдельной записью «Из рассказа «…» (глава «…»)» с текстом куска, по времени исходного рассказа. Голос (QR) — исходного
  * рассказа: sourceOf(id записи) → его stories.id. Кусок без текста (только ссылка) в книгу не идёт.
+ * stories — все рассказы рассказчика, которые идут в книгу: по ним видно, есть ли у раздела-получателя свои рассказы.
  */
 export function orphanStories(orphans: ReadonlyMap<LifeBlock, readonly ForeignPiece[]>, stories: readonly (PieceStory & { created_at: string })[]): { stories: OrphanStory[]; sourceOf: Map<string, string> } {
   const out: OrphanStory[] = [];
@@ -187,7 +190,12 @@ export function orphanStories(orphans: ReadonlyMap<LifeBlock, readonly ForeignPi
       if (!p.text || !src) continue;
       const id = orphanStoryId(p);
       sourceOf.set(id, p.storyId);
-      out.push({ id, block: p.to, title: foreignCaption(p), title_ko: null, quote: null, quote_ko: null, text_ru: p.text, text_ko: null, sort_order: null, created_at: src.created_at, status: "ready", parent_story_id: null });
+      // раздел собран только из перенесённых кусков (своих рассказов в нём нет): заголовок записи и строка оглавления —
+      // название раздела («Трудные времена»), а «Из рассказа «…» (глава «…»)» — подпись под ним; рядом со своими
+      // рассказами раздела кусок, как и раньше, называется подписью
+      const alone = !stories.some((s) => s.block === p.to);
+      const caption = foreignCaption(p);
+      out.push({ id, block: p.to, title: alone ? blockRu(p.to) : caption, title_ko: null, quote: null, quote_ko: null, text_ru: p.text, text_ko: null, sort_order: null, created_at: src.created_at, status: "ready", parent_story_id: null, ...(alone ? { source: caption } : {}) });
     }
   }
   return { stories: out, sourceOf };

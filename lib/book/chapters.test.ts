@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookChapter as ChapterRow } from "@/lib/types";
-import { chapterListenKey, chapterNumber, chapterPieces, chapterWords, readyChapters, shownEpigraph, storiesInChapterOrder } from "./chapters";
+import { chapterListenKey, chapterNumber, chapterPieces, chapterWords, readyChapters, shownEpigraph, shownTitle, storiesInChapterOrder } from "./chapters";
 import { chapterListenPath, chapterListenUrl, listenPath, signListen, verifyChapterListen, verifyListen } from "./qr";
 import { chapterVoiceCaption } from "./narrator";
 
@@ -97,6 +97,28 @@ describe("#464 чтение book_chapters — контракт из коммен
     const love = [{ id: "1", family_id: "f", storyteller_id: ST, block: "love", lang: "ru", status: "ready", title: "Песня под домбру", epigraph: "На тое Серик на домбре играл.", text: "На тое Серик на домбре играл.\n\nПотом той.", captions: [], story_order: [], source_hash: "h" }] as unknown as ChapterRow[];
     expect(readyChapters(love, ST).get("love")!.texts.ru.epigraph).toBeNull();
     expect(readyChapters(love, ST).get("love")!.texts.ru.pieces[0]).toEqual({ kind: "para", text: "На тое Серик на домбре играл." }); // текст главы не трогаем
+  });
+
+  it("находка Данила 04.12: подзаголовок главы = её первая фраза («Уштобе, сорок первый») — подзаголовок не показываем; у перевода — так же", () => {
+    const pieces = chapterPieces({ text: "Уштобе, сорок первый. Привезли нас осенью, в голую степь.\n\nПервую зиму жили в землянке.", captions: [] });
+    expect(shownTitle({ title: "Уштобе, сорок первый" }, pieces)).toBeNull();
+    expect(shownTitle({ title: "«Уштобе, сорок первый.»" }, pieces)).toBeNull();
+    expect(shownTitle({ title: "Уштобе, сорок" }, pieces)).toBeNull(); // начало первой фразы
+    expect(shownTitle({ title: "Уштобе" }, pieces)).toBe("Уштобе"); // одно слово — название, а не повтор фразы
+    expect(shownTitle({ title: "Первая зима в землянке" }, pieces)).toBe("Первая зима в землянке");
+    expect(shownTitle({ title: "Привезли нас осенью" }, pieces)).toBe("Привезли нас осенью"); // вторая фраза — не начало главы
+    expect(shownTitle({ title: null }, pieces)).toBeNull();
+    // подзаголовок пункта костяка перед первым абзацем сравнению не мешает; лесенка первой — не фраза
+    expect(shownTitle({ title: "Уштобе, сорок первый" }, chapterPieces({ text: "Уштобе, сорок первый. Привезли нас осенью.", captions: [{ paragraph: 0, text: "Откуда мы", item: "R2" }] }))).toBeNull();
+    expect(shownTitle({ title: "Дед" }, chapterPieces({ text: "Дед — Ким Ен Себ\nОтец — Ким Сан Хо\nЯ — Ким Чер Су", captions: [] }))).toBe("Дед");
+    // страница семьи и PDF читают главу через readyChapters: заголовка нет — глава называется разделом, текст тот же
+    const ru = row({ block: "hardship", title: "Уштобе, сорок первый", epigraph: null, text: "Уштобе, сорок первый. Привезли нас осенью, в голую степь.", captions: [], source_hash: "h" });
+    const ko = row({ block: "hardship", lang: "ko", title: "우슈토베, 1941년", epigraph: null, text: "우슈토베, 1941년. 가을에 우리를 텅 빈 초원으로 데려왔다.", captions: [], source_hash: "h" });
+    const got = readyChapters([ru, ko], ST).get("hardship")!;
+    expect(got.texts.ru).toMatchObject({ title: null, pieces: [{ kind: "para", text: "Уштобе, сорок первый. Привезли нас осенью, в голую степь." }] });
+    expect(got.texts.ko!.title).toBeNull();
+    const fine = readyChapters([{ ...ru, title: "Первая зима в землянке" }, { ...ko, title: "토굴에서 보낸 첫 겨울" }], ST).get("hardship")!;
+    expect([fine.texts.ru.title, fine.texts.ko!.title]).toEqual(["Первая зима в землянке", "토굴에서 보낸 첫 겨울"]);
   });
 
   it("номер главы — по карте жизни среди разделов книги; истории — по порядку главы, новые — в конце", () => {

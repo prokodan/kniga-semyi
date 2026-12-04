@@ -77,6 +77,29 @@ const LIST_HEAD_WORDS = 6;
  * рассказ, её не трогаем (null): лучше оставить фразу целой, чем разложить её с другим смыслом.
  */
 export function listLadder(sentence: string, hasPerson: (text: string) => number): { head: string | null; lines: string[] } | null {
+  const parts = listParts(sentence, hasPerson);
+  // находка Данила 04.12: короткое перечисление внутри фразы («Нас четверо: Валя, старшая, я, Коля, Люба») остаётся фразой
+  return parts && parts.people >= LIST_LADDER_PEOPLE ? { head: parts.head, lines: parts.lines } : null;
+}
+
+/**
+ * Столбик — только для длинного перечня имён: от стольких людей, названных по имени, в одной фразе. Короче — обычная
+ * фраза: «Нас четверо: Валя, старшая, я, Коля, Люба» столбиком читалась как список, а «я» прилипало к чужой строке.
+ */
+export const LIST_LADDER_PEOPLE = 5;
+
+/**
+ * Короткое перечисление внутри фразы — чистый перечень (как у listLadder), но людей меньше LIST_LADDER_PEOPLE. Его не
+ * раскладываем столбиком и не считаем абзацем-перечнем («Перечень имён», lib/book/assemble/metrics.ts): три-четыре имени
+ * в одной короткой фразе рассказчика — не перечень, а его слова («Жили у нас Марат, Роза и Тимур»).
+ */
+export function isShortList(sentence: string, hasPerson: (text: string) => number): boolean {
+  const parts = listParts(sentence, hasPerson);
+  return !!parts && parts.people < LIST_LADDER_PEOPLE;
+}
+
+/** Разбор фразы-перечня (правила — в описании listLadder): строки, начало фразы и число строк с человеком; не перечень — null. */
+function listParts(sentence: string, hasPerson: (text: string) => number): { head: string | null; lines: string[]; people: number } | null {
   const body = sentence.trim().replace(/[.!…]+$/u, "");
   if (/[?]$/.test(sentence.trim()) || /[«»"]/.test(body)) return null;
   // начало без имён до двоеточия или тире («Нас трое: …», «Семья наша — …») — абзац перед лесенкой, с двоеточием
@@ -120,8 +143,29 @@ export function listLadder(sentence: string, hasPerson: (text: string) => number
       } else lines.push(item);
     }
   }
-  if (lines.length < 3 || lines.filter((l) => hasPerson(l) >= 1).length < 3 || lines.some((l) => hasPerson(l) > 2)) return null;
-  return { head, lines: lines.map((l) => `${l[0]!.toUpperCase()}${l.slice(1)}`) };
+  const people = lines.filter((l) => hasPerson(l) >= 1).length;
+  if (lines.length < 3 || people < 3 || lines.some((l) => hasPerson(l) > 2)) return null;
+  return { head, lines: lines.map((l) => `${l[0]!.toUpperCase()}${l.slice(1)}`), people };
+}
+
+/** Строка перечня без имени в начале («Родители», «Бабка Пелагея», «Я и Валька») — после склейки снова со строчной буквы. */
+const LOWER_IN_PHRASE = new Set("родители дети внуки братья сёстры сестры бабушка бабка баба дедушка дед мама папа отец мать тётя тетя тётка тетка дядя сосед соседка муж жена сын дочь дочка брат сестра я мы".split(" "));
+const lowerStart = (line: string) => LOWER_IN_PHRASE.has((line.match(/^[\p{L}]+/u)?.[0] ?? "").toLowerCase());
+
+/**
+ * Обратное действие для уже разложенного короткого перечня: рассказ, отредактированный до правки 04.12, хранит его
+ * строками, и глава получала столбик из текста рассказа. Блок строк — короткий перечень родных, а не цепочка предков:
+ * строк меньше LIST_LADDER_PEOPLE, в строках нет тире («Жақсыбек — его отец» — ступенька предков) и слов цепочки
+ * («его отец», «прадед»). Возвращает фразу: «Нас четверо: Валя, старшая, я, Коля, Люба.» (head — абзац перед блоком,
+ * если он кончается двоеточием); не короткий перечень — null (блок остаётся лесенкой).
+ */
+export function joinShortList(head: string | null, lines: readonly string[]): string | null {
+  const steps = lines.map((l) => l.trim().replace(/[.;,]$/, "").trim()).filter(Boolean);
+  if (steps.length < 3 || steps.length >= LIST_LADDER_PEOPLE) return null;
+  if (steps.some((l) => /[—–:]/.test(l) || tokens(l).length > LIST_ITEM_WORDS + 3) || ANCESTOR_CHAIN.test(`${head ?? ""} ${steps.join(", ")}`)) return null;
+  const lead = head?.trim() && /[:：]$/.test(head.trim()) ? head.trim() : null;
+  const items = steps.map((l, i) => ((i > 0 || lead) && lowerStart(l) ? `${l[0]!.toLowerCase()}${l.slice(1)}` : l));
+  return `${lead ? `${lead} ` : ""}${items.join(", ")}.`;
 }
 
 /** Ступенька — короткая строка без точки на конце, с заглавной буквы («Жақсыбек — его отец»). */

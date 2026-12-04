@@ -20,6 +20,7 @@ import { SPINE, spineItemsForQuestion, type SpineItem } from "@/content/question
 import { exactYearsRu } from "@/lib/pipeline/years";
 import type { LifeBlock, StoryFact } from "@/lib/types";
 import { fold, splitSentences, tokens } from "./metrics";
+import { isKinWord, sameName } from "./source";
 
 /** Запись разметки (#677 A). Кривое — отбрасываем (как .catch(undefined) у slots). */
 export interface Touched {
@@ -426,16 +427,57 @@ const PRONOUNS = new Set(["он", "она", "оно", "они", "это"]);
 /** Связка с предыдущей фразой — только первым словом («Хотя, знаете…», «Потом переехали»). */
 const LINKS = new Set(["там", "тогда", "хотя", "потом"]);
 
+/** «Он / она / они» дальше первых трёх слов — о ком речь, должно быть сказано в этой же фразе раньше местоимения. */
+const PERSONAL = new Set(["он", "она", "они"]);
+/** Слово с заглавной буквы после такого предлога — место, а не человек: «В Уштобе она готовила на всех». */
+const BEFORE_PLACE = new Set(["в", "во", "на", "из", "под", "до", "через", "около", "возле", "над", "по", "из-под"]);
+
+/**
+ * Имена рассказа — слова с заглавной буквы не в начале предложения, в нижнем регистре: по ним первое слово фразы
+ * («Валя, старшая, нас нянчила, она…») узнаётся как имя, даже когда за ним запятая.
+ */
+export function namesIn(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const s of splitSentences(text)) for (const m of [...s.matchAll(/[\p{L}]+(?:-[\p{L}]+)*/gu)].slice(1)) if (/^\p{Lu}[\p{Ll}]{2,}/u.test(m[0])) out.add(m[0].toLowerCase());
+  return out;
+}
+
+/** Слова, которыми фраза начинается, но которые никого не называют: «Когда…», «Каждое утро…», «После войны…». */
+const NOT_A_NAME = new Set(
+  "когда если как что чтобы пока после перед раньше сначала однажды каждый каждая каждое каждую каждые все всё всю весь еще ещё уже только даже очень тут здесь туда оттуда утром вечером днём днем ночью зимой летом осенью весной".split(" "),
+);
+
 /**
  * #745 (решение Данила 03.12): фраза начинается со слова-связки — «он», «она», «оно», «они», «это» (среди первых трёх
  * слов после междометий), «там», «тогда», «хотя», «потом» (первым словом), «а ещё». Такая фраза без предыдущей не
  * читается: «Стоял он возле шахты…», «Хотя, знаете, меня больше шахта тянула…», «Ой, какой он у меня был водитель…».
+ * Находка Данила 04.12 (staging): «Хансик, кукси, чимчи — всё это она готовила…» открыл главу — «она» стоит шестым
+ * словом, а кто она, сказано в оставленной фразе. Поэтому «он / она / они» ищем по всей фразе: местоимение без своего
+ * имени — до него во фразе никто не назван — значит, фраза держится на предыдущей. Назван:
+ *   • словом родства или роли («мама», «омани», «бригадир»);
+ *   • словом с заглавной буквы не в начале фразы и не после предлога места («В Уштобе она…» — место);
+ *   • первым словом фразы, если оно не начинает перечень или вводный оборот (за ним нет запятой) и не служебное
+ *     («Галю я встретил там же… — она приехала учительницей»; «Барак стоял у шахты, он…»), либо если так зовут кого-то
+ *     в рассказе (names — namesIn(текст рассказа)).
  */
-export function leansOnPrevious(sentence: string): boolean {
+export function leansOnPrevious(sentence: string, names: ReadonlySet<string> = new Set()): boolean {
   const words = tokens(sentence);
   if (words[0] === "а" && (words[1] === "ещё" || words[1] === "еще")) return true;
   const head = words.filter((w, i) => !(FILLERS.has(w) && i < 6)).slice(0, 3);
-  return LINKS.has(head[0] ?? "") || head.some((w) => PRONOUNS.has(w));
+  if (LINKS.has(head[0] ?? "") || head.some((w) => PRONOUNS.has(w))) return true;
+  const raw = [...sentence.matchAll(/[\p{L}]+(?:-[\p{L}]+)*/gu)].map((m) => ({ w: m[0], end: m.index + m[0].length }));
+  const at = raw.findIndex((x) => PERSONAL.has(x.w.toLowerCase()));
+  if (at < 0) return false;
+  const known = (w: string) => [...names].some((n) => sameName(n, w.toLowerCase()));
+  const named = raw.slice(0, at).some(({ w, end }, i) => {
+    if (isKinWord(w)) return true;
+    if (!/^\p{Lu}[\p{Ll}]{2,}/u.test(w)) return false;
+    if (i > 0) return !BEFORE_PLACE.has(raw[i - 1]!.w.toLowerCase());
+    const low = w.toLowerCase();
+    if (known(w)) return true;
+    return !/^\s*,/.test(sentence.slice(end)) && !NOT_A_NAME.has(low) && !FILLERS.has(low) && !LINKS.has(low) && !BEFORE_PLACE.has(low);
+  });
+  return !named;
 }
 
 
@@ -627,9 +669,10 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
       stretch(f, i, back);
     };
     // кусок открывает рассказ фразой-связкой: взять с собой нечего
-    if (anchors.length && leansOnPrevious(anchors[0]!.text)) for (const f of plain().filter((x) => x.sentences.includes(0))) leave(f);
+    const names = namesIn(input.text);
+    if (anchors.length && leansOnPrevious(anchors[0]!.text, names)) for (const f of plain().filter((x) => x.sentences.includes(0))) leave(f);
     for (let b = 1; b < anchors.length; b++) {
-      if (!leansOnPrevious(anchors[b]!.text)) continue;
+      if (!leansOnPrevious(anchors[b]!.text, names)) continue;
       const a = b - 1;
       const [ma, mb] = [marks(a), marks(b)];
       if (!ma.length && !mb.length) continue;

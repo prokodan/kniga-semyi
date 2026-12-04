@@ -13,6 +13,7 @@ import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { factPeople } from "@/lib/pipeline/entities";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
+import { isLadderBlock, isShortList, joinShortList } from "./ladder";
 import { hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
@@ -559,12 +560,34 @@ export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"
   };
 }
 
+/**
+ * Правило 04.12 «короткое перечисление — фразой, столбик — только для длинного перечня имён» (ladder.ts) меняет сборку
+ * только у глав, в рассказах которых такое перечисление есть: фраза с тремя-четырьмя именами («Жили у нас Марат, Роза и
+ * Тимур.») или она же, уже разложенная строками в тексте рассказа (правка #616). Только у них хэш источников другой —
+ * глава пересоберётся; у остальных хэш прежний (ASSEMBLE_VERSION не меняем: пересобирать все главы всех семей незачем).
+ */
+function hasShortList(src: ChapterSource): boolean {
+  const people = peopleOf(src);
+  const hasPerson = (text: string) => {
+    const toks = tokens(text);
+    return people.filter((aliases) => aliases.some((a) => hasAlias(toks, a))).length;
+  };
+  return src.stories.some((s) => {
+    const blocks = s.text.split(/\n{2,}/);
+    return blocks.some((block, i) => {
+      if (isLadderBlock(block)) return joinShortList(i > 0 ? (splitSentences(blocks[i - 1]!).at(-1) ?? null) : null, block.split("\n")) !== null;
+      return splitParagraphs(block).flatMap(splitSentences).some((x) => hasPerson(x) >= 3 && isShortList(x, hasPerson));
+    });
+  });
+}
+
 /** Хэш источников главы: те же истории, тексты, костяк и правила → тот же хэш → главу не пересобираем. */
 export function sourceHash(src: ChapterSource): string {
   const ordered = orderStories(src.stories, src.birthYear);
   return sha256(
     stableStringify({
       v: ASSEMBLE_VERSION,
+      ...(hasShortList(src) ? { lists: "phrase" } : {}),
       block: src.block,
       gender: src.gender,
       name: src.storytellerName,

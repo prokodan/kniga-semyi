@@ -366,11 +366,18 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     if (st && assemblerOn(src)) {
       const rows = await loadChapterRows(familyId);
       const ready = readyChapters(rows, st.id);
+      // #735 (флаг multi_topic): рассказы других разделов, чьи куски вошли в главу, — по ним книга печатает и главу из
+      // одних кусков (своих рассказов у раздела нет). Без флага поля нет — модель книги прежняя.
+      let piecesOf: (c: { block: string; storyOrder: readonly string[] }) => string[] = () => [];
       if (flag("multi_topic", { familyId: src.family.id, labs: src.family.labs })) {
         const mine = src.stories.filter((s) => s.storyteller_id === st.id && isBookChapter(s));
         moved = orphanStories(orphanPieces(rows, st.id, mine), mine);
+        piecesOf = (c) => c.storyOrder.filter((id) => mine.some((s) => s.id === id && s.block !== c.block));
       }
-      sections = [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, st.id, c.block) }));
+      sections = [...ready.values()].map((c) => {
+        const pieces = piecesOf(c);
+        return { block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, st.id, c.block), ...(pieces.length ? { pieces } : {}) };
+      });
       assembled = chaptersSignature(rows, st.id);
       try {
         const level = bookLevel({

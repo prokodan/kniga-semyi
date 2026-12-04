@@ -72,14 +72,20 @@ describe("волна 3a: кейсы хвостов сборщика (#513, #531)
     expect(runTailCases("saule", "roots", { text: readerText(c), answers, epigraph: c.epigraph, subtitle: c.subtitle }).filter((x) => !x.ok)).toEqual([]);
   });
 
-  it("#616: nikolai · Корни — фраза-перечень из прогона ОТК 02.12 🔴; после раскладки кодом (compose) — 🟢; #571: кейс 483-repeat после правки кодом — 🟢", () => {
+  it("#616 → 04.12: nikolai · Корни — короткое перечисление (три имени одной фразой) остаётся фразой и абзацем-перечнем не считается; длинный перечень фразой — 🔴, после раскладки кодом (compose) — 🟢; #571: кейс 483-repeat после правки кодом — 🟢", () => {
     const said = "Родился я в пятьдесят первом, в январе, в Покровке, на Алтае. Семья наша — родители, Серёга старший, потом Валька и бабка Пелагея. Отец трактористом, мать в конторе счета вела.";
-    expect(runTailCases("nikolai", "roots", { text: said, answers: [said] })).toMatchObject([{ id: "616-name-list", ok: false, detail: expect.stringContaining("Серёга, Валька, Пелагея") }]);
+    // решение Данила 04.12: столбик — только для длинного перечня имён; «Семья наша — родители, Серёга старший…» — фраза
+    expect(runTailCases("nikolai", "roots", { text: said, answers: [said] })).toMatchObject([{ id: "616-name-list", ok: true }]);
     const story = { ...SAULE_ROOTS.stories[0]!, id: "n1", text: said, answers: [said], title: "В Покровке", quote: "", facts: [], followups: [] };
     const source = { ...SAULE_ROOTS, storytellerName: "Николай", gender: "m" as const, packs: ["general"], stories: [story], entities: [] };
     const c = compose(source, outputSchemas.assemble.parse({ parts: [{ stories: ["s1"], ladder: false, text: said }], epigraph: "", subtitle: "" }));
-    expect(runTailCases("nikolai", "roots", { text: readerText(c), answers: [said] })).toMatchObject([{ id: "616-name-list", ok: true }]);
-    expect(readerText(c)).toContain("Семья наша:\n\nРодители\nСерёга старший\nВалька\nБабка Пелагея");
+    expect(readerText(c)).toBe(said);
+    // длинный перечень (пять имён) одной фразой — абзац-перечень; compose раскладывает его лесенкой
+    const long = said.replace("бабка Пелагея", "бабка Пелагея, Пётр Иванович, Мария Степановна и Иван");
+    expect(runTailCases("nikolai", "roots", { text: long, answers: [long] })).toMatchObject([{ id: "616-name-list", ok: false, detail: expect.stringContaining("Серёга, Валька, Пелагея") }]);
+    const cl = compose({ ...source, stories: [{ ...story, text: long, answers: [long] }] }, outputSchemas.assemble.parse({ parts: [{ stories: ["s1"], ladder: false, text: long }], epigraph: "", subtitle: "" }));
+    expect(runTailCases("nikolai", "roots", { text: readerText(cl), answers: [long] })).toMatchObject([{ id: "616-name-list", ok: true }]);
+    expect(readerText(cl)).toContain("Семья наша:\n\nРодители\nСерёга старший\nВалька\nБабка Пелагея\nПётр Иванович\nМария Степановна\nИван");
 
     // #571: модель оставила оба упоминания («шофёром» и «на полуторке») — код оставляет подробное
     const twice = structuredClone(SAULE_ROOTS_ASSEMBLED);

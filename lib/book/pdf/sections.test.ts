@@ -1,9 +1,11 @@
 // #464 (флаг book_assembler): глава-раздел сборщика в PDF — сплошной текст, один QR главы, подзаголовки, «лесенка».
 import { writeFileSync } from "node:fs";
+import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
 import { chapterPieces, type ChapterText } from "../chapters";
 import { DEMO_BOOK } from "./demo";
-import { composeBook, sectionKey, type SectionInput } from "./model";
+import { composeBook, sectionKey, type BookStory, type SectionInput } from "./model";
+import { orphanStories, orphanStoryId } from "../pieces";
 import { countPages, renderBook } from "./render";
 
 const voiceUrl = (id: string) => `https://kniga.example/listen/${id}?s=AAAAAAAAAAAAAAAAAAAAAA`;
@@ -135,5 +137,86 @@ describe("PDF: глава-раздел (#464)", () => {
     expect({ sections: r.sections, stories: r.stories }).toEqual({ sections: 1, stories: 1 });
     expect(r.pageCount).toBeGreaterThanOrEqual(1 + 1 + 2 + 2 + 1); // обложка, оглавление, RU + KZ, разделитель + KR, последняя
     expect(r.missingKorean).toEqual([]);
+  }, 60_000);
+});
+
+// Находки Данила 04.12 (staging, флаги book_assembler + multi_topic):
+//   2) в PDF нет главы «Традиции и кухня», хотя на странице семьи она есть, — глава собрана из одних перенесённых
+//      кусков (#735): своих рассказов в разделе нет, и книга её пропускала, сколько бы раз PDF ни пересобирали;
+//   1) у раздела «Трудные времена», собранного только из перенесённых кусков и показанного рассказами, заголовком главы и
+//      строкой оглавления стала подпись «Из рассказа «В сорок первом в Уштобе» (глава «Корни»)».
+describe("04.12: раздел, собранный только из перенесённых кусков, в книге", () => {
+  /** Текст страниц без пробелов и переносов (разрядка и перенос строк дают пробелы внутри слов) */
+  const pages = (pdf: Uint8Array): string[] => {
+    const doc = mupdf.Document.openDocument(pdf, "application/pdf");
+    const out: string[] = [];
+    for (let i = 0; i < doc.countPages(); i++) out.push(doc.loadPage(i).toStructuredText("preserve-whitespace").asText().replace(/\s+/g, ""));
+    return out;
+  };
+  const squeeze = (t: string) => t.replace(/\s+/g, "");
+  // у рассказчика нет своих рассказов ни в «Традициях и кухне», ни в «Трудных временах»
+  const own = DEMO_BOOK.stories.filter((x) => x.block !== "traditions" && x.block !== "hardship");
+  const rootsStory = { ...roots!, title: "В сорок первом в Уштобе" };
+  const stories = own.map((x) => (x.id === roots!.id ? rootsStory : x));
+  const KITCHEN = text("ru", null, null, "Мама у нас была мастерица, руки золотые. Хансик, кукси, чимчи — всё это она готовила сама, на всю семью.");
+  const kitchen: SectionInput = { ...section("traditions", { ru: KITCHEN }, [roots!.id]), pieces: [roots!.id] };
+  const CAPTION = "Из рассказа «В сорок первом в Уштобе» (глава «Корни»)";
+  const HARD = "Зимой сорок первого хлеба не было вовсе, ели жмых.";
+  const moved = orphanStories(new Map([["hardship", [{ storyId: roots!.id, title: rootsStory.title, from: "roots", fromRu: "Корни", to: "hardship", text: HARD }]]]), stories);
+
+  it("глава из одних кусков печатается главой со своим номером; исходный рассказ остаётся в своём разделе", () => {
+    const book = composeBook({ ...DEMO_BOOK, stories, voiceUrl, builtAt, sections: [kitchen] });
+    expect(book.sections.map((x) => [x.block, x.number, x.blockRu, x.storyIds])).toEqual([["traditions", 6, "Традиции и кухня", []]]);
+    // «Корни» — рассказами, как были: рассказ, из которого взят кусок, не «вошёл» в чужую главу
+    expect(book.chapters.some((c) => c.id === roots!.id)).toBe(true);
+    const toc = book.groups.map((g) => [g.ru, g.section ? `Глава ${g.section.number}` : `ГЛАВА ${g.number}`]);
+    expect(toc).toEqual([["Корни", "ГЛАВА 1"], ["Детство", "ГЛАВА 2"], ["Юность и учёба", "ГЛАВА 3"], ["Работа и дело", "ГЛАВА 4"], ["Любовь и семья", "ГЛАВА 5"], ["Традиции и кухня", "Глава 6"]].slice(0, toc.length));
+    expect(toc.at(-1)).toEqual(["Традиции и кухня", "Глава 6"]);
+    // «Слова внукам» — после неё: номер учитывает главу из кусков
+    const withLegacy = composeBook({ ...DEMO_BOOK, stories, voiceUrl, builtAt, sections: [kitchen, section("legacy", { ru: RU }, [legacy.id])] });
+    expect(withLegacy.sections.map((x) => [x.block, x.number])).toEqual([["traditions", 6], ["legacy", 7]]);
+  });
+
+  it("без отметки кусков (без multi_topic) глава без своих рассказов не печатается — как раньше; рассказа-источника нет в книге — тоже", () => {
+    const base = composeBook({ ...DEMO_BOOK, stories, voiceUrl, builtAt });
+    expect(composeBook({ ...DEMO_BOOK, stories, voiceUrl, builtAt, sections: [section("traditions", { ru: KITCHEN }, [roots!.id])] })).toEqual({ ...base, sections: [] });
+    const gone = stories.filter((x) => x.id !== roots!.id);
+    expect(composeBook({ ...DEMO_BOOK, stories: gone, voiceUrl, builtAt, sections: [kitchen] }).sections).toEqual([]);
+    // обычная глава со своими рассказами и чужим куском: номер, рассказы и порядок — прежние
+    const mixed = composeBook({ ...DEMO_BOOK, voiceUrl, builtAt, sections: [{ ...section("childhood", { ru: RU }, [childhood!.id, roots!.id]), pieces: [roots!.id] }] });
+    expect(mixed).toEqual(composeBook({ ...DEMO_BOOK, voiceUrl, builtAt, sections: [section("childhood", { ru: RU }, [childhood!.id])] }));
+  });
+
+  it("кусок в разделе без своих рассказов: заголовок записи — название раздела, «Из рассказа «…»» — подпись, а не заголовок", () => {
+    expect(moved.stories).toHaveLength(1);
+    expect(moved.stories[0]).toMatchObject({ id: orphanStoryId({ storyId: roots!.id, to: "hardship" }), block: "hardship", title: "Трудные времена", source: CAPTION, text_ru: HARD });
+    const book = composeBook({ ...DEMO_BOOK, stories: [...stories, ...(moved.stories as BookStory[])], voiceUrl: (id) => voiceUrl(moved.sourceOf.get(id) ?? id), builtAt, sections: [kitchen] });
+    const piece = book.chapters.find((c) => c.block === "hardship")!;
+    expect(piece).toMatchObject({ title: "Трудные времена", blockRu: "Трудные времена", source: CAPTION, textRu: HARD, voiceUrl: voiceUrl(roots!.id) });
+    const group = book.groups.find((g) => g.ru === "Трудные времена")!;
+    expect(group.chapters.map((c) => c.title)).toEqual(["Трудные времена"]);
+    expect(JSON.stringify(book.groups.map((g) => g.chapters.map((c) => c.title)))).not.toContain("Из рассказа");
+    // у обычных рассказов подписи нет — модель книги без кусков та же
+    expect(book.chapters.filter((c) => c.source)).toHaveLength(1);
+    // рядом со своими рассказами раздела кусок называется подписью, как раньше (заголовком раздела он не станет)
+    const beside = orphanStories(new Map([["childhood", [{ storyId: roots!.id, title: rootsStory.title, from: "roots", fromRu: "Корни", to: "childhood", text: HARD }]]]), stories);
+    expect(beside.stories[0]).toMatchObject({ title: CAPTION });
+    expect(beside.stories[0]!.source).toBeUndefined();
+  });
+
+  it("PDF: «Традиции и кухня» — глава книги и строка оглавления; «Трудные времена» — заголовок, подпись «Из рассказа…» только под ним", async () => {
+    const r = await renderBook({ ...DEMO_BOOK, langs: ["ru"], stories: [...stories, ...(moved.stories as BookStory[])], voiceUrl: (id) => voiceUrl(moved.sourceOf.get(id) ?? id), builtAt, sections: [kitchen] });
+    if (process.env.BOOK_PIECES_OUT) writeFileSync(process.env.BOOK_PIECES_OUT, r.pdf);
+    const p = pages(r.pdf);
+    const toc = p.find((x) => x.includes("СОДЕРЖАНИЕ"))!;
+    expect(toc).toContain(squeeze("ТРАДИЦИИ И КУХНЯ"));
+    expect(toc).toContain("Глава7"); // «Глава 7» — после «Трудных времён» (глава 6 рассказами)
+    expect(toc).toContain(squeeze("ГЛАВА 6 · ТРУДНЫЕ ВРЕМЕНА"));
+    expect(toc).not.toContain(squeeze("Из рассказа"));
+    const chapter = p.find((x) => x.includes(squeeze("Хансик, кукси, чимчи")))!;
+    expect(chapter).toContain(squeeze("ГЛАВА 7 · ТРАДИЦИИ И КУХНЯ Традиции и кухня"));
+    const hard = p.find((x) => x.includes(squeeze(HARD)))!;
+    expect(hard).toContain(squeeze(`Трудные времена${CAPTION}`));
+    expect(r.sections).toBe(new Set([...stories.map((x) => x.block), "hardship", "traditions"]).size);
   }, 60_000);
 });
