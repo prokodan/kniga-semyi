@@ -29,6 +29,10 @@ describe("анкета — известное не спрашиваем (QA-ау
     expect(asksAnketa("А какого года вы рождения?", a)).toBe(true);
     expect(asksAnketa("А в каком году вы переехали в Алматы?", a)).toBe(false);
     expect(asksAnketa("А в каком году вы родились?", anketaOf(null))).toBe(false);
+    // eval 04.12 «до»: модель обходила слово «родились»
+    expect(asksAnketa("А в каком году вы появились на свет?", a)).toBe(true);
+    expect(asksAnketa("А в каком году это было, не подскажете?", a, "roots-01")).toBe(true);
+    expect(asksAnketa("А в каком году это было, не подскажете?", a, "youth-02")).toBe(false);
   });
 
   for (const flag of [false, true])

@@ -1226,9 +1226,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (byAnketa.length) res = { ...res, covered: [...res.covered, ...byAnketa], missing: res.missing.filter((m) => !byAnketa.includes(m)) };
       let decision = decideAfterCompleteness(res, { question, state, answeringFollowup, bank, answer });
       // QA-аудит 04.12, п. 1.3: модель всё же спросила год или место рождения из анкеты — другое уточнение по пробелу или ничего
-      if (decision.kind === "followup" && asksAnketa(decision.text, anketa)) {
+      if (decision.kind === "followup" && asksAnketa(decision.text, anketa, question.id)) {
         const already = state.asked_followups ?? [];
-        const alt = fallbackFollowups(question, res.covered).find((t) => !asksAnketa(t, anketa) && !isRepeatFollowup(t, already));
+        const alt = fallbackFollowups(question, res.covered).find((t) => !asksAnketa(t, anketa, question.id) && !isRepeatFollowup(t, already));
         decision = alt && wordCount(answer) < SHORT_ANSWER_WORDS ? { kind: "followup", text: alt } : { kind: "accept" };
       }
       // #677 B1: разметка по всем главам — full больше не спрашиваем, partial углубим в своей главе; в stories.touched

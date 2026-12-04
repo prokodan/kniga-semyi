@@ -49,10 +49,14 @@ export function withoutAnketaSlots<T extends { id: string }>(slots: T[], a: Anke
   return slots.filter((s) => !((s.id === "R1.year" && a.birthYear !== null) || (s.id === "R1.place" && a.birthPlace !== null)));
 }
 
-const ASKS_BIRTH_YEAR = /(в\s+как(ом|ой)\s+году|какого\s+года)[^?]*?(родил|рожден)|родил\p{L}*[^?]*(в\s+как(ом|ой)\s+году|какого\s+года)|год\p{L}*\s+(вашего\s+)?рожден/iu;
+const ASKS_BIRTH_YEAR =
+  /(в\s+как(ом|ой)\s+году|какого\s+года)[^?]*?(родил|рожден|появил\p{L}*\s+на\s+свет)|(родил|появил\p{L}*\s+на\s+свет)\p{L}*[^?]*(в\s+как(ом|ой)\s+году|какого\s+года)|год\p{L}*\s+(вашего\s+)?рожден/iu;
+/** На вопросе о рождении любой вопрос о годе — это год рождения: «А в каком году это было?» (eval 04.12, кейс audit-anketa-year-v1) */
+const ASKS_YEAR = /(в\s+как(ом|ой)\s+году|какого\s+года|какой\s+(это\s+)?был\s+год|примерно\s+какой\s+год)/iu;
 const ASKS_BIRTH_PLACE = /где\s+(же\s+)?(вы\s+)?родил|место\s+рожден|в\s+как(ом|ой)\s+(городе|селе|посёлке|поселке|ауле)\s+(вы\s+)?родил/iu;
 
-/** Уточнение спрашивает то, что знает анкета: год или место рождения рассказчика. */
-export function asksAnketa(text: string, a: Anketa): boolean {
-  return (a.birthYear !== null && ASKS_BIRTH_YEAR.test(text)) || (a.birthPlace !== null && ASKS_BIRTH_PLACE.test(text));
+/** Уточнение спрашивает то, что знает анкета: год или место рождения рассказчика. `questionId` — на вопросе о рождении любой год — год рождения. */
+export function asksAnketa(text: string, a: Anketa, questionId?: string): boolean {
+  const birthQ = questionId !== undefined && BIRTH_QUESTIONS.includes(baseQuestionId(questionId));
+  return (a.birthYear !== null && (ASKS_BIRTH_YEAR.test(text) || (birthQ && ASKS_YEAR.test(text)))) || (a.birthPlace !== null && ASKS_BIRTH_PLACE.test(text));
 }

@@ -522,8 +522,9 @@ describe("#711: опоздавшая разметка и уточнение к �
       override: {
         completeness: async (input, base) => {
           const res = await base();
-          // на монолог — уточнение (рассказ остаётся открытым), дальше — принят
-          return input.answer === ROOTS.text ? { ...res, covered: [], done: false, missing: ["год рождения"], followup: "А в каком году это было?", touched: [] } : { ...res, touched: [] };
+          // на монолог — уточнение (рассказ остаётся открытым), дальше — принят. Не о годе рождения: он в анкете Кима, такое
+          // уточнение движок не задаёт (QA-аудит 04.12, п. 1.3)
+          return input.answer === ROOTS.text ? { ...res, covered: [], done: false, missing: ["кто жил с вами"], followup: "А кто ещё жил с вами тогда?", touched: [] } : { ...res, touched: [] };
         },
         touch: async (input) => {
           const key = JSON.stringify(input);
