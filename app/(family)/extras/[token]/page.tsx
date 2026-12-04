@@ -5,7 +5,9 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { EXTRA_OPTIONS, formatKzt, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
+import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
+import { TaleBuy } from "./TaleBuy";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · допы", robots: { index: false, follow: false } };
@@ -15,7 +17,7 @@ const card = "flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card";
 const cta = "button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark";
 
 // /extras/<token> — после демо-оплаты: «оплачено (демо)», сказка для внуков (I8) и «скоро»-карточки.
-export default async function ExtrasPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function ExtrasPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tale?: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
@@ -27,10 +29,28 @@ export default async function ExtrasPage({ params }: { params: Promise<{ token: 
   const ctx = { familyId: view.family.id, labs: view.family.labs };
   const little = flag("little_story", ctx);
   const tale2 = flag("tales_v2", ctx);
+  // D1 (флаг book_nav): «Сказка» покупается здесь — «Оформить · 6 900 ₸»; после покупки плашка и «К сказке»
+  const nav = flag("book_nav", ctx);
+  const t2: TaleView | null =
+    nav && tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
+  const t2Open = Boolean(t2?.access?.open);
+  const t2Threshold = t2?.threshold ?? null;
+  const justBought = t2Open && (await searchParams).tale === "ok";
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · 우리 이야기</p>
+
+      {justBought ? (
+        <section role="status" data-testid="tale-bought" className="flex flex-col gap-3 rounded-2xl border border-jade bg-paper p-4">
+          <p className="text-ink">
+            <b className="font-semibold">Сказка оформлена (демо).</b> Её можно написать прямо сейчас.
+          </p>
+          <Link href={`/extras/${token}/tale2`} className={cta}>
+            К сказке →
+          </Link>
+        </section>
+      ) : null}
 
       {order ? (
         <section className="flex flex-col gap-2 rounded-card border border-jade/40 bg-paper p-5">
@@ -70,15 +90,34 @@ export default async function ExtrasPage({ params }: { params: Promise<{ token: 
           </article>
         ) : null}
         {tale2 ? (
-          <article className={card}>
+          <article id="tale" className={`${card} scroll-mt-4`}>
             <div className="flex items-baseline justify-between gap-3">
-              <p className="font-serif text-2xl">Сказка 2.0</p>
-              <span className="whitespace-nowrap text-jade">{formatKzt(TALE2_EXTRA_KZT)}</span>
+              <p className="font-serif text-2xl">Сказка</p>
+              <span className="whitespace-nowrap text-jade">{t2Open ? "оформлено" : formatKzt(TALE2_EXTRA_KZT)}</span>
             </div>
-            <p className="text-ink-soft">Сказка с героями-зверятами и моралью, в которой угадывается путь рассказчика: 10 страниц, обложка.</p>
-            <Link href={`/extras/${token}/tale2`} className={cta}>
-              Подробнее о сказке
-            </Link>
+            <p className="text-ink-soft">
+              Детям от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц, обложка и мораль.
+            </p>
+            {nav && t2Open ? (
+              <Link href={`/extras/${token}/tale2`} className={cta}>
+                Открыть сказку
+              </Link>
+            ) : (
+              <>
+                {nav && t2 && t2Threshold?.open !== false ? <TaleBuy token={token} price={t2.access?.priceKzt ?? TALE2_EXTRA_KZT} doneHref={`/extras/${token}?tale=ok`} /> : null}
+                {nav && t2Threshold && !t2Threshold.open ? (
+                  <p className="text-ink-soft">
+                    Оформить можно, когда в книге будет {t2Threshold.needStories} историй из {t2Threshold.needSections} разделов (сейчас — {t2Threshold.stories}).
+                  </p>
+                ) : null}
+                <Link
+                  href={`/extras/${token}/tale2`}
+                  className={nav ? "button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink" : cta}
+                >
+                  Подробнее о сказке
+                </Link>
+              </>
+            )}
           </article>
         ) : null}
 
@@ -125,6 +164,11 @@ export default async function ExtrasPage({ params }: { params: Promise<{ token: 
         ))}
       </section>
 
+      {nav ? (
+        <Link href={`/f/${token}/tales`} className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
+          ← Сказки и истории
+        </Link>
+      ) : null}
       <Link href={`/f/${token}`} className="button flex items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
         ← К книге семьи
       </Link>
