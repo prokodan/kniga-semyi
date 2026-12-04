@@ -15,7 +15,22 @@ import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
 import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
-import { canSpeak, speak, speakAck, stopSpeaking, useQuestionVoice, useSpeechBlocked, useSpeechState, useVoicePreload, voiceStage, voiceTurnOver } from "../../_ui/speak";
+import {
+  canSpeak,
+  speak,
+  speakAck,
+  stopSpeaking,
+  useQuestionVoice,
+  useSpeechBlocked,
+  useSpeechState,
+  useVoiceListening,
+  useVoicePreload,
+  useVoiceSync,
+  voiceStage,
+  voiceSyncGate,
+  voiceTurnOver,
+} from "../../_ui/speak";
+import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "../../_ui/WaitSkip";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
@@ -129,9 +144,14 @@ export function RecordFlow(props: {
   voice?: boolean;
   /** #677 D: флаг long_record — запись до 20 минут, кусок по 5 минут грузится по ходу записи. Без него — 5:00. */
   longRecord?: boolean;
+  /** U2: флаг voice_sync (вместе с question_voice) — экран следующего вопроса появляется под голос, без наложений */
+  voiceSync?: boolean;
 }) {
   const { token, familyId, storyteller } = props;
   useQuestionVoice(props.voice, token); // #572
+  const sync = Boolean(props.voice && props.voiceSync); // U2
+  useVoiceSync(sync);
+  const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ enabled: Boolean(props.longRecord), token, storytellerId: storyteller.id }); // #677 D
   const showKo = props.showKo ?? true;
   const storageKey = `ks:interview:${storyteller.id}`;
@@ -259,7 +279,7 @@ export function RecordFlow(props: {
    * — по кнопке. `recorded` — основная история вопроса, который закрыли (сервер её не вернёт, пока идёт расшифровка).
    */
   const apply = useCallback(
-    (r: AnswerResult, prev: Current, recorded: { storyId: string | null } = { storyId: null }) => {
+    (r: AnswerResult, prev: Current, recorded: { storyId: string | null } = { storyId: null }, gated = false) => {
       if (props.ux && r.type !== "followup") {
         const id = r.storyId ?? recorded.storyId;
         const mode = props.chapterMode ?? "story";
@@ -275,9 +295,12 @@ export function RecordFlow(props: {
           return;
         }
       }
+      // U2 (флаг voice_sync): ответ после «Отправить» — экран меняем, когда готов звук мостика и стихла фраза-ожидание
+      const spoken = gated && sync ? spokenOfAnswer(r) : null;
+      if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, chapterNumber, props.chapterMode, props.ux, token],
+    [applyNow, chapterNumber, props.chapterMode, props.ux, sync, token],
   );
 
   const sessionCall = useCallback(
@@ -432,7 +455,7 @@ export function RecordFlow(props: {
         try {
           const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
-          return apply(r, prev, recorded);
+          return apply(r, prev, recorded, true);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
           await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
@@ -441,7 +464,7 @@ export function RecordFlow(props: {
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
       const skipped = await sessionCall("skip", { action: "skip", storyId });
       voiceStage("text");
-      apply(skipped, prev, recorded);
+      apply(skipped, prev, recorded, true);
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -568,6 +591,12 @@ export function RecordFlow(props: {
       {phase === "waiting" && (
         <div className="flex flex-col gap-4 rounded-card bg-paper-deep p-5">
           <p className="text-elder">Слушаем ваш рассказ и готовим следующий вопрос…</p>
+          {/* U2 (флаг voice_sync): фразы-ожидания кончились — тишина и тихий индикатор */}
+          {listening && (
+            <p data-voice-listening className="text-center text-muted" aria-live="polite">
+              Слушаю…
+            </p>
+          )}
           {/* #630 (б): с флагом question_voice кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
           <WaitSkip
             voice={Boolean(props.voice)}

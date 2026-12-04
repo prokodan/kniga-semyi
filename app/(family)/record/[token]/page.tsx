@@ -49,6 +49,8 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
       chapterMode={flag("book_assembler", { familyId: view.family.id, labs: view.family.labs ?? null }) ? "section" : "story"}
       chapterIds={chapterIds}
       voice={flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null })}
+      // U2: экран следующего вопроса — под голос (одна очередь звука), только вместе с question_voice
+      voiceSync={flag("voice_sync", { familyId: view.family.id, labs: view.family.labs ?? null })}
       // #677 D: запись до 20 минут частями по 5 (кусок грузится и расшифровывается по ходу записи)
       longRecord={flag("long_record", { familyId: view.family.id, labs: view.family.labs ?? null })}
     />

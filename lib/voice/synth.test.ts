@@ -362,11 +362,12 @@ describe("#593 кандидаты голоса: скорость — крите�
   });
 
   it("фразы-ожидания — в библиотеке (вид filler) и в предзагрузке", async () => {
-    const { FILLERS } = await import("./library-texts");
+    const { FILLERS, SYNC_FILLERS } = await import("./library-texts");
     expect(FILLERS.length).toBeGreaterThanOrEqual(8);
     expect(FILLERS.length).toBeLessThanOrEqual(10);
     const fillers = libraryTexts().filter((t) => t.kind === "filler");
-    expect(fillers.map((f) => f.text)).toEqual([...FILLERS]);
+    // U2 (флаг voice_sync): короткие фразы одной очереди звука — тот же вид filler (ограничение voice_library.kind)
+    expect(fillers.map((f) => f.text)).toEqual([...FILLERS, ...SYNC_FILLERS]);
     await generateLibraryBatch({ only: fillers[0]!.key }, store);
     expect(await libraryLinks([FILLERS[0]!], store)).toHaveLength(1);
   });

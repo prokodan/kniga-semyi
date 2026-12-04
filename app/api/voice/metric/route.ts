@@ -20,7 +20,21 @@ const Body = z.object({
   /** #593: живой мостик модели не успел за 8 с — прозвучал нейтральный из библиотеки */
   bridgeNeutral: z.boolean().optional(),
   /** Поправка 02.12: этапы от нажатия «Отправить» — загрузка готова, текст пришёл, отклик, фраза-ожидание, мостик, вопрос */
-  stages: z.object({ upload: Ms, text: Ms, ack: Ms, filler: Ms, bridge: Ms, question: Ms }).optional(),
+  stages: z
+    .object({
+      upload: Ms,
+      text: Ms,
+      ack: Ms,
+      filler: Ms,
+      bridge: Ms,
+      question: Ms,
+      // U2 (флаг voice_sync): «Отправить» → первый звук вопроса; текст → звук мостика; страховка (0 / 1); фраз-ожиданий
+      voice: Ms,
+      textBridge: Ms,
+      fallback: Ms,
+      fillers: Ms,
+    })
+    .optional(),
 });
 
 // POST /api/voice/metric — #572 замер: как прозвучал вопрос — синтезом или голосом браузера (цель ≥ 95 % синтезом).

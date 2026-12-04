@@ -1,3 +1,4 @@
+import { flag } from "@/lib/flags";
 import { familyToken, ok } from "@/lib/interview/http";
 import { voiceFamily, voiceOn } from "@/lib/voice/family";
 import { upcomingLinks } from "@/lib/voice/upcoming";
@@ -13,7 +14,9 @@ export async function GET(req: Request) {
     if (!voiceOn(family)) return ok({ items: [] });
     const session = new URL(req.url).searchParams.get("session");
     const id = session && /^[0-9a-f-]{36}$/i.test(session) ? session : null;
-    return ok({ items: await upcomingLinks(family.id, id) });
+    // U2 (флаг voice_sync): ещё фразы-ожидания одной очереди звука (роль "wait"); без флага — ответ прежний
+    const sync = flag("voice_sync", { familyId: family.id, labs: family.labs });
+    return ok({ items: await upcomingLinks(family.id, id, sync ? { sync } : {}) });
   } catch (e) {
     console.warn("[voice] upcoming:", e instanceof Error ? e.message : e);
     return ok({ items: [] });

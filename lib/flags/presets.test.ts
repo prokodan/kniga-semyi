@@ -245,3 +245,21 @@ describe("режим новых семей киоска", () => {
     for (const v of [null, undefined, {}, { mode: "v1" }, { mode: true }, "v2", 1, []]) expect(parseKioskMode(v)).toBeNull();
   });
 });
+
+describe("U2: voice_sync в режимах «v2» и «новая v2»", () => {
+  it("включён в обоих режимах v2 (семья и киоск), в v1 — выключен «!»", () => {
+    expect(MODE_V2_FLAGS).toContain("voice_sync");
+    for (const source of ["family", "kiosk"] as const) {
+      expect(modeLabs("v2", source)).toContain("voice_sync");
+      expect(modeLabs("v2new", source)).toContain("voice_sync");
+      expect(modeLabs("v1", source)).toContain("!voice_sync");
+      expect(valuesFor(prod, { labs: modeLabs("v2", source) }).voice_sync).toBe(true);
+      expect(valuesFor(staging, { labs: modeLabs("v1", source) }).voice_sync).toBe(false);
+    }
+  });
+  it("в Production без labs, у приглашённой семьи и у семьи киоска — выключен", () => {
+    expect(valuesFor(prod, { labs: [] }).voice_sync).toBe(false);
+    expect(valuesFor(prod, { labs: inviteLabs(true) }).voice_sync).toBe(false);
+    expect(valuesFor(prod, { labs: kioskLabs(true) }).voice_sync).toBe(false);
+  });
+});
