@@ -17,15 +17,17 @@ import { flag } from "@/lib/flags";
 import { clipProvider, comparePairs, providerLabel, routeLabel } from "@/lib/voice/compare";
 import { getLibraryJob, jobView, ttsFirstProvider, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
+import { isSyncFiller, splitSyncFillers } from "@/lib/voice/library-texts";
 import { summarizeEvents, summarizeStages, summarizeSync, SYNTH_TARGET, type EventSummary, type SyncSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { chooseVoiceAction, fillWordsAction, regenerateAction, resynthMismatchedAction, saveStyleAction, upgradeAudioAction } from "./actions";
+import { chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
+import { ResynthRunner } from "./_ui/ResynthRunner";
 import { ServerRunner } from "./_ui/ServerRunner";
 import { TakePicker } from "./_ui/TakePicker";
 import { WordEditor } from "./_ui/WordEditor";
@@ -123,6 +125,37 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   // #762 «Единый голос»: играющие дубли библиотеки сделаны тем же голосом и путём, каким сейчас идёт живой синтез
   const unity = lib ? voiceUnity(items, lib.spec, await ttsFirstProvider(lib.spec.model)) : null;
 
+  // #776: новые фразы-ожидания очереди звука (ref wait:N) — отдельной группой
+  const groups = splitSyncFillers(items);
+  const itemCard = (it: (typeof items)[number]) => (
+    <Card key={it.key} id={`t-${it.key}`}>
+      <p className="text-sm text-muted">
+        {isSyncFiller(it) ? "новая фраза-ожидание (voice_sync)" : (KIND[it.kind] ?? it.kind)} · {it.ref}
+      </p>
+      <p>{it.text}</p>
+      {it.takes.length ? (
+        <TakePicker
+          textKey={it.key}
+          chosen={it.row?.chosen ?? null}
+          takes={it.takes.map((c) => ({
+            status: c?.status === "ready" || c?.status === "failed" || c?.status === "pending" ? c.status : "none",
+            url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
+            via: c?.status === "ready" ? providerLabel(c) : null,
+            viaKey: clipProvider(c),
+          }))}
+        />
+      ) : (
+        <p className="text-sm text-muted">Дублей ещё нет — «Запустить на сервере».</p>
+      )}
+      <form action={regenerateAction} className="mt-2">
+        <input type="hidden" name="key" value={it.key} />
+        <button type="submit" className={btnGhostCls}>
+          Синтезировать заново
+        </button>
+      </form>
+    </Card>
+  );
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 px-4 py-6">
       <header className="flex flex-col gap-1">
@@ -169,14 +202,9 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                     ))}
                   </ul>
                 </details>
-                <form action={resynthMismatchedAction}>
-                  <button type="submit" className={btnCls}>
-                    Пересинтезировать только их
-                  </button>
-                </form>
-                <p className="text-sm text-muted">У этих фраз появятся три новых дубля, выбор дубля у них сбросится. Остальные фразы не трогаем.</p>
               </>
             ) : null}
+            <ResynthRunner mismatched={unity.mismatched.length} initial={job} />
           </div>
         ) : null}
       </header>
@@ -334,36 +362,19 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             </div>
           </Card>
         ) : null}
-        <div className="flex flex-col gap-2">
-          {items.map((it) => (
-            <Card key={it.key} id={`t-${it.key}`}>
-              <p className="text-sm text-muted">
-                {KIND[it.kind] ?? it.kind} · {it.ref}
-              </p>
-              <p>{it.text}</p>
-              {it.takes.length ? (
-                <TakePicker
-                  textKey={it.key}
-                  chosen={it.row?.chosen ?? null}
-                  takes={it.takes.map((c) => ({
-                    status: c?.status === "ready" || c?.status === "failed" || c?.status === "pending" ? c.status : "none",
-                    url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
-                    via: c?.status === "ready" ? providerLabel(c) : null,
-                    viaKey: clipProvider(c),
-                  }))}
-                />
-              ) : (
-                <p className="text-sm text-muted">Дублей ещё нет — «Запустить на сервере».</p>
-              )}
-              <form action={regenerateAction} className="mt-2">
-                <input type="hidden" name="key" value={it.key} />
-                <button type="submit" className={btnGhostCls}>
-                  Синтезировать заново
-                </button>
-              </form>
-            </Card>
-          ))}
+        <div className="flex flex-col gap-2" data-library-group="main">
+          {groups.main.map(itemCard)}
         </div>
+        {groups.sync.length ? (
+          <div className="flex flex-col gap-2" data-library-group="sync">
+            <h3 className="mt-2 font-serif text-xl">Фразы ожидания (новые)</h3>
+            <p className="text-sm text-muted">
+              Короткие фразы очереди звука (флаг voice_sync, #776): звучат, пока готовится ответ, — не больше двух за ожидание. Отдельно от прежних
+              фраз-ожиданий выше, чтобы выбирать дубли осознанно. Цель — не длиннее ≈ 1,5 с: проверьте на слух.
+            </p>
+            {groups.sync.map(itemCard)}
+          </div>
+        ) : null}
       </Section>
 
       <Section

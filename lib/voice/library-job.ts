@@ -163,6 +163,20 @@ export interface LibraryJob extends LibraryProgress {
   seconds: number;
   last_error: string | null;
   message: string | null;
+  /**
+   * Ключи фраз, ради которых запущен этот запуск (#762 «Пересинтезировать только их»): админка показывает ход именно по
+   * ним — «готово N из M, ошибок K», а не по всей библиотеке. Нет — обычный запуск всей библиотеки.
+   */
+  focus?: string[];
+}
+
+/** Ход запуска по фразам focus: сколько их, у скольких готовы все дубли, у скольких дубль упал окончательно. */
+export interface FocusProgress {
+  total: number;
+  ready: number;
+  failed: number;
+  remaining: number;
+  takesFailed: number;
 }
 
 /** Все недостающие дубли синтезирует кто-то другой — столько ждём внутри пачки, прежде чем ответить «звать ещё» */
@@ -272,11 +286,24 @@ function freshJob(snap: Snapshot, by: JobBy, now: number, takes: number = TAKES)
  * Начать запуск (кнопка «Запустить на сервере», первый вызов workflow): счётчик падений — с нуля, упавшие дубли получают
  * новые попытки. Запуск того же голоса уже идёт — не трогаем его (продолжится как есть).
  */
-export async function startLibraryJob(by: JobBy, store: VoiceStore = getVoiceStore(), now = Date.now(), takes: number = TAKES): Promise<LibraryJob> {
+export async function startLibraryJob(
+  by: JobBy,
+  store: VoiceStore = getVoiceStore(),
+  now = Date.now(),
+  takes: number = TAKES,
+  focus?: readonly string[],
+): Promise<LibraryJob> {
   const snap = await snapshot(store);
   const old = await getLibraryJob(store);
-  if (old && old.spec_key === specKey(snap.spec) && jobAlive(old, now)) return old;
+  if (old && old.spec_key === specKey(snap.spec) && jobAlive(old, now)) {
+    if (!focus?.length) return old;
+    // запуск уже идёт (возьмёт и эти фразы — пачка каждый раз смотрит в базу): только запомнить, за чьим ходом следить
+    const next: LibraryJob = { ...old, focus: [...new Set([...(old.focus ?? []), ...focus])] };
+    await store.setSetting(JOB_KEY, next);
+    return next;
+  }
   const job = freshJob(snap, by, now, takes);
+  if (focus?.length) job.focus = [...new Set(focus)];
   if (job.remaining === 0) job.status = job.failed ? "failed" : "done";
   await store.setSetting(JOB_KEY, job);
   return job;
@@ -479,6 +506,9 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     batch_started_at: null,
     updated_at: iso(clock()),
   };
+  // за ходом каких фраз следит админка — могли добавить, пока шла пачка (#762: пересинтез во время запуска)
+  const focus = latest?.focus ?? job.focus;
+  if (focus) done.focus = focus;
   await store.setSetting(JOB_KEY, done);
   const backoffMs = limited > 0 ? LIMIT_BACKOFF_MS : failed > 0 ? FAIL_BACKOFF_MS : 0;
   return { job: done, more: status === "running", busy: false, backoffMs, batch: { synthesized, failed, limited, ms: clock() - t0 } };
@@ -529,6 +559,16 @@ export interface JobView extends LibraryProgress {
   usd_usage: number | null;
   last_error: string | null;
   message: string | null;
+  /** Ход по фразам, ради которых запущен запуск (#762); null — запуск всей библиотеки */
+  focus?: FocusProgress | null;
+}
+
+/** Ход запуска по его фразам focus — по состоянию базы и счётчику падений запуска. */
+export async function focusProgress(job: LibraryJob, store: VoiceStore = getVoiceStore()): Promise<FocusProgress | null> {
+  if (!job.focus?.length) return null;
+  const snap = await snapshot(store, job.focus);
+  const p = progressOf(snap.items, snap.clips, job.attempts, snap.spec, depthOf(job.takes));
+  return { total: p.total, ready: p.ready, failed: p.failed, remaining: p.remaining, takesFailed: p.takesFailed };
 }
 
 export async function jobView(job: LibraryJob | null, store: VoiceStore = getVoiceStore(), now = Date.now()): Promise<JobView> {
@@ -553,6 +593,7 @@ export async function jobView(job: LibraryJob | null, store: VoiceStore = getVoi
       usd_usage: null,
       last_error: null,
       message: null,
+      focus: null,
     };
   }
   const cost = await jobCost(job);
@@ -581,6 +622,7 @@ export async function jobView(job: LibraryJob | null, store: VoiceStore = getVoi
     usd_usage: cost.usageUsd === null ? null : Math.round(cost.usageUsd * 10_000) / 10_000,
     last_error: job.last_error,
     message: job.message,
+    focus: await focusProgress(job, store),
   };
 }
 

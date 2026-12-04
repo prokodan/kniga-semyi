@@ -26,6 +26,7 @@ import {
   useSpeechBlocked,
   useSpeechState,
   useVoicePreload,
+  useVoiceListening,
   useVoiceSync,
   voiceStage,
   voiceSyncGate,
@@ -116,6 +117,7 @@ export function KioskSession(props: KioskSessionProps) {
   useQuestionVoice(props.voice, token); // #572
   const sync = Boolean(props.voice && props.voiceSync); // U2
   useVoiceSync(sync);
+  const listening = useVoiceListening(); // #775 (флаг voice_sync): фразы-ожидания кончились — тихое «Слушаю…», как у семьи
   const long = useLongRecord({ enabled: Boolean(props.longRecord), token, storytellerId: storyteller.id }); // #677 D
   const storageKey = `ks:kiosk:${storyteller.id}`;
 
@@ -554,6 +556,12 @@ export function KioskSession(props: KioskSessionProps) {
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
           {saved && phase === "waiting" && <p className="text-kiosk text-success">{saved}</p>}
           <p className="text-kiosk text-muted">{phase === "waiting" ? "Слушаем рассказ и готовим следующий вопрос…" : "Готовим вопрос…"}</p>
+          {/* #775 (флаг voice_sync): после двух фраз-ожиданий — тишина и тихий индикатор, крупным кеглем киоска */}
+          {sync && phase === "waiting" && listening && (
+            <p data-voice-listening className="text-kiosk text-muted" aria-live="polite">
+              Слушаю…
+            </p>
+          )}
           {/* #630 (б): с флагом question_voice кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
           {phase === "waiting" && <WaitSkip voice={Boolean(props.voice)} onSkip={() => (dontWait.current = true)} className={kGhost} size="kiosk" />}
         </div>

@@ -8,7 +8,7 @@ import { GAP_PHRASES, YEAR_ASK } from "@/lib/interview/gaps";
 import { blockResume } from "@/lib/interview/policy";
 import { GENDER_TEXTS, nameAskText } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
-import { ACKS, ENGINE_PHRASES, FILLERS, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS } from "./library-texts";
+import { ACKS, ENGINE_PHRASES, FILLERS, isSyncFiller, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS, splitSyncFillers } from "./library-texts";
 import { segmentText, textKey } from "./text";
 
 describe("#572 студийная библиотека: что в неё входит", () => {
@@ -99,5 +99,17 @@ describe("U2 (флаг voice_sync): фразы-ожидания одной оч�
     const old = new Set([...FILLERS, ...ACKS, ...NEUTRAL_BRIDGES].map(textKey));
     for (const f of SYNC_FILLERS) expect(old.has(textKey(f)), f).toBe(false);
     expect(libraryTexts().filter((x) => x.ref.startsWith("filler:")).map((x) => x.text)).toEqual([...FILLERS]);
+  });
+});
+
+describe("#776 новые фразы-ожидания — отдельной группой в /admin/voice", () => {
+  it("wait:N — в своей группе, всё прочее (и прежние filler:N) — в основной; порядок сохраняется", () => {
+    const all = libraryTexts();
+    const { main, sync } = splitSyncFillers(all);
+    expect(sync.map((x) => x.text)).toEqual([...SYNC_FILLERS]);
+    expect(main.length + sync.length).toBe(all.length);
+    expect(main.some((x) => x.ref.startsWith("wait:"))).toBe(false);
+    expect(main.filter((x) => x.kind === "filler").map((x) => x.text)).toEqual([...FILLERS]);
+    expect(isSyncFiller({ kind: "ack", ref: "wait:1" })).toBe(false);
   });
 });
