@@ -64,13 +64,23 @@ export default async function ChapterPage({
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #442 (флаг family_review): правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = flag("family_review", { familyId: family.id, labs: family.labs ?? [] }) ? namesNoteFromQuery(sp.names) : null;
+  const sectionBack = flag("book_nav", { familyId: family.id, labs: family.labs ?? [] })
+    ? { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? `Глава «${block.ru}»` : "Другие рассказы" }
+    : null;
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
       <nav className="flex items-center justify-between gap-4">
-        <Link href={`/f/${token}`} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
-          ← {family.name}
-        </Link>
+        {/* U1 (#770, флаг book_nav): «назад» — к странице раздела книги, откуда пришли; без флага — к странице семьи */}
+        {sectionBack ? (
+          <Link href={sectionBack.href} data-testid="back-to-section" className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
+            ← {sectionBack.label}
+          </Link>
+        ) : (
+          <Link href={`/f/${token}`} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
+            ← {family.name}
+          </Link>
+        )}
         <p className="hidden text-sm tracking-widest text-muted uppercase sm:block">
           Книга семьи{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
         </p>

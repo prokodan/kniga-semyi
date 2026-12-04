@@ -1,0 +1,143 @@
+import "server-only";
+// U1 (#770, флаг book_nav): loadBookView — модель книги семьи для любой аудитории одним вызовом на сервере.
+// Читает то же, что прежняя страница семьи (семья и рассказы, главы сборщика, уровень книги, решения), и ещё текст
+// рассказов-источников перенесённых кусков — чтобы раздел из одних кусков показывал их текст, а не одну ссылку.
+// Сбой чтения глав / уровня книги — раздел показывается рассказами, страница открывается (как раньше).
+// Центр и киоск зовут то же самое с audience "center" / "kiosk" (чат U5) — без токена в ссылках у киоска.
+import { getBookLevel, getBookView } from "@/lib/book/build";
+import { bookCountText } from "@/lib/book/added";
+import { recipesToTranslate } from "@/lib/book/level/recipe";
+import { loadChapterRows } from "@/lib/book/chapters-db";
+import { storedPieces } from "@/lib/book/pieces";
+import { chapterListenPath } from "@/lib/book/qr";
+import { getDbOrNull } from "@/lib/db";
+import { getFamilyByToken, getFamilyStore, type FamilyView, type MemoryFamilyStore } from "@/lib/db/access";
+import { decisionsView } from "@/lib/decisions/items";
+import { loadDecisions } from "@/lib/decisions/store";
+import { flag } from "@/lib/flags";
+import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
+import type { BookChapter, LifeBlock } from "@/lib/types";
+import { buildBookView, type ViewStory } from "./build";
+import { capabilitiesFor, type BookAudience } from "./capabilities";
+import type { BookHrefs, BookView } from "./types";
+
+export type { BookView } from "./types";
+
+const NO_HREFS: BookHrefs = {
+  hub: null,
+  section: () => null,
+  decisions: null,
+  names: null,
+  tree: null,
+  book: null,
+  record: null,
+  extras: null,
+  tales: null,
+  checkout: null,
+};
+
+/** Ссылки страниц семьи по токену. */
+export function familyHrefs(token: string, o: { tree: boolean }): BookHrefs {
+  const t = encodeURIComponent(token);
+  return {
+    hub: `/f/${t}`,
+    section: (key) => `/f/${t}/chapter/${encodeURIComponent(key)}`,
+    decisions: `/f/${t}/decisions`,
+    names: `/f/${t}/names`,
+    tree: o.tree ? `/f/${t}/tree` : null,
+    book: `/book/${t}`,
+    record: `/record/${t}`,
+    extras: `/extras/${t}`,
+    tales: `/extras/${t}/tale`,
+    checkout: `/checkout/${t}`,
+  };
+}
+
+/** Семья по id: у страниц семьи она уже есть (по токену), центру и киоску — читаем. */
+async function familyById(familyId: string): Promise<FamilyView | null> {
+  const db = getDbOrNull();
+  if (!db) {
+    const store = getFamilyStore() as Partial<MemoryFamilyStore>;
+    const f = store.families?.get(familyId);
+    return f ? getFamilyStore().getFamilyByToken(f.access_token) : null;
+  }
+  const { data, error } = await db.from("families").select("access_token").eq("id", familyId).maybeSingle();
+  if (error || !data) return null;
+  return getFamilyByToken((data as { access_token: string }).access_token);
+}
+
+/** Текст рассказов-источников перенесённых кусков (одним запросом; без базы или сбой — без текста, только ссылки). */
+async function pieceTexts(familyId: string, rows: readonly BookChapter[]): Promise<Map<string, string | null>> {
+  const ids = [...new Set(rows.flatMap((r) => [...storedPieces(r, "in"), ...storedPieces(r, "out")].map((p) => p.storyId)))];
+  const out = new Map<string, string | null>();
+  const db = getDbOrNull();
+  if (!ids.length || !db) return out;
+  const { data, error } = await db.from("stories").select("id, text_ru").eq("family_id", familyId).in("id", ids);
+  if (error) {
+    console.warn(`[book-view] ${familyId.slice(0, 8)}: текст кусков — ${error.message}`);
+    return out;
+  }
+  for (const r of (data ?? []) as { id: string; text_ru: string | null }[]) out.set(r.id, r.text_ru);
+  return out;
+}
+
+export interface LoadBookViewOptions {
+  audience: BookAudience;
+  /** Семья, уже прочитанная по токену (страницы семьи) — второй раз не читаем */
+  family?: FamilyView | null;
+}
+
+/**
+ * Модель книги семьи. null — семьи нет. Аудитория решает, что попадёт в модель: у киоска нет голосов, ссылок с токеном и
+ * «Решений»; у центра — нет «Решений» (решает семья).
+ */
+export async function loadBookView(familyId: string, opts: LoadBookViewOptions): Promise<BookView | null> {
+  const view = opts.family ?? (await familyById(familyId));
+  if (!view || view.family.id !== familyId) return null;
+  const { family, storyteller } = view;
+  const caps = capabilitiesFor(opts.audience);
+  const ctx = { familyId: family.id, labs: family.labs };
+  const assembler = flag("book_assembler", ctx);
+  const multiTopic = flag("multi_topic", ctx);
+  const tree = flag("family_tree", ctx);
+  const langs = familyBookLangs(family);
+  const own = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
+  const withBook = assembler && storyteller && own.length > 0;
+
+  const rows = withBook ? await loadChapterRows(family.id).catch(() => [] as BookChapter[]) : [];
+  const [book, level, texts] = await Promise.all([
+    withBook ? getBookView(family.id).catch(() => null) : null,
+    withBook && caps.canDecide ? getBookLevel(family.id) : null,
+    multiTopic && rows.length ? pieceTexts(family.id, rows) : new Map<string, string | null>(),
+  ]);
+  const stories: ViewStory[] = view.stories.map((s) => (texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s));
+  const token = family.access_token;
+  const hrefs = caps.showTokens ? familyHrefs(token, { tree }) : NO_HREFS;
+  const input = {
+    familyId: family.id,
+    familyName: family.name,
+    langs: effectiveBookLangs(family, flag("lang_kk", ctx)),
+    ko: uiHasKorean(langs),
+    storyteller,
+    stories,
+    rows,
+    assembler,
+    multiTopic,
+    tree,
+    decisions: null,
+    recipes: level?.recipeCards ?? [],
+    bookCount: book && book.sections_ready !== null && book.chapters_ready > 0 ? bookCountText(book.sections_ready, book.chapters_ready) : null,
+    caps,
+    hrefs,
+    storyHref: (id: string) => `/chapter/${id}?token=${encodeURIComponent(token)}`,
+    listenHref: (storytellerId: string, block: LifeBlock) => chapterListenPath(storytellerId, block),
+  };
+  const draft = buildBookView(input);
+  if (!level) return draft;
+  // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
+  const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);
+  const stored = await loadDecisions(family.id).catch(() => []);
+  const decisions = decisionsView({ token, level, rows, storytellerId: storyteller?.id, blocks, stored });
+  return { ...draft, decisions, pendingRecipes: recipesToTranslate(level.recipes, stored, langs.slice(0, 2)).length };
+}

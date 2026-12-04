@@ -8,6 +8,8 @@
 //   v2        — точно как в Production (#747): флаги v2 (как у приглашения команды / киоска) + «!» для всех остальных
 //               флагов семьи из реестра, кроме только-админских (ADMIN_ONLY_FLAGS). Среди них — "!multi_topic", "!long_record".
 //   новая v2  — точно как «v2» (как в Production), но multi_topic и long_record (эпик #677) включены, а не выключены.
+//   U1: в обоих режимах v2 включён ещё книжный модуль book_nav (MODE_V2_FLAGS, решение Данила 04.12) — его нет в
+//   основе приглашения / киоска, поэтому в Production без labs он выключен, а семья в режиме «v2» его видит.
 //   свой набор — labs не совпали ни с одним режимом (флаги включали кнопками по одному, или в реестр добавили флаг).
 //
 // Основа v2 зависит от источника семьи: сама (/start) — TEAM_INVITE_LABS (./invite.ts), киоск АКНЦ — KIOSK_LABS (./kiosk.ts).
@@ -27,6 +29,9 @@ export const MODE_LABELS: Record<FamilyModeView, string> = { v1: "v1", v2: "v2",
 
 /** Флаги «новой v2» (эпик #677): в «v2» выключены записью «!», в «новой v2» включены. */
 export const NEW_V2_FLAGS = ["multi_topic", "long_record"] as const satisfies readonly FlagName[];
+
+/** U1 (#770): флаги, которые режимы «v2» и «новая v2» включают поверх основы (в основе приглашения / киоска их нет). */
+export const MODE_V2_FLAGS = ["book_nav"] as const satisfies readonly FlagName[];
 
 /**
  * Только-админские флаги: семьи их не видят (экраны /admin), режим «v2» записью «!» их не выключает (#747).
@@ -55,7 +60,7 @@ export function v1OffFlags(): FlagName[] {
  * Так семья на staging (окружение включает всё) получает ровно то же, что приглашённая семья / семья киоска в Production.
  */
 export function v2OffFlags(source: ModeSource = "family"): FlagName[] {
-  const base = new Set<FlagName>(v2Base(source));
+  const base = new Set<FlagName>([...v2Base(source), ...MODE_V2_FLAGS]);
   const admin = new Set<FlagName>(ADMIN_ONLY_FLAGS);
   return v1OffFlags().filter((n) => !base.has(n) && !admin.has(n));
 }
@@ -63,7 +68,7 @@ export function v2OffFlags(source: ModeSource = "family"): FlagName[] {
 /** labs режима — по алфавиту, как их пишет админка (записи с «!» идут первыми). */
 export function modeLabs(mode: FamilyMode, source: ModeSource = "family"): string[] {
   if (mode === "v1") return v1OffFlags().map(offLab).sort();
-  const base: readonly FlagName[] = v2Base(source);
+  const base: readonly FlagName[] = [...v2Base(source), ...MODE_V2_FLAGS];
   const extra = v2OffFlags(source).map((n) => (mode === "v2new" && (NEW_V2_FLAGS as readonly FlagName[]).includes(n) ? n : offLab(n)));
   return [...new Set([...base, ...extra])].sort();
 }

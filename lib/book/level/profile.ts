@@ -65,11 +65,73 @@ function ownBirth(fact: StoryFact): { places: string[] } | null {
   return { places };
 }
 
-const yearOf = (fact: StoryFact): number | null => {
-  if (plausible(fact.year)) return fact.year;
-  const m = /(?<!\d)(1[89]\d\d|20[0-2]\d)(?!\d)/.exec(fact.value ?? "");
-  return m ? Number(m[1]) : null;
+/** Год поля facts: число или строка из цифр («1941» — ИИ иногда отдаёт год строкой). */
+const yearField = (y: unknown): number | null => {
+  const n = typeof y === "string" && /^\s*\d{4}\s*$/.test(y) ? Number(y) : y;
+  return plausible(n) ? n : null;
 };
+
+// U1 (баг «Решения: вопросов нет»): год словами — «сорок первый», «в сорок первом году», «тысяча девятьсот сорок
+// первого». Так говорят старшие: век не называют, это 19xx. Десятки — раньше единиц («пятьдесят» ≠ «пятый»).
+const TENS: readonly [RegExp, number][] = [
+  [/^двадцат/u, 20],
+  [/^тридцат/u, 30],
+  [/^сорок/u, 40],
+  [/^пят(ь)?десят|^пятидесят/u, 50],
+  [/^шест(ь)?десят|^шестидесят/u, 60],
+  [/^сем(ь)?десят|^семидесят/u, 70],
+  [/^восем(ь)?десят|^восьмидесят/u, 80],
+  [/^девяност/u, 90],
+];
+const UNITS: readonly [RegExp, number][] = [
+  [/^перв/u, 1],
+  [/^втор/u, 2],
+  [/^трет/u, 3],
+  [/^четв[её]рт|^четверт/u, 4],
+  [/^пят/u, 5],
+  [/^шест/u, 6],
+  [/^седьм/u, 7],
+  [/^восьм/u, 8],
+  [/^девят(?!сот)/u, 9],
+];
+
+/** «сорок первый» → 1941; слов года нет — null. Только 1920–1999: так называют год без века. */
+export function spokenYear(value: string): number | null {
+  const words = rawWords(value).map(fold);
+  for (let i = 0; i < words.length; i++) {
+    const tens = TENS.find(([re]) => re.test(words[i]!))?.[1];
+    if (!tens) continue;
+    const next = words[i + 1] ?? "";
+    const unit = TENS.some(([re]) => re.test(next)) ? undefined : UNITS.find(([re]) => re.test(next))?.[1];
+    return 1900 + tens + (unit ?? 0);
+  }
+  return null;
+}
+
+const yearOf = (fact: StoryFact): number | null => {
+  const field = yearField(fact.year);
+  if (field) return field;
+  const m = /(?<!\d)(1[89]\d\d|20[0-2]\d)(?!\d)/.exec(fact.value ?? "");
+  return m ? Number(m[1]) : spokenYear(fact.value ?? "");
+};
+
+/** Слова, без которых «голый» год — всё ещё только год: «сорок первый», «в 1941 году», «тысяча девятьсот…». */
+const BARE_WORD = /^(в|во|с|году|года|год|г|тысяча|тысяч|девятьсот|одна)$/u;
+
+/**
+ * U1: «Уштобе, сорок первый.» — так начинают рассказ о себе в «Корнях»: ИИ кладёт в facts голый год без слова «родился»
+ * ({ type: "date", value: "сорок первый", year: 1941 }), и ownBirth его не видел — вопрос о годе рождения не появлялся.
+ * Голый год в «Корнях» считаем годом рождения, только если он рядом с годом из анкеты (расходится на 1–2 года):
+ * «в тридцать седьмом привезли» (переселение родителей) при анкете 1940 — не рождение, вопроса нет.
+ */
+function bareYear(fact: StoryFact): number | null {
+  if (fact.type !== "date") return null;
+  const words = rawWords(fact.value ?? "").map(fold);
+  const year = yearOf(fact);
+  if (!year) return null;
+  const spoken = words.every((w) => BARE_WORD.test(w) || TENS.some(([re]) => re.test(w)) || UNITS.some(([re]) => re.test(w)));
+  return spoken ? year : null;
+}
 
 const placeMatches = (said: string, profilePlace: string): boolean => {
   const a = fold(said);
@@ -108,8 +170,18 @@ export function profileConflicts(profile: Profile, stories: readonly ConflictSto
   const mother = profile.mother?.trim();
   const father = profile.father?.trim();
   for (const s of own) {
-    for (const fact of s.facts ?? []) {
-      if (!fact?.value?.trim()) continue;
+    const facts = (s.facts ?? []).filter((f) => f?.value?.trim());
+    // U1: голый год в «Корнях» — год рождения, если о рождении в рассказе прямо не сказано (первый такой факт)
+    if (s.block === "roots" && plausible(profile.birthYear) && !facts.some((f) => ownBirth(f))) {
+      for (const fact of facts) {
+        const year = bareYear(fact);
+        if (!year) continue;
+        const diff = Math.abs(year - profile.birthYear);
+        if (diff >= 1 && diff <= 2) add("birth_year", String(profile.birthYear), s, fact, String(year));
+        if (diff <= 2) break; // совпал с анкетой или расходится — дальше голые годы в рассказе не рождение
+      }
+    }
+    for (const fact of facts) {
       const birth = ownBirth(fact);
       if (birth) {
         const year = yearOf(fact);
