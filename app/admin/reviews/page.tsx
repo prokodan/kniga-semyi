@@ -53,7 +53,7 @@ export default async function AdminReviewsPage() {
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Носители языка</h1>
@@ -90,7 +90,7 @@ export default async function AdminReviewsPage() {
             const st = STATUS[linkStatus(b.link)];
             const avg = REVIEW_AXES.filter((a) => s.avg[a] !== undefined).map((a) => `${AXIS_RU[a]} ${s.avg[a]!.toFixed(1)}`);
             return (
-              <li key={b.link.id} className="flex flex-col gap-2 rounded-card bg-paper-deep p-4 text-sm shadow-card" data-review-link={b.link.id}>
+              <li key={b.link.id} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-4 text-sm" data-review-link={b.link.id}>
                 <div className="flex flex-wrap items-center gap-2">
                   <b className="text-base">{b.link.reviewer_label}</b>
                   <span>{b.link.pair}</span>

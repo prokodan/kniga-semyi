@@ -3,6 +3,8 @@ import { KioskTabs } from "@/components/kiosk/KioskTabs";
 import { kPrimary } from "@/components/kiosk/ui";
 import { loadShow } from "@/app/api/kiosk/_lib/archive";
 import { requireKiosk } from "@/app/api/kiosk/_lib/session";
+import { cardCls } from "@/components/ui/Card";
+import { groupListCls } from "@/components/ui/GroupList";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,7 @@ export default async function KioskArchivePage() {
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6 sm:px-8">
-      <header className="flex flex-wrap items-center gap-4">
+      <header className="flex min-h-18 flex-wrap items-center gap-4 border-b border-line pb-4">
         <div className="min-w-0 flex-1 basis-full lg:basis-60">
           <h1 className="font-serif text-4xl">Архив</h1>
           <p className="text-muted">
@@ -33,13 +35,13 @@ export default async function KioskArchivePage() {
       </header>
 
       {families.length === 0 ? (
-        <p className="rounded-card bg-paper-deep p-8 text-center text-ink-soft">
+        <p className={cardCls("deep", "none", "p-8 text-center text-ink-soft")}>
           В архиве пока нет готовых глав. Они появятся здесь, когда семья отметит «в архив АКНЦ» и главы соберутся.
         </p>
       ) : (
         <ul className="flex flex-col gap-4">
           {families.map((f) => (
-            <li key={f.id} className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card">
+            <li key={f.id} className={cardCls("paper", "md", "flex flex-col gap-3")}>
               <div>
                 <p className="font-serif text-2xl break-words">
                   {f.name}
@@ -53,12 +55,12 @@ export default async function KioskArchivePage() {
                 </p>
                 {years(f) && <p className="text-ink-soft">{years(f)}</p>}
               </div>
-              <ol className="flex flex-col gap-2">
+              <ol className={groupListCls}>
                 {f.chapters.map((c) => (
                   <li key={c.id}>
                     <Link
                       href={`/kiosk/archive/show?from=${encodeURIComponent(c.id)}`}
-                      className="flex min-h-12 flex-col justify-center rounded-card bg-paper px-4 py-2 active:bg-paper-deep"
+                      className="press flex min-h-14 flex-col justify-center px-4 py-2 active:bg-paper-deep"
                     >
                       {/* #729: связная глава раздела (книга 2.0) — с пометкой; рассказ — как раньше */}
                       <span className="text-base text-muted">{c.linked ? `${c.section} · связная глава` : c.section}</span>

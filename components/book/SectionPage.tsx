@@ -7,12 +7,14 @@ import { chapterVoiceCaption } from "@/lib/book/narrator";
 import { STATUS_LABEL } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
+import { BackLink } from "@/components/ui/AppHeader";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { ChapterText } from "./ChapterText";
 import { FragmentsList, StoriesList } from "./StoriesList";
 
 const LANG_NAME = { ko: "корейский (한국어)", kk: "казахский (қазақша)" } as const;
 const LANG_TEXT = { ko: "корейский текст", kk: "казахский текст" } as const;
-const navBtn = "flex min-h-12 items-center justify-center rounded-button px-5 py-3 text-center";
 
 function plural(n: number, one: string, few: string, many: string): string {
   const m10 = n % 10;
@@ -29,10 +31,8 @@ export function SectionPage({ view, section, caps, next }: { view: BookView; sec
   return (
     <main data-testid="section-page" data-status={s.status} className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-6">
       {hub ? (
-        <nav>
-          <Link href={hub} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
-            ← Оглавление
-          </Link>
+        <nav className="flex min-h-14 items-center border-b border-line">
+          <BackLink href={hub}>← Оглавление</BackLink>
         </nav>
       ) : null}
 
@@ -54,21 +54,21 @@ export function SectionPage({ view, section, caps, next }: { view: BookView; sec
       <SectionBody view={view} section={s} caps={caps} />
 
       {s.status === "none" && caps.canEdit && view.hrefs.record ? (
-        <Link href={view.hrefs.record} className="flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark">
+        <Link href={view.hrefs.record} className={buttonCls("primary", "lg", MAIN)}>
           Продолжить запись
         </Link>
       ) : null}
 
-      <nav aria-label="Главы" className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-5">
+      <nav aria-label="Главы" className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-6">
         {hub ? (
-          <Link href={hub} data-testid="back-to-toc" className={`${navBtn} border border-line bg-paper text-ink`}>
+          <Link href={hub} data-testid="back-to-toc" className={buttonCls("secondary")}>
             ← Оглавление
           </Link>
         ) : (
           <span />
         )}
         {nextHref && next ? (
-          <Link href={nextHref} data-testid="next-chapter" className={`${navBtn} bg-ink text-paper`}>
+          <Link href={nextHref} data-testid="next-chapter" className={buttonCls("secondary", "md", "", "border-ink")}>
             Следующая глава →
           </Link>
         ) : null}
@@ -98,15 +98,15 @@ export function SectionBody({ view, section, caps }: { view: BookView; section: 
             ))}
           </>
         ) : s.status === "assembling" ? (
-          <p className="rounded-card bg-paper-deep px-4 py-3 text-ink-soft">
+          <p className={cardCls("deep", "md", "text-ink-soft")}>
             Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.
           </p>
         ) : s.status === "none" ? (
-          <p className="rounded-card bg-paper-deep px-4 py-3 text-ink-soft">В этом разделе пока нет рассказов. Он появится в книге, как только о нём расскажут.</p>
+          <p className={cardCls("deep", "md", "text-ink-soft")}>В этом разделе пока нет рассказов. Он появится в книге, как только о нём расскажут.</p>
         ) : null}
 
         {s.listenHref && s.listenCount > 0 ? (
-          <a href={s.listenHref} data-testid="listen-chapter" className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3">
+          <a href={s.listenHref} data-testid="listen-chapter" className={`press flex min-h-14 items-center justify-between gap-3 active:bg-paper-deep ${cardCls()}`}>
             <span className="flex flex-col">
               <span className="font-semibold">{view.storyteller ? chapterVoiceCaption(view.storyteller.gender) : "Послушать главу"}</span>
               <span className="text-sm text-ink-soft">

@@ -192,7 +192,7 @@ function KioskV2Section({ state, returnTo }: { state: KioskV2ModeState; returnTo
     { value: "env", label: `Как в окружении (${state.envOn ? "включён" : "выключен"})`, current: state.setting === null },
   ];
   return (
-    <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4 text-sm shadow-card" aria-label="Киоск на v2" data-kiosk-v2={state.on ? "on" : "off"}>
+    <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4 text-sm" aria-label="Киоск на v2" data-kiosk-v2={state.on ? "on" : "off"}>
       <h2 className="flex flex-wrap items-center gap-2 font-serif text-lg">
         Киоск на v2 <Badge tone={state.on ? "ok" : "off"}>{state.on ? "включён" : "выключен"}</Badge>
       </h2>
@@ -255,7 +255,7 @@ function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
 
 function FlagsSection({ counts }: { counts: Map<string, number> }) {
   return (
-    <section className="flex flex-col gap-2 rounded-card bg-paper-deep p-4 text-sm shadow-card" aria-label="Флаги функций">
+    <section className="flex flex-col gap-2 rounded-card border border-line bg-paper p-4 text-sm" aria-label="Флаги функций">
       <h2 className="font-serif text-lg">Флаги функций</h2>
       <p className="text-ink-soft">
         Окружение: <b>{env.vercelEnv()}</b>. Семье флаг включается кнопкой в её карточке (families.labs) — даже если в
@@ -466,7 +466,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Семьи</h1>
@@ -507,7 +507,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {!all ? <Notice tone="err">Не удалось прочитать семьи. Обновите страницу через минуту.</Notice> : null}
 
       {all ? (
-        <section className="rounded-card bg-paper-deep p-4 text-sm shadow-card">
+        <section className="rounded-card border border-line bg-paper p-4 text-sm">
           <p>
             Семей: <b>{t.families}</b> (сами {t.family} · киоск {t.kiosk}) · готовых глав: {t.readyChapters}
           </p>

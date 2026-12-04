@@ -11,17 +11,21 @@ import type { ChapterPiece } from "@/lib/book/chapters";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView } from "@/lib/book/view/types";
 import { decisionsCountText, type DecisionItem } from "@/lib/decisions/items";
+import { BackLink } from "@/components/ui/AppHeader";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { RecipeCard } from "./RecipeCard";
 
 type Action = (fd: FormData) => void | Promise<void>;
 
 const details =
-  "group rounded-card border border-line bg-paper [interpolate-size:allow-keywords] [&::details-content]:h-0 [&::details-content]:overflow-hidden [&::details-content]:transition-all [&::details-content]:duration-300 [&::details-content]:[transition-behavior:allow-discrete] open:[&::details-content]:h-auto";
+  "group rounded-card border border-line bg-paper [interpolate-size:allow-keywords] [&::details-content]:h-0 [&::details-content]:overflow-hidden [&::details-content]:transition-all [&::details-content]:duration-240 motion-reduce:[&::details-content]:transition-none [&::details-content]:[transition-behavior:allow-discrete] open:[&::details-content]:h-auto";
 const summary = "flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden";
+// D2: кнопки решений — базовые (primary / secondary); выбранный вариант — чернилами, как было
 const btn = "min-h-12 w-full rounded-button px-4 py-3 text-base";
-const primary = `${btn} bg-ink text-paper`;
-const secondary = `${btn} border border-line bg-paper text-ink`;
-const fix = "flex min-h-12 w-full items-center justify-center rounded-button border border-jade/60 bg-paper px-4 py-3 text-base text-ink";
+const primary = buttonCls("primary", "md", "w-full");
+const secondary = buttonCls("secondary", "md", "w-full");
+const fix = buttonCls("secondary", "md", "w-full", "border-jade/60");
 
 const EXCERPT = 280;
 const cut = (s: string) => (s.length > EXCERPT ? `${s.slice(0, EXCERPT).replace(/\s+\S*$/, "")}…` : s);
@@ -47,7 +51,7 @@ function Change({ item }: { item: DecisionItem }) {
   const c = item.change;
   if (!c) return null;
   return (
-    <div data-testid="decision-change" className="flex flex-col gap-2 rounded-card bg-paper-deep px-4 py-3">
+    <div data-testid="decision-change" className={cardCls("deep", "md", "flex flex-col gap-2")}>
       <p className="text-sm tracking-widest text-seal uppercase">{c.what}</p>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-elder">
         <span className="flex flex-col">
@@ -213,10 +217,8 @@ export function DecisionsPage({
   return (
     <main data-testid="decisions-page" className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-6">
       {hub ? (
-        <nav>
-          <Link href={`${hub}#tile-decisions`} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
-            ← Оглавление
-          </Link>
+        <nav className="flex min-h-14 items-center border-b border-line">
+          <BackLink href={`${hub}#tile-decisions`}>← Оглавление</BackLink>
         </nav>
       ) : null}
       {top}
@@ -251,7 +253,7 @@ export function DecisionsPage({
             ))}
           </ul>
         ) : (
-          <p className="rounded-card bg-paper-deep px-4 py-3 text-ink-soft">Анкета, рассказы и древо друг с другом не спорят.</p>
+          <p className={cardCls("deep", "md", "text-ink-soft")}>Анкета, рассказы и древо друг с другом не спорят.</p>
         )}
         {done.length ? (
           <details className={details}>
@@ -282,7 +284,7 @@ export function DecisionsPage({
             ))}
           </ul>
         ) : (
-          <p className="rounded-card bg-paper-deep px-4 py-3 text-ink-soft">Выбирать пока не из чего: собранных глав ещё нет.</p>
+          <p className={cardCls("deep", "md", "text-ink-soft")}>Выбирать пока не из чего: собранных глав ещё нет.</p>
         )}
         {d?.recipes.length ? (
           <ul className="flex flex-col gap-3">

@@ -1,6 +1,8 @@
 "use client";
 // Кнопка записи с таймером, паузой, прослушиванием и запасным путём «загрузить файл».
 import { useEffect, useRef, useState } from "react";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import type { DraftMeta } from "./draft";
 import { timerView } from "./long";
 import { formatTime } from "./mime";
@@ -64,14 +66,28 @@ function PartsPlayer({ parts }: { parts: TakePart[] }) {
           Часть {n + 1} из {parts.length}
         </span>
         <span className="flex gap-2">
-          <button type="button" disabled={n === 0} onClick={() => setI(n - 1)} className="rounded-button border border-line bg-paper px-4 py-2 text-ink-soft disabled:opacity-40">
+          <button type="button" disabled={n === 0} onClick={() => setI(n - 1)} className={buttonCls("secondary", "md", "py-2 text-ink-soft disabled:opacity-40")}>
             ← Назад
           </button>
-          <button type="button" disabled={n + 1 >= parts.length} onClick={() => setI(n + 1)} className="rounded-button border border-line bg-paper px-4 py-2 text-ink-soft disabled:opacity-40">
+          <button type="button" disabled={n + 1 >= parts.length} onClick={() => setI(n + 1)} className={buttonCls("secondary", "md", "py-2 text-ink-soft disabled:opacity-40")}>
             Дальше →
           </button>
         </span>
       </div>
+    </div>
+  );
+}
+
+// D2 «Переплёт»: волна под таймером — декоративная (aria-hidden), без анализа звука: только стиль.
+// Высоты — постоянные, «дышат» общим CSS (.rec-wave в app/globals.css); на паузе и при prefers-reduced-motion стоят.
+const WAVE = [10, 18, 28, 16, 34, 22, 12, 26, 38, 20, 14, 30, 24, 36, 18, 10, 22, 32, 16, 28, 12, 24, 34, 18];
+
+function Wave({ paused }: { paused: boolean }) {
+  return (
+    <div aria-hidden className="rec-wave flex h-10 items-center gap-1" data-paused={paused ? "true" : "false"}>
+      {WAVE.map((h, i) => (
+        <span key={i} className={`w-1 rounded-full ${paused ? "bg-line" : i % 3 === 0 ? "bg-seal" : "bg-seal/50"}`} style={{ height: h, animationDelay: `${(i % 6) * 110}ms` }} />
+      ))}
     </div>
   );
 }
@@ -153,7 +169,7 @@ export function Recorder({
           type="button"
           onClick={() => void r.start()}
           disabled={r.state === "requesting"}
-          className="flex items-center justify-center gap-3 rounded-button bg-seal px-6 py-5 text-elder font-semibold text-paper shadow-card active:bg-seal-dark disabled:opacity-60"
+          className={buttonCls("primary", "lg", `gap-3 py-5 text-elder ${MAIN}`)}
         >
           <span aria-hidden className="inline-block size-4 rounded-full bg-paper" />
           {r.state === "requesting" ? "Включаем микрофон…" : startLabel}
@@ -161,7 +177,7 @@ export function Recorder({
       )}
 
       {(recording || paused) && (
-        <div className="flex flex-col items-center gap-4 rounded-card bg-paper-deep p-5 shadow-card">
+        <div className={cardCls("paper", "md", "flex flex-col items-center gap-4")}>
           <div className="flex items-center gap-3" aria-live="polite">
             <span aria-hidden className={`inline-block size-4 rounded-full ${recording ? "animate-pulse bg-seal" : "bg-muted"}`} />
             <span
@@ -198,25 +214,28 @@ export function Recorder({
               {recording ? (left <= 30 ? `Осталось ${Math.ceil(left)} секунд` : "Идёт запись — говорите спокойно, не торопитесь") : "Пауза"}
             </p>
           )}
-          <div className="grid w-full grid-cols-2 gap-3">
-            {recording ? (
-              <button type="button" onClick={r.pause} className="rounded-button border border-line bg-paper px-4 py-3 text-lg">
-                Пауза
-              </button>
-            ) : (
-              <button type="button" onClick={r.resume} className="rounded-button border border-line bg-paper px-4 py-3 text-lg">
-                Продолжить
-              </button>
-            )}
-            <button type="button" onClick={r.stop} className="rounded-button bg-ink px-4 py-3 text-lg text-paper">
-              Готово
+          <Wave paused={!recording} />
+          {/* D2: главное действие — «Готово» печатью во всю ширину; «Пауза» / «Продолжить» — второй уровень */}
+          <button type="button" onClick={r.stop} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
+            <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+            Готово
+          </button>
+          {recording ? (
+            <button type="button" onClick={r.pause} className={buttonCls("secondary", "md", "w-full text-lg")}>
+              Пауза
             </button>
-          </div>
+          ) : (
+            <button type="button" onClick={r.resume} className={buttonCls("secondary", "md", "w-full text-lg")}>
+              Продолжить
+            </button>
+          )}
         </div>
       )}
 
       {r.state === "stopped" && r.take && (
-        <div className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card">
+        <div className={cardCls("paper", "md", "flex flex-col gap-3")}>
           <p className="text-ink-soft">
             {r.take.source === "file" ? "Файл выбран" : "Запись готова"}
             {r.take.durationSec > 0 ? ` · ${formatTime(r.take.durationSec)}` : ""}. Прослушайте перед отправкой:
@@ -231,22 +250,22 @@ export function Recorder({
             type="button"
             onClick={() => void send()}
             disabled={sending}
-            className="rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
+            className={buttonCls("primary", "lg", `py-4 text-elder ${MAIN}`)}
           >
             {sending ? `Отправляем… ${Math.round(progress * 100)}%` : sendLabel}
           </button>
-          <button type="button" onClick={r.reset} disabled={sending} className="rounded-button border border-line px-4 py-3 text-ink-soft">
+          <button type="button" onClick={r.reset} disabled={sending} className={buttonCls("secondary", "md", "text-ink-soft")}>
             Записать заново
           </button>
         </div>
       )}
 
-      {r.notice && <p className="rounded-card border border-warning/40 bg-paper p-4 text-ink">{r.notice}</p>}
-      {(r.error || sendError) && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{sendError ?? r.error}</p>}
+      {r.notice && <p className={cardCls("paper", "md", "text-ink", "border-warning/40")}>{r.notice}</p>}
+      {(r.error || sendError) && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{sendError ?? r.error}</p>}
 
       {allowFile && !recording && !paused && !sending && (
         <>
-          <button type="button" onClick={() => fileInput.current?.click()} className="text-center text-ink-soft underline underline-offset-4">
+          <button type="button" onClick={() => fileInput.current?.click()} className={buttonCls("quiet", "md", "underline")}>
             или загрузить запись из диктофона
           </button>
           <input ref={fileInput} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac" className="hidden" onChange={(e) => void onFile(e)} />

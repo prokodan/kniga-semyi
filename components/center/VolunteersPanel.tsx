@@ -36,7 +36,7 @@ export function VolunteersPanel({ volunteers }: { volunteers: VolunteerItem[] })
   return (
     <div className="flex flex-col gap-4">
       <form
-        className="flex flex-col gap-2 rounded-card bg-paper-deep p-4 shadow-card sm:flex-row sm:items-end"
+        className="flex flex-col gap-2 rounded-card border border-line bg-paper p-4 sm:flex-row sm:items-end"
         onSubmit={async (e) => {
           e.preventDefault();
           const n = name.trim();

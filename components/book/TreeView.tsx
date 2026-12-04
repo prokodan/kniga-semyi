@@ -7,6 +7,8 @@
 // (нет действий или capabilities.canEdit = false — только чтение: без «Исправить», «Это тот же человек», «Поставить на
 // древо», фото и «Добавить человека»), ссылки — пропсом links (у киоска ссылок с токеном нет). Семья, центр, киоск.
 import Link from "next/link";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PLACE_ROLES, type PlaceRole } from "@/lib/tree/edit";
@@ -17,11 +19,12 @@ import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 import { squarePhoto } from "./squarePhoto";
 
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
-const primary = "min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50";
-const secondary = "min-h-12 rounded-button border border-line bg-paper px-4 py-3 text-lg text-ink disabled:opacity-50";
+// D2: кнопки — базовые (components/ui/Button), крупным шрифтом
+const primary = buttonCls("primary", "md", "text-lg");
+const secondary = buttonCls("secondary", "md", "text-lg");
 const linkRow = "flex min-h-12 items-center justify-between gap-3 rounded-card px-4 py-3";
-const round = "flex size-12 items-center justify-center rounded-button border border-line bg-paper text-2xl text-ink active:bg-paper-deep";
-const tool = "inline-flex min-h-12 items-center gap-2 rounded-button border border-line bg-paper px-4 text-base text-ink active:bg-paper-deep";
+const round = "press flex size-12 items-center justify-center rounded-button border border-line bg-paper text-2xl text-ink active:bg-paper-deep";
+const tool = "press inline-flex min-h-12 items-center gap-2 rounded-button border border-line bg-paper px-4 text-base text-ink active:bg-paper-deep";
 
 type Mode = "view" | "edit" | "merge" | "place";
 type Xform = { x: number; y: number; s: number };
@@ -186,7 +189,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
       )}
 
       {model.nodes.length === 0 ? (
-        <p className="rounded-card bg-paper-deep p-4 text-ink-soft">
+        <p className={cardCls("deep", "md", "text-ink-soft")}>
           {edit ? "Древо появится, когда соберётся первая глава. А пока можно добавить людей вручную — внизу страницы." : "Древо появится, когда соберётся первая глава."}
         </p>
       ) : (
@@ -251,7 +254,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
               <li key={o.id}>
                 <button
                   type="button"
-                  className="min-h-12 rounded-button border border-line bg-paper px-4 py-2 text-left text-base"
+                  className="press min-h-12 rounded-button border border-line bg-paper px-4 py-2 text-left text-base active:bg-paper-deep"
                   onClick={() => open(o.id, "view")}
                   aria-label={`${o.name}${o.label ? `, ${o.label.ru}` : ""}${edit ? " — поставить на древо" : ""}`}
                 >
@@ -594,7 +597,7 @@ function TreeCanvas({
               scroll={false}
               data-testid="tree-more"
               aria-label={`Показать ещё ${c.count}: семья ${owner?.name ?? ""}`}
-              className="absolute flex items-center justify-center rounded-button border border-gold bg-paper text-base font-semibold text-ink shadow-card"
+              className="absolute flex items-center justify-center rounded-button border border-gold bg-paper text-base font-semibold text-ink"
               style={{ left: c.x, top: c.y, width: CARD.chipW, height: CARD.chipH }}
             >
               + ещё {c.count}
@@ -660,7 +663,7 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
       onClick={onOpen}
       data-testid="tree-person"
       aria-label={ariaName(n)}
-      className={`absolute block overflow-hidden rounded-card bg-paper p-0 text-center shadow-card ${border} ${active ? "ring-2 ring-ink" : ""}`}
+      className={`absolute block overflow-hidden rounded-card bg-paper p-0 text-center ${border} ${active ? "ring-2 ring-ink" : ""}`}
       style={{ left: n.x, top: n.y, width: CARD.w, height: CARD.h }}
     >
       {/* содержимое прижато к верху: Safari центрирует содержимое кнопки — так ничего не уходит вверх (#277) */}
@@ -720,7 +723,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
                     type="button"
                     onClick={() => onOpen(n.id)}
                     aria-label={ariaName(n)}
-                    className={`flex min-h-16 w-full items-center gap-3 rounded-card border bg-paper px-3 py-2 text-left ${n.isViewer ? "border-seal" : n.loose ? "border-dashed border-muted" : "border-line"}`}
+                    className={`press flex min-h-16 w-full items-center gap-3 rounded-card border bg-paper px-3 py-2 text-left active:bg-paper-deep ${n.isViewer ? "border-seal" : n.loose ? "border-dashed border-muted" : "border-line"}`}
                   >
                     <Avatar n={n} photo={photos[n.id]} size="list" />
                     <span className="flex min-w-0 flex-col">

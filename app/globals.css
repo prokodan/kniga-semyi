@@ -11,7 +11,7 @@
   --color-paper-deep: #f2eadc;
   --color-ink: #2b2420;
   --color-ink-soft: #4a403a;
-  --color-muted: #8a7f76;
+  --color-muted: #6e645c; /* D2: было #8a7f76 (3,6:1 на бумаге) → ~5:1 */
   --color-line: #e3d8c8;
   --color-seal: #b8402f;
   --color-seal-dark: #8f2f22;
@@ -24,7 +24,9 @@
   --font-sans: "Inter", "Noto Sans", "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Noto Serif", "Noto Serif KR", "PT Serif", Georgia, serif;
 
-  --radius-card: 1.25rem;
+  /* D2 «Переплёт»: отступы только по шкале 4 / 8 / 12 / 16 / 24 / 32 px = классы 1 / 2 / 3 / 4 / 6 / 8
+     (p-1…p-8, gap-1…gap-8 — шаг Tailwind 4 px, своих имён не вводим: они спорят с max-w-*). */
+  --radius-card: 1rem; /* 16 px */
   --radius-button: 999px;
 
   /* Крупная типографика для старших и киоска */
@@ -33,6 +35,7 @@
   --text-kiosk: 1.75rem;
   --text-kiosk--line-height: 1.5;
 
+  /* Тень — только у главного действия экрана (Button variant="primary"); карточки — линией line, без тени. */
   --shadow-card: 0 1px 2px rgb(43 36 32 / 0.06), 0 8px 24px rgb(43 36 32 / 0.06);
 }
 
@@ -53,4 +56,103 @@ button,
 [role="button"],
 a.button {
   min-height: 48px;
+}
+
+/* ——— D2 «Переплёт»: движение. Только стили — поведение и тексты те же. prefers-reduced-motion → без анимаций. ——— */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes rec-wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* В слое base: классы Tailwind на элементе (utilities) сильнее этих правил. */
+@layer base {
+  /* Раскрытие Disclosure: grid-rows 0fr → 1fr, 240 мс; стрелка поворачивается. Без поддержки ::details-content — как обычный <details>. */
+  .disclosure > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .disclosure-body {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Появление страницы — подъём 8 px + проявление, 180 мс */
+    main {
+      animation: page-in 180ms ease-out;
+    }
+
+    /* Нажатие на кнопки и плитки — scale .98, 120 мс */
+    button:not(:disabled),
+    a.button,
+    .press {
+      transition-property: transform, background-color, border-color, color, opacity;
+      transition-duration: 120ms;
+      transition-timing-function: ease-out;
+    }
+    button:not(:disabled):active,
+    a.button:active,
+    .press:active {
+      transform: scale(0.98);
+    }
+
+    .disclosure::details-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition:
+        grid-template-rows 240ms ease,
+        content-visibility 240ms allow-discrete;
+    }
+    .disclosure[open]::details-content {
+      grid-template-rows: 1fr;
+    }
+    .disclosure-chevron {
+      transition: transform 240ms ease;
+    }
+
+    /* Остальные <details> приложения — плавно: высота (где браузер умеет auto) и проявление, 240 мс */
+    :root {
+      interpolate-size: allow-keywords;
+    }
+    details:not(.disclosure)::details-content {
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        block-size 240ms ease,
+        opacity 240ms ease,
+        content-visibility 240ms allow-discrete;
+    }
+    details:not(.disclosure)[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+
+    /* Волна записи (декоративная) */
+    .rec-wave > span {
+      transform-origin: center;
+      animation: rec-wave 900ms ease-in-out infinite;
+    }
+    .rec-wave[data-paused="true"] > span {
+      animation-play-state: paused;
+    }
+  }
+
+  .disclosure[open] > summary .disclosure-chevron {
+    transform: rotate(90deg);
+  }
 }

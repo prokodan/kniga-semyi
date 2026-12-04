@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { kField, kioskPost, kPrimary } from "./ui";
+import { cardCls } from "@/components/ui/Card";
 
 // Вход волонтёра по PIN. Проверка — на сервере (/api/kiosk/login), неверный PIN — без подсказок.
 export function PinForm() {
@@ -42,7 +43,7 @@ export function PinForm() {
         />
       </label>
       {error && (
-        <p role="alert" className="rounded-card border border-danger/40 bg-paper p-4 text-center text-elder text-danger">
+        <p role="alert" className={cardCls("paper", "md", "text-center text-elder text-danger", "border-danger/40")}>
           {error}
         </p>
       )}

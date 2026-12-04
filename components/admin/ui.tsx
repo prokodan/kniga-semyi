@@ -1,9 +1,12 @@
 // Базовые куски админки: секция, полоса заполнения, бейдж, форматирование. Только токены из globals.css.
+// D2 «Переплёт»: секция и карточка — базовая Card (линия, радиус 16, без тени), кнопки — базовые Button.
 import type { ReactNode } from "react";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 
 export function Section({ id, title, hint, children }: { id?: string; title: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-4 rounded-card bg-paper-deep p-4 shadow-card sm:p-5">
+    <section id={id} className={cardCls("paper", "md", "scroll-mt-4")}>
       <h2 className="font-serif text-xl">{title}</h2>
       {hint ? <p className="mt-1 text-sm text-muted">{hint}</p> : null}
       <div className="mt-3 flex flex-col gap-3">{children}</div>
@@ -13,7 +16,7 @@ export function Section({ id, title, hint, children }: { id?: string; title: str
 
 export function Card({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <div id={id} className="scroll-mt-4 rounded-card border border-line bg-paper p-3 sm:p-4">
+    <div id={id} className={cardCls("paper", "sm", "scroll-mt-4 sm:p-4")}>
       {children}
     </div>
   );
@@ -99,7 +102,5 @@ export function fmtIn(fromIso: string, toIso: string): string {
 
 export const inputCls =
   "min-h-12 w-full rounded-card border border-line bg-paper px-3 text-base text-ink focus:border-seal focus:outline-none";
-export const btnCls =
-  "min-h-12 rounded-button bg-seal px-5 text-base font-medium text-paper active:bg-seal-dark disabled:opacity-50";
-export const btnGhostCls =
-  "min-h-12 rounded-button border border-line bg-paper px-4 text-base text-ink active:bg-paper-deep";
+export const btnCls = buttonCls("primary");
+export const btnGhostCls = buttonCls("secondary");
