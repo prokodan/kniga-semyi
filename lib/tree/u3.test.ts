@@ -106,3 +106,11 @@ describe("U3-6: бабушка без имени — «Хальмони», ка�
     expect([...model.nodes, ...model.hidden].find((n) => n.label?.ru === "бабушка")?.name).toBe("Бабушка");
   });
 });
+
+describe("#779: «Хальмони · бабушка» — слово семьи и роль", () => {
+  it("у узла без имени со словом семьи всегда есть роль", () => {
+    const { model } = build(kim(true));
+    for (const n of [...model.nodes, ...model.hidden].filter((x) => x.kinOnly)) expect(n.label?.ru, n.name).toBeTruthy();
+    expect([...model.nodes, ...model.hidden].find((n) => n.name === "Хальмони")?.label?.ru).toBe("бабушка");
+  });
+});
