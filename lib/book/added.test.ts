@@ -1,6 +1,6 @@
 // #414 п. 3: «Добавлено N глав после сборки — пересоберите книгу».
 import { describe, expect, it } from "vitest";
-import { addedNote, bookCountText, countAddedSections, countAddedSince, countSections } from "./added";
+import { addedNote, bookCountText, countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 
 describe("главы после сборки книги", () => {
   const ch = (created_at: string) => ({ created_at });
@@ -56,3 +56,23 @@ describe("главы после сборки книги", () => {
     expect(addedNote(1, 2)).toBe("Добавлена 1 глава (2 рассказа) после сборки — пересоберите книгу");
   });
 });
+
+describe("#784: глава из одних перенесённых кусков — тоже глава экрана книги (как в PDF)", () => {
+  it("раздел с показанной главой без своих рассказов добавляется к числу глав; с рассказами — не дублируется", () => {
+    const stories = [
+      { id: "s1", block: "roots", created_at: "2026-12-01T10:00:00Z" },
+      { id: "s2", block: "youth", created_at: "2026-12-01T11:00:00Z" },
+    ];
+    const shown = [
+      { block: "roots", created_at: "2026-12-02T10:00:00Z" },
+      { block: "traditions", created_at: "2026-12-03T10:00:00Z" },
+    ];
+    const extra = piecesOnlySections(shown, stories);
+    expect(extra.map((c) => c.block)).toEqual(["traditions"]);
+    expect(countSections(stories) + extra.length).toBe(3);
+    // после сборки 02.12 — глава из кусков появилась позже: «добавлено» её тоже считает
+    expect(countAddedSections(stories, "2026-12-02T12:00:00Z") + countAddedSince(extra, "2026-12-02T12:00:00Z")).toBe(1);
+    expect(piecesOnlySections(shown, [...stories, { block: "traditions" }])).toEqual([]);
+  });
+});
+
