@@ -1,6 +1,7 @@
 // #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.5, §3.8): метрики главы без ИИ — «Перечень имён» и «Голос».
 // Одни и те же функции считают eval (eval/assembler.ts, откуда они перенесены из #425 без изменений) и проверки главы в
 // продукте (lib/book/assemble/checks.ts). Чистые функции, без сервера.
+import { isShortList } from "./ladder";
 
 // ---------------- нормализация ----------------
 
@@ -75,16 +76,28 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
   let flagged = 0;
   let maxNew = 0;
   const examples: NamesMetric["examples"] = [];
+  const hasPerson = personCounter(people);
   for (const p of paragraphs) {
     const toks = tokens(p);
-    const fresh: string[] = [];
+    const idx: number[] = [];
     people.forEach((aliases, i) => {
       if (seen.has(i)) return;
       if (aliases.some((a) => hasAlias(toks, a))) {
         seen.add(i);
-        fresh.push(aliases[0]!);
+        idx.push(i);
       }
     });
+    // находка Данила 04.12: короткое перечисление внутри фразы («Нас четверо: Валя, старшая, я, Коля, Люба») — слова
+    // рассказчика, а не абзац-перечень: его люди дальше уже не новые, но в счёт абзаца не идут (isShortList)
+    const listed = new Set<number>();
+    if (idx.length >= threshold && !p.includes("\n")) {
+      for (const sentence of splitSentences(p)) {
+        const st = tokens(sentence);
+        const here = idx.filter((i) => people[i]!.some((a) => hasAlias(st, a)));
+        if (here.length >= threshold && isShortList(sentence, hasPerson)) for (const i of here) listed.add(i);
+      }
+    }
+    const fresh = idx.filter((i) => !listed.has(i)).map((i) => people[i]![0]!);
     maxNew = Math.max(maxNew, fresh.length);
     if (fresh.length >= threshold) {
       flagged += 1;
@@ -93,6 +106,12 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
   }
   return { paragraphs: paragraphs.length, flagged, share: paragraphs.length ? flagged / paragraphs.length : 0, maxNew, examples };
 }
+
+/** Сколько людей из списка названо в куске текста — для разбора фразы-перечня (ladder.ts). */
+const personCounter = (people: readonly (readonly string[])[]) => (text: string) => {
+  const toks = tokens(text);
+  return people.filter((aliases) => aliases.some((a) => hasAlias(toks, a))).length;
+};
 
 /**
  * Абзац, где появляются ≥ threshold новых людей, названных по имени, делим МЕЖДУ предложениями: предложение, с которым
@@ -106,12 +125,19 @@ export function splitCrowdedText(text: string, allPeople: readonly (readonly str
   const seen = new Set<number>();
   const out: string[] = [];
   let split = 0;
+  const hasPerson = personCounter(people);
   for (const p of splitParagraphs(text)) {
     let cur: string[] = [];
     let curNew = 0;
     for (const sentence of splitSentences(p)) {
       const toks = tokens(sentence);
       const fresh = people.map((aliases, i) => (!seen.has(i) && aliases.some((a) => hasAlias(toks, a)) ? i : -1)).filter((i) => i >= 0);
+      // короткое перечисление внутри фразы — не перечень (namesMetric): абзац из-за него не делим
+      if (fresh.length >= threshold && isShortList(sentence, hasPerson)) {
+        cur.push(sentence.trim());
+        for (const i of fresh) seen.add(i);
+        continue;
+      }
       if (cur.length && fresh.length && curNew + fresh.length >= threshold) {
         out.push(cur.join(" "));
         cur = [];

@@ -626,6 +626,8 @@ function Chapter({
         </Text>
         <Text style={s.h1}>{ch.title}</Text>
         {ch.titleKo && <Text style={{ ...s.h1ko, fontFamily: font }}>{ch.titleKo}</Text>}
+        {/* #735: кусок в разделе без своих рассказов — откуда он, подписью под названием раздела */}
+        {ch.source && <Text style={{ fontSize: 8.5, color: COLOR.muted, lineHeight: 1.4, marginTop: 4 }}>{ch.source}</Text>}
         <View style={s.rule} />
 
         {/* #415: на русской странице — только русская цитата; цитата второго языка — на его странице ниже */}

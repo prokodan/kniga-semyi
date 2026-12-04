@@ -14,13 +14,20 @@ export type ChapterStory = Pick<
   "id" | "block" | "title" | "title_ko" | "quote" | "quote_ko" | "text_ru" | "text_ko" | "sort_order" | "created_at" | "status" | "parent_story_id"
 >;
 
+/**
+ * Рассказ книги. source (#685 / #735, флаг multi_topic) — у куска, который печатается в разделе без своих рассказов:
+ * заголовок записи — название раздела, а «Из рассказа «…» (глава «…»)» — подпись под ним, не заголовок и не строка
+ * оглавления. У обычных рассказов поля нет.
+ */
+export type BookStory = ChapterStory & { source?: string };
+
 export interface BookInput {
   /** Название на обложке и в колонтитуле, например «Книга семьи Ким» */
   title: string;
   storyteller: Pick<Storyteller, "name" | "name_ko" | "birth_year" | "death_year" | "birth_place">;
   /** Фото рассказчика (jpg/png) или null */
   photo: Buffer | null;
-  stories: ChapterStory[];
+  stories: BookStory[];
   /** Абсолютная ссылка на голос главы для QR (подписанная /listen/<id>?s=) */
   voiceUrl: (storyId: string) => string;
   /** Дед или бабушка (books.cover.elder, задаётся в базе — демо). Не задано — по полу рассказчика. */
@@ -86,6 +93,11 @@ export interface SectionInput {
   /** Истории главы по порядку (stories.id) */
   storyOrder: readonly string[];
   voiceUrl: string;
+  /**
+   * #735 (флаг multi_topic): рассказы ДРУГИХ разделов, чьи куски вошли в главу (stories.id). Глава из одних кусков
+   * своих рассказов не имеет — печатается, пока в книге есть хотя бы один такой рассказ. Без флага поля нет.
+   */
+  pieces?: readonly string[];
 }
 
 export type Elder = "grandfather" | "grandmother";
@@ -174,6 +186,8 @@ export interface BookChapter {
   textRu: string;
   textKo: string | null;
   voiceUrl: string;
+  /** #735: подпись «Из рассказа «…» (глава «…»)» под заголовком — кусок в разделе без своих рассказов (BookStory.source) */
+  source?: string;
 }
 
 /** #464: текст главы-раздела на одном языке — подзаголовок, эпиграф, абзацы с подзаголовками и «лесенкой». */
@@ -327,17 +341,30 @@ export function piecesText(pieces: readonly ChapterPiece[]): string {
   return pieces.map((p) => (p.kind === "ladder" ? p.lines.join("\n") : p.text)).join("\n\n");
 }
 
+/** #735: рассказы других разделов, чьи куски вошли в главу и которые есть в книге. */
+const piecesInBook = (sec: SectionInput, all: readonly BookChapter[]) => (sec.pieces ?? []).filter((id) => all.some((c) => c.id === id && c.block !== sec.block));
+
+/**
+ * Разделы, которые есть в книге, — для номера главы («Глава 3»): разделы рассказов и (#735) разделы глав из одних
+ * кусков — своих рассказов у такого раздела нет, а глава есть. Без кусков — те же разделы рассказов, что раньше.
+ */
+function presentBlocks(input: BookInput, all: readonly BookChapter[]): (LifeBlock | null)[] {
+  return [...all.map((c) => c.block), ...(input.sections ?? []).filter((sec) => piecesInBook(sec, all).length > 0).map((sec) => sec.block)];
+}
+
 /**
  * #464: главы-разделы книги. Раздел печатается главой, только если его истории есть в книге (готовы); глава, у которой
  * не осталось ни одной истории (удалены, перезаписаны), не печатается — раздел идёт историями.
+ * #735 (флаг multi_topic): глава из одних кусков чужих рассказов (sec.pieces) печатается, пока эти рассказы есть в книге;
+ * сами рассказы остаются в своих разделах (storyIds — только свои рассказы раздела).
  */
 function composeSections(input: BookInput, all: readonly BookChapter[], second: SecondLang | null, ko: boolean): SectionChapter[] {
   const out: SectionChapter[] = [];
-  const present = all.map((c) => c.block);
+  const present = presentBlocks(input, all);
   for (const sec of input.sections ?? []) {
     if (out.some((x) => x.block === sec.block)) continue;
     const inBook = sec.storyOrder.map((id) => all.find((c) => c.id === id && c.block === sec.block)).filter((c): c is BookChapter => Boolean(c));
-    if (!inBook.length) continue;
+    if (!inBook.length && !piecesInBook(sec, all).length) continue;
     const block = BLOCKS.find((b) => b.id === sec.block);
     const tr = second ? sec.texts[second] : undefined;
     out.push({
@@ -378,6 +405,7 @@ export function composeBook(input: BookInput): BookModel {
       textRu: s.text_ru!.trim(),
       textKo: (second && tr.text?.trim()) || null,
       voiceUrl: input.voiceUrl(s.id),
+      ...(s.source?.trim() ? { source: s.source.trim() } : {}),
     };
   });
 
@@ -398,7 +426,7 @@ export function composeBook(input: BookInput): BookModel {
   for (const ch of regular) if (!BLOCKS.some((b) => b.id === ch.block)) units.push({ kind: "story", chapter: ch });
 
   const groups: TocGroup[] = [];
-  const present = all.map((c) => c.block);
+  const present = presentBlocks(input, all);
   for (const u of units) {
     if (u.kind === "section") {
       groups.push({ ru: u.section.blockRu, ko: u.section.blockKo, chapters: [], section: u.section });

@@ -348,6 +348,12 @@ describe("уровень книги целиком и #517", () => {
     expect(chaptersUpdated([{ ...roots, text: "Новый текст главы." }], ST, built)).toBe(true);
     expect(chaptersUpdated([roots, row({ block: "childhood", source_hash: "h2" })], ST, built)).toBe(true);
     expect(chaptersUpdated([{ ...roots, review: { show: "stories", by: "Данил", at: "2026-12-02T08:00:00Z", hash: "h-roots" } }], ST, built)).toBe(true);
+    // находка Данила 04.12 (multi_topic): PDF сам не пересобирается — экран книги узнаёт по подписи, что он устарел.
+    // Собрана новая глава из одних перенесённых кусков (#735: в story_order — рассказ другого раздела) или кусок унесён
+    // из главы (её текст стал другим) — «Главы обновились — пересоберите книгу»
+    const pieces = row({ block: "traditions", source_hash: "h-tr", story_order: roots.story_order, scores: { fragments: { in: [{ storyId: "a", block: "roots", items: ["T1"], sentences: [2] }] } } });
+    expect(chaptersUpdated([roots, pieces], ST, built)).toBe(true);
+    expect(chaptersUpdated([{ ...roots, text: "Текст главы без унесённого куска.", scores: { fragments: { out: [{ storyId: "a", block: "traditions", items: ["T1"], sentences: [2] }] } } }], ST, built)).toBe(true);
     // отклонённая глава в PDF не входит — её пересборки книгу не трогают
     expect(chaptersUpdated([roots, row({ block: "youth", status: "rejected", updated_at: "2026-12-02T09:00:00Z" })], ST, built)).toBe(false);
     // PDF собран до этой волны (подписи нет) — по времени готовых глав; нет PDF — нечего обновлять

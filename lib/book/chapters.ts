@@ -7,7 +7,8 @@
 //  - text — абзацы через пустую строку; абзац со строками через одиночный «\n» — «лесенка» предков;
 //  - captions — [{ paragraph, text, item }]: подзаголовок перед абзацем № paragraph (с 0);
 //  - title — подзаголовок главы, epigraph — эпиграф, story_order — истории главы по порядку.
-// Эпиграф, который дословно повторяет подзаголовок или первую фразу главы, не показываем (shownEpigraph).
+// Эпиграф, который дословно повторяет подзаголовок или первую фразу главы, не показываем (shownEpigraph);
+// подзаголовок, который повторяет первую фразу главы, — тоже (shownTitle).
 // Чистые функции без сервера и React: их читают страница семьи, страница голосов главы, PDF и тесты.
 // Сборку (lib/book/assemble/*) этот файл не трогает и от её промптов не зависит — только от формы строки.
 import { BLOCKS } from "@/content/questions/blocks";
@@ -95,12 +96,29 @@ export function shownEpigraph(row: Pick<ChapterRow, "title" | "epigraph">, piece
   return epigraph;
 }
 
+/**
+ * Подзаголовок главы для показа (находка Данила 04.12, staging: «Уштобе, сорок первый» — и подзаголовок, и первая фраза
+ * текста). Подзаголовок, который дословно повторяет первую фразу главы (или её начало), не показываем: глава называется
+ * разделом («Глава 4 · Трудные времена»), фраза остаётся первой строкой. Новые сборки такой подзаголовок не пишут
+ * (lib/book/assemble/checks.ts → compose) — это страховка показа для уже собранных глав. Текст главы не трогаем.
+ */
+export function shownTitle(row: Pick<ChapterRow, "title">, pieces: readonly ChapterPiece[]): string | null {
+  const title = row.title?.trim() || null;
+  const key = plain(title ?? "");
+  if (!title || !key) return title;
+  const first = pieces.find((p) => p.kind !== "caption");
+  if (first?.kind !== "para") return title;
+  const sentence = plain(first.text.split(/(?<=[.!?…])\s+/)[0] ?? "");
+  // начало фразы — повтор, только если подзаголовок из двух и больше слов («Мама» перед «Мама у нас была мастерица…» — не повтор)
+  return sentence === key || (key.includes(" ") && sentence.startsWith(`${key} `)) || (sentence.length >= 8 && key.startsWith(sentence)) ? null : title;
+}
+
 function textOf(row: Pick<ChapterRow, "lang" | "title" | "epigraph" | "text" | "captions">, link: string | null = null): ChapterText | null {
   const pieces = chapterPieces(row);
   if (!pieces.some((p) => p.kind !== "caption")) return null;
   const epigraph = shownEpigraph(row, pieces);
   const first = link?.replace(/\s+/g, " ").trim() || null;
-  return { lang: row.lang, title: row.title?.trim() || null, epigraph, pieces: first ? [{ kind: "para", text: first }, ...pieces] : pieces, link: first };
+  return { lang: row.lang, title: shownTitle(row, pieces), epigraph, pieces: first ? [{ kind: "para", text: first }, ...pieces] : pieces, link: first };
 }
 
 /**

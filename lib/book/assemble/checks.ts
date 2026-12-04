@@ -12,7 +12,7 @@ import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
-import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, ladderStep, listLadder } from "./ladder";
+import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
 import { fold, hasAlias, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
 import { HOME_WORDS, WEAK_STEMS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
 
@@ -540,6 +540,13 @@ function splitCrowded(
         curNew = 0;
         continue;
       }
+      // находка Данила 04.12: короткое перечисление внутри фразы («Нас четверо: Валя, старшая, я, Коля, Люба») остаётся
+      // фразой на своём месте — не столбик и не повод делить абзац; её люди дальше не новые
+      if (n >= NAMES_THRESHOLD && isShortList(s, hasPerson)) {
+        fresh(s, true);
+        cur.push(s);
+        continue;
+      }
       if (cur.length && curNew + n >= NAMES_THRESHOLD) {
         out.push({ ...p, text: cur.join(" ") });
         split += 1;
@@ -657,6 +664,33 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   if (echo) fixed.push(`вопрос интервьюера убран: ${echo}`);
   if (years) fixed.push(`год записан как в историях (словами): ${years}`);
   if (ladderWords) fixed.push(`слова порядка убраны из лесенки («потом», «дальше»): ${ladderWords}`);
+
+  // 3а. находка Данила 04.12: короткий перечень родных, разложенный столбиком (рассказ хранит его строками с правки
+  // #616, или так вернула модель), — снова фразой: «Нас четверо: Валя, старшая, я, Коля, Люба.» Столбик — только для
+  // длинного перечня имён (LIST_LADDER_PEOPLE) и для цепочки предков (её joinShortList не трогает).
+  {
+    const chain = (p: ChapterParagraph) => /жеті ата|жети ата|колен/i.test(spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.title ?? "");
+    const next: ChapterParagraph[] = [];
+    let joinedLists = 0;
+    for (const p of paragraphs) {
+      const prev = next[next.length - 1];
+      const head = prev && !prev.ladder && prev.stories[0] === p.stories[0] && /[:：]$/.test(prev.text.trim()) ? prev : null;
+      const phrase = p.ladder && !chain(p) ? joinShortList(head ? (splitSentences(head.text).at(-1) ?? head.text) : null, p.text.split("\n")) : null;
+      if (!phrase) {
+        next.push(p);
+        continue;
+      }
+      joinedLists += 1;
+      if (head) {
+        const before = splitSentences(head.text).slice(0, -1).join(" ");
+        next[next.length - 1] = { ...head, text: `${before ? `${before} ` : ""}${phrase}` };
+      } else next.push({ ...p, text: phrase, ladder: false });
+    }
+    if (joinedLists) {
+      paragraphs = next;
+      fixed.push(`короткий перечень родных возвращён во фразу (столбик — только для длинного перечня имён): ${joinedLists}`);
+    }
+  }
 
   // 3б. связка голосом ведущего («Теперь про нағашы: …») → слова рассказчика из той же истории
   const narratorSources = [sourceText, ...ordered.flatMap((s) => s.answers)];
@@ -777,6 +811,24 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   if (!subtitle || subWords.some((t) => !srcStems.has(t.slice(0, 5)) && !CONNECTIVES.has(t.slice(0, 5)))) {
     if (subtitle) fixed.push("подзаголовок главы не из слов рассказчика — взят заголовок истории");
     subtitle = ordered[0]?.title ?? "";
+  }
+
+  // 6б. находка Данила 04.12 («Уштобе, сорок первый» — и подзаголовок, и первая фраза главы): подзаголовок не повторяет
+  // начало текста. Совпал — берём заголовок рассказа главы, который начало не повторяет; нет такого — подзаголовка нет
+  // (глава называется разделом: «Глава 4 · Трудные времена»).
+  {
+    const start = paragraphs.find((p) => !p.ladder)?.text ?? "";
+    const first = norm(splitSentences(start)[0] ?? "");
+    const repeats = (t: string) => {
+      const key = norm(t);
+      // начало фразы — повтор, только если заголовок из двух и больше слов («Мама» перед «Мама у нас была мастерица…» — не повтор)
+      return !!key && !!first && (first === key || (key.includes(" ") && first.startsWith(`${key} `)) || (first.length >= 8 && key.startsWith(first)));
+    };
+    if (subtitle && repeats(subtitle)) {
+      const other = ordered.map((s) => s.title.trim().replace(/[.«»"]/g, "").slice(0, 80)).find((t) => t && !repeats(t));
+      fixed.push(other ? "подзаголовок повторял первую фразу главы — взят заголовок рассказа" : "подзаголовок повторял первую фразу главы — убран");
+      subtitle = other ?? "";
+    }
   }
 
   // 6а. #513: эпиграф не повторяет подзаголовок главы и её первую фразу (одна фраза дважды подряд читается как опечатка).
