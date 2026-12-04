@@ -16,7 +16,7 @@
 // ищем его по словам самого куска ответа (byWords), а не только по месту quote.
 // Единица переноса — целое предложение текста после редактора: так «каждое предложение ровно в одной главе» проверяется
 // напрямую (тест fragments.test.ts) — сумма источников глав рассказчика = все предложения всех его рассказов.
-import { SPINE, spineItemsForQuestion, type SpineItem } from "@/content/questions/spine";
+import { SPINE, spineItemsForQuestion, type SlotKind, type SpineItem } from "@/content/questions/spine";
 import { exactYearsRu } from "@/lib/pipeline/years";
 import type { LifeBlock, StoryFact } from "@/lib/types";
 import { fold, splitSentences, tokens } from "./metrics";
@@ -90,16 +90,27 @@ export const sameWord = (a: string, b: string) => a === b || (a.length >= 4 && b
 /** Значимое слово для привязки предложений: от трёх букв (числа — любые). */
 const content = (t: string) => t.length >= 3 || /^\d+$/.test(t);
 
+/** F2: значимое слово цитаты; остальные — предлог, союз, частица («в», «на», «и», «я»). */
+const hardWord = (t: string) => content(t);
+
 /**
  * Где в ответе стоит последовательность слов цитаты: позиции начала с числом совпавших слов ≥ need. Совпадение — по
  * основе слова, допускаются пропуски (модель могла выбросить «ну», «значит»): слово цитаты ищем в окне 2 слов вперёд.
+ * loose (F2, talkers 47304669585, конец цитаты «в совхоз»): только когда строгий поиск ничего не нашёл — в цитате с
+ * предлогами и частицами считаются лишь значимые слова (от трёх букв, числа): предлог мог прозвучать другой
+ * («на совхоз»), а у короткого конца он — половина цитаты.
  */
-function findSeq(stream: readonly Tok[], words: readonly string[], lo: number, hi: number): { at: number; last: number; score: number }[] {
+function findSeqOnce(stream: readonly Tok[], words: readonly string[], lo: number, hi: number, loose: boolean): { at: number; last: number; score: number }[] {
   if (!words.length) return [];
-  const need = words.length <= 2 ? words.length : Math.ceil(words.length * 0.75);
+  const hardN = words.filter(hardWord).length;
+  const soft = loose && hardN > 0 && hardN < words.length;
+  const counted = soft ? hardN : words.length;
+  const need = counted <= 2 ? counted : Math.ceil(counted * 0.75);
+  const firstHard = words.find(hardWord);
   const out: { at: number; last: number; score: number }[] = [];
   for (let i = lo; i < hi; i++) {
-    if (!sameWord(stream[i]!.t, words[0]!) && !(words.length > 2 && sameWord(stream[i]!.t, words[1]!))) continue;
+    const t = stream[i]!.t;
+    if (!sameWord(t, words[0]!) && !(words.length > 2 && sameWord(t, words[1]!)) && !(soft && sameWord(t, firstHard!))) continue;
     let p = i;
     let score = 0;
     let last = i;
@@ -113,7 +124,7 @@ function findSeq(stream: readonly Tok[], words: readonly string[], lo: number, h
         }
       }
       if (hit >= 0) {
-        score += 1;
+        if (!soft || hardWord(w)) score += 1;
         last = hit;
         p = hit + 1;
       }
@@ -121,6 +132,11 @@ function findSeq(stream: readonly Tok[], words: readonly string[], lo: number, h
     if (score >= need) out.push({ at: i, last, score });
   }
   return out;
+}
+
+function findSeq(stream: readonly Tok[], words: readonly string[], lo: number, hi: number): { at: number; last: number; score: number }[] {
+  const strict = findSeqOnce(stream, words, lo, hi, false);
+  return strict.length ? strict : findSeqOnce(stream, words, lo, hi, true);
 }
 
 const TWICE = "начало куска встречается в расшифровке не один раз";
@@ -295,6 +311,11 @@ function questionFor(item: SpineItem, questionId?: string): string {
 export interface CutInput {
   /** раздел, где рассказ записан */
   block: LifeBlock;
+  /**
+   * F2 (#790 п. 4): вопрос банка, на который отвечает рассказ, — его обязательные пункты своей главы держат при себе
+   * фразу, на которую опирается кусок (см. homeMust). Нет — только по разметке.
+   */
+  questionId?: string | null;
   /** текст истории для главы (после редактора) */
   text: string;
   /** ответы рассказчика: основной, потом уточнения */
@@ -419,6 +440,11 @@ function spanMinus(answer: string, index: number, cuts: readonly { index: number
 const NOT_FOUND = "кусок не найден в тексте после редактора";
 /** #745: кусок держится на оставленной фразе, а взять её с собой нельзя — остаётся на месте. */
 export const LEANS = "держится на соседнем предложении";
+/**
+ * F2 (#790 п. 4, решение Данила 04.12): кусок держится на предыдущей фразе, а она несёт обязательный пункт своей главы —
+ * пара остаётся дома. Это не промах раскладки, а правило: eval «Куски в нужной главе» такой кусок в счёт не берёт.
+ */
+export const HOME_PAIR = "держится на фразе с обязательным пунктом своей главы — пара остаётся";
 
 /** Слова в начале фразы, которые её не открывают: междометия, частицы, «какой он был…». */
 const FILLERS = new Set(["ой", "ох", "эх", "ах", "ай", "ну", "а", "и", "да", "вот", "так", "же", "ведь", "знаете", "знаешь", "какой", "какая", "какое", "какие"]);
@@ -488,6 +514,27 @@ export function leansOnPrevious(sentence: string, names: ReadonlySet<string> = n
 }
 
 
+/** Пункт обязательный — у общего банка или у какого-нибудь пакета (R6, T4): пакет семьи раскладка не знает. */
+const isMust = (item: SpineItem) => item.level === "must" || Object.values(item.packLevel ?? {}).includes("must");
+
+/** Слова о людях без имени, которые наполняют слот «кто был в семье» (R2, C1): «Родители мои из-под Посьета». */
+const PEOPLE_WORDS = /^(родител|братья|братьев|сёстры|сестры|сестёр|дети|детей)/;
+
+/**
+ * F2 (#790 п. 4, решение Данила 04.12): несёт ли фраза слот обязательного пункта — того, что пункт собирает: человека
+ * (слово родства, «родители», имя с заглавной не в начале фразы), место (слово с заглавной после предлога места), год.
+ * Слоты-«текст» («черта», «случай») по словам не узнаём — такие пункты держит только разметка.
+ */
+function fillsSlot(sentence: string, kinds: ReadonlySet<SlotKind>): boolean {
+  const raw = [...sentence.matchAll(/[\p{L}]+(?:-[\p{L}]+)*/gu)].map((m) => m[0]);
+  const lower = (i: number) => raw[i]!.toLowerCase();
+  const cap = (i: number) => /^\p{Lu}[\p{Ll}]/u.test(raw[i]!);
+  const place = raw.some((_, i) => i > 0 && cap(i) && BEFORE_PLACE.has(lower(i - 1)));
+  const person = raw.some((w, i) => isKinWord(w) || PEOPLE_WORDS.test(lower(i)) || (i > 0 && cap(i) && raw[i]!.length >= 3 && !BEFORE_PLACE.has(lower(i - 1))));
+  const year = exactYearsRu(sentence).size > 0 || /(?<!\d)(1[89]\d{2}|20[0-4]\d)(?!\d)/.test(sentence);
+  return (person && (kinds.has("name") || kinds.has("home_name") || kinds.has("list"))) || (place && kinds.has("place")) || (year && kinds.has("year"));
+}
+
 /**
  * Куски одной истории в другие главы. canMove(block) — можно ли унести кусок в главу этого раздела: true — да; строка —
  * нет, и это причина (она пишется в kept); false — нет, «в разделе ещё нет своих рассказов» (так было до #735; теперь
@@ -518,6 +565,46 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
     const toChar = piece[piece.length - 1]!.to + (tail.length <= 4 ? tail.length : 0);
     return { index: a, from: fromChar, to: toChar, text: answer.slice(fromChar, toChar).trim() };
   };
+  /**
+   * F2 (talkers 47304669585, W1 «В шестьдесят втором агрономом в совхоз»): кусок — часть ОДНОГО предложения текста. Конец
+   * цитаты короткий («…в совхоз»), а фраза после запятой идёт дальше («…первый день в сапогах на чеке утонул») — внутри
+   * куска меньше половины её слов, и правило «предложение в куске» (within) её не берёт, хотя слова куска стоят в ней
+   * дословно. Единица переноса — целое предложение: берём его, если в нём почти весь кусок (≥ 75 % значимых слов куска,
+   * не меньше двух) и только в нём одном, а кусок — заметная часть фразы (≥ трети её найденных слов): пары слов из длинной
+   * фразы о другом не уносим.
+   */
+  const containing = (from: number, to: number): number | null => {
+    const inner = stream.slice(from, to + 1).filter((x) => content(x.t)).map((x) => x.g);
+    if (inner.length < 2) return null;
+    const holders = anchors
+      .map((a, i) => ({ i, a, n: inner.filter((g) => a.hits.includes(g)).length }))
+      .filter((x) => sure(x.a) && x.n / inner.length >= 0.75 && x.n / x.a.hits.length >= 1 / 3);
+    return holders.length === 1 ? holders[0]!.i : null;
+  };
+  /** Предложения, в которых стоит кусок ответа: по правилу within, иначе — одно предложение, где он целиком (F2). */
+  const sentencesFor = (from: number, to: number): number[] => {
+    const picked = anchors.map((a, i) => (sure(a) && within(a, from, to) ? i : -1)).filter((i) => i >= 0);
+    if (picked.length) return picked;
+    const one = containing(from, to);
+    return one === null ? [] : [one];
+  };
+  /**
+   * F2 (#790 п. 4, решение Данила 04.12): фразы, которые несут обязательный пункт СВОЕЙ главы, — кусок их с собой не уносит
+   * («Родители мои из-под Посьета.» остаётся в «Корнях», даже когда «В тридцать седьмом их привезли…» держится на ней).
+   * Пункт своей главы: из разметки (запись о пункте своей главы — по месту цитаты) или из вопроса, на который отвечает
+   * рассказ (его обязательные пункты своей главы, по слотам: человек, место, год).
+   */
+  const homeMust = new Set<number>();
+  for (const t of input.touched) {
+    const item = itemById.get(t.item);
+    if (!item || item.block !== input.block || !isMust(item)) continue;
+    const at = locateQuote(input.answers, t.quote, t.cue);
+    if (!("error" in at)) for (const i of sentencesFor(at.from, at.to)) homeMust.add(i);
+  }
+  const askedKinds = new Set<SlotKind>(
+    (input.questionId ? spineItemsForQuestion(input.questionId) : []).filter((i) => i.block === input.block && isMust(i)).flatMap((i) => i.slots.map((x) => x.kind)),
+  );
+  const carriesHomeMust = (i: number) => homeMust.has(i) || (askedKinds.size > 0 && fillsSlot(anchors[i]!.text, askedKinds));
   const found: Fragment[] = [];
   /** #713: слова куска есть в ответе, а в тексте после редактора их нет — уйдут с ответом на экскурсию, если она о нём */
   const rewritten = new Map<string, Fragment["answer"]>();
@@ -552,6 +639,8 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
     const want = new Set(piece.map((x) => x.t).filter(content).map(stem));
     const picked = anchors.map((a, i) => (sure(a) && within(a, at.from, at.to) ? i : -1)).filter((i) => i >= 0);
     let range: number[];
+    /** F2: кусок — часть этого предложения; уходит всё предложение — и слова рассказчика (эталон «Голоса») всей фразы */
+    let whole: number | null = null;
     if (picked.length) {
       const first = picked[0]!;
       const last = picked[picked.length - 1]!;
@@ -562,8 +651,11 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
         continue;
       }
     } else {
+      // F2: кусок — часть одного предложения (короткий конец цитаты) — переносим предложение целиком
+      const one = containing(at.from, at.to);
+      if (one !== null) whole = one;
       // #713: редактор переписал кусок (слова те же, место в тексте — у другого ответа) — ищем по словам куска
-      const again = byWords(anchors, want);
+      const again = one !== null ? [one] : byWords(anchors, want);
       if (!again) {
         kept.push({ item: t.item, reason: NOT_FOUND });
         rewritten.set(t.item, spanOf(at.from, at.to));
@@ -581,7 +673,10 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
       kept.push({ item: t.item, reason: `текст после редактора покрывает кусок на ${Math.round(coverage * 100)} % — мало` });
       continue;
     }
-    found.push({ item: item.id, level: t.level, questionId: questionFor(item, t.questionId), block: item.block, sentences: range, answer: spanOf(at.from, at.to) });
+    // F2: предложение целиком — кусок ответа от начала куска до последнего слова этой фразы в том же ответе
+    const own = whole === null ? [] : anchors[whole]!.hits.filter((g) => stream[g]!.a === stream[at.from]!.a);
+    const answerSpan = own.length ? spanOf(Math.min(at.from, ...own), Math.max(at.to, ...own)) : spanOf(at.from, at.to);
+    found.push({ item: item.id, level: t.level, questionId: questionFor(item, t.questionId), block: item.block, sentences: range, answer: answerSpan });
   }
   // #713: ответ на экскурсию целиком — о пункте другой главы: уходит в главу своего пункта вместе с куском, из-за
   // которого её задали. Не уносит: предложения кусков в третьи главы (у них своя запись разметки) и пунктов своей главы.
@@ -645,12 +740,12 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
     /** куда размечено предложение: главы кусков, которые его держат (и тех, что уже оставлены на месте) */
     const left = new Map<number, LifeBlock[]>();
     const marks = (i: number) => [...new Set([...found.filter((f) => f.sentences.includes(i)).map((f) => f.block), ...(left.get(i) ?? [])])];
-    const leave = (f: Fragment) => {
+    const leave = (f: Fragment, reason: string = LEANS) => {
       const at = found.indexOf(f);
       if (at < 0) return;
       found.splice(at, 1);
       for (const i of f.sentences) left.set(i, [...(left.get(i) ?? []), f.block]);
-      kept.push({ item: f.item, reason: LEANS });
+      kept.push({ item: f.item, reason });
     };
     /** Голос и эталон «Голоса»: слова соседней фразы в том же ответе, вплотную к куску — до границы фразы ответа. */
     const stretch = (f: Fragment, i: number, back: boolean) => {
@@ -689,10 +784,12 @@ export function cutStory(input: CutInput, canMoveTo: (block: LifeBlock) => boole
         if (new Set([...ma, ...mb]).size > 1) for (const f of [...holders(a), ...holders(b)]) leave(f);
         continue;
       }
-      // размечено одно: соседнее — о пункте своей главы (stay) — пара остаётся; иначе уходит вместе
+      // размечено одно: соседнее — о пункте своей главы (stay) — пара остаётся; иначе уходит вместе. F2 (#790 п. 4):
+      // предыдущая фраза несёт обязательный пункт своей главы — пара тоже остаётся (кусок без неё открывался бы связкой)
       const [marked, other, back] = mb.length ? [b, a, true] : [a, b, false];
       for (const f of holders(marked)) {
         if (stay.has(other)) leave(f);
+        else if (back && carriesHomeMust(other)) leave(f, HOME_PAIR);
         else take(f, other, back);
       }
     }

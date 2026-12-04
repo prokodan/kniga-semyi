@@ -8,7 +8,7 @@ import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { listPersonas, loadPersona } from "../sim/persona";
 import { buildQualityReport } from "./report";
-import { runOtkPersona, type MultiTopicPieces } from "./run";
+import { readerNames, runOtkPersona, type MultiTopicPieces } from "./run";
 import { OTK_PERSONAS, memberOf, perBlockBank, personasOfSet, resolvePersonas } from "./sets";
 
 const ai = () => createRouter({ store: new MemoryStore(), mode: () => "mock" });
@@ -66,6 +66,8 @@ describe("ОТК: прогон одной книги (mock)", () => {
     for (const c of r.chapters) {
       if (c.code.ok) expect(c.pairwise?.verdict, c.block).toBe("tie");
       expect(c.shown, c.block).toBe(c.code.ok ? "chapter" : "stories");
+      // F2: «абзац-перечень имён» — только у показанной главы; рассказы — слова рассказчика, в счёт не идут
+      if (c.shown !== "chapter") expect(c.reader.names, c.block).toEqual({ paragraphs: 0, flagged: 0 });
       if (c.texts) expect(c.texts.stories).toContain("## ");
     }
     expect(r.book).not.toBeNull();
@@ -207,3 +209,21 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
   }, 60_000);
 });
 
+
+describe("F2: ОТК «абзац-перечень имён» (#782, #785)", () => {
+  const people = [["Людмила"], ["Ерлан", "Ерланчик"], ["Анна", "Аннушка"], ["Марат"], ["Роза"], ["Тимур"], ["Айгуль"], ["Болат"]];
+  const ch = (...texts: string[]) => ({ paragraphs: texts.map((text) => ({ text, ladder: false, stories: ["s1"] })) });
+
+  it("раздел, показанный рассказами, — слова рассказчика: абзацев в счёте нет, даже с длинным перечнем", () => {
+    expect(readerNames(null, people)).toEqual({ paragraphs: 0, flagged: 0 });
+  });
+
+  it("в главе — правило короткого перечисления: меньше пяти по имени, и с хвостом фразы, — не перечень", () => {
+    // serik «Трудные времена» (#785)
+    expect(readerNames(ch("Во-первых, семья моя: Людмила, дети, Ерланчик и Аннушка, на них глянешь — и жить хочется, түсінесің бе?"), people)).toEqual({ paragraphs: 1, flagged: 0 });
+    // фраза-рассказ с тремя новыми людьми — перечень, как и прежде
+    expect(readerNames(ch("Марат с Розой уехали к Тимуру в город, а мы остались."), people)).toEqual({ paragraphs: 1, flagged: 1 });
+    // пять и больше названных по имени фразой — перечень
+    expect(readerNames(ch("На свадьбе были Марат, Роза, Тимур, Айгуль и Болат."), people)).toEqual({ paragraphs: 1, flagged: 1 });
+  });
+});

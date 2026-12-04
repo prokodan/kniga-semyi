@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { outputSchemas } from "@/lib/ai/types";
 import type { LifeBlock } from "@/lib/types";
 import { checkChapter, compose } from "./checks";
-import { anchorSentences, cutStory, excursionAnswers, LEANS, leansOnPrevious, locateQuote, namesIn, readTouched, sentencesOf, textWithout, type Touched } from "./fragments";
+import { anchorSentences, cutStory, excursionAnswers, HOME_PAIR, LEANS, leansOnPrevious, locateQuote, namesIn, readTouched, sentencesOf, textWithout, type Touched } from "./fragments";
 import { PAK_CHILDHOOD, PAK_RUN, PAK_WORK, RUN_PIECES, SERIK_ROOTS, SERIK_RUN, SERIK_YOUTH } from "./run-47143166812.fixture";
 import { KIM_ROOTS, KIM_TALKER, KIM_YOUTH, KIM_YOUTH_EXCURSION, type TalkerStory } from "./multi-topic.fixture";
 import { chapterPieces, sentenceLedger, tellerCuts, type TellerStory } from "./multi-topic";
@@ -111,18 +111,30 @@ describe("кусок в другую главу", () => {
     expect(love).toMatchObject({ questionId: "love-01", text: "А в шестьдесят третьем на танцах в клубе я увидел Галю Тен, учительницу.", from: { level: "partial" } });
   });
 
-  // #783: «В тридцать седьмом их привезли в товарняке…» — «их» без имени: кусок берёт с собой «Родители мои из-под Посьета.»
-  it("«Корни»: пункт своей главы (папа) не переносится, переезд 1937 — в «Трудные времена» вместе с фразой «Родители…»", () => {
+  // #783: «В тридцать седьмом их привезли в товарняке…» — «их» без имени: кусок держится на «Родители мои из-под Посьета.»
+  // F2 (#790 п. 4, решение Данила 04.12): эта фраза несёт обязательный пункт «Корней» (рассказ отвечает на roots-01: R1,
+  // R2 — люди, место) — пара не уезжает, кусок о переезде остаётся в «Корнях» с причиной
+  it("«Корни»: пункт своей главы (папа) не переносится; пара «Родители мои из-под Посьета.» + «В тридцать седьмом их привезли…» остаётся в «Корнях»", () => {
     const roots = chapterPieces("roots", all, opts).stories.find((s) => s.id === KIM_ROOTS.id)!;
-    expect(roots.text).not.toContain("Родители мои из-под Посьета.");
-    expect(roots.text).not.toContain("товарняке");
+    expect(roots.text).toContain("Родители мои из-под Посьета. В тридцать седьмом их привезли в товарняке");
     expect(roots.text).toContain("Аппади, Ким Пётр Санхович");
-    expect(roots.facts.map((f) => f.year ?? f.value)).toEqual([1940, "Ким Пётр Санхович"]);
-    // в главе — по порядку пунктов костяка (и годам): «что давало силы» (H1), потом переезд 1937 (H4)
-    const hard = orderStories(chapterPieces("hardship", all, opts).stories);
-    expect(hard.map((s) => s.id)).toEqual(["11111111-0000-4000-8000-000000000005", KIM_ROOTS.id]);
-    expect(hard[1]).toMatchObject({ questionId: "hardship-03", from: { block: "roots", items: ["H4"], level: "partial" } });
-    expect(hard[1]!.text).toMatch(/^Родители мои из-под Посьета\. В тридцать седьмом их привезли в товарняке/);
+    expect(tellerCuts(all).get(KIM_ROOTS.id)!.kept).toEqual([{ item: "H4", reason: HOME_PAIR }]);
+    // в «Трудных временах» — только свой рассказ
+    expect(chapterPieces("hardship", all, opts).stories.map((s) => s.id)).toEqual(["11111111-0000-4000-8000-000000000005"]);
+    // без вопроса рассказа (и без разметки пункта своей главы на этой фразе) — как в #783: пара уходит вместе
+    const input = { block: "roots" as const, text: KIM_ROOTS.text_ru, answers: [KIM_ROOTS.transcript], touched: readTouched(KIM_ROOTS.touched) };
+    const free = cutStory(input, () => true);
+    expect(free.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["H4", "hardship", [1, 2]]]);
+    // та же фраза размечена пунктом своей главы (R5 «откуда») — пара остаётся и без вопроса
+    const r5: Touched = { item: "R5", level: "partial", missing: [], cue: "родители из-под Посьета", quote: { start: "Родители из-под Посьета", end: "из-под Посьета" } };
+    expect(cutStory({ ...input, touched: [...input.touched, r5] }, () => true).kept).toContainEqual({ item: "H4", reason: HOME_PAIR });
+  });
+
+  it("F2: предыдущая фраза без обязательного пункта своей главы (ни человека, ни места, ни года) — пара уходит вместе, как в #745", () => {
+    const text = "Барак у нас был на четыре семьи, тесно. Стоял он возле шахты, и в тридцать седьмом туда привезли переселенцев. Зимой мы катались с горки.";
+    const touched: Touched[] = [{ item: "H4", level: "partial", missing: [], cue: "в тридцать седьмом туда привезли", quote: { start: "Стоял он возле шахты", end: "привезли переселенцев" } }];
+    const cut = cutStory({ block: "childhood", questionId: "childhood-04", text, answers: [text], touched }, () => true);
+    expect(cut.fragments.map((f) => [f.item, f.sentences])).toEqual([["H4", [0, 1]]]);
   });
 
   it("каждое предложение каждого рассказа — ровно в одной главе (нет дублей и потерь)", () => {
@@ -370,7 +382,7 @@ describe("#745: кусок держится на оставленной фраз
       });
     });
 
-    it("кусок начинается с «Хансик, кукси, чимчи — всё это она готовила…»: берёт с собой предыдущую фразу — обе уходят в «Традиции»", () => {
+    it("кусок начинается с «Хансик, кукси, чимчи — всё это она готовила…»: берёт с собой предыдущую фразу — обе уходят в «Традиции» (рассказ не на вопрос с обязательным пунктом)", () => {
       const text = `Жили мы в Уштобе, в саманном доме на краю посёлка. ${MOTHER} ${HANSIK} А отец работал бригадиром на рисе, с утра до ночи в поле.`;
       const touched: Touched[] = [{ item: "T1", level: "partial", missing: [], cue: "всё это она готовила сама", quote: quote("Хансик, кукси, чимчи", "на всю семью") }];
       const cut = cutStory({ block: "roots", text, answers: [text], touched }, () => true);
@@ -378,13 +390,20 @@ describe("#745: кусок держится на оставленной фраз
       expect(cut.fragments.map((f) => [f.item, f.block, f.sentences])).toEqual([["T1", "traditions", [1, 2]]]);
       // голос и эталон «Голоса» куска — обе фразы
       expect(cut.fragments[0]!.answer.text).toBe(`${MOTHER} ${HANSIK}`);
-      const all: TellerStory[] = [{ id: "s-roots", questionId: "roots-01", question: "", title: "В Уштобе", text, quote: "", facts: [], answers: [text], followups: [], createdAt: "2026-12-03T10:00:00Z", block: "roots", touched }];
+      const all: TellerStory[] = [{ id: "s-roots", questionId: "roots-05", question: "", title: "В Уштобе", text, quote: "", facts: [], answers: [text], followups: [], createdAt: "2026-12-03T10:00:00Z", block: "roots", touched }];
       const piece = chapterPieces("traditions", all, opts).stories;
       expect(piece.map((s) => s.text)).toEqual([`${MOTHER} ${HANSIK}`]);
       expect(piece[0]!.text).not.toMatch(/^Хансик/);
       const home = chapterPieces("roots", all, opts).stories[0]!.text;
       expect(home).not.toMatch(/Хансик|мастерица/);
       expect(sentenceLedger(all, opts)).toEqual({ lost: [], dup: [] });
+    });
+
+    it("F2 (#790 п. 4): тот же кусок в рассказе на roots-01 — «Мама у нас была мастерица…» несёт пункт «Корней» (кто был в семье): пара остаётся дома", () => {
+      const text = `Жили мы в Уштобе, в саманном доме на краю посёлка. ${MOTHER} ${HANSIK} А отец работал бригадиром на рисе, с утра до ночи в поле.`;
+      const touched: Touched[] = [{ item: "T1", level: "partial", missing: [], cue: "всё это она готовила сама", quote: quote("Хансик, кукси, чимчи", "на всю семью") }];
+      const cut = cutStory({ block: "roots", questionId: "roots-01", text, answers: [text], touched }, () => true);
+      expect(cut).toEqual({ fragments: [], kept: [{ item: "T1", reason: HOME_PAIR }] });
     });
 
     it("взять предыдущую фразу нельзя (она — о пункте другой главы, или кусок открывает рассказ) — кусок остаётся на месте с причиной", () => {

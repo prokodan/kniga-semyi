@@ -1,7 +1,7 @@
 // #447 (сборщик книги 2.0, docs/v2/BOOK_ASSEMBLER.md §3.5, §3.8): метрики главы без ИИ — «Перечень имён» и «Голос».
 // Одни и те же функции считают eval (eval/assembler.ts, откуда они перенесены из #425 без изменений) и проверки главы в
 // продукте (lib/book/assemble/checks.ts). Чистые функции, без сервера.
-import { isShortList } from "./ladder";
+import { isShortList, LIST_LADDER_PEOPLE } from "./ladder";
 
 // ---------------- нормализация ----------------
 
@@ -159,7 +159,7 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
       for (const sentence of splitSentences(p)) {
         const inSentence = nameFinder(sentence);
         const here = idx.filter((i) => people[i]!.some(inSentence));
-        if (here.length >= threshold && isShortList(sentence, hasPerson)) for (const i of here) listed.add(i);
+        if (here.length >= threshold && isShortEnumeration(sentence, hasPerson)) for (const i of here) listed.add(i);
       }
     }
     const fresh = idx.filter((i) => !listed.has(i)).map((i) => people[i]![0]!);
@@ -170,6 +170,47 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
     }
   }
   return { paragraphs: paragraphs.length, flagged, share: paragraphs.length ? flagged / paragraphs.length : 0, maxNew, examples };
+}
+
+/** Кусок перечисления: короткий (до трёх слов) — «Людмила», «дети», «семья моя». */
+const ENUM_ITEM_WORDS = 3;
+
+/**
+ * #785 (решение Данила 04.12), F2: короткое перечисление — не абзац-перечень, и с хвостом фразы: «Во-первых, семья моя:
+ * Людмила, дети, Ерланчик и Аннушка, на них глянешь — и жить хочется, түсінесің бе?». Чистый перечень — isShortList
+ * (#782); иначе — во фразе меньше LIST_LADDER_PEOPLE названных по имени, и все они стоят в одной цепочке коротких кусков
+ * через запятую / «и» (не меньше двух кусков с человеком; последний кусок может продолжаться: «…и Тимур уехали в город»).
+ * Фраза-рассказ («Марат с Розой уехали к Тимуру в город») — не перечисление: люди в одном длинном куске.
+ */
+export function isShortEnumeration(sentence: string, hasPerson: (text: string) => number): boolean {
+  if (isShortList(sentence, hasPerson)) return true;
+  const total = hasPerson(sentence);
+  if (total < 2 || total >= LIST_LADDER_PEOPLE) return false;
+  const segs = sentence
+    .split(/[,;:]\s+|\s[—–]\s|\s+(?:и|да)\s+/u)
+    .map((x) => x.trim())
+    .filter((x) => /[\p{L}]/u.test(x));
+  const words = (x: string) => x.match(/[\p{L}]+(?:-[\p{L}]+)*/gu) ?? [];
+  let people = 0;
+  let withPerson = 0;
+  for (const seg of segs) {
+    const n = hasPerson(seg);
+    const w = words(seg);
+    if (w.length <= ENUM_ITEM_WORDS) {
+      people += n;
+      if (n) withPerson += 1;
+      continue;
+    }
+    // длинный кусок: продолжение последнего в цепочке человека («Тимур уехали в город») — цепочку закрывает; иначе — рвёт
+    if (withPerson >= 1 && n === 1 && hasPerson(w.slice(0, 2).join(" ")) === 1) {
+      people += 1;
+      withPerson += 1;
+    }
+    if (people >= total && withPerson >= 2) return true;
+    people = 0;
+    withPerson = 0;
+  }
+  return people >= total && withPerson >= 2;
 }
 
 /** Сколько людей из списка названо в куске текста — для разбора фразы-перечня (ladder.ts). */
