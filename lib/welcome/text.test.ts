@@ -41,15 +41,19 @@ describe("текст приветствия", () => {
   it("озвучка — слово в слово как на экране: заголовок и абзацы подряд", () => {
     const t = welcomeText("Николай Петрович");
     expect(t.spoken).toBe([t.title, ...t.paragraphs].join(" "));
-    expect(t.paragraphs[0]).toMatch(/^Сейчас мы вместе запишем вашу «Книгу семьи»/);
-    expect(t.paragraphs.at(-1)).toBe("Начнём?");
-    expect(t.spoken).toContain("вас ждёт подарок");
+    expect(t.paragraphs[0]).toMatch(/^Я буду задавать вопросы о вашей жизни/);
+    expect(t.paragraphs.at(-1)).toMatch(/вас ждёт подарок\. Начнём\?$/);
+  });
+
+  it("коротко: на экране без прокрутки и голос ≈ 25 с — не больше 60 слов", () => {
+    const t = welcomeText("Николай Петрович");
+    expect(t.spoken.split(/\s+/).length).toBeLessThanOrEqual(60);
   });
 
   it("подписи кнопок — настоящие подписи экрана записи", () => {
     const src = readFileSync("components/recorder/Recorder.tsx", "utf8");
     expect(src).toContain(`startLabel = "${RECORD_START_LABEL}"`);
     expect(src).toMatch(new RegExp(`>\\s*${RECORD_DONE_LABEL}\\s*<`));
-    expect(welcomeText(null).spoken).toContain(`нажмите большую красную кнопку «${RECORD_START_LABEL}». Закончили — нажмите «${RECORD_DONE_LABEL}».`);
+    expect(welcomeText(null).spoken).toContain(`нажмите красную кнопку «${RECORD_START_LABEL}». Закончили — «${RECORD_DONE_LABEL}».`);
   });
 });

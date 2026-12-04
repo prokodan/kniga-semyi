@@ -137,7 +137,7 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
   const btn = welcomeButton(audio);
   return (
     <main
-      className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6"
+      className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 pt-6"
       data-welcome={audio}
       // «← К книге» — звук молчит сразу по нажатию, не дожидаясь, пока загрузится страница книги и экран размонтируется
       onClickCapture={(e) => {
@@ -151,21 +151,24 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
           <p key={p}>{p}</p>
         ))}
       </div>
-      {/* место кнопки звука занято всегда (кнопка есть, но невидима, пока нет звука): появилась — текст и главная кнопка не сдвигаются */}
-      <button
-        type="button"
-        onClick={toggle}
-        disabled={!btn}
-        aria-hidden={!btn || undefined}
-        tabIndex={btn ? undefined : -1}
-        className={buttonCls("secondary", "lg", `w-full ${btn ? "" : "invisible"}`)}
-        aria-pressed={btn ? btn === "pause" : undefined}
-      >
-        {btn === "pause" ? "❚❚ Пауза" : "▶ Послушать"}
-      </button>
-      <button type="button" onClick={go} disabled={leaving} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
-        {WELCOME_GO_LABEL}
-      </button>
+      {/* кнопки закреплены внизу экрана (как «Оплатить» на оплате): видны всегда, даже на маленьком телефоне и крупным шрифтом */}
+      <div data-welcome-actions className="sticky bottom-0 -mx-5 mt-auto flex flex-col gap-3 border-t border-line bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {/* место кнопки звука занято всегда (невидима, пока нет звука): появилась — экран не сдвигается */}
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={!btn}
+          aria-hidden={!btn || undefined}
+          tabIndex={btn ? undefined : -1}
+          className={buttonCls("secondary", "lg", `w-full ${btn ? "" : "invisible"}`)}
+          aria-pressed={btn ? btn === "pause" : undefined}
+        >
+          {btn === "pause" ? "❚❚ Пауза" : "▶ Послушать"}
+        </button>
+        <button type="button" onClick={go} disabled={leaving} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
+          {WELCOME_GO_LABEL}
+        </button>
+      </div>
     </main>
   );
 }
