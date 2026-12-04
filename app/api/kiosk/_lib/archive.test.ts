@@ -2,7 +2,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-import { buildShow, pickShowRows } from "./archive";
+import { buildShow, pickShowRows, viewSlides } from "./archive";
+import { buildBookView } from "@/lib/book/view/build";
+import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import type { Family, Story, Storyteller } from "@/lib/types";
 
 const fam = (id: string, over: Partial<Family> = {}) =>
@@ -118,5 +120,55 @@ describe("архив киоска", () => {
     const v1 = buildShow({ ...rows, assembled: { familyIds: [], chapters } }).find((f) => f.id === "k1")!;
     expect(v1.chapters.map((c) => c.id)).toEqual(["c1", "c3", "c2"]);
     expect(v1.chapters.some((c) => "linked" in c)).toBe(false);
+  });
+
+  it("U5: семья на книжном модуле — слайды из модели книги киоска: глава одним слайдом, рассказы раздела без главы, без токенов и голоса", () => {
+    const row = (over: Record<string, unknown>) =>
+      ({
+        id: `bc-${String(over.block)}-${String(over.lang ?? "ru")}`,
+        family_id: "k1",
+        storyteller_id: "st-k1",
+        block: "roots",
+        lang: "ru",
+        title: "Мы из Уштобе",
+        text: "Отец привёз нас осенью.\n\nМама пекла хлеб.",
+        captions: [],
+        epigraph: "Корень у нас один",
+        story_order: ["c1"],
+        source_hash: "h1",
+        status: "ready",
+        scores: {},
+        created_at: "2026-11-21T15:00:00Z",
+        updated_at: "2026-11-21T15:00:00Z",
+        ...over,
+      }) as never;
+    const chapters = [row({}), row({ lang: "ko", title: "우슈토베에서", text: "아버지는 가을에.", epigraph: "뿌리는 하나" })];
+    const rows = pickShowRows(all);
+    const k1 = all.stories.filter((s) => s.family_id === "k1");
+    const view = buildBookView({
+      familyId: "k1",
+      familyName: "Семья k1",
+      langs: ["ru", "ko"],
+      ko: true,
+      storyteller: { id: "st-k1", name: "Ли Нина", name_ko: null, birth_year: 1938, death_year: null, birth_place: "Уштобе" },
+      stories: k1,
+      rows: chapters,
+      assembler: true,
+      multiTopic: false,
+      tree: false,
+      decisions: null,
+      caps: capabilitiesFor("kiosk"),
+      hrefs: { hub: null, section: () => null, decisions: null, names: null, tree: null, book: null, record: null, extras: null, tales: null, checkout: null },
+      storyHref: () => null,
+      listenHref: () => null,
+    });
+    const slides = viewSlides(view, rows.stories);
+    expect(slides.map((c) => c.id)).toEqual(["chapter-st-k1-roots", "c2"]);
+    expect(slides[0]).toMatchObject({ title: "Мы из Уштобе", titleKo: "우슈토베에서", quoteKo: "뿌리는 하나", linked: true });
+    const shown = buildShow({ ...rows, views: new Map([["k1", view]]) }).find((f) => f.id === "k1")!;
+    expect(shown.chapters.map((c) => c.id)).toEqual(["chapter-st-k1-roots", "c2"]);
+    expect(JSON.stringify(shown)).not.toMatch(/tok-|access_token|\/f\/|\/book\/|\/chapter\/|\/draft|token=|audio|listen/);
+    // остальные семьи — как раньше
+    expect(buildShow({ ...rows, views: new Map([["k1", view]]) }).filter((f) => f.id !== "k1")).toEqual(buildShow(rows).filter((f) => f.id !== "k1"));
   });
 });
