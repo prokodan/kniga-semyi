@@ -1,0 +1,72 @@
+name: entities-cleanup
+
+# #778 (хвост U3 #781): словари семей, собранные до правил U3, — через сегодняшние правила, без ИИ
+# (scripts/entities-cleanup.ts, разбор — lib/entities/cleanup.ts; сами правила — функции конвейера, словаря и древа):
+#   places — бытовые слова не места («Товарнике», «Рисе»): из словаря и facts глав;
+#   kin    — «амани» / «омони» → слово семьи «омани»;
+#   merge  — мама без имени + мама по имени → один человек (same_as);
+#   ko     — корейское написание мест автоматики пересчитать («Посьет · 퐛포시» → 포시에트), и в корейском тексте глав;
+#   text   — «на Рисе» в готовом тексте → «на рисе».
+# Записи «✓ проверено семьёй», текст главы, который правила семья, и демо-семью не трогает. В логах — id, числа и
+# первая буква слова (логи публичные); show_words показывает целиком только удаляемые слова-«места».
+# Только вручную; по умолчанию dry run и staging. Прод: сначала dry run, apply — решением Данила.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где чистить — staging или prod"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      families:
+        description: "Короткие id семей через запятую (из diag) или all — все, кроме демо"
+        required: true
+        default: all
+      apply:
+        description: "Записать (иначе только показать план)"
+        type: boolean
+        default: false
+      rules:
+        description: "Правила через запятую: places, kin, merge, ko, text — или all"
+        default: all
+      show_words:
+        description: "Показать удаляемые слова-«места» целиком (логи публичные; имён людей там нет)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: entities-cleanup-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      CLEANUP_TARGET: ${{ inputs.target || 'staging' }}
+      CLEANUP_FAMILIES: ${{ inputs.families }}
+      CLEANUP_APPLY: ${{ inputs.apply && '1' || '0' }}
+      CLEANUP_RULES: ${{ inputs.rules || 'all' }}
+      CLEANUP_SHOW_WORDS: ${{ inputs.show_words && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Выбор базы
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+          echo "### entities-cleanup: $TARGET" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/entities-cleanup.ts

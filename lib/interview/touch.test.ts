@@ -162,14 +162,16 @@ describe("#711: шаг touch в интервью", () => {
     const s = await t.start();
     const r = await t.answer(s.sessionId, ROOTS.text);
     const st = await t.state(s.sessionId);
-    expect(st.covered_question_ids).toEqual(expect.arrayContaining([qid("R2"), qid("R4")]));
-    expect(Object.keys(st.spine?.deepen ?? {})).toEqual(expect.arrayContaining([qid("R3"), qid("R8")]));
+    // #721: папа (R4) в золоте partial — случая в монологе нет: не закрыт, а углубление
+    expect(st.covered_question_ids).toEqual(expect.arrayContaining([qid("R2")]));
+    expect(st.covered_question_ids ?? []).not.toContain(qid("R4"));
+    expect(Object.keys(st.spine?.deepen ?? {})).toEqual(expect.arrayContaining([qid("R3"), qid("R4"), qid("R8")]));
     expect(st.spine?.touch_wait ?? null).toBeNull();
     const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01")!;
-    expect(story.touched?.map((x) => `${x.item}:${x.level}`)).toEqual(["R2:full", "R4:full", "R3:partial", "R8:partial", "H4:partial"]);
+    expect(story.touched?.map((x) => `${x.item}:${x.level}`)).toEqual(["R2:full", "R4:partial", "R3:partial", "R8:partial", "H4:partial"]);
     expect(story.touched?.find((x) => x.item === "R3")?.missing).toEqual(["имя мамы"]);
     const next = r.type === "nextQuestion" ? r.question.id : r.type === "followup" ? r.questionId : "";
-    expect([qid("R2"), qid("R4")]).not.toContain(next);
+    expect(next).not.toBe(qid("R2"));
   });
 
   /**
@@ -208,9 +210,9 @@ describe("#711: шаг touch в интервью", () => {
     expect(answered).toBeGreaterThanOrEqual(280);
     expect(answered).toBeLessThan(TOUCH_GRACE_MS - 100);
     const st = await t.state(s.sessionId);
-    expect(st.covered_question_ids).toEqual(expect.arrayContaining([qid("R2"), qid("R4")]));
+    expect(st.covered_question_ids).toEqual(expect.arrayContaining([qid("R2")]));
     expect(st.spine?.touch_wait ?? null).toBeNull();
-    expect([qid("R2"), qid("R4")]).not.toContain(st.current_question_id);
+    expect(st.current_question_id).not.toBe(qid("R2"));
   });
 
   it("#733: touch уже готов к концу проверки полноты — ожидания нет вовсе", async () => {
@@ -219,7 +221,7 @@ describe("#711: шаг touch в интервью", () => {
     const t0 = performance.now();
     await t.answer(s.sessionId, ROOTS.text);
     expect(performance.now() - t0).toBeLessThan(300);
-    expect((await t.state(s.sessionId)).covered_question_ids).toEqual(expect.arrayContaining([qid("R2"), qid("R4")]));
+    expect((await t.state(s.sessionId)).covered_question_ids).toEqual(expect.arrayContaining([qid("R2")]));
   });
 
   it("#733 замер: touch дольше ожидания — ответ интервью ждёт не дольше TOUCH_GRACE_MS сверх проверки полноты; разметка — со следующего хода", async () => {
@@ -235,7 +237,7 @@ describe("#711: шаг touch в интервью", () => {
     expect(answered).toBeGreaterThanOrEqual(TOUCH_GRACE_MS - 20);
     expect(answered).toBeLessThan(TOUCH_GRACE_MS + 250);
     let st = await t.state(s.sessionId);
-    // сейчас — разметка проверки полноты (слабая): мама — углубление; братья и сёстры, папа ещё открыты
+    // сейчас — разметка проверки полноты (слабая): мама — углубление; братья и сёстры ещё открыты
     expect(Object.keys(st.spine?.deepen ?? {})).toEqual([qid("R3")]);
     expect(st.covered_question_ids ?? []).not.toContain(qid("R2"));
     expect(st.spine?.touch_wait).toMatchObject({ questionId: "roots-01", tries: 1, input: { answer: ROOTS.text } });
@@ -249,14 +251,15 @@ describe("#711: шаг touch в интервью", () => {
     await t.answer(s.sessionId, KIM_PLAIN);
     expect(t.touchCalls().filter((c) => c.answer === ROOTS.text)).toHaveLength(1);
     st = await t.state(s.sessionId);
-    // рассказанное полностью (братья и сёстры, папа) закрыто: вопрос, что уже звучал на этом ходу, — отвечен, остальные —
-    // «рассказано»; и следующий вопрос — не о них
-    for (const item of ["R2", "R4"]) expect(isClosed(st, qid(item)), item).toBe(true);
-    expect((st.covered_question_ids ?? []).length).toBeGreaterThan(0);
-    expect([qid("R2"), qid("R4")]).not.toContain(st.current_question_id);
+    // рассказанное полностью (братья и сёстры) закрыто: вопрос, что уже звучал на этом ходу, — отвечен, остальные —
+    // «рассказано»; и следующий вопрос — не о них. #721: папа (R4) — partial, не закрыт
+    expect(isClosed(st, qid("R2")), "R2").toBe(true);
+    expect(st.covered_question_ids ?? []).not.toContain(qid("R4"));
+    expect(st.current_question_id).not.toBe(qid("R2"));
     expect(st.spine?.touch_wait ?? null).toBeNull();
     const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01")!;
     expect(story.touched?.map((x) => x.item)).toEqual(expect.arrayContaining(["R2", "R4", "R3", "R8", "H4"]));
+    expect(story.touched?.find((x) => x.item === "R4")?.level).toBe("partial");
   });
 
   it("следующий ход в другом процессе (функция Vercel): тот же вход touch — ответ из кэша ИИ, разметка применена", async () => {
@@ -270,7 +273,7 @@ describe("#711: шаг touch в интервью", () => {
     // тот же вход, что у первого вызова, — по нему и находится ответ в кэше
     expect(b.touchCalls()[0]).toEqual(a.touchCalls()[0]);
     const st = await b.state(s.sessionId);
-    for (const item of ["R2", "R4"]) expect(isClosed(st, qid(item)), item).toBe(true);
+    expect(isClosed(st, qid("R2")), "R2").toBe(true);
     expect(st.spine?.touch_wait ?? null).toBeNull();
   });
 
