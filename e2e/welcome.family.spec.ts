@@ -94,9 +94,12 @@ test("приветствие: автозапуск в первый заход, �
     await voiceReady(page, token);
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
     await expect(hello(page)).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("Сейчас мы вместе запишем вашу «Книгу семьи».", { exact: false })).toBeVisible();
-    await expect(page.getByText("нажмите большую красную кнопку «Начать запись». Закончили — нажмите «Готово».", { exact: false })).toBeVisible();
-    await expect(page.getByText("Начнём?")).toBeVisible();
+    await expect(page.getByText("Я буду задавать вопросы о вашей жизни", { exact: false })).toBeVisible();
+    await expect(page.getByText("нажмите красную кнопку «Начать запись». Закончили — «Готово».", { exact: false })).toBeVisible();
+    await expect(page.getByText("Начнём?", { exact: false })).toBeVisible();
+    // кнопки видны без прокрутки: панель закреплена внизу экрана
+    await expect(go(page)).toBeInViewport();
+    await expect(page.getByText("Начнём?", { exact: false })).toBeInViewport();
     await expect(pause(page)).toBeVisible({ timeout: 10_000 });
     const log = await audioLog(page);
     expect(log.plays.length).toBe(1);
