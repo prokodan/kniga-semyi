@@ -13,6 +13,7 @@
 import { spineFor } from "@/content/questions/spine";
 import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
 import { isHeavyItem } from "./gaps";
+import { GLOSSARY_SURNAMES } from "./names";
 import { addUnique, detectSignal, griefPause, isClosed, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
 import { NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
 
@@ -74,7 +75,10 @@ export type TouchMark = StoryTouched & { refused?: boolean };
  * Вид части минимума — для проверки доказательства движком (#735 п. 3): `year` — в словах должен быть год или возраст,
  * `person` — имя человека (у супруга — ещё и фамилия: одного имени мало), остальное не проверяем.
  */
-export type NeedKind = "year" | "person" | "spouse" | "optional" | "plain";
+export type NeedKind = "year" | "age" | "person" | "spouse" | "optional" | "plain";
+
+/** Часть минимума «сколько было лет» (W3): возраст. Назван год — возраст выводится из года, переспрашивать не нужно. */
+const AGE_NEED = /сколько\s+(?:вам\s+|ему\s+|ей\s+)?(?:было\s+)?лет|возраст/iu;
 
 /** Части минимума пункта: что должно прозвучать (`label`), вид части и обязательна ли она для full. */
 export function itemNeeds(item: FamilyItem, q: Question): { label: string; kind: NeedKind }[] {
@@ -87,7 +91,7 @@ export function itemNeeds(item: FamilyItem, q: Question): { label: string; kind:
       .slice(0, 8)
       .map((sl) => ({
         label: cut(sl.label, 120),
-        kind: sl.kind === "home_name" ? "optional" : sl.kind === "year" ? "year" : sl.kind === "name" && sl.key === "name" ? (/мужа|жены|супруг/iu.test(sl.label) ? "spouse" : "person") : "plain",
+        kind: sl.kind === "home_name" ? "optional" : sl.kind === "year" ? "year" : AGE_NEED.test(sl.label) ? "age" : sl.kind === "name" && sl.key === "name" ? (/мужа|жены|супруг/iu.test(sl.label) ? "spouse" : "person") : "plain",
       }));
   }
   // 2) слотов нет — заголовок после «:» (обязателен весь), иначе минимум вопроса банка (обязательны части по фактам)
@@ -155,6 +159,13 @@ function grounded(words: string, flatAnswer: string, answerWords: ReadonlySet<st
 const YEAR_WORDS = /\d|(?:^|[^\p{L}])(?:дв[ауе]|тр[иеё]|четыр|пят|шест|сем|вос[еь]м|девят|десят|сорок|сорока|сто|ста|тысяч|перв|втор|трет|нулев|одиннадцат|двенадцат)\p{L}*/iu;
 export const saysYear = (words: string): boolean => YEAR_WORDS.test(words);
 
+/**
+ * Назван именно год (или возраст числом): цифры или десятки («в шестьдесят втором», «в 1962-м», «двадцать два года»).
+ * Строже `saysYear`: «первый день», «два раза» годом не считаются — по этому правилу засчитываем «сколько было лет».
+ */
+const YEAR_NAMED = /\d{2,4}|(?:^|[^\p{L}])(?:двадцат|тридцат|сорок|пятидесят|пятьдесят|шестидесят|шестьдесят|семидесят|семьдесят|восьмидесят|восемьдесят|девяност)\p{L}*/iu;
+export const namesYear = (words: string): boolean => YEAR_NAMED.test(words);
+
 /** Слова с большой буквы, которые не имя: начало фразы, родня, местоимения. */
 const NOT_NAMES = new Set(
   ("я мы он она они оно его её ее их мой моя мои наш наша наши это этот эта тот та те а и но да ну вот так там тут тогда потом когда где как что кто он же " +
@@ -164,6 +175,50 @@ const NOT_NAMES = new Set(
 /** Имена собственные в словах: слова с большой буквы, кроме родни, местоимений и служебных («Борис» → 1, «Хван Борис» → 2). */
 export function nameTokens(words: string): string[] {
   return [...new Set((words.match(/\p{Lu}[\p{Ll}ʼ'-]+/gu) ?? []).filter((w) => !NOT_NAMES.has(w.toLowerCase())))];
+}
+
+/** Корейские фамилии корё-сарам (глоссарий + частые): не склоняются, короткие. */
+const KORYO_SURNAMES = new Set([...GLOSSARY_SURNAMES, "Тигай", "Кан", "Пан", "Лим", "Чен", "Де", "Ни", "Тё", "Чой", "О"].map((x) => x.toLowerCase().replace(/ё/g, "е")));
+/** Отчество в любом падеже: «Санхович», «Петровича», «Ильич», «Петровной» — не фамилия. */
+const PATRONYMIC = /(ович|евич|ьич|инич)(а|у|ем|е)?$|(овн|евн|ичн|иничн)(а|ы|е|у|ой|ою)$/u;
+/** Русская / казахская / украинская фамилия по окончанию, в любом падеже: «Тен» сюда не нужен — он в KORYO_SURNAMES. */
+const SURNAME_SHAPE = /(ов|ев|ин|ын)(а|у|ой|ою|ым|ом|е|ы|ых)?$|(ск|цк)(ий|ая|ой|ого|ому|ую|им|ом)$|(улы|ұлы|кызы|қызы|енко|чук|щук|ян|янц|швили|дзе)$/u;
+/** Имена на -ин / -ина / -ов (основа без окончания), которые легко принять за фамилию: «Галину», «Ириной», «Яковом». */
+const NAME_STEMS = new Set(
+  ("галин ирин марин полин алин кристин карин валентин нин регин арин ангелин каролин зарин мадин амин альбин раин антонин дин лин " +
+    "екатерин сабин эвелин аделин фаин розалин константин вениамин яков мартин алтын").split(" "),
+);
+/** Не имя и не фамилия, хотя с большой буквы: слова о самом имени («Фамилия её Тен»). */
+const NAME_TALK = new Set(["фамилия", "фамилию", "имя", "звали", "зовут", "звать"]);
+const caseStem = (w: string) => w.replace(/(ою|ой|ым|ом|ых|у|е|ы|а)$/u, "");
+
+/**
+ * #735 п. 3: у супруга в словах названа фамилия — в любом падеже («Галю Тен», «Галей Тен», «Ким Николай», «Олю
+ * Сорокину», «Марию Иванову»). Фамилией считается:
+ * - корейская фамилия корё-сарам (не склоняется); в начале фразы — только рядом со следующим именем («Ким Николай»: «Нам
+ *   дали квартиру» — не фамилия);
+ * - слово с окончанием фамилии (-ов, -ин, -ская, -улы… в любом падеже), кроме имён на -ин(а) и отчеств;
+ * - иначе — два слова-имени подряд, первое не в начале фразы, кроме отчеств («встретил Айгерим Сериккызы»; «Пётр
+ *   Санхович» — имя и отчество, фамилии нет; «Увидел Галю» — первое слово фразы, фамилии нет; «в Алма-Ату… Галю» — не
+ *   рядом).
+ */
+export function hasSurname(words: string): boolean {
+  const toks = [...words.matchAll(/\p{Lu}[\p{Ll}ʼ'-]*/gu)].map((m) => {
+    const low = m[0].toLowerCase().replace(/ё/g, "е");
+    const before = words.slice(0, m.index);
+    return { low, start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, initial: !before.trim() || /[.!?…«"(]\s*$/u.test(before) };
+  });
+  const names = toks.filter((t) => !NOT_NAMES.has(t.low) && !NAME_TALK.has(t.low) && !PATRONYMIC.test(t.low));
+  // следующее слово — тоже имя, рядом, без знаков между ними («Ким Николай», «Айгерим Сериккызы»)
+  const nextIsName = (i: number) => {
+    const n = names[i + 1];
+    return Boolean(n && /^\s+$/u.test(words.slice(names[i]!.end, n.start)));
+  };
+  for (const [i, t] of names.entries()) {
+    if (KORYO_SURNAMES.has(t.low) && (!t.initial || nextIsName(i))) return true;
+    if (t.low.length >= 5 && SURNAME_SHAPE.test(t.low) && !NAME_STEMS.has(caseStem(t.low)) && !NAME_STEMS.has(t.low)) return true;
+  }
+  return names.some((t, i) => !t.initial && nextIsName(i));
 }
 
 /** #735 п. 3: недостающая часть «фамилия» — имя супруга названо, а фамилии нет (в минимуме слота — «имя мужа или жены»). */
@@ -188,12 +243,21 @@ export function normalizeTouch(
 ): TouchMark[] {
   const flatAnswer = flat(answer);
   const answerWords = new Set(flatAnswer.split(" "));
+  const sentences = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/u).filter(Boolean);
+  /** Предложения ответа, где звучат эти слова. */
+  const sentencesOf = (words: string) => {
+    const w = flat(words);
+    return w ? sentences.filter((x) => flat(x).includes(w)) : [];
+  };
   const out = new Map<string, TouchMark>();
   for (const r of raw) {
     const item = items.find((i) => i.id === r.item.trim());
     if (!item || out.has(item.id)) continue;
     const used = new Set<string>();
     let surname = false;
+    // слова этой записи, которые есть в ответе: фамилия супруга или год могут прозвучать не в тех словах, что модель
+    // привела к части («Галю» к имени, а «Галю Тен» — в cue)
+    const ownWords = [r.cue, ...(r.found ?? []).map((f) => f.words)].filter((w) => grounded(w, flatAnswer, answerWords));
     const have = item.need.filter((need) => {
       const kind = kindOf(item.id, need);
       const b = flat(need);
@@ -201,13 +265,18 @@ export function normalizeTouch(
         const a = flat(f.need);
         if (!a || !(a === b || a.includes(b) || b.includes(a)) || !grounded(f.words, flatAnswer, answerWords)) return false;
         if (used.has(flat(f.words))) return false;
-        if (kind === "year" && !saysYear(f.words)) return false;
+        if ((kind === "year" || kind === "age") && !saysYear(f.words)) return false;
         if ((kind === "person" || kind === "spouse") && nameTokens(f.words).length === 0) return false;
         return true;
       });
-      if (!hit) return false;
+      if (!hit) {
+        // «сколько было лет» при названном годе: в предложении записи прозвучал год («В шестьдесят втором агрономом в
+        // совхоз, первый день в сапогах на чеке утонул») — возраст выводится из года, часть засчитана
+        return kind === "age" && ownWords.some((w) => namesYear(w) || sentencesOf(w).some(namesYear));
+      }
       used.add(flat(hit.words));
-      if (kind === "spouse" && nameTokens(hit.words).length < 2) surname = true;
+      // фамилия — в любом падеже и в любых словах записи («Галю Тен» в cue, «Галю» в доказательстве имени)
+      if (kind === "spouse" && !hasSurname(hit.words) && !ownWords.some(hasSurname)) surname = true;
       return true;
     });
     if (have.length === 0) continue;
@@ -434,7 +503,10 @@ export function applyTouched(
     const cue = cueOf(t.cue, 0);
     if (!cue) continue;
     const prev = s.deepen?.[key];
-    s.deepen = { ...(s.deepen ?? {}), [key]: { cue: prev?.cue ?? cue, missing: t.missing.slice(0, 3), storyId: prev?.storyId ?? ctx.storyId } };
+    // Углубление уже ждёт с цитатой прошлого ответа — недостаёт только того, чего нет НИ в том ответе, НИ в этом: фамилия и
+    // год, названные в цитате («…увидел Галю Тен»), не переспрашиваются из-за того, что в новом ответе их нет («с Галочкой»)
+    const missing = prev ? prev.missing.filter((m) => t.missing.some((x) => flat(x) === flat(m))) : t.missing.slice(0, 3);
+    s.deepen = { ...(s.deepen ?? {}), [key]: { cue: prev?.cue ?? cue, missing, storyId: prev?.storyId ?? ctx.storyId } };
     res.deepened.push(q.id);
   }
   return res;
