@@ -193,9 +193,13 @@ describe("#677 E: пять монологов Кима (флаг включён)
     expect(turns[i]!.text).toContain("Галя пигоди на базаре продавала");
     expect(turns[i + 1]).toMatchObject({ kind: "q", block: "work", bridge: blockResume("work") });
 
-    // full: R2, R4, C2, C3, Y2, W1, H7, T3, G6 — их вопросы не звучат вовсе
-    for (const id of ["roots-06", "roots-03", "childhood-04", "childhood-05", "youth-04", "work-01", "hardship-06", "traditions-02", "legacy-05"]) {
+    // full: R2, Y2, W1, H7, T3 — их вопросы не звучат вовсе
+    for (const id of ["roots-06", "youth-04", "work-01", "hardship-06", "traditions-02"]) {
       expect(asked(turns).map((x) => x.questionId)).not.toContain(id);
+    }
+    // #721: R4, C2, C3, G6 — partial (как у персонажа kim-talker): их вопросы звучат углублением, а не закрыты
+    for (const id of ["roots-03", "childhood-04", "childhood-05", "legacy-05"]) {
+      expect(asked(turns).find((x) => x.questionId === id)?.text, id).toMatch(/^Вы рассказывали: «/);
     }
     // T1 после экскурсии остался частичным — в своей главе снова углубление, с тем, чего не хватает
     expect(asked(turns).find((x) => x.questionId === "traditions-01")!.text).toMatch(/^Вы рассказывали: «Галя пигоди.*вкус или запах/);
@@ -203,7 +207,7 @@ describe("#677 E: пять монологов Кима (флаг включён)
     // экскурсия не в лимите уточнений; лимиты сессии посчитаны
     const st = await t.state(sessionId);
     expect(st.spine?.excursions).toEqual({ perBlock: { work: 1 }, total: 1 });
-    expect(st.spine?.asked).toEqual(expect.arrayContaining(["T1:deepen", "R3:deepen", "R2:told", "G6:told"]));
+    expect(st.spine?.asked).toEqual(expect.arrayContaining(["T1:deepen", "R3:deepen", "R4:deepen", "C2:deepen", "C3:deepen", "G6:deepen", "R2:told", "T3:told"]));
 
     // разметка записана в stories.touched истории-триггера (с вопросом пункта); ответ на экскурсию — уточнение той же истории
     const stories = [...t.repo.stories.values()];
