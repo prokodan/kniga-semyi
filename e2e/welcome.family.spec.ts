@@ -72,6 +72,12 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${DIR}/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
 }
 
+/** D2: появление страницы — подъём 8 px за 180 мс; меряем положение, когда анимации закончились. */
+async function settled(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  await page.waitForTimeout(100);
+}
+
 const hello = (page: Page) => page.getByRole("heading", { level: 1, name: HELLO });
 const listen = (page: Page) => page.getByRole("button", { name: "▶ Послушать" });
 const pause = (page: Page) => page.getByRole("button", { name: "❚❚ Пауза" });
@@ -103,7 +109,8 @@ test("приветствие: автозапуск в первый заход, �
 
   await test.step("«← К книге» — звук молчит; второй заход — тот же экран без автозапуска, «▶ Послушать»", async () => {
     // заглушка «играет» 4 с — к этому шагу голос мог отзвучать: запускаем снова, чтобы проверить, что уход его глушит
-    if (await listen(page).isVisible()) await listen(page).click();
+    if (await pause(page).isVisible()) await pause(page).click();
+    await listen(page).click(); // свежий запуск — до конца заглушки 4 с, уход успеет его застать
     await expect(pause(page)).toBeVisible();
     const before = await audioLog(page);
     await page.getByRole("link", { name: "← К книге" }).click();
@@ -181,9 +188,11 @@ test("приветствие на медленной сети: текст сра
   await expect(title).toBeVisible({ timeout: 30_000 });
   await expect(go(page)).toBeVisible();
   await expect(listen(page)).toHaveCount(0); // звука ещё нет — кнопки нет, место занято
+  await settled(page);
   const goBefore = (await go(page).boundingBox())!;
   const titleBefore = (await title.boundingBox())!;
   await expect(listen(page)).toBeVisible({ timeout: 20_000 });
+  await settled(page);
   const goAfter = (await go(page).boundingBox())!;
   expect(goAfter.y, "главная кнопка не сдвинулась").toBe(goBefore.y);
   expect((await title.boundingBox())!.y).toBe(titleBefore.y);
