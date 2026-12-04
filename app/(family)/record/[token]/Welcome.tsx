@@ -144,14 +144,18 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
           <p key={p}>{p}</p>
         ))}
       </div>
-      {/* место кнопки звука занято всегда: появилась кнопка — текст и главная кнопка не сдвигаются */}
-      <div className="min-h-14">
-        {btn ? (
-          <button type="button" onClick={toggle} className={buttonCls("secondary", "lg", "w-full")} aria-pressed={btn === "pause"}>
-            {btn === "pause" ? "❚❚ Пауза" : "▶ Послушать"}
-          </button>
-        ) : null}
-      </div>
+      {/* место кнопки звука занято всегда (кнопка есть, но невидима, пока нет звука): появилась — текст и главная кнопка не сдвигаются */}
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={!btn}
+        aria-hidden={!btn || undefined}
+        tabIndex={btn ? undefined : -1}
+        className={buttonCls("secondary", "lg", `w-full ${btn ? "" : "invisible"}`)}
+        aria-pressed={btn ? btn === "pause" : undefined}
+      >
+        {btn === "pause" ? "❚❚ Пауза" : "▶ Послушать"}
+      </button>
       <button type="button" onClick={go} disabled={leaving} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
         {WELCOME_GO_LABEL}
       </button>
