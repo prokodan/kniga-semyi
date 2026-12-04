@@ -125,7 +125,8 @@ test("центр: сводка и карточка семьи — «книга 2
 });
 
 test("центр: архив — главы из модели раскрываются на месте, рассказы ссылками кабинета; центр не правит", async ({ page }) => {
-  await adminLogin(page, "/center/archive");
+  await adminLogin(page, "/center"); // вход по PIN — на /center, затем в архив
+  await page.goto("/center/archive");
   const article = page.locator("article").filter({ hasText: ELDER });
   await expect(article.getByTestId("book-shelf")).toBeVisible();
   await expect(article).toContainText("книга 2.0");
