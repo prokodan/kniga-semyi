@@ -8,7 +8,7 @@ import type { StoryFact } from "@/lib/types";
 
 /** Топонимы из глоссария content/packs/koryo/glossary.ts в основной форме (в словаре — основа со «*»). */
 export const GLOSSARY_PLACES = [
-  "Уштобе", "Бастобе", "Кзыл-Орда", "Кызылорда", "Алматы", "Алма-Ата", "Ташкент", "Талдыкорган", "Караганда",
+  "Уштобе", "Бастобе", "Посьет", "Кзыл-Орда", "Кызылорда", "Алматы", "Алма-Ата", "Ташкент", "Талдыкорган", "Караганда",
   "Каратал", "Шымкент", "Чимкент", "Бишкек", "Владивосток", "Хабаровск", "Сахалин", "Приморье", "Дальний Восток",
   "Казахстан", "Узбекистан", "Москва",
 ] as const;
@@ -61,9 +61,22 @@ export function familyHints(src: NameHintSource): string[] {
  * корё мар («пигоди», «кочжан») до них не доходили.
  */
 export function nameHints(src: NameHintSource, packs?: readonly string[] | null): string[] {
-  const all = [...familyHints(src), ...(packs ? packHints(packs) : [...GLOSSARY_KORYO, ...GLOSSARY_PLACES, ...GLOSSARY_SURNAMES])];
+  const family = familyHints(src);
+  const dict = packs ? packHints(packs) : [...GLOSSARY_KORYO, ...GLOSSARY_PLACES, ...GLOSSARY_SURNAMES];
+  // U3 (багфикс): ядро корё-сарам — сразу после первых подсказок семьи, с первой записи. Иначе «Посьет» стоял за 28
+  // словами корё мар и 60 записями словаря — дальше первых 45–60 подсказок, которые берёт модель («Подпосьет»).
+  const core = KORYO_CORE.filter((w) => dict.includes(w));
+  const all = [...family.slice(0, FAMILY_FIRST), ...core, ...family.slice(FAMILY_FIRST), ...dict];
   return [...new Set(all)].slice(0, MAX_HINTS);
 }
+
+/**
+ * U3: слова культурного пакета корё-сарам, без которых расшифровка ломается уже на первой записи (staging, семья Данила):
+ * «из-под Посьета» → «Подпосьет», «омани» → человек «Амани». Идут в подсказки сразу после первых подсказок семьи.
+ */
+export const KORYO_CORE = ["Посьет", "Уштобе", "омани", "аппади", "хальмони", "кукси", "асянди", "хансик"] as const;
+/** Сколько подсказок семьи (анкета → словарь семьи → прошлые главы) идёт до ядра пакета. */
+const FAMILY_FIRST = 30;
 
 /**
  * #233 (флаг culture_packs): словарные подсказки по слоям семьи, в их порядке. koryo — ровно сегодняшний список
@@ -268,7 +281,79 @@ export interface NameFix {
  * Только уверенные случаи: звучание совпадает (≤ 1 отличие для длинных), цель одна, имя с заглавной — только
  * для слова с заглавной. Неуверенные остаются как есть — их переспрашивает интервью (#87, findUncertain).
  */
-export function reconcileNames(text: string, hints: string[]): { text: string; fixes: NameFix[] } {
+export function reconcileNames(input: string, hints: string[]): { text: string; fixes: NameFix[] } {
+  const glued = splitPrepositions(input, hints);
+  const kin = kinVariants(glued.text, hints);
+  const res = reconcileWords(kin.text, hints);
+  return { text: res.text, fixes: [...glued.fixes, ...kin.fixes, ...res.fixes] };
+}
+
+/**
+ * U3: варианты слов родства корё мар → написание пакета. «амани» — аканье от «омани»: модель слышит его как имя
+ * («Амани»), и в словаре появлялся человек. Обычных русских слов среди вариантов нет. Первым — написание пакета.
+ */
+export const KORYO_KIN_VARIANTS: Readonly<Record<string, readonly string[]>> = {
+  омани: ["оммани", "аммони", "амани", "омони", "амони"],
+  аппади: ["апади", "аппай", "абоди"],
+  хальмони: ["халмони", "хальмэ", "хальмай", "хальмани"],
+};
+
+/** Слово родства корё мар (в любом варианте, любой регистр) → написание пакета; иначе null. */
+export function koryoKin(word: string): string | null {
+  const w = yo(word.trim());
+  for (const [main, vars] of Object.entries(KORYO_KIN_VARIANTS)) if (w === main || vars.includes(w)) return main;
+  return null;
+}
+
+/**
+ * U3 (багфикс, без флага): вариант слова родства → как в подсказках («Амани пришла» → «Омани пришла», «к амани» →
+ * «к омани»). Только если написание пакета есть в подсказках (семья корё-сарам). Это слово семьи, не имя: с заглавной —
+ * только в начале фразы.
+ */
+export function kinVariants(text: string, hints: string[]): { text: string; fixes: NameFix[] } {
+  const known = new Set(hints.map((h) => yo(h.trim())));
+  const fixes: NameFix[] = [];
+  const out = text.replace(/(?<![\p{L}-])[А-Яа-яЁё]+(?![\p{L}-])/gu, (w: string, at: number) => {
+    const main = koryoKin(w);
+    if (!main || !known.has(main) || (yo(w) === main && /^[а-яё]/.test(w))) return w;
+    const start = at === 0 || /[.!?…]["»]?\s*$/.test(text.slice(0, at));
+    const fixed = start ? main[0]!.toUpperCase() + main.slice(1) : main;
+    if (fixed === w) return w;
+    fixes.push({ heard: w, fixed });
+    return fixed;
+  });
+  return { text: out, fixes };
+}
+
+/**
+ * U3 (багфикс, без флага): предлог, склеенный с названием из подсказок, — разделить. «из Подпосьета» → «из-под Посьета»,
+ * «Подпосьетом» → «под Посьетом». Только если остаток слова — место или имя из подсказок (с заглавной) в любом падеже,
+ * а само слово целиком в подсказках не стоит (настоящий «Подольск» не трогаем).
+ */
+export function splitPrepositions(text: string, hints: string[]): { text: string; fixes: NameFix[] } {
+  const places = [...new Set(hints.map((h) => h.trim()).filter((h) => /^[А-ЯЁ][а-яё]{3,}$/.test(h)))];
+  if (!places.length) return { text, fixes: [] };
+  const whole = new Set(places.map(yo));
+  const fixes: NameFix[] = [];
+  const out = text.replace(/(?<![\p{L}-])(?:([Ии]з)(?:\s+|-))?([Пп]од)([А-ЯЁа-яё][а-яё]+)(?![\p{L}-])/gu, (m: string, iz: string | undefined, pod: string, rest: string, at: number) => {
+    if (whole.has(yo(pod + rest))) return m;
+    const r = yo(rest);
+    const hit = places.find((p) => {
+      const s = stem(p);
+      return r.startsWith(s) && r.length - s.length <= 3 && /^[а-яё]*$/.test(r.slice(s.length));
+    });
+    if (!hit) return m;
+    const name = hit.charAt(0) + rest.slice(1).toLowerCase();
+    const start = at === 0 || /[.!?…]["»]?\s*$/.test(text.slice(0, at));
+    const prep = iz ? `${iz}-под` : start ? "Под" : "под";
+    const fixed = `${prep} ${name}`;
+    fixes.push({ heard: m, fixed });
+    return fixed;
+  });
+  return { text: out, fixes };
+}
+
+function reconcileWords(text: string, hints: string[]): { text: string; fixes: NameFix[] } {
   const targets = [...new Set(hints.map((h) => h.trim()).filter((h) => h.length >= 4 && !NO_FUZZY.has(yo(h)) && !isCommonWord(h)))]
     .map((h) => ({ h, key: soundKey(h), cap: /^[А-ЯЁ]/.test(h), words: h.split(/\s+/).length }))
     .filter((t) => t.key.length >= 4 && t.words <= 2);
@@ -287,6 +372,8 @@ export function reconcileNames(text: string, hints: string[]): { text: string; f
       const raw = span.map((s) => s.w).join(n === 2 ? " " : "");
       if (exact.has(yo(raw)) || (n === 1 && (stems.has(stem(raw)) || DECOYS.test(yo(raw))))) continue;
       if (span.some((t) => isCommonWord(t.w))) continue; // #168: «мама», «папа», «дом» — не имя и не корё мар
+      // U3: одно из двух слов уже само слово из подсказок («А омани») — пару не склеиваем
+      if (n === 2 && span.some((t) => exact.has(yo(t.w)))) continue;
       const sentenceStart = k === 0 || /[.!?…]["»]?\s*$/.test(text.slice(0, span[0]!.i));
       const cands: { t: (typeof targets)[number]; suffix: string; d: number }[] = [];
       for (const t of targets) {
