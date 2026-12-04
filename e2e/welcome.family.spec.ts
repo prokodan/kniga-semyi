@@ -115,7 +115,7 @@ test("приветствие: автозапуск в первый заход, �
     const before = await audioLog(page);
     await page.getByRole("link", { name: "← К книге" }).click();
     await page.waitForURL(new RegExp(`/f/${token}$`));
-    expect((await audioLog(page)).pauses).toBeGreaterThan(before.pauses);
+    await expect.poll(async () => (await audioLog(page)).pauses, { timeout: 5_000 }).toBeGreaterThan(before.pauses);
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
     await expect(hello(page)).toBeVisible({ timeout: 30_000 });
     await expect(listen(page)).toBeVisible({ timeout: 15_000 });

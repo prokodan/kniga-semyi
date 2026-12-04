@@ -136,7 +136,14 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
 
   const btn = welcomeButton(audio);
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6" data-welcome={audio}>
+    <main
+      className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6"
+      data-welcome={audio}
+      // «← К книге» — звук молчит сразу по нажатию, не дожидаясь, пока загрузится страница книги и экран размонтируется
+      onClickCapture={(e) => {
+        if ((e.target as HTMLElement).closest("a[href]")) player.current?.pause();
+      }}
+    >
       <AppHeader back={{ href: `/f/${token}`, label: "← К книге" }} />
       <h1 className="font-serif text-3xl leading-tight text-ink">{title}</h1>
       <div className="flex flex-col gap-4 text-elder text-ink">
