@@ -44,8 +44,15 @@ export interface DecisionItem {
    * на странице семьи это поле не читает.
    */
   change?: DecisionChange;
-  /** U1: «Как в рассказе» поправит анкету сама (год / место рождения); имена родителей — на древе */
+  /** U1: «Как в рассказе» поправит анкету сама (год / место рождения); #772 — и имя мамы / папы на древе */
   fromStory?: boolean;
+  /**
+   * #772: расхождение между главами — «Как в главе «…»»: правка ДРУГОГО рассказа с подсказкой значения (текст сами не
+   * правим — семья поправит и сохранит). По одной ссылке на каждую сторону.
+   */
+  asIn?: DecisionLink[];
+  /** #772: расхождение с именем мамы / папы на древе — «Исправить» ведёт на древо */
+  onTree?: boolean;
   /** U1: раздел главы (показ главой / рассказами) — для превью обоих вариантов */
   block?: LifeBlock;
   /** U1: текст собранной главы — превью варианта «главой» (и когда сейчас она показана рассказами) */
@@ -90,6 +97,9 @@ export const profileKey = (c: ProfileConflict) => key("profile", c.field, c.prof
 export const unclearKey = (p: UnclearPlace) => key("unclear", p.storyId, p.count);
 
 const storyLink = (token: string, storyId: string, label: string): DecisionLink => ({ href: `/chapter/${storyId}?token=${encodeURIComponent(token)}`, label });
+/** #772: правка рассказа с подсказкой из «Решений»: сейчас здесь was, а в главе where — now. */
+export const draftHint = (token: string, storyId: string, hint: { was: string; now: string; where: string }): string =>
+  `/draft/${storyId}?${new URLSearchParams({ token, was: hint.was, now: hint.now, where: hint.where }).toString()}`;
 const KEEP: DecisionAction = { choice: "keep", label: "Оставить как есть" };
 const REOPEN: DecisionAction = { choice: "reopen", label: "Вернуть вопрос" };
 const blockTitle = (b: LifeBlock) => BLOCKS.find((x) => x.id === b)?.ru ?? b;
@@ -121,6 +131,11 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
       text: `${conflictText(c)} Мы ничего не меняли — откройте рассказ, где закралась неточность, и поправьте его. Если так и было — оставьте как есть.`,
       links: [c.a, c.b].map((side) => storyLink(o.token, side.storyId, `«${side.title}» · ${side.chapter}`)),
       change: { what: c.subject, was: year(c.a.value), wasWhere: `в главе «${c.a.chapter}»`, now: year(c.b.value), nowWhere: `в главе «${c.b.chapter}»` },
+      // #772: «Как в главе «А»» — открыть рассказ стороны Б и поправить там значение на значение А (и наоборот)
+      asIn: [
+        { href: draftHint(o.token, c.b.storyId, { was: c.b.value, now: c.a.value, where: c.a.chapter }), label: `Как в главе «${c.a.chapter}»` },
+        { href: draftHint(o.token, c.a.storyId, { was: c.a.value, now: c.b.value, where: c.b.chapter }), label: `Как в главе «${c.b.chapter}»` },
+      ],
     });
   }
   for (const c of o.level.profile) {
@@ -139,7 +154,9 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
         now: value(c.story.value),
         nowWhere: `в рассказе «${c.story.title}»`,
       },
-      fromStory: birth,
+      // #772: имя мамы / папы «Как в рассказе» — переименовать человека древа (applyProfileFromStory)
+      fromStory: true,
+      ...(birth ? {} : { onTree: true }),
     });
   }
   for (const p of o.level.unclear) {

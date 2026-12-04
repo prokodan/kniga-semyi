@@ -122,3 +122,25 @@ describe("«Решения»: общее действие lib/decisions (без 
     expect(await loadDecisions(FAMILY)).toEqual([]);
   });
 });
+
+describe("#772: «Как в рассказе» для имён родителей и «Как в главе «…»» для расхождения между главами", () => {
+  it("расхождение между главами: две ссылки на правку ДРУГОГО рассказа с подсказкой значения", () => {
+    const v = decisionsView(base);
+    const asIn = v.open[0]!.asIn!;
+    expect(asIn.map((l) => l.label)).toEqual(["Как в главе «Корни»", "Как в главе «Юность»"]);
+    // «как в Корнях» — правим рассказ из «Юности» (s2): было 1948 → стало 1949
+    const u = new URL(asIn[0]!.href, "https://x");
+    expect(u.pathname).toBe("/draft/s2");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ token: "tok", was: "1948", now: "1949", where: "Корни" });
+    expect(new URL(asIn[1]!.href, "https://x").pathname).toBe("/draft/s1");
+  });
+
+  it("имя мамы на древе: «Как в рассказе» есть, «Исправить» — на древе; год рождения — без древа", () => {
+    const mother = { field: "mother" as const, profile: "Анна", story: side("s1", "Корни", "Валентина") };
+    const v = decisionsView({ ...base, level: { ...level, conflicts: [], unclear: [], profile: [mother, level.profile[0]!] } });
+    expect(v.open.map((i) => [i.change?.what, i.fromStory, i.onTree ?? false])).toEqual([
+      ["Древо: имя мамы", true, true],
+      ["Год рождения", true, false],
+    ]);
+  });
+});

@@ -23,7 +23,7 @@ export default async function DraftPage({
   searchParams,
 }: {
   params: Promise<{ storyId: string }>;
-  searchParams: Promise<{ token?: string; t?: string }>;
+  searchParams: Promise<{ token?: string; t?: string; was?: string; now?: string; where?: string }>;
 }) {
   const { storyId } = await params;
   const sp = await searchParams;
@@ -42,6 +42,8 @@ export default async function DraftPage({
   const ui = langUi(all);
   const shown = all.length > 2 ? shownBookLangs(all, flag("lang_change", { familyId: story.family_id, labs: fam?.labs ?? null })) : all;
   const linkQuote = flag("family_review", { familyId: story.family_id, labs: fam?.labs ?? null });
+  // #772 (флаг book_nav): «Как в главе «…»» со страницы «Решения» — подсказка значения; сами текст не правим
+  const hint = draftHintOf(sp, flag("book_nav", { familyId: story.family_id, labs: fam?.labs ?? null }));
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
@@ -63,6 +65,13 @@ export default async function DraftPage({
 
       <AdditionBanner story={story} token={token} place="draft" />
 
+      {hint ? (
+        <p data-testid="draft-hint" className="rounded-card border border-jade/50 bg-paper px-4 py-3 text-elder text-ink-soft">
+          Подсказка из «Решений»: здесь сейчас — «{hint.was}», а в главе «{hint.where}» — «{hint.now}». Если правильно «{hint.now}», поправьте
+          текст и сохраните.
+        </p>
+      ) : null}
+
       {editable ? (
         <DraftEditor
           storyId={story.id}
@@ -83,4 +92,15 @@ export default async function DraftPage({
       )}
     </main>
   );
+}
+
+/** #772: подсказка «Как в главе «…»» из адреса — только короткие строки; без флага или без полей — нет подсказки. */
+function draftHintOf(sp: { was?: string; now?: string; where?: string }, on: boolean): { was: string; now: string; where: string } | null {
+  if (!on) return null;
+  const clean = (v: string | undefined) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+  const was = clean(sp.was);
+  const now = clean(sp.now);
+  const where = clean(sp.where);
+  if (!was || !now || !where || [was, now, where].some((v) => v.length > 80)) return null;
+  return { was, now, where };
 }
