@@ -8,12 +8,12 @@
 //   • слова семьи  — `koryoKin` (lib/interview/names.ts): «амани», «омони» → слово «омани»;
 //   • склейка      — `planTree` с правилом U3 (lib/tree/build.ts, `merges`): человек без имени + названный с той же ролью;
 //   • корейское    — `respell` (lib/entities/service.ts): глоссарий → прежнее, если похоже → транслитерация;
-//   • тексты       — `lowerCommonWords`: «на Рисе» → «на рисе».
+//   • тексты       — `lowerCommonWords`, только для слов, которые чистка убрала из мест: «на Рисе» → «на рисе».
 // Правки семьи («✓ проверено семьёй», source = family) не меняем: ни имя, ни вид, ни корейское, ни описание — такой
 // записи только дописываются главы (как делает автоматика, mergeEntities). Текст главы, который правила семья, не трогаем.
 // Чистые функции: скрипт scripts/entities-cleanup.ts и тесты.
 import { koryoKin } from "@/lib/interview/names";
-import { cleanFacts, entityKey, lowerCommonWords, properName } from "@/lib/pipeline/entities";
+import { cleanFacts, entityKey, lowerCommonWords, properName, sameEntity } from "@/lib/pipeline/entities";
 import { planTree, type TreeEdge, type TreePerson, type TreeStoryteller } from "@/lib/tree/build";
 import type { FamilyEntity, StoryFact } from "@/lib/types";
 import { isAlias } from "./alias";
@@ -84,7 +84,7 @@ export interface CleanupPlan {
   respell: { id: string; from: string | null; to: string; how: "glossary" | "translit"; chapters: string[] }[];
   /** Корейский текст этих глав после всех замен (в главе может быть несколько мест) */
   ko: { id: string; title_ko: string | null; quote_ko: string | null; text_ko: string | null }[];
-  /** Русский текст глав: бытовые слова со строчной */
+  /** Русский текст глав: слова, убранные из мест как бытовые, — со строчной */
   texts: { id: string; text_ru: string; fixed: string[] }[];
   notes: CleanupNote[];
 }
@@ -285,15 +285,24 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
     }
   }
 
-  // 6. русский текст глав: бытовое слово с заглавной посреди фразы — со строчной, как в расшифровке.
-  // Имена из словаря семьи (и записи автоматики) и люди из facts главы — не бытовые слова, даже если расшифровка
-  // записала их со строчной («бабка пелагея», staging, dry run 04.12): в готовом тексте имя не трогаем.
+  // 6. русский текст глав: слово, которое эта чистка убирает из мест как бытовое, с заглавной посреди фразы — со
+  // строчной, как в расшифровке («на Рисе» → «на рисе»). Правило — lowerCommonWords, но в готовых текстах правим только
+  // такие слова: по всему тексту оно задевает имена, которые расшифровка записала со строчной («бабка пелагея»), и
+  // праздники («Первое мая») — staging, dry run 04.12. Всё прочее, что правило хотело бы опустить, отдаём ему справочником.
   if (on("text")) {
-    const known = [...reference, ...input.entities.filter((e) => e.kind !== "word" && !dropped.has(e.id)).map((e) => e.name_ru)];
+    const gone = [...plan.places.map((p) => p.name)];
+    const goneIn = new Map<string, string[]>();
+    for (const ch of input.chapters) {
+      const after = new Set((factsOf.get(ch.id) ?? ch.facts ?? []).filter((f) => f.type === "place").map((f) => f.value));
+      goneIn.set(ch.id, factsOf.has(ch.id) ? (ch.facts ?? []).filter((f) => f.type === "place" && !after.has(f.value)).map((f) => f.value ?? "") : []);
+    }
     for (const ch of input.chapters) {
       if (!ch.text_ru || !ch.source.trim()) continue;
-      const people = (factsOf.get(ch.id) ?? ch.facts ?? []).filter((f) => f.type === "person").map((f) => f.value ?? "").filter(Boolean);
-      const r = lowerCommonWords(ch.text_ru, ch.source, [...known, ...people]);
+      const mine = [...gone, ...(goneIn.get(ch.id) ?? [])].filter((n) => n && !/\s/.test(n.trim()));
+      if (!mine.length) continue;
+      const all = lowerCommonWords(ch.text_ru, ch.source, reference);
+      const keep = all.fixed.filter((w) => !mine.some((n) => sameEntity(n, w)));
+      const r = keep.length ? lowerCommonWords(ch.text_ru, ch.source, [...reference, ...keep]) : all;
       if (!r.fixed.length) continue;
       if (ch.textLocked) plan.notes.push({ why: "text-locked", id: ch.id, lock: ch.textLocked, words: r.fixed.length });
       else plan.texts.push({ id: ch.id, text_ru: r.text, fixed: r.fixed });

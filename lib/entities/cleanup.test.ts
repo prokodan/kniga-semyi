@@ -89,16 +89,26 @@ describe("#778: словарь, собранный до U3, — правилам
     expect(plan.facts.find((f) => f.id === "c3")!.facts.map((f) => f.value)).toEqual(["шахта имени Ленина", "улица Бая Жорокова"]);
   });
 
-  it("имя из словаря или facts главы в тексте не трогаем, даже если расшифровка записала его со строчной («бабка пелагея»)", () => {
+  it("в тексте правим только слова, убранные из мест: имя со строчной в расшифровке («бабка пелагея») и «Первое мая» не трогаем", () => {
     const input = legacy();
     input.chapters.push(
-      chapter("c3", "дед иван кузнецом был, бабка пелагея дома, а потом к тёте нюре на рисе поехали", "Дед Иван кузнецом был, бабка Пелагея дома, а потом к тёте Нюре на Рисе поехали.", [fact("person", "Нюра", "тётя")]),
+      chapter(
+        "c3",
+        "дед иван кузнецом был, бабка пелагея дома, а на первое мая к тёте нюре на рисе поехали",
+        "Дед Иван кузнецом был, бабка Пелагея дома, а на Первое мая к тёте Нюре на Рисе поехали.",
+        [fact("person", "Нюра", "тётя"), fact("place", "Рисе")],
+      ),
     );
-    input.entities.push(entity("person", "Пелагея", ["c3"], { description: "бабка" }), entity("person", "Иван", ["c3"], { description: "дед" }));
-    // «Рисе» — запись словаря: бытовым словом её делает правило places (без него текст не трогаем)
+    input.entities.push(entity("person", "Пелагея", ["c3"], { description: "бабка" }));
+    input.entities.find((e) => e.name_ru === "Рисе")!.story_ids.push("c3");
+    // без правила places «Рисе» остаётся местом словаря — и текст не трогаем
     expect(planDictionaryCleanup({ ...input, rules: ["text"] }).texts).toEqual([]);
     const plan = planDictionaryCleanup({ ...input, rules: ["places", "text"] });
-    expect(plan.texts.find((t) => t.id === "c3")).toEqual({ id: "c3", text_ru: "Дед Иван кузнецом был, бабка Пелагея дома, а потом к тёте Нюре на рисе поехали.", fixed: ["Рисе"] });
+    expect(plan.texts.find((t) => t.id === "c3")).toEqual({
+      id: "c3",
+      text_ru: "Дед Иван кузнецом был, бабка Пелагея дома, а на Первое мая к тёте Нюре на рисе поехали.",
+      fixed: ["Рисе"],
+    });
   });
 
   it("человек подписан самим словом семьи («Хальмони» без имени) — остаётся на древе, второй записи-слова не нужно", () => {
@@ -191,6 +201,7 @@ describe("#778: словарь, собранный до U3, — правилам
     const only = planDictionaryCleanup({ ...input, rules: ["places"] });
     expect(only.places).toHaveLength(2);
     expect(only).toMatchObject({ words: [], merges: [], respell: [], texts: [] });
+    expect(planDictionaryCleanup({ ...input, rules: ["text"] }).texts).toEqual([]); // text — только вместе с places
     expect(only.facts.map((f) => f.id)).toEqual(["c1"]); // «Амани Пак Ён Сук» в c2 — правило kin, выключено
   });
 });
