@@ -76,6 +76,7 @@ import { applyTouched, countExcursion, mergeTouched, multiOn, needKinds, normali
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
+import { EMPTY_ANKETA, anketaCovered, anketaLines, anketaNote, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
 
 export type InterviewErrorCode = "bad_request" | "forbidden" | "not_found" | "finished" | "not_ready";
 
@@ -412,6 +413,8 @@ export function createInterview(deps: InterviewDeps) {
       packs: normalizePacks(own?.length ? own : DEFAULT_CULTURE_PACKS),
       gender: card?.gender ?? last?.gender ?? null,
       birth_year: card?.birthYear ?? last?.birth_year ?? null,
+      // QA-аудит 04.12, п. 1.3: место рождения из анкеты — известное, уточнение о нём не задаём
+      ...((card?.birthPlace?.trim() || last?.birth_place) ? { birth_place: card?.birthPlace?.trim() || last!.birth_place! } : {}),
       ...(last?.children ? { children: last.children } : {}),
       ...(last?.slots ? { slots: last.slots } : {}),
       ...(last?.name_asked ? { name_asked: last.name_asked } : {}),
@@ -1027,13 +1030,29 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     return { type: "nextQuestion", question: nextView, bridge, pause: Boolean(opts.pause), storyId, progress: progress(state), ...(offer ? { offer } : {}) };
   }
 
+  const spineAnketa = (sp: SpineCtx): Anketa => anketaOf({ birthYear: sp.spine.birth_year ?? null, birthPlace: sp.spine.birth_place ?? null });
+
+  /** QA-аудит 04.12, п. 1.3: анкета рассказчика — по костяку из его состояния, без костяка — из карточки (ошибка — пусто). */
+  async function anketaFor(sp: SpineCtx | null, storytellerId: string): Promise<Anketa> {
+    if (sp) return spineAnketa(sp);
+    if (!repo.storytellerCard) return EMPTY_ANKETA;
+    try {
+      return anketaOf(await repo.storytellerCard(storytellerId));
+    } catch (e) {
+      console.warn("[interview] анкета:", (e as Error).message);
+      return EMPTY_ANKETA;
+    }
+  }
+
   /** #446: вход проверки полноты по костяку — открытые слоты главы, известные факты, как уточнять. */
   function slotsInput(sp: SpineCtx, question: Question, ask: Ask | null) {
-    const known = knownFacts(sp.packs, sp.spine, question.block);
+    // QA-аудит 04.12, п. 1.3: анкета (год и место рождения) — известное: строкой в known, её слоты R1 не открыты
+    const anketa = spineAnketa(sp);
+    const known = [...anketaLines(anketa), ...knownFacts(sp.packs, sp.spine, question.block)].slice(0, 40);
     const note = followupNote(ask, question.id, sp.spine);
     return {
       ...(sp.spine.gender ? { gender: sp.spine.gender } : {}),
-      slots: openSlots(sp.packs, question.block, sp.spine),
+      slots: withoutAnketaSlots(openSlots(sp.packs, question.block, sp.spine), anketa),
       ...(known.length ? { known } : {}),
       ...(note ? { note } : {}),
     };
@@ -1122,6 +1141,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const all = (await knownAnswers(storytellerId, state)).filter((a) => !own || !a.startsWith(own));
       if (all.length > 0) earlier = all;
     }
+    // QA-аудит 04.12, п. 1.3: год и место рождения из анкеты известны — без костяка строкой «Анкета: …» в earlierAnswers
+    // (по костяку — в spine.known, см. slotsInput)
+    const anketa = await anketaFor(sp, storytellerId);
+    const anketaLine = sp ? null : anketaNote(anketa);
+    if (anketaLine) earlier = [anketaLine, ...earlier].slice(0, 30);
     // #677: разметку touched знает промпт completeness.nextv2.md — с флагом multi_topic полнота и следующий вопрос всегда
     // одним вызовом (как у #105)
     const fewer = (await fewerCalls(main.family_id)) || multi;
@@ -1196,7 +1220,17 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #677 B5 (флаг multi_topic): «ушёл в другую тему», но на вопрос хоть что-то ответил — это ответ: другая тема уйдёт
       // в свою главу кусками (touched → fragments), а не всей историей
       if (multi && res.offTopicBlock && res.covered.length > 0) res = { ...res, offTopicBlock: null };
+      // QA-аудит 04.12, п. 1.3 (после B5: «ответили ли на вопрос» решает сам ответ, а не анкета): пункты минимума, которые знает анкета (год и место рождения), закрыты — запасное
+      // уточнение «А примерно в каком году это было?» о них не звучит
+      const byAnketa = anketaCovered(question, anketa).filter((m) => !res.covered.includes(m));
+      if (byAnketa.length) res = { ...res, covered: [...res.covered, ...byAnketa], missing: res.missing.filter((m) => !byAnketa.includes(m)) };
       let decision = decideAfterCompleteness(res, { question, state, answeringFollowup, bank, answer });
+      // QA-аудит 04.12, п. 1.3: модель всё же спросила год или место рождения из анкеты — другое уточнение по пробелу или ничего
+      if (decision.kind === "followup" && asksAnketa(decision.text, anketa, question.id)) {
+        const already = state.asked_followups ?? [];
+        const alt = fallbackFollowups(question, res.covered).find((t) => !asksAnketa(t, anketa, question.id) && !isRepeatFollowup(t, already));
+        decision = alt && wordCount(answer) < SHORT_ANSWER_WORDS ? { kind: "followup", text: alt } : { kind: "accept" };
+      }
       // #677 B1: разметка по всем главам — full больше не спрашиваем, partial углубим в своей главе; в stories.touched
       let storyTouched = main.touched ?? [];
       if (multi) {

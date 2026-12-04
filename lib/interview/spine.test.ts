@@ -500,7 +500,10 @@ describe("#446 слоты и правило имён", () => {
     const s = await t.start();
     await t.answer(s.sessionId, `Родилась я в Үштөбе. ${LONG}`);
     const first = t.calls.find((c) => c.step === "completeness")!.input as AiInput<"completeness">;
-    expect(first.spine!.slots.map((x) => x.id)).toEqual(expect.arrayContaining(["R1.place", "R1.year", "R3.name", "R4.name", "L1.name"]));
+    expect(first.spine!.slots.map((x) => x.id)).toEqual(expect.arrayContaining(["R1.place", "R3.name", "R4.name", "L1.name"]));
+    // QA-аудит 04.12, п. 1.3: год рождения из анкеты (1949) — известное, слот R1.year проверке полноты не открыт
+    expect(first.spine!.slots.map((x) => x.id)).not.toContain("R1.year");
+    expect(first.spine!.known).toContain("Анкета: год рождения — 1949");
     expect(first.spine!.gender).toBe("f");
     expect(first.next!.spine!.questions.map((q) => q.id)).toEqual(["roots-06", "roots-02", "roots-03", "roots-04", "roots-kz-01"]);
     const before = t.calls.length;

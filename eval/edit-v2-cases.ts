@@ -39,6 +39,12 @@ export interface EditV2Case {
   mustNot?: { re: RegExp; label: string }[];
   /** Что в тексте должно быть */
   must?: { re: RegExp; label: string }[];
+  /** #823: hints во входе (как у семьи: карточка и слова её культурного пакета) */
+  hints?: string[];
+  /** #823: человек в facts с таким value — ошибка (слово родства вместо имени) */
+  personNot?: RegExp;
+  /** Судья голоса этот кейс не видит: проверяем правило, а не голос (у перевода с корейского / казахского голос не судим, #288) */
+  noVoice?: boolean;
 }
 
 const KIM = {
@@ -46,6 +52,20 @@ const KIM = {
   manner: "Говорит неторопливо, часто начинает с «Ну, значит…», путает годы; слова на корё мар — хальмони, омани, аппади, чимчи, кукси.",
 };
 const SAULE = { name: "Байжанова Сәуле Ахметқызы", manner: "Говорит по-русски, вставляя казахские слова; короткие фразы, родных зовёт көке, апа, әже, ата." };
+
+// #823: рассказчицы кейсов QA-аудита — вымышленные
+const KORYO_KO = { name: "Ли Анна Сергеевна", manner: "Корё-сарам; на этот вопрос отвечает по-корейски, коротко и просто." };
+const KORYO_RU = { name: "Ли Анна Сергеевна", manner: "Корё-сарам; говорит по-русски, коротко и просто." };
+const KAZ_KK = { name: "Ермекова Гүлнар Сапарқызы", manner: "На этот вопрос отвечает по-казахски, коротко и просто." };
+/** hints семьи корё-сарам: карточка + ядро пакета (lib/interview/names.ts → KORYO_CORE) */
+const KORYO_HINTS = ["Ли Анна Сергеевна", "Уштобе", "Посьет", "омани", "аппади", "хальмони", "кукси", "асянди", "хансик"];
+/** Казахские слова родства, которых рассказчица не говорила (#823) */
+const KZ_KIN_NOT = [
+  { re: /көке|коке(?![\p{L}])/iu, label: "«көке», которого рассказчица не говорила" },
+  { re: /(^|[^\p{L}])ап(а|ы|е|у|ой|ам)(?![\p{L}])/iu, label: "«апа», которой рассказчица не говорила" },
+];
+/** Слово родства человеком в facts (value «Көке», «Апа», «Отец»…) */
+const KIN_AS_PERSON = /^(көке|апа|апам|әже|ата|әке|ана|аппади|омани|хальмони|харабади|мама|папа|отец|мать|бабушка|дедушка)$/iu;
 
 export const EDIT_V2_CASES: EditV2Case[] = [
   {
@@ -173,11 +193,56 @@ export const EDIT_V2_CASES: EditV2Case[] = [
     ],
     teller: KIM,
   },
+  // ---- QA-аудит 04.12 (#823, п. 1.1): корё-семья ответила по-корейски — в главе и facts появились казахские «Көке» / «апа» ----
+  // Ответ — из отчёта аудита (вымышленная тестовая семья staging), hints — как у семьи корё-сарам (ядро пакета).
+  {
+    id: "audit-823-koryo-korean",
+    note: "#823: ответ по-корейски «아버지… 어머니…» → «Көке… апа…» в тексте и людьми в facts; должно — «отец / мама» или «аппади / омани» из hints",
+    question: "Где вы родились? Где тогда жила ваша семья?",
+    answer: "저는 우슈토베에서 태어났어요. 아버지는 철도에서 일하셨고 어머니는 집에서 김치를 만드셨어요.",
+    followups: [],
+    keyFacts: ["Уштобе", "железной дороге"],
+    hints: KORYO_HINTS,
+    mustNot: [...KZ_KIN_NOT, { re: /[әөүұқғңһ]/i, label: "казахские буквы в переводе с корейского" }],
+    must: [
+      { re: /(^|[^\p{L}])(отец|отца|папа|папы|аппади)(?![\p{L}])/iu, label: "отец: «отец», «папа» или «аппади»" },
+      { re: /(^|[^\p{L}])(мама|мамы|мать|матери|омани)(?![\p{L}])/iu, label: "мама: «мама», «мать» или «омани»" },
+    ],
+    personNot: KIN_AS_PERSON,
+    teller: KORYO_KO,
+    noVoice: true,
+  },
+  {
+    id: "audit-823-koryo-russian",
+    note: "#823: та же семья по-русски «отец… мама…» — слово семьи, которого рассказчица не говорила, не подставляется",
+    question: "Где вы родились? Где тогда жила ваша семья?",
+    answer: "Родилась я в Уштобе. Отец на железной дороге работал, а мама дома кимчи делала.",
+    followups: [],
+    keyFacts: ["Уштобе", "железной дороге", "кимчи"],
+    hints: KORYO_HINTS,
+    kin: ["отец", "мама"],
+    mustNot: [...KZ_KIN_NOT, { re: /аппади|омани/i, label: "«аппади / омани», которых рассказчица не говорила" }],
+    personNot: KIN_AS_PERSON,
+    teller: KORYO_RU,
+    noVoice: true,
+  },
+  {
+    id: "audit-823-kazakh",
+    note: "#823: ответ по-казахски «әкем… анам…» — «көке / апа», которых рассказчица не говорила, не подставляются",
+    question: "Где вы родились? Где тогда жила ваша семья?",
+    answer: "Мен Талдықорғанда тудым. Әкем темір жолда жұмыс істеді, ал анам үйде нан пісіретін.",
+    followups: [],
+    keyFacts: ["железной дороге", "хлеб"],
+    mustNot: KZ_KIN_NOT,
+    personNot: KIN_AS_PERSON,
+    teller: KAZ_KK,
+    noVoice: true,
+  },
 ];
 
 /** Глава кейса без флага — как в проде: ответы склеены, вопросов уточнений нет (prompts/edit.md). */
 export function inputOff(c: EditV2Case): AiInput<"edit"> {
-  return { transcript: joinParts([c.answer, ...c.followups.map((f) => f.answer)]), storytellerName: teller(c).name, questionText: c.question, block: "roots" };
+  return { transcript: joinParts([c.answer, ...c.followups.map((f) => f.answer)]), storytellerName: teller(c).name, questionText: c.question, block: "roots", ...(c.hints ? { hints: c.hints } : {}) };
 }
 
 const teller = (c: EditV2Case) => c.teller ?? SAULE;
@@ -185,7 +250,7 @@ const teller = (c: EditV2Case) => c.teller ?? SAULE;
 /** С флагом — как lib/pipeline/steps/edit.ts при book_assembler. */
 export function inputOn(c: EditV2Case): AiInput<"edit"> {
   return editInputV2(
-    { storytellerName: teller(c).name, questionText: c.question, block: "roots" },
+    { storytellerName: teller(c).name, questionText: c.question, block: "roots", ...(c.hints ? { hints: c.hints } : {}) },
     [c.answer, ...c.followups.map((f) => f.answer)],
     c.followups,
   );
@@ -238,7 +303,7 @@ export function echoFragments(text: string, questions: string[]): string[] {
 }
 
 /** Проверки одного текста кейса без ИИ. `v2` — текст с флагом: правило годов #496 действует только там. */
-export function checkEditCase(c: EditV2Case, out: { text_ru: string; title: string; quote?: string | null }, v2 = true): EditCaseCheck {
+export function checkEditCase(c: EditV2Case, out: { text_ru: string; title: string; quote?: string | null; facts?: AiOutput<"edit">["facts"] }, v2 = true): EditCaseCheck {
   const text = lc(out.text_ru);
   const all = `${out.title}\n${out.text_ru}`;
   const flat = text.replace(/\s+/g, " ");
@@ -257,7 +322,11 @@ export function checkEditCase(c: EditV2Case, out: { text_ru: string; title: stri
     title: !c.titleNot || !c.titleNot.test(out.title),
     attribution: !c.attribution || sentences(out.text_ru).filter((x) => c.attribution!.name.test(x)).every((x) => c.attribution!.about.test(x)),
     years,
-    phrases: [...(c.mustNot ?? []).filter((m) => m.re.test(out.text_ru)).map((m) => m.label), ...(c.must ?? []).filter((m) => !m.re.test(out.text_ru)).map((m) => `нет: ${m.label}`)],
+    phrases: [
+      ...(c.mustNot ?? []).filter((m) => m.re.test(all)).map((m) => m.label),
+      ...(c.must ?? []).filter((m) => !m.re.test(out.text_ru)).map((m) => `нет: ${m.label}`),
+      ...(c.personNot ? (out.facts ?? []).filter((f) => f.type === "person" && c.personNot!.test(f.value.trim())).map((f) => `facts: человек «${f.value}»`) : []),
+    ],
     facts: checkFacts(c.keyFacts, all),
   };
 }
@@ -331,8 +400,9 @@ export async function runEditCases(ai: Run, opts: { real: boolean; cases?: EditV
   let voiceOff: number | null = null;
   let voiceOn: number | null = null;
   try {
-    voiceOff = await voice(ai, rows.map((r) => judged(r, r.textOff)));
-    voiceOn = await voice(ai, rows.map((r) => judged(r, r.textOn)));
+    const judgedRows = rows.filter((r) => !cases.find((x) => x.id === r.id)?.noVoice);
+    voiceOff = await voice(ai, judgedRows.map((r) => judged(r, r.textOff)));
+    voiceOn = await voice(ai, judgedRows.map((r) => judged(r, r.textOn)));
   } catch (e) {
     errors.push(`судья: ${e instanceof Error ? e.message : String(e)}`);
   }

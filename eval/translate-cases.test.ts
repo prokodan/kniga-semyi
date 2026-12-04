@@ -21,7 +21,7 @@ const check = (id: string, text: string) => checkTranslateCase(byId(id), text);
 
 describe("#318 / #319 / #393: кейсы правил перевода", () => {
   it("на каждую задачу есть кейс; id не повторяются", () => {
-    expect(new Set(TRANSLATE_CASES.map((c) => c.issue))).toEqual(new Set([318, 319, 393]));
+    expect(new Set(TRANSLATE_CASES.map((c) => c.issue))).toEqual(new Set([318, 319, 393, 823]));
     expect(new Set(TRANSLATE_CASES.map((c) => c.id)).size).toBe(TRANSLATE_CASES.length);
   });
 
@@ -29,6 +29,8 @@ describe("#318 / #319 / #393: кейсы правил перевода", () => {
     const ko = readFileSync("prompts/translate.ko.md", "utf8");
     expect(ko).toMatch(/남동생 \/ 여동생 \/ 동생, никогда не 오빠 \/ 형 \/ 누나 \/ 언니/);
     expect(ko).toMatch(/오빠 \(рассказывает женщина\) или 형 \(мужчина\)/);
+    // #823: казахские слова родства — корейским словом родства, не транслитерацией
+    expect(ko).toMatch(/көке, тато → 아버지/);
     expect(ko).toMatch(/не 에버지/);
     expect(ko).toMatch(/возраст, которого в оригинале нет, не добавляй/);
     const kk = readFileSync("prompts/translate.kk.md", "utf8");
