@@ -232,18 +232,13 @@ export async function startFormReady(page: Page) {
   await expect(page.locator("form[data-ready]")).toHaveCount(1);
 }
 
-const NEXT_JS = /\/_next\/static\/.+\.js(\?.*)?$/;
-
-/** #819: «медленный телефон» — держим JS страницы (HTML уже на экране); вернёт функцию, которая его отпускает. */
-export async function holdScripts(page: Page): Promise<() => Promise<void>> {
+/** #819: «медленный телефон» — держим все скрипты страницы (HTML уже на экране); вернёт функцию, которая их отпускает. */
+export async function holdScripts(page: Page): Promise<() => void> {
   let open!: () => void;
   const gate = new Promise<void>((r) => (open = r));
-  await page.route(NEXT_JS, async (route) => {
-    await gate;
-    await route.continue();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "script") await gate;
+    await route.fallback();
   });
-  return async () => {
-    open();
-    await page.unroute(NEXT_JS);
-  };
+  return () => open();
 }

@@ -16,8 +16,9 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   await who.fill(storyteller);
   await title.fill(book);
   await year.fill("1950");
+  await expect(page.locator("form[data-ready]")).toHaveCount(0); // всё набрано до гидрации
 
-  await release();
+  release();
   await startFormReady(page);
   // ререндер после гидрации: следующее поле и галочка согласия — набранное до гидрации на месте
   await page.getByLabel("Где родились").fill("Уштобе");
