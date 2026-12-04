@@ -2,6 +2,7 @@
 // планшете в альбомной ориентации (идёт запись). Без проверок поведения: только снимки (e2e-screens/d2/, артефакт CI
 // kiosk-screens) и base64 в лог (строки «D2-JPG <имя> <base64>» — для агентов без доступа к артефактам).
 // Только проект iphone: одного набора хватает. Запись не отправляем — черновик остаётся на телефоне.
+import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_FAMILY } from "@/fixtures/demo/family";
 import { E2E_ENV, fakeMicrophone } from "./support";
@@ -21,9 +22,51 @@ test.describe("D2 снимки", () => {
   });
 
   test("хаб книги", async ({ page }) => {
+    // Хаб — за флагом book_nav (в e2e окружением выключен): своя маленькая семья с флагом в labs, как выкатка;
+    // демо-семью не трогаем — на ней параллельно идут другие спеки.
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    test.skip(!url || !key, "нужна локальная база e2e (supabase start)");
+    const d = createClient(url!, key!, { auth: { persistSession: false } });
+    const id = (n: number) => `00000000-0000-4000-8000-${(0xd20000 + n).toString(16).padStart(12, "0")}`;
+    const FAMILY = id(1);
+    const TELLER = id(2);
+    const TOKEN = "d2d2".repeat(16);
+    const must = async (what: string, p: PromiseLike<{ error: { message: string } | null }>) => {
+      const { error } = await p;
+      if (error) throw new Error(`${what}: ${error.message}`);
+    };
+    await must("удалить семью", d.from("families").delete().eq("id", FAMILY));
+    await must("семья", d.from("families").insert({ id: FAMILY, name: "Семья Пак · D2", access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
+    await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Пак Инна", gender: "f", birth_year: 1941, birth_place: "Уштобе", consent_at: "2026-11-20T10:00:00+05:00" }));
+    const stories = [
+      ["roots", "roots-01", "Дом у арыка", "Я родилась в Уштобе, в саманном доме у арыка."],
+      ["childhood", "childhood-01", "Кукси по воскресеньям", "По воскресеньям мама варила кукси на всю улицу."],
+      ["youth", "youth-01", "Техникум", "Училась в Талдыкоргане, в техникуме."],
+    ] as const;
+    await must(
+      "истории",
+      d.from("stories").insert(
+        stories.map(([block, q, title, text], i) => ({
+          id: id(11 + i),
+          family_id: FAMILY,
+          storyteller_id: TELLER,
+          block,
+          question_id: q,
+          transcript: text,
+          text_ru: text,
+          title,
+          quote: null,
+          facts: [],
+          status: "ready",
+          duration_sec: 60,
+          created_at: new Date(Date.now() - (60 - i) * 60_000).toISOString(),
+        })),
+      ),
+    );
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`/f/${DEMO_FAMILY.access_token}`);
-    await expect(page.getByRole("heading", { name: DEMO_FAMILY.name, level: 1 })).toBeVisible();
+    await page.goto(`/f/${TOKEN}`);
+    await expect(page.getByTestId("book-hub")).toBeVisible();
     await snap(page, "1-hub", { width: 390, height: 844 });
   });
 

@@ -10,11 +10,13 @@ export type ButtonSize = "md" | "lg" | "kiosk";
 const BASE = "press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50";
 
 const SIZE: Readonly<Record<ButtonSize, string>> = {
-  md: "min-h-12 px-5 py-2 text-base",
+  md: "min-h-12 py-2 text-base",
   /** Главное действие на телефоне: 56–60 px, шрифт крупнее */
-  lg: "min-h-14 px-6 py-3 text-lg",
-  kiosk: "min-h-16 px-6 py-2 text-elder leading-snug sm:px-8",
+  lg: "min-h-14 py-3 text-lg",
+  kiosk: "min-h-16 py-2 text-elder leading-snug",
 };
+/** Поля по бокам; у тихой кнопки (текстом) — узкие, чтобы подпись не переносилась */
+const PAD_X: Readonly<Record<ButtonSize, string>> = { md: "px-5", lg: "px-6", kiosk: "px-6 sm:px-8" };
 
 const VARIANT: Readonly<Record<ButtonVariant, string>> = {
   primary: "bg-seal font-semibold text-paper active:bg-seal-dark",
@@ -27,7 +29,8 @@ export const MAIN = "shadow-card";
 
 /** Классы кнопки — для мест, где элемент свой (Link, label, summary). line — цвет контура secondary (по умолчанию line). */
 export function buttonCls(variant: ButtonVariant = "secondary", size: ButtonSize = "md", extra = "", line = "border-line"): string {
-  return [BASE, SIZE[size], VARIANT[variant], variant === "secondary" ? line : "", extra].filter(Boolean).join(" ");
+  const padX = variant === "quiet" ? "px-2" : PAD_X[size];
+  return [BASE, SIZE[size], padX, VARIANT[variant], variant === "secondary" ? line : "", extra].filter(Boolean).join(" ");
 }
 
 type Common = { variant?: ButtonVariant; size?: ButtonSize };
