@@ -162,6 +162,20 @@ export function StartFormV2({
       setAgreed(d.agreed);
       if (blob) setPhoto({ blob, preview: URL.createObjectURL(blob) });
     },
+    // #819: набрано до гидрации — в состояние; название, отличное от пришедшего с сервера, — «тронутое»:
+    // подсказка из имени подставляется, только пока поле пустое и человек его не трогал
+    onEarlyInput(f) {
+      setVals((v) => {
+        const next = { ...v };
+        for (const k of Object.keys(next)) if (typeof f[k] === "string") next[k] = f[k];
+        return next;
+      });
+      if (typeof f.storytellerName === "string") setWho(f.storytellerName);
+      if (typeof f.name === "string") {
+        setTitleTouched(true);
+        setTitle(f.name);
+      }
+    },
   });
 
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {

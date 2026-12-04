@@ -223,3 +223,27 @@ export async function audioLog(page: Page): Promise<AudioLog> {
 export async function agreeConsent(page: Page) {
   await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
 }
+
+/**
+ * #819: форма /start ожила — гидрация прошла и набранное до неё перенесено в состояние (`useStartDraft` ставит
+ * `form[data-ready]`). Тест, который печатает сразу после goto, ждёт её, чтобы не зависеть от скорости загрузки JS.
+ */
+export async function startFormReady(page: Page) {
+  await expect(page.locator("form[data-ready]")).toHaveCount(1);
+}
+
+const NEXT_JS = /\/_next\/static\/.+\.js(\?.*)?$/;
+
+/** #819: «медленный телефон» — держим JS страницы (HTML уже на экране); вернёт функцию, которая его отпускает. */
+export async function holdScripts(page: Page): Promise<() => Promise<void>> {
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  await page.route(NEXT_JS, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  return async () => {
+    open();
+    await page.unroute(NEXT_JS);
+  };
+}

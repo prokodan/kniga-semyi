@@ -4,7 +4,7 @@
 // не через /start) — запасной экран перед страницей семьи и записью. Снимки — e2e-screens/consent/ (артефакт CI).
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, audioFile } from "./support";
+import { agreeConsent, audioFile, startFormReady } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const CHECKBOX = /Рассказчик знает, что его рассказ записывается/;
@@ -26,6 +26,7 @@ async function firstAnswer(page: Page) {
 test("/start: без галочки нельзя, политика поверх формы, с галочкой — книга и запись без голосового согласия", async ({ page }) => {
   await page.setViewportSize(SIZE);
   await page.goto("/start");
+  await startFormReady(page); // #819: набранное до гидрации форма теперь сохраняет; здесь проверяем согласие, а не скорость JS
   const name = `Книга семьи E2E согласие ${Date.now().toString(36)}`;
   await page.getByLabel("Как назовём книгу?").fill(name);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Вера");

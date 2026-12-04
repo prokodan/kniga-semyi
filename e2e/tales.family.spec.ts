@@ -680,7 +680,7 @@ test("две сказки — две страницы: подарок за кн�
       { timeout: 60_000 },
     );
     expect(a4.status()).toBe(200);
-    expect(a4.headers()["content-disposition"]).toContain("skazka-2-a4.pdf");
+    expect(a4.headers()["content-disposition"]).toContain("skazka-a4.pdf");
     // язык не из книги семьи: 404
     const bad = await page.request.get(
       `/api/extras/tale/pdf?token=${KO.token}&kind=tale2&lang=kk`,

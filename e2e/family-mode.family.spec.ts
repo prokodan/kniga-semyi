@@ -10,7 +10,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { TEAM_INVITE_LABS } from "@/lib/flags/invite";
 import { ADMIN_ONLY_FLAGS, MODE_V2_FLAGS, modeLabs } from "@/lib/flags/presets";
-import { adminLogin, agreeConsent, audioFile, fakeMicrophone, firstStoryLink, reloadUntil } from "./support";
+import { adminLogin, agreeConsent, audioFile, fakeMicrophone, firstStoryLink, reloadUntil, startFormReady } from "./support";
 
 test.beforeAll(async ({ request }) => {
   // Не тот режим — тест ничего не доказывает: окружение должно включать все флаги, как staging.
@@ -21,6 +21,7 @@ test.beforeAll(async ({ request }) => {
 /** /start со всеми флагами (как на staging): книга создана, согласие галочкой. Возвращает токен семьи. */
 async function createFamily(page: Page, book: string): Promise<string> {
   await page.goto("/start?pack=koryo");
+  await startFormReady(page); // #819
   await page.getByLabel("Как назовём книгу?").fill(book);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Мария");
   await page.getByLabel("Год рождения").fill("1941");
@@ -135,8 +136,14 @@ test("режим «v1» на окружении со всеми флагами: 
 
   await test.step("«v1» в /admin/families: все флаги семьи выключены записями «!»", async () => {
     const row = await adminRow(page, book);
-    await modeButton(row, "v1").click();
-    await expect(page.getByText(/^Режим «v1» — семье /)).toBeVisible();
+    // #819: раз в прогон нажатие не давало ответа 15 с (PR #811, pixel; трейса нет — отчёт грузился только при красном
+    // job). Ждём ответ действия по адресу (?ok= / ?err=); нет ответа за 5 с — нажимаем ещё раз. Второе нажатие после
+    // медленного первого отвечает «уже «v1»» — итог тот же, его и проверяем ниже (data-mode, labs, флаги).
+    await expect(async () => {
+      if (!/[?&](ok|err)=/.test(page.url())) await modeButton(row, "v1").click();
+      await page.waitForURL(/[?&](ok|err)=/, { timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByText(/^Режим (семьи \S+ уже )?«v1»/)).toBeVisible();
     await expect(row.getByRole("group", { name: "Режим семьи" })).toHaveAttribute("data-mode", "v1");
     await expect(row).toContainText(`labs: ${modeLabs("v1").join(", ")}`);
     expect(await flagsOn(row)).toEqual([]);

@@ -127,6 +127,35 @@ export function clearDrafts(): void {
   }
 }
 
+/** Поле формы, как его видит typedBeforeHydration (HTMLInputElement / HTMLTextAreaElement — без DOM-типов в тестах). */
+export interface TextFieldLike {
+  tagName: string;
+  type?: string;
+  name: string;
+  value: string;
+  defaultValue: string;
+}
+
+const NOT_TEXT = new Set(["checkbox", "radio", "file", "hidden", "submit", "button", "reset", "image"]);
+
+/**
+ * #819: что человек успел напечатать до гидрации (медленный телефон: HTML уже на экране, JS ещё грузится).
+ * React 19 при гидрации оставляет в поле то, что набрано, но onChange не зовёт — состояние формы остаётся серверным,
+ * и первый же ререндер (галочка, следующее поле) перезаписывает поле серверным значением или подсказкой. Признак
+ * «набрано до гидрации» — value ≠ defaultValue: defaultValue — то, что пришло с сервера (React ставит его при гидрации).
+ * Только текстовые поля (input / textarea); галочки, переключатели и файлы — нет.
+ */
+export function typedBeforeHydration(elements: Iterable<TextFieldLike>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const el of elements) {
+    const tag = el.tagName.toUpperCase();
+    if (!el.name || (tag !== "INPUT" && tag !== "TEXTAREA")) continue;
+    if (tag === "INPUT" && NOT_TEXT.has((el.type ?? "text").toLowerCase())) continue;
+    if (el.value !== el.defaultValue) out[el.name] = el.value;
+  }
+  return out;
+}
+
 /** Снимок формы из DOM: все поля, кроме файлов; packs и согласие — отдельно. */
 export function readForm(form: HTMLFormElement): Pick<StartDraft, "fields" | "packs" | "agreed"> {
   const data = new FormData(form);

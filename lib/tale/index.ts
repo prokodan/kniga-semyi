@@ -616,7 +616,7 @@ const isStale = (extra: Extra) => Date.now() - Date.parse(extra.updated_at) > WR
 export async function getTaleView(familyId: string, kind: TaleKind = "little"): Promise<TaleView> {
   const [extra, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
   const ctx = flagCtx(src);
-  if (kind === "tale2" && !taleBaseOn(ctx, "tale2")) throw new TaleError("off", "«Сказка 2.0» пока недоступна");
+  if (kind === "tale2" && !taleBaseOn(ctx, "tale2")) throw new TaleError("off", "Сказка пока недоступна");
   const storiesReady = src.stories.filter(isTaleStory).length;
   // поля двух продуктов — только с флагами: без них вид сказки 1.0 прежний
   const baseOn = taleBaseOn(ctx, kind);
@@ -691,7 +691,7 @@ export interface WriteTaleOptions {
  */
 export async function buyTale(familyId: string): Promise<TaleView> {
   const src = await loadSource(familyId);
-  if (!taleBaseOn(flagCtx(src), "tale2")) throw new TaleError("off", "«Сказка 2.0» пока недоступна");
+  if (!taleBaseOn(flagCtx(src), "tale2")) throw new TaleError("off", "Сказка пока недоступна");
   const t = thresholdOf(src);
   if (!t.open) throw new TaleError("not_enough", thresholdMessage(t));
   await buyTale2(familyId);
@@ -708,7 +708,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   const kind = opts.kind ?? "little";
   const [current, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
   const baseOn = taleBaseOn(flagCtx(src), kind);
-  if (kind === "tale2" && !baseOn) throw new TaleError("off", "«Сказка 2.0» пока недоступна");
+  if (kind === "tale2" && !baseOn) throw new TaleError("off", "Сказка пока недоступна");
   // #614: «Сказка 2.0» пишется по шагам — этот запрос продолжает начатое задание (план готов → текст)
   const job = kind === "tale2" && current?.status === "writing" ? (dataOf(current)?.job ?? null) : null;
   if (job && current) {
@@ -730,7 +730,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     if (!acc.view.open) {
       throw new TaleError(
         "locked",
-        kind === "tale2" ? "Сначала оформите «Сказку 2.0» — она пишется только после покупки." : `Подарок откроется, когда книга будет записана целиком: ${acc.view.book.leftText}.`,
+        kind === "tale2" ? "Сначала оформите сказку в допах — она пишется только после покупки." : `Подарок откроется, когда книга будет записана целиком: ${acc.view.book.leftText}.`,
       );
     }
     if (acc.grantAs) await grantTaleAccess(familyId, kind, acc.grantAs);

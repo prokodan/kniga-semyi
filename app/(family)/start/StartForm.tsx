@@ -144,6 +144,14 @@ export function StartForm({
       }
       if (blob) setPhoto({ blob, preview: URL.createObjectURL(blob) });
     },
+    // #819: набрано до гидрации (медленный телефон) — в состояние, иначе первый ререндер вернёт пустые поля
+    onEarlyInput(f) {
+      setVals((v) => {
+        const next = { ...v };
+        for (const k of Object.keys(next)) if (typeof f[k] === "string") next[k] = f[k];
+        return next;
+      });
+    },
   });
   const bind = (k: string) => ({
     name: k,
