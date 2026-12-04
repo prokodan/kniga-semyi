@@ -5,8 +5,8 @@ import { PinForm } from "@/components/center/PinForm";
 import { CountersGrid } from "@/components/center/Readouts";
 import { CenterShell } from "@/components/center/Shell";
 import { isCenterAdmin, isCenterConfigured, loadCenter, type CenterData } from "@/app/api/center/_lib/http";
-import { v2Totals } from "@/app/api/center/_lib/v2";
-import { loadCenterV2 } from "@/app/api/center/_lib/v2-load";
+import { loadModuleViews } from "@/lib/book/view/audience";
+import { viewsTotals } from "@/lib/book/view/summary";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет АКНЦ · Книга семьи", robots: { index: false, follow: false } };
@@ -32,13 +32,12 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
 
   const hideDemo = (await searchParams).demo === "hide";
   let data: CenterData | null = null;
-  let v2: ReturnType<typeof v2Totals> | null = null;
+  let v2: ReturnType<typeof viewsTotals> | null = null;
   try {
     data = await loadCenter({ hideDemo });
-    // #587: книга 2.0 — только если есть семьи киоска со сборщиком книги (book_assembler); иначе сводка как раньше
-    const shown = new Set(data.families.map((f) => f.id));
-    const list = [...(await loadCenterV2().catch(() => new Map())).entries()].filter(([id]) => shown.has(id)).map(([, f]) => f);
-    v2 = list.length ? v2Totals(list) : null;
+    // U5: книга 2.0 — семьи киоска на книжном модуле (book_assembler + book_nav, lib/book/view/audience); нет — сводка как раньше
+    const views = await loadModuleViews(data.families.map((f) => f.id), { audience: "center" }).catch(() => new Map());
+    v2 = views.size ? viewsTotals([...views.values()]) : null;
   } catch (e) {
     console.error("[center]", e instanceof Error ? e.message : e);
   }
@@ -53,7 +52,7 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
           <h2 className="font-serif text-xl">Книга 2.0</h2>
           <p className="mt-1 text-sm text-muted">Семьи киоска, у которых главы собираются из рассказов в связный текст</p>
           <p className="mt-3 text-ink-soft">
-            Семей: {v2.families} · связных глав готово: {v2.ready}
+            Семей: {v2.families} · связных глав готово: {v2.chapter}
             {v2.assembling ? ` · собирается: ${v2.assembling}` : ""}
           </p>
         </section>

@@ -4,18 +4,11 @@
 import { getFamilyByToken } from "@/lib/db/access";
 import { PhotoError, removePersonPhoto, savePersonPhoto } from "@/lib/db/photos";
 import { flag } from "@/lib/flags";
-import { loadTree, TreeConflictError, TreeEditError, treeEditor, type PlaceRole } from "@/lib/tree";
+import { loadTree, TreeConflictError, TreeEditError, treeEditor } from "@/lib/tree";
 
-export type TreeOp =
-  | { op: "update"; id: string; name?: string; nameKo?: string | null; birthYear?: string | null; deathYear?: string | null; gender?: "f" | "m" | null; birthPlace?: string | null }
-  | { op: "merge"; id: string; into: string }
-  | { op: "place"; id: string; role: PlaceRole; other: string }
-  | { op: "add"; name: string; nameKo?: string | null; birthYear?: string | null; deathYear?: string | null; role: PlaceRole; other: string };
-
-export interface TreeOpResult {
-  ok: boolean;
-  message: string;
-}
+// #771 (U5): контракт операций — в lib/tree/ops.ts (его же получает общий TreeView из components/book)
+import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
+export type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 
 const DONE: Record<TreeOp["op"], string> = {
   update: "Сохранили",

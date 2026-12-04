@@ -28,10 +28,11 @@ test("витрина «Архив АКНЦ»: книга, главы, голос
   await page.waitForURL(/\/center\/archive/);
   await expect(page.getByRole("heading", { level: 2, name: DEMO_KIOSK_STORYTELLER.name })).toBeVisible();
   await expect(page.getByRole("link", { name: "Открыть книгу" }).first()).toBeVisible();
-  // #587: в этом прогоне включены все флаги — у семьи киоска книга 2.0: главы-разделы, рассказы внутри раздела.
-  // Прежняя витрина (глава = рассказ, «Глава RU · KR») — e2e/kiosk-v2.prod.spec.ts.
-  await expect(page.locator("[data-v2-chapter]").first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Рассказ RU · KR" }).first()).toHaveAttribute("href", /^\/chapter\/.+\?token=/);
+  // U5: book_nav в обычном e2e окружением выключен (e2e/env.ts) — у семьи киоска из seed:demo витрина как раньше
+  // (глава = рассказ, «Глава RU · KR»). Книжный модуль в кабинете и киоске — e2e/book-module.center.spec.ts (labs семьи).
+  const article = page.locator("article").filter({ hasText: DEMO_KIOSK_STORYTELLER.name });
+  await expect(article.locator("[data-v2-chapter]")).toHaveCount(0);
+  await expect(article.getByRole("link", { name: "Глава RU · KR" }).first()).toHaveAttribute("href", /^\/chapter\/.+\?token=/);
   await expect(page.getByRole("link", { name: "▶ Режим показа" })).toHaveCount(0);
   // старая ссылка ?show=1 открывает обычную витрину кабинета
   await page.goto("/center/archive?show=1");

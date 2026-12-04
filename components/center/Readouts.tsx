@@ -1,7 +1,7 @@
 // Счётчики и карточки семей кабинета АКНЦ. Серверные компоненты, только токены из globals.css.
 import { Badge } from "@/components/admin/ui";
+import type { ReactNode } from "react";
 import { BOOK_LABEL, BOOK_STATUSES, type CenterCounters, type CenterFamily, type Counter, type FamilyBookStatus } from "@/app/api/center/_lib/stats";
-import { v2CountsText, type CenterV2Family } from "@/app/api/center/_lib/v2";
 
 const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 
@@ -66,8 +66,8 @@ export function CountersGrid({ c }: { c: CenterCounters }) {
 const date = (iso: string) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
-/** #587: v2 — семья со сборщиком книги (book_assembler): строка статусов глав-разделов; без него карточка как раньше. */
-export function FamilyCard({ f, bookHref, v2 }: { f: CenterFamily; bookHref?: string; v2?: CenterV2Family }) {
+/** U5: семья на книжном модуле — строка книги из модели (components/book BookSummaryLine) слотом; v1 — без неё, как раньше. */
+export function FamilyCard({ f, bookHref, book }: { f: CenterFamily; bookHref?: string; book?: ReactNode }) {
   const s = f.stories;
   return (
     <li className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3">
@@ -106,14 +106,7 @@ export function FamilyCard({ f, bookHref, v2 }: { f: CenterFamily; bookHref?: st
           </>
         )}
       </p>
-      {v2 ? (
-        <p className="flex flex-wrap items-center gap-x-3 text-sm" data-v2-family={f.id}>
-          <Badge tone="info">книга 2.0</Badge>
-          <span>{v2CountsText(v2.counts)}</span>
-          {v2.recipes.length ? <span className="text-ink-soft">рецепт семьи</span> : null}
-          {v2.treeHref ? <span className="text-ink-soft">древо</span> : null}
-        </p>
-      ) : null}
+      {book ?? null}
       {bookHref ? (
         <div className="flex flex-wrap gap-2">
           <a href={bookHref} className="flex min-h-12 items-center rounded-button bg-seal px-5 font-semibold text-paper active:bg-seal-dark">

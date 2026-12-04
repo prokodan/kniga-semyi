@@ -191,3 +191,21 @@ describe("#416 правка: муж добавлен после детей — �
     expect(mem.genders.get(ST)).toBe("f");
   });
 });
+
+describe("#779: человек без имени — словом семьи и у kz-семей (решение Данила 04.12)", () => {
+  it("с book_assembler: «Апа» главной строкой, роль «мама» — подписью; без флага — «Мама (апа)», как в #416", () => {
+    const on = build({ ...saule(), assembler: true }).model;
+    const mama = on.nodes.find((x) => x.kinOnly && x.label?.ru === "мама");
+    expect(mama?.name).toBe("Апа");
+    expect(mama?.realName).toBeNull();
+    const off = build(saule()).model;
+    expect(off.nodes.find((x) => x.kinOnly && x.label?.ru === "мама")?.name).toBe("Мама (апа)");
+  });
+
+  it("имя названо — главная строка имя, роль подписью", () => {
+    const on = build({ ...saule(), assembler: true }).model;
+    const husband = on.nodes.find((x) => x.name === "Серик");
+    expect(husband?.kinOnly).toBe(false);
+    expect(husband?.label?.ru).toBe("муж");
+  });
+});

@@ -74,7 +74,7 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
   const keep = item.actions[0];
   const isProfile = item.ref.type === "profile";
   // «Исправить»: анкетный вопрос о родителях — на древе; остальное — в рассказе
-  const fixLinks = isProfile && !item.fromStory && treeHref ? [{ href: treeHref, label: "Исправить на древе" }] : item.links.map((l) => ({ href: l.href, label: `Исправить: ${l.label}` }));
+  const fixLinks = isProfile && (item.onTree || !item.fromStory) && treeHref ? [{ href: treeHref, label: "Исправить на древе" }] : item.links.map((l) => ({ href: l.href, label: `Исправить: ${l.label}` }));
   return (
     <li>
       <details data-testid={`fact-${item.ref.type}`} className={details}>
@@ -102,6 +102,14 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
               ) : (
                 <>
                   {isProfile && item.fromStory ? <Choice action={action} hidden={hidden} item={item} choice="story" label="Как в рассказе" cls={primary} /> : null}
+                  {/* #772: расхождение между главами — правка другого рассказа с подсказкой значения */}
+                  {caps.canEdit
+                    ? (item.asIn ?? []).map((l) => (
+                        <Link key={l.href} href={l.href} data-testid="decision-as-in" className={`${primary} flex items-center justify-center`}>
+                          {l.label}
+                        </Link>
+                      ))
+                    : null}
                   {keep ? <Choice action={action} hidden={hidden} item={item} choice={keep.choice} label={isProfile ? "Как в анкете" : keep.label} cls={secondary} /> : null}
                 </>
               )}

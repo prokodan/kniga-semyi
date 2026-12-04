@@ -7,6 +7,9 @@ import "server-only";
 // #729 (эпик #587): семья со сборщиком книги (флаг book_assembler) — раздел с готовой связной главой (readyChapters, та же
 // глава, что на странице семьи и в книге) показывается одной главой вместо рассказов раздела; разделы без готовой
 // главы — рассказами, как раньше. Без флага — витрина прежняя.
+// U5: семья на книжном модуле (book_assembler + book_nav) — слайды из модели книги киоска (loadBookView, аудитория «киоск»:
+// без голосов, ссылок с токеном и «Решений»): разделы по костяку, связная глава одним слайдом, рассказы раздела — своими
+// слайдами, раздел из одних перенесённых кусков — слайдом с их текстом. Текст рассказов — отсюда же (готовые, как раньше).
 import { BLOCKS } from "@/content/questions/blocks";
 import { readyChapters, type ChapterPiece, type ChapterText } from "@/lib/book/chapters";
 import { orderByLife } from "@/lib/book/order";
@@ -14,6 +17,8 @@ import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { loadViews, onBookModule } from "@/lib/book/view/audience";
+import type { BookView } from "@/lib/book/view/types";
 import type { BookChapter, Family, Story, Storyteller } from "@/lib/types";
 
 export interface ShowChapter {
@@ -50,6 +55,10 @@ export interface ShowRows {
   stories: StoryPick[];
   /** #729: семьи со сборщиком книги (флаг решён на сервере) и их главы book_chapters; нет — витрина v1 */
   assembled?: { familyIds: string[]; chapters: BookChapter[] };
+  /** U5: id семей на книжном модуле (модели читает loadShow); у них #729 не действует */
+  moduleIds?: string[];
+  /** U5: модели книги киоска этих семей (id семьи → модель) */
+  views?: Map<string, BookView>;
 }
 
 const FAMILY_COLS = "id, name, is_demo, created_at";
@@ -77,18 +86,26 @@ async function rows(): Promise<ShowRows> {
   const db = getDbOrNull();
   if (!db) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
-    return pickShowRows({
-      families: [...(store.families?.values() ?? [])],
+    const all = [...(store.families?.values() ?? [])];
+    const picked = pickShowRows({
+      families: all,
       storytellers: [...(store.storytellers?.values() ?? [])],
       stories: [...(store.stories?.values() ?? [])],
     });
+    // U5: модуль и без базы (локальный режим); главы сборщика без базы не читаются — разделы рассказами
+    const moduleIds = all.filter((f) => f.source === "kiosk" && f.archive_consent && onBookModule(f)).map((f) => f.id);
+    return moduleIds.length ? { ...picked, moduleIds } : picked;
   }
   // labs — только чтобы решить флаг сборщика здесь, на сервере; в витрину не попадают
   const fam = await db.from("families").select(`${FAMILY_COLS}, labs`).eq("source", "kiosk").eq("archive_consent", true).limit(500);
   if (fam.error) throw new Error(`архив киоска: ${fam.error.message}`);
   const withLabs = (fam.data ?? []) as (FamilyPick & { labs?: string[] | null })[];
   const families = withLabs.map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
-  const assembledIds = withLabs.filter((f) => flag("book_assembler", { familyId: f.id, labs: f.labs ?? null })).map((f) => f.id);
+  // U5: семьи на книжном модуле — своим путём (модель книги), не #729
+  const moduleIds = withLabs.filter((f) => onBookModule({ id: f.id, source: "kiosk", labs: f.labs ?? null })).map((f) => f.id);
+  const assembledIds = withLabs
+    .filter((f) => !moduleIds.includes(f.id) && flag("book_assembler", { familyId: f.id, labs: f.labs ?? null }))
+    .map((f) => f.id);
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [] };
   const [st, stories] = await Promise.all([
@@ -100,7 +117,12 @@ async function rows(): Promise<ShowRows> {
   // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
   const list = (stories.data ?? []) as StoryPick[];
   const texts = await loadStoryTexts(db, list.map((s) => s.id));
-  const out: ShowRows = { families, storytellers: (st.data ?? []) as StPick[], stories: list.map((s) => withStoryTexts(s, texts)) };
+  const out: ShowRows = {
+    families,
+    storytellers: (st.data ?? []) as StPick[],
+    stories: list.map((s) => withStoryTexts(s, texts)),
+    ...(moduleIds.length ? { moduleIds } : {}),
+  };
   if (assembledIds.length === 0) return out;
   // #729: главы сборщика; не прочитались — эти семьи показываются рассказами, как раньше
   const ch = await db.from("book_chapters").select("*").in("family_id", assembledIds).limit(5000);
@@ -138,7 +160,10 @@ export function buildShow(r: ShowRows): ShowFamily[] {
   return byCreated(r.families)
     .map((f): ShowFamily => {
       const st = byCreated(r.storytellers.filter((s) => s.family_id === f.id))[0] ?? null;
-      const ready = r.assembled?.familyIds.includes(f.id)
+      const view = r.views?.get(f.id);
+      const ready = view
+        ? null
+        : r.assembled?.familyIds.includes(f.id)
         ? readyChapters(
             r.assembled.chapters.filter((c) => c.family_id === f.id),
             st?.id,
@@ -160,7 +185,9 @@ export function buildShow(r: ShowRows): ShowFamily[] {
         };
       });
       // #729: книга 2.0 — раздел с готовой связной главой одной главой (на месте своего раздела), остальное — рассказами
-      const shown = ready?.size
+      const shown = view
+        ? viewSlides(view, stories)
+        : ready?.size
         ? BLOCKS.flatMap((b) => {
             const ch = ready.get(b.id);
             if (ch) return [chapterSlide(ch.texts, `chapter-${ch.storytellerId}-${b.id}`, b)];
@@ -180,6 +207,70 @@ export function buildShow(r: ShowRows): ShowFamily[] {
     .filter((f) => f.chapters.length > 0);
 }
 
+/** Слайд рассказа — как у витрины v1. */
+function storySlide(s: StoryPick, title: string): ShowChapter {
+  const b = BLOCKS.find((x) => x.id === s.block);
+  return {
+    id: s.id,
+    section: b?.ru ?? "Рассказ",
+    sectionKo: b?.ko ?? "이야기",
+    title: s.title?.trim() || title,
+    titleKo: s.title_ko?.trim() || null,
+    quote: s.quote?.trim() || null,
+    quoteKo: s.quote_ko?.trim() || null,
+    textRu: (s.text_ru ?? "").trim(),
+    textKo: s.text_ko?.trim() || null,
+  };
+}
+
+/**
+ * U5: слайды семьи на книжном модуле — по разделам модели книги киоска. Связная глава — одним слайдом (RU и корейский,
+ * если он есть в книге), рассказы раздела без главы и записанные после сборки — своими слайдами, раздел из одних
+ * перенесённых кусков — слайдом с их текстом и пометкой «Из рассказа…». Рассказ без готового текста не показываем (как v1).
+ */
+export function viewSlides(view: BookView, stories: readonly StoryPick[]): ShowChapter[] {
+  const out: ShowChapter[] = [];
+  let n = 0;
+  for (const s of view.sections) {
+    if (s.status === "none") continue;
+    const meta = BLOCKS.find((b) => b.id === s.block);
+    const section = { ru: meta?.ru ?? "Рассказ", ko: meta?.ko ?? "이야기" };
+    const ru = s.chapter?.texts.find((t) => t.lang === "ru");
+    if (ru && view.storyteller && s.block) {
+      const ko = s.chapter!.texts.find((t) => t.lang === "ko");
+      out.push(chapterSlide(ko ? { ru, ko } : { ru }, `chapter-${view.storyteller.id}-${s.block}`, section));
+    }
+    let any = false;
+    for (const ref of [...(ru ? [] : s.stories), ...s.later]) {
+      n += 1;
+      const story = stories.find((x) => x.id === ref.id && (x.text_ru ?? "").trim());
+      if (!story) continue;
+      any = true;
+      out.push(storySlide(story, `Рассказ ${n}`));
+    }
+    const pieces = s.fragments.filter((f) => !f.inChapter && f.text);
+    if (!ru && !any && pieces.length) {
+      out.push({
+        id: `pieces-${view.familyId}-${s.key}`,
+        section: section.ru,
+        sectionKo: section.ko,
+        title: section.ru,
+        titleKo: null,
+        quote: null,
+        quoteKo: null,
+        textRu: pieces.map((f) => `${f.text}\n— ${f.caption}`).join("\n\n"),
+        textKo: null,
+        linked: true,
+      });
+    }
+  }
+  return out;
+}
+
 export async function loadShow(): Promise<ShowFamily[]> {
-  return buildShow(await rows());
+  const r = await rows();
+  if (!r.moduleIds?.length) return buildShow(r);
+  // U5: модель семьи не прочиталась — её нет в views, семья показывается рассказами (v1)
+  const views = await loadViews(r.moduleIds, { audience: "kiosk" }).catch(() => new Map<string, BookView>());
+  return buildShow({ ...r, views });
 }

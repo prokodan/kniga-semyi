@@ -10,8 +10,9 @@ import { centerHref } from "@/components/center/ui";
 import { loadCenter, requireCenter, type CenterData } from "@/app/api/center/_lib/http";
 import { filterFamilies, type FamilyView } from "@/app/api/center/_lib/stats";
 import { loadArchive } from "@/app/api/center/_lib/archive";
-import type { CenterV2Family } from "@/app/api/center/_lib/v2";
-import { loadCenterV2 } from "@/app/api/center/_lib/v2-load";
+import { BookSummaryLine } from "@/components/book/BookShelf";
+import { loadModuleViews } from "@/lib/book/view/audience";
+import type { BookView } from "@/lib/book/view/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · кабинет АКНЦ", robots: { index: false, follow: false } };
@@ -32,13 +33,13 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
   let data: CenterData | null = null;
   // Семьи с согласием на архив — кнопка «Открыть книгу» (ссылка семьи видна только в кабинете)
   let books = new Map<string, string>();
-  // #587: семьи со сборщиком книги (book_assembler) — строка статусов глав книги 2.0; сбой — карточки как раньше
-  let v2 = new Map<string, CenterV2Family>();
+  // U5: семьи на книжном модуле (book_assembler + book_nav) — строка статусов глав из модели книги; сбой — карточки как раньше
+  let v2 = new Map<string, BookView>();
   try {
     const [d, archive, v2Map] = await Promise.all([
       loadCenter({ hideDemo }),
       loadArchive({ hideDemo }).catch(() => []),
-      loadCenterV2().catch(() => new Map<string, CenterV2Family>()),
+      loadModuleViews(null, { audience: "center" }).catch(() => new Map<string, BookView>()),
     ]);
     data = d;
     books = new Map(archive.map((a) => [a.id, a.bookHref]));
@@ -78,7 +79,7 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
           <p className="text-sm text-muted">Семей: {list.length}</p>
           <ul className="flex flex-col gap-2">
             {list.map((f) => (
-              <FamilyCard key={f.id} f={f} bookHref={f.archive ? books.get(f.id) : undefined} v2={v2.get(f.id)} />
+              <FamilyCard key={f.id} f={f} bookHref={f.archive ? books.get(f.id) : undefined} book={v2.has(f.id) ? <BookSummaryLine view={v2.get(f.id)!} /> : undefined} />
             ))}
           </ul>
         </>

@@ -275,6 +275,12 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     const address = kinOnly ? /\(([^()]+)\)\s*$/.exec(e.description ?? "")?.[1]?.trim() : undefined;
     // U3 (флаг book_assembler): так, как говорит семья, — «Хальмони», а не «Бабушка»; слово семьи — из записи или из её глав
     const word = src.assembler && kinOnly ? familyWord(e, address, ids) : null;
+    // #779 (решение Данила 04.12, все культуры): слово семьи — главная строка, под ним мелко роль. Роли по пути от смотрящего
+    // нет — берём её из самого слова родства («апа» → мама), чтобы подпись «Апа · мама» не теряла роль.
+    if (word && !label) {
+      const kin = parseKin(e.name_ru) ?? parseKin(word);
+      if (kin) label = labelFor(ROLE_PATH[kin.role], e.gender ?? kin.gender ?? null, viewerGender);
+    }
     return {
       id,
       name: kinOnly ? (word ? cap(word) : cap(label?.ru && !label.ru.startsWith("расск") ? label.ru : e.name_ru) + (address ? ` (${address})` : "")) : e.name_ru,

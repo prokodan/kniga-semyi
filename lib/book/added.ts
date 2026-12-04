@@ -25,6 +25,15 @@ export function countAddedSections(stories: readonly { id: string; block?: strin
   return countSections(stories.filter((s) => Date.parse(s.created_at) > t));
 }
 
+/**
+ * #784 (флаг multi_topic): показанные главы разделов, в которых нет своих рассказов, — глава из одних перенесённых кусков
+ * (#735). PDF печатает её отдельной главой оглавления, поэтому и экран книги считает её главой. created_at — строки главы.
+ */
+export function piecesOnlySections<T extends { block: string }>(shown: readonly T[], stories: readonly { block?: string | null }[]): T[] {
+  const own = new Set(stories.map((s) => s.block).filter(Boolean));
+  return shown.filter((c) => !own.has(c.block));
+}
+
 function plural(n: number, one: string, few: string, many: string): string {
   const m10 = n % 10;
   const m100 = n % 100;

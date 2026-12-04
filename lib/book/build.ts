@@ -16,7 +16,7 @@ import { recipeCards, type RecipeCard } from "./level/recipe";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
-import { countAddedSections, countAddedSince, countSections } from "./added";
+import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./pdf/model";
 import { flag } from "@/lib/flags";
 import { loadTree } from "@/lib/tree";
@@ -285,6 +285,9 @@ export async function getBookView(familyId: string): Promise<BookView> {
     const signature = (book.cover as { assembled?: unknown } | null)?.assembled;
     chapters_updated = chaptersUpdated(await loadChapterRows(familyId), src.storyteller.id, { builtAt: book.built_at, signature: typeof signature === "string" ? signature : null });
   }
+  // #784 (флаг multi_topic): глава из одних перенесённых кусков (#735) — в PDF она есть, значит и в числе глав экрана
+  const bookStories = src ? src.stories.filter(isBookChapter) : [];
+  const extra = src?.storyteller && assemblerOn(src) && flag("multi_topic", { familyId: src.family.id, labs: src.family.labs }) ? await piecesOnlyChapters(familyId, src.storyteller.id, bookStories) : [];
   // «Повисшая» сборка (функция упала по таймауту) — показываем как неудачную, кнопка снова доступна
   const stale = book?.status === "building" && Date.now() - Date.parse(book.updated_at) > BUILDING_STALE_MS;
   return {
@@ -295,14 +298,32 @@ export async function getBookView(familyId: string): Promise<BookView> {
     error: stale ? "сборка прервалась" : (book?.error ?? null),
     has_pdf: Boolean(book?.pdf_url),
     chapters_ready: src ? src.stories.filter(isBookChapter).length : 0,
-    sections_ready: src && assemblerOn(src) ? countBookSections(src.stories.filter(isBookChapter)) : null,
+    sections_ready: src && assemblerOn(src) ? countBookSections(bookStories) + extra.length : null,
     updated_at: book?.updated_at ?? null,
     outdated: !stale && book?.status === "draft" && Boolean(book?.pdf_url),
     // #623: с флагом book_assembler — главы-разделы с новыми рассказами (и число самих рассказов), без флага — как было
-    added_since_build: src && book?.pdf_url ? (assemblerOn(src) ? countAddedSections : countAddedSince)(src.stories.filter(isBookChapter), book.built_at) : 0,
+    added_since_build:
+      src && book?.pdf_url
+        ? (assemblerOn(src) ? countAddedSections : countAddedSince)(bookStories, book.built_at) + (extra.length ? countAddedSince(extra, book.built_at) : 0)
+        : 0,
     added_stories_since_build: src && assemblerOn(src) ? (book?.pdf_url ? countAddedSince(src.stories.filter(isBookChapter), book.built_at) : 0) : null,
     chapters_updated,
   };
+}
+
+/** #784: показанные главы разделов без своих рассказов (строка RU главы — её created_at). Сбой чтения — нет таких. */
+async function piecesOnlyChapters(familyId: string, storytellerId: string, stories: readonly Pick<Story, "block">[]): Promise<{ block: string; created_at: string }[]> {
+  try {
+    const rows = await loadChapterRows(familyId);
+    const shown = [...readyChapters(rows, storytellerId).keys()].map((block) => ({
+      block: block as string,
+      created_at: rows.find((r) => r.block === block && r.lang === "ru" && r.storyteller_id === storytellerId)?.created_at ?? "",
+    }));
+    return piecesOnlySections(shown, stories);
+  } catch (e) {
+    console.warn(`[book] ${familyId.slice(0, 8)}: главы из кусков — ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
 }
 
 /**

@@ -208,3 +208,24 @@ describe("аудитории", () => {
     expect(sectionByKey(center, "roots")!.listenHref).not.toBeNull();
   });
 });
+
+describe("U5: сводка модели для кабинета центра", () => {
+  it("считает разделы карты жизни, где что-то есть: связные главы, собирается, рассказами", async () => {
+    const { sectionCounts, sectionCountsText, viewsTotals } = await import("./summary");
+    const v = buildBookView(input({ caps: capabilitiesFor("center") }));
+    expect(sectionCounts(v)).toEqual({ chapter: 2, assembling: 1, stories: 1 });
+    expect(sectionCountsText(sectionCounts(v))).toBe("2 связные главы · 1 собирается · 1 рассказами");
+    expect(sectionCountsText({ chapter: 0, assembling: 0, stories: 0 })).toBe("глав пока нет");
+    expect(sectionCountsText({ chapter: 5, assembling: 0, stories: 0 })).toBe("5 связных глав");
+    expect(viewsTotals([v, v])).toEqual({ families: 2, chapter: 4, assembling: 2 });
+  });
+
+  it("центр: без «Решений», с голосами главы; «Другие рассказы» в счёт не идут", async () => {
+    const { sectionCounts } = await import("./summary");
+    const v = buildBookView(input({ caps: capabilitiesFor("center"), stories: [...input().stories, story("33333333-0000-4000-8000-000000000001", null, "Без раздела", 9)] }));
+    expect(v.decisions).toBeNull();
+    expect(v.sections.at(-1)!.key).toBe("other");
+    expect(sectionCounts(v).stories).toBe(1);
+    expect(v.sections.find((s) => s.key === "roots")!.listenHref).toMatch(/^\/listen\/chapter\//);
+  });
+});

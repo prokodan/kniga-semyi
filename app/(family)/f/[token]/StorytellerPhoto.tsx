@@ -4,7 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { storytellerPhotoAction } from "./tree/actions";
-import { squarePhoto } from "./tree/photo";
+import { squarePhoto } from "@/components/book/squarePhoto";
 
 export function StorytellerPhoto({ token, name, photo, editable }: { token: string; name: string; photo: string | null; editable: boolean }) {
   const router = useRouter();
