@@ -3,14 +3,18 @@
 // страница вбок не листается. Линии и капсулы пар — SVG, люди — кнопки поверх (≥ 48 px, читаются диктором).
 // Подписи рядов прилипают к левому краю окна. Вид «Списком» — те же поколения строками.
 // Тап по человеку → лист снизу: фото (#269), главы, книга / «Записать историю мамы», исправить, «это тот же человек».
+// #771 (U5): общий компонент книжного модуля. Своих server actions и ссылок с токеном нет: действия — пропсом actions
+// (нет действий или capabilities.canEdit = false — только чтение: без «Исправить», «Это тот же человек», «Поставить на
+// древо», фото и «Добавить человека»), ссылки — пропсом links (у киоска ссылок с токеном нет). Семья, центр, киоск.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PLACE_ROLES, type PlaceRole } from "@/lib/tree/edit";
 import { CARD, type TreeModel, type TreeNode } from "@/lib/tree/layout";
 import { rowTitle, type RowLang } from "@/lib/tree/rows";
-import { treeAction, treePhotoAction, type TreeOp, type TreeOpResult } from "./actions";
-import { squarePhoto } from "./photo";
+import type { BookCapabilities } from "@/lib/book/view/capabilities";
+import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
+import { squarePhoto } from "./squarePhoto";
 
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 const primary = "min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50";
@@ -27,8 +31,30 @@ const MAX_SCALE = 1.6;
 const TAP_SLOP = 6;
 const ANIM_MS = 260;
 
+/** Правка древа — server actions аудитории (у семьи — по её токену). */
+export interface TreeActions {
+  tree: (op: TreeOp) => Promise<TreeOpResult>;
+  photo: (fd: FormData) => Promise<TreeOpResult>;
+}
+
+/** Куда ведут ссылки древа. null — ссылки нет (аудитория без токена семьи). */
+export interface TreeLinks {
+  /** Адрес самого древа (без ?): «+ ещё», «покажите всех» */
+  tree: string;
+  /** Словарь имён */
+  names: string | null;
+  /** Книга PDF рассказчика */
+  book: string | null;
+  /** Хвост ссылки на главу: /chapter/<id><chapterQuery> (у семьи — ?token=…); null — без ссылки */
+  chapterQuery: string | null;
+  /** «Записать историю мамы» — токен семьи для /start?from=…; null — кнопки нет */
+  recordFrom: string | null;
+}
+
 interface Props {
-  token: string;
+  links: TreeLinks;
+  caps: BookCapabilities;
+  actions?: TreeActions | null;
   familyName: string;
   model: TreeModel;
   photos: Record<string, string>;
@@ -65,13 +91,13 @@ function recordLabel(n: TreeNode): string {
 const initial = (s: string) => (s.trim()[0] ?? "·").toUpperCase();
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-function treeHref(token: string, book: string | null, open: string[] | "all", focus?: string) {
+function treeHref(base: string, book: string | null, open: string[] | "all", focus?: string) {
   const q = new URLSearchParams();
   if (book) q.set("book", book);
   if (open === "all" || open.length) q.set("open", open === "all" ? "all" : open.join(","));
   if (focus) q.set("focus", focus);
   const s = q.toString();
-  return `/f/${token}/tree${s ? `?${s}` : ""}`;
+  return `${base}${s ? `?${s}` : ""}`;
 }
 
 function Avatar({ n, photo, size }: { n: TreeNode; photo?: string; size: "card" | "list" | "sheet" }) {
@@ -89,7 +115,8 @@ function Avatar({ n, photo, size }: { n: TreeNode; photo?: string; size: "card" 
 
 const ariaName = (n: TreeNode) => [n.name, n.label?.ru, n.years].filter(Boolean).join(", ");
 
-export function TreeView({ token, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery }: Props) {
+export function TreeView({ links, caps, actions, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery }: Props) {
+  const edit = caps.canEdit && actions ? actions : null;
   const router = useRouter();
   const [view, setView] = useState<"tree" | "list">("tree");
   const [selected, setSelected] = useState<string | null>(null);
@@ -113,7 +140,8 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
   const run = async (op: TreeOp) => {
     setBusy(true);
     try {
-      return done(await treeAction(token, op));
+      if (!edit) return done({ ok: false, message: "Здесь древо только для чтения." });
+      return done(await edit.tree(op));
     } catch {
       return done({ ok: false, message: "Нет связи. Проверьте интернет и попробуйте ещё раз." });
     }
@@ -133,7 +161,8 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
         }
         fd.set("photo", blob, "photo.jpg");
       } else fd.set("remove", "1");
-      return done(await treePhotoAction(token, fd));
+      if (!edit) return done({ ok: false, message: "Здесь древо только для чтения." });
+      return done(await edit.photo(fd));
     } catch {
       return done({ ok: false, message: "Нет связи. Проверьте интернет и попробуйте ещё раз." });
     }
@@ -158,7 +187,7 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
 
       {model.nodes.length === 0 ? (
         <p className="rounded-card bg-paper-deep p-4 text-ink-soft">
-          Древо появится, когда соберётся первая глава. А пока можно добавить людей вручную — внизу страницы.
+          {edit ? "Древо появится, когда соберётся первая глава. А пока можно добавить людей вручную — внизу страницы." : "Древо появится, когда соберётся первая глава."}
         </p>
       ) : (
         <>
@@ -186,19 +215,21 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
           </div>
 
           {view === "tree" ? (
-            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} token={token} book={book} opened={opened} focusId={focusId} />
+            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} />
           ) : (
             <TreeList model={model} photos={photos} showKo={showKo} rowLang={rowLang} onOpen={open} />
           )}
 
           {view === "tree" && (
             <p className="text-sm text-muted">
-              Пунктир — человек стоит по слову из рассказа («бабушка»), но ещё не связан с остальными: нажмите и выберите, чья.
+              {edit
+                ? "Пунктир — человек стоит по слову из рассказа («бабушка»), но ещё не связан с остальными: нажмите и выберите, чья."
+                : "Пунктир — человек стоит по слову из рассказа («бабушка»), но ещё не связан с остальными."}
               {model.chips.length > 0 && (
                 <>
                   {" "}
                   Чтобы древо не мельчило, ветки двоюродных свёрнуты — нажмите «+ ещё» или{" "}
-                  <Link href={treeHref(token, book, "all")} scroll={false} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
+                  <Link href={treeHref(links.tree, book, "all")} scroll={false} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
                     покажите всех
                   </Link>
                   .
@@ -212,7 +243,9 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
       {model.others.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-sm tracking-widest text-seal uppercase">Ещё в рассказах</h2>
-          <p className="text-ink-soft">Люди из глав, о которых не сказано, кем приходятся. Если это родня — нажмите и поставьте на древо.</p>
+          <p className="text-ink-soft">
+            {edit ? "Люди из глав, о которых не сказано, кем приходятся. Если это родня — нажмите и поставьте на древо." : "Люди из глав, о которых не сказано, кем приходятся."}
+          </p>
           <ul className="flex flex-wrap gap-2">
             {model.others.map((o) => (
               <li key={o.id}>
@@ -220,7 +253,7 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
                   type="button"
                   className="min-h-12 rounded-button border border-line bg-paper px-4 py-2 text-left text-base"
                   onClick={() => open(o.id, "view")}
-                  aria-label={`${o.name}${o.label ? `, ${o.label.ru}` : ""} — поставить на древо`}
+                  aria-label={`${o.name}${o.label ? `, ${o.label.ru}` : ""}${edit ? " — поставить на древо" : ""}`}
                 >
                   <span className="font-serif">{o.name}</span>
                   {o.label && <span className="text-ink-soft"> · {o.label.ru}</span>}
@@ -231,15 +264,17 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
         </section>
       )}
 
-      <AddPerson nodes={model.nodes} busy={busy} onSubmit={run} />
+      {edit ? <AddPerson nodes={model.nodes} busy={busy} onSubmit={run} /> : null}
 
-      <p className="text-sm text-muted">
-        Имена здесь не меняют текст глав. Чтобы поправить, как имя написано в книге, — откройте{" "}
-        <Link href={`/f/${token}/names`} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
-          Словарь имён
-        </Link>
-        .
-      </p>
+      {edit && links.names ? (
+        <p className="text-sm text-muted">
+          Имена здесь не меняют текст глав. Чтобы поправить, как имя написано в книге, — откройте{" "}
+          <Link href={links.names} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
+            Словарь имён
+          </Link>
+          .
+        </p>
+      ) : null}
 
       {node && (
         <Sheet onClose={() => (setSelected(null), setMode("view"))}>
@@ -250,7 +285,8 @@ export function TreeView({ token, familyName, model, photos, showKo, rowLang, st
             mode={mode}
             setMode={setMode}
             busy={busy}
-            token={token}
+            links={links}
+            canEdit={!!edit}
             familyName={familyName}
             startQuery={startQuery}
             showKo={showKo}
@@ -276,7 +312,7 @@ function TreeCanvas({
   rowLang,
   selected,
   onOpen,
-  token,
+  treeBase,
   book,
   opened,
   focusId,
@@ -287,7 +323,7 @@ function TreeCanvas({
   rowLang: RowLang;
   selected: string | null;
   onOpen: (id: string) => void;
-  token: string;
+  treeBase: string;
   book: string | null;
   opened: string[] | "all";
   focusId: string | null;
@@ -554,7 +590,7 @@ function TreeCanvas({
           return (
             <Link
               key={c.owner}
-              href={treeHref(token, book, nextOpen, c.owner)}
+              href={treeHref(treeBase, book, nextOpen, c.owner)}
               scroll={false}
               data-testid="tree-more"
               aria-label={`Показать ещё ${c.count}: семья ${owner?.name ?? ""}`}
@@ -739,7 +775,8 @@ function PersonSheet({
   mode,
   setMode,
   busy,
-  token,
+  links,
+  canEdit,
   familyName,
   startQuery,
   showKo,
@@ -755,7 +792,8 @@ function PersonSheet({
   mode: Mode;
   setMode: (m: Mode) => void;
   busy: boolean;
-  token: string;
+  links: TreeLinks;
+  canEdit: boolean;
   familyName: string;
   startQuery?: [string, string][];
   showKo: boolean;
@@ -810,74 +848,86 @@ function PersonSheet({
 
       {mode === "view" && (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-3">
-            <label className={`${secondary} inline-flex cursor-pointer items-center ${busy ? "opacity-50" : ""}`}>
-              📷 {photo ? "Другое фото" : "Добавить фото"}
-              <input
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                disabled={busy}
-                data-testid="photo-input"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) void onPhoto(f);
-                }}
-              />
-            </label>
-            {n.ownPhoto && (
-              <button type="button" className={secondary} disabled={busy} onClick={() => void onPhoto(null)}>
-                Убрать фото
-              </button>
-            )}
-          </div>
+          {canEdit && (
+            <div className="flex flex-wrap gap-3">
+              <label className={`${secondary} inline-flex cursor-pointer items-center ${busy ? "opacity-50" : ""}`}>
+                📷 {photo ? "Другое фото" : "Добавить фото"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  disabled={busy}
+                  data-testid="photo-input"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void onPhoto(f);
+                  }}
+                />
+              </label>
+              {n.ownPhoto && (
+                <button type="button" className={secondary} disabled={busy} onClick={() => void onPhoto(null)}>
+                  Убрать фото
+                </button>
+              )}
+            </div>
+          )}
           {busy && <p className="text-sm text-muted">Сохраняем…</p>}
 
           {chapters.length > 0 && (
             <div className="flex flex-col gap-2">
               <p className="text-sm tracking-widest text-muted uppercase">Вспоминают в главах</p>
               <div className="flex flex-wrap gap-2">
-                {chapters.map((id) => (
-                  <Link key={id} href={`/chapter/${id}?token=${encodeURIComponent(token)}`} className="inline-flex min-h-12 items-center rounded-button bg-paper-deep px-4 text-ink-soft">
-                    {chapterTitles[id]} →
-                  </Link>
-                ))}
+                {chapters.map((id) =>
+                  links.chapterQuery !== null ? (
+                    <Link key={id} href={`/chapter/${id}${links.chapterQuery}`} className="inline-flex min-h-12 items-center rounded-button bg-paper-deep px-4 text-ink-soft">
+                      {chapterTitles[id]} →
+                    </Link>
+                  ) : (
+                    <span key={id} className="inline-flex min-h-12 items-center rounded-button bg-paper-deep px-4 text-ink-soft">
+                      {chapterTitles[id]}
+                    </span>
+                  ),
+                )}
               </div>
             </div>
           )}
 
           {n.storytellerId && ownBook ? (
-            <Link href={`/book/${token}`} className={`${linkRow} border border-gold bg-paper-deep font-semibold`}>
-              <span>📖 Открыть книгу «{familyName}»</span>
-              <span className="text-seal">→</span>
-            </Link>
-          ) : (
-            <Link href={recordHref(token, familyName, n, startQuery)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
+            links.book ? (
+              <Link href={links.book} className={`${linkRow} border border-gold bg-paper-deep font-semibold`}>
+                <span>📖 Открыть книгу «{familyName}»</span>
+                <span className="text-seal">→</span>
+              </Link>
+            ) : null
+          ) : links.recordFrom !== null ? (
+            <Link href={recordHref(links.recordFrom, familyName, n, startQuery)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
               <span>{recordLabel(n)}</span>
               <span>→</span>
             </Link>
+          ) : null}
+          {!n.storytellerId && links.recordFrom !== null && <p className="-mt-1 text-sm text-muted">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
+          {canEdit && (
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className={secondary} onClick={() => setMode("edit")}>
+                ✎ Исправить
+              </button>
+              {others.length > 0 && (
+                <button type="button" className={secondary} onClick={() => setMode("merge")}>
+                  Это тот же человек…
+                </button>
+              )}
+              {placed.length > 0 && !n.isViewer && (
+                <button type="button" className={onTree ? secondary : `${secondary} border-seal`} onClick={() => setMode("place")}>
+                  {onTree ? "Поставить на место" : "Поставить на древо"}
+                </button>
+              )}
+            </div>
           )}
-          {!n.storytellerId && <p className="-mt-1 text-sm text-muted">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
-          <div className="flex flex-wrap gap-3">
-            <button type="button" className={secondary} onClick={() => setMode("edit")}>
-              ✎ Исправить
-            </button>
-            {others.length > 0 && (
-              <button type="button" className={secondary} onClick={() => setMode("merge")}>
-                Это тот же человек…
-              </button>
-            )}
-            {placed.length > 0 && !n.isViewer && (
-              <button type="button" className={onTree ? secondary : `${secondary} border-seal`} onClick={() => setMode("place")}>
-                {onTree ? "Поставить на место" : "Поставить на древо"}
-              </button>
-            )}
-          </div>
         </div>
       )}
 
-      {mode === "edit" && (
+      {canEdit && mode === "edit" && (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
@@ -952,7 +1002,7 @@ function PersonSheet({
         </form>
       )}
 
-      {mode === "merge" && (
+      {canEdit && mode === "merge" && (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
             <span>«{n.name}» — это тот же человек, что…</span>
@@ -978,7 +1028,7 @@ function PersonSheet({
         </div>
       )}
 
-      {mode === "place" && (
+      {canEdit && mode === "place" && (
         <div className="flex flex-col gap-3">
           <p>
             <span className="font-semibold">{n.name}</span> — это…

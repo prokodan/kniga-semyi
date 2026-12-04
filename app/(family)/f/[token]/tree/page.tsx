@@ -8,8 +8,10 @@ import { bookLangs } from "@/lib/book/texts";
 import { effectiveBookLangs, uiLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
 import { rowLang } from "@/lib/tree/rows";
+import { TreeView } from "@/components/book/TreeView";
+import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
-import { TreeView } from "./TreeView";
+import { treeAction, treePhotoAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Древо семьи · Книга семьи", robots: { index: false, follow: false } };
@@ -90,7 +92,9 @@ export default async function TreePage({
       )}
 
       <TreeView
-        token={token}
+        links={{ tree: `/f/${token}/tree`, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: token }}
+        caps={capabilitiesFor("family")}
+        actions={{ tree: treeAction.bind(null, token), photo: treePhotoAction.bind(null, token) }}
         familyName={family.name}
         model={model}
         photos={photos}

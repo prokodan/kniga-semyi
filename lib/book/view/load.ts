@@ -55,7 +55,7 @@ export function familyHrefs(token: string, o: { tree: boolean }): BookHrefs {
 }
 
 /** Семья по id: у страниц семьи она уже есть (по токену), центру и киоску — читаем. */
-async function familyById(familyId: string): Promise<FamilyView | null> {
+export async function familyById(familyId: string): Promise<FamilyView | null> {
   const db = getDbOrNull();
   if (!db) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
@@ -86,6 +86,8 @@ export interface LoadBookViewOptions {
   audience: BookAudience;
   /** Семья, уже прочитанная по токену (страницы семьи) — второй раз не читаем */
   family?: FamilyView | null;
+  /** U5: карточки «Рецепта семьи» и без «Решений» (архив центра; у семьи их и так читает уровень книги) */
+  recipes?: boolean;
 }
 
 /**
@@ -108,12 +110,14 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const rows = withBook ? await loadChapterRows(family.id).catch(() => [] as BookChapter[]) : [];
   const [book, level, texts] = await Promise.all([
     withBook ? getBookView(family.id).catch(() => null) : null,
-    withBook && caps.canDecide ? getBookLevel(family.id) : null,
+    !withBook ? null : caps.canDecide ? getBookLevel(family.id) : opts.recipes && flag("family_recipe", ctx) ? getBookLevel(family.id).catch(() => null) : null,
     multiTopic && rows.length ? pieceTexts(family.id, rows) : new Map<string, string | null>(),
   ]);
   const stories: ViewStory[] = view.stories.map((s) => (texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s));
   const token = family.access_token;
-  const hrefs = caps.showTokens ? familyHrefs(token, { tree }) : NO_HREFS;
+  // U5: центр смотрит древо у себя (/center/tree/<семья>, только чтение), а не на странице семьи
+  const base = caps.showTokens ? familyHrefs(token, { tree }) : NO_HREFS;
+  const hrefs = opts.audience === "center" ? { ...base, tree: tree ? `/center/tree/${encodeURIComponent(family.id)}` : null } : base;
   const input = {
     familyId: family.id,
     familyName: family.name,
@@ -134,7 +138,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     listenHref: (storytellerId: string, block: LifeBlock) => chapterListenPath(storytellerId, block),
   };
   const draft = buildBookView(input);
-  if (!level) return draft;
+  if (!level || !caps.canDecide) return draft;
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);
   const stored = await loadDecisions(family.id).catch(() => []);
