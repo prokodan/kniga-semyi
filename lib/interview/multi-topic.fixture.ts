@@ -68,7 +68,8 @@ export const KIM_MONOLOGUES: Monologue[] = [
       { item: "Y2", level: "full", missing: [], cue: "Отец сказал: рис — наш хлеб, и я в сельхозинститут в Алма-Ату", quote: { start: "Отец сказал", end: "в пятьдесят восьмом" } },
       { item: "W1", level: "full", missing: [], cue: "В шестьдесят втором агрономом в совхоз", quote: { start: "В шестьдесят втором", end: "агрономом в совхоз" } },
       { item: "W3", level: "partial", missing: ["живая деталь или чувство"], cue: "первый день в сапогах на чеке утонул", quote: { start: "первый день в сапогах", end: "на чеке утонул" } },
-      { item: "L1", level: "partial", missing: ["живая деталь или чувство"], cue: "на танцах в клубе увидел Галю Тен, учительницу", quote: { start: "А в шестьдесят третьем", end: "Галю Тен, учительницу" } },
+      // L1 full, как у персонажа после сверки #732 (#795): «Галю Тен» — имя с фамилией в падеже, год и место названы
+      { item: "L1", level: "full", missing: [], cue: "на танцах в клубе увидел Галю Тен, учительницу", quote: { start: "А в шестьдесят третьем", end: "Галю Тен, учительницу" } },
     ],
   },
   {
@@ -162,7 +163,7 @@ function evidence(answer: string, kind: NeedKind, used: Set<string>): string | n
     for (let i = 0; i + n <= words.length; i++) {
       const w = words.slice(i, i + n).join(" ").replace(/[.,:;!?…—]+$/u, "");
       if (used.has(w)) continue;
-      if (kind === "year" && !saysYear(w)) continue;
+      if ((kind === "year" || kind === "age") && !saysYear(w)) continue;
       if ((kind === "person" || kind === "spouse") && nameTokens(w).length < 1) continue;
       used.add(w);
       return w;
