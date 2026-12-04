@@ -13,8 +13,13 @@ export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
  * U1 (#770): обычный прогон — все флаги, КРОМЕ book_nav. Книжный модуль меняет страницу семьи /f целиком (хаб вместо
  * глав), а остальные спеки проверяют главы, «Решения» и куски на прежней странице. Хаб проверяет e2e/book-nav.family.spec.ts
  * на семьях с `families.labs = ["book_nav"]` — тем же путём, каким флаг выкатывается семьям.
+ *
+ * Чат G3 (#840): и КРОМЕ welcome_intro — приветствие встаёт перед первым вопросом у каждой новой семьи, а спеки идут от
+ * «Записать первый рассказ» прямо к вопросу и считают звук. Приветствие проверяет e2e/welcome.family.spec.ts на семьях с
+ * `families.labs = ["welcome_intro"]`; семьи в режимах «v2» / «новая v2» (family-mode) получают его из режима.
  */
-export const E2E_FLAGS_ON = FLAG_NAMES.filter((n) => n !== "book_nav").join(",");
+export const E2E_OFF_FLAGS: readonly string[] = ["book_nav", "welcome_intro"];
+export const E2E_FLAGS_ON = FLAG_NAMES.filter((n) => !E2E_OFF_FLAGS.includes(n)).join(",");
 
 export const E2E_ENV = {
   FLAGS_ON: E2E_PROD_MODE ? "none" : E2E_FLAGS_ON,

@@ -36,6 +36,8 @@ import { decisionsCountText, decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { Decisions } from "./Decisions";
 import { BookHubPage } from "./BookHubPage";
+import { WelcomeLink } from "../../_ui/WelcomeLink";
+import { prepareWelcomeVoice, welcomeState } from "@/lib/welcome/server";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
@@ -72,8 +74,13 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   // #166: открыли страницу семьи — подтолкнуть главы, которые стоят на шаге (после ответа страницы, в after())
   healFamily(await requestOrigin(), token);
 
+  // Чат G3 (флаг welcome_intro, #840): впереди приветствие рассказчика — синтез его голоса фоном уже сейчас (к нажатию
+  // «Записать первый рассказ» звук готов), а ссылка разблокирует звук в жесте. Флаг выключен — welcome = false, всё как было.
+  const welcome = Boolean(view.storyteller) && welcomeState(view).show;
+  if (welcome) after(() => prepareWelcomeVoice(view).catch(() => undefined));
+
   // U1 (#770, флаг book_nav): короткий хаб книжного модуля; без флага — страница ниже, как была
-  if (flag("book_nav", { familyId: view.family.id, labs: view.family.labs })) return <BookHubPage token={token} family={view} isNew={Boolean(isNew)} consentOn={consentOn} />;
+  if (flag("book_nav", { familyId: view.family.id, labs: view.family.labs })) return <BookHubPage token={token} family={view} isNew={Boolean(isNew)} consentOn={consentOn} welcome={welcome} />;
 
   const { family, storyteller } = view;
   // #231: «Языки книги» (RU + KR / RU + KZ / RU) — только с флагом lang_kk
@@ -180,6 +187,10 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           </Link>
           <p className="text-center text-sm text-muted">Один короткий шаг перед первым рассказом — меньше минуты.</p>
         </div>
+      ) : storyteller && welcome ? (
+        <WelcomeLink href={`/record/${token}`} className={cta}>
+          Записать первый рассказ
+        </WelcomeLink>
       ) : storyteller ? (
         <Link href={`/record/${token}`} className={cta}>
           {progress.stories > 0 ? "Записать ещё рассказ" : "Записать первый рассказ"}

@@ -86,6 +86,9 @@ test("режим «v2» на окружении со всеми флагами: 
 
   await test.step("экран записи семьи: v2 без записи до 20 минут — предел 5:00 (long_record выключен записью «!»)", async () => {
     await page.goto(`/record/${token}`);
+    // чат G3 (#840): welcome_intro — в режимах v2 (MODE_V2_FLAGS): у семьи без историй сначала приветствие рассказчика
+    await expect(page.getByRole("heading", { level: 1, name: /^Здравствуйте/ })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "К первому вопросу" }).click();
     await expect(page.getByRole("button", { name: "Начать запись" })).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Начать запись" }).click();
     await expect(page.getByRole("button", { name: "Готово" })).toBeVisible();

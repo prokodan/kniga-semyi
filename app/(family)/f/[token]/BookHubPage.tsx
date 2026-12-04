@@ -20,13 +20,27 @@ import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI } from "@/lib/pip
 import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
 import { ShareLink } from "../../_ui/ShareLink";
+import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { BookLangs } from "./BookLangs";
 import { StorytellerPhoto } from "./StorytellerPhoto";
 
 // D2: главное действие хаба — primary (печать + тень), ≥ 56 px
 const cta = `button ${buttonCls("primary", "lg", `w-full ${MAIN}`)}`;
 
-export async function BookHubPage({ token, family: fv, isNew, consentOn }: { token: string; family: FamilyView; isNew: boolean; consentOn: boolean }) {
+export async function BookHubPage({
+  token,
+  family: fv,
+  isNew,
+  consentOn,
+  welcome = false,
+}: {
+  token: string;
+  family: FamilyView;
+  isNew: boolean;
+  consentOn: boolean;
+  /** Чат G3 (флаг welcome_intro, #840): впереди приветствие рассказчика — ссылка разблокирует звук в жесте */
+  welcome?: boolean;
+}) {
   const { family, storyteller } = fv;
   const ctx = { familyId: family.id, labs: family.labs };
   const caps = capabilitiesFor("family");
@@ -85,6 +99,10 @@ export async function BookHubPage({ token, family: fv, isNew, consentOn }: { tok
           </Link>
           <p className="text-center text-sm text-muted">Один короткий шаг перед первым рассказом — меньше минуты.</p>
         </div>
+      ) : storyteller && welcome ? (
+        <WelcomeLink href={`/record/${token}`} data-testid="continue-record" className={cta}>
+          Записать первый рассказ
+        </WelcomeLink>
       ) : storyteller ? (
         <Link href={`/record/${token}`} data-testid="continue-record" className={cta}>
           {progress.stories > 0 ? "Продолжить запись" : "Записать первый рассказ"}

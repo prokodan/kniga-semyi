@@ -1207,6 +1207,75 @@ function speakBrowser(spoken: string, opts: { auto?: boolean; onEnd?: () => void
   }
 }
 
+// ---------------- чат G3 (флаг welcome_intro): приветствие рассказчика ----------------
+
+export interface WelcomeHandlers {
+  /** звук реально пошёл (событие playing) */
+  playing: () => void;
+  /** браузер не пустил звук без жеста (iPhone Safari: NotAllowedError) или файл не играется */
+  notAllowed: () => void;
+  paused: () => void;
+  ended: () => void;
+}
+
+export interface WelcomePlayer {
+  play: () => void;
+  pause: () => void;
+  /** Заглушить и отпустить элемент (уход со страницы, «К первому вопросу»). После stop плеер не оживает. */
+  stop: () => void;
+}
+
+/**
+ * Звук приветствия на том же элементе, что вопросы интервью: его разблокирует жест «Записать первый рассказ» (primeVoice) —
+ * переход на экран приветствия клиентский, элемент тот же, и голос стартует сам. Перед стартом глушим всё остальное (#169:
+ * одна озвучка за раз). Обработчики — через addEventListener и снимаются в stop(): плеер вопросов (on*) не задеваем.
+ * Пауза и снова «▶» — с того же места; отзвучало — «▶» играет сначала.
+ */
+export function welcomePlayer(blob: Blob, on: WelcomeHandlers): WelcomePlayer {
+  const url = URL.createObjectURL(blob);
+  const el = audioEl();
+  let active = true;
+  const mine = () => active && el.src === url;
+  const onPlaying = () => mine() && on.playing();
+  const onPause = () => mine() && !el.ended && on.paused();
+  const onEnded = () => mine() && on.ended();
+  el.addEventListener("playing", onPlaying);
+  el.addEventListener("pause", onPause);
+  el.addEventListener("ended", onEnded);
+  return {
+    play() {
+      if (!active) return;
+      if (el.src !== url) {
+        stopSpeaking(); // вопрос / голос браузера — молчат
+        el.src = url;
+      } else if (el.ended) el.currentTime = 0;
+      let p: Promise<void> | undefined;
+      try {
+        p = el.play();
+      } catch {
+        return on.notAllowed();
+      }
+      void p?.catch((err: unknown) => {
+        if (!mine()) return;
+        if ((err as { name?: string } | null)?.name === "AbortError") return; // перебили паузой / stop
+        on.notAllowed();
+      });
+    },
+    pause() {
+      if (mine()) el.pause();
+    },
+    stop() {
+      if (!active) return;
+      if (el.src === url && !el.paused) el.pause();
+      active = false;
+      el.removeEventListener("playing", onPlaying);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("ended", onEnded);
+      URL.revokeObjectURL(url);
+    },
+  };
+}
+
 // ---------------- общий вход ----------------
 
 export function canSpeak(): boolean {

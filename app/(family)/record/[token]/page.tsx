@@ -3,19 +3,33 @@ import { redirect } from "next/navigation";
 import { consentV2, recordingAllowed } from "@/lib/consent";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { after } from "next/server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { markWelcome, welcomeState } from "@/lib/welcome/server";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { RecordFlow } from "./RecordFlow";
+import { Welcome } from "./Welcome";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Запись рассказа · Книга семьи", robots: { index: false, follow: false } };
 
 // Экран записи по вопросам. Без голосового согласия — сначала на /consent.
 // #577 (флаг consent_v2): согласие любого вида (галочка или голосовое); нет — запасной экран /consent/<токен>?next=record.
-export default async function RecordPage({ params }: { params: Promise<{ token: string }> }) {
+// Чат G3 (флаг welcome_intro, #840): у семьи без историй — сначала приветствие рассказчика (до согласия), «К первому вопросу»
+// → сюда же с ?welcome=done. Флаг выключен — ветка не трогается, всё как раньше.
+export default async function RecordPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ welcome?: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound />;
+  const welcome = welcomeState(view);
+  if (welcome.show) {
+    if ((await searchParams).welcome !== "done") {
+      return <Welcome token={token} title={welcome.text.title} paragraphs={welcome.text.paragraphs} autoplay={welcome.autoplay} />;
+    }
+    // «К первому вопросу» нажали, а запись с телефона не дошла — повторяем на сервере
+    const familyId = view.family.id;
+    after(() => markWelcome(familyId, "done").catch((e: unknown) => console.warn("[welcome] done:", e instanceof Error ? e.message : e)));
+  }
   const st = view.storyteller;
   if (consentV2(view.family)) {
     if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
