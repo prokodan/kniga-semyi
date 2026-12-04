@@ -47,6 +47,71 @@ export function hasAlias(toks: string[], alias: string): boolean {
   return false;
 }
 
+// ---------------- имя в тексте: с заглавной буквы (#750) ----------------
+
+/** Слово текста как написано: low — как в tokens(), cap — с заглавной, first — первое слово предложения. */
+interface RawWord {
+  low: string;
+  cap: boolean;
+  first: boolean;
+}
+
+function rawWords(text: string): RawWord[] {
+  const out: RawWord[] = [];
+  for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    let i = m.index;
+    let quote = false;
+    let line = false;
+    while (i > 0 && /[\s«"„“(—–-]/.test(text[i - 1]!)) {
+      if (text[i - 1] === "\n") line = true;
+      if (/[«"„“]/.test(text[i - 1]!)) quote = true;
+      i -= 1;
+    }
+    const before = i > 0 ? text[i - 1]! : "";
+    const first = i === 0 || line || /[.!?…]/.test(before) || (quote && before === ":");
+    out.push({ low: fold(m[0]), cap: /^\p{Lu}/u.test(m[0]), first });
+  }
+  return out;
+}
+
+/** «Светлая», «Верный» рядом с именем «Света», «Вера»: после основы — согласная и окончание прилагательного. */
+const ADJECTIVE_TAIL = /[бвгджзклмнпрстфхцчшщ](ая|яя|ое|ее|ый|ий|ой|ые|ие|ую|юю|ого|его|ому|ему|ым|им|ых|их|ыми|ими)$/;
+
+/** Первое слово предложения с заглавной всегда: имя «Света» в нём — не «Светлая ему память» и не «Свет в окне». */
+function startsLikeName(word: string, alias: string): boolean {
+  if (!/[ая]$/.test(alias) || alias.length <= 3) return true;
+  const rest = word.slice(alias.length - 1);
+  return rest !== "" && !ADJECTIVE_TAIL.test(rest);
+}
+
+/**
+ * #750: есть ли в тексте вариант имени. То же сравнение, что hasAlias (основа и падежи), но имя, записанное с заглавной
+ * буквы, узнаётся только у слова с заглавной: «светлая ему память» — не «Света», «с верой жили» — не «Вера», «розы у
+ * дома» — не «Роза». В начале предложения заглавная ничего не значит — там слово не должно быть прилагательным или
+ * голой основой имени. У имени из нескольких слов («баба Нюра») хватает одного слова с заглавной.
+ */
+function hasNameIn(words: readonly RawWord[], alias: string): boolean {
+  const a = (alias.match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => ({ low: fold(w), cap: /^\p{Lu}/u.test(w) }));
+  if (!a.length) return false;
+  const anyCap = a.some((w) => w.cap);
+  for (let i = 0; i + a.length <= words.length; i++) {
+    if (!a.every((w, j) => wordMatches(words[i + j]!.low, w.low))) continue;
+    if (!anyCap) return true;
+    if (a.some((w, j) => w.cap && words[i + j]!.cap && (!words[i + j]!.first || startsLikeName(words[i + j]!.low, w.low)))) return true;
+  }
+  return false;
+}
+
+/** Узнаёт имена в одном куске текста: слова разбираются один раз. */
+export function nameFinder(text: string): (alias: string) => boolean {
+  const words = rawWords(text);
+  return (alias) => hasNameIn(words, alias);
+}
+
+export function hasName(text: string, alias: string): boolean {
+  return nameFinder(text)(alias);
+}
+
 export interface NamesMetric {
   paragraphs: number;
   /** Абзацев, где появились ≥ 3 новых человека главы */
@@ -78,11 +143,11 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
   const examples: NamesMetric["examples"] = [];
   const hasPerson = personCounter(people);
   for (const p of paragraphs) {
-    const toks = tokens(p);
+    const inParagraph = nameFinder(p);
     const idx: number[] = [];
     people.forEach((aliases, i) => {
       if (seen.has(i)) return;
-      if (aliases.some((a) => hasAlias(toks, a))) {
+      if (aliases.some(inParagraph)) {
         seen.add(i);
         idx.push(i);
       }
@@ -92,8 +157,8 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
     const listed = new Set<number>();
     if (idx.length >= threshold && !p.includes("\n")) {
       for (const sentence of splitSentences(p)) {
-        const st = tokens(sentence);
-        const here = idx.filter((i) => people[i]!.some((a) => hasAlias(st, a)));
+        const inSentence = nameFinder(sentence);
+        const here = idx.filter((i) => people[i]!.some(inSentence));
         if (here.length >= threshold && isShortList(sentence, hasPerson)) for (const i of here) listed.add(i);
       }
     }
@@ -109,8 +174,8 @@ export function namesMetric(paragraphs: string[], allPeople: readonly (readonly 
 
 /** Сколько людей из списка названо в куске текста — для разбора фразы-перечня (ladder.ts). */
 const personCounter = (people: readonly (readonly string[])[]) => (text: string) => {
-  const toks = tokens(text);
-  return people.filter((aliases) => aliases.some((a) => hasAlias(toks, a))).length;
+  const found = nameFinder(text);
+  return people.filter((aliases) => aliases.some(found)).length;
 };
 
 /**
@@ -130,8 +195,8 @@ export function splitCrowdedText(text: string, allPeople: readonly (readonly str
     let cur: string[] = [];
     let curNew = 0;
     for (const sentence of splitSentences(p)) {
-      const toks = tokens(sentence);
-      const fresh = people.map((aliases, i) => (!seen.has(i) && aliases.some((a) => hasAlias(toks, a)) ? i : -1)).filter((i) => i >= 0);
+      const found = nameFinder(sentence);
+      const fresh = people.map((aliases, i) => (!seen.has(i) && aliases.some(found) ? i : -1)).filter((i) => i >= 0);
       // короткое перечисление внутри фразы — не перечень (namesMetric): абзац из-за него не делим
       if (fresh.length >= threshold && isShortList(sentence, hasPerson)) {
         cur.push(sentence.trim());

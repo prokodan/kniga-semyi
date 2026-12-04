@@ -13,7 +13,7 @@ import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
 import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
-import { fold, hasAlias, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
+import { fold, hasAlias, nameFinder, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
 import { HOME_WORDS, WEAK_STEMS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
 
 export { ladderStep };
@@ -497,16 +497,17 @@ function splitCrowded(
   const out: ChapterParagraph[] = [];
   let split = 0;
   let ladders = 0;
+  // #750: имя — у слова с заглавной буквы («светлая ему память» — не «Света»), как в метрике «Перечень имён»
   const hasPerson = (text: string) => {
-    const toks = tokens(text);
-    return people.filter((aliases) => aliases.some((a) => hasAlias(toks, a))).length;
+    const found = nameFinder(text);
+    return people.filter((aliases) => aliases.some(found)).length;
   };
   const ladderOf = (sentence: string) => chainLadder(sentence, hasPerson);
   const fresh = (text: string, mark: boolean) => {
-    const toks = tokens(text);
+    const found = nameFinder(text);
     const idx: number[] = [];
     people.forEach((aliases, i) => {
-      if (!seen.has(i) && aliases.some((a) => hasAlias(toks, a))) idx.push(i);
+      if (!seen.has(i) && aliases.some(found)) idx.push(i);
     });
     if (mark) for (const i of idx) seen.add(i);
     return idx;
@@ -917,17 +918,44 @@ const RUSSIAN_KIN = [
 
 const digits = (s: string) => new Set(s.match(/\d+/g) ?? []);
 
-/** Слова с заглавной буквы не в начале предложения (и все — в лесенке): имена и места. */
-function properNouns(paragraphs: { text: string; ladder?: boolean }[]): string[] {
+/** Название через дефис с заглавной буквы: «Алма-Ата», «Кзыл-Орда», «Усть-Каменогорск», «Ростов-на-Дону». */
+const COMPOUND = /\p{Lu}[\p{L}]*(?:-[\p{L}]+)+/gu;
+
+/**
+ * #750: «Алма-Ате» в рассказе и «Алма-Ату» в главе — одно название: частей столько же, каждая совпадает до падежного
+ * окончания («ате» — «ату», «ростова» — «ростов», «на» — «на»).
+ */
+function sameCompound(a: string, b: string): boolean {
+  const [x, y] = [fold(a).split("-"), fold(b).split("-")];
+  if (x.length !== y.length) return false;
+  return x.every((p, i) => {
+    const q = y[i]!;
+    if (p === q) return true;
+    if (Math.abs(p.length - q.length) > 2) return false;
+    const min = Math.min(p.length, q.length);
+    let k = 0;
+    while (k < min && p[k] === q[k]) k += 1;
+    return k >= Math.max(2, min - 2);
+  });
+}
+
+/**
+ * Слова с заглавной буквы не в начале предложения (и все — в лесенке): имена и места. found(название через дефис) —
+ * true, если оно целиком найдено в другом тексте: тогда его части отдельными словами не считаются (#750: «Ате» из
+ * «Алма-Ате» — не имя). Не найдено — части идут по одной, как раньше.
+ */
+function properNouns(paragraphs: { text: string; ladder?: boolean }[], found?: (compound: string) => boolean): string[] {
   const out: string[] = [];
   for (const p of paragraphs) {
     const lines = p.ladder ? p.text.split("\n") : splitSentences(p.text);
-    for (const line of lines) {
+    for (const raw of lines) {
+      const line = found ? raw.replace(COMPOUND, (c) => (found(c) ? " " : c)) : raw;
       // «Кзыл-Орда», «Алма-Ата», «Юго-Восток» — по частям: слова историй тоже разбиты по дефису
       const words = line.match(/[\p{L}]+/gu) ?? [];
+      const head = raw.match(/[\p{L}]+/u)?.[0];
       words.forEach((w, i) => {
         if (!/^\p{Lu}/u.test(w) || w.length < 3) return;
-        if (i === 0 && !p.ladder) return;
+        if (i === 0 && !p.ladder && w === head) return;
         out.push(w);
       });
     }
@@ -957,7 +985,10 @@ export function lostFacts(ordered: readonly Pick<SourceStory, "text" | "facts" |
   const chStems = new Set(chapterToks.map((t) => t.slice(0, 5)));
   const chShort = new Set(chapterToks.map(stem5));
   const inChapter = (w: string) => chStems.has(fold(w).slice(0, 5)) || chShort.has(stem5(w));
-  for (const w of new Set(properNouns(ordered.flatMap((s) => s.text.split(/\n+/).map((text) => ({ text })))))) if (!inChapter(w)) lost.push(w);
+  // #750: название через дефис — одно слово; в главе оно может стоять в другом падеже («Алма-Ате» → «Алма-Ату»)
+  const chCompounds = chapterText.match(COMPOUND) ?? [];
+  const keptCompound = (c: string) => chCompounds.some((x) => sameCompound(x, c));
+  for (const w of new Set(properNouns(ordered.flatMap((s) => s.text.split(/\n+/).map((text) => ({ text }))), keptCompound))) if (!inChapter(w)) lost.push(w);
   for (const s of ordered) {
     for (const f of s.facts) {
       if ((f.type === "person" || f.type === "place") && f.value.trim()) {
