@@ -94,6 +94,8 @@ export interface InterviewRepo {
 export interface StorytellerCard {
   gender: "f" | "m" | null;
   birthYear: number | null;
+  /** Место рождения из анкеты /start (QA-аудит 04.12, п. 1.3: известное не спрашиваем). Нет — не указано. */
+  birthPlace?: string | null;
 }
 
 /** #413: сессию можно продолжить — семейная, не завершена, есть текущий вопрос. */
@@ -422,9 +424,10 @@ export class SupabaseInterviewRepo implements InterviewRepo {
     // "*": gender — колонка миграции 20261201120000 (#415); до неё поля просто нет
     const { data, error } = await this.db.from("storytellers").select("*").eq("id", storytellerId).maybeSingle();
     if (error || !data) return null;
-    const st = data as { gender?: string | null; birth_year?: number | null };
+    const st = data as { gender?: string | null; birth_year?: number | null; birth_place?: string | null };
     const gender = st.gender === "f" || st.gender === "m" ? st.gender : null;
-    return { gender, birthYear: typeof st.birth_year === "number" ? st.birth_year : null };
+    const birthPlace = st.birth_place?.trim() || null;
+    return { gender, birthYear: typeof st.birth_year === "number" ? st.birth_year : null, ...(birthPlace ? { birthPlace } : {}) };
   }
   async confirmedNames(storytellerId: string) {
     const { data: st } = await this.db.from("storytellers").select("family_id").eq("id", storytellerId).maybeSingle();

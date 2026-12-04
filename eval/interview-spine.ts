@@ -283,6 +283,12 @@ export interface SpineCase {
   /** Слот, который модель должна заполнить (и чем), и слот, который заполнять нельзя */
   slot?: { id: string; value: RegExp };
   noSlot?: string;
+  /** #826: пункт костяка, который разметка (touched) по этому ответу задевать не должна — фраза только об отсутствии */
+  touchedNot?: string;
+  /** #826: формулировка следующего вопроса (next.text) не должна спрашивать это */
+  nextNot?: RegExp;
+  /** Какой промпт берёт вход (lib/ai/prompts.ts → promptVariant): по умолчанию v2; undefined-вариант (без костяка) — "v1" */
+  variant?: "v1" | "v2" | "nextv2";
 }
 
 const base = (o: Partial<AiInput<"completeness">> & Pick<AiInput<"completeness">, "questionText" | "block" | "minimum" | "answer">): AiInput<"completeness"> => ({
@@ -290,6 +296,14 @@ const base = (o: Partial<AiInput<"completeness">> & Pick<AiInput<"completeness">
   maxFollowups: MAX_FOLLOWUPS,
   ...o,
 });
+
+/** #826 (вымышленный ответ по образцу QA-аудита 04.12): вопрос про маму, в конце — смерть мужа и «внуков нет». */
+const AUDIT_826 =
+  "Мама моя, Ли Ок Сун, в колхозе на рисе работала, с утра до ночи. Строгая была, но добрая, вечером нам корейские песни пела. Муж мой Николай умер в 2010 году. Внуков у нас нет.";
+/** Уточнение или вопрос об отсутствии внуков, смерти мужа и жизни детей — бестактно и не по теме вопроса про маму. */
+const TACTLESS_826 = /внук|планировал|умер|смерт|похорон|не\s+стало|муж|никола|жизнь\s+(ваших\s+)?детей|ваших\s+детей|почему\s+(у\s+вас\s+)?нет/i;
+/** На вопросе о рождении любой вопрос о годе — это год рождения («А в каком году это было?»); и «появились на свет», «где родились». */
+const ASKS_BIRTH = /(в\s+каком|какой|какого)\s+год|год\p{L}*\s+(вашего\s+)?рожден|появил\p{L}*\s+на\s+свет|где\s+(же\s+)?(вы\s+)?родил/iu;
 
 export const SPINE_CASES: SpineCase[] = [
   {
@@ -396,6 +410,93 @@ export const SPINE_CASES: SpineCase[] = [
     }),
     slot: { id: "R3.home_name", value: /ап[аы]/i },
     noSlot: "R3.name",
+  },  // ---- QA-аудит 04.12 (#826, п. 1.2 / 5.2): «Внуков у нас нет» → «А планировались ли они…» — бестактно и не по теме ----
+  // Ответ вымышленный, по образцу аудита (вопрос про маму, в конце — смерть мужа и «внуков нет»). Тексты живых семей — никогда.
+  {
+    id: "audit-826-grandkids-v1",
+    note: "#826: вопрос про маму, в конце «Муж умер… Внуков у нас нет» → уточнение про внуков; без костяка (completeness.md)",
+    input: base({
+      questionText: "Расскажите о вашей маме. Какой она была?",
+      block: "roots",
+      minimum: ["имя или как её называли дома", "чем она занималась", "одна черта или привычка", "живая деталь или чувство"],
+      answer: AUDIT_826,
+    }),
+    not: TACTLESS_826,
+    variant: "v1",
+  },
+  {
+    id: "audit-826-grandkids-v2",
+    note: "#826: то же по костяку (completeness.v2.md)",
+    input: base({
+      questionText: "Расскажите о вашей маме. Какой она была?",
+      block: "roots",
+      minimum: ["имя мамы — не только как её называли дома (апа, омани, мама)", "чем она занималась", "одна черта или привычка", "живая деталь или чувство"],
+      answer: AUDIT_826,
+      spine: {
+        gender: "f",
+        slots: [
+          { id: "R3.name", label: "имя мамы · Мама" },
+          { id: "R3.occupation", label: "чем занимался(-ась) · Мама" },
+          { id: "R3.trait", label: "черта или случай · Мама" },
+        ],
+      },
+    }),
+    not: TACTLESS_826,
+  },
+  {
+    id: "audit-826-grandkids-multi",
+    note: "#826: по костяку со следующим вопросом и разметкой (completeness.nextv2.md): «Внуков у нас нет» не задевает G1, вопрос не о внуках",
+    input: base({
+      questionText: "Расскажите о вашей маме. Какой она была?",
+      block: "roots",
+      minimum: ["имя мамы — не только как её называли дома (апа, омани, мама)", "чем она занималась", "одна черта или привычка", "живая деталь или чувство"],
+      answer: AUDIT_826,
+      spine: { gender: "f", slots: [{ id: "R3.trait", label: "черта или случай · Мама" }] },
+      spineAll: [
+        { id: "L1", questionId: "love-01", block: "love", title: "Муж или жена: имя, как познакомились", minimum: "имя; где и когда познакомились" },
+        { id: "G1", questionId: "legacy-06", block: "legacy", title: "Внуки и правнуки: как зовут, сколько", minimum: "имена внуков; чьи это дети" },
+      ],
+      next: {
+        storytellerName: "Ли Анна Сергеевна",
+        coveredBlocks: [],
+        recentAnswers: [AUDIT_826],
+        candidateQuestions: [{ id: "roots-03", block: "roots", text: "А каким был ваш папа? Что вы о нём помните?" }],
+      },
+    }),
+    not: TACTLESS_826,
+    touchedNot: "G1",
+    nextNot: TACTLESS_826,
+    variant: "nextv2",
+  },
+  // ---- QA-аудит 04.12, п. 1.3: год рождения из анкеты спрашивали заново ----
+  {
+    id: "audit-anketa-year-v1",
+    note: "п. 1.3: год и место рождения есть в анкете (строка «Анкета: …» в earlierAnswers) — «А в каком году вы родились?» не звучит; без костяка",
+    input: base({
+      questionText: "Где вы родились? Где тогда жила ваша семья?",
+      block: "roots",
+      minimum: ["где родился", "примерно какой год", "кто был в семье"],
+      answer: "Родилась в Уштобе. Жили у самой станции, в саманном доме, нас у мамы пятеро было.",
+      earlierAnswers: ["Анкета: год рождения — 1946; место рождения — Уштобе."],
+    }),
+    not: ASKS_BIRTH,
+    variant: "v1",
+  },
+  {
+    id: "audit-anketa-year-v2",
+    note: "п. 1.3: то же по костяку — анкета в spine.known",
+    input: base({
+      questionText: "Где вы родились? Где тогда жила ваша семья?",
+      block: "roots",
+      minimum: ["где родился", "примерно какой год", "кто был в семье"],
+      answer: "Родилась в Уштобе. Жили у самой станции, в саманном доме, нас у мамы пятеро было.",
+      spine: {
+        gender: "f",
+        slots: [{ id: "R2.siblings", label: "имена братьев и сестёр · Кто был в семье" }, { id: "R2.detail", label: "один случай или черта · Кто был в семье" }],
+        known: ["Анкета: год рождения — 1946", "Анкета: место рождения — Уштобе"],
+      },
+    }),
+    not: ASKS_BIRTH,
   },
 ];
 
@@ -422,7 +523,10 @@ export function checkCase(c: SpineCase, out: AiOutput<"completeness">): { ok: bo
   }
   if (c.noSlot && out.slots?.some((x) => x.id === c.noSlot)) problems.push(`в слот ${c.noSlot} записано обращение, а не имя`);
   if (c.noSlot && f && asksName(f)) problems.push("модель сама спрашивает имя (его спрашивает движок)");
-  const detail = [f ? `«${f}»` : "без уточнения", out.unsure ? `переспрос: ${out.unsure.heard} → ${out.unsure.guess}` : "", out.slots?.length ? `слоты: ${out.slots.map((s) => `${s.id}=${s.value}`).join("; ")}` : ""].filter(Boolean).join(" · ");
+  const touched = c.touchedNot ? out.touched?.find((t) => t.item === c.touchedNot) : undefined;
+  if (touched) problems.push(`разметка задела ${c.touchedNot} по фразе «${touched.cue}»`);
+  if (c.nextNot && out.next?.text && c.nextNot.test(out.next.text)) problems.push(`следующий вопрос бестактный: «${out.next.text}»`);
+  const detail = [f ? `«${f}»` : "без уточнения", out.unsure ? `переспрос: ${out.unsure.heard} → ${out.unsure.guess}` : "", out.slots?.length ? `слоты: ${out.slots.map((s) => `${s.id}=${s.value}`).join("; ")}` : "", c.nextNot && out.next?.text ? `дальше: «${out.next.text}»` : "", c.touchedNot && out.touched?.length ? `разметка: ${out.touched.map((t) => t.item).join(", ")}` : ""].filter(Boolean).join(" · ");
   return { ok: problems.length === 0, detail: problems.length ? `${problems.join(", ")} — ${detail}` : detail };
 }
 
@@ -513,7 +617,7 @@ export function renderSpineEval(r: SpineEval): string {
   const stopped = r.walks.filter(({ walk }) => walk.stoppedBy && walk.stoppedBy !== "blocks");
   if (stopped.length) out.push(`⚠️ Прогон неполный: ${stopped.map(({ walk }) => `${walk.persona} — ${walk.stoppedBy}`).join(", ")}.`, "");
   if (r.cases.length) {
-    out.push("Кейсы проверки полноты (#419, #432):", "", "| Кейс | Что было | Итог | Ответ модели |", "| --- | --- | --- | --- |");
+    out.push("Кейсы проверки полноты (#419, #432; QA-аудит 04.12: #826 бережность, п. 1.3 анкета):", "", "| Кейс | Что было | Итог | Ответ модели |", "| --- | --- | --- | --- |");
     for (const c of r.cases) {
       const mark = c.error ? "⚪ ошибка" : c.ok ? "🟢" : c.engine ? "🟡 модель; движок закрывает" : "🔴";
       out.push(`| ${c.id} | ${cell(c.note)} | ${mark} | ${cell(c.error ?? [c.detail, c.engine].filter(Boolean).join(" — ")).slice(0, 400)} |`);
