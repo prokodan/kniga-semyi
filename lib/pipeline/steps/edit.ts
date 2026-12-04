@@ -8,7 +8,7 @@ import type { AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { dropUnclear, dropUnclearShort } from "../asr";
 import { editInputV2, finishEditV2 } from "../edit-v2";
-import { cleanFacts, entitiesForEdit, lowerCommonWords } from "../entities";
+import { cleanFacts, entitiesForEdit, lowerDroppedPlaces } from "../entities";
 import { attachChildren, dropRepeats, fullSource, joinParts } from "../sources";
 import type { StepFn } from "./context";
 import { StepError, StepSkip } from "./context";
@@ -45,9 +45,12 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   // U3 (багфикс, без флага): имена и места — только с заглавной в расшифровке или из справочника (глоссарий, правка
   // семьи, имя рассказчика): «в товарняке» не становится местом «Товарнике», «на рисе» — «на Рисе». Ответ модели и кэш те же.
   const reference = [storytellerName, ...family.filter((e) => e.source === "family" && e.kind !== "word").map((e) => e.name_ru)];
+  // #798: в тексте со строчной — только слово, убранное из мест этой главы; имена и названия словаря семьи (и записи
+  // автоматики) и всё прочее, что редактор написал с заглавной («бабка Пелагея», «Первое мая»), не трогаем.
+  const dictionary = family.filter((e) => e.kind !== "word").map((e) => e.name_ru);
   const tidy = <T extends { text_ru: string; facts: AiOutput<"edit">["facts"] }>(o: T): T => ({
     ...o,
-    text_ru: lowerCommonWords(o.text_ru, transcript, reference).text,
+    text_ru: lowerDroppedPlaces(o.text_ru, o.facts, transcript, reference, dictionary).text,
     facts: cleanFacts(o.facts, transcript, reference),
   });
   // #426 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ» → prompts/edit.v2.md; ответ

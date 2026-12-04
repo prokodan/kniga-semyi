@@ -173,7 +173,8 @@ describe("режимы семьи", () => {
 
   it("киоск: основа — KIOSK_LABS; «v2» на staging = семья киоска в Production", () => {
     const labs = modeLabs("v2", "kiosk");
-    expect(labs).toEqual([...KIOSK_LABS, ...MODE_V2_FLAGS, ...v2OffFlags("kiosk").map(offLab)].sort());
+    // #792: book_nav и voice_sync теперь и в основе киоска — без повторов
+    expect(labs).toEqual([...new Set<string>([...KIOSK_LABS, ...MODE_V2_FLAGS, ...v2OffFlags("kiosk").map(offLab)])].sort());
     expect(labs).toEqual(expect.arrayContaining(["!multi_topic", "!long_record"]));
     for (const n of KIOSK_LABS) expect(labs).not.toContain(`!${n}`);
     const labsNew = modeLabs("v2new", "kiosk");
@@ -257,9 +258,11 @@ describe("U2: voice_sync в режимах «v2» и «новая v2»", () => {
       expect(valuesFor(staging, { labs: modeLabs("v1", source) }).voice_sync).toBe(false);
     }
   });
-  it("в Production без labs, у приглашённой семьи и у семьи киоска — выключен", () => {
+  it("в Production без labs и у приглашённой семьи — выключен; у семьи киоска — включён (#792, решение Данила 04.12)", () => {
     expect(valuesFor(prod, { labs: [] }).voice_sync).toBe(false);
     expect(valuesFor(prod, { labs: inviteLabs(true) }).voice_sync).toBe(false);
-    expect(valuesFor(prod, { labs: kioskLabs(true) }).voice_sync).toBe(false);
+    expect(valuesFor(prod, { labs: kioskLabs(true) }).voice_sync).toBe(true);
+    expect(valuesFor(prod, { labs: kioskLabs(true) }).book_nav).toBe(true);
+    expect(valuesFor(prod, { labs: kioskLabs(false) }).voice_sync).toBe(false);
   });
 });

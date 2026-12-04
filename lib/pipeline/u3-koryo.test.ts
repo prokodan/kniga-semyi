@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KORYO_CORE, nameHints, reconcileNames } from "@/lib/interview/names";
-import { cleanFacts, entitiesFromChapter, factPeople, lowerCommonWords, properName } from "./entities";
+import { cleanFacts, droppedPlaces, entitiesFromChapter, factPeople, lowerCommonWords, lowerDroppedPlaces, properName } from "./entities";
 
 describe("U3-1: «из-под Посьета» → «Подпосьет»", () => {
   const card = { storytellerName: "Ким Мария", birthPlace: "Уштобе", familyName: "Семья Ким" };
@@ -102,6 +102,61 @@ describe("U3-3: бытовые слова не делаем именами со�
     const r = lowerCommonWords("Нас в Товарнике привезли. Отец потом был бригадир на Рисе, в Уштобе.", source);
     expect(r.text).toBe("Нас в Товарнике привезли. Отец потом был бригадир на рисе, в Уштобе.");
     expect(cleanFacts([{ type: "place", value: "Товарнике" }, { type: "place", value: "Уштобе" }], source)).toEqual([{ type: "place", value: "Уштобе" }]);
+  });
+});
+
+describe("#798: регистр в тексте главы — со строчной только слова, убранные из мест", () => {
+  // расшифровка записала имена и праздник со строчной; редактор написал их верно, а «товарняк» и «рис» назвал местами
+  const source = "дед иван кузнецом был, бабка пелагея дома сидела. на первое мая нас в товарняке повезли, отец потом бригадир на рисе был, в Уштобе";
+  const text = "Дед Иван кузнецом был, бабка Пелагея дома сидела. На Первое мая нас в Товарняке повезли, отец потом был бригадир на Рисе, в Уштобе.";
+  const facts = [
+    { type: "person" as const, value: "Пелагея", relation: "бабка" },
+    { type: "place" as const, value: "Товарняке" },
+    { type: "place" as const, value: "Рисе" },
+    { type: "place" as const, value: "Уштобе" },
+  ];
+
+  it("«бабка Пелагея», «Первое мая» — с заглавной; «на рисе», «в товарняке» — со строчной", () => {
+    expect(droppedPlaces(facts, source)).toEqual(["Товарняке", "Рисе"]);
+    const r = lowerDroppedPlaces(text, facts, source, ["Ким Мария"]);
+    expect(r.text).toBe("Дед Иван кузнецом был, бабка Пелагея дома сидела. На Первое мая нас в товарняке повезли, отец потом был бригадир на рисе, в Уштобе.");
+    expect(r.fixed).toEqual(["Товарняке", "Рисе"]);
+    for (const w of ["бабка Пелагея", "Первое мая", "на рисе", "в товарняке", "Дед Иван"]) expect(r.text, w).toContain(w);
+  });
+
+  it("само правило lowerCommonWords эти имена опускало — поэтому конвейер зовёт его только для убранных мест", () => {
+    const all = lowerCommonWords(text, source, ["Ким Мария"]);
+    expect(all.fixed).toEqual(expect.arrayContaining(["Пелагея", "Первое"]));
+    expect(lowerCommonWords(text, source, ["Ким Мария"], ["Рисе"]).fixed).toEqual(["Рисе"]);
+  });
+
+  it("редактор не назвал слово местом — текст не трогаем", () => {
+    expect(lowerDroppedPlaces(text, [facts[0]!, facts[3]!], source).text).toBe(text);
+    expect(lowerDroppedPlaces(text, [], source).text).toBe(text);
+  });
+
+  it("название из словаря семьи и справочника — с заглавной, даже если расшифровка главы записала его со строчной", () => {
+    const src = "мы в каратале жили, потом из-под посьета родня приехала, а отец на рисе работал";
+    const txt = "Мы в Каратале жили, потом из-под Посьета родня приехала, а отец на Рисе работал.";
+    const f = [
+      { type: "place" as const, value: "Каратале" },
+      { type: "place" as const, value: "Посьет" },
+      { type: "place" as const, value: "Рисе" },
+    ];
+    // «Каратал» — запись словаря семьи (автоматика, из прошлых глав), «Посьет» — глоссарий
+    expect(lowerDroppedPlaces(txt, f, src, [], ["Каратал"]).text).toBe("Мы в Каратале жили, потом из-под Посьета родня приехала, а отец на рисе работал.");
+  });
+
+  it("место из нескольких слов и начало фразы не трогаем; нет расшифровки — как есть", () => {
+    const src = "работал на шахте имени ленина. рис сеяли, на рисе и выросли";
+    const txt = "Работал на Шахте имени Ленина. Рис сеяли, на Рисе и выросли.";
+    const f = [
+      { type: "place" as const, value: "Шахта имени Ленина" },
+      { type: "place" as const, value: "Рисе" },
+    ];
+    expect(droppedPlaces(f, src)).toEqual(["Рисе"]);
+    expect(lowerDroppedPlaces(txt, f, src).text).toBe("Работал на Шахте имени Ленина. Рис сеяли, на рисе и выросли.");
+    expect(lowerDroppedPlaces(txt, f, "").text).toBe(txt);
   });
 });
 
