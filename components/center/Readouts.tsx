@@ -2,6 +2,7 @@
 import { Badge } from "@/components/admin/ui";
 import type { ReactNode } from "react";
 import { BOOK_LABEL, BOOK_STATUSES, type CenterCounters, type CenterFamily, type Counter, type FamilyBookStatus } from "@/app/api/center/_lib/stats";
+import { buttonCls } from "@/components/ui/Button";
 
 const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 
@@ -31,7 +32,7 @@ export const BOOK_TONE: Record<FamilyBookStatus, "ok" | "near" | "over" | "off" 
 export function CountersGrid({ c }: { c: CenterCounters }) {
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-card bg-paper-deep p-4 shadow-card">
+      <section className="rounded-card border border-line bg-paper p-4">
         <h2 className="font-serif text-xl">Голос общины</h2>
         <p className="mt-1 text-sm text-muted">Записи через киоск центра · всего и за сегодня (с полуночи по Алматы)</p>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -46,7 +47,7 @@ export function CountersGrid({ c }: { c: CenterCounters }) {
           {c.checkConsented ? <>Согласие (голосом или галочкой): {c.consented}</> : <>Голосовое согласие: {c.consented}</>} из {c.elders.total} · в архив АКНЦ согласились {c.archive} {c.archive === 1 ? "семья" : "семей"}
         </p>
       </section>
-      <section className="rounded-card bg-paper-deep p-4 shadow-card">
+      <section className="rounded-card border border-line bg-paper p-4">
         <h2 className="font-serif text-xl">Книги</h2>
         <p className="mt-1 text-sm text-muted">Статус последней книги каждой семьи · собрано сегодня: {c.booksBuiltToday}</p>
         <ul className="mt-3 flex flex-wrap gap-2">
@@ -109,10 +110,10 @@ export function FamilyCard({ f, bookHref, book }: { f: CenterFamily; bookHref?: 
       {book ?? null}
       {bookHref ? (
         <div className="flex flex-wrap gap-2">
-          <a href={bookHref} className="flex min-h-12 items-center rounded-button bg-seal px-5 font-semibold text-paper active:bg-seal-dark">
+          <a href={bookHref} className={buttonCls("primary")}>
             Открыть книгу
           </a>
-          <a href={`/center/archive#f-${f.id}`} className="flex min-h-12 items-center rounded-button border border-line px-4 text-ink">
+          <a href={`/center/archive#f-${f.id}`} className={buttonCls("secondary")}>
             Главы и голос →
           </a>
         </div>

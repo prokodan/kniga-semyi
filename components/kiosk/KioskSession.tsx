@@ -36,7 +36,9 @@ import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "@/app/(family)/_ui/WaitSkip";
 import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
 import { ConsentCheck } from "@/components/legal/ConsentCheck";
-import { kDark, kGhost, kioskPost, kPrimary, kRecorderWrap } from "./ui";
+import { AppHeader } from "@/components/ui/AppHeader";
+import { cardCls } from "@/components/ui/Card";
+import { kDark, kGhost, kioskPost, kPrimary, kQuiet, kRecorderWrap } from "./ui";
 
 interface QuestionView {
   id: string;
@@ -462,21 +464,27 @@ export function KioskSession(props: KioskSessionProps) {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-5">
-      <header className="flex shrink-0 flex-wrap items-center gap-4 sm:gap-6">
-        <div className="min-w-0 flex-1 basis-52">
-          <p className="font-serif text-2xl break-words sm:text-3xl lg:truncate">{storyteller.name}</p>
-          <p className="text-muted">{phase === "consent" ? "Шаг 1 · согласие" : `Записано рассказов сегодня: ${count}`}</p>
-        </div>
-        {phase !== "finished" ? (
-          <button type="button" onClick={finish} className={kGhost}>
-            Завершить
-          </button>
-        ) : (
-          <Link href="/kiosk/queue" className={kGhost}>
-            Очередь дня
-          </Link>
-        )}
-      </header>
+      <AppHeader
+        size="kiosk"
+        className="shrink-0"
+        title={
+          <>
+            <p className="font-serif text-2xl break-words sm:text-3xl lg:truncate">{storyteller.name}</p>
+            <p className="text-muted">{phase === "consent" ? "Шаг 1 · согласие" : `Записано рассказов сегодня: ${count}`}</p>
+          </>
+        }
+        right={
+          phase !== "finished" ? (
+            <button type="button" onClick={finish} className={kGhost}>
+              Завершить
+            </button>
+          ) : (
+            <Link href="/kiosk/queue" className={kGhost}>
+              Очередь дня
+            </Link>
+          )
+        }
+      />
 
       {phase === "ask" && current && (
         <div className="shrink-0">
@@ -494,13 +502,13 @@ export function KioskSession(props: KioskSessionProps) {
           <section className="flex min-h-0 flex-col gap-4">
             <h1 className="font-serif text-3xl leading-tight sm:text-4xl">Согласие на запись</h1>
             <p className="text-elder text-ink-soft">Попросите прочитать вслух или повторить за вами:</p>
-            <blockquote className="rounded-card border-l-4 border-seal bg-paper-deep p-5 text-kiosk text-ink sm:p-6 lg:min-h-0 lg:overflow-y-auto">{props.consentText}</blockquote>
+            <blockquote className={cardCls("deep", "lg", "text-kiosk text-ink lg:min-h-0 lg:overflow-y-auto")}>{props.consentText}</blockquote>
           </section>
           <section className="flex min-h-0 flex-col justify-center gap-6">
             <div className={kRecorderWrap}>
               <Recorder maxSec={120} startLabel="Записать согласие" sendLabel="Сохранить согласие" onSend={sendConsent} allowFile={false} />
             </div>
-            <label className="flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-line bg-paper p-5 text-elder">
+            <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
               <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
               <span>
                 Семья согласна передать записи в архив АКНЦ
@@ -530,7 +538,7 @@ export function KioskSession(props: KioskSessionProps) {
             </button>
             {!agreed && <p className="text-center text-ink-soft">Поставьте галочку согласия — тогда можно начать запись.</p>}
             {error && <p className="text-elder text-danger">{error}</p>}
-            <label className="flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-line bg-paper p-5 text-elder">
+            <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
               <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
               <span>
                 Семья согласна передать записи в архив АКНЦ
@@ -595,10 +603,10 @@ export function KioskSession(props: KioskSessionProps) {
                 <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать" idle="🔊 Озвучить" />
               </button>
             )}
-            <button type="button" onClick={() => void skip("skip")} className={kGhost}>
+            <button type="button" onClick={() => void skip("skip")} className={kQuiet}>
               Пропустить
             </button>
-            <button type="button" onClick={() => void skip("later")} className={kGhost}>
+            <button type="button" onClick={() => void skip("later")} className={kQuiet}>
               Вернуться позже
             </button>
           </div>
@@ -634,7 +642,7 @@ export function KioskSession(props: KioskSessionProps) {
             href={props.familyUrl}
             target="_blank"
             rel="noreferrer"
-            className="mx-auto block w-full max-w-72 rounded-card bg-paper p-2 text-ink shadow-card [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+            className="mx-auto block w-full max-w-72 rounded-card border border-line bg-paper p-2 text-ink [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
             aria-label="Ссылка на книгу семьи"
             dangerouslySetInnerHTML={{ __html: props.familyQrSvg }}
           />

@@ -4,6 +4,9 @@
 // пока next !== null и не queued. Очередь вопросов ведёт интервью-агент I10 (/api/sessions): ему нужна
 // расшифровка — ждём её недолго и идём дальше (рассказ уже сохранён). Без API интервью — идём по банку сами.
 import Link from "next/link";
+import { AppHeader } from "@/components/ui/AppHeader";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
 import { BLOCKS } from "@/content/questions/blocks";
@@ -570,26 +573,23 @@ export function RecordFlow(props: {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6">
-      <header className="flex flex-col gap-3">
-        <Link href={`/f/${token}`} className="text-ink-soft underline-offset-4 hover:underline">
-          ← К книге
-        </Link>
+      <AppHeader back={{ href: `/f/${token}`, label: "← К книге" }}>
         <InterviewProgress
           current={current && phase !== "finished" ? { block: current.question.block, title: current.question.blockTitle.ru } : null}
           progress={current?.progress ?? (phase === "finished" ? doneAtEnd : null)}
           kind={current?.kind ?? "question"}
           showLine={phase === "ask"}
         />
-      </header>
+      </AppHeader>
 
-      {saved && phase !== "loading" && <p className="rounded-card border border-success/40 bg-paper p-3 text-success">{saved}</p>}
-      {message && <p className="rounded-card bg-paper-deep p-4 text-ink">{message}</p>}
-      {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
+      {saved && phase !== "loading" && <p className={cardCls("paper", "sm", "text-success", "border-success/40")}>{saved}</p>}
+      {message && <p className={cardCls("deep", "md", "text-ink")}>{message}</p>}
+      {error && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
 
       {phase === "loading" && <p className="text-elder text-muted">Готовим вопрос…</p>}
 
       {phase === "waiting" && (
-        <div className="flex flex-col gap-4 rounded-card bg-paper-deep p-5">
+        <div className={cardCls("deep", "md", "flex flex-col gap-4")}>
           <p className="text-elder">Слушаем ваш рассказ и готовим следующий вопрос…</p>
           {/* U2 (флаг voice_sync): фразы-ожидания кончились — тишина и тихий индикатор */}
           {listening && (
@@ -603,36 +603,36 @@ export function RecordFlow(props: {
             onSkip={() => {
               dontWait.current = true;
             }}
-            className="rounded-button border border-line bg-paper px-4 py-3"
+            className={buttonCls("secondary")}
           />
         </div>
       )}
 
       {phase === "chapter" && chapter && (
-        <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card" aria-labelledby="chapter-done">
+        <section className={cardCls("paper", "md", "flex flex-col gap-4")} aria-labelledby="chapter-done">
           <h2 id="chapter-done" className="font-serif text-2xl">
             {chapter.unit.lead}
           </h2>
           <p className="text-ink-soft">{chapter.unit.note ?? "Глава соберётся за минуту-другую — её можно открыть сейчас и подождать на её странице."}</p>
-          <Link href={chapter.unit.href} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+          <Link href={chapter.unit.href} className={`button ${buttonCls("primary", "lg", MAIN)}`}>
             {chapter.unit.label}
           </Link>
-          <button type="button" onClick={chapter.then} className="min-h-12 rounded-button border border-line bg-paper px-4 py-3 text-ink">
+          <button type="button" onClick={chapter.then} className={buttonCls("secondary")}>
             {chapter.last ? "Дальше" : "Следующий вопрос"}
           </button>
         </section>
       )}
 
       {phase === "paywall" && (
-        <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card" aria-labelledby="paywall-title">
+        <section className={cardCls("paper", "md", "flex flex-col gap-4")} aria-labelledby="paywall-title">
           <h2 id="paywall-title" className="font-serif text-2xl">
             Глава «Корни» записана
           </h2>
           <p className="text-elder text-ink">{paywall}</p>
-          <Link href={`/checkout/${token}?from=record`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+          <Link href={`/checkout/${token}?from=record`} className={`button ${buttonCls("primary", "lg", MAIN)}`}>
             Выбрать книгу
           </Link>
-          <Link href={`/f/${token}`} className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink">
+          <Link href={`/f/${token}`} className={buttonCls("secondary")}>
             Посмотреть главу «Корни»
           </Link>
           <p className="text-sm text-muted">После выбора книги нажмите «Продолжить запись» — продолжим с того же места.</p>
@@ -642,7 +642,7 @@ export function RecordFlow(props: {
       {phase === "finished" && (
         <div className="flex flex-col gap-4">
           <p className="font-serif text-2xl">Спасибо, {storyteller.name}!</p>
-          <Link href={`/f/${token}`} className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+          <Link href={`/f/${token}`} className={`button ${buttonCls("primary", "lg", MAIN)}`}>
             К книге
           </Link>
         </div>
@@ -651,9 +651,9 @@ export function RecordFlow(props: {
       {phase === "ask" && current && (
         <>
           {current.offer && current.kind === "question" && (
-            <aside className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-label="Продолжить книгу">
+            <aside className={cardCls("paper", "md", "flex flex-col gap-3")} aria-label="Продолжить книгу">
               <p className="text-ink">{current.offer}</p>
-              <Link href={`/checkout/${token}?from=record`} className="flex min-h-12 items-center justify-center rounded-button border border-seal px-4 py-3 font-semibold text-seal">
+              <Link href={`/checkout/${token}?from=record`} className={buttonCls("secondary", "md", "font-semibold text-seal", "border-seal")}>
                 Выбрать книгу
               </Link>
             </aside>
@@ -665,7 +665,7 @@ export function RecordFlow(props: {
             </p>
             {current.bridge && <p className="text-ink-soft italic">{current.bridge}</p>}
             {current.pause && (
-              <p className="rounded-card border border-jade/40 bg-paper p-3 text-ink-soft">
+              <p className={cardCls("paper", "sm", "text-ink-soft", "border-jade/40")}>
                 Можно передохнуть. Если тема тяжёлая — нажмите «Вернуться позже».
               </p>
             )}
@@ -679,12 +679,12 @@ export function RecordFlow(props: {
                 onClick={listen}
                 disabled={recording}
                 title={recording ? "Во время записи вопрос не озвучивается" : undefined}
-                className={`rounded-button disabled:opacity-50 ${
+                className={`press rounded-button disabled:opacity-50 ${
                   // #413: телефон не дал включить звук сам (iPhone Safari без нажатия) — большая заметная кнопка, а не тишина
                   // #556: с хорошим голосом (флаг) — ещё крупнее, для пожилого человека (≥ 56 px); звучит файл, не голос браузера
                   speechBlocked
                     ? `w-full bg-seal px-6 py-4 font-semibold text-paper shadow-card ${props.voice ? "min-h-16 text-elder" : "min-h-14 text-lg"}`
-                    : "self-start border border-line bg-paper px-5 py-3"
+                    : "min-h-12 self-start border border-line bg-paper px-5 py-3 active:bg-paper-deep"
                 }`}
               >
                 <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать вопрос" idle="🔊 Прослушать вопрос" />
@@ -694,7 +694,7 @@ export function RecordFlow(props: {
           </section>
 
           {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
-            <p className="rounded-card bg-paper-deep p-4 text-ink-soft">Эта запись — ответ на вопрос «{pending.restored.prompt}». Она сохранится к нему.</p>
+            <p className={cardCls("deep", "md", "text-ink-soft")}>Эта запись — ответ на вопрос «{pending.restored.prompt}». Она сохранится к нему.</p>
           )}
 
           {props.ux && <MicHint />}
@@ -702,25 +702,26 @@ export function RecordFlow(props: {
           <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Отправить рассказ" draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 
           {confirmSkip ? (
-            <div className="mt-2 flex flex-col gap-3 rounded-card border border-warning/40 bg-paper p-4" role="alertdialog" aria-label="Запись не отправлена">
+            <div className={cardCls("paper", "md", "mt-2 flex flex-col gap-3", "border-warning/40")} role="alertdialog" aria-label="Запись не отправлена">
               <p className="text-ink">Запись не отправлена. {confirmSkip === "later" ? "Вернуться к вопросу позже" : "Пропустить вопрос"} и удалить её?</p>
               <div className="grid grid-cols-2 gap-3">
-                <button type="button" onClick={() => setConfirmSkip(null)} className="rounded-button bg-ink px-4 py-3 text-paper">
+                <button type="button" onClick={() => setConfirmSkip(null)} className={buttonCls("primary")}>
                   Нет, отправлю
                 </button>
-                <button type="button" onClick={() => void skip(confirmSkip, true)} className="rounded-button border border-line px-4 py-3 text-ink-soft">
+                <button type="button" onClick={() => void skip(confirmSkip, true)} className={buttonCls("secondary", "md", "text-ink-soft")}>
                   Да, удалить
                 </button>
               </div>
             </div>
           ) : (
-            <div className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-4">
+            <div className="grid grid-cols-2 gap-3">
+              {/* D2: «Пропустить» и «Вернуться позже» — тихие кнопки (текстом), второй план после записи */}
               {/* #65: во время записи пропустить нельзя — иначе запись сбрасывалась */}
               <button
                 type="button"
                 onClick={() => void skip("skip")}
                 disabled={recording}
-                className="rounded-button border border-line px-4 py-3 text-ink-soft disabled:opacity-50"
+                className={buttonCls("quiet")}
               >
                 Пропустить
               </button>
@@ -728,7 +729,7 @@ export function RecordFlow(props: {
                 type="button"
                 onClick={() => void skip("later")}
                 disabled={recording}
-                className="rounded-button border border-line px-4 py-3 text-ink-soft disabled:opacity-50"
+                className={buttonCls("quiet")}
               >
                 Вернуться позже
               </button>

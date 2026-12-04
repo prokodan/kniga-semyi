@@ -6,6 +6,8 @@ import { kGhost, kPrimary } from "@/components/kiosk/ui";
 import { kioskDayStart } from "@/app/api/kiosk/_lib/pin";
 import { currentVolunteerId, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { getKioskStore, type QueueItem } from "@/app/api/kiosk/_lib/store";
+import { cardCls } from "@/components/ui/Card";
+import { groupListCls } from "@/components/ui/GroupList";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +37,7 @@ export default async function KioskQueuePage() {
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6 sm:px-8">
       <QueueAutoRefresh />
-      <header className="flex flex-wrap items-center gap-3 sm:gap-4">
+      <header className="flex min-h-18 flex-wrap items-center gap-3 border-b border-line pb-4 sm:gap-4">
         <div className="min-w-0 flex-1 basis-full lg:basis-60">
           <h1 className="font-serif text-4xl">Очередь дня</h1>
           <p className="text-muted">
@@ -51,13 +53,13 @@ export default async function KioskQueuePage() {
       </header>
 
       {items.length === 0 ? (
-        <p className="rounded-card bg-paper-deep p-8 text-center text-ink-soft">
+        <p className={cardCls("deep", "none", "p-8 text-center text-ink-soft")}>
           Сегодня пока никого. Нажмите «Новый старейшина» — запись занимает около 15 минут.
         </p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className={groupListCls}>
           {items.map((it) => (
-            <li key={it.familyId} className="flex flex-wrap items-center gap-4 rounded-card bg-paper-deep p-4 shadow-card sm:flex-nowrap sm:gap-5">
+            <li key={it.familyId} className="flex flex-wrap items-center gap-4 p-4 sm:flex-nowrap sm:gap-6">
               {it.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage на час
                 <img src={it.photoUrl} alt="" className="size-16 shrink-0 rounded-card object-cover sm:size-20" />

@@ -170,7 +170,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     return (
       <Shell>
         {err ? <Notice tone="err">{err}</Notice> : null}
-        <form action={login} className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card">
+        <form action={login} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
           <label className="flex flex-col gap-1">
             <span className="text-ink-soft">PIN администратора</span>
             <input className={inputCls} name="pin" type="password" inputMode="numeric" autoComplete="current-password" required autoFocus />
@@ -327,7 +327,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
 function Shell({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6 sm:px-6">
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Пульт питча</h1>

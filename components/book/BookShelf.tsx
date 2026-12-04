@@ -10,6 +10,7 @@ import { sectionCounts, sectionCountsText } from "@/lib/book/view/summary";
 import type { BookView, SectionStatus } from "@/lib/book/view/types";
 import { RecipeCard } from "./RecipeCard";
 import { SectionBody } from "./SectionPage";
+import { Chevron } from "@/components/ui/Disclosure";
 
 export const SECTION_TONE: Readonly<Record<SectionStatus, "ok" | "near" | "info" | "off">> = {
   chapter: "ok",
@@ -42,7 +43,8 @@ export function BookShelf({ view, caps }: { view: BookView; caps: BookCapabiliti
         <ol className="grid gap-3" aria-label="Главы книги">
           {sections.map((s) => (
             <li key={s.key} className="rounded-card border border-line bg-paper" data-v2-chapter={s.key} data-status={s.status}>
-              <details className="group">
+              {/* D2: плавное раскрытие (Disclosure: grid-rows 0fr → 1fr, 240 мс, стрелка поворачивается) */}
+              <details className="disclosure group">
                 <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3">
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs tracking-widest text-muted uppercase">
@@ -53,12 +55,12 @@ export function BookShelf({ view, caps }: { view: BookView; caps: BookCapabiliti
                     {s.chapter?.texts[0]?.title ? <span className="mt-1 block font-serif text-xl leading-snug">{s.chapter.texts[0].title}</span> : null}
                   </span>
                   <Badge tone={SECTION_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge>
-                  <span aria-hidden className="text-seal transition-transform group-open:rotate-90">
-                    ›
-                  </span>
+                  <Chevron />
                 </summary>
-                <div className="flex flex-col gap-4 border-t border-line px-4 py-4">
-                  <SectionBody view={view} section={s} caps={caps} />
+                <div className="disclosure-body">
+                  <div className="flex flex-col gap-4 border-t border-line px-4 py-4">
+                    <SectionBody view={view} section={s} caps={caps} />
+                  </div>
                 </div>
               </details>
             </li>

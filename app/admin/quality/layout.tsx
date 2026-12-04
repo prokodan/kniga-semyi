@@ -18,7 +18,7 @@ export default async function QualityLayout({ children }: { children: ReactNode 
   const on = flag("quality_loop");
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6" data-testid="quality-page">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Контур качества</h1>

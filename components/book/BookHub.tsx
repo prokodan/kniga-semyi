@@ -7,13 +7,16 @@ import { decisionsCountText } from "@/lib/decisions/items";
 import { STATUS_LABEL } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionStatus } from "@/lib/book/view/types";
+import { Chevron } from "@/components/ui/Disclosure";
+import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
 import { ScrollMemory } from "./ScrollMemory";
 
+// D2: статус главы — курсивом Noto Serif, без рамки-чипа (из направления B); цвет — по статусу.
 const STATUS_CLS: Readonly<Record<SectionStatus, string>> = {
-  chapter: "border-jade/50 text-jade",
-  stories: "border-line text-ink-soft",
-  assembling: "border-gold/60 text-warning",
-  none: "border-line text-muted",
+  chapter: "text-jade",
+  stories: "text-ink-soft",
+  assembling: "text-warning",
+  none: "text-muted",
 };
 
 interface Tile {
@@ -55,44 +58,47 @@ export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: Boo
   const tiles = hubTiles(view, caps);
   const scrollKey = `book-hub:${view.familyId}`;
   return (
-    <main data-testid="book-hub" className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+    <main data-testid="book-hub" className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-6">
       <ScrollMemory storageKey={scrollKey} />
-      <p className="text-sm tracking-widest text-muted uppercase">{view.ko ? "Книга семьи · 우리 이야기" : "Книга семьи"}</p>
-      <h1 className="font-serif text-3xl leading-tight">{view.familyName}</h1>
+      <header className="flex flex-col gap-1">
+        <p className="text-xs tracking-widest text-muted uppercase">{view.ko ? "Книга семьи · 우리 이야기" : "Книга семьи"}</p>
+        <h1 className="font-serif text-3xl leading-tight font-semibold">{view.familyName}</h1>
+      </header>
       {top}
 
-      <nav aria-labelledby="toc-title" className="flex flex-col gap-2">
-        <h2 id="toc-title" className="font-serif text-2xl">
+      <nav aria-labelledby="toc-title" className="flex flex-col gap-3">
+        <h2 id="toc-title" className="text-xs font-medium tracking-widest text-muted uppercase">
           Оглавление
         </h2>
-        <ol data-testid="toc" className="flex flex-col gap-2">
+        <ol data-testid="toc" className={groupListCls}>
           {view.sections.map((s) => {
             const href = s.status === "none" ? null : view.hrefs.section(s.key);
             const body = (
               <>
-                <span className="w-7 shrink-0 text-right font-serif text-xl text-seal">{s.number ?? "·"}</span>
+                <span className="w-6 shrink-0 text-right font-serif text-lg text-seal">{s.number ?? "·"}</span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={s.status === "none" ? "text-muted" : "text-ink"}>{s.ru}</span>
                   {s.second ? (
-                    <span lang={s.secondLang ?? undefined} className="text-sm text-ink-soft">
+                    <span lang={s.secondLang ?? undefined} className="font-serif text-sm text-muted">
                       {s.second}
                     </span>
                   ) : null}
                 </span>
-                <span data-testid="toc-status" className={`shrink-0 rounded-full border px-3 py-1 text-sm ${STATUS_CLS[s.status]}`}>
+                <span data-testid="toc-status" className={`shrink-0 font-serif text-sm whitespace-nowrap italic ${STATUS_CLS[s.status]}`}>
                   {STATUS_LABEL[s.status]}
                 </span>
+                {href ? <Chevron /> : <span aria-hidden className="w-4 shrink-0" />}
               </>
             );
-            const cls = "flex min-h-12 scroll-mt-4 items-center gap-3 rounded-card border border-line bg-paper px-3 py-3";
+            const cls = groupRowCls("md", "scroll-mt-4");
             return (
               <li key={s.key} id={`toc-${s.key}`} data-section={s.key} data-status={s.status}>
                 {href ? (
-                  <Link href={href} className={cls} data-scroll-save>
+                  <Link href={href} className={`press ${cls} active:bg-paper-deep`} data-scroll-save>
                     {body}
                   </Link>
                 ) : (
-                  <div className={`${cls} border-dashed`}>{body}</div>
+                  <div className={cls}>{body}</div>
                 )}
               </li>
             );
@@ -109,7 +115,7 @@ export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: Boo
               id={`tile-${t.key}`}
               data-testid={`tile-${t.key}`}
               data-scroll-save={t.href.startsWith("#") ? undefined : true}
-              className={`flex min-h-24 scroll-mt-4 flex-col justify-between gap-1 rounded-card border bg-paper px-4 py-3 shadow-card ${t.accent ? "border-seal/50" : "border-line"}`}
+              className={`press flex min-h-22 scroll-mt-4 flex-col justify-between gap-2 rounded-card border bg-paper p-4 active:bg-paper-deep ${t.accent ? "border-seal/50" : "border-line"}`}
             >
               <span className="font-semibold text-ink">{t.title}</span>
               {t.note ? <span className={`text-sm ${t.accent ? "text-seal" : "text-ink-soft"}`}>{t.note}</span> : null}

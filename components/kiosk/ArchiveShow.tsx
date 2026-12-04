@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { ShowChapter } from "@/app/api/kiosk/_lib/archive";
 import { kGhost } from "./ui";
+import { cardCls } from "@/components/ui/Card";
 
 export type Slide = ShowChapter & { storyteller: string; storytellerKo: string | null; meta: string };
 
@@ -81,7 +82,7 @@ export function ArchiveShow({ slides, start }: { slides: Slide[]; start: number 
             </p>
           )}
           {s.quote && (
-            <blockquote className="rounded-card border-l-4 border-seal bg-paper-deep p-5 text-kiosk break-words">
+            <blockquote className={cardCls("deep", "lg", "text-kiosk break-words")}>
               «{s.quote}»
               {s.quoteKo && (
                 <span className="mt-2 block text-elder text-ink-soft" lang="ko">

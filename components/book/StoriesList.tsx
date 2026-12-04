@@ -1,22 +1,25 @@
 // U1 (#770, флаг book_nav): исходные рассказы раздела и перенесённые куски — общий список для страницы раздела (семья),
 // центра и киоска. Ссылки — из модели (у киоска их нет: строка без перехода). Серверный компонент, без запросов к базе.
 import Link from "next/link";
+import { cardCls } from "@/components/ui/Card";
+import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
 import type { FragmentView, StoryRef } from "@/lib/book/view/types";
 
 const STATE_TEXT = { ready: "читать →", failed: "нужна помощь", pending: "готовится…" } as const;
 const STATE_CLS = { ready: "text-jade", failed: "text-danger", pending: "text-muted" } as const;
-const row = "flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3";
+// D2: рассказы — сгруппированным списком (одна карточка, строки через линию)
+const row = groupRowCls("md", "justify-between px-4");
 
 export function StoriesList({ stories, label }: { stories: readonly StoryRef[]; label?: string }) {
   if (!stories.length) return null;
   return (
     <div className="flex flex-col gap-2">
       {label ? <p className="text-sm text-muted">{label}</p> : null}
-      <ul data-testid="stories-list" className="flex flex-col gap-2">
+      <ul data-testid="stories-list" className={groupListCls}>
         {stories.map((s) => (
           <li key={s.id}>
             {s.href ? (
-              <Link href={s.href} className={row}>
+              <Link href={s.href} className={`press ${row} active:bg-paper-deep`}>
                 <span>{s.title}</span>
                 <span className={`shrink-0 text-sm ${STATE_CLS[s.state]}`}>{STATE_TEXT[s.state]}</span>
               </Link>
@@ -40,7 +43,7 @@ export function FragmentsList({ fragments, label }: { fragments: readonly Fragme
       {label ? <p className="text-sm text-muted">{label}</p> : null}
       <ul className="flex flex-col gap-3">
         {fragments.map((f) => (
-          <li key={f.storyId} data-testid="fragment" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4">
+          <li key={f.storyId} data-testid="fragment" className={`flex flex-col gap-3 ${cardCls()}`}>
             {f.text
               ? f.text.split(/\n{2,}/).map((para, i) => (
                   <p key={i} className="font-serif text-elder whitespace-pre-line text-ink-soft">

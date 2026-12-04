@@ -57,7 +57,7 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
             key={v.view}
             href={centerHref("/center/families", hideDemo, v.view === "all" ? {} : { view: v.view })}
             aria-current={v.view === view ? "page" : undefined}
-            className={`flex min-h-12 shrink-0 items-center rounded-button border px-4 ${
+            className={`press flex min-h-12 shrink-0 items-center rounded-button border px-4 ${
               v.view === view ? "border-seal bg-seal text-paper" : "border-line bg-paper text-ink"
             }`}
           >

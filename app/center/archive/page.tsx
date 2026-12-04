@@ -13,6 +13,7 @@ import { loadModuleViews } from "@/lib/book/view/audience";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { sectionCounts, sectionCountsText } from "@/lib/book/view/summary";
 import type { BookView } from "@/lib/book/view/types";
+import { buttonCls } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Архив АКНЦ · кабинет", robots: { index: false, follow: false } };
@@ -27,7 +28,7 @@ const BOOK: Record<ArchiveFamily["book"]["status"], string> = {
   failed: "книгу нужно пересобрать",
 };
 
-const pill = "flex min-h-12 items-center justify-center rounded-button px-5 font-semibold";
+const pill = "press flex min-h-12 items-center justify-center rounded-button px-5 font-semibold";
 
 function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
   const st = f.storyteller;
@@ -35,7 +36,7 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
   return (
     <article
       id={`f-${f.id}`}
-      className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card"
+      className="flex flex-col gap-4 rounded-card border border-line bg-paper p-5"
     >
       <header className="flex flex-col gap-1">
         <p className="text-sm tracking-widest text-seal uppercase">
@@ -52,7 +53,7 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
       </header>
 
       <div className="flex flex-wrap items-center gap-3">
-        <a href={f.bookHref} className={`${pill} bg-seal text-paper active:bg-seal-dark`}>
+        <a href={f.bookHref} className={buttonCls("primary")}>
           Открыть книгу
         </a>
         <span className="text-sm text-muted">
@@ -83,7 +84,7 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
               ) : null}
               {c.quote ? <p className="font-serif text-ink-soft italic">«{c.quote}»</p> : null}
               <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                <a href={c.chapterHref} className={`${pill} border border-line bg-paper text-ink`}>
+                <a href={c.chapterHref} className={buttonCls("secondary")}>
                   Глава RU · KR
                 </a>
                 {c.voiceHref ? (

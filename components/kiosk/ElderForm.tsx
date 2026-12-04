@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { kField, kGhost, kLabel, kPrimary } from "./ui";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 
 const MAX_SIDE = 1280;
 
@@ -134,7 +136,7 @@ export function ElderForm({
           <input name="nameKo" maxLength={120} className={kField} placeholder="김마리아" lang="ko" />
         </label>
 
-        <fieldset className="flex flex-col gap-3 rounded-card bg-paper-deep p-5">
+        <fieldset className={cardCls("deep", "md", "flex flex-col gap-3")}>
           <legend className="px-1 text-elder text-ink">Кто ведёт запись</legend>
           {!newVolunteer && (
             <div className="flex flex-wrap gap-3">
@@ -159,7 +161,7 @@ export function ElderForm({
             <div className="flex flex-col gap-3">
               <input name="volunteerName" required minLength={2} maxLength={80} className={kField} placeholder="Ваше имя" autoComplete="off" />
               {volunteers.length > 0 && (
-                <button type="button" onClick={() => setNewVolunteer(false)} className="min-h-12 self-start text-ink-soft underline underline-offset-4">
+                <button type="button" onClick={() => setNewVolunteer(false)} className={buttonCls("quiet", "md", "self-start underline")}>
                   Выбрать из списка
                 </button>
               )}
@@ -187,7 +189,7 @@ export function ElderForm({
         <p className="text-sm text-muted">Фото попадёт на обложку книги. Можно без фото.</p>
       </div>
 
-      {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-elder text-danger lg:col-span-2">{error}</p>}
+      {error && <p className={cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")}>{error}</p>}
       <button type="submit" disabled={busy} className={`${kPrimary} lg:col-span-2`}>
         {busy ? "Сохраняем…" : "Дальше — согласие и запись"}
       </button>

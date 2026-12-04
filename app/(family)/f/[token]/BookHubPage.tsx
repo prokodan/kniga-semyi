@@ -5,6 +5,8 @@ import Link from "next/link";
 import { after } from "next/server";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { BookHub } from "@/components/book/BookHub";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { requestOrigin } from "@/lib/book/chapter";
 import { completionLeftText } from "@/lib/book/complete";
 import { loadBookCompletion } from "@/lib/book/complete-db";
@@ -21,7 +23,8 @@ import { ShareLink } from "../../_ui/ShareLink";
 import { BookLangs } from "./BookLangs";
 import { StorytellerPhoto } from "./StorytellerPhoto";
 
-const cta = "button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark";
+// D2: главное действие хаба — primary (печать + тень), ≥ 56 px
+const cta = `button ${buttonCls("primary", "lg", `w-full ${MAIN}`)}`;
 
 export async function BookHubPage({ token, family: fv, isNew, consentOn }: { token: string; family: FamilyView; isNew: boolean; consentOn: boolean }) {
   const { family, storyteller } = fv;
@@ -48,14 +51,14 @@ export async function BookHubPage({ token, family: fv, isNew, consentOn }: { tok
   const top = (
     <>
       {isNew && (
-        <section id="invite" className="flex scroll-mt-4 flex-col gap-3 rounded-card border border-jade/40 bg-paper p-5">
+        <section id="invite" className={`flex scroll-mt-4 flex-col gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`}>
           <h2 className="font-serif text-2xl">Книга создана ✓</h2>
           <p className="text-ink-soft">Это ваша ссылка на книгу — сохраните её и отправьте родным. По ней можно вернуться в любой момент, без пароля.</p>
           <ShareLink token={token} title={family.name} />
         </section>
       )}
       {st && storyteller ? (
-        <section className="flex items-center gap-4 rounded-card bg-paper-deep p-4 shadow-card">
+        <section className="flex items-center gap-4">
           <StorytellerPhoto token={token} name={st.name} photo={photo} editable={tree} />
           <div className="flex flex-col">
             <p className="font-serif text-2xl">{st.name}</p>
@@ -68,7 +71,7 @@ export async function BookHubPage({ token, family: fv, isNew, consentOn }: { tok
           </div>
         </section>
       ) : null}
-      <section className="rounded-card bg-paper p-1">
+      <section>
         <BlockProgress covered={progress.covered} />
         <p className="mt-3 text-sm text-muted">
           {progress.bookCount ? `Готово для книги: ${progress.bookCount}` : `Записано рассказов: ${progress.stories}`}
@@ -93,7 +96,7 @@ export async function BookHubPage({ token, family: fv, isNew, consentOn }: { tok
   const bottom = (
     <>
       {gift ? (
-        <Link href={`/extras/${token}/little-story`} className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-jade/40 bg-paper px-4 py-3">
+        <Link href={`/extras/${token}/little-story`} className={`press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`}>
           <span className="flex flex-col">
             <span className="font-semibold">Подарок: история для самых маленьких</span>
             <span className="text-sm text-ink-soft">{gift.complete ? "Книга записана целиком — подарок ждёт вас" : `Откроется, когда книга будет записана целиком: ${completionLeftText(gift)}`}</span>

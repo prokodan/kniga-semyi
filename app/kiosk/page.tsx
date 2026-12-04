@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { PinForm } from "@/components/kiosk/PinForm";
 import { isKiosk, isKioskConfigured } from "@/app/api/kiosk/_lib/session";
+import { cardCls } from "@/components/ui/Card";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default async function KioskPinPage() {
       {isKioskConfigured() ? (
         <PinForm />
       ) : (
-        <p className="rounded-card bg-paper-deep p-6 text-ink-soft">Киоск пока выключен: администратору нужно задать KIOSK_PIN.</p>
+        <p className={cardCls("deep", "lg", "text-ink-soft")}>Киоск пока выключен: администратору нужно задать KIOSK_PIN.</p>
       )}
     </main>
   );

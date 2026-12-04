@@ -48,7 +48,7 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
       {data?.source === "memory" ? <Notice tone="info">База не настроена — показана память сервера (локальный режим).</Notice> : null}
       {data ? <CountersGrid c={data.counters} /> : null}
       {v2 ? (
-        <section className="rounded-card bg-paper-deep p-4 shadow-card" aria-label="Книга 2.0" data-v2-totals>
+        <section className="rounded-card border border-line bg-paper p-4" aria-label="Книга 2.0" data-v2-totals>
           <h2 className="font-serif text-xl">Книга 2.0</h2>
           <p className="mt-1 text-sm text-muted">Семьи киоска, у которых главы собираются из рассказов в связный текст</p>
           <p className="mt-3 text-ink-soft">

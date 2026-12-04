@@ -15,7 +15,7 @@ export default async function KioskNewPage() {
   const genderOn = kioskNewFamilyFlag("storyteller_gender", v2);
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <header className="flex min-h-18 flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
         <h1 className="font-serif text-4xl">Новый старейшина</h1>
         <Link href="/kiosk/queue" className={`${kGhost} w-full sm:w-auto`}>
           ← Очередь дня

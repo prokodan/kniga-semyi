@@ -27,7 +27,7 @@ export function PinForm() {
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card">
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
       <label className="flex flex-col gap-1">
         <span className="text-ink-soft">PIN администратора</span>
         <input
