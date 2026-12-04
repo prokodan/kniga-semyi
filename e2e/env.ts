@@ -1,4 +1,5 @@
 // Общие значения e2e (I13): их видят и playwright.config.ts (окружение сайта), и тесты.
+import { FLAG_NAMES } from "../lib/flags/registry";
 
 /**
  * #518: режим «как в проде» — `E2E_MODE=prod npm run e2e`. Обычный прогон e2e идёт со всеми флагами (FLAGS_ON не задан),
@@ -8,8 +9,15 @@
  */
 export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
 
+/**
+ * U1 (#770): обычный прогон — все флаги, КРОМЕ book_nav. Книжный модуль меняет страницу семьи /f целиком (хаб вместо
+ * глав), а остальные спеки проверяют главы, «Решения» и куски на прежней странице. Хаб проверяет e2e/book-nav.family.spec.ts
+ * на семьях с `families.labs = ["book_nav"]` — тем же путём, каким флаг выкатывается семьям.
+ */
+export const E2E_FLAGS_ON = FLAG_NAMES.filter((n) => n !== "book_nav").join(",");
+
 export const E2E_ENV = {
-  ...(E2E_PROD_MODE ? { FLAGS_ON: "none" } : {}),
+  FLAGS_ON: E2E_PROD_MODE ? "none" : E2E_FLAGS_ON,
   AI_MODE: "mock",
   ADMIN_PIN: process.env.ADMIN_PIN || "246810",
   KIOSK_PIN: process.env.KIOSK_PIN || "1357",

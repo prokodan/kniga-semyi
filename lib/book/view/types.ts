@@ -1,0 +1,137 @@
+// U1 (#770, флаг book_nav): единая модель показа книги — одна для трёх аудиторий: семья (/f), центр АКНЦ (/center),
+// киоск (архив). Модель строит loadBookView (./load.ts) — один раз на сервере; компоненты components/book/* получают
+// view + capabilities и сами в базу не ходят. Что видно аудитории, решают capabilities (./capabilities.ts), а куда ведут
+// ссылки — hrefs модели (у киоска ссылок с токеном семьи нет вовсе).
+// Без server-only: типы нужны и клиентским компонентам.
+import type { ChapterText } from "@/lib/book/chapters";
+import type { NarratorGender } from "@/lib/book/narrator";
+import type { DecisionsView } from "@/lib/decisions/items";
+import type { RecipeCard } from "@/lib/book/level/recipe";
+import type { BookLang, LifeBlock } from "@/lib/types";
+
+/**
+ * Статус раздела в оглавлении:
+ *  • chapter    — глава: рассказы раздела одним связным текстом (сборщик);
+ *  • stories    — рассказами: глава не собрана, отклонена проверками или семья решила показывать рассказами;
+ *  • assembling — собирается: глава из этих рассказов сейчас собирается (рассказы уже можно читать);
+ *  • none       — пока нет: в разделе ни рассказа, ни перенесённого куска.
+ */
+export type SectionStatus = "chapter" | "stories" | "assembling" | "none";
+
+export type StoryState = "ready" | "failed" | "pending";
+
+/** Рассказ раздела (исходная запись: голос, правка имён и дат — на его странице). */
+export interface StoryRef {
+  id: string;
+  title: string;
+  state: StoryState;
+  /** Страница рассказа; null — аудитории без токена семьи (киоск) */
+  href: string | null;
+}
+
+/** Кусок, перенесённый из рассказа другой главы (#677 C, флаг multi_topic). */
+export interface FragmentView {
+  /** Исходный рассказ */
+  storyId: string;
+  storyTitle: string | null;
+  /** Раздел исходного рассказа */
+  from: LifeBlock;
+  fromRu: string;
+  /** «Из рассказа «…» (глава «…»)» */
+  caption: string;
+  /** Текст куска — предложения исходного рассказа; null — текст рассказа с тех пор изменился (только ссылка) */
+  text: string | null;
+  /** Страница исходного рассказа; null — без токена */
+  href: string | null;
+  /** true — кусок уже вошёл в текст главы раздела (#684); false — виден только здесь (#685) */
+  inChapter: boolean;
+}
+
+/** Текст главы раздела — на языках книги. */
+export interface SectionChapter {
+  /** Готовые тексты по порядку языков книги: RU первым, затем второй язык (и третий, если докуплен) */
+  texts: ChapterText[];
+  /** Языки книги, на которых перевода главы целиком нет — там читают рассказы (#494) */
+  byStories: ("ko" | "kk")[];
+}
+
+export interface SectionView {
+  /** Раздел карты жизни; null — «Другие рассказы» (рассказы без раздела) */
+  block: LifeBlock | null;
+  /** Ключ для адреса и якоря: id раздела или "other" */
+  key: string;
+  /** «Глава N» — номер среди разделов, где что-то есть; у «пока нет» — null */
+  number: number | null;
+  ru: string;
+  /** Название на втором языке книги (корейский — по карте жизни; иначе — подзаголовок переведённой главы); нет — null */
+  second: string | null;
+  secondLang: BookLang | null;
+  status: SectionStatus;
+  chapter: SectionChapter | null;
+  /** Рассказы главы по её порядку (или все рассказы раздела, если глава не показана) */
+  stories: StoryRef[];
+  /** Записаны после сборки главы — войдут при пересборке */
+  later: StoryRef[];
+  fragments: FragmentView[];
+  /** «Послушать главу»: страница голосов главы; null — голосов нет или аудитории они не показываются */
+  listenHref: string | null;
+  /** Сколько рассказов звучит в главе: свои рассказы, а у главы из одних кусков — рассказы-источники кусков */
+  listenCount: number;
+}
+
+/** Куда ведут ссылки модели. У киоска (без токена) ссылок на страницы семьи нет. */
+export interface BookHrefs {
+  hub: string | null;
+  section: (key: string) => string | null;
+  decisions: string | null;
+  names: string | null;
+  tree: string | null;
+  book: string | null;
+  record: string | null;
+  extras: string | null;
+  tales: string | null;
+  checkout: string | null;
+}
+
+export interface BookStoryteller {
+  id: string;
+  name: string;
+  nameKo: string | null;
+  /** «1940 г. р.» / «1940–2019 г. р.» */
+  years: string | null;
+  birthPlace: string | null;
+  gender: NarratorGender;
+}
+
+export interface BookProgress {
+  /** Разделы карты жизни, в которых есть рассказ */
+  covered: LifeBlock[];
+  /** Рассказов записано (без уточнений) */
+  stories: number;
+  /** «2 главы (4 рассказа)» — с экраном книги; нет — null */
+  bookCount: string | null;
+}
+
+export interface BookView {
+  familyId: string;
+  familyName: string;
+  /** Языки книги для показа глав (RU первым) */
+  langs: BookLang[];
+  /** Корейские подписи (книга с корейским) */
+  ko: boolean;
+  storyteller: BookStoryteller | null;
+  progress: BookProgress;
+  /** Разделы по порядку карты жизни (костяка книги): все восемь и «Другие рассказы», если есть */
+  sections: SectionView[];
+  /** «Решения»: вопросы семьи, рецепты и показ глав; null — сборщика нет (book_assembler выключен) */
+  decisions: DecisionsView | null;
+  /** Карточки «Рецепта семьи» с переводами (для показа в книге, а не решения) */
+  recipes: RecipeCard[];
+  /** Древо есть у семьи (family_tree) */
+  tree: boolean;
+  /** Записей с голосом — для плитки «Голоса» */
+  voices: number;
+  hrefs: BookHrefs;
+  /** «Рецепт семьи» ждёт перевода на язык книги — страница семьи толкает перевод после ответа (как прежняя) */
+  pendingRecipes?: number;
+}

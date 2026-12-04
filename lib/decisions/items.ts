@@ -10,7 +10,7 @@ import { sha256, stableStringify } from "@/lib/ai/util";
 import { chapterNumber } from "@/lib/book/chapters";
 import type { BookLevel } from "@/lib/book/level";
 import { conflictText, type FactConflict } from "@/lib/book/level/conflicts";
-import { profileConflictText, type ProfileConflict } from "@/lib/book/level/profile";
+import { PROFILE_FIELD_RU, profileConflictText, type ProfileConflict } from "@/lib/book/level/profile";
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
 import { activeReview, canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/review";
 import { unclearText, type UnclearPlace } from "@/lib/book/level/unclear";
@@ -39,6 +39,29 @@ export interface DecisionItem {
   recipe?: FamilyRecipe;
   /** Текст главы, которую предлагаем показать главой, — чтобы решать не вслепую */
   preview?: string;
+  /**
+   * U1 (#770, флаг book_nav): что расходится — «было → стало» для страницы «Решения» (Факты). Прежний блок «Решения»
+   * на странице семьи это поле не читает.
+   */
+  change?: DecisionChange;
+  /** U1: «Как в рассказе» поправит анкету сама (год / место рождения); имена родителей — на древе */
+  fromStory?: boolean;
+  /** U1: раздел главы (показ главой / рассказами) — для превью обоих вариантов */
+  block?: LifeBlock;
+  /** U1: текст собранной главы — превью варианта «главой» (и когда сейчас она показана рассказами) */
+  chapterText?: string;
+  /** U1: сейчас раздел показан главой (true) или рассказами (false) */
+  shownAsChapter?: boolean;
+}
+
+/** U1: «было → стало»: как в одном месте (анкета, глава) и как в другом (рассказ, другая глава). */
+export interface DecisionChange {
+  /** «Год рождения», «Древо: имя мамы», «родилась» */
+  what: string;
+  was: string;
+  wasWhere: string;
+  now: string;
+  nowWhere: string;
 }
 
 export interface DecisionsView {
@@ -91,19 +114,32 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
   };
 
   for (const c of o.level.conflicts) {
+    const year = (v: string) => (c.kind === "year" ? `${v} год` : v);
     question({
       ref: { type: "conflict", id: conflictKey(c) },
       title: c.kind === "year" ? "Год в двух главах разный" : "Место в двух главах разное",
       text: `${conflictText(c)} Мы ничего не меняли — откройте рассказ, где закралась неточность, и поправьте его. Если так и было — оставьте как есть.`,
       links: [c.a, c.b].map((side) => storyLink(o.token, side.storyId, `«${side.title}» · ${side.chapter}`)),
+      change: { what: c.subject, was: year(c.a.value), wasWhere: `в главе «${c.a.chapter}»`, now: year(c.b.value), nowWhere: `в главе «${c.b.chapter}»` },
     });
   }
   for (const c of o.level.profile) {
+    const birth = c.field === "birth_year" || c.field === "birth_place";
+    const value = (v: string) => (c.field === "birth_year" ? `${v} год` : v);
+    const what = PROFILE_FIELD_RU[c.field];
     question({
       ref: { type: "profile", id: profileKey(c) },
       title: "В анкете и в рассказе по-разному",
-      text: `${profileConflictText(c)} В книге останется так, как рассказано; ${c.field === "birth_year" || c.field === "birth_place" ? "на обложке — как в анкете" : "на древе — как вписали вы"}. Поправьте рассказ, если неточность в нём.`,
+      text: `${profileConflictText(c)} В книге останется так, как рассказано; ${birth ? "на обложке — как в анкете" : "на древе — как вписали вы"}. Поправьте рассказ, если неточность в нём.`,
       links: [storyLink(o.token, c.story.storyId, `«${c.story.title}» · ${c.story.chapter}`)],
+      change: {
+        what: birth ? what[0]!.toUpperCase() + what.slice(1) : `Древо: ${what}`,
+        was: value(c.profile),
+        wasWhere: birth ? "в анкете" : "на древе",
+        now: value(c.story.value),
+        nowWhere: `в рассказе «${c.story.title}»`,
+      },
+      fromStory: birth,
     });
   }
   for (const p of o.level.unclear) {
@@ -145,6 +181,9 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
         links: [],
         actions: [asStories ? { choice: "reset", label: "Показывать главой" } : { choice: "stories", label: "Показывать рассказами" }],
         done: null,
+        block: row.block,
+        chapterText: row.text?.trim() || undefined,
+        shownAsChapter: !asStories,
       });
     } else if (canShowAnyway(row)) {
       const released = review?.show === "chapter";
@@ -157,6 +196,9 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
         links: [],
         actions: [released ? { choice: "reset", label: "Показывать рассказами" } : { choice: "chapter", label: "Показывать главой" }],
         done: null,
+        block: row.block,
+        chapterText: row.text?.trim() || undefined,
+        shownAsChapter: released,
         ...(released ? {} : { preview: row.text?.trim() || undefined }),
       });
     }

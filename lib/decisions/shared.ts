@@ -14,15 +14,17 @@ export type DecisionRef = { type: "entity"; id: string } | { type: DecisionKind;
 
 /**
  * Что семья может ответить. keep — «оставить как есть» (вопрос закрыт без правки); reopen — вернуть вопрос;
- * show / hide — «Рецепт семьи» в книге; stories / chapter / reset — показ главы (lib/book/level/review.ts).
+ * show / hide — «Рецепт семьи» в книге; stories / chapter / reset — показ главы (lib/book/level/review.ts);
+ * story — «Как в рассказе» (U1, страница «Решения»): анкета рассказчика берёт значение из рассказа.
  */
-export const DECISION_CHOICES = ["keep", "reopen", "show", "hide", "stories", "chapter", "reset"] as const;
+export const DECISION_CHOICES = ["keep", "reopen", "show", "hide", "stories", "chapter", "reset", "story"] as const;
 export type DecisionChoice = (typeof DECISION_CHOICES)[number];
 
 /** Какие ответы допустимы у вида вопроса. */
 export const CHOICES_BY_KIND: Readonly<Record<DecisionKind, readonly DecisionChoice[]>> = {
   conflict: ["keep", "reopen"],
-  profile: ["keep", "reopen"],
+  // U1 (#770, флаг book_nav): story — «Как в рассказе»: анкету поправить по рассказу (год / место рождения)
+  profile: ["keep", "reopen", "story"],
   unclear: ["keep", "reopen"],
   recipe: ["show", "hide"],
   chapter: ["stories", "chapter", "reset"],

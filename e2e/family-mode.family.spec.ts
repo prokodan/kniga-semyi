@@ -9,7 +9,7 @@
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { TEAM_INVITE_LABS } from "@/lib/flags/invite";
-import { ADMIN_ONLY_FLAGS, modeLabs } from "@/lib/flags/presets";
+import { ADMIN_ONLY_FLAGS, MODE_V2_FLAGS, modeLabs } from "@/lib/flags/presets";
 import { adminLogin, agreeConsent, audioFile, fakeMicrophone, firstStoryLink, reloadUntil } from "./support";
 
 test.beforeAll(async ({ request }) => {
@@ -75,7 +75,8 @@ test("режим «v2» на окружении со всеми флагами: 
     const on = await flagsOn(row);
     for (const n of ["multi_topic", "long_record", "third_lang", "start_v2", "demo_flag"]) expect(on).not.toContain(n);
     // #747: действует ровно то, что у приглашённой семьи в проде (+ только-админские — их решает окружение)
-    expect(on.filter((n) => !(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)).sort()).toEqual([...TEAM_INVITE_LABS].sort());
+    // U1 (#770): + книжный модуль book_nav — режимы v2 включают его поверх основы
+    expect(on.filter((n) => !(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)).sort()).toEqual([...TEAM_INVITE_LABS, ...MODE_V2_FLAGS].sort());
     expect(on).toEqual(expect.arrayContaining(["book_assembler", "consent_v2", "interview_ux", "family_tree", "question_voice"]));
     // запрет виден и в переключателях флагов; остальные кнопки на месте
     await expect(row.getByRole("button", { name: "⊘ multi_topic — выключен семье, снять запрет" })).toBeVisible();
@@ -124,7 +125,7 @@ test("режим «v2» на окружении со всеми флагами: 
     for (const n of ["third_lang", "start_v2", "demo_flag"]) await expect(row).toContainText(`!${n}`);
     // действует ровно то, что у приглашённой семьи в проде, + два флага #677 (+ только-админские — их решает окружение)
     const on = await flagsOn(row);
-    expect(on.filter((n) => !(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)).sort()).toEqual([...TEAM_INVITE_LABS, "multi_topic", "long_record"].sort());
+    expect(on.filter((n) => !(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)).sort()).toEqual([...TEAM_INVITE_LABS, ...MODE_V2_FLAGS, "multi_topic", "long_record"].sort());
   });
 });
 

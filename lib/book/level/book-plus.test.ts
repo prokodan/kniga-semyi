@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import type { StoryFact } from "@/lib/types";
 import { bookLevel, EMPTY_LEVEL, type LevelStory } from "./index";
-import { profileConflicts, profileConflictText } from "./profile";
+import { profileConflicts, profileConflictText, spokenYear } from "./profile";
 import { familyRecipes, isRecipeQuestion, readStoredRecipe, RECIPE_MAX, RECIPE_MAX_STEPS, recipeAnchor, recipeCards, recipeHash, recipeOf, recipeOutside, recipesToTranslate, recipeTranslation, type FamilyRecipe } from "./recipe";
 import { recipeParagraphs, translateRecipe } from "./recipe-run";
 import { unclearPlaces, unclearText } from "./unclear";
@@ -155,6 +155,45 @@ describe("сверка с анкетой (#548): год и место рожде
     // год совпал — вопроса нет; год в тексте факта, а не полем
     expect(profileConflicts(profile, [facts("s1", "roots", "Дом", [{ type: "date", value: "родилась в 1948 году" }])])).toEqual([]);
     expect(profileConflicts(profile, [facts("s1", "roots", "Дом", [{ type: "date", value: "родилась в 1950 году" }])])[0]?.story.value).toBe("1950");
+  });
+
+  it("U1: «Уштобе, сорок первый.» — голый год в «Корнях» рядом с анкетой 1940 — вопрос; «в тридцать седьмом привезли» — нет", () => {
+    const anketa = { birthYear: 1940, birthPlace: "Уштобе" };
+    // facts как на staging (семья с анкетой 1940): голый год без слова «родился»
+    const staging: StoryFact[] = [
+      { type: "place", value: "Уштобе" },
+      { type: "date", year: 1941, value: "сорок первый" },
+      { type: "place", value: "Посьет" },
+      { type: "date", year: 1937, value: "тридцать седьмом" },
+      { type: "person", value: "Ким Пётр Санхович", relation: "аппади" },
+    ];
+    const c = profileConflicts(anketa, [facts("s1", "roots", "Корни", staging)]);
+    expect(c.map((x) => [x.field, x.profile, x.story.value, x.story.said])).toEqual([["birth_year", "1940", "1941", "сорок первый"]]);
+    expect(profileConflictText(c[0]!)).toBe("Год рождения: в анкете — 1940 год, а в рассказе «Корни» (глава «Корни») — 1941 год.");
+    // год без поля year — словами; год строкой
+    expect(profileConflicts(anketa, [facts("s1", "roots", "Дом", [{ type: "date", value: "в сорок первом году" }])])[0]?.story.value).toBe("1941");
+    expect(profileConflicts(anketa, [facts("s1", "roots", "Дом", [{ type: "date", value: "1942", year: "1942" as unknown as number }])])[0]?.story.value).toBe("1942");
+    // совпал с анкетой — вопроса нет, и следующий голый год уже не рождение
+    expect(profileConflicts(anketa, [facts("s1", "roots", "Дом", [{ type: "date", value: "сороковой" }, { type: "date", value: "сорок второй" }])])).toEqual([]);
+    // далеко от анкеты (переселение 1937) или не «Корни» — не рождение
+    expect(profileConflicts(anketa, [facts("s1", "roots", "Дом", [{ type: "date", value: "тридцать седьмом", year: 1937 }])])).toEqual([]);
+    expect(profileConflicts(anketa, [facts("s1", "work", "Завод", [{ type: "date", value: "сорок первый", year: 1941 }])])).toEqual([]);
+    // голый год с событием — не голый: «сорок первый, война» не о рождении
+    expect(profileConflicts(anketa, [facts("s1", "roots", "Дом", [{ type: "date", value: "сорок первый, война", year: 1941 }])])).toEqual([]);
+    // о рождении сказано прямо — решает прямой факт
+    expect(profileConflicts(anketa, [facts("s1", "roots", "Дом", [{ type: "date", value: "сорок первый", year: 1941 }, { type: "event", value: "родился в Уштобе", year: 1940 }])])).toEqual([]);
+    // «родился в сорок втором» без поля year — год словами и в прямом факте
+    expect(profileConflicts(anketa, [facts("s1", "childhood", "Дом", [{ type: "event", value: "родился в сорок втором году" }])])[0]?.story.value).toBe("1942");
+  });
+
+  it("год словами: десятки и единицы, век не называют", () => {
+    expect(spokenYear("сорок первый")).toBe(1941);
+    expect(spokenYear("в пятьдесят третьем")).toBe(1953);
+    expect(spokenYear("тысяча девятьсот сорок пятого года")).toBe(1945);
+    expect(spokenYear("в шестидесятом")).toBe(1960);
+    expect(spokenYear("в девяносто девятом")).toBe(1999);
+    expect(spokenYear("сорок лет медсестрой")).toBe(1940); // голым годом это не станет: «лет медсестрой» — не слова года
+    expect(spokenYear("весной")).toBeNull();
   });
 
   it("место рождения: другое село — вопрос; страна или край рядом с селом из анкеты — не противоречие", () => {

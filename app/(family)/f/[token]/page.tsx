@@ -35,6 +35,7 @@ import { recipesToTranslate } from "@/lib/book/level/recipe";
 import { decisionsCountText, decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { Decisions } from "./Decisions";
+import { BookHubPage } from "./BookHubPage";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
@@ -63,6 +64,9 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
 
   // #166: открыли страницу семьи — подтолкнуть главы, которые стоят на шаге (после ответа страницы, в after())
   healFamily(await requestOrigin(), token);
+
+  // U1 (#770, флаг book_nav): короткий хаб книжного модуля; без флага — страница ниже, как была
+  if (flag("book_nav", { familyId: view.family.id, labs: view.family.labs })) return <BookHubPage token={token} family={view} isNew={Boolean(isNew)} consentOn={consentOn} />;
 
   const { family, storyteller } = view;
   // #231: «Языки книги» (RU + KR / RU + KZ / RU) — только с флагом lang_kk
