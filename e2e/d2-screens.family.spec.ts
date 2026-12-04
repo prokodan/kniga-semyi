@@ -103,7 +103,7 @@ test.describe("D2 снимки", () => {
     await page.getByRole("button", { name: "Дальше — согласие и запись" }).click();
     await page.waitForURL(/\/kiosk\/session\//);
     await page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ }).check();
-    await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+    await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
     await page.getByRole("button", { name: "Дальше — к вопросам" }).click();
 
     const start = page.getByRole("button", { name: "Начать запись" });

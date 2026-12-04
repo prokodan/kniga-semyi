@@ -66,7 +66,7 @@ for (const vp of SCREENS) {
       await expect(page.getByRole("heading", { name: "Согласие на запись" })).toBeVisible();
       await page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ }).check();
       await shot(page, "consent");
-      await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+      await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
       await shot(page, "consent-checked");
       await page.getByRole("button", { name: "Дальше — к вопросам" }).click();
 

@@ -221,7 +221,7 @@ export async function audioLog(page: Page): Promise<AudioLog> {
  * книги сразу «Записать первый рассказ».
  */
 export async function agreeConsent(page: Page) {
-  await page.getByRole("checkbox", { name: /Рассказчик знает, что его рассказ записывается/ }).check();
+  await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
 }
 
 /**

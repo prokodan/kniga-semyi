@@ -108,6 +108,14 @@ export const SOON_EXTRAS: SoonExtra[] = (
   ] satisfies Omit<SoonExtra, "priceKzt">[]
 ).map((e) => ({ ...e, priceKzt: SOON_EXTRAS_KZT[e.id] }));
 
+/**
+ * #825: допы «скоро» для этой семьи — без того, что у неё уже есть в книге: «Семейное древо» при флаге `family_tree`,
+ * «Перевод KZ / EN» при `lang_kk`. Без флагов — все, как раньше.
+ */
+export function soonExtrasFor(has: { tree?: boolean; kk?: boolean }): SoonExtra[] {
+  return SOON_EXTRAS.filter((e) => !(e.id === "tree" && has.tree) && !(e.id === "translation" && has.kk));
+}
+
 export function formatKzt(n: number): string {
   // вручную, а не toLocaleString: одинаково на сервере и в Safari (без расхождений гидратации)
   return `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")}\u00a0₸`;

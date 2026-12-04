@@ -153,7 +153,7 @@ test("режим «v1» на окружении со всеми флагами: 
     await page.goto(`/record/${token}`);
     await page.waitForURL(new RegExp(`/consent/${token}`));
     await expect(page.getByRole("heading", { name: "Согласие на запись" })).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: /Рассказчик знает/ })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: /Рассказчи.* знает/ })).toHaveCount(0);
     await page.locator('input[type="file"]').setInputFiles(audioFile("soglasie.wav", 4));
     await page.getByRole("button", { name: "Сохранить согласие" }).click();
     await expect(page.getByText("Согласие записано ✓ Спасибо!")).toBeVisible();

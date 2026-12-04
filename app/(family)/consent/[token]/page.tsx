@@ -43,7 +43,7 @@ export default async function ConsentPage({ params, searchParams }: Props) {
             <strong>Важно.</strong> {LANG_LOCK_WARNING} Языки книги можно выбрать на странице книги.
           </p>
         )}
-        {done ? <ConsentDone token={token} /> : <ConsentAgree token={token} storytellerId={st.id} next={next} />}
+        {done ? <ConsentDone token={token} /> : <ConsentAgree token={token} storytellerId={st.id} next={next} gender={st.gender ?? null} />}
         <PolicyFooter from={`/consent/${token}`} />
       </main>
     );

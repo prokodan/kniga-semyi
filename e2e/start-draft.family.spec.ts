@@ -25,7 +25,7 @@ async function expectFilled(page: Page) {
   await expect(page.getByRole("checkbox", { name: "Казахская" })).toBeChecked();
   await expect(page.getByLabel("Как назовём книгу?")).toHaveValue("Наша книга");
   await expect(page.getByLabel(/Когда хотите подарить книгу/)).toHaveValue("2027-03-08");
-  await expect(page.getByRole("checkbox", { name: /Рассказчик знает/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Рассказчи.* знает/ })).toBeChecked();
   await expect(page.getByRole("button", { name: "Создать книгу" })).toBeEnabled();
 }
 
@@ -39,7 +39,7 @@ test("/start: политика в той же вкладке → «Назад» 
   await page.getByRole("checkbox", { name: "Казахская" }).check();
   await page.getByLabel("Как назовём книгу?").fill("Наша книга");
   await page.getByLabel(/Когда хотите подарить книгу/).fill("2027-03-08");
-  await page.getByRole("checkbox", { name: /Рассказчик знает/ }).check();
+  await page.getByRole("checkbox", { name: /Рассказчи.* знает/ }).check();
 
   // подвал «Политика конфиденциальности»
   await sameTab(page.locator("footer").getByRole("link", { name: "Политика конфиденциальности" }));
@@ -65,5 +65,5 @@ test("/start: политика в той же вкладке → «Назад» 
   await page.goto(START);
   await expect(page.getByLabel("Имя, как зовут в семье")).toHaveValue("");
   await expect(page.getByLabel("Год рождения")).toHaveValue("");
-  await expect(page.getByRole("checkbox", { name: /Рассказчик знает/ })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Рассказчи.* знает/ })).not.toBeChecked();
 });

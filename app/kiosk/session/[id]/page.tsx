@@ -54,7 +54,7 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
     <KioskSession
       token={view.family.access_token}
       familyId={view.family.id}
-      storyteller={{ id: st.id, name: st.name, consented }}
+      storyteller={{ id: st.id, name: st.name, consented, gender: st.gender ?? null }}
       archive={view.family.archive_consent}
       volunteerId={volunteer?.id ?? null}
       consentText={consentText(st.name)}

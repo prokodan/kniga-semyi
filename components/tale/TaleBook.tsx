@@ -261,7 +261,7 @@ export function TaleBook({ token, initial, buyHref }: Props) {
           </p>
         ) : (
           <p className="text-ink-soft">
-            Добрая сказка для детей 5–10 лет по настоящим рассказам{tale.storytellerName ? ` — ${tale.storytellerName}` : ""}: 4 страницы и 4 картинки в одном
+            Добрая сказка для детей от 4–5 лет по настоящим рассказам{tale.storytellerName ? ` — ${tale.storytellerName}` : ""}: 4 страницы и 4 картинки в одном
             стиле, акварелью.
           </p>
         )}
