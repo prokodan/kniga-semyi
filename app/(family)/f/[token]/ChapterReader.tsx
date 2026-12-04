@@ -5,6 +5,7 @@
 // Пришли по якорю #chapter-<раздел> («Посмотреть главу «Корни»», #436) — глава раскрыта сразу.
 import { useEffect, useRef, useState } from "react";
 import { Quote } from "@/components/chapter/Quote";
+import { buttonCls } from "@/components/ui/Button";
 import { LANG_OWN, type ChapterPiece, type ChapterText } from "@/lib/book/chapters";
 
 /** Сколько абзацев видно до «Читать главу целиком». */
@@ -53,7 +54,7 @@ export function ChapterReader({ anchor, texts }: { anchor: string; texts: Chapte
               role="tab"
               aria-selected={lang === t.lang}
               onClick={() => setLang(t.lang)}
-              className={`min-h-12 rounded-button px-2 py-2 text-base ${lang === t.lang ? "bg-ink text-paper" : "text-ink-soft"}`}
+              className={`press min-h-12 rounded-button px-2 py-2 text-base ${lang === t.lang ? "bg-ink text-paper" : "text-ink-soft"}`}
               lang={t.lang}
             >
               {LANG_OWN[t.lang]}
@@ -96,7 +97,7 @@ export function ChapterReader({ anchor, texts }: { anchor: string; texts: Chapte
                   if (open) top.current?.scrollIntoView({ block: "start" });
                   setOpen(!open);
                 }}
-                className="min-h-12 self-start rounded-button border border-line bg-paper px-5 py-3 font-sans text-base text-ink"
+                className={buttonCls("secondary", "md", "self-start font-sans")}
               >
                 {open ? "Свернуть главу" : "Читать главу целиком"}
               </button>

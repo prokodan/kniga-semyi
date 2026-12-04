@@ -36,6 +36,13 @@ import { decisionsCountText, decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { Decisions } from "./Decisions";
 import { BookHubPage } from "./BookHubPage";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
+import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
+
+// D2 «Переплёт»: строка-ссылка карточкой (книга, словарь, древо, оплата) — линия, без тени
+const rowCls = (line = "border-line", extra = "", tone: "paper" | "deep" = "paper") =>
+  `press flex min-h-14 items-center justify-between gap-3 active:bg-paper-deep ${cardCls(tone, "none", `px-4 py-3 ${extra}`, line)}`;
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
@@ -50,7 +57,7 @@ function chapterLabel(c: { status: string; title?: string | null }, section: str
   return c.status === "ready" ? section : "глава собирается…";
 }
 
-const cta = "button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark";
+const cta = `button ${buttonCls("primary", "lg", `w-full ${MAIN}`)}`;
 
 // Главная семьи по ссылке /f/<token>: рассказчик, прогресс «3 из 8», «записать».
 export default async function FamilyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; decided?: string; undecided?: string }> }) {
@@ -136,7 +143,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
       <p className="text-sm tracking-widest text-muted uppercase">{ko ? "Книга семьи · 우리 이야기" : "Книга семьи"}</p>
 
       {isNew && (
-        <section className="flex flex-col gap-3 rounded-card border border-jade/40 bg-paper p-5">
+        <section className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")}>
           <h2 className="font-serif text-2xl">Книга создана ✓</h2>
           <p className="text-ink-soft">
             Это ваша ссылка на книгу — сохраните её и отправьте родным. По ней можно вернуться в любой момент, без пароля.
@@ -148,7 +155,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
       <h1 className="font-serif text-3xl leading-tight">{family.name}</h1>
 
       {storyteller && (
-        <section className="flex items-center gap-4 rounded-card bg-paper-deep p-4 shadow-card">
+        <section className={cardCls("deep", "md", "flex items-center gap-4")}>
           <StorytellerPhoto token={token} name={storyteller.name} photo={photo} editable={tree} />
           <div className="flex flex-col">
             <p className="font-serif text-2xl">{storyteller.name}</p>
@@ -181,7 +188,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
 
       {/* #452: вопросы ждут ответа — короткая строка над главами; сам блок «Решения» — под главами, не заслоняя книгу */}
       {decisions && decisions.count > 0 ? (
-        <a href="#decisions" data-testid="decisions-pointer" className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-seal/40 bg-paper px-4 py-3">
+        <a href="#decisions" data-testid="decisions-pointer" className={rowCls("border-seal/40")}>
           <span>
             <span className="font-semibold">Решения</span> <span className="text-ink-soft">· {decisionsCountText(decisions.count)}</span>
           </span>
@@ -233,12 +240,12 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                 {sec.block && assembling.has(sec.block) ? (
                   <p className="text-sm text-muted">Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.</p>
                 ) : null}
-                <ul className="flex flex-col gap-2">
+                <ul className={groupListCls}>
                   {sec.items.map((c) => (
                     <li key={c.id}>
                       <Link
                         href={`/chapter/${c.id}?token=${token}`}
-                        className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
+                        className={`press ${groupRowCls("md", "justify-between active:bg-paper-deep")}`}
                       >
                         {numbered ? (
                           <span>{chapterLabel(c, sec.ru)}</span>
@@ -260,7 +267,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           })}
           <Link
             href={`/book/${token}`}
-            className="mt-2 flex min-h-12 items-center justify-between gap-3 rounded-card bg-paper-deep px-4 py-3 font-semibold shadow-card"
+            className={rowCls("border-line", "mt-2 font-semibold", "deep")}
           >
             <span className="flex flex-col">
               <span>Книга целиком (PDF)</span>
@@ -270,7 +277,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           </Link>
           <Link
             href={`/f/${token}/names`}
-            className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
+            className={rowCls()}
           >
             <span>
               Словарь имён <span className="text-ink-soft">· люди, места, слова</span>
@@ -280,7 +287,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           {tree && (
             <Link
               href={`/f/${token}/tree`}
-              className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
+              className={rowCls()}
             >
               <span>
                 Древо семьи <span className="text-ink-soft">· кто кому кем приходится</span>
@@ -290,7 +297,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           )}
           <Link
             href={`/checkout/${token}`}
-            className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
+            className={rowCls()}
           >
             <span>Выбрать книгу: цифровая или печатная</span>
             <span className="text-seal">→</span>
@@ -303,7 +310,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
       {gift ? (
         <Link
           href={`/extras/${token}/little-story`}
-          className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-jade/40 bg-paper px-4 py-3"
+          className={rowCls("border-jade/40")}
         >
           <span className="flex flex-col">
             <span className="font-semibold">Подарок: история для самых маленьких</span>

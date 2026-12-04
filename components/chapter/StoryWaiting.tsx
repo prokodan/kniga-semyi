@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { waitTitle } from "@/lib/interview/wait-text";
 import { translatingStep } from "@/lib/pipeline/langs";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
 
 // Экран ожидания главы: опрашивает GET /api/stories/:id (токен семьи) и обновляет страницу, когда глава готова.
@@ -140,18 +142,18 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
   const waiting = !failed && wait;
 
   return (
-    <section className="flex flex-col gap-5 rounded-card bg-paper-deep p-6 shadow-card" aria-live="polite">
+    <section className={cardCls("deep", "lg", "flex flex-col gap-5")} aria-live="polite">
       <h2 className="font-serif text-2xl">{failed ? "Глава пока не собралась" : "Глава готовится"}</h2>
       <p className="text-elder text-ink-soft">
         {failed ? "Запись сохранена — ничего не потерялось. Попробуем ещё раз?" : waiting ? waitTitle(waiting.minutes) : view.message}
       </p>
       {waiting && (
-        <div className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" role="status">
+        <div className={cardCls("paper", "md", "flex flex-col gap-3")} role="status">
           <p className="text-sm text-muted">Уточнение, на которое ещё нет ответа:</p>
           <p className="font-serif text-xl">«{waiting.text}»</p>
           <p className="text-ink-soft">Ничего не зависло: глава подождёт ответа, чтобы рассказ был полнее. Если отвечать не хочется — глава соберётся сама.</p>
           <div className="flex flex-wrap gap-3">
-            <Link href={waiting.recordUrl} className="button inline-flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper">
+            <Link href={waiting.recordUrl} className={buttonCls("primary", "lg", `button ${MAIN}`)}>
               Ответить
             </Link>
             {waiting.canRelease && (
@@ -159,7 +161,7 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
                 type="button"
                 disabled={releasing}
                 onClick={() => void release()}
-                className="min-h-12 rounded-button border border-line bg-paper px-5 py-3 text-ink-soft disabled:opacity-60"
+                className={buttonCls("secondary", "lg")}
               >
                 {releasing ? "Собираем…" : "Собрать без ответа"}
               </button>
@@ -199,7 +201,7 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
               setView((v) => ({ ...v, status: v.status === "failed" ? "uploaded" : v.status, message: "Пробуем ещё раз…" }));
             })
           }
-          className="button rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper disabled:opacity-60"
+          className={buttonCls("primary", "lg", `button ${MAIN}`)}
         >
           {busy ? "Запускаем…" : "Перезапустить сборку"}
         </button>

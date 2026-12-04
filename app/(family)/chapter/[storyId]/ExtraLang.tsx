@@ -1,6 +1,7 @@
 // #306 (флаг lang_change): докупленный язык книги — отдельной страницей под разворотом. Разворот базовой пары
 // (RU | KR или RU | KZ) не меняется; третий язык читается ниже, тем же набором, что и разворот.
 import { paragraphs } from "@/components/chapter/text";
+import { cardCls } from "@/components/ui/Card";
 import type { SpreadPage } from "@/components/chapter/Spread";
 
 const LABEL: Record<"ko" | "kk", string> = { ko: "한국어", kk: "Қазақша" };
@@ -12,7 +13,7 @@ export function ExtraLang({ lang, page }: { lang: "ko" | "kk"; page: SpreadPage 
       <p className="text-sm tracking-widest text-muted uppercase">
         Ещё один язык книги · <span lang={lang}>{LABEL[lang]}</span>
       </p>
-      <article lang={lang} data-testid={`chapter-extra-${lang}`} className="flex flex-col gap-5 rounded-card bg-paper-deep px-6 py-8 shadow-card md:px-10 md:py-12">
+      <article lang={lang} data-testid={`chapter-extra-${lang}`} className={cardCls("deep", "none", "flex flex-col gap-5 px-6 py-8 md:px-10 md:py-12")}>
         {page.title && <h2 className="font-serif text-3xl leading-tight text-ink md:text-4xl">{page.title}</h2>}
         {quote && (
           <blockquote className="relative border-l-4 border-seal py-1 pl-5">

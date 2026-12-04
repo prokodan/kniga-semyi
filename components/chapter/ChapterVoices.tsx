@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef } from "react";
 import { prevStory, secondsIntoStory, storyOfPart, storyShares, storySpans } from "./voice-chain";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { fmt, useVoiceChain, VoiceControls, VoiceFailed, type VoicePart } from "./VoicePlayer";
 
 // #516 (флаг book_assembler — страница /listen/chapter существует только с ним): голоса главы одним плеером.
@@ -91,7 +93,7 @@ export function ChapterVoices({
   return (
     <div className="flex w-full flex-col items-center gap-7">
       {!parts.length ? (
-        <p className="rounded-card bg-paper-deep px-5 py-4 text-ink-soft">Записи скоро появятся здесь.</p>
+        <p className={cardCls("deep", "none", "px-5 py-4 text-ink-soft")}>Записи скоро появятся здесь.</p>
       ) : (
       <div className="flex w-full flex-col items-center gap-4">
         <audio ref={audio} src={chain.initialSrc} preload="metadata" playsInline />
@@ -133,7 +135,7 @@ export function ChapterVoices({
               type="button"
               onClick={() => goStory(prevStory(current, into), true)}
               disabled={current === 0 && into <= 3}
-              className="min-h-12 rounded-button border border-line bg-paper px-4 text-ink-soft disabled:opacity-40"
+              className={buttonCls("secondary", "md", "disabled:opacity-40")}
             >
               ← Предыдущий
             </button>
@@ -141,7 +143,7 @@ export function ChapterVoices({
               type="button"
               onClick={() => goStory(current + 1, true)}
               disabled={current >= playable.length - 1}
-              className="min-h-12 rounded-button border border-line bg-paper px-4 text-ink-soft disabled:opacity-40"
+              className={buttonCls("secondary", "md", "disabled:opacity-40")}
             >
               Следующий →
             </button>
@@ -167,7 +169,7 @@ export function ChapterVoices({
                 key={v.storyId}
                 data-testid="chapter-voice"
                 aria-current={on ? "true" : undefined}
-                className={`flex items-stretch overflow-hidden rounded-card border ${on ? "border-seal bg-paper-deep" : "border-line bg-paper"}`}
+                className={`press flex items-stretch overflow-hidden rounded-card border ${on ? "border-seal bg-paper-deep" : "border-line bg-paper"}`}
               >
                 {pi != null ? (
                   <button

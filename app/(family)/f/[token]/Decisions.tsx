@@ -5,9 +5,13 @@ import Link from "next/link";
 import { decisionsCountText, type DecisionItem, type DecisionsView } from "@/lib/decisions/items";
 import { decideAction } from "./actions";
 import { RecipeCard } from "./RecipeCard";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
+import { Disclosure } from "@/components/ui/Disclosure";
 
-const linkCls = "inline-flex min-h-12 items-center rounded-button bg-paper-deep px-4 py-3 text-ink underline-offset-4 hover:underline";
-const buttonCls = "min-h-12 rounded-button border border-jade/60 bg-paper px-4 py-3 text-lg text-ink";
+// D2: ссылки решений — тихие кнопки, ответы — secondary с контуром jade (как на странице «Решения»)
+const linkCls = buttonCls("secondary", "md", "justify-start");
+const choiceCls = buttonCls("secondary", "md", "text-lg", "border-jade/60");
 
 function Actions({ token, item }: { token: string; item: DecisionItem }) {
   return (
@@ -23,7 +27,7 @@ function Actions({ token, item }: { token: string; item: DecisionItem }) {
           <input type="hidden" name="type" value={item.ref.type} />
           <input type="hidden" name="id" value={item.ref.id} />
           <input type="hidden" name="choice" value={a.choice} />
-          <button type="submit" className={`${buttonCls} w-full sm:w-auto`}>
+          <button type="submit" className={`${choiceCls} w-full sm:w-auto`}>
             {a.label}
           </button>
         </form>
@@ -44,10 +48,9 @@ function Item({ token, item }: { token: string; item: DecisionItem }) {
       </div>
       {item.recipe ? <RecipeCard recipe={item.recipe} /> : null}
       {item.preview ? (
-        <details>
-          <summary className="flex min-h-12 cursor-pointer items-center text-ink underline-offset-4 hover:underline">Прочитать главу</summary>
-          <div className="mt-2 flex flex-col gap-3 rounded-card bg-paper-deep px-4 py-4 font-serif text-elder whitespace-pre-line">{item.preview}</div>
-        </details>
+        <Disclosure summary="Прочитать главу" summaryClassName="cursor-pointer text-ink" bodyClassName="pt-2">
+          <div className={cardCls("deep", "md", "flex flex-col gap-3 font-serif text-elder whitespace-pre-line")}>{item.preview}</div>
+        </Disclosure>
       ) : null}
       <Actions token={token} item={item} />
     </li>
@@ -58,7 +61,7 @@ export function Decisions({ token, view, message }: { token: string; view: Decis
   const empty = !view.open.length && !view.done.length && !view.recipes.length && !view.views.length;
   if (empty && !message) return null;
   return (
-    <section id="decisions" data-testid="decisions" aria-labelledby="decisions-title" className="flex scroll-mt-4 flex-col gap-4 rounded-card border border-line bg-paper p-4">
+    <section id="decisions" data-testid="decisions" aria-labelledby="decisions-title" className={cardCls("paper", "md", "flex scroll-mt-4 flex-col gap-4")}>
       <header className="flex flex-col gap-1">
         <h2 id="decisions-title" className="flex items-center gap-3 font-serif text-2xl">
           Решения
@@ -75,7 +78,7 @@ export function Decisions({ token, view, message }: { token: string; view: Decis
       </header>
 
       {message ? (
-        <p role="status" className={`rounded-card bg-paper-deep px-4 py-3 ${message.ok ? "text-ink" : "text-danger"}`}>
+        <p role="status" className={cardCls("deep", "none", `px-4 py-3 ${message.ok ? "text-ink" : "text-danger"}`)}>
           {message.text}
         </p>
       ) : null}
@@ -97,26 +100,34 @@ export function Decisions({ token, view, message }: { token: string; view: Decis
       )}
 
       {view.views.length > 0 && (
-        <details data-testid="decisions-views" className="border-t border-line pt-2">
-          <summary className="flex min-h-12 cursor-pointer items-center font-semibold text-elder">Как показывать главы: главой или рассказами</summary>
+        <Disclosure
+          data-testid="decisions-views"
+          className="border-t border-line pt-2"
+          summary="Как показывать главы: главой или рассказами"
+          summaryClassName="cursor-pointer font-semibold text-elder"
+        >
           <p className="mb-3 text-ink-soft">Глава — рассказы раздела одним связным текстом. Если так нравится меньше, раздел можно показывать рассказами по отдельности — и на этой странице, и в новом PDF.</p>
           <ul className="flex flex-col gap-4">
             {view.views.map((item) => (
               <Item key={`${item.ref.type}:${item.ref.id}`} token={token} item={item} />
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
 
       {view.done.length > 0 && (
-        <details data-testid="decisions-done" className="border-t border-line pt-2">
-          <summary className="flex min-h-12 cursor-pointer items-center font-semibold text-elder">Решённые вопросы — {view.done.length}</summary>
+        <Disclosure
+          data-testid="decisions-done"
+          className="border-t border-line pt-2"
+          summary={`Решённые вопросы — ${view.done.length}`}
+          summaryClassName="cursor-pointer font-semibold text-elder"
+        >
           <ul className="flex flex-col gap-4">
             {view.done.map((item) => (
               <Item key={`${item.ref.type}:${item.ref.id}`} token={token} item={item} />
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
     </section>
   );

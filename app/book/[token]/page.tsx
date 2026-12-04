@@ -12,6 +12,9 @@ import { addedNote, bookCountText } from "@/lib/book/added";
 import { flag } from "@/lib/flags";
 import { bookLangsPhrase, langUi, uiHasKorean } from "@/lib/pipeline/langs";
 import { BookActions } from "./BookActions";
+import { BackLink } from "@/components/ui/AppHeader";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { RecipeCard } from "@/app/(family)/f/[token]/RecipeCard";
 import { conflictKey } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
@@ -48,10 +51,8 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
-      <nav>
-        <Link href={`/f/${token}`} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
-          ← {family.name}
-        </Link>
+      <nav className="flex min-h-14 items-center border-b border-line">
+        <BackLink href={`/f/${token}`}>← {family.name}</BackLink>
       </nav>
 
       <p className="text-sm tracking-widest text-muted uppercase">
@@ -65,7 +66,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       </p>
 
       {/* мини-обложка */}
-      <section className="flex flex-col items-center gap-2 rounded-card bg-paper-deep px-6 py-10 text-center shadow-card">
+      <section className={cardCls("deep", "none", "flex flex-col items-center gap-2 px-6 py-10 text-center")}>
         <div aria-hidden className="mb-4 h-px w-12 bg-gold" />
         <h1 className="font-serif text-3xl leading-tight">{storyteller?.name ?? family.name}</h1>
         {ko && storyteller?.name_ko && (
@@ -117,7 +118,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
 
       {/* волна 3a: противоречия между главами — сами не правим, просим семью посмотреть обе истории */}
       {level && conflicts.length > 0 && (
-        <section aria-labelledby="book-check" className="flex flex-col gap-4 rounded-card border border-line bg-paper px-5 py-5">
+        <section aria-labelledby="book-check" className={cardCls("paper", "none", "flex flex-col gap-4 px-5 py-5")}>
           <div className="flex flex-col gap-1">
             <h2 id="book-check" className="font-serif text-xl">
               Проверьте, пожалуйста
@@ -135,7 +136,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
                     <Link
                       key={side.storyId}
                       href={`/chapter/${side.storyId}?token=${encodeURIComponent(token)}`}
-                      className="inline-flex min-h-12 items-center rounded-button bg-paper-deep px-4 text-ink underline-offset-4 hover:underline"
+                      className={buttonCls("secondary", "md", "justify-start text-left")}
                     >
                       «{side.title}» · {side.chapter}
                     </Link>
@@ -145,7 +146,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
             ))}
           </ul>
           {/* #452: ответить «так и было — оставить как есть» можно в блоке «Решения» на странице семьи */}
-          <Link href={`/f/${token}#decisions`} data-testid="book-decisions" className="inline-flex min-h-12 items-center text-ink underline underline-offset-4">
+          <Link href={`/f/${token}#decisions`} data-testid="book-decisions" className={buttonCls("quiet", "md", "justify-start self-start text-left")}>
             Если всё так и было — ответьте в «Решениях» на странице семьи →
           </Link>
         </section>
@@ -153,7 +154,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
 
       {/* #452 (подфлаг family_recipe): «Рецепт семьи» — словами рассказчика; в книге встанет рядом с главой о блюде */}
       {level && level.recipeCards.length > 0 && (
-        <section aria-labelledby="book-recipe" className="flex flex-col gap-4 rounded-card bg-paper px-5 py-5 shadow-card">
+        <section aria-labelledby="book-recipe" className={cardCls("paper", "none", "flex flex-col gap-4 px-5 py-5")}>
           <div className="flex flex-col gap-1">
             <h2 id="book-recipe" className="font-serif text-xl">
               {level.recipeCards.length > 1 ? "Рецепты нашей семьи" : "Рецепт нашей семьи"}
@@ -174,7 +175,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
 
       {/* волна 3a: «Слова нашей семьи» — значения только из словаря семьи и глоссария пакета */}
       {level && level.words.words.length > 0 && (
-        <section aria-labelledby="book-words" className="flex flex-col gap-4 rounded-card bg-paper-deep px-5 py-5 shadow-card">
+        <section aria-labelledby="book-words" className={cardCls("deep", "none", "flex flex-col gap-4 px-5 py-5")}>
           <div className="flex flex-col gap-1">
             <h2 id="book-words" className="font-serif text-xl">
               {WORDS_TITLE.ru}
@@ -214,7 +215,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
 
       {/* волна 3a: «Наказ внукам» — дословные фразы рассказчика из «Слов внукам», голос — те же истории */}
       {level && level.behestLines.length > 0 && (
-        <section aria-labelledby="book-behest" className="flex flex-col gap-4 rounded-card bg-paper-deep px-5 py-5 shadow-card">
+        <section aria-labelledby="book-behest" className={cardCls("deep", "none", "flex flex-col gap-4 px-5 py-5")}>
           <div className="flex flex-col gap-1">
             <h2 id="book-behest" className="font-serif text-xl">
               {BEHEST_TITLE}
@@ -239,7 +240,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
             ))}
           </ul>
           {level.behestVoicePath && (
-            <a href={level.behestVoicePath} className="button flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-6 py-3 font-semibold text-ink">
+            <a href={level.behestVoicePath} className={buttonCls("secondary", "md", "button")}>
               Послушать эти слова
             </a>
           )}

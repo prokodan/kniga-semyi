@@ -1,4 +1,6 @@
 "use client";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -59,13 +61,13 @@ export function DraftEditor({
     changed && (diff.spelling.length > 0 || diff.added.length > 0 || quote === "spelling") ? (
       <div className="flex flex-col gap-2" aria-live="polite">
         {(diff.spelling.length > 0 || quote === "spelling") && (
-          <p role="status" className="rounded-card bg-paper-deep px-4 py-3 text-sm text-ink-soft">
+          <p role="status" className={cardCls("deep", "none", "px-4 py-3 text-sm text-ink-soft")}>
             ✓ Исправлено написание
             {diff.spelling.length > 0 ? `: ${diff.spelling.slice(0, 4).map((s) => `«${s.from}» → «${s.to}»`).join(", ")}` : ""}
           </p>
         )}
         {diff.added.length > 0 && (
-          <p role="status" className="rounded-card bg-paper-deep px-4 py-3 text-sm text-warning">
+          <p role="status" className={cardCls("deep", "none", "px-4 py-3 text-sm text-warning")}>
             Новое в тексте: {diff.added.slice(0, 3).map((a) => `«${a}»`).join(", ")}. Рассказчик этого не говорил — проверьте, что глава
             остаётся его словами.
           </p>
@@ -141,7 +143,7 @@ export function DraftEditor({
         />
         {linked && <span className="text-sm text-muted">Эта фраза есть и в тексте главы — правка меняет её в обоих местах.</span>}
         {quoteMissing && (
-          <span id="quote-warning" role="status" className="rounded-card bg-paper-deep px-4 py-3 text-sm text-warning">
+          <span id="quote-warning" role="status" className={cardCls("deep", "none", "px-4 py-3 text-sm text-warning")}>
             Этой фразы нет в тексте главы. Цитата должна быть словами рассказчика — поправьте её так же, как в тексте.
           </span>
         )}
@@ -169,22 +171,22 @@ export function DraftEditor({
       )}
 
       {phase === "confirm" ? (
-        <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card" aria-live="polite">
+        <section className={cardCls("deep", "none", "flex flex-col gap-3 p-5")} aria-live="polite">
           <p className="text-elder">Сохранить правки?</p>
           {notice && <p className="text-ink-soft">{notice}</p>}
           {notes}
           {quoteMissing && <p className="text-warning">Цитаты нет в тексте — всё равно сохранить?</p>}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <button type="button" onClick={() => void save()} className="rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+            <button type="button" onClick={() => void save()} className={buttonCls("primary", "lg", MAIN)}>
               Да, сохранить
             </button>
-            <button type="button" onClick={() => setPhase("edit")} className="rounded-button border border-line px-6 py-4 text-lg text-ink">
+            <button type="button" onClick={() => setPhase("edit")} className={buttonCls("secondary", "lg")}>
               Ещё поправлю
             </button>
           </div>
         </section>
       ) : saving ? (
-        <section className="flex items-center gap-3 rounded-card bg-paper-deep p-5 shadow-card" aria-live="polite">
+        <section className={cardCls("deep", "none", "flex items-center gap-3 p-5")} aria-live="polite">
           <span aria-hidden className="size-4 shrink-0 animate-pulse rounded-full bg-seal" />
           <p className="text-elder">Сохранили — обновляем перевод…</p>
         </section>
@@ -193,11 +195,11 @@ export function DraftEditor({
           <button
             type="submit"
             disabled={Boolean(problem) || !changed}
-            className="rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper disabled:opacity-50"
+            className={buttonCls("primary", "lg", MAIN)}
           >
             Сохранить
           </button>
-          <Link href={chapterUrl} className="button inline-flex items-center justify-center rounded-button border border-line px-6 py-4 text-lg text-ink">
+          <Link href={chapterUrl} className={buttonCls("secondary", "lg", "button")}>
             {changed ? "Отменить" : "К главе"}
           </Link>
         </div>

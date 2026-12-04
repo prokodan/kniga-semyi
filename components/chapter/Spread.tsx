@@ -19,7 +19,7 @@ export function Spread({ ru, ko }: { ru: SpreadPage; ko: SpreadPage }) {
   return (
     <section className="flex flex-col gap-4">
       {hasKo && (
-        <div role="tablist" aria-label="Язык главы" className="sticky top-2 z-10 mx-auto grid w-full max-w-xs grid-cols-2 rounded-button border border-line bg-paper p-1 shadow-card md:hidden">
+        <div role="tablist" aria-label="Язык главы" className="sticky top-2 z-10 mx-auto grid w-full max-w-xs grid-cols-2 rounded-button border border-line bg-paper/95 p-1 backdrop-blur md:hidden">
           {(["ru", "ko"] as const).map((l) => (
             <button
               key={l}
@@ -27,7 +27,7 @@ export function Spread({ ru, ko }: { ru: SpreadPage; ko: SpreadPage }) {
               role="tab"
               aria-selected={lang === l}
               onClick={() => setLang(l)}
-              className={`rounded-button px-4 py-2 text-lg ${lang === l ? "bg-ink text-paper" : "text-ink-soft"}`}
+              className={`press min-h-12 rounded-button px-4 py-2 text-lg ${lang === l ? "bg-ink text-paper" : "text-ink-soft"}`}
               lang={l}
             >
               {l === "ru" ? "Русский" : "한국어"}
@@ -36,7 +36,7 @@ export function Spread({ ru, ko }: { ru: SpreadPage; ko: SpreadPage }) {
         </div>
       )}
 
-      <div className={`overflow-hidden rounded-card bg-paper-deep shadow-card ${hasKo ? "md:grid md:grid-cols-2" : ""}`}>
+      <div className={`overflow-hidden rounded-card border border-line bg-paper-deep ${hasKo ? "md:grid md:grid-cols-2" : ""}`}>
         <Page page={ru} lang="ru" hidden={hasKo && lang !== "ru"} />
         {hasKo && <Page page={ko} lang="ko" hidden={lang !== "ko"} spine />}
       </div>

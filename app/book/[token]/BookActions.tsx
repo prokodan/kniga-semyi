@@ -1,9 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { buttonCls, MAIN } from "@/components/ui/Button";
 
-const primary = "button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60";
-const secondary = "button flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-6 py-3 font-semibold text-ink";
+// D2: главное действие экрана — одно (тень MAIN), остальное — secondary
+const primary = buttonCls("primary", "lg", `button w-full ${MAIN}`);
+const secondary = buttonCls("secondary", "md", "button w-full");
 
 // Кнопки экрана книги: «Собрать / пересобрать» (POST /api/books/:id/build) и «Открыть / скачать PDF».
 export function BookActions({

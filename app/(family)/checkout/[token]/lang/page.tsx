@@ -10,6 +10,7 @@ import { formatKzt } from "@/lib/payments/plans";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { AddLangForm } from "./AddLangForm";
+import { cardCls } from "@/components/ui/Card";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Добавить язык · Книга семьи", robots: { index: false, follow: false } };
@@ -37,11 +38,11 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
       <p className="text-ink-soft">
         Все главы книги переведём на {name} — и готовые, и будущие. Остальные языки книги остаются как есть.
       </p>
-      <p className="flex items-baseline justify-between gap-3 rounded-card bg-paper-deep p-4 text-lg">
+      <p className={cardCls("deep", "md", "flex items-baseline justify-between gap-3 text-lg")}>
         <span>Ещё один язык книги</span>
         <span className="font-semibold whitespace-nowrap">{formatKzt(LANG_EXTRA_KZT)}</span>
       </p>
-      <p className="rounded-card border border-line bg-paper p-4 text-ink-soft">
+      <p className={cardCls("paper", "md", "text-ink-soft")}>
         <strong className="text-ink">Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны.
       </p>
       <p className="text-ink-soft">С новым языком меняется текст согласия — прочитайте его вместе с {storyteller?.name ?? "рассказчиком"} и отметьте галочку:</p>

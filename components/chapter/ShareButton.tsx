@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { buttonCls, MAIN } from "@/components/ui/Button";
 
 // «Отправить семье»: меню «Поделиться» телефона (Web Share API), запасной вариант — копирование,
 // WhatsApp и Telegram. Отправляется публичная ссылка на голос (без токена семьи — её нельзя использовать для записи).
@@ -30,15 +31,16 @@ export function ShareButton({ url, title, text }: { url: string; title: string; 
   }
 
   const msg = encodeURIComponent(`${text} ${url}`);
-  const link = "flex items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink";
+  // три способа в ряд на 390 px — поля узкие, иначе «WhatsApp» переносится; вид — как у кнопки secondary
+  const link = "press flex items-center justify-center rounded-button border border-line bg-paper px-2 py-3 text-ink active:bg-paper-deep";
 
   return (
     <div className="flex flex-col gap-3">
-      <button type="button" onClick={() => void share()} className="button rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark">
+      <button type="button" onClick={() => void share()} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
         Отправить семье
       </button>
       {!more && (
-        <button type="button" onClick={() => setMore(true)} className="text-ink-soft underline underline-offset-4">
+        <button type="button" onClick={() => setMore(true)} className={buttonCls("quiet")}>
           Другие способы
         </button>
       )}
@@ -55,7 +57,7 @@ export function ShareButton({ url, title, text }: { url: string; title: string; 
           >
             Telegram
           </a>
-          <button type="button" onClick={() => void copy()} className={link}>
+          <button type="button" onClick={() => void copy()} className={`${link} min-h-12`}>
             {copied ? "Готово ✓" : "Ссылка"}
           </button>
         </div>

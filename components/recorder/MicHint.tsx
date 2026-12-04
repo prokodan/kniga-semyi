@@ -4,6 +4,8 @@
 // разрешение не «granted», скрыть — «Понятно» (запоминаем на этом устройстве).
 import { useEffect, useState } from "react";
 import { isAppleWebKit } from "./mime";
+import { buttonCls } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 
 const KEY = "ks:mic-hint-hidden";
 
@@ -36,7 +38,7 @@ export function MicHint() {
 
   if (!show) return null;
   return (
-    <div className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3 text-sm text-ink-soft" role="note" aria-label="Подсказка про микрофон">
+    <div className={cardCls("deep", "sm", "flex flex-col gap-2 text-sm text-ink-soft")} role="note" aria-label="Подсказка про микрофон">
       <p>🎙 {MIC_HINT}</p>
       <button
         type="button"
@@ -48,7 +50,7 @@ export function MicHint() {
           }
           setShow(false);
         }}
-        className="min-h-12 self-start rounded-button border border-line px-4 py-2"
+        className={buttonCls("secondary", "md", "self-start")}
       >
         Понятно
       </button>
