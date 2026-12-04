@@ -73,6 +73,44 @@ describe("#778: словарь, собранный до U3, — правилам
     expect(plan.facts.find((f) => f.id === "c1")).toBeUndefined();
   });
 
+  it("место из нескольких слов с первым словом со строчной («шахта имени Ленина», «улица Бая Жорокова») — место, не трогаем", () => {
+    const input = legacy();
+    input.chapters.push(
+      chapter(
+        "c3",
+        "Отец на шахте имени Ленина работал, а жили мы на улице Бая Жорокова. Потом он в акимат пошёл, а дед на целину уехал.",
+        "Отец работал на шахте имени Ленина, жили мы на улице Бая Жорокова.",
+        [fact("place", "шахта имени Ленина"), fact("place", "улица Бая Жорокова"), fact("place", "акимат"), fact("place", "целина")],
+      ),
+    );
+    input.entities.push(entity("place", "шахта имени Ленина", ["c3"]), entity("place", "улица Бая Жорокова", ["c3"]), entity("place", "акимат", ["c3"]), entity("place", "целина", ["c3"]));
+    const plan = planDictionaryCleanup({ ...input, rules: ["places"] });
+    expect(plan.places.map((p) => p.name).sort()).toEqual(["Рисе", "Товарнике", "акимат", "целина"]);
+    expect(plan.facts.find((f) => f.id === "c3")!.facts.map((f) => f.value)).toEqual(["шахта имени Ленина", "улица Бая Жорокова"]);
+  });
+
+  it("имя из словаря или facts главы в тексте не трогаем, даже если расшифровка записала его со строчной («бабка пелагея»)", () => {
+    const input = legacy();
+    input.chapters.push(
+      chapter("c3", "дед иван кузнецом был, бабка пелагея дома, а потом к тёте нюре на рисе поехали", "Дед Иван кузнецом был, бабка Пелагея дома, а потом к тёте Нюре на Рисе поехали.", [fact("person", "Нюра", "тётя")]),
+    );
+    input.entities.push(entity("person", "Пелагея", ["c3"], { description: "бабка" }), entity("person", "Иван", ["c3"], { description: "дед" }));
+    // «Рисе» — запись словаря: бытовым словом её делает правило places (без него текст не трогаем)
+    expect(planDictionaryCleanup({ ...input, rules: ["text"] }).texts).toEqual([]);
+    const plan = planDictionaryCleanup({ ...input, rules: ["places", "text"] });
+    expect(plan.texts.find((t) => t.id === "c3")).toEqual({ id: "c3", text_ru: "Дед Иван кузнецом был, бабка Пелагея дома, а потом к тёте Нюре на рисе поехали.", fixed: ["Рисе"] });
+  });
+
+  it("человек подписан самим словом семьи («Хальмони» без имени) — остаётся на древе, второй записи-слова не нужно", () => {
+    const input = legacy();
+    input.chapters.push(chapter("c3", "Хальмони кукси варила.", "Хальмони кукси варила.", [fact("person", "Хальмони", "бабушка")]));
+    const h = entity("person", "Хальмони", ["c3"], { description: "хальмони" });
+    input.entities.push(h);
+    const plan = planDictionaryCleanup(input);
+    expect(plan.words).toEqual([{ do: "insert", word: "омани", storyIds: ["c1"] }]);
+    expect(plan.notes).toEqual([{ why: "kin-stays", id: h.id }]);
+  });
+
   it("«Амани» → слово семьи «омани»; человек «Амани» — прежнее написание мамы по имени (одна мама)", () => {
     const input = legacy();
     const plan = planDictionaryCleanup(input);
