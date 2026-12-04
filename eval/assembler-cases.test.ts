@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Кейсы eval сборщика (#483): глава «Корни» Сәуле из отчёта #483 — все пять 🔴; глава по правилам после разбора — все 🟢.
 import { describe, expect, it } from "vitest";
 import { SAULE_ROOTS, SAULE_ROOTS_ASSEMBLED } from "@/fixtures/assemble/saule-roots";
@@ -62,7 +63,7 @@ describe("волна 3a: кейсы хвостов сборщика (#513, #531)
   ].join("\n\n");
 
   it("глава после #511 — три кейса #531 🔴; та же глава после правок кодом (compose) — 🟢", () => {
-    expect(TAIL_CASES.map((c) => c.id)).toEqual(["531-subject", "531-ladder-head", "531-naming", "513-epigraph-childhood", "513-epigraph-love", "513-epigraph-legacy", "616-name-list"]);
+    expect(TAIL_CASES.map((c) => c.id)).toEqual(["531-subject", "531-ladder-head", "531-naming", "513-epigraph-childhood", "513-epigraph-love", "513-epigraph-legacy", "782-subtitle-saule-childhood", "782-subtitle-pak-hardship", "616-name-list"]);
     const before = runTailCases("saule", "roots", { text: ROOTS_511, answers });
     expect(before.map((x) => [x.id, x.ok])).toEqual([["531-subject", false], ["531-ladder-head", false], ["531-naming", false]]);
     expect(before[0]!.detail).toContain("Тихий, высокий");
@@ -70,6 +71,21 @@ describe("волна 3a: кейсы хвостов сборщика (#513, #531)
     expect(before[2]!.detail).toContain("3 раза");
     const c = compose(SAULE_ROOTS, outputSchemas.assemble.parse(structuredClone(SAULE_ROOTS_ASSEMBLED)));
     expect(runTailCases("saule", "roots", { text: readerText(c), answers, epigraph: c.epigraph, subtitle: c.subtitle }).filter((x) => !x.ok)).toEqual([]);
+  });
+
+  // S2 (находка Данила 04.12, #782 п. 5): строка промпта assemble.md и кейс на той же фразе
+  it("подзаголовок главы не повторяет её первую фразу: «Уштобе, сорок первый» — 🔴; образ из другого места главы — 🟢; строка есть в промпте", () => {
+    const text = "Уштобе, сорок первый. Мне одиннадцать, отца забрали в трудармию.\n\nМама одна нас поднимала, шила по ночам.";
+    const run = (subtitle?: string) => runTailCases("pak", "hardship", { text, answers: [], subtitle }).map((x) => [x.id, x.ok, x.detail]);
+    expect(run("Уштобе, сорок первый")).toEqual([["782-subtitle-pak-hardship", false, "подзаголовок = начало главы: «Уштобе, сорок первый»"]]);
+    expect(run("Уштобе, сорок первый.")[0]![1]).toBe(false);
+    expect(run("Мама шила по ночам")).toEqual([["782-subtitle-pak-hardship", true, "«Мама шила по ночам»"]]);
+    // одно слово в начале фразы — не повтор («Мама» перед «Мама одна нас поднимала…»), как в сборке (compose, 6б)
+    expect(runTailCases("pak", "hardship", { text: "Мама одна нас поднимала, шила по ночам.", answers: [], subtitle: "Мама" })[0]!.ok).toBe(true);
+    expect(run()).toEqual([["782-subtitle-pak-hardship", true, "подзаголовка нет"]]);
+    const prompt = readFileSync("prompts/assemble.md", "utf8");
+    expect(prompt).toContain("Подзаголовок не повторяет первую фразу главы");
+    expect(prompt).toContain("«Уштобе, сорок первый»");
   });
 
   it("#616 → 04.12: nikolai · Корни — короткое перечисление (три имени одной фразой) остаётся фразой и абзацем-перечнем не считается; длинный перечень фразой — 🔴, после раскладки кодом (compose) — 🟢; #571: кейс 483-repeat после правки кодом — 🟢", () => {

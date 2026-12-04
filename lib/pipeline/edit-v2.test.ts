@@ -88,12 +88,14 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     // вход и ключ прежние байт в байт: PLAIN — та же история без пометки, её числа сняты кодом main до правки.
     // U3 (04.12, багфикс без флага): ядро корё-сарам (Посьет, Уштобе, омани…) стоит в hints сразу после подсказок семьи —
     // hints у RU+KR в другом порядке и в prompts/edit.md правила U3 — ключи ai_cache редактуры новые (прежние — 961b7209… / abb006d8… / ad33ad19…).
-    const MAIN_KEY = "d1de2a803f818627ec0fdf51d6b263f4ab5ccd8492ce043d43136a33a8ca9b46";
+    // S2 (04.12, правка текста промпта без флага): в prompts/edit.md пример склейки «допоночи» → «до ночи» и правило
+    // «не добавляй смысла, которого не было» — ключи ai_cache редактуры новые (прежние — d1de2a80… / f117517c…); вход edit прежний.
+    const MAIN_KEY = "07fb8b3bd3b4d0e31238ef4b99b05d11ca093ab11072e6ae78529814262f4c04";
     const MAIN_INPUT_SHA = "fcb9f92125f7fb4ca47b9505e6c5e9b62eaca1b4ba6ca9e70c80c6d021173607";
     const PLAIN = MAIN.replace(" Там […] пел.", " Там он пел.");
     const plain = await runEdit({ on: false, packs: ["general", "koryo"], transcript: PLAIN });
     expect(sha256(JSON.stringify(plain.input))).toBe("4232f6600aafcaba037068d9c6c0fbc1d7e17d2d8b32bc894ec32afa6df5ac99");
-    expect(await cacheKey(plain.input)).toBe("f117517c908bf1ae43e4aad3faef7aef4e592aa85592ebd525acc4f6a651609e");
+    expect(await cacheKey(plain.input)).toBe("2e0e5470e0380147d2c3655569e1e1a78936643fe872d8d758ac944d839b61e1");
     for (const packs of [["general", "koryo"], ["general", "kz"]]) {
       const off = await runEdit({ on: false, packs });
       const noMethod = await runEdit({ on: true, withMethod: false, packs });
@@ -316,10 +318,16 @@ describe("edit v2 (#426, флаг book_assembler)", () => {
     const u3 = EDIT_V2_CASES.find((x) => x.id === "kim-posyet-u3")!;
     const stagingU3 = "Родители мои из Подпосьета. Нас в Товарнике привезли в Уштобе. Амани работала допоночи, помогала совсем на огороде работала. Аппади потом бригадир на Рисе был. Кимчи амани солила.";
     expect(ruleMisses(checkEditCase(u3, { text_ru: stagingU3, title: "Из-под Посьета" }))).toEqual([
-      "склейка «допоночи» осталась; оговорка «помогала совсем на огороде» осталась; «Подпосьет» вместо «из-под Посьета»; «товарняк» стал местом «Товарник»; «рис» с заглавной",
+      "склейка «допоночи» осталась; оговорка «помогала совсем на огороде» осталась; «Подпосьет» вместо «из-под Посьета»; «товарняк» стал местом «Товарник»; «рис» с заглавной; нет: «допоночи» → «до ночи»",
     ]);
-    const goodU3 = "Ну, значит… Родители мои из-под Посьета. В тридцать седьмом нас в товарняке привезли в Уштобе. Омани работала до полночи, помогала, на огороде работала. Аппади потом бригадир на рисе был. Кимчи омани солила сама.";
+    const goodU3 = "Ну, значит… Родители мои из-под Посьета. В тридцать седьмом нас в товарняке привезли в Уштобе. Омани работала до ночи, помогала, на огороде работала. Аппади потом бригадир на рисе был. Кимчи омани солила сама.";
     expect(ruleMisses(checkEditCase(u3, { text_ru: goodU3, title: "Из-под Посьета" }))).toEqual([]);
+    // S2 (находка Данила 04.12): «допоночи» — это «до ночи»; «до полночи» добавляет смысл, которого не было
+    for (const wrong of ["до полночи", "до полуночи"]) {
+      expect(ruleMisses(checkEditCase(u3, { text_ru: goodU3.replace("до ночи", wrong), title: "Из-под Посьета" }))).toEqual([
+        "склейка «допоночи» стала «до полночи» — добавлен смысл, которого не было; нет: «допоночи» → «до ночи»",
+      ]);
+    }
     // атрибуция (eval PR #463, kim): ответ «Жену звали Тен Галина» на вопрос о хальмони — о жене
     const kim = EDIT_V2_CASES.find((x) => x.id === "kim-halmoni-wife")!;
     expect(inputOn(kim).storytellerName).toBe("Ким Николай Петрович");
