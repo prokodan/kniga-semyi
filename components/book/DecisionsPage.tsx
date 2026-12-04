@@ -18,8 +18,8 @@ import { RecipeCard } from "./RecipeCard";
 
 type Action = (fd: FormData) => void | Promise<void>;
 
-const details =
-  "group rounded-card border border-line bg-paper [interpolate-size:allow-keywords] [&::details-content]:h-0 [&::details-content]:overflow-hidden [&::details-content]:transition-all [&::details-content]:duration-240 motion-reduce:[&::details-content]:transition-none [&::details-content]:[transition-behavior:allow-discrete] open:[&::details-content]:h-auto";
+// #818: плавное раскрытие и в Safari — класс Disclosure (grid-rows 0fr → 1fr, общий CSS), тело — в .disclosure-body
+const details = "disclosure group rounded-card border border-line bg-paper";
 const summary = "flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden";
 // D2: кнопки решений — базовые (primary / secondary); выбранный вариант — чернилами, как было
 const btn = "min-h-12 w-full rounded-button px-4 py-3 text-base";
@@ -96,6 +96,7 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
             ›
           </span>
         </summary>
+        <div className="disclosure-body">
         <div className="flex flex-col gap-3 px-4 pb-4">
           <Change item={item} />
           <p className="text-ink-soft">{item.text}</p>
@@ -126,6 +127,7 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
                 </Link>
               ))
             : null}
+        </div>
         </div>
       </details>
     </li>
@@ -161,6 +163,7 @@ function ViewChoice({ item, view, caps, action, hidden }: { item: DecisionItem; 
             ›
           </span>
         </summary>
+        <div className="disclosure-body">
         <div className="flex flex-col gap-3 px-4 pb-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className={`flex flex-col gap-2 rounded-card px-4 py-3 ${asChapter ? "border border-jade/50 bg-paper-deep" : "bg-paper-deep"}`}>
@@ -188,6 +191,7 @@ function ViewChoice({ item, view, caps, action, hidden }: { item: DecisionItem; 
             {option(asChapter, "Главой")}
             {option(!asChapter, "Рассказами")}
           </div>
+        </div>
         </div>
       </details>
     </li>
@@ -263,11 +267,13 @@ export function DecisionsPage({
                 ›
               </span>
             </summary>
+            <div className="disclosure-body">
             <ul className="flex flex-col gap-3 px-4 pb-4">
               {done.map((item) => (
                 <Fact key={`${item.ref.type}:${item.ref.id}`} item={item} caps={caps} action={action} hidden={hidden} treeHref={view.hrefs.tree} />
               ))}
             </ul>
+            </div>
           </details>
         ) : null}
       </section>

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ContinueRecording } from "./ContinueRecording";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
@@ -71,7 +73,7 @@ export function CheckoutForm({
 
   if (paidNow && recordHref) {
     return (
-      <section ref={paidRef} className="flex flex-col gap-3 rounded-card border border-jade/40 bg-paper p-5" aria-labelledby="paid-title" role="status">
+      <section ref={paidRef} className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")} aria-labelledby="paid-title" role="status">
         <h2 id="paid-title" className="font-serif text-2xl">
           Спасибо! Книга заказана (демо) ✓
         </h2>
@@ -79,9 +81,9 @@ export function CheckoutForm({
         <ContinueRecording
           href={recordHref}
           voice={voice}
-          className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper"
+          className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
         />
-        <Link href={`/extras/${token}?paid=1`} className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink">
+        <Link href={`/extras/${token}?paid=1`} className={buttonCls("secondary", "md", "w-full")}>
           К допам →
         </Link>
       </section>
@@ -102,8 +104,8 @@ export function CheckoutForm({
               return (
                 <label
                   key={p.id}
-                  className={`flex min-h-12 cursor-pointer items-start gap-3 rounded-card border p-4 ${
-                    active ? "border-seal bg-paper-deep shadow-card" : "border-line bg-paper"
+                  className={`press flex min-h-14 cursor-pointer items-start gap-3 rounded-card border p-4 ${
+                    active ? "border-seal bg-paper-deep" : "border-line bg-paper"
                   }`}
                 >
                   <input
@@ -134,7 +136,7 @@ export function CheckoutForm({
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-2 font-serif text-2xl">Допы</legend>
           {extras.map((e) => (
-            <label key={e.id} className="flex min-h-12 cursor-pointer items-start gap-3 rounded-card border border-line bg-paper p-4">
+            <label key={e.id} className={cardCls("paper", "md", "press flex min-h-14 cursor-pointer items-start gap-3")}>
               <input
                 type="checkbox"
                 checked={chosen.includes(e.id)}
@@ -163,7 +165,7 @@ export function CheckoutForm({
           </h2>
           <ul className="flex flex-col gap-2">
             {soon.map((s) => (
-              <li key={s.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper p-4">
+              <li key={s.id} className={cardCls("paper", "md", "flex flex-col gap-1")}>
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="font-semibold">{s.title}</span>
                   <span className="whitespace-nowrap text-ink-soft">
@@ -191,7 +193,7 @@ export function CheckoutForm({
           type="button"
           onClick={pay}
           disabled={busy || !plan}
-          className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
+          className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
         >
           {busy ? "Оформляем…" : "Оплатить (демо)"}
         </button>

@@ -5,6 +5,7 @@ import { chapterAudioParts, lifeYears, loadChapter, photoSignedUrl } from "@/lib
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { LANG_UI, secondLang, targetLangs, type SecondLang } from "@/lib/pipeline/langs";
 import { verifyListen } from "@/lib/book/qr";
+import { cardCls } from "@/components/ui/Card";
 import { Quote } from "@/components/chapter/Quote";
 import { VoicePlayer } from "@/components/chapter/VoicePlayer";
 import { listenLangs } from "./langs";
@@ -84,9 +85,9 @@ export default async function ListenPage({ params, searchParams }: Props) {
       <div className="flex flex-col items-center gap-3">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage
-          <img src={photo} alt={name} width={144} height={144} fetchPriority="high" className="size-36 rounded-full object-cover shadow-card ring-4 ring-paper-deep" />
+          <img src={photo} alt={name} width={144} height={144} fetchPriority="high" className="size-36 rounded-full object-cover ring-4 ring-paper-deep" />
         ) : (
-          <div aria-hidden className="flex size-36 items-center justify-center rounded-full bg-paper-deep font-serif text-5xl text-muted shadow-card">
+          <div aria-hidden className="flex size-36 items-center justify-center rounded-full border border-line bg-paper-deep font-serif text-5xl text-muted">
             {name.slice(0, 1)}
           </div>
         )}
@@ -117,7 +118,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
       {parts.length ? (
         <VoicePlayer parts={parts} />
       ) : (
-        <p className="rounded-card bg-paper-deep px-5 py-4 text-ink-soft">Запись скоро появится здесь.</p>
+        <p className={cardCls("deep", "none", "px-5 py-4 text-ink-soft")}>Запись скоро появится здесь.</p>
       )}
 
       {(story.quote || alts.some((a) => a.quote)) && (

@@ -4,6 +4,7 @@
 //   пока глава этого раздела не показана главой (иначе его не было бы ни в одной главе).
 // Серверные компоненты без JS. Данные — lib/book/pieces.ts.
 import Link from "next/link";
+import { cardCls } from "@/components/ui/Card";
 import { foreignCaption, type ForeignPiece } from "@/lib/book/pieces";
 
 const href = (token: string, id: string) => `/chapter/${id}?token=${token}`;
@@ -21,7 +22,7 @@ export function ForeignLinks({ token, pieces, alone = false }: { token: string; 
       <ul className="flex flex-col gap-2">
         {pieces.map((p) => (
           <li key={p.storyId} data-testid="foreign-piece-link">
-            <Link href={href(token, p.storyId)} className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3">
+            <Link href={href(token, p.storyId)} className={`press flex min-h-12 items-center justify-between gap-3 active:bg-paper-deep ${cardCls("paper", "none", "px-4 py-3")}`}>
               <span>{foreignCaption(p)}</span>
               <span className="shrink-0 text-sm text-jade">читать →</span>
             </Link>
@@ -37,7 +38,7 @@ export function OrphanPieces({ token, pieces }: { token: string; pieces: readonl
   return (
     <ul className="flex flex-col gap-2">
       {pieces.map((p) => (
-        <li key={p.storyId} data-testid="orphan-piece" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-3">
+        <li key={p.storyId} data-testid="orphan-piece" className={cardCls("paper", "none", "flex flex-col gap-3 px-4 py-3")}>
           {p.text
             ? p.text.split(/\n{2,}/).map((para, i) => (
                 <p key={i} className="font-serif text-lg leading-relaxed whitespace-pre-line">

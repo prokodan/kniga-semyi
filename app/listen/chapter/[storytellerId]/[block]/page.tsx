@@ -69,9 +69,9 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
       <div className="flex flex-col items-center gap-3">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage
-          <img src={photo} alt={name} width={144} height={144} fetchPriority="high" className="size-36 rounded-full object-cover shadow-card ring-4 ring-paper-deep" />
+          <img src={photo} alt={name} width={144} height={144} fetchPriority="high" className="size-36 rounded-full object-cover ring-4 ring-paper-deep" />
         ) : (
-          <div aria-hidden className="flex size-36 items-center justify-center rounded-full bg-paper-deep font-serif text-5xl text-muted shadow-card">
+          <div aria-hidden className="flex size-36 items-center justify-center rounded-full border border-line bg-paper-deep font-serif text-5xl text-muted">
             {name.slice(0, 1)}
           </div>
         )}

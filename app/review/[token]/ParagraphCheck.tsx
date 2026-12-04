@@ -3,6 +3,7 @@
 // причина одной кнопкой (смысл, неестественно, обращение, имя, реалия). Свободный комментарий — по желанию.
 // «Непонятен оригинал» — отметка про текст банка, а не про перевод. «Переписать абзац целиком» — прежняя правка (#353).
 // Отметки — в review_feedback.terms["$"] (lib/quality/marks.ts), edited_text = перевод с правками (считает сервер).
+import { Disclosure } from "@/components/ui/Disclosure";
 import { useState } from "react";
 import type { BookLang } from "@/lib/types";
 import { wordDiff } from "@/app/admin/quality/checks/_lib/core";
@@ -316,8 +317,7 @@ export function ParagraphCheck({
               ))}
             </ul>
           ) : null}
-          <details className="text-sm" open={Boolean(feedback?.comment)}>
-            <summary className="flex min-h-12 cursor-pointer items-center">{s.ownComment.native}</summary>
+          <Disclosure className="text-sm" open={Boolean(feedback?.comment)} summary={s.ownComment.native} summaryClassName="cursor-pointer">
             <textarea
               className="min-h-16 w-full rounded-card border border-line bg-paper p-3 text-base"
               defaultValue={feedback?.comment ?? ""}
@@ -328,7 +328,7 @@ export function ParagraphCheck({
                 if (c !== (feedback?.comment ?? null)) void save(marks, { comment: c, edited_text: edits.length ? null : (feedback?.edited_text ?? null) });
               }}
             />
-          </details>
+          </Disclosure>
           <button
             type="button"
             className={`${ghost} text-sm text-ink-soft`}

@@ -6,6 +6,8 @@ import type { ChapterText } from "@/lib/book/chapters";
 import { chapterVoiceCaption, type NarratorGender } from "@/lib/book/narrator";
 import type { ForeignPiece } from "@/lib/book/pieces";
 import { ForeignLinks } from "@/components/chapter/ForeignPieces";
+import { cardCls } from "@/components/ui/Card";
+import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
 import { ChapterReader } from "./ChapterReader";
 
 const LANG_NAME = { ko: "корейский (한국어)", kk: "казахский (қазақша)" } as const;
@@ -50,7 +52,7 @@ export function ChapterSection({
   foreign?: readonly ForeignPiece[];
 }) {
   return (
-    <section id={anchor} data-testid="section-chapter" className="mt-2 flex scroll-mt-4 flex-col gap-4 rounded-card bg-paper-deep p-4 shadow-card">
+    <section id={anchor} data-testid="section-chapter" className={cardCls("deep", "md", "mt-2 flex scroll-mt-4 flex-col gap-4")}>
       <header className="flex flex-col gap-1">
         <p className="text-sm tracking-widest text-seal uppercase">Глава {number}</p>
         <h3 className="font-serif text-3xl leading-tight">
@@ -71,7 +73,7 @@ export function ChapterSection({
         </p>
       ))}
 
-      <a href={listenHref} className="button flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3">
+      <a href={listenHref} className={`button press flex min-h-14 items-center justify-between gap-3 active:bg-paper-deep ${cardCls("paper", "none", "px-4 py-3")}`}>
         <span className="flex flex-col">
           <span className="font-semibold">{chapterVoiceCaption(gender)}</span>
           <span className="text-sm text-ink-soft">Все голоса главы по порядку · рассказов: {stories.length}</span>
@@ -86,7 +88,7 @@ export function ChapterSection({
         {stories.length > 0 || foreign.length === 0 ? (
           <>
             <p className="text-sm text-muted">Рассказы главы — каждый можно открыть, послушать и поправить имена и даты:</p>
-            <ul className="flex flex-col gap-2">
+            <ul className={groupListCls}>
               {stories.map((s) => (
                 <StoryLink key={s.id} token={token} story={s} />
               ))}
@@ -97,7 +99,7 @@ export function ChapterSection({
         {later.length > 0 && (
           <>
             <p className="mt-1 text-sm text-muted">Записано после сборки главы — войдёт в неё при следующей сборке:</p>
-            <ul className="flex flex-col gap-2">
+            <ul className={groupListCls}>
               {later.map((s) => (
                 <StoryLink key={s.id} token={token} story={s} />
               ))}
@@ -114,7 +116,7 @@ function StoryLink({ token, story }: { token: string; story: ChapterStoryLink })
     <li>
       <Link
         href={`/chapter/${story.id}?token=${token}`}
-        className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-paper px-4 py-3"
+        className={`press ${groupRowCls("md", "justify-between active:bg-paper-deep")}`}
       >
         <span>{story.title}</span>
         <span className={`shrink-0 text-sm ${story.status === "ready" ? "text-jade" : story.status === "failed" ? "text-danger" : "text-muted"}`}>

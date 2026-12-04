@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { ADDITION_TEXT as T, type AdditionView } from "./addition";
 
 // #320: кнопка плашки → POST /api/stories/:id/process { from: "edit" } → страница обновляется и показывает сборку.
@@ -32,7 +34,7 @@ export function AdditionBannerClient(props: { storyId: string; token: string; pl
 
   const draftUrl = `/draft/${storyId}?token=${encodeURIComponent(token)}`;
   return (
-    <section role="status" className="flex flex-col gap-4 rounded-card border border-line bg-paper-deep p-5 shadow-card">
+    <section role="status" className={cardCls("deep", "none", "flex flex-col gap-4 p-5")}>
       <div className="flex flex-col gap-1">
         <p className="font-serif text-xl">✦ {T.title}</p>
         <p className="text-ink-soft">{T.lead}</p>
@@ -49,12 +51,12 @@ export function AdditionBannerClient(props: { storyId: string; token: string; pl
           type="button"
           onClick={() => void rebuild()}
           disabled={state === "busy"}
-          className="min-h-12 rounded-button bg-seal px-5 py-3 font-semibold text-paper disabled:opacity-60"
+          className={buttonCls("primary", "md", MAIN)}
         >
           {state === "busy" ? T.busy : view.edited && state === "confirm" ? T.editedRebuild : T.rebuild}
         </button>
         {view.edited && place === "chapter" && (
-          <Link href={draftUrl} className="inline-flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-5 py-3 text-ink-soft">
+          <Link href={draftUrl} className={buttonCls("secondary")}>
             {T.byHand}
           </Link>
         )}

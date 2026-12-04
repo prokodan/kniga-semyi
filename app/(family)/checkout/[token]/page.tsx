@@ -7,6 +7,8 @@ import { B2B_KZT_PER_STORY } from "@/lib/payments";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { CheckoutForm } from "./CheckoutForm";
 import { ContinueRecording } from "./ContinueRecording";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
 
 export const dynamic = "force-dynamic";
@@ -40,13 +42,13 @@ export default async function CheckoutPage({
         <p className="text-ink-soft">{view.family.name}</p>
       </div>
 
-      <p role="note" className="rounded-card border border-gold/50 bg-paper-deep p-4 text-ink-soft">
+      <p role="note" className={cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
         <strong className="text-ink">Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны — после
         нажатия заказ сразу будет отмечен «оплачено (демо)».
       </p>
 
       {paid && (
-        <section className="flex flex-col gap-3 rounded-card border border-jade/40 bg-paper p-5">
+        <section className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")}>
           <p className="font-serif text-xl">
             Оплачено (демо) ✓ · {paidPlan?.fullTitle ?? "книга"} · {formatKzt(paid.amount_kzt)}
           </p>
@@ -54,15 +56,15 @@ export default async function CheckoutPage({
             <ContinueRecording
               href={recordHref}
               voice={voice}
-              className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper"
+              className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
             />
           )}
           <Link
             href={`/extras/${token}`}
             className={
               recordHref
-                ? "flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-ink"
-                : "button flex items-center justify-center rounded-button bg-jade px-6 py-3 font-semibold text-paper"
+                ? buttonCls("secondary", "md", "w-full")
+                : buttonCls("secondary", "lg", "button w-full", "border-jade/60")
             }
           >
             К допам →

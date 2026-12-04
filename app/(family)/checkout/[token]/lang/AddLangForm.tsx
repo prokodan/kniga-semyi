@@ -2,6 +2,8 @@
 // #306: галочка «Согласен» + «Оплатить (демо)» → POST /api/families/<токен>/langs/add { lang, agree: true }.
 import Link from "next/link";
 import { useState } from "react";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 
 export function AddLangForm({ token, lang, name, price }: { token: string; lang: string; name: string; price: string }) {
   const [agree, setAgree] = useState(false);
@@ -33,14 +35,14 @@ export function AddLangForm({ token, lang, name, price }: { token: string; lang:
   if (done) {
     return (
       <div className="flex flex-col gap-3">
-        <section className="flex flex-col gap-1 rounded-card border border-jade/40 bg-paper p-5">
+        <section className={cardCls("paper", "md", "flex flex-col gap-1", "border-jade/40")}>
           <p className="text-sm tracking-widest text-jade uppercase">Оплачено (демо) ✓</p>
           <p className="font-serif text-2xl">Язык добавлен: {name}</p>
           <p className="text-ink-soft">
             {done.queued > 0 ? `Переводим готовые главы (${done.queued}) — это займёт несколько минут.` : "Новые главы сразу будут с этим переводом."}
           </p>
         </section>
-        <Link href={`/f/${enc}`} className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper">
+        <Link href={`/f/${enc}`} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
           К книге
         </Link>
       </div>
@@ -49,16 +51,16 @@ export function AddLangForm({ token, lang, name, price }: { token: string; lang:
 
   return (
     <div className="flex flex-col gap-3">
-      <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink">
+      <label className={cardCls("paper", "none", "press flex min-h-14 cursor-pointer items-center gap-3 px-4 py-3 text-lg text-ink has-[:checked]:border-ink")}>
         <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="size-5 shrink-0 accent-seal" />
         <span>Согласен</span>
       </label>
-      {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
+      {error && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
       <button
         type="button"
         onClick={() => void pay()}
         disabled={!agree || busy}
-        className="rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
+        className={buttonCls("primary", "lg", `w-full ${MAIN}`)}
       >
         {busy ? "Оформляем…" : `Оплатить ${price} (демо)`}
       </button>

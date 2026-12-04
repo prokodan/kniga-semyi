@@ -2,6 +2,7 @@
 // #353 (QUALITY_LOOP.md §4): /review 2.0 — экран входа «что от вас нужно», режимы «текст» и «слова», «Не знаю —
 // пропустить», автосохранение (каждое действие → POST /api/review/check; черновик правки — ещё и в браузере),
 // прогресс «N из M», итог. Токен — в заголовке x-review-token, не в адресе API.
+import { Disclosure } from "@/components/ui/Disclosure";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BookLang, ReviewAxis, ReviewRatings } from "@/lib/types";
 import {
@@ -416,14 +417,13 @@ export function CheckApp({
                 <Marked text={p.target} terms={item.focusTerms} lang={target} />
               </p>
             ))}
-            <details className="border-t border-line pt-2 text-ink-soft">
-              <summary className="min-h-12 cursor-pointer py-3 text-sm">{s.showSource.native}</summary>
+            <Disclosure className="border-t border-line pt-2 text-ink-soft" summary={s.showSource.native} summaryClassName="cursor-pointer py-3 text-sm">
               {item.paragraphs.map((p, i) => (
                 <p key={i} lang="ru" className="mb-2 whitespace-pre-wrap">
                   {p.source}
                 </p>
               ))}
-            </details>
+            </Disclosure>
           </section>
           <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4" aria-label={s.termsTitle.native}>
             <Bi l={s.termsTitle} className="font-serif text-lg" />
@@ -549,12 +549,9 @@ export function CheckApp({
                 {sets}
               </div>
             ) : (
-              <details key="opt" className="flex flex-col gap-4" data-testid="criteria-more">
-                <summary className="flex min-h-12 cursor-pointer items-center text-ink-soft">
-                  <Bi l={s.moreRatings} />
-                </summary>
-                <div className="mt-2 flex flex-col gap-4">{sets}</div>
-              </details>
+              <Disclosure key="opt" data-testid="criteria-more" summary={<Bi l={s.moreRatings} />} summaryClassName="cursor-pointer text-ink-soft" bodyClassName="mt-2 flex flex-col gap-4">
+                {sets}
+              </Disclosure>
             );
           })}
           {commentBox}

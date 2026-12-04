@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loadChapter } from "@/lib/book/chapter";
@@ -66,7 +68,7 @@ export default async function DraftPage({
       <AdditionBanner story={story} token={token} place="draft" />
 
       {hint ? (
-        <p data-testid="draft-hint" className="rounded-card border border-jade/50 bg-paper px-4 py-3 text-elder text-ink-soft">
+        <p data-testid="draft-hint" className={cardCls("paper", "none", "px-4 py-3 text-elder text-ink-soft", "border-jade/50")}>
           Подсказка из «Решений»: здесь сейчас — «{hint.was}», а в главе «{hint.where}» — «{hint.now}». Если правильно «{hint.now}», поправьте
           текст и сохраните.
         </p>
@@ -83,9 +85,9 @@ export default async function DraftPage({
           linkQuote={linkQuote}
         />
       ) : (
-        <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-6 shadow-card">
+        <section className={cardCls("deep", "lg", "flex flex-col gap-4")}>
           <p className="text-elder">Глава ещё собирается. Как только она будет готова, здесь можно будет поправить текст.</p>
-          <Link href={chapterUrl} className="button rounded-button bg-seal px-6 py-4 text-center text-lg font-semibold text-paper">
+          <Link href={chapterUrl} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
             Открыть главу
           </Link>
         </section>

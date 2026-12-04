@@ -12,6 +12,8 @@ import { QrCode } from "@/components/chapter/QrCode";
 import { ShareButton } from "@/components/chapter/ShareButton";
 import { Spread } from "@/components/chapter/Spread";
 import { StoryWaiting } from "@/components/chapter/StoryWaiting";
+import { BackLink } from "@/components/ui/AppHeader";
+import { buttonCls } from "@/components/ui/Button";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { flag } from "@/lib/flags";
 import { NamesNote } from "./NamesNote";
@@ -70,18 +72,16 @@ export default async function ChapterPage({
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
-      <nav className="flex items-center justify-between gap-4">
+      <nav className="flex min-h-14 items-center justify-between gap-4 border-b border-line">
         {/* U1 (#770, флаг book_nav): «назад» — к странице раздела книги, откуда пришли; без флага — к странице семьи */}
         {sectionBack ? (
-          <Link href={sectionBack.href} data-testid="back-to-section" className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
+          <BackLink href={sectionBack.href} data-testid="back-to-section">
             ← {sectionBack.label}
-          </Link>
+          </BackLink>
         ) : (
-          <Link href={`/f/${token}`} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
-            ← {family.name}
-          </Link>
+          <BackLink href={`/f/${token}`}>← {family.name}</BackLink>
         )}
-        <p className="hidden text-sm tracking-widest text-muted uppercase sm:block">
+        <p className="hidden text-xs tracking-widest text-muted uppercase sm:block">
           Книга семьи{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
         </p>
       </nav>
@@ -89,9 +89,9 @@ export default async function ChapterPage({
       <header className="flex items-center gap-5">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage на час
-          <img src={photo} alt={name} className="size-24 rounded-card object-cover shadow-card md:size-32" />
+          <img src={photo} alt={name} className="size-24 rounded-card border border-line object-cover md:size-32" />
         ) : (
-          <div aria-hidden className="flex size-24 items-center justify-center rounded-card bg-paper-deep font-serif text-4xl text-muted md:size-32">
+          <div aria-hidden className="flex size-24 items-center justify-center rounded-card border border-line bg-paper-deep font-serif text-4xl text-muted md:size-32">
             {name.slice(0, 1)}
           </div>
         )}
@@ -140,13 +140,13 @@ export default async function ChapterPage({
 
           <Link
             href={`/draft/${story.id}?token=${encodeURIComponent(token)}`}
-            className="inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-button border border-line bg-paper px-5 py-3 text-ink-soft"
+            className={buttonCls("secondary", "md", "self-start")}
           >
             ✎ Исправить имена и даты
           </Link>
           <Link
             href={`/f/${token}/names`}
-            className="-mt-4 inline-flex min-h-12 items-center gap-2 self-start text-ink-soft underline-offset-4 hover:underline"
+            className={buttonCls("quiet", "md", "-mt-4 self-start")}
           >
             Словарь имён: одно имя — сразу во всех главах →
           </Link>
