@@ -1,6 +1,7 @@
 // D2 «Переплёт»: снимки «до / после» трёх экранов для PR — хаб книги демо-семьи, запись (идёт запись) и киоск АКНЦ на
 // планшете в альбомной ориентации (идёт запись). Без проверок поведения: только снимки (e2e-screens/d2/, артефакт CI
-// kiosk-screens). Только проект iphone: одного набора хватает. Запись не отправляем — черновик остаётся на телефоне.
+// kiosk-screens) и base64 в лог (строки «D2-JPG <имя> <base64>» — для агентов без доступа к артефактам).
+// Только проект iphone: одного набора хватает. Запись не отправляем — черновик остаётся на телефоне.
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_FAMILY } from "@/fixtures/demo/family";
 import { E2E_ENV, fakeMicrophone } from "./support";
@@ -10,7 +11,8 @@ const DIR = "e2e-screens/d2";
 async function snap(page: Page, name: string, size: { width: number; height: number }, fullPage = true) {
   await page.setViewportSize(size);
   await page.waitForTimeout(400); // появление страницы (180 мс) и раскрытия (240 мс) — до конца
-  await page.screenshot({ path: `${DIR}/${name}.jpg`, type: "jpeg", quality: 70, fullPage });
+  const jpg = await page.screenshot({ path: `${DIR}/${name}.jpg`, type: "jpeg", quality: 60, fullPage });
+  console.log(`D2-JPG ${name} ${jpg.toString("base64")}`);
 }
 
 test.describe("D2 снимки", () => {
