@@ -201,9 +201,36 @@ for (const { mode, label } of MODES) {
         },
       );
 
+      // ── сборщик глав: в CI нет таймера (в проде / на staging — pg_cron раз в 5 мин, рассказ «отлёживается» 10 мин,
+      // ASSEMBLE_DELAY_MS), поэтому шаги зовём сами, как e2e/admin.spec.ts. Меряем чистое время шагов.
+      await step(page, facts, "4b сборщик: шаги /api/cron/assemble для «Корней» и «Детства»", async () => {
+        const { data: tel } = await db().from("storytellers").select("id").eq("family_id", familyId).limit(1).single();
+        const headers = { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` };
+        const out: Record<string, { units: string[]; ms: number }> = {};
+        for (const block of ["roots", "childhood"]) {
+          const units: string[] = [];
+          const t0 = Date.now();
+          let last: { unit?: string; status?: string; more?: boolean; note?: string } = { more: true };
+          for (let i = 0; i < 15 && last.more; i++) {
+            const r = await page.request.post("/api/cron/assemble", { headers, data: { family: familyId, storyteller: tel!.id, block }, timeout: 120_000 });
+            if (!r.ok()) {
+              units.push(`HTTP ${r.status()} ${(await r.text()).slice(0, 120)}`);
+              break;
+            }
+            last = await r.json();
+            units.push(`${last.unit}:${last.status}${last.note ? ` (${last.note})` : ""}`);
+          }
+          out[block] = { units, ms: Date.now() - t0 };
+        }
+        facts.assemble = out;
+      });
+
       // ── хаб и две главы ──
       const chapterWait: Record<string, number | null> = { roots: null, childhood: null };
       await step(page, facts, "5 хаб: «Корни» и «Детство» — главами (ждём сборку)", async () => {
+        await page.goto(`/f/${token}`, { timeout: 120_000 });
+        facts.hubStatusesFirst = await page.locator("li[data-section]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-section")}:${e.getAttribute("data-status")}`));
+        await shot(page, facts, "08a-hub-first", true);
         for (const [block, since] of [
           ["roots", rootsDoneAt],
           ["childhood", childhoodDoneAt],
@@ -213,7 +240,7 @@ for (const { mode, label } of MODES) {
             await page.goto(`/f/${token}`, { timeout: 120_000 });
             await expect(page.getByTestId("book-hub")).toBeVisible({ timeout: 30_000 });
             await expect(page.locator(`li[data-section="${block}"]`)).toHaveAttribute("data-status", "chapter", { timeout: 2_000 });
-          }).toPass({ timeout: 8 * 60_000, intervals: [3000, 5000, 10_000] });
+          }).toPass({ timeout: 2 * 60_000, intervals: [3000, 5000, 10_000] });
           chapterWait[block] = Date.now() - (since || t0);
         }
         facts.chapterWaitMs = chapterWait;
@@ -243,12 +270,12 @@ for (const { mode, label } of MODES) {
 
       await step(page, facts, "7 база: главы, литературная запись, KR «Корни», распознавание", async () => {
         const d = db();
-        const { data: ch } = await d.from("book_chapters").select("block, lang, status, text, scores, captions, created_at, updated_at").eq("family_id", familyId);
+        const { data: ch } = await d.from("book_chapters").select("block, lang, status, text, scores, captions, checks, error, created_at, updated_at").eq("family_id", familyId);
         const { data: st } = await d.from("stories").select("id, block, status, created_at, updated_at, text_ru, transcript, transcript_live, asr_unsure, error").eq("family_id", familyId).order("created_at");
         const paras = (t: string | null) => (t ?? "").split(/\n{2,}/).filter((p) => p.trim()).length;
         facts.chapters = (ch ?? []).map((c) => {
           const s = (c.scores ?? {}) as { polish?: { stage?: string; applied?: boolean; issues?: unknown[] } };
-          return { block: c.block, lang: c.lang, status: c.status, chars: (c.text ?? "").length, paragraphs: paras(c.text), captions: Array.isArray(c.captions) ? c.captions.length : null, polish: s.polish ? { stage: s.polish.stage, applied: s.polish.applied, issues: (s.polish.issues ?? []).length } : null, created_at: c.created_at, updated_at: c.updated_at };
+          return { block: c.block, lang: c.lang, status: c.status, chars: (c.text ?? "").length, paragraphs: paras(c.text), captions: Array.isArray(c.captions) ? c.captions.length : null, polish: s.polish ? { stage: s.polish.stage, applied: s.polish.applied, issues: (s.polish.issues ?? []).length } : null, checks: JSON.stringify(c.checks ?? null).slice(0, 300), error: c.error, created_at: c.created_at, updated_at: c.updated_at };
         });
         const ruRoots = (ch ?? []).find((c) => c.block === "roots" && c.lang === "ru");
         const koRoots = (ch ?? []).find((c) => c.block === "roots" && c.lang === "ko");
@@ -273,7 +300,8 @@ for (const { mode, label } of MODES) {
         await shot(page, facts, "12-decisions", true);
         // заглушка ИИ сомнений не даёт: кладём два «неуверенных» места книжной расшифровки, как в e2e word-check
         const d = db();
-        const { data: s } = await d.from("stories").select("id, text_ru").eq("family_id", familyId).eq("status", "ready").eq("block", "roots").limit(1).single();
+        const { data: s } = await d.from("stories").select("id, text_ru").eq("family_id", familyId).eq("status", "ready").not("text_ru", "is", null).limit(1).maybeSingle();
+        if (!s) throw new Error("нет готового рассказа — некуда подложить сомнение");
         const word = ((s!.text_ru as string).match(/[А-ЯЁ][а-яё]{4,}/) ?? ["Уштобе"])[0];
         const sentence = ((s!.text_ru as string).split(/(?<=[.!?])\s+/).find((x) => x.includes(word)) ?? word).toLowerCase();
         await d.from("stories").update({ asr_unsure: [{ heard: word, suggestion: "", reason: "QA: расслышали неуверенно", sentence }] }).eq("id", s!.id);

@@ -72,8 +72,14 @@ export function dump(facts: Facts) {
 export async function slow3g(page: Page) {
   await page.route("**/*", async (route) => {
     const req = route.request();
+    // запросы с телом (загрузка записи, server actions) — только задержка и родной запрос: WebKit при route.fetch теряет
+    // тело Blob / File (1-й прогон: «аудиофайл пустой» у всех рассказов iPhone)
+    if (req.method() !== "GET") {
+      const len = Number((await req.allHeaders())["content-length"] ?? 0) || 0;
+      await new Promise((r) => setTimeout(r, 2000 + (len / 50_000) * 1000));
+      return route.continue();
+    }
     const t0 = Date.now();
-    const up = req.postDataBuffer()?.length ?? 0;
     let res;
     try {
       res = await route.fetch({ timeout: 120_000 });
@@ -81,8 +87,7 @@ export async function slow3g(page: Page) {
       return route.abort();
     }
     const body = await res.body().catch(() => Buffer.alloc(0));
-    const want = 2000 + ((body.length + up) / 50_000) * 1000;
-    const wait = want - (Date.now() - t0);
+    const wait = 2000 + (body.length / 50_000) * 1000 - (Date.now() - t0);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     await route.fulfill({ response: res, body });
   });

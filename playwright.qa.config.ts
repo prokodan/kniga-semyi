@@ -16,7 +16,7 @@ export default defineConfig({
   retries: 0,
   workers: 3,
   fullyParallel: true,
-  use: { ...base.use, trace: "retain-on-failure", screenshot: "off" },
+  use: { ...base.use, trace: "retain-on-failure", screenshot: "off", actionTimeout: 60_000 },
   projects: E2E_PROD_MODE
     ? [setup, { name: "prod-iphone", use: iphone, testMatch: /qa\/invite\.prod\.qa\.ts/, dependencies: ["setup"] }, { name: "prod-pixel", use: pixel, testMatch: /qa\/invite\.prod\.qa\.ts/, dependencies: ["setup"] }]
     : [setup, { name: "iphone", use: iphone, testMatch: /qa\/(path|admin)\.qa\.ts/, dependencies: ["setup"] }, { name: "pixel", use: pixel, testMatch: /qa\/(path|admin)\.qa\.ts/, dependencies: ["setup"] }],

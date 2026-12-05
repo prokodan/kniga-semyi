@@ -30,10 +30,11 @@ async function seedFamilies(project: string): Promise<{ book: string; total: num
   return { book, total: total ?? 0 };
 }
 
+let cdp: import("@playwright/test").CDPSession | null = null;
 async function cpu(page: Page, rate: number) {
   if (test.info().project.name !== "pixel") return false;
-  const s = await page.context().newCDPSession(page);
-  await s.send("Emulation.setCPUThrottlingRate", { rate });
+  cdp ??= await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate });
   return true;
 }
 
@@ -98,6 +99,7 @@ test("админка на телефоне при 60+ семьях, киоск, 
     facts.familyMode = measures;
 
     await step(page, facts, "«Режим семьи по приглашению» и «Режим новых семей киоска» на телефоне (и вернуть)", async () => {
+      await cpu(page, 1); // замер переключателей — без замедления CPU
       await adminLogin(page, "/admin");
       await page.goto("/admin/families?source=family", { timeout: 120_000 });
       const inv = page.getByRole("region", { name: "Режим семьи по приглашению" });
@@ -134,10 +136,11 @@ test("админка на телефоне при 60+ семьях, киоск, 
       const tag = size ? "tablet" : "phone";
       await step(page, facts, `киоск /kiosk (${tag})`, async () => {
         if (size) await page.setViewportSize(size);
+        await page.context().clearCookies(); // вход киоска с прошлого шага — снова экран PIN
         await page.goto("/kiosk", { timeout: 120_000 });
         await shot(page, facts, `kiosk-pin-${tag}`);
         facts[`kioskPinSmall_${tag}`] = await smallTargets(page, 64, "body");
-        await page.getByLabel("PIN волонтёра").fill(E2E_ENV.KIOSK_PIN);
+        await page.getByLabel("PIN волонтёра").fill(E2E_ENV.KIOSK_PIN, { timeout: 30_000 });
         await page.getByRole("button", { name: "Войти" }).click();
         await expect(page.getByRole("heading", { name: "Очередь дня" })).toBeVisible({ timeout: 60_000 });
         await shot(page, facts, `kiosk-queue-${tag}`);

@@ -22,7 +22,7 @@ test("приглашение без секрета → обычная форма
         await expect(page.getByText("По приглашению команды")).toHaveCount(0);
         await expect(page.locator('input[name="invite"]')).toHaveCount(0);
         await expect(page.getByRole("group", { name: "1. Кто будет рассказывать" })).toHaveCount(0); // это форма v2
-        await expect(page.getByRole("alert")).toHaveCount(0);
+        await expect(page.locator("main").getByRole("alert")).toHaveCount(0); // вне main — объявитель маршрутов Next.js
         await shot(page, facts, `start-${tag}`, true);
         facts[`small_${tag}`] = await smallTargets(page, 48);
       });
