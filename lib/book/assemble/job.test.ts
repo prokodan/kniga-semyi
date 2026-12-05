@@ -128,6 +128,10 @@ function setup(
     polish?: (text: string) => string;
     /** Чат D: расхождения судьи фактов (по умолчанию — нет) */
     polishIssues?: { kind: string; original: string; polished: string; detail: string }[];
+    /** W2: исправления судьи фактов (restored) */
+    polishRestored?: { original: string; polished: string; story: string; detail: string }[];
+    /** W2: сборщик «искажает» текст истории (по умолчанию — текст как есть) */
+    assemble?: (text: string) => string;
   } = {},
 ) {
   const judgeScript = [...(o.judge ?? [])];
@@ -141,6 +145,7 @@ function setup(
     book_chapters: [],
   });
   const calls: { step: string; link: boolean; note?: string; lang?: string; from?: string; avoid?: string[]; confirm?: boolean; text?: string; noCache?: boolean; questions?: string[]; to?: string }[] = [];
+  const judged: { original: string; polished: string; stories?: string[] }[] = [];
   const backs = [...(o.back ?? [])];
   const confirms = [...(o.confirm ?? [])];
   const links = [...(o.link ?? ["Так мы и жили на краю города, а потом началась моя школа."])];
@@ -160,10 +165,13 @@ function setup(
     if (step === "assemble" && input.link) return { parts: [{ stories: ["s1"], text: links.shift() ?? "Теперь про школу.", ladder: false }], epigraph: "", subtitle: "" };
     if (step === "assemble") {
       const stories = input.stories as { id: string; text: string; title: string }[];
-      return { parts: stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: stories[0]!.title };
+      return { parts: stories.map((s) => ({ stories: [s.id], text: (o.assemble ?? ((x: string) => x))(s.text), ladder: false })), epigraph: "", subtitle: stories[0]!.title };
     }
     // чат D: судья фактов литературной записи — шаг judge_pairwise с полем polish
-    if ((step === "judge" || step === "judge_pairwise") && input.polish) return { scores: [], polish: { issues: o.polishIssues ?? [], comment: "сверено" } };
+    if ((step === "judge" || step === "judge_pairwise") && input.polish) {
+      judged.push(input.polish as (typeof judged)[number]);
+      return { scores: [], polish: { issues: o.polishIssues ?? [], restored: o.polishRestored ?? [], comment: "сверено" } };
+    }
     if (step === "judge_pairwise") {
       // ОТК: попарный судья по сценарию — буква победителя для каждого захода (A/B, потом B/A).
       // #609: это отдельный шаг ИИ judge_pairwise (свой маршрут: gpt-5.4 → gpt-5.4-mini), рубрика — шаг judge
@@ -201,7 +209,7 @@ function setup(
     return { units, also };
   };
   const chapter = (block: string, lang = "ru") => tables.book_chapters!.find((r) => r.block === block && r.lang === lang) as unknown as BookChapter | undefined;
-  return { db, tables, calls, drive, chapter, key, ai, judgeScript };
+  return { db, tables, calls, drive, chapter, key, ai, judgeScript, judged };
 }
 
 describe("runChapterUnit: связка между главами (волна 3a)", () => {
@@ -1333,7 +1341,7 @@ describe("чат D (#850, флаг chapter_polish): литературная з�
   });
 
   it("судья фактов нашёл расхождение — исходная глава", async () => {
-    const t = setup({ labs, polish: () => POLISHED, polishIssues: [{ kind: "invented", original: "", polished: "командовала домом", detail: "оценка" }] });
+    const t = setup({ labs, polish: () => POLISHED, polishIssues: [{ kind: "invented", original: "", polished: "командовала домом строго, но справедливо", detail: "оценка" }] });
     await t.drive("roots");
     const row = t.chapter("roots")!;
     expect(row).toMatchObject({ status: "ready", text: ROOTS });
@@ -1347,6 +1355,73 @@ describe("чат D (#850, флаг chapter_polish): литературная з�
     expect(t.calls.some((c) => c.step === "polish")).toBe(false);
     expect(t.chapter("roots")).toMatchObject({ status: "ready", text: ROOTS });
     expect((t.chapter("roots")!.scores as { polish?: unknown }).polish).toBeUndefined();
+  });
+
+  // W2, живой баг staging (семья 5b9735a8, «Корни»): сборщик исказил «Папа строгий… Вставал рано» в «А папа ранний был»,
+  // запись вернула «строгий», а судья фактов, сверяя только с собранной главой, отклонил её как «новый факт»
+  describe("W2: факты записи — против исходных рассказов, не только собранной главы", () => {
+    const TAIL = " Жили мы в саман үй, на краю города, сразу за ним арык и поля. Әже с нами жила, она домом командовала. Летом мы с братом бегали на арык, а зимой сидели у печки и слушали әже.";
+    const STORY = `Родилась я в Үштөбе, в сорок девятом году. Папа строгий… Вставал рано, но нас любил. Он бригадиром в колхозе работал, а мама дома с нами была.${TAIL}`;
+    // расшифровка (слова рассказчика) — живая речь: из неё сборщик и взял «ну, значит», «ранний», «бригадил»
+    const RAW = `Ну, значит, родилась я в Үштөбе, в сорок девятом году. Папа… строгий, ну ранний был, вставал рано, но нас любил. Бригадил был в колхозе, бригадиром, а мама дома с нами была.${TAIL}`;
+    const DISTORT = () => `Ну, значит, родилась я в Үштөбе, в сорок девятом году. А папа ранний был, но нас любил. Он бригадил был в колхозе, а мама дома с нами была.${TAIL}`;
+    const FIXED = `Родилась я в Үштөбе, в сорок девятом году. Папа был строгий, вставал рано, но нас любил. Он работал бригадиром в колхозе, а мама была дома с нами.${TAIL}`;
+    // так ответил судья на staging: «строгий» — новый факт, «вставал рано» и «бригадиром» — изменено
+    const LIVE_JUDGE = [
+      { kind: "added", original: "", polished: "Папа был строгий", detail: "новый факт: строгий" },
+      { kind: "changed", original: "А папа ранний был", polished: "вставал рано", detail: "«ранний» заменено на «вставал рано»" },
+      { kind: "changed", original: "бригадил был", polished: "работал бригадиром", detail: "должность изменена" },
+    ];
+    const roots = (o: Parameters<typeof setup>[0] = {}) =>
+      setup({ labs, stories: [story("s1", "roots", "roots-01", STORY, { transcript: RAW })], assemble: DISTORT, polish: () => FIXED, ...o });
+
+    it("судья видит рассказы; «новый факт», который есть в рассказе, — исправление: запись принята, в checks — что исправлено", async () => {
+      const t = roots({ polishIssues: LIVE_JUDGE });
+      await t.drive("roots");
+      const row = t.chapter("roots")!;
+      expect(t.judged.at(-1)?.stories).toEqual([STORY]);
+      expect(t.judged.at(-1)?.original).toMatch(/ранний/);
+      expect(row.status).toBe("ready");
+      expect(isPolished(row)).toBe(true);
+      expect(row.text).toBe(FIXED);
+      expect(row.text).toMatch(/строгий/);
+      expect(row.text).toMatch(/вставал рано/);
+      expect(row.text).not.toMatch(/ранний/);
+      expect(row.text).not.toMatch(/Ну, значит|бригадил был/);
+      const checks = row.checks.filter((c) => c.check === "polish").map((c) => c.detail);
+      expect(checks[0]).toMatch(/применена/);
+      expect(checks[1]).toMatch(/^запись исправила расхождение с рассказом: .*строгий.*вставал рано.*бригадиром/);
+      expect((row.scores as { polish: { facts: { issues: unknown[] } } }).polish.facts.issues).toEqual([]);
+      // повтора записи не было — приняли с первой попытки
+      expect(t.calls.filter((c) => c.step === "polish")).toHaveLength(1);
+    });
+
+    it("судья сам отметил исправление (restored) — запись принята, исправление в checks", async () => {
+      const t = roots({ polishRestored: [{ original: "А папа ранний был", polished: "Папа был строгий, вставал рано", story: "Папа строгий… Вставал рано", detail: "сборщик исказил характер отца" }] });
+      await t.drive("roots");
+      const row = t.chapter("roots")!;
+      expect(isPolished(row)).toBe(true);
+      expect(row.checks.filter((c) => c.check === "polish")[1]?.detail).toMatch(/запись исправила расхождение с рассказом: «А папа ранний был» → «Папа был строгий, вставал рано» \(сборщик исказил/);
+    });
+
+    it("контроль: новая дата — нет ни в главе, ни в рассказах — по-прежнему отказ", async () => {
+      const t = roots({ polishIssues: LIVE_JUDGE, polish: () => FIXED.replace("вставал рано", "вставал рано, а в 1952 году ушёл на фронт") });
+      await t.drive("roots");
+      const row = t.chapter("roots")!;
+      expect(isPolished(row)).toBe(false);
+      expect(row.text).toMatch(/ранний/);
+      expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/не применена.*numbers.*1952/);
+      expect(row.checks.some((c) => /исправила расхождение/.test(c.detail))).toBe(false);
+    });
+
+    it("контроль: судья нашёл новое событие, которого нет и в рассказе, — отказ", async () => {
+      const t = roots({ polishIssues: [...LIVE_JUDGE, { kind: "added", original: "", polished: "папа часто ездил на охоту", detail: "новое событие" }] });
+      await t.drive("roots");
+      const row = t.chapter("roots")!;
+      expect(isPolished(row)).toBe(false);
+      expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/не применена.*добавлено: новое событие/);
+      expect(row.checks.find((c) => c.check === "polish")?.detail).not.toMatch(/строгий/);
+    });
   });
 
   it("перевод — от записи", async () => {

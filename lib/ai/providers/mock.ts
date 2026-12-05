@@ -142,7 +142,7 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const pairwise = i.pairwise ? { winner: tie, axes: { coherence: tie, order: tie, voice: tie, repeats: tie }, reason: "mock: оценка не показательна" } : undefined;
       const book = i.book ? { thread: 3, transitions: 3, repeats: 3, voice: 3, comment: "mock: оценка не показательна" } : undefined;
       // чат D: судья фактов литературной записи — расхождений не видит (заглушка не умеет судить; проверки кодом — настоящие)
-      const polish = i.polish ? { issues: [], comment: "mock: оценка не показательна" } : undefined;
+      const polish = i.polish ? { issues: [], restored: [], comment: "mock: оценка не показательна" } : undefined;
       return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}), ...(tale ? { tale } : {}), ...(pairwise ? { pairwise } : {}), ...(book ? { book } : {}), ...(polish ? { polish } : {}) };
     }
     case "back_translate": {

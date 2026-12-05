@@ -348,6 +348,12 @@ const judgeInput = z
           title: z.string(),
           original: z.string().min(1),
           polished: z.string().min(1),
+          /**
+           * W2 (флаг chapter_polish): исходные рассказы главы (stories text_ru раздела + перенесённые куски). Факт, который
+           * есть в рассказах, — не «новый»; запись, вернувшая слова рассказа там, где сборщик их исказил, — исправление
+           * (ответ `restored`), а не расхождение. Нет поля — сверка только с главой, как раньше.
+           */
+          stories: z.array(z.string().max(20_000)).max(40).optional(),
         })
         .optional(),
     })
@@ -911,6 +917,23 @@ const judgeOutput = z.preprocess(dropJunkVoiceScores, z.object({
                 kind: z.enum(["lost", "added", "changed", "invented", "person"]).catch("changed"),
                 original: looseText.default(""),
                 polished: looseText.default(""),
+                detail: looseText.default(""),
+              }),
+            ),
+          )
+          .default([]),
+        /**
+         * W2: места, где запись исправила главу в сторону рассказа (сборщик исказил «Папа строгий» в «папа ранний был»,
+         * запись вернула «строгий»). Это не расхождение: запись принимается, исправление уходит в отчёт checks.
+         */
+        restored: z
+          .preprocess(
+            (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []),
+            z.array(
+              z.object({
+                original: looseText.default(""),
+                polished: looseText.default(""),
+                story: looseText.default(""),
                 detail: looseText.default(""),
               }),
             ),

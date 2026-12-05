@@ -48,7 +48,7 @@ import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, t
 import { readTouched } from "./fragments";
 import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
 import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
-import { POLISH_ATTEMPTS, checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, polishRetryNote, readPolish, type PolishIssue, type StoredPolish } from "./polish";
+import { POLISH_ATTEMPTS, checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, polishRetryNote, readPolish, restoredReport, storyTexts, type PolishIssue, type StoredPolish } from "./polish";
 import { translateChapter } from "./translate";
 
 /** Готовая история раздела не менялась столько — можно собирать главу («после сессии», а не на каждый ответ). */
@@ -585,11 +585,13 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
       : `Литературная запись не применена — исходная глава: ${polishReasons(issues) || "причина не названа"}`;
     const stored: StoredPolish = { ...p, ...extra, stage: "done", hash, applied, issues };
     delete stored.candidate;
+    // W2: запись вернула слова рассказа там, где сборщик их исказил, — отдельной строкой отчёта
+    const fixed = applied ? restoredReport(stored.restored) : "";
     await upsert(db, key, ru.lang, {
       ...patch,
       source_hash: hash,
       status: "ready",
-      checks: [...ru.checks.filter((c) => c.check !== "polish"), { check: "polish", severity: "info", detail: detail.slice(0, 500) }],
+      checks: [...ru.checks.filter((c) => c.check !== "polish"), { check: "polish", severity: "info", detail: detail.slice(0, 500) }, ...(fixed ? [{ check: "polish", severity: "info", detail: fixed }] : [])],
       scores: { ...ru.scores, polish: stored },
     });
     return { unit: "polish", status: "ready", more: true, note: applied ? "литературная запись" : `исходная глава: ${polishReasons(issues).slice(0, 160)}` };
@@ -614,12 +616,14 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     const candidate = p.candidate ?? "";
     const polished = parseBody(candidate, chapter.captions);
     // проверки кодом ещё раз (дёшево): строка могла измениться руками
-    const again = checkPolish(chapter, polished, { familyWords: familyVocabulary(loaded.src), extraNames: polishInput(loaded.src, chapter).spellings ?? [] });
+    // W2: опора фактов — и исходные рассказы главы (истории раздела + перенесённые куски), не только собранная глава
+    const told = storyTexts(loaded.src);
+    const again = checkPolish(chapter, polished, { familyWords: familyVocabulary(loaded.src), extraNames: polishInput(loaded.src, chapter).spellings ?? [], stories: told });
     if (!candidate || again.issues.length) return await finish(false, again.issues.length ? again.issues : [{ rule: "empty", detail: "нет кандидата записи" }], {});
     const avoid = p.models?.polish && !/^(cache|mock)$/.test(cleanModel(p.models.polish)) ? [cleanModel(p.models.polish)] : [];
     let facts: Awaited<ReturnType<typeof judgePolishFacts>>;
     try {
-      facts = await judgePolishFacts(rec.ai, key.block, readerText(chapter), candidate, { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) });
+      facts = await judgePolishFacts(rec.ai, key.block, readerText(chapter), candidate, { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) }, told);
     } catch (e) {
       if (!(e instanceof AiUnavailableError)) throw e;
       const tries = (p.judgeTries ?? 0) + 1;
@@ -629,7 +633,8 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     }
     const issues = factIssues(facts);
     const models = { ...p.models, judge: facts.model || rec.models.judge };
-    const stored = { facts: { issues: facts.issues, comment: facts.comment, model: facts.model }, models };
+    const restored = [...again.restored, ...(facts.restored ?? [])];
+    const stored = { facts: { issues: facts.issues, comment: facts.comment, model: facts.model, ...(facts.restored?.length ? { restored: facts.restored } : {}) }, models, ...(restored.length ? { restored } : {}) };
     if (issues.length) return attempt < POLISH_ATTEMPTS ? await retry(issues, stored) : await finish(false, issues, stored);
     // применяем: текст и подзаголовки строки — записи; исходная глава — в scores.polish.source (откат и сравнение)
     return await finish(true, [], { ...stored, source: { text: ru.text, captions: ru.captions ?? [] } }, { text: polished.text, captions: polished.captions });

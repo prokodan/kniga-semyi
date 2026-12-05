@@ -4,7 +4,7 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { literaryLine, nameGenitive } from "@/lib/book/literary";
 import { readerText } from "./checks";
-import { checkPolish, numbersIn, parseBody, polishChapter, polishInput, sameName, type ChapterBody } from "./polish";
+import { checkPolish, numbersIn, parseBody, polishChapter, polishInput, reconcileFacts, sameName, supportedByStory, type ChapterBody } from "./polish";
 
 const body = (text: string, captions: ChapterBody["captions"] = []) => parseBody(text, captions);
 
@@ -87,6 +87,67 @@ describe("литературная запись: проверки кодом", (
     expect(r.issues).toEqual([]);
     expect(r.applied).toBe(true);
     expect(r.polished!.text).not.toMatch(/(^|\. )А родился/);
+  });
+});
+
+describe("W2: опора фактов записи — исходные рассказы", () => {
+  const STORY = "Родилась я в Үштөбе, в сорок девятом году. Папа строгий… Вставал рано, но нас любил. Он бригадиром в колхозе работал, а мама дома с нами была.";
+  const CHAPTER = "Ну, значит, родилась я в Үштөбе, в сорок девятом году. А папа ранний был, но нас любил. Он бригадил был в колхозе, а мама дома с нами была.";
+  const FIXED = "Родилась я в Үштөбе, в сорок девятом году. Папа был строгий, вставал рано, но нас любил. Он работал бригадиром в колхозе, а мама была дома с нами.";
+
+  it("код: число, имя и цитата из рассказа — не новые, а исправление; новая дата — отказ", () => {
+    const told = "Отец мой Пак Иван в пятьдесят четвёртом погиб. Мама говорила: «Живите дружно».";
+    const ch = body("Отец мой погиб. Мама говорила, что надо жить дружно.");
+    const pol = body("Отец мой, Пак Иван, погиб в пятьдесят четвёртом. Мама говорила: «Живите дружно».");
+    expect(checkPolish(ch, pol).issues.map((i) => i.rule)).toEqual(expect.arrayContaining(["numbers", "names", "quotes"]));
+    const r = checkPolish(ch, pol, { stories: [told] });
+    expect(r.issues.map((i) => i.rule)).not.toEqual(expect.arrayContaining(["numbers"]));
+    expect(r.issues.map((i) => i.rule)).not.toContain("names");
+    expect(r.issues.map((i) => i.rule)).not.toContain("quotes");
+    expect(r.restored.join(" ")).toMatch(/пятьдесят.*Пак|Пак.*пятьдесят|числа из рассказа.*имена из рассказа/s);
+    const dated = checkPolish(ch, body("Отец мой, Пак Иван, погиб в 1952 году. Мама говорила: «Живите дружно»."), { stories: [told] });
+    expect(dated.issues.find((i) => i.rule === "numbers")?.detail).toMatch(/ни в исходной главе, ни в рассказах: 1952/);
+  });
+
+  it("опора — в одном месте рассказа, а не словами из разных фраз", () => {
+    expect(supportedByStory("Папа был строгий", [STORY])).toMatch(/Папа строгий/);
+    expect(supportedByStory("вставал рано", [STORY])).toMatch(/Вставал рано/);
+    expect(supportedByStory("папа был ранний", [STORY])).toBeNull();
+    expect(supportedByStory("мама работала бригадиром в колхозе", ["Отец бригадиром в колхозе работал. Потом мы переехали. Мама дома была."])).toBeNull();
+    expect(supportedByStory("в пятьдесят втором году", [STORY])).toBeNull();
+  });
+
+  it("ответ судьи: «добавлено / изменено» с опорой в рассказе → исправление; без опоры и «потеряно» — расхождение", () => {
+    const r = reconcileFacts(
+      {
+        issues: [
+          { kind: "added", original: "", polished: "Папа был строгий", detail: "новый факт" },
+          { kind: "changed", original: "А папа ранний был", polished: "вставал рано", detail: "изменено" },
+          { kind: "added", original: "", polished: "в пятьдесят втором году переехали", detail: "новая дата" },
+          { kind: "lost", original: "мама дома с нами была", polished: "", detail: "пропало" },
+        ],
+        restored: [{ original: "бригадил был", polished: "работал бригадиром", story: "Он бригадиром в колхозе работал", detail: "оговорка сборщика" }],
+        comment: "",
+      },
+      [STORY],
+    );
+    expect(r.issues.map((i) => i.kind)).toEqual(["added", "lost"]);
+    expect(r.issues[0]!.detail).toBe("новая дата");
+    expect(r.restored).toHaveLength(3);
+    expect(r.restored!.join(" ")).toMatch(/бригадиром.*строгий.*вставал рано/s);
+    // без рассказов — как раньше: всё, что сказал судья
+    expect(reconcileFacts({ issues: [{ kind: "added", original: "", polished: "Папа был строгий", detail: "" }], restored: [], comment: "" }, []).issues).toHaveLength(1);
+  });
+
+  it("заглушка ИИ, весь путь: глава искажена сборщиком, запись по рассказу — принята; судья получил рассказы", async () => {
+    const ai = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+    const seen: unknown[] = [];
+    const judge = { run: async (step: Parameters<typeof ai.run>[0], input: Parameters<typeof ai.run>[1], o?: Parameters<typeof ai.run>[2]) => (seen.push(input), ai.run(step, input, o)) } as unknown as typeof ai;
+    const src = { block: "roots" as const, storytellerName: "Сәуле", gender: "f" as const, entities: [], stories: [{ id: "s1", questionId: "roots-01", question: "", title: "", text: STORY, quote: "", facts: [], answers: [STORY], followups: [], createdAt: "" }] };
+    const r = await polishChapter(ai, judge, src, body(CHAPTER));
+    expect(r.applied).toBe(true);
+    expect((seen[0] as { polish: { stories: string[] } }).polish.stories).toEqual([STORY]);
+    void FIXED;
   });
 });
 
