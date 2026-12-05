@@ -2,7 +2,7 @@ import "server-only";
 // «Режим семьи по приглашению» (чат D3): какой набор labs получает семья, созданная по /start?invite=….
 //
 // По образцу режима новых семей киоска (./kiosk-switch.ts, KIOSK_MODE_KEY): одна строка `app_settings`
-// (key = 'invite_mode', value = {"mode": "v2" | "v2new"}), таблица — та же (миграция 20261203190000). Переключается в
+// (key = 'invite_mode', value = {"mode": "v2" | "v2new" | "v2plus"}), таблица — та же (миграция 20261203190000). Переключается в
 // /admin/families без выкладки; staging и прод — разные базы, у каждой своя строка.
 // Строки нет, таблицы ещё нет или база не ответила — «не выбран»: labs = TEAM_INVITE_LABS, как до чата D3.
 import { getDbOrNull } from "@/lib/db";
@@ -12,7 +12,7 @@ export const INVITE_MODE_KEY = "invite_mode";
 
 const g = globalThis as { __inviteMode?: InviteModeSetting };
 
-/** Режим семьи по приглашению: "v2" / "v2new" или null — «не выбран». Ошибку чтения не бросает. */
+/** Режим семьи по приглашению: "v2" / "v2new" / "v2plus" или null — «не выбран». Ошибку чтения не бросает. */
 export async function inviteMode(): Promise<InviteModeSetting> {
   const db = getDbOrNull();
   if (!db) return g.__inviteMode ?? null;
@@ -26,7 +26,7 @@ export async function inviteMode(): Promise<InviteModeSetting> {
   }
 }
 
-/** Режим из админки: "v2" / "v2new" — выбран, null — «не выбран» (строку удаляем). */
+/** Режим из админки: "v2" / "v2new" / "v2plus" — выбран, null — «не выбран» (строку удаляем). */
 export async function setInviteMode(mode: InviteModeSetting): Promise<void> {
   const db = getDbOrNull();
   if (!db) {

@@ -8,7 +8,7 @@ vi.mock("@/lib/db", () => ({ getDbOrNull: () => db.current }));
 
 import { inviteLabs } from "./invite";
 import { INVITE_MODE_KEY, inviteMode, setInviteMode } from "./invite-switch";
-import { inviteModeLabs, modeLabs } from "./presets";
+import { inviteModeLabs, modeLabs, PLUS_FLAGS } from "./presets";
 
 afterEach(async () => {
   db.current = null;
@@ -38,6 +38,23 @@ describe("inviteMode", () => {
     expect(inviteModeLabs(true, await inviteMode())).toEqual(modeLabs("v2", "family"));
     await setInviteMode(null);
     expect(await inviteMode()).toBeNull();
+  });
+
+  it("чат M: принимает «новая v2+» (v2plus) — из админки и из строки app_settings; labs = «новая v2» + PLUS_FLAGS", async () => {
+    await setInviteMode("v2plus");
+    expect(await inviteMode()).toBe("v2plus");
+    const labs = inviteModeLabs(true, await inviteMode());
+    expect(labs).toEqual(modeLabs("v2plus", "family"));
+    for (const n of PLUS_FLAGS) expect(labs).toContain(n);
+    await setInviteMode(null);
+    const upserts: unknown[] = [];
+    db.current = { from: () => ({ upsert: async (row: unknown) => (upserts.push(row), { error: null }) }) };
+    await setInviteMode("v2plus");
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]).toMatchObject({ key: INVITE_MODE_KEY, value: { mode: "v2plus" } });
+    dbAnswering({ data: { value: { mode: "v2plus" } } });
+    expect(await inviteMode()).toBe("v2plus");
+    db.current = null;
   });
 
   it("читает строку invite_mode; строки нет или в ней мусор — не выбран", async () => {

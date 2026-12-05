@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { clearLabOff, envFlags, isLabOff, isOn, offLab, toggleLab, valuesFor, type EnvFlags, type FlagCtx } from "./core";
 import { TEAM_INVITE_LABS, inviteLabs } from "./invite";
 import { KIOSK_LABS, kioskLabs } from "./kiosk";
-import { ADMIN_ONLY_FLAGS, FAMILY_MODES, isFamilyMode, inviteModeLabs, kioskModeLabs, MODE_V2_FLAGS, modeLabs, modeOf, NEW_V2_FLAGS, parseInviteMode, parseKioskMode, v1OffFlags, v2OffFlags } from "./presets";
+import { ADMIN_ONLY_FLAGS, FAMILY_MODES, isFamilyMode, inviteModeLabs, kioskModeLabs, isKioskMode, KIOSK_MODES, MODE_HINTS, MODE_LABELS, MODE_V2_FLAGS, modeLabs, modeOf, NEW_V2_FLAGS, parseInviteMode, parseKioskMode, PLUS_FLAGS, v1OffFlags, v2OffFlags } from "./presets";
 import { FLAG_NAMES, FLAGS, type FlagName } from "./registry";
 
 /** isOn до чата P4 — слово в слово (lib/flags/core.ts на 8d039fb): эталон «без "!" поведение прежнее». */
@@ -337,5 +337,106 @@ describe("чат D3: режим семьи по приглашению кома�
     expect(parseInviteMode({ mode: "v2" })).toBe("v2");
     expect(parseInviteMode({ mode: "v2new" })).toBe("v2new");
     for (const v of [null, undefined, {}, { mode: "v1" }, { on: true }, "v2new", 1, []]) expect(parseInviteMode(v)).toBeNull();
+  });
+});
+
+describe("чат M (#848): режим «новая v2+» (v2plus) = «новая v2» + PLUS_FLAGS", () => {
+  // Снимок наборов до чата M (main 9f7a92c): ни один включённый флаг «v2» и «новой v2» не меняется; новое в них —
+  // только записи «!» для PLUS_FLAGS (флаг в реестре без «!» на staging включило бы окружение).
+  const BEFORE: Record<"v2" | "v2new", Record<"family" | "kiosk", string[]>> = {
+    v2: {
+      family: ["!demo_flag", "!long_record", "!multi_topic", "!start_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "lang_change", "lang_kk", "little_story", "question_voice", "spoken_kk", "spoken_mixed", "storyteller_gender", "tales_v2", "voice_sync", "welcome_intro"],
+      kiosk: ["!demo_flag", "!lang_change", "!lang_kk", "!long_record", "!multi_topic", "!spoken_kk", "!spoken_mixed", "!start_v2", "!tales_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "little_story", "question_voice", "storyteller_gender", "voice_sync", "welcome_intro"],
+    },
+    v2new: {
+      family: ["!demo_flag", "!start_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "lang_change", "lang_kk", "little_story", "long_record", "multi_topic", "question_voice", "spoken_kk", "spoken_mixed", "storyteller_gender", "tales_v2", "voice_sync", "welcome_intro"],
+      kiosk: ["!demo_flag", "!lang_change", "!lang_kk", "!spoken_kk", "!spoken_mixed", "!start_v2", "!tales_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "little_story", "long_record", "multi_topic", "question_voice", "storyteller_gender", "voice_sync", "welcome_intro"],
+    },
+  };
+  const plusOff = PLUS_FLAGS.map(offLab);
+  const SOURCES = ["family", "kiosk"] as const;
+
+  it("PLUS_FLAGS — пять флагов правок 05.12, все в реестре, флаги семьи, в Production выключены", () => {
+    expect([...PLUS_FLAGS]).toEqual(["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish"]);
+    for (const n of PLUS_FLAGS) {
+      expect(FLAG_NAMES).toContain(n);
+      expect((FLAGS[n] as { everyone?: boolean }).everyone).toBeFalsy();
+      expect((FLAGS[n] as { scope?: string }).scope ?? "family").toBe("family");
+      expect(FLAGS[n].description).toMatch(/[а-яё]/i);
+      expect(valuesFor(prod, { labs: [] })[n]).toBe(false);
+      expect(isOn(n, prod)).toBe(false);
+    }
+  });
+
+  it("снимок «v2» и «новой v2» не изменился: включённые флаги те же, добавились только «!» для PLUS_FLAGS", () => {
+    for (const mode of ["v2", "v2new"] as const) {
+      for (const source of SOURCES) {
+        const labs = modeLabs(mode, source);
+        const before = BEFORE[mode][source];
+        expect(labs.filter((l) => !l.startsWith("!")), `${mode}:${source} включённые`).toEqual(before.filter((l) => !l.startsWith("!")));
+        expect(labs, `${mode}:${source}`).toEqual([...before, ...plusOff].sort());
+        // действующие флаги семьи — ровно как до чата M, на любом окружении; PLUS_FLAGS выключены и на staging
+        for (const e of [prod, staging, envFlags("preview", undefined), envFlags("development", "none")]) {
+          const got = valuesFor(e, { labs });
+          for (const l of before) expect(got[(l.startsWith("!") ? l.slice(1) : l) as FlagName], `${mode}:${source} ${l}`).toBe(!l.startsWith("!"));
+          for (const n of PLUS_FLAGS) expect(got[n], `${mode}:${source} ${n}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("v2plus = v2new + PLUS_FLAGS: отличается от «новой v2» только пятью флагами — там «!имя», здесь «имя»", () => {
+    for (const source of SOURCES) {
+      const labs = modeLabs("v2plus", source);
+      const v2new = modeLabs("v2new", source);
+      expect(labs).toEqual(v2new.map((l) => (plusOff.includes(l) ? l.slice(1) : l)).sort());
+      expect(labs).toEqual([...BEFORE.v2new[source], ...PLUS_FLAGS].sort());
+      for (const n of PLUS_FLAGS) {
+        expect(labs).toContain(n);
+        expect(labs).not.toContain(`!${n}`);
+        expect(v2new).toContain(`!${n}`);
+        expect(modeLabs("v2", source)).toContain(`!${n}`);
+        expect(modeLabs("v1", source)).toContain(`!${n}`);
+      }
+      expect(modeOf(labs, source)).toBe("v2plus");
+      expect(modeOf(v2new, source)).toBe("v2new");
+      // на любом окружении: все пять включены, остальные флаги семьи — как у «новой v2»
+      for (const e of [prod, staging, envFlags("development", "none")]) {
+        const got = valuesFor(e, { labs });
+        const base = valuesFor(e, { labs: v2new });
+        for (const n of v1OffFlags()) {
+          if ((ADMIN_ONLY_FLAGS as readonly string[]).includes(n)) continue;
+          expect(got[n], n).toBe((PLUS_FLAGS as readonly string[]).includes(n) ? true : base[n]);
+        }
+      }
+    }
+  });
+
+  it("режим в списках: порядок v2 · новая v2 · новая v2+, подпись у «новой v2+»", () => {
+    expect([...FAMILY_MODES]).toEqual(["v1", "v2", "v2new", "v2plus"]);
+    expect([...KIOSK_MODES]).toEqual(["v2", "v2new", "v2plus"]);
+    expect(MODE_LABELS.v2plus).toBe("новая v2+");
+    expect(MODE_HINTS.v2plus).toBe("новая v2 + правки 05.12 (распознавание, литературная запись, имена)");
+    expect(isFamilyMode("v2plus")).toBe(true);
+    expect(isKioskMode("v2plus")).toBe(true);
+    expect(isKioskMode("v1")).toBe(false);
+  });
+
+  it("киоск и приглашение принимают v2plus: значение app_settings и labs новой семьи", () => {
+    expect(parseKioskMode({ mode: "v2plus" })).toBe("v2plus");
+    expect(parseInviteMode({ mode: "v2plus" })).toBe("v2plus");
+    expect(kioskModeLabs(true, "v2plus")).toEqual(modeLabs("v2plus", "kiosk"));
+    expect(kioskModeLabs(false, "v2plus")).toEqual([]);
+    expect(inviteModeLabs(true, "v2plus")).toEqual(modeLabs("v2plus", "family"));
+    expect(inviteModeLabs(false, "v2plus")).toEqual([]);
+    for (const n of PLUS_FLAGS) {
+      expect(valuesFor(prod, { labs: inviteModeLabs(true, "v2plus") })[n]).toBe(true);
+      expect(valuesFor(prod, { labs: kioskModeLabs(true, "v2plus") })[n]).toBe(true);
+      // по умолчанию поведение прежнее: без режима и в «v2» / «новой v2» флагов нет
+      for (const m of [null, "v2", "v2new"] as const) {
+        expect(valuesFor(prod, { labs: inviteModeLabs(true, m) })[n]).toBe(false);
+        expect(valuesFor(prod, { labs: kioskModeLabs(true, m) })[n]).toBe(false);
+      }
+    }
   });
 });

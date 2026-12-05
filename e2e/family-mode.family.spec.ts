@@ -66,8 +66,13 @@ test("режим «v2» на окружении со всеми флагами: 
 
   await test.step("«v2»: записей нет — labs переписаны сразу, без вопроса", async () => {
     const row = await adminRow(page, book);
-    await modeButton(row, "v2").click();
-    await expect(page.getByText(/^Режим «v2» — семье /)).toBeVisible();
+    // #834: то же, что у «v1» ниже, — на pixel нажатие иногда не даёт ответа 15 с (PR #854). Ждём ответ действия по
+    // адресу (?ok= / ?err=); нет за 5 с — нажимаем ещё раз (после медленного первого ответ — «уже «v2»», итог тот же).
+    await expect(async () => {
+      if (!/[?&](ok|err)=/.test(page.url())) await modeButton(row, "v2").click();
+      await page.waitForURL(/[?&](ok|err)=/, { timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByText(/^Режим (семьи \S+ уже )?«v2»/)).toBeVisible();
     await expect(page.locator("[data-mode-confirm]")).toHaveCount(0);
     await expect(row.getByRole("group", { name: "Режим семьи" })).toHaveAttribute("data-mode", "v2");
     await expect(modeButton(row, "v2")).toHaveAttribute("aria-pressed", "true");

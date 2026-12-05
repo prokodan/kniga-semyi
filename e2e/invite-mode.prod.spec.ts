@@ -3,11 +3,12 @@
 // 1. Режим не выбран → как раньше: labs = TEAM_INVITE_LABS, без book_nav и multi_topic.
 // 2. «новая v2» → labs = modeLabs("v2new", "family"): у семьи действуют multi_topic, long_record, book_nav, voice_sync.
 // 3. «v2» → book_nav и voice_sync есть, multi_topic и long_record выключены записью «!».
+// 4. Чат M: «новая v2+» → labs = modeLabs("v2plus", "family"): «новая v2» + пять флагов правок 05.12 (PLUS_FLAGS).
 // Переключатель общий на сайт, поэтому тесты идут по порядку в одном файле и в конце возвращают «Не выбран».
 // Запуск: E2E_MODE=prod npm run e2e (job e2e-prod). Имя *.prod.spec.ts — только проект prod.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { inviteLabs } from "@/lib/flags/invite";
-import { modeLabs } from "@/lib/flags/presets";
+import { modeLabs, PLUS_FLAGS } from "@/lib/flags/presets";
 import { E2E_ENV } from "./env";
 import { adminLogin, agreeConsent } from "./support";
 
@@ -20,11 +21,11 @@ test.beforeAll(async ({ request }) => {
 });
 
 /** «Режим семьи по приглашению» в /admin/families. */
-async function setInviteMode(page: Page, value: "v2" | "новая v2" | "Не выбран") {
+async function setInviteMode(page: Page, value: "v2" | "новая v2" | "новая v2+" | "Не выбран") {
   await adminLogin(page, "/admin");
   await page.goto("/admin/families?source=family");
   const section = page.getByRole("region", { name: "Режим семьи по приглашению" });
-  await section.getByRole("button", { name: new RegExp(`^(✓ )?${value}( |$)`) }).click();
+  await section.getByRole("button", { name: new RegExp(`^(✓ )?${value.replace("+", "\\+")}( |$)`) }).click();
   await expect(page.getByText(/^Режим семьи по приглашению: /)).toBeVisible();
 }
 
@@ -117,4 +118,22 @@ test("«v2»: book_nav и voice_sync есть, multi_topic и long_record вык
   const on = await flagsOn(row);
   expect(on).toEqual(expect.arrayContaining(["book_nav", "voice_sync", "book_assembler"]));
   for (const n of ["multi_topic", "long_record"]) expect(on).not.toContain(n);
+});
+
+test("чат M: переключили «новая v2+» — семья по приглашению получила все пять флагов правок 05.12 поверх «новой v2»", async ({ page }) => {
+  const book = `Книга семьи E2E новая v2+ ${uniq()}`;
+  await setInviteMode(page, "новая v2+");
+  await expect(page.getByText("Режим семьи по приглашению: «новая v2+»")).toBeVisible();
+  const section = page.locator("[data-invite-mode]");
+  await expect(section).toHaveAttribute("data-invite-mode", "v2plus");
+  await expect(section).toContainText("новая v2 + правки 05.12 (распознавание, литературная запись, имена)");
+  await expect(page.locator("[data-invite-labs]")).toHaveText(modeLabs("v2plus", "family").join(", "));
+
+  await createInvited(page, book);
+  const row = await adminRow(page, book);
+  await expect(row).toContainText(`labs: ${modeLabs("v2plus", "family").join(", ")}`);
+  await expect(row.getByRole("group", { name: "Режим семьи" })).toHaveAttribute("data-mode", "v2plus");
+  const on = await flagsOn(row);
+  expect(on).toEqual(expect.arrayContaining([...PLUS_FLAGS]));
+  expect(on).toEqual(expect.arrayContaining(["multi_topic", "long_record", "book_nav", "voice_sync", "book_assembler", "consent_v2"]));
 });

@@ -9,6 +9,7 @@
 //               семьи из реестра, кроме только-админских (ADMIN_ONLY_FLAGS, #747). Среди выключенных — "!multi_topic",
 //               "!long_record".
 //   новая v2  — точно как «v2», но multi_topic и long_record (эпик #677) включены, а не выключены.
+//   новая v2+ — ровно «новая v2» + PLUS_FLAGS (правки 05.12, чат M): в «v2» и «новой v2» эти флаги выключены записью «!».
 //   свой набор — labs не совпали ни с одним режимом (флаги включали кнопками по одному, или в реестр добавили флаг).
 //
 // book_nav и voice_sync (U1 / U2, решения Данила 04.12) — где они лежат (#801):
@@ -24,15 +25,26 @@ import { KIOSK_LABS } from "./kiosk";
 import { FLAG_NAMES, FLAGS, type FlagName } from "./registry";
 
 /** Режимы, которые можно выбрать. */
-export const FAMILY_MODES = ["v1", "v2", "v2new"] as const;
+export const FAMILY_MODES = ["v1", "v2", "v2new", "v2plus"] as const;
 export type FamilyMode = (typeof FAMILY_MODES)[number];
 /** Режим семьи по её labs: один из готовых или «свой набор». */
 export type FamilyModeView = FamilyMode | "custom";
 
-export const MODE_LABELS: Record<FamilyModeView, string> = { v1: "v1", v2: "v2", v2new: "новая v2", custom: "свой набор" };
+export const MODE_LABELS: Record<FamilyModeView, string> = { v1: "v1", v2: "v2", v2new: "новая v2", v2plus: "новая v2+", custom: "свой набор" };
+
+/** Подписи режимов в /admin/families — что режим добавляет (показываем под кнопками выбора). */
+export const MODE_HINTS: Partial<Record<FamilyMode, string>> = {
+  v2plus: "новая v2 + правки 05.12 (распознавание, литературная запись, имена)",
+};
 
 /** Флаги «новой v2» (эпик #677): в «v2» выключены записью «!», в «новой v2» включены. */
 export const NEW_V2_FLAGS = ["multi_topic", "long_record"] as const satisfies readonly FlagName[];
+
+/**
+ * Чат M (#848): флаги правок 05.12 — их включает только режим «новая v2+»; «v1», «v2» и «новая v2» пишут их с «!».
+ * touch_name_guard — чат H1, kr_structure_retry — H2, asr_v2 — A и B, asr_review — C, chapter_polish — D.
+ */
+export const PLUS_FLAGS = ["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish"] as const satisfies readonly FlagName[];
 
 /**
  * U1 (#770): флаги, которые режимы «v2» и «новая v2» включают поверх основы. U2 (решение Данила 04.12): ещё voice_sync —
@@ -79,7 +91,9 @@ export function v2OffFlags(source: ModeSource = "family"): FlagName[] {
 export function modeLabs(mode: FamilyMode, source: ModeSource = "family"): string[] {
   if (mode === "v1") return v1OffFlags().map(offLab).sort();
   const base: readonly FlagName[] = [...v2Base(source), ...MODE_V2_FLAGS];
-  const extra = v2OffFlags(source).map((n) => (mode === "v2new" && (NEW_V2_FLAGS as readonly FlagName[]).includes(n) ? n : offLab(n)));
+  // «новая v2» включает флаги #677, «новая v2+» — их же и PLUS_FLAGS; остальное вне основы — с «!».
+  const on = new Set<FlagName>(mode === "v2new" ? NEW_V2_FLAGS : mode === "v2plus" ? [...NEW_V2_FLAGS, ...PLUS_FLAGS] : []);
+  const extra = v2OffFlags(source).map((n) => (on.has(n) ? n : offLab(n)));
   return [...new Set([...base, ...extra])].sort();
 }
 
@@ -100,19 +114,23 @@ export function isFamilyMode(v: unknown): v is FamilyMode {
 // ── Киоск: режим новых семей («Киоск на v2» включён) ──
 
 /** Режимы новой семьи киоска. v1 здесь нет: v1 — это выключенный «Киоск на v2». */
-export const KIOSK_MODES = ["v2", "v2new"] as const;
+export const KIOSK_MODES = ["v2", "v2new", "v2plus"] as const;
 export type KioskMode = (typeof KIOSK_MODES)[number];
+export function isKioskMode(v: unknown): v is KioskMode {
+  return typeof v === "string" && (KIOSK_MODES as readonly string[]).includes(v);
+}
 /** Значение из app_settings: режим или null — «не выбран» (labs = KIOSK_LABS, как до чата P4). */
 export type KioskModeSetting = KioskMode | null;
 
 /** jsonb из app_settings → режим. Мусор — «не выбран». */
 export function parseKioskMode(value: unknown): KioskModeSetting {
   const m = value && typeof value === "object" && "mode" in value ? (value as { mode: unknown }).mode : null;
-  return m === "v2" || m === "v2new" ? m : null;
+  return isKioskMode(m) ? m : null;
 }
 
 /**
- * labs новой семьи киоска («v2» — KIOSK_LABS + «!» остальным флагам, «новая v2» — то же, но флаги #677 включены). «Киоск на v2» выключен — пусто (v1, колонку не пишем). Режим не выбран — KIOSK_LABS, как
+ * labs новой семьи киоска («v2» — KIOSK_LABS + «!» остальным флагам, «новая v2» — то же, но флаги #677 включены,
+ * «новая v2+» — «новая v2» + PLUS_FLAGS). «Киоск на v2» выключен — пусто (v1, колонку не пишем). Режим не выбран — KIOSK_LABS, как
  * раньше: multi_topic и long_record решает окружение (Production — выключены, staging — включены).
  */
 export function kioskModeLabs(on: boolean, mode: KioskModeSetting): string[] {
@@ -130,7 +148,7 @@ export const parseInviteMode: (value: unknown) => InviteModeSetting = parseKiosk
 
 /**
  * labs семьи по приглашению команды: «v2» — TEAM_INVITE_LABS + book_nav + voice_sync + «!» остальным флагам,
- * «новая v2» — то же, но multi_topic и long_record включены. Режим не выбран — TEAM_INVITE_LABS, как раньше.
+ * «новая v2» — то же, но multi_topic и long_record включены, «новая v2+» — «новая v2» + PLUS_FLAGS. Режим не выбран — TEAM_INVITE_LABS, как раньше.
  * Не по приглашению — пусто (колонку не пишем), режим на такую семью не действует.
  */
 export function inviteModeLabs(invited: boolean, mode: InviteModeSetting): string[] {

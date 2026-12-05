@@ -47,4 +47,18 @@ describe("kioskNewFamilyFlag", () => {
     expect(kioskNewFamilyFlag("long_record", v2new)).toBe(true);
     expect(kioskNewFamilyFlag("multi_topic", { ...resolveKioskV2(true, false), mode: "v2" as const })).toBe(false);
   });
+
+  it("чат M: режим «новая v2+» (v2plus) — новая семья киоска получает «новую v2» + PLUS_FLAGS и на сайте без флагов", () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    const plus = { ...resolveKioskV2(true, false), mode: "v2plus" as const };
+    const v2new = { ...resolveKioskV2(true, false), mode: "v2new" as const };
+    expect(kioskNewFamilyLabs(plus)).toEqual(modeLabs("v2plus", "kiosk"));
+    for (const n of ["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish"] as const) {
+      expect(kioskNewFamilyFlag(n, plus)).toBe(true);
+      expect(kioskNewFamilyFlag(n, v2new)).toBe(false);
+      expect(kioskNewFamilyFlag(n, { ...resolveKioskV2(true, false), mode: null })).toBe(false);
+    }
+    expect(kioskNewFamilyFlag("multi_topic", plus)).toBe(true);
+    expect(kioskNewFamilyLabs({ ...resolveKioskV2(false, true), mode: "v2plus" })).toEqual([]);
+  });
 });
