@@ -6,6 +6,8 @@ import { canonicalEntity, isAlias, sameSpelling } from "./alias";
 import { glossaryKo, hangulizeName, plausibleKo } from "@/lib/pipeline/name-dict";
 import { validKo } from "@/lib/pipeline/names";
 import { mentionsRu, normName, renameFacts, replaceKo, replaceRu, type ReplaceOptions } from "./replace";
+import { spellingEditOf } from "@/lib/spelling/apply";
+import type { SpellingEdit } from "@/lib/spelling/match";
 
 /** Глава семьи — то, что словарь читает и правит. Ответы на уточнения сюда не попадают. */
 export interface ChapterText {
@@ -69,6 +71,11 @@ export interface EntityOptions {
    * Без опции — замена как раньше.
    */
   inflect?: boolean;
+  /**
+   * Флаг name_spelling (чат U): правка написания не переписывает главы и не переводит их заново — сохраняется заменой
+   * «было → стало» (deps.recordSpelling), показ глав, рассказов, PDF и сказок применяет её сам. Без опции — как раньше.
+   */
+  spelling?: boolean;
 }
 
 /**
@@ -92,6 +99,8 @@ export interface EntityChange {
   /** Главы, где поправили только корейское написание (без перевода) */
   koOnly: string[];
   koFix: { from: string; to: string } | null;
+  /** Флаг name_spelling: написание сохранено заменой при показе (главы не переписывались) */
+  spelled?: boolean;
 }
 
 /** Главы, у которых ещё идёт расшифровка или редактура: их текст перезапишет конвейер, не трогаем. */
@@ -125,9 +134,11 @@ export interface EntityServiceDeps {
    * с kk: триггер stories_stale_translations ловит лишь новый text_ru, а словарь меняет и заголовок / цитату.
    */
   dropTranslations?(storyId: string): Promise<void>;
+  /** Флаг name_spelling: сохранить замену «было → стало» для показа (entity — чья правка). Нет — замен нет. */
+  recordSpelling?(familyId: string, row: SpellingEdit & { entity_id: string | null; source: "names" | "tree" }): Promise<boolean>;
 }
 
-export function createEntityService({ repo, markBookOutdated, dropTranslations }: EntityServiceDeps) {
+export function createEntityService({ repo, markBookOutdated, dropTranslations, recordSpelling }: EntityServiceDeps) {
   async function find(familyId: string, id: string): Promise<{ all: EntityRow[]; entity: EntityRow }> {
     const all = await repo.list(familyId);
     const entity = all.find((e) => e.id === id);
@@ -261,6 +272,32 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
     return ids;
   }
 
+  /**
+   * Флаг name_spelling: правка без переписывания глав — замены при показе. Главы, где прежнее написание встречается,
+   * только читаем (story_ids записи). Казахское написание (#311) — такая же замена кириллицей (её применяет и текст kk).
+   */
+  async function spell(
+    familyId: string,
+    entityId: string,
+    kind: FamilyEntityKind,
+    before: { name_ru: string; name_ko: string | null; name_kk?: string | null },
+    after: { name_ru: string; name_ko: string | null; name_kk?: string | null },
+  ): Promise<{ mentioned: string[]; recorded: boolean }> {
+    const edits: SpellingEdit[] = [];
+    const main = spellingEditOf(kind, before, after);
+    if (main) edits.push(main);
+    if (before.name_kk && after.name_kk && KO_REWRITE_KINDS.includes(kind)) {
+      const kk = spellingEditOf(kind, { name_ru: before.name_kk }, { name_ru: after.name_kk });
+      if (kk?.from_ru && kk.to_ru && kk.from_ru !== main?.from_ru) edits.push({ from_ru: kk.from_ru, to_ru: kk.to_ru });
+    }
+    let recorded = false;
+    for (const e of edits) if (await recordSpelling?.(familyId, { ...e, entity_id: entityId, source: "names" })) recorded = true;
+    const from = main?.from_ru;
+    if (!from) return { mentioned: [], recorded };
+    const mentioned = (await repo.chapters(familyId)).filter((ch) => !BUSY.includes(ch.status) && chapterMentions(ch, from)).map((ch) => ch.id);
+    return { mentioned, recorded };
+  }
+
   return {
     /** Словарь семьи: группы по видам, внутри — по алфавиту. */
     async list(familyId: string): Promise<EntityRow[]> {
@@ -316,6 +353,25 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       const ru = name_ru !== entity.name_ru ? { from: entity.name_ru, to: name_ru } : null;
       const koText = KO_REWRITE_KINDS.includes(input.kind ?? entity.kind) && KO_REWRITE_KINDS.includes(entity.kind);
       const ko = koText && entity.name_ko && name_ko && entity.name_ko !== name_ko ? { from: entity.name_ko, to: name_ko } : null;
+
+      if (opts.spelling) {
+        // флаг name_spelling: главы не переписываем и не переводим — замена при показе
+        const name_kk = opts.kk ? (input.name_kk === undefined ? (entity.name_kk ?? null) : clean(input.name_kk, MAX.name)) : undefined;
+        const kind = input.kind ?? entity.kind;
+        const { mentioned, recorded } = await spell(familyId, id, kind, entity, { name_ru, name_ko, ...(name_kk !== undefined ? { name_kk } : {}) });
+        const updated = await repo.update(id, {
+          kind,
+          name_ru,
+          name_ko,
+          ...(opts.kk && input.name_kk !== undefined ? { name_kk } : {}),
+          description,
+          source: "family",
+          story_ids: [...new Set([...entity.story_ids, ...mentioned])],
+        });
+        if (ru) await keepAlias(updated, entity);
+        return { entity: updated, retranslate: [], koOnly: [], koFix: null, ...(recorded ? { spelled: true } : {}) };
+      }
+
       const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko, { inflect: Boolean(opts.inflect) });
 
       // #311: книга RU + KZ — казахское написание (только люди и места: их берёт вход перевода kk)
@@ -364,7 +420,10 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
       const koTo = into.name_ko ?? from.name_ko;
       const koText = KO_REWRITE_KINDS.includes(from.kind) && KO_REWRITE_KINDS.includes(into.kind);
       const ko = koText && from.name_ko && koTo && from.name_ko !== koTo ? { from: from.name_ko, to: koTo } : null;
-      const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko, { inflect: Boolean(opts.inflect) });
+      // флаг name_spelling: «Это тот же…» — замена при показе, главы не переписываем и не переводим
+      const layer = opts.spelling ? await spell(familyId, into.id, into.kind, from, { name_ru: into.name_ru, name_ko: koTo }) : null;
+      const spelled = Boolean(layer?.recorded);
+      const { retranslate, koOnly, mentioned } = layer ? { retranslate: [] as string[], koOnly: [] as string[], mentioned: layer.mentioned } : await rewrite(familyId, ru, ko, { inflect: Boolean(opts.inflect) });
       if (opts.kk) await dropKk(retranslate); // #311: перевод kk этих глав — заново
 
       // #412: «Вова» → «Володя» — «Вова» остаётся псевдонимом «Володи» (same_as, без глав): новые «Вовы» из глав сольются
@@ -382,6 +441,7 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations }
         source: "family",
         story_ids: [...new Set([...into.story_ids, ...from.story_ids, ...mentioned])],
       });
+      if (layer) return { entity, retranslate, koOnly, koFix: null, ...(spelled ? { spelled: true } : {}) };
       return { entity, retranslate, koOnly, koFix: ko };
     },
 

@@ -18,6 +18,7 @@ import { cardCls } from "@/components/ui/Card";
 import { RecipeCard } from "@/app/(family)/f/[token]/RecipeCard";
 import { conflictKey } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
+import { lastSpellingAt, NAMES_CHANGED_NOTE } from "@/lib/spelling";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
@@ -47,6 +48,9 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const conflicts = (level?.conflicts ?? []).filter((c) => !kept.has(conflictKey(c)));
   // #414 п. 3 (флаг family_review): после сборки записали ещё главы — пометка над «Пересобрать».
   // #673: с флагом book_assembler — с рассказами, как на /f: «Добавлена 1 глава (2 рассказа) после сборки» (без флага число null — подпись прежняя)
+  // чат U (флаг name_spelling): имена поправили после сборки PDF — в PDF старое написание, просим собрать заново
+  const lastName = book.has_pdf ? await lastSpellingAt({ familyId: family.id, labs: family.labs }) : null;
+  const namesChanged = Boolean(lastName && (!book.built_at || Date.parse(lastName) > Date.parse(book.built_at)));
   const added = flag("family_review", { familyId: family.id, labs: family.labs }) ? addedNote(book.added_since_build, book.added_stories_since_build) : null;
 
   return (
@@ -87,6 +91,11 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         {/* #517: главы сборщика собраны или пересобраны после последнего PDF */}
         {book.chapters_updated && book.status !== "building" && (
           <p className="text-warning">Главы обновились — пересоберите книгу, чтобы в PDF был новый текст.</p>
+        )}
+        {namesChanged && book.status !== "building" && (
+          <p className="text-warning" data-testid="names-changed">
+            {NAMES_CHANGED_NOTE}.
+          </p>
         )}
         {book.outdated && !book.chapters_updated && (
           <p>

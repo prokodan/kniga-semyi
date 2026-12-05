@@ -14,6 +14,7 @@ import "server-only";
 // всех языков книги. #532: две страницы (/extras/<токен>/little-story и /tale2); «История» — подарок, когда книга записана
 // целиком (lib/book/complete.ts); «Сказка 2.0» — пишется только после демо-покупки (до неё ни одного вызова ИИ); у обеих
 // одна перегенерация «Написать заново» (текст + картинки, счётчик — tale_access), отдельного «Перерисовать» нет.
+import { familySpeller, grandchildrenChanged, spellingOn, spellTaleText, spellTaleView } from "@/lib/spelling";
 import { DEMO_STORAGE_PREFIX } from "@/fixtures/demo/family";
 import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
@@ -616,6 +617,8 @@ const isStale = (extra: Extra) => Date.now() - Date.parse(extra.updated_at) > WR
 export async function getTaleView(familyId: string, kind: TaleKind = "little"): Promise<TaleView> {
   const [extra, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
   const ctx = flagCtx(src);
+  // чат U (флаг name_spelling): правки имён семьи — при показе сказки; без флага — как есть (NO_SPELLING)
+  const spell = await familySpeller(ctx);
   if (kind === "tale2" && !taleBaseOn(ctx, "tale2")) throw new TaleError("off", "Сказка пока недоступна");
   const storiesReady = src.stories.filter(isTaleStory).length;
   // поля двух продуктов — только с флагами: без них вид сказки 1.0 прежний
@@ -629,7 +632,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   const data = dataOf(extra);
   if (!extra || !data) {
     const base = await baseView(familyId, src, null, kind);
-    return {
+    return spellTaleView<TaleView>({
       ...common,
       status: "none",
       title: null,
@@ -641,7 +644,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
       error: null,
       updatedAt: null,
       ...(base ? { base } : {}),
-    };
+    }, spell);
   }
   // #614: «Сказка 2.0» с заданием по шагам не «зависает» по времени: ждёт следующего шага (resume) или выполняет его
   const job = extra.status === "writing" ? (data.job ?? null) : null;
@@ -655,8 +658,14 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
       ? data.pages.map((p, i) => ({ text: p.text, image: images[i]?.url ?? null, imageError: null, fallback: images[i]?.fallback ?? false }))
       : [];
   const base = await baseView(familyId, src, status === "ready" ? data : { ...data, title: null, pages: [] }, kind);
-  return {
+  // чат U: после написания в древе добавили / убрали внука — подсказка «написать заново» (переименование — не перемена)
+  const regrown =
+    spellingOn(ctx) && status === "ready" && base && Array.isArray(data.base?.grandchildren)
+      ? grandchildrenChanged(data.base.grandchildren, base.grandchildren.filter((g) => g.checked).map((g) => g.name), spell)
+      : false;
+  return spellTaleView<TaleView>({
     ...common,
+    ...(regrown ? { grandchildrenChanged: true } : {}),
     ...(data.portrait ? { portrait: true } : {}),
     ...(job ? { stage: job.next === "plan" || job.next === "plan_retry" ? ("plot" as const) : ("text" as const), resume: jobState(job) === "due" } : {}),
     ...(status === "ready" && data.moral ? { moral: data.moral } : {}),
@@ -671,7 +680,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
     error: stale ? "Сказка не дописалась — попробуйте ещё раз" : data.error,
     updatedAt: extra.updated_at,
     ...(base ? { base } : {}),
-  };
+  }, spell);
 }
 
 export interface WriteTaleOptions {
@@ -1233,14 +1242,17 @@ export async function taleForPdf(familyId: string, lang: BookLang, kind: TaleKin
   const data = dataOf(extra)!;
   const withCover = Boolean(data.cover);
   const images = await imageBytes(extra!, data.pages.length, withCover);
+  // чат U (флаг name_spelling): правки имён семьи — и в PDF сказки (текст и посвящение на языке PDF)
+  const spell = await familySpeller(ctx);
+  const t = spellTaleText(text, lang, spell);
   return {
     kind,
     lang,
-    title: text.title,
-    dedication: dedicationNames(data.base, lang),
-    pages: text.pages.map((t, i) => ({ text: t, image: images[i] ?? null })),
+    title: t.title,
+    dedication: dedicationNames(data.base, lang).map((n) => spell.text(n, lang)),
+    pages: t.pages.map((p, i) => ({ text: p, image: images[i] ?? null })),
     cover: withCover ? (images[data.pages.length] ?? null) : null,
-    moral: text.moral ?? null,
+    moral: t.moral ?? null,
     fonts: taleFontSets(ctx, kind),
   };
 }

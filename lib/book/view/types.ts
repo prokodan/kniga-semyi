@@ -134,4 +134,6 @@ export interface BookView {
   hrefs: BookHrefs;
   /** «Рецепт семьи» ждёт перевода на язык книги — страница семьи толкает перевод после ответа (как прежняя) */
   pendingRecipes?: number;
+  /** Флаг name_spelling: готовый PDF собран до правки имён — на плитке «Книга PDF» просим собрать заново */
+  namesChanged?: boolean;
 }

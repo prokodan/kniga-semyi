@@ -9,6 +9,7 @@ import { EntityError, type EntityChange, type EntityOptions } from "@/lib/entiti
 import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { shownBookLangs, translationsUpdate } from "@/lib/pipeline/langs";
+import { SPELLING_SAVED, spellingOn } from "@/lib/spelling";
 import type { BookLang } from "@/lib/types";
 
 export { ok, requireFamily };
@@ -22,7 +23,9 @@ export function bookOf(family: Parameters<typeof familyBookLangs>[0]): { langs: 
   const shown = langs.length > 2 ? shownBookLangs(langs, flag("lang_change", { familyId: family.id, labs: family.labs ?? null })) : langs;
   // U3 (флаг book_assembler): правка написания склоняет от основы прежнего («Посьета» → «Посьет» не даёт «из Посьет»)
   const inflect = flag("book_assembler", { familyId: family.id, labs: family.labs ?? null });
-  return { langs, shown, opts: { ...(langs.includes("kk") ? { kk: true } : {}), ...(inflect ? { inflect: true } : {}) } };
+  // чат U (флаг name_spelling): написание — заменой при показе, без переписывания глав и перевода
+  const spelling = spellingOn({ familyId: family.id, labs: family.labs ?? null });
+  return { langs, shown, opts: { ...(langs.includes("kk") ? { kk: true } : {}), ...(inflect ? { inflect: true } : {}), ...(spelling ? { spelling: true } : {}) } };
 }
 
 export const EntityBody = z.object({
@@ -80,6 +83,8 @@ export function translateTail(langs: readonly BookLang[]): string {
 
 /** Ответ после правки: запись, сколько глав поправлено и что книга теперь устарела. */
 export function changeResponse(change: EntityChange, status = 200, langs: readonly BookLang[] = ["ru", "ko"]) {
+  // флаг name_spelling: главы не переписывались — имя обновится при показе; книгу пересобирать здесь не просим
+  if (change.spelled) return ok({ entity: change.entity, retranslate: [], koOnly: [], chapters: 0, bookOutdated: false, spelled: true, message: SPELLING_SAVED }, status);
   const chapters = change.retranslate.length + change.koOnly.length;
   return ok(
     {

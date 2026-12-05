@@ -3,6 +3,8 @@
 import type { FamilyRelationKind, TreeGender } from "@/lib/types";
 import { canonical, type TreeEdge, type TreePerson, type TreeSource } from "./build";
 import type { TreeRepo } from "./store";
+import { spellingEditOf } from "@/lib/spelling/apply";
+import type { SpellingEdit } from "@/lib/spelling/match";
 
 export class TreeEditError extends Error {
   constructor(message: string) {
@@ -87,7 +89,16 @@ function gender(v: unknown): TreeGender | null {
   return v === "f" || v === "m" ? v : null;
 }
 
-export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string) => Promise<TreeSource>; newId?: () => string }) {
+export function createTreeEditor(deps: {
+  repo: TreeRepo;
+  load: (familyId: string) => Promise<TreeSource>;
+  newId?: () => string;
+  /**
+   * Флаг name_spelling (чат U): новое имя / написание по-корейски человека древа — замена «было → стало» при показе глав,
+   * рассказов, PDF и сказок. Нет — тексты глав древо не меняет, как раньше.
+   */
+  recordSpelling?: (familyId: string, row: SpellingEdit & { entity_id: string; source: "tree" }) => Promise<boolean>;
+}) {
   const { repo, load } = deps;
   const newId = deps.newId ?? (() => crypto.randomUUID());
 
@@ -134,8 +145,11 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
   }
 
   return {
-    /** Имя, по-корейски, годы, он / она, где родились (#457). Новое имя — новая запись (старая остаётся в словаре как «тот же человек»). */
-    async update(familyId: string, id: string, input: PersonInput) {
+    /**
+     * Имя, по-корейски, годы, он / она, где родились (#457). Новое имя — новая запись (старая остаётся в словаре как «тот же
+     * человек»). spelled — с флагом name_spelling написание сохранено заменой при показе.
+     */
+    async update(familyId: string, id: string, input: PersonInput): Promise<{ id: string; spelled?: boolean }> {
       const { src, person, syncStoryteller } = await ctx(familyId);
       const p = person(id);
       const nm = name(input.name, false);
@@ -147,6 +161,12 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
         ...(input.birthPlace === undefined ? {} : { birth_place: place(input.birthPlace) }),
       };
       if (patch.birth_year && patch.death_year && patch.death_year < patch.birth_year) throw new TreeEditError("Год смерти раньше года рождения");
+      // флаг name_spelling: прежнее и новое написание — замена при показе глав (без флага deps.recordSpelling нет)
+      const done = async (to: string, nameRu: string) => {
+        const edit = deps.recordSpelling ? spellingEditOf("person", { name_ru: p.name_ru, name_ko: p.name_ko ?? null }, { name_ru: nameRu, name_ko: patch.name_ko }) : null;
+        const spelled = edit ? await deps.recordSpelling!(familyId, { ...edit, entity_id: to, source: "tree" }) : false;
+        return spelled ? { id: to, spelled: true } : { id: to };
+      };
       if (input.gender !== undefined) await syncStoryteller(p.id, patch.gender);
       if (nm && nm.toLowerCase() !== p.name_ru.toLowerCase()) {
         const same = src.entities.find((e) => e.name_ru.trim().toLowerCase() === nm.toLowerCase());
@@ -154,17 +174,17 @@ export function createTreeEditor(deps: { repo: TreeRepo; load: (familyId: string
         if (same) {
           await repo.updatePerson(familyId, same.id, { ...patch, source: "family", same_as: null }); // вдруг это прежнее имя этого же человека
           await repo.updatePerson(familyId, p.id, { same_as: same.id });
-          return { id: same.id };
+          return done(same.id, same.name_ru);
         }
         const nid = newId();
         await repo.insertPeople([
           { id: nid, family_id: familyId, kind: "person", name_ru: nm, description: p.description, story_ids: p.story_ids ?? [], source: "family", ...patch },
         ]);
         await repo.updatePerson(familyId, p.id, { same_as: nid });
-        return { id: nid };
+        return done(nid, nm);
       }
       await repo.updatePerson(familyId, p.id, { ...patch, source: "family" });
-      return { id: p.id };
+      return done(p.id, p.name_ru);
     },
 
     /** «Это один человек»: id показывается как into (тексты глав не меняются) */

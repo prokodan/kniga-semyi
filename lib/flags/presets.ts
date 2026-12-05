@@ -8,7 +8,7 @@
 //   v2        — основа v2 по источнику семьи + book_nav, voice_sync и welcome_intro (MODE_V2_FLAGS) + «!» для всех остальных флагов
 //               семьи из реестра, кроме только-админских (ADMIN_ONLY_FLAGS, #747). Среди выключенных — "!multi_topic",
 //               "!long_record".
-//   новая v2  — точно как «v2», но multi_topic и long_record (эпик #677) включены, а не выключены.
+//   новая v2  — точно как «v2», но NEW_V2_FLAGS (multi_topic и long_record — эпик #677, name_spelling — чат U) включены.
 //   новая v2+ — ровно «новая v2» + PLUS_FLAGS (правки 05.12, чат M): в «v2» и «новой v2» эти флаги выключены записью «!».
 //   свой набор — labs не совпали ни с одним режимом (флаги включали кнопками по одному, или в реестр добавили флаг).
 //
@@ -37,8 +37,11 @@ export const MODE_HINTS: Partial<Record<FamilyMode, string>> = {
   v2plus: "новая v2 + правки 05.12 (распознавание, литературная запись, имена)",
 };
 
-/** Флаги «новой v2» (эпик #677): в «v2» выключены записью «!», в «новой v2» включены. */
-export const NEW_V2_FLAGS = ["multi_topic", "long_record"] as const satisfies readonly FlagName[];
+/**
+ * Флаги «новой v2» (эпик #677): в «v2» выключены записью «!», в «новой v2» и «новой v2+» включены.
+ * Чат U (#875): ещё name_spelling — слой написания имён при показе.
+ */
+export const NEW_V2_FLAGS = ["multi_topic", "long_record", "name_spelling"] as const satisfies readonly FlagName[];
 
 /**
  * Чат M (#848): флаги правок 05.12 — их включает только режим «новая v2+»; «v1», «v2» и «новая v2» пишут их с «!».

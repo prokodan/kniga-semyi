@@ -36,6 +36,7 @@ import { decisionsCountText, decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { Decisions } from "./Decisions";
 import { BookHubPage } from "./BookHubPage";
+import { familySpeller, spellChapterRow, spellStory } from "@/lib/spelling";
 import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { prepareWelcomeVoice, welcomeState } from "@/lib/welcome/server";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -102,7 +103,9 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
     : storyteller?.photo_url
       ? await getFamilyStore().photoUrl(storyteller.photo_url)
       : null;
-  const chapters = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
+  // чат U (флаг name_spelling): правки имён семьи — при показе рассказов и глав; без флага — тексты как есть
+  const sp = await familySpeller({ familyId: family.id, labs: family.labs });
+  const chapters = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id).map((s) => spellStory(s, sp));
   // #464 (флаг book_assembler): глава = раздел одним связным текстом из слоя book_chapters. Готовой главы нет (флаг
   // выключен, глава собирается или отклонена проверками) — раздел показываем рассказами, как раньше.
   const assembler = flag("book_assembler", { familyId: family.id, labs: family.labs });
@@ -111,7 +114,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const bookView = (review || assembler) && chapters.length > 0 ? await getBookView(family.id) : null;
   const added = review && bookView ? addedNote(bookView.added_since_build, assembler ? bookView.added_stories_since_build : null) : null;
   const bookCount = assembler && bookView && bookView.sections_ready !== null && bookView.chapters_ready > 0 ? bookCountText(bookView.sections_ready, bookView.chapters_ready) : null;
-  const chapterRows = assembler && storyteller && chapters.length > 0 ? await loadChapterRows(family.id) : [];
+  const chapterRows = (assembler && storyteller && chapters.length > 0 ? await loadChapterRows(family.id) : []).map((r) => spellChapterRow(r, sp));
   const assembled = readyChapters(chapterRows, storyteller?.id);
   const assembling = new Set(
     chapterRows.filter((r) => r.lang === "ru" && r.storyteller_id === storyteller?.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block),

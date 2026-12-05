@@ -42,7 +42,9 @@ async function plan(storyId: string, token: string, fields: DraftFields): Promis
     fields: applyRenames(fields, renames),
     renames,
     async apply(req) {
-      const { langs, opts } = bookOf(family);
+      const { langs, opts: book } = bookOf(family);
+      // правка текста главы (/draft) — не правка древа / словаря: остальные главы — как раньше, без слоя name_spelling
+      const opts = { ...book, spelling: false };
       const done: string[] = [];
       for (const r of renames) {
         try {
