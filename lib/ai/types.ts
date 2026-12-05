@@ -402,6 +402,15 @@ export const inputSchemas = {
       .array(z.object({ followupQuestion: z.string().max(400), answer: z.string().min(1) }))
       .max(12)
       .optional(),
+    /**
+     * Флаг asr_v2 (вместе с book_assembler): сомнительные места расшифровки (stories.asr_unsure, ≤ 5; бывает пустым).
+     * Задано (хотя бы []) — к prompts/edit.v2.md дописывается блок prompts/edit.asr.md: редактор исправляет очевидные
+     * ошибки распознавания по смыслу. Не задано — вход, промпт и ключ ai_cache как до asr_v2 (тест edit-asr.test.ts).
+     */
+    asr_unsure: z
+      .array(z.object({ heard: z.string().min(1).max(120), suggestion: z.string().max(120), reason: z.string().max(200), sentence: z.string().max(600) }))
+      .max(5)
+      .optional(),
   }),
   translate: z.object({
     /**

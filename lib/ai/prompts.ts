@@ -75,6 +75,12 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
   // #495 (флаг book_assembler): глава из казахского оригинала (`lang: "kk"`) → к prompts/assemble.md дописывается
   // prompts/assemble.kk.md. Без поля — промпт, версия и ключ ai_cache сборки прежние (тест).
   if (step === "assemble") return (input as { lang?: unknown } | null)?.lang === "kk" ? ["kk"] : [];
+  // Флаг asr_v2: во входе edit есть asr_unsure (хотя бы []) → к prompts/edit.v2.md дописывается prompts/edit.asr.md
+  // (ошибки распознавания по смыслу). Только у edit v2 (пары followups). Без поля — промпт, версия и ключ ai_cache прежние (тест).
+  if (step === "edit") {
+    const e = (input && typeof input === "object" ? input : {}) as { followups?: unknown; asr_unsure?: unknown };
+    return Array.isArray(e.followups) && Array.isArray(e.asr_unsure) ? ["asr"] : [];
+  }
   if (step !== "translate") return [];
   const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; chapter?: unknown; retry_note?: unknown };
   const out: string[] = [];

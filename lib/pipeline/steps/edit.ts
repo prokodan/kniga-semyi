@@ -7,7 +7,7 @@ import { spineItemsForQuestion } from "@/content/questions/spine";
 import type { AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { dropUnclear, dropUnclearShort } from "../asr";
-import { editInputV2, finishEditV2 } from "../edit-v2";
+import { editInputV2, finishEditV2, withAsrFix } from "../edit-v2";
 import { cleanFacts, entitiesForEdit, lowerDroppedPlaces } from "../entities";
 import { attachChildren, dropRepeats, fullSource, joinParts } from "../sources";
 import type { StepFn } from "./context";
@@ -59,7 +59,12 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   if (repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false))) {
     // #485: вопрос, который реально прозвучал (формулировка интервью по костяку); нет — вопрос банка, как раньше
     const asked = story.question_text?.trim();
-    const input = editInputV2(asked ? { ...base, questionText: asked } : base, deduped.parts, followups);
+    const v2 = editInputV2(asked ? { ...base, questionText: asked } : base, deduped.parts, followups);
+    // Флаг asr_v2: + asr_unsure (сомнительные места книжной расшифровки, чат A, #849; null — тогда []) →
+    // к prompts/edit.v2.md дописывается prompts/edit.asr.md: очевидные ошибки распознавания редактор исправляет по смыслу.
+    // Флаг выключен — вход, промпт и ключ ai_cache edit v2 прежние (тест edit-asr.test.ts).
+    const asrFix = Boolean(repo.asrV2 && (await repo.asrV2(story).catch(() => false)));
+    const input = asrFix ? withAsrFix(v2, story.asr_unsure) : v2;
     const raw = await ai.run("edit", input, { storyId: story.id, familyId: story.family_id, deadline });
     const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
     // #547: рассказ о предках (пункт костяка «Жеті ата») — цепочку раскладываем лесенкой и в тексте истории

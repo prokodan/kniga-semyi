@@ -45,6 +45,38 @@ export function editInputV2(
   return { ...base, transcript, followups: pairs };
 }
 
+// ---------------- сомнительные места расшифровки (флаг asr_v2) ----------------
+
+export type EditAsrUnsure = NonNullable<AiInput<"edit">["asr_unsure"]>[number];
+
+const flat = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+
+/**
+ * Флаг asr_v2: stories.asr_unsure (пишет книжная расшифровка, чат A) → подсказки редактору. Берём только записи, чьё
+ * `heard` есть в тексте, который уходит редактору (предложение могло выпасть как повтор другой главы, #98); не больше 5,
+ * длины — по схеме входа. Нет колонки / null / мусор — пустой список: редактор ищет ослышки сам (prompts/edit.asr.md).
+ */
+export function asrUnsureForEdit(raw: unknown, texts: readonly string[]): EditAsrUnsure[] {
+  if (!Array.isArray(raw)) return [];
+  const hay = flat(texts.join(" "));
+  const out: EditAsrUnsure[] = [];
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  for (const x of raw as unknown[]) {
+    if (!x || typeof x !== "object") continue;
+    const o = x as Record<string, unknown>;
+    const heard = str(o.heard, 120);
+    if (!heard || !hay.includes(flat(heard)) || out.some((u) => flat(u.heard) === flat(heard))) continue;
+    out.push({ heard, suggestion: str(o.suggestion, 120), reason: str(o.reason, 200), sentence: str(o.sentence, 600) });
+    if (out.length === 5) break;
+  }
+  return out;
+}
+
+/** Вход edit v2 с флагом asr_v2: + asr_unsure (хотя бы []) — по нему роутер дописывает prompts/edit.asr.md. */
+export function withAsrFix(input: AiInput<"edit">, unsure: unknown): AiInput<"edit"> {
+  return { ...input, asr_unsure: asrUnsureForEdit(unsure, [input.transcript, ...(input.followups ?? []).map((f) => f.answer)]) };
+}
+
 // ---------------- слова родства (#408: «Көке мой» → «Папа») ----------------
 
 /** Падежи: им., род., дат., вин., твор., предл. */
