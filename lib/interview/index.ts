@@ -91,6 +91,15 @@ async function multiTopic(familyId: string): Promise<boolean> {
   return flag("book_assembler", { familyId, labs }) && flag("multi_topic", { familyId, labs });
 }
 
+/**
+ * #851: мама, папа, бабушки и дедушки, супруг закрываются разметкой только с именем — флаг touch_name_guard, только вместе
+ * с multi_topic (движок спрашивает его, лишь когда multi_topic уже включён). Решается на старте сессии.
+ */
+async function touchNameGuard(familyId: string): Promise<boolean> {
+  const labs = await labsOf(familyId);
+  return flag("touch_name_guard", { familyId, labs });
+}
+
 /** families.labs семьи (в памяти — из локального хранилища). Ошибка / нет семьи — null: решает окружение. */
 async function labsOf(familyId: string): Promise<string[] | null> {
   const db = getDbOrNull();
@@ -127,7 +136,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, lineLangs, background });
+  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, touchNameGuard, lineLangs, background });
   return instance;
 }
 

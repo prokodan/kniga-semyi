@@ -535,6 +535,8 @@ export interface TalkerRun {
   sim: SimResult;
   steps: SimStep[];
   multiTopic: boolean;
+  /** #851: флаг touch_name_guard у интервью (только вместе с multi_topic) */
+  nameGuard?: boolean;
   asks: TalkerAsk[];
   metrics: TalkerMetric[];
 }
@@ -547,6 +549,8 @@ export async function runTalker(o: {
   baselineQuestions?: number;
   /** Флаг multi_topic у интервью (#677 B). По умолчанию включён; false — код «как до эпика» (замер «до») */
   multiTopic?: boolean;
+  /** #851: флаг touch_name_guard (мама, папа, бабушки и дедушки, супруг full — только с именем). По умолчанию выключен */
+  nameGuard?: boolean;
   /** Ещё зависимости интервью — поверх собранных здесь */
   deps?: Partial<InterviewDeps>;
   now?: () => Date;
@@ -555,6 +559,7 @@ export async function runTalker(o: {
   const bank = talkersBank(o.persona);
   for (const m of o.persona.monologues) if (!bank.get(m.questionId)) throw new Error(`${o.persona.key}: вопроса-триггера ${m.questionId} нет в банке`);
   const multiTopic = o.multiTopic !== false;
+  const nameGuard = multiTopic && o.nameGuard === true;
   const steps: SimStep[] = [];
   const sim = await runSimulation({
     persona: o.persona,
@@ -570,11 +575,11 @@ export async function runTalker(o: {
     bookLangs: ["ru"],
     keepRaw: true,
     onStep: (s) => steps.push(s),
-    deps: { ...(multiTopic ? { multiTopic: async () => true } : {}), ...o.deps },
+    deps: { ...(multiTopic ? { multiTopic: async () => true } : {}), ...(nameGuard ? { touchNameGuard: async () => true } : {}), ...o.deps },
     ...(o.now ? { now: o.now } : {}),
   });
   const packs = packsOf(o.persona);
-  return { persona: o.persona, sim, steps, multiTopic, asks: talkerAsks(sim, steps, packs), metrics: talkerMetrics({ persona: o.persona, sim, steps, bank, multiTopic, baselineQuestions: o.baselineQuestions }) };
+  return { persona: o.persona, sim, steps, multiTopic, ...(nameGuard ? { nameGuard } : {}), asks: talkerAsks(sim, steps, packs), metrics: talkerMetrics({ persona: o.persona, sim, steps, bank, multiTopic, baselineQuestions: o.baselineQuestions }) };
 }
 
 // ---------------- итог для сравнения «до / после» ----------------
@@ -665,7 +670,7 @@ function header(r: TalkerRun, o: { label: string; mode: string; commit?: string 
   return [
     `- Прогон: **${o.label}**${o.commit ? ` · коммит \`${o.commit.slice(0, 7)}\`` : ""} · режим ИИ: ${o.mode}${o.mode === "mock" ? " (заглушка — числа не показательны)" : ""}`,
     `- Персонаж: ${r.persona.name} (\`${r.persona.key}\`), профиль \`multi-topic\`: монологов прозвучало ${r.sim.turns.filter((t) => t.scripted).length} из ${r.persona.monologues.length}; банк — ${talkersBank(r.persona).all().length} вопросов (пункты золота + обязательные)`,
-    `- Флаги интервью: \`book_assembler\`, \`gap_questions\` · \`multi_topic\`: **${r.multiTopic ? "включён" : "выключен"}**`,
+    `- Флаги интервью: \`book_assembler\`, \`gap_questions\` · \`multi_topic\`: **${r.multiTopic ? "включён" : "выключен"}**${r.nameGuard ? " · `touch_name_guard`: **включён**" : ""}`,
     `- Запросов к ИИ: ${r.sim.aiCalls.used}${limit} (${steps || "нет"}) · ${r.sim.stoppedBy ? `⚠️ остановлено: ${STOP[r.sim.stoppedBy]}${r.sim.stopDetail ? ` (${r.sim.stopDetail})` : ""}` : "интервью завершено агентом"}`,
   ];
 }

@@ -72,7 +72,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, mergeTouched, multiOn, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, guardNames, mergeTouched, multiOn, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
@@ -218,6 +218,12 @@ export interface InterviewDeps {
    * (sessions.state.spine.multi_on). Нет / false / ошибка — интервью по костяку как до #677, входы ИИ байт в байт.
    */
   multiTopic?: (familyId: string) => Promise<boolean>;
+  /**
+   * #851 (флаг touch_name_guard, только вместе с multi_topic): мама, папа, бабушки и дедушки, супруг — full по разметке
+   * только с именем человека в куске ответа (lib/interview/multi.ts → guardNames). Решается при старте сессии
+   * (sessions.state.spine.name_guard). Нет / false / ошибка — разметка как до #851, байт в байт.
+   */
+  touchNameGuard?: (familyId: string) => Promise<boolean>;
   /**
    * #711: держать функцию живой, пока доработает вызов ИИ, которого ответ интервью не ждёт (разметка шага `touch`):
    * в продукте — `after()` Next.js. Нет — вызов просто доработает в этом процессе (тесты, симулятор eval).
@@ -372,6 +378,17 @@ export function createInterview(deps: InterviewDeps) {
     }
   }
 
+  /** #851: включён ли семье флаг touch_name_guard. Ошибка — нет. */
+  async function touchNameGuard(familyId: string): Promise<boolean> {
+    if (!deps.touchNameGuard) return false;
+    try {
+      return await deps.touchNameGuard(familyId);
+    } catch (e) {
+      console.warn("[interview] флаг touch_name_guard:", (e as Error).message);
+      return false;
+    }
+  }
+
   /** #677: включён ли семье флаг multi_topic. Ошибка — нет. */
   async function multiTopic(familyId: string): Promise<boolean> {
     if (!deps.multiTopic) return false;
@@ -449,6 +466,8 @@ export function createInterview(deps: InterviewDeps) {
       if (spine && (await gapQuestions(input.familyId))) spine.gap_on = true;
       // #677: флаг multi_topic — тоже один раз на сессию
       if (spine && (await multiTopic(input.familyId))) spine.multi_on = true;
+      // #851: флаг touch_name_guard — тоже один раз на сессию, только вместе с multi_topic
+      if (spine?.multi_on && (await touchNameGuard(input.familyId))) spine.name_guard = true;
       return coreFor(packs, v2).startSession(input, packs, spine);
     },
 
@@ -912,6 +931,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       for (let guard = 0; next && guard < 12; guard++) {
         const ask: Ask = asks.find((a) => a.question.id === next!.id) ?? askOf(next, state, sp);
         nextText = questionText(ask, modelText);
+        // #851: углубление уже спросило имя — правило имён после ответа его второй раз не спрашивает
+        if (nextText !== null && ask.item && ask.recall && "nameAsk" in ask.recall && ask.recall.nameAsk) sp.spine.name_asked = addUnique(sp.spine.name_asked, ask.item.id);
         if (nextText !== null) break;
         modelText = null;
         state.covered_question_ids = addUnique(state.covered_question_ids, next.id);
@@ -1376,7 +1397,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     touched: readonly TouchMark[] | undefined,
     o: { answer: string; latest: string; latestId?: string; except?: readonly string[] },
   ): Promise<NonNullable<Story["touched"]>> {
-    const applied = applyTouched(state, sp, touched, { find: byItemQuestion, question, answer: o.answer, storyId: main.id, ...(o.except ? { except: o.except } : {}) });
+    // #851 (флаг touch_name_guard): мама, папа, бабушки и дедушки, супруг без имени в куске — не full
+    const marks = sp.spine.name_guard && touched?.length ? guardNames(touched, sp.spine, o.answer) : touched;
+    const applied = applyTouched(state, sp, marks, { find: byItemQuestion, question, answer: o.answer, storyId: main.id, ...(o.except ? { except: o.except } : {}) });
     const prev = main.touched ?? [];
     if (applied.entries.length === 0) return prev;
     const merged = mergeTouched(prev, withStoryIds(applied.entries, main, o.latest, o.latestId));

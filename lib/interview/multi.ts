@@ -13,9 +13,9 @@
 import { spineFor } from "@/content/questions/spine";
 import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
 import { isHeavyItem } from "./gaps";
-import { GLOSSARY_SURNAMES } from "./names";
+import { GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES } from "./names";
 import { addUnique, detectSignal, griefPause, isClosed, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
-import { NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
+import { NAME_ITEMS, NAME_NEED, NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, isNameNeed, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
 
 /** Решение Данила 03.12 (#677 B2): экскурсий не больше 1 на основной ответ, 3 на главу, 6 на сессию. */
 export const EXCURSIONS = { perAnswer: 1, perBlock: 3, perSession: 6 } as const;
@@ -300,6 +300,100 @@ export function normalizeTouch(
     });
   }
   return [...out.values()].slice(0, 12);
+}
+
+// ── #851 (флаг touch_name_guard): у мамы, папы, бабушек и дедушек, супруга full — только с именем ──
+
+/** Слова родства и домашние обращения в любом падеже — не имя («Мать потом смеялась», «Омани шила», «к хальмони»). */
+const KIN_WORD =
+  /^(мам[аыеуо]?|мамой|мамочк\p{L}*|мамк\p{L}*|пап[аыеуо]?|папой|папк\p{L}*|мат[ьи]|матер\p{L}*|матушк\p{L}*|от[еэ]ц|отц\p{L}*|батюшк\p{L}*|бать?к\p{L}*|бабушк\p{L}*|бабул\p{L}*|баб[аыеуо]?|бабой|дедушк\p{L}*|дед\p{L}{0,3}|деда|дедул\p{L}*|муж\p{L}{0,3}|жен[аеуыо]|женой|супруг\p{L}{0,3}|родител\p{L}*|брат\p{L}{0,3}|сестр\p{L}{0,3}|тет[яиеюь]\p{L}{0,2}|тёт[яиеюь]\p{L}{0,2}|дяд[яиеюь]\p{L}{0,2}|апа\p{L}{0,3}|аже|әже|ата|көке\p{L}{0,2}|ага|тате|абай|омма|аппа|харабай|аджимай|аджибай)$/u;
+/** Предлог места перед словом с большой буквы: «в Уштобе», «из-под Посьета», «на Сахалине» — место, не человек. */
+const PLACE_PREP = /(?:^|[^\p{L}-])(?:в|во|из|из-под|под|на|через|около|возле)\s+$/iu;
+const lowYo = (w: string) => w.toLowerCase().replace(/ё/g, "е");
+const stem4 = (w: string) => lowYo(w).replace(/(ами|ями|ом|ем|ой|ей|ую|юю|[аеиоуыяюй])$/u, "");
+const PLACE_STEMS = new Set([...GLOSSARY_PLACES.flatMap((p) => p.split(/[\s-]+/)), "Корея", "Россия", "Сибирь", "Приморье", "Китай", "Япония", "Германия", "Украина", "Киргизия", "Средняя", "Азия", "Союз", "Ленинград", "Сталин", "Ленин"].map(stem4));
+const KORYO_WORDS = new Set(GLOSSARY_KORYO.map(lowYo));
+/** Начало фразы: «Помню…», «Жили…» с большой буквы — не имя, если нет других примет. */
+const STARTS = /[.!?…«"(:—–-]\s*$/u;
+
+/**
+ * #851: в тексте есть имя человека — то же распознавание, что у фамилии F1 (#805, nameTokens / hasSurname): слова с
+ * большой буквы, кроме родни, местоимений, домашних обращений («мать», «отец», «хальмони», «омани», «аппади», «апа»,
+ * «көке» — не имя), мест (после «в / из / на…» и топонимы глоссария), слов корё мар. Слово в начале фразы — имя, только
+ * если рядом второе имя («Ли Анна шила»), домашнее обращение через дефис («Анна-апа») или рядом «звали / зовут»;
+ * иначе это просто первое слово предложения («Помню, бабушка пела» — не имя). Явное «звали Анна» / «Анна-апа» — имя всегда.
+ */
+export function personNamed(text: string): boolean {
+  const toks = [...text.matchAll(/\p{Lu}[\p{Ll}ʼ'-]*/gu)].map((m) => {
+    const at = m.index ?? 0;
+    const before = text.slice(0, at);
+    return { low: lowYo(m[0]), start: at, end: at + m[0].length, initial: !before.trim() || STARTS.test(before), place: PLACE_PREP.test(before) };
+  });
+  const isName = (t: (typeof toks)[number]) => {
+    const base = t.low.split("-")[0]!;
+    if (base.length < 2 && !KORYO_SURNAMES.has(base)) return false;
+    if (NOT_NAMES.has(base) || NAME_TALK.has(base) || KIN_WORD.test(base) || KORYO_WORDS.has(base)) return false;
+    if (t.place || PLACE_STEMS.has(stem4(base))) return false;
+    return true;
+  };
+  for (const [i, t] of toks.entries()) {
+    if (!isName(t)) continue;
+    if (!t.initial) return true;
+    const next = toks[i + 1];
+    const after = text.slice(t.end);
+    if (next && /^\s+$/u.test(text.slice(t.end, next.start)) && isName(next)) return true;
+    if (/-(?:апа|көке|аппади|омани)$/u.test(t.low)) return true;
+    if (/^\s+(?:её|ее|его)?\s*(?:звали|зовут)/iu.test(after)) return true;
+  }
+  // «звали Анна», «по имени Анна», «имя её Анна» — первое слово с большой буквы после этих слов
+  for (const m of text.matchAll(/(?:звали|зовут|по\s+имени|имя(?:\s+(?:её|ее|его))?)\s*[—:-]?\s*(\p{Lu}[\p{Ll}ʼ'-]*)/gu)) {
+    const low = lowYo(m[1]!).split("-")[0]!;
+    if (!NOT_NAMES.has(low) && !KIN_WORD.test(low) && !KORYO_WORDS.has(low)) return true;
+  }
+  return false;
+}
+
+/** Кусок ответа по границам quote (первые и последние слова); не нашли — null. */
+export function quoteSpan(answer: string, quote: { start: string; end: string }): string | null {
+  const norm = (x: string) => x.replace(/\s+/g, " ").trim();
+  const a = norm(answer);
+  const st = norm(quote.start);
+  const en = norm(quote.end);
+  const i = st ? a.indexOf(st) : -1;
+  if (i < 0) return null;
+  const j = en ? a.indexOf(en, i) : -1;
+  return j < 0 ? a.slice(i, i + Math.max(st.length, 160)) : a.slice(i, j + en.length);
+}
+
+/** Предложение ответа, где звучит начало cue (первые три слова); нет — null. */
+function sentenceOf(answer: string, cue: string): string | null {
+  const head = flat(cue).split(" ").slice(0, 3).join(" ");
+  if (!head) return null;
+  return answer.replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/u).find((x) => flat(x).includes(head)) ?? null;
+}
+
+/** Слот имени пункта уже известен (из прошлых ответов, правила имён) — имя переспрашивать не нужно. */
+function nameKnown(itemId: string, spine: SpineState): boolean {
+  const slot = itemId === "R5" ? "R5.names" : `${itemId}.name`;
+  return Boolean(spine.slots?.[slot]?.value?.trim());
+}
+
+/**
+ * #851 (флаг touch_name_guard): разметка (шаг touch, проверка полноты, опоздавшая разметка) → та же, но пункт из
+ * NAME_ITEMS без имени человека в куске ответа (quote и cue; не нашли кусок — предложение с cue) и без известного слота имени
+ * не бывает full: partial, в missing первым — «имя». Partial без имени тоже получает «имя» первым: углубление спросит
+ * именно его. Остальные записи — как есть.
+ */
+export function guardNames(marks: readonly TouchMark[], spine: SpineState, answer: string): TouchMark[] {
+  return marks.map((m) => {
+    if (!NAME_ITEMS.includes(m.item) || m.refused || nameKnown(m.item, spine)) return m;
+    const span = quoteSpan(answer, m.quote) ?? sentenceOf(answer, m.cue);
+    const text = `${span ?? ""} ${m.cue}`;
+    if (personNamed(text)) return m;
+    if (m.level === "partial" && m.missing.some(isNameNeed)) return m;
+    const rest = m.level === "full" ? [] : m.missing.filter((x) => !isNameNeed(x));
+    return { ...m, level: "partial" as const, missing: [NAME_NEED, ...rest].slice(0, 3) };
+  });
 }
 
 /** Отказ или горе / пауза в словах (решение Данила 04.12): для разметки и углублений это одно и то же — тему не трогаем. */

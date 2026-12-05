@@ -11,7 +11,8 @@ import { parseArgs } from "node:util";
 import { instrument } from "@/eval/quality";
 import { EvalStore } from "@/eval/store";
 import { createRouter } from "@/lib/ai/router";
-import { getAiMode } from "@/lib/env";
+import { getAiMode, getVercelEnv } from "@/lib/env";
+import { envFlags, isOn } from "@/lib/flags/core";
 import { listPersonas, loadPersona } from "./persona";
 import { REPORTS_DIR } from "./report";
 import { TALKER_SETS, TALKERS_MAX_CALLS, baselineQuestionsOf, parseTalkerSummary, renderTalkersComment, renderTalkersReport, runTalker, summarizeTalkers, talkerLine, type TalkerRun } from "./talkers";
@@ -30,6 +31,9 @@ async function main() {
       // флаг multi_topic у интервью: on (по умолчанию) | off (код «как до эпика») | both — оба прогона подряд: «до» без
       // флага и «после» с флагом на том же персонаже и кэше, колонка «до» — из этого же запуска
       "multi-topic": { type: "string", default: "on" },
+      // #851: флаг touch_name_guard у прогона с multi_topic: on | off | env (по умолчанию — как решает окружение для флагов:
+      // FLAGS_ON, а без него вне Production — все включены, то есть в CI и локально — включён)
+      "name-guard": { type: "string", default: "env" },
       // код выхода 1, если не пройдены ворота (🔴); «нет данных» воротами не считается
       strict: { type: "boolean", default: false },
     },
@@ -61,6 +65,10 @@ async function main() {
   const flag = values["multi-topic"];
   if (flag !== "on" && flag !== "off" && flag !== "both") throw new Error("--multi-topic: on | off | both");
   const multiTopic = flag !== "off";
+  const ng = values["name-guard"];
+  if (ng !== "on" && ng !== "off" && ng !== "env") throw new Error("--name-guard: on | off | env");
+  const nameGuard = ng === "env" ? isOn("touch_name_guard", envFlags(getVercelEnv(), process.env.FLAGS_ON)) : ng === "on";
+  if (multiTopic) console.log(`touch_name_guard: ${nameGuard ? "включён" : "выключен"}${ng === "env" ? " (по окружению)" : ""}`);
   console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа и прогон` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${flag === "both" ? "без флага → с флагом" : multiTopic ? "включён" : "выключен"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
@@ -81,7 +89,7 @@ async function main() {
   }
   const runs: TalkerRun[] = [];
   for (const key of keys) {
-    const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic, baselineQuestions: baselineQuestionsOf(was, key) });
+    const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic, nameGuard, baselineQuestions: baselineQuestionsOf(was, key) });
     runs.push(run);
     log(key, run);
   }

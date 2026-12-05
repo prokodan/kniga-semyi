@@ -92,6 +92,12 @@ export interface SpineState {
   /** #677 (флаг multi_topic на старте сессии): длинный ответ размечается по всем главам (lib/interview/multi.ts) */
   multi_on?: boolean;
   /**
+   * #851 (флаг touch_name_guard на старте сессии, только вместе с multi_on): пункт, чей минимум требует имени (NAME_ITEMS),
+   * разметка закрывает (full) только с именем человека в куске ответа; иначе — partial с missing «имя», углубление
+   * «Вы рассказывали: «…». А как звали вашу маму?» (lib/interview/multi.ts → guardNames). Нет поля — как до #851.
+   */
+  name_guard?: boolean;
+  /**
    * #677 B1: пункты, которые рассказчик уже задел частично в другом ответе, — ключ: id вопроса пункта (без суффикса пакета).
    * Когда вопрос приходит в своей главе — не задаём заново, а углубляем: «Вы рассказывали: «cue». <вопрос о missing[0]>».
    */
@@ -182,7 +188,15 @@ export interface Ask {
    * #677 B1 (флаг multi_topic): углубление пункта, задетого частично в другом ответе, — `missing` (чего не хватает); `topic`
    * — только у исторической темы.
    */
-  recall?: { topic: HeardTopic; cue: string | null; missing?: string | null } | { topic?: undefined; cue: string; missing: string | null };
+  recall?:
+    | { topic: HeardTopic; cue: string | null; missing?: string | null }
+    | {
+        topic?: undefined;
+        cue: string;
+        missing: string | null;
+        /** #851 (флаг touch_name_guard): углубление спрашивает имя — вопрос без ИИ («А как звали вашу маму?») */
+        nameAsk?: string;
+      };
   /** Флаг multi_topic включён (решение Данила 04.12): формулировку модели со словами горя, паузы или смерти близкого не берём. */
   multi?: true;
   /** Рядом с этой темой прозвучало горе (spine.tender): вопрос — только из банка, без цитаты, с припиской «можно пропустить». */
@@ -259,7 +273,12 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
   const tender = Boolean(spine.multi_on && spine.tender?.includes(base));
   const kept = spine.multi_on && !tender ? spine.deepen?.[base] : undefined;
   const deep = kept && !(griefPause(kept.cue) || detectSignal(kept.cue) === "refuses" || saysDeath(kept.cue)) ? kept : undefined;
-  if (deep) {
+  // #851 (флаг touch_name_guard): имени в разметке нет — углубление спрашивает его, вопрос собирает код
+  const nameAsk = deep && spine.name_guard && item && deep.missing.some(isNameNeed) ? nameDeepenAsk(item.id, spine) : null;
+  if (deep && nameAsk) {
+    notes.push(`углубление: об этом рассказчик уже говорил: «${deep.cue}» — вопрос банка заново не задавайте: начните с «Вы рассказывали: «${deep.cue}».» и спросите имя: «${nameAsk}»`);
+    recall = { cue: deep.cue, missing: NAME_NEED, nameAsk };
+  } else if (deep) {
     const missing = deepMissing(item, deep.missing);
     notes.push(
       `углубление: об этом рассказчик уже говорил: «${deep.cue}» — вопрос банка заново не задавайте: начните с «Вы рассказывали: «${deep.cue}».» ` +
@@ -295,6 +314,25 @@ export function deepMissing(item: Pick<SpineItem, "id"> | null | undefined, miss
   // #735 п. 3: у супруга названо только имя и нет года знакомства — спрашиваем фамилию и год одним вопросом
   if (ask[0] && /^фамили/i.test(ask[0]) && ask.slice(1).some((m) => /(^|\s)(год|годы|когда|лет)(\s|$)/i.test(m))) return "фамилия и год";
   return ask[0] ?? null;
+}
+
+/**
+ * #851 (флаг touch_name_guard): пункты, чей минимум требует имени человека (content/questions/spine.ts): R3 «Мама: имя…»,
+ * R4 «Папа: имя…» (слот name), R5 «Бабушки и дедушки: имена…» (слот names), L1 «Муж или жена: имя…» (слот name). Домашнее
+ * обращение («омани», «аппади», «хальмони», «апа», «көке») и слово родства («мать») — не имя. Другие пункты с именами в
+ * минимуме (R2 братья и сёстры, L2 дети, Y3 учитель…) сюда не входят: имя там — одна часть из нескольких, не суть пункта.
+ */
+export const NAME_ITEMS: readonly string[] = ["R3", "R4", "R5", "L1"];
+/** #851: часть missing «имя» — имени близкого в куске ответа нет. */
+export const NAME_NEED = "имя";
+/** Часть missing об имени: «имя» (guardNames), «имя мамы» / «имена или как звали дома» (минимум пункта). */
+export const isNameNeed = (m: string): boolean => /^(?:имя|имена)(?:\s|$)/iu.test(m.trim());
+
+/** #851: вопрос углубления об имени без ИИ — тот же текст, что у правила имён; у бабушек и дедушек — свой. */
+export function nameDeepenAsk(itemId: string, spine: SpineState): string | null {
+  if (!NAME_ITEMS.includes(itemId)) return null;
+  if (itemId === "R5") return "А как звали ваших бабушек и дедушек?";
+  return nameAskText(itemId, spine);
 }
 
 /** Приписка к вопросу о теме, рядом с которой прозвучало горе. */
@@ -781,7 +819,7 @@ export function recallText(ask: Ask): string | null {
         ? "Что ещё об этом рассказывали в семье?"
         : ask.window === "postwar_childhood"
           ? "Расскажите об этом подробнее — каким было ваше детство в те годы?"
-          : missingQuestion(ask.recall.missing);
+          : ("nameAsk" in ask.recall && ask.recall.nameAsk) || missingQuestion(ask.recall.missing);
     return `${deepenPrefix(ask.recall.cue)} ${tail}`;
   }
   const { topic, cue } = ask.recall;
@@ -889,7 +927,9 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
   // недостающем. Углубление без цитаты невозможно: модель не может ни пропустить её, ни пересказать своими словами.
   if (isDeepening(ask)) {
     // историческая тема по окну года рождения («память семьи», «детство после войны») — вопрос всегда без ИИ
-    const tail = ask.window === "family" || ask.window === "postwar_childhood" ? null : deepenTail(modelText);
+    // #851 (флаг touch_name_guard): углубление об имени — вопрос без ИИ («А как звали вашу маму?»)
+    const nameAsk = "nameAsk" in ask.recall! ? ask.recall.nameAsk : undefined;
+    const tail = ask.window === "family" || ask.window === "postwar_childhood" ? null : (nameAsk ?? deepenTail(modelText));
     if (!tail) return bankText(ask);
     const text = `${deepenPrefix(ask.recall!.cue!)} ${tail}`;
     return ask.gentle && !HAS_PERMISSION.test(text) ? `${text} ${ask.gentle}` : text;
