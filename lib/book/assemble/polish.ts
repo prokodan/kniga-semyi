@@ -5,6 +5,10 @@
 //   1) проверки кодом (checkPolish): каждое число и дата, каждое имя собственное, каждая «цитата» — из исходной главы;
 //      длина 70–105 % исходной; подзаголовки и лесенка предков — те же; слова семьи на месте; рассказ от первого лица;
 //   2) судья фактов — шаг judge с полем `polish` (prompts/judge-polish.md), другая модель (avoidModels): 0 расхождений.
+// W2: источник фактов — исходные рассказы главы (stories text_ru раздела + перенесённые куски), не только собранная глава:
+// сборщик мог исказить рассказ («Папа строгий… Вставал рано» → «А папа ранний был»), и запись, вернувшая слова рассказа, —
+// исправление, а не «новый факт». Код и судья сверяют с главой И с рассказами; исправления — в checks («запись исправила
+// расхождение с рассказом: …»).
 // Что-то не прошло — остаётся исходная глава, причина — в checks. Исходная глава хранится всегда (scores.polish.source):
 // откат и сравнение. Без базы и server-only: сервер (job.ts) и eval (eval/otk/run.ts) зовут одно и то же.
 import type { AiRouter } from "@/lib/ai/router";
@@ -38,7 +42,15 @@ export interface PolishFacts {
   issues: NonNullable<AiOutput<"judge">["polish"]>["issues"];
   comment: string;
   model: string;
+  /** W2: где запись исправила главу в сторону рассказа (судья — `restored`, код — расхождение судьи с опорой в рассказе) */
+  restored?: string[];
 }
+
+/** Источник записи: глава собрана из этих рассказов (W2) — их тексты сверяются вместе с главой. */
+export type PolishSource = Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities"> & Partial<Pick<ChapterSource, "stories">>;
+
+/** Тексты исходных рассказов главы: истории раздела и перенесённые куски (SourceStory.text — то, из чего собрана глава). */
+export const storyTexts = (src: Partial<Pick<ChapterSource, "stories">>): string[] => (src.stories ?? []).map((s) => s.text.trim()).filter(Boolean);
 
 export interface PolishOutcome {
   /** true — запись прошла все проверки и заменяет главу */
@@ -51,6 +63,8 @@ export interface PolishOutcome {
   facts: PolishFacts | null;
   /** Модель редактуры (без « (кэш)») */
   model: string;
+  /** W2: исправления главы в сторону рассказа (числа и имена кодом, места — судьёй) — в checks */
+  restored?: string[];
 }
 
 // ---------------- разметка ----------------
@@ -181,18 +195,27 @@ const FIRST_PERSON = /(^|[^\p{L}])(я|мне|меня|мной|мною|мой|�
  * Проверки записи кодом, без ИИ. `extraNames` — написания из словаря семьи (единственная разрешённая правка имени).
  * Пустой список — запись прошла (судья фактов — отдельным шагом).
  */
-export function checkPolish(original: ChapterBody, polished: ChapterBody & { text: string }, o: { familyWords?: readonly string[]; extraNames?: readonly string[] } = {}): { issues: PolishIssue[]; lengthRatio: number | null } {
+export function checkPolish(original: ChapterBody, polished: ChapterBody & { text: string }, o: { familyWords?: readonly string[]; extraNames?: readonly string[]; stories?: readonly string[] } = {}): { issues: PolishIssue[]; lengthRatio: number | null; restored: string[] } {
   const issues: PolishIssue[] = [];
+  const restored: string[] = [];
   const before = readerText(original);
   const after = readerText(polished);
-  if (!polished.paragraphs.length || !tokens(after).length) return { issues: [{ rule: "empty", detail: "пустой ответ" }], lengthRatio: null };
+  if (!polished.paragraphs.length || !tokens(after).length) return { issues: [{ rule: "empty", detail: "пустой ответ" }], lengthRatio: null, restored };
+  // W2: исходные рассказы главы — тоже опора фактов (сборщик мог потерять или исказить число, имя, цитату)
+  const told = (o.stories ?? []).join("\n\n");
 
   // числа и даты
   const nums = numbersIn(before);
-  const newNums = [...numbersIn(after)].filter((n) => !nums.has(n));
-  if (newNums.length) issues.push({ rule: "numbers", detail: `чисел и дат нет в исходной главе: ${newNums.map((n) => n.replace(/^#/, "")).slice(0, 6).join(", ")}` });
+  const toldNums = numbersIn(told);
+  const freshNums = [...numbersIn(after)].filter((n) => !nums.has(n));
+  const newNums = freshNums.filter((n) => !toldNums.has(n));
+  const shown = (xs: string[]) => xs.map((n) => n.replace(/^#/, "")).slice(0, 6).join(", ");
+  if (newNums.length) issues.push({ rule: "numbers", detail: `чисел и дат нет ни в исходной главе, ни в рассказах: ${shown(newNums)}` });
+  const backNums = freshNums.filter((n) => toldNums.has(n));
+  if (backNums.length) restored.push(`числа из рассказа, которых не было в главе: ${shown(backNums)}`);
 
-  // имена собственные: слово с заглавной не в начале фразы — из исходной главы (или написание из словаря семьи)
+  // имена собственные: слово с заглавной не в начале фразы — из исходной главы, рассказов (или написание из словаря семьи)
+  const toldNames = [...capitalsIn(told).map((c) => c.word), ...namesIn(told).filter((w) => /^\p{Lu}/u.test(w))];
   const known = [...capitalsIn(before).map((c) => c.word), ...(o.extraNames ?? []).flatMap(namesIn), ...namesIn(before).filter((w) => /^\p{Lu}/u.test(w))];
   const afterCaps = capitalsIn(after);
   const midNames = new Set(afterCaps.filter((c) => !c.first).map((c) => fold(c.word)));
@@ -205,11 +228,15 @@ export function checkPolish(original: ChapterBody, polished: ChapterBody & { tex
         .filter((w) => !known.some((k) => sameName(k, w))),
     ),
   ];
-  if (newNames.length) issues.push({ rule: "names", detail: `имён и названий нет в исходной главе: ${newNames.slice(0, 6).join(", ")}` });
+  const strangers = newNames.filter((w) => !toldNames.some((k) => sameName(k, w)));
+  if (strangers.length) issues.push({ rule: "names", detail: `имён и названий нет ни в исходной главе, ни в рассказах: ${strangers.slice(0, 6).join(", ")}` });
+  const backNames = newNames.filter((w) => !strangers.includes(w));
+  if (backNames.length) restored.push(`имена из рассказа, которых не было в главе: ${backNames.slice(0, 6).join(", ")}`);
 
-  // «цитаты» — дословно
+  // «цитаты» — дословно (из главы или из рассказа)
   const hay = tokens(before);
-  const badQuotes = [...after.matchAll(quoteRe)].map((m) => (m[1] ?? m[2] ?? m[3] ?? "").trim()).filter((q) => !inOrder(tokens(q), hay));
+  const toldHay = (o.stories ?? []).map((t) => tokens(t));
+  const badQuotes = [...after.matchAll(quoteRe)].map((m) => (m[1] ?? m[2] ?? m[3] ?? "").trim()).filter((q) => !inOrder(tokens(q), hay) && !toldHay.some((h) => inOrder(tokens(q), h)));
   if (badQuotes.length) issues.push({ rule: "quotes", detail: `цитаты не дословно: ${badQuotes.slice(0, 3).map((q) => `«${q.slice(0, 80)}»`).join("; ")}` });
 
   // длина
@@ -238,8 +265,60 @@ export function checkPolish(original: ChapterBody, polished: ChapterBody & { tex
   // первое лицо
   if (FIRST_PERSON.test(before) && !FIRST_PERSON.test(after)) issues.push({ rule: "person", detail: "в записи нет первого лица рассказчика" });
 
-  return { issues, lengthRatio };
+  return { issues, lengthRatio, restored };
 }
+
+// ---------------- W2: опора в рассказе ----------------
+
+/** Служебные слова, которые не несут факта: опору ищем только для содержательных. */
+const NO_FACT = new Set("был была было были быть есть это этот эта эти тот того тому так такой такая там тут здесь всё все всех весь вся очень тоже также только даже уже ещё еще потом тогда когда если чтобы хотя пока него неё нее него них ним ней наш наша наше наши свой своя своё свои меня мне мной нас нам нами".split(" "));
+
+/** Основа слова для сверки с рассказом: падеж и время меняются, основа — нет. */
+const stem = (t: string) => (t.length <= 4 ? t : t.slice(0, 5));
+
+/**
+ * W2: держится ли цитата записи на рассказе — каждое содержательное слово (3+ букв, не служебное) есть в одном месте
+ * рассказа: в одном предложении или в двух соседних (опора не собирается по словам из разных концов рассказа —
+ * «мама погибла» не держится на «отец погиб… мама работала» из разных фраз).
+ */
+export function supportedByStory(quote: string, stories: readonly string[]): string | null {
+  const words = [...new Set(tokens(quote).filter((t) => t.length >= 3 && !/^\d+$/.test(t) && !NO_FACT.has(t)).map(stem))];
+  const nums = [...numbersIn(quote)];
+  if (!words.length && !nums.length) return null;
+  for (const story of stories) {
+    const sentences = story.split(/(?<=[.!?…])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+    for (let i = 0; i < sentences.length; i++) {
+      const place = sentences.slice(i, i + 2).join(" ");
+      const stems = new Set(tokens(place).map(stem));
+      const have = numbersIn(place);
+      if (words.every((w) => stems.has(w)) && nums.every((n) => have.has(n))) return place.slice(0, 160);
+    }
+  }
+  return null;
+}
+
+/**
+ * W2: ответ судьи → расхождения и исправления. `restored` судьи — исправления; «добавлено / изменено / придумано», у которых
+ * цитата записи держится на рассказе (supportedByStory), — тоже исправления, а не «новый факт»: судья мог сверить только
+ * с главой. «Потеряно» и «не от первого лица» — как сказал судья.
+ */
+export function reconcileFacts(out: NonNullable<AiOutput<"judge">["polish"]>, stories: readonly string[]): Pick<PolishFacts, "issues" | "restored"> {
+  const restored = (out.restored ?? []).map((r) => restoredLine(r.original, r.polished, r.detail));
+  const issues: PolishFacts["issues"] = [];
+  for (const x of out.issues) {
+    const told = stories.length && x.polished.trim() && (x.kind === "added" || x.kind === "changed" || x.kind === "invented") ? supportedByStory(x.polished, stories) : null;
+    if (told) restored.push(restoredLine(x.original, x.polished, `есть в рассказе: «${told.slice(0, 100)}»`));
+    else issues.push(x);
+  }
+  return { issues, restored };
+}
+
+const restoredLine = (original: string, polished: string, detail: string) =>
+  `${original.trim() ? `«${original.trim().slice(0, 80)}» → ` : ""}«${polished.trim().slice(0, 80)}»${detail.trim() ? ` (${detail.trim().slice(0, 120)})` : ""}`;
+
+/** Строка отчёта checks: где запись исправила главу в сторону рассказа (пусто — исправлений нет). */
+export const restoredReport = (restored: readonly string[] | undefined) =>
+  restored?.length ? `запись исправила расхождение с рассказом: ${restored.join("; ")}`.slice(0, 500) : "";
 
 // ---------------- шаги ИИ ----------------
 
@@ -277,8 +356,9 @@ async function runPolish(ai: Ai, input: AiInput<"polish">, opts?: RunOpts): Prom
 export const POLISH_JUDGE_STEP = "judge_pairwise" as const;
 
 /** Вход судьи фактов: исходная глава и запись так, как их читает читатель. */
-export function polishJudgeInput(block: ChapterSource["block"], original: string, polished: string): AiInput<"judge"> {
-  return { storytellerName: "", manner: "", chapters: [], polish: { id: block, title: chapterTitle(block), original, polished } };
+export function polishJudgeInput(block: ChapterSource["block"], original: string, polished: string, stories: readonly string[] = []): AiInput<"judge"> {
+  const told = stories.map((t) => t.slice(0, 20_000)).slice(0, 40);
+  return { storytellerName: "", manner: "", chapters: [], polish: { id: block, title: chapterTitle(block), original, polished, ...(told.length ? { stories: told } : {}) } };
 }
 
 /**
@@ -286,8 +366,8 @@ export function polishJudgeInput(block: ChapterSource["block"], original: string
  * повтор мимо кэша, потом следующая модель маршрута без ответивших не по формату; не ответил никто — JudgeUnratedError.
  * `avoidModels` вызывающего — модель редактуры: судья ≠ редактор.
  */
-export async function judgePolishFacts(ai: Ai, block: ChapterSource["block"], original: string, polished: string, opts?: RunOpts): Promise<PolishFacts> {
-  const input = polishJudgeInput(block, original, polished);
+export async function judgePolishFacts(ai: Ai, block: ChapterSource["block"], original: string, polished: string, opts?: RunOpts, stories: readonly string[] = []): Promise<PolishFacts> {
+  const input = polishJudgeInput(block, original, polished, stories);
   const bad: string[] = [];
   const log: ConstructorParameters<typeof AiUnavailableError>[1] = [];
   for (const round of [1, 2, 3]) {
@@ -296,7 +376,7 @@ export async function judgePolishFacts(ai: Ai, block: ChapterSource["block"], or
     try {
       const res = ai.runWithMeta ? await ai.runWithMeta(POLISH_JUDGE_STEP, input, o) : { output: await ai.run(POLISH_JUDGE_STEP, input, o), provider: "—", model: "" };
       const p = res.output.polish;
-      if (p) return { issues: p.issues, comment: p.comment, model: res.model };
+      if (p) return { ...reconcileFacts(p, stories), comment: p.comment, model: res.model };
       log.push({ provider: res.provider, model: res.model || "—", reason: "неверный формат: нет ответа судьи фактов" });
       if (res.model && res.model !== "cache" && !bad.includes(res.model)) bad.push(res.model);
     } catch (e) {
@@ -321,12 +401,12 @@ export function factIssues(f: Pick<PolishFacts, "issues">): PolishIssue[] {
 export const cleanModel = (m: string) => m.replace(" (кэш)", "");
 
 /** Шаг 1 (сервер — отдельным заходом): запись моделью и проверки кодом. AiUnavailableError уходит вызывающему. */
-export async function polishDraft(ai: Ai, src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, opts?: RunOpts, retryNote?: string): Promise<Omit<PolishOutcome, "applied" | "facts">> {
+export async function polishDraft(ai: Ai, src: PolishSource, chapter: ChapterBody, opts?: RunOpts, retryNote?: string): Promise<Omit<PolishOutcome, "applied" | "facts">> {
   const input = polishInput(src, chapter, retryNote);
   const out = await runPolish(ai, input, opts);
   const polished = parseBody(out.text, chapter.captions);
-  const { issues, lengthRatio } = checkPolish(chapter, polished, { familyWords: familyVocabulary(src), extraNames: input.spellings ?? [] });
-  return { polished, issues, lengthRatio, model: cleanModel(out.model) };
+  const { issues, lengthRatio, restored } = checkPolish(chapter, polished, { familyWords: familyVocabulary(src), extraNames: input.spellings ?? [], stories: storyTexts(src) });
+  return { polished, issues, lengthRatio, model: cleanModel(out.model), ...(restored.length ? { restored } : {}) };
 }
 
 /** Попыток записи: первая и один повтор с замечанием (как у сборки главы). */
@@ -336,7 +416,7 @@ export const POLISH_ATTEMPTS = 2;
  * Весь путь одним вызовом (eval): запись → проверки кодом → судья фактов (если код пропустил); не прошло — ОДИН повтор
  * с замечанием (polishRetryNote). Судья недоступен — JudgeUnratedError / AiUnavailableError уходят вызывающему.
  */
-export async function polishChapter(ai: Ai, judgeAi: Ai, src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, opts?: RunOpts): Promise<PolishOutcome & { attempts: number }> {
+export async function polishChapter(ai: Ai, judgeAi: Ai, src: PolishSource, chapter: ChapterBody, opts?: RunOpts): Promise<PolishOutcome & { attempts: number }> {
   let last: PolishOutcome | null = null;
   for (let attempt = 1; attempt <= POLISH_ATTEMPTS; attempt++) {
     const draft = await polishDraft(ai, src, chapter, opts, last ? polishRetryNote(last.issues) : undefined);
@@ -344,9 +424,10 @@ export async function polishChapter(ai: Ai, judgeAi: Ai, src: Pick<ChapterSource
       last = { ...draft, applied: false, facts: null };
       continue;
     }
-    const facts = await judgePolishFacts(judgeAi, src.block, readerText(chapter), readerText(draft.polished), { ...opts, ...(draft.model && draft.model !== "cache" && draft.model !== "mock" ? { avoidModels: [draft.model] } : {}) });
+    const facts = await judgePolishFacts(judgeAi, src.block, readerText(chapter), readerText(draft.polished), { ...opts, ...(draft.model && draft.model !== "cache" && draft.model !== "mock" ? { avoidModels: [draft.model] } : {}) }, storyTexts(src));
     const issues = factIssues(facts);
-    last = { ...draft, issues, facts, applied: issues.length === 0 };
+    const restored = [...(draft.restored ?? []), ...(facts.restored ?? [])];
+    last = { ...draft, issues, facts, applied: issues.length === 0, ...(restored.length ? { restored } : {}) };
     if (last.applied) return { ...last, attempts: attempt };
   }
   return { ...last!, attempts: POLISH_ATTEMPTS };
@@ -374,7 +455,9 @@ export interface StoredPolish {
   source?: { text: string | null; captions: BookChapter["captions"] };
   issues?: PolishIssue[];
   lengthRatio?: number | null;
-  facts?: { issues: unknown[]; comment: string; model: string } | null;
+  facts?: { issues: unknown[]; comment: string; model: string; restored?: string[] } | null;
+  /** W2: исправления главы в сторону рассказа (код и судья) — строкой в checks */
+  restored?: string[];
   models?: { polish?: string; judge?: string };
   judgeTries?: number;
   polishTries?: number;
