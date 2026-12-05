@@ -198,8 +198,27 @@ export interface Story {
   fragments?: StoryFragment[] | null;
   /** #677 D (флаг long_record): части записи до 20 минут, по 5 минут (M4). Нет — null: запись одним файлом. */
   audio_parts?: StoryAudioPart[] | null;
+  /**
+   * asr_v2 (флаг asr_v2): живая расшифровка — её слышал диалог интервью; `transcript` тогда — книжная (вторая расшифровка,
+   * шаг transcribe_book). Нет до миграции / без флага / книжная не удалась — null: расшифровка одна, в `transcript`.
+   */
+  transcript_live?: string | null;
+  /** asr_v2: места книжной расшифровки, где модель не уверена (≤ 5). Нет — null. */
+  asr_unsure?: AsrUnsure[] | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
+}
+
+/** asr_v2: сомнительное место книжной расшифровки (= элемент `unsure` ответа шага transcribe_book). */
+export interface AsrUnsure {
+  /** Как записано в расшифровке */
+  heard: string;
+  /** Что, вероятно, сказано («совхоз» при «Софрос»); пусто — догадки нет */
+  suggestion: string;
+  /** Почему сомнение — коротко, по-русски */
+  reason: string;
+  /** Предложение расшифровки с этим местом — чтобы найти его в тексте */
+  sentence: string;
 }
 
 /** #677 A: пункт костяка вне текущего вопроса, задетый ответом (= элемент `touched` ответа completeness). */
