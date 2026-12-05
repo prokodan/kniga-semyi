@@ -187,6 +187,8 @@ test.describe("U1 книжный модуль (book_nav)", () => {
     const sec = page.getByTestId("section-page");
     await expect(sec).toHaveAttribute("data-status", "chapter");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Корни");
+    // #873: над заголовком готовой главы — «Глава 1», без «· глава»
+    await expect(sec.locator("header p").first()).toHaveText("Глава 1");
     await expect(page.getByTestId("chapter-text-ru")).toContainText("бригадиром на рисе");
     await expect(page.getByTestId("chapter-text-ru")).toContainText("Рис сажали всей семьёй");
     await expect(page.getByTestId("chapter-text-ko")).toBeHidden();
