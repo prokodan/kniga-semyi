@@ -14,7 +14,7 @@ import { MemoryPipelineRepo } from "./repo";
 import { edit } from "./steps/edit";
 
 const now = "2026-12-05T00:00:00.000Z";
-function story(over: Partial<Story> & { asr_unsure?: unknown } = {}): Story {
+function story(over: Omit<Partial<Story>, "asr_unsure"> & { asr_unsure?: unknown } = {}): Story {
   return {
     id: "story-1",
     family_id: "fam-1",
