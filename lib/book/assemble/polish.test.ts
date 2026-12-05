@@ -29,10 +29,10 @@ describe("литературная запись: разметка главы", (
   });
 
   it("вход шага — глава так, как её читает читатель, и слова семьи", () => {
-    const i = polishInput({ block: "roots", storytellerName: "Ким Николай", gender: "m", entities: [{ kind: "place", name_ru: "Уштобе", description: "" }] }, body(ORIGINAL));
+    const i = polishInput({ block: "roots", storytellerName: "Ким Николай", gender: "m", entities: [{ kind: "place", name_ru: "Уштобе", description: "" }, { kind: "word", name_ru: "колхоз", description: "" }] }, body(ORIGINAL));
     expect(i).toMatchObject({ block: "roots", chapterTitle: "Корни", gender: "m", spellings: ["Уштобе"] });
     expect(i.text).toContain("Ким Ир Сен — мой дед\nЕн Хо — его отец");
-    expect(i.familyWords).toContain("мама");
+    expect(i.familyWords).toContain("колхозе");
   });
 });
 
