@@ -1,0 +1,24 @@
+name: qa-staging
+# ВРЕМЕННО (чат Q, 05.12): что отдаёт staging — коммит, флаги, конфиг. Только чтение /api/health и пары страниц.
+on:
+  push:
+    branches: [qa/final-shots]
+    paths: [.github/workflows/qa-staging.yml]
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      STAGING_URL: ${{ secrets.STAGING_URL }}
+    steps:
+      - run: |
+          [ -n "$STAGING_URL" ] || { echo "STAGING_URL не задан"; exit 1; }
+          u="${STAGING_URL%/}"
+          curl -sS --max-time 30 "$u/api/health" | jq '{commit, env, supabase_ref, flags_on_count: (.flags_on|length), flags_on, stage_mode, db, config}'
+          for p in /start "/start?invite=" "/start?invite=wrong" /net-takoy-stranicy /kiosk /center; do
+            code=$(curl -s -o /tmp/p.html -w '%{http_code}' --max-time 30 "$u$p")
+            printf '%s %s invite_banner=%s v2_form=%s notfound=%s\n' "$code" "$p" \
+              "$(grep -c 'По приглашению команды' /tmp/p.html)" "$(grep -c '1. Кто будет рассказывать' /tmp/p.html)" "$(grep -c 'Такой страницы нет' /tmp/p.html)"
+          done
