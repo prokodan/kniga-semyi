@@ -32,6 +32,8 @@ export interface EditAsrCase {
   factNot?: RegExp;
   /** Ключевые факты — как в eval/personas: годы точно, слова по основе */
   keyFacts: string[];
+  /** Слова, которых нет в расшифровке, но которые редактор вправе написать (исправление ослышки) — по основе */
+  allow?: string[];
 }
 
 const KIM = "Ким Николай Петрович";
@@ -56,6 +58,7 @@ export const EDIT_ASR_CASES: EditAsrCase[] = [
       { re: /Уштабе/i, label: "«Уштабе»" },
     ],
     keyFacts: ["родился в Посьете", "1937 — переселили в Казахстан", "привезли в Уштобе, в голую степь"],
+    allow: ["Уштобе"],
   },
   {
     id: "asr-brigadir-ris",
@@ -89,6 +92,7 @@ export const EDIT_ASR_CASES: EditAsrCase[] = [
     mustNot: [{ re: /Торник/i, label: "«Торнике»" }],
     factNot: /торник|товарн/i,
     keyFacts: ["месяц ехали", "в вагоне человек сорок", "хальмони в дороге заболела"],
+    allow: ["товарняке"],
   },
   {
     id: "asr-ferma",
@@ -101,6 +105,7 @@ export const EDIT_ASR_CASES: EditAsrCase[] = [
     must: [{ re: /на ферме/i, label: "«на ферме»" }],
     mustNot: [{ re: /на форме/i, label: "«на форме»" }],
     keyFacts: ["омани работала дояркой", "коров двадцать", "кукси делала"],
+    allow: ["ферме"],
   },
   {
     id: "asr-bez-vesti",
@@ -116,6 +121,7 @@ export const EDIT_ASR_CASES: EditAsrCase[] = [
     ],
     mustNot: [{ re: /без мести/i, label: "«без мести»" }],
     keyFacts: ["1942 — брат Володя ушёл на фронт", "омани его ждала", "дверь на ночь не запирала"],
+    allow: ["вести"],
   },
   {
     id: "asr-unsure-sovhoz",
@@ -129,6 +135,7 @@ export const EDIT_ASR_CASES: EditAsrCase[] = [
     mustNot: [{ re: /Софрос/i, label: "«Софрос»" }],
     factNot: /софрос/i,
     keyFacts: ["работать в совхоз «Заря» трактористом", "тридцать лет на одном тракторе"],
+    allow: ["совхоз"],
   },
   {
     id: "keep-rare-names",
@@ -202,6 +209,18 @@ export function asrInputOn(c: EditAsrCase): AiInput<"edit"> {
   return withAsrFix(asrInputOff(c), c.unsure ?? []);
 }
 
+const stem4 = (w: string) => w.toLowerCase().replace(/ё/g, "е").slice(0, 4);
+
+/**
+ * Слова текста главы, которых рассказчик не говорил: от 5 букв, основа (первые 4 буквы — переживает падежи) не встречается
+ * ни в рассказе, ни в вопросах интервью (короткий ответ дополняется словами вопроса — prompts/edit.v2.md), ни в `allow` кейса.
+ * Служебная связка редактора («звали её…», «было мне…») короче или из слов вопроса и сюда не попадает.
+ */
+export function addedWords(c: EditAsrCase, text: string): string[] {
+  const known = new Set([...parts(c), c.question, ...(c.followups ?? []).map((f) => f.question), ...(c.allow ?? [])].flatMap((t) => words(t).map(stem4)));
+  return [...new Set(words(text).filter((w) => w.length >= 5 && !known.has(stem4(w))))];
+}
+
 export interface EditAsrCheck {
   id: string;
   /** Нарушения правил кейса (пусто — всё в порядке) */
@@ -219,10 +238,9 @@ export function checkAsrEditCase(c: EditAsrCase, out: EditOut): EditAsrCheck {
     ...(c.mustNot ?? []).filter((m) => m.re.test(all)).map((m) => `есть: ${m.label}`),
     ...(c.factNot ? (out.facts ?? []).filter((f) => c.factNot!.test(f.value.trim())).map((f) => `facts: «${f.value}»`) : []),
   ];
-  // «ничего не выдумывает»: текст заметно длиннее сказанного — редактор дописал своё
-  const said = words(joinParts(parts(c))).length;
-  const got = words(out.text_ru).length;
-  if (said > 0 && got > Math.ceil(said * 1.35) + 3) misses.push(`дописано: ${got} слов при ${said} сказанных`);
+  // «ничего не выдумывает»: слова (от 5 букв), которых не было ни в рассказе, ни в вопросах и которые не исправление ослышки
+  const added = addedWords(c, out.text_ru);
+  if (added.length) misses.push(`дописано: ${added.join(", ")}`);
   return { id: c.id, misses, facts: checkFacts(c.keyFacts, `${out.title}\n${out.text_ru}`) };
 }
 

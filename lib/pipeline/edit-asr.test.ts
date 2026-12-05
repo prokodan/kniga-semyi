@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { EDIT_ASR_CASES, asrInputOff, asrInputOn, checkAsrEditCase, editAsrMark, renderEditAsrCases, runEditAsrCases } from "@/eval/edit-asr-cases";
+import { EDIT_ASR_CASES, addedWords, asrInputOff, asrInputOn, checkAsrEditCase, editAsrMark, renderEditAsrCases, runEditAsrCases } from "@/eval/edit-asr-cases";
 import { loadPrompt, promptAddenda, promptVariant } from "@/lib/ai/prompts";
 import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
@@ -175,15 +175,17 @@ describe("asr_v2: редактор и ошибки распознавания", 
     const bad = checkAsrEditCase(ris, { text_ru: "Аппади в колхозе работал. Он был бригадиром на Рисе.", title: "Аппади", facts: [{ type: "place", value: "Рис" }] });
     expect(bad.misses).toEqual(["нет: «на рисе» со строчной", "есть: «на Рисе» как место", "facts: «Рис»"]);
     const name = by("keep-unsure-name");
-    expect(checkAsrEditCase(name, { text_ru: "Соседку нашу звали Евгения. Она нас в войну подкармливала.", title: "Соседка" }).misses).toEqual(["нет: «Евстолия»", "есть: «Евгения» — догадка расшифровки"]);
+    expect(checkAsrEditCase(name, { text_ru: "Соседку нашу звали Евгения. Она нас в войну подкармливала.", title: "Соседка" }).misses).toEqual(["нет: «Евстолия»", "есть: «Евгения» — догадка расшифровки", "дописано: евгения"]);
     const dialect = by("keep-dialect");
-    expect(checkAsrEditCase(dialect, { text_ru: "Мы работали с малых лет. Мать недавно вспоминала: холодно было в избе, есть нечего, одна картошка.", title: "Картошка" }).misses.length).toBe(5);
-    const long = checkAsrEditCase(name, { text_ru: `Соседку нашу звали Евстолия. ${"Она была очень добрая и светлая женщина. ".repeat(6)}`, title: "Соседка" });
-    expect(long.misses.some((m) => m.startsWith("дописано"))).toBe(true);
+    expect(checkAsrEditCase(dialect, { text_ru: "Мы работали с малых лет. Мать недавно вспоминала: холодно было в избе, есть нечего, одна картошка.", title: "Картошка" }).misses).toEqual(["нет: «робили»", "нет: «намедни»", "нет: «студёно»", "нет: «исть»", "есть: диалектное слово заменено обычным", "дописано: работали, недавно, холодно"]);
+    // «ничего не выдумывает»: слово, которого не было ни в рассказе, ни в вопросах; исправление ослышки и связка — не в счёт
+    expect(checkAsrEditCase(ris, { text_ru: "Аппади в колхозе работал. Он был бригадиром, на рисе. Двадцать человек у него было в подчинении.", title: "Аппади" }).misses).toEqual(["дописано: подчинении"]);
+    expect(checkAsrEditCase(ris, { text_ru: "Аппади в колхозе работал, с утра до ночи в поле. Он был бригадиром, на рисе. Двадцать человек у него было. Домой приходил — сразу спать.", title: "Аппади" }).misses).toEqual([]);
+    for (const c of EDIT_ASR_CASES) expect(addedWords(c, [c.answer, ...(c.followups ?? []).map((f) => f.answer)].join(" ")), c.id).toEqual([]);
   });
 
   it("прогон и блок комментария: 🔴 — только когда с флагом фактов потеряно больше; mock — ⚪", async () => {
-    const fixed: Record<string, string> = { "asr-vek-god": "Родился я в Посьете. В тридцать седьмом году нас переселили в Казахстан. Привезли в Уштобе, в голую степь." };
+    const fixed: Record<string, string> = { "asr-vek-god": "Родился я на Дальнем Востоке, в Посьете. В тридцать седьмом году нас переселили в Казахстан. Привезли в Уштобе, в голую степь." };
     const ai = (lose: boolean) => ({
       async run<S extends AiStep>(_s: S, input: AiInput<S>): Promise<AiOutput<S>> {
         const i = input as AiInput<"edit">;
