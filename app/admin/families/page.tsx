@@ -66,42 +66,37 @@ function backTo(raw: FormDataEntryValue | null, kind: "ok" | "err", message: str
   redirect(`${u.pathname}${u.search}`);
 }
 
-async function toggleLabAction(fd: FormData) {
+/**
+ * #868: одна форма на семью для всех кнопок флагов — кнопка шлёт lab = "on:имя" | "off:имя" | "clear:имя" (name/value
+ * нажатой кнопки). Раньше у каждой кнопки была своя форма (≈ 35 на карточку): при 60 семьях страница весила 3 МБ и
+ * 2 000 форм, ответ любого действия (режим, флаг) перерисовывался на телефоне 6–15 с — нажатие выглядело «без ответа».
+ */
+async function labAction(fd: FormData) {
   "use server";
   const ret = fd.get("return");
   if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
   const familyId = String(fd.get("family") ?? "");
-  const name = String(fd.get("flag") ?? "");
-  const on = fd.get("on") === "1";
-  if (!familyId || !isFlagName(name)) backTo(ret, "err", "Неизвестный флаг или семья.");
+  const m = /^(on|off|clear):(.+)$/.exec(String(fd.get("lab") ?? ""));
+  const op = m?.[1];
+  const name = m?.[2] ?? "";
+  if (!familyId || !op || !isFlagName(name)) backTo(ret, "err", "Неизвестный флаг или семья.");
   let message: string;
   try {
-    await setFamilyLab(familyId, name, on);
-    message = `${name}: ${on ? "включён" : "выключен"} семье ${familyId.slice(0, 8)}`;
+    if (op === "clear") {
+      // чат P4: кнопка «⊘ имя — выключен семье»: снять запрет "!имя" — флаг снова решают окружение и labs
+      await clearFamilyLabOff(familyId, name);
+      message = `${name}: запрет снят у семьи ${familyId.slice(0, 8)} — решает окружение`;
+    } else {
+      const on = op === "on";
+      await setFamilyLab(familyId, name, on);
+      message = `${name}: ${on ? "включён" : "выключен"} семье ${familyId.slice(0, 8)}`;
+    }
   } catch (e) {
     console.error("[admin/families] labs:", e instanceof Error ? e.message : e);
     backTo(ret, "err", `Не удалось изменить флаг: ${e instanceof Error ? e.message : String(e)}`);
   }
   revalidatePath("/admin/families");
   backTo(ret, "ok", message);
-}
-
-/** Чат P4: кнопка «⊘ имя — выключен семье»: снять запрет "!имя" — флаг снова решают окружение и labs. */
-async function clearLabOffAction(fd: FormData) {
-  "use server";
-  const ret = fd.get("return");
-  if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  const familyId = String(fd.get("family") ?? "");
-  const name = String(fd.get("flag") ?? "");
-  if (!familyId || !isFlagName(name)) backTo(ret, "err", "Неизвестный флаг или семья.");
-  try {
-    await clearFamilyLabOff(familyId, name);
-  } catch (e) {
-    console.error("[admin/families] labs:", e instanceof Error ? e.message : e);
-    backTo(ret, "err", `Не удалось изменить флаг: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  revalidatePath("/admin/families");
-  backTo(ret, "ok", `${name}: запрет снят у семьи ${familyId.slice(0, 8)} — решает окружение`);
 }
 
 /** Куда вернуться за подтверждением: та же страница + ?confirm=<семья>:<режим> (карточка покажет вопрос). */
@@ -363,39 +358,40 @@ function LabToggles({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
   // #587: глобальные флаги (kiosk_v2) семьёй не включаются — кнопок для них нет
   const names = FLAG_NAMES.filter((n) => FLAGS[n].scope !== "global");
   if (names.length === 0) return null;
+  // #868: одна форма на карточку, флаг и действие — в name/value нажатой кнопки (см. labAction)
   return (
-    <div className="flex flex-wrap gap-2">
+    <form action={labAction} className="flex flex-wrap gap-2">
+      <input type="hidden" name="family" value={f.id} />
+      <input type="hidden" name="return" value={returnTo} />
       {names.map((n) => {
         const on = f.labs.includes(n);
         // чат P4: "!имя" в labs — флаг выключен семье поверх окружения; кнопка снимает запрет
         if (!on && isLabOff(f.labs, n)) {
           return (
-            <form key={n} action={clearLabOffAction}>
-              <input type="hidden" name="family" value={f.id} />
-              <input type="hidden" name="flag" value={n} />
-              <input type="hidden" name="return" value={returnTo} />
-              <button type="submit" className="flex min-h-12 items-center rounded-button border border-dashed border-line bg-paper-deep px-4 text-sm text-ink-soft">
-                ⊘ {n} — выключен семье, снять запрет
-              </button>
-            </form>
+            <button
+              key={n}
+              type="submit"
+              name="lab"
+              value={`clear:${n}`}
+              className="flex min-h-12 items-center rounded-button border border-dashed border-line bg-paper-deep px-4 text-sm text-ink-soft"
+            >
+              ⊘ {n} — выключен семье, снять запрет
+            </button>
           );
         }
         return (
-          <form key={n} action={toggleLabAction}>
-            <input type="hidden" name="family" value={f.id} />
-            <input type="hidden" name="flag" value={n} />
-            <input type="hidden" name="on" value={on ? "0" : "1"} />
-            <input type="hidden" name="return" value={returnTo} />
-            <button
-              type="submit"
-              className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-            >
-              {on ? `✓ ${n} — выключить семье` : `${n} — включить семье`}
-            </button>
-          </form>
+          <button
+            key={n}
+            type="submit"
+            name="lab"
+            value={`${on ? "off" : "on"}:${n}`}
+            className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
+          >
+            {on ? `✓ ${n} — выключить семье` : `${n} — включить семье`}
+          </button>
         );
       })}
-    </div>
+    </form>
   );
 }
 
@@ -404,24 +400,25 @@ function ModeSwitch({ f, returnTo, confirm }: { f: AdminFamily; returnTo: string
   const current = modeOf(f.labs, f.source);
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Режим семьи" data-mode={current}>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* #868: одна форма, режим — name/value нажатой кнопки */}
+      <form action={familyModeAction} className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="family" value={f.id} />
+        <input type="hidden" name="return" value={returnTo} />
         <span className="text-sm">Режим:</span>
         {FAMILY_MODES.map((m) => (
-          <form key={m} action={familyModeAction}>
-            <input type="hidden" name="family" value={f.id} />
-            <input type="hidden" name="mode" value={m} />
-            <input type="hidden" name="return" value={returnTo} />
-            <button
-              type="submit"
-              aria-pressed={current === m}
-              className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${current === m ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-            >
-              {current === m ? `✓ ${MODE_LABELS[m]}` : MODE_LABELS[m]}
-            </button>
-          </form>
+          <button
+            key={m}
+            type="submit"
+            name="mode"
+            value={m}
+            aria-pressed={current === m}
+            className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${current === m ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
+          >
+            {current === m ? `✓ ${MODE_LABELS[m]}` : MODE_LABELS[m]}
+          </button>
         ))}
         {current === "custom" ? <Badge tone="info">{MODE_LABELS.custom}</Badge> : null}
-      </div>
+      </form>
       <ModeHints modes={FAMILY_MODES} />
       {confirm ? (
         <div className="flex flex-col gap-2 rounded-card border border-line bg-paper-deep p-3 text-sm" role="alert" data-mode-confirm={confirm}>

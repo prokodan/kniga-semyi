@@ -112,22 +112,7 @@ test("режим «v2» на окружении со всеми флагами: 
 
   await test.step("у семьи есть записи: «новая v2» — вопрос «Режим меняется посреди интервью»; «Не менять» — режим прежний", async () => {
     const row = await adminRow(page, book);
-    // DIAG #868 (временно)
-    const diag = (s: string) => console.log(`DIAG868 [${test.info().project.name}] ${s}`);
-    page.on("request", (r) => { if (r.method() === "POST") diag(`req POST ${r.url()} action=${r.headers()["next-action"] ?? "-"} nav=${r.isNavigationRequest()}`); });
-    page.on("response", (r) => { if (r.request().method() === "POST") diag(`resp ${r.status()} ${r.url()} loc=${r.headers()["location"] ?? r.headers()["x-action-redirect"] ?? "-"}`); });
-    page.on("framenavigated", (f) => { if (f === page.mainFrame()) diag(`nav ${f.url()}`); });
-    page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") diag(`console.${m.type()} ${m.text().slice(0, 300)}`); });
-    page.on("pageerror", (e) => diag(`pageerror ${e.message.slice(0, 300)}`));
-    const btn = modeButton(row, "новая v2");
-    diag(`url=${page.url()} rows=${await page.locator("li[data-family]").count()} forms=${await page.locator("form").count()} html=${(await page.content()).length}`);
-    diag(`btn count=${await btn.count()} box=${JSON.stringify(await btn.boundingBox())} viewport=${JSON.stringify(page.viewportSize())}`);
-    diag(`hydrated=${await btn.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactFiber")))} form=${await btn.evaluate((el) => { const f = el.closest("form")!; return `${f.getAttribute("action")}|${f.method}|${[...f.querySelectorAll("input")].map((i) => i.name + "=" + i.value.slice(0, 40)).join(",")}`; })}`);
-    await btn.click();
-    diag(`after click url=${page.url()}`);
-    await page.waitForTimeout(6000);
-    diag(`+6s url=${page.url()} confirm=${await page.locator("[data-mode-confirm]").count()} hydrated=${await btn.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactFiber"))).catch(() => "?")}`);
-    diag(`group=${(await row.getByRole("group", { name: "Режим семьи" }).innerHTML().catch(() => "?")).replace(/\s+/g, " ").slice(0, 1500)}`);
+    await modeButton(row, "новая v2").click();
     const ask = row.locator('[data-mode-confirm="v2new"]');
     await expect(ask).toContainText("Режим меняется посреди интервью");
     await expect(row.getByRole("group", { name: "Режим семьи" })).toHaveAttribute("data-mode", "v2"); // ещё не сменили
