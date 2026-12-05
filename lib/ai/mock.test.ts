@@ -42,6 +42,8 @@ const sampleInputs: Record<AiStep, unknown> = {
   // #572: озвучка вопросов
   tts: { text: "Где вы родились?", voice: "Sulafat", style: "тепло, неспешно" },
   pronounce: { words: [{ word: "Үштөбе", kind: "place", hint: "Уштобе" }] },
+  // чат D (#850): литературная запись главы
+  polish: { storytellerName: "Сәуле", gender: "f", block: "roots", chapterTitle: "Корни", text: "А родилась я в Үштөбе в 1949 году. Ну, жили мы в саман үй." },
   // #614: план «Сказки 2.0»
   tale_plan: { gender: "m", stories: [{ id: "s1", part: "2 · детство", title: "т", text_ru: "текст" }, { id: "s2", part: "4 · работа и дело жизни", title: "т", text_ru: "текст" }] },
 };

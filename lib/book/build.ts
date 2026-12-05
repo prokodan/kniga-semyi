@@ -27,6 +27,8 @@ import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
 import { orphanPieces, orphanStories } from "./pieces";
 import type { NarratorGender } from "./narrator";
+import { isPolished } from "./assemble/polish";
+import { literaryLine } from "./literary";
 
 /** Минимум глав, с которого книга «как настоящая» (собрать можно и раньше — экран предупредит). */
 export const BOOK_MIN_CHAPTERS = 5;
@@ -384,9 +386,14 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     let assembled: string | null = null;
     // #685 (флаг multi_topic): кусок, унесённый из главы в раздел, который печатается рассказами, — записью этого раздела
     let moved: ReturnType<typeof orphanStories> | null = null;
+    // чат D (#850, флаг chapter_polish): хотя бы одна глава книги — литературная запись → строка под названием книги
+    let literary: string | null = null;
     if (st && assemblerOn(src)) {
       const rows = await loadChapterRows(familyId);
       const ready = readyChapters(rows, st.id);
+      if (flag("chapter_polish", { familyId: src.family.id, labs: src.family.labs }) && rows.some((r) => r.storyteller_id === st.id && r.lang === "ru" && ready.has(r.block) && isPolished(r))) {
+        literary = literaryLine(st.name, st.gender || src.entityGender || null);
+      }
       // #735 (флаг multi_topic): рассказы других разделов, чьи куски вошли в главу, — по ним книга печатает и главу из
       // одних кусков (своих рассказов у раздела нет). Без флага поля нет — модель книги прежняя.
       let piecesOf: (c: { block: string; storyOrder: readonly string[] }) => string[] = () => [];
@@ -446,6 +453,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
       extraLangs,
       sections,
       inserts,
+      ...(literary ? { literary } : {}),
     });
     if (rendered.missingKorean.length) console.warn(`[book] ${familyId}: нет в шрифте слогов ${rendered.missingKorean.join("")}`);
 

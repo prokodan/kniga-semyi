@@ -141,7 +141,9 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const tie = "tie" as const;
       const pairwise = i.pairwise ? { winner: tie, axes: { coherence: tie, order: tie, voice: tie, repeats: tie }, reason: "mock: оценка не показательна" } : undefined;
       const book = i.book ? { thread: 3, transitions: 3, repeats: 3, voice: 3, comment: "mock: оценка не показательна" } : undefined;
-      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}), ...(tale ? { tale } : {}), ...(pairwise ? { pairwise } : {}), ...(book ? { book } : {}) };
+      // чат D: судья фактов литературной записи — расхождений не видит (заглушка не умеет судить; проверки кодом — настоящие)
+      const polish = i.polish ? { issues: [], comment: "mock: оценка не показательна" } : undefined;
+      return { scores: i.chapters.map((c) => ({ id: c.id, voice: 3, comment: "mock: оценка не показательна" })), golden, ...(i.coherence ? { coherence } : {}), ...(tale ? { tale } : {}), ...(pairwise ? { pairwise } : {}), ...(book ? { book } : {}), ...(polish ? { polish } : {}) };
     }
     case "back_translate": {
       // Заглушка «переводит обратно» оригиналом; флажок только если корейского текста нет вовсе.
@@ -252,6 +254,16 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
         epigraph: i.stories.find((s) => s.quote.trim())?.quote ?? "",
         subtitle: i.stories[0]?.title ?? "",
       };
+    }
+    case "polish": {
+      // чат D (флаг chapter_polish): заглушка «редактирует» без ИИ — убирает «А» / «Ну» / «Значит» в начале фраз; факты,
+      // подзаголовки и лесенка на месте (проверки кодом проходят), длина — 70–105 % исходной
+      const i = input as ProviderCall<"polish">["input"];
+      const text = i.text
+        .split(/\n{2,}/)
+        .map((b) => (b.startsWith("## ") || b.includes("\n") ? b : b.replace(/(^|[.!?…]\s+)(?:А|Ну|Значит),?\s+(\p{L})/gu, (_m, pre: string, c: string) => `${pre}${c.toLocaleUpperCase("ru")}`)))
+        .join("\n\n");
+      return { text };
     }
     case "tts":
     case "pronounce":

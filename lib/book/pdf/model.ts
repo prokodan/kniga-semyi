@@ -65,6 +65,11 @@ export interface BookInput {
    * Не задано / пусто — книга как раньше (байт в байт).
    */
   inserts?: BookInserts | null;
+  /**
+   * Чат D (#850, флаг chapter_polish): строка под названием книги на обложке — «Литературная запись по рассказам …»
+   * (lib/book/literary.ts), когда хотя бы одна глава — литературная запись. Не задано — обложка как раньше (байт в байт).
+   */
+  literary?: string | null;
 }
 
 /** Волна 3a: вставки уровня книги (lib/book/level). */
@@ -284,6 +289,8 @@ export interface BookModel {
   extras: ExtraPart[];
   /** Волна 3a: вставки уровня книги; words пуст и behest null — вставок нет */
   inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[] };
+  /** Чат D (#850): строка под названием книги; нет — обложка как раньше */
+  literary?: string;
 }
 
 /**
@@ -482,6 +489,7 @@ export function composeBook(input: BookInput): BookModel {
       // #452: рецепты — только те, чья история есть в книге; нет ни одного — ключа нет (модель как раньше)
       ...(recipesIn(input, all).length ? { recipes: recipesIn(input, all) } : {}),
     },
+    ...(input.literary?.trim() ? { literary: input.literary.trim() } : {}),
   };
 }
 

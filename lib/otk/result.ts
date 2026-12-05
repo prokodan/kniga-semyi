@@ -132,6 +132,24 @@ export const otkChapter = z.object({
   langs: z.array(chapterLang).default([]),
   /** Тексты двух вариантов — для --mode ab и чтения глазами; в сводный отчёт не идут */
   texts: z.object({ chapter: z.string(), stories: z.string() }).optional(),
+  /**
+   * Чат D (#850, флаг chapter_polish): литературная запись главы, показанной главой. applied — прошла проверки кодом и
+   * судью фактов (читатель видит её); reasons — почему нет; facts — расхождений у судьи фактов и их виды; pairwise —
+   * попарный судья «запись (роль chapter) против текущей главы (роль stories)», только у применённых; newWords — фразы
+   * записи с новыми словами (сигнал «связка с новым содержанием»). before / after — тексты для чтения глазами (не в отчёт).
+   */
+  polish: z
+    .object({
+      applied: z.boolean(),
+      reasons: z.array(z.string()).default([]),
+      lengthRatio: z.number().nullable().default(null),
+      facts: z.object({ issues: z.number(), kinds: z.record(z.string(), z.number()).default({}) }).nullable().default(null),
+      pairwise: pairwiseResult.nullable().default(null),
+      newWords: z.array(z.string()).default([]),
+      before: z.string().optional(),
+      after: z.string().optional(),
+    })
+    .optional(),
 });
 export type OtkChapter = z.infer<typeof otkChapter>;
 
@@ -189,6 +207,13 @@ export const otkPersonaResult = z.object({
     .nullable()
     .default(null),
   errors: z.array(z.string()).default([]),
+  /** Чат D (#850): эталонные факты в том, что видит читатель, без литературной записи (base) и с ней (polished) */
+  polishFacts: z
+    .object({
+      base: z.object({ found: z.number(), distorted: z.number(), lost: z.number() }),
+      polished: z.object({ found: z.number(), distorted: z.number(), lost: z.number() }),
+    })
+    .optional(),
 });
 export type OtkPersonaResult = z.infer<typeof otkPersonaResult>;
 /** То же до разбора zod: необязательные поля можно не писать. */

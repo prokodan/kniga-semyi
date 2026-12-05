@@ -47,7 +47,8 @@ import { BUCKETS } from "@/lib/db";
 import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, type TimedWord } from "./align";
 import { readTouched } from "./fragments";
 import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
-import { chapterGaps, chapterTitle, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
+import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
+import { checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, readPolish, type PolishIssue, type StoredPolish } from "./polish";
 import { translateChapter } from "./translate";
 
 /** Готовая история раздела не менялась столько — можно собирать главу («после сессии», а не на каждый ответ). */
@@ -152,6 +153,8 @@ interface Loaded {
   pairwiseOn: boolean;
   /** #852: флаг kr_structure_retry — корейская глава не с тем числом абзацев: повтор с числом, потом склейка без ИИ */
   structureRetry?: boolean;
+  /** Чат D (#850, флаг chapter_polish): глава, решённая «главой», до показа и перевода идёт в литературную запись */
+  polishOn?: boolean;
   /** #677: флаг multi_topic — куски по главам и пробел «связку не на чем строить» (#656) */
   multiOn?: boolean;
   /** #677: куски, пришедшие в главу, унесённые из неё и оставшиеся на месте (с причиной) — в scores.fragments */
@@ -246,6 +249,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
     flagOn: flag("book_assembler", ctx),
     pairwiseOn: flag("judge_pairwise", ctx),
     ...(flag("kr_structure_retry", ctx) ? { structureRetry: true } : {}),
+    ...(flag("chapter_polish", ctx) ? { polishOn: true } : {}),
     ...(multi ? { multiOn: true } : {}),
     ...(fragments ? { fragments } : {}),
   };
@@ -372,6 +376,9 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
     // 3. оценщик «Связности» — другая модель (маршрут judge: gpt-5.4-mini → Flash → Flash-Lite), видит пары «вопрос → ответ».
     // #498: модель, которая собрала главу, из маршрута оценщика исключаем — оценщик ≠ сборщик при любом резерве.
     if (ru.status === "checking") {
+      // чат D (#850): глава уже решена «главой» — литературная запись (запись → проверки кодом → судья фактов), потом ready
+      const pending = readPolish(ru.scores);
+      if (pending && pending.stage !== "done" && pending.hash === hash) return await polishUnit(db, rec, key, loaded, ru, hash, pending, opts);
       const assembleModel = (ru.scores as { models?: { assemble?: string } }).models?.assemble;
       const avoid = assembleModel ? [assembleModel.replace(" (кэш)", "")].filter((m) => m && m !== "cache" && m !== "mock") : [];
       // #527: оценщик ответил не по формату — глава «не оценена», а не отклонена: остаётся «ждёт оценщика», таймер
@@ -402,17 +409,18 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           return keepUnrated(e);
         }
         const shows = pairwiseShowsChapter(p);
+        const polishNext = shows && polishWanted(loaded, base);
         await upsert(db, key, base, {
           source_hash: hash,
-          status: shows ? "ready" : "rejected",
+          status: shows ? (polishNext ? "checking" : "ready") : "rejected",
           checks: [
             ...ru.checks.filter((x) => x.check !== "coherence" && x.check !== "pairwise"),
             { check: "pairwise", severity: shows ? "info" : "fail", detail: `ОТК, глава против рассказов: ${pairwiseLine(p)}`.slice(0, 500) },
           ],
-          scores: { ...withoutUnrated(ru.scores), pairwise: p, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
+          scores: { ...withoutUnrated(ru.scores), pairwise: p, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge }, ...(polishNext ? { polish: polishStart(hash) } : {}) },
         });
         // дальше — как после рубрики: перевод главы и связка; «Слова внукам» идут дальше и рассказами («Наказ внукам»)
-        return { unit: "judge", status: shows ? "ready" : "rejected", more: shows || key.block === "legacy", note: `ОТК: ${p.verdict}` };
+        return { unit: "judge", status: shows ? (polishNext ? "checking" : "ready") : "rejected", more: shows || key.block === "legacy", note: `ОТК: ${p.verdict}${polishNext ? " → литературная запись" : ""}` };
       }
       // #569: средняя у порога (COHERENCE_MIN ± SECOND_JUDGE_BAND) — вторая оценка мимо кэша, решение по средней двух
       let c: Awaited<ReturnType<typeof judgeForDecision>>;
@@ -431,14 +439,15 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         ...(ok && c.runs ? [{ check: "coherence", severity: "info", detail: `связность ${c.avg.toFixed(2)}${twice} — у порога, решение по средней двух оценок` }] : []),
         ...(same ? [{ check: "coherence", severity: "info", detail: `оценщик — та же модель, что собирала главу (${rec.models.judge})` }] : []),
       ];
+      const polishNext = ok && polishWanted(loaded, base);
       await upsert(db, key, base, {
         source_hash: hash,
-        status: ok ? "ready" : "rejected",
+        status: ok ? (polishNext ? "checking" : "ready") : "rejected",
         checks,
-        scores: { ...withoutUnrated(ru.scores), coherence: c, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge } },
+        scores: { ...withoutUnrated(ru.scores), coherence: c, models: { ...((ru.scores as { models?: object }).models ?? {}), judge: rec.models.judge }, ...(polishNext ? { polish: polishStart(hash) } : {}) },
       });
       // дальше — перевод главы (если у книги есть второй язык) и связка с предыдущей главой (волна 3a)
-      return { unit: "judge", status: ok ? "ready" : "rejected", more: ok || key.block === "legacy" };
+      return { unit: "judge", status: ok ? (polishNext ? "checking" : "ready") : "rejected", more: ok || key.block === "legacy" };
     }
     // 4. перевод главы целиком — по языку за заход. Волна 3a: главу, которую человек выпустил в /admin/chapters
     // («Всё равно показать главой»), переводим так же, как готовую.
@@ -551,6 +560,91 @@ const SCRATCH = ["backBest", "backFirst", "backNote", "backNoteUsed", "backRetri
 const cleanScores = (s: Record<string, unknown> | null | undefined) => Object.fromEntries(Object.entries(s ?? {}).filter(([k]) => !(SCRATCH as readonly string[]).includes(k)));
 
 /** Сколько раундов повтора по обратному переводу уже было (старые строки — backRetried) и лучшая попытка. */
+// ---------------- литературная запись (чат D, #850, флаг chapter_polish) ----------------
+
+/** Судья фактов не ответил столько раз — остаётся исходная глава (таймер больше не повторяет). */
+const POLISH_JUDGE_TRIES = 3;
+
+const polishStart = (hash: string): StoredPolish => ({ stage: "polish", hash });
+
+/** Литературная запись — только у русской главы (рассказ по-казахски — потом, отдельной issue) и только с флагом. */
+const polishWanted = (loaded: Loaded, base: BookLang) => Boolean(loaded.polishOn) && base === "ru";
+
+/**
+ * Один заход литературной записи. Этапы — отдельными заходами (лимит функции 60 с): модель + код → судья фактов → итог.
+ * Пока запись не решена, глава в статусе checking (семья видит рассказы, как во время оценки); таймер повторяет зависший
+ * заход (ASSEMBLE_STALE_MS). Итог всегда — ready: применена запись или осталась исходная глава.
+ */
+async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModels>, key: ChapterKey, loaded: Loaded, ru: BookChapter, hash: string, p: StoredPolish, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
+  const chapter = composedFromRow(ru);
+  const finish = async (applied: boolean, issues: PolishIssue[], extra: Partial<StoredPolish>, patch: Partial<BookChapter> = {}): Promise<UnitResult> => {
+    const detail = applied
+      ? `Литературная запись применена (длина ${Math.round((extra.lengthRatio ?? p.lengthRatio ?? 1) * 100)} % исходной; исходная глава хранится)`
+      : `Литературная запись не применена — исходная глава: ${polishReasons(issues) || "причина не названа"}`;
+    const stored: StoredPolish = { ...p, ...extra, stage: "done", hash, applied, issues };
+    delete stored.candidate;
+    await upsert(db, key, ru.lang, {
+      ...patch,
+      source_hash: hash,
+      status: "ready",
+      checks: [...ru.checks.filter((c) => c.check !== "polish"), { check: "polish", severity: "info", detail: detail.slice(0, 500) }],
+      scores: { ...ru.scores, polish: stored },
+    });
+    return { unit: "polish", status: "ready", more: true, note: applied ? "литературная запись" : `исходная глава: ${polishReasons(issues).slice(0, 160)}` };
+  };
+  try {
+    if (p.stage === "polish") {
+      const d = await polishDraft(rec.ai, loaded.src, chapter, opts);
+      const models = { polish: d.model || rec.models.polish };
+      if (d.issues.length || !d.polished) return await finish(false, d.issues, { lengthRatio: d.lengthRatio, models });
+      await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, stage: "judge", candidate: readerText(d.polished), lengthRatio: d.lengthRatio, models } satisfies StoredPolish } });
+      return { unit: "polish", status: "checking", more: true, note: "запись прошла проверки кодом — судья фактов" };
+    }
+    // этап judge: судья фактов — другая модель (не та, что редактировала)
+    const candidate = p.candidate ?? "";
+    const polished = parseBody(candidate, chapter.captions);
+    // проверки кодом ещё раз (дёшево): строка могла измениться руками
+    const again = checkPolish(chapter, polished, { familyWords: familyVocabulary(loaded.src), extraNames: polishInput(loaded.src, chapter).spellings ?? [] });
+    if (!candidate || again.issues.length) return await finish(false, again.issues.length ? again.issues : [{ rule: "empty", detail: "нет кандидата записи" }], {});
+    const avoid = p.models?.polish && !/^(cache|mock)$/.test(cleanModel(p.models.polish)) ? [cleanModel(p.models.polish)] : [];
+    let facts: Awaited<ReturnType<typeof judgePolishFacts>>;
+    try {
+      facts = await judgePolishFacts(rec.ai, key.block, readerText(chapter), candidate, { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) });
+    } catch (e) {
+      if (!(e instanceof AiUnavailableError)) throw e;
+      const tries = (p.judgeTries ?? 0) + 1;
+      if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "judge", detail: `судья фактов не ответил ${tries} раза: ${e.message.slice(0, 120)}` }], { judgeTries: tries });
+      await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, judgeTries: tries } } });
+      return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
+    }
+    const issues = factIssues(facts);
+    const models = { ...p.models, judge: facts.model || rec.models.judge };
+    const stored = { facts: { issues: facts.issues, comment: facts.comment, model: facts.model }, models };
+    if (issues.length) return await finish(false, issues, stored);
+    // применяем: текст и подзаголовки строки — записи; исходная глава — в scores.polish.source (откат и сравнение)
+    return await finish(true, [], { ...stored, source: { text: ru.text, captions: ru.captions ?? [] } }, { text: polished.text, captions: polished.captions });
+  } catch (e) {
+    if (!(e instanceof AiUnavailableError)) throw e;
+    // модель записи недоступна — таймер повторит; после POLISH_JUDGE_TRIES неудач — исходная глава (не держим главу)
+    const tries = (p.polishTries ?? 0) + 1;
+    if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "empty", detail: `модель записи не ответила ${tries} раза: ${e.message.slice(0, 120)}` }], { polishTries: tries });
+    await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, polishTries: tries } } });
+    return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
+  }
+}
+
+/** Откат литературной записи (человек в /admin/chapters или скрипт): строка главы — снова исходная глава. */
+export function unpolishPatch(row: Pick<BookChapter, "scores" | "checks">): Partial<BookChapter> | null {
+  const p = readPolish(row.scores);
+  if (!p?.applied || !p.source) return null;
+  return {
+    text: p.source.text,
+    captions: p.source.captions,
+    checks: [...row.checks.filter((c) => c.check !== "polish"), { check: "polish", severity: "info", detail: "Литературная запись снята — показана исходная глава" }],
+    scores: { ...row.scores, polish: { ...p, applied: false } },
+  };
+}
+
 function backState(row: BookChapter): { rounds: number; best: BackFirst | null } {
   const s = (row.scores ?? {}) as { backRounds?: unknown; backRetried?: unknown; backBest?: unknown; backFirst?: unknown };
   const rounds = typeof s.backRounds === "number" ? s.backRounds : s.backRetried ? 1 : 0;

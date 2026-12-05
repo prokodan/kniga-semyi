@@ -47,6 +47,8 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   // ОТК (docs/v2/QUALITY_OTK.md): попарное сравнение и оценщик книги — prompts/judge-pairwise.md, prompts/judge-book.md
   if (step === "judge" && (o as { pairwise?: unknown }).pairwise) return "pairwise";
   if (step === "judge" && (o as { book?: unknown }).book) return "book";
+  // чат D (флаг chapter_polish): судья фактов литературной записи — prompts/judge-polish.md
+  if (step === "judge" && (o as { polish?: unknown }).polish) return "polish";
   // #426 (флаг book_assembler): пары «уточнение → ответ» — prompts/edit.v2.md; без пар — edit.md, версия и кэш прежние (тест)
   if (step === "edit" && Array.isArray((o as { followups?: unknown }).followups)) return "v2";
   // волна 3a (флаг book_assembler): связка между главами — prompts/assemble.link.md; без link — assemble.md, версия и кэш прежние (тест)
@@ -93,7 +95,7 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
  * ОТК: варианты шага judge, чьи промпты — часть продукта (подфлаг judge_pairwise) и лежат в prompts/ как
  * `judge-<вариант>.md` (правит Влад, как остальные промпты продукта), а не рядом с eval.
  */
-export const PRODUCT_JUDGE_VARIANTS: readonly string[] = ["pairwise", "book"];
+export const PRODUCT_JUDGE_VARIANTS: readonly string[] = ["pairwise", "book", "polish"];
 
 export function promptPath(step: AiStep, root = process.cwd(), variant?: string): string {
   // ОТК #609: попарный судья — свой шаг (свой маршрут), промпт тот же, что был у варианта judge + pairwise
