@@ -19,6 +19,7 @@ import { KORYO_GLOSSARY } from "@/content/packs/koryo/glossary";
 import { fitParticle, hangulizeRu } from "./cyrillic";
 import { sameEntity } from "./entities";
 import { validKo, type NamePair, type SpellingFix, type Translated } from "./names";
+import { withGlossarySurname } from "./surname-ko";
 
 // ── хангыль по буквам ────────────────────────────────────────────────────────
 
@@ -99,12 +100,14 @@ const ruSound = (w: string) => w.toLowerCase().replace(/дж/g, "ж").replace(/�
 
 /** Транслитерация имени по правилам записи русских слов хангылем: «Гешка» → 게슈카, «Анна Петровна» → 안나 페트로브나. */
 export function hangulizeName(ru: string): string {
-  return ru
+  const ko = ru
     .trim()
     .split(/\s+/)
     .map((w) => w.split("-").map((p) => hangulizeRu(ruSound(p))).join(""))
     .filter(Boolean)
     .join(" ");
+  // фамилия корё-сарам — по глоссарию, не транслитерацией: «Ким Пётр Санхович» → 김 표트르 산호비치 (surname-ko.ts)
+  return withGlossarySurname(ru, ko);
 }
 
 /** Одно слово: написание переводчика похоже на транслитерацию по правилам. Что судить не берёмся — считаем похожим. */
@@ -155,7 +158,9 @@ export function glossaryKo(ru: string): string | null {
 export function guardSpelling(ru: string, ko: string): { ko: string; fixed: boolean } {
   const gl = glossaryKo(ru);
   if (gl) return { ko: gl, fixed: gl !== ko };
-  if (plausibleKo(ru, ko)) return { ko, fixed: false };
+  // фамилия корё-сарам в имени из нескольких слов — по глоссарию (Ким Пётр → 김 표트르, не 킴 표트르)
+  const sur = withGlossarySurname(ru, ko);
+  if (plausibleKo(ru, sur)) return { ko: sur, fixed: sur !== ko };
   const own = validKo(hangulizeName(ru));
   return own ? { ko: own, fixed: own !== ko } : { ko, fixed: false };
 }
@@ -289,10 +294,12 @@ export interface DictNamesResult<T extends Translated> {
  * цитата); ни одного или несколько — оставляем как есть и возвращаем в open (замечание для повтора перевода), если
  * словарного написания в переводе нет вовсе.
  */
-export function enforceDictNames<T extends Translated>(ru: string, out: T, required: readonly NamePair[]): DictNamesResult<T> {
+export function enforceDictNames<T extends Translated>(ru: string, out: T, requiredIn: readonly NamePair[]): DictNamesResult<T> {
   const fixed: SpellingFix[] = [];
   const open: DictNameIssue[] = [];
   let { text_ko, title_ko, quote_ko } = out;
+  // фамилия глоссария никогда не меняется на транслитерацию (surname-ko.ts): сверяем с написанием, где она по глоссарию
+  const required = requiredIn.map((r) => ({ ru: r.ru, ko: withGlossarySurname(r.ru, r.ko.trim()) }));
   const protect = new Set(required.map((r) => r.ko.trim()));
   // слова с заглавной буквы в оригинале — возможные другие имена и места (Марина рядом с Марией)
   const capitalized = [...new Set((ru.match(RU_WORD) ?? []).filter((w) => /^[А-ЯЁ]/.test(w) && w.length >= 3 && RU_ONLY.test(w.toLowerCase())))];
