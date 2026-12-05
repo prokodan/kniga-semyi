@@ -38,7 +38,7 @@ export function SectionPage({ view, section, caps, next }: { view: BookView; sec
 
       <header className="flex flex-col gap-1">
         <p className="text-sm tracking-widest text-seal uppercase">
-          {s.number ? `Глава ${s.number}` : "Раздел книги"} · {STATUS_LABEL[s.status]}
+          {[s.number ? `Глава ${s.number}` : "Раздел книги", s.status === "chapter" ? null : STATUS_LABEL[s.status]].filter(Boolean).join(" · ")}
         </p>
         <h1 className="font-serif text-3xl leading-tight">
           {s.ru}

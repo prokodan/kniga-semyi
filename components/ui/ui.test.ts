@@ -11,7 +11,7 @@ describe("Button", () => {
   it("≥ 48 px на телефоне, ≥ 64 px в киоске", () => {
     for (const v of ["primary", "secondary", "quiet"] as const) {
       expect(has(buttonCls(v), "min-h-12")).toBe(true);
-      expect(has(buttonCls(v, "kiosk"), "min-h-16")).toBe(true);
+      expect(has(buttonCls(v, "kiosk"), "min-h-16!")).toBe(true); // «!» — сильнее button { min-height: 48px } из globals.css (#872)
     }
   });
   it("тень — только у главного действия (MAIN)", () => {

@@ -14,7 +14,7 @@ export function KioskTabs({ current }: { current: (typeof TABS)[number]["href"] 
           key={t.href}
           href={t.href}
           aria-current={t.href === current ? "page" : undefined}
-          className={`inline-flex min-h-12 flex-1 items-center justify-center rounded-button px-4 text-elder whitespace-nowrap sm:flex-none ${
+          className={`inline-flex min-h-16 flex-1 items-center justify-center rounded-button px-4 text-elder whitespace-nowrap sm:flex-none ${
             t.href === current ? "bg-ink text-paper" : "text-ink-soft active:bg-paper"
           }`}
         >
