@@ -155,7 +155,9 @@ test.describe("чат U: имя в древе / словаре → новое н
     await test.step("рассказ /chapter — разворот RU | KR", async () => {
       await page.goto(`/chapter/${S.love}?token=${TOKEN}`);
       await expect(page.getByText("С Галей Тен мы прожили", { exact: false }).first()).toBeVisible();
-      await expect(page.getByText("갈랴 텐을", { exact: false }).first()).toBeVisible();
+      // корейская страница разворота на телефоне — за вкладкой языка: текст на странице, не обязательно на экране
+      await expect(page.getByText("갈랴 텐을", { exact: false }).first()).toBeAttached();
+      await expect(page.getByText("텡", { exact: false })).toHaveCount(0);
       await expect(page.getByText("Тэнг", { exact: false })).toHaveCount(0);
     });
 
