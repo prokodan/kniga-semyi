@@ -374,3 +374,66 @@ describe("U3: правка «Подпосьет» → «Посьет»", () => {
     expect(repo.stories.get("p1")!.text_ru).toBe("Родители из Посьет. Про Подпосьет мне омани рассказывала.");
   });
 });
+
+describe("чат U (флаг name_spelling): правка написания — замена при показе, главы не трогаем", () => {
+  type Row = Parameters<NonNullable<Parameters<typeof createEntityService>[0]["recordSpelling"]>>[1];
+  let saved: Row[];
+  let spelling: ReturnType<typeof createEntityService>;
+  beforeEach(() => {
+    saved = [];
+    spelling = createEntityService({ repo, markBookOutdated: outdated, recordSpelling: async (_f, row) => (saved.push(row), true) });
+  });
+
+  it("RU и KR: замена сохранена, ни одна глава не переписана, перевода и «книга устарела» нет", async () => {
+    const vova = repo.entity({ name_ru: "Вова", name_ko: "보바", story_ids: ["s1"] });
+    const r = await spelling.edit(FAM, vova.id, { name_ru: "Володя", name_ko: "볼로댜" }, { spelling: true });
+    expect(r).toEqual(expect.objectContaining({ retranslate: [], koOnly: [], koFix: null, spelled: true }));
+    expect(saved).toEqual([{ from_ru: "Вова", to_ru: "Володя", from_ko: "보바", to_ko: "볼로댜", entity_id: vova.id, source: "names" }]);
+    expect(repo.saves).toEqual([]);
+    expect(outdated).not.toHaveBeenCalled();
+    expect(repo.stories.get("s1")!.text_ru).toContain("С Вовой");
+    // главы, где прежнее написание встречается, — в записи (s4 ещё собирается, x1 — другая семья)
+    expect(repo.rows.get(vova.id)!.story_ids.sort()).toEqual(["s1", "s2"]);
+    expect(repo.rows.get(vova.id)!).toEqual(expect.objectContaining({ name_ru: "Володя", name_ko: "볼로댜", source: "family" }));
+    // #412: прежнее написание — псевдоним, как и без флага
+    expect([...repo.rows.values()].some((e) => e.name_ru === "Вова" && e.same_as === vova.id)).toBe(true);
+  });
+
+  it("человек с ролью вместо имени («отец» → «Ким Ён Хо»): русское не заменяем — каждое «отец» в главах трогать нельзя", async () => {
+    const dad = repo.entity({ name_ru: "отец" });
+    const r = await spelling.edit(FAM, dad.id, { name_ru: "Ким Ён Хо" }, { spelling: true });
+    expect(saved).toEqual([]);
+    expect(r.spelled).toBeUndefined(); // ответ — просто «Сохранили»
+    expect(r.retranslate).toEqual([]);
+    expect(repo.saves).toEqual([]);
+  });
+
+  it("10 правок подряд — каждая сохраняется сразу, без пересборок и переводов", async () => {
+    const names = ["Вова", "Аня", "Галя", "Ерлан", "Света", "Тимур", "Сауле", "Нюра", "Ким", "Пак"];
+    const ids = names.map((n) => repo.entity({ name_ru: n }).id);
+    for (const [i, id] of ids.entries()) {
+      const r = await spelling.edit(FAM, id, { name_ru: `${names[i]}а-${i}` }, { spelling: true });
+      expect(r.retranslate).toEqual([]);
+    }
+    expect(saved.map((s) => s.from_ru)).toEqual(names);
+    expect(repo.saves).toEqual([]);
+    expect(outdated).not.toHaveBeenCalled();
+  });
+
+  it("«Это тот же…»: замена «Вова → Володя» при показе, главы не трогаем", async () => {
+    const vova = repo.entity({ name_ru: "Вова", name_ko: "보바" });
+    const volodya = repo.entity({ name_ru: "Володя", name_ko: "볼로댜" });
+    const r = await spelling.merge(FAM, vova.id, volodya.id, { spelling: true });
+    expect(r).toEqual(expect.objectContaining({ retranslate: [], koOnly: [], spelled: true }));
+    expect(saved).toEqual([{ from_ru: "Вова", to_ru: "Володя", from_ko: "보바", to_ko: "볼로댜", entity_id: volodya.id, source: "names" }]);
+    expect(repo.saves).toEqual([]);
+  });
+
+  it("без опции spelling — как раньше (главы переписаны, замена не пишется)", async () => {
+    const vova = repo.entity({ name_ru: "Вова", name_ko: "보바" });
+    const r = await spelling.edit(FAM, vova.id, { name_ru: "Володя" });
+    expect(r.retranslate).toEqual(["s1", "s2"]);
+    expect(r.spelled).toBeUndefined();
+    expect(saved).toEqual([]);
+  });
+});

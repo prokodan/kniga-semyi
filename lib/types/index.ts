@@ -410,6 +410,24 @@ export interface KioskVolunteer {
 export type FamilyEntityKind = "person" | "place" | "word";
 export type FamilyEntitySource = "auto" | "family";
 
+/**
+ * Флаг name_spelling: правка написания имени семьёй (древо / словарь) — «было → стало» (миграция 20261205150000).
+ * Тексты в базе не меняются: замены применяются при показе глав, рассказов, PDF и сказок (lib/spelling).
+ */
+export interface FamilySpelling {
+  id: Uuid;
+  family_id: Uuid;
+  /** Запись словаря / человек древа, у которого поменяли написание (удалили запись — null, замена остаётся) */
+  entity_id: Uuid | null;
+  from_ru: string | null;
+  to_ru: string | null;
+  from_ko: string | null;
+  to_ko: string | null;
+  /** Где поправили: names — словарь имён, tree — древо */
+  source: "names" | "tree";
+  created_at: IsoDateTime;
+}
+
 export interface FamilyEntity {
   id: Uuid;
   family_id: Uuid;

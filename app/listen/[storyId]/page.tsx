@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { chapterAudioParts, lifeYears, loadChapter, photoSignedUrl } from "@/lib/book/chapter";
+import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { LANG_UI, secondLang, targetLangs, type SecondLang } from "@/lib/pipeline/langs";
 import { verifyListen } from "@/lib/book/qr";
@@ -24,8 +25,11 @@ type Props = { params: Promise<{ storyId: string }>; searchParams: Promise<{ s?:
 
 const load = cache(async (storyId: string, sig: string | undefined) => {
   if (!verifyListen(storyId, sig)) return null;
-  const data = await loadChapter(storyId);
-  if (!data || data.story.parent_story_id) return null;
+  const raw = await loadChapter(storyId);
+  if (!raw || raw.story.parent_story_id) return null;
+  // чат U (флаг name_spelling): название и цитата — с правками имён семьи; без флага — как есть
+  const spell = await familySpeller({ familyId: raw.family.id, labs: raw.family.labs });
+  const data = spell.active ? { ...raw, story: spellStory(raw.story, spell), texts: raw.texts.map((r) => spellStoryText(r, spell)) } : raw;
   const langs = await listenLangs(data.story.family_id);
   const second = secondLang(langs);
   const alts = targetLangs(langs).map((lang) => ({ lang, ...langText(data.story, data.texts, lang) }));

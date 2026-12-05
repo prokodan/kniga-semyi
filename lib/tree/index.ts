@@ -5,6 +5,7 @@ import { layoutTree, type LayoutOptions, type TreeModel } from "./layout";
 import { applyPlanToRepo, getTreeRepo, type TreeRepo } from "./repo";
 export { entityPhotoPath } from "./repo";
 import { createTreeEditor } from "./edit";
+import { saveSpelling } from "@/lib/spelling/store";
 
 export { TreeConflictError } from "./repo";
 export { TreeEditError, type PlaceRole } from "./edit";
@@ -32,7 +33,12 @@ export async function loadTree(
   return { model: layoutTree(merged, plan.claims, opts.viewer, opts.layout), source: merged };
 }
 
-export function treeEditor(repo: TreeRepo = getTreeRepo()) {
-  return createTreeEditor({ repo, load: async (familyId) => (await loadTree(familyId, { write: true, repo })).source });
+/** spelling — флаг name_spelling включён семье: новое имя человека древа — замена «было → стало» при показе глав (чат U). */
+export function treeEditor(repo: TreeRepo = getTreeRepo(), opts: { spelling?: boolean } = {}) {
+  return createTreeEditor({
+    repo,
+    load: async (familyId) => (await loadTree(familyId, { write: true, repo })).source,
+    ...(opts.spelling ? { recordSpelling: (familyId: string, row: Parameters<typeof saveSpelling>[1]) => saveSpelling(familyId, row) } : {}),
+  });
 }
 
