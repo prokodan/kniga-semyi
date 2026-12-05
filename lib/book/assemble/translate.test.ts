@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
-import { splitCaptions, translateChapter, type TranslateChapterInput } from "./translate";
+import { mergeExtraParagraph, splitCaptions, structureRetryNote, translateChapter, type TranslateChapterInput } from "./translate";
 
 const chapter: TranslateChapterInput["chapter"] = {
   paragraphs: [
@@ -102,5 +102,117 @@ describe("translateChapter", () => {
       expect(t.text, lang).toContain("1952");
       expect(t.flags.filter((x) => x.rule === "structure" || x.rule === "guard:year"), lang).toEqual([]);
     }
+  });
+});
+
+// #852, флаг kr_structure_retry: «Корни» KR на staging — модель делит длинный первый абзац на два (9 вместо 8, 5 вместо 4)
+describe("kr_structure_retry: лишний абзац в корейской главе", () => {
+  const para = (text: string) => ({ text, ladder: false, stories: [] });
+  const long = "Жили мы у самой реки, дом стоял на краю села, и весной вода подходила к огороду. Отец сам сложил печь, мать белила стены, а мы, дети, носили глину от берега и месили её ногами. Зимой в доме было тепло, и соседи приходили к нам греться и разговаривать.";
+  const longKo = ["우리는 강가 바로 옆에 살았고, 집은 마을 끝에 있었으며 봄이면 물이 텃밭까지 올라왔다.", "아버지가 직접 화덕을 쌓았고 어머니는 벽을 희게 칠했으며, 우리 아이들은 강가에서 진흙을 날라 발로 이겼다. 겨울이면 집이 따뜻해서 이웃들이 몸을 녹이고 이야기하러 왔다."];
+  const short = [
+    ["Бабушка пекла хлеб каждую субботу.", "할머니는 토요일마다 빵을 구우셨다."],
+    ["Дед держал пчёл и никого к ним не подпускал.", "할아버지는 벌을 치셨고 아무도 가까이 못 오게 하셨다."],
+    ["Мать шила на всю улицу.", "어머니는 온 동네 옷을 지으셨다."],
+    ["Отец работал в поле с утра до ночи.", "아버지는 아침부터 밤까지 밭에서 일하셨다."],
+    ["Нас было четверо, я — вторая.", "우리는 넷이었고 나는 둘째였다."],
+    ["Сестра водила меня в школу за руку.", "언니가 내 손을 잡고 학교에 데려다주었다."],
+    ["И все мы тогда жили вместе.", "그때 우리는 모두 함께 살았다."],
+  ] as const;
+  const make = (n: number) => {
+    const rest = short.slice(0, n - 1);
+    const chapter: TranslateChapterInput["chapter"] = { paragraphs: [para(long), ...rest.map(([ru]) => para(ru))], captions: [], epigraph: "", subtitle: "У реки" };
+    const split: AiOutput<"translate"> = { text_ko: [...longKo, ...rest.map(([, ko]) => ko)].join("\n\n"), title_ko: "강가에서", quote_ko: "", names: [] };
+    const whole: AiOutput<"translate"> = { ...split, text_ko: [longKo.join(" "), ...rest.map(([, ko]) => ko)].join("\n\n") };
+    const input: TranslateChapterInput = { lang: "ko", block: "roots", chapter, names: [], required: [] };
+    return { chapter, split, whole, input };
+  };
+
+  for (const n of [8, 4]) {
+    it(`${n + 1} → ${n}: повтор с числом абзацев не помог — половины длинного абзаца склеены без ИИ, проверки пройдены заново`, async () => {
+      const { split, whole, input } = make(n);
+      const f = fakeAi([split, split]);
+      const t = await translateChapter(f.ai, { ...input, structureRetry: true });
+      expect(f.inputs).toHaveLength(2);
+      expect(f.inputs[1]!.retry_note).toMatch(new RegExp(`^В оригинале ровно ${n} абз\\. — в переводе должно быть ровно ${n} абз\\., в прошлой попытке получилось ${n + 1}\\.`));
+      expect(t.attempts).toBe(2);
+      expect(t.text.split("\n\n")).toHaveLength(n);
+      // склеена именно разорванная пара (1 и 2), а не самая короткая в конце главы: абзацы стоят напротив своих
+      expect(t.text).toBe(whole.text_ko);
+      expect(t.fixed).toContain(`структура: абзацы 1 и 2 перевода склеены без ИИ (было ${n + 1}, в оригинале ${n})`);
+      expect(t.flags.filter((x) => x.severity === "major")).toEqual([]);
+      expect(t.ok).toBe(true);
+    });
+
+    it(`${n + 1} → ${n}: без флага — как сейчас: общее замечание, перевод отклонён`, async () => {
+      const { split, input } = make(n);
+      const f = fakeAi([split, split]);
+      const t = await translateChapter(f.ai, input);
+      expect(f.inputs).toHaveLength(2);
+      expect(f.inputs[1]!.retry_note).toBe(`абзацев в переводе ${n + 1}, в оригинале ${n} — абзацы должны совпадать`);
+      expect(t.ok).toBe(false);
+      expect(t.text.split("\n\n")).toHaveLength(n + 1);
+      expect(t.fixed).toEqual([]);
+      expect(t.flags.filter((x) => x.rule === "structure")).toEqual([{ rule: "structure", severity: "major", detail: `абзацев в переводе ${n + 1}, в оригинале ${n} — абзацы должны совпадать` }]);
+    });
+  }
+
+  it("повтор с числом абзацев помог — берём его, без склейки", async () => {
+    const { split, whole, input } = make(8);
+    const t = await translateChapter(fakeAi([split, whole]).ai, { ...input, structureRetry: true });
+    expect(t.ok).toBe(true);
+    expect(t.attempts).toBe(2);
+    expect(t.fixed.join(" ")).not.toContain("склеены");
+  });
+
+  it("хороший перевод с флагом — тот же один вызов и тот же вход, что без флага", async () => {
+    const { whole, input } = make(4);
+    const a = fakeAi([whole]);
+    const b = fakeAi([whole]);
+    const on = await translateChapter(a.ai, { ...input, structureRetry: true });
+    const off = await translateChapter(b.ai, input);
+    expect(a.inputs).toEqual(b.inputs);
+    expect(on).toEqual(off);
+  });
+
+  it("после склейки остальные проверки идут заново: другой major остался — перевод не проходит", async () => {
+    const { split, input, chapter } = make(4);
+    const withYear = { ...chapter, paragraphs: [...chapter.paragraphs.slice(0, 3), para("Я родилась в 1941 году.")] };
+    const noYear = { ...split, text_ko: [...split.text_ko.split("\n\n").slice(0, 4), "나는 봄에 태어났다."].join("\n\n") };
+    const t = await translateChapter(fakeAi([noYear]).ai, { ...input, chapter: withYear, structureRetry: true });
+    expect(t.text.split("\n\n")).toHaveLength(4);
+    expect(t.flags.some((x) => x.rule === "structure")).toBe(false);
+    expect(t.flags.some((x) => x.severity === "major")).toBe(true);
+    expect(t.ok).toBe(false);
+  });
+
+  it("не один лишний абзац (два лишних или абзаца не хватает) — не клеим, перевод отклонён", async () => {
+    const { split, whole, input } = make(4);
+    const two = { ...split, text_ko: split.text_ko.replace("으며, 우리", "으며,\n\n우리") };
+    const fewer = { ...whole, text_ko: whole.text_ko.replace(/\n\n(?=[^\n]*$)/, " ") };
+    for (const bad of [two, fewer]) {
+      const t = await translateChapter(fakeAi([bad]).ai, { ...input, structureRetry: true });
+      expect(t.ok).toBe(false);
+      expect(t.fixed.join(" ")).not.toContain("склеены");
+    }
+  });
+
+  it("mergeExtraParagraph: через подзаголовок и лесенку не клеит; подзаголовки остаются на местах оригинала", () => {
+    const src = { paragraphs: [para("а".repeat(100)), para("б".repeat(100)), { text: "А — отец\nБ — дед", ladder: true }], captions: [{ paragraph: 1, text: "Семья", item: "R2" }] };
+    // разорван второй абзац: подзаголовок стоит перед его первой половиной
+    const m = mergeExtraParagraph(["가".repeat(60), "나".repeat(30), "다".repeat(30), "라\n마"], [{ paragraph: 1, text: "가족", item: "R2" }], src);
+    expect(m).toMatchObject({ at: 1, captions: [{ paragraph: 1, text: "가족", item: "R2" }] });
+    expect(m!.paras).toHaveLength(3);
+    // лишний абзац — только кусок лесенки: клеить нечего
+    expect(mergeExtraParagraph(["가", "라", "마"], [], { paragraphs: [para("а"), { text: "А\nБ", ladder: true }], captions: [] })?.at).toBe(0);
+    expect(mergeExtraParagraph(["가\n나", "라\n마"], [], { paragraphs: [{ text: "А\nБ\nВ\nГ", ladder: true }], captions: [] })).toBeNull();
+    // доли равны — самая короткая пара
+    expect(mergeExtraParagraph(["가가", "나나", "다", "라"], [], { paragraphs: [para("аа"), para("бб"), para("вв")], captions: [] })?.at).toBe(2);
+    expect(mergeExtraParagraph(["가", "나"], [], { paragraphs: [para("а"), para("б")], captions: [] })).toBeNull();
+  });
+
+  it("structureRetryNote: число абзацев — первым; подзаголовки — прежней строкой", () => {
+    expect(structureRetryNote({ paragraphs: 8, headings: 1 }, { paragraphs: 9, headings: 1 })).toMatch(/^В оригинале ровно 8 абз\./);
+    expect(structureRetryNote({ paragraphs: 8, headings: 1 }, { paragraphs: 8, headings: 0 })).toBe("подзаголовков «## » в переводе 0, в оригинале 1");
   });
 });

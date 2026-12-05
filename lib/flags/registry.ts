@@ -289,6 +289,14 @@ const DEFS = {
     owner: "Данил",
     issue: 840,
   },
+  kr_structure_retry: {
+    description:
+      "Корейская глава не с тем числом абзацев (#852, чат H2): повтор перевода с явным «ровно N абзацев»; если абзац всё ещё " +
+      "один лишний — склейка пары соседних без ИИ, все проверки заново, и только потом ready / failed. Выключен — такая " +
+      "глава отклоняется, семья видит переводы историй, как раньше.",
+    owner: "Данил",
+    issue: 852,
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

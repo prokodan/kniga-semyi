@@ -8,6 +8,9 @@
 // /admin/chapters — «проверить перевод»). У казахской главы — та же сверка «имя названо → словарное написание есть».
 // #495: глава, собранная из казахского оригинала (`from: "kk"`), переводится на русский (translate.ru + дополнение
 // главы); проверки — структура абзацев и годы (в казахском — в той же форме, что в оригинале, решение 02.12).
+// Флаг kr_structure_retry (#852; решает вызывающий — `structureRetry`): перевод вернул не то число абзацев — в замечании
+// повтора первым идёт явное «ровно N абзацев»; не помогло и абзац ровно один лишний — склейка без ИИ (mergeExtraParagraph),
+// все проверки заново, и только потом ok. Без флага — как было, байт в байт.
 import { checkKk } from "@/eval/kk-check";
 import { checkItem, glossaryNamesIn, koryoGlossary, stripExtraParens } from "@/eval/kr-check";
 import type { AiRouter } from "@/lib/ai/router";
@@ -75,6 +78,11 @@ export interface TranslateChapterInput {
    * `hint` (ключ ai_cache тот же — бесплатно; так делает eval).
    */
   previous?: { title: string; text: string; captions: ChapterCaption[]; epigraph: string } | null;
+  /**
+   * Флаг kr_structure_retry (#852): число абзацев не совпало — повтор с явным числом абзацев, потом склейка лишнего
+   * абзаца без ИИ. Не задано — как раньше.
+   */
+  structureRetry?: boolean;
 }
 
 /** Перевод с подзаголовками «## …» → текст без них + подзаголовки по номерам абзацев. */
@@ -106,6 +114,61 @@ function structureFlags(c: TranslateChapterInput["chapter"], s: ReturnType<typeo
 }
 
 const structureNote = (flags: TranslationFlag[]) => flags.filter((f) => f.rule === "structure").map((f) => f.detail).join("; ");
+
+/**
+ * #852: замечание повтора с явным числом абзацев — идёт в retry_note первым (обрезка 600 знаков его не съест).
+ * Подзаголовки не совпали — их строка прежняя.
+ */
+export function structureRetryNote(want: { paragraphs: number; headings: number }, got: { paragraphs: number; headings: number }): string {
+  const out: string[] = [];
+  if (got.paragraphs !== want.paragraphs)
+    out.push(
+      `В оригинале ровно ${want.paragraphs} абз. — в переводе должно быть ровно ${want.paragraphs} абз., в прошлой попытке получилось ${got.paragraphs}. ` +
+        "Переводи абзац в абзац: длинный абзац не дели на два, соседние не объединяй; между абзацами — одна пустая строка, внутри абзаца пустых строк нет.",
+    );
+  if (got.headings !== want.headings) out.push(`подзаголовков «## » в переводе ${got.headings}, в оригинале ${want.headings}`);
+  return out.join(" ");
+}
+
+const size = (s0: string) => s0.replace(/\s+/g, "").length;
+
+/**
+ * #852: в переводе ровно один лишний абзац — склеиваем одну пару соседних без ИИ. Пара — та, после склейки которой доли
+ * длин абзацев перевода ближе всего к долям оригинала (модель делит длинный абзац: обе половины должны остаться напротив
+ * своего абзаца оригинала); при равенстве — самая короткая пара, потом первая. Через подзаголовок и лесенку не клеим;
+ * подзаголовки после склейки должны остаться на местах оригинала, если такая пара есть. Нечего клеить — null.
+ */
+export function mergeExtraParagraph(
+  paras: readonly string[],
+  captions: readonly ChapterCaption[],
+  source: { paragraphs: readonly { text: string; ladder?: boolean }[]; captions: readonly ChapterCaption[] },
+): { paras: string[]; captions: ChapterCaption[]; at: number } | null {
+  const n = source.paragraphs.length;
+  if (n < 1 || paras.length !== n + 1) return null;
+  const srcTotal = source.paragraphs.reduce((a, p) => a + size(p.text), 0) || 1;
+  const srcShare = source.paragraphs.map((p) => size(p.text) / srcTotal);
+  const lens = paras.map(size);
+  const total = lens.reduce((a, b) => a + b, 0) || 1;
+  const shift = (i: number) => captions.map((c) => (c.paragraph > i ? { ...c, paragraph: c.paragraph - 1 } : c));
+  const samePlaces = (i: number) => {
+    const moved = shift(i);
+    return moved.length === source.captions.length && moved.every((c, k) => c.paragraph === source.captions[k]!.paragraph);
+  };
+  let options: { at: number; fit: number; pair: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    if (captions.some((c) => c.paragraph === i + 1)) continue; // между абзацами стоит подзаголовок
+    if (source.paragraphs[i]!.ladder || paras[i]!.includes("\n") || paras[i + 1]!.includes("\n")) continue; // лесенка — построчно
+    const merged = [...lens.slice(0, i), lens[i]! + lens[i + 1]!, ...lens.slice(i + 2)];
+    const fit = merged.reduce((a, l, k) => a + Math.abs(l / total - srcShare[k]!), 0);
+    options.push({ at: i, fit, pair: lens[i]! + lens[i + 1]! });
+  }
+  const placed = options.filter((o) => samePlaces(o.at));
+  if (placed.length) options = placed;
+  const pick = options.sort((a, b) => a.fit - b.fit || a.pair - b.pair || a.at - b.at)[0];
+  if (!pick) return null;
+  const i = pick.at;
+  return { paras: [...paras.slice(0, i), `${paras[i]!.trim()} ${paras[i + 1]!.trim()}`, ...paras.slice(i + 2)], captions: shift(i), at: i };
+}
 
 interface Attempt {
   out: AiOutput<"translate">;
@@ -269,7 +332,15 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
     const split = splitCaptions(out.text_ko, input.chapter.captions);
     const struct = structureFlags(input.chapter, split);
     flags.push(...struct);
-    if (struct.length) note = [note, structureNote(struct)].filter(Boolean).join(" ").slice(0, 600);
+    if (struct.length)
+      note = (
+        input.structureRetry
+          ? [structureRetryNote({ paragraphs: input.chapter.paragraphs.length, headings: input.chapter.captions.length }, split), note]
+          : [note, structureNote(struct)]
+      )
+        .filter(Boolean)
+        .join(" ")
+        .slice(0, 600);
     // те же правила без ИИ, что у истории: kr-check / kk-check на главу (без строк подзаголовков)
     if (input.lang === "ko") {
       const seen = new Set(flags.map((f) => f.detail));
@@ -284,6 +355,19 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
         flags.push({ rule: f.rule, severity: f.severity, detail: `${f.issue}${f.kk ? ` («${f.kk.slice(0, 40)}»)` : ""}` });
     }
     return { out, split, flags, fixed, note, nameErrors };
+  };
+
+  /** #852: попытка с одним лишним абзацем → та же попытка со склеенной парой, проверенная заново; не тот случай — null */
+  const glue = (a: Attempt): Attempt | null => {
+    const n = input.chapter.paragraphs.length;
+    if (a.split.paragraphs !== n + 1 || a.split.headings !== input.chapter.captions.length) return null;
+    const m = mergeExtraParagraph(chapterParas(a.split.text), a.split.captions, input.chapter);
+    if (!m) return null;
+    const cap = new Map(m.captions.map((c) => [c.paragraph, c.text]));
+    const text = m.paras.map((p, i) => (cap.has(i) ? `## ${cap.get(i)}\n\n${p}` : p)).join("\n\n");
+    const again = finish({ ...a.out, text_ko: text });
+    const done = `структура: абзацы ${m.at + 1} и ${m.at + 2} перевода склеены без ИИ (было ${n + 1}, в оригинале ${n})`;
+    return { ...again, fixed: [...a.fixed, done, ...again.fixed.filter((f) => !a.fixed.includes(f))] };
   };
 
   const result = (best: Attempt, attempts: number, retranslated?: number[]): ChapterTranslation => ({
@@ -366,15 +450,28 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
 
   const first = input.hint?.trim() ? { ...base, retry_note: input.hint.trim().slice(0, 600) } : base;
   let best = finish(await ai.run("translate", translateInput(from, input.lang, first), opts));
+  const tried = [best];
   let attempts = 1;
   if (best.note && (majors(best) > 0 || best.nameErrors.length > 0 || input.lang === "kk")) {
     // один повтор с замечанием (свой ключ кэша); повтор хуже первой попытки не берём
     try {
       const again = finish(await ai.run("translate", translateInput(from, input.lang, { ...base, retry_note: best.note.slice(0, 600) }), opts));
       attempts = 2;
+      tried.push(again);
       if (weight(again) <= weight(best)) best = again;
     } catch {
       attempts = 2;
+    }
+  }
+  // #852 (флаг kr_structure_retry): и после повтора абзац лишний — склейка без ИИ и все проверки заново (finish);
+  // берём, только если стало лучше
+  if (input.structureRetry) {
+    for (const a of [best, ...tried.filter((x) => x !== best)]) {
+      const glued = glue(a);
+      if (glued && weight(glued) < weight(best)) {
+        best = glued;
+        break;
+      }
     }
   }
   return result(best, attempts);
