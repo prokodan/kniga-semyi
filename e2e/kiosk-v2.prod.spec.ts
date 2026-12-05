@@ -33,7 +33,7 @@ async function setKioskV2(page: Page, value: "Включить" | "Выключ�
 /** Чат P4: режим новых семей киоска — кнопки в том же блоке «Киоск на v2». */
 async function setKioskMode(page: Page, value: "v2" | "новая v2" | "Не выбирать") {
   const group = page.getByRole("group", { name: "Режим новых семей киоска" });
-  await group.getByRole("button", { name: new RegExp(`^(✓ )?${value}`) }).click();
+  await group.getByRole("button", { name: new RegExp(`^(✓ )?${value}( |$)`) }).click();
   await expect(page.locator("[data-kiosk-mode]")).toBeVisible();
 }
 

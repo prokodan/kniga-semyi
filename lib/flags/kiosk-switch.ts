@@ -16,7 +16,7 @@ import type { FlagName } from "./registry";
 export const KIOSK_SETTING_KEY = "kiosk_v2";
 /**
  * Чат P4: режим новой семьи киоска — «v2» (KIOSK_LABS + "!multi_topic", "!long_record") или «новая v2» (KIOSK_LABS +
- * multi_topic + long_record). Вторая строка той же таблицы: key = 'kiosk_v2_mode', value = {"mode": "v2" | "v2new"}.
+ * multi_topic + long_record). Вторая строка той же таблицы: key = 'kiosk_v2_mode', value = {"mode": "v2" | "v2new" | "v2plus"}.
  * Строки нет — «не выбран»: labs = KIOSK_LABS, как раньше (флаги #677 решает окружение). Действует, только когда
  * «Киоск на v2» включён.
  */
@@ -86,7 +86,7 @@ export async function setKioskV2(setting: KioskSwitchSetting): Promise<void> {
   if (r.error) throw new Error(`app_settings: ${r.error.message}`);
 }
 
-/** Режим новых семей киоска из админки: "v2" / "v2new" — выбран, null — «не выбран» (строку удаляем). */
+/** Режим новых семей киоска из админки: "v2" / "v2new" / "v2plus" — выбран, null — «не выбран» (строку удаляем). */
 export async function setKioskMode(mode: KioskModeSetting): Promise<void> {
   const db = getDbOrNull();
   if (!db) {

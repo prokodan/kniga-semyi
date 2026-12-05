@@ -19,7 +19,7 @@ import { buildAdminFamilies, filterAdminFamilies, gapsLabel, labsCount, priceLab
 import { clearFamilyLabOff, familyForMode, loadAdminFamilyRows, setFamilyLab, setFamilyLabs } from "./_lib/load";
 import { kioskNewFamilyLabs, kioskV2State, setKioskMode, setKioskV2, type KioskV2ModeState } from "@/lib/flags/kiosk-switch";
 import { inviteMode, setInviteMode } from "@/lib/flags/invite-switch";
-import { FAMILY_MODES, inviteModeLabs, isFamilyMode, MODE_LABELS, modeLabs, modeOf, type FamilyMode, type InviteModeSetting, type KioskModeSetting } from "@/lib/flags/presets";
+import { FAMILY_MODES, inviteModeLabs, KIOSK_MODES, MODE_HINTS, MODE_LABELS, PLUS_FLAGS, isFamilyMode, isKioskMode, modeLabs, modeOf, type FamilyMode, type InviteModeSetting, type KioskMode, type KioskModeSetting } from "@/lib/flags/presets";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -150,7 +150,7 @@ async function kioskModeAction(fd: FormData) {
   const ret = fd.get("return");
   if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
   const v = String(fd.get("kiosk_mode") ?? "");
-  const mode: KioskModeSetting | undefined = v === "v2" || v === "v2new" ? v : v === "env" ? null : undefined;
+  const mode: KioskModeSetting | undefined = isKioskMode(v) ? v : v === "env" ? null : undefined;
   if (mode === undefined) backTo(ret, "err", "Неизвестный режим киоска.");
   try {
     await setKioskMode(mode);
@@ -179,13 +179,24 @@ async function kioskV2Action(fd: FormData) {
   backTo(ret, "ok", setting === null ? "«Киоск на v2»: как в окружении" : `«Киоск на v2»: ${setting ? "включён" : "выключен"} вручную`);
 }
 
+/** Чат M (#848): подпись режима под кнопками выбора — что режим добавляет («новая v2+»). */
+function ModeHints({ modes }: { modes: readonly FamilyMode[] }) {
+  const withHint = modes.filter((m) => MODE_HINTS[m]);
+  if (!withHint.length) return null;
+  return (
+    <p className="text-sm text-muted" data-mode-hint>
+      {withHint.map((m) => `«${MODE_LABELS[m]}» — ${MODE_HINTS[m]}`).join("; ")}
+    </p>
+  );
+}
+
 function KioskV2Section({ state, returnTo }: { state: KioskV2ModeState; returnTo: string }) {
   const newLabs = kioskNewFamilyLabs({ ...state, on: true });
   const envNew = flag("multi_topic") && flag("long_record");
-  const modes: { value: "v2" | "v2new" | "env"; label: string; current: boolean }[] = [
-    { value: "v2", label: "v2", current: state.mode === "v2" },
-    { value: "v2new", label: "новая v2", current: state.mode === "v2new" },
-    { value: "env", label: `Не выбирать — как в окружении (${envNew ? "новая v2" : "v2"})`, current: state.mode === null },
+  const envPlus = envNew && PLUS_FLAGS.every((n) => flag(n));
+  const modes: { value: KioskMode | "env"; label: string; current: boolean }[] = [
+    ...KIOSK_MODES.map((m) => ({ value: m, label: MODE_LABELS[m], current: state.mode === m })),
+    { value: "env", label: `Не выбирать — как в окружении (${envPlus ? "новая v2+" : envNew ? "новая v2" : "v2"})`, current: state.mode === null },
   ];
   const why = state.source === "admin" ? "вручную в админке" : `окружением (${env.vercelEnv()})`;
   const buttons: { value: "on" | "off" | "env"; label: string; current: boolean }[] = [
@@ -239,6 +250,7 @@ function KioskV2Section({ state, returnTo }: { state: KioskV2ModeState; returnTo
             </form>
           ))}
         </div>
+        <ModeHints modes={KIOSK_MODES} />
       </div>
       <p className="text-muted">Флаги новой семьи киоска ({newLabs.length}, lib/flags/kiosk.ts · lib/flags/presets.ts · docs/v2/KIOSK_V2.md):</p>
       <p className="font-mono" data-kiosk-labs>
@@ -254,7 +266,7 @@ async function inviteModeAction(fd: FormData) {
   const ret = fd.get("return");
   if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
   const v = String(fd.get("invite_mode") ?? "");
-  const mode: InviteModeSetting | undefined = v === "v2" || v === "v2new" ? v : v === "none" ? null : undefined;
+  const mode: InviteModeSetting | undefined = isKioskMode(v) ? v : v === "none" ? null : undefined;
   if (mode === undefined) backTo(ret, "err", "Неизвестный режим приглашения.");
   try {
     await setInviteMode(mode);
@@ -268,9 +280,8 @@ async function inviteModeAction(fd: FormData) {
 
 function InviteModeSection({ mode, returnTo }: { mode: InviteModeSetting; returnTo: string }) {
   const newLabs = inviteModeLabs(true, mode);
-  const buttons: { value: "v2" | "v2new" | "none"; label: string; current: boolean }[] = [
-    { value: "v2", label: "v2", current: mode === "v2" },
-    { value: "v2new", label: "новая v2", current: mode === "v2new" },
+  const buttons: { value: KioskMode | "none"; label: string; current: boolean }[] = [
+    ...KIOSK_MODES.map((m) => ({ value: m, label: MODE_LABELS[m], current: mode === m })),
     { value: "none", label: "Не выбран — как раньше", current: mode === null },
   ];
   return (
@@ -280,7 +291,7 @@ function InviteModeSection({ mode, returnTo }: { mode: InviteModeSetting; return
       </h2>
       <p className="text-ink-soft">
         Какие флаги сразу получает новая семья по ссылке команды /start?invite=…: «v2» — флаги приглашения + навигация по книге и экран под
-        голос, остальные выключены записями «!»; «новая v2» — то же и ещё «Один ответ — несколько историй» и запись до 20 минут. «Не
+        голос, остальные выключены записями «!»; «новая v2» — то же и ещё «Один ответ — несколько историй» и запись до 20 минут; «новая v2+» — «новая v2» и правки 05.12. «Не
         выбран» — как раньше: только флаги приглашения. Уже созданные семьи не меняются — им режим выбирают в карточке.
       </p>
       <div className="flex flex-wrap gap-2">
@@ -298,6 +309,7 @@ function InviteModeSection({ mode, returnTo }: { mode: InviteModeSetting; return
           </form>
         ))}
       </div>
+      <ModeHints modes={KIOSK_MODES} />
       <p className="text-muted">Флаги новой семьи по приглашению ({newLabs.length}, lib/flags/invite.ts · lib/flags/presets.ts · docs/v2/TEAM_INVITE.md):</p>
       <p className="font-mono" data-invite-labs>
         {newLabs.join(", ")}
@@ -387,7 +399,7 @@ function LabToggles({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
   );
 }
 
-/** Чат P4: «Режим: v1 / v2 / новая v2» — текущий считается по labs; не совпал ни с одним — «свой набор». */
+/** Чат P4: «Режим: v1 / v2 / новая v2 / новая v2+» — текущий считается по labs; не совпал ни с одним — «свой набор». */
 function ModeSwitch({ f, returnTo, confirm }: { f: AdminFamily; returnTo: string; confirm: FamilyMode | null }) {
   const current = modeOf(f.labs, f.source);
   return (
@@ -410,6 +422,7 @@ function ModeSwitch({ f, returnTo, confirm }: { f: AdminFamily; returnTo: string
         ))}
         {current === "custom" ? <Badge tone="info">{MODE_LABELS.custom}</Badge> : null}
       </div>
+      <ModeHints modes={FAMILY_MODES} />
       {confirm ? (
         <div className="flex flex-col gap-2 rounded-card border border-line bg-paper-deep p-3 text-sm" role="alert" data-mode-confirm={confirm}>
           <p>
