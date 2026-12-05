@@ -1,0 +1,96 @@
+name: qa-final
+# ВРЕМЕННО (чат Q, финальная проверка 05.12): ветка qa/final-shots, в main не сливается.
+on:
+  push:
+    branches: [qa/final-shots]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-final
+  cancel-in-progress: true
+jobs:
+  qa:
+    name: qa-${{ matrix.site }}
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [flags, prod]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AI_MODE: mock
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      ADMIN_PIN: "246810"
+      KIOSK_PIN: "1357"
+      LISTEN_SECRET: e2e-only-listen-secret
+      FLAGS_ON: ${{ matrix.site == 'prod' && 'none' || '' }}
+      E2E_MODE: ${{ matrix.site == 'prod' && 'prod' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/supabase-cli
+      # Поднимаем базу фоном, пока ставятся зависимости и идёт сборка; миграции применяются при старте.
+      - name: Supabase локально (фоном)
+        run: |
+          nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
+            > "$RUNNER_TEMP/supabase.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/supabase.pid"
+      # #618: браузеры и их системные библиотеки — готовым образом Playwright ТОЙ ЖЕ версии, что в package-lock.json.
+      # apt на раннере больше не трогаем: 02.12 зеркало Ubuntu отдавало пакет по 100–160 с → установка 13–16 мин и
+      # отмена job по таймауту. Образ тянется фоном, пока идут npm ci и сборка; кэш не нужен — холодный запуск такой же.
+      - name: Образ Playwright (фоном)
+        run: |
+          v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::в package-lock.json нет версии @playwright/test"; exit 1; }
+          img="mcr.microsoft.com/playwright:v$v-noble"
+          echo "PW_IMAGE=$img" >> "$GITHUB_ENV"
+          nohup bash -c 's=$(date +%s); for i in 1 2 3; do docker pull -q "$0" && { echo "образ за $(( $(date +%s) - s )) с"; exit 0; }; echo "повтор $i"; sleep $((i * 5)); done; exit 1' "$img" \
+            > "$RUNNER_TEMP/pw-pull.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pw-pull.pid"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Сборка
+        run: |
+          [ -n "$FLAGS_ON" ] || unset FLAGS_ON
+          npm run build
+      - name: Ждём Supabase
+        run: |
+          pid=$(cat "$RUNNER_TEMP/supabase.pid")
+          for i in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          tail -n 20 "$RUNNER_TEMP/supabase.log"
+          supabase status -o env > "$RUNNER_TEMP/sb.env"
+          set -a; . "$RUNNER_TEMP/sb.env"; set +a
+          key="${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          [ -n "$key" ] || { echo "::error::supabase start не поднял стек — см. лог выше"; exit 1; }
+          # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
+          echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Ждём образ Playwright
+        run: |
+          pid=$(cat "$RUNNER_TEMP/pw-pull.pid")
+          for i in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          cat "$RUNNER_TEMP/pw-pull.log"
+          docker image inspect "$PW_IMAGE" > /dev/null || { echo "::error::образ $PW_IMAGE не скачался — см. лог выше"; exit 1; }
+      - name: QA — прогон e2e/qa
+        run: |
+          [ -n "$FLAGS_ON" ] || unset FLAGS_ON
+          [ -n "$E2E_MODE" ] || unset E2E_MODE
+          envs="-e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET"
+          [ -n "${FLAGS_ON+x}" ] && envs="$envs -e FLAGS_ON -e E2E_MODE"
+          docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" $envs \
+            "$PW_IMAGE" npx playwright test -c playwright.qa.config.ts 2>&1 | tee "$RUNNER_TEMP/qa.log"
+          exit ${PIPESTATUS[0]}
+      - name: Снимки и PDF
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: qa-${{ matrix.site }}
+          path: |
+            e2e-screens/
+            test-results/
+          retention-days: 3
