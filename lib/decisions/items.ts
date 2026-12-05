@@ -16,6 +16,7 @@ import { activeReview, canShowAnyway, canShowAsStories, isMainRow } from "@/lib/
 import { unclearText, type UnclearPlace } from "@/lib/book/level/unclear";
 import type { BookChapter, LifeBlock } from "@/lib/types";
 import type { DecisionChoice, DecisionKind } from "./shared";
+import type { WordCheck } from "./words";
 
 export interface DecisionAction {
   choice: DecisionChoice;
@@ -79,7 +80,9 @@ export interface DecisionsView {
   recipes: DecisionItem[];
   /** Как показывать главы */
   views: DecisionItem[];
-  /** Счётчик у заголовка: сколько вопросов ждут */
+  /** Чат C (флаг asr_review): «Проверьте слово» — сомнительные места расшифровки; без флага — пусто */
+  words: WordCheck[];
+  /** Счётчик у заголовка: сколько вопросов ждут (и «Проверьте слово») */
   count: number;
 }
 
@@ -113,6 +116,8 @@ export interface DecisionsInput {
   /** Разделы, в которых есть рассказы (для номера главы) */
   blocks: readonly (LifeBlock | null)[];
   stored: readonly StoredChoice[];
+  /** Чат C (флаг asr_review): карточки «Проверьте слово» (lib/decisions/words-db.ts); нет — пусто */
+  words?: readonly WordCheck[];
 }
 
 export function decisionsView(o: DecisionsInput): DecisionsView {
@@ -225,7 +230,8 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
   views.sort((a, b) => order.indexOf(blockOf.get(a.ref.id)!) - order.indexOf(blockOf.get(b.ref.id)!));
 
   const open = questions.filter((q) => !q.done);
-  return { open, done: questions.filter((q) => q.done), recipes, views, count: open.length };
+  const words = [...(o.words ?? [])];
+  return { open, done: questions.filter((q) => q.done), recipes, views, words, count: open.length + words.length };
 }
 
 /** «3 вопроса ждут вас» / «1 вопрос ждёт вас». */

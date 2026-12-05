@@ -52,6 +52,7 @@ const DONE: Readonly<Record<DecisionChoice, string>> = {
   chapter: "",
   reset: "",
   story: "",
+  word: "",
 };
 
 /** Решение семьи по вопросу блока «Решения». Недопустимый ответ ничего не меняет. */
@@ -59,7 +60,8 @@ export async function decideByFamily(familyId: string, ref: { type: DecisionKind
   if (!KEY.test(ref.id) || !CHOICES_BY_KIND[ref.type]?.includes(choice)) return { ok: false, message: "Не поняли ответ — обновите страницу и попробуйте ещё раз." };
   if (ref.type === "chapter") return decideChapter(familyId, ref.id, choice);
   // «Как в рассказе» правит анкету, а не решение: нужен сам вопрос (applyProfileFromStory)
-  if (choice === "story") return { ok: false, message: "Не поняли ответ — обновите страницу и попробуйте ещё раз." };
+  // «Проверьте слово» меняет текст рассказа — своё действие (applyWordCheck), не общее решение
+  if (choice === "story" || ref.type === "asr") return { ok: false, message: "Не поняли ответ — обновите страницу и попробуйте ещё раз." };
   // «вернуть вопрос» и «печатать рецепт» (так по умолчанию) — снять решение
   const saved = await saveDecision(familyId, ref.type, ref.id, { choice: choice === "reopen" || choice === "show" ? null : choice });
   return saved ? { ok: true, message: DONE[choice] } : { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };

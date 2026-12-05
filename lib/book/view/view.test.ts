@@ -87,7 +87,7 @@ function input(patch: Partial<BuildBookViewInput> = {}): BuildBookViewInput {
     assembler: true,
     multiTopic: true,
     tree: true,
-    decisions: { open: [], done: [], recipes: [], views: [], count: 0 },
+    decisions: { open: [], done: [], recipes: [], views: [], words: [], count: 0 },
     caps: capabilitiesFor("family"),
     hrefs: hrefs("tok"),
     storyHref: (id) => `/chapter/${id}?token=tok`,
