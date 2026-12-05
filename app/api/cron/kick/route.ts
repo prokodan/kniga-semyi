@@ -3,7 +3,7 @@ import { env, isSupabaseConfigured } from "@/lib/env";
 import { dueChapters } from "@/lib/book/assemble/job";
 import { getDb } from "@/lib/db";
 import { runKick } from "@/lib/pipeline/kick";
-import { fireChapter } from "@/lib/book/assemble/fire";
+import { fireDue, fireDueRefreshes } from "@/lib/book/assemble/refresh";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
 
@@ -32,11 +32,20 @@ async function handle(req: Request) {
       chapters = due.map((k) => `${k.familyId.slice(0, 8)}/${k.block}`);
       if (!dryRun) {
         const origin = new URL(req.url).origin;
-        await Promise.all(due.map((k) => fireChapter(origin, secret, k)));
+        await fireDue(getDb(), origin, secret, due);
       }
       if (due.length) console.log(`[kick] главы к сборке: ${chapters.join(", ")}`);
     } catch (e) {
       console.warn("[kick] главы:", (e as Error).message.slice(0, 200));
+    }
+    // Чат T (флаг chapter_fast): страховка очереди пересборки — созревшие отметки, которые никто не захватил (функцию
+    // убили, страница закрыта). Захват решит, кто соберёт; без флага строк нет — один лёгкий запрос.
+    let refresh = 0;
+    try {
+      refresh = dryRun ? 0 : await fireDueRefreshes(getDb(), new URL(req.url).origin, secret);
+      if (refresh) console.log(`[kick] очередь глав: ${refresh}`);
+    } catch (e) {
+      console.warn("[kick] очередь глав:", (e as Error).message.slice(0, 200));
     }
     // #651 (флаг tales_v2): тем же таймером — «Сказки 2.0», которые остановились между шагами задания (семья закрыла
     // вкладку). Здесь только счётчик «сказок пишется»; есть такие — /api/cron/tale своей функцией сам найдёт, каким пора,
@@ -49,7 +58,7 @@ async function handle(req: Request) {
     } catch (e) {
       console.warn("[kick] сказки:", (e as Error).message.slice(0, 200));
     }
-    return json({ ok: true, dry_run: dryRun, ...report, chapters, tales, ms: Date.now() - started });
+    return json({ ok: true, dry_run: dryRun, ...report, chapters, ...(refresh ? { refresh } : {}), tales, ms: Date.now() - started });
   } catch (e) {
     console.error("[kick]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);

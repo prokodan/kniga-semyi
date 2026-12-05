@@ -5,6 +5,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fireChapter } from "@/lib/book/assemble/fire";
+import { markAndFire } from "@/lib/book/assemble/refresh";
 import { requestOrigin } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { decideByFamily } from "@/lib/decisions";
@@ -30,6 +31,9 @@ export async function decideAction(fd: FormData): Promise<void> {
   const done = await decideByFamily(family.id, { type: type as never, id }, choice as never);
   // показ главы поменялся — шаг сборщика: выпущенной главе нужен перевод, соседней — связка (как в /admin/chapters)
   const secret = env.cronSecret();
-  if (done.ok && done.chapter && secret) await fireChapter(await requestOrigin(), secret, { familyId: done.chapter.family_id, storytellerId: done.chapter.storyteller_id, block: done.chapter.block });
+  const key = done.ok && done.chapter ? { familyId: done.chapter.family_id, storytellerId: done.chapter.storyteller_id, block: done.chapter.block } : null;
+  // чат T (флаг chapter_fast): не прямой шаг, а отметка с окном тишины — несколько решений подряд дают одну пересборку
+  if (key && flag("chapter_fast", { familyId: family.id, labs: family.labs })) markAndFire(await requestOrigin(), key, "decision");
+  else if (key && secret) await fireChapter(await requestOrigin(), secret, key);
   back(done.message || "Сохранили.", done.ok);
 }

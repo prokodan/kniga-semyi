@@ -109,6 +109,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   // #464 (флаг book_assembler): глава = раздел одним связным текстом из слоя book_chapters. Готовой главы нет (флаг
   // выключен, глава собирается или отклонена проверками) — раздел показываем рассказами, как раньше.
   const assembler = flag("book_assembler", { familyId: family.id, labs: family.labs });
+  const chapterFast = flag("chapter_fast", { familyId: family.id, labs: family.labs }); // чат T: подпись «собирается»
   // #623 (флаг book_assembler): одна цифра глав с экраном книги — главы-разделы, рассказы рядом: «2 главы (4 рассказа)»,
   // «Добавлена 1 глава (2 рассказа) после сборки». Без флага — как было (глава = рассказ).
   const bookView = (review || assembler) && chapters.length > 0 ? await getBookView(family.id) : null;
@@ -252,7 +253,11 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                   </h3>
                 )}
                 {sec.block && assembling.has(sec.block) ? (
-                  <p className="text-sm text-muted">Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.</p>
+                  <p className="text-sm text-muted">
+                    {chapterFast
+                      ? "Глава собирается из этих рассказов в один связный текст — обычно 1–2 минуты. Пока рассказы можно читать по одному."
+                      : "Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному."}
+                  </p>
                 ) : null}
                 <ul className={groupListCls}>
                   {sec.items.map((c) => (

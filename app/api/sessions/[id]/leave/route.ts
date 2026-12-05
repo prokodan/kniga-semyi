@@ -1,5 +1,6 @@
 import { interview } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
+import { hookSectionClosed } from "@/lib/book/assemble/refresh";
 import { continueInBackground } from "@/lib/pipeline/chain";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
     const { storyId } = await interview.leave(id, { token });
     if (storyId) continueInBackground(req, storyId, token);
+    // чат T (флаг chapter_fast): семья ушла со страницы записи — разговор на сегодня окончен, раздел рассказа «закрыт»
+    if (storyId) hookSectionClosed(new URL(req.url).origin, { storyId });
     return ok({ storyId });
   } catch (e) {
     return errorResponse(e);

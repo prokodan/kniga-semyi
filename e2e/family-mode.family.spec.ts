@@ -132,7 +132,7 @@ test("режим «v2» на окружении со всеми флагами: 
     await expect(row).not.toContainText("!multi_topic");
     await expect(row).not.toContainText("!long_record");
     for (const n of ["third_lang", "start_v2", "demo_flag"]) await expect(row).toContainText(`!${n}`);
-    // действует ровно то, что у приглашённой семьи в проде, + два флага #677 (+ только-админские — их решает окружение)
+    // действует ровно то, что у приглашённой семьи в проде, + флаги «новой v2» — #677 и chapter_fast (+ только-админские — их решает окружение)
     const on = await flagsOn(row);
     expect(on.filter((n) => !(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)).sort()).toEqual([...TEAM_INVITE_LABS, ...MODE_V2_FLAGS, ...NEW_V2_FLAGS].sort()); // чат U: и name_spelling
   });

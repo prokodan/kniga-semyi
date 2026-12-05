@@ -358,8 +358,8 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
   };
   const plusOff = PLUS_FLAGS.map(offLab);
   const SOURCES = ["family", "kiosk"] as const;
-  // чат U (#875): name_spelling после чата M — в «v2» записью «!», в «новой v2» (и «новой v2+») включён
-  const AFTER_M: Record<"v2" | "v2new", string[]> = { v2: ["!name_spelling"], v2new: ["name_spelling"] };
+  // чат T (05.12) chapter_fast и чат U (#875) name_spelling — флаги «новой v2»: в «v2» записью «!», в «новой v2» (и «новой v2+») включены
+  const AFTER_M: Record<"v2" | "v2new", string[]> = { v2: ["!chapter_fast", "!name_spelling"], v2new: ["chapter_fast", "name_spelling"] };
 
   it("PLUS_FLAGS — пять флагов правок 05.12, все в реестре, флаги семьи, в Production выключены", () => {
     expect([...PLUS_FLAGS]).toEqual(["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish"]);
@@ -373,7 +373,7 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
     }
   });
 
-  it("снимок «v2» и «новой v2» не изменился: включённые флаги те же, добавились только «!» для PLUS_FLAGS", () => {
+  it("снимок «v2» и «новой v2» не изменился: включённые флаги те же (+ chapter_fast у «новой v2»), добавились «!» для PLUS_FLAGS", () => {
     for (const mode of ["v2", "v2new"] as const) {
       for (const source of SOURCES) {
         const labs = modeLabs(mode, source);
@@ -444,6 +444,35 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
         expect(valuesFor(prod, { labs: kioskModeLabs(true, m) })[n]).toBe(false);
       }
     }
+  });
+});
+
+describe("чат T: chapter_fast — флаг «новой v2» и «новой v2+», в «v1» / «v2» — с «!»", () => {
+  it("в реестре, флаг семьи, в Production выключен", () => {
+    expect(FLAG_NAMES).toContain("chapter_fast");
+    expect((FLAGS.chapter_fast as { everyone?: boolean }).everyone).toBeFalsy();
+    expect((FLAGS.chapter_fast as { scope?: string }).scope ?? "family").toBe("family");
+    expect(valuesFor(prod, { labs: [] }).chapter_fast).toBe(false);
+    expect(NEW_V2_FLAGS).toContain("chapter_fast");
+  });
+
+  it("v2new и v2plus включают, v1 и v2 пишут «!» — на любом окружении, у семьи и киоска", () => {
+    for (const source of ["family", "kiosk"] as const) {
+      for (const mode of ["v2new", "v2plus"] as const) {
+        expect(modeLabs(mode, source)).toContain("chapter_fast");
+        expect(modeLabs(mode, source)).not.toContain("!chapter_fast");
+      }
+      for (const mode of ["v1", "v2"] as const) expect(modeLabs(mode, source)).toContain("!chapter_fast");
+      for (const e of [prod, staging, envFlags("development", "none")]) {
+        expect(valuesFor(e, { labs: modeLabs("v2new", source) }).chapter_fast).toBe(true);
+        expect(valuesFor(e, { labs: modeLabs("v2plus", source) }).chapter_fast).toBe(true);
+        expect(valuesFor(e, { labs: modeLabs("v2", source) }).chapter_fast).toBe(false);
+        expect(valuesFor(e, { labs: modeLabs("v1", source) }).chapter_fast).toBe(false);
+      }
+    }
+    // режим не выбран — как раньше: решает окружение (в Production выключен)
+    expect(valuesFor(prod, { labs: inviteModeLabs(true, null) }).chapter_fast).toBe(false);
+    expect(valuesFor(prod, { labs: kioskModeLabs(true, null) }).chapter_fast).toBe(false);
   });
 });
 

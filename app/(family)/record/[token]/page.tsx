@@ -61,6 +61,8 @@ export default async function RecordPage({ params, searchParams }: { params: Pro
       // #414 п. 5: глава = история; со сборщиком книги (#407 / #436, флаг book_assembler) — "section": глава = раздел,
       // «Посмотреть главу «Корни»» ведёт на страницу семьи к якорю #chapter-<раздел> (показ главы — #464)
       chapterMode={flag("book_assembler", { familyId: view.family.id, labs: view.family.labs ?? null }) ? "section" : "story"}
+      // чат T: глава-раздел собирается сразу после закрытия раздела — «обычно за 1–2 минуты»
+      chapterFast={flag("chapter_fast", { familyId: view.family.id, labs: view.family.labs ?? null })}
       chapterIds={chapterIds}
       voice={flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null })}
       // U2: экран следующего вопроса — под голос (одна очередь звука), только вместе с question_voice

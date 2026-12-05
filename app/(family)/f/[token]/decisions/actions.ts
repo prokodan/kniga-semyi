@@ -6,6 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fireChapter } from "@/lib/book/assemble/fire";
+import { hookStoryDirty, markAndFire } from "@/lib/book/assemble/refresh";
 import { getBookLevel } from "@/lib/book/build";
 import { requestOrigin } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
@@ -43,6 +44,8 @@ export async function decidePageAction(fd: FormData): Promise<void> {
     if (!flag("asr_review", ctx) || (pick !== "suggestion" && pick !== "heard" && pick !== "own")) back("Это пока недоступно.", false);
     const res = await applyWordCheck(family.id, token, { key: id, storyId: String(fd.get("story") ?? "").trim(), pick: pick as "suggestion" | "heard" | "own", word: String(fd.get("word") ?? "") });
     revalidatePath(`/chapter/${String(fd.get("story") ?? "").trim()}`);
+    // чат T (флаг chapter_fast): слово поменялось в тексте рассказа — его глава пересоберётся после окна тишины
+    if (res.ok && flag("chapter_fast", ctx)) hookStoryDirty(await requestOrigin(), String(fd.get("story") ?? "").trim(), "decision");
     back(res.message, res.ok);
   }
 
@@ -55,6 +58,9 @@ export async function decidePageAction(fd: FormData): Promise<void> {
     done = await decideByFamily(family.id, { type: type as never, id }, choice as never);
   }
   const secret = env.cronSecret();
-  if (done.ok && done.chapter && secret) await fireChapter(await requestOrigin(), secret, { familyId: done.chapter.family_id, storytellerId: done.chapter.storyteller_id, block: done.chapter.block });
+  const key = done.ok && done.chapter ? { familyId: done.chapter.family_id, storytellerId: done.chapter.storyteller_id, block: done.chapter.block } : null;
+  // чат T (флаг chapter_fast): не прямой шаг, а отметка с окном тишины — несколько решений подряд дают одну пересборку
+  if (key && flag("chapter_fast", ctx)) markAndFire(await requestOrigin(), key, "decision");
+  else if (key && secret) await fireChapter(await requestOrigin(), secret, key);
   back(done.ok ? REBUILD : done.message, done.ok);
 }

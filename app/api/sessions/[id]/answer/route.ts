@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { interview, InterviewError } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
+import { hookSectionClosed } from "@/lib/book/assemble/refresh";
 import { releaseAfterInterview } from "@/lib/pipeline/chain";
 import { healFamily } from "@/lib/pipeline/heal";
 import { ANSWER_WAIT_MAX_MS, waitForTranscript } from "@/lib/voice/answer-wait";
@@ -40,6 +41,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     prepareInterviewVoice(res, token); // #572 (флаг question_voice): синтез вопроса — сразу, до запроса клиента
     releaseAfterInterview(req, res, token); // вопрос закрыт — собрать главу с уточнениями
     healFamily(new URL(req.url).origin, token); // #166: заодно подтолкнуть главы семьи, которые стоят
+    // чат T (флаг chapter_fast): раздел закрыт — ушли в другой раздел / стена оплаты (blockDone) или разговор окончен
+    if (res.type === "blockDone") hookSectionClosed(new URL(req.url).origin, { sessionId: id, block: res.block });
+    if (res.type === "finished" && res.storyId) hookSectionClosed(new URL(req.url).origin, { storyId: res.storyId });
     return ok(res);
   } catch (e) {
     return errorResponse(e);

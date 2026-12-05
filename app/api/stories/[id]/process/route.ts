@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hookStoryReady } from "@/lib/book/assemble/refresh";
 import { familyToken, ok, readJson } from "@/lib/interview/http";
 import { pipeline, PIPELINE_STEPS } from "@/lib/pipeline";
 import { chainDepth, continueInBackground, retryQueuedLater } from "@/lib/pipeline/chain";
@@ -37,6 +38,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (res.queued) retryQueuedLater(req, id, token, startedAt);
     // #98: поздний ответ на уточнение — основная глава сброшена на edit, сервер её пересобирает
     if (res.rebuildParent) continueInBackground(req, res.rebuildParent, token);
+    // чат T (флаг chapter_fast): история только что стала готовой, а её раздел уже отмечен — глава собирается сразу
+    if (res.done) hookStoryReady(new URL(req.url).origin, id);
     return ok(res, res.queued ? 202 : 200);
   } catch (e) {
     return pipelineError(e);
