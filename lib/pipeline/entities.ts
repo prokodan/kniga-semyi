@@ -9,6 +9,7 @@ import { canonicalEntity, isAlias } from "@/lib/entities/alias";
 import { GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES, KORYO_KIN_VARIANTS, koryoKin } from "@/lib/interview/names";
 import type { FamilyEntity, FamilyEntityKind, StoryFact } from "@/lib/types";
 import { wordsInText } from "./asr";
+import { entityKo } from "./surname-ko";
 
 export interface EntityDraft {
   kind: FamilyEntityKind;
@@ -318,8 +319,9 @@ export function entitiesForEdit(list: Pick<FamilyEntity, "kind" | "name_ru" | "d
 
 /** Для перевода: как писать по-корейски (только где написание известно). */
 export function namesForTranslate(list: Pick<FamilyEntity, "name_ru" | "name_ko" | "source" | "story_ids" | "updated_at">[]) {
+  // фамилия корё-сарам авто-записи — по глоссарию (Ким → 김; и у записей до фикса — при чтении), правка семьи — как есть
   return rankEntities(list)
     .filter((e) => e.name_ko?.trim())
     .slice(0, 60)
-    .map((e) => ({ ru: e.name_ru, ko: e.name_ko!.trim() }));
+    .map((e) => ({ ru: e.name_ru, ko: entityKo(e)! }));
 }

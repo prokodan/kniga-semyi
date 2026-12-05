@@ -6,6 +6,7 @@
 // Чистые функции; запись в базу — repo.saveSpellings.
 import type { FamilyEntity } from "@/lib/types";
 import { sameEntity } from "./entities";
+import { entityKo, withGlossarySurname } from "./surname-ko";
 
 export interface NamePair {
   ru: string;
@@ -35,7 +36,8 @@ export function requiredSpellings(list: Entity[]): NamePair[] {
   const ranked = [...list].sort((a, b) => Number(b.source === "family") - Number(a.source === "family"));
   for (const e of ranked) {
     if (e.kind !== "person" && e.kind !== "place") continue;
-    const ko = validKo(e.name_ko);
+    // фамилия корё-сарам авто-записи — по глоссарию (Ким → 김), правка семьи — как есть (surname-ko.ts)
+    const ko = validKo(entityKo(e));
     if (!ko || out.some((p) => sameEntity(p.ru, e.name_ru))) continue;
     out.push({ ru: e.name_ru, ko });
   }
@@ -68,19 +70,22 @@ export interface SpellingFix {
 export function applySpellings<T extends Translated>(out: T, required: NamePair[]): { out: T; fixed: SpellingFix[] } {
   const fixed: SpellingFix[] = [];
   let { text_ko, title_ko, quote_ko } = out;
+  // фамилия глоссария никогда не меняется на транслитерацию: 김 표트르 → 킴 표트르 не заменяем (surname-ko.ts)
+  const target = (r: NamePair) => withGlossarySurname(r.ru, r.ko);
   for (const r of required) {
+    const to = target(r);
     const from = reportedKo(out.names, r.ru);
-    if (!from || from === r.ko) continue;
-    const next = replaceKo(text_ko, from, r.ko);
+    if (!from || from === to) continue;
+    const next = replaceKo(text_ko, from, to);
     if (next === text_ko) continue; // варианта в тексте нет (или замена небезопасна) — не трогаем
     text_ko = next;
-    title_ko = replaceKo(title_ko, from, r.ko);
-    quote_ko = replaceKo(quote_ko, from, r.ko);
-    fixed.push({ ru: r.ru, from, to: r.ko });
+    title_ko = replaceKo(title_ko, from, to);
+    quote_ko = replaceKo(quote_ko, from, to);
+    fixed.push({ ru: r.ru, from, to });
   }
   const names = out.names?.map((n) => {
     const r = required.find((x) => sameEntity(x.ru, n.ru));
-    return r ? { ru: n.ru, ko: r.ko } : n;
+    return r ? { ru: n.ru, ko: target(r) } : n;
   });
   return { out: { ...out, text_ko, title_ko, quote_ko, ...(names ? { names } : {}) }, fixed };
 }
@@ -105,7 +110,10 @@ export function learnSpellings(
     if (validKo(e.name_ko)) continue; // написание уже есть (в т. ч. правка семьи) — не трогаем
     if (!(e.story_ids ?? []).includes(storyId)) continue;
     const ko = reportedKo(names, e.name_ru);
-    if (ko) out.push({ id: e.id, name_ko: guard ? (validKo(guard(e.name_ru, ko).ko) ?? ko) : ko });
+    if (!ko) continue;
+    const learned = guard ? (validKo(guard(e.name_ru, ko).ko) ?? ko) : ko;
+    // фамилия корё-сарам — по глоссарию, не как написал переводчик / транслитерация (surname-ko.ts)
+    out.push({ id: e.id, name_ko: e.source === "family" ? learned : withGlossarySurname(e.name_ru, learned) });
   }
   return out;
 }
