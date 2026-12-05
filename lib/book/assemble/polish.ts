@@ -85,7 +85,7 @@ export function parseBody(text: string, known: readonly ChapterCaption[] = []): 
 // ---------------- вход шага ----------------
 
 /** Вход шага polish: глава так, как её читает читатель, слова семьи и написание имён из словаря семьи. */
-export function polishInput(src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody): AiInput<"polish"> {
+export function polishInput(src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, retryNote?: string): AiInput<"polish"> {
   const text = readerText(chapter);
   const words = [...familyWordsIn(text, familyVocabulary(src)).values()].slice(0, 120);
   const spellings = [...new Set(src.entities.filter((e) => e.kind === "person" || e.kind === "place").map((e) => e.name_ru.trim()).filter((n) => n && namesIn(n).some((w) => fold(text).includes(fold(w)))))].slice(0, 80);
@@ -97,7 +97,17 @@ export function polishInput(src: Pick<ChapterSource, "block" | "storytellerName"
     text,
     ...(words.length ? { familyWords: words } : {}),
     ...(spellings.length ? { spellings } : {}),
+    ...(retryNote?.trim() ? { retry_note: retryNote.trim().slice(0, 1500) } : {}),
   };
+}
+
+/** Замечание к повтору: причины отказа прошлой попытки — по строке, как их понял код и судья фактов. */
+export function polishRetryNote(issues: readonly PolishIssue[]): string {
+  return issues
+    .slice(0, 10)
+    .map((i) => `• ${i.detail}`)
+    .join("\n")
+    .slice(0, 1500);
 }
 
 // ---------------- проверки кодом ----------------
@@ -259,13 +269,20 @@ async function runPolish(ai: Ai, input: AiInput<"polish">, opts?: RunOpts): Prom
   throw failed ?? new AiUnavailableError("polish", []);
 }
 
+/**
+ * Судья фактов — шаг judge_pairwise (маршрут gpt-5.4 → gpt-5.4-mini, промпт prompts/judge-polish.md по полю `polish`):
+ * прогон eval 05.12 на gpt-5.4-mini (шаг judge) — половина «расхождений» оказались ложными («факт сохранён», «год
+ * перенесён из соседней фразы»), а gpt-5.4 втрое тише (#609).
+ */
+export const POLISH_JUDGE_STEP = "judge_pairwise" as const;
+
 /** Вход судьи фактов: исходная глава и запись так, как их читает читатель. */
 export function polishJudgeInput(block: ChapterSource["block"], original: string, polished: string): AiInput<"judge"> {
   return { storytellerName: "", manner: "", chapters: [], polish: { id: block, title: chapterTitle(block), original, polished } };
 }
 
 /**
- * Судья фактов (шаг judge, prompts/judge-polish.md). Страховки — как у оценщика связности (#527): «неверный формат» —
+ * Судья фактов (POLISH_JUDGE_STEP, prompts/judge-polish.md). Страховки — как у оценщика связности (#527): «неверный формат» —
  * повтор мимо кэша, потом следующая модель маршрута без ответивших не по формату; не ответил никто — JudgeUnratedError.
  * `avoidModels` вызывающего — модель редактуры: судья ≠ редактор.
  */
@@ -277,7 +294,7 @@ export async function judgePolishFacts(ai: Ai, block: ChapterSource["block"], or
     if (round === 3 && !bad.length) break;
     const o: RunOpts = { ...opts, ...(round > 1 ? { noCache: true } : {}), ...(round === 3 ? { avoidModels: [...(opts?.avoidModels ?? []), ...bad] } : {}) };
     try {
-      const res = ai.runWithMeta ? await ai.runWithMeta("judge", input, o) : { output: await ai.run("judge", input, o), provider: "—", model: "" };
+      const res = ai.runWithMeta ? await ai.runWithMeta(POLISH_JUDGE_STEP, input, o) : { output: await ai.run(POLISH_JUDGE_STEP, input, o), provider: "—", model: "" };
       const p = res.output.polish;
       if (p) return { issues: p.issues, comment: p.comment, model: res.model };
       log.push({ provider: res.provider, model: res.model || "—", reason: "неверный формат: нет ответа судьи фактов" });
@@ -304,24 +321,35 @@ export function factIssues(f: Pick<PolishFacts, "issues">): PolishIssue[] {
 export const cleanModel = (m: string) => m.replace(" (кэш)", "");
 
 /** Шаг 1 (сервер — отдельным заходом): запись моделью и проверки кодом. AiUnavailableError уходит вызывающему. */
-export async function polishDraft(ai: Ai, src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, opts?: RunOpts): Promise<Omit<PolishOutcome, "applied" | "facts">> {
-  const input = polishInput(src, chapter);
+export async function polishDraft(ai: Ai, src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, opts?: RunOpts, retryNote?: string): Promise<Omit<PolishOutcome, "applied" | "facts">> {
+  const input = polishInput(src, chapter, retryNote);
   const out = await runPolish(ai, input, opts);
   const polished = parseBody(out.text, chapter.captions);
   const { issues, lengthRatio } = checkPolish(chapter, polished, { familyWords: familyVocabulary(src), extraNames: input.spellings ?? [] });
   return { polished, issues, lengthRatio, model: cleanModel(out.model) };
 }
 
+/** Попыток записи: первая и один повтор с замечанием (как у сборки главы). */
+export const POLISH_ATTEMPTS = 2;
+
 /**
- * Весь путь одним вызовом (eval): запись → проверки кодом → судья фактов (если код пропустил). Судья недоступен —
- * JudgeUnratedError / AiUnavailableError уходят вызывающему.
+ * Весь путь одним вызовом (eval): запись → проверки кодом → судья фактов (если код пропустил); не прошло — ОДИН повтор
+ * с замечанием (polishRetryNote). Судья недоступен — JudgeUnratedError / AiUnavailableError уходят вызывающему.
  */
-export async function polishChapter(ai: Ai, judgeAi: Ai, src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, opts?: RunOpts): Promise<PolishOutcome> {
-  const draft = await polishDraft(ai, src, chapter, opts);
-  if (draft.issues.length || !draft.polished) return { ...draft, applied: false, facts: null };
-  const facts = await judgePolishFacts(judgeAi, src.block, readerText(chapter), readerText(draft.polished), { ...opts, ...(draft.model && draft.model !== "cache" && draft.model !== "mock" ? { avoidModels: [draft.model] } : {}) });
-  const issues = factIssues(facts);
-  return { ...draft, issues, facts, applied: issues.length === 0 };
+export async function polishChapter(ai: Ai, judgeAi: Ai, src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, opts?: RunOpts): Promise<PolishOutcome & { attempts: number }> {
+  let last: PolishOutcome | null = null;
+  for (let attempt = 1; attempt <= POLISH_ATTEMPTS; attempt++) {
+    const draft = await polishDraft(ai, src, chapter, opts, last ? polishRetryNote(last.issues) : undefined);
+    if (draft.issues.length || !draft.polished) {
+      last = { ...draft, applied: false, facts: null };
+      continue;
+    }
+    const facts = await judgePolishFacts(judgeAi, src.block, readerText(chapter), readerText(draft.polished), { ...opts, ...(draft.model && draft.model !== "cache" && draft.model !== "mock" ? { avoidModels: [draft.model] } : {}) });
+    const issues = factIssues(facts);
+    last = { ...draft, issues, facts, applied: issues.length === 0 };
+    if (last.applied) return { ...last, attempts: attempt };
+  }
+  return { ...last!, attempts: POLISH_ATTEMPTS };
 }
 
 /** Причины одной строкой — для checks главы и отчёта. */
@@ -336,6 +364,9 @@ export const polishReasons = (issues: readonly PolishIssue[]) => issues.map((i) 
  */
 export interface StoredPolish {
   stage: "polish" | "judge" | "done";
+  /** Попытка записи: 1 или 2 (повтор с замечанием `note`) */
+  attempt?: number;
+  note?: string;
   /** source_hash главы, для которой запись */
   hash: string;
   applied?: boolean;

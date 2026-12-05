@@ -48,7 +48,7 @@ import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, t
 import { readTouched } from "./fragments";
 import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
 import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
-import { checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, readPolish, type PolishIssue, type StoredPolish } from "./polish";
+import { POLISH_ATTEMPTS, checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, polishRetryNote, readPolish, type PolishIssue, type StoredPolish } from "./polish";
 import { translateChapter } from "./translate";
 
 /** Готовая история раздела не менялась столько — можно собирать главу («после сессии», а не на каждый ответ). */
@@ -592,11 +592,19 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     });
     return { unit: "polish", status: "ready", more: true, note: applied ? "литературная запись" : `исходная глава: ${polishReasons(issues).slice(0, 160)}` };
   };
+  // не прошло — ОДИН повтор записи с замечанием (как у сборки главы), отдельным заходом
+  const attempt = p.attempt ?? 1;
+  const retry = async (issues: PolishIssue[], extra: Partial<StoredPolish>): Promise<UnitResult> => {
+    const next: StoredPolish = { ...p, ...extra, stage: "polish", attempt: attempt + 1, note: polishRetryNote(issues), issues };
+    delete next.candidate;
+    await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: next } });
+    return { unit: "polish", status: "checking", more: true, note: `повтор записи с замечанием: ${polishReasons(issues).slice(0, 160)}` };
+  };
   try {
     if (p.stage === "polish") {
-      const d = await polishDraft(rec.ai, loaded.src, chapter, opts);
+      const d = await polishDraft(rec.ai, loaded.src, chapter, opts, p.note);
       const models = { polish: d.model || rec.models.polish };
-      if (d.issues.length || !d.polished) return await finish(false, d.issues, { lengthRatio: d.lengthRatio, models });
+      if (d.issues.length || !d.polished) return attempt < POLISH_ATTEMPTS ? await retry(d.issues, { lengthRatio: d.lengthRatio, models }) : await finish(false, d.issues, { lengthRatio: d.lengthRatio, models });
       await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, stage: "judge", candidate: readerText(d.polished), lengthRatio: d.lengthRatio, models } satisfies StoredPolish } });
       return { unit: "polish", status: "checking", more: true, note: "запись прошла проверки кодом — судья фактов" };
     }
@@ -620,7 +628,7 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     const issues = factIssues(facts);
     const models = { ...p.models, judge: facts.model || rec.models.judge };
     const stored = { facts: { issues: facts.issues, comment: facts.comment, model: facts.model }, models };
-    if (issues.length) return await finish(false, issues, stored);
+    if (issues.length) return attempt < POLISH_ATTEMPTS ? await retry(issues, stored) : await finish(false, issues, stored);
     // применяем: текст и подзаголовки строки — записи; исходная глава — в scores.polish.source (откат и сравнение)
     return await finish(true, [], { ...stored, source: { text: ru.text, captions: ru.captions ?? [] } }, { text: polished.text, captions: polished.captions });
   } catch (e) {

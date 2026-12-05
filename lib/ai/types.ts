@@ -522,6 +522,8 @@ export const inputSchemas = {
     familyWords: z.array(z.string().max(80)).max(120).optional(),
     /** Написание имён из словаря семьи — единственная разрешённая правка имени */
     spellings: z.array(z.string().max(120)).max(80).optional(),
+    /** Замечание проверок (код и судья фактов) к прошлой попытке — один повтор, свой ключ кэша */
+    retry_note: z.string().min(1).max(1500).optional(),
   }),
   completeness: z.object({
     /**

@@ -48,7 +48,7 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   if (step === "judge" && (o as { pairwise?: unknown }).pairwise) return "pairwise";
   if (step === "judge" && (o as { book?: unknown }).book) return "book";
   // чат D (флаг chapter_polish): судья фактов литературной записи — prompts/judge-polish.md
-  if (step === "judge" && (o as { polish?: unknown }).polish) return "polish";
+  if ((step === "judge" || step === "judge_pairwise") && (o as { polish?: unknown }).polish) return "polish";
   // #426 (флаг book_assembler): пары «уточнение → ответ» — prompts/edit.v2.md; без пар — edit.md, версия и кэш прежние (тест)
   if (step === "edit" && Array.isArray((o as { followups?: unknown }).followups)) return "v2";
   // волна 3a (флаг book_assembler): связка между главами — prompts/assemble.link.md; без link — assemble.md, версия и кэш прежние (тест)
@@ -99,7 +99,8 @@ export const PRODUCT_JUDGE_VARIANTS: readonly string[] = ["pairwise", "book", "p
 
 export function promptPath(step: AiStep, root = process.cwd(), variant?: string): string {
   // ОТК #609: попарный судья — свой шаг (свой маршрут), промпт тот же, что был у варианта judge + pairwise
-  if (step === "judge_pairwise") return path.join(root, "prompts", "judge-pairwise.md");
+  // чат D (#850): судья фактов литературной записи идёт шагом judge_pairwise (маршрут gpt-5.4 → gpt-5.4-mini), промпт свой
+  if (step === "judge_pairwise") return path.join(root, "prompts", variant === "polish" ? "judge-polish.md" : "judge-pairwise.md");
   if (step === "judge" && variant && PRODUCT_JUDGE_VARIANTS.includes(variant)) return path.join(root, "prompts", `judge-${variant}.md`);
   const dir = EVAL_PROMPT_STEPS.includes(step) ? "eval" : "prompts";
   const v = step === "translate" ? (variant ?? DEFAULT_TRANSLATE_TO) : variant;

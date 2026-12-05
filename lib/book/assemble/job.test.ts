@@ -162,6 +162,8 @@ function setup(
       const stories = input.stories as { id: string; text: string; title: string }[];
       return { parts: stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: stories[0]!.title };
     }
+    // чат D: судья фактов литературной записи — шаг judge_pairwise с полем polish
+    if ((step === "judge" || step === "judge_pairwise") && input.polish) return { scores: [], polish: { issues: o.polishIssues ?? [], comment: "сверено" } };
     if (step === "judge_pairwise") {
       // ОТК: попарный судья по сценарию — буква победителя для каждого захода (A/B, потом B/A).
       // #609: это отдельный шаг ИИ judge_pairwise (свой маршрут: gpt-5.4 → gpt-5.4-mini), рубрика — шаг judge
@@ -170,7 +172,6 @@ function setup(
       return { scores: [], pairwise: { winner: w, axes: { coherence: w, order: "tie", voice: "tie", repeats: w }, reason: w === "tie" ? "читаются одинаково" : `${w} связнее` } };
     }
     if (step === "polish") return { text: (o.polish ?? ((x: string) => x))(String(input.text)) };
-    if (step === "judge" && input.polish) return { scores: [], polish: { issues: o.polishIssues ?? [], comment: "сверено" } };
     if (step === "judge") {
       const id = (input.coherence as { chapters: { id: string }[] }).chapters[0]!.id;
       const mode = judgeScript.shift() ?? "ok";
@@ -1303,18 +1304,29 @@ describe("чат D (#850, флаг chapter_polish): литературная з�
     expect(isPolished(row)).toBe(true);
     expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/применена/);
     // судья фактов — не та модель, что редактировала
-    expect(t.calls.filter((c) => c.step === "judge").at(-1)?.avoid).toEqual(["mock-polish"]);
+    expect(t.calls.filter((c) => c.step === "judge_pairwise").at(-1)?.avoid).toEqual(["mock-polish"]);
     // откат — исходная глава
     expect(unpolishPatch(row)).toMatchObject({ text: ROOTS });
   });
 
-  it("запись с новым числом — исходная глава, причина в checks, судью фактов не зовём", async () => {
+  it("запись с новым числом — повтор с замечанием; снова не прошла — исходная глава, причина в checks, судью фактов не зовём", async () => {
     const t = setup({ labs, polish: () => POLISHED.replace("весной", "весной 1950 года") });
     await t.drive("roots");
     const row = t.chapter("roots")!;
     expect(row).toMatchObject({ status: "ready", text: ROOTS });
     expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/не применена.*numbers.*1950/);
-    expect(t.calls.filter((c) => c.step === "judge")).toHaveLength(1); // только рубрика
+    const polishCalls = t.calls.filter((c) => c.step === "polish");
+    expect(polishCalls).toHaveLength(2);
+    expect(polishCalls[1]!.note).toMatch(/1950/);
+    expect(t.calls.filter((c) => c.step === "judge_pairwise")).toHaveLength(0);
+  });
+
+  it("первая запись не прошла, повтор с замечанием прошёл — применена", async () => {
+    let n = 0;
+    const t = setup({ labs, polish: () => (n++ === 0 ? POLISHED.replace("весной", "весной 1950 года") : POLISHED) });
+    await t.drive("roots");
+    expect(t.chapter("roots")).toMatchObject({ status: "ready", text: POLISHED });
+    expect((t.chapter("roots")!.scores as { polish: { attempt: number } }).polish.attempt).toBe(2);
   });
 
   it("судья фактов нашёл расхождение — исходная глава", async () => {
