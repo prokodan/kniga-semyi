@@ -69,7 +69,7 @@ export default async function KioskQueuePage() {
                 </div>
               )}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className="font-serif text-2xl break-words sm:truncate">
+                <p className="font-serif text-2xl break-words">
                   {it.name}
                   {it.birthYear ? <span className="text-muted"> · {it.birthYear}</span> : null}
                 </p>

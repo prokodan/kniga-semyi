@@ -160,6 +160,10 @@ jobs:
           name: kiosk-tablet-screens
           path: docs/screens/kiosk-tablet/
           retention-days: 7
+      - name: Скриншоты планшетов в лог (ветки z5/kiosk-*)
+        if: always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('docs/screens/kiosk-tablet/**') != ''
+        run: |
+          find docs/screens/kiosk-tablet -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
       # Для агентов без доступа к артефактам: в ветках z5/kiosk-* те же снимки base64 в лог (SCREEN <путь> … END).
       - name: Скриншоты киоска в лог (ветки z5/kiosk-*)
         if: always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('e2e-screens/**') != ''
