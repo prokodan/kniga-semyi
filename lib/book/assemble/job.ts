@@ -150,6 +150,8 @@ interface Loaded {
   flagOn: boolean;
   /** ОТК (подфлаг judge_pairwise, #599): показ главы решает попарное сравнение «глава против рассказов» */
   pairwiseOn: boolean;
+  /** #852: флаг kr_structure_retry — корейская глава не с тем числом абзацев: повтор с числом, потом склейка без ИИ */
+  structureRetry?: boolean;
   /** #677: флаг multi_topic — куски по главам и пробел «связку не на чем строить» (#656) */
   multiOn?: boolean;
   /** #677: куски, пришедшие в главу, унесённые из неё и оставшиеся на месте (с причиной) — в scores.fragments */
@@ -243,6 +245,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
     newest: ready.map((s) => s.updated_at).sort().at(-1) ?? "",
     flagOn: flag("book_assembler", ctx),
     pairwiseOn: flag("judge_pairwise", ctx),
+    ...(flag("kr_structure_retry", ctx) ? { structureRetry: true } : {}),
     ...(multi ? { multiOn: true } : {}),
     ...(fragments ? { fragments } : {}),
   };
@@ -483,6 +486,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
                 previous: { title: again.best.row.title ?? "", text: again.best.row.text ?? "", captions: again.best.row.captions ?? [], epigraph: again.best.row.epigraph ?? "" },
               }
             : {}),
+          // #852: корейская глава не с тем числом абзацев — повтор с явным числом, потом склейка лишнего абзаца без ИИ
+          ...(loaded.structureRetry && lang === "ko" && !fromKk ? { structureRetry: true } : {}),
         },
         retryOpts,
       );

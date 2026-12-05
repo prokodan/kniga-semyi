@@ -121,6 +121,8 @@ function setup(
     pairwise?: ("A" | "B" | "tie" | "format")[];
     /** #677 C.5: ответ шага align по входу (по умолчанию — слов нет) */
     align?: (input: Record<string, unknown>) => unknown;
+    /** #852: свой ответ шага translate (по умолчанию — заглушка «абзац в абзац») */
+    translate?: (input: Record<string, unknown>) => unknown;
   } = {},
 ) {
   const judgeScript = [...(o.judge ?? [])];
@@ -171,6 +173,7 @@ function setup(
       const v = typeof mode === "number" ? mode : 4;
       return { scores: [], coherence: [{ id, seams: v, flow: v, order: v, consistency: v, repeats: v, comment: typeof mode === "number" ? `оценка ${v}` : "ровно" }] };
     }
+    if (step === "translate" && o.translate) return o.translate(input);
     if (step === "translate") return { text_ko: (input.text_ru as string).split(/\n{2,}/).map((_, i) => (i ? `Бұл ${i + 1}-ші абзац еді.` : "Солай тұрдық, сосын мектебім басталды.")).join("\n\n"), title_ko: "", quote_ko: "", names: [] };
     if (step === "align") return (o.align ?? (() => ({ text: "", words: [] })))(input);
     throw new Error(`не ждали шага ${step}`);
@@ -1249,5 +1252,33 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     const words = wordsOf(texts[1]!);
     const last = words.findIndex((w) => w.word === "утонул");
     expect(piece.seconds).toEqual([{ index: 0, audio: "fam/youth-1.webm", part: 1, startSec: Math.round((words[0]!.start - 0.15) * 100) / 100, endSec: Math.round((words[last]!.end + 0.35) * 100) / 100 }]);
+  });
+});
+
+// #852: корейская глава с одним лишним абзацем. Флаг kr_structure_retry — у семьи в labs (FLAGS_ON здесь — только сборщик)
+describe("runChapterUnit: kr_structure_retry", () => {
+  const KO = ["나는 봄에 우슈토베에서 태어났다. 우리는 도시 끝에 있는 흙벽돌집에서 살았다.", "할머니가 우리와 함께 사셨고 집안일을 도맡으셨다."];
+  const translate = () => ({ text_ko: KO.join("\n\n"), title_ko: "", quote_ko: "", names: [] });
+
+  it("без флага — как сейчас: перевод отклонён проверкой structure, семья видит переводы историй", async () => {
+    const t = setup({ langs: ["ru", "ko"], plain: true, translate });
+    await t.drive("roots");
+    const ko = t.chapter("roots", "ko")!;
+    expect(ko).toMatchObject({ status: "failed", error: "перевод главы не прошёл проверки — показываем переводы историй" });
+    expect(ko.checks[0]).toMatchObject({ check: "structure", severity: "fail", detail: "абзацев в переводе 2, в оригинале 1 — абзацы должны совпадать" });
+    expect(t.calls.filter((c) => c.step === "translate").map((c) => c.note)).toEqual([undefined, "абзацев в переводе 2, в оригинале 1 — абзацы должны совпадать"]);
+  });
+
+  it("с флагом — повтор с числом абзацев, потом склейка без ИИ: перевод идёт дальше, на обратный перевод", async () => {
+    const t = setup({ langs: ["ru", "ko"], plain: true, translate, labs: ["book_assembler", "kr_structure_retry"] });
+    await t.drive("roots");
+    const ko = t.chapter("roots", "ko")!;
+    expect(ko.status).toBe("ready");
+    expect(ko.text).toBe(KO.join(" "));
+    expect(ko.checks.some((c) => c.check === "structure")).toBe(false);
+    expect(ko.checks.find((c) => c.check === "fixed" && c.detail.startsWith("структура:"))?.detail).toBe("структура: абзацы 1 и 2 перевода склеены без ИИ (было 2, в оригинале 1)");
+    const notes = t.calls.filter((c) => c.step === "translate").map((c) => c.note);
+    expect(notes).toHaveLength(2);
+    expect(notes[1]).toMatch(/^В оригинале ровно 1 абз\. — в переводе должно быть ровно 1 абз\., в прошлой попытке получилось 2\./);
   });
 });
