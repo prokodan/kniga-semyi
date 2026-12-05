@@ -21,7 +21,8 @@ import { spineFor } from "@/content/questions/spine";
 import { primaryItem } from "@/lib/interview/spine";
 import { makeLink } from "@/lib/book/level/link-run";
 import { insertsCheck, judgeBook, linksCheck, seededConflicts, type BookChapterText, type LinkToCheck } from "@/lib/otk/book";
-import { judgePairwise, storiesText } from "@/lib/otk/pairwise";
+import { judgePairwise, judgeSides, pairwiseInput, storiesText } from "@/lib/otk/pairwise";
+import { newWordSentences, polishChapter } from "@/lib/book/assemble/polish";
 import { OTK_RESULT_VERSION, otkPersonaResult, type OtkChapter, type OtkPersonaResult, type PairwiseResult } from "@/lib/otk/result";
 import { BOOK_VERSION } from "@/lib/otk/spec";
 import { TRANSLATION_POLICY } from "@/lib/book/assemble/translate-policy";
@@ -64,6 +65,14 @@ export interface OtkRunOptions {
   judgeConcurrency?: number;
   /** Оценщик книги (по умолчанию да) */
   bookJudge?: boolean;
+  /**
+   * Чат D (#850): книга как у семьи с флагом chapter_polish — глава, показанная главой, идёт в литературную запись
+   * (lib/book/assemble/polish.ts: модель → проверки кодом → судья фактов); применённая запись — то, что видит читатель
+   * дальше (факты, перевод, книга). Плюс попарный судья «запись против текущей главы».
+   */
+  polish?: boolean;
+  /** Роутер записи (маршрут polish прода); нет — роутер сборки */
+  polishAi?: Ai;
   /**
    * Перевод глав на языки книги и его проверка обратным переводом — теми же функциями, что в продукте
    * (eval/assembler-translate.ts, #567). Набор «Языки»; по умолчанию нет — quick считает только язык рассказа.
@@ -198,6 +207,10 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     pairwise: PairwiseResult | null;
     unrated: boolean;
     aiFailure?: "assemble" | "judge";
+    /** Чат D: литературная запись (только с o.polish) */
+    polish?: OtkChapter["polish"];
+    /** Текст главы до записи — для фактов «без записи» */
+    baseText?: string;
   }
   const drafts: Draft[] = [];
   const diags: DiagBlock[] = [];
@@ -314,6 +327,48 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     for (let d = queue.shift(); d; d = queue.shift()) await judgeOne(d);
   }));
 
+  // ---- чат D (#850, флаг chapter_polish): литературная запись глав, показанных главой (русская глава) ----
+  if (o.polish) {
+    const pol = withBudget(o.polishAi ?? o.assembleAi ?? o.ai, LIFE_BLOCKS.length * 3);
+    for (const d of drafts) {
+      if (!d.composed || !d.text || !d.checks?.ok || d.unrated || !d.pairwise || d.pairwise.verdict === "stories" || d.src.lang === "kk") continue;
+      d.baseText = d.text;
+      try {
+        const r = await polishChapter(pol.ai, judgeRouter, d.src, d.composed);
+        const after = r.polished ? readerText(r.polished) : "";
+        let pw: PairwiseResult | null = null;
+        if (r.applied && after) {
+          const base = pairwiseInput(d.src, { chapter: "-", stories: "-" }, "chapter").pairwise!;
+          try {
+            pw = await judgeSides(judgeRouter, { id: base.id, title: base.title, stories: base.stories }, { chapter: after, stories: d.text });
+          } catch (e) {
+            if (!softError(e)) throw e;
+            errors.push(`запись против главы «${d.title}»: ${e.message.slice(0, 200)}`);
+          }
+        }
+        const kinds: Record<string, number> = {};
+        for (const x of r.facts?.issues ?? []) kinds[x.kind] = (kinds[x.kind] ?? 0) + 1;
+        d.polish = {
+          applied: r.applied,
+          reasons: r.issues.map((i) => `${i.rule}: ${i.detail}`.slice(0, 300)),
+          lengthRatio: r.lengthRatio,
+          facts: r.facts ? { issues: r.facts.issues.length, kinds } : null,
+          pairwise: pw,
+          newWords: r.applied ? newWordSentences(d.text, after) : [],
+          ...(after ? { before: d.text, after } : {}),
+        };
+        if (r.applied && r.polished) {
+          d.composed = { ...d.composed, paragraphs: r.polished.paragraphs, captions: r.polished.captions, text: r.polished.text };
+          d.text = after;
+        }
+      } catch (e) {
+        if (!softError(e)) throw e;
+        errors.push(`литературная запись «${d.title}»: ${e.message.slice(0, 200)}`);
+        d.polish = { applied: false, reasons: [`сбой ИИ: ${e.message.slice(0, 200)}`], lengthRatio: null, facts: null, pairwise: null, newWords: [] };
+      }
+    }
+  }
+
   const built: Built[] = drafts.map((d) => {
     const { block, src, composed, checks } = d;
     const asCards = cards(src);
@@ -357,6 +412,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       rubric: d.rubric,
       langs: [],
       ...(d.text ? { texts: { chapter: d.text, stories: storiesText(src) } } : {}),
+      ...(d.polish ? { polish: d.polish } : {}),
     };
     return { block, src, composed, chapter, reader: isChapter ? d.text : asCards.text };
   });
@@ -507,6 +563,14 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   const inStories = checkFacts(persona.keyFacts, built.map((b) => b.src.stories.map((s) => s.text).join("\n\n")).join("\n\n"));
   const lostInAssembly = factChecks.filter((f, i) => f.status !== "found" && inStories[i]?.status === "found").map((f) => f.fact);
   const facts = tally(factChecks);
+  // чат D: те же факты в книге без литературной записи — чтобы видеть, не потеряла ли запись то, что было в главе
+  const polishFacts = o.polish && persona.keyFacts.length
+    ? (() => {
+        const baseOf = (b: Built) => drafts.find((d) => d.block === b.block)?.baseText ?? b.reader;
+        const base = tally(checkFacts(persona.keyFacts, built.map((b) => (b.chapter.polish?.applied ? baseOf(b) : b.reader)).join("\n\n")));
+        return { base: { found: base.found, distorted: base.distorted, lost: base.lost }, polished: { found: facts.found, distorted: facts.distorted, lost: facts.lost } };
+      })()
+    : null;
   diags.push(
     ...factBlocks({
       persona: persona.key,
@@ -547,5 +611,6 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
     },
     facts: persona.keyFacts.length ? { found: facts.found, distorted: facts.distorted, lost: facts.lost, lostInAssembly } : null,
     errors,
+    ...(polishFacts ? { polishFacts } : {}),
   });
 }

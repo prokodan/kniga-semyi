@@ -19,6 +19,7 @@ import type { BookChapter } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { BLOCKS } from "@/content/questions/blocks";
 import { JudgeUnratedError, SECOND_JUDGE_BAND, judgeChapter, nearThreshold, runAssemble } from "./chapter";
+import { isPolished } from "./polish";
 import { COHERENCE_MIN } from "./checks";
 import { assembleInput, sourceHash } from "./source";
 import { KIM_LOVE, KIM_TALKER, KIM_WORK, KIM_YOUTH, type TalkerStory } from "./multi-topic.fixture";
@@ -30,7 +31,7 @@ const MAIN_HASH: Record<string, string> = {
   youth: "9ce6a41807687aec5671972736b9fa72376b7228097479b626e4139d32843252",
   work: "65be801a57eddb6c43b05a3b67c209a5f0374875158a7d5eafebabbe4e51f4f9",
 };
-import { ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unratedLabel, unratedPause, type ChapterKey } from "./job";
+import { ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unpolishPatch, unratedLabel, unratedPause, type ChapterKey } from "./job";
 import { needsTranslationReview, readBack } from "./back";
 
 const FAM = "d2b1c47f-e5af-40de-97ca-1fa3db27ccb2";
@@ -123,6 +124,10 @@ function setup(
     align?: (input: Record<string, unknown>) => unknown;
     /** #852: свой ответ шага translate (по умолчанию — заглушка «абзац в абзац») */
     translate?: (input: Record<string, unknown>) => unknown;
+    /** Чат D: ответ шага polish по тексту главы (по умолчанию — тот же текст) */
+    polish?: (text: string) => string;
+    /** Чат D: расхождения судьи фактов (по умолчанию — нет) */
+    polishIssues?: { kind: string; original: string; polished: string; detail: string }[];
   } = {},
 ) {
   const judgeScript = [...(o.judge ?? [])];
@@ -157,6 +162,8 @@ function setup(
       const stories = input.stories as { id: string; text: string; title: string }[];
       return { parts: stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: stories[0]!.title };
     }
+    // чат D: судья фактов литературной записи — шаг judge_pairwise с полем polish
+    if ((step === "judge" || step === "judge_pairwise") && input.polish) return { scores: [], polish: { issues: o.polishIssues ?? [], comment: "сверено" } };
     if (step === "judge_pairwise") {
       // ОТК: попарный судья по сценарию — буква победителя для каждого захода (A/B, потом B/A).
       // #609: это отдельный шаг ИИ judge_pairwise (свой маршрут: gpt-5.4 → gpt-5.4-mini), рубрика — шаг judge
@@ -164,6 +171,7 @@ function setup(
       if (w === "format") throw new AiUnavailableError("judge_pairwise", [{ provider: "openai", model: "mock-judge", reason: "error: неверный формат: pairwise.winner" }]);
       return { scores: [], pairwise: { winner: w, axes: { coherence: w, order: "tie", voice: "tie", repeats: w }, reason: w === "tie" ? "читаются одинаково" : `${w} связнее` } };
     }
+    if (step === "polish") return { text: (o.polish ?? ((x: string) => x))(String(input.text)) };
     if (step === "judge") {
       const id = (input.coherence as { chapters: { id: string }[] }).chapters[0]!.id;
       const mode = judgeScript.shift() ?? "ok";
@@ -1280,5 +1288,72 @@ describe("runChapterUnit: kr_structure_retry", () => {
     const notes = t.calls.filter((c) => c.step === "translate").map((c) => c.note);
     expect(notes).toHaveLength(2);
     expect(notes[1]).toMatch(/^В оригинале ровно 1 абз\. — в переводе должно быть ровно 1 абз\., в прошлой попытке получилось 2\./);
+  });
+});
+
+describe("чат D (#850, флаг chapter_polish): литературная запись главы", () => {
+  const labs = ["book_assembler", "chapter_polish"];
+  const POLISHED = "Родилась я в Үштөбе, весной, в сорок девятом году. Мы жили в саман үй на краю города, сразу за ним арык и поля. Әже жила с нами и командовала домом.";
+
+  it("глава решена «главой» → запись → проверки кодом → судья фактов → ready с записью; исходная глава хранится", async () => {
+    const t = setup({ labs, polish: () => POLISHED });
+    const roots = await t.drive("roots");
+    expect(roots.units.map((u) => u.split(":")[0]).slice(0, 4)).toEqual(["assemble", "judge", "polish", "polish"]);
+    const row = t.chapter("roots")!;
+    expect(row.status).toBe("ready");
+    expect(row.text).toBe(POLISHED);
+    const p = (row.scores as { polish: { applied: boolean; stage: string; source: { text: string }; models: { polish: string; judge: string } } }).polish;
+    expect(p).toMatchObject({ applied: true, stage: "done", source: { text: ROOTS } });
+    expect(isPolished(row)).toBe(true);
+    expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/применена/);
+    // судья фактов — не та модель, что редактировала
+    expect(t.calls.filter((c) => c.step === "judge_pairwise").at(-1)?.avoid).toEqual(["mock-polish"]);
+    // откат — исходная глава
+    expect(unpolishPatch(row)).toMatchObject({ text: ROOTS });
+  });
+
+  it("запись с новым числом — повтор с замечанием; снова не прошла — исходная глава, причина в checks, судью фактов не зовём", async () => {
+    const t = setup({ labs, polish: () => POLISHED.replace("весной", "весной 1950 года") });
+    await t.drive("roots");
+    const row = t.chapter("roots")!;
+    expect(row).toMatchObject({ status: "ready", text: ROOTS });
+    expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/не применена.*numbers.*1950/);
+    const polishCalls = t.calls.filter((c) => c.step === "polish");
+    expect(polishCalls).toHaveLength(2);
+    expect(polishCalls[1]!.note).toMatch(/1950/);
+    expect(t.calls.filter((c) => c.step === "judge_pairwise")).toHaveLength(0);
+  });
+
+  it("первая запись не прошла, повтор с замечанием прошёл — применена", async () => {
+    let n = 0;
+    const t = setup({ labs, polish: () => (n++ === 0 ? POLISHED.replace("весной", "весной 1950 года") : POLISHED) });
+    await t.drive("roots");
+    expect(t.chapter("roots")).toMatchObject({ status: "ready", text: POLISHED });
+    expect((t.chapter("roots")!.scores as { polish: { attempt: number } }).polish.attempt).toBe(2);
+  });
+
+  it("судья фактов нашёл расхождение — исходная глава", async () => {
+    const t = setup({ labs, polish: () => POLISHED, polishIssues: [{ kind: "invented", original: "", polished: "командовала домом", detail: "оценка" }] });
+    await t.drive("roots");
+    const row = t.chapter("roots")!;
+    expect(row).toMatchObject({ status: "ready", text: ROOTS });
+    expect(isPolished(row)).toBe(false);
+    expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/придумано/);
+  });
+
+  it("флаг выключен — шага polish нет, глава как раньше", async () => {
+    const t = setup({ polish: () => POLISHED });
+    await t.drive("roots");
+    expect(t.calls.some((c) => c.step === "polish")).toBe(false);
+    expect(t.chapter("roots")).toMatchObject({ status: "ready", text: ROOTS });
+    expect((t.chapter("roots")!.scores as { polish?: unknown }).polish).toBeUndefined();
+  });
+
+  it("перевод — от записи", async () => {
+    const t = setup({ labs: [...labs, "lang_kk"], langs: ["ru", "kk"], plain: true, polish: (x) => x.replace("Жили мы в саман үй", "Мы жили в саман үй") });
+    await t.drive("roots");
+    expect(t.chapter("roots")!.text).toMatch(/^Родилась я в Үштөбе, весной\. Мы жили в саман үй/);
+    const tr = t.calls.find((c) => c.step === "translate");
+    expect(tr?.text).toMatch(/Мы жили в саман үй/);
   });
 });

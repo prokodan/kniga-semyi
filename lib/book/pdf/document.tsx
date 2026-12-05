@@ -234,6 +234,8 @@ function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
 
       <View style={{ alignItems: "center", borderTopWidth: 0.75, borderTopColor: COLOR.gold, paddingTop: 14 }}>
         <Text style={{ fontSize: 14, textAlign: "center" }}>{book.title}</Text>
+        {/* чат D (#850, флаг chapter_polish): «Литературная запись по рассказам …» — только когда она есть в книге */}
+        {book.literary && <Text style={{ fontSize: 9, color: COLOR.muted, marginTop: 4, textAlign: "center" }}>{book.literary}</Text>}
         {book.second === "ko" && <Text style={{ fontFamily: FAMILY_KO, fontSize: 10, color: COLOR.inkSoft, marginTop: 4 }}>우리 가족 이야기</Text>}
       </View>
     </Page>

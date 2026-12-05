@@ -133,6 +133,11 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // запасной — Gemini 3.5 Flash-Lite (та же модель, что живая расшифровка, но с контекстом книги). 40 с на попытку: дольше
   // конвейер не ждёт — остаётся живая (шаг ставит deadline 40 с на все попытки). Имена моделей — живые (как у touch).
   transcribe_book: route("transcribe_book", [{ provider: "gemini", model: "gemini-3.6-flash" }, { provider: "gemini", model: "gemini-3.5-flash-lite" }], 40_000),
+  // Чат D (флаг chapter_polish): литературная запись главы — модель сильнее сборки (assemble — Flash-Lite первым): Gemini
+  // 3.6 Flash, запасная — gpt-5.4-mini. Flash-Lite в маршруте нет нарочно: переписать главу «свободно по форме, строго по
+  // фактам» — задача сильнее склейки. Судья фактов — шаг judge (gpt-5.4-mini первым) без модели, которая редактировала
+  // (avoidModels). 50 с — один вызов в своём заходе (лимит функции 60 с). Имена моделей — живые (как у touch).
+  polish: route("polish", [{ provider: "gemini", model: "gemini-3.6-flash" }, OPENAI_TEXT], 50_000),
 };
 
 export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {

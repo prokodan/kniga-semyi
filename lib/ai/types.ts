@@ -51,6 +51,10 @@ export const AI_STEPS = [
   // эта идёт фоном до edit сильнее моделью и с контекстом: вопрос, 2–3 прошлых ответа, hints, словарь семьи. Ответ — текст
   // и до 5 сомнительных мест (stories.asr_unsure). Свой промпт prompts/transcribe_book.md, свой маршрут и своя строка расхода.
   "transcribe_book",
+  // Чат D (флаг chapter_polish): «литературная запись» главы — после сборки и показа главой, до перевода. Строго по фактам
+  // исходной главы, свободно по форме: порядок, повторы, «а / ну / значит», абзацы по темам (prompts/polish.md). Ответ
+  // проверяет код (lib/book/assemble/polish.ts) и судья фактов — шаг judge с полем `polish` (prompts/judge-polish.md).
+  "polish",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -333,10 +337,23 @@ const judgeInput = z
             .max(8),
         })
         .optional(),
+      /**
+       * Чат D (флаг chapter_polish): судья фактов «литературной записи» — исходная глава и её отредактированный вариант.
+       * Судья ищет потерянное, добавленное, изменённое и придуманное (чувства, оценки, причины, метафоры). Промпт
+       * prompts/judge-polish.md; модель — не та, что редактировала (avoidModels).
+       */
+      polish: z
+        .object({
+          id: z.string(),
+          title: z.string(),
+          original: z.string().min(1),
+          polished: z.string().min(1),
+        })
+        .optional(),
     })
     .refine(
-      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined || i.pairwise !== undefined || i.book !== undefined,
-      "judge: нужны chapters (голос), golden (#256), coherence (#425), tale (#541), pairwise или book (ОТК)",
+      (i) => i.chapters.length > 0 || i.golden !== undefined || i.coherence !== undefined || i.tale !== undefined || i.pairwise !== undefined || i.book !== undefined || i.polish !== undefined,
+      "judge: нужны chapters (голос), golden (#256), coherence (#425), tale (#541), pairwise, book (ОТК) или polish",
     );
 
 export const inputSchemas = {
@@ -489,6 +506,24 @@ export const inputSchemas = {
      * промпт и ключ ai_cache как раньше.
      */
     lang: z.enum(["kk"]).optional(),
+  }),
+  /**
+   * Чат D (флаг chapter_polish): литературная запись главы. text — глава так, как её читает читатель (readerText:
+   * абзацы через пустую строку, подзаголовки строкой «## …», лесенка предков — строками через одиночный перевод строки).
+   * Ответ — та же глава в письменной форме, строго по фактам (проверки — lib/book/assemble/polish.ts).
+   */
+  polish: z.object({
+    storytellerName: z.string(),
+    gender: z.enum(["f", "m"]).nullable(),
+    block: lifeBlock,
+    chapterTitle: z.string().max(120),
+    text: z.string().min(1).max(40_000),
+    /** Слова семьи и родства, как их говорит рассказчик, — не заменять и не пояснять */
+    familyWords: z.array(z.string().max(80)).max(120).optional(),
+    /** Написание имён из словаря семьи — единственная разрешённая правка имени */
+    spellings: z.array(z.string().max(120)).max(80).optional(),
+    /** Замечание проверок (код и судья фактов) к прошлой попытке — один повтор, свой ключ кэша */
+    retry_note: z.string().min(1).max(1500).optional(),
   }),
   completeness: z.object({
     /**
@@ -860,6 +895,30 @@ const judgeOutput = z.preprocess(dropJunkVoiceScores, z.object({
         comment: z.string().default(""),
       })
       .optional(),
+    /**
+     * Чат D (флаг chapter_polish): судья фактов литературной записи. issues — каждое расхождение с исходной главой:
+     * lost — факт пропал; added — новый факт (дата, число, имя, место, событие); changed — факт изменён; invented —
+     * чувство, оценка, причинная связь или метафора, которых в исходной нет; person — рассказ ушёл от первого лица.
+     * Пустой список — расхождений нет. Любая запись — «❌»: литературная запись не применяется.
+     */
+    polish: z
+      .object({
+        issues: z
+          .preprocess(
+            (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []),
+            z.array(
+              z.object({
+                kind: z.enum(["lost", "added", "changed", "invented", "person"]).catch("changed"),
+                original: looseText.default(""),
+                polished: looseText.default(""),
+                detail: looseText.default(""),
+              }),
+            ),
+          )
+          .default([]),
+        comment: looseText.default(""),
+      })
+      .optional(),
   }));
 
 export const outputSchemas = {
@@ -985,6 +1044,8 @@ export const outputSchemas = {
   persona_reply: z.object({ answer: z.string() }),
   judge: judgeOutput,
   judge_pairwise: judgeOutput,
+  // Чат D: литературная запись — глава целиком в той же разметке, что во входе (абзацы, «## » подзаголовки, лесенка)
+  polish: z.object({ text: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().min(1)) }),
   // #711: разметка длинного ответа. Уровень (full / partial) модель не решает: она приводит доказательства — какие части
   // `need` пункта прозвучали и какими словами ответа (`found`), а уровень считает движок (lib/interview/multi.ts →
   // normalizeTouch): full — только когда у каждой части «по фактам» есть слова из ответа. Так пункт нельзя закрыть

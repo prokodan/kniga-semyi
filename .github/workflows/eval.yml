@@ -100,6 +100,10 @@ on:
         description: "Сборщик, #689: книги личностей симулятора (pak, serik…) — с флагом multi_topic (#677): разметка ответа по всем главам, куски по своим главам. Вход интервью другой → живые вызовы: mode=full, personas_set=pak,serik"
         type: boolean
         default: false
+      polish:
+        description: "Сборщик, чат D (#850): книги как у семьи с флагом chapter_polish — литературная запись глав, показанных главой, и попарный судья «запись против текущей главы» (mode=full, personas_set=pak,serik)"
+        type: boolean
+        default: false
       pace_ms:
         description: "Сборщик: пауза между живыми вызовами Gemini, мс (платный ключ — 500; бесплатный — 6500)"
         default: "500"
@@ -425,6 +429,8 @@ jobs:
       OTK_TRANSLATE: ${{ inputs.translate || 'langs' }}
       # #689: флаг multi_topic у личностей симулятора (eval/otk/cli.ts читает OTK_MULTI_TOPIC)
       OTK_MULTI_TOPIC: ${{ inputs.multi_topic && '1' || '' }}
+      # чат D (#850): флаг chapter_polish в книгах прогона (eval/otk/cli.ts читает OTK_POLISH)
+      OTK_POLISH: ${{ inputs.polish && '1' || '' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       # #447: только база «без флага» (как в #425) — поставить здесь '1'; тексты глав в отчёт — личность:раздел через запятую
       BEFORE_ONLY: ""

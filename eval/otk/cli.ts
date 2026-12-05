@@ -13,6 +13,7 @@ import { listPersonas, loadPersona } from "@/eval/sim/persona";
 import { deriveEvalSteps, EvalStore, evalFlash, evalFlashLite, evalOpenai, failuresFile, withFailureReplay } from "@/eval/store";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, priceOf, type RouteEntry } from "@/lib/ai/config";
 import { createRouter, type AiRouter } from "@/lib/ai/router";
+import { polishLog } from "./polish";
 import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import { getAiMode } from "@/lib/env";
 import { parseOtkResult, type OtkPersonaResult } from "@/lib/otk/result";
@@ -76,6 +77,11 @@ export interface OtkCliArgs {
    * Вход интервью другой → истории симулятора идут живыми вызовами: гонять в full (в quick упрётся в лимит кэша).
    */
   multiTopic?: boolean;
+  /**
+   * Чат D (#850): книги как у семьи с флагом chapter_polish — литературная запись глав, показанных главой, и попарный
+   * судья «запись против текущей главы». Нет в аргументах — переменная OTK_POLISH=1 (вход polish у Actions → eval → assembler).
+   */
+  polish?: boolean;
   /** Не собирать отчёт (матрица: одна личность — один процесс; отчёт — потом, --mode rescore --from <папка>) */
   noReport?: boolean;
   /** Код выхода 1, если вердикт «хуже» или не пройден критерий-ворота */
@@ -261,9 +267,14 @@ function makeRouters(assembleKey: string, o: { replayFailures?: boolean } = {}) 
   const retryStore = new EvalStore({ routesFile, cacheFile: sideCache("translate-retry"), routes: { translate: translateRoute } });
   retryStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 3, monthly_budget_usd: 3, cooldown_minutes: 0 };
   const translateRetry = instrument(guard(createRouter(real ? { store: retryStore, mode: () => "auto" } : { store: retryStore }), sideCache("translate-retry"), retryStore), pace);
-  const meter = usageMeter([store, asmStore, judgeStore, retryStore]);
+  // чат D (#850): литературная запись — маршрут polish прода (Gemini 3.6 Flash → gpt-5.4-mini), режим auto, свой кэш
+  const polishRoute = (routes.polish?.length ? routes.polish : DEFAULT_ROUTES.polish.providers).map((e) => ({ provider: e.provider, model: e.model }));
+  const polishStore = new EvalStore({ routesFile, cacheFile: sideCache("polish"), routes: { polish: polishRoute } });
+  polishStore.providers.openai = { ...DEFAULT_PROVIDERS.openai, daily_budget_usd: 3, monthly_budget_usd: 3, cooldown_minutes: 0 };
+  const polish = instrument(guard(createRouter(real ? { store: polishStore, mode: () => "auto" } : { store: polishStore }), sideCache("polish"), polishStore), pace);
+  const meter = usageMeter([store, asmStore, judgeStore, retryStore, polishStore]);
   const models = () => ({ stories: stories.models("edit"), assemble: assemble.models("assemble"), judge: judge.models("judge") });
-  return { mode, real, stories, assemble, judge, translateRetry, replayedFailures: () => replays.reduce((n, f) => n + f(), 0), translateLadder: real ? translateRoute.map((e) => e.model) : [], pairwiseModel: real && judgeOpenai ? pairwiseRoute[0]!.model : undefined, judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };
+  return { mode, real, stories, assemble, judge, translateRetry, polish, polishModel: real ? polishRoute.map((e) => e.model).join(" → ") : "mock", replayedFailures: () => replays.reduce((n, f) => n + f(), 0), translateLadder: real ? translateRoute.map((e) => e.model) : [], pairwiseModel: real && judgeOpenai ? pairwiseRoute[0]!.model : undefined, judgeModel: real ? (judgeModel ?? "маршрут judge") : "mock", assembleModel: real ? (entry?.model ?? "маршрут assemble") : "mock", meter, models, storyLive: () => usageMeter([store])().live, judgeParallel: Boolean(judgeOpenai) };
 }
 
 // ---------------- режимы ----------------
@@ -281,6 +292,8 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
   const pieces: MultiTopicPieces[] = [];
   const multiTopic = args.multiTopic ?? process.env.OTK_MULTI_TOPIC?.trim() === "1";
   if (multiTopic) console.log("флаг multi_topic: включён у личностей симулятора (#677; у личностей из таблиц интервью нет — их книги не меняются)");
+  const polish = args.polish ?? process.env.OTK_POLISH?.trim() === "1";
+  if (polish) console.log(`флаг chapter_polish: литературная запись глав, показанных главой (#850) · модель ${r.polishModel} · судья фактов ${r.judgeModel}`);
   for (const key of personas) {
     const persona = loadPersona(key);
     const member = memberOf(key);
@@ -300,6 +313,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
       translateRetryAi: r.translateRetry.ai,
       translateLadder: r.translateLadder,
       judgeConcurrency: r.judgeParallel ? 4 : 1,
+      ...(polish ? { polish: true, polishAi: r.polish.ai } : {}),
       commit: process.env.GITHUB_SHA,
       ...(args.label ? { variant: args.label } : {}),
       ...(multiTopic && sim
@@ -333,6 +347,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
         `факты ${res.facts ? `✅${res.facts.found} ⚠️${res.facts.distorted} ❌${res.facts.lost}` : "—"}, ИИ ${res.calls.live} живых / ${res.calls.cached} кэш, ${Math.round(res.durationMs / 1000)} с`,
     );
     for (const e of res.errors.slice(0, 6)) console.log(`  ⚠️ ${e.slice(0, 300)}`);
+    if (polish) console.log(polishLog(res));
   }
   // «Разбор красного» — в журнал задачи: агенту артефакты прогона недоступны, журнал он читает
   const diagLog = renderDiagLog(diags);
@@ -340,7 +355,7 @@ async function runBooks(args: OtkCliArgs): Promise<number> {
   if (r.replayedFailures()) console.log(`#605: сбоев формата повторено из файла сбоев (без вызова ИИ): ${r.replayedFailures()} — дать моделям ещё попытку: EVAL_RETRY_FAILED=1`);
   if (args.noReport) return 0;
   const minutes = (Date.now() - started) / 60_000;
-  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${multiTopic ? " · multi_topic" : ""}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
+  const report = buildQualityReport(results, { calibration: loadCalibration(), label: `${args.mode}${multiTopic ? " · multi_topic" : ""}${polish ? " · chapter_polish" : ""}${args.label ? ` · ${args.label}` : ""}`, commit: process.env.GITHUB_SHA, runUrl: process.env.RUN_URL });
   const tail = `\n\nВремя прогона: ${minutes.toFixed(1)} мин${args.mode === "quick" ? ` (цель quick — ≤ ${QUICK_TARGET_MIN} мин${minutes > QUICK_TARGET_MIN ? " — ⚠️ превышена: изменился вход историй или сборки, вызовы были живыми" : ""})` : ""}.`;
   writeReport(args, withDiag(report.markdown, diags, pieces) + tail, report.html, { mode: args.mode, label: args.label ?? "", verdict: report.verdict, gates: report.gates, slide: report.slide, minutes, results });
   console.log(report.verdictText);

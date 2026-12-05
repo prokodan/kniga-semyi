@@ -308,6 +308,8 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         {rows.map((r) => {
           const s = r.scores as { voice?: { share?: number }; lengthRatio?: number; coherence?: { avg?: number; comment?: string }; names?: { flagged?: number }; models?: Record<string, string>; pairwise?: { verdict?: string } };
           const otk = (r.checks ?? []).find((c) => c.check === "pairwise" && c.severity === "info");
+          // чат D (флаг chapter_polish): литературная запись — применена или почему осталась исходная глава
+          const polish = (r.checks ?? []).find((c) => c.check === "polish");
           const fails = (r.checks ?? []).filter((c) => c.severity === "fail");
           const fixed = (r.checks ?? []).filter((c) => c.severity === "fixed");
           const main = isMainRow(r);
@@ -338,6 +340,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
               {r.title ? <p className="text-sm">Подзаголовок: «{r.title}»</p> : null}
               {s.coherence?.comment ? <p className="text-sm">Оценщик: {s.coherence.comment}</p> : null}
               {otk ? <p className="text-sm">{otk.detail}</p> : null}
+              {polish ? <p className="text-sm">{polish.detail}</p> : null}
               {fails.length ? (
                 <ul className="list-disc pl-5 text-sm text-seal">
                   {fails.map((c, i) => (
