@@ -14,7 +14,7 @@ import { effectiveBookLangs } from "./langs";
 export type PipelinePatch = Partial<
   Pick<
     Story,
-    "transcript" | "followups" | "text_ru" | "title" | "quote" | "facts" | "text_ko" | "title_ko" | "quote_ko" | "status" | "error" | "duration_sec" | "kick_attempts" | "step_started_at" | "deferred_followup" | "addition_pending" | "audio_parts"
+    "transcript" | "followups" | "text_ru" | "title" | "quote" | "facts" | "text_ko" | "title_ko" | "quote_ko" | "status" | "error" | "duration_sec" | "kick_attempts" | "step_started_at" | "deferred_followup" | "addition_pending" | "audio_parts" | "transcript_live" | "asr_unsure"
   >
 >;
 
@@ -86,6 +86,11 @@ export interface PipelineRepo {
    * расшифровки. null / нет реализации — банк V0, как сейчас.
    */
   culturePacks?(story: Story): Promise<string[] | null>;
+  /**
+   * asr_v2: включён ли семье флаг asr_v2 (контекст живой расшифровки и вторая расшифровка для книги). false / нет
+   * реализации / сбой — как до asr_v2: расшифровка одна.
+   */
+  asrV2?(story: Story): Promise<boolean>;
 }
 
 export interface TextFields {
@@ -292,6 +297,11 @@ export class MemoryPipelineRepo implements PipelineRepo {
   async bookAssembler() {
     return this.bookAssemblerOn;
   }
+  /** asr_v2: флаг в памяти выключен — тесты включают сами (вторая расшифровка только по явному включению). */
+  asrV2On = false;
+  async asrV2() {
+    return this.asrV2On;
+  }
   /** #233: пакеты семей (тесты кладут сами); нет — null (банк V0). */
   packs = new Map<string, string[] | null>();
   async culturePacks(story: Story) {
@@ -331,7 +341,16 @@ export class SupabasePipelineRepo implements PipelineRepo {
     private mixed: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
     /** #426: включён ли флаг book_assembler семье. Нет — выключен (edit как раньше). */
     private assembler: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
+    /** asr_v2: включён ли флаг asr_v2 семье. Нет — выключен (расшифровка одна, как раньше). */
+    private asr: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
   ) {}
+
+  async asrV2(story: Story) {
+    // "*": labs — колонка миграции #223; ошибка / нет семьи — выключен (как до asr_v2)
+    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
+    if (error || !data) return false;
+    return this.asr(data as Pick<Family, "id" | "labs">);
+  }
 
   async bookAssembler(story: Story) {
     // "*": labs — колонка миграции #223; ошибка / нет семьи — выключен (как до #426)

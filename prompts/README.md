@@ -11,6 +11,12 @@
 (`lib/ai/prompts.ts → promptVariant`). kk / ru отвечают ключами `text / title / quote`. Глоссарий kk — `content/packs/kz/glossary.ts`
 (тест сверяет, что все его слова есть в `translate.kk.md`): правите слово — правьте оба файла.
 
+**asr_v2 (флаг `asr_v2`, чат A 05.12):** две расшифровки. Живая — `transcribe.md`; если во входе есть `context` (вопрос и
+≈ 200 знаков конца прошлого ответа), к нему дописывается `transcribe.context.md` (без `context` — промпт, версия и кэш прежние).
+Книжная — `transcribe_book.md`: то же аудио + `question`, `prev` (2–3 прошлых ответа), `hints`, `entities`; ответ `text`, `language`
+и `unsure` (≤ 5 сомнительных мест `{heard, suggestion, reason, sentence}` → `stories.asr_unsure`). Правила похожих слов (совхоз,
+товарняк, году / веке, фамилии Тен / Ким / Пак) — в обоих файлах; правите одно — правьте оба. Кейсы — `eval/asr-v2-cases.ts`.
+
 **#105 п. 1 (флаг `lang_kk`):** `completeness.next.md` = `completeness.md` + выбор следующего вопроса (`next_question.md`)
 одним вызовом. Правите правило полноты или выбора вопроса — правьте и его.
 

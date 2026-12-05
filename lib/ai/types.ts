@@ -47,6 +47,10 @@ export const AI_STEPS = [
   // на монолог размечала треть пунктов золота. Свой промпт prompts/touch.md, свой маршрут (модель сильнее Flash-Lite),
   // своя строка расхода и свой кэш. Идёт параллельно с completeness; ответа интервью не задерживает.
   "touch",
+  // asr_v2 (флаг asr_v2): вторая расшифровка того же аудио — для книги. Живая (transcribe, Flash-Lite) уже отдана диалогу;
+  // эта идёт фоном до edit сильнее моделью и с контекстом: вопрос, 2–3 прошлых ответа, hints, словарь семьи. Ответ — текст
+  // и до 5 сомнительных мест (stories.asr_unsure). Свой промпт prompts/transcribe_book.md, свой маршрут и своя строка расхода.
+  "transcribe_book",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -106,6 +110,20 @@ const FACT_TYPES: Record<string, "person" | "place" | "date" | "event"> = {
  * `value` число → строка; `value` нет, а год есть → год строкой; `type` — синоним или «event»; `year` строкой → число;
  * факт, который не привести (не объект, без значения), отбрасываем. Правильные факты проходят без изменений.
  */
+/**
+ * asr_v2: сомнительные места книжной расшифровки — мягко. Не массив / мусор — []; без heard — выбрасываем; поля — строки,
+ * обрезаны (heard / suggestion ≤ 120, reason ≤ 300, sentence ≤ 600); не больше 5 (stories.asr_unsure).
+ */
+export function asrUnsureList(v: unknown): unknown {
+  if (!Array.isArray(v)) return [];
+  const str = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+  return v
+    .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
+    .map((x) => ({ heard: str(x.heard, 120), suggestion: str(x.suggestion, 120), reason: str(x.reason, 300), sentence: str(x.sentence, 600) }))
+    .filter((x) => x.heard)
+    .slice(0, 5);
+}
+
 export function tolerantFacts(v: unknown): unknown {
   if (!Array.isArray(v)) return v;
   const out: unknown[] = [];
@@ -334,6 +352,35 @@ export const inputSchemas = {
      * prompts/transcribe.kk.md. Не задан — вход, промпт и ключ кэша как до #300 (ru + корё мар).
      */
     spokenLangs: z.array(z.enum(["ru", "kk", "koryo"])).min(1).optional(),
+    /**
+     * asr_v2 (флаг asr_v2): о чём спрашивали и конец прошлого ответа — чтобы различить похожие слова (совхоз / «Софрос»,
+     * товарняк / «Торнике», году / веке). Есть — к промпту дописывается prompts/transcribe.context.md. Не задан — вход,
+     * промпт и ключ кэша как до asr_v2 (тест).
+     */
+    context: z
+      .object({
+        question: z.string().max(600).optional(),
+        prev: z.string().max(300).optional(),
+      })
+      .optional(),
+  }),
+  // asr_v2: вторая расшифровка для книги — то же аудио, больше контекста (prompts/transcribe_book.md)
+  transcribe_book: z.object({
+    audioBase64: z.string().min(1),
+    mimeType: z.string(),
+    durationSec: z.number().positive().max(600),
+    languageHint: z.enum(["ru", "ko", "kk", "mixed"]).default("ru"),
+    /** Как у transcribe: имена, места и слова семьи, первыми — звучавшие в прошлых главах */
+    hints: z.array(z.string().max(80)).max(150).optional(),
+    /** Вопрос, на который отвечает рассказчик (stories.question_text или вопрос банка) */
+    question: z.string().max(600).optional(),
+    /** 2–3 прошлых ответа рассказчика (расшифровки, новые последними), каждый ≤ 1200 знаков */
+    prev: z.array(z.string().max(1200)).max(3).optional(),
+    /** Словарь семьи (family_entities) — кто есть кто: люди, места, слова */
+    entities: z
+      .array(z.object({ kind: z.enum(["person", "place", "word"]), name: z.string().max(80), about: z.string().max(120).optional() }))
+      .max(80)
+      .optional(),
   }),
   edit: z.object({
     transcript: z.string().min(1),
@@ -808,6 +855,17 @@ const judgeOutput = z.preprocess(dropJunkVoiceScores, z.object({
 
 export const outputSchemas = {
   transcribe: z.object({ text: z.string(), language: z.string().default("ru") }),
+  // asr_v2: книжная расшифровка + до 5 сомнительных мест. Кривой список сомнений не роняет расшифровку (catch → []).
+  transcribe_book: z.object({
+    text: z.string(),
+    language: z.string().default("ru"),
+    unsure: z.preprocess(asrUnsureList, z.array(z.object({ heard: z.string().min(1), suggestion: z.string(), reason: z.string(), sentence: z.string() }))).catch([]),
+  }),
+        ),
+      )
+      .catch([])
+      .default([]),
+  }),
   edit: z.object({
     text_ru: z.string().min(1),
     title: z.string().min(1),

@@ -85,8 +85,14 @@ export const geminiProvider: AiProvider = {
           durationSec: input.durationSec,
           ...(input.hints?.length ? { hints: input.hints } : {}),
           ...(input.spokenLangs ? { spokenLangs: input.spokenLangs } : {}), // #300: только рассказ с kk
+          ...(input.context ? { context: input.context } : {}), // asr_v2: вопрос и конец прошлого ответа
         }),
       });
+    } else if (req.step === "transcribe_book") {
+      // asr_v2: вторая расшифровка для книги — то же аудио, контекст книги текстом рядом (без аудио в JSON)
+      const { audioBase64, mimeType, ...rest } = req.input as ProviderCall<"transcribe_book">["input"];
+      parts.push({ inline_data: { mime_type: mimeType.split(";")[0]!.trim(), data: audioBase64 } });
+      parts.push({ text: JSON.stringify(rest) });
     } else {
       parts.push({ text: JSON.stringify(req.input) });
     }
@@ -151,7 +157,7 @@ export const geminiProvider: AiProvider = {
         inputTokens: json.usageMetadata?.promptTokenCount,
         outputTokens: outputTokens(json),
         audioSeconds:
-          req.step === "transcribe" ? (req.input as ProviderCall<"transcribe">["input"]).durationSec : undefined,
+          req.step === "transcribe" || req.step === "transcribe_book" ? (req.input as ProviderCall<"transcribe">["input"]).durationSec : undefined,
       },
     };
   },

@@ -38,6 +38,8 @@ function getRepo(): PipelineRepo {
       (f) => flag("spoken_mixed", { familyId: f.id, labs: f.labs }),
       // #426: edit с парами «уточнение → ответ» (prompts/edit.v2.md) — только семьям с флагом book_assembler
       (f) => flag("book_assembler", { familyId: f.id, labs: f.labs }),
+      // asr_v2: контекст в живую расшифровку и вторая расшифровка для книги (шаг transcribe_book) — флаг asr_v2
+      (f) => flag("asr_v2", { familyId: f.id, labs: f.labs }),
     );
   }
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo();

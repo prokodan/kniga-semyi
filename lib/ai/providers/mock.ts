@@ -43,6 +43,11 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const i = input as ProviderCall<"transcribe">["input"];
       return i.durationSec <= SHORT_ANSWER_SEC ? { text: SHORT_ANSWER, language: "ru" } : transcribeFixture;
     }
+    case "transcribe_book": {
+      // asr_v2: книжная расшифровка заглушки — то же, что живая, сомнений нет (предсказуемо для тестов и e2e)
+      const i = input as ProviderCall<"transcribe_book">["input"];
+      return { ...(i.durationSec <= SHORT_ANSWER_SEC ? { text: SHORT_ANSWER, language: "ru" } : transcribeFixture), unsure: [] };
+    }
     case "edit":
       return editFixture;
     case "translate": {

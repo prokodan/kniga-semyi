@@ -129,6 +129,10 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // запасной, потом платный резерв). План и текст — разные шаги задания, каждый в своей функции (лимит 60 с): шаг зовёт
   // роутер с deadline 50 с — если Flash не успел за 35 с, Flash-Lite ещё успевает ответить.
   tale_plan: route("tale_plan", [FLASH, FLASH_LITE, OPENAI_TEXT], 35_000),
+  // asr_v2 (флаг asr_v2): вторая расшифровка для книги — Gemini 3.6 Flash (лучше различает похожие слова по контексту),
+  // запасной — Gemini 3.5 Flash-Lite (та же модель, что живая расшифровка, но с контекстом книги). 40 с на попытку: дольше
+  // конвейер не ждёт — остаётся живая (шаг ставит deadline 40 с на все попытки). Имена моделей — живые (как у touch).
+  transcribe_book: route("transcribe_book", [{ provider: "gemini", model: "gemini-3.6-flash" }, { provider: "gemini", model: "gemini-3.5-flash-lite" }], 40_000),
 };
 
 export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {
