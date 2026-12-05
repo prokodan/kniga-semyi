@@ -48,6 +48,8 @@ test("ответили на последний вопрос раздела → �
   // (перевод заново), пока не откроем страницу раздела: раздел закрыт, а глава ждёт готовую историю.
   const { data: fam } = await db().from("families").select("id").eq("access_token", token).single();
   const familyId = (fam as { id: string }).id;
+  // страница раздела — книжный модуль (book_nav в e2e выключен окружением, семьям — через labs, e2e/env.ts)
+  await must("book_nav семье", db().from("families").update({ labs: ["book_nav"] }).eq("id", familyId));
   const roots = async () => ((await db().from("stories").select("id, status").eq("family_id", familyId).eq("block", "roots").is("parent_story_id", null)).data ?? []) as { id: string; status: string }[];
   await expect.poll(async () => (await roots()).map((x) => x.status).join(","), { timeout: 60_000 }).toBe("ready");
   const storyId = (await roots())[0]!.id;
@@ -112,7 +114,7 @@ test("три правки в «Решениях» подряд → одна пе
   const { FAMILY, TELLER, STORY, TOKEN } = keys();
   const d = db();
   await must("удалить семью", d.from("families").delete().eq("id", FAMILY));
-  await must("семья", d.from("families").insert({ id: FAMILY, name: `Очередь глав E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
+  await must("семья", d.from("families").insert({ id: FAMILY, name: `Очередь глав E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
   await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Ким Чер Су", gender: "m", birth_year: 1941, consent_at: "2026-11-20T10:00:00+05:00" }));
   await must(
     "рассказ",
