@@ -13,7 +13,8 @@ const SIZE: Readonly<Record<ButtonSize, string>> = {
   md: "min-h-12 py-2 text-base",
   /** Главное действие на телефоне: 56–60 px, шрифт крупнее */
   lg: "min-h-14 py-3 text-lg",
-  kiosk: "min-h-16 py-2 text-elder leading-snug",
+  /** `!` — иначе общее правило `button { min-height: 48px }` из globals.css (вне слоёв) сильнее класса, и <button> остаётся 48 px (#872) */
+  kiosk: "min-h-16! py-2 text-elder leading-snug",
 };
 /** Поля по бокам; у тихой кнопки (текстом) — узкие, чтобы подпись не переносилась */
 const PAD_X: Readonly<Record<ButtonSize, string>> = { md: "px-5", lg: "px-6", kiosk: "px-6 sm:px-8" };

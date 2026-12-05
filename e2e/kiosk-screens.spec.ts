@@ -32,6 +32,12 @@ for (const vp of SCREENS) {
       expect.soft(bad, `${vp.name} · ${name}: кнопки за краем экрана или ниже 48 px`).toEqual([]);
     }
 
+    /** #872: правило киоска — кнопки и вкладки ≥ 64 px (Button size="kiosk"). */
+    async function atLeast64(page: Page, role: "button" | "link", name: string) {
+      const box = await page.getByRole(role, { name, exact: true }).boundingBox();
+      expect.soft(Math.round(box?.height ?? 0), `${vp.name} · «${name}»: ниже 64 px`).toBeGreaterThanOrEqual(64);
+    }
+
     async function login(page: Page) {
       await page.goto("/kiosk");
       await page.getByLabel("PIN волонтёра").fill(E2E_ENV.KIOSK_PIN);
@@ -46,8 +52,13 @@ for (const vp of SCREENS) {
 
       await page.goto("/kiosk");
       await shot(page, "pin");
+      await page.getByLabel("PIN волонтёра").fill(E2E_ENV.KIOSK_PIN);
+      await atLeast64(page, "button", "Войти");
       await login(page);
       await shot(page, "queue");
+      await atLeast64(page, "link", "Очередь дня");
+      await atLeast64(page, "link", "Архив");
+      await atLeast64(page, "button", "Выйти");
 
       await page.getByRole("link", { name: "+ Новый старейшина" }).click();
       await expect(page.getByRole("heading", { name: "Новый старейшина" })).toBeVisible();
@@ -58,6 +69,7 @@ for (const vp of SCREENS) {
       if (await newVolunteer.isVisible()) await newVolunteer.click();
       await page.getByPlaceholder("Ваше имя").fill("Волонтёр экрана");
       await shot(page, "new-elder");
+      await atLeast64(page, "button", "Дальше — согласие и запись");
       await page.getByRole("button", { name: "Дальше — согласие и запись" }).click();
       await page.waitForURL(/\/kiosk\/session\//);
 
