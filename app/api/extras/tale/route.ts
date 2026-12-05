@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "@/app/api/_family/http";
+import { familySpeller, spellTaleText } from "@/lib/spelling";
 import { buyTale, getTaleView, illustratePage, TALE_COVER_PAGE, TALE_KINDS, TaleError, translateTale, writeTale } from "@/lib/tale";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +66,8 @@ export async function POST(req: Request) {
       return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale }));
     }
     if (body.action === "buy") return ok(await buyTale(view.family.id));
-    if (body.action === "translate") return ok(await translateTale(view.family.id, body.lang, body.kind));
+    // чат U (флаг name_spelling): перевод сказки — с правками имён семьи, как и вид сказки
+    if (body.action === "translate") return ok(spellTaleText(await translateTale(view.family.id, body.lang, body.kind), body.lang, await familySpeller({ familyId: view.family.id, labs: view.family.labs })));
     return ok(await illustratePage(view.family.id, body.page, { regenerate: body.regenerate, fallback: body.fallback, kind: body.kind }));
   } catch (e) {
     if (e instanceof TaleError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);

@@ -145,4 +145,6 @@ export interface TaleView {
   updatedAt: string | null;
   /** #466: только с флагами little_story / tales_v2 */
   base?: TaleBaseView;
+  /** Чат U (флаг name_spelling): после написания состав внуков в древе изменился — подсказка «написать заново» */
+  grandchildrenChanged?: boolean;
 }

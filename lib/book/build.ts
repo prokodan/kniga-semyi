@@ -9,6 +9,7 @@ import { photoSignedUrl } from "./chapter";
 import { chapterListenPath, chapterListenUrl, listenPath, listenUrl } from "./qr";
 import { readyChapters } from "./chapters";
 import { loadChapterRows } from "./chapters-db";
+import { familySpeller, spellChapterRow, spellStory, spellStoryText } from "@/lib/spelling";
 import { bookLevel, chaptersSignature, chaptersUpdated, type BookLevel } from "./level";
 import { storedBehestOf } from "./level/behest";
 import { loadProfile } from "./level/profile-db";
@@ -347,8 +348,13 @@ function bookTitle(familyName: string): string {
  * Ошибка сборки пишется в books.error и возвращается как status: "failed" (не исключение).
  */
 export async function buildBook(familyId: string, opts: { origin: string }): Promise<BuildResult> {
-  const src = await loadSource(familyId);
-  if (!src) throw new Error("Семья не найдена");
+  const raw = await loadSource(familyId);
+  if (!raw) throw new Error("Семья не найдена");
+  // чат U (флаг name_spelling): правки имён семьи — в тексты PDF (рассказы, главы, story_texts); без флага — как есть
+  const spell = await familySpeller({ familyId: raw.family.id, labs: raw.family.labs });
+  const src: BookSource = spell.active
+    ? { ...raw, stories: raw.stories.map((s) => spellStory(s, spell)), ...(raw.texts ? { texts: raw.texts.map((r) => spellStoryText(r, spell)) } : {}) }
+    : raw;
 
   let book = await latestBook(familyId);
   if (book?.status === "building" && Date.now() - Date.parse(book.updated_at) < BUILDING_STALE_MS) throw new BookBusyError();
@@ -389,7 +395,9 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     // чат D (#850, флаг chapter_polish): хотя бы одна глава книги — литературная запись → строка под названием книги
     let literary: string | null = null;
     if (st && assemblerOn(src)) {
-      const rows = await loadChapterRows(familyId);
+      const rawRows = await loadChapterRows(familyId);
+      // подпись сборки (#517) — по главам как в базе: правка имён главы не «обновляет»
+      const rows = spell.active ? rawRows.map((r) => spellChapterRow(r, spell)) : rawRows;
       const ready = readyChapters(rows, st.id);
       if (flag("chapter_polish", { familyId: src.family.id, labs: src.family.labs }) && rows.some((r) => r.storyteller_id === st.id && r.lang === "ru" && ready.has(r.block) && isPolished(r))) {
         literary = literaryLine(st.name, st.gender || src.entityGender || null);
@@ -406,7 +414,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
         const pieces = piecesOf(c);
         return { block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, st.id, c.block), ...(pieces.length ? { pieces } : {}) };
       });
-      assembled = chaptersSignature(rows, st.id);
+      assembled = chaptersSignature(rawRows, st.id);
       try {
         const level = bookLevel({
           stories: src.stories,

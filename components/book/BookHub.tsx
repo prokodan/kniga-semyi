@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { decisionsCountText } from "@/lib/decisions/items";
 import { STATUS_LABEL } from "@/lib/book/view/build";
+import { NAMES_CHANGED_NOTE } from "@/lib/spelling/apply";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionStatus } from "@/lib/book/view/types";
 import { Chevron } from "@/components/ui/Disclosure";
@@ -45,7 +46,8 @@ export function hubTiles(view: BookView, caps: BookCapabilities): Tile[] {
   }
   if (h.names) tiles.push({ key: "names", title: "Словарь", note: "люди, места, слова", href: h.names });
   if (view.tree && h.tree) tiles.push({ key: "tree", title: "Древо", note: "кто кому кем приходится", href: h.tree });
-  if (h.book && caps.showTokens) tiles.push({ key: "book", title: "Книга PDF", note: "собрать и скачать", href: h.book });
+  // чат U (флаг name_spelling): PDF собран до правки имён — отметка на плитке
+  if (h.book && caps.showTokens) tiles.push({ key: "book", title: "Книга PDF", note: view.namesChanged ? NAMES_CHANGED_NOTE : "собрать и скачать", href: h.book, ...(view.namesChanged ? { accent: true } : {}) });
   const voice = caps.showVoices ? view.sections.find((s) => s.listenHref)?.listenHref : null;
   if (voice) tiles.push({ key: "voices", title: "Голоса", note: `${view.voices} ${plural(view.voices, "запись", "записи", "записей")}`, href: voice });
   if (caps.adminActions && h.tales) tiles.push({ key: "tales", title: "Сказки и истории", note: "малышам и постарше", href: h.tales });

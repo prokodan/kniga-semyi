@@ -16,6 +16,7 @@ import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { flag } from "@/lib/flags";
+import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { NamesNote } from "./NamesNote";
 import { namesNoteFromQuery } from "./names-note";
 import { ExtraLang } from "./ExtraLang";
@@ -43,18 +44,22 @@ export default async function ChapterPage({
 
   const data = await loadChapter(storyId, { token });
   if (!data || data.story.status === "skipped") return <LinkNotFound />; // ответ-отказ — не глава
-  const { story, storyteller, family } = data;
+  const { storyteller, family } = data;
+  // чат U (флаг name_spelling): правки имён семьи — при показе разворота RU | KR; без флага — тексты как есть
+  const spell = await familySpeller({ familyId: family.id, labs: family.labs });
+  const story = spellStory(data.story, spell);
 
   // Ответ на уточнение — часть основной главы.
   if (story.parent_story_id) redirect(`/chapter/${story.parent_story_id}?token=${encodeURIComponent(token)}`);
 
-  const [photo, origin, kk, langs] = await Promise.all([
+  const [photo, origin, kkRaw, langs] = await Promise.all([
     // #454 (флаг family_tree): фото с древа, как на странице семьи и на обложке книги
     storytellerPhotoPath(family, storyteller).then((p) => photoSignedUrl(p)),
     requestOrigin(),
     loadKkChapter(story, token),
     familyBookLangsById(story.family_id),
   ]);
+  const kk = kkRaw?.page && spell.active ? { page: spellStoryText({ lang: "kk", ...kkRaw.page }, spell) } : kkRaw;
   // #306: докупленный язык (третий в книге) — отдельной страницей под разворотом базовой пары; без него — как было
   const extra = langs.slice(2);
   const kkSpread = kk && !extra.includes("kk") ? kk : null;

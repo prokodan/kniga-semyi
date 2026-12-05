@@ -23,6 +23,9 @@ const ENVS: [string, EnvFlags][] = [
 const staging = envFlags("preview", "*");
 const prod = envFlags("production", undefined);
 
+
+/** «!имя» флагов «новой v2» — так их пишет «v2». */
+const NEW_OFF: readonly string[] = NEW_V2_FLAGS.map(offLab);
 describe('"!имя" в labs', () => {
   it('без "!" поведение прежнее — каждый флаг, каждое окружение, наборы labs без "!"', () => {
     const labsSets: (readonly string[] | null | undefined)[] = [
@@ -137,8 +140,8 @@ describe("режимы семьи", () => {
     const off = v2OffFlags().filter((n) => !(NEW_V2_FLAGS as readonly string[]).includes(n));
     expect(labs).toEqual([...TEAM_INVITE_LABS, ...MODE_V2_FLAGS, ...NEW_V2_FLAGS, ...off.map(offLab)].sort());
     expect(labs).toContain("book_nav");
-    // от «v2» отличается только флагами «новой v2» (#677 и чат T): там «!имя», здесь «имя»
-    expect(labs).toEqual(modeLabs("v2").map((l) => (NEW_V2_FLAGS.some((n) => l === `!${n}`) ? l.slice(1) : l)).sort());
+    // от «v2» отличается только флагами NEW_V2_FLAGS (#677 и name_spelling): там «!имя», здесь «имя»
+    expect(labs).toEqual(modeLabs("v2").map((l) => (NEW_OFF.includes(l) ? l.slice(1) : l)).sort());
     for (const n of NEW_V2_FLAGS) {
       expect(labs).toContain(n);
       expect(labs).not.toContain(`!${n}`);
@@ -178,7 +181,7 @@ describe("режимы семьи", () => {
     expect(labs).toEqual(expect.arrayContaining(["!multi_topic", "!long_record"]));
     for (const n of KIOSK_LABS) expect(labs).not.toContain(`!${n}`);
     const labsNew = modeLabs("v2new", "kiosk");
-    expect(labsNew).toEqual(labs.map((l) => (NEW_V2_FLAGS.some((n) => l === `!${n}`) ? l.slice(1) : l)).sort());
+    expect(labsNew).toEqual(labs.map((l) => (NEW_OFF.includes(l) ? l.slice(1) : l)).sort());
     const gotNew = valuesFor(staging, { labs: labsNew });
     const wantNew = valuesFor(prod, { labs: [...kioskLabs(true), ...MODE_V2_FLAGS, ...NEW_V2_FLAGS] });
     for (const n of v1OffFlags()) if (!(ADMIN_ONLY_FLAGS as readonly string[]).includes(n)) expect(gotNew[n], n).toBe(wantNew[n]);
@@ -355,8 +358,8 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
   };
   const plusOff = PLUS_FLAGS.map(offLab);
   const SOURCES = ["family", "kiosk"] as const;
-  // чат T (05.12): chapter_fast — флаг «новой v2»: в «v2» записью «!», в «новой v2» (и «новой v2+») включён
-  const FAST: Record<"v2" | "v2new", string[]> = { v2: ["!chapter_fast"], v2new: ["chapter_fast"] };
+  // чат T (05.12) chapter_fast и чат U (#875) name_spelling — флаги «новой v2»: в «v2» записью «!», в «новой v2» (и «новой v2+») включены
+  const AFTER_M: Record<"v2" | "v2new", string[]> = { v2: ["!chapter_fast", "!name_spelling"], v2new: ["chapter_fast", "name_spelling"] };
 
   it("PLUS_FLAGS — пять флагов правок 05.12, все в реестре, флаги семьи, в Production выключены", () => {
     expect([...PLUS_FLAGS]).toEqual(["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish"]);
@@ -375,8 +378,9 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
       for (const source of SOURCES) {
         const labs = modeLabs(mode, source);
         const before = BEFORE[mode][source];
-        expect(labs.filter((l) => !l.startsWith("!")), `${mode}:${source} включённые`).toEqual([...before, ...FAST[mode]].filter((l) => !l.startsWith("!")).sort());
-        expect(labs, `${mode}:${source}`).toEqual([...before, ...plusOff, ...FAST[mode]].sort());
+        const now = [...before, ...AFTER_M[mode]];
+        expect(labs.filter((l) => !l.startsWith("!")), `${mode}:${source} включённые`).toEqual(now.filter((l) => !l.startsWith("!")).sort());
+        expect(labs, `${mode}:${source}`).toEqual([...now, ...plusOff].sort());
         // действующие флаги семьи — ровно как до чата M, на любом окружении; PLUS_FLAGS выключены и на staging
         for (const e of [prod, staging, envFlags("preview", undefined), envFlags("development", "none")]) {
           const got = valuesFor(e, { labs });
@@ -392,7 +396,7 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
       const labs = modeLabs("v2plus", source);
       const v2new = modeLabs("v2new", source);
       expect(labs).toEqual(v2new.map((l) => (plusOff.includes(l) ? l.slice(1) : l)).sort());
-      expect(labs).toEqual([...BEFORE.v2new[source], ...FAST.v2new, ...PLUS_FLAGS].sort());
+      expect(labs).toEqual([...BEFORE.v2new[source], ...AFTER_M.v2new, ...PLUS_FLAGS].sort());
       for (const n of PLUS_FLAGS) {
         expect(labs).toContain(n);
         expect(labs).not.toContain(`!${n}`);
@@ -469,5 +473,26 @@ describe("чат T: chapter_fast — флаг «новой v2» и «новой 
     // режим не выбран — как раньше: решает окружение (в Production выключен)
     expect(valuesFor(prod, { labs: inviteModeLabs(true, null) }).chapter_fast).toBe(false);
     expect(valuesFor(prod, { labs: kioskModeLabs(true, null) }).chapter_fast).toBe(false);
+  });
+});
+
+describe("чат U (#875): name_spelling — в «новой v2» и «новой v2+», у «v1» и «v2» — с «!»", () => {
+  it("режимы семьи и киоска; в Production без labs выключен", () => {
+    expect(FLAG_NAMES).toContain("name_spelling");
+    expect(NEW_V2_FLAGS).toContain("name_spelling");
+    for (const source of ["family", "kiosk"] as const) {
+      expect(modeLabs("v1", source)).toContain("!name_spelling");
+      expect(modeLabs("v2", source)).toContain("!name_spelling");
+      for (const mode of ["v2new", "v2plus"] as const) {
+        expect(modeLabs(mode, source)).toContain("name_spelling");
+        expect(modeLabs(mode, source)).not.toContain("!name_spelling");
+        expect(valuesFor(prod, { labs: modeLabs(mode, source) }).name_spelling).toBe(true);
+      }
+      expect(valuesFor(staging, { labs: modeLabs("v2", source) }).name_spelling).toBe(false);
+      expect(valuesFor(staging, { labs: modeLabs("v1", source) }).name_spelling).toBe(false);
+    }
+    expect(valuesFor(prod, { labs: [] }).name_spelling).toBe(false);
+    expect(valuesFor(prod, { labs: inviteModeLabs(true, null) }).name_spelling).toBe(false);
+    expect(valuesFor(prod, { labs: kioskModeLabs(true, null) }).name_spelling).toBe(false);
   });
 });

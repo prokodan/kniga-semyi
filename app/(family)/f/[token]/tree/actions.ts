@@ -4,6 +4,7 @@
 import { getFamilyByToken } from "@/lib/db/access";
 import { PhotoError, removePersonPhoto, savePersonPhoto } from "@/lib/db/photos";
 import { flag } from "@/lib/flags";
+import { SPELLING_SAVED, spellingOn } from "@/lib/spelling";
 import { loadTree, TreeConflictError, TreeEditError, treeEditor } from "@/lib/tree";
 
 // #771 (U5): контракт операций — в lib/tree/ops.ts (его же получает общий TreeView из components/book)
@@ -24,11 +25,14 @@ export async function treeAction(token: string, input: TreeOp): Promise<TreeOpRe
     const { family } = view;
     if (!flag("family_tree", { familyId: family.id, labs: family.labs })) return { ok: false, message: "Древо пока недоступно" };
     if (!input || typeof input !== "object") return { ok: false, message: "Не поняли, что сохранить. Обновите страницу." };
-    const ed = treeEditor();
+    // чат U (флаг name_spelling): новое имя — заменой при показе глав, рассказов, книги и сказок
+    const ed = spellingOn({ familyId: family.id, labs: family.labs }) ? treeEditor(undefined, { spelling: true }) : treeEditor();
     switch (input.op) {
-      case "update":
-        await ed.update(family.id, input.id, { name: input.name, nameKo: input.nameKo, birthYear: input.birthYear, deathYear: input.deathYear, gender: input.gender, birthPlace: input.birthPlace });
+      case "update": {
+        const r = await ed.update(family.id, input.id, { name: input.name, nameKo: input.nameKo, birthYear: input.birthYear, deathYear: input.deathYear, gender: input.gender, birthPlace: input.birthPlace });
+        if (r.spelled) return { ok: true, message: SPELLING_SAVED };
         break;
+      }
       case "merge":
         await ed.merge(family.id, input.id, input.into);
         break;

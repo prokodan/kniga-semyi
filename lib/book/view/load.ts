@@ -19,6 +19,7 @@ import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import type { BookChapter, LifeBlock } from "@/lib/types";
+import { familySpeller, lastSpellingAt, spellChapterRow, spellStory } from "@/lib/spelling";
 import { buildBookView, type ViewStory } from "./build";
 import { capabilitiesFor, type BookAudience } from "./capabilities";
 import type { BookHrefs, BookView } from "./types";
@@ -86,6 +87,12 @@ async function pieceTexts(familyId: string, rows: readonly BookChapter[]): Promi
   return out;
 }
 
+/** Правка имён позже сборки PDF (флаг name_spelling). */
+async function namesAfter(ctx: { familyId: string; labs: readonly string[] | null | undefined }, builtAt: string | null): Promise<boolean> {
+  const last = await lastSpellingAt(ctx).catch(() => null);
+  return Boolean(last && (!builtAt || Date.parse(last) > Date.parse(builtAt)));
+}
+
 export interface LoadBookViewOptions {
   audience: BookAudience;
   /** Семья, уже прочитанная по токену (страницы семьи) — второй раз не читаем */
@@ -111,13 +118,16 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const own = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
   const withBook = assembler && storyteller && own.length > 0;
 
-  const rows = withBook ? await loadChapterRows(family.id).catch(() => [] as BookChapter[]) : [];
-  const [book, level, texts] = await Promise.all([
+  const rawRows = withBook ? await loadChapterRows(family.id).catch(() => [] as BookChapter[]) : [];
+  const [book, level, texts, sp] = await Promise.all([
     withBook ? getBookView(family.id).catch(() => null) : null,
     !withBook ? null : caps.canDecide ? getBookLevel(family.id) : opts.recipes && flag("family_recipe", ctx) ? getBookLevel(family.id).catch(() => null) : null,
-    multiTopic && rows.length ? pieceTexts(family.id, rows) : new Map<string, string | null>(),
+    multiTopic && rawRows.length ? pieceTexts(family.id, rawRows) : new Map<string, string | null>(),
+    // чат U (флаг name_spelling): правки имён семьи — при показе глав и рассказов; без флага — тексты как есть
+    familySpeller(ctx),
   ]);
-  const stories: ViewStory[] = view.stories.map((s) => (texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s));
+  const rows = sp.active ? rawRows.map((r) => spellChapterRow(r, sp)) : rawRows;
+  const stories: ViewStory[] = view.stories.map((s) => spellStory(texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s, sp));
   const token = family.access_token;
   // U5: центр смотрит древо у себя (/center/tree/<семья>, только чтение), а не на странице семьи
   const base = caps.showTokens ? familyHrefs(token, { tree, nav: flag("book_nav", ctx) }) : NO_HREFS;
@@ -141,7 +151,9 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     storyHref: (id: string) => `/chapter/${id}?token=${encodeURIComponent(token)}`,
     listenHref: (storytellerId: string, block: LifeBlock) => chapterListenPath(storytellerId, block),
   };
-  const draft = buildBookView(input);
+  const built = buildBookView(input);
+  // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
+  const draft = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   if (!level || !caps.canDecide) return draft;
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);

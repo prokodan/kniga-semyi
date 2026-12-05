@@ -339,3 +339,40 @@ describe("#415 древо в книге: ядро + ветви + лесенка"
     expect(withTree.missingKorean).toEqual([]);
   }, 60_000);
 });
+
+describe("чат U (флаг name_spelling): новое имя человека древа — замена при показе", () => {
+  const setup = () => {
+    const src = kim();
+    const plan = planTree(src, ids());
+    const repo = new MemRepo(applyPlan(src, plan));
+    const saved: unknown[] = [];
+    const ed = createTreeEditor({
+      repo,
+      load: async () => applyPlan(repo.src, planTree(repo.src, ids())),
+      newId: ids("n"),
+      recordSpelling: async (_f, row) => (saved.push(row), true),
+    });
+    const model = () => {
+      const p = planTree(repo.src, ids());
+      return layoutTree(applyPlan(repo.src, p), p.claims);
+    };
+    return { ed, model, saved };
+  };
+
+  it("«Валентина» → «Валентина Ким» и корейское: замена сохранена, ответ spelled", async () => {
+    const { ed, model, saved } = setup();
+    const wife = model().nodes.find((n) => n.label?.ru === "жена")!;
+    const r = await ed.update(DEMO_FAMILY.id, wife.id, { name: "Валентина Ким", nameKo: "발렌티나 김" });
+    expect(r.spelled).toBe(true);
+    expect(saved).toEqual([{ from_ru: "Валентина", to_ru: "Валентина Ким", from_ko: "발렌티나", to_ko: "발렌티나 김", entity_id: r.id, source: "tree" }]);
+  });
+
+  it("имя вместо роли («отец» → «Ким Ён Хо») и правка лет — замены нет", async () => {
+    const { ed, model, saved } = setup();
+    const dad = model().nodes.find((n) => n.label?.ru === "папа")!;
+    expect((await ed.update(DEMO_FAMILY.id, dad.id, { name: "Ким Ён Хо" })).spelled).toBeUndefined();
+    const wife = model().nodes.find((n) => n.label?.ru === "жена")!;
+    expect((await ed.update(DEMO_FAMILY.id, wife.id, { birthYear: "1943" })).spelled).toBeUndefined();
+    expect(saved).toEqual([]);
+  });
+});

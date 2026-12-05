@@ -525,6 +525,12 @@ export function TaleBook({ token, initial, buyHref }: Props) {
           )}
         </>
       ) : null}
+      {/* чат U (флаг name_spelling): в древе добавили / убрали внука — та же единственная перегенерация ниже */}
+      {tale.grandchildrenChanged && !final ? (
+        <p className="rounded-card bg-paper-deep p-4 text-ink" data-testid="grandchildren-changed">
+          Состав внуков изменился — написать сказку заново?
+        </p>
+      ) : null}
       {access && access.rewritesLeft !== null ? (
         <TaleRewrite left={access.rewritesLeft} disabled={working} onRewrite={() => void write(true)} />
       ) : (
