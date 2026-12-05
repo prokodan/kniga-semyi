@@ -7,6 +7,7 @@
 // (по умолчанию 24) и --total-max на весь запуск (по умолчанию 150): квота Gemini ~500/сутки общая с продом.
 import { asrCasesLine } from "@/eval/asr-cases";
 import { renderAsrV2Cases } from "@/eval/asr-v2-cases";
+import { renderEditAsrCases, renderEditAsrFull, runEditAsrCases } from "@/eval/edit-asr-cases";
 import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-v2-cases";
 import { SPINE_PERSONAS, renderSpineEval, runSpineEval } from "@/eval/interview-spine";
 import { loadKkTerms, renderKkTermCases, runKkTermCases, saveKkTerms } from "@/eval/kk-term-cases";
@@ -79,7 +80,7 @@ function editV2Wanted(explicit: boolean): boolean {
   try {
     const files = execFileSync("git", ["diff", "--name-only", `origin/${base}...HEAD`], { encoding: "utf8" });
     // #468: и когда PR меняет защиту корейского с флагом (годы, старшинство) — блок покажет KR «флаг выкл → вкл»
-    return /^(prompts\/edit[^/]*\.md|prompts\/translate\.retry\.md|lib\/pipeline\/edit-v2\.ts|lib\/pipeline\/ko-guard\.ts|lib\/pipeline\/steps\/(edit|translate)\.ts|eval\/edit-v2-cases\.ts)$/m.test(files);
+    return /^(prompts\/edit[^/]*\.md|prompts\/translate\.retry\.md|lib\/pipeline\/edit-v2\.ts|lib\/pipeline\/ko-guard\.ts|lib\/pipeline\/steps\/(edit|translate)\.ts|eval\/edit-(v2|asr)-cases\.ts)$/m.test(files);
   } catch {
     return false;
   }
@@ -316,6 +317,14 @@ async function main() {
       appendFileSync(values.comment, `${block.join("\n")}\n`, "utf8");
       appendFileSync(out, `\n${block.join("\n")}\n\n<details><summary>Кейсы Сәуле: тексты</summary>\n\n${renderEditCasesFull(cases)}\n</details>\n`, "utf8");
       console.log(casesBlock);
+      // Флаг asr_v2: ошибки распознавания — те же кейсы edit v2 без блока prompts/edit.asr.md и с ним (нет файла — дерево без asr_v2)
+      if (existsSync(path.join(process.cwd(), "prompts", "edit.asr.md"))) {
+        const asrCases = await runEditAsrCases(inst.ai, { real });
+        const asrBlock = renderEditAsrCases(asrCases);
+        appendFileSync(values.comment, `\n${asrBlock}`, "utf8");
+        appendFileSync(out, `\n${asrBlock}\n<details><summary>Ошибки распознавания: тексты</summary>\n\n${renderEditAsrFull(asrCases)}\n</details>\n`, "utf8");
+        console.log(asrBlock);
+      }
     }
     // #446: флаг book_assembler — интервью по костяку на тестовых личностях (сценарии из файлов, без ИИ-персонажа)
     if (interviewSpineWanted(values["interview-spine"])) {
