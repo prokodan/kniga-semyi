@@ -861,11 +861,6 @@ export const outputSchemas = {
     language: z.string().default("ru"),
     unsure: z.preprocess(asrUnsureList, z.array(z.object({ heard: z.string().min(1), suggestion: z.string(), reason: z.string(), sentence: z.string() }))).catch([]),
   }),
-        ),
-      )
-      .catch([])
-      .default([]),
-  }),
   edit: z.object({
     text_ru: z.string().min(1),
     title: z.string().min(1),
