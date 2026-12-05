@@ -5,14 +5,19 @@ import type { QuestionBank } from "@/lib/interview/bank";
 import type { BookLang, Story } from "@/lib/types";
 import type { PipelinePatch, PipelineRepo } from "../repo";
 
-export const PIPELINE_STEPS = ["transcribe", "edit", "translate"] as const;
+// asr_v2: transcribe_book — вторая расшифровка для книги, только при флаге asr_v2 (story.book_asr); без флага её нет в плане.
+export const PIPELINE_STEPS = ["transcribe", "transcribe_book", "edit", "translate"] as const;
 export type PipelineStep = (typeof PIPELINE_STEPS)[number];
 
 /**
  * #231: история с планом перевода — каких переводов главы ещё нет (по языкам книги семьи и флагу lang_kk).
  * Не задан (нет translationPlan в хранилище / сбой) — как до #231: перевод нужен, пока нет text_ko.
  */
-export type PlannedStory = Story & { pending_langs?: BookLang[] };
+export type PlannedStory = Story & {
+  pending_langs?: BookLang[];
+  /** asr_v2: семье включён флаг asr_v2 — контекст в живую расшифровку и вторая расшифровка для книги. Нет — как раньше. */
+  book_asr?: boolean;
+};
 
 export interface StepContext {
   story: PlannedStory;

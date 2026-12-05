@@ -32,7 +32,8 @@ export const openaiProvider: AiProvider = {
   isConfigured: () => Boolean(env.openaiApiKey()),
   // #593: tts — кандидат голоса в /admin/voice (gpt-4o-mini-tts; OpenAI снимает её 06.01.2027 — см. lib/voice/settings.ts).
   // Голос выбирается один на всё интервью: lib/voice зовёт tts только выбранной моделью (avoidModels), без смешивания.
-  supports: () => true,
+  // asr_v2: transcribe_book — аудио с контекстом книги, только Gemini (у OpenAI расшифровки нет промпта под контекст)
+  supports: (step: AiStep) => step !== "transcribe_book",
 
   async call<S extends AiStep>(req: ProviderCall<S>) {
     if (req.step === "tts") return openaiTts(req as ProviderCall<"tts">); // #593 — ниже

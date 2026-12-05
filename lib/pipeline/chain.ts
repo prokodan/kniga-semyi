@@ -5,8 +5,8 @@ import "server-only";
 // Ответ не ждём (2,5 с — запрос дошёл): вызванная функция работает дальше без нас. Подстраховка — kick-stuck.
 import { after } from "next/server";
 
-/** Не больше шагов цепочки за один заход: transcribe → edit → translate → ready + запас */
-export const MAX_CHAIN = 5;
+/** Не больше шагов цепочки за один заход: transcribe → (transcribe_book, флаг asr_v2) → edit → translate → ready + запас */
+export const MAX_CHAIN = 6;
 
 export function continueInBackground(req: Request, storyId: string, token: string, depth = 0, body: Record<string, unknown> = {}) {
   if (depth >= MAX_CHAIN) return;

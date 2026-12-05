@@ -5,6 +5,7 @@ import { reconcileNames } from "@/lib/interview/names";
 import type { SpokenLang, Story, StoryAudioPart } from "@/lib/types";
 import type { StepContext, StepFn } from "./context";
 import { StepError } from "./context";
+import { LIVE_PREV_CHARS, prevAnswers, questionOf, tail } from "../asr-context";
 import { mixedInput } from "../asr";
 import { audioPartsOf, joinTranscripts, partsDurationSec, PART_MAX_SEC, type AudioPart } from "../parts";
 import type { AudioFile, PipelineRepo } from "../repo";
@@ -90,7 +91,24 @@ export async function transcribePart(part: AudioPart, who: { familyId: string; s
   await partText({ audio_url: part.path, duration_sec: part.durationSec }, 1, story, await transcribeContext(story, run.repo), run);
 }
 
-export const transcribe: StepFn = async ({ story, ai, repo, deadline }) => {
+/**
+ * asr_v2 (флаг asr_v2, story.book_asr): контекст живой расшифровки — вопрос и ≈ 200 знаков конца прошлого ответа, чтобы
+ * различить похожие слова. Без флага / ответ на уточнение — undefined: вход, промпт и ключ кэша как раньше (тест).
+ */
+async function liveContext(story: StepContext["story"], repo: PipelineRepo, bank: StepContext["bank"]): Promise<AiInput<"transcribe">["context"]> {
+  if (!story.book_asr || story.parent_story_id) return undefined;
+  const question = questionOf(story, bank);
+  let prev: string | undefined;
+  try {
+    const last = repo.earlier ? prevAnswers(await repo.earlier(story), 1)[0] : undefined;
+    prev = last ? tail(last, LIVE_PREV_CHARS) : undefined;
+  } catch (e) {
+    console.warn(`[pipeline] прошлый ответ ${story.id.slice(0, 8)}:`, (e as Error).message);
+  }
+  return question || prev ? { ...(question ? { question } : {}), ...(prev ? { prev } : {}) } : undefined;
+}
+
+export const transcribe: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   // #677 D: запись частями — расшифровка каждой (параллельно; ранние уже в кэше) и склейка по порядку
   const parts = audioPartsOf(story);
   if (parts) {
@@ -116,7 +134,8 @@ export const transcribe: StepFn = async ({ story, ai, repo, deadline }) => {
   }
   const durationSec = duration && duration > 0 ? duration : estimateDurationSec(audio.bytes);
   const ctx = await transcribeContext(story, repo);
-  const out = await ai.run("transcribe", ctx.input(audio, durationSec), { storyId: story.id, familyId: story.family_id, deadline });
+  const context = await liveContext(story, repo, bank);
+  const out = await ai.run("transcribe", context ? { ...ctx.input(audio, durationSec), context } : ctx.input(audio, durationSec), { storyId: story.id, familyId: story.family_id, deadline });
   const heard = out.text.trim();
   if (!heard) throw new StepError("В записи не удалось разобрать речь — попробуйте записать ближе к телефону");
   // #102: сверка со словарём семьи и глоссарием — «опаса уле» → «апа Сауле», «кончана» → «кочжана»

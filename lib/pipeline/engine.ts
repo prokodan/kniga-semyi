@@ -25,18 +25,21 @@ import { attachChildren, fullSource, represented } from "./sources";
 import { PIPELINE_STEPS, StepError, StepSkip, type PipelineStep, type PlannedStory, type StepFn } from "./steps/context";
 import { edit } from "./steps/edit";
 import { transcribe } from "./steps/transcribe";
+import { transcribeBook } from "./steps/transcribe-book";
 import { translate } from "./steps/translate";
 
 export { PIPELINE_STEPS, type PipelineStep } from "./steps/context";
 
 export const STEP_STATUS: Record<PipelineStep, StoryStatus> = {
   transcribe: "transcribing",
+  transcribe_book: "transcribing", // asr_v2: вторая расшифровка для книги — для семьи это ещё «слушаем и записываем»
   edit: "editing",
   translate: "translating",
 };
 
 const STEP_LABEL: Record<PipelineStep, string> = {
   transcribe: "расшифровка",
+  transcribe_book: "расшифровка для книги",
   edit: "редактура",
   translate: "перевод",
 };
@@ -57,11 +60,13 @@ export function statusMessage(status: StoryStatus, langs?: readonly BookLang[] |
   return status === "translating" && langs ? translatingMessage(langs) : STATUS_MESSAGE[status];
 }
 
-const STEP_FNS: Record<PipelineStep, StepFn> = { transcribe, edit, translate };
+const STEP_FNS: Record<PipelineStep, StepFn> = { transcribe, transcribe_book: transcribeBook, edit, translate };
 
 /** Поля, которые очищаются при пересборке с шага (и всех следующих). */
 const STEP_FIELDS: Record<PipelineStep, PipelinePatch> = {
   transcribe: { transcript: null },
+  // asr_v2: колонки второй расшифровки чистит rebuild сам и только если они заполнены (без флага патч как раньше)
+  transcribe_book: {},
   edit: { text_ru: null, title: null, quote: null, facts: [] },
   translate: { text_ko: null, title_ko: null, quote_ko: null },
 };
@@ -103,13 +108,29 @@ export interface StepResult {
  * ещё нет; не задан — как до #231 (перевод нужен, пока нет text_ko). Книга «только русский» — перевода нет вовсе.
  */
 export function nextStep(
-  story: Pick<Story, "transcript" | "text_ru" | "text_ko" | "parent_story_id"> & { pending_langs?: readonly BookLang[] },
+  story: Pick<Story, "transcript" | "text_ru" | "text_ko" | "parent_story_id"> &
+    Partial<Pick<Story, "transcript_live" | "audio_url" | "audio_parts" | "status">> & { pending_langs?: readonly BookLang[]; book_asr?: boolean },
 ): PipelineStep | null {
   if (!story.transcript?.trim()) return "transcribe";
   if (story.parent_story_id) return null; // ответ на уточнение: только расшифровка
+  if (needsBookAsr(story)) return "transcribe_book";
   if (!story.text_ru) return "edit";
   if (story.pending_langs ? story.pending_langs.length > 0 : !story.text_ko) return "translate";
   return null;
+}
+
+/**
+ * asr_v2: нужна ли вторая расшифровка для книги — флаг семьи (book_asr), запись одним файлом, главы ещё нет, вторая
+ * расшифровка ещё не шла (transcript_live пуст: шаг пишет его и при сбое), история ещё на расшифровке. Пересборка с
+ * edit (поздний ответ, правка уточнений) ставит «editing» — старую главу второй расшифровкой не трогаем.
+ * Без флага — false: план как раньше.
+ */
+export function needsBookAsr(
+  story: Partial<Pick<Story, "transcript_live" | "audio_url" | "audio_parts" | "text_ru" | "parent_story_id" | "status">> & { book_asr?: boolean },
+): boolean {
+  if (!story.book_asr || !story.audio_url || story.audio_parts?.length || story.parent_story_id || story.text_ru) return false;
+  if (story.transcript_live != null) return false;
+  return story.status === undefined || story.status === "uploaded" || story.status === "transcribing";
 }
 
 export interface PipelineDeps {
@@ -167,8 +188,20 @@ export function createPipeline(deps: PipelineDeps) {
     return withPlan ? plan(story) : story;
   }
 
+  /** asr_v2: флаг asr_v2 семьи (вторая расшифровка для книги). Нет / сбой / уточнение — как раньше: поле не ставим. */
+  async function withBookAsr(story: Story): Promise<PlannedStory> {
+    if (!repo.asrV2 || story.parent_story_id) return story;
+    try {
+      return (await repo.asrV2(story)) ? { ...story, book_asr: true } : story;
+    } catch (e) {
+      console.warn(`[pipeline] флаг asr_v2 ${story.id.slice(0, 8)}:`, (e as Error).message);
+      return story;
+    }
+  }
+
   /** #231: какие переводы главы ещё нужны (языки книги семьи, флаг lang_kk). Сбой — как до #231 (по text_ko). */
-  async function plan(story: Story): Promise<PlannedStory> {
+  async function plan(raw: Story): Promise<PlannedStory> {
+    const story = await withBookAsr(raw);
     if (!repo.translationPlan || story.parent_story_id) return story;
     try {
       const { langs, have } = await repo.translationPlan(story);
@@ -263,7 +296,8 @@ export function createPipeline(deps: PipelineDeps) {
       return fresh && (theirs !== started || fresh.status === "skipped") ? fresh : null;
     }
     try {
-      const bank = step === "edit" ? await bankOf(story) : base; // банк нужен только edit (текст вопроса)
+      // банк нужен edit (текст вопроса); asr_v2 — и расшифровкам (вопрос в контекст)
+      const bank = step === "edit" || (story.book_asr && (step === "transcribe" || step === "transcribe_book")) ? await bankOf(story) : base;
       const patch = await STEP_FNS[step]({ story, ai, repo, bank, deadline: started + STEP_BUDGET_MS });
       const newer = await superseded();
       if (newer) return result(newer, null, { running: Boolean(newer.step_started_at) });
@@ -379,6 +413,13 @@ export function createPipeline(deps: PipelineDeps) {
     }
     const patch: PipelinePatch = {};
     for (const s of PIPELINE_STEPS.slice(PIPELINE_STEPS.indexOf(from))) Object.assign(patch, STEP_FIELDS[s]);
+    // asr_v2: заново со второй расшифровки — вернуть живую в transcript; с расшифровки — обе заново. Колонки пусты (без
+    // флага) — патч как раньше.
+    if (PIPELINE_STEPS.indexOf(from) <= PIPELINE_STEPS.indexOf("transcribe_book") && (story.transcript_live != null || story.asr_unsure != null)) {
+      Object.assign(patch, { transcript_live: null, asr_unsure: null });
+      const live = story.transcript_live ?? "";
+      if (from === "transcribe_book" && live.trim()) patch.transcript = live;
+    }
     story = await save(story, { ...patch, status: STEP_STATUS[from], error: null });
     // #231: переводы без колонок (kk) тоже заново — иначе в книге остался бы перевод старого текста
     if (repo.dropTranslations) {

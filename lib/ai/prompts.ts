@@ -62,6 +62,12 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
  * промпта, версия и ключ ai_cache прежние (тест).
  */
 export function promptAddenda(step: AiStep, input: unknown): string[] {
+  // asr_v2 (флаг asr_v2): у живой расшифровки есть context (вопрос, конец прошлого ответа) → к prompts/transcribe*.md
+  // дописывается prompts/transcribe.context.md. Без context — промпт, версия и ключ ai_cache прежние (тест).
+  if (step === "transcribe") {
+    const c = (input as { context?: { question?: unknown; prev?: unknown } } | null)?.context;
+    return c && (typeof c.question === "string" || typeof c.prev === "string") ? ["context"] : [];
+  }
   // #470 (флаг little_story): у сказки есть явные поля (grandchildren — хотя бы []) → к prompts/tale.md дописывается
   // prompts/tale.little.md («История для самых маленьких»: все внуки, пол, финал по выбору, внешность, портрет на страницу).
   // Сказка 1.0 этих полей не шлёт — промпт, версия и ключ ai_cache прежние (тест).

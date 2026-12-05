@@ -6,6 +6,7 @@
 // Реальный режим: GEMINI_API_KEY в .env.local и AI_MODE=gemini|auto. Лимит — --max-calls запросов на прогон
 // (по умолчанию 24) и --total-max на весь запуск (по умолчанию 150): квота Gemini ~500/сутки общая с продом.
 import { asrCasesLine } from "@/eval/asr-cases";
+import { renderAsrV2Cases } from "@/eval/asr-v2-cases";
 import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-v2-cases";
 import { SPINE_PERSONAS, renderSpineEval, runSpineEval } from "@/eval/interview-spine";
 import { loadKkTerms, renderKkTermCases, runKkTermCases, saveKkTerms } from "@/eval/kk-term-cases";
@@ -285,6 +286,11 @@ async function main() {
     const asr = asrCasesLine();
     appendFileSync(values.comment, `\n${asr}\n`, "utf8");
     console.log(asr);
+    // asr_v2: ошибки расшифровки со staging 05.12 — до (флаг выкл) → живая с контекстом → книжная, без аудио и без ИИ
+    const asrV2 = renderAsrV2Cases();
+    appendFileSync(values.comment, `\n${asrV2}\n`, "utf8");
+    appendFileSync(out, `\n\n${asrV2}\n`, "utf8");
+    console.log(asrV2);
     // #426: флаг book_assembler (edit v2) — те же персонажи «выкл → вкл» и кейсы Сәуле #408
     if (editV2Wanted(values["edit-v2"])) {
       const block: string[] = ["", "---", "", "### 🧪 Флаг book_assembler: edit v2 (#426) — выкл → вкл", ""];
