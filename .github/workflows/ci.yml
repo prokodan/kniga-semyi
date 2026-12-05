@@ -142,7 +142,7 @@ jobs:
           docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
-            "$PW_IMAGE" npx playwright test --project=iphone --project=pixel --project=ipad --project=screens --project=admin
+            "$PW_IMAGE" npx playwright test --project=iphone --project=pixel --project=ipad --project=screens --project=tablet-ipad --project=tablet-android --project=admin
       # #200: скриншоты киоска на 430×932 / 390×844 / 820×1180 — для PR (артефакт kiosk-screens, 7 дней).
       - name: Скриншоты киоска
         if: always() && hashFiles('e2e-screens/**') != ''
@@ -151,6 +151,19 @@ jobs:
           name: kiosk-screens
           path: e2e-screens/
           retention-days: 7
+      # #876: снимки киоска и кабинета на планшетах (iPad 820×1180 / 1180×820 — WebKit, Android 800×1280 / 1280×800 — Chromium)
+      # лежат в docs/screens/kiosk-tablet/ — их тест обновляет сам; артефакт — чтобы забрать свежие в PR.
+      - name: Скриншоты киоска на планшетах
+        if: always() && hashFiles('docs/screens/kiosk-tablet/**') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: kiosk-tablet-screens
+          path: docs/screens/kiosk-tablet/
+          retention-days: 7
+      - name: Скриншоты планшетов в лог (ветки z5/kiosk-*)
+        if: always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('docs/screens/kiosk-tablet/**') != ''
+        run: |
+          find docs/screens/kiosk-tablet -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
       # Для агентов без доступа к артефактам: в ветках z5/kiosk-* те же снимки base64 в лог (SCREEN <путь> … END).
       - name: Скриншоты киоска в лог (ветки z5/kiosk-*)
         if: always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('e2e-screens/**') != ''

@@ -594,7 +594,8 @@ export function KioskSession(props: KioskSessionProps) {
           <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${kRecorderWrap}`}>
             <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} />
           </section>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-start-1 lg:row-start-2">
+          {/* self-end: на планшете стоя строка кнопок иначе растягивается на всю свободную высоту («Озвучить» — огромный овал) */}
+          <div className="grid grid-cols-1 gap-3 self-end sm:grid-cols-3 lg:col-start-1 lg:row-start-2 lg:self-auto">
             {canSpeak() && (
               <button
                 type="button"

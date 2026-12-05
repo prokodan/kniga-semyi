@@ -161,7 +161,7 @@ export function ElderForm({
             <div className="flex flex-col gap-3">
               <input name="volunteerName" required minLength={2} maxLength={80} className={kField} placeholder="Ваше имя" autoComplete="off" />
               {volunteers.length > 0 && (
-                <button type="button" onClick={() => setNewVolunteer(false)} className={buttonCls("quiet", "md", "self-start underline")}>
+                <button type="button" onClick={() => setNewVolunteer(false)} className={buttonCls("quiet", "kiosk", "self-start underline")}>
                   Выбрать из списка
                 </button>
               )}

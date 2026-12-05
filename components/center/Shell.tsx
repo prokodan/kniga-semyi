@@ -5,6 +5,12 @@ import { centerHref } from "./ui";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 
+/**
+ * #876: на планшете (от 768 px) кнопки, вкладки и ссылки-кнопки кабинета — не ниже 64 px, как в киоске; на телефоне
+ * остаются 48 px. `!` — общее правило `button { min-height: 48px }` из globals.css (вне слоёв) сильнее обычного класса.
+ */
+const TABLET_TAP = "md:[&_button]:min-h-16! md:[&_a[class*=rounded-button]]:min-h-16! md:[&_nav_a]:min-h-16!";
+
 type Tab = "home" | "families" | "archive" | "volunteers";
 
 const TABS: { tab: Tab; href: string; label: string }[] = [
@@ -31,7 +37,7 @@ export function CenterShell({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
+    <main className={`mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6 ${TABLET_TAP}`}>
       <AppHeader eyebrow="АКНЦ · 알마티 고려인 센터" title={<h1 className="font-serif text-2xl">{title}</h1>} right={signedIn ? <LogoutButton /> : null} />
       {signedIn && tab ? (
         <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Разделы кабинета">
