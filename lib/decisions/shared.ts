@@ -5,8 +5,11 @@
 // Без server-only: подписи и тип нужны и клиентской кнопке (components/decisions/ConfirmButton.tsx).
 import type { FamilyEntityKind } from "@/lib/types";
 
-/** Виды вопросов блока «Решения» (family_decisions.kind; chapter хранится в book_chapters.review). */
-export const DECISION_KINDS = ["conflict", "profile", "unclear", "recipe", "chapter"] as const;
+/**
+ * Виды вопросов блока «Решения» (family_decisions.kind; chapter хранится в book_chapters.review).
+ * asr (чат C, флаг asr_review) — «Проверьте слово»: сомнительное место расшифровки; payload — выбранное слово.
+ */
+export const DECISION_KINDS = ["conflict", "profile", "unclear", "recipe", "chapter", "asr"] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 /** Что решает семья. Новый вид решения — новый вариант union. */
@@ -15,9 +18,10 @@ export type DecisionRef = { type: "entity"; id: string } | { type: DecisionKind;
 /**
  * Что семья может ответить. keep — «оставить как есть» (вопрос закрыт без правки); reopen — вернуть вопрос;
  * show / hide — «Рецепт семьи» в книге; stories / chapter / reset — показ главы (lib/book/level/review.ts);
- * story — «Как в рассказе» (U1, страница «Решения»): анкета рассказчика берёт значение из рассказа.
+ * story — «Как в рассказе» (U1, страница «Решения»): анкета рассказчика берёт значение из рассказа;
+ * word — «Проверьте слово» (флаг asr_review): слово выбрано (вариант, как услышали или своё — в payload.word).
  */
-export const DECISION_CHOICES = ["keep", "reopen", "show", "hide", "stories", "chapter", "reset", "story"] as const;
+export const DECISION_CHOICES = ["keep", "reopen", "show", "hide", "stories", "chapter", "reset", "story", "word"] as const;
 export type DecisionChoice = (typeof DECISION_CHOICES)[number];
 
 /** Какие ответы допустимы у вида вопроса. */
@@ -28,6 +32,8 @@ export const CHOICES_BY_KIND: Readonly<Record<DecisionKind, readonly DecisionCho
   unclear: ["keep", "reopen"],
   recipe: ["show", "hide"],
   chapter: ["stories", "chapter", "reset"],
+  // чат C (флаг asr_review): «Проверьте слово» — только своим действием (lib/decisions/words-db.ts), не decideByFamily
+  asr: ["word"],
 };
 
 export const isDecisionKind = (s: string): s is DecisionKind => (DECISION_KINDS as readonly string[]).includes(s);

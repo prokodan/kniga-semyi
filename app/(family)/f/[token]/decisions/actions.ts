@@ -12,6 +12,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { applyProfileFromStory, decideByFamily, type Decided } from "@/lib/decisions";
 import { profileKey } from "@/lib/decisions/items";
 import { isDecisionChoice, isDecisionKind } from "@/lib/decisions/shared";
+import { applyWordCheck } from "@/lib/decisions/words-db";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 
@@ -35,6 +36,15 @@ export async function decidePageAction(fd: FormData): Promise<void> {
   const ctx = { familyId: family.id, labs: family.labs };
   if (!flag("book_nav", ctx) || !flag("book_assembler", ctx)) back("Это пока недоступно.", false);
   if (!isDecisionKind(type) || !isDecisionChoice(choice)) back("Не поняли ответ — обновите страницу и попробуйте ещё раз.", false);
+
+  // чат C (флаг asr_review): «Проверьте слово» — слово в тексте рассказа и в словаре семьи, карточка уходит
+  if (type === "asr") {
+    const pick = String(fd.get("pick") ?? "");
+    if (!flag("asr_review", ctx) || (pick !== "suggestion" && pick !== "heard" && pick !== "own")) back("Это пока недоступно.", false);
+    const res = await applyWordCheck(family.id, token, { key: id, storyId: String(fd.get("story") ?? "").trim(), pick: pick as "suggestion" | "heard" | "own", word: String(fd.get("word") ?? "") });
+    revalidatePath(`/chapter/${String(fd.get("story") ?? "").trim()}`);
+    back(res.message, res.ok);
+  }
 
   let done: Decided;
   if (type === "profile" && choice === "story") {

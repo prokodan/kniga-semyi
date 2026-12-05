@@ -11,6 +11,7 @@ import type { ChapterPiece } from "@/lib/book/chapters";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView } from "@/lib/book/view/types";
 import { decisionsCountText, type DecisionItem } from "@/lib/decisions/items";
+import { wordsCountText, type WordCheck } from "@/lib/decisions/words";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -26,6 +27,9 @@ const btn = "min-h-12 w-full rounded-button px-4 py-3 text-base";
 const primary = buttonCls("primary", "md", "w-full");
 const secondary = buttonCls("secondary", "md", "w-full");
 const fix = buttonCls("secondary", "md", "w-full", "border-jade/60");
+
+// чат C (флаг asr_review): поле «свой вариант» — как поля правки рассказа (DraftEditor)
+const field = "min-h-12 w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 
 const EXCERPT = 280;
 const cut = (s: string) => (s.length > EXCERPT ? `${s.slice(0, EXCERPT).replace(/\s+\S*$/, "")}…` : s);
@@ -71,6 +75,76 @@ function Change({ item }: { item: DecisionItem }) {
         </span>
       </p>
     </div>
+  );
+}
+
+/** Предложение рассказа с выделенным словом. */
+function Marked({ w }: { w: WordCheck }) {
+  if (!w.mark) return <>{w.sentence}</>;
+  return (
+    <>
+      {w.sentence.slice(0, w.mark.start)}
+      <mark data-testid="word-heard" className="rounded bg-paper-deep px-1 font-semibold text-ink underline decoration-seal decoration-2 underline-offset-4">
+        {w.sentence.slice(w.mark.start, w.mark.end)}
+      </mark>
+      {w.sentence.slice(w.mark.end)}
+    </>
+  );
+}
+
+/**
+ * Чат C (флаг asr_review): «Проверьте слово» — сомнительное место расшифровки. Варианты: как, вероятно, сказано; как
+ * услышали; свой. Ответ — обычная форма (работает и без JS): слово в тексте рассказа, в словаре семьи, карточка уходит.
+ */
+function WordCard({ w, action, hidden, canDecide }: { w: WordCheck; action: Action; hidden: Record<string, string>; canDecide: boolean }) {
+  const fields = (pick: string) => (
+    <>
+      {Object.entries(hidden).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
+      <input type="hidden" name="type" value="asr" />
+      <input type="hidden" name="id" value={w.key} />
+      <input type="hidden" name="choice" value="word" />
+      <input type="hidden" name="story" value={w.storyId} />
+      <input type="hidden" name="pick" value={pick} />
+    </>
+  );
+  return (
+    <li data-testid="word-check" data-key={w.key} className={cardCls("paper", "md", "flex flex-col gap-3")}>
+      <p className="text-sm tracking-widest text-seal uppercase">{w.storyTitle ? `Рассказ «${w.storyTitle}»` : "Рассказ"}</p>
+      <p data-testid="word-sentence" className="font-serif text-lg text-ink">
+        <Marked w={w} />
+      </p>
+      {w.reason ? <p className="text-sm text-muted">{w.reason}</p> : null}
+      {canDecide ? (
+        <div className="flex flex-col gap-2">
+          {w.suggestion ? (
+            <form action={action}>
+              {fields("suggestion")}
+              <button type="submit" data-testid="word-suggestion" className={primary}>
+                {w.suggestion}
+              </button>
+            </form>
+          ) : null}
+          <form action={action}>
+            {fields("heard")}
+            <button type="submit" data-testid="word-keep" className={w.suggestion ? secondary : primary}>
+              как услышали: {w.heard}
+            </button>
+          </form>
+          <form action={action} className="flex flex-col gap-2">
+            {fields("own")}
+            <label className="flex flex-col gap-1">
+              <span className="text-sm text-ink-soft">Свой вариант</span>
+              <input name="word" required maxLength={60} autoComplete="off" placeholder="Как должно быть в книге" data-testid="word-own" className={field} />
+            </label>
+            <button type="submit" data-testid="word-own-save" className={secondary}>
+              Так верно
+            </button>
+          </form>
+        </div>
+      ) : null}
+    </li>
   );
 }
 
@@ -244,6 +318,22 @@ export function DecisionsPage({
         <p role="status" data-testid="decisions-message" className={`rounded-card px-4 py-3 ${message.ok ? "border border-jade/40 bg-paper-deep text-ink" : "bg-paper-deep text-danger"}`}>
           {message.text}
         </p>
+      ) : null}
+
+      {d?.words.length ? (
+        <section aria-labelledby="words-title" data-testid="word-checks" className="flex flex-col gap-3">
+          <h2 id="words-title" className="font-serif text-2xl">
+            Проверьте слово
+          </h2>
+          <p className="text-ink-soft">
+            {`${wordsCountText(d.words.length)} мы расслышали неуверенно. Выберите, как верно, — поправим в рассказе и запомним для следующих записей.`}
+          </p>
+          <ul className="flex flex-col gap-3">
+            {d.words.map((w) => (
+              <WordCard key={w.key} w={w} action={action} hidden={hidden} canDecide={caps.canDecide} />
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <section aria-labelledby="facts-title" className="flex flex-col gap-3">

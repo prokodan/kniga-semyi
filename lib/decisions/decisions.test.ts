@@ -80,7 +80,7 @@ describe("«Решения»: что видит семья", () => {
   });
 
   it("у каждого вида вопроса свои ответы", () => {
-    expect([...DECISION_KINDS]).toEqual(["conflict", "profile", "unclear", "recipe", "chapter"]);
+    expect([...DECISION_KINDS]).toEqual(["conflict", "profile", "unclear", "recipe", "chapter", "asr"]);
     expect(CHOICES_BY_KIND.conflict).toEqual(["keep", "reopen"]);
     expect(CHOICES_BY_KIND.recipe).toEqual(["show", "hide"]);
     expect(CHOICES_BY_KIND.chapter).toEqual(["stories", "chapter", "reset"]);

@@ -14,6 +14,7 @@ import { getDbOrNull } from "@/lib/db";
 import { getFamilyByToken, getFamilyStore, type FamilyView, type MemoryFamilyStore } from "@/lib/db/access";
 import { decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
+import { loadWordChecks } from "@/lib/decisions/words-db";
 import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
@@ -145,6 +146,8 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);
   const stored = await loadDecisions(family.id).catch(() => []);
-  const decisions = decisionsView({ token, level, rows, storytellerId: storyteller?.id, blocks, stored });
+  // чат C (флаг asr_review): «Проверьте слово» — сомнительные места расшифровки
+  const words = flag("asr_review", ctx) ? await loadWordChecks(family.id, stored).catch(() => []) : [];
+  const decisions = decisionsView({ token, level, rows, storytellerId: storyteller?.id, blocks, stored, words });
   return { ...draft, decisions, pendingRecipes: recipesToTranslate(level.recipes, stored, langs.slice(0, 2)).length };
 }
