@@ -39,8 +39,23 @@ const flagsOnProjects: Project[] = [
   { name: "ipad", use: { ...devices["iPad (gen 7) landscape"] }, testMatch: /kiosk\.spec\.ts/, dependencies: ["setup"] },
   // #200: киоск на телефоне и планшете — скриншоты шагов (e2e-screens/) и проверка «без горизонтальной прокрутки».
   { name: "screens", use: { browserName: "webkit" }, testMatch: /kiosk-screens\.spec\.ts/, dependencies: ["setup"] },
+  // #876: киоск и кабинет центра на планшетах — iPad 820×1180 / 1180×820 (WebKit) и Android 800×1280 / 1280×800 (Chromium):
+  // нет горизонтальной прокрутки, ничего не обрезано и не перекрывает друг друга, кнопки и вкладки ≥ 64 px, вопрос ≥ 28 px.
+  // Снимки — docs/screens/kiosk-tablet/. Какие размеры в каком проекте — в самом спеке.
+  { name: "tablet-ipad", use: { browserName: "webkit" }, testMatch: /kiosk-tablet\.spec\.ts/, dependencies: ["setup"] },
+  {
+    name: "tablet-android",
+    use: { browserName: "chromium", launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {} },
+    testMatch: /kiosk-tablet\.spec\.ts/,
+    dependencies: ["setup"],
+  },
   // 4. «Сбросить демо» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
-  { name: "admin", use: { ...devices["iPhone 13"] }, testMatch: /admin\.spec\.ts/, dependencies: ["iphone", "pixel", "ipad", "screens"] },
+  {
+    name: "admin",
+    use: { ...devices["iPhone 13"] },
+    testMatch: /admin\.spec\.ts/,
+    dependencies: ["iphone", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android"],
+  },
 ];
 
 // #518: E2E_MODE=prod — сайт без флагов (как Production) и только путь семьи v1 (e2e/*.prod.spec.ts, iPhone WebKit).
