@@ -5,7 +5,7 @@
 // e2e-screens/interview-walk/ (артефакт CI): по журналу видно, где интервью спотыкается (повторы, тупики, ошибки).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { audioFile, continueAfterChapter, agreeConsent } from "./support";
+import { audioFile, continueAfterChapter, agreeConsent, SAVED_ANY, SAVED_WAIT } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -103,7 +103,7 @@ test("интервью «дедушки» от /start до «Слов внука
     t0 = Date.now();
     await page.locator('input[type="file"]').setInputFiles(audioFile(`otvet-${n}.wav`, 8));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText(/Спасибо! (Рассказ сохранён|Дополнение сохранено)\./)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(SAVED_ANY)).toBeVisible(SAVED_WAIT);
     // последний ответ — экран «Спасибо, …!» без вопроса; иначе — следующий вопрос или экран главы
     await expect(finished.or(h1.filter({ hasNotText: text })).or(page.getByRole("button", { name: /^(Следующий вопрос|Дальше)$/ })).first()).toBeVisible({ timeout: 90_000 });
     if (!(await finished.isVisible())) await continueAfterChapter(page, { not: text, timeout: 90_000 });

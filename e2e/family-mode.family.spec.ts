@@ -10,7 +10,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { TEAM_INVITE_LABS } from "@/lib/flags/invite";
 import { ADMIN_ONLY_FLAGS, MODE_V2_FLAGS, modeLabs, NEW_V2_FLAGS } from "@/lib/flags/presets";
-import { adminLogin, agreeConsent, audioFile, fakeMicrophone, firstStoryLink, reloadUntil, startFormReady } from "./support";
+import { adminLogin, agreeConsent, audioFile, fakeMicrophone, firstStoryLink, reloadUntil, startFormReady, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
 
 test.beforeAll(async ({ request }) => {
   // Не тот режим — тест ничего не доказывает: окружение должно включать все флаги, как staging.
@@ -107,7 +107,7 @@ test("режим «v2» на окружении со всеми флагами: 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 8));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible();
+    await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
   });
 
   await test.step("у семьи есть записи: «новая v2» — вопрос «Режим меняется посреди интервью»; «Не менять» — режим прежний", async () => {
@@ -176,7 +176,7 @@ test("режим «v1» на окружении со всеми флагами: 
     question = (await h1.textContent())!.trim();
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible();
+    await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
     await expect(page.getByText(/· уточнение/)).toBeVisible({ timeout: 60_000 });
     await expect(h1).not.toHaveText(question);
     followup = (await h1.textContent())!.trim();
@@ -185,7 +185,7 @@ test("режим «v1» на окружении со всеми флагами: 
   await test.step("ответ на уточнение → сразу следующий вопрос, без «Посмотреть главу» (interview_ux выключен)", async () => {
     await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+    await expect(page.getByText(SAVED_ADD)).toBeVisible(SAVED_WAIT);
     await expect(h1).not.toHaveText(followup, { timeout: 60_000 });
     await expect(h1).not.toHaveText(question);
     await expect(page.getByText(/· уточнение/)).toBeHidden();

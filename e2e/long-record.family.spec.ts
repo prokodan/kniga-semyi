@@ -7,7 +7,7 @@
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium). Снимки 390×844 — e2e-screens/long-record/.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { agreeConsent, continueAfterChapter } from "./support";
+import { agreeConsent, continueAfterChapter, SAVED_WAIT, SAVED } from "./support";
 import { fastMicrophone, tokenColor } from "./long-record.mic";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -93,7 +93,7 @@ test("длинная запись: после 5:00 запись продолжа
     expect(body.parts![1]!.durationSec).toBeGreaterThan(3);
     expect(partCalls).toHaveLength(1); // по ходу записи уходил один кусок; последний — только с «Отправить»
     storyId = ((await res.json()) as { storyId: string }).storyId;
-    await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible();
+    await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
   });
 
   await test.step("расшифровка истории — склейка двух частей", async () => {

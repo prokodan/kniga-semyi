@@ -6,12 +6,12 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_ENTITIES, DEMO_FAMILY, DEMO_STORY_SEEDS, DEMO_TALE } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
 
 const T = DEMO_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
 const FOLLOWUP =
-  /^А (сколько вам тогда было лет и где это было|где это было — какое это было место|примерно в каком году это было|кто был рядом с вами тогда|как звали этого человека|чем тогда занимались в вашей семье|что вам особенно запомнилось — может, какая-то мелочь)\?$/;
+  /^А (сколько вам тогда было лет и где это было|где это было — какое это было место|примерно в каком году это было|кто был рядом с вами тогда|как звали этого человека|чем тогда занимались в вашей семье|что вам особенно запомнилось(?: о [^—?]+)? — может, какая-то мелочь)\?$/;
 
 test("новая семья: старт → согласие → ответ → уточнение → глава RU | KR → голос по QR", async ({ page }) => {
   const familyName = `Книга семьи E2E ${Date.now().toString(36)}`;
@@ -43,7 +43,7 @@ test("новая семья: старт → согласие → ответ → 
     question = (await h1.textContent())!.trim();
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible();
+    await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
     await expect(page.getByRole("heading", { level: 1, name: FOLLOWUP })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(/· уточнение/)).toBeVisible();
   });
@@ -51,7 +51,7 @@ test("новая семья: старт → согласие → ответ → 
   await test.step("ответ на уточнение → следующий вопрос", async () => {
     await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+    await expect(page.getByText(SAVED_ADD)).toBeVisible(SAVED_WAIT);
     await continueAfterChapter(page); // #414 п. 5: «Посмотреть главу» → «Следующий вопрос»
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).not.toHaveText(FOLLOWUP, { timeout: 60_000 });

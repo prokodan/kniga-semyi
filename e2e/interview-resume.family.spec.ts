@@ -5,11 +5,11 @@
 // Снимки 390×844 — e2e-screens/interview/ (артефакт CI).
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
-import { audioFile, audioLog, firstStoryLink, iosAudio, agreeConsent } from "./support";
+import { audioFile, audioLog, firstStoryLink, iosAudio, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
 
 // Уточнение на короткий ответ — как в family.spec.ts
 const FOLLOWUP =
-  /^А (сколько вам тогда было лет и где это было|где это было — какое это было место|примерно в каком году это было|кто был рядом с вами тогда|как звали этого человека|чем тогда занимались в вашей семье|что вам особенно запомнилось — может, какая-то мелочь)\?$/;
+  /^А (сколько вам тогда было лет и где это было|где это было — какое это было место|примерно в каком году это было|кто был рядом с вами тогда|как звали этого человека|чем тогда занимались в вашей семье|что вам особенно запомнилось(?: о [^—?]+)? — может, какая-то мелочь)\?$/;
 const WAIT = /Ждём ответ на уточнение — соберём главу через ~\d+ (минуту|минуты|минут)/;
 
 async function shot(page: Page, name: string) {
@@ -100,7 +100,7 @@ async function familyOnFollowup(page: Page): Promise<{ token: string; followup: 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
   await page.getByRole("button", { name: "Отправить рассказ" }).click();
-  await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible();
+  await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
   const h1 = page.getByRole("heading", { level: 1, name: FOLLOWUP });
   await expect(h1).toBeVisible({ timeout: 60_000 });
   return { token, followup: (await h1.textContent())!.trim() };
@@ -168,7 +168,7 @@ test("#413: глава ждёт уточнения — объяснение и �
   await test.step("ответ на уточнение → следующий вопрос (глава = раздел) → история с ответом на своей странице", async () => {
     await mac.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
     await mac.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(mac.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+    await expect(mac.getByText(SAVED_ADD)).toBeVisible(SAVED_WAIT);
     await expect(mac.getByRole("heading", { level: 1 })).not.toHaveText(followup, { timeout: 60_000 });
     await expect(mac.getByText(/· уточнение/)).toBeHidden();
     await expect(mac.getByRole("link", { name: /^Посмотреть/ })).toHaveCount(0);
@@ -210,7 +210,7 @@ test("#329 п. 2 по шагам: «Собрать без ответа» → п�
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(followup);
     await page.locator('input[type="file"]').setInputFiles(audioFile("utochnenie.wav", 8));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText("Спасибо! Дополнение сохранено.")).toBeVisible();
+    await expect(page.getByText(SAVED_ADD)).toBeVisible(SAVED_WAIT);
     // #436: глава = раздел — кнопки «Посмотреть первую главу» нет, историю открываем по её адресу
     await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(followup, { timeout: 60_000 });
     await page.goto(`/chapter/${id}?token=${token}`);

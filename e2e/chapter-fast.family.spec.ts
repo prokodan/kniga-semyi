@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { agreeConsent, audioFile } from "./support";
+import { agreeConsent, audioFile, SAVED_WAIT, SAVED } from "./support";
 
 const DIR = "e2e-screens/chapter-fast";
 const SIZE = { width: 390, height: 844 } as const;
@@ -42,7 +42,7 @@ test("ответили на последний вопрос раздела → �
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 8));
   await page.getByRole("button", { name: "Отправить рассказ" }).click();
-  await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible();
+  await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
 
   // Заглушка ИИ собирает главу за секунды — чтобы увидеть «Собираем», последний рассказ раздела держим «в конвейере»
   // (перевод заново), пока не откроем страницу раздела: раздел закрыт, а глава ждёт готовую историю.
