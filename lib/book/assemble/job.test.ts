@@ -1357,3 +1357,61 @@ describe("чат D (#850, флаг chapter_polish): литературная з�
     expect(tr?.text).toMatch(/Мы жили в саман үй/);
   });
 });
+
+import { memoryRefreshStore, refreshTick, REFRESH_WINDOW_MS } from "./refresh-core";
+
+describe("чат T (флаг chapter_fast): очередь пересборки поверх runChapterUnit", () => {
+  /** Заходы очереди, как /api/cron/assemble с refresh: true — захват, шаги одним runId, конец. */
+  async function queueRun(t: ReturnType<typeof setup>, store: ReturnType<typeof memoryRefreshStore>, now: number) {
+    let runId: string | null = null;
+    const units: string[] = [];
+    for (let i = 0; i < 16; i++) {
+      const tick = await refreshTick(store, t.key("roots"), {
+        runId,
+        newRunId: () => `run-${now}`,
+        now: () => now,
+        step: async () => {
+          const res = await runChapterUnit(t.db, t.ai, t.key("roots"));
+          units.push(res.unit);
+          return res;
+        },
+      });
+      if (tick.kind !== "next") return { kind: tick.kind, units };
+      runId = tick.runId;
+    }
+    throw new Error("цепочка не кончилась");
+  }
+
+  it("тот же sourceHash → сборки нет: правка, которая не поменяла рассказы, модель не зовёт", async () => {
+    const t = setup();
+    const store = memoryRefreshStore();
+    const now = Date.parse("2026-12-05T10:00:00Z");
+    await store.mark(t.key("roots"), "closed", 0, now);
+    const first = await queueRun(t, store, now);
+    expect(first.kind).toBe("done");
+    expect(first.units[0]).toBe("assemble");
+    expect(t.chapter("roots")).toMatchObject({ status: "ready" });
+    const calls = t.calls.length;
+    const hash = t.chapter("roots")!.source_hash;
+
+    // «Решения»: показ не поменял рассказы раздела — отметка есть, заход есть, сборки и вызовов модели нет
+    await store.mark(t.key("roots"), "decision", REFRESH_WINDOW_MS, now + 1000);
+    const again = await queueRun(t, store, now + 1000 + REFRESH_WINDOW_MS);
+    expect(again).toEqual({ kind: "done", units: ["—"] });
+    expect(t.calls.length).toBe(calls);
+    expect(t.chapter("roots")!.source_hash).toBe(hash);
+    expect(await store.get(t.key("roots"))).toBeNull();
+  });
+
+  it("история раздела ещё в конвейере — очередь ждёт (waiting), а не бросает отметку", async () => {
+    const t = setup({ stories: [story("s1", "roots", "roots-01", ROOTS, { status: "translating" })] });
+    const store = memoryRefreshStore();
+    const now = Date.parse("2026-12-05T10:00:00Z");
+    await store.mark(t.key("roots"), "closed", 0, now);
+    const res = await runChapterUnit(t.db, t.ai, t.key("roots"));
+    expect(res).toMatchObject({ more: false, waiting: true });
+    expect((await queueRun(t, store, now)).kind).toBe("parked");
+    expect(await store.get(t.key("roots"))).not.toBeNull();
+    expect(t.calls).toHaveLength(0);
+  });
+});

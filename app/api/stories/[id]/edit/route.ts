@@ -4,6 +4,7 @@ import { DraftSchema } from "@/components/draft/draft";
 import { planDraftNames } from "@/components/draft/names-sync";
 import { planDraftWords } from "@/components/draft/words-sync";
 import { DraftError, saveDraft } from "@/components/draft/save";
+import { hookStoryDirty } from "@/lib/book/assemble/refresh";
 import { getDbOrNull } from "@/lib/db";
 import { markFamilyEditedIn } from "@/lib/interview/edited";
 import type { MemoryInterviewRepo } from "@/lib/interview/repo";
@@ -32,6 +33,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       if (note) Object.assign(res, { names: names.renames, namesNote: note, message: `${res.message}. ${note}` });
     }
     if (res.changed && words) await words.apply(names?.fields ?? fields);
+    // чат T (флаг chapter_fast): «Вписать руками» — глава рассказа пересоберётся после окна тишины (правки подряд — одна)
+    if (res.changed) hookStoryDirty(new URL(req.url).origin, id, "edit");
     return ok(res, res.queued ? 202 : 200);
   } catch (e) {
     if (e instanceof DraftError) return ok({ error: "conflict", message: e.message }, 409);

@@ -22,6 +22,9 @@ export interface ChapterUnit {
 export const SECTION_NOTE =
   "Рассказы главы уже можно открыть и прочитать. В один связный текст глава соберётся сама — обычно через 10–15 минут после последнего рассказа.";
 
+/** Чат T (флаг chapter_fast): раздел закрыт — глава собирается сразу, как готов последний рассказ. */
+export const FAST_SECTION_NOTE = "Рассказы главы уже можно открыть и прочитать. В один связный текст глава соберётся сама — обычно за 1–2 минуты.";
+
 /** Что интервью ответило после рассказа (подмножество AnswerResult экрана записи). */
 export interface AfterAnswer {
   type: "followup" | "nextQuestion" | "blockDone" | "finished";
@@ -56,7 +59,7 @@ export function storyChapterLabel(n: number | null): string {
  */
 export function finishedChapter(
   r: AfterAnswer,
-  ctx: { mode: ChapterMode; token: string; storyId: string | null; number: number | null },
+  ctx: { mode: ChapterMode; token: string; storyId: string | null; number: number | null; fast?: boolean },
 ): ChapterUnit | null {
   if (r.type === "followup" || r.pause) return null; // ещё уточняем / трудная тема — не останавливаем разговор кнопкой
   if (ctx.mode === "section") {
@@ -66,7 +69,7 @@ export function finishedChapter(
       label: title ? `Посмотреть главу «${title}»` : "Посмотреть главу",
       href: sectionChapterHref(ctx.token, r.block),
       lead: title ? `Глава «${title}» записана.` : "Глава записана.",
-      note: SECTION_NOTE,
+      note: ctx.fast ? FAST_SECTION_NOTE : SECTION_NOTE,
     };
   }
   const id = r.storyId ?? ctx.storyId;

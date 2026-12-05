@@ -1,7 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { after, NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { ai } from "@/lib/ai";
 import { fireChapter } from "@/lib/book/assemble/fire";
 import { dueChapters, runChapterUnit, type ChapterKey } from "@/lib/book/assemble/job";
+import { fireDue, fireDueRefreshes, fireRefresh, markDirty, sqlRefreshStore } from "@/lib/book/assemble/refresh";
+import { refreshTick } from "@/lib/book/assemble/refresh-core";
 import { getDb } from "@/lib/db";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
@@ -15,7 +19,12 @@ export const maxDuration = 60;
 //   без тела           — найти разделы, которым пора (dueChapters), и запустить по заходу на каждый;
 //   {family, storyteller, block} — один шаг главы (сборка → повтор → оценщик → перевод), следующий шаг — своей функцией.
 // ?dry=1 — только показать, что сделали бы. Ответ — счётчики и начала id, без токенов и текстов.
+// Чат T (флаг chapter_fast): {family, storyteller, block, refresh: true[, run]} — заход очереди chapter_refresh
+// (lib/book/assemble/refresh.ts): без run — дождаться due_at (в пределах своей минуты) и захватить; с run — следующий шаг
+// той же сборки (продлить аренду). Проиграл захват — шага нет. Без тела: разделы семей с флагом идут через очередь.
 const FUNCTION_BUDGET_MS = 52_000;
+/** Сколько из своей минуты заход очереди может ждать due_at (дальше — опрос страницы и таймер). */
+const REFRESH_WAIT_MS = 40_000;
 // сборка → повтор → оценщик → переводы → обратные переводы (#494) → связка → переводы связки (волна 3a) → «Наказ» (#548)
 const MAX_CHAIN = 18;
 
@@ -40,6 +49,7 @@ async function handle(req: Request) {
       if (!(LIFE_BLOCKS as readonly string[]).includes(body.block)) return json({ error: "bad_request", message: "нет такого раздела" }, 400);
       const key: ChapterKey = { familyId: body.family, storytellerId: body.storyteller, block: body.block as LifeBlock };
       if (dry) return json({ ok: true, dry_run: true, chapter: short(key) });
+      if (body.refresh === true) return await refreshUnit(db, url.origin, secret, key, typeof body.run === "string" ? body.run : null, req, started);
       const res = await runChapterUnit(db, ai, key, { deadline: started + FUNCTION_BUDGET_MS });
       const depth = Number(req.headers.get("x-assemble-chain") ?? 0) || 0;
       console.log(`[assemble] ${short(key)} ${res.unit} → ${res.status}${res.more ? " (дальше)" : ""}`);
@@ -63,13 +73,73 @@ async function handle(req: Request) {
       return json({ ok: true, chapter: short(key), unit: res.unit, status: res.status, more: res.more, ms: Date.now() - started });
     }
     const due = await dueChapters(db);
-    if (!dry) await Promise.all(due.map((k) => fireChapter(url.origin, secret, k)));
+    if (!dry) await fireDue(db, url.origin, secret, due);
     if (due.length) console.log(`[assemble] к сборке: ${due.map(short).join(", ")}`);
     return json({ ok: true, dry_run: dry, due: due.map(short), ms: Date.now() - started });
   } catch (e) {
     console.error("[assemble]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
   }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Чат T: заход очереди — дождаться due_at, захватить, шаг, дальше: следующий шаг / пересборка / ждать истории. */
+async function refreshUnit(db: SupabaseClient, origin: string, secret: string, key: ChapterKey, run: string | null, req: Request, started: number) {
+  const store = sqlRefreshStore(db);
+  const depth = Number(req.headers.get("x-assemble-chain") ?? 0) || 0;
+  if (!run) {
+    // отметки идут пачкой — ждём конца окна тишины здесь же (каждая отметка будит свою функцию, захват — у одной)
+    for (;;) {
+      const row = await store.get(key);
+      if (!row) return json({ ok: true, chapter: short(key), refresh: "нет отметки" });
+      if (row.runningUntil !== null && row.runningUntil > Date.now()) return json({ ok: true, chapter: short(key), refresh: "уже собирается" });
+      const wait = row.dueAt - Date.now();
+      if (wait <= 0) break;
+      if (Date.now() - started + wait > REFRESH_WAIT_MS) return json({ ok: true, chapter: short(key), refresh: "рано", wait_ms: wait });
+      await sleep(wait + 50);
+    }
+  }
+  let unit = "—";
+  let status = "";
+  const tick = await refreshTick(store, key, {
+    runId: run,
+    newRunId: randomUUID,
+    now: Date.now,
+    lastStep: depth >= MAX_CHAIN,
+    step: async () => {
+      const res = await runChapterUnit(db, ai, key, { deadline: started + FUNCTION_BUDGET_MS });
+      unit = res.unit;
+      status = res.status;
+      // волна 3a: связка следующей главы устарела — тоже через очередь
+      if (res.also) {
+        const next = res.also;
+        try {
+          after(async () => {
+            await markDirty(db, next, "link").catch(() => undefined);
+            await fireRefresh(origin, secret, next);
+          });
+        } catch {
+          // вне запроса Next — подхватит таймер
+        }
+      }
+      return res;
+    },
+  });
+  console.log(`[assemble] очередь ${short(key)} ${unit} → ${status || tick.kind} (${tick.kind})`);
+  const go = (fn: () => Promise<unknown>) => {
+    try {
+      after(fn);
+    } catch {
+      // вне запроса Next — подхватит таймер
+    }
+  };
+  if (tick.kind === "next") go(() => fireRefresh(origin, secret, key, { runId: tick.runId, depth: depth + 1 }));
+  // ровно одна пересборка: новая функция дождётся due_at и захватит
+  if (tick.kind === "rerun") go(() => fireRefresh(origin, secret, key));
+  // сборка семьи кончилась — разделы, которые ждали места (не больше двух на семью), пора запустить
+  if (tick.kind === "done" || tick.kind === "rerun") go(() => fireDueRefreshes(db, origin, secret, { familyId: key.familyId, limit: 4 }));
+  return json({ ok: true, chapter: short(key), unit, status, refresh: tick.kind, ms: Date.now() - started });
 }
 
 export const POST = handle;

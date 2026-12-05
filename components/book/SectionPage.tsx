@@ -10,6 +10,8 @@ import type { BookView, SectionView } from "@/lib/book/view/types";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import type { FastView } from "@/lib/book/assemble/refresh-core";
+import { ChapterProgress } from "./ChapterProgress";
 import { ChapterText } from "./ChapterText";
 import { FragmentsList, StoriesList } from "./StoriesList";
 
@@ -24,7 +26,13 @@ function plural(n: number, one: string, few: string, many: string): string {
   return many;
 }
 
-export function SectionPage({ view, section, caps, next }: { view: BookView; section: SectionView; caps: BookCapabilities; next: SectionView | null }) {
+/** Чат T (флаг chapter_fast): состояние сборки раздела для карточки «Собираем главу…»; нет — страница как без флага. */
+export interface SectionFast {
+  token: string;
+  view: FastView;
+}
+
+export function SectionPage({ view, section, caps, next, fast }: { view: BookView; section: SectionView; caps: BookCapabilities; next: SectionView | null; fast?: SectionFast | null }) {
   const s = section;
   const hub = view.hrefs.hub ? `${view.hrefs.hub}#toc-${s.key}` : null;
   const nextHref = next ? view.hrefs.section(next.key) : null;
@@ -51,7 +59,9 @@ export function SectionPage({ view, section, caps, next }: { view: BookView; sec
         </h1>
       </header>
 
-      <SectionBody view={view} section={s} caps={caps} />
+      {fast ? <ChapterProgress token={fast.token} section={s.key} initial={fast.view} /> : null}
+
+      <SectionBody view={view} section={s} caps={caps} fast={Boolean(fast)} />
 
       {s.status === "none" && caps.canEdit && view.hrefs.record ? (
         <Link href={view.hrefs.record} className={buttonCls("primary", "lg", MAIN)}>
@@ -81,7 +91,7 @@ export function SectionPage({ view, section, caps, next }: { view: BookView; sec
  * Содержимое раздела без шапки и навигации: текст главы (или «собирается» / «пока нет»), «Послушать главу», рассказы и
  * куски. Страница раздела семьи и книга в кабинете центра (components/book/BookShelf) — одно и то же.
  */
-export function SectionBody({ view, section, caps }: { view: BookView; section: SectionView; caps: BookCapabilities }) {
+export function SectionBody({ view, section, caps, fast = false }: { view: BookView; section: SectionView; caps: BookCapabilities; fast?: boolean }) {
   const s = section;
   const own = s.stories.length > 0;
   // U5: центр и киоск рассказы не правят — без «поправить»
@@ -97,7 +107,7 @@ export function SectionBody({ view, section, caps }: { view: BookView; section: 
               </p>
             ))}
           </>
-        ) : s.status === "assembling" ? (
+        ) : s.status === "assembling" && !fast ? (
           <p className={cardCls("deep", "md", "text-ink-soft")}>
             Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.
           </p>

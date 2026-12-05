@@ -141,6 +141,8 @@ export function RecordFlow(props: {
   ux?: boolean;
   /** #414 п. 5: что такое глава — история (сейчас) или раздел карты жизни (сборщик #407) */
   chapterMode?: ChapterMode;
+  /** Чат T (флаг chapter_fast): глава-раздел собирается за 1–2 минуты — подпись под «Посмотреть главу «…»» */
+  chapterFast?: boolean;
   /** #414 п. 5: основные истории рассказчика по порядку записи — номер главы в подписи кнопки */
   chapterIds?: string[];
   /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
@@ -288,7 +290,7 @@ export function RecordFlow(props: {
         const mode = props.chapterMode ?? "story";
         const unit = finishedChapter(
           { type: r.type, storyId: r.storyId ?? null, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
-          { mode, token, storyId: recorded.storyId, number: mode === "story" ? chapterNumber(id) : null },
+          { mode, token, storyId: recorded.storyId, number: mode === "story" ? chapterNumber(id) : null, fast: props.chapterFast },
         );
         if (unit) {
           stopSpeaking();
@@ -303,7 +305,7 @@ export function RecordFlow(props: {
       if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, chapterNumber, props.chapterMode, props.ux, sync, token],
+    [applyNow, chapterNumber, props.chapterMode, props.chapterFast, props.ux, sync, token],
   );
 
   const sessionCall = useCallback(

@@ -79,6 +79,8 @@ export interface UnitResult {
   note?: string;
   /** Волна 3a: эта глава готова, а связку СЛЕДУЮЩЕЙ главы пора пересобрать — запустить её шаг */
   also?: ChapterKey;
+  /** Чат T (флаг chapter_fast): истории раздела ещё в конвейере — очередь ждёт их, а не бросает отметку */
+  waiting?: true;
 }
 
 const ORDER = BLOCKS.map((b) => b.id);
@@ -296,8 +298,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
   if (!loaded) return { unit: "—", status: "нет семьи или рассказчика", more: false };
   if (!loaded.flagOn) return { unit: "—", status: "флаг book_assembler выключен", more: false };
   const { src } = loaded;
-  if (!src.stories.length) return { unit: "—", status: "нет готовых историй", more: false };
-  if (loaded.active) return { unit: "—", status: "история раздела ещё в конвейере", more: false };
+  if (!src.stories.length) return { unit: "—", status: "нет готовых историй", more: false, ...(loaded.active ? { waiting: true as const } : {}) };
+  if (loaded.active) return { unit: "—", status: "история раздела ещё в конвейере", more: false, waiting: true };
   const hash = sourceHash(src);
   const rows = await rowsOf(db, key);
   // #495: «главная» строка главы — на языке оригинала (ru — как всегда; kk — рассказ по-казахски)
