@@ -1288,6 +1288,9 @@ describe("runChapterUnit: kr_structure_retry", () => {
     const notes = t.calls.filter((c) => c.step === "translate").map((c) => c.note);
     expect(notes).toHaveLength(2);
     expect(notes[1]).toMatch(/^В оригинале ровно 1 абз\. — в переводе должно быть ровно 1 абз\., в прошлой попытке получилось 2\./);
+  });
+});
+
 describe("чат D (#850, флаг chapter_polish): литературная запись главы", () => {
   const labs = ["book_assembler", "chapter_polish"];
   const POLISHED = "Родилась я в Үштөбе, весной, в сорок девятом году. Мы жили в саман үй на краю города, сразу за ним арык и поля. Әже жила с нами и командовала домом.";
