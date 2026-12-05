@@ -4,7 +4,7 @@
 // не через /start) — запасной экран перед страницей семьи и записью. Снимки — e2e-screens/consent/ (артефакт CI).
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, audioFile, startFormReady } from "./support";
+import { agreeConsent, audioFile, startFormReady, SAVED_WAIT, SAVED } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const CHECKBOX = /знает, что (его|её|его \(её\)) рассказ записывается/;
@@ -20,7 +20,7 @@ async function firstAnswer(page: Page) {
   await expect(h1).toBeVisible({ timeout: 30_000 });
   await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 6));
   await page.getByRole("button", { name: "Отправить рассказ" }).click();
-  await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
 }
 
 test("/start: без галочки нельзя, политика поверх формы, с галочкой — книга и запись без голосового согласия", async ({ page }) => {

@@ -372,10 +372,32 @@ function sentenceOf(answer: string, cue: string): string | null {
   return answer.replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/u).find((x) => flat(x).includes(head)) ?? null;
 }
 
-/** Слот имени пункта уже известен (из прошлых ответов, правила имён) — имя переспрашивать не нужно. */
-function nameKnown(itemId: string, spine: SpineState): boolean {
+/** Служебные слова в значении слота имени: «бабушка моя», «хальмони и харабай», «звали дома апа». */
+const NAME_SLOT_STOP = new Set("и или да а мой моя мои моё мое наш наша наши его её ее их по имени дома звали называли зовут все оба обе".split(" "));
+/** Домашние обращения корё-сарам и казахские, которых нет в NOT_NAMES / KIN_WORD (#851 п. 1, чат V). */
+const HOME_WORDS = new Set(["хальмони", "хальмэ", "хальмай", "харабай", "харабоджи", "харабуди", "омони", "абоджи", "эмэ", "апа", "көке", "аппади", "омани", "омма", "аппа"]);
+
+/**
+ * #851 п. 1 (чат V): в значении слота имени — настоящее имя, а не домашнее обращение и не слово родства. «омани»,
+ * «аппади», «хальмони», «апа», «көке», «мама», «отец», «бабушка моя» — не имя; «Ким Пётр Санхович», «Күләш-апа»,
+ * «бабушка Анна» — имя. Регистр не важен: слоты пишет модель, бывает и с маленькой буквы.
+ */
+export function realNameValue(value: string | null | undefined): boolean {
+  const words = (value ?? "").replace(/[«»"'.,!?()]/g, " ").split(/[\s;/-]+/u).map(lowYo).filter(Boolean);
+  return words.some((w) => {
+    if (!/^\p{L}+$/u.test(w) || (w.length < 2 && !KORYO_SURNAMES.has(w))) return false;
+    if (NAME_SLOT_STOP.has(w) || HOME_WORDS.has(w) || NOT_NAMES.has(w) || NAME_TALK.has(w) || KIN_WORD.test(w) || KORYO_WORDS.has(w)) return false;
+    return true;
+  });
+}
+
+/**
+ * Слот имени пункта уже известен настоящим именем (из прошлых ответов, правила имён) — имя переспрашивать не нужно.
+ * #851 п. 1 (чат V): домашнее обращение в слоте («R5.names = хальмони») — имя не известно.
+ */
+export function nameKnown(itemId: string, spine: SpineState): boolean {
   const slot = itemId === "R5" ? "R5.names" : `${itemId}.name`;
-  return Boolean(spine.slots?.[slot]?.value?.trim());
+  return realNameValue(spine.slots?.[slot]?.value);
 }
 
 /**
@@ -704,4 +726,132 @@ export function storyDigest(answer: string, touched: readonly StoryTouched[] | n
 export function withStoryIds(entries: readonly StoryTouched[], main: { transcript: string | null }, latest: string, latestId?: string): StoryTouched[] {
   if (!latestId) return [...entries];
   return entries.map((t) => (!(main.transcript ?? "").includes(t.quote.start) && latest.includes(t.quote.start) ? { ...t, story_id: latestId } : t));
+}
+
+// ── #851 п. 1–2 (чат V, флаг touch_name_guard): путь по слотам и разметка не спорят с правилом имени ──
+
+/** Порядок слотов, по словам которых ищем цитату: домашнее обращение и дело — самые узнаваемые слова рассказчика. */
+const CUE_SLOT_ORDER = ["home_name", "occupation", "detail", "trait", "story", "origin", "name", "names"];
+const stem5 = (w: string) => lowYo(w).slice(0, 5);
+
+/**
+ * #851 п. 2: цитата для углубления по слотам — предложение из сказанного рассказчиком (разметка пункта, если есть; иначе
+ * предложение ответа, где больше всего слов из известных слотов пункта; домашнее обращение весит больше). Без ИИ.
+ * null — слов слотов в ответах нет: цитировать нечего.
+ */
+export function slotCue(item: FamilyItem, spine: SpineState, texts: readonly string[], touched: readonly Pick<StoryTouched, "item" | "cue">[] = []): string | null {
+  const marked = touched.find((t) => t.item === item.id && t.cue.trim());
+  if (marked) return cueOf(marked.cue, 0);
+  const filled = item.slots
+    .map((s) => ({ s, v: spine.slots?.[`${item.id}.${s.key}`]?.value?.trim() ?? "" }))
+    .filter((x) => x.v)
+    .sort((a, b) => CUE_SLOT_ORDER.indexOf(a.s.key) - CUE_SLOT_ORDER.indexOf(b.s.key));
+  const stems = filled.flatMap(({ s, v }) =>
+    (v.match(/\p{L}{4,}/gu) ?? []).slice(0, 3).map((w) => ({ stem: stem5(w), weight: s.kind === "home_name" ? 3 : 1 })),
+  );
+  if (stems.length === 0) return null;
+  let best: { sentence: string; score: number } | null = null;
+  for (const text of [...texts].reverse()) {
+    for (const sentence of text.replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/u)) {
+      const words = new Set((sentence.match(/\p{L}{4,}/gu) ?? []).map(stem5));
+      const score = stems.reduce((n, x) => n + (words.has(x.stem) ? x.weight : 0), 0);
+      if (score > 0 && (!best || score > best.score)) best = { sentence, score };
+    }
+  }
+  if (!best) return null;
+  const cue = cueOf(best.sentence, 0);
+  return cue.length >= 8 ? cue : null;
+}
+
+/**
+ * #851 п. 1–2 (чат V, флаг touch_name_guard): вопрос пункта костяка вот-вот прозвучит, а о пункте уже известно по
+ * слотам (модель проверки полноты записала имя, дело, деталь) — разметка с ними могла не согласиться или опоздать.
+ * Вопрос банка «как в первый раз» тогда не звучит никогда:
+ *   • чего-то не хватает (у мамы, папы, бабушек и дедушек, супруга — первым имя: слот пуст или в нём «омани», «аппади»,
+ *     «хальмони») и есть цитата — углубление «Вы рассказывали: «…». А <недостающее>?» (spine.deepen → askable);
+ *   • не хватает ничего — пропуск (covered), кроме последнего вопроса раздела без своих ответов (#735 п. 1) — он
+ *     звучит углублением «подробнее»;
+ *   • слотов пункта нет — вопрос обычный (null).
+ * Углубление уже ждёт — только добавляем в него недостающее имя. Возвращает, что сделано.
+ */
+export function reconcileSlots(
+  state: SessionState,
+  sp: SpineCtx,
+  q: Question,
+  ctx: { find: Find; texts: readonly string[]; touched?: readonly Pick<StoryTouched, "item" | "cue">[]; storyId: string | null; home?: LifeBlock },
+): "skip" | "deepen" | null {
+  const s = sp.spine;
+  if (!s.name_guard || !multiOn(sp)) return null;
+  const item = primaryItem(q.id, sp.packs);
+  const key = baseQuestionId(q.id);
+  if (!item || baseQuestionId(item.questions[0]!) !== key || !forFamily(item, s) || s.tender?.includes(key)) return null;
+  const needsName = NAME_ITEMS.includes(item.id) && !nameKnown(item.id, s);
+  const deep = s.deepen?.[key];
+  if (deep) {
+    if (needsName && !deep.missing.some(isNameNeed)) s.deepen = { ...s.deepen, [key]: { ...deep, missing: [NAME_NEED, ...deep.missing].slice(0, 3) } };
+    return "deepen";
+  }
+  const isName = (k: string) => k === "name" || k === "names";
+  const filled = item.slots.filter((x) => s.slots?.[`${item.id}.${x.key}`]?.value?.trim());
+  if (filled.length === 0) return null;
+  const empty = item.slots
+    .filter((x) => x.kind !== "home_name" && !isName(x.key) && !s.slots?.[`${item.id}.${x.key}`]?.value?.trim())
+    .map((x) => x.label);
+  // у пункта без правила имени пустой слот имени — тоже недостающее (R2 братья и сёстры и т. п. — как у минимума)
+  const nameEmpty = item.slots.filter((x) => isName(x.key) && !s.slots?.[`${item.id}.${x.key}`]?.value?.trim()).map((x) => x.label);
+  const missing = [...(needsName ? [NAME_NEED] : NAME_ITEMS.includes(item.id) ? [] : nameEmpty), ...empty].slice(0, 3);
+  const cue = slotCue(item, s, ctx.texts, ctx.touched);
+  if (missing.length === 0) {
+    if (lastOfBlock(state, sp, q, ctx.find, ctx.home)) {
+      if (!cue) return null;
+      s.deepen = { ...(s.deepen ?? {}), [key]: { cue, missing: [], storyId: ctx.storyId ?? "" } };
+      return "deepen";
+    }
+    state.covered_question_ids = addUnique(state.covered_question_ids, q.id);
+    state.later_question_ids = removeValue(state.later_question_ids, q.id);
+    s.asked = addUnique(s.asked, `${item.id}:told`);
+    return "skip";
+  }
+  if (!cue) return null;
+  s.deepen = { ...(s.deepen ?? {}), [key]: { cue, missing, storyId: ctx.storyId ?? "" } };
+  return "deepen";
+}
+
+/**
+ * #851 п. 1 (чат V): «уже отвечено» модели next_question (по слотам и прошлым ответам) не закрывает маму, папу, бабушек и
+ * дедушек, супруга без настоящего имени в слоте — их вопрос прозвучит углублением с именем (reconcileSlots).
+ */
+export function keepUnnamed(ids: readonly string[], sp: SpineCtx): string[] {
+  if (!sp.spine.name_guard) return [...ids];
+  return ids.filter((id) => {
+    const item = primaryItem(id, sp.packs);
+    return !(item && NAME_ITEMS.includes(item.id) && baseQuestionId(item.questions[0]!) === baseQuestionId(id) && !nameKnown(item.id, sp.spine));
+  });
+}
+
+/** #851 п. 3 (чат V): тема уточнения по пункту костяка — «о папе», «о маме»; нет — null. */
+const TOPIC_OF: Record<string, string | ((g: SpineState["gender"]) => string)> = {
+  R2: "о братьях и сёстрах",
+  R3: "о маме",
+  R4: "о папе",
+  R5: "о бабушках и дедушках",
+  C1: "о доме вашего детства",
+  C3: "о самом близком человеке",
+  Y1: "о школе",
+  Y3: "об учителе",
+  Y4: "о друзьях юности",
+  L1: (g) => (g === "m" ? "о жене" : g === "f" ? "о муже" : "о вашей второй половине"),
+};
+export function followupTopic(itemId: string | null | undefined, spine: SpineState): string | null {
+  const t = itemId ? TOPIC_OF[itemId] : undefined;
+  return t === undefined ? null : typeof t === "function" ? t(spine.gender) : t;
+}
+
+/**
+ * #851 п. 3: общее уточнение без темы («А что вам особенно запомнилось — может, какая-то мелочь?») называет тему вопроса —
+ * «…запомнилось о папе — …». Уже с темой («о нём», «о маме») или другое уточнение — как есть.
+ */
+export function withTopic(text: string, topic: string | null): string {
+  if (!topic) return text;
+  return text.replace(/(особенно\s+запомнилось)(?!\s+(?:о|об|про|из|в|у)\s)(?=\s*[—?,.-])/u, `$1 ${topic}`);
 }

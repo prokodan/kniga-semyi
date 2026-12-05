@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { audioFile, wav, agreeConsent } from "./support";
+import { audioFile, wav, agreeConsent, SAVED_WAIT, SAVED } from "./support";
 
 const DIR = "e2e-screens/chapter-section";
 const SIZE = { width: 390, height: 844 } as const;
@@ -325,7 +325,7 @@ test("#436: раздел пройден → «Посмотреть главу «
   await expect(h1).toBeVisible({ timeout: 30_000 });
   await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 8));
   await page.getByRole("button", { name: "Отправить рассказ" }).click();
-  await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible();
+  await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
 
   // рассказ записан; остальные вопросы раздела пропускаем — раздел пройден, когда вопросы «Корней» кончились.
   // История закончена, а раздел нет — кнопки «Посмотреть главу» нет (глава = раздел), сразу следующий вопрос.

@@ -36,6 +36,7 @@ import {
 import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "../../_ui/WaitSkip";
 import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
+import { SAVED_SHORT, followupBridge, rootQuestion, savedFull } from "./followup-line";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 
 interface QuestionView {
@@ -85,6 +86,8 @@ interface Current {
   progress?: InterviewProgressView;
   /** #446: must-пункты «Корней» записаны — предложение продолжить книгу над вопросом (разговор не останавливает) */
   offer?: string;
+  /** #851 п. 3: для уточнения — вопрос, к которому оно (связка «Это уточнение к вопросу «…»») */
+  root?: string;
 }
 
 interface StepResult {
@@ -151,6 +154,11 @@ export function RecordFlow(props: {
   longRecord?: boolean;
   /** U2: флаг voice_sync (вместе с question_voice) — экран следующего вопроса появляется под голос, без наложений */
   voiceSync?: boolean;
+  /**
+   * #851 п. 3 (флаг touch_name_guard вместе с multi_topic): над уточнением — «Это уточнение к вопросу «…»», плашка перед
+   * ним — «Записали.»; «Спасибо! Рассказ сохранён.» — только перед новым вопросом. Без флага — как было.
+   */
+  followupLine?: boolean;
 }) {
   const { token, familyId, storyteller } = props;
   useQuestionVoice(props.voice, token); // #572
@@ -253,14 +261,18 @@ export function RecordFlow(props: {
   const applyNow = useCallback(
     (r: AnswerResult, prev: Current) => {
       switch (r.type) {
-        case "followup":
+        case "followup": {
+          // #851 п. 3: связка к вопросу, а не к прошлому уточнению — второе уточнение подряд ссылается на тот же вопрос
+          const root = prev.kind === "followup" ? (prev.root ?? rootQuestion(prev.question.ru, prev.question.ru)) : rootQuestion(prev.prompt, prev.question.ru);
           return show({
             question: prev.question,
             prompt: r.text,
             kind: "followup",
             mainStoryId: r.storyId ?? prev.mainStoryId ?? null,
             progress: r.progress ?? prev.progress,
+            ...(props.followupLine ? { root, bridge: followupBridge(root) } : {}),
           });
+        }
         case "nextQuestion":
           return show(asQuestion(r.question, { bridge: r.bridge, pause: r.pause, progress: r.progress, offer: r.offer?.message }));
         case "blockDone":
@@ -270,7 +282,7 @@ export function RecordFlow(props: {
           return show(null, r.message, r.progress);
       }
     },
-    [show, showPaywall],
+    [show, showPaywall, props.followupLine],
   );
 
   /** Номер главы-истории у рассказчика по порядку записи; null — не знаем (запись не с этой страницы и не из списка). */
@@ -450,6 +462,7 @@ export function RecordFlow(props: {
     void drive(storyId);
     if (!session.current) {
       local.current.done.add(prev.question.id);
+      if (props.followupLine) setSaved(savedFull(prev.kind));
       return nextLocal();
     }
     dontWait.current = false;
@@ -460,6 +473,8 @@ export function RecordFlow(props: {
         try {
           const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
+          // #851 п. 3: перед уточнением — «Записали.», перед новым вопросом — полная плашка
+          if (props.followupLine) setSaved(r.type === "followup" ? SAVED_SHORT : savedFull(prev.kind));
           return apply(r, prev, recorded, true);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
@@ -469,6 +484,7 @@ export function RecordFlow(props: {
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
       const skipped = await sessionCall("skip", { action: "skip", storyId });
       voiceStage("text");
+      if (props.followupLine) setSaved(savedFull(prev.kind));
       apply(skipped, prev, recorded, true);
     } catch (e) {
       if (isGone(e)) {
@@ -479,6 +495,7 @@ export function RecordFlow(props: {
         return void start();
       }
       console.warn("[record] агент не ответил, идём по банку:", e instanceof Error ? e.message : e);
+      if (props.followupLine) setSaved(savedFull(prev.kind));
       session.current = null;
       local.current.done.add(prev.question.id);
       nextLocal();
@@ -532,7 +549,8 @@ export function RecordFlow(props: {
       voiceTurnOver(); // история не создалась — следующего вопроса не будет
       throw e;
     });
-    setSaved(prev.kind === "followup" ? "Спасибо! Дополнение сохранено." : "Спасибо! Рассказ сохранён.");
+    // #851 п. 3: с флагом плашку ставит ответ интервью (уточнение или новый вопрос) — пока ждём, её нет
+    setSaved(props.followupLine ? null : savedFull(prev.kind));
     setPhase("waiting");
     void advanceAfter(storyId, prev);
   }

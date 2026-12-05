@@ -69,6 +69,13 @@ export default async function RecordPage({ params, searchParams }: { params: Pro
       voiceSync={flag("voice_sync", { familyId: view.family.id, labs: view.family.labs ?? null })}
       // #677 D: запись до 20 минут частями по 5 (кусок грузится и расшифровывается по ходу записи)
       longRecord={flag("long_record", { familyId: view.family.id, labs: view.family.labs ?? null })}
+      // #851 п. 3: «Это уточнение к вопросу «…»» и «Записали.» перед уточнением — флаг touch_name_guard (как у движка —
+      // только вместе с multi_topic и интервью по костяку)
+      followupLine={
+        flag("touch_name_guard", { familyId: view.family.id, labs: view.family.labs ?? null }) &&
+        flag("multi_topic", { familyId: view.family.id, labs: view.family.labs ?? null }) &&
+        flag("book_assembler", { familyId: view.family.id, labs: view.family.labs ?? null })
+      }
     />
   );
 }

@@ -11,7 +11,7 @@
 // разблокирует элемент; «играет» 4 с, pause() останавливает. Голос браузера — заглушка speechSynthesis со счётчиком.
 // Снимки 390×844 — e2e-screens/voice/ (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
-import { adminLogin, agreeConsent, audioFile, audioLog, fakeMicrophone, iosAudio } from "./support";
+import { adminLogin, agreeConsent, audioFile, audioLog, fakeMicrophone, iosAudio, SAVED_WAIT, SAVED } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 
@@ -305,7 +305,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
     const before = await voiceLog(page);
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
     await expect
       .poll(
         async () => {
@@ -365,7 +365,7 @@ test("#593: отклик сразу после ответа; живой синт
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
     await expect.poll(added, { timeout: 3_000 }).toBe(1); // отклик — сразу, пока идут расшифровка и выбор вопроса
-    await expect(page.getByText("Спасибо! Рассказ сохранён.")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
     // отклик отзвучал, уточнения (короткий ответ в mock) ещё нет — фраза-ожидание; кнопка «голос готовится», а с флагом
     // voice_sync (U2, в e2e включены все флаги) — ещё экран ожидания: вопрос появится под голос (e2e/voice-sync.family.spec.ts)
     await expect.poll(added, { timeout: 15_000 }).toBe(2);

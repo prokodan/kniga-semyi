@@ -9,7 +9,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { GENERAL_MIXED_ASR } from "@/content/packs/general/asr";
 import { normalizePacks } from "@/content/packs";
-import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question, type Session, type SessionMode, type Story } from "@/lib/types";
+import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
 import { bankForPacks, getQuestionBank, type QuestionBank } from "./bank";
 import {
   SHORT_ANSWER_WORDS,
@@ -53,8 +53,11 @@ import {
   followupNote,
   freeMustDone,
   heardBefore,
+  isNameNeed,
   isRecipe,
   knownFacts,
+  NAME_ITEMS,
+  NAME_NEED,
   markHeard,
   nameStep,
   nextSpineInput,
@@ -72,7 +75,7 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, guardNames, mergeTouched, multiOn, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, mergeTouched, multiOn, nameKnown, reconcileSlots, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
 import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
@@ -282,7 +285,7 @@ export const TOUCH_WAIT_TURNS = 2;
 /** #321: отметка уточнения «семья ушла» — давно в прошлом, конвейер главу не держит (holdsStory). */
 export const LEFT_AT = new Date(0).toISOString();
 
-const PHRASES = {
+export const PHRASES = {
   greeting: "Здравствуйте! Мы будем просто разговаривать — отвечайте, как вам удобно. Любой вопрос можно пропустить.",
   // #108: рассказчик уже отвечал раньше — продолжаем с первого неотвеченного вопроса
   welcomeBack: "Здравствуйте! Рады снова вас слышать. Продолжим с того места, где остановились. Любой вопрос можно пропустить.",
@@ -816,6 +819,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       familyId?: string;
       /** #105 п. 1: следующий вопрос уже выбран вызовом полноты — next_question не нужен (если кандидаты те же) */
       prePick?: PrePick;
+      /** #851 п. 2 (чат V): сказанное по истории целиком и её разметка — цитата углубления по слотам (reconcileSlots) */
+      texts?: readonly string[];
+      touched?: readonly StoryTouched[];
     },
   ): Promise<AnswerResult> {
     // #140: уходим с отложенного уточнения (ответили, пропустили, «позже») — больше его не задаём.
@@ -899,7 +905,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           }, opts.familyId ? { familyId: opts.familyId } : undefined));
         // #99 п. 2: уже отвеченное в прошлых рассказах не спрашиваем (не больше 2 за раз — страховка от ошибки модели).
         // #492: у вопроса по пробелу «уже отвечено» не слушаем — в собранной главе об этом ничего нет.
-        const answeredBefore = (gap ? [] : (pick.alreadyAnswered ?? []))
+        // #851 п. 1 (чат V, флаг touch_name_guard): мама, папа, бабушки и дедушки, супруг без настоящего имени в слоте
+        // «уже отвеченными» не бывают — прозвучат углублением с вопросом имени
+        const answeredBefore = (gap ? [] : sp ? keepUnnamed(pick.alreadyAnswered ?? [], sp) : (pick.alreadyAnswered ?? []))
           .filter((id) => candidates.some((q) => q.id === id) && id !== prev.id)
           .slice(0, 2);
         // #735 п. 1 (флаг multi_topic): «уже рассказано» от модели не закрывает раздел целиком — в разделе без своих
@@ -928,8 +936,20 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // Вопрос, который текстом банка задавать нельзя («детей нет»), без формулировки модели пропускаем.
     let nextText: string | null = null;
     if (sp && next && !gapDetail) {
+      const texts = [...(state.recent_answers ?? []), ...(opts.texts ?? [])];
       for (let guard = 0; next && guard < 12; guard++) {
-        const ask: Ask = asks.find((a) => a.question.id === next!.id) ?? askOf(next, state, sp);
+        // #851 п. 1–2 (чат V, флаг touch_name_guard): о пункте известно по слотам — вопрос банка «как в первый раз» не
+        // звучит: недостающее (первым — имя) — углублением «Вы рассказывали: «…»», недостающего нет — пропуск
+        const bySlots = gap && next.id === gap.question.id ? null : reconcileSlots(state, sp, next, { find: byItemQuestion, texts, touched: opts.touched ?? [], storyId: opts.storyId, home: prev.block });
+        if (bySlots === "skip") {
+          modelText = null;
+          asks = spinePool(state, sp, prev.id, home);
+          next = asks[0]?.question ?? null;
+          continue;
+        }
+        // углубление собрано только что — формулировка модели писалась без него: вопрос о недостающем без ИИ
+        if (bySlots === "deepen" && !asks.find((a) => a.question.id === next!.id)?.recall) modelText = null;
+        const ask: Ask = bySlots === "deepen" ? askOf(next, state, sp) : (asks.find((a) => a.question.id === next!.id) ?? askOf(next, state, sp));
         nextText = questionText(ask, modelText);
         // #851: углубление уже спросило имя — правило имён после ответа его второй раз не спрашивает
         if (nextText !== null && ask.item && ask.recall && "nameAsk" in ask.recall && ask.recall.nameAsk) sp.spine.name_asked = addUnique(sp.spine.name_asked, ask.item.id);
@@ -1311,7 +1331,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (decision.kind === "followup") return askNow(decision.text, { counts: true });
 
       /** Задать уточнение сейчас. `counts: false` — переспрос имени: в лимит уточнений не входит (как name_check до #446). */
-      async function askNow(text: string, o: { counts: boolean }): Promise<AnswerResult> {
+      async function askNow(raw: string, o: { counts: boolean }): Promise<AnswerResult> {
+        // #851 п. 3 (чат V, флаг touch_name_guard): общее уточнение называет тему вопроса — «…запомнилось о папе — …»
+        const text = sp?.spine.name_guard ? withTopic(raw, followupTopic(ask?.item?.id, sp.spine)) : raw;
         state.pending_followup = text;
         if (o.counts) {
           state.asked_followups = pushAsked(state, text);
@@ -1375,7 +1397,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         }
         if (ex) return askExcursion(sessionId, state, question, main, ex, { name, storytellerId });
       }
-      return advance(sessionId, state, question, { storyteller: name, storytellerId, storyId: main.id, wasBlockDone, familyId: main.family_id, prePick });
+      return advance(sessionId, state, question, { storyteller: name, storytellerId, storyId: main.id, wasBlockDone, familyId: main.family_id, prePick, texts: [answer], touched: storyTouched });
     }
   }
 
@@ -1706,7 +1728,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: eq.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
         await markTouched(state, sp, eq, main, marks, { answer, latest: text, latestId: o.latestId });
         const key = baseQuestionId(eq.id);
-        if (res.done || res.missing.length === 0) {
+        // #851 п. 1 (чат V): полнота «собрано», а имени мамы, папы, бабушек и дедушек, супруга нет — углубление с именем
+        const unnamed = sp.spine.name_guard && NAME_ITEMS.includes(exc.item) && !nameKnown(exc.item, sp.spine);
+        if (unnamed) {
+          const was = sp.spine.deepen?.[key];
+          sp.spine.deepen = { ...(sp.spine.deepen ?? {}), [key]: { cue: was?.cue ?? exc.cue, missing: [NAME_NEED, ...res.missing.filter((m) => !isNameNeed(m))].slice(0, 3), storyId: was?.storyId ?? main.id } };
+        } else if (res.done || res.missing.length === 0) {
           state.covered_question_ids = addUnique(state.covered_question_ids, eq.id);
           if (sp.spine.deepen?.[key]) delete sp.spine.deepen[key];
           sp.spine.asked = addUnique(sp.spine.asked, `${exc.item}:told`);
