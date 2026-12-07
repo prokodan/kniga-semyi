@@ -14,6 +14,8 @@
 //   extend — следующий шаг той же сборки продлевает аренду своим run_id;
 //   park   — истории раздела ещё в конвейере: снять захват, проверить снова через REFRESH_PARK_MS (или по готовой истории);
 //   finish — без новых отметок строка уходит; были (rerun) — захват снят, строка ждёт свой due_at — ровно одна пересборка.
+// Чат 1D — вечные записи: «timer» не перевзводит уже стоящую отметку (markTimer); предохранитель — отметка старше
+// REFRESH_MAX_AGE_MS без новой причины закрывается (шаг снова упал / ждёт — refreshTick; никто не трогал — sweep).
 import type { LifeBlock } from "@/lib/types";
 
 /** Окно тишины после правки («Решения», «Вписать руками»): ещё правка в окне — сборка сдвигается. */
@@ -26,6 +28,16 @@ export const REFRESH_LEASE_MS = 150_000;
 export const REFRESH_PARK_MS = 30_000;
 /** На семью — не больше стольких разделов в сборке одновременно. */
 export const REFRESH_MAX_PER_FAMILY = 2;
+/** Чат 1D, предохранитель: отметка старше стольких часов без новой причины закрывается (CHAPTER_REFRESH_MAX_AGE_H). */
+export const REFRESH_MAX_AGE_H = 6;
+export const REFRESH_MAX_AGE_MS = REFRESH_MAX_AGE_H * 60 * 60_000;
+
+/** Порог предохранителя из окружения (часы, можно дробные); пусто / мусор / ≤ 0 — по умолчанию 6 ч. */
+export function refreshMaxAgeMs(raw: string | undefined | null): number {
+  const h = Number(String(raw ?? "").trim().replace(",", "."));
+  return raw != null && String(raw).trim() !== "" && Number.isFinite(h) && h > 0 ? Math.round(h * 60 * 60_000) : REFRESH_MAX_AGE_MS;
+}
+
 /** Отметка висит так долго без сборки — страница перестаёт показывать «Собираем» (подхватит таймер). */
 export const REFRESH_STALE_MS = 15 * 60_000;
 
@@ -60,6 +72,11 @@ export interface RefreshStore {
   get(key: RefreshKey): Promise<RefreshRow | null>;
   /** Созревшие строки без живой сборки (для таймера и после конца сборки семьи). */
   due(now: number, o?: { familyId?: string; limit?: number }): Promise<RefreshRow[]>;
+  /**
+   * Чат 1D, предохранитель таймера: удалить брошенные отметки — первая отметка и последнее касание старше maxAgeMs,
+   * сборки нет, новых отметок во время сборки не было (rerun). Возвращает удалённые строки.
+   */
+  sweep(now: number, maxAgeMs: number, limit?: number): Promise<RefreshRow[]>;
 }
 
 export const sameKey = (a: RefreshKey, b: RefreshKey) => a.familyId === b.familyId && a.storytellerId === b.storytellerId && a.block === b.block;
@@ -72,14 +89,31 @@ export function windowFor(reason: RefreshReason): number {
 
 const live = (r: Pick<RefreshRow, "runningUntil">, now: number) => r.runningUntil !== null && r.runningUntil > now;
 
+/** Чат 1D: отметка висит дольше порога с первой отметки — пора закрыть (если за это время не было новой причины). */
+export const tooOld = (r: Pick<RefreshRow, "firstMarkedAt">, now: number, maxAgeMs: number) => now - r.firstMarkedAt > maxAgeMs;
+
+/**
+ * Чат 1D: отметка таймера. Строки нет — ставим «timer» (сразу). Строка уже стоит — НЕ трогаем: таймер — не новая
+ * причина; раньше каждый заход дописывал «timer», двигал updated_at и due_at, и вечная отметка выглядела живой.
+ */
+export async function markTimer(store: RefreshStore, key: RefreshKey, now: number): Promise<{ row: RefreshRow; marked: boolean }> {
+  const have = await store.get(key);
+  if (have) return { row: have, marked: false };
+  return { row: await store.mark(key, "timer", windowFor("timer"), now), marked: true };
+}
+
 /** Хранилище в памяти — те же правила, что функции миграции 20261205160000 (тесты сверяют обе). */
-export function memoryRefreshStore(): RefreshStore & { rows: Map<string, RefreshRow> } {
+export function memoryRefreshStore(): RefreshStore & { rows: Map<string, RefreshRow>; touched: Map<string, number> } {
   const rows = new Map<string, RefreshRow>();
+  /** updated_at строки (как в таблице): любое изменение строки */
+  const touched = new Map<string, number>();
   const copy = (r: RefreshRow): RefreshRow => ({ ...r, reasons: [...r.reasons] });
   return {
     rows,
+    touched,
     async mark(key, reason, windowMs, now) {
       const id = keyId(key);
+      touched.set(id, now);
       const c = rows.get(id);
       const w = Math.max(0, windowMs);
       if (!c) {
@@ -101,27 +135,32 @@ export function memoryRefreshStore(): RefreshStore & { rows: Map<string, Refresh
       const c = rows.get(keyId(key));
       if (!c || c.dueAt > now || live(c, now)) return false;
       Object.assign(c, { runningUntil: now + REFRESH_LEASE_MS, runId, rerun: false });
+      touched.set(keyId(key), now);
       return true;
     },
     async extend(key, runId, now) {
       const c = rows.get(keyId(key));
       if (!c || c.runId !== runId) return false;
       c.runningUntil = now + REFRESH_LEASE_MS;
+      touched.set(keyId(key), now);
       return true;
     },
-    async park(key, runId, dueAt) {
+    async park(key, runId, dueAt, now) {
       const c = rows.get(keyId(key));
       if (!c || c.runId !== runId) return;
       Object.assign(c, { runningUntil: null, runId: null, rerun: false, dueAt });
+      touched.set(keyId(key), now);
     },
-    async finish(key, runId) {
+    async finish(key, runId, now) {
       const c = rows.get(keyId(key));
       if (!c || c.runId !== runId) return null;
       if (!c.rerun) {
         rows.delete(keyId(key));
+        touched.delete(keyId(key));
         return null;
       }
       Object.assign(c, { runningUntil: null, runId: null, rerun: false });
+      touched.set(keyId(key), now);
       return copy(c);
     },
     async get(key) {
@@ -134,6 +173,16 @@ export function memoryRefreshStore(): RefreshStore & { rows: Map<string, Refresh
         .sort((a, b) => a.dueAt - b.dueAt)
         .slice(0, o.limit ?? 8)
         .map(copy);
+    },
+    async sweep(now, maxAgeMs, limit = 50) {
+      const out = [...rows.values()]
+        .filter((r) => tooOld(r, now, maxAgeMs) && now - (touched.get(keyId(r)) ?? r.firstMarkedAt) > maxAgeMs && !live(r, now) && !r.rerun)
+        .slice(0, limit);
+      for (const r of out) {
+        rows.delete(keyId(r));
+        touched.delete(keyId(r));
+      }
+      return out.map(copy);
     },
   };
 }
@@ -150,7 +199,10 @@ export type TickResult =
   | { kind: "next"; runId: string } // есть следующий шаг — той же сборкой (run_id)
   | { kind: "parked"; dueAt: number } // истории ещё готовятся
   | { kind: "done" } // собрано, новых отметок не было — строки нет
-  | { kind: "rerun"; dueAt: number }; // во время сборки пришли отметки — ровно одна пересборка с dueAt
+  | { kind: "rerun"; dueAt: number } // во время сборки пришли отметки — ровно одна пересборка с dueAt
+  // чат 1D, предохранитель: шаг снова не довёл сборку (упал / ждёт истории), а отметке больше maxAgeMs и новых причин
+  // во время сборки не было — строка закрыта (без пересборки); error — текст сбоя шага (в лог — только начало)
+  | { kind: "closed"; ageMs: number; why: "error" | "waiting"; error?: string };
 
 /**
  * Один заход очереди: захват (или продление своей аренды) → шаг сборки → что дальше. Без своего runId — новый захват;
@@ -159,7 +211,15 @@ export type TickResult =
 export async function refreshTick(
   store: RefreshStore,
   key: RefreshKey,
-  o: { runId?: string | null; newRunId: () => string; now: () => number; step: () => Promise<StepOutcome>; lastStep?: boolean },
+  o: {
+    runId?: string | null;
+    newRunId: () => string;
+    now: () => number;
+    step: () => Promise<StepOutcome>;
+    lastStep?: boolean;
+    /** Чат 1D: порог предохранителя (по умолчанию REFRESH_MAX_AGE_MS) */
+    maxAgeMs?: number;
+  },
 ): Promise<TickResult> {
   let runId = o.runId ?? null;
   if (runId) {
@@ -168,14 +228,30 @@ export async function refreshTick(
     runId = o.newRunId();
     if (!(await store.claim(key, runId, o.now()))) return { kind: "lost" };
   }
+  const maxAgeMs = o.maxAgeMs ?? REFRESH_MAX_AGE_MS;
+  /**
+   * Чат 1D: шаг не довёл сборку. Отметка старше порога — закрыть тем же finish (новая отметка во время сборки — rerun —
+   * строку оставит: это новая причина); иначе — снять захват «на потом», как раньше.
+   */
+  const giveUp = async (why: "error" | "waiting", error?: string): Promise<TickResult | null> => {
+    const row = await store.get(key);
+    if (!row || row.runId !== runId || !tooOld(row, o.now(), maxAgeMs)) return null;
+    const left = await store.finish(key, runId, o.now());
+    if (left) return { kind: "rerun", dueAt: left.dueAt };
+    return { kind: "closed", ageMs: o.now() - row.firstMarkedAt, why, ...(error ? { error } : {}) };
+  };
   let res: StepOutcome;
   try {
     res = await o.step();
   } catch (e) {
+    const closed = await giveUp("error", (e as Error)?.message?.slice(0, 200)).catch(() => null);
+    if (closed) return closed;
     await store.park(key, runId, o.now() + REFRESH_PARK_MS, o.now()).catch(() => undefined);
     throw e;
   }
   if (res.waiting) {
+    const closed = await giveUp("waiting");
+    if (closed) return closed;
     const dueAt = o.now() + REFRESH_PARK_MS;
     await store.park(key, runId, dueAt, o.now());
     return { kind: "parked", dueAt };

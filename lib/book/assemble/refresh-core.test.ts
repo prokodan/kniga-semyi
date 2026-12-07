@@ -2,13 +2,16 @@
 // миграции refresh-sql.test.ts). Время — своё, без таймеров; сборка — счётчик шагов.
 import { describe, expect, it } from "vitest";
 import {
+  REFRESH_MAX_AGE_MS,
   REFRESH_CEILING_MS,
   REFRESH_LEASE_MS,
   REFRESH_PARK_MS,
   REFRESH_STALE_MS,
   REFRESH_WINDOW_MS,
   fastView,
+  markTimer,
   memoryRefreshStore,
+  refreshMaxAgeMs,
   refreshTick,
   windowFor,
   type RefreshKey,
@@ -216,5 +219,104 @@ describe("chapter_fast: страница раздела", () => {
   it("глава из казахского оригинала — этап по казахской строке", () => {
     const r = mark(["closed"], { running: true });
     expect(fastView({ refresh: r, chapters: [ch("kk", "checking"), ch("ru", "translating")], base: "kk" }, at(5)).stage).toBe("check");
+  });
+});
+
+describe("чат 1D: таймер не перевзводит, предохранитель закрывает вечные записи", () => {
+  const H = 60 * 60_000;
+
+  it("таймер без новой причины не трогает стоящую отметку: reasons, due_at, first_marked_at прежние", async () => {
+    const store = memoryRefreshStore();
+    const first = await markTimer(store, KEY, at(0));
+    expect(first.marked).toBe(true);
+    expect(first.row.reasons).toEqual(["timer"]);
+    // заход упал — строка «на потом» (как в проде: due_at = +30 с, run_id = null)
+    await expect(refreshTick(store, KEY, { newRunId: () => "r1", now: () => at(1), step: async () => { throw new Error("book_chapters: null value"); } })).rejects.toThrow(/null value/);
+    const parked = (await store.get(KEY))!;
+    expect(parked).toMatchObject({ runId: null, runningUntil: null, dueAt: at(1) + REFRESH_PARK_MS });
+    const touchedBefore = store.touched.get("fam|st|roots");
+    // следующие заходы таймера (каждые 5 мин) — строка та же, причина «timer» не дописывается, updated_at не двигается
+    for (const m of [5, 10, 15]) {
+      const again = await markTimer(store, KEY, at(m * 60));
+      expect(again.marked).toBe(false);
+      expect(await store.get(KEY)).toEqual(parked);
+    }
+    expect(store.touched.get("fam|st|roots")).toBe(touchedBefore);
+    // настоящая причина — по-прежнему отметка
+    await store.mark(KEY, "decision", REFRESH_WINDOW_MS, at(20 * 60));
+    expect((await store.get(KEY))!.reasons).toEqual(["timer", "decision"]);
+  });
+
+  it("строки нет — таймер ставит отметку «сразу»; сборка без дела (готово) — строка удалена", async () => {
+    const store = memoryRefreshStore();
+    expect((await markTimer(store, KEY, at(0))).row.dueAt).toBe(at(0));
+    expect(await refreshTick(store, KEY, { newRunId: () => "r1", now: () => at(0), step: async () => ({ more: false }) })).toEqual({ kind: "done" });
+    expect(await store.get(KEY)).toBeNull();
+  });
+
+  it("шаг падает: моложе порога — «на потом» и ошибка дальше; старше — запись закрыта, ошибка не летит", async () => {
+    const store = memoryRefreshStore();
+    await markTimer(store, KEY, at(0));
+    const boom = async (): Promise<StepOutcome> => {
+      throw new Error("book_chapters: null value in column source_hash");
+    };
+    await expect(refreshTick(store, KEY, { newRunId: () => "a", now: () => at(0) + 5 * H, step: boom })).rejects.toThrow();
+    expect(await store.get(KEY)).not.toBeNull();
+    const t = at(0) + REFRESH_MAX_AGE_MS + 60_000;
+    const res = await refreshTick(store, KEY, { newRunId: () => "b", now: () => t, step: boom });
+    expect(res).toMatchObject({ kind: "closed", why: "error", ageMs: REFRESH_MAX_AGE_MS + 60_000 });
+    expect((res as { error?: string }).error).toMatch(/source_hash/);
+    expect(await store.get(KEY)).toBeNull();
+  });
+
+  it("истории раздела не готовы дольше порога — запись закрыта (waiting); моложе — parked", async () => {
+    const store = memoryRefreshStore();
+    await store.mark(KEY, "closed", 0, at(0));
+    const wait = async (): Promise<StepOutcome> => ({ more: false, waiting: true });
+    expect((await refreshTick(store, KEY, { newRunId: () => "a", now: () => at(0) + H, step: wait })).kind).toBe("parked");
+    const res = await refreshTick(store, KEY, { newRunId: () => "b", now: () => at(0) + 7 * H, step: wait, maxAgeMs: 6 * H });
+    expect(res).toMatchObject({ kind: "closed", why: "waiting" });
+    expect(await store.get(KEY)).toBeNull();
+  });
+
+  it("новая причина во время сборки — предохранитель не закрывает: отметка начинает новую волну и ждёт пересборки", async () => {
+    const store = memoryRefreshStore();
+    await store.mark(KEY, "timer", 0, at(0));
+    const t = at(0) + 7 * H;
+    const run = refreshTick(store, KEY, {
+      newRunId: () => "a",
+      now: () => t,
+      step: async () => {
+        await store.mark(KEY, "decision", REFRESH_WINDOW_MS, t);
+        throw new Error("упал");
+      },
+    });
+    await expect(run).rejects.toThrow("упал");
+    expect(await store.get(KEY)).toMatchObject({ runId: null, firstMarkedAt: t, reasons: ["timer", "decision"] });
+  });
+
+  it("sweep: брошенная (не трогали дольше порога) — закрыта; тронутая недавно, идущая сборка, rerun — остаются", async () => {
+    const store = memoryRefreshStore();
+    const k2: RefreshKey = { ...KEY, block: "youth" };
+    const k3: RefreshKey = { ...KEY, block: "love" };
+    await store.mark(KEY, "timer", 0, at(0));
+    await store.mark(k2, "timer", 0, at(0));
+    await store.mark(k3, "timer", 0, at(0));
+    await store.claim(k2, "r2", at(0) + 6 * H + 10_000); // идёт сборка (тронута недавно, аренда жива)
+    await store.mark(k3, "edit", REFRESH_WINDOW_MS, at(0) + 5 * H); // недавняя правка
+    const gone = await store.sweep(at(0) + 6 * H + 20_000, REFRESH_MAX_AGE_MS);
+    expect(gone.map((r) => r.block)).toEqual(["roots"]);
+    expect(await store.get(KEY)).toBeNull();
+    expect(await store.get(k2)).not.toBeNull();
+    expect(await store.get(k3)).not.toBeNull();
+  });
+
+  it("порог из окружения: часы (в т.ч. дробные); пусто / мусор / ≤ 0 — 6 ч", () => {
+    expect(refreshMaxAgeMs(undefined)).toBe(6 * H);
+    expect(refreshMaxAgeMs("")).toBe(6 * H);
+    expect(refreshMaxAgeMs("abc")).toBe(6 * H);
+    expect(refreshMaxAgeMs("0")).toBe(6 * H);
+    expect(refreshMaxAgeMs("2")).toBe(2 * H);
+    expect(refreshMaxAgeMs("1,5")).toBe(1.5 * H);
   });
 });

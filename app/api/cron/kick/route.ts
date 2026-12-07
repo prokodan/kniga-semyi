@@ -4,7 +4,7 @@ import { env, isSupabaseConfigured } from "@/lib/env";
 import { dueChapters } from "@/lib/book/assemble/job";
 import { getDb } from "@/lib/db";
 import { runKick } from "@/lib/pipeline/kick";
-import { fireDue, fireDueRefreshes } from "@/lib/book/assemble/refresh";
+import { closeStuckRefreshes, fireDue, fireDueRefreshes } from "@/lib/book/assemble/refresh";
 import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
@@ -43,7 +43,10 @@ async function handle(req: Request) {
     // Чат T (флаг chapter_fast): страховка очереди пересборки — созревшие отметки, которые никто не захватил (функцию
     // убили, страница закрыта). Захват решит, кто соберёт; без флага строк нет — один лёгкий запрос.
     let refresh = 0;
+    let refreshClosed = 0;
     try {
+      // чат 1D, предохранитель: брошенные отметки старше CHAPTER_REFRESH_MAX_AGE_H (никто не трогал) — закрыть
+      if (!dryRun) refreshClosed = await closeStuckRefreshes(getDb());
       refresh = dryRun ? 0 : await fireDueRefreshes(getDb(), new URL(req.url).origin, secret);
       if (refresh) console.log(`[kick] очередь глав: ${refresh}`);
     } catch (e) {
@@ -62,7 +65,7 @@ async function handle(req: Request) {
     }
     // P1a (флаг bot_v2): тем же таймером — заход тревог бота своей функцией; ответа не ждём, kick от него не зависит.
     if (!dryRun && flag("bot_v2")) await fireAlerts(new URL(req.url).origin, secret);
-    return json({ ok: true, dry_run: dryRun, ...report, chapters, ...(refresh ? { refresh } : {}), tales, ms: Date.now() - started });
+    return json({ ok: true, dry_run: dryRun, ...report, chapters, ...(refresh ? { refresh } : {}), ...(refreshClosed ? { refresh_closed: refreshClosed } : {}), tales, ms: Date.now() - started });
   } catch (e) {
     console.error("[kick]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
