@@ -1,11 +1,13 @@
 // События из GitHub Actions и фильтр по настройкам чата.
 import { z } from "zod";
+import { scrub } from "./privacy";
 import { escapeHtml } from "./telegram";
 
 export const EVENTS = ["ci_failed", "pr_opened", "pr_merged", "deploy", "smoke", "ai_models", "digest", "quality"] as const;
 export type NotifyEventName = (typeof EVENTS)[number];
 
-export type Prefs = Record<NotifyEventName | "quiet_hours", boolean>;
+/** alerts — тревоги сервиса (bot_v2): приходят не из Actions, их собирает сам бот (lib/bot/alerts.ts). */
+export type Prefs = Record<NotifyEventName | "alerts" | "quiet_hours", boolean>;
 
 export const DEFAULT_PREFS: Prefs = {
   ci_failed: true,
@@ -17,6 +19,7 @@ export const DEFAULT_PREFS: Prefs = {
   digest: true,
   // #355: контур качества — «предложение готово, eval: …» и «одобрено / отклонено» (workflow eval)
   quality: true,
+  alerts: true,
   quiet_hours: true,
 };
 
@@ -29,6 +32,7 @@ export const PREF_LABELS: Record<keyof Prefs, string> = {
   ai_models: "ai-models",
   digest: "Утренняя сводка 09:00",
   quality: "Контур качества",
+  alerts: "Тревоги сервиса",
   quiet_hours: "Тихие часы 23:00–08:00",
 };
 
@@ -61,6 +65,15 @@ export function decide(event: NotifyEventName, prefs: Prefs, now: Date): Decisio
   return { deliver: true, silent: prefs.quiet_hours && isQuietTime(now) };
 }
 
+/**
+ * Тревога (bot_v2): выключены «Тревоги сервиса» — не шлём; критичная — всегда со звуком; некритичная в тихие часы —
+ * без звука (утром видно, что было ночью).
+ */
+export function decideAlert(critical: boolean, prefs: Prefs, now: Date): Decision {
+  if (!prefs.alerts) return { deliver: false, reason: `уведомление «${PREF_LABELS.alerts}» выключено` };
+  return { deliver: true, silent: !critical && prefs.quiet_hours && isQuietTime(now) };
+}
+
 const ICON: Record<NotifyEventName, string> = {
   ci_failed: "🔴",
   pr_opened: "👀",
@@ -72,10 +85,15 @@ const ICON: Record<NotifyEventName, string> = {
   quality: "🧪",
 };
 
-/** Текст из workflow — обычный, экранируем; ссылку даём отдельной строкой. */
-export function formatEvent(e: NotifyEvent): string {
+/**
+ * Текст из workflow — обычный, обезличиваем (P1a: токены, ссылки с токеном, id семей, контакты) и экранируем;
+ * ссылку даём отдельной строкой.
+ */
+export function formatEvent(e: NotifyEvent, salt?: string): string {
   const icon = e.status === "failed" ? "🔴" : e.event === "smoke" && e.status === "ok" ? "🟢" : ICON[e.event];
-  const text = e.text ? escapeHtml(e.text) : PREF_LABELS[e.event];
-  const startsWithIcon = /^\p{Extended_Pictographic}/u.test(e.text ?? "");
-  return `${startsWithIcon ? "" : `${icon} `}${text}${e.url && !(e.text ?? "").includes(e.url) ? `\n${escapeHtml(e.url)}` : ""}`;
+  const raw = e.text ? scrub(e.text, salt) : "";
+  const url = e.url ? scrub(e.url, salt) : "";
+  const text = raw ? escapeHtml(raw) : PREF_LABELS[e.event];
+  const startsWithIcon = /^\p{Extended_Pictographic}/u.test(raw);
+  return `${startsWithIcon ? "" : `${icon} `}${text}${url && !raw.includes(url) ? `\n${escapeHtml(url)}` : ""}`;
 }

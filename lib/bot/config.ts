@@ -1,4 +1,4 @@
-// Настройки бота-пульта (I16). Читаются из окружения только на сервере.
+// Настройки бота-пульта (I16 → P1a «пульт сервиса»). Читаются из окружения только на сервере.
 // lib/env.ts — общий файл Z6; переменные бота держим здесь, чтобы не трогать контракт.
 
 export type BotConfig = {
@@ -18,42 +18,57 @@ export type BotConfig = {
   stagingSupabaseUrl?: string;
   /** Адрес staging / превью вручную (#211); иначе — последнее превью из GitHub Deployments. */
   stagingUrl?: string;
-  /** Вехи для обратного отсчёта — из BOT_MILESTONES, не из кода. */
-  milestones: Milestone[];
+  /** P1a: соль псевдонимов семей (BOT_PSEUDO_SALT). Нет соли — бот не показывает никаких id семей. */
+  pseudoSalt?: string;
+  /** P1a: лимиты тарифа Supabase для тревоги «база / хранилище», байты (BOT_DB_LIMIT_MB, BOT_STORAGE_LIMIT_MB). */
+  limits: { dbBytes: number; storageBytes: number };
+  /** Окружение Vercel: вне production тревоги помечаются «🧪 staging». */
+  vercelEnv?: string;
 };
 
-export type Milestone = { title: string; at: Date };
+// ---------- P1a: константы сервиса ----------
 
-/** По умолчанию (решение Данила 27.11): видео полуфинала до 27.11 23:59, финал 6.12. */
-export const DEFAULT_MILESTONES = "2026-11-27T23:59+05:00=Видео полуфинала;2026-12-06T10:00+05:00=Финал Startup-Nunchi";
+/** Порог k-анонимности: группа меньше K_MIN показывается как «<3», без списка. */
+export const K_MIN = 3;
 
-/**
- * «ISO=название;ISO=название» → вехи по времени. Плохие куски пропускаются (бот не падает из-за опечатки в Env).
- * Пример: BOT_MILESTONES="2026-12-06T10:00+05:00=Финал;2027-01-15T00:00+05:00=v2: языки".
- */
-export function parseMilestones(raw: string | undefined): Milestone[] {
-  const list = (raw ?? DEFAULT_MILESTONES)
-    .split(/[;\n]/)
-    .map((part) => {
-      const i = part.indexOf("=");
-      if (i < 0) return null;
-      const at = new Date(part.slice(0, i).trim());
-      const title = part.slice(i + 1).trim();
-      return Number.isNaN(at.getTime()) || !title ? null : { title, at };
-    })
-    .filter((m): m is Milestone => m !== null)
-    .sort((a, b) => a.at.getTime() - b.at.getTime());
-  return list.length || raw === undefined ? list : parseMilestones(undefined);
-}
+/** Курс для /costs и сводки: $1 = 480 ₸ (решение 07.12; поменять — здесь). */
+export const KZT_PER_USD = 480;
 
-/** Ближайшая будущая веха; если все прошли — null. */
-export function nextMilestone(list: Milestone[], now: Date): Milestone | null {
-  return list.find((m) => m.at.getTime() > now.getTime()) ?? null;
-}
+/** Тариф Supabase Free по умолчанию: база 500 МБ, хранилище 1 ГБ. Pro — задать BOT_DB_LIMIT_MB / BOT_STORAGE_LIMIT_MB. */
+export const DEFAULT_DB_LIMIT_MB = 500;
+export const DEFAULT_STORAGE_LIMIT_MB = 1024;
+
+/** Пороги тревог (bot_v2). Все — «разумные по умолчанию», меняются здесь одним PR. */
+export const ALERTS = {
+  /** Истории в обработке (uploaded…translating) дольше N минут — «зависли». */
+  storyStuckMin: 15,
+  /** Истории, ушедшие в failed за последние N минут. Любая такая — тревога. */
+  storyFailedWindowMin: 60,
+  /** Главы в очереди пересборки (chapter_refresh) дольше N минут с первой отметки. */
+  refreshStuckMin: 20,
+  /** Доля неудачных вызовов ИИ (error / timeout / rate_limited) за час. */
+  aiErrorShare: 0.3,
+  /** …при не меньше стольких вызовах за час (иначе одна ошибка = 100 %). */
+  aiErrorMinCalls: 10,
+  /** Расход ИИ за последний час, $. */
+  aiSpendHourUsd: 1,
+  /** Лимиты базы и хранилища: тревога и повтор. */
+  limitWarn: 0.8,
+  limitCrit: 0.9,
+  /** Сводка 09:00 должна уйти к 09:15 Алматы. */
+  digestDeadlineMin: 9 * 60 + 15,
+  /** Повтор активной тревоги не чаще, чем раз в N часов. */
+  repeatHours: 6,
+} as const;
 
 function read(name: string): string | undefined {
   const v = process.env[name];
   return v && v.trim() !== "" ? v.trim() : undefined;
+}
+
+function mb(name: string, fallback: number): number {
+  const n = Number(read(name));
+  return (Number.isFinite(n) && n > 0 ? n : fallback) * 1024 * 1024;
 }
 
 export function getBotConfig(): BotConfig {
@@ -69,7 +84,9 @@ export function getBotConfig(): BotConfig {
     vercelUrl: (read("BOT_VERCEL_URL") ?? "https://vercel.com/dashboard").replace(/\/+$/, ""),
     stagingSupabaseUrl: read("BOT_STAGING_SUPABASE_URL") ?? read("STAGING_SUPABASE_URL"),
     stagingUrl: read("BOT_STAGING_URL")?.replace(/\/+$/, ""),
-    milestones: parseMilestones(read("BOT_MILESTONES")),
+    pseudoSalt: read("BOT_PSEUDO_SALT"),
+    limits: { dbBytes: mb("BOT_DB_LIMIT_MB", DEFAULT_DB_LIMIT_MB), storageBytes: mb("BOT_STORAGE_LIMIT_MB", DEFAULT_STORAGE_LIMIT_MB) },
+    vercelEnv: read("VERCEL_ENV"),
   };
 }
 

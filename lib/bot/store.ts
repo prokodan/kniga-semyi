@@ -18,7 +18,16 @@ export interface BotStore {
   /** Баланс ИИ, который Данил указал кнопкой «💰 Баланс ИИ»: сумма на счёте провайдера и момент, когда её указали. */
   getBalances(): Promise<Balances>;
   saveBalances(b: Balances): Promise<void>;
+  /** P1a (bot_v2): активные тревоги — когда началась и когда последний раз отправлена (антиспам). */
+  getAlertState(): Promise<AlertState>;
+  saveAlertState(s: AlertState): Promise<void>;
 }
+
+/** Ключ тревоги → { текст, с какого момента, когда отправлена }. Только обезличенные строки. */
+export type AlertState = Record<string, { text: string; since: string; sentAt: string; critical: boolean }>;
+
+/** Служебная строка bot_settings (chat_id = -2): prefs = AlertState. */
+const ALERTS_ROW = -2;
 
 export type BalanceProvider = "gemini" | "openai";
 export type Balances = Partial<Record<BalanceProvider, { usd: number; at: string }>>;
@@ -63,6 +72,13 @@ export class MemoryBotStore implements BotStore {
   }
   async saveBalances(b: Balances) {
     this.balances = { ...b };
+  }
+  alerts: AlertState = {};
+  async getAlertState() {
+    return structuredClone(this.alerts);
+  }
+  async saveAlertState(s: AlertState) {
+    this.alerts = structuredClone(s);
   }
 }
 
@@ -116,6 +132,17 @@ export class SupabaseBotStore implements BotStore {
     const { error } = await this.db
       .from("bot_settings")
       .upsert({ chat_id: BALANCES_ROW, prefs: b, updated_at: new Date().toISOString() });
+    if (error) throw new Error(`bot_settings: ${error.message}`);
+  }
+  async getAlertState() {
+    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", ALERTS_ROW).maybeSingle();
+    if (error) throw new Error(`bot_settings: ${error.message}`);
+    return ((data?.prefs as AlertState | undefined) ?? {}) as AlertState;
+  }
+  async saveAlertState(s: AlertState) {
+    const { error } = await this.db
+      .from("bot_settings")
+      .upsert({ chat_id: ALERTS_ROW, prefs: s, updated_at: new Date().toISOString() });
     if (error) throw new Error(`bot_settings: ${error.message}`);
   }
 }

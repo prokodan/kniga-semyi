@@ -1,5 +1,4 @@
 // Сводка бота (#212) — чистые функции: тексты из уже собранных данных, без сети и базы.
-import { nextMilestone, type Milestone } from "./config";
 import type { GhRun } from "./github";
 import { almatyHour } from "./notify";
 import type { Overview } from "./tasks";
@@ -22,27 +21,6 @@ export function greeting(now: Date): string {
   if (h >= 12 && h < 18) return "🌤 Добрый день";
   if (h >= 18 && h < 23) return "🌆 Добрый вечер";
   return "🌙 Доброй ночи";
-}
-
-export function countdown(now: Date, to: Date): string {
-  const ms = to.getTime() - now.getTime();
-  if (ms <= 0) return "уже прошло";
-  const h = Math.floor(ms / 3_600_000);
-  const d = Math.floor(h / 24);
-  return d > 0 ? `${d} дн ${h % 24} ч` : `${h} ч ${Math.floor((ms % 3_600_000) / 60_000)} мин`;
-}
-
-/** «27.11 23:59» по Алматы. */
-export function almatyDate(d: Date): string {
-  const x = new Date(d.getTime() + 5 * 3_600_000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(x.getUTCDate())}.${p(x.getUTCMonth() + 1)} ${p(x.getUTCHours())}:${p(x.getUTCMinutes())}`;
-}
-
-export function milestoneLine(list: Milestone[], now: Date): string {
-  const m = nextMilestone(list, now);
-  if (!m) return "🎯 Все вехи пройдены — дальше v2 (языки и масштаб)";
-  return `🎯 ${e(m.title)} (${almatyDate(m.at)}): через <b>${countdown(now, m.at)}</b>`;
 }
 
 /** Красные проверки: workflow, у которого последний запуск на main за сутки — failure. Починенные — отдельно. */
@@ -114,7 +92,6 @@ export function aiLine(s: DigestStats, staging?: DigestStats | null): string {
 
 export type DigestInput = {
   now: Date;
-  milestones: Milestone[];
   overview: Overview;
   /** null — не удалось прочитать Actions */
   runs: GhRun[] | null;
@@ -129,7 +106,7 @@ export type DigestInput = {
 export function buildDigest(d: DigestInput): string {
   const gh = `https://github.com/${d.repo}`;
   const a = (href: string, text: string) => `<a href="${e(href)}">${e(text)}</a>`;
-  const lines: string[] = [`<b>${greeting(d.now)}! Сводка «Книги семьи»</b>`, milestoneLine(d.milestones, d.now)];
+  const lines: string[] = [`<b>${greeting(d.now)}! Сводка «Книги семьи»</b>`];
   const alerts: string[] = [];
 
   if (d.runs) {

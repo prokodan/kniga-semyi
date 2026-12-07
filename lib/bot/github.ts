@@ -41,18 +41,19 @@ export interface GithubApi {
   listIssues(): Promise<GhIssue[]>;
   listPulls(): Promise<GhPull[]>;
   findMilestone(title: string): Promise<Milestone | null>;
-  assign(issue: number, login: string): Promise<string[]>;
-  unassign(issue: number, login: string): Promise<void>;
-  addLabel(issue: number, label: string): Promise<void>;
-  removeLabel(issue: number, label: string): Promise<void>;
   dispatch(workflow: string, inputs?: Record<string, string>): Promise<void>;
   /** Запуски workflows на main с момента since (ISO). */
   listMainRuns(since: string): Promise<GhRun[]>;
   /** Последнее успешное превью (environment «Preview…» в GitHub Deployments) или null. */
   latestPreview(): Promise<Preview | null>;
-  /** Текст файла из main (для HANDOFF §7) или null. */
-  readFile(path: string): Promise<string | null>;
+  /** P1a /work: проверки коммита (check runs) — сводка по состояниям. */
+  checksFor(sha: string): Promise<Checks>;
+  /** P1a /status: голова main — sha и время коммита. */
+  mainHead(): Promise<{ sha: string; at: string | null } | null>;
 }
+
+/** Сводка проверок коммита: сколько зелёных, красных, ещё идут; имена красных. */
+export type Checks = { success: number; failure: number; pending: number; failed: string[] };
 
 const TTL_MS = 60_000;
 type CacheEntry = { at: number; value: unknown };
@@ -116,10 +117,6 @@ export function createGithub(opts: {
     return out;
   }
 
-  function invalidate() {
-    for (const k of cache.keys()) if (k.startsWith(opts.repo)) cache.delete(k);
-  }
-
   return {
     canWrite: Boolean(opts.token),
     repo: opts.repo,
@@ -128,27 +125,6 @@ export function createGithub(opts: {
     async findMilestone(title) {
       const list = await cachedGet<Milestone[]>("/milestones?state=all&per_page=100");
       return list.find((m) => m.title === title) ?? null;
-    },
-    async assign(issue, login) {
-      const res = await call<{ assignees: { login: string }[] }>("POST", `/issues/${issue}/assignees`, { assignees: [login] });
-      invalidate();
-      return res.assignees.map((a) => a.login);
-    },
-    async unassign(issue, login) {
-      await call("DELETE", `/issues/${issue}/assignees`, { assignees: [login] });
-      invalidate();
-    },
-    async addLabel(issue, label) {
-      await call("POST", `/issues/${issue}/labels`, { labels: [label] });
-      invalidate();
-    },
-    async removeLabel(issue, label) {
-      try {
-        await call("DELETE", `/issues/${issue}/labels/${encodeURIComponent(label)}`);
-      } catch (e) {
-        if (!(e instanceof GithubError && e.status === 404)) throw e; // метки и не было
-      }
-      invalidate();
     },
     async dispatch(workflow, inputs) {
       await call("POST", `/actions/workflows/${workflow}/dispatches`, { ref: "main", ...(inputs ? { inputs } : {}) });
@@ -170,10 +146,26 @@ export function createGithub(opts: {
       }
       return null;
     },
-    async readFile(path) {
+    async checksFor(sha) {
+      type Run = { name: string; status: string; conclusion: string | null };
+      const res = await cachedGet<{ check_runs: Run[] }>(`/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`);
+      // Повторные запуски одной проверки — берём последний (GitHub отдаёт новые первыми).
+      const latest = new Map<string, Run>();
+      for (const r of res.check_runs) if (!latest.has(r.name)) latest.set(r.name, r);
+      const out: Checks = { success: 0, failure: 0, pending: 0, failed: [] };
+      for (const r of latest.values()) {
+        if (r.status !== "completed") out.pending++;
+        else if (["failure", "timed_out", "action_required", "startup_failure"].includes(r.conclusion ?? "")) {
+          out.failure++;
+          out.failed.push(r.name);
+        } else out.success++;
+      }
+      return out;
+    },
+    async mainHead() {
       try {
-        const res = await cachedGet<{ content?: string; encoding?: string }>(`/contents/${path}?ref=main`);
-        return res.content && res.encoding === "base64" ? Buffer.from(res.content, "base64").toString("utf8") : null;
+        const c = await cachedGet<{ sha: string; commit?: { committer?: { date?: string } } }>("/commits/main");
+        return { sha: c.sha, at: c.commit?.committer?.date ?? null };
       } catch {
         return null;
       }

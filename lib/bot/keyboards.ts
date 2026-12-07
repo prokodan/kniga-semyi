@@ -1,15 +1,11 @@
 // Инлайн-клавиатуры. callback_data ≤ 64 байт: «раздел:аргумент».
 import type { Keyboard } from "./telegram";
 import { PREF_LABELS, type Prefs } from "./notify";
-import type { Task } from "./tasks";
 
 export const BACK: Keyboard = [[{ text: "⬅️ Меню", callback_data: "menu" }]];
 
 export const MENU: Keyboard = [
-  [
-    { text: "📊 Прогресс", callback_data: "progress" },
-    { text: "🧭 Очередь", callback_data: "queue" },
-  ],
+  [{ text: "📊 Прогресс", callback_data: "progress" }],
   [
     { text: "📰 Сводка", callback_data: "digest" },
     { text: "💰 Баланс ИИ", callback_data: "balance" },
@@ -24,6 +20,21 @@ export const MENU: Keyboard = [
   ],
   [{ text: "🔔 Уведомления", callback_data: "prefs" }],
 ];
+
+/** P1a (bot_v2): пульт сервиса — сверху статус, расходы, работа, флаги. */
+export const MENU_V2: Keyboard = [
+  [
+    { text: "🟢 Статус", callback_data: "status" },
+    { text: "💸 Расходы", callback_data: "costs" },
+  ],
+  [
+    { text: "🛠 Работа", callback_data: "work" },
+    { text: "🚩 Флаги", callback_data: "flags" },
+  ],
+  ...MENU,
+];
+
+export const menu = (v2: boolean): Keyboard => (v2 ? MENU_V2 : MENU);
 
 /** «💰 Баланс ИИ»: указать текущую сумму на счёте — бот дальше вычитает расход сам. */
 export const BALANCE: Keyboard = [
@@ -55,25 +66,14 @@ export const HELP: Keyboard = [
 
 export const HELP_BACK: Keyboard = [[{ text: "⬅️ Инструкции", callback_data: "help" }], ...BACK];
 
-export function queueKeyboard(ready: Task[]): Keyboard {
-  const rows: Keyboard = ready.slice(0, 12).map((t) => [
-    { text: `✋ Взять ${t.code ?? `#${t.number}`}`, callback_data: `take:${t.number}` },
-    { text: "📝 Промпт", callback_data: `prompt:${t.number}` },
-  ]);
-  return [...rows, [{ text: "🔄 Обновить", callback_data: "queue" }], ...BACK];
-}
-
 export const HEALTH: Keyboard = [
-  [
-    { text: "▶️ Запустить smoke", callback_data: "run:smoke" },
-    { text: "🤖 Подобрать модели", callback_data: "run:ai-models" },
-  ],
+  [{ text: "▶️ Запустить smoke", callback_data: "run:smoke" }],
   [{ text: "🔄 Проверить ещё раз", callback_data: "health" }],
   ...BACK,
 ];
 
-export function prefsKeyboard(p: Prefs): Keyboard {
-  const keys = Object.keys(PREF_LABELS) as (keyof Prefs)[];
+export function prefsKeyboard(p: Prefs, v2 = false): Keyboard {
+  const keys = (Object.keys(PREF_LABELS) as (keyof Prefs)[]).filter((k) => v2 || k !== "alerts");
   return [...keys.map((k) => [{ text: `${p[k] ? "✅" : "⬜️"} ${PREF_LABELS[k]}`, callback_data: `pref:${k}` }]), ...BACK];
 }
 
