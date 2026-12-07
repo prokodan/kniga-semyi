@@ -12,7 +12,7 @@
 //   • text   — слово, убранное из мест как бытовое, с заглавной посреди фразы в готовом русском тексте — со строчной
 //     («на Рисе» → «на рисе»); работает вместе с places. Имена и прочие слова с заглавной не трогаем.
 // Не трогает: записи «✓ проверено семьёй» (source = family; им только дописываются главы), прежние написания, текст
-// главы, который правила семья, и главу с переводом ИИ без колонок (kk — он бы удалился триггером), демо-семью.
+// главы, который правила семья, и главу с переводом ИИ без колонок (kk — он бы удалился триггером), фикстуру демо v1 (2B: демо v2+ — как все).
 // Меняется текст (ru / ko) — готовая книга семьи помечается «устарела» (status draft), как при правке словаря.
 // В лог и Summary — только id, числа и первая буква слова: это семьи, а логи Actions публичные. Слова-«места», которые
 // удаляются, целиком показывает вход show_words (по умолчанию выключен) — бытовые слова, не имена людей.
@@ -23,6 +23,7 @@ import { CLEANUP_RULES, cleanupIsEmpty, planDictionaryCleanup, type CleanupChapt
 import { attachChildren, fullSource } from "@/lib/pipeline/sources";
 import type { TreeEdge, TreeStoryteller } from "@/lib/tree/build";
 import type { Story } from "@/lib/types";
+import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры демо v1; демо v2+ (is_demo) — со всеми
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -90,7 +91,7 @@ async function main() {
     out.push(l);
     console.log(l);
   };
-  const all = await rest<{ id: string }[]>("families?select=id&is_demo=eq.false&limit=1000");
+  const all = await rest<{ id: string }[]>(`families?select=id&${notSeededDemoFilter()}&limit=1000`);
   const want = SEL === "all" ? null : SEL.split(",").map((s) => s.trim()).filter(Boolean);
   const families = want ? all.filter((f) => want.some((w) => f.id.startsWith(w))) : all;
   log(`# entities-cleanup (#778) · ${TARGET} · ${new Date().toISOString()} · ${APPLY ? "ЗАПИСЬ" : "dry run"} · семей: ${families.length} · правила: ${rules.join(", ")}`);

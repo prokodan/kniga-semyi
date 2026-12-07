@@ -6,12 +6,13 @@ import "server-only";
 //   в лог пишем «[stage] …». Настоящий ответ, если придёт позже, роутер всё равно положит в ai_cache.
 //
 // Только демо: истории семей из DEMO_FAMILY_IDS (по storyId) и сказка / картинки демо (по входу шага).
+// 2B: это фикстура демо v1 (lib/demo → SEEDED_DEMO_IDS) — staging и CI; в проде её нет, там режим сцены ничего не подставляет.
+// Демо прода «Пак» и «Хан» сюда не входят: у них свои книги, а готовые ответы здесь — главы вымышленного «Ким».
 // Настоящим семьям чужой текст не подставляем никогда — для них withStageFallback просто вызывает fn().
 // Подключено одной строкой в lib/ai/index.ts: ai.run(...) → withStageFallback(opts.storyId, step, …).
 import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { LifeBlock } from "@/lib/types";
 import {
-  DEMO_FAMILY_IDS,
   DEMO_KIOSK_STORY,
   DEMO_STAGE_RESERVE,
   DEMO_STORY_SEEDS,
@@ -23,6 +24,7 @@ import {
 import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
 import taleV2Demo from "@/fixtures/ai/tale_v2.json";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
+import { SEEDED_DEMO_IDS } from "@/lib/demo";
 import { latinPrompt } from "@/lib/tale/clean";
 
 /** #521: готовая «Сказка 2.0» демо — та же, что у заглушки mock (Журавлёнок; рассказчик демо — дедушка Чер Су) */
@@ -51,7 +53,7 @@ type Seed = Pick<DemoStorySeed, "question_id" | "block" | "transcript" | "edit" 
 };
 
 const SEEDS: DemoStorySeed[] = [...DEMO_STORY_SEEDS, DEMO_KIOSK_STORY];
-const DEMO_FAMILIES = new Set<string>(DEMO_FAMILY_IDS);
+const DEMO_FAMILIES = new Set<string>(SEEDED_DEMO_IDS);
 
 /** История демо по фиксированному ID; followup — запись-уточнение (тогда расшифровка = ответ на уточнение). */
 function seedById(storyId: string): { seed: Seed; followup: number | null } | null {

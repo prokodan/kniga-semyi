@@ -1,34 +1,32 @@
 name: seed-demo
 
-# Демо-семья для питча (I12): пересоздать «Семью Ким · пример» и историю киоска — главы, сказку, книгу PDF.
-# Только вручную: Actions → seed-demo → Run workflow. Ссылки и QR после сброса не меняются.
-# То же самое — кнопка «Сбросить демо» в /admin и `npm run seed:demo` локально.
-# #211: target=staging — база превью (секреты STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY), всегда без ИИ.
-# Книгу PDF собирает сайт: для staging — только если задан секрет STAGING_URL и его /api/health показывает ref базы
-# staging (иначе превью ещё смотрит в прод — собрать книгу там значило бы тронуть демо прода → --skip-book).
-# #222: target=staging — после сида настройки ИИ staging = прод (ai_routes, ai_providers; scripts/ai-config-sync.mjs).
+# Фикстура «демо v1» (I12; «Семья Ким · пример» и киоск «Ли») — главы, сказка, книга PDF — ТОЛЬКО на staging (2B).
+# В проде её больше нет: демо прода — «Пак» и «Хан» (lib/demo), их не пересоздают; старые демо удалены delete-families
+# (include_demo). Вход target оставлен одним вариантом, чтобы запуск не уехал в прод по привычке; скрипт сам откажет
+# без SEED_DEMO_TARGET=staging (lib/demo → seedDemoBlocked), а кнопка «Сбросить демо» в /admin прода скрыта.
+# Только вручную: Actions → seed-demo → Run workflow. Локально: `npm run seed:demo` на локальной базе (supabase start).
+# #211: база превью (секреты STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY), всегда без ИИ.
+# Книгу PDF собирает сайт: только если задан секрет STAGING_URL и его /api/health показывает ref базы staging
+# (иначе превью смотрит в другую базу → --skip-book).
+# #222: после сида настройки ИИ staging = прод (ai_routes, ai_providers; scripts/ai-config-sync.mjs).
 #   Бюджеты staging свои: вход ai_budgets → переменная репозитория STAGING_AI_BUDGETS → как сейчас в staging.
-# #420: target=staging — перед сидом голоса демо и картинки сказки (`_demo/` в бакетах audio, illustrations) прод → staging
-#   (scripts/demo-assets-sync.ts; прод не меняется).
+# #420: перед сидом голоса демо и картинки сказки (`_demo/` в бакетах audio, illustrations) прод → staging
+#   (scripts/demo-assets-sync.ts; прод только читается). Папка `_demo/` в проде остаётся: это не семья, delete-families её не трогает.
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Какую базу пересеять: prod — боевая (питч), staging — база превью"
+        description: "База: только staging (база превью). Прод — нет (2B: демо прода — «Пак» и «Хан»)"
         type: choice
-        options: [prod, staging]
-        default: prod
-      illustrate:
-        description: "Нарисовать недостающие «золотые» картинки сказки через ИИ (OpenAI, ~4 картинки)"
-        type: boolean
-        default: false
+        options: [staging]
+        default: staging
       ai_budgets:
-        description: "Только staging: бюджеты ИИ превью, $/день / $/мес — например gemini=5/10,openai=2/5; same = как в проде; пусто — переменная STAGING_AI_BUDGETS или как сейчас"
+        description: "Бюджеты ИИ превью, $/день / $/мес — например gemini=5/10,openai=2/5; same = как в проде; пусто — переменная STAGING_AI_BUDGETS или как сейчас"
         type: string
         default: ""
 
 concurrency:
-  group: seed-demo-${{ inputs.target || 'prod' }}
+  group: seed-demo-staging
   cancel-in-progress: false
 
 permissions:
@@ -40,56 +38,50 @@ jobs:
     timeout-minutes: 10
     env:
       NEXT_TELEMETRY_DISABLED: "1"
-      TARGET: ${{ inputs.target || 'prod' }}
+      TARGET: staging
+      # 2B: предохранитель скрипта (lib/demo → seedDemoBlocked) — облачная база только с этим значением
+      SEED_DEMO_TARGET: staging
       PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      PROD_SITE: ${{ secrets.PROD_URL }}
       STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
       STG_SITE: ${{ secrets.STAGING_URL }}
       LISTEN_SECRET: ${{ secrets.LISTEN_SECRET }}
-      OPENAI_API_KEY: ${{ inputs.target != 'staging' && secrets.OPENAI_API_KEY || '' }}
-      GEMINI_API_KEY: ${{ inputs.target != 'staging' && secrets.GEMINI_API_KEY || '' }}
-      AI_MODE: ${{ (inputs.illustrate && inputs.target != 'staging') && 'auto' || 'mock' }}
+      AI_MODE: mock
     steps:
       - uses: actions/checkout@v7
 
       - name: Проверка секретов и выбор базы
         id: pick
         run: |
-          if [ "$TARGET" = "staging" ]; then
-            url="$STG_SB_URL"; key="$STG_SB_KEY"; site="$STG_SITE"; names="STAGING_SUPABASE_URL и STAGING_SUPABASE_SERVICE_ROLE_KEY"
-          else
-            url="$PROD_SB_URL"; key="$PROD_SB_KEY"; site="$PROD_SITE"; names="NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY"
-          fi
+          url="$STG_SB_URL"; key="$STG_SB_KEY"; site="$STG_SITE"
           if [ -z "$url" ] || [ -z "$key" ]; then
-            echo "::error::Нужны секреты $names ($TARGET)"
+            echo "::error::Нужны секреты STAGING_SUPABASE_URL и STAGING_SUPABASE_SERVICE_ROLE_KEY"
             exit 1
           fi
+          # 2B: staging не должен совпасть с продом — иначе это был бы сид в прод
+          if [ -n "$PROD_SB_URL" ] && [ "${url%/}" = "${PROD_SB_URL%/}" ]; then
+            echo "::error::STAGING_SUPABASE_URL совпадает с базой прода — сид отменён"
+            exit 1
+          fi
+          echo "::add-mask::$key"
           {
             echo "NEXT_PUBLIC_SUPABASE_URL=$url"
             echo "SUPABASE_SERVICE_ROLE_KEY=$key"
           } >> "$GITHUB_ENV"
           flags=""
-          if [ "$TARGET" = "staging" ]; then
-            [ "${{ inputs.illustrate }}" = "true" ] && echo "::notice::staging: картинки через ИИ не рисуем (платно) — illustrate пропущен"
-            ref=$(printf '%s' "$url" | sed -E 's#^https?://([a-z0-9]+)\..*#\1#' | cut -c1-6)
-            have=""
-            if [ -n "$site" ]; then
-              have=$(curl -sS --max-time 20 "${site%/}/api/health" | jq -r '.supabase_ref // empty' 2>/dev/null || true)
-            fi
-            if [ -n "$site" ] && [ "$have" = "$ref" ]; then
-              echo "PROD_URL=$site" >> "$GITHUB_ENV"
-              echo "staging: книгу соберёт $site (база $have)"
-            else
-              flags="--skip-book"
-              echo "::notice::staging: книга PDF не собрана — ${site:+сайт смотрит в базу «${have:-?}», а staging = «$ref»}${site:-секрет STAGING_URL не задан}. Соберите позже: «Сбросить демо» в /admin превью."
-            fi
-          else
-            [ -n "$site" ] || echo "::warning::PROD_URL не задан — QR в книге поведут на localhost"
-            [ -n "$site" ] && echo "PROD_URL=$site" >> "$GITHUB_ENV"
+          ref=$(printf '%s' "$url" | sed -E 's#^https?://([a-z0-9]+)\..*#\1#' | cut -c1-6)
+          have=""
+          if [ -n "$site" ]; then
+            have=$(curl -sS --max-time 20 "${site%/}/api/health" | jq -r '.supabase_ref // empty' 2>/dev/null || true)
           fi
-          [ "${{ inputs.illustrate }}" = "true" ] && [ "$TARGET" != "staging" ] && flags="--illustrate"
+          if [ -n "$site" ] && [ "$have" = "$ref" ]; then
+            echo "PROD_URL=$site" >> "$GITHUB_ENV"
+            echo "staging: книгу соберёт $site (база $have)"
+          else
+            flags="--skip-book"
+            echo "::notice::staging: книга PDF не собрана — ${site:+сайт смотрит в базу «${have:-?}», а staging = «$ref»}${site:-секрет STAGING_URL не задан}. Соберите позже: «Сбросить демо» в /admin превью."
+          fi
           echo "flags=$flags" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v7
@@ -102,7 +94,6 @@ jobs:
       # их не было (0 из 7 глав с голосом, QR → «аудиозапись скоро будет здесь»). Копируем прод → staging до сида:
       # seed берёт голоса из бакета своей базы. Прод только читается; повторный запуск ничего не качает.
       - name: Голоса и картинки демо прод → staging (#420)
-        if: env.TARGET == 'staging'
         run: |
           if [ -z "$PROD_SB_URL" ] || [ -z "$PROD_SB_KEY" ]; then
             echo "::warning::Нет секретов прода (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY) — голоса демо на staging не скопированы"
@@ -110,11 +101,10 @@ jobs:
           fi
           npx tsx scripts/demo-assets-sync.ts
 
-      - name: npm run seed:demo (${{ inputs.target || 'prod' }})
+      - name: npm run seed:demo (staging)
         run: npm run seed:demo -- ${{ steps.pick.outputs.flags }}
 
       - name: Настройки ИИ staging = прод (#222)
-        if: env.TARGET == 'staging'
         env:
           STAGING_AI_BUDGETS: ${{ inputs.ai_budgets || vars.STAGING_AI_BUDGETS }}
         run: node scripts/ai-config-sync.mjs
@@ -125,11 +115,11 @@ jobs:
         with:
           token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
-          text: "🎭 Демо-семья пересоздана (${{ inputs.target || 'prod' }}): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          text: "🎭 Демо-семья пересоздана (staging): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - name: Telegram — сброс демо упал
         if: failure()
         uses: ./.github/actions/telegram
         with:
           token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
-          text: "🔴 Сброс демо (${{ inputs.target || 'prod' }}) упал: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          text: "🔴 Сброс демо (staging) упал: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

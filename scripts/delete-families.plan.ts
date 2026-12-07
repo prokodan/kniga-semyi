@@ -2,7 +2,9 @@
 // проверка подтверждения и порядок шагов. Без сети и без базы — проверяется тестами (scripts/delete-families.test.ts).
 // Правило: удаляем любую семью, кроме демо (is_demo = true или id из защищённого списка). Любой отказ —
 // не удаляется ничего (всё или ничего), чтобы опечатка в id не превратилась в частичную чистку.
-import { DEMO_FAMILY, DEMO_KIOSK_FAMILY } from "@/fixtures/demo/family";
+// 2B: вход include_demo разрешает удалить is_demo = true (старые демо v1) — только с confirm ровно «УДАЛИТЬ ДЕМО <N>».
+// Защищённые id (демо v2+ «Пак» и «Хан», lib/demo) не удаляются никогда — и с include_demo тоже.
+import { PROD_DEMO_IDS } from "@/lib/demo";
 
 export interface FamilyRow {
   id: string;
@@ -25,17 +27,16 @@ export interface Selection {
 }
 
 /**
- * Защищённые id — демо, которое не удаляется никогда, даже если флажок is_demo слетел.
- * Первые два — боевые демо Пак и Хан; два из фикстур — демо, которое пересоздаёт seed-demo.
+ * Защищённые id — демо, которое не удаляется никогда, даже если флажок is_demo слетел и даже с include_demo.
+ * Ровно два: боевые демо v2+ «Пак» и «Хан» (список — lib/demo, PROD_DEMO). Фикстура демо v1 больше не защищена:
+ * её удаляют из прода с include_demo (2B), на staging её пересоздаёт seed-demo.
  */
-export const PROTECTED_IDS: ReadonlySet<string> = new Set(
-  [
-    "c3dc4316-3e73-468e-9c3e-67eb84b27df8", // демо Пак
-    "a95cf79f-8b1a-419a-86c9-de6a468b99e0", // демо Хан
-    DEMO_FAMILY.id,
-    DEMO_KIOSK_FAMILY.id,
-  ].map((s) => s.toLowerCase()),
-);
+export const PROTECTED_IDS: ReadonlySet<string> = new Set(PROD_DEMO_IDS.map((s) => s.toLowerCase()));
+
+export interface SelectOptions {
+  /** 2B: разрешить удалять семьи с is_demo = true (кроме PROTECTED_IDS). По умолчанию false. */
+  includeDemo?: boolean;
+}
 
 export function parsePrefixes(input: string): string[] {
   return [
@@ -48,7 +49,7 @@ export function parsePrefixes(input: string): string[] {
   ];
 }
 
-export function selectFamilies(prefixes: string[], all: FamilyRow[]): Selection {
+export function selectFamilies(prefixes: string[], all: FamilyRow[], opts: SelectOptions = {}): Selection {
   const families: FamilyRow[] = [];
   const refused: Refusal[] = [];
   if (prefixes.length === 0) refused.push({ prefix: "—", reason: "не указано ни одной семьи" });
@@ -69,22 +70,30 @@ export function selectFamilies(prefixes: string[], all: FamilyRow[]): Selection 
       continue;
     }
     const f = found[0]!;
-    if (f.is_demo || PROTECTED_IDS.has(f.id.toLowerCase())) refused.push({ prefix, reason: "демо-семья (is_demo или защищённый id) — удалять нельзя" });
+    if (PROTECTED_IDS.has(f.id.toLowerCase())) refused.push({ prefix, reason: "демо-семья (защищённый id) — удалять нельзя никогда" });
+    else if (f.is_demo && !opts.includeDemo) refused.push({ prefix, reason: "демо-семья (is_demo) — удалять можно только с include_demo = true" });
     else if (!families.some((x) => x.id === f.id)) families.push(f);
   }
   return { families, refused };
 }
 
-/** Текст, который надо ввести в confirm при apply = true. */
-export function confirmPhrase(n: number): string {
-  return `УДАЛИТЬ ${n}`;
+/** Текст, который надо ввести в confirm при apply = true; с include_demo — «УДАЛИТЬ ДЕМО <N>». */
+export function confirmPhrase(n: number, includeDemo = false): string {
+  return includeDemo ? `УДАЛИТЬ ДЕМО ${n}` : `УДАЛИТЬ ${n}`;
 }
 
 /** null — можно; иначе причина отказа. Без apply подтверждение не нужно. Сравнение строгое — «ровно». */
-export function checkConfirm(apply: boolean, confirm: string, n: number): string | null {
+export function checkConfirm(apply: boolean, confirm: string, n: number, includeDemo = false): string | null {
   if (!apply) return null;
-  const want = confirmPhrase(n);
+  const want = confirmPhrase(n, includeDemo);
   return confirm === want ? null : `подтверждение не совпало: при apply нужно ввести ровно «${want}» (семей в плане — ${n})`;
+}
+
+/**
+ * Предохранитель в самом запросе DELETE строки семьи (PostgREST): защищённые id — всегда, is_demo = false — если не include_demo.
+ */
+export function familyDeleteFilter(id: string, includeDemo = false): string {
+  return `id=eq.${id}${includeDemo ? "" : "&is_demo=eq.false"}&id=not.in.(${[...PROTECTED_IDS].join(",")})`;
 }
 
 /**

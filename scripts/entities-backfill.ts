@@ -5,6 +5,7 @@
 // Запуск: Actions → entities-backfill (families: короткие id или all; apply). По умолчанию — dry run.
 import { appendFileSync } from "node:fs";
 import type { FamilyEntity, Story } from "@/lib/types";
+import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры демо v1; демо v2+ (is_demo) — со всеми
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { entitiesFromChapter, mergeEntities } from "@/lib/pipeline/entities";
 
@@ -39,7 +40,7 @@ async function main() {
     out.push(l);
     console.log(l);
   };
-  const all = await rest<{ id: string }[]>("families?select=id&is_demo=eq.false&limit=1000");
+  const all = await rest<{ id: string }[]>(`families?select=id&${notSeededDemoFilter()}&limit=1000`);
   const want = SEL === "all" ? null : SEL.split(",").map((s) => s.trim()).filter(Boolean);
   const families = want ? all.filter((f) => want.some((w) => f.id.startsWith(w))) : all;
   log(`# entities-backfill · ${new Date().toISOString()} · ${APPLY ? "ЗАПИСЬ" : "dry run"} · семей: ${families.length}`);

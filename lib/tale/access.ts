@@ -6,8 +6,8 @@ import "server-only";
 // Строка tale_access на семью и продукт: источник доступа и rewrites_left — сколько раз ещё можно «Написать заново».
 // Счётчик меняется сравнением-с-обменом (update … where rewrites_left = n): два нажатия разом не дадут две перегенерации.
 // Без Supabase — память процесса (локально и в тестах).
-import { DEMO_FAMILY_IDS } from "@/fixtures/demo/family";
 import { getDbOrNull } from "@/lib/db";
+import { isSeededDemo } from "@/lib/demo";
 import { checkoutTale2Demo, type SaveTaleOrder } from "@/lib/payments";
 import type { TaleAccess } from "@/lib/types";
 import type { TaleKind } from "./types";
@@ -20,8 +20,12 @@ const g = globalThis as { __taleAccess?: Map<string, Row>; __taleOrders?: { fami
 const mem = () => (g.__taleAccess ??= new Map());
 const key = (familyId: string, kind: TaleKind) => `${familyId}:${kind}`;
 
-/** Демо-семьи сцены (I12): сказку на питче можно переписывать сколько угодно — сброс демо всё равно вернёт её. */
-export const isStageFamily = (familyId: string) => (DEMO_FAMILY_IDS as readonly string[]).includes(familyId);
+/**
+ * Демо-семьи сцены (I12): сказку на питче можно переписывать сколько угодно — сброс демо всё равно вернёт её.
+ * 2B: только фикстура демо v1 (lib/demo → SEEDED_DEMO_IDS; staging, CI). Демо прода «Пак» и «Хан» — как все семьи (одна
+ * перегенерация): их сказку никто не пересоздаёт.
+ */
+export const isStageFamily = (familyId: string) => isSeededDemo(familyId);
 
 export async function getTaleAccess(familyId: string, kind: TaleKind): Promise<Row | null> {
   const db = getDbOrNull();
