@@ -1,0 +1,78 @@
+name: delete-families
+
+# Z6 (было delete-kiosk-families, #201): удалить любые семьи по запросу вместе со всем (каскад базы + файлы Storage,
+# в том числе файлы голосовых клипов) — scripts/delete-families.ts. Только вручную, по явной команде Данила.
+# По умолчанию staging и dry run. Отказывается удалять демо (is_demo, защищённые id) и неоднозначные короткие id.
+# apply = true требует confirm «УДАЛИТЬ <N>», N — число семей в плане. Иначе отказ без изменений.
+# План / результат → Summary запуска и комментарий в issue (если указана). Без имён, текстов, токенов и контактов.
+# Секреты по target — как в diag / seed-demo: prod — NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY,
+# staging — STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Какая база: prod — боевая, staging — база превью"
+        type: choice
+        options: [prod, staging]
+        default: staging
+      families:
+        description: "Короткие id семей (≥ 8 символов) через запятую"
+        required: true
+      apply:
+        description: "Удалить (иначе только показать план)"
+        type: boolean
+        default: false
+      confirm:
+        description: "Только при apply: ровно «УДАЛИТЬ <N>», N — число семей в плане"
+        required: false
+        default: ""
+      issue:
+        description: "Номер issue для комментария с планом / результатом (пусто — не писать)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: delete-families-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      DELETE_TARGET: ${{ inputs.target || 'staging' }}
+      DELETE_FAMILIES: ${{ inputs.families }}
+      DELETE_APPLY: ${{ inputs.apply && '1' || '0' }}
+      DELETE_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Выбор базы
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
+          echo "::add-mask::$key"
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/delete-families.ts
+      - name: Комментарий в issue
+        if: always() && inputs.issue != '' && hashFiles('delete-plan.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '\n[Запуск workflow](%s)\n' "$RUN_URL" >> delete-plan.md
+          gh api "repos/${{ github.repository }}/issues/${ISSUE}/comments" -F body=@delete-plan.md > /dev/null
