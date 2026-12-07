@@ -1,7 +1,7 @@
 // E2E (I13): главные пути семьи, киоска, кабинета АКНЦ и админки — в AI_MODE=mock на демо-семье I12.
 //   npm run e2e                                  # все профили: iPhone (WebKit), Pixel (Chromium), iPad (WebKit)
 //   npm run e2e -- --project=iphone              # только семья на iPhone
-//   E2E_MODE=prod npm run e2e                    # #518: «как в проде» — без флагов (FLAGS_ON=none), только проект prod
+//   E2E_MODE=prod npm run e2e                    # #518: «как в проде» (FLAGS_ON=none; с 07.12 — v2+), только проект prod
 // Нужен сайт с ЛОКАЛЬНОЙ базой Supabase (supabase start): тесты сбрасывают демо и создают семьи. На облачную базу
 // не запускаемся — см. assertLocalDb. В CI всё это делает job e2e в .github/workflows/ci.yml.
 import { defineConfig, devices, type Project } from "@playwright/test";
@@ -58,7 +58,7 @@ const flagsOnProjects: Project[] = [
   },
 ];
 
-// #518: E2E_MODE=prod — сайт без флагов (как Production) и только путь семьи v1 (e2e/*.prod.spec.ts, iPhone WebKit).
+// #518: E2E_MODE=prod — сайт как Production (FLAGS_ON=none; чат 2A: v2+ у всех) и только e2e/*.prod.spec.ts (iPhone WebKit).
 // Обычные проекты в этом режиме не идут: они написаны под «все флаги включены».
 const prodModeProjects: Project[] = [
   { name: "setup", testMatch: /demo\.setup\.ts/ },
