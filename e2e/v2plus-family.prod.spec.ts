@@ -135,7 +135,7 @@ test("исключение одной семье (labs: «!book_nav»): преж
   await setLabs(["!book_nav"]);
   const legacy = await mainHtml(request, token);
   expect(legacy).not.toContain('data-testid="book-hub"');
-  expect(legacy).toContain("Главы");
+  expect(legacy).toContain("Записано рассказов: 0"); // прежняя страница семьи — та же семья, без хаба
   expect((await request.get(`/f/${token}/chapter/roots`)).status()).toBe(404);
   expect((await request.get(`/f/${token}/decisions`)).status()).toBe(404);
 
