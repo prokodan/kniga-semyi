@@ -2,6 +2,8 @@
 // Ни одна функция не выбирает name / access_token / тексты историй / контакты — колонки перечислены явно (select("*") нет),
 // и это проверяет тест-сторож (privacy.test.ts): фейковая база отдаёт ровно запрошенные колонки.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { fetchMetrics, fetchUnitBooks, type ProductMetrics, type UnitBook } from "@/lib/analytics/metrics";
+import type { Window } from "@/lib/analytics/periods";
 import { ALERTS } from "./config";
 import type { DigestStats } from "./digest";
 
@@ -60,6 +62,10 @@ export type Ops = {
   aiHour?(now: Date): Promise<AiHour | null>;
   costRows?(since: string): Promise<CostRow[] | null>;
   limits?(): Promise<Limits>;
+  /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
+  product?(w: Window, now: Date): Promise<ProductMetrics | null>;
+  /** P1b: книги, записанные в окне, и расход ИИ на каждую (public.bot_unit_costs) — без id семей. */
+  unitBooks?(w: Window, now: Date): Promise<UnitBook[] | null>;
 };
 
 const PROCESSING = ["uploaded", "transcribing", "editing", "translating"];
@@ -186,6 +192,14 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
      * Размер базы (pg_database_size) и хранилища (сумма storage.objects.metadata.size) — функцией public.bot_limits().
      * Её пока нет: в P1a миграции запрещены, SQL — в PR («📝 Заметки для команды»). Нет функции — { missing: true }.
      */
+    async product(w, now) {
+      if (!db) return null;
+      return fetchMetrics(db, w, now);
+    },
+    async unitBooks(w, now) {
+      if (!db) return null;
+      return fetchUnitBooks(db, w, now);
+    },
     async limits() {
       if (!db) return null;
       const { data, error } = await db.rpc("bot_limits");

@@ -9,6 +9,7 @@ import { flag } from "@/lib/flags";
 import type { Family } from "@/lib/types";
 import { bookCompletion, type BookCompletion, type CompletionStory } from "./complete";
 import { completionInputFromSessions, type CompletionInputFull, type SessionPick } from "./complete-input";
+import { trackBookRecorded } from "@/lib/analytics/track";
 
 type Fam = Pick<Family, "id"> & Partial<Pick<Family, "culture_packs" | "labs">>;
 
@@ -57,5 +58,5 @@ export async function loadBookCompletion(
   stories?: readonly CompletionStory[],
   opts: { covered?: boolean } = {},
 ): Promise<BookCompletion> {
-  return bookCompletion(await loadCompletionInput(family, storytellerId, stories, opts));
+  return trackBookRecorded(family.id, bookCompletion(await loadCompletionInput(family, storytellerId, stories, opts))); // P1b, bot_v2
 }

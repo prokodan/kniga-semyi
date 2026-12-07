@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { track } from "@/lib/analytics/track";
 import { interview } from "@/lib/interview";
 import type { StartTarget } from "@/lib/interview/engine";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
@@ -28,6 +29,7 @@ export async function POST(req: Request) {
     const { target, ...rest } = body;
     const res = await interview.startSession({ ...rest, volunteerId: body.volunteerId ?? null, token, ...(target ? { target: target as StartTarget } : {}) });
     prepareInterviewVoice(res, token); // #572 (флаг question_voice): синтез вопроса — сразу, до запроса клиента
+    if ("paywall" in res && res.paywall) track("paywall_shown", { token }); // P1b, bot_v2
     return ok(res, 201);
   } catch (e) {
     return errorResponse(e);
