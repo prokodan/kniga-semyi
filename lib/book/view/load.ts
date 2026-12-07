@@ -19,12 +19,13 @@ import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/types";
-import { completionLeftText } from "@/lib/book/complete";
-import { loadBookCompletion } from "@/lib/book/complete-db";
+import { bookCompletion, completionLeftText } from "@/lib/book/complete";
+import { loadCompletionInput } from "@/lib/book/complete-db";
 import { bankForPacks } from "@/lib/interview/bank";
 import { familySpeller, lastSpellingAt, spellChapterRow, spellStory } from "@/lib/spelling";
 import { buildBookView, type ViewStory } from "./build";
 import { capabilitiesFor, type BookAudience } from "./capabilities";
+import { bookMilestoneText, chapterRecords, chapterSummaryText } from "./record-status";
 import type { BookHrefs, BookView, RecordLoopView } from "./types";
 
 export type { BookView } from "./types";
@@ -100,7 +101,10 @@ async function namesAfter(ctx: { familyId: string; labs: readonly string[] | nul
 export async function recordLoopView(view: FamilyView): Promise<RecordLoopView | null> {
   const { family, storyteller } = view;
   if (!storyteller) return null;
-  const c = await loadBookCompletion(family, storyteller.id, view.stories, { covered: true });
+  const input = await loadCompletionInput(family, storyteller.id, view.stories, { covered: true });
+  const c = bookCompletion(input);
+  // 1B: статусы глав — по тем же данным, что и веха (рассказы, пропуски и разметка всех сессий)
+  const chapters = chapterRecords({ ...input, complete: c.complete });
   const packs = family.culture_packs?.length ? family.culture_packs : [...DEFAULT_CULTURE_PACKS];
   const bank = bankForPacks(packs, "ru", { bookAssembler: true });
   const order = (id: string) => bank.all().findIndex((q) => q.id === id);
@@ -109,7 +113,15 @@ export async function recordLoopView(view: FamilyView): Promise<RecordLoopView |
     .filter((q): q is NonNullable<typeof q> => Boolean(q))
     .sort((a, b) => order(a.id) - order(b.id))
     .map((q) => ({ id: q.id, block: q.block, ru: q.ru }));
-  return { complete: c.complete, leftText: c.complete ? "" : completionLeftText(c), skippedBlocks: c.skippedBlocks, skippedQuestions };
+  return {
+    complete: c.complete,
+    chapters,
+    milestone: bookMilestoneText(c.complete, chapters),
+    summary: chapterSummaryText(c.complete, chapters),
+    leftText: c.complete ? "" : completionLeftText(c),
+    skippedBlocks: c.skippedBlocks,
+    skippedQuestions,
+  };
 }
 
 export interface LoadBookViewOptions {
@@ -173,7 +185,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   // #894 (флаг record_loop): «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
   // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
   const loop = flag("record_loop", ctx) && storyteller ? await recordLoopView(view).catch(() => null) : null;
-  const built = { ...buildBookView({ ...input, ...(loop ? { skippedBlocks: loop.skippedBlocks } : {}) }), ...(loop ? { loop } : {}) };
+  const built = { ...buildBookView({ ...input, ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
   const draft = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   if (!level || !caps.canDecide) return draft;

@@ -4,10 +4,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { decisionsCountText } from "@/lib/decisions/items";
-import { SKIPPED_LABEL, STATUS_LABEL } from "@/lib/book/view/build";
+import { sectionStatusLabel } from "@/lib/book/view/build";
 import { NAMES_CHANGED_NOTE } from "@/lib/spelling/apply";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
-import type { BookView, SectionStatus } from "@/lib/book/view/types";
+import type { ChapterRecordStatus } from "@/lib/book/view/record-status";
+import type { BookView, SectionStatus, SectionView } from "@/lib/book/view/types";
 import { Chevron } from "@/components/ui/Disclosure";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
 import { ScrollMemory } from "./ScrollMemory";
@@ -19,6 +20,18 @@ const STATUS_CLS: Readonly<Record<SectionStatus, string>> = {
   assembling: "text-warning",
   none: "text-muted",
 };
+
+// 1B: статус записи главы (флаг record_loop) — поверх статуса сборки; «записано» — как готовая глава
+const RECORD_CLS: Readonly<Record<ChapterRecordStatus, string>> = {
+  recorded: "text-jade",
+  skipped: "text-ink-soft",
+  adding: "text-seal",
+  not_started: "text-muted",
+};
+
+function tocCls(s: Pick<SectionView, "status" | "skipped" | "record">): string {
+  return s.record ? RECORD_CLS[s.record.status] : s.skipped ? "text-ink-soft" : STATUS_CLS[s.status];
+}
 
 interface Tile {
   key: string;
@@ -65,6 +78,17 @@ export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: Boo
       <header className="flex flex-col gap-1">
         <p className="text-xs tracking-widest text-muted uppercase">{view.ko ? "Книга семьи · 우리 이야기" : "Книга семьи"}</p>
         <h1 className="font-serif text-3xl leading-tight font-semibold">{view.familyName}</h1>
+        {/* 1B (флаг record_loop): веха «Книга записана» и сводка статусов глав; до вехи и без флага — как раньше */}
+        {view.loop?.milestone ? (
+          <p data-testid="book-milestone" className="font-serif text-lg text-jade">
+            {view.loop.milestone}
+          </p>
+        ) : null}
+        {view.loop?.summary ? (
+          <p data-testid="chapters-summary" className="text-sm text-ink-soft">
+            {view.loop.summary}
+          </p>
+        ) : null}
       </header>
       {top}
 
@@ -86,15 +110,22 @@ export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: Boo
                     </span>
                   ) : null}
                 </span>
-                <span data-testid="toc-status" className={`shrink-0 font-serif text-sm whitespace-nowrap italic ${s.skipped ? "text-ink-soft" : STATUS_CLS[s.status]}`}>
-                  {s.skipped ? SKIPPED_LABEL : STATUS_LABEL[s.status]}
+                <span data-testid="toc-status" className={`shrink-0 font-serif text-sm whitespace-nowrap italic ${tocCls(s)}`}>
+                  {sectionStatusLabel(s)}
                 </span>
                 {href ? <Chevron /> : <span aria-hidden className="w-4 shrink-0" />}
               </>
             );
             const cls = groupRowCls("md", "scroll-mt-4");
             return (
-              <li key={s.key} id={`toc-${s.key}`} data-section={s.key} data-status={s.status} data-skipped={s.skipped ? "" : undefined}>
+              <li
+                key={s.key}
+                id={`toc-${s.key}`}
+                data-section={s.key}
+                data-status={s.status}
+                data-record={s.record?.status}
+                data-skipped={s.skipped ? "" : undefined}
+              >
                 {href ? (
                   <Link href={href} className={`press ${cls} active:bg-paper-deep`} data-scroll-save>
                     {body}
