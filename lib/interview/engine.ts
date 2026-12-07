@@ -55,6 +55,7 @@ import {
   heardBefore,
   isNameNeed,
   isRecipe,
+  itemKnown,
   knownFacts,
   NAME_ITEMS,
   NAME_NEED,
@@ -78,6 +79,7 @@ import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type 
 import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, mergeTouched, multiOn, nameKnown, reconcileSlots, slotsTold, namesFromWords, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
+import { familyAlias, inventsFacts } from "./fact-check";
 import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
 import { EMPTY_ANKETA, anketaCovered, anketaLines, anketaNote, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
 
@@ -832,6 +834,34 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       .slice(-KNOWN_ANSWERS);
   }
 
+  /**
+   * #893 (флаг record_loop): формулировка модели вплела факт — место, имя, год, число, — которого рассказчик об этом не
+   * говорил (lib/interview/fact-check.ts), — её не берём: прозвучит вопрос банка (у углубления — вопрос о недостающем).
+   * Счётчик — spine.fact_rejected, в лог — псевдоним семьи и id вопроса, без текста. Без флага — текст модели как есть.
+   */
+  async function factChecked(
+    ask: Ask,
+    modelText: string | null,
+    sp: SpineCtx,
+    o: { storyteller: string; storytellerId: string; familyId?: string; state: SessionState; said: readonly string[]; earlier?: readonly string[]; banks: readonly string[] },
+  ): Promise<string | null> {
+    if (!modelText || !sp.spine.record_loop) return modelText;
+    const earlier = o.earlier ?? (await knownAnswers(o.storytellerId, o.state));
+    const said = [...o.said, ...earlier, ...(ask.recall?.cue ? [ask.recall.cue] : []), ...(ask.note ? [ask.note] : [])];
+    const known = [
+      o.storyteller,
+      ask.question.ru,
+      ...o.banks,
+      ...knownFacts(sp.packs, sp.spine),
+      ...(ask.item ? itemKnown(ask.item, sp.spine).known : []),
+      ...(sp.spine.birth_year ? [String(sp.spine.birth_year)] : []),
+    ];
+    if (!inventsFacts(ask, modelText, { said, known })) return modelText;
+    sp.spine.fact_rejected = (sp.spine.fact_rejected ?? 0) + 1;
+    console.info(`[interview] #893 проверка фактов: формулировка модели отклонена — семья ${familyAlias(o.familyId)}, вопрос ${ask.question.id}, за сессию ${sp.spine.fact_rejected}`);
+    return null;
+  }
+
   async function knownInput(storytellerId: string, state: SessionState): Promise<{ knownAnswers?: string[] }> {
     const known = await knownAnswers(storytellerId, state);
     return known.length > 0 ? { knownAnswers: known } : {};
@@ -962,6 +992,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     let next: Question | null = null;
     let modelBridge = "";
     let modelText: string | null = null;
+    // #893: что модель видела во входе как «известные ответы» — для проверки фактов её формулировки
+    let knownSaid: string[] | undefined;
     if (gapDetail) {
       next = gapDetail.question;
     } else if (candidates.length > 0) {
@@ -976,7 +1008,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             recentAnswers: state.recent_answers ?? [],
             candidateQuestions: candidates.map((q) => ({ id: q.id, block: q.block, text: q.ru })),
             sameBlock: true,
-            ...(await knownInput(opts.storytellerId, state)),
+            ...(await knownInput(opts.storytellerId, state).then((k) => ((knownSaid = k.knownAnswers ?? []), k))),
             ...(sp ? { spine: nextSpineInput(asks, sp, candidates[0]!.block) } : {}),
           }, opts.familyId ? { familyId: opts.familyId } : undefined));
         // #99 п. 2: уже отвеченное в прошлых рассказах не спрашиваем (не больше 2 за раз — страховка от ошибки модели).
@@ -1026,6 +1058,15 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         // углубление собрано только что — формулировка модели писалась без него: вопрос о недостающем без ИИ
         if (bySlots === "deepen" && !asks.find((a) => a.question.id === next!.id)?.recall) modelText = null;
         const ask: Ask = bySlots === "deepen" ? askOf(next, state, sp) : (asks.find((a) => a.question.id === next!.id) ?? askOf(next, state, sp));
+        modelText = await factChecked(ask, modelText, sp, {
+          storyteller: opts.storyteller,
+          storytellerId: opts.storytellerId,
+          ...(opts.familyId ? { familyId: opts.familyId } : {}),
+          state,
+          said: texts,
+          ...(knownSaid ? { earlier: knownSaid } : {}),
+          banks: candidates.map((q) => q.ru),
+        });
         nextText = questionText(ask, modelText);
         // #851: углубление уже спросило имя — правило имён после ответа его второй раз не спрашивает
         if (nextText !== null && ask.item && ask.recall && "nameAsk" in ask.recall && ask.recall.nameAsk) sp.spine.name_asked = addUnique(sp.spine.name_asked, ask.item.id);
@@ -1761,6 +1802,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     } catch (e) {
       if (!(e instanceof AiUnavailableError)) throw e;
     }
+    modelText = await factChecked(ex.ask, modelText, sp, { storyteller: o.name, storytellerId: o.storytellerId, familyId: main.family_id, state, said: [...(state.recent_answers ?? []), main.transcript ?? ""], banks: [ex.question.ru] });
     const text = questionText(ex.ask, modelText) ?? recallText(ex.ask)!;
     countExcursion(sp, home.block, ex, main.id);
     state.current_story_id = main.id;

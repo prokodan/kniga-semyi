@@ -34,6 +34,9 @@ async function main() {
       // #851: флаг touch_name_guard у прогона с multi_topic: on | off | env (по умолчанию — как решает окружение для флагов:
       // FLAGS_ON, а без него вне Production — все включены, то есть в CI и локально — включён)
       "name-guard": { type: "string", default: "env" },
+      // #893: флаг record_loop у прогона с multi_topic (проверка фактов формулировки, углубление без повтора): on | off | env
+      // (по умолчанию — как решает окружение для флагов, как у --name-guard)
+      "record-loop": { type: "string", default: "env" },
       // код выхода 1, если не пройдены ворота (🔴); «нет данных» воротами не считается
       strict: { type: "boolean", default: false },
     },
@@ -68,12 +71,16 @@ async function main() {
   const ng = values["name-guard"];
   if (ng !== "on" && ng !== "off" && ng !== "env") throw new Error("--name-guard: on | off | env");
   const nameGuard = ng === "env" ? isOn("touch_name_guard", envFlags(getVercelEnv(), process.env.FLAGS_ON)) : ng === "on";
+  const rl = values["record-loop"];
+  if (rl !== "on" && rl !== "off" && rl !== "env") throw new Error("--record-loop: on | off | env");
+  const recordLoop = rl === "env" ? isOn("record_loop", envFlags(getVercelEnv(), process.env.FLAGS_ON)) : rl === "on";
+  if (multiTopic) console.log(`record_loop: ${recordLoop ? "включён" : "выключен"}${rl === "env" ? " (по окружению)" : ""}`);
   if (multiTopic) console.log(`touch_name_guard: ${nameGuard ? "включён" : "выключен"}${ng === "env" ? " (по окружению)" : ""}`);
   console.log(`Режим ИИ: ${mode}${maxCalls ? `, лимит ${maxCalls} запросов на персонажа и прогон` : ""}; персонажи: ${keys.join(", ")}; multi_topic: ${flag === "both" ? "без флага → с флагом" : multiTopic ? "включён" : "выключен"}`);
   if (store.cachedAtStart) console.log(`Кэш ответов: ${store.cachedAtStart} записей`);
 
   const log = (key: string, run: TalkerRun) => {
-    console.log(`${key} [multi_topic ${run.multiTopic ? "вкл" : "выкл"}]: вопросов ${run.asks.length}, уточнений ${run.asks.reduce((n, a) => n + a.followups.length, 0)}, ИИ ${run.sim.aiCalls.used} — ${talkerLine(run.metrics)}${run.sim.stoppedBy ? ` (остановлен: ${run.sim.stopDetail ?? run.sim.stoppedBy})` : ""}`);
+    console.log(`${key} [multi_topic ${run.multiTopic ? "вкл" : "выкл"}]: вопросов ${run.asks.length}, уточнений ${run.asks.reduce((n, a) => n + a.followups.length, 0)}, ИИ ${run.sim.aiCalls.used} — ${talkerLine(run.metrics)}${run.factRejected !== undefined ? `, проверка фактов отклонила ${run.factRejected}` : ""}${run.sim.stoppedBy ? ` (остановлен: ${run.sim.stopDetail ?? run.sim.stoppedBy})` : ""}`);
     for (const m of run.metrics) console.log(`  ${m.status === "ok" ? "✅" : m.status === "fail" ? "🔴" : m.status === "na" ? "⚪" : "ℹ️"} ${m.name}: ${m.value} (ворота: ${m.gate})`);
   };
   // both: сначала «до» — тот же код без флага; его итог — колонка «до» и число вопросов для ворот «меньше, чем на main»
@@ -89,7 +96,7 @@ async function main() {
   }
   const runs: TalkerRun[] = [];
   for (const key of keys) {
-    const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic, nameGuard, baselineQuestions: baselineQuestionsOf(was, key) });
+    const run = await runTalker({ persona: loadPersona(key), ai: inst.ai, maxCalls, mode, multiTopic, nameGuard, recordLoop, baselineQuestions: baselineQuestionsOf(was, key) });
     runs.push(run);
     log(key, run);
   }
