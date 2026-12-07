@@ -161,6 +161,8 @@ interface Loaded {
   multiOn?: boolean;
   /** #677: куски, пришедшие в главу, унесённые из неё и оставшиеся на месте (с причиной) — в scores.fragments */
   fragments?: { in: MovedPiece[]; out: MovedPiece[]; kept: ChapterPieces["kept"] };
+  /** #894 (флаг record_loop): вопросы, пропущенные рассказчиком во всех сессиях, — не пробелы главы */
+  skipped?: string[];
 }
 
 export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Promise<Loaded | null> {
@@ -254,7 +256,19 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
     ...(flag("chapter_polish", ctx) ? { polishOn: true } : {}),
     ...(multi ? { multiOn: true } : {}),
     ...(fragments ? { fragments } : {}),
+    ...(flag("record_loop", ctx) ? { skipped: await skippedOf(db, key.storytellerId) } : {}),
   };
+}
+
+/** #894: пропущенное рассказчиком во всех сессиях (как lib/book/complete-db.ts); сбой — пусто (пробелы как раньше). */
+async function skippedOf(db: SupabaseClient, storytellerId: string): Promise<string[]> {
+  try {
+    const { data, error } = await db.from("sessions").select("state").eq("storyteller_id", storytellerId).order("started_at", { ascending: false }).limit(50);
+    if (error) return [];
+    return [...new Set(((data ?? []) as { state: { skipped_question_ids?: string[] } | null }[]).flatMap((r) => r.state?.skipped_question_ids ?? []))];
+  } catch {
+    return [];
+  }
 }
 
 const rowsOf = async (db: SupabaseClient, key: ChapterKey) => {
@@ -307,7 +321,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
   const ru = rows.find((r) => r.lang === base);
   const rec = recordModels(baseAi);
   const opts = { familyId: key.familyId, deadline: o.deadline };
-  const gaps = chapterGaps(src);
+  const gaps = chapterGaps(src, loaded.skipped);
 
   try {
     // 1. сборка (первая попытка) — историй не было или они изменились

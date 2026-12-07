@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { consentV2, recordingAllowed } from "@/lib/consent";
+import { recordLoopView } from "@/lib/book/view/load";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { after } from "next/server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { markWelcome, welcomeState } from "@/lib/welcome/server";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
-import { RecordFlow } from "./RecordFlow";
+import { RecordChooser } from "./RecordChooser";
+import { RecordFlow, type RecordTarget } from "./RecordFlow";
 import { Welcome } from "./Welcome";
 
 export const dynamic = "force-dynamic";
@@ -17,13 +20,20 @@ export const metadata: Metadata = { title: "Запись рассказа · К�
 // #577 (флаг consent_v2): согласие любого вида (галочка или голосовое); нет — запасной экран /consent/<токен>?next=record.
 // Чат G3 (флаг welcome_intro, #840): у семьи без историй — сначала приветствие рассказчика (до согласия), «К первому вопросу»
 // → сюда же с ?welcome=done. Флаг выключен — ветка не трогается, всё как раньше.
-export default async function RecordPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ welcome?: string }> }) {
+export default async function RecordPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ welcome?: string; block?: string; q?: string; skipped?: string; resume?: string }>;
+}) {
   const { token } = await params;
+  const sp = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound />;
   const welcome = welcomeState(view);
   if (welcome.show) {
-    if ((await searchParams).welcome !== "done") {
+    if (sp.welcome !== "done") {
       return <Welcome token={token} title={welcome.text.title} paragraphs={welcome.text.paragraphs} autoplay={welcome.autoplay} />;
     }
     // «К первому вопросу» нажали, а запись с телефона не дошла — повторяем на сервере
@@ -34,6 +44,16 @@ export default async function RecordPage({ params, searchParams }: { params: Pro
   if (consentV2(view.family)) {
     if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
   } else if (!st.consent_at) redirect(`/consent/${token}`);
+
+  // #894 (флаг record_loop): книга записана — «Дополнить рассказ / выбрать главу» и «Ответить на пропущенное» вместо
+  // первого «пустого» вопроса; ?skipped=1 — список пропущенного и до конца книги. Выбор (?block, ?q) — запись с него;
+  // ?resume=1 — продолжить открытую сессию (после выбора экран сам меняет адрес на него: перезагрузка не начинает заново).
+  const loopOn = flag("record_loop", { familyId: view.family.id, labs: view.family.labs ?? null });
+  const target = loopOn ? recordTarget(sp) : null;
+  if (loopOn && !target && sp.resume !== "1") {
+    const loop = await recordLoopView(view).catch(() => null);
+    if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} />;
+  }
 
   const mine = view.stories.filter((s) => s.storyteller_id === st.id && !s.parent_story_id);
   const answered = [...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))];
@@ -46,6 +66,7 @@ export default async function RecordPage({ params, searchParams }: { params: Pro
   return (
     <RecordFlow
       token={token}
+      {...(target ? { target } : {})}
       familyId={view.family.id}
       storyteller={{ id: st.id, name: st.name }}
       initialCovered={blockProgress(view.stories, st.id).covered}
@@ -78,4 +99,12 @@ export default async function RecordPage({ params, searchParams }: { params: Pro
       }
     />
   );
+}
+
+/** #894: выбор семьи из адреса — глава (?block, с ?skipped=1 — её пропущенное) или один вопрос (?q). */
+function recordTarget(sp: { block?: string; q?: string; skipped?: string }): RecordTarget | null {
+  const block = sp.block && (LIFE_BLOCKS as readonly string[]).includes(sp.block) ? (sp.block as LifeBlock) : undefined;
+  const questionId = sp.q && /^[a-z0-9-]{1,60}$/.test(sp.q) ? sp.q : undefined;
+  if (!block && !questionId) return null;
+  return { ...(block ? { block } : {}), ...(questionId ? { questionId } : {}), ...(block && sp.skipped === "1" ? { skipped: true } : {}) };
 }

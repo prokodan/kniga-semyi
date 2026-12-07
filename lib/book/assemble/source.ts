@@ -612,7 +612,12 @@ export interface ChapterGap {
  * мужчинам / женщинам» — по полу рассказчика (пол неизвестен — пункт не считаем пробелом). Уходят в book_chapters.gaps,
  * в /admin/chapters и в интервью (2c).
  */
-export function chapterGaps(src: Pick<ChapterSource, "block" | "packs" | "stories" | "gender">): ChapterGap[] {
+export function chapterGaps(
+  src: Pick<ChapterSource, "block" | "packs" | "stories" | "gender">,
+  /** #894 (флаг record_loop): вопросы, пропущенные рассказчиком (все сессии), — осознанный выбор, а не пробел */
+  skipped: readonly string[] = [],
+): ChapterGap[] {
+  const passed = new Set(skipped.map((q) => q.replace(/-(kz|koryo|ua)$/, "")));
   // #677: чужой кусок закрывает пункт, только если задел его полностью; частичный — пробел остаётся (интервью углубит)
   const stories = src.stories.filter((s) => s.from?.level !== "partial");
   const answered = new Set(stories.map((s) => (s.questionId ?? "").replace(/-(kz|koryo|ua)$/, "")).filter(Boolean));
@@ -621,5 +626,6 @@ export function chapterGaps(src: Pick<ChapterSource, "block" | "packs" | "storie
     .filter((i) => i.level === "must")
     .filter((i) => !i.when?.gender || i.when.gender === src.gender)
     .filter((i) => !i.questions.some((q) => raw.has(q) || answered.has(q.replace(/-(kz|koryo|ua)$/, ""))))
+    .filter((i) => !passed.has(i.questions[0]!.replace(/-(kz|koryo|ua)$/, "")))
     .map((i) => ({ item: i.id, title: i.title, questions: [...i.questions] }));
 }

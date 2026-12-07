@@ -67,6 +67,11 @@ export interface SectionView {
   second: string | null;
   secondLang: BookLang | null;
   status: SectionStatus;
+  /**
+   * #894 (флаг record_loop): в разделе рассказать нечего, потому что рассказчик осознанно пропустил все его обязательные
+   * темы — «Пропущено рассказчиком», а не «пока нет». Только при status "none".
+   */
+  skipped?: true;
   chapter: SectionChapter | null;
   /** Рассказы главы по её порядку (или все рассказы раздела, если глава не показана) */
   stories: StoryRef[];
@@ -136,4 +141,16 @@ export interface BookView {
   pendingRecipes?: number;
   /** Флаг name_spelling: готовый PDF собран до правки имён — на плитке «Книга PDF» просим собрать заново */
   namesChanged?: boolean;
+  /** #894 (флаг record_loop): книга записана ли и что пропущено — для «Дополнить рассказ» и «Ответить на пропущенное» */
+  loop?: RecordLoopView;
+}
+
+/** #894: петля записи — «книга записана» (lib/book/complete.ts) и пропущенное рассказчиком. */
+export interface RecordLoopView {
+  complete: boolean;
+  /** «осталось 2 темы в разделе «Корни»» — пусто, если записана */
+  leftText: string;
+  skippedBlocks: LifeBlock[];
+  /** Пропущенные вопросы по порядку книги: id (как в сессии), раздел, текст вопроса банка */
+  skippedQuestions: { id: string; block: LifeBlock; ru: string }[];
 }

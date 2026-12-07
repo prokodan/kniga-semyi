@@ -45,9 +45,10 @@ export const NEW_V2_FLAGS = ["multi_topic", "long_record", "chapter_fast", "name
 
 /**
  * Чат M (#848): флаги правок 05.12 — их включает только режим «новая v2+»; «v1», «v2» и «новая v2» пишут их с «!».
- * touch_name_guard — чат H1, kr_structure_retry — H2, asr_v2 — A и B, asr_review — C, chapter_polish — D.
+ * touch_name_guard — чат H1, kr_structure_retry — H2, asr_v2 — A и B, asr_review — C, chapter_polish — D; record_loop — волна 1
+ * после финала (#894, закрытие петли записи).
  */
-export const PLUS_FLAGS = ["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish"] as const satisfies readonly FlagName[];
+export const PLUS_FLAGS = ["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish", "record_loop"] as const satisfies readonly FlagName[];
 
 /**
  * U1 (#770): флаги, которые режимы «v2» и «новая v2» включают поверх основы. U2 (решение Данила 04.12): ещё voice_sync —

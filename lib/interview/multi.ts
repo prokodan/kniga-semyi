@@ -353,6 +353,98 @@ export function personNamed(text: string): boolean {
   return false;
 }
 
+// ── #892 (флаг touch_name_guard): имя из слов рассказчика — тому, о ком сказано перед ним ──
+
+/** Слова родства пунктов с именем (NAME_ITEMS) в любом падеже и домашние обращения. */
+const KIN_OF: readonly [string, RegExp][] = [
+  ["R3", /^(мам\p{L}*|мат[ьи]|матер\p{L}*|матушк\p{L}*|омани|омма|омони)$/u],
+  ["R4", /^(пап\p{L}*|от[еэ]ц|отц\p{L}*|батюшк\p{L}*|аппади|аппа|абоджи|көке\p{L}{0,2})$/u],
+  ["R5", /^(бабушк\p{L}*|бабул\p{L}*|баб[аыеуо]|бабой|дедушк\p{L}*|дед|деда|деду|дедом|деде|дедул\p{L}*|хальмони|хальмэ|хальмай|харабай|харабоджи|харабуди|әже|аже)$/u],
+  ["L1", /^(муж|мужа|мужу|мужем|муже|жен[аеуы]|женой|супруг\p{L}{0,3})$/u],
+];
+/** Имя стоит не дальше стольких слов от слова родства: «Дедушку по папе звали Ли Мин Хо» — 3. */
+const KIN_REACH = 4;
+/** Местоимения с большой буквы (начало реплики) — не имя. */
+const PRONOUN = /^(ты|тебя|тебе|тобой|вы|вас|вам|вами|он[аио]?|его|её|ее|им|их|мы|нас|нам|я|меня|мне|кто|что|все|всё)$/u;
+const kinItem = (low: string): string | null => KIN_OF.find(([, re]) => re.test(low))?.[0] ?? null;
+
+/** Слово с большой буквы — имя человека (те же правила, что у personNamed, без «начала фразы»). */
+function nameWord(word: string, before: string): boolean {
+  const base = lowYo(word).split("-")[0]!;
+  if (base.length < 2 && !KORYO_SURNAMES.has(base)) return false;
+  if (NOT_NAMES.has(base) || NAME_TALK.has(base) || KIN_WORD.test(base) || KORYO_WORDS.has(base) || HOME_WORDS.has(base)) return false;
+  return !(PLACE_PREP.test(before) || PLACE_STEMS.has(stem4(base)));
+}
+
+/**
+ * #892: имена в словах рассказчика — по пунктам: имя (или несколько слов имени подряд: «Ли Мин Хо», «Ким Пётр
+ * Санхович») достаётся тому, о ком сказано перед ним в том же предложении («Дедушку звали Ли Мин Хо, а бабушку — Пак Сун
+ * Ок» → R5; «а маму — Вера» → R3). «по папе / по маме» — уточнение, не папа; другая родня («тётю Анну», «брата Колю»)
+ * имя себе забирает. Имя до слова родства («Ли Мин Хо — так звали деда») не берём. Без ИИ.
+ */
+export function kinNames(text: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  // прямая речь («Ты, Николай, вовремя пришёл») — обращение, а не чьё-то имя: её не читаем
+  const plain = text.replace(/«[^»]*»|"[^"]*"|„[^“]*“/gu, " . ").replace(/\s+/g, " ");
+  for (const sentence of plain.split(/(?<=[.!?…])\s+/u)) {
+    let owner: string | null = null;
+    let since = 0; // слов после слова родства: имя — не дальше KIN_REACH слов от него
+    let run: string[] = [];
+    let runEnd = -1;
+    let prev = "";
+    const flush = () => {
+      if (owner && run.length) out[owner] = [...(out[owner] ?? []), run.join(" ")];
+      run = [];
+    };
+    for (const m of sentence.matchAll(/[\p{L}ʼ'][\p{L}ʼ'-]*/gu)) {
+      const word = m[0];
+      const at = m.index ?? 0;
+      const low = lowYo(word);
+      const kin = kinItem(low);
+      if (kin || KIN_WORD.test(low)) {
+        flush();
+        if (prev !== "по") {
+          owner = kin;
+          since = 0;
+        }
+      } else if (/^\p{Lu}/u.test(word) && !PRONOUN.test(low) && nameWord(word, sentence.slice(0, at)) && (run.length > 0 || since <= KIN_REACH)) {
+        if (run.length && !/^\s+$/u.test(sentence.slice(runEnd, at))) flush();
+        run.push(word);
+        runEnd = at + word.length;
+      } else {
+        flush();
+        since++;
+      }
+      prev = low;
+    }
+    flush();
+  }
+  for (const k of Object.keys(out)) out[k] = [...new Set(out[k])];
+  return out;
+}
+
+/** Слот имени пункта: у бабушек и дедушек — список имён, у мамы, папы, супруга — одно имя. */
+const nameSlotOf = (itemId: string) => (itemId === "R5" ? "R5.names" : `${itemId}.name`);
+
+/**
+ * #892 (флаг touch_name_guard): имя пункта из NAME_ITEMS прозвучало в словах рассказчика («Дедушку звали …») — слот имени
+ * заполняем им же, если в слоте ещё нет настоящего имени. `only` — только эти пункты. Возвращает пункты, чьё имя
+ * записано. Так «без имени» (keepUnnamed, reconcileSlots, guardNames) пункт больше не держит — без повторного вопроса.
+ */
+export function namesFromWords(spine: SpineState, texts: readonly string[], only?: readonly string[]): string[] {
+  const done: string[] = [];
+  for (const text of texts) {
+    const found = kinNames(text);
+    for (const [item, names] of Object.entries(found)) {
+      if (!NAME_ITEMS.includes(item) || (only && !only.includes(item)) || nameKnown(item, spine) || names.length === 0) continue;
+      const value = (item === "R5" ? names.slice(0, 4).join(", ") : names[0]!).slice(0, 200);
+      spine.slots = { ...(spine.slots ?? {}), [nameSlotOf(item)]: { value, sure: true } };
+      done.push(item);
+    }
+  }
+  return done;
+}
+
 /** Кусок ответа по границам quote (первые и последние слова); не нашли — null. */
 export function quoteSpan(answer: string, quote: { start: string; end: string }): string | null {
   const norm = (x: string) => x.replace(/\s+/g, " ").trim();
@@ -815,6 +907,21 @@ export function reconcileSlots(
   if (!cue) return null;
   s.deepen = { ...(s.deepen ?? {}), [key]: { cue, missing, storyId: ctx.storyId ?? "" } };
   return "deepen";
+}
+
+/**
+ * #894 (флаг record_loop): о пункте костяка всё известно по слотам — заполнены все слоты, кроме «как звали дома» и
+ * «красок» (случай, черта, деталь — isColorNeed); слот имени — настоящим именем (realNameValue). R2: кто жил с вами,
+ * имена братьев и сестёр, кто старше — его вопрос в новой сессии не задаём. Пункт без слотов — нет.
+ */
+export function slotsTold(item: Pick<FamilyItem, "id" | "slots">, spine: SpineState): boolean {
+  const core = (item.slots ?? []).filter((x) => x.kind !== "home_name" && !isColorNeed(x.label));
+  if (core.length === 0) return false;
+  return core.every((x) => {
+    const v = spine.slots?.[`${item.id}.${x.key}`]?.value?.trim();
+    if (!v) return false;
+    return x.key === "name" || x.key === "names" ? realNameValue(v) : true;
+  });
 }
 
 /**

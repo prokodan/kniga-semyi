@@ -4,7 +4,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { decisionsCountText } from "@/lib/decisions/items";
-import { STATUS_LABEL } from "@/lib/book/view/build";
+import { SKIPPED_LABEL, STATUS_LABEL } from "@/lib/book/view/build";
 import { NAMES_CHANGED_NOTE } from "@/lib/spelling/apply";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionStatus } from "@/lib/book/view/types";
@@ -86,15 +86,15 @@ export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: Boo
                     </span>
                   ) : null}
                 </span>
-                <span data-testid="toc-status" className={`shrink-0 font-serif text-sm whitespace-nowrap italic ${STATUS_CLS[s.status]}`}>
-                  {STATUS_LABEL[s.status]}
+                <span data-testid="toc-status" className={`shrink-0 font-serif text-sm whitespace-nowrap italic ${s.skipped ? "text-ink-soft" : STATUS_CLS[s.status]}`}>
+                  {s.skipped ? SKIPPED_LABEL : STATUS_LABEL[s.status]}
                 </span>
                 {href ? <Chevron /> : <span aria-hidden className="w-4 shrink-0" />}
               </>
             );
             const cls = groupRowCls("md", "scroll-mt-4");
             return (
-              <li key={s.key} id={`toc-${s.key}`} data-section={s.key} data-status={s.status}>
+              <li key={s.key} id={`toc-${s.key}`} data-section={s.key} data-status={s.status} data-skipped={s.skipped ? "" : undefined}>
                 {href ? (
                   <Link href={href} className={`press ${cls} active:bg-paper-deep`} data-scroll-save>
                     {body}

@@ -100,6 +100,12 @@ async function touchNameGuard(familyId: string): Promise<boolean> {
   return flag("touch_name_guard", { familyId, labs });
 }
 
+/** #894: закрытие петли записи — флаг record_loop (наследование пропусков, выбор главы). Решается на старте сессии. */
+async function recordLoop(familyId: string): Promise<boolean> {
+  const labs = await labsOf(familyId);
+  return flag("record_loop", { familyId, labs });
+}
+
 /** families.labs семьи (в памяти — из локального хранилища). Ошибка / нет семьи — null: решает окружение. */
 async function labsOf(familyId: string): Promise<string[] | null> {
   const db = getDbOrNull();
@@ -136,7 +142,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, touchNameGuard, lineLangs, background });
+  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, touchNameGuard, recordLoop, lineLangs, background });
   return instance;
 }
 
