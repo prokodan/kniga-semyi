@@ -1,0 +1,131 @@
+name: cron-pulse
+
+# #907: внешний пульс pg_cron. Тревоги бота заходят из /api/cron/kick (pg_cron раз в 5 мин), поэтому если pg_cron умер
+# целиком, тревога «сводка не ушла» и остальные не придут. Здесь раз в час снаружи спрашиваем GET /api/cron/pulse
+# (Bearer CRON_SECRET): когда в последний раз сработал kick-stuck и ушла ли сводка 09:00. Просрочка или ручка не ответила —
+# тревога в Telegram через /api/telegram/notify (если бот не принял — напрямую). Без ПД: только числа и фиксированные тексты.
+# Повтор: первая тревога — сразу, пока не проходит — раз в 6 часов (смотрим итог прошлого запуска по расписанию).
+# Ручной запуск: target=staging проверяет превью (STAGING_URL), test_alert — прогнать доставку тревоги без просрочки.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Что проверять: prod — боевой сайт, staging — превью (секрет STAGING_URL)"
+        type: choice
+        options: [prod, staging]
+        default: prod
+      test_alert:
+        description: "Проверка доставки: послать тестовую тревогу, даже если всё в порядке"
+        type: boolean
+        default: false
+
+concurrency:
+  group: cron-pulse-${{ inputs.target || 'prod' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  pulse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      TARGET: ${{ inputs.target || 'prod' }}
+      TEST_ALERT: ${{ inputs.test_alert && '1' || '0' }}
+      PROD_URL: ${{ secrets.PROD_URL }}
+      STAGING_URL: ${{ secrets.STAGING_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      NOTIFY_SECRET: ${{ secrets.BOT_NOTIFY_SECRET }}
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Пульс
+        id: pulse
+        run: |
+          out() { printf '%s=%s\n' "$1" "$(printf '%s' "$2" | tr '\r\n' '  ')" >> "$GITHUB_OUTPUT"; }
+          if [ "$TARGET" = "staging" ]; then site="$STAGING_URL"; else site="$PROD_URL"; fi
+          if [ -z "$site" ]; then echo "::notice::Адрес сайта ($TARGET) не задан — пропускаю"; out stale 0; exit 0; fi
+          if [ -z "$CRON_SECRET" ]; then echo "::error::CRON_SECRET не задан в GitHub Secrets"; out stale 1; out reason "в GitHub нет секрета CRON_SECRET — пульс не может спросить сайт"; exit 0; fi
+          echo "::add-mask::$CRON_SECRET"
+
+          # Сеть и 5xx — три попытки; ответ ручки (в том числе ok:false) — сразу.
+          code=000
+          for i in 1 2 3; do
+            code=$(curl -sS --max-time 25 -o pulse.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "${site%/}/api/cron/pulse" || true)
+            [ "$code" = "200" ] || [ "$code" = "401" ] && break
+            sleep 20
+          done
+          echo "HTTP $code"
+          jq -c 'del(.issues) + {issues: (.issues // [] | map(.key))}' pulse.json 2>/dev/null || true
+
+          if [ "$code" = "200" ] && jq -e '.ok == true' pulse.json > /dev/null 2>&1; then
+            out stale 0
+          elif [ "$code" = "200" ]; then
+            out stale 1
+            out reason "$(jq -r '[.issues[].text] | join("; ")' pulse.json)"
+          elif [ "$code" = "401" ]; then
+            out stale 1; out reason "пульс: CRON_SECRET в GitHub не тот, что в Vercel ($TARGET)"
+          elif [ "$code" = "000" ]; then
+            out stale 1; out reason "сайт не ответил за 3 попытки ($TARGET) — pg_cron и тревоги бота тоже недоступны"
+          else
+            out stale 1; out reason "пульс вернул HTTP $code ($TARGET): $(jq -r '.error // "нет текста"' pulse.json 2>/dev/null || echo 'нет текста')"
+          fi
+
+      - name: Повторять ли тревогу
+        id: repeat
+        if: steps.pulse.outputs.stale == '1' || env.TEST_ALERT == '1'
+        run: |
+          send=true
+          # По расписанию: если прошлый запуск тоже был красным, повторяем раз в 6 часов; первое срабатывание — сразу.
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            prev=$(gh run list --repo "${{ github.repository }}" --workflow cron-pulse.yml --event schedule --status completed --limit 1 --json conclusion -q '.[0].conclusion' || true)
+            echo "прошлый запуск по расписанию: ${prev:-нет данных}"
+            if [ "$prev" = "failure" ] && [ $(( 10#$(date -u +%H) % 6 )) -ne 0 ]; then send=false; fi
+          fi
+          echo "send=$send" >> "$GITHUB_OUTPUT"
+
+      - name: Тревога в Telegram
+        id: tg
+        if: (steps.pulse.outputs.stale == '1' || env.TEST_ALERT == '1') && steps.repeat.outputs.send == 'true'
+        env:
+          REASON: ${{ steps.pulse.outputs.reason }}
+        run: |
+          mark=""; [ "$TARGET" = "staging" ] && mark=" 🧪 staging"
+          if [ "$TEST_ALERT" = "1" ] && [ -z "$REASON" ]; then
+            text="🧪 Пульс cron${mark}: тест доставки тревоги, просрочек нет"
+          else
+            text="⏰ Пульс cron${mark}: ${REASON}"
+          fi
+          sent=false
+          # Бот живёт на проде: и тревога про staging уходит через него (с пометкой).
+          if [ -n "$PROD_URL" ] && [ -n "$NOTIFY_SECRET" ]; then
+            payload=$(jq -n --arg t "$text" --arg u "$RUN_URL" '{event:"smoke", status:"failed", text:$t, url:$u}')
+            code=$(curl -sS --max-time 15 -o bot.json -w '%{http_code}' -X POST "${PROD_URL%/}/api/telegram/notify" \
+              -H "content-type: application/json" -H "x-bot-notify-secret: $NOTIFY_SECRET" --data "$payload" || true)
+            echo "бот: HTTP $code $(jq -c '{delivered, reason}' bot.json 2>/dev/null || true)"
+            # Бот принял, но отфильтровал (выключено в 🔔) — это не доставка: тревога не должна пропасть.
+            if [ "$code" = "200" ] && jq -e '.delivered == true' bot.json > /dev/null 2>&1; then sent=true; fi
+          fi
+          echo "sent=$sent" >> "$GITHUB_OUTPUT"
+
+      - name: Telegram напрямую (фолбэк)
+        if: (steps.pulse.outputs.stale == '1' || env.TEST_ALERT == '1') && steps.repeat.outputs.send == 'true' && steps.tg.outputs.sent != 'true'
+        uses: ./.github/actions/telegram
+        with:
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
+          text: "⏰ Пульс cron (${{ env.TARGET }}): ${{ steps.pulse.outputs.reason || 'тест доставки' }} — ${{ env.RUN_URL }}"
+
+      - name: Итог
+        if: steps.pulse.outputs.stale == '1'
+        env:
+          REASON: ${{ steps.pulse.outputs.reason }}
+        run: |
+          echo "::error::Пульс: $REASON"
+          exit 1

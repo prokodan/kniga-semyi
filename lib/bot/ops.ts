@@ -47,7 +47,7 @@ export type AiHour = { calls: number; failed: number; costUsd: number };
 /** Строка расхода для /costs: шаг, $ и время. Только числа. */
 export type CostRow = { step: string; cost: number; at: string; env: string };
 
-/** Размер базы и хранилища, байты. missing — в базе нет функции bot_limits() (нужна миграция, см. PR P1a). */
+/** Размер базы и хранилища, байты. missing — в базе нет функции bot_limits() (миграция 20261207150000_bot_limits.sql не применена). */
 export type Limits = { dbBytes: number; storageBytes: number } | { missing: true } | null;
 
 export type Ops = {
@@ -190,7 +190,7 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
     },
     /**
      * Размер базы (pg_database_size) и хранилища (сумма storage.objects.metadata.size) — функцией public.bot_limits().
-     * Её пока нет: в P1a миграции запрещены, SQL — в PR («📝 Заметки для команды»). Нет функции — { missing: true }.
+     * Функцию создаёт миграция 20261207150000_bot_limits.sql (#906). Нет функции (миграция не применена) — { missing: true }.
      */
     async product(w, now) {
       if (!db) return null;

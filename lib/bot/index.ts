@@ -5,6 +5,7 @@ import { getBotConfig } from "./config";
 import { createGithub } from "./github";
 import { createBot } from "./handler";
 import { createOps, stagingDbFromEnv } from "./ops";
+import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
 import { MemoryBotStore, SupabaseBotStore, type BotStore } from "./store";
 import { createTelegram } from "./telegram";
 import type { HealthResult } from "./texts";
@@ -55,3 +56,26 @@ export function getBot() {
 
 export { getBotConfig, safeEqual } from "./config";
 export { notifySchema } from "./notify";
+
+/**
+ * #907: снимок для внешнего пульса (GET /api/cron/pulse): когда в последний раз сработал pg_cron kick-stuck и ушла ли
+ * сводка 09:00. Не зависит от bot_v2. null — базы нет или она не ответила. Только числа и фиксированные тексты.
+ */
+export async function pulseSnapshot(now = new Date()): Promise<(PulseResult & { env: string }) | null> {
+  const db = getDbOrNull();
+  if (!db) return null;
+  const cfg = getBotConfig();
+  const store = getStore();
+  const [kick, stats, last, prefs] = await Promise.all([
+    db.rpc("cron_kick_status").then((r) => (r.error ? undefined : ((r.data as KickStatus) ?? null))),
+    createOps(db, undefined).stats().catch(() => null),
+    store.getLastDigest().catch(() => null),
+    cfg.chatId ? store.getPrefs(cfg.chatId).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (kick === undefined) return null; // функции нет или база не ответила — это не «pg_cron мёртв», а нет данных
+  const env = cfg.vercelEnv ?? "development";
+  return {
+    ...evaluatePulse({ now, isProd: env === "production", kick, digestCron: stats?.cron, lastDigestAt: last?.at ?? null, digestOn: prefs?.digest ?? true }),
+    env,
+  };
+}

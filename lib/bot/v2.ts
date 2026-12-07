@@ -195,7 +195,7 @@ export function statusText(s: StatusInput): string {
   } else lines.push("🤖 ИИ за час: база не ответила");
 
   const l = s.limits;
-  if (l && "missing" in l) lines.push("💾 Лимиты: нужна функция bot_limits() в базе (SQL — в PR P1a)");
+  if (l && "missing" in l) lines.push("💾 Лимиты: нужна функция bot_limits() в базе (миграция 20261207150000 не применена)");
   else if (l) lines.push(limitLine("База", l.dbBytes, s.limitCfg.dbBytes), limitLine("Хранилище", l.storageBytes, s.limitCfg.storageBytes));
   else lines.push("💾 Лимиты: база не ответила");
 
