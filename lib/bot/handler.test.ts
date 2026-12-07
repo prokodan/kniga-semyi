@@ -1,13 +1,12 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { parseMilestones, type BotConfig } from "./config";
+import type { BotConfig } from "./config";
 import type { DigestStats } from "./digest";
 import { aiLine, buildDigest, greeting, redChecks } from "./digest";
-import { createGithub, type GhRun, type GithubApi, type Preview } from "./github";
+import { type Checks, type GhRun, type GithubApi, type Preview } from "./github";
 import { createBot } from "./handler";
-import { MENU } from "./keyboards";
+import { HEALTH, MENU, MENU_V2 } from "./keyboards";
 import { DEFAULT_PREFS, decide, isQuietTime } from "./notify";
-import { FALLBACK_TEMPLATE, templateFromHandoff } from "./prompts";
+import type { Ops } from "./ops";
 import { MemoryBotStore } from "./store";
 import { buildOverview, type GhIssue, type GhPull } from "./tasks";
 import type { SendOptions, TelegramApi, TgUpdate } from "./telegram";
@@ -23,7 +22,8 @@ const cfg: BotConfig = {
   repo: "prokodan/kniga-semyi",
   prodUrl: "https://kniga.example",
   vercelUrl: "https://vercel.com/prokodan/kniga-semyi",
-  milestones: parseMilestones(undefined),
+  limits: { dbBytes: 500 * 1024 * 1024, storageBytes: 1024 * 1024 * 1024 },
+  vercelEnv: "production",
 };
 
 const DEMO_TOKEN = "demo-token-secret-123";
@@ -61,40 +61,29 @@ class FakeGh implements GithubApi {
   calls: string[] = [];
   runs: GhRun[] = [];
   preview: Preview | null = null;
-  handoff: string | null = null;
+  pulls: GhPull[] = [];
+  checks: Checks = { success: 3, failure: 0, pending: 0, failed: [] };
   constructor(public canWrite = true) {}
+  async checksFor() {
+    return this.checks;
+  }
+  async mainHead() {
+    return { sha: "abcdef1234567890", at: "2026-12-07T05:00:00Z" };
+  }
   async listMainRuns() {
     return this.runs;
   }
   async latestPreview() {
     return this.preview;
   }
-  async readFile() {
-    return this.handoff;
-  }
   async listIssues() {
     return this.issues;
   }
   async listPulls(): Promise<GhPull[]> {
-    return [];
+    return this.pulls;
   }
   async findMilestone() {
     return null;
-  }
-  async assign(n: number, login: string) {
-    this.calls.push(`assign ${n} ${login}`);
-    const i = this.issues.find((x) => x.number === n)!;
-    i.assignees.push({ login });
-    return i.assignees.map((a) => a.login);
-  }
-  async unassign(n: number, login: string) {
-    this.calls.push(`unassign ${n} ${login}`);
-  }
-  async addLabel(n: number, label: string) {
-    this.calls.push(`label ${n} ${label}`);
-  }
-  async removeLabel(n: number, label: string) {
-    this.calls.push(`unlabel ${n} ${label}`);
   }
   async dispatch(wf: string) {
     this.calls.push(`dispatch ${wf}`);
@@ -122,20 +111,20 @@ const STATS: DigestStats = {
 let stats: DigestStats | null = STATS;
 let previewEnv: string | null = null;
 
-function bot(over: Partial<{ gh: GithubApi; now: Date }> = {}) {
+let ops: Ops;
+let v2on = false;
+
+function bot(over: Partial<{ gh: GithubApi; now: Date; cfg: BotConfig }> = {}) {
   return createBot({
-    cfg,
+    cfg: over.cfg ?? cfg,
     tg,
     gh: over.gh ?? gh,
     store,
     now: () => over.now ?? NOON,
-    ops: {
-      stats: async () => stats,
-      demoFamilies: async () => [
-        { name: "Семья Ким · пример", token: DEMO_TOKEN, source: "family" },
-        { name: "Ли Нина · пример", token: "kiosk-token-456", source: "kiosk" },
-      ],
-    },
+    ops,
+    v2: () => v2on,
+    flags: () => ({ on: ["bot_v2", "kiosk_v2", "lang_kk"], source: "FLAGS_ON", env: "production" }),
+    fetchHealth: async () => ({ ok: true, http: 200, json: { status: "ok", db: "ok", ai_mode: "auto", commit: "abcdef1" } }),
     fetchUrlHealth: async () => ({ ok: true, http: 200, json: previewEnv ? { status: "ok", env: previewEnv } : { status: "ok" } }),
   });
 }
@@ -146,6 +135,8 @@ beforeEach(async () => {
   store = new MemoryBotStore();
   stats = STATS;
   previewEnv = null;
+  v2on = false;
+  ops = { stats: async () => stats, demoCount: async () => 2 };
   await store.upsertUser({ tg_id: 1, name: "Данил", github_login: "prokodan", role: "danil" });
   await store.upsertUser({ tg_id: 2, name: "Влад", github_login: "vlad-gh", role: "vlad" });
 });
@@ -175,51 +166,6 @@ describe("доступ", () => {
   });
 });
 
-describe("взять задачу", () => {
-  it("назначает issue, ставит in-progress и шлёт промпт Codex Владу", async () => {
-    await bot().handleUpdate(press(GROUP, 2, "take:12"));
-    expect(gh.calls).toEqual(["assign 12 vlad-gh", "label 12 in-progress"]);
-    const last = tg.sent.at(-1)!.html;
-    expect(last).toContain("Я — Влад. Сделай issue #12 (Демо-оплата)");
-    expect(last).toContain("Closes #12");
-    expect(last).toContain("PRICES_KZT"); // «## Для промпта» из issue
-    expect(last).not.toContain("<Доп. данные");
-  });
-
-  it("Данилу — шаблон Claude, с задачами в работе у других", async () => {
-    await bot().handleUpdate(press(GROUP, 2, "take:12"));
-    await bot().handleUpdate(msg(GROUP, 1, "/take I5"));
-    const last = tg.sent.at(-1)!.html;
-    expect(last).toContain("Я — Данил. Сделай issue #9 (Книга PDF)");
-    expect(last).toContain("Итог простыми словами");
-    expect(last).toContain("Параллельно работают: #12 (lib/book) — их файлы не трогай.");
-    expect(last).not.toContain("<issues");
-  });
-
-  it("не даёт взять задачу с незакрытой зависимостью", async () => {
-    await bot().handleUpdate(msg(GROUP, 1, "/take I6"));
-    expect(gh.calls).toEqual([]);
-    expect(tg.sent.at(-1)!.html).toContain("не закрыты I5");
-  });
-
-  it("без GITHUB_TOKEN объясняет, что нужно добавить токен", async () => {
-    const ro = createGithub({ repo: cfg.repo, fetchImpl: async () => new Response("[]") });
-    await bot({ gh: ro }).handleUpdate(msg(GROUP, 1, "/take I5"));
-    expect(tg.sent.at(-1)!.html).toContain("GITHUB_TOKEN");
-  });
-
-  it("/prompt работает и без токена", async () => {
-    await bot({ gh: new FakeGh(false) }).handleUpdate(msg(GROUP, 1, "/prompt I7"));
-    expect(tg.sent.at(-1)!.html).toContain("Сделай issue #12");
-    expect(tg.sent.at(-1)!.html).not.toContain("Параллельно работают"); // никого в работе — строки нет
-  });
-
-  it("/release снимает исполнителя и метку", async () => {
-    await bot().handleUpdate(msg(GROUP, 1, "/release I5"));
-    expect(gh.calls).toEqual(["unassign 9 prokodan", "unlabel 9 in-progress"]);
-  });
-});
-
 describe("уведомления", () => {
   it("выключенное уведомление не приходит", async () => {
     await bot().handleUpdate(press(GROUP, 1, "pref:ci_failed"));
@@ -243,7 +189,7 @@ describe("уведомления", () => {
     expect(r.delivered).toBe(true);
     const html = tg.sent[0]!.html;
     expect(html).toContain("Доброе утро");
-    expect(html).toContain("Видео полуфинала (27.11 23:59)");
+    expect(html).not.toContain("🎯"); // вехи прошли — отсчёта нет (P1a)
     expect(html).toContain("Дела людей (1)");
     expect(html).toContain("ИИ: вчера $0.25 · месяц $1.75 из $10 (18%)");
     expect(html).not.toContain(DEMO_TOKEN);
@@ -269,7 +215,7 @@ describe("секреты", () => {
     broken.listIssues = async () => {
       throw new Error("GitHub 500: boom");
     };
-    await bot({ gh: broken }).handleUpdate(press(GROUP, 1, "queue"));
+    await bot({ gh: broken }).handleUpdate(press(GROUP, 1, "progress"));
     const all = tg.sent.map((s) => s.html).join("\n");
     expect(all).toContain("Не получилось");
     expect(all).not.toContain(cfg.telegramToken!);
@@ -277,59 +223,23 @@ describe("секреты", () => {
   });
 });
 
-describe("промпт по HANDOFF §7 (#212)", () => {
-  it("запасная копия шаблона совпадает с docs/HANDOFF.md", () => {
-    const md = readFileSync("docs/HANDOFF.md", "utf8");
-    expect(templateFromHandoff(md)).toBe(FALLBACK_TEMPLATE);
-  });
-
-  it("берёт шаблон из HANDOFF в main, если он прочитался", async () => {
-    gh.handoff = "## 7. Промпт\n```\nНОВОЕ <Данил | Влад> #<N> (<название>)\n<Доп. данные, если есть>\nПараллельно работают: <issues и их папки> — их файлы не трогай.\nCloses #<N>\n```\n";
-    await bot().handleUpdate(msg(GROUP, 1, "/prompt 9"));
-    const last = tg.sent.at(-1)!.html;
-    expect(last).toContain("НОВОЕ Данил #9 (Книга PDF)");
-    expect(last).toContain("Closes #9");
-  });
-
-  it("сломанный шаблон в HANDOFF → запасная копия", async () => {
-    gh.handoff = "## 7. Промпт\n```\nбез плейсхолдеров\n```\n";
-    await bot().handleUpdate(msg(GROUP, 1, "/prompt 9"));
-    expect(tg.sent.at(-1)!.html).toContain("Я — Данил. Сделай issue #9");
-  });
-
-  it("#223: промпт требует строку «Флаг:» в описании PR и зелёный flag-line", () => {
-    expect(FALLBACK_TEMPLATE).toContain("в описании PR — строка «Флаг: <имя из lib/flags> | не нужен — <почему>»");
-    expect(FALLBACK_TEMPLATE).toContain("ci, e2e и flag-line");
-  });
-});
-
-describe("очередь (#212)", () => {
-  it("задачи людей (owner:human) не предлагаются «Взять»", async () => {
-    await bot().handleUpdate(press(GROUP, 1, "queue"));
-    const sent = tg.sent.at(-1)!;
-    expect(sent.html).not.toContain("Носителю");
-    expect(JSON.stringify(sent.opts?.keyboard)).not.toContain("take:20");
-  });
-});
-
-describe("ссылки (#212)", () => {
-  it("в группе — без токенов демо, с подсказкой про личку", async () => {
+describe("ссылки (#212 → P1a)", () => {
+  it("в группе — без токенов и ссылок семей; демо — числом и ссылкой на админку", async () => {
     await bot().handleUpdate(press(GROUP, 1, "links"));
     const html = tg.sent.at(-1)!.html;
     expect(html).not.toContain(DEMO_TOKEN);
-    expect(html).toContain("в личке бота");
+    expect(html).not.toMatch(/\/f\//);
+    expect(html).toContain("Демо-семьи: 2");
     for (const g of ["Продукт", "Админки", "Разработка", "Сервисы", "v2 / превью"]) expect(html).toContain(`<b>${g}</b>`);
     expect(html).toContain("https://kniga.example/admin/families");
     expect(html).toContain("https://vercel.com/prokodan/kniga-semyi/settings/environment-variables");
-    expect(html).toContain("Появятся после #211");
   });
 
-  it("в личке Данила — ссылки демо-семьи и киоска", async () => {
+  it("в личке Данила — тоже без ссылок с токеном (canSeeTokens убран)", async () => {
     await bot().handleUpdate({ ...press(1, 1, "links"), callback_query: { id: "cb", from: { id: 1 }, data: "links", message: { message_id: 5, chat: { id: 1, type: "private" } } } });
     const html = tg.sent.at(-1)!.html;
-    expect(html).toContain(`https://kniga.example/f/${DEMO_TOKEN}/names`);
-    expect(html).toContain(`https://kniga.example/extras/${DEMO_TOKEN}/tale`);
-    expect(html).toContain("Демо киоска «Ли Нина · пример»");
+    expect(html).not.toContain(DEMO_TOKEN);
+    expect(html).not.toMatch(/\/(f|record|book|extras)\/[A-Za-z0-9]/);
   });
 
   it("превью показывается, только когда его /api/health знает env (#211 слит)", async () => {
@@ -388,17 +298,17 @@ describe("сводка: части (#212)", () => {
 
   it("#263: сводка берёт staging из ops.stagingStats", async () => {
     const empty = buildOverview([], [], NOON);
-    const text = buildDigest({ now: NOON, milestones: cfg.milestones, overview: empty, runs: [], stats: STATS, staging: { ...STATS, ai: { staging: { yesterday: 0, today: 0, month: 2 } }, budget: { day: 1, month: 5 } }, repo: cfg.repo, who: (x) => x });
+    const text = buildDigest({ now: NOON, overview: empty, runs: [], stats: STATS, staging: { ...STATS, ai: { staging: { yesterday: 0, today: 0, month: 2 } }, budget: { day: 1, month: 5 } }, repo: cfg.repo, who: (x) => x });
     expect(text).toContain("🤖 ИИ прод: вчера $0.25 · месяц $1.75 из $10 (18%)");
     expect(text).toContain("🧪 ИИ staging: вчера $0.00 · месяц $2.00 из $5.00 (40%)");
   });
 
   it("пусто — «всё спокойно»; зависшие главы и новые семьи — числом", () => {
     const empty = buildOverview([], [], NOON);
-    const calm = buildDigest({ now: NOON, milestones: cfg.milestones, overview: empty, runs: [], stats: STATS, repo: cfg.repo, who: (x) => x });
+    const calm = buildDigest({ now: NOON, overview: empty, runs: [], stats: STATS, repo: cfg.repo, who: (x) => x });
     expect(calm).toContain("Всё спокойно");
     const busy = buildDigest({
-      now: NOON, milestones: cfg.milestones, overview: empty, runs: [], repo: cfg.repo, who: (x) => x,
+      now: NOON, overview: empty, runs: [], repo: cfg.repo, who: (x) => x,
       stats: { ...STATS, stuck: { count: 2, oldest_min: 40 }, new_families: 3 },
     });
     expect(busy).toContain("Зависли главы > 15 мин: <b>2</b>, самая старая — 40 мин");
@@ -406,12 +316,6 @@ describe("сводка: части (#212)", () => {
     expect(busy).not.toContain("Всё спокойно");
   });
 
-  it("вехи из BOT_MILESTONES: ближайшая будущая, опечатка → значения по умолчанию", () => {
-    expect(parseMilestones("2026-12-06T10:00+05:00=Финал;мусор").map((m) => m.title)).toEqual(["Финал"]);
-    expect(parseMilestones("мусор").map((m) => m.title)).toEqual(["Видео полуфинала", "Финал Startup-Nunchi"]);
-    const after = buildDigest({ now: new Date("2026-11-28T04:00:00Z"), milestones: cfg.milestones, overview: buildOverview([], [], NOON), runs: [], stats: null, repo: cfg.repo, who: (x) => x });
-    expect(after).toContain("Финал Startup-Nunchi (06.12 10:00)");
-  });
 });
 
 describe("пульт: Сводка / Инструкции / Документация", () => {
@@ -472,7 +376,7 @@ describe("💰 Баланс ИИ", () => {
   it("✏️ просит сумму ответом; ответ сохраняется, расход вычитается, сводка показывает остаток", async () => {
     const spent: Record<string, number> = { gemini: 1.25, openai: 0 };
     const b = createBot({ cfg, tg, gh: new FakeGh(), store, now: () => new Date("2026-11-29T11:00:00Z"),
-      ops: { stats: async () => null, demoFamilies: async () => [], spendSince: async (p) => spent[p] ?? 0 } });
+      ops: { stats: async () => null, spendSince: async (p) => spent[p] ?? 0 } });
     await b.handleUpdate(press(GROUP, 1, "balance:set:gemini"));
     const ask = tg.sent.at(-1)!;
     expect(ask.opts?.forceReply).toBeDefined();
@@ -486,12 +390,185 @@ describe("💰 Баланс ИИ", () => {
 
   it("мало денег — 🔴 «пора пополнить»; не сумма — переспрашивает; не указан — строки в сводке нет", async () => {
     const b = createBot({ cfg, tg, gh: new FakeGh(), store,
-      ops: { stats: async () => null, demoFamilies: async () => [], spendSince: async () => 4.5 } });
+      ops: { stats: async () => null, spendSince: async () => 4.5 } });
     expect(await b.digestText()).not.toContain("Баланс ИИ");
     await b.handleUpdate(reply(GROUP, 1, "много", "💰 Баланс OpenAI: ответьте"));
-    expect(tg.sent.at(-1)!.html).toContain("не похоже на сумму");
+    expect(tg.sent.at(-1)!.html).toContain("не похож на сумму");
     expect((await store.getBalances()).openai).toBeUndefined();
     await b.handleUpdate(reply(GROUP, 1, "$5", "💰 Баланс OpenAI: ответьте"));
     expect(tg.sent.at(-1)!.html).toContain("OpenAI: ≈ $0.50 — пора пополнить");
+  });
+});
+
+describe("P1a: устаревшее убрано (без флага)", () => {
+  it("нет кнопки «Подобрать модели» и запуска ai-models; нет очереди и /take /release /prompt", async () => {
+    expect(JSON.stringify(HEALTH)).not.toContain("ai-models");
+    expect(JSON.stringify(MENU)).not.toContain("queue");
+    await bot().handleUpdate(press(GROUP, 1, "run:ai-models"));
+    for (const c of ["/take I5", "/release I5", "/prompt I5"]) await bot().handleUpdate(msg(GROUP, 1, c));
+    await bot().handleUpdate(press(GROUP, 1, "take:9"));
+    expect(gh.calls).toEqual([]);
+    expect(tg.sent).toHaveLength(0);
+  });
+
+  it("/help — без конкурса и без /take; без bot_v2 — команды сервиса молчат", async () => {
+    await bot().handleUpdate(msg(GROUP, 1, "/help"));
+    const help = tg.sent.at(-1)!.html;
+    expect(help).not.toMatch(/take|полуфинал|финал|питч/i);
+    tg.sent = [];
+    for (const c of ["/status", "/costs", "/flags", "/work", "/today"]) await bot().handleUpdate(msg(GROUP, 1, c));
+    expect(tg.sent).toHaveLength(0);
+  });
+
+  it("инструкции — про сервис, без конкурса", async () => {
+    await bot().handleUpdate(press(GROUP, 1, "help:danil"));
+    await bot().handleUpdate(press(GROUP, 1, "help:vlad"));
+    const all = tg.sent.map((s) => s.html).join("\n");
+    expect(all).toContain("пульт сервиса");
+    expect(all).not.toMatch(/Очередь|«Взять»|полуфинал|питч/);
+  });
+});
+
+describe("P1a: пульт сервиса (bot_v2)", () => {
+  const T = new Date("2026-12-07T05:00:00Z"); // 10:00 Алматы
+  const ago = (min: number) => new Date(T.getTime() - min * 60_000).toISOString();
+
+  beforeEach(() => {
+    v2on = true;
+    ops = {
+      stats: async () => ({ ...STATS, cron: { scheduled: true, schedule: "0 4 * * *", last_run: { at: ago(60), status: "succeeded" } } }),
+      demoCount: async () => 2,
+      newFamilies: async () => ({ family: 4, kiosk: 1 }),
+      queue: async () => ({ stuck: { count: 0, oldestMin: null }, failed: 0, refresh: { count: 0, oldestMin: null } }),
+      aiHour: async () => ({ calls: 20, failed: 1, costUsd: 0.12 }),
+      limits: async () => ({ missing: true }),
+      costRows: async () => [
+        { step: "edit", cost: 0.5, at: ago(30), env: "prod" },
+        { step: "edit", cost: 1, at: ago(3 * 24 * 60), env: "prod" },
+        { step: "transcribe", cost: 2, at: ago(5 * 24 * 60), env: "prod" },
+        { step: "edit", cost: 9, at: ago(5 * 24 * 60), env: "staging" },
+      ],
+    };
+    gh.pulls = [
+      { number: 901, title: "[P1a] Бот: приватность", body: null, state: "open", html_url: "https://github.com/x/pull/901", user: null, merged_at: null, created_at: ago(180), head: { sha: "s1" } },
+      { number: 900, title: "Без кода", body: null, state: "open", draft: true, html_url: "https://github.com/x/pull/900", user: null, merged_at: null, created_at: ago(3 * 24 * 60), head: { sha: "s2" } },
+      { number: 899, title: "[1B] слит", body: null, state: "closed", html_url: "u", user: null, merged_at: ago(10) },
+    ];
+  });
+
+  it("меню с кнопками Статус / Расходы / Работа / Флаги", async () => {
+    await bot().handleUpdate(msg(GROUP, 1, "/menu"));
+    expect(tg.sent[0]!.opts?.keyboard).toEqual(MENU_V2);
+  });
+
+  it("/work — код чата, номер, сколько висит, проверки; без заголовков", async () => {
+    gh.checks = { success: 2, failure: 1, pending: 0, failed: ["e2e"] };
+    await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/work"));
+    const html = tg.sent[0]!.html;
+    expect(html).toContain("<b>P1a</b> <a href=\"https://github.com/x/pull/901\">#901</a> · 3 ч · 🔴 e2e");
+    expect(html).toContain("<b>—</b>");
+    expect(html).toContain("3 дн · черновик");
+    expect(html).not.toContain("#899");
+    expect(html).not.toContain("приватность");
+  });
+
+  it("/costs — по шагам день / неделя / месяц, $ и ₸; staging отдельно", async () => {
+    await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/costs"));
+    const html = tg.sent[0]!.html;
+    expect(html).toMatch(/edit\s+0\.50\s+1\.50\s+1\.50/);
+    expect(html).toMatch(/transcribe\s+—\s+2\.00\s+2\.00/);
+    expect(html).toMatch(/итого\s+0\.50\s+3\.50\s+3\.50/);
+    expect(html).toContain("месяц 1 680 ₸");
+    expect(html).toContain("staging за месяц");
+  });
+
+  it("/status — здоровье, версия main, очередь, ИИ за час, лимиты (нужна функция), тревог нет", async () => {
+    await store.saveLastDigest({ html: "x", at: ago(60) });
+    await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/status"));
+    const html = tg.sent[0]!.html;
+    expect(html).toContain("main <code>abcdef1</code> · на проде <code>abcdef1</code> ✅");
+    expect(html).toContain("ИИ за час: 20 вызовов · неудачных 5%");
+    expect(html).toContain("нужна функция bot_limits()");
+    expect(html).toContain("✅ Тревог нет");
+  });
+
+  it("/flags — флаги окружения и режимы, без семей", async () => {
+    await bot().handleUpdate(msg(GROUP, 1, "/flags"));
+    const html = tg.sent[0]!.html;
+    expect(html).toContain("<code>bot_v2</code> ✅");
+    expect(html).toContain("новая v2+");
+    expect(html).not.toMatch(/fam-|семья Ким/i);
+  });
+
+  it("заглушки P1b", async () => {
+    for (const c of ["/today", "/week", "/funnel", "/unit"]) await bot().handleUpdate(msg(GROUP, 1, c));
+    expect(tg.sent).toHaveLength(4);
+    for (const s of tg.sent) expect(s.html).toContain("Появится в P1b");
+  });
+
+  it("сводка 09:00: Продукт (k-порог) → Тревоги → Деньги → Разработка; пустые блоки не показываются", async () => {
+    gh.runs = [{ id: 1, name: "ci", event: "push", status: "completed", conclusion: "failure", html_url: "https://gh/ci", created_at: ago(30) }];
+    ops.queue = async () => ({ stuck: { count: 2, oldestMin: 40 }, failed: 0, refresh: null });
+    const html = await bot({ now: new Date("2026-12-07T04:00:00Z") }).digestText();
+    const order = ["Продукт", "Тревоги", "Деньги", "Разработка"].map((b) => html.indexOf(`${b}</b>`));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toContain("Новые семьи за сутки: <b>5</b> (family 4 · kiosk &lt;3)");
+    expect(html).toContain("Истории в обработке дольше 15 мин: <b>2</b>");
+    expect(html).toContain("ИИ вчера: <b>$0.25</b> (≈ 120 ₸)");
+    expect(html).toContain("Красные на main");
+    expect(html).toContain("P1a <a href=\"https://github.com/x/pull/901\">#901</a>");
+
+    ops.newFamilies = async () => ({});
+    ops.queue = async () => ({ stuck: null, failed: null, refresh: null });
+    const calm = await bot({ now: new Date("2026-12-07T04:00:00Z") }).digestText();
+    expect(calm).not.toContain("Продукт</b>");
+    expect(calm).not.toContain("Тревоги</b>");
+  });
+
+  it("тревоги: новая — сразу, повтор не раньше 6 ч, «прошло», тихие часы — без звука для некритичных", async () => {
+    ops.queue = async () => ({ stuck: { count: 1, oldestMin: 20 }, failed: 0, refresh: null });
+    const night = new Date("2026-12-06T19:00:00Z"); // 00:00 Алматы
+    const r1 = await bot({ now: night }).alertsTick({ ok: true, http: 200, json: { status: "ok" } });
+    expect(r1).toMatchObject({ sent: true, active: 1 });
+    expect(tg.sent[0]!.html).toContain("🚨 Тревога");
+    expect(tg.sent[0]!.opts?.silent).toBe(true);
+    // через 5 минут — молчит
+    const r2 = await bot({ now: new Date(night.getTime() + 5 * 60_000) }).alertsTick({ ok: true, http: 200, json: {} });
+    expect(r2.sent).toBe(false);
+    // критичная (здоровье) ночью — со звуком
+    await bot({ now: new Date(night.getTime() + 10 * 60_000) }).alertsTick({ ok: false, http: 500, json: { status: "error" } });
+    expect(tg.sent.at(-1)!.html).toContain("/api/health не ok: HTTP 500");
+    expect(tg.sent.at(-1)!.opts?.silent).toBe(false);
+    // всё починилось
+    ops.queue = async () => ({ stuck: { count: 0, oldestMin: null }, failed: 0, refresh: null });
+    await bot({ now: new Date(night.getTime() + 15 * 60_000) }).alertsTick({ ok: true, http: 200, json: { status: "ok" } });
+    expect(tg.sent.at(-1)!.html).toContain("✅ Прошло");
+    expect(await store.getAlertState()).toEqual({});
+  });
+
+  it("тревоги: сводка не ушла к 09:15, ошибки и расход ИИ, лимиты 80 % → 90 %", async () => {
+    const t = new Date("2026-12-07T04:20:00Z"); // 09:20 Алматы
+    ops.aiHour = async () => ({ calls: 20, failed: 8, costUsd: 1.5 });
+    ops.limits = async () => ({ dbBytes: 420 * 1024 * 1024, storageBytes: 100 });
+    await bot({ now: t }).alertsTick(null);
+    const html = tg.sent.at(-1)!.html;
+    expect(html).toContain("Сводка 09:00 не ушла к 09:15");
+    expect(html).toContain("Ошибки ИИ за час: <b>40%</b>");
+    expect(html).toContain("Всплеск расхода ИИ за час: <b>$1.50 (≈ 720 ₸)</b>");
+    expect(html).toContain("🟠 База Supabase: 420 МБ из 500 МБ (84%)");
+    ops.limits = async () => ({ dbBytes: 460 * 1024 * 1024, storageBytes: 100 });
+    await bot({ now: new Date(t.getTime() + 5 * 60_000) }).alertsTick(null);
+    expect(tg.sent.at(-1)!.html).toContain("🔴 База Supabase: 460 МБ из 500 МБ (92%)");
+    expect(tg.sent.at(-1)!.html).not.toContain("Прошло");
+  });
+
+  it("выключенные «Тревоги сервиса» — не шлёт; без флага — заход ничего не делает", async () => {
+    ops.queue = async () => ({ stuck: { count: 1, oldestMin: 20 }, failed: 0, refresh: null });
+    await store.savePrefs(cfg.chatId!, { ...DEFAULT_PREFS, alerts: false });
+    expect((await bot({ now: T }).alertsTick(null)).sent).toBe(false);
+    v2on = false;
+    expect(await bot({ now: T }).alertsTick(null)).toMatchObject({ sent: false, reason: "флаг bot_v2 выключен" });
+    expect(tg.sent).toHaveLength(0);
   });
 });

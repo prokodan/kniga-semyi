@@ -1,13 +1,20 @@
-// Логика бота: апдейты Telegram и события из GitHub Actions. Все внешние зависимости — через deps,
+// Логика бота: апдейты Telegram, события из GitHub Actions, тревоги сервиса. Все внешние зависимости — через deps,
 // поэтому тесты гоняют её без сети.
+//
+// P1a (07.12) — принцип приватности №1: в боте только обезличенное. Бот не читает из базы имён, токенов, текстов и
+// контактов (ops.ts), внешний текст (события Actions, ошибки) проходит scrub(), ссылок /f/<токен> нет ни в одном чате.
+// Новое (тревоги, /status /costs /flags /work, сводка «Продукт → Тревоги → Деньги → Разработка») — за флагом bot_v2.
+import { alertMessage, evaluateAlerts, planAlerts, type Alert } from "./alerts";
+import { almatyDayStart, almatyMonthStart } from "./alerts";
 import type { BotConfig } from "./config";
+import { buildDigest } from "./digest";
 import { GithubReadOnlyError, type GithubApi } from "./github";
-import { BACK, BALANCE, DIGEST, HEALTH, HELP, HELP_BACK, MENU, prefsKeyboard, queueKeyboard, ROLE } from "./keyboards";
-import { decide, formatEvent, PREF_LABELS, type NotifyEvent, type Prefs } from "./notify";
-import { buildDigest, type DigestStats } from "./digest";
-import { buildPrompt, HANDOFF_PATH, roleForOwner, templateFromHandoff } from "./prompts";
-import type { BalanceProvider, BotStore, BotUser, Role } from "./store";
-import { buildOverview, buildQueue, buildTasks, findTask, IN_PROGRESS_LABEL, type GhIssue, type Task } from "./tasks";
+import { BACK, BALANCE, DIGEST, HEALTH, HELP, HELP_BACK, menu, prefsKeyboard, ROLE } from "./keyboards";
+import { decide, decideAlert, formatEvent, PREF_LABELS, type NotifyEvent, type Prefs } from "./notify";
+import type { Ops } from "./ops";
+import { scrub } from "./privacy";
+import type { BalanceProvider, BotStore, BotUser } from "./store";
+import { buildOverview } from "./tasks";
 import { escapeHtml as e, type Keyboard, type TelegramApi, type TgUpdate, type TgUser } from "./telegram";
 import {
   ASK_ROLE,
@@ -24,19 +31,30 @@ import {
   HELP_MENU_TEXT,
   lastDigestText,
   healthText,
-  HELP_COMMANDS,
   instructionDanil,
   instructionVlad,
   linksText,
   MENU_TEXT,
   progressText,
-  queueText,
-  READ_ONLY_TAKE,
+  READ_ONLY,
   whoName,
-  type DemoFamily,
   type HealthResult,
   type LinksExtra,
 } from "./texts";
+import {
+  buildDigestV2,
+  costsText,
+  costTable,
+  flagsText,
+  helpText,
+  P1B_STUBS,
+  statusText,
+  stubText,
+  workItems,
+  workText,
+  type FlagsEnv,
+  type WorkItem,
+} from "./v2";
 
 export type BotDeps = {
   cfg: BotConfig;
@@ -45,10 +63,14 @@ export type BotDeps = {
   store: BotStore;
   now?: () => Date;
   fetchHealth?: () => Promise<HealthResult | null>;
-  /** /api/health любого адреса (превью) — для «Ссылок». */
+  /** /api/health любого адреса (превью, сам себя для тревог). */
   fetchUrlHealth?: (url: string) => Promise<HealthResult | null>;
-  /** Данные из базы (service-ключ): цифры сводки и демо-семьи. Без базы — null / []. */
-  ops?: { spendSince?(provider: string, since: string): Promise<number | null>; stats(): Promise<DigestStats | null>; stagingStats?(): Promise<DigestStats | null | undefined>; demoFamilies(): Promise<DemoFamily[]> };
+  /** Данные из базы (service-ключ): только числа и время. Без базы — null / []. */
+  ops?: Ops;
+  /** Флаг bot_v2 (lib/flags, scope global). Без него — false: бот как раньше, но обезличен. */
+  v2?: () => boolean;
+  /** Флаги окружения для /flags. */
+  flags?: () => FlagsEnv;
 };
 
 type Ctx = {
@@ -57,39 +79,33 @@ type Ctx = {
   callbackId?: string;
   from: TgUser;
   user: BotUser | null;
-  /** Личка участника (не группа) — только здесь ссылки с токеном демо. */
-  privateChat: boolean;
 };
 
 export type NotifyResult = { delivered: boolean; silent?: boolean; reason?: string };
 
-const WORKFLOWS: Record<string, string> = { smoke: "smoke.yml", "ai-models": "ai-models.yml" };
+/** P1a: из бота запускается только smoke. Workflow ai-models отсюда не запускается (кнопка убрана). */
+const WORKFLOWS: Record<string, string> = { smoke: "smoke.yml" };
+
+const STUBS = new Set(Object.keys(P1B_STUBS));
 
 export function createBot(deps: BotDeps) {
   const { cfg, tg, gh, store } = deps;
   const now = deps.now ?? (() => new Date());
+  const v2 = () => Boolean(deps.v2?.());
+  const salt = cfg.pseudoSalt;
 
   const isGroup = (chatId: number) => cfg.chatId !== undefined && String(chatId) === cfg.chatId;
   const prefsChat = (chatId: number) => cfg.chatId ?? String(chatId);
+  const envLabel = () => (cfg.vercelEnv && cfg.vercelEnv !== "production" ? `🧪 ${cfg.vercelEnv === "preview" ? "staging" : cfg.vercelEnv}` : null);
 
   async function show(ctx: Ctx, html: string, keyboard?: Keyboard) {
     if (ctx.messageId !== undefined) await tg.edit(ctx.chatId, ctx.messageId, html, { keyboard });
     else await tg.send(ctx.chatId, html, { keyboard });
   }
 
-  async function loadTasks(): Promise<{ tasks: Task[]; issues: GhIssue[] }> {
-    const issues = await gh.listIssues();
-    return { tasks: buildTasks(issues), issues };
-  }
-
   async function progressView(): Promise<string> {
     const [issues, pulls, users] = await Promise.all([gh.listIssues(), gh.listPulls(), store.listUsers()]);
-    return progressText(buildOverview(issues, pulls, now()), users, cfg, now());
-  }
-
-  /** Шаблон промпта из docs/HANDOFF.md §7 в main; не прочитался — запасная копия. */
-  async function promptTemplate(): Promise<string | undefined> {
-    return templateFromHandoff(await gh.readFile(HANDOFF_PATH).catch(() => null)) ?? undefined;
+    return progressText(buildOverview(issues, pulls, now()), users, cfg);
   }
 
   /** Превью / staging (#211): BOT_STAGING_URL или последнее превью, если его /api/health уже знает env (#211 слит). */
@@ -104,23 +120,13 @@ export function createBot(deps: BotDeps) {
   }
 
   async function linksView(ctx: Ctx) {
-    const canSeeTokens = ctx.privateChat && Boolean(ctx.user?.role);
-    const [demo, preview] = await Promise.all([
-      canSeeTokens && deps.ops ? deps.ops.demoFamilies().catch(() => []) : Promise.resolve([]),
-      previewLink(),
-    ]);
-    await show(ctx, linksText(cfg, { privateChat: canSeeTokens, demo, preview }), BACK);
-  }
-
-  async function queueView(ctx: Ctx) {
-    const { tasks } = await loadTasks();
-    const q = buildQueue(tasks);
-    await show(ctx, queueText(q), queueKeyboard(q.ready));
+    const [demoCount, preview] = await Promise.all([deps.ops?.demoCount ? deps.ops.demoCount().catch(() => null) : Promise.resolve(null), previewLink()]);
+    await show(ctx, linksText(cfg, { demoCount, preview }), BACK);
   }
 
   async function prefsView(ctx: Ctx) {
     const p = await store.getPrefs(prefsChat(ctx.chatId));
-    await show(ctx, "<b>🔔 Уведомления в группе</b>\nНажмите, чтобы включить или выключить. В тихие часы сообщения приходят без звука.", prefsKeyboard(p));
+    await show(ctx, "<b>🔔 Уведомления в группе</b>\nНажмите, чтобы включить или выключить. В тихие часы некритичное приходит без звука.", prefsKeyboard(p, v2()));
   }
 
   async function balanceRows(): Promise<BalanceRow[]> {
@@ -140,7 +146,7 @@ export function createBot(deps: BotDeps) {
     const p = (Object.keys(BALANCE_NAMES) as BalanceProvider[]).find((k) => asked.startsWith(`${BALANCE_ASK_PREFIX}${BALANCE_NAMES[k]}`));
     if (!p) return;
     const usd = parseUsd(text);
-    if (usd === null) return tg.send(ctx.chatId, `${balanceAsk(BALANCE_NAMES[p])}\n(«${e(text.slice(0, 20))}» — не похоже на сумму)`, { forceReply: "8.40" });
+    if (usd === null) return tg.send(ctx.chatId, `${balanceAsk(BALANCE_NAMES[p])}\n(ответ не похож на сумму)`, { forceReply: "8.40" });
     const b = await store.getBalances();
     await store.saveBalances({ ...b, [p]: { usd, at: now().toISOString() } });
     await tg.send(ctx.chatId, `✅ Записал: ${BALANCE_NAMES[p]} $${usd.toFixed(2)}.\n\n${balanceText(await balanceRows())}`, { keyboard: BALANCE });
@@ -151,62 +157,70 @@ export function createBot(deps: BotDeps) {
     await show(ctx, healthText(h), HEALTH);
   }
 
-  async function promptMessage(task: Task, role: Role, all: Task[], body: string | null, header: string): Promise<string> {
-    const tpl = await promptTemplate();
-    return `${header}\n<pre>${e(buildPrompt(role, task, all, body, cfg.repo, tpl))}</pre>`;
+  // ---------- P1a: пульт сервиса (bot_v2) ----------
+
+  /** Всё, из чего складываются тревоги. health — прод (кнопки, сводка) или сам себя (заход таймера). */
+  async function collectAlerts(health: HealthResult | null | undefined): Promise<{ alerts: Alert[]; parts: Awaited<ReturnType<typeof collectParts>> }> {
+    const parts = await collectParts();
+    const prefs = cfg.chatId ? await store.getPrefs(cfg.chatId).catch(() => null) : null;
+    const alerts = evaluateAlerts({
+      now: now(),
+      health,
+      stats: parts.stats,
+      lastDigestAt: parts.lastDigestAt,
+      digestOn: prefs?.digest ?? true,
+      queue: parts.queue,
+      ai: parts.ai,
+      limits: parts.limits,
+      limitCfg: cfg.limits,
+    });
+    return { alerts, parts };
   }
 
-  async function take(ctx: Ctx, ref: string) {
-    const user = ctx.user;
-    if (!user?.github_login) return tg.send(ctx.chatId, "Сначала привяжите GitHub: <code>/iam ваш_логин</code>");
-    if (!gh.canWrite) return tg.send(ctx.chatId, READ_ONLY_TAKE);
-    const { tasks, issues } = await loadTasks();
-    const task = findTask(tasks, ref);
-    if (!task) return tg.send(ctx.chatId, `Не нашёл задачу «${e(ref)}». Пример: <code>/take I5</code>`);
-    if (task.state === "closed") return tg.send(ctx.chatId, `${e(task.code ?? `#${task.number}`)} уже закрыта ✅`);
-    const login = user.github_login;
-    const others = task.assignees.filter((a) => a.toLowerCase() !== login.toLowerCase());
-    if (others.length) {
-      const users = await store.listUsers();
-      return tg.send(ctx.chatId, `${e(task.code ?? "")} уже в работе у ${others.map((o) => whoName(o, users)).join(", ")}.`);
-    }
-    if (task.openDeps.length) {
-      return tg.send(ctx.chatId, `⛓ ${e(task.code ?? "")} пока нельзя брать: не закрыты ${task.openDeps.join(", ")}.`);
-    }
-    const assigned = await gh.assign(task.number, login);
-    if (!assigned.some((a) => a.toLowerCase() === login.toLowerCase())) {
-      return tg.send(
-        ctx.chatId,
-        `GitHub не назначил <code>${e(login)}</code> на #${task.number}. Проверьте, что этот логин — участник репозитория (Settings → Collaborators).`,
-      );
-    }
-    await gh.addLabel(task.number, IN_PROGRESS_LABEL);
-    const role = user.role ?? roleForOwner(task.owner);
-    const body = issues.find((i) => i.number === task.number)?.body ?? null;
-    const header = `✋ <b>${e(user.name)}</b> взял(а) <a href="${e(task.url)}">#${task.number}</a> ${e(task.name)}\nПромпт для нового чата Claude — нажмите, чтобы скопировать:`;
-    await tg.send(ctx.chatId, await promptMessage(task, role, tasks, body, header));
+  async function collectParts() {
+    const ops = deps.ops;
+    const [stats, queue, ai, limits, last] = await Promise.all([
+      ops ? ops.stats().catch(() => null) : Promise.resolve(null),
+      ops?.queue ? ops.queue(now()).catch(() => null) : Promise.resolve(null),
+      ops?.aiHour ? ops.aiHour(now()).catch(() => null) : Promise.resolve(null),
+      ops?.limits ? ops.limits().catch(() => null) : Promise.resolve(null),
+      store.getLastDigest().catch(() => null),
+    ]);
+    return { stats, queue, ai, limits, lastDigestAt: last?.at ?? null };
   }
 
-  async function release(ctx: Ctx, ref: string) {
-    const user = ctx.user;
-    if (!user?.github_login) return tg.send(ctx.chatId, "Сначала привяжите GitHub: <code>/iam ваш_логин</code>");
-    if (!gh.canWrite) return tg.send(ctx.chatId, READ_ONLY_TAKE);
-    const { tasks } = await loadTasks();
-    const task = findTask(tasks, ref);
-    if (!task) return tg.send(ctx.chatId, `Не нашёл задачу «${e(ref)}».`);
-    await gh.unassign(task.number, user.github_login);
-    const rest = task.assignees.filter((a) => a.toLowerCase() !== user.github_login!.toLowerCase());
-    if (rest.length === 0) await gh.removeLabel(task.number, IN_PROGRESS_LABEL);
-    await tg.send(ctx.chatId, `↩️ ${e(task.code ?? `#${task.number}`)} вернулась в очередь.`);
+  async function statusView(): Promise<string> {
+    const health = deps.fetchHealth ? await deps.fetchHealth().catch(() => null) : null;
+    const [{ alerts, parts }, mainHead] = await Promise.all([collectAlerts(health), gh.mainHead().catch(() => null)]);
+    return statusText({ now: now(), health, mainHead, queue: parts.queue, ai: parts.ai, limits: parts.limits, limitCfg: cfg.limits, alerts, lastDigestAt: parts.lastDigestAt });
   }
 
-  async function prompt(ctx: Ctx, ref: string) {
-    const { tasks, issues } = await loadTasks();
-    const task = findTask(tasks, ref);
-    if (!task) return tg.send(ctx.chatId, `Не нашёл задачу «${e(ref)}». Пример: <code>/prompt I5</code>`);
-    const role = ctx.user?.role ?? roleForOwner(task.owner);
-    const body = issues.find((i) => i.number === task.number)?.body ?? null;
-    await tg.send(ctx.chatId, await promptMessage(task, role, tasks, body, `📝 Промпт #${task.number} для нового чата Claude:`));
+  async function costsView(): Promise<string> {
+    const n = now();
+    const since = new Date(Math.min(almatyDayStart(n, 6).getTime(), almatyMonthStart(n).getTime())).toISOString();
+    const rows = deps.ops?.costRows ? await deps.ops.costRows(since).catch(() => null) : null;
+    return costsText(rows ? costTable(rows, n) : null);
+  }
+
+  async function loadWork(limit = 10): Promise<WorkItem[]> {
+    const pulls = await gh.listPulls();
+    const items = workItems(pulls, now()).slice(0, limit);
+    const shaOf = new Map(pulls.map((p) => [p.number, p.head?.sha]));
+    return Promise.all(
+      items.map(async (w) => {
+        const sha = shaOf.get(w.number);
+        const checks = sha ? await gh.checksFor(sha).catch(() => null) : null;
+        return { ...w, checks };
+      }),
+    );
+  }
+
+  async function workView(): Promise<string> {
+    return workText(await loadWork(), cfg.repo);
+  }
+
+  function flagsView(): string {
+    return flagsText(deps.flags?.() ?? { on: [], source: "default", env: cfg.vercelEnv ?? "development" });
   }
 
   async function iam(ctx: Ctx, login: string) {
@@ -231,17 +245,23 @@ export function createBot(deps: BotDeps) {
     switch (cmd) {
       case "/start":
       case "/menu":
-        return tg.send(ctx.chatId, MENU_TEXT, { keyboard: MENU });
+        return tg.send(ctx.chatId, MENU_TEXT, { keyboard: menu(v2()) });
       case "/help":
-        return tg.send(ctx.chatId, HELP_COMMANDS);
-      case "/take":
-        return arg ? take(ctx, arg) : tg.send(ctx.chatId, "Какую задачу взять? <code>/take I5</code>");
-      case "/release":
-        return arg ? release(ctx, arg) : tg.send(ctx.chatId, "Какую задачу вернуть? <code>/release I5</code>");
-      case "/prompt":
-        return arg ? prompt(ctx, arg) : tg.send(ctx.chatId, "Для какой задачи промпт? <code>/prompt I5</code>");
+        return tg.send(ctx.chatId, helpText(v2()));
+    }
+    if (!v2()) return; // чужие команды в группе не комментируем; команды пульта сервиса — только с bot_v2
+    switch (cmd) {
+      case "/status":
+        return tg.send(ctx.chatId, await statusView());
+      case "/costs":
+        return tg.send(ctx.chatId, await costsView());
+      case "/flags":
+        return tg.send(ctx.chatId, flagsView());
+      case "/work":
+        return tg.send(ctx.chatId, await workView());
       default:
-        return; // чужие команды в группе не комментируем
+        if (STUBS.has(cmd)) return tg.send(ctx.chatId, stubText(cmd));
+        return;
     }
   }
 
@@ -260,13 +280,12 @@ export function createBot(deps: BotDeps) {
       return tg.send(ctx.chatId, ASK_ROLE, { keyboard: ROLE });
     }
     await tg.answer(ctx.callbackId!);
+    const refresh = (cb: string): Keyboard => [[{ text: "🔄 Обновить", callback_data: cb }], ...BACK];
     switch (kind) {
       case "menu":
-        return show(ctx, MENU_TEXT, MENU);
+        return show(ctx, MENU_TEXT, menu(v2()));
       case "progress":
-        return show(ctx, await progressView(), [[{ text: "🔄 Обновить", callback_data: "progress" }], ...BACK]);
-      case "queue":
-        return queueView(ctx);
+        return show(ctx, await progressView(), refresh("progress"));
       case "links":
         return linksView(ctx);
       case "health":
@@ -298,17 +317,24 @@ export function createBot(deps: BotDeps) {
         await store.savePrefs(chat, next);
         return prefsView(ctx);
       }
-      case "take":
-        return take({ ...ctx, messageId: undefined }, `#${arg}`);
-      case "prompt":
-        return prompt({ ...ctx, messageId: undefined }, `#${arg}`);
       case "run": {
         const wf = WORKFLOWS[arg];
         if (!wf) return;
-        if (!gh.canWrite) return tg.send(ctx.chatId, READ_ONLY_TAKE.replace("«Взять» назначал задачи", "кнопки запускали workflow"));
+        if (!gh.canWrite) return tg.send(ctx.chatId, READ_ONLY);
         await gh.dispatch(wf);
         return tg.send(ctx.chatId, `▶️ Запустил ${e(arg)} — результат придёт уведомлением.\n<a href="https://github.com/${e(cfg.repo)}/actions/workflows/${e(wf)}">Открыть в Actions</a>`);
       }
+    }
+    if (!v2()) return;
+    switch (kind) {
+      case "status":
+        return show(ctx, await statusView(), refresh("status"));
+      case "costs":
+        return show(ctx, await costsView(), refresh("costs"));
+      case "work":
+        return show(ctx, await workView(), refresh("work"));
+      case "flags":
+        return show(ctx, flagsView(), BACK);
       default:
         return;
     }
@@ -326,28 +352,27 @@ export function createBot(deps: BotDeps) {
     const allowed = isGroup(chat.id) || (chat.type === "private" && user !== null);
     if (!allowed) return;
 
-    const ctx: Ctx = {
-      chatId: chat.id,
-      from,
-      user,
-      messageId: cb?.message?.message_id,
-      callbackId: cb?.id,
-      privateChat: chat.type === "private" && !isGroup(chat.id),
-    };
+    const ctx: Ctx = { chatId: chat.id, from, user, messageId: cb?.message?.message_id, callbackId: cb?.id };
     try {
       if (cb?.data) await onCallback(ctx, cb.data);
       else if (msg?.text?.startsWith("/")) await onCommand(ctx, msg.text);
       else if (msg?.text && msg.reply_to_message?.text?.startsWith(BALANCE_ASK_PREFIX) && ctx.user?.role)
         await onBalanceReply(ctx, msg.reply_to_message.text, msg.text);
     } catch (err) {
+      // P1a: текст ошибки — тоже внешний (база, GitHub), обезличиваем.
       const text =
-        err instanceof GithubReadOnlyError ? READ_ONLY_TAKE : `⚠️ Не получилось: ${e(err instanceof Error ? err.message : String(err))}`;
-      console.error("[bot]", err instanceof Error ? err.message : "error");
+        err instanceof GithubReadOnlyError ? READ_ONLY : `⚠️ Не получилось: ${e(scrub(err instanceof Error ? err.message : String(err), salt))}`;
+      console.error("[bot]", err instanceof Error ? scrub(err.message, salt).slice(0, 200) : "error");
       await tg.send(chat.id, text).catch(() => {});
     }
   }
 
+  /** Сводка: с bot_v2 — «Продукт → Тревоги → Деньги → Разработка»; без — прежняя (уже без вех и токенов). */
   async function digestText(): Promise<string> {
+    return v2() ? digestTextV2() : digestTextV1();
+  }
+
+  async function digestTextV1(): Promise<string> {
     const n = now();
     const since = new Date(n.getTime() - 86_400_000).toISOString();
     const [issues, pulls, users, runs, stats, staging] = await Promise.all([
@@ -360,7 +385,6 @@ export function createBot(deps: BotDeps) {
     ]);
     const digest = buildDigest({
       now: n,
-      milestones: cfg.milestones,
       overview: buildOverview(issues, pulls, n),
       runs,
       stats,
@@ -377,18 +401,55 @@ export function createBot(deps: BotDeps) {
     return lines.join("\n");
   }
 
+  async function digestTextV2(): Promise<string> {
+    const n = now();
+    const since = new Date(n.getTime() - 86_400_000).toISOString();
+    const health = deps.fetchHealth ? await deps.fetchHealth().catch(() => null) : undefined;
+    const [{ alerts, parts }, runs, work, families, balance] = await Promise.all([
+      collectAlerts(health),
+      gh.listMainRuns(since).catch(() => null),
+      loadWork(6).catch(() => [] as WorkItem[]),
+      deps.ops?.newFamilies ? deps.ops.newFamilies(since).catch(() => null) : Promise.resolve(null),
+      balanceRows()
+        .then(balanceLine)
+        .catch(() => null),
+    ]);
+    // Сводка про «утро»: тревога «сводка не ушла» в самой сводке бессмысленна.
+    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest"), stats: parts.stats, balance, runs, work });
+  }
+
   async function handleNotify(ev: NotifyEvent): Promise<NotifyResult> {
     if (!cfg.chatId) return { delivered: false, reason: "TELEGRAM_CHAT_ID не задан" };
     const prefs = await store.getPrefs(cfg.chatId);
     const d = decide(ev.event, prefs, now());
     if (!d.deliver) return { delivered: false, reason: d.reason };
-    const html = ev.event === "digest" ? await digestText() : formatEvent(ev);
-    await tg.send(cfg.chatId, html, { silent: d.silent, keyboard: ev.event === "digest" ? MENU : undefined });
+    const html = ev.event === "digest" ? await digestText() : formatEvent(ev, salt);
+    await tg.send(cfg.chatId, html, { silent: d.silent, keyboard: ev.event === "digest" ? menu(v2()) : undefined });
     if (ev.event === "digest") await store.saveLastDigest({ html, at: now().toISOString() }).catch(() => {});
     return { delivered: true, silent: d.silent };
   }
 
-  return { handleUpdate, handleNotify, digestText };
+  /**
+   * P1a (bot_v2): заход таймера тревог (/api/cron/alerts, из kick каждые 5 мин). Новые — сразу, висящие — раз в
+   * ALERTS.repeatHours, прошедшие — «✅ Прошло». Критичные — со звуком всегда, остальные в тихие часы — без звука.
+   */
+  async function alertsTick(selfHealth?: HealthResult | null): Promise<{ active: number; sent: boolean; reason?: string }> {
+    if (!v2()) return { active: 0, sent: false, reason: "флаг bot_v2 выключен" };
+    const { alerts } = await collectAlerts(selfHealth);
+    const state = await store.getAlertState();
+    const plan = planAlerts(alerts, state, now());
+    await store.saveAlertState(plan.next);
+    const html = alertMessage(plan, envLabel());
+    if (!html) return { active: alerts.length, sent: false };
+    if (!cfg.chatId) return { active: alerts.length, sent: false, reason: "TELEGRAM_CHAT_ID не задан" };
+    const prefs = await store.getPrefs(cfg.chatId);
+    const d = decideAlert(plan.fire.some((a) => a.critical), prefs, now());
+    if (!d.deliver) return { active: alerts.length, sent: false, reason: d.reason };
+    await tg.send(cfg.chatId, html, { silent: d.silent });
+    return { active: alerts.length, sent: true };
+  }
+
+  return { handleUpdate, handleNotify, digestText, alertsTick };
 }
 
 function displayName(u: TgUser): string {

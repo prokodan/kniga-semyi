@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOverview, buildProgress, buildQueue, buildTasks, closedByPull, fileAreas, findTask, parseDeps, parseFiles, progressBar, type GhIssue, type GhPull } from "./tasks";
+import { buildOverview, buildProgress, buildTasks, closedByPull, parseDeps, parseFiles, progressBar, type GhIssue, type GhPull } from "./tasks";
 
 function issue(n: number, title: string, opts: Partial<GhIssue> & { deps?: string; zone?: string; files?: string[] } = {}): GhIssue {
   const body = [
@@ -36,15 +36,6 @@ describe("разбор issue", () => {
     expect(t).toMatchObject({ code: "I5", name: "Книга PDF", zone: "Z3", status: "todo" });
   });
 
-  it("сводка файлов для промпта", () => {
-    expect(fileAreas(["lib/book/pdf/*", "lib/book/build.ts", "app/book/[token]/page.tsx", "app/api/books/[familyId]/build/route.ts"])).toEqual([
-      "lib/book",
-      "app/book",
-      "app/api/books",
-    ]);
-    expect(fileAreas(["app/(family)/checkout/[token]/page.tsx", "lib/payments/index.ts"])).toEqual(["app/(family)/checkout", "lib/payments"]);
-  });
-
   it("зона из метки важнее текста", () => {
     const [t] = buildTasks([issue(1, "[I1] x", { labels: [{ name: "zone:Z1" }], zone: "Z9" })]);
     expect(t!.zone).toBe("Z1");
@@ -54,53 +45,9 @@ describe("разбор issue", () => {
     expect(buildTasks([issue(1, "[I1] x", { pull_request: {} })])).toHaveLength(0);
   });
 
-  it("поиск по коду: из дублей берётся открытый", () => {
-    const tasks = buildTasks([issue(10, "[I14] старый", { state: "closed" }), issue(23, "[I14] новый")]);
-    expect(findTask(tasks, "i14")?.number).toBe(23);
-    expect(findTask(tasks, "#10")?.number).toBe(10);
-  });
 });
 
-describe("очередь", () => {
-  const issues = [
-    issue(3, "[I2] конвейер", { state: "closed", zone: "Z2" }),
-    issue(8, "[I3] глава", { state: "open", zone: "Z3", assignees: [{ login: "prokodan" }] }),
-    issue(9, "[I5] книга", { deps: "I2, I3", zone: "Z3" }),
-    issue(11, "[I6] черновик", { deps: "I2", zone: "Z3", labels: [{ name: "critical-path" }] }),
-    issue(12, "[I7] оплата", { deps: "W0", zone: "Z4" }),
-    issue(7, "[I4] киоск", { deps: "I1", zone: "Z5" }),
-    issue(2, "[I1] запись", { state: "closed", zone: "Z1" }),
-    issue(14, "[I9] кабинет", { deps: "I4", zone: "Z5" }),
-  ];
-
-  it("не предлагает задачу с незакрытой зависимостью", () => {
-    const q = buildQueue(buildTasks(issues));
-    const codes = q.ready.map((t) => t.code);
-    expect(codes).not.toContain("I5"); // ждёт I3
-    expect(codes).not.toContain("I9"); // ждёт I4
-    expect(codes).not.toContain("I3"); // уже в работе
-    expect(codes).toEqual(expect.arrayContaining(["I6", "I7", "I4"]));
-    expect(q.blocked.map((t) => t.code).sort()).toEqual(["I5", "I9"]);
-  });
-
-  it("группы — по одной задаче на зону, критический путь первым, дальше свежие (#212)", () => {
-    const more = [...issues, issue(13, "[I8] сказка", { zone: "Z4" })];
-    const q = buildQueue(buildTasks(more));
-    for (const g of q.groups) expect(new Set(g.map((t) => t.zone)).size).toBe(g.length);
-    expect(q.groups[0]!.map((t) => t.code)).toEqual(["I6", "I8", "I4"]);
-    expect(q.groups[1]!.map((t) => t.code)).toEqual(["I7"]);
-  });
-
-  it("задачи людей и вопросы в очередь не попадают (#212)", () => {
-    const q = buildQueue(
-      buildTasks([
-        issue(208, "[Z5] Согласие на показ", { zone: "Z5", labels: [{ name: "question" }, { name: "owner:human" }] }),
-        issue(212, "[Z6] Telegram-бот", { zone: "Z6", labels: [{ name: "owner:claude" }] }),
-      ]),
-    );
-    expect(q.ready.map((t) => t.number)).toEqual([212]);
-  });
-
+describe("зависимости", () => {
   it("неизвестная зависимость (W0) считается выполненной", () => {
     const [t] = buildTasks([issue(12, "[I7] оплата", { deps: "W0" })]);
     expect(t!.status).toBe("todo");
@@ -112,7 +59,6 @@ describe("заголовки [Z6] (#212)", () => {
     const [a, b] = buildTasks([issue(212, "[Z6] Telegram-бот: ссылки"), issue(150, "[Z1/Z5] Отложенное уточнение")]);
     expect(a).toMatchObject({ code: null, name: "Telegram-бот: ссылки" });
     expect(b).toMatchObject({ code: null, name: "Отложенное уточнение" });
-    expect(findTask([a!, b!], "#212")?.number).toBe(212);
   });
 });
 

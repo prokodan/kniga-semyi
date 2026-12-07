@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { fireAlerts } from "@/lib/bot/fire";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { dueChapters } from "@/lib/book/assemble/job";
 import { getDb } from "@/lib/db";
 import { runKick } from "@/lib/pipeline/kick";
 import { fireDue, fireDueRefreshes } from "@/lib/book/assemble/refresh";
+import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
 
@@ -58,6 +60,8 @@ async function handle(req: Request) {
     } catch (e) {
       console.warn("[kick] сказки:", (e as Error).message.slice(0, 200));
     }
+    // P1a (флаг bot_v2): тем же таймером — заход тревог бота своей функцией; ответа не ждём, kick от него не зависит.
+    if (!dryRun && flag("bot_v2")) await fireAlerts(new URL(req.url).origin, secret);
     return json({ ok: true, dry_run: dryRun, ...report, chapters, ...(refresh ? { refresh } : {}), tales, ms: Date.now() - started });
   } catch (e) {
     console.error("[kick]", (e as Error).message);

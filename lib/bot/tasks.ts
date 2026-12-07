@@ -26,6 +26,8 @@ export type GhPull = {
   user: GhUser | null;
   merged_at: string | null;
   created_at?: string;
+  /** Голова ветки PR — для статуса проверок в /work. */
+  head?: { sha: string; ref?: string };
 };
 
 export type TaskStatus = "done" | "in_progress" | "todo" | "blocked";
@@ -94,18 +96,6 @@ export function parseFiles(body: string | null): string[] {
     .filter((p) => /[/.]/.test(p));
 }
 
-/** Короткая сводка файлов для промпта: «lib/book, app/book». */
-export function fileAreas(files: string[]): string[] {
-  const areas = files.map((f) => {
-    const parts = f.replace(/\/\*.*$/, "").split("/").filter(Boolean);
-    if (parts.length > 1 && /\.[a-z0-9]+$/i.test(parts.at(-1)!)) parts.pop(); // файл → его папка
-    // app/api/x, app/(family)/x — глубже на один уровень, иначе всё сливается в «app/api»
-    const depth = parts[1] === "api" || /^\(.+\)$/.test(parts[1] ?? "") || parts[0] === ".github" ? 3 : 2;
-    return parts.slice(0, depth).join("/");
-  });
-  return [...new Set(areas.filter(Boolean))];
-}
-
 export function parseZone(labels: string[], body: string | null): string | null {
   const fromLabel = labels.find((l) => /^zone:Z\d+$/i.test(l));
   if (fromLabel) return fromLabel.slice(5).toUpperCase();
@@ -154,14 +144,6 @@ export function buildTasks(issues: GhIssue[]): Task[] {
   });
 }
 
-export function findTask(tasks: Task[], ref: string): Task | undefined {
-  const r = ref.trim().replace(/^#/, "").toUpperCase();
-  if (/^\d+$/.test(r)) return tasks.find((t) => t.number === Number(r));
-  // Из дублей с одним кодом берём открытый, иначе самый новый.
-  const same = tasks.filter((t) => t.code === r).sort((a, b) => b.number - a.number);
-  return same.find((t) => t.state === "open") ?? same[0];
-}
-
 /** Номера issues, которые закрывает слитый PR (Closes / Fixes / Resolves #N). */
 export function closedByPull(pull: GhPull): number[] {
   if (!pull.merged_at || !pull.body) return [];
@@ -192,48 +174,6 @@ export function buildProgress(tasks: Task[], pulls: GhPull[], milestone: string)
 export function progressBar(done: number, total: number, width = 12): string {
   const filled = total > 0 ? Math.round((done / total) * width) : 0;
   return `${"▓".repeat(filled)}${"░".repeat(width - filled)} ${done}/${total}`;
-}
-
-const DAY_ORDER = ["day:W0", "day:W1", "day:W2", "day:W3"];
-
-function priority(t: Task): number {
-  const crit = t.labels.includes("critical-path") ? 0 : 1;
-  const day = DAY_ORDER.findIndex((d) => t.labels.includes(d));
-  const cut = t.labels.includes("can-cut") ? 1 : 0;
-  return crit * 1000 + (day < 0 ? 9 : day) * 100 + cut * 10;
-}
-
-export type Queue = {
-  ready: Task[];
-  /** Группа k — по одной задаче из каждой зоны; внутри группы можно брать параллельно. */
-  groups: Task[][];
-  blocked: Task[];
-};
-
-/** Задачи людей и вопросы — не для агента: в очередь «Взять» не попадают (#212). */
-const NOT_FOR_AGENT = ["owner:human", "question", "wontfix", "duplicate", "invalid"];
-export const isForAgent = (t: Task) => !t.labels.some((l) => NOT_FOR_AGENT.includes(l));
-
-/** Очередь: открытые, без исполнителя, все «Зависит от» закрыты, не задачи людей. Свежие — выше. */
-export function buildQueue(tasks: Task[]): Queue {
-  const ready = tasks
-    .filter((t) => t.status === "todo" && isForAgent(t))
-    .sort((a, b) => priority(a) - priority(b) || b.number - a.number);
-  // Готовые задачи не зависят друг от друга (зависимость от открытой задачи = не готова),
-  // поэтому для параллельности достаточно развести их по разным зонам.
-  const byZone = new Map<string, Task[]>();
-  for (const t of ready) {
-    const z = t.zone ?? `#${t.number}`;
-    byZone.set(z, [...(byZone.get(z) ?? []), t]);
-  }
-  const groups: Task[][] = [];
-  for (const list of byZone.values()) {
-    list.forEach((t, k) => {
-      (groups[k] ??= []).push(t);
-    });
-  }
-  const blocked = tasks.filter((t) => t.status === "blocked");
-  return { ready, groups, blocked };
 }
 
 /** Обзор по открытым issues (#212): вместо старых кодов задач MLP (I, W, V) и milestone. */

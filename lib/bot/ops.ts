@@ -1,8 +1,9 @@
-// Данные бота из базы (#212): цифры сводки одним rpc и демо-семьи для «Ссылок».
-// Токены демо-семей уходят только в личку участника с ролью (handler.linksView) — здесь не логируются.
+// Данные бота из базы (#212 → P1a). Принцип приватности №1: отсюда наружу уходят ТОЛЬКО числа и время.
+// Ни одна функция не выбирает name / access_token / тексты историй / контакты — колонки перечислены явно (select("*") нет),
+// и это проверяет тест-сторож (privacy.test.ts): фейковая база отдаёт ровно запрошенные колонки.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { ALERTS } from "./config";
 import type { DigestStats } from "./digest";
-import type { DemoFamily } from "./texts";
 
 function read(name: string): string | undefined {
   const v = process.env[name];
@@ -31,14 +32,69 @@ async function rpcStats(db: SupabaseClient, label: string): Promise<DigestStats 
   return (data as DigestStats | null) ?? null;
 }
 
-export function createOps(db: SupabaseClient | null, staging: SupabaseClient | null = null) {
+/** Очередь конвейера: зависшие истории, свежие failed, главы в очереди пересборки. null у части — не прочиталось. */
+export type QueueStats = {
+  stuck: { count: number; oldestMin: number | null } | null;
+  failed: number | null;
+  refresh: { count: number; oldestMin: number | null } | null;
+};
+
+/** Вызовы ИИ за час: всего (без попаданий в кэш), неудачных, расход $. */
+export type AiHour = { calls: number; failed: number; costUsd: number };
+
+/** Строка расхода для /costs: шаг, $ и время. Только числа. */
+export type CostRow = { step: string; cost: number; at: string; env: string };
+
+/** Размер базы и хранилища, байты. missing — в базе нет функции bot_limits() (нужна миграция, см. PR P1a). */
+export type Limits = { dbBytes: number; storageBytes: number } | { missing: true } | null;
+
+export type Ops = {
+  stats(): Promise<DigestStats | null>;
+  stagingStats?(): Promise<DigestStats | null | undefined>;
+  spendSince?(provider: string, since: string): Promise<number | null>;
+  /** Сколько демо-семей (is_demo) — только число, ссылки с токеном бот не показывает (P1a). */
+  demoCount?(): Promise<number | null>;
+  /** Новые (не демо) семьи с момента since по источнику families.source: { family: 2, kiosk: 1 }. */
+  newFamilies?(since: string): Promise<Record<string, number> | null>;
+  queue?(now: Date): Promise<QueueStats>;
+  aiHour?(now: Date): Promise<AiHour | null>;
+  costRows?(since: string): Promise<CostRow[] | null>;
+  limits?(): Promise<Limits>;
+};
+
+const PROCESSING = ["uploaded", "transcribing", "editing", "translating"];
+const AI_FAILED = ["error", "timeout", "rate_limited"];
+
+const minutesSince = (iso: string | null | undefined, now: Date) =>
+  iso ? Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000)) : null;
+
+/** PostgREST отдаёт не больше 1000 строк за раз — листаем страницами. */
+async function paged<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { code?: string } | null }>, label: string): Promise<T[] | null> {
+  const out: T[] = [];
+  for (let p = 0; p < 100; p++) {
+    const { data, error } = await page(p * 1000, p * 1000 + 999);
+    if (error) {
+      console.error(`[bot] ${label}`, error.code ?? "select");
+      return null;
+    }
+    out.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
+}
+
+/**
+ * @param env — какое окружение считать в ai_usage для тревог ИИ: в Production — 'prod' (строки превью, которые оно шлёт
+ * в прод, не поднимают тревогу прода); вне Production — все строки своей базы.
+ */
+export function createOps(db: SupabaseClient | null, staging: SupabaseClient | null = null, opts: { aiEnv?: string } = {}): Ops {
   return {
-    async stats(): Promise<DigestStats | null> {
+    async stats() {
       if (!db) return null;
       return rpcStats(db, "");
     },
     /** #263: undefined — база staging не настроена; null — не ответила (≤ 8 с). */
-    async stagingStats(): Promise<DigestStats | null | undefined> {
+    async stagingStats() {
       if (!staging) return undefined;
       const timeout = new Promise<null>((r) => setTimeout(() => r(null), 8_000));
       return Promise.race([rpcStats(staging, " (staging)").catch(() => null), timeout]);
@@ -47,41 +103,100 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
      * Расход провайдера с момента `since` по ai_usage прода — вместе со строками, которые шлёт staging (env = 'staging'):
      * ключи Gemini и OpenAI у сервиса свои, весь расход на счёте — наш. null — база не ответила.
      */
-    async spendSince(provider: string, since: string): Promise<number | null> {
+    async spendSince(provider, since) {
       if (!db) return null;
-      // PostgREST отдаёт не больше 1000 строк за раз — листаем страницами (за месяц у нас тысячи вызовов, не миллионы).
-      let sum = 0;
-      for (let page = 0; page < 100; page++) {
-        const { data, error } = await db
-          .from("ai_usage")
-          .select("cost_usd")
-          .eq("provider", provider)
-          .gt("created_at", since)
-          .gt("cost_usd", 0)
-          .order("id", { ascending: true })
-          .range(page * 1000, page * 1000 + 999);
-        if (error) {
-          console.error("[bot] spendSince", error.code ?? "select");
-          return null;
-        }
-        sum += (data ?? []).reduce((acc, r) => acc + Number(r.cost_usd ?? 0), 0);
-        if ((data ?? []).length < 1000) break;
-      }
-      return sum;
+      const rows = await paged<{ cost_usd: number | string | null }>(
+        (from, to) => db.from("ai_usage").select("cost_usd").eq("provider", provider).gt("created_at", since).gt("cost_usd", 0).order("id", { ascending: true }).range(from, to),
+        "spendSince",
+      );
+      return rows ? rows.reduce((acc, r) => acc + Number(r.cost_usd ?? 0), 0) : null;
     },
-    async demoFamilies(): Promise<DemoFamily[]> {
-      if (!db) return [];
-      const { data, error } = await db
-        .from("families")
-        .select("name,access_token,source")
-        .eq("is_demo", true)
-        .order("created_at", { ascending: true })
-        .limit(4);
+    async demoCount() {
+      if (!db) return null;
+      const { count, error } = await db.from("families").select("id", { count: "exact", head: true }).eq("is_demo", true);
       if (error) {
-        console.error("[bot] demo families", error.code ?? "select");
-        return [];
+        console.error("[bot] demo count", error.code ?? "select");
+        return null;
       }
-      return (data ?? []).map((f) => ({ name: String(f.name), token: String(f.access_token), source: String(f.source) }));
+      return count ?? 0;
+    },
+    async newFamilies(since) {
+      if (!db) return null;
+      const rows = await paged<{ source: string | null }>(
+        (from, to) => db.from("families").select("source").gte("created_at", since).eq("is_demo", false).order("created_at", { ascending: true }).range(from, to),
+        "new families",
+      );
+      if (!rows) return null;
+      const by: Record<string, number> = {};
+      for (const r of rows) {
+        const k = String(r.source ?? "family");
+        by[k] = (by[k] ?? 0) + 1;
+      }
+      return by;
+    },
+    async queue(now) {
+      const out: QueueStats = { stuck: null, failed: null, refresh: null };
+      if (!db) return out;
+      const stuckBefore = new Date(now.getTime() - ALERTS.storyStuckMin * 60_000).toISOString();
+      const failedSince = new Date(now.getTime() - ALERTS.storyFailedWindowMin * 60_000).toISOString();
+      const refreshBefore = new Date(now.getTime() - ALERTS.refreshStuckMin * 60_000).toISOString();
+      const [stuck, failed, refresh] = await Promise.all([
+        db.from("stories").select("updated_at", { count: "exact" }).in("status", PROCESSING).lt("updated_at", stuckBefore).order("updated_at", { ascending: true }).limit(1),
+        db.from("stories").select("id", { count: "exact", head: true }).eq("status", "failed").gte("updated_at", failedSince),
+        db.from("chapter_refresh").select("first_marked_at", { count: "exact" }).lt("first_marked_at", refreshBefore).order("first_marked_at", { ascending: true }).limit(1),
+      ]);
+      if (!stuck.error) {
+        const oldest = (stuck.data as { updated_at?: string }[] | null)?.[0]?.updated_at;
+        out.stuck = { count: stuck.count ?? 0, oldestMin: minutesSince(oldest, now) };
+      } else console.error("[bot] queue stuck", stuck.error.code ?? "select");
+      if (!failed.error) out.failed = failed.count ?? 0;
+      else console.error("[bot] queue failed", failed.error.code ?? "select");
+      // chapter_refresh — чат T (миграция 20261205160000); нет таблицы — просто не показываем.
+      if (!refresh.error) {
+        const oldest = (refresh.data as { first_marked_at?: string }[] | null)?.[0]?.first_marked_at;
+        out.refresh = { count: refresh.count ?? 0, oldestMin: minutesSince(oldest, now) };
+      }
+      return out;
+    },
+    async aiHour(now) {
+      if (!db) return null;
+      const since = new Date(now.getTime() - 3_600_000).toISOString();
+      const rows = await paged<{ status: string; cost_usd: number | string | null }>((from, to) => {
+        let q = db.from("ai_usage").select("status,cost_usd").gte("created_at", since);
+        if (opts.aiEnv) q = q.eq("env", opts.aiEnv);
+        return q.order("id", { ascending: true }).range(from, to);
+      }, "ai hour");
+      if (!rows) return null;
+      const calls = rows.filter((r) => r.status !== "cache_hit");
+      return {
+        calls: calls.length,
+        failed: calls.filter((r) => AI_FAILED.includes(r.status)).length,
+        costUsd: rows.reduce((acc, r) => acc + Number(r.cost_usd ?? 0), 0),
+      };
+    },
+    async costRows(since) {
+      if (!db) return null;
+      const rows = await paged<{ step: string; cost_usd: number | string | null; created_at: string; env?: string | null }>(
+        (from, to) => db.from("ai_usage").select("step,cost_usd,created_at,env").gte("created_at", since).gt("cost_usd", 0).order("id", { ascending: true }).range(from, to),
+        "costs",
+      );
+      return rows ? rows.map((r) => ({ step: String(r.step), cost: Number(r.cost_usd ?? 0), at: r.created_at, env: r.env ?? "prod" })) : null;
+    },
+    /**
+     * Размер базы (pg_database_size) и хранилища (сумма storage.objects.metadata.size) — функцией public.bot_limits().
+     * Её пока нет: в P1a миграции запрещены, SQL — в PR («📝 Заметки для команды»). Нет функции — { missing: true }.
+     */
+    async limits() {
+      if (!db) return null;
+      const { data, error } = await db.rpc("bot_limits");
+      if (error) {
+        if (error.code === "PGRST202" || /could not find the function|does not exist/i.test(error.message ?? "")) return { missing: true };
+        console.error("[bot] bot_limits", error.code ?? "rpc");
+        return null;
+      }
+      const d = data as { db_bytes?: number | string; storage_bytes?: number | string } | null;
+      if (!d) return null;
+      return { dbBytes: Number(d.db_bytes ?? 0), storageBytes: Number(d.storage_bytes ?? 0) };
     },
   };
 }
