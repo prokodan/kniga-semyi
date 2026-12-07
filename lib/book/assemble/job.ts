@@ -870,7 +870,9 @@ async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Lo
     seconds = piece.spans!.map(() => null);
   }
   const next = { ...stored, in: stored.in!.map((p, i) => (i === todo ? { ...p, seconds } : p)) };
-  await upsert(db, key, main.lang, { scores: { ...main.scores, fragments: next } });
+  // 1D: source_hash обязателен — upsert проверяет NOT NULL у строки вставки до ON CONFLICT; без него запись секунд падала
+  // («null value in column source_hash»), шаг align повторялся каждым заходом, а отметка chapter_refresh не закрывалась
+  await upsert(db, key, main.lang, { source_hash: main.source_hash, scores: { ...main.scores, fragments: next } });
   const found = seconds.filter(Boolean).length;
   return { unit: "align", status: `секунды куска: ${found} из ${seconds.length}`, more: true, ...(note ? { note } : {}) };
 }

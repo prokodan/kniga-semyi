@@ -9,10 +9,14 @@ import "server-only";
 // Правки древа и словаря глав не отмечают. Кто запускает: после отметки — fireRefresh через after(); страница раздела при
 // опросе статуса; pg_cron /api/cron/kick раз в 5 мин. Все пути — через захват (chapter_refresh_claim): дублей нет.
 // Флаг выключен у семьи — ничего из этого не происходит (ни одной записи в chapter_refresh).
+// Чат 1D — вечные записи: таймер не перевзводит уже стоящую отметку (markTimer); отметка старше
+// CHAPTER_REFRESH_MAX_AGE_H (6 ч) без новой причины закрывается — строка лога + счётчик app_settings
+// «chapter_refresh_closed» (для бота).
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDbOrNull } from "@/lib/db";
 import { env } from "@/lib/env";
+import { pseudo } from "@/lib/bot/privacy";
 import { flag } from "@/lib/flags";
 import { fireChapter } from "./fire";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
@@ -21,6 +25,8 @@ import {
   REFRESH_LEASE_MS,
   REFRESH_MAX_PER_FAMILY,
   fastView,
+  markTimer,
+  refreshMaxAgeMs,
   windowFor,
   type FastView,
   type RefreshKey,
@@ -101,7 +107,56 @@ export function sqlRefreshStore(db: SupabaseClient): RefreshStore {
       if (error) throw new Error(`chapter_refresh due: ${error.message}`);
       return ((data ?? []) as Raw[]).map(fromRaw);
     },
+    async sweep(now, maxAgeMs) {
+      // limit у delete в PostgREST требует order и настройки сервера — строк единицы, удаляем все подходящие
+      const before = iso(now - maxAgeMs);
+      // те же условия, что у хранилища в памяти: брошена (никто не трогал), не собирается, без rerun
+      const { data, error } = await db
+        .from("chapter_refresh")
+        .delete()
+        .lt("first_marked_at", before)
+        .lt("updated_at", before)
+        .eq("rerun", false)
+        .or(`running_until.is.null,running_until.lte."${iso(now)}"`)
+        .select("*");
+      if (error) throw new Error(`chapter_refresh sweep: ${error.message}`);
+      return ((data ?? []) as Raw[]).map(fromRaw);
+    },
   };
+}
+
+/** Чат 1D: порог предохранителя — CHAPTER_REFRESH_MAX_AGE_H (часы), по умолчанию 6. */
+export const maxAgeMs = () => refreshMaxAgeMs(process.env.CHAPTER_REFRESH_MAX_AGE_H);
+
+/** Одна строка лога о закрытой отметке: псевдоним семьи (без соли — скрыт), раздел, возраст, почему. Без текстов и id. */
+export function closedLine(r: Pick<RefreshRow, "familyId" | "block" | "firstMarkedAt">, now: number, why: string): string {
+  const fam = pseudo(r.familyId, process.env.BOT_PSEUDO_SALT) ?? "семья (id скрыт)";
+  const hours = Math.round(((now - r.firstMarkedAt) / 3_600_000) * 10) / 10;
+  return `[chapter_fast] отметка закрыта предохранителем: ${fam}, раздел ${r.block}, ${hours} ч, ${why}`;
+}
+
+/** Ключ app_settings со счётчиком закрытий предохранителя: {"total": N, "last_at": ISO} (для бота). */
+export const CLOSED_COUNTER_KEY = "chapter_refresh_closed";
+
+/** Прибавить n к счётчику закрытий. Сбой — только предупреждение: очередь от счётчика не зависит. */
+export async function countClosed(db: SupabaseClient, n: number, now = Date.now()): Promise<void> {
+  if (n <= 0) return;
+  try {
+    const { data } = await db.from("app_settings").select("value").eq("key", CLOSED_COUNTER_KEY).maybeSingle();
+    const total = Number((data as { value?: { total?: unknown } } | null)?.value?.total ?? 0) || 0;
+    const { error } = await db.from("app_settings").upsert({ key: CLOSED_COUNTER_KEY, value: { total: total + n, last_at: iso(now) }, updated_at: iso(now) }, { onConflict: "key" });
+    if (error) throw new Error(error.message);
+  } catch (e) {
+    console.warn(`[chapter_fast] счётчик закрытий: ${(e as Error).message.slice(0, 200)}`);
+  }
+}
+
+/** Таймер: закрыть брошенные отметки (старше порога, никто не трогал). Возвращает число закрытых. */
+export async function closeStuckRefreshes(db: SupabaseClient, now = Date.now()): Promise<number> {
+  const closed = await sqlRefreshStore(db).sweep(now, maxAgeMs());
+  for (const r of closed) console.log(closedLine(r, now, "брошена"));
+  await countClosed(db, closed.length, now);
+  return closed.length;
 }
 
 /** Флаг chapter_fast у семьи (labs из базы). Нет семьи / сбой — выключен: поведение как без флага. */
@@ -269,7 +324,8 @@ export async function fireDue(db: SupabaseClient, origin: string, secret: string
     due.map(async (k) => {
       if (!fast.has(k.familyId)) return fireChapter(origin, secret, k);
       try {
-        await markDirty(db, k, "timer");
+        // чат 1D: строка уже стоит — не перевзводим (таймер — не новая причина); заход всё равно будим: захват решит
+        await markTimer(sqlRefreshStore(db), k, Date.now());
       } catch (e) {
         console.warn(`[assemble] ${k.familyId.slice(0, 8)}/${k.block}: отметка — ${(e as Error).message.slice(0, 200)}`);
         return;

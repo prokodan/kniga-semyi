@@ -67,6 +67,11 @@ function fakeDb(tables: Record<string, Row[]>) {
       update: (p: Row) => ((op = "update"), (patch = p), q),
       maybeSingle: async () => ({ data: pick()[0] ? { ...pick()[0] } : null, error: null }),
       upsert: async (row: Row, o: { onConflict: string }) => {
+        // 1D: как Postgres — NOT NULL проверяется у строки вставки ДО ON CONFLICT: upsert «только scores» по готовой
+        // главе падает (source_hash без значения по умолчанию), даже когда строка есть
+        const required = table === "book_chapters" ? ["family_id", "storyteller_id", "block", "source_hash"] : [];
+        const missing = required.find((k) => row[k] === undefined || row[k] === null);
+        if (missing) return { error: { message: `null value in column "${missing}" of relation "${table}" violates not-null constraint` } };
         const keys = o.onConflict.split(",");
         const found = all.find((r) => keys.every((k) => r[k] === row[k]));
         const at = new Date((clock += 1000)).toISOString();
@@ -1488,5 +1493,83 @@ describe("чат T (флаг chapter_fast): очередь пересборки 
     expect((await queueRun(t, store, now)).kind).toBe("parked");
     expect(await store.get(t.key("roots"))).not.toBeNull();
     expect(t.calls).toHaveLength(0);
+  });
+});
+
+import { markTimer } from "./refresh-core";
+
+describe("чат 1D: вечные записи chapter_refresh — цикл «пометка → сборка → запись удалена» с шагом align", () => {
+  const AUDIO = "fam/youth.webm";
+  const words = (KIM_YOUTH.transcript.match(/[\p{L}\p{N}]+/gu) ?? []).map((word, k) => ({ word, start: 0.3 + k * 0.5, end: 0.7 + k * 0.5 }));
+  /** Раздел «Работа» с куском «Юности» (как демо-семьи прода): готовая глава, у куска — запись, шаг align нужен один раз. */
+  function kimSetup() {
+    const seen: string[] = [];
+    const stories = KIM_TALKER.map((s) =>
+      story(s.id, s.block, s.question_id, s.text_ru, { transcript: s.transcript, facts: s.facts, touched: s.touched, title: `Заголовок ${s.block}`, ...(s.id === KIM_YOUTH.id ? { audio_url: AUDIO, duration_sec: 40 } : {}) }),
+    );
+    const t = setup({ stories, labs: ["book_assembler", "multi_topic"], align: () => (seen.push("align"), { text: "", words }) });
+    (t.db as unknown as { storage: unknown }).storage = { from: () => ({ download: async (path: string) => ({ data: new Blob([path], { type: "audio/webm" }), error: null }) }) };
+    return { t, seen };
+  }
+  /** Заходы очереди, как /api/cron/assemble с refresh: true: захват, шаги одним runId, конец (или ошибка шага). */
+  async function queueRun(t: ReturnType<typeof setup>, store: ReturnType<typeof memoryRefreshStore>, block: string, now: number) {
+    let runId: string | null = null;
+    const units: string[] = [];
+    for (let i = 0; i < 18; i++) {
+      const tick = await refreshTick(store, t.key(block), {
+        runId,
+        newRunId: () => `run-${now}-${i}`,
+        now: () => now,
+        step: async () => {
+          const res = await runChapterUnit(t.db, t.ai, t.key(block));
+          units.push(res.unit);
+          return res;
+        },
+      });
+      if (tick.kind !== "next") return { kind: tick.kind, units };
+      runId = tick.runId;
+    }
+    throw new Error("цепочка не кончилась");
+  }
+  const secondsOf = (t: ReturnType<typeof setup>) => (t.chapter("work")!.scores as { fragments: { in: { seconds?: unknown }[] } }).fragments.in[0]!.seconds;
+
+  it("пометка → сборка (с align) → запись удалена; таймер снова — сборки нет, align не зовётся", async () => {
+    const { t, seen } = kimSetup();
+    const store = memoryRefreshStore();
+    const now = Date.parse("2026-12-05T13:50:00Z");
+    await markTimer(store, t.key("work"), now);
+    const run = await queueRun(t, store, "work", now);
+    expect(run.kind).toBe("done");
+    expect(run.units.filter((u) => u === "align")).toHaveLength(1);
+    expect(Array.isArray(secondsOf(t))).toBe(true);
+    expect(await store.get(t.key("work"))).toBeNull();
+    expect(seen).toHaveLength(1);
+
+    // следующий заход таймера: входы не менялись — сборки нет, модели нет, запись снова удалена
+    const calls = t.calls.length;
+    await markTimer(store, t.key("work"), now + 5 * 60_000);
+    expect(await queueRun(t, store, "work", now + 5 * 60_000)).toEqual({ kind: "done", units: ["—"] });
+    expect(t.calls.length).toBe(calls);
+    expect(seen).toHaveLength(1);
+    expect(await store.get(t.key("work"))).toBeNull();
+  });
+
+  it("вечная запись как в проде (глава ready, у куска нет секунд, отметка с 05.12) — первый же заход закрывает её сборкой, не предохранителем", async () => {
+    const { t, seen } = kimSetup();
+    const store = memoryRefreshStore();
+    const t0 = Date.parse("2026-12-05T13:50:00Z");
+    // глава собрана, затем — состояние прода: секунды так и не записались
+    await markTimer(store, t.key("work"), t0);
+    await queueRun(t, store, "work", t0);
+    const row = t.chapter("work")! as unknown as { scores: { fragments: { in: Record<string, unknown>[] } } };
+    delete row.scores.fragments.in[0]!.seconds;
+    // отметка висит двое суток, reasons = ["timer"]
+    await store.mark(t.key("work"), "timer", 0, t0);
+    const now = t0 + 44 * 60 * 60_000;
+    const run = await queueRun(t, store, "work", now);
+    expect(run).toEqual({ kind: "done", units: ["align", "—"] });
+    expect(Array.isArray(secondsOf(t))).toBe(true);
+    expect(await store.get(t.key("work"))).toBeNull();
+    expect(seen).toHaveLength(2);
   });
 });

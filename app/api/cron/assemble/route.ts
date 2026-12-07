@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ai } from "@/lib/ai";
 import { fireChapter } from "@/lib/book/assemble/fire";
 import { dueChapters, runChapterUnit, type ChapterKey } from "@/lib/book/assemble/job";
-import { fireDue, fireDueRefreshes, fireRefresh, markDirty, sqlRefreshStore } from "@/lib/book/assemble/refresh";
+import { closedLine, countClosed, fireDue, fireDueRefreshes, fireRefresh, markDirty, maxAgeMs, sqlRefreshStore } from "@/lib/book/assemble/refresh";
 import { refreshTick } from "@/lib/book/assemble/refresh-core";
 import { getDb } from "@/lib/db";
 import { env, isSupabaseConfigured } from "@/lib/env";
@@ -107,6 +107,7 @@ async function refreshUnit(db: SupabaseClient, origin: string, secret: string, k
     newRunId: randomUUID,
     now: Date.now,
     lastStep: depth >= MAX_CHAIN,
+    maxAgeMs: maxAgeMs(),
     step: async () => {
       const res = await runChapterUnit(db, ai, key, { deadline: started + FUNCTION_BUDGET_MS });
       unit = res.unit;
@@ -127,6 +128,12 @@ async function refreshUnit(db: SupabaseClient, origin: string, secret: string, k
     },
   });
   console.log(`[assemble] очередь ${short(key)} ${unit} → ${status || tick.kind} (${tick.kind})`);
+  // чат 1D: предохранитель закрыл вечную отметку — одна строка лога (псевдоним, раздел) и счётчик для бота
+  if (tick.kind === "closed") {
+    const at = Date.now();
+    console.log(closedLine({ ...key, firstMarkedAt: at - tick.ageMs }, at, tick.why === "error" ? `шаг падает (${(tick.error ?? "").slice(0, 80)})` : "истории раздела не готовы"));
+    await countClosed(db, 1, at);
+  }
   const go = (fn: () => Promise<unknown>) => {
     try {
       after(fn);
@@ -138,7 +145,7 @@ async function refreshUnit(db: SupabaseClient, origin: string, secret: string, k
   // ровно одна пересборка: новая функция дождётся due_at и захватит
   if (tick.kind === "rerun") go(() => fireRefresh(origin, secret, key));
   // сборка семьи кончилась — разделы, которые ждали места (не больше двух на семью), пора запустить
-  if (tick.kind === "done" || tick.kind === "rerun") go(() => fireDueRefreshes(db, origin, secret, { familyId: key.familyId, limit: 4 }));
+  if (tick.kind === "done" || tick.kind === "rerun" || tick.kind === "closed") go(() => fireDueRefreshes(db, origin, secret, { familyId: key.familyId, limit: 4 }));
   return json({ ok: true, chapter: short(key), unit, status, refresh: tick.kind, ms: Date.now() - started });
 }
 
