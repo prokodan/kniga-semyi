@@ -14,7 +14,7 @@ test("казахская семья: выбор на старте → вопро
     await page.goto("/start");
     for (const box of await page.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
     await expect(page.getByLabel(/Имя по-корейски/)).toHaveCount(0);
-    // новый /start (start_v2, в e2e включён): один уместный вариант — без выбора, он в строке-итоге
+    // /start: один уместный вариант — без выбора, он в строке-итоге
     await expect(page.getByTestId("start-summary")).toHaveText("Рассказ: по-русски · Книга: только русский");
     await expect(page.getByRole("radio", { name: /^Только русский/ })).toHaveCount(0);
     await expect(page.getByText("우리 이야기")).toHaveCount(0);

@@ -1,25 +1,29 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { env } from "@/lib/env";
+import { regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { startBackPath } from "./draft";
-import { StartForm } from "./StartForm";
 import { StartFormV2 } from "./StartFormV2";
 
 export const metadata: Metadata = { title: "Создать книгу · Книга семьи" };
 
 // Старт семьи: название книги, рассказчик (имя, годы, фото), дата вручения. ≤ 2 минут с телефона.
-// #233 (флаг culture_packs): «Кто ваша семья?», язык рассказа, языки книги. #300: «По-казахски» — только с флагом spoken_kk.
-// #301 (флаг culture_packs): отмечено заранее — по точке входа: ссылка АКНЦ `/start?pack=koryo` — корё-сарам (как сейчас),
+// #233: «Кто ваша семья?», язык рассказа, языки книги. #300: «По-казахски» — только с флагом spoken_kk.
+// #301: отмечено заранее — по точке входа: ссылка АКНЦ `/start?pack=koryo` — корё-сарам (как сейчас),
 // общая ссылка `/start` — ничего, семья выбирает сама; без корё-сарам — и без «우리 이야기» в шапке.
 // #235: с древа («Записать историю мамы») приходят ?storyteller=&birthYear=&nameKo=&book= — поля заполнены заранее.
-// #416: и ?birthPlace=, ?gender= (если известны). #415 (флаг storyteller_gender): «Укажите пол рассказчика».
+// #416: и ?birthPlace=, ?gender= (если известны). #415: «Укажите пол рассказчика».
 // #341: и пакеты / языки этой семьи: ?pack=<слой> (можно несколько), ?spoken=ru,koryo, ?langs=ru,ko — отмечено заранее
 // (только варианты анкеты; чужое значение — как без него). Одна ссылка АКНЦ `?pack=koryo` — как было.
-// Решение Данила 01.12: новая раскладка (три пронумерованных блока, `StartFormV2`) — флаг start_v2 или приглашение
-// команды `?invite=<TEAM_INVITE_SECRET>` (сверка на сервере; в форму — только билет, не секрет; неверный — обычная форма).
+// Чат 2C-1 (07.12): форма одна — три пронумерованных блока (`StartFormV2`, решение Данила 01.12); флаги start_v2,
+// culture_packs, storyteller_gender, consent_v2 сняты — анкета, пол и галочка согласия есть всегда. Приглашение команды
+// `?invite=<TEAM_INVITE_SECRET>` (сверка на сервере; в форму — только билет, не секрет) включает флаги казахского и смены
+// языков, даже если окружение их выключает; неверный invite — как без него.
+// Чат 2C-1 (флаг family_region): поле «Где живёт рассказчика?» — страна по заголовку x-vercel-ip-country (нет — KZ).
 // Шапка «우리 이야기» — только при входе от АКНЦ (?pack=koryo), на общей ссылке — нет (это текст, без флага).
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
@@ -41,17 +45,14 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);
   const on = (name: InviteFormFlag) => invited || flag(name);
-  const v2 = invited || flag("start_v2");
-  const packsOn = on("culture_packs");
-  // #577: галочка согласия вместо голосового — флаг consent_v2 или приглашение команды
-  const consentOn = on("consent_v2");
   const packParams = [q.pack].flat().filter((v): v is string => typeof v === "string");
   const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim())))];
   const initialSpoken = one("spoken") ?? null;
   const initialBook = one("langs") ?? null;
   const ko = initialPacks.includes("koryo");
   const from = startBackPath(q);
-  const choices = packsOn ? { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook } : null;
+  const choices = { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
+  const region = flag("family_region") ? { initial: regionFromCountry((await headers()).get("x-vercel-ip-country")) } : null;
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -63,12 +64,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         {invited && <p className="text-sm text-muted">По приглашению команды: в книге будут новые возможности.</p>}
         {second && <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
       </header>
-      {v2 ? (
-        <StartFormV2 prefill={prefill} genderOn={on("storyteller_gender")} choices={choices} invite={invited && secret ? inviteTicket(secret) : undefined} consentOn={consentOn} from={from} />
-      ) : (
-        <StartForm prefill={prefill} genderOn={flag("storyteller_gender")} choices={choices} consentOn={consentOn} from={from} />
-      )}
-      {consentOn && <PolicyFooter from={from} />}
+      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} />
+      <PolicyFooter from={from} />
     </main>
   );
 }

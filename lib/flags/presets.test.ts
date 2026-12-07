@@ -106,7 +106,7 @@ describe("режимы семьи", () => {
     const labs = modeLabs("v1");
     expect(labs).toEqual(v1OffFlags().map(offLab).sort());
     expect(labs.every((l) => l.startsWith("!"))).toBe(true);
-    for (const n of ["book_assembler", "consent_v2", "interview_ux", "multi_topic", "long_record", "start_v2", "third_lang", "demo_flag"] as const) {
+    for (const n of ["book_assembler", "consent_v2", "interview_ux", "multi_topic", "long_record", "family_region", "third_lang", "demo_flag"] as const) {
       expect(labs).toContain(`!${n}`);
     }
     expect(labs).not.toContain("!kiosk_v2"); // глобальный — семьёй не решается
@@ -124,7 +124,8 @@ describe("режимы семьи", () => {
     expect(labs).toEqual([...TEAM_INVITE_LABS, ...MODE_V2_FLAGS, ...off.map(offLab)].sort());
     expect(labs).toContain("book_nav");
     expect(labs).not.toContain("!book_nav");
-    for (const n of ["multi_topic", "long_record", "third_lang", "start_v2", "demo_flag"] as const) expect(labs).toContain(`!${n}`);
+    for (const n of ["multi_topic", "long_record", "third_lang", "family_region", "demo_flag"] as const) expect(labs).toContain(`!${n}`);
+    expect(labs).not.toContain("!start_v2"); // чат 2C-1: start_v2 — everyone, «!» его не выключает, в снимок не пишем
     for (const n of ADMIN_ONLY_FLAGS) {
       expect(labs).not.toContain(`!${n}`);
       expect(labs).not.toContain(n);
@@ -157,7 +158,7 @@ describe("режимы семьи", () => {
       expect(labs).toContain(n);
       expect(labs).not.toContain(`!${n}`);
     }
-    for (const n of ["third_lang", "start_v2", "demo_flag"] as const) expect(labs).toContain(`!${n}`);
+    for (const n of ["third_lang", "family_region", "demo_flag"] as const) expect(labs).toContain(`!${n}`);
     for (const n of ADMIN_ONLY_FLAGS) {
       expect(labs).not.toContain(`!${n}`);
       expect(labs).not.toContain(n);
@@ -359,12 +360,12 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
   // только записи «!» для PLUS_FLAGS (флаг в реестре без «!» на staging включило бы окружение).
   const BEFORE: Record<"v2" | "v2new", Record<"family" | "kiosk", string[]>> = {
     v2: {
-      family: ["!demo_flag", "!long_record", "!multi_topic", "!start_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "lang_change", "lang_kk", "little_story", "question_voice", "spoken_kk", "spoken_mixed", "storyteller_gender", "tales_v2", "voice_sync", "welcome_intro"],
-      kiosk: ["!demo_flag", "!lang_change", "!lang_kk", "!long_record", "!multi_topic", "!spoken_kk", "!spoken_mixed", "!start_v2", "!tales_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "little_story", "question_voice", "storyteller_gender", "voice_sync", "welcome_intro"],
+      family: ["!demo_flag", "!family_region", "!long_record", "!multi_topic", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "lang_change", "lang_kk", "little_story", "question_voice", "spoken_kk", "spoken_mixed", "storyteller_gender", "tales_v2", "voice_sync", "welcome_intro"],
+      kiosk: ["!demo_flag", "!family_region", "!lang_change", "!lang_kk", "!long_record", "!multi_topic", "!spoken_kk", "!spoken_mixed", "!tales_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "little_story", "question_voice", "storyteller_gender", "voice_sync", "welcome_intro"],
     },
     v2new: {
-      family: ["!demo_flag", "!start_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "lang_change", "lang_kk", "little_story", "long_record", "multi_topic", "question_voice", "spoken_kk", "spoken_mixed", "storyteller_gender", "tales_v2", "voice_sync", "welcome_intro"],
-      kiosk: ["!demo_flag", "!lang_change", "!lang_kk", "!spoken_kk", "!spoken_mixed", "!start_v2", "!tales_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "little_story", "long_record", "multi_topic", "question_voice", "storyteller_gender", "voice_sync", "welcome_intro"],
+      family: ["!demo_flag", "!family_region", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "lang_change", "lang_kk", "little_story", "long_record", "multi_topic", "question_voice", "spoken_kk", "spoken_mixed", "storyteller_gender", "tales_v2", "voice_sync", "welcome_intro"],
+      kiosk: ["!demo_flag", "!family_region", "!lang_change", "!lang_kk", "!spoken_kk", "!spoken_mixed", "!tales_v2", "!third_lang", "book_assembler", "book_nav", "consent_v2", "culture_packs", "family_recipe", "family_review", "family_tree", "followup_addition", "gap_questions", "interview_ux", "judge_pairwise", "little_story", "long_record", "multi_topic", "question_voice", "storyteller_gender", "voice_sync", "welcome_intro"],
     },
   };
   const plusOff = PLUS_FLAGS.map(offLab);
@@ -525,7 +526,7 @@ describe("чат 2A (07.12): «новая v2+» — единственная в�
   it("Production: семья без labs — флаги v2+ включены, остальные — нет; как семья по приглашению со снимком v2+", () => {
     for (const labs of [undefined, null, []]) {
       const v = valuesFor(prod2A, labs === undefined ? undefined : { labs });
-      expect(FLAG_NAMES.filter((n) => v[n]).sort()).toEqual(v2plusFlags().sort());
+      expect(FLAG_NAMES.filter((n) => v[n]).sort()).toEqual([...v2plusFlags(), ...FLAG_NAMES.filter((n) => FLAGS[n].everyone)].sort()); // + everyone (чат 2C-1: start_v2)
     }
     expect(valuesFor(prod2A, { labs: [] })).toEqual(valuesFor(prod2A, { labs: newFamilyLabs("family") }));
     // старое приглашение без режима (TEAM_INVITE_LABS) и киоск без режима (KIOSK_LABS) — теперь тоже v2+
@@ -541,7 +542,7 @@ describe("чат 2A (07.12): «новая v2+» — единственная в�
       }
     }
     // семья v1: ни одного флага; семья v2: без multi_topic и правок 05.12
-    expect(Object.values(valuesFor(prod2A, { labs: modeLabs("v1") })).some(Boolean)).toBe(false);
+    expect(Object.entries(valuesFor(prod2A, { labs: modeLabs("v1") })).filter(([n]) => !FLAGS[n as FlagName].everyone).some(([, on]) => on)).toBe(false); // everyone (start_v2, чат 2C-1) — включён и у семьи v1
     for (const n of [...NEW_V2_FLAGS, ...PLUS_FLAGS]) expect(valuesFor(prod2A, { labs: modeLabs("v2") })[n]).toBe(false);
   });
 

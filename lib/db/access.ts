@@ -40,6 +40,8 @@ export interface NewFamily {
   langs?: { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] };
   /** Приглашение команды (`/start?invite=`, решение Данила 01.12): флаги v2 семье сразу → `families.labs`. Пусто — не пишем. */
   labs?: string[];
+  /** Чат 2C-1 (флаг family_region): страна рассказчика (lib/family-region.ts). Нет — колонку не пишем (до миграции база без неё). */
+  region?: string;
 }
 
 export type AudioKind = "story" | "consent";
@@ -163,6 +165,7 @@ export class MemoryFamilyStore implements FamilyStore {
       is_demo: false,
       ...(input.langs ? { culture_packs: [...input.langs.culture_packs], book_langs: [...input.langs.book_langs] } : {}),
       ...(input.labs?.length ? { labs: [...input.labs] } : {}),
+      ...(input.region ? { region: input.region } : {}),
       created_at: now,
       updated_at: now,
     };
@@ -267,6 +270,8 @@ export class SupabaseFamilyStore implements FamilyStore {
         ...(input.langs ? { culture_packs: input.langs.culture_packs, book_langs: input.langs.book_langs } : {}),
         // приглашение команды: флаги v2 (колонка #223); без приглашения не пишем — умолчание базы
         ...(input.labs?.length ? { labs: input.labs } : {}),
+        // Чат 2C-1 (флаг family_region): страна рассказчика; без флага не пишем — колонки может ещё не быть
+        ...(input.region ? { region: input.region } : {}),
       })
       .select("*")
       .single();

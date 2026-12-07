@@ -25,11 +25,14 @@ describe("реестр", () => {
 describe("окружение", () => {
   /** Чат 2A: флаги версии v2+ — включены всем по умолчанию. */
   const V2PLUS = FLAG_NAMES.filter((n) => FLAGS[n].v2plus);
+  /** Чат 2C-1: плюс флаги `everyone` (start_v2) — они включены всегда, и при откате FLAGS_ON=v1 тоже. */
+  const EVERYONE = FLAG_NAMES.filter((n) => FLAGS[n].everyone);
+  const ALWAYS = FLAG_NAMES.filter((n) => FLAGS[n].v2plus || FLAGS[n].everyone);
 
   it("Production без FLAGS_ON — выключен (кроме флагов v2+, чат 2A)", () => {
     const e = envFlags("production", undefined);
     expect(isOn("demo_flag", e)).toBe(false);
-    expect(flagsOnEnv(e)).toEqual(V2PLUS);
+    expect(flagsOnEnv(e)).toEqual(ALWAYS);
     expect(isOn("demo_flag", envFlags("production", "  "))).toBe(false);
   });
 
@@ -47,13 +50,13 @@ describe("окружение", () => {
       const e = envFlags(env, " none ");
       expect(e).toMatchObject({ all: false, source: "FLAGS_ON" });
       expect(e.names.size).toBe(0);
-      expect(flagsOnEnv(e)).toEqual(V2PLUS); // чат 2A: «как в проде» — это v2+
+      expect(flagsOnEnv(e)).toEqual(ALWAYS); // чат 2A: «как в проде» — это v2+
     }
     const e = envFlags("development", FLAGS_NONE);
     expect(isOn("demo_flag", e, { labs: ["demo_flag"] })).toBe(true);
     expect(isOn("demo_flag", e, { labs: [] })).toBe(false);
     expect(flagsOnEnv(envFlags("development", "none,*"))).toEqual(FLAG_NAMES);
-    expect(flagsOnEnv(envFlags("development", "none,demo_flag"))).toEqual(FLAG_NAMES.filter((n) => n === "demo_flag" || FLAGS[n].v2plus));
+    expect(flagsOnEnv(envFlags("development", "none,demo_flag"))).toEqual(FLAG_NAMES.filter((n) => n === "demo_flag" || FLAGS[n].v2plus || FLAGS[n].everyone));
     expect(isFlagName(FLAGS_NONE)).toBe(false); // имя занято: флаг «none» в реестре сломал бы выключатель
   });
 
@@ -68,17 +71,17 @@ describe("окружение", () => {
         expect(isOn(n, e, { labs: [n, offLab(n)] })).toBe(false);
       }
     }
-    for (const n of FLAG_NAMES.filter((x) => !FLAGS[x].v2plus)) expect(isOn(n, envFlags("production", undefined))).toBe(false);
+    for (const n of FLAG_NAMES.filter((x) => !FLAGS[x].v2plus && !FLAGS[x].everyone)) expect(isOn(n, envFlags("production", undefined))).toBe(false);
   });
 
   it("чат 2A: FLAGS_ON=v1 — откат: флаги v2+ не по умолчанию, как Production до 07.12; сочетается со списком и labs", () => {
     for (const env of ["development", "preview", "production"] as const) {
       const e = envFlags(env, FLAGS_V1);
       expect(e).toMatchObject({ all: false, source: "FLAGS_ON", v1: true });
-      expect(flagsOnEnv(e)).toEqual([]);
+      expect(flagsOnEnv(e)).toEqual(EVERYONE); // everyone (start_v2) откат не выключает
     }
     const e = envFlags("production", "v1, asr_v2");
-    expect(flagsOnEnv(e)).toEqual(["asr_v2"]);
+    expect(flagsOnEnv(e)).toEqual(FLAG_NAMES.filter((n) => FLAGS[n].everyone || n === "asr_v2"));
     expect(isOn("record_loop", e, { labs: ["record_loop"] })).toBe(true); // снимок labs v2+ — по-прежнему v2+
     expect(isOn("record_loop", e, { labs: [] })).toBe(false);
     expect(flagsOnEnv(envFlags("preview", "v1,*"))).toEqual(FLAG_NAMES);
@@ -143,7 +146,7 @@ describe("flag() читает окружение", () => {
     expect(flag("demo_flag")).toBe(false);
     expect(flag("record_loop")).toBe(true); // чат 2A: v2+ — всем
     expect(flag("record_loop", { labs: ["!record_loop"] })).toBe(false);
-    expect(flagsOn()).toEqual(FLAG_NAMES.filter((n: FlagName) => FLAGS[n].v2plus));
+    expect(flagsOn()).toEqual(FLAG_NAMES.filter((n: FlagName) => FLAGS[n].v2plus || FLAGS[n].everyone));
     expect(flag("demo_flag", { labs: ["demo_flag"] })).toBe(true);
     process.env.VERCEL_ENV = "preview";
     process.env.FLAGS_ON = "*";

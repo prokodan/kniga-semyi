@@ -1,18 +1,19 @@
 "use client";
-// Новый /start (флаг start_v2 или приглашение команды `?invite=`; решение Данила 01.12): одна страница, три пронумерованных
-// блока — «1. Кто будет рассказывать» → «2. Языки и традиции» → «3. Книга». Поля и ручка те же, что у прежней формы
+// /start (чат 2C-1, 07.12: единственная форма; флаги start_v2 / culture_packs / storyteller_gender / consent_v2 сняты,
+// решение Данила 01.12): одна страница, три пронумерованных блока — «1. Кто будет рассказывать» → «2. Языки и традиции» → «3. Книга». Поля и ручка те же, что у прежней формы
 // (POST /api/families): name, storytellerName, storytellerGender?, birthYear, birthPlace, storytellerNameKo?, photo,
-// packs / spoken / book (#233), giftDate; по приглашению — ещё `invite` (билет, не секрет).
+// packs / spoken / book (#233), giftDate, consent, region? (флаг family_region); по приглашению — ещё `invite` (билет, не секрет).
 // Блок 2 — «Кто ваша семья», язык рассказа и языки книги одним блоком: только уместные варианты (один вариант —
 // без выбора, он в строке-итоге), умолчания из выбранной семьи (как в #233 / #301), живая строка «Рассказ: … · Книга: …».
 // Название книги подсказываем из имени или фамилии рассказчика, пока семья не написала своё.
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
+import { REGION_OPTIONS, isFamilyRegion } from "@/lib/family-region";
 import { GENERAL_CHOICE, START_DEFAULT_PACKS, bookChoicesFor, defaultsFor, packChoices, spokenChoices, startSummary, type Choice } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
-import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./StartForm";
+import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
@@ -60,21 +61,18 @@ export interface StartChoicesProps {
 
 export function StartFormV2({
   prefill = {},
-  choices = null,
-  genderOn = false,
+  choices,
   invite,
-  consentOn = false,
+  region: regionField = null,
   from = "/start",
 }: {
   prefill?: StartPrefill;
-  /** флаг storyteller_gender (или приглашение) — поле пола */
-  genderOn?: boolean;
-  /** флаг culture_packs (или приглашение) — блок «Языки и традиции»; null — блока нет, семья получает умолчания базы */
-  choices?: StartChoicesProps | null;
+  /** блок «Языки и традиции»: что включено и что отмечено заранее */
+  choices: StartChoicesProps;
   /** билет приглашения команды (HMAC, не секрет) — уходит в POST /api/families */
   invite?: string;
-  /** #577: флаг consent_v2 (или приглашение) — галочка согласия, без неё книгу не создать */
-  consentOn?: boolean;
+  /** Чат 2C-1 (флаг family_region): «Где живёт рассказчик?», отмечено заранее (страна по заголовку Vercel или KZ); null — поля нет */
+  region?: { initial: string } | null;
   /** #768: адрес этой формы с параметрами — для «Назад» с документа */
   from?: string;
 }) {
@@ -89,20 +87,20 @@ export function StartFormV2({
   const [who, setWho] = useState(prefill.storytellerName ?? "");
 
   // ── блок 2: семья и языки (логика выбора — как в FamilyChoices #233 / #301 / #341)
-  const initialPacks = choices?.initialPacks ?? START_DEFAULT_PACKS;
+  const initialPacks = choices.initialPacks ?? START_DEFAULT_PACKS;
   const open = initialPacks.length === 0; // общая ссылка: ничего не отмечено
   const [packs, setPacks] = useState<string[]>(initialPacks);
   const [generalPicked, setGeneralPicked] = useState(false);
-  const [spoken, setSpoken] = useState<string | null>(choices?.initialSpoken ?? null);
-  const [book, setBook] = useState<string | null>(choices?.initialBook ?? null);
+  const [spoken, setSpoken] = useState<string | null>(choices.initialSpoken ?? null);
+  const [book, setBook] = useState<string | null>(choices.initialBook ?? null);
   const general = packs.length === 0 && (!open || generalPicked);
   const effective = packs.length === 0 ? ["general"] : packs;
-  const defaults = defaultsFor(effective, choices?.kkOn ?? false);
-  const spokenOpts = spokenChoices(effective, choices?.spokenKkOn ?? false);
-  const bookOpts = bookChoicesFor(effective, choices?.kkOn ?? false, choices?.initialBook);
+  const defaults = defaultsFor(effective, choices.kkOn);
+  const spokenOpts = spokenChoices(effective, choices.spokenKkOn ?? false);
+  const bookOpts = bookChoicesFor(effective, choices.kkOn, choices.initialBook);
   const spokenValue = spoken && spokenOpts.some((c) => c.id === spoken) ? spoken : defaults.spoken;
   const bookValue = book && bookOpts.some((c) => c.id === book) ? book : defaults.book;
-  const showKo = !choices || packs.includes("koryo");
+  const showKo = packs.includes("koryo");
 
   function toggle(id: string) {
     if (open) setGeneralPicked(false);
@@ -120,7 +118,7 @@ export function StartFormV2({
   const suggestion = suggestBookTitle(who);
   const titleValue = titleTouched ? title : suggestion;
 
-  const n = { who: 1, langs: 2, book: choices ? 3 : 2 };
+  const n = { who: 1, langs: 2, book: 3 };
 
   // #768: остальные поля — в состоянии, чтобы черновик (sessionStorage) вернул их после «Назад» с политики
   const [vals, setVals] = useState<Record<string, string>>({
@@ -130,6 +128,7 @@ export function StartFormV2({
     giftDate: "",
   });
   const [gender, setGender] = useState<"f" | "m" | "">(prefill.gender ?? "");
+  const [region, setRegion] = useState(regionField?.initial ?? "");
   const bind = (k: string) => ({
     name: k,
     value: vals[k] ?? "",
@@ -137,7 +136,6 @@ export function StartFormV2({
   });
   const formRef = useRef<HTMLFormElement>(null);
   const draft = useStartDraft({
-    kind: "v2",
     formRef,
     extra: () => ({ titleTouched }),
     onRestore(d, blob) {
@@ -149,16 +147,15 @@ export function StartFormV2({
       });
       if (typeof f.storytellerName === "string") setWho(f.storytellerName);
       if (f.storytellerGender !== undefined) setGender(genderOf(f.storytellerGender));
+      if (regionField && isFamilyRegion(f.region)) setRegion(f.region);
       if (d.titleTouched && typeof f.name === "string") {
         setTitleTouched(true);
         setTitle(f.name);
       }
-      if (choices) {
-        setPacks(d.packs.filter((p) => p !== "general"));
-        setGeneralPicked(d.packs.includes("general"));
-        if (f.spoken) setSpoken(f.spoken);
-        if (f.book) setBook(f.book);
-      }
+      setPacks(d.packs.filter((p) => p !== "general"));
+      setGeneralPicked(d.packs.includes("general"));
+      if (f.spoken) setSpoken(f.spoken);
+      if (f.book) setBook(f.book);
       setAgreed(d.agreed);
       if (blob) setPhoto({ blob, preview: URL.createObjectURL(blob) });
     },
@@ -243,7 +240,7 @@ export function StartFormV2({
             autoComplete="off"
           />
         </label>
-        {genderOn && <GenderChoice value={gender} onChange={setGender} />}
+        <GenderChoice value={gender} onChange={setGender} />
         <div className="flex flex-col gap-4">
           <label className={label}>
             Год рождения
@@ -254,6 +251,19 @@ export function StartFormV2({
             <input {...bind("birthPlace")} maxLength={160} className={field} placeholder="Город или село" />
           </label>
         </div>
+        {regionField && (
+          <label className={label}>
+            Где живёт рассказчик?
+            <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} className={`${field} min-h-12`} data-testid="start-region">
+              {REGION_OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <span className="text-sm text-muted">Мы подсказали страну по вашему подключению — проверьте, пожалуйста, и поправьте, если нужно.</span>
+          </label>
+        )}
         {showKo && (
           <label className={label}>
             Имя по-корейски <span className="text-sm text-muted">(если есть, можно пропустить)</span>
@@ -277,41 +287,39 @@ export function StartFormV2({
         {photoNote && <p className="text-sm text-warning">{photoNote}</p>}
       </fieldset>
 
-      {choices && (
-        <fieldset className={block}>
-          <Legend n={n.langs}>Языки и традиции</Legend>
-          <div className="flex flex-col gap-2" role="group" aria-label="Кто ваша семья">
-            <p className="text-ink-soft">
-              Кто ваша семья <span className="text-sm text-muted">— подстроим вопросы, можно несколько</span>
-            </p>
-            {packChoices().map((c) => (
-              <label key={c.id} className={box}>
-                <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={mark} />
-                <span>{c.label}</span>
-              </label>
-            ))}
-            <label className={box}>
-              <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={mark} />
-              <span>
-                {GENERAL_CHOICE.label}
-                <span className="block text-sm text-muted">{GENERAL_CHOICE.hint}</span>
-              </span>
-            </label>
-          </div>
-
-          <p className="rounded-card border border-line bg-paper px-4 py-3 text-ink" aria-live="polite" data-testid="start-summary">
-            {startSummary(spokenValue, bookValue)}
+      <fieldset className={block}>
+        <Legend n={n.langs}>Языки и традиции</Legend>
+        <div className="flex flex-col gap-2" role="group" aria-label="Кто ваша семья">
+          <p className="text-ink-soft">
+            Кто ваша семья <span className="text-sm text-muted">— подстроим вопросы, можно несколько</span>
           </p>
+          {packChoices().map((c) => (
+            <label key={c.id} className={box}>
+              <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={mark} />
+              <span>{c.label}</span>
+            </label>
+          ))}
+          <label className={box}>
+            <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={mark} />
+            <span>
+              {GENERAL_CHOICE.label}
+              <span className="block text-sm text-muted">{GENERAL_CHOICE.hint}</span>
+            </span>
+          </label>
+        </div>
 
-          <Radios name="spoken" title="На каком языке рассказывает?" options={spokenOpts} value={spokenValue} onChange={setSpoken} />
-          <Radios name="book" title="На каких языках книга?" options={bookOpts} value={bookValue} onChange={setBook} />
-          {choices.langChangeOn && (
-            <p className="text-sm text-ink-soft">
-              <strong>Важно.</strong> {LANG_LOCK_WARNING}
-            </p>
-          )}
-        </fieldset>
-      )}
+        <p className="rounded-card border border-line bg-paper px-4 py-3 text-ink" aria-live="polite" data-testid="start-summary">
+          {startSummary(spokenValue, bookValue)}
+        </p>
+
+        <Radios name="spoken" title="На каком языке рассказывает?" options={spokenOpts} value={spokenValue} onChange={setSpoken} />
+        <Radios name="book" title="На каких языках книга?" options={bookOpts} value={bookValue} onChange={setBook} />
+        {choices.langChangeOn && (
+          <p className="text-sm text-ink-soft">
+            <strong>Важно.</strong> {LANG_LOCK_WARNING}
+          </p>
+        )}
+      </fieldset>
 
       <fieldset className={block}>
         <Legend n={n.book}>Книга</Legend>
@@ -339,18 +347,18 @@ export function StartFormV2({
 
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
 
-      {/* #577 (флаг consent_v2): галочка согласия; без неё «Создать книгу» недоступна */}
-      {consentOn && <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={genderOn ? gender : null} />}
+      {/* #577: галочка согласия; без неё «Создать книгу» недоступна */}
+      <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={gender} />
 
       <button
         type="submit"
-        disabled={busy || (consentOn && !agreed)}
-        aria-describedby={consentOn && !agreed ? "consent-hint" : undefined}
+        disabled={busy || !agreed}
+        aria-describedby={!agreed ? "consent-hint" : undefined}
         className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
       >
         {busy ? "Создаём книгу…" : "Создать книгу"}
       </button>
-      {consentOn && !agreed && <ConsentHint id="consent-hint" />}
+      {!agreed && <ConsentHint id="consent-hint" />}
     </form>
   );
 }
