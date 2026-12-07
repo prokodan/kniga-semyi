@@ -2,6 +2,7 @@ import { errorResponse, ok, requireFamily } from "@/app/api/_family/http";
 import { AccessError } from "@/lib/db/access";
 import { bookPdf, demoBookPdf } from "@/lib/book/build";
 import { requestOrigin } from "@/lib/book/chapter";
+import { track } from "@/lib/analytics/track";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ familyId: strin
     const download = url.searchParams.get("download") === "1";
     const file = await bookPdf(familyId, { download });
     if (!file) return ok({ error: "not_found", message: "Книга ещё не собрана" }, 404);
+    track("pdf_opened", familyId, { download }, { once: true }); // P1b, bot_v2
     if ("url" in file) return Response.redirect(file.url, 302);
     return new Response(new Uint8Array(file.pdf), {
       headers: {

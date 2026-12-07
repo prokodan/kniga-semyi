@@ -47,14 +47,15 @@ import {
   costTable,
   flagsText,
   helpText,
-  P1B_STUBS,
   statusText,
-  stubText,
   workItems,
   workText,
   type FlagsEnv,
   type WorkItem,
 } from "./v2";
+import { dm, fullWeek, lastDays, parseUnitPeriod, today, unitWindow, yesterday, type Window } from "@/lib/analytics/periods";
+import type { ProductMetrics } from "@/lib/analytics/metrics";
+import { FUNNEL_PERIODS, funnelText, parseFunnelPeriod, productDayBlock, todayText, unitAlarm, unitText, weekText } from "./product";
 
 export type BotDeps = {
   cfg: BotConfig;
@@ -85,8 +86,6 @@ export type NotifyResult = { delivered: boolean; silent?: boolean; reason?: stri
 
 /** P1a: из бота запускается только smoke. Workflow ai-models отсюда не запускается (кнопка убрана). */
 const WORKFLOWS: Record<string, string> = { smoke: "smoke.yml" };
-
-const STUBS = new Set(Object.keys(P1B_STUBS));
 
 export function createBot(deps: BotDeps) {
   const { cfg, tg, gh, store } = deps;
@@ -223,6 +222,58 @@ export function createBot(deps: BotDeps) {
     return flagsText(deps.flags?.() ?? { on: [], source: "default", env: cfg.vercelEnv ?? "development" });
   }
 
+  // ---------- P1b: метрики продукта (bot_v2) ----------
+
+  async function product(w: Window): Promise<ProductMetrics | null> {
+    if (!deps.ops?.product) return null;
+    return deps.ops.product(w, now()).catch(() => null);
+  }
+
+  /** Тревога себестоимости для сводки: p90 расхода ИИ на книгу за месяц выше порога. */
+  async function unitAlertLine(): Promise<string | null> {
+    if (!deps.ops?.unitBooks) return null;
+    const n = now();
+    const books = await deps.ops.unitBooks(unitWindow("month", n).window, n).catch(() => null);
+    const a = books ? unitAlarm(books, cfg.unitAlertShare) : null;
+    return a?.over ? `🔴 Себестоимость книги: p90 $${a.p90Usd.toFixed(2)} за месяц выше порога $${a.limitUsd.toFixed(2)} — /unit` : null;
+  }
+
+  async function todayView(): Promise<string> {
+    const n = now();
+    const [day, week, unitAlert] = await Promise.all([product(today(n)), product(lastDays(n, 7)), unitAlertLine()]);
+    return todayText({ now: n, day, dayLabel: `сегодня, ${dm(n)}`, week, unitAlert });
+  }
+
+  async function funnelView(arg: string): Promise<string> {
+    const period = parseFunnelPeriod(arg);
+    if (!period) return "Не понял период. Так: <code>/funnel day</code>, <code>/funnel 7</code> или <code>/funnel 30</code>.";
+    const n = now();
+    const w = period === "day" ? yesterday(n) : lastDays(n, FUNNEL_PERIODS[period]);
+    return funnelText(await product(w), period, w);
+  }
+
+  async function unitView(arg: string): Promise<string> {
+    const period = parseUnitPeriod(arg);
+    if (!period) return "Не понял период. Так: <code>/unit day</code> · <code>week</code> · <code>month</code> · <code>quarter</code> · <code>year</code>.";
+    const n = now();
+    const { window, buckets } = unitWindow(period, n);
+    const books = deps.ops?.unitBooks ? await deps.ops.unitBooks(window, n).catch(() => null) : null;
+    return unitText({ period, window, buckets, books, alertShare: cfg.unitAlertShare });
+  }
+
+  /** Недельный отчёт: прошлая полная неделя (пн–вс по Алматы) против позапрошлой. Тот же текст — /week. */
+  async function weeklyText(): Promise<string> {
+    const n = now();
+    const w = fullWeek(n, 1);
+    const [cur, prev, month, unitBooks] = await Promise.all([
+      product(w),
+      product(fullWeek(n, 2)),
+      product(lastDays(n, 30)),
+      deps.ops?.unitBooks ? deps.ops.unitBooks(w, n).catch(() => null) : Promise.resolve(null),
+    ]);
+    return weekText({ window: w, cur, prev, month, prevCohort: prev, unitBooks, unitAlertShare: cfg.unitAlertShare });
+  }
+
   async function iam(ctx: Ctx, login: string) {
     const clean = login.trim().replace(/^@/, "");
     if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(clean)) {
@@ -259,8 +310,15 @@ export function createBot(deps: BotDeps) {
         return tg.send(ctx.chatId, flagsView());
       case "/work":
         return tg.send(ctx.chatId, await workView());
+      case "/today":
+        return tg.send(ctx.chatId, await todayView());
+      case "/funnel":
+        return tg.send(ctx.chatId, await funnelView(arg));
+      case "/unit":
+        return tg.send(ctx.chatId, await unitView(arg));
+      case "/week":
+        return tg.send(ctx.chatId, await weeklyText());
       default:
-        if (STUBS.has(cmd)) return tg.send(ctx.chatId, stubText(cmd));
         return;
     }
   }
@@ -405,7 +463,7 @@ export function createBot(deps: BotDeps) {
     const n = now();
     const since = new Date(n.getTime() - 86_400_000).toISOString();
     const health = deps.fetchHealth ? await deps.fetchHealth().catch(() => null) : undefined;
-    const [{ alerts, parts }, runs, work, families, balance] = await Promise.all([
+    const [{ alerts, parts }, runs, work, families, balance, productLines] = await Promise.all([
       collectAlerts(health),
       gh.listMainRuns(since).catch(() => null),
       loadWork(6).catch(() => [] as WorkItem[]),
@@ -413,9 +471,18 @@ export function createBot(deps: BotDeps) {
       balanceRows()
         .then(balanceLine)
         .catch(() => null),
+      digestProduct(),
     ]);
     // Сводка про «утро»: тревога «сводка не ушла» в самой сводке бессмысленна.
-    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest"), stats: parts.stats, balance, runs, work });
+    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest"), stats: parts.stats, balance, runs, work, product: productLines });
+  }
+
+  /** P1b: блок «📈 Продукт» сводки — вчера по Алматы, строка воронки за 7 дней, «застряли», тревога себестоимости. */
+  async function digestProduct(): Promise<string[] | null> {
+    if (!deps.ops?.product) return null;
+    const n = now();
+    const [day, week, unitAlert] = await Promise.all([product(yesterday(n)), product(lastDays(n, 7)), unitAlertLine()]);
+    return productDayBlock({ day, dayLabel: `вчера, ${dm(yesterday(n).from)}`, week, unitAlert });
   }
 
   async function handleNotify(ev: NotifyEvent): Promise<NotifyResult> {
@@ -449,7 +516,17 @@ export function createBot(deps: BotDeps) {
     return { active: alerts.length, sent: true };
   }
 
-  return { handleUpdate, handleNotify, digestText, alertsTick };
+  /** P1b: недельный отчёт в группу (pg_cron 'bot-weekly', пн 09:00 Алматы). Выключенная сводка и тихие часы — как у сводки. */
+  async function weekly(): Promise<NotifyResult> {
+    if (!v2()) return { delivered: false, reason: "флаг bot_v2 выключен" };
+    if (!cfg.chatId) return { delivered: false, reason: "TELEGRAM_CHAT_ID не задан" };
+    const d = decide("digest", await store.getPrefs(cfg.chatId), now());
+    if (!d.deliver) return { delivered: false, reason: d.reason };
+    await tg.send(cfg.chatId, await weeklyText(), { silent: d.silent });
+    return { delivered: true, silent: d.silent };
+  }
+
+  return { handleUpdate, handleNotify, digestText, alertsTick, weeklyText, weekly };
 }
 
 function displayName(u: TgUser): string {

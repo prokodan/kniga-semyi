@@ -1,4 +1,4 @@
-// P1a (флаг bot_v2): тексты пульта сервиса — /status, /costs, /flags, /work, заглушки P1b и сводка 09:00 новой
+// P1a (флаг bot_v2): тексты пульта сервиса — /status, /costs, /flags, /work, команды метрик продукта (P1b — lib/bot/product.ts) и сводка 09:00 новой
 // структуры. Чистые функции из уже собранных данных. Только обезличенное: числа, коды чатов, номера PR, имена флагов.
 import { FLAG_NAMES, FLAGS, type FlagName } from "@/lib/flags/registry";
 import { MODE_LABELS, MODE_V2_FLAGS, NEW_V2_FLAGS, PLUS_FLAGS } from "@/lib/flags/presets";
@@ -208,18 +208,15 @@ export function statusText(s: StatusInput): string {
   return lines.join("\n");
 }
 
-// ---------- заглушки P1b, /help ----------
+// ---------- метрики продукта (P1b), /help ----------
 
-export const P1B_STUBS: Record<string, string> = {
-  "/today": "📅 Сегодня: воронка и качество за день",
-  "/week": "🗓 Неделя: динамика воронки, качества и денег",
-  "/funnel": "🔻 Воронка: создание книги → согласие → первая запись → первая глава → книга",
-  "/unit": "🧮 Юнит-экономика: себестоимость книги (ИИ, хранилище) против цены",
+/** Команды метрик продукта (P1b, lib/bot/product.ts) — для /help. */
+export const PRODUCT_COMMANDS: Record<string, string> = {
+  "/today": "📅 Сегодня: новые семьи, активность, строка воронки, «застряли»",
+  "/funnel": "🔻 Воронка: создана → согласие → история → «Корни» → стена → оплата → книга → PDF (day | 7 | 30)",
+  "/unit": "🧮 Себестоимость записанной книги: медиана, p90, максимум, доля цены (day | week | month | quarter | year)",
+  "/week": "🗓 Неделя: итоги к прошлой неделе, воронка, когорты, качество, деньги, центры",
 };
-
-export function stubText(cmd: string): string {
-  return `<b>${e(P1B_STUBS[cmd] ?? cmd)}</b>\nПоявится в P1b — метрики продукта, обезличенно и с порогом k = ${K_MIN}.`;
-}
 
 export function helpText(v2: boolean): string {
   const base = ["<b>📖 Команды пульта</b>", "/menu — пульт кнопками", "/help — эта подсказка", "/iam login — привязать GitHub"];
@@ -233,10 +230,10 @@ export function helpText(v2: boolean): string {
     "/flags — флаги и режимы семьи (без семей)",
     "/work — открытые PR: код чата, номер, сколько висит, проверки",
     "",
-    "<b>Скоро (P1b)</b>",
-    ...Object.entries(P1B_STUBS).map(([c, t]) => `${c} — ${e(t.replace(/^\S+\s/, ""))}`),
+    "<b>Продукт</b>",
+    ...Object.entries(PRODUCT_COMMANDS).map(([c, t]) => `${c} — ${e(t.replace(/^\S+\s/, ""))}`),
     "",
-    "🔒 В боте только обезличенное: без имён, текстов, токенов, контактов и ссылок семей.",
+    `🔒 В боте только обезличенное: без имён, текстов, токенов, контактов и ссылок семей; группы меньше ${K_MIN} — «&lt;${K_MIN}».`,
   ].join("\n");
 }
 
@@ -251,6 +248,8 @@ export type DigestV2Input = {
   balance: string | null;
   runs: GhRun[] | null;
   work: WorkItem[];
+  /** P1b: готовый блок «📈 Продукт» (lib/bot/product.ts). Нет — прежний блок из families. */
+  product?: string[] | null;
 };
 
 const SOURCES = ["family", "kiosk", "center"] as const;
@@ -267,7 +266,7 @@ export function productBlock(by: Record<string, number> | null): string[] {
 
 export function buildDigestV2(d: DigestV2Input): string {
   const blocks: string[][] = [];
-  blocks.push(productBlock(d.families));
+  blocks.push(d.product ?? productBlock(d.families));
   if (d.alerts.length) blocks.push(["<b>🚨 Тревоги</b>", ...d.alerts.map((a) => a.text)]);
 
   const money: string[] = [];

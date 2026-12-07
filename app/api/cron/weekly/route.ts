@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import { getBot } from "@/lib/bot";
+import { env } from "@/lib/env";
+import { cronAuthorized } from "@/lib/pipeline/kick-rule";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+// P1b (флаг bot_v2): POST /api/cron/weekly — недельный отчёт бота в группу. Вызывает Supabase pg_cron 'bot-weekly'
+// по понедельникам в 04:00 UTC = 09:00 Алматы (миграция 20261207140000), секрет — «Authorization: Bearer CRON_SECRET».
+// ?dry=1 — собрать текст и вернуть, не отправляя. Без bot_v2 — ничего не отправляет. Только агрегаты, без семей.
+async function handle(req: Request) {
+  const secret = env.cronSecret();
+  if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
+  if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
+  const built = getBot();
+  if (!built) return json({ error: "not_configured", message: "TELEGRAM_BOT_TOKEN не задан" }, 503);
+  const started = Date.now();
+  try {
+    if (new URL(req.url).searchParams.get("dry") === "1") {
+      const text = await built.bot.weeklyText();
+      return json({ ok: true, dry_run: true, text, ms: Date.now() - started });
+    }
+    const result = await built.bot.weekly();
+    console.log(`[weekly] delivered=${result.delivered}${result.reason ? ` (${result.reason})` : ""}`);
+    return json({ ok: true, ...result, ms: Date.now() - started });
+  } catch (e) {
+    console.error("[weekly]", (e as Error).message.slice(0, 200));
+    return json({ error: "internal" }, 500);
+  }
+}
+
+function json(data: unknown, status = 200) {
+  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+}
+
+export const POST = handle;
+export const GET = handle;

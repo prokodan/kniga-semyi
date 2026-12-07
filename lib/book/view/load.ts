@@ -1,4 +1,5 @@
 import "server-only";
+import { trackBookRecorded } from "@/lib/analytics/track";
 // U1 (#770, флаг book_nav): loadBookView — модель книги семьи для любой аудитории одним вызовом на сервере.
 // Читает то же, что прежняя страница семьи (семья и рассказы, главы сборщика, уровень книги, решения), и ещё текст
 // рассказов-источников перенесённых кусков — чтобы раздел из одних кусков показывал их текст, а не одну ссылку.
@@ -102,7 +103,7 @@ export async function recordLoopView(view: FamilyView): Promise<RecordLoopView |
   const { family, storyteller } = view;
   if (!storyteller) return null;
   const input = await loadCompletionInput(family, storyteller.id, view.stories, { covered: true });
-  const c = bookCompletion(input);
+  const c = trackBookRecorded(family.id, bookCompletion(input)); // P1b, bot_v2
   // 1B: статусы глав — по тем же данным, что и веха (рассказы, пропуски и разметка всех сессий)
   const chapters = chapterRecords({ ...input, complete: c.complete });
   const packs = family.culture_packs?.length ? family.culture_packs : [...DEFAULT_CULTURE_PACKS];

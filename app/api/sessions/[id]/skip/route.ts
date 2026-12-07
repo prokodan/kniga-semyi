@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { track } from "@/lib/analytics/track";
 import { interview } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
 import { hookSectionClosed } from "@/lib/book/assemble/refresh";
@@ -27,6 +28,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // чат T (флаг chapter_fast): пропустили последний вопрос раздела — раздел закрыт (как у /answer)
     if (res.type === "blockDone") hookSectionClosed(new URL(req.url).origin, { sessionId: id, block: res.block });
     if (res.type === "finished" && res.storyId) hookSectionClosed(new URL(req.url).origin, { storyId: res.storyId });
+    if ("paywall" in res && res.paywall) track("paywall_shown", { token }); // P1b, bot_v2
     return ok(res);
   } catch (e) {
     return errorResponse(e);

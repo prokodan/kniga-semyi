@@ -1,4 +1,4 @@
-// P1a — тест-сторож приватности. Фикстура семьи с именем, токеном, телефоном и текстом истории лежит в фейковой базе
+// P1a — тест-сторож приватности (P1b: + /today /funnel /unit /week, блок «Продукт» сводки и недельный отчёт). Фикстура семьи с именем, токеном, телефоном и текстом истории лежит в фейковой базе
 // (она отдаёт ровно запрошенные колонки, как PostgREST), её id и токен — в событиях Actions и ошибках. Дальше бот проходит
 // все выходы: сводку (с bot_v2 и без), все команды, все кнопки меню, все уведомления и заход тревог. Ни в одном
 // сообщении не должно быть имени, токена, текста истории, телефона и id семьи.
@@ -15,7 +15,7 @@ import { createOps } from "./ops";
 import { familyLabel, kCount, pseudo, scrub } from "./privacy";
 import { MemoryBotStore } from "./store";
 import type { SendOptions, TelegramApi, TgUpdate } from "./telegram";
-import { P1B_STUBS } from "./v2";
+import { PRODUCT_COMMANDS } from "./v2";
 
 const FAMILY_ID = "3f2b8c1e-9d4a-4e6b-8a1f-7c5d2e9b0a11";
 const TOKEN = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
@@ -52,6 +52,25 @@ function tables(): Record<string, Record<string, unknown>[]> {
     ],
   };
 }
+
+/** P1b: ответ bot_product_metrics — только числа; маленькие группы (1, 2) должны выйти «<3». */
+const PRODUCT = {
+  activity: { new_by_source: { family: 5, kiosk: 2 }, storytellers: 4, stories: 11, voice_min: "37.5", chapters_ready: 6, books_recorded: 1 },
+  funnel: { created: 9, consent: 8, first_story: 6, roots: 4, paywall: 3, paid: 2, recorded: 1, pdf: 0 },
+  cohort: { n: 9, roots7: 4, roots14: 4, rec7: 1, rec14: 1, open7: 3, open14: 9 },
+  stuck: { no_story: 2, roots_idle: 3 },
+  quality: {
+    skips: { roots: { skipped: 3, answered: 9 }, hardship: { skipped: 4, answered: 2 } },
+    repeats: 2,
+    fact_rejected: 5,
+    story_sec: { n: 10, from_events: 6, p50: "95", p90: "260" },
+    chapter_sec: { n: 4, p50: 420, p90: 1300 },
+    failed: { failed: 1, total: 12 },
+  },
+  uploads: { iphone: { n: 8, empty: 1, short: 2 }, android: { n: 3, empty: 0, short: 0 } },
+  centers: { kiosk: { new: 2, archive: 1, sessions: 5 } },
+  paywall_conv: { d7: { roots: 4, paid: 2 }, d30: { roots: 7, paid: 3 } },
+};
 
 type Row = Record<string, unknown>;
 type Filter = (r: Row) => boolean;
@@ -136,6 +155,9 @@ function fakeDb(): SupabaseClient {
           error: null,
         };
       if (fn === "bot_limits") return { data: { db_bytes: 450 * 1024 * 1024, storage_bytes: 850 * 1024 * 1024 }, error: null };
+      // P1b: агрегаты метрик — как отдаёт SQL (numeric строкой), с маленькими группами для порога k
+      if (fn === "bot_product_metrics") return { data: PRODUCT, error: null };
+      if (fn === "bot_unit_costs") return { data: [0.31, 0.42, "0.55", 0.9].map((usd, i) => ({ at: ago(60 * 24 * i + 30), usd })), error: null };
       return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
     },
   } as unknown as SupabaseClient;
@@ -243,7 +265,8 @@ describe("тест-сторож приватности (P1a)", () => {
       // сводка
       await b.handleNotify({ event: "digest" });
       // все команды — в группе и в личке
-      const commands = ["/start", "/menu", "/help", "/status", "/costs", "/flags", "/work", ...Object.keys(P1B_STUBS), "/take 5", "/prompt 5", "/release 5", "/iam prokodan"];
+      const product = [...Object.keys(PRODUCT_COMMANDS), "/funnel day", "/funnel 30", "/unit day", "/unit week", "/unit quarter", "/unit year", "/unit мусор"];
+      const commands = ["/start", "/menu", "/help", "/status", "/costs", "/flags", "/work", ...product, "/take 5", "/prompt 5", "/release 5", "/iam prokodan"];
       for (const c of commands) {
         await b.handleUpdate(cmd(c));
         await b.handleUpdate(cmd(c, 1, "private"));
@@ -258,8 +281,9 @@ describe("тест-сторож приватности (P1a)", () => {
       for (const ev of EVENTS) {
         await b.handleNotify({ event: ev, status: "failed", text: `упало у /f/${TOKEN} (${FAMILY_ID}) звонить ${PHONE} токен ${TOKEN}`, url: `https://kniga.example/record/${TOKEN}` });
       }
-      // заход тревог
+      // заход тревог и недельный отчёт (P1b)
       await b.alertsTick({ ok: false, http: 503, json: { status: "error", db: "error" } });
+      await b.weekly();
       // ошибка внутри обработки — текст ошибки с токеном
       const broken = new Gh();
       broken.listIssues = async () => {
@@ -274,7 +298,14 @@ describe("тест-сторож приватности (P1a)", () => {
         const all = tg.out.map((o) => o.html).join("\n");
         expect(all).toContain("Статус сервиса");
         expect(all).toContain("Тревога");
-        expect(all).toContain("Новые семьи за сутки");
+        expect(all).toContain("📈 Продукт · вчера");
+        expect(all).toContain("Неделя");
+        expect(all).toContain("Себестоимость записанной книги");
+        // порог k: группы 1 и 2 — «<3» (в HTML «&lt;3»), не числом
+        expect(all).toContain("Новые семьи: <b>7</b>\n"); // киоск = 2 → без разбивки (иначе 7 − 5 = 2)
+        expect(all).not.toContain("семья 5");
+        expect(all).toMatch(/Книга записана\s+&lt;3/);
+        expect(all).not.toMatch(/Оплачено\s+2\b/);
       }
     });
   }
@@ -288,6 +319,8 @@ describe("тест-сторож приватности (P1a)", () => {
       await ops.aiHour!(NOW),
       await ops.costRows!(ago(30 * 24 * 60)),
       await ops.limits!(),
+      await ops.product!({ from: new Date(ago(7 * 24 * 60)), to: NOW }, NOW),
+      await ops.unitBooks!({ from: new Date(ago(30 * 24 * 60)), to: NOW }, NOW),
     ]);
     for (const s of SECRETS) expect(json).not.toContain(s);
   });

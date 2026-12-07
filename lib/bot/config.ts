@@ -24,6 +24,8 @@ export type BotConfig = {
   limits: { dbBytes: number; storageBytes: number };
   /** Окружение Vercel: вне production тревоги помечаются «🧪 staging». */
   vercelEnv?: string;
+  /** P1b: порог тревоги /unit — доля цены книги, выше которой p90 расхода ИИ на книгу (BOT_UNIT_ALERT_PCT, проценты). */
+  unitAlertShare?: number;
 };
 
 // ---------- P1a: константы сервиса ----------
@@ -33,6 +35,12 @@ export const K_MIN = 3;
 
 /** Курс для /costs и сводки: $1 = 480 ₸ (решение 07.12; поменять — здесь). */
 export const KZT_PER_USD = 480;
+
+/** P1b: цена книги «Стандарт» (цифровая, уровень 2), ₸ — для доли себестоимости в /unit. Сторож — тест против lib/payments. */
+export const BOOK_PRICE_KZT = 14_900;
+
+/** P1b: тревога /unit по умолчанию — p90 расхода ИИ на записанную книгу выше 5 % цены. */
+export const UNIT_ALERT_SHARE_DEFAULT = 0.05;
 
 /** Тариф Supabase Free по умолчанию: база 500 МБ, хранилище 1 ГБ. Pro — задать BOT_DB_LIMIT_MB / BOT_STORAGE_LIMIT_MB. */
 export const DEFAULT_DB_LIMIT_MB = 500;
@@ -71,6 +79,11 @@ function mb(name: string, fallback: number): number {
   return (Number.isFinite(n) && n > 0 ? n : fallback) * 1024 * 1024;
 }
 
+function pct(name: string, fallback: number): number {
+  const n = Number(read(name)?.replace(",", "."));
+  return Number.isFinite(n) && n > 0 && n < 100 ? n / 100 : fallback;
+}
+
 export function getBotConfig(): BotConfig {
   return {
     telegramToken: read("TELEGRAM_BOT_TOKEN"),
@@ -87,6 +100,7 @@ export function getBotConfig(): BotConfig {
     pseudoSalt: read("BOT_PSEUDO_SALT"),
     limits: { dbBytes: mb("BOT_DB_LIMIT_MB", DEFAULT_DB_LIMIT_MB), storageBytes: mb("BOT_STORAGE_LIMIT_MB", DEFAULT_STORAGE_LIMIT_MB) },
     vercelEnv: read("VERCEL_ENV"),
+    unitAlertShare: pct("BOT_UNIT_ALERT_PCT", UNIT_ALERT_SHARE_DEFAULT),
   };
 }
 

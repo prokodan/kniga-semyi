@@ -15,6 +15,7 @@ import { createPipeline, STEP_BUDGET_MS, type Pipeline } from "./engine";
 import { toStoredParts, type AudioPart } from "./parts";
 import { transcribePart } from "./steps/transcribe";
 import { MemoryPipelineRepo, SupabasePipelineRepo, type PipelineRepo } from "./repo";
+import { trackStoryReady } from "@/lib/analytics/track";
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo; __pipelineMemoryRepo?: MemoryPipelineRepo };
 let instance: Pipeline | null = null;
@@ -63,9 +64,9 @@ function get(): Pipeline {
 }
 
 export const pipeline: Pipeline = {
-  runStep: (id, opts) => get().runStep(id, opts),
+  runStep: (id, opts) => get().runStep(id, opts).then(trackStoryReady), // P1b, bot_v2: «история готова»
   rebuild: (id, from, opts) => get().rebuild(id, from, opts),
-  processStory: (id, opts) => get().processStory(id, opts),
+  processStory: (id, opts) => get().processStory(id, opts).then(trackStoryReady), // P1b, bot_v2
   view: (id, opts) => get().view(id, opts),
 };
 

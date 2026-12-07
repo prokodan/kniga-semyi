@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { normalizeMetrics, type ProductMetrics } from "@/lib/analytics/metrics";
 import type { BotConfig } from "./config";
 import type { DigestStats } from "./digest";
 import { aiLine, buildDigest, greeting, redChecks } from "./digest";
@@ -500,10 +501,105 @@ describe("P1a: пульт сервиса (bot_v2)", () => {
     expect(html).not.toMatch(/fam-|семья Ким/i);
   });
 
-  it("заглушки P1b", async () => {
-    for (const c of ["/today", "/week", "/funnel", "/unit"]) await bot().handleUpdate(msg(GROUP, 1, c));
-    expect(tg.sent).toHaveLength(4);
-    for (const s of tg.sent) expect(s.html).toContain("Появится в P1b");
+  describe("P1b: метрики продукта", () => {
+    const M = (over: Partial<ProductMetrics> = {}): ProductMetrics => ({
+      ...normalizeMetrics({
+        activity: { new_by_source: { family: 4, kiosk: 3 }, storytellers: 5, stories: 9, voice_min: 41.5, chapters_ready: 3, books_recorded: 3 },
+        funnel: { created: 10, consent: 9, first_story: 7, roots: 3, paywall: 3, paid: 2, recorded: 1, pdf: 0 },
+        stuck: { no_story: 4, roots_idle: 1 },
+        paywall_conv: { d7: { roots: 5, paid: 3 }, d30: { roots: 10, paid: 4 } },
+      }),
+      ...over,
+    });
+    let windows: { from: string; to: string }[];
+    beforeEach(() => {
+      windows = [];
+      ops.product = async (w) => {
+        windows.push({ from: w.from.toISOString(), to: w.to.toISOString() });
+        return M();
+      };
+      ops.unitBooks = async () => [0.2, 0.3, 0.4, 0.5, 2.5].map((usd, i) => ({ at: ago(60 * (i + 1)), usd }));
+    });
+
+    it("/today — сегодня с 00:00 Алматы, строка воронки за 7 полных суток, «застряли», k-порог", async () => {
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/today"));
+      const html = tg.sent[0]!.html;
+      expect(windows).toContainEqual({ from: "2026-12-06T19:00:00.000Z", to: "2026-12-07T19:00:00.000Z" });
+      expect(windows).toContainEqual({ from: "2026-11-29T19:00:00.000Z", to: "2026-12-06T19:00:00.000Z" });
+      expect(html).toContain("Продукт · сегодня, 07.12");
+      expect(html).toContain("Новые семьи: <b>7</b> (семья 4 · киоск 3)");
+      expect(html).toContain("оплата &lt;3 → книга &lt;3 → PDF 0");
+      expect(html).toContain("теряем: Первая история → «Корни» готовы: −57%");
+      expect(html).toContain("7 дн тишины — <b>&lt;3</b>");
+      expect(html).toContain("🔴 Себестоимость книги: p90"); // p90 $1.70 > 5 % от 14 900 ₸ = $1.55
+    });
+
+    it("/funnel — 7 дней по умолчанию, day = вчера, 30; % к предыдущему, «<3» без процента", async () => {
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/funnel"));
+      const html = tg.sent[0]!.html;
+      expect(html).toContain("Воронка · 7 дней");
+      expect(html).toContain("30.11–06.12");
+      expect(html).toMatch(/Согласие\s+9\s+90%/);
+      expect(html).toMatch(/Оплачено\s+&lt;3\s+—/);
+      expect(html).toContain("Где теряем больше всего: <b>Первая история → «Корни» готовы: −57%</b>");
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/funnel day"));
+      expect(tg.sent[1]!.html).toContain("Воронка · вчера");
+      expect(windows.at(-1)).toEqual({ from: "2026-12-05T19:00:00.000Z", to: "2026-12-06T19:00:00.000Z" });
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/funnel 30"));
+      expect(windows.at(-1)!.from).toBe("2026-11-06T19:00:00.000Z");
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/funnel вчерашний"));
+      expect(tg.sent.at(-1)!.html).toContain("Не понял период");
+    });
+
+    it("/unit — месяц по неделям по умолчанию, медиана / p90 / максимум, доля цены, тревога", async () => {
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/unit"));
+      const html = tg.sent[0]!.html;
+      expect(html).toContain("этот месяц (01.12–07.12)");
+      expect(html).toContain("Книг записано: <b>5</b>");
+      expect(html).toContain("медиана <b>$0.40</b> (192 ₸, 1,3% цены)");
+      expect(html).toContain("максимум $2.50");
+      expect(html).toContain("01.12–06.12");
+      expect(html).toMatch(/\n07\.12 +5 /);
+      expect(html).toContain("🔴 <b>Тревога:</b> p90 $1.70 выше порога 5% цены = $1.55");
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/unit quarter"));
+      expect(tg.sent[1]!.html).toContain("этот квартал (01.10–07.12)");
+      expect(tg.sent[1]!.html).toMatch(/окт\s+0/);
+    });
+
+    it("/unit: меньше K_MIN книг — без медианы", async () => {
+      ops.unitBooks = async () => [{ at: ago(10), usd: 0.4 }];
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/unit week"));
+      const html = tg.sent[0]!.html;
+      expect(html).toContain("Книг записано: <b>&lt;3</b>");
+      expect(html).not.toContain("$0.40");
+    });
+
+    it("/week и недельный отчёт: прошлая неделя пн–вс против позапрошлой, рост, когорты", async () => {
+      await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/week"));
+      const html = tg.sent[0]!.html;
+      expect(windows).toContainEqual({ from: "2026-11-29T19:00:00.000Z", to: "2026-12-06T19:00:00.000Z" }); // 30.11–06.12
+      expect(windows).toContainEqual({ from: "2026-11-22T19:00:00.000Z", to: "2026-11-29T19:00:00.000Z" });
+      expect(html).toContain("Неделя 30.11–06.12");
+      expect(html).toContain("Новые семьи: <b>7</b> (±0%)");
+      expect(html).toContain("Когорта позапрошлой недели");
+      for (const b of ["Продукт", "Воронка недели", "Застряли", "Качество", "Деньги", "Центры"]) expect(html).toContain(b);
+      tg.sent = [];
+      expect(await bot({ now: T }).weekly()).toMatchObject({ delivered: true });
+      expect(tg.sent[0]!.html).toBe(html);
+    });
+
+    it("недельный отчёт без bot_v2 не уходит", async () => {
+      v2on = false;
+      expect(await bot({ now: T }).weekly()).toMatchObject({ delivered: false });
+      expect(tg.sent).toHaveLength(0);
+    });
+
+    it("сводка 09:00: блок «Продукт» — вчера по Алматы и строка воронки", async () => {
+      const html = await bot({ now: new Date("2026-12-07T04:00:00Z") }).digestText();
+      expect(html).toContain("Продукт · вчера, 06.12");
+      expect(html).toContain("🔻 Воронка 7 дн:");
+      expect(windows).toContainEqual({ from: "2026-12-05T19:00:00.000Z", to: "2026-12-06T19:00:00.000Z" });
+    });
   });
 
   it("сводка 09:00: Продукт (k-порог) → Тревоги → Деньги → Разработка; пустые блоки не показываются", async () => {

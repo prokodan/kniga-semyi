@@ -8,6 +8,8 @@ import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { continueInBackground } from "@/lib/pipeline/chain";
 import { AudioPartsSchema, partsDurationSec } from "@/lib/pipeline/parts";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
+import { track } from "@/lib/analytics/track";
+import { platformOf } from "@/lib/analytics/props";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +68,7 @@ export async function POST(req: Request) {
     if (token) continueInBackground(req, story.id, token);
     // #347: запись, которую iPhone < 17 не сыграет (webm / ogg / Opus) → копия AAC сразу, а не ночью
     playableCopyInBackground(story.id, body.path.replace(/^\/+/, "").replace(/^audio\//, ""));
+    track("upload", view.family.id, { platform: platformOf(req.headers.get("user-agent")), sec: story.duration_sec ?? 0, followup: Boolean(parent) }); // P1b, bot_v2
     return ok({ storyId: story.id, status: story.status }, 201);
   } catch (e) {
     return errorResponse(e);
