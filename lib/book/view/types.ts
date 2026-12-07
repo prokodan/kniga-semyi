@@ -8,6 +8,7 @@ import type { NarratorGender } from "@/lib/book/narrator";
 import type { DecisionsView } from "@/lib/decisions/items";
 import type { RecipeCard } from "@/lib/book/level/recipe";
 import type { BookLang, LifeBlock } from "@/lib/types";
+import type { ChapterRecord, ChapterRecordStatus } from "./record-status";
 
 /**
  * Статус раздела в оглавлении:
@@ -72,6 +73,11 @@ export interface SectionView {
    * темы — «Пропущено рассказчиком», а не «пока нет». Только при status "none".
    */
   skipped?: true;
+  /**
+   * 1B (флаг record_loop): статус записи главы — «записано», «пропущено рассказчиком», «дополняется (k из n)», «ещё не
+   * начато» (lib/book/view/record-status.ts). Нет — оглавление показывает статус сборки, как раньше.
+   */
+  record?: SectionRecord;
   chapter: SectionChapter | null;
   /** Рассказы главы по её порядку (или все рассказы раздела, если глава не показана) */
   stories: StoryRef[];
@@ -145,9 +151,23 @@ export interface BookView {
   loop?: RecordLoopView;
 }
 
+/** 1B: статус записи главы в оглавлении. */
+export interface SectionRecord {
+  status: ChapterRecordStatus;
+  /** «записано», «пропущено рассказчиком», «дополняется (1 из 5)», «ещё не начато» */
+  label: string;
+}
+
 /** #894: петля записи — «книга записана» (lib/book/complete.ts) и пропущенное рассказчиком. */
 export interface RecordLoopView {
+  /** Веха «Книга записана» (решение Данила 07.12): не откатывается — новый рассказ complete не сбрасывает */
   complete: boolean;
+  /** 1B: статусы записи всех восьми глав — в порядке книги */
+  chapters?: ChapterRecord[];
+  /** 1B: шапка хаба — «Книга записана» / «Книга записана · дополняется»; до вехи — null */
+  milestone?: string | null;
+  /** 1B: «8 глав: 6 записано · 1 пропущено · 1 дополняется»; до вехи — null */
+  summary?: string | null;
   /** «осталось 2 темы в разделе «Корни»» — пусто, если записана */
   leftText: string;
   skippedBlocks: LifeBlock[];

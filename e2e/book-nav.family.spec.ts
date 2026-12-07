@@ -162,7 +162,9 @@ test.describe("U1 книжный модуль (book_nav)", () => {
     await expect(status("youth")).toHaveAttribute("data-status", "stories");
     await expect(status("work")).toHaveAttribute("data-status", "chapter");
     await expect(status("hardship")).toHaveAttribute("data-status", "none");
-    await expect(status("hardship")).toContainText("пока нет");
+    // 1B (флаг record_loop, в этом прогоне включён): до вехи пустая глава — «ещё не начато» вместо «пока нет»
+    await expect(status("hardship")).toHaveAttribute("data-record", "not_started");
+    await expect(status("hardship")).toContainText("ещё не начато");
     // текстов глав на хабе нет — ни русского, ни корейского
     await expect(page.getByText("бригадиром на рисе")).toHaveCount(0);
     await expect(page.getByText("흙집")).toHaveCount(0);

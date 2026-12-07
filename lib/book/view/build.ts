@@ -16,7 +16,8 @@ import { chapterForeign, foreignCaption, orphanPieces, storedPieces, type Foreig
 import type { DecisionsView } from "@/lib/decisions/items";
 import type { BookChapter, BookLang, LifeBlock, Story, Storyteller } from "@/lib/types";
 import type { BookCapabilities } from "./capabilities";
-import type { BookHrefs, BookView, FragmentView, SectionStatus, SectionView, StoryRef, StoryState } from "./types";
+import { chapterRecordLabel, type ChapterRecord } from "./record-status";
+import type { BookHrefs, BookView, FragmentView, SectionRecord, SectionStatus, SectionView, StoryRef, StoryState } from "./types";
 
 /** Рассказ, как его читает модель: сводка страницы семьи + текст (для кусков) — если загружен. */
 export type ViewStory = Pick<Story, "id" | "storyteller_id" | "block" | "status" | "parent_story_id" | "created_at"> &
@@ -51,6 +52,8 @@ export interface BuildBookViewInput {
   listenHref: (storytellerId: string, block: LifeBlock) => string | null;
   /** #894 (флаг record_loop): разделы, где рассказчик пропустил все обязательные темы — «Пропущено рассказчиком» */
   skippedBlocks?: readonly LifeBlock[];
+  /** 1B (флаг record_loop): статусы записи глав (./record-status.ts) — подпись главы в оглавлении */
+  records?: readonly ChapterRecord[];
 }
 
 const STATE = (s: string): StoryState => (s === "ready" ? "ready" : s === "failed" ? "failed" : "pending");
@@ -116,7 +119,18 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     const items = byBlock.get(block) ?? [];
     const ready = block ? assembled.get(block) : undefined;
     const number = block && hasContent(block) ? chapterNumber(block, present) : null;
-    const base = { block, key: block ?? "other", number, ru, second: o.ko && meta ? meta.ko : null, secondLang: o.ko && meta ? ("ko" as const) : null };
+    const rec = block ? o.records?.find((r) => r.block === block) : undefined;
+    const label = rec ? chapterRecordLabel(rec) : null;
+    const record: SectionRecord | null = rec?.status && label ? { status: rec.status, label } : null;
+    const base = {
+      block,
+      key: block ?? "other",
+      number,
+      ru,
+      second: o.ko && meta ? meta.ko : null,
+      secondLang: o.ko && meta ? ("ko" as const) : null,
+      ...(record ? { record } : {}),
+    };
     if (ready && block && st) {
       const { inChapter, later } = storiesInChapterOrder(ready.storyOrder, items);
       // #684: чужие куски главы; текст — по номерам предложений строки главы (scores.fragments.in)
@@ -143,7 +157,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     return {
       ...base,
       status,
-      ...(status === "none" && block && o.skippedBlocks?.includes(block) ? { skipped: true as const } : {}),
+      ...(status === "none" && block && (o.skippedBlocks?.includes(block) || record?.status === "skipped") ? { skipped: true as const } : {}),
       chapter: null,
       stories: items.map((s) => ref(s, ru)),
       later: [],
@@ -204,3 +218,8 @@ export const STATUS_LABEL: Readonly<Record<SectionStatus, string>> = {
   assembling: "собирается",
   none: "пока нет",
 };
+
+/** Подпись статуса в оглавлении: статус записи главы (1B, флаг record_loop), иначе «пропущено рассказчиком» (1A) или статус сборки. */
+export function sectionStatusLabel(s: Pick<SectionView, "status" | "skipped" | "record">): string {
+  return s.record?.label ?? (s.skipped ? SKIPPED_LABEL : STATUS_LABEL[s.status]);
+}

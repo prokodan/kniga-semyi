@@ -12,6 +12,7 @@ import { completionLeftText } from "@/lib/book/complete";
 import { loadBookCompletion } from "@/lib/book/complete-db";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { loadBookView } from "@/lib/book/view/load";
+import { skippedButtonText } from "@/lib/book/view/record-status";
 import { getFamilyStore, type FamilyView } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
 import { flag } from "@/lib/flags";
@@ -105,13 +106,15 @@ export async function BookHubPage({
         </WelcomeLink>
       ) : storyteller ? (
         <Link href={`/record/${token}`} data-testid="continue-record" className={cta}>
-          {progress.stories > 0 ? "Продолжить запись" : "Записать первый рассказ"}
+          {/* 1B (флаг record_loop): после вехи — «Дополнить рассказ» (экран выбора главы из 1A) */}
+          {view.loop?.complete ? "Дополнить рассказ" : progress.stories > 0 ? "Продолжить запись" : "Записать первый рассказ"}
         </Link>
       ) : null}
       {/* #894 (флаг record_loop): пропущенное можно записать в любой момент — по главе или по вопросу */}
+      {/* 1B: после вехи, если есть пропущенные главы, — «Записать пропущенную главу» (тот же список ?skipped=1) */}
       {!needConsent && storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
         <Link href={`/record/${token}?skipped=1`} data-testid="answer-skipped" className={buttonCls("secondary", "md", "w-full")}>
-          Ответить на пропущенное
+          {skippedButtonText(view.loop)}
         </Link>
       ) : null}
     </>
