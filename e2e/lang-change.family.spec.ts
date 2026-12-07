@@ -57,7 +57,7 @@ test("общая ссылка /start: ничего не отмечено → к�
   await page.setViewportSize(SIZE);
   await page.goto("/start");
   for (const box of await page.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
-  // новый /start (start_v2, в e2e включён): один уместный вариант — без выбора, он в строке-итоге
+  // /start: один уместный вариант — без выбора, он в строке-итоге
   await expect(page.getByTestId("start-summary")).toHaveText("Рассказ: по-русски · Книга: только русский");
   await expect(page.getByText(WARNING)).toBeVisible();
   await shot(page, "ru-01-start");

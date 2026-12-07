@@ -1,18 +1,16 @@
 "use client";
-// #768: черновик /start — общий для StartForm и StartFormV2. Восстановление — после монтирования (на сервере
+// #768: черновик /start — для StartFormV2. Восстановление — после монтирования (на сервере
 // sessionStorage нет, иначе разъедется гидратация); сохранение — после того, как React применил изменение.
 // #819: там же, после черновика — то, что человек напечатал до гидрации (onEarlyInput): набранное позже черновика.
 import { useCallback, useEffect, useRef } from "react";
 import { blobToDataUrl, clearDrafts, dataUrlToBlob, draftKey, loadDraft, loadPhoto, readForm, saveDraft, savePhoto, typedBeforeHydration, type StartDraft, type TextFieldLike } from "./draft";
 
 export function useStartDraft({
-  kind,
   formRef,
   onRestore,
   onEarlyInput,
   extra,
 }: {
-  kind: "v1" | "v2";
   formRef: React.RefObject<HTMLFormElement | null>;
   onRestore: (d: StartDraft, photo: Blob | null) => void;
   /** #819: текстовые поля, набранные до гидрации (имя → значение) — перенести в состояние формы */
@@ -27,7 +25,7 @@ export function useStartDraft({
   });
 
   useEffect(() => {
-    const key = draftKey(kind, window.location.search);
+    const key = draftKey("v2", window.location.search);
     keyRef.current = key;
     // #819: читаем DOM до любых setState — после ререндера React вернёт в поля серверные значения
     const form = formRef.current;
@@ -47,7 +45,7 @@ export function useStartDraft({
     }
     if (Object.keys(early).length > 0) live.current.onEarlyInput?.(early);
     if (form) form.dataset.ready = "1"; // e2e: форма ожила (гидрация прошла, набранное до неё перенесено)
-  }, [kind, formRef]);
+  }, [formRef]);
 
   /** Вызывать на каждое изменение формы: снимок берём, когда React уже применил новое состояние. */
   const save = useCallback(() => {

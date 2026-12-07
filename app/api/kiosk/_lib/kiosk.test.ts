@@ -53,6 +53,14 @@ describe("карточка и очередь киоска (память)", () =>
     expect(view?.storyteller?.id).toBe(storyteller.id);
   });
 
+  it("чат 2C-1: регион семьи киоска — страна центра, если передан; иначе колонку не пишем", async () => {
+    const { kiosk } = setup();
+    const withRegion = await kiosk.createElder({ ...elder, region: "KZ" });
+    expect(withRegion.family.region).toBe("KZ");
+    const without = await kiosk.createElder({ ...elder });
+    expect(without.family.region).toBeUndefined();
+  });
+
   it("#587: «Киоск на v2» — labs новой семье; без него labs не пишутся (v1)", async () => {
     const { kiosk } = setup();
     const v2 = await kiosk.createElder({ ...elder, labs: ["book_assembler", "consent_v2"] });

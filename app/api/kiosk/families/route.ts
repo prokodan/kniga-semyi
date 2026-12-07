@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { CENTER_REGION } from "@/lib/family-region";
+import { flag } from "@/lib/flags";
 import { kioskNewFamilyFlag, kioskNewFamilyLabs } from "@/lib/flags/kiosk-switch";
 import { setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
@@ -75,8 +77,11 @@ export async function POST(req: Request) {
 
     const labs = kioskNewFamilyLabs(); // чат 2A: всегда снимок «новой v2+» киоска, app_settings не читаются
     const gender = kioskNewFamilyFlag("storyteller_gender") ? (f.storytellerGender ?? null) : null;
+    // чат 2C-1 (флаг family_region): регион семьи киоска — страна центра (константа в lib/family-region.ts), IP не используется
+    const region = flag("family_region") ? CENTER_REGION : undefined;
     const { family, storyteller } = await store.createElder({
       labs,
+      ...(region ? { region } : {}),
       ...(gender ? { gender } : {}),
       name: f.name,
       name_ko: f.nameKo,

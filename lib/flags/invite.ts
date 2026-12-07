@@ -30,8 +30,8 @@ export const TEAM_INVITE_LABS = [
   "family_recipe",
 ] as const satisfies readonly FlagName[];
 
-/** Флаги, по которым рисуется и разбирается форма /start по приглашению (подмножество `TEAM_INVITE_LABS`). */
-export type InviteFormFlag = Extract<(typeof TEAM_INVITE_LABS)[number], "culture_packs" | "lang_kk" | "spoken_kk" | "storyteller_gender" | "lang_change" | "consent_v2">;
+/** Флаги, которые приглашение команды включает на /start независимо от окружения (подмножество `TEAM_INVITE_LABS`). Чат 2C-1: культурные пакеты, пол и согласие галочкой — всегда, флагов нет. */
+export type InviteFormFlag = Extract<(typeof TEAM_INVITE_LABS)[number], "lang_kk" | "spoken_kk" | "lang_change">;
 
 /** Билет живёт сутки: форму открыли по ссылке и заполнили в тот же день. */
 export const INVITE_TICKET_TTL_MS = 24 * 60 * 60 * 1000;

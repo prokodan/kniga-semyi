@@ -1,7 +1,8 @@
 // Ручки семьи без Supabase (память процесса): создать → ссылка → загрузка → согласие → история.
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
+import { getFamilyByToken } from "@/lib/db/access";
 import { POST as createFamily } from "../families/route";
 import { POST as uploadUrl } from "../upload-url/route";
 import { POST as consent } from "../consent/route";
@@ -67,6 +68,40 @@ describe("API семьи", () => {
     const res = await stories(json(body, f.token));
     expect(res.status).toBe(201);
     expect((await res.json()).status).toBe("uploaded");
+  });
+
+  // чат 2C-1 (флаг family_region): страна рассказчика с /start → families.region
+  describe("регион семьи (family_region)", () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const regionOf = async (token: string) => (await getFamilyByToken(token))?.family.region;
+
+    it("флаг включён: выбранная страна пишется в families.region", async () => {
+      vi.stubEnv("FLAGS_ON", "family_region");
+      const f = await newFamily({ region: "KR" });
+      expect(await regionOf(f.token)).toBe("KR");
+    });
+
+    it("флаг включён: поля нет (скрипты, старые клиенты) — region не пишем", async () => {
+      vi.stubEnv("FLAGS_ON", "family_region");
+      const f = await newFamily();
+      expect(await regionOf(f.token)).toBeUndefined();
+    });
+
+    it("флаг включён: чужое значение — 400, книга не создаётся", async () => {
+      vi.stubEnv("FLAGS_ON", "family_region");
+      const form = new FormData();
+      form.set("name", "Книга");
+      form.set("storytellerName", "Дедушка");
+      form.set("region", "Нарния");
+      const res = await createFamily(new Request("http://localhost/api/families", { method: "POST", body: form }));
+      expect(res.status).toBe(400);
+    });
+
+    it("флаг выключен (Production): поле игнорируется, region не пишем", async () => {
+      vi.stubEnv("FLAGS_ON", "none");
+      const f = await newFamily({ region: "RU" });
+      expect(await regionOf(f.token)).toBeUndefined();
+    });
   });
 
   // #577 (флаг consent_v2; в тестах флаги включены): запись без голосового согласия — по галочке

@@ -23,7 +23,7 @@ test.beforeAll(async ({ request }) => {
   expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(v2plusFlags());
 });
 
-/** /start прода (раскладка без start_v2, поля v2+) → галочка согласия → книга создана. Возвращает токен и есть ли KR-имя. */
+/** /start прода (форма одна, чат 2C-1) → галочка согласия → книга создана. Возвращает токен и есть ли KR-имя. */
 async function createFamily(page: Page, book: string, storyteller: string): Promise<{ token: string; ko: boolean }> {
   await page.goto("/start?pack=koryo");
   await startFormReady(page);
