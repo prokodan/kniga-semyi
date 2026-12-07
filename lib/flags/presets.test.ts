@@ -3,12 +3,17 @@ import { describe, expect, it } from "vitest";
 import { clearLabOff, envFlags, isLabOff, isOn, offLab, toggleLab, valuesFor, type EnvFlags, type FlagCtx } from "./core";
 import { TEAM_INVITE_LABS, inviteLabs } from "./invite";
 import { KIOSK_LABS, kioskLabs } from "./kiosk";
+import { familyVersion, familyVersionLabel, NEW_FAMILY_MODE, newFamilyLabs, v2plusFlags } from "./presets";
 import { ADMIN_ONLY_FLAGS, FAMILY_MODES, isFamilyMode, inviteModeLabs, kioskModeLabs, isKioskMode, KIOSK_MODES, MODE_HINTS, MODE_LABELS, MODE_V2_FLAGS, modeLabs, modeOf, NEW_V2_FLAGS, parseInviteMode, parseKioskMode, PLUS_FLAGS, v1OffFlags, v2OffFlags } from "./presets";
 import { FLAG_NAMES, FLAGS, type FlagName } from "./registry";
 
-/** isOn до чата P4 — слово в слово (lib/flags/core.ts на 8d039fb): эталон «без "!" поведение прежнее». */
+/**
+ * isOn до чата P4 — слово в слово (lib/flags/core.ts на 8d039fb): эталон «без "!" поведение прежнее». Чат 2A: плюс одна
+ * строка — флаги v2+ включены всем по умолчанию (кроме отката FLAGS_ON=v1).
+ */
 function isOnBefore(name: FlagName, e: EnvFlags, ctx?: FlagCtx): boolean {
   if (FLAGS[name].everyone) return true;
+  if (FLAGS[name].v2plus && !e.v1) return true; // чат 2A
   if (e.all || e.names.has(name)) return true;
   return Boolean(ctx?.labs?.includes(name));
 }
@@ -19,9 +24,15 @@ const ENVS: [string, EnvFlags][] = [
   ["staging (preview, все флаги)", envFlags("preview", undefined)],
   ["FLAGS_ON=*", envFlags("production", "*")],
   ["FLAGS_ON=none", envFlags("development", "none")],
+  ["production, откат FLAGS_ON=v1 (чат 2A)", envFlags("production", "v1")],
 ];
 const staging = envFlags("preview", "*");
-const prod = envFlags("production", undefined);
+/**
+ * Production до 07.12: флаги v2+ ещё не включены всем. Чат 2A — это откат `FLAGS_ON=v1`. Тесты режимов ниже проверяют
+ * снимки labs «v1 / v2 / новая v2 / новая v2+» в том окружении, под которое они писались; Production после 2A — prod2A.
+ */
+const prod = envFlags("production", "v1");
+const prod2A = envFlags("production", undefined);
 
 
 /** «!имя» флагов «новой v2» — так их пишет «v2». */
@@ -494,5 +505,70 @@ describe("чат U (#875): name_spelling — в «новой v2» и «ново�
     expect(valuesFor(prod, { labs: [] }).name_spelling).toBe(false);
     expect(valuesFor(prod, { labs: inviteModeLabs(true, null) }).name_spelling).toBe(false);
     expect(valuesFor(prod, { labs: kioskModeLabs(true, null) }).name_spelling).toBe(false);
+  });
+});
+
+describe("чат 2A (07.12): «новая v2+» — единственная версия", () => {
+  const SOURCES = ["family", "kiosk"] as const;
+  const on = (labs: readonly string[]) => labs.filter((l) => !l.startsWith("!"));
+
+  it("флаги v2+ в реестре (v2plus: true) — ровно включённые флаги «новой v2+» семьи по приглашению; все — флаги семьи", () => {
+    expect(v2plusFlags().sort()).toEqual(on(modeLabs("v2plus", "family")));
+    expect(v2plusFlags()).toEqual(expect.arrayContaining([...NEW_V2_FLAGS, ...PLUS_FLAGS, ...MODE_V2_FLAGS, ...TEAM_INVITE_LABS, ...KIOSK_LABS]));
+    for (const n of v2plusFlags()) {
+      expect(FLAGS[n].scope ?? "family").toBe("family");
+      expect(FLAGS[n].everyone).toBeFalsy(); // everyone «!» не выключает — v2+ должен выключаться
+    }
+    for (const n of ["demo_flag", "start_v2", "third_lang", "quality_loop", "kiosk_v2", "bot_v2"] as const) expect(FLAGS[n].v2plus).toBeFalsy();
+  });
+
+  it("Production: семья без labs — флаги v2+ включены, остальные — нет; как семья по приглашению со снимком v2+", () => {
+    for (const labs of [undefined, null, []]) {
+      const v = valuesFor(prod2A, labs === undefined ? undefined : { labs });
+      expect(FLAG_NAMES.filter((n) => v[n]).sort()).toEqual(v2plusFlags().sort());
+    }
+    expect(valuesFor(prod2A, { labs: [] })).toEqual(valuesFor(prod2A, { labs: newFamilyLabs("family") }));
+    // старое приглашение без режима (TEAM_INVITE_LABS) и киоск без режима (KIOSK_LABS) — теперь тоже v2+
+    expect(valuesFor(prod2A, { labs: inviteLabs(true) })).toEqual(valuesFor(prod2A, { labs: [] }));
+    expect(valuesFor(prod2A, { labs: kioskLabs(true) })).toEqual(valuesFor(prod2A, { labs: [] }));
+  });
+
+  it("снимки labs любых режимов ведут себя как раньше (отрицания «!» работают): Production после 2A = Production до 2A", () => {
+    for (const source of SOURCES) {
+      for (const mode of FAMILY_MODES) {
+        const labs = modeLabs(mode, source);
+        expect(valuesFor(prod2A, { labs })).toEqual(valuesFor(prod, { labs }));
+      }
+    }
+    // семья v1: ни одного флага; семья v2: без multi_topic и правок 05.12
+    expect(Object.values(valuesFor(prod2A, { labs: modeLabs("v1") })).some(Boolean)).toBe(false);
+    for (const n of [...NEW_V2_FLAGS, ...PLUS_FLAGS]) expect(valuesFor(prod2A, { labs: modeLabs("v2") })[n]).toBe(false);
+  });
+
+  it("новые семьи — всегда «новая v2+» своего источника; киоск — как раньше без казахского, смены языков и «Сказки 2.0»", () => {
+    expect(NEW_FAMILY_MODE).toBe("v2plus");
+    for (const source of SOURCES) expect(newFamilyLabs(source)).toEqual(modeLabs("v2plus", source));
+    const kiosk = valuesFor(prod2A, { labs: newFamilyLabs("kiosk") });
+    for (const n of ["lang_kk", "spoken_kk", "spoken_mixed", "lang_change", "tales_v2"] as const) expect(kiosk[n]).toBe(false);
+    for (const n of [...KIOSK_LABS, ...NEW_V2_FLAGS, ...PLUS_FLAGS, ...MODE_V2_FLAGS]) expect(kiosk[n]).toBe(true);
+    // и на staging (все флаги окружения) — тот же набор: «!» в снимке сильнее окружения
+    expect(valuesFor(staging, { labs: newFamilyLabs("kiosk") })).toMatchObject({ lang_kk: false, tales_v2: false, third_lang: false, record_loop: true });
+  });
+
+  it("версия семьи в карточке /admin/families: «v2+» или «исключение: …»", () => {
+    for (const source of SOURCES) {
+      for (const labs of [undefined, null, [], newFamilyLabs(source), modeLabs("v2plus", source), ["demo_flag", "!third_lang", "!start_v2"]]) {
+        expect(familyVersion(labs, source)).toEqual({ kind: "v2plus" });
+      }
+    }
+    // киоск пишет «!lang_kk» сам — это v2+ киоска; у семьи по приглашению — исключение
+    expect(familyVersion(newFamilyLabs("kiosk"), "kiosk")).toEqual({ kind: "v2plus" });
+    expect(familyVersion(newFamilyLabs("kiosk"), "family")).toEqual({ kind: "exception", off: ["lang_change", "lang_kk", "spoken_kk", "spoken_mixed", "tales_v2"] });
+    const v2 = familyVersion(modeLabs("v2"), "family");
+    expect(v2).toEqual({ kind: "exception", off: [...NEW_V2_FLAGS, ...PLUS_FLAGS].sort() });
+    expect(familyVersion(["!record_loop", "book_assembler"])).toEqual({ kind: "exception", off: ["record_loop"] });
+    expect(familyVersionLabel({ kind: "v2plus" })).toBe("v2+");
+    expect(familyVersionLabel({ kind: "exception", off: ["asr_v2", "record_loop"] })).toBe("исключение: asr_v2, record_loop");
+    expect(familyVersion(modeLabs("v1")).kind).toBe("exception");
   });
 });

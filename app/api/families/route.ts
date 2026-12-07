@@ -4,8 +4,7 @@ import { getFamilyStore } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
-import { inviteMode } from "@/lib/flags/invite-switch";
-import { inviteModeLabs } from "@/lib/flags/presets";
+import { newFamilyLabs } from "@/lib/flags/presets";
 import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choices";
 import { errorResponse, ok } from "../_family/http";
 
@@ -55,8 +54,9 @@ const Fields = z.object({
 // не читаются, семья получает умолчания базы (как сейчас).
 // Приглашение команды (решение Данила 01.12): invite — билет из формы /start?invite= (HMAC от TEAM_INVITE_SECRET).
 // Верный → анкета читается как с флагами v2, семье пишутся labs = TEAM_INVITE_LABS. Неверный / нет — как без него.
-// Чат D3: «Режим семьи по приглашению» из /admin/families (app_settings, key invite_mode) — «v2» / «новая v2» → labs =
-// modeLabs(режим, "family") (lib/flags/presets.ts). Режим не выбран или база не ответила — TEAM_INVITE_LABS, как раньше.
+// Чат 2A (07.12): «новая v2+» — единственная версия: семья по приглашению всегда получает labs = newFamilyLabs("family")
+// (снимок «новой v2+», lib/flags/presets.ts); app_settings invite_mode больше не читается. Семья без приглашения — без
+// labs: флаги v2+ у неё включены по умолчанию (lib/flags/core.ts).
 // #577 (флаг consent_v2 или приглашение): consent=1 — галочка согласия на /start → строка family_consents (method start,
 // версии документов). Без галочки семья создаётся как раньше (скрипты, старые клиенты), а согласие спросит запасной экран.
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent? }.
@@ -116,7 +116,7 @@ export async function POST(req: Request) {
       },
       photo,
       ...(langs ? { langs } : {}),
-      ...(invited ? { labs: inviteModeLabs(true, await inviteMode()) } : {}),
+      ...(invited ? { labs: newFamilyLabs("family") } : {}),
     });
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
     let consent = false;

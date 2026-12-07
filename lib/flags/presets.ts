@@ -1,4 +1,6 @@
 // Чат P4 «Переключатель режима семьи»: готовые наборы families.labs — «v1», «v2», «новая v2».
+// Чат 2A (07.12): «новая v2+» — единственная версия, выбора режима нет (конец файла). Остальные режимы — только для старых
+// снимков labs и тестов; удаление — PR 2C+.
 //
 // Зачем: на staging окружение включает все флаги (FLAGS_ON=* / не Production), а labs умели только добавлять — семью
 // нельзя было держать на v1 или на «старой v2». Запись "!имя" (./core.ts) выключает флаг семье поверх окружения; режим —
@@ -158,4 +160,44 @@ export const parseInviteMode: (value: unknown) => InviteModeSetting = parseKiosk
 export function inviteModeLabs(invited: boolean, mode: InviteModeSetting): string[] {
   if (!invited) return [];
   return mode ? modeLabs(mode, "family") : inviteLabs(true);
+}
+
+// ── Чат 2A (07.12): «новая v2+» — единственная версия ──
+//
+// Флаги режима «новая v2+» помечены в реестре `v2plus: true` — включены всем по умолчанию (./core.ts), «!имя» в labs
+// выключает. Выбора режима больше нет: новая семья по приглашению и в киоске получает снимок «новой v2+» своего
+// источника (у киоска — без казахского, смены языков и «Сказки 2.0», как раньше), app_settings (invite_mode, kiosk_v2,
+// kiosk_v2_mode) не читаются. Режимы «v1» / «v2» / «новая v2» выше остались для старых снимков и удаления в 2C+.
+
+/** Режим всех новых семей. */
+export const NEW_FAMILY_MODE = "v2plus" as const satisfies FamilyMode;
+
+/** Флаги версии v2+ (`v2plus` в реестре) — включены всем по умолчанию. */
+export function v2plusFlags(): FlagName[] {
+  return FLAG_NAMES.filter((n) => FLAGS[n].v2plus);
+}
+
+/** labs новой семьи: снимок «новой v2+» по источнику (приглашение команды — "family", киоск АКНЦ — "kiosk"). */
+export function newFamilyLabs(source: ModeSource): string[] {
+  return modeLabs(NEW_FAMILY_MODE, source);
+}
+
+/** Версия семьи для карточки /admin/families (только чтение): «v2+» или «исключение: …». */
+export type FamilyVersion = { kind: "v2plus" } | { kind: "exception"; off: FlagName[] };
+
+/**
+ * Исключение — флаги v2+, выключенные семье записью «!имя» сверх снимка «новой v2+» её источника (у киоска «!lang_kk» и
+ * т. п. — это и есть v2+ киоска, не исключение). «!» у флагов вне v2+ (demo_flag, start_v2, third_lang) — тоже не исключение.
+ */
+export function familyVersion(labs: readonly string[] | null | undefined, source: ModeSource = "family"): FamilyVersion {
+  const own = new Set(newFamilyLabs(source));
+  const off = v2plusFlags()
+    .filter((n) => labs?.includes(offLab(n)) && !own.has(offLab(n)))
+    .sort();
+  return off.length ? { kind: "exception", off } : { kind: "v2plus" };
+}
+
+/** Подпись версии семьи: «v2+» или «исключение: asr_v2, record_loop». */
+export function familyVersionLabel(v: FamilyVersion): string {
+  return v.kind === "v2plus" ? "v2+" : `исключение: ${v.off.join(", ")}`;
 }

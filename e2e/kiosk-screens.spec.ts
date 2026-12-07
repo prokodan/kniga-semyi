@@ -73,8 +73,8 @@ for (const vp of SCREENS) {
       await page.getByRole("button", { name: "Дальше — согласие и запись" }).click();
       await page.waitForURL(/\/kiosk\/session\//);
 
-      // #587: в этом прогоне включены все флаги — согласие галочкой (consent_v2), как на /start v2. Голосовое — в
-      // e2e/kiosk-v2.prod.spec.ts (без флагов, как в проде).
+      // #587: в этом прогоне включены все флаги — согласие галочкой (consent_v2), как на /start v2. Чат 2A: так и в проде
+      // (e2e/kiosk-v2plus.prod.spec.ts); голосовое согласие киоска v1 — в архиве (тег archive/v1-v2).
       await expect(page.getByRole("heading", { name: "Согласие на запись" })).toBeVisible();
       await page.getByRole("checkbox", { name: /передать записи в архив АКНЦ/ }).check();
       await shot(page, "consent");

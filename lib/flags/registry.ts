@@ -4,6 +4,8 @@
 // Как завести флаг — docs/HANDOFF.md §3 «Флаги»: строка здесь → `flag("<имя>", ctx)` в коде → `Флаг: <имя>` в PR.
 // Выкатка: превью / staging (FLAGS_ON=*) → семьи из families.labs (/admin/families) → всем (PR «включить <имя>»:
 // `everyone: true`) → PR «убрать флаг» (удалить строку и ветку `if` в коде).
+// Чат 2A (07.12): с 07.12 «новая v2+» — единственная версия; её флаги помечены `v2plus: true` — включены всем по умолчанию,
+// «!имя» в labs семьи выключает (см. FlagInfo.v2plus). Удаление веток «выкл» — PR 2C+.
 
 export interface FlagInfo {
   /** Что меняется для семьи, когда флаг включён — одной фразой. */
@@ -14,6 +16,13 @@ export interface FlagInfo {
   issue: number;
   /** true — включён всем, в том числе в Production (PR «включить <имя>»). Дальше — PR «убрать флаг». */
   everyone?: boolean;
+  /**
+   * Чат 2A (07.12): true — флаг версии v2+ — включён по умолчанию всем семьям в любом окружении, в том числе в Production
+   * и семьям без labs. В отличие от `everyone`, запись «!имя» в `families.labs` его выключает (семьи со снимком режима
+   * «v1» / «v2» / «новая v2», киоск без казахского — ведут себя как раньше). Набор = флаги режима «новая v2+»
+   * (lib/flags/presets.ts, тест presets.test.ts). Дальше — PR 2C+ «убрать ветку выкл».
+   */
+  v2plus?: boolean;
   /**
    * "global" — флаг решается окружением (и переключателем в админке), а не семьёй: `families.labs` на него не влияет,
    * в карточке семьи в /admin/families кнопки для него нет. По умолчанию — "family".
@@ -33,6 +42,7 @@ const DEFS = {
       "интервью — проверка полноты и следующий вопрос одним вызовом ИИ, короткий ответ — уточнение без ИИ (#105 п. 1–2).",
     owner: "Данил",
     issue: 231,
+    v2plus: true,
   },
   culture_packs: {
     description:
@@ -41,6 +51,7 @@ const DEFS = {
       "вопроса — только с корё-сарам.",
     owner: "Влад",
     issue: 233,
+    v2plus: true,
   },
   spoken_kk: {
     description:
@@ -48,6 +59,7 @@ const DEFS = {
       "казахские слова казахскими буквами (prompts/transcribe.kk.md, подсказки пакета kz). RU+KR не меняется.",
     owner: "Данил",
     issue: 234,
+    v2plus: true,
   },
   family_tree: {
     description:
@@ -55,6 +67,7 @@ const DEFS = {
       "капсулы пар, масштаб, «Списком», фото людей #269), страница древа в PDF книги, «Записать историю мамы».",
     owner: "Данил",
     issue: 235,
+    v2plus: true,
   },
   followup_addition: {
     description:
@@ -62,6 +75,7 @@ const DEFS = {
       "главы его нет (глава старая или поправлена семьёй) — кнопка пересобирает главу с дополнением, правленой главе — предупреждение.",
     owner: "Влад",
     issue: 320,
+    v2plus: true,
   },
   lang_change: {
     description:
@@ -69,6 +83,7 @@ const DEFS = {
       "сменить язык нельзя», блокировка смены после первой готовой главы, «Добавить язык» через демо-оплату (4 900 ₸, черновик #236).",
     owner: "Влад",
     issue: 306,
+    v2plus: true,
   },
   spoken_mixed: {
     description:
@@ -77,6 +92,7 @@ const DEFS = {
       "готовых глав — в словарь семьи (дальше пишутся так же); «[неразборчиво]» не попадает в текст главы. RU+KR без kz / ua — как было.",
     owner: "Влад",
     issue: 418,
+    v2plus: true,
   },
   quality_loop: {
     description:
@@ -96,6 +112,7 @@ const DEFS = {
       "древа; со страницы древа («Записать историю жены») — отмечено заранее. Подписи книги берут пол и без флага (из древа / ответов).",
     owner: "Данил",
     issue: 415,
+    v2plus: true,
   },
   interview_ux: {
     description:
@@ -104,6 +121,7 @@ const DEFS = {
       "на iPhone — подсказка «Чтобы не спрашивал микрофон: аА → Настройки веб-сайта → Микрофон → Разрешить».",
     owner: "Данил",
     issue: 413,
+    v2plus: true,
   },
   family_review: {
     description:
@@ -113,6 +131,7 @@ const DEFS = {
       "первой главы вместо неактивного выбора «Языки книги» — только «Добавить язык».",
     owner: "Данил",
     issue: 414,
+    v2plus: true,
   },
   book_assembler: {
     description:
@@ -131,6 +150,7 @@ const DEFS = {
       "Выключен — банк v1 и главы-истории, как сейчас.",
     owner: "Данил",
     issue: 407,
+    v2plus: true,
   },
   little_story: {
     description:
@@ -144,6 +164,7 @@ const DEFS = {
       "по имени, квадратные картинки, только русский, без PDF).",
     owner: "Данил",
     issue: 405,
+    v2plus: true,
   },
   tales_v2: {
     description:
@@ -156,6 +177,7 @@ const DEFS = {
       "«Сказки 2.0» у семьи нет, первая сказка не меняется.",
     owner: "Данил",
     issue: 405,
+    v2plus: true,
   },
   start_v2: {
     description:
@@ -174,6 +196,7 @@ const DEFS = {
       "голос браузера, интервью не ждёт. Голос, дубли и произношение — /admin/voice. Выключен — голос браузера, как раньше.",
     owner: "Данил",
     issue: 572,
+    v2plus: true,
   },
   consent_v2: {
     description:
@@ -184,6 +207,7 @@ const DEFS = {
       "Согласия — в family_consents (версия политики, способ start | screen). Выключен — голосовое согласие, как сейчас.",
     owner: "Данил",
     issue: 577,
+    v2plus: true,
   },
   judge_pairwise: {
     description:
@@ -194,6 +218,7 @@ const DEFS = {
       "где чинить. Выключен — как сейчас: глава показывается, если средняя рубрики не ниже порога.",
     owner: "Данил",
     issue: 599,
+    v2plus: true,
   },
   third_lang: {
     description:
@@ -213,6 +238,7 @@ const DEFS = {
       "Выключен — интервью по костяку как сейчас, пробелы видны только в /admin/chapters.",
     owner: "Данил",
     issue: 492,
+    v2plus: true,
   },
   family_recipe: {
     description:
@@ -223,6 +249,7 @@ const DEFS = {
       "рассказах нет — блока нет. Выключен — книга без карточек рецептов.",
     owner: "Данил",
     issue: 452,
+    v2plus: true,
   },
   kiosk_v2: {
     description:
@@ -243,6 +270,7 @@ const DEFS = {
       "переносится в свою главу (полный рассказ и аудио остаются в «Рассказах»). Выключен — интервью и книга как сейчас.",
     owner: "Данил",
     issue: 677,
+    v2plus: true,
   },
   touch_name_guard: {
     description:
@@ -252,6 +280,7 @@ const DEFS = {
       "с multi_topic. Выключен — разметка как сейчас.",
     owner: "Данил",
     issue: 851,
+    v2plus: true,
   },
   book_nav: {
     description:
@@ -262,6 +291,7 @@ const DEFS = {
       "главы»). Выключен — страница семьи как сейчас, байт в байт.",
     owner: "Данил",
     issue: 770,
+    v2plus: true,
   },
   long_record: {
     description:
@@ -270,6 +300,7 @@ const DEFS = {
       "предел 5:00, как сейчас.",
     owner: "Данил",
     issue: 677,
+    v2plus: true,
   },
   voice_sync: {
     description:
@@ -279,6 +310,7 @@ const DEFS = {
       "на сервере — параллельно, сразу по готовности текста. Только вместе с question_voice. Выключен — как сейчас.",
     owner: "Данил",
     issue: 593,
+    v2plus: true,
   },
   asr_v2: {
     description:
@@ -290,6 +322,7 @@ const DEFS = {
       "только на форму из hints / словаря семьи (блок prompts/edit.asr.md к edit.v2.md). Выключен — расшифровка одна и редактура, как раньше.",
     owner: "Данил",
     issue: 848,
+    v2plus: true,
   },
   asr_review: {
     description:
@@ -300,6 +333,7 @@ const DEFS = {
       "словарь. Выключен — карточек нет, правка руками словарь не трогает (кроме family_review).",
     owner: "Данил",
     issue: 848,
+    v2plus: true,
   },
   welcome_intro: {
     description:
@@ -309,6 +343,7 @@ const DEFS = {
       "показывается. Только семьям без историй. Выключен — сразу первый вопрос, как раньше.",
     owner: "Данил",
     issue: 840,
+    v2plus: true,
   },
   kr_structure_retry: {
     description:
@@ -317,6 +352,7 @@ const DEFS = {
       "глава отклоняется, семья видит переводы историй, как раньше.",
     owner: "Данил",
     issue: 852,
+    v2plus: true,
   },
   chapter_polish: {
     description:
@@ -327,6 +363,7 @@ const DEFS = {
       "по рассказам …». Рассказы по отдельности — дословные, как сейчас. Выключен — глава как сейчас.",
     owner: "Данил",
     issue: 850,
+    v2plus: true,
   },
   chapter_fast: {
     description:
@@ -338,6 +375,7 @@ const DEFS = {
       "Выключен — как сейчас: 10 минут тишины + таймер раз в 5 минут.",
     owner: "Данил",
     issue: 878,
+    v2plus: true,
   },
   record_loop: {
     description:
@@ -347,6 +385,7 @@ const DEFS = {
       "глава, где всё пропущено, — «Пропущено рассказчиком». Выключен — как сейчас.",
     owner: "Данил",
     issue: 894,
+    v2plus: true,
   },
   name_spelling: {
     description:
@@ -357,6 +396,7 @@ const DEFS = {
       "«Состав внуков изменился». Выключен — как сейчас.",
     owner: "Данил",
     issue: 875,
+    v2plus: true,
   },
   bot_v2: {
     description:

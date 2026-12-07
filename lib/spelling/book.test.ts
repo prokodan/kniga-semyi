@@ -59,7 +59,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("PDF книги с правками имён (name_spelling)", () => {
   it("правка «Галя Тэнг → Галя Тен», «갈랴 텡 → 갈랴 텐», «Күлшат → Күләш»: PDF собран с новым написанием, тексты в базе прежние", async () => {
-    vi.stubEnv("FLAGS_ON", "name_spelling");
+    vi.stubEnv("FLAGS_ON", "v1,name_spelling");
     const id = await family();
     await saveSpelling(id, { entity_id: null, source: "tree", from_ru: "Галя Тэнг", to_ru: "Галя Тен", from_ko: "갈랴 텡", to_ko: "갈랴 텐" });
     await saveSpelling(id, { entity_id: null, source: "names", from_ru: "Күлшат", to_ru: "Күләш" });
@@ -77,7 +77,7 @@ describe("PDF книги с правками имён (name_spelling)", () => {
   }, 60_000);
 
   it("без флага — PDF как раньше, правки не применяются", async () => {
-    vi.stubEnv("FLAGS_ON", "none");
+    vi.stubEnv("FLAGS_ON", "v1"); // чат 2A: флаг выключен — откат v1 (none теперь = v2+)
     const id = await family();
     await saveSpelling(id, { entity_id: null, source: "tree", from_ru: "Галя Тэнг", to_ru: "Галя Тен" });
     expect((await familySpeller({ familyId: id, labs: [] })).active).toBe(false);

@@ -6,6 +6,8 @@
 // Чат P4: режим семьи «v1 / v2 / новая v2» — готовый набор labs одной операцией (lib/flags/presets.ts); запись "!имя"
 // выключает флаг семье поверх окружения (staging включает все флаги). У «Киоск на v2» — режим новых семей киоска.
 // Чат D3: «Режим семьи по приглашению» — какой набор labs получает семья по /start?invite=… (app_settings, invite_mode).
+// Чат 2A (07.12): «новая v2+» — единственная версия. Выбора режима нет (ни у семьи, ни у приглашения, ни у киоска): новые
+// семьи по приглашению и в киоске — снимок v2+, в карточке семьи — только чтение «v2+» или «исключение: …» (запись «!имя»).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -16,10 +18,8 @@ import { currentEnvFlags, flag, flagValues, FLAG_NAMES, FLAGS, isFlagName, isLab
 import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { buildAdminFamilies, filterAdminFamilies, gapsLabel, labsCount, priceLabel, totals, type AdminFamily, type SourceView } from "./_lib/families";
-import { clearFamilyLabOff, familyForMode, loadAdminFamilyRows, setFamilyLab, setFamilyLabs } from "./_lib/load";
-import { kioskNewFamilyLabs, kioskV2State, setKioskMode, setKioskV2, type KioskV2ModeState } from "@/lib/flags/kiosk-switch";
-import { inviteMode, setInviteMode } from "@/lib/flags/invite-switch";
-import { FAMILY_MODES, inviteModeLabs, KIOSK_MODES, MODE_HINTS, MODE_LABELS, PLUS_FLAGS, isFamilyMode, isKioskMode, modeLabs, modeOf, type FamilyMode, type InviteModeSetting, type KioskMode, type KioskModeSetting } from "@/lib/flags/presets";
+import { clearFamilyLabOff, loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
+import { familyVersion, familyVersionLabel, newFamilyLabs, v2plusFlags } from "@/lib/flags/presets";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -61,7 +61,7 @@ function backTo(raw: FormDataEntryValue | null, kind: "ok" | "err", message: str
   const u = new URL(path, "http://x");
   u.searchParams.delete("ok");
   u.searchParams.delete("err");
-  u.searchParams.delete("confirm");
+  u.searchParams.delete("confirm"); // чат 2A: ?confirm= смены режима больше нет — старые адреса чистим
   u.searchParams.set(kind, message);
   redirect(`${u.pathname}${u.search}`);
 }
@@ -99,215 +99,27 @@ async function labAction(fd: FormData) {
   backTo(ret, "ok", message);
 }
 
-/** Куда вернуться за подтверждением: та же страница + ?confirm=<семья>:<режим> (карточка покажет вопрос). */
-function askConfirm(raw: FormDataEntryValue | null, familyId: string, mode: FamilyMode): never {
-  const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
-  const u = new URL(path, "http://x");
-  u.searchParams.delete("ok");
-  u.searchParams.delete("err");
-  u.searchParams.set("confirm", `${familyId}:${mode}`);
-  redirect(`${u.pathname}${u.search}#family-${familyId}`);
-}
-
-/**
- * Чат P4: режим семьи — labs переписываются целиком одной операцией. У семьи уже есть записи — сначала вопрос
- * «Режим меняется посреди интервью» (без JS: возврат на страницу с ?confirm=, кнопка «Да, сменить» шлёт confirmed=1).
- */
-async function familyModeAction(fd: FormData) {
-  "use server";
-  const ret = fd.get("return");
-  if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  const familyId = String(fd.get("family") ?? "");
-  const mode = fd.get("mode");
-  if (!/^[0-9a-f-]{36}$/.test(familyId) || !isFamilyMode(mode)) backTo(ret, "err", "Неизвестный режим или семья.");
-  let step: "same" | "ask" | "done";
-  try {
-    const fam = await familyForMode(familyId);
-    if (modeOf(fam.labs, fam.source) === mode) step = "same";
-    else if (fam.records > 0 && fd.get("confirmed") !== "1") step = "ask";
-    else {
-      await setFamilyLabs(familyId, modeLabs(mode, fam.source));
-      step = "done";
-    }
-  } catch (e) {
-    console.error("[admin/families] режим:", e instanceof Error ? e.message : e);
-    backTo(ret, "err", `Не удалось сменить режим: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  if (step === "same") backTo(ret, "ok", `Режим семьи ${familyId.slice(0, 8)} уже «${MODE_LABELS[mode]}»`);
-  if (step === "ask") askConfirm(ret, familyId, mode);
-  revalidatePath("/admin/families");
-  backTo(ret, "ok", `Режим «${MODE_LABELS[mode]}» — семье ${familyId.slice(0, 8)}`);
-}
-
-/** Чат P4: режим новых семей киоска — «v2» / «новая v2» / не выбран (app_settings, ключ kiosk_v2_mode). */
-async function kioskModeAction(fd: FormData) {
-  "use server";
-  const ret = fd.get("return");
-  if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  const v = String(fd.get("kiosk_mode") ?? "");
-  const mode: KioskModeSetting | undefined = isKioskMode(v) ? v : v === "env" ? null : undefined;
-  if (mode === undefined) backTo(ret, "err", "Неизвестный режим киоска.");
-  try {
-    await setKioskMode(mode);
-  } catch (e) {
-    console.error("[admin/families] kiosk_v2_mode:", e instanceof Error ? e.message : e);
-    backTo(ret, "err", `Не удалось выбрать режим киоска: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  revalidatePath("/admin/families");
-  backTo(ret, "ok", mode === null ? "Режим новых семей киоска: как в окружении" : `Режим новых семей киоска: «${MODE_LABELS[mode]}»`);
-}
-
-async function kioskV2Action(fd: FormData) {
-  "use server";
-  const ret = fd.get("return");
-  if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  const v = String(fd.get("kiosk_v2") ?? "");
-  const setting = v === "on" ? true : v === "off" ? false : v === "env" ? null : undefined;
-  if (setting === undefined) backTo(ret, "err", "Неизвестное значение переключателя.");
-  try {
-    await setKioskV2(setting);
-  } catch (e) {
-    console.error("[admin/families] kiosk_v2:", e instanceof Error ? e.message : e);
-    backTo(ret, "err", `Не удалось переключить «Киоск на v2»: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  revalidatePath("/admin/families");
-  backTo(ret, "ok", setting === null ? "«Киоск на v2»: как в окружении" : `«Киоск на v2»: ${setting ? "включён" : "выключен"} вручную`);
-}
-
-/** Чат M (#848): подпись режима под кнопками выбора — что режим добавляет («новая v2+»). */
-function ModeHints({ modes }: { modes: readonly FamilyMode[] }) {
-  const withHint = modes.filter((m) => MODE_HINTS[m]);
-  if (!withHint.length) return null;
+/** Чат 2A (07.12): версия одна — «новая v2+»; только чтение, переключателей нет. */
+function VersionSection() {
+  const invite = newFamilyLabs("family");
+  const kiosk = newFamilyLabs("kiosk");
   return (
-    <p className="text-sm text-muted" data-mode-hint>
-      {withHint.map((m) => `«${MODE_LABELS[m]}» — ${MODE_HINTS[m]}`).join("; ")}
-    </p>
-  );
-}
-
-function KioskV2Section({ state, returnTo }: { state: KioskV2ModeState; returnTo: string }) {
-  const newLabs = kioskNewFamilyLabs({ ...state, on: true });
-  const envNew = flag("multi_topic") && flag("long_record");
-  const envPlus = envNew && PLUS_FLAGS.every((n) => flag(n));
-  const modes: { value: KioskMode | "env"; label: string; current: boolean }[] = [
-    ...KIOSK_MODES.map((m) => ({ value: m, label: MODE_LABELS[m], current: state.mode === m })),
-    { value: "env", label: `Не выбирать — как в окружении (${envPlus ? "новая v2+" : envNew ? "новая v2" : "v2"})`, current: state.mode === null },
-  ];
-  const why = state.source === "admin" ? "вручную в админке" : `окружением (${env.vercelEnv()})`;
-  const buttons: { value: "on" | "off" | "env"; label: string; current: boolean }[] = [
-    { value: "on", label: "Включить", current: state.setting === true },
-    { value: "off", label: "Выключить", current: state.setting === false },
-    { value: "env", label: `Как в окружении (${state.envOn ? "включён" : "выключен"})`, current: state.setting === null },
-  ];
-  return (
-    <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4 text-sm" aria-label="Киоск на v2" data-kiosk-v2={state.on ? "on" : "off"}>
+    <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4 text-sm shadow-card" aria-label="Версия" data-version-all="v2plus">
       <h2 className="flex flex-wrap items-center gap-2 font-serif text-lg">
-        Киоск на v2 <Badge tone={state.on ? "ok" : "off"}>{state.on ? "включён" : "выключен"}</Badge>
+        Версия <Badge tone="ok">v2+ — у всех</Badge>
       </h2>
       <p className="text-ink-soft">
-        Сейчас {state.on ? "включён" : "выключен"} {why}. Включён — новая семья из киоска АКНЦ сразу получает в labs флаги ниже (интервью по
-        костяку, связные главы, согласие галочкой); выключен — семья киоска без labs, киоск и кабинет центра v1. Уже созданные семьи не
-        меняются — им флаги включают кнопками в карточке.
+        С 07.12 «новая v2+» — единственная версия. Её флаги ({v2plusFlags().length}) включены всем семьям по умолчанию, в том числе в проде и
+        семьям без labs. Запись «!имя» в labs выключает флаг семье — тогда в карточке «исключение». Новая семья по приглашению и в киоске
+        получает снимок v2+ (у киоска — без казахского, смены языков и «Сказки 2.0», как раньше). Выбора режима больше нет.
       </p>
-      <div className="flex flex-wrap gap-2">
-        {buttons.map((b) => (
-          <form key={b.value} action={kioskV2Action}>
-            <input type="hidden" name="kiosk_v2" value={b.value} />
-            <input type="hidden" name="return" value={returnTo} />
-            <button
-              type="submit"
-              aria-pressed={b.current}
-              className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${b.current ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-            >
-              {b.current ? `✓ ${b.label}` : b.label}
-            </button>
-          </form>
-        ))}
-      </div>
-      <div className="flex flex-col gap-2" role="group" aria-label="Режим новых семей киоска" data-kiosk-mode={state.mode ?? "env"}>
-        <p className="text-ink-soft">
-          Режим новых семей киоска: «v2» — точно как в проде: флаги киоска, остальные выключены записями «!» (в их числе «Один ответ —
-          несколько историй» и запись до 20 минут) — и там, где окружение включает все флаги; «новая v2» — с этими двумя. «Не выбирать» — как раньше: эти два флага решает
-          окружение. Действует, пока «Киоск на v2» включён.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {modes.map((b) => (
-            <form key={b.value} action={kioskModeAction}>
-              <input type="hidden" name="kiosk_mode" value={b.value} />
-              <input type="hidden" name="return" value={returnTo} />
-              <button
-                type="submit"
-                aria-pressed={b.current}
-                className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${b.current ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-              >
-                {b.current ? `✓ ${b.label}` : b.label}
-              </button>
-            </form>
-          ))}
-        </div>
-        <ModeHints modes={KIOSK_MODES} />
-      </div>
-      <p className="text-muted">Флаги новой семьи киоска ({newLabs.length}, lib/flags/kiosk.ts · lib/flags/presets.ts · docs/v2/KIOSK_V2.md):</p>
-      <p className="font-mono" data-kiosk-labs>
-        {newLabs.join(", ")}
-      </p>
-    </section>
-  );
-}
-
-/** Чат D3: режим семьи по приглашению команды — «v2» / «новая v2» / не выбран (app_settings, ключ invite_mode). */
-async function inviteModeAction(fd: FormData) {
-  "use server";
-  const ret = fd.get("return");
-  if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  const v = String(fd.get("invite_mode") ?? "");
-  const mode: InviteModeSetting | undefined = isKioskMode(v) ? v : v === "none" ? null : undefined;
-  if (mode === undefined) backTo(ret, "err", "Неизвестный режим приглашения.");
-  try {
-    await setInviteMode(mode);
-  } catch (e) {
-    console.error("[admin/families] invite_mode:", e instanceof Error ? e.message : e);
-    backTo(ret, "err", `Не удалось выбрать режим приглашения: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  revalidatePath("/admin/families");
-  backTo(ret, "ok", mode === null ? "Режим семьи по приглашению: не выбран" : `Режим семьи по приглашению: «${MODE_LABELS[mode]}»`);
-}
-
-function InviteModeSection({ mode, returnTo }: { mode: InviteModeSetting; returnTo: string }) {
-  const newLabs = inviteModeLabs(true, mode);
-  const buttons: { value: KioskMode | "none"; label: string; current: boolean }[] = [
-    ...KIOSK_MODES.map((m) => ({ value: m, label: MODE_LABELS[m], current: mode === m })),
-    { value: "none", label: "Не выбран — как раньше", current: mode === null },
-  ];
-  return (
-    <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4 text-sm shadow-card" aria-label="Режим семьи по приглашению" data-invite-mode={mode ?? "none"}>
-      <h2 className="flex flex-wrap items-center gap-2 font-serif text-lg">
-        Режим семьи по приглашению <Badge tone={mode ? "ok" : "off"}>{mode ? MODE_LABELS[mode] : "не выбран"}</Badge>
-      </h2>
-      <p className="text-ink-soft">
-        Какие флаги сразу получает новая семья по ссылке команды /start?invite=…: «v2» — флаги приглашения + навигация по книге и экран под
-        голос, остальные выключены записями «!»; «новая v2» — то же и ещё «Один ответ — несколько историй» и запись до 20 минут; «новая v2+» — «новая v2» и правки 05.12. «Не
-        выбран» — как раньше: только флаги приглашения. Уже созданные семьи не меняются — им режим выбирают в карточке.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {buttons.map((b) => (
-          <form key={b.value} action={inviteModeAction}>
-            <input type="hidden" name="invite_mode" value={b.value} />
-            <input type="hidden" name="return" value={returnTo} />
-            <button
-              type="submit"
-              aria-pressed={b.current}
-              className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${b.current ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-            >
-              {b.current ? `✓ ${b.label}` : b.label}
-            </button>
-          </form>
-        ))}
-      </div>
-      <ModeHints modes={KIOSK_MODES} />
-      <p className="text-muted">Флаги новой семьи по приглашению ({newLabs.length}, lib/flags/invite.ts · lib/flags/presets.ts · docs/v2/TEAM_INVITE.md):</p>
+      <p className="text-muted">Флаги новой семьи по приглашению ({invite.length}, lib/flags/presets.ts · newFamilyLabs):</p>
       <p className="font-mono" data-invite-labs>
-        {newLabs.join(", ")}
+        {invite.join(", ")}
+      </p>
+      <p className="text-muted">Флаги новой семьи киоска ({kiosk.length}):</p>
+      <p className="font-mono" data-kiosk-labs>
+        {kiosk.join(", ")}
       </p>
     </section>
   );
@@ -316,6 +128,7 @@ function InviteModeSection({ mode, returnTo }: { mode: InviteModeSetting; return
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
   if (FLAGS[name].everyone) return { text: "включён всем (everyone)", tone: "ok" };
+  if (FLAGS[name].v2plus) return { text: "включён всем — v2+ («!имя» выключает семье)", tone: "ok" };
   if (e.all || e.names.has(name)) return { text: e.source === "FLAGS_ON" ? "включён окружением (FLAGS_ON)" : "включён окружением (по умолчанию не в проде)", tone: "ok" };
   return { text: "в окружении выключен — только семьи из labs", tone: "off" };
 }
@@ -326,8 +139,8 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
       <h2 className="font-serif text-lg">Флаги функций</h2>
       <p className="text-ink-soft">
         Окружение: <b>{env.vercelEnv()}</b>. Семье флаг включается кнопкой в её карточке (families.labs) — даже если в
-        окружении он выключен. Запись «!имя» в labs выключает флаг семье, даже если окружение его включает (её ставит «Режим» в
-        карточке семьи). Как выкатывать — docs/HANDOFF.md §3 «Флаги».
+        окружении он выключен. Запись «!имя» в labs выключает флаг семье, даже если окружение его включает (такие записи — у семей со
+        старым снимком режима). Флаги v2+ включены всем по умолчанию. Как выкатывать — docs/HANDOFF.md §3 «Флаги».
       </p>
       <ul className="flex flex-col gap-2">
         {FLAG_NAMES.map((n) => {
@@ -364,7 +177,8 @@ function LabToggles({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
       <input type="hidden" name="family" value={f.id} />
       <input type="hidden" name="return" value={returnTo} />
       {names.map((n) => {
-        const on = f.labs.includes(n);
+        // чат 2A: флаг v2+ включён семье и без записи в labs — пока нет «!имя»; «выключить» ставит «!имя» (исключение)
+        const on = f.labs.includes(n) || Boolean(FLAGS[n].v2plus && !isLabOff(f.labs, n));
         // чат P4: "!имя" в labs — флаг выключен семье поверх окружения; кнопка снимает запрет
         if (!on && isLabOff(f.labs, n)) {
           return (
@@ -395,60 +209,20 @@ function LabToggles({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
   );
 }
 
-/** Чат P4: «Режим: v1 / v2 / новая v2 / новая v2+» — текущий считается по labs; не совпал ни с одним — «свой набор». */
-function ModeSwitch({ f, returnTo, confirm }: { f: AdminFamily; returnTo: string; confirm: FamilyMode | null }) {
-  const current = modeOf(f.labs, f.source);
+/** Чат 2A: версия семьи — только чтение: «v2+» или «исключение: …» (флаги v2+, выключенные записью «!имя»). */
+function FamilyVersionLine({ f }: { f: AdminFamily }) {
+  const v = familyVersion(f.labs, f.source);
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label="Режим семьи" data-mode={current}>
-      {/* #868: одна форма, режим — name/value нажатой кнопки */}
-      <form action={familyModeAction} className="flex flex-wrap items-center gap-2">
-        <input type="hidden" name="family" value={f.id} />
-        <input type="hidden" name="return" value={returnTo} />
-        <span className="text-sm">Режим:</span>
-        {FAMILY_MODES.map((m) => (
-          <button
-            key={m}
-            type="submit"
-            name="mode"
-            value={m}
-            aria-pressed={current === m}
-            className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${current === m ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-          >
-            {current === m ? `✓ ${MODE_LABELS[m]}` : MODE_LABELS[m]}
-          </button>
-        ))}
-        {current === "custom" ? <Badge tone="info">{MODE_LABELS.custom}</Badge> : null}
-      </form>
-      <ModeHints modes={FAMILY_MODES} />
-      {confirm ? (
-        <div className="flex flex-col gap-2 rounded-card border border-line bg-paper-deep p-3 text-sm" role="alert" data-mode-confirm={confirm}>
-          <p>
-            <b>Режим меняется посреди интервью.</b> У семьи уже есть записи. Сменить режим на «{MODE_LABELS[confirm]}»? Записанное
-            останется, но следующие вопросы, главы и страница семьи пойдут по новому режиму.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <form action={familyModeAction}>
-              <input type="hidden" name="family" value={f.id} />
-              <input type="hidden" name="mode" value={confirm} />
-              <input type="hidden" name="confirmed" value="1" />
-              <input type="hidden" name="return" value={returnTo} />
-              <button type="submit" className="flex min-h-12 items-center rounded-button border border-ink bg-ink px-4 text-sm text-paper">
-                Да, сменить на «{MODE_LABELS[confirm]}»
-              </button>
-            </form>
-            <a className={link} href={returnTo}>
-              Не менять
-            </a>
-          </div>
-        </div>
-      ) : null}
-    </div>
+    <p className="flex flex-wrap items-center gap-2 text-sm" data-version={v.kind}>
+      <span className="text-muted">Версия:</span>
+      <Badge tone={v.kind === "v2plus" ? "ok" : "near"}>{familyVersionLabel(v)}</Badge>
+    </p>
   );
 }
 
-function FamilyRow({ f, returnTo, confirm }: { f: AdminFamily; returnTo: string; confirm: FamilyMode | null }) {
+function FamilyRow({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
   const b = BOOK[f.book.status];
-  // чат P4: какие флаги действуют у семьи на этом окружении (окружение + labs с «!») — для проверки режима
+  // чат P4: какие флаги действуют у семьи на этом окружении (окружение + v2+ + labs с «!») — для проверки версии
   const values = flagValues({ familyId: f.id, labs: f.labs });
   const flagsOn = FLAG_NAMES.filter((n) => values[n] && FLAGS[n].scope !== "global");
   return (
@@ -503,7 +277,7 @@ function FamilyRow({ f, returnTo, confirm }: { f: AdminFamily; returnTo: string;
           Словарь имён
         </a>
       </div>
-      <ModeSwitch f={f} returnTo={returnTo} confirm={confirm} />
+      <FamilyVersionLine f={f} />
       <LabToggles f={f} returnTo={returnTo} />
     </li>
   );
@@ -517,7 +291,6 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
 
   let all: AdminFamily[] | null = null;
   let memory = false;
-  const [kioskV2, invite] = await Promise.all([kioskV2State(), inviteMode()]);
   try {
     const r = await loadAdminFamilyRows();
     memory = r.source === "memory";
@@ -530,9 +303,6 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
   const returnTo = href(view, hideDemo);
   const ok = typeof sp.ok === "string" ? sp.ok : null;
   const err = typeof sp.err === "string" ? sp.err : null;
-  // чат P4: ?confirm=<семья>:<режим> — вопрос «Режим меняется посреди интервью» в карточке этой семьи
-  const cm = typeof sp.confirm === "string" ? /^([0-9a-f-]{36}):([a-z0-9]+)$/.exec(sp.confirm) : null;
-  const confirm = cm && isFamilyMode(cm[2]) ? { family: cm[1]!, mode: cm[2] } : null;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
@@ -588,8 +358,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
         </section>
       ) : null}
 
-      <KioskV2Section state={kioskV2} returnTo={returnTo} />
-      <InviteModeSection mode={invite} returnTo={returnTo} />
+      <VersionSection />
 
       {all ? <FlagsSection counts={labsCount(all)} /> : null}
 
@@ -597,7 +366,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {list.map((f) => (
-            <FamilyRow key={f.id} f={f} returnTo={returnTo} confirm={confirm?.family === f.id ? confirm.mode : null} />
+            <FamilyRow key={f.id} f={f} returnTo={returnTo} />
           ))}
         </ul>
       ) : null}

@@ -2,10 +2,10 @@
 import { FLAG_NAMES } from "../lib/flags/registry";
 
 /**
- * #518: режим «как в проде» — `E2E_MODE=prod npm run e2e`. Обычный прогон e2e идёт со всеми флагами (FLAGS_ON не задан),
- * этот — без единого (`FLAGS_ON=none`, как Production: /api/health → flags_on = []): путь семьи v1, который сейчас у
- * всех живых семей, и выкатка флага одной семье через `families.labs`. Только проект `prod` (e2e/*.prod.spec.ts).
- * Сборку делать с тем же FLAGS_ON=none (job e2e-prod в ci.yml так и делает).
+ * #518: режим «как в проде» — `E2E_MODE=prod npm run e2e`. Обычный прогон e2e идёт со всеми флагами (список ниже),
+ * этот — `FLAGS_ON=none`, как Production. Чат 2A (07.12): в Production флаги v2+ включены всем — /api/health → flags_on =
+ * флаги v2+; прогон проверяет путь семьи v2+, приглашение, киоск и исключение «!имя» одной семье. Только проект `prod`
+ * (e2e/*.prod.spec.ts). Сборку делать с тем же FLAGS_ON=none (job e2e-prod в ci.yml так и делает).
  */
 export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
 
@@ -19,7 +19,13 @@ export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
  * `families.labs = ["welcome_intro"]`; семьи в режимах «v2» / «новая v2» (family-mode) получают его из режима.
  */
 export const E2E_OFF_FLAGS: readonly string[] = ["book_nav", "welcome_intro"];
-export const E2E_FLAGS_ON = FLAG_NAMES.filter((n) => !E2E_OFF_FLAGS.includes(n)).join(",");
+/**
+ * Чат 2A (07.12): флаги v2+ (в том числе book_nav и welcome_intro) теперь включены всем по умолчанию — окружение их не
+ * выключает. Чтобы матрица обычного прогона осталась прежней (book_nav и welcome_intro — только семьям из labs), список
+ * начинается с отката `v1` (lib/flags/core.ts, FLAGS_V1): флаги v2+ решает этот список, как до 07.12. «Как в проде»
+ * (v2+ у всех) — job e2e-prod. Перевод спеков на хаб книги и приветствие — PR 2C+.
+ */
+export const E2E_FLAGS_ON = ["v1", ...FLAG_NAMES.filter((n) => !E2E_OFF_FLAGS.includes(n))].join(",");
 
 export const E2E_ENV = {
   FLAGS_ON: E2E_PROD_MODE ? "none" : E2E_FLAGS_ON,

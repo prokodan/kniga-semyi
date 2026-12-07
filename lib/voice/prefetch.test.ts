@@ -24,7 +24,7 @@ describe("U2: prepareInterviewVoice", () => {
   beforeEach(() => {
     calls.length = 0;
     vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("FLAGS_ON", "");
+    vi.stubEnv("FLAGS_ON", "v1"); // чат 2A: Production до 07.12 — флаги v2+ не по умолчанию
   });
 
   it("с voice_sync — мостик и вопрос отдельными кусками и одновременно", async () => {
