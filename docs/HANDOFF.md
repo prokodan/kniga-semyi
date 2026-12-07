@@ -56,6 +56,7 @@ Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровен
 | GitHub Secrets | `SUPABASE_DB_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `STAGING_SUPABASE_DB_URL`, `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_SERVICE_ROLE_KEY`, `STAGING_URL` (постоянное превью ветки `staging`) |
 
 - Workflows **migrate** (при слиянии — в обе базы), **seed-demo**, **smoke**, **diag** — вход `target: prod | staging`.
+- Удалить семьи по запросу (только по явной команде Данила): Actions → **delete-families** → `target` (по умолчанию staging), `families` (короткие id ≥ 8 символов), сначала `apply` выкл. (план), затем `apply` + `confirm` «УДАЛИТЬ <N>» (N — число семей в плане); демо не удаляется. Подробности — STATUS, строка Z6.
 - **Постоянное превью staging:** https://kniga-semyi-git-staging-kniga-semyi-team.vercel.app — ветка `staging`, которую
   workflow **staging-sync** при каждом push в main перезаписывает на main (#220; своих коммитов в `staging` не делать).
   Этот адрес — GitHub Secret `STAGING_URL` (smoke и seed-demo с `target: staging`). Здесь тестируем с телефона.
