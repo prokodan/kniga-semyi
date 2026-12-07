@@ -108,6 +108,12 @@ export async function BookHubPage({
           {progress.stories > 0 ? "Продолжить запись" : "Записать первый рассказ"}
         </Link>
       ) : null}
+      {/* #894 (флаг record_loop): пропущенное можно записать в любой момент — по главе или по вопросу */}
+      {!needConsent && storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
+        <Link href={`/record/${token}?skipped=1`} data-testid="answer-skipped" className={buttonCls("secondary", "md", "w-full")}>
+          Ответить на пропущенное
+        </Link>
+      ) : null}
     </>
   );
 

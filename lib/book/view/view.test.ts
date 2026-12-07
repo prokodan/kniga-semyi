@@ -229,3 +229,14 @@ describe("U5: сводка модели для кабинета центра", (
     expect(v.sections.find((s) => s.key === "roots")!.listenHref).toMatch(/^\/listen\/chapter\//);
   });
 });
+
+describe("#894 (флаг record_loop): «Пропущено рассказчиком»", () => {
+  it("раздел без рассказов, где все темы пропущены, — skipped (статус «пока нет», без номера и ссылки); без списка — как было", () => {
+    const v = buildBookView(input({ skippedBlocks: ["hardship", "roots"] }));
+    const hardship = sectionByKey(v, "hardship")!;
+    expect(hardship).toMatchObject({ status: "none", skipped: true, number: null });
+    // в разделе есть рассказы — он не «пропущен», даже если сюда попал
+    expect(sectionByKey(v, "roots")!.skipped).toBeUndefined();
+    expect(sectionByKey(buildBookView(input()), "hardship")!.skipped).toBeUndefined();
+  });
+});

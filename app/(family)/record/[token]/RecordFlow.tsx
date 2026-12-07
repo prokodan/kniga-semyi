@@ -71,6 +71,8 @@ type StartResponse = {
   bridge?: string;
   /** #446: сессия ждёт оплату книги — показываем предложение, а не вопрос */
   paywall?: BookOffer;
+  /** #894: сессия начата с выбранной главы / вопроса */
+  target?: true;
 } & P;
 
 interface Current {
@@ -129,8 +131,17 @@ function sameQuestion(meta: DraftMeta, c: Current): boolean {
   return meta.questionId === c.question.id && meta.kind === c.kind && (meta.mainStoryId ?? null) === (c.mainStoryId ?? null);
 }
 
+/** #894 (флаг record_loop): с чего начать запись по выбору семьи — глава или пропущенный вопрос. */
+export interface RecordTarget {
+  block?: LifeBlock;
+  questionId?: string;
+  skipped?: boolean;
+}
+
 export function RecordFlow(props: {
   token: string;
+  /** #894: семья выбрала главу («Дополнить рассказ», «Ответить на пропущенное») или вопрос — новая сессия с него */
+  target?: RecordTarget;
   familyId: string;
   storyteller: { id: string; name: string };
   /** Раньше — для полосы «глав начато»; после #101 полосу ведёт прогресс движка. Оставлено для совместимости страницы. */
@@ -187,6 +198,7 @@ export function RecordFlow(props: {
   const [paywall, setPaywall] = useState<string | null>(null);
 
   const session = useRef<string | null>(null); // null — идём по банку сами
+  const targetOnce = useRef<RecordTarget | undefined>(props.target); // #894: выбор семьи — только для первого старта
   const local = useRef<{ done: Set<string>; later: string[] }>({ done: new Set(props.answeredQuestionIds), later: [] });
   const dontWait = useRef(false);
   // #554: пройденные разделы для экрана «Спасибо»: вопроса уже нет, а полоса должна остаться с ✓ (progress последнего ответа)
@@ -346,8 +358,18 @@ export function RecordFlow(props: {
   // (висящее уточнение / текущий вопрос) — с любого устройства. Сервер недоступен — место из localStorage, иначе банк.
   const start = useCallback(async () => {
     try {
-      const res = await postJson<StartResponse>("/api/sessions", token, { familyId, storytellerId: storyteller.id, mode: "family" });
+      const target = targetOnce.current;
+      const res = await postJson<StartResponse>("/api/sessions", token, { familyId, storytellerId: storyteller.id, mode: "family", ...(target ? { target } : {}) });
       session.current = res.sessionId;
+      if (target) {
+        // #894: выбор отработал один раз — перезагрузка и повтор после сбоя продолжают эту сессию, а не начинают заново
+        targetOnce.current = undefined;
+        try {
+          window.history.replaceState(null, "", `/record/${encodeURIComponent(token)}?resume=1`);
+        } catch {
+          /* старый браузер — адрес остаётся */
+        }
+      }
       if (res.paywall) return showPaywall(res.paywall.message);
       if (res.resumed) {
         if (res.followup) {
@@ -357,7 +379,8 @@ export function RecordFlow(props: {
       }
       let c = asQuestion(res.question, { progress: res.progress });
       // Новая сессия начинает с первого вопроса — пролистываем те, на которые уже есть рассказы.
-      for (let i = 0; i < QUESTIONS.length && local.current.done.has(c.question.id); i++) {
+      // #894: вопрос, выбранный семьёй («Дополнить рассказ»), не пролистываем — он выбран нарочно.
+      for (let i = 0; !res.target && i < QUESTIONS.length && local.current.done.has(c.question.id); i++) {
         const r = await sessionCall("skip", { action: "skip" });
         if (r.type === "nextQuestion") c = asQuestion(r.question, { progress: r.progress });
         else if (r.type === "blockDone" && r.nextQuestion) c = asQuestion(r.nextQuestion, { progress: r.progress });

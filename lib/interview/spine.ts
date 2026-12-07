@@ -98,6 +98,11 @@ export interface SpineState {
    */
   name_guard?: boolean;
   /**
+   * #894 / #893 (флаг record_loop, решается при старте сессии): углубление «Вы рассказывали: «…»» не повторяет вопрос
+   * банка — формулировка модели, почти дословно повторившая его, заменяется вопросом о недостающем без ИИ.
+   */
+  record_loop?: true;
+  /**
    * #677 B1: пункты, которые рассказчик уже задел частично в другом ответе, — ключ: id вопроса пункта (без суффикса пакета).
    * Когда вопрос приходит в своей главе — не задаём заново, а углубляем: «Вы рассказывали: «cue». <вопрос о missing[0]>».
    */
@@ -201,6 +206,8 @@ export interface Ask {
   multi?: true;
   /** Рядом с этой темой прозвучало горе (spine.tender): вопрос — только из банка, без цитаты, с припиской «можно пропустить». */
   tender?: true;
+  /** #893 (флаг record_loop): углубление не повторяет вопрос банка (repeatsQuestion) */
+  noRepeat?: true;
 }
 
 function windowsFor(questionId: string, packs: readonly string[]) {
@@ -300,6 +307,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     ...(recall ? { recall } : {}),
     ...(spine.multi_on ? { multi: true as const } : {}),
     ...(tender ? { tender: true as const } : {}),
+    ...(spine.multi_on && spine.record_loop ? { noRepeat: true as const } : {}),
   };
 }
 
@@ -922,6 +930,19 @@ export function deepenTail(modelText: string | null | undefined): string | null 
   return q;
 }
 
+/**
+ * #893: вопрос почти дословно повторяет вопрос банка — больше половины его слов (от 4 букв, по основе) есть в вопросе
+ * банка, и таких слов не меньше двух. «Где вы ходили в школу в те годы и какой она вам запомнилась?» при вопросе банка
+ * «Где вы ходили в школу? Какой она вам запомнилась?» — повтор; «А что вам больше всего запомнилось в той школе?» — нет.
+ */
+export function repeatsQuestion(text: string, bank: string): boolean {
+  const stems = (t: string) => (t.toLowerCase().replace(/ё/g, "е").match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 5));
+  const own = [...new Set(stems(text))];
+  const base = new Set(stems(bank));
+  const hit = own.filter((w) => base.has(w)).length;
+  return hit >= 2 && hit / Math.max(own.length, 1) > 0.5;
+}
+
 export function questionText(ask: Ask, modelText: string | null | undefined): string | null {
   // Решение Данила 04.12: у углубления префикс «Вы рассказывали: «cue».» собирает код, от модели — только вопрос о
   // недостающем. Углубление без цитаты невозможно: модель не может ни пропустить её, ни пересказать своими словами.
@@ -929,7 +950,10 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
     // историческая тема по окну года рождения («память семьи», «детство после войны») — вопрос всегда без ИИ
     // #851 (флаг touch_name_guard): углубление об имени — вопрос без ИИ («А как звали вашу маму?»)
     const nameAsk = "nameAsk" in ask.recall! ? ask.recall.nameAsk : undefined;
-    const tail = ask.window === "family" || ask.window === "postwar_childhood" ? null : (nameAsk ?? deepenTail(modelText));
+    let tail = ask.window === "family" || ask.window === "postwar_childhood" ? null : (nameAsk ?? deepenTail(modelText));
+    // #893 (флаг record_loop): после цитаты модель повторила вопрос банка целиком («Где вы ходили в школу в те годы…?»)
+    // — для рассказчика это повтор: спрашиваем только о недостающем, без ИИ
+    if (tail && !nameAsk && ask.noRepeat && repeatsQuestion(tail, genderText(ask))) tail = missingQuestion(ask.recall!.missing);
     if (!tail) return bankText(ask);
     const text = `${deepenPrefix(ask.recall!.cue!)} ${tail}`;
     return ask.gentle && !HAS_PERMISSION.test(text) ? `${text} ${ask.gentle}` : text;

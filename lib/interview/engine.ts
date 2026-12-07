@@ -9,7 +9,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { GENERAL_MIXED_ASR } from "@/content/packs/general/asr";
 import { normalizePacks } from "@/content/packs";
-import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
+import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
 import { bankForPacks, getQuestionBank, type QuestionBank } from "./bank";
 import {
   SHORT_ANSWER_WORDS,
@@ -75,10 +75,10 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, mergeTouched, multiOn, nameKnown, reconcileSlots, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, mergeTouched, multiOn, nameKnown, reconcileSlots, slotsTold, namesFromWords, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { settledChapter } from "./edited";
-import { isResumable, type DeferredAsk, type InterviewRepo } from "./repo";
+import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
 import { EMPTY_ANKETA, anketaCovered, anketaLines, anketaNote, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
 
 export type InterviewErrorCode = "bad_request" | "forbidden" | "not_found" | "finished" | "not_ready";
@@ -170,6 +170,17 @@ export interface BookOffer {
   message: string;
 }
 
+/**
+ * #894 (флаг record_loop): с чего начать новую сессию по выбору семьи. `block` — глава («Дополнить рассказ» или
+ * «Ответить на пропущенное» по главе — тогда `skipped`: пропущенные вопросы главы снова в пуле); `questionId` — один
+ * пропущенный вопрос (мисклик, передумали).
+ */
+export interface StartTarget {
+  block?: LifeBlock;
+  questionId?: string;
+  skipped?: boolean;
+}
+
 export interface StartResult {
   sessionId: string;
   mode: SessionMode;
@@ -187,6 +198,8 @@ export interface StartResult {
   bridge?: string;
   /** #446: сессия ждёт оплату книги (бесплатная глава записана) — экран показывает предложение, а не вопрос */
   paywall?: BookOffer;
+  /** #894: сессия начата с выбранной главы / вопроса — экран не пролистывает «уже отвеченные» (вопрос выбран нарочно) */
+  target?: true;
 }
 
 export type AnswerInput = { text: string; storyId?: undefined } | { storyId: string; text?: undefined };
@@ -227,6 +240,12 @@ export interface InterviewDeps {
    * (sessions.state.spine.name_guard). Нет / false / ошибка — разметка как до #851, байт в байт.
    */
   touchNameGuard?: (familyId: string) => Promise<boolean>;
+  /**
+   * #894 (флаг record_loop): новая сессия наследует пропущенное и рассказанное всех прошлых сессий рассказчика, пункт
+   * костяка с заполненными слотами не спрашивается заново; старт с выбранной главы или вопроса («Дополнить рассказ»,
+   * «Ответить на пропущенное»). Решается при старте сессии. Нет / false / ошибка — как до #894.
+   */
+  recordLoop?: (familyId: string) => Promise<boolean>;
   /**
    * #711: держать функцию живой, пока доработает вызов ИИ, которого ответ интервью не ждёт (разметка шага `touch`):
    * в продукте — `after()` Next.js. Нет — вызов просто доработает в этом процессе (тесты, симулятор eval).
@@ -392,6 +411,17 @@ export function createInterview(deps: InterviewDeps) {
     }
   }
 
+  /** #894: включён ли семье флаг record_loop. Ошибка — нет. */
+  async function recordLoop(familyId: string): Promise<boolean> {
+    if (!deps.recordLoop) return false;
+    try {
+      return await deps.recordLoop(familyId);
+    } catch (e) {
+      console.warn("[interview] флаг record_loop:", (e as Error).message);
+      return false;
+    }
+  }
+
   /** #677: включён ли семье флаг multi_topic. Ошибка — нет. */
   async function multiTopic(familyId: string): Promise<boolean> {
     if (!deps.multiTopic) return false;
@@ -453,10 +483,20 @@ export function createInterview(deps: InterviewDeps) {
     bank: base,
 
     async startSession(input: Parameters<Core["startSession"]>[0]): Promise<StartResult> {
+      // #894: флаг record_loop — один раз на сессию; без флага выбор главы / вопроса не действует
+      const loop = await recordLoop(input.familyId);
+      const target = loop ? cleanTarget(input.target) : null;
       // #413: семья открыла запись на другом устройстве (или localStorage пуст) — продолжаем её открытую сессию
       // с того же места (висящее уточнение / текущий вопрос), а не заводим новую с первого неотвеченного вопроса.
       const open = await openSession(input);
-      if (open) {
+      if (open && target) {
+        // #894: семья сама выбрала главу или пропущенный вопрос — открытую сессию закрываем и начинаем с выбранного
+        try {
+          await deps.repo.saveState(open.id, (open.state ?? {}) as SessionState, true);
+        } catch (e) {
+          console.warn("[interview] закрыть открытую сессию:", (e as Error).message);
+        }
+      } else if (open) {
         const st = open.state as SessionState | undefined;
         const resumed = await coreFor(st?.packs, Boolean(st?.spine)).resume(open, input);
         if (resumed) return resumed;
@@ -471,7 +511,9 @@ export function createInterview(deps: InterviewDeps) {
       if (spine && (await multiTopic(input.familyId))) spine.multi_on = true;
       // #851: флаг touch_name_guard — тоже один раз на сессию, только вместе с multi_topic
       if (spine?.multi_on && (await touchNameGuard(input.familyId))) spine.name_guard = true;
-      return coreFor(packs, v2).startSession(input, packs, spine);
+      // #893 (флаг record_loop): углубление не повторяет вопрос банка — тоже один раз на сессию
+      if (spine && loop) spine.record_loop = true;
+      return coreFor(packs, v2).startSession(input, packs, spine, loop ? { recordLoop: true, ...(target ? { target } : {}) } : undefined);
     },
 
     async submitAnswer(sessionId: string, input: AnswerInput, opts: { token?: string } = {}): Promise<AnswerResult> {
@@ -492,6 +534,15 @@ export function createInterview(deps: InterviewDeps) {
       return withSession(sessionId, (core, session) => core.questionLine(sessionId, opts, session));
     },
   };
+}
+
+/** #894: выбор семьи из запроса — только известная глава и id вопроса без мусора. Пусто — null. */
+function cleanTarget(t: StartTarget | null | undefined): StartTarget | null {
+  if (!t) return null;
+  const block = t.block && (LIFE_BLOCKS as readonly string[]).includes(t.block) ? t.block : undefined;
+  const questionId = t.questionId && /^[a-z0-9-]{1,60}$/.test(t.questionId) ? t.questionId : undefined;
+  if (!block && !questionId) return null;
+  return { ...(block ? { block } : {}), ...(questionId ? { questionId } : {}), ...(t.skipped && block ? { skipped: true } : {}) };
 }
 
 type Core = ReturnType<typeof createCore>;
@@ -606,6 +657,28 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     const r = spineCandidates(bank, state, sp, excludeId, block);
     for (const id of r.closed) state.covered_question_ids = addUnique(state.covered_question_ids, id);
     return r.asks;
+  }
+
+  /**
+   * #894: пройденное рассказчиком во всех прошлых сессиях — только вопросы этого банка. Выбранное семьёй снова открыто:
+   * вопрос `questionId` — и пропуск, и «уже рассказано»; глава со `skipped` — пропуски главы. Сбой — как без флага.
+   */
+  async function pastOf(storytellerId: string, target?: StartTarget): Promise<PastProgress | null> {
+    if (!repo.pastProgress) return null;
+    let past: PastProgress;
+    try {
+      past = await repo.pastProgress(storytellerId);
+    } catch (e) {
+      console.warn("[interview] прошлые сессии:", (e as Error).message);
+      return null;
+    }
+    const inBank = (id: string) => Boolean(bank.get(id));
+    const reopened = (id: string) => id === target?.questionId || Boolean(target?.skipped && target.block && bank.get(id)?.block === target.block);
+    return {
+      skipped: past.skipped.filter((id) => inBank(id) && !reopened(id)),
+      covered: past.covered.filter((id) => inBank(id) && id !== target?.questionId),
+      blocks: past.blocks,
+    };
   }
 
   /** Книга оплачена (демо-заказ). Нет реализации в хранилище или сбой — не ограничиваем: лучше лишний вопрос, чем стена. */
@@ -865,6 +938,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #99: только вопросы текущего раздела; раздел закрыт — следующий по порядку фаз.
     // #446: по костяку — сначала пустые must главы, потом nice; пункты «не для этой семьи» не задаём.
     const sp = spineOf(state);
+    // #892 (флаг touch_name_guard): имя бабушек и дедушек (мамы, папы, супруга), прозвучавшее в словах рассказчика, —
+    // в слот до выбора вопроса: разметка могла опоздать, а «уже отвечено» без имени в слоте keepUnnamed не пропустит
+    if (sp?.spine.name_guard) namesFromWords(sp.spine, [...(state.recent_answers ?? []), ...(opts.texts ?? [])]);
     let asks: Ask[] = sp ? spinePool(state, sp, prev.id, home) : [];
     let candidates = sp ? asks.map((a) => a.question) : candidateQuestions(bank, state, prev.id, prev.block);
     // Остался только отложенный «позже» текущий вопрос — предлагаем его снова (кроме трудной темы).
@@ -1421,6 +1497,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   ): Promise<NonNullable<Story["touched"]>> {
     // #851 (флаг touch_name_guard): мама, папа, бабушки и дедушки, супруг без имени в куске — не full
     const marks = sp.spine.name_guard && touched?.length ? guardNames(touched, sp.spine, o.answer) : touched;
+    // #892: full у мамы, папы, бабушек и дедушек, супруга с именем в словах — слот имени из них же, в том же шаге
+    // (иначе «без имени» держал бы пункт: keepUnnamed, reconcileSlots — и вопрос звучал заново)
+    if (sp.spine.name_guard && marks?.length) {
+      const named = marks.filter((m) => m.level === "full" && NAME_ITEMS.includes(m.item)).map((m) => m.item);
+      if (named.length) namesFromWords(sp.spine, [o.answer], named);
+    }
     const applied = applyTouched(state, sp, marks, { find: byItemQuestion, question, answer: o.answer, storyId: main.id, ...(o.except ? { except: o.except } : {}) });
     const prev = main.touched ?? [];
     if (applied.entries.length === 0) return prev;
@@ -1841,7 +1923,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       mode?: SessionMode;
       volunteerId?: string | null;
       token?: string;
-    }, packs?: readonly string[] | null, spine?: SpineState): Promise<StartResult> {
+      target?: StartTarget | null;
+    }, packs?: readonly string[] | null, spine?: SpineState, loop?: { recordLoop: true; target?: StartTarget }): Promise<StartResult> {
       await checkStart(input);
       let answered: string[] = [];
       if (repo.answeredQuestionIds) {
@@ -1852,13 +1935,17 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           answered = []; // база не ответила — начинаем с первого вопроса, как раньше
         }
       }
+      // #894 (флаг record_loop): пропущенное и рассказанное монологами — из ВСЕХ прошлых сессий рассказчика (как
+      // lib/book/complete-db.ts собирает skipped). Без флага — как раньше: только отвеченное по stories.question_id.
+      const past = loop ? await pastOf(input.storytellerId, loop.target) : null;
       const state: SessionState = {
         current_question_id: undefined,
         followups_asked: 0,
         covered_blocks: [],
-        skipped_question_ids: [],
+        skipped_question_ids: past?.skipped ?? [],
         later_question_ids: [],
         answered_question_ids: answered,
+        ...(past?.covered.length ? { covered_question_ids: past.covered } : {}),
         current_story_id: null,
         pending_followup: null,
         recent_answers: [],
@@ -1873,11 +1960,28 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #140: отложенные уточнения прошлых сессий здесь не задаём — телефон и киоск при старте сами пролистывают
       // уже отвеченные вопросы («skip»); их задаст advance() в конце первого же раздела.
       // #446: по костяку — первый пустой must первой незаконченной главы (без вызова ИИ: текст банка).
-      const firstAsk = sp ? (spinePool(state, sp)[0] ?? null) : null;
-      const first = firstAsk?.question ?? candidateQuestions(bank, state)[0] ?? bank.first();
+      // #894 (флаг record_loop): пункт костяка, о котором всё известно по слотам (R2: кто жил, братья и сёстры, кто
+      // старше), заново не спрашиваем — засчитан рассказанным; выбранная семьёй глава или вопрос — первыми.
+      const pick = (): Ask | null => {
+        if (!sp) return null;
+        for (let guard = 0; guard < 40; guard++) {
+          const ask = spinePool(state, sp, undefined, loop?.target?.block)[0] ?? null;
+          if (!ask || !loop || !ask.item || !slotsTold(ask.item, sp.spine) || ask.question.id === loop.target?.questionId) return ask;
+          state.covered_question_ids = addUnique(state.covered_question_ids, ask.question.id);
+        }
+        return null;
+      };
+      const chosen = loop?.target?.questionId ? lookup(loop.target.questionId) : undefined;
+      let firstAsk = chosen && sp ? askOf(chosen, state, sp) : pick();
+      // «Дополнить рассказ»: в выбранной главе всё рассказано — первый вопрос главы, ответ допишется к книге
+      const again = loop?.target?.block && (!firstAsk || firstAsk.question.block !== loop.target.block) ? bank.inBlock(loop.target.block)[0] : undefined;
+      if (again && sp) firstAsk = askOf(again, state, sp);
+      const fallback = chosen ?? again ?? (loop?.target?.block ? candidateQuestions(bank, state, undefined, loop.target.block)[0] : undefined);
+      const first = firstAsk?.question ?? fallback ?? candidateQuestions(bank, state)[0] ?? bank.first();
       const firstText = sp ? (firstAsk ? bankText(firstAsk) : first.ru) : null;
       state.current_question_id = first.id;
       state.covered_blocks = coveredBlocks(bank, state);
+      if (past) for (const b of past.blocks) if (bank.inBlock(b as LifeBlock).length > 0) state.covered_blocks = addUnique(state.covered_blocks, b as LifeBlock);
       let paywall: BookOffer | undefined;
       if (sp) {
         sp.spine.question_text = firstText;
@@ -1898,8 +2002,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         volunteer_id: input.volunteerId ?? null,
         state,
       });
-      const greeting = answered.length > 0 ? PHRASES.welcomeBack : PHRASES.greeting;
-      return { sessionId: session.id, mode, question: view(first, firstText, Boolean(sp)), greeting, progress: progress(state), ...(paywall ? { paywall } : {}) };
+      const greeting = answered.length > 0 || Boolean(past && (past.skipped.length || past.covered.length)) ? PHRASES.welcomeBack : PHRASES.greeting;
+      return { sessionId: session.id, mode, question: view(first, firstText, Boolean(sp)), greeting, progress: progress(state), ...(paywall ? { paywall } : {}), ...(loop?.target ? { target: true as const } : {}) };
     },
 
     /** Ответ на текущий вопрос или на уточнение: текстом или готовой историей (transcript после I2). */

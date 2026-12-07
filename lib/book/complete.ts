@@ -5,7 +5,7 @@
 // ветка «детей нет», слоты имён. Чистая функция без базы и ИИ (загрузка — lib/book/complete-db.ts).
 import { BLOCKS } from "@/content/questions/blocks";
 import { SPINE } from "@/content/questions/spine";
-import { baseQuestionId, spineGaps, type SpineState } from "@/lib/interview/spine";
+import { baseQuestionId, mustItems, spineGaps, type SpineState } from "@/lib/interview/spine";
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Story } from "@/lib/types";
 
 export type CompletionStory = Pick<Story, "question_id" | "status" | "parent_story_id"> & Partial<Pick<Story, "storyteller_id">>;
@@ -19,6 +19,11 @@ export interface BookCompletionInput {
   stories: readonly CompletionStory[];
   /** Вопросы, пропущенные кнопкой «Пропустить» (sessions.state.skipped_question_ids всех сессий) */
   skipped?: readonly string[];
+  /**
+   * #894 (флаг record_loop): вопросы, закрытые без своего рассказа — разметкой монологов и «уже отвечено»
+   * (sessions.state.covered_question_ids всех сессий). Пункт закрыт: рассказчик о нём уже говорил. Нет — как до #894.
+   */
+  covered?: readonly string[];
 }
 
 export interface BookCompletion {
@@ -27,6 +32,10 @@ export interface BookCompletion {
   left: number;
   /** Разделы, где ещё есть нерассказанные обязательные темы — в порядке книги */
   sections: { block: LifeBlock; ru: string; left: number }[];
+  /** #894: разделы, где рассказчик пропустил все обязательные темы и ни одной не рассказал, — «Пропущено рассказчиком» */
+  skippedBlocks: LifeBlock[];
+  /** #894: пропущенные вопросы, о которых так и не рассказано, — для «Ответить на пропущенное» (id как в сессии) */
+  skippedQuestions: string[];
 }
 
 /** Пункты, вопросов которых нет в банке v1 (newQuestion): семье без костяка их не задавали — в «завершена» не считаем. */
@@ -38,17 +47,33 @@ const V2_ONLY = new Set(SPINE.filter((i) => i.newQuestion).map((i) => i.id));
  */
 export function bookCompletion(input: BookCompletionInput): BookCompletion {
   const main = input.stories.filter((s) => !s.parent_story_id && s.question_id);
-  const answered = main.filter((s) => s.status !== "skipped").map((s) => s.question_id!);
-  const skipped = [...main.filter((s) => s.status === "skipped").map((s) => s.question_id!), ...(input.skipped ?? [])].map(baseQuestionId);
+  const answered = [...main.filter((s) => s.status !== "skipped").map((s) => s.question_id!), ...(input.covered ?? [])];
+  const skippedRaw = [...main.filter((s) => s.status === "skipped").map((s) => s.question_id!), ...(input.skipped ?? [])];
+  const skipped = skippedRaw.map(baseQuestionId);
   const packs = input.packs?.length ? input.packs : DEFAULT_CULTURE_PACKS;
-  const gaps = spineGaps({ packs, spine: input.spine ?? null, answered, skipped }).filter(
-    (g) => g.reason === "нет рассказа" && (input.spine || !V2_ONLY.has(g.item)),
-  );
+  const counted = (g: { item: string }) => Boolean(input.spine) || !V2_ONLY.has(g.item);
+  const all = spineGaps({ packs, spine: input.spine ?? null, answered, skipped });
+  const gaps = all.filter((g) => g.reason === "нет рассказа" && counted(g));
   const by = new Map<LifeBlock, number>();
   for (const g of gaps) by.set(g.block, (by.get(g.block) ?? 0) + 1);
   const sections = BLOCKS.filter((b) => by.has(b.id)).map((b) => ({ block: b.id, ru: b.ru, left: by.get(b.id)! }));
-  return { complete: gaps.length === 0, left: gaps.length, sections };
+  // #894: раздел, где все обязательные темы пропущены и ни одна не рассказана (ни своим рассказом, ни разметкой)
+  const must = mustItems(packs, input.spine ?? {}).filter((i) => counted({ item: i.id }));
+  const told = new Set(answered.map(baseQuestionId));
+  const skippedBlocks = BLOCKS.map((b) => b.id).filter((block) => {
+    const items = must.filter((i) => i.block === block);
+    const inBlock = all.filter((g) => g.block === block && g.reason === "пропущен");
+    return items.length > 0 && inBlock.length === items.length && !main.some((s) => s.status !== "skipped" && blockOfQuestion(s.question_id!) === block);
+  });
+  const skippedQuestions = [...new Set(skippedRaw)].filter((id) => !told.has(baseQuestionId(id)));
+  return { complete: gaps.length === 0, left: gaps.length, sections, skippedBlocks, skippedQuestions };
 }
+
+/** Раздел вопроса по id банка: «hardship-03», «traditions-01-koryo» → раздел до первого «-». */
+const blockOfQuestion = (id: string): LifeBlock | null => {
+  const head = id.split("-")[0] as LifeBlock;
+  return BLOCKS.some((b) => b.id === head) ? head : null;
+};
 
 /** «осталось 5 тем в 3 разделах» — без давления, только факт (страница книги и подарок). */
 export function completionLeftText(c: Pick<BookCompletion, "left" | "sections">): string {

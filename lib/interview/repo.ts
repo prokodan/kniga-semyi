@@ -74,6 +74,12 @@ export interface InterviewRepo {
   /** #446: костяк последней сессии рассказчика (слоты, дети, темы) — новая сессия не спрашивает уже известное. */
   lastSpine?(storytellerId: string): Promise<SpineState | null>;
   /**
+   * #894 (флаг record_loop): что рассказчик прошёл во ВСЕХ прошлых сессиях — пропущенное кнопкой и отказом
+   * (skipped_question_ids), рассказанное разметкой монологов и «уже отвечено» (covered_question_ids), закрытые главы
+   * (covered_blocks). Как lib/book/complete-db.ts собирает skipped. Нет реализации — новая сессия, как до #894.
+   */
+  pastProgress?(storytellerId: string): Promise<PastProgress>;
+  /**
    * #446 (решение Данила 01.12): книга оплачена — есть демо-заказ книги (demo_orders: digital / print, paid_demo).
    * Нет реализации — бесплатная глава не ограничивает интервью (тесты, симулятор, локальный режим, киоск).
    */
@@ -137,6 +143,26 @@ const EARLIER_STORIES = 30;
 const GAP_STORIES = 200;
 
 // ---------------- Memory ----------------
+
+/** #894: пройденное рассказчиком во всех прошлых сессиях (repo.pastProgress). */
+export interface PastProgress {
+  skipped: string[];
+  covered: string[];
+  blocks: string[];
+}
+
+/** #894: собрать пройденное из state сессий (порядок не важен, без повторов). */
+export function mergePastProgress(states: readonly (Pick<SessionState, "skipped_question_ids" | "covered_question_ids" | "covered_blocks"> | null | undefined)[]): PastProgress {
+  const skipped = new Set<string>();
+  const covered = new Set<string>();
+  const blocks = new Set<string>();
+  for (const st of states) {
+    for (const id of st?.skipped_question_ids ?? []) skipped.add(id);
+    for (const id of st?.covered_question_ids ?? []) covered.add(id);
+    for (const b of st?.covered_blocks ?? []) blocks.add(b);
+  }
+  return { skipped: [...skipped], covered: [...covered], blocks: [...blocks] };
+}
 
 export class MemoryInterviewRepo implements InterviewRepo {
   sessions = new Map<string, Session>();
@@ -263,6 +289,9 @@ export class MemoryInterviewRepo implements InterviewRepo {
       .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id))
       .at(-1);
     return last ? structuredClone((last.state as SessionState).spine!) : null;
+  }
+  async pastProgress(storytellerId: string) {
+    return mergePastProgress([...this.sessions.values()].filter((x) => x.storyteller_id === storytellerId).map((x) => x.state as SessionState | null));
   }
   async bookPaid(familyId: string) {
     return !this.paywall || this.paid.has(familyId);
@@ -450,6 +479,17 @@ export class SupabaseInterviewRepo implements InterviewRepo {
     if (error) return null;
     const hit = ((data ?? []) as { state: SessionState | null }[]).find((r) => r.state?.spine);
     return hit?.state?.spine ?? null;
+  }
+  async pastProgress(storytellerId: string) {
+    // как lib/book/complete-db.ts: последние 50 сессий рассказчика
+    const { data, error } = await this.db
+      .from("sessions")
+      .select("state, started_at")
+      .eq("storyteller_id", storytellerId)
+      .order("started_at", { ascending: false })
+      .limit(50);
+    if (error) fail("прошлые сессии", error);
+    return mergePastProgress(((data ?? []) as { state: SessionState | null }[]).map((r) => r.state));
   }
   async bookPaid(familyId: string) {
     const { data, error } = await this.db

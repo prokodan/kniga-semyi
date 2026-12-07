@@ -18,11 +18,14 @@ import { loadWordChecks } from "@/lib/decisions/words-db";
 import { flag } from "@/lib/flags";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
-import type { BookChapter, LifeBlock } from "@/lib/types";
+import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/types";
+import { completionLeftText } from "@/lib/book/complete";
+import { loadBookCompletion } from "@/lib/book/complete-db";
+import { bankForPacks } from "@/lib/interview/bank";
 import { familySpeller, lastSpellingAt, spellChapterRow, spellStory } from "@/lib/spelling";
 import { buildBookView, type ViewStory } from "./build";
 import { capabilitiesFor, type BookAudience } from "./capabilities";
-import type { BookHrefs, BookView } from "./types";
+import type { BookHrefs, BookView, RecordLoopView } from "./types";
 
 export type { BookView } from "./types";
 
@@ -93,6 +96,22 @@ async function namesAfter(ctx: { familyId: string; labs: readonly string[] | nul
   return Boolean(last && (!builtAt || Date.parse(last) > Date.parse(builtAt)));
 }
 
+/** #894: петля записи по рассказам семьи (уже прочитаны) и сессиям рассказчика (lib/book/complete-db.ts). */
+export async function recordLoopView(view: FamilyView): Promise<RecordLoopView | null> {
+  const { family, storyteller } = view;
+  if (!storyteller) return null;
+  const c = await loadBookCompletion(family, storyteller.id, view.stories, { covered: true });
+  const packs = family.culture_packs?.length ? family.culture_packs : [...DEFAULT_CULTURE_PACKS];
+  const bank = bankForPacks(packs, "ru", { bookAssembler: true });
+  const order = (id: string) => bank.all().findIndex((q) => q.id === id);
+  const skippedQuestions = c.skippedQuestions
+    .map((id) => bank.get(id))
+    .filter((q): q is NonNullable<typeof q> => Boolean(q))
+    .sort((a, b) => order(a.id) - order(b.id))
+    .map((q) => ({ id: q.id, block: q.block, ru: q.ru }));
+  return { complete: c.complete, leftText: c.complete ? "" : completionLeftText(c), skippedBlocks: c.skippedBlocks, skippedQuestions };
+}
+
 export interface LoadBookViewOptions {
   audience: BookAudience;
   /** Семья, уже прочитанная по токену (страницы семьи) — второй раз не читаем */
@@ -151,7 +170,10 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     storyHref: (id: string) => `/chapter/${id}?token=${encodeURIComponent(token)}`,
     listenHref: (storytellerId: string, block: LifeBlock) => chapterListenPath(storytellerId, block),
   };
-  const built = buildBookView(input);
+  // #894 (флаг record_loop): «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
+  // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
+  const loop = flag("record_loop", ctx) && storyteller ? await recordLoopView(view).catch(() => null) : null;
+  const built = { ...buildBookView({ ...input, ...(loop ? { skippedBlocks: loop.skippedBlocks } : {}) }), ...(loop ? { loop } : {}) };
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
   const draft = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   if (!level || !caps.canDecide) return draft;

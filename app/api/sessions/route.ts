@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { interview } from "@/lib/interview";
+import type { StartTarget } from "@/lib/interview/engine";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
 import { prepareInterviewVoice } from "@/lib/voice/prefetch";
 
@@ -10,6 +11,10 @@ const Body = z.object({
   storytellerId: z.string().min(1),
   mode: z.enum(["family", "kiosk"]).default("family"),
   volunteerId: z.string().min(1).nullish(),
+  // #894 (флаг record_loop): начать с выбранной главы / пропущенного вопроса; без флага движок поле не читает
+  target: z
+    .object({ block: z.string().max(40).optional(), questionId: z.string().max(60).optional(), skipped: z.boolean().optional() })
+    .nullish(),
 });
 
 // POST /api/sessions — начать интервью. Тело: { familyId, storytellerId, mode?, volunteerId?, token? }
@@ -20,7 +25,8 @@ export async function POST(req: Request) {
     const token = familyToken(req, raw);
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
     const body = Body.parse(raw ?? {});
-    const res = await interview.startSession({ ...body, volunteerId: body.volunteerId ?? null, token });
+    const { target, ...rest } = body;
+    const res = await interview.startSession({ ...rest, volunteerId: body.volunteerId ?? null, token, ...(target ? { target: target as StartTarget } : {}) });
     prepareInterviewVoice(res, token); // #572 (флаг question_voice): синтез вопроса — сразу, до запроса клиента
     return ok(res, 201);
   } catch (e) {

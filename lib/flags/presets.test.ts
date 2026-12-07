@@ -361,8 +361,8 @@ describe("чат M (#848): режим «новая v2+» (v2plus) = «новая
   // чат T (05.12) chapter_fast и чат U (#875) name_spelling — флаги «новой v2»: в «v2» записью «!», в «новой v2» (и «новой v2+») включены
   const AFTER_M: Record<"v2" | "v2new", string[]> = { v2: ["!chapter_fast", "!name_spelling"], v2new: ["chapter_fast", "name_spelling"] };
 
-  it("PLUS_FLAGS — пять флагов правок 05.12, все в реестре, флаги семьи, в Production выключены", () => {
-    expect([...PLUS_FLAGS]).toEqual(["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish"]);
+  it("PLUS_FLAGS — пять флагов правок 05.12 и record_loop (#894), все в реестре, флаги семьи, в Production выключены", () => {
+    expect([...PLUS_FLAGS]).toEqual(["touch_name_guard", "kr_structure_retry", "asr_v2", "asr_review", "chapter_polish", "record_loop"]);
     for (const n of PLUS_FLAGS) {
       expect(FLAG_NAMES).toContain(n);
       expect((FLAGS[n] as { everyone?: boolean }).everyone).toBeFalsy();

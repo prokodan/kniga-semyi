@@ -191,6 +191,12 @@ describe("порядок историй и вход модели", () => {
     expect(chapterGaps(two).map((g) => g.item)).toEqual(["R4", "R5", "R6"]);
     expect(chapterGaps({ ...two, packs: ["general"] }).map((g) => g.item)).toEqual(["R4", "R5"]);
   });
+
+  it("#894 (флаг record_loop): пропущенное рассказчиком — не пробел главы", () => {
+    const two = { ...SAULE_ROOTS, stories: SAULE_ROOTS.stories.filter((s) => ["roots-01", "roots-02"].includes(s.questionId!)) };
+    expect(chapterGaps(two, ["roots-03", "roots-04-koryo"]).map((g) => g.item)).toEqual(["R6"]);
+    expect(chapterGaps(two, []).map((g) => g.item)).toEqual(["R4", "R5", "R6"]);
+  });
 });
 
 describe("compose + проверки: хорошая сборка", () => {

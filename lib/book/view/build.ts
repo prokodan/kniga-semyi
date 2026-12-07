@@ -49,6 +49,8 @@ export interface BuildBookViewInput {
   storyHref: (storyId: string) => string | null;
   /** Страница голосов главы */
   listenHref: (storytellerId: string, block: LifeBlock) => string | null;
+  /** #894 (флаг record_loop): разделы, где рассказчик пропустил все обязательные темы — «Пропущено рассказчиком» */
+  skippedBlocks?: readonly LifeBlock[];
 }
 
 const STATE = (s: string): StoryState => (s === "ready" ? "ready" : s === "failed" ? "failed" : "pending");
@@ -141,6 +143,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     return {
       ...base,
       status,
+      ...(status === "none" && block && o.skippedBlocks?.includes(block) ? { skipped: true as const } : {}),
       chapter: null,
       stories: items.map((s) => ref(s, ru)),
       later: [],
@@ -190,6 +193,9 @@ export function nextSection(view: Pick<BookView, "sections">, key: string): Sect
   if (i < 0) return null;
   return view.sections.slice(i + 1).find((s) => s.status !== "none") ?? null;
 }
+
+/** #894: подпись раздела, где рассказчик пропустил все темы, — осознанный выбор, а не «пока нет». */
+export const SKIPPED_LABEL = "пропущено рассказчиком";
 
 /** Подпись статуса в оглавлении — тёплая, коротко. */
 export const STATUS_LABEL: Readonly<Record<SectionStatus, string>> = {
