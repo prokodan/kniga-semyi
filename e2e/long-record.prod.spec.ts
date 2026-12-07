@@ -4,13 +4,13 @@
 // «Готово» → запись из двух частей, обе — в POST /api/stories. Подробно (цвет, склейка, 20:00) — long-record.family.spec.ts.
 // Имя *.prod.spec.ts — только проект prod (E2E_MODE=prod, job e2e-prod).
 import { expect, test } from "@playwright/test";
-import { v2plusFlags } from "@/lib/flags/presets";
+import { alwaysOnFlags } from "./env";
 import { agreeConsent, SAVED, SAVED_WAIT, startFormReady } from "./support";
 import { fastMicrophone } from "./long-record.mic";
 
 test.beforeAll(async ({ request }) => {
   const health = await (await request.get("/api/health")).json();
-  expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(v2plusFlags());
+  expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(alwaysOnFlags());
 });
 
 test("v2+ как в проде: запись не обрывается на 5:00 — предел 20:00, первая часть уходит по ходу, отправка из двух частей", async ({ page }) => {

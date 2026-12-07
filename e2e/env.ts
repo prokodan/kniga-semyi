@@ -1,5 +1,5 @@
 // Общие значения e2e (I13): их видят и playwright.config.ts (окружение сайта), и тесты.
-import { FLAG_NAMES } from "../lib/flags/registry";
+import { FLAGS, FLAG_NAMES } from "../lib/flags/registry";
 
 /**
  * #518: режим «как в проде» — `E2E_MODE=prod npm run e2e`. Обычный прогон e2e идёт со всеми флагами (список ниже),
@@ -7,6 +7,12 @@ import { FLAG_NAMES } from "../lib/flags/registry";
  * флаги v2+; прогон проверяет путь семьи v2+, приглашение, киоск и исключение «!имя» одной семье. Только проект `prod`
  * (e2e/*.prod.spec.ts). Сборку делать с тем же FLAGS_ON=none (job e2e-prod в ci.yml так и делает).
  */
+/**
+ * Флаги, включённые всем в Production: v2+ (чат 2A) и `everyone` (чат 2C-1: start_v2) — столько в /api/health → flags_on
+ * при FLAGS_ON=none. Порядок — как в реестре.
+ */
+export const alwaysOnFlags = (): string[] => FLAG_NAMES.filter((n) => FLAGS[n].v2plus || FLAGS[n].everyone);
+
 export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
 
 /**

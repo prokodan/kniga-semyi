@@ -6,7 +6,8 @@
 // («!book_nav» — исключение) — прежняя витрина; сняли запрет — снова книга 2.0.
 // Запуск: E2E_MODE=prod npm run e2e (job e2e-prod). Имя *.prod.spec.ts — только проект prod.
 import { expect, test, type Page } from "@playwright/test";
-import { newFamilyLabs, v2plusFlags } from "@/lib/flags/presets";
+import { newFamilyLabs } from "@/lib/flags/presets";
+import { alwaysOnFlags } from "./env";
 import { adminLogin, E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
 
 test.describe.configure({ mode: "serial" });
@@ -14,7 +15,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(async ({ request }) => {
   // Не тот режим — тест ничего не доказывает: «как в проде» после 2A = окружением включены ровно флаги v2+.
   const health = await (await request.get("/api/health")).json();
-  expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(v2plusFlags());
+  expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(alwaysOnFlags());
 });
 
 /** PIN → «+ Новый старейшина» → карточка → /kiosk/session/<id>. gender — #728: поле есть только у v2. */

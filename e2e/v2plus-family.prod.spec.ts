@@ -12,7 +12,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_FAMILY, DEMO_TALE } from "@/fixtures/demo/family";
-import { v2plusFlags } from "@/lib/flags/presets";
+import { alwaysOnFlags } from "./env";
 import { agreeConsent, audioFile, continueAfterChapter, firstStoryLink, reloadUntil, SAVED, SAVED_ADD, SAVED_WAIT, startFormReady } from "./support";
 
 const T = DEMO_FAMILY.access_token;
@@ -20,7 +20,7 @@ const T = DEMO_FAMILY.access_token;
 test.beforeAll(async ({ request }) => {
   // Не тот режим — тест ничего не доказывает: «как в проде» после 2A = окружением включены ровно флаги v2+.
   const health = await (await request.get("/api/health")).json();
-  expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(v2plusFlags());
+  expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(alwaysOnFlags());
 });
 
 /** /start прода (форма одна, чат 2C-1) → галочка согласия → книга создана. Возвращает токен и есть ли KR-имя. */
