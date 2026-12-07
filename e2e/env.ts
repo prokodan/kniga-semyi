@@ -19,7 +19,13 @@ export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
  * `families.labs = ["welcome_intro"]`; семьи в режимах «v2» / «новая v2» (family-mode) получают его из режима.
  */
 export const E2E_OFF_FLAGS: readonly string[] = ["book_nav", "welcome_intro"];
-export const E2E_FLAGS_ON = FLAG_NAMES.filter((n) => !E2E_OFF_FLAGS.includes(n)).join(",");
+/**
+ * Чат 2A (07.12): флаги v2+ (в том числе book_nav и welcome_intro) теперь включены всем по умолчанию — окружение их не
+ * выключает. Чтобы матрица обычного прогона осталась прежней (book_nav и welcome_intro — только семьям из labs), список
+ * начинается с отката `v1` (lib/flags/core.ts, FLAGS_V1): флаги v2+ решает этот список, как до 07.12. «Как в проде»
+ * (v2+ у всех) — job e2e-prod. Перевод спеков на хаб книги и приветствие — PR 2C+.
+ */
+export const E2E_FLAGS_ON = ["v1", ...FLAG_NAMES.filter((n) => !E2E_OFF_FLAGS.includes(n))].join(",");
 
 export const E2E_ENV = {
   FLAGS_ON: E2E_PROD_MODE ? "none" : E2E_FLAGS_ON,
