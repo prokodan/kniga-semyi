@@ -1,5 +1,6 @@
 // Z6: скрипт удаления семей отказывается трогать демо и неоднозначные id; подтверждение «УДАЛИТЬ <N>»;
 // порядок шагов; файлы — только из папки семьи и из путей голосовых клипов.
+// 2B: защищены только демо v2+ «Пак» и «Хан»; include_demo разрешает is_demo (старые демо v1) с «УДАЛИТЬ ДЕМО <N>».
 import { describe, expect, it } from "vitest";
 import { DEMO_FAMILY, DEMO_KIOSK_FAMILY } from "@/fixtures/demo/family";
 import {
@@ -7,6 +8,7 @@ import {
   STEPS,
   checkConfirm,
   confirmPhrase,
+  familyDeleteFilter,
   ownPaths,
   parsePrefixes,
   runFamilyDeletion,
@@ -32,9 +34,11 @@ const all: FamilyRow[] = [
   fam("dddddddd-1111-4000-8000-000000000006", "kiosk"),
   fam(PAK, "family"), // даже если бы флажок is_demo слетел
   fam(KHAN, "kiosk"),
-  fam(DEMO_KIOSK_FAMILY.id, "kiosk"),
+  fam(DEMO_KIOSK_FAMILY.id, "kiosk", true),
   fam(DEMO_FAMILY.id, "family", true),
 ];
+/** Те же семьи, но «Пак» и «Хан» уже помечены is_demo (SQL Данила из PR 2B). */
+const allMarked: FamilyRow[] = all.map((f) => (f.id === PAK || f.id === KHAN ? { ...f, is_demo: true } : f));
 
 describe("delete-families: отбор", () => {
   it("семьи любого источника (kiosk и family) — к удалению", () => {
@@ -61,14 +65,42 @@ describe("delete-families: отбор", () => {
     expect(s.families).toEqual([]);
   });
 
-  it("защищённые id (демо Пак и Хан, демо из фикстур) не удаляются, даже без is_demo", () => {
-    for (const id of [PAK, KHAN, DEMO_KIOSK_FAMILY.id, DEMO_FAMILY.id]) {
-      const s = selectFamilies([id.toLowerCase()], all);
-      expect(s.families).toEqual([]);
-      expect(s.refused[0]!.reason).toMatch(/демо/);
+  it("PROTECTED_IDS — ровно два: демо Пак и Хан; фикстура демо v1 больше не защищена", () => {
+    expect([...PROTECTED_IDS].sort()).toEqual([KHAN, PAK].sort());
+    expect(PROTECTED_IDS.has(DEMO_FAMILY.id)).toBe(false);
+    expect(PROTECTED_IDS.has(DEMO_KIOSK_FAMILY.id)).toBe(false);
+  });
+
+  it("защищённые id (Пак и Хан) не удаляются: без is_demo, с is_demo, с include_demo — никогда", () => {
+    for (const rows of [all, allMarked]) {
+      for (const includeDemo of [false, true]) {
+        for (const id of [PAK, KHAN]) {
+          const s = selectFamilies([id.toLowerCase()], rows, { includeDemo });
+          expect(s.families).toEqual([]);
+          expect(s.refused[0]!.reason).toMatch(/защищённый id/);
+        }
+      }
     }
-    expect(PROTECTED_IDS.has(PAK)).toBe(true);
-    expect(PROTECTED_IDS.has(KHAN)).toBe(true);
+  });
+
+  it("is_demo без include_demo — отказ (по умолчанию include_demo = false)", () => {
+    for (const id of [DEMO_FAMILY.id, DEMO_KIOSK_FAMILY.id]) {
+      const s = selectFamilies([id], all);
+      expect(s.families).toEqual([]);
+      expect(s.refused[0]!.reason).toMatch(/include_demo/);
+    }
+  });
+
+  it("include_demo = true: старые демо v1 по полным id — к удалению (запуск Данила из PR 2B)", () => {
+    const s = selectFamilies(parsePrefixes(`${DEMO_FAMILY.id},${DEMO_KIOSK_FAMILY.id}`), allMarked, { includeDemo: true });
+    expect(s.refused).toEqual([]);
+    expect(s.families.map((f) => f.id)).toEqual([DEMO_FAMILY.id, DEMO_KIOSK_FAMILY.id]);
+    expect(checkConfirm(true, "УДАЛИТЬ ДЕМО 2", s.families.length, true)).toBeNull();
+  });
+
+  it("include_demo = true не открывает защищённые: Пак в списке со старыми демо — отказ всему запуску", () => {
+    const s = selectFamilies(parsePrefixes(`${DEMO_FAMILY.id},${PAK}`), allMarked, { includeDemo: true });
+    expect(s.refused.map((r) => r.prefix)).toEqual([PAK]);
   });
 
   it("защита по короткому префиксу и по заглавным буквам", () => {
@@ -102,6 +134,27 @@ describe("delete-families: подтверждение", () => {
     for (const bad of ["", "УДАЛИТЬ 2", "удалить 3", "УДАЛИТЬ 3 ", " УДАЛИТЬ 3", "УДАЛИТЬ  3", "УДАЛИТЬ3", "YDAJIИTЬ 3", "3"]) {
       expect(checkConfirm(true, bad, 3), JSON.stringify(bad)).toMatch(/УДАЛИТЬ 3/);
     }
+  });
+
+  it("include_demo: ровно «УДАЛИТЬ ДЕМО N»; обычная фраза не подходит, и наоборот", () => {
+    expect(confirmPhrase(2, true)).toBe("УДАЛИТЬ ДЕМО 2");
+    expect(checkConfirm(true, "УДАЛИТЬ ДЕМО 2", 2, true)).toBeNull();
+    for (const bad of ["УДАЛИТЬ 2", "УДАЛИТЬ ДЕМО 1", "удалить демо 2", "УДАЛИТЬ ДЕМО 2 ", "УДАЛИТЬ  ДЕМО 2", "УДАЛИТЬ DEMO 2", ""]) {
+      expect(checkConfirm(true, bad, 2, true), JSON.stringify(bad)).toMatch(/УДАЛИТЬ ДЕМО 2/);
+    }
+    expect(checkConfirm(true, "УДАЛИТЬ ДЕМО 2", 2, false)).toMatch(/«УДАЛИТЬ 2»/);
+    expect(checkConfirm(false, "", 2, true)).toBeNull();
+  });
+});
+
+describe("delete-families: предохранитель в запросе DELETE", () => {
+  it("без include_demo — is_demo=eq.false; защищённые id — всегда", () => {
+    const id = DEMO_FAMILY.id;
+    expect(familyDeleteFilter(id)).toBe(`id=eq.${id}&is_demo=eq.false&id=not.in.(${[...PROTECTED_IDS].join(",")})`);
+    const withDemo = familyDeleteFilter(id, true);
+    expect(withDemo).not.toContain("is_demo");
+    expect(withDemo).toContain(PAK);
+    expect(withDemo).toContain(KHAN);
   });
 });
 

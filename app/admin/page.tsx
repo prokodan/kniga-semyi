@@ -1,4 +1,6 @@
 // /admin — пульт питча (I12): сброс демо-семьи одной кнопкой, режим сцены, ссылки демо, голоса демо.
+// 2B: сброс, ссылки и голоса фикстуры «демо v1» — только на превью (staging) и локально. В проде (VERCEL_ENV=production) вместо
+// них — демо прода «Пак» и «Хан» (lib/demo): ссылки на их карточки в /admin/families, без токенов.
 // Вкладка «Семьи» (#201) — /admin/families: все семьи, главы, книга, цена.
 // Вход по ADMIN_PIN — та же cookie, что у /admin/ai и /center.
 import type { Metadata } from "next";
@@ -12,7 +14,8 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { PLAYABLE_SUFFIX } from "@/lib/book/playable";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { audioExt } from "@/lib/db/access";
-import { env } from "@/lib/env";
+import { PROD_DEMO, seedDemoBlocked } from "@/lib/demo";
+import { env, getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { isStageMode, STAGE_TIMEOUT_MS } from "@/lib/stage";
@@ -62,6 +65,8 @@ async function logout() {
 async function resetDemo() {
   "use server";
   if (!(await isAdmin())) back("err", "Сессия истекла — введите PIN ещё раз.");
+  const blocked = seedDemoBlocked();
+  if (blocked) back("err", `Сброс демо здесь выключен: ${blocked}.`);
   let message: string;
   try {
     // Книгу собирает ручка /api/books (в её функции лежат шрифты PDF)
@@ -80,6 +85,7 @@ async function resetDemo() {
 async function uploadVoice(fd: FormData) {
   "use server";
   if (!(await isAdmin())) back("err", "Сессия истекла — введите PIN ещё раз.");
+  if (seedDemoBlocked()) back("err", "Голоса демо v1 загружаются только на превью (staging) и локально.");
   const key = String(fd.get("key") ?? "");
   const file = fd.get("file");
   if (!(DEMO_VOICE_KEYS as readonly string[]).includes(key)) back("err", "Выберите, к какой главе голос.");
@@ -184,10 +190,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   }
 
   const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
+  // 2B: в проде фикстуры демо v1 нет — её блоки не показываем и не читаем, только демо прода «Пак» и «Хан»
+  const prodSite = getVercelEnv() === "production";
   let state: DemoState | null = null;
   let loadError: string | null = null;
   try {
-    state = await loadState();
+    if (!prodSite) state = await loadState();
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
@@ -206,89 +214,111 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       {ok ? <Notice tone="ok">{ok}</Notice> : null}
       {err ? <Notice tone="err">{err}</Notice> : null}
       {loadError ? <Notice tone="err">Не удалось прочитать демо: {loadError}</Notice> : null}
-      {!state && !loadError ? <Notice tone="info">База не настроена — сброс демо работает только с Supabase.</Notice> : null}
+      {!prodSite && !state && !loadError ? <Notice tone="info">База не настроена — сброс демо работает только с Supabase.</Notice> : null}
 
-      <Section
-        title="Демо-семья"
-        hint={
-          <>
-            Вымышленный рассказчик {DEMO_STORYTELLER.name} — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и
-            книгу; ссылки и QR остаются прежними. Из терминала: <code>npm run seed:demo</code>, из GitHub: Actions → seed-demo.
-          </>
-        }
-      >
-        {state ? (
-          <ul className="flex flex-col gap-1 text-ink-soft">
-            <li>Семья: {state.exists ? "есть" : "нет — нажмите «Сбросить демо»"}</li>
-            <li>
-              Готовых глав: {state.chapters} из {DEMO_STORY_SEEDS.length}, с голосом: {state.withVoice}
-            </li>
-            <li>Книга: {state.book}</li>
-            <li>История киоска: {state.kiosk ? "есть" : "нет"}</li>
+      {prodSite ? (
+        <Section
+          title="Демо прода"
+          hint="Настоящие книги v2+, их не пересоздают и не удаляют. Ссылки семьи с токеном — в карточке семьи. Фикстура демо v1 — только на превью (staging): Actions → seed-demo."
+        >
+          <ul className="flex flex-col gap-2">
+            {PROD_DEMO.map((d) => (
+              <li key={d.id}>
+                <Link
+                  href={`/admin/families?source=${d.source}#family-${d.id}`}
+                  className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4"
+                >
+                  {d.label} · {d.id.slice(0, 8)}
+                </Link>
+              </li>
+            ))}
           </ul>
-        ) : null}
-        <form action={resetDemo}>
-          <button className={`${btnCls} w-full`} type="submit">
-            Сбросить демо
-          </button>
-        </form>
-      </Section>
+        </Section>
+      ) : (
+        <>
+          <Section
+            title="Демо-семья"
+            hint={
+              <>
+                Вымышленный рассказчик {DEMO_STORYTELLER.name} — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и
+                книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: <code>npm run seed:demo</code> на локальной базе, из GitHub: Actions → seed-demo (staging).
+              </>
+            }
+          >
+            {state ? (
+              <ul className="flex flex-col gap-1 text-ink-soft">
+                <li>Семья: {state.exists ? "есть" : "нет — нажмите «Сбросить демо»"}</li>
+                <li>
+                  Готовых глав: {state.chapters} из {DEMO_STORY_SEEDS.length}, с голосом: {state.withVoice}
+                </li>
+                <li>Книга: {state.book}</li>
+                <li>История киоска: {state.kiosk ? "есть" : "нет"}</li>
+              </ul>
+            ) : null}
+            <form action={resetDemo}>
+              <button className={`${btnCls} w-full`} type="submit">
+                Сбросить демо
+              </button>
+            </form>
+          </Section>
+
+          <Section title="Ссылки демо" hint="Открывать с телефона. Токен семьи фиксированный.">
+            <ul className="flex flex-col gap-2">
+              {demoLinks().map((l) => (
+                <li key={l.path}>
+                  <a href={`${origin}${l.path}`} className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 break-all">
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted">Семья киоска: {DEMO_KIOSK_FAMILY.name}.</p>
+          </Section>
+
+          <Section
+            title="Голоса демо"
+            hint="Только запись человека, который согласился озвучить вымышленного рассказчика. Файл до 1 МБ (около минуты). Привязывается сразу и переживает сброс."
+          >
+            <ul className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
+              {DEMO_VOICE_KEYS.map((k) => (
+                <li key={k} className={state?.voices.has(k) ? "text-success" : "text-muted"}>
+                  {state?.voices.has(k) ? "✓" : "○"} {VOICE_LABEL[k] ?? k}
+                </li>
+              ))}
+            </ul>
+            <form action={uploadVoice} className="flex flex-col gap-3">
+              <select name="key" className={inputCls} required defaultValue="">
+                <option value="" disabled>
+                  К какой главе голос
+                </option>
+                {DEMO_VOICE_KEYS.map((k) => (
+                  <option key={k} value={k}>
+                    {VOICE_LABEL[k] ?? k}
+                  </option>
+                ))}
+              </select>
+              <input className={inputCls} name="file" type="file" accept="audio/*" required />
+              <label className="flex min-h-12 items-center gap-3">
+                <input type="checkbox" name="consent" required className="size-6" />
+                <span>Человек, чей это голос, согласен, что запись звучит в демо как пример</span>
+              </label>
+              <button className={btnCls} type="submit">
+                Загрузить голос
+              </button>
+            </form>
+          </Section>
+        </>
+      )}
 
       <Section
         title={`Режим сцены: ${stage ? "включён" : "выключен"}`}
         hint={
           stage
-            ? `Шаг ИИ для демо-семьи без ответа за ${STAGE_TIMEOUT_MS / 1000} с → заранее готовый результат (в логах Vercel «[stage]»). Настоящих семей не касается.`
-            : "Перед питчем: Vercel → Environment Variables → STAGE_MODE=1 → Redeploy. После — убрать."
+            ? `Шаг ИИ фикстуры демо v1 без ответа за ${STAGE_TIMEOUT_MS / 1000} с → заранее готовый результат (в логах Vercel «[stage]»). Настоящих семей и демо «Пак» / «Хан» не касается.`
+            : "Наследие питча 27.11: готовые ответы есть только у фикстуры демо v1 (staging, CI). На проде STAGE_MODE не нужен."
         }
       >
-        <p className="text-sm text-muted">Без интернета на сцене всё демо уже лежит в базе и хранилище: главы, книга, сказка и картинки не ждут ИИ.</p>
-      </Section>
-
-      <Section title="Ссылки демо" hint="Открывать с телефона. Токен семьи фиксированный.">
-        <ul className="flex flex-col gap-2">
-          {demoLinks().map((l) => (
-            <li key={l.path}>
-              <a href={`${origin}${l.path}`} className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 break-all">
-                {l.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <p className="text-xs text-muted">Семья киоска: {DEMO_KIOSK_FAMILY.name}.</p>
-      </Section>
-
-      <Section
-        title="Голоса демо"
-        hint="Только запись человека, который согласился озвучить вымышленного рассказчика. Файл до 1 МБ (около минуты). Привязывается сразу и переживает сброс."
-      >
-        <ul className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
-          {DEMO_VOICE_KEYS.map((k) => (
-            <li key={k} className={state?.voices.has(k) ? "text-success" : "text-muted"}>
-              {state?.voices.has(k) ? "✓" : "○"} {VOICE_LABEL[k] ?? k}
-            </li>
-          ))}
-        </ul>
-        <form action={uploadVoice} className="flex flex-col gap-3">
-          <select name="key" className={inputCls} required defaultValue="">
-            <option value="" disabled>
-              К какой главе голос
-            </option>
-            {DEMO_VOICE_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {VOICE_LABEL[k] ?? k}
-              </option>
-            ))}
-          </select>
-          <input className={inputCls} name="file" type="file" accept="audio/*" required />
-          <label className="flex min-h-12 items-center gap-3">
-            <input type="checkbox" name="consent" required className="size-6" />
-            <span>Человек, чей это голос, согласен, что запись звучит в демо как пример</span>
-          </label>
-          <button className={btnCls} type="submit">
-            Загрузить голос
-          </button>
-        </form>
+        <p className="text-sm text-muted">Демо прода «Пак» и «Хан» — обычные книги в базе: режим сцены им ответы не подставляет.</p>
       </Section>
 
       <Link href="/admin/families" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">

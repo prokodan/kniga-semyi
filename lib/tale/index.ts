@@ -533,6 +533,7 @@ async function storeImage(
 /**
  * Картинка из готового набора в том же стиле (TALE_STYLE), когда художник недоступен: «золотые» картинки
  * демо-семьи из хранилища (illustrations/_demo/tale/p<i>.*), иначе акварельные SVG из репозитория.
+ * 2B: папка `_demo/` — общий набор, не семья: удаление старых демо (delete-families) её не трогает, запас работает и без них.
  * Пустого места на странице не бывает.
  */
 async function fallbackArt(page: number, portrait = false, kind: TaleKind = "little"): Promise<{ imageBase64: string; mimeType: string }> {

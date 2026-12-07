@@ -3,7 +3,7 @@
 // токенов и ссылок: только короткие id, вопросы банка, статусы, число слов, годы из глав и пересечения текстов.
 // Что ищем: один ответ в двух главах (дубль), ответ-уточнение, ставший «главой» без текста (потерян),
 // закрытые в сессии вопросы без готовой главы, одна история с разными годами.
-// Запуск: Actions → diag → families = 2026-11-24 (семьи с историями с этого дня, без демо), короткие id через запятую
+// Запуск: Actions → diag → families = 2026-11-24 (семьи с историями с этого дня; 2B: демо — тоже, с пометкой «демо»), короткие id через запятую
 // или name:<фамилия> (#166: по названию семьи / имени рассказчика; в лог — только короткие id).
 import { appendFileSync } from "node:fs";
 
@@ -74,19 +74,19 @@ if (/^\d{4}-\d{2}-\d{2}$/.test(SEL)) {
   // семьи, у которых есть истории с этого дня (по Алматы): семью могли завести раньше, а книгу записывать 24.11
   const recent = await rest(`stories?select=family_id&created_at=gte.${SEL}T00:00:00%2B05:00&limit=5000`);
   const famIds = [...new Set(recent.map((r) => r.family_id))];
-  families = famIds.length ? await rest(`families?select=id,is_demo,created_at&id=in.(${famIds.join(",")})&is_demo=eq.false&order=created_at.asc`) : [];
+  families = famIds.length ? await rest(`families?select=id,is_demo,created_at&id=in.(${famIds.join(",")})&order=created_at.asc`) : [];
 } else if (/^name:/i.test(SEL)) {
   // #166: «name:Тен» — семьи, у которых название семьи или имя рассказчика содержит строку (без учёта регистра).
   // В лог идут только короткие id: само имя не печатаем (лог Actions публичный).
   const q = encodeURIComponent(`*${SEL.slice(5).trim()}*`);
   const [byFamily, byTeller] = await Promise.all([
-    rest(`families?select=id&is_demo=eq.false&name=ilike.${q}&limit=50`),
+    rest(`families?select=id&name=ilike.${q}&limit=50`),
     rest(`storytellers?select=family_id&name=ilike.${q}&limit=50`),
   ]);
   const ids = [...new Set([...byFamily.map((f) => f.id), ...byTeller.map((t) => t.family_id)])];
-  families = ids.length ? await rest(`families?select=id,is_demo,created_at&id=in.(${ids.join(",")})&is_demo=eq.false&order=created_at.asc`) : [];
+  families = ids.length ? await rest(`families?select=id,is_demo,created_at&id=in.(${ids.join(",")})&order=created_at.asc`) : [];
 } else {
-  const all = await rest(`families?select=id,is_demo,created_at&is_demo=eq.false&order=created_at.desc&limit=500`);
+  const all = await rest(`families?select=id,is_demo,created_at&order=created_at.desc&limit=500`);
   const want = SEL.split(",").map((s) => s.trim()).filter(Boolean);
   families = all.filter((f) => want.some((w) => f.id.startsWith(w)));
 }
@@ -146,7 +146,7 @@ for (const fam of families) {
 
   const books = await rest(`books?select=status,built_at,page_count&family_id=eq.${fam.id}&order=created_at.desc&limit=3`);
   if (WORD) await wordReport(fam, stories);
-  log(`## Семья ${short(fam.id)} · создана ${hhmm(fam.created_at)} · историй ${stories.length} · сессий ${sessions.length} · книга: ${books.map((b) => `${b.status}${b.built_at ? " " + hhmm(b.built_at) : ""}${b.page_count ? ", " + b.page_count + " с." : ""}`).join("; ") || "нет"}`);
+  log(`## Семья ${short(fam.id)}${fam.is_demo ? " (демо)" : ""} · создана ${hhmm(fam.created_at)} · историй ${stories.length} · сессий ${sessions.length} · книга: ${books.map((b) => `${b.status}${b.built_at ? " " + hhmm(b.built_at) : ""}${b.page_count ? ", " + b.page_count + " с." : ""}`).join("; ") || "нет"}`);
   log();
 
   // Источник главы: основной ответ + ответы на уточнения (как editSource)

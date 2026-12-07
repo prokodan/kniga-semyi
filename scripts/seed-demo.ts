@@ -1,5 +1,8 @@
 // Демо-семья для питча (I12): пересоздаёт демо целиком за секунды.
-//   npm run seed:demo                      # ключи прода из .env.local (или env); книгу собирает сайт PROD_URL
+// 2B: это фикстура «демо v1» — только локально, в CI (e2e) и на staging. В проде больше не создаётся: демо прода — «Пак» и «Хан»
+// (lib/demo), их не пересоздают. Предохранитель — seedDemoBlocked (lib/demo): сайт с VERCEL_ENV=production отказывает, CLI
+// на облачной базе работает только с SEED_DEMO_TARGET=staging (его ставит Actions → seed-demo).
+//   SEED_DEMO_TARGET=staging npm run seed:demo   # ключи staging из .env.local (или env); книгу собирает сайт PROD_URL
 //                                          # (без PROD_URL — http://localhost:3000, т.е. запущенный npm run dev)
 //   npm run seed:demo -- --illustrate      # + нарисовать «золотые» картинки сказки через ИИ (один раз, OpenAI)
 //   npm run seed:demo -- --skip-book       # без сборки PDF
@@ -37,6 +40,7 @@ import {
 } from "@/fixtures/demo/family";
 import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
 import { listenPath } from "@/lib/book/qr";
+import { seedDemoBlocked } from "@/lib/demo";
 import { TALE_STYLE } from "@/lib/tale/types";
 
 const B = { audio: "audio", books: "books", illustrations: "illustrations" } as const;
@@ -142,6 +146,9 @@ function storyRows(seed: DemoStorySeed, opts: { family_id: string; storyteller_i
 // ---------------- главное ----------------
 
 export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
+  // 2B: в проде демо v1 не создаём (и не удаляем им по пути чужое) — отказ до первого запроса к базе
+  const blocked = seedDemoBlocked();
+  if (blocked) throw new Error(`seed:demo отказ: ${blocked}`);
   const started = Date.now();
   const log = opts.log ?? ((m: string) => console.info(m));
   const { getDb } = await import("@/lib/db");

@@ -10,13 +10,15 @@
 // Ошибка на а)–в) — семью в базе не удаляем, в отчёте «частично» (повторный запуск доделает).
 // Отказывается удалять демо (is_demo, защищённые id) и неоднозначные / неизвестные короткие id; любой отказ — не удаляет ничего.
 // При apply = true нужен confirm «УДАЛИТЬ <N>», N — число семей в плане; иначе отказ без изменений.
+// 2B: include_demo = true (DELETE_INCLUDE_DEMO=1) разрешает is_demo — тогда confirm ровно «УДАЛИТЬ ДЕМО <N>». Защищённые id
+// (демо v2+ «Пак» и «Хан», lib/demo) — никогда.
 // В лог и отчёт — только короткий id, источник, дата и числа: без имён (репозиторий публичный), токенов, текстов и контактов.
 // Запуск: Actions → delete-families (target, families, apply, confirm; по умолчанию staging и dry run). Отчёт → Summary и delete-plan.md.
 import { appendFileSync, writeFileSync } from "node:fs";
 import {
-  PROTECTED_IDS,
   checkConfirm,
   confirmPhrase,
+  familyDeleteFilter,
   ownPaths,
   parsePrefixes,
   runFamilyDeletion,
@@ -31,6 +33,7 @@ const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const SEL = process.env.DELETE_FAMILIES ?? "";
 const APPLY = process.env.DELETE_APPLY === "1";
 const CONFIRM = process.env.DELETE_CONFIRM ?? "";
+const INCLUDE_DEMO = process.env.DELETE_INCLUDE_DEMO === "1";
 const TARGET = process.env.DELETE_TARGET === "prod" ? "prod" : "staging";
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "content-type": "application/json" };
 /** Бакеты с папкой «<familyId>/». */
@@ -170,8 +173,8 @@ async function main() {
   };
 
   const all = await rest<FamilyRow[]>("families?select=id,source,is_demo,created_at&limit=10000");
-  const sel = selectFamilies(parsePrefixes(SEL), all);
-  log(`### delete-families · база **${TARGET}** · ${APPLY ? "🔴 УДАЛЕНИЕ (apply)" : "dry run — ничего не удаляется"} · ${new Date().toISOString()}`);
+  const sel = selectFamilies(parsePrefixes(SEL), all, { includeDemo: INCLUDE_DEMO });
+  log(`### delete-families · база **${TARGET}** · ${APPLY ? "🔴 УДАЛЕНИЕ (apply)" : "dry run — ничего не удаляется"}${INCLUDE_DEMO ? " · include_demo" : ""} · ${new Date().toISOString()}`);
   log("");
   if (sel.refused.length) {
     log("**Отказ — не удалено ничего.** Исправьте список семей:");
@@ -179,7 +182,7 @@ async function main() {
     flush();
     process.exit(1);
   }
-  const bad = checkConfirm(APPLY, CONFIRM, sel.families.length);
+  const bad = checkConfirm(APPLY, CONFIRM, sel.families.length, INCLUDE_DEMO);
   if (bad) {
     log(`**Отказ — не удалено ничего:** ${bad}.`);
     flush();
@@ -189,22 +192,22 @@ async function main() {
   const plans: Plan[] = [];
   for (const f of sel.families) plans.push(await planFor(f));
 
-  log("| семья | источник | создана | строки по таблицам (только непустые) | story_texts | voice_clips | ai_usage → null | файлы audio / photos / books / illustrations | голос voice / voice-public |");
-  log("|---|---|---|---|---|---|---|---|---|");
+  log("| семья | демо | источник | создана | строки по таблицам (только непустые) | story_texts | voice_clips | ai_usage → null | файлы audio / photos / books / illustrations | голос voice / voice-public |");
+  log("|---|---|---|---|---|---|---|---|---|---|");
   for (const p of plans) {
     const rows = CHILDREN.filter((t) => p.rows[t] > 0)
       .map((t) => `${t} ${p.rows[t]}`)
       .join(", ");
     const fl = BUCKETS.map((b) => p.files[b].length).join(" / ");
     const vf = `${p.voice.voice.length} / ${p.voice.voicePublic.length}`;
-    log(`| \`${p.family.id.slice(0, 8)}\` | ${p.family.source} | ${p.family.created_at.slice(0, 10)} | ${rows || "—"} | ${p.storyTexts} | ${p.voiceClips} | ${p.aiUsage} | ${fl} | ${vf} |`);
+    log(`| \`${p.family.id.slice(0, 8)}\` | ${p.family.is_demo ? "да" : "—"} | ${p.family.source} | ${p.family.created_at.slice(0, 10)} | ${rows || "—"} | ${p.storyTexts} | ${p.voiceClips} | ${p.aiUsage} | ${fl} | ${vf} |`);
   }
   const foreign = plans.flatMap((p) => p.foreign);
   if (foreign.length) log(`\nСсылки на файлы вне папки семьи (общие, например голоса демо) — **не удаляются**: ${foreign.length}.`);
-  log("\nОстаются: демо (`is_demo`, защищённые id), все остальные семьи. Схема базы не меняется.");
+  log(`\nОстаются: ${INCLUDE_DEMO ? "защищённые демо v2+ (lib/demo)" : "демо (`is_demo`, защищённые id)"}, все остальные семьи. Схема базы не меняется.`);
 
   if (!APPLY) {
-    log(`\nDry run: ничего не удалено. Чтобы удалить — тот же запуск с \`apply = true\` и confirm «${confirmPhrase(plans.length)}».`);
+    log(`\nDry run: ничего не удалено. Чтобы удалить — тот же запуск с \`apply = true\` и confirm «${confirmPhrase(plans.length, INCLUDE_DEMO)}».`);
     flush();
     return;
   }
@@ -235,9 +238,9 @@ async function main() {
           await rest(`ai_usage?story_id=in.(${part.join(",")})`, { method: "PATCH", body: JSON.stringify({ story_id: null }), headers: { Prefer: "return=minimal" } });
         }
       },
-      // г) строка семьи; предохранитель в самом запросе: не демо и не защищённый id
+      // г) строка семьи; предохранитель в самом запросе: не защищённый id и (без include_demo) не демо
       family: async () => {
-        const gone = await rest<{ id: string }[]>(`families?id=eq.${id}&is_demo=eq.false&id=not.in.(${[...PROTECTED_IDS].join(",")})`, {
+        const gone = await rest<{ id: string }[]>(`families?${familyDeleteFilter(id, INCLUDE_DEMO)}`, {
           method: "DELETE",
           headers: { Prefer: "return=representation" },
         });
