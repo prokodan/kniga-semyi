@@ -27,8 +27,8 @@ test("киоск: PIN → старейшина → согласие → запи
     await page.waitForURL(/\/kiosk\/session\//);
   });
 
-  // #587: в этом прогоне включены все флаги — согласие галочкой (consent_v2), как на /start v2. Голосовое согласие
-  // (киоск v1, как в проде) — e2e/kiosk-v2.prod.spec.ts.
+  // #587: в этом прогоне включены все флаги — согласие галочкой (consent_v2), как на /start v2. Чат 2A: так и в проде
+  // (e2e/kiosk-v2plus.prod.spec.ts); голосовое согласие киоска v1 — в архиве (тег archive/v1-v2).
   await test.step("согласие галочкой и галочка архива АКНЦ", async () => {
     await expect(page.getByRole("heading", { name: "Согласие на запись" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Записать согласие" })).toHaveCount(0);

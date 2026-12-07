@@ -5,6 +5,9 @@ import "server-only";
 // (key = 'invite_mode', value = {"mode": "v2" | "v2new" | "v2plus"}), таблица — та же (миграция 20261203190000). Переключается в
 // /admin/families без выкладки; staging и прод — разные базы, у каждой своя строка.
 // Строки нет, таблицы ещё нет или база не ответила — «не выбран»: labs = TEAM_INVITE_LABS, как до чата D3.
+//
+// @deprecated Чат 2A (07.12): нигде не вызывается — семья по приглашению всегда v2+ (newFamilyLabs("family"),
+// lib/flags/presets.ts), строка invite_mode не читается. Удалить в 2C+.
 import { getDbOrNull } from "@/lib/db";
 import { parseInviteMode, type InviteModeSetting } from "./presets";
 

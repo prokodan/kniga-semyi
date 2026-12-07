@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 // Окружение тестов включает все флаги; здесь — только сборщик, чтобы подфлаг ОТК judge_pairwise решали labs семьи
-vi.stubEnv("FLAGS_ON", "book_assembler");
+vi.stubEnv("FLAGS_ON", "v1,book_assembler"); // чат 2A: «v1» — остальные флаги v2+ не по умолчанию, как до 07.12
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AiRouter } from "@/lib/ai/router";

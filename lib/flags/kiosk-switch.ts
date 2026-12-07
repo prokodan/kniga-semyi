@@ -7,10 +7,13 @@ import "server-only";
 // 20261203190000. Строки нет — решает окружение; кнопка «Как в окружении» её удаляет. Так прод включается и выключается
 // без выкладки и без смены переменных Vercel, а staging и прод — разные базы, у каждой своя строка.
 // Таблицы ещё нет (выкладка раньше миграции) или база не ответила — «не задан», решает окружение.
+//
+// Чат 2A (07.12): «новая v2+» — единственная версия. Новая семья киоска всегда получает снимок v2+ киоска
+// (kioskNewFamilyLabs), переключатели из app_settings не читаются; чтение и запись ниже — мёртвый код до 2C+.
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "./index";
 import { parseKioskSetting, resolveKioskV2, type KioskSwitchSetting, type KioskV2State } from "./kiosk";
-import { kioskModeLabs, parseKioskMode, type KioskModeSetting } from "./presets";
+import { newFamilyLabs, parseKioskMode, type KioskModeSetting } from "./presets";
 import type { FlagName } from "./registry";
 
 export const KIOSK_SETTING_KEY = "kiosk_v2";
@@ -53,23 +56,30 @@ async function readSetting(): Promise<KioskSwitchSetting> {
   }
 }
 
-/** Действует ли сейчас «Киоск на v2», откуда это решение и какой режим у новых семей киоска. */
+/**
+ * Действует ли сейчас «Киоск на v2», откуда это решение и какой режим у новых семей киоска.
+ * @deprecated Чат 2A (07.12): нигде не вызывается — новая семья киоска всегда v2+. Удалить в 2C+ вместе с setKioskV2,
+ * setKioskMode и флагом kiosk_v2.
+ */
 export async function kioskV2State(): Promise<KioskV2ModeState> {
   const [setting, mode] = await Promise.all([readSetting(), readMode()]);
   return { ...resolveKioskV2(setting, flag("kiosk_v2")), mode };
 }
 
-/** labs, которые получит новая семья киоска: пусто (v1), KIOSK_LABS или набор выбранного режима. */
-export function kioskNewFamilyLabs(state: KioskV2State & { mode?: KioskModeSetting }): string[] {
-  return kioskModeLabs(state.on, state.mode ?? null);
+/**
+ * labs, которые получит новая семья киоска. Чат 2A (07.12): всегда снимок «новой v2+» киоска (newFamilyLabs("kiosk")) —
+ * «Киоск на v2» и режим новых семей киоска (app_settings kiosk_v2 / kiosk_v2_mode) больше не читаются.
+ */
+export function kioskNewFamilyLabs(): string[] {
+  return newFamilyLabs("kiosk");
 }
 
 /**
- * #728: новая семья киоска будет с флагом? — решаем по тем labs, которые она получит (KIOSK_LABS при «Киоск на v2»)
- * или по окружению. Карточка старейшины показывает поле, ручка пишет — по одному правилу.
+ * #728: новая семья киоска будет с флагом? — решаем по тем labs, которые она получит (снимок v2+ киоска).
+ * Карточка старейшины показывает поле, ручка пишет — по одному правилу.
  */
-export function kioskNewFamilyFlag(name: FlagName, state: KioskV2State & { mode?: KioskModeSetting }): boolean {
-  return flag(name, { labs: kioskNewFamilyLabs(state) });
+export function kioskNewFamilyFlag(name: FlagName): boolean {
+  return flag(name, { labs: kioskNewFamilyLabs() });
 }
 
 /** Переключатель из админки: true / false — вручную, null — «как в окружении» (строку удаляем). */

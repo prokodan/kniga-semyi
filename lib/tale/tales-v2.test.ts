@@ -27,11 +27,10 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-/** Как в Production: FLAGS_ON не задан — все флаги выключены; only — включить отдельные */
+/** Как в Production до 07.12 (откат FLAGS_ON=v1): все флаги выключены; only — включить отдельные */
 const flags = (only = "") => {
   process.env.VERCEL_ENV = "production";
-  if (only) process.env.FLAGS_ON = only;
-  else delete process.env.FLAGS_ON;
+  process.env.FLAGS_ON = only ? `v1,${only}` : "v1"; // чат 2A: «v1» — флаги v2+ не по умолчанию, как Production до 07.12
 };
 
 async function family(chapters: number, opts: { name?: string; gender?: "f" | "m"; packs?: string[]; langs?: ("ru" | "ko" | "kk")[] } = {}) {

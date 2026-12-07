@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { kioskNewFamilyFlag, kioskNewFamilyLabs, kioskV2State } from "@/lib/flags/kiosk-switch";
+import { kioskNewFamilyFlag, kioskNewFamilyLabs } from "@/lib/flags/kiosk-switch";
 import { setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
 import { kioskError, ok, requireKioskApi } from "../_lib/http";
@@ -37,7 +37,8 @@ const Fields = z.object({
 // name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр),
 // storytellerGender? (f | m — #728, пишется, только если у новой семьи будет флаг storyteller_gender).
 // Создаёт families (source = 'kiosk') + storytellers. Ответ 201: { familyId, storytellerId, volunteerId, url }.
-// #587: «Киоск на v2» включён (флаг kiosk_v2 / переключатель в /admin/families) — семье сразу labs = KIOSK_LABS.
+// #587 → чат 2A (07.12): семье сразу labs = снимок «новой v2+» киоска (newFamilyLabs("kiosk")); «Киоск на v2» и режим
+// новых семей киоска (app_settings) больше не читаются.
 export async function POST(req: Request) {
   try {
     await requireKioskApi();
@@ -72,9 +73,8 @@ export async function POST(req: Request) {
       photo = { bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type };
     }
 
-    const v2 = await kioskV2State();
-    const labs = kioskNewFamilyLabs(v2); // чат P4: KIOSK_LABS или набор режима «v2» / «новая v2» (/admin/families)
-    const gender = kioskNewFamilyFlag("storyteller_gender", v2) ? (f.storytellerGender ?? null) : null;
+    const labs = kioskNewFamilyLabs(); // чат 2A: всегда снимок «новой v2+» киоска, app_settings не читаются
+    const gender = kioskNewFamilyFlag("storyteller_gender") ? (f.storytellerGender ?? null) : null;
     const { family, storyteller } = await store.createElder({
       labs,
       ...(gender ? { gender } : {}),

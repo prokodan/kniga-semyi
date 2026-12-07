@@ -7,7 +7,7 @@ import { FLAG_NAMES } from "@/lib/flags/registry";
 
 // чат U: эти тесты — словарь без слоя написания (name_spelling выключен, остальные флаги включены, как раньше);
 // со слоем — тест в конце файла
-beforeAll(() => vi.stubEnv("FLAGS_ON", FLAG_NAMES.filter((n) => n !== "name_spelling").join(",")));
+beforeAll(() => vi.stubEnv("FLAGS_ON", ["v1", ...FLAG_NAMES.filter((n) => n !== "name_spelling")].join(",")));
 afterAll(() => vi.unstubAllEnvs());
 import { POST as createFamily } from "../../route";
 import { GET as list, POST as add } from "./route";
@@ -207,7 +207,7 @@ describe("#412 #414 (флаг family_review — в тестах включён)"
 
 describe("чат U (флаг name_spelling): правка словаря — замена при показе", () => {
   it("ответ «Сохранили — имя обновится…», главы в базе прежние, перевода нет; 10 правок подряд — каждая сразу", async () => {
-    vi.stubEnv("FLAGS_ON", "name_spelling");
+    vi.stubEnv("FLAGS_ON", "v1,name_spelling"); // чат 2A: «v1» — флаги v2+ не по умолчанию
     try {
       const f = await newFamily();
       const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы с Вовой дружили.");
@@ -229,7 +229,7 @@ describe("чат U (флаг name_spelling): правка словаря — з�
       const { loadSpellings } = await import("@/lib/spelling/store");
       expect((await loadSpellings(f.familyId)).map((s) => `${s.from_ru}→${s.to_ru}`)).toEqual(["Вова→Володя", ...ids.map((_, i) => `Посёлок${i}→Аул${i}`)]);
     } finally {
-      vi.stubEnv("FLAGS_ON", FLAG_NAMES.filter((n) => n !== "name_spelling").join(","));
+      vi.stubEnv("FLAGS_ON", ["v1", ...FLAG_NAMES.filter((n) => n !== "name_spelling")].join(","));
     }
   });
 });
