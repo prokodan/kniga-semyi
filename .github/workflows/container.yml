@@ -1,0 +1,136 @@
+name: container
+
+# А2а (ADR 0001 §2.5, docs/HOSTING.md): приложение как обычный контейнер — docker build → запуск → /api/health = ok.
+# Как в e2e: AI_MODE=mock и локальная база Supabase (Docker на раннере); ключи и адреса — только при запуске контейнера,
+# в образе секретов нет (шаг «В образе нет секретов» это проверяет). Не обязательная проверка слияния: идёт, когда
+# менялось то, что влияет на образ (Dockerfile, next.config.ts, lib/hosting, package*.json, сам workflow), и вручную.
+# arm64 (раннер Oracle Ampere, Yandex Cloud на arm) — вручную: workflow_dispatch с arm64=true (сборка под QEMU, долгая).
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - next.config.ts
+      - package.json
+      - package-lock.json
+      - lib/hosting/**
+      - .github/workflows/container.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - next.config.ts
+      - lib/hosting/**
+      - .github/workflows/container.yml
+  workflow_dispatch:
+    inputs:
+      arm64:
+        description: Дополнительно собрать linux/arm64 (QEMU, ~20–40 мин)
+        type: boolean
+        default: false
+
+concurrency:
+  group: container-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    name: container
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
+    timeout-minutes: 30
+    env:
+      IMAGE: kniga-semyi:ci
+      APP_PORT: "3300"
+      SB_URL: http://127.0.0.1:54321
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/supabase-cli
+      - name: Supabase локально (фоном)
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then supabase stop --no-backup > /dev/null 2>&1 || true; fi
+          nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
+            > "$RUNNER_TEMP/supabase.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/supabase.pid"
+      - name: docker build
+        run: |
+          docker build -t "$IMAGE" --build-arg GIT_SHA="$GITHUB_SHA" --build-arg NEXT_PUBLIC_SUPABASE_URL="$SB_URL" .
+          size=$(docker image inspect "$IMAGE" --format '{{.Size}}')
+          echo "Образ $IMAGE ($(docker image inspect "$IMAGE" --format '{{.Architecture}}')): $((size / 1024 / 1024)) МБ"
+          echo "### Образ: $((size / 1024 / 1024)) МБ ($(docker image inspect "$IMAGE" --format '{{.Architecture}}'))" >> "$GITHUB_STEP_SUMMARY"
+          docker history --no-trunc --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE" | head -12 | cut -c1-160
+      - name: В образе нет секретов
+        run: |
+          # окружение образа (то, что зашито ENV) — только публичные настройки; ключей и адресов баз быть не должно
+          env_dump=$(docker image inspect "$IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}')
+          echo "$env_dump" | sed -E 's/=.*/=…/'
+          if echo "$env_dump" | grep -Eq '^(SUPABASE_SERVICE_ROLE_KEY|ADMIN_PIN|CRON_SECRET|TOKEN_PEPPER|OPENAI_API_KEY|GOOGLE_[A-Z_]*KEY|TELEGRAM_BOT_TOKEN)='; then
+            echo "::error::в ENV образа есть секрет"; exit 1
+          fi
+          # и файлов окружения внутри
+          left=$(docker run --rm --entrypoint sh "$IMAGE" -c "find /app -maxdepth 2 -name '.env*' ! -name '.env.example'")
+          [ -z "$left" ] || { echo "$left"; echo "::error::в образе лежит файл окружения"; exit 1; }
+      - name: Ждём Supabase
+        run: |
+          pid=$(cat "$RUNNER_TEMP/supabase.pid")
+          for i in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          tail -n 20 "$RUNNER_TEMP/supabase.log"
+          supabase status -o env > "$RUNNER_TEMP/sb.env"
+          set -a; . "$RUNNER_TEMP/sb.env"; set +a
+          key="${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          [ -n "$key" ] || { echo "::error::supabase start не поднял стек — см. лог выше"; exit 1; }
+          # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
+          echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Запуск контейнера (без VERCEL_*)
+        run: |
+          docker run -d --name app --network host \
+            -e PORT="$APP_PORT" -e HOSTNAME=127.0.0.1 \
+            -e AI_MODE=mock -e APP_ENV=production -e REGION=ci -e APP_ORIGIN="http://127.0.0.1:$APP_PORT" \
+            -e GEO_COUNTRY_HEADER=x-lb-country -e FLAGS_ON=family_region \
+            -e NEXT_PUBLIC_SUPABASE_URL="$SB_URL" -e SUPABASE_SERVICE_ROLE_KEY \
+            "$IMAGE"
+          for i in $(seq 1 60); do
+            curl -fsS "http://127.0.0.1:$APP_PORT/api/health" > /dev/null 2>&1 && break
+            [ "$(docker inspect -f '{{.State.Running}}' app)" = "true" ] || { docker logs app; echo "::error::контейнер остановился"; exit 1; }
+            sleep 2
+          done
+      - name: /api/health = ok
+        run: |
+          body=$(curl -sS "http://127.0.0.1:$APP_PORT/api/health")
+          echo "$body" | jq '{status, db, env, region, commit, ai_mode}'
+          want=$(echo "$GITHUB_SHA" | cut -c1-7)
+          echo "$body" | jq -e --arg c "$want" '.status == "ok" and .db == "ok" and .env == "production" and .region == "ci" and .commit == $c and .ai_mode == "mock"' > /dev/null \
+            || { docker logs app | tail -30; echo "::error::/api/health не ok — см. вывод выше"; exit 1; }
+      - name: Страна на /start — из заголовка балансировщика
+        run: |
+          for c in RU KG; do
+            curl -fsS -H "x-lb-country: $c" "http://127.0.0.1:$APP_PORT/start" | grep -q "value=\"$c\" selected" \
+              || { echo "::error::/start не предзаполнил регион $c по заголовку x-lb-country"; exit 1; }
+          done
+          # без заголовка — KZ
+          curl -fsS "http://127.0.0.1:$APP_PORT/start" | grep -q 'value="KZ" selected' || { echo "::error::без заголовка ожидался KZ"; exit 1; }
+      - name: Лог контейнера
+        if: always()
+        run: docker logs app 2>&1 | tail -40 || true
+      - name: Остановить (свой раннер)
+        if: always()
+        run: |
+          docker rm -f app > /dev/null 2>&1 || true
+          supabase stop --no-backup > /dev/null 2>&1 || true
+
+  arm64:
+    name: container-arm64
+    if: github.event_name == 'workflow_dispatch' && inputs.arm64
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: QEMU и сборка linux/arm64 (без запуска, только проверка, что образ собирается)
+        run: |
+          docker run --privileged --rm tonistiiv/binfmt --install arm64
+          docker buildx create --use > /dev/null
+          docker buildx build --platform linux/arm64 --build-arg GIT_SHA="$GITHUB_SHA" -t kniga-semyi:arm64 --load .
+          docker image inspect kniga-semyi:arm64 --format 'Образ arm64: {{.Architecture}} {{.Size}} байт'

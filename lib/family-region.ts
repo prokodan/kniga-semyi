@@ -28,7 +28,7 @@ export function isFamilyRegion(v: unknown): v is FamilyRegion {
 }
 
 /**
- * Значение, отмеченное на /start заранее, по заголовку `x-vercel-ip-country` (двухбуквенный код страны).
+ * Значение, отмеченное на /start заранее, по стране клиента (`geoCountry` из lib/hosting: x-vercel-ip-country или заголовок балансировщика контейнера).
  * Нет заголовка (локально, превью без Vercel) — KZ; страна вне списка — «другая страна».
  */
 export function regionFromCountry(

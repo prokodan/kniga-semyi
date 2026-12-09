@@ -10,6 +10,7 @@
 //
 // Служебные скрипты (repair-chapters, бэкфиллы словаря и написаний) отсеивают ТОЛЬКО фикстуру (notSeededDemoFilter), а не
 // is_demo: иначе после пометки демо v2+ перестали бы получать починки, и их книги отстали бы от всех.
+import { appEnvRaw } from "@/lib/hosting";
 import { DEMO_FAMILY_IDS } from "@/fixtures/demo/family";
 
 export interface ProdDemo {
@@ -42,12 +43,12 @@ export function notSeededDemoFilter(): string {
 /**
  * Можно ли пересоздать фикстуру «демо v1» (seed-demo: кнопка «Сбросить демо» в /admin, npm run seed:demo, Actions → seed-demo).
  * null — можно; иначе причина отказа. В проде — никогда: старые демо оттуда удалены, их токены лежат в публичном репо (#827).
- *   • сайт: VERCEL_ENV=production → нельзя; preview (база staging) и локально → можно;
+ *   • сайт: production (APP_ENV / VERCEL_ENV) → нельзя; preview (база staging) и локально → можно;
  *   • CLI / Actions: локальная база (127.0.0.1 / localhost) → можно; облачная — только с SEED_DEMO_TARGET=staging
  *     (его ставит workflow seed-demo); ключи прода в .env.local без этой переменной → отказ.
  */
 export function seedDemoBlocked(env: Record<string, string | undefined> = process.env): string | null {
-  const vercel = (env.VERCEL_ENV ?? "").trim().toLowerCase();
+  const vercel = (appEnvRaw(env) ?? "").toLowerCase(); // А2а: APP_ENV, иначе VERCEL_ENV (lib/hosting)
   if (vercel === "production") return "в проде демо v1 больше не создаётся (2B): демо прода — «Пак» и «Хан», их не пересоздают";
   if (vercel === "preview") return null;
   const url = (env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim();

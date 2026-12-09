@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
+  // А2а (ADR 0001 §2.5): один и тот же код — на Vercel и в контейнере. Контейнер собирается из .next/standalone (Dockerfile).
+  // На Vercel (там задана VERCEL) вывод не меняем: сборку и упаковку функций ведёт сам Vercel.
+  ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
   headers: securityHeaders,
   // Промпты читаются с диска в серверных функциях — включаем их в бандл Vercel.
   outputFileTracingIncludes: {
