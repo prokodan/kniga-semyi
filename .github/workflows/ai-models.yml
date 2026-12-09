@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   ai-models:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-latest' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 10
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

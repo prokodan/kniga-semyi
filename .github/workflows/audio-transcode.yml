@@ -41,7 +41,7 @@ permissions:
 
 jobs:
   transcode:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-latest' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 30
     strategy:
       fail-fast: false

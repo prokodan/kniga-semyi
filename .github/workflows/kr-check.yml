@@ -38,7 +38,7 @@ permissions:
 
 jobs:
   kr-check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.LIGHT_RUNNER || 'ubuntu-latest') }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 10
     env:
       NEXT_TELEMETRY_DISABLED: "1"

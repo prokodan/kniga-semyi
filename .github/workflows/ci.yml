@@ -7,6 +7,10 @@ name: ci
 #  • только docs/** и *.md: шаг docs-only → тяжёлые шаги пропускаются ВНУТРИ job (проверки остаются зелёными для слияния);
 #  • e2e и e2e-prod идут на runner из переменной репозитория HEAVY_RUNNER (по умолчанию ubuntu-latest; свой — метка
 #    kniga-heavy); PR из форков — всегда на ubuntu-latest.
+# z6/p2b: job ci (и все остальные лёгкие workflows) — runner из переменной LIGHT_RUNNER (метка kniga-light, вторая служба
+#   на той же ВМ; по умолчанию ubuntu-latest / ubuntu-slim); PR из форков — всегда облако. Лёгкие job не поднимают Supabase
+#   (54321…) и сайт (3000) — ci = vitest + PGlite в памяти + next build, поэтому два раннера на одной ВМ не мешают друг другу.
+#   Всегда в облаке — только cron-pulse (должен работать при упавшей ВМ).
 on:
   pull_request:
   push:
@@ -29,7 +33,7 @@ jobs:
     name: ci
     # ночной прогон — только e2e
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.LIGHT_RUNNER || 'ubuntu-latest') }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 15
     env:
       AI_MODE: mock
