@@ -174,6 +174,8 @@ const cfg: BotConfig = {
   pseudoSalt: "test-salt",
   limits: { dbBytes: 500 * 1024 * 1024, storageBytes: 1024 * 1024 * 1024 },
   vercelEnv: "production",
+  runnerOfflineMin: 20,
+  oracleUrl: "https://cloud.oracle.com/compute/instances",
 };
 
 class Tg implements TelegramApi {
@@ -197,6 +199,21 @@ class Gh implements GithubApi {
   async listPulls(): Promise<GhPull[]> {
     return [{ number: 901, title: `[P1a] семья ${NAME} ${FAMILY_ID}`, body: STORY, state: "open", html_url: "https://github.com/x/pull/901", user: null, merged_at: null, created_at: ago(180), head: { sha: "abc123" } }];
   }
+  async listRunners() {
+    return [];
+  }
+  async getVariable() {
+    return null;
+  }
+  async setVariable() {}
+  async listQueuedJobs() {
+    return [];
+  }
+  async cancelRun() {}
+  async runStatus() {
+    return null;
+  }
+  async rerunFailedJobs() {}
   async findMilestone() {
     return null;
   }

@@ -12,6 +12,7 @@ import { GithubReadOnlyError, type GithubApi } from "./github";
 import { BACK, BALANCE, DIGEST, HEALTH, HELP, HELP_BACK, menu, prefsKeyboard, ROLE } from "./keyboards";
 import { decide, decideAlert, formatEvent, PREF_LABELS, type NotifyEvent, type Prefs } from "./notify";
 import type { Ops } from "./ops";
+import { runnerStatusText, runnerTick } from "./runner";
 import { scrub } from "./privacy";
 import type { BalanceProvider, BotStore, BotUser } from "./store";
 import { buildOverview } from "./tasks";
@@ -310,6 +311,8 @@ export function createBot(deps: BotDeps) {
         return tg.send(ctx.chatId, flagsView());
       case "/work":
         return tg.send(ctx.chatId, await workView());
+      case "/runner":
+        return tg.send(ctx.chatId, await runnerStatusText({ cfg, gh, store, now }));
       case "/today":
         return tg.send(ctx.chatId, await todayView());
       case "/funnel":
@@ -502,6 +505,25 @@ export function createBot(deps: BotDeps) {
    */
   async function alertsTick(selfHealth?: HealthResult | null): Promise<{ active: number; sent: boolean; reason?: string }> {
     if (!v2()) return { active: 0, sent: false, reason: "флаг bot_v2 выключен" };
+    const r = await serviceAlertsTick(selfHealth);
+    await runnerWatch().catch((err) => console.error("[runner]", (err as Error).message.slice(0, 200)));
+    return r;
+  }
+
+  /** P1e: сторож своего раннера в том же тике. Раннер общий на репозиторий — только прод (staging не дублирует). */
+  async function runnerWatch() {
+    if (cfg.vercelEnv && cfg.vercelEnv !== "production") return;
+    const r = await runnerTick({ cfg, gh, store, now });
+    for (const err of r.errors) console.error("[runner]", err);
+    if (!r.messages.length || !cfg.chatId) return;
+    const prefs = await store.getPrefs(cfg.chatId);
+    for (const m of r.messages) {
+      const d = decideAlert(m.critical, prefs, now());
+      if (d.deliver) await tg.send(cfg.chatId, m.html, { silent: d.silent });
+    }
+  }
+
+  async function serviceAlertsTick(selfHealth?: HealthResult | null): Promise<{ active: number; sent: boolean; reason?: string }> {
     const { alerts } = await collectAlerts(selfHealth);
     const state = await store.getAlertState();
     const plan = planAlerts(alerts, state, now());

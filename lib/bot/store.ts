@@ -21,13 +21,39 @@ export interface BotStore {
   /** P1a (bot_v2): активные тревоги — когда началась и когда последний раз отправлена (антиспам). */
   getAlertState(): Promise<AlertState>;
   saveAlertState(s: AlertState): Promise<void>;
+  /** P1e (bot_v2): сторож своего раннера — что переключил бот, когда раннер ушёл офлайн, когда слали тревогу. */
+  getRunnerState(): Promise<RunnerState>;
+  saveRunnerState(s: RunnerState): Promise<void>;
 }
+
+/**
+ * P1e: состояние сторожа раннера. По имени переменной репозитория (HEAVY_RUNNER / LIGHT_RUNNER).
+ * Только метки, значения переменных и время — без ПД.
+ */
+export type RunnerWatch = {
+  /** С какого момента раннер замечен офлайн (первая проверка, на которой его не было в сети). */
+  offlineSince?: string;
+  /** Когда последний раз ушла тревога «не в сети» (повтор — не чаще раза в 2 часа). */
+  alertedAt?: string;
+  /** Переключение сделал бот: что стояло до (метка раннера), что записали, когда. Нет поля — переменную менял человек. */
+  switched?: { from: string; to: string; at: string };
+};
+export type RunnerState = {
+  watch?: Record<string, RunnerWatch>;
+  /** Прогоны, которые бот отменил (job висели в очереди) и должен перезапустить после остановки: id → когда отменён. */
+  rerun?: Record<string, string>;
+  /** Тревога «нет прав» уже отправлена (до исправления — тишина). Время отправки. */
+  forbiddenAt?: string;
+};
 
 /** Ключ тревоги → { текст, с какого момента, когда отправлена }. Только обезличенные строки. */
 export type AlertState = Record<string, { text: string; since: string; sentAt: string; critical: boolean }>;
 
 /** Служебная строка bot_settings (chat_id = -2): prefs = AlertState. */
 const ALERTS_ROW = -2;
+
+/** Служебная строка bot_settings (chat_id = -3): prefs = RunnerState (P1e). */
+const RUNNER_ROW = -3;
 
 export type BalanceProvider = "gemini" | "openai";
 export type Balances = Partial<Record<BalanceProvider, { usd: number; at: string }>>;
@@ -80,6 +106,13 @@ export class MemoryBotStore implements BotStore {
   async saveAlertState(s: AlertState) {
     this.alerts = structuredClone(s);
   }
+  runner: RunnerState = {};
+  async getRunnerState() {
+    return structuredClone(this.runner);
+  }
+  async saveRunnerState(s: RunnerState) {
+    this.runner = structuredClone(s);
+  }
 }
 
 export class SupabaseBotStore implements BotStore {
@@ -111,38 +144,40 @@ export class SupabaseBotStore implements BotStore {
       .upsert({ chat_id: chatId, prefs, updated_at: new Date().toISOString() });
     if (error) throw new Error(`bot_settings: ${error.message}`);
   }
-  async getLastDigest() {
-    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", LAST_DIGEST_ROW).maybeSingle();
+  /** Служебные строки bot_settings (chat_id ≤ 0): один обращение к таблице на чтение и на запись. */
+  private async readRow<T>(chatId: number): Promise<T | undefined> {
+    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", chatId).maybeSingle();
     if (error) throw new Error(`bot_settings: ${error.message}`);
-    const d = data?.prefs as Partial<LastDigest> | undefined;
+    return data?.prefs as T | undefined;
+  }
+  private async writeRow(chatId: number, prefs: unknown) {
+    const { error } = await this.db.from("bot_settings").upsert({ chat_id: chatId, prefs, updated_at: new Date().toISOString() });
+    if (error) throw new Error(`bot_settings: ${error.message}`);
+  }
+
+  async getLastDigest() {
+    const d = await this.readRow<Partial<LastDigest>>(LAST_DIGEST_ROW);
     return d?.html && d.at ? { html: d.html, at: d.at } : null;
   }
   async saveLastDigest(d: LastDigest) {
-    const { error } = await this.db
-      .from("bot_settings")
-      .upsert({ chat_id: LAST_DIGEST_ROW, prefs: d, updated_at: new Date().toISOString() });
-    if (error) throw new Error(`bot_settings: ${error.message}`);
+    await this.writeRow(LAST_DIGEST_ROW, d);
   }
   async getBalances() {
-    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", BALANCES_ROW).maybeSingle();
-    if (error) throw new Error(`bot_settings: ${error.message}`);
-    return ((data?.prefs as Balances | undefined) ?? {}) as Balances;
+    return ((await this.readRow<Balances>(BALANCES_ROW)) ?? {}) as Balances;
   }
   async saveBalances(b: Balances) {
-    const { error } = await this.db
-      .from("bot_settings")
-      .upsert({ chat_id: BALANCES_ROW, prefs: b, updated_at: new Date().toISOString() });
-    if (error) throw new Error(`bot_settings: ${error.message}`);
+    await this.writeRow(BALANCES_ROW, b);
   }
   async getAlertState() {
-    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", ALERTS_ROW).maybeSingle();
-    if (error) throw new Error(`bot_settings: ${error.message}`);
-    return ((data?.prefs as AlertState | undefined) ?? {}) as AlertState;
+    return ((await this.readRow<AlertState>(ALERTS_ROW)) ?? {}) as AlertState;
   }
   async saveAlertState(s: AlertState) {
-    const { error } = await this.db
-      .from("bot_settings")
-      .upsert({ chat_id: ALERTS_ROW, prefs: s, updated_at: new Date().toISOString() });
-    if (error) throw new Error(`bot_settings: ${error.message}`);
+    await this.writeRow(ALERTS_ROW, s);
+  }
+  async getRunnerState() {
+    return ((await this.readRow<RunnerState>(RUNNER_ROW)) ?? {}) as RunnerState;
+  }
+  async saveRunnerState(s: RunnerState) {
+    await this.writeRow(RUNNER_ROW, s);
   }
 }
