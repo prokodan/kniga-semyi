@@ -88,6 +88,9 @@ test("семья без согласия (не через /start): запасн�
   await page.goto(`/f/${token}`);
   await page.waitForURL(new RegExp(`/consent/${token}$`));
   await expect(page.getByRole("heading", { name: "Перед первым рассказом" })).toBeVisible();
+  // чат 2C-7: приветствие у всех, и на /record оно встаёт раньше проверки согласия (так в проде с 07.12) — его проверяет
+  // welcome.family.spec, здесь отмечаем пройденным заранее
+  await skipWelcome(page, token);
   await page.goto(`/record/${token}`);
   await page.waitForURL(new RegExp(`/consent/${token}\\?next=record$`));
 
@@ -98,7 +101,6 @@ test("семья без согласия (не через /start): запасн�
   await expect(page.locator("footer").getByRole("link", { name: "Политика конфиденциальности" })).toBeVisible();
   await shot(page, "05-screen");
   await page.getByRole("checkbox", { name: CHECKBOX }).check();
-  await skipWelcome(page, token); // чат 2C-7: приветствие у всех — проверяет welcome.family.spec, здесь — сразу к вопросу
   await go.click();
   await firstAnswer(page);
 

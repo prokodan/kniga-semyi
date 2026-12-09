@@ -49,7 +49,7 @@ test("RU + KR по ссылке АКНЦ: как было — снимки /star
 
   await page.goto(`/f/${DEMO_FAMILY.access_token}`);
   await expect(page.getByText("Книга семьи · 우리 이야기")).toBeVisible();
-  await expect(page.locator('h3 [lang="ko"]').first()).toBeVisible(); // подписи разделов по-корейски
+  await expect(page.getByTestId("toc").locator('[lang="ko"]').first()).toBeVisible(); // подписи разделов по-корейски (оглавление хаба, чат 2C-7)
   await shot(page, "kr-04-f-demo");
 });
 
