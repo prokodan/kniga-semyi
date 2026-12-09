@@ -6,6 +6,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import type { Family, Story, Storyteller } from "@/lib/types";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { familyMatchesToken, getFamilyStore, isTokenShape, MemoryFamilyStore } from "@/lib/db/access";
 import { audioPartsOf } from "@/lib/pipeline/parts";
 import { playablePath } from "./playable";
@@ -72,24 +73,23 @@ export function audioStoragePath(audioUrl: string): string {
 export async function audioSignedUrl(audioUrl: string | null): Promise<string | null> {
   if (!audioUrl) return null;
   if (/^https?:\/\//i.test(audioUrl)) return audioUrl;
-  const db = getDbOrNull();
-  if (!db) return null;
-  const { data, error } = await db.storage.from(BUCKETS.audio).createSignedUrl(audioStoragePath(audioUrl), AUDIO_TTL);
-  if (error || !data) {
-    console.error("[chapter] ссылка на аудио:", error?.message);
+  const store = objectStoreOrNull();
+  if (!store) return null;
+  try {
+    return await store.signGet(BUCKETS.audio, audioStoragePath(audioUrl), AUDIO_TTL);
+  } catch (e) {
+    console.error("[chapter] ссылка на аудио:", e instanceof Error ? e.message : e);
     return null;
   }
-  return data.signedUrl;
 }
 
 /** Подписанная ссылка на фото рассказчика (или null). */
 export async function photoSignedUrl(photoPath: string | null, ttl = PHOTO_TTL): Promise<string | null> {
   if (!photoPath) return null;
   if (/^https?:\/\//i.test(photoPath)) return photoPath;
-  const db = getDbOrNull();
-  if (!db) return null;
-  const { data, error } = await db.storage.from(BUCKETS.photos).createSignedUrl(photoPath, ttl);
-  return error || !data ? null : data.signedUrl;
+  const store = objectStoreOrNull();
+  if (!store) return null;
+  return store.signGet(BUCKETS.photos, photoPath, ttl).catch(() => null);
 }
 
 /** Годы жизни для подписи: «1941 г. р.» или «1941–2020». */
@@ -182,15 +182,17 @@ export async function chapterAudioParts(story: Pick<Story, "id" | "audio_url" | 
  * всего ответа). Сбой пакета — по одной, как раньше (audioSignedUrl).
  */
 export async function playableSignedUrls(audioUrls: (string | null)[]): Promise<(string | null)[]> {
-  const db = getDbOrNull();
+  const store = objectStoreOrNull();
   const stored = audioUrls.map((u) => (u && !/^https?:\/\//i.test(u) ? audioStoragePath(u) : null));
-  if (!db || !stored.some(Boolean)) return Promise.all(audioUrls.map((u) => audioSignedUrl(u)));
+  if (!store || !stored.some(Boolean)) return Promise.all(audioUrls.map((u) => audioSignedUrl(u)));
   const copies = stored.map((p) => playablePath(p));
   const paths = [...new Set([...stored, ...copies].filter((p): p is string => Boolean(p)))];
-  const { data, error } = await db.storage.from(BUCKETS.audio).createSignedUrls(paths, AUDIO_TTL);
-  if (error || !data) return Promise.all(audioUrls.map((u) => audioSignedUrl(u)));
-  const signed = new Map<string, string>();
-  for (const row of data) if (row.path && row.signedUrl && !row.error) signed.set(row.path, row.signedUrl);
+  let signed: Map<string, string>;
+  try {
+    signed = await store.signGetMany(BUCKETS.audio, paths, AUDIO_TTL);
+  } catch {
+    return Promise.all(audioUrls.map((u) => audioSignedUrl(u)));
+  }
   return audioUrls.map((u, i) => {
     if (!u) return null;
     if (!stored[i]) return u; // https-ссылка — как есть

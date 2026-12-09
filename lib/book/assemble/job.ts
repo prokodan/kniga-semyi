@@ -49,6 +49,7 @@ import { JudgeUnratedError, assembleOnce, readerText, type OriginSource } from "
 import type { ChapterChecks, CheckIssue, Composed } from "./checks";
 import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
 import { BUCKETS } from "@/lib/db";
+import { getBytes, getObjectStore } from "@/lib/db/storage";
 import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, type TimedWord } from "./align";
 import { readTouched } from "./fragments";
 import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
@@ -843,19 +844,24 @@ async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Lo
 
 /** Аудио из бакета audio (или по ссылке) → base64 и тип. */
 async function downloadAudio(db: SupabaseClient, url: string): Promise<{ base64: string; mimeType: string }> {
-  let blob: Blob;
+  let bytes: Uint8Array;
+  let type: string;
   if (/^https?:\/\//i.test(url)) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`аудио по ссылке: HTTP ${res.status}`);
-    blob = await res.blob();
+    const blob = await res.blob();
+    bytes = new Uint8Array(await blob.arrayBuffer());
+    type = blob.type;
   } else {
     const path = url.replace(/^\/+/, "").replace(new RegExp(`^${BUCKETS.audio}/`), "");
-    const { data, error } = await db.storage.from(BUCKETS.audio).download(path);
-    if (error || !data) throw new Error(`аудио из хранилища: ${error?.message ?? "файл не найден"}`);
-    blob = data;
+    const file = await getBytes(getObjectStore(db), BUCKETS.audio, path).catch((e: unknown) => {
+      throw new Error(`аудио из хранилища: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    if (!file) throw new Error("аудио из хранилища: файл не найден");
+    ({ bytes, contentType: type } = file);
   }
-  if (!blob.size) throw new Error("аудиофайл пустой");
-  return { base64: Buffer.from(await blob.arrayBuffer()).toString("base64"), mimeType: audioMimeOf(blob.type, url) };
+  if (!bytes.length) throw new Error("аудиофайл пустой");
+  return { base64: Buffer.from(bytes).toString("base64"), mimeType: audioMimeOf(type, url) };
 }
 
 /**

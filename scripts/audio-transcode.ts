@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { playablePath } from "@/lib/book/playable";
+import { getBytes, getObjectStore } from "@/lib/db/storage";
 import {
   applyLimit,
   copyLooksRight,
@@ -42,6 +43,8 @@ if (STORY && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.
 }
 
 const db = createClient(SB || "http://localhost", KEY || "none", { auth: { persistSession: false } });
+/** Файлы — через порт (STORAGE_DRIVER; по умолчанию Supabase над этим же клиентом). */
+const objectStore = () => getObjectStore(db);
 const short = (id: string) => id.slice(0, 8);
 
 async function rows(): Promise<AudioRow[]> {
@@ -80,14 +83,14 @@ async function objects(paths: string[]): Promise<Map<string, StoredObject>> {
   const out = new Map<string, StoredObject>();
   for (const folder of folders) {
     for (let offset = 0; ; offset += 1000) {
-      const r = await db.storage.from(BUCKET).list(folder, { limit: 1000, offset });
-      if (r.error) throw new Error(`storage list ${short(folder)}…: ${r.error.message}`);
-      for (const f of r.data ?? []) {
-        if (f.id === null) continue; // папка
-        const size = Number((f.metadata as { size?: number } | null)?.size ?? 0);
-        out.set(folder ? `${folder}/${f.name}` : f.name, { updatedAt: f.updated_at ?? f.created_at ?? new Date(0).toISOString(), size });
+      const page = await objectStore().list(BUCKET, folder, { limit: 1000, offset }).catch((e: unknown) => {
+        throw new Error(`storage list ${short(folder)}…: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      for (const f of page) {
+        if (f.isFolder) continue;
+        out.set(f.path, { updatedAt: f.updatedAt ?? new Date(0).toISOString(), size: f.size });
       }
-      if ((r.data ?? []).length < 1000) break;
+      if (page.length < 1000) break;
     }
   }
   return out;
@@ -118,10 +121,12 @@ function safeErr(e: unknown): string {
 }
 
 async function download(path: string, dir: string): Promise<string> {
-  const r = await db.storage.from(BUCKET).download(path);
-  if (r.error || !r.data) throw new Error(`скачать: ${r.error?.message ?? "пусто"}`);
+  const r = await getBytes(objectStore(), BUCKET, path).catch((e: unknown) => {
+    throw new Error(`скачать: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  if (!r) throw new Error("скачать: пусто");
   const file = join(dir, `in.${path.split(".").pop() ?? "bin"}`);
-  writeFileSync(file, Buffer.from(await r.data.arrayBuffer()));
+  writeFileSync(file, r.bytes);
   return file;
 }
 
@@ -142,9 +147,10 @@ async function main() {
   const items: Item[] = all.map((r) => ({ ...r, decision: decide(r.path, store) }));
   for (const it of items.filter((i) => i.decision === "probe")) {
     try {
-      const signed = await db.storage.from(BUCKET).createSignedUrl(it.path, 600);
-      if (signed.error || !signed.data) throw new Error(`ссылка: ${signed.error?.message ?? "пусто"}`);
-      it.decision = playsOnOldIphone(await probe(signed.data.signedUrl)) ? "plays_probe" : "convert";
+      const signed = await objectStore().signGet(BUCKET, it.path, 600).catch((e: unknown) => {
+        throw new Error(`ссылка: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      it.decision = playsOnOldIphone(await probe(signed)) ? "plays_probe" : "convert";
     } catch (e) {
       it.decision = "failed";
       it.why = e instanceof Error ? e.message.slice(0, 120) : String(e);
@@ -172,8 +178,9 @@ async function main() {
         });
         const check = copyLooksRight(await probe(output), it.durationSec);
         if (!check.ok) throw new Error(`копия не годится: ${check.why}`);
-        const up = await db.storage.from(BUCKET).upload(playablePath(it.path)!, readFileSync(output), { contentType: "audio/mp4", upsert: true, cacheControl: "3600" });
-        if (up.error) throw new Error(`загрузка: ${up.error.message}`);
+        await objectStore().put(BUCKET, playablePath(it.path)!, readFileSync(output), { contentType: "audio/mp4", upsert: true, cacheControl: "3600" }).catch((e: unknown) => {
+          throw new Error(`загрузка: ${e instanceof Error ? e.message : String(e)}`);
+        });
         it.decision = "done";
       } catch (e) {
         it.decision = "failed";

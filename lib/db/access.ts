@@ -8,6 +8,7 @@ import type { BookLang, Family, LifeBlock, SpokenLang, Story, Storyteller } from
 import { LIFE_BLOCKS } from "@/lib/types";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { BUCKETS, getDbOrNull } from "./index";
+import { getObjectStore } from "./storage";
 import { newToken } from "./token-core";
 import { tokenConfig, tokenService } from "./tokens";
 
@@ -316,12 +317,13 @@ export class SupabaseFamilyStore implements FamilyStore {
     let storyteller = st as Storyteller;
     if (input.photo) {
       const path = `${family.id}/${storyteller.id}.jpg`;
-      const up = await this.db.storage
-        .from(BUCKETS.photos)
-        .upload(path, input.photo.bytes, { contentType: input.photo.contentType, upsert: true });
-      if (up.error) {
-        console.error("[access] фото не загрузилось:", up.error.message); // фото не критично — семья создана
-      } else {
+      const uploaded = await getObjectStore(this.db)
+        .put(BUCKETS.photos, path, input.photo.bytes, { contentType: input.photo.contentType, upsert: true })
+        .then(() => true, (e: unknown) => {
+          console.error("[access] фото не загрузилось:", e instanceof Error ? e.message : e); // фото не критично — семья создана
+          return false;
+        });
+      if (uploaded) {
         const { data, error: e } = await this.db.from("storytellers").update({ photo_url: path }).eq("id", storyteller.id).select("*").single();
         if (!e && data) storyteller = data as Storyteller;
       }
@@ -359,15 +361,15 @@ export class SupabaseFamilyStore implements FamilyStore {
   }
 
   async signAudioUpload(path: string) {
-    const { data, error } = await this.db.storage.from(BUCKETS.audio).createSignedUploadUrl(path);
-    if (error || !data) fail("ссылка на загрузку", error);
-    return { signedUrl: data.signedUrl };
+    try {
+      return { signedUrl: (await getObjectStore(this.db).signPut(BUCKETS.audio, path)).url };
+    } catch (e) {
+      return fail("ссылка на загрузку", { message: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   async photoUrl(path: string) {
-    const { data, error } = await this.db.storage.from(BUCKETS.photos).createSignedUrl(path, 60 * 60);
-    if (error || !data) return null;
-    return data.signedUrl;
+    return getObjectStore(this.db).signGet(BUCKETS.photos, path, 60 * 60).catch(() => null);
   }
 
   async saveConsent(storytellerId: string, audioPath: string) {

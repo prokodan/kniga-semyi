@@ -8,6 +8,8 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getBytes } from "../lib/db/storage/types";
+import { SupabaseObjectStore } from "../lib/db/storage/supabase";
 import { AUDIO_VERSION } from "../lib/voice/audio";
 import { libraryTexts } from "../lib/voice/library-texts";
 import type { ClipRow, LibraryRow } from "../lib/voice/store";
@@ -37,9 +39,9 @@ async function clipsOf(db: SupabaseClient, hashes: readonly string[]): Promise<M
 }
 
 async function download(db: SupabaseClient, path: string): Promise<Buffer | null> {
-  const { data, error } = await db.storage.from(BUCKET).download(path);
-  if (error || !data) return null;
-  return Buffer.from(await data.arrayBuffer());
+  // два проекта Supabase (staging → прод): адаптер Supabase явно, а не по STORAGE_DRIVER
+  const file = await getBytes(new SupabaseObjectStore(db), BUCKET, path).catch(() => null);
+  return file ? Buffer.from(file.bytes) : null;
 }
 
 async function pool<T>(items: readonly T[], size: number, fn: (x: T) => Promise<void>): Promise<void> {
@@ -95,8 +97,9 @@ async function main() {
       else if (sha(dst) === h) check.same++;
       else check.differ++;
       if (!apply || error || (dst && sha(dst) === h)) return;
-      const up = await prod.storage.from(BUCKET).upload(f.path, src, { contentType: "audio/mpeg", upsert: true, cacheControl: CACHE_SEC });
-      if (up.error) throw new Error(`запись файла ${f.hash.slice(0, 8)}: ${up.error.message}`);
+      await new SupabaseObjectStore(prod).put(BUCKET, f.path, src, { contentType: "audio/mpeg", upsert: true, cacheControl: CACHE_SEC }).catch((e: unknown) => {
+        throw new Error(`запись файла ${f.hash.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`);
+      });
     });
     if (broken.length) error ??= `файлы staging не скачались или не того размера: ${broken.length} (${broken.slice(0, 5).join(", ")})`;
   }

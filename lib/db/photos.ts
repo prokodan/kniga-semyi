@@ -2,7 +2,8 @@ import "server-only";
 // #269: фото людей древа. Кладёт только сервер (service-ключ), браузер в Supabase не ходит.
 // Бакет photos: <family_id>/people/<entity_id>-<время>.jpg (новое имя при замене — старые подписанные ссылки
 // и кэш браузера не показывают прежнее фото). Без Supabase — память процесса (data:-ссылки), для локального запуска.
-import { BUCKETS, getDbOrNull } from "./index";
+import { BUCKETS } from "./index";
+import { objectStoreOrNull } from "./storage/server";
 
 /** Сколько живёт ссылка на фото (страница древа открыта час — хватает) */
 const TTL = 60 * 60;
@@ -33,25 +34,28 @@ export async function savePersonPhoto(familyId: string, entityId: string, bytes:
   const type = photoKind(bytes);
   if (!type) throw new PhotoError("Это не фотография JPEG или PNG — выберите другое фото");
   const path = `${familyId}/people/${entityId}-${Date.now().toString(36)}.${type === "image/png" ? "png" : "jpg"}`;
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     memory().set(path, `data:${type};base64,${Buffer.from(bytes).toString("base64")}`);
     return path;
   }
-  const { error } = await db.storage.from(BUCKETS.photos).upload(path, bytes, { contentType: type, upsert: true });
-  if (error) throw new Error(`фото человека: ${error.message}`);
+  try {
+    await store.put(BUCKETS.photos, path, bytes, { contentType: type, upsert: true });
+  } catch (e) {
+    throw new Error(`фото человека: ${e instanceof Error ? e.message : String(e)}`);
+  }
   return path;
 }
 
 /** Убрать файл прежнего фото (ошибка не важна — строка в базе уже без него). Только фото людей древа. */
 export async function removePersonPhoto(familyId: string, path: string | null): Promise<void> {
   if (!path || !path.startsWith(`${familyId}/people/`)) return;
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     memory().delete(path);
     return;
   }
-  await db.storage.from(BUCKETS.photos).remove([path]).then(
+  await store.delete(BUCKETS.photos, [path]).then(
     () => undefined,
     () => undefined,
   );
@@ -63,16 +67,18 @@ export async function photoUrls(paths: (string | null | undefined)[]): Promise<R
   const out: Record<string, string> = {};
   for (const p of paths) if (p && /^https?:\/\//i.test(p)) out[p] = p;
   if (!list.length) return out;
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     for (const p of list) {
       const url = memory().get(p);
       if (url) out[p] = url;
     }
     return out;
   }
-  const { data, error } = await db.storage.from(BUCKETS.photos).createSignedUrls(list, TTL);
-  if (error || !data) return out;
-  for (const r of data) if (r.path && r.signedUrl && !r.error) out[r.path] = r.signedUrl;
+  try {
+    for (const [path, url] of await store.signGetMany(BUCKETS.photos, list, TTL)) out[path] = url;
+  } catch {
+    // нет ссылок — страница покажет заглушки, как раньше
+  }
   return out;
 }

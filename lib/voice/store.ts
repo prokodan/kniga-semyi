@@ -4,6 +4,7 @@ import "server-only";
 // Supabase, unit-тесты): файлы отдаём data:-ссылками.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { getBytes, getObjectStore } from "@/lib/db/storage";
 import type { EventRow } from "./metrics";
 
 /** Итоговые файлы живут вечно под хэшем: кэш браузера и CDN — год (immutable по смыслу: новый звук — новый хэш). */
@@ -181,28 +182,33 @@ export class SupabaseVoiceStore implements VoiceStore {
   }
 
   async upload(bucket: Bucket, path: string, bytes: Buffer, mime: string) {
-    const { error } = await this.db.storage
-      .from(bucketId(bucket))
-      .upload(path, bytes, { contentType: mime, upsert: true, cacheControl: String(AUDIO_CACHE_SEC) });
-    if (error) throw new Error(`storage ${bucketId(bucket)}: ${error.message}`);
+    await getObjectStore(this.db)
+      .put(bucketId(bucket), path, bytes, { contentType: mime, upsert: true, cacheControl: String(AUDIO_CACHE_SEC) })
+      .catch((e: unknown) => {
+        throw new Error(`storage ${bucketId(bucket)}: ${e instanceof Error ? e.message : String(e)}`);
+      });
   }
 
   async download(bucket: Bucket, path: string) {
-    const { data, error } = await this.db.storage.from(bucketId(bucket)).download(path);
-    if (error || !data) throw new Error(`storage ${bucketId(bucket)}: ${error?.message ?? "нет файла"}`);
-    return Buffer.from(await data.arrayBuffer());
+    const file = await getBytes(getObjectStore(this.db), bucketId(bucket), path).catch((e: unknown) => {
+      throw new Error(`storage ${bucketId(bucket)}: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    if (!file) throw new Error(`storage ${bucketId(bucket)}: нет файла`);
+    return Buffer.from(file.bytes);
   }
 
   async urls(files: readonly { bucket: Bucket; path: string }[]) {
     const out = new Map<string, string>();
     const priv = [...new Set(files.filter((f) => f.bucket === "private" && f.path).map((f) => f.path))];
+    const store = getObjectStore(this.db);
     for (const f of files) {
-      if (f.bucket === "public" && f.path) out.set(f.path, this.db.storage.from(BUCKETS.voicePublic).getPublicUrl(f.path).data.publicUrl);
+      if (f.bucket === "public" && f.path) out.set(f.path, store.publicUrl(BUCKETS.voicePublic, f.path));
     }
     for (let i = 0; i < priv.length; i += 500) {
-      const { data, error } = await this.db.storage.from(BUCKETS.voice).createSignedUrls(priv.slice(i, i + 500), URL_TTL_SEC);
-      if (error) throw new Error(`storage voice: ${error.message}`);
-      for (const d of data ?? []) if (d.path && d.signedUrl) out.set(d.path, d.signedUrl);
+      const signed = await store.signGetMany(BUCKETS.voice, priv.slice(i, i + 500), URL_TTL_SEC).catch((e: unknown) => {
+        throw new Error(`storage voice: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      for (const [path, url] of signed) out.set(path, url);
     }
     return out;
   }
