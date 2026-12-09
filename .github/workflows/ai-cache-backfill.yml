@@ -1,0 +1,53 @@
+name: ai-cache-backfill
+
+# А1в (Z6): бэкфилл старых записей ai_cache — картинки base64 из базы в хранилище, срок 30 дней для записей без семьи
+# (scripts/ai-cache-backfill.ts). Только вручную. По умолчанию staging и dry run (только числа).
+# Порядок для прода: 1) merge PR А1в и дождаться migrate; 2) target = prod, apply = false — посмотреть числа;
+# 3) тот же запуск с apply = true; 4) `vacuum full public.ai_cache;` в SQL Editor Supabase (вернуть место на диске).
+# Отчёт (числа, без текстов и путей) → Summary запуска. Секреты по target — как в delete-families.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Какая база: prod — боевая, staging — база превью"
+        type: choice
+        options: [prod, staging]
+        default: staging
+      apply:
+        description: "Записать изменения (иначе dry run — только числа)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-cache-backfill-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      BACKFILL_TARGET: ${{ inputs.target || 'staging' }}
+      BACKFILL_APPLY: ${{ inputs.apply && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Выбор базы
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
+          echo "::add-mask::$key"
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/ai-cache-backfill.ts

@@ -9,7 +9,8 @@
 //   любая ошибка или неверный JSON         → запись → следующий
 // Перед вызовом — кэш по sha256(шаг + версия промпта + вход). Все провайдеры отпали → AiUnavailableError.
 import { getAiMode, type AiMode } from "@/lib/env";
-import { DEFAULT_THRESHOLD, QUOTA_TIMEZONE, type RouteEntry } from "./config";
+import { cacheExpiresAt, DEFAULT_THRESHOLD, QUOTA_TIMEZONE, type RouteEntry } from "./config";
+import { errorText, schemaErrorCode } from "./error-code";
 import { loadPrompt, promptAddenda, promptVariant } from "./prompts";
 import { geminiProvider } from "./providers/gemini";
 import { mockProvider } from "./providers/mock";
@@ -214,7 +215,7 @@ export function createRouter(deps: RouterDeps) {
           ),
         ]);
         const parsed = outputSchemas[step].safeParse(res.output);
-        if (!parsed.success) throw new ProviderError(`неверный формат: ${parsed.error.message.slice(0, 200)}`, "bad_output", entry.provider);
+        if (!parsed.success) throw new ProviderError(`неверный формат: ${schemaErrorCode(parsed.error.issues).detail}`, "bad_output", entry.provider); // А1в: без значений полей — в них текст модели
 
         const cost = estimateCostUsd(entry.model, settings.paid, res.usage, now());
         await record(
@@ -231,7 +232,8 @@ export function createRouter(deps: RouterDeps) {
           },
           opts,
         );
-        if (cacheable) await store.cacheSet(hash, step, entry.provider, entry.model, parsed.data);
+        // А1в: семья вызова → family_id и срок (config.CACHE_TTL_DAYS); без семьи — запись бессрочная, как раньше
+        if (cacheable) await store.cacheSet(hash, step, entry.provider, entry.model, parsed.data, { familyId: opts.familyId, expiresAt: cacheExpiresAt(opts.familyId, now()) });
         return { output: parsed.data as AiOutput<S>, provider: entry.provider, model: entry.model, cached: false, attempts };
       } catch (e) {
         const err = e instanceof ProviderError ? e : new ProviderError((e as Error).message, "error", entry.provider);
@@ -239,8 +241,10 @@ export function createRouter(deps: RouterDeps) {
         const fullTimeout = err.kind === "timeout" && callTimeout >= timeoutMs;
         const status: UsageStatus =
           err.kind === "rate_limited" ? "rate_limited" : fullTimeout ? "timeout" : "error";
-        await record(step, entry, status, { error: err.message.slice(0, 500), latency_ms: Date.now() - started }, opts);
-        attempts.push({ provider: entry.provider, model: entry.model, reason: `${status}: ${err.message.slice(0, 120)}` });
+        // А1в: в ai_usage.error и причины попыток — код и техническое описание, не текст исключения (в нём бывают куски входа)
+        const why = errorText(err);
+        await record(step, entry, status, { error: why, latency_ms: Date.now() - started }, opts);
+        attempts.push({ provider: entry.provider, model: entry.model, reason: `${status}: ${why}` });
         return null;
       } finally {
         clearTimeout(timer);

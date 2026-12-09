@@ -2,7 +2,8 @@
 // Порядок по каждой семье (scripts/delete-families.plan.ts → STEPS):
 //   а) файлы Storage под «<familyId>/» в audio, photos, books, illustrations;
 //   б) файлы голосовых клипов семьи: voice_clips.path (voice-public, если public, иначе voice) и orig_path (voice);
-//   в) строки voice_clips (FK на семью — set null, не каскад), затем ai_usage: story_id → null, family_id → null
+//   в) строки voice_clips (FK на семью — set null, не каскад); А1в: кэш ИИ семьи — файлы по ссылкам из ai_cache.output
+//      (картинки «<id>/cache/…» в illustrations уходят уже на шаге а) вместе с папкой) и строки ai_cache; затем ai_usage: story_id → null, family_id → null
 //      (расход остаётся обезличенным);
 //   г) delete from families — каскад делает остальное (storytellers, sessions, stories, story_texts, books, book_chapters,
 //      extras, demo_orders, tale_access, family_entities, family_relations, family_spellings, family_word_voice,
@@ -16,6 +17,7 @@
 // Запуск: Actions → delete-families (target, families, apply, confirm; по умолчанию staging и dry run). Отчёт → Summary и delete-plan.md.
 import { appendFileSync, writeFileSync } from "node:fs";
 import {
+  cacheFileRefs,
   checkConfirm,
   confirmPhrase,
   familyDeleteFilter,
@@ -59,6 +61,7 @@ const CHILDREN = [
   "voice_events",
   "chapter_refresh",
   "book_lang_consents",
+  "ai_cache", // А1в: кэш ИИ семьи (строки; файлы — в папке «<id>/cache/» бакета illustrations)
 ] as const;
 
 async function http(url: string, init: RequestInit = {}): Promise<Response> {
@@ -120,6 +123,10 @@ interface Plan {
   storyIds: string[];
   files: Record<(typeof BUCKETS)[number], string[]>;
   voice: { voice: string[]; voicePublic: string[] };
+  /** А1в: файлы кэша ИИ по ссылкам из строк ai_cache (бакет → пути); обычно уже внутри files.illustrations. */
+  cacheFiles: Record<string, string[]>;
+  /** А1в: сколько файлов кэша в папке «<id>/cache/» бакета illustrations (для отчёта). */
+  cacheFileCount: number;
   foreign: string[];
 }
 
@@ -135,7 +142,8 @@ async function planFor(f: FamilyRow): Promise<Plan> {
     // строки с story_id семьи, у которых family_id не её (или пуст) — чтобы не считать дважды
     aiUsage += await count("ai_usage", `story_id=in.(${list})&or=(family_id.is.null,family_id.neq.${f.id})`);
   }
-  const [st, books, clips, voiceClips] = await Promise.all([
+  const [cacheRows, st, books, clips, voiceClips] = await Promise.all([
+    rest<{ bucket: string | null; path: string | null }[]>(`ai_cache?select=bucket:output->_file->>bucket,path:output->_file->>path&family_id=eq.${f.id}&limit=10000`),
     rest<{ photo_url: string | null; consent_audio_url: string | null }[]>(`storytellers?select=photo_url,consent_audio_url&family_id=eq.${f.id}`),
     rest<{ pdf_url: string | null }[]>(`books?select=pdf_url&family_id=eq.${f.id}`),
     rest<VoiceClipRow[]>(`voice_clips?select=hash,path,orig_path,public&family_id=eq.${f.id}&limit=5000`),
@@ -147,7 +155,8 @@ async function planFor(f: FamilyRow): Promise<Plan> {
   const listed = new Set(Object.values(files).flat());
   const missing = referenced.own.filter((p) => !listed.has(p)).length;
   if (missing) console.log(`${f.id.slice(0, 8)}: ссылок на файлы без самих файлов — ${missing}`);
-  return { family: f, rows, storyTexts, voiceClips, aiUsage, storyIds, files, voice: voiceFiles(clips), foreign: referenced.foreign };
+  const cacheFileCount = files.illustrations.filter((p) => p.startsWith(`${f.id}/cache/`)).length;
+  return { family: f, rows, storyTexts, voiceClips, aiUsage, storyIds, files, voice: voiceFiles(clips), cacheFiles: cacheFileRefs(cacheRows), cacheFileCount, foreign: referenced.foreign };
 }
 
 /** Что осталось после удаления семьи: строки (по family_id и story_texts не проверяем — ушли вместе с историями) и файлы. */
@@ -192,15 +201,15 @@ async function main() {
   const plans: Plan[] = [];
   for (const f of sel.families) plans.push(await planFor(f));
 
-  log("| семья | демо | источник | создана | строки по таблицам (только непустые) | story_texts | voice_clips | ai_usage → null | файлы audio / photos / books / illustrations | голос voice / voice-public |");
-  log("|---|---|---|---|---|---|---|---|---|---|");
+  log("| семья | демо | источник | создана | строки по таблицам (только непустые) | story_texts | voice_clips | ai_usage → null | файлы audio / photos / books / illustrations | из них файлы кэша ИИ | голос voice / voice-public |");
+  log("|---|---|---|---|---|---|---|---|---|---|---|");
   for (const p of plans) {
     const rows = CHILDREN.filter((t) => p.rows[t] > 0)
       .map((t) => `${t} ${p.rows[t]}`)
       .join(", ");
     const fl = BUCKETS.map((b) => p.files[b].length).join(" / ");
     const vf = `${p.voice.voice.length} / ${p.voice.voicePublic.length}`;
-    log(`| \`${p.family.id.slice(0, 8)}\` | ${p.family.is_demo ? "да" : "—"} | ${p.family.source} | ${p.family.created_at.slice(0, 10)} | ${rows || "—"} | ${p.storyTexts} | ${p.voiceClips} | ${p.aiUsage} | ${fl} | ${vf} |`);
+    log(`| \`${p.family.id.slice(0, 8)}\` | ${p.family.is_demo ? "да" : "—"} | ${p.family.source} | ${p.family.created_at.slice(0, 10)} | ${rows || "—"} | ${p.storyTexts} | ${p.voiceClips} | ${p.aiUsage} | ${fl} | ${p.cacheFileCount} | ${vf} |`);
   }
   const foreign = plans.flatMap((p) => p.foreign);
   if (foreign.length) log(`\nСсылки на файлы вне папки семьи (общие, например голоса демо) — **не удаляются**: ${foreign.length}.`);
@@ -230,6 +239,11 @@ async function main() {
       // в) строки voice_clips (FK без каскада — без этого строки остались бы с family_id = null и битыми путями)
       voice_clips: async () => {
         await rest(`voice_clips?family_id=eq.${id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+      },
+      // в) А1в: кэш ИИ семьи — файлы по ссылкам из строк (то, что не ушло вместе с папкой «<id>/»), затем строки
+      ai_cache: async () => {
+        for (const [bucket, paths] of Object.entries(p.cacheFiles)) removed += await removeFiles(bucket, paths);
+        await rest(`ai_cache?family_id=eq.${id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
       },
       // в) ai_usage: расход остаётся, но без связи с семьёй и её историями
       ai_usage: async () => {
