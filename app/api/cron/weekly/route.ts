@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getBot } from "@/lib/bot";
 import { env } from "@/lib/env";
+import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 
 export const dynamic = "force-dynamic";
@@ -9,10 +10,13 @@ export const maxDuration = 30;
 // P1b (флаг bot_v2): POST /api/cron/weekly — недельный отчёт бота в группу. Вызывает Supabase pg_cron 'bot-weekly'
 // по понедельникам в 04:00 UTC = 09:00 Алматы (миграция 20261207140000), секрет — «Authorization: Bearer CRON_SECRET».
 // ?dry=1 — собрать текст и вернуть, не отправляя. Без bot_v2 — ничего не отправляет. Только агрегаты, без семей.
+// А2б: при флаге jobs_v2 фон ведёт очередь (/api/cron/tick, lib/jobs) — эта ручка pg_cron молчит (200 и ничего), чтобы
+// задание не выполнилось дважды. ?dry=1 (только чтение) работает. Задание pg_cron удаляет Данил после проверки (PR А2б).
 async function handle(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
+  if (jobsOn() && new URL(req.url).searchParams.get("dry") !== "1") return json(LEGACY_SILENT);
   const built = getBot();
   if (!built) return json({ error: "not_configured", message: "TELEGRAM_BOT_TOKEN не задан" }, 503);
   const started = Date.now();

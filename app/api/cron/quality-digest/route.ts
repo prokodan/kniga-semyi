@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { digestNow } from "@/app/admin/quality/findings/_lib/store";
 import { env } from "@/lib/env";
+import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 
@@ -10,10 +11,13 @@ export const maxDuration = 60;
 // #354: POST /api/cron/quality-digest — разбор новых отзывов проверяющих (docs/v2/QUALITY_LOOP.md §5.2).
 // Вызывает Supabase pg_cron 'quality-digest' раз в час (миграция 20261128230000), секрет — «Authorization: Bearer
 // CRON_SECRET» (тот же, что у kick). Флаг quality_loop выключен (прод) — 200 и ничего не делаем. В ответе — только числа.
+// А2б: при флаге jobs_v2 фон ведёт очередь (/api/cron/tick, lib/jobs) — эта ручка pg_cron молчит (200 и ничего), чтобы
+// задание не выполнилось дважды. ?dry=1 (только чтение) работает. Задание pg_cron удаляет Данил после проверки (PR А2б).
 async function handle(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
+  if (jobsOn()) return json(LEGACY_SILENT);
   if (!flag("quality_loop")) return json({ ok: true, skipped: "flag quality_loop off" });
   const started = Date.now();
   try {
