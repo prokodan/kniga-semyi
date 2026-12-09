@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   kick:
-    runs-on: ubuntu-slim # z6/p2-ci-diet
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-slim' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 8
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

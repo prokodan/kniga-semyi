@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   setup:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-latest' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 5
     env:
       TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

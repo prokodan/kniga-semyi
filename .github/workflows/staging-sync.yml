@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   sync:
-    runs-on: ubuntu-slim # z6/p2-ci-diet: git push + один node-скрипт
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-slim' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7

@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   pulse:
-    runs-on: ubuntu-slim # z6/p2-ci-diet: curl/jq/gh
+    runs-on: ubuntu-slim # z6/p2-ci-diet: curl/jq/gh. z6/p2b: ВСЕГДА облако (не LIGHT_RUNNER) — пульс обязан работать, когда ВМ с раннерами лежит
     timeout-minutes: 6
     env:
       TARGET: ${{ inputs.target || 'prod' }}

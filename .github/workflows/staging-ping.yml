@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   ping:
-    runs-on: ubuntu-slim # z6/p2-ci-diet: один curl
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-slim' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 3
     env:
       SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}

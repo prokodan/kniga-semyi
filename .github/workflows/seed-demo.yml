@@ -34,7 +34,7 @@ permissions:
 
 jobs:
   seed:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-latest' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 10
     env:
       NEXT_TELEMETRY_DISABLED: "1"

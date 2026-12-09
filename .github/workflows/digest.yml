@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   digest:
-    runs-on: ubuntu-slim # z6/p2-ci-diet
+    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-slim' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 3
     env:
       NOTIFY_URL: ${{ secrets.PROD_URL }}
