@@ -29,6 +29,8 @@ import { narratorGender } from "@/lib/book/narrator";
 import { bookLangs, loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
+import { type FamilySource } from "@/lib/source-rules";
 import { judgePairwise, pairwiseLine, pairwiseShowsChapter } from "@/lib/otk/pairwise";
 import type { PairwiseResult } from "@/lib/otk/result";
 import { requiredSpellingsKk, namesForTranslateKk } from "@/lib/pipeline/kk";
@@ -113,10 +115,10 @@ export function unratedLabel(row: Pick<BookChapter, "status" | "scores">, now = 
  * С подфлагом — ещё докупленные языки («Добавить язык», третий в book_langs): те же условия, что у печати этой части
  * книги в PDF (lang_kk и lang_change у семьи). Политика перевода и обратный перевод — те же, по языку за заход.
  */
-export function chapterLangs(fam: { id: string; labs?: string[] | null; book_langs?: readonly string[] | null }): BookLang[] {
+export function chapterLangs(fam: { id: string; source: FamilySource; labs?: string[] | null; book_langs?: readonly string[] | null }): BookLang[] {
   const base = bookLangs(fam);
-  const ctx = { familyId: fam.id, labs: fam.labs ?? [] };
-  if (!flag("third_lang", ctx) || !flag("lang_kk", ctx) || !flag("lang_change", ctx)) return base;
+  const ctx = { familyId: fam.id, labs: fam.labs ?? [], source: fam.source };
+  if (!flag("third_lang", ctx) || !flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx)) return base;
   return [...base, ...extraBookLangs(fam, base)];
 }
 
@@ -166,13 +168,13 @@ interface Loaded {
 }
 
 export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Promise<Loaded | null> {
-  const { data: family } = await db.from("families").select("id, labs, book_langs, culture_packs").eq("id", key.familyId).maybeSingle();
+  const { data: family } = await db.from("families").select("id, labs, source, book_langs, culture_packs").eq("id", key.familyId).maybeSingle();
   if (!family) return null;
-  const fam = family as { id: string; labs?: string[]; book_langs?: BookLang[]; culture_packs?: string[] };
+  const fam = family as { id: string; source: FamilySource; labs?: string[]; book_langs?: BookLang[]; culture_packs?: string[] };
   const { data: st } = await db.from("storytellers").select("*").eq("id", key.storytellerId).maybeSingle();
   if (!st) return null;
   const teller = st as { name: string; gender?: "f" | "m" | null; entity_id?: string | null; birth_year?: number | null };
-  const ctx = { familyId: fam.id, labs: fam.labs ?? [] };
+  const ctx = { familyId: fam.id, labs: fam.labs ?? [], source: fam.source };
   // #677 (флаг multi_topic вместе с book_assembler): глава собирается из всех рассказов рассказчика — свои истории
   // минус унесённые куски + чужие куски о главе (multi-topic.ts). Без флага — запрос и раскладка как были.
   const multi = flag("book_assembler", ctx) && flag("multi_topic", ctx);
@@ -1089,8 +1091,8 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
   const labs = new Map<string, string[]>();
   const langs = new Map<string, BookLang[]>();
   if (families.length) {
-    const { data } = await db.from("families").select("id, labs, book_langs").in("id", families);
-    for (const f of (data ?? []) as { id: string; labs?: string[]; book_langs?: BookLang[] }[]) {
+    const { data } = await db.from("families").select("id, labs, source, book_langs").in("id", families);
+    for (const f of (data ?? []) as { id: string; source: FamilySource; labs?: string[]; book_langs?: BookLang[] }[]) {
       labs.set(f.id, f.labs ?? []);
       langs.set(f.id, chapterLangs(f));
     }

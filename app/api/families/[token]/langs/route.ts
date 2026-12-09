@@ -9,7 +9,7 @@ import { consentText } from "@/app/(family)/consent/[token]/text";
 import { errorResponse, ok, readJson, requireFamily } from "@/app/api/_family/http";
 import { markBookOutdated } from "@/lib/book/build";
 import { AccessError } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { langsLocked } from "@/lib/payments/langs";
 import { BOOK_LANG_CHOICES, effectiveBookLangs } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
@@ -27,15 +27,15 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ token: string
     const { token } = await ctx.params;
     const view = await requireFamily(token);
     const { family } = view;
-    const fctx = { familyId: family.id, labs: family.labs };
-    if (!flag("lang_kk", fctx)) {
+    const fctx = { familyId: family.id, labs: family.labs, source: family.source };
+    if (!flagFor("lang_kk", fctx)) {
       return ok({ error: "forbidden", message: "Выбор языков книги пока недоступен" }, 403);
     }
     const body = Body.parse(await readJson(req));
     const choice = BOOK_LANG_CHOICES.find((c) => c.id === body.langs)!;
     const langs: BookLang[] = [...choice.langs];
 
-    if (flag("lang_change", fctx)) {
+    if (flagFor("lang_change", fctx)) {
       const before = effectiveBookLangs(family, true);
       if (before.join(",") === langs.join(",")) return ok({ langs, queued: 0 });
       if (langsLocked(view.stories)) {

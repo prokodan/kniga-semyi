@@ -4,6 +4,7 @@ import { TaleBackLinks, TaleHeading } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
@@ -20,8 +21,8 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   const { token } = await params;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
-  const ctx = { familyId: view.family.id, labs: view.family.labs };
-  if (!flag("tales_v2", ctx)) redirect(`/extras/${token}`);
+  const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
+  if (!flagFor("tales_v2", ctx)) redirect(`/extras/${token}`);
   // D1 (флаг book_nav): покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
   const nav = flag("book_nav", ctx);
   const tale = await getTaleView(view.family.id, "tale2");

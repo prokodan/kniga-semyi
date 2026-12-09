@@ -4,7 +4,8 @@ import "server-only";
 // запроса нет, результат тот же.
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
+import { type FamilySource, type SourceCtx } from "@/lib/source-rules";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { shownBookLangs } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
@@ -12,19 +13,21 @@ import type { BookLang } from "@/lib/types";
 export async function listenLangs(familyId: string): Promise<BookLang[]> {
   const langs = await familyBookLangsById(familyId);
   if (langs.length < 3) return langs;
-  return shownBookLangs(langs, flag("lang_change", { familyId, labs: await familyLabs(familyId) }));
+  return shownBookLangs(langs, flagFor("lang_change", await familyCtx(familyId)));
 }
 
-async function familyLabs(familyId: string): Promise<string[] | null> {
+async function familyCtx(familyId: string): Promise<SourceCtx> {
   try {
     const db = getDbOrNull();
     if (!db) {
       const store = getFamilyStore() as Partial<MemoryFamilyStore>;
-      return (store.families?.get(familyId) as { labs?: string[] | null } | undefined)?.labs ?? null;
+      const f = store.families?.get(familyId) as { labs?: string[] | null; source?: FamilySource } | undefined;
+      return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
     }
-    const { data } = await db.from("families").select("labs").eq("id", familyId).maybeSingle();
-    return (data as { labs?: string[] | null } | null)?.labs ?? null;
+    const { data } = await db.from("families").select("labs, source").eq("id", familyId).maybeSingle();
+    const f = data as { labs?: string[] | null; source?: FamilySource } | null;
+    return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
   } catch {
-    return null; // без labs — только окружение
+    return { familyId, labs: null, source: "family" }; // без labs — только окружение
   }
 }

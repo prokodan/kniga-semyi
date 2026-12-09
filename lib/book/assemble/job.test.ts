@@ -142,7 +142,7 @@ function setup(
   const judgeScript = [...(o.judge ?? [])];
   const pairScript = [...(o.pairwise ?? [])];
   const { db, tables } = fakeDb({
-    families: [{ id: FAM, labs: o.labs ?? ["book_assembler"], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
+    families: [{ id: FAM, source: "family", labs: o.labs ?? ["book_assembler"], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
     storytellers: [{ id: ST, family_id: FAM, name: "Сәуле", gender: "f" }],
     stories: o.stories ?? [story("s1", "roots", "roots-01", o.plain ? ROOTS_PLAIN : ROOTS), story("s2", "childhood", "childhood-01", o.plain ? CHILD_PLAIN : CHILD)],
     family_entities: [],
@@ -1008,7 +1008,7 @@ describe("#552: вопрос во входе сборки и судьи — ка
 });
 
 describe("#514 (подфлаг third_lang): докупленный третий язык — глава переводится целиком на все языки книги", () => {
-  const fam = (labs: string[], book_langs = ["ru", "kk", "ko"]) => ({ id: FAM, labs, book_langs });
+  const fam = (labs: string[], book_langs = ["ru", "kk", "ko"]) => ({ id: FAM, source: "family" as const, labs, book_langs });
   const all = ["book_assembler", "third_lang", "lang_kk", "lang_change"];
 
   it("языки главы: без подфлага — базовая пара; с ним (и с lang_kk, lang_change) — ещё докупленный", () => {

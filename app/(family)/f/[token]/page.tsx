@@ -7,6 +7,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { consentV2, needsConsentScreen } from "@/lib/consent";
 import { blockProgress, getFamilyByToken, getFamilyStore } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { healFamily } from "@/lib/pipeline/heal";
@@ -85,10 +86,10 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
 
   const { family, storyteller } = view;
   // #231: «Языки книги» (RU + KR / RU + KZ / RU) — только с флагом lang_kk
-  const langKk = flag("lang_kk", { familyId: family.id, labs: family.labs });
+  const langKk = flagFor("lang_kk", { familyId: family.id, labs: family.labs, source: family.source });
   const tree = flag("family_tree", { familyId: family.id, labs: family.labs }); // #235
   // #306: смена языков — согласие галочкой, блокировка после первой готовой главы, «Добавить язык»
-  const langChange = langKk && flag("lang_change", { familyId: family.id, labs: family.labs });
+  const langChange = langKk && flagFor("lang_change", { familyId: family.id, labs: family.labs, source: family.source });
   // #304: корейские подписи — только у книги с корейским (как #299); RU + KR — байт в байт как было
   // #411: подписи — по базовой паре семьи: докупленный корейский у RU + KZ их не меняет
   const langs = familyBookLangs(family);

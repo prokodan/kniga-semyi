@@ -330,15 +330,15 @@ export class SupabasePipelineRepo implements PipelineRepo {
     private db: SupabaseClient,
     private bucket = "audio",
     /** #231: включён ли флаг lang_kk семье (lib/flags — server-only, поэтому снаружи). Нет — выключен. */
-    private langKk: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
+    private langKk: (family: Pick<Family, "id" | "labs" | "source">) => boolean = () => false,
     /** #233: включён ли флаг culture_packs семье. Нет — выключен (банк V0, подсказки корё). */
     private packsOn: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
     /** #265: древо семьи после словаря (lib/tree и lib/flags — server-only, поэтому снаружи). Нет — не трогаем. */
     private tree: ((family: Pick<Family, "id" | "labs">) => Promise<void>) | null = null,
     /** #300: включён ли флаг spoken_kk семье. Нет — выключен (расшифровка как раньше). */
-    private spokenKk: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
+    private spokenKk: (family: Pick<Family, "id" | "labs" | "source">) => boolean = () => false,
     /** #418: включён ли флаг spoken_mixed семье. Нет — выключен (расшифровка и глава как раньше). */
-    private mixed: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
+    private mixed: (family: Pick<Family, "id" | "labs" | "source">) => boolean = () => false,
     /** #426: включён ли флаг book_assembler семье. Нет — выключен (edit как раньше). */
     private assembler: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
     /** asr_v2: включён ли флаг asr_v2 семье. Нет — выключен (расшифровка одна, как раньше). */
@@ -363,7 +363,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
     // "*": culture_packs / labs — колонки миграций #230 / #223; ошибка / нет семьи / флаг выключен — как до #418
     const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
     if (error || !data) return null;
-    const family = data as Pick<Family, "id" | "labs" | "culture_packs">;
+    const family = data as Pick<Family, "id" | "labs" | "source" | "culture_packs">;
     if (!this.mixed(family)) return null;
     return family.culture_packs?.length ? [...family.culture_packs] : ["general", "koryo"];
   }
@@ -374,7 +374,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
       this.db.from("families").select("*").eq("id", story.family_id).maybeSingle(),
       this.db.from("storytellers").select("*").eq("id", story.storyteller_id).maybeSingle(),
     ]);
-    if (fam.error || !fam.data || !this.spokenKk(fam.data as Pick<Family, "id" | "labs">)) return null;
+    if (fam.error || !fam.data || !this.spokenKk(fam.data as Pick<Family, "id" | "labs" | "source">)) return null;
     const langs = (st.data as { spoken_langs?: SpokenLang[] | null } | null)?.spoken_langs;
     return langs?.length ? langs : null;
   }
@@ -391,7 +391,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
     // "*": culture_packs / labs — колонки миграций #230 / #223; ошибка / нет семьи — банк V0
     const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
     if (error || !data) return null;
-    const family = data as Pick<Family, "id" | "labs" | "culture_packs">;
+    const family = data as Pick<Family, "id" | "labs" | "source" | "culture_packs">;
     return familyPacks(family, this.packsOn(family));
   }
 
@@ -501,7 +501,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
     // "*": book_langs / labs появились миграциями — до migrate запрос не должен падать (тогда — как сейчас)
     const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
     if (error) throw new Error(`семья истории: ${error.message}`);
-    const f = (data ?? { id: story.family_id }) as Pick<Family, "id" | "labs" | "book_langs">;
+    const f = (data ?? { id: story.family_id }) as Pick<Family, "id" | "labs" | "source" | "book_langs">;
     const langs = effectiveBookLangs(f, this.langKk(f));
     if (langs.every((l) => COLUMN_LANGS.includes(l))) return { langs, have: [] }; // ru / ko — по колонкам, без запроса
     const rows = await loadStoryTexts(this.db, [story.id]);

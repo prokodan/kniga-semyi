@@ -4,15 +4,15 @@ import "server-only";
 // подписи остаются прежними, страница не падает.
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { DEFAULT_BOOK_LANGS, type BookLang, type Family } from "@/lib/types";
 import { effectiveBookLangs } from "./langs";
 
-type FamilyLangs = Pick<Family, "id"> & { book_langs?: readonly string[] | null; labs?: string[] | null };
+type FamilyLangs = Pick<Family, "id" | "source"> & { book_langs?: readonly string[] | null; labs?: string[] | null };
 
 /** Языки книги уже загруженной семьи (страницы по токену). */
 export function familyBookLangs(family: FamilyLangs): BookLang[] {
-  return effectiveBookLangs(family, flag("lang_kk", { familyId: family.id, labs: family.labs ?? null }));
+  return effectiveBookLangs(family, flagFor("lang_kk", { familyId: family.id, labs: family.labs ?? null, source: family.source }));
 }
 
 /** Языки книги по id семьи (страница голоса /listen — без токена). */
@@ -24,7 +24,7 @@ export async function familyBookLangsById(familyId: string): Promise<BookLang[]>
       const family = store.families?.get(familyId);
       return family ? familyBookLangs(family) : [...DEFAULT_BOOK_LANGS];
     }
-    const { data, error } = await db.from("families").select("id, book_langs, labs").eq("id", familyId).maybeSingle();
+    const { data, error } = await db.from("families").select("id, book_langs, labs, source").eq("id", familyId).maybeSingle();
     if (error || !data) return [...DEFAULT_BOOK_LANGS];
     return familyBookLangs(data as FamilyLangs);
   } catch (e) {

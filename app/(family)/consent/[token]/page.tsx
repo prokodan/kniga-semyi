@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { recordingAllowed } from "@/lib/consent";
 import { getFamilyByToken } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { ConsentAgree, ConsentDone } from "./ConsentAgree";
@@ -20,8 +20,8 @@ export default async function ConsentPage({ params, searchParams }: Props) {
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound />;
   const st = view.storyteller;
-  const ctx = { familyId: view.family.id, labs: view.family.labs };
-  const langLock = flag("lang_kk", ctx) && flag("lang_change", ctx);
+  const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
+  const langLock = flagFor("lang_kk", ctx) && flagFor("lang_change", ctx);
 
   const next = (await searchParams).next === "record" ? "record" : "family";
   const done = await recordingAllowed(view, st);
