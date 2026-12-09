@@ -43,7 +43,9 @@ async function deferredChapter(w: ReturnType<typeof world>) {
 
 /** Дойти до отложенного уточнения (конец раздела) и ответить на него. */
 async function answerDeferred(w: ReturnType<typeof world>, sessionId: string): Promise<AnswerResult> {
-  const end = await w.interview.submitAnswer(sessionId, { text: LONG }); // roots-02 → конец раздела → отложенное
+  let end = await w.interview.submitAnswer(sessionId, { text: LONG }); // roots-02 → конец раздела → отложенное
+  // по костяку на roots-02 (мама) звучит правило имён — отвечаем, пока интервью не уйдёт с вопроса
+  for (let i = 0; end.type === "followup" && i < 4; i++) end = await w.interview.submitAnswer(sessionId, { text: "Маму звали Пак Ок Сун." });
   const q = end.type === "blockDone" ? end.nextQuestion : end.type === "nextQuestion" ? end.question : null;
   expect(q?.id).toBe("roots-01");
   return w.interview.submitAnswer(sessionId, { text: LONG });

@@ -90,9 +90,9 @@ export function scriptedReply(persona: Persona, entry: ScriptedAnswer | undefine
 export interface WalkOptions {
   persona: Persona;
   ai: Run;
-  /** Флаг book_assembler: банк v2 и интервью по костяку; выключен — как в проде сейчас */
+  /** @deprecated 2C-2: интервью только по костяку; поле — подпись отчёта, движок не переключает */
   flag: boolean;
-  /** Режим «меньше вызовов» (#105, флаг lang_kk — у семей RU + KZ) */
+  /** @deprecated 2C-2: «меньше вызовов» (#105) у интервью по костяку — всегда */
   fewerCalls?: boolean;
   /** Только эти главы (остановиться, когда интервью вышло за них) */
   blocks?: LifeBlock[];
@@ -110,13 +110,12 @@ export async function walkInterview(o: WalkOptions): Promise<SpineWalk> {
   repo.names.set(TELLER, persona.name);
   repo.packs.set(FAMILY, packs);
   repo.cards.set(TELLER, { gender: persona.gender ?? null, birthYear: persona.birthYear ?? null });
-  const bank = bankForPacks(persona.packs ?? null, "ru", { bookAssembler: o.flag });
+  // 2C-2: интервью только по костяку — `flag` больше не переключает движок (прогон «выкл» = «вкл»)
+  const bank = bankForPacks(persona.packs ?? null, "ru", { bookAssembler: true });
   const interview = createInterview({
     ai: budget.ai,
     repo,
     bank,
-    bookAssembler: async () => o.flag,
-    ...(o.fewerCalls ? { fewerCalls: async () => true } : {}),
   });
   const script = new Map([...persona.script, ...persona.scriptV2].map((s) => [s.questionId, s]));
   const turns: SpineTurn[] = [];

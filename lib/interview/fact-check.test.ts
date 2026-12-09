@@ -71,15 +71,15 @@ describe("#893 факты формулировки модели — только
   });
 });
 
-describe("#893 движок: формулировка с «домом в городе B» не звучит (флаг record_loop)", () => {
+describe("#893 движок: формулировка с «домом в городе B» не звучит", () => {
   const BAD = "Каким был дом, в котором вы жили в Алма-Ате?";
   const next = (text: string) => ({
     next_question: (input: { candidateQuestions: { id: string }[] }) => ({ questionId: input.candidateQuestions[0]!.id, bridge: "", alreadyAnswered: [], text }),
   });
 
   /** Два ответа: про дом в A, потом про переезд в B. Текст первого основного вопроса после второго ответа. */
-  async function afterTwo(o: { recordLoop: boolean; text: string }) {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: o.recordLoop, override: next(o.text) as never });
+  async function afterTwo(o: { text: string }) {
+    const t = setupKim({ override: next(o.text) as never });
     const s = await t.start();
     const question = (r: Awaited<ReturnType<typeof t.answer>>) => (r.type === "nextQuestion" ? r.question : r.type === "blockDone" ? r.nextQuestion : null);
     await t.answer(s.sessionId, `${HOUSE_A} Жили бедно, но дружно, соседи помогали друг другу, все дети бегали вместе на речку.`);
@@ -88,22 +88,16 @@ describe("#893 движок: формулировка с «домом в гор�
     return { shown: question(r)?.ru ?? "", state: await t.state(s.sessionId) };
   }
 
-  it("с флагом: формулировка отклонена, звучит вопрос банка; счётчик в spine.fact_rejected", async () => {
-    const r = await afterTwo({ recordLoop: true, text: BAD });
+  it("формулировка отклонена, звучит вопрос банка; счётчик в spine.fact_rejected", async () => {
+    const r = await afterTwo({ text: BAD });
     expect(r.shown).not.toBe("");
     expect(r.shown).not.toMatch(/Алма-Ат/);
     expect(r.state.spine?.fact_rejected ?? 0).toBeGreaterThan(0);
   });
 
-  it("без флага — как было: формулировка модели звучит", async () => {
-    const r = await afterTwo({ recordLoop: false, text: BAD });
-    expect(r.shown).toBe(BAD);
-    expect(r.state.spine?.fact_rejected).toBeUndefined();
-  });
-
-  it("с флагом: верная деталь (дом в Кызылорде) — формулировка модели звучит", async () => {
+  it("верная деталь (дом в Кызылорде) — формулировка модели звучит", async () => {
     const good = "Каким был ваш саманный дом в Кызылорде?";
-    const r = await afterTwo({ recordLoop: true, text: good });
+    const r = await afterTwo({ text: good });
     expect(r.shown).toBe(good);
   });
 });

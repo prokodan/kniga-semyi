@@ -1,9 +1,8 @@
-// #851 (флаг touch_name_guard): staging, семья cefa1422…, ответ roots-01 — разметка отметила R3 «мама», R4 «папа», R5
+// #851: staging, семья cefa1422…, ответ roots-01 — разметка отметила R3 «мама», R4 «папа», R5
 // «бабушки и дедушки» как full с missing [], хотя имени мамы и бабушки в ответе нет («Мать потом смеялась…»). Интервью
-// пропустило вопросы, стена оплаты — после 2 вопросов, глава «Корни» с пробелами R3 R4 R5. С флагом full у пунктов,
+// пропустило вопросы, стена оплаты — после 2 вопросов, глава «Корни» с пробелами R3 R4 R5. Теперь full у пунктов,
 // чей минимум требует имени, — только с именем человека в куске ответа; иначе partial с missing «имя» → углубление
-// «Вы рассказывали: «…». А как звали вашу маму?». Без флага — байт в байт как раньше (снимок multi-topic-off и сверка ниже).
-import { createHash } from "node:crypto";
+// «Вы рассказывали: «…». А как звали вашу маму?».
 import { describe, expect, it } from "vitest";
 import { spineFor } from "@/content/questions/spine";
 import { bankForPacks } from "./bank";
@@ -15,7 +14,7 @@ import { NAME_ITEMS, askable, questionText, recallText, type SpineCtx } from "./
 const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
 const find = (id: string) => bank.get(id);
 const q = (id: string) => bank.get(id)!;
-const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { multi_on: true, name_guard: true, gender: "m", birth_year: 1940, ...spine } });
+const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { gender: "m", birth_year: 1940, ...spine } });
 
 /** Ответ на roots-01 в духе staging-ответа (cefa1422…): мама, папа, бабушка — без имён. «Мать потом смеялась…» — дословно. */
 const ROOTS =
@@ -116,33 +115,17 @@ describe("#851 углубление спрашивает имя", () => {
     expect(recallText(askable(q("roots-03"), sp)!)).toMatch(/А как звали вашего папу\?$/);
     expect(recallText(askable(q("roots-04"), sp)!)).toMatch(/А как звали ваших бабушек и дедушек\?$/);
   });
-
-  it("без флага (name_guard нет) — разметка и вопрос как раньше: full закрывает пункт", () => {
-    const sp = ctxOf({ name_guard: undefined });
-    const state: SessionState = {} as SessionState;
-    const res = applyTouched(state, sp, STAGING, { find, question: q("roots-01"), answer: ROOTS, storyId: "s" });
-    expect(res.covered.length + res.deepened.length).toBe(3);
-    // а с флагом на той же разметке «Мама шила» вопрос имени без ИИ не появляется, если флага нет
-    const deep = ctxOf({ name_guard: undefined, deepen: { "roots-02": { cue: "Мама шила", missing: ["имя мамы"], storyId: "s" } } });
-    expect(askable(q("roots-02"), deep)!.recall).not.toHaveProperty("nameAsk");
-  });
 });
 
 describe("#851 интервью Кима-говоруна", () => {
-  async function transcript(nameGuard?: boolean) {
-    const t = setupKim({ multi: true, ...(nameGuard === undefined ? {} : { nameGuard }) });
+  async function transcript() {
+    const t = setupKim();
     const { turns } = await walkKim(t);
-    const calls = t.calls.map((c) => `${c.step} ${createHash("sha256").update(JSON.stringify(c.input)).digest("hex").slice(0, 16)}`);
-    return { turns, calls };
+    return { turns };
   }
 
-  it("флаг выключен («новая v2») — байт в байт как без зависимости", async () => {
-    const before = await transcript();
-    expect(JSON.stringify(await transcript(false))).toBe(JSON.stringify(before));
-  });
-
-  it("с флагом — мама «Мама шила…» без имени: «Вы рассказывали: «…». А как звали вашу маму?» один раз", async () => {
-    const { turns } = await transcript(true);
+  it("мама «Мама шила…» без имени: «Вы рассказывали: «…». А как звали вашу маму?» один раз", async () => {
+    const { turns } = await transcript();
     const asks = turns.filter((t) => /как звали вашу маму/i.test(t.text));
     expect(asks).toHaveLength(1);
     expect(asks[0]!.text).toMatch(/^Вы рассказывали: «Мама шила на всю улицу/);

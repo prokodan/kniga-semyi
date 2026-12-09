@@ -15,7 +15,7 @@ import { deepMissing, type SpineCtx } from "./spine";
 const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
 const find = (id: string) => bank.get(id);
 const q = (id: string) => bank.get(id)!;
-const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { multi_on: true, gender: "m", birth_year: 1940, ...spine } });
+const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { gender: "m", birth_year: 1940, ...spine } });
 const kim = needKinds(find, KIM_PACKS);
 const itemsOf = (ids: string[]) => touchItems(find, {}, ctxOf(), q("roots-01")).filter((i) => ids.includes(i.id));
 

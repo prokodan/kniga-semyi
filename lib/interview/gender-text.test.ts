@@ -13,7 +13,7 @@ const GENERAL = ["general"];
 const ALL_PACKS = [GENERAL, ["general", "koryo"], ["general", "kz"], ["general", "ua"]];
 const LONG = "Это длинный подробный рассказ о том, как всё было в нашей семье, с именами, годами и местами, чтобы уточнения не понадобились, и ещё несколько слов для длины рассказа.";
 
-function setup(flag: boolean, gender: "m" | "f" | null) {
+function setup(gender: "m" | "f" | null) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
@@ -27,7 +27,7 @@ function setup(flag: boolean, gender: "m" | "f" | null) {
   repo.names.set("st", "Ким Виктор Николаевич");
   repo.packs.set("fam", GENERAL);
   repo.cards.set("st", { gender, birthYear: 1951 });
-  const interview = createInterview({ ai, repo, bank: bankForPacks(GENERAL, "ru", { bookAssembler: flag }), bookAssembler: async () => flag });
+  const interview = createInterview({ ai, repo, bank: bankForPacks(GENERAL, "ru", { bookAssembler: true }) });
   return { interview, calls };
 }
 
@@ -46,7 +46,7 @@ async function walk(t: ReturnType<typeof setup>) {
   return texts;
 }
 
-describe("#555 текст банка по полу рассказчика (флаг book_assembler)", () => {
+describe("#555 текст банка по полу рассказчика", () => {
   const bank = bankForPacks(GENERAL, "ru", { bookAssembler: true });
   const ask = (id: string, gender: "m" | "f" | null) => askable(bank.get(id)!, { packs: GENERAL, spine: { gender } })!;
 
@@ -88,32 +88,19 @@ describe("#555 текст банка по полу рассказчика (фл�
   });
 
   it("интервью мужчины в mock: love-01 и legacy-05 звучат по полу", async () => {
-    const texts = await walk(setup(true, "m"));
+    const texts = await walk(setup("m"));
     expect(texts["love-01"]).toBe("Как вы познакомились с вашей женой? Если не хочется — можно пропустить.");
     expect(texts["legacy-05"]).toMatch(/^Слова деда:/);
   });
 
-  it("без флага — тексты прежние: банк v1 с «мужем или женой» и «деда или бабушки» как был", async () => {
-    const t = setup(false, "m");
-    const texts = await walk(t);
-    expect(texts["love-01"]).toBe("Как вы познакомились с вашим мужем или женой?");
-    expect(texts["legacy-05"]).toBe("Слова деда или бабушки: что самое важное вы хотите сказать внукам? Скажите так, как сказали бы им сами.");
-    for (const c of t.calls) expect(JSON.stringify(c.input)).not.toContain("spine");
-  });
-
-  it("ключ ai_cache: без флага во входах ИИ нет ни одного варианта по полу; с флагом кандидаты next_question — текст банка как был", async () => {
+  it("ключ ai_cache: кандидаты next_question — текст банка как был, без вариантов по полу", async () => {
     const variants = Object.values(GENDER_TEXTS).flatMap((v) => [v.m, v.f, v.n]);
-    const off = setup(false, "m");
-    await walk(off);
-    expect(off.calls.length).toBeGreaterThan(0);
-    const sentOff = JSON.stringify(off.calls.map((c) => c.input));
-    for (const text of variants) expect(sentOff).not.toContain(text);
-
-    const on = setup(true, "m");
+    const on = setup("m");
     await walk(on);
+    // кандидаты следующего вопроса — во входе next_question и во входе `next` проверки полноты (#105 / #677)
     const candidates = on.calls
-      .filter((c) => c.step === "next_question")
-      .flatMap((c) => (c.input as AiInput<"next_question">).candidateQuestions.map((q) => q.text));
+      .flatMap((c) => (c.step === "next_question" ? [c.input as AiInput<"next_question">] : c.step === "completeness" && (c.input as AiInput<"completeness">).next ? [(c.input as AiInput<"completeness">).next!] : []))
+      .flatMap((i) => i.candidateQuestions.map((q) => q.text));
     expect(candidates).toContain("Как вы познакомились с вашим мужем или женой?");
     for (const text of variants) expect(candidates).not.toContain(text);
 

@@ -1,14 +1,12 @@
 // QA-аудит 04.12, п. 1.3: интервью спрашивало год рождения, хотя он есть в анкете /start (две семьи из двух).
 // Данные анкеты — имя, год и место рождения рассказчика — считаются известными: проверка полноты видит их строкой
-// «Анкета: …» (spine.known по костяку, earlierAnswers без него), пункты минимума ими закрыты, а уточнение о них — нет.
+// «Анкета: …» (spine.known), пункты минимума ими закрыты, а уточнение о них — нет.
 import { baseQuestionId } from "./spine";
 
 export interface Anketa {
   birthYear: number | null;
   birthPlace: string | null;
 }
-
-export const EMPTY_ANKETA: Anketa = { birthYear: null, birthPlace: null };
 
 const place = (p: string | null | undefined) => p?.replace(/\s+/g, " ").trim().slice(0, 120) || null;
 const year = (y: number | null | undefined) => (typeof y === "number" && y >= 1900 && y <= 2030 ? y : null);
@@ -25,12 +23,6 @@ export function anketaLines(a: Anketa): string[] {
     ...(a.birthYear !== null ? [`Анкета: год рождения — ${a.birthYear}`] : []),
     ...(a.birthPlace ? [`Анкета: место рождения — ${a.birthPlace}`] : []),
   ];
-}
-
-/** Одна строка для earlierAnswers (интервью без костяка): «Анкета: год рождения — 1946; место рождения — Уштобе.» */
-export function anketaNote(a: Anketa): string | null {
-  const parts = anketaLines(a).map((l) => l.replace(/^Анкета: /, ""));
-  return parts.length ? `Анкета: ${parts.join("; ")}.` : null;
 }
 
 /** Вопросы о рождении рассказчика: здесь «год» и «где» минимума — это год и место рождения. */

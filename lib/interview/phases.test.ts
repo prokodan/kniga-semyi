@@ -5,7 +5,7 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { AiUnavailableError, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
-import { createQuestionBank } from "./bank";
+import { bankForPacks } from "./bank";
 import { createInterview, type AnswerResult, type QuestionView } from "./engine";
 import { BLOCK_ORDER, blockTransition, candidateQuestions, isRepeatFollowup, MAX_FOLLOWUPS, type SessionState } from "./policy";
 import { MemoryInterviewRepo } from "./repo";
@@ -29,7 +29,8 @@ function setup(override: Override = {}) {
   return { interview, repo, calls, start };
 }
 
-const bank = createQuestionBank();
+// банк движка: v2 по пакетам по умолчанию (2C-2: интервью только по костяку)
+const bank = bankForPacks(null, "ru", { bookAssembler: true });
 const LONG =
   "Родился я в Уштобе, в сорок первом году, в семье рисоводов. Отец Ким Сан Ир был бригадиром, мама Пак Ок Сун вела дом " +
   "и пела нам по вечерам. Помню запах риса на току и как мы с братом бегали к арыку, а потом получали от мамы за мокрые штаны.";

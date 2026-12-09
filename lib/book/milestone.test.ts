@@ -45,7 +45,7 @@ async function recordedBook(t: Kim) {
 
 describe("1B инвариант: веха «Книга записана» не откатывается", () => {
   it("книга записана → ответ на 1 из N пропущенных вопросов главы → complete = true, «дополняется (1 из N)», шапка «· дополняется»", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     await recordedBook(t);
     const before = statusOf(t);
     expect(before.c.complete).toBe(true);
@@ -72,7 +72,7 @@ describe("1B инвариант: веха «Книга записана» не �
   });
 
   it("семья ушла со второй сессии — следующая сессия снова считает остальные вопросы главы пропущенными", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     await recordedBook(t);
     const two = await t.interview.startSession({ familyId: "fam", storytellerId: "kim", mode: "family", token: "tok", target: { block: "hardship", skipped: true } });
     const answered = two.question.id;
@@ -86,7 +86,7 @@ describe("1B инвариант: веха «Книга записана» не �
   });
 
   it("ещё один рассказ (дополнить любую главу) и ответ на все пропущенные — complete остаётся true, глава «записано»", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     const one = await recordedBook(t);
     await t.repo.createStory({ family_id: "fam", storyteller_id: "kim", session_id: one, question_id: "childhood-02", block: "childhood", transcript: "Ещё рассказ." });
     expect(statusOf(t).c.complete).toBe(true);

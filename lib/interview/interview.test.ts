@@ -5,9 +5,9 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { AiUnavailableError, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type Question } from "@/lib/types";
-import { createQuestionBank } from "./bank";
+import { bankForPacks, createQuestionBank } from "./bank";
 import { createInterview, InterviewError, type AnswerResult } from "./engine";
-import type { SessionState } from "./policy";
+import { MAX_FOLLOWUPS, type SessionState } from "./policy";
 import { MemoryInterviewRepo } from "./repo";
 
 type Override = { [S in AiStep]?: (input: AiInput<S>) => AiOutput<S> | Promise<AiOutput<S>> };
@@ -40,7 +40,8 @@ const LONG = (extra = "") =>
   `Родился я в Уштобе, в сорок первом году, в семье рисоводов. Отец Ким Сан Ир был бригадиром, мама Пак Ок Сун
   вела дом и пела нам по вечерам. Помню запах риса на току и как мы с братом бегали к арыку. ${extra}`.repeat(2);
 
-const done = (covered: string[]): AiOutput<"completeness"> => ({ covered, missing: [], followup: null, done: true, offTopicBlock: null });
+/** Банк движка без пакетов семьи: v2 по пакетам по умолчанию (2C-2: интервью только по костяку). */
+const V2 = bankForPacks(null, "ru", { bookAssembler: true });
 
 describe("интервью-агент: профили eval/behaviors.md", () => {
   it("one-word → до 3 уточнений, каждое сохраняется в stories.followups, потом дальше без давления", async () => {
@@ -70,41 +71,6 @@ describe("интервью-агент: профили eval/behaviors.md", () => 
     const r = await interview.submitAnswer(s.sessionId, { text: "Ну жили и жили." });
     expect(r.type).toBe("followup");
     if (r.type === "followup") expect(r.text.match(/\?/g)?.length).toBe(1);
-  });
-
-  it("wanders → рассказ засчитан в offTopicBlock, не потерян; мягкий возврат к вопросу", async () => {
-    let first = true;
-    const { interview, repo } = setup({
-      override: {
-        completeness: (i) => {
-          if (first) {
-            first = false;
-            return { covered: [], missing: i.minimum, followup: null, done: false, offTopicBlock: "traditions" };
-          }
-          return done(i.minimum);
-        },
-      },
-    });
-    const s = await start(interview);
-    expect(s.question.block).toBe("roots");
-    const r1 = await interview.submitAnswer(s.sessionId, { text: "А вот мама кукси на Новый год делала, тесто сама раскатывала…" });
-    expect(r1.type).toBe("followup");
-    if (r1.type === "followup") {
-      expect(r1.text).toContain("Традиции и кухня");
-      expect(r1.text).toContain(s.question.ru);
-    }
-    const offtopic = [...repo.stories.values()][0]!;
-    expect(offtopic.block).toBe("traditions");
-    expect(offtopic.question_id).toBeNull();
-    expect(offtopic.transcript).toContain("кукси");
-
-    const r2 = await interview.submitAnswer(s.sessionId, { text: LONG() });
-    expect(r2.type).not.toBe("followup");
-    const stories = [...repo.stories.values()];
-    expect(stories).toHaveLength(2);
-    expect(stories[1]!.question_id).toBe(s.question.id);
-    expect(stories[1]!.block).toBe("roots");
-    expect(repo.sessions.get(s.sessionId)!.state).toMatchObject({ offtopic_blocks: ["traditions"] });
   });
 
   it("confuses-dates → не спорит: без уточнения про год, текст сохранён как сказан", async () => {
@@ -145,10 +111,11 @@ describe("интервью-агент: профили eval/behaviors.md", () => 
   });
 
   it("emotional → тёплая пауза и «вернуться позже», уточнений нет; рассказ сохранён", async () => {
-    const { interview, repo, count } = setup();
+    const { interview, repo, calls } = setup();
     const s = await start(interview);
     const r = await interview.submitAnswer(s.sessionId, { text: "Отец ушёл на фронт… (плачет) Простите, тяжело вспоминать." });
-    expect(count("completeness")).toBe(0);
+    // #677: рассказ только размечается по главам — проверка полноты без уточнений (followupsAsked = предел)
+    for (const c of calls.filter((x) => x.step === "completeness")) expect((c.input as AiInput<"completeness">).followupsAsked).toBe(MAX_FOLLOWUPS);
     expect(r.type).toBe("nextQuestion");
     if (r.type === "nextQuestion") {
       expect(r.pause).toBe(true);
@@ -233,8 +200,8 @@ describe("интервью-агент: пропуск, позже, блоки, �
     const r = await interview.skip(s.sessionId, "skip");
     expect(r.type === "nextQuestion" || r.type === "blockDone").toBe(true);
     const next = r.type === "nextQuestion" ? r.question : r.type === "blockDone" ? r.nextQuestion : null;
-    // Первый кандидат = первый открытый вопрос банка (W0: childhood-01, V0: roots-02).
-    expect(next?.id).toBe(createQuestionBank().all().find((x) => x.id !== s.question.id)!.id);
+    // Первый кандидат = первый открытый пункт костяка (must → nice): после roots-01 — roots-06 (R2, кто жил с вами).
+    expect(next?.id).toBe("roots-06");
   });
 
   it("ИИ недоступен → короткий ответ: запасное уточнение без ИИ (#99 п. 5), затем ответ принят по порядку банка", async () => {
@@ -375,8 +342,8 @@ describe("#107: долгая расшифровка — ответ, а не пр
 describe("#108: новая сессия продолжает с первого неотвеченного вопроса", () => {
   it("прошлые ответы засчитаны, первый вопрос — следующий открытый; отказ (skipped) и уточнения не в счёт", async () => {
     const { interview, repo } = setup();
-    const bank = createQuestionBank();
-    const order = bank.all().map((q) => q.id);
+    // порядок обязательных пунктов «Корней» по костяку (must → nice)
+    const order = ["roots-01", "roots-06", "roots-02"];
     const s1 = await start(interview);
     expect(s1.question.id).toBe(order[0]);
     expect(s1.greeting).toMatch(/^Здравствуйте! Мы будем/);
@@ -400,7 +367,7 @@ describe("#108: новая сессия продолжает с первого �
 
   it("весь первый раздел рассказан → начинаем со второго раздела по фазам", async () => {
     const { interview, repo } = setup();
-    const bank = createQuestionBank();
+    const bank = V2;
     const s1 = await start(interview);
     const firstBlock = s1.question.block;
     for (const q of bank.inBlock(firstBlock)) {
@@ -414,7 +381,7 @@ describe("#108: новая сессия продолжает с первого �
 
   it("всё уже рассказано → начинаем с первого вопроса (можно дополнить)", async () => {
     const { interview, repo } = setup();
-    const bank = createQuestionBank();
+    const bank = V2;
     const s1 = await start(interview);
     for (const q of bank.all()) {
       await repo.createStory({ family_id: "fam-1", storyteller_id: "st-1", session_id: s1.sessionId, question_id: q.id, block: q.block, transcript: "ответ" });
@@ -425,36 +392,6 @@ describe("#108: новая сессия продолжает с первого �
 });
 
 describe("#128: ответ после offtopic-уточнения — своя глава", () => {
-  it("голосовой ответ с parentStoryId перенесённой истории → основной рассказ вопроса без parent_story_id", async () => {
-    let first = true;
-    const { interview, repo } = setup({
-      override: {
-        completeness: (i) => {
-          if (first) {
-            first = false;
-            return { covered: [], missing: i.minimum, followup: null, done: false, offTopicBlock: "traditions" };
-          }
-          return done(i.minimum);
-        },
-      },
-    });
-    const s = await start(interview);
-    const r1 = await interview.submitAnswer(s.sessionId, { text: "А вот мама кукси на Новый год делала, тесто сама раскатывала…" });
-    expect(r1.type).toBe("followup");
-    const moved = r1.storyId!;
-    // телефон записал ответ на «А если вернуться к вопросу…» как уточнение к перенесённой истории
-    const rec = await repo.createStory({ family_id: "fam-1", storyteller_id: "st-1", session_id: s.sessionId, question_id: s.question.id, block: s.question.block, transcript: LONG() });
-    await repo.updateStory(rec.id, { parent_story_id: moved });
-
-    const r2 = await interview.submitAnswer(s.sessionId, { storyId: rec.id });
-    expect(r2.type).not.toBe("followup");
-    expect(r2.storyId).toBe(rec.id); // глава собирается из этой записи
-    const saved = repo.stories.get(rec.id)!;
-    expect(saved.parent_story_id).toBeNull();
-    expect(saved.question_id).toBe(s.question.id);
-    expect(repo.stories.get(moved)!.question_id).toBeNull();
-    expect((repo.sessions.get(s.sessionId)!.state as SessionState).answered_question_ids).toContain(s.question.id);
-  });
 
   it("голосовой ответ на уточнение → в followups основной истории со story_id записи", async () => {
     const { interview, repo } = setup();
