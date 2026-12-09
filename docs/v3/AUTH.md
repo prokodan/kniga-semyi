@@ -1,0 +1,243 @@
+# v3 — вход, сессии, роли
+
+Чат 3B, 09.12.2026. Часть `docs/v3/SPEC.md`. Уточняет ADR 0003 §3–§4 и ADR 0002 §6; решение «вход свой, за портом `Auth`» — `docs/ARCH_PLAN.md` §7, №8.
+
+## 1. Что есть сейчас
+
+| Факт | Где |
+| --- | --- |
+| Семья входит по ссылке с токеном; в базе — хэш `HMAC-SHA256(TOKEN_PEPPER, токен)`, виды `family` и `kiosk`, отзыв и перевыпуск | `lib/db/token-core.ts`, `lib/db/token-service.ts`, миграция `20261209200000_family_tokens.sql` |
+| Токен приходит в пути (8 папок `[token]`) или в заголовке `x-family-token` (34 места); ручки зовут `requireFamily(token)` (21 вызов) | `app/api/_family/http.ts` |
+| Почта не собирается: на `/start` есть необязательное поле `contact` — свободный текст до 160 знаков | `app/api/families/route.ts` |
+| Админка — `ADMIN_PIN` (cookie `ks_admin`), центр — `CENTER_PIN` (cookie `ks_center`, 12 ч), киоск — `KIOSK_PIN` | `app/admin/ai/_lib/session.ts`, `app/api/center/_lib/session.ts`, `app/api/kiosk/_lib/pin.ts` |
+| Лимит перебора: 5 неверных PIN за 10 минут с IP, таблица `pin_attempts` (хэш IP), чистая функция окна `limitFrom` | `app/admin/ai/_lib/attempts.ts` |
+| Журнал `access_log` (только добавление) и порт записи | миграция `20261209180000_access_log.sql`, `lib/db/access-log.ts` |
+| `Referrer-Policy: no-referrer` на маршрутах с токеном | `lib/security-headers.ts` |
+| `AGENTS.md`: «Семья входит по ссылке с токеном… Не добавляй авторизацию» | правило снимается PR-ом Z6 вместе с первым чатом входа |
+
+## 2. Порт
+
+`lib/auth/port.ts` (Z6). Доменный код и ручки знают только порт; таблицы — в адаптере через `lib/db/auth.ts` (правило долга: `.from` только в `lib/db/**`).
+
+```ts
+export type Realm = "family" | "org" | "staff";           // чьи аккаунты: семьи, сотрудники центров, сотрудники сервиса
+export type CodePurpose = "login" | "claim" | "invite" | "reauth";
+
+export interface AuthPort {
+  /** Всегда «принято»: ответ не зависит от того, есть ли аккаунт. Письмо уходит через Mailer. */
+  requestCode(i: { realm: Realm; email: string; purpose: CodePurpose; locale: string; ipHash: string; challenge: string }):
+    Promise<{ resendAfterSec: number } | { error: "rate_limited"; retryAfterSec: number }>;
+  /** Верный код: аккаунт создаётся при первом входе (realm family). Сессия — здесь же. */
+  verifyCode(i: { realm: Realm; email: string; code: string; challenge: string; ipHash: string; device: string }):
+    Promise<{ session: IssuedSession; userId: string; isNew: boolean } | { error: "wrong" | "expired" | "locked"; left?: number }>;
+  getSession(realm: Realm, token: string): Promise<Session | null>;          // null — нет, истекла, отозвана
+  listSessions(userId: string): Promise<SessionInfo[]>;
+  revokeSession(sessionId: string): Promise<void>;
+  revokeAll(userId: string, exceptSessionId?: string): Promise<number>;
+  /** Свежесть «код ещё раз» для опасных действий. */
+  markReauth(sessionId: string): Promise<void>;
+}
+export interface Session { id: string; userId: string; realm: Realm; expiresAt: string; reauthAt: string | null }
+export interface IssuedSession extends Session { token: string }            // токен — только в cookie, один раз
+```
+
+| Адаптер | Когда |
+| --- | --- |
+| `OwnAuth` (`lib/auth/own.ts`) — свои таблицы, код на почту | прод, staging |
+| `MemoryAuth` (`lib/auth/memory.ts`) | тесты, локально без базы; e2e читает код из `MemoryMailer` |
+| внешний поставщик (Google OIDC и т. п.) | не сейчас (Р9); добавляется адаптером, ручки не меняются |
+
+Supabase Auth не используется: аккаунты были бы привязаны к одному проекту Supabase и одному региону (ADR 0001).
+
+## 3. Код на почту
+
+| Параметр | Значение | Почему |
+| --- | --- | --- |
+| Формат | 6 цифр, `crypto.randomInt` | удобно вводить с телефона; стойкость даёт предел попыток |
+| Срок | 10 минут | письмо может идти минуту-две |
+| Попытки ввода | 5 на код, затем код гасится (`locked`) | 5 из 10⁶ — перебор бессмысленен |
+| Повтор письма | не раньше чем через 60 с; новый код гасит прежний | |
+| На почту | ≤ 5 кодов в час, ≤ 10 в сутки | защита чужого ящика от потока писем |
+| На IP | ≤ 20 запросов кода в час, ≤ 30 проверок в час | счётчик — как `pin_attempts` (хэш IP) |
+| Хранение | `code_hmac = HMAC(AUTH_PEPPER, "code:" + login_hmac + ":" + код)`; открытого кода в базе нет | копия базы не даёт войти |
+| Привязка к браузеру | `challenge` — случайная строка в httpOnly-cookie `ks_login` на 15 минут; проверка кода требует её | код, подсмотренный или выманенный, в чужом браузере не сработает |
+| Сравнение | за постоянное время (`sameSecret`, `lib/db/token-core.ts`) | |
+| Ответ на запрос кода | одинаковый для любой почты | перечислить аккаунты нельзя; «вход = регистрация» |
+| Ссылка в письме | нет | почтовые сканеры открывают ссылки и «тратят» вход; magic link из плана 28.11 снят |
+
+Письмо — шаблон `login_code` (`SPEC.md` §4.2). Неверный код: «Код не подошёл. Осталось попыток: N». Истёк: «Код устарел — отправим новый?».
+Тексты ошибок не различают «нет такого аккаунта» и «неверный код».
+
+Ручки (`app/api/auth/*`, `dynamic = "force-dynamic"`, только POST + JSON, проверка заголовка `Origin`):
+
+| Ручка | Тело | Ответ |
+| --- | --- | --- |
+| `POST /api/auth/code` | `{ email, purpose, next? }` | 202 `{ resendAfterSec }` всегда; 429 при лимите |
+| `POST /api/auth/verify` | `{ email, code }` | 200 + cookie сессии, `{ next }`; 401 `{ error, left }` |
+| `POST /api/auth/logout` | — | 204, сессия отозвана |
+| `GET /api/auth/sessions`, `DELETE /api/auth/sessions/<id>`, `POST /api/auth/logout-all` | — | для `/account/security` |
+
+Страница `/login` (`app/(account)/login/page.tsx`): одно поле «Почта» → экран шести цифр (`inputmode="numeric"`, `autocomplete="one-time-code"`),
+крупно, кнопка ≥ 48 px; параметр `next` — только свой путь (правило как у `backPath` в `app/legal/[doc]/page.tsx`).
+
+## 4. Сессии
+
+| Параметр | Значение |
+| --- | --- |
+| Токен | 32 случайных байта; в базе `token_hash = HMAC(AUTH_PEPPER, "session:" + токен)` — тот же приём, что у `family_tokens` |
+| Cookie | `ks_session`; `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, без `Domain` (только хост региона) |
+| Срок | 30 дней скользящая (продление не чаще раза в час — как `TOUCH_EVERY_MS`), предел 180 дней от входа (Р10) |
+| «Код ещё раз» | для удаления, экспорта, смены почты, перевыпуска ссылок, приглашений, смены владельца: `reauth_at` не старше 10 минут |
+| CSRF | `SameSite=Lax` + все изменения только POST / DELETE с JSON + сверка `Origin` с `APP_ORIGIN` |
+| Отзыв | «Выйти», «Выйти везде», смена почты (все сессии, кроме текущей), удаление аккаунта |
+| Что видит человек | «iPhone · Safari, вошли 03.02, были сегодня» — `device` из короткого разбора User-Agent; полный User-Agent и IP не храним (IP — хэшем) |
+| Другие области | `ks_center` (сотрудник центра), `ks_admin` (сотрудник сервиса) — свои cookie и свои таблицы сессий по `realm`; сессии не пересекаются |
+
+Сессии без состояния (подписанный токен без базы) отвергнуты: нельзя отозвать.
+
+## 5. Схема данных
+
+Региональная база (рядом с семьями). Миграции только добавляют; каждой таблице — `grant all … to service_role` и `enable row level security` (`AGENTS.md`).
+Отличие от наброска ADR 0003 §3: `login_hmac` — `text` (64 hex), как `family_tokens.token_hash`, а не `bytea`.
+
+```sql
+create table public.users (                          -- аккаунты семей и сотрудников центров (realm family | org)
+  id uuid primary key default gen_random_uuid(),
+  login_hmac text not null unique,                   -- HMAC-SHA256(AUTH_PEPPER, "login:" + lower(trim(почта)))
+  email_enc text not null,                           -- шифртекст формата ADR 0002 §3 («v1.<версия>.<nonce>.<шифртекст>»)
+  name_enc text,                                     -- как обращаться; необязательно
+  ui_locale text not null default 'ru',
+  email_verified_at timestamptz, email_bounced_at timestamptz,
+  created_at timestamptz not null default now(), last_login_at timestamptz, deleted_at timestamptz
+);
+create table public.auth_codes (
+  id uuid primary key default gen_random_uuid(),
+  realm text not null check (realm in ('family','org','staff')),
+  login_hmac text not null, code_hmac text not null, challenge_hmac text not null,
+  purpose text not null check (purpose in ('login','claim','invite','reauth')),
+  family_id uuid,                                    -- для claim: какую книгу привязываем
+  attempts int not null default 0,
+  created_at timestamptz not null default now(), expires_at timestamptz not null, used_at timestamptz,
+  ip_hash text
+);
+create index auth_codes_login_time on public.auth_codes (login_hmac, created_at desc);
+create table public.auth_sessions (
+  id uuid primary key default gen_random_uuid(),
+  realm text not null, user_id uuid not null references public.users(id) on delete cascade,
+  token_hash text not null unique,
+  device text, ip_hash text,
+  created_at timestamptz not null default now(), last_seen_at timestamptz, reauth_at timestamptz,
+  expires_at timestamptz not null, revoked_at timestamptz
+);
+create index auth_sessions_user on public.auth_sessions (user_id) where revoked_at is null;
+create table public.family_members (                 -- ADR 0003 §3
+  family_id uuid not null references public.families(id) on delete cascade,
+  user_id uuid not null references public.users(id) on delete cascade,
+  role text not null check (role in ('owner','editor','viewer')),
+  invited_by uuid, created_at timestamptz not null default now(),
+  primary key (family_id, user_id)
+);
+create unique index family_one_owner on public.family_members (family_id) where role = 'owner';
+create table public.family_invites (                 -- после первой оплаты (S4a)
+  id uuid primary key default gen_random_uuid(),
+  family_id uuid not null references public.families(id) on delete cascade,
+  role text not null check (role in ('editor','viewer')),
+  login_hmac text not null, created_by uuid not null,
+  created_at timestamptz not null default now(), expires_at timestamptz not null,   -- 7 дней
+  accepted_at timestamptz, revoked_at timestamptz
+);
+alter table public.family_tokens add column user_id uuid;         -- личный токен участника (kind = member)
+alter table public.family_tokens add column role text;            -- editor | viewer для kind guest / member; null — по виду
+alter table public.families add column owner_claimed_at timestamptz, add column deletion_requested_at timestamptz;
+```
+
+- `TOKEN_KINDS` (`lib/db/token-core.ts`) пополняется: `family`, `kiosk` + `guest`, `member`. `owner` из ADR 0002 §6 не вводим: владение — это `family_members`, а не вид ссылки.
+- Счётчик по IP — существующая `pin_attempts` с новыми областями `login_code`, `login_verify` (тип `PinScope`); `limitFrom` переезжает в `lib/auth/rate.ts`.
+- Чистка: `auth_codes` старше суток и истёкшие `auth_sessions` — задание реестра (после А2б; до него — шаг в `/api/cron/kick`).
+- Глобальная часть (появляется с А2г, без ПД): `login_index(login_hmac text, region text, primary key (login_hmac, region))` — куда отправить человека с глобального `/login`.
+  `AUTH_PEPPER` один на все регионы, иначе индекс не сойдётся. **Юристу:** `HMAC(почта)` и «id семьи → регион» как ПД (уже в `docs/ARCH_PLAN.md` §8).
+- Шифрование `email_enc`, `name_enc`: ключ аккаунтов региона через порт `Kms` (ADR 0001 §2.4). До первого чата А4 — `lib/crypto/field.ts`
+  (AES-256-GCM, `node:crypto`, формат ADR 0002 §3) с ключом из `ACCOUNT_KEY`; с появлением `Kms` меняется только источник ключа.
+- Сотрудники сервиса — `staff` в глобальной части (ADR 0003 §3), `realm = staff`, после кода — TOTP. Это волна А5; до неё `ADMIN_PIN`.
+
+## 6. Привязка существующих семей к аккаунту
+
+| Случай | Что происходит |
+| --- | --- |
+| Новая семья, почта на `/start` | код сразу после создания; ввёл — `owner`; «Позже» — владельца нет, баннер «Сохраните книгу в аккаунт» на `/f` |
+| Старая семья, открыта по ссылке `family` | баннер → почта → код (`purpose = claim`, `family_id` из токена) → `owner`, если владельца нет |
+| У книги уже есть владелец | привязка по ссылке закрыта: «У книги есть владелец. Попросите его пригласить вас» (после S4a — приглашение) |
+| Книга оплачена, владельца нет | владельцем может стать только почта плательщика (`orders.payer_login_hmac`); другой адрес → письмо плательщику «подтвердить» |
+| В `families.contact` — почта | первые 30 дней после включения флага привязка предлагается этой почте; остальным — «код отправлен на адрес, указанный при создании» |
+| Семья киоска или центра | та же привязка по ссылке вида `kiosk`; `org_id` и права центра сохраняются |
+| Спор «это моя книга» | оператор меняет владельца действием с кодом причины `support_request` и записью в `access_log`; обоим — письмо `security_notice` |
+
+Порядок приоритета (Р8): почта плательщика → почта из контакта → первый вошедший. После привязки 14 дней всем, кто открывает книгу по ссылке,
+виден баннер «У книги появился владелец: d•••@g•••.com. Это не вы? Напишите нам». В `access_log` — `actor_kind = family`, `action = claim`.
+
+Что не делаем: автоматического слияния аккаунтов и переноса книги между почтами без кода на обе.
+
+## 7. Роли и права
+
+Роли — из ADR 0003 §2. Права проверяет одна чистая функция `can(actor, need, family)` в `lib/authz/can.ts`, покрытая таблицей тестов «роль × действие»;
+вход в ручку — `requireActor(req)` в `lib/authz/actor.ts`. `requireFamily(token)` остаётся тонкой обёрткой над ними, чтобы 21 вызов не переписывать разом.
+
+```ts
+export type Actor =
+  | { kind: "family"; familyId: string; role: "owner" | "editor" | "viewer"; via: "session" | "link"; userId?: string; tokenId?: string }
+  | { kind: "org"; orgId: string; role: "org_admin" | "volunteer"; userId?: string }
+  | { kind: "operator" | "superadmin"; staffId: string; grantId?: string }
+  | { kind: "system"; job: string };
+export type Need = "read" | "record" | "edit" | "pay" | "manage_links" | "manage_members" | "export" | "delete" | "view_access_log" | "move";
+```
+
+| Действие (`Need`) | owner | editor | viewer | ссылка `family` | ссылка `guest` | центр (своя организация) | оператор | суперадмин с грантом |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `read` (книга, голос, PDF) | ✓ | ✓ | ✓ | ✓ | ✓ | архив — только с `archive_consent` | — | ✓, каждое чтение в журнал |
+| `record`, `edit` | ✓ | ✓ | — | ✓ | — | волонтёр — свою сессию | — | — |
+| `pay` | ✓ | ✓ | — | ✓ | — | по счёту организации | — | — |
+| `manage_links`, `manage_members` | ✓ + код | — | — | — | — | — | перевыпуск на контакт семьи, без показа | — |
+| `export`, `delete`, `move` | ✓ + код | — | — | — | — | — | запуск удаления по обращению | — |
+| `view_access_log` | ✓ | — | — | — | — | — | — | — |
+
+Как входят остальные роли:
+
+| Роль | Сейчас | После |
+| --- | --- | --- |
+| Центр: администратор, волонтёр | `CENTER_PIN`, `KIOSK_PIN` | код на почту, `realm = org`, `org_members` — волна А5 (`orgs`); PIN киоска остаётся как быстрый вход на планшете |
+| Оператор, суперадмин | `ADMIN_PIN` | `staff` + код на почту + TOTP — волна А5; break-glass по ADR 0003 §5 |
+| `system:<задача>` | `CRON_SECRET`, `systemToken` | без изменений |
+
+## 8. Регионы
+
+- Запрос кода и проверка идут на хосте региона: `/login` глобального хоста считает `login_hmac`, читает `login_index` и перенаправляет (307) на
+  `kz.<домен>/login` или `eu.<домен>/login`. Нет записи — новый человек: регион по стране из `/start` или по заголовку страны (`geoCountry`, ADR 0001 §2.5).
+- Сессия действует на одном хосте региона. Книги аккаунта в другом регионе кабинет показывает строкой «Книга хранится в: …, открыть» → вход там ещё раз.
+- До А2г регион один — `login_index` не нужен; код пишется так, чтобы адрес хоста входа приходил из одной функции `loginOrigin(loginHmac)`.
+- Семьи `region = RU`: аккаунт создаётся там, где сейчас лежит семья (`eu1`); оплата закрыта (решение №7).
+
+## 9. Что меняется в коде
+
+| Файл | Что | Зона |
+| --- | --- | --- |
+| `AGENTS.md` | снять «Не добавляй авторизацию», добавить «вход — только через `lib/auth` и `lib/authz`» | Z6 |
+| `lib/authz/{actor,can,index}.ts` + `can.test.ts` | `Actor`, `Need`, `can`, `requireActor`; `requireFamily` → обёртка | Z6 (первый чат А5) |
+| `lib/auth/{port,own,memory,rate,index}.ts`, `lib/db/auth.ts`, `lib/crypto/field.ts` | порт, адаптеры, лимиты, таблицы | Z6 |
+| `supabase/migrations/<дата>_auth.sql`, `<дата>_family_members.sql` | §5 | Z6 |
+| `app/api/auth/*`, `app/(account)/login`, `app/(account)/account/*` | ручки и экраны | новая зона «кабинет» — назначить владельца |
+| `app/api/families/route.ts`, `app/(family)/start/*` | поле «Ваша почта», код после создания | Z1 / Z6 |
+| `lib/db/token-core.ts`, `token-service.ts` | виды `guest`, `member`; `user_id`, `role` | Z6 |
+| `lib/security-headers.ts` | `/account/:path*`, `/login` → `no-referrer`, `X-Robots-Tag: noindex` | Z6 |
+| `lib/env.ts`, `.env.example`, `app/api/health/route.ts` | `AUTH_PEPPER`, `ACCOUNT_KEY`, `APP_ORIGIN`; раздел `auth` в health | Z6 |
+| `lib/flags/registry.ts` | `auth_login`, `account` | Z6 |
+
+## 10. Проверки перед включением (аудит вторым ревьюером, S3a)
+
+1. Таблица «роль × действие» из §7 совпадает с `can.test.ts` и с фактическими ручками: ни одной ручки семьи без `requireActor`.
+2. Перебор: 6-й неверный код гасит код; лимиты по почте и по IP срабатывают; код из одного браузера не входит в другом.
+3. Ответы и время ответа `POST /api/auth/code` одинаковы для существующей и новой почты.
+4. В журналах, `mail_log`, `access_log`, боте и ошибках нет почт, кодов, токенов сессий.
+5. Отзыв: «Выйти везде» и смена почты гасят сессии немедленно; удалённый участник теряет личный токен.
+6. Привязка: книга с владельцем не привязывается по ссылке; оплаченная — только почтой плательщика.
+7. Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, без `Domain`; запрос с чужим `Origin` отклоняется.
+8. e2e (Playwright, `MemoryMailer`): создание книги → код → кабинет → выход → вход → «Позже» → привязка по ссылке.
