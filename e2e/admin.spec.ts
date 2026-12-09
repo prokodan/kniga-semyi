@@ -160,7 +160,7 @@ test("А1е: /admin без имён и ссылок — псевдоним; «П
 
   await test.step("без причины не открывается; с причиной — запись в журнал, имя и ссылки", async () => {
     await card.getByText("Показать данные семьи", { exact: true }).first().click();
-    const form = card.locator("form").filter({ has: page.locator('select[name="reason"]') });
+    const form = card.locator("[data-reveal] form"); // А1б: у карточки ещё форма «Перевыпустить ссылку» с той же причиной
     await form.getByRole("button", { name: "Показать данные семьи" }).click();
     await expect(page.locator(`[data-family="${familyId}"]`)).toHaveAttribute("data-open", "0"); // required — браузер не отправил
     await form.locator('select[name="reason"]').selectOption("support_request");
