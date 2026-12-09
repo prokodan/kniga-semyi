@@ -208,7 +208,7 @@ class Gh implements GithubApi {
     return null;
   }
   async checksFor(): Promise<Checks> {
-    return { success: 2, failure: 1, pending: 0, failed: ["e2e"] };
+    return { success: 2, failure: 1, pending: 1, failed: ["e2e"] };
   }
   async mainHead() {
     return { sha: "abcdef1234567", at: ago(60) };
