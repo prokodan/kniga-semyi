@@ -273,7 +273,7 @@ for (const vp of VIEWPORTS) {
     test("кабинет центра: все экраны", async ({ page }) => {
       test.setTimeout(120_000);
       await page.goto("/center");
-      await expect(page.getByLabel("PIN администратора")).toBeVisible();
+      await expect(page.getByLabel("PIN центра")).toBeVisible();
       await screen(page, "c01-pin");
       await centerLogin(page);
       await expect(page.getByText("Минут голоса сохранено", { exact: true })).toBeVisible();

@@ -44,7 +44,7 @@ test("А1е: роли разведены — ADMIN_PIN не открывает �
   await page.goto("/center");
   await page.getByLabel("PIN центра").fill(E2E_ENV.ADMIN_PIN);
   await page.getByRole("button", { name: "Войти" }).click();
-  await expect(page.getByRole("alert")).toContainText("PIN не подошёл");
+  await expect(page.getByText("PIN не подошёл", { exact: true })).toBeVisible();
   await expect(page.getByText("Минут голоса сохранено", { exact: true })).toHaveCount(0);
 
   await centerLogin(page);
