@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   spellings:
-    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-latest' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
+    runs-on: ubuntu-latest # z6/t1: прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
     timeout-minutes: 15
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

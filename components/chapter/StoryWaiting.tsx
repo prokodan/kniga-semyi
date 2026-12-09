@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { waitTitle } from "@/lib/interview/wait-text";
+import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
 import { translatingStep } from "@/lib/pipeline/langs";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -48,7 +49,8 @@ interface View {
   updatedAt: string;
 }
 
-export function StoryWaiting({ storyId, token, initial, langs }: { storyId: string; token: string; initial: View; langs?: readonly BookLang[] }) {
+// Флаг poll_backoff (хвост А1г № 6, чат Т1): `pollBackoff` — решает сервер страницы; шаг 3 → 5 → 10 с по времени без изменений.
+export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = false }: { storyId: string; token: string; initial: View; langs?: readonly BookLang[]; pollBackoff?: boolean }) {
   const router = useRouter();
   const [view, setView] = useState<View>(initial);
   const [busy, setBusy] = useState(false);
@@ -116,7 +118,7 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
         unwatch = onceVisible(() => void tick());
         return;
       }
-      timer = setTimeout(tick, POLL_MS);
+      timer = setTimeout(tick, pollDelay(POLL_MS, Date.now() - last.current.changed, pollBackoff));
     }
     async function tick() {
       try {

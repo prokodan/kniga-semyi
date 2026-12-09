@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SectionPage, type SectionFast } from "@/components/book/SectionPage";
+import { flag } from "@/lib/flags";
 import { loadFastView } from "@/lib/book/assemble/refresh";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { nextSection, sectionByKey } from "@/lib/book/view/build";
@@ -27,7 +28,11 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
   let fast: SectionFast | null = null;
   const db = getDbOrNull();
   if (db && section.block && view.storyteller) {
-    fast = { token, view: await loadFastView(db, { familyId: fv.family.id, storytellerId: view.storyteller.id, block: section.block }) };
+    fast = {
+      token,
+      view: await loadFastView(db, { familyId: fv.family.id, storytellerId: view.storyteller.id, block: section.block }),
+      pollBackoff: flag("poll_backoff", { familyId: fv.family.id, labs: fv.family.labs ?? null }),
+    };
   }
   return <SectionPage view={view} section={section} caps={capabilitiesFor("family")} next={nextSection(view, key)} fast={fast} />;
 }

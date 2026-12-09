@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   sync:
-    runs-on: ${{ vars.LIGHT_RUNNER || 'ubuntu-slim' }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
+    runs-on: ubuntu-slim # z6/t1: прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7

@@ -1,5 +1,6 @@
 // #201: админка «Семьи» — главы готово / всего, книга, цена по заказу (тариф + допы), расход ИИ, фильтры.
 import { describe, expect, it } from "vitest";
+import { formatKzt } from "@/lib/payments/plans";
 import { buildAdminFamilies, filterAdminFamilies, priceLabel, priceOfOrder, totals, type AdminFamilyRows } from "./families";
 
 const OLD = "2026-11-20T10:00:00Z";
@@ -62,6 +63,34 @@ describe("админка «Семьи»", () => {
 
   it("тариф первого уровня без допов", () => {
     expect(priceOfOrder({ product: "print", extras: [], amount_kzt: 39_900, status: "paid_demo" }).plan).toBe("Печатная · Стандарт");
+  });
+
+  it("Т1 п. 5: покупка «Сказки 2.0» не читается как дубль и не подменяет цену книги", () => {
+    expect(priceOfOrder({ product: "tale2" as never, extras: ["tale2"], amount_kzt: 6_900, status: "paid_demo" })).toEqual({
+      plan: "Сказка 2.0",
+      extras: [],
+      amountKzt: 6_900,
+      status: "оплачено (демо)",
+    });
+    expect(priceLabel(priceOfOrder({ product: "tale2" as never, extras: ["tale2"], amount_kzt: 6_900, status: "paid_demo" }))).toBe(`Сказка 2.0 = ${formatKzt(6_900)}`);
+    expect(priceOfOrder({ product: "lang" as never, extras: ["lang:kk"], amount_kzt: 4_900, status: "paid_demo" })).toMatchObject({ plan: "Язык книги", extras: ["kk"] });
+
+    const r = rows();
+    r.orders = [
+      // книга + позже купленная сказка: цена книги — книга, сказка — отдельной строкой
+      { family_id: "aaaaaaaa-1", product: "digital", amount_kzt: 21_800, extras: ["plan:digital-2", "tale"], status: "paid_demo", created_at: OLD },
+      { family_id: "aaaaaaaa-1", product: "tale2" as never, amount_kzt: 6_900, extras: ["tale2"], status: "paid_demo", created_at: NEW },
+      // у семьи только сказка: книги нет — «не выбран», сказка в покупках
+      { family_id: "bbbbbbbb-2", product: "tale2" as never, amount_kzt: 6_900, extras: ["tale2"], status: "paid_demo", created_at: NEW },
+    ];
+    const list = buildAdminFamilies(r);
+    const kim = list.find((f) => f.shortId === "aaaaaaaa")!;
+    const li = list.find((f) => f.shortId === "bbbbbbbb")!;
+    expect(priceLabel(kim.price)).toBe(`Цифровая · Стандарт + Сказка для внуков = ${formatKzt(21_800)}`);
+    expect(kim.addons.map(priceLabel)).toEqual([`Сказка 2.0 = ${formatKzt(6_900)}`]);
+    expect(li.price).toBeNull();
+    expect(li.addons).toHaveLength(1);
+    expect(totals(list)).toMatchObject({ withOrder: 1, ordersKzt: 21_800 + 6_900 + 6_900 });
   });
 
   it("расход ИИ — по family_id или story_id своих историй (#204)", () => {

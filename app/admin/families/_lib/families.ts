@@ -66,8 +66,10 @@ export interface AdminFamily {
   /** Главы: основные истории без пропущенных (skipped); готово — status = ready */
   chapters: { ready: number; total: number; failed: number };
   book: { status: BookStatus | "none"; pages: number | null };
-  /** null — заказа нет («не выбран») */
+  /** Цена книги: последний заказ книги (digital | print); null — заказа книги нет («не выбран») */
   price: FamilyPrice | null;
+  /** Т1 (п. 5): отдельные покупки — «Сказка 2.0», язык книги; не цена книги, по порядку заказов */
+  addons: FamilyPrice[];
   aiUsd: number;
   /** Ссылки с токеном — только open; остальным null (токен не уходит в HTML). */
   links: { family: string; book: string; names: string } | null;
@@ -106,15 +108,30 @@ export const ORDER_STATUS: Record<DemoOrder["status"], string> = {
 
 const EXTRA_TITLE = new Map(EXTRA_OPTIONS.map((e) => [e.id, e.title]));
 
+/**
+ * Т1 (п. 5): отдельные покупки не книга — product = "tale2" («Сказка 2.0», extras = ["tale2"]) и product = "lang"
+ * (язык книги, extras = ["lang:kk"]); их строка в demo_orders одна на покупку, а ключ допа повторяет сам продукт.
+ */
+const ADDON_TITLES: Record<string, string> = { tale2: "Сказка 2.0", lang: "Язык книги" };
+const isAddonProduct = (product: string): boolean => product in ADDON_TITLES;
+
 /** Цена книги по заказу: тариф (product + plan:*) и остальные допы. Сумма — как записана в заказе. */
 export function priceOfOrder(o: Pick<OrderPick, "product" | "extras" | "amount_kzt" | "status">): FamilyPrice {
+  const product = String(o.product);
   const extras = Array.isArray(o.extras) ? o.extras : [];
+  const status = ORDER_STATUS[o.status] ?? o.status;
+  const amountKzt = Number(o.amount_kzt) || 0;
+  if (isAddonProduct(product)) {
+    // «Сказка 2.0 + tale2» читалось как дубль заказа — ключ допа, равный продукту, не выводим; язык — «lang:kk» → «kk»
+    const rest = extras.filter((e) => e !== product).map((e) => (e.startsWith("lang:") ? e.slice("lang:".length) : e));
+    return { plan: ADDON_TITLES[product]!, extras: rest, amountKzt, status };
+  }
   const plan = planOfOrder({ product: o.product, extras });
   return {
     plan: plan?.fullTitle ?? PRODUCT_TITLES[o.product]?.title ?? o.product,
     extras: extras.filter((e) => !e.startsWith("plan:")).map((e) => EXTRA_TITLE.get(e) ?? e),
-    amountKzt: Number(o.amount_kzt) || 0,
-    status: ORDER_STATUS[o.status] ?? o.status,
+    amountKzt,
+    status,
   };
 }
 
@@ -123,14 +140,27 @@ export function priceLabel(p: FamilyPrice | null): string {
   return [p.plan, ...p.extras].join(" + ") + ` = ${formatKzt(p.amountKzt)}`;
 }
 
-/** Последний действующий заказ семьи: оплаченный (демо) важнее созданного; отменённые не считаются. */
+/**
+ * Последний действующий заказ КНИГИ семьи: оплаченный (демо) важнее созданного; отменённые не считаются.
+ * Т1 (п. 5): покупки «Сказка 2.0» и язык книги — не заказ книги, цену книги они не подменяют (см. addonOrders).
+ */
 function latestOrders(orders: OrderPick[]): Map<string, OrderPick> {
   const rank = (o: OrderPick) => (o.status === "paid_demo" ? 1 : 0);
   const m = new Map<string, OrderPick>();
   for (const o of orders) {
-    if (o.status === "cancelled") continue;
+    if (o.status === "cancelled" || isAddonProduct(String(o.product))) continue;
     const cur = m.get(o.family_id);
     if (!cur || rank(o) > rank(cur) || (rank(o) === rank(cur) && o.created_at > cur.created_at)) m.set(o.family_id, o);
+  }
+  return m;
+}
+
+/** Т1 (п. 5): отдельные покупки семьи (не отменённые) по времени заказа. */
+function addonOrders(orders: OrderPick[]): Map<string, FamilyPrice[]> {
+  const m = new Map<string, FamilyPrice[]>();
+  for (const o of [...orders].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))) {
+    if (o.status === "cancelled" || !isAddonProduct(String(o.product))) continue;
+    m.set(o.family_id, [...(m.get(o.family_id) ?? []), priceOfOrder(o)]);
   }
   return m;
 }
@@ -151,6 +181,7 @@ const CLOSED: AdminPrivacyView = { revealed: new Set(), salt: undefined };
 export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView = CLOSED): AdminFamily[] {
   const books = latestBooks(r.books);
   const orders = latestOrders(r.orders);
+  const addons = addonOrders(r.orders);
   const familyOfStory = new Map(r.stories.map((s) => [s.id, s.family_id]));
   const ai = new Map<string, number>();
   for (const u of r.usage) {
@@ -194,6 +225,7 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
         chapters: chapters.get(f.id) ?? { ready: 0, total: 0, failed: 0 },
         book: { status: b?.status ?? "none", pages: b?.page_count ?? null },
         price: o ? priceOfOrder(o) : null,
+        addons: addons.get(f.id) ?? [],
         aiUsd: Math.round((ai.get(f.id) ?? 0) * 10_000) / 10_000,
         links: t ? { family: `/f/${t}`, book: `/book/${t}`, names: `/f/${t}/names` } : null,
         labs: Array.isArray(f.labs) ? [...f.labs] : [],
@@ -213,7 +245,7 @@ export interface AdminFamiliesTotals {
   family: number;
   kiosk: number;
   withOrder: number;
-  /** Сумма цен книг по заказам (демо — денег нет) */
+  /** Сумма заказов: книги и отдельные покупки — «Сказка 2.0», язык (демо — денег нет) */
   ordersKzt: number;
   readyChapters: number;
   aiUsd: number;
@@ -225,7 +257,7 @@ export function totals(list: AdminFamily[]): AdminFamiliesTotals {
     family: list.filter((f) => f.source === "family").length,
     kiosk: list.filter((f) => f.source === "kiosk").length,
     withOrder: list.filter((f) => f.price).length,
-    ordersKzt: list.reduce((s, f) => s + (f.price?.amountKzt ?? 0), 0),
+    ordersKzt: list.reduce((s, f) => s + (f.price?.amountKzt ?? 0) + f.addons.reduce((a, x) => a + x.amountKzt, 0), 0),
     readyChapters: list.reduce((s, f) => s + f.chapters.ready, 0),
     aiUsd: Math.round(list.reduce((s, f) => s + f.aiUsd, 0) * 100) / 100,
   };

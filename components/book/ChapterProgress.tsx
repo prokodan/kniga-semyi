@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cardCls } from "@/components/ui/Card";
+import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
 import type { FastStage, FastView } from "@/lib/book/assemble/refresh-core";
 
@@ -17,16 +18,19 @@ const STAGES: readonly { id: FastStage; label: string }[] = [
   { id: "translate", label: "переводим" },
 ];
 
-export function ChapterProgress({ token, section, initial }: { token: string; section: string; initial: FastView }) {
+// Флаг poll_backoff (хвост А1г № 6, чат Т1): `pollBackoff` — решает сервер страницы; 5 с, после двух минут без изменений 10 с.
+export function ChapterProgress({ token, section, initial, pollBackoff = false }: { token: string; section: string; initial: FastView; pollBackoff?: boolean }) {
   const router = useRouter();
   const [view, setView] = useState<FastView>(initial);
   const version = useRef(initial.version);
+  const viewStage = useRef(initial.stage);
 
   useEffect(() => {
     if (view.state !== "busy") return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let unwatch: (() => void) | undefined;
+    let changedAt = Date.now(); // poll_backoff: когда в последний раз менялись этап / версия
     // А1г № 6: в фоновой вкладке запросов нет; вернулись на вкладку — опрос сразу. Шаг в видимой вкладке прежний (5 с)
     const schedule = () => {
       if (stop) return;
@@ -34,7 +38,7 @@ export function ChapterProgress({ token, section, initial }: { token: string; se
         unwatch = onceVisible(() => void tick());
         return;
       }
-      timer = setTimeout(tick, POLL_MS);
+      timer = setTimeout(tick, pollDelay(POLL_MS, Date.now() - changedAt, pollBackoff));
     };
     const tick = async () => {
       try {
@@ -44,7 +48,9 @@ export function ChapterProgress({ token, section, initial }: { token: string; se
           if (stop) return;
           // глава на странице поменялась (собрана, переведена или решено «рассказами») — перерисовать без перезагрузки
           if (next.state === "idle" || (next.version && next.version !== version.current && next.stage === "translate")) router.refresh();
+          if (next.version !== version.current || next.stage !== viewStage.current) changedAt = Date.now();
           version.current = next.version;
+          viewStage.current = next.stage;
           setView(next);
         }
       } catch {
@@ -58,7 +64,7 @@ export function ChapterProgress({ token, section, initial }: { token: string; se
       clearTimeout(timer);
       unwatch?.();
     };
-  }, [view.state, section, token, router]);
+  }, [view.state, section, token, router, pollBackoff]);
 
   if (view.state !== "busy") return null;
   const at = STAGES.findIndex((s) => s.id === view.stage);

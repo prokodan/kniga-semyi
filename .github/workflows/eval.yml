@@ -752,8 +752,9 @@ jobs:
   # вопросов-триггеров — сценарный монолог без ИИ, на остальные — persona_reply (long); интервью — код этой ветки с флагами
   # book_assembler + gap_questions + multi_topic; редактор — только у историй с разметкой, перевода нет. Не больше 200
   # вызовов (Flash-Lite, как весь eval). Отчёт — ворота #677 E: summary, лог (группы report.md и talkers.json — их читает
-  # агент) и комментарий в открытый PR этой ветки. Два прогона подряд (--multi-topic both): «до» — тот же код без флага,
-  # «после» — с флагом; до 200 вызовов на каждый.
+  # агент) и комментарий в открытый PR этой ветки. Один прогон v2+ (режима «без флага» нет, #926): колонка «до: main» —
+  # итог talkers.json последнего прогона на main (кэш `eval-talkers-main-*`, #949); прогон на main её обновляет. Нет кэша
+  # main (первый запуск, кэш старше 7 суток) — отчёт без колонки «до». До 200 вызовов.
   talkers:
     if: github.event_name == 'workflow_dispatch' && inputs.talkers
     runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
@@ -795,12 +796,27 @@ jobs:
           path: eval-cache
           key: eval-cache-${{ github.run_id }}
           restore-keys: eval-cache-
+      - name: «До» — итог последнего прогона main
+        # #949: ключ заведомо не совпадает, берётся самый свежий из `eval-talkers-main-*` (кэш main виден с любой ветки)
+        uses: actions/cache/restore@v5
+        with:
+          path: eval-baseline
+          key: eval-talkers-main-none
+          restore-keys: eval-talkers-main-
       - name: «Говорун» — прогон
         run: |
           set -o pipefail
-          # both: «до» (тот же код без multi_topic) и «после» (с флагом) одним запуском — колонка «до» из этого же прогона
-          npx tsx eval/sim/talkers-cli.ts --set talkers --multi-topic both --max-calls 200 --label "$LABEL" \
-            --out "$OUT/talkers.md" --comment "$OUT/talkers-comment.md" --json "$OUT/talkers.json" 2>&1 | tee "$OUT/talkers.log"
+          args=(--set talkers --max-calls 200 --label "$LABEL"
+                --out "$OUT/talkers.md" --comment "$OUT/talkers-comment.md" --json "$OUT/talkers.json")
+          if [ -f eval-baseline/talkers.json ]; then
+            # подпись колонки «до» — «до: main» (в самом итоге main стоит метка того прогона)
+            jq '.label = "до: main"' eval-baseline/talkers.json > "$OUT/baseline-main.json"
+            args+=(--compare "$OUT/baseline-main.json")
+            echo "до: итог последнего прогона main (кэш)"
+          else
+            echo "::notice::итога main в кэше нет — отчёт без колонки «до»"
+          fi
+          npx tsx eval/sim/talkers-cli.ts "${args[@]}" 2>&1 | tee "$OUT/talkers.log"
       - name: Отчёт в summary и лог
         if: always()
         run: |
@@ -831,6 +847,15 @@ jobs:
         with:
           path: eval-cache
           key: eval-cache-${{ github.run_id }}
+      - name: Итог main — «до» для следующих прогонов
+        if: success() && github.ref == 'refs/heads/main' && hashFiles('eval-out/talkers.json') != ''
+        run: mkdir -p eval-baseline && cp "$OUT/talkers.json" eval-baseline/talkers.json
+      - name: Сохранить итог main
+        if: success() && github.ref == 'refs/heads/main' && hashFiles('eval-out/talkers.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: eval-baseline
+          key: eval-talkers-main-${{ github.run_id }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:

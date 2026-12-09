@@ -30,6 +30,8 @@ function plural(n: number, one: string, few: string, many: string): string {
 export interface SectionFast {
   token: string;
   view: FastView;
+  /** Флаг poll_backoff (чат Т1): реже опрос после двух минут без изменений */
+  pollBackoff?: boolean;
 }
 
 export function SectionPage({ view, section, caps, next, fast }: { view: BookView; section: SectionView; caps: BookCapabilities; next: SectionView | null; fast?: SectionFast | null }) {
@@ -59,7 +61,7 @@ export function SectionPage({ view, section, caps, next, fast }: { view: BookVie
         </h1>
       </header>
 
-      {fast ? <ChapterProgress token={fast.token} section={s.key} initial={fast.view} /> : null}
+      {fast ? <ChapterProgress token={fast.token} section={s.key} initial={fast.view} pollBackoff={fast.pollBackoff ?? false} /> : null}
 
       <SectionBody view={view} section={s} caps={caps} fast={Boolean(fast)} />
 

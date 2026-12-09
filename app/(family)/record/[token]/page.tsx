@@ -18,8 +18,9 @@ export const metadata: Metadata = { title: "Запись рассказа · К�
 
 // Экран записи по вопросам.
 // #577: согласие любого вида (галочка или голосовое); нет — запасной экран /consent/<токен>?next=record.
-// Чат G3 (#840): у семьи без историй — сначала приветствие рассказчика (до согласия), «К первому вопросу»
-// → сюда же с ?welcome=done.
+// Чат G3 (#840): у семьи без историй — приветствие рассказчика, «К первому вопросу» → сюда же с ?welcome=done.
+// #951 (чат Т1): согласие — первый экран; приветствие только после него (семья без согласия уходит на /consent
+// до приветствия, после галочки /consent?next=record возвращает сюда, и тогда показывается приветствие).
 export default async function RecordPage({
   params,
   searchParams,
@@ -31,6 +32,8 @@ export default async function RecordPage({
   const sp = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
+  const st = view.storyteller;
+  if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
   const welcome = welcomeState(view);
   if (welcome.show) {
     if (sp.welcome !== "done") {
@@ -40,8 +43,6 @@ export default async function RecordPage({
     const familyId = view.family.id;
     after(() => markWelcome(familyId, "done").catch((e: unknown) => console.warn("[welcome] done:", e instanceof Error ? e.message : e)));
   }
-  const st = view.storyteller;
-  if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
 
   // #894: книга записана — «Дополнить рассказ / выбрать главу» и «Ответить на пропущенное» вместо
   // первого «пустого» вопроса; ?skipped=1 — список пропущенного и до конца книги. Выбор (?block, ?q) — запись с него;
