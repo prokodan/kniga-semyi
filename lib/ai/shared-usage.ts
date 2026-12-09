@@ -100,7 +100,7 @@ export class SharedUsageStore implements AiStore {
   spend: AiStore["spend"] = (p, since) => this.local.spend(p, since);
   hadFailureSince: AiStore["hadFailureSince"] = (p, m, since, st) => this.local.hadFailureSince(p, m, since, st);
   cacheGet: AiStore["cacheGet"] = (h) => this.local.cacheGet(h);
-  cacheSet: AiStore["cacheSet"] = (h, s, p, m, o) => this.local.cacheSet(h, s, p, m, o);
+  cacheSet: AiStore["cacheSet"] = (h, s, p, m, o, meta) => this.local.cacheSet(h, s, p, m, o, meta);
 
   async recordUsage(row: UsageRow): Promise<void> {
     await this.local.recordUsage({ ...row, env: "staging" });

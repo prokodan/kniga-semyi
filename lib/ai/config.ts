@@ -220,3 +220,21 @@ export const QUOTA_TIMEZONE: Record<AiProviderName, string> = {
   openai: "UTC",
   vertex: "America/Los_Angeles",
 };
+
+// ---------------- Кэш ответов (А1в) ----------------
+
+/**
+ * А1в: срок жизни ответа в ai_cache, если известна семья вызова (ai.run(..., { familyId })): тексты семей не лежат
+ * бессрочно. Повтор в пределах срока не стоит денег (попадания в кэш — это повторы внутри семьи: пересборка главы,
+ * «Написать заново» тем же входом), после срока ответ просто запросим у модели снова. Без семьи (озвучка библиотеки
+ * вопросов, оценщик банка) срока нет — как раньше.
+ */
+export const CACHE_TTL_DAYS = 30;
+
+/** Когда истекает ответ, записанный сейчас: семья известна — через CACHE_TTL_DAYS, иначе null (бессрочно). */
+export function cacheExpiresAt(familyId: string | undefined, now: Date): Date | null {
+  return familyId ? new Date(now.getTime() + CACHE_TTL_DAYS * 86_400_000) : null;
+}
+
+/** Сколько истёкших записей кэша убирает один заход cron-тика (порция; остальное — на следующих тиках). */
+export const CACHE_PURGE_BATCH = 100;

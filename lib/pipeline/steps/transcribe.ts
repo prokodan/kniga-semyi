@@ -1,5 +1,6 @@
 // Шаг 1: расшифровка аудио. Текстовый ответ (transcript уже есть) этот шаг пропускает — решает движок.
 import { KZ_HINTS_KK, KZ_HINTS_RU_WORDS } from "@/content/packs/kz/pack";
+import { errorText } from "@/lib/ai/error-code";
 import type { AiInput } from "@/lib/ai/types";
 import { reconcileNames } from "@/lib/interview/names";
 import type { SpokenLang, Story, StoryAudioPart } from "@/lib/types";
@@ -74,7 +75,7 @@ async function partText(part: Pick<StoryAudioPart, "audio_url" | "duration_sec">
   try {
     audio = await repo.loadAudio(part.audio_url);
   } catch (e) {
-    throw new StepError(`Не удалось открыть запись (часть ${n}): ${(e as Error).message}`);
+    throw new StepError(`Не удалось открыть запись (часть ${n}): ${errorText(e)}`);
   }
   const durationSec = part.duration_sec && part.duration_sec > 0 ? part.duration_sec : estimateDurationSec(audio.bytes);
   const out = await ai.run("transcribe", ctx.input(audio, durationSec), { ...(story.id ? { storyId: story.id } : {}), familyId: story.family_id, deadline });
@@ -130,7 +131,7 @@ export const transcribe: StepFn = async ({ story, ai, repo, bank, deadline }) =>
   try {
     audio = await repo.loadAudio(story.audio_url);
   } catch (e) {
-    throw new StepError(`Не удалось открыть запись: ${(e as Error).message}`);
+    throw new StepError(`Не удалось открыть запись: ${errorText(e)}`);
   }
   const durationSec = duration && duration > 0 ? duration : estimateDurationSec(audio.bytes);
   const ctx = await transcribeContext(story, repo);

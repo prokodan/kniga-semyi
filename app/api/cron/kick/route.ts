@@ -3,6 +3,7 @@ import { fireAlerts } from "@/lib/bot/fire";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { dueChapters } from "@/lib/book/assemble/job";
 import { getDb } from "@/lib/db";
+import { purgeExpiredCache } from "@/lib/ai/cache-clean";
 import { runKick } from "@/lib/pipeline/kick";
 import { closeStuckRefreshes, fireDue, fireDueRefreshes } from "@/lib/book/assemble/refresh";
 import { flag } from "@/lib/flags";
@@ -63,9 +64,21 @@ async function handle(req: Request) {
     } catch (e) {
       console.warn("[kick] сказки:", (e as Error).message.slice(0, 200));
     }
+    // А1в: тем же таймером — истёкшие записи кэша ИИ (тексты семей живут CACHE_TTL_DAYS) и их файлы, порциями; раз в час
+    // (минуты 0–4 при тике раз в 5 мин — один заход), чтобы не добавлять запросов каждому тику. Сбой конвейер не трогает.
+    let cachePurged = 0;
+    try {
+      if (!dryRun && new Date().getUTCMinutes() < 5) {
+        const purge = await purgeExpiredCache(getDb());
+        cachePurged = purge.rows;
+        if (purge.rows || purge.error) console.log(`[kick] кэш ИИ: убрано строк ${purge.rows}, файлов ${purge.files}${purge.error ? `, ошибка ${purge.error}` : ""}`);
+      }
+    } catch (e) {
+      console.warn("[kick] кэш ИИ:", (e as Error).message.slice(0, 200));
+    }
     // P1a (флаг bot_v2): тем же таймером — заход тревог бота своей функцией; ответа не ждём, kick от него не зависит.
     if (!dryRun && flag("bot_v2")) await fireAlerts(new URL(req.url).origin, secret);
-    return json({ ok: true, dry_run: dryRun, ...report, chapters, ...(refresh ? { refresh } : {}), ...(refreshClosed ? { refresh_closed: refreshClosed } : {}), tales, ms: Date.now() - started });
+    return json({ ok: true, dry_run: dryRun, ...report, chapters, ...(refresh ? { refresh } : {}), ...(refreshClosed ? { refresh_closed: refreshClosed } : {}), ...(cachePurged ? { cache_purged: cachePurged } : {}), tales, ms: Date.now() - started });
   } catch (e) {
     console.error("[kick]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);

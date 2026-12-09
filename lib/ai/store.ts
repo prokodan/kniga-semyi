@@ -2,6 +2,8 @@
 // SupabaseStore — в проде (таблицы ai_routes, ai_providers, ai_usage, ai_cache),
 // MemoryStore — в тестах и когда база не настроена.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { downloadCacheFile, readCacheRow, uploadCacheFile, upsertCacheRow } from "@/lib/db/ai-cache";
+import { CACHE_FILE_BUCKET, cacheFilePath, joinFile, readFileRef, splitFile } from "./cache-files";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, type ProviderSettings, type Route } from "./config";
 import type { AiProviderName, AiStep } from "./types";
 
@@ -43,6 +45,12 @@ export interface UsageRow {
   env?: "prod" | "staging";
 }
 
+/** А1в: чей это ответ и до какого срока он лежит в кэше (нет семьи — без срока). */
+export interface CacheMeta {
+  familyId?: string;
+  expiresAt?: Date | null;
+}
+
 export interface AiStore {
   getRoute(step: AiStep): Promise<Route>;
   getProviderSettings(provider: AiProviderName): Promise<ProviderSettings>;
@@ -54,7 +62,8 @@ export interface AiStore {
   hadFailureSince(provider: string, model: string, since: Date, statuses?: UsageStatus[]): Promise<boolean>;
   recordUsage(row: UsageRow): Promise<void>;
   cacheGet(hash: string): Promise<unknown | null>;
-  cacheSet(hash: string, step: AiStep, provider: string, model: string, output: unknown): Promise<void>;
+  /** А1в: meta — семья и срок записи. Без семьи — запись бессрочная; запись той же строки без семьи не снимает срок. */
+  cacheSet(hash: string, step: AiStep, provider: string, model: string, output: unknown, meta?: CacheMeta): Promise<void>;
 }
 
 // ---------------- Memory ----------------
@@ -62,6 +71,8 @@ export interface AiStore {
 export class MemoryStore implements AiStore {
   usage: (UsageRow & { created_at: string })[] = [];
   cache = new Map<string, unknown>();
+  /** А1в: семья и срок записей кэша (по тому же ключу, что cache) — для тестов. */
+  cacheMeta = new Map<string, { familyId: string | null; expiresAt: Date | null }>();
   routes: Partial<Record<AiStep, Route>> = {};
   providers: Partial<Record<AiProviderName, ProviderSettings>> = {};
   now: () => Date = () => new Date();
@@ -94,10 +105,15 @@ export class MemoryStore implements AiStore {
     this.usage.push({ ...row, created_at: row.created_at ?? this.now().toISOString() });
   }
   async cacheGet(hash: string) {
+    const meta = this.cacheMeta.get(hash);
+    if (meta?.expiresAt && meta.expiresAt <= this.now()) return null; // истёк — как будто записи нет
     return this.cache.get(hash) ?? null;
   }
-  async cacheSet(hash: string, _step: AiStep, _provider: string, _model: string, output: unknown) {
+  async cacheSet(hash: string, _step: AiStep, _provider: string, _model: string, output: unknown, meta: CacheMeta = {}) {
     this.cache.set(hash, output);
+    const prev = this.cacheMeta.get(hash);
+    // как в базе: запись без семьи не снимает семью и срок у строки, которая их уже имеет
+    this.cacheMeta.set(hash, meta.familyId ? { familyId: meta.familyId, expiresAt: meta.expiresAt ?? null } : (prev ?? { familyId: null, expiresAt: null }));
   }
 }
 
@@ -202,14 +218,39 @@ export class SupabaseStore implements AiStore {
   }
 
   async cacheGet(hash: string) {
-    const { data } = await this.db.from("ai_cache").select("output").eq("input_hash", hash).maybeSingle();
-    return data?.output ?? null;
+    const data = await readCacheRow(this.db, hash);
+    if (!data) return null;
+    if (data.expires_at && new Date(data.expires_at) <= new Date()) return null; // истёк — ждёт очистки
+    const ref = readFileRef(data.output);
+    if (!ref) return data.output ?? null;
+    // А1в: картинка лежит в хранилище — достаём и собираем ответ в прежнем виде; файла нет (убран очисткой) — промах кэша
+    const bytes = await downloadCacheFile(this.db, ref.bucket, ref.path);
+    return bytes ? joinFile(data.step, data.output as Record<string, unknown>, bytes) : null;
   }
 
-  async cacheSet(hash: string, step: AiStep, provider: string, model: string, output: unknown) {
-    const { error } = await this.db
-      .from("ai_cache")
-      .upsert({ input_hash: hash, step, provider, model, output }, { onConflict: "input_hash" });
-    if (error) console.error("[ai] не удалось записать ai_cache:", error.message);
+  async cacheSet(hash: string, step: AiStep, provider: string, model: string, output: unknown, meta: CacheMeta = {}) {
+    // А1в: base64 картинки — в хранилище (путь «<семья>/cache/…»), в строке кэша только ссылка. Не удалось — не кэшируем:
+    // лучше повторить вызов, чем снова положить мегабайты в базу.
+    let stored = output;
+    const split = splitFile(step, output);
+    if (split) {
+      const path = cacheFilePath(meta.familyId, hash, split.mimeType);
+      const upError = await uploadCacheFile(this.db, CACHE_FILE_BUCKET, path, Buffer.from(split.base64, "base64"), split.mimeType);
+      if (upError) {
+        console.error("[ai] не удалось записать файл кэша:", upError);
+        return;
+      }
+      stored = { ...split.rest, _file: { bucket: CACHE_FILE_BUCKET, path, mimeType: split.mimeType } };
+    }
+    // Колонки семьи и срока пишем только когда семья известна: повторная запись той же строки без семьи их не затирает.
+    const error = await upsertCacheRow(this.db, {
+      input_hash: hash,
+      step,
+      provider,
+      model,
+      output: stored,
+      ...(meta.familyId ? { family_id: meta.familyId, expires_at: meta.expiresAt?.toISOString() ?? null } : {}),
+    });
+    if (error) console.error("[ai] не удалось записать ai_cache:", error);
   }
 }
