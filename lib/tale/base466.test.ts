@@ -25,17 +25,12 @@ import {
 } from "./base";
 import { grantTaleAccess } from "./access";
 import { getTaleView, illustratePage, translateTale, writeTale } from "./index";
-import { taleInputStories, pickTaleStories } from "./pick";
 
 const ENV = { ...process.env };
 afterEach(() => {
   process.env = { ...ENV };
   vi.restoreAllMocks();
 });
-const flagsOff = () => {
-  process.env.VERCEL_ENV = "production";
-  process.env.FLAGS_ON = "v1"; // чат 2A: «v1» — флаги v2+ не по умолчанию, как Production до 07.12
-};
 
 async function family(chapters: number, opts: { name?: string; gender?: "f" | "m"; langs?: { culture_packs: string[]; book_langs: ("ru" | "ko" | "kk")[] } } = {}) {
   const store = getFamilyStore() as MemoryFamilyStore;
@@ -161,7 +156,7 @@ describe("карточка внешности", () => {
     expect(looksFor(null, "Иванова Анна")).toBe("eastern_european");
   });
 
-  it("одна карточка: имя латиницей, пол, внуки, без текста на картинке; флаг выкл — промпт как был", () => {
+  it("одна карточка: имя латиницей, пол, внуки, без текста на картинке; без карточки — промпт сцены как есть", () => {
     const card = appearanceCard({ storytellerName: "Ким Анна Петровна", gender: "f", packs: ["koryo"], grandchildren: [{ name: "Әлихан", gender: "m" }] });
     expect(card).toContain("Anna: as a little girl");
     expect(card).toContain("East Asian");
@@ -174,25 +169,7 @@ describe("карточка внешности", () => {
   });
 });
 
-describe("сказка 1.0 не меняется без флагов", () => {
-  it("вход tale и промпт картинки — байт в байт как до #466; в виде нет base", async () => {
-    flagsOff();
-    const { id, stories } = await family(3);
-    const { ai } = await import("@/lib/ai");
-    const spy = vi.spyOn(ai, "run");
-    await writeTale(id, { childName: "Алиса" });
-    const call = spy.mock.calls.find((c) => c[0] === "tale")!;
-    expect(call[1]).toEqual({ storytellerName: "Ким Чер Су", childName: "Алиса", stories: taleInputStories(pickTaleStories(stories)) });
-    await illustratePage(id, 0);
-    const ill = spy.mock.calls.find((c) => c[0] === "illustrate")!;
-    const view = await getTaleView(id);
-    expect(view.base).toBeUndefined();
-    expect((ill[1] as { prompt: string }).prompt).not.toContain("Characters");
-    await expect(translateTale(id, "ko")).rejects.toMatchObject({ code: "bad_lang" });
-  });
-});
-
-describe("с флагами (локально / на превью все включены)", () => {
+describe("«История для самых маленьких» — база сказок у всех (2C-4: сказки 1.0 нет)", () => {
   it("имя без фамилии + пол, карточка внешности в каждой картинке, финал выключается, перевод — картинки общие", async () => {
     const { id } = await family(3, { name: "Ким Анна Петровна", gender: "f" });
     await grantTaleAccess(id, "little", "gift"); // #532: подарок открыт (книга целиком — lib/book/complete.test.ts)

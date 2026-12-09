@@ -9,7 +9,6 @@ import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { addedNote, bookCountText } from "@/lib/book/added";
-import { flag } from "@/lib/flags";
 import { bookLangsPhrase, langUi, uiHasKorean } from "@/lib/pipeline/langs";
 import { BookActions } from "./BookActions";
 import { BackLink } from "@/components/ui/AppHeader";
@@ -29,10 +28,10 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
   const { family, storyteller } = view;
-  // волна 3a (флаг book_assembler): уровень книги — «Проверьте: …», «Слова нашей семьи», «Наказ внукам»; без флага — null
+  // волна 3a: уровень книги — «Проверьте: …», «Слова нашей семьи», «Наказ внукам»; нет рассказчика или сбой — null
   const [book, level] = await Promise.all([getBookView(family.id), getBookLevel(family.id)]);
   const ready = book.chapters_ready;
-  // #558 (флаг book_assembler): «Готово для книги» — главы-разделы, как в оглавлении PDF; рассказы — в подсказке. Без флага — null
+  // #558: «Готово для книги» — главы-разделы, как в оглавлении PDF; рассказы — в подсказке
   const sections = book.sections_ready;
   const builtAt = book.built_at
     ? new Date(book.built_at).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
@@ -46,12 +45,12 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // #452: противоречия, о которых семья в «Решениях» ответила «оставить как есть», здесь больше не показываем
   const kept = level?.conflicts.length ? new Set((await loadDecisions(family.id)).filter((d) => d.kind === "conflict" && d.choice === "keep").map((d) => d.key)) : new Set<string>();
   const conflicts = (level?.conflicts ?? []).filter((c) => !kept.has(conflictKey(c)));
-  // #414 п. 3 (флаг family_review): после сборки записали ещё главы — пометка над «Пересобрать».
-  // #673: с флагом book_assembler — с рассказами, как на /f: «Добавлена 1 глава (2 рассказа) после сборки» (без флага число null — подпись прежняя)
+  // #414 п. 3: после сборки записали ещё главы — пометка над «Пересобрать».
+  // #673: с рассказами, как на /f: «Добавлена 1 глава (2 рассказа) после сборки»
   // чат U (флаг name_spelling): имена поправили после сборки PDF — в PDF старое написание, просим собрать заново
   const lastName = book.has_pdf ? await lastSpellingAt({ familyId: family.id, labs: family.labs }) : null;
   const namesChanged = Boolean(lastName && (!book.built_at || Date.parse(lastName) > Date.parse(book.built_at)));
-  const added = flag("family_review", { familyId: family.id, labs: family.labs }) ? addedNote(book.added_since_build, book.added_stories_since_build) : null;
+  const added = addedNote(book.added_since_build, book.added_stories_since_build);
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
@@ -111,14 +110,12 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
           </p>
         )}
         <p className="text-ink-soft">
-          {/* #673: те же слова счёта, что на /f (bookCountText); без флага — «N глав», как было */}
-          Готово для книги: {bookCountText(sections ?? ready, sections !== null ? ready : 0)}.{" "}
+          {/* #673: те же слова счёта, что на /f (bookCountText) */}
+          Готово для книги: {bookCountText(sections, ready)}.{" "}
           {ready === 0
             ? "Запишите первый рассказ — и здесь появится книга."
             : ready < BOOK_MIN_CHAPTERS
-              ? sections !== null
-                ? `Книга будет полнее с ${BOOK_MIN_CHAPTERS} рассказами, но собрать можно уже сейчас.`
-                : `Книга будет полнее с ${BOOK_MIN_CHAPTERS} главами, но собрать можно уже сейчас.`
+              ? `Книга будет полнее с ${BOOK_MIN_CHAPTERS} рассказами, но собрать можно уже сейчас.`
               : `В книге будут обложка, оглавление, главы ${bookLangsPhrase(langs)}, QR-коды на голос.`}
         </p>
       </section>

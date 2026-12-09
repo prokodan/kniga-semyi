@@ -9,7 +9,7 @@ import { composeBook, piecesText, type BookInput, type BookModel } from "./model
 export interface RenderedBook {
   pdf: Buffer;
   pageCount: number;
-  /** Единиц оглавления: рассказы вне глав + готовые главы сборщика. Без флага book_assembler — число глав книги, как всегда */
+  /** Единиц оглавления: рассказы вне глав + готовые главы сборщика (ответ сборки считает главы-разделы — `sections`) */
   chapters: number;
   /**
    * #623 (флаг book_assembler): главы-разделы книги — раздел карты жизни (готовая глава сборщика или его рассказы) одна

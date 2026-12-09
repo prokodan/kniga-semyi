@@ -1,7 +1,7 @@
 import "server-only";
 // U5: кабинет центра (/center, /center/families, /center/archive) и архив киоска (/kiosk/archive, «▶ Показ») на общем
-// книжном модуле. Семья идёт через модуль, когда она из киоска со сборщиком книги (book_assembler — «Киоск на v2», как
-// раньше #587) И у неё включён book_nav. Остальные семьи — прежние страницы, байт в байт (v1).
+// книжном модуле. Семья идёт через модуль, когда она из киоска и у неё включён book_nav (2C-4: сборщик книги — у всех).
+// Остальные семьи — прежние страницы.
 // Модель каждой семьи — loadBookView с аудиторией центра или киоска (./capabilities.ts решает, что в неё попадёт).
 // Сбой чтения одной семьи — её нет в ответе: страница показывает её как раньше и открывается.
 import { getDbOrNull } from "@/lib/db";
@@ -21,7 +21,7 @@ export interface ModuleFamilyPick {
 export function onBookModule(f: ModuleFamilyPick): boolean {
   if (f.source !== "kiosk") return false;
   const ctx = { familyId: f.id, labs: f.labs ?? null };
-  return flag("book_assembler", ctx) && flag("book_nav", ctx);
+  return flag("book_nav", ctx);
 }
 
 /** id семей киоска на модуле. ids — только среди этих (null — все семьи киоска). */

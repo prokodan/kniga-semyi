@@ -5,10 +5,9 @@ import "server-only";
 // поэтому параллельные картинки не перетирают друг друга в jsonb. Без Supabase — память процесса (data:-ссылки).
 // #466 (флаги little_story / tales_v2): общая база сказок v2 — внуки из древа, только имена, «бабушка / дедушка» по полу,
 // финал можно выключить, карточка внешности героев в каждом промпте картинки, текст на всех языках книги (картинки общие),
-// PDF со сказочными шрифтами (lib/book/pdf/tale*.tsx). Флаги выключены — всё как в 1.0: вход шага tale, промпт картинки и
-// ключи ai_cache байт в байт (тест lib/tale/base466.test.ts).
-// Два продукта (TALES §3, #470 #474 #475): kind little — «История семьи для самых маленьких» (флаг little_story; строка
-// extras type = 'tale', та же, что у сказки 1.0), kind tale2 — «Сказка 2.0» (флаг tales_v2; своя строка type = 'tale2',
+// PDF со сказочными шрифтами (lib/book/pdf/tale*.tsx). 2C-4: сказки 1.0 больше нет — база у обоих продуктов всегда.
+// Два продукта (TALES §3, #470 #474 #475): kind little — «История семьи для самых маленьких» (строка extras
+// type = 'tale', та же, что у прежней сказки 1.0), kind tale2 — «Сказка 2.0» (флаг tales_v2; своя строка type = 'tale2',
 // шаг tale_v2, ~10 страниц, мораль, обложка-иллюстрация, порог открытия). У обеих с флагом: явные поля входа (внуки, пол,
 // финал, внешность), картинки — портрет на всю страницу (JPEG, качество medium — только у двух новых продуктов), общие для
 // всех языков книги. #532: две страницы (/extras/<токен>/little-story и /tale2); «История» — подарок, когда книга записана
@@ -26,7 +25,6 @@ import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { narratorGender, type NarratorGender } from "@/lib/book/narrator";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { type SourceCtx } from "@/lib/source-rules";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
@@ -121,7 +119,7 @@ export interface TaleData {
   storyIds: string[];
   pages: TalePage[];
   error: string | null;
-  /** #466: настройки общей базы (только с little_story / tales_v2); нет — сказка 1.0 */
+  /** #466: настройки общей базы; нет — строка старой сказки 1.0 (в проде таких нет, читаем без ошибки) */
   base?: TaleBaseData;
   /** #466: текст на других языках книги — та же сказка, картинки общие (ru — title / pages выше) */
   texts?: Partial<Record<BookLang, TaleText>>;
@@ -261,11 +259,11 @@ function flagCtx(src: TaleSource): SourceCtx {
 }
 
 /**
- * Общая база продукта включена: «для самых маленьких» — флаг little_story, «Сказка 2.0» — tales_v2. Выключен little_story —
- * строка 'tale' остаётся сказкой 1.0 без изменений; выключен tales_v2 — «Сказки 2.0» у семьи нет.
+ * Продукт доступен семье: «для самых маленьких» — всем (2C-4: сказки 1.0 больше нет), «Сказка 2.0» — по флагу tales_v2
+ * (у киоска и центра закрыта правилом по источнику — lib/source-rules.ts, 2C-5).
  */
 export function taleBaseOn(ctx: SourceCtx, kind: TaleKind = "little"): boolean {
-  return kind === "tale2" ? flagFor("tales_v2", ctx) : flag("little_story", ctx);
+  return kind === "tale2" ? flagFor("tales_v2", ctx) : true;
 }
 
 /** Шрифты PDF продукта (решение Данила 01.12): little → Pangolin + Gaegu, tale2 → Kurale + Gowun Batang. */
@@ -624,13 +622,11 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   const spell = await familySpeller(ctx);
   if (kind === "tale2" && !taleBaseOn(ctx, "tale2")) throw new TaleError("off", "Сказка пока недоступна");
   const storiesReady = src.stories.filter(isTaleStory).length;
-  // поля двух продуктов — только с флагами: без них вид сказки 1.0 прежний
-  const baseOn = taleBaseOn(ctx, kind);
-  const access = baseOn ? (await accessOf(familyId, src, kind, extra)).view : null;
+  const access = (await accessOf(familyId, src, kind, extra)).view;
   const common = {
-    ...(baseOn ? { kind } : {}),
+    kind,
     ...(kind === "tale2" ? { threshold: thresholdOf(src) } : {}),
-    ...(access ? { access } : {}),
+    access,
   };
   const data = dataOf(extra);
   if (!extra || !data) {
@@ -687,7 +683,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
 }
 
 export interface WriteTaleOptions {
-  /** Какой продукт пишем: little (по умолчанию; без флага little_story — сказка 1.0) или tale2 («Сказка 2.0») */
+  /** Какой продукт пишем: little — «История для самых маленьких» (по умолчанию) или tale2 («Сказка 2.0») */
   kind?: TaleKind;
   childName?: unknown;
   again?: boolean;
@@ -719,8 +715,7 @@ export function thresholdMessage(t: TaleThreshold): string {
 export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const kind = opts.kind ?? "little";
   const [current, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
-  const baseOn = taleBaseOn(flagCtx(src), kind);
-  if (kind === "tale2" && !baseOn) throw new TaleError("off", "Сказка пока недоступна");
+  if (!taleBaseOn(flagCtx(src), kind)) throw new TaleError("off", "Сказка пока недоступна");
   // #614: «Сказка 2.0» пишется по шагам — этот запрос продолжает начатое задание (план готов → текст)
   const job = kind === "tale2" && current?.status === "writing" ? (dataOf(current)?.job ?? null) : null;
   if (job && current) {
@@ -737,20 +732,18 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   }
   // #532: доступ и перегенерация проверяются ДО любого вызова ИИ: «Сказка 2.0» — только после покупки, «История» — подарок
   let charged = false;
-  if (baseOn) {
-    const acc = await accessOf(familyId, src, kind, current);
-    if (!acc.view.open) {
-      throw new TaleError(
-        "locked",
-        kind === "tale2" ? "Сначала оформите сказку в допах — она пишется только после покупки." : `Подарок откроется, когда книга будет записана целиком: ${acc.view.book.leftText}.`,
-      );
-    }
-    if (acc.grantAs) await grantTaleAccess(familyId, kind, acc.grantAs);
-    const rewrite = opts.again && current?.status === "ready" && (dataOf(current)?.pages.length ?? 0) > 0;
-    if (rewrite) {
-      if (!(await spendTaleRewrite(familyId, kind))) throw new TaleError("no_rewrites", "Сказку уже переписали один раз — эта версия окончательная.");
-      charged = true;
-    }
+  const acc = await accessOf(familyId, src, kind, current);
+  if (!acc.view.open) {
+    throw new TaleError(
+      "locked",
+      kind === "tale2" ? "Сначала оформите сказку в допах — она пишется только после покупки." : `Подарок откроется, когда книга будет записана целиком: ${acc.view.book.leftText}.`,
+    );
+  }
+  if (acc.grantAs) await grantTaleAccess(familyId, kind, acc.grantAs);
+  const rewrite = opts.again && current?.status === "ready" && (dataOf(current)?.pages.length ?? 0) > 0;
+  if (rewrite) {
+    if (!(await spendTaleRewrite(familyId, kind))) throw new TaleError("no_rewrites", "Сказку уже переписали один раз — эта версия окончательная.");
+    charged = true;
   }
   const stories = kind === "tale2" ? pickTale2Stories(src.stories) : pickTaleStories(src.stories);
   if (stories.length < TALE_MIN_STORIES) {
@@ -762,56 +755,52 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   let childName = opts.childName === undefined ? (prev?.childName ?? null) : cleanChildName(opts.childName);
   const storytellerName = src.storyteller?.name ?? "дедушка";
 
-  // #466 / #470: общая база продукта (little_story / tales_v2). Выключена — вход шага tale как в 1.0 (байт в байт).
-  let taleBase: TaleBaseData | undefined;
-  let fullNames: string[] = [];
+  // #466 / #470: общая база продукта — внуки из древа, пол, финал, внешность (явные поля входа)
+  const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
+  const known = new Set(gk.list.map((g) => g.id));
+  const excluded = (opts.excluded ?? prev?.base?.excluded ?? []).filter((id) => known.has(id));
+  const chosen = pickGrandchildren(gk.list, excluded);
+  // внуки из древа — обращение ко всем отмеченным; в древе никого (или сняли все) — имя, вписанное руками
+  if (chosen.length) childName = joinNames(chosen.map((g) => g.name));
+  else if (gk.list.length) childName = null;
+  const names = chosen.length ? chosen.map((g) => g.name) : childName ? [firstName(childName) || childName] : [];
+  const people: Parameters<typeof castCard>[1] = { storytellerName, gender, packs: src.family?.culture_packs ?? null, grandchildren: chosen };
+  const taleBase: TaleBaseData = {
+    excluded,
+    grandchildren: chosen.map((g) => g.name),
+    grandchildrenKo: chosen.map((g) => g.nameKo),
+    finale: opts.finale ?? prev?.base?.finale ?? true,
+    gender,
+    appearance: appearanceCard(people),
+  };
   /** #470: явные поля входа — внуки, пол, финал, внешность */
-  let explicit: TaleExplicit | null = null;
-  let people: Parameters<typeof castCard>[1] | null = null;
-  if (baseOn) {
-    const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
-    const known = new Set(gk.list.map((g) => g.id));
-    const excluded = (opts.excluded ?? prev?.base?.excluded ?? []).filter((id) => known.has(id));
-    const chosen = pickGrandchildren(gk.list, excluded);
-    // внуки из древа — обращение ко всем отмеченным; в древе никого (или сняли все) — имя, вписанное руками, как в 1.0
-    if (chosen.length) childName = joinNames(chosen.map((g) => g.name));
-    else if (gk.list.length) childName = null;
-    const names = chosen.length ? chosen.map((g) => g.name) : childName ? [firstName(childName) || childName] : [];
-    people = { storytellerName, gender, packs: src.family?.culture_packs ?? null, grandchildren: chosen };
-    taleBase = {
-      excluded,
-      grandchildren: chosen.map((g) => g.name),
-      grandchildrenKo: chosen.map((g) => g.nameKo),
-      finale: opts.finale ?? prev?.base?.finale ?? true,
-      gender,
-      appearance: appearanceCard(people),
-    };
-    explicit = {
-      storytellerName: firstName(storytellerName) || taleStorytellerName(storytellerName, gender),
-      grandchildren: names,
-      gender,
-      finale: taleBase.finale,
-      appearance: familyLooks(people.packs, storytellerName),
-    };
-    fullNames = [storytellerName, ...gk.fullNames];
-  }
+  const explicit: TaleExplicit = {
+    storytellerName: firstName(storytellerName) || taleStorytellerName(storytellerName, gender),
+    grandchildren: names,
+    gender,
+    finale: taleBase.finale,
+    appearance: familyLooks(people.packs, storytellerName),
+  };
+  const fullNames = [storytellerName, ...gk.fullNames];
 
   const base: TaleData = {
     title: null,
     childName,
     storytellerName,
-    // #475: с флагом картинки — портрет на всю страницу; сказка 1.0 — квадрат и прежний стиль
-    style: baseOn ? TALE_STYLE_PORTRAIT : TALE_STYLE,
+    // #475: картинки — портрет на всю страницу
+    style: TALE_STYLE_PORTRAIT,
     storyIds: stories.map((s) => s.id),
     pages: [],
     error: null,
-    ...(taleBase ? { base: taleBase, texts: {}, portrait: true } : {}),
+    base: taleBase,
+    texts: {},
+    portrait: true,
   };
 
   // Прошлую готовую сказку не стираем, пока новая не написана: не вышло — возвращаем её как была.
   const restore = current?.status === "ready" && prev && prev.pages.length > 0 ? { ...prev, error: null } : null;
 
-  if (kind === "tale2" && explicit && people) {
+  if (kind === "tale2") {
     // #614 «Сказка 2.0», вариант Б: задание из шагов — план (tale_plan) → проверка кодом → (один повтор плана) → текст
     // (tale_v2 строго по плану). Этот запрос делает первый шаг; следующие — следующими запросами action write.
     const first: Tale2Job = {
@@ -835,10 +824,8 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   let extra = await saveTale(familyId, current, { status: "writing", data: base }, kind);
 
   try {
-    // «История для самых маленьких» (явные поля, prompts/tale.md + tale.little.md) или сказка 1.0 (вход как был)
-    const input = explicit
-      ? { ...explicit, stories: taleInputStories(stories) }
-      : { storytellerName, ...(childName ? { childName } : {}), stories: taleInputStories(stories) };
+    // «История для самых маленьких» (явные поля, prompts/tale.md + tale.little.md)
+    const input = { ...explicit, stories: taleInputStories(stories) };
     const tale = await ai.run("tale", input, { noCache: Boolean(opts.again), familyId });
     let title = tale.title.trim() || "Сказка";
     let pages: TalePage[] = tale.pages
@@ -847,21 +834,19 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
       .map((p) => ({ text: p.text.trim(), illustrationPrompt: p.illustrationPrompt.trim() || p.text.trim() }));
     if (pages.length === 0) throw new Error("в сказке нет страниц");
     const last = pages.length - 1;
-    if (explicit ? explicit.grandchildren.length === 0 : !childName) {
+    if (explicit.grandchildren.length === 0) {
       // Имени внука не дали — модель не должна его придумывать (#44): нейтральное обращение «дружок».
       const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]));
       title = neutralizeChildName(title, known);
       pages = pages.map((p, i) => ({ ...p, text: neutralizeChildName(p.text, known, { vocative: i === last }) }));
     }
-    if (taleBase) {
-      // #466: только имена (подстраховка, если модель вставила отчество / фамилию) и финал по выбору семьи
-      // #523: латинская буква-двойник в русском слове («мечтa») → кириллица; промпт картинки — только латиницей
-      title = fixMixedScript(namesOnly(title, fullNames));
-      pages = pages.map((p, i) => {
-        const text = fixMixedScript(namesOnly(p.text, fullNames));
-        return { text: !taleBase.finale && i === last ? dropFinale(text) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, []) };
-      });
-    }
+    // #466: только имена (подстраховка, если модель вставила отчество / фамилию) и финал по выбору семьи
+    // #523: латинская буква-двойник в русском слове («мечтa») → кириллица; промпт картинки — только латиницей
+    title = fixMixedScript(namesOnly(title, fullNames));
+    pages = pages.map((p, i) => {
+      const text = fixMixedScript(namesOnly(p.text, fullNames));
+      return { text: !taleBase.finale && i === last ? dropFinale(text) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, []) };
+    });
     if (current) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
     extra = await saveTale(familyId, extra, { status: "ready", data: { ...base, title, pages } }, kind);
   } catch (e) {

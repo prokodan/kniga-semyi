@@ -83,7 +83,7 @@ describe("buildBook (память, без Supabase)", () => {
     }
     const r = await buildBook(family.id, { origin: "https://kniga.example" });
     expect(r.status).toBe("ready");
-    expect(r.stories).toBe(10); // #623: рассказов 10; глав с флагом book_assembler — по разделам (тест ниже)
+    expect(r.stories).toBe(10); // #623: рассказов 10; глав — по разделам (тест ниже)
     expect(r.ms).toBeLessThan(20_000);
     expect(r.bytes).toBeLessThan(1_500_000);
     console.info(`[book] 10 длинных глав: ${r.page_count} стр., ${Math.round(r.bytes / 1024)} КБ, ${r.ms} мс`);
@@ -103,45 +103,30 @@ describe("buildBook (память, без Supabase)", () => {
   });
 });
 
-describe("#623: одна цифра глав с флагом book_assembler — ответ сборки PDF и «после сборки» считают главы-разделы", () => {
-  it("ответ сборки: с флагом chapters = главы-разделы (как sections_ready), stories = рассказы; без флага — как было", async () => {
+describe("#623: одна цифра глав — ответ сборки PDF и «после сборки» считают главы-разделы", () => {
+  it("ответ сборки: chapters = главы-разделы (как sections_ready), stories = рассказы", async () => {
     const blocks = new Set(DEMO_STORIES.map((d) => d.block)).size;
-    try {
-      vi.stubEnv("FLAGS_ON", "v1,book_assembler");
-      const on = await demoFamily(10); // 10 рассказов в 7 разделах
-      const view = await getBookView(on.id);
-      const built = await buildBook(on.id, { origin: "https://kniga.example" });
-      expect(built).toMatchObject({ status: "ready", chapters: blocks, stories: 10 });
-      expect(built.chapters).toBe(view.sections_ready);
-      expect(built.stories).toBe(view.chapters_ready);
-      vi.stubEnv("FLAGS_ON", "v1"); // чат 2A: флаг выключен — откат v1 (none теперь = v2+)
-      const off = await demoFamily(10);
-      expect(await buildBook(off.id, { origin: "https://kniga.example" })).toMatchObject({ status: "ready", chapters: 10, stories: 10 });
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const family = await demoFamily(10); // 10 рассказов в 7 разделах
+    const view = await getBookView(family.id);
+    const built = await buildBook(family.id, { origin: "https://kniga.example" });
+    expect(built).toMatchObject({ status: "ready", chapters: blocks, stories: 10 });
+    expect(built.chapters).toBe(view.sections_ready);
+    expect(built.stories).toBe(view.chapters_ready);
   }, 60_000);
 
-  it("после сборки записали два рассказа в один раздел: с флагом — 1 глава (2 рассказа), без флага — 2 главы", async () => {
+  it("после сборки записали два рассказа в один раздел — 1 глава (2 рассказа)", async () => {
     const store = getFamilyStore() as MemoryFamilyStore;
-    try {
-      vi.stubEnv("FLAGS_ON", "v1,book_assembler");
-      const family = await demoFamily();
-      await buildBook(family.id, { origin: "https://kniga.example" });
-      expect(await getBookView(family.id)).toMatchObject({ added_since_build: 0, added_stories_since_build: 0 });
-      const first = [...store.stories.values()].find((s) => s.family_id === family.id && s.status === "ready" && !s.parent_story_id)!;
-      const later = new Date(Date.now() + 60_000).toISOString();
-      for (const id of ["late-1", "late-2"]) store.stories.set(`${family.id}-${id}`, { ...first, id: `${family.id}-${id}`, created_at: later });
-      expect(await getBookView(family.id)).toMatchObject({ added_since_build: 1, added_stories_since_build: 2 });
-      vi.stubEnv("FLAGS_ON", "v1"); // чат 2A: флаг выключен — откат v1 (none теперь = v2+)
-      expect(await getBookView(family.id)).toMatchObject({ added_since_build: 2, added_stories_since_build: null });
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const family = await demoFamily();
+    await buildBook(family.id, { origin: "https://kniga.example" });
+    expect(await getBookView(family.id)).toMatchObject({ added_since_build: 0, added_stories_since_build: 0 });
+    const first = [...store.stories.values()].find((s) => s.family_id === family.id && s.status === "ready" && !s.parent_story_id)!;
+    const later = new Date(Date.now() + 60_000).toISOString();
+    for (const id of ["late-1", "late-2"]) store.stories.set(`${family.id}-${id}`, { ...first, id: `${family.id}-${id}`, created_at: later });
+    expect(await getBookView(family.id)).toMatchObject({ added_since_build: 1, added_stories_since_build: 2 });
   }, 60_000);
 });
 
-describe("#558 «Готово для книги»: главы-разделы, как в оглавлении PDF (флаг book_assembler)", () => {
+describe("#558 «Готово для книги»: главы-разделы, как в оглавлении PDF", () => {
   it("раздел с любым числом рассказов — одна глава; рассказ без раздела — сам себе глава", () => {
     const s = (id: string, block: Story["block"]) => ({ id, block });
     expect(countBookSections([])).toBe(0);
@@ -150,20 +135,11 @@ describe("#558 «Готово для книги»: главы-разделы, к
     expect(countBookSections([s("a", "roots"), s("b", null), s("c", null)])).toBe(3);
   });
 
-  it("с флагом — sections_ready = число разделов демо-книги, chapters_ready (рассказы) прежний; без флага — null", async () => {
+  it("sections_ready = число разделов демо-книги, chapters_ready (рассказы) прежний", async () => {
     const family = await demoFamily();
     const blocks = new Set(DEMO_STORIES.map((d) => d.block)).size;
-    vi.stubEnv("FLAGS_ON", "v1,book_assembler");
-    try {
-      const on = await getBookView(family.id);
-      expect(on.chapters_ready).toBe(7);
-      expect(on.sections_ready).toBe(blocks);
-      vi.stubEnv("FLAGS_ON", "v1"); // чат 2A: флаг выключен — откат v1 (none теперь = v2+)
-      const off = await getBookView(family.id);
-      expect(off.chapters_ready).toBe(7);
-      expect(off.sections_ready).toBeNull();
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const view = await getBookView(family.id);
+    expect(view.chapters_ready).toBe(7);
+    expect(view.sections_ready).toBe(blocks);
   });
 });

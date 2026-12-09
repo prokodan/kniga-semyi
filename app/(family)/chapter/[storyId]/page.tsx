@@ -69,8 +69,8 @@ export default async function ChapterPage({
   const voice = listenUrl(origin, story.id);
   const name = storyteller?.name ?? "Рассказчик";
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
-  // #442 (флаг family_review): правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
-  const namesNote = flag("family_review", { familyId: family.id, labs: family.labs ?? [] }) ? namesNoteFromQuery(sp.names) : null;
+  // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
+  const namesNote = namesNoteFromQuery(sp.names);
   const sectionBack = flag("book_nav", { familyId: family.id, labs: family.labs ?? [] })
     ? { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? `Глава «${block.ru}»` : "Другие рассказы" }
     : null;

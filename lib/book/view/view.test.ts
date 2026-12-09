@@ -84,9 +84,6 @@ function input(patch: Partial<BuildBookViewInput> = {}): BuildBookViewInput {
       row("work", { story_order: [], scores: { fragments: { in: [{ storyId: Y, block: "youth", items: ["W1"], sentences: [3] }], out: [], kept: [] } } }),
       row("youth", { status: "assembling", text: null }),
     ],
-    assembler: true,
-    multiTopic: true,
-    tree: true,
     decisions: { open: [], done: [], recipes: [], views: [], words: [], count: 0 },
     caps: capabilitiesFor("family"),
     hrefs: hrefs("tok"),
@@ -160,18 +157,6 @@ describe("модель книги: разделы по костяку", () => {
     const work = sectionByKey(v, "work")!;
     expect(work.status).toBe("stories");
     expect(work.fragments.map((f) => [f.caption, f.text, f.inChapter])).toEqual([["Из рассказа «Школа и институт» (глава «Юность и учёба»)", PIECE, false]]);
-  });
-
-  it("без сборщика — все разделы рассказами, без глав и кусков; без multi_topic — без кусков", () => {
-    const v = buildBookView(input({ assembler: false }));
-    expect(v.sections.filter((s) => s.status !== "none").map((s) => [s.key, s.status])).toEqual([
-      ["roots", "stories"],
-      ["childhood", "stories"],
-      ["youth", "stories"],
-    ]);
-    expect(v.sections.every((s) => !s.chapter && !s.fragments.length)).toBe(true);
-    const noPieces = buildBookView(input({ multiTopic: false }));
-    expect(sectionByKey(noPieces, "work")!.fragments).toEqual([]);
   });
 
   it("«Следующая глава» пропускает разделы «пока нет»; рассказы без раздела — «Другие рассказы» в конце", () => {

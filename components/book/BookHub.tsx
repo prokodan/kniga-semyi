@@ -58,7 +58,7 @@ export function hubTiles(view: BookView, caps: BookCapabilities): Tile[] {
     tiles.push({ key: "decisions", title: "Решения", note: n > 0 ? decisionsCountText(n) : "вопросов нет", href: h.decisions, accent: n > 0 });
   }
   if (h.names) tiles.push({ key: "names", title: "Словарь", note: "люди, места, слова", href: h.names });
-  if (view.tree && h.tree) tiles.push({ key: "tree", title: "Древо", note: "кто кому кем приходится", href: h.tree });
+  if (h.tree) tiles.push({ key: "tree", title: "Древо", note: "кто кому кем приходится", href: h.tree });
   // чат U (флаг name_spelling): PDF собран до правки имён — отметка на плитке
   if (h.book && caps.showTokens) tiles.push({ key: "book", title: "Книга PDF", note: view.namesChanged ? NAMES_CHANGED_NOTE : "собрать и скачать", href: h.book, ...(view.namesChanged ? { accent: true } : {}) });
   const voice = caps.showVoices ? view.sections.find((s) => s.listenHref)?.listenHref : null;

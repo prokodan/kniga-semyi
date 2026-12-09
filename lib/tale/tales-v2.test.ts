@@ -83,44 +83,8 @@ async function spyAi() {
   return { spy, inputOf };
 }
 
-describe("сказка 1.0 без флагов — байт в байт с main", () => {
-  // Снято кодом main до этого PR (0ff2210, lib/tale/index.ts) на этой же семье: sha входа и ключ ai_cache шагов.
-  const MAIN = {
-    tale: { input: "6fdf823f1fd72eacf65b9e14a6f791c0c8db0d9074c22c5c40022b615400c327", key: "6088c60baa8e9fd9954ba136e06cc4b198cf30cc6a2dbbf256b27e9d9f600a99" },
-    illustrate: { input: "1d497d4ffb45599e8f728b6c925be30e08407b22110e881c7f25f12a13932680", key: "91b9e5b23302ff950c3e2b1f664add5628ae5fbc6c2eb021ed0b98b315b52780" },
-  };
-
-  it("вход и ключ ai_cache шагов tale и illustrate, prompts/tale.md без дополнений, квадрат и прежний стиль", async () => {
-    flags();
-    const id = await family(3);
-    const { inputOf } = await spyAi();
-    const view = await writeTale(id, { childName: "Алиса" });
-    await illustratePage(id, 0);
-    for (const step of ["tale", "illustrate"] as const) {
-      const input = inputOf(step)!;
-      expect(sha256(JSON.stringify(input)), `вход ${step}`).toBe(MAIN[step].input);
-      expect(await cacheKey(step, input), `ключ ${step}`).toBe(MAIN[step].key);
-    }
-    expect(promptAddenda("tale", inputOf("tale"))).toEqual([]);
-    expect(inputOf("illustrate")).toEqual({ prompt: expect.any(String), style: TALE_STYLE });
-    // вид страницы — как был: ни продукта, ни портрета, ни базы, ни порога
-    for (const k of ["kind", "access", "portrait", "base", "threshold", "cover", "moral"] as const) expect(view[k]).toBeUndefined();
-    await expect(getTaleView(id, "tale2")).rejects.toMatchObject({ code: "off" });
-    await expect(writeTale(id, { kind: "tale2" })).rejects.toMatchObject({ code: "off" });
-    await expect(taleForPdf(id, "ru")).rejects.toMatchObject({ code: "bad_lang" });
-  });
-
-  it("только tales_v2: первая сказка семьи остаётся 1.0 (тот же ключ), «Сказка 2.0» — отдельной строкой", async () => {
-    flags("tales_v2");
-    const id = await family(3);
-    const { inputOf } = await spyAi();
-    const view = await writeTale(id, { childName: "Алиса" });
-    expect(await cacheKey("tale", inputOf("tale"))).toBe(MAIN.tale.key);
-    expect(view.base).toBeUndefined();
-    expect(view.access).toBeUndefined(); // #532: подарок и счётчик — только у «Истории» с флагом little_story
-  });
-
-  it("запрос картинки 1.0 к OpenAI — как был; портрет — 1024×1536 JPEG; цена — по токенам ответа", async () => {
+describe("картинка OpenAI: квадрат по умолчанию, портрет — JPEG, цена по токенам", () => {
+  it("запрос картинки без размера — квадрат, как был; портрет — 1024×1536 JPEG; цена — по токенам ответа", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test");
     const calls: Record<string, unknown>[] = [];
     vi.stubGlobal(
@@ -138,7 +102,7 @@ describe("сказка 1.0 без флагов — байт в байт с main"
     expect(calls[1]).toMatchObject({ size: "1024x1536", output_format: "jpeg" });
     expect(res.output).toMatchObject({ mimeType: "image/jpeg" });
     expect(res.usage).toEqual({ images: 1, inputTokens: 400, outputTokens: 1300 });
-    expect(calls[1]).toMatchObject({ quality: "low" }); // без поля — глобальный OPENAI_IMAGE_QUALITY, как в 1.0
+    expect(calls[1]).toMatchObject({ quality: "low" }); // без поля — глобальный OPENAI_IMAGE_QUALITY
     // #532: две новые сказки шлют quality: medium — только их запрос и меняется
     await call({ prompt: "дом", style: "акварель", size: "portrait", quality: "medium" });
     expect(calls[2]).toMatchObject({ size: "1024x1536", quality: "medium" });
