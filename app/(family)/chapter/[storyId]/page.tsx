@@ -7,6 +7,7 @@ import { storytellerPhotoPath } from "@/lib/book/photo";
 import { listenUrl } from "@/lib/book/qr";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
+import { flag } from "@/lib/flags";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { QrCode } from "@/components/chapter/QrCode";
 import { ShareButton } from "@/components/chapter/ShareButton";
@@ -154,6 +155,7 @@ export default async function ChapterPage({
           storyId={story.id}
           token={token}
           langs={langs}
+          pollBackoff={flag("poll_backoff", { familyId: family.id, labs: family.labs ?? null })}
           initial={{ status: story.status, done: false, message: statusMessage(story.status, langs), error: story.error, updatedAt: story.updated_at }}
         />
       )}

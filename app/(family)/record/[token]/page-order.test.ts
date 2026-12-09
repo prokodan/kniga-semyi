@@ -1,0 +1,83 @@
+// #951 (чат Т1): на /record согласие — первый экран, приветствие рассказчика — после него.
+// Семья без согласия уходит на /consent до приветствия; с согласием и без историй видит приветствие;
+// «К первому вопросу» (?welcome=done) ведёт дальше.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+const REDIRECT = "NEXT_REDIRECT:";
+const redirect = vi.fn((url: string) => {
+  throw new Error(REDIRECT + url);
+});
+vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+vi.mock("next/server", () => ({ after: () => {} }));
+
+const recordingAllowed = vi.fn();
+vi.mock("@/lib/consent", () => ({ recordingAllowed: (...a: unknown[]) => recordingAllowed(...a) }));
+
+const getFamilyByToken = vi.fn();
+vi.mock("@/lib/db/access", () => ({
+  getFamilyByToken: (...a: unknown[]) => getFamilyByToken(...a),
+  blockProgress: () => ({ covered: [] }),
+}));
+
+vi.mock("@/lib/book/view/load", () => ({ recordLoopView: async () => null }));
+vi.mock("@/lib/source-flag", () => ({ flagFor: () => false }));
+vi.mock("@/lib/pipeline/book-langs", () => ({ familyBookLangs: () => ["ru"] }));
+vi.mock("@/lib/welcome/server", () => ({
+  markWelcome: async () => {},
+  welcomeState: (view: { stories: unknown[] }) => ({
+    show: view.stories.length === 0,
+    autoplay: false,
+    text: { title: "Здравствуйте", paragraphs: ["…"] },
+  }),
+}));
+vi.mock("../../_ui/LinkNotFound", () => ({ LinkNotFound: () => null }));
+vi.mock("./RecordChooser", () => ({ RecordChooser: () => null }));
+vi.mock("./RecordFlow", () => ({ RecordFlow: () => null }));
+vi.mock("./Welcome", () => ({ Welcome: () => null }));
+
+import RecordPage from "./page";
+import { RecordFlow } from "./RecordFlow";
+import { Welcome } from "./Welcome";
+
+const view = (stories: unknown[] = []) => ({
+  family: { id: "fam-1", labs: null, source: "family" },
+  storyteller: { id: "st-1", name: "Рассказчик", spoken_langs: [] },
+  stories,
+});
+
+async function render(searchParams: Record<string, string> = {}) {
+  const el = await RecordPage({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(searchParams) });
+  return (el as { type: unknown }).type;
+}
+
+describe("/record: согласие раньше приветствия (#951)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("без согласия — редирект на /consent, приветствие не показывается", async () => {
+    getFamilyByToken.mockResolvedValue(view());
+    recordingAllowed.mockResolvedValue(false);
+    await expect(render()).rejects.toThrow(REDIRECT + "/consent/tok?next=record");
+  });
+
+  it("без согласия редирект и с ?welcome=done", async () => {
+    getFamilyByToken.mockResolvedValue(view());
+    recordingAllowed.mockResolvedValue(false);
+    await expect(render({ welcome: "done" })).rejects.toThrow(REDIRECT + "/consent/tok?next=record");
+  });
+
+  it("с согласием и без историй — приветствие", async () => {
+    getFamilyByToken.mockResolvedValue(view());
+    recordingAllowed.mockResolvedValue(true);
+    expect(await render()).toBe(Welcome);
+  });
+
+  it("с согласием после «К первому вопросу» — запись", async () => {
+    getFamilyByToken.mockResolvedValue(view());
+    recordingAllowed.mockResolvedValue(true);
+    expect(await render({ welcome: "done" })).toBe(RecordFlow);
+  });
+});

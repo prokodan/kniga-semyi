@@ -4,7 +4,7 @@
 // не через /start) — запасной экран перед страницей семьи и записью. Снимки — e2e-screens/consent/ (артефакт CI).
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, audioFile, skipWelcome, startFormReady, SAVED_WAIT, SAVED, startFirstStory } from "./support";
+import { agreeConsent, audioFile, startFormReady, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const CHECKBOX = /знает, что (его|её|его \(её\)) рассказ записывается/;
@@ -88,9 +88,7 @@ test("семья без согласия (не через /start): запасн�
   await page.goto(`/f/${token}`);
   await page.waitForURL(new RegExp(`/consent/${token}$`));
   await expect(page.getByRole("heading", { name: "Перед первым рассказом" })).toBeVisible();
-  // чат 2C-7: приветствие у всех, и на /record оно встаёт раньше проверки согласия (так в проде с 07.12) — его проверяет
-  // welcome.family.spec, здесь отмечаем пройденным заранее
-  await skipWelcome(page, token);
+  // #951 (чат Т1): согласие — первый экран и на /record: приветствие рассказчика после него, а не раньше
   await page.goto(`/record/${token}`);
   await page.waitForURL(new RegExp(`/consent/${token}\\?next=record$`));
 
@@ -102,6 +100,8 @@ test("семья без согласия (не через /start): запасн�
   await shot(page, "05-screen");
   await page.getByRole("checkbox", { name: CHECKBOX }).check();
   await go.click();
+  // #951: после согласия — приветствие рассказчика, «К первому вопросу» → запись
+  await page.getByRole("button", { name: "К первому вопросу" }).click();
   await firstAnswer(page);
 
   // дальше страница семьи открывается без экрана согласия

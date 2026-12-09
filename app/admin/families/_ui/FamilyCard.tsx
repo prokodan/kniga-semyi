@@ -165,6 +165,17 @@ export function FamilyCard({
           <span className="text-muted">не выбран</span>
         )}
       </p>
+      {f.addons.length > 0 ? (
+        <p className="text-sm">
+          <span className="text-muted">Отдельные покупки: </span>
+          {f.addons.map((a, i) => (
+            <span key={i}>
+              {i > 0 ? "; " : ""}
+              <b>{priceLabel(a)}</b> <span className="text-muted">· {a.status}</span>
+            </span>
+          ))}
+        </p>
+      ) : null}
       {f.links ? (
         <div className="flex flex-wrap gap-2">
           <a className={link} href={f.links.family}>
