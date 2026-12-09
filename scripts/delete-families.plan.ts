@@ -134,8 +134,23 @@ export function voiceFiles(clips: VoiceClipRow[]): { voice: string[]; voicePubli
   return { voice: [...priv].sort(), voicePublic: [...pub].sort() };
 }
 
+/**
+ * А1в: файлы кэша ИИ по ссылкам из строк ai_cache семьи (output._file → бакет и путь). Обычно они уже под «<familyId>/cache/»
+ * и ушли вместе с папкой семьи; здесь — страховка для файла вне папки (запись той же строки без семьи пишет в «_shared/cache»).
+ * Без «..», дублей и пустых путей.
+ */
+export function cacheFileRefs(rows: { bucket: string | null; path: string | null }[]): Record<string, string[]> {
+  const out: Record<string, Set<string>> = {};
+  for (const r of rows) {
+    const path = r.path?.replace(/^\/+/, "");
+    if (!r.bucket || !path || path.split("/").includes("..")) continue;
+    (out[r.bucket] ??= new Set()).add(path);
+  }
+  return Object.fromEntries(Object.entries(out).map(([b, set]) => [b, [...set].sort()]));
+}
+
 /** Шаги удаления одной семьи — строго в этом порядке. */
-export const STEPS = ["storage", "voice_files", "voice_clips", "ai_usage", "family"] as const;
+export const STEPS = ["storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "family"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** Что делает каждый шаг — реализует скрипт (сеть) или тест (запись вызовов). */
@@ -152,7 +167,7 @@ export interface FamilyResult {
 }
 
 /**
- * Удаление одной семьи: файлы Storage → файлы голосовых клипов → строки voice_clips → ai_usage (отвязка) →
+ * Удаление одной семьи: файлы Storage → файлы голосовых клипов → строки voice_clips → кэш ИИ (файлы и строки) → ai_usage (отвязка) →
  * строка families (каскад делает остальное). Ошибка на любом шаге до «family» — семью в базе НЕ удаляем:
  * повторный запуск найдёт её снова и доделает. Ошибка самого шага «family» — тоже «частично».
  */

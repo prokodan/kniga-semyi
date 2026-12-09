@@ -13,6 +13,7 @@
 import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
+import { errorText } from "@/lib/ai/error-code";
 import { bankForPacks, getQuestionBank, type QuestionBank } from "@/lib/interview/bank";
 import { SETTLED_CHAPTER_MS } from "@/lib/interview/edited";
 import type { BookLang, Story, StoryStatus } from "@/lib/types";
@@ -338,7 +339,7 @@ export function createPipeline(deps: PipelineDeps) {
         story = await save(story, { step_started_at: null });
         return result(story, step, { queued: true, retryInMinutes, next: step, message: `Глава будет готова примерно через ${retryInMinutes} минут` });
       }
-      const reason = e instanceof StepError ? e.message : `Техническая ошибка: ${(e as Error).message}`.slice(0, 500);
+      const reason = e instanceof StepError ? e.message : `Техническая ошибка (${errorText(e)})`; // А1в: код и описание, не текст исключения — в нём бывают куски расшифровки
       story = await save(story, { status: "failed", error: `Шаг «${STEP_LABEL[step]}»: ${reason}`, step_started_at: null });
       return result(story, step);
     }
