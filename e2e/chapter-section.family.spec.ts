@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { SupabaseObjectStore } from "@/lib/db/storage/supabase";
 import { audioFile, wav, agreeConsent, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const DIR = "e2e-screens/chapter-section";
@@ -57,7 +58,7 @@ async function seed() {
   // #516: у рассказов «Корней» есть голос — страница голосов главы показывает плеер, «Рассказ 1 из 3», переходы
   const voice = async (sid: string) => {
     const path = `${FAMILY}/${TELLER}/story-${sid}.wav`;
-    await must("голос", db.storage.from("audio").upload(path, wav(3), { contentType: "audio/wav", upsert: true }));
+    await must("голос", new SupabaseObjectStore(db).put("audio", path, wav(3), { contentType: "audio/wav", upsert: true }).then(() => ({ error: null }), (e: Error) => ({ error: { message: e.message } })));
     return path;
   };
   const withVoice = async (row: ReturnType<typeof story>) => ({ ...row, audio_url: await voice(row.id), duration_sec: 3 });

@@ -16,6 +16,7 @@
 // Удаляется только то, что принадлежит этим двум семьям. «Золотые» файлы в `_demo/` (голос, картинки) не трогаем:
 // они нужны, чтобы демо работало без ИИ и при плохом интернете.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getObjectStore } from "@/lib/db/storage";
 import {
   DEMO_BOOK_TITLE,
   DEMO_ENTITIES,
@@ -75,29 +76,33 @@ type SeedBook = { status: string; pages: number | null; error: string | null };
 
 async function removeTree(db: SupabaseClient, bucket: string, prefix: string, depth = 0): Promise<number> {
   if (depth > 3) return 0;
-  const { data, error } = await db.storage.from(bucket).list(prefix, { limit: 1000 });
-  if (error) throw new Error(`хранилище ${bucket}/${prefix}: ${error.message}`);
+  const store = getObjectStore(db);
+  const data = await store.list(bucket, prefix, { limit: 1000 }).catch((e: unknown) => {
+    throw new Error(`хранилище ${bucket}/${prefix}: ${e instanceof Error ? e.message : String(e)}`);
+  });
   const files: string[] = [];
   let removed = 0;
-  for (const e of data ?? []) {
+  for (const e of data) {
     const path = `${prefix}/${e.name}`;
-    if (e.id === null) removed += await removeTree(db, bucket, path, depth + 1); // папка
+    if (e.isFolder) removed += await removeTree(db, bucket, path, depth + 1); // папка
     else files.push(path);
   }
   if (files.length) {
-    const r = await db.storage.from(bucket).remove(files);
-    if (r.error) throw new Error(`удаление ${bucket}/${prefix}: ${r.error.message}`);
+    await store.delete(bucket, files).catch((e: unknown) => {
+      throw new Error(`удаление ${bucket}/${prefix}: ${e instanceof Error ? e.message : String(e)}`);
+    });
   }
   return removed + files.length;
 }
 
 /** «Золотые» файлы папки: имя без расширения → путь. */
 async function golden(db: SupabaseClient, bucket: string, folder: string): Promise<Map<string, string>> {
-  const { data, error } = await db.storage.from(bucket).list(folder, { limit: 200 });
-  if (error) throw new Error(`хранилище ${bucket}/${folder}: ${error.message}`);
+  const data = await getObjectStore(db).list(bucket, folder, { limit: 200 }).catch((e: unknown) => {
+    throw new Error(`хранилище ${bucket}/${folder}: ${e instanceof Error ? e.message : String(e)}`);
+  });
   const out = new Map<string, string>();
-  for (const f of data ?? []) {
-    if (f.id === null) continue;
+  for (const f of data) {
+    if (f.isFolder) continue;
     out.set(f.name.replace(/\.[a-z0-9]+$/i, ""), `${folder}/${f.name}`);
   }
   return out;
@@ -111,6 +116,13 @@ function must<T>(what: string, r: { error: { message: string } | null; data?: T 
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
   return r.data;
 }
+
+/** Результат записи в хранилище в виде `{ error }` для `must`. */
+const stored = (p: Promise<unknown>): Promise<{ error: { message: string } | null }> =>
+  p.then(
+    () => ({ error: null }),
+    (e: unknown) => ({ error: { message: e instanceof Error ? e.message : String(e) } }),
+  );
 
 const at = (minutes: number) => new Date(Date.parse("2026-11-20T10:00:00+05:00") + minutes * 60_000).toISOString();
 
@@ -315,7 +327,7 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
         const img = await ai.run("illustrate", { prompt: page.illustrationPrompt, style: TALE_STYLE });
         const ext = img.mimeType.includes("png") ? "png" : img.mimeType.includes("jpeg") ? "jpg" : img.mimeType.includes("webp") ? "webp" : "svg";
         gold = `${taleFolder}/p${i}.${ext}`;
-        must("золотая картинка", await db.storage.from(B.illustrations).upload(gold, Buffer.from(img.imageBase64, "base64"), { contentType: img.mimeType, upsert: true }));
+        must("золотая картинка", await stored(getObjectStore(db).put(B.illustrations, gold, Buffer.from(img.imageBase64, "base64"), { contentType: img.mimeType, upsert: true })));
         sources.add("ai");
       } catch (e) {
         log(`картинка ${i + 1}: ИИ не нарисовал (${e instanceof Error ? e.message : e}) — беру акварель из репозитория`);
@@ -323,11 +335,11 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
       }
     } else if (gold) sources.add("golden");
     if (gold) {
-      must("копия картинки", await db.storage.from(B.illustrations).copy(gold, `${target}.${extOf(gold)}`));
+      must("копия картинки", await stored(getObjectStore(db).copy(B.illustrations, gold, `${target}.${extOf(gold)}`)));
     } else {
       must(
         "картинка сказки",
-        await db.storage.from(B.illustrations).upload(`${target}.svg`, Buffer.from(DEMO_TALE_ART[i]!), { contentType: "image/svg+xml", upsert: true }),
+        await stored(getObjectStore(db).put(B.illustrations, `${target}.svg`, Buffer.from(DEMO_TALE_ART[i]!), { contentType: "image/svg+xml", upsert: true })),
       );
       sources.add("bundled");
     }

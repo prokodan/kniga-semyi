@@ -7,6 +7,8 @@
 //   PROD_SB_URL / PROD_SB_KEY → STG_SB_URL / STG_SB_KEY (service-ключи; в Actions → seed-demo).
 //   npx tsx scripts/demo-assets-sync.ts [--dry]
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { SupabaseObjectStore } from "../lib/db/storage/supabase";
+import { getBytes } from "../lib/db/storage/types";
 
 export const DEMO_ASSET_FOLDERS = [
   { bucket: "audio", prefix: "_demo" },
@@ -45,16 +47,14 @@ export function sameProject(a: string, b: string): boolean {
 
 async function listTree(db: SupabaseClient, bucket: string, prefix: string, depth = 0): Promise<AssetFile[]> {
   if (depth > 3) return [];
-  const { data, error } = await db.storage.from(bucket).list(prefix, { limit: 1000 });
-  if (error) throw new Error(`${bucket}/${prefix}: ${error.message}`);
+  const data = await new SupabaseObjectStore(db).list(bucket, prefix, { limit: 1000 }).catch((e: unknown) => {
+    throw new Error(`${bucket}/${prefix}: ${e instanceof Error ? e.message : String(e)}`);
+  });
   const out: AssetFile[] = [];
-  for (const e of data ?? []) {
+  for (const e of data) {
     const path = `${prefix}/${e.name}`;
-    if (e.id === null) out.push(...(await listTree(db, bucket, path, depth + 1)));
-    else {
-      const meta = (e.metadata ?? {}) as { size?: number; mimetype?: string };
-      out.push({ path, size: typeof meta.size === "number" ? meta.size : null, updatedAt: e.updated_at ?? null, mime: meta.mimetype ?? null });
-    }
+    if (e.isFolder) out.push(...(await listTree(db, bucket, path, depth + 1)));
+    else out.push({ path, size: e.size, updatedAt: e.updatedAt, mime: e.contentType });
   }
   return out;
 }
@@ -84,14 +84,15 @@ async function main() {
         lines.push(`  · ${bucket}/${f.path} (${f.size ?? "?"} Б) — dry run`);
         continue;
       }
-      const { data, error } = await src.storage.from(bucket).download(f.path);
-      if (error || !data) throw new Error(`скачать ${bucket}/${f.path}: ${error?.message ?? "пусто"}`);
-      const body = Buffer.from(await data.arrayBuffer());
-      const up = await dst.storage.from(bucket).upload(f.path, body, {
-        contentType: f.mime ?? data.type ?? "application/octet-stream",
-        upsert: true,
+      // прод и staging — два проекта Supabase: адаптер Supabase явно, а не по STORAGE_DRIVER
+      const file = await getBytes(new SupabaseObjectStore(src), bucket, f.path).catch((e: unknown) => {
+        throw new Error(`скачать ${bucket}/${f.path}: ${e instanceof Error ? e.message : String(e)}`);
       });
-      if (up.error) throw new Error(`загрузить ${bucket}/${f.path} в staging: ${up.error.message}`);
+      if (!file) throw new Error(`скачать ${bucket}/${f.path}: пусто`);
+      const body = Buffer.from(file.bytes);
+      await new SupabaseObjectStore(dst).put(bucket, f.path, body, { contentType: f.mime ?? (file.contentType || "application/octet-stream"), upsert: true }).catch((e: unknown) => {
+        throw new Error(`загрузить ${bucket}/${f.path} в staging: ${e instanceof Error ? e.message : String(e)}`);
+      });
       copied++;
       bytes += body.length;
       lines.push(`  ✓ ${bucket}/${f.path} (${body.length} Б)`);

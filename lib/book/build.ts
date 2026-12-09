@@ -5,6 +5,7 @@ import { env } from "@/lib/env";
 import { DEFAULT_CULTURE_PACKS, type Book, type BookStatus, type Family, type FamilyEntity, type Story, type Storyteller } from "@/lib/types";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
+import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { photoSignedUrl } from "./chapter";
 import { chapterListenPath, chapterListenUrl, listenPath, listenUrl } from "./qr";
 import { readyChapters } from "./chapters";
@@ -452,14 +453,15 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     });
     if (rendered.missingKorean.length) console.warn(`[book] ${familyId}: нет в шрифте слогов ${rendered.missingKorean.join("")}`);
 
-    const db = getDbOrNull();
+    const store = objectStoreOrNull();
     let pdfUrl: string;
-    if (db) {
+    if (store) {
       pdfUrl = `${familyId}/kniga-${Date.now()}.pdf`;
-      const up = await db.storage.from(BUCKETS.books).upload(pdfUrl, rendered.pdf, { contentType: "application/pdf", upsert: true });
-      if (up.error) throw new Error(`загрузка PDF: ${up.error.message}`);
+      await store.put(BUCKETS.books, pdfUrl, rendered.pdf, { contentType: "application/pdf", upsert: true }).catch((e: unknown) => {
+        throw new Error(`загрузка PDF: ${e instanceof Error ? e.message : String(e)}`);
+      });
       const old = book.pdf_url;
-      if (old && old !== pdfUrl) void db.storage.from(BUCKETS.books).remove([old]).then(() => undefined, () => undefined);
+      if (old && old !== pdfUrl) void store.delete(BUCKETS.books, [old]).then(() => undefined, () => undefined);
     } else {
       pdfUrl = `memory:${familyId}`;
       const m = memory().get(familyId);
@@ -502,17 +504,17 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
 export async function bookPdf(familyId: string, opts: { download?: boolean } = {}): Promise<{ url: string } | { pdf: Buffer } | null> {
   const book = await latestBook(familyId);
   if (!book?.pdf_url) return null;
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     const pdf = memory().get(familyId)?.pdf;
     return pdf ? { pdf } : null;
   }
-  const { data, error } = await db.storage.from(BUCKETS.books).createSignedUrl(book.pdf_url, 60 * 60, opts.download ? { download: "kniga-semyi.pdf" } : undefined);
-  if (error || !data) {
-    console.error("[book] ссылка на PDF:", error?.message);
+  try {
+    return { url: await store.signGet(BUCKETS.books, book.pdf_url, 60 * 60, opts.download ? { downloadName: "kniga-semyi.pdf" } : undefined) };
+  } catch (e) {
+    console.error("[book] ссылка на PDF:", e instanceof Error ? e.message : e);
     return null;
   }
-  return { url: data.signedUrl };
 }
 
 const demoCache = new Map<string, Promise<Buffer>>();

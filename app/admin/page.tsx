@@ -14,6 +14,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { PLAYABLE_SUFFIX } from "@/lib/book/playable";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { audioExt } from "@/lib/db/access";
+import { getObjectStore } from "@/lib/db/storage";
 import { PROD_DEMO, seedDemoBlocked } from "@/lib/demo";
 import { env, getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
@@ -99,15 +100,15 @@ async function uploadVoice(fd: FormData) {
 
   try {
     const folder = DEMO_STORAGE_PREFIX;
-    const { data: old } = await db.storage.from(BUCKETS.audio).list(folder, { limit: 200 });
+    const store = getObjectStore(db);
+    const old = await store.list(BUCKETS.audio, folder, { limit: 200 }).catch(() => []);
     // #348: и копию для iPhone `<key>.aac.m4a` (#325) — иначе плеер до ночи играл бы старый голос
-    const stale = (old ?? [])
+    const stale = old
       .filter((f) => f.name.replace(/\.[a-z0-9]+$/i, "") === key || f.name === `${key}${PLAYABLE_SUFFIX}`)
       .map((f) => `${folder}/${f.name}`);
-    if (stale.length) await db.storage.from(BUCKETS.audio).remove(stale);
+    if (stale.length) await store.delete(BUCKETS.audio, stale).catch(() => 0);
     const path = `${folder}/${key}.${ext}`;
-    const up = await db.storage.from(BUCKETS.audio).upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type || "audio/mp4", upsert: true });
-    if (up.error) throw new Error(up.error.message);
+    await store.put(BUCKETS.audio, path, Buffer.from(await file.arrayBuffer()), { contentType: file.type || "audio/mp4", upsert: true });
     // Сразу привязываем к демо, без сброса
     if (key === "consent") await db.from("storytellers").update({ consent_audio_url: path }).eq("id", DEMO_STORYTELLER.id);
     else {
@@ -142,7 +143,7 @@ async function loadState(): Promise<DemoState | null> {
     db.from("families").select("id").eq("id", DEMO_FAMILY.id).maybeSingle(),
     db.from("stories").select("id, status, audio_url").eq("family_id", DEMO_FAMILY.id).is("parent_story_id", null),
     db.from("books").select("status, page_count").eq("family_id", DEMO_FAMILY.id).order("created_at", { ascending: false }).limit(1),
-    db.storage.from(BUCKETS.audio).list(DEMO_STORAGE_PREFIX, { limit: 200 }),
+    getObjectStore(db).list(BUCKETS.audio, DEMO_STORAGE_PREFIX, { limit: 200 }).catch(() => []),
     db.from("stories").select("id").eq("id", DEMO_KIOSK_STORY.id).maybeSingle(),
   ]);
   const rows = (stories.data ?? []) as { status: string; audio_url: string | null }[];
@@ -152,7 +153,7 @@ async function loadState(): Promise<DemoState | null> {
     chapters: rows.filter((r) => r.status === "ready").length,
     withVoice: rows.filter((r) => r.audio_url).length,
     book: b ? (b.status === "ready" ? `готова, ${b.page_count ?? "?"} стр.` : b.status) : "нет",
-    voices: new Set((files.data ?? []).filter((f) => f.id !== null).map((f) => f.name.replace(/\.[a-z0-9]+$/i, ""))),
+    voices: new Set(files.filter((f) => !f.isFolder).map((f) => f.name.replace(/\.[a-z0-9]+$/i, ""))),
     kiosk: Boolean(kiosk.data),
   };
 }

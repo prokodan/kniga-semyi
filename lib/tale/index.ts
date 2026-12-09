@@ -24,6 +24,8 @@ import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
+import { getBytes } from "@/lib/db/storage";
+import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { narratorGender, type NarratorGender } from "@/lib/book/narrator";
 import { flagFor } from "@/lib/source-flag";
 import { type SourceCtx } from "@/lib/source-rules";
@@ -444,12 +446,13 @@ interface PageFiles {
 
 /** Файлы картинок сказки: номер страницы → самый свежий путь (и все пути страницы — чтобы чистить старые). */
 async function listImages(extra: Extra): Promise<Map<number, PageFiles>> {
-  const db = getDbOrNull();
+  const store = objectStoreOrNull();
   const out = new Map<number, PageFiles & { ts: number }>();
-  if (!db) return out;
-  const { data, error } = await db.storage.from(BUCKETS.illustrations).list(folder(extra), { limit: 200 });
-  if (error) throw new Error(`картинки сказки: ${error.message}`);
-  for (const f of data ?? []) {
+  if (!store) return out;
+  const data = await store.list(BUCKETS.illustrations, folder(extra), { limit: 200 }).catch((e: unknown) => {
+    throw new Error(`картинки сказки: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  for (const f of data) {
     const m = PAGE_FILE.exec(f.name);
     if (!m) continue;
     const page = Number(m[1]);
@@ -470,8 +473,8 @@ type PageImage = { url: string; fallback: boolean } | null;
 
 /** Ссылки на картинки страниц; withCover — последним элементом ещё и обложка «Сказки 2.0» (или null). */
 async function imageUrls(extra: Extra, count: number, withCover = false): Promise<PageImage[]> {
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     const images = memOf(extra)?.images;
     return [...Array.from({ length: count }, (_, i) => images?.get(i) ?? null), ...(withCover ? [images?.get(TALE_COVER_PAGE) ?? null] : [])];
   }
@@ -479,9 +482,9 @@ async function imageUrls(extra: Extra, count: number, withCover = false): Promis
   const pages = [...Array.from({ length: count }, (_, i) => files.get(i) ?? null), ...(withCover ? [files.get(TALE_COVER_PAGE) ?? null] : [])];
   const wanted = pages.flatMap((f) => (f ? [f.latest] : []));
   if (wanted.length === 0) return pages.map(() => null);
-  const { data, error } = await db.storage.from(BUCKETS.illustrations).createSignedUrls(wanted, IMAGE_URL_TTL);
-  if (error) throw new Error(`ссылки на картинки: ${error.message}`);
-  const byPath = new Map((data ?? []).map((d) => [d.path ?? "", d.signedUrl]));
+  const byPath = await store.signGetMany(BUCKETS.illustrations, wanted, IMAGE_URL_TTL).catch((e: unknown) => {
+    throw new Error(`ссылки на картинки: ${e instanceof Error ? e.message : String(e)}`);
+  });
   return pages.map((f) => {
     const url = f ? byPath.get(f.latest) : undefined;
     return f && url ? { url, fallback: f.fallback } : null;
@@ -489,8 +492,8 @@ async function imageUrls(extra: Extra, count: number, withCover = false): Promis
 }
 
 async function removeImages(extra: Extra, page?: number): Promise<void> {
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     const images = memOf(extra)?.images;
     if (page === undefined) images?.clear();
     else images?.delete(page);
@@ -498,7 +501,7 @@ async function removeImages(extra: Extra, page?: number): Promise<void> {
   }
   const files = await listImages(extra);
   const paths = page === undefined ? [...files.values()].flatMap((f) => f.all) : (files.get(page)?.all ?? []);
-  if (paths.length) await db.storage.from(BUCKETS.illustrations).remove(paths);
+  if (paths.length) await store.delete(BUCKETS.illustrations, paths).catch(() => 0); // сбой уборки не роняет (как раньше: ошибка Storage не бросалась)
 }
 
 async function storeImage(
@@ -510,8 +513,8 @@ async function storeImage(
   const mime = img.mimeType.split(";")[0]!.trim().toLowerCase();
   const ext = EXT[mime];
   if (!ext) throw new Error(`картинка: неизвестный формат ${mime}`);
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     const url = `data:${mime};base64,${img.imageBase64}`;
     const m = memOf(extra);
     if (!m) throw new Error("сказка не найдена");
@@ -520,14 +523,13 @@ async function storeImage(
   }
   const old = (await listImages(extra)).get(page)?.all ?? [];
   const path = `${folder(extra)}/p${page}-${Date.now()}${fallback ? "-set" : ""}.${ext}`;
-  const up = await db.storage
-    .from(BUCKETS.illustrations)
-    .upload(path, Buffer.from(img.imageBase64, "base64"), { contentType: mime, upsert: true });
-  if (up.error) throw new Error(`загрузка картинки: ${up.error.message}`);
-  if (old.length) await db.storage.from(BUCKETS.illustrations).remove(old); // перегенерация — старую убираем
-  const { data, error } = await db.storage.from(BUCKETS.illustrations).createSignedUrl(path, IMAGE_URL_TTL);
-  if (error || !data) throw new Error(`ссылка на картинку: ${error?.message ?? "нет данных"}`);
-  return data.signedUrl;
+  await store.put(BUCKETS.illustrations, path, Buffer.from(img.imageBase64, "base64"), { contentType: mime, upsert: true }).catch((e: unknown) => {
+    throw new Error(`загрузка картинки: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  if (old.length) await store.delete(BUCKETS.illustrations, old).catch(() => 0); // перегенерация — старую убираем
+  return store.signGet(BUCKETS.illustrations, path, IMAGE_URL_TTL).catch((e: unknown) => {
+    throw new Error(`ссылка на картинку: ${e instanceof Error ? e.message : String(e)}`);
+  });
 }
 
 /**
@@ -543,17 +545,17 @@ async function fallbackArt(page: number, portrait = false, kind: TaleKind = "lit
     return { imageBase64: Buffer.from(svg).toString("base64"), mimeType: "image/svg+xml" };
   }
   const i = page % DEMO_TALE_ART.length;
-  const db = getDbOrNull();
-  if (db) {
+  const store = objectStoreOrNull();
+  if (store) {
     try {
       const dir = `${DEMO_STORAGE_PREFIX}/tale`;
-      const { data } = await db.storage.from(BUCKETS.illustrations).list(dir, { limit: 50 });
-      const f = (data ?? []).find((x) => x.id !== null && x.name.replace(/\.[a-z0-9]+$/i, "") === `p${i}`);
+      const data = await store.list(BUCKETS.illustrations, dir, { limit: 50 });
+      const f = data.find((x) => !x.isFolder && x.name.replace(/\.[a-z0-9]+$/i, "") === `p${i}`);
       if (f) {
-        const dl = await db.storage.from(BUCKETS.illustrations).download(`${dir}/${f.name}`);
-        if (dl.data) {
-          const mimeType = dl.data.type || (f.name.endsWith(".png") ? "image/png" : "image/jpeg");
-          return { imageBase64: Buffer.from(await dl.data.arrayBuffer()).toString("base64"), mimeType };
+        const dl = await getBytes(store, BUCKETS.illustrations, `${dir}/${f.name}`);
+        if (dl) {
+          const mimeType = dl.contentType || (f.name.endsWith(".png") ? "image/png" : "image/jpeg");
+          return { imageBase64: Buffer.from(dl.bytes).toString("base64"), mimeType };
         }
       }
     } catch (e) {
@@ -1188,8 +1190,8 @@ type Bytes = { data: Buffer; mime: string } | null;
 /** Картинки страниц байтами; withCover — последним элементом обложка «Сказки 2.0». */
 async function imageBytes(extra: Extra, count: number, withCover = false): Promise<Bytes[]> {
   const numbers = [...Array.from({ length: count }, (_, i) => i), ...(withCover ? [TALE_COVER_PAGE] : [])];
-  const db = getDbOrNull();
-  if (!db) {
+  const store = objectStoreOrNull();
+  if (!store) {
     const images = memOf(extra)?.images;
     return numbers.map((i) => {
       const m = /^data:([^;]+);base64,(.*)$/.exec(images?.get(i)?.url ?? "");
@@ -1201,11 +1203,11 @@ async function imageBytes(extra: Extra, count: number, withCover = false): Promi
     numbers.map(async (i) => {
       const f = files.get(i);
       if (!f) return null;
-      const dl = await db.storage.from(BUCKETS.illustrations).download(f.latest);
-      if (!dl.data) return null;
+      const dl = await getBytes(store, BUCKETS.illustrations, f.latest).catch(() => null);
+      if (!dl) return null;
       const ext = f.latest.split(".").pop() ?? "";
-      const mime = dl.data.type || Object.entries(EXT).find(([, e]) => e === ext)?.[0] || "image/png";
-      return { mime, data: Buffer.from(await dl.data.arrayBuffer()) };
+      const mime = dl.contentType || Object.entries(EXT).find(([, e]) => e === ext)?.[0] || "image/png";
+      return { mime, data: Buffer.from(dl.bytes) };
     }),
   );
 }

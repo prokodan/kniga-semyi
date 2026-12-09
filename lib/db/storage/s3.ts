@@ -1,0 +1,218 @@
+// Адаптер S3-совместимого хранилища (Yandex Object Storage для kz1, MinIO в тестах, Supabase Storage по S3-протоколу).
+// SDK грузится лениво — при STORAGE_DRIVER=supabase (по умолчанию) @aws-sdk в процесс не попадает.
+import type { S3Client } from "@aws-sdk/client-s3";
+import { joinPath, ObjectStoreError, trimSlashes, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+
+export interface S3Config {
+  endpoint?: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  /** Реальное имя бакета = prefix + логическое (имена в облаке глобально уникальны). */
+  bucketPrefix: string;
+  /** MinIO и большинство облаков с endpoint — path-style; по умолчанию да. */
+  forcePathStyle: boolean;
+  /** База публичных ссылок бакета voice-public (CDN); нет — endpoint/<бакет>/<путь>. */
+  publicBaseUrl?: string;
+}
+
+type Sdk = typeof import("@aws-sdk/client-s3");
+type Presigner = typeof import("@aws-sdk/s3-request-presigner");
+
+const HEAD_CONCURRENCY = 8;
+
+const status = (e: unknown): number | undefined => (e as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+const isMissing = (e: unknown): boolean => status(e) === 404 || ["NoSuchKey", "NotFound"].includes((e as { name?: string })?.name ?? "");
+const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const fail = (op: string, e: unknown): never => {
+  throw new ObjectStoreError(msg(e), op);
+};
+
+export class S3ObjectStore implements ObjectStore {
+  readonly driver = "s3" as const;
+  private sdkP: Promise<{ sdk: Sdk; signer: Presigner; client: S3Client }> | null = null;
+
+  constructor(private readonly cfg: S3Config) {}
+
+  private lib() {
+    this.sdkP ??= (async () => {
+      const [sdk, signer] = await Promise.all([import("@aws-sdk/client-s3"), import("@aws-sdk/s3-request-presigner")]);
+      const client = new sdk.S3Client({
+        region: this.cfg.region,
+        ...(this.cfg.endpoint ? { endpoint: this.cfg.endpoint } : {}),
+        forcePathStyle: this.cfg.forcePathStyle,
+        credentials: { accessKeyId: this.cfg.accessKeyId, secretAccessKey: this.cfg.secretAccessKey },
+        // ссылки подписываются без контрольных сумм: браузер грузит тело сам
+        requestChecksumCalculation: "WHEN_REQUIRED",
+        responseChecksumValidation: "WHEN_REQUIRED",
+      });
+      return { sdk, signer, client };
+    })();
+    return this.sdkP;
+  }
+
+  private name(bucket: string) {
+    return `${this.cfg.bucketPrefix}${bucket}`;
+  }
+
+  async put(bucket: string, path: string, body: Uint8Array, o: PutOptions): Promise<void> {
+    const { sdk, client } = await this.lib();
+    try {
+      await client.send(
+        new sdk.PutObjectCommand({
+          Bucket: this.name(bucket),
+          Key: path,
+          Body: body,
+          ContentType: o.contentType,
+          ...(o.cacheControl !== undefined ? { CacheControl: `max-age=${o.cacheControl}` } : {}),
+          // upsert: false — не затирать (S3 поддерживает If-None-Match: *)
+          ...(o.upsert === false ? { IfNoneMatch: "*" } : {}),
+        }),
+      );
+    } catch (e) {
+      fail("put", e);
+    }
+  }
+
+  async get(bucket: string, path: string, o?: { range?: [number, number] }): Promise<StoredObject | null> {
+    const { sdk, client } = await this.lib();
+    try {
+      const r = await client.send(
+        new sdk.GetObjectCommand({ Bucket: this.name(bucket), Key: path, ...(o?.range ? { Range: `bytes=${o.range[0]}-${o.range[1]}` } : {}) }),
+      );
+      if (!r.Body) return null;
+      return {
+        body: r.Body.transformToWebStream() as ReadableStream<Uint8Array>,
+        size: Number(r.ContentLength ?? 0),
+        contentType: r.ContentType ?? "",
+      };
+    } catch (e) {
+      if (isMissing(e)) return null;
+      return fail("get", e);
+    }
+  }
+
+  async head(bucket: string, path: string): Promise<ObjectInfo | null> {
+    const { sdk, client } = await this.lib();
+    try {
+      const r = await client.send(new sdk.HeadObjectCommand({ Bucket: this.name(bucket), Key: path }));
+      return { size: Number(r.ContentLength ?? 0), contentType: r.ContentType ?? null, etag: r.ETag?.replace(/"/g, "") ?? null };
+    } catch (e) {
+      if (isMissing(e)) return null;
+      return fail("head", e);
+    }
+  }
+
+  async delete(bucket: string, paths: string[]): Promise<number> {
+    if (!paths.length) return 0;
+    const { sdk, client } = await this.lib();
+    let removed = 0;
+    for (let i = 0; i < paths.length; i += 1000) {
+      try {
+        const r = await client.send(
+          new sdk.DeleteObjectsCommand({ Bucket: this.name(bucket), Delete: { Objects: paths.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: false } }),
+        );
+        if (r.Errors?.length) throw new Error(r.Errors[0]?.Message ?? r.Errors[0]?.Code ?? "ошибка удаления");
+        removed += r.Deleted?.length ?? 0;
+      } catch (e) {
+        fail("delete", e);
+      }
+    }
+    return removed;
+  }
+
+  async list(bucket: string, folder: string, o?: { limit?: number; offset?: number }): Promise<ObjectEntry[]> {
+    const { sdk, client } = await this.lib();
+    const dir = trimSlashes(folder);
+    const prefix = dir ? `${dir}/` : "";
+    const limit = o?.limit ?? 1000;
+    const offset = o?.offset ?? 0;
+    const all: ObjectEntry[] = [];
+    try {
+      let token: string | undefined;
+      do {
+        const r = await client.send(
+          new sdk.ListObjectsV2Command({ Bucket: this.name(bucket), Prefix: prefix, Delimiter: "/", ContinuationToken: token, MaxKeys: 1000 }),
+        );
+        for (const p of r.CommonPrefixes ?? []) {
+          const name = (p.Prefix ?? "").slice(prefix.length).replace(/\/$/, "");
+          if (name) all.push({ name, path: joinPath(dir, name), isFolder: true, size: 0, contentType: null, updatedAt: null });
+        }
+        for (const c of r.Contents ?? []) {
+          const name = (c.Key ?? "").slice(prefix.length);
+          if (!name) continue; // «пустой файл-папка» самой папки
+          all.push({ name, path: joinPath(dir, name), isFolder: false, size: Number(c.Size ?? 0), contentType: null, updatedAt: c.LastModified?.toISOString() ?? null });
+        }
+        token = r.IsTruncated ? r.NextContinuationToken : undefined;
+      } while (token && all.length < offset + limit);
+    } catch (e) {
+      fail("list", e);
+    }
+    all.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)); // как Supabase: по имени
+    return all.slice(offset, offset + limit);
+  }
+
+  async copy(bucket: string, from: string, to: string): Promise<void> {
+    const { sdk, client } = await this.lib();
+    if (await this.head(bucket, to)) throw new ObjectStoreError("The resource already exists", "copy"); // как у Supabase
+    try {
+      await client.send(
+        new sdk.CopyObjectCommand({ Bucket: this.name(bucket), Key: to, CopySource: `${this.name(bucket)}/${from.split("/").map(encodeURIComponent).join("/")}` }),
+      );
+    } catch (e) {
+      fail("copy", e);
+    }
+  }
+
+  async signGet(bucket: string, path: string, ttlSec: number, o?: { downloadName?: string }): Promise<string> {
+    const { sdk, signer, client } = await this.lib();
+    try {
+      return await signer.getSignedUrl(
+        client,
+        new sdk.GetObjectCommand({
+          Bucket: this.name(bucket),
+          Key: path,
+          ...(o?.downloadName ? { ResponseContentDisposition: `attachment; filename="${o.downloadName.replace(/["\\\r\n]/g, "_")}"` } : {}),
+        }),
+        { expiresIn: ttlSec },
+      );
+    } catch (e) {
+      return fail("signGet", e);
+    }
+  }
+
+  /**
+   * Подпись S3 делается без сети и не знает, есть ли файл, а Supabase ссылку на отсутствующий файл не выдаёт
+   * (на этом держится «нет копии для iPhone → берём оригинал»). Поэтому перед подписью — HEAD (по 8 параллельно).
+   */
+  async signGetMany(bucket: string, paths: string[], ttlSec: number): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    let next = 0;
+    const worker = async () => {
+      while (next < paths.length) {
+        const p = paths[next++]!;
+        if (await this.head(bucket, p)) out.set(p, await this.signGet(bucket, p, ttlSec));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(HEAD_CONCURRENCY, paths.length) }, worker));
+    return out;
+  }
+
+  async signPut(bucket: string, path: string, o?: { ttlSec?: number }): Promise<SignedPut> {
+    const { sdk, signer, client } = await this.lib();
+    try {
+      // Content-Type в подпись не входит: браузер шлёт тип записи как есть. Предел размера на ссылке S3 не задаёт
+      // (нужен POST-policy) — до шифрования (ADR 0002 §4, загрузка частями через приложение) его держит сама запись ≤ 19 МБ.
+      const url = await signer.getSignedUrl(client, new sdk.PutObjectCommand({ Bucket: this.name(bucket), Key: path }), { expiresIn: o?.ttlSec ?? 2 * 60 * 60 });
+      return { url, method: "PUT" };
+    } catch (e) {
+      return fail("signPut", e);
+    }
+  }
+
+  publicUrl(bucket: string, path: string): string {
+    const key = path.split("/").map(encodeURIComponent).join("/");
+    if (this.cfg.publicBaseUrl) return `${this.cfg.publicBaseUrl.replace(/\/+$/, "")}/${key}`;
+    return `${(this.cfg.endpoint ?? "").replace(/\/+$/, "")}/${this.name(bucket)}/${key}`;
+  }
+}

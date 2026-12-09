@@ -10,6 +10,7 @@ import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/ty
 import { loadStoryTexts, mirrorRows, withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
 import { mergeEntities, rankEntities, type EntityDraft } from "./entities";
 import { effectiveBookLangs } from "./langs";
+import { getBytes, getObjectStore } from "@/lib/db/storage";
 import { tokenService } from "@/lib/db/token-service";
 
 export type PipelinePatch = Partial<
@@ -395,21 +396,26 @@ export class SupabasePipelineRepo implements PipelineRepo {
     return (data as { name?: string } | null)?.name ?? "";
   }
   async loadAudio(audioUrl: string): Promise<AudioFile> {
-    let blob: Blob;
+    let buf: Buffer;
+    let type: string;
     if (/^https?:\/\//i.test(audioUrl)) {
       const res = await fetch(audioUrl);
       if (!res.ok) throw new Error(`аудио по ссылке: HTTP ${res.status}`);
-      blob = await res.blob();
+      const blob = await res.blob();
+      buf = Buffer.from(await blob.arrayBuffer());
+      type = blob.type;
     } else {
       const path = audioUrl.replace(/^\/+/, "").replace(new RegExp(`^${this.bucket}/`), "");
-      const { data, error } = await this.db.storage.from(this.bucket).download(path);
-      if (error || !data) throw new Error(`аудио из хранилища: ${error?.message ?? "файл не найден"}`);
-      blob = data;
+      const file = await getBytes(getObjectStore(this.db), this.bucket, path).catch((e: unknown) => {
+        throw new Error(`аудио из хранилища: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      if (!file) throw new Error("аудио из хранилища: файл не найден");
+      buf = Buffer.from(file.bytes);
+      type = file.contentType;
     }
-    if (blob.size === 0) throw new Error("аудиофайл пустой");
-    if (blob.size > MAX_AUDIO_BYTES) throw new Error("аудиофайл больше 19 МБ — запишите рассказ частями");
-    const buf = Buffer.from(await blob.arrayBuffer());
-    return { base64: buf.toString("base64"), mimeType: audioMime(blob.type, audioUrl), bytes: buf.length };
+    if (buf.length === 0) throw new Error("аудиофайл пустой");
+    if (buf.length > MAX_AUDIO_BYTES) throw new Error("аудиофайл больше 19 МБ — запишите рассказ частями");
+    return { base64: buf.toString("base64"), mimeType: audioMime(type, audioUrl), bytes: buf.length };
   }
   async checkFamilyToken(familyId: string, token: string) {
     return tokenService(this.db).matches(familyId, token); // А1б: по хэшу ссылки или служебный токен (kick)

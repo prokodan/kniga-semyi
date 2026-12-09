@@ -2,6 +2,7 @@
 // чтобы lib/ai не ходил в supabase-js напрямую (правило долга переносимости, AGENTS.md). Принимает клиент параметром.
 // Без `import "server-only"`: его импортирует lib/ai/store.ts, который гоняют тесты без Next; сам клиент — серверный.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getBytes, getObjectStore } from "./storage";
 
 export interface CacheRow {
   step: string;
@@ -44,14 +45,21 @@ export async function upsertCacheRow(db: SupabaseClient, row: CacheUpsert): Prom
 
 /** Файл кэша в бакет. Ошибка — текст или null. */
 export async function uploadCacheFile(db: SupabaseClient, bucket: string, path: string, bytes: Buffer, contentType: string): Promise<string | null> {
-  const { error } = await db.storage.from(bucket).upload(path, bytes, { contentType, upsert: true });
-  return error ? error.message : null;
+  try {
+    await getObjectStore(db).put(bucket, path, bytes, { contentType, upsert: true });
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
 }
 
 /** Байты файла кэша; нет файла (убран очисткой) — null. */
 export async function downloadCacheFile(db: SupabaseClient, bucket: string, path: string): Promise<Uint8Array | null> {
-  const file = await db.storage.from(bucket).download(path);
-  return file.error || !file.data ? null : new Uint8Array(await file.data.arrayBuffer());
+  try {
+    return (await getBytes(getObjectStore(db), bucket, path))?.bytes ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export interface ExpiredCacheRow {
@@ -68,8 +76,11 @@ export async function listExpiredCache(db: SupabaseClient, batch: number, nowIso
 
 /** Удалить файлы из бакета; возвращает, сколько удалено. Ошибка — имя бакета, без путей. */
 export async function removeCacheFiles(db: SupabaseClient, bucket: string, paths: string[]): Promise<{ removed: number; error?: string }> {
-  const rm = await db.storage.from(bucket).remove(paths);
-  return rm.error ? { removed: 0, error: `storage.remove: ${bucket}` } : { removed: rm.data?.length ?? 0 };
+  try {
+    return { removed: await getObjectStore(db).delete(bucket, paths) };
+  } catch {
+    return { removed: 0, error: `storage.remove: ${bucket}` };
+  }
 }
 
 /** Удалить строки из списка, которые всё ещё истекли (обновлённую за это время не трогаем). */

@@ -16,6 +16,8 @@
 // В лог и отчёт — только короткий id, источник, дата и числа: без имён (репозиторий публичный), токенов, текстов и контактов.
 // Запуск: Actions → delete-families (target, families, apply, confirm; по умолчанию staging и dry run). Отчёт → Summary и delete-plan.md.
 import { appendFileSync, writeFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
+import { getObjectStore, listTree, type ObjectStore } from "../lib/db/storage";
 import {
   cacheFileRefs,
   checkConfirm,
@@ -82,32 +84,18 @@ async function count(table: string, filter: string): Promise<number> {
   return total && total !== "*" ? Number(total) : 0;
 }
 
-/** Все файлы под папкой бакета (рекурсивно). У папок в ответе id = null. */
+/** Файлы — через порт ObjectStore (А3а): STORAGE_DRIVER=supabase (по умолчанию, тот же проект) | s3. */
+let objects: ObjectStore | null = null;
+const files = (): ObjectStore => (objects ??= getObjectStore(createClient(SB || "http://localhost", KEY || "none", { auth: { persistSession: false, autoRefreshToken: false } })));
+
+/** Все файлы под папкой бакета (рекурсивно, до 10 уровней). */
 async function listFiles(bucket: string, prefix: string): Promise<string[]> {
-  const out: string[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const res = await http(`${SB}/storage/v1/object/list/${bucket}`, {
-      method: "POST",
-      body: JSON.stringify({ prefix, limit: 1000, offset, sortBy: { column: "name", order: "asc" } }),
-    });
-    const items = (await res.json()) as { name: string; id: string | null }[];
-    for (const it of items) {
-      const path = `${prefix}${it.name}`;
-      if (it.id === null) out.push(...(await listFiles(bucket, `${path}/`)));
-      else out.push(path);
-    }
-    if (items.length < 1000) break;
-  }
-  return out;
+  return (await listTree(files(), bucket, prefix, 10)).map((e) => e.path);
 }
 
 async function removeFiles(bucket: string, paths: string[]): Promise<number> {
   let removed = 0;
-  for (let i = 0; i < paths.length; i += 100) {
-    const chunk = paths.slice(i, i + 100);
-    const res = await http(`${SB}/storage/v1/object/${bucket}`, { method: "DELETE", body: JSON.stringify({ prefixes: chunk }) });
-    removed += ((await res.json()) as unknown[]).length;
-  }
+  for (let i = 0; i < paths.length; i += 100) removed += await files().delete(bucket, paths.slice(i, i + 100));
   return removed;
 }
 

@@ -7,16 +7,17 @@ import "server-only";
 import { after } from "next/server";
 import { getBotConfig } from "@/lib/bot/config";
 import { createGithub } from "@/lib/bot/github";
-import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { BUCKETS } from "@/lib/db";
+import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { env } from "@/lib/env";
 import { AUDIO_TRANSCODE_WORKFLOW, copyNeedByHead, copyNeedByPath, HEAD_BYTES, transcodeInputs, transcodeTarget } from "./audio-copy";
 
 async function headOf(path: string): Promise<Uint8Array | null> {
-  const db = getDbOrNull();
-  if (!db) return null;
-  const signed = await db.storage.from(BUCKETS.audio).createSignedUrl(path, 120);
-  if (signed.error || !signed.data) return null;
-  const res = await fetch(signed.data.signedUrl, { headers: { range: `bytes=0-${HEAD_BYTES - 1}` }, signal: AbortSignal.timeout(8_000) });
+  const store = objectStoreOrNull();
+  if (!store) return null;
+  const signed = await store.signGet(BUCKETS.audio, path, 120).catch(() => null);
+  if (!signed) return null;
+  const res = await fetch(signed, { headers: { range: `bytes=0-${HEAD_BYTES - 1}` }, signal: AbortSignal.timeout(8_000) });
   if (!res.ok) return null;
   return new Uint8Array(await res.arrayBuffer()).subarray(0, HEAD_BYTES);
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { getObjectStore } from "@/lib/db/storage";
+import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { env, getVercelEnv, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
@@ -100,10 +102,10 @@ export async function POST(req: Request) {
           tried.push(c);
           if (!c.ok || !wav) continue;
           if (save) {
-            const db = getDbOrNull();
+            const store = objectStoreOrNull();
             const path = `probe/vertex-${model}-${voice}.wav`;
-            const up = db ? await db.storage.from(BUCKETS.voicePublic).upload(path, wav, { contentType: "audio/wav", upsert: true, cacheControl: "60" }) : null;
-            if (db && up && !up.error) sample = db.storage.from(BUCKETS.voicePublic).getPublicUrl(path).data.publicUrl;
+            const saved = store ? await store.put(BUCKETS.voicePublic, path, wav, { contentType: "audio/wav", upsert: true, cacheControl: "60" }).then(() => true, () => false) : false;
+            if (store && saved) sample = store.publicUrl(BUCKETS.voicePublic, path);
           }
           return { model, works: c, sample, tried };
         }
@@ -126,13 +128,12 @@ async function cleanup() {
     const paths = (pick: (r: (typeof rows)[number]) => string | null | false) => [...new Set(rows.map(pick).filter((p): p is string => Boolean(p)))];
     const pub = paths((r) => r.public === true && r.path);
     const priv = [...paths((r) => r.public !== true && r.path), ...paths((r) => r.orig_path)];
-    if (pub.length) {
-      const rm = await db.storage.from(BUCKETS.voicePublic).remove(pub);
-      if (rm.error) throw new Error(`storage ${BUCKETS.voicePublic}: ${rm.error.message}`);
-    }
-    if (priv.length) {
-      const rm = await db.storage.from(BUCKETS.voice).remove(priv);
-      if (rm.error) throw new Error(`storage ${BUCKETS.voice}: ${rm.error.message}`);
+    const store = getObjectStore(db);
+    for (const [bucket, list] of [[BUCKETS.voicePublic, pub], [BUCKETS.voice, priv]] as const) {
+      if (!list.length) continue;
+      await store.delete(bucket, list).catch((e: unknown) => {
+        throw new Error(`storage ${bucket}: ${e instanceof Error ? e.message : String(e)}`);
+      });
     }
     if (rows.length) {
       // по хэшам найденных пробных строк — под удаление не попадёт ничего, кроме них
