@@ -1,4 +1,4 @@
-// Google Gemini (AI Studio, бесплатная квота). Ключ: GEMINI_API_KEY.
+// Google Gemini API (AI Studio). Ключ: GEMINI_API_KEY (должен быть в проекте с биллингом — см. docs/adr/0001 §5).
 // Текст и аудио — generateContent с responseMimeType=application/json.
 import { env } from "@/lib/env";
 import { ProviderError, type AiProvider, type AiStep, type ProviderCall } from "../types";
@@ -7,6 +7,29 @@ import { fetchJson } from "./http";
 import { pcmRate, pcmToWav, wavDurationSec } from "./wav";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const INTERACTIONS = "https://generativelanguage.googleapis.com/v1beta/interactions";
+
+/**
+ * А1д, принцип приватности №1: каждый запрос к Gemini API — с `store: false` (поле верхнего уровня и у generateContent,
+ * и у Interactions API). Interactions хранит запросы по умолчанию (store=true, платный уровень — до 55 дней), generateContent —
+ * у проектов, созданных с 26.10.2026; настройка запроса важнее настройки проекта в AI Studio, поэтому флаг — в коде, даже
+ * если журналы в AI Studio выключены. Модель не приняла поле (HTTP 400 со словом store) — один повтор без него: журнал
+ * проекта тогда решает настройка AI Studio (её выключение — ручная проверка Данила), запрос семьи не теряем.
+ */
+export const NO_STORE = { store: false } as const;
+
+/** POST к Gemini API с `store: false`; HTTP 400 про store — один повтор без поля (код в журнал, без текста запроса). */
+export async function postGemini(url: string, key: string, body: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+  const send = (b: Record<string, unknown>) =>
+    fetchJson("gemini", url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(b), signal });
+  try {
+    return await send({ ...body, ...NO_STORE });
+  } catch (e) {
+    if (!(e instanceof ProviderError) || !/^HTTP 400/.test(e.message) || !/\bstore\b/i.test(e.message) || signal.aborted) throw e;
+    console.warn("[ai] gemini: store_unsupported — повтор без store:false");
+    return send(body);
+  }
+}
 
 /**
  * #194: Google берёт за выход вместе с «мыслями» (output price including thinking tokens), а candidatesTokenCount
@@ -100,12 +123,7 @@ export const geminiProvider: AiProvider = {
     const url = `${BASE}/${encodeURIComponent(req.model)}:generateContent`;
     if (req.step === "transcribe" && isTranscribeModel(req.model)) {
       const input = req.input as ProviderCall<"transcribe">["input"];
-      const json = (await fetchJson("gemini", url, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify(transcribeModelBody(input)),
-        signal: req.signal,
-      })) as GeminiResponse;
+      const json = (await postGemini(url, key, transcribeModelBody(input), req.signal)) as GeminiResponse;
       const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim() ?? "";
       if (!text) throw new ProviderError(`пустой ответ (${json.candidates?.[0]?.finishReason ?? "empty"})`, "bad_output", "gemini");
       return {
@@ -114,16 +132,16 @@ export const geminiProvider: AiProvider = {
       };
     }
     const send = (thinking: boolean) =>
-      fetchJson("gemini", url, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
+      postGemini(
+        url,
+        key,
+        {
           systemInstruction: { parts: [{ text: req.systemPrompt }] },
           contents: [{ role: "user", parts }],
           generationConfig: generationConfig(req.model, thinking),
-        }),
-        signal: req.signal,
-      });
+        },
+        req.signal,
+      );
     let json: GeminiResponse;
     try {
       try {
@@ -234,27 +252,16 @@ export function toWav(b64: string, mime: string): Buffer {
 
 async function geminiTts(req: ProviderCall<"tts">, key: string) {
   const { text, voice, style } = req.input;
-  const headers = { "content-type": "application/json", "x-goog-api-key": key };
   let audio: { data: string; mime: string } | null;
   let inputTokens: number | undefined;
   let outTokens: number | undefined;
   if (usesInteractionsTts(req.model)) {
-    const json = (await fetchJson("gemini", "https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers,
-      body: JSON.stringify(interactionsTtsBody(req.model, { text, voice, style })),
-      signal: req.signal,
-    })) as InteractionsResponse;
+    const json = (await postGemini(INTERACTIONS, key, interactionsTtsBody(req.model, { text, voice, style }), req.signal)) as InteractionsResponse;
     audio = interactionsAudio(json);
     inputTokens = json.usage?.total_input_tokens ?? json.usage?.input_tokens ?? json.usageMetadata?.promptTokenCount;
     outTokens = json.usage?.total_output_tokens ?? json.usage?.output_tokens ?? json.usageMetadata?.candidatesTokenCount;
   } else {
-    const json = (await fetchJson("gemini", `${BASE}/${encodeURIComponent(req.model)}:generateContent`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(generateContentTtsBody({ text, voice, style })),
-      signal: req.signal,
-    })) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] }; finishReason?: string }[]; usageMetadata?: GeminiResponse["usageMetadata"] };
+    const json = (await postGemini(`${BASE}/${encodeURIComponent(req.model)}:generateContent`, key, generateContentTtsBody({ text, voice, style }), req.signal)) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] }; finishReason?: string }[]; usageMetadata?: GeminiResponse["usageMetadata"] };
     const part = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
     audio = part?.data ? { data: part.data, mime: part.mimeType ?? "audio/L16;codec=pcm;rate=24000" } : null;
     inputTokens = json.usageMetadata?.promptTokenCount;

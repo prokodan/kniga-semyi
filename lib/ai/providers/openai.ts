@@ -118,6 +118,9 @@ export const openaiProvider: AiProvider = {
       headers: { authorization: auth(), "content-type": "application/json" },
       body: JSON.stringify({
         model: req.model,
+        // А1д: не сохранять ответ в «Stored completions» / Logs проекта (по документации default false, но на деле
+        // бывало и иначе — ставим явно). У /audio/transcriptions, /audio/speech и /images/generations параметра store нет.
+        store: false,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: req.systemPrompt },
