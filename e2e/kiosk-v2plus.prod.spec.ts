@@ -8,7 +8,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { newFamilyLabs } from "@/lib/flags/presets";
 import { alwaysOnFlags } from "./env";
-import { adminLogin, E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
+import { adminLogin, centerLogin, E2E_ENV, familyIdByName, fakeMicrophone, recordWithMic } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -57,24 +57,25 @@ async function firstQuestion(page: Page) {
   await expect(page.getByText("Не получилось получить следующий вопрос")).toHaveCount(0);
 }
 
-/** Строка семьи в /admin/families (киоск): labs там же, где их видит команда. */
+/** Строка семьи в /admin/families (киоск): labs там же, где их видит команда. А1е: по id — имени в админке нет. */
 async function adminRow(page: Page, elder: string) {
+  const id = await familyIdByName(`Книга семьи · ${elder}`);
   await adminLogin(page, "/admin");
   await page.goto("/admin/families?source=kiosk");
-  return page.locator("li[data-family]").filter({ hasText: `Книга семьи · ${elder}` });
+  return page.locator(`li[data-family="${id}"]`);
 }
 
 test("киоск — всегда v2+: снимок labs, пол на карточке, согласие галочкой, первый вопрос по костяку, книга 2.0 в кабинете", async ({ page }) => {
   const elder = `Ли Пётр v2+ ${Date.now().toString(36)}`;
   await fakeMicrophone(page);
 
-  await test.step("/admin/families: переключателей киоска нет, флаги новой семьи киоска — снимок v2+", async () => {
+  await test.step("/admin/families: переключателей киоска и режимов нет; снимок v2+ киоска — как раньше", async () => {
     await adminLogin(page, "/admin");
     await page.goto("/admin/families?source=kiosk");
     await expect(page.getByRole("region", { name: "Киоск на v2" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Режим новых семей киоска" })).toHaveCount(0);
-    await expect(page.locator("[data-kiosk-labs]")).toHaveText(newFamilyLabs("kiosk").join(", "));
-    for (const n of ["!lang_kk", "!tales_v2", "record_loop", "multi_topic"]) await expect(page.locator("[data-kiosk-labs]")).toContainText(n);
+    await expect(page.locator("[data-version], [data-kiosk-labs]")).toHaveCount(0);
+    for (const n of ["!lang_kk", "!tales_v2", "record_loop", "multi_topic"]) expect(newFamilyLabs("kiosk")).toContain(n);
   });
 
   await test.step("карточка с полом рассказчика (#728), согласие галочкой (consent_v2) + архив", async () => {
@@ -100,14 +101,13 @@ test("киоск — всегда v2+: снимок labs, пол на карто
     await expect(row).toContainText("✓ в архив АКНЦ");
   });
 
-  await test.step("семья получила labs = снимок v2+ киоска; версия — «v2+»", async () => {
+  await test.step("семья получила labs = снимок v2+ киоска", async () => {
     const row = await adminRow(page, elder);
     await expect(row).toContainText(`labs: ${newFamilyLabs("kiosk").join(", ")}`);
-    await expect(row.locator("[data-version]")).toHaveAttribute("data-version", "v2plus");
   });
 
   const centerV2 = async () => {
-    await adminLogin(page, "/center");
+    await centerLogin(page);
     await expect(page.locator("[data-v2-totals]")).toBeVisible();
     await page.goto("/center/families");
     const card = page.getByRole("listitem").filter({ hasText: `Книга семьи · ${elder}` });
@@ -129,8 +129,7 @@ test("киоск — всегда v2+: снимок labs, пол на карто
     await row.getByRole("button", { name: "✓ book_nav — выключить семье" }).click();
     const after = await adminRow(page, elder);
     await expect(after.getByRole("button", { name: "⊘ book_nav — выключен семье, снять запрет" })).toBeVisible();
-    await expect(after.locator("[data-version]")).toContainText("исключение: book_nav");
-    await adminLogin(page, "/center/families");
+    await centerLogin(page, "/center/families");
     const card = page.getByRole("listitem").filter({ hasText: `Книга семьи · ${elder}` });
     await expect(card).toContainText("✓ согласие");
     await expect(card.locator("[data-v2-family]")).toHaveCount(0);

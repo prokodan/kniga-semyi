@@ -85,7 +85,7 @@ async function resetDemo() {
 async function uploadVoice(fd: FormData) {
   "use server";
   if (!(await isAdmin())) back("err", "Сессия истекла — введите PIN ещё раз.");
-  if (seedDemoBlocked()) back("err", "Голоса демо v1 загружаются только на превью (staging) и локально.");
+  if (seedDemoBlocked()) back("err", "Голоса фикстуры демо загружаются только на превью (staging) и локально.");
   const key = String(fd.get("key") ?? "");
   const file = fd.get("file");
   if (!(DEMO_VOICE_KEYS as readonly string[]).includes(key)) back("err", "Выберите, к какой главе голос.");
@@ -219,7 +219,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       {prodSite ? (
         <Section
           title="Демо прода"
-          hint="Настоящие книги v2+, их не пересоздают и не удаляют. Ссылки семьи с токеном — в карточке семьи. Фикстура демо v1 — только на превью (staging): Actions → seed-demo."
+          hint="Настоящие демо-книги (is_demo), их не пересоздают и не удаляют; имя и ссылки демо видны в «Семьи» без раскрытия. Фикстура демо — только на превью (staging): Actions → seed-demo."
         >
           <ul className="flex flex-col gap-2">
             {PROD_DEMO.map((d) => (
@@ -314,8 +314,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         title={`Режим сцены: ${stage ? "включён" : "выключен"}`}
         hint={
           stage
-            ? `Шаг ИИ фикстуры демо v1 без ответа за ${STAGE_TIMEOUT_MS / 1000} с → заранее готовый результат (в логах Vercel «[stage]»). Настоящих семей и демо «Пак» / «Хан» не касается.`
-            : "Наследие питча 27.11: готовые ответы есть только у фикстуры демо v1 (staging, CI). На проде STAGE_MODE не нужен."
+            ? `Шаг ИИ фикстуры демо без ответа за ${STAGE_TIMEOUT_MS / 1000} с → заранее готовый результат (в логах Vercel «[stage]»). Настоящих семей и демо «Пак» / «Хан» не касается.`
+            : "Наследие питча 27.11: готовые ответы есть только у фикстуры демо (staging, CI). На проде STAGE_MODE не нужен."
         }
       >
         <p className="text-sm text-muted">Демо прода «Пак» и «Хан» — обычные книги в базе: режим сцены им ответы не подставляет.</p>

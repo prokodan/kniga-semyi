@@ -4,19 +4,11 @@
 //   kCount(n)        — число для группы с порогом k-анонимности (K_MIN): меньше порога — «<3»;
 //   scrub(text)      — последняя линия обороны для внешнего текста (события Actions, ошибки): токены, ссылки с токеном,
 //                      id семей, почта и телефоны вырезаются. Имена так не поймать — поэтому имён бот не читает из базы вовсе.
-import { createHmac } from "node:crypto";
+import { pseudo } from "@/lib/privacy/pseudo";
 import { K_MIN } from "./config";
 
-/** Псевдоним семьи для P1b: «fam-3k9x2a». Одна семья — один псевдоним при той же соли; обратно не восстановить. */
-export function pseudo(familyId: string, salt: string | undefined): string | null {
-  if (!salt || !familyId) return null;
-  const h = createHmac("sha256", salt).update(familyId.toLowerCase()).digest();
-  // 6 символов base32 (30 бит) — коллизия на сотнях семей практически исключена, а строка короткая.
-  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
-  let out = "";
-  for (let i = 0; i < 6; i++) out += alphabet[h[i]! % 32];
-  return `fam-${out}`;
-}
+/** А1е: pseudo() перенесён в lib/privacy (общий с админкой) — здесь реэкспорт для бота. */
+export { pseudo };
 
 /** Псевдоним или честный отказ — для любых выводов, где хотелось бы показать семью. */
 export function familyLabel(familyId: string, salt: string | undefined): string {

@@ -1,5 +1,6 @@
 import "server-only";
-// #56: лимит неверных вводов PIN — 5 за 10 минут с одного IP (вход /admin/ai, /admin и /center — один ADMIN_PIN).
+// #56: лимит неверных вводов PIN — 5 за 10 минут с одного IP. Область «admin» — вход /admin и /admin/ai (ADMIN_PIN);
+// А1е: «center» — вход кабинета центра (CENTER_PIN), счётчик свой.
 // Считаем только неверные попытки; верный PIN очищает счётчик этого IP. Хранилище — pin_attempts
 // (общая для всех инстансов Vercel) или память процесса без Supabase. IP храним только хэшем.
 import { createHash } from "node:crypto";
@@ -9,7 +10,7 @@ import { env } from "@/lib/env";
 export const PIN_MAX_FAILS = 5;
 export const PIN_WINDOW_MS = 10 * 60_000;
 
-export type PinScope = "admin";
+export type PinScope = "admin" | "center";
 
 export interface PinLimit {
   /** false — вход закрыт до retryAt */
@@ -117,17 +118,21 @@ export async function clearPinFails(scope: PinScope, ip: string): Promise<void> 
 export type AdminPinResult = { ok: true } | { ok: false; status: 401 | 429; message: string; left: number };
 
 /**
- * Проверка ADMIN_PIN с лимитом попыток — одна для /admin, /admin/ai и /center.
+ * Проверка PIN с лимитом попыток: «admin» — /admin и /admin/ai, «center» — кабинет центра (А1е).
  * Закрыто → 429 сразу (PIN даже не сверяем); неверный → пауза 0,8 с, запись, 401 (или 429, если это была 5-я).
  */
-export async function tryAdminPin(input: string, ip: string, matches: (input: string) => boolean): Promise<AdminPinResult> {
-  const limit = await checkPinLimit("admin", ip);
+export async function tryPin(scope: PinScope, input: string, ip: string, matches: (input: string) => boolean): Promise<AdminPinResult> {
+  const limit = await checkPinLimit(scope, ip);
   if (!limit.allowed) return { ok: false, status: 429, message: lockedMessage(limit), left: 0 };
   if (!matches(input)) {
     await new Promise((r) => setTimeout(r, 800));
-    const after = await recordPinFail("admin", ip);
+    const after = await recordPinFail(scope, ip);
     return { ok: false, status: after.allowed ? 401 : 429, message: wrongMessage(after), left: after.left };
   }
-  await clearPinFails("admin", ip);
+  await clearPinFails(scope, ip);
   return { ok: true };
+}
+
+export function tryAdminPin(input: string, ip: string, matches: (input: string) => boolean): Promise<AdminPinResult> {
+  return tryPin("admin", input, ip, matches);
 }

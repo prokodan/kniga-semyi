@@ -1,10 +1,10 @@
-import { endAdminSession } from "@/app/admin/ai/_lib/session";
 import { ok } from "../_lib/http";
+import { endCenterSession } from "../_lib/session";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/center/logout — выход из кабинета (и из /admin/ai: cookie общая).
+// POST /api/center/logout — выход из кабинета центра (А1е: только cookie центра; вход в /admin не трогаем — он свой).
 export async function POST() {
-  await endAdminSession();
+  await endCenterSession();
   return ok({ ok: true });
 }

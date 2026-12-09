@@ -1,6 +1,7 @@
 import "server-only";
 // #201: строки для админки «Семьи» — Supabase (service-ключ) постранично или память сервера в локальном режиме.
-// Токены семей уходят только в ссылки страницы /admin/families (под ADMIN_PIN), в логи — никогда.
+// А1е: имя и токен читаются, но наружу (ссылки, имя) выходят только у демо и раскрытых семей — решает
+// buildAdminFamilies (./families.ts). В логи — никогда.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
@@ -149,11 +150,8 @@ async function readFamilyLabs(familyId: string): Promise<string[] | null> {
   return (data as { labs: string[] | null }).labs;
 }
 
-/**
- * Чат P4: режим семьи — labs переписываются целиком одной операцией (один update). Только из server action под
- * ADMIN_PIN.
- */
-export async function setFamilyLabs(familyId: string, labs: string[]): Promise<void> {
+/** labs переписываются целиком одной операцией (один update). Только из server action под ADMIN_PIN. */
+async function setFamilyLabs(familyId: string, labs: string[]): Promise<void> {
   const db = getDbOrNull();
   if (!db) {
     const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
@@ -164,24 +162,4 @@ export async function setFamilyLabs(familyId: string, labs: string[]): Promise<v
   const up = await db.from("families").update({ labs }).eq("id", familyId).select("id");
   if (up.error) throw new Error(/labs/.test(up.error.message) ? "колонки families.labs ещё нет — дождитесь workflow migrate" : up.error.message);
   if (!up.data?.length) throw new Error("семья не найдена");
-}
-
-/** Чат P4: что нужно знать о семье перед сменой режима — источник (основа v2), текущие labs и сколько у неё записей. */
-export async function familyForMode(familyId: string): Promise<{ source: "family" | "kiosk"; labs: string[]; records: number }> {
-  const db = getDbOrNull();
-  if (!db) {
-    const store = getFamilyStore() as Partial<MemoryFamilyStore>;
-    const f = store.families?.get(familyId);
-    if (!f) throw new Error("семья не найдена");
-    const records = [...(store.stories?.values() ?? [])].filter((s) => s.family_id === familyId).length;
-    return { source: f.source === "kiosk" ? "kiosk" : "family", labs: [...(f.labs ?? [])], records };
-  }
-  // "*": labs / source — колонки миграций; до migrate запрос не должен падать
-  const fam = await db.from("families").select("*").eq("id", familyId).maybeSingle();
-  if (fam.error) throw new Error(fam.error.message);
-  if (!fam.data) throw new Error("семья не найдена");
-  const row = fam.data as { source?: string | null; labs?: string[] | null };
-  const st = await db.from("stories").select("id", { count: "exact", head: true }).eq("family_id", familyId);
-  if (st.error) throw new Error(`stories: ${st.error.message}`);
-  return { source: row.source === "kiosk" ? "kiosk" : "family", labs: [...(row.labs ?? [])], records: st.count ?? 0 };
 }

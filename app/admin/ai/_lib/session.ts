@@ -14,7 +14,7 @@ export async function isAdmin(): Promise<boolean> {
 
 /** Secure — только для HTTPS (Vercel всегда https). На http://localhost (next start, e2e, телефон по Wi-Fi) Safari
  *  не сохраняет Secure-cookie, и вход по PIN «не держится». */
-async function secureCookie(): Promise<boolean> {
+export async function secureCookie(): Promise<boolean> {
   if (process.env.NODE_ENV !== "production") return false;
   const h = await headers();
   const proto = (h.get("x-forwarded-proto") ?? "").split(",")[0]!.trim();

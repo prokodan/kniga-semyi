@@ -18,6 +18,9 @@ import { loadTree } from "@/lib/tree";
 import { rowLang } from "@/lib/tree/rows";
 
 export const dynamic = "force-dynamic";
+
+/** Семьи, которые видит центр: записанные в центре (киоск). */
+const CENTER_SOURCES = new Set(["kiosk", "center"]);
 export const metadata: Metadata = {
   title: "Древо семьи · кабинет АКНЦ",
   robots: { index: false, follow: false },
@@ -38,8 +41,8 @@ export default async function CenterTreePage({
   if (!view) notFound();
   const { family, storytellers, stories } = view;
   const ctx = { familyId: family.id, labs: family.labs };
-  // как архив кабинета: только семьи, давшие согласие на архив АКНЦ
-  if (!family.archive_consent || !onBookModule(family) || !flag("family_tree", ctx)) notFound();
+  // как архив кабинета: только семьи центра (киоск), давшие согласие на архив АКНЦ (А1е: источник проверяем и здесь)
+  if (!CENTER_SOURCES.has(String(family.source)) || !family.archive_consent || !onBookModule(family) || !flag("family_tree", ctx)) notFound();
 
   const viewer = storytellers[0]?.id ?? null;
   const opened =

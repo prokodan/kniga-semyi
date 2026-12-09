@@ -2,6 +2,7 @@
 // на своей странице, глазами команды: «Рецепт семьи» (что выбрал код, проверка «каждое слово — из рассказа», перевод и
 // почему его нет, не снят ли рецепт семьёй), сверка с анкетой, неразборчивые места и ответы семьи. Только чтение:
 // решает семья на /f, текст книги никто не правит.
+// А1е: содержимое (рецепты, противоречия, слова рассказчика) — только демо и раскрытым семьям; остальным — числа.
 import { Card, Section } from "@/components/admin/ui";
 import type { BookLevelView } from "@/lib/book/build";
 import { conflictText } from "@/lib/book/level/conflicts";
@@ -10,13 +11,23 @@ import { readStoredRecipe, recipeHash } from "@/lib/book/level/recipe";
 import { unclearText } from "@/lib/book/level/unclear";
 import { conflictKey, profileKey, unclearKey } from "@/lib/decisions/items";
 import { loadDecisions, type StoredDecision } from "@/lib/decisions/store";
+import { HIDDEN_TEXT } from "@/lib/privacy/label";
 
 const LANG_RU: Record<string, string> = { ko: "корейский", kk: "казахский" };
 
-export async function BookPlus({ levels, names }: { levels: readonly { id: string; level: BookLevelView }[]; names: ReadonlyMap<string, string> }) {
+export async function BookPlus({
+  levels,
+  names,
+  open,
+}: {
+  levels: readonly { id: string; level: BookLevelView }[];
+  names: ReadonlyMap<string, string>;
+  /** А1е: семьи, чьё содержимое можно показывать (демо и раскрытые) */
+  open: ReadonlySet<string>;
+}) {
   const shown = levels.filter(({ level }) => level.recipes.length || level.profile.length || level.unclear.length || level.conflicts.length);
   const decisions = new Map<string, StoredDecision[]>();
-  for (const { id } of shown) decisions.set(id, await loadDecisions(id).catch(() => []));
+  for (const { id } of shown) if (open.has(id)) decisions.set(id, await loadDecisions(id).catch(() => []));
   return (
     <Section
       id="book-plus"
@@ -35,7 +46,8 @@ export async function BookPlus({ levels, names }: { levels: readonly { id: strin
               Рецептов — {level.recipes.length} (в книгу идёт {level.recipeCards.length}) · противоречий между главами — {level.conflicts.length} · расхождений с анкетой — {level.profile.length} ·
               неразборчивых мест — {level.unclear.length}
             </p>
-            {level.recipes.map((r) => {
+            {!open.has(id) ? <p className="text-sm text-muted">Рецепты, вопросы и ответы семьи — {HIDDEN_TEXT}</p> : null}
+            {(open.has(id) ? level.recipes : []).map((r) => {
               const row = stored.find((d) => d.kind === "recipe" && d.key === r.storyId);
               const saved = readStoredRecipe(row?.payload);
               const fresh = saved?.hash === recipeHash(r) ? saved : null;
@@ -61,7 +73,7 @@ export async function BookPlus({ levels, names }: { levels: readonly { id: strin
                 </div>
               );
             })}
-            {level.conflicts.length ? (
+            {open.has(id) && level.conflicts.length ? (
               <ul className="list-disc pl-5 text-sm">
                 {level.conflicts.map((c, i) => (
                   <li key={`c${i}`}>
@@ -71,7 +83,7 @@ export async function BookPlus({ levels, names }: { levels: readonly { id: strin
                 ))}
               </ul>
             ) : null}
-            {level.profile.length ? (
+            {open.has(id) && level.profile.length ? (
               <ul className="list-disc pl-5 text-sm">
                 {level.profile.map((c, i) => (
                   <li key={`p${i}`}>
@@ -81,7 +93,7 @@ export async function BookPlus({ levels, names }: { levels: readonly { id: strin
                 ))}
               </ul>
             ) : null}
-            {level.unclear.length ? (
+            {open.has(id) && level.unclear.length ? (
               <ul className="list-disc pl-5 text-sm">
                 {level.unclear.map((p) => (
                   <li key={`u${p.storyId}`}>

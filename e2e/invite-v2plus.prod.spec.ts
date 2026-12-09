@@ -6,7 +6,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { newFamilyLabs } from "@/lib/flags/presets";
 import { E2E_ENV, alwaysOnFlags } from "./env";
-import { adminLogin, agreeConsent } from "./support";
+import { adminLogin, agreeConsent, familyIdByName } from "./support";
 
 test.beforeAll(async ({ request }) => {
   // Не тот режим — тест ничего не доказывает: «как в проде» после 2A = окружением включены ровно флаги v2+.
@@ -25,11 +25,12 @@ async function createInvited(page: Page, book: string) {
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
 }
 
-/** Карточка семьи в /admin/families: labs, версия и действующие флаги там же, где их видит команда. */
+/** Карточка семьи в /admin/families: labs и действующие флаги. А1е: по id — имени в админке нет (псевдоним). */
 async function adminRow(page: Page, book: string): Promise<Locator> {
+  const id = await familyIdByName(book);
   await adminLogin(page, "/admin");
   await page.goto("/admin/families?source=family");
-  const row = page.locator("li[data-family]").filter({ hasText: book });
+  const row = page.locator(`li[data-family="${id}"]`);
   await expect(row).toBeVisible();
   return row;
 }
@@ -45,9 +46,7 @@ test("семья по приглашению — снимок «новой v2+»
   await createInvited(page, book);
   const row = await adminRow(page, book);
   await expect(page.getByRole("region", { name: "Режим семьи по приглашению" })).toHaveCount(0);
-  await expect(page.locator("[data-invite-labs]")).toHaveText(newFamilyLabs("family").join(", "));
   await expect(row).toContainText(`labs: ${newFamilyLabs("family").join(", ")}`);
-  await expect(row.locator("[data-version]")).toHaveAttribute("data-version", "v2plus");
   expect((await flagsOn(row)).sort()).toEqual(alwaysOnFlags().sort());
 });
 
@@ -57,6 +56,5 @@ test("семья обычного /start прода — без labs, но фла
   expect(res.status()).toBe(201);
   const row = await adminRow(page, plain);
   await expect(row).not.toContainText("labs:");
-  await expect(row.locator("[data-version]")).toHaveAttribute("data-version", "v2plus");
   expect((await flagsOn(row)).sort()).toEqual(alwaysOnFlags().sort());
 });

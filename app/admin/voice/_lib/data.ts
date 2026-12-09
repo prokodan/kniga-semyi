@@ -4,30 +4,34 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { priceOf } from "@/lib/ai/config";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
 import { ruRule, wordKey } from "@/lib/voice/pronounce";
+import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
 import type { VoiceStore, WordRow } from "@/lib/voice/store";
 
 export interface FamilyWithWords {
   id: string;
+  /** А1е: имя — демо и раскрытым; остальным — псевдоним «fam-…» */
   name: string;
+  /** Можно показывать слова словаря (имена людей и места) — демо или раскрыта */
+  open: boolean;
   words: number;
 }
 
 /** Семьи, у которых есть словарь (люди, места, слова семьи). */
-export async function familiesWithWords(db: SupabaseClient): Promise<FamilyWithWords[]> {
+export async function familiesWithWords(db: SupabaseClient, privacy: { revealed: ReadonlySet<string>; salt: string | undefined }): Promise<FamilyWithWords[]> {
   const { data } = await db.from("family_entities").select("family_id").limit(5000);
   const count = new Map<string, number>();
   for (const r of (data ?? []) as { family_id: string }[]) count.set(r.family_id, (count.get(r.family_id) ?? 0) + 1);
   const ids = [...count.keys()].slice(0, 300);
   if (!ids.length) return [];
   // по 80 id: фильтр in(...) идёт в строке запроса — длинный список не пролезает в лимит URL
-  const rows: { id: string; name: string }[] = [];
+  const rows: { id: string; name: string; is_demo?: boolean }[] = [];
   for (let i = 0; i < ids.length; i += 80) {
-    const fams = await db.from("families").select("id, name").in("id", ids.slice(i, i + 80));
-    rows.push(...((fams.data ?? []) as { id: string; name: string }[]));
+    const fams = await db.from("families").select("id, name, is_demo").in("id", ids.slice(i, i + 80));
+    rows.push(...((fams.data ?? []) as { id: string; name: string; is_demo?: boolean }[]));
   }
   return rows
-    .map((f) => ({ id: f.id, name: f.name, words: count.get(f.id) ?? 0 }))
-    .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+    .map((f) => ({ id: f.id, name: familyTitle(f, privacy.revealed, privacy.salt), open: canSeeFamily(f, privacy.revealed), words: count.get(f.id) ?? 0 }))
+    .sort((a, b) => Number(b.open) - Number(a.open) || a.name.localeCompare(b.name, "ru"));
 }
 
 export interface WordView {

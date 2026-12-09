@@ -64,17 +64,38 @@ describe("админка «Семьи»", () => {
     expect(priceOfOrder({ product: "print", extras: [], amount_kzt: 39_900, status: "paid_demo" }).plan).toBe("Печатная · Стандарт");
   });
 
-  it("расход ИИ — по family_id или story_id своих историй (#204); ссылки с токеном (экранирован)", () => {
+  it("расход ИИ — по family_id или story_id своих историй (#204)", () => {
     const [li, kim] = buildAdminFamilies(rows());
     expect(kim!.aiUsd).toBe(0.065);
     expect(li!.aiUsd).toBe(0.001);
+  });
+
+  it("А1е: без раскрытия — псевдоним вместо имени, ссылок с токеном нет; демо — имя и ссылки", () => {
+    const [li, kim, demo] = buildAdminFamilies(rows(), { revealed: new Set(), salt: "соль" });
+    expect(kim!.label).toMatch(/^fam-[a-z2-9]{6}$/);
+    expect(kim!.label).toBe(kim!.pseudo);
+    expect(kim!.open).toBe(false);
+    expect(kim!.links).toBeNull();
+    expect(li!.label).not.toBe("Ли");
+    expect(JSON.stringify([li, kim])).not.toMatch(/Ким|Ли"|tok/);
+    expect(demo!.label).toBe("Демо");
+    expect(demo!.links).toEqual({ family: "/f/tok-c", book: "/book/tok-c", names: "/f/tok-c/names" });
+    expect(demo!.revealed).toBe(false);
+  });
+
+  it("А1е: без соли — «семья <короткий id>»; раскрытая — имя и ссылки с токеном (экранирован)", () => {
+    const [li] = buildAdminFamilies(rows());
+    expect(li!.label).toBe("семья bbbbbbbb");
+    const [, kim] = buildAdminFamilies(rows(), { revealed: new Set(["aaaaaaaa-1"]), salt: undefined });
+    expect(kim!.label).toBe("Ким");
+    expect(kim!.revealed).toBe(true);
     expect(kim!.links).toEqual({ family: "/f/tok%2Fa", book: "/book/tok%2Fa", names: "/f/tok%2Fa/names" });
   });
 
   it("фильтр по источнику и демо; итоги", () => {
     const list = buildAdminFamilies(rows());
-    expect(filterAdminFamilies(list, "kiosk", false).map((f) => f.name)).toEqual(["Ли"]);
-    expect(filterAdminFamilies(list, "family", true).map((f) => f.name)).toEqual(["Ким"]);
+    expect(filterAdminFamilies(list, "kiosk", false).map((f) => f.shortId)).toEqual(["bbbbbbbb"]);
+    expect(filterAdminFamilies(list, "family", true).map((f) => f.shortId)).toEqual(["aaaaaaaa"]);
     const t = totals(filterAdminFamilies(list, "all", false));
     expect(t).toMatchObject({ families: 3, family: 2, kiosk: 1, withOrder: 1, ordersKzt: 21_800, readyChapters: 1 });
   });

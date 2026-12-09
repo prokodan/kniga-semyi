@@ -1,9 +1,14 @@
 // #201: наша админка «Семьи» (/admin/families) — все семьи (family и kiosk): источник, главы готово / всего,
-// статус книги, цена книги (тариф + допы из demo_orders), расход ИИ, быстрые ссылки.
+// статус книги, цена книги (тариф + допы из demo_orders), расход ИИ.
+// А1е (принцип приватности №1): вместо имени — псевдоним бота (lib/privacy), ссылок с токеном нет. Имя и ссылки — только
+// демо (is_demo) и семьям, раскрытым «Показать данные семьи» (журнал access_log + тревога в бот). Токен и имя остальных
+// семей из этой сборки не выходят.
 // Чистая сборка из строк — без next/* и без базы, проверяется тестами. Загрузка строк — ./load.ts.
 import { EXTRA_OPTIONS, formatKzt, planOfOrder, PRODUCT_TITLES } from "@/lib/payments/plans";
 import { BLOCKS } from "@/content/questions/blocks";
 import { spineGaps, type SpineGap, type SpineState } from "@/lib/interview/spine";
+import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
+import { pseudo } from "@/lib/privacy/pseudo";
 import type { BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
 
 export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "access_token" | "created_at" | "labs">;
@@ -46,7 +51,14 @@ export interface FamilyPrice {
 export interface AdminFamily {
   id: string;
   shortId: string;
-  name: string;
+  /** А1е: имя — у демо и раскрытых; остальным — псевдоним «fam-…» (без соли — «семья <короткий id>»). */
+  label: string;
+  /** Псевдоним бота (BOT_PSEUDO_SALT) — тот же, что в тревогах; null — соли нет. */
+  pseudo: string | null;
+  /** А1е: можно показывать содержимое (имя, ссылки с токеном) — демо или раскрыта сейчас. */
+  open: boolean;
+  /** Раскрыта действием «Показать данные семьи» (не демо). */
+  revealed: boolean;
   source: Family["source"];
   isDemo: boolean;
   createdAt: string;
@@ -56,7 +68,8 @@ export interface AdminFamily {
   /** null — заказа нет («не выбран») */
   price: FamilyPrice | null;
   aiUsd: number;
-  links: { family: string; book: string; names: string };
+  /** Ссылки с токеном — только open; остальным null (токен не уходит в HTML). */
+  links: { family: string; book: string; names: string } | null;
   /** #223: флаги, включённые семье (families.labs), как в базе — в том числе неизвестные реестру. */
   labs: string[];
   /**
@@ -130,7 +143,11 @@ function latestBooks(books: BookPick[]): Map<string, BookPick> {
   return m;
 }
 
-export function buildAdminFamilies(r: AdminFamilyRows): AdminFamily[] {
+export type AdminPrivacyView = { revealed: ReadonlySet<string>; salt: string | undefined };
+
+const CLOSED: AdminPrivacyView = { revealed: new Set(), salt: undefined };
+
+export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView = CLOSED): AdminFamily[] {
   const books = latestBooks(r.books);
   const orders = latestOrders(r.orders);
   const familyOfStory = new Map(r.stories.map((s) => [s.id, s.family_id]));
@@ -159,13 +176,17 @@ export function buildAdminFamilies(r: AdminFamilyRows): AdminFamily[] {
   return [...r.families]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((f): AdminFamily => {
-      const t = encodeURIComponent(f.access_token);
+      const open = canSeeFamily(f, privacy.revealed);
+      const t = open ? encodeURIComponent(f.access_token) : null;
       const b = books.get(f.id);
       const o = orders.get(f.id);
       return {
         id: f.id,
         shortId: f.id.slice(0, 8),
-        name: f.name,
+        label: familyTitle(f, privacy.revealed, privacy.salt),
+        pseudo: pseudo(f.id, privacy.salt),
+        open,
+        revealed: open && !f.is_demo,
         source: f.source,
         isDemo: f.is_demo,
         createdAt: f.created_at,
@@ -173,7 +194,7 @@ export function buildAdminFamilies(r: AdminFamilyRows): AdminFamily[] {
         book: { status: b?.status ?? "none", pages: b?.page_count ?? null },
         price: o ? priceOfOrder(o) : null,
         aiUsd: Math.round((ai.get(f.id) ?? 0) * 10_000) / 10_000,
-        links: { family: `/f/${t}`, book: `/book/${t}`, names: `/f/${t}/names` },
+        links: t ? { family: `/f/${t}`, book: `/book/${t}`, names: `/f/${t}/names` } : null,
         labs: Array.isArray(f.labs) ? [...f.labs] : [],
         gaps: familyGaps(spines.get(f.id)?.spine, storiesOf.get(f.id) ?? []),
       };

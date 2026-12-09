@@ -1,25 +1,24 @@
 // /admin/families — наша админка «Семьи» (#201): все семьи (family и kiosk), источник, главы готово / всего,
-// статус книги, цена книги (тариф + допы из demo_orders), расход ИИ, ссылки на семью, книгу и словарь имён.
-// Вход — наш ADMIN_PIN (cookie та же, что у /admin и /admin/ai). Токены семей — только в ссылках этой страницы.
-// #223: флаги функций — список с описанием и где включены; у семьи — переключатели families.labs.
-// #587: «Киоск на v2» — переключатель (app_settings, поверх флага окружения kiosk_v2) и список KIOSK_LABS новой семьи киоска.
-// Чат P4: режим семьи «v1 / v2 / новая v2» — готовый набор labs одной операцией (lib/flags/presets.ts); запись "!имя"
-// выключает флаг семье поверх окружения (staging включает все флаги). У «Киоск на v2» — режим новых семей киоска.
-// Чат D3: «Режим семьи по приглашению» — какой набор labs получает семья по /start?invite=… (app_settings, invite_mode).
-// Чат 2A (07.12): «новая v2+» — единственная версия. Выбора режима нет (ни у семьи, ни у приглашения, ни у киоска): новые
-// семьи по приглашению и в киоске — снимок v2+, в карточке семьи — только чтение «v2+» или «исключение: …» (запись «!имя»).
+// статус книги, цена книги (тариф + допы из demo_orders), расход ИИ, флаги семьи (#223, families.labs).
+// Вход — наш ADMIN_PIN (cookie та же, что у /admin и /admin/ai).
+// А1е (принцип приватности №1, 09.12): вместо имени — псевдоним бота «fam-…», ссылок с токеном нет. Имя и ссылки — у демо
+// (Пак, Хан, фикстуры) и у семьи, раскрытой «Показать данные семьи» с причиной: строка access_log до показа, тревога в
+// бот, грант на 15 мин (reveal-action.ts). Режимов версий (v1 / v2 / новая v2) больше нет — только флаги семьи.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Badge, fmtUsd, Notice } from "@/components/admin/ui";
 import { env } from "@/lib/env";
-import { currentEnvFlags, flag, flagValues, FLAG_NAMES, FLAGS, isFlagName, isLabOff, type FlagName } from "@/lib/flags";
+import { currentEnvFlags, FLAG_NAMES, FLAGS, isFlagName, type FlagName } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
-import { buildAdminFamilies, filterAdminFamilies, gapsLabel, labsCount, priceLabel, totals, type AdminFamily, type SourceView } from "./_lib/families";
+import { REVEAL_MINUTES } from "@/lib/privacy/config";
+import { adminPrivacy } from "../_lib/privacy";
+import { buildAdminFamilies, filterAdminFamilies, labsCount, totals, type AdminFamily, type SourceView } from "./_lib/families";
 import { clearFamilyLabOff, loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
-import { familyVersion, familyVersionLabel, newFamilyLabs, v2plusFlags } from "@/lib/flags/presets";
+import { FamilyCard } from "./_ui/FamilyCard";
+import { hideFamiliesAction, revealFamilyAction } from "./reveal-action";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -31,17 +30,6 @@ const VIEWS: { view: SourceView; label: string }[] = [
   { view: "family", label: "Сами (/start)" },
   { view: "kiosk", label: "Киоск АКНЦ" },
 ];
-
-const BOOK: Record<AdminFamily["book"]["status"], { label: string; tone: "ok" | "near" | "over" | "off" | "info" }> = {
-  none: { label: "нет книги", tone: "off" },
-  draft: { label: "черновик", tone: "info" },
-  building: { label: "собирается", tone: "near" },
-  ready: { label: "готова", tone: "ok" },
-  failed: { label: "ошибка сборки", tone: "over" },
-};
-
-const date = (iso: string) =>
-  new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
 
@@ -61,7 +49,6 @@ function backTo(raw: FormDataEntryValue | null, kind: "ok" | "err", message: str
   const u = new URL(path, "http://x");
   u.searchParams.delete("ok");
   u.searchParams.delete("err");
-  u.searchParams.delete("confirm"); // чат 2A: ?confirm= смены режима больше нет — старые адреса чистим
   u.searchParams.set(kind, message);
   redirect(`${u.pathname}${u.search}`);
 }
@@ -69,7 +56,7 @@ function backTo(raw: FormDataEntryValue | null, kind: "ok" | "err", message: str
 /**
  * #868: одна форма на семью для всех кнопок флагов — кнопка шлёт lab = "on:имя" | "off:имя" | "clear:имя" (name/value
  * нажатой кнопки). Раньше у каждой кнопки была своя форма (≈ 35 на карточку): при 60 семьях страница весила 3 МБ и
- * 2 000 форм, ответ любого действия (режим, флаг) перерисовывался на телефоне 6–15 с — нажатие выглядело «без ответа».
+ * 2 000 форм, ответ любого действия перерисовывался на телефоне 6–15 с — нажатие выглядело «без ответа».
  */
 async function labAction(fd: FormData) {
   "use server";
@@ -83,7 +70,7 @@ async function labAction(fd: FormData) {
   let message: string;
   try {
     if (op === "clear") {
-      // чат P4: кнопка «⊘ имя — выключен семье»: снять запрет "!имя" — флаг снова решают окружение и labs
+      // кнопка «⊘ имя — выключен семье»: снять запрет "!имя" — флаг снова решают окружение и labs
       await clearFamilyLabOff(familyId, name);
       message = `${name}: запрет снят у семьи ${familyId.slice(0, 8)} — решает окружение`;
     } else {
@@ -99,36 +86,10 @@ async function labAction(fd: FormData) {
   backTo(ret, "ok", message);
 }
 
-/** Чат 2A (07.12): версия одна — «новая v2+»; только чтение, переключателей нет. */
-function VersionSection() {
-  const invite = newFamilyLabs("family");
-  const kiosk = newFamilyLabs("kiosk");
-  return (
-    <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-4 text-sm shadow-card" aria-label="Версия" data-version-all="v2plus">
-      <h2 className="flex flex-wrap items-center gap-2 font-serif text-lg">
-        Версия <Badge tone="ok">v2+ — у всех</Badge>
-      </h2>
-      <p className="text-ink-soft">
-        С 07.12 «новая v2+» — единственная версия. Её флаги ({v2plusFlags().length}) включены всем семьям по умолчанию, в том числе в проде и
-        семьям без labs. Запись «!имя» в labs выключает флаг семье — тогда в карточке «исключение». Новая семья по приглашению и в киоске
-        получает снимок v2+ (у киоска — без казахского, смены языков и «Сказки 2.0», как раньше). Выбора режима больше нет.
-      </p>
-      <p className="text-muted">Флаги новой семьи по приглашению ({invite.length}, lib/flags/presets.ts · newFamilyLabs):</p>
-      <p className="font-mono" data-invite-labs>
-        {invite.join(", ")}
-      </p>
-      <p className="text-muted">Флаги новой семьи киоска ({kiosk.length}):</p>
-      <p className="font-mono" data-kiosk-labs>
-        {kiosk.join(", ")}
-      </p>
-    </section>
-  );
-}
-
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
   if (FLAGS[name].everyone) return { text: "включён всем (everyone)", tone: "ok" };
-  if (FLAGS[name].v2plus) return { text: "включён всем — v2+ («!имя» выключает семье)", tone: "ok" };
+  if (FLAGS[name].v2plus) return { text: "включён всем по умолчанию («!имя» выключает семье)", tone: "ok" };
   if (e.all || e.names.has(name)) return { text: e.source === "FLAGS_ON" ? "включён окружением (FLAGS_ON)" : "включён окружением (по умолчанию не в проде)", tone: "ok" };
   return { text: "в окружении выключен — только семьи из labs", tone: "off" };
 }
@@ -167,122 +128,6 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
   );
 }
 
-function LabToggles({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
-  // #587: глобальные флаги (kiosk_v2) семьёй не включаются — кнопок для них нет
-  const names = FLAG_NAMES.filter((n) => FLAGS[n].scope !== "global");
-  if (names.length === 0) return null;
-  // #868: одна форма на карточку, флаг и действие — в name/value нажатой кнопки (см. labAction)
-  return (
-    <form action={labAction} className="flex flex-wrap gap-2">
-      <input type="hidden" name="family" value={f.id} />
-      <input type="hidden" name="return" value={returnTo} />
-      {names.map((n) => {
-        // чат 2A: флаг v2+ включён семье и без записи в labs — пока нет «!имя»; «выключить» ставит «!имя» (исключение)
-        const on = f.labs.includes(n) || Boolean(FLAGS[n].v2plus && !isLabOff(f.labs, n));
-        // чат P4: "!имя" в labs — флаг выключен семье поверх окружения; кнопка снимает запрет
-        if (!on && isLabOff(f.labs, n)) {
-          return (
-            <button
-              key={n}
-              type="submit"
-              name="lab"
-              value={`clear:${n}`}
-              className="flex min-h-12 items-center rounded-button border border-dashed border-line bg-paper-deep px-4 text-sm text-ink-soft"
-            >
-              ⊘ {n} — выключен семье, снять запрет
-            </button>
-          );
-        }
-        return (
-          <button
-            key={n}
-            type="submit"
-            name="lab"
-            value={`${on ? "off" : "on"}:${n}`}
-            className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-          >
-            {on ? `✓ ${n} — выключить семье` : `${n} — включить семье`}
-          </button>
-        );
-      })}
-    </form>
-  );
-}
-
-/** Чат 2A: версия семьи — только чтение: «v2+» или «исключение: …» (флаги v2+, выключенные записью «!имя»). */
-function FamilyVersionLine({ f }: { f: AdminFamily }) {
-  const v = familyVersion(f.labs, f.source);
-  return (
-    <p className="flex flex-wrap items-center gap-2 text-sm" data-version={v.kind}>
-      <span className="text-muted">Версия:</span>
-      <Badge tone={v.kind === "v2plus" ? "ok" : "near"}>{familyVersionLabel(v)}</Badge>
-    </p>
-  );
-}
-
-function FamilyRow({ f, returnTo }: { f: AdminFamily; returnTo: string }) {
-  const b = BOOK[f.book.status];
-  // чат P4: какие флаги действуют у семьи на этом окружении (окружение + v2+ + labs с «!») — для проверки версии
-  const values = flagValues({ familyId: f.id, labs: f.labs });
-  const flagsOn = FLAG_NAMES.filter((n) => values[n] && FLAGS[n].scope !== "global");
-  return (
-    <li id={`family-${f.id}`} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3" data-family={f.id} data-flags-on={flagsOn.join(" ")}>
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 truncate font-medium">{f.name}</p>
-        <Badge tone={b.tone}>
-          книга: {b.label}
-          {f.book.pages ? `, ${f.book.pages} стр.` : ""}
-        </Badge>
-      </div>
-      <p className="flex flex-wrap gap-x-3 text-sm text-ink-soft">
-        <span>{f.source === "kiosk" ? "киоск АКНЦ" : "сами (/start)"}</span>
-        {f.isDemo ? <span className="text-warning">демо</span> : null}
-        <span className="font-mono text-muted">{f.shortId}</span>
-        <span className="text-muted">создана {date(f.createdAt)}</span>
-        {/* #223: демонстрационный флаг — единственное, что он делает */}
-        {flag("demo_flag", { familyId: f.id, labs: f.labs }) ? <span title="demo_flag включён">🧪</span> : null}
-      </p>
-      {f.labs.length > 0 ? <p className="text-sm text-ink-soft">labs: {f.labs.join(", ")}</p> : null}
-      {/* #446 (флаг book_assembler): пробелы костяка — пустые обязательные пункты в начатых главах */}
-      {f.gaps ? (
-        <p className="text-sm text-ink-soft" data-gaps={f.gaps.length}>
-          Пробелы костяка: {f.gaps.length === 0 ? <b>нет</b> : <span className="text-warning">{gapsLabel(f.gaps)}</span>}
-        </p>
-      ) : null}
-      <p className="flex flex-wrap gap-x-3 text-sm">
-        <span>
-          главы: <b>{f.chapters.ready}</b> готово / {f.chapters.total} всего
-        </span>
-        {f.chapters.failed > 0 ? <span className="text-danger">⚠ ошибка {f.chapters.failed}</span> : null}
-        {f.aiUsd > 0 ? <span className="text-ink-soft">ИИ {fmtUsd(f.aiUsd)}</span> : null}
-      </p>
-      <p className="text-sm">
-        <span className="text-muted">Цена книги: </span>
-        {f.price ? (
-          <>
-            <b>{priceLabel(f.price)}</b> <span className="text-muted">· {f.price.status}</span>
-          </>
-        ) : (
-          <span className="text-muted">не выбран</span>
-        )}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <a className={link} href={f.links.family}>
-          Семья и главы
-        </a>
-        <a className={link} href={f.links.book}>
-          Книга
-        </a>
-        <a className={link} href={f.links.names}>
-          Словарь имён
-        </a>
-      </div>
-      <FamilyVersionLine f={f} />
-      <LabToggles f={f} returnTo={returnTo} />
-    </li>
-  );
-}
-
 export default async function AdminFamiliesPage({ searchParams }: { searchParams: Search }) {
   if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
   const sp = await searchParams;
@@ -291,10 +136,11 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
 
   let all: AdminFamily[] | null = null;
   let memory = false;
+  const privacy = await adminPrivacy();
   try {
     const r = await loadAdminFamilyRows();
     memory = r.source === "memory";
-    all = buildAdminFamilies(r.rows);
+    all = buildAdminFamilies(r.rows, privacy);
   } catch (e) {
     console.error("[admin/families]", e instanceof Error ? e.message : e);
   }
@@ -338,9 +184,19 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       </nav>
 
       <Notice tone="info">
-        Только для команды: ссылки ниже содержат ключ семьи — не пересылайте их и не вставляйте в чаты, логи и PR. Кабинет центра (/center) видит
-        только семьи киоска.
+        Семьи — под псевдонимом (тот же «fam-…», что в боте), без имён и ссылок. Имя, ссылки и тексты одной семьи — «Показать данные семьи» с
+        причиной: запись в журнал доступа и тревога в бот, открыто {REVEAL_MINUTES} мин. Ссылки семьи не пересылайте и не вставляйте в чаты,
+        логи и PR. Демо (Пак, Хан) видны по имени.
       </Notice>
+      {all?.some((f) => f.revealed) ? (
+        <form action={hideFamiliesAction} className="flex flex-wrap items-center gap-2 text-sm">
+          <input type="hidden" name="return" value={returnTo} />
+          <span className="text-warning">🔓 Открыты данные семей: {all.filter((f) => f.revealed).length}</span>
+          <button type="submit" className={link}>
+            Скрыть сейчас
+          </button>
+        </form>
+      ) : null}
       {ok ? <Notice tone="ok">{ok}</Notice> : null}
       {err ? <Notice tone="err">{err}</Notice> : null}
       {memory ? <Notice tone="info">База не настроена — показана память сервера (локальный режим).</Notice> : null}
@@ -358,15 +214,13 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
         </section>
       ) : null}
 
-      <VersionSection />
-
       {all ? <FlagsSection counts={labsCount(all)} /> : null}
 
       {all && list.length === 0 ? <p className="rounded-card bg-paper-deep p-5 text-center text-ink-soft">Семей пока нет.</p> : null}
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {list.map((f) => (
-            <FamilyRow key={f.id} f={f} returnTo={returnTo} />
+            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} />
           ))}
         </ul>
       ) : null}

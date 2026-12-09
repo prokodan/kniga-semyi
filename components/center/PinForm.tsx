@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { btnCls, centerSend, inputCls } from "./ui";
 
-// Вход в кабинет АКНЦ по ADMIN_PIN. Проверка — на сервере (/api/center/login).
+// Вход в кабинет АКНЦ по PIN центра (CENTER_PIN, А1е — не ADMIN_PIN). Проверка — на сервере (/api/center/login).
 export function PinForm() {
   const router = useRouter();
   const [pin, setPin] = useState("");
@@ -29,7 +29,7 @@ export function PinForm() {
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
       <label className="flex flex-col gap-1">
-        <span className="text-ink-soft">PIN администратора</span>
+        <span className="text-ink-soft">PIN центра</span>
         <input
           className={`${inputCls} text-center tracking-[0.3em]`}
           type="password"

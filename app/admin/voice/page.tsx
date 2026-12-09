@@ -31,6 +31,8 @@ import { ResynthRunner } from "./_ui/ResynthRunner";
 import { ServerRunner } from "./_ui/ServerRunner";
 import { TakePicker } from "./_ui/TakePicker";
 import { WordEditor } from "./_ui/WordEditor";
+import { HIDDEN_TEXT } from "@/lib/privacy/label";
+import { adminPrivacy } from "../_lib/privacy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -87,16 +89,20 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let synthMs: number[] = [];
   let job: JobView | null = null;
   const family = sp.family && /^[0-9a-f-]{36}$/i.test(sp.family) ? sp.family : null;
+  // А1е: слова словаря (имена людей, места) — только демо и раскрытым в /admin/families семьям
+  const privacy = await adminPrivacy();
+  let familyOpen = false;
   try {
     lib = await libraryView(store);
     auditions = await auditionView(store);
     const files = lib.items.flatMap((i) => i.takes.flatMap((c) => (c?.status === "ready" ? [fileOf(c)].filter((f) => f !== null) : [])));
     takeUrls = await store.urls(files);
     if (db) {
-      families = await familiesWithWords(db);
+      families = await familiesWithWords(db, privacy);
       cost = await voiceCost(db, lib.spec.model);
     }
-    if (family) words = await familyWordsView(store, family);
+    familyOpen = Boolean(family && (families.find((f) => f.id === family)?.open || privacy.revealed.has(family.toLowerCase())));
+    if (family && familyOpen) words = await familyWordsView(store, family);
     for (const d of [7, 30]) {
       const rows = await store.eventRows(d);
       share.set(d, summarizeEvents(rows));
@@ -404,7 +410,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               </button>
             </form>
             <Card>
-              {words.length ? (
+              {!familyOpen ? (
+                <p className="text-muted" data-words-hidden>
+                  Слова словаря этой семьи (имена людей и места) — {HIDDEN_TEXT}. Заполнить произношение можно и не открывая.
+                </p>
+              ) : words.length ? (
                 words.map((w) => <WordEditor key={w.word} family={family} word={w.word} say={w.say} source={w.source} />)
               ) : (
                 <p className="text-muted">В словаре семьи пока нет людей и мест.</p>
