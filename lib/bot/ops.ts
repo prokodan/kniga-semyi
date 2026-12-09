@@ -6,6 +6,8 @@ import { fetchMetrics, fetchUnitBooks, type ProductMetrics, type UnitBook } from
 import type { Window } from "@/lib/analytics/periods";
 import { ALERTS } from "./config";
 import type { DigestStats } from "./digest";
+import { jobStats } from "@/lib/db/jobs";
+import type { JobStats } from "@/lib/jobs/types";
 
 function read(name: string): string | undefined {
   const v = process.env[name];
@@ -62,6 +64,8 @@ export type Ops = {
   aiHour?(now: Date): Promise<AiHour | null>;
   costRows?(since: string): Promise<CostRow[] | null>;
   limits?(): Promise<Limits>;
+  /** А2б: очередь фоновых заданий jobs (флаг jobs_v2) — только числа и виды заданий. null — нет таблицы / база не ответила. */
+  jobs?(now: Date): Promise<JobStats | null>;
   /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
   product?(w: Window, now: Date): Promise<ProductMetrics | null>;
   /** P1b: книги, записанные в окне, и расход ИИ на каждую (public.bot_unit_costs) — без id семей. */
@@ -199,6 +203,10 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
     async unitBooks(w, now) {
       if (!db) return null;
       return fetchUnitBooks(db, w, now);
+    },
+    async jobs(now) {
+      if (!db) return null;
+      return jobStats(db, now.getTime());
     },
     async limits() {
       if (!db) return null;

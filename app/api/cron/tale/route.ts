@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { env, isSupabaseConfigured } from "@/lib/env";
+import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { continueTale2, dueTales2 } from "@/lib/tale";
 import { fireTale, TALE_CHAIN_HEADER } from "@/lib/tale/fire";
@@ -17,6 +18,13 @@ export const maxDuration = 60;
 // план → повтор плана → текст → повтор текста, и запас на шаг, который завис и начат заново
 const MAX_CHAIN = 8;
 
+/** В запросе есть непустое JSON-тело (копия запроса — само тело ниже читается как раньше) */
+async function hasBody(req: Request): Promise<boolean> {
+  if (req.method !== "POST") return false;
+  const b = (await req.clone().json().catch(() => null)) as Record<string, unknown> | null;
+  return Boolean(b && typeof b === "object" && Object.keys(b).length);
+}
+
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
 }
@@ -27,6 +35,9 @@ async function handle(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
+  // А2б: при jobs_v2 таймер — задание tales.due очереди: заход без тела (старый таймер kick) молчит. Заход с телом (шаг
+  // главы / сказки — кнопка админки, цепочка, начатая до включения флага) работает как раньше.
+  if (jobsOn() && new URL(req.url).searchParams.get("dry") !== "1" && !(await hasBody(req))) return json(LEGACY_SILENT);
   if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
   const started = Date.now();
   const url = new URL(req.url);

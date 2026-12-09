@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { fireAlerts } from "@/lib/bot/fire";
 import { env, isSupabaseConfigured } from "@/lib/env";
+import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { dueChapters } from "@/lib/book/assemble/job";
 import { getDb } from "@/lib/db";
 import { purgeExpiredCache } from "@/lib/ai/cache-clean";
@@ -16,10 +17,13 @@ export const maxDuration = 60;
 // #171: POST /api/cron/kick — подстраховка конвейера глав (как workflow kick-stuck). Вызывает Supabase pg_cron
 // раз в 5 мин через pg_net (миграция 20261125200000_cron_kick.sql), секрет — «Authorization: Bearer CRON_SECRET».
 // ?dry=1 — только показать, что сделали бы. Ответ — счётчики и строки с началами id, без токенов и текстов.
+// А2б: при флаге jobs_v2 фон ведёт очередь (/api/cron/tick, lib/jobs) — эта ручка pg_cron молчит (200 и ничего), чтобы
+// задание не выполнилось дважды. ?dry=1 (только чтение) работает. Задание pg_cron удаляет Данил после проверки (PR А2б).
 async function handle(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
+  if (jobsOn() && new URL(req.url).searchParams.get("dry") !== "1") return json(LEGACY_SILENT);
   if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
   const started = Date.now();
   try {

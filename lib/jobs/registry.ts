@@ -1,0 +1,181 @@
+import "server-only";
+// А2б (флаг jobs_v2): реестр фоновых заданий — один список в коде вместо 5 заданий pg_cron, тика kick и самовызовов
+// функций. Каждое — имя, расписание (UTC) или «по событию», время на обработчик, повторы. Обработчики идемпотентны.
+// Тяжёлые модули (сказки, бот, контур качества) грузятся внутри run — функция тика не тянет их при старте.
+// Таблица заданий с расписанием и происхождением — docs/JOBS.md (держать в одном PR с этим файлом).
+import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
+import { getDb } from "@/lib/db";
+import { flag } from "@/lib/flags";
+import { DEFAULT_KEEP_DONE_MS, JobRegistry, KEEP_DEAD_MS } from "./queue";
+import type { JobDef, JobStore } from "./types";
+
+/** Сказка: план → повтор плана → текст → повтор текста и запас (как MAX_CHAIN в /api/cron/tale) */
+const TALE_MAX_CHAIN = 8;
+
+export function jobDefs(store: () => JobStore): JobDef[] {
+  const defs: JobDef[] = [
+    {
+      name: "stories.stuck",
+      description: "Подстраховка конвейера историй: шаг стоит > 5 мин — перезапуск через /process (≤ 3 раз, потом failed), поздние попытки failed",
+      schedule: "*/5 * * * *",
+      catchUpMs: 10 * 60_000,
+      // runKick ждёт ответы /process до 45 с
+      timeoutMs: 50_000,
+      maxAttempts: 1,
+      async run(_p, ctx) {
+        const { runKick } = await import("@/lib/pipeline/kick");
+        const r = await runKick(ctx.origin);
+        if (r.found) console.log(`[jobs] истории: ${r.lines.join(" | ")}`);
+        return { note: { found: r.found, kicked: r.kicked, failed: r.failed } };
+      },
+    },
+    ...chapterJobs(),
+    {
+      name: "tales.due",
+      description: "«Сказки 2.0», остановившиеся между шагами (вкладку закрыли), — по заданию tale.step на семью",
+      schedule: "*/5 * * * *",
+      catchUpMs: 10 * 60_000,
+      timeoutMs: 15_000,
+      maxAttempts: 1,
+      async run(_p, ctx) {
+        const { writingTales2 } = await import("@/lib/tale/fire");
+        if (!(await writingTales2(getDb()))) return { note: { writing: 0 } };
+        const { dueTales2 } = await import("@/lib/tale");
+        const due = await dueTales2();
+        for (const family of due) await ctx.enqueue({ kind: "tale.step", key: `tale.step:${family}`, payload: { family, depth: 0 }, maxAttempts: 3 });
+        return { note: { due: due.length } };
+      },
+    },
+    {
+      name: "tale.step",
+      description: "Один серверный шаг «Сказки 2.0» семьи; остался следующий — продолжение в очереди",
+      timeoutMs: 50_000,
+      maxAttempts: 3,
+      backoff: { baseMs: 60_000, capMs: 10 * 60_000 },
+      async run(p) {
+        if (typeof p.family !== "string" || !p.family) return { note: { skipped: "payload" } };
+        const family = p.family;
+        const depth = Number(p.depth ?? 0) || 0;
+        const { continueTale2 } = await import("@/lib/tale");
+        // первое звено — подхват таймером: только если шаг ждёт дольше 30 с; дальше по цепочке — сразу (как /api/cron/tale)
+        const res = await continueTale2(family, { first: depth === 0 });
+        console.log(`[jobs] сказка ${family.slice(0, 8)}: ${res.step ?? "—"} → ${res.status}${res.skipped ? ` (${res.skipped})` : ""}${res.more ? " (дальше)" : ""}`);
+        return {
+          note: { step: res.step ?? null, status: res.status },
+          then: res.more && depth < TALE_MAX_CHAIN ? [{ kind: "tale.step", key: `tale.step:${family}`, payload: { family, depth: depth + 1 }, maxAttempts: 3 }] : [],
+        };
+      },
+    },
+    {
+      name: "ai_cache.purge",
+      description: "Истёкшие записи кэша ИИ (тексты семей живут CACHE_TTL_DAYS) и их файлы — порциями",
+      schedule: "2 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 40_000,
+      maxAttempts: 2,
+      async run() {
+        const { purgeExpiredCache } = await import("@/lib/ai/cache-clean");
+        const r = await purgeExpiredCache(getDb());
+        if (r.rows || r.error) console.log(`[jobs] кэш ИИ: убрано строк ${r.rows}, файлов ${r.files}${r.error ? `, ошибка ${r.error}` : ""}`);
+        return { note: { rows: r.rows, files: r.files } };
+      },
+    },
+    {
+      name: "bot.alerts",
+      description: "Тревоги бота (здоровье, очередь, ИИ, лимиты, раннер) — бывший /api/cron/alerts из kick",
+      schedule: "*/5 * * * *",
+      catchUpMs: 10 * 60_000,
+      timeoutMs: 25_000,
+      maxAttempts: 1,
+      enabled: () => flag("bot_v2"),
+      async run(_p, ctx) {
+        const { fetchHealth, getBot } = await import("@/lib/bot");
+        const built = getBot();
+        if (!built) return { note: { skipped: "no_bot" } };
+        const health = await fetchHealth(ctx.origin, 8_000);
+        const r = await built.bot.alertsTick(health);
+        if (r.sent || r.active) console.log(`[jobs] тревоги: active=${r.active} sent=${r.sent}${r.reason ? ` (${r.reason})` : ""}`);
+        return { note: { active: r.active, sent: r.sent } };
+      },
+    },
+    {
+      name: "bot.digest",
+      description: "Сводка бота 09:00 Алматы (было pg_cron bot-digest); минута — один раз, догоняем до 2 ч",
+      schedule: "0 4 * * *",
+      catchUpMs: 2 * 3600_000,
+      timeoutMs: 25_000,
+      maxAttempts: 3,
+      backoff: { baseMs: 2 * 60_000, capMs: 10 * 60_000 },
+      async run() {
+        const { getBot } = await import("@/lib/bot");
+        const built = getBot();
+        if (!built) return { note: { skipped: "no_bot" } };
+        const r = await built.bot.handleNotify({ event: "digest" });
+        console.log(`[jobs] сводка: delivered=${r.delivered}${r.reason ? ` (${r.reason})` : ""}`);
+        return { note: { delivered: r.delivered } };
+      },
+    },
+    {
+      name: "bot.weekly",
+      description: "Недельный отчёт бота, пн 09:00 Алматы (было pg_cron bot-weekly)",
+      schedule: "0 4 * * 1",
+      catchUpMs: 3 * 3600_000,
+      timeoutMs: 25_000,
+      maxAttempts: 3,
+      backoff: { baseMs: 2 * 60_000, capMs: 10 * 60_000 },
+      async run() {
+        const { getBot } = await import("@/lib/bot");
+        const built = getBot();
+        if (!built) return { note: { skipped: "no_bot" } };
+        const r = await built.bot.weekly();
+        console.log(`[jobs] неделя: delivered=${r.delivered}${r.reason ? ` (${r.reason})` : ""}`);
+        return { note: { delivered: r.delivered } };
+      },
+    },
+    {
+      name: "quality.digest",
+      description: "Разбор новых отзывов проверяющих (было pg_cron quality-digest, флаг quality_loop)",
+      schedule: "23 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 52_000,
+      maxAttempts: 1,
+      enabled: () => flag("quality_loop"),
+      async run(_p, ctx) {
+        const { digestNow } = await import("@/app/admin/quality/findings/_lib/store");
+        const r = await digestNow("cron", { deadline: ctx.deadline });
+        if (!r) return { note: { skipped: "flag" } };
+        console.log(`[jobs] quality-digest ${r.status}: текстов ${r.itemsAnalyzed}/${r.itemsSeen}, новых ${r.findingsNew}`);
+        return { note: { status: r.status, analyzed: r.itemsAnalyzed, found: r.findingsNew } };
+      },
+    },
+    {
+      name: "jobs.cleanup",
+      description: "Очистка таблицы jobs: выполненные — через keepDoneMs (по умолчанию 3 сут), упавшие — через 14 сут",
+      schedule: "41 3 * * *",
+      catchUpMs: 3 * 3600_000,
+      timeoutMs: 20_000,
+      maxAttempts: 2,
+      async run(_p, ctx) {
+        const now = ctx.now();
+        const doneBefore: Record<string, number> = { default: now - DEFAULT_KEEP_DONE_MS };
+        for (const d of defs) if (d.keepDoneMs !== undefined) doneBefore[d.name] = now - d.keepDoneMs;
+        let removed = 0;
+        for (let i = 0; i < 10 && ctx.now() < ctx.deadline - 3_000; i++) {
+          const n = await store().cleanup({ doneBefore, deadBefore: now - KEEP_DEAD_MS, limit: 500 });
+          removed += n;
+          if (n < 500) break;
+        }
+        return { note: { removed } };
+      },
+    },
+  ];
+  return defs;
+}
+
+let cached: JobRegistry | null = null;
+
+/** Реестр сайта (один на процесс). */
+export function jobRegistry(store: () => JobStore): JobRegistry {
+  cached ??= new JobRegistry(jobDefs(store));
+  return cached;
+}

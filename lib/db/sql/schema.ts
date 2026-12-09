@@ -280,6 +280,23 @@ export interface FamilyWordVoice {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface Jobs {
+  id: Generated<string>;
+  kind: string;
+  key: string;
+  payload: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  status: Generated<string>;
+  available_at: ColumnType<string, string | Date | undefined, string | Date>;
+  attempts: Generated<number>;
+  max_attempts: Generated<number>;
+  locked_by: string | null;
+  last_error: string | null;
+  result: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  finished_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface KioskVolunteers {
   id: Generated<string>;
   name: string;
@@ -642,6 +659,7 @@ export interface DB {
   family_spellings: FamilySpellings;
   family_tokens: FamilyTokens;
   family_word_voice: FamilyWordVoice;
+  jobs: Jobs;
   kiosk_volunteers: KioskVolunteers;
   pin_attempts: PinAttempts;
   product_events: ProductEvents;

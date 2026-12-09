@@ -17,7 +17,7 @@
 // Чат 1D — вечные записи: «timer» не перевзводит уже стоящую отметку (markTimer); предохранитель — отметка старше
 // REFRESH_MAX_AGE_MS без новой причины закрывается (шаг снова упал / ждёт — refreshTick; никто не трогал — sweep).
 import { errorText } from "@/lib/ai/error-code"; // хвост А1в: причина в chapter_refresh — код, не текст исключения
-import type { LifeBlock } from "@/lib/types";
+import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 
 /** Окно тишины после правки («Решения», «Вписать руками»): ещё правка в окне — сборка сдвигается. */
 export const REFRESH_WINDOW_MS = 20_000;
@@ -92,6 +92,23 @@ const live = (r: Pick<RefreshRow, "runningUntil">, now: number) => r.runningUnti
 
 /** Чат 1D: отметка висит дольше порога с первой отметки — пора закрыть (если за это время не было новой причины). */
 export const tooOld = (r: Pick<RefreshRow, "firstMarkedAt">, now: number, maxAgeMs: number) => now - r.firstMarkedAt > maxAgeMs;
+
+/**
+ * А2б: отметка без окна (closed / ready / timer / link) на строку, которая уже созрела и не собирается, ничего не меняет:
+ * due_at и так ≤ now, захват возьмёт её при первом заходе. Такую отметку можно не писать (chapter_refresh_mark).
+ * Окно (decision / edit) — пишем всегда: оно сдвигает due_at. Идёт сборка — пишем: отметка ставит rerun.
+ */
+export function pendingMark(row: Pick<RefreshRow, "dueAt" | "runningUntil"> | null, windowMs: number, now: number): boolean {
+  return row !== null && windowMs === 0 && row.dueAt <= now && !live(row, now);
+}
+
+/**
+ * А2б: та же причина пришла повторно в пределах окна тишины после последней отметки (due_at сдвигается отметкой) —
+ * дубль одного события (два beacon «ушли» подряд), а не новая причина: rerun ради него не ставим.
+ */
+export function recentlyMarked(row: Pick<RefreshRow, "dueAt">, now: number): boolean {
+  return now - row.dueAt < REFRESH_WINDOW_MS;
+}
 
 /**
  * Чат 1D: отметка таймера. Строки нет — ставим «timer» (сразу). Строка уже стоит — НЕ трогаем: таймер — не новая
@@ -302,4 +319,52 @@ export function fastView(rows: FastRows, now: number): FastView {
   const kind = (r?.reasons ?? []).some((x) => x === "decision" || x === "edit") ? "update" : "first";
   const version = rows.chapters.map((c) => `${c.lang}:${c.status}:${c.updated_at}`).sort().join("|");
   return { state: busy ? "busy" : "idle", kind, stage: queued ? "assemble" : stage, version };
+}
+
+// ── А2б (флаг jobs_v2): задание очереди jobs «заход сборки раздела» — ключи и тело (lib/book/assemble/refresh-jobs.ts) ──
+
+const isBlock = (b: unknown): b is LifeBlock => typeof b === "string" && (LIFE_BLOCKS as readonly string[]).includes(b);
+
+export const keyPayload = (k: RefreshKey) => ({ family: k.familyId, storyteller: k.storytellerId, block: k.block });
+
+export function keyFrom(p: Record<string, unknown>): RefreshKey | null {
+  if (typeof p.family !== "string" || typeof p.storyteller !== "string" || !isBlock(p.block)) return null;
+  return { familyId: p.family, storytellerId: p.storyteller, block: p.block };
+}
+
+/** key захода (пока один в очереди — второй не встаёт) и продолжения захваченной сборки (своё: не теряется рядом с заходом) */
+export const refreshJobKey = (k: RefreshKey) => `chapter.refresh:${keyId(k)}`;
+export const refreshRunKey = (k: RefreshKey) => `chapter.refresh:${keyId(k)}:run`;
+export const REFRESH_JOB_ATTEMPTS = 3;
+
+/** Задание «заход сборки раздела» (вид chapter.refresh); runAt — не раньше (due_at отметки). */
+export function refreshSpec(k: RefreshKey, runAt?: number): { kind: "chapter.refresh"; key: string; payload: Record<string, unknown>; runAt?: number; maxAttempts: number } {
+  return { kind: "chapter.refresh", key: refreshJobKey(k), payload: keyPayload(k), maxAttempts: REFRESH_JOB_ATTEMPTS, ...(runAt !== undefined ? { runAt } : {}) };
+}
+
+/** Окно идемпотентности таймера: глава в работе (шаг завис — повторить), собрана / не начата */
+export const TIMER_WINDOW_BUSY_MS = 10 * 60_000;
+export const TIMER_WINDOW_SETTLED_MS = 6 * 3600_000;
+
+/** FNV-1a 32 бита, дважды с разной солью — короткий отпечаток без node:crypto (модуль читает и страница). */
+function print64(s: string): string {
+  const h = (seed: number) => {
+    let x = seed >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      x ^= s.charCodeAt(i);
+      x = Math.imul(x, 0x01000193) >>> 0;
+    }
+    return x.toString(16).padStart(8, "0");
+  };
+  return h(0x811c9dc5) + h(0x050c5d1f);
+}
+
+/**
+ * key задания таймера (chapter.due): раздел + отпечаток (с какого изменения раздел «пора» — since из dueChapters — и
+ * строки главы: язык, статус, updated_at) + окно времени. Пока ничего не изменилось, второй раз в том же окне задание не
+ * встанет (key держится, keepKey); новая история или шаг главы — новый отпечаток, сразу.
+ */
+export function timerKey(k: RefreshKey & { since?: string }, state: { print: string; busy: boolean }, now: number): string {
+  const window = state.busy ? TIMER_WINDOW_BUSY_MS : TIMER_WINDOW_SETTLED_MS;
+  return `chapter.due:${keyId(k)}:${print64(`${k.since ?? ""}#${state.print}`)}:${Math.floor(now / window)}`;
 }
