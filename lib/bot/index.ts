@@ -6,7 +6,8 @@ import { createGithub } from "./github";
 import { createBot } from "./handler";
 import { createOps, stagingDbFromEnv } from "./ops";
 import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
-import { MemoryBotStore, SupabaseBotStore, type BotStore } from "./store";
+import { botStore } from "@/lib/db/bot";
+import { MemoryBotStore, type BotStore } from "./store";
 import { createTelegram } from "./telegram";
 import type { HealthResult } from "./texts";
 
@@ -14,8 +15,9 @@ import type { HealthResult } from "./texts";
 let memory: MemoryBotStore | null = null;
 
 function getStore(): BotStore {
-  const db = getDbOrNull();
-  if (db) return new SupabaseBotStore(db);
+  // А3в: Kysely (флаг repo_sql + DATABASE_URL) или supabase-js — выбирает lib/db/bot
+  const store = botStore();
+  if (store) return store;
   memory ??= new MemoryBotStore(); // локально без Supabase: живёт до перезапуска
   return memory;
 }

@@ -1,0 +1,22 @@
+// А3в: области, переведённые с supabase-js на Kysely, и правило выбора пути — чистая логика (без окружения), под тесты.
+//
+// Область начинает «за флагом»: prod: false → Kysely только где включён флаг repo_sql (Preview / staging: FLAGS_ON=*,
+// локально, CI). Перевод в проде — отдельный PR «repo_sql: <область> в проде» (prod: true) после проверки на staging.
+// Kysely берётся, только если задан DATABASE_URL; иначе — прежний путь supabase-js (e2e в CI, Preview до настройки env).
+// Флаг repo_sql в FLAGS_ON Production не ставить: он включил бы разом все области «за флагом».
+// Когда все области prod: true и supabase-js нигде не нужен — PR «убрать флаг repo_sql» (docs/REPOSITORY.md §6).
+
+export type SqlArea = keyof typeof SQL_AREAS;
+
+export const SQL_AREAS = {
+  /** А3в, пилот: хранилище бота — bot_users, bot_settings (lib/db/bot). Содержимого семей нет. */
+  bot: { prod: false, chat: "А3в" },
+} as const satisfies Record<string, { prod: boolean; chat: string }>;
+
+export type SqlChoice = "sql" | "supabase";
+
+/** Каким путём идёт область. configured — задан DATABASE_URL; flagOn — флаг repo_sql (окружение). */
+export function chooseSqlPath(area: SqlArea, s: { configured: boolean; flagOn: boolean }): SqlChoice {
+  if (!s.configured) return "supabase";
+  return SQL_AREAS[area].prod || s.flagOn ? "sql" : "supabase";
+}

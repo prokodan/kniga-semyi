@@ -1,0 +1,151 @@
+# Repository: запросы на обычном Postgres (Kysely)
+
+Волна А3 (`docs/ARCH_PLAN.md` §2 п. 4, §3; `docs/adr/0001-portability-regions.md` §2.1). Цель — ходить в базу не через
+supabase-js → PostgREST (HTTPS-круг и служебные операторы на каждый запрос), а через свой слой на обычном Postgres:
+работать с управляемым Postgres региона kz1 и иметь транзакции вместо `rpc`. Каркас и пилот — чат А3в (10.12), issue #952.
+
+## 1. Что есть
+
+| Файл | Что |
+| --- | --- |
+| `lib/db/sql/index.ts` | вход (server-only): `sqlFor("<область>")` → `Db` или `null`, `withTx`, `json`, `now`; пул pg из `DATABASE_URL` — один на экземпляр функции |
+| `lib/db/sql/core.ts` | `createDb`, `withTx`, `json()`, типы `Db` / `Tx` / `DbOrTx` (без окружения — для тестов) |
+| `lib/db/sql/config.ts` | настройки пула для serverless, режим пулера, TLS (§4) |
+| `lib/db/sql/parsers.ts` | разбор значений, одинаковый в pg и PGlite (§3) |
+| `lib/db/sql/areas.ts` | реестр переведённых областей и правило «какой путь» (§6) |
+| `lib/db/sql/schema.ts` | **сгенерировано** — типы всех таблиц `public` из миграций (`npm run db:types`) |
+| `lib/db/sql/codegen.ts`, `scripts/db-types.ts` | генерация типов: миграции → PGlite → `information_schema` → `schema.ts`, без доступа к базе |
+| `lib/db/sql/testing/pglite.ts` | Kysely над PGlite с тем же `PostgresDialect`, что в проде; `migratedPglite()` |
+| тесты | `sql.test.ts` (типы, транзакция, откат, вложенность, очередь, пул), `schema.test.ts` (schema.ts не устарел), `guard.test.ts` (правила §2), `pg.test.ts` (настоящий pg + Postgres, в CI пропускается) |
+| пилот | `lib/db/bot/` — хранилище бота (`bot_users`, `bot_settings`): `sql.ts` (Kysely), `supabase.ts` (прежний путь, перенесён без изменений), `index.ts` (`botStore()`), `store.test.ts` (контракт на память и Kysely) |
+
+Зависимости: `kysely` (построитель запросов с типами, без кодогенерации в рантайме, без своих зависимостей) и `pg`
+(драйвер; Next 16 сам держит его внешним пакетом сервера). `@types/pg` — dev. `kysely-codegen` не берём: ему нужна живая
+база, а у нас типы строятся из миграций в PGlite (`codegen.ts`, 100 строк).
+
+## 2. Правила
+
+1. **Драйвер и Kysely — только в `lib/db/**`.** Домен (`lib/book`, `lib/pipeline`, `app/**`) знает интерфейс хранилища
+   (`BotStore`, `PipelineRepo`, …), а не Kysely. Сторож — `lib/db/sql/guard.test.ts`.
+2. **Без сырого SQL в областях.** В `lib/db/<область>/sql.ts` — только построитель Kysely (`selectFrom`, `insertInto … onConflict`,
+   `updateTable`, `deleteFrom`, `fn`, подзапросы). Нужен `sql\`…\`` (функция Postgres, оконная функция, `for update skip locked`) —
+   помощник с именем в `lib/db/sql/` (как `json()`, `now()`) + тест. Сторож запрещает `sql` из `kysely` и `CompiledQuery.raw` вне `lib/db/sql/**`.
+3. **Db — только через `sqlFor("<область>")`**, не `getSql()`: иначе путь не зависит от флага. Методы хранилища принимают
+   `DbOrTx` — тогда их можно вызвать внутри чужой транзакции.
+4. **Транзакции — `withTx(db, async (tx) => …)`.** Всё внутри — одно соединение; исключение → `rollback` и исключение
+   дальше. Вложенный `withTx(tx, …)` работает во внешней транзакции. Внутри — только запросы к базе: без `fetch`, ИИ и
+   хранилища файлов (транзакция держит соединение пулера). Новые `rpc` и SQL-функции не пишем — атомарность здесь (ADR 0001 §2.1).
+5. **jsonb — только `json(v)`.** Тип колонки (`JsonParam`) не примет объект напрямую: pg отправил бы JS-массив как массив Postgres.
+6. **Состояние сессии запрещено** (пулер в transaction mode, §4): `SET` без `LOCAL`, `LISTEN/NOTIFY`, advisory-блокировки
+   сессии, временные таблицы, именованные prepared statements. `set local …` — только внутри `withTx`.
+7. **Узкие select:** перечислять колонки (`select([...])`), не `selectAll()` на таблицах с содержимым семьи — перед
+   шифрованием (А4) это обязательное условие (`docs/ARCH_PLAN.md` §2 п. 5).
+8. **Миграция → `npm run db:types`** в том же PR (иначе падает `schema.test.ts`). Миграции по-прежнему только добавляют.
+9. **Счётчик `.from` — только вниз** (`scripts/debt-baseline.json`): переведённая область уходит в `lib/db/<область>/`,
+   после PR — `node scripts/debt-check.mjs --update`.
+
+## 3. Типы значений и отличия от supabase-js
+
+| Postgres | supabase-js (PostgREST) | `lib/db/sql` | Что делать при переводе |
+| --- | --- | --- | --- |
+| `int8` / `bigint` | число | число (вне `MAX_SAFE_INTEGER` — ошибка) | ничего |
+| `timestamptz` | `"2026-12-10T01:05:00.123456+00:00"` | `"2026-12-10T01:05:00.123Z"` (UTC, мс) | сравнивать как время, не строки; `new Date()` читает оба |
+| `date` | `"2026-12-10"` | `"2026-12-10"` | ничего |
+| `numeric` | число | **строка** `"1.50"` | `Number(x)` там, где ждали число (деньги — осторожно) |
+| `jsonb` | объект | объект | запись — `json(v)` |
+| `text[]`, `uuid[]` | массив | массив | ничего |
+| enum | строка | объединение строк в типах | ничего |
+| нет строки | `maybeSingle` → `null` | `executeTakeFirst` → `undefined` | `?? null` |
+| ошибка | `{ error }` | исключение | обернуть: `"<таблица>: <текст>"`, как раньше; текст без данных семьи |
+| `upsert` | `on conflict (pk) do update` всех переданных колонок | `onConflict((oc) => oc.column(...).doUpdateSet({...}))` | перечислить те же колонки |
+| `.select("a, b(c)")` (вложенные связи) | JOIN через PostgREST | явный `innerJoin` / `leftJoin` или второй запрос | проверить порядок и дубли |
+| `count: "exact", head: true` | число | `select((eb) => eb.fn.countAll().as("n"))` | `Number(n)` не нужен — int8 уже число |
+
+## 4. Пул и `DATABASE_URL` (Vercel)
+
+Vercel — serverless (Fluid compute): экземпляр живёт минуты, обслуживает несколько запросов, экземпляров — десятки.
+Поэтому `DATABASE_URL` указывает на **пулер Supabase (Supavisor) в transaction mode**, а пул на экземпляр маленький:
+`max` 3 (`DATABASE_POOL_MAX`, 1…20), простой 5 с, соединение живёт ≤ 60 с, процесс не держится сокетами.
+
+| Режим | Адрес | Где |
+| --- | --- | --- |
+| **transaction** | `…pooler.supabase.com:6543` | Vercel (Production и Preview). Соединение базы выдаётся на транзакцию — правило §2 п. 6 |
+| session | `…pooler.supabase.com:5432` | долгие процессы: скрипты, воркер (А2б), контейнер (А2а) |
+| прямое | `db.<ref>.supabase.co:5432` | только IPv6 — **с Vercel не работает** |
+
+TLS: `sslmode` в строке игнорируется (в pg параметры строки перебивают настройки) — слой ставит TLS сам: шифрование
+всегда (кроме `localhost` и `sslmode=disable`); проверка сертификата — если задан `DATABASE_CA_CERT` (PEM из Supabase:
+Settings → Database → SSL Configuration), иначе без проверки цепочки. Строка подключения не печатается никогда; в логах
+только `[sql] область bot: Kysely (transaction)` — раз на экземпляр.
+
+**Данилу — Vercel Env (значения — из Supabase → Connect → «Transaction pooler»):**
+
+| Переменная | Production | Preview |
+| --- | --- | --- |
+| `DATABASE_URL` | пулер **прод**-проекта, порт 6543, пользователь `postgres.<ref>` | пулер **staging**-проекта (`kniga-semyi-staging`), порт 6543 |
+| `DATABASE_CA_CERT` | желательно (PEM целиком) | желательно |
+| `DATABASE_POOL_MAX` | не задавать (3) | не задавать |
+
+Пока пилот не включён в проде, `DATABASE_URL` в Production ни на что не влияет (флаг `repo_sql` там выключен) — его
+можно задать заранее. Пароль — пароль базы проекта (Settings → Database), не service-ключ.
+
+## 5. Шаблон перевода области (для следующих чатов)
+
+Чат = одна область из §7. Поведение для семей не меняется; флаг — `repo_sql` (уже есть).
+
+1. **Найти границу.** Интерфейс хранилища области (`FamilyStore`, `PipelineRepo`, …; ADR 0001 §1 — их 17) или, если его
+   нет, вынести запросы страницы / ручки в функции `lib/db/<область>/…` с интерфейсом. `Memory*` остаётся для тестов.
+2. **Перенести прежний адаптер** `Supabase*` в `lib/db/<область>/supabase.ts` **без изменений** (только импорты).
+3. **Написать `lib/db/<область>/sql.ts`** — `Sql*` с тем же интерфейсом, конструктор `(db: DbOrTx)`; §3 — что проверить в
+   каждом запросе; ошибки — `"<таблица>: …"`. Где был `rpc` ради атомарности — `withTx` (SQL-функцию не удалять: её зовёт
+   прежний путь до выкатки).
+4. **Выбор** — `lib/db/<область>/index.ts`: `sqlFor("<область>") ? new Sql…(db) : new Supabase…(getDb())`; вызывающий код
+   берёт хранилище оттуда. Область — строкой в `SQL_AREAS` (`lib/db/sql/areas.ts`) с `prod: false`.
+5. **Тесты:** один контрактный тест на `Memory*` и `Sql*` (PGlite, `migratedPglite()` + `pgliteDb()`), как `lib/db/bot/store.test.ts`;
+   отдельно — транзакции области (откат на середине), выбор адаптера (Preview + `DATABASE_URL` → Sql; Production → Supabase).
+6. **Счётчик:** `node scripts/debt-check.mjs --update`, закоммитить `scripts/debt-baseline.json` (только вниз).
+7. **PR:** «[код] Repository: <область> на Kysely», `Флаг: repo_sql`; e2e и e2e-prod идут прежним путём (в CI нет
+   `DATABASE_URL`), путь SQL проверяют тесты PGlite и staging. В «📝 Заметки» — что проверить на staging руками.
+8. **Staging:** превью PR с `DATABASE_URL` (Preview) и `FLAGS_ON=*` → область на Kysely; пройти её экраны, в логах Vercel —
+   `[sql] область <имя>: Kysely`.
+9. **В прод — отдельным PR** «repo_sql: <область> в проде» (`prod: true`) после проверки на staging; откат — revert этого PR.
+10. **Через неделю в проде** без ошибок — PR «убрать supabase-путь <область>»: удалить `supabase.ts` и ветку выбора.
+
+## 6. Флаг `repo_sql` и выкатка
+
+Путь области (`chooseSqlPath`): нет `DATABASE_URL` → supabase-js всегда; есть → Kysely, если у области `prod: true` **или**
+включён флаг `repo_sql`. Флаг в Production выключен; на Preview / staging (`FLAGS_ON=*`), локально и в CI — включён.
+В `FLAGS_ON` Production `repo_sql` **не ставить**: он разом включил бы все области «за флагом», в том числе непроверенные.
+Флаг убирается, когда у всех областей `prod: true` и `supabase.ts` удалены; тогда же — `@supabase/supabase-js` остаётся
+только для Storage (до ObjectStore, А3а) и уходит из `package.json` последним.
+
+## 7. План областей
+
+`.from` — вызовы вне `lib/db` на 10.12 (`scripts/debt-check.mjs`), плюс 39 вызовов внутри `lib/db` (`access` 14,
+`token-service` 9, `ai-cache` 7, `photos` 4, `access-log` 2, `token-core` 2, `refresh-queue` 1). Часы — агент вместе с CI
+(оценки `docs/ARCH_PLAN.md` §3, уточнены по счёту). Очередь — ADR 0001 §2.6: содержимое семьи первым (без него нет шифрования А4).
+
+| № | Область | `.from` | rpc | Часы | Модель | Заметки |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | ✅ пилот: хранилище бота `lib/db/bot` | 7 → 0 | — | — | Opus | А3в; в прод — PR `prod: true` после staging |
+| 1 | `lib/db/*` (access, tokens, ai-cache, photos, access-log, refresh-queue) | 39 (в lib/db) | — | 5 | Sonnet | вход семьи; `refresh-queue` — захват через `for update skip locked` (помощник в `lib/db/sql`) |
+| 2 | ручки семьи `app/api/*` (kiosk 19, center 14, families 5, checkout 3, voice 3, stories 2, ai 1, chapter-status 1) | 48 | — | 6 | Sonnet | `health` (3) — в № 9 |
+| 3 | `lib/pipeline` | 29 | — | 5 | Sonnet | состояние конвейера; согласовать с очередью `jobs` (А2б) |
+| 4 | `lib/interview` | 32 | — | 5 | Sonnet | |
+| 5 | `lib/book` (+ `components` 1, `app/listen` 1) | 55 | 3 | 6 + 6 | Opus | `chapter_refresh_mark / _claim / _finish` → `withTx`; хаб книги — до 11 последовательных запросов → меньше кругов |
+| 6 | `lib/voice` 21, `lib/tale` 17, `lib/tree` 11, `lib/decisions` 11, `lib/entities` 6, прочие `lib/*` 6 | 72 | — | 8 | Sonnet | можно двумя чатами |
+| 7 | `app/admin` | 86 | — | 7 | Sonnet | после обезличивания (ADR 0003) |
+| 8 | `lib/quality` 37, `lib/bot` (ops) 8, `lib/ai` 7 | 52 | 3 (`bot`) | 6 | Sonnet | `rpc` `bot_limits` и др. читают системные таблицы — вызов функции через помощник в `lib/db/sql` |
+| 9 | `scripts` 36, `app/api/health` 3, `lib/analytics` | 39 | 3 | 5 | Sonnet | `rpc` метрик (`lib/analytics`) — так же; скрипты с содержимым семей — в воркер региона (А2) |
+| | **итого** | **413 + 39** | 9 | **≈ 59 ч** | | |
+
+Каждая строка — по шаблону §5; `prod: true` — отдельным маленьким PR после staging.
+
+## 8. Ограничения и что проверить
+
+- PGlite — одно соединение: параллельные транзакции в тестах идут по очереди; видимость между соединениями проверяет
+  `pg.test.ts` на настоящем Postgres (`SQL_TEST_DATABASE_URL`, прогнан локально на PostgreSQL 16 в А3в).
+- Supavisor в transaction mode проверен только по документации — **проверить на staging** (пилот: `/api/cron/pulse` и
+  тревога раскрытия читают `bot_settings`).
+- `numeric` → строка: при переводе областей с деньгами (`ai_usage`, `ai_providers`, `demo_orders`) — явное `Number()`.
+- Регион kz1 (А2в): там свой пулер (PgBouncer / Odyssey) в transaction mode — те же правила §2 п. 6.
