@@ -1,0 +1,668 @@
+// СГЕНЕРИРОВАНО: npm run db:types (scripts/db-types.ts ← supabase/migrations через PGlite). Руками не править.
+// Типы значений — как отдаёт слой lib/db/sql (parsers.ts): int8 → number, timestamptz → строка ISO, numeric → строка.
+// ColumnType<чтение, вставка, обновление>: jsonb пишется только через json(v), время — строкой ISO или Date.
+import type { ColumnType, Generated, GeneratedAlways } from "kysely";
+import type { JsonParam, JsonValue } from "./core";
+
+export type Timestamp = ColumnType<string, string | Date, string | Date>;
+export type Numeric = ColumnType<string, string | number, string | number>;
+export type Json = ColumnType<JsonValue, JsonParam, JsonParam>;
+
+export interface AccessLog {
+  id: GeneratedAlways<number>;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+  actor_kind: string;
+  actor_id: string;
+  family_id: string | null;
+  action: string;
+  resource: string | null;
+  reason_code: string | null;
+  ticket: string | null;
+  ip_hash: string | null;
+}
+
+export interface AiCache {
+  input_hash: string;
+  step: string;
+  provider: string;
+  model: string;
+  output: Json;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  family_id: string | null;
+  expires_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface AiProviders {
+  provider: string;
+  enabled: Generated<boolean>;
+  paid: Generated<boolean>;
+  daily_budget_usd: ColumnType<string | null, string | number | null, string | number | null>;
+  monthly_budget_usd: ColumnType<string | null, string | number | null, string | number | null>;
+  cooldown_minutes: Generated<number>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface AiRoutes {
+  step: string;
+  providers: Json;
+  pinned_provider: string | null;
+  timeout_ms: Generated<number>;
+  enabled: Generated<boolean>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface AiUsage {
+  id: GeneratedAlways<number>;
+  step: string;
+  provider: string;
+  model: string;
+  status: string;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  audio_seconds: ColumnType<string | null, string | number | null, string | number | null>;
+  images: number | null;
+  cost_usd: ColumnType<string, string | number | undefined, string | number>;
+  latency_ms: number | null;
+  error: string | null;
+  story_id: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  env: Generated<string>;
+  family_id: string | null;
+}
+
+export interface AppSettings {
+  key: string;
+  value: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface BookChapters {
+  id: Generated<string>;
+  family_id: string;
+  storyteller_id: string;
+  block: string;
+  lang: Generated<string>;
+  title: string | null;
+  text: string | null;
+  story_order: Generated<string[]>;
+  captions: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  epigraph: string | null;
+  source_hash: string;
+  scores: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  checks: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  gaps: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  status: Generated<string>;
+  error: string | null;
+  attempts: Generated<number>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  link: string | null;
+  link_hash: string | null;
+  review: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+}
+
+export interface BookLangConsents {
+  id: Generated<string>;
+  family_id: string;
+  storyteller_id: string | null;
+  reason: string;
+  from_langs: string[];
+  langs: string[];
+  text: string;
+  agreed_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface Books {
+  id: Generated<string>;
+  family_id: string;
+  status: Generated<"draft" | "building" | "ready" | "failed">;
+  title: string | null;
+  cover: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  pdf_url: string | null;
+  page_count: number | null;
+  error: string | null;
+  built_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface BotSettings {
+  chat_id: number;
+  prefs: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface BotUsers {
+  tg_id: number;
+  name: string;
+  github_login: string | null;
+  role: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface ChapterRefresh {
+  family_id: string;
+  storyteller_id: string;
+  block: string;
+  first_marked_at: ColumnType<string, string | Date | undefined, string | Date>;
+  due_at: ColumnType<string, string | Date | undefined, string | Date>;
+  reasons: Generated<string[]>;
+  running_until: ColumnType<string | null, string | Date | null, string | Date | null>;
+  rerun: Generated<boolean>;
+  run_id: string | null;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface DemoOrders {
+  id: Generated<string>;
+  family_id: string;
+  product: string;
+  amount_kzt: number;
+  extras: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  status: Generated<"created" | "paid_demo" | "cancelled">;
+  provider: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  paid_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface Extras {
+  id: Generated<string>;
+  family_id: string;
+  type: string;
+  status: Generated<string>;
+  data: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface Families {
+  id: Generated<string>;
+  name: string;
+  access_token: Generated<string | null>;
+  gift_date: string | null;
+  source: Generated<"family" | "kiosk">;
+  contact: string | null;
+  archive_consent: Generated<boolean>;
+  is_demo: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  labs: Generated<string[]>;
+  book_langs: Generated<string[]>;
+  culture_packs: Generated<string[]>;
+  welcome_autoplayed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  welcome_done_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  region: string | null;
+}
+
+export interface FamilyConsents {
+  id: Generated<string>;
+  family_id: string;
+  storyteller_id: string | null;
+  kind: Generated<string>;
+  policy_version: string;
+  consent_version: string;
+  method: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface FamilyDecisions {
+  id: Generated<string>;
+  family_id: string;
+  kind: string;
+  key: string;
+  choice: string | null;
+  payload: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  decided_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface FamilyEntities {
+  id: Generated<string>;
+  family_id: string;
+  kind: string;
+  name_ru: string;
+  name_ko: string | null;
+  description: string | null;
+  story_ids: Generated<string[]>;
+  source: Generated<string>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  birth_year: number | null;
+  death_year: number | null;
+  gender: string | null;
+  same_as: string | null;
+  photo_url: string | null;
+  name_kk: string | null;
+  birth_place: string | null;
+}
+
+export interface FamilyRelations {
+  id: Generated<string>;
+  family_id: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  kind: string;
+  source: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface FamilySpellings {
+  id: Generated<string>;
+  family_id: string;
+  entity_id: string | null;
+  from_ru: string | null;
+  to_ru: string | null;
+  from_ko: string | null;
+  to_ko: string | null;
+  source: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface FamilyTokens {
+  id: Generated<string>;
+  family_id: string;
+  token_hash: string;
+  kind: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  last_used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface FamilyWordVoice {
+  id: Generated<string>;
+  family_id: string;
+  word: string;
+  word_key: string;
+  lang: Generated<string>;
+  say: string;
+  source: Generated<string>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface KioskVolunteers {
+  id: Generated<string>;
+  name: string;
+  active: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PinAttempts {
+  id: GeneratedAlways<number>;
+  scope: string;
+  ip_hash: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface ProductEvents {
+  id: GeneratedAlways<number>;
+  family_id: string;
+  kind: string;
+  props: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface QualityDigestItems {
+  item_id: string;
+  feedback_at: Timestamp;
+  digest_id: string | null;
+  findings: Generated<number>;
+  analyzed_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface QualityDigests {
+  id: Generated<string>;
+  trigger: Generated<string>;
+  status: Generated<string>;
+  items_seen: Generated<number>;
+  items_analyzed: Generated<number>;
+  findings_new: Generated<number>;
+  findings_merged: Generated<number>;
+  calls: Generated<number>;
+  cost_usd: ColumnType<string, string | number | undefined, string | number>;
+  proposed: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  error: string | null;
+  started_at: ColumnType<string, string | Date | undefined, string | Date>;
+  finished_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface QualityFindings {
+  id: Generated<string>;
+  feedback_id: string | null;
+  feedback_ids: Generated<string[]>;
+  item_ids: Generated<string[]>;
+  link_ids: Generated<string[]>;
+  pair: string;
+  component: string;
+  severity: Generated<string>;
+  summary: string;
+  evidence: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  fix: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  fingerprint: string;
+  count: Generated<number>;
+  status: Generated<string>;
+  proposal_id: string | null;
+  digest_id: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  decision: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+}
+
+export interface QualityItems {
+  id: Generated<string>;
+  run_id: string;
+  position: Generated<number>;
+  title: string | null;
+  src_text: string;
+  out_text: string;
+  lang_from: string;
+  lang_to: string;
+  step: Generated<string>;
+  focus_terms: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface QualityPersonas {
+  id: Generated<string>;
+  pair: string;
+  pack: Generated<string>;
+  name: string;
+  bio: string;
+  speech_style: Generated<string>;
+  tags: Generated<string[]>;
+  status: Generated<string>;
+  source: Generated<string>;
+  seed_key: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface QualityProposals {
+  id: Generated<string>;
+  pair: string;
+  findings: Generated<string[]>;
+  components: Generated<string[]>;
+  branch: string | null;
+  pr_number: number | null;
+  pr_url: string | null;
+  files: Generated<string[]>;
+  issues: Generated<number[]>;
+  summary: Generated<string>;
+  eval_before: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  eval_after: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  status: Generated<string>;
+  reject_reason: string | null;
+  trigger: Generated<string>;
+  run_id: string | null;
+  error: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface QualityRuns {
+  id: Generated<string>;
+  kind: string;
+  ref_id: string;
+  pair: string;
+  commit_sha: string | null;
+  prompt_versions: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  models: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  env: Generated<string>;
+  status: Generated<string>;
+  calls: Generated<number>;
+  cost_usd: ColumnType<string, string | number | undefined, string | number>;
+  error: string | null;
+  batch: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface QualityTexts {
+  id: Generated<string>;
+  pair: string;
+  persona_id: string | null;
+  event: Generated<string>;
+  text_src: string;
+  nuance_tags: Generated<string[]>;
+  focus_terms: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  status: Generated<string>;
+  source: Generated<string>;
+  seed_key: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface ReviewFeedback {
+  id: Generated<string>;
+  item_id: string;
+  paragraph: Generated<number>;
+  edited_text: string | null;
+  ratings: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  comment: string | null;
+  skipped: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  terms: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+}
+
+export interface ReviewItems {
+  id: Generated<string>;
+  link_id: string;
+  position: Generated<number>;
+  kind: string;
+  source_lang: string;
+  target_lang: string;
+  title: string | null;
+  source_text: string;
+  model_text: string;
+  prompt_version: string | null;
+  persona: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  focus_terms: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  item_ref: string | null;
+}
+
+export interface ReviewLinks {
+  id: Generated<string>;
+  token_hash: string;
+  pair: string;
+  mode: Generated<string>;
+  reviewer_label: string;
+  items_set: string;
+  expires_at: Timestamp;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  kind: string | null;
+  criteria: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  ui_lang: string | null;
+  completed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface Sessions {
+  id: Generated<string>;
+  family_id: string;
+  storyteller_id: string;
+  mode: Generated<"family" | "kiosk">;
+  volunteer_id: string | null;
+  state: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  started_at: ColumnType<string, string | Date | undefined, string | Date>;
+  ended_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface Stories {
+  id: Generated<string>;
+  family_id: string;
+  storyteller_id: string;
+  session_id: string | null;
+  question_id: string | null;
+  block: string | null;
+  audio_url: string | null;
+  duration_sec: ColumnType<string | null, string | number | null, string | number | null>;
+  transcript: string | null;
+  text_ru: string | null;
+  text_ko: string | null;
+  title: string | null;
+  title_ko: string | null;
+  quote: string | null;
+  quote_ko: string | null;
+  facts: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  followups: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  status: Generated<"uploaded" | "transcribing" | "editing" | "translating" | "ready" | "failed" | "skipped">;
+  error: string | null;
+  sort_order: number | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  parent_story_id: string | null;
+  kick_attempts: Generated<number>;
+  step_started_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  deferred_followup: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  addition_pending: Generated<boolean>;
+  question_text: string | null;
+  touched: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  fragments: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  audio_parts: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  transcript_live: string | null;
+  asr_unsure: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+}
+
+export interface StoryTexts {
+  story_id: string;
+  lang: string;
+  title: string | null;
+  text: string | null;
+  quote: string | null;
+  origin: Generated<string>;
+  status: Generated<string>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface Storytellers {
+  id: Generated<string>;
+  family_id: string;
+  name: string;
+  name_ko: string | null;
+  birth_year: number | null;
+  death_year: number | null;
+  birth_place: string | null;
+  photo_url: string | null;
+  consent_audio_url: string | null;
+  consent_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  spoken_langs: Generated<string[]>;
+  entity_id: string | null;
+  gender: string | null;
+}
+
+export interface TaleAccess {
+  id: Generated<string>;
+  family_id: string;
+  kind: string;
+  source: string;
+  order_id: string | null;
+  rewrites_left: Generated<number>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface VoiceClips {
+  hash: string;
+  kind: string;
+  text: string;
+  synth_text: string;
+  voice: string;
+  style: Generated<string>;
+  model: string;
+  used_model: string | null;
+  take: Generated<number>;
+  path: string | null;
+  mime: string | null;
+  bytes: number | null;
+  duration_ms: number | null;
+  status: Generated<string>;
+  error: string | null;
+  family_id: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  public: Generated<boolean>;
+  orig_path: string | null;
+  audio_version: Generated<number>;
+  audio: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+}
+
+export interface VoiceEvents {
+  id: Generated<string>;
+  family_id: string | null;
+  outcome: string;
+  kind: string;
+  wait_ms: number | null;
+  reason: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  filler: Generated<boolean>;
+  total_ms: number | null;
+  bridge_neutral: Generated<boolean>;
+  stages: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+}
+
+export interface VoiceLibrary {
+  text_key: string;
+  spec_key: string;
+  text: string;
+  kind: string;
+  ref: string | null;
+  takes: Generated<string[]>;
+  round: Generated<number>;
+  chosen: number | null;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface VoiceSettings {
+  key: string;
+  value: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface DB {
+  access_log: AccessLog;
+  ai_cache: AiCache;
+  ai_providers: AiProviders;
+  ai_routes: AiRoutes;
+  ai_usage: AiUsage;
+  app_settings: AppSettings;
+  book_chapters: BookChapters;
+  book_lang_consents: BookLangConsents;
+  books: Books;
+  bot_settings: BotSettings;
+  bot_users: BotUsers;
+  chapter_refresh: ChapterRefresh;
+  demo_orders: DemoOrders;
+  extras: Extras;
+  families: Families;
+  family_consents: FamilyConsents;
+  family_decisions: FamilyDecisions;
+  family_entities: FamilyEntities;
+  family_relations: FamilyRelations;
+  family_spellings: FamilySpellings;
+  family_tokens: FamilyTokens;
+  family_word_voice: FamilyWordVoice;
+  kiosk_volunteers: KioskVolunteers;
+  pin_attempts: PinAttempts;
+  product_events: ProductEvents;
+  quality_digest_items: QualityDigestItems;
+  quality_digests: QualityDigests;
+  quality_findings: QualityFindings;
+  quality_items: QualityItems;
+  quality_personas: QualityPersonas;
+  quality_proposals: QualityProposals;
+  quality_runs: QualityRuns;
+  quality_texts: QualityTexts;
+  review_feedback: ReviewFeedback;
+  review_items: ReviewItems;
+  review_links: ReviewLinks;
+  sessions: Sessions;
+  stories: Stories;
+  story_texts: StoryTexts;
+  storytellers: Storytellers;
+  tale_access: TaleAccess;
+  voice_clips: VoiceClips;
+  voice_events: VoiceEvents;
+  voice_library: VoiceLibrary;
+  voice_settings: VoiceSettings;
+}

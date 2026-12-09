@@ -1,12 +1,11 @@
 import "server-only";
 // А1е: серверная часть раскрытия — запись в access_log, тревога в бот (существующий механизм P1a: тот же чат, те же
 // настройки «Тревоги сервиса», критичная — со звуком), семья для проверки. Без базы (локально) — память процесса.
-import { getDbOrNull } from "@/lib/db";
 import { appendAccessLog, familyDemoFlag } from "@/lib/db/access-log";
 import { appEnvRaw } from "@/lib/hosting";
+import { botStore } from "@/lib/db/bot";
 import { getBotConfig } from "@/lib/bot/config";
 import { decideAlert, DEFAULT_PREFS } from "@/lib/bot/notify";
-import { SupabaseBotStore } from "@/lib/bot/store";
 import { createTelegram, escapeHtml } from "@/lib/bot/telegram";
 import type { AccessEntry, AlertResult } from "./flow";
 
@@ -33,8 +32,8 @@ export function envLabel(): string {
 export async function sendAccessAlert(text: string): Promise<AlertResult> {
   const cfg = getBotConfig();
   if (!cfg.telegramToken || !cfg.chatId) return { sent: false, reason: "бот не настроен (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)" };
-  const db = getDbOrNull();
-  const prefs = db ? await new SupabaseBotStore(db).getPrefs(cfg.chatId).catch(() => DEFAULT_PREFS) : DEFAULT_PREFS;
+  const store = botStore(); // А3в: Kysely за флагом repo_sql или supabase-js
+  const prefs = store ? await store.getPrefs(cfg.chatId).catch(() => DEFAULT_PREFS) : DEFAULT_PREFS;
   const d = decideAlert(true, prefs, new Date());
   if (!d.deliver) return { sent: false, reason: d.reason };
   try {

@@ -1,6 +1,6 @@
 // Хранилище бота: участники (bot_users) и настройки уведомлений (bot_settings).
-// В проде — Supabase с service-ключом; без базы и в тестах — память.
-import type { SupabaseClient } from "@supabase/supabase-js";
+// Адаптеры к базе — в lib/db/bot (А3в): Kysely (lib/db/bot/sql.ts, флаг repo_sql) и прежний supabase-js
+// (lib/db/bot/supabase.ts); выбор — botStore() из lib/db/bot. Без базы и в тестах — память (MemoryBotStore).
 import { DEFAULT_PREFS, type Prefs } from "./notify";
 
 export type Role = "danil" | "vlad";
@@ -50,21 +50,21 @@ export type RunnerState = {
 export type AlertState = Record<string, { text: string; since: string; sentAt: string; critical: boolean }>;
 
 /** Служебная строка bot_settings (chat_id = -2): prefs = AlertState. */
-const ALERTS_ROW = -2;
+export const ALERTS_ROW = -2;
 
 /** Служебная строка bot_settings (chat_id = -3): prefs = RunnerState (P1e). */
-const RUNNER_ROW = -3;
+export const RUNNER_ROW = -3;
 
 export type BalanceProvider = "gemini" | "openai";
 export type Balances = Partial<Record<BalanceProvider, { usd: number; at: string }>>;
 
 /** Служебная строка bot_settings (chat_id = -1): prefs = Balances. */
-const BALANCES_ROW = -1;
+export const BALANCES_ROW = -1;
 
 export type LastDigest = { html: string; at: string };
 
 /** Служебная строка bot_settings (chat_id = 0, у Telegram такого чата нет): prefs = { html, at } последней сводки. */
-const LAST_DIGEST_ROW = 0;
+export const LAST_DIGEST_ROW = 0;
 
 export class MemoryBotStore implements BotStore {
   users = new Map<number, BotUser>();
@@ -112,72 +112,5 @@ export class MemoryBotStore implements BotStore {
   }
   async saveRunnerState(s: RunnerState) {
     this.runner = structuredClone(s);
-  }
-}
-
-export class SupabaseBotStore implements BotStore {
-  constructor(private db: SupabaseClient) {}
-
-  async getUser(tgId: number) {
-    const { data, error } = await this.db.from("bot_users").select("tg_id,name,github_login,role").eq("tg_id", tgId).maybeSingle();
-    if (error) throw new Error(`bot_users: ${error.message}`);
-    return (data as BotUser | null) ?? null;
-  }
-  async upsertUser(u: BotUser) {
-    const { error } = await this.db.from("bot_users").upsert({ ...u, updated_at: new Date().toISOString() });
-    if (error) throw new Error(`bot_users: ${error.message}`);
-    return u;
-  }
-  async listUsers() {
-    const { data, error } = await this.db.from("bot_users").select("tg_id,name,github_login,role");
-    if (error) throw new Error(`bot_users: ${error.message}`);
-    return (data ?? []) as BotUser[];
-  }
-  async getPrefs(chatId: string) {
-    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", chatId).maybeSingle();
-    if (error) throw new Error(`bot_settings: ${error.message}`);
-    return { ...DEFAULT_PREFS, ...((data?.prefs as Partial<Prefs> | undefined) ?? {}) };
-  }
-  async savePrefs(chatId: string, prefs: Prefs) {
-    const { error } = await this.db
-      .from("bot_settings")
-      .upsert({ chat_id: chatId, prefs, updated_at: new Date().toISOString() });
-    if (error) throw new Error(`bot_settings: ${error.message}`);
-  }
-  /** Служебные строки bot_settings (chat_id ≤ 0): один обращение к таблице на чтение и на запись. */
-  private async readRow<T>(chatId: number): Promise<T | undefined> {
-    const { data, error } = await this.db.from("bot_settings").select("prefs").eq("chat_id", chatId).maybeSingle();
-    if (error) throw new Error(`bot_settings: ${error.message}`);
-    return data?.prefs as T | undefined;
-  }
-  private async writeRow(chatId: number, prefs: unknown) {
-    const { error } = await this.db.from("bot_settings").upsert({ chat_id: chatId, prefs, updated_at: new Date().toISOString() });
-    if (error) throw new Error(`bot_settings: ${error.message}`);
-  }
-
-  async getLastDigest() {
-    const d = await this.readRow<Partial<LastDigest>>(LAST_DIGEST_ROW);
-    return d?.html && d.at ? { html: d.html, at: d.at } : null;
-  }
-  async saveLastDigest(d: LastDigest) {
-    await this.writeRow(LAST_DIGEST_ROW, d);
-  }
-  async getBalances() {
-    return ((await this.readRow<Balances>(BALANCES_ROW)) ?? {}) as Balances;
-  }
-  async saveBalances(b: Balances) {
-    await this.writeRow(BALANCES_ROW, b);
-  }
-  async getAlertState() {
-    return ((await this.readRow<AlertState>(ALERTS_ROW)) ?? {}) as AlertState;
-  }
-  async saveAlertState(s: AlertState) {
-    await this.writeRow(ALERTS_ROW, s);
-  }
-  async getRunnerState() {
-    return ((await this.readRow<RunnerState>(RUNNER_ROW)) ?? {}) as RunnerState;
-  }
-  async saveRunnerState(s: RunnerState) {
-    await this.writeRow(RUNNER_ROW, s);
   }
 }
