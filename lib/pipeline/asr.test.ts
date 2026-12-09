@@ -63,7 +63,7 @@ async function runTranscribe(opts: { packs: string[]; spoken?: SpokenLang[]; mix
       return { text: "Мы жили в Уштабе.", language: "ru" } as unknown as AiOutput<S>;
     },
   };
-  const patch = await transcribe({ story: story(), ai, repo, bank: null as never });
+  const patch = await transcribe({ story: story(), ai, repo, bank: { get: () => undefined } as never });
   return { input: inputs[0]!, patch };
 }
 
@@ -158,7 +158,7 @@ describe("смешанная речь (#418, флаг spoken_mixed)", () => {
     expect(dropUnclearShort("Тополь", "title")).toBe("Тополь");
   });
 
-  it("edit: с флагом «[неразборчиво]» не попадает в главу; без флага — как раньше (вход edit тот же)", async () => {
+  it("edit: «[неразборчиво]» не попадает в главу при любом spoken_mixed (edit v2 — единственный путь, 2C-3); вход edit тот же", async () => {
     const out = { text_ru: "Ездили в Караганду. Там [неразборчиво] пели.", title: "Праздники", quote: "Там [неразборчиво] пели", facts: [] };
     async function runEdit(mixedOn: boolean) {
       const repo = new MemoryPipelineRepo();
@@ -180,7 +180,7 @@ describe("смешанная речь (#418, флаг spoken_mixed)", () => {
     expect(on.input).toEqual(off.input);
     expect(on.patch.text_ru).toBe("Ездили в Караганду.");
     expect(on.patch.quote).toBeNull();
-    expect(off.patch.text_ru).toBe(out.text_ru);
+    expect(off.patch.text_ru).toBe("Ездили в Караганду.");
   });
 
   it("eval: кейсы таблицы #418 — слово семьи сохранено во всех", () => {

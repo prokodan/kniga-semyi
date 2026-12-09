@@ -56,7 +56,7 @@ async function run(opts: { spoken?: SpokenLang[]; flagOn?: boolean; heard?: stri
       return { text: opts.heard ?? "Мы тогда жили в Уштабе.", language: "ru" } as unknown as AiOutput<S>;
     },
   };
-  const patch = await transcribe({ story: story(), ai, repo, bank: null as never });
+  const patch = await transcribe({ story: story(), ai, repo, bank: { get: () => undefined } as never });
   return { input: inputs[0] as AiInput<"transcribe">, patch };
 }
 

@@ -334,7 +334,7 @@ describe("#643 / #576: шаг assemble ответил не по формату �
     const s = scripted(t, isLink, ["format", "format", "format", "format"]);
     const res = await runChapterUnit(t.db, s.ai, t.key("childhood"));
     expect(res).toMatchObject({ status: "ИИ недоступен — повторит таймер" });
-    expect(res.note).toMatch(/неверный формат/);
+    expect(res.note).toMatch(/bad_format/); // хвост А1в: код причины, не текст исключения
     expect(s.seen).toHaveLength(3);
     expect(t.chapter("childhood")!.link_hash ?? null).toBeNull(); // шаг связки повторит таймер (#548)
   });

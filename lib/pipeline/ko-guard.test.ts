@@ -124,11 +124,11 @@ describe("все поля перевода и промпт повтора", () =
   });
 });
 
-describe("шаг translate конвейера (#468): повтор только с флагом book_assembler", () => {
+describe("шаг translate конвейера (#468): повтор по замечанию — у всех (2C-3)", () => {
   const story = { id: "s1", family_id: "f1", text_ru: "Родился я в 1952 году. Младший брат Гешка всё время болел.", title: "Рождение", quote: "Родился я в 1952 году." } as never;
   const bad = { text_ko: "나는 1년에 태어났다. 게슈카 오빠는 늘 아팠다.", title_ko: "탄생", quote_ko: "나는 1년에 태어났다.", names: [{ ru: "Гешка", ko: "게슈카" }] };
   const good = { text_ko: "나는 1952년에 태어났다. 남동생 게슈카는 늘 아팠다.", title_ko: "탄생", quote_ko: "나는 1952년에 태어났다.", names: [{ ru: "Гешка", ko: "게슈카" }] };
-  const ctx = (flagOn: boolean, answers: unknown[]) => {
+  const ctx = (answers: unknown[]) => {
     const inputs: Record<string, unknown>[] = [];
     return {
       inputs,
@@ -136,34 +136,25 @@ describe("шаг translate конвейера (#468): повтор только 
         story,
         bank: new Map(),
         ai: { run: async (_s: string, i: Record<string, unknown>) => (inputs.push(i), answers[Math.min(inputs.length - 1, answers.length - 1)]) },
-        repo: { bookAssembler: async () => flagOn },
+        repo: {},
       } as never,
     };
   };
 
-  it("флаг выключен: один вызов, вход без retry_note, перевод как вернула модель (RU+KR прода не меняется)", async () => {
+  it("год и старшинство искажены → один повтор с замечанием; повтор не помог — исправление без ИИ", async () => {
     const { translate } = await import("./steps/translate");
-    const c = ctx(false, [bad, good]);
-    const patch = await translate(c.ctx);
-    expect(c.inputs).toHaveLength(1);
-    expect(c.inputs[0]).toEqual({ text_ru: (story as { text_ru: string }).text_ru, title: "Рождение", quote: "Родился я в 1952 году." });
-    expect(patch.text_ko).toBe(bad.text_ko);
-  });
-
-  it("флаг включён: год и старшинство искажены → один повтор с замечанием; повтор не помог — исправление без ИИ", async () => {
-    const { translate } = await import("./steps/translate");
-    const c = ctx(true, [bad, good]);
+    const c = ctx([bad, good]);
     const patch = await translate(c.ctx);
     expect(c.inputs).toHaveLength(2);
     expect(c.inputs[0]).not.toHaveProperty("retry_note");
     expect(String(c.inputs[1]!.retry_note)).toMatch(/1952.*Гешка/s);
     expect(patch.text_ko).toBe(good.text_ko);
-    const stubborn = ctx(true, [bad, bad]);
+    const stubborn = ctx([bad, bad]);
     const fixed = await translate(stubborn.ctx);
     expect(fixed.text_ko).toBe("나는 1952년에 태어났다. 남동생 게슈카는 늘 아팠다.");
     expect(fixed.quote_ko).toBe("나는 1952년에 태어났다.");
-    // чистый перевод с флагом — без повтора (тот же вход и ключ кэша, что без флага)
-    const clean = ctx(true, [good]);
+    // чистый перевод — без повтора (первый вход без retry_note — ключ кэша прежний)
+    const clean = ctx([good]);
     await translate(clean.ctx);
     expect(clean.inputs).toHaveLength(1);
   });

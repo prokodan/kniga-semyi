@@ -42,6 +42,10 @@ export function schemaErrorCode(issues: readonly { code: string; path: readonly 
 
 /** Причина попытки роутера (статус вызова или фиксированный текст пропуска модели) → код. */
 export function reasonCode(reason: string): string {
+  // 2C-3: сбой формата ответа — свой код (повтор и следующая модель, а не «модель недоступна»); текст причины — фиксированный
+  // текст роутера («неверный формат: …», «ответ не JSON»), значения полей в него не попадают
+  if (/^error: неверный формат/.test(reason)) return "bad_format";
+  if (/^error: ответ не JSON/.test(reason)) return "not_json";
   const status = /^(rate_limited|timeout|error)\b/.exec(reason)?.[1];
   if (status) return status;
   if (/^остывает/.test(reason)) return "cooling_down";

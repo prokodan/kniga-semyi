@@ -56,8 +56,6 @@ export interface PipelineRepo {
    * null / нет реализации — как до #418.
    */
   mixedPacks?(story: Story): Promise<string[] | null>;
-  /** #426: включён ли семье флаг book_assembler (edit с парами «уточнение → ответ»). false / нет реализации — как до #426. */
-  bookAssembler?(story: Story): Promise<boolean>;
   /** #98: записи-уточнения этой истории (parent_story_id = id). Нет реализации — только то, что приклеило интервью. */
   children?(story: Story): Promise<Pick<Story, "id" | "transcript" | "status" | "created_at">[]>;
   /** #98: более ранние основные истории того же рассказчика (не пропущенные) — чтобы не повторять рассказ в двух главах. */
@@ -66,7 +64,7 @@ export interface PipelineRepo {
   familyEntities?(story: Story): Promise<FamilyEntity[]>;
   /** #102: дописать в словарь семьи сущности собранной главы (source='family' не перезаписывается). */
   saveEntities?(story: Story, drafts: EntityDraft[]): Promise<void>;
-  /** #265: дописать древо семьи после словаря (без ИИ, идемпотентно; только при флаге family_tree). Нет — не трогаем. */
+  /** #265: дописать древо семьи после словаря (без ИИ, идемпотентно). Нет реализации — не трогаем. */
   updateTree?(story: Story): Promise<void>;
   /** #121 #124: запомнить корейское написание (только где name_ko ещё пусто — первая глава задаёт его для всей книги). */
   saveSpellings?(story: Story, spellings: { id: string; name_ko: string }[]): Promise<void>;
@@ -82,15 +80,10 @@ export interface PipelineRepo {
   /** #231: пересборка — убрать переводы ИИ без колонок (kk): иначе перевод старого текста остался бы в книге. */
   dropTranslations?(story: Story): Promise<void>;
   /**
-   * #233: культурные пакеты семьи (флаг culture_packs) — по ним текст вопроса для edit и уточнение после поздней
-   * расшифровки. null / нет реализации — банк V0, как сейчас.
+   * #233: культурные пакеты семьи — по ним текст вопроса для edit и уточнение после поздней расшифровки.
+   * null / нет реализации — банк V0.
    */
   culturePacks?(story: Story): Promise<string[] | null>;
-  /**
-   * asr_v2: включён ли семье флаг asr_v2 (контекст живой расшифровки и вторая расшифровка для книги). false / нет
-   * реализации / сбой — как до asr_v2: расшифровка одна.
-   */
-  asrV2?(story: Story): Promise<boolean>;
 }
 
 export interface TextFields {
@@ -292,16 +285,6 @@ export class MemoryPipelineRepo implements PipelineRepo {
   async mixedPacks(story: Story) {
     return this.mixedOn ? (this.packs.get(story.family_id) ?? ["general", "koryo"]) : null;
   }
-  /** #426: флаг book_assembler в памяти выключен — тесты включают сами (edit v2 только по явному включению). */
-  bookAssemblerOn = false;
-  async bookAssembler() {
-    return this.bookAssemblerOn;
-  }
-  /** asr_v2: флаг в памяти выключен — тесты включают сами (вторая расшифровка только по явному включению). */
-  asrV2On = false;
-  async asrV2() {
-    return this.asrV2On;
-  }
   /** #233: пакеты семей (тесты кладут сами); нет — null (банк V0). */
   packs = new Map<string, string[] | null>();
   async culturePacks(story: Story) {
@@ -325,38 +308,35 @@ export class MemoryPipelineRepo implements PipelineRepo {
 
 const MAX_AUDIO_BYTES = 19 * 1024 * 1024; // inline-аудио Gemini ограничено ~20 МБ на запрос
 
+/** Флаги языков семьи и древо (lib/flags, lib/source-flag, lib/tree — server-only, поэтому снаружи). Нет — выключено. */
+export interface SupabasePipelineOptions {
+  /** #231: включён ли флаг lang_kk семье. */
+  langKk?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
+  /** #265: древо семьи после словаря. Нет — не трогаем. */
+  tree?: (family: Pick<Family, "id" | "labs">) => Promise<void>;
+  /** #300: включён ли флаг spoken_kk семье (расшифровка по языку рассказа). */
+  spokenKk?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
+  /** #418: включён ли флаг spoken_mixed семье (смешанная речь). */
+  mixed?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
+}
+
+const off = () => false;
+
 export class SupabasePipelineRepo implements PipelineRepo {
+  private langKk: NonNullable<SupabasePipelineOptions["langKk"]>;
+  private tree: SupabasePipelineOptions["tree"] | null;
+  private spokenKk: NonNullable<SupabasePipelineOptions["spokenKk"]>;
+  private mixed: NonNullable<SupabasePipelineOptions["mixed"]>;
+
   constructor(
     private db: SupabaseClient,
     private bucket = "audio",
-    /** #231: включён ли флаг lang_kk семье (lib/flags — server-only, поэтому снаружи). Нет — выключен. */
-    private langKk: (family: Pick<Family, "id" | "labs" | "source">) => boolean = () => false,
-    /** #233: включён ли флаг culture_packs семье. Нет — выключен (банк V0, подсказки корё). */
-    private packsOn: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
-    /** #265: древо семьи после словаря (lib/tree и lib/flags — server-only, поэтому снаружи). Нет — не трогаем. */
-    private tree: ((family: Pick<Family, "id" | "labs">) => Promise<void>) | null = null,
-    /** #300: включён ли флаг spoken_kk семье. Нет — выключен (расшифровка как раньше). */
-    private spokenKk: (family: Pick<Family, "id" | "labs" | "source">) => boolean = () => false,
-    /** #418: включён ли флаг spoken_mixed семье. Нет — выключен (расшифровка и глава как раньше). */
-    private mixed: (family: Pick<Family, "id" | "labs" | "source">) => boolean = () => false,
-    /** #426: включён ли флаг book_assembler семье. Нет — выключен (edit как раньше). */
-    private assembler: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
-    /** asr_v2: включён ли флаг asr_v2 семье. Нет — выключен (расшифровка одна, как раньше). */
-    private asr: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
-  ) {}
-
-  async asrV2(story: Story) {
-    // "*": labs — колонка миграции #223; ошибка / нет семьи — выключен (как до asr_v2)
-    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
-    if (error || !data) return false;
-    return this.asr(data as Pick<Family, "id" | "labs">);
-  }
-
-  async bookAssembler(story: Story) {
-    // "*": labs — колонка миграции #223; ошибка / нет семьи — выключен (как до #426)
-    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
-    if (error || !data) return false;
-    return this.assembler(data as Pick<Family, "id" | "labs">);
+    opts: SupabasePipelineOptions = {},
+  ) {
+    this.langKk = opts.langKk ?? off;
+    this.tree = opts.tree ?? null;
+    this.spokenKk = opts.spokenKk ?? off;
+    this.mixed = opts.mixed ?? off;
   }
 
   async mixedPacks(story: Story) {
@@ -381,18 +361,17 @@ export class SupabasePipelineRepo implements PipelineRepo {
 
   async updateTree(story: Story) {
     if (!this.tree) return;
-    // "*": labs появились миграцией — до migrate запрос не должен падать
+    // "*": до migrate запрос не должен падать
     const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
     if (error) throw new Error(`семья истории: ${error.message}`);
     await this.tree((data ?? { id: story.family_id }) as Pick<Family, "id" | "labs">);
   }
 
   async culturePacks(story: Story) {
-    // "*": culture_packs / labs — колонки миграций #230 / #223; ошибка / нет семьи — банк V0
+    // "*": culture_packs — колонка миграции #230; ошибка / нет семьи — банк V0. 2C-3: пакеты у всех (флаг culture_packs не читаем).
     const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
     if (error || !data) return null;
-    const family = data as Pick<Family, "id" | "labs" | "source" | "culture_packs">;
-    return familyPacks(family, this.packsOn(family));
+    return familyPacks(data as Pick<Family, "id" | "source" | "culture_packs">, true);
   }
 
   async getStory(id: string) {
@@ -438,7 +417,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
   }
   async nameHints(story: Story) {
     try {
-      return await loadNameHints(this.db, story.storyteller_id, this.packsOn);
+      return await loadNameHints(this.db, story.storyteller_id, () => true); // 2C-3: пакеты семьи у всех
     } catch {
       return nameHints({}); // без карточки — хотя бы словарь
     }

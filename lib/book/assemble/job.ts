@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { BLOCKS } from "@/content/questions/blocks";
 import { SPINE, resolveBankV2, spineFor } from "@/content/questions/spine";
 import type { AiRouter } from "@/lib/ai/router";
+import { errorText } from "@/lib/ai/error-code"; // хвост А1в: в записи ошибок — код, не текст исключения
 import { AiUnavailableError } from "@/lib/ai/types";
 import { BEHEST_TR_VERSION, legacyBehest, readBehest, type StoredBehest } from "@/lib/book/level/behest";
 import { translateBehest } from "@/lib/book/level/behest-run";
@@ -384,14 +385,14 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       if (unrated && Date.now() - Date.parse(unrated.at) < unratedPause(unrated.tries)) return { unit: "—", status: UNRATED_STATUS, more: false, note: "ждёт повтора оценки" };
       const judgeOpts = { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) };
       const keepUnrated = async (e: JudgeUnratedError): Promise<UnitResult> => {
-        const next: JudgeUnrated = { at: new Date().toISOString(), tries: (unrated?.tries ?? 0) + 1, reason: e.message.slice(0, 300) };
+        const next: JudgeUnrated = { at: new Date().toISOString(), tries: (unrated?.tries ?? 0) + 1, reason: errorText(e) };
         await upsert(db, key, base, {
           source_hash: hash,
           status: "checking",
           checks: [...ru.checks.filter((x) => x.check !== "coherence"), { check: "coherence", severity: "info", detail: `${UNRATED_STATUS}: оценщик ответил не по формату (попытка ${next.tries})` }],
           scores: { ...ru.scores, judge_unrated: next },
         });
-        return { unit: "judge", status: UNRATED_STATUS, more: false, note: e.message.slice(0, 200) };
+        return { unit: "judge", status: UNRATED_STATUS, more: false, note: errorText(e) };
       };
       // ОТК (docs/v2/QUALITY_OTK.md §3): показ решает попарное сравнение «глава против рассказов
       // по отдельности» — тот же маршрут judge, те же страховки (судья ≠ сборщик, «неверный формат» — не отказ). Проверки
@@ -508,7 +509,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
     }
     return { unit: "—", status: ru.status, more: false };
   } catch (e) {
-    if (e instanceof AiUnavailableError) return { unit: "—", status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
+    if (e instanceof AiUnavailableError) return { unit: "—", status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
     throw e;
   }
 }
@@ -594,9 +595,9 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     } catch (e) {
       if (!(e instanceof AiUnavailableError)) throw e;
       const tries = (p.judgeTries ?? 0) + 1;
-      if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "judge", detail: `судья фактов не ответил ${tries} раза: ${e.message.slice(0, 120)}` }], { judgeTries: tries });
+      if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "judge", detail: `судья фактов не ответил ${tries} раза: ${errorText(e)}` }], { judgeTries: tries });
       await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, judgeTries: tries } } });
-      return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
+      return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
     }
     const issues = factIssues(facts);
     const models = { ...p.models, judge: facts.model || rec.models.judge };
@@ -609,9 +610,9 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     if (!(e instanceof AiUnavailableError)) throw e;
     // модель записи недоступна — таймер повторит; после POLISH_JUDGE_TRIES неудач — исходная глава (не держим главу)
     const tries = (p.polishTries ?? 0) + 1;
-    if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "empty", detail: `модель записи не ответила ${tries} раза: ${e.message.slice(0, 120)}` }], { polishTries: tries });
+    if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "empty", detail: `модель записи не ответила ${tries} раза: ${errorText(e)}` }], { polishTries: tries });
     await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, polishTries: tries } } });
-    return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
+    return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
   }
 }
 
@@ -698,11 +699,11 @@ async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookCha
   } catch (e) {
     if (!(e instanceof AiUnavailableError)) throw e;
     if (tries >= MAX_BACK_ATTEMPTS) {
-      await upsert(db, key, lang, { source_hash: hash, status: "ready", scores: { ...tr.scores, backAttempts: tries, back: { meaning: null, major: [], minor: 0, review: false, model: "", error: e.message.slice(0, 200) } } });
-      return { unit: `back:${lang}`, status: "ready — без обратного перевода", more: true, note: e.message.slice(0, 200) };
+      await upsert(db, key, lang, { source_hash: hash, status: "ready", scores: { ...tr.scores, backAttempts: tries, back: { meaning: null, major: [], minor: 0, review: false, model: "", error: errorText(e) } } });
+      return { unit: `back:${lang}`, status: "ready — без обратного перевода", more: true, note: errorText(e) };
     }
     await upsert(db, key, lang, { source_hash: hash, scores: { ...tr.scores, backAttempts: tries } });
-    return { unit: `back:${lang}`, status: "ИИ недоступен — повторит таймер", more: false, note: e.message.slice(0, 200) };
+    return { unit: `back:${lang}`, status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
   }
 }
 
@@ -754,8 +755,8 @@ async function behestUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: L
     const done = t.texts.filter(Boolean).length;
     return { unit: `behest:${lang}`, status: `«Наказ»: переведено ${done} из ${phrases.length}`, more: true, ...(t.reasons.length ? { note: t.reasons.join("; ").slice(0, 200) } : {}) };
   } catch (e) {
-    if (e instanceof AiUnavailableError) return { unit: "behest", status: "ИИ недоступен — «Наказ» пока только на языке рассказа", more: false, note: e.message.slice(0, 200) };
-    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: «Наказ» — ${e instanceof Error ? e.message : e}`);
+    if (e instanceof AiUnavailableError) return { unit: "behest", status: "ИИ недоступен — «Наказ» пока только на языке рассказа", more: false, note: errorText(e) };
+    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: «Наказ» — ${errorText(e)}`);
     return null;
   }
 }
@@ -816,9 +817,9 @@ async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Lo
       seconds.push(sec ? { index: span.index, audio: src.audio, ...sec } : null);
     }
   } catch (e) {
-    if (e instanceof AiUnavailableError) return { unit: "align", status: "ИИ недоступен — секунды куска повторит таймер", more: false, note: e.message.slice(0, 200) };
+    if (e instanceof AiUnavailableError) return { unit: "align", status: "ИИ недоступен — секунды куска повторит таймер", more: false, note: errorText(e) };
     // файла нет / битый — без секунд: плеер играет весь рассказ, заново не пробуем
-    note = e instanceof Error ? e.message.slice(0, 200) : String(e);
+    note = errorText(e);
     seconds = piece.spans!.map(() => null);
   }
   const next = { ...stored, in: stored.in!.map((p, i) => (i === todo ? { ...p, seconds } : p)) };
@@ -941,7 +942,7 @@ async function linkUnit(
     return null;
   } catch (e) {
     if (e instanceof AiUnavailableError) throw e;
-    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: связка — ${e instanceof Error ? e.message : e}`);
+    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: связка — ${errorText(e)}`);
     return null;
   }
 }

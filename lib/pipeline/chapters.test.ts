@@ -49,7 +49,9 @@ function setup() {
   const ai = {
     async run<S extends AiStep>(step: S, input: AiInput<S>, o?: Parameters<typeof router.run>[2]): Promise<AiOutput<S>> {
       if (step === "edit") {
-        const t = (input as AiInput<"edit">).transcript;
+        // edit v2 (2C-3 — единственный путь): основной ответ + ответы пар — склеиваем, как было во входе edit v1
+        const e = input as AiInput<"edit">;
+        const t = [e.transcript, ...(e.followups ?? []).map((f) => f.answer)].join("\n\n");
         edits.push({ storyId: o?.storyId ?? "", transcript: t });
         // глава = источник как есть: так видно, что именно в неё попало
         return { text_ru: t, title: "Глава", quote: "", facts: [] } as AiOutput<S>;

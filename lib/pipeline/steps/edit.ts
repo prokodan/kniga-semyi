@@ -1,12 +1,11 @@
 // Шаг 2: бережная редактура → text_ru, title, quote, facts.
 // Вход — слова рассказчика: основной ответ + его ответы на уточнения (тексты наших уточнений не добавляем).
-// #426 (флаг book_assembler): основной ответ + пары «уточнение → ответ» (lib/pipeline/edit-v2.ts, prompts/edit.v2.md).
+// #426: основной ответ + пары «уточнение → ответ» (lib/pipeline/edit-v2.ts, prompts/edit.v2.md) — единственный путь (2C-3).
 // #98: сначала собираем источник главы — приклеиваем записи-уточнения, которые интервью не успело добавить,
 // и убираем предложения, уже рассказанные в более ранней главе (одна история — одна глава).
 import { spineItemsForQuestion } from "@/content/questions/spine";
 import type { AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
-import { dropUnclear, dropUnclearShort } from "../asr";
 import { editInputV2, finishEditV2, withAsrFix } from "../edit-v2";
 import { cleanFacts, entitiesForEdit, lowerDroppedPlaces } from "../entities";
 import { attachChildren, dropRepeats, fullSource, joinParts } from "../sources";
@@ -53,37 +52,19 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
     text_ru: lowerDroppedPlaces(o.text_ru, o.facts, transcript, reference, dictionary).text,
     facts: cleanFacts(o.facts, transcript, reference),
   });
-  // #426 (флаг book_assembler, docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ» → prompts/edit.v2.md; ответ
-  // модели правим без ИИ словами рассказчика (родство, время, «[неразборчиво]», вопрос в тексте). Флаг выключен —
-  // ветка ниже не меняется: вход, prompts/edit.md и ключ ai_cache как до #426 (тест edit-v2.test.ts).
-  if (repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false))) {
-    // #485: вопрос, который реально прозвучал (формулировка интервью по костяку); нет — вопрос банка, как раньше
-    const asked = story.question_text?.trim();
-    const v2 = editInputV2(asked ? { ...base, questionText: asked } : base, deduped.parts, followups);
-    // Флаг asr_v2: + asr_unsure (сомнительные места книжной расшифровки, чат A, #849; null — тогда []) →
-    // к prompts/edit.v2.md дописывается prompts/edit.asr.md: очевидные ошибки распознавания редактор исправляет по смыслу.
-    // Флаг выключен — вход, промпт и ключ ai_cache edit v2 прежние (тест edit-asr.test.ts).
-    const asrFix = Boolean(repo.asrV2 && (await repo.asrV2(story).catch(() => false)));
-    const input = asrFix ? withAsrFix(v2, story.asr_unsure) : v2;
-    const raw = await ai.run("edit", input, { storyId: story.id, familyId: story.family_id, deadline });
-    const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
-    // #547: рассказ о предках (пункт костяка «Жеті ата») — цепочку раскладываем лесенкой и в тексте истории
-    const ancestors = Boolean(story.question_id && spineItemsForQuestion(story.question_id).some((i) => /жеті ата|жети ата|колен/i.test(i.title)));
-    const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors });
-    const t = tidy({ text_ru: done.text_ru, facts: done.facts });
-    return { ...keep, text_ru: t.text_ru, title: done.title, quote: done.quote, facts: t.facts };
-  }
-  const out = tidy(await ai.run("edit", { transcript, ...base }, { storyId: story.id, familyId: story.family_id, deadline }));
-  // #418 (флаг spoken_mixed): «[неразборчиво]» в текст главы не попадает — предложение выпадает, слово не угадываем.
-  // Ответ модели (и кэш) тот же; расшифровка с […] остаётся в stories.transcript. Флаг выключен — как раньше.
-  if (repo.mixedPacks && (await repo.mixedPacks(story).catch(() => null)) !== null) {
-    return {
-      ...keep,
-      text_ru: dropUnclear(out.text_ru).text,
-      title: dropUnclearShort(out.title, "title") ?? out.title,
-      quote: dropUnclearShort(out.quote, "quote"),
-      facts: out.facts,
-    };
-  }
-  return { ...keep, text_ru: out.text_ru, title: out.title, quote: out.quote, facts: out.facts };
+  // #426 (docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ» → prompts/edit.v2.md; ответ модели правим без ИИ
+  // словами рассказчика (родство, время, «[неразборчиво]», вопрос в тексте). 2C-3: единственный путь (edit v1 удалён).
+  // #485: вопрос, который реально прозвучал (формулировка интервью по костяку); нет — вопрос банка
+  const asked = story.question_text?.trim();
+  const v2 = editInputV2(asked ? { ...base, questionText: asked } : base, deduped.parts, followups);
+  // asr_v2: + asr_unsure (сомнительные места книжной расшифровки, #849; null — тогда []) → к prompts/edit.v2.md
+  // дописывается prompts/edit.asr.md: очевидные ошибки распознавания редактор исправляет по смыслу.
+  const input = withAsrFix(v2, story.asr_unsure);
+  const raw = await ai.run("edit", input, { storyId: story.id, familyId: story.family_id, deadline });
+  const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
+  // #547: рассказ о предках (пункт костяка «Жеті ата») — цепочку раскладываем лесенкой и в тексте истории
+  const ancestors = Boolean(story.question_id && spineItemsForQuestion(story.question_id).some((i) => /жеті ата|жети ата|колен/i.test(i.title)));
+  const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors });
+  const t = tidy({ text_ru: done.text_ru, facts: done.facts });
+  return { ...keep, text_ru: t.text_ru, title: done.title, quote: done.quote, facts: t.facts };
 };
