@@ -3,7 +3,6 @@ import { ElderForm } from "@/components/kiosk/ElderForm";
 import { kGhost } from "@/components/kiosk/ui";
 import { currentVolunteerId, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { getKioskStore } from "@/app/api/kiosk/_lib/store";
-import { kioskNewFamilyFlag } from "@/lib/flags/kiosk-switch";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +10,6 @@ export const dynamic = "force-dynamic";
 export default async function KioskNewPage() {
   await requireKiosk();
   const [volunteers, current] = await Promise.all([getKioskStore().listVolunteers(), currentVolunteerId()]);
-  // #728: поле «Пол рассказчика» — только если у новой семьи будет флаг storyteller_gender (чат 2A: снимок v2+ киоска — есть)
-  const genderOn = kioskNewFamilyFlag("storyteller_gender");
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6 sm:px-8">
       <header className="flex min-h-18 flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
@@ -21,7 +18,7 @@ export default async function KioskNewPage() {
           ← Очередь дня
         </Link>
       </header>
-      <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} {...(genderOn ? { genderOn } : {})} />
+      <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} />
     </main>
   );
 }

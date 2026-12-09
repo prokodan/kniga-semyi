@@ -556,29 +556,24 @@ export interface SpineEval {
 }
 
 /**
- * Прогон для комментария eval в PR. С настоящей моделью: «Корни» у всех четырёх личностей с флагом (у Сәуле — ещё и без
- * флага: «до»), точечные кейсы. Лимит вызовов — `maxCalls` на прогон личности. Семьи RU + KZ (saule, oksana) — в режиме
+ * Прогон для комментария eval в PR. С настоящей моделью: «Корни» у всех четырёх личностей, точечные кейсы (#926: прогона
+ * «без флага» нет). Лимит вызовов — `maxCalls` на прогон личности. Семьи RU + KZ (saule, oksana) — в режиме
  * «меньше вызовов» (у них флаг lang_kk): проверяется completeness.nextv2.md; lyudmila, nikolai — completeness.v2.md + next_question.v2.md.
  */
 export async function runSpineEval(ai: Run, o: { real: boolean; personas: Persona[]; maxCalls?: number; blocks?: LifeBlock[] }): Promise<SpineEval> {
   const blocks = o.blocks ?? ["roots"];
   const maxCalls = o.maxCalls ?? 40;
   const walks: SpineEval["walks"] = [];
-  let before: SpineWalk | null = null;
   let aiCalls = 0;
   for (const persona of o.personas) {
     const fewerCalls = (persona.bookLangs ?? []).includes("kk");
-    if (persona.key === "saule") {
-      before = await walkInterview({ persona, ai, flag: false, fewerCalls, blocks, maxCalls });
-      aiCalls += before.aiCalls;
-    }
+    // #926 (чат 2C-7): прогона «без флага» больше нет — интервью только v2+, он повторял бы тот же код
     const walk = await walkInterview({ persona, ai, flag: true, fewerCalls, blocks, maxCalls });
     aiCalls += walk.aiCalls;
     walks.push({ walk, check: checkWalk(walk, persona) });
   }
   const cases = o.real ? await runCases(ai) : [];
-  const saule = o.personas.find((p) => p.key === "saule");
-  return { real: o.real, before, walks, beforeCheck: before && saule ? checkWalk(before, saule) : null, cases, aiCalls: aiCalls + cases.length };
+  return { real: o.real, before: null, walks, beforeCheck: null, cases, aiCalls: aiCalls + cases.length };
 }
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");

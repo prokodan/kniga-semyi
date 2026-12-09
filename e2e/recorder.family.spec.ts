@@ -4,7 +4,7 @@
 // Микрофон — заглушка: MediaRecorder отдаёт куски WAV раз в timeslice, как настоящий (start(1000)).
 // Снимки 390×844 — e2e-screens/recorder/ (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
-import { wav, continueAfterChapter, agreeConsent, SAVED_WAIT, SAVED } from "./support";
+import { wav, continueAfterChapter, agreeConsent, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const RESTORED = /Нашли запись, которую вы не успели отправить/;
@@ -114,7 +114,7 @@ for (const c of CASES) {
       await agreeConsent(page);
       await page.getByRole("button", { name: "Создать книгу" }).click();
       await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-      await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+      await startFirstStory(page);
       await page.waitForURL(/\/record\//);
     });
 

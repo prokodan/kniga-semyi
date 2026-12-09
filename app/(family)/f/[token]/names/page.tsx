@@ -3,7 +3,6 @@ import Link from "next/link";
 import { getBookView } from "@/lib/book/build";
 import { getFamilyByToken } from "@/lib/db/access";
 import { entityService } from "@/lib/entities";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate, uiHasKorean } from "@/lib/pipeline/langs";
@@ -22,7 +21,7 @@ export const metadata: Metadata = { title: "Словарь имён · Книг�
 // только базовая пара. Два языка — страница байт в байт как раньше.
 // #411: корейские подписи (우리 이야기, 이름 사전, 사람 / 장소 / 낱말) — по базовой паре семьи; поле «По-корейски» — по
 // языкам книги (докупленный корейский у RU + KZ: поле есть, подписи казахской пары).
-// #414 п. 6 (флаг family_review): «Имя верное» / «Место верное» / «Слово верное».
+// #414 п. 6: «Имя верное» / «Место верное» / «Слово верное».
 export default async function NamesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
@@ -32,7 +31,6 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
   const langs = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : all;
   const ko = langs.includes("ko");
   const koUi = uiHasKorean(langs);
-  const review = flag("family_review", { familyId: family.id, labs: family.labs ?? null });
   const ui = langUi(langs);
   const svc = entityService();
   const [entities, chapters, book] = await Promise.all([svc.list(family.id), svc.chapters(family.id), getBookView(family.id)]);
@@ -83,7 +81,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
         </Link>
       )}
 
-      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} review={review} />
+      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} review />
     </main>
   );
 }

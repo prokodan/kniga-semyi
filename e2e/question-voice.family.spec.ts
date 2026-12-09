@@ -11,7 +11,7 @@
 // разблокирует элемент; «играет» 4 с, pause() останавливает. Голос браузера — заглушка speechSynthesis со счётчиком.
 // Снимки 390×844 — e2e-screens/voice/ (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
-import { adminLogin, agreeConsent, audioFile, audioLog, fakeMicrophone, iosAudio, SAVED_WAIT, SAVED } from "./support";
+import { adminLogin, agreeConsent, audioFile, audioLog, fakeMicrophone, iosAudio, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 
@@ -78,7 +78,7 @@ test("#572: вопрос звучит хорошим голосом; без же
     await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     await page.waitForURL(/\/record\//);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   });
@@ -136,7 +136,7 @@ test("#556: «Продолжить запись» после оплаты — н
     await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     await page.waitForURL(/\/record\//);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   });
@@ -284,7 +284,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
     await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
   });
 
@@ -349,7 +349,7 @@ test("#593: отклик сразу после ответа; живой синт
     await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
     const btn = page.getByRole("button", { name: /голос готовится|Прослушать вопрос/ });
     await expect(btn).toBeVisible({ timeout: 15_000 });
@@ -404,7 +404,7 @@ test("#630 (б): расшифровка зависла — первые ≈ 10 �
   await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
 
   // «расшифровка зависла»: ответ ручки answer придерживаем на 14 с — дольше, чем экран показывает только индикатор

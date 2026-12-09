@@ -1,4 +1,4 @@
-// Чат T (флаг chapter_fast; в e2e FLAGS_ON не задан → все флаги включены, ИИ — заглушка):
+// Чат T (очередь пересборки глав; ИИ — заглушка):
 //  1) ответили на последний вопрос раздела → страница раздела «Собираем главу из ваших рассказов…» с этапами → глава
 //     (или рассказы — как решил сборщик) появляется без перезагрузки страницы;
 //  2) три правки в «Решениях» («Проверьте слово») подряд → одна пересборка главы (один вызов шага assemble у семьи).
@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { agreeConsent, audioFile, familyIdByToken, SAVED_WAIT, SAVED } from "./support";
+import { agreeConsent, audioFile, familyIdByToken, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const DIR = "e2e-screens/chapter-fast";
 const SIZE = { width: 390, height: 844 } as const;
@@ -38,7 +38,7 @@ test("ответили на последний вопрос раздела → �
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
 
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 8));
   await page.getByRole("button", { name: "Отправить рассказ" }).click();
@@ -47,8 +47,6 @@ test("ответили на последний вопрос раздела → �
   // Заглушка ИИ собирает главу за секунды — чтобы увидеть «Собираем», последний рассказ раздела держим «в конвейере»
   // (перевод заново), пока не откроем страницу раздела: раздел закрыт, а глава ждёт готовую историю.
   const familyId = await familyIdByToken(token); // А1б: в базе только хэш ссылки
-  // страница раздела — книжный модуль (book_nav в e2e выключен окружением, семьям — через labs, e2e/env.ts)
-  await must("book_nav семье", db().from("families").update({ labs: ["book_nav"] }).eq("id", familyId));
   const roots = async () => ((await db().from("stories").select("id, status").eq("family_id", familyId).eq("block", "roots").is("parent_story_id", null)).data ?? []) as { id: string; status: string }[];
   await expect.poll(async () => (await roots()).map((x) => x.status).join(","), { timeout: 60_000 }).toBe("ready");
   const storyId = (await roots())[0]!.id;
@@ -113,7 +111,7 @@ test("три правки в «Решениях» подряд → одна пе
   const { FAMILY, TELLER, STORY, TOKEN } = keys();
   const d = db();
   await must("удалить семью", d.from("families").delete().eq("id", FAMILY));
-  await must("семья", d.from("families").insert({ id: FAMILY, name: `Очередь глав E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
+  await must("семья", d.from("families").insert({ id: FAMILY, name: `Очередь глав E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"] }));
   await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Ким Чер Су", gender: "m", birth_year: 1941, consent_at: "2026-11-20T10:00:00+05:00" }));
   await must(
     "рассказ",

@@ -1,8 +1,8 @@
 "use client";
-// #677 D (флаг long_record): загрузка длинной записи частями. Часть готова (5 минут) — сразу грузим её в Storage и
+// #677 D: загрузка длинной записи частями. Часть готова (5 минут) — сразу грузим её в Storage и
 // сообщаем серверу (POST /api/stories/parts): он расшифровывает её, пока рассказ идёт. Телефон сел или вкладку
 // закрыли — эти минуты уже на сервере, а на телефоне остаётся черновик. После «Отправить» грузится только последняя
-// часть (и те, что не дошли из-за связи). Флаг выключен — запись одним файлом и обычная загрузка, как раньше.
+// часть (и те, что не дошли из-за связи). Чат 2C-7: флага long_record нет — так у всех.
 import { useCallback, useMemo, useRef } from "react";
 import { recorderLimits, type RecorderLimits } from "./long";
 import { postJson, uploadAudio, uploadBlob } from "./upload";
@@ -15,7 +15,7 @@ export interface UploadedTake {
   parts?: { path: string; durationSec: number }[];
 }
 
-export function useLongRecord({ enabled, token, storytellerId }: { enabled: boolean; token: string; storytellerId: string }) {
+export function useLongRecord({ token, storytellerId }: { token: string; storytellerId: string }) {
   // загрузки частей по их файлу: дубль сбросили («Записать заново») — записи сами уходят вместе с файлами
   const early = useRef(new WeakMap<Blob, Promise<string>>());
 
@@ -51,11 +51,8 @@ export function useLongRecord({ enabled, token, storytellerId }: { enabled: bool
     [storytellerId, token],
   );
 
-  /** Свойства для <Recorder>: с флагом — 20 минут частями по 5 и `onPart`; без — пусто (5:00, один файл). */
-  const recorder = useMemo<Partial<RecorderLimits> & { onPart?: RecorderOptions["onPart"] }>(
-    () => (enabled ? { ...recorderLimits(true), onPart } : {}),
-    [enabled, onPart],
-  );
+  /** Свойства для <Recorder>: 20 минут частями по 5 и `onPart`. */
+  const recorder = useMemo<Partial<RecorderLimits> & { onPart?: RecorderOptions["onPart"] }>(() => ({ ...recorderLimits(true), onPart }), [onPart]);
 
   return { recorder, upload };
 }

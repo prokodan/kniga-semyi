@@ -5,7 +5,6 @@ import { env } from "@/lib/env";
 import { parseRegion } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
-import { newFamilyLabs } from "@/lib/flags/presets";
 import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choices";
 import { errorResponse, ok } from "../_family/http";
 
@@ -55,10 +54,8 @@ const Fields = z.object({
 // клиенты) — семья получает умолчания базы. Чат 2C-1 (07.12): флаги culture_packs / storyteller_gender / consent_v2 сняты.
 // Чат 2C-1 (флаг family_region): region (KZ | RU | KG | UZ | KR | ZZ — «другая страна») → families.region; без флага не читается.
 // Приглашение команды (решение Данила 01.12): invite — билет из формы /start?invite= (HMAC от TEAM_INVITE_SECRET).
-// Верный → флаги казахского и смены языков включены этой семье, семье пишутся labs = newFamilyLabs("family"). Неверный / нет — как без него.
-// Чат 2A (07.12): «новая v2+» — единственная версия: семья по приглашению всегда получает labs = newFamilyLabs("family")
-// (снимок «новой v2+», lib/flags/presets.ts); app_settings invite_mode больше не читается. Семья без приглашения — без
-// labs: флаги v2+ у неё включены по умолчанию (lib/flags/core.ts).
+// Верный → флаги казахского и смены языков включены этой семье на форме. Неверный / нет — как без него.
+// Чат 2C-7: labs новой семье не пишутся (снимков режимов больше нет) — ни по приглашению, ни без него.
 // #577: consent=1 — галочка согласия на /start → строка family_consents (method start,
 // версии документов). Без галочки семья создаётся как раньше (скрипты, старые клиенты), а согласие спросит запасной экран.
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent? }.
@@ -122,7 +119,6 @@ export async function POST(req: Request) {
       },
       photo,
       ...(langs ? { langs } : {}),
-      ...(invited ? { labs: newFamilyLabs("family") } : {}),
       ...(region ? { region } : {}),
     });
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью

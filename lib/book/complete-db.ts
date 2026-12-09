@@ -5,7 +5,6 @@ import "server-only";
 // по тем же данным, что и веха; сборка входа из сессий — чистая (completionInputFromSessions, ./complete-input.ts).
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import type { Family } from "@/lib/types";
 import { bookCompletion, type BookCompletion, type CompletionStory } from "./complete";
 import { completionInputFromSessions, type CompletionInputFull, type SessionPick } from "./complete-input";
@@ -23,7 +22,7 @@ export async function loadCompletionInput(
   stories?: readonly CompletionStory[],
   opts: { covered?: boolean } = {},
 ): Promise<CompletionInputFull> {
-  const withCovered = opts.covered ?? flag("record_loop", { familyId: family.id, labs: family.labs ?? null });
+  const withCovered = opts.covered ?? true; // 1B: веха по закрытым пунктам (чат 2C-7: record_loop у всех)
   const db = getDbOrNull();
   let list: readonly CompletionStory[] = stories ?? [];
   if (!stories) {

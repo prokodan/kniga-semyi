@@ -2,7 +2,6 @@ import { z } from "zod";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { recordingAllowed } from "@/lib/consent";
 import { AccessError, findStoryteller, getFamilyStore, isOwnAudioPath } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { saveAudioParts } from "@/lib/pipeline";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { continueInBackground } from "@/lib/pipeline/chain";
@@ -44,7 +43,6 @@ export async function POST(req: Request) {
     if (!isOwnAudioPath(body.path, view.family.id, st.id, "story")) throw new AccessError("bad_request", "Неверный путь записи");
     const parts = body.parts ?? null;
     if (parts) {
-      if (!flag("long_record", { familyId: view.family.id, labs: view.family.labs ?? null })) throw new AccessError("bad_request", "Длинная запись этой семье не включена");
       if (parts[0]!.path !== body.path || new Set(parts.map((p) => p.path)).size !== parts.length) throw new AccessError("bad_request", "Неверные части записи");
       if (parts.some((p) => !isOwnAudioPath(p.path, view.family.id, st.id, "story"))) throw new AccessError("bad_request", "Неверный путь записи");
     }

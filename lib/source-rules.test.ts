@@ -29,7 +29,7 @@ describe("правило по источнику", () => {
   });
 
   it("остальные флаги источником не закрываются", () => {
-    for (const n of ["book_nav", "consent_v2", "third_lang", "book_assembler", "family_tree"] as const) {
+    for (const n of ["third_lang", "quality_loop", "family_region", "bot_v2"] as const) {
       expect(sourceAllows(n, "kiosk")).toBe(true);
       expect(sourceAllows(n, "center")).toBe(true);
     }

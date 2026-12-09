@@ -7,7 +7,6 @@ import { EDIT_ASR_CASES, addedWords, asrInputOff, asrInputOn, checkAsrEditCase, 
 import { loadPrompt, promptAddenda, promptVariant } from "@/lib/ai/prompts";
 import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
-import { FLAGS } from "@/lib/flags/registry";
 import type { FollowUp, Story } from "@/lib/types";
 import { asrUnsureForEdit, withAsrFix } from "./edit-v2";
 import { MemoryPipelineRepo } from "./repo";
@@ -74,11 +73,6 @@ async function runEdit(opts: { transcript?: string; unsure?: unknown }) {
 }
 
 describe("asr_v2: редактор и ошибки распознавания", () => {
-  it("флаг в реестре, в Production выключен", () => {
-    expect(FLAGS.asr_v2).toBeDefined();
-    expect((FLAGS.asr_v2 as { everyone?: boolean }).everyone).toBeUndefined();
-  });
-
   it("asr_v2 у всех (2C-3): asr_unsure во входе (хотя бы []), к edit.v2.md дописан edit.asr.md", async () => {
     const on = await runEdit({});
     expect(on.asr_unsure).toEqual([]);

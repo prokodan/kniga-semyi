@@ -3,12 +3,11 @@ import { FLAGS, FLAG_NAMES } from "../lib/flags/registry";
 
 /**
  * #518: режим «как в проде» — `E2E_MODE=prod npm run e2e`. Обычный прогон e2e идёт со всеми флагами (список ниже),
- * этот — `FLAGS_ON=none`, как Production. Чат 2A (07.12): в Production флаги v2+ включены всем — /api/health → flags_on =
- * флаги v2+; прогон проверяет путь семьи v2+, приглашение, киоск и исключение «!имя» одной семье. Только проект `prod`
- * (e2e/*.prod.spec.ts). Сборку делать с тем же FLAGS_ON=none (job e2e-prod в ci.yml так и делает).
+ * этот — `FLAGS_ON=none`, как Production. Только проект `prod` (e2e/*.prod.spec.ts). Сборку делать с тем же FLAGS_ON=none
+ * (job e2e-prod в ci.yml так и делает).
  */
 /**
- * Флаги, включённые всем в Production: v2+ (чат 2A) и `everyone` (чат 2C-1: start_v2) — столько в /api/health → flags_on
+ * Флаги, включённые всем в Production: `v2plus` (чат 2C-7 — только языки) и `everyone` — столько в /api/health → flags_on
  * при FLAGS_ON=none. Порядок — как в реестре.
  */
 export const alwaysOnFlags = (): string[] => FLAG_NAMES.filter((n) => FLAGS[n].v2plus || FLAGS[n].everyone);
@@ -16,22 +15,10 @@ export const alwaysOnFlags = (): string[] => FLAG_NAMES.filter((n) => FLAGS[n].v
 export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
 
 /**
- * U1 (#770): обычный прогон — все флаги, КРОМЕ book_nav. Книжный модуль меняет страницу семьи /f целиком (хаб вместо
- * глав), а остальные спеки проверяют главы, «Решения» и куски на прежней странице. Хаб проверяет e2e/book-nav.family.spec.ts
- * на семьях с `families.labs = ["book_nav"]` — тем же путём, каким флаг выкатывается семьям.
- *
- * Чат G3 (#840): и КРОМЕ welcome_intro — приветствие встаёт перед первым вопросом у каждой новой семьи, а спеки идут от
- * «Записать первый рассказ» прямо к вопросу и считают звук. Приветствие проверяет e2e/welcome.family.spec.ts на семьях с
- * `families.labs = ["welcome_intro"]`; семьи в режимах «v2» / «новая v2» (family-mode) получают его из режима.
+ * Обычный прогон — все флаги реестра. Чат 2C-7 (#922): флагов v2+ (book_nav, welcome_intro …) и отката `v1` больше нет —
+ * у каждой семьи хаб книги /f и приветствие рассказчика перед первым вопросом, как в проде.
  */
-export const E2E_OFF_FLAGS: readonly string[] = ["book_nav", "welcome_intro"];
-/**
- * Чат 2A (07.12): флаги v2+ (в том числе book_nav и welcome_intro) теперь включены всем по умолчанию — окружение их не
- * выключает. Чтобы матрица обычного прогона осталась прежней (book_nav и welcome_intro — только семьям из labs), список
- * начинается с отката `v1` (lib/flags/core.ts, FLAGS_V1): флаги v2+ решает этот список, как до 07.12. «Как в проде»
- * (v2+ у всех) — job e2e-prod. Перевод спеков на хаб книги и приветствие — PR 2C+.
- */
-export const E2E_FLAGS_ON = ["v1", ...FLAG_NAMES.filter((n) => !E2E_OFF_FLAGS.includes(n))].join(",");
+export const E2E_FLAGS_ON = FLAG_NAMES.join(",");
 
 export const E2E_ENV = {
   FLAGS_ON: E2E_PROD_MODE ? "none" : E2E_FLAGS_ON,

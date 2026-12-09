@@ -6,7 +6,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_ENTITIES, DEMO_FAMILY, DEMO_STORY_SEEDS, DEMO_TALE } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, openFirstSection, startFirstStory, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
 
 const T = DEMO_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
@@ -33,7 +33,8 @@ test("новая семья: старт → согласие → ответ → 
 
   await test.step("#577: согласие — галочкой на /start, голосового шага нет", async () => {
     await expect(page.getByRole("link", { name: "Начать: согласие на запись" })).toHaveCount(0);
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await expect(page.getByTestId("book-hub")).toBeVisible(); // чат 2C-7: страница семьи — хаб книги
+    await startFirstStory(page);
   });
 
   let question = "";
@@ -59,8 +60,9 @@ test("новая семья: старт → согласие → ответ → 
     await expect(page.getByText(/· уточнение/)).toBeHidden();
   });
 
-  await test.step("глава RU | KR", async () => {
+  await test.step("хаб → раздел → рассказ RU | KR", async () => {
     await page.goto(`/f/${token}`);
+    await openFirstSection(page);
     const chapter = firstStoryLink(page);
     await reloadUntil(page, () => expect(chapter).toContainText("читать →", { timeout: 2000 }));
     await chapter.click();
@@ -125,10 +127,8 @@ test("демо: книга PDF — открыть, скачать, пересо�
 
 test("демо: оплата (демо) → допы → сказка", async ({ page }) => {
   await test.step("выбор книги и допа, «Оплатить (демо)»", async () => {
-    // К оплате попадают кнопкой со страницы семьи.
-    await page.goto(`/f/${T}`);
-    await page.getByRole("link", { name: /Выбрать книгу/ }).click();
-    await page.waitForURL(/\/checkout\//);
+    // чат 2C-7: на хабе книги кнопки «Выбрать книгу» нет — оплата открывается своей страницей
+    await page.goto(`/checkout/${T}`);
     const total = page.getByText("Итого").locator("..");
     // По умолчанию — «Стандарт» цифровой книги (слайд питча), допы не отмечены
     await expect(page.getByRole("radio", { checked: true })).toHaveValue("digital-2");

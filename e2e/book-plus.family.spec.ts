@@ -1,8 +1,8 @@
-// #452 #548 #428 (волна 5, чат E; флаг book_assembler + подфлаг family_recipe; в e2e FLAGS_ON не задан → флаги включены):
-// блок «Решения» на странице семьи и «Рецепт семьи».
+// #452 #548 #428 (волна 5, чат E): «Решения» и «Рецепт семьи». Чат 2C-7 (#922): прежнего блока «Решения» на странице
+// семьи нет — страница «Решений» книжного модуля (/f/<токен>/decisions), на хабе — плитка со счётчиком.
 //  1) семья RU + KR (создаётся ТОЛЬКО в локальной базе e2e): противоречие года между главами, расхождение с анкетой,
 //     неразборчивое место в записи, рассказ с рецептом (кукси) и его корейский перевод, готовая глава «Корни»;
-//  2) /f: «Решения» со счётчиком, «Оставить как есть» → «Решённые вопросы», «Рецепт семьи» — «Не печатать в книге»,
+//  2) /f/<токен>/decisions: счётчик, «Оставить как есть» → «Решённые», «Рецепт семьи» — «Не печатать в книге»,
 //     «Как показывать главы»; /book: карточка рецепта на двух языках; PDF собирается с рецептом.
 // Снимки 390×844 — e2e-screens/book-plus/ (артефакт CI). Имя *.family.spec.ts — проекты iphone и pixel.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -129,38 +129,39 @@ async function expectTouchTargets(page: Page, selector: string, name: string) {
   expect.soft(small, `${name}: кнопки и ссылки ниже 48 px`).toEqual([]);
 }
 
-test.describe("#452 «Решения» на странице семьи и «Рецепт семьи»", () => {
+test.describe("#452 «Решения» и «Рецепт семьи»", () => {
   test.describe.configure({ mode: "serial" });
   test.beforeAll(seed);
 
-  test("/f: «Решения» — три вопроса со счётчиком, рецепт словами рассказчика, «Как показывать главы»", async ({ page }) => {
+  test("«Решения»: три вопроса со счётчиком, рецепт словами рассказчика, «Как показывать главы»", async ({ page }) => {
     const { TOKEN, S } = keys();
     await page.setViewportSize(SIZE);
     await page.goto(`/f/${TOKEN}`);
-    // над главами — короткая строка со счётчиком, сам блок — под главами (первая ссылка на рассказ остаётся ссылкой главы)
-    await expect(page.getByTestId("decisions-pointer")).toContainText("Решения · 3 вопроса ждут вас");
-    await expect(page.getByTestId("decisions-pointer")).toHaveAttribute("href", "#decisions");
-    const block = page.getByTestId("decisions");
+    // на хабе — плитка «Решения» со счётчиком
+    await expect(page.getByTestId("tile-decisions")).toContainText("3 вопроса");
+    await page.getByTestId("tile-decisions").click();
+    await expect(page).toHaveURL(new RegExp(`/f/${TOKEN}/decisions$`));
+    const block = page.getByTestId("decisions-page");
     await expect(block).toBeVisible();
-    await expect(block.getByRole("heading", { name: /Решения/ })).toBeVisible();
     await expect(page.getByTestId("decisions-count")).toHaveText("3");
-    await expect(block.getByText("3 вопроса ждут вас.", { exact: false })).toBeVisible();
-    await expect(block.getByText("В PDF этот блок не попадает.", { exact: false })).toBeVisible();
+    await expect(block.getByText("В PDF эта страница не попадает.", { exact: false })).toBeVisible();
 
     await test.step("противоречие между главами: что расходится и ссылки на оба рассказа", async () => {
-      const item = block.getByTestId("decision-conflict");
+      const item = block.getByTestId("fact-conflict");
       await expect(item).toContainText("«переселение в Казахстан»: в главе «Корни» — 1937 год, а в главе «Трудные времена» — 1938.");
-      await expect(item.getByRole("link", { name: /Дом у реки/ })).toHaveAttribute("href", `/chapter/${S.home}?token=${TOKEN}`);
-      await expect(item.getByRole("link", { name: /Вагоны/ })).toHaveAttribute("href", `/chapter/${S.move}?token=${TOKEN}`);
+      await item.locator("summary").click();
+      await expect(item.getByRole("link", { name: /Исправить: «Дом у реки»/ })).toHaveAttribute("href", `/chapter/${S.home}?token=${TOKEN}`);
+      await expect(item.getByRole("link", { name: /Исправить: «Вагоны»/ })).toHaveAttribute("href", `/chapter/${S.move}?token=${TOKEN}`);
       await expect(item.getByRole("button", { name: "Оставить как есть" })).toBeVisible();
     });
 
     await test.step("сверка с анкетой (#548) и неразборчивое место (#428)", async () => {
-      await expect(block.getByTestId("decision-profile")).toContainText("Год рождения: в анкете — 1948 год, а в рассказе «Дом у реки» (глава «Корни») — 1949 год.");
-      const unclear = block.getByTestId("decision-unclear");
+      await expect(block.getByTestId("fact-profile")).toContainText("Год рождения: в анкете — 1948 год, а в рассказе «Дом у реки» (глава «Корни») — 1949 год.");
+      const unclear = block.getByTestId("fact-unclear");
       await expect(unclear).toContainText("В рассказе «Дорога к деду» одно место в записи мы не расслышали — этих слов нет в тексте.");
       await expect(unclear).toContainText("Расслышали так: «…Запрягали лошадь и ехали в … целый день…».");
-      await expect(unclear.getByRole("link", { name: "Открыть «Дорога к деду»" })).toHaveAttribute("href", `/chapter/${S.road}?token=${TOKEN}`);
+      await unclear.locator("summary").click();
+      await expect(unclear.getByRole("link", { name: /Открыть «Дорога к деду»/ })).toHaveAttribute("href", `/chapter/${S.road}?token=${TOKEN}`);
     });
 
     await test.step("«Рецепт семьи»: блюдо, кто готовил, продукты, шаги дословно", async () => {
@@ -177,43 +178,45 @@ test.describe("#452 «Решения» на странице семьи и «Р�
       await expect(recipe.getByRole("button", { name: "Не печатать в книге" })).toBeVisible();
     });
 
-    await expectTouchTargets(page, '[data-testid="decisions"]', "Решения");
-    await shot(page, "f-decisions", { locator: '[data-testid="decisions"]' });
-    await shot(page, "f-page");
+    await expectTouchTargets(page, '[data-testid="decisions-page"]', "Решения");
+    await shot(page, "f-decisions");
 
     await test.step("«Как показывать главы»: готовая глава «Корни» — можно показывать рассказами", async () => {
-      const views = page.getByTestId("decisions-views");
-      await views.locator("summary").click();
-      await expect(views.getByTestId("decision-chapter")).toContainText("Глава 1 · Корни");
-      await expect(views.getByRole("button", { name: "Показывать рассказами" })).toBeVisible();
-      await shot(page, "f-decisions-views", { locator: '[data-testid="decisions"]' });
+      const roots = page.locator('[data-testid="view-choice"][data-block="roots"]');
+      await roots.locator("summary").click();
+      await expect(roots).toContainText("сейчас — главой");
+      await expect(roots.getByRole("button", { name: "Рассказами" })).toBeVisible();
+      await shot(page, "f-decisions-views");
     });
   });
 
-  test("/f: «Оставить как есть» закрывает вопрос, «Вернуть вопрос» — возвращает", async ({ page }) => {
+  test("«Оставить как есть» закрывает вопрос, «Вернуть вопрос» — возвращает", async ({ page }) => {
     const { TOKEN } = keys();
     await page.setViewportSize(SIZE);
-    await page.goto(`/f/${TOKEN}`);
-    await page.getByTestId("decision-conflict").getByRole("button", { name: "Оставить как есть" }).click();
+    await page.goto(`/f/${TOKEN}/decisions`);
+    const conflict = page.getByTestId("facts").getByTestId("fact-conflict");
+    await conflict.locator("summary").click();
+    await conflict.getByRole("button", { name: "Оставить как есть" }).click();
     await expect(page).toHaveURL(/decided=/);
-    const block = page.getByTestId("decisions");
-    await expect(block.getByRole("status")).toHaveText("Оставили как есть.");
+    await expect(page.getByTestId("decisions-message")).toHaveText("Готово — книга пересоберётся.");
     await expect(page.getByTestId("decisions-count")).toHaveText("2");
-    const done = page.getByTestId("decisions-done");
-    await expect(done.locator("summary")).toHaveText("Решённые вопросы — 1");
-    await shot(page, "f-decisions-kept", { locator: '[data-testid="decisions"]' });
+    const done = page.getByTestId("decisions-page").locator("details").filter({ has: page.locator("summary", { hasText: "Решённые — 1" }) });
+    await expect(done).toHaveCount(1);
+    await shot(page, "f-decisions-kept");
     // на странице книги это противоречие больше не показываем
     await page.goto(`/book/${TOKEN}`);
     await expect(page.getByText("Проверьте, пожалуйста")).toHaveCount(0);
     // вернуть вопрос
-    await page.goto(`/f/${TOKEN}`);
-    await page.getByTestId("decisions-done").locator("summary").click();
-    await page.getByTestId("decisions-done").getByRole("button", { name: "Вернуть вопрос" }).click();
-    await expect(page.getByTestId("decisions").getByRole("status")).toHaveText("Вернули вопрос.");
+    await page.goto(`/f/${TOKEN}/decisions`);
+    await done.locator("summary").first().click();
+    const kept = done.getByTestId("fact-conflict");
+    await kept.locator("summary").click();
+    await kept.getByRole("button", { name: "Вернуть вопрос" }).click();
+    await expect(page.getByTestId("decisions-message")).toHaveText("Готово — книга пересоберётся.");
     await expect(page.getByTestId("decisions-count")).toHaveText("3");
     await page.goto(`/book/${TOKEN}`);
     await expect(page.getByText("Проверьте, пожалуйста")).toBeVisible();
-    await expect(page.getByTestId("book-decisions")).toHaveAttribute("href", `/f/${TOKEN}#decisions`);
+    await expect(page.getByTestId("book-decisions")).toHaveAttribute("href", `/f/${TOKEN}/decisions`);
   });
 
   test("/book и PDF: рецепт на двух языках; «Не печатать в книге» убирает его, «Печатать в книге» — возвращает", async ({ page }) => {
@@ -240,18 +243,18 @@ test.describe("#452 «Решения» на странице семьи и «Р�
     });
 
     await test.step("семья решила не печатать рецепт", async () => {
-      await page.goto(`/f/${TOKEN}`);
+      await page.goto(`/f/${TOKEN}/decisions`);
       await page.getByTestId("decision-recipe").getByRole("button", { name: "Не печатать в книге" }).click();
-      await expect(page.getByTestId("decisions").getByRole("status")).toContainText("Рецепт в книгу не пойдёт");
+      await expect(page.getByTestId("decisions-message")).toBeVisible();
       await expect(page.getByTestId("decision-recipe")).toContainText("Вы решили не печатать этот рецепт в книге.");
       await page.goto(`/book/${TOKEN}`);
       await expect(page.getByTestId("recipe-card")).toHaveCount(0);
     });
 
     await test.step("и вернула его", async () => {
-      await page.goto(`/f/${TOKEN}`);
+      await page.goto(`/f/${TOKEN}/decisions`);
       await page.getByTestId("decision-recipe").getByRole("button", { name: "Печатать в книге" }).click();
-      await expect(page.getByTestId("decisions").getByRole("status")).toContainText("Рецепт будет в книге");
+      await expect(page.getByTestId("decisions-message")).toBeVisible();
       await page.goto(`/book/${TOKEN}`);
       await expect(page.getByTestId("recipe-card")).toHaveCount(2);
     });

@@ -9,7 +9,6 @@ import "server-only";
 // синтеза мостика отдельно, с нуля). Без флага — как было: одним текстом.
 import { after } from "next/server";
 import { spokenOfAnswer, type AnswerLike } from "@/components/recorder/voice-sync";
-import { flag } from "@/lib/flags";
 import { voiceFamily, voiceOn } from "./family";
 import { prepareSpeech } from "./synth";
 import { spokenTextOfInterview } from "./text";
@@ -21,7 +20,7 @@ export function prepareInterviewVoice(res: unknown, token: string | null | undef
   const work = (async () => {
     const family = await voiceFamily(token);
     if (!voiceOn(family)) return;
-    const parts = flag("voice_sync", { familyId: family.id, labs: family.labs }) ? splitSpoken(res) : null;
+    const parts = splitSpoken(res);
     if (parts) await Promise.all([prepareSpeech(parts.bridge, family.id), prepareSpeech(parts.question, family.id)]);
     else await prepareSpeech(text, family.id);
   })().catch((e) => console.warn("[voice] prefetch:", e instanceof Error ? e.message : e));

@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { CENTER_REGION } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
-import { kioskNewFamilyFlag, kioskNewFamilyLabs } from "@/lib/flags/kiosk-switch";
 import { setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
 import { kioskError, ok, requireKioskApi } from "../_lib/http";
@@ -37,10 +36,9 @@ const Fields = z.object({
 
 // POST /api/kiosk/families — карточка старейшины (multipart/form-data):
 // name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр),
-// storytellerGender? (f | m — #728, пишется, только если у новой семьи будет флаг storyteller_gender).
+// storytellerGender? (f | m — #728).
 // Создаёт families (source = 'kiosk') + storytellers. Ответ 201: { familyId, storytellerId, volunteerId, url }.
-// #587 → чат 2A (07.12): семье сразу labs = снимок «новой v2+» киоска (newFamilyLabs("kiosk")); «Киоск на v2» и режим
-// новых семей киоска (app_settings) больше не читаются.
+// Чат 2C-7: labs новой семье не пишутся — флагов v2+ нет, языки киоска закрывает правило по источнику (lib/source-rules.ts).
 export async function POST(req: Request) {
   try {
     await requireKioskApi();
@@ -75,12 +73,10 @@ export async function POST(req: Request) {
       photo = { bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type };
     }
 
-    const labs = kioskNewFamilyLabs(); // чат 2A: всегда снимок «новой v2+» киоска, app_settings не читаются
-    const gender = kioskNewFamilyFlag("storyteller_gender") ? (f.storytellerGender ?? null) : null;
+    const gender = f.storytellerGender ?? null;
     // чат 2C-1 (флаг family_region): регион семьи киоска — страна центра (константа в lib/family-region.ts), IP не используется
     const region = flag("family_region") ? CENTER_REGION : undefined;
     const { family, storyteller } = await store.createElder({
-      labs,
       ...(region ? { region } : {}),
       ...(gender ? { gender } : {}),
       name: f.name,

@@ -1,6 +1,7 @@
-// U1 (#770, флаг book_nav): страница семьи /f/<токен> — короткий хаб книжного модуля. Шапка семьи (фото, годы),
+// U1 (#770): страница семьи /f/<токен> — короткий хаб книжного модуля. Шапка семьи (фото, годы),
 // прогресс и «Продолжить запись», оглавление со статусами, плитки (components/book/BookHub). Текстов глав здесь нет —
-// глава открывается своей страницей. Модель — loadBookView(familyId, { audience: "family" }); без флага — прежняя страница.
+// глава открывается своей страницей. Модель — loadBookView(familyId, { audience: "family" }). Чат 2C-7 (#922): прежней
+// страницы без хаба больше нет.
 import Link from "next/link";
 import { after } from "next/server";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
@@ -15,7 +16,6 @@ import { loadBookView } from "@/lib/book/view/load";
 import { skippedButtonText } from "@/lib/book/view/record-status";
 import { getFamilyStore, type FamilyView } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
@@ -33,26 +33,23 @@ export async function BookHubPage({
   token,
   family: fv,
   isNew,
-  consentOn,
   welcome = false,
 }: {
   token: string;
   family: FamilyView;
   isNew: boolean;
-  consentOn: boolean;
-  /** Чат G3 (флаг welcome_intro, #840): впереди приветствие рассказчика — ссылка разблокирует звук в жесте */
+  /** Чат G3 (#840): впереди приветствие рассказчика — ссылка разблокирует звук в жесте */
   welcome?: boolean;
 }) {
   const { family, storyteller } = fv;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   const caps = capabilitiesFor("family");
-  const tree = flag("family_tree", ctx);
   const langKk = flagFor("lang_kk", ctx);
   const langChange = langKk && flagFor("lang_change", ctx);
   const [view, photo, gift] = await Promise.all([
     loadBookView(family.id, { audience: "family", family: fv }),
-    storytellerPhoto(fv, tree),
-    storyteller && flag("little_story", ctx) ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
+    storytellerPhoto(fv),
+    storyteller ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
   ]);
   if (!view) return null;
   // перевод «Рецепта семьи» на второй язык книги — своей функцией после ответа страницы (как прежняя страница)
@@ -61,7 +58,6 @@ export async function BookHubPage({
     after(() => fetch(`${origin}/f/${encodeURIComponent(token)}/recipe`, { method: "POST", signal: AbortSignal.timeout(2_500) }).catch(() => undefined));
   }
   const st = view.storyteller;
-  const needConsent = storyteller && !storyteller.consent_at && !consentOn;
   const { progress } = view;
 
   const top = (
@@ -75,7 +71,7 @@ export async function BookHubPage({
       )}
       {st && storyteller ? (
         <section className="flex items-center gap-4">
-          <StorytellerPhoto token={token} name={st.name} photo={photo} editable={tree} />
+          <StorytellerPhoto token={token} name={st.name} photo={photo} editable />
           <div className="flex flex-col">
             <p className="font-serif text-2xl">{st.name}</p>
             {view.ko && st.nameKo && (
@@ -94,26 +90,19 @@ export async function BookHubPage({
           {family.gift_date ? ` · подарить к ${new Date(family.gift_date).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}` : ""}
         </p>
       </section>
-      {needConsent ? (
-        <div className="flex flex-col gap-2">
-          <Link href={`/consent/${token}`} className={cta}>
-            Начать: согласие на запись
-          </Link>
-          <p className="text-center text-sm text-muted">Один короткий шаг перед первым рассказом — меньше минуты.</p>
-        </div>
-      ) : storyteller && welcome ? (
+      {storyteller && welcome ? (
         <WelcomeLink href={`/record/${token}`} data-testid="continue-record" className={cta}>
           Записать первый рассказ
         </WelcomeLink>
       ) : storyteller ? (
         <Link href={`/record/${token}`} data-testid="continue-record" className={cta}>
-          {/* 1B (флаг record_loop): после вехи — «Дополнить рассказ» (экран выбора главы из 1A) */}
+          {/* 1B: после вехи — «Дополнить рассказ» (экран выбора главы из 1A) */}
           {view.loop?.complete ? "Дополнить рассказ" : progress.stories > 0 ? "Продолжить запись" : "Записать первый рассказ"}
         </Link>
       ) : null}
-      {/* #894 (флаг record_loop): пропущенное можно записать в любой момент — по главе или по вопросу */}
+      {/* #894: пропущенное можно записать в любой момент — по главе или по вопросу */}
       {/* 1B: после вехи, если есть пропущенные главы, — «Записать пропущенную главу» (тот же список ?skipped=1) */}
-      {!needConsent && storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
+      {storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
         <Link href={`/record/${token}?skipped=1`} data-testid="answer-skipped" className={buttonCls("secondary", "md", "w-full")}>
           {skippedButtonText(view.loop)}
         </Link>
@@ -148,18 +137,18 @@ export async function BookHubPage({
           <ShareLink token={token} title={family.name} />
         </section>
       )}
-      {consentOn && <PolicyFooter from={`/f/${token}`} />}
+      <PolicyFooter from={`/f/${token}`} />
     </>
   );
 
   return <BookHub view={view} caps={caps} top={top} bottom={bottom} />;
 }
 
-/** Фото рассказчика — как на прежней странице: с древа (#414), иначе со /start. */
-async function storytellerPhoto(fv: FamilyView, tree: boolean): Promise<string | null> {
+/** Фото рассказчика: с древа (#414), иначе со /start. */
+async function storytellerPhoto(fv: FamilyView): Promise<string | null> {
   const { family, storyteller } = fv;
   if (!storyteller) return null;
-  const treePhoto = tree ? await entityPhotoPath(family.id, storyteller.entity_id).catch(() => null) : null;
+  const treePhoto = await entityPhotoPath(family.id, storyteller.entity_id).catch(() => null);
   if (treePhoto) return (await photoUrls([treePhoto]).catch(() => ({}) as Record<string, string>))[treePhoto] ?? null;
   return storyteller.photo_url ? getFamilyStore().photoUrl(storyteller.photo_url) : null;
 }

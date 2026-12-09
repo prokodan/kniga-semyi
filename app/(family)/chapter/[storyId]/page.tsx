@@ -15,7 +15,6 @@ import { StoryWaiting } from "@/components/chapter/StoryWaiting";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
-import { flag } from "@/lib/flags";
 import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { NamesNote } from "./NamesNote";
 import { namesNoteFromQuery } from "./names-note";
@@ -71,21 +70,15 @@ export default async function ChapterPage({
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
-  const sectionBack = flag("book_nav", { familyId: family.id, labs: family.labs ?? [] })
-    ? { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? `Глава «${block.ru}»` : "Другие рассказы" }
-    : null;
+  const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? `Глава «${block.ru}»` : "Другие рассказы" };
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
       <nav className="flex min-h-14 items-center justify-between gap-4 border-b border-line">
-        {/* U1 (#770, флаг book_nav): «назад» — к странице раздела книги, откуда пришли; без флага — к странице семьи */}
-        {sectionBack ? (
-          <BackLink href={sectionBack.href} data-testid="back-to-section">
-            ← {sectionBack.label}
-          </BackLink>
-        ) : (
-          <BackLink href={`/f/${token}`}>← {family.name}</BackLink>
-        )}
+        {/* U1 (#770): «назад» — к странице раздела книги, откуда пришли */}
+        <BackLink href={sectionBack.href} data-testid="back-to-section">
+          ← {sectionBack.label}
+        </BackLink>
         <p className="hidden text-xs tracking-widest text-muted uppercase sm:block">
           Книга семьи{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
         </p>

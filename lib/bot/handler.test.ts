@@ -522,11 +522,12 @@ describe("P1a: пульт сервиса (bot_v2)", () => {
     expect(html).toContain("✅ Тревог нет");
   });
 
-  it("/flags — флаги окружения и режимы, без семей", async () => {
+  it("/flags — флаги окружения, без режимов и без семей (чат 2C-7)", async () => {
     await bot().handleUpdate(msg(GROUP, 1, "/flags"));
     const html = tg.sent[0]!.html;
     expect(html).toContain("<code>bot_v2</code> ✅");
-    expect(html).toContain("новая v2+");
+    expect(html).toContain("<code>lang_kk</code>");
+    expect(html).not.toMatch(/Режим|новая v2|book_nav|record_loop/);
     expect(html).not.toMatch(/fam-|семья Ким/i);
   });
 

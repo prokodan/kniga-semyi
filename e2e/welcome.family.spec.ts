@@ -1,13 +1,13 @@
-// Чат G3 (флаг welcome_intro, #840): приветствие рассказчика перед первым рассказом — текстом и голосом. В обычном e2e
-// welcome_intro окружением ВЫКЛЮЧЕН (e2e/env.ts — остальные спеки идут от «Записать первый рассказ» прямо к вопросу), здесь
-// он включается семье через families.labs — как выкатка. AI_MODE=mock: синтез — заглушка tts, файлы — в бакете voice.
+// Чат G3 (#840): приветствие рассказчика перед первым рассказом — текстом и голосом. Чат 2C-7: флага welcome_intro нет —
+// приветствие у каждой новой семьи (остальные спеки отмечают его пройденным: e2e/support.ts → startFirstStory).
+// AI_MODE=mock: синтез — заглушка tts, файлы — в бакете voice.
 // Звук — заглушка как в iPhone Safari (e2e/support.ts → iosAudio): play() без жеста → NotAllowedError, жест разблокирует.
 //  1) первый заход: «Записать первый рассказ» (жест) → голос стартует сам; welcome_autoplayed_at — по событию playing;
 //  2) «← К книге» → звук молчит; второй заход — тот же текст, без автозапуска, «▶ Послушать» (≥ 48 px);
 //  3) «К первому вопросу» → welcome_done_at, звук молчит, первый вопрос; третий заход — экрана нет;
 //  4) открыли без жеста (iPhone) — «▶ Послушать», welcome_autoplayed_at НЕ ставится;
 //  5) медленная сеть: звук не готов за 1,5 с — текст сразу, без автозапуска, кнопка появляется без скачка экрана;
-//  6) семья с историей — экрана нет; флаг выключен (нет в labs) — экрана нет (прод — e2e-prod, без флагов).
+//  6) семья с историей — экрана нет; семья без labs — экран есть (флага нет, у всех).
 // Семьи создаются ТОЛЬКО в локальной базе e2e. Снимки 390×844 — e2e-screens/welcome/ (артефакт CI).
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -87,7 +87,7 @@ test("приветствие: автозапуск в первый заход, �
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await iosAudio(page);
-  const { familyId, token } = await seedFamily(1, { labs: ["welcome_intro"] });
+  const { familyId, token } = await seedFamily(1, { labs: [] });
 
   await test.step("первый заход: жест «Записать первый рассказ» → голос стартует сам, welcome_autoplayed_at — по playing", async () => {
     await page.goto(`/f/${token}`);
@@ -159,7 +159,7 @@ test("приветствие: автозапуск в первый заход, �
 test("приветствие: открыли без жеста (iPhone Safari) — «▶ Послушать», welcome_autoplayed_at не ставится", async ({ page }) => {
   await page.setViewportSize(SIZE);
   await iosAudio(page);
-  const { familyId, token } = await seedFamily(2, { labs: ["welcome_intro"] });
+  const { familyId, token } = await seedFamily(2, { labs: [] });
   await voiceReady(page, token);
   await page.goto(`/record/${token}`);
   await expect(hello(page)).toBeVisible({ timeout: 30_000 });
@@ -178,7 +178,7 @@ test("приветствие на медленной сети: текст сра
   await page.setViewportSize(SIZE);
   await iosAudio(page);
   // другое имя — другой текст: синтез не из кэша других тестов
-  const { familyId, token } = await seedFamily(3, { labs: ["welcome_intro"], name: `Пак Анна Ильинична` });
+  const { familyId, token } = await seedFamily(3, { labs: [], name: `Пак Анна Ильинична` });
   await voiceReady(page, token);
   // «iPhone Slow 3G»: ответы ручки приветствия — через 2,5 с
   await page.route("**/api/welcome", async (route) => {
@@ -204,19 +204,18 @@ test("приветствие на медленной сети: текст сра
   await shot(page, "04-slow");
 });
 
-test("приветствия нет: у семьи есть история; флаг семье не включён", async ({ page }) => {
+test("приветствия нет у семьи с историей; у семьи без labs — есть (чат 2C-7: у всех)", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  const withStory = await seedFamily(4, { labs: ["welcome_intro"], story: true });
+  const withStory = await seedFamily(4, { labs: [], story: true });
   await page.goto(`/record/${withStory.token}`);
   await expect(page.getByRole("button", { name: "Начать запись" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("heading", { name: /^Здравствуйте/ })).toHaveCount(0);
 
-  const off = await seedFamily(5, { labs: [] });
-  await page.goto(`/f/${off.token}`);
+  const plain = await seedFamily(5, { labs: [] });
+  await page.goto(`/f/${plain.token}`);
   await page.getByRole("link", { name: "Записать первый рассказ" }).click();
-  await expect(page.getByRole("button", { name: "Начать запись" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("heading", { name: /^Здравствуйте/ })).toHaveCount(0);
-  const r = await page.request.post("/api/welcome", { headers: { "x-family-token": off.token }, data: { action: "done" } });
-  expect(r.status(), "флаг выключен — ручка ничего не пишет").toBe(404);
-  expect((await row(off.familyId)).welcome_done_at).toBeNull();
+  await expect(page.getByRole("heading", { name: /^Здравствуйте/ })).toBeVisible({ timeout: 30_000 });
+  const r = await page.request.post("/api/welcome", { headers: { "x-family-token": plain.token }, data: { action: "done" } });
+  expect(r.status()).toBe(200);
+  expect((await row(plain.familyId)).welcome_done_at).not.toBeNull();
 });

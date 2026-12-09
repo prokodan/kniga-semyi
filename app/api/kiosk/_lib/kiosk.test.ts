@@ -61,17 +61,15 @@ describe("карточка и очередь киоска (память)", () =>
     expect(without.family.region).toBeUndefined();
   });
 
-  it("#587: «Киоск на v2» — labs новой семье; без него labs не пишутся (v1)", async () => {
+  it("чат 2C-7: новая семья киоска — без labs (флагов v2+ нет, языки закрывает правило по источнику)", async () => {
     const { kiosk } = setup();
-    const v2 = await kiosk.createElder({ ...elder, labs: ["book_assembler", "consent_v2"] });
-    expect(v2.family.labs).toEqual(["book_assembler", "consent_v2"]);
-    const v1 = await kiosk.createElder({ ...elder, labs: [] });
-    expect(v1.family.labs ?? []).toEqual([]);
+    const { family } = await kiosk.createElder({ ...elder });
+    expect(family.labs ?? []).toEqual([]);
   });
 
   it("#728: пол рассказчика с карточки — в storytellers.gender; без поля колонку не пишем", async () => {
     const { kiosk } = setup();
-    const withGender = await kiosk.createElder({ ...elder, labs: ["storyteller_gender"], gender: "m" });
+    const withGender = await kiosk.createElder({ ...elder, gender: "m" });
     expect(withGender.storyteller.gender).toBe("m");
     const without = await kiosk.createElder({ ...elder });
     expect(without.storyteller.gender ?? null).toBeNull();

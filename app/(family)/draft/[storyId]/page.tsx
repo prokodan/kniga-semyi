@@ -7,7 +7,6 @@ import { loadChapter } from "@/lib/book/chapter";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { DraftEditor } from "@/components/draft/DraftEditor";
 import { getFamilyByToken } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs, familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { langUi, retranslateNotice, shownBookLangs } from "@/lib/pipeline/langs";
@@ -44,9 +43,8 @@ export default async function DraftPage({
   const all = fam ? familyBookLangs(fam) : await familyBookLangsById(story.family_id);
   const ui = langUi(all);
   const shown = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: story.family_id, labs: fam?.labs ?? null, source: fam?.source ?? "family" })) : all;
-  const linkQuote = flag("family_review", { familyId: story.family_id, labs: fam?.labs ?? null });
   // #772 (флаг book_nav): «Как в главе «…»» со страницы «Решения» — подсказка значения; сами текст не правим
-  const hint = draftHintOf(sp, flag("book_nav", { familyId: story.family_id, labs: fam?.labs ?? null }));
+  const hint = draftHintOf(sp);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
@@ -83,7 +81,7 @@ export default async function DraftPage({
           initial={{ title: story.title ?? "", quote: story.quote ?? "", text_ru: story.text_ru ?? "" }}
           sources={[story.transcript ?? ""].filter(Boolean)}
           notice={retranslateNotice(shown)}
-          linkQuote={linkQuote}
+          linkQuote
         />
       ) : (
         <section className={cardCls("deep", "lg", "flex flex-col gap-4")}>
@@ -97,9 +95,8 @@ export default async function DraftPage({
   );
 }
 
-/** #772: подсказка «Как в главе «…»» из адреса — только короткие строки; без флага или без полей — нет подсказки. */
-function draftHintOf(sp: { was?: string; now?: string; where?: string }, on: boolean): { was: string; now: string; where: string } | null {
-  if (!on) return null;
+/** #772: подсказка «Как в главе «…»» из адреса — только короткие строки; без полей — нет подсказки. */
+function draftHintOf(sp: { was?: string; now?: string; where?: string }): { was: string; now: string; where: string } | null {
   const clean = (v: string | undefined) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
   const was = clean(sp.was);
   const now = clean(sp.now);

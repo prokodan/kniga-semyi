@@ -90,7 +90,7 @@ async function labAction(fd: FormData) {
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
   if (FLAGS[name].everyone) return { text: "включён всем (everyone)", tone: "ok" };
-  if (FLAGS[name].v2plus) return { text: "включён всем по умолчанию («!имя» выключает семье)", tone: "ok" };
+  if (FLAGS[name].v2plus) return { text: "включён всем по умолчанию («!имя» выключает семье; киоск и центр — по источнику)", tone: "ok" };
   if (e.all || e.names.has(name)) return { text: e.source === "FLAGS_ON" ? "включён окружением (FLAGS_ON)" : "включён окружением (по умолчанию не в проде)", tone: "ok" };
   return { text: "в окружении выключен — только семьи из labs", tone: "off" };
 }
@@ -101,8 +101,9 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
       <h2 className="font-serif text-lg">Флаги функций</h2>
       <p className="text-ink-soft">
         Окружение: <b>{env.vercelEnv()}</b>. Семье флаг включается кнопкой в её карточке (families.labs) — даже если в
-        окружении он выключен. Запись «!имя» в labs выключает флаг семье, даже если окружение его включает (такие записи — у семей со
-        старым снимком режима). Флаги v2+ включены всем по умолчанию. Как выкатывать — docs/HANDOFF.md §3 «Флаги».
+        окружении он выключен. Запись «!имя» в labs выключает флаг семье, даже если окружение его включает. Флаги языков включены всем по
+        умолчанию (у киоска и центра их закрывает правило по источнику). Флагов v2+ и режимов больше нет (чат 2C-7). Как выкатывать —
+        docs/HANDOFF.md §3 «Флаги».
       </p>
       <ul className="flex flex-col gap-2">
         {FLAG_NAMES.map((n) => {

@@ -22,8 +22,7 @@ test.describe("D2 снимки", () => {
   });
 
   test("хаб книги", async ({ page }) => {
-    // Хаб — за флагом book_nav (в e2e окружением выключен): своя маленькая семья с флагом в labs, как выкатка;
-    // демо-семью не трогаем — на ней параллельно идут другие спеки.
+    // Хаб — своя маленькая семья; демо-семью не трогаем — на ней параллельно идут другие спеки.
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     test.skip(!url || !key, "нужна локальная база e2e (supabase start)");
@@ -37,7 +36,7 @@ test.describe("D2 снимки", () => {
       if (error) throw new Error(`${what}: ${error.message}`);
     };
     await must("удалить семью", d.from("families").delete().eq("id", FAMILY));
-    await must("семья", d.from("families").insert({ id: FAMILY, name: "Семья Пак · D2", access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
+    await must("семья", d.from("families").insert({ id: FAMILY, name: "Семья Пак · D2", access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"] }));
     await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Пак Инна", gender: "f", birth_year: 1941, birth_place: "Уштобе", consent_at: "2026-11-20T10:00:00+05:00" }));
     const stories = [
       ["roots", "roots-01", "Дом у арыка", "Я родилась в Уштобе, в саманном доме у арыка."],

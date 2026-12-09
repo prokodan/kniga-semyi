@@ -3,15 +3,14 @@ import { fireRefresh, loadFastView, sqlRefreshStore } from "@/lib/book/assemble/
 import { getDbOrNull } from "@/lib/db";
 import { familyRefByToken } from "@/lib/db/access";
 import { env } from "@/lib/env";
-import { flag } from "@/lib/flags";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-// Чат T (флаг chapter_fast): GET /api/chapter-status?section=<раздел> (x-family-token) — лёгкая ручка опроса страницы
+// Чат T: GET /api/chapter-status?section=<раздел> (x-family-token) — лёгкая ручка опроса страницы
 // раздела раз в 5 с: { state: busy | idle, kind: first | update, stage: assemble | check | translate, version }.
 // Два запроса к базе (семья и первый рассказчик) + очередь и строки глав раздела; рассказы и тексты не читаем.
-// Заодно запускает созревшую отметку, которую никто не захватил (захват решит, кто соберёт). Без флага — 404.
+// Заодно запускает созревшую отметку, которую никто не захватил (захват решит, кто соберёт).
 const IDLE = { state: "idle", kind: "first", stage: "assemble", version: "" } as const;
 
 function json(data: unknown, status = 200) {
@@ -27,7 +26,6 @@ export async function GET(req: Request) {
   if (!db) return json(IDLE);
   const family = await familyRefByToken(token); // А1б: по хэшу ссылки
   if (!family) return json({ error: "not_found" }, 404);
-  if (!flag("chapter_fast", { familyId: family.id, labs: family.labs ?? [] })) return json({ error: "not_found" }, 404);
   const { data: st } = await db.from("storytellers").select("id").eq("family_id", family.id).order("created_at", { ascending: true }).limit(1).maybeSingle();
   if (!st) return json(IDLE);
   const key = { familyId: family.id, storytellerId: (st as { id: string }).id, block: section as LifeBlock };

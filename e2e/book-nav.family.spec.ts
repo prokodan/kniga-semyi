@@ -1,12 +1,11 @@
-// U1 (#770, флаг book_nav): книжный модуль на странице семьи. В обычном e2e book_nav окружением ВЫКЛЮЧЕН (e2e/env.ts —
-// остальные спеки проверяют прежнюю страницу /f), здесь он включается семье через families.labs — как выкатка.
+// U1 (#770): книжный модуль на странице семьи. Чат 2C-7 (#922): флага book_nav и прежней страницы /f больше нет — хаб у всех.
 //  1) хаб короткий: оглавление со статусами и плитки, текстов глав нет; глава → своя страница → «← Оглавление» — к
 //     прежнему месту прокрутки; «Следующая глава →»;
 //  2) раздел из одних перенесённых кусков показывает ТЕКСТ куска с пометкой «Из рассказа «…» (глава «…»)», «Послушать
 //     главу» считает рассказ-источник (не «0»);
 //  3) /f/<токен>/decisions: анкета 1940, в рассказе «Уштобе, сорок первый.» — «Факты»: 1940 → 1941, «Как в рассказе» →
 //     «Готово — книга пересоберётся», анкета стала 1941; «Как показывать главы» — превью обоих вариантов;
-//  4) без book_nav страница /f — та же разметка байт в байт (включили флаг и выключили — <main> тот же).
+//  4) старая запись «!book_nav» в labs ничего не меняет — хаб, страницы раздела и «Решений» открываются.
 // Семья создаётся ТОЛЬКО в локальной базе e2e. Снимки 390×844 — e2e-screens/book-nav/ (артефакт CI).
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { mkdirSync } from "node:fs";
@@ -85,8 +84,7 @@ async function seed() {
     ...o,
   });
   await must("удалить семью", d.from("families").delete().eq("id", FAMILY));
-  // флаг одной семье — как выкатка (labs); остальное включает окружение e2e
-  await must("семья", d.from("families").insert({ id: FAMILY, name: `Книжный модуль E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
+  await must("семья", d.from("families").insert({ id: FAMILY, name: `Книжный модуль E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"] }));
   // анкета: 1940; в «Корнях» — голый год «сорок первый» (как на staging: факт без слова «родился»)
   await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Ким Чер Су", gender: "m", birth_year: 1940, birth_place: "Уштобе", consent_at: "2026-11-20T10:00:00+05:00" }));
   await must(
@@ -142,7 +140,7 @@ async function mainHtml(request: APIRequestContext, token: string): Promise<stri
   return m![0];
 }
 
-test.describe("U1 книжный модуль (book_nav)", () => {
+test.describe("U1 книжный модуль", () => {
   test.describe.configure({ mode: "serial" });
   test.beforeAll(seed);
 
@@ -265,20 +263,14 @@ test.describe("U1 книжный модуль (book_nav)", () => {
     await shot(page, "5-decided");
   });
 
-  test("без book_nav страница /f — та же разметка байт в байт; с флагом — хаб", async ({ request }) => {
+  test("чат 2C-7: «!book_nav» в labs ничего не меняет — хаб и страницы модуля у всех", async ({ request }) => {
     const { FAMILY, TOKEN } = keys();
     const d = db();
-    await must("флаг выключен", d.from("families").update({ labs: [] }).eq("id", FAMILY));
-    const legacy = await mainHtml(request, TOKEN);
-    expect(legacy).not.toContain('data-testid="book-hub"');
-    expect(legacy).toContain("Главы");
-    await must("флаг включён", d.from("families").update({ labs: ["book_nav"] }).eq("id", FAMILY));
     expect(await mainHtml(request, TOKEN)).toContain('data-testid="book-hub"');
-    await must("флаг снова выключен", d.from("families").update({ labs: [] }).eq("id", FAMILY));
-    expect(await mainHtml(request, TOKEN)).toBe(legacy);
-    // страницы модуля без флага не открываются
-    expect((await request.get(`/f/${TOKEN}/chapter/roots`)).status()).toBe(404);
-    expect((await request.get(`/f/${TOKEN}/decisions`)).status()).toBe(404);
-    await must("флаг обратно", d.from("families").update({ labs: ["book_nav"] }).eq("id", FAMILY));
+    await must("старая запись", d.from("families").update({ labs: ["!book_nav"] }).eq("id", FAMILY));
+    expect(await mainHtml(request, TOKEN)).toContain('data-testid="book-hub"');
+    expect((await request.get(`/f/${TOKEN}/chapter/roots`)).status()).toBe(200);
+    expect((await request.get(`/f/${TOKEN}/decisions`)).status()).toBe(200);
+    await must("labs обратно", d.from("families").update({ labs: [] }).eq("id", FAMILY));
   });
 });

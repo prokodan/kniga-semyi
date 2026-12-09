@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { getFamilyByToken } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
-import { EXTRA_OPTIONS, formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
+import { formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { TaleBuy } from "./TaleBuy";
@@ -13,7 +12,6 @@ import { TaleBuy } from "./TaleBuy";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · допы", robots: { index: false, follow: false } };
 
-const TALE = EXTRA_OPTIONS.find((e) => e.id === "tale");
 const card = "flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card";
 const cta = "button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark";
 
@@ -25,17 +23,14 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
 
   const order = await getDemoOrderStore().latestPaid(view.family.id);
   const plan = order ? planOfOrder(order) : undefined;
-  const withTale = order?.extras.includes("tale") ?? false;
-  // #532: две сказки — две страницы (флаги little_story / tales_v2); без флагов — карточка сказки 1.0 как была
+  // #532: две сказки — две страницы («История для самых маленьких» — у всех, «Сказка» — флаг tales_v2)
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
-  const little = flag("little_story", ctx);
   const tale2 = flagFor("tales_v2", ctx);
-  // D1 (флаг book_nav): «Сказка» покупается здесь — «Оформить · 6 900 ₸»; после покупки плашка и «К сказке»
-  const nav = flag("book_nav", ctx);
-  // #825: древо и казахский уже в книге семьи — не предлагать их как «скоро»
-  const soon = soonExtrasFor({ tree: flag("family_tree", ctx), kk: flagFor("lang_kk", ctx) });
+  // D1: «Сказка» покупается здесь — «Оформить · 6 900 ₸»; после покупки плашка и «К сказке»
+  // #825: древо и казахский уже в книге семьи — не предлагать их как «скоро» (чат 2C-7: древо у всех)
+  const soon = soonExtrasFor({ tree: true, kk: flagFor("lang_kk", ctx) });
   const t2: TaleView | null =
-    nav && tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
+    tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
   const t2Open = Boolean(t2?.access?.open);
   const t2Threshold = t2?.threshold ?? null;
   const justBought = t2Open && (await searchParams).tale === "ok";
@@ -80,18 +75,16 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
       <section className="flex flex-col gap-3">
         <h2 className="font-serif text-2xl">Допы</h2>
 
-        {little ? (
-          <article className={card}>
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="font-serif text-2xl">История для самых маленьких</p>
-              <span className="whitespace-nowrap text-jade">подарок</span>
-            </div>
-            <p className="text-ink-soft">Наш подарок, когда книга записана целиком: настоящая история простыми словами, 4 страницы с картинками.</p>
-            <Link href={`/extras/${token}/little-story`} className={cta}>
-              Открыть подарок
-            </Link>
-          </article>
-        ) : null}
+        <article className={card}>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="font-serif text-2xl">История для самых маленьких</p>
+            <span className="whitespace-nowrap text-jade">подарок</span>
+          </div>
+          <p className="text-ink-soft">Наш подарок, когда книга записана целиком: настоящая история простыми словами, 4 страницы с картинками.</p>
+          <Link href={`/extras/${token}/little-story`} className={cta}>
+            Открыть подарок
+          </Link>
+        </article>
         {tale2 ? (
           <article id="tale" className={`${card} scroll-mt-4`}>
             <div className="flex items-baseline justify-between gap-3">
@@ -101,21 +94,21 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
             <p className="text-ink-soft">
               Детям от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц, обложка и мораль.
             </p>
-            {nav && t2Open ? (
+            {t2Open ? (
               <Link href={`/extras/${token}/tale2`} className={cta}>
                 Открыть сказку
               </Link>
             ) : (
               <>
-                {nav && t2 && t2Threshold?.open !== false ? <TaleBuy token={token} price={t2.access?.priceKzt ?? TALE2_EXTRA_KZT} doneHref={`/extras/${token}?tale=ok`} /> : null}
-                {nav && t2Threshold && !t2Threshold.open ? (
+                {t2 && t2Threshold?.open !== false ? <TaleBuy token={token} price={t2.access?.priceKzt ?? TALE2_EXTRA_KZT} doneHref={`/extras/${token}?tale=ok`} /> : null}
+                {t2Threshold && !t2Threshold.open ? (
                   <p className="text-ink-soft">
                     Оформить можно, когда в книге будет {t2Threshold.needStories} историй из {t2Threshold.needSections} разделов (сейчас — {t2Threshold.stories}).
                   </p>
                 ) : null}
                 <Link
                   href={`/extras/${token}/tale2`}
-                  className={nav ? "button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink" : cta}
+                  className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink"
                 >
                   Подробнее о сказке
                 </Link>
@@ -123,31 +116,6 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
             )}
           </article>
         ) : null}
-
-        {little ? null : (
-          <article className="flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card">
-            <div className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="font-serif text-2xl">Сказка для внуков</p>
-                {TALE && <span className="whitespace-nowrap text-jade">{withTale ? "оплачено (демо)" : formatKzt(TALE.priceKzt)}</span>}
-              </div>
-              <p className="text-muted" lang="ko">
-                손주를 위한 동화
-              </p>
-            </div>
-            <p className="text-ink-soft">Добрая сказка по настоящим рассказам — с иллюстрациями в одном стиле.</p>
-            {order ? (
-              <Link
-                href={`/extras/${token}/tale`}
-                className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark"
-              >
-                {withTale ? "Открыть сказку" : "Создать сказку"}
-              </Link>
-            ) : (
-              <p className="text-sm text-muted">Откроется после оплаты (демо).</p>
-            )}
-          </article>
-        )}
 
         {soon.map((s) => (
           <article key={s.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper p-5">
@@ -167,11 +135,9 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
         ))}
       </section>
 
-      {nav ? (
-        <Link href={`/f/${token}/tales`} className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
-          ← Сказки и истории
-        </Link>
-      ) : null}
+      <Link href={`/f/${token}/tales`} className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
+        ← Сказки и истории
+      </Link>
       <Link href={`/f/${token}`} className="button flex items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
         ← К книге семьи
       </Link>

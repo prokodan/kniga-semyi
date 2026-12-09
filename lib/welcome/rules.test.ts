@@ -2,18 +2,15 @@ import { describe, expect, it } from "vitest";
 import { marksAutoplayed, shouldAutoplay, showWelcome, welcomeButton, welcomeNext, type WelcomeAudio, type WelcomeEvent } from "./rules";
 
 describe("когда показывать приветствие (чат G3, #840)", () => {
-  it("флаг включён, историй нет, «К первому вопросу» не нажимали — показываем", () => {
-    expect(showWelcome({ on: true, stories: 0, doneAt: null })).toBe(true);
-    expect(showWelcome({ on: true, stories: 0, doneAt: undefined })).toBe(true);
-  });
-  it("флаг выключен — никогда", () => {
-    expect(showWelcome({ on: false, stories: 0, doneAt: null })).toBe(false);
+  it("историй нет, «К первому вопросу» не нажимали — показываем", () => {
+    expect(showWelcome({ stories: 0, doneAt: null })).toBe(true);
+    expect(showWelcome({ stories: 0, doneAt: undefined })).toBe(true);
   });
   it("у семьи есть история — никогда", () => {
-    expect(showWelcome({ on: true, stories: 1, doneAt: null })).toBe(false);
+    expect(showWelcome({ stories: 1, doneAt: null })).toBe(false);
   });
   it("приветствие пройдено — больше не показываем", () => {
-    expect(showWelcome({ on: true, stories: 0, doneAt: "2026-12-04T10:00:00Z" })).toBe(false);
+    expect(showWelcome({ stories: 0, doneAt: "2026-12-04T10:00:00Z" })).toBe(false);
   });
   it("автозапуск — пока звук ни разу не пошёл", () => {
     expect(shouldAutoplay(null)).toBe(true);

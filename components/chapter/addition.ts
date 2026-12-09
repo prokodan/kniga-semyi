@@ -11,12 +11,12 @@ export interface AdditionView {
 
 const MAX_ANSWER = 600;
 
-/** null — плашки нет: флаг выключен, глава не готова или дополнение уже в тексте. */
+/** null — плашки нет: глава не готова или дополнение уже в тексте. */
 export function additionView(
   story: Pick<Story, "status" | "text_ru" | "followups" | "parent_story_id"> & { addition_pending?: boolean },
-  opts: { on: boolean; edited: boolean },
+  opts: { edited: boolean },
 ): AdditionView | null {
-  if (!opts.on || !story.addition_pending || story.parent_story_id || story.status !== "ready" || !story.text_ru) return null;
+  if (!story.addition_pending || story.parent_story_id || story.status !== "ready" || !story.text_ru) return null;
   const last = [...(story.followups ?? [])].reverse().find((f) => f.answer?.trim());
   if (!last) return null;
   const answer = last.answer.trim();

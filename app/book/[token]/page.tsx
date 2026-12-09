@@ -14,7 +14,7 @@ import { BookActions } from "./BookActions";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
-import { RecipeCard } from "@/app/(family)/f/[token]/RecipeCard";
+import { RecipeCard } from "@/components/book/RecipeCard";
 import { conflictKey } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { lastSpellingAt, NAMES_CHANGED_NOTE } from "@/lib/spelling";
@@ -152,7 +152,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
             ))}
           </ul>
           {/* #452: ответить «так и было — оставить как есть» можно в блоке «Решения» на странице семьи */}
-          <Link href={`/f/${token}#decisions`} data-testid="book-decisions" className={buttonCls("quiet", "md", "justify-start self-start text-left")}>
+          <Link href={`/f/${token}/decisions`} data-testid="book-decisions" className={buttonCls("quiet", "md", "justify-start self-start text-left")}>
             Если всё так и было — ответьте в «Решениях» на странице семьи →
           </Link>
         </section>

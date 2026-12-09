@@ -13,7 +13,7 @@ import "server-only";
 // всех языков книги. #532: две страницы (/extras/<токен>/little-story и /tale2); «История» — подарок, когда книга записана
 // целиком (lib/book/complete.ts); «Сказка 2.0» — пишется только после демо-покупки (до неё ни одного вызова ИИ); у обеих
 // одна перегенерация «Написать заново» (текст + картинки, счётчик — tale_access), отдельного «Перерисовать» нет.
-import { familySpeller, grandchildrenChanged, spellingOn, spellTaleText, spellTaleView } from "@/lib/spelling";
+import { familySpeller, grandchildrenChanged, spellTaleText, spellTaleView } from "@/lib/spelling";
 import { DEMO_STORAGE_PREFIX } from "@/fixtures/demo/family";
 import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
@@ -659,7 +659,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   const base = await baseView(familyId, src, status === "ready" ? data : { ...data, title: null, pages: [] }, kind);
   // чат U: после написания в древе добавили / убрали внука — подсказка «написать заново» (переименование — не перемена)
   const regrown =
-    spellingOn(ctx) && status === "ready" && base && Array.isArray(data.base?.grandchildren)
+    status === "ready" && base && Array.isArray(data.base?.grandchildren)
       ? grandchildrenChanged(data.base.grandchildren, base.grandchildren.filter((g) => g.checked).map((g) => g.name), spell)
       : false;
   return spellTaleView<TaleView>({

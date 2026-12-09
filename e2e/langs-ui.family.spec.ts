@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED, startFirstStory, openFirstSection } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const HANGUL = /[가-힣]/;
@@ -63,7 +63,7 @@ for (const c of CASES) {
     });
 
     await test.step("ответ → уточнение (как в chapter-kk.family.spec)", async () => {
-      await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+      await startFirstStory(page);
       const h1 = page.getByRole("heading", { level: 1 });
       await expect(h1).toBeVisible({ timeout: 30_000 });
       const question = (await h1.textContent())!.trim();
@@ -85,9 +85,11 @@ for (const c of CASES) {
     let storyId = "";
     await test.step("глава готова; GET /api/stories — языки книги", async () => {
       await page.goto(`/f/${token}`);
+      await openFirstSection(page); // чат 2C-7: рассказы — на странице раздела
       const chapter = firstStoryLink(page);
       storyId = (await chapter.getAttribute("href"))!.match(/\/chapter\/([0-9a-f-]{36})/)![1]!;
       await reloadUntil(page, async () => expect(chapter).toContainText("читать →", { timeout: 2000 }), 90_000);
+      await page.goto(`/f/${token}`); // назад на хаб: «Языки книги» — внизу хаба
       await noKorean(page, "страница семьи", '[aria-labelledby="book-langs"]'); // #304: «우리 이야기», имя по-корейски, подписи разделов
       await shot(page, `${c.id}-00-family`);
       const view = await (await page.request.get(`/api/stories/${storyId}?token=${token}`)).json();

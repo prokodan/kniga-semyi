@@ -1,6 +1,5 @@
-// U1 (#770, флаг book_nav): страница «Решения» /f/<токен>/decisions — «Факты» (анкета, главы, древо: было → стало) и
-// «Как показывать главы» (превью обоих вариантов и переключатель). Только страница семьи; в PDF не идёт. Без флага
-// страницы нет (404) — у прежней страницы семьи «Решения» блоком внизу.
+// U1 (#770): страница «Решения» /f/<токен>/decisions — «Факты» (анкета, главы, древо: было → стало) и
+// «Как показывать главы» (превью обоих вариантов и переключатель). Только страница семьи; в PDF не идёт.
 import type { Metadata } from "next";
 import { after } from "next/server";
 import { notFound } from "next/navigation";
@@ -9,7 +8,6 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { loadBookView } from "@/lib/book/view/load";
 import { getFamilyByToken } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { decidePageAction } from "./actions";
 
@@ -21,7 +19,6 @@ export default async function DecisionsRoute({ params, searchParams }: { params:
   const { decided, undecided } = await searchParams;
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
-  if (!flag("book_nav", { familyId: fv.family.id, labs: fv.family.labs })) notFound();
   const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
   if (!view) notFound();
   if (view.pendingRecipes) {

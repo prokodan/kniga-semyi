@@ -2,7 +2,6 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { KioskSession } from "@/components/kiosk/KioskSession";
 import { kGhost } from "@/components/kiosk/ui";
-import { consentText } from "@/app/(family)/consent/[token]/text";
 import { currentVolunteerId, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { blockProgress } from "@/lib/db/access";
@@ -53,19 +52,10 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
       storyteller={{ id: st.id, name: st.name, consented, gender: st.gender ?? null }}
       archive={view.family.archive_consent}
       volunteerId={volunteer?.id ?? null}
-      consentText={consentText(st.name)}
       initialCovered={blockProgress(view.stories, st.id).covered}
       answeredQuestionIds={[...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))]}
       familyUrl={familyUrl}
       familyQrSvg={svg}
-      voice
-      // U2: экран следующего вопроса — под голос, как у семьи
-      voiceSync
-      // #677 D: запись до 20 минут — как на телефоне семьи
-      longRecord
-      // #587: согласие галочкой вместо голосового (как на /start) и интервью по костяку (вопросы ведёт только сервер)
-      consentMode="check"
-      assembler
     />
   );
 }

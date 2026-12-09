@@ -1,21 +1,18 @@
 "use client";
 // Сессия киоска: на ландшафтном планшете (lg) — две колонки без прокрутки, на телефоне и планшете стоя — одна
-// колонка с прокруткой (#200): голосовое согласие (+ галочка «в архив АКНЦ») →
+// колонка с прокруткой (#200): согласие галочкой (+ галочка «в архив АКНЦ») →
 // вопросы крупно с озвучкой → запись → следующий вопрос. Запись и загрузка — общие компоненты I1
-// (components/recorder) и те же ручки семьи (/api/upload-url, /api/consent, /api/stories) по токену семьи,
+// (components/recorder) и те же ручки семьи (/api/upload-url, /api/consent/agree, /api/stories) по токену семьи,
 // который сервер отдаёт только вошедшему по PIN планшету. Интервью-агент I10 — /api/sessions с mode = 'kiosk'
-// и volunteer_id; недоступен — идём по банку вопросов сами.
-// #587 «Киоск на v2» (флаги семьи): consentMode "check" (consent_v2) — согласие галочкой вместо голосового, как на /start;
-// assembler (book_assembler) — интервью по костяку: вопросы ведёт только сервер, без него — «Попробовать ещё раз»
-// (банк v1 на планшете костяк не знает).
+// и volunteer_id; интервью по костяку ведёт только сервер — недоступен, экран «Попробовать ещё раз».
+// Чат 2C-7: веток «выкл» нет — хороший голос (#572), экран под голос (U2), запись до 20 минут (#677 D), согласие галочкой
+// и интервью по костяку (#587) у всех; голосового согласия и банка v1 на планшете больше нет.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { QUESTIONS } from "@/content/questions/bank";
-import { BLOCKS } from "@/content/questions/blocks";
-import { postJson, Recorder, uploadAudio, useLongRecord, type Take } from "@/components/recorder";
+import { postJson, Recorder, useLongRecord, type Take } from "@/components/recorder";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
-import { localProgress, type InterviewProgressView } from "@/app/(family)/_ui/progress-line";
+import type { InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
 import {
   canSpeak,
@@ -75,18 +72,16 @@ type Phase = "consent" | "loading" | "ask" | "waiting" | "finished" | "offline";
 
 const POLL_TRIES = 6;
 const POLL_MS = 2500;
-// Поправка 02.12 (флаг question_voice): расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
+// Поправка 02.12: расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
 // отвечает сразу, как она готова; экран повторяет через 0,5 с, а не спит 2,5 с. Общий срок ожидания прежний (≈ 50 с).
 const ANSWER_WAIT_MS = 8000;
 const POLL_FAST_MS = 500;
 const POLL_TOTAL_MS = POLL_TRIES * POLL_MS;
 const MAX_STEPS = 6;
+/** Повторный приход: сколько уже рассказанных вопросов пролистать (раньше — длина банка v1). */
+const MAX_SKIP_ON_RESUME = 60;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function bankView(q: (typeof QUESTIONS)[number]): QuestionView {
-  const b = BLOCKS.find((x) => x.id === q.block);
-  return { id: q.id, block: q.block, blockTitle: { ru: b?.ru ?? q.block, ko: b?.ko ?? "" }, ru: q.ru, ko: q.ko };
-}
 const asQuestion = (q: QuestionView, extra: Partial<Current> = {}): Current => ({ question: q, prompt: q.ru, kind: "question", ...extra });
 
 /** #553: киоск АКНЦ показывает корейскую строку (казахской на киоске нет). */
@@ -95,34 +90,22 @@ const KIOSK_LINE_LANGS = ["ko"] as const;
 export interface KioskSessionProps {
   token: string;
   familyId: string;
-  /** gender — пол рассказчика (флаг storyteller_gender): «согласна ли» / «согласен ли»; не указан — оба */
+  /** gender — пол рассказчика: «согласна ли» / «согласен ли»; не указан — оба */
   storyteller: { id: string; name: string; consented: boolean; gender?: "f" | "m" | null };
   archive: boolean;
   volunteerId: string | null;
-  consentText: string;
   initialCovered: LifeBlock[];
   answeredQuestionIds: string[];
   familyUrl: string;
   familyQrSvg: string;
-  /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
-  voice?: boolean;
-  /** U2: флаг voice_sync — экран следующего вопроса появляется под голос (та же очередь звука, что у семьи) */
-  voiceSync?: boolean;
-  /** #677 D: флаг long_record — запись рассказа до 20 минут частями по 5 (согласие — как раньше, до 2 минут) */
-  longRecord?: boolean;
-  /** #587 (флаг consent_v2): "check" — согласие галочкой (/api/consent/agree); по умолчанию — голосовое */
-  consentMode?: "voice" | "check";
-  /** #587 (флаг book_assembler): интервью по костяку — без интервью-агента не идём по банку v1, а просим повторить */
-  assembler?: boolean;
 }
 
 export function KioskSession(props: KioskSessionProps) {
   const { token, familyId, storyteller } = props;
-  useQuestionVoice(props.voice, token); // #572
-  const sync = Boolean(props.voice && props.voiceSync); // U2
-  useVoiceSync(sync);
-  const listening = useVoiceListening(); // #775 (флаг voice_sync): фразы-ожидания кончились — тихое «Слушаю…», как у семьи
-  const long = useLongRecord({ enabled: Boolean(props.longRecord), token, storytellerId: storyteller.id }); // #677 D
+  useQuestionVoice(true, token); // #572: вопрос звучит хорошим голосом (аудио с сервера)
+  useVoiceSync(true); // U2: экран следующего вопроса — под голос (та же очередь звука, что у семьи)
+  const listening = useVoiceListening(); // #775: фразы-ожидания кончились — тихое «Слушаю…», как у семьи
+  const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D: до 20 минут частями по 5
   const storageKey = `ks:kiosk:${storyteller.id}`;
 
   const [phase, setPhase] = useState<Phase>(storyteller.consented ? "loading" : "consent");
@@ -139,7 +122,7 @@ export function KioskSession(props: KioskSessionProps) {
   const [agreeBusy, setAgreeBusy] = useState(false);
 
   const session = useRef<string | null>(null);
-  const local = useRef<{ done: Set<string>; later: string[] }>({ done: new Set(props.answeredQuestionIds), later: [] });
+  const local = useRef<{ done: Set<string> }>({ done: new Set(props.answeredQuestionIds) });
   const dontWait = useRef(false);
   const started = useRef(false);
 
@@ -172,26 +155,12 @@ export function KioskSession(props: KioskSessionProps) {
     [persist],
   );
 
-  const nextLocal = useCallback(
-    (msg?: string | null) => {
-      const { done, later } = local.current;
-      const q = QUESTIONS.find((x) => !done.has(x.id) && !later.includes(x.id)) ?? QUESTIONS.find((x) => later.includes(x.id) && !done.has(x.id));
-      if (q) local.current.later = later.filter((id) => id !== q.id);
-      show(q ? asQuestion(bankView(q), { progress: localProgress(QUESTIONS, done, q) }) : null, msg ?? (q ? null : "Все вопросы позади — спасибо огромное!"));
-    },
-    [show],
-  );
-
-  /** Интервью-агент недоступен: v1 — дальше по банку на планшете; по костяку (#587) — экран «Попробовать ещё раз». */
-  const agentDown = useCallback(
-    (msg?: string | null) => {
-      if (!props.assembler) return nextLocal(msg);
-      persist(null);
-      setCurrent(null);
-      setPhase("offline");
-    },
-    [nextLocal, persist, props.assembler],
-  );
+  /** Интервью-агент недоступен: интервью по костяку (#587) ведёт только сервер — экран «Попробовать ещё раз». */
+  const agentDown = useCallback(() => {
+    persist(null);
+    setCurrent(null);
+    setPhase("offline");
+  }, [persist]);
 
   const apply = useCallback(
     (r: AnswerResult, prev: Current) => {
@@ -244,7 +213,7 @@ export function KioskSession(props: KioskSessionProps) {
       session.current = res.sessionId;
       let c = asQuestion(res.question, { progress: res.progress });
       // Повторный приход: пролистываем вопросы, на которые уже есть рассказы
-      for (let i = 0; i < QUESTIONS.length && local.current.done.has(c.question.id); i++) {
+      for (let i = 0; i < MAX_SKIP_ON_RESUME && local.current.done.has(c.question.id); i++) {
         const r = await sessionCall("skip", { action: "skip" });
         if (r.type === "nextQuestion") c = asQuestion(r.question, { progress: r.progress });
         else if (r.type === "blockDone" && r.nextQuestion) c = asQuestion(r.nextQuestion, { progress: r.progress });
@@ -275,7 +244,7 @@ export function KioskSession(props: KioskSessionProps) {
   useEffect(() => {
     if (questionText) speak(questionText, { auto: true, bridge: questionBridge });
   }, [questionText, questionBridge]);
-  useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
+  useVoicePreload(true, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
   // #553: корейская строка под вопросом — перевод формулировки (после показа вопроса; до него — «≈» и вопрос банка)
   const line = useQuestionLine({
     token,
@@ -297,7 +266,7 @@ export function KioskSession(props: KioskSessionProps) {
     }
   }
 
-  // #587 (consent_v2): галочка согласия — та же ручка, что у запасного экрана семьи
+  // #587: галочка согласия — та же ручка, что у запасного экрана семьи
   async function agreeConsent() {
     if (!agreed || agreeBusy) return;
     setAgreeBusy(true);
@@ -315,12 +284,6 @@ export function KioskSession(props: KioskSessionProps) {
   function retry() {
     setError(null);
     started.current = false;
-    setPhase("loading");
-  }
-
-  async function sendConsent(t: Take, onProgress: (p: number) => void) {
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "consent", take: t, onProgress });
-    await postJson("/api/consent", token, { storytellerId: storyteller.id, path });
     setPhase("loading");
   }
 
@@ -364,28 +327,28 @@ export function KioskSession(props: KioskSessionProps) {
     void drive(storyId);
     if (!session.current) {
       local.current.done.add(prev.question.id);
-      return nextLocal();
+      return agentDown();
     }
     dontWait.current = false;
     try {
       const t0 = Date.now();
-      // с хорошим голосом — по времени (запрос сам ждёт до 8 с), без него — 20 опросов по 2,5 с, как было
-      for (let i = 0; (props.voice ? Date.now() - t0 < POLL_TOTAL_MS : i < POLL_TRIES) && !dontWait.current; i++) {
+      // по времени: запрос сам ждёт до 8 с
+      while (Date.now() - t0 < POLL_TOTAL_MS && !dontWait.current) {
         try {
-          const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
+          const r = await sessionCall("answer", { storyId, waitMs: ANSWER_WAIT_MS });
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           rebuildIfFollowups(prev, r);
-          const spoken = sync ? spokenOfAnswer(r) : null; // U2: экран — под голос
+          const spoken = spokenOfAnswer(r); // U2: экран — под голос
           if (spoken) await voiceSyncGate(spoken.text, spoken.bridge);
           return apply(r, prev);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
-          await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
+          await sleep(POLL_FAST_MS);
         }
       }
       const skipped = await sessionCall("skip", { action: "skip", storyId }); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
       voiceStage("text");
-      const spokenSkip = sync ? spokenOfAnswer(skipped) : null; // U2
+      const spokenSkip = spokenOfAnswer(skipped); // U2
       if (spokenSkip) await voiceSyncGate(spokenSkip.text, spokenSkip.bridge);
       apply(skipped, prev);
     } catch (e) {
@@ -403,7 +366,7 @@ export function KioskSession(props: KioskSessionProps) {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    // #677 D (флаг long_record): у записи частями ранние части уже на сервере — ждём только последнюю
+    // #677 D: у записи частями ранние части уже на сервере — ждём только последнюю
     const { path, parts } = await long.upload(t, onProgress).catch((e: unknown) => {
       voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
       throw e;
@@ -436,8 +399,7 @@ export function KioskSession(props: KioskSessionProps) {
     const prev = current;
     if (!session.current) {
       if (action === "skip") local.current.done.add(prev.question.id);
-      else local.current.later.push(prev.question.id);
-      return nextLocal(action === "later" ? "Хорошо, вернёмся к этому позже." : null);
+      return agentDown();
     }
     setPhase("loading");
     try {
@@ -499,31 +461,8 @@ export function KioskSession(props: KioskSessionProps) {
         </div>
       )}
 
-      {phase === "consent" && props.consentMode !== "check" && (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-8">
-          <section className="flex min-h-0 flex-col gap-4">
-            <h1 className="font-serif text-3xl leading-tight sm:text-4xl">Согласие на запись</h1>
-            <p className="text-elder text-ink-soft">Попросите прочитать вслух или повторить за вами:</p>
-            <blockquote className={cardCls("deep", "lg", "text-kiosk text-ink lg:min-h-0 lg:overflow-y-auto")}>{props.consentText}</blockquote>
-          </section>
-          <section className="flex min-h-0 flex-col justify-center gap-6">
-            <div className={kRecorderWrap}>
-              <Recorder maxSec={120} startLabel="Записать согласие" sendLabel="Сохранить согласие" onSend={sendConsent} allowFile={false} />
-            </div>
-            <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
-              <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
-              <span>
-                Семья согласна передать записи в архив АКНЦ
-                <span className="block text-base text-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
-              </span>
-            </label>
-            {archiveError && <p className="text-danger">{archiveError}</p>}
-          </section>
-        </div>
-      )}
-
-      {/* #587 (consent_v2): согласие галочкой — как на /start v2; архив АКНЦ — отдельной галочкой, как раньше */}
-      {phase === "consent" && props.consentMode === "check" && (
+      {/* #587: согласие галочкой — как на /start; архив АКНЦ — отдельной галочкой, как раньше */}
+      {phase === "consent" && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-8">
           <section className="flex min-h-0 flex-col gap-4">
             <h1 className="font-serif text-3xl leading-tight sm:text-4xl">Согласие на запись</h1>
@@ -566,14 +505,14 @@ export function KioskSession(props: KioskSessionProps) {
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
           {saved && phase === "waiting" && <p className="text-kiosk text-success">{saved}</p>}
           <p className="text-kiosk text-muted">{phase === "waiting" ? "Слушаем рассказ и готовим следующий вопрос…" : "Готовим вопрос…"}</p>
-          {/* #775 (флаг voice_sync): после двух фраз-ожиданий — тишина и тихий индикатор, крупным кеглем киоска */}
-          {sync && phase === "waiting" && listening && (
+          {/* #775: после двух фраз-ожиданий — тишина и тихий индикатор, крупным кеглем киоска */}
+          {phase === "waiting" && listening && (
             <p data-voice-listening className="text-kiosk text-muted" aria-live="polite">
               Слушаю…
             </p>
           )}
-          {/* #630 (б): с флагом question_voice кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
-          {phase === "waiting" && <WaitSkip voice={Boolean(props.voice)} onSkip={() => (dontWait.current = true)} className={kGhost} size="kiosk" />}
+          {/* #630 (б): кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
+          {phase === "waiting" && <WaitSkip onSkip={() => (dontWait.current = true)} className={kGhost} size="kiosk" />}
         </div>
       )}
 

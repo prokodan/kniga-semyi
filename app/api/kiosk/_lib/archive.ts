@@ -16,7 +16,6 @@ import { orderByLife } from "@/lib/book/order";
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { loadViews, onBookModule } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
 import type { BookChapter, Family, Story, Storyteller } from "@/lib/types";
@@ -96,16 +95,11 @@ async function rows(): Promise<ShowRows> {
     const moduleIds = all.filter((f) => f.source === "kiosk" && f.archive_consent && onBookModule(f)).map((f) => f.id);
     return moduleIds.length ? { ...picked, moduleIds } : picked;
   }
-  // labs — только чтобы решить флаг сборщика здесь, на сервере; в витрину не попадают
-  const fam = await db.from("families").select(`${FAMILY_COLS}, labs`).eq("source", "kiosk").eq("archive_consent", true).limit(500);
+  const fam = await db.from("families").select(FAMILY_COLS).eq("source", "kiosk").eq("archive_consent", true).limit(500);
   if (fam.error) throw new Error(`архив киоска: ${fam.error.message}`);
-  const withLabs = (fam.data ?? []) as (FamilyPick & { labs?: string[] | null })[];
-  const families = withLabs.map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
-  // U5: семьи на книжном модуле — своим путём (модель книги), не #729
-  const moduleIds = withLabs.filter((f) => onBookModule({ id: f.id, source: "kiosk", labs: f.labs ?? null })).map((f) => f.id);
-  const assembledIds = withLabs
-    .filter((f) => !moduleIds.includes(f.id) && flag("book_assembler", { familyId: f.id, labs: f.labs ?? null }))
-    .map((f) => f.id);
+  const families = ((fam.data ?? []) as FamilyPick[]).map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
+  // U5: все семьи киоска — на книжном модуле, своим путём (модель книги), не #729 (чат 2C-7: book_nav у всех)
+  const moduleIds = families.filter((f) => onBookModule({ id: f.id, source: "kiosk" })).map((f) => f.id);
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [] };
   const [st, stories] = await Promise.all([
@@ -117,17 +111,12 @@ async function rows(): Promise<ShowRows> {
   // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
   const list = (stories.data ?? []) as StoryPick[];
   const texts = await loadStoryTexts(db, list.map((s) => s.id));
-  const out: ShowRows = {
+  return {
     families,
     storytellers: (st.data ?? []) as StPick[],
     stories: list.map((s) => withStoryTexts(s, texts)),
     ...(moduleIds.length ? { moduleIds } : {}),
   };
-  if (assembledIds.length === 0) return out;
-  // #729: главы сборщика; не прочитались — эти семьи показываются рассказами, как раньше
-  const ch = await db.from("book_chapters").select("*").in("family_id", assembledIds).limit(5000);
-  if (ch.error) console.warn("[kiosk] архив, главы сборщика не прочитаны —", ch.error.message);
-  return { ...out, assembled: { familyIds: assembledIds, chapters: ch.error ? [] : ((ch.data ?? []) as BookChapter[]) } };
 }
 
 /** Текст главы для витрины: абзацы и подзаголовки через пустую строку, «лесенка» — строками. */

@@ -29,7 +29,7 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   }
 }
 
-/** #728 (флаг storyteller_gender у новой семьи): «Пол рассказчика» — одно нажатие, по желанию */
+/** #728: «Пол рассказчика» — одно нажатие, по желанию */
 function GenderField() {
   const [value, setValue] = useState<"f" | "m" | "">("");
   const opt = (v: "f" | "m", text: string) => (
@@ -54,12 +54,9 @@ function GenderField() {
 export function ElderForm({
   volunteers,
   currentVolunteerId,
-  genderOn = false,
 }: {
   volunteers: { id: string; name: string }[];
   currentVolunteerId: string | null;
-  /** #728: поле пола рассказчика (флаг storyteller_gender у новой семьи) */
-  genderOn?: boolean;
 }) {
   const router = useRouter();
   const [volunteerId, setVolunteerId] = useState<string | null>(
@@ -128,7 +125,8 @@ export function ElderForm({
             <input name="birthPlace" maxLength={160} className={kField} placeholder="Уштобе" />
           </label>
         </div>
-        {genderOn && <GenderField />}
+        {/* #728: поле пола рассказчика (чат 2C-7: у всех) */}
+        <GenderField />
         <label className={kLabel}>
           <span>
             Имя по-корейски <span className="text-muted">(если есть)</span>
