@@ -1,6 +1,6 @@
 {
   "from": 420,
-  "rpc": 10,
+  "rpc": 9,
   "storage": 45,
   "cron": 5
 }

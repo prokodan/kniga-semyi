@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { getDbOrNull } from "@/lib/db";
+import { cronKickStatus } from "@/lib/db/cron-status";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
@@ -31,14 +32,10 @@ export async function GET(req: Request) {
   }
 
   // #171: таймер подстраховки (Supabase pg_cron → /api/cron/kick) — есть ли задание, секреты в Vault, последний ответ
+  // А1г: ответ кэшируется на 60 с (lib/db/cron-status.ts); ?deep=1 — «глубокая» проверка без кэша
   let cronKick: unknown = null;
   if (db && dbStatus === "ok") {
-    try {
-      const { data, error } = await db.rpc("cron_kick_status");
-      cronKick = error ? { error: error.code ?? "rpc" } : data;
-    } catch {
-      cronKick = { error: "fetch_failed" };
-    }
+    cronKick = await cronKickStatus(db, { fresh: new URL(req.url).searchParams.get("deep") === "1" });
   }
 
   // #222: отпечаток настроек ИИ (маршруты + провайдеры без бюджетов); превью сравнивает его с продом

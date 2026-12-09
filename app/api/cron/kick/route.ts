@@ -5,7 +5,7 @@ import { dueChapters } from "@/lib/book/assemble/job";
 import { getDb } from "@/lib/db";
 import { purgeExpiredCache } from "@/lib/ai/cache-clean";
 import { runKick } from "@/lib/pipeline/kick";
-import { closeStuckRefreshes, fireDue, fireDueRefreshes } from "@/lib/book/assemble/refresh";
+import { fireDue, runRefreshQueue } from "@/lib/book/assemble/refresh";
 import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
@@ -46,9 +46,11 @@ async function handle(req: Request) {
     let refresh = 0;
     let refreshClosed = 0;
     try {
-      // чат 1D, предохранитель: брошенные отметки старше CHAPTER_REFRESH_MAX_AGE_H (никто не трогал) — закрыть
-      if (!dryRun) refreshClosed = await closeStuckRefreshes(getDb());
-      refresh = dryRun ? 0 : await fireDueRefreshes(getDb(), new URL(req.url).origin, secret);
+      // чат 1D, предохранитель: брошенные отметки старше CHAPTER_REFRESH_MAX_AGE_H (никто не трогал) — закрыть.
+      // А1г № 2: очередь пустая (обычно) — один запрос count вместо delete + выборки
+      const queue = await runRefreshQueue(getDb(), new URL(req.url).origin, secret, { dryRun });
+      refreshClosed = queue.closed;
+      refresh = queue.fired;
       if (refresh) console.log(`[kick] очередь глав: ${refresh}`);
     } catch (e) {
       console.warn("[kick] очередь глав:", (e as Error).message.slice(0, 200));

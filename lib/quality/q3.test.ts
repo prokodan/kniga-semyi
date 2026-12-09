@@ -5,7 +5,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { mockOutput } from "@/lib/ai/providers/mock";
 import { inputSchemas, outputSchemas } from "@/lib/ai/types";
 import { parseGolden } from "@/eval/reviews/format";
-import { runDigest } from "./digest";
+import { DIGEST_BATCH, runDigest } from "./digest";
 import { MemoryDigestRepo } from "./digest-repo";
 import { buildUnit, diffExcerpt, fingerprint, isRejectFindings, planMerge, rejectedFindingsPatch, stuckFindingIds, type QualityFinding, type RawUnit } from "./findings";
 import {
@@ -93,6 +93,14 @@ describe("quality-digest: находки, дубли, лимит, авто-пр�
     expect(again.status).toBe("idle");
     expect(await repo.findings()).toHaveLength(3);
     expect(repo.digestRows.map((d) => d.status)).toEqual(["ok", "idle"]);
+  });
+
+  it("А1г № 7: пять текстов одной пары — вызовы по два текста (DIGEST_BATCH), а не по четыре", async () => {
+    const repo = new MemoryDigestRepo();
+    for (let i = 0; i < 5; i++) repo.addUnit(unit({ edits: [0] }));
+    const r = await runDigest({ repo, ai: mockAi, trigger: "cron" });
+    expect(DIGEST_BATCH).toBe(2);
+    expect(r).toMatchObject({ status: "ok", itemsAnalyzed: 5, calls: 3 });
   });
 
   it("та же ошибка в другом тексте → слита: count 2, оба текста и отзыва; изменился отзыв — разбор заново", async () => {

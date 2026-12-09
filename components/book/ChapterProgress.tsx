@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cardCls } from "@/components/ui/Card";
+import { onceVisible, tabHidden } from "@/lib/poll/visibility";
 import type { FastStage, FastView } from "@/lib/book/assemble/refresh-core";
 
 export const POLL_MS = 5_000;
@@ -24,24 +25,38 @@ export function ChapterProgress({ token, section, initial }: { token: string; se
   useEffect(() => {
     if (view.state !== "busy") return;
     let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unwatch: (() => void) | undefined;
+    // А1г № 6: в фоновой вкладке запросов нет; вернулись на вкладку — опрос сразу. Шаг в видимой вкладке прежний (5 с)
+    const schedule = () => {
+      if (stop) return;
+      if (tabHidden()) {
+        unwatch = onceVisible(() => void tick());
+        return;
+      }
+      timer = setTimeout(tick, POLL_MS);
+    };
     const tick = async () => {
       try {
         const res = await fetch(`/api/chapter-status?section=${encodeURIComponent(section)}`, { headers: { "x-family-token": token }, cache: "no-store" });
-        if (!res.ok || stop) return;
-        const next = (await res.json()) as FastView;
-        if (stop) return;
-        // глава на странице поменялась (собрана, переведена или решено «рассказами») — перерисовать без перезагрузки
-        if (next.state === "idle" || (next.version && next.version !== version.current && next.stage === "translate")) router.refresh();
-        version.current = next.version;
-        setView(next);
+        if (res.ok && !stop) {
+          const next = (await res.json()) as FastView;
+          if (stop) return;
+          // глава на странице поменялась (собрана, переведена или решено «рассказами») — перерисовать без перезагрузки
+          if (next.state === "idle" || (next.version && next.version !== version.current && next.stage === "translate")) router.refresh();
+          version.current = next.version;
+          setView(next);
+        }
       } catch {
         // сеть мигнула — спросим в следующий раз
       }
+      schedule();
     };
-    const id = window.setInterval(tick, POLL_MS);
+    timer = setTimeout(tick, POLL_MS);
     return () => {
       stop = true;
-      window.clearInterval(id);
+      clearTimeout(timer);
+      unwatch?.();
     };
   }, [view.state, section, token, router]);
 
