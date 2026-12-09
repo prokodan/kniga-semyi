@@ -2,8 +2,8 @@
 // (#425): порядок must → nice, кому какой пункт задаём (пол, дети, окна по году рождения), слоты и правило имён, пробелы,
 // бесплатная глава. Чистые функции без базы и ИИ — их гоняют тесты и eval (eval/interview-spine.ts).
 //
-// Всё здесь работает только у сессии с `state.spine` — его кладёт движок при старте, если семье включён флаг
-// book_assembler. Нет `state.spine` — интервью идёт как до #446 (банк v1, те же входы ИИ и ключи ai_cache).
+// Всё здесь работает у сессии с `state.spine` — его кладёт движок при старте каждой сессии (2C-2: интервью v1 без
+// костяка удалено).
 import {
   CHILDREN_BRANCH,
   HISTORY_WINDOWS,
@@ -38,7 +38,7 @@ export interface SlotValue {
 /** Что звучало в рассказе: исторические темы (для окон «память семьи») и армия. */
 export type HeardTopic = HistoryTopic | "army";
 
-/** Костяк в `sessions.state.spine` (jsonb, без миграции). Есть — сессия идёт по костяку (флаг book_assembler на старте). */
+/** Костяк в `sessions.state.spine` (jsonb, без миграции). Есть у каждой сессии с 07.12 (нет — сессия v1, не продолжается). */
 export interface SpineState {
   /** Пакеты семьи на старте сессии (general + слои) — по ним костяк: must у kz / koryo, пакетные пункты */
   packs?: string[];
@@ -78,7 +78,7 @@ export interface SpineState {
   locked?: boolean;
   /** Книга оплачена (демо-заказ) — проверили один раз, больше в базу не ходим */
   paid?: boolean;
-  /** #492 (подфлаг gap_questions на старте сессии): интервью задаёт вопросы по пробелам собранных глав (lib/interview/gaps.ts) */
+  /** @deprecated 2C-2: был подфлаг gap_questions на старте сессии; теперь вопросы по пробелам — всегда. Не читается (старые сессии). */
   gap_on?: boolean;
   /**
    * #492: пробелы, о которых уже спросили («R4:empty», «R3:name», «C1:year») — во всех сессиях рассказчика (новая сессия
@@ -89,21 +89,17 @@ export interface SpineState {
   gap_count?: number;
   /** #492: сейчас звучит вопрос по пробелу: какой и из какого раздела к нему ушли (туда вернёмся после ответа) */
   gap?: { key: string; from: LifeBlock } | null;
-  /** #677 (флаг multi_topic на старте сессии): длинный ответ размечается по всем главам (lib/interview/multi.ts) */
+  /**
+   * @deprecated 2C-2: флаги multi_topic (#677), touch_name_guard (#851), record_loop (#893) на старте сессии; теперь их
+   * поведение — всегда. Не пишутся и не читаются (поля остались в sessions.state старых сессий).
+   */
   multi_on?: boolean;
-  /**
-   * #851 (флаг touch_name_guard на старте сессии, только вместе с multi_on): пункт, чей минимум требует имени (NAME_ITEMS),
-   * разметка закрывает (full) только с именем человека в куске ответа; иначе — partial с missing «имя», углубление
-   * «Вы рассказывали: «…». А как звали вашу маму?» (lib/interview/multi.ts → guardNames). Нет поля — как до #851.
-   */
+  /** @deprecated 2C-2: см. multi_on */
   name_guard?: boolean;
-  /**
-   * #894 / #893 (флаг record_loop, решается при старте сессии): углубление «Вы рассказывали: «…»» не повторяет вопрос
-   * банка — формулировка модели, почти дословно повторившая его, заменяется вопросом о недостающем без ИИ.
-   */
+  /** @deprecated 2C-2: см. multi_on */
   record_loop?: true;
   /**
-   * #893 (флаг record_loop): сколько формулировок модели в этой сессии отклонила проверка фактов без ИИ
+   * #893: сколько формулировок модели в этой сессии отклонила проверка фактов без ИИ
    * (lib/interview/fact-check.ts) — вместо них прозвучал вопрос банка. Только число, без текста вопроса.
    */
   fact_rejected?: number;
@@ -204,14 +200,14 @@ export interface Ask {
         topic?: undefined;
         cue: string;
         missing: string | null;
-        /** #851 (флаг touch_name_guard): углубление спрашивает имя — вопрос без ИИ («А как звали вашу маму?») */
+        /** #851: углубление спрашивает имя — вопрос без ИИ («А как звали вашу маму?») */
         nameAsk?: string;
       };
-  /** Флаг multi_topic включён (решение Данила 04.12): формулировку модели со словами горя, паузы или смерти близкого не берём. */
+  /** Вопрос пункта по askable (решение Данила 04.12): формулировку модели со словами горя, паузы или смерти близкого не берём. */
   multi?: true;
   /** Рядом с этой темой прозвучало горе (spine.tender): вопрос — только из банка, без цитаты, с припиской «можно пропустить». */
   tender?: true;
-  /** #893 (флаг record_loop): углубление не повторяет вопрос банка (repeatsQuestion) */
+  /** #893: углубление не повторяет вопрос банка (repeatsQuestion); есть у вопроса пункта по askable */
   noRepeat?: true;
 }
 
@@ -278,15 +274,15 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     }
   }
 
-  // #677 B1 (флаг multi_topic): пункт уже задет частично в другом ответе — углубление вместо вопроса заново. Окна по году
+  // #677 B1: пункт уже задет частично в другом ответе — углубление вместо вопроса заново. Окна по году
   // рождения (выше) и бережность (ниже) остаются; у исторической темы цитата из разметки точнее цитаты словаря.
   // Решение Данила 04.12: цитата с горем, паузой или отказом в «Вы рассказывали: «…»» не звучит никогда — последний
   // рубеж (такую запись не пропускает и разметка, lib/interview/multi.ts)
-  const tender = Boolean(spine.multi_on && spine.tender?.includes(base));
-  const kept = spine.multi_on && !tender ? spine.deepen?.[base] : undefined;
+  const tender = Boolean(spine.tender?.includes(base));
+  const kept = !tender ? spine.deepen?.[base] : undefined;
   const deep = kept && !(griefPause(kept.cue) || detectSignal(kept.cue) === "refuses" || saysDeath(kept.cue)) ? kept : undefined;
-  // #851 (флаг touch_name_guard): имени в разметке нет — углубление спрашивает его, вопрос собирает код
-  const nameAsk = deep && spine.name_guard && item && deep.missing.some(isNameNeed) ? nameDeepenAsk(item.id, spine) : null;
+  // #851: имени в разметке нет — углубление спрашивает его, вопрос собирает код
+  const nameAsk = deep && item && deep.missing.some(isNameNeed) ? nameDeepenAsk(item.id, spine) : null;
   if (deep && nameAsk) {
     notes.push(`углубление: об этом рассказчик уже говорил: «${deep.cue}» — вопрос банка заново не задавайте: начните с «Вы рассказывали: «${deep.cue}».» и спросите имя: «${nameAsk}»`);
     recall = { cue: deep.cue, missing: NAME_NEED, nameAsk };
@@ -310,9 +306,9 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     ...(reword ? { reword } : {}),
     ...(window ? { window } : {}),
     ...(recall ? { recall } : {}),
-    ...(spine.multi_on ? { multi: true as const } : {}),
+    multi: true as const,
     ...(tender ? { tender: true as const } : {}),
-    ...(spine.multi_on && spine.record_loop ? { noRepeat: true as const } : {}),
+    noRepeat: true as const,
   };
 }
 
@@ -909,7 +905,7 @@ export function bankText(ask: Ask): string {
  * Формулировка модели → текст на экран. Кривая (нет вопроса, слишком длинная, несколько вопросов подряд, служебный текст)
  * — берём вопрос банка. Бережную фразу пункта добавляем, если модель её потеряла.
  */
-/** #677 B1: это углубление по разметке — есть цитата рассказчика и «чего не хватает» (только при флаге multi_topic). */
+/** #677 B1: это углубление по разметке — есть цитата рассказчика и «чего не хватает». */
 export const isDeepening = (ask: Ask): boolean => Boolean(ask.recall?.cue && ask.recall.missing !== undefined);
 
 /** Начало углубления — дословная цитата рассказчика. Собирает код, а не модель. */
@@ -953,10 +949,10 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
   // недостающем. Углубление без цитаты невозможно: модель не может ни пропустить её, ни пересказать своими словами.
   if (isDeepening(ask)) {
     // историческая тема по окну года рождения («память семьи», «детство после войны») — вопрос всегда без ИИ
-    // #851 (флаг touch_name_guard): углубление об имени — вопрос без ИИ («А как звали вашу маму?»)
+    // #851: углубление об имени — вопрос без ИИ («А как звали вашу маму?»)
     const nameAsk = "nameAsk" in ask.recall! ? ask.recall.nameAsk : undefined;
     let tail = ask.window === "family" || ask.window === "postwar_childhood" ? null : (nameAsk ?? deepenTail(modelText));
-    // #893 (флаг record_loop): после цитаты модель повторила вопрос банка целиком («Где вы ходили в школу в те годы…?»)
+    // #893: после цитаты модель повторила вопрос банка целиком («Где вы ходили в школу в те годы…?»)
     // — для рассказчика это повтор: спрашиваем только о недостающем, без ИИ
     if (tail && !nameAsk && ask.noRepeat && repeatsQuestion(tail, genderText(ask))) tail = missingQuestion(ask.recall!.missing);
     if (!tail) return bankText(ask);
@@ -972,7 +968,7 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
   const t = (modelText ?? "").replace(/\s+/g, " ").trim();
   const bad = t.length < 12 || t.length > 260 || !t.includes("?") || (t.match(/\?/g) ?? []).length > 2 || /[{}[\]]|questionId|bridge/.test(t);
   if (bad) return ask.reword ? null : bankText(ask);
-  // Решение Данила 04.12 (флаг multi_topic): модель сама сослалась на горе рассказчика («Вы говорили, что Галя умерла…»,
+  // Решение Данила 04.12: модель сама сослалась на горе рассказчика («Вы говорили, что Галя умерла…»,
   // «…вам тяжело вспоминать») — такие слова в вопросе не звучат: берём вопрос банка
   if (ask.multi && !ask.reword && (griefPause(t) || saysDeath(t))) return bankText(ask);
   // #486: тема уже прозвучала, а модель спросила о ней заново, без отсылки к сказанному — уточнение без ИИ

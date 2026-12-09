@@ -145,7 +145,7 @@ describe("#677 прогон «говоруна» в mock", () => {
     const r = await runTalker({ persona: talker, ai, mode: "mock" });
     expect(r.multiTopic).toBe(true);
     expect(r.sim.stoppedBy).toBeNull();
-    expect(r.sim.raw?.state.spine?.multi_on).toBe(true);
+    expect(r.sim.raw?.state.spine).toBeDefined(); // интервью по костяку
     expect(r.sim.turns.filter((t) => t.scripted)).toHaveLength(5);
     const m = byKey(r.metrics);
     // заглушка ничего вне вопроса не размечает: засчитаны только пункты самих триггеров, кусков нет

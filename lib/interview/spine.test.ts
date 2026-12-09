@@ -1,6 +1,5 @@
-// #446 (флаг book_assembler): интервью по костяку — логика lib/interview/spine.ts и движок со state.spine.
+// #446: интервью по костяку — логика lib/interview/spine.ts и движок со state.spine.
 // Всё в mock (createRouter + MemoryStore) с точечной подменой ответов модели; ключи и база не нужны.
-// Главное обещание: флаг выключен — банк v1, входы ИИ и промпты байт в байт как до #446.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,8 +7,8 @@ import { spineFor } from "@/content/questions/spine";
 import { promptPath, promptVariant } from "@/lib/ai/prompts";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
-import { AiUnavailableError, inputSchemas, outputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
-import { bankForPacks, getQuestionBank } from "./bank";
+import { AiUnavailableError, outputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
+import { bankForPacks } from "./bank";
 import { createInterview, type AnswerResult } from "./engine";
 import { confirmText, soundUncertain } from "./names";
 import type { SessionState } from "./policy";
@@ -37,18 +36,29 @@ import {
 
 type Override = { [S in AiStep]?: (input: AiInput<S>) => AiOutput<S> | Promise<AiOutput<S>> };
 
+/**
+ * 2C-2: у интервью по костяку следующий вопрос выбирает вызов полноты (вход `next`, #105 / #677) — «модель» теста для
+ * next_question выбирает его и там, как выбрала бы отдельным вызовом.
+ */
+function withNextPick<S extends AiStep>(step: S, input: AiInput<S>, out: AiOutput<S>, pick: Override["next_question"]): AiOutput<S> {
+  const next = step === "completeness" ? (input as AiInput<"completeness">).next : undefined;
+  if (!next || !pick) return out;
+  return { ...out, next: pick({ ...next, sameBlock: true }) } as AiOutput<S>;
+}
+
 const KZ = ["general", "kz"];
 const GENERAL = ["general"];
 const KORYO = ["general", "koryo"];
 
-function setup(o: { flag?: boolean; packs?: string[]; gender?: "f" | "m" | null; birthYear?: number | null; override?: Override; paywall?: boolean; fewerCalls?: boolean; mode?: "family" | "kiosk" } = {}) {
+function setup(o: { packs?: string[]; gender?: "f" | "m" | null; birthYear?: number | null; override?: Override; paywall?: boolean; mode?: "family" | "kiosk" } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
     async run<S extends AiStep>(step: S, input: AiInput<S>, opts?: Parameters<typeof router.run>[2]): Promise<AiOutput<S>> {
       calls.push({ step, input });
       const fn = o.override?.[step] as ((i: AiInput<S>) => AiOutput<S>) | undefined;
-      return fn ? fn(input) : router.run(step, input, opts);
+      if (fn) return fn(input);
+      return withNextPick(step, input, await router.run(step, input, opts), o.override?.next_question);
     },
   };
   const repo = new MemoryInterviewRepo();
@@ -58,13 +68,10 @@ function setup(o: { flag?: boolean; packs?: string[]; gender?: "f" | "m" | null;
   repo.packs.set("fam", packs);
   repo.cards.set("st", { gender: o.gender === undefined ? "f" : o.gender, birthYear: o.birthYear === undefined ? 1949 : o.birthYear });
   repo.paywall = Boolean(o.paywall);
-  const flag = o.flag ?? true;
   const interview = createInterview({
     ai,
     repo,
-    bank: bankForPacks(packs, "ru", { bookAssembler: flag }),
-    bookAssembler: async () => flag,
-    ...(o.fewerCalls ? { fewerCalls: async () => true } : {}),
+    bank: bankForPacks(packs, "ru", { bookAssembler: true }),
   });
   const start = () => interview.startSession({ familyId: "fam", storytellerId: "st", mode: o.mode ?? "family", token: "tok" });
   const answer = (id: string, text: string) => interview.submitAnswer(id, { text }, { token: "tok" });
@@ -91,31 +98,7 @@ async function walk(t: ReturnType<typeof setup>, max = 80, reply: (id: string) =
   return { order, texts, sessionId: s.sessionId };
 }
 
-describe("#446 флаг выключен — как до костяка", () => {
-  it("банк v1 (тот же объект), в состоянии сессии нет spine, во входах ИИ нет spine, промпты прежние", async () => {
-    expect(bankForPacks(null)).toBe(getQuestionBank());
-    expect(bankForPacks(KORYO)).toBe(getQuestionBank());
-    const t = setup({ flag: false, packs: KZ });
-    const s = await t.start();
-    expect((await t.state(s.sessionId)).spine).toBeUndefined();
-    await t.answer(s.sessionId, LONG);
-    expect(t.calls.length).toBeGreaterThan(0);
-    for (const c of t.calls) {
-      expect(JSON.stringify(c.input)).not.toContain("spine");
-      expect(promptVariant(c.step, inputSchemas[c.step].parse(c.input))).toBeUndefined();
-    }
-    const ids = getQuestionBank().all().map((q) => q.id);
-    expect(ids).not.toContain("roots-06");
-  });
-
-  it("без spine вход next_question / completeness после схемы — те же ключи, что до #446 (ключ ai_cache не меняется)", () => {
-    const nq = { storytellerName: "А", coveredBlocks: [], recentAnswers: ["x"], candidateQuestions: [{ id: "roots-02", block: "roots" as const, text: "?" }], sameBlock: true };
-    expect(Object.keys(inputSchemas.next_question.parse(nq)).sort()).toEqual(["candidateQuestions", "coveredBlocks", "recentAnswers", "sameBlock", "storytellerName"]);
-    const c = { questionText: "?", block: "roots" as const, minimum: ["кто"], answer: "а", followupsAsked: 0, maxFollowups: 3 };
-    expect(Object.keys(inputSchemas.completeness.parse(c)).sort()).toEqual(["answer", "block", "followupsAsked", "maxFollowups", "minimum", "questionText"]);
-    expect(promptVariant("completeness", { ...c, next: nq })).toBe("next");
-  });
-
+describe("#446 промпты и схемы костяка", () => {
   it("со spine — свои промпты: next_question.v2, completeness.v2, completeness.nextv2 (файлы есть)", () => {
     const spine = { questions: [] };
     expect(promptVariant("next_question", { spine })).toBe("v2");
@@ -373,7 +356,10 @@ describe("#446 слоты и правило имён", () => {
     // имя мамы звучит уже в ответе о семье (до вопроса о маме) — слот заполняется из любого ответа
     await t.answer(s.sessionId, LONG);
     const r = await t.answer(s.sessionId, `Нас трое было, а маму нашу, апа, Күләш звали. ${LONG}`);
-    expect(nextOf(r)).toMatchObject({ id: "roots-02", ru: "А чем занималась ваша мама, Күләш-апа?" });
+    // 2C-2 (#851, путь по слотам): о маме уже известно — её вопрос звучит углублением с цитатой, имя заново не спрашиваем
+    expect(nextOf(r)).toMatchObject({ id: "roots-02" });
+    expect(nextOf(r)!.ru).toMatch(/^Вы рассказывали: «Нас трое было, а маму нашу, апа, Күләш звали»/);
+    expect(nextOf(r)!.ru).not.toMatch(/как (её )?звали/i);
     expect(seen!.spine!.gender).toBe("f");
     expect(seen!.spine!.questions.every((q) => q.level === "must")).toBe(true);
     const mom = seen!.spine!.questions.find((q) => q.id === "roots-02")!;
@@ -496,7 +482,7 @@ describe("#446 слоты и правило имён", () => {
   });
 
   it("проверка полноты получает слоты главы, известное и рассказы других глав; короткий ответ идёт к модели, а не в шаблон", async () => {
-    const t = setup({ packs: KZ, fewerCalls: true });
+    const t = setup({ packs: KZ });
     const s = await t.start();
     await t.answer(s.sessionId, `Родилась я в Үштөбе. ${LONG}`);
     const first = t.calls.find((c) => c.step === "completeness")!.input as AiInput<"completeness">;
@@ -562,7 +548,6 @@ describe("#446 формулировка вопроса", () => {
   it("«меньше вызовов»: формулировка приходит вместе с проверкой полноты — отдельного next_question нет", async () => {
     const t = setup({
       packs: GENERAL,
-      fewerCalls: true,
       override: {
         completeness: (i) => ({
           covered: i.minimum,
@@ -678,12 +663,6 @@ describe("#446 бесплатная глава «Корни» → демо-оп�
     expect(s.paywall).toMatchObject({ kind: "book" });
     expect(s.question.block).toBe("childhood");
   });
-
-  it("без флага ограничения нет", async () => {
-    const t = setup({ flag: false, packs: GENERAL, paywall: true });
-    const { order } = await walk(t, 8);
-    expect(order[5]).toBe("childhood-01");
-  });
 });
 
 describe("#446 костяк между сессиями", () => {
@@ -795,15 +774,11 @@ describe("#485 формулировка вопроса хранится с ис�
     await t.answer(s.sessionId, LONG);
     const story = [...t.repo.stories.values()][0]!;
     expect(story.question_text).toBe(s.question.ru);
-
-    const off = setup({ packs: KORYO, flag: false });
-    const s0 = await off.start();
-    await off.answer(s0.sessionId, LONG);
-    expect([...off.repo.stories.values()][0]!.question_text).toBeUndefined();
   });
 
   it("формулировка модели: на экране и в истории она, корейская строка — перевод банка по смыслу (koGist)", async () => {
-    const text = "А как звали вашего первого учителя, Анна Петровна вас учила?";
+    // без новых фактов (#893: имя, которого рассказчик не называл, формулировку отклоняет проверка фактов)
+    const text = "А что вам больше всего запомнилось из тех лет, когда вы росли?";
     const t = setup({
       packs: KORYO,
       override: { next_question: (i) => ({ questionId: i.candidateQuestions[0]!.id, bridge: "", alreadyAnswered: [], text }) },

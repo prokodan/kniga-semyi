@@ -582,7 +582,8 @@ export async function runTalker(o: {
     bookLangs: ["ru"],
     keepRaw: true,
     onStep: (s) => steps.push(s),
-    deps: { ...(multiTopic ? { multiTopic: async () => true } : {}), ...(nameGuard ? { touchNameGuard: async () => true } : {}), ...(recordLoop ? { recordLoop: async () => true } : {}), ...o.deps },
+    // 2C-2: multi_topic, touch_name_guard и record_loop у интервью — всегда; поля прогона — только подписи отчёта
+    ...(o.deps ? { deps: o.deps } : {}),
     ...(o.now ? { now: o.now } : {}),
   });
   const packs = packsOf(o.persona);

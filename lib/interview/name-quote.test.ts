@@ -22,10 +22,8 @@ const r5Touch = { item: "R5", questionId: "roots-04", found: R5_FOUND, cue: "Ð”Ð
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function world(o: { lateTouch: boolean; nameGuard?: boolean }) {
+function world(o: { lateTouch: boolean }) {
   return setupKim({
-    multi: true,
-    nameGuard: o.nameGuard ?? true,
     override: {
       touch: async (input: AiInput<"touch">) => {
         if (o.lateTouch) await sleep(2_500);

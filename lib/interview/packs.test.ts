@@ -1,10 +1,9 @@
-// #233 (флаг culture_packs): интервью задаёт вопросы по культурным пакетам семьи; подсказки расшифровке — по пакетам.
-// Без пакетов (флаг выключен) — ровно банк V0 и сегодняшние подсказки.
+// #233: интервью задаёт вопросы по культурным пакетам семьи; подсказки расшифровке — по пакетам.
 import { describe, expect, it } from "vitest";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { QUESTIONS } from "@/content/questions/bank";
-import { bankForPacks, createQuestionBank, familyPacks, getQuestionBank } from "./bank";
+import { bankForPacks, createQuestionBank, familyPacks } from "./bank";
 import { createInterview, type AnswerResult } from "./engine";
 import { GLOSSARY_KORYO, GLOSSARY_SURNAMES, nameHints, packHints } from "./names";
 import type { SessionState } from "./policy";
@@ -36,33 +35,25 @@ async function skipUntil(interview: ReturnType<typeof setup>["interview"], sessi
 }
 
 describe("банк семьи по пакетам (#233)", () => {
-  it("без пакетов (флаг выключен) — банк V0, корейская строка на месте, пакеты в состояние не пишутся", async () => {
+  it("без пакетов — пакеты по умолчанию (general + koryo): корейская строка на месте, пакеты в состояние не пишутся", async () => {
     const { interview, repo } = setup(null);
     const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1", token: "tok-1" });
-    expect(s.question).toMatchObject({ id: QUESTIONS[0]!.id, ru: QUESTIONS[0]!.ru, ko: QUESTIONS[0]!.ko });
+    expect(s.question.id).toBe("roots-01");
     expect(s.question.ko).not.toBe("");
     expect((repo.sessions.get(s.sessionId)!.state as SessionState).packs).toBeUndefined();
-    expect(s.progress.questionsTotal).toBe(40);
+    expect(s.progress.questionsTotal).toBe(bankForPacks(null, "ru", { bookAssembler: true }).all().length);
   });
 
-  it("general + koryo (флаг включён, умолчание) — тот же банк V0", async () => {
-    const { interview } = setup(["general", "koryo"]);
-    const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1", token: "tok-1" });
-    expect(s.question.ko).toBe(QUESTIONS[0]!.ko);
-    expect(s.progress.questionsTotal).toBe(40);
-    expect(bankForPacks(["general", "koryo"])).toBe(getQuestionBank());
-  });
-
-  it("general + kz: вопросы слоя звучат по порядку, корейской строки нет, пакеты запомнены в сессии", async () => {
+  it("general + kz: корейской строки нет, пакеты запомнены в сессии, вопросы слоя — в банке сессии", async () => {
     const { interview, repo } = setup(["general", "kz"]);
     const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1", token: "tok-1" });
     expect(s.question.id).toBe("roots-01");
     expect(s.question.ko).toBe("");
     expect(s.question.blockTitle.ko).toBe("");
-    expect(s.progress.questionsTotal).toBe(45);
     expect((repo.sessions.get(s.sessionId)!.state as SessionState).packs).toEqual(["general", "kz"]);
-    const seen = await skipUntil(interview, s.sessionId, s.question.id, "roots-kz-02");
-    expect(seen.slice(0, 6)).toEqual(["roots-01", "roots-02", "roots-03", "roots-04", "roots-kz-01", "roots-kz-02"]);
+    const seen = await skipUntil(interview, s.sessionId, s.question.id, "roots-kz-02", 20);
+    expect(seen).toContain("roots-kz-01");
+    expect(seen.at(-1)).toBe("roots-kz-02");
   });
 
   it("пакеты семьи сменили посреди разговора — сессия идёт по своему банку (вопрос слоя не теряется)", async () => {
@@ -74,7 +65,7 @@ describe("банк семьи по пакетам (#233)", () => {
     expect(nextId(r)).toBe("roots-kz-02");
   });
 
-  it("свой банк в deps (тесты, симулятор) важнее пакетов; сбой чтения пакетов — банк V0", async () => {
+  it("свой банк в deps (тесты, симулятор) важнее пакетов; сбой чтения пакетов — пакеты по умолчанию", async () => {
     const own = createQuestionBank([{ id: "roots-01", block: "roots", ru: "Свой вопрос?", ko: "", minimum: ["что-то"] }]);
     const a = setup(["general", "kz"], { bank: own });
     expect((await a.interview.startSession({ familyId: "fam-1", storytellerId: "st-1", token: "tok-1" })).question.ru).toBe("Свой вопрос?");

@@ -4,7 +4,6 @@ import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { inputSchemas, type AiOutput } from "@/lib/ai/types";
 import { promptVariant } from "@/lib/ai/prompts";
-import { bankForPacks } from "@/lib/interview/bank";
 import { SPINE_CASES, SPINE_PERSONAS, checkCase, checkWalk, renderSpineEval, runSpineEval, scriptedReply, walkInterview } from "./interview-spine";
 import { loadPersona } from "./sim/persona";
 
@@ -23,14 +22,6 @@ describe("#446 eval интервью по костяку: тестовые ли�
     expect(loadPersona("nikolai").scriptV2.map((s) => s.questionId)).toContain("youth-06");
     // прежние персонажи читаются как раньше
     expect(loadPersona("kim").scriptV2).toEqual([]);
-  });
-
-  it("флаг выключен — вопросы банка v1 по порядку, костяка нет", async () => {
-    const persona = loadPersona("saule");
-    const walk = await walkInterview({ persona, ai: ai(), flag: false, blocks: ["roots"] });
-    expect(walk.order.map((x) => x.id)).toEqual(bankForPacks(persona.packs!).inBlock("roots").map((q) => q.id));
-    expect(walk.spine).toBeNull();
-    expect(walk.followups.some((f) => /звали/.test(f.text) && f.questionId === "roots-02")).toBe(false);
   });
 
   it("флаг включён: имена мамы и папы известны у всех четырёх, must → nice, окна по году, армия — только Николаю", async () => {

@@ -1,4 +1,4 @@
-// #677 «Один ответ — несколько историй» (флаг multi_topic, только у сессии по костяку — book_assembler). Раздел B эпика.
+// #677 «Один ответ — несколько историй» (сессия по костяку). Раздел B эпика.
 //
 // Длинный ответ проверка полноты размечает по ВСЕМ главам (вход spineAll → ответ touched, контракт #677 A). Здесь — что
 // интервью с этой разметкой делает, без базы и ИИ (чистые функции, их гоняют тесты и eval):
@@ -19,11 +19,6 @@ import { NAME_ITEMS, NAME_NEED, NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, 
 
 /** Решение Данила 03.12 (#677 B2): экскурсий не больше 1 на основной ответ, 3 на главу, 6 на сессию. */
 export const EXCURSIONS = { perAnswer: 1, perBlock: 3, perSession: 6 } as const;
-
-/** Сессия по костяку с флагом multi_topic на старте. */
-export function multiOn(sp: SpineCtx | null | undefined): sp is SpineCtx {
-  return Boolean(sp?.spine.multi_on);
-}
 
 type Find = (id: string) => Question | undefined;
 
@@ -302,7 +297,7 @@ export function normalizeTouch(
   return [...out.values()].slice(0, 12);
 }
 
-// ── #851 (флаг touch_name_guard): у мамы, папы, бабушек и дедушек, супруга full — только с именем ──
+// ── #851 : у мамы, папы, бабушек и дедушек, супруга full — только с именем ──
 
 /** Слова родства и домашние обращения в любом падеже — не имя («Мать потом смеялась», «Омани шила», «к хальмони»). */
 const KIN_WORD =
@@ -353,7 +348,7 @@ export function personNamed(text: string): boolean {
   return false;
 }
 
-// ── #892 (флаг touch_name_guard): имя из слов рассказчика — тому, о ком сказано перед ним ──
+// ── #892 : имя из слов рассказчика — тому, о ком сказано перед ним ──
 
 /** Слова родства пунктов с именем (NAME_ITEMS) в любом падеже и домашние обращения. */
 const KIN_OF: readonly [string, RegExp][] = [
@@ -427,7 +422,7 @@ export function kinNames(text: string): Record<string, string[]> {
 const nameSlotOf = (itemId: string) => (itemId === "R5" ? "R5.names" : `${itemId}.name`);
 
 /**
- * #892 (флаг touch_name_guard): имя пункта из NAME_ITEMS прозвучало в словах рассказчика («Дедушку звали …») — слот имени
+ * #892 : имя пункта из NAME_ITEMS прозвучало в словах рассказчика («Дедушку звали …») — слот имени
  * заполняем им же, если в слоте ещё нет настоящего имени. `only` — только эти пункты. Возвращает пункты, чьё имя
  * записано. Так «без имени» (keepUnnamed, reconcileSlots, guardNames) пункт больше не держит — без повторного вопроса.
  */
@@ -493,7 +488,7 @@ export function nameKnown(itemId: string, spine: SpineState): boolean {
 }
 
 /**
- * #851 (флаг touch_name_guard): разметка (шаг touch, проверка полноты, опоздавшая разметка) → та же, но пункт из
+ * #851 : разметка (шаг touch, проверка полноты, опоздавшая разметка) → та же, но пункт из
  * NAME_ITEMS без имени человека в куске ответа (quote и cue; не нашли кусок — предложение с cue) и без известного слота имени
  * не бывает full: partial, в missing первым — «имя». Partial без имени тоже получает «имя» первым: углубление спросит
  * именно его. Остальные записи — как есть.
@@ -757,7 +752,7 @@ export interface Excursion {
  */
 export function pickExcursion(state: SessionState, sp: SpineCtx, home: Question, touched: readonly StoryTouched[], find: Find, only?: LifeBlock): Excursion | null {
   const s = sp.spine;
-  if (!multiOn(sp) || state.emotional_pause || s.excursion) return null;
+  if (state.emotional_pause || s.excursion) return null;
   const ex = s.excursions ?? { perBlock: {}, total: 0 };
   if (ex.total >= EXCURSIONS.perSession || (ex.perBlock[home.block] ?? 0) >= EXCURSIONS.perBlock) return null;
   const items = spineFor(sp.packs) as FamilyItem[];
@@ -820,7 +815,7 @@ export function withStoryIds(entries: readonly StoryTouched[], main: { transcrip
   return entries.map((t) => (!(main.transcript ?? "").includes(t.quote.start) && latest.includes(t.quote.start) ? { ...t, story_id: latestId } : t));
 }
 
-// ── #851 п. 1–2 (чат V, флаг touch_name_guard): путь по слотам и разметка не спорят с правилом имени ──
+// ── #851 п. 1–2 (чат V): путь по слотам и разметка не спорят с правилом имени ──
 
 /** Порядок слотов, по словам которых ищем цитату: домашнее обращение и дело — самые узнаваемые слова рассказчика. */
 const CUE_SLOT_ORDER = ["home_name", "occupation", "detail", "trait", "story", "origin", "name", "names"];
@@ -856,7 +851,7 @@ export function slotCue(item: FamilyItem, spine: SpineState, texts: readonly str
 }
 
 /**
- * #851 п. 1–2 (чат V, флаг touch_name_guard): вопрос пункта костяка вот-вот прозвучит, а о пункте уже известно по
+ * #851 п. 1–2 (чат V): вопрос пункта костяка вот-вот прозвучит, а о пункте уже известно по
  * слотам (модель проверки полноты записала имя, дело, деталь) — разметка с ними могла не согласиться или опоздать.
  * Вопрос банка «как в первый раз» тогда не звучит никогда:
  *   • чего-то не хватает (у мамы, папы, бабушек и дедушек, супруга — первым имя: слот пуст или в нём «омани», «аппади»,
@@ -873,7 +868,6 @@ export function reconcileSlots(
   ctx: { find: Find; texts: readonly string[]; touched?: readonly Pick<StoryTouched, "item" | "cue">[]; storyId: string | null; home?: LifeBlock },
 ): "skip" | "deepen" | null {
   const s = sp.spine;
-  if (!s.name_guard || !multiOn(sp)) return null;
   const item = primaryItem(q.id, sp.packs);
   const key = baseQuestionId(q.id);
   if (!item || baseQuestionId(item.questions[0]!) !== key || !forFamily(item, s) || s.tender?.includes(key)) return null;
@@ -910,7 +904,7 @@ export function reconcileSlots(
 }
 
 /**
- * #894 (флаг record_loop): о пункте костяка всё известно по слотам — заполнены все слоты, кроме «как звали дома» и
+ * #894: о пункте костяка всё известно по слотам — заполнены все слоты, кроме «как звали дома» и
  * «красок» (случай, черта, деталь — isColorNeed); слот имени — настоящим именем (realNameValue). R2: кто жил с вами,
  * имена братьев и сестёр, кто старше — его вопрос в новой сессии не задаём. Пункт без слотов — нет.
  */
@@ -929,7 +923,6 @@ export function slotsTold(item: Pick<FamilyItem, "id" | "slots">, spine: SpineSt
  * дедушек, супруга без настоящего имени в слоте — их вопрос прозвучит углублением с именем (reconcileSlots).
  */
 export function keepUnnamed(ids: readonly string[], sp: SpineCtx): string[] {
-  if (!sp.spine.name_guard) return [...ids];
   return ids.filter((id) => {
     const item = primaryItem(id, sp.packs);
     return !(item && NAME_ITEMS.includes(item.id) && baseQuestionId(item.questions[0]!) === baseQuestionId(id) && !nameKnown(item.id, sp.spine));

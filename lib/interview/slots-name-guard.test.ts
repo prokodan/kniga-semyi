@@ -1,4 +1,4 @@
-// #851 п. 1–3 (чат V, флаг touch_name_guard вместе с multi_topic): живой баг staging 05.12, семья 5b9735a8… («новая v2+»,
+// #851 п. 1–3 (чат V): живой баг staging 05.12, семья 5b9735a8… («новая v2+»,
 // name_guard: true), ответ на roots-01. Разметка: R3 мама — partial («имя мамы» нет), R4 папа — full (имя есть). Слоты:
 // R3.home_name = «омани», R3.occupation, R3.detail; R4.name, R4.trait, R4.detail, R4.occupation. Итог до правки:
 // covered = [roots-06, roots-02, roots-05, hardship-03] — вопрос о маме закрыт моделью next_question («уже отвечено» по
@@ -60,7 +60,7 @@ const LIVE_TOUCHED: TouchMark[] = [
 
 const liveCtx = (spine: Partial<SpineState> = {}): SpineCtx => ({
   packs: KIM_PACKS,
-  spine: { multi_on: true, name_guard: true, gender: "m", birth_year: 1940, packs: KIM_PACKS, slots: structuredClone(LIVE_SLOTS), ...spine },
+  spine: { gender: "m", birth_year: 1940, packs: KIM_PACKS, slots: structuredClone(LIVE_SLOTS), ...spine },
 });
 const liveState = (): SessionState => ({ answered_question_ids: ["roots-01"], covered_question_ids: [] }) as unknown as SessionState;
 
@@ -88,7 +88,6 @@ describe("#851 п. 1: имя в слоте — только настоящее",
 
   it("«уже отвечено» модели не закрывает маму без имени; папу с именем — закрывает", () => {
     expect(keepUnnamed(["roots-06", "roots-02", "roots-03"], liveCtx())).toEqual(["roots-06", "roots-03"]);
-    expect(keepUnnamed(["roots-06", "roots-02"], liveCtx({ name_guard: undefined }))).toEqual(["roots-06", "roots-02"]);
   });
 });
 
@@ -127,14 +126,9 @@ describe("#851 п. 1–2: путь по слотам (reconcileSlots) на да�
     expect(text).not.toContain("А каким был ваш папа");
   });
 
-  it("слотов пункта нет — вопрос обычный; без флага — ничего не меняем", () => {
+  it("слотов пункта нет — вопрос обычный", () => {
     const sp = liveCtx();
     expect(reconcileSlots(liveState(), sp, q("childhood-01"), { find, texts: [ROOTS_01], storyId: "s1", home: "roots" })).toBeNull();
-    const off = liveCtx({ name_guard: undefined });
-    const state = liveState();
-    expect(reconcileSlots(state, off, q("roots-03"), { find, texts: [ROOTS_01], storyId: "s1", home: "roots" })).toBeNull();
-    expect(state.covered_question_ids).toEqual([]);
-    expect(off.spine.deepen).toBeUndefined();
   });
 
   it("углубление уже ждёт без имени (R5 «откуда») — имя добавляется первым", () => {
@@ -166,10 +160,8 @@ describe("#851 движок на данных staging: модель закрыл
   const slotsOut = Object.entries(LIVE_SLOTS).map(([id, v]) => ({ id, value: v.value, sure: true }));
   const MELOCH = "А что вам особенно запомнилось — может, какая-то мелочь?";
 
-  function setup(nameGuard: boolean, o: { papaFollowup?: boolean } = {}) {
+  function setup(o: { papaFollowup?: boolean } = {}) {
     return setupKim({
-      multi: true,
-      nameGuard,
       override: {
         completeness: async (input: AiInput<"completeness">) => {
           const first = input.answer.includes("родился я в Уштобе");
@@ -192,8 +184,8 @@ describe("#851 движок на данных staging: модель закрыл
   }
   const nextText = (r: AnswerResult) => (r.type === "nextQuestion" ? r.question : r.type === "blockDone" ? r.nextQuestion : null);
 
-  it("с флагом: roots-02 — углубление с вопросом имени; roots-03 не задан голым вопросом банка", async () => {
-    const t = setup(true);
+  it("roots-02 — углубление с вопросом имени; roots-03 не задан голым вопросом банка", async () => {
+    const t = setup();
     const s = await t.start();
     expect(s.question?.id).toBe("roots-01");
     const r = await t.answer(s.sessionId, ROOTS_01);
@@ -207,30 +199,19 @@ describe("#851 движок на данных staging: модель закрыл
     expect(st.covered_question_ids).toContain("roots-03"); // папа рассказан полностью — пропуск
   });
 
-  it("без флага — как было: мама закрыта «уже отвеченной», папа — вопросом банка", async () => {
-    const t = setup(false);
+  it("уточнение к ответу о папе называет тему («…запомнилось о папе…»)", async () => {
+    const t = setup({ papaFollowup: true });
     const s = await t.start();
-    const r = await t.answer(s.sessionId, ROOTS_01);
-    const st = await t.state(s.sessionId);
-    expect(st.covered_question_ids).toContain("roots-02");
-    expect(nextText(r)!.id).toBe("roots-03");
+    // до папы: ответ без слотов и без «уже отвечено» на roots-01, модель выбирает roots-03
+    const st0 = await t.state(s.sessionId);
+    st0.current_question_id = "roots-03";
+    // имя папы уже известно (из roots-01) — правило имён его не спрашивает, звучит уточнение
+    st0.spine!.slots = { ...(st0.spine!.slots ?? {}), "R4.name": { value: "Ким Пётр Санхович", sure: true } };
+    const sess = (await t.repo.getSession(s.sessionId))!;
+    await t.repo.saveState(sess.id, st0);
+    const r = await t.answer(s.sessionId, "Папа строгий, слова лишнего не скажет. Вставал рано, но нас любил.");
+    expect(r.type).toBe("followup");
+    if (r.type === "followup") expect(r.text).toBe("А что вам особенно запомнилось о папе — может, какая-то мелочь?");
   });
 
-  it("уточнение к ответу о папе называет тему («…запомнилось о папе…»); без флага — как было", async () => {
-    for (const flag of [true, false]) {
-      const t = setup(flag, { papaFollowup: true });
-      const s = await t.start();
-      // до папы: ответ без слотов и без «уже отвечено» на roots-01, модель выбирает roots-03
-      const st0 = await t.state(s.sessionId);
-      st0.current_question_id = "roots-03";
-      // имя папы уже известно (из roots-01) — правило имён его не спрашивает, звучит уточнение
-      st0.spine!.slots = { ...(st0.spine!.slots ?? {}), "R4.name": { value: "Ким Пётр Санхович", sure: true } };
-      const sess = (await t.repo.getSession(s.sessionId))!;
-      await t.repo.saveState(sess.id, st0);
-      const r = await t.answer(s.sessionId, "Папа строгий, слова лишнего не скажет. Вставал рано, но нас любил.");
-      expect(r.type).toBe("followup");
-      if (r.type !== "followup") continue;
-      expect(r.text).toBe(flag ? "А что вам особенно запомнилось о папе — может, какая-то мелочь?" : MELOCH);
-    }
-  });
 });

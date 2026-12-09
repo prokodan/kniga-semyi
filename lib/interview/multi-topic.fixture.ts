@@ -115,9 +115,8 @@ type Override = { [S in AiStep]?: (input: AiInput<S>, base: () => Promise<AiOutp
 /**
  * Движок с «моделью», которая размечает монологи золотом: completeness со spineAll — ответ заглушки + touched из золота
  * (только открытые пункты из spineAll: модель видит только их). Без spineAll — чистая заглушка (как сейчас).
- * `multi` — флаг multi_topic семье (undefined — зависимость не передаётся вовсе, как до #677).
  */
-export function setupKim(o: { multi?: boolean; /** #851: флаг touch_name_guard (undefined — зависимость не передаётся) */ nameGuard?: boolean; /** #894: флаг record_loop */ recordLoop?: boolean; override?: Override; /** #711: как after() в продукте */ background?: (work: Promise<unknown>) => void; /** второй движок над той же базой — «другой процесс» */ repo?: MemoryInterviewRepo } = {}) {
+export function setupKim(o: { override?: Override; /** #711: как after() в продукте */ background?: (work: Promise<unknown>) => void; /** второй движок над той же базой — «другой процесс» */ repo?: MemoryInterviewRepo } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
@@ -143,10 +142,6 @@ export function setupKim(o: { multi?: boolean; /** #851: флаг touch_name_gua
     ai,
     repo,
     bank: bankForPacks(KIM_PACKS, "ru", { bookAssembler: true }),
-    bookAssembler: async () => true,
-    ...(o.multi === undefined ? {} : { multiTopic: async () => o.multi! }),
-    ...(o.nameGuard === undefined ? {} : { touchNameGuard: async () => o.nameGuard! }),
-    ...(o.recordLoop === undefined ? {} : { recordLoop: async () => o.recordLoop! }),
     ...(o.background ? { background: o.background } : {}),
     now: () => Date.parse("2026-12-03T10:00:00Z"),
   });

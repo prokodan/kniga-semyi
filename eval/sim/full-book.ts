@@ -78,7 +78,8 @@ export function fullBookStats(o: {
   const items = mustItems(packs, spine);
   const missing = items.filter((i) => !told(i.questions)).map((i) => ({ item: i.id, title: i.title, why: skipped.has(i.questions[0]!) ? "рассказчик отказался" : "вопрос не задан" }));
 
-  const asked = spine.asked ?? [];
+  // 2C-2: в spine.asked и отметки #677 B7 («R3:told», «L1:deepen») — это не вопросы по пробелам, их не считаем
+  const asked = (spine.asked ?? []).filter((k) => /:(empty|name|year)$/.test(k));
   const found = [...new Set([...[...o.reported.keys()].map((item) => gapKey(item, "empty")), ...asked])];
   const closed = found.filter((key) => {
     const [item, kind] = key.split(":") as [string, string];

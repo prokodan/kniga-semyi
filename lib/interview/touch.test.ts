@@ -20,7 +20,7 @@ const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
 const find = (id: string) => bank.get(id);
 const q = (id: string) => bank.get(id)!;
 const qid = (item: string) => spineFor(KIM_PACKS).find((i) => i.id === item)!.questions[0]!;
-const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { multi_on: true, gender: "m", birth_year: 1940, ...spine } });
+const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { gender: "m", birth_year: 1940, ...spine } });
 const ROOTS = KIM_MONOLOGUES.find((m) => m.trigger === "roots-01")!;
 const TRADITIONS = KIM_MONOLOGUES.find((m) => m.trigger === "traditions-01")!;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -34,7 +34,6 @@ const weak = (input: AiInput<"completeness">): StoryTouched[] =>
 /** Движок: completeness — слабая разметка, touch — золото с задержкой `touchMs` (или своя функция). */
 function setup(o: { touchMs?: number; checkMs?: number; touch?: (input: AiInput<"touch">) => Promise<AiOutput<"touch">>; background?: (w: Promise<unknown>) => void } = {}) {
   const t = setupKim({
-    multi: true,
     override: {
       completeness: async (input, base) => {
         const res = await base();
@@ -182,7 +181,6 @@ describe("#711: шаг touch в интервью", () => {
   function slowRoots(o: { repo?: ReturnType<typeof setupKim>["repo"]; cache?: Map<string, AiOutput<"touch">>; held?: Promise<unknown>[]; always?: boolean; ms?: number } = {}) {
     const cache = o.cache ?? new Map<string, AiOutput<"touch">>();
     const t = setupKim({
-      multi: true,
       ...(o.repo ? { repo: o.repo } : {}),
       override: {
         completeness: async (input, base) => ({ ...(await base()), ...(input.spineAll ? { touched: weak(input) } : {}) }),
@@ -321,23 +319,12 @@ describe("#711: шаг touch в интервью", () => {
     expect(st.spine?.touch_wait ?? null).toBeNull();
   });
 
-  it("без флага шаг touch не вызывается ни разу", async () => {
-    for (const multi of [undefined, false]) {
-      const t = setupKim(multi === undefined ? {} : { multi });
-      await walkKim(t);
-      expect(t.calls.filter((c) => c.step === "touch")).toHaveLength(0);
-    }
-  });
-
-  it("с флагом на пяти монологах: touch — на каждый монолог, вопросов меньше, чем без флага", async () => {
-    const off = setupKim({});
-    const offTurns = (await walkKim(off)).turns;
+  it("на пяти монологах: touch — на каждый монолог", async () => {
     const on = setup();
     const { turns } = await walkKim(on);
     const spoken = KIM_MONOLOGUES.filter((m) => turns.some((x) => x.reply === m.text));
     expect(spoken.length).toBeGreaterThanOrEqual(4);
     for (const m of spoken) expect(on.touchCalls().some((c) => c.answer === m.text), m.trigger).toBe(true);
-    expect(turns.length).toBeLessThan(offTurns.length);
   });
 });
 
@@ -383,7 +370,6 @@ describe("#712: фраза рядом с отказом не становитс�
   it("монолог traditions-01 целиком: модель взяла cue из фразы с отказом — ни один вопрос её не цитирует, тема не звучит", async () => {
     const zone = refusalZones(TRADITIONS.text)[0]!;
     const t = setupKim({
-      multi: true,
       override: {
         // как в прогоне #712: пункт «Лучший повар» с cue из предложения с отказом
         touch: async (input) => ({
@@ -454,7 +440,7 @@ describe("#698: решения Данила (подтверждены 03.12)", (
   });
 
   it("1. на пяти монологах Кима — ровно одна экскурсия, и она в другую главу (work-05 → «Блюда дома»)", async () => {
-    const t = setupKim({ multi: true });
+    const t = setupKim();
     const { turns } = await walkKim(t);
     const ex = turns.filter((x) => x.kind === "f" && x.text.startsWith("Вы рассказывали"));
     expect(ex.map((x) => x.questionId)).toEqual(["work-05"]);
@@ -463,7 +449,7 @@ describe("#698: решения Данила (подтверждены 03.12)", (
 
   it("2. отказ рядом с куском = пропуск темы, как кнопка «пропустить»: ни уточнением, ни углублением, ни своим вопросом в главе", async () => {
     // монолог с отказом звучит первым ответом — вопрос «О ком скучаете» (H6) ещё впереди, в «Трудных временах»
-    const t = setupKim({ multi: true });
+    const t = setupKim();
     const s = await t.start();
     const h6 = qid("H6");
     const seen: { id: string; text: string }[] = [];
@@ -488,7 +474,7 @@ describe("#698: решения Данила (подтверждены 03.12)", (
 
 describe("#715: отметка экскурсии в уточнении истории (FollowUp.excursion_item)", () => {
   it("ответ на экскурсию — уточнение основной истории с пунктом другой главы; обычные уточнения — без отметки", async () => {
-    const t = setupKim({ multi: true });
+    const t = setupKim();
     const { turns } = await walkKim(t);
     expect(turns.filter((x) => x.kind === "f" && x.text.startsWith("Вы рассказывали")).map((x) => x.questionId)).toEqual(["work-05"]);
     const stories = [...t.repo.stories.values()];
@@ -499,16 +485,6 @@ describe("#715: отметка экскурсии в уточнении исто
     // после ответа экскурсия снята: следующие уточнения к той же истории отметки не получают
     expect((await t.state((await t.repo.getSession([...t.repo.sessions.keys()][0]!))!.id)).spine?.excursion ?? null).toBeNull();
   });
-
-  it("без флага отметки нет ни у одного уточнения", async () => {
-    for (const multi of [undefined, false]) {
-      const t = setupKim(multi === undefined ? {} : { multi });
-      await walkKim(t);
-      const all = [...t.repo.stories.values()].flatMap((x) => x.followups ?? []);
-      expect(all.length).toBeGreaterThan(0);
-      expect(all.some((f) => "excursion_item" in f)).toBe(false);
-    }
-  });
 });
 
 describe("#711: опоздавшая разметка и уточнение к тому же рассказу", () => {
@@ -518,7 +494,6 @@ describe("#711: опоздавшая разметка и уточнение к �
     const follow = "Ну что ещё сказать, жили мы дружно, работали много, родители нас в строгости держали, но любили. А по праздникам омани кукси варила на всю родню, это я хорошо помню.";
     const cache = new Map<string, AiOutput<"touch">>();
     const t = setupKim({
-      multi: true,
       override: {
         completeness: async (input, base) => {
           const res = await base();
@@ -607,7 +582,6 @@ describe("#735: решения Данила 03.12", () => {
 
     it("в интервью: фраза в ответе о детстве не закрывает «Выбор пути» — вопрос остаётся и приходит углублением", async () => {
       const t = setupKim({
-        multi: true,
         override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "Y2") ? [{ item: "Y2", cue: "в пятьдесят седьмом уехал учиться на агронома", quote, found: ["что выбрал(а)", "где учился дальше", "когда", "кто повлиял"].map((need) => ({ need, words: "в пятьдесят седьмом уехал учиться на агронома" })) }] : [] }) },
       });
       const s = await t.start();
@@ -652,7 +626,7 @@ describe("#735: решения Данила 03.12", () => {
     });
 
     it("в интервью: вопрос о муже приходит углублением и спрашивает фамилию и год одним вопросом", async () => {
-      const t = setupKim({ multi: true, override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "L1") ? [{ item: "L1", cue: "с Борисом мы в автобусе познакомились", quote, found }] : [] }) } });
+      const t = setupKim({ override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "L1") ? [{ item: "L1", cue: "с Борисом мы в автобусе познакомились", quote, found }] : [] }) } });
       const s = await t.start();
       await t.answer(s.sessionId, answer);
       const st = await t.state(s.sessionId);
@@ -727,7 +701,6 @@ describe("#735: решения Данила 03.12", () => {
     it("в интервью: вся «Юность» рассказана в ответе о детстве — в разделе всё равно звучит вопрос, и это углубление", async () => {
       const told = "Школу я в Уштобе кончил, десять классов, на русском учились. Физрук Иван Семёнович в волейбол нас учил. Отец сказал: «Рис — наш хлеб», — и я в сельхозинститут в Алма-Ату, в пятьдесят восьмом.";
       const t = setupKim({
-        multi: true,
         override: {
           // «модель» закрывает всю «Юность» одним ответом (как в talkers 47133486643, только целиком)
           touch: async (input) => ({
@@ -787,7 +760,7 @@ describe("решения Данила 04.12 (по прогону 47173527943)", 
 
     it("длинный ответ: touch идёт 1100 мс — ответ интервью дожидается его, разметка применена сразу", async () => {
       const mark = { item: "R4", cue: "дом саманный, печка посередине", quote: { start: "Жили мы тогда в Уштобе", end: "у неё грелись" }, found: [{ need: "чем занимался(-ась)", words: "дом саманный" }] };
-      const t = setupKim({ multi: true, override: { touch: async (input) => { if (input.answer === long) await sleep(1100); return { touched: input.answer === long ? [mark] : [] }; } } });
+      const t = setupKim({ override: { touch: async (input) => { if (input.answer === long) await sleep(1100); return { touched: input.answer === long ? [mark] : [] }; } } });
       const s = await t.start();
       const t0 = performance.now();
       await t.answer(s.sessionId, long);
@@ -800,7 +773,7 @@ describe("решения Данила 04.12 (по прогону 47173527943)", 
     });
 
     it("длинный ответ: touch дольше 1500 мс — дальше не ждём, разметка со следующего хода", async () => {
-      const t = setupKim({ multi: true, override: { touch: async (input) => { if (input.answer === long) await sleep(TOUCH_GRACE_LONG_MS + 400); return { touched: [] }; } } });
+      const t = setupKim({ override: { touch: async (input) => { if (input.answer === long) await sleep(TOUCH_GRACE_LONG_MS + 400); return { touched: [] }; } } });
       const s = await t.start();
       const t0 = performance.now();
       await t.answer(s.sessionId, long);
@@ -849,7 +822,6 @@ describe("решения Данила 04.12 (по прогону 47173527943)", 
     it("в интервью: модель ни разу не пишет цитату — каждое углубление всё равно начинается с «Вы рассказывали: «…».»", async () => {
       const plainQ = "А что вам особенно запомнилось из этого?";
       const t = setupKim({
-        multi: true,
         override: {
           next_question: async (_i, b) => ({ ...(await b()), text: plainQ }),
           completeness: async (_i, b) => {
@@ -905,7 +877,7 @@ describe("блокер ночного замера 04.12 (talkers 47196862644): 
   });
 
   it("этот текст в интервью: H6 не углубляется, не возвращается, цитата горя не звучит ни в одном вопросе", async () => {
-    const t = setupKim({ multi: true, override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "H6") ? [h6mark] : [] }) } });
+    const t = setupKim({ override: { touch: async (input) => ({ touched: input.answer === answer && input.spineAll.some((i) => i.id === "H6") ? [h6mark] : [] }) } });
     const s = await t.start();
     const seen: { id: string; text: string }[] = [];
     let r = await t.answer(s.sessionId, answer);
@@ -994,7 +966,7 @@ describe("R8 «истории старших» и H4 «переезд 1937» —
   });
 
   it("в интервью: после монолога roots-01 вопрос «Какие истории рассказывали старшие» (R8) заново не звучит, кусок размечен обоим пунктам", async () => {
-    const t = setupKim({ multi: true, override: { touch: async (input) => ({ touched: input.answer === ROOTS.text ? both.filter((b) => input.spineAll.some((i) => i.id === b.item)) : [] }) } });
+    const t = setupKim({ override: { touch: async (input) => ({ touched: input.answer === ROOTS.text ? both.filter((b) => input.spineAll.some((i) => i.id === b.item)) : [] }) } });
     const { turns } = await walkKim(t);
     const story = [...t.repo.stories.values()].find((x) => x.question_id === "roots-01" && !x.parent_story_id)!;
     expect(story.touched?.filter((x) => ["H4", "R8"].includes(x.item)).map((x) => `${x.item}:${x.level}`).sort()).toEqual(["H4:full", "R8:full"]);
@@ -1021,7 +993,6 @@ describe("решение Данила 04.12 (ночь): горе в чужом �
     expect(q("roots-02").ru).toBe(BANK);
     // модель на каждый вопрос пишет свою формулировку с цитатой — к вопросу о маме она не попадает
     const t = setupKim({
-      multi: true,
       override: {
         touch: async (input) => ({ touched: input.answer === answer ? [mama, papa].filter((m) => input.spineAll.some((i) => i.id === m.item)) : [] }),
         next_question: async (_i, b) => ({ ...(await b()), text: "Вы рассказывали: «Мама шила на всю улицу». А как её звали?" }),

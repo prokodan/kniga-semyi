@@ -1,11 +1,9 @@
 // #492 (флаг book_assembler, подфлаг gap_questions): пробелы собранной главы → вопросы интервью.
 // Чистые правила (lib/interview/gaps.ts) и движок целиком — в mock, без ключей и базы.
 import { describe, expect, it } from "vitest";
-import { loadPrompt, promptVariant } from "@/lib/ai/prompts";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
-import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
-import { sha256, stableStringify } from "@/lib/ai/util";
+import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { LifeBlock } from "@/lib/types";
 import { bankForPacks } from "./bank";
 import { createInterview, type AnswerResult, type QuestionView } from "./engine";
@@ -142,14 +140,25 @@ describe("#492 очередь пробелов — что можно спрос�
 
 type Override = { [S in AiStep]?: (input: AiInput<S>) => AiOutput<S> | Promise<AiOutput<S>> };
 
-function setup(o: { gaps?: boolean; flag?: boolean; packs?: string[]; override?: Override; paywall?: boolean; birthYear?: number | null } = {}) {
+/**
+ * 2C-2: у интервью по костяку следующий вопрос выбирает вызов полноты (вход `next`, #105 / #677) — «модель» теста для
+ * next_question выбирает его и там, как выбрала бы отдельным вызовом.
+ */
+function withNextPick<S extends AiStep>(step: S, input: AiInput<S>, out: AiOutput<S>, pick: Override["next_question"]): AiOutput<S> {
+  const next = step === "completeness" ? (input as AiInput<"completeness">).next : undefined;
+  if (!next || !pick) return out;
+  return { ...out, next: pick({ ...next, sameBlock: true }) } as AiOutput<S>;
+}
+
+function setup(o: { packs?: string[]; override?: Override; paywall?: boolean; birthYear?: number | null } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
     async run<S extends AiStep>(step: S, input: AiInput<S>, opts?: Parameters<typeof router.run>[2]): Promise<AiOutput<S>> {
       calls.push({ step, input });
       const fn = o.override?.[step] as ((i: AiInput<S>) => AiOutput<S>) | undefined;
-      return fn ? fn(input) : router.run(step, input, opts);
+      if (fn) return fn(input);
+      return withNextPick(step, input, await router.run(step, input, opts), o.override?.next_question);
     },
   };
   const repo = new MemoryInterviewRepo();
@@ -158,14 +167,14 @@ function setup(o: { gaps?: boolean; flag?: boolean; packs?: string[]; override?:
   const packs = o.packs ?? GENERAL;
   repo.packs.set("fam", packs);
   repo.cards.set("st", { gender: "f", birthYear: o.birthYear === undefined ? 1949 : o.birthYear });
+  // 2C-2 (touch_name_guard — всегда): бабушки и дедушки без имени не бывают «уже отвеченными». Имена известны из прошлой
+  // сессии — тогда «уже отвечено» модели закрывает roots-04, и пробел главы о нём спрашивается вопросом по пробелу.
+  repo.sessions.set("s-old", { id: "s-old", family_id: "fam", storyteller_id: "st", mode: "family", volunteer_id: null, started_at: "2026-01-01T00:00:00.000Z", ended_at: "2026-01-01T01:00:00.000Z", state: { spine: { slots: { "R5.names": { value: "Әжем Күләш, атам Ахмет", sure: true } } } } as never });
   repo.paywall = Boolean(o.paywall);
-  const flag = o.flag ?? true;
   const interview = createInterview({
     ai,
     repo,
-    bank: bankForPacks(packs, "ru", { bookAssembler: flag }),
-    bookAssembler: async () => flag,
-    ...(o.gaps === false ? {} : { gapQuestions: async () => true }),
+    bank: bankForPacks(packs, "ru", { bookAssembler: true }),
   });
   const start = () => interview.startSession({ familyId: "fam", storytellerId: "st", mode: "family", token: "tok" });
   const answer = (id: string, text: string) => interview.submitAnswer(id, { text }, { token: "tok" });
@@ -232,23 +241,6 @@ describe("#492 движок: вопрос по пробелу собранной
     expect(st.answered_question_ids).toContain("roots-04");
   });
 
-  it("подфлаг выключен — вопросов по пробелам нет, входы ИИ те же, что без пробелов", async () => {
-    const run = async (chapters: boolean) => {
-      const t = setup({ gaps: false, override: coversGrandparents });
-      if (chapters) t.repo.chapters.set("st", [row("roots", ["R5", "roots-04"])]);
-      const { steps, sessionId } = await walk(t, (s) => s.length >= 7);
-      return { ids: steps.map((s) => s.q.id), gaps: gapOf(steps).length, inputs: JSON.stringify(t.calls), state: await t.state(sessionId) };
-    };
-    const a = await run(true);
-    const b = await run(false);
-    expect(a.gaps).toBe(0);
-    expect(a.ids).not.toContain("roots-04");
-    expect(a.ids).toEqual(b.ids);
-    expect(a.inputs).toBe(b.inputs);
-    expect(a.state.spine?.gap_on).toBeUndefined();
-    expect(a.state.spine?.asked).toBeUndefined();
-  });
-
   it("глава не собрана — вопроса нет; пока впереди обязательные пункты раздела — тоже", async () => {
     const t = setup({ override: coversGrandparents });
     const none = await walk(t, (s) => s.length >= 7);
@@ -267,20 +259,22 @@ describe("#492 движок: вопрос по пробелу собранной
       next_question: (i) => ({ questionId: (i.candidateQuestions.find((q) => !covered.includes(q.id)) ?? i.candidateQuestions[0]!).id, bridge: "", alreadyAnswered: covered }),
     };
     const t = setup({ packs: KZ, override });
+    // имя папы тоже известно — «уже рассказано» модели закрывает и roots-03 (2C-2: без имени не закрыл бы)
+    const old = (t.repo.sessions.get("s-old")!.state as SessionState).spine!;
+    old.slots = { ...old.slots, "R4.name": { value: "Ахмет", sure: true } };
     t.repo.chapters.set("st", [row("roots", ["R4", "roots-03"], ["R5", "roots-04"], ["R6", "roots-kz-01"])]);
     const first = await walk(t, (s) => s.length >= 9);
     expect(gapOf(first.steps).map((s) => s.q.id)).toEqual(["roots-03", "roots-04"]);
     expect((await t.state(first.sessionId)).spine?.gap_count).toBe(2);
     // Сборщик ещё не пересобрал главу — пробелы в базе прежние. Новая сессия о двух заданных не спрашивает; третий пункт
-    // в ней снова открыт («уже рассказано» живёт одну сессию) — его задаёт само интервью, первым обязательным вопросом.
+    // «уже рассказан» в прошлой сессии — #894: новая сессия наследует рассказанное, обычным вопросом его не задаёт, а
+    // пробел главы о нём — спрашивает (лимит новой сессии)
     const second = await walk(t, (s) => s.length >= 6);
-    expect(second.steps[0]!.q).toMatchObject({ id: "roots-kz-01" });
-    expect(second.steps[0]!.q.gap).toBeUndefined();
-    expect(gapOf(second.steps)).toEqual([]);
+    expect(gapOf(second.steps).map((s) => [s.q.id, s.q.gap])).toEqual([["roots-kz-01", "empty"]]);
     const ids = second.steps.map((s) => s.q.id);
     expect(ids).not.toContain("roots-03");
     expect(ids).not.toContain("roots-04");
-    expect((await t.state(second.sessionId)).spine?.asked).toEqual(["R4:empty", "R5:empty"]);
+    expect((await t.state(second.sessionId)).spine?.asked).toEqual(["R4:empty", "R5:empty", "R6:empty"]);
   });
 
   it("пробел другой главы: спрашиваем после обязательных пунктов текущей и возвращаемся в неё", async () => {
@@ -370,42 +364,5 @@ describe("#492 движок: вопрос по пробелу собранной
     t.repo.chapters.set("st", [row("childhood", ["C2", "childhood-04"]), row("roots", ["R5", "roots-04"])]);
     const { steps } = await walk(t, (s) => s.length >= 6);
     expect(gapOf(steps).map((s) => s.q.id)).toEqual(["roots-04"]);
-  });
-});
-
-/** Ключ ai_cache — ровно как в lib/ai/router.ts: sha256(шаг | версия промпта | вход после схемы). */
-async function cacheKey<S extends "next_question" | "completeness">(step: S, input: AiInput<S>): Promise<string> {
-  const parsed = inputSchemas[step].parse(input);
-  const prompt = await loadPrompt(step, promptVariant(step, parsed as never));
-  return sha256(`${step}|${prompt.version}|${stableStringify(parsed)}`);
-}
-
-describe("#492 без флага book_assembler — как раньше", () => {
-  it("ключи ai_cache next_question и completeness прежние: собранные главы с пробелами и подфлаг ничего не меняют", async () => {
-    const run = async (withGaps: boolean) => {
-      const t = setup({ flag: false, gaps: withGaps, packs: ["general", "koryo"] });
-      if (withGaps) t.repo.chapters.set("st", [row("roots", ["R4", "roots-03"], ["R5", "roots-04"])]);
-      const { steps, sessionId } = await walk(t, (s) => s.length >= 6);
-      const keys: string[] = [];
-      for (const c of t.calls) {
-        if (c.step !== "next_question" && c.step !== "completeness") continue;
-        // старый промпт (без варианта v2) и ни одного нового поля во входе
-        expect(promptVariant(c.step, inputSchemas[c.step].parse(c.input) as never)).toBeUndefined();
-        expect(JSON.stringify(c.input)).not.toMatch(/spine|пробел/);
-        keys.push(await cacheKey(c.step, c.input as never));
-      }
-      return { keys, steps, state: await t.state(sessionId) };
-    };
-    const before = await run(false);
-    const after = await run(true);
-    expect(after.keys.length).toBeGreaterThan(4);
-    expect(after.keys).toEqual(before.keys);
-    expect(after.state.spine).toBeUndefined();
-    expect(gapOf(after.steps)).toEqual([]);
-    // у вопроса нет ни одного нового поля — экран без флага получает то же, что раньше
-    for (const s of after.steps) expect(Object.keys(s.q).filter((k) => !["id", "block", "blockTitle", "ru", "ko"].includes(k))).toEqual([]);
-    // вход next_question после схемы — тот же набор полей, что до #446 / #492
-    const nq = { storytellerName: "А", coveredBlocks: [], recentAnswers: ["x"], candidateQuestions: [{ id: "roots-02", block: "roots" as const, text: "?" }], sameBlock: true };
-    expect(Object.keys(inputSchemas.next_question.parse(nq)).sort()).toEqual(["candidateQuestions", "coveredBlocks", "recentAnswers", "sameBlock", "storytellerName"]);
   });
 });

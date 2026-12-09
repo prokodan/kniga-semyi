@@ -79,7 +79,8 @@ describe("отказ отвечать", () => {
       "Родился я в Уштобе в сорок первом году. Отец был бригадиром у рисоводов, мама вела дом и пела нам по вечерам, а мы с братом бегали к арыку. А про войну не хочу говорить.";
     const r = await interview.submitAnswer(s.sessionId, { text });
     expect(r.type).not.toBe("followup");
-    expect(calls).not.toContain("completeness");
+    // #677: рассказ всё равно размечается по главам (проверка полноты без уточнений — markOnly)
+    expect(calls).toContain("completeness");
     const story = [...repo.stories.values()][0]!;
     expect(story.status).not.toBe("skipped");
     expect((repo.sessions.get(s.sessionId)!.state as SessionState).answered_question_ids).toContain(s.question.id);
