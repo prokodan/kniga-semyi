@@ -38,8 +38,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (res.queued) retryQueuedLater(req, id, token, startedAt);
     // #98: поздний ответ на уточнение — основная глава сброшена на edit, сервер её пересобирает
     if (res.rebuildParent) continueInBackground(req, res.rebuildParent, token);
-    // чат T (флаг chapter_fast): история только что стала готовой, а её раздел уже отмечен — глава собирается сразу
-    if (res.done) hookStoryReady(new URL(req.url).origin, id);
+    // чат T (флаг chapter_fast): история только что стала готовой, а её раздел уже отмечен — глава собирается сразу.
+    // А2б: только когда этот вызов сделал шаг (ran). Опросы /process готовой истории (экран записи, киоск, kick) отвечают
+    // done: true с ran: null — раньше каждый такой опрос читал раздел и снова отмечал его (chapter_refresh_mark).
+    if (res.done && res.ran) hookStoryReady(new URL(req.url).origin, id);
     return ok(res, res.queued ? 202 : 200);
   } catch (e) {
     return pipelineError(e);

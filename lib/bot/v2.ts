@@ -10,6 +10,7 @@ import { kCount } from "./privacy";
 import type { GhPull } from "./tasks";
 import { escapeHtml as e } from "./telegram";
 import type { HealthResult } from "./texts";
+import type { JobStats } from "@/lib/jobs/types";
 
 // ---------- /work ----------
 
@@ -153,7 +154,29 @@ export type StatusInput = {
   limitCfg: { dbBytes: number; storageBytes: number };
   alerts: Alert[];
   lastDigestAt: string | null;
+  /** А2б: очередь фоновых заданий (флаг jobs_v2); нет — строки нет */
+  jobs?: JobStats | null;
 };
+
+/** А2б: строка очереди фона для /status — длина очереди, старейшее ожидание, упавшие за сутки по видам, когда тик работал. */
+export function jobsLine(j: JobStats, now: Date): string {
+  const tickMin = j.lastFinishedAt === null ? null : Math.max(0, Math.round((now.getTime() - j.lastFinishedAt) / 60_000));
+  const stale = tickMin === null || tickMin > 20;
+  const dead = Object.entries(j.deadKinds)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([k, n]) => `${e(k)} ×${n}`)
+    .join(", ");
+  const parts = [
+    `в очереди <b>${j.ready}</b>${j.oldestReadyMin ? ` (старейшее ${j.oldestReadyMin} мин)` : ""}`,
+    j.running ? `идёт ${j.running}` : null,
+    j.delayed ? `отложено ${j.delayed}` : null,
+    `упало за сутки <b>${j.deadDay}</b>${dead ? ` (${dead})` : ""}`,
+    `выполнено ${j.doneDay}`,
+    `тик ${tickMin === null ? "ещё не работал" : `${tickMin} мин назад`}`,
+  ].filter(Boolean);
+  return `${j.deadDay || stale ? "🟠" : "⚙️"} Фон (jobs): ${parts.join(" · ")}`;
+}
 
 function limitLine(name: string, used: number, cap: number): string {
   const share = cap ? used / cap : 0;
@@ -184,6 +207,8 @@ export function statusText(s: StatusInput): string {
     ].filter(Boolean);
     lines.push(`📥 Очередь: ${parts.join(" · ")}`);
   } else lines.push("📥 Очередь: база не ответила");
+  // очередь пуста и тик ни разу не работал — флаг jobs_v2 выключен: строки нет
+  if (s.jobs && (s.jobs.lastFinishedAt !== null || s.jobs.ready || s.jobs.running || s.jobs.deadDay)) lines.push(jobsLine(s.jobs, s.now));
 
   if (s.ai) {
     const share = s.ai.calls ? Math.round((s.ai.failed / s.ai.calls) * 100) : 0;

@@ -1011,9 +1011,21 @@ async function addFragmentNeighbours(db: SupabaseClient, newest: Map<string, { k
 }
 
 /** Разделы, которым пора сделать шаг: главы в работе (шаг завис) и разделы с готовой историей, отлежавшейся ASSEMBLE_DELAY_MS. */
+/**
+ * Раздел, которому пора, и с какого изменения (А2б, только для идемпотентности таймера в lib/jobs): время последнего
+ * изменения, из-за которого раздел попал в список — готовой истории (своей или с куском, #677) или шага главы. Логика
+ * отбора не меняется; старый путь (dueChapters, kick) получает ключи без since.
+ */
+export type DueChapter = ChapterKey & { since?: string };
+
 export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise<ChapterKey[]> {
+  return (await dueChapterStamps(db, now)).map(({ familyId, storytellerId, block }) => ({ familyId, storytellerId, block }));
+}
+
+/** То же, что dueChapters, но с since у каждого раздела (А2б: ключ идемпотентности таймера в очереди jobs). */
+export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Promise<DueChapter[]> {
   const keyOf = (k: ChapterKey) => `${k.familyId}|${k.storytellerId}|${k.block}`;
-  const out = new Map<string, ChapterKey>();
+  const out = new Map<string, DueChapter>();
   const { data: busy, error: e1 } = await db
     .from("book_chapters")
     .select("family_id, storyteller_id, block, lang, status, updated_at, scores")
@@ -1030,7 +1042,7 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
     if (!["assembling", "checking", "translating"].includes(c.status) || c.updated_at > stale) continue;
     if (paused(c)) continue;
     const k = { familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block };
-    out.set(keyOf(k), k);
+    out.set(keyOf(k), { ...k, since: c.updated_at });
   }
   const { data: stories, error: e2 } = await db
     .from("stories")
@@ -1071,7 +1083,7 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
       const need = (langs.get(v.key.familyId) ?? []).filter((l) => l !== "ru" && !done.includes(l));
       if (ru.status !== "ready" || need.length === 0) continue;
     }
-    out.set(id, v.key);
+    out.set(id, { ...v.key, since: v.at });
   }
 
   // #548 «таймер связок»: глава готова, а шаг связки потерялся или упал — повторяем сами, как шаги главы. Главам даём

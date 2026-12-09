@@ -1,0 +1,64 @@
+import "server-only";
+// А2б (флаг jobs_v2): поставить задание из кода сайта и подтолкнуть тик. Без реестра (lib/jobs/registry.ts тянет код
+// всех заданий) — этим модулем пользуются горячие места (отметки сборки глав), им нужен только insert.
+import { after } from "next/server";
+import { getDb, getDbOrNull } from "@/lib/db";
+import { restJobStore } from "@/lib/db/jobs";
+import { env } from "@/lib/env";
+import { flag } from "@/lib/flags";
+import { toRow } from "./queue";
+import type { EnqueueSpec, JobStore } from "./types";
+
+/** Флаг jobs_v2: фон — очередь jobs и /api/cron/tick; старые pg_cron-ручки молчат. Решается окружением (FLAGS_ON). */
+export const jobsOn = (): boolean => flag("jobs_v2");
+
+/** Ответ старой ручки pg_cron при jobs_v2: 200 — pg_cron и pg_net не считают это сбоем; работа — в очереди */
+export const LEGACY_SILENT = { ok: true, skipped: "jobs_v2: фон ведёт очередь (/api/cron/tick)" } as const;
+
+export const jobStore = (): JobStore => restJobStore(getDb());
+
+/** Заголовок глубины цепочки подталкиваний тика (тик не успел всё — зовёт себя, не бесконечно) */
+export const TICK_CHAIN_HEADER = "x-tick-chain";
+export const TICK_MAX_CHAIN = 20;
+
+/**
+ * Подтолкнуть /api/cron/tick отдельной функцией (как раньше fireRefresh / fireTale, но одна ручка на всё): ответа не
+ * ждём — 2,5 с, запрос дошёл. Не дошёл — задание возьмёт следующий тик по расписанию. В контейнере (kz1) вместо этого —
+ * воркер в процессе (docs/JOBS.md).
+ */
+export async function nudgeTick(origin: string, depth = 0): Promise<void> {
+  const secret = env.cronSecret();
+  if (!secret || depth > TICK_MAX_CHAIN) return;
+  try {
+    await fetch(`${origin}/api/cron/tick?nudge=1`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${secret}`, [TICK_CHAIN_HEADER]: String(depth) },
+      body: "{}",
+      signal: AbortSignal.timeout(2_500),
+    });
+  } catch {
+    // таймаут ожидания ответа — нормально
+  }
+}
+
+/** Выполнить после ответа (вне запроса Next — сразу). */
+export function afterResponse(fn: () => Promise<void>): void {
+  try {
+    after(fn);
+  } catch {
+    void fn().catch(() => undefined);
+  }
+}
+
+/**
+ * Поставить задание; встало новое (не дубль) и задан origin — подтолкнуть тик. Нет базы — false.
+ * Ошибку вставки отдаёт наверх: вызывающий решает, что делать (обычно — старый путь, его страхует таймер).
+ */
+export async function enqueueJob(spec: EnqueueSpec, o: { origin?: string } = {}): Promise<"queued" | "duplicate" | false> {
+  const db = getDbOrNull();
+  if (!db) return false;
+  const now = Date.now();
+  const r = await restJobStore(db).enqueue(toRow(spec, now), now);
+  if (r === "queued" && o.origin) await nudgeTick(o.origin);
+  return r;
+}

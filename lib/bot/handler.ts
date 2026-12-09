@@ -191,8 +191,12 @@ export function createBot(deps: BotDeps) {
 
   async function statusView(): Promise<string> {
     const health = deps.fetchHealth ? await deps.fetchHealth().catch(() => null) : null;
-    const [{ alerts, parts }, mainHead] = await Promise.all([collectAlerts(health), gh.mainHead().catch(() => null)]);
-    return statusText({ now: now(), health, mainHead, queue: parts.queue, ai: parts.ai, limits: parts.limits, limitCfg: cfg.limits, alerts, lastDigestAt: parts.lastDigestAt });
+    const [{ alerts, parts }, mainHead, jobs] = await Promise.all([
+      collectAlerts(health),
+      gh.mainHead().catch(() => null),
+      deps.ops?.jobs ? deps.ops.jobs(now()).catch(() => null) : Promise.resolve(null),
+    ]);
+    return statusText({ now: now(), health, mainHead, queue: parts.queue, ai: parts.ai, limits: parts.limits, limitCfg: cfg.limits, alerts, lastDigestAt: parts.lastDigestAt, jobs });
   }
 
   async function costsView(): Promise<string> {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { fetchHealth, getBot } from "@/lib/bot";
 import { env } from "@/lib/env";
+import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 
@@ -11,10 +12,13 @@ export const maxDuration = 30;
 // своей функцией и не дожидаясь ответа — kick и конвейер от тревог не зависят. Секрет — «Authorization: Bearer
 // CRON_SECRET» (тот же, что у kick). Флаг выключен — 200 и ничего. ?dry=1 — посчитать, ничего не слать и не запоминать.
 // В ответе — только числа.
+// А2б: при флаге jobs_v2 фон ведёт очередь (/api/cron/tick, lib/jobs) — эта ручка pg_cron молчит (200 и ничего), чтобы
+// задание не выполнилось дважды. ?dry=1 (только чтение) работает. Задание pg_cron удаляет Данил после проверки (PR А2б).
 async function handle(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
+  if (jobsOn()) return json(LEGACY_SILENT);
   if (!flag("bot_v2")) return json({ ok: true, skipped: "flag bot_v2 off" });
   const built = getBot();
   if (!built) return json({ error: "not_configured", message: "TELEGRAM_BOT_TOKEN не задан" }, 503);
