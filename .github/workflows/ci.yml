@@ -1,20 +1,34 @@
 name: ci
 
+# z6/p2-ci-diet (диета минут Actions, docs/RUNNER.md):
+#  • новый пуш в PR отменяет старый прогон; прогоны main не отменяем (очередь), ночной и ручной — своя группа;
+#  • после слияния на push в main e2e НЕ гоняем — он дублирует прогон PR (тот же код, rebase перед слиянием обязателен);
+#    вместо него — ночной e2e на main (schedule). ci и e2e-prod на push в main остаются;
+#  • только docs/** и *.md: шаг docs-only → тяжёлые шаги пропускаются ВНУТРИ job (проверки остаются зелёными для слияния);
+#  • e2e и e2e-prod идут на runner из переменной репозитория HEAVY_RUNNER (по умолчанию ubuntu-latest; свой — метка
+#    kniga-heavy); PR из форков — всегда на ubuntu-latest.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # ночной e2e на main: 21:37 UTC = 02:37 Алматы
+    - cron: "37 21 * * *"
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   ci:
     name: ci
+    # ночной прогон — только e2e
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -22,20 +36,31 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/docs-only
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Только docs/** и *.md (и только в PR) → облегчённый ci: линтер + тесты, читающие docs/; остальное пропущено.
       - name: Типы
+        if: env.DOCS_ONLY != 'true'
         run: npm run typecheck
       - name: Линтер
         run: npm run lint
       - name: Тесты
+        if: env.DOCS_ONLY != 'true'
         run: npm run test
+      # Полный набор — ≈ 1,5–2 мин; из него docs/ читает только glossary.test.ts, остальные два — чистые функции про пути docs/.
+      # Появился тест, читающий docs/ или корневой *.md, — добавьте его в этот список (на push в main идёт полный npm run test).
+      - name: Тесты, читающие docs/ (облегчённый ci)
+        if: env.DOCS_ONLY == 'true'
+        run: npx vitest run content/packs/koryo/glossary.test.ts lib/flags/line.test.ts scripts/vercel-ignore.test.ts
       - name: Миграции (PGlite)
+        if: env.DOCS_ONLY != 'true'
         run: npm run db:check
       - name: Сборка
+        if: env.DOCS_ONLY != 'true'
         run: npm run build
 
       # Сначала событие в бота (I16): он учитывает настройки уведомлений. Не ответил 200 — шлём напрямую, как раньше.
@@ -80,7 +105,9 @@ jobs:
   # #327: и Android — pixel (Chromium, Pixel 7): *.family.spec.ts на движке Chrome.
   e2e:
     name: e2e
-    runs-on: ubuntu-latest
+    # на push в main не гоняем (дублирует прогон PR) — страховка: ночной прогон по schedule
+    if: github.event_name != 'push'
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 20
     env:
       AI_MODE: mock
@@ -92,10 +119,15 @@ jobs:
       LISTEN_SECRET: e2e-only-listen-secret
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/docs-only
       - uses: ./.github/actions/supabase-cli
+        if: env.DOCS_ONLY != 'true'
       # Поднимаем базу фоном, пока ставятся зависимости и идёт сборка; миграции применяются при старте.
       - name: Supabase локально (фоном)
+        if: env.DOCS_ONLY != 'true'
         run: |
+          # свой раннер: остатки стека от отменённого прогона держат порты 54321… — гасим (на облачной ВМ чистой — пропуск)
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then supabase stop --no-backup > /dev/null 2>&1 || true; fi
           nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
             > "$RUNNER_TEMP/supabase.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/supabase.pid"
@@ -103,6 +135,7 @@ jobs:
       # apt на раннере больше не трогаем: 02.12 зеркало Ubuntu отдавало пакет по 100–160 с → установка 13–16 мин и
       # отмена job по таймауту. Образ тянется фоном, пока идут npm ci и сборка; кэш не нужен — холодный запуск такой же.
       - name: Образ Playwright (фоном)
+        if: env.DOCS_ONLY != 'true'
         run: |
           v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
           [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::в package-lock.json нет версии @playwright/test"; exit 1; }
@@ -112,13 +145,17 @@ jobs:
             > "$RUNNER_TEMP/pw-pull.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/pw-pull.pid"
       - uses: actions/setup-node@v7
+        if: env.DOCS_ONLY != 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: env.DOCS_ONLY != 'true'
       - name: Сборка
+        if: env.DOCS_ONLY != 'true'
         run: npm run build
       - name: Ждём Supabase
+        if: env.DOCS_ONLY != 'true'
         run: |
           pid=$(cat "$RUNNER_TEMP/supabase.pid")
           for i in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
@@ -130,12 +167,14 @@ jobs:
           # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
           echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
       - name: Ждём образ Playwright
+        if: env.DOCS_ONLY != 'true'
         run: |
           pid=$(cat "$RUNNER_TEMP/pw-pull.pid")
           for i in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
           cat "$RUNNER_TEMP/pw-pull.log"
           docker image inspect "$PW_IMAGE" > /dev/null || { echo "::error::образ $PW_IMAGE не скачался — см. лог выше"; exit 1; }
       - name: E2E — seed:demo → семья (iPhone, Android) · киоск (iPad + телефоны, скриншоты) · кабинет · админка
+        if: env.DOCS_ONLY != 'true'
         # Тесты и сайт (next start) — внутри образа, в сети раннера (база Supabase — на 127.0.0.1) и от пользователя раннера;
         # папка проекта — по тому же пути, что на раннере (пути сборки и ссылки на строки в отчёте совпадают).
         run: |
@@ -145,7 +184,7 @@ jobs:
             "$PW_IMAGE" npx playwright test --project=iphone --project=pixel --project=ipad --project=screens --project=tablet-ipad --project=tablet-android --project=admin
       # #200: скриншоты киоска на 430×932 / 390×844 / 820×1180 — для PR (артефакт kiosk-screens, 7 дней).
       - name: Скриншоты киоска
-        if: always() && hashFiles('e2e-screens/**') != ''
+        if: env.DOCS_ONLY != 'true' && (always() && hashFiles('e2e-screens/**') != '')
         uses: actions/upload-artifact@v6
         with:
           name: kiosk-screens
@@ -154,24 +193,24 @@ jobs:
       # #876: снимки киоска и кабинета на планшетах (iPad 820×1180 / 1180×820 — WebKit, Android 800×1280 / 1280×800 — Chromium)
       # лежат в docs/screens/kiosk-tablet/ — их тест обновляет сам; артефакт — чтобы забрать свежие в PR.
       - name: Скриншоты киоска на планшетах
-        if: always() && hashFiles('docs/screens/kiosk-tablet/**') != ''
+        if: env.DOCS_ONLY != 'true' && (always() && hashFiles('docs/screens/kiosk-tablet/**') != '')
         uses: actions/upload-artifact@v6
         with:
           name: kiosk-tablet-screens
           path: docs/screens/kiosk-tablet/
           retention-days: 7
       - name: Скриншоты планшетов в лог (ветки z5/kiosk-*)
-        if: always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('docs/screens/kiosk-tablet/**') != ''
+        if: env.DOCS_ONLY != 'true' && (always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('docs/screens/kiosk-tablet/**') != '')
         run: |
           find docs/screens/kiosk-tablet -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
       # Для агентов без доступа к артефактам: в ветках z5/kiosk-* те же снимки base64 в лог (SCREEN <путь> … END).
       - name: Скриншоты киоска в лог (ветки z5/kiosk-*)
-        if: always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('e2e-screens/**') != ''
+        if: env.DOCS_ONLY != 'true' && (always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('e2e-screens/**') != '')
         run: |
           find e2e-screens -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
       # #819: и при «flaky» (упало, прошло со 2-й попытки): job зелёный, а трейс упавшей попытки нужен для разбора
       - name: Отчёт Playwright (скриншоты и трейсы)
-        if: failure() || (always() && hashFiles('test-results/**/trace.zip') != '')
+        if: env.DOCS_ONLY != 'true' && (failure() || (always() && hashFiles('test-results/**/trace.zip') != ''))
         uses: actions/upload-artifact@v6
         with:
           name: playwright-report
@@ -179,6 +218,18 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+      # свой раннер: стек Supabase не должен пережить job (порты и память нужны следующему прогону)
+      - name: Остановить Supabase (свой раннер)
+        if: always() && runner.environment == 'self-hosted' && env.DOCS_ONLY != 'true'
+        run: supabase stop --no-backup > /dev/null 2>&1 || true
+      # ночной прогон на main: тревога, если упал (на PR и push эти шаги не нужны)
+      - name: Telegram — ночной e2e упал на main
+        if: failure() && github.event_name == 'schedule'
+        uses: ./.github/actions/telegram
+        with:
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
+          text: "🔴 Ночной e2e упал на main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
   # #518: тот же сайт БЕЗ флагов — как Production (FLAGS_ON=none → /api/health flags_on = []). Обычный e2e идёт со всеми
   # флагами, поэтому экран, который флаг меняет, там проверяется только в новом виде; здесь — v2+ как в проде (с 07.12
@@ -187,7 +238,9 @@ jobs:
   # и база, iPhone (WebKit).
   e2e-prod:
     name: e2e-prod
-    runs-on: ubuntu-latest
+    # ночной прогон — только e2e; на PR и на push в main — как раньше
+    if: github.event_name != 'schedule'
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 20
     env:
       AI_MODE: mock
@@ -202,9 +255,14 @@ jobs:
       E2E_MODE: prod
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/docs-only
       - uses: ./.github/actions/supabase-cli
+        if: env.DOCS_ONLY != 'true'
       - name: Supabase локально (фоном)
+        if: env.DOCS_ONLY != 'true'
         run: |
+          # свой раннер: остатки стека от отменённого прогона держат порты 54321… — гасим (на облачной ВМ чистой — пропуск)
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then supabase stop --no-backup > /dev/null 2>&1 || true; fi
           nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
             > "$RUNNER_TEMP/supabase.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/supabase.pid"
@@ -212,6 +270,7 @@ jobs:
       # apt на раннере больше не трогаем: 02.12 зеркало Ubuntu отдавало пакет по 100–160 с → установка 13–16 мин и
       # отмена job по таймауту. Образ тянется фоном, пока идут npm ci и сборка; кэш не нужен — холодный запуск такой же.
       - name: Образ Playwright (фоном)
+        if: env.DOCS_ONLY != 'true'
         run: |
           v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
           [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::в package-lock.json нет версии @playwright/test"; exit 1; }
@@ -221,13 +280,17 @@ jobs:
             > "$RUNNER_TEMP/pw-pull.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/pw-pull.pid"
       - uses: actions/setup-node@v7
+        if: env.DOCS_ONLY != 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: env.DOCS_ONLY != 'true'
       - name: Сборка (без флагов)
+        if: env.DOCS_ONLY != 'true'
         run: npm run build
       - name: Ждём Supabase
+        if: env.DOCS_ONLY != 'true'
         run: |
           pid=$(cat "$RUNNER_TEMP/supabase.pid")
           for i in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
@@ -239,12 +302,14 @@ jobs:
           # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
           echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
       - name: Ждём образ Playwright
+        if: env.DOCS_ONLY != 'true'
         run: |
           pid=$(cat "$RUNNER_TEMP/pw-pull.pid")
           for i in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
           cat "$RUNNER_TEMP/pw-pull.log"
           docker image inspect "$PW_IMAGE" > /dev/null || { echo "::error::образ $PW_IMAGE не скачался — см. лог выше"; exit 1; }
       - name: E2E как в проде (без флагов) — путь семьи v1 + флаг одной семье (labs)
+        if: env.DOCS_ONLY != 'true'
         # Тесты и сайт (next start) — внутри образа, в сети раннера (база Supabase — на 127.0.0.1) и от пользователя раннера;
         # папка проекта — по тому же пути, что на раннере (пути сборки и ссылки на строки в отчёте совпадают).
         run: |
@@ -254,7 +319,7 @@ jobs:
             "$PW_IMAGE" npx playwright test --project=prod
       # #819: и при «flaky» (упало, прошло со 2-й попытки): job зелёный, а трейс упавшей попытки нужен для разбора
       - name: Отчёт Playwright (скриншоты и трейсы)
-        if: failure() || (always() && hashFiles('test-results/**/trace.zip') != '')
+        if: env.DOCS_ONLY != 'true' && (failure() || (always() && hashFiles('test-results/**/trace.zip') != ''))
         uses: actions/upload-artifact@v6
         with:
           name: playwright-report-prod
@@ -262,3 +327,6 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+      - name: Остановить Supabase (свой раннер)
+        if: always() && runner.environment == 'self-hosted' && env.DOCS_ONLY != 'true'
+        run: supabase stop --no-backup > /dev/null 2>&1 || true

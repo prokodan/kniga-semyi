@@ -18,14 +18,21 @@ runs:
         set -euo pipefail
         dir="$RUNNER_TEMP/supabase-cli"
         mkdir -p "$dir"
+        # z6/p2-ci-diet: свой раннер может быть ARM64 (Oracle Ampere) — берём сборку под архитектуру машины
+        case "$(uname -m)" in
+          x86_64|amd64) arch=amd64 ;;
+          aarch64|arm64) arch=arm64 ;;
+          *) echo "::error::неизвестная архитектура $(uname -m)"; exit 1 ;;
+        esac
+        asset="supabase_linux_${arch}.tar.gz"
         tag=()
         [ "$VERSION" = "latest" ] || tag=("$VERSION")
         for i in 1 2 3; do
-          gh release download "${tag[@]}" --repo supabase/cli --pattern 'supabase_linux_amd64.tar.gz' --dir "$dir" --clobber && break
+          gh release download "${tag[@]}" --repo supabase/cli --pattern "$asset" --dir "$dir" --clobber && break
           [ "$i" = 3 ] && exit 1
           echo "::warning::загрузка Supabase CLI не удалась, повтор $i"
           sleep $((i * 5))
         done
-        tar xzf "$dir/supabase_linux_amd64.tar.gz" -C "$dir"
+        tar xzf "$dir/$asset" -C "$dir"
         echo "$dir" >> "$GITHUB_PATH"
         "$dir/supabase" --version

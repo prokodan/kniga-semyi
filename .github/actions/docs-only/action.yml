@@ -1,0 +1,44 @@
+name: docs-only
+description: >-
+  CI-диета (z6/p2-ci-diet): определяет, что изменения — только docs/** и *.md в корне. Список файлов берётся из API
+  (только PR — pulls/N/files; на push в main и в ночном / ручном запуске всегда полный прогон), checkout с историей не нужен. Результат — output docs_only
+  и переменная DOCS_ONLY=true|false в env job. Любая неясность (нет списка, ≥ 300 файлов, переименование из кода в docs,
+  расписание, ручной запуск) — false, то есть полный прогон. Пропуск делается ШАГАМИ внутри job (if: env.DOCS_ONLY != 'true'),
+  а не paths на уровне workflow: иначе обязательная проверка зависает в «Expected» и PR не сливается.
+outputs:
+  docs_only:
+    description: "true — изменены только docs/** и *.md в корне"
+    value: ${{ steps.d.outputs.docs_only }}
+runs:
+  using: composite
+  steps:
+    - id: d
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EVENT: ${{ github.event_name }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -uo pipefail
+        files=""; ok=0
+        # и новое имя, и старое (previous_filename): перенос lib/x.ts → docs/x.md не должен выглядеть как «только docs»
+        jqf='.[] | .filename, (.previous_filename // empty)'
+        if [ "$EVENT" = "pull_request" ] && [ -n "$PR" ]; then
+          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq "$jqf" 2>/dev/null) && ok=1
+        fi
+        nondoc=0
+        while IFS= read -r f; do
+          [ -z "$f" ] && continue
+          case "$f" in
+            docs/*) ;;
+            */*) nondoc=1 ;;
+            *.[mM][dD]) ;;
+            *) nondoc=1 ;;
+          esac
+        done <<< "$files"
+        res=false
+        if [ "$ok" = 1 ] && [ -n "$files" ] && [ "$nondoc" = 0 ]; then res=true; fi
+        echo "docs_only=$res" >> "$GITHUB_OUTPUT"
+        echo "DOCS_ONLY=$res" >> "$GITHUB_ENV"
+        if [ "$res" = true ]; then echo "::notice::Только docs/** и *.md — облегчённый прогон (тяжёлые шаги пропущены, проверка остаётся зелёной)"; fi

@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   sync:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim # z6/p2-ci-diet: git push + один node-скрипт
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7
