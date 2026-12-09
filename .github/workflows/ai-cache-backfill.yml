@@ -6,6 +6,11 @@ name: ai-cache-backfill
 # 3) тот же запуск с apply = true; 4) `vacuum full public.ai_cache;` в SQL Editor Supabase (вернуть место на диске).
 # Отчёт (числа, без текстов и путей) → Summary запуска. Секреты по target — как в delete-families.
 on:
+  # ВРЕМЕННО (убрать перед слиянием): новый workflow нельзя запустить вручную, пока его нет в main, —
+  # прогон на staging с ветки по файлу .github/ai-cache-backfill.staging («dry» или «apply»)
+  push:
+    branches: [z2/a1v-ai-cache]
+    paths: [".github/ai-cache-backfill.staging"]
   workflow_dispatch:
     inputs:
       target:
@@ -39,6 +44,9 @@ jobs:
       BACKFILL_APPLY: ${{ inputs.apply && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7
+      - name: Временно — режим из файла ветки
+        if: github.event_name == 'push'
+        run: grep -qx apply .github/ai-cache-backfill.staging && echo "BACKFILL_APPLY=1" >> "$GITHUB_ENV" || true
       - name: Выбор базы
         run: |
           if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
