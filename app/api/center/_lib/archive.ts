@@ -8,7 +8,7 @@ import { orderByLife } from "@/lib/book/order";
 import { chapterText, loadStoryTexts } from "@/lib/book/texts";
 import { listenPath } from "@/lib/book/qr";
 import { getDbOrNull } from "@/lib/db";
-import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
+import { getFamilyStore, serviceLinkToken, type MemoryFamilyStore } from "@/lib/db/access";
 import type { Book, BookStatus, Family, LifeBlock, Story, Storyteller } from "@/lib/types";
 
 export interface ArchiveChapter {
@@ -63,12 +63,15 @@ async function rows(): Promise<ArchiveRows> {
   }
   const fam = await db
     .from("families")
-    .select("id, name, source, access_token, is_demo, created_at")
+    .select("id, name, source, is_demo, created_at")
     .eq("archive_consent", true)
     .eq("source", "kiosk")
     .limit(500);
   if (fam.error) throw new Error(`архив: ${fam.error.message}`);
-  const families = (fam.data ?? []) as FamilyPick[];
+  // А1б: открытого токена в базе нет — ссылки архива идут по ссылке киоска / центра (serviceLinkToken)
+  const families = await Promise.all(
+    ((fam.data ?? []) as Omit<FamilyPick, "access_token">[]).map(async (f) => ({ ...f, access_token: (await serviceLinkToken(f.id)) ?? "" })),
+  );
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [], books: [] };
   const [st, stories, books] = await Promise.all([

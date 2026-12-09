@@ -21,7 +21,7 @@ const cta = "button flex min-h-12 items-center justify-center rounded-button bg-
 export default async function ExtrasPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tale?: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
 
   const order = await getDemoOrderStore().latestPaid(view.family.id);
   const plan = order ? planOfOrder(order) : undefined;

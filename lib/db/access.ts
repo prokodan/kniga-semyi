@@ -8,6 +8,8 @@ import type { BookLang, Family, LifeBlock, SpokenLang, Story, Storyteller } from
 import { LIFE_BLOCKS } from "@/lib/types";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { BUCKETS, getDbOrNull } from "./index";
+import { newToken } from "./token-core";
+import { tokenConfig, tokenService } from "./tokens";
 
 /** Токен ссылки семьи: 64 hex (два uuid без дефисов, как default в миграции). */
 const TOKEN_RE = /^[a-f0-9]{32,128}$/i;
@@ -70,8 +72,12 @@ export class AccessError extends Error {
 export interface FamilyStore {
   /** true — настоящая база и Storage; false — память процесса */
   readonly persistent: boolean;
+  /** family.access_token в ответе — токен новой ссылки (А1б: в базе только его хэш); показать один раз. */
   createFamily(input: NewFamily): Promise<{ family: Family; storyteller: Storyteller }>;
+  /** family.access_token в ответе — токен из ссылки (тот, что передали), а не колонка базы. */
   getFamilyByToken(token: string): Promise<FamilyView | null>;
+  /** Семья по id без токена (киоск, центр, сборщик). family.access_token в ответе — пустая строка: ссылку строит serviceLinkToken. */
+  getFamilyById(familyId: string): Promise<FamilyView | null>;
   /** Подписанная ссылка на загрузку в bucket audio. signedUrl = null — загрузка не нужна (память). */
   signAudioUpload(path: string): Promise<{ signedUrl: string | null }>;
   /** Временная ссылка на чтение фото рассказчика */
@@ -190,7 +196,15 @@ export class MemoryFamilyStore implements FamilyStore {
   async getFamilyByToken(token: string) {
     if (!isTokenShape(token)) return null;
     const family = [...this.families.values()].find((f) => f.access_token === token);
-    if (!family) return null;
+    return family ? this.view(family) : null;
+  }
+
+  async getFamilyById(familyId: string) {
+    const family = this.families.get(familyId);
+    return family ? this.view(family) : null;
+  }
+
+  private view(family: Family): FamilyView {
     const storytellers = [...this.storytellers.values()]
       .filter((s) => s.family_id === family.id)
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -259,9 +273,13 @@ export class SupabaseFamilyStore implements FamilyStore {
   constructor(private db: SupabaseClient) {}
 
   async createFamily(input: NewFamily) {
+    // А1б: режим хэша — в families открытый токен не пишем (null), хэш — в family_tokens; токен вернётся вызывающему один раз
+    const token = newToken();
+    const hashed = Boolean(tokenConfig().pepper);
     const { data: family, error } = await this.db
       .from("families")
       .insert({
+        access_token: hashed ? null : token,
         name: input.name,
         gift_date: input.gift_date,
         contact: input.contact,
@@ -276,6 +294,14 @@ export class SupabaseFamilyStore implements FamilyStore {
       .select("*")
       .single();
     if (error || !family) fail("создание семьи", error);
+    if (hashed) {
+      try {
+        await tokenService(this.db).register(family.id, token); // таблицы ещё нет — запишет в families, как раньше
+      } catch (e) {
+        await this.db.from("families").delete().eq("id", family.id); // семья без ссылки никому не нужна
+        throw e;
+      }
+    }
 
     const { data: st, error: stError } = await this.db
       .from("storytellers")
@@ -300,12 +326,20 @@ export class SupabaseFamilyStore implements FamilyStore {
         if (!e && data) storyteller = data as Storyteller;
       }
     }
-    return { family: family as Family, storyteller };
+    return { family: { ...(family as Family), access_token: token }, storyteller };
   }
 
   async getFamilyByToken(token: string) {
     if (!isTokenShape(token)) return null;
-    const { data: family, error } = await this.db.from("families").select("*").eq("access_token", token).maybeSingle();
+    const hit = await tokenService(this.db).resolve(token);
+    if (!hit || !("familyId" in hit)) return null;
+    const view = await this.getFamilyById(hit.familyId);
+    return view ? { ...view, family: { ...view.family, access_token: token } } : null;
+  }
+
+  async getFamilyById(familyId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(familyId)) return null;
+    const { data: family, error } = await this.db.from("families").select("*").eq("id", familyId).maybeSingle();
     if (error) fail("поиск семьи", error);
     if (!family) return null;
     const [st, stories] = await Promise.all([
@@ -320,7 +354,8 @@ export class SupabaseFamilyStore implements FamilyStore {
     if (st.error) fail("рассказчики семьи", st.error);
     if (stories.error) fail("истории семьи", stories.error);
     const storytellers = (st.data ?? []) as Storyteller[];
-    return { family: family as Family, storytellers, storyteller: storytellers[0] ?? null, stories: (stories.data ?? []) as StorySummary[] };
+    // открытый токен из базы наружу не отдаём: по id ссылку строит serviceLinkToken
+    return { family: { ...(family as Family), access_token: "" }, storytellers, storyteller: storytellers[0] ?? null, stories: (stories.data ?? []) as StorySummary[] };
   }
 
   async signAudioUpload(path: string) {
@@ -380,7 +415,78 @@ export function getFamilyStore(): FamilyStore {
   return g.__familyMemoryStore;
 }
 
-/** Семья по токену из ссылки /f/<token>. null — ссылка неверная. */
+/** Семья по токену из ссылки /f/<token>. null — ссылка неверная или перевыпущена (см. familyLinkRevoked). */
 export async function getFamilyByToken(token: string): Promise<FamilyView | null> {
   return getFamilyStore().getFamilyByToken(token);
+}
+
+// ---------------- А1б: ссылки семьи без открытого токена в базе ----------------
+
+/** Семья по токену ссылки — только id (озвучка, статус главы, аналитика). Без базы — память процесса. */
+export async function familyIdByToken(token: string | null | undefined): Promise<string | null> {
+  if (!token || !isTokenShape(token)) return null;
+  const db = getDbOrNull();
+  if (!db) return (await getFamilyStore().getFamilyByToken(token))?.family.id ?? null;
+  const hit = await tokenService(db).resolve(token);
+  return hit && "familyId" in hit ? hit.familyId : null;
+}
+
+/** id и labs семьи по токену ссылки (озвучка, статус главы, уточнения) — без историй и рассказчиков. */
+export async function familyRefByToken(token: string | null | undefined): Promise<{ id: string; labs: string[] | null } | null> {
+  if (!token || !isTokenShape(token)) return null;
+  const db = getDbOrNull();
+  if (!db) {
+    const view = await getFamilyStore().getFamilyByToken(token);
+    return view ? { id: view.family.id, labs: view.family.labs ?? null } : null;
+  }
+  const hit = await tokenService(db).resolve(token);
+  if (!hit || !("familyId" in hit)) return null;
+  const { data, error } = await db.from("families").select("id, labs").eq("id", hit.familyId).maybeSingle();
+  if (error) fail("поиск семьи", error);
+  return data ? { id: String((data as { id: string }).id), labs: ((data as { labs?: string[] | null }).labs as string[] | null) ?? null } : null;
+}
+
+/** Токен подходит семье: действующая ссылка этой семьи или служебный токен (CRON_SECRET, kick / repair-chapters). */
+export async function familyMatchesToken(familyId: string, token: string | null | undefined): Promise<boolean> {
+  if (!token || !isTokenShape(token) || !familyId) return false;
+  const db = getDbOrNull();
+  if (!db) {
+    const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
+    return Boolean(f && f.access_token === token);
+  }
+  return tokenService(db).matches(familyId, token);
+}
+
+/** Ссылку перевыпустили — страница скажет «ссылка устарела», а не «не открылась». */
+export async function familyLinkRevoked(token: string | null | undefined): Promise<boolean> {
+  if (!token || !isTokenShape(token)) return false;
+  const db = getDbOrNull();
+  return db ? tokenService(db).isRevoked(token).catch(() => false) : false;
+}
+
+/** Ссылка семьи для киоска и кабинета центра (показывается повторно). null — семьи нет. */
+export async function serviceLinkToken(familyId: string): Promise<string | null> {
+  const db = getDbOrNull();
+  if (!db) return (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId)?.access_token ?? null;
+  return tokenService(db).serviceToken(familyId);
+}
+
+/** Семья по id с ссылкой для киоска / центра в family.access_token. */
+export async function familyViewForService(familyId: string): Promise<FamilyView | null> {
+  const view = await getFamilyStore().getFamilyById(familyId);
+  if (!view) return null;
+  const token = await serviceLinkToken(familyId);
+  return token ? { ...view, family: { ...view.family, access_token: token } } : null;
+}
+
+/** Перевыпуск ссылки семьи (админка): старые отозваны, новая — показать оператору один раз. */
+export async function reissueFamilyLink(familyId: string): Promise<{ token: string; revoked: number }> {
+  const db = getDbOrNull();
+  if (!db) {
+    const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
+    if (!f) throw new AccessError("not_found", "Семья не найдена");
+    f.access_token = newToken();
+    return { token: f.access_token, revoked: 1 };
+  }
+  return tokenService(db).reissue(familyId);
 }

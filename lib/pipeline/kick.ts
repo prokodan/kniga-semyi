@@ -1,11 +1,14 @@
 import "server-only";
 // #171: подстраховка конвейера на сервере — то же, что scripts/kick-stuck.mjs, но её вызывает таймер Supabase
 // (pg_cron + pg_net раз в 5 мин → /api/cron/kick), а не GitHub cron, который по факту запускался раз в 8–12 ч.
-// Истории, стоящие на шаге > 5 мин, перезапускаются через POST /process (с токеном семьи); ≤ 3 попыток, потом
+// Истории, стоящие на шаге > 5 мин, перезапускаются через POST /process (А1б: служебный токен HMAC(CRON_SECRET, id семьи),
+// не ссылка семьи — её открытого текста в базе больше нет); ≤ 3 попыток, потом
 // failed с понятной причиной; поздние попытки failed по перегрузке — раз в час, ещё 6, первые 72 ч (#98).
 // Вызовы /process идут параллельно и ждём их не дольше KICK_WAIT_MS — ручка укладывается в 60 с функции.
 // В отчёт — только начала id и статусы, без токенов и текстов.
 import { getDb } from "@/lib/db";
+import { systemToken } from "@/lib/db/token-core";
+import { env } from "@/lib/env";
 import type { StoryStatus } from "@/lib/types";
 import {
   KICK_ACTIVE,
@@ -73,14 +76,8 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
   ];
 
   const report: KickReport = { found: all.length, kicked: 0, failed: 0, lines: [] };
-  const tokens = new Map<string, string | null>();
-  const token = async (familyId: string) => {
-    if (!tokens.has(familyId)) {
-      const { data } = await db.from("families").select("access_token").eq("id", familyId).maybeSingle();
-      tokens.set(familyId, (data as { access_token?: string } | null)?.access_token ?? null);
-    }
-    return tokens.get(familyId) ?? null;
-  };
+  const secret = env.cronSecret();
+  const token = async (familyId: string) => (secret ? systemToken(secret, familyId) : null);
 
   await Promise.all(
     all.map(async (s) => {
@@ -126,7 +123,7 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
       }
       const t = await token(s.family_id);
       if (!t) {
-        report.lines.push(`${tag} → нет семьи, пропуск`);
+        report.lines.push(`${tag} → нет CRON_SECRET, пропуск`);
         return;
       }
       report.kicked++;

@@ -20,7 +20,7 @@ export default async function DecisionsRoute({ params, searchParams }: { params:
   const { token } = await params;
   const { decided, undecided } = await searchParams;
   const fv = await getFamilyByToken(token);
-  if (!fv) return <LinkNotFound />;
+  if (!fv) return <LinkNotFound token={token} />;
   if (!flag("book_nav", { familyId: fv.family.id, labs: fv.family.labs })) notFound();
   const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
   if (!view) notFound();

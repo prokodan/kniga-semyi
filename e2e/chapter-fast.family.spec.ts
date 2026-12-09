@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { agreeConsent, audioFile, SAVED_WAIT, SAVED } from "./support";
+import { agreeConsent, audioFile, familyIdByToken, SAVED_WAIT, SAVED } from "./support";
 
 const DIR = "e2e-screens/chapter-fast";
 const SIZE = { width: 390, height: 844 } as const;
@@ -46,8 +46,7 @@ test("ответили на последний вопрос раздела → �
 
   // Заглушка ИИ собирает главу за секунды — чтобы увидеть «Собираем», последний рассказ раздела держим «в конвейере»
   // (перевод заново), пока не откроем страницу раздела: раздел закрыт, а глава ждёт готовую историю.
-  const { data: fam } = await db().from("families").select("id").eq("access_token", token).single();
-  const familyId = (fam as { id: string }).id;
+  const familyId = await familyIdByToken(token); // А1б: в базе только хэш ссылки
   // страница раздела — книжный модуль (book_nav в e2e выключен окружением, семьям — через labs, e2e/env.ts)
   await must("book_nav семье", db().from("families").update({ labs: ["book_nav"] }).eq("id", familyId));
   const roots = async () => ((await db().from("stories").select("id, status").eq("family_id", familyId).eq("block", "roots").is("parent_story_id", null)).data ?? []) as { id: string; status: string }[];

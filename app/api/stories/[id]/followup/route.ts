@@ -1,4 +1,5 @@
 import { getDbOrNull } from "@/lib/db";
+import { familyRefByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { interview } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
@@ -26,11 +27,11 @@ async function load(id: string, token: string) {
     .maybeSingle();
   const s = story as Row | null;
   if (!s) return null;
-  // "*": labs — колонка #223
-  const { data: fam } = await db.from("families").select("*").eq("id", s.family_id).eq("access_token", token).maybeSingle();
-  if (!fam) return null;
+  // А1б: семья по хэшу ссылки; чужая история — как нет истории
+  const fam = await familyRefByToken(token);
+  if (!fam || fam.id !== s.family_id) return null;
   const session = s.session_id ? (await db.from("sessions").select("id, ended_at, state").eq("id", s.session_id).maybeSingle()).data : null;
-  const labs = (fam as { labs?: string[] | null }).labs ?? null;
+  const labs = fam.labs ?? null;
   return { story: s, session: session as { id: string; ended_at: string | null; state: Record<string, unknown> } | null, labs };
 }
 

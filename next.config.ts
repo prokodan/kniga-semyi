@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
+  headers: securityHeaders,
   // Промпты читаются с диска в серверных функциях — включаем их в бандл Vercel.
   outputFileTracingIncludes: {
     // #577: документы content/legal/*.md (политика и согласие) читаются с диска — страницы /legal/* и запись согласия.

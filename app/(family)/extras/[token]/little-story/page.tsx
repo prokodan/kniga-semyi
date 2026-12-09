@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Книга семьи · истор�
 export default async function LittleStoryPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const ctx = { familyId: view.family.id, labs: view.family.labs };
   if (!flag("little_story", ctx)) redirect(`/extras/${token}/tale`);
   const tale = await getTaleView(view.family.id, "little");

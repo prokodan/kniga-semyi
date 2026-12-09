@@ -26,7 +26,7 @@ export const metadata: Metadata = { title: "Книга · Книга семьи"
 export default async function BookPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const { family, storyteller } = view;
   // волна 3a: уровень книги — «Проверьте: …», «Слова нашей семьи», «Наказ внукам»; нет рассказчика или сбой — null
   const [book, level] = await Promise.all([getBookView(family.id), getBookLevel(family.id)]);

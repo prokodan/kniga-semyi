@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 // Подстраховка конвейера (пункт 1): истории, которые стоят на шаге дольше 5 минут, перезапускаются через
-// прод POST /api/stories/:id/process (с токеном семьи — новых секретов не нужно). Не больше 3 попыток
+// прод POST /api/stories/:id/process. А1б: не с токеном семьи (его открытого текста в базе больше нет), а со служебным
+// токеном HMAC(CRON_SECRET, id семьи) — формула lib/db/token-core.ts systemToken. Не больше 3 попыток
 // (stories.kick_attempts), потом failed с понятной причиной — семья видит «Перезапустить сборку».
 // #98: такой failed — это перегрузка ИИ, а не ошибка в записи. Раньше глава терялась навсегда (в книгах 24.11 —
 // «Где вы родились», «Мама», «Папа», «Каким был дом»). Теперь — поздние попытки: раз в час, ещё до
 // KICK_LATE_ATTEMPTS раз в первые 72 ч после записи.
 // Ничего персонального в лог не пишет: только начала id и статусы.
-// Запуск: workflow kick-stuck (cron раз в 10 мин) или локально с NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PROD_URL.
+// Запуск: workflow kick-stuck (вручную) или локально с NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PROD_URL, CRON_SECRET.
+import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const PROD = (process.env.PROD_URL ?? "").replace(/\/+$/, "");
+const CRON_SECRET = (process.env.CRON_SECRET ?? "").trim();
 const STALE_MIN = Number(process.env.KICK_STALE_MIN ?? 5);
 const MAX_ATTEMPTS = Number(process.env.KICK_MAX_ATTEMPTS ?? 3);
 const DRY = process.env.KICK_DRY_RUN === "1";
@@ -23,8 +26,8 @@ const KICK_FAILED = "Глава не собралась за";
 // таймауту, не дойдя до половины (и не записав итог). Новые истории начинаем, только пока есть запас.
 const BUDGET_MS = Number(process.env.KICK_BUDGET_MS ?? 6 * 60_000);
 const T0 = Date.now();
-if (!SB || !KEY || !PROD) {
-  console.error("Нужны NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY и PROD_URL");
+if (!SB || !KEY || !PROD || !CRON_SECRET) {
+  console.error("Нужны NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PROD_URL и CRON_SECRET");
   process.exit(1);
 }
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "content-type": "application/json" };
@@ -60,7 +63,6 @@ const late = await rest(
 for (const s of late) stuck.push({ ...s, late: true });
 
 const lines = [`# kick-stuck · ${new Date().toISOString()} · застряли > ${STALE_MIN} мин: ${stuck.length}`, ""];
-const tokens = new Map();
 let skippedForTime = 0;
 for (const s of stuck) {
   if (Date.now() - T0 > BUDGET_MS) {
@@ -90,15 +92,8 @@ for (const s of stuck) {
     headers: { Prefer: "return=minimal" },
     body: JSON.stringify({ kick_attempts: tries + 1 }),
   });
-  if (!tokens.has(s.family_id)) {
-    const f = await rest(`families?select=access_token&id=eq.${s.family_id}`);
-    tokens.set(s.family_id, f[0]?.access_token ?? null);
-  }
-  const token = tokens.get(s.family_id);
-  if (!token) {
-    lines.push(`- ${short(s.id)} ${s.status} → нет семьи, пропуск`);
-    continue;
-  }
+  // как systemToken в lib/db/token-core.ts
+  const token = createHmac("sha256", CRON_SECRET).update(`system:${String(s.family_id).toLowerCase()}`, "utf8").digest("hex");
   const trail = [];
   for (let i = 0; i < 4; i++) {
     let r;

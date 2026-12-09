@@ -24,6 +24,7 @@
 // загрузкой (ru / ko / kk; казахские переводы ИИ — из тех же строк, origin ai). До migrate таблицы нет — колонки.
 // Запуск: Actions → repair-chapters (families, apply). По умолчанию — только показать (dry run).
 import { appendFileSync } from "node:fs";
+import { systemToken } from "@/lib/db/token-core";
 import { isOn } from "@/lib/flags/core";
 import { sourceAllows } from "@/lib/source-rules";
 import { isFlagName, type FlagName } from "@/lib/flags/registry";
@@ -38,6 +39,8 @@ import { attachChildren, dropRepeats, fullSource } from "@/lib/pipeline/sources"
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const PROD = (process.env.PROD_URL ?? "").replace(/\/+$/, "");
+// А1б: /process зовём служебным токеном HMAC(CRON_SECRET, id семьи) — открытого токена семьи в базе больше нет
+const CRON_SECRET = (process.env.CRON_SECRET ?? "").trim();
 const RAW_FAMILIES = (process.env.REPAIR_FAMILIES ?? "").trim();
 const ALL_FAMILIES = RAW_FAMILIES.toLowerCase() === "all";
 const SEL = ALL_FAMILIES ? ["all"] : RAW_FAMILIES.split(",").map((s) => s.trim()).filter((s) => /^[0-9a-f]{6,36}$/.test(s));
@@ -79,6 +82,10 @@ const MAX_CHAPTERS = Number(process.env.REPAIR_MAX_CHAPTERS || 30);
 const MAX_OPENAI_USD = Number(process.env.REPAIR_MAX_OPENAI_USD || 1);
 if (!SB || !KEY || !PROD || SEL.length === 0) {
   console.error("Нужны NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PROD_URL и REPAIR_FAMILIES (короткие id семей или all)");
+  process.exit(1);
+}
+if (APPLY && !CRON_SECRET) {
+  console.error("Для пересборки нужен CRON_SECRET сайта (тот же, что в Vercel) — им подписывается вызов /process");
   process.exit(1);
 }
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}` };
@@ -149,8 +156,7 @@ async function main() {
   type Plan = { id: string; q: string | null; why: string; body: Record<string, unknown>; paid: boolean };
   const plans: { fam: string; token: string; plan: Plan[] }[] = [];
   for (const fam of families) {
-    const token = (await rest<{ access_token: string }[]>(`families?select=access_token&id=eq.${fam.id}`))[0]?.access_token;
-    if (!token) continue;
+    const token = CRON_SECRET ? systemToken(CRON_SECRET, fam.id) : "";
     const raw = await rest<Row[]>(
       `stories?select=id,storyteller_id,parent_story_id,question_id,status,error,transcript,text_ru,title,quote,text_ko,title_ko,quote_ko,followups,created_at&family_id=eq.${fam.id}&order=created_at.asc&limit=1000`,
     );

@@ -11,7 +11,8 @@ import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
 import { pseudo } from "@/lib/privacy/pseudo";
 import type { BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
 
-export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "access_token" | "created_at" | "labs">;
+/** А1б: access_token — ссылка для показа (serviceLinkToken), только у демо и раскрытых; иначе null. */
+export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "created_at" | "labs"> & { access_token: string | null };
 export type StoryPick = Pick<Story, "id" | "family_id" | "status" | "parent_story_id"> & { question_id?: string | null; block?: LifeBlock | null };
 /** #446: костяк последней сессии семьи с флагом book_assembler (sessions.state.spine) — для «пробелов» */
 export type SpinePick = { family_id: string; spine: SpineState; started_at: string };
@@ -177,7 +178,7 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((f): AdminFamily => {
       const open = canSeeFamily(f, privacy.revealed);
-      const t = open ? encodeURIComponent(f.access_token) : null;
+      const t = open && f.access_token ? encodeURIComponent(f.access_token) : null;
       const b = books.get(f.id);
       const o = orders.get(f.id);
       return {

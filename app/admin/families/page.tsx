@@ -19,6 +19,7 @@ import { buildAdminFamilies, filterAdminFamilies, labsCount, totals, type AdminF
 import { clearFamilyLabOff, loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
 import { FamilyCard } from "./_ui/FamilyCard";
 import { hideFamiliesAction, revealFamilyAction } from "./reveal-action";
+import { reissueFamilyAction } from "./reissue-action";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -138,7 +139,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
   let memory = false;
   const privacy = await adminPrivacy();
   try {
-    const r = await loadAdminFamilyRows();
+    const r = await loadAdminFamilyRows(privacy.revealed);
     memory = r.source === "memory";
     all = buildAdminFamilies(r.rows, privacy);
   } catch (e) {
@@ -220,7 +221,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {list.map((f) => (
-            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} />
+            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction} />
           ))}
         </ul>
       ) : null}

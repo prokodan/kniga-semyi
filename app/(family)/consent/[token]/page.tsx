@@ -18,7 +18,7 @@ type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ next?
 export default async function ConsentPage({ params, searchParams }: Props) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
-  if (!view || !view.storyteller) return <LinkNotFound />;
+  if (!view || !view.storyteller) return <LinkNotFound token={token} />;
   const st = view.storyteller;
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   const langLock = flagFor("lang_kk", ctx) && flagFor("lang_change", ctx);

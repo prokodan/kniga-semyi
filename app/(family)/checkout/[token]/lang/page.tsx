@@ -21,7 +21,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const { token } = await params;
   const { add } = await searchParams;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const { family, storyteller } = view;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   if (!flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx)) redirect(`/f/${token}`);

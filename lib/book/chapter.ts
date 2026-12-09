@@ -6,7 +6,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import type { Family, Story, Storyteller } from "@/lib/types";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
-import { getFamilyStore, isTokenShape, MemoryFamilyStore } from "@/lib/db/access";
+import { familyMatchesToken, getFamilyStore, isTokenShape, MemoryFamilyStore } from "@/lib/db/access";
 import { audioPartsOf } from "@/lib/pipeline/parts";
 import { playablePath } from "./playable";
 import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
@@ -50,10 +50,10 @@ export async function loadChapter(storyId: string, opts: { token?: string } = {}
   if (error) throw new Error(`чтение истории: ${error.message}`);
   if (!story) return null;
 
-  let familyQuery = db.from("families").select("id, name, labs").eq("id", story.family_id);
-  if (opts.token !== undefined) familyQuery = familyQuery.eq("access_token", opts.token);
+  // А1б: ссылка проверяется по хэшу (lib/db/tokens.ts); не подходит — как нет истории
+  if (opts.token !== undefined && !(await familyMatchesToken(story.family_id, opts.token))) return null;
   const [fam, st] = await Promise.all([
-    familyQuery.maybeSingle(),
+    db.from("families").select("id, name, labs").eq("id", story.family_id).maybeSingle(),
     db.from("storytellers").select("*").eq("id", story.storyteller_id).maybeSingle(),
   ]);
   if (fam.error) throw new Error(`семья истории: ${fam.error.message}`);

@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Книга семьи · сказк�
 export default async function Tale2Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   if (!flagFor("tales_v2", ctx)) redirect(`/extras/${token}`);
   // D1 (флаг book_nav): покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»

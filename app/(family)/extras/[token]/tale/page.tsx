@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Книга семьи · сказк�
 export default async function TalePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ kind?: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   if ((await searchParams).kind === "tale2" && flagFor("tales_v2", ctx)) redirect(`/extras/${token}/tale2`);
   if (flag("little_story", ctx)) redirect(`/extras/${token}/little-story`);

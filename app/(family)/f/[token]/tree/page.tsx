@@ -29,7 +29,7 @@ export default async function TreePage({
   const { token } = await params;
   const { book, open, focus } = await searchParams;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const { family, storytellers, stories } = view;
   if (!flag("family_tree", { familyId: family.id, labs: family.labs })) notFound();
 

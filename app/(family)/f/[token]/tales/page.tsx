@@ -23,7 +23,7 @@ const safe = (p: Promise<TaleView>) => p.catch((e: unknown) => (console.warn(`[t
 export default async function TalesRoute({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const fv = await getFamilyByToken(token);
-  if (!fv) return <LinkNotFound />;
+  if (!fv) return <LinkNotFound token={token} />;
   const ctx = { familyId: fv.family.id, labs: fv.family.labs, source: fv.family.source };
   if (!flag("book_nav", ctx)) notFound();
   const littleOn = flag("little_story", ctx);

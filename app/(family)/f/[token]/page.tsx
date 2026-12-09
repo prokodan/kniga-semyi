@@ -68,7 +68,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const { token } = await params;
   const { new: isNew, decided, undecided } = await searchParams;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   // #577 (флаг consent_v2): семья без согласия (создана админкой / кабинетом АКНЦ / до флага) — сначала запасной экран
   if (await needsConsentScreen(view)) redirect(`/consent/${token}`);
   const consentOn = consentV2(view.family);

@@ -7,6 +7,7 @@ import "server-only";
 // Счётчик kick_attempts не трогаем: это не попытка kick-stuck, а «посмотри ещё раз».
 import { after } from "next/server";
 import { getDbOrNull } from "@/lib/db";
+import { familyIdByToken } from "@/lib/db/access";
 import { STEP_LEASE_MS } from "./engine";
 import { needsHeal, HEAL_ACTIVE, HEAL_MAX, HEAL_STALE_MS } from "./heal-rule";
 
@@ -15,13 +16,13 @@ export function healFamily(origin: string, token: string): void {
   if (!db || !token) return;
   const run = async () => {
     try {
-      const { data: fam } = await db.from("families").select("id").eq("access_token", token).maybeSingle();
-      if (!fam) return;
+      const familyId = await familyIdByToken(token); // А1б: по хэшу ссылки
+      if (!familyId) return;
       const since = new Date(Date.now() - HEAL_STALE_MS).toISOString();
       const { data } = await db
         .from("stories")
         .select("id, status, updated_at, step_started_at")
-        .eq("family_id", (fam as { id: string }).id)
+        .eq("family_id", familyId)
         .in("status", HEAL_ACTIVE)
         .lt("updated_at", since)
         .order("updated_at", { ascending: true })

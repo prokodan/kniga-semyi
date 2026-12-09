@@ -160,7 +160,7 @@ test("А1е: /admin без имён и ссылок — псевдоним; «П
 
   await test.step("без причины не открывается; с причиной — запись в журнал, имя и ссылки", async () => {
     await card.getByText("Показать данные семьи", { exact: true }).first().click();
-    const form = card.locator("form").filter({ has: page.locator('select[name="reason"]') });
+    const form = card.locator("[data-reveal] form"); // А1б: у карточки ещё форма «Перевыпустить ссылку» с той же причиной
     await form.getByRole("button", { name: "Показать данные семьи" }).click();
     await expect(page.locator(`[data-family="${familyId}"]`)).toHaveAttribute("data-open", "0"); // required — браузер не отправил
     await form.locator('select[name="reason"]').selectOption("support_request");
@@ -173,7 +173,10 @@ test("А1е: /admin без имён и ссылок — псевдоним; «П
     await expect(opened).toHaveAttribute("data-open", "1");
     await expect(opened).toContainText(name);
     await expect(opened).toContainText("данные открыты");
-    await expect(opened.getByRole("link", { name: "Семья и главы" })).toHaveAttribute("href", `/f/${token}`);
+    // А1б: открытого токена в базе нет — админка даёт ссылку поддержки (kind kiosk), а не ссылку семьи
+    const support = await opened.getByRole("link", { name: "Семья и главы" }).getAttribute("href");
+    expect(support).toMatch(/^\/f\/[0-9a-f]{64}$/);
+    expect(support).not.toBe(`/f/${token}`);
   });
 
   await test.step("access_log: кто, когда, семья, причина, что открыто — без имени и текстов", async () => {
@@ -191,6 +194,62 @@ test("А1е: /admin без имён и ссылок — псевдоним; «П
     await page.getByRole("button", { name: "Скрыть сейчас" }).click();
     await expect(page.getByText("Данные семей снова скрыты.")).toBeVisible();
     expect(await page.content()).not.toContain(token);
+  });
+});
+
+test("А1б: ссылка семьи только хэшем; «Перевыпустить ссылку» → новая один раз, старая «устарела», access_log", async ({ page }) => {
+  const { hashToken } = await import("../lib/db/token-core");
+  const name = `Книга семьи Перевыпуск ${Date.now().toString(36)}`;
+  const { familyId, token } = await newFamily(page, name);
+  const d = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+
+  await test.step("в базе нет открытого токена — только HMAC в family_tokens; ссылка открывается, Referer не уходит", async () => {
+    const fam = await d.from("families").select("access_token").eq("id", familyId).single();
+    expect(fam.data?.access_token ?? null).toBeNull();
+    const rows = await d.from("family_tokens").select("token_hash, kind, revoked_at").eq("family_id", familyId);
+    expect(rows.data).toEqual([{ token_hash: hashToken(token, E2E_ENV.TOKEN_PEPPER), kind: "family", revoked_at: null }]);
+    expect(JSON.stringify(rows.data)).not.toContain(token);
+    const res = await page.goto(`/f/${token}`);
+    expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+    await expect(page.getByRole("heading", { name: "Ссылка не открылась" })).toHaveCount(0);
+  });
+
+  let fresh = "";
+  await test.step("«Перевыпустить ссылку» с причиной — новая ссылка показывается один раз", async () => {
+    await adminLogin(page, "/admin");
+    await page.goto("/admin/families?source=family");
+    const card = page.locator(`[data-family="${familyId}"]`);
+    await card.getByText("Перевыпустить ссылку", { exact: true }).first().click();
+    const form = card.locator("[data-reissue] form");
+    await form.locator('select[name="reason"]').selectOption("incident");
+    await form.getByRole("button", { name: "Перевыпустить ссылку" }).click();
+    const box = card.locator("[data-new-link]");
+    await expect(box).toBeVisible();
+    fresh = await box.inputValue();
+    expect(fresh).toMatch(/\/f\/[0-9a-f]{64}$/);
+    expect(fresh).not.toContain(token);
+    await expect(card.getByText(/перевыпущена · старых отозвано: 1 · запись в журнале доступа/)).toBeVisible();
+    await page.reload();
+    await expect(page.locator(`[data-family="${familyId}"] [data-new-link]`)).toHaveCount(0); // один раз
+  });
+
+  await test.step("старая ссылка — «Эта ссылка устарела», новая открывает книгу", async () => {
+    await page.goto(`/f/${token}`);
+    await expect(page.getByRole("heading", { name: "Эта ссылка устарела" })).toBeVisible();
+    await page.goto(`/record/${token}`);
+    await expect(page.getByRole("heading", { name: "Эта ссылка устарела" })).toBeVisible();
+    await page.goto(new URL(fresh).pathname);
+    await expect(page.getByRole("heading", { name: "Эта ссылка устарела" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Ссылка не открылась" })).toHaveCount(0);
+  });
+
+  await test.step("access_log: перевыпуск записан без токена и ссылки", async () => {
+    const { data } = await d.from("access_log").select("*").eq("family_id", familyId).eq("action", "reissue_link");
+    expect(data).toHaveLength(1);
+    expect(data![0]).toMatchObject({ actor_kind: "operator", reason_code: "incident" });
+    const json = JSON.stringify(data);
+    expect(json).not.toContain(token);
+    expect(json).not.toContain(new URL(fresh).pathname.slice(3));
   });
 });
 
