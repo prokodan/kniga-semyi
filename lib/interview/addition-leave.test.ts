@@ -86,10 +86,9 @@ describe("#320: addition_pending — дополнение не в тексте �
     expect(story.addition_pending).toBe(true);
     expect(story.followups.at(-1)?.answer).toBe(LONG);
 
-    // плашка: флаг выключен — нет; включён — последний ответ и без предупреждения о правке
-    expect(additionView(story, { on: false, edited: false })).toBeNull();
-    expect(additionView(story, { on: true, edited: true })).toMatchObject({ answer: LONG, edited: true });
-    expect(additionView({ ...story, addition_pending: false }, { on: true, edited: false })).toBeNull();
-    expect(additionView({ ...story, status: "editing" }, { on: true, edited: false })).toBeNull();
+    // плашка: последний ответ; глава не готова или дополнение уже в тексте — нет
+    expect(additionView(story, { edited: true })).toMatchObject({ answer: LONG, edited: true });
+    expect(additionView({ ...story, addition_pending: false }, { edited: false })).toBeNull();
+    expect(additionView({ ...story, status: "editing" }, { edited: false })).toBeNull();
   });
 });

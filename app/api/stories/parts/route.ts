@@ -2,7 +2,6 @@ import { after } from "next/server";
 import { z } from "zod";
 import { recordingAllowed } from "@/lib/consent";
 import { AccessError, findStoryteller, isOwnAudioPath } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { transcribePartEarly } from "@/lib/pipeline";
 import { AudioPartSchema, MAX_PARTS } from "@/lib/pipeline/parts";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../../_family/http";
@@ -26,9 +25,6 @@ export async function POST(req: Request) {
     const raw = await readJson(req);
     const view = await requireFamily(familyToken(req, raw));
     const body = Body.parse(raw ?? {});
-    if (!flag("long_record", { familyId: view.family.id, labs: view.family.labs ?? null })) {
-      throw new AccessError("bad_request", "Длинная запись этой семье не включена");
-    }
     const st = findStoryteller(view, body.storytellerId);
     if (!(await recordingAllowed(view, st))) throw new AccessError("consent_required", "Сначала нужно согласие рассказчика на запись");
     if (!isOwnAudioPath(body.path, view.family.id, st.id, "story")) throw new AccessError("bad_request", "Неверный путь записи");

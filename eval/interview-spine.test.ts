@@ -105,12 +105,13 @@ describe("#446 eval интервью по костяку: тестовые ли�
     expect(checkCase(year, out({ followup: "А как звали ваших братьев и сестёр?" })).ok).toBe(true);
   });
 
-  it("отчёт для комментария PR: таблица по личностям и «Корни» Сәуле до / после", async () => {
+  it("отчёт для комментария PR: таблица по личностям и «Корни» Сәуле (#926: без прогона «без флага»)", async () => {
     const personas = SPINE_PERSONAS.map((k) => loadPersona(k));
     const r = await runSpineEval(ai(), { real: false, personas });
     const md = renderSpineEval(r);
     expect(md).toContain("интервью по костяку (#446)");
-    expect(md).toContain("| saule | выкл |");
+    expect(md).not.toContain("| выкл |");
+    expect(r.before).toBeNull();
     expect(md).toContain("| saule | вкл |");
     expect(md).toContain("Сәуле, «Корни» — флаг включён");
     expect(md).toContain("Вы называли её апа, а как её звали по имени?");

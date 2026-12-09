@@ -6,11 +6,10 @@ import { after } from "next/server";
 import { z } from "zod";
 import { errorResponse, ok, requireFamily } from "@/app/api/_family/http";
 import { EntityError, type EntityChange, type EntityOptions } from "@/lib/entities";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { shownBookLangs, translationsUpdate } from "@/lib/pipeline/langs";
-import { SPELLING_SAVED, spellingOn } from "@/lib/spelling";
+import { SPELLING_SAVED } from "@/lib/spelling";
 import type { BookLang } from "@/lib/types";
 
 export { ok, requireFamily };
@@ -22,11 +21,9 @@ export { ok, requireFamily };
 export function bookOf(family: Parameters<typeof familyBookLangs>[0]): { langs: BookLang[]; shown: BookLang[]; opts: EntityOptions } {
   const langs = familyBookLangs(family);
   const shown = langs.length > 2 ? shownBookLangs(langs, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : langs;
-  // U3 (флаг book_assembler): правка написания склоняет от основы прежнего («Посьета» → «Посьет» не даёт «из Посьет»)
-  const inflect = flag("book_assembler", { familyId: family.id, labs: family.labs ?? null });
-  // чат U (флаг name_spelling): написание — заменой при показе, без переписывания глав и перевода
-  const spelling = spellingOn({ familyId: family.id, labs: family.labs ?? null });
-  return { langs, shown, opts: { ...(langs.includes("kk") ? { kk: true } : {}), ...(inflect ? { inflect: true } : {}), ...(spelling ? { spelling: true } : {}) } };
+  // U3: правка написания склоняет от основы прежнего («Посьета» → «Посьет» не даёт «из Посьет»);
+  // чат U: написание — заменой при показе, без переписывания глав и перевода (чат 2C-7: у всех)
+  return { langs, shown, opts: { ...(langs.includes("kk") ? { kk: true } : {}), inflect: true, spelling: true } };
 }
 
 export const EntityBody = z.object({

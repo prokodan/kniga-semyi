@@ -1,6 +1,5 @@
 import { getDbOrNull } from "@/lib/db";
 import { familyRefByToken } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { interview } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
 import { followupWait } from "@/lib/interview/waiting";
@@ -11,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 // #413: глава ждёт ответа на уточнение (#296) — экран «Глава готовится» объясняет это семье.
 // GET  /api/stories/:id/followup?token=… → { waiting: { text, releaseAt, minutes, recordUrl, canRelease } | null }
-// POST /api/stories/:id/followup (x-family-token) → «Собрать без ответа» (флаг interview_ux): то же, что уход со страницы
+// POST /api/stories/:id/followup (x-family-token) → «Собрать без ответа»: то же, что уход со страницы
 //      записи (#321, interview.leave) + толчок /process. Уточнение остаётся: ответят позже — глава пересоберётся с ответом.
 // Без базы (локально без Supabase) — waiting: null, экран как раньше.
 
@@ -31,8 +30,7 @@ async function load(id: string, token: string) {
   const fam = await familyRefByToken(token);
   if (!fam || fam.id !== s.family_id) return null;
   const session = s.session_id ? (await db.from("sessions").select("id, ended_at, state").eq("id", s.session_id).maybeSingle()).data : null;
-  const labs = fam.labs ?? null;
-  return { story: s, session: session as { id: string; ended_at: string | null; state: Record<string, unknown> } | null, labs };
+  return { story: s, session: session as { id: string; ended_at: string | null; state: Record<string, unknown> } | null };
 }
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -50,7 +48,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         releaseAt: wait.releaseAt,
         minutes: wait.minutes,
         recordUrl: `/record/${token}`,
-        canRelease: flag("interview_ux", { familyId: found.story.family_id, labs: found.labs }),
+        canRelease: true,
       },
     });
   } catch (e) {
@@ -65,9 +63,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
     const found = await load(id, token);
     if (!found) return ok({ error: "not_found", message: "Глава не найдена" }, 404);
-    if (!flag("interview_ux", { familyId: found.story.family_id, labs: found.labs })) {
-      return ok({ error: "forbidden", message: "Недоступно" }, 403);
-    }
     const wait = followupWait(found.session, found.story);
     if (!wait) return ok({ released: false }); // уже не ждём — экран просто дождётся сборки
     const { storyId } = await interview.leave(wait.sessionId, { token });

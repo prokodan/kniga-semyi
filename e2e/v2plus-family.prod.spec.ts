@@ -1,9 +1,9 @@
-// Чат 2A (07.12): путь семьи «v2+ как в проде» — сайт как Production (FLAGS_ON=none; /api/health → flags_on = флаги v2+).
+// Чат 2A (07.12): путь семьи «v2+ как в проде» — сайт как Production (FLAGS_ON=none; /api/health → flags_on = флаги языков —
+// чат 2C-7: флагов v2+ больше нет, их поведение у всех без условия).
 // Вместо v1-family.prod.spec.ts (#518, «v1 как в проде»): v1 больше ни у кого нет, «как в проде» — это v2+.
 //  1) /start → согласие галочкой (голосового шага нет) → хаб книги (book_nav) → приветствие рассказчика (welcome_intro) →
 //     вопрос по костяку → короткий ответ → уточнение → следующий вопрос → раздел в оглавлении → рассказ RU | KR → голос по QR;
-//  2) исключение одной семье (labs: «!book_nav» — как «выключить семье» в /admin/families): прежняя страница /f,
-//     страниц раздела нет; запрет сняли — снова хаб (бывший тест «флаг одной семье через labs»);
+//  2) чат 2C-7 (#922): прежней страницы /f нет — старая запись «!book_nav» в labs ничего не меняет, у семьи хаб;
 //  3) демо: книга PDF — открыть и пересобрать; оплата (демо) → допы v2+: «Сказка 2.0» и подарок «История для самых маленьких».
 // Запуск: E2E_MODE=prod npm run e2e (job e2e-prod в .github/workflows/ci.yml). Имя *.prod.spec.ts — только проект prod.
 import { createClient } from "@supabase/supabase-js";
@@ -18,7 +18,7 @@ import { agreeConsent, audioFile, continueAfterChapter, firstStoryLink, reloadUn
 const T = DEMO_FAMILY.access_token;
 
 test.beforeAll(async ({ request }) => {
-  // Не тот режим — тест ничего не доказывает: «как в проде» после 2A = окружением включены ровно флаги v2+.
+  // Не тот режим — тест ничего не доказывает: «как в проде» = окружением включены ровно флаги «всем по умолчанию».
   const health = await (await request.get("/api/health")).json();
   expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(alwaysOnFlags());
 });
@@ -114,34 +114,23 @@ test("v2+ как в проде: /start → галочка → хаб → при�
   });
 });
 
-test("исключение одной семье (labs: «!book_nav»): прежняя страница /f, без страниц раздела; запрет сняли — снова хаб", async ({ request }) => {
+test("чат 2C-7: старая запись «!book_nav» в labs ничего не меняет — хаб и страницы раздела у всех", async ({ request }) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   test.skip(!url || !key, "нужна локальная база e2e (supabase start)");
   // семья обычного /start прода: без labs, согласие галочкой
-  const res = await request.post("/api/families", { multipart: { name: `Книга семьи E2E исключение ${Date.now().toString(36)}`, storytellerName: "Дедушка Борис", consent: "1" } });
+  const res = await request.post("/api/families", { multipart: { name: `Книга семьи E2E хаб ${Date.now().toString(36)}`, storytellerName: "Дедушка Борис", consent: "1" } });
   expect(res.status()).toBe(201);
   const { familyId, token } = (await res.json()) as { familyId: string; token: string };
   const db = createClient(url!, key!, { auth: { persistSession: false } });
-  const setLabs = async (labs: string[]) => {
-    const { data, error } = await db.from("families").update({ labs }).eq("id", familyId).select("id");
-    expect(error?.message).toBeUndefined();
-    expect(data).toHaveLength(1);
-  };
-
-  expect(await mainHtml(request, token)).toContain('data-testid="book-hub"'); // без labs — v2+
-
-  // как «✓ book_nav — выключить семье» в /admin/families (toggleLab пишет «!book_nav»)
-  await setLabs(["!book_nav"]);
-  const legacy = await mainHtml(request, token);
-  expect(legacy).not.toContain('data-testid="book-hub"');
-  expect(legacy).toContain("Записано рассказов: 0"); // прежняя страница семьи — та же семья, без хаба
-  expect((await request.get(`/f/${token}/chapter/roots`)).status()).toBe(404);
-  expect((await request.get(`/f/${token}/decisions`)).status()).toBe(404);
-
-  // «⊘ book_nav — снять запрет»
-  await setLabs([]);
   expect(await mainHtml(request, token)).toContain('data-testid="book-hub"');
+  // запись, которую раньше писала кнопка «✓ book_nav — выключить семье» (её SQL для Данила снимает у всех семей)
+  const { data, error } = await db.from("families").update({ labs: ["!book_nav", "!welcome_intro"] }).eq("id", familyId).select("id");
+  expect(error?.message).toBeUndefined();
+  expect(data).toHaveLength(1);
+  expect(await mainHtml(request, token)).toContain('data-testid="book-hub"');
+  expect((await request.get(`/f/${token}/chapter/roots`)).status()).toBe(200);
+  expect((await request.get(`/f/${token}/decisions`)).status()).toBe(200);
 });
 
 test("демо: книга PDF — открыть и пересобрать", async ({ page }) => {

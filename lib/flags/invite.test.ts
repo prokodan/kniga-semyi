@@ -1,8 +1,6 @@
 // Приглашение команды (решение Данила 01.12): /start?invite=<TEAM_INVITE_SECRET> → форма v2 и флаги v2 новой семье.
 import { describe, expect, it } from "vitest";
-import { INVITE_TICKET_TTL_MS, TEAM_INVITE_LABS, inviteLabs, inviteTicket, isInviteTicket, isTeamInvite } from "./invite";
-import { cleanLabs } from "./core";
-import { isFlagName } from "./registry";
+import { INVITE_TICKET_TTL_MS, inviteTicket, isInviteTicket, isTeamInvite } from "./invite";
 
 const SECRET = "final-6-12-secret";
 const NOW = 1_764_600_000_000;
@@ -39,30 +37,4 @@ describe("приглашение команды", () => {
     expect(isInviteTicket("", SECRET, NOW)).toBe(false);
   });
 
-  it("флаги v2 семьи — список решения 01.12, все из реестра", () => {
-    expect([...TEAM_INVITE_LABS]).toEqual([
-      "culture_packs",
-      "lang_kk",
-      "spoken_kk",
-      "spoken_mixed",
-      "storyteller_gender",
-      "family_tree",
-      "family_review",
-      "interview_ux",
-      "book_assembler",
-      "little_story",
-      "tales_v2",
-      "lang_change",
-      "followup_addition",
-      // #572 (02.12): озвучка вопросов хорошим голосом
-      "question_voice",
-      "consent_v2", // #577 (02.12)
-      "judge_pairwise", // #599 (02.12): ОТК — попарное сравнение «глава против рассказов»
-      "gap_questions", // #492 (02.12): вопросы интервью по пробелам собранных глав
-      "family_recipe", // #452 (02.12): «Рецепт семьи» — подфлаг сборщика
-    ]);
-    expect(TEAM_INVITE_LABS.every((n) => isFlagName(n))).toBe(true);
-    expect(inviteLabs(true)).toEqual(cleanLabs(TEAM_INVITE_LABS));
-    expect(inviteLabs(false)).toEqual([]);
-  });
 });

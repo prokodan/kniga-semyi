@@ -1,4 +1,4 @@
-// U2 (флаг voice_sync): синтез мостика и вопроса — двумя кусками, параллельно, сразу по готовности текста.
+// U2: синтез мостика и вопроса — двумя кусками, параллельно, сразу по готовности текста.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: (f: () => unknown) => void f() }));
@@ -24,7 +24,7 @@ describe("U2: prepareInterviewVoice", () => {
   beforeEach(() => {
     calls.length = 0;
     vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("FLAGS_ON", "v1"); // чат 2A: Production до 07.12 — флаги v2+ не по умолчанию
+    vi.stubEnv("FLAGS_ON", "none");
   });
 
   it("с voice_sync — мостик и вопрос отдельными кусками и одновременно", async () => {
@@ -34,14 +34,6 @@ describe("U2: prepareInterviewVoice", () => {
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls.map((c) => c.text).sort()).toEqual([BRIDGE, Q].sort());
     expect(Math.abs(calls[0]!.at - calls[1]!.at)).toBeLessThan(30); // не друг за другом
-  });
-
-  it("без voice_sync — как было: одним текстом «мостик вопрос»", async () => {
-    labs = ["question_voice"];
-    const { prepareInterviewVoice } = await import("./prefetch");
-    prepareInterviewVoice(NEXT, "t".repeat(32));
-    await vi.waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]!.text).toBe(`${BRIDGE} ${Q}`);
   });
 
   it("splitSpoken: уточнение без мостика, глава закончена, оплата — не делим", async () => {

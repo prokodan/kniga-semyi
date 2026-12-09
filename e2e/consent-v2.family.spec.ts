@@ -1,10 +1,10 @@
-// #577 (флаг consent_v2; в e2e FLAGS_ON не задан → включён): согласие галочкой вместо голосового. iPhone 390×844, mock ИИ.
+// #577: согласие галочкой вместо голосового. iPhone 390×844, mock ИИ.
 // /start без галочки — «Создать книгу» недоступна с подсказкой; политика открывается в новой вкладке, введённое не
 // теряется; с галочкой — книга создана, первая запись принимается без голосового согласия. Семья без согласия (создана
 // не через /start) — запасной экран перед страницей семьи и записью. Снимки — e2e-screens/consent/ (артефакт CI).
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, audioFile, startFormReady, SAVED_WAIT, SAVED } from "./support";
+import { agreeConsent, audioFile, skipWelcome, startFormReady, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const CHECKBOX = /знает, что (его|её|его \(её\)) рассказ записывается/;
@@ -69,7 +69,7 @@ test("/start: без галочки нельзя, политика поверх 
   await expect(page.getByRole("link", { name: "Начать: согласие на запись" })).toHaveCount(0);
   await expect(page.locator("footer").getByRole("link", { name: "Политика конфиденциальности" })).toBeVisible();
   await shot(page, "04-f-new");
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
   await firstAnswer(page);
 });
 
@@ -88,6 +88,9 @@ test("семья без согласия (не через /start): запасн�
   await page.goto(`/f/${token}`);
   await page.waitForURL(new RegExp(`/consent/${token}$`));
   await expect(page.getByRole("heading", { name: "Перед первым рассказом" })).toBeVisible();
+  // чат 2C-7: приветствие у всех, и на /record оно встаёт раньше проверки согласия (так в проде с 07.12) — его проверяет
+  // welcome.family.spec, здесь отмечаем пройденным заранее
+  await skipWelcome(page, token);
   await page.goto(`/record/${token}`);
   await page.waitForURL(new RegExp(`/consent/${token}\\?next=record$`));
 
@@ -104,7 +107,7 @@ test("семья без согласия (не через /start): запасн�
   // дальше страница семьи открывается без экрана согласия
   await page.goto(`/f/${token}`);
   await expect(page).toHaveURL(new RegExp(`/f/${token}$`));
-  await expect(page.getByRole("link", { name: "Записать ещё рассказ" })).toBeVisible();
+  await expect(page.getByTestId("continue-record")).toHaveText("Продолжить запись"); // чат 2C-7: хаб книги
 });
 
 test("/legal/consent: короткий текст, версия и «Назад» на страницу, откуда пришли", async ({ page }) => {

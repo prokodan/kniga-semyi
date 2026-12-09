@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { getFamilyByToken } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { bookLangs } from "@/lib/book/texts";
 import { effectiveBookLangs, uiLangs } from "@/lib/pipeline/langs";
@@ -17,7 +15,7 @@ import { treeAction, treePhotoAction } from "./actions";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Древо семьи · Книга семьи", robots: { index: false, follow: false } };
 
-// /f/<токен>/tree — древо семьи (#235 → #277 древо 2.0, флаг family_tree). Строится само из глав (словарь имён + родство из рассказов,
+// /f/<токен>/tree — древо семьи (#235 → #277 древо 2.0). Строится само из глав (словарь имён + родство из рассказов,
 // без ИИ), правится здесь. На древе — книга рассказчика и «Записать историю мамы» (вторая книга в семье).
 export default async function TreePage({
   params,
@@ -31,7 +29,6 @@ export default async function TreePage({
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family, storytellers, stories } = view;
-  if (!flag("family_tree", { familyId: family.id, labs: family.labs })) notFound();
 
   const viewer = storytellers.find((s) => s.id === book)?.id ?? storytellers[0]?.id ?? null;
   // #277: большие семьи — ветки «сбоку» свёрнуты; ?open=<id>,<id> — развёрнутые, ?open=all — все

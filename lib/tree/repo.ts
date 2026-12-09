@@ -3,7 +3,6 @@ import "server-only";
 // Таблицы: family_relations, family_entities (+ birth_year, death_year, gender, same_as), storytellers.entity_id,
 // stories.facts (только чтение).
 import { getDbOrNull } from "@/lib/db";
-import { flag } from "@/lib/flags";
 import type { FamilyEntity, FamilyRelation, Story, Storyteller } from "@/lib/types";
 import type { TreeChapter, TreeEdge, TreePerson, TreeSource, TreeStoryteller } from "./build";
 import { TreeConflictError, type NewPerson, type PersonPatch, type TreeRepo } from "./store";
@@ -16,21 +15,19 @@ export class SupabaseTreeRepo implements TreeRepo {
   constructor(private readonly db: Db) {}
 
   async load(familyId: string): Promise<TreeSource> {
-    const [ent, st, ch, rel, fam] = await Promise.all([
+    const [ent, st, ch, rel] = await Promise.all([
       this.db.from("family_entities").select("*").eq("family_id", familyId),
       this.db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true }),
       this.db.from("stories").select("id, storyteller_id, facts, status, question_id, text_ru").eq("family_id", familyId).is("parent_story_id", null).neq("status", "skipped").order("created_at", { ascending: true }),
       this.db.from("family_relations").select("from_entity_id, to_entity_id, kind, source").eq("family_id", familyId),
-      // U3: флаг book_assembler семьи (склейка людей, подписи словом семьи); "*" — labs появились миграцией
-      this.db.from("families").select("*").eq("id", familyId).maybeSingle(),
     ]);
     for (const [name, r] of [["словарь", ent], ["рассказчики", st], ["главы", ch], ["древо", rel]] as const) {
       if (r.error) throw new Error(`древо, ${name}: ${r.error.message}`);
     }
-    const labs = (fam.data as { labs?: string[] | null } | null)?.labs ?? null;
     return {
       familyId,
-      ...(flag("book_assembler", { familyId, labs }) ? { assembler: true } : {}),
+      // U3: склейка людей и подписи словом семьи (чат 2C-7: у всех, флага book_assembler нет)
+      assembler: true,
       entities: (ent.data ?? []) as TreePerson[],
       storytellers: (st.data ?? []) as TreeStoryteller[],
       // #416: вопрос (ответ про супруга) и текст (обращения «апа» к маме без имени)

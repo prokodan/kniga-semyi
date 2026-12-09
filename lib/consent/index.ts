@@ -12,15 +12,6 @@ import { getConsentStore } from "./store";
 export { agreesWord, CONSENT_UI, consentCheckbox, hasRecordingConsent, isAgreed, type ConsentGender, type ConsentMethod, type FamilyConsent } from "./rules";
 
 /**
- * Согласие галочкой у семьи — теперь всегда (флаг consent_v2 снят в 2C-1). Функция оставлена, пока на неё ссылаются
- * запись, страница семьи и киоск (2C-2, 2C-4, 2C-5): они уберут вызовы — и функцию можно удалить.
- * @deprecated всегда true
- */
-export function consentV2(_family?: { id: string; labs?: string[] | null }): boolean {
-  return true;
-}
-
-/**
  * Согласия-галочки семьи. Таблицы может ещё не быть (выкладка раньше миграции) или база не ответила — считаем,
  * что галочек нет: семья увидит запасной экран.
  */

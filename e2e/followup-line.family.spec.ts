@@ -3,7 +3,7 @@
 // уточнением связка «Это уточнение к вопросу «<вопрос>».», плашка не перекрывает текст. Ответ на уточнение → новый вопрос —
 // полная плашка «Спасибо! Дополнение сохранено.». iPhone 390×844, mock ИИ. Снимки — e2e-screens/followup-line/.
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, audioFile, continueAfterChapter, startFormReady } from "./support";
+import { agreeConsent, audioFile, continueAfterChapter, startFormReady, startFirstStory } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 
@@ -20,7 +20,7 @@ test("уточнение: «Записали.» вместо «Спасибо! �
   await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
   await page.waitForURL(/\/record\//);
 
   const h1 = page.getByRole("heading", { level: 1 });

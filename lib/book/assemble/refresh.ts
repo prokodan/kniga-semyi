@@ -1,5 +1,5 @@
 import "server-only";
-// Чат T (флаг chapter_fast): очередь пересборки главы на сервере — хранилище chapter_refresh, отметки и запуск.
+// Чат T (chapter_fast; чат 2C-7 — у всех, без флага): очередь пересборки главы на сервере — хранилище chapter_refresh, отметки и запуск.
 // Правила очереди — ./refresh-core.ts. Кто отмечает:
 //   • раздел закрыт — интервью ушло в другой раздел / стена оплаты (blockDone), разговор окончен (finished), семья ушла
 //     со страницы записи (leave) — сразу (hookSectionClosed);
@@ -17,8 +17,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDbOrNull } from "@/lib/db";
 import { env } from "@/lib/env";
 import { pseudo } from "@/lib/bot/privacy";
-import { flag } from "@/lib/flags";
-import { fireChapter } from "./fire";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import {
   REFRESH_CEILING_MS,
@@ -159,15 +157,6 @@ export async function closeStuckRefreshes(db: SupabaseClient, now = Date.now()):
   return closed.length;
 }
 
-/** Флаг chapter_fast у семьи (labs из базы). Нет семьи / сбой — выключен: поведение как без флага. */
-export async function fastFamilies(db: SupabaseClient, familyIds: readonly string[]): Promise<Set<string>> {
-  const ids = [...new Set(familyIds)];
-  if (!ids.length) return new Set();
-  const { data, error } = await db.from("families").select("id, labs").in("id", ids);
-  if (error) return new Set();
-  return new Set(((data ?? []) as { id: string; labs?: string[] | null }[]).filter((f) => flag("chapter_fast", { familyId: f.id, labs: f.labs ?? [] })).map((f) => f.id));
-}
-
 export async function markDirty(db: SupabaseClient, key: RefreshKey, reason: RefreshReason, now = Date.now()): Promise<RefreshRow> {
   return sqlRefreshStore(db).mark(key, reason, windowFor(reason), now);
 }
@@ -218,7 +207,7 @@ export function markAndFire(origin: string, key: RefreshKey, reason: RefreshReas
 
 const isBlock = (b: unknown): b is LifeBlock => typeof b === "string" && (LIFE_BLOCKS as readonly string[]).includes(b);
 
-/** Раздел рассказа (у уточнения — раздел основного рассказа) и флаг семьи. */
+/** Раздел рассказа (у уточнения — раздел основного рассказа). */
 async function storyKey(db: SupabaseClient, storyId: string): Promise<RefreshKey | null> {
   const { data } = await db.from("stories").select("family_id, storyteller_id, block, parent_story_id").eq("id", storyId).maybeSingle();
   let s = data as { family_id: string; storyteller_id: string; block: string | null; parent_story_id: string | null } | null;
@@ -227,8 +216,7 @@ async function storyKey(db: SupabaseClient, storyId: string): Promise<RefreshKey
     s = (p as typeof s) ?? s;
   }
   if (!s || !isBlock(s.block)) return null;
-  const key = { familyId: s.family_id, storytellerId: s.storyteller_id, block: s.block };
-  return (await fastFamilies(db, [key.familyId])).has(key.familyId) ? key : null;
+  return { familyId: s.family_id, storytellerId: s.storyteller_id, block: s.block };
 }
 
 /** «Вписать руками» и «Проверьте слово»: рассказ поправили — его глава пересоберётся (окно тишины). */
@@ -273,8 +261,7 @@ export function hookSectionClosed(origin: string, o: { sessionId?: string; block
       const { data } = await db.from("sessions").select("family_id, storyteller_id").eq("id", o.sessionId).maybeSingle();
       const s = data as { family_id: string; storyteller_id: string } | null;
       if (s && isBlock(o.block)) {
-        const k = { familyId: s.family_id, storytellerId: s.storyteller_id, block: o.block };
-        key = (await fastFamilies(db, [k.familyId])).has(k.familyId) ? k : null;
+        key = { familyId: s.family_id, storytellerId: s.storyteller_id, block: o.block };
       }
     } else if (o.storyId) {
       key = await storyKey(db, o.storyId);
@@ -308,21 +295,12 @@ export async function loadFastView(db: SupabaseClient, key: RefreshKey): Promise
 }
 
 /**
- * Разделы, которым пора (dueChapters): семьи без chapter_fast — как раньше, fireChapter; с флагом — отметка «timer» в
- * очереди и заход через захват (сборка уже идёт — отметка станет одной пересборкой, а не второй сборкой рядом).
+ * Разделы, которым пора (dueChapters): отметка «timer» в очереди и заход через захват (сборка уже идёт — отметка станет
+ * одной пересборкой, а не второй сборкой рядом).
  */
 export async function fireDue(db: SupabaseClient, origin: string, secret: string, due: RefreshKey[]): Promise<void> {
-  let fast = new Set<string>();
-  if (due.length) {
-    try {
-      fast = await fastFamilies(db, due.map((k) => k.familyId));
-    } catch {
-      fast = new Set();
-    }
-  }
   await Promise.all(
     due.map(async (k) => {
-      if (!fast.has(k.familyId)) return fireChapter(origin, secret, k);
       try {
         // чат 1D: строка уже стоит — не перевзводим (таймер — не новая причина); заход всё равно будим: захват решит
         await markTimer(sqlRefreshStore(db), k, Date.now());

@@ -11,7 +11,6 @@ import { onBookModule } from "@/lib/book/view/audience";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { familyById } from "@/lib/book/view/load";
 import { photoUrls } from "@/lib/db/photos";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { effectiveBookLangs, uiLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
@@ -42,7 +41,7 @@ export default async function CenterTreePage({
   const { family, storytellers, stories } = view;
   const ctx = { familyId: family.id, labs: family.labs };
   // как архив кабинета: только семьи центра (киоск), давшие согласие на архив АКНЦ (А1е: источник проверяем и здесь)
-  if (!CENTER_SOURCES.has(String(family.source)) || !family.archive_consent || !onBookModule(family) || !flag("family_tree", ctx)) notFound();
+  if (!CENTER_SOURCES.has(String(family.source)) || !family.archive_consent || !onBookModule(family)) notFound();
 
   const viewer = storytellers[0]?.id ?? null;
   const opened =

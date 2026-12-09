@@ -16,7 +16,6 @@ import { familyViewForService, getFamilyStore, type FamilyView } from "@/lib/db/
 import { decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { loadWordChecks } from "@/lib/decisions/words-db";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
@@ -45,11 +44,8 @@ const NO_HREFS: BookHrefs = {
   checkout: null,
 };
 
-/**
- * Ссылки страниц семьи по токену. nav — книжный модуль (book_nav): «Сказки и истории» — своя страница /f/<токен>/tales
- * (две сказки с вложенностью, D1); без него — прежняя страница сказки в допах.
- */
-export function familyHrefs(token: string, o: { nav?: boolean } = {}): BookHrefs {
+/** Ссылки страниц семьи по токену. «Сказки и истории» — своя страница /f/<токен>/tales (две сказки с вложенностью, D1). */
+export function familyHrefs(token: string): BookHrefs {
   const t = encodeURIComponent(token);
   return {
     hub: `/f/${t}`,
@@ -60,7 +56,7 @@ export function familyHrefs(token: string, o: { nav?: boolean } = {}): BookHrefs
     book: `/book/${t}`,
     record: `/record/${t}`,
     extras: `/extras/${t}`,
-    tales: o.nav ? `/f/${t}/tales` : `/extras/${t}/tale`,
+    tales: `/f/${t}/tales`,
     checkout: `/checkout/${t}`,
   };
 }
@@ -149,14 +145,14 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     withBook ? getBookView(family.id).catch(() => null) : null,
     !withBook ? null : caps.canDecide ? getBookLevel(family.id) : opts.recipes ? getBookLevel(family.id).catch(() => null) : null,
     rawRows.length ? pieceTexts(family.id, rawRows) : new Map<string, string | null>(),
-    // чат U (флаг name_spelling): правки имён семьи — при показе глав и рассказов; без флага — тексты как есть
+    // чат U: правки имён семьи — при показе глав и рассказов
     familySpeller(ctx),
   ]);
   const rows = sp.active ? rawRows.map((r) => spellChapterRow(r, sp)) : rawRows;
   const stories: ViewStory[] = view.stories.map((s) => spellStory(texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s, sp));
   const token = family.access_token;
   // U5: центр смотрит древо у себя (/center/tree/<семья>, только чтение), а не на странице семьи
-  const base = caps.showTokens ? familyHrefs(token, { nav: flag("book_nav", ctx) }) : NO_HREFS;
+  const base = caps.showTokens ? familyHrefs(token) : NO_HREFS;
   const hrefs = opts.audience === "center" ? { ...base, tree: `/center/tree/${encodeURIComponent(family.id)}` } : base;
   const input = {
     familyId: family.id,
@@ -174,9 +170,9 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     storyHref: (id: string) => `/chapter/${id}?token=${encodeURIComponent(token)}`,
     listenHref: (storytellerId: string, block: LifeBlock) => chapterListenPath(storytellerId, block),
   };
-  // #894 (флаг record_loop): «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
+  // #894: «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
   // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
-  const loop = flag("record_loop", ctx) && storyteller ? await recordLoopView(view).catch(() => null) : null;
+  const loop = storyteller ? await recordLoopView(view).catch(() => null) : null;
   const built = { ...buildBookView({ ...input, ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
   const draft = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;

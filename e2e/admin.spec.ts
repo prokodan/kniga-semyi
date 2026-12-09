@@ -36,22 +36,22 @@ test("/admin/families: все семьи, главы, книга, цена; де
   await expect(kim).toHaveCount(0);
 });
 
-test("флаги #223: demo_flag в /api/health, список флагов и включение семье (labs)", async ({ page, request }) => {
+test("флаги #223: third_lang в /api/health, список флагов и включение семье (labs; чат 2C-7: demo_flag удалён)", async ({ page, request }) => {
   // e2e — не Production и без FLAGS_ON: окружением включены все флаги
   const health = await (await request.get("/api/health")).json();
-  expect(health.flags_on).toContain("demo_flag");
+  expect(health.flags_on).toContain("third_lang");
 
   await adminLogin(page, "/admin");
   await page.goto("/admin/families");
-  await expect(page.locator('[data-flag="demo_flag"]')).toContainText("включён окружением");
+  await expect(page.locator('[data-flag="third_lang"]')).toContainText("включён окружением");
   const kim = page.locator(`[data-family="${DEMO_FAMILY.id}"]`);
-  await kim.getByRole("button", { name: "demo_flag — включить семье" }).click();
-  await expect(page.getByText(`demo_flag: включён семье ${DEMO_FAMILY.id.slice(0, 8)}`)).toBeVisible();
-  await expect(kim).toContainText("labs: demo_flag");
-  await expect(page.locator('[data-flag="demo_flag"]')).toContainText("семей с флагом: 1");
+  await kim.getByRole("button", { name: "third_lang — включить семье" }).click();
+  await expect(page.getByText(`third_lang: включён семье ${DEMO_FAMILY.id.slice(0, 8)}`)).toBeVisible();
+  await expect(kim).toContainText("labs: third_lang");
+  await expect(page.locator('[data-flag="third_lang"]')).toContainText("семей с флагом: 1");
   // вернуть как было
-  await kim.getByRole("button", { name: "✓ demo_flag — выключить семье" }).click();
-  await expect(page.getByText(`demo_flag: выключен семье ${DEMO_FAMILY.id.slice(0, 8)}`)).toBeVisible();
+  await kim.getByRole("button", { name: "✓ third_lang — выключить семье" }).click();
+  await expect(page.getByText(`third_lang: выключен семье ${DEMO_FAMILY.id.slice(0, 8)}`)).toBeVisible();
   await expect(kim).not.toContainText("labs:");
 });
 

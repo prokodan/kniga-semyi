@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { TaleBackLinks, TaleHeading } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
@@ -23,8 +22,7 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   if (!view) return <LinkNotFound token={token} />;
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   if (!flagFor("tales_v2", ctx)) redirect(`/extras/${token}`);
-  // D1 (флаг book_nav): покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
-  const nav = flag("book_nav", ctx);
+  // D1: покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
   const tale = await getTaleView(view.family.id, "tale2");
   const ko = uiHasKorean(familyBookLangs(view.family));
 
@@ -38,9 +36,9 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
         lead="Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления."
       />
 
-      <TaleBook key="tale2" token={token} initial={tale} buyHref={nav ? `/extras/${token}#tale` : undefined} />
+      <TaleBook key="tale2" token={token} initial={tale} buyHref={`/extras/${token}#tale`} />
 
-      <TaleBackLinks token={token} nav={nav} />
+      <TaleBackLinks token={token} />
     </main>
   );
 }

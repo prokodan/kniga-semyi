@@ -99,15 +99,9 @@ describe("#464 / #497 «Собрать главы семьи сейчас»", ()
     ]);
   });
 
-  it("флаг выключен у семьи (Production без labs) — ничего не запускаем и говорим почему; нет историй — тоже", async () => {
+  it("нет историй — ничего не запускаем и говорим почему; нет семьи — тоже", async () => {
     const fire = vi.fn(async () => {});
-    vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("FLAGS_ON", "v1"); // чат 2A: Production до 07.12 — флаги v2+ не по умолчанию
-    const off = fakeDb({ families: [{ id: FAM, name: "Семья", labs: [], book_langs: ["ru"] }], stories: [story("roots")] });
-    const r1 = await assembleFamilyNow(off.db, FAM, { origin: "o", secret: "s", fire });
-    expect(r1.ok).toBe(false);
-    expect(r1.message).toContain("флаг book_assembler выключен");
-    const on = fakeDb({ families: [{ id: FAM, name: "Семья", labs: ["book_assembler"], book_langs: ["ru"] }], stories: [] });
+    const on = fakeDb({ families: [{ id: FAM, name: "Семья", book_langs: ["ru"] }], stories: [] });
     const r2 = await assembleFamilyNow(on.db, FAM, { origin: "o", secret: "s", fire });
     expect(r2.ok).toBe(false);
     expect(r2.message).toContain("нет готовых историй");

@@ -1,6 +1,5 @@
-// U5: кабинет центра АКНЦ и архив киоска на общем книжном модуле (loadBookView + components/book). В обычном e2e book_nav
-// окружением выключен (e2e/env.ts), поэтому здесь — своя семья киоска с labs = ["book_nav"] (остальные флаги, в том числе
-// book_assembler и family_tree, включает окружение e2e): как выкатка семье.
+// U5: кабинет центра АКНЦ и архив киоска на общем книжном модуле (loadBookView + components/book). Чат 2C-7: флага
+// book_nav нет — на модуле любая семья киоска; здесь своя семья киоска без labs.
 //  1) /center — «Книга 2.0»; /center/families — строка «книга 2.0 · …» в карточке семьи;
 //  2) /center/archive — главы из модели: раскрываются на месте (текст RU | KR), рассказы — ссылками кабинета; центр не правит;
 //  3) /center/tree/<семья> — древо только для чтения;
@@ -79,7 +78,6 @@ test.beforeAll(async () => {
       archive_consent: true,
       book_langs: ["ru", "ko"],
       culture_packs: ["general", "koryo"],
-      labs: ["book_nav"],
     }),
   );
   await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: ELDER, gender: "f", birth_year: 1941, birth_place: "Уштобе", consent_at: "2026-12-01T10:00:00+05:00" }));

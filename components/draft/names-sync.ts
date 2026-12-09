@@ -4,7 +4,6 @@ import "server-only";
 import { bookOf, translateInBackground } from "@/app/api/families/[token]/entities/_lib";
 import { requireFamily } from "@/app/api/_family/http";
 import { entityService } from "@/lib/entities";
-import { flag } from "@/lib/flags";
 import { pipeline } from "@/lib/pipeline";
 import type { DraftFields } from "./draft";
 import { applyRenames, renamesFromDraft, type DraftRename } from "./names";
@@ -32,7 +31,6 @@ export async function planDraftNames(storyId: string, token: string, fields: Dra
 
 async function plan(storyId: string, token: string, fields: DraftFields): Promise<DraftNames | null> {
   const { family } = await requireFamily(token);
-  if (!flag("family_review", { familyId: family.id, labs: family.labs ?? null })) return null;
   const before = await pipeline.view(storyId, { token });
   if (before.isFollowup || !before.text_ru) return null;
   const svc = entityService();

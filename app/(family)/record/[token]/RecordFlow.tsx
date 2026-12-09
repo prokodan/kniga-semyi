@@ -157,7 +157,7 @@ export function RecordFlow(props: {
   useQuestionVoice(true, token); // #572
   useVoiceSync(true); // U2
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
-  const long = useLongRecord({ enabled: true, token, storytellerId: storyteller.id }); // #677 D
+  const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
   const showKo = props.showKo ?? true;
   const storageKey = `ks:interview:${storyteller.id}`;
   const draftKey = `story:${storyteller.id}`;
@@ -604,7 +604,7 @@ export function RecordFlow(props: {
       {phase === "waiting" && (
         <div className={cardCls("deep", "md", "flex flex-col gap-4")}>
           <p className="text-elder">Слушаем ваш рассказ и готовим следующий вопрос…</p>
-          {/* U2 (флаг voice_sync): фразы-ожидания кончились — тишина и тихий индикатор */}
+          {/* U2: фразы-ожидания кончились — тишина и тихий индикатор */}
           {listening && (
             <p data-voice-listening className="text-center text-muted" aria-live="polite">
               Слушаю…
@@ -612,7 +612,6 @@ export function RecordFlow(props: {
           )}
           {/* #630 (б): кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
           <WaitSkip
-            voice
             onSkip={() => {
               dontWait.current = true;
             }}

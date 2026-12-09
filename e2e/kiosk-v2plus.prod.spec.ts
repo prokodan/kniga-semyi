@@ -1,24 +1,22 @@
 // #587 «Киоск на v2» → чат 2A (07.12): киоск АКНЦ и кабинет центра «v2+ как в проде» — сайт «как в проде» (FLAGS_ON=none).
 // Было: переключатель «Киоск на v2» и режим новых семей киоска в /admin/families (app_settings kiosk_v2 / kiosk_v2_mode);
-// без него — семья киоска v1. Теперь переключателей нет: новая семья киоска всегда получает снимок «новой v2+» киоска
-// (newFamilyLabs("kiosk") — KIOSK_LABS + флаги v2+, без казахского, смены языков и «Сказки 2.0»): пол рассказчика на
-// карточке, согласие галочкой, интервью по костяку, кабинет центра на книжном модуле. U5: выключили book_nav семье
-// («!book_nav» — исключение) — прежняя витрина; сняли запрет — снова книга 2.0.
+// без него — семья киоска v1. Чат 2C-7: флагов v2+ и снимков labs нет — новая семья киоска без labs, казахский, смену
+// языков и «Сказку 2.0» закрывает правило по источнику (lib/source-rules.ts); пол рассказчика на карточке, согласие
+// галочкой, интервью по костяку, кабинет центра на книжном модуле — у всех.
 // Запуск: E2E_MODE=prod npm run e2e (job e2e-prod). Имя *.prod.spec.ts — только проект prod.
 import { expect, test, type Page } from "@playwright/test";
-import { newFamilyLabs } from "@/lib/flags/presets";
 import { alwaysOnFlags } from "./env";
 import { adminLogin, centerLogin, E2E_ENV, familyIdByName, fakeMicrophone, recordWithMic } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ request }) => {
-  // Не тот режим — тест ничего не доказывает: «как в проде» после 2A = окружением включены ровно флаги v2+.
+  // Не тот режим — тест ничего не доказывает: «как в проде» = окружением включены ровно флаги «всем по умолчанию».
   const health = await (await request.get("/api/health")).json();
   expect(health.flags_on, "сайт должен быть запущен с FLAGS_ON=none (E2E_MODE=prod)").toEqual(alwaysOnFlags());
 });
 
-/** PIN → «+ Новый старейшина» → карточка → /kiosk/session/<id>. gender — #728: поле есть только у v2. */
+/** PIN → «+ Новый старейшина» → карточка → /kiosk/session/<id>. gender — #728 (поле у всех, чат 2C-7). */
 async function newElder(page: Page, elder: string, gender?: "Женщина" | "Мужчина") {
   await page.goto("/kiosk");
   const pin = page.getByLabel("PIN волонтёра");
@@ -65,17 +63,16 @@ async function adminRow(page: Page, elder: string) {
   return page.locator(`li[data-family="${id}"]`);
 }
 
-test("киоск — всегда v2+: снимок labs, пол на карточке, согласие галочкой, первый вопрос по костяку, книга 2.0 в кабинете", async ({ page }) => {
+test("киоск — всегда v2+: без labs, пол на карточке, согласие галочкой, первый вопрос по костяку, книга 2.0 в кабинете", async ({ page }) => {
   const elder = `Ли Пётр v2+ ${Date.now().toString(36)}`;
   await fakeMicrophone(page);
 
-  await test.step("/admin/families: переключателей киоска и режимов нет; снимок v2+ киоска — как раньше", async () => {
+  await test.step("/admin/families: переключателей киоска и режимов нет", async () => {
     await adminLogin(page, "/admin");
     await page.goto("/admin/families?source=kiosk");
     await expect(page.getByRole("region", { name: "Киоск на v2" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Режим новых семей киоска" })).toHaveCount(0);
     await expect(page.locator("[data-version], [data-kiosk-labs]")).toHaveCount(0);
-    for (const n of ["!lang_kk", "!tales_v2", "record_loop", "multi_topic"]) expect(newFamilyLabs("kiosk")).toContain(n);
   });
 
   await test.step("карточка с полом рассказчика (#728), согласие галочкой (consent_v2) + архив", async () => {
@@ -101,9 +98,10 @@ test("киоск — всегда v2+: снимок labs, пол на карто
     await expect(row).toContainText("✓ в архив АКНЦ");
   });
 
-  await test.step("семья получила labs = снимок v2+ киоска", async () => {
+  await test.step("чат 2C-7: семья киоска без labs (языки закрывает правило по источнику, не labs)", async () => {
     const row = await adminRow(page, elder);
-    await expect(row).toContainText(`labs: ${newFamilyLabs("kiosk").join(", ")}`);
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText("labs:");
   });
 
   const centerV2 = async () => {
@@ -119,30 +117,7 @@ test("киоск — всегда v2+: снимок labs, пол на карто
     await expect(article.locator("[data-v2-chapter]").first()).toBeVisible();
   };
 
-  await test.step("#792: book_nav в снимке v2+ киоска — новая семья киоска сразу на книжном модуле: книга 2.0", async () => {
-    expect(newFamilyLabs("kiosk")).toContain("book_nav");
-    await centerV2();
-  });
-
-  await test.step("U5: без book_nav (выключили семье — «!book_nav», исключение) — кабинет центра как раньше (v1)", async () => {
-    const row = await adminRow(page, elder);
-    await row.getByRole("button", { name: "✓ book_nav — выключить семье" }).click();
-    const after = await adminRow(page, elder);
-    await expect(after.getByRole("button", { name: "⊘ book_nav — выключен семье, снять запрет" })).toBeVisible();
-    await centerLogin(page, "/center/families");
-    const card = page.getByRole("listitem").filter({ hasText: `Книга семьи · ${elder}` });
-    await expect(card).toContainText("✓ согласие");
-    await expect(card.locator("[data-v2-family]")).toHaveCount(0);
-    await page.goto("/center/archive");
-    const article = page.locator("article").filter({ hasText: elder });
-    await expect(article).toBeVisible();
-    await expect(article.locator("[data-v2-chapter]")).toHaveCount(0);
-  });
-
-  await test.step("U5: запрет снят — снова v2+ и книга 2.0", async () => {
-    const row = await adminRow(page, elder);
-    await row.getByRole("button", { name: "⊘ book_nav — выключен семье, снять запрет" }).click();
-    await expect((await adminRow(page, elder)).getByRole("button", { name: "✓ book_nav — выключить семье" })).toBeVisible();
+  await test.step("#792: новая семья киоска сразу на книжном модуле: книга 2.0", async () => {
     await centerV2();
   });
 });

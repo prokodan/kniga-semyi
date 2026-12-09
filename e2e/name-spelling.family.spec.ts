@@ -6,7 +6,7 @@
 //  3) глава (раздел), её корейский текст, рассказ /chapter — новое написание с падежом («Галю Тен», «Күләшты»);
 //  4) тексты в базе не тронуты (stories, book_chapters).
 // Текст самого PDF проверяет unit-тест lib/spelling/book.test.ts (mupdf). Семья — только в локальной базе e2e;
-// флаг book_nav — семье через labs (хаб с плиткой «Книга PDF»). Имя *.family.spec.ts — проекты iphone и pixel.
+// хаб с плиткой «Книга PDF» — у всех (чат 2C-7). Имя *.family.spec.ts — проекты iphone и pixel.
 import { expect, test } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -83,7 +83,7 @@ async function seed() {
     error: null,
   });
   await must("удалить семью", d.from("families").delete().eq("id", FAMILY));
-  await must("семья", d.from("families").insert({ id: FAMILY, name: `Написание имён E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
+  await must("семья", d.from("families").insert({ id: FAMILY, name: `Написание имён E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru", "ko"], culture_packs: ["general", "koryo"] }));
   await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Ким Чер Су", gender: "m", birth_year: 1940, birth_place: "Уштобе", consent_at: "2026-11-20T10:00:00+05:00" }));
   await must(
     "истории",
@@ -111,8 +111,6 @@ test.describe("чат U: имя в древе / словаре → новое н
 
   test("PDF до правки; древо и словарь — «Сохранили — имя обновится…»; глава, KR, рассказ — сразу новое; PDF — отметка до сборки", async ({ page, request }) => {
     const { FAMILY, TOKEN, S, E } = keys();
-    const health = await (await request.get("/api/health")).json();
-    expect(health.flags_on, "сайт со всеми флагами — и name_spelling").toContain("name_spelling");
 
     await test.step("PDF собран до правки — отметки нет", async () => {
       const built = await request.post(`/api/books/${FAMILY}/build?token=${TOKEN}`);

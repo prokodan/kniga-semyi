@@ -8,7 +8,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fireChapter } from "@/lib/book/assemble/fire";
 import type { ChapterKey } from "@/lib/book/assemble/job";
 import { bookLangs } from "@/lib/book/texts";
-import { flag } from "@/lib/flags";
 import { familyTitle } from "@/lib/privacy/label";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import { LIFE_BLOCKS, type BookChapter, type BookLang, type LifeBlock } from "@/lib/types";
@@ -26,7 +25,6 @@ export interface FamilyOption {
   stories: number;
   /** Строк book_chapters со статусом ready */
   ready: number;
-  flagOn: boolean;
   newest: string;
 }
 
@@ -76,13 +74,13 @@ export async function familyOptions(
   for (const r of rows) by.set(r.family_id, [...(by.get(r.family_id) ?? []), r]);
   const ids = [...by.keys()].slice(0, 200);
   if (!ids.length) return [];
-  const fams = await db.from("families").select("id, name, labs, book_langs, is_demo").in("id", ids);
+  const fams = await db.from("families").select("id, name, book_langs, is_demo").in("id", ids);
   if (fams.error) throw new Error(`families: ${fams.error.message}`);
   const chapters = await db.from("book_chapters").select("family_id, status").in("family_id", ids).eq("status", "ready");
   const ready = new Map<string, number>();
   for (const c of (chapters.data ?? []) as { family_id: string }[]) ready.set(c.family_id, (ready.get(c.family_id) ?? 0) + 1);
   const out: FamilyOption[] = [];
-  for (const f of (fams.data ?? []) as { id: string; name: string; labs?: string[] | null; book_langs?: BookLang[] | null; is_demo?: boolean | null }[]) {
+  for (const f of (fams.data ?? []) as { id: string; name: string; book_langs?: BookLang[] | null; is_demo?: boolean | null }[]) {
     const mine = by.get(f.id) ?? [];
     out.push({
       id: f.id,
@@ -91,7 +89,6 @@ export async function familyOptions(
       sections: chapterKeys(mine).length,
       stories: mine.length,
       ready: ready.get(f.id) ?? 0,
-      flagOn: flag("book_assembler", { familyId: f.id, labs: f.labs ?? [] }),
       newest: mine[0]?.updated_at ?? "",
     });
   }
@@ -113,14 +110,12 @@ export async function assembleFamilyNow(
   familyId: string,
   o: { origin: string; secret: string; force?: boolean; fire?: typeof fireChapter },
 ): Promise<AssembleNowResult> {
-  const fam = await db.from("families").select("id, name, labs, book_langs, is_demo").eq("id", familyId).maybeSingle();
+  const fam = await db.from("families").select("id, name, book_langs, is_demo").eq("id", familyId).maybeSingle();
   if (fam.error) throw new Error(`families: ${fam.error.message}`);
-  const family = fam.data as { id: string; name: string; labs?: string[] | null; book_langs?: BookLang[] | null; is_demo?: boolean | null } | null;
+  const family = fam.data as { id: string; name: string; book_langs?: BookLang[] | null; is_demo?: boolean | null } | null;
   if (!family) return { ok: false, message: "Семья не найдена.", fired: 0 };
   // А1е: в сообщении (оно уходит в адрес страницы) — имя только у демо, иначе псевдоним
   const title = familyTitle(family, new Set(), pseudoSalt());
-  if (!flag("book_assembler", { familyId: family.id, labs: family.labs ?? [] }))
-    return { ok: false, message: `У семьи «${title}» флаг book_assembler выключен — включите его в «Семьи» и нажмите ещё раз.`, fired: 0 };
 
   const stories = await db
     .from("stories")

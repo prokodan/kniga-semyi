@@ -1,14 +1,13 @@
 "use client";
 
-// #630 (б): «Дальше, не ждать» на экране ожидания — запись (RecordFlow) и киоск (KioskSession). С флагом question_voice
-// первые ≈ 10 с вместо кнопки — индикатор; без флага кнопка сразу, как было. Компонент живёт, пока открыт экран ожидания:
-// новый ответ — новый отсчёт.
+// #630 (б): «Дальше, не ждать» на экране ожидания — запись (RecordFlow) и киоск (KioskSession). Первые ≈ 10 с вместо
+// кнопки — индикатор. Компонент живёт, пока открыт экран ожидания: новый ответ — новый отсчёт.
 import { useEffect, useState } from "react";
-import { scheduleSkip, skipShownAtStart } from "./wait-skip";
+import { scheduleSkip } from "./wait-skip";
 
-export function WaitSkip(props: { voice: boolean; onSkip: () => void; className: string; size?: "elder" | "kiosk" }) {
-  const [shown, setShown] = useState(() => skipShownAtStart(props.voice));
-  useEffect(() => scheduleSkip(props.voice, () => setShown(true)), [props.voice]);
+export function WaitSkip(props: { onSkip: () => void; className: string; size?: "elder" | "kiosk" }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => scheduleSkip(() => setShown(true)), []);
 
   if (!shown) {
     const dot = props.size === "kiosk" ? "size-5" : "size-4";

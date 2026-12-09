@@ -17,11 +17,9 @@ export interface NewElder {
   birth_year: number | null;
   birth_place: string | null;
   photo: NewFamily["photo"];
-  /** #587 «Киоск на v2»: флаги v2 новой семье (KIOSK_LABS); пусто — семья без labs, как раньше (v1) */
-  labs?: string[];
   /** Чат 2C-1 (флаг family_region): страна центра → families.region; нет — колонку не пишем */
   region?: string;
-  /** #728 (флаг storyteller_gender): пол рассказчика с карточки; нет — колонку не пишем, как раньше */
+  /** #728: пол рассказчика с карточки; нет — колонку не пишем, как раньше */
   gender?: "f" | "m";
 }
 
@@ -214,8 +212,6 @@ function toNewFamily(input: NewElder): NewFamily {
       ...(input.gender ? { gender: input.gender } : {}),
     },
     photo: input.photo,
-    // #587: «Киоск на v2» — labs пишутся при создании семьи (как приглашение команды); пусто — колонку не трогаем
-    ...(input.labs?.length ? { labs: input.labs } : {}),
     ...(input.region ? { region: input.region } : {}),
   };
 }

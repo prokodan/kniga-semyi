@@ -188,11 +188,40 @@ export async function continueAfterChapter(page: Page, opts: { not?: string; tim
 }
 
 /**
- * Первый рассказ на странице семьи (/f/<токен>). #515: с флагом book_assembler (в e2e включены все флаги) рассказы
- * в разделах без сквозных номеров («1. …» — только без флага), поэтому ищем по ссылке на страницу рассказа.
+ * Первая ссылка на рассказ на странице (страница раздела /f/<токен>/chapter/<раздел>). #515: рассказы в разделах без
+ * сквозных номеров, поэтому ищем по ссылке на страницу рассказа.
  */
 export function firstStoryLink(page: Page) {
   return page.locator('main a[href^="/chapter/"]').first();
+}
+
+/**
+ * Чат 2C-7 (#922): страница семьи /f — хаб книги у всех. Рассказы — на странице раздела: хаб → первый раздел оглавления,
+ * в котором что-то есть (ждём, пока он появится) → страница раздела. Вызывать на хабе.
+ */
+export async function openFirstSection(page: Page) {
+  const section = page.getByTestId("toc").locator('li:not([data-status="none"]) a').first();
+  await reloadUntil(page, () => expect(section).toBeVisible({ timeout: 2000 }));
+  await section.click();
+  await expect(page.getByTestId("section-page")).toBeVisible();
+}
+
+/**
+ * Чат 2C-7: приветствие рассказчика (бывший флаг welcome_intro) — у каждой новой семьи. Спеки, которые проверяют не его,
+ * отмечают его пройденным тем же вызовом, что кнопка «К первому вопросу» (POST /api/welcome done), и идут с хаба прямо к
+ * первому вопросу. Само приветствие проверяют welcome.family.spec и v2plus-family.prod.spec. Вызывать на хабе /f/<токен>.
+ */
+export async function skipWelcome(page: Page, token: string) {
+  const res = await page.request.post("/api/welcome", { headers: { "x-family-token": token }, data: { action: "done" } });
+  expect(res.ok(), `/api/welcome done: ${res.status()}`).toBe(true);
+}
+
+export async function startFirstStory(page: Page) {
+  const token = /^\/f\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1];
+  expect(token, "startFirstStory: нужна страница семьи /f/<токен>").toBeTruthy();
+  await skipWelcome(page, decodeURIComponent(token!));
+  await page.reload(); // хаб без приветствия: обычная ссылка «Записать первый рассказ»
+  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
 }
 
 /** #572: что «сыграл» звук-заглушка iosAudio: ссылки (кроме тихого файла разблокировки) и сколько раз глушили. */

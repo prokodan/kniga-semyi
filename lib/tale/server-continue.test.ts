@@ -20,7 +20,7 @@ afterEach(() => {
 });
 const flags = (only = "") => {
   process.env.VERCEL_ENV = "production";
-  process.env.FLAGS_ON = only ? `v1,${only}` : "v1"; // чат 2A: «v1» — флаги v2+ не по умолчанию, как Production до 07.12
+  process.env.FLAGS_ON = only || "none"; // как Production: окружением не включено ничего (флаги языков — у всех)
 };
 
 async function family(chapters = 12) {
@@ -184,6 +184,8 @@ describe("#651: сервер дописывает «Сказку 2.0» без о
   it("флаг tales_v2 выключен (киоск) — сервер сказку не трогает; «История» в списке «пора» не появляется", async () => {
     flags();
     const id = await family(3);
+    // чат 2C-7: «v1» больше не выключает флаги языков — выключаем источником, как у киоска (lib/source-rules.ts)
+    (getFamilyStore() as MemoryFamilyStore).families.get(id)!.source = "kiosk";
     await grantTaleAccess(id, "little", "gift");
     await writeTale(id, { childName: "Алиса" });
     expect(await dueTales2()).toEqual([]);

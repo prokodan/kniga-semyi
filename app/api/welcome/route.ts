@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyToken, ok, readJson } from "@/lib/interview/http";
 import { MAX_SERVER_WAIT_MS } from "@/lib/voice/synth";
-import { markWelcome, welcomeState, welcomeVoice } from "@/lib/welcome/server";
+import { markWelcome, welcomeVoice } from "@/lib/welcome/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,19 +15,17 @@ const Body = z.object({
   waitMs: z.number().int().min(0).max(MAX_SERVER_WAIT_MS).optional(),
 });
 
-// POST /api/welcome — чат G3 (флаг welcome_intro, #840): экран приветствия рассказчика. Токен семьи — заголовок
-// x-family-token (или поле token). Флаг выключен / семья не найдена — 404; ошибка синтеза — { urls: null }, экран без голоса.
+// POST /api/welcome — чат G3 (#840): экран приветствия рассказчика. Токен семьи — заголовок
+// x-family-token (или поле token). Семья не найдена — 404; ошибка синтеза — { urls: null }, экран без голоса.
 export async function POST(req: Request) {
   const raw = await readJson(req);
   const token = familyToken(req, raw);
   const view = token ? await getFamilyByToken(token) : null;
   if (!view || !view.storyteller) return ok({ error: "not_found" }, 404);
-  const state = welcomeState(view);
   const parsed = Body.safeParse(raw ?? {});
   if (!parsed.success) return ok({ error: "bad_request" }, 400);
   const { action, waitMs } = parsed.data;
-  // флаг выключен: никаких записей и синтеза. done принимаем и у семьи с историями (идемпотентно), если флаг включён.
-  if (!state.on) return ok({ error: "not_found" }, 404);
+  // done принимаем и у семьи с историями (идемпотентно).
   try {
     if (action === "voice") {
       const v = await welcomeVoice(view, waitMs ?? 0);

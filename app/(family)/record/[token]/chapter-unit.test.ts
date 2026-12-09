@@ -9,7 +9,7 @@ describe("finishedChapter — глава = раздел (сборщик #407)", 
     const u = finishedChapter({ type: "blockDone", block: "roots", blockTitle: { ru: "Корни" } }, { token })!;
     expect(u.label).toBe("Посмотреть главу «Корни»");
     expect(u.href).toBe(sectionChapterHref(token, "roots"));
-    expect(u.href).toBe(`/f/${token}#chapter-roots`);
+    expect(u.href).toBe(`/f/${token}/chapter/roots`);
     // #436 / чат T: глава-раздел собирается не сразу — экран честно говорит, что будет по ссылке
     expect(u.lead).toBe("Глава «Корни» записана.");
     expect(u.note).toBe(SECTION_NOTE);

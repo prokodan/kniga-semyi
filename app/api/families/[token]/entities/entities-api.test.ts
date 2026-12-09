@@ -3,11 +3,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
-import { FLAG_NAMES } from "@/lib/flags/registry";
 
-// чат U: эти тесты — словарь без слоя написания (name_spelling выключен, остальные флаги включены, как раньше);
-// со слоем — тест в конце файла
-beforeAll(() => vi.stubEnv("FLAGS_ON", ["v1", ...FLAG_NAMES.filter((n) => n !== "name_spelling")].join(",")));
+beforeAll(() => vi.stubEnv("FLAGS_ON", "*"));
 afterAll(() => vi.unstubAllEnvs());
 import { POST as createFamily } from "../../route";
 import { GET as list, POST as add } from "./route";
@@ -70,10 +67,10 @@ const req = (method: string, body?: unknown) =>
 const params = <T extends object>(p: T) => ({ params: Promise.resolve(p) });
 
 describe("API словаря имён", () => {
-  it("добавить, исправить: замена в главе и новый перевод только её", async () => {
+  it("добавить, исправить: правка — заменой при показе (чат 2C-7: слой написания у всех), перевода нет", async () => {
     const f = await newFamily();
     const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы с Вовой дружили. Вовочка — это его брат.");
-    const b = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Про другое.");
+    chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Про другое.");
 
     const created = await add(req("POST", { kind: "person", name_ru: "Вова", name_ko: "보바", description: "друг" }), params({ token: f.token }));
     expect(created.status).toBe(201);
@@ -82,20 +79,9 @@ describe("API словаря имён", () => {
 
     const res = await edit(req("PATCH", { name_ru: "Володя" }), params({ token: f.token, id: entity.id }));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { retranslate: string[]; bookOutdated: boolean; message: string };
-    expect(body.retranslate).toEqual([a.id]);
-    expect(body.bookOutdated).toBe(true);
-    expect(body.message).toMatch(/Исправили в 1 главе/);
-
-    const stories = g.__interviewMemoryRepo!.stories;
-    expect(stories.get(a.id)).toEqual(expect.objectContaining({ text_ru: "Мы с Володей дружили. Вовочка — это его брат.", status: "translating", text_ko: null }));
-    expect(stories.get(b.id)!.status).toBe("ready");
-
-    // фоновый перевод (в тесте after() нет — вызываем ручку сами): глава снова готова, KR есть
-    const tr = await translate(req("POST", { storyId: a.id, koFix: null }), params({ token: f.token }));
-    expect(tr.status).toBe(200);
-    expect(stories.get(a.id)).toEqual(expect.objectContaining({ status: "ready" }));
-    expect(stories.get(a.id)!.text_ko).toBeTruthy();
+    const body = (await res.json()) as { retranslate: string[]; spelled: boolean };
+    expect(body).toEqual(expect.objectContaining({ retranslate: [], spelled: true }));
+    expect(g.__interviewMemoryRepo!.stories.get(a.id)).toEqual(expect.objectContaining({ text_ru: "Мы с Вовой дружили. Вовочка — это его брат.", status: "ready" }));
 
     // чужая глава через перевод — нельзя
     const other = await translate(req("POST", { storyId: crypto.randomUUID() }), params({ token: f.token }));
@@ -136,7 +122,7 @@ describe("API словаря имён", () => {
     expect(await msg(["ru", "kk", "ko"])).toBe("Исправили в 1 главе — казахский и корейский переводы обновятся за пару минут. Книгу нужно пересобрать.");
   });
 
-  it("#311 RU + KZ: казахское написание сохраняется, главы с именем — перевод kk заново, сообщение «казахский»", async () => {
+  it("#311 RU + KZ: казахское написание сохраняется — заменой при показе, глава и перевод не трогаются", async () => {
     const f = await newFamily("ru,kk");
     const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы с Ерланом дружили.");
     Object.assign(a, { text_ko: null, title_ko: null }); // у RU + KZ корейского нет
@@ -147,24 +133,14 @@ describe("API словаря имён", () => {
 
     const res = await edit(req("PATCH", { name_kk: "Ерлән" }), params({ token: f.token, id: entity.id }));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { retranslate: string[]; message: string; entity: { name_kk?: string; source: string } };
-    expect(body.retranslate).toEqual([a.id]);
-    expect(body.message).toBe("Исправили в 1 главе — казахский перевод обновится за пару минут. Книгу нужно пересобрать.");
+    const body = (await res.json()) as { retranslate: string[]; entity: { name_kk?: string; source: string } };
+    expect(body.retranslate).toEqual([]);
     expect(body.entity).toEqual(expect.objectContaining({ name_kk: "Ерлән", source: "family" }));
-    expect(g.__interviewMemoryRepo!.stories.get(a.id)).toEqual(expect.objectContaining({ status: "translating", text_ru: "Мы с Ерланом дружили." }));
-  });
-
-  it("#305 только RU: после правки имени — без хвоста про перевод", async () => {
-    const f = await newFamily("ru");
-    const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы с Вовой дружили.");
-    Object.assign(a, { text_ko: null, title_ko: null });
-    const { entity } = (await (await add(req("POST", { name_ru: "Вова" }), params({ token: f.token }))).json()) as { entity: { id: string } };
-    const body = (await (await edit(req("PATCH", { name_ru: "Володя" }), params({ token: f.token, id: entity.id }))).json()) as { message: string };
-    expect(body.message).toBe("Исправили в 1 главе. Книгу нужно пересобрать.");
+    expect(g.__interviewMemoryRepo!.stories.get(a.id)).toEqual(expect.objectContaining({ status: "ready", text_ru: "Мы с Ерланом дружили." }));
   });
 });
 
-describe("#412 #414 (флаг family_review — в тестах включён)", () => {
+describe("#412 #414", () => {
   it("«Имя верное»: запись становится «проверено семьёй», главы не трогаем; неизвестное — 404", async () => {
     const f = await newFamily();
     const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы жили в Уштобе.");
@@ -205,31 +181,26 @@ describe("#412 #414 (флаг family_review — в тестах включён)"
   });
 });
 
-describe("чат U (флаг name_spelling): правка словаря — замена при показе", () => {
+describe("чат U: правка словаря — замена при показе", () => {
   it("ответ «Сохранили — имя обновится…», главы в базе прежние, перевода нет; 10 правок подряд — каждая сразу", async () => {
-    vi.stubEnv("FLAGS_ON", "v1,name_spelling"); // чат 2A: «v1» — флаги v2+ не по умолчанию
-    try {
-      const f = await newFamily();
-      const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы с Вовой дружили.");
-      const created = (await (await add(req("POST", { kind: "person", name_ru: "Вова", name_ko: "보바" }), params({ token: f.token }))).json()) as { entity: { id: string } };
-      const res = await edit(req("PATCH", { name_ru: "Володя" }), params({ token: f.token, id: created.entity.id }));
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { retranslate: string[]; bookOutdated: boolean; message: string; spelled: boolean };
-      expect(body).toEqual(expect.objectContaining({ retranslate: [], bookOutdated: false, spelled: true, message: "Сохранили — имя обновится во всех главах, рассказах, книге и сказках" }));
-      expect(g.__interviewMemoryRepo!.stories.get(a.id)).toEqual(expect.objectContaining({ text_ru: "Мы с Вовой дружили.", status: "ready" }));
+    const f = await newFamily();
+    const a = chapter(f.familyId, f.storytellerId, crypto.randomUUID(), "Мы с Вовой дружили.");
+    const created = (await (await add(req("POST", { kind: "person", name_ru: "Вова", name_ko: "보바" }), params({ token: f.token }))).json()) as { entity: { id: string } };
+    const res = await edit(req("PATCH", { name_ru: "Володя" }), params({ token: f.token, id: created.entity.id }));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { retranslate: string[]; bookOutdated: boolean; message: string; spelled: boolean };
+    expect(body).toEqual(expect.objectContaining({ retranslate: [], bookOutdated: false, spelled: true, message: "Сохранили — имя обновится во всех главах, рассказах, книге и сказках" }));
+    expect(g.__interviewMemoryRepo!.stories.get(a.id)).toEqual(expect.objectContaining({ text_ru: "Мы с Вовой дружили.", status: "ready" }));
 
-      const ids: string[] = [];
-      for (let i = 0; i < 10; i++) ids.push(((await (await add(req("POST", { kind: "place", name_ru: `Посёлок${i}` }), params({ token: f.token }))).json()) as { entity: { id: string } }).entity.id);
-      const started = Date.now();
-      for (const [i, id] of ids.entries()) {
-        const r = (await (await edit(req("PATCH", { name_ru: `Аул${i}` }), params({ token: f.token, id }))).json()) as { retranslate: string[]; spelled: boolean };
-        expect(r).toEqual(expect.objectContaining({ retranslate: [], spelled: true }));
-      }
-      expect(Date.now() - started).toBeLessThan(5_000);
-      const { loadSpellings } = await import("@/lib/spelling/store");
-      expect((await loadSpellings(f.familyId)).map((s) => `${s.from_ru}→${s.to_ru}`)).toEqual(["Вова→Володя", ...ids.map((_, i) => `Посёлок${i}→Аул${i}`)]);
-    } finally {
-      vi.stubEnv("FLAGS_ON", ["v1", ...FLAG_NAMES.filter((n) => n !== "name_spelling")].join(","));
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) ids.push(((await (await add(req("POST", { kind: "place", name_ru: `Посёлок${i}` }), params({ token: f.token }))).json()) as { entity: { id: string } }).entity.id);
+    const started = Date.now();
+    for (const [i, id] of ids.entries()) {
+      const r = (await (await edit(req("PATCH", { name_ru: `Аул${i}` }), params({ token: f.token, id }))).json()) as { retranslate: string[]; spelled: boolean };
+      expect(r).toEqual(expect.objectContaining({ retranslate: [], spelled: true }));
     }
+    expect(Date.now() - started).toBeLessThan(5_000);
+    const { loadSpellings } = await import("@/lib/spelling/store");
+    expect((await loadSpellings(f.familyId)).map((s) => `${s.from_ru}→${s.to_ru}`)).toEqual(["Вова→Володя", ...ids.map((_, i) => `Посёлок${i}→Аул${i}`)]);
   });
 });

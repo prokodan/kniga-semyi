@@ -7,7 +7,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED, startFirstStory, openFirstSection } from "./support";
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -41,7 +41,7 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
   expect(token).toMatch(/^[0-9a-f]{64}$/);
 
   await test.step("согласие → ответ → уточнение (как в family.spec)", async () => {
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toBeVisible({ timeout: 30_000 });
     const question = (await h1.textContent())!.trim();
@@ -63,6 +63,7 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
 
   await test.step("глава RU | KZ", async () => {
     await page.goto(`/f/${token}`);
+    await openFirstSection(page); // чат 2C-7: рассказы — на странице раздела
     const chapter = firstStoryLink(page);
     const storyId = (await chapter.getAttribute("href"))!.match(/\/chapter\/([0-9a-f-]{36})/)![1];
     await reloadUntil(

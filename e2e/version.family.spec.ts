@@ -1,6 +1,7 @@
 // Чат 2A (07.12): «новая v2+» — единственная версия. А1е (09.12): в /admin/families не осталось и следов режимов — ни блока
 // «Версия», ни «Версия: v2+ / исключение» в карточке; только флаги семьи. Сайт — со всеми флагами (как staging).
-// «Выключить семье» флаг, включённый всем, — запись «!имя» (флаг у семьи выключен); «снять запрет» — снова включён.
+// «Выключить семье» флаг, включённый всем (чат 2C-7: остались только языки), — запись «!имя» (флаг у семьи выключен);
+// «снять запрет» — снова включён. Кнопок удалённых флагов v2+ в карточке нет.
 // Карточку ищем по id семьи (А1е: имени в админке нет — псевдоним).
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium).
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -50,19 +51,21 @@ test("/admin/families: режимов версий нет; флаг «всем»
     await expect(row).not.toContainText("Версия:");
     await expect(row.getByRole("button", { name: /^(✓ )?(v1|v2|новая v2|новая v2\+)$/ })).toHaveCount(0);
     await expect(row).not.toContainText("labs:");
-    expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).toEqual(expect.arrayContaining(["record_loop", "asr_v2", "multi_topic", "book_assembler"]));
+    expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).toEqual(expect.arrayContaining(["lang_kk", "spoken_kk", "lang_change", "tales_v2"]));
+    // чат 2C-7: кнопки только у живых флагов семьи
+    for (const gone of ["record_loop", "book_nav", "book_assembler", "demo_flag"]) await expect(row.getByRole("button", { name: new RegExp(`\\b${gone}\\b`) })).toHaveCount(0);
   });
 
-  await test.step("«выключить семье» record_loop — запись «!record_loop», флаг у семьи выключен", async () => {
-    await press(page, await adminRow(page, book), "✓ record_loop — выключить семье");
+  await test.step("«выключить семье» lang_change — запись «!lang_change», флаг у семьи выключен", async () => {
+    await press(page, await adminRow(page, book), "✓ lang_change — выключить семье");
     const row = await adminRow(page, book);
-    await expect(row).toContainText("labs: !record_loop");
-    expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).not.toContain("record_loop");
+    await expect(row).toContainText("labs: !lang_change");
+    expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).not.toContain("lang_change");
   });
 
   await test.step("«снять запрет» — снова включён", async () => {
-    await press(page, await adminRow(page, book), "⊘ record_loop — выключен семье, снять запрет");
+    await press(page, await adminRow(page, book), "⊘ lang_change — выключен семье, снять запрет");
     const row = await adminRow(page, book);
-    expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).toContain("record_loop");
+    expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).toContain("lang_change");
   });
 });

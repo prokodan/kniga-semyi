@@ -5,7 +5,7 @@
 // e2e-screens/interview-walk/ (артефакт CI): по журналу видно, где интервью спотыкается (повторы, тупики, ошибки).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { audioFile, continueAfterChapter, agreeConsent, SAVED_ANY, SAVED_WAIT } from "./support";
+import { audioFile, continueAfterChapter, agreeConsent, SAVED_ANY, SAVED_WAIT, startFirstStory } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -34,7 +34,7 @@ test("интервью «дедушки» от /start до «Слов внука
     await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
     await shot(page, "01-first-question");
   });

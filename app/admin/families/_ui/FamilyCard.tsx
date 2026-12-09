@@ -4,7 +4,7 @@
 // (_ui/FamilyCard.test.ts): фикстура с именем и токеном → в HTML их нет, кроме демо и раскрытых.
 // А1б: «Перевыпустить ссылку» (./ReissueForm) — у любой семьи, включая демо; новая ссылка показывается один раз.
 import { Badge, fmtUsd, inputCls } from "@/components/admin/ui";
-import { flag, flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
+import { flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
 import { REASON_CODES, REASON_RU, REVEAL_MINUTES } from "@/lib/privacy/config";
 import { gapsLabel, priceLabel, type AdminFamily } from "../_lib/families";
 import { ReissueForm, type ReissueState } from "./ReissueForm";
@@ -140,11 +140,9 @@ export function FamilyCard({
         {f.open && f.pseudo ? <span className="font-mono text-muted">{f.pseudo}</span> : null}
         <span className="font-mono text-muted">{f.shortId}</span>
         <span className="text-muted">создана {date(f.createdAt)}</span>
-        {/* #223: демонстрационный флаг — единственное, что он делает */}
-        {flag("demo_flag", { familyId: f.id, labs: f.labs }) ? <span title="demo_flag включён">🧪</span> : null}
       </p>
       {f.labs.length > 0 ? <p className="text-sm text-ink-soft">labs: {f.labs.join(", ")}</p> : null}
-      {/* #446 (флаг book_assembler): пробелы костяка — пустые обязательные пункты в начатых главах (названия пунктов банка, не ответы) */}
+      {/* #446: пробелы костяка — пустые обязательные пункты в начатых главах (названия пунктов банка, не ответы) */}
       {f.gaps ? (
         <p className="text-sm text-ink-soft" data-gaps={f.gaps.length}>
           Пробелы костяка: {f.gaps.length === 0 ? <b>нет</b> : <span className="text-warning">{gapsLabel(f.gaps)}</span>}

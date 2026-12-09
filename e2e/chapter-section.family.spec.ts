@@ -1,13 +1,14 @@
-// #464 / #436 (флаг book_assembler; в e2e FLAGS_ON не задан → все флаги включены): показ главы сборщика.
-//  1) семья с готовой главой «Корни» в book_chapters (создаётся ТОЛЬКО в локальной базе e2e): страница семьи —
+// #464 / #436: показ главы сборщика. Чат 2C-7 (#922): прежней страницы семьи с главами нет — глава на странице раздела
+// книжного модуля (/f/<токен>/chapter/<раздел>), страница семьи — хаб с оглавлением.
+//  1) семья с готовой главой «Корни» в book_chapters (создаётся ТОЛЬКО в локальной базе e2e): страница раздела —
 //     «Глава 1 · Корни» сплошным текстом RU | KZ, подзаголовки, эпиграф, «лесенка», рассказы внутри главы; раздел с
-//     отклонённой главой и раздел без главы — рассказами, как раньше; один QR → страница голосов главы; PDF.
-//  2) #436: раздел пройден → «Посмотреть главу «Корни»» → якорь #chapter-roots на странице семьи.
+//     отклонённой главой — рассказами; один QR → страница голосов главы; PDF.
+//  2) #436: раздел пройден → «Посмотреть главу «Корни»» → страница раздела «Корни».
 // Снимки 390×844 — e2e-screens/chapter-section/ (артефакт CI). Имя *.family.spec.ts — проекты iphone и pixel.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { audioFile, wav, agreeConsent, SAVED_WAIT, SAVED } from "./support";
+import { audioFile, wav, agreeConsent, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const DIR = "e2e-screens/chapter-section";
 const SIZE = { width: 390, height: 844 } as const;
@@ -132,83 +133,74 @@ test.describe("#464 глава сборщика из book_chapters", () => {
   test.describe.configure({ mode: "serial" });
   test.beforeAll(seed);
 
-  test("страница семьи: «Глава 1 · Корни» сплошным текстом RU | KZ; отклонённая глава — рассказами, как раньше", async ({ page }) => {
+  test("страница раздела: «Глава 1 · Корни» сплошным текстом RU | KZ; отклонённая глава — рассказами", async ({ page }) => {
     const { TOKEN, S } = keys();
     await page.setViewportSize(SIZE);
     await page.goto(`/f/${TOKEN}`);
-    const chapter = page.locator("#chapter-roots");
-    await expect(chapter).toHaveAttribute("data-testid", "section-chapter");
-    await expect(page.getByTestId("section-chapter")).toHaveCount(1);
-    await expect(chapter.getByText("Глава 1", { exact: true })).toBeVisible();
-    await expect(chapter.getByRole("heading", { name: "Корни" })).toBeVisible();
     // #623: одна цифра глав с экраном книги — «Корни» (глава + рассказ после сборки) и «Детство» = 2 главы, 4 рассказа
     await expect(page.getByText("Готово для книги: 2 главы (4 рассказа)")).toBeVisible();
+    await expect(page.locator('#toc-roots')).toBeVisible();
+    await page.locator("#toc-roots a").click();
+    await expect(page).toHaveURL(new RegExp(`/f/${TOKEN}/chapter/roots$`));
+    const sec = page.getByTestId("section-page");
+    await expect(sec).toHaveAttribute("data-status", "chapter");
+    await expect(sec.locator("header p").first()).toHaveText("Глава 1");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Корни");
 
-    await test.step("русский: подзаголовок главы, эпиграф, начало текста; целиком — по кнопке", async () => {
-      const ru = chapter.getByTestId("section-chapter-ru");
+    await test.step("русский: подзаголовок главы, эпиграф, текст целиком, «лесенка»", async () => {
+      const ru = page.getByTestId("chapter-text-ru");
       await expect(ru).toBeVisible();
       await expect(ru.getByText("Дом держится на хлебе", { exact: true })).toBeVisible();
       await expect(ru.locator("blockquote")).toContainText("Апа говорила: дом держится на хлебе.");
       await expect(ru.getByText(/Я родилась в сорок восьмом году/)).toBeVisible();
       await expect(ru.getByRole("heading", { name: "Апа", exact: true })).toBeVisible();
-      await expect(ru.getByTestId("chapter-ladder")).toHaveCount(0); // «лесенка» — третьим абзацем, пока свёрнута
-      await shot(page, "01-family-collapsed");
-      await ru.getByRole("button", { name: "Читать главу целиком" }).click();
       await expect(ru.getByTestId("chapter-ladder").getByRole("listitem")).toHaveText(["Атам — Сейіт", "Әкем — Ахмет", "Мен — Сәуле"]);
       await expect(ru.getByRole("heading", { name: "Көке", exact: true })).toBeVisible();
       await expect(ru.getByText(/Көке работал чабаном/)).toBeVisible();
-      await expect(ru.getByRole("button", { name: "Свернуть главу" })).toBeVisible();
+      await shot(page, "01-section-ru");
     });
 
     await test.step("казахский — перевод главы целиком, без корейского", async () => {
-      await expect(chapter.getByRole("tab")).toHaveText(["Русский", "Қазақша"]);
-      await chapter.getByRole("tab", { name: "Қазақша" }).click();
-      const kk = chapter.getByTestId("section-chapter-kk");
+      const tabs = page.getByTestId("chapter-langs").getByRole("tab");
+      await expect(tabs).toHaveText(["Русский", "Қазақша"]);
+      await page.getByTestId("chapter-langs").getByRole("tab", { name: "Қазақша" }).click();
+      const kk = page.getByTestId("chapter-text-kk");
       await expect(kk).toBeVisible();
       await expect(kk).toHaveAttribute("lang", "kk");
       await expect(kk.getByText("Үй нанмен тұрады", { exact: true })).toBeVisible();
       await expect(kk.getByText(/Көкем шопан болып істеді/)).toBeVisible();
-      await expect(chapter.getByTestId("section-chapter-ru")).toBeHidden();
-      await shot(page, "02-family-kk-open");
-      await chapter.getByRole("tab", { name: "Русский" }).click();
+      await expect(page.getByTestId("chapter-text-ru")).toBeHidden();
+      await shot(page, "02-section-kk");
+      await page.getByTestId("chapter-langs").getByRole("tab", { name: "Русский" }).click();
     });
 
     await test.step("рассказы внутри главы — по порядку главы; записанный после сборки — отдельно; страница рассказа открывается", async () => {
-      const links = chapter.locator('a[href^="/chapter/"]');
+      const links = sec.locator('a[href^="/chapter/"]');
       await expect(links).toHaveText([/^Апа и самовар/, /^Аул под Талдықорғаном/, /^Легенда о колодце/]);
-      await expect(chapter.getByText("Записано после сборки главы — войдёт в неё при следующей сборке:")).toBeVisible();
+      await expect(sec.getByText("Записано после сборки главы — войдёт в неё при следующей сборке:")).toBeVisible();
       await expect(links.first()).toHaveAttribute("href", `/chapter/${S.mama}?token=${TOKEN}`);
-      await expectTouchTargets(page, "#chapter-roots", "глава на странице семьи");
+      await expectTouchTargets(page, '[data-testid="section-page"]', "глава на странице раздела");
     });
 
-    await test.step("«Детство»: глава отклонена проверками — раздел рассказами, как раньше, с якорем", async () => {
-      const childhood = page.locator("#chapter-childhood");
-      await expect(childhood).not.toHaveAttribute("data-testid", "section-chapter");
-      // #515: раздел без готовой главы — тоже «Глава N · Детство», рассказы без сквозных номеров
-      await expect(childhood.getByRole("heading", { level: 3 })).toHaveText(/^Глава 2 · Детство/i);
+    await test.step("«Детство»: глава отклонена проверками — раздел рассказами", async () => {
+      await page.goto(`/f/${TOKEN}/chapter/childhood`);
+      const childhood = page.getByTestId("section-page");
+      await expect(childhood).not.toHaveAttribute("data-status", "chapter");
+      await expect(childhood.locator("header p").first()).toContainText("Глава 2");
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Детство");
+      await expect(page.getByTestId("chapter-text-ru")).toHaveCount(0);
       await expect(childhood.getByRole("link", { name: /^Наш дом у арыка/ })).toHaveAttribute("href", `/chapter/${S.home}?token=${TOKEN}`);
       await expect(page.getByText("Не показываем.")).toHaveCount(0);
-      await shot(page, "03-family-open");
-    });
-
-    await test.step("#436: по якорю #chapter-roots глава раскрыта сразу и стоит в начале экрана", async () => {
-      await page.goto(`/f/${TOKEN}#chapter-roots`);
-      const ru = page.getByTestId("section-chapter-ru");
-      await expect(ru.getByRole("button", { name: "Свернуть главу" })).toBeVisible();
-      await expect(ru.getByTestId("chapter-ladder")).toBeVisible();
-      await expect(async () => {
-        const top = await page.locator("#chapter-roots").evaluate((el) => el.getBoundingClientRect().top);
-        expect(Math.abs(top)).toBeLessThan(120);
-      }).toPass({ timeout: 5000 });
-      await shot(page, "04-family-anchor", false);
+      await shot(page, "03-section-stories");
     });
   });
 
   test("один QR на главу → страница голосов главы по порядку; страницы историй остаются", async ({ page }) => {
     const { TELLER, TOKEN, S } = keys();
     await page.setViewportSize(SIZE);
-    await page.goto(`/f/${TOKEN}`);
-    const listen = page.locator("#chapter-roots").getByRole("link", { name: /Послушайте эту главу её голосом/ });
+    await page.goto(`/f/${TOKEN}/chapter/roots`);
+    const listen = page.getByTestId("listen-chapter");
+    await expect(listen).toContainText("Послушайте эту главу её голосом");
     const href = (await listen.getAttribute("href"))!;
     expect(href).toMatch(new RegExp(`^/listen/chapter/${TELLER}/roots\\?s=[A-Za-z0-9_-]{22}$`));
     await listen.click();
@@ -279,10 +271,11 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     const { TOKEN, S } = keys();
     await page.setViewportSize(SIZE);
     await page.goto(`/f/${TOKEN}`);
-    await expect(page.locator("#chapter-roots")).toBeVisible();
+    await expect(page.locator("#toc-roots")).toBeVisible();
     await shot(page, "10-path-family", false);
-    await page.locator("#chapter-childhood").scrollIntoViewIfNeeded();
-    await shot(page, "11-path-family-childhood", false);
+    await page.locator("#toc-roots a").click();
+    await expect(page.getByTestId("chapter-text-ru")).toBeVisible();
+    await shot(page, "11-path-section", false);
 
     await page.goto(`/chapter/${S.mama}?token=${TOKEN}`);
     await expect(page.getByText("Апа и самовар").first()).toBeVisible();
@@ -291,8 +284,8 @@ test.describe("#464 глава сборщика из book_chapters", () => {
     await qr.scrollIntoViewIfNeeded().catch(() => undefined);
     await shot(page, "13-path-chapter-qr", false);
 
-    await page.goto(`/f/${TOKEN}`);
-    const listen = page.locator("#chapter-roots").getByRole("link", { name: /Послушайте эту главу её голосом/ });
+    await page.goto(`/f/${TOKEN}/chapter/roots`);
+    const listen = page.getByTestId("listen-chapter");
     await page.goto((await listen.getAttribute("href"))!);
     await expect(page.getByTestId("chapter-now")).toContainText("Рассказ 1 из 3");
     await shot(page, "14-path-listen", false);
@@ -309,7 +302,7 @@ test.describe("#464 глава сборщика из book_chapters", () => {
   });
 });
 
-test("#436: раздел пройден → «Посмотреть главу «Корни»» → раздел на странице семьи по якорю", async ({ page }) => {
+test("#436: раздел пройден → «Посмотреть главу «Корни»» → страница раздела «Корни»", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/start?pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 436 ${Date.now().toString(36)}`);
@@ -319,7 +312,7 @@ test("#436: раздел пройден → «Посмотреть главу «
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
 
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
 
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toBeVisible({ timeout: 30_000 });
@@ -340,13 +333,12 @@ test("#436: раздел пройден → «Посмотреть главу «
 
   await expect(page.getByRole("heading", { name: "Глава «Корни» записана." })).toBeVisible();
   await expect(page.getByText(/В один связный текст глава соберётся сама/)).toBeVisible();
-  expect(await view.getAttribute("href")).toBe(`/f/${token}#chapter-roots`);
+  expect(await view.getAttribute("href")).toBe(`/f/${token}/chapter/roots`);
   await page.setViewportSize(SIZE);
   await page.screenshot({ path: `${DIR}/${test.info().project.name}-06-section-done.jpg`, type: "jpeg", quality: 60, fullPage: true }).catch(() => undefined);
   await view.click();
-  await page.waitForURL(new RegExp(`/f/${token}#chapter-roots$`));
-  const section = page.locator("#chapter-roots");
+  await page.waitForURL(new RegExp(`/f/${token}/chapter/roots$`));
+  const section = page.getByTestId("section-page");
   await expect(section).toBeVisible();
   await expect(section.locator('a[href^="/chapter/"]').first()).toBeVisible();
-  await expect(section).toBeInViewport();
 });

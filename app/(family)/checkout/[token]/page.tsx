@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { getFamilyByToken } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { B2B_KZT_PER_STORY } from "@/lib/payments";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { CheckoutForm } from "./CheckoutForm";
@@ -30,7 +29,6 @@ export default async function CheckoutPage({
   if (!view) return <LinkNotFound token={token} />;
 
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
-  const voice = flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null });
   const paid = await getDemoOrderStore().latestPaid(view.family.id);
   const paidPlan = paid ? planOfOrder(paid) : undefined;
 
@@ -55,7 +53,7 @@ export default async function CheckoutPage({
           {recordHref && (
             <ContinueRecording
               href={recordHref}
-              voice={voice}
+              voice
               className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
             />
           )}
@@ -72,7 +70,7 @@ export default async function CheckoutPage({
         </section>
       )}
 
-      <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice } : {})} />
+      <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />
 
       <p className="border-t border-line pt-5 text-sm text-muted">
         Для Алматинского корейского национального центра: {formatKzt(B2B_KZT_PER_STORY)} за записанную историю старейшины.

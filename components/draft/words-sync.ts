@@ -6,7 +6,6 @@ import { requireFamily } from "@/app/api/_family/http";
 import { dictionary } from "@/lib/decisions/words-db";
 import { learnWords } from "@/lib/decisions/learn";
 import { getEntityRepo } from "@/lib/entities/repo";
-import { flag } from "@/lib/flags";
 import { pipeline } from "@/lib/pipeline";
 import type { DraftFields } from "./draft";
 import { learnedFromEdit } from "./learn";
@@ -16,11 +15,10 @@ export interface DraftWords {
   apply(fields: DraftFields): Promise<string[]>;
 }
 
-/** null — флаг выключен, глава ещё не готова или ссылка / база не ответили (проверки ссылки делает saveDraft). */
+/** null — глава ещё не готова или ссылка / база не ответили (проверки ссылки делает saveDraft). */
 export async function planDraftWords(storyId: string, token: string): Promise<DraftWords | null> {
   try {
     const { family } = await requireFamily(token);
-    if (!flag("asr_review", { familyId: family.id, labs: family.labs ?? null })) return null;
     const before = await pipeline.view(storyId, { token });
     if (before.isFollowup || !before.text_ru) return null;
     const was = { title: before.title ?? "", quote: before.quote ?? "", text_ru: before.text_ru };

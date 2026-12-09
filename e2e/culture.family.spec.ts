@@ -2,7 +2,7 @@
 // костяк без корейской строки, книга RU + KZ предложена сама. Имя файла *.family.spec.ts — проекты iphone и pixel.
 import { expect, test } from "@playwright/test";
 import { GENERAL_QUESTIONS } from "@/content/packs/general/questions";
-import { agreeConsent } from "./support";
+import { agreeConsent, startFirstStory } from "./support";
 
 test("казахская семья: выбор на старте → вопрос без корейской строки", async ({ page }) => {
   await test.step("старт: «Кто ваша семья?» — казахская вместо корё-сарам", async () => {
@@ -30,7 +30,7 @@ test("казахская семья: выбор на старте → вопро
   });
 
   await test.step("согласие и первый вопрос: общий костяк, без корейского", async () => {
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     await expect(page.getByRole("heading", { level: 1, name: GENERAL_QUESTIONS[0]!.text.ru })).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[lang="ko"]')).toHaveCount(0);
   });

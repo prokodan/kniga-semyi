@@ -1,4 +1,4 @@
-// /admin/voice — #572 (флаг question_voice): озвучка вопросов интервью одним тёплым голосом. Только команда (ADMIN_PIN).
+// /admin/voice — #572: озвучка вопросов интервью одним тёплым голосом. Только команда (ADMIN_PIN).
 //  1. Голос: 4 кандидата × 3 одинаковых вопроса — Данил слушает и выбирает; выбор и стиль — в voice_settings, не в коде.
 //  2. Студийная библиотека: все неизменные фразы интервью (вопросы банка v2, мостики, переспросы) × 3 дубля;
 //     прослушать, выбрать дубль, «синтезировать заново». Продукт играет выбранный дубль. Генерация — на сервере
@@ -13,7 +13,6 @@ import { Badge, btnCls, btnGhostCls, Card, fmtUsd, inputCls, Notice, Section } f
 import { getAiMode } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { usageEnv } from "@/lib/env";
-import { flag } from "@/lib/flags";
 import { clipProvider, comparePairs, providerLabel, routeLabel } from "@/lib/voice/compare";
 import { getLibraryJob, jobView, ttsFirstProvider, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
@@ -171,8 +170,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         <h1 className="font-serif text-3xl">Голос вопросов</h1>
         <p className="text-muted">
           Окружение: <b>{env}</b> · модель синтеза: <b>{lib?.spec.model ?? "—"}</b>
-          {getAiMode() === "mock" ? " (заглушка: тихие файлы)" : ""} · флаг question_voice здесь{" "}
-          {flag("question_voice") ? "включён всем" : "включён семьям из labs"}
+          {getAiMode() === "mock" ? " (заглушка: тихие файлы)" : ""}
         </p>
         {unity ? (
           <div id="unity" data-unity={unity.ok ? "ok" : "mismatch"} className="flex flex-col gap-2">

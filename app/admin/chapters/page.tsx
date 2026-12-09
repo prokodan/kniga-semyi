@@ -24,7 +24,6 @@ import { unratedLabel } from "@/lib/book/assemble/job";
 import { activeReview, canShowAnyway, canShowAsStories, canShowTranslation, isMainRow, translationHeld } from "@/lib/book/level/review";
 import { bookLangs } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
-import { flag } from "@/lib/flags";
 import { resultFromRows } from "@/lib/otk/from-rows";
 import { criterionRows, langWhyText, passport, pct as sharePct, STATUS_ICON } from "@/lib/otk/passport";
 import { PAIRWISE_AXES, PAIRWISE_AXIS_RU } from "@/lib/otk/result";
@@ -111,11 +110,9 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 text-ink">
       <h1 className="text-xl font-semibold">Главы сборщика</h1>
       <p className="text-sm text-muted">
-        Глава = раздел карты жизни одним связным текстом (флаг <code className="font-mono">book_assembler</code>:{" "}
-        {flag("book_assembler") ? "включён в этом окружении" : "здесь выключен — только семьям из «Семьи»"}). Собирается через ~10 минут после
-        готовой истории. Порог «Голоса» — {pct(VOICE_MIN)}, «Связности» — {COHERENCE_MIN}. Готовую главу семья с флагом видит на своей
-        странице и в PDF (#464); отклонённую — историями, как раньше. С подфлагом <code className="font-mono">judge_pairwise</code> показ решает
-        сравнение «глава против рассказов» (ОТК), а «Связность» — только подсказка, где чинить.
+        Глава = раздел карты жизни одним связным текстом. Собирается через ~10 минут после готовой истории. Порог «Голоса» —{" "}
+        {pct(VOICE_MIN)}, «Связности» — {COHERENCE_MIN}. Готовую главу семья видит на своей странице и в PDF (#464); отклонённую —
+        историями. Показ решает сравнение «глава против рассказов» (ОТК), а «Связность» — только подсказка, где чинить.
       </p>
       <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
         ← Пульт
@@ -143,7 +140,6 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                 {options.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name} · разделов {f.sections}, историй {f.stories} · {f.langs.join(" + ")} · готовых глав {f.ready}
-                    {f.flagOn ? "" : " · флаг выключен"}
                   </option>
                 ))}
               </select>

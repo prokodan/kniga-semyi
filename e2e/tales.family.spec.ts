@@ -113,7 +113,6 @@ async function seed() {
   // ---- RU + KZ, внуки в древе; 3 истории в 3 разделах (порог «Сказки 2.0» — 8 историй — не набран) ----
   await must(
     "семья KZ",
-    // D1: книжный модуль (book_nav) — этой семье через labs, как выкатка (в окружении e2e он выключен)
     db
       .from("families")
       .insert({
@@ -122,7 +121,6 @@ async function seed() {
         access_token: KZ.token,
         book_langs: ["ru", "kk"],
         culture_packs: ["general", "kz"],
-        labs: ["book_nav"],
       }),
   );
   await must(

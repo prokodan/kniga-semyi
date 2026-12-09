@@ -1,7 +1,6 @@
 // P1a (флаг bot_v2): тексты пульта сервиса — /status, /costs, /flags, /work, команды метрик продукта (P1b — lib/bot/product.ts) и сводка 09:00 новой
 // структуры. Чистые функции из уже собранных данных. Только обезличенное: числа, коды чатов, номера PR, имена флагов.
 import { FLAG_NAMES, FLAGS, type FlagName } from "@/lib/flags/registry";
-import { MODE_LABELS, MODE_V2_FLAGS, NEW_V2_FLAGS, PLUS_FLAGS } from "@/lib/flags/presets";
 import { almatyDayStart, almatyMonthStart, bytes, money, usd, kzt, type Alert } from "./alerts";
 import { ALERTS, KZT_PER_USD, K_MIN } from "./config";
 import { greeting, redChecks, type DigestStats } from "./digest";
@@ -125,23 +124,20 @@ export function flagsText(f: FlagsEnv): string {
   const code = (n: string) => `<code>${e(n)}</code>`;
   const everyone = FLAG_NAMES.filter((n) => FLAGS[n].everyone);
   const global = FLAG_NAMES.filter((n) => FLAGS[n].scope === "global");
-  const family = FLAG_NAMES.filter((n) => !FLAGS[n].everyone && FLAGS[n].scope !== "global");
+  // чат 2C-7: флагов v2+ и режимов нет; `v2plus` — только языки (включены всем, киоск и центр закрывает правило по источнику)
+  const byDefault = FLAG_NAMES.filter((n) => FLAGS[n].v2plus && !FLAGS[n].everyone);
+  const family = FLAG_NAMES.filter((n) => !FLAGS[n].everyone && !FLAGS[n].v2plus && FLAGS[n].scope !== "global");
   const famOn = family.filter((n) => on.has(n));
   const list = (xs: readonly FlagName[]) => (xs.length ? xs.map(code).join(", ") : "—");
   return [
-    "<b>🚩 Флаги и режимы</b>",
+    "<b>🚩 Флаги</b>",
     `Окружение: <b>${e(f.env)}</b> · решает ${e(f.source === "FLAGS_ON" ? "FLAGS_ON" : "значение по умолчанию")}`,
     "",
     `<b>Глобальные</b> (окружение): ${global.map((n) => `${code(n)} ${on.has(n) ? "✅" : "⬜️"}`).join(" · ") || "—"}`,
     `<b>Всем</b> (everyone): ${list(everyone)}`,
+    `<b>Всем по умолчанию</b> (языки; киоск и центр — по источнику): ${list(byDefault)}`,
     `<b>Флаги семьи, включённые окружением</b> (${famOn.length} из ${family.length}): ${famOn.length === family.length ? "все" : list(famOn)}`,
-    "Остальные флаги семьи включаются режимом или labs в /admin/families.",
-    "",
-    "<b>Режимы семьи</b>",
-    `• ${MODE_LABELS.v1} — все флаги семьи выключены («!»)`,
-    `• ${MODE_LABELS.v2} — основа по источнику + ${list(MODE_V2_FLAGS)}`,
-    `• ${MODE_LABELS.v2new} — «v2» + ${list(NEW_V2_FLAGS)}`,
-    `• ${MODE_LABELS.v2plus} — «новая v2» + ${list(PLUS_FLAGS)}`,
+    "Остальные флаги семьи включаются через labs в /admin/families.",
   ].join("\n");
 }
 
@@ -227,7 +223,7 @@ export function helpText(v2: boolean): string {
     "<b>Сервис</b>",
     "/status — здоровье, версия main, очередь, ошибки ИИ за час, лимиты, тревоги",
     "/costs — расход ИИ по шагам: день / неделя / месяц, $ и ₸",
-    "/flags — флаги и режимы семьи (без семей)",
+    "/flags — флаги окружения (без семей)",
     "/work — открытые PR: код чата, номер, сколько висит, проверки",
     "/runner — свой раннер: в сети / офлайн, HEAVY_RUNNER и LIGHT_RUNNER, кто переключил, очередь job",
     "",

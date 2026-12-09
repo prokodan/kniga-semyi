@@ -5,7 +5,7 @@
 // Снимки 390×844 — e2e-screens/interview/ (артефакт CI).
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
-import { audioFile, audioLog, firstStoryLink, iosAudio, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
+import { audioFile, audioLog, firstStoryLink, iosAudio, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED, startFirstStory, openFirstSection } from "./support";
 
 // Уточнение на короткий ответ — как в family.spec.ts
 const FOLLOWUP =
@@ -96,7 +96,7 @@ async function familyOnFollowup(page: Page): Promise<{ token: string; followup: 
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   const token = new URL(page.url()).pathname.split("/").pop()!;
   expect(token).toMatch(/^[0-9a-f]{64}$/);
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
   await page.getByRole("button", { name: "Отправить рассказ" }).click();
@@ -109,6 +109,7 @@ async function familyOnFollowup(page: Page): Promise<{ token: string; followup: 
 /** id основной истории — по ссылке «1. …» на странице семьи. */
 async function firstChapterId(page: Page, token: string): Promise<string> {
   await page.goto(`/f/${token}`);
+  await openFirstSection(page); // чат 2C-7: рассказы — на странице раздела
   const href = await firstStoryLink(page).getAttribute("href");
   return href!.match(/\/chapter\/([0-9a-f-]{36})/)![1]!;
 }

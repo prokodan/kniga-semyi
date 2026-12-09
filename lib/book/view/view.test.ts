@@ -59,7 +59,7 @@ const hrefs = (t: string): BookHrefs => ({
   book: `/book/${t}`,
   record: `/record/${t}`,
   extras: `/extras/${t}`,
-  tales: `/extras/${t}/tale`,
+  tales: `/f/${t}/tales`,
   checkout: `/checkout/${t}`,
 });
 

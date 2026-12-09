@@ -1,7 +1,6 @@
 import "server-only";
-// #572: семья по токену ссылки — для озвучки нужен только id и labs (флаг question_voice), без историй и рассказчиков.
+// #572: семья по токену ссылки — для озвучки нужен только id, без историй и рассказчиков. Чат 2C-7: озвучка вопросов у всех.
 import { familyRefByToken, isTokenShape } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 
 export interface VoiceFamily {
   id: string;
@@ -14,7 +13,7 @@ export async function voiceFamily(token: string | null | undefined): Promise<Voi
   return familyRefByToken(token).catch(() => null);
 }
 
-/** Флаг question_voice для семьи. Выключен — всё как раньше: голос браузера. */
+/** Семья найдена — озвучка ей доступна (чат 2C-7: флага question_voice больше нет). Не найдена — голос браузера. */
 export function voiceOn(family: VoiceFamily | null): family is VoiceFamily {
-  return Boolean(family) && flag("question_voice", { familyId: family!.id, labs: family!.labs });
+  return Boolean(family);
 }

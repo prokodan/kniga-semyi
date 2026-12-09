@@ -6,7 +6,7 @@
 // клип «играет» 1 с (как настоящие отклик и фраза-ожидание), и у каждого проигрывания — время начала и конца.
 // Снимки — e2e-screens/voice-sync/ (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
-import { adminLogin, agreeConsent, audioFile } from "./support";
+import { adminLogin, agreeConsent, audioFile, startFirstStory } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 const CLIP_MS = 1000;
@@ -121,11 +121,6 @@ async function recordTimeline(page: Page) {
 
 const timeline = (page: Page) => page.evaluate(() => (window as unknown as { __tl: Timeline }).__tl);
 
-test.beforeAll(async ({ request }) => {
-  const health = await (await request.get("/api/health")).json();
-  for (const n of ["question_voice", "voice_sync"]) expect(health.flags_on, "сайт должен быть запущен со всеми флагами").toContain(n);
-});
-
 test.describe.configure({ mode: "serial" });
 
 test("библиотека с откликами и новыми фразами-ожидания (заглушка tts)", async ({ page }) => {
@@ -148,7 +143,7 @@ async function answerOnce(page: Page, delayMs: number): Promise<Timeline> {
   await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
   const btn = page.getByRole("button", { name: /голос готовится|Прослушать вопрос/ });
   await expect(btn).toBeVisible({ timeout: 15_000 });
@@ -224,7 +219,7 @@ test("текст долго не приходит: не больше двух ф
   await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await startFirstStory(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
   const btn = page.getByRole("button", { name: /голос готовится|Прослушать вопрос/ });
   await expect(btn).toBeVisible({ timeout: 15_000 });

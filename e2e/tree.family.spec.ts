@@ -22,7 +22,7 @@ async function shot(page: Page, project: string, name: string) {
 test("демо: древо семьи — само из глав, правка, «Записать историю жены»", async ({ page }, info) => {
   const p = info.project.name;
   await page.goto(`/f/${T}`);
-  await page.getByRole("link", { name: /Древо семьи/ }).click();
+  await page.getByTestId("tile-tree").click(); // чат 2C-7: хаб книги — плитка «Древо»
   await expect(page.getByRole("heading", { name: /Древо семьи/ })).toBeVisible();
 
   const people = page.getByTestId("tree-person");

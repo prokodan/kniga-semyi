@@ -7,7 +7,7 @@
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium). Снимки 390×844 — e2e-screens/long-record/.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { agreeConsent, continueAfterChapter, SAVED_WAIT, SAVED } from "./support";
+import { agreeConsent, continueAfterChapter, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 import { fastMicrophone, tokenColor } from "./long-record.mic";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -32,7 +32,7 @@ test("длинная запись: после 5:00 запись продолжа
     await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
-    await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+    await startFirstStory(page);
     await page.waitForURL(/\/record\//);
   });
   const token = new URL(page.url()).pathname.split("/").pop()!;

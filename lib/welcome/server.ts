@@ -1,18 +1,15 @@
 import "server-only";
-// Чат G3 (флаг welcome_intro, #840): приветствие рассказчика — состояние на сервере (families.welcome_autoplayed_at,
+// Чат G3 (#840): приветствие рассказчика — состояние на сервере (families.welcome_autoplayed_at,
 // welcome_done_at: рассказчик может открыть ссылку с другого телефона) и голос. Синтез — тем же путём, что вопросы интервью
 // (lib/voice/synth.ts → planSpeech: роутер ИИ, шаг tts, выбранный голос, кэш voice_clips + бакет voice по хэшу текста,
 // произношение имён — словарь семьи). В тексте имя рассказчика — синтез на семью.
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore, type FamilyView } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { planSpeech, prepareSpeech } from "@/lib/voice/synth";
 import { shouldAutoplay, showWelcome } from "./rules";
 import { welcomeText, type WelcomeText } from "./text";
 
 export interface WelcomeState {
-  /** Флаг welcome_intro у семьи */
-  on: boolean;
   /** Показать экран приветствия перед первым вопросом */
   show: boolean;
   /** Автозапуск голоса в этот заход */
@@ -20,16 +17,10 @@ export interface WelcomeState {
   text: WelcomeText;
 }
 
-export function welcomeOn(view: FamilyView): boolean {
-  return flag("welcome_intro", { familyId: view.family.id, labs: view.family.labs ?? null });
-}
-
-/** Решение по семье. Флаг выключен — show: false, остальное не читается. */
+/** Решение по семье. */
 export function welcomeState(view: FamilyView): WelcomeState {
-  const on = welcomeOn(view);
   return {
-    on,
-    show: showWelcome({ on, stories: view.stories.length, doneAt: view.family.welcome_done_at }),
+    show: showWelcome({ stories: view.stories.length, doneAt: view.family.welcome_done_at }),
     autoplay: shouldAutoplay(view.family.welcome_autoplayed_at),
     text: welcomeText(view.storyteller?.name),
   };

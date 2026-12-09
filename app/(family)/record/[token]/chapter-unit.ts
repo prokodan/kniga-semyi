@@ -25,9 +25,9 @@ export interface AfterAnswer {
   blockTitle?: { ru: string };
 }
 
-/** Адрес главы-раздела на странице семьи — якорь, который ставит показ глав сборщика (#407 волна 2b). */
+/** Адрес главы-раздела — её страница в книжном модуле (U1; чат 2C-7, #922: прежней страницы семьи с якорями глав нет). */
 export function sectionChapterHref(token: string, block: LifeBlock): string {
-  return `/f/${token}#chapter-${block}`;
+  return `/f/${token}/chapter/${block}`;
 }
 
 /** Глава, законченная этим ответом, или null — экран сразу идёт к следующему вопросу. */

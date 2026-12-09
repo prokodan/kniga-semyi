@@ -3,7 +3,6 @@
 // «омани» (слово семьи, без варианта). Карточка → выбор → слово в тексте рассказа поменялось, решение записано, слово —
 // в словаре семьи (family_entities — подсказка следующим расшифровкам), карточка ушла. Своё слово — так же.
 // Правка руками в /draft: вписали новое имя — оно в словаре.
-// Флаги: asr_review включён окружением e2e, book_nav — семье через families.labs (как выкатка; e2e/env.ts).
 // Семья создаётся ТОЛЬКО в локальной базе e2e. Снимки 390×844 — e2e-screens/word-check/ (артефакт CI).
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -40,7 +39,7 @@ async function seed() {
   const { FAMILY, TELLER, STORY, TOKEN } = keys();
   const d = db();
   await must("удалить семью", d.from("families").delete().eq("id", FAMILY));
-  await must("семья", d.from("families").insert({ id: FAMILY, name: `Проверьте слово E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru"], culture_packs: ["general", "koryo"], labs: ["book_nav"] }));
+  await must("семья", d.from("families").insert({ id: FAMILY, name: `Проверьте слово E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["ru"], culture_packs: ["general", "koryo"] }));
   await must("рассказчик", d.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Ким Чер Су", gender: "m", birth_year: 1941, birth_place: "Уштобе", consent_at: "2026-11-20T10:00:00+05:00" }));
   await must(
     "рассказ",

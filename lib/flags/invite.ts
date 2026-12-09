@@ -1,5 +1,5 @@
-// Приглашение команды для финала (решение Данила 01.12): `/start?invite=<секрет>` — форма v2 (блоки культуры и языков)
-// показывается и в проде, а созданной семье в `families.labs` сразу пишутся флаги v2 (`TEAM_INVITE_LABS`).
+// Приглашение команды для финала (решение Данила 01.12): `/start?invite=<секрет>` — на форме /start казахский, речь kk и
+// смена языков включены независимо от окружения. Чат 2C-7: снимка labs у семьи по приглашению больше нет.
 //
 // Секрет — env `TEAM_INVITE_SECRET` (Vercel Production и Preview), сверяется только на сервере. В браузер секрет не
 // уходит: страница /start кладёт в форму «билет» — HMAC от секрета и времени выдачи; POST /api/families проверяет билет
@@ -8,30 +8,8 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { FlagName } from "./registry";
 
-/** Флаги v2, которые получает семья, созданная по приглашению команды. Неизвестное имя — ошибка типов. */
-export const TEAM_INVITE_LABS = [
-  "culture_packs",
-  "lang_kk",
-  "spoken_kk",
-  "spoken_mixed",
-  "storyteller_gender",
-  "family_tree",
-  "family_review",
-  "interview_ux",
-  "book_assembler",
-  "little_story",
-  "tales_v2",
-  "lang_change",
-  "followup_addition",
-  "question_voice",
-  "consent_v2",
-  "judge_pairwise",
-  "gap_questions",
-  "family_recipe",
-] as const satisfies readonly FlagName[];
-
-/** Флаги, которые приглашение команды включает на /start независимо от окружения (подмножество `TEAM_INVITE_LABS`). Чат 2C-1: культурные пакеты, пол и согласие галочкой — всегда, флагов нет. */
-export type InviteFormFlag = Extract<(typeof TEAM_INVITE_LABS)[number], "lang_kk" | "spoken_kk" | "lang_change">;
+/** Флаги, которые приглашение команды включает на /start независимо от окружения. Чат 2C-1: культурные пакеты, пол и согласие галочкой — всегда, флагов нет. */
+export type InviteFormFlag = Extract<FlagName, "lang_kk" | "spoken_kk" | "lang_change">;
 
 /** Билет живёт сутки: форму открыли по ссылке и заполнили в тот же день. */
 export const INVITE_TICKET_TTL_MS = 24 * 60 * 60 * 1000;
@@ -66,9 +44,4 @@ export function isInviteTicket(ticket: string | null | undefined, secret: string
   const issuedAt = Number(m[1]);
   if (!Number.isSafeInteger(issuedAt) || issuedAt > now + 60_000 || now - issuedAt > INVITE_TICKET_TTL_MS) return false;
   return sameBytes(Buffer.from(m[2]!), Buffer.from(sign(secret, issuedAt)));
-}
-
-/** labs новой семьи: по приглашению — флаги v2 (по алфавиту, как `cleanLabs`), иначе — пусто (колонку не пишем). */
-export function inviteLabs(invited: boolean): string[] {
-  return invited ? [...TEAM_INVITE_LABS].sort() : [];
 }

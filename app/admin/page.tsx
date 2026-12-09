@@ -334,12 +334,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       <Link href="/admin/voice" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
         Голос вопросов: голос, дубли, произношение →
       </Link>
-      {/* #447: главы сборщика и пробелы костяка — только где включён флаг book_assembler (превью / staging) */}
-      {flag("book_assembler") ? (
-        <Link href="/admin/chapters" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-          Главы сборщика: проверки и пробелы →
-        </Link>
-      ) : null}
+      {/* #447: главы сборщика и пробелы костяка */}
+      <Link href="/admin/chapters" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+        Главы сборщика: проверки и пробелы →
+      </Link>
       {/* #614: «Сказка 2.0» — план сказки и результат проверки кода; семье план не показываем */}
       <Link href="/admin/tales" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
         Сказки 2.0: план и проверка →
