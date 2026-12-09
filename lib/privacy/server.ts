@@ -2,45 +2,21 @@ import "server-only";
 // А1е: серверная часть раскрытия — запись в access_log, тревога в бот (существующий механизм P1a: тот же чат, те же
 // настройки «Тревоги сервиса», критичная — со звуком), семья для проверки. Без базы (локально) — память процесса.
 import { getDbOrNull } from "@/lib/db";
-import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
+import { appendAccessLog, familyDemoFlag } from "@/lib/db/access-log";
 import { getBotConfig } from "@/lib/bot/config";
 import { decideAlert, DEFAULT_PREFS } from "@/lib/bot/notify";
 import { SupabaseBotStore } from "@/lib/bot/store";
 import { createTelegram, escapeHtml } from "@/lib/bot/telegram";
 import type { AccessEntry, AlertResult } from "./flow";
 
-const g = globalThis as { __accessLog?: (AccessEntry & { at: string })[] };
-
-/** Журнал доступа в памяти (локально без Supabase) — для e2e без базы и ручной проверки. */
-export function memoryAccessLog(): (AccessEntry & { at: string })[] {
-  return (g.__accessLog ??= []);
-}
-
-/** Строка access_log. Ошибка — исключение: вызывающий не выдаёт грант. */
-export async function insertAccessLog(entry: AccessEntry): Promise<void> {
-  const db = getDbOrNull();
-  if (!db) {
-    memoryAccessLog().push({ ...entry, at: new Date().toISOString() });
-    return;
-  }
-  const { error } = await db.from("access_log").insert(entry);
-  if (error) {
-    // текст ошибки базы без данных семьи; id семьи в лог не пишем
-    console.error("[access_log] запись:", error.code ?? "", error.message.slice(0, 120));
-    throw new Error("access_log");
-  }
+/** Строка access_log (порт lib/db/access-log). Ошибка — исключение: вызывающий не выдаёт грант. */
+export function insertAccessLog(entry: AccessEntry): Promise<void> {
+  return appendAccessLog(entry);
 }
 
 /** Семья для раскрытия: есть ли и демо ли (имя не читаем). */
-export async function familyForReveal(id: string): Promise<{ isDemo: boolean } | null> {
-  const db = getDbOrNull();
-  if (!db) {
-    const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(id);
-    return f ? { isDemo: Boolean(f.is_demo) } : null;
-  }
-  const { data, error } = await db.from("families").select("id, is_demo").eq("id", id).maybeSingle();
-  if (error) throw new Error("families");
-  return data ? { isDemo: Boolean((data as { is_demo: boolean | null }).is_demo) } : null;
+export function familyForReveal(id: string): Promise<{ isDemo: boolean } | null> {
+  return familyDemoFlag(id);
 }
 
 /** «прод» / «staging» / «локально» — для текста тревоги. */
