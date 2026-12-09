@@ -22,9 +22,12 @@ name: eval
 #   результат → quality_proposals.eval_before / eval_after в staging (scripts/quality-eval-result.ts), статус → ready,
 #   блок «Контур качества» в комментарии и уведомление бота. Закрытие такого PR (слит / отклонён) → job closed:
 #   статус approved / rejected и уведомление. Обычные PR — как раньше (пути ниже, кроме тех, что нужны только quality/*).
+# z6/p2-ci-diet: eval на PR — не на каждый пуш. Сам прогон: opened / reopened; повторный — метка `eval` (поставить или
+# снять-поставить), а пока метка стоит — и на каждый пуш (synchronize). Ручной запуск — workflow_dispatch. Тяжёлые job —
+# на runner из переменной HEAVY_RUNNER (по умолчанию ubuntu-latest), см. docs/RUNNER.md.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened, closed, labeled]
     paths:
       - "prompts/**"
       - "eval/judge.md"
@@ -114,8 +117,9 @@ on:
         default: matrix
 
 # По ветке (PR — по номеру): новый прогон того же вида отменяет старый. Сборщик, сказки и обычный eval — разные группы.
+# z6/p2-ci-diet: событие, после которого все job пропускаются (чужая метка, пуш без метки eval), — в свою группу, чтобы не отменять идущий eval.
 concurrency:
-  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || inputs.talkers && '-talkers' || '') || '' }}${{ github.event_name == 'schedule' && '-calibrate' || '' }}
+  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || inputs.talkers && '-talkers' || '') || '' }}${{ github.event_name == 'schedule' && '-calibrate' || '' }}${{ ((github.event.action == 'labeled' && github.event.label.name != 'eval') || (github.event.action == 'synchronize' && !contains(github.event.pull_request.labels.*.name, 'eval'))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -128,9 +132,15 @@ permissions:
 jobs:
   # #355: нужен ли прогон и для какой пары (quality/<пара>-<дата> → только она). Обычный PR без промптов / судьи — пропуск.
   scope:
-    # по расписанию (#608) идёт только калибровка судьи ОТК — обычный eval не запускаем
-    if: github.event.action != 'closed' && github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    # по расписанию (#608) идёт только калибровка судьи ОТК — обычный eval не запускаем.
+    # z6/p2-ci-diet: сборщик / сказки / говорун (workflow_dispatch) scope не читают — лишнюю минуту не тратим;
+    # `labeled` — только метка eval; `synchronize` — только если на PR стоит метка eval (иначе eval не на каждый пуш).
+    if: >-
+      github.event.action != 'closed' && github.event_name != 'schedule' &&
+      !(github.event_name == 'workflow_dispatch' && (inputs.assembler || inputs.tales || inputs.talkers)) &&
+      (github.event.action != 'labeled' || github.event.label.name == 'eval') &&
+      (github.event.action != 'synchronize' || contains(github.event.pull_request.labels.*.name, 'eval'))
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       run: ${{ steps.s.outputs.run }}
@@ -156,7 +166,7 @@ jobs:
   eval:
     needs: scope
     if: needs.scope.outputs.run == '1' && !inputs.assembler && !inputs.tales && !inputs.talkers
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -407,7 +417,7 @@ jobs:
     needs: assembler-prep
     if: needs.assembler-prep.outputs.layout == 'matrix'
     name: assembler · ${{ matrix.persona }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -579,7 +589,7 @@ jobs:
   assembler-sequential:
     needs: assembler-prep
     if: needs.assembler-prep.outputs.layout == 'sequential'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120
     # #608: калибровка по расписанию открывает PR с eval/otk/calibration.json — этой задаче нужна запись в репозиторий
     permissions:
@@ -676,7 +686,7 @@ jobs:
   # артефакт eval-tales-<N> (report.json — база «до» для «Сказки 2.0»).
   tales:
     if: github.event_name == 'workflow_dispatch' && inputs.tales
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 90
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -746,7 +756,7 @@ jobs:
   # «после» — с флагом; до 200 вызовов на каждый.
   talkers:
     if: github.event_name == 'workflow_dispatch' && inputs.talkers
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -835,7 +845,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' && github.event.action == 'closed' &&
       startsWith(github.head_ref, 'quality/') && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

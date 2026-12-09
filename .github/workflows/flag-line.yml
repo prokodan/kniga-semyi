@@ -19,7 +19,7 @@ permissions:
 jobs:
   flag-line:
     name: flag-line
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim # z6/p2-ci-diet: лёгкая задача — 1 vCPU, в 3 раза дешевле в приватном репо
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
