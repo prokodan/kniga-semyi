@@ -35,6 +35,16 @@ function world(opts: { bank?: ReturnType<typeof createQuestionBank>; fail?: AiSt
   return { interview, irepo, pipeline };
 }
 
+/**
+ * Ответ текстом; по костяку (2C-2) на roots-02 (мама) звучит правило имён — отвечаем на уточнения, пока интервью не
+ * уйдёт с вопроса.
+ */
+async function answerOut(w: ReturnType<typeof world>, sessionId: string, text: string): Promise<AnswerResult> {
+  let r = await w.interview.submitAnswer(sessionId, { text });
+  for (let i = 0; r.type === "followup" && i < 4; i++) r = await w.interview.submitAnswer(sessionId, { text: "Маму звали Пак Ок Сун." });
+  return r;
+}
+
 /** Запись ответа, которую интервью засчитало без расшифровки (#107), и её поздняя расшифровка + конвейер. */
 async function lateAnswer(w: ReturnType<typeof world>, sessionId: string, transcript: string) {
   const rec = await w.irepo.createStory({ family_id: "fam-1", storyteller_id: "st-1", session_id: sessionId, question_id: null, block: null, transcript: null });
@@ -72,7 +82,7 @@ describe("#140: проверка полноты после поздней рас
     expect(r.type === "nextQuestion" && r.question.id).toBe("roots-02"); // внутри раздела — не перебиваем
     const deferredText = rec.deferred_followup!.text!;
 
-    const end = await w.interview.submitAnswer(s.sessionId, { text: LONG });
+    const end = await answerOut(w, s.sessionId, LONG);
     const q = end.type === "blockDone" ? end.nextQuestion : end.type === "nextQuestion" ? end.question : null;
     expect(q?.id).toBe("roots-01");
     expect(q?.ru).toBe(deferredText);
@@ -99,7 +109,7 @@ describe("#140: проверка полноты после поздней рас
     const s2 = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
     expect(s2.question.id).toBe("roots-02"); // старт не трогаем: телефон сам пролистывает отвеченные вопросы
     expect(s2.greeting).toContain("Продолжим");
-    const end = await w.interview.submitAnswer(s2.sessionId, { text: LONG });
+    const end = await answerOut(w, s2.sessionId, LONG);
     const q = end.type === "blockDone" ? end.nextQuestion : end.type === "nextQuestion" ? end.question : null;
     expect(q?.id).toBe("roots-01");
     expect(q?.ru).toBe(rec.deferred_followup!.text);
@@ -118,7 +128,7 @@ describe("#140: проверка полноты после поздней рас
     const w = world({ bank: small });
     const s1 = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
     const { rec } = await lateAnswer(w, s1.sessionId, "Да, помню.");
-    const asked = await w.interview.submitAnswer(s1.sessionId, { text: LONG }); // конец «Корней» → уточнение
+    const asked = await answerOut(w, s1.sessionId, LONG); // конец «Корней» → уточнение
     expect(asked.type === "blockDone" ? asked.nextQuestion?.id : asked.type === "nextQuestion" ? asked.question.id : null).toBe("roots-01");
     const r = await w.interview.skip(s1.sessionId, "skip");
     expect(r.storyId).toBe(rec.id);
@@ -161,6 +171,7 @@ describe("#140: проверка полноты после поздней рас
     expect(r.type === "nextQuestion" || r.type === "blockDone").toBe(true);
     expect(w.irepo.stories.get(rec.id)!.deferred_followup ?? null).toBeNull();
     const s2 = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
-    expect(s2.question.id).toBe(full.all()[1]!.id);
+    // следующий обязательный пункт костяка (must → nice) после roots-01 — roots-06 (R2, кто жил с вами)
+    expect(s2.question.id).toBe("roots-06");
   });
 });
