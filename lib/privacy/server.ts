@@ -3,6 +3,7 @@ import "server-only";
 // настройки «Тревоги сервиса», критичная — со звуком), семья для проверки. Без базы (локально) — память процесса.
 import { getDbOrNull } from "@/lib/db";
 import { appendAccessLog, familyDemoFlag } from "@/lib/db/access-log";
+import { appEnvRaw } from "@/lib/hosting";
 import { getBotConfig } from "@/lib/bot/config";
 import { decideAlert, DEFAULT_PREFS } from "@/lib/bot/notify";
 import { SupabaseBotStore } from "@/lib/bot/store";
@@ -21,7 +22,7 @@ export function familyForReveal(id: string): Promise<{ isDemo: boolean } | null>
 
 /** «прод» / «staging» / «локально» — для текста тревоги. */
 export function envLabel(): string {
-  const v = process.env.VERCEL_ENV;
+  const v = appEnvRaw();
   return v === "production" ? "прод" : v === "preview" ? "staging" : "локально";
 }
 

@@ -1,5 +1,6 @@
 // Настройки бота-пульта (I16 → P1a «пульт сервиса»). Читаются из окружения только на сервере.
 // lib/env.ts — общий файл Z6; переменные бота держим здесь, чтобы не трогать контракт.
+import { appEnvRaw } from "@/lib/hosting";
 
 export type BotConfig = {
   telegramToken?: string;
@@ -122,7 +123,7 @@ export function getBotConfig(): BotConfig {
     stagingUrl: read("BOT_STAGING_URL")?.replace(/\/+$/, ""),
     pseudoSalt: read("BOT_PSEUDO_SALT"),
     limits: { dbBytes: mb("BOT_DB_LIMIT_MB", DEFAULT_DB_LIMIT_MB), storageBytes: mb("BOT_STORAGE_LIMIT_MB", DEFAULT_STORAGE_LIMIT_MB) },
-    vercelEnv: read("VERCEL_ENV"),
+    vercelEnv: appEnvRaw(), // А2а: APP_ENV, иначе VERCEL_ENV
     unitAlertShare: pct("BOT_UNIT_ALERT_PCT", UNIT_ALERT_SHARE_DEFAULT),
     runnerOfflineMin: (() => {
       const n = Number(read("RUNNER_OFFLINE_MIN"));

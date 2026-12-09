@@ -1,6 +1,8 @@
 // Единая точка чтения окружения. Владелец — Z6.
 // Серверные ключи читаются только здесь и только на сервере.
 
+import { appEnv, siteUrl as hostingSiteUrl, type AppEnv } from "@/lib/hosting";
+
 export type AiMode = "mock" | "auto" | "gemini" | "openai";
 
 const AI_MODES: readonly AiMode[] = ["mock", "auto", "gemini", "openai"];
@@ -48,19 +50,13 @@ export const env = {
   telegramChatId: () => read("TELEGRAM_CHAT_ID"),
   /**
    * Публичный адрес ЭТОГО сайта для абсолютных ссылок (QR в книге, /listen, ссылки в /admin и киоске).
-   * #211: на превью (VERCEL_ENV=preview) — адрес превью (VERCEL_BRANCH_URL, иначе VERCEL_URL), а не боевой
+   * #211: на превью (preview) — адрес превью (VERCEL_BRANCH_URL, иначе VERCEL_URL), а не боевой
    * PROD_URL: иначе QR книги, собранной на превью, вёл бы на прод, где такой главы нет. На проде и локально — PROD_URL.
    */
-  prodUrl: (): string | undefined => {
-    if (getVercelEnv() === "preview") {
-      const host = read("VERCEL_BRANCH_URL") ?? read("VERCEL_URL");
-      if (host) return host.startsWith("http") ? host : `https://${host}`;
-    }
-    return read("PROD_URL");
-  },
+  prodUrl: (): string | undefined => hostingSiteUrl(), // А2а: правило — в lib/hosting (APP_ORIGIN → превью Vercel → PROD_URL)
   /** Боевой адрес (PROD_URL) как есть — куда превью шлёт расход ИИ (#211). */
   productionUrl: () => read("PROD_URL")?.replace(/\/+$/, ""),
-  /** #211: production | preview | development (VERCEL_ENV; локально и в CI — development). */
+  /** #211: production | preview | development (APP_ENV, иначе VERCEL_ENV — lib/hosting; локально и в CI — development). */
   vercelEnv: getVercelEnv,
   /**
    * #211: общий секрет «превью → прод» для расхода ИИ (POST /api/ai/usage — отчёт; #218: бюджет у превью свой).
@@ -86,11 +82,11 @@ export const env = {
   aiMode: getAiMode,
 };
 
-export type VercelEnv = "production" | "preview" | "development";
+export type VercelEnv = AppEnv;
 
+/** Имя историческое; читает порт Hosting (А2а): APP_ENV, иначе VERCEL_ENV. */
 export function getVercelEnv(): VercelEnv {
-  const v = read("VERCEL_ENV")?.toLowerCase();
-  return v === "production" || v === "preview" ? v : "development";
+  return appEnv();
 }
 
 /** Ref проекта Supabase — поддомен https://<ref>.supabase.co (для локального Supabase — «local»). */

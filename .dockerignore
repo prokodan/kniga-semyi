@@ -1,0 +1,25 @@
+# А2а: контекст сборки образа — без зависимостей, сборок, секретов и служебного
+.git
+.github
+node_modules
+.next
+out
+coverage
+test-results
+playwright-report
+blob-report
+e2e-screens
+eval-out
+eval/reports
+supabase/.temp
+supabase/.branches
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+.env
+.env*
+!.env.example
+.DS_Store
+Dockerfile
+.dockerignore
+docs

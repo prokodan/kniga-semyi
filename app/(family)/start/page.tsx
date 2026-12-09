@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import { regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
+import { geoCountry } from "@/lib/hosting";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { startBackPath } from "./draft";
@@ -23,7 +24,7 @@ export const metadata: Metadata = { title: "Создать книгу · Кни�
 // culture_packs, storyteller_gender, consent_v2 сняты — анкета, пол и галочка согласия есть всегда. Приглашение команды
 // `?invite=<TEAM_INVITE_SECRET>` (сверка на сервере; в форму — только билет, не секрет) включает флаги казахского и смены
 // языков, даже если окружение их выключает; неверный invite — как без него.
-// Чат 2C-1 (флаг family_region): поле «Где живёт рассказчика?» — страна по заголовку x-vercel-ip-country (нет — KZ).
+// Чат 2C-1 (флаг family_region): поле «Где живёт рассказчика?» — страна по заголовку хостинга (lib/hosting → geoCountry; нет — KZ).
 // Шапка «우리 이야기» — только при входе от АКНЦ (?pack=koryo), на общей ссылке — нет (это текст, без флага).
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
@@ -52,7 +53,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const ko = initialPacks.includes("koryo");
   const from = startBackPath(q);
   const choices = { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
-  const region = flag("family_region") ? { initial: regionFromCountry((await headers()).get("x-vercel-ip-country")) } : null;
+  const region = flag("family_region") ? { initial: regionFromCountry(geoCountry(await headers())) } : null;
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">

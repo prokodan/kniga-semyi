@@ -6,6 +6,7 @@ import { cronKickStatus } from "@/lib/db/cron-status";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
+import * as hosting from "@/lib/hosting";
 import { isStageMode } from "@/lib/stage";
 
 export const dynamic = "force-dynamic";
@@ -98,8 +99,8 @@ export async function GET(req: Request) {
       },
       cron_kick: cronKick,
       tokens,
-      commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
-      region: process.env.VERCEL_REGION ?? "local",
+      commit: hosting.commit(),
+      region: hosting.region(),
       latency_ms: Date.now() - started,
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },
