@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { waitTitle } from "@/lib/interview/wait-text";
+import { onceVisible, pollDelay, tabHidden } from "@/lib/poll/schedule";
 import { translatingStep } from "@/lib/pipeline/langs";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -104,8 +105,20 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
   useEffect(() => {
     const first = setTimeout(() => void loadWait(initial.status), 0); // #413: ждёт ли глава уточнения — сразу, не через 3 с
     let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unwatch: (() => void) | undefined;
     last.current.since = Date.now();
     last.current.changed = Date.now();
+    // А1г № 6: шаг опроса растёт, если история долго не меняется (3 → 5 → 10 с; первая минута — как раньше), а в фоновой
+    // вкладке запросов нет: вернулись на вкладку — опрос сразу
+    function schedule() {
+      if (stop) return;
+      if (tabHidden()) {
+        unwatch = onceVisible(() => void tick());
+        return;
+      }
+      timer = setTimeout(tick, pollDelay(Date.now() - last.current.changed, POLL_MS));
+    }
     async function tick() {
       try {
         const res = await fetch(`/api/stories/${storyId}?token=${encodeURIComponent(token)}`, { cache: "no-store" });
@@ -126,12 +139,13 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
       } catch {
         /* нет сети — ждём */
       }
-      if (!stop) setTimeout(tick, POLL_MS);
+      schedule();
     }
-    const t = setTimeout(tick, POLL_MS);
+    timer = setTimeout(tick, POLL_MS);
     return () => {
       stop = true;
-      clearTimeout(t);
+      clearTimeout(timer);
+      unwatch?.();
       clearTimeout(first);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- один цикл опроса на страницу

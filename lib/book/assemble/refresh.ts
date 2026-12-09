@@ -32,6 +32,7 @@ import {
   type RefreshRow,
   type RefreshStore,
 } from "./refresh-core";
+import { chapterRefreshEmpty } from "@/lib/db/refresh-queue";
 
 type Raw = {
   family_id: string;
@@ -147,6 +148,25 @@ export async function countClosed(db: SupabaseClient, n: number, now = Date.now(
   } catch (e) {
     console.warn(`[chapter_fast] счётчик закрытий: ${(e as Error).message.slice(0, 200)}`);
   }
+}
+
+/**
+ * А1г № 2: очередь пустая? Один лёгкий запрос (count, без строк). Таймер kick раз в 5 мин раньше всегда делал два запроса
+ * к очереди (delete-проверка брошенных + выборка созревших) — при пустой таблице (норма после чата 1D) оба впустую,
+ * а delete — ещё и запись. Сбой запроса — «не пусто»: идём по прежнему пути, ничего не пропускаем.
+ */
+export const refreshQueueEmpty = chapterRefreshEmpty;
+
+/**
+ * Заход таймера в очередь пересборки: закрыть брошенные отметки и запустить созревшие. Очередь пустая — один запрос
+ * вместо двух-трёх. dryRun — ничего (как раньше). Возвращает числа для отчёта kick.
+ */
+export async function runRefreshQueue(db: SupabaseClient, origin: string, secret: string, o: { dryRun?: boolean } = {}): Promise<{ closed: number; fired: number; skipped: boolean }> {
+  if (o.dryRun) return { closed: 0, fired: 0, skipped: false };
+  if (await refreshQueueEmpty(db)) return { closed: 0, fired: 0, skipped: true };
+  const closed = await closeStuckRefreshes(db);
+  const fired = await fireDueRefreshes(db, origin, secret);
+  return { closed, fired, skipped: false };
 }
 
 /** Таймер: закрыть брошенные отметки (старше порога, никто не трогал). Возвращает число закрытых. */

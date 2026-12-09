@@ -161,6 +161,17 @@ interface Loaded {
   skipped: string[];
 }
 
+/**
+ * А1г № 5: колонки stories для сборки главы вместо "*" (горячий путь: 4 063 чтения по семье и рассказчику за 18 дней в проде).
+ * Не читаем то, чем сборка не пользуется ни здесь, ни в lib/book/**: session_id, kick_attempts, step_started_at,
+ * deferred_followup (служебные поля конвейера), audio_parts, transcript_live, asr_unsure (запись и расшифровка).
+ * Новая колонка, которая понадобится сборке, — в этот список (иначе её не будет в строке: проверяет job.test.ts).
+ */
+export const STORY_SOURCE_COLS =
+  "id, family_id, storyteller_id, question_id, block, audio_url, duration_sec, transcript, text_ru, text_ko, title, title_ko, quote, quote_ko, facts, followups, status, error, sort_order, created_at, updated_at, parent_story_id, addition_pending, question_text, touched, fragments";
+/** А1г № 5: колонки family_entities для сборки (имена, описание, связи с рассказами); без фото, годов жизни, пола, места рождения. */
+export const ENTITY_SOURCE_COLS = "id, family_id, kind, name_ru, name_ko, name_kk, description, story_ids, source, updated_at, same_as";
+
 export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Promise<Loaded | null> {
   const { data: family } = await db.from("families").select("id, labs, source, book_langs, culture_packs").eq("id", key.familyId).maybeSingle();
   if (!family) return null;
@@ -170,7 +181,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   const teller = st as { name: string; gender?: "f" | "m" | null; entity_id?: string | null; birth_year?: number | null };
   // #677: глава собирается из всех рассказов рассказчика — свои истории минус унесённые куски + чужие куски о главе
   // (multi-topic.ts)
-  const { data: rows, error } = await db.from("stories").select("*").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId);
+  const { data: rows, error } = await db.from("stories").select(STORY_SOURCE_COLS).eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId);
   if (error) throw new Error(`stories: ${error.message}`);
   const fetched = (rows ?? []) as Story[];
   const top = fetched.filter((s) => !s.parent_story_id && s.block);
@@ -178,7 +189,7 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   const ready = all.filter((s) => s.status === "ready");
   const readyAll = top.filter((s) => s.status === "ready");
   const texts = await loadStoryTexts(db, readyAll.map((s) => s.id));
-  const { data: ents } = await db.from("family_entities").select("*").eq("family_id", key.familyId);
+  const { data: ents } = await db.from("family_entities").select(ENTITY_SOURCE_COLS).eq("family_id", key.familyId);
   const entities = ((ents ?? []) as (FamilyEntity & { same_as?: string | null })[]).filter((e) => !e.same_as);
   const packs = fam.culture_packs?.length ? fam.culture_packs : [...DEFAULT_CULTURE_PACKS];
   const bank = new Map(resolveBankV2(packs, "ru").map((q) => [q.id, q.ru]));
