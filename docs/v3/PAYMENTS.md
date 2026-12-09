@@ -1,0 +1,310 @@
+# v3 — оплата: порт, провайдеры, чеки, возвраты, каталог и цены
+
+Чат 3B, 09.12.2026. Часть `docs/v3/SPEC.md`. Всё про провайдеров, налоги и кассу — по открытым страницам на 09.12.2026, **не юридическое
+и не бухгалтерское заключение**; ставки и возможности фиксирует договор. Пометка **проверить** — спросить у менеджера, бухгалтера или юриста.
+
+## 1. Что есть сейчас
+
+| Факт | Где |
+| --- | --- |
+| Порт `PaymentPort { name, quote(req), checkout(req) }`, один адаптер `demo`: заказ сразу `paid_demo`, `redirectUrl = null` | `lib/payments/index.ts` |
+| Цены — константы: цифра 6 900 / 14 900 / 24 900 ₸, печать 39 900 / 59 900 ₸, сказка 6 900 ₸, язык 4 900 ₸, B2B 25 000 ₸ за историю; «скоро» — шесть допов | `lib/payments/index.ts`, названия — `lib/payments/plans.ts`, тест `index.test.ts` |
+| Таблица `demo_orders(family_id, product, amount_kzt, extras jsonb, status, provider, paid_at)`; продукты `digital`, `print`, `lang`, `tale2`; версия книги — допом `plan:digital-2` | миграция `20261122000000_init.sql:134`, `lib/types/index.ts:354` |
+| `POST /api/checkout` — токен семьи, план, допы; защита от двойного нажатия — в памяти процесса (`inFlight`) и поиском такого же оплаченного заказа | `app/api/checkout/route.ts`, `orders.ts` |
+| «Книга оплачена» = есть строка `demo_orders` (`digital` / `print`, `paid_demo`); от этого зависит стена оплаты после бесплатной главы | `lib/interview/repo.ts:489`, `lib/interview/engine.ts` |
+| Доступ к сказке — отдельная таблица `tale_access(kind, source: gift / order / purchase, order_id)` | миграция `20261201230000_tale_access.sql`, `lib/tale/access.ts` |
+| `demo_orders` читают ещё: админка семей, смена и покупка языка, метрики бота (SQL-функция `bot_product_metrics`), удаление семей | `app/admin/families/_lib/*`, `app/api/families/[token]/langs/*`, миграция `20261207140000`, `scripts/delete-families.ts` |
+| События воронки: `paywall_shown` есть, события оплаты нет | `lib/analytics/props.ts` |
+
+## 2. Данные
+
+Региональная база (ADR 0001 §3.1: заказы — рядом с семьёй). Миграции только добавляют; `grant` и RLS — как требует `AGENTS.md`. `demo_orders` остаётся как есть.
+
+```sql
+create table public.orders (
+  id uuid primary key default gen_random_uuid(),
+  number bigint generated always as identity,            -- № заказа для чека, письма и поддержки
+  family_id uuid not null,                               -- без внешнего ключа: запись переживает удаление семьи (как access_log)
+  user_id uuid, org_id uuid,                             -- кто платил, если вошёл; заказ организации (счёт) — org_id
+  payer_login_hmac text, payer_email_enc text,           -- куда слать чек; стираются при удалении семьи
+  mode text not null check (mode in ('live','demo')),
+  status text not null check (status in ('created','pending','paid','failed','cancelled','expired','refunded','partially_refunded')),
+  provider text not null,                                -- demo | halyk | freedompay | invoice …
+  provider_payment_id text,
+  currency text not null default 'KZT',
+  amount_kzt int not null check (amount_kzt >= 0), refunded_kzt int not null default 0,
+  price_version text not null,                           -- версия прайса, по которой посчитан заказ
+  idempotency_key text not null unique,
+  created_at timestamptz not null default now(), paid_at timestamptz, expires_at timestamptz
+);
+create unique index orders_provider_payment on public.orders (provider, provider_payment_id) where provider_payment_id is not null;
+create index orders_family on public.orders (family_id, created_at desc);
+create table public.order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  sku text not null, title text not null,                -- название из каталога, без имён семьи
+  qty int not null default 1, unit_kzt int not null, discount_kzt int not null default 0, total_kzt int not null,
+  meta jsonb not null default '{}'::jsonb                -- { "lang": "kk" }, { "rule": "second_book" }
+);
+create table public.payment_events (                     -- каждое уведомление провайдера — один раз
+  id bigint generated always as identity primary key,
+  provider text not null, event_id text not null, order_id uuid,
+  kind text not null,                                    -- paid | failed | refunded | recurring_charged …
+  amount_kzt int, received_at timestamptz not null default now(), body_hash text not null,
+  unique (provider, event_id)
+);
+create table public.refunds (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id),
+  amount_kzt int not null, reason_code text not null,    -- family_request | defect | duplicate | fraud
+  status text not null check (status in ('requested','done','failed')),
+  provider_refund_id text, requested_by text not null,   -- actor_kind:actor_id, как в access_log
+  created_at timestamptz not null default now(), done_at timestamptz
+);
+create table public.receipts (                           -- фискальные чеки
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id), refund_id uuid,
+  kind text not null check (kind in ('sale','refund')),
+  fiscal_sign text, kkm_reg text, ofd_url text, issued_at timestamptz, source text not null   -- кто пробил: провайдер или касса
+);
+create table public.entitlements (                       -- что семье можно: источник правды вместо «есть оплаченный заказ»
+  id uuid primary key default gen_random_uuid(),
+  family_id uuid not null references public.families(id) on delete cascade,
+  sku text not null, storyteller_id uuid,
+  source text not null check (source in ('order','gift','org','demo','migration')),
+  order_id uuid, starts_at timestamptz not null default now(), ends_at timestamptz, revoked_at timestamptz,
+  unique (order_id, sku)
+);
+create index entitlements_family on public.entitlements (family_id) where revoked_at is null;
+```
+
+- Сырое тело уведомления не храним (в нём бывают почта и маска карты) — только поля выше и хэш тела.
+- Удаление семьи: `entitlements` уходят каскадом; у `orders` стираются `payer_*` и `user_id`, строки остаются (Р16).
+  `scripts/delete-families.ts` сейчас удаляет `demo_orders` — дополнить правилом для `orders`.
+- `tale_access` остаётся (счётчик «Написать заново» живёт там); право на сказку дублируется строкой `entitlements`, чтобы проверка «что куплено» была в одном месте.
+- Перенос: скрипт `scripts/orders-backfill.ts` (идемпотентный) — `demo_orders` → `entitlements`: демо-семьям `source = demo`, остальным — по решению Р12.
+- Метрики бота: `bot_product_metrics` считает «оплату» по `demo_orders` — новая версия функции читает `orders` с `mode = live`
+  (замена существующей функции, новых `rpc` не добавляем); событие `order_paid` (сумма, код SKU — без текстов и id) в `EVENT_KINDS`.
+
+## 3. Порт и поток
+
+### 3.1 Порт
+
+`lib/payments/port.ts` (Z6). Расчёт цены — не дело провайдера: `quote` уходит в `lib/billing`.
+
+```ts
+export interface PaymentProvider {
+  readonly name: string;                                   // "demo" | "halyk" | "freedompay"
+  readonly supports: { refund: boolean; recurring: boolean; fiscal: boolean; resultUrlPerPayment: boolean };
+  create(i: { orderId: string; number: number; amountKzt: number; description: string;   // описание без имён: «Книга семьи, заказ № 1042»
+              items: ReceiptItem[]; returnUrl: string; failUrl: string; resultUrl: string;
+              receiptEmail?: string; saveCard?: boolean }): Promise<{ providerPaymentId: string; redirectUrl: string | null; status: "pending" | "paid" }>;
+  /** Проверяет подпись. null — не наше или подпись неверна (ручка отвечает 400 и шлёт тревогу). */
+  parseWebhook(i: { headers: Headers; rawBody: string }): Promise<ProviderEvent | null>;
+  ack(event: ProviderEvent, ok: boolean): Response;        // ответ в формате провайдера
+  status(providerPaymentId: string): Promise<{ status: "pending" | "paid" | "failed" | "refunded"; amountKzt: number }>;
+  refund(i: { providerPaymentId: string; amountKzt: number; reason: string }): Promise<{ providerRefundId: string; status: "done" | "requested" }>;
+  charge?(i: { cardToken: string; orderId: string; amountKzt: number; description: string }): Promise<{ providerPaymentId: string; status: "pending" | "paid" | "failed" }>;
+}
+export interface ProviderEvent { eventId: string; kind: "paid" | "failed" | "refunded"; providerPaymentId: string; orderId: string | null; amountKzt: number; cardToken?: string; receipt?: { fiscalSign: string; ofdUrl: string } }
+```
+
+Адаптеры: `lib/payments/providers/demo.ts` (сегодняшнее поведение на новых таблицах), `…/<провайдер>.ts` (один на запуск),
+`…/invoice.ts` (счёт юрлицу, отметка оплаты оператором — после А5). Выбор — `PAY_PROVIDER` + `PAYMENTS_MODE`, по образцу роутера `lib/ai`.
+
+### 3.2 Поток
+
+1. `/checkout/<токен>` (Z4): корзина из каталога → `POST /api/checkout` `{ items: [{ sku, … }], idempotencyKey }` (ключ — UUID, созданный страницей).
+2. Сервер: `requireActor` + `can(pay)`; регион семьи продаётся? (РФ и, по Р14, не-РК — отказ «скоро»); цены — `priceFor` (клиент цену не присылает);
+   почта для чека — из сессии или из поля формы → `orders` (`created`) + `order_items`. Повтор с тем же ключом возвращает тот же заказ.
+3. `provider.create(…)` → `orders.status = pending`, `provider_payment_id` → ответ `{ redirectUrl }` → браузер уходит на страницу оплаты провайдера.
+   Данные карты вводятся там; к нам не попадают.
+4. Уведомление: `POST /api/payments/webhook/<провайдер>` → `parseWebhook` → вставка в `payment_events` (повтор → ответ «принято» без действий) →
+   сверка суммы и валюты с заказом → `orders.status = paid` условным обновлением `where status in ('created','pending')` → `entitlements` (upsert по `(order_id, sku)`) →
+   чек (`receipts`) → письмо `receipt` → событие `order_paid` → `ack`.
+5. Возврат человека: `/checkout/<токен>/done?order=<id>` опрашивает `GET /api/orders/<id>` (3 → 5 → 10 с). Страница возврата сама ничего не открывает:
+   права даёт только уведомление или сверка.
+6. Сверка: задание `payments-reconcile` раз в 5 минут — `pending` старше 15 минут → `provider.status`; `paid` без `entitlements` → доделать шаг 4;
+   `created` и `pending` старше 24 часов → `expired`. Реестр заданий — А2б; до него — шаг в `/api/cron/kick`.
+
+### 3.3 Состояния и идемпотентность
+
+```
+created → pending → paid → partially_refunded → refunded
+   │         ├────→ failed
+   └─────────┴────→ cancelled | expired
+```
+
+- Транзакций через PostgREST нет, новые `rpc` запрещены (`AGENTS.md`). Поэтому «оплата → права» — цепочка идемпотентных шагов: уникальные ключи
+  (`payment_events`, `entitlements`), условное обновление статуса, сверка доводит оборванное. С Kysely (А3) — одна транзакция.
+- Защита `inFlight` в памяти процесса (`app/api/checkout/route.ts`) заменяется ключом идемпотентности в базе — работает на нескольких экземплярах.
+- Неповторяемые товары (книга рассказчика, язык) второй раз не продаются: сервер возвращает существующее право.
+- Тревога в бот (обезличенно): неверная подпись уведомления; сумма не сошлась; ≥ 3 неуспешных платежа за 10 минут; `pending` старше часа.
+
+### 3.4 Демо как режим
+
+| Правило | |
+| --- | --- |
+| Когда | `PAYMENTS_MODE=demo` (по умолчанию: локально, превью, staging), семьи `is_demo`, показ в киоске, семьи без флага `payments_live` |
+| Как выглядит | на кнопке и после оплаты — «Демо-оплата: деньги не списываются» |
+| В данных | `orders.mode = demo`, `provider = demo`, `entitlements.source = demo`; в выручку, воронку оплаты и письма-чеки не попадает |
+| Запрет | в Production с `PAYMENTS_MODE=live` обычная семья демо-оплатой не платит; подарок — действие оператора (`source = gift`, запись в `access_log`) |
+| Тесты | `AI_MODE=mock` + `PAYMENTS_MODE=demo` + `MAIL_MODE=mock` — `npm run check` и e2e без ключей, как сейчас |
+
+## 4. Чеки, возвраты, счета
+
+### 4.1 Фискализация в РК — что нужно
+
+- С 2026 года действует новый Налоговый кодекс; применение ККМ — статьи 110–111. Чек нужен при оплате картой и мобильным платежом, в том числе
+  при удалённой оплате картой или по платёжной ссылке: электронный чек формируется и направляется покупателю
+  ([finance.kz](https://finance.kz/articles/online-kassa-kazahstan), [balanc.kz](https://balanc.kz/kassa-kkm-2026-cheki-oplata/)). **Проверить** у бухгалтера применительно к цифровой услуге.
+- Нужно: онлайн-ККМ, зарегистрированная на юрлицо, договор с ОФД, в чеке — БИН / ИИН, наименование, сумма, фискальный признак;
+  покупателю — ссылка на чек у ОФД. Мы кладём её в `receipts.ofd_url` и в письмо `receipt`.
+- Варианты: (а) чек пробивает эквайер (Halyk ePay заявляет автоматическую отправку чеков в ОФД; у Freedom Pay позиции чека передаются в запросе платежа;
+  у TipTop Pay — облачная касса, аренда 3 000–4 000 ₸ в месяц по [странице тарифов](https://cloudpayments.kz/online-kassa)); (б) отдельная облачная касса с API — порт `Fiscal`.
+  Рекомендация (Р18) — (а); в порте провайдера это `supports.fiscal` и `ProviderEvent.receipt`.
+- Наименования в чеке — из `order_items.title` («Книга семьи: цифровая, Стандарт»), без имён. Нужен ли код Национального каталога товаров для услуги — **проверить**.
+- НДС: порог постановки на учёт — 10 000 МРП (43,25 млн ₸ в 2026), ставка 16 % ([gov.kz](https://www.gov.kz/situations/817/intro?lang=ru)).
+  При ≈ 3 000 книг «Стандарт» в год порог пройден — заложить в экономику; цены на сайте — конечные.
+
+### 4.2 Возвраты
+
+| | К запуску | После (S4d) |
+| --- | --- | --- |
+| Кто | семья пишет в поддержку или жмёт «Вернуть деньги» в кабинете (заявка) | то же |
+| Как | оператор делает возврат в кабинете провайдера и отмечает в админке по № заказа: `refunds`, статус заказа, `entitlements.revoked_at` | `provider.refund` из админки, чек возврата и письмо `refund` автоматически |
+| Правило (Р13, юрист) | 14 дней полностью, если книга не собрана; печать — до передачи в типографию; брак печати — перепечатка или возврат | — |
+| Журнал | `access_log` (`operator`, `refund`), тревога в бот при возврате | — |
+
+Закон о защите прав потребителей (№ 274-IV) описывает 14 дней для непродовольственного товара надлежащего качества; как это ложится на цифровую услугу,
+изготовленную по записи семьи, — вопрос юристу.
+
+### 4.3 Счета юрлицам (центры, грантодатели)
+
+Не через эквайринг: счёт и акт, оплата переводом. `orders.org_id`, `provider = invoice`, оплату отмечает оператор; документы — PDF тем же движком,
+что книга (`@react-pdf/renderer` уже в зависимостях). Это кабинет центра 2.0 (#589) — после `orgs` (волна А5).
+
+## 5. Провайдеры для РК
+
+### 5.1 Сравнение (публичные страницы, 09.12.2026)
+
+| | Halyk ePay | Freedom Pay | TipTop Pay | Kaspi |
+| --- | --- | --- | --- | --- |
+| Карты в тенге | Visa, Mastercard, UnionPay, AmEx; Apple Pay, Samsung Pay; QR | Visa, Mastercard; Apple Pay, Google Pay; счета, QR | Visa, Mastercard; Apple Pay, Google Pay; ссылки на оплату | оплата внутри приложения Kaspi (Gold, Red, Kredit) |
+| Kaspi как способ | нет | на сайте не заявлен — **проверить** | нет | да |
+| Публичная ставка | карты Halyk 2,5 %, других банков РК 3 %, AmEx и др. 4 %; без абонентской платы ([epayment.kz](https://epayment.kz/)); на [странице банка](https://halykbank.kz/business/payment/epay) — «от 0,9 %» (похоже, QR) — **проверить** | 3,5 %, минимум 25 ₸ ([freedompay.kz](https://freedompay.kz/)); у Freedom Bank — 1,2 % своим картам, 3,5 % остальным ([справка банка](https://support.bankffin.kz/business/internet-ekvajring)) | от 2,5 %, зависит от сферы и оборота ([тарифы](https://tiptoppay.kz/tarify)) | 0,95 % с Kaspi Gold по QR и счёту — по вторичным источникам; в программе «Платежи на Kaspi.kz» интернет-магазинам — индивидуально, «прочее» до 6 % ([kaspi.kz](https://kaspi.kz/webpay/partnership)) |
+| Рекуррент («Семья+») | «Оплата по подписке» и сохранённая карта заявлены | есть в API: признак рекуррента в запросе платежа ([документация](https://docs.freedompay.kz)) | есть: подписки и оплата в один клик ([решения](https://tiptoppay.kz/payment-solutions)) | автосписания нет: счёт выставляется, клиент подтверждает сам ([пояснение](https://apipay.kz/recurring-payments-kaspi)) |
+| Фискализация | «онлайн-фискализация»: чеки в ОФД автоматически | позиции чека в запросе; касса re:Kassa на сайте — «скоро» — **проверить** | облачная онлайн-касса | Kaspi-Касса для Kaspi Pay; для удалённой оплаты — **проверить** |
+| Юрлицо | счёт в Halyk, заявка, договор; ИИН или БИН | ИП или ТОО, БИН / ИИН, сайт | ИП или ТОО из РК | ИП или ТОО со счётом Kaspi Pay |
+| Уведомления, API | API, SDK, виджет, тестовый кабинет; формат уведомлений — **проверить** в `epayment.kz/docs` | адрес результата на каждый платёж, повторы, подпись, запрос статуса, тестовый хост | виджет и API; уведомления с подписью — **проверить** | открытого API приёма платежей с самостоятельной регистрацией не нашли (§5.2) |
+| Срок подключения | «не больше недели» по публикациям — **проверить** | — | — | — |
+
+Запасной вариант той же формы — интернет-эквайринг Банка ЦентрКредит: 2,8 %, минимум 25 ₸, рекуррент заявлен, нужен счёт юрлица-резидента ([bcc.kz](https://www.bcc.kz/business/payments/ecom/)).
+
+### 5.2 Kaspi
+
+- Официальная страница программы «Платежи на Kaspi.kz» описывает заявку, договор и комиссии по сферам; API и протокола на ней нет.
+- Обзоры расходятся: студии-интеграторы пишут про ключи API в кабинете, сервисы автоматизации — что открытого API приёма платежей у Kaspi Pay нет
+  и они работают через штатную роль «Кассир» в кабинете продавца ([пример](https://aitole.kz/kaspi-api/)). Такие сервисы — не официальная интеграция:
+  для сервиса с принципом приватности №1 это лишний посредник с доступом к кассе.
+- Вывод: вопрос менеджеру Kaspi — «удалённый счёт на оплату с уведомлением на наш сервер: есть ли договор и протокол для нашей сферы». До ответа — вторым шагом (Р4).
+- Потери без Kaspi ограничены: карта Kaspi Gold — обычная карта Visa или Mastercard и проходит у любого эквайера как «карта другого банка»;
+  теряется привычная оплата в приложении и рассрочка. Мерить: доля заказов `pending → expired` на экране оплаты.
+
+### 5.3 Рекомендация
+
+1. **Сейчас:** заявки в Halyk ePay и Freedom Pay (как только есть юрлицо, Р1), шесть вопросов каждому:
+   итоговая ставка для нашей сферы и оборота; чек ККМ пробивают они или нужна своя касса; рекуррент по сохранённой карте и условия; возврат через API, полный и частичный;
+   адрес уведомления задаётся на платёж (нужно для региональных хостов); срок от заявки до боевых ключей и требования к сайту.
+2. **По умолчанию — Halyk ePay:** ниже публичная ставка, фискализация и подписка заявлены на официальной странице. **Freedom Pay — запасной и самый быстрый
+   в интеграции:** открытая документация с тестовым хостом, рекуррент и позиции чека видны в API.
+   На книге 14 900 ₸ разница 3 % против 3,5 % — ≈ 75 ₸ (`docs/HANDOFF.md` §5.1 закладывал 3 %): решают срок договора и чеки, а не ставка.
+3. **Kaspi — вторым шагом** после ответа менеджера; до тех пор на экране оплаты подсказка «Карта Kaspi Gold тоже подходит».
+4. **«Семья+» (2028):** рекуррент у карточного эквайера; тем, кто платит через Kaspi, — годовой счёт с напоминанием.
+5. Один провайдер на запуск. Второй адаптер — когда появится причина в цифрах (отказы, доля брошенных оплат).
+
+Требования эквайеров к сайту (общие): оферта, политика возврата, политика конфиденциальности, контакты и реквизиты, цены и описание услуги, HTTPS —
+это страницы из `SPEC.md` §5.2.
+
+## 6. Каталог и цены
+
+### 6.1 Структура
+
+```ts
+// lib/billing/catalog.ts — что продаём; без цен
+export interface Sku {
+  id: string;                                   // "book.digital.standard"
+  kind: "book" | "print" | "extra" | "subscription";
+  title: Record<"ru" | "kk" | "ko" | "en", string>;
+  grants: string[];                             // права: ["book:standard"], ["lang"], ["tale2"], ["family_plus"]
+  per: "storyteller" | "family" | "order";      // книга — на рассказчика; подписка — на семью; экземпляр — на заказ
+  repeatable: boolean; sellableFrom?: string;   // «Семья+» — с 2028-01-01
+  upgradesFrom?: string[];                      // Стандарт ← Короткая: доплата разницы
+}
+// lib/billing/price.ts
+export function priceFor(sku: string, ctx: { region: string; orgId?: string; familyId?: string; at: Date }): Promise<{ unitKzt: number; discountKzt: number; rule?: string; version: string }>;
+```
+
+```sql
+create table public.prices (                    -- глобальная часть, без ПД; до А2г — в текущей базе
+  sku text not null, region text not null default '*', currency text not null default 'KZT',
+  amount int not null check (amount >= 0),
+  valid_from timestamptz not null, valid_to timestamptz,
+  version text not null,                        -- "2027-03"
+  primary key (sku, region, valid_from)
+);
+create table public.org_prices (                -- региональная, рядом с orgs (#587); после волны А5
+  org_id uuid not null references public.orgs(id), sku text not null,
+  amount_kzt int not null check (amount_kzt >= 0),
+  valid_from timestamptz not null default now(), valid_to timestamptz, note text,
+  primary key (org_id, sku, valid_from)
+);
+```
+
+- Порядок расчёта: цена центра (`org_prices`, если семья с `org_id` и платит центр) → правило (`second_book`, доплата при смене версии) → базовая цена региона → `*`.
+- Умолчания цен продублированы в `lib/billing/defaults.ts`: без базы (`mock`, тесты, локально) экран оплаты работает; тест сверяет умолчания с последней миграцией цен.
+- Смена цены — новая строка `prices` миграцией или из админки (действие оператора, запись в `access_log`); старые заказы хранят свой снимок.
+- Цены от доллара по курсу 460 (план 28.11, `docs/HANDOFF.md` §5.1) не делаем: экономика задаёт цены в тенге.
+
+### 6.2 Что меняется в коде
+
+| Файл | Что |
+| --- | --- |
+| `lib/billing/{catalog,price,rules,defaults,index}.ts` + тесты | новое (Z6) |
+| `lib/payments/index.ts`, `plans.ts`, `langs.ts` | константы цен и `quoteKzt` уходят в `lib/billing`; остаются порт и адаптеры; `index.test.ts` («цены из финмодели») переписывается на новый прайс |
+| `app/(family)/checkout/[token]/*`, `extras/[token]/page.tsx`, `f/[token]/tales/page.tsx`, `lib/tale/index.ts` | читают каталог и `priceFor`; один компонент `OfferCard` (Z4) |
+| `app/api/checkout/route.ts`, `orders.ts` | заказ в `orders`; `DemoOrderStore` → `OrderStore` |
+| `lib/interview/repo.ts` (`bookPaid`), `lib/tale/access.ts`, `app/api/families/[token]/langs/*` | читают `entitlements` |
+| `app/admin/families/_lib/*` | «оплачено» — из `orders` и `entitlements`, по № заказа, без имён |
+| `supabase/migrations/<дата>_orders.sql`, `<дата>_prices.sql` | §2, §6.1 |
+
+### 6.3 Цены экономики против кода
+
+| Что | В коде сегодня | Экономика (промпт 3B) | Действие |
+| --- | --- | --- | --- |
+| Цифровая книга, три версии | 6 900 / 14 900 / 24 900 ₸ | 12 900 / 14 900 / 16 900 ₸ | новые строки `prices`; смысл версий — Р11 и #588 |
+| Печатная книга | 39 900 / 59 900 ₸ | 39 900 / 59 900 ₸ | без изменений |
+| Вторая книга в семье | −40 % (в документах; в коде правила нет) | −20 % | правило `second_book` в `lib/billing/rules.ts` |
+| «Семья+» | «Семейный архив» 1 490 ₸ в месяц, «скоро» | 9 900 ₸ в год, с 2028 | SKU `sub.family_plus.year`, `sellableFrom = 2028-01-01`; строка «архив 1 490 ₸» снимается с витрины |
+| Сказка 2.0, доп. язык | 6 900 ₸, 4 900 ₸ (черновик) | нет данных | Р11 |
+| «Скоро»: экземпляр 17 900, видео 14 900, древо 9 900, перевод 4 900, «Наследие» 89 900 ₸ | есть | нет данных | Р11 |
+| B2B центра | 25 000 ₸ за историю | нет данных | `org_prices`, Р17 |
+
+### 6.4 «Семья+» (2028) — что заложить уже сейчас
+
+- `entitlements.ends_at` и `source` есть с первого дня; подписка — это право со сроком, а не отдельный механизм.
+- Рекуррент: галочка согласия на автосписание при первой оплате, `saveCard`, токен карты хранится у провайдера, у нас — ссылка на него шифртекстом.
+- Продление: письмо за 7 дней, списание, три попытки за 7 дней, затем право истекает. Без подписки книга, голос и PDF остаются
+  (`docs/HANDOFF.md` §5.1: «книга растёт», а не плата за хранение) — состав подписки подтвердить (Р11).
+- К запуску в марте 2027 ничего из этого не включается: достаточно, чтобы выбранный эквайер рекуррент умел (вопрос 3 из §5.3).
+
+## 7. Проверки перед включением живых платежей (S3a, S3c)
+
+1. Уведомление с неверной подписью — 400 и тревога; с верной, но другой суммой — заказ не оплачен, тревога.
+2. Одно уведомление, присланное три раза, — одно право и одно письмо.
+3. Два одновременных нажатия «Оплатить» — один заказ.
+4. Оплата прошла, уведомление не пришло — сверка открывает права не позже чем через 20 минут.
+5. Страница возврата без уведомления прав не открывает; чужой `order` в адресе не показывает чужой заказ.
+6. В журналах, боте, `payment_events`, письмах нет почт, масок карт, имён.
+7. Первая живая оплата командой на минимальную позицию → чек виден у ОФД → возврат → чек возврата.
+8. Демо-заказы не попадают в выручку; обычная семья в Production не может оплатить демо.
