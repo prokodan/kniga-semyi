@@ -229,6 +229,7 @@ export function helpText(v2: boolean): string {
     "/costs — расход ИИ по шагам: день / неделя / месяц, $ и ₸",
     "/flags — флаги и режимы семьи (без семей)",
     "/work — открытые PR: код чата, номер, сколько висит, проверки",
+    "/runner — свой раннер: в сети / офлайн, HEAVY_RUNNER и LIGHT_RUNNER, кто переключил, очередь job",
     "",
     "<b>Продукт</b>",
     ...Object.entries(PRODUCT_COMMANDS).map(([c, t]) => `${c} — ${e(t.replace(/^\S+\s/, ""))}`),

@@ -26,6 +26,10 @@ export type BotConfig = {
   vercelEnv?: string;
   /** P1b: порог тревоги /unit — доля цены книги, выше которой p90 расхода ИИ на книгу (BOT_UNIT_ALERT_PCT, проценты). */
   unitAlertShare?: number;
+  /** P1e: раннер офлайн дольше N минут (RUNNER_OFFLINE_MIN, по умолчанию 20) → переключить проверки в облако. */
+  runnerOfflineMin: number;
+  /** P1e: ссылка на ВМ в консоли Oracle (ORACLE_INSTANCE_URL); нет — общая страница Compute. */
+  oracleUrl: string;
 };
 
 // ---------- P1a: константы сервиса ----------
@@ -69,6 +73,25 @@ export const ALERTS = {
   repeatHours: 6,
 } as const;
 
+/** P1e: сторож своего раннера. Переменная репозитория → метка раннера, на которую её ставит Данил (docs/RUNNER.md). */
+export const RUNNER = {
+  watched: [
+    { variable: "HEAVY_RUNNER", label: "kniga-heavy" },
+    { variable: "LIGHT_RUNNER", label: "kniga-light" },
+  ],
+  /** Куда переключаем — облако. */
+  cloud: "ubuntu-latest",
+  /** Job в очереди «Waiting for a runner» дольше N минут — отменить и перезапустить в облаке. */
+  queueMin: 20,
+  /** Повтор тревоги, пока раннер офлайн, — не чаще раза в N часов. */
+  repeatHours: 2,
+  /** Отменённый прогон, который так и не остановился за N минут, больше не ждём. */
+  rerunGiveUpMin: 60,
+  /** За один заход отменяем не больше N прогонов. */
+  maxCancelPerTick: 10,
+  oracleDefaultUrl: "https://cloud.oracle.com/compute/instances",
+} as const;
+
 function read(name: string): string | undefined {
   const v = process.env[name];
   return v && v.trim() !== "" ? v.trim() : undefined;
@@ -101,6 +124,11 @@ export function getBotConfig(): BotConfig {
     limits: { dbBytes: mb("BOT_DB_LIMIT_MB", DEFAULT_DB_LIMIT_MB), storageBytes: mb("BOT_STORAGE_LIMIT_MB", DEFAULT_STORAGE_LIMIT_MB) },
     vercelEnv: read("VERCEL_ENV"),
     unitAlertShare: pct("BOT_UNIT_ALERT_PCT", UNIT_ALERT_SHARE_DEFAULT),
+    runnerOfflineMin: (() => {
+      const n = Number(read("RUNNER_OFFLINE_MIN"));
+      return Number.isFinite(n) && n > 0 ? n : 20;
+    })(),
+    oracleUrl: read("ORACLE_INSTANCE_URL") ?? RUNNER.oracleDefaultUrl,
   };
 }
 

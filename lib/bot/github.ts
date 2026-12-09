@@ -34,6 +34,12 @@ export type GhRun = {
 /** Последнее превью Vercel (GitHub Deployments): адрес и коммит. */
 export type Preview = { url: string; ref: string; sha: string; created_at: string };
 
+/** P1e: раннер репозитория (GET /actions/runners). */
+export type GhRunner = { id: number; name: string; status: "online" | "offline"; busy: boolean; labels: { name: string }[] };
+
+/** P1e: job в очереди «Waiting for a runner». */
+export type QueuedJob = { runId: number; jobId: number; labels: string[]; createdAt: string };
+
 export type Milestone = { number: number; title: string; open_issues: number; closed_issues: number; html_url: string };
 
 export interface GithubApi {
@@ -54,6 +60,19 @@ export interface GithubApi {
   checksFor(sha: string): Promise<Checks | null>;
   /** P1a /status: голова main — sha и время коммита. */
   mainHead(): Promise<{ sha: string; at: string | null } | null>;
+  /** P1e: раннеры репозитория (нужно Administration: Read). 403 → GithubError(403). Без кэша. */
+  listRunners(): Promise<GhRunner[]>;
+  /** P1e: значение переменной репозитория; null — переменной нет (404). 403 → GithubError(403). */
+  getVariable(name: string): Promise<string | null>;
+  /** P1e: PATCH переменной (нужно Variables: Read and write). */
+  setVariable(name: string, value: string): Promise<void>;
+  /** P1e: job в статусе queued у незавершённых прогонов (queued + in_progress), с метками. */
+  listQueuedJobs(): Promise<QueuedJob[]>;
+  /** P1e: отмена прогона, затем (когда он остановился) перезапуск упавших и отменённых job. */
+  cancelRun(runId: number): Promise<void>;
+  /** completed — прогон остановился и его можно перезапускать. */
+  runStatus(runId: number): Promise<string | null>;
+  rerunFailedJobs(runId: number): Promise<void>;
 }
 
 /** Сводка обязательных проверок PR: сколько зелёных, красных, ещё идут (из 4); имена красных. */
@@ -166,6 +185,49 @@ export function createGithub(opts: {
         if (err instanceof GithubError && (err.status === 403 || err.status === 404)) return null;
         throw err;
       }
+    },
+    async listRunners() {
+      const res = await call<{ runners: GhRunner[] }>("GET", "/actions/runners?per_page=100");
+      return res.runners ?? [];
+    },
+    async getVariable(name) {
+      try {
+        return (await call<{ value: string }>("GET", `/actions/variables/${encodeURIComponent(name)}`)).value;
+      } catch (err) {
+        if (err instanceof GithubError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    async setVariable(name, value) {
+      await call("PATCH", `/actions/variables/${encodeURIComponent(name)}`, { name, value });
+    },
+    async listQueuedJobs() {
+      type Job = { id: number; status: string; labels?: string[]; created_at?: string };
+      const out: QueuedJob[] = [];
+      for (const status of ["queued", "in_progress"] as const) {
+        const runs = await call<{ workflow_runs: { id: number }[] }>("GET", `/actions/runs?status=${status}&per_page=50`);
+        for (const r of runs.workflow_runs ?? []) {
+          const jobs = await call<{ jobs: Job[] }>("GET", `/actions/runs/${r.id}/jobs?filter=latest&per_page=100`);
+          for (const j of jobs.jobs ?? []) {
+            if (j.status === "queued" && j.created_at) out.push({ runId: r.id, jobId: j.id, labels: j.labels ?? [], createdAt: j.created_at });
+          }
+        }
+      }
+      return out;
+    },
+    async cancelRun(runId) {
+      await call("POST", `/actions/runs/${runId}/cancel`);
+    },
+    async runStatus(runId) {
+      try {
+        return (await call<{ status: string }>("GET", `/actions/runs/${runId}`)).status;
+      } catch (err) {
+        if (err instanceof GithubError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    async rerunFailedJobs(runId) {
+      await call("POST", `/actions/runs/${runId}/rerun-failed-jobs`);
     },
     async mainHead() {
       try {

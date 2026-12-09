@@ -3,7 +3,7 @@ import { normalizeMetrics, type ProductMetrics } from "@/lib/analytics/metrics";
 import type { BotConfig } from "./config";
 import type { DigestStats } from "./digest";
 import { aiLine, buildDigest, greeting, redChecks } from "./digest";
-import { type Checks, type GhRun, type GithubApi, type Preview } from "./github";
+import { type Checks, type GhRun, type GhRunner, type GithubApi, type Preview } from "./github";
 import { createBot } from "./handler";
 import { HEALTH, MENU, MENU_V2 } from "./keyboards";
 import { DEFAULT_PREFS, decide, isQuietTime } from "./notify";
@@ -25,6 +25,8 @@ const cfg: BotConfig = {
   vercelUrl: "https://vercel.com/prokodan/kniga-semyi",
   limits: { dbBytes: 500 * 1024 * 1024, storageBytes: 1024 * 1024 * 1024 },
   vercelEnv: "production",
+  runnerOfflineMin: 20,
+  oracleUrl: "https://cloud.oracle.com/compute/instances",
 };
 
 const DEMO_TOKEN = "demo-token-secret-123";
@@ -68,6 +70,25 @@ class FakeGh implements GithubApi {
   async checksFor() {
     return this.checks;
   }
+  runners: GhRunner[] = [];
+  variables: Record<string, string> = {};
+  async listRunners() {
+    return this.runners;
+  }
+  async getVariable(name: string) {
+    return this.variables[name] ?? null;
+  }
+  async setVariable(name: string, value: string) {
+    this.variables[name] = value;
+  }
+  async listQueuedJobs() {
+    return [];
+  }
+  async cancelRun() {}
+  async runStatus() {
+    return null;
+  }
+  async rerunFailedJobs() {}
   async mainHead() {
     return { sha: "abcdef1234567890", at: "2026-12-07T05:00:00Z" };
   }
@@ -665,6 +686,58 @@ describe("P1a: пульт сервиса (bot_v2)", () => {
     await bot({ now: new Date(t.getTime() + 5 * 60_000) }).alertsTick(null);
     expect(tg.sent.at(-1)!.html).toContain("🔴 База Supabase: 460 МБ из 500 МБ (92%)");
     expect(tg.sent.at(-1)!.html).not.toContain("Прошло");
+  });
+
+  describe("P1e: сторож раннера в тике тревог и /runner", () => {
+    const heavyOffline = () => {
+      gh.runners = [{ id: 1, name: "kniga-heavy-1", status: "offline", busy: false, labels: [{ name: "kniga-heavy" }] }];
+      gh.variables = { HEAVY_RUNNER: "kniga-heavy" };
+    };
+
+    it("раннер офлайн дольше порога: тик переключает переменную и шлёт тревогу в группу (со звуком)", async () => {
+      v2on = true;
+      heavyOffline();
+      await bot({ now: T }).alertsTick({ ok: true, http: 200, json: { status: "ok" } });
+      await bot({ now: new Date(T.getTime() + 20 * 60_000) }).alertsTick({ ok: true, http: 200, json: { status: "ok" } });
+      expect(gh.variables.HEAVY_RUNNER).toBe("ubuntu-latest");
+      const m = tg.sent.find((x) => x.html.includes("🛑 Раннер"))!;
+      expect(m.html).toContain("не в сети 20 мин. Проверки переключены в облако.");
+      expect(m.html).toContain("cloud.oracle.com");
+    });
+
+    it("без bot_v2 и на staging сторож не работает", async () => {
+      heavyOffline();
+      v2on = false;
+      await bot({ now: T }).alertsTick(null);
+      await bot({ now: new Date(T.getTime() + 60 * 60_000) }).alertsTick(null);
+      expect(gh.variables.HEAVY_RUNNER).toBe("kniga-heavy");
+      v2on = true;
+      const staging = { ...cfg, vercelEnv: "preview" };
+      await bot({ now: T, cfg: staging }).alertsTick(null);
+      await bot({ now: new Date(T.getTime() + 60 * 60_000), cfg: staging }).alertsTick(null);
+      expect(gh.variables.HEAVY_RUNNER).toBe("kniga-heavy");
+    });
+
+    it("ошибка сторожа не ломает тик тревог сервиса", async () => {
+      v2on = true;
+      gh.listRunners = async () => {
+        throw new Error("boom");
+      };
+      ops.queue = async () => ({ stuck: { count: 1, oldestMin: 20 }, failed: 0, refresh: null });
+      expect((await bot({ now: T }).alertsTick(null)).sent).toBe(true);
+    });
+
+    it("/runner — статус раннеров и переменных; без bot_v2 молчит", async () => {
+      heavyOffline();
+      v2on = false;
+      await bot().handleUpdate(msg(GROUP, 1, "/runner"));
+      expect(tg.sent).toHaveLength(0);
+      v2on = true;
+      await bot().handleUpdate(msg(GROUP, 1, "/runner"));
+      const html = tg.sent[0]!.html;
+      expect(html).toContain("🔴 kniga-heavy-1 — не в сети");
+      expect(html).toContain("HEAVY_RUNNER = <code>kniga-heavy</code> — не переключали");
+    });
   });
 
   it("выключенные «Тревоги сервиса» — не шлёт; без флага — заход ничего не делает", async () => {
