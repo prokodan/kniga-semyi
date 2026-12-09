@@ -42,14 +42,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Только docs/** и *.md → облегчённый ci: линтер и тесты (часть тестов читает docs/, напр. glossary.md); остальное пропущено.
+      # Только docs/** и *.md (и только в PR) → облегчённый ci: линтер + тесты, читающие docs/; остальное пропущено.
       - name: Типы
         if: env.DOCS_ONLY != 'true'
         run: npm run typecheck
       - name: Линтер
         run: npm run lint
       - name: Тесты
+        if: env.DOCS_ONLY != 'true'
         run: npm run test
+      # Полный набор — ≈ 1,5–2 мин; из него docs/ читает только glossary.test.ts, остальные два — чистые функции про пути docs/.
+      # Появился тест, читающий docs/ или корневой *.md, — добавьте его в этот список (на push в main идёт полный npm run test).
+      - name: Тесты, читающие docs/ (облегчённый ci)
+        if: env.DOCS_ONLY == 'true'
+        run: npx vitest run content/packs/koryo/glossary.test.ts lib/flags/line.test.ts scripts/vercel-ignore.test.ts
       - name: Миграции (PGlite)
         if: env.DOCS_ONLY != 'true'
         run: npm run db:check

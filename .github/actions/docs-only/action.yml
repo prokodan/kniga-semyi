@@ -1,7 +1,7 @@
 name: docs-only
 description: >-
   CI-диета (z6/p2-ci-diet): определяет, что изменения — только docs/** и *.md в корне. Список файлов берётся из API
-  (PR — pulls/N/files, push в main — compare before...sha), checkout с историей не нужен. Результат — output docs_only
+  (только PR — pulls/N/files; на push в main и в ночном / ручном запуске всегда полный прогон), checkout с историей не нужен. Результат — output docs_only
   и переменная DOCS_ONLY=true|false в env job. Любая неясность (нет списка, ≥ 300 файлов, переименование из кода в docs,
   расписание, ручной запуск) — false, то есть полный прогон. Пропуск делается ШАГАМИ внутри job (if: env.DOCS_ONLY != 'true'),
   а не paths на уровне workflow: иначе обязательная проверка зависает в «Expected» и PR не сливается.
@@ -18,8 +18,6 @@ runs:
         GH_TOKEN: ${{ github.token }}
         EVENT: ${{ github.event_name }}
         PR: ${{ github.event.pull_request.number }}
-        BEFORE: ${{ github.event.before }}
-        AFTER: ${{ github.sha }}
         REPO: ${{ github.repository }}
       run: |
         set -uo pipefail
@@ -28,11 +26,6 @@ runs:
         jqf='.[] | .filename, (.previous_filename // empty)'
         if [ "$EVENT" = "pull_request" ] && [ -n "$PR" ]; then
           files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq "$jqf" 2>/dev/null) && ok=1
-        elif [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ -n "${BEFORE//0/}" ]; then
-          if out=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" 2>/dev/null); then
-            n=$(jq '.files | length' <<< "$out")
-            if [ "$n" -lt 300 ]; then files=$(jq -r '.files[] | .filename, (.previous_filename // empty)' <<< "$out"); ok=1; fi
-          fi
         fi
         nondoc=0
         while IFS= read -r f; do
