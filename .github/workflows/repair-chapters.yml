@@ -48,6 +48,10 @@ jobs:
       STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
       STG_SITE: ${{ secrets.STAGING_URL }}
+      # А1б: /process — служебным токеном HMAC(CRON_SECRET, id семьи); секрет — Supabase Vault базы цели, иначе GitHub Secret
+      GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
       REPAIR_TARGET: ${{ inputs.target || 'prod' }}
       REPAIR_FAMILIES: ${{ inputs.families }}
       REPAIR_APPLY: ${{ inputs.apply && '1' || '0' }}
@@ -61,6 +65,15 @@ jobs:
           if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; site="$STG_SITE"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; site="$PROD_SITE"; fi
           if [ -z "$url" ] || [ -z "$key" ] || [ -z "$site" ]; then echo "::error::Нет секретов Supabase / адреса сайта для $TARGET"; exit 1; fi
           { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; echo "PROD_URL=$site"; } >> "$GITHUB_ENV"
+          if [ "$TARGET" = "staging" ]; then db="$STG_DB_URL"; else db="$PROD_DB_URL"; fi
+          secret=""
+          if [ -n "$db" ]; then
+            # тот же секрет, что у таймера pg_cron этой базы (миграция 20261125200000_cron_kick.sql) — значит, и у её сайта
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          if [ -n "$secret" ]; then echo "::add-mask::$secret"; echo "CRON_SECRET=$secret" >> "$GITHUB_ENV"; fi
           echo "### repair-chapters: $TARGET" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
         with:

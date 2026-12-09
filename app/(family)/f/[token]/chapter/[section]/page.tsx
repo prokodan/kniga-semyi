@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Глава · Книга семьи"
 export default async function SectionRoute({ params }: { params: Promise<{ token: string; section: string }> }) {
   const { token, section: key } = await params;
   const fv = await getFamilyByToken(token);
-  if (!fv) return <LinkNotFound />;
+  if (!fv) return <LinkNotFound token={token} />;
   if (!flag("book_nav", { familyId: fv.family.id, labs: fv.family.labs })) notFound();
   const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
   const section = view ? sectionByKey(view, key) : null;

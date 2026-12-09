@@ -43,7 +43,7 @@ export default async function ChapterPage({
   if (!token) return <LinkNotFound />;
 
   const data = await loadChapter(storyId, { token });
-  if (!data || data.story.status === "skipped") return <LinkNotFound />; // ответ-отказ — не глава
+  if (!data || data.story.status === "skipped") return <LinkNotFound token={token} />; // ответ-отказ — не глава
   const { storyteller, family } = data;
   // чат U (флаг name_spelling): правки имён семьи — при показе разворота RU | KR; без флага — тексты как есть
   const spell = await familySpeller({ familyId: family.id, labs: family.labs });

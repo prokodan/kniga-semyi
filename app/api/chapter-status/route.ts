@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { fireRefresh, loadFastView, sqlRefreshStore } from "@/lib/book/assemble/refresh";
 import { getDbOrNull } from "@/lib/db";
+import { familyRefByToken } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
@@ -24,8 +25,7 @@ export async function GET(req: Request) {
   if (!(LIFE_BLOCKS as readonly string[]).includes(section)) return json({ error: "bad_request" }, 400);
   const db = getDbOrNull();
   if (!db) return json(IDLE);
-  const { data: fam } = await db.from("families").select("id, labs").eq("access_token", token).maybeSingle();
-  const family = fam as { id: string; labs?: string[] | null } | null;
+  const family = await familyRefByToken(token); // А1б: по хэшу ссылки
   if (!family) return json({ error: "not_found" }, 404);
   if (!flag("chapter_fast", { familyId: family.id, labs: family.labs ?? [] })) return json({ error: "not_found" }, 404);
   const { data: st } = await db.from("storytellers").select("id").eq("family_id", family.id).order("created_at", { ascending: true }).limit(1).maybeSingle();

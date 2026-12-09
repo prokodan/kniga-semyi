@@ -2,12 +2,15 @@
 // токеном; «Показать данные семьи» с обязательной причиной (журнал access_log + тревога в бот) открывает имя и ссылки
 // на 15 минут. Без server action внутри (они приходят пропсами) — компонент рисуется в тесте-стороже
 // (_ui/FamilyCard.test.ts): фикстура с именем и токеном → в HTML их нет, кроме демо и раскрытых.
+// А1б: «Перевыпустить ссылку» (./ReissueForm) — у любой семьи, включая демо; новая ссылка показывается один раз.
 import { Badge, fmtUsd, inputCls } from "@/components/admin/ui";
 import { flag, flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
 import { REASON_CODES, REASON_RU, REVEAL_MINUTES } from "@/lib/privacy/config";
 import { gapsLabel, priceLabel, type AdminFamily } from "../_lib/families";
+import { ReissueForm, type ReissueState } from "./ReissueForm";
 
 type Action = (fd: FormData) => void | Promise<void>;
+type ReissueAction = (prev: ReissueState, fd: FormData) => Promise<ReissueState>;
 
 const BOOK: Record<AdminFamily["book"]["status"], { label: string; tone: "ok" | "near" | "over" | "off" | "info" }> = {
   none: { label: "нет книги", tone: "off" },
@@ -101,7 +104,20 @@ function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: s
   );
 }
 
-export function FamilyCard({ f, returnTo, labAction, revealAction }: { f: AdminFamily; returnTo: string; labAction: Action; revealAction: Action }) {
+export function FamilyCard({
+  f,
+  returnTo,
+  labAction,
+  revealAction,
+  reissueAction,
+}: {
+  f: AdminFamily;
+  returnTo: string;
+  labAction: Action;
+  revealAction: Action;
+  /** А1б: «Перевыпустить ссылку» (и у демо). Нет — кнопки нет. */
+  reissueAction?: ReissueAction;
+}) {
   const b = BOOK[f.book.status];
   // какие флаги действуют у семьи на этом окружении (окружение + флаги «всем» + labs с «!»)
   const values = flagValues({ familyId: f.id, labs: f.labs });
@@ -166,6 +182,7 @@ export function FamilyCard({ f, returnTo, labAction, revealAction }: { f: AdminF
       ) : (
         <RevealForm f={f} returnTo={returnTo} revealAction={revealAction} />
       )}
+      {reissueAction ? <ReissueForm familyId={f.id} action={reissueAction} /> : null}
       <LabToggles f={f} returnTo={returnTo} labAction={labAction} />
     </li>
   );

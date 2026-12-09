@@ -18,7 +18,7 @@ export default async function LangConsentPage({ params, searchParams }: { params
   const { token } = await params;
   const { to } = await searchParams;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const { family, storyteller } = view;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   const choice = BOOK_LANG_CHOICES.find((c) => c.id === to);

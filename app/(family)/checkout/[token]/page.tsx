@@ -27,7 +27,7 @@ export default async function CheckoutPage({
   const fromRecord = (await searchParams).from === "record";
   const recordHref = fromRecord ? `/record/${token}` : undefined;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
 
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
   const voice = flag("question_voice", { familyId: view.family.id, labs: view.family.labs ?? null });

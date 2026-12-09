@@ -10,6 +10,7 @@ import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/ty
 import { loadStoryTexts, mirrorRows, withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
 import { mergeEntities, rankEntities, type EntityDraft } from "./entities";
 import { effectiveBookLangs } from "./langs";
+import { tokenService } from "@/lib/db/token-service";
 
 export type PipelinePatch = Partial<
   Pick<
@@ -411,9 +412,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
     return { base64: buf.toString("base64"), mimeType: audioMime(blob.type, audioUrl), bytes: buf.length };
   }
   async checkFamilyToken(familyId: string, token: string) {
-    const { data, error } = await this.db.from("families").select("id").eq("id", familyId).eq("access_token", token).maybeSingle();
-    if (error) throw new Error(`проверка ссылки семьи: ${error.message}`);
-    return Boolean(data);
+    return tokenService(this.db).matches(familyId, token); // А1б: по хэшу ссылки или служебный токен (kick)
   }
   async nameHints(story: Story) {
     try {

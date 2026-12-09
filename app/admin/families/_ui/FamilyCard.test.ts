@@ -61,6 +61,18 @@ describe("А1е: карточки /admin/families без имён и ссыло�
     expect(out).toContain("данные открыты");
   });
 
+  it("А1б: «Перевыпустить ссылку» у каждой семьи (и у демо) — с причиной, без токена в HTML", () => {
+    const reissue = async () => null;
+    const out = buildAdminFamilies(rows(), { revealed: new Set(), salt: "e2e-salt" })
+      .map((f) => renderToStaticMarkup(createElement(FamilyCard, { f, returnTo: "/admin/families", labAction: noop, revealAction: noop, reissueAction: reissue })))
+      .join("\n");
+    expect(out).toContain(`data-reissue="${REAL}"`);
+    expect(out).toContain(`data-reissue="${DEMO}"`);
+    expect(out).toContain("Перевыпустить ссылку");
+    expect(out).not.toContain(SECRET_TOKEN);
+    expect(out).not.toContain("data-new-link");
+  });
+
   it("следов режимов версий нет", () => {
     const out = html();
     expect(out).not.toMatch(/data-version|Версия:|новая v2|v2\+/);

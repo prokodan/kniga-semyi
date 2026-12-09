@@ -1,0 +1,86 @@
+name: family-tokens
+
+# А1б (ADR 0002 §6): перенос ссылок семей в family_tokens — scripts/family-tokens.ts. Только вручную; по умолчанию staging и dry run.
+#   step = hash — хэши открытых families.access_token → family_tokens (только добавляет, повтор безопасен);
+#   step = null — families.access_token := null у семей, где есть действующий хэш их токена; apply требует confirm
+#                 ровно «ОБНУЛИТЬ ТОКЕНЫ <N>», N — число семей в плане (dry run его покажет). Иначе отказ без изменений.
+# Перед записью скрипт сверяет отпечаток перца с /api/health сайта цели: TOKEN_PEPPER в GitHub должен совпасть с Vercel
+# (Production — секрет TOKEN_PEPPER; Preview / staging — STAGING_TOKEN_PEPPER, а если его нет — TOKEN_PEPPER).
+# Порядок: TOKEN_PEPPER в Vercel → выкладка (migrate прошёл) → hash: dry run → apply → старые ссылки открываются → null: dry run → apply.
+# Отчёт → Summary и комментарий в issue (если указана): только числа и короткие id, без токенов, хэшей и имён.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Какая база: staging — база превью, prod — боевая"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      step:
+        description: "hash — записать хэши; null — обнулить открытые токены (после hash и проверки ссылок)"
+        type: choice
+        options: ["hash", "null"]
+        default: hash
+      apply:
+        description: "Записать (иначе только показать план)"
+        type: boolean
+        default: false
+      confirm:
+        description: "Только для step = null и apply: ровно «ОБНУЛИТЬ ТОКЕНЫ <N>», N — из dry run"
+        required: false
+        default: ""
+      issue:
+        description: "Номер issue для комментария с планом / результатом (пусто — не писать)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: family-tokens-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  tokens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      PROD_PEPPER: ${{ secrets.TOKEN_PEPPER }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+      STG_PEPPER: ${{ secrets.STAGING_TOKEN_PEPPER }}
+      FT_TARGET: ${{ inputs.target || 'staging' }}
+      FT_STEP: ${{ inputs.step || 'hash' }}
+      FT_APPLY: ${{ inputs.apply && '1' || '0' }}
+      FT_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Выбор базы, сайта и перца
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; site="$STG_SITE"; pepper="${STG_PEPPER:-$PROD_PEPPER}"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; site="$PROD_SITE"; pepper="$PROD_PEPPER"; fi
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
+          echo "::add-mask::$key"
+          if [ -n "$pepper" ]; then echo "::add-mask::$pepper"; fi
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; echo "SITE_URL=$site"; echo "TOKEN_PEPPER=$pepper"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/family-tokens.ts
+      - name: Комментарий в issue
+        if: always() && inputs.issue != '' && hashFiles('family-tokens-plan.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '\n[Запуск workflow](%s)\n' "$RUN_URL" >> family-tokens-plan.md
+          gh api "repos/${{ github.repository }}/issues/${ISSUE}/comments" -F body=@family-tokens-plan.md > /dev/null

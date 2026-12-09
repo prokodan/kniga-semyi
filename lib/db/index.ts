@@ -4,7 +4,7 @@ import { env, isSupabaseConfigured } from "@/lib/env";
 
 // Серверный клиент Supabase с service-ключом. Владелец — Z6.
 // Браузер никогда не ходит в базу напрямую: только через app/api/* и server actions.
-// Доступ семьи — по ссылке с токеном (families.access_token), проверка в lib/db/access.ts (I1).
+// Доступ семьи — по ссылке с токеном; в базе только его хэш (family_tokens, А1б), проверка в lib/db/access.ts и lib/db/tokens.ts.
 
 let client: SupabaseClient | null = null;
 

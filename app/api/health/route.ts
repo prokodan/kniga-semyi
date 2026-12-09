@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { getDbOrNull } from "@/lib/db";
+import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
 import { isStageMode } from "@/lib/stage";
@@ -54,6 +55,14 @@ export async function GET(req: Request) {
     }
   }
 
+  // А1б: ссылки семей — по хэшу (TOKEN_PEPPER) или по-старому; warning — что задать (без значений)
+  let tokens: TokenHealth | { error: string } | null = null;
+  try {
+    tokens = await tokenHealth(dbStatus === "ok" ? db : null);
+  } catch {
+    tokens = { error: "fetch_failed" };
+  }
+
   const ok = dbStatus !== "error";
   // #211: окружение и куда смотрит база — чтобы с телефона отличить прод от превью (staging).
   const vercelEnv = env.vercelEnv();
@@ -87,9 +96,11 @@ export async function GET(req: Request) {
         vertex_key: vertexProvider.isConfigured(), // #632: ключ и проект Vertex заданы и ключ разобрался (озвучка)
         listen_secret: Boolean(env.listenSecret()),
         cron_secret: Boolean(env.cronSecret()),
+        token_pepper: Boolean(env.tokenPepper()), // А1б: подробности — поле tokens
         team_invite_secret: Boolean(env.teamInviteSecret()), // приглашение команды /start?invite= (01.12)
       },
       cron_kick: cronKick,
+      tokens,
       commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
       region: process.env.VERCEL_REGION ?? "local",
       latency_ms: Date.now() - started,

@@ -26,7 +26,7 @@ export const metadata: Metadata = { title: "Словарь имён · Книг�
 export default async function NamesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getFamilyByToken(token);
-  if (!view) return <LinkNotFound />;
+  if (!view) return <LinkNotFound token={token} />;
   const { family } = view;
   const all = familyBookLangs(family);
   const langs = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : all;

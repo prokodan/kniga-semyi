@@ -1,0 +1,68 @@
+// А1б (ADR 0002 §6): ссылка семьи хранится в базе только хэшем. Чистые функции без базы и без server-only — их же
+// зовут скрипт переноса (scripts/family-tokens.ts) и kick-stuck: одна формула на сайт, скрипты и тесты.
+//
+//   token_hash = HMAC-SHA256(TOKEN_PEPPER, токен) → 64 hex. Токен — 32 случайных байта (64 hex), медленный хэш не нужен;
+//   «перец» (секрет вне базы) нужен, чтобы копия базы без Vercel Env не давала подобрать даже короткие старые токены.
+//
+// Виды ссылок (kind) — по фактическим маршрутам: у семьи ОДИН токен на все её адреса (/f, /record, /book, /checkout,
+// /extras, /consent, /chapter?token=, /api/books/…/pdf?token=) — это kind «family». Киоск и кабинет центра показывают
+// ссылку семьи киоска повторно (QR на экране сессии, ссылки архива) — kind «kiosk»: её токен выводится из id строки
+// family_tokens и перца (derivedLinkToken), поэтому показать её снова можно, не храня открытый текст.
+// Служебные вызовы (kick, repair-chapters) идут не с токеном семьи, а с systemToken: HMAC(CRON_SECRET, id семьи) —
+// в базе его нет, проверяется пересчётом (lib/db/tokens.ts → familyMatchesToken).
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+export const TOKEN_KINDS = ["family", "kiosk"] as const;
+export type TokenKind = (typeof TOKEN_KINDS)[number];
+
+/** Минимальная длина TOKEN_PEPPER. Короче — считаем, что перца нет (старый режим), /api/health скажет почему. */
+export const PEPPER_MIN_LENGTH = 32;
+
+export const HASH_RE = /^[0-9a-f]{64}$/;
+
+/** Перец из строки окружения: пусто или короче PEPPER_MIN_LENGTH — null. */
+export function parsePepper(raw: string | undefined | null): string | null {
+  const v = raw?.trim();
+  return v && v.length >= PEPPER_MIN_LENGTH ? v : null;
+}
+
+/** Состояние перца для /api/health: без значения. */
+export function pepperState(raw: string | undefined | null): "set" | "missing" | "too_short" {
+  const v = raw?.trim();
+  if (!v) return "missing";
+  return v.length >= PEPPER_MIN_LENGTH ? "set" : "too_short";
+}
+
+export function hashToken(token: string, pepper: string): string {
+  return createHmac("sha256", pepper).update(token, "utf8").digest("hex");
+}
+
+/** Новый токен семьи: 32 случайных байта, 64 hex (как прежний default в миграции). */
+export function newToken(): string {
+  return randomBytes(32).toString("hex");
+}
+
+/** Токен ссылки киоска / центра: выводится из id строки family_tokens — показать снова можно, хранить не нужно. */
+export function derivedLinkToken(pepper: string, rowId: string): string {
+  return createHmac("sha256", pepper).update(`kiosk-link:${rowId}`, "utf8").digest("hex");
+}
+
+/** Служебный токен для вызовов сервера к /api/stories/:id/process (kick, repair-chapters). В базе не хранится. */
+export function systemToken(cronSecret: string, familyId: string): string {
+  return createHmac("sha256", cronSecret).update(`system:${familyId.toLowerCase()}`, "utf8").digest("hex");
+}
+
+/**
+ * Отпечаток перца (8 hex): /api/health отдаёт его, скрипт переноса сверяет со своим до записи хэшей и до обнуления —
+ * иначе хэши, посчитанные другим перцем, после обнуления закрыли бы все ссылки. По отпечатку перец не восстановить.
+ */
+export function pepperFingerprint(pepper: string): string {
+  return createHmac("sha256", pepper).update("kniga-semyi:token-pepper:v1", "utf8").digest("hex").slice(0, 8);
+}
+
+/** Сравнение строк за постоянное время (разная длина — false). */
+export function sameSecret(a: string, b: string): boolean {
+  const x = Buffer.from(a, "utf8");
+  const y = Buffer.from(b, "utf8");
+  return x.length === y.length && timingSafeEqual(x, y);
+}

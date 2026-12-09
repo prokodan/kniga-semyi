@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Family, KioskVolunteer, Session, StoryStatus, Storyteller } from "@/lib/types";
 import { getDbOrNull } from "@/lib/db";
-import { getFamilyStore, MemoryFamilyStore, type FamilyStore, type FamilyView, type NewFamily } from "@/lib/db/access";
+import { familyViewForService, getFamilyStore, MemoryFamilyStore, type FamilyStore, type FamilyView, type NewFamily } from "@/lib/db/access";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { familyConsents } from "@/lib/consent";
 import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
@@ -260,14 +260,16 @@ export class SupabaseKioskStore implements KioskStore {
       await this.db.from("families").delete().eq("id", res.family.id); // не оставляем «семейную» карточку из киоска
       fail("пометка семьи киоска", error);
     }
-    return { family: data as Family, storyteller: res.storyteller };
+    // А1б: в базе токена нет (null) — отдаём выданный при создании
+    return { family: { ...(data as Family), access_token: res.family.access_token }, storyteller: res.storyteller };
   }
 
   async getElder(familyId: string) {
     if (!isUuid(familyId)) return null;
-    const { data, error } = await this.db.from("families").select("access_token").eq("id", familyId).eq("source", "kiosk").maybeSingle();
+    const { data, error } = await this.db.from("families").select("id").eq("id", familyId).eq("source", "kiosk").maybeSingle();
     if (error) fail("семья киоска", error);
-    return data ? this.families.getFamilyByToken((data as { access_token: string }).access_token) : null;
+    // А1б: ссылка семьи на экране сессии (QR) — ссылка киоска, выводимая из строки family_tokens; открытого токена в базе нет
+    return data ? familyViewForService(familyId) : null;
   }
 
   async setArchiveConsent(familyId: string, consent: boolean) {

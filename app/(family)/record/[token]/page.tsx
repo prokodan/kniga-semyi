@@ -30,7 +30,7 @@ export default async function RecordPage({
   const { token } = await params;
   const sp = await searchParams;
   const view = await getFamilyByToken(token);
-  if (!view || !view.storyteller) return <LinkNotFound />;
+  if (!view || !view.storyteller) return <LinkNotFound token={token} />;
   const welcome = welcomeState(view);
   if (welcome.show) {
     if (sp.welcome !== "done") {

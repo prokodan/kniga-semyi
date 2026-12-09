@@ -1,10 +1,12 @@
 import "server-only";
 // #201: строки для админки «Семьи» — Supabase (service-ключ) постранично или память сервера в локальном режиме.
-// А1е: имя и токен читаются, но наружу (ссылки, имя) выходят только у демо и раскрытых семей — решает
-// buildAdminFamilies (./families.ts). В логи — никогда.
+// А1е: имя читается, но наружу выходит только у демо и раскрытых семей — решает buildAdminFamilies (./families.ts).
+// А1б: открытый токен из базы не читаем (его там и не будет после переноса) — демо и раскрытым семьям ссылку даёт
+// serviceLinkToken (ссылка киоска / поддержки, отзывается «Перевыпустить ссылку»). В логи — никогда.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDbOrNull } from "@/lib/db";
-import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
+import { getFamilyStore, serviceLinkToken, type MemoryFamilyStore } from "@/lib/db/access";
+import { canSeeFamily } from "@/lib/privacy/label";
 import { clearLabOff, toggleLab } from "@/lib/flags/core";
 import type { FlagName } from "@/lib/flags/registry";
 import type { Book } from "@/lib/types";
@@ -80,7 +82,7 @@ type MemoryGlobals = {
   __demoOrderStore?: { orders: OrderPick[] };
 };
 
-export async function loadAdminFamilyRows(): Promise<{ source: "supabase" | "memory"; rows: AdminFamilyRows }> {
+export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Set()): Promise<{ source: "supabase" | "memory"; rows: AdminFamilyRows }> {
   const db = getDbOrNull();
   if (!db) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
@@ -96,7 +98,7 @@ export async function loadAdminFamilyRows(): Promise<{ source: "supabase" | "mem
       }),
     };
   }
-  const [families, stories, books, orders, usage, spines] = await Promise.all([
+  const [rawFamilies, stories, books, orders, usage, spines] = await Promise.all([
     // "*", а не список колонок: labs (#223) появится после workflow migrate — до этого страница не должна падать
     all<FamilyPick>(db, "families", "*"),
     all<StoryPick>(db, "stories", "id, family_id, status, parent_story_id, question_id, block"),
@@ -105,6 +107,13 @@ export async function loadAdminFamilyRows(): Promise<{ source: "supabase" | "mem
     loadUsage(db),
     loadSpines(db),
   ]);
+  // А1б: колонку access_token отбрасываем; ссылка — только демо и раскрытым (serviceLinkToken), сбой — без ссылки
+  const families = await Promise.all(
+    rawFamilies.map(async (f): Promise<FamilyPick> => ({
+      ...f,
+      access_token: canSeeFamily(f, revealed) ? await serviceLinkToken(f.id).catch(() => null) : null,
+    })),
+  );
   return { source: "supabase", rows: { families, stories, books, orders, usage, spines } };
 }
 

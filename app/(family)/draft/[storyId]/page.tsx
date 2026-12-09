@@ -34,7 +34,7 @@ export default async function DraftPage({
   if (!token) return <LinkNotFound />;
 
   const data = await loadChapter(storyId, { token });
-  if (!data) return <LinkNotFound />;
+  if (!data) return <LinkNotFound token={token} />;
   const { story, family } = data;
   if (story.parent_story_id) redirect(`/draft/${story.parent_story_id}?token=${encodeURIComponent(token)}`);
 

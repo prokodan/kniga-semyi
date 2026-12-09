@@ -148,6 +148,24 @@ export async function familyIdByName(name: string): Promise<string> {
   return id!;
 }
 
+/**
+ * А1б: id семьи по токену ссылки — как сайт: HMAC(TOKEN_PEPPER e2e, токен) → family_tokens; без строки-хэша —
+ * families.access_token (семьи, вставленные тестом напрямую). Открытого токена у семей с /start в базе нет.
+ */
+export async function familyIdByToken(token: string): Promise<string> {
+  const { createClient } = await import("@supabase/supabase-js");
+  const { hashToken } = await import("../lib/db/token-core");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("e2e: нужны NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY (локальный supabase)");
+  const d = createClient(url, key, { auth: { persistSession: false } });
+  const byHash = await d.from("family_tokens").select("family_id").eq("token_hash", hashToken(token, E2E_ENV.TOKEN_PEPPER)).maybeSingle();
+  if (byHash.data) return (byHash.data as { family_id: string }).family_id;
+  const { data, error } = await d.from("families").select("id").eq("access_token", token).single();
+  if (error || !data) throw new Error(`e2e: семья по ссылке не найдена: ${error?.message ?? "нет строки"}`);
+  return (data as { id: string }).id;
+}
+
 /** Страница меняется на сервере (конвейер, перевод) — перезагружаем, пока не появится нужное. */
 export async function reloadUntil(page: Page, check: () => Promise<void>, timeout = 60_000) {
   await expect(async () => {

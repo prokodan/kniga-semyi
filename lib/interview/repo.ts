@@ -13,6 +13,7 @@ import type { LineLang, NamePair } from "./question-line";
 import { namesForTranslate } from "@/lib/pipeline/entities";
 import { namesForTranslateKk } from "@/lib/pipeline/kk";
 import { isAlias } from "@/lib/entities/alias";
+import { tokenService } from "@/lib/db/token-service";
 
 export type StoryDraft = Pick<Story, "family_id" | "storyteller_id" | "session_id" | "question_id" | "block" | "transcript">;
 export type StoryPatch = Partial<Pick<Story, "question_id" | "block" | "followups" | "transcript" | "parent_story_id" | "status" | "deferred_followup" | "addition_pending" | "question_text" | "touched">>;
@@ -28,7 +29,7 @@ export interface InterviewRepo {
   updateStory(id: string, patch: StoryPatch): Promise<void>;
   /** Рассказчик принадлежит семье */
   storytellerBelongs(familyId: string, storytellerId: string): Promise<boolean>;
-  /** Токен из ссылки семьи совпадает (families.access_token) */
+  /** Токен из ссылки семьи подходит семье (А1б: по хэшу в family_tokens или служебный — lib/db/tokens.ts) */
   checkFamilyToken(familyId: string, token: string): Promise<boolean>;
   /** Имя рассказчика для фразы-связки (необязательно) */
   storytellerName?(storytellerId: string): Promise<string>;
@@ -437,9 +438,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
     return Boolean(data);
   }
   async checkFamilyToken(familyId: string, token: string) {
-    const { data, error } = await this.db.from("families").select("id").eq("id", familyId).eq("access_token", token).maybeSingle();
-    if (error) fail("проверка ссылки семьи", error);
-    return Boolean(data);
+    return tokenService(this.db).matches(familyId, token); // А1б: по хэшу ссылки или служебный токен (kick)
   }
   async storytellerName(storytellerId: string) {
     const { data } = await this.db.from("storytellers").select("name").eq("id", storytellerId).maybeSingle();

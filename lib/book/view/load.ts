@@ -12,7 +12,7 @@ import { loadChapterRows } from "@/lib/book/chapters-db";
 import { storedPieces } from "@/lib/book/pieces";
 import { chapterListenPath } from "@/lib/book/qr";
 import { getDbOrNull } from "@/lib/db";
-import { getFamilyByToken, getFamilyStore, type FamilyView, type MemoryFamilyStore } from "@/lib/db/access";
+import { familyViewForService, getFamilyStore, type FamilyView } from "@/lib/db/access";
 import { decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { loadWordChecks } from "@/lib/decisions/words-db";
@@ -65,17 +65,13 @@ export function familyHrefs(token: string, o: { nav?: boolean } = {}): BookHrefs
   };
 }
 
-/** Семья по id: у страниц семьи она уже есть (по токену), центру и киоску — читаем. */
-export async function familyById(familyId: string): Promise<FamilyView | null> {
-  const db = getDbOrNull();
-  if (!db) {
-    const store = getFamilyStore() as Partial<MemoryFamilyStore>;
-    const f = store.families?.get(familyId);
-    return f ? getFamilyStore().getFamilyByToken(f.access_token) : null;
-  }
-  const { data, error } = await db.from("families").select("access_token").eq("id", familyId).maybeSingle();
-  if (error || !data) return null;
-  return getFamilyByToken((data as { access_token: string }).access_token);
+/**
+ * Семья по id: у страниц семьи она уже есть (по токену), центру и киоску — читаем. А1б: открытого токена в базе нет —
+ * withLink (центр показывает ссылки) кладёт в family.access_token ссылку киоска / центра (lib/db serviceLinkToken);
+ * без withLink (киоск: ссылок с токеном нет) — пустая строка.
+ */
+export async function familyById(familyId: string, withLink = true): Promise<FamilyView | null> {
+  return withLink ? familyViewForService(familyId) : getFamilyStore().getFamilyById(familyId);
 }
 
 /** Текст рассказов-источников перенесённых кусков (одним запросом; без базы или сбой — без текста, только ссылки). */
@@ -139,7 +135,7 @@ export interface LoadBookViewOptions {
  * «Решений»; у центра — нет «Решений» (решает семья).
  */
 export async function loadBookView(familyId: string, opts: LoadBookViewOptions): Promise<BookView | null> {
-  const view = opts.family ?? (await familyById(familyId));
+  const view = opts.family ?? (await familyById(familyId, capabilitiesFor(opts.audience).showTokens));
   if (!view || view.family.id !== familyId) return null;
   const { family, storyteller } = view;
   const caps = capabilitiesFor(opts.audience);
