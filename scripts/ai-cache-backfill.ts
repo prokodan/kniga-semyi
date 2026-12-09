@@ -33,10 +33,10 @@ async function count(filter: string): Promise<number> {
   return total && total !== "*" ? Number(total) : 0;
 }
 /** Размеры из public.bot_limits(): база и ai_cache нет (только общий размер базы и хранилища). */
-async function limits(): Promise<{ db: number; storage: number } | null> {
+async function limits(): Promise<{ db: number; bucketsBytes: number } | null> {
   try {
     const l = await rest<{ db_bytes: number; storage_bytes: number }>("rpc/bot_limits", { method: "POST", body: "{}" });
-    return { db: Number(l.db_bytes), storage: Number(l.storage_bytes) };
+    return { db: Number(l.db_bytes), bucketsBytes: Number(l.storage_bytes) };
   } catch {
     return null;
   }
@@ -84,7 +84,7 @@ async function main() {
   const images = await count("step=eq.illustrate&output->>imageBase64=not.is.null");
   const noExpiry = await count(`expires_at=is.null&family_id=is.null&step=not.in.${shared}`);
   log(`Записей в ai_cache: ${total}; с картинкой base64 в базе: ${images}; без срока и без семьи (получат срок ${expiry.toISOString().slice(0, 10)}): ${noExpiry}.`);
-  if (before) log(`Размер базы до: **${fmtBytes(before.db)}**, хранилище: ${fmtBytes(before.storage)}.`);
+  if (before) log(`Размер базы до: **${fmtBytes(before.db)}**, хранилище: ${fmtBytes(before.bucketsBytes)}.`);
   else log("Размер базы: public.bot_limits() недоступна (миграция P1c не применена) — не показываем.");
 
   if (!APPLY) {
@@ -132,7 +132,7 @@ async function main() {
   log(`Срок ${expiry.toISOString().slice(0, 10)} поставлен записям: **${done.length}** (старые записи без семьи; общие шаги — бессрочно).`);
 
   const after = await limits();
-  if (before && after) log(`\nРазмер базы: ${fmtBytes(before.db)} → **${fmtBytes(after.db)}** (хранилище ${fmtBytes(before.storage)} → ${fmtBytes(after.storage)}). Место возвращается после VACUUM: если число не упало — выполнить \`vacuum full public.ai_cache;\`.`);
+  if (before && after) log(`\nРазмер базы: ${fmtBytes(before.db)} → **${fmtBytes(after.db)}** (хранилище ${fmtBytes(before.bucketsBytes)} → ${fmtBytes(after.bucketsBytes)}). Место возвращается после VACUUM: если число не упало — выполнить \`vacuum full public.ai_cache;\`.`);
   flush();
   if (failed) process.exit(1);
 }

@@ -2,6 +2,7 @@
 // SupabaseStore — в проде (таблицы ai_routes, ai_providers, ai_usage, ai_cache),
 // MemoryStore — в тестах и когда база не настроена.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { downloadCacheFile, readCacheRow, uploadCacheFile, upsertCacheRow } from "@/lib/db/ai-cache";
 import { CACHE_FILE_BUCKET, cacheFilePath, joinFile, readFileRef, splitFile } from "./cache-files";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, type ProviderSettings, type Route } from "./config";
 import type { AiProviderName, AiStep } from "./types";
@@ -217,21 +218,14 @@ export class SupabaseStore implements AiStore {
   }
 
   async cacheGet(hash: string) {
-    const first = await this.db.from("ai_cache").select("step, output, expires_at").eq("input_hash", hash).maybeSingle();
-    let data = first.data;
-    // А1в: база ещё без колонки срока (migrate не дошёл) — читаем как раньше
-    if (first.error && /expires_at/.test(first.error.message)) {
-      const old = await this.db.from("ai_cache").select("step, output").eq("input_hash", hash).maybeSingle();
-      data = old.data ? { ...old.data, expires_at: null } : null;
-    }
+    const data = await readCacheRow(this.db, hash);
     if (!data) return null;
     if (data.expires_at && new Date(data.expires_at) <= new Date()) return null; // истёк — ждёт очистки
     const ref = readFileRef(data.output);
     if (!ref) return data.output ?? null;
     // А1в: картинка лежит в хранилище — достаём и собираем ответ в прежнем виде; файла нет (убран очисткой) — промах кэша
-    const file = await this.db.storage.from(ref.bucket).download(ref.path);
-    if (file.error || !file.data) return null;
-    return joinFile(data.step, data.output as Record<string, unknown>, new Uint8Array(await file.data.arrayBuffer()));
+    const bytes = await downloadCacheFile(this.db, ref.bucket, ref.path);
+    return bytes ? joinFile(data.step, data.output as Record<string, unknown>, bytes) : null;
   }
 
   async cacheSet(hash: string, step: AiStep, provider: string, model: string, output: unknown, meta: CacheMeta = {}) {
@@ -241,32 +235,22 @@ export class SupabaseStore implements AiStore {
     const split = splitFile(step, output);
     if (split) {
       const path = cacheFilePath(meta.familyId, hash, split.mimeType);
-      const up = await this.db.storage
-        .from(CACHE_FILE_BUCKET)
-        .upload(path, Buffer.from(split.base64, "base64"), { contentType: split.mimeType, upsert: true });
-      if (up.error) {
-        console.error("[ai] не удалось записать файл кэша:", up.error.message);
+      const upError = await uploadCacheFile(this.db, CACHE_FILE_BUCKET, path, Buffer.from(split.base64, "base64"), split.mimeType);
+      if (upError) {
+        console.error("[ai] не удалось записать файл кэша:", upError);
         return;
       }
       stored = { ...split.rest, _file: { bucket: CACHE_FILE_BUCKET, path, mimeType: split.mimeType } };
     }
     // Колонки семьи и срока пишем только когда семья известна: повторная запись той же строки без семьи их не затирает.
-    const row = {
+    const error = await upsertCacheRow(this.db, {
       input_hash: hash,
       step,
       provider,
       model,
       output: stored,
       ...(meta.familyId ? { family_id: meta.familyId, expires_at: meta.expiresAt?.toISOString() ?? null } : {}),
-    };
-    let { error } = await this.db.from("ai_cache").upsert(row, { onConflict: "input_hash" });
-    // До migrate (нет колонок) или семьи уже нет (внешний ключ) — пишем без них, как recordUsage
-    if (error && /family_id|expires_at/.test(error.message)) {
-      const { family_id: _f, expires_at: _e, ...plain } = row as typeof row & { family_id?: string; expires_at?: string | null };
-      void _f;
-      void _e;
-      ({ error } = await this.db.from("ai_cache").upsert(plain, { onConflict: "input_hash" }));
-    }
-    if (error) console.error("[ai] не удалось записать ai_cache:", error.message);
+    });
+    if (error) console.error("[ai] не удалось записать ai_cache:", error);
   }
 }
