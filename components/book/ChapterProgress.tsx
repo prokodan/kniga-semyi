@@ -6,7 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cardCls } from "@/components/ui/Card";
-import { onceVisible, pollDelay, tabHidden } from "@/lib/poll/schedule";
+import { onceVisible, tabHidden } from "@/lib/poll/visibility";
 import type { FastStage, FastView } from "@/lib/book/assemble/refresh-core";
 
 export const POLL_MS = 5_000;
@@ -27,16 +27,14 @@ export function ChapterProgress({ token, section, initial }: { token: string; se
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let unwatch: (() => void) | undefined;
-    let changedAt = Date.now();
-    let seen = "";
-    // А1г № 6: раз в 5 с первые 2 минуты, дальше раз в 10 с, пока глава не меняется; в фоновой вкладке запросов нет
+    // А1г № 6: в фоновой вкладке запросов нет; вернулись на вкладку — опрос сразу. Шаг в видимой вкладке прежний (5 с)
     const schedule = () => {
       if (stop) return;
       if (tabHidden()) {
         unwatch = onceVisible(() => void tick());
         return;
       }
-      timer = setTimeout(tick, pollDelay(Date.now() - changedAt, POLL_MS));
+      timer = setTimeout(tick, POLL_MS);
     };
     const tick = async () => {
       try {
@@ -47,11 +45,6 @@ export function ChapterProgress({ token, section, initial }: { token: string; se
           // глава на странице поменялась (собрана, переведена или решено «рассказами») — перерисовать без перезагрузки
           if (next.state === "idle" || (next.version && next.version !== version.current && next.stage === "translate")) router.refresh();
           version.current = next.version;
-          const now = `${next.stage}|${next.version}`;
-          if (now !== seen) {
-            seen = now;
-            changedAt = Date.now();
-          }
           setView(next);
         }
       } catch {

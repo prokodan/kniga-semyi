@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { waitTitle } from "@/lib/interview/wait-text";
-import { onceVisible, pollDelay, tabHidden } from "@/lib/poll/schedule";
+import { onceVisible, tabHidden } from "@/lib/poll/visibility";
 import { translatingStep } from "@/lib/pipeline/langs";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -109,15 +109,14 @@ export function StoryWaiting({ storyId, token, initial, langs }: { storyId: stri
     let unwatch: (() => void) | undefined;
     last.current.since = Date.now();
     last.current.changed = Date.now();
-    // А1г № 6: шаг опроса растёт, если история долго не меняется (3 → 5 → 10 с; первая минута — как раньше), а в фоновой
-    // вкладке запросов нет: вернулись на вкладку — опрос сразу
+    // А1г № 6: в фоновой вкладке запросов нет; вернулись на вкладку — опрос сразу. Шаг в видимой вкладке прежний (3 с)
     function schedule() {
       if (stop) return;
       if (tabHidden()) {
         unwatch = onceVisible(() => void tick());
         return;
       }
-      timer = setTimeout(tick, pollDelay(Date.now() - last.current.changed, POLL_MS));
+      timer = setTimeout(tick, POLL_MS);
     }
     async function tick() {
       try {
