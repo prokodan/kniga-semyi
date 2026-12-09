@@ -12,6 +12,8 @@ import { ai } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
+import { type FamilySource, type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
 import { createInterview, type Interview } from "./engine";
 import type { LineLang } from "./question-line";
@@ -51,13 +53,26 @@ function memoryPacks(familyId: string): string[] | null {
   return family ? familyPacks(family, flag("culture_packs", { familyId, labs: family.labs ?? null })) : null;
 }
 
-/** #105 п. 1–2: меньше вызовов ИИ на ответ — за флагом lang_kk (окружение или labs семьи). */
+/** #105 п. 1–2: меньше вызовов ИИ на ответ — за флагом lang_kk (окружение или labs семьи; киоск — правило по источнику). */
 async function fewerCalls(familyId: string): Promise<boolean> {
+  return flagFor("lang_kk", await sourceCtxOf(familyId));
+}
+
+/**
+ * Контекст флага семьи с источником (2C-5): labs и families.source. Ошибка / нет семьи — источник «family», labs нет:
+ * решает окружение. В памяти — из локального хранилища.
+ */
+async function sourceCtxOf(familyId: string): Promise<SourceCtx> {
   const db = getDbOrNull();
-  if (!db) return flag("lang_kk");
+  if (!db) {
+    const store = getFamilyStore();
+    const f = store instanceof MemoryFamilyStore ? store.families.get(familyId) : undefined;
+    return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
+  }
   // "*": labs — колонка из миграции #223; ошибка / нет семьи — решает окружение
   const { data } = await db.from("families").select("*").eq("id", familyId).maybeSingle();
-  return flag("lang_kk", { familyId, labs: (data as { labs?: string[] } | null)?.labs ?? null });
+  const f = data as { labs?: string[]; source?: FamilySource } | null;
+  return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
 }
 
 /** #446: интервью по костяку глав (банк v2, слоты, бесплатная глава «Корни») — за флагом book_assembler. */
@@ -123,9 +138,9 @@ async function labsOf(familyId: string): Promise<string[] | null> {
  * (он показывает строку у книги с корейским), казахский — только с флагом spoken_kk.
  */
 async function lineLangs(familyId: string, wanted: readonly LineLang[]): Promise<LineLang[]> {
-  const labs = await labsOf(familyId);
-  if (!flag("book_assembler", { familyId, labs })) return [];
-  return wanted.filter((l) => l === "ko" || flag("spoken_kk", { familyId, labs }));
+  const ctx = await sourceCtxOf(familyId);
+  if (!flag("book_assembler", ctx)) return [];
+  return wanted.filter((l) => l === "ko" || flagFor("spoken_kk", ctx));
 }
 
 /**

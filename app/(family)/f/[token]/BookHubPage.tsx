@@ -16,6 +16,7 @@ import { skippedButtonText } from "@/lib/book/view/record-status";
 import { getFamilyStore, type FamilyView } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 import { entityPhotoPath } from "@/lib/tree";
@@ -43,11 +44,11 @@ export async function BookHubPage({
   welcome?: boolean;
 }) {
   const { family, storyteller } = fv;
-  const ctx = { familyId: family.id, labs: family.labs };
+  const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   const caps = capabilitiesFor("family");
   const tree = flag("family_tree", ctx);
-  const langKk = flag("lang_kk", ctx);
-  const langChange = langKk && flag("lang_change", ctx);
+  const langKk = flagFor("lang_kk", ctx);
+  const langChange = langKk && flagFor("lang_change", ctx);
   const [view, photo, gift] = await Promise.all([
     loadBookView(family.id, { audience: "family", family: fv }),
     storytellerPhoto(fv, tree),

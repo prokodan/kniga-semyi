@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { EXTRA_OPTIONS, formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
 import { getTaleView, type TaleView } from "@/lib/tale";
@@ -26,13 +27,13 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   const plan = order ? planOfOrder(order) : undefined;
   const withTale = order?.extras.includes("tale") ?? false;
   // #532: две сказки — две страницы (флаги little_story / tales_v2); без флагов — карточка сказки 1.0 как была
-  const ctx = { familyId: view.family.id, labs: view.family.labs };
+  const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   const little = flag("little_story", ctx);
-  const tale2 = flag("tales_v2", ctx);
+  const tale2 = flagFor("tales_v2", ctx);
   // D1 (флаг book_nav): «Сказка» покупается здесь — «Оформить · 6 900 ₸»; после покупки плашка и «К сказке»
   const nav = flag("book_nav", ctx);
   // #825: древо и казахский уже в книге семьи — не предлагать их как «скоро»
-  const soon = soonExtrasFor({ tree: flag("family_tree", ctx), kk: flag("lang_kk", ctx) });
+  const soon = soonExtrasFor({ tree: flag("family_tree", ctx), kk: flagFor("lang_kk", ctx) });
   const t2: TaleView | null =
     nav && tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
   const t2Open = Boolean(t2?.access?.open);

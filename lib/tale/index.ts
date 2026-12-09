@@ -26,7 +26,9 @@ import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { narratorGender, type NarratorGender } from "@/lib/book/narrator";
-import { flag, type FlagCtx } from "@/lib/flags";
+import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
+import { type SourceCtx } from "@/lib/source-rules";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
 import { isTranslatePair, translateInput } from "@/lib/ai/types";
@@ -214,7 +216,7 @@ export class TaleError extends Error {
 
 // ---------------- главы семьи ----------------
 
-type TaleFamily = Pick<Family, "id" | "name"> & Partial<Pick<Family, "labs" | "book_langs" | "culture_packs">>;
+type TaleFamily = Pick<Family, "id" | "name"> & Partial<Pick<Family, "labs" | "source" | "book_langs" | "culture_packs">>;
 type TaleStoryteller = Pick<Storyteller, "name"> & Partial<Pick<Storyteller, "id" | "gender" | "entity_id">>;
 
 interface TaleSource {
@@ -254,20 +256,20 @@ async function loadSource(familyId: string): Promise<TaleSource> {
 
 // ---------------- #466 общая база сказок v2 ----------------
 
-function flagCtx(src: TaleSource): FlagCtx {
-  return { familyId: src.family?.id, labs: src.family?.labs ?? [] };
+function flagCtx(src: TaleSource): SourceCtx {
+  return { familyId: src.family?.id, labs: src.family?.labs ?? [], source: src.family?.source ?? "family" };
 }
 
 /**
  * Общая база продукта включена: «для самых маленьких» — флаг little_story, «Сказка 2.0» — tales_v2. Выключен little_story —
  * строка 'tale' остаётся сказкой 1.0 без изменений; выключен tales_v2 — «Сказки 2.0» у семьи нет.
  */
-export function taleBaseOn(ctx: FlagCtx, kind: TaleKind = "little"): boolean {
-  return kind === "tale2" ? flag("tales_v2", ctx) : flag("little_story", ctx);
+export function taleBaseOn(ctx: SourceCtx, kind: TaleKind = "little"): boolean {
+  return kind === "tale2" ? flagFor("tales_v2", ctx) : flag("little_story", ctx);
 }
 
 /** Шрифты PDF продукта (решение Данила 01.12): little → Pangolin + Gaegu, tale2 → Kurale + Gowun Batang. */
-export function taleFontSets(ctx: FlagCtx, kind: TaleKind = "little"): TaleFontSet[] {
+export function taleFontSets(ctx: SourceCtx, kind: TaleKind = "little"): TaleFontSet[] {
   return taleBaseOn(ctx, kind) ? [kind] : [];
 }
 
@@ -281,7 +283,7 @@ const EXTRA_TYPE: Record<TaleKind, string> = { little: "tale", tale2: "tale2" };
 /** Языки сказки: русский оригинал + языки книги, на которые есть перевод с русского (картинки общие). */
 export function taleLangs(src: TaleSource): BookLang[] {
   const fam = src.family;
-  const langs = effectiveBookLangs(fam, flag("lang_kk", flagCtx(src)));
+  const langs = effectiveBookLangs(fam, flagFor("lang_kk", flagCtx(src)));
   const out: BookLang[] = ["ru", ...langs.filter((l) => l !== "ru" && isTranslatePair("ru", l))];
   return out.filter((l, i, a) => a.indexOf(l) === i);
 }

@@ -25,6 +25,7 @@
 // Запуск: Actions → repair-chapters (families, apply). По умолчанию — только показать (dry run).
 import { appendFileSync } from "node:fs";
 import { isOn } from "@/lib/flags/core";
+import { sourceAllows } from "@/lib/source-rules";
 import { isFlagName, type FlagName } from "@/lib/flags/registry";
 import type { Story, StoryText } from "@/lib/types";
 import { notSeededDemoFilter } from "@/lib/demo";
@@ -137,7 +138,7 @@ async function drive(id: string, token: string, first: Record<string, unknown>):
 // tsx запускает .ts как CommonJS — без top-level await
 async function main() {
   // "*": book_langs / labs появились миграциями — до migrate запрос не должен падать
-  const all = await rest<{ id: string; is_demo: boolean; book_langs?: string[] | null; labs?: string[] | null }[]>(`families?select=*&${notSeededDemoFilter()}&limit=1000`);
+  const all = await rest<{ id: string; is_demo: boolean; source: "family" | "kiosk"; book_langs?: string[] | null; labs?: string[] | null }[]>(`families?select=*&${notSeededDemoFilter()}&limit=1000`);
   // 2B: отсеяна только фикстура демо v1 (её пересоздаёт seed-demo) — её не трогаем ни при каком выборе. Демо v2+ («Пак», «Хан»,
   // is_demo = true) чиним как все семьи: иначе их книги отстанут от починок.
   const families = ALL_FAMILIES ? all : all.filter((f) => SEL.some((s) => f.id.startsWith(s)));
@@ -159,7 +160,7 @@ async function main() {
     const plan: Plan[] = [];
     // #298: казахские переводы ИИ — только семьям с kk в книге и флагом lang_kk (иначе translate переведёт на KR);
     // #312: флаг — у семьи в labs или у всего сайта (staging: FLAGS_ON=*); #746: запрет "!lang_kk" в labs — выключен
-    const kkOn = (fam.book_langs ?? []).includes("kk") && familyFlag("lang_kk", fam.labs);
+    const kkOn = (fam.book_langs ?? []).includes("kk") && sourceAllows("lang_kk", fam.source) && familyFlag("lang_kk", fam.labs);
     const kkTexts = kkOn && (REASONS.has("kk-script") || REASONS.has("kk-style")) ? kkRows(texts) : new Map<string, KkRow>();
     for (const s of rows) {
       if (s.parent_story_id || s.status === "skipped") continue;

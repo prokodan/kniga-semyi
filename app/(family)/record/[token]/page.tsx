@@ -4,6 +4,7 @@ import { consentV2, recordingAllowed } from "@/lib/consent";
 import { recordLoopView } from "@/lib/book/view/load";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { after } from "next/server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
@@ -75,7 +76,7 @@ export default async function RecordPage({
       // #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk), интервью по костяку
       showKk={
         flag("book_assembler", { familyId: view.family.id, labs: view.family.labs ?? null }) &&
-        flag("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null }) &&
+        flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) &&
         (st.spoken_langs ?? []).includes("kk")
       }
       ux={flag("interview_ux", { familyId: view.family.id, labs: view.family.labs ?? null })}

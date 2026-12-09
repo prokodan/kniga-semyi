@@ -17,6 +17,7 @@ import { decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { loadWordChecks } from "@/lib/decisions/words-db";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/types";
@@ -142,7 +143,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   if (!view || view.family.id !== familyId) return null;
   const { family, storyteller } = view;
   const caps = capabilitiesFor(opts.audience);
-  const ctx = { familyId: family.id, labs: family.labs };
+  const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   const assembler = flag("book_assembler", ctx);
   const multiTopic = flag("multi_topic", ctx);
   const tree = flag("family_tree", ctx);
@@ -167,7 +168,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const input = {
     familyId: family.id,
     familyName: family.name,
-    langs: effectiveBookLangs(family, flag("lang_kk", ctx)),
+    langs: effectiveBookLangs(family, flagFor("lang_kk", ctx)),
     ko: uiHasKorean(langs),
     storyteller,
     stories,

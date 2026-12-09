@@ -7,6 +7,7 @@ import { z } from "zod";
 import { errorResponse, ok, requireFamily } from "@/app/api/_family/http";
 import { EntityError, type EntityChange, type EntityOptions } from "@/lib/entities";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { shownBookLangs, translationsUpdate } from "@/lib/pipeline/langs";
 import { SPELLING_SAVED, spellingOn } from "@/lib/spelling";
@@ -20,7 +21,7 @@ export { ok, requireFamily };
  */
 export function bookOf(family: Parameters<typeof familyBookLangs>[0]): { langs: BookLang[]; shown: BookLang[]; opts: EntityOptions } {
   const langs = familyBookLangs(family);
-  const shown = langs.length > 2 ? shownBookLangs(langs, flag("lang_change", { familyId: family.id, labs: family.labs ?? null })) : langs;
+  const shown = langs.length > 2 ? shownBookLangs(langs, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : langs;
   // U3 (флаг book_assembler): правка написания склоняет от основы прежнего («Посьета» → «Посьет» не даёт «из Посьет»)
   const inflect = flag("book_assembler", { familyId: family.id, labs: family.labs ?? null });
   // чат U (флаг name_spelling): написание — заменой при показе, без переписывания глав и перевода

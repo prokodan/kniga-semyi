@@ -7,7 +7,7 @@ import { consentText } from "@/app/(family)/consent/[token]/text";
 import { errorResponse, ok, readJson, requireFamily } from "@/app/api/_family/http";
 import { markBookOutdated } from "@/lib/book/build";
 import { AccessError } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { checkoutLangDemo } from "@/lib/payments";
 import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
@@ -24,8 +24,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const { token } = await ctx.params;
     const view = await requireFamily(token);
     const { family } = view;
-    const fctx = { familyId: family.id, labs: family.labs };
-    if (!flag("lang_kk", fctx) || !flag("lang_change", fctx)) {
+    const fctx = { familyId: family.id, labs: family.labs, source: family.source };
+    if (!flagFor("lang_kk", fctx) || !flagFor("lang_change", fctx)) {
       return ok({ error: "forbidden", message: "Добавить язык пока нельзя" }, 403);
     }
     const { lang, agree } = Body.parse(await readJson(req));

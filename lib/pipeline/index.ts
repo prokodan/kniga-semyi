@@ -9,6 +9,7 @@ import { ai } from "@/lib/ai";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
 import { getAiMode } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { loadTree } from "@/lib/tree";
 import { createPipeline, STEP_BUDGET_MS, type Pipeline } from "./engine";
@@ -27,16 +28,16 @@ function getRepo(): PipelineRepo {
     return new SupabasePipelineRepo(
       db,
       BUCKETS.audio,
-      (f) => flag("lang_kk", { familyId: f.id, labs: f.labs }),
+      (f) => flagFor("lang_kk", { familyId: f.id, labs: f.labs, source: f.source }),
       (f) => flag("culture_packs", { familyId: f.id, labs: f.labs }),
       // #265: древо дописывается в шаге словаря — только семьям с флагом family_tree
       async (f) => {
         if (flag("family_tree", { familyId: f.id, labs: f.labs })) await loadTree(f.id, { write: true });
       },
       // #300: расшифровка по языку рассказа (ru+kk, kk) — только семьям с флагом spoken_kk
-      (f) => flag("spoken_kk", { familyId: f.id, labs: f.labs }),
+      (f) => flagFor("spoken_kk", { familyId: f.id, labs: f.labs, source: f.source }),
       // #418: смешанная речь (пакеты kz / ua), словарь семьи из слов пакетов, глава без «[неразборчиво]» — флаг spoken_mixed
-      (f) => flag("spoken_mixed", { familyId: f.id, labs: f.labs }),
+      (f) => flagFor("spoken_mixed", { familyId: f.id, labs: f.labs, source: f.source }),
       // #426: edit с парами «уточнение → ответ» (prompts/edit.v2.md) — только семьям с флагом book_assembler
       (f) => flag("book_assembler", { familyId: f.id, labs: f.labs }),
       // asr_v2: контекст в живую расшифровку и вторая расшифровка для книги (шаг transcribe_book) — флаг asr_v2

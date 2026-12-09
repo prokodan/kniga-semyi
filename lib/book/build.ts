@@ -20,6 +20,7 @@ import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./pdf/model";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
 import { storytellerPhotoPath } from "./photo";
@@ -84,7 +85,7 @@ export class BookBusyError extends Error {
 // ---------------- данные семьи ----------------
 
 interface BookSource {
-  family: Pick<Family, "id" | "name" | "book_langs" | "labs" | "culture_packs">;
+  family: Pick<Family, "id" | "name" | "book_langs" | "labs" | "source" | "culture_packs">;
   storyteller: Storyteller | null;
   stories: Story[];
   /** #231: строки story_texts глав — для языков без колонок (kk) */
@@ -113,7 +114,7 @@ async function loadSource(familyId: string): Promise<BookSource | null> {
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
     const stories = [...(store.stories?.values() ?? [])].filter((s) => s.family_id === familyId);
     return structuredClone({
-      family: { id: family.id, name: family.name, book_langs: family.book_langs, labs: family.labs, culture_packs: family.culture_packs },
+      family: { id: family.id, name: family.name, book_langs: family.book_langs, labs: family.labs, source: family.source, culture_packs: family.culture_packs },
       storyteller: storytellers[0] ?? null,
       stories,
     });
@@ -134,7 +135,7 @@ async function loadSource(familyId: string): Promise<BookSource | null> {
   const f = fam.data as Family;
   const storyteller = (st.data?.[0] as Storyteller) ?? null;
   return {
-    family: { id: f.id, name: f.name, book_langs: f.book_langs, labs: f.labs, culture_packs: f.culture_packs },
+    family: { id: f.id, name: f.name, book_langs: f.book_langs, labs: f.labs, source: f.source, culture_packs: f.culture_packs },
     storyteller,
     stories: list.map((s) => withStoryTexts(s, texts)),
     texts,
@@ -236,7 +237,7 @@ export interface BookLevelView extends BookLevel {
 /** #452: карточки рецептов книги — решения семьи и переводы из family_decisions; сбой чтения — рецепты без переводов. */
 async function loadRecipeCards(src: BookSource, level: BookLevel): Promise<RecipeCard[]> {
   if (!level.recipes.length) return [];
-  const langs = effectiveBookLangs(src.family, flag("lang_kk", { familyId: src.family.id, labs: src.family.labs }));
+  const langs = effectiveBookLangs(src.family, flagFor("lang_kk", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }));
   return recipeCards(level.recipes, await loadDecisions(src.family.id).catch(() => []), langs);
 }
 
@@ -369,10 +370,10 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     const origin = env.prodUrl() ?? opts.origin;
     const st = src.storyteller;
     // #231: казахский — только с флагом lang_kk (семье выключили — книга как сейчас, ru + ko)
-    const langs = effectiveBookLangs(src.family, flag("lang_kk", { familyId: src.family.id, labs: src.family.labs }));
+    const langs = effectiveBookLangs(src.family, flagFor("lang_kk", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }));
     // #340 (флаг lang_change): докупленный язык («Добавить язык», третий в book_langs) — отдельной частью книги;
     // флаг выключен — печатаем только базовую пару, как раньше
-    const extraLangs = flag("lang_change", { familyId: src.family.id, labs: src.family.labs }) ? langs.slice(2) : [];
+    const extraLangs = flagFor("lang_change", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? langs.slice(2) : [];
     // #235: страница древа — только если флаг family_tree включён семье; сбой древа книгу не роняет
     let tree: BookTree | null = null;
     if (flag("family_tree", { familyId, labs: src.family.labs })) {

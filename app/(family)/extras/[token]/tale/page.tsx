@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 
@@ -18,8 +19,8 @@ export default async function TalePage({ params, searchParams }: { params: Promi
   const { token } = await params;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound />;
-  const ctx = { familyId: view.family.id, labs: view.family.labs };
-  if ((await searchParams).kind === "tale2" && flag("tales_v2", ctx)) redirect(`/extras/${token}/tale2`);
+  const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
+  if ((await searchParams).kind === "tale2" && flagFor("tales_v2", ctx)) redirect(`/extras/${token}/tale2`);
   if (flag("little_story", ctx)) redirect(`/extras/${token}/little-story`);
   const tale = await getTaleView(view.family.id, "little");
 

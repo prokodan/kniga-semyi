@@ -8,6 +8,7 @@ import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { DraftEditor } from "@/components/draft/DraftEditor";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs, familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { langUi, retranslateNotice, shownBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
@@ -42,7 +43,7 @@ export default async function DraftPage({
   const fam = (await getFamilyByToken(token))?.family ?? null;
   const all = fam ? familyBookLangs(fam) : await familyBookLangsById(story.family_id);
   const ui = langUi(all);
-  const shown = all.length > 2 ? shownBookLangs(all, flag("lang_change", { familyId: story.family_id, labs: fam?.labs ?? null })) : all;
+  const shown = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: story.family_id, labs: fam?.labs ?? null, source: fam?.source ?? "family" })) : all;
   const linkQuote = flag("family_review", { familyId: story.family_id, labs: fam?.labs ?? null });
   // #772 (флаг book_nav): «Как в главе «…»» со страницы «Решения» — подсказка значения; сами текст не правим
   const hint = draftHintOf(sp, flag("book_nav", { familyId: story.family_id, labs: fam?.labs ?? null }));

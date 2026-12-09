@@ -4,6 +4,7 @@ import { getBookView } from "@/lib/book/build";
 import { getFamilyByToken } from "@/lib/db/access";
 import { entityService } from "@/lib/entities";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate, uiHasKorean } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -28,7 +29,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
   if (!view) return <LinkNotFound />;
   const { family } = view;
   const all = familyBookLangs(family);
-  const langs = all.length > 2 ? shownBookLangs(all, flag("lang_change", { familyId: family.id, labs: family.labs ?? null })) : all;
+  const langs = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : all;
   const ko = langs.includes("ko");
   const koUi = uiHasKorean(langs);
   const review = flag("family_review", { familyId: family.id, labs: family.labs ?? null });

@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { BLOCKS } from "@/content/questions/blocks";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { flagFor } from "@/lib/source-flag";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
@@ -23,10 +24,10 @@ export default async function TalesRoute({ params }: { params: Promise<{ token: 
   const { token } = await params;
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound />;
-  const ctx = { familyId: fv.family.id, labs: fv.family.labs };
+  const ctx = { familyId: fv.family.id, labs: fv.family.labs, source: fv.family.source };
   if (!flag("book_nav", ctx)) notFound();
   const littleOn = flag("little_story", ctx);
-  const tale2On = flag("tales_v2", ctx);
+  const tale2On = flagFor("tales_v2", ctx);
   const [little, tale2] = await Promise.all([littleOn ? safe(getTaleView(fv.family.id, "little")) : null, tale2On ? safe(getTaleView(fv.family.id, "tale2")) : null]);
   const t = encodeURIComponent(token);
 
