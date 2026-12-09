@@ -1,11 +1,11 @@
-// Кабинет АКНЦ (I13): вход по ADMIN_PIN → счётчики → семьи → архив (только с archive_consent).
+// Кабинет АКНЦ (I13): вход по PIN центра (А1е: CENTER_PIN, не ADMIN_PIN) → счётчики → семьи → архив (только с archive_consent).
 // #201: в кабинете только семьи киоска — семья /start (демо «Семья Ким») здесь не видна.
 import { expect, test } from "@playwright/test";
 import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_KIOSK_STORYTELLER } from "@/fixtures/demo/family";
-import { adminLogin } from "./support";
+import { centerLogin, E2E_ENV } from "./support";
 
 test("кабинет АКНЦ: счётчики, семьи, архив", async ({ page }) => {
-  await adminLogin(page, "/center");
+  await centerLogin(page);
   for (const tile of ["Минут голоса сохранено", "Старейшин записано", "Глав готово", "Семей через киоск"]) {
     await expect(page.getByText(tile, { exact: true })).toBeVisible();
   }
@@ -23,7 +23,7 @@ test("кабинет АКНЦ: счётчики, семьи, архив", async 
 });
 
 test("витрина «Архив АКНЦ»: книга, главы, голос; режима показа нет (он в киоске)", async ({ page }) => {
-  await adminLogin(page, "/center");
+  await centerLogin(page);
   await page.getByRole("link", { name: "Архив АКНЦ" }).click();
   await page.waitForURL(/\/center\/archive/);
   await expect(page.getByRole("heading", { level: 2, name: DEMO_KIOSK_STORYTELLER.name })).toBeVisible();
@@ -37,4 +37,26 @@ test("витрина «Архив АКНЦ»: книга, главы, голос
   // старая ссылка ?show=1 открывает обычную витрину кабинета
   await page.goto("/center/archive?show=1");
   await expect(page.getByRole("link", { name: "Сводка" })).toBeVisible();
+});
+
+test("А1е: роли разведены — ADMIN_PIN не открывает кабинет центра, cookie центра не открывает /admin", async ({ page }) => {
+  await page.context().clearCookies();
+  await page.goto("/center");
+  await page.getByLabel("PIN центра").fill(E2E_ENV.ADMIN_PIN);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("alert")).toContainText("PIN не подошёл");
+  await expect(page.getByText("Минут голоса сохранено", { exact: true })).toHaveCount(0);
+
+  await centerLogin(page);
+  await expect(page.getByText("Минут голоса сохранено", { exact: true })).toBeVisible();
+  const cookies = (await page.context().cookies()).map((c) => c.name);
+  expect(cookies).toContain("ks_center");
+  expect(cookies).not.toContain("ks_admin");
+
+  // с cookie центра админка просит свой PIN: ни пульта, ни «Семей»
+  await page.goto("/admin/families");
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByLabel("PIN администратора")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Пульт питча" })).toHaveCount(0);
+  expect((await page.request.get("/api/admin/ai/summary")).status()).toBe(401);
 });

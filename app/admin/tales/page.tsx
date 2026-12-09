@@ -3,6 +3,8 @@
 // препятствия, десять шагов с историями-опорами) → проверка кодом (lib/tale/plan.ts) → текст строго по плану (tale_v2).
 // Здесь видно: цель, препятствия, шаги с опорами и чертой рассказчика, нарушения каждой попытки плана. Пометка 🔴 — план
 // не прошёл проверку и после повтора: сказка написана по лучшему из двух (покупку не блокируем) — её стоит прочитать.
+// А1е (принцип приватности №1): семья — псевдонимом; название, план (герои, шаги, опоры — из жизни семьи) и тексты
+// нарушений — только у демо и семей, раскрытых «Показать данные семьи» в /admin/families. Числа и статусы — у всех.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -10,7 +12,9 @@ import { Badge, Card, fmtTime, Notice, Section } from "@/components/admin/ui";
 import { BLOCKS } from "@/content/questions/blocks";
 import { getDbOrNull } from "@/lib/db";
 import { flag } from "@/lib/flags";
+import { canSeeFamily, familyTitle, HIDDEN_TEXT } from "@/lib/privacy/label";
 import { adminTalePlans, type AdminTalePlan } from "@/lib/tale";
+import { adminPrivacy } from "../_lib/privacy";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 
 export const dynamic = "force-dynamic";
@@ -41,11 +45,17 @@ export default async function TalesPage() {
   let tales: AdminTalePlan[] = [];
   let error: string | null = null;
   const names = new Map<string, string>();
+  const privacy = await adminPrivacy();
+  const openIds = new Set<string>();
   try {
     tales = await adminTalePlans();
     const db = getDbOrNull();
     const ids = [...new Set(tales.map((t) => t.familyId))];
-    if (db && ids.length) for (const f of ((await db.from("families").select("id, name").in("id", ids)).data ?? []) as { id: string; name: string }[]) names.set(f.id, f.name);
+    if (db && ids.length)
+      for (const f of ((await db.from("families").select("id, name, is_demo").in("id", ids)).data ?? []) as { id: string; name: string; is_demo?: boolean }[]) {
+        names.set(f.id, familyTitle(f, privacy.revealed, privacy.salt));
+        if (canSeeFamily(f, privacy.revealed)) openIds.add(f.id);
+      }
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
@@ -74,12 +84,14 @@ export default async function TalesPage() {
       ) : null}
 
       <Section title="Последние сказки" hint="Новые сверху. У сказок, написанных до #614, плана нет.">
-        {tales.map((t) => (
+        {tales.map((t) => {
+          const seen = openIds.has(t.familyId);
+          return (
           <Card key={`${t.familyId}-${t.updatedAt}`}>
             <div className="flex flex-wrap items-center gap-2">
-              <b>{t.title ?? "Сказка пишется"}</b>
+              <b>{seen ? (t.title ?? "Сказка пишется") : t.title ? "Сказка" : "Сказка пишется"}</b>
               <span className="text-sm text-muted">
-                {names.get(t.familyId) ?? `семья ${t.familyId.slice(0, 8)}`} · {fmtTime(t.updatedAt)}
+                {names.get(t.familyId) ?? familyTitle({ id: t.familyId }, privacy.revealed, privacy.salt)} · {fmtTime(t.updatedAt)}
               </span>
               {t.next ? <Badge tone="near">{NEXT_RU[t.next]}</Badge> : null}
               {t.status === "failed" ? <Badge tone="over">не получилась</Badge> : null}
@@ -101,7 +113,8 @@ export default async function TalesPage() {
                     ? `нарушений нет — после повтора (в первом тексте было ${t.text.first})`
                     : "нарушений нет"
                   : `🔴 нарушений ${t.text.violations.length}${t.text.retried ? " — и после повтора" : ""}: сказку стоит прочитать`}
-                {t.text.violations.length ? (
+                {t.text.violations.length && !seen ? <span className="text-muted"> ({t.text.violations.map((v) => CODE_RU[v.code] ?? v.code).join(", ")}; подробности — {HIDDEN_TEXT})</span> : null}
+                {t.text.violations.length && seen ? (
                   <ul className="list-disc pl-5 text-muted">
                     {t.text.violations.map((v, k) => (
                       <li key={k}>
@@ -112,9 +125,15 @@ export default async function TalesPage() {
                 ) : null}
               </div>
             ) : null}
-            {t.plan ? <Plan tale={t} /> : null}
+            {t.plan && seen ? <Plan tale={t} /> : null}
+            {t.plan && !seen ? (
+              <p className="mt-2 text-sm text-muted">
+                План: шагов {t.plan.plan.steps.length}, препятствий {t.plan.plan.obstacles.length}, попыток {t.plan.attempts.length}; цель, герои и опоры — {HIDDEN_TEXT}
+              </p>
+            ) : null}
           </Card>
-        ))}
+          );
+        })}
       </Section>
     </main>
   );

@@ -37,6 +37,10 @@ export const E2E_ENV = {
   FLAGS_ON: E2E_PROD_MODE ? "none" : E2E_FLAGS_ON,
   AI_MODE: "mock",
   ADMIN_PIN: process.env.ADMIN_PIN || "246810",
+  // А1е: кабинет центра — свой PIN, отдельно от ADMIN_PIN
+  CENTER_PIN: process.env.CENTER_PIN || "97531",
+  // А1е: псевдонимы семей в админке — те же «fam-…», что у бота
+  BOT_PSEUDO_SALT: process.env.BOT_PSEUDO_SALT || "e2e-pseudo-salt",
   KIOSK_PIN: process.env.KIOSK_PIN || "1357",
   STAGE_MODE: "",
   // #447: таймер сборщика глав (/api/cron/assemble) — тот же секрет, что у /api/cron/kick; здесь — только для e2e

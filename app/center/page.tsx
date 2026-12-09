@@ -1,4 +1,4 @@
-// /center — кабинет АКНЦ (I9): вход по ADMIN_PIN (проверка на сервере), счётчики «всего / сегодня».
+// /center — кабинет АКНЦ (I9): вход по PIN центра (CENTER_PIN, А1е — отдельно от ADMIN_PIN), счётчики «всего / сегодня».
 import type { Metadata } from "next";
 import { Notice } from "@/components/admin/ui";
 import { PinForm } from "@/components/center/PinForm";
@@ -17,7 +17,7 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
   if (!isCenterConfigured()) {
     return (
       <CenterShell title="Кабинет центра" signedIn={false}>
-        <Notice tone="info">Кабинет выключен: задайте ADMIN_PIN в Vercel → Environment Variables и сделайте redeploy.</Notice>
+        <Notice tone="info">Кабинет выключен: задайте CENTER_PIN в Vercel → Environment Variables и сделайте redeploy.</Notice>
       </CenterShell>
     );
   }

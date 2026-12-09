@@ -1,0 +1,172 @@
+// Карточка семьи в /admin/families. А1е (принцип приватности №1): у не-демо семьи — псевдоним вместо имени, без ссылок с
+// токеном; «Показать данные семьи» с обязательной причиной (журнал access_log + тревога в бот) открывает имя и ссылки
+// на 15 минут. Без server action внутри (они приходят пропсами) — компонент рисуется в тесте-стороже
+// (_ui/FamilyCard.test.ts): фикстура с именем и токеном → в HTML их нет, кроме демо и раскрытых.
+import { Badge, fmtUsd, inputCls } from "@/components/admin/ui";
+import { flag, flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
+import { REASON_CODES, REASON_RU, REVEAL_MINUTES } from "@/lib/privacy/config";
+import { gapsLabel, priceLabel, type AdminFamily } from "../_lib/families";
+
+type Action = (fd: FormData) => void | Promise<void>;
+
+const BOOK: Record<AdminFamily["book"]["status"], { label: string; tone: "ok" | "near" | "over" | "off" | "info" }> = {
+  none: { label: "нет книги", tone: "off" },
+  draft: { label: "черновик", tone: "info" },
+  building: { label: "собирается", tone: "near" },
+  ready: { label: "готова", tone: "ok" },
+  failed: { label: "ошибка сборки", tone: "over" },
+};
+
+const date = (iso: string) =>
+  new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
+
+function LabToggles({ f, returnTo, labAction }: { f: AdminFamily; returnTo: string; labAction: Action }) {
+  // #587: глобальные флаги семьёй не включаются — кнопок для них нет
+  const names = FLAG_NAMES.filter((n) => FLAGS[n].scope !== "global");
+  if (names.length === 0) return null;
+  // #868: одна форма на карточку, флаг и действие — в name/value нажатой кнопки (см. labAction)
+  return (
+    <form action={labAction} className="flex flex-wrap gap-2">
+      <input type="hidden" name="family" value={f.id} />
+      <input type="hidden" name="return" value={returnTo} />
+      {names.map((n) => {
+        // флаг, включённый всем по умолчанию, у семьи включён и без записи в labs — пока нет «!имя»; «выключить» ставит «!имя»
+        const on = f.labs.includes(n) || Boolean(FLAGS[n].v2plus && !isLabOff(f.labs, n));
+        // «!имя» в labs — флаг выключен семье поверх окружения; кнопка снимает запрет
+        if (!on && isLabOff(f.labs, n)) {
+          return (
+            <button
+              key={n}
+              type="submit"
+              name="lab"
+              value={`clear:${n}`}
+              className="flex min-h-12 items-center rounded-button border border-dashed border-line bg-paper-deep px-4 text-sm text-ink-soft"
+            >
+              ⊘ {n} — выключен семье, снять запрет
+            </button>
+          );
+        }
+        return (
+          <button
+            key={n}
+            type="submit"
+            name="lab"
+            value={`${on ? "off" : "on"}:${n}`}
+            className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
+          >
+            {on ? `✓ ${n} — выключить семье` : `${n} — включить семье`}
+          </button>
+        );
+      })}
+    </form>
+  );
+}
+
+/** А1е: раскрытие до суперадминки (А5) — причина обязательна, номер обращения без ПД. */
+function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: string; revealAction: Action }) {
+  return (
+    <details className="disclosure text-sm" data-reveal={f.id}>
+      <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Показать данные семьи</summary>
+      <form action={revealAction} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
+        <input type="hidden" name="family" value={f.id} />
+        <input type="hidden" name="return" value={returnTo} />
+        <p className="text-ink-soft">
+          Имя, ссылки семьи и тексты в админке откроются на {REVEAL_MINUTES} минут. Запись — в журнал доступа (кто, когда, причина), тревога —
+          сразу в бот. Открывайте только по делу.
+        </p>
+        <label className="flex flex-col gap-1">
+          Причина
+          <select name="reason" required defaultValue="" className={inputCls}>
+            <option value="" disabled>
+              Выберите причину…
+            </option>
+            {REASON_CODES.map((c) => (
+              <option key={c} value={c}>
+                {REASON_RU[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Номер обращения или issue (необязательно; без имён и контактов)
+          <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
+        </label>
+        <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-ink bg-ink px-4 text-paper">
+          Показать данные семьи
+        </button>
+      </form>
+    </details>
+  );
+}
+
+export function FamilyCard({ f, returnTo, labAction, revealAction }: { f: AdminFamily; returnTo: string; labAction: Action; revealAction: Action }) {
+  const b = BOOK[f.book.status];
+  // какие флаги действуют у семьи на этом окружении (окружение + флаги «всем» + labs с «!»)
+  const values = flagValues({ familyId: f.id, labs: f.labs });
+  const flagsOn = FLAG_NAMES.filter((n) => values[n] && FLAGS[n].scope !== "global");
+  return (
+    <li id={`family-${f.id}`} className="flex scroll-mt-4 flex-col gap-2 rounded-card border border-line bg-paper p-3" data-family={f.id} data-flags-on={flagsOn.join(" ")} data-open={f.open ? "1" : "0"}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className={`min-w-0 flex-1 truncate font-medium ${f.open ? "" : "font-mono"}`} data-family-label>
+          {f.label}
+        </p>
+        <Badge tone={b.tone}>
+          книга: {b.label}
+          {f.book.pages ? `, ${f.book.pages} стр.` : ""}
+        </Badge>
+      </div>
+      <p className="flex flex-wrap gap-x-3 text-sm text-ink-soft">
+        <span>{f.source === "kiosk" ? "киоск АКНЦ" : "сами (/start)"}</span>
+        {f.isDemo ? <span className="text-warning">демо</span> : null}
+        {f.revealed ? <span className="text-warning">🔓 данные открыты (журнал доступа)</span> : null}
+        {f.open && f.pseudo ? <span className="font-mono text-muted">{f.pseudo}</span> : null}
+        <span className="font-mono text-muted">{f.shortId}</span>
+        <span className="text-muted">создана {date(f.createdAt)}</span>
+        {/* #223: демонстрационный флаг — единственное, что он делает */}
+        {flag("demo_flag", { familyId: f.id, labs: f.labs }) ? <span title="demo_flag включён">🧪</span> : null}
+      </p>
+      {f.labs.length > 0 ? <p className="text-sm text-ink-soft">labs: {f.labs.join(", ")}</p> : null}
+      {/* #446 (флаг book_assembler): пробелы костяка — пустые обязательные пункты в начатых главах (названия пунктов банка, не ответы) */}
+      {f.gaps ? (
+        <p className="text-sm text-ink-soft" data-gaps={f.gaps.length}>
+          Пробелы костяка: {f.gaps.length === 0 ? <b>нет</b> : <span className="text-warning">{gapsLabel(f.gaps)}</span>}
+        </p>
+      ) : null}
+      <p className="flex flex-wrap gap-x-3 text-sm">
+        <span>
+          главы: <b>{f.chapters.ready}</b> готово / {f.chapters.total} всего
+        </span>
+        {f.chapters.failed > 0 ? <span className="text-danger">⚠ ошибка {f.chapters.failed}</span> : null}
+        {f.aiUsd > 0 ? <span className="text-ink-soft">ИИ {fmtUsd(f.aiUsd)}</span> : null}
+      </p>
+      <p className="text-sm">
+        <span className="text-muted">Цена книги: </span>
+        {f.price ? (
+          <>
+            <b>{priceLabel(f.price)}</b> <span className="text-muted">· {f.price.status}</span>
+          </>
+        ) : (
+          <span className="text-muted">не выбран</span>
+        )}
+      </p>
+      {f.links ? (
+        <div className="flex flex-wrap gap-2">
+          <a className={link} href={f.links.family}>
+            Семья и главы
+          </a>
+          <a className={link} href={f.links.book}>
+            Книга
+          </a>
+          <a className={link} href={f.links.names}>
+            Словарь имён
+          </a>
+        </div>
+      ) : (
+        <RevealForm f={f} returnTo={returnTo} revealAction={revealAction} />
+      )}
+      <LabToggles f={f} returnTo={returnTo} labAction={labAction} />
+    </li>
+  );
+}

@@ -2,6 +2,7 @@
 // Идёт последним проектом (admin): сброс меняет демо, на котором работают остальные тесты.
 import { expect, test } from "@playwright/test";
 import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_STORY_SEEDS, DEMO_STORYTELLER } from "@/fixtures/demo/family";
+import { createClient } from "@supabase/supabase-js";
 import { adminLogin, E2E_ENV, reloadUntil } from "./support";
 
 test("пульт питча: «Сбросить демо»", async ({ page }) => {
@@ -20,7 +21,7 @@ test("/admin/ai: расход и провайдеры в mock", async ({ page })
   await expect(page.getByRole("heading", { name: "Расход" }).first()).toBeVisible();
 });
 
-test("/admin/families: все семьи, главы, книга, цена, ссылки (#201)", async ({ page }) => {
+test("/admin/families: все семьи, главы, книга, цена; демо — по имени и со ссылками (#201, А1е)", async ({ page }) => {
   await adminLogin(page, "/admin");
   await page.getByRole("link", { name: "Семьи: главы, книги, цена →" }).click();
   await page.waitForURL(/\/admin\/families/);
@@ -128,6 +129,71 @@ test("#447 сборщик глав: шаги /api/cron/assemble пишут book_
   await expect(page.getByText("Не удалось прочитать главы")).toHaveCount(0);
 });
 
+/** Семья через POST /api/families: имя, рассказчик и токен известны тесту. */
+async function newFamily(page: import("@playwright/test").Page, name: string) {
+  const res = await page.request.post("/api/families", { multipart: { name, storytellerName: "Зинаида Тестовая" } });
+  expect(res.status()).toBe(201);
+  return (await res.json()) as { familyId: string; token: string };
+}
+
+test("А1е: /admin без имён и ссылок — псевдоним; «Показать данные семьи» с причиной → access_log, имя и ссылки на 15 мин", async ({ page }) => {
+  const name = `Книга семьи Приватная ${Date.now().toString(36)}`;
+  const { familyId, token } = await newFamily(page, name);
+  await adminLogin(page, "/admin");
+  await page.goto("/admin/families?source=family");
+  const card = page.locator(`[data-family="${familyId}"]`);
+  await expect(card).toBeVisible();
+
+  await test.step("тест-сторож: в HTML страницы нет имени, рассказчика и токена семьи — только псевдоним бота", async () => {
+    const html = await page.content();
+    expect(html).not.toContain(name);
+    expect(html).not.toContain("Зинаида Тестовая");
+    expect(html).not.toContain(token);
+    await expect(card.locator("[data-family-label]")).toHaveText(/^fam-[a-z2-9]{6}$/);
+    await expect(card.getByRole("link", { name: "Семья и главы" })).toHaveCount(0);
+    // демо — исключение: имя и ссылки видны
+    await expect(page.locator(`[data-family="${DEMO_FAMILY.id}"]`)).toContainText(DEMO_FAMILY.name);
+    // следов режимов версий нет
+    await expect(page.getByRole("region", { name: "Версия" })).toHaveCount(0);
+    await expect(page.locator("[data-version]")).toHaveCount(0);
+  });
+
+  await test.step("без причины не открывается; с причиной — запись в журнал, имя и ссылки", async () => {
+    await card.getByText("Показать данные семьи", { exact: true }).first().click();
+    const form = card.locator("form").filter({ has: page.locator('select[name="reason"]') });
+    await form.getByRole("button", { name: "Показать данные семьи" }).click();
+    await expect(page.locator(`[data-family="${familyId}"]`)).toHaveAttribute("data-open", "0"); // required — браузер не отправил
+    await form.locator('select[name="reason"]').selectOption("support_request");
+    await form.locator('input[name="ticket"]').fill("#e2e-1");
+    await form.getByRole("button", { name: "Показать данные семьи" }).click();
+    await page.waitForURL(/[?&]ok=/);
+    // в CI бота нет — тревога честно «не ушла», журнал записан
+    await expect(page.getByText(/открыты на 15 мин · запись в журнале доступа · тревога в бот/)).toBeVisible();
+    const opened = page.locator(`[data-family="${familyId}"]`);
+    await expect(opened).toHaveAttribute("data-open", "1");
+    await expect(opened).toContainText(name);
+    await expect(opened).toContainText("данные открыты");
+    await expect(opened.getByRole("link", { name: "Семья и главы" })).toHaveAttribute("href", `/f/${token}`);
+  });
+
+  await test.step("access_log: кто, когда, семья, причина, что открыто — без имени и текстов", async () => {
+    const d = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+    const { data, error } = await d.from("access_log").select("*").eq("family_id", familyId);
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1);
+    expect(data![0]).toMatchObject({ actor_kind: "operator", action: "reveal", reason_code: "support_request", ticket: "#e2e-1" });
+    expect(String(data![0].actor_id)).toMatch(/^admin:[0-9a-f]{12}$/);
+    expect(JSON.stringify(data)).not.toContain(name);
+    expect(JSON.stringify(data)).not.toContain(token);
+  });
+
+  await test.step("«Скрыть сейчас» — снова псевдоним", async () => {
+    await page.getByRole("button", { name: "Скрыть сейчас" }).click();
+    await expect(page.getByText("Данные семей снова скрыты.")).toBeVisible();
+    expect(await page.content()).not.toContain(token);
+  });
+});
+
 test("#464 / #497 «Собрать главы семьи сейчас»: кнопка /admin/chapters запускает все разделы семьи тем же путём, что таймер", async ({ page }) => {
   await adminLogin(page, "/admin");
   await page.goto("/admin/chapters");
@@ -149,6 +215,6 @@ test("#614 /admin/tales: план «Сказки 2.0» и результат п�
   // сказки написаны тестом tales.family.spec (проекты iphone / pixel идут раньше): план заглушки проходит проверку кода
   await expect(page.getByText(/Планов прошло проверку кода: \d+ из \d+/)).toBeVisible();
   await expect(page.getByText("план прошёл проверку с первой попытки").first()).toBeVisible();
-  await expect(page.getByText("Цель героя:").first()).toBeVisible();
-  await expect(page.getByText("Шаги и истории-опоры:").first()).toBeVisible();
+  // А1е: семьи сказок — не демо: план (цель, герои, опоры) скрыт до «Показать данные семьи», видны числа
+  await expect(page.getByText(/План: шагов \d+, препятствий \d+, попыток \d+; цель, герои и опоры — скрыто/).first()).toBeVisible();
 });

@@ -1,0 +1,58 @@
+"use server";
+// А1е: «Показать данные семьи» в /admin/families. Причина обязательна → строка access_log (до показа) → тревога в бот →
+// грант на REVEAL_MINUTES в cookie ks_reveal (подпись ADMIN_PIN). Порядок и проверки — lib/privacy/flow.ts.
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { env } from "@/lib/env";
+import { REVEAL_MINUTES } from "@/lib/privacy/config";
+import { revealFlow } from "@/lib/privacy/flow";
+import { pseudoSalt } from "@/lib/privacy/pseudo";
+import { addGrant, cookieMaxAge, REVEAL_COOKIE } from "@/lib/privacy/reveal";
+import { envLabel, familyForReveal, insertAccessLog, sendAccessAlert } from "@/lib/privacy/server";
+import { clientIp } from "../ai/_lib/attempts";
+import { isAdmin, secureCookie } from "../ai/_lib/session";
+import { adminActorId, ipHash } from "../_lib/privacy";
+
+function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
+  const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
+  const u = new URL(path, "http://x");
+  u.searchParams.delete("ok");
+  u.searchParams.delete("err");
+  u.searchParams.set(kind, message);
+  redirect(`${u.pathname}${u.search}${anchor ? `#${anchor}` : ""}`);
+}
+
+export async function revealFamilyAction(fd: FormData) {
+  const ret = fd.get("return");
+  const key = env.adminPin();
+  if (!key || !(await isAdmin())) back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  const h = await headers();
+  const out = await revealFlow(
+    {
+      familyId: fd.get("family"),
+      reason: fd.get("reason"),
+      ticket: fd.get("ticket"),
+      actorId: await adminActorId(),
+      ipHash: ipHash(clientIp(h)),
+      salt: pseudoSalt(),
+      envLabel: envLabel(),
+    },
+    { family: familyForReveal, log: insertAccessLog, alert: sendAccessAlert },
+  );
+  if (!out.ok) back(ret, "err", out.message);
+  const jar = await cookies();
+  const { value } = addGrant(key!, jar.get(REVEAL_COOKIE)?.value, out.familyId);
+  jar.set(REVEAL_COOKIE, value, { httpOnly: true, secure: await secureCookie(), sameSite: "lax", path: "/admin", maxAge: cookieMaxAge(value, key!) });
+  revalidatePath("/admin/families");
+  const alert = out.alert.sent ? "тревога ушла в бот" : `тревога в бот НЕ ушла: ${out.alert.reason ?? "причина неизвестна"}`;
+  back(ret, "ok", `Данные семьи ${out.label} открыты на ${REVEAL_MINUTES} мин · запись в журнале доступа · ${alert}`, `family-${out.familyId}`);
+}
+
+/** Закрыть все раскрытия раньше срока. */
+export async function hideFamiliesAction(fd: FormData) {
+  const jar = await cookies();
+  jar.delete({ name: REVEAL_COOKIE, path: "/admin" });
+  revalidatePath("/admin/families");
+  back(fd.get("return"), "ok", "Данные семей снова скрыты.");
+}

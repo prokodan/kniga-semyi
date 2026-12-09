@@ -8,6 +8,9 @@
 // (lib/otk/passport.ts), по строкам book_chapters; у главы — ответ попарного судьи (подфлаг judge_pairwise).
 // #464 / #497: «Собрать главы семьи сейчас» — внутренний инструмент: все разделы семьи тем же путём, что таймер, без
 // ожидания 10 минут и без окна 48 ч (тестовые семьи staging записаны раньше — таймер их уже не видит).
+// А1е (принцип приватности №1): семья — псевдонимом «fam-…», рассказчик — «рассказчик»; тексты глав, подзаголовки,
+// связки, замечания проверок, противоречия, слова семьи и «Книга+» — только у демо и семей, раскрытых «Показать данные
+// семьи» в /admin/families (журнал доступа + тревога в бот). Числа, статусы и решения проверок видны всегда.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -26,6 +29,8 @@ import { resultFromRows } from "@/lib/otk/from-rows";
 import { criterionRows, langWhyText, passport, pct as sharePct, STATUS_ICON } from "@/lib/otk/passport";
 import { PAIRWISE_AXES, PAIRWISE_AXIS_RU } from "@/lib/otk/result";
 import type { BookChapter, BookLang } from "@/lib/types";
+import { canSeeFamily, familyTitle, HIDDEN_TEXT, tellerTitle } from "@/lib/privacy/label";
+import { adminPrivacy } from "../_lib/privacy";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { familyOptions, type FamilyOption } from "./_lib/assemble-now";
 import { assembleNowAction, reviewChapterAction } from "./actions";
@@ -60,6 +65,9 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
   const names = new Map<string, string>();
   const tellers = new Map<string, string>();
   const famLangs = new Map<string, BookLang[]>();
+  // А1е: кого можно показывать по содержимому — демо и раскрытые сейчас
+  const privacy = await adminPrivacy();
+  const openIds = new Set<string>();
   if (db) {
     const res = await db.from("book_chapters").select("*").order("updated_at", { ascending: false }).limit(200);
     if (res.error) error = res.error.message;
@@ -67,13 +75,17 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
     const fam = [...new Set(rows.map((r) => r.family_id))];
     const tel = [...new Set(rows.map((r) => r.storyteller_id))];
     if (fam.length)
-      for (const f of ((await db.from("families").select("id, name, book_langs").in("id", fam)).data ?? []) as { id: string; name: string; book_langs?: BookLang[] }[]) {
-        names.set(f.id, f.name);
+      for (const f of ((await db.from("families").select("id, name, book_langs, is_demo").in("id", fam)).data ?? []) as { id: string; name: string; book_langs?: BookLang[]; is_demo?: boolean }[]) {
+        names.set(f.id, familyTitle(f, privacy.revealed, privacy.salt));
+        if (canSeeFamily(f, privacy.revealed)) openIds.add(f.id);
         famLangs.set(f.id, bookLangs(f));
       }
     if (tel.length) for (const t of ((await db.from("storytellers").select("id, name").in("id", tel)).data ?? []) as { id: string; name: string }[]) tellers.set(t.id, t.name);
-    options = await familyOptions(db).catch(() => []);
+    options = await familyOptions(db, privacy).catch(() => []);
   }
+  const open = (familyId: string) => openIds.has(familyId);
+  const famLabel = (familyId: string) => names.get(familyId) ?? familyTitle({ id: familyId }, privacy.revealed, privacy.salt);
+  const tellerOf = (r: Pick<BookChapter, "family_id" | "storyteller_id">) => tellerTitle(tellers.get(r.storyteller_id), open(r.family_id));
   // #495: главная строка главы — сборка (русская или, у главы из казахского оригинала, казахская)
   const ru = rows.filter((r) => isMainRow(r));
   // #494 / #529: переводы глав, которые стоит проверить человеку (обратный перевод нашёл major или имя не по словарю)
@@ -87,7 +99,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
   // ОТК: паспорт книги каждого рассказчика этих семей — по тем же строкам и тем же функциям, что отчёт eval
   const passports = levels.flatMap(({ id, level }) =>
     [...new Set(ru.filter((r) => r.family_id === id).map((r) => r.storyteller_id))].map((storytellerId) => {
-      const result = resultFromRows({ storytellerId, name: tellers.get(storytellerId) ?? "рассказчик", langs: famLangs.get(id) ?? ["ru"], rows: rows.filter((r) => r.family_id === id), level });
+      const result = resultFromRows({ storytellerId, name: tellerTitle(tellers.get(storytellerId), open(id)), langs: famLangs.get(id) ?? ["ru"], rows: rows.filter((r) => r.family_id === id), level });
       const p = passport([result]);
       return { id, storytellerId, result, p, rows: criterionRows(p) };
     }),
@@ -156,7 +168,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         {gaps.map((r) => (
           <Card key={`gap-${r.id}`}>
             <p className="font-medium">
-              {names.get(r.family_id) ?? r.family_id.slice(0, 8)} · {tellers.get(r.storyteller_id) ?? "рассказчик"} · «{blockRu(r.block)}»
+              {famLabel(r.family_id)} · {tellerOf(r)} · «{blockRu(r.block)}»
             </p>
             <ul className="list-disc pl-5 text-sm">
               {r.gaps.map((g) => (
@@ -178,7 +190,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         {passports.map(({ id, storytellerId, result, p, rows: crit }) => (
           <Card key={`passport-${id}-${storytellerId}`}>
             <p className="font-medium">
-              {names.get(id) ?? id.slice(0, 8)} · {result.name}
+              {famLabel(id)} · {result.name}
             </p>
             <p className="text-sm">
               Показано главой:{" "}
@@ -233,7 +245,10 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                   </li>
                 ))}
             </ul>
-            {result.chapters.some((c) => c.shown === "stories") ? (
+            {result.chapters.some((c) => c.shown === "stories") && !open(id) ? (
+              <p className="text-sm text-muted">Разделы рассказами: {result.chapters.filter((c) => c.shown === "stories").length} · почему — {HIDDEN_TEXT}</p>
+            ) : null}
+            {result.chapters.some((c) => c.shown === "stories") && open(id) ? (
               <details className="text-sm">
                 <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Разделы рассказами: почему</summary>
                 <ul className="list-disc pl-5">
@@ -263,13 +278,14 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
           const refused = mine.filter((r) => (r.scores as { link?: { ok?: boolean } }).link?.ok === false);
           return (
             <Card key={`level-${id}`}>
-              <p className="font-medium">{names.get(id) ?? id.slice(0, 8)}</p>
+              <p className="font-medium">{famLabel(id)}</p>
               <p className="text-sm text-muted">
                 Противоречий — {level.conflicts.length} · слов во вставке — {level.words.words.length} · слов без значения — {level.words.missing.length} · фраз
                 «Наказа внукам» — {level.behest.length} · связок — {linked.length}
                 {refused.length ? `, не прошли проверки — ${refused.length}` : ""}
               </p>
-              {level.conflicts.length ? (
+              {!open(id) && (level.conflicts.length || level.words.missing.length || refused.length) ? <p className="text-sm text-muted">Противоречия, слова и связки — {HIDDEN_TEXT}</p> : null}
+              {open(id) && level.conflicts.length ? (
                 <ul className="list-disc pl-5 text-sm text-seal">
                   {level.conflicts.map((c, i) => (
                     <li key={i}>
@@ -281,12 +297,12 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               ) : null}
-              {level.words.missing.length ? (
+              {open(id) && level.words.missing.length ? (
                 <p className="text-sm">
                   Слова без значения (нет ни в словаре семьи, ни в глоссарии пакета): <span className="font-medium">{level.words.missing.join(", ")}</span>
                 </p>
               ) : null}
-              {refused.map((r) => (
+              {(open(id) ? refused : []).map((r) => (
                 <p key={`link-${r.id}`} className="text-sm text-muted">
                   «{blockRu(r.block)}» без связки: {((r.scores as { link?: { reasons?: string[] } }).link?.reasons ?? []).join("; ") || "не прошла проверки"}
                 </p>
@@ -297,7 +313,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
       </Section>
 
       {/* волна 5, чат E: «Решения» семьи и «Рецепт семьи» — отдельным блоком (app/admin/chapters/BookPlus.tsx) */}
-      <BookPlus levels={levels} names={names} />
+      <BookPlus levels={levels} names={new Map(levels.map(({ id }) => [id, famLabel(id)]))} open={openIds} />
 
       <Section
         id="chapters"
@@ -319,29 +335,38 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
           // #570: оценщик ответил не по формату — «не оценено, попытка N, следующая через …» (пауза — unratedPause)
           const unrated = main ? unratedLabel(r) : null;
           const status = unrated ? { label: unrated, tone: "near" as Tone } : !main && r.status === "checking" ? { label: "ждёт обратного перевода", tone: "near" as Tone } : STATUS[r.status];
+          // А1е: тексты и замечания с цитатами — только демо и раскрытым; остальным — счётчики
+          const seen = open(r.family_id);
+          const hiddenParts = [r.title, s.coherence?.comment, otk, polish, main && r.link?.trim()].filter(Boolean).length + fails.length + notes.length + fixed.length;
           return (
             <Card key={r.id}>
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">
-                  {names.get(r.family_id) ?? r.family_id.slice(0, 8)} · «{blockRu(r.block)}» · {r.lang}
+                  {famLabel(r.family_id)} · «{blockRu(r.block)}» · {r.lang}
                 </span>
                 <Badge tone={status.tone}>{status.label}</Badge>
                 {review ? <Badge tone="near">проверить перевод</Badge> : null}
                 {!main && r.status === "ready" && translationHeld(r) ? <Badge tone="near">семья видит переводы историй</Badge> : null}
               </p>
               <p className="text-sm text-muted">
-                {tellers.get(r.storyteller_id) ?? "рассказчик"} · историй {r.story_order?.length ?? 0} · {fmtTime(r.updated_at)}
+                {tellerOf(r)} · историй {r.story_order?.length ?? 0} · {fmtTime(r.updated_at)}
                 {main ? ` · голос ${pct(s.voice?.share)} · длина ${num(s.lengthRatio)} · связность ${num(s.coherence?.avg)} · перечень имён ${s.names?.flagged ?? "—"}` : ""}
                 {main && r.lang !== "ru" ? " · собрана из оригинала рассказа" : ""}
                 {back ? ` · обратный перевод: смысл ${back.meaning ?? "—"} из 5, major ${back.major.length}, minor ${back.minor}${back.model ? ` (${back.model})` : ""}` : ""}
                 {back?.error ? ` · обратный перевод не состоялся: ${back.error}` : ""}
                 {s.models ? ` · модели: ${Object.entries(s.models).map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}
               </p>
-              {r.title ? <p className="text-sm">Подзаголовок: «{r.title}»</p> : null}
-              {s.coherence?.comment ? <p className="text-sm">Оценщик: {s.coherence.comment}</p> : null}
-              {otk ? <p className="text-sm">{otk.detail}</p> : null}
-              {polish ? <p className="text-sm">{polish.detail}</p> : null}
-              {fails.length ? (
+              {!seen && hiddenParts ? (
+                <p className="text-sm text-muted">
+                  Подзаголовок, замечания проверок ({fails.length + notes.length + fixed.length}) и связка — {HIDDEN_TEXT}
+                  {fails.length ? ` · не прошли: ${[...new Set(fails.map((c) => c.check))].join(", ")}` : ""}
+                </p>
+              ) : null}
+              {seen && r.title ? <p className="text-sm">Подзаголовок: «{r.title}»</p> : null}
+              {seen && s.coherence?.comment ? <p className="text-sm">Оценщик: {s.coherence.comment}</p> : null}
+              {seen && otk ? <p className="text-sm">{otk.detail}</p> : null}
+              {seen && polish ? <p className="text-sm">{polish.detail}</p> : null}
+              {seen && fails.length ? (
                 <ul className="list-disc pl-5 text-sm text-seal">
                   {fails.map((c, i) => (
                     <li key={i}>
@@ -350,7 +375,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               ) : null}
-              {notes.length ? (
+              {seen && notes.length ? (
                 <ul className="list-disc pl-5 text-sm">
                   {notes.map((c, i) => (
                     <li key={i}>
@@ -359,9 +384,9 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               ) : null}
-              {fixed.length ? <p className="text-sm text-muted">Исправлено без ИИ: {fixed.map((c) => c.detail).join("; ")}</p> : null}
-              {main && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
-              {main ? <Review row={r} /> : <TranslationReview row={r} original={rows.find((x) => isMainRow(x) && x.family_id === r.family_id && x.storyteller_id === r.storyteller_id && x.block === r.block) ?? null} />}
+              {seen && fixed.length ? <p className="text-sm text-muted">Исправлено без ИИ: {fixed.map((c) => c.detail).join("; ")}</p> : null}
+              {seen && main && r.link?.trim() ? <p className="text-sm">Связка с предыдущей главой: «{r.link}»</p> : null}
+              {main ? <Review row={r} seen={seen} /> : <TranslationReview row={r} seen={seen} original={rows.find((x) => isMainRow(x) && x.family_id === r.family_id && x.storyteller_id === r.storyteller_id && x.block === r.block) ?? null} />}
             </Card>
           );
         })}
@@ -375,7 +400,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
  * голосу — «Всё равно показать главой»; при отказе по фактам, годам, «потеряно при сборке» и остальному кнопки нет.
  * По умолчанию ничего не меняется; решение (кто / когда / что) относится к этой сборке главы.
  */
-function Review({ row }: { row: BookChapter }) {
+function Review({ row, seen }: { row: BookChapter; seen: boolean }) {
   const review = activeReview(row);
   const stale = row.review && !review;
   const action = review ? "reset" : canShowAsStories(row) ? "stories" : canShowAnyway(row) ? "chapter" : null;
@@ -391,7 +416,8 @@ function Review({ row }: { row: BookChapter }) {
       {stale ? <p className="text-sm text-muted">Прежнее решение ({row.review?.by}) относилось к прошлой сборке главы и больше не действует.</p> : null}
       {action ? (
         <>
-          {row.text?.trim() ? (
+          {row.text?.trim() && !seen ? <p className="text-sm text-muted">Текст главы — {HIDDEN_TEXT}</p> : null}
+          {row.text?.trim() && seen ? (
             <details className="text-sm">
               <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Прочитать главу</summary>
               <div className="flex flex-col gap-2 whitespace-pre-line rounded-card bg-paper-deep p-3">
@@ -449,7 +475,7 @@ function Marked({ text, marks }: { text: string; marks: readonly string[] }) {
  * Рядом — русский оригинал главы и обратный перевод на русский с подсвеченными местами: решать можно, не читая
  * корейский. «Показать главой» пишет кто / когда в book_chapters.review этой сборки (как у русской главы).
  */
-function TranslationReview({ row, original }: { row: BookChapter; original: BookChapter | null }) {
+function TranslationReview({ row, original, seen }: { row: BookChapter; original: BookChapter | null; seen: boolean }) {
   const review = activeReview(row);
   const held = canShowTranslation(row);
   if (!held && !review) return null;
@@ -465,7 +491,8 @@ function TranslationReview({ row, original }: { row: BookChapter; original: Book
       ) : (
         <p className="text-sm">Обратный перевод не принял этот перевод — на этом языке семья видит переводы историй. Сравните смысл и решите.</p>
       )}
-      {back?.disputed?.length ? (
+      {!seen ? <p className="text-sm text-muted">Оригинал, обратный перевод и спорные места — {HIDDEN_TEXT}</p> : null}
+      {seen && back?.disputed?.length ? (
         <ul className="list-disc pl-5 text-sm text-muted">
           {back.disputed.map((f, i) => (
             <li key={i}>
@@ -475,6 +502,7 @@ function TranslationReview({ row, original }: { row: BookChapter; original: Book
           ))}
         </ul>
       ) : null}
+      {seen ? (
       <details className="text-sm">
         <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Сравнить: русский оригинал и обратный перевод</summary>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -488,6 +516,7 @@ function TranslationReview({ row, original }: { row: BookChapter; original: Book
           </div>
         </div>
       </details>
+      ) : null}
       <form action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <input type="hidden" name="id" value={row.id} />
         <input type="hidden" name="action" value={action} />

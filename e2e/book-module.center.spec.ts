@@ -8,7 +8,7 @@
 // Семья создаётся ТОЛЬКО в локальной базе e2e. Имя *.center.spec.ts — проект iphone.
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { E2E_ENV, adminLogin } from "./support";
+import { E2E_ENV, centerLogin } from "./support";
 
 const id = (n: number) => `00000000-0000-4000-8000-${(0x7750000 + n).toString(16).padStart(12, "0")}`;
 const FAMILY = id(1);
@@ -115,7 +115,7 @@ async function kioskLogin(page: Page) {
 }
 
 test("центр: сводка и карточка семьи — «книга 2.0» из модели книги", async ({ page }) => {
-  await adminLogin(page, "/center");
+  await centerLogin(page);
   await expect(page.locator("[data-v2-totals]")).toBeVisible();
   await page.goto("/center/families");
   const card = page.getByRole("listitem").filter({ hasText: FAMILY_NAME });
@@ -125,7 +125,7 @@ test("центр: сводка и карточка семьи — «книга 2
 });
 
 test("центр: архив — главы из модели раскрываются на месте, рассказы ссылками кабинета; центр не правит", async ({ page }) => {
-  await adminLogin(page, "/center"); // вход по PIN — на /center, затем в архив
+  await centerLogin(page); // вход по PIN — на /center, затем в архив
   await page.goto("/center/archive");
   const article = page.locator("article").filter({ hasText: ELDER });
   await expect(article.getByTestId("book-shelf")).toBeVisible();

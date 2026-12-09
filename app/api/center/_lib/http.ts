@@ -1,27 +1,29 @@
 import "server-only";
-// Кабинет АКНЦ (I9): вход по ADMIN_PIN (та же подписанная cookie, что у /admin/ai — один вход на обе админки),
-// загрузка сводки для страниц и ручек, ошибки → HTTP.
+// Кабинет АКНЦ (I9): проверка роли «центр», загрузка сводки для страниц и ручек, ошибки → HTTP.
+// А1е (09.12): вход — свой CENTER_PIN и своя cookie ks_center (./session.ts). Раньше кабинет входил по ADMIN_PIN и
+// получал cookie админки — сотрудник центра видел всю админку. Теперь роли разведены: cookie центра не открывает /admin,
+// cookie админки не открывает кабинет центра.
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { isAdmin, isAdminConfigured } from "@/app/admin/ai/_lib/session";
 import { kioskDayStart } from "@/app/api/kiosk/_lib/pin";
 import { ok } from "../../_family/http";
 import { CenterError, getCenterSource } from "./source";
+import { isCenter, isCenterConfigured } from "./session";
 import { applyFilter, buildCounters, buildFamilies, buildVolunteers, type CenterFilter } from "./stats";
 
 export { ok, readJson } from "../../_family/http";
-export { isAdmin as isCenterAdmin, isAdminConfigured as isCenterConfigured };
+export { isCenter as isCenterAdmin, isCenterConfigured };
 
 export class CenterAuthError extends Error {}
 
 /** Для страниц кабинета: без входа — на экран PIN. */
 export async function requireCenter(): Promise<void> {
-  if (!(await isAdmin())) redirect("/center");
+  if (!(await isCenter())) redirect("/center");
 }
 
 /** Для ручек кабинета. */
 export async function requireCenterApi(): Promise<void> {
-  if (!(await isAdmin())) throw new CenterAuthError("Нужно войти по PIN администратора на /center");
+  if (!(await isCenter())) throw new CenterAuthError("Нужно войти по PIN центра на /center");
 }
 
 export function centerError(e: unknown) {

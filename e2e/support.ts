@@ -105,7 +105,7 @@ export async function recordWithMic(page: Page, startLabel: string, ms: number) 
   await page.getByRole("button", { name: "Готово" }).click();
 }
 
-/** Вход в /center, /admin, /admin/ai по ADMIN_PIN (если ещё не вошли). */
+/** Вход в /admin, /admin/ai по ADMIN_PIN (если ещё не вошли). Кабинет центра — centerLogin (А1е: свой PIN). */
 export async function adminLogin(page: Page, path: string) {
   await page.goto(path);
   const pin = page.getByLabel("PIN администратора");
@@ -114,6 +114,38 @@ export async function adminLogin(page: Page, path: string) {
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(pin).toBeHidden();
   }
+}
+
+/** А1е: вход в кабинет центра (/center, /center/…) по CENTER_PIN (если ещё не вошли). */
+export async function centerLogin(page: Page, path = "/center") {
+  await page.goto(path);
+  const pin = page.getByLabel("PIN центра");
+  if (await pin.isVisible().catch(() => false)) {
+    await pin.fill(E2E_ENV.CENTER_PIN);
+    await page.getByRole("button", { name: "Войти" }).click();
+    await expect(pin).toBeHidden();
+    if (path !== "/center") await page.goto(path);
+  }
+}
+
+/**
+ * А1е: id семьи по названию книги — локальная база e2e (service-ключ, как в book-nav.family.spec). В /admin/families
+ * имён больше нет (псевдонимы), карточку ищем по data-family.
+ */
+export async function familyIdByName(name: string): Promise<string> {
+  const { createClient } = await import("@supabase/supabase-js");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("e2e: нужны NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY (локальный supabase)");
+  const d = createClient(url, key, { auth: { persistSession: false } });
+  let id: string | null = null;
+  await expect(async () => {
+    const { data, error } = await d.from("families").select("id").eq("name", name).order("created_at", { ascending: false }).limit(1);
+    if (error) throw new Error(error.message);
+    id = (data?.[0] as { id: string } | undefined)?.id ?? null;
+    expect(id, `семья «${name}» в базе`).toBeTruthy();
+  }).toPass({ timeout: 15_000 });
+  return id!;
 }
 
 /** Страница меняется на сервере (конвейер, перевод) — перезагружаем, пока не появится нужное. */

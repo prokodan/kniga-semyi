@@ -12,7 +12,7 @@
 // Локально без WebKit: E2E_TABLET_ALL=1 npx playwright test --project=tablet-android e2e/kiosk-tablet.spec.ts
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { adminLogin, E2E_ENV, fakeMicrophone } from "./support";
+import { centerLogin, E2E_ENV, fakeMicrophone } from "./support";
 
 const SHOTS = "docs/screens/kiosk-tablet";
 const MIN_TAP = 64;
@@ -275,7 +275,7 @@ for (const vp of VIEWPORTS) {
       await page.goto("/center");
       await expect(page.getByLabel("PIN администратора")).toBeVisible();
       await screen(page, "c01-pin");
-      await adminLogin(page, "/center");
+      await centerLogin(page);
       await expect(page.getByText("Минут голоса сохранено", { exact: true })).toBeVisible();
       await screen(page, "c02-home");
 
