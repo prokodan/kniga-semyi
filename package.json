@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run db:check",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run db:check && node scripts/debt-check.mjs",
     "issues:create": "bash scripts/create-issues.sh",
     "db:check": "node scripts/check-migrations.mjs",
     "sim": "tsx scripts/sim.ts",
