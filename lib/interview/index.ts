@@ -11,7 +11,6 @@ import { after } from "next/server";
 import { ai } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { type FamilySource, type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
@@ -24,8 +23,8 @@ let instance: Interview | null = null;
 
 function getRepo(): InterviewRepo {
   const db = getDbOrNull();
-  // #233: банк вопросов по культурным пакетам семьи — только с флагом culture_packs (labs или окружение)
-  if (db) return new SupabaseInterviewRepo(db, (f) => flag("culture_packs", { familyId: f.id, labs: f.labs }));
+  // #233: банк вопросов по культурным пакетам семьи
+  if (db) return new SupabaseInterviewRepo(db);
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo(); // переживает hot-reload в dev
   g.__interviewMemoryRepo.resume = true; // #413: как в базе — продолжаем открытую сессию
   g.__interviewMemoryRepo.packsResolver ??= memoryPacks;
@@ -50,12 +49,7 @@ function getRepo(): InterviewRepo {
 function memoryPacks(familyId: string): string[] | null {
   const store = getFamilyStore();
   const family = store instanceof MemoryFamilyStore ? store.families.get(familyId) : undefined;
-  return family ? familyPacks(family, flag("culture_packs", { familyId, labs: family.labs ?? null })) : null;
-}
-
-/** #105 п. 1–2: меньше вызовов ИИ на ответ — за флагом lang_kk (окружение или labs семьи; киоск — правило по источнику). */
-async function fewerCalls(familyId: string): Promise<boolean> {
-  return flagFor("lang_kk", await sourceCtxOf(familyId));
+  return family ? familyPacks(family, true) : null;
 }
 
 /**
@@ -75,71 +69,13 @@ async function sourceCtxOf(familyId: string): Promise<SourceCtx> {
   return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
 }
 
-/** #446: интервью по костяку глав (банк v2, слоты, бесплатная глава «Корни») — за флагом book_assembler. */
-async function bookAssembler(familyId: string): Promise<boolean> {
-  const db = getDbOrNull();
-  if (!db) {
-    const store = getFamilyStore();
-    const family = store instanceof MemoryFamilyStore ? store.families.get(familyId) : undefined;
-    return flag("book_assembler", { familyId, labs: family?.labs ?? null });
-  }
-  // "*": labs — колонка из миграции #223; ошибка / нет семьи — решает окружение
-  const { data } = await db.from("families").select("*").eq("id", familyId).maybeSingle();
-  return flag("book_assembler", { familyId, labs: (data as { labs?: string[] } | null)?.labs ?? null });
-}
-
 /**
- * #492: вопросы по пробелам собранных глав — подфлаг gap_questions, только вместе с book_assembler (без сборщика глав
- * и пробелов нет). Решается на старте сессии.
- */
-async function gapQuestions(familyId: string): Promise<boolean> {
-  const labs = await labsOf(familyId);
-  return flag("book_assembler", { familyId, labs }) && flag("gap_questions", { familyId, labs });
-}
-
-/**
- * #677: «один ответ — несколько историй» — флаг multi_topic, только вместе с book_assembler (разметка — по костяку глав).
- * Решается на старте сессии.
- */
-async function multiTopic(familyId: string): Promise<boolean> {
-  const labs = await labsOf(familyId);
-  return flag("book_assembler", { familyId, labs }) && flag("multi_topic", { familyId, labs });
-}
-
-/**
- * #851: мама, папа, бабушки и дедушки, супруг закрываются разметкой только с именем — флаг touch_name_guard, только вместе
- * с multi_topic (движок спрашивает его, лишь когда multi_topic уже включён). Решается на старте сессии.
- */
-async function touchNameGuard(familyId: string): Promise<boolean> {
-  const labs = await labsOf(familyId);
-  return flag("touch_name_guard", { familyId, labs });
-}
-
-/** #894: закрытие петли записи — флаг record_loop (наследование пропусков, выбор главы). Решается на старте сессии. */
-async function recordLoop(familyId: string): Promise<boolean> {
-  const labs = await labsOf(familyId);
-  return flag("record_loop", { familyId, labs });
-}
-
-/** families.labs семьи (в памяти — из локального хранилища). Ошибка / нет семьи — null: решает окружение. */
-async function labsOf(familyId: string): Promise<string[] | null> {
-  const db = getDbOrNull();
-  if (!db) {
-    const store = getFamilyStore();
-    return (store instanceof MemoryFamilyStore ? store.families.get(familyId)?.labs : null) ?? null;
-  }
-  // "*": labs — колонка из миграции #223
-  const { data } = await db.from("families").select("*").eq("id", familyId).maybeSingle();
-  return (data as { labs?: string[] } | null)?.labs ?? null;
-}
-
-/**
- * #553: на какие языки переводить строку под вопросом. Только с флагом book_assembler; корейский — как просит экран
- * (он показывает строку у книги с корейским), казахский — только с флагом spoken_kk.
+ * #553: на какие языки переводить строку под вопросом. Корейский — как просит экран (он показывает строку у книги с
+ * корейским), казахский — только с флагом spoken_kk (киоск и центр — без казахского по правилу источника, 2C-5).
  */
 async function lineLangs(familyId: string, wanted: readonly LineLang[]): Promise<LineLang[]> {
+  if (!wanted.includes("kk")) return [...wanted];
   const ctx = await sourceCtxOf(familyId);
-  if (!flag("book_assembler", ctx)) return [];
   return wanted.filter((l) => l === "ko" || flagFor("spoken_kk", ctx));
 }
 
@@ -157,7 +93,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), fewerCalls, bookAssembler, gapQuestions, multiTopic, touchNameGuard, recordLoop, lineLangs, background });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background });
   return instance;
 }
 

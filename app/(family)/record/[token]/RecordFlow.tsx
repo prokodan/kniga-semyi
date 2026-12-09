@@ -35,7 +35,7 @@ import {
 } from "../../_ui/speak";
 import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "../../_ui/WaitSkip";
-import { finishedChapter, type ChapterMode, type ChapterUnit } from "./chapter-unit";
+import { finishedChapter, type ChapterUnit } from "./chapter-unit";
 import { SAVED_SHORT, followupBridge, rootQuestion, savedFull } from "./followup-line";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 
@@ -101,16 +101,14 @@ interface StepResult {
 
 type Phase = "loading" | "ask" | "waiting" | "chapter" | "finished" | "paywall";
 
+const MAX_STEPS = 6;
 // Ждём расшифровку до ~50 с (цепочка моделей transcribe может занять 20–45 с): раньше через 25 с вопрос
 // «пропускался» без проверки полноты, и короткий ответ сразу становился главой (пункт 4).
-const POLL_TRIES = 20;
-const MAX_STEPS = 6;
-const POLL_MS = 2500;
-// Поправка 02.12 (флаг question_voice): расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и
-// отвечает сразу, как она готова; экран повторяет через 0,5 с, а не спит 2,5 с. Общий срок ожидания прежний (≈ 50 с).
+// Поправка 02.12: расшифровку ждёт сервер (ручка answer — до 8 с, проверка каждые 300 мс) и отвечает сразу, как она
+// готова; экран повторяет через 0,5 с.
 const ANSWER_WAIT_MS = 8000;
 const POLL_FAST_MS = 500;
-const POLL_TOTAL_MS = POLL_TRIES * POLL_MS;
+const POLL_TOTAL_MS = 50_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -149,34 +147,17 @@ export function RecordFlow(props: {
   answeredQuestionIds: string[];
   /** #304: корейская строка вопроса и раздела — только у книги с корейским (RU + KR); не задано — как раньше */
   showKo?: boolean;
-  /** #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаги book_assembler + spoken_kk) */
+  /** #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk) */
   showKk?: boolean;
-  /** #413 / #414 п. 5: флаг interview_ux — «Посмотреть главу» после законченной главы, подсказка про микрофон */
-  ux?: boolean;
-  /** #414 п. 5: что такое глава — история (сейчас) или раздел карты жизни (сборщик #407) */
-  chapterMode?: ChapterMode;
-  /** Чат T (флаг chapter_fast): глава-раздел собирается за 1–2 минуты — подпись под «Посмотреть главу «…»» */
-  chapterFast?: boolean;
-  /** #414 п. 5: основные истории рассказчика по порядку записи — номер главы в подписи кнопки */
-  chapterIds?: string[];
-  /** #572: флаг question_voice — вопрос звучит хорошим голосом (аудио с сервера), не голосом браузера */
-  voice?: boolean;
-  /** #677 D: флаг long_record — запись до 20 минут, кусок по 5 минут грузится по ходу записи. Без него — 5:00. */
-  longRecord?: boolean;
-  /** U2: флаг voice_sync (вместе с question_voice) — экран следующего вопроса появляется под голос, без наложений */
-  voiceSync?: boolean;
-  /**
-   * #851 п. 3 (флаг touch_name_guard вместе с multi_topic): над уточнением — «Это уточнение к вопросу «…»», плашка перед
-   * ним — «Записали.»; «Спасибо! Рассказ сохранён.» — только перед новым вопросом. Без флага — как было.
-   */
-  followupLine?: boolean;
 }) {
+  // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
+  // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
+  // 20 минут частями (#677 D, long_record), «Это уточнение к вопросу «…»» и «Записали.» перед уточнением (#851 п. 3)
   const { token, familyId, storyteller } = props;
-  useQuestionVoice(props.voice, token); // #572
-  const sync = Boolean(props.voice && props.voiceSync); // U2
-  useVoiceSync(sync);
+  useQuestionVoice(true, token); // #572
+  useVoiceSync(true); // U2
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
-  const long = useLongRecord({ enabled: Boolean(props.longRecord), token, storytellerId: storyteller.id }); // #677 D
+  const long = useLongRecord({ enabled: true, token, storytellerId: storyteller.id }); // #677 D
   const showKo = props.showKo ?? true;
   const storageKey = `ks:interview:${storyteller.id}`;
   const draftKey = `story:${storyteller.id}`;
@@ -193,7 +174,6 @@ export function RecordFlow(props: {
   const [confirmSkip, setConfirmSkip] = useState<"skip" | "later" | null>(null);
   // #414 п. 5: законченная глава — кнопка «Посмотреть главу» и «Следующий вопрос» (продолжение отложено в then)
   const [chapter, setChapter] = useState<{ unit: ChapterUnit; then: () => void; last: boolean } | null>(null);
-  const chapters = useRef<string[]>(props.chapterIds ?? []);
   // #446: бесплатная глава записана, книга не выбрана — экран с кнопкой на демо-оплату
   const [paywall, setPaywall] = useState<string | null>(null);
 
@@ -282,7 +262,8 @@ export function RecordFlow(props: {
             kind: "followup",
             mainStoryId: r.storyId ?? prev.mainStoryId ?? null,
             progress: r.progress ?? prev.progress,
-            ...(props.followupLine ? { root, bridge: followupBridge(root) } : {}),
+            root,
+            bridge: followupBridge(root),
           });
         }
         case "nextQuestion":
@@ -294,27 +275,19 @@ export function RecordFlow(props: {
           return show(null, r.message, r.progress);
       }
     },
-    [show, showPaywall, props.followupLine],
+    [show, showPaywall],
   );
 
-  /** Номер главы-истории у рассказчика по порядку записи; null — не знаем (запись не с этой страницы и не из списка). */
-  const chapterNumber = useCallback((id: string | null): number | null => {
-    const i = id ? chapters.current.indexOf(id) : -1;
-    return i >= 0 ? i + 1 : null;
-  }, []);
-
   /**
-   * Ответ интервью → экран. #414 п. 5 (флаг interview_ux): глава закончена — сначала «Посмотреть главу», следующий вопрос
-   * — по кнопке. `recorded` — основная история вопроса, который закрыли (сервер её не вернёт, пока идёт расшифровка).
+   * Ответ интервью → экран. #414 п. 5: глава-раздел закончена — сначала «Посмотреть главу», следующий вопрос — по кнопке.
+   * `gated` — ответ после «Отправить»: экран меняем под голос (U2).
    */
   const apply = useCallback(
-    (r: AnswerResult, prev: Current, recorded: { storyId: string | null } = { storyId: null }, gated = false) => {
-      if (props.ux && r.type !== "followup") {
-        const id = r.storyId ?? recorded.storyId;
-        const mode = props.chapterMode ?? "story";
+    (r: AnswerResult, prev: Current, gated = false) => {
+      if (r.type !== "followup") {
         const unit = finishedChapter(
-          { type: r.type, storyId: r.storyId ?? null, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
-          { mode, token, storyId: recorded.storyId, number: mode === "story" ? chapterNumber(id) : null, fast: props.chapterFast },
+          { type: r.type, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
+          { token },
         );
         if (unit) {
           stopSpeaking();
@@ -324,12 +297,12 @@ export function RecordFlow(props: {
           return;
         }
       }
-      // U2 (флаг voice_sync): ответ после «Отправить» — экран меняем, когда готов звук мостика и стихла фраза-ожидание
-      const spoken = gated && sync ? spokenOfAnswer(r) : null;
+      // U2: ответ после «Отправить» — экран меняем, когда готов звук мостика и стихла фраза-ожидание
+      const spoken = gated ? spokenOfAnswer(r) : null;
       if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, chapterNumber, props.chapterMode, props.chapterFast, props.ux, sync, token],
+    [applyNow, token],
   );
 
   const sessionCall = useCallback(
@@ -446,7 +419,7 @@ export function RecordFlow(props: {
   useEffect(() => {
     if (questionText) speak(questionText, { auto: true, bridge: questionBridge });
   }, [questionText, questionBridge]);
-  useVoicePreload(props.voice, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
+  useVoicePreload(true, token, () => session.current, questionText); // #572: пока отвечают — качаем следующий вопрос
   // #553: строка под вопросом — перевод формулировки (после показа вопроса; до него — «≈» и вопрос банка)
   const lineLangs: LineLang[] = [...(showKo ? (["ko"] as const) : []), ...(props.showKk ? (["kk"] as const) : [])];
   const line = useQuestionLine({
@@ -479,36 +452,33 @@ export function RecordFlow(props: {
 
   /** После сохранения рассказа — запустить конвейер и спросить агента, что дальше. */
   async function advanceAfter(storyId: string, prev: Current) {
-    const recorded = { storyId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : storyId };
-    // новая основная история — новая глава рассказчика (номер для «Посмотреть вторую главу»)
-    if (prev.kind === "question" && !chapters.current.includes(storyId)) chapters.current = [...chapters.current, storyId];
     void drive(storyId);
     if (!session.current) {
       local.current.done.add(prev.question.id);
-      if (props.followupLine) setSaved(savedFull(prev.kind));
+      setSaved(savedFull(prev.kind));
       return nextLocal();
     }
     dontWait.current = false;
     try {
       const t0 = Date.now();
-      // с хорошим голосом — по времени (запрос сам ждёт до 8 с), без него — 20 опросов по 2,5 с, как было
-      for (let i = 0; (props.voice ? Date.now() - t0 < POLL_TOTAL_MS : i < POLL_TRIES) && !dontWait.current; i++) {
+      // по времени: запрос сам ждёт до 8 с
+      while (Date.now() - t0 < POLL_TOTAL_MS && !dontWait.current) {
         try {
-          const r = await sessionCall("answer", props.voice ? { storyId, waitMs: ANSWER_WAIT_MS } : { storyId });
+          const r = await sessionCall("answer", { storyId, waitMs: ANSWER_WAIT_MS });
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           // #851 п. 3: перед уточнением — «Записали.», перед новым вопросом — полная плашка
-          if (props.followupLine) setSaved(r.type === "followup" ? SAVED_SHORT : savedFull(prev.kind));
-          return apply(r, prev, recorded, true);
+          setSaved(r.type === "followup" ? SAVED_SHORT : savedFull(prev.kind));
+          return apply(r, prev, true);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
-          await sleep(props.voice ? POLL_FAST_MS : POLL_MS);
+          await sleep(POLL_FAST_MS);
         }
       }
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
       const skipped = await sessionCall("skip", { action: "skip", storyId });
       voiceStage("text");
-      if (props.followupLine) setSaved(savedFull(prev.kind));
-      apply(skipped, prev, recorded, true);
+      setSaved(savedFull(prev.kind));
+      apply(skipped, prev, true);
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -518,7 +488,7 @@ export function RecordFlow(props: {
         return void start();
       }
       console.warn("[record] агент не ответил, идём по банку:", e instanceof Error ? e.message : e);
-      if (props.followupLine) setSaved(savedFull(prev.kind));
+      setSaved(savedFull(prev.kind));
       session.current = null;
       local.current.done.add(prev.question.id);
       nextLocal();
@@ -531,7 +501,7 @@ export function RecordFlow(props: {
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
-    // #677 D (флаг long_record): у записи частями ранние части уже на сервере — ждём только последнюю
+    // #677 D: у записи частями ранние части уже на сервере — ждём только последнюю
     const { path, parts } = await long.upload(t, onProgress).catch((e: unknown) => {
       voiceTurnOver(); // не загрузилось — следующего вопроса не будет, фразы-ожидания не нужны
       throw e;
@@ -572,8 +542,8 @@ export function RecordFlow(props: {
       voiceTurnOver(); // история не создалась — следующего вопроса не будет
       throw e;
     });
-    // #851 п. 3: с флагом плашку ставит ответ интервью (уточнение или новый вопрос) — пока ждём, её нет
-    setSaved(props.followupLine ? null : savedFull(prev.kind));
+    // #851 п. 3: плашку ставит ответ интервью (уточнение или новый вопрос) — пока ждём, её нет
+    setSaved(null);
     setPhase("waiting");
     void advanceAfter(storyId, prev);
   }
@@ -597,7 +567,7 @@ export function RecordFlow(props: {
     try {
       const r = await sessionCall("skip", { action });
       // «хватит уточнять» на уточнении — глава по основной истории закончена (#414 п. 5)
-      apply(r, prev, { storyId: prev.kind === "followup" ? (prev.mainStoryId ?? null) : null }); // фразу «вернёмся позже» агент отдаёт в bridge
+      apply(r, prev); // фразу «вернёмся позже» агент отдаёт в bridge
     } catch (e) {
       if (isGone(e)) {
         persist(null);
@@ -640,9 +610,9 @@ export function RecordFlow(props: {
               Слушаю…
             </p>
           )}
-          {/* #630 (б): с флагом question_voice кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
+          {/* #630 (б): кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
           <WaitSkip
-            voice={Boolean(props.voice)}
+            voice
             onSkip={() => {
               dontWait.current = true;
             }}
@@ -724,9 +694,9 @@ export function RecordFlow(props: {
                 title={recording ? "Во время записи вопрос не озвучивается" : undefined}
                 className={`press rounded-button disabled:opacity-50 ${
                   // #413: телефон не дал включить звук сам (iPhone Safari без нажатия) — большая заметная кнопка, а не тишина
-                  // #556: с хорошим голосом (флаг) — ещё крупнее, для пожилого человека (≥ 56 px); звучит файл, не голос браузера
+                  // #556: с хорошим голосом — ещё крупнее, для пожилого человека (≥ 56 px); звучит файл, не голос браузера
                   speechBlocked
-                    ? `w-full bg-seal px-6 py-4 font-semibold text-paper shadow-card ${props.voice ? "min-h-16 text-elder" : "min-h-14 text-lg"}`
+                    ? "w-full bg-seal px-6 py-4 font-semibold text-paper shadow-card min-h-16 text-elder"
                     : "min-h-12 self-start border border-line bg-paper px-5 py-3 active:bg-paper-deep"
                 }`}
               >
@@ -740,7 +710,7 @@ export function RecordFlow(props: {
             <p className={cardCls("deep", "md", "text-ink-soft")}>Эта запись — ответ на вопрос «{pending.restored.prompt}». Она сохранится к нему.</p>
           )}
 
-          {props.ux && <MicHint />}
+          <MicHint />
 
           <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Отправить рассказ" draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 

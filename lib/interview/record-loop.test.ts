@@ -28,7 +28,7 @@ async function sessionOne(t: ReturnType<typeof setupKim>) {
 
 describe("#894 новая сессия наследует пропущенное и рассказанное", () => {
   it("с флагом: первый вопрос — не roots-06 и не «Трудные времена»; skipped / covered всех сессий в state", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     const one = await sessionOne(t);
     const two = await t.start();
     expect(two.sessionId).not.toBe(one);
@@ -41,7 +41,7 @@ describe("#894 новая сессия наследует пропущенное
   });
 
   it("с флагом: дальше по интервью «Трудные времена» не звучат вовсе", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     await sessionOne(t);
     const two = await t.start();
     let q: { id: string; block: string } | null = two.question;
@@ -55,17 +55,8 @@ describe("#894 новая сессия наследует пропущенное
     expect(seen).not.toContain("roots-06");
   });
 
-  it("без флага — как раньше: прошлые пропуски и разметка забыты, первый вопрос — roots-06 (#894 воспроизводится)", async () => {
-    const t = setupKim({ multi: true, nameGuard: true });
-    await sessionOne(t);
-    const two = await t.start();
-    expect(two.question.id).toBe("roots-06");
-    const st = await t.state(two.sessionId);
-    expect(st.skipped_question_ids).toEqual([]);
-  });
-
   it("пункт костяка с заполненными слотами (R2: кто жил, братья и сёстры, кто старше) заново не спрашивается", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     const s = await t.start();
     await t.answer(s.sessionId, KIM_MONOLOGUES[0]!.text);
     const st = await t.state(s.sessionId);
@@ -80,7 +71,7 @@ describe("#894 новая сессия наследует пропущенное
 
 describe("#894 выбор семьи: «Ответить на пропущенное», «Дополнить рассказ»", () => {
   it("по главе: пропущенные вопросы «Трудных времён» снова в пуле — первый вопрос из главы", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     await sessionOne(t);
     const two = await t.interview.startSession({ familyId: "fam", storytellerId: "kim", mode: "family", token: "tok", target: { block: "hardship", skipped: true } });
     expect(two.question.block).toBe("hardship");
@@ -90,7 +81,7 @@ describe("#894 выбор семьи: «Ответить на пропущенн
   });
 
   it("по одному вопросу (мисклик): только он снова открыт, остальные пропуски на месте", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     await sessionOne(t);
     const pickId = HARDSHIP[1]!;
     const two = await t.interview.startSession({ familyId: "fam", storytellerId: "kim", mode: "family", token: "tok", target: { questionId: pickId } });
@@ -101,7 +92,7 @@ describe("#894 выбор семьи: «Ответить на пропущенн
   });
 
   it("«Дополнить рассказ»: в главе всё рассказано — первый вопрос главы (ответ допишется к книге)", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     const s = await t.start();
     await t.answer(s.sessionId, KIM_MONOLOGUES[0]!.text);
     const st = await t.state(s.sessionId);
@@ -109,14 +100,6 @@ describe("#894 выбор семьи: «Ответить на пропущенн
     await t.repo.saveState(s.sessionId, { ...st, covered_question_ids: [...(st.covered_question_ids ?? []), ...roots], finished: true }, true);
     const two = await t.interview.startSession({ familyId: "fam", storytellerId: "kim", mode: "family", token: "tok", target: { block: "roots" } });
     expect(two.question.block).toBe("roots");
-  });
-
-  it("без флага выбор семьи не действует — обычный старт", async () => {
-    const t = setupKim({ multi: true, nameGuard: true });
-    await sessionOne(t);
-    const two = await t.interview.startSession({ familyId: "fam", storytellerId: "kim", mode: "family", token: "tok", target: { block: "hardship", skipped: true } });
-    expect(two.target).toBeUndefined();
-    expect(two.question.id).toBe("roots-06");
   });
 });
 
@@ -134,7 +117,7 @@ describe("#894 mergePastProgress", () => {
 
 describe("#894 б) книга записана с пропусками", () => {
   it("complete = true (подарок «История для самых маленьких» открывается по нему), «Трудные времена» — пропущено рассказчиком", async () => {
-    const t = setupKim({ multi: true, nameGuard: true, recordLoop: true });
+    const t = setupKim();
     const one = await sessionOne(t);
     // остальные обязательные темы рассказаны своими рассказами (кроме тех, что закрыла разметка монолога)
     const st = await t.state(one);

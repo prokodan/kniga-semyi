@@ -12,7 +12,7 @@ import { FREE_BLOCK, type SpineCtx } from "./spine";
 
 const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
 const find = (id: string) => bank.get(id);
-const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { multi_on: true, gender: "m", birth_year: 1940, ...spine } });
+const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { gender: "m", birth_year: 1940, ...spine } });
 const touch = (item: string, o: Partial<StoryTouched> = {}): StoryTouched => ({
   item,
   level: "partial",
@@ -53,7 +53,6 @@ describe("#446: экскурсия в интервью и оплата книг�
 
   function setup(o: { paywall: boolean; paid?: boolean; mode?: "family" | "kiosk" }) {
     const t = setupKim({
-      multi: true,
       override: {
         completeness: async (input, base) => {
           const res = await base();

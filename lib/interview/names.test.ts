@@ -59,12 +59,12 @@ describe("переспрос в интервью", async () => {
     return { repo, interview: createInterview({ ai, repo }) };
   }
 
-  it("«У штабе» → «Правильно ли я поняла: Уштобе?» → «да» → в расшифровке Уштобе, переспрос не считается уточнением", async () => {
+  it("«У штабе» → «Правильно ли я поняла: в Уштобе? …» → «да» → в расшифровке Уштобе, переспрос не считается уточнением", async () => {
     const { repo, interview } = setup();
     const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
     const main = await repo.createStory({ family_id: "fam-1", storyteller_id: "st-1", session_id: s.sessionId, question_id: null, block: null, transcript: "Родился я в У штабе, в сорок первом году, отец был бригадиром, мама вела дом, нас было трое детей." });
     const r1 = await interview.submitAnswer(s.sessionId, { storyId: main.id });
-    expect(r1).toMatchObject({ type: "followup", text: "Правильно ли я поняла: Уштобе?" });
+    expect(r1).toMatchObject({ type: "followup", text: "Правильно ли я поняла: в Уштобе? Если не так — поправьте меня." });
     if (r1.type === "followup") expect(r1.followupsLeft).toBe(3);
 
     const yes = await repo.createStory({ family_id: "fam-1", storyteller_id: "st-1", session_id: s.sessionId, question_id: null, block: null, transcript: "Да, Уштобе." });
@@ -80,7 +80,7 @@ describe("переспрос в интервью", async () => {
     const { repo, interview } = setup();
     const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
     const r1 = await interview.submitAnswer(s.sessionId, { text: "Жили в У штабе." });
-    expect(r1).toMatchObject({ type: "followup", text: "Правильно ли я поняла: Уштобе?" });
+    expect(r1).toMatchObject({ type: "followup", text: "Правильно ли я поняла: в Уштобе? Если не так — поправьте меня." });
     const r2 = await interview.submitAnswer(s.sessionId, { text: "Нет, в Бастобе." });
     const story = [...repo.stories.values()][0]!;
     expect(story.transcript).toBe("Жили в Бастобе.");

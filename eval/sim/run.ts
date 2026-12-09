@@ -134,22 +134,20 @@ export interface SimOptions {
    */
   bookLangs?: BookLang[];
   /**
-   * #275 (#105 п. 1–2): режим «меньше вызовов», как у семьи с флагом lang_kk — completeness + следующий вопрос одним
-   * вызовом, короткий первый ответ — уточнение по шаблону без ИИ. По умолчанию выключен (как в проде).
+   * @deprecated 2C-2: режим «меньше вызовов» (#105) — у интервью по костяку всегда (полнота и следующий вопрос одним
+   * вызовом). Опция ничего не меняет.
    */
   fewerCalls?: boolean;
   /**
    * #426: флаг book_assembler — edit как у семьи с флагом: пары «уточнение → ответ» (prompts/edit.v2.md) и правки без ИИ
    * (lib/pipeline/edit-v2.ts). По умолчанию выключен (как в проде RU+KR до 6.12): вход edit прежний.
-   * #446: и интервью как у семьи с флагом — банк v2 и костяк глав (must → nice, слоты и имена, окна по году рождения;
-   * prompts/next_question.v2.md, completeness.v2.md / completeness.nextv2.md). Бесплатная глава в симуляторе не ограничивает.
+   * Интервью (2C-2) — всегда по костяку, банк v2, как у всех семей: опция его не меняет.
    */
   bookAssembler?: boolean;
   /**
-   * #492: подфлаг gap_questions (вместе с bookAssembler) — интервью спрашивает о пробелах «собранных» глав: раздел,
-   * который интервью закрыло, считается собранным, пробелы — функцией сборщика (eval/sim/full-book.ts). Вопрос пробела,
-   * которого нет в банке прогона («полная книга» — по три вопроса на раздел), берётся из полного банка v2 личности.
-   * В результате — `fullBook`. По умолчанию выключен: прогон и входы ИИ как раньше (общий кэш eval не трогается).
+   * #492: отчёт о пробелах «собранных» глав — `fullBook` (раздел, который интервью закрыло, считается собранным,
+   * пробелы — функцией сборщика, eval/sim/full-book.ts). Вопросы по пробелам интервью задаёт всегда (2C-2); вопрос
+   * пробела, которого нет в банке прогона («полная книга» — по три вопроса на раздел), берётся из полного банка v2.
    */
   gapQuestions?: boolean;
   /**
@@ -182,22 +180,19 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
   const repo = new MemoryInterviewRepo();
   repo.addFamily(FAMILY, TOKEN, [STORYTELLER]);
   repo.names.set(STORYTELLER, opts.persona.name);
-  // #282: банк по пакетам персонажа — как у семьи с флагом culture_packs (bankForPacks); нет строки «пакеты:» — банк V0
+  // #282: банк по пакетам персонажа (bankForPacks); нет строки «пакеты:» — пакеты по умолчанию.
+  // 2C-2: интервью только по костяку — банк v2 у всех прогонов; `v2` (bookAssembler) — только конвейер (edit, перевод)
   const v2 = Boolean(opts.bookAssembler);
-  const bank = opts.bank ?? (opts.persona.packs || v2 ? bankForPacks(opts.persona.packs ?? null, "ru", { bookAssembler: v2 }) : undefined);
-  if (v2) {
-    // #446: костяку нужны пакеты семьи и карточка рассказчика (пол, год рождения) — как у семьи с флагом
-    if (opts.persona.packs) repo.packs.set(FAMILY, opts.persona.packs);
-    repo.cards.set(STORYTELLER, { gender: opts.persona.gender ?? null, birthYear: opts.persona.birthYear ?? null });
-  }
+  const bank = opts.bank ?? bankForPacks(opts.persona.packs ?? null, "ru", { bookAssembler: true });
+  // #446: костяку нужны пакеты семьи и карточка рассказчика (пол, год рождения)
+  if (opts.persona.packs) repo.packs.set(FAMILY, opts.persona.packs);
+  repo.cards.set(STORYTELLER, { gender: opts.persona.gender ?? null, birthYear: opts.persona.birthYear ?? null });
   const gapsOn = v2 && Boolean(opts.gapQuestions);
   const interview = createInterview({
     ai: budget.ai,
     repo,
     bank,
-    ...(opts.fewerCalls ? { fewerCalls: async () => true } : {}),
-    ...(v2 ? { bookAssembler: async () => true } : {}),
-    ...(gapsOn ? { gapQuestions: async () => true, gapBank: bankForPacks(opts.persona.packs ?? null, "ru", { bookAssembler: true }) } : {}),
+    gapBank: bankForPacks(opts.persona.packs ?? null, "ru", { bookAssembler: true }),
     ...opts.deps,
   });
   // #677: профиль multi-topic — на вопрос-триггер (в первый раз, как бы он ни был сформулирован) звучит сценарный

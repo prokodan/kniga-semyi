@@ -145,17 +145,6 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
     return { ai: { run }, seen, marked: () => marked };
   };
 
-  it("без флага интервью симулятора не получает spineAll и раскладку не зовёт — как раньше", async () => {
-    const m = marking();
-    const pieces: MultiTopicPieces[] = [];
-    const r0 = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, onPieces: (x) => void pieces.push(x) });
-    expect(m.seen.length).toBeGreaterThan(0);
-    expect(m.seen.some((x) => x.spineAll)).toBe(false);
-    expect(pieces).toEqual([]);
-    // #727: без флага «Полная книга» — по числу историй, поля spinePerBlock нет
-    expect(r0.spinePerBlock).toBeUndefined();
-  }, 60_000);
-
   it("с флагом: интервью размечает ответ, кусок уходит в свою главу или остаётся на месте с причиной; результат проходит схему", async () => {
     const m = marking();
     const pieces: MultiTopicPieces[] = [];

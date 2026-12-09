@@ -13,7 +13,7 @@ import { askable, deepMissing, missingQuestion, recallText, type SpineCtx } from
 const bank = bankForPacks(KIM_PACKS, "ru", { bookAssembler: true });
 const find = (id: string) => bank.get(id);
 const q = (id: string) => bank.get(id)!;
-const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { multi_on: true, gender: "m", birth_year: 1940, ...spine } });
+const ctxOf = (spine: SpineCtx["spine"] = {}): SpineCtx => ({ packs: KIM_PACKS, spine: { gender: "m", birth_year: 1940, ...spine } });
 const touch = (item: string, level: "full" | "partial", o: Partial<StoryTouched> = {}): StoryTouched => ({
   item,
   level,
@@ -84,8 +84,6 @@ describe("#677 B1: разметка ответа", () => {
     const ask = askable(q("traditions-01"), sp)!;
     expect(recallText(ask)).toBe("Вы рассказывали: «Галя пигоди продавала». А кто готовил?");
     expect(ask.note).toContain("углубление");
-    // без флага — deepen не читается (как до #677)
-    expect(askable(q("traditions-01"), { ...sp, spine: { ...sp.spine, multi_on: false } })!.recall).toBeUndefined();
     const r3 = spineFor(KIM_PACKS).find((i) => i.id === "R3")!;
     expect(deepMissing(r3, ["имя мамы", "одна черта или привычка"])).toBe("одна черта или привычка");
     expect(missingQuestion("примерно какие годы")).toBe("А примерно когда это было?");
@@ -175,7 +173,7 @@ function metrics(turns: Turn[]) {
 
 describe("#677 E: пять монологов Кима (флаг включён)", () => {
   it("рассказанное полностью не спрашиваем; частичное — углублением; ровно одна экскурсия; возврат в домашнюю главу; H6 без уточнений", async () => {
-    const t = setupKim({ multi: true });
+    const t = setupKim();
     const { turns, sessionId } = await walkKim(t);
     const m = metrics(turns);
     expect(m.reasks).toBe(0);
@@ -218,18 +216,8 @@ describe("#677 E: пять монологов Кима (флаг включён)
     for (const s of stories) expect(s.block).toBe(bank.get(s.question_id!)?.block ?? s.block);
   });
 
-  it("вопросов меньше, чем без флага; в каждом входе полноты — spineAll", async () => {
-    const off = await walkKim(setupKim({ multi: false }));
-    const on = setupKim({ multi: true });
-    const res = await walkKim(on);
-    expect(metrics(res.turns).questions).toBeLessThan(metrics(off.turns).questions);
-    const comp = on.calls.filter((c) => c.step === "completeness");
-    expect(comp.length).toBeGreaterThan(0);
-    for (const c of comp) expect((c.input as AiInput<"completeness">).spineAll).toBeDefined();
-  });
-
   it("память: прошлые рассказы — дайджестом с cue задетых пунктов (вместо первых 300 знаков)", async () => {
-    const t = setupKim({ multi: true });
+    const t = setupKim();
     await walkKim(t, 6);
     const last = t.calls.filter((c) => c.step === "completeness").at(-1)!.input as AiInput<"completeness">;
     const digest = (last.earlierAnswers ?? []).find((a) => a.includes("Ну, значит, родился я в Уштобе"));
@@ -238,7 +226,6 @@ describe("#677 E: пять монологов Кима (флаг включён)
 
   it("ответ на экскурсию задел ещё одну «чужую» тему — только размечаем: второй экскурсии нет", async () => {
     const t = setupKim({
-      multi: true,
       override: {
         completeness: async (input, base) => {
           const res = await base();
@@ -262,7 +249,6 @@ describe("#677 E: пять монологов Кима (флаг включён)
   it("ИИ недоступен на формулировке экскурсии — текст без ИИ: «Вы рассказывали: «…». …?»", async () => {
     const { AiUnavailableError } = await import("@/lib/ai/types");
     const t = setupKim({
-      multi: true,
       override: {
         next_question: async (input, base) => {
           if (input.candidateQuestions.length === 1 && input.candidateQuestions[0]!.id === "traditions-01") throw new AiUnavailableError("next_question", []);
@@ -276,10 +262,9 @@ describe("#677 E: пять монологов Кима (флаг включён)
   });
 });
 
-describe("#677 B5: offTopicBlock под флагом — история не переезжает", () => {
+describe("#677 B5: offTopicBlock — история не переезжает", () => {
   const offTopic = (covered: string[]) =>
     setupKim({
-      multi: true,
       override: {
         completeness: async (input, base) => {
           const res = await base();

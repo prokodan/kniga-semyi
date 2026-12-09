@@ -10,14 +10,11 @@ import { MAX_FOLLOWUPS } from "@/lib/interview/policy";
 import { SimBudgetError, withBudget } from "./budget";
 import { checkFact, checkFacts, splitFacts, stems } from "./facts";
 import { BEHAVIORS, listPersonas, loadPersona, parsePacks, parsePersona, resolveBehavior } from "./persona";
-import { bankForPacks, getQuestionBank } from "@/lib/interview/bank";
+import { bankForPacks } from "@/lib/interview/bank";
 import { renderReport, reportFileName, writeReport } from "./report";
 import { runSimulation } from "./run";
 
 type Override = { [S in AiStep]?: (input: AiInput<S>, n: number) => AiOutput<S> | undefined };
-
-const LONG = `Родился я в Уштобе, в сороковом году. Отец был бригадиром в колхозе, мама вела дом и пела нам по вечерам.
-  Помню запах риса на току, как мы с братом бегали к арыку и как отец привёз с базара первый велосипед. `.repeat(2);
 
 function mockAi(override: Override = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
@@ -133,17 +130,6 @@ describe("симуляция", () => {
     expect(renderReport(r)).toMatch(/Глав нет/);
   });
 
-  it("wanders: рассказ не по теме уходит в свой блок и становится отдельной главой", async () => {
-    const ai = mockAi({
-      completeness: (i, n) =>
-        n === 1 ? { covered: [], missing: i.minimum, followup: null, done: false, offTopicBlock: "work" } : undefined,
-    });
-    const r = await runSimulation({ persona: kim, behavior: "wanders", ai, maxQuestions: 2 });
-    expect(r.questions[0]!.outcome).toBe("answered");
-    expect(r.turns.some((t) => t.role === "followup" && t.text.startsWith("Какая история!"))).toBe(true);
-    expect(r.chapters.some((c) => c.questionId === null && c.block === "work")).toBe(true);
-  });
-
   it("emotional: тёплая пауза, без уточнений подряд", async () => {
     const ai = mockAi({ persona_reply: (_, n) => (n === 1 ? { answer: "Мама… (плачет) простите, сейчас." } : undefined) });
     const r = await runSimulation({ persona: kim, behavior: "emotional", ai, maxQuestions: 2 });
@@ -166,31 +152,7 @@ describe("симуляция", () => {
   });
 });
 
-describe("#275: режим «меньше вызовов» и повтор persona_reply", () => {
-  const counter = () => {
-    const n: Partial<Record<AiStep, number>> = {};
-    const inner = mockAi({ persona_reply: () => ({ answer: LONG }) });
-    return {
-      n,
-      ai: {
-        async run<S extends AiStep>(step: S, input: AiInput<S>): Promise<AiOutput<S>> {
-          n[step] = (n[step] ?? 0) + 1;
-          return inner.run(step, input);
-        },
-      },
-    };
-  };
-
-  it("--fewer-calls: completeness без отдельного next_question; без опции — как в проде", async () => {
-    const off = counter();
-    await runSimulation({ persona: kim, ai: off.ai, maxQuestions: 2 });
-    expect(off.n.next_question ?? 0).toBeGreaterThan(0);
-    const on = counter();
-    await runSimulation({ persona: kim, ai: on.ai, maxQuestions: 2, fewerCalls: true });
-    expect(on.n.completeness ?? 0).toBeGreaterThan(0);
-    expect(on.n.next_question ?? 0).toBeLessThan(off.n.next_question!);
-  });
-
+describe("#275: повтор persona_reply", () => {
   it("persona_reply не JSON → один повтор, интервью идёт дальше", async () => {
     const inner = mockAi();
     let fails = 0;
@@ -232,16 +194,18 @@ describe("#282: банк по пакетам персонажа", () => {
     expect(parsePacks("- Язык: `ru` · пакеты: `general` (позже + `ua`)")).toEqual(["general"]);
   });
 
-  it("galina (general): вопросы — из банка general, без корё-реалий; kim — банк V0, как раньше", async () => {
+  it("galina (general): вопросы — из банка general, без корё-реалий; kim — банк по пакетам по умолчанию", async () => {
     const galina = loadPersona("galina");
     const r = await runSimulation({ persona: galina, ai: mockAi(), maxQuestions: 3 });
-    const general = bankForPacks(["general"]);
+    // 2C-2: интервью только по костяку — банк v2
+    const general = bankForPacks(["general"], "ru", { bookAssembler: true });
     expect(r.questions.length).toBeGreaterThan(0);
-    for (const q of r.questions) expect(general.get(q.id)?.ru, q.id).toBe(q.text);
+    // формулировка — по костяку (углубление «Вы рассказывали…» и т. п.), вопрос — из банка general
+    for (const q of r.questions) expect(general.get(q.id), q.id).toBeDefined();
     expect(r.questions.map((q) => q.text).join(" ")).not.toMatch(/корё|корейск|кукси|чимчи|хальмони/i);
 
-    const v0 = getQuestionBank();
+    const v0 = bankForPacks(null, "ru", { bookAssembler: true });
     const k = await runSimulation({ persona: kim, ai: mockAi(), maxQuestions: 3 });
-    for (const q of k.questions) expect(v0.get(q.id)?.ru, q.id).toBe(q.text);
+    for (const q of k.questions) expect(v0.get(q.id), q.id).toBeDefined();
   });
 });

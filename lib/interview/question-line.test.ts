@@ -11,20 +11,32 @@ import { MemoryInterviewRepo } from "./repo";
 const KORYO = ["general", "koryo"];
 const KZ = ["general", "kz"];
 const LONG = "Это длинный подробный рассказ о том, как всё было в нашей семье, с именами, годами и местами, чтобы уточнения не понадобились, и ещё несколько слов для длины рассказа.";
-const FORMULATION = "А чем занималась ваша мама, Күләш-апа, когда вы были маленькой?";
+// без новых фактов: имя, которого рассказчик не называл, формулировку отклоняет проверка фактов (#893)
+const FORMULATION = "А чем занималась ваша мама, когда вы были маленькой?";
 const KO = "어머니 쿨래시 아파는 어릴 적에 무슨 일을 하셨어요?";
 const KK = "Анаңыз Күләш апа сіз кішкентай кезіңізде немен айналысты?";
 
 type Override = { [S in AiStep]?: (input: AiInput<S>) => AiOutput<S> | Promise<AiOutput<S>> };
 
-function setup(o: { flag?: boolean; packs?: string[]; override?: Override; lineLangs?: ("ko" | "kk")[] } = {}) {
+/**
+ * 2C-2: у интервью по костяку следующий вопрос выбирает вызов полноты (вход `next`, #105 / #677) — «модель» теста для
+ * next_question выбирает его и там, как выбрала бы отдельным вызовом.
+ */
+function withNextPick<S extends AiStep>(step: S, input: AiInput<S>, out: AiOutput<S>, pick: Override["next_question"]): AiOutput<S> {
+  const next = step === "completeness" ? (input as AiInput<"completeness">).next : undefined;
+  if (!next || !pick) return out;
+  return { ...out, next: pick({ ...next, sameBlock: true }) } as AiOutput<S>;
+}
+
+function setup(o: { packs?: string[]; override?: Override; lineLangs?: ("ko" | "kk")[] } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
     async run<S extends AiStep>(step: S, input: AiInput<S>, opts?: Parameters<typeof router.run>[2]): Promise<AiOutput<S>> {
       calls.push({ step, input });
       const fn = o.override?.[step] as ((i: AiInput<S>) => AiOutput<S>) | undefined;
-      return fn ? fn(input) : router.run(step, input, opts);
+      if (fn) return fn(input);
+      return withNextPick(step, input, await router.run(step, input, opts), o.override?.next_question);
     },
   };
   const repo = new MemoryInterviewRepo();
@@ -32,12 +44,10 @@ function setup(o: { flag?: boolean; packs?: string[]; override?: Override; lineL
   const packs = o.packs ?? KORYO;
   repo.packs.set("fam", packs);
   repo.cards.set("st", { gender: "f", birthYear: 1949 });
-  const flag = o.flag ?? true;
   const interview = createInterview({
     ai,
     repo,
-    bank: bankForPacks(packs, "ru", { bookAssembler: flag }),
-    bookAssembler: async () => flag,
+    bank: bankForPacks(packs, "ru", { bookAssembler: true }),
     ...(o.lineLangs ? { lineLangs: async (_f, wanted) => wanted.filter((l) => o.lineLangs!.includes(l)) } : {}),
   });
   const start = () => interview.startSession({ familyId: "fam", storytellerId: "st", mode: "family", token: "tok" });
@@ -80,9 +90,11 @@ describe("#553 проверка перевода строки", () => {
       { ru: "Күләш", ko: "쿨래시" },
       { ru: "Уштобе", ko: "우슈토베" },
     ];
-    expect(namesInText(FORMULATION, names)).toEqual([{ ru: "Күләш", ko: "쿨래시" }]);
-    expect(lineInput(FORMULATION, "ko", names)).toEqual({ text_ru: FORMULATION, title: "", quote: "", names: [{ ru: "Күләш", ko: "쿨래시" }] });
-    expect(() => inputSchemas.translate.parse(lineInput(FORMULATION, "ko", names))).not.toThrow();
+    const named = "А чем занималась ваша мама, Күләш-апа, когда вы были маленькой?";
+    expect(namesInText(named, names)).toEqual([{ ru: "Күләш", ko: "쿨래시" }]);
+    expect(namesInText(FORMULATION, names)).toEqual([]);
+    expect(lineInput(named, "ko", names)).toEqual({ text_ru: named, title: "", quote: "", names: [{ ru: "Күләш", ko: "쿨래시" }] });
+    expect(() => inputSchemas.translate.parse(lineInput(named, "ko", names))).not.toThrow();
   });
 });
 
@@ -156,16 +168,6 @@ describe("#553 движок: перевод того, что на экране",
     await expect(t.interview.questionLine("нет-такой", { token: "tok", langs: ["ko"] })).rejects.toMatchObject({ code: "not_found" });
   });
 
-  it("флаг выключен — сессия без костяка: вопрос как раньше (без новых полей), перевода нет, вызовов ИИ нет", async () => {
-    const t = setup({ flag: false, override: formulates() });
-    const s = await t.start();
-    const q = nextOf(await t.answer(s.sessionId, LONG))!;
-    expect(Object.keys(q).sort()).toEqual(["block", "blockTitle", "id", "ko", "ru"]);
-    const before = t.calls.length;
-    expect((await t.line(s.sessionId, ["ko", "kk"])).lines).toEqual({});
-    expect(t.calls).toHaveLength(before);
-  });
-
   it("уточнение к рассказу по пробелу (#492) — вопрос банка под ним не показываем, строку даёт перевод самого уточнения", async () => {
     const repo = new MemoryInterviewRepo();
     repo.addFamily("fam", "tok", ["st"]);
@@ -182,7 +184,7 @@ describe("#553 движок: перевод того, что на экране",
         return router.run(step, input, opts);
       },
     };
-    const iv = createInterview({ ai, repo, bank: bankForPacks(KORYO, "ru", { bookAssembler: true }), bookAssembler: async () => true, gapQuestions: async () => true });
+    const iv = createInterview({ ai, repo, bank: bankForPacks(KORYO, "ru", { bookAssembler: true }) });
     const mom = await repo.createStory({ family_id: "fam", storyteller_id: "st", session_id: null, question_id: "roots-02", block: "roots", transcript: "Мама была строгая, но добрая. Работала в колхозе, вставала затемно." });
     await repo.updateStory(mom.id, { status: "ready" });
     repo.chapters.set("st", [{ block: "roots", gaps: [] }]);

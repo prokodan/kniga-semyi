@@ -49,7 +49,7 @@ export interface InterviewRepo {
    */
   deferredFollowups?(storytellerId: string): Promise<DeferredAsk[]>;
   /**
-   * #233: культурные пакеты семьи для банка вопросов (флаг culture_packs). null / нет реализации — банк V0, как сейчас.
+   * #233: культурные пакеты семьи для банка вопросов. null / нет реализации — пакеты по умолчанию.
    * Читается один раз при старте сессии и запоминается в sessions.state.packs.
    */
   culturePacks?(familyId: string): Promise<string[] | null>;
@@ -350,11 +350,7 @@ function fail(what: string, error: { message: string } | null): never {
 }
 
 export class SupabaseInterviewRepo implements InterviewRepo {
-  constructor(
-    private db: SupabaseClient,
-    /** #233: включён ли флаг culture_packs семье (lib/flags — server-only, поэтому снаружи). Нет — выключен. */
-    private packsOn: (family: Pick<Family, "id" | "labs">) => boolean = () => false,
-  ) {}
+  constructor(private db: SupabaseClient) {}
 
   async familyEdited(storyId: string) {
     return familyEditedIn(this.db, storyId);
@@ -364,8 +360,8 @@ export class SupabaseInterviewRepo implements InterviewRepo {
     // "*": culture_packs / labs — колонки миграций #230 / #223; ошибка / нет семьи — банк V0
     const { data, error } = await this.db.from("families").select("*").eq("id", familyId).maybeSingle();
     if (error || !data) return null;
-    const family = data as Pick<Family, "id" | "labs" | "culture_packs">;
-    return familyPacks(family, this.packsOn(family));
+    const family = data as Pick<Family, "id" | "culture_packs">;
+    return familyPacks(family, true);
   }
 
   async resumableSession(storytellerId: string) {
@@ -537,7 +533,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
   }
   async nameHints(storytellerId: string) {
     try {
-      return await loadNameHints(this.db, storytellerId, this.packsOn);
+      return await loadNameHints(this.db, storytellerId, () => true);
     } catch {
       return nameHints({});
     }

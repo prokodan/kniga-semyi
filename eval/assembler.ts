@@ -233,7 +233,8 @@ export async function storiesFromSimulation(
     // перевод для связности не нужен (русский текст); рассказ по-казахски — русский текст = перевод kk → ru, как в конвейере
     bookLangs: kkOriginal ? ["kk", "ru"] : o.withKo ? ["ru", "ko"] : ["ru"],
     ...(o.bookAssembler ? { bookAssembler: true } : {}),
-    ...(o.multiTopic ? { keepRaw: true, deps: { multiTopic: async () => true } } : {}),
+    // 2C-2: multi_topic у интервью — всегда; нужна только разметка историй
+    ...(o.multiTopic ? { keepRaw: true } : {}),
   });
   // #689: разметка истории вместе с записями-уточнениями (ответ на экскурсию пишет свою) — как сервер (lib/book/assemble/job.ts)
   const raw = sim.raw?.stories ?? [];
