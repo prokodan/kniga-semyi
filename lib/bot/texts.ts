@@ -209,7 +209,7 @@ export function docsText(repo: string): string {
 export const READ_ONLY =
   "🔒 Бот сейчас в режиме «только чтение»: не задан GITHUB_TOKEN.\n" +
   "Чтобы кнопка «▶️ Запустить smoke» работала, Данилу нужно добавить в Vercel Env секрет <code>GITHUB_TOKEN</code> " +
-  "(fine-grained PAT только на kniga-semyi: Actions RW, Pull requests R, Contents R, Checks R) и сделать Redeploy.";
+  "(fine-grained PAT только на kniga-semyi: Contents, Pull requests, Issues — Read-only; Commit statuses — Read-only; Actions — Read and write) и сделать Redeploy.";
 
 export const ASK_ROLE = "Здравствуйте! Кто вы — Данил или Влад?";
 

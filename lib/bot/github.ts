@@ -1,5 +1,6 @@
 // Клиент GitHub REST (без GraphQL) с кэшем чтения на 60 с.
 // Без токена работает «только чтение» по публичному репозиторию; запись бросает GithubReadOnlyError.
+import { CI_WORKFLOW, summarizeRequired, type RunJob, type WorkflowRun } from "./checks";
 import type { GhIssue, GhPull } from "./tasks";
 
 export class GithubReadOnlyError extends Error {
@@ -46,13 +47,16 @@ export interface GithubApi {
   listMainRuns(since: string): Promise<GhRun[]>;
   /** Последнее успешное превью (environment «Preview…» в GitHub Deployments) или null. */
   latestPreview(): Promise<Preview | null>;
-  /** P1a /work: проверки коммита (check runs) — сводка по состояниям. */
-  checksFor(sha: string): Promise<Checks>;
+  /**
+   * /work: обязательные проверки PR (ci, e2e, e2e-prod, flag-line) из прогонов Actions по head_sha.
+   * null — статус недоступен (GitHub ответил 403 / 404: у токена нет права Actions: Read или прогонов не видно).
+   */
+  checksFor(sha: string): Promise<Checks | null>;
   /** P1a /status: голова main — sha и время коммита. */
   mainHead(): Promise<{ sha: string; at: string | null } | null>;
 }
 
-/** Сводка проверок коммита: сколько зелёных, красных, ещё идут; имена красных. */
+/** Сводка обязательных проверок PR: сколько зелёных, красных, ещё идут (из 4); имена красных. */
 export type Checks = { success: number; failure: number; pending: number; failed: string[] };
 
 const TTL_MS = 60_000;
@@ -147,20 +151,21 @@ export function createGithub(opts: {
       return null;
     },
     async checksFor(sha) {
-      type Run = { name: string; status: string; conclusion: string | null };
-      const res = await cachedGet<{ check_runs: Run[] }>(`/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`);
-      // Повторные запуски одной проверки — берём последний (GitHub отдаёт новые первыми).
-      const latest = new Map<string, Run>();
-      for (const r of res.check_runs) if (!latest.has(r.name)) latest.set(r.name, r);
-      const out: Checks = { success: 0, failure: 0, pending: 0, failed: [] };
-      for (const r of latest.values()) {
-        if (r.status !== "completed") out.pending++;
-        else if (["failure", "timed_out", "action_required", "startup_failure"].includes(r.conclusion ?? "")) {
-          out.failure++;
-          out.failed.push(r.name);
-        } else out.success++;
+      try {
+        const res = await cachedGet<{ workflow_runs: WorkflowRun[] }>(
+          `/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=100`,
+        );
+        const runs = res.workflow_runs ?? [];
+        const ci = runs.filter((r) => r.name === CI_WORKFLOW).sort((x, y) => (y.created_at ?? "").localeCompare(x.created_at ?? ""))[0];
+        const jobs = ci
+          ? (await cachedGet<{ jobs: RunJob[] }>(`/actions/runs/${ci.id}/jobs?filter=latest&per_page=100`)).jobs ?? []
+          : null;
+        return summarizeRequired(runs, jobs);
+      } catch (err) {
+        // Нет права или прогонов не видно — не ошибка команды: /work покажет «статус недоступен».
+        if (err instanceof GithubError && (err.status === 403 || err.status === 404)) return null;
+        throw err;
       }
-      return out;
     },
     async mainHead() {
       try {

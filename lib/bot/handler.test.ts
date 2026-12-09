@@ -63,7 +63,7 @@ class FakeGh implements GithubApi {
   runs: GhRun[] = [];
   preview: Preview | null = null;
   pulls: GhPull[] = [];
-  checks: Checks = { success: 3, failure: 0, pending: 0, failed: [] };
+  checks: Checks | null = { success: 4, failure: 0, pending: 0, failed: [] };
   constructor(public canWrite = true) {}
   async checksFor() {
     return this.checks;
@@ -462,11 +462,19 @@ describe("P1a: пульт сервиса (bot_v2)", () => {
     expect(tg.sent[0]!.opts?.keyboard).toEqual(MENU_V2);
   });
 
-  it("/work — код чата, номер, сколько висит, проверки; без заголовков", async () => {
-    gh.checks = { success: 2, failure: 1, pending: 0, failed: ["e2e"] };
+  it("/work — статус недоступен (checksFor → null): без ошибки, остальное на месте", async () => {
+    gh.checks = null;
     await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/work"));
     const html = tg.sent[0]!.html;
-    expect(html).toContain("<b>P1a</b> <a href=\"https://github.com/x/pull/901\">#901</a> · 3 ч · 🔴 e2e");
+    expect(html).toContain("⚪️ статус недоступен");
+    expect(html).toContain("<b>P1a</b>");
+  });
+
+  it("/work — код чата, номер, сколько висит, проверки; без заголовков", async () => {
+    gh.checks = { success: 2, failure: 1, pending: 1, failed: ["e2e"] };
+    await bot({ now: T }).handleUpdate(msg(GROUP, 1, "/work"));
+    const html = tg.sent[0]!.html;
+    expect(html).toContain("<b>P1a</b> <a href=\"https://github.com/x/pull/901\">#901</a> · 3 ч · 🔴 2/4 · e2e");
     expect(html).toContain("<b>—</b>");
     expect(html).toContain("3 дн · черновик");
     expect(html).not.toContain("#899");

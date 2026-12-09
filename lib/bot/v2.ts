@@ -37,11 +37,11 @@ export function workItems(pulls: GhPull[], now: Date): Omit<WorkItem, "checks">[
 const age = (h: number | null) => (h === null ? "?" : h < 48 ? `${h} ч` : `${Math.floor(h / 24)} дн`);
 
 export function checksBadge(c: Checks | null): string {
-  if (!c) return "⚪️ проверки не прочитались";
+  if (!c) return "⚪️ статус недоступен";
   const total = c.success + c.failure + c.pending;
-  if (!total) return "⚪️ проверок нет";
-  if (c.failure) return `🔴 ${c.failed.slice(0, 4).map(e).join(", ")}`;
-  if (c.pending) return `🟡 идут ${c.pending} из ${total}`;
+  if (!total) return "⚪️ нет данных";
+  if (c.failure) return `🔴 ${c.success}/${total} · ${c.failed.slice(0, 4).map(e).join(", ")}`;
+  if (c.pending) return `⏳ ${c.success}/${total}`;
   return `🟢 ${c.success}/${total}`;
 }
 
