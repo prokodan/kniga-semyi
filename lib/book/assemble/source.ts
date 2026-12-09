@@ -184,8 +184,8 @@ export function orderStories<T extends Orderable>(stories: readonly T[], birthYe
   const others = rest.filter((x) => !isAncestor(x));
 
   const ordered = [...opening, ...chronological(ancestors), ...chronological(others)];
-  // #745 (флаг multi_topic): чужие куски (from) — после своих рассказов раздела, каждый ряд в своём порядке: глава не
-  // открывается фразой, вырванной из чужого рассказа. Без флага кусков нет — порядок прежний.
+  // #745: чужие куски (from) — после своих рассказов раздела, каждый ряд в своём порядке: глава не открывается фразой,
+  // вырванной из чужого рассказа. Кусков нет — порядок прежний.
   if (!ordered.some((s) => s.from) || ordered.every((s) => s.from)) return ordered;
   return [...ordered.filter((s) => !s.from), ...ordered.filter((s) => s.from)];
 }

@@ -19,7 +19,6 @@ import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./pdf/model";
-import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
@@ -43,30 +42,30 @@ export type BookView = Pick<Book, "status" | "page_count" | "built_at" | "error"
   /** Сколько глав готово для книги сейчас */
   chapters_ready: number;
   /**
-   * #558 (флаг book_assembler): сколько глав-разделов будет в книге — «Глава 1 · Корни», «Глава 2 · Детство»… как в
-   * оглавлении PDF: готовая глава сборщика или раздел рассказами — одна глава. Без флага — null (экран считает рассказы).
+   * #558: сколько глав-разделов будет в книге — «Глава 1 · Корни», «Глава 2 · Детство»… как в оглавлении PDF: готовая
+   * глава сборщика или раздел рассказами — одна глава.
    */
-  sections_ready: number | null;
+  sections_ready: number;
   updated_at: string | null;
   /** PDF есть, но главы поменялись после сборки (словарь имён #104) — книгу нужно пересобрать */
   outdated: boolean;
   /**
-   * #414 п. 3: сколько готовых глав записано после последней удачной сборки PDF (нет PDF — 0).
-   * #623 (флаг book_assembler): главы-разделы, в которых после сборки появились рассказы, — та же единица, что sections_ready.
+   * #414 п. 3 / #623: главы-разделы, в которых после последней удачной сборки PDF появились рассказы, — та же единица,
+   * что sections_ready (нет PDF — 0).
    */
   added_since_build: number;
-  /** #623 (флаг book_assembler): сколько рассказов записано после сборки PDF — «1 глава (2 рассказа)». Без флага — null */
-  added_stories_since_build: number | null;
-  /** #517 (флаг book_assembler): главы сборщика собраны или пересобраны после последнего PDF — «пересоберите книгу» */
+  /** #623: сколько рассказов записано после сборки PDF — «1 глава (2 рассказа)» */
+  added_stories_since_build: number;
+  /** #517: главы сборщика собраны или пересобраны после последнего PDF — «пересоберите книгу» */
   chapters_updated: boolean;
 };
 
 export interface BuildResult {
   status: BookStatus;
   page_count: number | null;
-  /** Глав в книге. #623 (флаг book_assembler): главы-разделы, как «Готово для книги» экрана книги; без флага — как было */
+  /** Глав в книге. #623: главы-разделы, как «Готово для книги» экрана книги */
   chapters: number;
-  /** #623: рассказов в книге (без флага book_assembler равно chapters) */
+  /** #623: рассказов в книге */
   stories: number;
   bytes: number;
   ms: number;
@@ -222,11 +221,6 @@ async function loadEntities(familyId: string): Promise<Pick<FamilyEntity, "kind"
   return (data ?? []) as Pick<FamilyEntity, "kind" | "name_ru" | "description">[];
 }
 
-const assemblerOn = (src: BookSource) => flag("book_assembler", { familyId: src.family.id, labs: src.family.labs });
-
-/** #452: «Рецепт семьи» — подфлаг сборщика family_recipe (без book_assembler не работает). */
-const recipeOn = (src: BookSource) => assemblerOn(src) && flag("family_recipe", { familyId: src.family.id, labs: src.family.labs });
-
 export interface BookLevelView extends BookLevel {
   /** Путь страницы голосов «Наказа внукам» (одна история — её голос; несколько — голоса главы «Слова внукам»); нет фраз — null */
   behestVoicePath: string | null;
@@ -249,13 +243,13 @@ function behestVoice(level: BookLevel, storytellerId: string): string | null {
 }
 
 /**
- * Волна 3a (флаг book_assembler): уровень книги семьи — противоречия между главами, «Слова нашей семьи», «Наказ внукам».
- * Флаг выключен, нет рассказчика или сбой чтения — null (страница книги и PDF как раньше).
+ * Волна 3a: уровень книги семьи — противоречия между главами, «Слова нашей семьи», «Наказ внукам», «Рецепт семьи» (#452).
+ * Нет рассказчика или сбой чтения — null (страница книги и PDF без вставок).
  */
 export async function getBookLevel(familyId: string): Promise<BookLevelView | null> {
   try {
     const src = await loadSource(familyId);
-    if (!src?.storyteller || !assemblerOn(src)) return null;
+    if (!src?.storyteller) return null;
     const [rows, entities] = await Promise.all([loadChapterRows(familyId), loadEntities(familyId)]);
     const level = bookLevel({
       stories: src.stories,
@@ -263,7 +257,7 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
       packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
       entities,
       behestStored: storedBehestOf(rows, src.storyteller.id),
-      recipes: recipeOn(src),
+      recipes: true,
       profile: await loadProfile(familyId, src.storyteller),
     });
     return { ...level, behestVoicePath: behestVoice(level, src.storyteller.id), recipeCards: await loadRecipeCards(src, level) };
@@ -283,15 +277,15 @@ export function countBookSections(stories: readonly Pick<Story, "id" | "block">[
 
 export async function getBookView(familyId: string): Promise<BookView> {
   const [book, src] = await Promise.all([latestBook(familyId), loadSource(familyId)]);
-  // #517: главы сборщика изменились после последнего PDF — только семьям с флагом и только если PDF уже есть
+  // #517: главы сборщика изменились после последнего PDF — только если PDF уже есть
   let chapters_updated = false;
-  if (src?.storyteller && book?.pdf_url && book.status !== "building" && assemblerOn(src)) {
+  if (src?.storyteller && book?.pdf_url && book.status !== "building") {
     const signature = (book.cover as { assembled?: unknown } | null)?.assembled;
     chapters_updated = chaptersUpdated(await loadChapterRows(familyId), src.storyteller.id, { builtAt: book.built_at, signature: typeof signature === "string" ? signature : null });
   }
-  // #784 (флаг multi_topic): глава из одних перенесённых кусков (#735) — в PDF она есть, значит и в числе глав экрана
+  // #784: глава из одних перенесённых кусков (#735) — в PDF она есть, значит и в числе глав экрана
   const bookStories = src ? src.stories.filter(isBookChapter) : [];
-  const extra = src?.storyteller && assemblerOn(src) && flag("multi_topic", { familyId: src.family.id, labs: src.family.labs }) ? await piecesOnlyChapters(familyId, src.storyteller.id, bookStories) : [];
+  const extra = src?.storyteller ? await piecesOnlyChapters(familyId, src.storyteller.id, bookStories) : [];
   // «Повисшая» сборка (функция упала по таймауту) — показываем как неудачную, кнопка снова доступна
   const stale = book?.status === "building" && Date.now() - Date.parse(book.updated_at) > BUILDING_STALE_MS;
   return {
@@ -301,16 +295,13 @@ export async function getBookView(familyId: string): Promise<BookView> {
     built_at: book?.built_at ?? null,
     error: stale ? "сборка прервалась" : (book?.error ?? null),
     has_pdf: Boolean(book?.pdf_url),
-    chapters_ready: src ? src.stories.filter(isBookChapter).length : 0,
-    sections_ready: src && assemblerOn(src) ? countBookSections(bookStories) + extra.length : null,
+    chapters_ready: bookStories.length,
+    sections_ready: countBookSections(bookStories) + extra.length,
     updated_at: book?.updated_at ?? null,
     outdated: !stale && book?.status === "draft" && Boolean(book?.pdf_url),
-    // #623: с флагом book_assembler — главы-разделы с новыми рассказами (и число самих рассказов), без флага — как было
-    added_since_build:
-      src && book?.pdf_url
-        ? (assemblerOn(src) ? countAddedSections : countAddedSince)(bookStories, book.built_at) + (extra.length ? countAddedSince(extra, book.built_at) : 0)
-        : 0,
-    added_stories_since_build: src && assemblerOn(src) ? (book?.pdf_url ? countAddedSince(src.stories.filter(isBookChapter), book.built_at) : 0) : null,
+    // #623: главы-разделы с новыми рассказами и число самих рассказов
+    added_since_build: book?.pdf_url ? countAddedSections(bookStories, book.built_at) + (extra.length ? countAddedSince(extra, book.built_at) : 0) : 0,
+    added_stories_since_build: book?.pdf_url ? countAddedSince(bookStories, book.built_at) : 0,
     chapters_updated,
   };
 }
@@ -374,43 +365,38 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
     // #340 (флаг lang_change): докупленный язык («Добавить язык», третий в book_langs) — отдельной частью книги;
     // флаг выключен — печатаем только базовую пару, как раньше
     const extraLangs = flagFor("lang_change", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? langs.slice(2) : [];
-    // #235: страница древа — только если флаг family_tree включён семье; сбой древа книгу не роняет
+    // #235: страница древа; сбой древа книгу не роняет
     let tree: BookTree | null = null;
-    if (flag("family_tree", { familyId, labs: src.family.labs })) {
-      try {
-        // #415: вариант 4 «ядро + ветви + лесенка» — печатные карточки без фото
-        const { model, source } = await loadTree(familyId, { write: true, viewer: st?.id ?? null });
-        tree = treeForBook(model, langs, { source });
-      } catch (e) {
-        console.warn(`[book] ${familyId}: древо не собралось — ${e instanceof Error ? e.message : e}`);
-      }
+    try {
+      // #415: вариант 4 «ядро + ветви + лесенка» — печатные карточки без фото
+      const { model, source } = await loadTree(familyId, { write: true, viewer: st?.id ?? null });
+      tree = treeForBook(model, langs, { source });
+    } catch (e) {
+      console.warn(`[book] ${familyId}: древо не собралось — ${e instanceof Error ? e.message : e}`);
     }
-    // #464 (флаг book_assembler): готовые главы сборщика — раздел одним связным текстом, один QR на голоса главы.
-    // Флаг выключен, глава не готова или сбой чтения — sections пуст, книга печатается историями, как раньше.
+    // #464: готовые главы сборщика — раздел одним связным текстом, один QR на голоса главы. Глава не готова или сбой
+    // чтения — раздел печатается рассказами.
     let sections: SectionInput[] = [];
-    // волна 3a: вставки уровня книги («Слова нашей семьи», «Наказ внукам») и подпись состава глав (#517) — только с флагом
+    // волна 3a: вставки уровня книги («Слова нашей семьи», «Наказ внукам») и подпись состава глав (#517)
     let inserts: BookInserts | null = null;
     let assembled: string | null = null;
-    // #685 (флаг multi_topic): кусок, унесённый из главы в раздел, который печатается рассказами, — записью этого раздела
+    // #685: кусок, унесённый из главы в раздел, который печатается рассказами, — записью этого раздела
     let moved: ReturnType<typeof orphanStories> | null = null;
-    // чат D (#850, флаг chapter_polish): хотя бы одна глава книги — литературная запись → строка под названием книги
+    // чат D (#850): хотя бы одна глава книги — литературная запись → строка под названием книги
     let literary: string | null = null;
-    if (st && assemblerOn(src)) {
+    if (st) {
       const rawRows = await loadChapterRows(familyId);
       // подпись сборки (#517) — по главам как в базе: правка имён главы не «обновляет»
       const rows = spell.active ? rawRows.map((r) => spellChapterRow(r, spell)) : rawRows;
       const ready = readyChapters(rows, st.id);
-      if (flag("chapter_polish", { familyId: src.family.id, labs: src.family.labs }) && rows.some((r) => r.storyteller_id === st.id && r.lang === "ru" && ready.has(r.block) && isPolished(r))) {
+      if (rows.some((r) => r.storyteller_id === st.id && r.lang === "ru" && ready.has(r.block) && isPolished(r))) {
         literary = literaryLine(st.name, st.gender || src.entityGender || null);
       }
-      // #735 (флаг multi_topic): рассказы других разделов, чьи куски вошли в главу, — по ним книга печатает и главу из
-      // одних кусков (своих рассказов у раздела нет). Без флага поля нет — модель книги прежняя.
-      let piecesOf: (c: { block: string; storyOrder: readonly string[] }) => string[] = () => [];
-      if (flag("multi_topic", { familyId: src.family.id, labs: src.family.labs })) {
-        const mine = src.stories.filter((s) => s.storyteller_id === st.id && isBookChapter(s));
-        moved = orphanStories(orphanPieces(rows, st.id, mine), mine);
-        piecesOf = (c) => c.storyOrder.filter((id) => mine.some((s) => s.id === id && s.block !== c.block));
-      }
+      // #735: рассказы других разделов, чьи куски вошли в главу, — по ним книга печатает и главу из одних кусков (своих
+      // рассказов у раздела нет)
+      const mine = src.stories.filter((s) => s.storyteller_id === st.id && isBookChapter(s));
+      moved = orphanStories(orphanPieces(rows, st.id, mine), mine);
+      const piecesOf = (c: { block: string; storyOrder: readonly string[] }) => c.storyOrder.filter((id) => mine.some((s) => s.id === id && s.block !== c.block));
       sections = [...ready.values()].map((c) => {
         const pieces = piecesOf(c);
         return { block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, st.id, c.block), ...(pieces.length ? { pieces } : {}) };
@@ -423,7 +409,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
           packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
           entities: await loadEntities(familyId),
           behestStored: storedBehestOf(rows, st.id),
-          recipes: recipeOn(src),
+          recipes: true,
         });
         // #452: «Рецепт семьи» — рядом с главой о блюде; семья сняла рецепт в «Решениях» или рецепта нет — карточки нет
         const recipes = await loadRecipeCards(src, level);
@@ -449,7 +435,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
         death_year: st?.death_year ?? null,
         birth_place: st?.birth_place ?? null,
       },
-      // #454 (флаг family_tree): фото человека древа рассказчика, иначе фото со /start; без флага — как было
+      // #454: фото человека древа рассказчика, иначе фото со /start
       photo: await loadPhoto(await storytellerPhotoPath(src.family, st)),
       stories: moved?.stories.length ? [...src.stories, ...moved.stories] : src.stories,
       voiceUrl: (id) => listenUrl(origin, moved?.sourceOf.get(id) ?? id),
@@ -490,9 +476,9 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
       ...(assembled !== null ? { cover: { ...(book.cover ?? {}), assembled } } : {}),
     });
     const ms = Date.now() - started;
-    // #623: с флагом book_assembler глава = раздел (одна цифра с экраном книги и страницей семьи), рассказы — отдельно
-    const chapters = assemblerOn(src) ? rendered.sections : rendered.chapters;
-    console.info(`[book] ${familyId}: ${chapters} глав${assemblerOn(src) ? ` (рассказов ${rendered.stories})` : ""}, ${rendered.pageCount} стр., ${Math.round(rendered.pdf.length / 1024)} КБ, ${ms} мс`);
+    // #623: глава = раздел (одна цифра с экраном книги и страницей семьи), рассказы — отдельно
+    const chapters = rendered.sections;
+    console.info(`[book] ${familyId}: ${chapters} глав (рассказов ${rendered.stories}), ${rendered.pageCount} стр., ${Math.round(rendered.pdf.length / 1024)} КБ, ${ms} мс`);
     return {
       status: "ready",
       page_count: rendered.pageCount,

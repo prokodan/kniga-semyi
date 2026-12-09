@@ -49,14 +49,14 @@ const NO_HREFS: BookHrefs = {
  * Ссылки страниц семьи по токену. nav — книжный модуль (book_nav): «Сказки и истории» — своя страница /f/<токен>/tales
  * (две сказки с вложенностью, D1); без него — прежняя страница сказки в допах.
  */
-export function familyHrefs(token: string, o: { tree: boolean; nav?: boolean }): BookHrefs {
+export function familyHrefs(token: string, o: { nav?: boolean } = {}): BookHrefs {
   const t = encodeURIComponent(token);
   return {
     hub: `/f/${t}`,
     section: (key) => `/f/${t}/chapter/${encodeURIComponent(key)}`,
     decisions: `/f/${t}/decisions`,
     names: `/f/${t}/names`,
-    tree: o.tree ? `/f/${t}/tree` : null,
+    tree: `/f/${t}/tree`,
     book: `/book/${t}`,
     record: `/record/${t}`,
     extras: `/extras/${t}`,
@@ -144,18 +144,15 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const { family, storyteller } = view;
   const caps = capabilitiesFor(opts.audience);
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
-  const assembler = flag("book_assembler", ctx);
-  const multiTopic = flag("multi_topic", ctx);
-  const tree = flag("family_tree", ctx);
   const langs = familyBookLangs(family);
   const own = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
-  const withBook = assembler && storyteller && own.length > 0;
+  const withBook = Boolean(storyteller) && own.length > 0;
 
   const rawRows = withBook ? await loadChapterRows(family.id).catch(() => [] as BookChapter[]) : [];
   const [book, level, texts, sp] = await Promise.all([
     withBook ? getBookView(family.id).catch(() => null) : null,
-    !withBook ? null : caps.canDecide ? getBookLevel(family.id) : opts.recipes && flag("family_recipe", ctx) ? getBookLevel(family.id).catch(() => null) : null,
-    multiTopic && rawRows.length ? pieceTexts(family.id, rawRows) : new Map<string, string | null>(),
+    !withBook ? null : caps.canDecide ? getBookLevel(family.id) : opts.recipes ? getBookLevel(family.id).catch(() => null) : null,
+    rawRows.length ? pieceTexts(family.id, rawRows) : new Map<string, string | null>(),
     // чат U (флаг name_spelling): правки имён семьи — при показе глав и рассказов; без флага — тексты как есть
     familySpeller(ctx),
   ]);
@@ -163,8 +160,8 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const stories: ViewStory[] = view.stories.map((s) => spellStory(texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s, sp));
   const token = family.access_token;
   // U5: центр смотрит древо у себя (/center/tree/<семья>, только чтение), а не на странице семьи
-  const base = caps.showTokens ? familyHrefs(token, { tree, nav: flag("book_nav", ctx) }) : NO_HREFS;
-  const hrefs = opts.audience === "center" ? { ...base, tree: tree ? `/center/tree/${encodeURIComponent(family.id)}` : null } : base;
+  const base = caps.showTokens ? familyHrefs(token, { nav: flag("book_nav", ctx) }) : NO_HREFS;
+  const hrefs = opts.audience === "center" ? { ...base, tree: `/center/tree/${encodeURIComponent(family.id)}` } : base;
   const input = {
     familyId: family.id,
     familyName: family.name,
@@ -173,12 +170,9 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     storyteller,
     stories,
     rows,
-    assembler,
-    multiTopic,
-    tree,
     decisions: null,
     recipes: level?.recipeCards ?? [],
-    bookCount: book && book.sections_ready !== null && book.chapters_ready > 0 ? bookCountText(book.sections_ready, book.chapters_ready) : null,
+    bookCount: book && book.chapters_ready > 0 ? bookCountText(book.sections_ready, book.chapters_ready) : null,
     caps,
     hrefs,
     storyHref: (id: string) => `/chapter/${id}?token=${encodeURIComponent(token)}`,
@@ -194,8 +188,8 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);
   const stored = await loadDecisions(family.id).catch(() => []);
-  // чат C (флаг asr_review): «Проверьте слово» — сомнительные места расшифровки
-  const words = flag("asr_review", ctx) ? await loadWordChecks(family.id, stored).catch(() => []) : [];
+  // чат C: «Проверьте слово» — сомнительные места расшифровки
+  const words = await loadWordChecks(family.id, stored).catch(() => []);
   const decisions = decisionsView({ token, level, rows, storytellerId: storyteller?.id, blocks, stored, words });
   return { ...draft, decisions, pendingRecipes: recipesToTranslate(level.recipes, stored, langs.slice(0, 2)).length };
 }

@@ -37,8 +37,8 @@ export const NAMES_THRESHOLD: number = OTK_THRESHOLDS.namesThreshold;
 /** Подзаголовки по пунктам костяка — в главах длиннее (§3.8 «Ритм»). */
 export const CAPTION_MIN_WORDS: number = OTK_THRESHOLDS.captionMinWords;
 /**
- * Оценщик «Связности»: средняя пяти осей ниже — глава отклоняется (без подфлага judge_pairwise; с ним рубрика — только
- * диагностика, показ решает попарное сравнение lib/otk/pairwise.ts). Сменится оценщик — порог подбирать заново.
+ * Оценщик «Связности» (рубрика): средняя пяти осей ниже — «не прошла». 2C-4: в сборке показ решает только попарное
+ * сравнение lib/otk/pairwise.ts; рубрика — для eval и ОТК (диагностика). Сменится оценщик — порог подбирать заново.
  */
 export const COHERENCE_MIN: number = OTK_THRESHOLDS.coherenceMin;
 

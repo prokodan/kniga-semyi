@@ -34,12 +34,8 @@ export interface BuildBookViewInput {
   ko: boolean;
   storyteller: ViewStoryteller | null;
   stories: readonly ViewStory[];
-  /** Строки book_chapters семьи (пусто — сборщик выключен или глав нет) */
+  /** Строки book_chapters семьи (пусто — глав нет) */
   rows: readonly BookChapter[];
-  /** Флаги семьи, которые меняют показ */
-  assembler: boolean;
-  multiTopic: boolean;
-  tree: boolean;
   decisions: DecisionsView | null;
   recipes?: readonly RecipeCard[];
   /** «2 главы (4 рассказа)»; нет — «Записано рассказов: N» */
@@ -84,11 +80,9 @@ export function lifeYearsText(st: Pick<Storyteller, "birth_year" | "death_year">
 export function buildBookView(o: BuildBookViewInput): BookView {
   const st = o.storyteller;
   const own = o.stories.filter((s) => !s.parent_story_id && (!st || s.storyteller_id === st.id));
-  const assembled: Map<LifeBlock, ReadyChapter> = o.assembler && st ? readyChapters(o.rows as BookChapter[], st.id) : new Map();
-  const assembling = new Set(
-    o.rows.filter((r) => o.assembler && st && r.lang === "ru" && r.storyteller_id === st.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block),
-  );
-  const pieces = o.assembler && o.multiTopic && st && o.rows.length > 0;
+  const assembled: Map<LifeBlock, ReadyChapter> = st ? readyChapters(o.rows as BookChapter[], st.id) : new Map();
+  const assembling = new Set(o.rows.filter((r) => st && r.lang === "ru" && r.storyteller_id === st.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block));
+  const pieces = st && o.rows.length > 0;
   const orphans = pieces ? orphanPieces(o.rows, st!.id, own) : new Map<LifeBlock, ForeignPiece[]>();
 
   const byBlock = new Map<LifeBlock | null, ViewStory[]>();
@@ -190,7 +184,6 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     sections,
     decisions: o.caps.canDecide ? o.decisions : null,
     recipes: [...(o.recipes ?? [])],
-    tree: o.tree,
     voices: o.caps.showVoices ? own.filter((s) => s.status === "ready").length : 0,
     hrefs: o.hrefs,
   };

@@ -1,8 +1,7 @@
-// #677 M2 (флаг multi_topic вместе с book_assembler): источник главы из всех рассказов рассказчика.
+// #677 M2: источник главы из всех рассказов рассказчика.
 // Глава X = свои истории минус унесённые куски + чужие куски о X (по порядку пунктов костяка — orderStories,
 // questionId куска — вопрос его пункта), у каждого чужого куска — ссылка на исходный рассказ (SourceStory.from).
-// Чистая функция без базы и ИИ: её зовут сервер (job.ts) и eval — одна и та же раскладка. Без флага её не зовут:
-// источник главы — свои истории раздела, как было (тест job.test.ts «без multi_topic — байт в байт»).
+// Чистая функция без базы и ИИ: её зовут сервер (job.ts) и eval — одна и та же раскладка (2C-4: у всех семей).
 import type { LifeBlock } from "@/lib/types";
 import { cutStory, answersWithout, factPlaces, mergeSpans, sentencesOf, spansOf, textOnly, textWithout, type StoryCut, type Touched } from "./fragments";
 import { spineOrder } from "@/content/questions/spine";

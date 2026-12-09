@@ -26,7 +26,7 @@ export function BookSummaryLine({ view }: { view: BookView }) {
       <Badge tone="info">книга 2.0</Badge>
       <span>{sectionCountsText(sectionCounts(view))}</span>
       {view.recipes.length ? <span className="text-ink-soft">рецепт семьи</span> : null}
-      {view.tree ? <span className="text-ink-soft">древо</span> : null}
+      <span className="text-ink-soft">древо</span>
     </p>
   );
 }
@@ -74,7 +74,7 @@ export function BookShelf({ view, caps }: { view: BookView; caps: BookCapabiliti
           ))}
         </section>
       ) : null}
-      {view.tree && view.hrefs.tree ? (
+      {view.hrefs.tree ? (
         <Link href={view.hrefs.tree} className={`${pill} self-start border border-line bg-paper text-ink`} data-testid="shelf-tree">
           Древо семьи
         </Link>

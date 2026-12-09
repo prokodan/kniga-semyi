@@ -4,8 +4,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-// Окружение тестов включает все флаги; здесь — только сборщик, чтобы подфлаг ОТК judge_pairwise решали labs семьи
-vi.stubEnv("FLAGS_ON", "v1,book_assembler"); // чат 2A: «v1» — остальные флаги v2+ не по умолчанию, как до 07.12
+// 2C-4: сборщик глав v2 — единственный путь: ОТК попарно, куски по главам (#677), литературная запись, повтор структуры KR
+// и пропущенное рассказчиком — у всех, флаги книги не читаются. labs семьи решают только языки (lang_kk, lang_change,
+// third_lang — chapterLangs). FLAGS_ON=none — как Production: флаги v2+ включены, остальные (third_lang) решают labs.
+vi.stubEnv("FLAGS_ON", "none");
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AiRouter } from "@/lib/ai/router";
@@ -21,16 +23,10 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { JudgeUnratedError, SECOND_JUDGE_BAND, judgeChapter, nearThreshold, runAssemble } from "./chapter";
 import { isPolished } from "./polish";
 import { COHERENCE_MIN } from "./checks";
-import { assembleInput, sourceHash } from "./source";
+import { assembleInput } from "./source";
 import { KIM_LOVE, KIM_TALKER, KIM_WORK, KIM_YOUTH, type TalkerStory } from "./multi-topic.fixture";
 import { SPINE, resolveBankV2 } from "@/content/questions/spine";
 
-/** #677: хэш источника глав Кима без флага — посчитан на main 603c07d (до #677), тем же кодом. */
-const MAIN_HASH: Record<string, string> = {
-  roots: "284933da1770d6b1ec8afacb6de1e0a81f03dabaa3e82611a2b588397250634e",
-  youth: "9ce6a41807687aec5671972736b9fa72376b7228097479b626e4139d32843252",
-  work: "65be801a57eddb6c43b05a3b67c209a5f0374875158a7d5eafebabbe4e51f4f9",
-};
 import { ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unpolishPatch, unratedLabel, unratedPause, type ChapterKey } from "./job";
 import { needsTranslationReview, readBack } from "./back";
 
@@ -142,20 +138,20 @@ function setup(
   const judgeScript = [...(o.judge ?? [])];
   const pairScript = [...(o.pairwise ?? [])];
   const { db, tables } = fakeDb({
-    families: [{ id: FAM, source: "family", labs: o.labs ?? ["book_assembler"], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
+    families: [{ id: FAM, source: "family", labs: o.labs ?? [], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
     storytellers: [{ id: ST, family_id: FAM, name: "Сәуле", gender: "f" }],
     stories: o.stories ?? [story("s1", "roots", "roots-01", o.plain ? ROOTS_PLAIN : ROOTS), story("s2", "childhood", "childhood-01", o.plain ? CHILD_PLAIN : CHILD)],
     family_entities: [],
     story_texts: [],
     book_chapters: [],
   });
-  const calls: { step: string; link: boolean; note?: string; lang?: string; from?: string; avoid?: string[]; confirm?: boolean; text?: string; noCache?: boolean; questions?: string[]; to?: string }[] = [];
+  const calls: { step: string; link: boolean; note?: string; lang?: string; from?: string; avoid?: string[]; confirm?: boolean; text?: string; noCache?: boolean; questions?: string[]; to?: string; polish?: boolean }[] = [];
   const judged: { original: string; polished: string; stories?: string[] }[] = [];
   const backs = [...(o.back ?? [])];
   const confirms = [...(o.confirm ?? [])];
   const links = [...(o.link ?? ["Так мы и жили на краю города, а потом началась моя школа."])];
   const run = async (step: string, input: Record<string, unknown>, opts?: { avoidModels?: string[]; noCache?: boolean }) => {
-    calls.push({ step, link: Boolean(input.link), ...(opts?.noCache ? { noCache: true } : {}), ...(step === "translate" ? { to: String(input.to ?? "ko") } : {}), ...(step === "assemble" && !input.link ? { questions: (input.stories as { question: string }[]).map((x) => x.question) } : {}), ...(step === "judge" && input.coherence ? { questions: (input.coherence as { chapters: { stories: { question: string }[] }[] }).chapters[0]!.stories.map((x) => x.question) } : {}), ...(input.retry_note ? { note: String(input.retry_note) } : {}), ...(input.lang ? { lang: String(input.lang) } : {}), ...(input.from ? { from: String(input.from) } : {}), ...(opts?.avoidModels ? { avoid: opts.avoidModels } : {}), ...(input.confirm ? { confirm: true } : {}), ...(step === "translate" ? { text: String(input.text_ru) } : {}) });
+    calls.push({ step, link: Boolean(input.link), ...(opts?.noCache ? { noCache: true } : {}), ...(step === "translate" ? { to: String(input.to ?? "ko") } : {}), ...(step === "assemble" && !input.link ? { questions: (input.stories as { question: string }[]).map((x) => x.question) } : {}), ...(step === "judge" && input.coherence ? { questions: (input.coherence as { chapters: { stories: { question: string }[] }[] }).chapters[0]!.stories.map((x) => x.question) } : {}), ...(step === "judge_pairwise" && input.pairwise ? { questions: (input.pairwise as { stories: { question: string }[] }).stories.map((x) => x.question) } : {}), ...(input.polish ? { polish: true } : {}), ...(input.retry_note ? { note: String(input.retry_note) } : {}), ...(input.lang ? { lang: String(input.lang) } : {}), ...(input.from ? { from: String(input.from) } : {}), ...(opts?.avoidModels ? { avoid: opts.avoidModels } : {}), ...(input.confirm ? { confirm: true } : {}), ...(step === "translate" ? { text: String(input.text_ru) } : {}) });
     // #567: второй взгляд на major — по своему сценарию (по умолчанию соглашается)
     if (step === "back_translate" && input.confirm) {
       const agree = (confirms.shift() ?? "agree") === "agree";
@@ -221,11 +217,11 @@ describe("runChapterUnit: связка между главами (волна 3a)
   it("первая глава — без связки; вторая — со связкой, проверенной кодом; текст главы не меняется", async () => {
     const t = setup();
     const roots = await t.drive("roots");
-    expect(roots.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "link", "—"]);
+    expect(roots.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "polish", "polish", "link", "—"]);
     expect(t.chapter("roots")).toMatchObject({ status: "ready", link: null, link_hash: NO_LINK });
 
     const child = await t.drive("childhood");
-    expect(child.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "link", "—"]);
+    expect(child.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "polish", "polish", "link", "—"]);
     const row = t.chapter("childhood")!;
     expect(row).toMatchObject({ status: "ready", link: "Так мы и жили на краю города, а потом началась моя школа.", link_hash: linkHash(t.chapter("roots")!.source_hash, row.source_hash, "roots") });
     expect(row.text).toBe(CHILD);
@@ -272,7 +268,7 @@ describe("runChapterUnit: связка между главами (волна 3a)
     const t = setup({ langs: ["ru", "kk"], plain: true });
     await t.drive("roots");
     const child = await t.drive("childhood");
-    expect(child.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "translate", "back", "link", "link", "—"]);
+    expect(child.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "polish", "polish", "translate", "back", "link", "link", "—"]);
     expect(t.chapter("childhood", "kk")).toMatchObject({ status: "ready", link: "Солай тұрдық, сосын мектебім басталды.", link_hash: t.chapter("childhood")!.link_hash });
     // «Корни» вернули к рассказам — у «Детства» связки быть не может
     Object.assign(t.tables.book_chapters!.find((r) => r.block === "roots" && r.lang === "ru")!, { status: "rejected", checks: [{ check: "coherence", severity: "fail", detail: "…" }] });
@@ -308,7 +304,7 @@ describe("#643 / #576: шаг assemble ответил не по формату �
   const isLink = (input: Record<string, unknown>) => Boolean(input.link);
   const toLink = async (t: ReturnType<typeof setup>) => {
     await t.drive("roots");
-    for (let i = 0; i < 2; i++) await runChapterUnit(t.db, t.ai, t.key("childhood")); // сборка и оценка — дальше шаг связки
+    for (let i = 0; i < 4; i++) await runChapterUnit(t.db, t.ai, t.key("childhood")); // сборка, оценка и литературная запись (два захода) — дальше шаг связки
   };
 
   it("связка: «неверный формат: too_big» — один повтор с замечанием о форме ответа, связка готова за тот же заход", async () => {
@@ -411,21 +407,24 @@ describe("runChapterUnit: #530 и решение человека", () => {
 });
 
 describe("#527: оценщик ответил не по формату — глава «не оценена», а не отклонена", () => {
-  it("повтор один раз: первый ответ не по формату, второй — оценка → глава готова за тот же заход", async () => {
-    const t = setup({ judge: ["format", "ok"] });
+  // 2C-4: оценщик — только попарный (ОТК); «не по формату» — его сценарий
+  const pairCalls = (t: ReturnType<typeof setup>) => t.calls.filter((c) => c.step === "judge_pairwise" && !c.polish).length;
+
+  it("повтор один раз: первый ответ не по формату, второй — оценка → глава решена за тот же заход", async () => {
+    const t = setup({ pairwise: ["format", "A", "B"] });
     const { units } = await t.drive("roots");
-    expect(units.slice(0, 2)).toEqual(["assemble:checking", "judge:ready"]);
-    expect(t.calls.filter((c) => c.step === "judge")).toHaveLength(2);
+    expect(units.slice(0, 2)).toEqual(["assemble:checking", "judge:checking"]); // дальше — литературная запись
+    expect(pairCalls(t)).toBe(3);
     expect(t.chapter("roots")).toMatchObject({ status: "ready" });
     expect((t.chapter("roots")!.scores as { judge_unrated?: unknown }).judge_unrated).toBeUndefined();
   });
 
   it("не ответил никто: статус остаётся «ждёт оценщика» с пометкой «не оценено», отказа нет; таймер повторит после паузы", async () => {
-    const t = setup({ judge: ["empty", "format", "empty"] });
+    const t = setup({ pairwise: ["format", "format", "format"] });
     const { units } = await t.drive("roots");
     expect(units).toEqual(["assemble:checking", `judge:${UNRATED_STATUS}`]);
     // оценка → один повтор → следующая модель маршрута (без ответившей не по формату): три вызова, не больше
-    expect(t.calls.filter((c) => c.step === "judge")).toHaveLength(3);
+    expect(pairCalls(t)).toBe(3);
     const row = t.chapter("roots")!;
     expect(row.status).toBe("checking");
     expect(row.checks.filter((c) => c.severity === "fail")).toEqual([]);
@@ -434,7 +433,7 @@ describe("#527: оценщик ответил не по формату — гл�
 
     // сразу же второй заход — пауза: модель не зовём
     expect(await runChapterUnit(t.db, t.ai, t.key("roots"))).toMatchObject({ unit: "—", status: UNRATED_STATUS, more: false });
-    expect(t.calls.filter((c) => c.step === "judge")).toHaveLength(3);
+    expect(pairCalls(t)).toBe(3);
     // и таймер её в паузу не берёт; после паузы — берёт (вторая история раздела «Детство» — не про эту главу)
     t.tables.stories!.splice(1, 1);
     const now = Date.parse(row.updated_at) + ASSEMBLE_STALE_MS + 1;
@@ -445,17 +444,16 @@ describe("#527: оценщик ответил не по формату — гл�
     unrated.at = new Date(now - unratedPause(1) - 1).toISOString();
     expect(await dueChapters(t.db, now)).toEqual([t.key("roots")]);
 
-    // оценщик ответил — глава готова, пометка снята
+    // оценщик ответил — глава решена «главой» (дальше литературная запись), пометка снята
     vi.useFakeTimers({ now });
     try {
-      expect(await runChapterUnit(t.db, t.ai, t.key("roots"))).toMatchObject({ unit: "judge", status: "ready" });
+      expect(await runChapterUnit(t.db, t.ai, t.key("roots"))).toMatchObject({ unit: "judge", status: "checking" });
     } finally {
       vi.useRealTimers();
     }
     const done = t.chapter("roots")!;
-    expect(done.status).toBe("ready");
-    expect((done.scores as { judge_unrated?: unknown; coherence?: { avg: number } }).judge_unrated).toBeUndefined();
-    expect((done.scores as { coherence: { avg: number } }).coherence.avg).toBe(4);
+    expect((done.scores as { judge_unrated?: unknown }).judge_unrated).toBeUndefined();
+    expect((done.scores as { pairwise: { verdict: string } }).pairwise.verdict).toBe("tie");
   });
 
   it("пауза растёт: 4 мин, 8, 16… не больше двух часов", () => {
@@ -507,8 +505,8 @@ describe("#548 «таймер связок»: потерянный или упа
   it("шаг связки потерялся (глава готова, связки нет) — dueChapters находит главу сам, шаг делает связку, больше не зовёт", async () => {
     const t = setup();
     await t.drive("roots");
-    // цепочка главы «Детство» оборвалась после оценщика: глава готова, шаг связки не запускался
-    for (let i = 0; i < 2; i++) await runChapterUnit(t.db, t.ai, t.key("childhood"));
+    // цепочка главы «Детство» оборвалась после оценщика и литературной записи: глава готова, шаг связки не запускался
+    for (let i = 0; i < 4; i++) await runChapterUnit(t.db, t.ai, t.key("childhood"));
     expect(t.chapter("childhood")).toMatchObject({ status: "ready" });
     expect(t.chapter("childhood")!.link_hash ?? null).toBeNull();
     const now = Date.parse(t.chapter("childhood")!.updated_at) + ASSEMBLE_STALE_MS + 1;
@@ -523,7 +521,7 @@ describe("#548 «таймер связок»: потерянный или упа
   it("ИИ недоступен на шаге связки — ничего не записано, таймер повторит", async () => {
     const t = setup();
     await t.drive("roots");
-    for (let i = 0; i < 2; i++) await runChapterUnit(t.db, t.ai, t.key("childhood"));
+    for (let i = 0; i < 4; i++) await runChapterUnit(t.db, t.ai, t.key("childhood"));
     const down = { ...t.ai, runWithMeta: async () => { throw new AiUnavailableError("assemble", [{ provider: "gemini", model: "x", reason: "timeout" }]); } } as unknown as typeof t.ai;
     expect(await runChapterUnit(t.db, down, t.key("childhood"))).toMatchObject({ status: "ИИ недоступен — повторит таймер" });
     for (const s of t.tables.stories!) s.updated_at = "2026-11-01T00:00:00Z";
@@ -538,8 +536,8 @@ describe("runChapterUnit: обратный перевод главы целик�
     const t = setup({ langs: ["ru", "kk"], plain: true });
     const key = { familyId: FAM, storytellerId: ST, block: "roots" as const };
     const units: string[] = [];
-    for (let i = 0; i < 3; i++) units.push((await runChapterUnit(t.db, t.ai, key)).unit);
-    expect(units).toEqual(["assemble", "judge", "translate:kk"]);
+    for (let i = 0; i < 5; i++) units.push((await runChapterUnit(t.db, t.ai, key)).unit);
+    expect(units).toEqual(["assemble", "judge", "polish", "polish", "translate:kk"]);
     // до обратного перевода главы на казахском семья не видит
     expect(t.chapter("roots", "kk")).toMatchObject({ status: "checking" });
     expect(readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST).get("roots")?.texts.kk).toBeUndefined();
@@ -557,7 +555,7 @@ describe("runChapterUnit: обратный перевод главы целик�
     const major = { meaning: 4, flags: [{ ko: "Солай тұрдық", back_ru: "Так мы стояли", ru: "Жили мы", issue: "«жили» передано как «стояли»", severity: "major" as const }] };
     const t = setup({ langs: ["ru", "kk"], plain: true, back: [major, { meaning: 5, flags: [] }] });
     const res = await t.drive("roots");
-    expect(res.units.map((u) => u.split(":").slice(0, 2).join(":"))).toEqual(["assemble:checking", "judge:ready", "translate:kk", "back:kk", "translate:kk", "back:kk", "link:ready", "—:готово"].map((u) => u.replace("link:ready", res.units[6]!.split(":").slice(0, 2).join(":"))));
+    expect(res.units.map((u) => u.split(":").slice(0, 2).join(":"))).toEqual(["assemble:checking", "judge:checking", "polish:checking", "polish:ready", "translate:kk", "back:kk", "translate:kk", "back:kk", "link:ready", "—:готово"].map((u) => u.replace("link:ready", res.units[8]!.split(":").slice(0, 2).join(":"))));
     const translates = t.calls.filter((c) => c.step === "translate");
     expect(translates).toHaveLength(2);
     expect(translates[1]!.note).toMatch(/обратным переводом нашла расхождения.*«жили» передано как «стояли»/);
@@ -627,7 +625,7 @@ describe("runChapterUnit: обратный перевод главы целик�
       units.push(res.unit);
       if (!res.more) break;
     }
-    expect(units.slice(0, 8)).toEqual(["assemble", "judge", "translate:kk", "back:kk", "translate:kk", "back:kk", "translate:kk", "back:kk"]);
+    expect(units.slice(0, 10)).toEqual(["assemble", "judge", "polish", "polish", "translate:kk", "back:kk", "translate:kk", "back:kk", "translate:kk", "back:kk"]);
     expect(made).toEqual([
       { model: "tr-1", noCache: false, avoid: [], note: false },
       { model: "tr-2", noCache: false, avoid: ["tr-1"], note: true },
@@ -777,7 +775,7 @@ describe("runChapterUnit: «Наказ внукам» на языках книг
   it("фразы — дословно из историй; перевод — переводом главы, с обратным переводом; хранится у главы «Слова внукам»", async () => {
     const t = setup({ langs: ["ru", "kk"], stories: stories() });
     const res = await t.drive("legacy");
-    expect(res.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "translate", "back", "link", "behest", "—"]);
+    expect(res.units.map((u) => u.split(":")[0])).toEqual(["assemble", "judge", "polish", "polish", "translate", "back", "link", "behest", "—"]);
     const stored = readBehest(t.chapter("legacy")!.scores)!;
     expect(stored.origin).toBe("ru");
     expect(stored.langs).toEqual(["kk"]);
@@ -836,22 +834,14 @@ describe("runChapterUnit: «Наказ внукам» на языках книг
   });
 });
 
-describe("ОТК #599 (подфлаг judge_pairwise): показ главы решает попарное сравнение «глава против рассказов»", () => {
-  const labs = ["book_assembler", "judge_pairwise"];
-  const pairCalls = (t: ReturnType<typeof setup>) => t.calls.filter((c) => c.step === "judge" || c.step === "judge_pairwise").length;
-
-  it("подфлага нет — судья рубрики, как раньше: попарного сравнения в scores нет", async () => {
-    const t = setup();
-    await t.drive("roots");
-    const scores = t.chapter("roots")!.scores as { coherence?: unknown; pairwise?: unknown };
-    expect(scores.coherence).toBeDefined();
-    expect(scores.pairwise).toBeUndefined();
-  });
+describe("ОТК #599: показ главы решает попарное сравнение «глава против рассказов»", () => {
+  const labs: string[] = [];
+  const pairCalls = (t: ReturnType<typeof setup>) => t.calls.filter((c) => (c.step === "judge" || c.step === "judge_pairwise") && !c.polish).length;
 
   it("оба порядка за главу (A в порядке A/B, B в порядке B/A) — глава готова; два вызова судьи", async () => {
     const t = setup({ labs, pairwise: ["A", "B"] });
     const { units } = await t.drive("roots");
-    expect(units.slice(0, 2)).toEqual(["assemble:checking", "judge:ready"]);
+    expect(units.slice(0, 2)).toEqual(["assemble:checking", "judge:checking"]); // дальше — литературная запись
     expect(pairCalls(t)).toBe(2);
     const row = t.chapter("roots")!;
     expect(row.status).toBe("ready");
@@ -900,55 +890,14 @@ describe("ОТК #599 (подфлаг judge_pairwise): показ главы р�
 });
 
 describe("#569: связность у порога — вторая оценка мимо кэша, решение по средней двух", () => {
-  const judges = (t: ReturnType<typeof setup>) => t.calls.filter((c) => c.step === "judge");
-
   it("полоса — порог ± 0,2 включительно: 2,6 и 3,0 — в полосе, 2,4 и 3,2 — нет", () => {
     expect([COHERENCE_MIN, SECOND_JUDGE_BAND]).toEqual([2.8, 0.2]);
     expect([2.6, 2.8, 3.0].map(nearThreshold)).toEqual([true, true, true]);
     expect([2.4, 3.2, 4].map(nearThreshold)).toEqual([false, false, false]);
   });
 
-  it("первая оценка 3,0 (прошла бы), вторая 2,0 — средняя 2,5 ниже порога: глава рассказами, в замечании обе оценки", async () => {
-    const t = setup({ judge: [3, 2] });
-    const { units } = await t.drive("roots");
-    expect(units.slice(0, 2)).toEqual(["assemble:checking", "judge:rejected"]);
-    expect(judges(t).map((c) => Boolean(c.noCache))).toEqual([false, true]);
-    const row = t.chapter("roots")!;
-    expect(row.scores).toMatchObject({ coherence: { avg: 2.5, runs: [3, 2], seams: 2.5 } });
-    expect(row.checks.find((c) => c.check === "coherence" && c.severity === "fail")!.detail).toContain("связность 2.50 ниже порога 2.8 (две оценки: 3.00 и 2.00)");
-  });
-
-  it("первая 2,6 (не прошла бы), вторая 4 — средняя 3,3: глава готова, обе оценки записаны", async () => {
-    const t = setup({ judge: [2.6, 4] });
-    await t.drive("roots");
-    const row = t.chapter("roots")!;
-    expect(row.status).toBe("ready");
-    expect(row.scores).toMatchObject({ coherence: { runs: [2.6, 4] } });
-    expect(row.checks.filter((c) => c.severity === "fail")).toEqual([]);
-    expect(row.checks.find((c) => c.check === "coherence")).toMatchObject({ severity: "info", detail: expect.stringContaining("решение по средней двух оценок") });
-  });
-
-  it("вне полосы — одна оценка, как раньше: 4 — готова, 2 — отклонена", async () => {
-    const ok = setup({ judge: [4] });
-    await ok.drive("roots");
-    expect(judges(ok)).toHaveLength(1);
-    expect(ok.chapter("roots")).toMatchObject({ status: "ready" });
-    expect((ok.chapter("roots")!.scores as { coherence: { runs?: number[] } }).coherence.runs).toBeUndefined();
-    const bad = setup({ judge: [2] });
-    await bad.drive("roots");
-    expect(judges(bad)).toHaveLength(1);
-    expect(bad.chapter("roots")).toMatchObject({ status: "rejected" });
-  });
-
-  it("вторая оценка не по формату — глава не отклонена и не готова: «не оценено», повторит таймер", async () => {
-    const t = setup({ judge: [3, "empty", "format", "empty"] });
-    const { units } = await t.drive("roots");
-    expect(units).toEqual(["assemble:checking", `judge:${UNRATED_STATUS}`]);
-    expect(t.chapter("roots")).toMatchObject({ status: "checking" });
-  });
-
-  it("с подфлагом judge_pairwise показ решает попарный судья — второй оценки рубрики нет", async () => {
-    const t = setup({ labs: ["book_assembler", "judge_pairwise"], pairwise: ["A", "B"], judge: [3, 2] });
+  it("показ решает попарный судья — рубрики (и второй её оценки) в сборке нет", async () => {
+    const t = setup({ pairwise: ["A", "B"], judge: [3, 2] });
     await t.drive("roots");
     expect(t.calls.filter((c) => c.step === "judge" && c.questions)).toEqual([]);
     expect(t.chapter("roots")).toMatchObject({ status: "ready" });
@@ -975,7 +924,7 @@ describe("#570: ячейка статуса главы в /admin/chapters — «
   });
 
   it("после сбоя оценщика строка главы даёт эту подпись", async () => {
-    const t = setup({ judge: ["empty", "format", "empty"] });
+    const t = setup({ pairwise: ["format", "format", "format"] });
     await t.drive("roots");
     const r = t.chapter("roots")!;
     expect(unratedLabel(r, Date.parse((r.scores as { judge_unrated: { at: string } }).judge_unrated.at))).toBe("не оценено, попытка 1, следующая через 4 мин");
@@ -1003,26 +952,27 @@ describe("#552: вопрос во входе сборки и судьи — ка
     expect(loaded.src.stories[0]).toMatchObject({ question: asked, bankQuestion: expect.stringMatching(/Где вы родились/) });
     await t.drive("roots");
     expect(t.calls.find((c) => c.step === "assemble")!.questions).toEqual([asked]);
-    expect(t.calls.find((c) => c.step === "judge")!.questions).toEqual([asked]);
+    expect(t.calls.find((c) => c.step === "judge_pairwise" && c.questions)!.questions).toEqual([asked]);
   });
 });
 
 describe("#514 (подфлаг third_lang): докупленный третий язык — глава переводится целиком на все языки книги", () => {
   const fam = (labs: string[], book_langs = ["ru", "kk", "ko"]) => ({ id: FAM, source: "family" as const, labs, book_langs });
-  const all = ["book_assembler", "third_lang", "lang_kk", "lang_change"];
+  // lang_kk и lang_change — v2+, включены всем; у обычной семьи выключает их «!» в labs (киоск закрывает источник, 2C-5)
+  const all = ["third_lang"];
 
   it("языки главы: без подфлага — базовая пара; с ним (и с lang_kk, lang_change) — ещё докупленный", () => {
-    expect(chapterLangs(fam(["book_assembler", "lang_kk", "lang_change"]))).toEqual(["ru", "kk"]);
+    expect(chapterLangs(fam([]))).toEqual(["ru", "kk"]);
     expect(chapterLangs(fam(all))).toEqual(["ru", "kk", "ko"]);
-    expect(chapterLangs(fam(["book_assembler", "third_lang", "lang_kk"]))).toEqual(["ru", "kk"]);
-    expect(chapterLangs(fam(["book_assembler", "third_lang", "lang_change"]))).toEqual(["ru", "kk"]);
+    expect(chapterLangs(fam(["third_lang", "!lang_change"]))).toEqual(["ru", "kk"]);
+    expect(chapterLangs(fam(["third_lang", "!lang_kk"]))).toEqual(["ru", "kk"]);
     // книга «только RU» + язык или пара без докупленного — как было
     expect(chapterLangs(fam(all, ["ru", "ko"]))).toEqual(["ru", "ko"]);
     expect(chapterLangs(fam(all, ["ru"]))).toEqual(["ru"]);
   });
 
   it("сборщик: с подфлагом глава переводится на казахский и на корейский; без него — только на казахский", async () => {
-    const off = setup({ langs: ["ru", "kk", "ko"], plain: true, labs: ["book_assembler", "lang_kk", "lang_change"] });
+    const off = setup({ langs: ["ru", "kk", "ko"], plain: true, labs: [] });
     await off.drive("roots");
     expect([...new Set(off.calls.filter((c) => c.step === "translate").map((c) => c.to))]).toEqual(["kk"]);
     expect(off.chapter("roots", "ko")).toBeUndefined();
@@ -1033,7 +983,7 @@ describe("#514 (подфлаг third_lang): докупленный третий 
     expect(on.chapter("roots", "kk")).toMatchObject({ status: "ready" });
     expect(on.chapter("roots", "ko")).toBeDefined();
     // таймер: глава готова, а перевода на третий язык ещё нет — раздел снова в работе
-    const ready = setup({ langs: ["ru", "kk", "ko"], plain: true, labs: ["book_assembler", "lang_kk", "lang_change"] });
+    const ready = setup({ langs: ["ru", "kk", "ko"], plain: true, labs: [] });
     await ready.drive("roots");
     ready.tables.stories!.splice(1, 1);
     const now = Date.parse("2026-12-01T12:00:00Z");
@@ -1045,58 +995,28 @@ describe("#514 (подфлаг third_lang): докупленный третий 
   });
 });
 
-describe("#677 M2 (флаг multi_topic): куски ответа по своим главам", () => {
+describe("#677 M2: куски ответа по своим главам", () => {
   const row = (s: TalkerStory, o: Row = {}) =>
     story(s.id, s.block, s.question_id, s.text_ru, { transcript: s.transcript, facts: s.facts, touched: s.touched, title: `Заголовок ${s.block}`, ...o });
   const kim = (o: { touched?: boolean } = {}) => KIM_TALKER.map((s) => row(s, o.touched === false ? { touched: null } : {}));
   const KEY = (block: string) => ({ familyId: FAM, storytellerId: ST, block: block as ChapterKey["block"] });
-  /** Строка главы без служебного (id, время) — для сравнения «байт в байт». */
-  const plainRow = (r: BookChapter | undefined) => {
-    if (!r) return r;
-    const rest: Record<string, unknown> = { ...r };
-    for (const k of ["id", "created_at", "updated_at"]) delete rest[k];
-    return rest;
-  };
+
 
   it("#715: отметка экскурсии в уточнении (excursion_item) доходит до раскладки; у уточнений без отметки вид источника прежний", async () => {
     const answer = "Пришёл я в совхоз «Ленинский путь» агрономом, дали мне третье отделение. Бригадир Цой меня в первый день за шиворот из чека вытащил.";
     const text_ru = `${KIM_YOUTH.text_ru.split("\n\n").slice(0, 2).join("\n\n")}\n\nВ совхоз «Ленинский путь» я пришёл агрономом, мне дали третье отделение. В первый день бригадир Цой вытащил меня из чека за шиворот.`;
     const rows = (mark: boolean) =>
       KIM_TALKER.map((s) => (s.id === KIM_YOUTH.id ? row(s, { touched: null, text_ru, followups: [{ question: "А чем вы там занимались?", answer, ...(mark ? { excursion_item: "W1" } : {}) }] }) : row(s, { touched: null })));
-    const on = { labs: ["book_assembler", "multi_topic"] };
-    const marked = (await loadChapterSource(setup({ stories: rows(true), ...on }).db, KEY("work")))!;
+    const marked = (await loadChapterSource(setup({ stories: rows(true) }).db, KEY("work")))!;
     expect(marked.fragments!.in).toMatchObject([{ storyId: KIM_YOUTH.id, block: "youth", items: ["W1"] }]);
     // без отметки и без разметки переносить нечего — как до #715
-    const bare = (await loadChapterSource(setup({ stories: rows(false), ...on }).db, KEY("work")))!;
+    const bare = (await loadChapterSource(setup({ stories: rows(false) }).db, KEY("work")))!;
     expect(bare.fragments).toBeUndefined();
-    // без флага отметка ничего не меняет
-    const off = (stories: unknown[]) => loadChapterSource(setup({ stories: stories as never }).db, KEY("youth"));
-    expect(await off(rows(true))).toEqual(await off(rows(false)));
   });
 
-  it("без multi_topic — сборка байт в байт: разметка в stories ничего не меняет (источник, вход модели, хэш, строка главы)", async () => {
-    for (const block of ["roots", "youth", "work"]) {
-      const withT = (await loadChapterSource(setup({ stories: kim() }).db, KEY(block)))!;
-      const without = (await loadChapterSource(setup({ stories: kim({ touched: false }) }).db, KEY(block)))!;
-      expect(withT).toEqual(without);
-      expect(withT.multiOn).toBeUndefined();
-      expect(withT.fragments).toBeUndefined();
-      expect(JSON.stringify(assembleInput(withT.src))).toBe(JSON.stringify(assembleInput(without.src)));
-      // хэш источника посчитан на main до #677 (тот же код без флага): изменится — пересоберутся все главы семей
-      expect(sourceHash(withT.src)).toBe(MAIN_HASH[block]);
-      const a = setup({ stories: kim() });
-      const b = setup({ stories: kim({ touched: false }) });
-      await a.drive(block);
-      await b.drive(block);
-      expect(plainRow(a.chapter(block))).toEqual(plainRow(b.chapter(block)));
-      expect(a.calls).toEqual(b.calls);
-    }
-  });
-
-  it("с флагом: кусок «Юности» о работе агрономом уходит в главу «Работа», в «Юности» его нет; полный рассказ в stories не тронут", async () => {
-    const t = setup({ stories: kim(), labs: ["book_assembler", "multi_topic"] });
+  it("кусок «Юности» о работе агрономом уходит в главу «Работа», в «Юности» его нет; полный рассказ в stories не тронут", async () => {
+    const t = setup({ stories: kim() });
     const youth = (await loadChapterSource(t.db, KEY("youth")))!;
-    expect(youth.multiOn).toBe(true);
     expect(youth.src.stories.map((s) => s.text).join(" ")).not.toMatch(/агрономом|Галю/);
     expect(youth.fragments!.out.map((p) => [p.block, p.items])).toEqual([
       ["work", ["W1", "W3"]],
@@ -1124,7 +1044,7 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     const at = (m: number) => new Date(now - m * 60_000).toISOString();
     // интервью пропустило «Работу» и «Любовь»: о них сказано только в «Юности»
     const rows = kim().filter((r) => r.block !== "work" && r.block !== "love");
-    const t = setup({ stories: rows, labs: ["book_assembler", "multi_topic"] });
+    const t = setup({ stories: rows });
     const work = (await loadChapterSource(t.db, KEY("work")))!;
     expect(work.src.stories.map((s) => s.id)).toEqual([KIM_YOUTH.id]);
     expect(work.src.stories[0]!.text).toMatch(/агрономом в совхоз/);
@@ -1147,11 +1067,6 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     // строка главы «Работа» есть: одна фраза — «мало слов», показ рассказами, но кусок записан (страница покажет его в разделе)
     expect(t.chapter("work")).toMatchObject({ status: "rejected", story_order: [KIM_YOUTH.id] });
     expect((t.chapter("work")!.scores as { fragments: { in: { storyId: string }[] } }).fragments.in.map((p) => p.storyId)).toEqual([KIM_YOUTH.id]);
-    // без флага раздел без рассказов не собирается и не будится
-    const off = setup({ stories: rows });
-    expect((await loadChapterSource(off.db, KEY("work")))!.src.stories).toEqual([]);
-    for (const r of off.tables.stories!) r.updated_at = at(30);
-    expect((await dueChapters(off.db, now)).map((k) => k.block)).not.toContain("work");
   });
 
   it("ответ на экскурсию (уточнение со своей записью) тоже размечен: его кусок уходит в свою главу", async () => {
@@ -1168,7 +1083,7 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     };
     const youthOwn: TalkerStory = { ...KIM_LOVE, id: "11111111-0000-4000-8000-000000000011", block: "youth", question_id: "youth-04", transcript: "Учился в сельхозинституте.", text_ru: "Учился я в сельхозинституте." };
     const child = { ...story("11111111-0000-4000-8000-000000000012", "work", "work-01", "", { transcript: answer, parent_story_id: ex.id, status: "ready" }), touched: [{ item: "Y6", level: "full", missing: [], cue: "служил в Чите", quote: { start: "В армии служил в Чите", end: "Вернулся в пятьдесят девятом" } }] };
-    const t = setup({ stories: [row(ex, { followups: ex.followups }), row(youthOwn), child], labs: ["book_assembler", "multi_topic"] });
+    const t = setup({ stories: [row(ex, { followups: ex.followups }), row(youthOwn), child] });
     const work = (await loadChapterSource(t.db, KEY("work")))!;
     expect(work.src.stories[0]!.text).toBe("Агрономом я сорок лет проработал, в совхозе.");
     const youth = (await loadChapterSource(t.db, KEY("youth")))!;
@@ -1177,7 +1092,7 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
 
   it("таймер: изменился рассказ с куском — будит и главу, куда кусок уходит; первый свой рассказ в разделе будит главу, откуда кусок можно унести", async () => {
     const now = Date.parse("2026-12-03T12:00:00Z");
-    const t = setup({ stories: kim(), labs: ["book_assembler", "multi_topic"] });
+    const t = setup({ stories: kim() });
     for (const b of ["roots", "youth", "work", "love", "hardship"]) await t.drive(b);
     const at = (m: number) => new Date(now - m * 60_000).toISOString();
     for (const r of t.tables.book_chapters!) r.updated_at = at(60);
@@ -1186,10 +1101,6 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     // рассказ «Юности» поправили (полчаса назад): «Юность», «Работа» и «Любовь»
     t.tables.stories!.find((r) => r.id === KIM_YOUTH.id)!.updated_at = at(30);
     expect((await dueChapters(t.db, now)).map((k) => k.block).sort()).toEqual(["love", "work", "youth"]);
-    // без флага — только «Юность»
-    (t.tables.families![0] as { labs: string[] }).labs = ["book_assembler"];
-    expect((await dueChapters(t.db, now)).map((k) => k.block)).toEqual(["youth"]);
-    (t.tables.families![0] as { labs: string[] }).labs = ["book_assembler", "multi_topic"];
     t.tables.stories!.find((r) => r.id === KIM_YOUTH.id)!.updated_at = at(120);
     // новый рассказ в «Трудных временах» — будит и «Корни» (кусок о переезде 1937 года)
     // (заглушка базы не сортирует — свежий рассказ ставим первым, как order(updated_at desc))
@@ -1197,9 +1108,9 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     expect((await dueChapters(t.db, now)).map((k) => k.block).sort()).toEqual(["hardship", "roots"]);
   });
 
-  it("#656: связку не на чем строить (модели понадобилось место, которого рассказчик не называл) — пробел вида «связка» в gaps; без флага — нет", async () => {
+  it("#656: связку не на чем строить (модели понадобилось место, которого рассказчик не называл) — пробел вида «связка» в gaps", async () => {
     const fail = ["Потом мы уехали в Алма-Ату.", "Потом мы переехали в Алма-Ату."];
-    const on = setup({ link: fail, labs: ["book_assembler", "multi_topic"] });
+    const on = setup({ link: fail });
     await on.drive("roots");
     await on.drive("childhood");
     const gaps = on.chapter("childhood")!.gaps as (BookChapter["gaps"][number] & { kind?: string; missing?: string[]; at?: string; previous?: string })[];
@@ -1210,13 +1121,8 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     // нынешнее интервью читает из gaps только пункты костяка — запись «link:…» ни одному пункту не соответствует
     expect(SPINE.some((i) => i.id === link[0]!.item)).toBe(false);
 
-    const off = setup({ link: fail });
-    await off.drive("roots");
-    await off.drive("childhood");
-    expect((off.chapter("childhood")!.gaps as { kind?: string }[]).some((g) => g.kind === "link")).toBe(false);
-
     // связка построилась — пробела нет
-    const ok = setup({ labs: ["book_assembler", "multi_topic"] });
+    const ok = setup();
     await ok.drive("roots");
     await ok.drive("childhood");
     expect((ok.chapter("childhood")!.gaps as { kind?: string }[]).some((g) => g.kind === "link")).toBe(false);
@@ -1228,7 +1134,6 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     const seen: string[] = [];
     const t = setup({
       stories: kim().map((r) => (r.id === KIM_YOUTH.id ? { ...r, audio_url: audio, duration_sec: 40 } : r)),
-      labs: ["book_assembler", "multi_topic"],
       align: (input) => (seen.push(Buffer.from(String(input.audioBase64), "base64").toString()), { text: "", words }),
     });
     (t.db as unknown as { storage: unknown }).storage = { from: () => ({ download: async (path: string) => ({ data: new Blob([path], { type: "audio/webm" }), error: null }) }) };
@@ -1244,10 +1149,6 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     expect((await t.drive("work")).units).toEqual(["—:готово"]);
     expect(t.calls.length).toBe(before);
     expect(seen).toHaveLength(1);
-
-    // без флага шага нет
-    const off = setup({ stories: kim().map((r) => (r.id === KIM_YOUTH.id ? { ...r, audio_url: audio, duration_sec: 40 } : r)) });
-    expect((await off.drive("work")).units.some((u) => u.startsWith("align"))).toBe(false);
   });
 
   it("#691: запись частями — метки слов по файлу той части, где кусок; секунды — от начала её файла, с номером части", async () => {
@@ -1258,7 +1159,6 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
     const seen: string[] = [];
     const t = setup({
       stories: kim().map((r) => (r.id === KIM_YOUTH.id ? { ...r, audio_url: "fam/youth-0.webm", duration_sec: 322, audio_parts } : r)),
-      labs: ["book_assembler", "multi_topic"],
       align: (input) => {
         const path = Buffer.from(String(input.audioBase64), "base64").toString();
         seen.push(path);
@@ -1276,22 +1176,13 @@ describe("#677 M2 (флаг multi_topic): куски ответа по свои�
   });
 });
 
-// #852: корейская глава с одним лишним абзацем. Флаг kr_structure_retry — у семьи в labs (FLAGS_ON здесь — только сборщик)
-describe("runChapterUnit: kr_structure_retry", () => {
+// #852: корейская глава с одним лишним абзацем — повтор структуры KR (бывший флаг kr_structure_retry, 2C-4: у всех)
+describe("runChapterUnit: повтор структуры корейской главы (#852)", () => {
   const KO = ["나는 봄에 우슈토베에서 태어났다. 우리는 도시 끝에 있는 흙벽돌집에서 살았다.", "할머니가 우리와 함께 사셨고 집안일을 도맡으셨다."];
   const translate = () => ({ text_ko: KO.join("\n\n"), title_ko: "", quote_ko: "", names: [] });
 
-  it("без флага — как сейчас: перевод отклонён проверкой structure, семья видит переводы историй", async () => {
+  it("повтор с числом абзацев, потом склейка без ИИ: перевод идёт дальше, на обратный перевод", async () => {
     const t = setup({ langs: ["ru", "ko"], plain: true, translate });
-    await t.drive("roots");
-    const ko = t.chapter("roots", "ko")!;
-    expect(ko).toMatchObject({ status: "failed", error: "перевод главы не прошёл проверки — показываем переводы историй" });
-    expect(ko.checks[0]).toMatchObject({ check: "structure", severity: "fail", detail: "абзацев в переводе 2, в оригинале 1 — абзацы должны совпадать" });
-    expect(t.calls.filter((c) => c.step === "translate").map((c) => c.note)).toEqual([undefined, "абзацев в переводе 2, в оригинале 1 — абзацы должны совпадать"]);
-  });
-
-  it("с флагом — повтор с числом абзацев, потом склейка без ИИ: перевод идёт дальше, на обратный перевод", async () => {
-    const t = setup({ langs: ["ru", "ko"], plain: true, translate, labs: ["book_assembler", "kr_structure_retry"] });
     await t.drive("roots");
     const ko = t.chapter("roots", "ko")!;
     expect(ko.status).toBe("ready");
@@ -1304,8 +1195,8 @@ describe("runChapterUnit: kr_structure_retry", () => {
   });
 });
 
-describe("чат D (#850, флаг chapter_polish): литературная запись главы", () => {
-  const labs = ["book_assembler", "chapter_polish"];
+describe("чат D (#850): литературная запись главы", () => {
+  const labs: string[] = [];
   const POLISHED = "Родилась я в Үштөбе, весной, в сорок девятом году. Мы жили в саман үй на краю города, сразу за ним арык и поля. Әже жила с нами и командовала домом.";
 
   it("глава решена «главой» → запись → проверки кодом → судья фактов → ready с записью; исходная глава хранится", async () => {
@@ -1334,7 +1225,7 @@ describe("чат D (#850, флаг chapter_polish): литературная з�
     const polishCalls = t.calls.filter((c) => c.step === "polish");
     expect(polishCalls).toHaveLength(2);
     expect(polishCalls[1]!.note).toMatch(/1950/);
-    expect(t.calls.filter((c) => c.step === "judge_pairwise")).toHaveLength(0);
+    expect(t.calls.filter((c) => c.step === "judge_pairwise" && c.polish)).toHaveLength(0);
   });
 
   it("первая запись не прошла, повтор с замечанием прошёл — применена", async () => {
@@ -1352,14 +1243,6 @@ describe("чат D (#850, флаг chapter_polish): литературная з�
     expect(row).toMatchObject({ status: "ready", text: ROOTS });
     expect(isPolished(row)).toBe(false);
     expect(row.checks.find((c) => c.check === "polish")?.detail).toMatch(/придумано/);
-  });
-
-  it("флаг выключен — шага polish нет, глава как раньше", async () => {
-    const t = setup({ polish: () => POLISHED });
-    await t.drive("roots");
-    expect(t.calls.some((c) => c.step === "polish")).toBe(false);
-    expect(t.chapter("roots")).toMatchObject({ status: "ready", text: ROOTS });
-    expect((t.chapter("roots")!.scores as { polish?: unknown }).polish).toBeUndefined();
   });
 
   // W2, живой баг staging (семья 5b9735a8, «Корни»): сборщик исказил «Папа строгий… Вставал рано» в «А папа ранний был»,
@@ -1507,7 +1390,7 @@ describe("чат 1D: вечные записи chapter_refresh — цикл «п
     const stories = KIM_TALKER.map((s) =>
       story(s.id, s.block, s.question_id, s.text_ru, { transcript: s.transcript, facts: s.facts, touched: s.touched, title: `Заголовок ${s.block}`, ...(s.id === KIM_YOUTH.id ? { audio_url: AUDIO, duration_sec: 40 } : {}) }),
     );
-    const t = setup({ stories, labs: ["book_assembler", "multi_topic"], align: () => (seen.push("align"), { text: "", words }) });
+    const t = setup({ stories, align: () => (seen.push("align"), { text: "", words }) });
     (t.db as unknown as { storage: unknown }).storage = { from: () => ({ download: async (path: string) => ({ data: new Blob([path], { type: "audio/webm" }), error: null }) }) };
     return { t, seen };
   }

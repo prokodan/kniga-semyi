@@ -134,12 +134,10 @@ export interface BookView {
   progress: BookProgress;
   /** Разделы по порядку карты жизни (костяка книги): все восемь и «Другие рассказы», если есть */
   sections: SectionView[];
-  /** «Решения»: вопросы семьи, рецепты и показ глав; null — сборщика нет (book_assembler выключен) */
+  /** «Решения»: вопросы семьи, рецепты и показ глав; null — не для этой аудитории или нет рассказчика */
   decisions: DecisionsView | null;
   /** Карточки «Рецепта семьи» с переводами (для показа в книге, а не решения) */
   recipes: RecipeCard[];
-  /** Древо есть у семьи (family_tree) */
-  tree: boolean;
   /** Записей с голосом — для плитки «Голоса» */
   voices: number;
   hrefs: BookHrefs;

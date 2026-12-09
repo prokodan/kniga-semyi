@@ -5,7 +5,6 @@ import "server-only";
 import { SPINE, captionFor, type SpineItem } from "@/content/questions/spine";
 import { spineItemOf } from "@/lib/book/assemble/source";
 import { getDbOrNull } from "@/lib/db";
-import { flag } from "@/lib/flags";
 import { LIFE_BLOCKS, type BookChapter as ChapterRow, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
 import { readyChapters, storiesInChapterOrder, type ReadyChapter } from "./chapters";
@@ -95,7 +94,7 @@ export interface ChapterVoices {
  * Голоса главы для страницы /listen/chapter/<рассказчик>/<раздел>: готовые истории раздела в порядке главы.
  * Подпись ссылки уже проверена вызывающим. Напечатанный QR должен открываться всегда: если глава сейчас не готова
  * (пересобирается, отклонена после правки историй) — те же истории по порядку записи.
- * null — нет рассказчика / раздела / базы или у семьи выключен флаг (страницы не существует).
+ * null — нет рассказчика / раздела / базы (страницы не существует).
  */
 export async function loadChapterVoices(storytellerId: string, block: LifeBlock): Promise<ChapterVoices | null> {
   const db = getDbOrNull();
@@ -106,7 +105,6 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
   const fam = await db.from("families").select("*").eq("id", storyteller.family_id).maybeSingle();
   if (fam.error || !fam.data) return null;
   const f = fam.data as { id: string; name: string; book_langs?: string[] | null; labs?: string[] | null };
-  if (!flag("book_assembler", { familyId: f.id, labs: f.labs ?? [] })) return null;
 
   const { data, error } = await db
     .from("stories")
@@ -119,19 +117,16 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
     .order("created_at", { ascending: true });
   if (error) return null;
   const raw = (data ?? []) as Story[];
-  // #735 (флаг multi_topic): у раздела нет своих рассказов, но есть показанная глава из одних кусков — её голоса: куски
-  const piecesOnly = !raw.length && flag("multi_topic", { familyId: f.id, labs: f.labs ?? [] });
-  if (!raw.length && !piecesOnly) return null;
+  // #735: у раздела нет своих рассказов, но есть показанная глава из одних кусков — её голоса: куски
   const rows = await loadChapterRows(f.id);
   const chapter = readyChapters(rows, storytellerId).get(block) ?? null;
   if (!raw.length && !chapter) return null;
   const texts = await loadStoryTexts(db, raw.map((s) => s.id));
   const stories = raw.map((s) => withStoryTexts(s, texts));
 
-  // #677 C.5 (флаг multi_topic): куски чужих рассказов, перенесённые в эту главу, — их голос: кусок исходной записи
-  // по секундам (scores.fragments.in[].seconds, шаг align), секунд нет — рассказ целиком
-  const multi = Boolean(chapter) && flag("multi_topic", { familyId: f.id, labs: f.labs ?? [] });
-  const incoming = multi ? incomingPieces(rows, storytellerId, block) : [];
+  // #677 C.5: куски чужих рассказов, перенесённые в эту главу, — их голос: кусок исходной записи по секундам
+  // (scores.fragments.in[].seconds, шаг align), секунд нет — рассказ целиком
+  const incoming = chapter ? incomingPieces(rows, storytellerId, block) : [];
   const foreign = await loadForeign(db, f.id, storytellerId, incoming.map((p) => p.storyId));
   const { inChapter, later } = storiesInChapterOrder(chapter?.storyOrder ?? [], [...stories, ...foreign]);
   const ordered = [...inChapter, ...later];

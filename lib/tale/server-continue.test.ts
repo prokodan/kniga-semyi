@@ -7,6 +7,7 @@ import type { AiStep } from "@/lib/ai/types";
 import { DEMO_STORIES } from "@/lib/book/pdf/demo";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import type { Story } from "@/lib/types";
+import { grantTaleAccess } from "./access";
 import { fireTale, TALE_CHAIN_HEADER, writingTales2 } from "./fire";
 import { buyTale, continueTale2, dueTales2, getTaleView, TALE2_SERVER_GRACE_MS, writeTale, writeTaleSteps } from "./index";
 
@@ -180,9 +181,10 @@ describe("#651: сервер дописывает «Сказку 2.0» без о
     expect(view.access?.rewritesLeft).toBe(0);
   });
 
-  it("флаг tales_v2 выключен — сервер сказку не трогает; сказка 1.0 в списке «пора» не появляется", async () => {
+  it("флаг tales_v2 выключен (киоск) — сервер сказку не трогает; «История» в списке «пора» не появляется", async () => {
     flags();
     const id = await family(3);
+    await grantTaleAccess(id, "little", "gift");
     await writeTale(id, { childName: "Алиса" });
     expect(await dueTales2()).toEqual([]);
     expect(await continueTale2(id)).toEqual({ step: null, status: "off", more: false });
