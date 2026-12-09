@@ -83,12 +83,11 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   const names = namesForTranslate(entities);
   const base = { text_ru: story.text_ru, title: story.title ?? "", quote: story.quote ?? "", ...(names.length ? { names } : {}) };
   let raw = await ai.run("translate", translateInput("ru", "ko", base), { storyId: story.id, familyId: story.family_id, deadline });
-  // #468 (флаг book_assembler): годы и старшинство братьев / сестёр в корейском не искажаются. Первая попытка — тот же
-  // вход и ключ кэша, что всегда; если год потерял цифры («в 1952 году» → 1년에) или младший брат стал 오빠 — один повтор
-  // с замечанием (prompts/translate.retry.md), потом исправления без ИИ. Флаг выключен — ветка не выполняется (RU+KR прода).
-  const guard = Boolean(repo.bookAssembler && (await repo.bookAssembler(story).catch(() => false)));
+  // #468: годы и старшинство братьев / сестёр в корейском не искажаются. Первая попытка — тот же вход и ключ кэша, что
+  // всегда; если год потерял цифры («в 1952 году» → 1년에) или младший брат стал 오빠 — один повтор с замечанием
+  // (prompts/translate.retry.md), потом исправления без ИИ. 2C-3: у всех (флаг book_assembler не читаем).
   const ruAll = `${story.title ?? ""}\n${story.text_ru}\n${story.quote ?? ""}`;
-  if (guard) {
+  {
     // #529: имена — по словарю семьи. Что код не может заменить однозначно (имени нет, вариантов несколько) — в то же
     // замечание того же одного повтора, что годы и старшинство (#468).
     const required = requiredSpellings(entities);
@@ -113,8 +112,8 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   // Словарь — помощник: его сбой главу не роняет.
   if (repo.saveSpellings && repo.familyEntities) {
     try {
-      // #529 (флаг): написание, потерявшее слог («Гешка» → 겐시), в словарь не идёт — вместо него транслитерация по правилам
-      const learn = learnSpellings(entities, raw.names, story.id, guard ? guardSpelling : undefined);
+      // #529: написание, потерявшее слог («Гешка» → 겐시), в словарь не идёт — вместо него транслитерация по правилам
+      const learn = learnSpellings(entities, raw.names, story.id, guardSpelling);
       if (learn.length) {
         await repo.saveSpellings(story, learn);
         const again = applySpellings(out, requiredSpellings(await repo.familyEntities(story)));
@@ -130,7 +129,7 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   const cyr = fixCyrillic(out, requiredSpellings(repo.familyEntities ? await repo.familyEntities(story).catch(() => entities) : entities));
   out = cyr.out;
   if (cyr.fixed.length) console.info(`[pipeline] кириллица в KR ${story.id.slice(0, 8)}: ${cyr.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")}`);
-  if (guard) {
+  {
     // #468: что осталось после повтора и однозначно — словами оригинала (обрезанный год, старшинство рядом с именем, 아버들)
     const fx = fixKoOut({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, out, [...requiredSpellings(entities), ...(out.names ?? []), ...names]);
     out = fx.out;

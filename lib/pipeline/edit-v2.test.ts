@@ -1,11 +1,10 @@
-// #426 (флаг book_assembler): edit v2 — пары «уточнение → ответ», родство, время словами, «[неразборчиво]», эхо вопроса.
-// Флаг выключен (весь прод RU+KR и RU+KZ до 6.12) — вход edit, prompts/edit.md и ключ ai_cache байт в байт как до #426.
+// #426: edit v2 — пары «уточнение → ответ», родство, время словами, «[неразборчиво]», эхо вопроса.
+// 2C-3: единственный путь редактуры (edit v1 и флаг book_assembler в конвейере удалены).
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EDIT_V2_CASES, checkEditCase, echoFragments, inputOff, inputOn, renderEditCases, ruleMisses, runEditCases } from "@/eval/edit-v2-cases";
-import { loadPrompt, promptPath, promptVariant } from "@/lib/ai/prompts";
+import { promptPath, promptVariant } from "@/lib/ai/prompts";
 import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
-import { sha256, stableStringify } from "@/lib/ai/util";
 import type { FollowUp, Story } from "@/lib/types";
 import { dropQuestionEcho, editPairs, finishEditV2, keepKinship, splitNameLists, spokenTimes, timeInWords, yearsInText } from "./edit-v2";
 import { MemoryPipelineRepo } from "./repo";
@@ -41,13 +40,6 @@ function story(over: Partial<Story> = {}): Story {
   };
 }
 
-/** Ключ ai_cache — ровно как в lib/ai/router.ts: sha256(шаг | версия промпта | вход после схемы). */
-async function cacheKey(input: AiInput<"edit">): Promise<string> {
-  const parsed = inputSchemas.edit.parse(input);
-  const prompt = await loadPrompt("edit", promptVariant("edit", parsed));
-  return sha256(`edit|${prompt.version}|${stableStringify(parsed)}`);
-}
-
 const MODEL_OUT: AiOutput<"edit"> = {
   text_ru: "Папа на полуторке работал, зерно возил. В 5:00 утра уезжал. Там [неразборчиво] пел.",
   title: "Папа и полуторка",
@@ -61,13 +53,11 @@ const FOLLOWUPS: FollowUp[] = [
 ];
 const MAIN = "Көке на полуторке работал, зерно возил. Уезжал в пять утра. Там […] пел.";
 
-async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string[]; mixedOn?: boolean; asked?: string; transcript?: string }) {
+async function runEdit(opts: { packs?: string[]; mixedOn?: boolean; asked?: string; transcript?: string }) {
   const repo = new MemoryPipelineRepo();
   repo.names.set("st-1", "Сәуле");
-  repo.bookAssemblerOn = opts.on;
   repo.mixedOn = opts.mixedOn ?? false;
   if (opts.packs) repo.packs.set("fam-1", opts.packs);
-  if (opts.withMethod === false) (repo as { bookAssembler?: unknown }).bookAssembler = undefined;
   const inputs: AiInput<"edit">[] = [];
   const ai = {
     async run<S extends AiStep>(_s: S, input: AiInput<S>): Promise<AiOutput<S>> {
@@ -80,63 +70,23 @@ async function runEdit(opts: { on: boolean; withMethod?: boolean; packs?: string
   return { input: inputs[0]!, patch };
 }
 
-describe("edit v2 (#426, флаг book_assembler)", () => {
-  it("флаг выключен: вход edit, prompts/edit.md, ключ ai_cache и глава — как до #426 (RU+KR и RU+KZ)", async () => {
-    // Снято кодом main (lib/pipeline/steps/edit.ts — тот же вход, что до #426) на этой же истории: ключ ai_cache и sha входа.
-    // #461 (02.12, багфикс без флага): пометка неразборчивого «[…]» больше не рвётся на «[… ]» — у историй с такой
-    // пометкой вход edit стал чище, и ключ ai_cache у них новый (прежний — c620f6da… / ed76b7b7…). У историй без «[…]»
-    // вход и ключ прежние байт в байт: PLAIN — та же история без пометки, её числа сняты кодом main до правки.
-    // U3 (04.12, багфикс без флага): ядро корё-сарам (Посьет, Уштобе, омани…) стоит в hints сразу после подсказок семьи —
-    // hints у RU+KR в другом порядке и в prompts/edit.md правила U3 — ключи ai_cache редактуры новые (прежние — 961b7209… / abb006d8… / ad33ad19…).
-    // S2 (04.12, правка текста промпта без флага): в prompts/edit.md пример склейки «допоночи» → «до ночи» и правило
-    // «не добавляй смысла, которого не было» — ключи ai_cache редактуры новые (прежние — d1de2a80… / f117517c…); вход edit прежний.
-    const MAIN_KEY = "07fb8b3bd3b4d0e31238ef4b99b05d11ca093ab11072e6ae78529814262f4c04";
-    const MAIN_INPUT_SHA = "fcb9f92125f7fb4ca47b9505e6c5e9b62eaca1b4ba6ca9e70c80c6d021173607";
-    const PLAIN = MAIN.replace(" Там […] пел.", " Там он пел.");
-    const plain = await runEdit({ on: false, packs: ["general", "koryo"], transcript: PLAIN });
-    expect(sha256(JSON.stringify(plain.input))).toBe("4232f6600aafcaba037068d9c6c0fbc1d7e17d2d8b32bc894ec32afa6df5ac99");
-    expect(await cacheKey(plain.input)).toBe("2e0e5470e0380147d2c3655569e1e1a78936643fe872d8d758ac944d839b61e1");
-    for (const packs of [["general", "koryo"], ["general", "kz"]]) {
-      const off = await runEdit({ on: false, packs });
-      const noMethod = await runEdit({ on: true, withMethod: false, packs });
-      for (const r of [off, noMethod]) {
-        expect(sha256(JSON.stringify(r.input))).toBe(MAIN_INPUT_SHA);
-        expect(await cacheKey(r.input)).toBe(MAIN_KEY);
-        expect(r.input.followups).toBeUndefined();
-        expect(path.basename(promptPath("edit", undefined, promptVariant("edit", r.input)))).toBe("edit.md");
-        expect(r.patch).toEqual({ text_ru: MODEL_OUT.text_ru, title: MODEL_OUT.title, quote: MODEL_OUT.quote, facts: MODEL_OUT.facts });
-      }
-    }
-  });
-
-  it("#485: edit v2 видит вопрос, который прозвучал (stories.question_text); без флага поле не читается — вход прежний", async () => {
+describe("edit v2 (#426)", () => {
+  it("#485: edit v2 видит вопрос, который прозвучал (stories.question_text); нет — вопрос банка", async () => {
     const asked = "А каким был ваш папа, Ахмет-ага? Что вы о нём помните?";
-    const on = await runEdit({ on: true, asked });
+    const on = await runEdit({ asked });
     expect(on.input.questionText).toBe(asked);
-    expect((await runEdit({ on: true })).input.questionText).toBe("А каким был ваш папа? Что вы о нём помните?");
-    const off = await runEdit({ on: false, packs: ["general", "koryo"], asked });
-    // без флага вход тот же, что без question_text (sha — после #461: пометка «[…]» в MAIN больше не рвётся)
-    expect(off.input).toEqual((await runEdit({ on: false, packs: ["general", "koryo"] })).input);
-    expect(sha256(JSON.stringify(off.input))).toBe("fcb9f92125f7fb4ca47b9505e6c5e9b62eaca1b4ba6ca9e70c80c6d021173607");
+    expect((await runEdit({})).input.questionText).toBe("А каким был ваш папа? Что вы о нём помните?");
   });
 
-  it("флаг выключен + spoken_mixed: как #418 (только «[неразборчиво]» выпадает), вход тот же", async () => {
-    const off = await runEdit({ on: false, packs: ["general", "kz"], mixedOn: true });
-    expect(off.input.followups).toBeUndefined();
-    expect(off.patch.text_ru).toBe("Папа на полуторке работал, зерно возил. В 5:00 утра уезжал.");
-    expect(off.patch.title).toBe("Папа и полуторка");
-  });
-
-  it("флаг включён: основной ответ + пары, prompts/edit.v2.md, другой ключ кэша; правки без ИИ", async () => {
-    const on = await runEdit({ on: true });
+  it("основной ответ + пары, prompts/edit.v2.md (+ edit.asr.md); правки без ИИ — единственный путь (2C-3)", async () => {
+    const on = await runEdit({});
     expect(on.input.transcript).toBe(MAIN); // источник проходит dropRepeats (#98); #461: пометка «[…]» остаётся целой
     expect(on.input.followups).toEqual([
       { followupQuestion: "Сколько вам было лет?", answer: "Лет шесть-семь, до школы ещё." },
       { followupQuestion: "Как его звали?", answer: "Ахмет Жақсыбекұлы." },
     ]);
     expect(path.basename(promptPath("edit", undefined, promptVariant("edit", on.input)))).toBe("edit.v2.md");
-    const off = await runEdit({ on: false });
-    expect(await cacheKey(on.input)).not.toBe(await cacheKey(off.input));
+    expect(on.input.asr_unsure).toEqual([]); // asr_v2 у всех: к edit.v2.md дописывается edit.asr.md
     expect(on.patch.text_ru).toBe("Көке на полуторке работал, зерно возил. В пять утра уезжал.");
     expect(on.patch.title).toBe("Көке и полуторка");
     expect(on.patch.quote).toBe("Көке на полуторке работал, зерно возил.");

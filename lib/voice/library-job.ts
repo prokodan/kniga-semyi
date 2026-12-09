@@ -18,6 +18,7 @@ import "server-only";
 import { getAiMode, getAiStore } from "@/lib/ai";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { priceOf } from "@/lib/ai/config";
+import { errorText } from "@/lib/ai/error-code";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
 import { getDbOrNull } from "@/lib/db";
 import { AUDIO_VERSION } from "./audio";
@@ -445,7 +446,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     try {
       clip = (await ensureClip(req, Math.max(1_000, hardStop - clock()), store)).clip;
     } catch (e) {
-      lastError = (e as Error).message.slice(0, 200);
+      lastError = errorText(e); // хвост А1в: код, не текст исключения
     }
     if (clip?.status === "ready") {
       synthesized++;

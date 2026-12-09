@@ -5,7 +5,7 @@ import type { QuestionBank } from "@/lib/interview/bank";
 import type { BookLang, Story } from "@/lib/types";
 import type { PipelinePatch, PipelineRepo } from "../repo";
 
-// asr_v2: transcribe_book — вторая расшифровка для книги, только при флаге asr_v2 (story.book_asr); без флага её нет в плане.
+// asr_v2: transcribe_book — вторая расшифровка для книги (запись одним файлом, основная история; needsBookAsr).
 export const PIPELINE_STEPS = ["transcribe", "transcribe_book", "edit", "translate"] as const;
 export type PipelineStep = (typeof PIPELINE_STEPS)[number];
 
@@ -15,8 +15,6 @@ export type PipelineStep = (typeof PIPELINE_STEPS)[number];
  */
 export type PlannedStory = Story & {
   pending_langs?: BookLang[];
-  /** asr_v2: семье включён флаг asr_v2 — контекст в живую расшифровку и вторая расшифровка для книги. Нет — как раньше. */
-  book_asr?: boolean;
 };
 
 export interface StepContext {

@@ -4,6 +4,7 @@ import "server-only";
 // Кэш — по хэшу «текст для синтеза + голос + стиль + модель (+ дубль)» в voice_clips и бакете voice: повтор бесплатен.
 // Синтез идёт через роутер ИИ (шаг tts) — расход в ai_usage. Произношение имён и мест — lib/voice/pronounce.ts.
 import { ai, getAiMode, getAiStore } from "@/lib/ai";
+import { errorText } from "@/lib/ai/error-code";
 import { AUDIO_VERSION, processVoice } from "./audio";
 import { libraryKeySet, libraryTexts, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
@@ -201,9 +202,10 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string): Promise<
       await store.updateClip(hash, done);
       return { ...row, ...done } as ClipRow;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      console.warn("[voice] синтез не удался:", msg.slice(0, 300));
-      await store.updateClip(hash, { status: "failed", error: msg.slice(0, 500) }).catch(() => {});
+      // хвост А1в: в voice_clips.error и лог — код и техническое описание, не текст исключения (в нём бывает текст фразы)
+      const msg = errorText(e);
+      console.warn("[voice] синтез не удался:", msg);
+      await store.updateClip(hash, { status: "failed", error: msg }).catch(() => {});
       return null;
     }
   })().finally(() => inflight.delete(hash));

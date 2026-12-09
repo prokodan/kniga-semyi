@@ -1,5 +1,5 @@
-// Флаг asr_v2 (чат B): редактор исправляет очевидные ошибки распознавания — блок prompts/edit.asr.md дописывается к
-// prompts/edit.v2.md только при флаге. Флаг выключен — вход, промпт и ключ ai_cache edit v2 байт в байт прежние.
+// asr_v2 (чат B): редактор исправляет очевидные ошибки распознавания — блок prompts/edit.asr.md дописывается к
+// prompts/edit.v2.md. 2C-3: у всех (ветка «флаг выключен» удалена).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -57,13 +57,10 @@ const FOLLOWUPS: FollowUp[] = [
 ];
 const MODEL_OUT: AiOutput<"edit"> = { text_ru: "Көке на полуторке работал, зерно возил.", title: "Көке и полуторка", quote: "Көке на полуторке работал, зерно возил.", facts: [] };
 
-async function runEdit(opts: { assembler: boolean; asr: boolean; transcript?: string; unsure?: unknown; withMethod?: boolean }) {
+async function runEdit(opts: { transcript?: string; unsure?: unknown }) {
   const repo = new MemoryPipelineRepo();
   repo.names.set("st-1", "Сәуле");
-  repo.bookAssemblerOn = opts.assembler;
-  repo.asrV2On = opts.asr;
   repo.mixedOn = false;
-  if (opts.withMethod === false) (repo as { asrV2?: unknown }).asrV2 = undefined;
   const inputs: AiInput<"edit">[] = [];
   const ai = {
     async run<S extends AiStep>(_s: S, input: AiInput<S>): Promise<AiOutput<S>> {
@@ -82,45 +79,23 @@ describe("asr_v2: редактор и ошибки распознавания", 
     expect((FLAGS.asr_v2 as { everyone?: boolean }).everyone).toBeUndefined();
   });
 
-  it("флаг выключен: вход edit v2, prompts/edit.v2.md и ключ ai_cache — как до asr_v2", async () => {
-    // Числа сняты кодом main (9f7a92c, до этой правки) на этой же истории. Меняется prompts/edit.v2.md — меняются версия и
-    // ключ (так и задумано: правка промпта = новый результат), вход остаётся прежним.
-    for (const withMethod of [true, false]) {
-      const input = await runEdit({ assembler: true, asr: false, withMethod, unsure: [{ heard: "Көке", suggestion: "", reason: "", sentence: "" }] });
-      expect(input).not.toHaveProperty("asr_unsure");
-      expect(promptAddenda("edit", input)).toEqual([]);
-      const k = await cacheKey(input);
-      expect(k.input).toBe("8ac0c2c16ce40bfa6d5958c72ec2aa9ed01b4db0ea23f1097fad6c2e569ae3b0");
-      expect(k.version).toBe("5187718fb1eb");
-      expect(k.key).toBe("bd36eb219327006d7685caf95f8ac8bd987eebe5f7dac1eada5fc731bf7e07b9");
-      expect(k.text).toBe(readFileSync(path.join(process.cwd(), "prompts", "edit.v2.md"), "utf8"));
-    }
-  });
-
-  it("флаг включён: asr_unsure во входе (хотя бы []), к edit.v2.md дописан edit.asr.md, ключ кэша другой", async () => {
-    const off = await runEdit({ assembler: true, asr: false });
-    const on = await runEdit({ assembler: true, asr: true });
-    expect(on).toEqual({ ...off, asr_unsure: [] });
+  it("asr_v2 у всех (2C-3): asr_unsure во входе (хотя бы []), к edit.v2.md дописан edit.asr.md", async () => {
+    const on = await runEdit({});
+    expect(on.asr_unsure).toEqual([]);
     expect(promptVariant("edit", on)).toBe("v2");
     expect(promptAddenda("edit", on)).toEqual(["asr"]);
-    const [a, b] = [await cacheKey(off), await cacheKey(on)];
+    const { asr_unsure: _drop, ...plain } = on;
+    void _drop;
+    const [a, b] = [await cacheKey(plain), await cacheKey(on)];
     expect(b.key).not.toBe(a.key);
-    expect(b.version).not.toBe(a.version);
     const block = readFileSync(path.join(process.cwd(), "prompts", "edit.asr.md"), "utf8");
+    expect(a.text).toBe(readFileSync(path.join(process.cwd(), "prompts", "edit.v2.md"), "utf8"));
     expect(b.text).toBe(`${a.text}\n\n${block}`);
     for (const rule of ["в тридцать седьмом веке", "бригадил бригадиром", "на Рисе", "в Торнике", "hints или entities", "Не уверен — оставь как записано", "asr_unsure"]) {
       expect(block).toContain(rule);
     }
-  });
-
-  it("asr_v2 без book_assembler — редактура v1 как раньше: поля нет, промпт edit.md без дополнений", async () => {
-    const off = await runEdit({ assembler: false, asr: false });
-    const on = await runEdit({ assembler: false, asr: true, unsure: [{ heard: "Көке", suggestion: "кока", reason: "", sentence: "" }] });
-    expect(on).toEqual(off);
-    expect(promptVariant("edit", on)).toBeUndefined();
-    expect(promptAddenda("edit", on)).toEqual([]);
     // поле без пар followups (не edit v2) дополнения не включает
-    expect(promptAddenda("edit", { ...on, asr_unsure: [] })).toEqual([]);
+    expect(promptAddenda("edit", { transcript: "т", storytellerName: "с", questionText: "в", block: null, asr_unsure: [] } as never)).toEqual([]);
   });
 
   it("stories.asr_unsure → подсказки: только места из текста редактора, без повторов и мусора, ≤ 5", async () => {
@@ -133,7 +108,7 @@ describe("asr_v2: редактор и ошибки распознавания", 
       "мусор",
       null,
     ];
-    const on = await runEdit({ assembler: true, asr: true, unsure });
+    const on = await runEdit({ unsure });
     expect(on.asr_unsure).toEqual([
       { heard: "полуторке", suggestion: "полуторке", reason: "неразборчиво", sentence: "Көке на полуторке работал, зерно возил." },
       { heard: "Жақсыбекұлы", suggestion: "", reason: "имя из ответа на уточнение", sentence: "" },

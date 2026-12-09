@@ -93,11 +93,11 @@ export async function transcribePart(part: AudioPart, who: { familyId: string; s
 }
 
 /**
- * asr_v2 (флаг asr_v2, story.book_asr): контекст живой расшифровки — вопрос и ≈ 200 знаков конца прошлого ответа, чтобы
- * различить похожие слова. Без флага / ответ на уточнение — undefined: вход, промпт и ключ кэша как раньше (тест).
+ * asr_v2: контекст живой расшифровки — вопрос и ≈ 200 знаков конца прошлого ответа, чтобы различить похожие слова.
+ * Ответ на уточнение — undefined: вход, промпт и ключ кэша без контекста (тест).
  */
 async function liveContext(story: StepContext["story"], repo: PipelineRepo, bank: StepContext["bank"]): Promise<AiInput<"transcribe">["context"]> {
-  if (!story.book_asr || story.parent_story_id) return undefined;
+  if (story.parent_story_id) return undefined;
   const question = questionOf(story, bank);
   let prev: string | undefined;
   try {

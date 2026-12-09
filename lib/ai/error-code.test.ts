@@ -1,6 +1,6 @@
 // А1в «ошибки кодами»: в код и описание не попадает текст исключения — только безопасный набор.
 import { describe, expect, it } from "vitest";
-import { describeError, errorText, schemaErrorCode } from "./error-code";
+import { describeError, errorText, reasonCode, schemaErrorCode } from "./error-code";
 import { AiUnavailableError, ProviderError } from "./types";
 
 const SECRET = "Бабушка Зуфар родилась в деревне Уштобе";
@@ -55,5 +55,17 @@ describe("describeError", () => {
     expect(describeError({ name: "PostgrestError", code: "23505", message: `duplicate key value (${SECRET})` })).toEqual({ code: "db_23505", detail: "PostgrestError 23505" });
     expect(errorText(new TypeError(`Cannot read ${SECRET}`))).toBe("internal: TypeError");
     expect(errorText("строка с текстом семьи")).toBe("internal: Error");
+  });
+});
+
+describe("reasonCode (2C-3)", () => {
+  it("сбой формата ответа — свои коды; статус и пропуски — как в А1в", () => {
+    expect(reasonCode("error: неверный формат: bad_output@root")).toBe("bad_format");
+    expect(reasonCode("error: ответ не JSON")).toBe("not_json");
+    expect(reasonCode("error: HTTP 500")).toBe("error");
+    expect(reasonCode("rate_limited: 429 rate limited")).toBe("rate_limited");
+    expect(reasonCode("остывает после 429/таймаута")).toBe("cooling_down");
+    const e = new AiUnavailableError("assemble", [{ provider: "gemini", model: "lite", reason: `error: неверный формат: ${SECRET}` }]);
+    expect(errorText(e)).toBe("ai_unavailable: assemble: gemini/lite bad_format");
   });
 });

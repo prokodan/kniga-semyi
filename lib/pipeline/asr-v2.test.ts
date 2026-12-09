@@ -49,7 +49,7 @@ function story(over: Partial<Story> = {}): Story {
 const BOOK_TEXT = "Нас в тридцать седьмом году в товарняке везли, потом мы работали в совхозе.";
 const LIVE_TEXT = "Нас в тридцать седьмом веке везли, потом мы работали.";
 
-function setup(opts: { flag?: boolean; override?: Override } = {}) {
+function setup(opts: { override?: Override } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const calls: { step: AiStep; input: unknown }[] = [];
   const ai = {
@@ -60,7 +60,6 @@ function setup(opts: { flag?: boolean; override?: Override } = {}) {
     },
   };
   const repo = new MemoryPipelineRepo();
-  repo.asrV2On = Boolean(opts.flag);
   repo.names.set("st-1", "Ким Ен Хо");
   repo.audio.set("fam-1/story-1.webm", { data: Buffer.from("fake-audio-bytes"), mimeType: "audio/webm;codecs=opus" });
   // прошлые ответы рассказчика (старые → новые)
@@ -80,34 +79,16 @@ function setup(opts: { flag?: boolean; override?: Override } = {}) {
 
 const liveOverride: Override = { transcribe: () => ({ text: LIVE_TEXT, language: "ru" }) };
 
-describe("asr_v2 выключен — как раньше", () => {
-  it("вход transcribe без context, дополнения промпта нет, план transcribe → edit, колонок asr_v2 не пишем", async () => {
-    const { pipeline, repo, inputsOf, updates } = setup({ flag: false, override: liveOverride });
-    repo.add(story());
-    const r = await pipeline.runStep("story-1");
-    expect(r).toMatchObject({ ran: "transcribe", next: "edit" });
-    const [input] = inputsOf("transcribe");
-    expect(Object.keys(input!).sort()).toEqual(["audioBase64", "durationSec", "hints", "languageHint", "mimeType"]);
-    expect(promptAddenda("transcribe", inputSchemas.transcribe.parse(input))).toEqual([]);
-    for (const u of updates) {
-      expect(u.patch).not.toHaveProperty("transcript_live");
-      expect(u.patch).not.toHaveProperty("asr_unsure");
-    }
-    const s = (await repo.getStory("story-1"))!;
-    expect(s.transcript).toBe(LIVE_TEXT);
-    expect(s.transcript_live).toBeUndefined();
-  });
-
-  it("nextStep без book_asr — прежний порядок; needsBookAsr — только с флагом", () => {
-    expect(nextStep({ transcript: "a", text_ru: null, text_ko: null, parent_story_id: null, audio_url: "x", transcript_live: null })).toBe("edit");
-    expect(needsBookAsr({ audio_url: "x", transcript_live: null })).toBe(false);
-    expect(nextStep({ transcript: "a", text_ru: null, text_ko: null, parent_story_id: null, audio_url: "x", transcript_live: null, book_asr: true, status: "transcribing" })).toBe("transcribe_book");
+describe("asr_v2 — план и промпт", () => {
+  it("nextStep: запись одним файлом → вторая расшифровка; needsBookAsr — только пока её не было (2C-3: флага нет)", () => {
+    expect(nextStep({ transcript: "a", text_ru: null, text_ko: null, parent_story_id: null, audio_url: "x", transcript_live: null, status: "transcribing" })).toBe("transcribe_book");
+    expect(nextStep({ transcript: "a", text_ru: null, text_ko: null, parent_story_id: null, audio_url: null, transcript_live: null })).toBe("edit");
     // уже сделана (в том числе при сбое — transcript_live = живая), текстовый ответ, запись частями, уточнение, пересборка с edit
-    expect(needsBookAsr({ book_asr: true, audio_url: "x", transcript_live: "a" })).toBe(false);
-    expect(needsBookAsr({ book_asr: true, audio_url: null, transcript_live: null })).toBe(false);
-    expect(needsBookAsr({ book_asr: true, audio_url: "x", transcript_live: null, audio_parts: [{ n: 1 } as never] })).toBe(false);
-    expect(needsBookAsr({ book_asr: true, audio_url: "x", transcript_live: null, parent_story_id: "p" })).toBe(false);
-    expect(needsBookAsr({ book_asr: true, audio_url: "x", transcript_live: null, status: "editing" })).toBe(false);
+    expect(needsBookAsr({ audio_url: "x", transcript_live: "a" })).toBe(false);
+    expect(needsBookAsr({ audio_url: null, transcript_live: null })).toBe(false);
+    expect(needsBookAsr({ audio_url: "x", transcript_live: null, audio_parts: [{ n: 1 } as never] })).toBe(false);
+    expect(needsBookAsr({ audio_url: "x", transcript_live: null, parent_story_id: "p" })).toBe(false);
+    expect(needsBookAsr({ audio_url: "x", transcript_live: null, status: "editing" })).toBe(false);
   });
 
   it("transcribe без context: промпт и ключ кэша прежние; с context — дополнение transcribe.context.md", () => {
@@ -120,9 +101,9 @@ describe("asr_v2 выключен — как раньше", () => {
   });
 });
 
-describe("asr_v2 включён", () => {
+describe("asr_v2 (у всех)", () => {
   it("живая расшифровка — с вопросом и концом прошлого ответа; диалог получает её сразу, вторая — следующим шагом", async () => {
-    const { pipeline, repo, inputsOf } = setup({ flag: true, override: liveOverride });
+    const { pipeline, repo, inputsOf } = setup({ override: liveOverride });
     repo.add(story());
     const r = await pipeline.runStep("story-1");
     // шаг transcribe закончился: живая уже в transcript (её читает интервью), вторая расшифровка ещё не вызывалась
@@ -140,7 +121,6 @@ describe("asr_v2 включён", () => {
   it("книжная → transcript, живая → transcript_live, сомнения → asr_unsure; контекст — вопрос, 3 прошлых ответа, hints, словарь", async () => {
     const unsure = [{ heard: "в совхозе", suggestion: "", reason: "плохо слышно конец фразы", sentence: "Потом мы работали в совхозе." }];
     const { pipeline, repo, inputsOf } = setup({
-      flag: true,
       override: { ...liveOverride, transcribe_book: () => ({ text: BOOK_TEXT, language: "ru", unsure }) },
     });
     repo.entities = [{ id: "e1", family_id: "fam-1", kind: "place", name_ru: "Уштобе", name_ko: null, description: "посёлок", source: "auto", story_ids: ["old-1"], updated_at: new Date(T0).toISOString() } as FamilyEntity];
@@ -174,7 +154,7 @@ describe("asr_v2 включён", () => {
       },
       () => ({ text: "  ", language: "ru", unsure: [] }),
     ]) {
-      const { pipeline, repo, inputsOf } = setup({ flag: true, override: { ...liveOverride, transcribe_book: fail as never } });
+      const { pipeline, repo, inputsOf } = setup({ override: { ...liveOverride, transcribe_book: fail as never } });
       repo.add(story());
       await pipeline.runStep("story-1");
       const r = await pipeline.runStep("story-1");
@@ -194,7 +174,6 @@ describe("asr_v2 включён", () => {
     let deadline: number | undefined;
     const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
     const repo = new MemoryPipelineRepo();
-    repo.asrV2On = true;
     repo.audio.set("fam-1/story-1.webm", { data: Buffer.from("x"), mimeType: "audio/webm" });
     const ai = {
       async run<S extends AiStep>(step: S, input: AiInput<S>, o?: Parameters<typeof router.run>[2]): Promise<AiOutput<S>> {
@@ -210,7 +189,7 @@ describe("asr_v2 включён", () => {
   });
 
   it("интервью поправило живую, пока шла вторая (переспрос имени) — правку не теряем", async () => {
-    const { pipeline, repo } = setup({ flag: true });
+    const { pipeline, repo } = setup({});
     repo.add(story({ transcript: LIVE_TEXT, status: "transcribing" }));
     const fixed = LIVE_TEXT.replace("веке", "году");
     const run = repo.loadAudio.bind(repo);
@@ -225,7 +204,7 @@ describe("asr_v2 включён", () => {
   });
 
   it("текстовый ответ, уточнение и запись частями — второй расшифровки нет", async () => {
-    const { pipeline, repo, inputsOf } = setup({ flag: true });
+    const { pipeline, repo, inputsOf } = setup({});
     repo.add(story({ audio_url: null, transcript: "Текстом ответили." }));
     expect((await pipeline.runStep("story-1")).ran).toBe("edit");
     repo.add(story({ id: "child", parent_story_id: "story-1", transcript: null }));
@@ -235,7 +214,7 @@ describe("asr_v2 включён", () => {
   });
 
   it("пересборка со второй расшифровки возвращает живую в transcript и делает книжную заново", async () => {
-    const { pipeline, repo, inputsOf } = setup({ flag: true, override: { ...liveOverride, transcribe_book: () => ({ text: BOOK_TEXT, language: "ru", unsure: [] }) } });
+    const { pipeline, repo, inputsOf } = setup({ override: { ...liveOverride, transcribe_book: () => ({ text: BOOK_TEXT, language: "ru", unsure: [] }) } });
     repo.add(story());
     await pipeline.processStory("story-1");
     expect((await repo.getStory("story-1"))!.transcript).toBe(BOOK_TEXT);

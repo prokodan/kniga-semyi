@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({})); // в тестах нет сборки Next 
 
 import { getAiStore } from "@/lib/ai";
 import type { MemoryStore } from "@/lib/ai/store";
+import { AiUnavailableError } from "@/lib/ai/types";
 import { getLibraryJob, JOB_KEY, jobView, MAX_RETRIES, progressOf, runLibraryBatch, startLibraryJob, stopLibraryJob, type LibraryJob } from "./library-job";
 import { libraryTexts } from "./library-texts";
 import { specKey } from "./settings";
@@ -16,13 +17,16 @@ const ttsCalls = () => (getAiStore() as MemoryStore).usage.filter((u) => u.step 
 class FlakyStore extends MemoryVoiceStore {
   failing = new Set<string>();
   tries = new Map<string, number>();
-  /** Текст ошибки — как у роутера ИИ: обычный сбой или отказ по лимиту провайдера */
-  error = "хранилище не ответило";
+  /**
+   * Ошибка — обычный сбой (Error) или отказ роутера ИИ по лимиту провайдера (AiUnavailableError). С хвоста А1в в
+   * voice_clips.error пишется код (`errorText`), а не текст исключения — поэтому лимит задаём настоящим исключением роутера.
+   */
+  error: Error = new Error("хранилище не ответило");
   async upload(bucket: Bucket, path: string, bytes: Buffer, mime: string) {
     const hash = /([0-9a-f]{64})\.mp3$/.exec(path)?.[1];
     if (hash && this.failing.has(hash)) {
       this.tries.set(hash, (this.tries.get(hash) ?? 0) + 1);
-      throw new Error(this.error);
+      throw this.error;
     }
     return super.upload(bucket, path, bytes, mime);
   }
@@ -85,7 +89,7 @@ describe("#578 серверная генерация библиотеки", () =
     expect(store.tries.get(bad)).toBe(MAX_RETRIES + 1); // первый раз + 2 повтора
     expect(r.job).toMatchObject({ status: "failed", ready: 2, failed: 1, remaining: 0, takesReady: 8, takesFailed: 1 });
     expect(r.job.message).toContain("Не синтезировались");
-    expect(r.job.last_error).toContain("хранилище не ответило");
+    expect(r.job.last_error).toBe("internal: Error"); // хвост А1в: код, без текста исключения
 
     // без нового запуска упавший дубль больше не трогаем
     await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);
@@ -113,7 +117,10 @@ describe("#578 серверная генерация библиотеки", () =
     const all = [A, B, C].flatMap((t) => libraryTakeHashes(t.text, spec, 0));
     for (const h of all) store.failing.add(h);
     // текст ошибки — как на staging 02.12 (6 дублей так «упали» при генерации из вкладки)
-    store.error = "ИИ недоступен для шага tts: gemini/gemini-3.8-flash-tts: остывает после 429/таймаута; gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
+    store.error = new AiUnavailableError("tts", [
+      { provider: "gemini", model: "gemini-3.8-flash-tts", reason: "остывает после 429/таймаута" },
+      { provider: "gemini", model: "gemini-3.8-flash-tts", reason: "rate_limited: 429 rate limited" },
+    ]);
     let r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
     expect(r.batch).toMatchObject({ synthesized: 0, failed: 0 });
     expect(r.batch.limited).toBe(1); // первый же отказ — и стоп
@@ -121,7 +128,7 @@ describe("#578 серверная генерация библиотеки", () =
     expect(r.backoffMs).toBe(60_000);
     expect(r.more).toBe(true);
     expect(r.job.attempts).toEqual({}); // попытки дублей целы
-    expect(r.job.last_error).toContain("429");
+    expect(r.job.last_error).toContain("rate_limited"); // хвост А1в: код причины, не текст ответа провайдера
 
     // минута прошла, лимит отпустил — те же дубли синтезируются, ни один не считается упавшим
     store.failing.clear();
@@ -175,7 +182,10 @@ describe("#578 серверная генерация библиотеки", () =
   it("#632: Vertex ответил 429 — шаг × 1,5 от быстрого темпа, попытки дублей целы", async () => {
     const spec = await currentSpec(store);
     for (const h of libraryTakeHashes(A.text, spec, 0)) store.failing.add(h);
-    store.error = "ИИ недоступен для шага tts: vertex/gemini-3.8-flash-tts: rate_limited: HTTP 429: RESOURCE_EXHAUSTED Quota exceeded; gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
+    store.error = new AiUnavailableError("tts", [
+      { provider: "vertex", model: "gemini-3.8-flash-tts", reason: "rate_limited: HTTP 429: RESOURCE_EXHAUSTED Quota exceeded" },
+      { provider: "gemini", model: "gemini-3.8-flash-tts", reason: "rate_limited: 429 rate limited" },
+    ]);
     const r = await runLibraryBatch({ only: [A.key], start: true, vertex: true, sleep: noSleep }, store);
     expect(r.batch).toMatchObject({ synthesized: 0, failed: 0, limited: 1 });
     expect(r.job.pace_ms).toBe(3750);
@@ -186,7 +196,7 @@ describe("#578 серверная генерация библиотеки", () =
   it("лимит не отпускает пять пачек подряд — запуск останавливается с причиной, а не помечает всю библиотеку упавшей", async () => {
     const spec = await currentSpec(store);
     for (const t of [A, B, C]) for (const h of libraryTakeHashes(t.text, spec, 0)) store.failing.add(h);
-    store.error = "gemini/gemini-3.8-flash-tts: rate_limited: 429 rate limited";
+    store.error = new AiUnavailableError("tts", [{ provider: "gemini", model: "gemini-3.8-flash-tts", reason: "rate_limited: 429 rate limited" }]);
     let r = await runLibraryBatch({ only: ONLY, start: true, sleep: noSleep }, store);
     let n = 1;
     for (; n < 10 && r.more; n++) r = await runLibraryBatch({ only: ONLY, sleep: noSleep }, store);

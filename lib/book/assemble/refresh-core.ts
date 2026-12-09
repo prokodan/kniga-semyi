@@ -16,6 +16,7 @@
 //   finish — без новых отметок строка уходит; были (rerun) — захват снят, строка ждёт свой due_at — ровно одна пересборка.
 // Чат 1D — вечные записи: «timer» не перевзводит уже стоящую отметку (markTimer); предохранитель — отметка старше
 // REFRESH_MAX_AGE_MS без новой причины закрывается (шаг снова упал / ждёт — refreshTick; никто не трогал — sweep).
+import { errorText } from "@/lib/ai/error-code"; // хвост А1в: причина в chapter_refresh — код, не текст исключения
 import type { LifeBlock } from "@/lib/types";
 
 /** Окно тишины после правки («Решения», «Вписать руками»): ещё правка в окне — сборка сдвигается. */
@@ -244,7 +245,7 @@ export async function refreshTick(
   try {
     res = await o.step();
   } catch (e) {
-    const closed = await giveUp("error", (e as Error)?.message?.slice(0, 200)).catch(() => null);
+    const closed = await giveUp("error", errorText(e)).catch(() => null);
     if (closed) return closed;
     await store.park(key, runId, o.now() + REFRESH_PARK_MS, o.now()).catch(() => undefined);
     throw e;

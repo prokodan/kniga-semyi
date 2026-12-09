@@ -15,6 +15,9 @@ import { audioMime, MemoryPipelineRepo } from "./repo";
 
 type Override = { [S in AiStep]?: (input: AiInput<S>) => AiOutput<S> | Promise<AiOutput<S>> };
 
+/** Глава заглушки после edit v2 (2C-3 — единственный путь): год словами рассказчика (#496), остальное как в ответе модели. */
+const EDIT_TEXT_RU = editFixture.text_ru.replace("в 1940 году", "в сороковом году");
+
 function story(over: Partial<Story> = {}): Story {
   const now = new Date().toISOString();
   return {
@@ -71,7 +74,10 @@ describe("конвейер истории", () => {
     repo.add(story());
 
     const r1 = await pipeline.runStep("story-1", { token: "tok-1" });
-    expect(r1).toMatchObject({ ran: "transcribe", status: "editing", next: "edit", done: false, queued: false });
+    expect(r1).toMatchObject({ ran: "transcribe", status: "transcribing", next: "transcribe_book", done: false, queued: false });
+    // asr_v2 (у всех с 2C-3): вторая расшифровка для книги — отдельным шагом
+    const rb = await pipeline.runStep("story-1", { token: "tok-1" });
+    expect(rb).toMatchObject({ ran: "transcribe_book", status: "editing", next: "edit" });
     const r2 = await pipeline.runStep("story-1", { token: "tok-1" });
     expect(r2).toMatchObject({ ran: "edit", status: "translating", next: "translate" });
     const r3 = await pipeline.runStep("story-1", { token: "tok-1" });
@@ -80,7 +86,7 @@ describe("конвейер истории", () => {
     const s = (await repo.getStory("story-1"))!;
     expect(s.transcript).toBe(transcribeFixture.text);
     expect(s).toMatchObject({
-      text_ru: editFixture.text_ru,
+      text_ru: EDIT_TEXT_RU,
       title: editFixture.title,
       quote: editFixture.quote,
       text_ko: translateFixture.text_ko,
@@ -91,10 +97,11 @@ describe("конвейер истории", () => {
     expect(s.facts.length).toBeGreaterThan(0);
     // MIME без параметров, вопрос из банка и имя рассказчика уходят в ИИ
     expect(calls[0]!.input).toMatchObject({ mimeType: "audio/webm", durationSec: 300, languageHint: "ru" });
-    expect(calls[1]!.input).toMatchObject({ storytellerName: "Ким Ен Хо", block: "childhood" });
+    expect(calls[2]!.input).toMatchObject({ storytellerName: "Ким Ен Хо", block: "childhood" });
     // расход пишется с story_id
     expect(store.usage.map((u) => [u.step, u.story_id])).toEqual([
       ["transcribe", "story-1"],
+      ["transcribe_book", "story-1"],
       ["edit", "story-1"],
       ["translate", "story-1"],
     ]);
@@ -102,7 +109,7 @@ describe("конвейер истории", () => {
     // готовую историю повторный вызов не пересчитывает
     const again = await pipeline.runStep("story-1", { token: "tok-1" });
     expect(again).toMatchObject({ ran: null, done: true });
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
   });
 
   it("processStory прогоняет все шаги подряд", async () => {
@@ -121,18 +128,19 @@ describe("конвейер истории", () => {
     expect(count("transcribe")).toBe(0);
   });
 
-  it("в редактуру уходят основной ответ и ответы на уточнения, без текстов уточнений", async () => {
+  it("в редактуру уходят основной ответ и пары «уточнение → ответ» (edit v2, #426)", async () => {
     const { pipeline, repo, calls } = setup();
     repo.add(
       story({
+        audio_url: null,
         transcript: "Жили мы в Уштобе.",
         followups: [{ question: "А сколько вам было лет?", answer: "Лет шесть, наверное." }],
       }),
     );
     await pipeline.runStep("story-1");
-    const input = calls[0]!.input as { transcript: string };
-    expect(input.transcript).toBe("Жили мы в Уштобе.\n\nЛет шесть, наверное.");
-    expect(input.transcript).not.toContain("сколько вам было");
+    const input = calls.find((c) => c.step === "edit")!.input as AiInput<"edit">;
+    expect(input.transcript).toBe("Жили мы в Уштобе.");
+    expect(input.followups).toEqual([{ followupQuestion: "А сколько вам было лет?", answer: "Лет шесть, наверное." }]);
   });
 
   it("голосовой ответ на уточнение только расшифровывается и сразу ready — главой не становится", async () => {
@@ -163,7 +171,7 @@ describe("конвейер истории", () => {
     expect(queued).toMatchObject({ queued: true, status: "translating", next: "translate", retryInMinutes: 10 });
     expect(queued.message).toContain("через 10 минут");
     const mid = (await repo.getStory("story-1"))!;
-    expect(mid).toMatchObject({ status: "translating", error: null, text_ru: editFixture.text_ru });
+    expect(mid).toMatchObject({ status: "translating", error: null, text_ru: EDIT_TEXT_RU });
 
     down = false;
     const done = await pipeline.runStep("story-1", { token: "tok-1" });
@@ -221,7 +229,7 @@ describe("конвейер истории", () => {
     expect((await repo.getStory("story-1"))!.text_ko).toBeNull();
     await pipeline.processStory("story-1");
     expect([count("transcribe"), count("edit"), count("translate")]).toEqual([1, 2, 2]);
-    expect((calls.filter((c) => c.step === "edit").at(-1)!.input as { transcript: string }).transcript).toContain("у арыка");
+    expect((calls.filter((c) => c.step === "edit").at(-1)!.input as AiInput<"edit">).followups).toEqual([{ followupQuestion: "Где?", answer: "В Уштобе, у арыка." }]);
   });
 
   it("#230: глава пишется и в story_texts (ru, ko) зеркалом колонок; перевод — ru → ko без пары во входе", async () => {
@@ -251,7 +259,7 @@ describe("конвейер истории", () => {
 
   it("явный шаг: уже выполненный или не по порядку → bad_request", async () => {
     const { pipeline, repo } = setup();
-    repo.add(story({ transcript: "текст" }));
+    repo.add(story({ transcript: "текст", transcript_live: "текст" })); // вторая расшифровка уже была (asr_v2)
     await expect(pipeline.runStep("story-1", { step: "transcribe" })).rejects.toMatchObject({ code: "bad_request" });
     await expect(pipeline.runStep("story-1", { step: "translate" })).rejects.toMatchObject({ code: "bad_request" });
     await expect(pipeline.runStep("story-1", { step: "edit" })).resolves.toMatchObject({ ran: "edit" });
@@ -267,6 +275,8 @@ describe("конвейер истории", () => {
   it("view отдаёт статус, сообщение и результат", async () => {
     const { pipeline, repo } = setup();
     repo.add(story());
+    await pipeline.runStep("story-1");
+    expect(await pipeline.view("story-1", { token: "tok-1" })).toMatchObject({ status: "transcribing", next: "transcribe_book", done: false, isFollowup: false });
     await pipeline.runStep("story-1");
     const v = await pipeline.view("story-1", { token: "tok-1" });
     expect(v).toMatchObject({ status: "editing", next: "edit", done: false, message: "Бережно собираем главу…", isFollowup: false });
@@ -319,7 +329,8 @@ describe("интервью + конвейер (договорённость I10)
 
     const followupStory = (await irepo.getStory(voice.id))!;
     expect(followupStory.parent_story_id).toBe(mainId);
-    expect(followupStory.status).toBe("editing"); // шаг edit ещё не вызывали
+    // расшифровали до привязки к основной — по плану шла вторая расшифровка (asr_v2); после привязки её не будет
+    expect(followupStory.status).toBe("transcribing");
     const r = await pipeline.runStep(voice.id, { token: "tok-1" });
     expect(r).toMatchObject({ ran: null, status: "ready" }); // edit не делается — только отметка ready
     expect((await irepo.getStory(voice.id))!.text_ru).toBeNull();

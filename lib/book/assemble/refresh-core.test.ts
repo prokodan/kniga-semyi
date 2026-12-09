@@ -265,7 +265,7 @@ describe("чат 1D: таймер не перевзводит, предохра�
     const t = at(0) + REFRESH_MAX_AGE_MS + 60_000;
     const res = await refreshTick(store, KEY, { newRunId: () => "b", now: () => t, step: boom });
     expect(res).toMatchObject({ kind: "closed", why: "error", ageMs: REFRESH_MAX_AGE_MS + 60_000 });
-    expect((res as { error?: string }).error).toMatch(/source_hash/);
+    expect((res as { error?: string }).error).toBe("internal: Error"); // хвост А1в: код, без текста исключения (в нём бывают значения полей)
     expect(await store.get(KEY)).toBeNull();
   });
 
