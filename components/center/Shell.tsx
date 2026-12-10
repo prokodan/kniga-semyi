@@ -7,9 +7,9 @@ import { buttonCls } from "@/components/ui/Button";
 
 /**
  * #876: на планшете (от 768 px) кнопки, вкладки и ссылки-кнопки кабинета — не ниже 64 px, как в киоске; на телефоне
- * остаются 48 px. `!` — общее правило `button { min-height: 48px }` из globals.css (вне слоёв) сильнее обычного класса.
+ * остаются 48 px. #886: без «!» — правило `button { min-height: 48px }` в @layer base, селектор обёртки специфичнее min-h-* кнопки.
  */
-const TABLET_TAP = "md:[&_button]:min-h-16! md:[&_a[class*=rounded-button]]:min-h-16! md:[&_nav_a]:min-h-16!";
+const TABLET_TAP = "md:[&_button]:min-h-16 md:[&_a[class*=rounded-button]]:min-h-16 md:[&_nav_a]:min-h-16";
 
 type Tab = "home" | "families" | "archive" | "volunteers";
 
