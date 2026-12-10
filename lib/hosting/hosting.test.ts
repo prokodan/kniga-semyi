@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { appEnv, appEnvRaw, commit, geoCountry, geoCountryHeaders, isVercel, region, siteUrl } from "./index";
+import { appEnv, appEnvRaw, commit, exportMaxBytes, geoCountry, geoCountryHeaders, heavyStepBudgetMs, isVercel, region, siteUrl, tickBudgetMs, VERCEL_EXPORT_MAX_BYTES, VERCEL_STEP_BUDGET_MS, VERCEL_TICK_BUDGET_MS, ZIP_MAX_BYTES } from "./index";
 
 const h = (o: Record<string, string>) => ({ get: (n: string) => o[n.toLowerCase()] ?? null });
 
@@ -103,5 +103,31 @@ describe("сторож: Vercel-специфика только за портом
       }
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe("lib/hosting: бюджеты тяжёлых заданий (А2д, jobs_heavy)", () => {
+  it("по умолчанию — как на Vercel: шаг 50 с, тик 52 с, архив 400 МБ", () => {
+    expect(heavyStepBudgetMs({})).toBe(VERCEL_STEP_BUDGET_MS);
+    expect(tickBudgetMs({})).toBe(VERCEL_TICK_BUDGET_MS);
+    expect(exportMaxBytes({})).toBe(VERCEL_EXPORT_MAX_BYTES);
+    expect(VERCEL_STEP_BUDGET_MS).toBeLessThanOrEqual(VERCEL_TICK_BUDGET_MS);
+  });
+  it("Vercel: переменную контейнера не читаем — функцию всё равно убьют на 60 с", () => {
+    expect(heavyStepBudgetMs({ VERCEL: "1", JOBS_STEP_BUDGET_MS: "600000" })).toBe(VERCEL_STEP_BUDGET_MS);
+    expect(tickBudgetMs({ VERCEL: "1", JOBS_STEP_BUDGET_MS: "600000" })).toBe(VERCEL_TICK_BUDGET_MS);
+  });
+  it("контейнер: JOBS_STEP_BUDGET_MS поднимает шаг и тик; мусор и «слишком мало» — как на Vercel", () => {
+    expect(heavyStepBudgetMs({ JOBS_STEP_BUDGET_MS: "600000" })).toBe(600_000);
+    expect(tickBudgetMs({ JOBS_STEP_BUDGET_MS: "600000" })).toBe(602_000);
+    for (const bad of ["abc", "-5", "0", "5000", "1.5", "", "  "]) expect(heavyStepBudgetMs({ JOBS_STEP_BUDGET_MS: bad })).toBe(VERCEL_STEP_BUDGET_MS);
+    expect(heavyStepBudgetMs({ JOBS_STEP_BUDGET_MS: "999999999999" })).toBe(24 * 3600_000);
+  });
+  it("предел архива: бюджет шага поднят — до 3,5 ГБ; EXPORT_MAX_BYTES — явно, в границах 1 МБ … 3,5 ГБ", () => {
+    expect(exportMaxBytes({ JOBS_STEP_BUDGET_MS: "600000" })).toBe(ZIP_MAX_BYTES);
+    expect(exportMaxBytes({ EXPORT_MAX_BYTES: "104857600" })).toBe(104857600);
+    expect(exportMaxBytes({ EXPORT_MAX_BYTES: "10" })).toBe(1024 * 1024);
+    expect(exportMaxBytes({ EXPORT_MAX_BYTES: "9999999999999" })).toBe(ZIP_MAX_BYTES);
+    expect(exportMaxBytes({ EXPORT_MAX_BYTES: "oops" })).toBe(VERCEL_EXPORT_MAX_BYTES);
   });
 });

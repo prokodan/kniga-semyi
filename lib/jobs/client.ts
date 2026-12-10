@@ -12,6 +12,9 @@ import type { EnqueueSpec, JobStore } from "./types";
 /** Флаг jobs_v2: фон — очередь jobs и /api/cron/tick; старые pg_cron-ручки молчат. Решается окружением (FLAGS_ON). */
 export const jobsOn = (): boolean => flag("jobs_v2");
 
+/** Флаг jobs_heavy (А2д): PDF книги и большие архивы — заданиями очереди. Без jobs_v2 очереди нет — работает прежний путь. */
+export const heavyOn = (): boolean => flag("jobs_heavy") && jobsOn();
+
 /** Ответ старой ручки pg_cron при jobs_v2: 200 — pg_cron и pg_net не считают это сбоем; работа — в очереди */
 export const LEGACY_SILENT = { ok: true, skipped: "jobs_v2: фон ведёт очередь (/api/cron/tick)" } as const;
 

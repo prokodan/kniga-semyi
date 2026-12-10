@@ -4,6 +4,16 @@
 import { now, type DbOrTx } from "../sql/core";
 
 export const DELETION_GRACE_DAYS = 7;
+/** А2д: почему архив не собрался (код, без текста). */
+export type ExportFailReason = "too_big" | "failed";
+
+export interface ExportState {
+  requestedAt: string | null;
+  readyAt: string | null;
+  failedAt: string | null;
+  failedReason: ExportFailReason | null;
+}
+
 export const DELETION_GRACE_MS = DELETION_GRACE_DAYS * 24 * 3600_000;
 
 /** Причины заявки семьи на возврат (orders.refund_request_reason) — коды, без свободного текста. */
@@ -220,14 +230,34 @@ export class SqlCabinetStore {
 
   // ── экспорт ──
 
-  async exportState(familyId: string): Promise<{ requestedAt: string | null; readyAt: string | null } | null> {
+  async exportState(familyId: string): Promise<ExportState | null> {
     if (!isUuid(familyId)) return null;
-    const r = await this.db.selectFrom("families").select(["export_requested_at", "export_ready_at"]).where("id", "=", familyId).executeTakeFirst();
-    return r ? { requestedAt: r.export_requested_at, readyAt: r.export_ready_at } : null;
+    const r = await this.db
+      .selectFrom("families")
+      .select(["export_requested_at", "export_ready_at", "export_failed_at", "export_failed_reason"])
+      .where("id", "=", familyId)
+      .executeTakeFirst();
+    return r
+      ? {
+          requestedAt: r.export_requested_at,
+          readyAt: r.export_ready_at,
+          failedAt: r.export_failed_at,
+          failedReason: r.export_failed_reason === "too_big" || r.export_failed_reason === "failed" ? r.export_failed_reason : null,
+        }
+      : null;
   }
 
   async markExportRequested(familyId: string, at: Date): Promise<void> {
-    await this.db.updateTable("families").set({ export_requested_at: at.toISOString(), export_ready_at: null }).where("id", "=", familyId).execute();
+    await this.db
+      .updateTable("families")
+      .set({ export_requested_at: at.toISOString(), export_ready_at: null, export_failed_at: null, export_failed_reason: null })
+      .where("id", "=", familyId)
+      .execute();
+  }
+
+  /** А2д (#1006): архив не собрался — кабинет показывает «не получилось», а не «Собираем» без конца. Только код причины. */
+  async markExportFailed(familyId: string, at: Date, reason: ExportFailReason): Promise<void> {
+    await this.db.updateTable("families").set({ export_failed_at: at.toISOString(), export_failed_reason: reason }).where("id", "=", familyId).execute();
   }
 
   async markExportReady(familyId: string, at: Date): Promise<void> {
@@ -241,7 +271,11 @@ export class SqlCabinetStore {
   }
 
   async clearExport(familyId: string): Promise<void> {
-    await this.db.updateTable("families").set({ export_requested_at: null, export_ready_at: null }).where("id", "=", familyId).execute();
+    await this.db
+      .updateTable("families")
+      .set({ export_requested_at: null, export_ready_at: null, export_failed_at: null, export_failed_reason: null })
+      .where("id", "=", familyId)
+      .execute();
   }
 
   async exportData(familyId: string): Promise<ExportData | null> {

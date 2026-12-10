@@ -5,7 +5,7 @@
 // Чистый модуль: без окружения и server-only.
 import { logEmail } from "@/lib/auth/core";
 
-export type MailTemplate = "login_code" | "owner_claimed" | "receipt" | "deletion_scheduled" | "export_ready";
+export type MailTemplate = "login_code" | "owner_claimed" | "receipt" | "deletion_scheduled" | "export_ready" | "export_failed";
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
@@ -19,6 +19,11 @@ export interface MailParams {
   deletion_scheduled: { deleteOn: string; days: number; byOperator: boolean; url: string };
   /** S2d: архив «Экспорт книги» собран — скачать в кабинете после входа (ссылки на сам архив в письме нет). */
   export_ready: { until: string; url: string };
+  /**
+   * А2д (jobs_heavy): архив не собрался. too_big — книга больше предела архива (тёплый текст: соберём вручную, напишите нам),
+   * failed — сбой (можно запросить ещё раз). Без имён и без ссылок на сам архив.
+   */
+  export_failed: { reason: "too_big" | "failed"; url: string };
 }
 
 export interface Rendered {
@@ -114,6 +119,25 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         p.url,
         "",
         "Самого архива в письме нет — так никто, кроме вас, его не откроет.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "export_failed") {
+    const p = params as MailParams["export_failed"];
+    return {
+      subject: "Архив вашей книги пока не получился — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        p.reason === "too_big"
+          ? "Ваша книга очень большая — столько записей и фотографий в один архив через сайт не помещается. Это не ошибка с вашей стороны, и ничего не потеряно: все рассказы на месте."
+          : "Собрать архив вашей книги не получилось — сбой на нашей стороне. Все рассказы на месте, ничего не потеряно.",
+        p.reason === "too_big"
+          ? "Просто ответьте на это письмо — мы соберём архив вручную и пришлём ссылку."
+          : "Попробуйте ещё раз в кабинете — кнопка «Собрать архив» там же. Если снова не выйдет, ответьте на это письмо — поможем.",
+        p.url,
         "",
         "Книга семьи",
       ].join("\n"),

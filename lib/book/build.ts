@@ -21,7 +21,7 @@ import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
-import { isBookChapter, type BookTree, type Elder, type SectionInput } from "./pdf/model";
+import { isBookChapter, type BookInput, type BookTree, type Elder, type SectionInput } from "./pdf/model";
 import { flagFor } from "@/lib/source-flag";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
@@ -33,6 +33,7 @@ import { orphanPieces, orphanStories } from "./pieces";
 import type { NarratorGender } from "./narrator";
 import { isPolished } from "./assemble/polish";
 import { literaryLine } from "./literary";
+import { bookProgress, buildStalled, type BookProgress } from "./progress";
 
 /** Минимум глав, с которого книга «как настоящая» (собрать можно и раньше — экран предупредит). */
 export const BOOK_MIN_CHAPTERS = 5;
@@ -61,6 +62,8 @@ export type BookView = Pick<Book, "status" | "page_count" | "built_at" | "error"
   added_stories_since_build: number;
   /** #517: главы сборщика собраны или пересобраны после последнего PDF — «пересоберите книгу» */
   chapters_updated: boolean;
+  /** А2д (jobs_heavy, #967): PDF собирается фоном — этап и доля; иначе active: false */
+  progress: BookProgress;
 };
 
 export interface BuildResult {
@@ -103,7 +106,8 @@ async function entityGender(repo: BookRepo, familyId: string, entityId: string |
   return g === "f" || g === "m" ? g : null;
 }
 
-async function loadSource(familyId: string): Promise<BookSource | null> {
+/** Для lib/book/background.ts (А2д): те же чтения и запись books, что у buildBook. */
+export async function loadSource(familyId: string): Promise<BookSource | null> {
   const repo = bookRepoOrNull(); // А3-5: область book (Kysely при repo_sql, иначе supabase-js)
   if (!repo) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
@@ -148,13 +152,13 @@ interface MemoryBook {
 const g = globalThis as { __bookMemory?: Map<string, MemoryBook> };
 const memory = () => (g.__bookMemory ??= new Map());
 
-async function latestBook(familyId: string): Promise<Book | null> {
+export async function latestBook(familyId: string): Promise<Book | null> {
   const repo = bookRepoOrNull();
   if (!repo) return memory().get(familyId)?.book ?? null;
   return repo.latestBook(familyId);
 }
 
-async function saveBook(familyId: string, current: Book | null, patch: Partial<Book>): Promise<Book> {
+export async function saveBook(familyId: string, current: Book | null, patch: Partial<Book>): Promise<Book> {
   const repo = bookRepoOrNull();
   if (!repo) {
     const now = new Date().toISOString();
@@ -178,6 +182,12 @@ async function saveBook(familyId: string, current: Book | null, patch: Partial<B
     return structuredClone(book);
   }
   return repo.saveBook(familyId, current?.id ?? null, patch);
+}
+
+/** Локальный режим (без базы): PDF книги живёт в памяти процесса рядом со строкой books. */
+export function setMemoryPdf(familyId: string, pdf: Buffer): void {
+  const m = memory().get(familyId);
+  if (m) m.pdf = pdf;
 }
 
 // ---------------- фото ----------------
@@ -300,7 +310,9 @@ export async function getBookView(familyId: string): Promise<BookView> {
   const bookStories = src ? src.stories.filter(isBookChapter) : [];
   const extra = src?.storyteller ? await piecesOnlyChapters(familyId, src.storyteller.id, bookStories) : [];
   // «Повисшая» сборка (функция упала по таймауту) — показываем как неудачную, кнопка снова доступна
-  const stale = book?.status === "building" && Date.now() - Date.parse(book.updated_at) > BUILDING_STALE_MS;
+  // Фоновая сборка (А2д) ждёт очередь дольше 2 минут — это нормально: у неё своя отметка прогресса (15 минут без движения)
+  const progress = bookProgress(book);
+  const stale = book?.status === "building" && !progress.active && (buildStalled(book) || Date.now() - Date.parse(book.updated_at) > BUILDING_STALE_MS);
   return {
     status: stale ? "failed" : (book?.status ?? "draft"),
     title: book?.title ?? null,
@@ -316,6 +328,7 @@ export async function getBookView(familyId: string): Promise<BookView> {
     added_since_build: book?.pdf_url ? countAddedSections(bookStories, book.built_at) + (extra.length ? countAddedSince(extra, book.built_at) : 0) : 0,
     added_stories_since_build: book?.pdf_url ? countAddedSince(bookStories, book.built_at) : 0,
     chapters_updated,
+    progress,
   };
 }
 
@@ -348,30 +361,38 @@ function bookTitle(familyName: string): string {
   return /книг/i.test(name) ? name : `Книга семьи: ${name}`;
 }
 
-/**
- * Собрать книгу. origin — для абсолютных QR-ссылок (если задан PROD_URL — берём его: PDF живёт дольше превью).
- * Ошибка сборки пишется в books.error и возвращается как status: "failed" (не исключение).
- */
-export async function buildBook(familyId: string, opts: { origin: string }): Promise<BuildResult> {
-  const raw = await loadSource(familyId);
-  if (!raw) throw new Error("Семья не найдена");
-  // чат U (флаг name_spelling): правки имён семьи — в тексты PDF (рассказы, главы, story_texts); без флага — как есть
+type Spell = Awaited<ReturnType<typeof familySpeller>>;
+
+/** Правки имён семьи (чат U, флаг name_spelling) — в тексты PDF; без флага — как есть. */
+export async function spelled(raw: BookSource): Promise<{ src: BookSource; spell: Spell }> {
   const spell = await familySpeller({ familyId: raw.family.id, labs: raw.family.labs });
   const src: BookSource = spell.active
     ? { ...raw, stories: raw.stories.map((s) => spellStory(s, spell)), ...(raw.texts ? { texts: raw.texts.map((r) => spellStoryText(r, spell)) } : {}) }
     : raw;
+  return { src, spell };
+}
 
-  let book = await latestBook(familyId);
-  if (book?.status === "building" && Date.now() - Date.parse(book.updated_at) < BUILDING_STALE_MS) throw new BookBusyError();
-
+/** Название и дед / бабушка книги из books.cover (задаются в базе — демо) и названия семьи. */
+export function bookHead(src: BookSource, book: Book | null): { title: string; elder: Elder | undefined } {
   const cover = (book?.cover ?? {}) as { title?: unknown; elder?: unknown };
   const title = typeof cover.title === "string" && cover.title.trim() ? cover.title.trim() : bookTitle(src.family.name);
   const elder: Elder | undefined = cover.elder === "grandmother" || cover.elder === "grandfather" ? cover.elder : undefined;
-  book = await saveBook(familyId, book, { status: "building", error: null, title });
+  return { title, elder };
+}
 
-  const started = Date.now();
-  try {
-    const origin = env.prodUrl() ?? opts.origin;
+/**
+ * Вход вёрстки: готовые главы, древо, вставки, фото — всё, что печатает renderBook. Чтения из базы и хранилища, без вёрстки
+ * (она — самая тяжёлая часть). Сюда же ходит фоновое задание book.pdf (lib/book/background.ts): хэш этого входа — «состав книги».
+ * assembled — подпись глав сборщика для books.cover.assembled (#517).
+ */
+export async function composeInput(
+  src: BookSource,
+  spell: Spell,
+  familyId: string,
+  o: { origin: string; title: string; elder: Elder | undefined },
+): Promise<{ input: BookInput; assembled: string | null }> {
+  const { title, elder } = o;
+    const origin = env.prodUrl() ?? o.origin;
     const st = src.storyteller;
     // #231: казахский — только с флагом lang_kk (семье выключили — книга как сейчас, ru + ko)
     const langs = effectiveBookLangs(src.family, flagFor("lang_kk", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }));
@@ -439,7 +460,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
         console.warn(`[book] ${familyId}: вставки не собрались — ${e instanceof Error ? e.message : e}`);
       }
     }
-    const rendered = await renderBook({
+  const input: BookInput = {
       title,
       storyteller: {
         name: st?.name ?? src.family.name,
@@ -462,7 +483,29 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
       sections,
       inserts,
       ...(literary ? { literary } : {}),
-    });
+    };
+  return { input, assembled };
+}
+
+/**
+ * Собрать книгу. origin — для абсолютных QR-ссылок (если задан PROD_URL — берём его: PDF живёт дольше превью).
+ * Ошибка сборки пишется в books.error и возвращается как status: "failed" (не исключение).
+ */
+export async function buildBook(familyId: string, opts: { origin: string }): Promise<BuildResult> {
+  const raw = await loadSource(familyId);
+  if (!raw) throw new Error("Семья не найдена");
+  const { src, spell } = await spelled(raw);
+
+  let book = await latestBook(familyId);
+  if (book?.status === "building" && Date.now() - Date.parse(book.updated_at) < BUILDING_STALE_MS) throw new BookBusyError();
+
+  const { title, elder } = bookHead(src, book);
+  book = await saveBook(familyId, book, { status: "building", error: null, title });
+
+  const started = Date.now();
+  try {
+    const { input, assembled } = await composeInput(src, spell, familyId, { origin: opts.origin, title, elder });
+    const rendered = await renderBook(input);
     if (rendered.missingKorean.length) console.warn(`[book] ${familyId}: нет в шрифте слогов ${rendered.missingKorean.join("")}`);
 
     const store = objectStoreOrNull();

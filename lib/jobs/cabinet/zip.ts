@@ -19,13 +19,20 @@ const CRC_TABLE = (() => {
   return t;
 })();
 
-export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
+/** CRC32 по кускам: state = crc32Update(state, chunk) …, итог — crc32Final(state). Начальное состояние — CRC32_INIT. */
+export const CRC32_INIT = 0xffffffff;
+export function crc32Update(state: number, data: Uint8Array): number {
+  let c = state;
   for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
+  return c >>> 0;
+}
+export const crc32Final = (state: number): number => (state ^ 0xffffffff) >>> 0;
+
+export function crc32(data: Uint8Array): number {
+  return crc32Final(crc32Update(CRC32_INIT, data));
 }
 
-function dosTime(d: Date): { time: number; date: number } {
+export function dosTime(d: Date): { time: number; date: number } {
   const year = Math.max(1980, d.getUTCFullYear());
   return {
     time: (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | Math.floor(d.getUTCSeconds() / 2),

@@ -254,6 +254,8 @@ export interface Families {
   deletion_by: string | null;
   export_requested_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   export_ready_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  export_failed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  export_failed_reason: string | null;
 }
 
 export interface FamilyConsents {

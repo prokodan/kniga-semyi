@@ -88,6 +88,17 @@ describe("S2d: шаблоны deletion_scheduled и export_ready", () => {
     expect(r.text).toContain("/login?next=");
     expect(r.text).not.toContain(".zip");
   });
+  it("А2д: архив не получился — тёплый текст, не «ошибка», без ссылки на архив и токенов", () => {
+    for (const reason of ["too_big", "failed"] as const) {
+      const r = render("export_failed", { reason, url });
+      expect(r.subject).toContain("Архив");
+      expect(r.text).toContain("ничего не потеряно");
+      expect(r.text).toContain("/login?next=");
+      expect(r.text).not.toMatch(/\.zip|\/f\/|token/);
+    }
+    expect(render("export_failed", { reason: "too_big", url }).text).toContain("вручную");
+    expect(render("export_failed", { reason: "failed", url }).text).toContain("Собрать архив");
+  });
   it("log-адаптер: только шаблон и домен", async () => {
     const lines: string[] = [];
     await new LogMailer((l) => lines.push(l)).send("deletion_scheduled", "ivan.petrov@example.com", { deleteOn: "x", days: 7, byOperator: false, url });

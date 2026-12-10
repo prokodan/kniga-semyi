@@ -6,15 +6,19 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { heavyStepBudgetMs, tickBudgetMs } from "@/lib/hosting";
 import { memoryJobStore } from "./memory-store";
 import { jobRegistry } from "./registry";
 
+// А2д: бюджет тика зависит от хостинга (Vercel — 52 с, контейнер — шаг + запас). Сторож проверяет Vercel-значение (то, что в проде)
+// и что ручка берёт бюджет именно из порта Hosting, а не из числа в коде.
 const route = readFileSync(path.join(process.cwd(), "app/api/cron/tick/route.ts"), "utf8");
-const budget = Number(/const BUDGET_MS = ([\d_]+);/.exec(route)?.[1]?.replaceAll("_", "") ?? NaN);
+const budget = tickBudgetMs({ VERCEL: "1" });
 
 describe("реестр заданий", () => {
-  it("бюджет тика прочитан из ручки", () => {
+  it("бюджет тика — из порта Hosting (ручка не держит своё число)", () => {
     expect(budget).toBeGreaterThan(10_000);
+    expect(route).toMatch(/const BUDGET_MS = tickBudgetMs\(\);/);
   });
 
   it("каждое задание помещается в бюджет одного тика", () => {
@@ -24,5 +28,17 @@ describe("реестр заданий", () => {
       .filter((d) => d.timeoutMs > budget)
       .map((d) => `${d.name}: ${d.timeoutMs} мс`);
     expect(over).toEqual([]);
+  });
+
+  it("А2д: тяжёлые задания живут на бюджете шага хостинга и укладываются в тик; book.pdf — только за jobs_heavy", () => {
+    const store = memoryJobStore();
+    const defs = new Map(jobRegistry(() => store).all().map((d) => [d.name, d]));
+    for (const name of ["book.pdf", "family.export"]) {
+      const d = defs.get(name);
+      expect(d, name).toBeDefined();
+      expect(d!.timeoutMs, name).toBe(heavyStepBudgetMs({ VERCEL: "1" }));
+      expect(d!.timeoutMs, name).toBeLessThanOrEqual(budget);
+    }
+    expect(typeof defs.get("book.pdf")!.enabled).toBe("function"); // без флага jobs_heavy задание не планируется и не берётся
   });
 });

@@ -8,6 +8,8 @@ import { can } from "@/lib/authz";
 import { memberActor } from "@/lib/authz/server";
 import { DELETION_GRACE_DAYS, REFUND_REQUEST_REASONS, type CabinetOrder, type FamilyLogRow } from "@/lib/db/cabinet/sql";
 import { cabinetDeps } from "@/lib/jobs/cabinet/server";
+import { exportProgress } from "@/lib/jobs/cabinet/export-chunked";
+import { EXPORT_FAILED_TEXT, exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
 import { formatKzt } from "@/lib/payments/plans";
 import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
@@ -27,6 +29,9 @@ const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 p
 // S2d (флаг accounts_v1): кабинет одной книги — оплата (заказы, демо-чеки, заявка на возврат), экспорт архива, удаление с
 // отменой 7 дней, журнал доступа сотрудников. Видят участники книги; действия и журнал — владелец (экспорт и удаление — со
 // свежим кодом). Без данных других семей; почта — только маской.
+/** Время запроса (страница — серверная, на каждый запрос своя; отдельной функцией — правило чистоты рендера её не трогает). */
+const nowMs = (): number => Date.now();
+
 export default async function BookCabinetPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   if (!accountsOn()) notFound();
   const { id } = await params;
@@ -86,6 +91,10 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
     owner ? exportLink(d, id).catch(() => null) : null,
     owner ? d.store.familyLog(id) : ([] as FamilyLogRow[]),
   ]);
+  // А2д: архив в работе — прогресс из манифеста (частями по тикам), «не получилось» вместо вечного «Собираем»
+  const waiting = Boolean(exportState?.requestedAt && !exportState.readyAt && !exportState.failedAt);
+  const progress = waiting ? await exportProgress(d.files, id).catch(() => null) : null;
+  const exp = exportView(exportState, progress, nowMs());
   const reauthHint = !fresh ? (
     <p className="text-sm text-muted">Перед этим действием попросим подтвердить вход кодом из письма — так книгу защищает только ваша почта.</p>
   ) : null;
@@ -124,16 +133,22 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
             <a href={link.url} className={primary} data-testid="export-download" rel="noreferrer">
               Скачать архив (до {dayRu(link.until)})
             </a>
-          ) : exportState?.requestedAt && !exportState.readyAt ? (
+          ) : exp.kind === "pending" ? (
             <p className="rounded-card bg-paper-deep p-4 text-ink" data-testid="export-pending">
-              Собираем архив — обычно это несколько минут. Обновите страницу чуть позже.
+              {exp.pct === null
+                ? "Собираем архив — обычно это несколько минут. Обновите страницу чуть позже."
+                : `Собираем архив: ${exp.pct}% (файлов ${exp.done} из ${exp.total}). Страницу можно закрыть — пришлём письмо, когда архив будет готов.`}
+            </p>
+          ) : exp.kind === "failed" ? (
+            <p role="alert" className="rounded-card border border-danger/40 bg-paper-deep p-4 text-ink" data-testid="export-failed" data-reason={exp.reason}>
+              {EXPORT_FAILED_TEXT[exp.reason]}
             </p>
           ) : null}
           {reauthHint}
           <form action={requestExportAction}>
             <input type="hidden" name="family" value={id} />
             <button type="submit" className={link ? secondary : primary} data-testid="export-request">
-              {link ? "Собрать архив заново" : "Собрать архив"}
+              {link || exp.kind === "failed" ? (link ? "Собрать архив заново" : "Попробовать ещё раз") : "Собрать архив"}
             </button>
           </form>
         </section>

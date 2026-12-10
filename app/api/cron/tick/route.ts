@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { afterResponse, jobStore, jobsOn, nudgeTick, TICK_CHAIN_HEADER } from "@/lib/jobs/client";
+import { tickBudgetMs } from "@/lib/hosting";
 import { runTick } from "@/lib/jobs/queue";
 import { jobRegistry } from "@/lib/jobs/registry";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
@@ -15,7 +16,8 @@ export const maxDuration = 60;
 //   ?nudge=1 — подталкивание после события (отметка сборки главы): без расписания, только очередь.
 //   ?dry=1   — ничего не делать, показать состояние очереди (числа).
 // Флаг выключен — 200 и ничего (Vercel Cron в проде до включения безопасен). Ответ — только числа, виды и коды.
-const BUDGET_MS = 52_000;
+// А2д: на Vercel — 52 с (функция 60 с); в контейнере хозяин поднимает шаг тяжёлых заданий (JOBS_STEP_BUDGET_MS) — бюджет тика растёт с ним.
+const BUDGET_MS = tickBudgetMs();
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
