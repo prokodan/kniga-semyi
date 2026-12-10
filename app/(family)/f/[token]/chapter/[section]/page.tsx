@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { SectionPage, type SectionFast } from "@/components/book/SectionPage";
 import { flag } from "@/lib/flags";
 import { loadFastView } from "@/lib/book/assemble/refresh";
+import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { nextSection, sectionByKey } from "@/lib/book/view/build";
 import { loadBookView } from "@/lib/book/view/load";
@@ -31,9 +32,11 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
   let fast: SectionFast | null = null;
   const db = getDbOrNullFor(familyRegion());
   if (db && section.block && view.storyteller) {
+    const multi = familyBookLangs(fv.family).length > 1; // Ф1: «переводим» — только у книги на нескольких языках
     fast = {
       token,
-      view: await loadFastView(db, { familyId: fv.family.id, storytellerId: view.storyteller.id, block: section.block }),
+      view: await loadFastView(db, { familyId: fv.family.id, storytellerId: view.storyteller.id, block: section.block }, { multi }),
+      multi,
       pollBackoff: flag("poll_backoff", { familyId: fv.family.id, labs: fv.family.labs ?? null }),
     };
   }

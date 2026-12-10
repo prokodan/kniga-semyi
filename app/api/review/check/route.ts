@@ -9,12 +9,13 @@ import { digestNow } from "@/app/admin/quality/findings/_lib/store";
 import { alignParagraphs } from "@/app/admin/reviews/_lib/core";
 import { flag } from "@/lib/flags";
 import { applyEdits, readMarks } from "@/lib/quality/marks";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 // #354: после «Готово» разбор этой ссылки (quality-digest) идёт в after() — до лимита функции
 export const maxDuration = 60;
 
-const json = (status: number, body: Record<string, unknown>) => NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
+const json = (status: number, body: Record<string, unknown>) => jsonResponse(body, { status, headers: { "cache-control": "no-store" } });
 
 export async function POST(req: Request) {
   if (!flag("quality_loop")) return json(404, { error: "not_found" });

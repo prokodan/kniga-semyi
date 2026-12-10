@@ -16,4 +16,7 @@ test("чужой адрес без токена → только «На глав
   await expect(page.getByRole("heading", { name: "Такой страницы нет" })).toBeVisible();
   await expect(page.getByRole("link", { name: "К книге" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "На главную" })).toBeVisible();
+  // Ф1: системные страницы — только по-русски (конкурс окончен): ни подписи, ни заголовка вкладки по-корейски
+  await expect(page.getByTestId("lost-page")).not.toContainText(/[\uAC00-\uD7AF]/);
+  await expect(page).toHaveTitle(/^[^\uAC00-\uD7AF]*$/);
 });

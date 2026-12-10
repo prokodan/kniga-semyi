@@ -1,9 +1,9 @@
 // Общие куски API-ручек семьи (I1): токен из ссылки, разбор тела, ошибки → HTTP.
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AccessError, type FamilyView } from "@/lib/db/access";
 import type { FamilyAction } from "@/lib/authz";
 import { AuthzError, authzStatus, requireFamilyActor } from "@/lib/authz/server";
+import { jsonResponse } from "@/lib/http/json";
 
 const STATUS: Record<AccessError["code"], number> = {
   bad_request: 400,
@@ -13,7 +13,7 @@ const STATUS: Record<AccessError["code"], number> = {
 };
 
 export function ok(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 export async function readJson(req: Request): Promise<Record<string, unknown> | null> {

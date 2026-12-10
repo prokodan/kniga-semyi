@@ -43,6 +43,7 @@ describe("/api/media/<токен>", () => {
     expect(all.status).toBe(200);
     expect(all.headers.get("content-type")).toBe("audio/mp4");
     expect(all.headers.get("accept-ranges")).toBe("bytes");
+    expect(all.headers.get("server-timing")).toMatch(/^open;dur=\d+$/); // Ф1: замер первого ответа
     expect(all.headers.get("cache-control")).toMatch(/^private, max-age=\d+$/);
     expect(Buffer.compare(Buffer.from(await all.arrayBuffer()), Buffer.from(voice))).toBe(0);
 

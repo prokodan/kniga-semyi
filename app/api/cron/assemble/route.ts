@@ -11,6 +11,7 @@ import { env, isSupabaseConfigured } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,7 +38,7 @@ async function hasBody(req: Request): Promise<boolean> {
 }
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 const short = (k: ChapterKey) => `${k.familyId.slice(0, 8)}/${k.block}`;

@@ -8,13 +8,14 @@ import { rotateStep } from "@/lib/db/keys/ops";
 import { env } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isRegionId } from "@/lib/regions/registry";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
+const json = (body: unknown, status = 200) => jsonResponse(body, { status, headers: { "cache-control": "no-store" } });
 
 export async function POST(req: Request) {
   const secret = env.cronSecret();

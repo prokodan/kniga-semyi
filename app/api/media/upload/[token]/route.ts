@@ -10,13 +10,14 @@ import { UploadError } from "@/lib/db/storage/encrypted";
 import { FileCryptoError } from "@/lib/db/storage/crypto";
 import { parseMediaSecret, verifyMedia } from "@/lib/db/storage/media";
 import { objectStore, objectStoreFor } from "@/lib/db/storage/server";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const reply = (status: number, error: string, message: string) =>
-  Response.json({ error, message }, { status, headers: { "cache-control": "no-store" } });
+  jsonResponse({ error, message }, { status, headers: { "cache-control": "no-store" } });
 
 async function queuePartsCleanup(bucket: string, path: string, region?: string): Promise<void> {
   try {
@@ -45,7 +46,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ token: string }
     const { bytes } = await store.acceptUpload(c, { part, last, upsert: req.headers.get("x-upsert") !== "false" }, req.body);
     // А4-2 (#1022): первая часть загрузки по кускам — отложенная уборка частей через сутки, если сборка не случится
     if (part === 0 && !last) await queuePartsCleanup(c.b, c.p, c.r);
-    return Response.json({ ok: true, part, last, bytes }, { headers: { "cache-control": "no-store" } });
+    return jsonResponse({ ok: true, part, last, bytes }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof UploadError) {
       const status = e.code === "part_size" ? 413 : e.code === "part_missing" ? 409 : 400;

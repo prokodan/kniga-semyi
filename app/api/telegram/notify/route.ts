@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
 import { getBot, getBotConfig, notifySchema, safeEqual } from "@/lib/bot";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 
@@ -10,26 +10,26 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const cfg = getBotConfig();
   if (!cfg.notifySecret || !safeEqual(req.headers.get("x-bot-notify-secret"), cfg.notifySecret)) {
-    return NextResponse.json({ ok: false }, { status: 401 });
+    return jsonResponse({ ok: false }, { status: 401 });
   }
   const built = getBot();
   if (!built || !cfg.chatId) {
-    return NextResponse.json({ ok: false, reason: "бот не настроен" }, { status: 503 });
+    return jsonResponse({ ok: false, reason: "бот не настроен" }, { status: 503 });
   }
   let raw: unknown;
   try {
     raw = await req.json();
   } catch {
-    return NextResponse.json({ ok: false, reason: "тело не JSON" }, { status: 400 });
+    return jsonResponse({ ok: false, reason: "тело не JSON" }, { status: 400 });
   }
   const parsed = notifySchema.safeParse(raw);
-  if (!parsed.success) return NextResponse.json({ ok: false, reason: "неизвестное событие" }, { status: 400 });
+  if (!parsed.success) return jsonResponse({ ok: false, reason: "неизвестное событие" }, { status: 400 });
 
   try {
     const result = await built.bot.handleNotify(parsed.data);
-    return NextResponse.json({ ok: true, ...result });
+    return jsonResponse({ ok: true, ...result });
   } catch (e) {
     console.error("[telegram] notify", e instanceof Error ? e.message : "error");
-    return NextResponse.json({ ok: false, reason: "не удалось отправить" }, { status: 502 });
+    return jsonResponse({ ok: false, reason: "не удалось отправить" }, { status: 502 });
   }
 }

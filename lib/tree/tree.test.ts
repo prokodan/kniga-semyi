@@ -20,6 +20,7 @@ import { bigFamily } from "./fixtures/big-family";
 import { CARD, COLLAPSE_AT, layoutTree, type TreeModel } from "./layout";
 import { rowTitle } from "./rows";
 import type { NewPerson, PersonPatch, TreeRepo } from "./store";
+import { isAlias } from "@/lib/entities/alias";
 
 const ids = (prefix = "p") => {
   let n = 0;
@@ -170,6 +171,29 @@ describe("правка семьи", () => {
     expect(now.name).toBe("Ким Ён Хо");
     expect(now.years).toBe("1912–1980");
     expect(repo.src.entities.find((e) => e.name_ru === "отец")?.same_as).toBe(now.id);
+  });
+
+  it("Ф1: переименование правит ту же запись; прежнее написание — скрытый псевдоним, в словаре один человек", async () => {
+    const { repo, ed, model } = setup();
+    const wife = model().nodes.find((n) => n.label?.ru === "жена")!;
+    const before = repo.src.entities.find((e) => e.id === wife.id)!;
+    const stories = before.story_ids;
+    const r = await ed.update(FIXTURE_FAMILY.id, wife.id, { name: "Валя" });
+    expect(r.id).toBe(wife.id); // тот же человек: связи древа и рассказы на месте
+    const now = repo.src.entities.find((e) => e.id === wife.id)!;
+    expect(now).toMatchObject({ name_ru: "Валя", source: "family", story_ids: stories });
+    const old = repo.src.entities.find((e) => e.name_ru === before.name_ru)!;
+    expect(isAlias(old)).toBe(true);
+    expect(old.same_as).toBe(wife.id);
+    // словарь (lib/entities list) прячет псевдонимы: по этому человеку — одна запись, «проверено семьёй» — только у неё
+    const shown = repo.src.entities.filter((e) => !isAlias(e) && (e.id === wife.id || e.same_as === wife.id));
+    expect(shown.map((e) => e.name_ru)).toEqual(["Валя"]);
+    expect(model().nodes.find((n) => n.id === wife.id)?.name).toBe("Валя");
+    // вернуть прежнее имя: псевдоним снова главная запись, рассказы — у неё, «Валя» — псевдоним
+    const back = await ed.update(FIXTURE_FAMILY.id, wife.id, { name: before.name_ru });
+    expect(back.id).toBe(old.id);
+    expect(repo.src.entities.filter((e) => !isAlias(e) && [wife.id, old.id].includes(e.id)).map((e) => e.name_ru)).toEqual([before.name_ru]);
+    expect(repo.src.entities.find((e) => e.id === old.id)?.story_ids).toEqual(stories);
   });
 
   it("добавить человека и поставить на место; «это один человек»", async () => {

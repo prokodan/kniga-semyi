@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { afterResponse, jobStore, jobsOn, nudgeTick, TICK_CHAIN_HEADER } from "@/lib/jobs/client";
 import { tickBudgetMs } from "@/lib/hosting";
 import { runTick } from "@/lib/jobs/queue";
 import { jobRegistry } from "@/lib/jobs/registry";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,7 +20,7 @@ export const maxDuration = 60;
 const BUDGET_MS = tickBudgetMs();
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 async function handle(req: Request) {

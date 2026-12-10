@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
 import { AI_USAGE_HEADER, remoteUsageSchema, toProdRow, usageSecretOk } from "@/lib/ai/shared-usage";
 import { routesDbRepo } from "@/lib/db/api";
 import { env, supabaseRef } from "@/lib/env";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 
@@ -38,5 +38,5 @@ export async function POST(req: Request) {
 }
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }

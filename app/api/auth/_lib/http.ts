@@ -4,9 +4,10 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { accountsOn, authService, currentAccount, sameOrigin } from "@/lib/auth/server";
 import type { AuthService, CurrentSession } from "@/lib/auth/service";
+import { jsonResponse } from "@/lib/http/json";
 
 export function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 /** Флаг, Origin и окружение; null — можно работать, иначе готовый ответ. */

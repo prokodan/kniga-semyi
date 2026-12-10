@@ -4,6 +4,7 @@ import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { continueTale2, dueTales2 } from "@/lib/tale";
 import { fireTale, TALE_CHAIN_HEADER } from "@/lib/tale/fire";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,7 +27,7 @@ async function hasBody(req: Request): Promise<boolean> {
 }
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 const short = (id: string) => id.slice(0, 8);

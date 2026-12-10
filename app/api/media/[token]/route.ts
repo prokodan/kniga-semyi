@@ -38,7 +38,9 @@ async function serve(req: Request, token: string, headOnly: boolean): Promise<Re
   if (!c || !isFamilyObject(c.b, c.p)) return text(403, "Ссылка устарела — обновите страницу.");
   try {
     const store = c.r ? objectStoreFor(c.r) : objectStore();
+    const t0 = performance.now();
     const r = await open(store, c.b, c.p, req.headers.get("range"));
+    const openMs = Math.round(performance.now() - t0);
     if (r === null) return text(404, "Файл не найден.");
     if (r === "bad") return text(416, "Неверный диапазон.", { "content-range": "bytes */*" });
     const left = Math.max(0, c.e - Math.floor(Date.now() / 1000));
@@ -48,6 +50,8 @@ async function serve(req: Request, token: string, headOnly: boolean): Promise<Re
       "accept-ranges": "bytes",
       "cache-control": `private, max-age=${Math.min(left, 3600)}`,
       "x-content-type-options": "nosniff",
+      // Ф1: сколько ушло на ключ семьи и хранилище до первого байта — видно во вкладке «Сеть» (замер первого ответа озвучки)
+      "server-timing": `open;dur=${openMs}`,
       ...(c.d ? { "content-disposition": disposition(c.d) } : {}),
       ...(r.range ? { "content-range": `bytes ${r.range[0]}-${r.range[1]}/${r.total}` } : {}),
     };

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { accountsOn, authService } from "@/lib/auth/server";
+import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { env } from "@/lib/env";
 import { regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
@@ -62,6 +62,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const region = flag("family_region") ? { initial: regionFromCountry(geoCountry(await headers())) } : null;
   // S1б (флаг accounts_v1): поле «Ваша почта» — только если вход настроен (иначе кода не отправить)
   const account = accountsOn() && authService().ok;
+  // Ф1: уже вошли — шаг почты не нужен, книга сразу привяжется к аккаунту (POST /api/families)
+  const signedIn = account ? Boolean(await currentAccount()) : false;
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -77,7 +79,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           </p>
         )}
       </header>
-      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} payer={payer} />
+      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} payer={payer} />
       <PolicyFooter from={from} />
     </main>
   );

@@ -1,14 +1,14 @@
 // POST /api/voice/take — выбрать дубль фразы библиотеки из /admin/voice без перезагрузки страницы (cookie админки).
 // Тело: { key: ключ фразы, take: 0 | 1 | 2 }. Ответ: { ok, take }. Каждая фраза сохраняется своим запросом — выбирать
 // дубли у разных фраз можно подряд, не дожидаясь ответа; у одной фразы экран шлёт запросы по очереди (последний побеждает).
-import { NextResponse } from "next/server";
 import { isAdmin } from "@/app/admin/ai/_lib/session";
 import { chooseTake } from "@/lib/voice/synth";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const json = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
+const json = (body: object, status = 200) => jsonResponse(body, { status, headers: { "cache-control": "no-store" } });
 
 /** Запрос пришёл с нашей же страницы: чужой сайт не может выбрать дубль от имени вошедшего админа. */
 function sameOrigin(req: Request): boolean {

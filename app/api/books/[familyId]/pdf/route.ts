@@ -7,7 +7,7 @@ import { track } from "@/lib/analytics/track";
 export const dynamic = "force-dynamic";
 
 // GET /api/books/:familyId/pdf?token=<токен семьи>[&download=1] — последний PDF книги.
-// Прод: редирект на подписанную ссылку Storage (час). Локально (без Supabase): PDF из памяти.
+// Прод: редирект на подписанную ссылку Storage (час) или /api/media/<токен> (files_enc). Локально (без Supabase): PDF из памяти.
 // Постоянная ссылка для кнопки «Скачать»: подписанные ссылки Storage живут час, эта — всегда.
 // /api/books/demo/pdf — демо-книга без токена (7 глав Ким Чер Су, без персональных данных): проверка с телефона
 // и запасной слайд питча. QR в демо ведут на /start.
@@ -31,7 +31,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ familyId: strin
     const file = await bookPdf(familyId, { download });
     if (!file) return ok({ error: "not_found", message: "Книга ещё не собрана" }, 404);
     track("pdf_opened", familyId, { download }, { once: true }); // P1b, bot_v2
-    if ("url" in file) return Response.redirect(file.url, 302);
+    // Ф1: при files_enc ссылка — относительная `/api/media/<токен>`; Response.redirect с относительным адресом бросает
+    // «Failed to parse URL» → 500 «internal» у всех семей. Адрес — от адреса запроса.
+    if ("url" in file) return Response.redirect(new URL(file.url, req.url), 302);
     return new Response(new Uint8Array(file.pdf), {
       headers: {
         "content-type": "application/pdf",

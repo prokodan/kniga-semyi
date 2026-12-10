@@ -11,6 +11,8 @@ const g = globalThis as unknown as Record<string, unknown>;
 /** Audio как в iPhone Safari: без allow (жеста) — NotAllowedError; сыгравший в жесте элемент играет и дальше; «играет» 100 мс. */
 class FakeAudio {
   static allow = false;
+  /** Ф1: файл скачан, но не декодируется — событие error вместо звука */
+  static broken = false;
   static plays: string[] = [];
   /** Когда началось каждое проигрывание из plays (часы теста) */
   static at: number[] = [];
@@ -33,6 +35,10 @@ class FakeAudio {
   play(): Promise<void> {
     if (FakeAudio.allow) this.blessed = true;
     if (!this.blessed) return Promise.reject(new DOMException("нет жеста", "NotAllowedError"));
+    if (FakeAudio.broken && this.src.startsWith("blob:")) {
+      setTimeout(() => this.onerror?.(), 10);
+      return Promise.resolve();
+    }
     if (this.t) clearTimeout(this.t);
     this.paused = false;
     this.ended = false;
@@ -99,6 +105,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.resetModules();
   FakeAudio.allow = false;
+  FakeAudio.broken = false;
   FakeAudio.plays = [];
   FakeAudio.at = [];
   speakCalls = 0;
@@ -210,6 +217,15 @@ describe("#572 хороший голос: библиотека", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(synth.spoken).toEqual([TEXT]);
     expect(metrics).toEqual([expect.objectContaining({ outcome: "browser", reason: "network" })]);
+  });
+
+  it("Ф1: файл скачан, но не заиграл (ошибка декодера) — голос браузера уже не молча: замер browser / error", async () => {
+    FakeAudio.allow = true;
+    FakeAudio.broken = true;
+    speak.speak(TEXT, { auto: true });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(synth.spoken).toEqual([TEXT]);
+    expect(metrics).toEqual([expect.objectContaining({ outcome: "browser", reason: "error" })]);
   });
 
   it("iPhone без жеста: NotAllowedError → «▶ Прослушать вопрос»; нажатие — играет из памяти, без нового запроса", async () => {

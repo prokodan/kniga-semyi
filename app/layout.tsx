@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Книга семьи · 우리 이야기",
-  description: "Голос старших — в книге для внуков. Интервью, глава RU | KR, книга в PDF.",
+  // Ф1: системные страницы и заголовок по умолчанию — только по-русски (конкурс окончен)
+  title: "Книга семьи",
+  description: "Голос старших — в книге для внуков. Интервью, главы из рассказов, книга в PDF.",
 };
 
 export const viewport: Viewport = {

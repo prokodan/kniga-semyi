@@ -32,6 +32,8 @@ export interface SectionFast {
   view: FastView;
   /** Флаг poll_backoff (чат Т1): реже опрос после двух минут без изменений */
   pollBackoff?: boolean;
+  /** Ф1: книга на нескольких языках — есть этап «переводим»; по умолчанию true (как было) */
+  multi?: boolean;
 }
 
 export function SectionPage({ view, section, caps, next, fast }: { view: BookView; section: SectionView; caps: BookCapabilities; next: SectionView | null; fast?: SectionFast | null }) {
@@ -61,7 +63,7 @@ export function SectionPage({ view, section, caps, next, fast }: { view: BookVie
         </h1>
       </header>
 
-      {fast ? <ChapterProgress token={fast.token} section={s.key} initial={fast.view} pollBackoff={fast.pollBackoff ?? false} /> : null}
+      {fast ? <ChapterProgress token={fast.token} section={s.key} initial={fast.view} pollBackoff={fast.pollBackoff ?? false} multi={fast.multi ?? true} /> : null}
 
       <SectionBody view={view} section={s} caps={caps} fast={Boolean(fast)} />
 
