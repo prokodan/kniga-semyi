@@ -6,10 +6,9 @@ import "server-only";
 // failed с понятной причиной; поздние попытки failed по перегрузке — раз в час, ещё 6, первые 72 ч (#98).
 // Вызовы /process идут параллельно и ждём их не дольше KICK_WAIT_MS — ручка укладывается в 60 с функции.
 // В отчёт — только начала id и статусы, без токенов и текстов.
-import { getDb } from "@/lib/db";
+import { pipelineOps } from "@/lib/db/pipeline";
 import { systemToken } from "@/lib/db/token-core";
 import { env } from "@/lib/env";
-import type { StoryStatus } from "@/lib/types";
 import {
   KICK_ACTIVE,
   KICK_FAILED,
@@ -35,7 +34,6 @@ export interface KickReport {
 }
 
 const short = (id: string) => id.slice(0, 8);
-const COLS = "id, family_id, status, kick_attempts";
 
 interface ProcessReply {
   ran?: string | null;
@@ -47,32 +45,20 @@ interface ProcessReply {
 }
 
 export async function runKick(origin: string, opts: { dryRun?: boolean; now?: number } = {}): Promise<KickReport> {
-  const db = getDb();
+  const ops = pipelineOps(); // А3-3: Kysely (repo_sql + DATABASE_URL) или прежний supabase-js
   const now = opts.now ?? Date.now();
   const deadline = now + KICK_WAIT_MS;
-  const { data: stuckRows, error: e1 } = await db
-    .from("stories")
-    .select(COLS)
-    .in("status", KICK_ACTIVE)
-    .lt("updated_at", new Date(now - KICK_STALE_MS).toISOString())
-    .order("updated_at", { ascending: true })
-    .limit(KICK_MAX_PER_RUN);
-  if (e1) throw new Error(`stories: ${e1.message}`);
-  const { data: lateRows, error: e2 } = await db
-    .from("stories")
-    .select(COLS)
-    .eq("status", "failed")
-    .like("error", `${KICK_FAILED}%`)
-    .is("parent_story_id", null)
-    .lt("updated_at", new Date(now - KICK_LATE_EVERY_MS).toISOString())
-    .gt("created_at", new Date(now - KICK_LATE_WINDOW_MS).toISOString())
-    .lt("kick_attempts", KICK_MAX_ATTEMPTS + KICK_LATE_ATTEMPTS)
-    .order("updated_at", { ascending: true })
-    .limit(KICK_LATE_MAX_PER_RUN);
-  if (e2) throw new Error(`stories (late): ${e2.message}`);
+  const stuckRows = await ops.stuckStories({ statuses: KICK_ACTIVE, before: new Date(now - KICK_STALE_MS).toISOString(), limit: KICK_MAX_PER_RUN });
+  const lateRows = await ops.lateFailedStories({
+    errorPrefix: KICK_FAILED,
+    retriedBefore: new Date(now - KICK_LATE_EVERY_MS).toISOString(),
+    createdAfter: new Date(now - KICK_LATE_WINDOW_MS).toISOString(),
+    attemptsBelow: KICK_MAX_ATTEMPTS + KICK_LATE_ATTEMPTS,
+    limit: KICK_LATE_MAX_PER_RUN,
+  });
   const all: KickCandidate[] = [
-    ...((stuckRows ?? []) as KickCandidate[]),
-    ...((lateRows ?? []) as KickCandidate[]).map((s) => ({ ...s, late: true })),
+    ...(stuckRows as KickCandidate[]),
+    ...(lateRows as KickCandidate[]).map((s) => ({ ...s, late: true })),
   ];
 
   const report: KickReport = { found: all.length, kicked: 0, failed: 0, lines: [] };
@@ -85,21 +71,9 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
       const tag = `${short(s.id)} ${s.status}`;
       if (action.kind === "fail") {
         if (!opts.dryRun) {
-          const { data: last } = await db
-            .from("ai_usage")
-            .select("status, error")
-            .eq("story_id", s.id)
-            .neq("status", "ok")
-            .neq("status", "cache_hit")
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          const error = kickFailedMessage(s.status, action.tries, kickCause((last as { status: string; error: string | null }) ?? null));
-          await db
-            .from("stories")
-            .update({ status: "failed" as StoryStatus, error, step_started_at: null })
-            .eq("id", s.id)
-            .eq("status", s.status);
+          const last = await ops.lastAiFailure(s.id);
+          const error = kickFailedMessage(s.status, action.tries, kickCause(last));
+          await ops.failStory(s.id, s.status, error);
         }
         report.failed++;
         report.lines.push(`${tag} → failed (попыток ${action.tries})`);
@@ -111,13 +85,7 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
         return;
       }
       // Сначала счётчик — с проверкой старого значения: соседний запуск (таймер + ручной kick-stuck) не возьмёт ту же
-      const { data: took } = await db
-        .from("stories")
-        .update({ kick_attempts: action.tries + 1 })
-        .eq("id", s.id)
-        .eq("kick_attempts", action.tries)
-        .select("id");
-      if ((took ?? []).length === 0) {
+      if (!(await ops.claimAttempt(s.id, action.tries, action.tries + 1))) {
         report.lines.push(`${tag} → уже взял другой запуск`);
         return;
       }
@@ -143,7 +111,7 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
       }
       if (reply.waiting) {
         // Не застряла: интервью ещё задаёт уточнения (≤ 5 мин без движения, #296; ≤ 20 мин всего) — попытку не засчитываем
-        await db.from("stories").update({ kick_attempts: action.tries }).eq("id", s.id);
+        await ops.setAttempts(s.id, action.tries);
       }
       const flags = `${reply.queued ? " (очередь)" : ""}${reply.running ? " (идёт)" : ""}${reply.waiting ? " (ждёт интервью)" : ""}`;
       report.lines.push(`${tag} → ${label}: ${reply.ran ?? "—"}→${reply.status ?? "?"}${flags}`);

@@ -6,7 +6,8 @@ import "server-only";
 //   await pipeline.view(storyId, { token });               // статус и результат
 // ИИ — только через роутер (@/lib/ai). Без Supabase — память процесса, общая с интервью-агентом.
 import { ai } from "@/lib/ai";
-import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { BUCKETS } from "@/lib/db";
+import { pipelineRepoOrNull } from "@/lib/db/pipeline";
 import { getAiMode } from "@/lib/env";
 import { flagFor } from "@/lib/source-flag";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
@@ -14,27 +15,26 @@ import { loadTree } from "@/lib/tree";
 import { createPipeline, STEP_BUDGET_MS, type Pipeline } from "./engine";
 import { toStoredParts, type AudioPart } from "./parts";
 import { transcribePart } from "./steps/transcribe";
-import { MemoryPipelineRepo, SupabasePipelineRepo, type PipelineRepo } from "./repo";
+import { MemoryPipelineRepo, type PipelineRepo } from "./repo";
 import { trackStoryReady } from "@/lib/analytics/track";
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo; __pipelineMemoryRepo?: MemoryPipelineRepo };
 let instance: Pipeline | null = null;
 
 function getRepo(): PipelineRepo {
-  const db = getDbOrNull();
+  // А3-3: хранилище на базе — Kysely (repo_sql + DATABASE_URL) или прежний supabase-js; без базы — память (ниже)
   // 2C-3: культурные пакеты (#233), древо (#265), edit с парами (#426) и две расшифровки (asr_v2) — у всех, флаги не читаются.
   // Остаются флаги языков: киоск закрыт правилом по источнику (flagFor, 2C-5).
-  if (db) {
-    return new SupabasePipelineRepo(db, BUCKETS.audio, {
-      // #231: перевод на казахский — только семьям с флагом lang_kk
-      langKk: (f) => flagFor("lang_kk", { familyId: f.id, labs: f.labs, source: f.source }),
-      tree: (f) => loadTree(f.id, { write: true }).then(() => undefined),
-      // #300: расшифровка по языку рассказа (ru+kk, kk) — только семьям с флагом spoken_kk
-      spokenKk: (f) => flagFor("spoken_kk", { familyId: f.id, labs: f.labs, source: f.source }),
-      // #418: смешанная речь (пакеты kz / ua), словарь семьи из слов пакетов — флаг spoken_mixed
-      mixed: (f) => flagFor("spoken_mixed", { familyId: f.id, labs: f.labs, source: f.source }),
-    });
-  }
+  const dbRepo = pipelineRepoOrNull(BUCKETS.audio, {
+    // #231: перевод на казахский — только семьям с флагом lang_kk
+    langKk: (f) => flagFor("lang_kk", { familyId: f.id, labs: f.labs, source: f.source }),
+    tree: (f) => loadTree(f.id, { write: true }).then(() => undefined),
+    // #300: расшифровка по языку рассказа (ru+kk, kk) — только семьям с флагом spoken_kk
+    spokenKk: (f) => flagFor("spoken_kk", { familyId: f.id, labs: f.labs, source: f.source }),
+    // #418: смешанная речь (пакеты kz / ua), словарь семьи из слов пакетов — флаг spoken_mixed
+    mixed: (f) => flagFor("spoken_mixed", { familyId: f.id, labs: f.labs, source: f.source }),
+  });
+  if (dbRepo) return dbRepo;
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo();
   if (!g.__pipelineMemoryRepo) {
     const repo = new MemoryPipelineRepo(g.__interviewMemoryRepo.stories);

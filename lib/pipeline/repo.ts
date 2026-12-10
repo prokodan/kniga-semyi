@@ -1,17 +1,12 @@
 // Хранилище конвейера: stories, имя рассказчика, аудио из Storage, проверка ссылки семьи.
-// SupabasePipelineRepo — прод (service-ключ, только сервер); MemoryPipelineRepo — тесты и локальный
-// запуск без базы (делит Map историй с интервью-агентом, чтобы ответ из /api/sessions сразу обрабатывался).
-import type { SupabaseClient } from "@supabase/supabase-js";
+// Интерфейс PipelineRepo и MemoryPipelineRepo — тесты и локальный запуск без базы (делит Map историй с интервью-агентом,
+// чтобы ответ из /api/sessions сразу обрабатывался). А3-3: прод-адаптеры — lib/db/pipeline (supabase.ts прежний, sql.ts на Kysely),
+// выбор — pipelineRepoOrNull() оттуда; доступа к базе в этом файле больше нет.
 import { nameHints } from "@/lib/interview/names";
-import { familyPacks } from "@/lib/interview/bank";
-import { loadNameHints } from "@/lib/interview/names-db";
-import { familyEditedIn } from "@/lib/interview/edited";
-import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/types";
-import { loadStoryTexts, mirrorRows, withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
+import type { BookLang, FamilyEntity, SpokenLang, Story } from "@/lib/types";
+import { mirrorRows, withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
 import { mergeEntities, rankEntities, type EntityDraft } from "./entities";
 import { effectiveBookLangs } from "./langs";
-import { getBytes, getObjectStore } from "@/lib/db/storage";
-import { tokenService } from "@/lib/db/token-service";
 
 export type PipelinePatch = Partial<
   Pick<
@@ -95,7 +90,7 @@ export interface TextFields {
 }
 
 /** Колонок у этих языков нет — их переводы живут только в story_texts. */
-const COLUMN_LANGS: readonly string[] = ["ru", "ko"];
+export const COLUMN_LANGS: readonly string[] = ["ru", "ko"];
 
 /** Более ранние основные истории рассказчика: не уточнения, не пропуски, создана раньше. */
 export function isEarlier(s: Pick<Story, "id" | "storyteller_id" | "parent_story_id" | "status" | "created_at">, story: Story): boolean {
@@ -303,218 +298,5 @@ export class MemoryPipelineRepo implements PipelineRepo {
   }
   async dropTranslations(story: Story) {
     this.texts.set(story.id, (this.texts.get(story.id) ?? []).filter((r) => COLUMN_LANGS.includes(r.lang)));
-  }
-}
-
-// ---------------- Supabase ----------------
-
-const MAX_AUDIO_BYTES = 19 * 1024 * 1024; // inline-аудио Gemini ограничено ~20 МБ на запрос
-
-/** Флаги языков семьи и древо (lib/flags, lib/source-flag, lib/tree — server-only, поэтому снаружи). Нет — выключено. */
-export interface SupabasePipelineOptions {
-  /** #231: включён ли флаг lang_kk семье. */
-  langKk?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
-  /** #265: древо семьи после словаря. Нет — не трогаем. */
-  tree?: (family: Pick<Family, "id" | "labs">) => Promise<void>;
-  /** #300: включён ли флаг spoken_kk семье (расшифровка по языку рассказа). */
-  spokenKk?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
-  /** #418: включён ли флаг spoken_mixed семье (смешанная речь). */
-  mixed?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
-}
-
-const off = () => false;
-
-export class SupabasePipelineRepo implements PipelineRepo {
-  private langKk: NonNullable<SupabasePipelineOptions["langKk"]>;
-  private tree: SupabasePipelineOptions["tree"] | null;
-  private spokenKk: NonNullable<SupabasePipelineOptions["spokenKk"]>;
-  private mixed: NonNullable<SupabasePipelineOptions["mixed"]>;
-
-  constructor(
-    private db: SupabaseClient,
-    private bucket = "audio",
-    opts: SupabasePipelineOptions = {},
-  ) {
-    this.langKk = opts.langKk ?? off;
-    this.tree = opts.tree ?? null;
-    this.spokenKk = opts.spokenKk ?? off;
-    this.mixed = opts.mixed ?? off;
-  }
-
-  async mixedPacks(story: Story) {
-    // "*": culture_packs / labs — колонки миграций #230 / #223; ошибка / нет семьи / флаг выключен — как до #418
-    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
-    if (error || !data) return null;
-    const family = data as Pick<Family, "id" | "labs" | "source" | "culture_packs">;
-    if (!this.mixed(family)) return null;
-    return family.culture_packs?.length ? [...family.culture_packs] : ["general", "koryo"];
-  }
-
-  async spokenLangs(story: Story) {
-    // "*": spoken_langs / labs — колонки миграций #230 / #223; ошибка / нет данных — как до #300
-    const [fam, st] = await Promise.all([
-      this.db.from("families").select("*").eq("id", story.family_id).maybeSingle(),
-      this.db.from("storytellers").select("*").eq("id", story.storyteller_id).maybeSingle(),
-    ]);
-    if (fam.error || !fam.data || !this.spokenKk(fam.data as Pick<Family, "id" | "labs" | "source">)) return null;
-    const langs = (st.data as { spoken_langs?: SpokenLang[] | null } | null)?.spoken_langs;
-    return langs?.length ? langs : null;
-  }
-
-  async updateTree(story: Story) {
-    if (!this.tree) return;
-    // "*": до migrate запрос не должен падать
-    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
-    if (error) throw new Error(`семья истории: ${error.message}`);
-    await this.tree((data ?? { id: story.family_id }) as Pick<Family, "id" | "labs">);
-  }
-
-  async culturePacks(story: Story) {
-    // "*": culture_packs — колонка миграции #230; ошибка / нет семьи — банк V0. 2C-3: пакеты у всех (флаг culture_packs не читаем).
-    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
-    if (error || !data) return null;
-    return familyPacks(data as Pick<Family, "id" | "source" | "culture_packs">, true);
-  }
-
-  async getStory(id: string) {
-    const { data, error } = await this.db.from("stories").select("*").eq("id", id).maybeSingle();
-    if (error) throw new Error(`чтение истории: ${error.message}`);
-    if (!data) return null;
-    // #230: тексты — из story_texts, если строка есть, иначе колонки (до migrate таблицы нет — читаем колонки).
-    // Запись — колонками, в story_texts их зеркалит триггер stories_mirror_texts.
-    return withStoryTexts(data as Story, await loadStoryTexts(this.db, [id]));
-  }
-  async updateStory(id: string, patch: PipelinePatch) {
-    const { error } = await this.db
-      .from("stories")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("id", id);
-    if (error) throw new Error(`обновление истории: ${error.message}`);
-  }
-  async storytellerName(storytellerId: string) {
-    const { data } = await this.db.from("storytellers").select("name").eq("id", storytellerId).maybeSingle();
-    return (data as { name?: string } | null)?.name ?? "";
-  }
-  async loadAudio(audioUrl: string): Promise<AudioFile> {
-    let buf: Buffer;
-    let type: string;
-    if (/^https?:\/\//i.test(audioUrl)) {
-      const res = await fetch(audioUrl);
-      if (!res.ok) throw new Error(`аудио по ссылке: HTTP ${res.status}`);
-      const blob = await res.blob();
-      buf = Buffer.from(await blob.arrayBuffer());
-      type = blob.type;
-    } else {
-      const path = audioUrl.replace(/^\/+/, "").replace(new RegExp(`^${this.bucket}/`), "");
-      const file = await getBytes(getObjectStore(this.db), this.bucket, path).catch((e: unknown) => {
-        throw new Error(`аудио из хранилища: ${e instanceof Error ? e.message : String(e)}`);
-      });
-      if (!file) throw new Error("аудио из хранилища: файл не найден");
-      buf = Buffer.from(file.bytes);
-      type = file.contentType;
-    }
-    if (buf.length === 0) throw new Error("аудиофайл пустой");
-    if (buf.length > MAX_AUDIO_BYTES) throw new Error("аудиофайл больше 19 МБ — запишите рассказ частями");
-    return { base64: buf.toString("base64"), mimeType: audioMime(type, audioUrl), bytes: buf.length };
-  }
-  async checkFamilyToken(familyId: string, token: string) {
-    return tokenService(this.db).matches(familyId, token); // А1б: по хэшу ссылки или служебный токен (kick)
-  }
-  async nameHints(story: Story) {
-    try {
-      return await loadNameHints(this.db, story.storyteller_id, () => true); // 2C-3: пакеты семьи у всех
-    } catch {
-      return nameHints({}); // без карточки — хотя бы словарь
-    }
-  }
-  async familyEntities(story: Story) {
-    const { data, error } = await this.db.from("family_entities").select("*").eq("family_id", story.family_id).limit(500);
-    if (error) return []; // нет таблицы до migrate — работаем без словаря
-    return (data ?? []) as FamilyEntity[];
-  }
-  async saveSpellings(story: Story, spellings: { id: string; name_ko: string }[]) {
-    for (const sp of spellings) {
-      // только пустое написание: соседняя глава могла успеть раньше — тогда её вариант и остаётся
-      const { error } = await this.db.from("family_entities").update({ name_ko: sp.name_ko }).eq("id", sp.id).eq("family_id", story.family_id).is("name_ko", null);
-      if (error) throw new Error(`словарь семьи: ${error.message}`);
-    }
-  }
-  async saveSpellingsKk(story: Story, spellings: { id: string; name_kk: string }[]) {
-    for (const sp of spellings) {
-      const { error } = await this.db.from("family_entities").update({ name_kk: sp.name_kk }).eq("id", sp.id).eq("family_id", story.family_id).is("name_kk", null);
-      if (error) throw new Error(`словарь семьи (kk): ${error.message}`);
-    }
-  }
-  async saveEntities(story: Story, drafts: EntityDraft[]) {
-    if (drafts.length === 0) return;
-    const existing = await this.familyEntities(story);
-    const { inserts, updates } = mergeEntities(existing, drafts, story.family_id, story.id);
-    for (const u of updates) {
-      const { error } = await this.db.from("family_entities").update(u.patch).eq("id", u.id);
-      if (error) throw new Error(`словарь семьи: ${error.message}`);
-    }
-    for (const row of inserts) {
-      const { error } = await this.db.from("family_entities").insert(row);
-      // 23505 — ту же запись только что добавила соседняя глава: дописываем главу к ней
-      if (error?.code === "23505") {
-        const again = mergeEntities(await this.familyEntities(story), [{ kind: row.kind, name_ru: row.name_ru, description: row.description }], story.family_id, story.id);
-        for (const u of again.updates) await this.db.from("family_entities").update(u.patch).eq("id", u.id);
-      } else if (error) throw new Error(`словарь семьи: ${error.message}`);
-    }
-  }
-  async children(story: Story) {
-    const { data, error } = await this.db.from("stories").select("id, transcript, status, created_at").eq("parent_story_id", story.id);
-    if (error) throw new Error(`уточнения истории: ${error.message}`);
-    return (data ?? []) as Pick<Story, "id" | "transcript" | "status" | "created_at">[];
-  }
-  async earlier(story: Story) {
-    const { data, error } = await this.db
-      .from("stories")
-      .select("id, transcript, followups, created_at")
-      .eq("storyteller_id", story.storyteller_id)
-      .is("parent_story_id", null)
-      .neq("status", "skipped")
-      .neq("id", story.id)
-      .lt("created_at", story.created_at)
-      .order("created_at", { ascending: true })
-      .limit(80);
-    if (error) throw new Error(`прошлые истории: ${error.message}`);
-    return (data ?? []) as Pick<Story, "id" | "transcript" | "followups" | "created_at">[];
-  }
-  async translationPlan(story: Story) {
-    // "*": book_langs / labs появились миграциями — до migrate запрос не должен падать (тогда — как сейчас)
-    const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
-    if (error) throw new Error(`семья истории: ${error.message}`);
-    const f = (data ?? { id: story.family_id }) as Pick<Family, "id" | "labs" | "source" | "book_langs">;
-    const langs = effectiveBookLangs(f, this.langKk(f));
-    if (langs.every((l) => COLUMN_LANGS.includes(l))) return { langs, have: [] }; // ru / ko — по колонкам, без запроса
-    const rows = await loadStoryTexts(this.db, [story.id]);
-    return { langs, have: rows.filter((r) => r.text != null).map((r) => r.lang) };
-  }
-  async saveText(story: Story, lang: BookLang, t: TextFields) {
-    const { error } = await this.db
-      .from("story_texts")
-      .upsert({ story_id: story.id, lang, ...t, origin: "ai", status: "ready" }, { onConflict: "story_id,lang" });
-    if (error) throw new Error(`перевод ${lang}: ${error.message}`);
-  }
-  async dropTranslations(story: Story) {
-    const { error } = await this.db.from("story_texts").delete().eq("story_id", story.id).eq("origin", "ai").not("lang", "in", "(ru,ko)");
-    if (error) console.warn(`[pipeline] старые переводы ${story.id.slice(0, 8)}:`, error.message); // нет таблицы до migrate — не страшно
-  }
-  async familyEdited(story: Story) {
-    return familyEditedIn(this.db, story.id);
-  }
-  async interviewHold(story: Story, now?: number) {
-    if (!story.session_id) return false;
-    const { data, error } = await this.db.from("sessions").select("ended_at, state").eq("id", story.session_id).maybeSingle();
-    if (error) return false; // не знаем — не держим главу
-    return holdsStory(data as { ended_at: string | null; state: Record<string, unknown> } | null, story, now);
-  }
-  async pendingFollowup(parent: Story, child: Story) {
-    const id = child.session_id ?? parent.session_id;
-    if (!id) return null;
-    const { data, error } = await this.db.from("sessions").select("ended_at, state").eq("id", id).maybeSingle();
-    if (error) return null; // не знаем — ответ остаётся без вопроса, как раньше
-    return pendingQuestionFor(data as { ended_at: string | null; state: Record<string, unknown> } | null, parent, child);
   }
 }
