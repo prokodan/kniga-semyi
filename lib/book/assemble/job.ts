@@ -300,6 +300,21 @@ export function composedFromRow(row: Pick<BookChapter, "text" | "captions" | "ep
   return { paragraphs, captions: row.captions ?? [], epigraph: row.epigraph ?? "", subtitle: row.title ?? "" };
 }
 
+/**
+ * #964: шаг ничего не изменил — хэш источника тот же, глава готова / отклонена / не собралась. Раздел с «историей новее
+ * главы» (dueChapters сравнивает updated_at строки с updated_at истории) иначе вечно «пора» до конца окна 48 ч: каждый
+ * заход таймера отвечал «делать нечего» и строку не трогал. Запись только `source_hash` (тот же) двигает updated_at
+ * триггером базы: «проверено при источнике X». Тексты, оценки и статус не меняются. Сбой записи шаг не роняет.
+ */
+async function markChecked(db: SupabaseClient, key: ChapterKey, row: Pick<BookChapter, "lang" | "status" | "source_hash">, hash: string): Promise<void> {
+  if (row.source_hash !== hash || !["ready", "rejected", "failed"].includes(row.status)) return;
+  try {
+    await upsert(db, key, row.lang as BookLang, { source_hash: hash });
+  } catch (e) {
+    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: отметка «проверено» — ${errorText(e)}`);
+  }
+}
+
 /** Один шаг сборки главы. Идемпотентен: те же истории → тот же хэш → шаг берётся из кэша или пропускается. */
 export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: ChapterKey, o: { deadline?: number } = {}): Promise<UnitResult> {
   if (!(LIFE_BLOCKS as readonly string[]).includes(key.block)) return { unit: "—", status: "нет такого раздела", more: false };
@@ -449,7 +464,10 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы; 8 — «Наказ» (#548)
       if (!lang) {
         const linked = base === "ru" ? await linkUnit(db, rec, key, loaded, ru, rows, hash, opts) : null;
-        return linked ?? (await behestUnit(db, baseAi, key, loaded, ru, hash, opts)) ?? (await alignUnit(db, baseAi, key, loaded, ru, opts)) ?? { unit: "—", status: "готово", more: false };
+        const next = linked ?? (await behestUnit(db, baseAi, key, loaded, ru, hash, opts)) ?? (await alignUnit(db, baseAi, key, loaded, ru, opts));
+        if (next) return next;
+        await markChecked(db, key, ru, hash); // #964: делать нечего — запоминаем «проверено при этом источнике»
+        return { unit: "—", status: "готово", more: false };
       }
       const prev = rows.find((r) => r.lang === lang && r.source_hash === hash);
       // #494 / #567: повтор по замечанию обратного перевода — у строки есть лучшая попытка (backBest) и замечание (backNote).
@@ -519,6 +537,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       const b = await behestUnit(db, baseAi, key, loaded, ru, hash, opts);
       if (b) return b;
     }
+    await markChecked(db, key, ru, hash); // #964
     return { unit: "—", status: ru.status, more: false };
   } catch (e) {
     if (e instanceof AiUnavailableError) return { unit: "—", status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
