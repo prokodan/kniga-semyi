@@ -71,6 +71,8 @@ export type BotDeps = {
   ops?: Ops;
   /** Флаг bot_v2 (lib/flags, scope global). Без него — false: бот как раньше, но обезличен. */
   v2?: () => boolean;
+  /** #966: сводку 09:00 ведёт задание bot.digest очереди jobs (флаг jobs_v2) — правило «сводка не ушла» не зависит от pg_cron. */
+  digestViaJobs?: () => boolean;
   /** Флаги окружения для /flags. */
   flags?: () => FlagsEnv;
 };
@@ -169,6 +171,7 @@ export function createBot(deps: BotDeps) {
       stats: parts.stats,
       lastDigestAt: parts.lastDigestAt,
       digestOn: prefs?.digest ?? true,
+      digestViaJobs: deps.digestViaJobs?.() ?? false,
       queue: parts.queue,
       payments: parts.payments,
       ai: parts.ai,

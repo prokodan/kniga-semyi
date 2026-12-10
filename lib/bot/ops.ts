@@ -60,8 +60,6 @@ export type Ops = {
   aiHour?(now: Date): Promise<AiHour | null>;
   costRows?(since: string): Promise<CostRow[] | null>;
   limits?(): Promise<Limits>;
-  /** #907: состояние pg_cron kick-stuck (cron_kick_status). undefined — функции нет или база не ответила (это «нет данных»). */
-  kickStatus?(): Promise<unknown>;
   /** А2б: очередь фоновых заданий jobs (флаг jobs_v2) — только числа и виды заданий. null — нет таблицы / база не ответила. */
   jobs?(now: Date): Promise<JobStats | null>;
   /** #913: счётчик закрытий предохранителя очереди пересборки глав (сколько всего, когда последний раз). null — база не ответила. */
@@ -162,11 +160,6 @@ export function createOps(
     async limits() {
       if (!data) return null;
       return data.limits();
-    },
-    /** #907: состояние pg_cron kick-stuck (функция cron_kick_status). undefined — функции нет или база не ответила. */
-    async kickStatus() {
-      if (!data) return undefined;
-      return data.kickStatus();
     },
     async product(w, now) {
       if (!analytics) return null;

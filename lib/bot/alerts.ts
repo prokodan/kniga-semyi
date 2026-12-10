@@ -20,6 +20,8 @@ export type AlertInput = {
   lastDigestAt?: string | null;
   /** Сводка включена в 🔔 — иначе «не ушла» не тревога. */
   digestOn?: boolean;
+  /** #966: сводку ведёт задание `bot.digest` очереди jobs (jobs_v2) — тогда pg_cron bot-digest не нужен и «запланирована» всегда. */
+  digestViaJobs?: boolean;
   queue?: QueueStats | null;
   /** Т3 (#984): зависшие платежи; undefined / null — не проверяли (payments_v2 выключен). */
   payments?: PaymentsStuck | null;
@@ -72,14 +74,14 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
     });
   }
 
-  // Сводка 09:00 (pg_cron bot-digest) должна уйти к 09:15. Проверяем, только если задание вообще запланировано.
+  // Сводка 09:00 должна уйти к 09:15 — задание `bot.digest` (jobs_v2) или прежнее pg_cron bot-digest. Проверяем, только если оно вообще запланировано.
   const cron = i.stats?.cron;
-  if (i.digestOn !== false && cron?.scheduled && almatyMinutes(i.now) >= ALERTS.digestDeadlineMin) {
+  if (i.digestOn !== false && (i.digestViaJobs || cron?.scheduled) && almatyMinutes(i.now) >= ALERTS.digestDeadlineMin) {
     const due = almatyDayStart(i.now).getTime() + 9 * 3_600_000 - 5 * 60_000; // 08:55 — запас на ранний запуск
     const sent = i.lastDigestAt ? new Date(i.lastDigestAt).getTime() : 0;
     if (sent < due) {
-      const last = cron.last_run ? ` · последний запуск задания: ${e(cron.last_run.status)}` : " · запусков задания нет";
-      out.push({ key: "digest", critical: false, text: `⏰ Сводка 09:00 не ушла к 09:15 (pg_cron bot-digest)${last}` });
+      const last = i.digestViaJobs ? "" : cron?.last_run ? ` · последний запуск задания: ${e(cron.last_run.status)}` : " · запусков задания нет";
+      out.push({ key: "digest", critical: false, text: `⏰ Сводка 09:00 не ушла к 09:15 (${i.digestViaJobs ? "задание bot.digest" : "pg_cron bot-digest"})${last}` });
     }
   }
 

@@ -1,4 +1,4 @@
-// #906 #907 (P1c): внешний пульс pg_cron и подключение лимитов базы. Чистая логика пульса, разбор bot_limits(),
+// #906 #907 #966: внешний пульс фона (тик из таблицы jobs) и подключение лимитов базы. Чистая логика пульса, разбор bot_limits(),
 // строки «Лимиты» в /status, тревоги 80 / 90 %, ручка /api/cron/pulse (доступ).
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
@@ -7,79 +7,76 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { GET } from "@/app/api/cron/pulse/route";
 import { evaluateAlerts } from "./alerts";
 import { createOps } from "./ops";
-import { evaluatePulse, PULSE, type KickStatus } from "./pulse";
+import { evaluatePulse, PULSE, type TickState } from "./pulse";
 import { statusText } from "./v2";
 
 const MB = 1024 * 1024;
 // 11:00 Алматы (06:00 UTC), понедельник
 const NOW = new Date("2026-12-07T06:00:00Z");
-const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
-const kick = (minAgo: number | null, over: Partial<NonNullable<KickStatus>> = {}): KickStatus => ({
-  pg_cron: true,
-  scheduled: true,
-  last_run: minAgo === null ? null : { at: ago(minAgo), status: "succeeded" },
-  ...over,
-});
-const base = { now: NOW, isProd: true, digestCron: { scheduled: true }, lastDigestAt: "2026-12-07T04:00:30Z" };
+const ago = (min: number) => NOW.getTime() - min * 60_000;
+const tick = (minAgo: number | null): TickState => ({ lastFinishedAt: minAgo === null ? null : ago(minAgo) });
+const base = { now: NOW, tickRequired: true, digestScheduled: true, lastDigestAt: "2026-12-07T04:00:30Z" };
 
-describe("evaluatePulse — pg_cron жив", () => {
-  it("kick 3 минуты назад, сводка ушла — всё в порядке", () => {
-    const r = evaluatePulse({ ...base, kick: kick(3) });
-    expect(r).toMatchObject({ ok: true, issues: [], kick_age_min: 3, kick_scheduled: true, digest_late: false });
+describe("evaluatePulse — тик жив (jobs_v2)", () => {
+  it("задание выполнялось 3 минуты назад, сводка ушла — всё в порядке", () => {
+    const r = evaluatePulse({ ...base, tick: tick(3) });
+    expect(r).toMatchObject({ ok: true, issues: [], tick_age_min: 3, digest_scheduled: true, digest_late: false });
   });
 
-  it("kick тихо дольше порога — тревога с числом минут", () => {
-    const r = evaluatePulse({ ...base, kick: kick(PULSE.kickMaxMin + 5) });
+  it("тик тих дольше порога — тревога с числом минут", () => {
+    const r = evaluatePulse({ ...base, tick: tick(PULSE.tickMaxMin + 5) });
     expect(r.ok).toBe(false);
-    expect(r.issues.map((i) => i.key)).toEqual(["kick_stale"]);
+    expect(r.issues.map((i) => i.key)).toEqual(["tick_stale"]);
     expect(r.issues[0]!.text).toContain("25 мин");
   });
 
   it("ровно на пороге — ещё не тревога", () => {
-    expect(evaluatePulse({ ...base, kick: kick(PULSE.kickMaxMin) }).ok).toBe(true);
+    expect(evaluatePulse({ ...base, tick: tick(PULSE.tickMaxMin) }).ok).toBe(true);
   });
 
-  it("задание есть, запусков нет — тревога", () => {
-    expect(evaluatePulse({ ...base, kick: kick(null) }).issues.map((i) => i.key)).toEqual(["kick_stale"]);
+  it("заданий не было ни разу — тревога", () => {
+    expect(evaluatePulse({ ...base, tick: tick(null) }).issues.map((i) => i.key)).toEqual(["tick_stale"]);
   });
 });
 
-describe("evaluatePulse — pg_cron умер или не настроен", () => {
-  it("прод: задания нет — тревога; pg_cron выключен — тоже", () => {
-    expect(evaluatePulse({ ...base, kick: kick(3, { scheduled: false }) }).issues.map((i) => i.key)).toEqual(["kick_missing"]);
-    expect(evaluatePulse({ ...base, kick: { pg_cron: false } }).issues.map((i) => i.key)).toEqual(["kick_missing"]);
-    expect(evaluatePulse({ ...base, kick: null }).issues.map((i) => i.key)).toEqual(["kick_missing"]);
+describe("evaluatePulse — таблица jobs не читается или фон прежний", () => {
+  it("jobs_v2 включён, таблицы нет / база не ответила — тревога (на любом окружении)", () => {
+    const r = evaluatePulse({ ...base, tick: null });
+    expect(r.issues.map((i) => i.key)).toEqual(["tick_stale"]);
+    expect(r.issues[0]!.text).toContain("не читается");
+    expect(r.tick_age_min).toBeNull();
   });
 
-  it("staging: pg_cron может не быть — это не сбой", () => {
-    expect(evaluatePulse({ ...base, isProd: false, kick: { pg_cron: false } }).ok).toBe(true);
+  it("jobs_v2 выключен — тик не обязателен, тревоги по нему нет", () => {
+    expect(evaluatePulse({ ...base, tickRequired: false, tick: null }).ok).toBe(true);
+    expect(evaluatePulse({ ...base, tickRequired: false, tick: tick(500) }).ok).toBe(true);
   });
 });
 
 describe("evaluatePulse — сводка 09:00", () => {
   it("до 09:15 Алматы не проверяем", () => {
     const early = new Date("2026-12-07T04:10:00Z"); // 09:10
-    const r = evaluatePulse({ ...base, now: early, kick: kick(3), lastDigestAt: "2026-12-06T04:00:00Z" });
+    const r = evaluatePulse({ ...base, now: early, tick: { lastFinishedAt: early.getTime() - 60_000 }, lastDigestAt: "2026-12-06T04:00:00Z" });
     expect(r.digest_late).toBeNull();
     expect(r.ok).toBe(true);
   });
 
   it("после 09:15 вчерашней сводки мало — тревога; сегодняшняя — нет", () => {
-    const late = evaluatePulse({ ...base, kick: kick(3), lastDigestAt: "2026-12-06T04:00:00Z" });
+    const late = evaluatePulse({ ...base, tick: tick(3), lastDigestAt: "2026-12-06T04:00:00Z" });
     expect(late.issues.map((i) => i.key)).toEqual(["digest_late"]);
+    expect(late.issues[0]!.text).toContain("bot.digest");
     expect(late.digest_late).toBe(true);
-    expect(evaluatePulse({ ...base, kick: kick(3) }).digest_late).toBe(false);
+    expect(evaluatePulse({ ...base, tick: tick(3) }).digest_late).toBe(false);
   });
 
-  it("сводка выключена в 🔔 или задание не запланировано — молчим", () => {
-    expect(evaluatePulse({ ...base, kick: kick(3), lastDigestAt: null, digestOn: false }).ok).toBe(true);
-    expect(evaluatePulse({ ...base, kick: kick(3), lastDigestAt: null, digestCron: { scheduled: false } }).ok).toBe(true);
-    expect(evaluatePulse({ ...base, kick: kick(3), lastDigestAt: null, digestCron: null }).ok).toBe(true);
+  it("сводка выключена в 🔔 или не запланирована — молчим", () => {
+    expect(evaluatePulse({ ...base, tick: tick(3), lastDigestAt: null, digestOn: false }).ok).toBe(true);
+    expect(evaluatePulse({ ...base, tick: tick(3), lastDigestAt: null, digestScheduled: false }).ok).toBe(true);
   });
 
   it("две просрочки сразу — обе в списке; в тексте нет ПД (только числа и коды)", () => {
-    const r = evaluatePulse({ ...base, kick: kick(90), lastDigestAt: null });
-    expect(r.issues.map((i) => i.key)).toEqual(["kick_stale", "digest_late"]);
+    const r = evaluatePulse({ ...base, tick: tick(90), lastDigestAt: null });
+    expect(r.issues.map((i) => i.key)).toEqual(["tick_stale", "digest_late"]);
     expect(JSON.stringify(r)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}|https?:|@|token/i);
   });
 });
@@ -99,7 +96,7 @@ describe("ручка /api/cron/pulse", () => {
     expect((await call("wrong")).status).toBe(401);
   });
 
-  it("верный секрет, базы нет — 503 «нет данных», а не «pg_cron мёртв»", async () => {
+  it("верный секрет, базы нет — 503 «нет данных», а не «тик мёртв»", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
@@ -148,5 +145,21 @@ describe("лимиты базы: bot_limits() → /status и тревоги 80 /
     const s = statusText({ now: NOW, health: null, mainHead: null, queue: null, ai: null, limits: { missing: true }, limitCfg: cfg, alerts: [], lastDigestAt: null });
     expect(s).toContain("нужна функция bot_limits()");
     expect(evaluateAlerts({ now: NOW, limits: { missing: true }, limitCfg: cfg })).toEqual([]);
+  });
+});
+
+describe("тревога «сводка 09:00 не ушла» без pg_cron (#966)", () => {
+  const late = { now: NOW, lastDigestAt: "2026-12-06T04:00:00Z", limitCfg: { dbBytes: 500 * MB, storageBytes: 1024 * MB } };
+
+  it("задание bot.digest ведёт сводку (jobs_v2) — тревога есть, даже если pg_cron bot-digest снят", () => {
+    const a = evaluateAlerts({ ...late, digestViaJobs: true, stats: { cron: { scheduled: false } } as never });
+    expect(a.map((x) => x.key)).toEqual(["digest"]);
+    expect(a[0]!.text).toContain("bot.digest");
+    expect(a[0]!.text).not.toContain("pg_cron");
+  });
+
+  it("без jobs_v2 и без задания pg_cron — молчим, как раньше; сегодняшняя сводка — тоже молчим", () => {
+    expect(evaluateAlerts({ ...late, stats: { cron: { scheduled: false } } as never })).toEqual([]);
+    expect(evaluateAlerts({ ...late, digestViaJobs: true, lastDigestAt: "2026-12-07T04:00:30Z" })).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 // А3-8: область botops — данные бота (ops) на Kysely в PGlite: те же числа, что давал supabase-js путь, через createOps
 // (логика минут / тревог — прежняя). Принцип приватности №1: наружу только числа и время. Функции bot_digest_stats /
-// bot_limits / cron_kick_status — через помощник lib/db/sql/fn. Отдельно — выбор адаптера. Прежний путь покрывают
+// bot_limits — через помощник lib/db/sql/fn. Отдельно — выбор адаптера. Прежний путь покрывают
 // lib/bot/privacy.test.ts и lib/bot/pulse.test.ts (createOps на клиенте supabase-js).
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -122,25 +122,22 @@ describe("SqlOpsData через createOps", () => {
     expect(await ops().spendSince!("big", ago(60))).toBeCloseTo(25, 6);
   });
 
-  it("функции: сводка bot_digest_stats — объект с числами; cron_kick_status — объект; bot_limits — размеры в байтах", async () => {
+  it("функции: сводка bot_digest_stats — объект с числами; bot_limits — размеры в байтах", async () => {
     const o = ops();
     const stats = await o.stats();
     expect(stats).toMatchObject({ env_column: true });
     expect(stats).toHaveProperty("ai");
-    const kick = await o.kickStatus!();
-    expect(kick).toMatchObject({ pg_cron: false });
     const lim = await o.limits!();
     expect(lim).toMatchObject({ dbBytes: expect.any(Number), storageBytes: 0 });
     expect((lim as { dbBytes: number }).dbBytes).toBeGreaterThan(0);
   });
 
-  it("limits: функции нет (42883) — { missing: true }; другой сбой — null; kickStatus без функции — undefined", async () => {
-    await pg.exec("alter function public.bot_limits() rename to bot_limits_off; alter function public.cron_kick_status() rename to cron_kick_status_off");
+  it("limits: функции нет (42883) — { missing: true }; другой сбой — null", async () => {
+    await pg.exec("alter function public.bot_limits() rename to bot_limits_off");
     try {
       expect(await ops().limits!()).toEqual({ missing: true });
-      expect(await ops().kickStatus!()).toBeUndefined();
     } finally {
-      await pg.exec("alter function public.bot_limits_off() rename to bot_limits; alter function public.cron_kick_status_off() rename to cron_kick_status");
+      await pg.exec("alter function public.bot_limits_off() rename to bot_limits");
     }
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const broken = new SqlOpsData({ selectFrom: () => { throw Object.assign(new Error("timeout"), { code: "57014" }); } } as never);
@@ -162,7 +159,6 @@ describe("SqlOpsData через createOps", () => {
     expect(await o.stats()).toBeNull();
     expect(await o.queue!(NOW)).toEqual({ stuck: null, failed: null, refresh: null });
     expect(await o.limits!()).toBeNull();
-    expect(await o.kickStatus!()).toBeUndefined();
   });
 });
 
