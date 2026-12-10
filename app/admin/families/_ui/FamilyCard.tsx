@@ -27,13 +27,23 @@ const date = (iso: string) =>
 
 const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
 
-function LabToggles({ f, returnTo, labAction }: { f: AdminFamily; returnTo: string; labAction: Action }) {
+/**
+ * #871: кнопки флагов (≈ 9–35 на карточку × 65+ семей) — в закрытом <details>: закрытый блок браузер не раскладывает и не рисует,
+ * пока его не откроют, поэтому слабый телефон не раскладывает сотни кнопок на каждое обновление страницы. В HTML они остаются
+ * (серверный рендер тот же), после действия блок этой семьи открыт (`labsOpen`, ?lab=<id>) — чтобы переключить следующий флаг.
+ */
+function LabToggles({ f, returnTo, labAction, open }: { f: AdminFamily; returnTo: string; labAction: Action; open: boolean }) {
   // #587: глобальные флаги семьёй не включаются — кнопок для них нет
   const names = FLAG_NAMES.filter((n) => FLAGS[n].scope !== "global");
   if (names.length === 0) return null;
   // #868: одна форма на карточку, флаг и действие — в name/value нажатой кнопки (см. labAction)
+  const onCount = names.filter((n) => f.labs.includes(n) || Boolean(FLAGS[n].v2plus && !isLabOff(f.labs, n))).length;
   return (
-    <form action={labAction} className="flex flex-wrap gap-2">
+    <details className="disclosure text-sm" data-labs={f.id} open={open || undefined}>
+      <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">
+        Флаги семьи · включено {onCount} из {names.length}
+      </summary>
+      <form action={labAction} className="disclosure-body flex flex-wrap gap-2">
       <input type="hidden" name="family" value={f.id} />
       <input type="hidden" name="return" value={returnTo} />
       {names.map((n) => {
@@ -65,7 +75,8 @@ function LabToggles({ f, returnTo, labAction }: { f: AdminFamily; returnTo: stri
           </button>
         );
       })}
-    </form>
+      </form>
+    </details>
   );
 }
 
@@ -174,6 +185,7 @@ export function FamilyCard({
   reissueAction,
   refundAction,
   deleteAction,
+  labsOpen = false,
 }: {
   f: AdminFamily;
   returnTo: string;
@@ -185,6 +197,8 @@ export function FamilyCard({
   refundAction?: Action;
   /** S2d: удаление по обращению (флаг accounts_v1) */
   deleteAction?: Action;
+  /** #871: блок «Флаги семьи» раскрыт (после действия с флагом этой семьи) */
+  labsOpen?: boolean;
 }) {
   const b = BOOK[f.book.status];
   // какие флаги действуют у семьи на этом окружении (окружение + флаги «всем» + labs с «!»)
@@ -265,7 +279,7 @@ export function FamilyCard({
       )}
       {reissueAction ? <ReissueForm familyId={f.id} action={reissueAction} /> : null}
       <DeleteForm f={f} returnTo={returnTo} deleteAction={deleteAction} />
-      <LabToggles f={f} returnTo={returnTo} labAction={labAction} />
+      <LabToggles f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} />
     </li>
   );
 }

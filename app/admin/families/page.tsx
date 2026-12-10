@@ -53,12 +53,19 @@ function href(view: SourceView, hideDemo: boolean): string {
 const ISSUES = "https://github.com/prokodan/kniga-semyi/issues";
 
 /** Куда вернуться после переключения: только эта страница (с её фильтрами), без чужих адресов. */
-function backTo(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string): never {
+function backTo(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, labFamily?: string): never {
   const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
   const u = new URL(path, "http://x");
   u.searchParams.delete("ok");
   u.searchParams.delete("err");
+  u.searchParams.delete("lab");
   u.searchParams.set(kind, message);
+  // #871: после действия с флагом блок флагов этой семьи остаётся открытым, а страница — на её карточке
+  if (labFamily && /^[0-9a-f-]{36}$/.test(labFamily)) {
+    // в адрес (а он попадает в логи запросов) — только короткий id; полный id — во фрагменте, его на сервер браузер не шлёт
+    u.searchParams.set("lab", labFamily.slice(0, 8));
+    redirect(`${u.pathname}${u.search}#family-${labFamily}`);
+  }
   redirect(`${u.pathname}${u.search}`);
 }
 
@@ -89,10 +96,10 @@ async function labAction(fd: FormData) {
     }
   } catch (e) {
     console.error("[admin/families] labs:", e instanceof Error ? e.message : e);
-    backTo(ret, "err", `Не удалось изменить флаг: ${e instanceof Error ? e.message : String(e)}`);
+    backTo(ret, "err", `Не удалось изменить флаг: ${e instanceof Error ? e.message : String(e)}`, familyId);
   }
   revalidatePath("/admin/families");
-  backTo(ret, "ok", message);
+  backTo(ret, "ok", message, familyId);
 }
 
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
@@ -257,7 +264,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {list.map((f) => (
-            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
+            <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
               refundAction={refundOrderAction}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
             />

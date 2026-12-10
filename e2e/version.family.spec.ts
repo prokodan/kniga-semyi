@@ -33,6 +33,9 @@ async function adminRow(page: Page, book: string): Promise<Locator> {
 
 /** Нажать кнопку действия в карточке и дождаться ответа (?ok= / ?err=). #834: на pixel нажатие иногда без ответа 15 с. */
 async function press(page: Page, row: Locator, name: string) {
+  // #871: кнопки флагов — в закрытом блоке «Флаги семьи» (после действия он остаётся открытым — тогда не закрываем)
+  const flags = row.locator("[data-labs]");
+  if ((await flags.count()) > 0 && (await flags.getAttribute("open")) === null) await flags.locator("> summary").click();
   await expect(async () => {
     if (!/[?&](ok|err)=/.test(page.url())) await row.getByRole("button", { name }).click();
     await page.waitForURL(/[?&](ok|err)=/, { timeout: 5_000 });
