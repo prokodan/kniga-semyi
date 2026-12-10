@@ -17,7 +17,7 @@ import type {
   PrintStage,
   StatusPatch,
 } from "@/lib/payments/store";
-import { json, jsonArrayHasPrefix, withTx, type DbOrTx } from "@/lib/db/sql/core";
+import { json, jsonArrayHasPrefix, withTx, xactLock, type DbOrTx } from "@/lib/db/sql/core";
 
 async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
   try {
@@ -199,6 +199,32 @@ export class SqlPaymentsStore implements PaymentsStore {
       const status = row?.status ?? (await new SqlPaymentsStore(tx).getOrder(id))?.status;
       if (status === "paid") await new SqlPaymentsStore(tx).grant(grants);
       return row;
+    });
+  }
+
+  async markDuplicate(id: string, at: string) {
+    return withTx(this.db, async (tx) => {
+      const r = await tagged("orders", () =>
+        tx
+          .updateTable("orders")
+          .set({ refund_requested_at: at, refund_request_reason: "duplicate", updated_at: new Date().toISOString() })
+          .where("id", "=", id)
+          .where("status", "=", "paid")
+          .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "<>", "duplicate")]))
+          .returning(ORDER_COLS)
+          .executeTakeFirst(),
+      );
+      if (!r) return null;
+      await new SqlPaymentsStore(tx).revokeOrder(id, at, "duplicate");
+      return asOrder(r);
+    });
+  }
+
+  /** Т7а (#1041): замок «семья + товар» до конца транзакции; fn получает хранилище этой же транзакции (markPaid — в ней же). */
+  async serialize<T>(key: string, fn: (store: PaymentsStore) => Promise<T>): Promise<T> {
+    return withTx(this.db, async (tx) => {
+      await xactLock(tx, key);
+      return fn(new SqlPaymentsStore(tx));
     });
   }
 

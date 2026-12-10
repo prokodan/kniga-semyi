@@ -145,6 +145,9 @@ export function openKeyOf(items: readonly { sku: string; meta?: Record<string, s
   return (keys.find((k) => k.startsWith("book:")) ?? keys.join("+")).slice(0, 120);
 }
 
+/** Т7а (#1041): ключ замка оплаты — семья + товар заказа (тот же, что open_key). */
+export const payLockKey = (o: Pick<OrderRow, "family_id" | "items">) => `pay:${o.family_id}:${openKeyOf(o.items)}`;
+
 const lineSig = (l: Pick<QuoteLine, "sku" | "meta" | "totalKzt">) => `${l.sku}|${JSON.stringify(Object.entries(l.meta ?? {}).sort())}|${l.totalKzt}`;
 /** Та же корзина по той же цене — повторное открытие возвращает тот же заказ. */
 const sameCart = (o: OrderRow, q: Quote) => o.amount_kzt === q.amountKzt && o.items.map(lineSig).sort().join() === q.lines.map(lineSig).sort().join();
@@ -184,6 +187,7 @@ export function createPayments(deps: PaymentsDeps) {
   /**
    * Действующие у семьи книги с суммой, уплаченной за каждую позиция: права на книгу (сумма — из строки заказа, подарок — 0),
    * без них — старый путь demo_orders (сумма старого заказа, не больше текущей цены тарифа: в ней могли быть допы).
+   * Возвращённая книга (право снято) сюда не входит — ни в зачёт, ни в «вторую книгу» (#1015 п. 1).
    */
   async function ownedBooks(familyId: string, ents: readonly EntitlementRow[], legacy: readonly LegacyOrder[], priceBook: PriceBook): Promise<OwnedBook[]> {
     const at = now();
@@ -192,8 +196,13 @@ export function createPayments(deps: PaymentsDeps) {
       const active = books.filter((e) => isActive(e, at));
       const orders = new Map((await store.ordersOf(familyId)).map((o) => [o.id, o]));
       return active.map((e) => {
-        const line = e.order_id ? orders.get(e.order_id)?.items.find((l) => l.sku === e.sku) : undefined;
-        return { sku: e.sku, paidKzt: line?.totalKzt ?? 0, book: line?.meta?.storyteller ?? null };
+        const order = e.order_id ? orders.get(e.order_id) : undefined;
+        const line = order?.items.find((l) => l.sku === e.sku);
+        const paid = line?.totalKzt ?? 0;
+        // Т7а (#1015 п. 2): перенесённый demo_orders (payments-backfill, price_version legacy) зачитывается так же, как до
+        // переноса: не больше текущей цены тарифа (в сумме старого заказа могли быть допы) — зачёт не меняется от backfill.
+        const capped = order?.price_version === "legacy" ? Math.min(paid, priceBook.amounts[e.sku] ?? paid) : paid;
+        return { sku: e.sku, paidKzt: capped, book: line?.meta?.storyteller ?? null };
       });
     }
     return legacy
@@ -293,14 +302,46 @@ export function createPayments(deps: PaymentsDeps) {
    * создан этот, — значит, цена этого заказа не знала о той оплате (брошенный платёж, вторая вкладка, гонка повышений).
    * Законная доплата за тариф и печать после цифры создаются после оплаты прежнего — их это не задевает.
    */
-  async function supersededBy(order: OrderRow): Promise<OrderRow | null> {
+  async function supersededBy(order: OrderRow, s: PaymentsStore = store): Promise<OrderRow | null> {
     const keys = new Set(order.items.map(productKey));
-    const others = await store.ordersOf(order.family_id);
+    const others = await s.ordersOf(order.family_id);
     return (
       others.find(
-        (o) => o.id !== order.id && o.status === "paid" && ms(o.paid_at ?? o.updated_at) > ms(order.created_at) && o.items.some((l) => keys.has(productKey(l))),
+        (o) =>
+          o.id !== order.id &&
+          o.status === "paid" &&
+          o.refund_request_reason !== "duplicate" &&
+          ms(o.paid_at ?? o.updated_at) > ms(order.created_at) &&
+          o.items.some((l) => keys.has(productKey(l))),
       ) ?? null
     );
+  }
+
+  /**
+   * Т7а (#1041): повторная проверка ПОСЛЕ оплаты — два уведомления по разным заказам одного товара в одну долю секунды
+   * оба прошли supersededBy (каждый ещё не видел оплату другого). Соперник — оплаченный (не «duplicate») заказ того же товара,
+   * чья оплата пришла после создания этого, а оплата этого — после создания соперника (окна пересеклись). Лишний —
+   * оплаченный позже (при равенстве — с бо́льшим №): одно правило у обоих обработчиков, поэтому решение одно. Законная
+   * доплата и печать создаются после оплаты прежнего заказа — окна не пересекаются.
+   */
+  async function raceLoser(row: OrderRow): Promise<{ loser: OrderRow; winner: OrderRow } | null> {
+    const keys = new Set(row.items.map(productKey));
+    const paidMs = (o: OrderRow) => ms(o.paid_at ?? o.updated_at);
+    const rivals = (await store.ordersOf(row.family_id)).filter(
+      (o) =>
+        o.id !== row.id &&
+        o.status === "paid" &&
+        o.refund_request_reason !== "duplicate" &&
+        o.items.some((l) => keys.has(productKey(l))) &&
+        paidMs(o) > ms(row.created_at) &&
+        paidMs(row) > ms(o.created_at),
+    );
+    if (rivals.length === 0) return null;
+    const all = [row, ...rivals].sort((a, b) => paidMs(a) - paidMs(b) || a.number - b.number);
+    const winner = all[0]!;
+    // текущий заказ проиграл — он и лишний; выиграл — лишний первый из проигравших (остальных разберут их обработчики)
+    const loser = winner.id === row.id ? all[1]! : row;
+    return { loser, winner };
   }
 
   /** Возврат у провайдера + отметка у нас (общий шаг для оператора и «двойной оплаты»). */
@@ -313,38 +354,52 @@ export function createPayments(deps: PaymentsDeps) {
     return (await store.getOrder(order.id)) ?? order;
   }
 
+  /** «Двойная оплата»: заказ уже помечен duplicate (без прав) — возврат у провайдера и тревога. */
+  async function refundDuplicate(row: OrderRow, by: OrderRow): Promise<void> {
+    let done: OrderRow | null = null;
+    try {
+      done = await providerRefund(row, "duplicate");
+    } catch (e) {
+      console.warn(`[payments] двойная оплата № ${row.number}: возврат не прошёл — ${e instanceof Error ? e.message.slice(0, 120) : "ошибка провайдера"}`);
+    }
+    const how = done?.status === "refunded" ? "деньги возвращены автоматически" : "вернуть вручную (заявка в «Заявках из кабинета»)";
+    await deps
+      .alert?.("payments_duplicate", `💳 Двойная оплата: заказ № ${row.number} (${row.amount_kzt} ₸, ${row.mode}) перекрыт оплатой № ${by.number} — ${how}`)
+      .catch(() => undefined);
+  }
+
   /**
    * Оплата пришла (уведомление, сверка, бесплатный заказ): заказ → paid + права. Повтор доводит оборванный шаг (права).
    * S3d: заказ уже перекрыт другой оплатой того же товара — «двойная оплата»: paid без прав, заявка на возврат «duplicate»,
    * возврат у провайдера, тревога. Переход в paid (один раз) → onPaid: событие order_paid и письмо-чек.
+   * Т7а (#1041): «проверка перекрытия → оплачено» — под замком «семья + товар» (Kysely: advisory xact lock), а после оплаты —
+   * повторная проверка гонки (raceLoser) для пути без транзакций (supabase-js): лишний заказ становится «двойной оплатой».
    */
   async function settlePaid(order: OrderRow, from: readonly OrderStatus[], patch: StatusPatch): Promise<void> {
     const t = now().toISOString();
-    if (order.status !== "paid" && order.status !== "refunded") {
-      const by = await supersededBy(order);
-      if (by) {
-        const row = await store.markPaid(order.id, from, { ...patch, refund_requested_at: t, refund_request_reason: "duplicate" }, []);
-        if (!row) return;
-        let done: OrderRow | null = null;
-        try {
-          done = await providerRefund(row, "duplicate");
-        } catch (e) {
-          console.warn(`[payments] двойная оплата № ${row.number}: возврат не прошёл — ${e instanceof Error ? e.message.slice(0, 120) : "ошибка провайдера"}`);
-        }
-        const how = done?.status === "refunded" ? "деньги возвращены автоматически" : "вернуть вручную (заявка в «Заявках из кабинета»)";
-        await deps
-          .alert?.("payments_duplicate", `💳 Двойная оплата: заказ № ${row.number} (${row.amount_kzt} ₸, ${row.mode}) перекрыт оплатой № ${by.number} — ${how}`)
-          .catch(() => undefined);
-        return;
+    const decide = async (s: PaymentsStore): Promise<{ row: OrderRow | null; by: OrderRow | null }> => {
+      if (order.status !== "paid" && order.status !== "refunded") {
+        const by = await supersededBy(order, s);
+        if (by) return { by, row: await s.markPaid(order.id, from, { ...patch, refund_requested_at: t, refund_request_reason: "duplicate" }, []) };
       }
+      return { by: null, row: await s.markPaid(order.id, from, patch, grantsOf(order)) };
+    };
+    const { row, by } = store.serialize ? await store.serialize(payLockKey(order), decide) : await decide(store);
+    if (by) {
+      if (row) await refundDuplicate(row, by);
+      return;
     }
-    const row = await store.markPaid(order.id, from, patch, grantsOf(order));
-    if (row?.status === "paid") {
-      try {
-        await deps.onPaid?.(row);
-      } catch (e) {
-        console.warn(`[payments] после оплаты № ${row.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
-      }
+    if (row?.status !== "paid") return;
+    const race = await raceLoser(row);
+    if (race) {
+      const dup = await store.markDuplicate(race.loser.id, t);
+      if (dup) await refundDuplicate(dup, race.winner);
+      if (race.loser.id === row.id) return;
+    }
+    try {
+      await deps.onPaid?.(row);
+    } catch (e) {
+      console.warn(`[payments] после оплаты № ${row.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
     }
   }
 

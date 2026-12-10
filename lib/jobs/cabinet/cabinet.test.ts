@@ -21,7 +21,9 @@ import {
   exportLink,
   exportPath,
   markExportRequested,
+  OWNER_REISSUE_RESOURCE,
   REFUND_REQUEST_NEED,
+  reissueOwnerLink,
   requestRefund,
   runDueDeletions,
   runExport,
@@ -114,6 +116,7 @@ beforeEach(() => {
     mail: {
       deletionScheduled: async (id, p) => mails.push(`deletion:${id}:${p.deleteOn.toISOString().slice(0, 10)}:${p.byOperator}`),
       exportReady: async (id) => mails.push(`export:${id}`),
+      linkReissued: async (id) => mails.push(`link:${id}`),
     },
   };
 });
@@ -399,6 +402,63 @@ describe("S3d: заявка на возврат и печать", () => {
     await db.updateTable("orders").set({ print_stage: "shipped" }).where("id", "=", p.id).execute();
     await runDueDeletions(deps);
     expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeUndefined();
+  });
+});
+
+describe("Т7а (#1037): новая ссылка семьи владельцем из кабинета", () => {
+  const TOKEN = "t".repeat(64);
+  it("право — manage_links: владелец только со свежим кодом; редактору, ссылке и чужому владельцу — нет", () => {
+    const fam = { id: "22222222-2222-2222-2222-222222222222" };
+    const m = (role: "owner" | "editor", fresh: boolean, familyId = fam.id): AuthzActor => ({ kind: "member", familyId, role, accountId: "a", fresh });
+    expect(can(m("owner", true), { action: "manage_links", family: fam })).toBe("ok");
+    expect(can(m("owner", false), { action: "manage_links", family: fam })).toBe("need_reauth");
+    expect(can(m("editor", true), { action: "manage_links", family: fam })).toBe("need_owner");
+    expect(can({ kind: "link", familyId: fam.id }, { action: "manage_links", family: fam })).toBe("need_owner");
+    expect(can(m("owner", true, "33333333-3333-3333-3333-333333333333"), { action: "manage_links", family: fam })).toBe("forbidden");
+  });
+
+  it("журнал → перевыпуск → письмо без ссылки; токена нет ни в журнале, ни в письме", async () => {
+    const f = await addFamily("Ссылка");
+    const calls: string[] = [];
+    const out = await reissueOwnerLink(deps, {
+      familyId: f.id,
+      actor: { ...OWNER, ipHash: "ip-h" },
+      reissue: async () => (calls.push("reissue"), { token: TOKEN, revoked: 2 }),
+    });
+    expect(out).toEqual({ token: TOKEN, revoked: 2 });
+    const rows = await db.selectFrom("access_log").selectAll().where("family_id", "=", f.id).execute();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actor_kind: "family", actor_id: OWNER.id, action: "reissue_link", resource: OWNER_REISSUE_RESOURCE, ip_hash: "ip-h" });
+    expect(JSON.stringify(rows)).not.toContain(TOKEN);
+    expect(mails).toEqual([`link:${f.id}`]);
+    expect(calls).toEqual(["reissue"]);
+    // в журнале доступа кабинета — только сотрудники: своё действие владелец там не видит
+    expect(await deps.store.familyLog(f.id)).toEqual([]);
+  });
+
+  it("журнал не записался — ссылку не трогаем; перевыпуск упал — понятный текст, письма нет", async () => {
+    const f = await addFamily("Сбой");
+    const reissue = vi.fn(async () => ({ token: TOKEN, revoked: 1 }));
+    const broken = { ...deps, store: Object.assign(Object.create(Object.getPrototypeOf(deps.store)), deps.store, { appendLog: async () => Promise.reject(new Error("db")) }) };
+    await expect(reissueOwnerLink(broken, { familyId: f.id, actor: OWNER, reissue })).rejects.toThrow();
+    expect(reissue).not.toHaveBeenCalled();
+    const err = await reissueOwnerLink(deps, { familyId: f.id, actor: OWNER, reissue: async () => Promise.reject(new Error("tokens")) }).catch((e) => e);
+    expect(err).toBeInstanceOf(CabinetError);
+    expect(err.code).toBe("failed");
+    expect(mails).toEqual([]);
+  });
+
+  it("демо, защищённая и удаляемая книга — отказ без журнала и перевыпуска", async () => {
+    const reissue = vi.fn(async () => ({ token: TOKEN, revoked: 1 }));
+    const demo = await addFamily("Демо", { demo: true });
+    await expect(reissueOwnerLink(deps, { familyId: demo.id, actor: OWNER, reissue })).rejects.toMatchObject({ code: "demo" });
+    const del = await addFamily("Удаляется");
+    await scheduleDeletion(deps, { familyId: del.id, actor: OWNER });
+    await expect(reissueOwnerLink(deps, { familyId: del.id, actor: OWNER, reissue })).rejects.toMatchObject({ code: "deleting" });
+    await expect(reissueOwnerLink(deps, { familyId: crypto.randomUUID(), actor: OWNER, reissue })).rejects.toMatchObject({ code: "not_found" });
+    expect(reissue).not.toHaveBeenCalled();
+    const logs = await db.selectFrom("access_log").select("action").where("family_id", "in", [demo.id, del.id]).execute();
+    expect(logs.map((r) => r.action)).toEqual(["delete_request"]);
   });
 });
 

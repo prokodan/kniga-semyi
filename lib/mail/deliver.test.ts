@@ -9,7 +9,7 @@ import type { Delivery, Envelope, Transport } from "./transport";
 const HMAC = "ab".repeat(32);
 const ADDR = "anna.kim@mail.ru";
 
-function setup(results: Delivery[], o: { retryLater?: DeliverDeps["retryLater"] | null; log?: boolean } = {}) {
+function setup(results: Delivery[], o: { retryLater?: DeliverDeps["retryLater"] | null; log?: boolean; bounced?: Set<string> } = {}) {
   const sent: Envelope[] = [];
   const notes: string[] = [];
   const log = new MemoryMailLog();
@@ -29,6 +29,15 @@ function setup(results: Delivery[], o: { retryLater?: DeliverDeps["retryLater"] 
     log: o.log === false ? null : log,
     toHmac: () => HMAC,
     retryLater,
+    ...(o.bounced
+      ? {
+          bounces: {
+            mark: async (h: string) => void o.bounced!.add(h),
+            clear: async (h: string) => void o.bounced!.delete(h),
+            isBounced: async (h: string) => o.bounced!.has(h),
+          },
+        }
+      : {}),
     note: (l) => notes.push(l),
     now: () => new Date("2026-12-10T10:00:00Z"),
   };
@@ -171,5 +180,46 @@ describe("runMailJob", () => {
     const t = setup([{ ok: true }]);
     expect(await runMailJob(t.deps, key, { sealed: "мусор" }, { attempt: 1, maxAttempts: 6 })).toEqual({ note: { skipped: "payload" } });
     expect(t.sent).toHaveLength(0);
+  });
+});
+
+describe("Т7а (#1036): почта не принимает письма", () => {
+  it("отказ насовсем (5xx) помечает адрес; принятое письмо снимает пометку; временный отказ не трогает", async () => {
+    const bounced = new Set<string>();
+    const rej = setup([{ ok: false, kind: "reject", code: "smtp-550" }], { bounced });
+    await expect(new TransportMailer(rej.deps).send("login_code", ADDR, LOGIN)).rejects.toMatchObject({ kind: "rejected" });
+    expect(bounced.has(HMAC)).toBe(true);
+    const tmp = setup([{ ok: false, kind: "retry", code: "smtp-421" }], { bounced, retryLater: null });
+    await expect(new TransportMailer(tmp.deps).send("login_code", ADDR, LOGIN)).rejects.toMatchObject({ kind: "temporary" });
+    expect(bounced.has(HMAC)).toBe(true);
+    const ok = setup([{ ok: true }], { bounced });
+    await new TransportMailer(ok.deps).send("login_code", ADDR, LOGIN); // код входа уходит и на помеченный адрес
+    expect(ok.sent).toHaveLength(1);
+    expect(bounced.has(HMAC)).toBe(false);
+  });
+
+  it("пока адрес помечен — письма без кода не шлём (журнал skipped / bounced, без адреса); коды — шлём", async () => {
+    const bounced = new Set([HMAC]);
+    const t = setup([{ ok: true }], { bounced });
+    const m = new TransportMailer(t.deps);
+    expect(await m.send("owner_claimed", ADDR, CLAIMED)).toEqual({});
+    expect(await m.send("link_reissued", ADDR, { url: "https://x/login" })).toEqual({});
+    expect(t.sent).toHaveLength(0);
+    expect(t.log.rows.map((r) => [r.template, r.status, r.error_code])).toEqual([
+      ["owner_claimed", "skipped", "bounced"],
+      ["link_reissued", "skipped", "bounced"],
+    ]);
+    expect(t.notes.join("\n")).not.toMatch(/anna|mail\.ru/);
+    await m.send("email_change_code", ADDR, { code: "123456", minutes: 10, side: "old", masked: "n•••@e•••.kz" });
+    expect(t.sent).toHaveLength(1);
+  });
+
+  it("сбой пометки не ломает письмо", async () => {
+    const t = setup([{ ok: false, kind: "reject", code: "smtp-550" }]);
+    t.deps.bounces = { mark: async () => Promise.reject(new Error("db")), clear: async () => undefined, isBounced: async () => false };
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(new TransportMailer(t.deps).send("owner_claimed", ADDR, CLAIMED)).rejects.toMatchObject({ kind: "rejected" });
+    expect(t.log.rows[0]).toMatchObject({ status: "rejected" });
+    err.mockRestore();
   });
 });

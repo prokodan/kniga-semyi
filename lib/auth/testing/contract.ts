@@ -301,6 +301,34 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(await h.store.openEmailChange(a.accountId)).toBeNull();
     });
 
+    it("Т7а (#1036): «почта не принимает письма» — пометка по HMAC, первый отказ не перезаписывается; вход по коду и смена почты снимают", async () => {
+      const a = await login("bounce@e.kz");
+      const hm = emailHmac(keys.pepper, "bounce@e.kz");
+      expect(await h.store.emailBounced(hm)).toBe(false);
+      expect(await svc.emailBouncedAt(a.accountId)).toBeNull();
+      await h.store.setEmailBounced(hm, "2027-01-10T09:00:00.000Z");
+      await h.store.setEmailBounced(hm, "2027-01-10T10:00:00.000Z"); // повторный отказ — время первого остаётся
+      expect(await h.store.emailBounced(hm)).toBe(true);
+      expect(new Date((await svc.emailBouncedAt(a.accountId))!).toISOString()).toBe("2027-01-10T09:00:00.000Z");
+      await h.store.setEmailBounced(emailHmac(keys.pepper, "nobody@e.kz"), "2027-01-10T09:00:00.000Z"); // чужого аккаунта нет — ничего
+      // письмо снова принято → снято
+      await h.store.setEmailBounced(hm, null);
+      expect(await h.store.emailBounced(hm)).toBe(false);
+      // вход по коду доказывает, что ящик живой
+      await h.store.setEmailBounced(hm, "2027-01-10T09:00:00.000Z");
+      tick(2 * 60_000);
+      await login("bounce@e.kz");
+      expect(await svc.emailBouncedAt(a.accountId)).toBeNull();
+      // смена почты — новая почта без пометки
+      tick(2 * 60_000);
+      const me = (await svc.getSession((await login("bounce@e.kz")).token))!;
+      await h.store.setEmailBounced(hm, "2027-01-10T09:00:00.000Z");
+      expect(await svc.requestEmailChange({ session: me, newEmail: "fresh@e.kz", ip })).toMatchObject({ ok: true });
+      const r = await svc.confirmEmailChange({ session: me, oldCode: mail.lastChangeCode("bounce@e.kz")!, newCode: mail.lastChangeCode("fresh@e.kz")!, ip });
+      expect(r).toMatchObject({ ok: true });
+      expect(await svc.emailBouncedAt(a.accountId)).toBeNull();
+    });
+
     it("смена почты: 5 неверных — заявка погашена; другая сессия не подтверждает; срок 10 минут; повтор не раньше 60 с", async () => {
       const a = await login("lim@e.kz");
       tick(2 * 60_000);

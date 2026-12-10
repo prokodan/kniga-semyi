@@ -587,6 +587,40 @@ describe("S3d (#1013): одно списание — один открытый �
     expect(total).toBe(12_900 + 4_000);
   });
 
+  it("Т7а (#1041): два уведомления «оплачено» по двум заказам одного товара одновременно — одно право, один возврат", async () => {
+    const s = world();
+    const a = await s.open("book.digital.standard"); // вкладка 1 ушла к провайдеру
+    const b = await s.open("book.digital.full"); // вкладка 2: другая корзина → a закрыт, но у провайдера его платёж ещё открыт
+    expect((await s.p.getStatus(a.id))?.status).toBe("cancelled");
+    const [ra, rb] = await Promise.all([s.pay(a), s.pay(b)]);
+    expect([ra.ok, rb.ok]).toEqual([true, true]);
+    const rows = await Promise.all([s.p.getStatus(a.id), s.p.getStatus(b.id)]);
+    const refunded = rows.filter((o) => o?.status === "refunded");
+    expect(refunded).toHaveLength(1);
+    expect(refunded[0]).toMatchObject({ refund_request_reason: "duplicate" });
+    expect(rows.filter((o) => o?.status === "paid")).toHaveLength(1);
+    expect(s.store.entitlements.filter((e) => !e.revoked_at)).toHaveLength(1);
+    expect(s.alerts).toHaveLength(1);
+    expect(s.alerts[0]).not.toContain(FAM);
+    expect(s.paid).toHaveLength(1); // чек и order_paid — только за оставшуюся покупку
+    expect(await s.p.rightState(FAM, "book")).toBe("active");
+    // повтор обоих уведомлений ничего не меняет и второго возврата нет
+    await Promise.all([s.pay(a), s.pay(b)]);
+    expect(s.store.orders.filter((o) => o.status === "refunded")).toHaveLength(1);
+    expect(s.alerts).toHaveLength(1);
+  });
+
+  it("Т7а (#1041): гонка трёх уведомлений — права только у одного заказа", async () => {
+    const s = world();
+    const o1 = await s.open("book.digital.short");
+    const o2 = await s.open("book.digital.standard");
+    const o3 = await s.open("book.digital.full");
+    await Promise.all([s.pay(o1), s.pay(o2), s.pay(o3)]);
+    expect(s.store.orders.filter((o) => o.status === "paid")).toHaveLength(1);
+    expect(s.store.orders.filter((o) => o.status === "refunded" && o.refund_request_reason === "duplicate")).toHaveLength(2);
+    expect(s.store.entitlements.filter((e) => !e.revoked_at)).toHaveLength(1);
+  });
+
   it("законные покупки не задеты: повтор уведомления старого заказа после доплаты — без возврата; печать с зачётом", async () => {
     const s = world();
     const short = await s.open("book.digital.short");

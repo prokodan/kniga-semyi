@@ -11,7 +11,7 @@ export const MAIL_JOB_ATTEMPTS = 6;
 export const MAIL_JOB_BACKOFF = { baseMs: 2 * 60_000, capMs: 30 * 60_000 } as const;
 
 const AAD = "mail-job:v1";
-const RETRYABLE: ReadonlySet<string> = new Set<MailTemplate>(["owner_claimed", "receipt", "deletion_scheduled", "export_ready", "export_failed", "email_changed"]);
+const RETRYABLE: ReadonlySet<string> = new Set<MailTemplate>(["owner_claimed", "receipt", "deletion_scheduled", "export_ready", "export_failed", "email_changed", "link_reissued"]);
 
 interface Sealed {
   template: MailTemplate;

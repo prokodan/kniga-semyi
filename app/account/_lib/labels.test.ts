@@ -1,8 +1,12 @@
 // S2d: подписи журнала доступа в кабинете — роль вместо имени, понятные причины, без внутренних путей.
 import { describe, expect, it } from "vitest";
+import { REISSUE_ACTION } from "@/app/admin/families/_lib/reissue";
 import { ACTOR_RU, LOG_ACTION_RU, orderTitle, reasonRu, resourceRu } from "./labels";
 
 describe("журнал доступа: подписи", () => {
+  it("Т7а: перевыпуск ссылки оператором (/admin/families) подписан, а не «действие сервиса»", () => {
+    expect(LOG_ACTION_RU[REISSUE_ACTION]).toBe("выпустил новую ссылку на книгу");
+  });
   it("кто — роль сотрудника, не имя", () => {
     expect(ACTOR_RU.operator).toBe("Сотрудник поддержки");
     expect(ACTOR_RU.superadmin).toBe("Администратор сервиса");

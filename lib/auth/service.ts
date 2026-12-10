@@ -7,7 +7,7 @@
 //  • код привязан к браузеру: challenge из httpOnly-cookie (в базе — HMAC), подсмотренный код в чужом браузере не входит;
 //  • ответ на запрос кода не зависит от того, есть ли аккаунт («вход = регистрация»);
 //  • сессия — 30 дней скользящая, предел 180 дней; верный код = «код ещё раз» на 10 минут (опасные действия);
-//  • в базе нет почты и кода открытым текстом; в логах — только «код отправлен на ***@домен».
+//  • в базе нет почты и кода открытым текстом; в логах — только шаблон и короткий HMAC адреса (Т7а, #1039).
 import { randomUUID } from "node:crypto";
 import { sameSecret } from "@/lib/db/token-core";
 import { MailError, type Mailer } from "@/lib/mail/port";
@@ -429,6 +429,11 @@ export class AuthService {
     const a = await this.d.store.accountById(accountId);
     const plain = a ? decryptField(this.d.keys.key, a.email_enc, emailAad(a.email_hmac)) : null;
     return plain ? maskEmail(plain) : null;
+  }
+
+  /** Т7а (#1036): с какого момента почта аккаунта не принимает письма (null — принимает). Для предупреждения в кабинете. */
+  async emailBouncedAt(accountId: string): Promise<string | null> {
+    return (await this.d.store.accountById(accountId))?.email_bounced_at ?? null;
   }
 
   /** Владелец книги для баннера на странице семьи: маска почты и когда привязали. */

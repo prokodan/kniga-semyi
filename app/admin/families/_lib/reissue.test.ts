@@ -9,6 +9,7 @@ const base = { familyId: FAM, reason: "incident", ticket: "#42", actorId: "admin
 function deps(over: Partial<ReissueDeps> = {}) {
   const calls: string[] = [];
   const d: ReissueDeps = {
+    allowed: vi.fn(() => true),
     family: vi.fn(async () => ({ isDemo: false })),
     log: vi.fn(async () => void calls.push("log")),
     reissue: vi.fn(async () => (calls.push("reissue"), { token: TOKEN, revoked: 2 })),
@@ -45,6 +46,20 @@ describe("reissueFlow", () => {
       expect((await reissueFlow({ ...base, ...bad }, d)).ok).toBe(false);
       expect(d.log).not.toHaveBeenCalled();
     }
+  });
+
+  it("Т7а (#1016 п. 4): права спрашиваются всегда — и для неверного id; нет права — отказ до журнала и перевыпуска", async () => {
+    const no = deps({ allowed: vi.fn(() => false) });
+    for (const familyId of [FAM, "x", null]) {
+      expect(await reissueFlow({ ...base, familyId }, no.d)).toMatchObject({ ok: false, error: "forbidden" });
+    }
+    expect(no.d.allowed).toHaveBeenCalledWith(FAM);
+    expect(no.d.allowed).toHaveBeenCalledWith(null);
+    expect(no.d.log).not.toHaveBeenCalled();
+    expect(no.d.reissue).not.toHaveBeenCalled();
+    const yes = deps();
+    await reissueFlow({ ...base, familyId: "x" }, yes.d);
+    expect(yes.d.allowed).toHaveBeenCalledWith(null); // неверный id: право всё равно спрошено, отказ — «неизвестная семья»
   });
 
   it("демо тоже перевыпускается (в тревоге — пометка «демо»)", async () => {

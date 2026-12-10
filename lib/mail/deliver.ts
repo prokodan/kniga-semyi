@@ -6,10 +6,12 @@
 //    а класть код в таблицу jobs нельзя ни в каком виде. Временный отказ → MailError("temporary") → экран «попробуйте через минуту»;
 //  • остальные письма при временном отказе уходят в очередь jobs («mail.send», повторы 4 раза с паузой — lib/mail/retry.ts);
 //  • отказ насовсем (ящика нет) → MailError("rejected"), письмо не повторяется; в журнале — rejected;
-//  • в журнал и в логи — только шаблон, короткий хэш адреса, статус и код («smtp-421»); адреса, кода и ответа сервера там нет.
+//  • в журнал и в логи — только шаблон, короткий хэш адреса, статус и код («smtp-421»); адреса, кода и ответа сервера там нет;
+//  • Т7а (#1036): отказ насовсем помечает аккаунт «почта не принимает письма» (accounts.email_bounced_at по HMAC адреса), принятое
+//    письмо пометку снимает; пока пометка стоит, письма без кода на этот адрес не шлём (в журнале — skipped / bounced).
 import { randomUUID } from "node:crypto";
 import { safeCode, type MailLogStore, type MailStatus } from "./log";
-import { CODE_TEMPLATES, MailError, render, type MailParams, type MailTemplate, type Mailer, type Rendered, type SendResult } from "./port";
+import { CODE_TEMPLATES, hashTag, MailError, render, type MailParams, type MailTemplate, type Mailer, type Rendered, type SendResult } from "./port";
 import { addressDomain, type Delivery, type Transport } from "./transport";
 
 export interface DeliverDeps {
@@ -21,13 +23,24 @@ export interface DeliverDeps {
   toHmac(to: string): string | null;
   /** Поставить письмо в очередь повторов; false — очереди нет (jobs_v2 выключен) или не встало. Адрес и код — не в открытом виде. */
   retryLater?(template: MailTemplate, to: string, params: unknown): Promise<boolean>;
+  /** Т7а (#1036): пометка «почта не принимает письма» по HMAC адреса; нет — пометок не ведём. */
+  bounces?: BounceMarks;
   /** Строка в лог сервера (по умолчанию console.info). Без адреса. */
   note?(line: string): void;
   now?(): Date;
 }
 
-/** Короткая метка адреса для логов: 8 знаков HMAC. Сам адрес в лог не попадает. */
-export const hashTag = (hmac: string | null) => (hmac ? `h:${hmac.slice(0, 8)}` : "h:?");
+/** Т7а (#1036): пометка аккаунта по HMAC почты (хранилище входа, accounts.email_bounced_at). */
+export interface BounceMarks {
+  /** Адрес отклонён насовсем — пометить (время первого отказа). */
+  mark(toHmac: string, at: string): Promise<void>;
+  /** Письмо на адрес принято — снять пометку. */
+  clear(toHmac: string): Promise<void>;
+  isBounced(toHmac: string): Promise<boolean>;
+}
+
+/** Короткая метка адреса для логов: 8 знаков HMAC (общая с адаптером console — lib/mail/port.ts). */
+export { hashTag } from "./port";
 
 /**
  * Одна попытка: письмо → транспорт → запись в журнал. retry — решение о повторе принимает вызывающий через canRetry():
@@ -60,6 +73,12 @@ export async function deliverLogged(
 
   const hmac = d.toHmac(to);
   const code = delivery.ok ? null : safeCode(delivery.code);
+  if (hmac && d.bounces && (status === "rejected" || status === "sent")) {
+    // сбой пометки не отменяет письмо и не меняет ответ
+    await (status === "rejected" ? d.bounces.mark(hmac, now.toISOString()) : d.bounces.clear(hmac)).catch((e: unknown) =>
+      console.error("[mail] пометка почты:", e instanceof Error ? e.message.slice(0, 120) : "ошибка"),
+    );
+  }
   (d.note ?? ((l) => console.info(l)))(`[mail] ${d.transport.name} ${template} ${hashTag(hmac)} ${status}${code ? ` (${code})` : ""}${o.attempt > 1 ? ` попытка ${o.attempt}` : ""}`);
   if (d.log && hmac) {
     await d.log
@@ -75,6 +94,14 @@ export class TransportMailer implements Mailer {
 
   async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult> {
     const rendered = render(template, params);
+    // Т7а (#1036): почта не принимает письма — шлём только коды (вход, смена почты: без них человек не сменит адрес)
+    if (!CODE_TEMPLATES.has(template) && this.d.bounces) {
+      const hmac = this.d.toHmac(to);
+      if (hmac && (await this.d.bounces.isBounced(hmac).catch(() => false))) {
+        await skipBounced(this.d, template, hmac);
+        return {};
+      }
+    }
     const queueable = !CODE_TEMPLATES.has(template) && Boolean(this.d.retryLater);
     let queued = false;
     const { delivery } = await deliverLogged(this.d, template, to, rendered, {
@@ -90,4 +117,13 @@ export class TransportMailer implements Mailer {
     if (queued) return {}; // уйдёт из очереди; вызывающему отказ не виден
     throw new MailError("temporary");
   }
+}
+
+/** Письмо не отправлено: адрес помечен «не принимает письма». В лог и журнал — шаблон, хэш, skipped / bounced. */
+async function skipBounced(d: DeliverDeps, template: MailTemplate, hmac: string): Promise<void> {
+  const now = d.now?.() ?? new Date();
+  (d.note ?? ((l) => console.info(l)))(`[mail] ${d.transport.name} ${template} ${hashTag(hmac)} skipped (bounced)`);
+  await d.log
+    ?.record({ template, to_hmac: hmac, driver: d.transport.name, status: "skipped", attempt: 1, error_code: "bounced", message_id: null }, now.toISOString())
+    .catch((e: unknown) => console.error("[mail] журнал:", e instanceof Error ? e.message.slice(0, 120) : "ошибка"));
 }

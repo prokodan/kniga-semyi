@@ -35,6 +35,7 @@ export interface Accounts {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
   last_login_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   deleted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  email_bounced_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface AiCache {

@@ -24,6 +24,8 @@ export interface AccountRow {
   email_enc: string;
   created_at: string;
   last_login_at: string | null;
+  /** Т7а (#1036): почта не принимает письма (SMTP 5xx на адрес) — с какого момента; null / нет — принимает. */
+  email_bounced_at?: string | null;
 }
 
 export interface SessionRow {
@@ -92,7 +94,15 @@ export interface AuthStore {
   accountById(id: string): Promise<AccountRow | null>;
   /** Создать аккаунт (гонка двух входов одной почтой — вернуть существующий). */
   createAccount(emailHmac: string, emailEnc: string, at: string): Promise<{ account: AccountRow; created: boolean }>;
+  /** Вход по коду: last_login_at; почта доказала, что принимает письма, — пометка «не принимает» снимается (#1036). */
   touchLogin(id: string, at: string): Promise<void>;
+  /**
+   * Т7а (#1036): почта с этим HMAC не принимает письма (at — пометить, если ещё не помечена) или снова принимает (null — снять).
+   * Аккаунта с такой почтой нет — ничего.
+   */
+  setEmailBounced(emailHmac: string, at: string | null): Promise<void>;
+  /** Т7а (#1036): помечена ли почта с этим HMAC как «не принимает письма». */
+  emailBounced(emailHmac: string): Promise<boolean>;
 
   insertSession(row: Omit<SessionRow, "id" | "revoked_at" | "last_seen_at"> & { token_hash: string }): Promise<string>;
   sessionByHash(tokenHash: string): Promise<SessionRow | null>;
@@ -202,7 +212,16 @@ export class MemoryAuthStore implements AuthStore {
   }
   async touchLogin(id: string, at: string) {
     const a = this.accounts.find((x) => x.id === id);
-    if (a) a.last_login_at = at;
+    if (a) Object.assign(a, { last_login_at: at, email_bounced_at: null });
+  }
+  async setEmailBounced(emailHmac: string, at: string | null) {
+    const a = this.accounts.find((x) => x.email_hmac === emailHmac);
+    if (!a) return;
+    if (at === null) a.email_bounced_at = null;
+    else a.email_bounced_at ??= at;
+  }
+  async emailBounced(emailHmac: string) {
+    return Boolean(this.accounts.find((x) => x.email_hmac === emailHmac)?.email_bounced_at);
   }
 
   async insertSession(row: Omit<SessionRow, "id" | "revoked_at" | "last_seen_at"> & { token_hash: string }) {
@@ -276,6 +295,7 @@ export class MemoryAuthStore implements AuthStore {
     if (!a) return "gone" as const;
     a.email_hmac = o.newHmac;
     a.email_enc = o.newEnc;
+    a.email_bounced_at = null;
     await this.revokeAll(o.accountId, o.at, o.exceptSessionId);
     return "ok" as const;
   }

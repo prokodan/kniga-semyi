@@ -7,7 +7,7 @@ import "server-only";
 // С драйвером smtp код на экран не выводится никогда: письмо уходит по-настоящему.
 import { authEnv } from "@/lib/auth/config";
 import { emailHmac } from "@/lib/auth/core";
-import { mailLogStore } from "@/lib/db/auth";
+import { authStore, mailLogStore } from "@/lib/db/auth";
 import { appEnv } from "@/lib/hosting";
 import { jobsOn, enqueueJob } from "@/lib/jobs/client";
 import { randomUUID } from "node:crypto";
@@ -112,12 +112,17 @@ export function deliverDeps(): DeliverDeps | null {
   const s = setup();
   if (!s.transport || !s.sender) return null;
   const e = authEnv();
+  const accounts = authStore();
   return {
     transport: s.transport,
     sender: s.sender,
     replyTo: s.replyTo,
     log: mailLogStore(),
     toHmac: (to) => (e.ok ? emailHmac(e.keys.pepper, to) : null),
+    // Т7а (#1036): «почта не принимает письма» — в аккаунте (accounts.email_bounced_at), по тому же HMAC, что mail_log
+    bounces: accounts
+      ? { mark: (h, at) => accounts.setEmailBounced(h, at), clear: (h) => accounts.setEmailBounced(h, null), isBounced: (h) => accounts.emailBounced(h) }
+      : undefined,
     retryLater,
   };
 }
@@ -125,5 +130,9 @@ export function deliverDeps(): DeliverDeps | null {
 export function getMailer(): Mailer {
   const d = deliverDeps();
   if (d) return new TransportMailer(d);
-  return mailMode() === "dev" ? new DevMailer() : new LogMailer();
+  // Т7а (#1039): console — в лог короткий HMAC адреса (как mail_log), без домена
+  const e = authEnv();
+  const toHmac = (to: string) => (e.ok ? emailHmac(e.keys.pepper, to) : null);
+  const log = (l: string) => console.info(l);
+  return mailMode() === "dev" ? new DevMailer(log, toHmac) : new LogMailer(log, toHmac);
 }
