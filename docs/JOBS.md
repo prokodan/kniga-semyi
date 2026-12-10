@@ -186,7 +186,7 @@ Redeploy; если сделан шаг 5 — `active := true`. Таблица `j
 
 ### Как включить
 
-1. Превью / staging: `FLAGS_ON=*` (или `jobs_heavy`) при включённых `jobs_v2` и `accounts_v1`; применить миграцию `20261211130000_export_status.sql` (workflow `migrate`, `target: staging`).
+1. Превью / staging: `FLAGS_ON=*` (или `jobs_heavy`) при включённых `jobs_v2` и `accounts_v1`; применить миграцию `20261211140000_export_status.sql` (workflow `migrate`, `target: staging`).
 2. Проверка — «Проверка на staging» в PR А2д. Прод — отдельным PR «включить jobs_heavy».
 3. Откат — убрать флаг: прежний путь, незавершённая сборка дозавершится или выйдет по таймауту экрана.
 
