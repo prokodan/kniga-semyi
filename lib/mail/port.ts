@@ -1,15 +1,17 @@
 // S1б: порт писем Mailer (docs/v3/SPEC.md §4). Почтового провайдера ещё нет (решение Данила 10.12): адаптеры
 //   log — пишет в лог только «письмо <шаблон> → ***@домен», без кода и без адреса целиком (годится для Production);
 //   dev — то же плюс отдаёт код вызывающему, и экран входа показывает его. Только staging / локально.
-// Реальный провайдер (SMTP / API) — потом, после юриста: новый адаптер с тем же send(), шаблоны не меняются.
+// Реальный провайдер (SMTP / API) — потом, после юриста: новый адаптер с тем же send(), шаблоны не меняются. Шаблон receipt (Т3) готов, но отправка чека в потоке оплаты не подключена: пока адаптер log.
 // Чистый модуль: без окружения и server-only.
 import { logEmail } from "@/lib/auth/core";
 
-export type MailTemplate = "login_code" | "owner_claimed";
+export type MailTemplate = "login_code" | "owner_claimed" | "receipt";
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
   owner_claimed: { masked: string };
+  /** Т3 (#985): чек об оплате. Только суммы и названия позиций — без имён семей и рассказчиков, без ссылок с токеном. */
+  receipt: { ref: string; paidOn: string; lines: { title: string; amountKzt: number }[]; discountKzt: number; totalKzt: number };
 }
 
 export interface Rendered {
@@ -46,6 +48,26 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         `Код действует ${p.minutes} минут. Введите его на странице, с которой вы его запросили.`,
         "",
         "Если вы ничего не запрашивали — просто удалите это письмо: без кода в ваш аккаунт никто не войдёт.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "receipt") {
+    const p = params as MailParams["receipt"];
+    const tenge = (n: number) => `${Math.round(n).toLocaleString("ru-RU")} ₸`;
+    return {
+      subject: `Чек №${p.ref} — «Книга семьи»`,
+      text: [
+        "Здравствуйте!",
+        "",
+        `Спасибо! Оплата от ${p.paidOn} получена.`,
+        "",
+        ...p.lines.map((l) => `• ${l.title} — ${tenge(l.amountKzt)}`),
+        ...(p.discountKzt > 0 ? [`Скидка и зачёт: −${tenge(p.discountKzt)}`] : []),
+        `Итого: ${tenge(p.totalKzt)}`,
+        "",
+        "Сохраните это письмо как чек. Если что-то не так — ответьте на него, мы разберёмся.",
         "",
         "Книга семьи",
       ].join("\n"),

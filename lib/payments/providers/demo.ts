@@ -3,6 +3,10 @@
 //              режим instant (по умолчанию) — подписанное уведомление «оплачено» сразу (confirmation), сервер проводит его
 //              тем же handleWebhook, что и HTTP-вебхук;
 //   parseWebhook → проверка HMAC-SHA256 тела секретом (timingSafeEqual), иначе null;
+//   status   → у демо нет внешнего состояния, поэтому отвечает по режиму (сверка зависших, задание payments.reconcile):
+//              instant — «paid» (провайдер «подтвердил бы» платёж, уведомление потерялось по дороге),
+//              redirect — «failed» (человек не дошёл до страницы оплаты за отведённое время; поздняя оплата всё равно пройдёт:
+//              failed → paid разрешён);
 //   refund   → «возврат проведён» сразу.
 // Секрет — DEMO_PAY_SECRET (или CRON_SECRET); подпись демо не защищает деньги (их нет), она проверяет, что путь
 // «уведомление → статус → права» тот же, что у настоящего провайдера.
@@ -85,7 +89,7 @@ export function createDemoProvider(o: DemoOptions): DemoProvider {
       };
     },
     async status() {
-      return null; // у демо нет внешнего состояния: правда — в orders
+      return o.flow === "instant" ? "paid" : "failed";
     },
     async refund() {
       return { providerRefundId: `demo_refund_${randomUUID()}`, status: "done" };

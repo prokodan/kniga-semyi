@@ -4,7 +4,7 @@
 import { ALERTS, KZT_PER_USD } from "./config";
 import type { DigestStats } from "./digest";
 import { almatyHour } from "./notify";
-import type { AiHour, Limits, QueueStats } from "./ops";
+import type { AiHour, Limits, PaymentsStuck, QueueStats } from "./ops";
 import type { AlertState } from "./store";
 import { escapeHtml as e } from "./telegram";
 import type { HealthResult } from "./texts";
@@ -21,6 +21,8 @@ export type AlertInput = {
   /** Сводка включена в 🔔 — иначе «не ушла» не тревога. */
   digestOn?: boolean;
   queue?: QueueStats | null;
+  /** Т3 (#984): зависшие платежи; undefined / null — не проверяли (payments_v2 выключен). */
+  payments?: PaymentsStuck | null;
   ai?: AiHour | null;
   limits?: Limits;
   limitCfg: { dbBytes: number; storageBytes: number };
@@ -79,6 +81,14 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
       const last = cron.last_run ? ` · последний запуск задания: ${e(cron.last_run.status)}` : " · запусков задания нет";
       out.push({ key: "digest", critical: false, text: `⏰ Сводка 09:00 не ушла к 09:15 (pg_cron bot-digest)${last}` });
     }
+  }
+
+  if (i.payments && i.payments.count > 0) {
+    out.push({
+      key: "payments_stuck",
+      critical: true,
+      text: `💳 Платежи без ответа провайдера дольше ${ALERTS.paymentStuckMin} мин: <b>${i.payments.count}</b>${i.payments.oldestMin !== null ? `, самый старый — ${i.payments.oldestMin} мин` : ""} — сверка их не закрыла`,
+    });
   }
 
   const q = i.queue;

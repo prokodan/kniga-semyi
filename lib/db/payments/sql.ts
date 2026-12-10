@@ -1,7 +1,8 @@
 // S1а: хранилище заказов и прав на Kysely + pg (каркас А3в, docs/REPOSITORY.md). Тот же контракт PaymentsStore, что у
 // памяти и supabase-js — один контрактный тест (lib/db/payments/store.test.ts, PGlite). Отличие: «оплачено → права» и
 // «возврат → снять права» — одной транзакцией (withTx), а не двумя шагами.
-import type { EntitlementRow, LegacyOrder, NewEntitlement, NewOrder, OrderRow, OrderStatus, PaymentEventRow, PaymentsStore, StatusPatch } from "@/lib/payments/store";
+import { linesOf } from "@/lib/payments/store";
+import type { EntitlementRow, LegacyOrder, NewEntitlement, NewOrder, OrderRow, OrderStatus, PaidBookLine, PaymentEventRow, PaymentsStore, StatusPatch } from "@/lib/payments/store";
 import { json, withTx, type DbOrTx } from "@/lib/db/sql/core";
 
 async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
@@ -222,6 +223,61 @@ export class SqlPaymentsStore implements PaymentsStore {
         .execute(),
     );
     return rows.map((r) => ({ ...asLegacy(r), is_demo: Boolean(r.is_demo) }));
+  }
+
+  async staleOrders(statuses: readonly OrderStatus[], before: string, limit: number) {
+    const rows = await tagged("orders", () =>
+      this.db
+        .selectFrom("orders")
+        .select(ORDER_COLS)
+        .where("status", "in", [...statuses])
+        .where("created_at", "<", before)
+        .orderBy("created_at", "asc")
+        .orderBy("number", "asc")
+        .limit(limit)
+        .execute(),
+    );
+    return rows.map(asOrder);
+  }
+
+  async paidWithoutRights(since: string, limit: number) {
+    const rows = await tagged("orders", () =>
+      this.db
+        .selectFrom("orders")
+        .select(ORDER_COLS)
+        .where("status", "=", "paid")
+        .where("paid_at", ">=", since)
+        .where((eb) => eb.not(eb.exists(eb.selectFrom("entitlements").select("entitlements.id").whereRef("entitlements.order_id", "=", "orders.id"))))
+        .orderBy("paid_at", "asc")
+        .limit(limit)
+        .execute(),
+    );
+    return rows.map(asOrder);
+  }
+
+  async paidBookFamilies(from: string, to: string) {
+    const rows = await tagged("entitlements", () =>
+      this.db
+        .selectFrom("entitlements")
+        .innerJoin("families", "families.id", "entitlements.family_id")
+        .select("entitlements.family_id")
+        .distinct()
+        .where("entitlements.sku", "like", "book.%")
+        .where("entitlements.revoked_at", "is", null)
+        .where("entitlements.source", "in", ["order", "migration"])
+        .where("families.is_demo", "=", false)
+        .where("families.created_at", ">=", from)
+        .where("families.created_at", "<", to)
+        .execute(),
+    );
+    return rows.length;
+  }
+
+  async paidBookLines(from: string, to: string, limit: number): Promise<PaidBookLine[]> {
+    const rows = await tagged("orders", () =>
+      this.db.selectFrom("orders").select("items").where("status", "=", "paid").where("paid_at", ">=", from).where("paid_at", "<", to).orderBy("paid_at", "asc").limit(limit).execute(),
+    );
+    return rows.flatMap((o) => linesOf(o.items));
   }
 }
 

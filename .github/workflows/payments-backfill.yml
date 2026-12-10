@@ -1,0 +1,64 @@
+name: payments-backfill
+
+# Т3: перенос оплаченных демо-заказов (demo_orders) в orders + entitlements (S1а, Р12) — scripts/payments-backfill.ts.
+# Только вручную, по команде Данила. По умолчанию staging и dry run (только план). Идемпотентно: повтор ничего не дублирует.
+# Порядок на проде: сначала dry run, потом apply, и только потом включать флаг payments_v2 (иначе воронка бота недосчитает).
+# Отчёт — без имён, текстов, токенов и контактов: короткие id, суммы, SKU. Результат — в Summary запуска.
+# Секреты по target — как в delete-families: prod — NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY,
+# staging — STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Какая база: prod — боевая, staging — база превью"
+        type: choice
+        options: [prod, staging]
+        default: staging
+      families:
+        description: "Только эти семьи: начала id (≥ 4 символа) через запятую. Пусто — все"
+        required: false
+        default: ""
+      apply:
+        description: "Записать (иначе только показать план)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payments-backfill-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 15
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      PB_TARGET: ${{ inputs.target || 'staging' }}
+      PB_FAMILIES: ${{ inputs.families }}
+      PB_APPLY: ${{ inputs.apply && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Выбор базы
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
+          echo "::add-mask::$key"
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Перенос
+        run: npx tsx scripts/payments-backfill.ts | tee backfill.log
+      - name: Summary
+        if: always() && hashFiles('backfill.log') != ''
+        run: |
+          { echo "### payments-backfill · $TARGET · $([ "$PB_APPLY" = "1" ] && echo ЗАПИСЬ || echo 'dry run')"; echo '```'; cat backfill.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

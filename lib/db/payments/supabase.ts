@@ -3,6 +3,7 @@
 // сравнением-и-заменой, затем upsert прав с ignoreDuplicates; повтор вызова доводит оборванный шаг.
 // Ошибки — «<таблица>: <текст>», без данных семьи.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { linesOf } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -203,5 +204,69 @@ export class SupabasePaymentsStore implements PaymentsStore {
       if (rows.length < page) break;
     }
     return out;
+  }
+
+  async staleOrders(statuses: readonly OrderStatus[], before: string, limit: number) {
+    const { data, error } = await this.db
+      .from("orders")
+      .select(ORDER_COLS)
+      .in("status", [...statuses])
+      .lt("created_at", before)
+      .order("created_at", { ascending: true })
+      .limit(limit);
+    if (error) fail("orders", error);
+    return (data ?? []).map(asOrder);
+  }
+
+  async paidWithoutRights(since: string, limit: number) {
+    const { data, error } = await this.db.from("orders").select(ORDER_COLS).eq("status", "paid").gte("paid_at", since).order("paid_at", { ascending: true }).limit(limit);
+    if (error) fail("orders", error);
+    const paid = (data ?? []).map(asOrder);
+    if (paid.length === 0) return [];
+    const { data: ents, error: e2 } = await this.db
+      .from("entitlements")
+      .select("order_id")
+      .in(
+        "order_id",
+        paid.map((o) => o.id),
+      );
+    if (e2) fail("entitlements", e2);
+    const has = new Set(((ents ?? []) as { order_id: string | null }[]).map((e) => e.order_id));
+    return paid.filter((o) => !has.has(o.id));
+  }
+
+  async paidBookFamilies(from: string, to: string) {
+    const out = new Set<string>();
+    const page = 1000;
+    for (let at = 0; ; at += page) {
+      const { data, error } = await this.db
+        .from("entitlements")
+        .select("family_id, families!inner(id)")
+        .like("sku", "book.%")
+        .is("revoked_at", null)
+        .in("source", ["order", "migration"])
+        .eq("families.is_demo", false)
+        .gte("families.created_at", from)
+        .lt("families.created_at", to)
+        .order("id", { ascending: true })
+        .range(at, at + page - 1);
+      if (error) fail("entitlements", error);
+      for (const r of (data ?? []) as { family_id: string }[]) out.add(r.family_id);
+      if ((data ?? []).length < page) break;
+    }
+    return out.size;
+  }
+
+  async paidBookLines(from: string, to: string, limit: number) {
+    const { data, error } = await this.db
+      .from("orders")
+      .select("items")
+      .eq("status", "paid")
+      .gte("paid_at", from)
+      .lt("paid_at", to)
+      .order("paid_at", { ascending: true })
+      .limit(limit);
+    if (error) fail("orders", error);
+    return ((data ?? []) as { items: unknown }[]).flatMap((o) => linesOf(o.items));
   }
 }

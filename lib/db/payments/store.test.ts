@@ -92,6 +92,45 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect(await s.revokeOrder(o.id, new Date().toISOString(), "test")).toBe(0);
     });
 
+    it("Т3 сверка: staleOrders — по статусу и возрасту, старые первыми; paidWithoutRights — оплачен, а прав нет", async () => {
+      const f = await fam();
+      const a = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      const b = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      await s.setStatus(b.order.id, ["created"], { status: "pending", provider_ref: `demo_${b.order.id}` });
+      const future = new Date(Date.now() + 3_600_000).toISOString();
+      const past = new Date(Date.now() - 3_600_000).toISOString();
+      const mine = async (st: ("created" | "pending" | "paid")[], before: string) => (await s.staleOrders(st, before, 1000)).filter((o) => o.family_id === f).map((o) => o.id);
+      expect(await mine(["created", "pending"], future)).toEqual([a.order.id, b.order.id]);
+      expect(await mine(["pending"], future)).toEqual([b.order.id]);
+      expect(await mine(["created", "pending"], past)).toEqual([]); // ещё не «зависли»
+      const paidAt = new Date().toISOString();
+      await s.markPaid(a.order.id, ["created"], { status: "paid", paid_at: paidAt }, []); // статус записан, права — нет
+      const orphan = async () => (await s.paidWithoutRights(past, 1000)).filter((o) => o.family_id === f).map((o) => o.id);
+      expect(await orphan()).toEqual([a.order.id]);
+      await s.grant([{ family_id: f, sku: "book.digital.standard", source: "order", order_id: a.order.id }]);
+      expect(await orphan()).toEqual([]);
+      expect(await s.paidWithoutRights(future, 1000)).toEqual([]); // слишком давно — не трогаем
+    });
+
+    it("Т3 метрики: paidBookLines — только позиции книг оплаченных заказов окна, с зачётом, без id семей", async () => {
+      const f = await fam();
+      const o: NewOrder = {
+        ...order(f, `k-${crypto.randomUUID()}`, 24_321),
+        items: [
+          { sku: "book.print.standard", title: "Печатная · Стандарт", unitKzt: 39_900, discountKzt: 15_579, totalKzt: 24_321, rule: "print_credit", creditKzt: 14_900 },
+          { sku: "extra.tale2", title: "Сказка", unitKzt: 0, discountKzt: 0, totalKzt: 0, rule: null },
+        ],
+      };
+      const { order: ord } = await s.insertOrder(o);
+      const from = new Date(Date.now() - 60_000).toISOString();
+      const to = new Date(Date.now() + 3_600_000).toISOString();
+      expect((await s.paidBookLines(from, to, 1000)).filter((l) => l.totalKzt === 24_321)).toEqual([]); // ещё не оплачен
+      await s.markPaid(ord.id, ["created"], { status: "paid", paid_at: new Date().toISOString() }, []);
+      const lines = (await s.paidBookLines(from, to, 1000)).filter((l) => l.totalKzt === 24_321);
+      expect(lines).toEqual([{ sku: "book.print.standard", totalKzt: 24_321, creditKzt: 14_900 }]);
+      expect(await s.paidBookLines(new Date(Date.now() + 60_000).toISOString(), to, 1000)).toEqual([]);
+    });
+
     it("уведомление провайдера — один раз (provider, event_id)", async () => {
       const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
       expect(await s.recordEvent(e)).toBe(true);
@@ -156,5 +195,39 @@ describe("только база", () => {
       ["real", "tale2", ["tale2"], 6_900, false],
     ]);
     expect((await s.legacyOrders(real)).map((r) => r.product)).toEqual(["tale2"]);
+  });
+});
+
+describe("Т3: воронка «оплачено» для бота — семьи (не демо) окна с оплаченной книгой", () => {
+  const W = { from: "2020-03-01T00:00:00.000Z", to: "2020-04-01T00:00:00.000Z" };
+  const inW = "2020-03-10T00:00:00.000Z";
+  const grant = (f: string, sku: string, source: "order" | "migration" | "gift" | "demo" | "org") => ({ family_id: f, sku, source, order_id: null as string | null });
+
+  it("Kysely: считаются семьи окна с book.* из заказа или переноса; подарок, демо-семья, возврат и чужое окно — нет", async () => {
+    const s = new SqlPaymentsStore(db);
+    const mk = async (created: string, isDemo = false) => {
+      const id = crypto.randomUUID();
+      await db.insertInto("families").values({ id, name: "Тест", is_demo: isDemo, created_at: created }).execute();
+      return id;
+    };
+    const paid = await mk(inW);
+    const migrated = await mk(inW);
+    const gifted = await mk(inW);
+    const demoFam = await mk(inW, true);
+    const outside = await mk("2020-05-01T00:00:00.000Z");
+    const refunded = await mk(inW);
+    await s.grant([grant(paid, "book.print.standard", "order"), grant(migrated, "book.digital.standard", "migration"), grant(gifted, "book.digital.full", "gift")]);
+    await s.grant([grant(demoFam, "book.digital.standard", "order"), grant(outside, "book.digital.standard", "order"), grant(refunded, "book.digital.standard", "order")]);
+    await s.grant([grant(paid, "book.digital.short", "order")]);
+    await db.updateTable("entitlements").set({ revoked_at: new Date().toISOString() }).where("family_id", "=", refunded).execute();
+    expect(await s.paidBookFamilies(W.from, W.to)).toBe(2);
+    expect(await s.paidBookFamilies("2020-05-01T00:00:00.000Z", "2020-06-01T00:00:00.000Z")).toBe(1);
+  });
+
+  it("память: та же логика по заданным семьям", async () => {
+    const s = new MemoryPaymentsStore();
+    s.families.push({ id: "a", created_at: inW, is_demo: false }, { id: "b", created_at: inW, is_demo: true }, { id: "c", created_at: "2020-05-01T00:00:00.000Z", is_demo: false });
+    await s.grant([grant("a", "book.digital.standard", "order"), grant("b", "book.digital.standard", "order"), grant("c", "book.digital.standard", "order")]);
+    expect(await s.paidBookFamilies(W.from, W.to)).toBe(1);
   });
 });

@@ -132,13 +132,16 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     expect(a.amountKzt).toBe(59_900);
   });
 
-  it("вторая книга −20 %, код общины −15 % (предпросмотр и заказ), чужой код — 400", async () => {
+  it("повышение тарифа — доплата разницы, печать после цифры — зачёт (не вторая книга); код общины −15 %, чужой код — 400", async () => {
     const { token } = await newFamily();
     expect((await familyOf(token)).preview.amountKzt).toBe(14_900);
-    await pay(token, { plan: "digital-1", idempotencyKey: crypto.randomUUID() });
-    expect((await familyOf(token)).preview.amountKzt).toBe(11_920);
+    await pay(token, { plan: "digital-1", idempotencyKey: crypto.randomUUID() }); // «Короткая» 12 900
+    const up = (await familyOf(token)).preview; // «Стандарт» после «Короткой» — доплата
+    expect(up).toMatchObject({ amountKzt: 2_000, discountKzt: 12_900 });
     const second = await (await pay(token, { plan: "digital-2", idempotencyKey: crypto.randomUUID() })).json();
-    expect(second).toMatchObject({ amountKzt: 11_920, discountKzt: 2_980 });
+    expect(second).toMatchObject({ amountKzt: 2_000, discountKzt: 12_900, status: "paid" });
+    const print = await (await pay(token, { plan: "print-1", idempotencyKey: crypto.randomUUID() })).json();
+    expect(print).toMatchObject({ amountKzt: 25_000, discountKzt: 14_900, status: "paid" });
 
     const other = (await newFamily()).token;
     const pv = await (await pay(other, { plan: "digital-2", code: " акнц ", preview: true })).json();

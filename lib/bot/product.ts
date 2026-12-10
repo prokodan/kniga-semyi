@@ -188,18 +188,19 @@ export function centerLines(m: ProductMetrics): string[] {
 
 // ---------- /unit ----------
 
-export type UnitInput = { period: UnitPeriod; window: Window; books: UnitBook[] | null; buckets: Bucket[]; alertShare?: number };
+/** priceKzt — средняя цена цифровой книги из orders (payments_v2); нет — константа BOOK_PRICE_KZT. */
+export type UnitInput = { period: UnitPeriod; window: Window; books: UnitBook[] | null; buckets: Bucket[]; alertShare?: number; priceKzt?: number | null };
 
 const UNIT_TITLE: Record<UnitPeriod, string> = { day: "сегодня", week: "эта неделя", month: "этот месяц", quarter: "этот квартал", year: "этот год" };
 const usd2 = (n: number | null) => (n === null ? "—" : `$${n.toFixed(2)}`);
-const priceShare = (u: number | null) => (u === null ? "—" : `${((u * KZT_PER_USD * 100) / BOOK_PRICE_KZT).toFixed(1).replace(".", ",")}%`);
+const priceShare = (u: number | null, price = BOOK_PRICE_KZT) => (u === null ? "—" : `${((u * KZT_PER_USD * 100) / price).toFixed(1).replace(".", ",")}%`);
 const tenge = (u: number) => `${Math.round(u * KZT_PER_USD).toLocaleString("ru-RU")} ₸`;
 
 /** Тревога /unit: p90 расхода ИИ на книгу выше доли цены. null — мало книг (< K_MIN) или нет данных. */
-export function unitAlarm(books: readonly UnitBook[], alertShare = UNIT_ALERT_SHARE_DEFAULT): { p90Usd: number; limitUsd: number; over: boolean } | null {
+export function unitAlarm(books: readonly UnitBook[], alertShare = UNIT_ALERT_SHARE_DEFAULT, price = BOOK_PRICE_KZT): { p90Usd: number; limitUsd: number; over: boolean } | null {
   const s = unitStats(books);
   if (s.n < K_MIN || s.p90 === null) return null;
-  const limitUsd = (BOOK_PRICE_KZT * alertShare) / KZT_PER_USD;
+  const limitUsd = (price * alertShare) / KZT_PER_USD;
   return { p90Usd: s.p90, limitUsd, over: s.p90 > limitUsd };
 }
 
@@ -208,13 +209,15 @@ export function unitText(u: UnitInput): string {
   if (!u.books) return `${title}\nБаза не ответила.`;
   const alertShare = u.alertShare ?? UNIT_ALERT_SHARE_DEFAULT;
   const s = unitStats(u.books);
-  const lines = [title, `Цена «Стандарт»: ${BOOK_PRICE_KZT.toLocaleString("ru-RU")} ₸ · курс $1 = ${KZT_PER_USD} ₸ · расход ИИ семьи до вехи + 1 сутки.`];
+  const price = u.priceKzt && u.priceKzt > 0 ? u.priceKzt : BOOK_PRICE_KZT;
+  const priceLabel = u.priceKzt && u.priceKzt > 0 ? "Средняя цена книги по заказам" : "Цена «Стандарт»";
+  const lines = [title, `${priceLabel}: ${price.toLocaleString("ru-RU")} ₸ · курс $1 = ${KZT_PER_USD} ₸ · расход ИИ семьи до вехи + 1 сутки.`];
   if (s.n < K_MIN) {
     lines.push(`📚 Книг записано: <b>${k(s.n)}</b> — для медианы нужно не меньше ${K_MIN}.`);
   } else {
     lines.push(
       `📚 Книг записано: <b>${s.n}</b>`,
-      `🤖 ИИ на книгу: медиана <b>${usd2(s.p50)}</b> (${tenge(s.p50!)}, ${priceShare(s.p50)} цены) · p90 <b>${usd2(s.p90)}</b> (${priceShare(s.p90)}) · максимум ${usd2(s.max)} (${priceShare(s.max)})`,
+      `🤖 ИИ на книгу: медиана <b>${usd2(s.p50)}</b> (${tenge(s.p50!)}, ${priceShare(s.p50, price)} цены) · p90 <b>${usd2(s.p90)}</b> (${priceShare(s.p90, price)}) · максимум ${usd2(s.max)} (${priceShare(s.max, price)})`,
     );
   }
   if (u.buckets.length > 1) {
@@ -222,12 +225,12 @@ export function unitText(u: UnitInput): string {
       const inB = u.books!.filter((x) => Date.parse(x.at) >= b.from.getTime() && Date.parse(x.at) < b.to.getTime());
       const bs = unitStats(inB);
       const ok = bs.n >= K_MIN;
-      return `${b.label.padEnd(12)}${kCount(bs.n).padStart(5)}${(ok ? usd2(bs.p50) : "—").padStart(8)}${(ok ? usd2(bs.p90) : "—").padStart(8)}${(ok ? priceShare(bs.p90) : "—").padStart(7)}`;
+      return `${b.label.padEnd(12)}${kCount(bs.n).padStart(5)}${(ok ? usd2(bs.p50) : "—").padStart(8)}${(ok ? usd2(bs.p90) : "—").padStart(8)}${(ok ? priceShare(bs.p90, price) : "—").padStart(7)}`;
     });
     lines.push("<pre>" + e([`${"период".padEnd(12)}${"книг".padStart(5)}${"медиана".padStart(8)}${"p90".padStart(8)}${"цены".padStart(7)}`, ...rows].join("\n")) + "</pre>");
   }
-  const alarm = unitAlarm(u.books, alertShare);
-  const limit = `${Math.round(alertShare * 100)}% цены = ${usd2(alarm?.limitUsd ?? (BOOK_PRICE_KZT * alertShare) / KZT_PER_USD)}`;
+  const alarm = unitAlarm(u.books, alertShare, price);
+  const limit = `${Math.round(alertShare * 100)}% цены = ${usd2(alarm?.limitUsd ?? (price * alertShare) / KZT_PER_USD)}`;
   if (alarm) lines.push(alarm.over ? `🔴 <b>Тревога:</b> p90 ${usd2(alarm.p90Usd)} выше порога ${limit}` : `🟢 p90 ниже порога ${limit}`);
   lines.push("Периоды: /unit day · week · month · quarter · year");
   return lines.join("\n");
@@ -271,6 +274,8 @@ export type WeekInput = {
   prevCohort: ProductMetrics | null;
   unitBooks: UnitBook[] | null;
   unitAlertShare?: number;
+  /** Средняя цена цифровой книги по заказам (payments_v2); нет — BOOK_PRICE_KZT. */
+  unitPriceKzt?: number | null;
 };
 
 /** Рост к прошлой неделе: «+20%», «−5%»; если любая из недель меньше K_MIN (для людей) или 0 — пусто. */
@@ -320,12 +325,13 @@ export function weekText(w: WeekInput): string {
   const money = ["<b>💰 Деньги</b>", paywallLine(m)];
   if (w.unitBooks) {
     const s = unitStats(w.unitBooks);
+    const price = w.unitPriceKzt && w.unitPriceKzt > 0 ? w.unitPriceKzt : BOOK_PRICE_KZT;
     money.push(
       s.n >= K_MIN
-        ? `🧮 Себестоимость книги за неделю: медиана ${usd2(s.p50)} (${priceShare(s.p50)} цены), p90 ${usd2(s.p90)} (${priceShare(s.p90)}), максимум ${usd2(s.max)} — книг ${s.n}`
+        ? `🧮 Себестоимость книги за неделю: медиана ${usd2(s.p50)} (${priceShare(s.p50, price)} цены), p90 ${usd2(s.p90)} (${priceShare(s.p90, price)}), максимум ${usd2(s.max)} — книг ${s.n}`
         : `🧮 Себестоимость книги: книг за неделю ${k(s.n)} — мало для медианы`,
     );
-    const alarm = unitAlarm(w.unitBooks, w.unitAlertShare);
+    const alarm = unitAlarm(w.unitBooks, w.unitAlertShare, price);
     if (alarm?.over) money.push(`🔴 <b>Тревога:</b> p90 себестоимости ${usd2(alarm.p90Usd)} выше порога ${usd2(alarm.limitUsd)}`);
   }
   money.push("Расход ИИ по шагам — /costs");

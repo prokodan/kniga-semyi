@@ -8,6 +8,8 @@ import { ALERTS } from "./config";
 import type { DigestStats } from "./digest";
 import { jobStats } from "@/lib/db/jobs";
 import type { JobStats } from "@/lib/jobs/types";
+import type { PaymentsStore } from "@/lib/payments/store";
+import { averageBookPriceKzt, withOrderFunnel } from "./orders-metrics";
 
 function read(name: string): string | undefined {
   const v = process.env[name];
@@ -70,7 +72,13 @@ export type Ops = {
   product?(w: Window, now: Date): Promise<ProductMetrics | null>;
   /** P1b: книги, записанные в окне, и расход ИИ на каждую (public.bot_unit_costs) — без id семей. */
   unitBooks?(w: Window, now: Date): Promise<UnitBook[] | null>;
+  /** Т3 (#984, payments_v2): заказы без ответа провайдера дольше ALERTS.paymentStuckMin. null — флаг выключен / база не ответила. */
+  payments?(now: Date): Promise<PaymentsStuck | null>;
+  /** Т3 (#985, payments_v2): средняя цена цифровой книги по заказам окна. null — флаг выключен или мало покупок (K_MIN). */
+  unitPrice?(w: Window, now: Date): Promise<number | null>;
 };
+
+export type PaymentsStuck = { count: number; oldestMin: number | null };
 
 const PROCESSING = ["uploaded", "transcribing", "editing", "translating"];
 const AI_FAILED = ["error", "timeout", "rate_limited"];
@@ -97,7 +105,9 @@ async function paged<T>(page: (from: number, to: number) => PromiseLike<{ data: 
  * @param env — какое окружение считать в ai_usage для тревог ИИ: в Production — 'prod' (строки превью, которые оно шлёт
  * в прод, не поднимают тревогу прода); вне Production — все строки своей базы.
  */
-export function createOps(db: SupabaseClient | null, staging: SupabaseClient | null = null, opts: { aiEnv?: string } = {}): Ops {
+export function createOps(db: SupabaseClient | null, staging: SupabaseClient | null = null, opts: { aiEnv?: string; payments?: () => PaymentsStore | null } = {}): Ops {
+  /** Т3: хранилище заказов — только при включённом payments_v2 (решает index.ts; здесь нет server-only, тесты гоняют модуль без Next). */
+  const orders = () => (db ? (opts.payments?.() ?? null) : null);
   return {
     async stats() {
       if (!db) return null;
@@ -198,7 +208,30 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
      */
     async product(w, now) {
       if (!db) return null;
-      return fetchMetrics(db, w, now);
+      const m = await fetchMetrics(db, w, now);
+      const store = orders();
+      if (!m || !store) return m;
+      // Т3 (#985): при payments_v2 «оплачено» считаем по orders (demo_orders переносит payments-backfill).
+      const paid = await store.paidBookFamilies(w.from.toISOString(), w.to.toISOString()).catch(() => null);
+      return paid === null ? m : withOrderFunnel(m, paid);
+    },
+    async payments(now) {
+      const store = orders();
+      if (!store) return null;
+      const before = new Date(now.getTime() - ALERTS.paymentStuckMin * 60_000).toISOString();
+      const rows = await store.staleOrders(["created", "pending"], before, 100).catch(() => null);
+      if (!rows) return null;
+      const oldest = rows.reduce<number | null>((a, r) => {
+        const t = Date.parse(r.created_at);
+        return Number.isFinite(t) && (a === null || t < a) ? t : a;
+      }, null);
+      return { count: rows.length, oldestMin: minutesSince(oldest === null ? null : new Date(oldest).toISOString(), now) };
+    },
+    async unitPrice(w) {
+      const store = orders();
+      if (!store) return null;
+      const lines = await store.paidBookLines(w.from.toISOString(), w.to.toISOString(), 5000).catch(() => null);
+      return lines ? averageBookPriceKzt(lines) : null;
     },
     async unitBooks(w, now) {
       if (!db) return null;

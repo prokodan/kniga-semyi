@@ -7,14 +7,17 @@ import "server-only";
 //   PAY_DEMO_FLOW     — instant (по умолчанию: «оплачено» сразу, тем же путём уведомления) | redirect (страница оплаты демо).
 //   DEMO_PAY_SECRET   — подпись уведомлений демо (по умолчанию CRON_SECRET; локально — постоянная строка).
 //   COMMUNITY_CODES   — коды общины «akcc:КОД[,akcc:КОД2]» (−15 %). Не задан: вне Production — «akcc:АКНЦ», в Production — кодов нет.
+//   PAY_PENDING_MIN   — через сколько минут зависший заказ (created / pending) сверять с провайдером (по умолчанию 15; задание payments.reconcile).
 import { paymentsStore } from "@/lib/db/payments";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { distinctBooks, type OwnedBook } from "./books";
 import { defaultPriceBook, findSku, PLAN_SKU, PRICE_VERSION, sellable, SKUS, type PlanId, type PriceBook, type Right } from "./catalog";
 import { PRODUCT_TITLES, type Plan, type SoonExtra } from "./plans";
 import { matchCommunityCode, parseCommunityCodes } from "./pricing";
+import { LANG_EXTRA_KZT } from "./index";
 import { createDemoProvider, type DemoProvider } from "./providers/demo";
-import { createPayments, legacyAsOrder, legacySkus, planOfOrderRow, type Payments, type RightState } from "./service";
+import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
 /** Новый путь оплаты и новые цены (флаг payments_v2; решается окружением). */
@@ -161,29 +164,67 @@ export function soonFrom(book: PriceBook, has: { tree?: boolean; kk?: boolean } 
     }));
 }
 
-/** Сколько книг семья уже оплатила (для «вторая книга −20 %» на экране): права на книгу, без них — старый путь. Сбой — 0. */
-export async function paidBooksCount(familyId: string): Promise<number> {
-  try {
-    const store = serverPayments().store;
-    const ents = await store.entitlementsOf(familyId);
-    const books = ents.filter((e) => e.sku.startsWith("book."));
-    if (books.length > 0) return new Set(books.filter((e) => !e.revoked_at).map((e) => e.order_id ?? e.id)).size;
-    return (await store.legacyOrders(familyId)).filter((o) => o.product === "digital" || o.product === "print").length;
-  } catch {
-    return 0;
-  }
+/** Через сколько минут сверять зависший заказ с провайдером: PAY_PENDING_MIN, по умолчанию 15, не меньше 1. */
+export function pendingAfterMin(raw: string | undefined = process.env.PAY_PENDING_MIN): number {
+  const n = Number(raw?.trim());
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 15;
 }
 
-/** Книги (SKU), которые у семьи уже действуют: права, без них — старый путь. Сбой — пусто. */
-export async function ownedBookSkus(familyId: string): Promise<string[]> {
+/** Сверка зависших заказов (задание payments.reconcile): статус у провайдера → paid / failed, права, expired. */
+export async function reconcilePayments(): Promise<ReconcileResult> {
+  return serverPayments().reconcile({ pendingAfterMin: pendingAfterMin() });
+}
+
+/** Действующие у семьи книги (SKU, уплаченное, ключ книги): по ним — доплата за повышение и зачёт при печати. Сбой — пусто. */
+export async function ownedBooks(familyId: string): Promise<OwnedBook[]> {
   try {
-    const store = serverPayments().store;
-    const ents = (await store.entitlementsOf(familyId)).filter((e) => e.sku.startsWith("book."));
-    if (ents.length > 0) return [...new Set(ents.filter((e) => !e.revoked_at).map((e) => e.sku))];
-    return [...new Set((await store.legacyOrders(familyId)).flatMap((o) => legacySkus(o).filter((s) => s.startsWith("book."))))];
+    return await serverPayments().ownedBooksOf(familyId);
   } catch {
     return [];
   }
+}
+
+/** Сколько РАЗНЫХ книг семья уже оплатила (для «вторая книга −20 %» на экране): повышение тарифа и печать при цифре не в счёт. Сбой — 0. */
+export async function paidBooksCount(familyId: string): Promise<number> {
+  return distinctBooks(await ownedBooks(familyId));
+}
+
+/** Цена языка книги: с payments_v2 — из прайса (extra.lang), иначе константа старого пути. */
+export async function langPriceKzt(): Promise<number> {
+  if (!paymentsV2()) return LANG_EXTRA_KZT;
+  const book = await loadPriceBook(serverPayments().store);
+  return book.amounts["extra.lang"] ?? LANG_EXTRA_KZT;
+}
+
+/**
+ * #983: покупка языка книги через заказ extra.lang (meta.lang) → платёж → уведомление → право extra.lang.<код>.
+ * Демо проводит платёж сразу (instant); провайдеру с редиректом нужна двухшаговая покупка — язык применяется после
+ * уведомления или сверки (docs/v3/PAYMENTS.md §8). Повтор в ту же минуту и уже купленный язык — тот же заказ.
+ */
+export async function buyLang(i: { familyId: string; token: string; lang: string; origin: string }): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean }> {
+  const p = serverPayments();
+  const r = await p.createOrder({
+    familyId: i.familyId,
+    items: [{ sku: "extra.lang", meta: { lang: i.lang } }],
+    idempotencyKey: `lang:${i.familyId}:${i.lang}:${Math.floor(Date.now() / 60_000)}`,
+  });
+  let order = r.order;
+  if (order.status === "created" || order.status === "pending") {
+    const t = encodeURIComponent(i.token);
+    const start = await p.createPayment(order, {
+      returnUrl: `${i.origin}/f/${t}`,
+      failUrl: `${i.origin}/checkout/${t}/lang`,
+      resultUrl: `${i.origin}/api/payments/webhook/${order.provider}`,
+    });
+    order = start.order;
+    if (start.confirmation) {
+      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
+      if (!w.ok) throw new Error(`payments: уведомление демо не принято (${w.code})`);
+      order = (await p.getStatus(order.id)) ?? order;
+    }
+  }
+  if (order.status !== "paid") throw new PaymentError("not_paid", "Оплата не прошла — попробуйте, пожалуйста, ещё раз");
+  return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created };
 }
 
 export { PRICE_VERSION };

@@ -45,3 +45,25 @@ describe("порт писем", () => {
     expect(mailModeFor("development", "dev")).toBe("dev");
   });
 });
+
+describe("Т3: шаблон receipt (чек)", () => {
+  const params = { ref: "A1B2C3", paidOn: "10.12.2026", lines: [{ title: "Печатная книга — с зачётом цифровой «Короткая»", amountKzt: 25_000 }], discountKzt: 12_900, totalKzt: 25_000 };
+  it("собирает тему и текст с суммами", () => {
+    const r = render("receipt", params);
+    expect(r.subject).toContain("A1B2C3");
+    expect(r.text).toMatch(/Итого: 25\s000 ₸/);
+    expect(r.text).toMatch(/Скидка и зачёт: −12\s900 ₸/);
+    expect(r.text).not.toContain("http");
+  });
+  it("без скидки строку скидки не пишем", () => {
+    expect(render("receipt", { ...params, discountKzt: 0 }).text).not.toContain("Скидка");
+  });
+  it("log-адаптер пишет только шаблон и домен, без сумм и адреса", async () => {
+    const lines: string[] = [];
+    await new LogMailer((l) => lines.push(l)).send("receipt", "ivan.petrov@example.com", params);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("receipt");
+    expect(lines[0]).not.toContain("ivan");
+    expect(lines[0]).not.toContain("25");
+  });
+});

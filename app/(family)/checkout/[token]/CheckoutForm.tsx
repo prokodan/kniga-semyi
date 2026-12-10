@@ -8,6 +8,7 @@ import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
 import { COMMUNITY_PCT, skuOfPlan, type PriceBook } from "@/lib/payments/catalog";
+import type { OwnedBook } from "@/lib/payments/books";
 import { quote } from "@/lib/payments/pricing";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
@@ -34,7 +35,7 @@ export function CheckoutForm({
    * S1а (флаг payments_v2): прайс и сколько книг семья уже оплатила — итог со скидками считает тот же quote(), что сервер
    * (сервер всё равно пересчитывает сам); подарок — строкой без галочки; поле «Код общины».
    */
-  v2?: { priceBook: PriceBook; paidBooks: number; owned?: string[]; gift?: { title: string; note: string } };
+  v2?: { priceBook: PriceBook; paidBooks: number; owned?: string[]; ownedBooks?: OwnedBook[]; gift?: { title: string; note: string } };
 }) {
   const router = useRouter();
   const [planId, setPlanId] = useState(plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""));
@@ -60,11 +61,22 @@ export function CheckoutForm({
   const sku = plan ? skuOfPlan(plan.id) : undefined;
   const q =
     v2 && sku
-      ? // уже купленная книга не продаётся второй раз (сервер вернёт ту покупку) — скидку «вторая книга» к ней не показываем
-        quote({ items: [{ sku }], book: v2.priceBook, paidBooks: v2.owned?.includes(sku) ? 0 : v2.paidBooks, community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null })
+      ? // Т3: что куплено — по нему повышение тарифа считается доплатой, печать после цифры — зачётом, а не «второй книгой»
+        // (уже купленная книга второй раз не продаётся — сервер вернёт ту покупку, строка «owned» без скидок)
+        quote({
+          items: [{ sku }],
+          book: v2.priceBook,
+          paidBooks: v2.ownedBooks ? v2.paidBooks : v2.owned?.includes(sku) ? 0 : v2.paidBooks,
+          ...(v2.ownedBooks ? { owned: v2.ownedBooks } : {}),
+          community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null,
+        })
       : null;
   const total = q ? q.amountKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
   const discount = q?.lines[0]?.discountKzt ? q.lines[0] : null;
+  // Т3: зачёт (повышение тарифа / печать после цифры) — отдельной строкой, код общины на остаток — своей
+  const credit = discount?.creditKzt ?? 0;
+  const restDiscount = discount ? discount.discountKzt - credit : 0;
+  const creditLabel = discount?.rule === "upgrade" ? "Зачтён уже оплаченный тариф" : "Зачтена оплаченная цифровая книга";
 
   async function applyCode() {
     if (!plan || codeBusy) return;
@@ -297,10 +309,16 @@ export function CheckoutForm({
       )}
 
       <div className="sticky bottom-0 -mx-5 flex flex-col gap-2 border-t border-line bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {discount && (
+        {credit > 0 && (
           <p className="flex items-baseline justify-between text-sm">
-            <span className="text-ink-soft">{discount.rule === "second_book" ? "Вторая книга в семье" : "Код общины"}</span>
-            <span className="text-jade">−{formatKzt(discount.discountKzt)}</span>
+            <span className="text-ink-soft">{creditLabel}</span>
+            <span className="text-jade">−{formatKzt(credit)}</span>
+          </p>
+        )}
+        {discount && restDiscount > 0 && (
+          <p className="flex items-baseline justify-between text-sm">
+            <span className="text-ink-soft">{discount.rule === "second_book" ? "Вторая книга" : "Код общины"}</span>
+            <span className="text-jade">−{formatKzt(restDiscount)}</span>
           </p>
         )}
         <p className="flex items-baseline justify-between">

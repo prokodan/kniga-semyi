@@ -183,7 +183,7 @@ export const ORDER_V2_STATUS: Record<string, string> = {
   refunded: "возврат",
 };
 
-const RULE_RU: Record<string, string> = { second_book: "вторая книга", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
+const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "зачёт цифровой книги", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
 
 const isBookLine = (sku: string) => sku.startsWith("book.");
 
