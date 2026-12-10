@@ -111,10 +111,10 @@ export function BookActions({
           ? heavy
             ? "Собираем PDF…"
             : "Собираем книгу… обычно до 20 секунд"
-          : heavy
-            ? "Собрать PDF"
-            : hasPdf
-              ? "Пересобрать с новыми главами"
+          : hasPdf
+            ? "Пересобрать с новыми главами"
+            : heavy
+              ? "Собрать PDF"
               : "Собрать книгу"}
       </button>
       {heavy && progress?.active && (
