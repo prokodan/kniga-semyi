@@ -3,6 +3,7 @@
 import { REASON_RU, type ReasonCode } from "@/lib/privacy/config";
 import { REFUND_REASON_RU, type RefundReason } from "@/app/admin/families/_lib/refund";
 import type { RefundRequestReason } from "@/lib/db/cabinet/sql";
+import { PRINT_STATUS_RU } from "@/lib/payments/print";
 
 export const ACTOR_RU: Record<string, string> = {
   operator: "Сотрудник поддержки",
@@ -12,6 +13,7 @@ export const ACTOR_RU: Record<string, string> = {
 export const LOG_ACTION_RU: Record<string, string> = {
   reveal: "открыл данные книги (имена, ссылки, тексты) на 15 минут",
   refund: "оформил возврат денег",
+  print_stage: "отметил печать книги",
   reissue: "выпустил новую ссылку на книгу",
   manage_links: "выпустил новую ссылку на книгу",
   delete_request: "запустил удаление книги по обращению",
@@ -43,6 +45,7 @@ export function reasonRu(code: string | null): string | null {
     REFUND_REASON_RU[code as RefundReason] ??
     DELETE_REASON_RU[code as DeleteReason] ??
     REFUND_REQUEST_RU[code as RefundRequestReason] ??
+    (code === "sent_to_print" || code === "shipped" ? PRINT_STATUS_RU[code] : undefined) ??
     code
   );
 }

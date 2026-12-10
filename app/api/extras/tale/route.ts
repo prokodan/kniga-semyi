@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "@/app/api/_family/http";
 import { familySpeller, spellTaleText } from "@/lib/spelling";
+import { taleNeed } from "./_lib/need";
 import { buyTale, getTaleView, illustratePage, TALE_COVER_PAGE, TALE_KINDS, TaleError, translateTale, writeTale } from "@/lib/tale";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +61,8 @@ const Body = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw), "edit"); // buy — тоже здесь: у ссылки есть и pay (Р7)
+    // S3d (#1016 п. 3): покупка — правом pay, остальное — edit (_lib/need.ts)
+    const view = await requireFamily(familyToken(req, raw), taleNeed(raw?.action));
     const body = Body.parse({ action: "write", ...(raw ?? {}) });
     if (body.action === "write") {
       return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale }));

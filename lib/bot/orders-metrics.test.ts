@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProductMetrics } from "@/lib/analytics/metrics";
 import { evaluateAlerts } from "./alerts";
-import { averageBookPriceKzt, withOrderFunnel } from "./orders-metrics";
-import { unitAlarm, unitText } from "./product";
+import { averageBookPriceKzt, ordersLine, withOrderFunnel } from "./orders-metrics";
+import { funnelTable, unitAlarm, unitText } from "./product";
 
 const line = (sku: string, totalKzt: number, creditKzt = 0) => ({ sku, totalKzt, creditKzt });
 const base = { now: new Date("2026-12-10T10:00:00Z"), limitCfg: { dbBytes: 1, storageBytes: 1 } };
@@ -82,5 +82,30 @@ describe("Т3: ops.payments / unitPrice на хранилище заказов",
     const { now, ops } = await mk();
     expect(await ops(false).payments!(now)).toBeNull();
     expect(await ops(false).unitPrice!({ from: now, to: now } as never, now)).toBeNull();
+  });
+});
+
+describe("S3d (#985, #1000): воронка — только живые деньги; демо отдельной строкой", () => {
+  const m = { funnel: { created: 10, paywall: 4, paid: 3 } } as unknown as ProductMetrics;
+  const orders = { demoFamilies: 5, live: { orders: 4, kzt: 59_600 }, demo: { orders: 7, kzt: 98_000 } };
+  it("paid — живые семьи; строка оплат: живые и демо раздельно, демо в воронку не входит", () => {
+    const x = withOrderFunnel(m, 1, orders);
+    expect(x.funnel.paid).toBe(1);
+    expect(x.orders).toEqual(orders);
+    const line = ordersLine(x)!;
+    expect(line).toMatch(/живые 4 · 59\s600 ₸/);
+    expect(line).toMatch(/демо 7 · 98\s000 ₸/);
+    expect(line).toContain("демо-семей с книгой в когорте: 5");
+    expect(ordersLine(m)).toBeNull();
+  });
+  it("меньше K_MIN заказов — «<3» без суммы (по одной покупке видна семья)", () => {
+    const line = ordersLine(withOrderFunnel(m, 0, { demoFamilies: 1, live: { orders: 1, kzt: 14_900 }, demo: { orders: 0, kzt: 0 } }))!;
+    expect(line).toContain("живые &lt;3");
+    expect(line).not.toContain("14");
+    expect(line).toContain("демо 0");
+  });
+  it("строка попадает в /funnel и в блок «Продукт»", () => {
+    const full = { ...withOrderFunnel(m, 1, orders), funnel: { created: 10, consent: 8, first_story: 7, roots: 5, paywall: 4, paid: 1, recorded: 1, pdf: 1 } } as ProductMetrics;
+    expect(funnelTable(full).join("\n")).toContain("💳 Оплаты: живые 4");
   });
 });

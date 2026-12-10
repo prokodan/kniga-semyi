@@ -6,6 +6,8 @@ import { DELETION_GRACE_MS, type ExportData, type ExportFailReason, type RefundR
 import { deleteFamilyCompletely, type FamilyDeleteRows } from "@/lib/db/family-delete/core";
 import { ownPaths, PROTECTED_IDS } from "@/lib/db/family-delete/plan";
 import { getBytes, type ObjectStore } from "@/lib/db/storage/types";
+import type { FamilyAction } from "@/lib/authz/types";
+import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU } from "@/lib/payments/print";
 import { zipStore, type ZipEntry } from "./zip";
 
 /** Сколько дней архив экспорта можно скачать. */
@@ -39,7 +41,7 @@ const nowOf = (d: CabinetDeps) => d.now?.() ?? new Date();
 
 export class CabinetError extends Error {
   constructor(
-    readonly code: "not_found" | "demo" | "already" | "not_scheduled" | "not_refundable",
+    readonly code: "not_found" | "demo" | "already" | "not_scheduled" | "not_refundable" | "in_print",
     message: string,
   ) {
     super(message);
@@ -63,8 +65,10 @@ export async function scheduleDeletion(
   if (!state) throw new CabinetError("not_found", "Книга не найдена.");
   if (state.isDemo || PROTECTED_IDS.has(i.familyId.toLowerCase())) throw new CabinetError("demo", "Демо-книгу удалить нельзя.");
   if (state.scheduledAt) throw new CabinetError("already", `Удаление уже запланировано на ${deleteOnFor(state.scheduledAt).toISOString().slice(0, 10)}.`);
-  const at = nowOf(d);
   const byOperator = i.actor.kind === "operator" || i.actor.kind === "superadmin";
+  // S3d (#1005, SPEC §1.5): пока книга в типографии, владелец удалить её не может (оператор по обращению — может: он видит печать)
+  if (!byOperator && (await d.store.inPrint(i.familyId))) throw new CabinetError("in_print", IN_PRINT_DELETE_RU);
+  const at = nowOf(d);
   await d.store.appendLog({
     actor_kind: i.actor.kind,
     actor_id: i.actor.id,
@@ -102,6 +106,8 @@ export interface DueReport {
   due: number;
   deleted: number;
   partial: number;
+  /** S3d (#1005): срок вышел, но книга в типографии — ждём отправки (удаление остаётся запланированным) */
+  held: number;
   exportsCleared: number;
 }
 
@@ -112,7 +118,7 @@ export interface DueReport {
  */
 export async function runDueDeletions(d: CabinetDeps, o: { limit?: number; deadline?: number } = {}): Promise<DueReport> {
   const at = nowOf(d);
-  const report: DueReport = { due: 0, deleted: 0, partial: 0, exportsCleared: 0 };
+  const report: DueReport = { due: 0, deleted: 0, partial: 0, held: 0, exportsCleared: 0 };
   if (d.rows) {
     const ids = await d.store.dueDeletions(new Date(at.getTime() - DELETION_GRACE_MS), o.limit ?? 10);
     report.due = ids.length;
@@ -121,6 +127,12 @@ export async function runDueDeletions(d: CabinetDeps, o: { limit?: number; deadl
       // повторная проверка прямо перед удалением: владелец мог отменить, пока шла очередь
       const state = await d.store.deletionState(id);
       if (!state?.scheduledAt || deleteOnFor(state.scheduledAt).getTime() > at.getTime() || state.isDemo) continue;
+      // книгу передали в типографию, пока шли 7 дней: удалим после отправки (иначе печатать будет нечего)
+      if (await d.store.inPrint(id)) {
+        report.held++;
+        d.log?.(`[cabinet] удаление ${short(id)} отложено: книга в типографии`);
+        continue;
+      }
       await d.store.appendLog({ actor_kind: "system", actor_id: "job:families.deletion_due", family_id: id, action: "delete", resource: "family" });
       const res = await deleteFamilyCompletely(d.files, d.rows, id);
       if (res.status === "deleted") report.deleted++;
@@ -324,10 +336,19 @@ export async function exportLink(d: CabinetDeps, familyId: string): Promise<{ ur
 
 // ── возврат ──
 
+/**
+ * S3d (#1016 п. 1, решение Данила): заявка на возврат — действие владельца БЕЗ свежего кода (settings, не опасное). Деньги
+ * уходят только на карту плательщика, а саму заявку проверяет оператор; код ещё раз — лишний барьер для семьи.
+ */
+export const REFUND_REQUEST_NEED: FamilyAction = "settings";
+
 export async function requestRefund(
   d: CabinetDeps,
   i: { familyId: string; orderId: string; reason: RefundRequestReason; actor: Actor },
 ): Promise<{ number: number }> {
+  // S3d (#1015): печать, переданную в типографию, вернуть нельзя (Р13) — тёплый текст вместо общего отказа
+  const order = (await d.store.ordersOf(i.familyId)).find((o) => o.id === i.orderId);
+  if (order?.status === "paid" && order.print_stage) throw new CabinetError("in_print", IN_PRINT_REFUND_RU);
   const number = await d.store.requestRefund(i.familyId, i.orderId, i.reason);
   if (number === null) throw new CabinetError("not_refundable", "Этот заказ нельзя вернуть: он не оплачен, уже возвращён или заявка уже отправлена.");
   await d.store.appendLog({

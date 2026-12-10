@@ -8,7 +8,7 @@ import { requireMemberAction, AuthzError } from "@/lib/authz/server";
 import { REFUND_REQUEST_REASONS, type RefundRequestReason } from "@/lib/db/cabinet/sql";
 import type { FamilyAction } from "@/lib/authz";
 import { cabinetDeps, cabinetOn, queueExport } from "@/lib/jobs/cabinet/server";
-import { CabinetError, cancelDeletion, markExportRequested, requestRefund, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
+import { CabinetError, cancelDeletion, markExportRequested, REFUND_REQUEST_NEED, requestRefund, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
 
 const isId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
@@ -55,7 +55,8 @@ function fail(id: string, e: unknown, anchor: string): never {
 }
 
 export async function requestRefundAction(fd: FormData) {
-  const { id, actor } = await gate(fd, "settings", "pay");
+  // S3d (#1016 п. 1): владелец без свежего кода — решение Данила (REFUND_REQUEST_NEED)
+  const { id, actor } = await gate(fd, REFUND_REQUEST_NEED, "pay");
   const orderId = String(fd.get("order") ?? "");
   const reason = String(fd.get("reason") ?? "");
   if (!isId(orderId)) back(id, "err", "Заказ не найден.", "pay");

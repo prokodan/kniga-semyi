@@ -23,6 +23,9 @@ import { reissueFamilyAction } from "./reissue-action";
 import { refundOrderAction } from "./refund-action";
 import { cancelFamilyDeletionAction, deleteFamilyByRequestAction } from "./delete-action";
 import { CabinetQueue } from "./_ui/CabinetQueue";
+import { PrintQueue } from "./_ui/PrintQueue";
+import { printStageAction } from "./print-action";
+import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { flag } from "@/lib/flags";
 
@@ -164,6 +167,15 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
         return null;
       })
     : null;
+  // S3d (#1015, флаг payments_v2): оплаченная печать — отметки «в типографии» / «отправлено»
+  const prints = paymentsV2()
+    ? await serverPayments()
+        .store.printQueue(50)
+        .catch((e: unknown) => {
+          console.error("[admin/families] печать:", e instanceof Error ? e.message.slice(0, 120) : e);
+          return null;
+        })
+    : null;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
@@ -231,6 +243,12 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
 
       {queue ? (
         <CabinetQueue refunds={queue[0]} deletions={queue[1]} returnTo={returnTo} refundAction={refundOrderAction} cancelAction={cancelFamilyDeletionAction} />
+      ) : null}
+
+      {prints ? (
+        <div id="print" className="scroll-mt-4">
+          <PrintQueue orders={prints} returnTo={returnTo} stageAction={printStageAction} />
+        </div>
       ) : null}
 
       {all ? <FlagsSection counts={labsCount(all)} /> : null}

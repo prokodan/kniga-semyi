@@ -11,6 +11,10 @@ import type { QuoteLine } from "./pricing";
 export type OrderStatus = "created" | "pending" | "paid" | "failed" | "cancelled" | "expired" | "refunded";
 export type OrderMode = "demo" | "live";
 export type EntitlementSource = "order" | "gift" | "org" | "demo" | "migration";
+/** S3d (#1015): что сделал оператор с оплаченной печатью. null — ещё ничего (статус печати «оплачено»). */
+export type PrintStage = "sent_to_print" | "shipped";
+/** Открытые заказы: на (семья, товар) — не больше одного (orders.open_key, #1013). */
+export const OPEN_STATUSES: readonly OrderStatus[] = ["created", "pending"];
 
 export type OrderItem = QuoteLine;
 
@@ -36,13 +40,21 @@ export interface OrderRow {
   updated_at: string;
   paid_at: string | null;
   refunded_at: string | null;
+  /** S3d (#1013): ключ товара, пока заказ открыт (created / pending): «book:main», «extra.tale2», «extra.lang.kk». Старые — null */
+  open_key: string | null;
+  /** S3d (#1015): печать передана в типографию / отправлена; null — оператор ещё ничего не отмечал */
+  print_stage: PrintStage | null;
+  print_stage_at: string | null;
+  /** S2d: заявка на возврат (из кабинета или S3d — «двойная оплата», reason duplicate) */
+  refund_requested_at: string | null;
+  refund_request_reason: string | null;
 }
 
 export type NewOrder = Pick<
   OrderRow,
   "family_id" | "mode" | "items" | "amount_kzt" | "discount_kzt" | "price_version" | "discount_rule" | "provider" | "idempotency_key"
 > &
-  Partial<Pick<OrderRow, "account_id" | "org_ref" | "status" | "paid_at" | "created_at">>;
+  Partial<Pick<OrderRow, "account_id" | "org_ref" | "status" | "paid_at" | "created_at" | "open_key">>;
 
 export interface EntitlementRow {
   id: string;
@@ -92,6 +104,15 @@ export interface StatusPatch {
   provider_ref?: string | null;
   paid_at?: string | null;
   refunded_at?: string | null;
+  /** S3d: лишняя оплата — заявка на возврат «duplicate» (оператор видит её в «Заявках из кабинета») */
+  refund_requested_at?: string | null;
+  refund_request_reason?: string | null;
+}
+
+/** S3d: сколько оплачено за окно — по режиму (живые деньги и демо отдельно), только числа. */
+export interface PaidTotals {
+  live: { orders: number; kzt: number };
+  demo: { orders: number; kzt: number };
 }
 
 export interface PaymentsStore {
@@ -99,8 +120,20 @@ export interface PaymentsStore {
   prices(at: string): Promise<PriceRow[]>;
   /** Цены центра на момент at. */
   orgPrices(orgRef: string, at: string): Promise<Record<string, number>>;
-  /** Новый заказ; тот же idempotency_key — существующий заказ и created = false. */
+  /**
+   * Новый заказ; тот же idempotency_key — существующий заказ и created = false. S3d (#1013): у семьи уже есть ОТКРЫТЫЙ заказ
+   * с тем же open_key (параллельный вызов успел первым) — тот открытый заказ и created = false.
+   */
   insertOrder(o: NewOrder): Promise<{ order: OrderRow; created: boolean }>;
+  /** S3d (#1013): открытый (created / pending) заказ семьи на товар openKey или null. */
+  openOrder(familyId: string, openKey: string): Promise<OrderRow | null>;
+  /**
+   * S3d (#1015): отметить печать оплаченного заказа — сравнением-и-заменой: сейчас print_stage один из from (null — не отмечено).
+   * null — заказ не оплачен или отметка уже другая.
+   */
+  setPrintStage(id: string, from: readonly (PrintStage | null)[], to: PrintStage, at: string): Promise<OrderRow | null>;
+  /** S3d (#1015): оплаченные заказы печати, где оператору есть что отметить (не отправленные), старые первыми — админка. */
+  printQueue(limit: number): Promise<OrderRow[]>;
   getOrder(id: string): Promise<OrderRow | null>;
   orderByProviderRef(provider: string, ref: string): Promise<OrderRow | null>;
   /** Заказы семьи, новые первыми (до 100). */
@@ -131,10 +164,14 @@ export interface PaymentsStore {
   /**
    * Т3, метрики бота: сколько семей (не демо), созданных в [from, to), владеют оплаченной книгой — действующее право
    * book.* из заказа или переноса demo_orders (источники order и migration; подарок, центр и демо-семьи — нет).
+   * S3d (#1000): mode — только живые деньги (live: заказ mode = live) или только демо (demo: заказ mode = demo и перенос
+   * demo_orders — там денег не было); без mode — все вместе.
    */
-  paidBookFamilies(from: string, to: string): Promise<number>;
-  /** Т3, метрики бота: позиции книг (без id семей) в заказах, оплаченных в [from, to), — цена и зачёт; до limit. */
-  paidBookLines(from: string, to: string, limit: number): Promise<PaidBookLine[]>;
+  paidBookFamilies(from: string, to: string, mode?: OrderMode): Promise<number>;
+  /** Т3, метрики бота: позиции книг (без id семей) в заказах, оплаченных в [from, to), — цена и зачёт; до limit. S3d: mode — только этот режим. */
+  paidBookLines(from: string, to: string, limit: number, mode?: OrderMode): Promise<PaidBookLine[]>;
+  /** S3d (#985): оплаченные в [from, to) заказы — число и сумма по режиму (живые / демо). */
+  paidTotals(from: string, to: string): Promise<PaidTotals>;
   /**
    * #997 (вторая книга −20 %): запомнить, что семья familyId — книга «для ещё одного родственника» плательщика payerFamilyId.
    * Одна связь на семью: повтор не меняет первую. false — связь не создана (сама на себя).
@@ -204,6 +241,9 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async insertOrder(o: NewOrder) {
     const prev = this.orders.find((x) => x.idempotency_key === o.idempotency_key);
     if (prev) return { order: structuredClone(prev), created: false };
+    // как частичный уникальный индекс orders_open_key: проверка и вставка — без await между ними (атомарно в памяти)
+    const open = o.open_key ? this.orders.find((x) => x.family_id === o.family_id && x.open_key === o.open_key && OPEN_STATUSES.includes(x.status)) : undefined;
+    if (open) return { order: structuredClone(open), created: false };
     const t = now();
     const order: OrderRow = {
       id: randomUUID(),
@@ -217,6 +257,11 @@ export class MemoryPaymentsStore implements PaymentsStore {
       updated_at: t,
       paid_at: null,
       refunded_at: null,
+      open_key: null,
+      print_stage: null,
+      print_stage_at: null,
+      refund_requested_at: null,
+      refund_request_reason: null,
       ...structuredClone(o),
     };
     this.orders.push(order);
@@ -231,6 +276,27 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async orderByProviderRef(provider: string, ref: string) {
     const o = this.orders.find((x) => x.provider === provider && x.provider_ref === ref);
     return o ? structuredClone(o) : null;
+  }
+
+  async openOrder(familyId: string, openKey: string) {
+    const o = this.orders.find((x) => x.family_id === familyId && x.open_key === openKey && OPEN_STATUSES.includes(x.status));
+    return o ? structuredClone(o) : null;
+  }
+
+  async setPrintStage(id: string, from: readonly (PrintStage | null)[], to: PrintStage, at: string) {
+    const o = this.orders.find((x) => x.id === id);
+    if (!o || o.status !== "paid" || !from.includes(o.print_stage ?? null)) return null;
+    Object.assign(o, { print_stage: to, print_stage_at: at, updated_at: now() });
+    return structuredClone(o);
+  }
+
+  async printQueue(limit: number) {
+    return structuredClone(
+      this.orders
+        .filter((o) => o.status === "paid" && o.print_stage !== "shipped" && o.items.some((l) => l.sku.startsWith("book.print.")))
+        .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
+        .slice(0, limit),
+    );
   }
 
   async ordersOf(familyId: string) {
@@ -319,16 +385,30 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async paidWithoutRights(since: string, limit: number) {
     return structuredClone(
       this.orders
-        .filter((o) => o.status === "paid" && (o.paid_at ?? o.created_at) >= since && !this.entitlements.some((e) => e.order_id === o.id))
+        .filter((o) => o.status === "paid" && o.refund_request_reason !== "duplicate" && (o.paid_at ?? o.created_at) >= since && !this.entitlements.some((e) => e.order_id === o.id))
         .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
         .slice(0, limit),
     );
   }
 
-  async paidBookFamilies(from: string, to: string) {
+  async paidBookFamilies(from: string, to: string, mode?: OrderMode) {
     const inWindow = new Set(this.families.filter((f) => !f.is_demo && f.created_at >= from && f.created_at < to).map((f) => f.id));
-    const paid = this.entitlements.filter((e) => e.sku.startsWith("book.") && !e.revoked_at && (e.source === "order" || e.source === "migration") && inWindow.has(e.family_id));
+    const modeOf = (e: EntitlementRow): OrderMode | null => (e.source === "migration" ? "demo" : (this.orders.find((o) => o.id === e.order_id)?.mode ?? null));
+    const paid = this.entitlements.filter(
+      (e) => e.sku.startsWith("book.") && !e.revoked_at && (e.source === "order" || e.source === "migration") && inWindow.has(e.family_id) && (!mode || modeOf(e) === mode),
+    );
     return new Set(paid.map((e) => e.family_id)).size;
+  }
+
+  async paidTotals(from: string, to: string) {
+    const out: PaidTotals = { live: { orders: 0, kzt: 0 }, demo: { orders: 0, kzt: 0 } };
+    for (const o of this.orders) {
+      const t = o.paid_at ?? o.created_at;
+      if (o.status !== "paid" || t < from || t >= to) continue;
+      out[o.mode].orders++;
+      out[o.mode].kzt += o.amount_kzt;
+    }
+    return out;
   }
 
   async linkPayer(familyId: string, payerFamilyId: string) {
@@ -344,9 +424,9 @@ export class MemoryPaymentsStore implements PaymentsStore {
     return [payer, ...others];
   }
 
-  async paidBookLines(from: string, to: string, limit: number) {
+  async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode) {
     return this.orders
-      .filter((o) => o.status === "paid" && (o.paid_at ?? o.created_at) >= from && (o.paid_at ?? o.created_at) < to)
+      .filter((o) => o.status === "paid" && (!mode || o.mode === mode) && (o.paid_at ?? o.created_at) >= from && (o.paid_at ?? o.created_at) < to)
       .flatMap((o) => o.items.filter((l) => l.sku.startsWith("book.")).map((l) => ({ sku: l.sku, totalKzt: l.totalKzt, creditKzt: l.creditKzt ?? 0 })))
       .slice(0, limit);
   }

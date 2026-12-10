@@ -3,22 +3,25 @@
 // сравнением-и-заменой, затем upsert прав с ignoreDuplicates; повтор вызова доводит оборванный шаг.
 // Ошибки — «<таблица>: <текст>», без данных семьи.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { linesOf } from "@/lib/payments/store";
+import { linesOf, OPEN_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
   NewEntitlement,
   NewOrder,
+  OrderMode,
   OrderRow,
   OrderStatus,
+  PaidTotals,
   PaymentEventRow,
   PaymentsStore,
   PriceRow,
+  PrintStage,
   StatusPatch,
 } from "@/lib/payments/store";
 
 const ORDER_COLS =
-  "id, number, family_id, account_id, org_ref, mode, status, items, amount_kzt, discount_kzt, currency, price_version, discount_rule, provider, provider_ref, idempotency_key, created_at, updated_at, paid_at, refunded_at";
+  "id, number, family_id, account_id, org_ref, mode, status, items, amount_kzt, discount_kzt, currency, price_version, discount_rule, provider, provider_ref, idempotency_key, created_at, updated_at, paid_at, refunded_at, open_key, print_stage, print_stage_at, refund_requested_at, refund_request_reason";
 const ENT_COLS = "id, family_id, sku, source, order_id, granted_at, ends_at, revoked_at, revoke_reason";
 
 function fail(table: string, e: { message: string }): never {
@@ -71,6 +74,11 @@ export class SupabasePaymentsStore implements PaymentsStore {
 
   async insertOrder(o: NewOrder) {
     const { data, error } = await this.db.from("orders").upsert(o, { onConflict: "idempotency_key", ignoreDuplicates: true }).select(ORDER_COLS);
+    // S3d (#1013): открытый заказ на тот же товар уже есть (частичный уникальный индекс orders_open_key) — вернуть его
+    if (error && error.code === "23505" && o.open_key) {
+      const open = await this.openOrder(o.family_id, o.open_key);
+      if (open) return { order: open, created: false };
+    }
     if (error) fail("orders", error);
     if (data && data.length > 0) return { order: asOrder(data[0]), created: true };
     const { data: prev, error: e2 } = await this.db.from("orders").select(ORDER_COLS).eq("idempotency_key", o.idempotency_key).single();
@@ -88,6 +96,49 @@ export class SupabasePaymentsStore implements PaymentsStore {
     const { data, error } = await this.db.from("orders").select(ORDER_COLS).eq("provider", provider).eq("provider_ref", ref).maybeSingle();
     if (error) fail("orders", error);
     return data ? asOrder(data) : null;
+  }
+
+  async openOrder(familyId: string, openKey: string) {
+    const { data, error } = await this.db
+      .from("orders")
+      .select(ORDER_COLS)
+      .eq("family_id", familyId)
+      .eq("open_key", openKey)
+      .in("status", [...OPEN_STATUSES])
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (error) fail("orders", error);
+    return data && data.length > 0 ? asOrder(data[0]) : null;
+  }
+
+  async setPrintStage(id: string, from: readonly (PrintStage | null)[], to: PrintStage, at: string) {
+    const stages = from.filter((x): x is PrintStage => x !== null);
+    const cond = [...(from.includes(null) ? ["print_stage.is.null"] : []), ...stages.map((x) => `print_stage.eq.${x}`)].join(",");
+    const { data, error } = await this.db
+      .from("orders")
+      .update({ print_stage: to, print_stage_at: at, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("status", "paid")
+      .or(cond)
+      .select(ORDER_COLS);
+    if (error) fail("orders", error);
+    return data && data.length > 0 ? asOrder(data[0]) : null;
+  }
+
+  async printQueue(limit: number) {
+    // позиции — jsonb-массив: фильтр по SKU печати — здесь (PostgREST по элементам массива не ищет); окно — последние оплаченные
+    const { data, error } = await this.db
+      .from("orders")
+      .select(ORDER_COLS)
+      .eq("status", "paid")
+      .or("print_stage.is.null,print_stage.neq.shipped")
+      .order("paid_at", { ascending: true })
+      .limit(1000);
+    if (error) fail("orders", error);
+    return (data ?? [])
+      .map(asOrder)
+      .filter((o) => o.items.some((l) => typeof l.sku === "string" && l.sku.startsWith("book.print.")))
+      .slice(0, limit);
   }
 
   async ordersOf(familyId: string) {
@@ -219,7 +270,14 @@ export class SupabasePaymentsStore implements PaymentsStore {
   }
 
   async paidWithoutRights(since: string, limit: number) {
-    const { data, error } = await this.db.from("orders").select(ORDER_COLS).eq("status", "paid").gte("paid_at", since).order("paid_at", { ascending: true }).limit(limit);
+    const { data, error } = await this.db
+      .from("orders")
+      .select(ORDER_COLS)
+      .eq("status", "paid")
+      .gte("paid_at", since)
+      .or("refund_request_reason.is.null,refund_request_reason.neq.duplicate")
+      .order("paid_at", { ascending: true })
+      .limit(limit);
     if (error) fail("orders", error);
     const paid = (data ?? []).map(asOrder);
     if (paid.length === 0) return [];
@@ -235,13 +293,13 @@ export class SupabasePaymentsStore implements PaymentsStore {
     return paid.filter((o) => !has.has(o.id));
   }
 
-  async paidBookFamilies(from: string, to: string) {
-    const out = new Set<string>();
+  async paidBookFamilies(from: string, to: string, mode?: OrderMode) {
+    const rows: { family_id: string; source: string; order_id: string | null }[] = [];
     const page = 1000;
     for (let at = 0; ; at += page) {
       const { data, error } = await this.db
         .from("entitlements")
-        .select("family_id, families!inner(id)")
+        .select("family_id, source, order_id, families!inner(id)")
         .like("sku", "book.%")
         .is("revoked_at", null)
         .in("source", ["order", "migration"])
@@ -251,10 +309,43 @@ export class SupabasePaymentsStore implements PaymentsStore {
         .order("id", { ascending: true })
         .range(at, at + page - 1);
       if (error) fail("entitlements", error);
-      for (const r of (data ?? []) as { family_id: string }[]) out.add(r.family_id);
+      rows.push(...((data ?? []) as { family_id: string; source: string; order_id: string | null }[]));
       if ((data ?? []).length < page) break;
     }
-    return out.size;
+    if (!mode) return new Set(rows.map((r) => r.family_id)).size;
+    // режим заказа: перенос demo_orders (migration) — демо; остальное — по orders.mode
+    const ids = [...new Set(rows.filter((r) => r.source === "order" && r.order_id).map((r) => r.order_id!))];
+    const modes = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await this.db.from("orders").select("id, mode").in("id", ids.slice(i, i + 200));
+      if (error) fail("orders", error);
+      for (const o of (data ?? []) as { id: string; mode: string }[]) modes.set(o.id, o.mode);
+    }
+    const modeOf = (r: (typeof rows)[number]) => (r.source === "migration" ? "demo" : (modes.get(r.order_id ?? "") ?? null));
+    return new Set(rows.filter((r) => modeOf(r) === mode).map((r) => r.family_id)).size;
+  }
+
+  async paidTotals(from: string, to: string): Promise<PaidTotals> {
+    const out: PaidTotals = { live: { orders: 0, kzt: 0 }, demo: { orders: 0, kzt: 0 } };
+    const page = 1000;
+    for (let at = 0; ; at += page) {
+      const { data, error } = await this.db
+        .from("orders")
+        .select("mode, amount_kzt")
+        .eq("status", "paid")
+        .gte("paid_at", from)
+        .lt("paid_at", to)
+        .order("paid_at", { ascending: true })
+        .range(at, at + page - 1);
+      if (error) fail("orders", error);
+      for (const r of (data ?? []) as { mode: string; amount_kzt: number }[]) {
+        if (r.mode !== "live" && r.mode !== "demo") continue;
+        out[r.mode].orders++;
+        out[r.mode].kzt += Number(r.amount_kzt) || 0;
+      }
+      if ((data ?? []).length < page) break;
+    }
+    return out;
   }
 
   async linkPayer(familyId: string, payerFamilyId: string) {
@@ -274,15 +365,10 @@ export class SupabasePaymentsStore implements PaymentsStore {
     return [payer, ...((data ?? []) as { family_id: string }[]).map((r) => r.family_id)];
   }
 
-  async paidBookLines(from: string, to: string, limit: number) {
-    const { data, error } = await this.db
-      .from("orders")
-      .select("items")
-      .eq("status", "paid")
-      .gte("paid_at", from)
-      .lt("paid_at", to)
-      .order("paid_at", { ascending: true })
-      .limit(limit);
+  async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode) {
+    let q = this.db.from("orders").select("items").eq("status", "paid").gte("paid_at", from).lt("paid_at", to);
+    if (mode) q = q.eq("mode", mode);
+    const { data, error } = await q.order("paid_at", { ascending: true }).limit(limit);
     if (error) fail("orders", error);
     return ((data ?? []) as { items: unknown }[]).flatMap((o) => linesOf(o.items));
   }

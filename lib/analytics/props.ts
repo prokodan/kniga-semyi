@@ -2,7 +2,8 @@
 // Принцип приватности №1: в props событий только числа, да / нет и короткие коды — никаких текстов, имён и id.
 
 /** Виды событий product_events. Новое — сюда же и в docs/DECISIONS.md («метрики бота и события»). */
-export const EVENT_KINDS = ["paywall_shown", "book_recorded", "pdf_opened", "upload", "story_ready"] as const;
+// S3d (#995): order_paid — заказ оплачен (SKU, сумма, режим demo / live; без id заказа и имён) — lib/payments/after-paid.ts
+export const EVENT_KINDS = ["paywall_shown", "book_recorded", "pdf_opened", "upload", "story_ready", "order_paid"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export type Platform = "iphone" | "android" | "other";

@@ -5,7 +5,9 @@ import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { can } from "@/lib/authz/can";
 import type { Actor as AuthzActor, FamilyAction } from "@/lib/authz/types";
+import { familyVerdict } from "@/lib/authz/can";
 import { DELETION_GRACE_MS, SqlCabinetStore } from "@/lib/db/cabinet/sql";
+import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU } from "@/lib/payments/print";
 import { PROTECTED_IDS } from "@/lib/db/family-delete/plan";
 import { SqlFamilyDeleteRows } from "@/lib/db/family-delete/sql";
 import { json, type Db } from "@/lib/db/sql/core";
@@ -19,6 +21,7 @@ import {
   exportLink,
   exportPath,
   markExportRequested,
+  REFUND_REQUEST_NEED,
   requestRefund,
   runDueDeletions,
   runExport,
@@ -311,6 +314,91 @@ describe("заявка на возврат", () => {
     expect((await deps.store.refundRequests()).find((q) => q.order_id === f.order.id)).toBeUndefined();
     const log = await db.selectFrom("access_log").select(["action", "resource", "reason_code"]).where("family_id", "=", f.id).execute();
     expect(log).toContainEqual({ action: "refund_request", resource: `order:${f.order.number}`, reason_code: "changed_mind" });
+  });
+});
+
+describe("S3d: заявка на возврат и печать", () => {
+  /** Оплаченный заказ печати семьи (как после S1а); stage — отметка оператора */
+  async function printOrder(familyId: string, stage: "sent_to_print" | "shipped" | null) {
+    return db
+      .insertInto("orders")
+      .values({
+        family_id: familyId,
+        status: "paid",
+        items: json([{ sku: "book.print.standard", title: "Печатная · Стандарт", totalKzt: 25000 }]),
+        amount_kzt: 25000,
+        price_version: "t",
+        provider: "demo",
+        idempotency_key: `print-${crypto.randomUUID()}`,
+        paid_at: T0.toISOString(),
+        print_stage: stage,
+        print_stage_at: stage ? T0.toISOString() : null,
+      })
+      .returning(["id", "number"])
+      .executeTakeFirstOrThrow();
+  }
+
+  it("#1016 п. 1 (решение Данила): заявка на возврат — владелец без свежего кода; редактору нельзя", () => {
+    expect(REFUND_REQUEST_NEED).toBe("settings");
+    expect(familyVerdict({ via: "account", role: "owner", fresh: false }, REFUND_REQUEST_NEED)).toBe("ok");
+    expect(familyVerdict({ via: "account", role: "editor", fresh: true }, REFUND_REQUEST_NEED)).toBe("need_owner");
+    expect(familyVerdict({ via: "link" }, REFUND_REQUEST_NEED)).toBe("need_owner");
+  });
+
+  it("#1014: заявка → удаление через 7 дней → заявка видна в админке обезличенно (№ заказа, сумма, причина; без семьи)", async () => {
+    const f = await richFamily("заявка и удаление");
+    await requestRefund(deps, { familyId: f.id, orderId: f.order.id, reason: "not_as_expected", actor: OWNER });
+    await scheduleDeletion(deps, { familyId: f.id, actor: OWNER });
+    clock = new Date(T0.getTime() + DELETION_GRACE_MS + 60_000);
+    expect((await runDueDeletions(deps)).deleted).toBeGreaterThanOrEqual(1);
+    expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeUndefined();
+    const q = (await deps.store.refundRequests()).find((x) => x.order_id === f.order.id);
+    expect(q).toMatchObject({ number: f.order.number, amount_kzt: 14900, reason: "not_as_expected", family_id: null });
+    expect(q?.requested_at).toBeTruthy();
+    const order = await db.selectFrom("orders").select(["account_id", "refund_request_reason"]).where("id", "=", f.order.id).executeTakeFirstOrThrow();
+    expect(order).toEqual({ account_id: null, refund_request_reason: "not_as_expected" });
+  });
+
+  it("#1015: печать в типографии — заявка на возврат печати отклонена тёплым текстом; цифру вернуть можно", async () => {
+    const f = await richFamily("печать возврат");
+    const p = await printOrder(f.id, "sent_to_print");
+    await expect(requestRefund(deps, { familyId: f.id, orderId: p.id, reason: "changed_mind", actor: OWNER })).rejects.toMatchObject({ code: "in_print", message: IN_PRINT_REFUND_RU });
+    expect(await deps.store.requestRefund(f.id, p.id, "changed_mind")).toBeNull(); // и в самом запросе
+    const shipped = await printOrder(f.id, "shipped");
+    await expect(requestRefund(deps, { familyId: f.id, orderId: shipped.id, reason: "changed_mind", actor: OWNER })).rejects.toMatchObject({ code: "in_print" });
+    expect((await requestRefund(deps, { familyId: f.id, orderId: f.order.id, reason: "changed_mind", actor: OWNER })).number).toBe(f.order.number);
+    expect((await deps.store.ordersOf(f.id)).find((o) => o.id === p.id)?.print_stage).toBe("sent_to_print");
+  });
+
+  it("#1005: книга в типографии — владелец удалить не может (тёплый текст), оператор — может; отправлена — снова можно", async () => {
+    const f = await richFamily("печать удаление");
+    const p = await printOrder(f.id, "sent_to_print");
+    expect(await deps.store.inPrint(f.id)).toBe(true);
+    await expect(scheduleDeletion(deps, { familyId: f.id, actor: OWNER })).rejects.toMatchObject({ code: "in_print", message: IN_PRINT_DELETE_RU });
+    expect((await deps.store.deletionState(f.id))?.scheduledAt).toBeNull();
+    expect(mails).toEqual([]);
+    await db.updateTable("orders").set({ print_stage: "shipped" }).where("id", "=", p.id).execute();
+    expect(await deps.store.inPrint(f.id)).toBe(false);
+    await scheduleDeletion(deps, { familyId: f.id, actor: OWNER });
+    expect((await deps.store.deletionState(f.id))?.scheduledAt).toBeTruthy();
+
+    const g = await richFamily("печать оператор");
+    await printOrder(g.id, "sent_to_print");
+    await scheduleDeletion(deps, { familyId: g.id, actor: { kind: "operator", id: "admin:op" }, reason: "support_request" });
+    expect((await deps.store.deletionState(g.id))?.by).toBe("operator");
+  });
+
+  it("#1005: удаление запланировано, а книгу за эти 7 дней передали в типографию — задание ждёт отправки", async () => {
+    const f = await richFamily("печать после запроса");
+    await scheduleDeletion(deps, { familyId: f.id, actor: OWNER });
+    const p = await printOrder(f.id, "sent_to_print");
+    clock = new Date(T0.getTime() + DELETION_GRACE_MS + 60_000);
+    const rep = await runDueDeletions(deps);
+    expect(rep.held).toBeGreaterThanOrEqual(1);
+    expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeTruthy();
+    await db.updateTable("orders").set({ print_stage: "shipped" }).where("id", "=", p.id).execute();
+    await runDueDeletions(deps);
+    expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeUndefined();
   });
 });
 

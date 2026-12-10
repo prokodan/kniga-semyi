@@ -9,9 +9,21 @@ import { K_MIN } from "./config";
  * Воронка «оплачено» из orders: подменяет шаг paid (число семей когорты с оплаченной книгой).
  * Шаг «paywall» не может быть меньше paid (семья, оплатившая напрямую, прошла и paywall) — иначе в воронке «минус».
  */
-export function withOrderFunnel(m: ProductMetrics, paidFamilies: number): ProductMetrics {
+export function withOrderFunnel(m: ProductMetrics, paidFamilies: number, orders?: ProductMetrics["orders"]): ProductMetrics {
   const paid = Math.max(0, Math.floor(paidFamilies));
-  return { ...m, funnel: { ...m.funnel, paywall: Math.max(m.funnel.paywall, paid), paid } };
+  return { ...m, funnel: { ...m.funnel, paywall: Math.max(m.funnel.paywall, paid), paid }, ...(orders ? { orders } : {}) };
+}
+
+/**
+ * S3d (#985, #1000): строка оплат окна — живые деньги отдельно от демо. Меньше K_MIN заказов — «<3» и без суммы:
+ * по одной покупке видна конкретная семья.
+ */
+export function ordersLine(m: ProductMetrics): string | null {
+  const o = m.orders;
+  if (!o) return null;
+  const part = (x: { orders: number; kzt: number }) =>
+    x.orders === 0 ? "0" : x.orders < K_MIN ? `&lt;${K_MIN}` : `${x.orders} · ${Math.round(x.kzt).toLocaleString("ru-RU")} ₸`;
+  return `💳 Оплаты: живые ${part(o.live)} · демо ${part(o.demo)} (демо в воронку и выручку не входят${o.demoFamilies > 0 ? `; демо-семей с книгой в когорте: ${o.demoFamilies < K_MIN ? `&lt;${K_MIN}` : o.demoFamilies}` : ""})`;
 }
 
 /**

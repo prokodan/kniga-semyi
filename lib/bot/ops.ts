@@ -174,8 +174,14 @@ export function createOps(
       const store = orders();
       if (!m || !store) return m;
       // Т3 (#985): при payments_v2 «оплачено» считаем по orders (demo_orders переносит payments-backfill).
-      const paid = await store.paidBookFamilies(w.from.toISOString(), w.to.toISOString()).catch(() => null);
-      return paid === null ? m : withOrderFunnel(m, paid);
+      // S3d (#1000): в воронку — только живые деньги (orders.mode = live); демо и перенос demo_orders — отдельной строкой.
+      const [from, to] = [w.from.toISOString(), w.to.toISOString()];
+      const [live, demo, totals] = await Promise.all([
+        store.paidBookFamilies(from, to, "live"),
+        store.paidBookFamilies(from, to, "demo"),
+        store.paidTotals(from, to),
+      ]).catch(() => [null, null, null] as const);
+      return live === null || demo === null || totals === null ? m : withOrderFunnel(m, live, { demoFamilies: demo, ...totals });
     },
     async payments(now) {
       const store = orders();
@@ -192,7 +198,8 @@ export function createOps(
     async unitPrice(w) {
       const store = orders();
       if (!store) return null;
-      const lines = await store.paidBookLines(w.from.toISOString(), w.to.toISOString(), 5000).catch(() => null);
+      // S3d (#1000): средняя цена — только живые деньги; пока их нет — константа «Стандарт»
+      const lines = await store.paidBookLines(w.from.toISOString(), w.to.toISOString(), 5000, "live").catch(() => null);
       return lines ? averageBookPriceKzt(lines) : null;
     },
     async unitBooks(w, now) {

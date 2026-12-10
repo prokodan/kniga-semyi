@@ -5,6 +5,7 @@ import { FUNNEL_LABELS, FUNNEL_STEPS, share, unitStats, type FunnelStep, type Pr
 import { dm, type Bucket, type UnitPeriod, type Window } from "@/lib/analytics/periods";
 import { BLOCKS } from "@/content/questions/blocks";
 import { BOOK_PRICE_KZT, K_MIN, KZT_PER_USD, UNIT_ALERT_SHARE_DEFAULT } from "./config";
+import { ordersLine } from "./orders-metrics";
 import { kCount } from "./privacy";
 import { escapeHtml as e } from "./telegram";
 
@@ -104,9 +105,11 @@ export function funnelTable(m: ProductMetrics): string[] {
     return `${FUNNEL_LABELS[s].padEnd(16)}${kCount(f[s]).padStart(5)}${pct.padStart(6)}`;
   });
   const w = worstStep(f);
+  const paidLine = ordersLine(m);
   return [
     "<pre>" + e([`${"шаг".padEnd(16)}${"семей".padStart(5)}${"%".padStart(6)}`, ...rows].join("\n")) + "</pre>",
     w ? `📉 Где теряем больше всего: <b>${worstText(w)}</b>` : `📉 Где теряем больше всего: мало данных (шаги меньше ${K_MIN})`,
+    ...(paidLine ? [paidLine] : []),
   ];
 }
 
@@ -252,6 +255,8 @@ export type ProductDayInput = {
 export function productDayBlock(d: ProductDayInput): string[] {
   if (!d.day) return ["<b>📈 Продукт</b>", "База не ответила (метрики — после миграции P1b)."];
   const lines = [`<b>📈 Продукт · ${e(d.dayLabel)}</b>`, ...activityLines(d.day)];
+  const paidLine = ordersLine(d.day);
+  if (paidLine) lines.push(paidLine);
   if (d.week) lines.push(funnelLine(d.week, "7 дн"), paywallLine(d.week));
   lines.push(stuckLine(d.day));
   if (d.unitAlert) lines.push(d.unitAlert);
