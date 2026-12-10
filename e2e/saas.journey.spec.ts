@@ -241,7 +241,8 @@ test("путь платящей семьи: книга → интервью → 
     expect(e2?.message ?? null).toBeNull();
 
     // Ф2: сказку оформляют на экране «Тариф и покупки»; купленное — в «Дополнениях»
-    await page.goto(`/checkout/${token}/plan#tale`);
+    // без «#tale»: страница уже открыта на этом адресе — переход по якорю не перечитал бы её (порог сказки пройден только что)
+    await page.goto(`/checkout/${token}/plan`);
     const card = page.locator("#tale");
     const buy = card.getByRole("button", { name: /^Оформить сказку · 6\s900\s₸$/ });
     await keyScreen(page, "03-plan-tale", [buy]);
@@ -369,7 +370,7 @@ test("путь платящей семьи: книга → интервью → 
     await staff.close();
 
     // права сняты: «Сказка» снова продаётся на экране «Тариф и покупки», в «Дополнениях» её нет
-    await page.goto(`/checkout/${token}/plan#tale`);
+    await page.goto(`/checkout/${token}/plan`);
     await expect(page.locator("#tale").getByRole("button", { name: /^Оформить сказку · 6\s900\s₸$/ })).toBeVisible();
     await page.goto(`/extras/${token}`);
     await expect(page.locator('[data-testid="addition"][data-item="tale2"]')).toHaveCount(0);
