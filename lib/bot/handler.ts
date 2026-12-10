@@ -4,7 +4,7 @@
 // P1a (07.12) — принцип приватности №1: в боте только обезличенное. Бот не читает из базы имён, токенов, текстов и
 // контактов (ops.ts), внешний текст (события Actions, ошибки) проходит scrub(), ссылок /f/<токен> нет ни в одном чате.
 // Новое (тревоги, /status /costs /flags /work, сводка «Продукт → Тревоги → Деньги → Разработка») — за флагом bot_v2.
-import { alertMessage, evaluateAlerts, planAlerts, type Alert } from "./alerts";
+import { alertMessage, evaluateAlerts, nextTrendSamples, planAlerts, refreshClosedGrowth, type Alert } from "./alerts";
 import { almatyDayStart, almatyMonthStart } from "./alerts";
 import type { BotConfig } from "./config";
 import { buildDigest } from "./digest";
@@ -14,7 +14,7 @@ import { decide, decideAlert, formatEvent, PREF_LABELS, type NotifyEvent, type P
 import type { Ops } from "./ops";
 import { runnerStatusText, runnerTick } from "./runner";
 import { scrub } from "./privacy";
-import type { BalanceProvider, BotStore, BotUser } from "./store";
+import type { BalanceProvider, BotStore, BotUser, Trends } from "./store";
 import { buildOverview } from "./tasks";
 import { escapeHtml as e, type Keyboard, type TelegramApi, type TgUpdate, type TgUser } from "./telegram";
 import {
@@ -172,6 +172,8 @@ export function createBot(deps: BotDeps) {
       queue: parts.queue,
       payments: parts.payments,
       ai: parts.ai,
+      refreshClosed: parts.refreshClosed ? { total: parts.refreshClosed.total, growthDay: refreshClosedGrowth(parts.trends.refreshClosed, parts.refreshClosed.total, now()) } : null,
+      jobs: parts.jobs,
       limits: parts.limits,
       limitCfg: cfg.limits,
     });
@@ -180,15 +182,18 @@ export function createBot(deps: BotDeps) {
 
   async function collectParts() {
     const ops = deps.ops;
-    const [stats, queue, ai, limits, payments, last] = await Promise.all([
+    const [stats, queue, ai, limits, payments, last, jobs, refreshClosed, trends] = await Promise.all([
       ops ? ops.stats().catch(() => null) : Promise.resolve(null),
       ops?.queue ? ops.queue(now()).catch(() => null) : Promise.resolve(null),
       ops?.aiHour ? ops.aiHour(now()).catch(() => null) : Promise.resolve(null),
       ops?.limits ? ops.limits().catch(() => null) : Promise.resolve(null),
       ops?.payments ? ops.payments(now()).catch(() => null) : Promise.resolve(null),
       store.getLastDigest().catch(() => null),
+      ops?.jobs ? ops.jobs(now()).catch(() => null) : Promise.resolve(null),
+      ops?.refreshClosed ? ops.refreshClosed().catch(() => null) : Promise.resolve(null),
+      store.getTrends().catch((): Trends => ({})),
     ]);
-    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null };
+    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null, jobs, refreshClosed, trends };
   }
 
   async function statusView(): Promise<string> {
@@ -488,7 +493,7 @@ export function createBot(deps: BotDeps) {
       deps.ops?.refreshClosed ? deps.ops.refreshClosed().catch(() => null) : Promise.resolve(null),
     ]);
     // Сводка про «утро»: тревога «сводка не ушла» в самой сводке бессмысленна.
-    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest"), stats: parts.stats, balance, runs, work, product: productLines, refreshClosed });
+    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest" && a.key !== "refresh_closed"), stats: parts.stats, balance, runs, work, product: productLines, refreshClosed });
   }
 
   /** P1b: блок «📈 Продукт» сводки — вчера по Алматы, строка воронки за 7 дней, «застряли», тревога себестоимости. */
@@ -535,7 +540,12 @@ export function createBot(deps: BotDeps) {
   }
 
   async function serviceAlertsTick(selfHealth?: HealthResult | null): Promise<{ active: number; sent: boolean; reason?: string }> {
-    const { alerts } = await collectAlerts(selfHealth);
+    const { alerts, parts } = await collectAlerts(selfHealth);
+    // Т7б (#1033): отсчёт счётчика пишет только тик тревог (не /status и не сводка) — раз в час; сбой записи тревоги не ломает
+    if (parts.refreshClosed) {
+      const samples = nextTrendSamples(parts.trends.refreshClosed, parts.refreshClosed.total, now());
+      if (JSON.stringify(samples) !== JSON.stringify(parts.trends.refreshClosed ?? [])) await store.saveTrends({ ...parts.trends, refreshClosed: samples }).catch(() => undefined);
+    }
     const state = await store.getAlertState();
     const plan = planAlerts(alerts, state, now());
     await store.saveAlertState(plan.next);

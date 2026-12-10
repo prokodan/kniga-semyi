@@ -24,7 +24,15 @@ export interface BotStore {
   /** P1e (bot_v2): сторож своего раннера — что переключил бот, когда раннер ушёл офлайн, когда слали тревогу. */
   getRunnerState(): Promise<RunnerState>;
   saveRunnerState(s: RunnerState): Promise<void>;
+  /** Т7б (#1033): прошлые значения счётчиков — для тревог «рост за сутки». Только числа и время. */
+  getTrends(): Promise<Trends>;
+  saveTrends(t: Trends): Promise<void>;
 }
+
+/** Отсчёт счётчика: сколько было на момент at. */
+export type TrendSample = { at: string; total: number };
+/** Т7б (#1033): прошлые значения счётчиков, по одному ключу на счётчик (сейчас — закрытия предохранителя пересборки глав). */
+export type Trends = { refreshClosed?: TrendSample[] };
 
 /**
  * P1e: состояние сторожа раннера. По имени переменной репозитория (HEAVY_RUNNER / LIGHT_RUNNER).
@@ -54,6 +62,9 @@ export const ALERTS_ROW = -2;
 
 /** Служебная строка bot_settings (chat_id = -3): prefs = RunnerState (P1e). */
 export const RUNNER_ROW = -3;
+
+/** Служебная строка bot_settings (chat_id = -4): prefs = Trends (Т7б, #1033). */
+export const TRENDS_ROW = -4;
 
 export type BalanceProvider = "gemini" | "openai";
 export type Balances = Partial<Record<BalanceProvider, { usd: number; at: string }>>;
@@ -112,5 +123,12 @@ export class MemoryBotStore implements BotStore {
   }
   async saveRunnerState(s: RunnerState) {
     this.runner = structuredClone(s);
+  }
+  trends: Trends = {};
+  async getTrends() {
+    return structuredClone(this.trends);
+  }
+  async saveTrends(t: Trends) {
+    this.trends = structuredClone(t);
   }
 }

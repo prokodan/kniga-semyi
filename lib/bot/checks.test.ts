@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { evaluateAlerts, nextTrendSamples, planAlerts, refreshClosedGrowth } from "./alerts";
+import { ALERTS } from "./config";
 import { summarizeRequired, type RunJob, type WorkflowRun } from "./checks";
 import { clearGithubCache, createGithub } from "./github";
 import { checksBadge } from "./v2";
@@ -98,5 +100,95 @@ describe("checksFor через REST", () => {
   it("другая ошибка (500) пробрасывается — её ловит /work и показывает «недоступен»", async () => {
     const gh = createGithub({ repo: "x/y", token: "t", fetchImpl: (async () => respond(500, {})) as unknown as typeof fetch });
     await expect(gh.checksFor("zzz")).rejects.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------- Т7б: тревоги #1033 и #1048
+const NOW = new Date("2026-12-10T12:00:00Z");
+const hAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+const input = (over: Partial<Parameters<typeof evaluateAlerts>[0]> = {}) => ({ now: NOW, limitCfg: { dbBytes: 1, storageBytes: 1 }, ...over });
+
+describe("#1033: рост chapter_refresh_closed за сутки", () => {
+  it("рост считается от последней точки не позже «сутки назад»", () => {
+    const samples = [
+      { at: hAgo(30), total: 2 },
+      { at: hAgo(25), total: 4 }, // последняя не позже 24 ч назад — база
+      { at: hAgo(12), total: 5 },
+    ];
+    expect(refreshClosedGrowth(samples, 7, NOW)).toBe(3);
+  });
+
+  it("точек за сутки ещё нет — берём самую старую (рост за то время, что есть); нет точек — 0", () => {
+    expect(refreshClosedGrowth([{ at: hAgo(2), total: 5 }], 6, NOW)).toBe(1);
+    expect(refreshClosedGrowth([], 6, NOW)).toBe(0);
+    expect(refreshClosedGrowth(undefined, 6, NOW)).toBe(0);
+  });
+
+  it("счётчик уменьшился (сброшен) — не рост; битое время в точке игнорируется", () => {
+    expect(refreshClosedGrowth([{ at: hAgo(30), total: 9 }], 3, NOW)).toBe(0);
+    expect(refreshClosedGrowth([{ at: "мусор", total: 0 }], 3, NOW)).toBe(0);
+  });
+
+  it("точки: не чаще раза в час, старше базы «сутки назад» выбрасываются; сброс счётчика начинает заново", () => {
+    let s = nextTrendSamples(undefined, 3, NOW);
+    expect(s).toEqual([{ at: NOW.toISOString(), total: 3 }]);
+    expect(nextTrendSamples(s, 4, new Date(NOW.getTime() + 5 * 60_000))).toEqual(s); // 5 минут — рано
+    s = nextTrendSamples(s, 4, new Date(NOW.getTime() + 61 * 60_000));
+    expect(s.map((x) => x.total)).toEqual([3, 4]);
+    const old = [
+      { at: hAgo(50), total: 1 },
+      { at: hAgo(30), total: 2 },
+      { at: hAgo(25), total: 3 },
+      { at: hAgo(10), total: 4 },
+    ];
+    // всё, что старше базы «сутки назад» (последней точки не позже границы), выбрасывается; сама база остаётся
+    expect(nextTrendSamples(old, 4, NOW).map((x) => x.total)).toEqual([3, 4, 4]);
+    expect(nextTrendSamples([{ at: hAgo(3), total: 9 }], 2, NOW)).toEqual([{ at: NOW.toISOString(), total: 2 }]);
+  });
+
+  it("тревога refresh_closed: от порога и выше, ниже — тишина; в тексте только числа", () => {
+    expect(evaluateAlerts(input({ refreshClosed: { total: 5, growthDay: 0 } }))).toEqual([]);
+    expect(evaluateAlerts(input({ refreshClosed: null }))).toEqual([]);
+    const a = evaluateAlerts(input({ refreshClosed: { total: 5, growthDay: ALERTS.refreshClosedGrowthDay } }));
+    expect(a.map((x) => x.key)).toEqual(["refresh_closed"]);
+    expect(a[0]!.critical).toBe(false);
+    expect(a[0]!.text).toContain(`<b>${ALERTS.refreshClosedGrowthDay}</b>`);
+    expect(a[0]!.text).toContain("всего 5");
+  });
+
+  it("дедупликация: одна отправка, повтор — не чаще repeatHours, «прошло» — когда рост за сутки ушёл", () => {
+    const on = evaluateAlerts(input({ refreshClosed: { total: 5, growthDay: 2 } }));
+    const p1 = planAlerts(on, {}, NOW);
+    expect(p1.fire.map((x) => x.key)).toEqual(["refresh_closed"]);
+    const soon = new Date(NOW.getTime() + 5 * 60_000);
+    expect(planAlerts(on, p1.next, soon).fire).toEqual([]);
+    const later = new Date(NOW.getTime() + ALERTS.repeatHours * 3_600_000);
+    expect(planAlerts(on, p1.next, later).fire.map((x) => x.repeat)).toEqual([true]);
+    const off = evaluateAlerts(input({ refreshClosed: { total: 5, growthDay: 0 } }));
+    expect(planAlerts(off, p1.next, soon).resolved.map((x) => x.key)).toEqual(["refresh_closed"]);
+  });
+});
+
+describe("#1048: dead у book.pdf и family.export", () => {
+  it("по тревоге на каждый вид; остальные виды и нули молчат", () => {
+    const a = evaluateAlerts(input({ jobs: { deadKinds: { "book.pdf": 2, "family.export": 1, "chapter.refresh": 5 } } }));
+    expect(a.map((x) => x.key)).toEqual(["jobs_dead:book.pdf", "jobs_dead:family.export"]);
+    expect(a[0]!.text).toContain("<b>2</b>");
+    expect(a[1]!.text).toContain("<b>1</b>");
+    expect(evaluateAlerts(input({ jobs: { deadKinds: { "chapter.refresh": 5, "book.pdf": 0 } } }))).toEqual([]);
+    expect(evaluateAlerts(input({ jobs: null }))).toEqual([]);
+    expect(evaluateAlerts(input({}))).toEqual([]);
+  });
+
+  it("в тексте нет id, имён и ссылок: только вид задания, подпись и число", () => {
+    const [a] = evaluateAlerts(input({ jobs: { deadKinds: { "book.pdf": 3 } } }));
+    expect(a!.text.replace(/<\/?b>/g, "")).toBe("☠️ Задания «PDF книги» (book.pdf) ушли в dead за сутки: 3 — человеку показано «не получилось»");
+  });
+
+  it("один вид пропал из dead — «прошло» только по нему", () => {
+    const both = evaluateAlerts(input({ jobs: { deadKinds: { "book.pdf": 1, "family.export": 1 } } }));
+    const p = planAlerts(both, {}, NOW);
+    const onlyExport = evaluateAlerts(input({ jobs: { deadKinds: { "family.export": 1 } } }));
+    expect(planAlerts(onlyExport, p.next, new Date(NOW.getTime() + 60_000)).resolved.map((x) => x.key)).toEqual(["jobs_dead:book.pdf"]);
   });
 });

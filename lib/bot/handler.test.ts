@@ -689,6 +689,64 @@ describe("P1a: пульт сервиса (bot_v2)", () => {
     expect(tg.sent.at(-1)!.html).not.toContain("Прошло");
   });
 
+  describe("Т7б: тревоги #1033 (рост закрытий предохранителя за сутки) и #1048 (dead у PDF и архива)", () => {
+    const T0 = new Date("2026-12-10T01:00:00Z"); // 06:00 Алматы — до 09:15, тревога «сводка не ушла» молчит
+    const min = (n: number) => new Date(T0.getTime() + n * 60_000);
+
+    it("refresh_closed: первый тик заводит отсчёт без тревоги; рост за сутки — тревога один раз; дальше — повтор не раньше 6 ч; сводка тревогу не дублирует", async () => {
+      v2on = true;
+      let total = 4;
+      ops.refreshClosed = async () => ({ total, lastAt: T0.toISOString() });
+      await bot({ now: T0 }).alertsTick(null);
+      expect(tg.sent).toHaveLength(0); // рост 0
+      expect((await store.getTrends()).refreshClosed).toEqual([{ at: T0.toISOString(), total: 4 }]);
+
+      total = 6; // два закрытия
+      await bot({ now: min(5) }).alertsTick(null);
+      expect(tg.sent).toHaveLength(1);
+      expect(tg.sent[0]!.html).toContain("Предохранитель пересборки глав закрыл отметок за сутки: <b>2</b> (всего 6)");
+
+      await bot({ now: min(10) }).alertsTick(null);
+      expect(tg.sent).toHaveLength(1); // дедупликация
+      await bot({ now: min(6 * 60 + 10) }).alertsTick(null);
+      expect(tg.sent.at(-1)!.html).toContain("Всё ещё");
+
+      const digest = await bot({ now: min(6 * 60 + 15) }).digestText();
+      expect(digest).not.toContain("закрыл отметок за сутки");
+    });
+
+    it("refresh_closed: через сутки закрытий нет — «прошло»; отсчёт не пишет ни /status, ни сводка", async () => {
+      v2on = true;
+      let total = 4;
+      ops.refreshClosed = async () => ({ total, lastAt: T0.toISOString() });
+      await bot({ now: T0 }).alertsTick(null);
+      total = 5;
+      await bot({ now: min(5) }).alertsTick(null);
+      expect(tg.sent.at(-1)!.html).toContain("🚨 Тревога");
+      const before = JSON.stringify(await store.getTrends());
+      await bot({ now: min(30) }).digestText();
+      expect(JSON.stringify(await store.getTrends())).toBe(before);
+      const day = 24 * 60;
+      for (let m = 60; m <= day + 120; m += 60) await bot({ now: min(m) }).alertsTick(null); // за сутки точки ложатся раз в час
+      await bot({ now: min(day + 125) }).alertsTick(null);
+      expect(tg.sent.at(-1)!.html).toContain("✅ Прошло");
+      expect(await store.getAlertState()).toEqual({});
+    });
+
+    it("jobs_dead: тревога по book.pdf и family.export; без семей; «прошло» после суток", async () => {
+      v2on = true;
+      ops.jobs = async () => ({ ready: 0, delayed: 0, running: 0, oldestReadyMin: null, deadDay: 3, doneDay: 10, lastFinishedAt: T0.getTime(), deadKinds: { "book.pdf": 2, "family.export": 1, "chapter.refresh": 7 } });
+      await bot({ now: T0 }).alertsTick(null);
+      const html = tg.sent.at(-1)!.html;
+      expect(html).toContain("«PDF книги» (book.pdf) ушли в dead за сутки: <b>2</b>");
+      expect(html).toContain("«архив семьи» (family.export) ушли в dead за сутки: <b>1</b>");
+      expect(html).not.toContain("chapter.refresh");
+      ops.jobs = async () => ({ ready: 0, delayed: 0, running: 0, oldestReadyMin: null, deadDay: 0, doneDay: 10, lastFinishedAt: T0.getTime(), deadKinds: {} });
+      await bot({ now: min(5) }).alertsTick(null);
+      expect(tg.sent.at(-1)!.html).toContain("✅ Прошло");
+    });
+  });
+
   describe("P1e: сторож раннера в тике тревог и /runner", () => {
     const heavyOffline = () => {
       gh.runners = [{ id: 1, name: "kniga-heavy-1", status: "offline", busy: false, labels: [{ name: "kniga-heavy" }] }];
