@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { CACHE_FILE_BUCKET, cacheFilePath, joinFile, readFileRef, splitFile } from "./cache-files";
 import { CACHE_TTL_DAYS, cacheExpiresAt } from "./config";
 import { createRouter } from "./router";
-import { MemoryStore, SupabaseStore } from "./store";
+import { SupabaseStore } from "@/lib/db/ai/supabase";
+import { MemoryStore } from "./store";
 import type { AiProvider, AiStep } from "./types";
 
 const translateInput = { text_ru: "Я родился в Уштобе.", title: "Начало", quote: "Я родился" };

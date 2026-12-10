@@ -3,10 +3,10 @@ import "server-only";
 // или память (локально без базы). quality-propose запускается через GitHub Actions (GITHUB_TOKEN, как «Прогнать» #362).
 import { ai } from "@/lib/ai";
 import { createGithub } from "@/lib/bot/github";
-import { getDbOrNull } from "@/lib/db";
+import { digestRepoOrNull } from "@/lib/db/quality";
 import { flag } from "@/lib/flags";
 import { runDigest, type DigestDeps, type DigestResult } from "@/lib/quality/digest";
-import { MemoryDigestRepo, SupabaseDigestRepo, type DigestRepo } from "@/lib/quality/digest-repo";
+import { MemoryDigestRepo, type DigestRepo } from "@/lib/quality/digest-repo";
 import type { FindingComponent } from "@/lib/quality/findings";
 import { qualityRepo } from "../../_lib/store";
 import { checkStore } from "../../checks/_lib/store";
@@ -33,8 +33,8 @@ async function syncMemoryUnits(repo: MemoryDigestRepo): Promise<void> {
 type G = { __digestMemory?: MemoryDigestRepo };
 
 export function digestRepo(): { repo: DigestRepo; memory: boolean } {
-  const db = getDbOrNull();
-  if (db) return { repo: new SupabaseDigestRepo(db), memory: false };
+  const repo = digestRepoOrNull();
+  if (repo) return { repo, memory: false };
   const g = globalThis as G;
   g.__digestMemory ??= new MemoryDigestRepo();
   return { repo: g.__digestMemory, memory: true };

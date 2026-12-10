@@ -24,6 +24,12 @@ export const SQL_AREAS = {
   auth: { prod: true, chat: "S1б" },
   /** А3-3, § 7 №3: конвейер истории — stories (шаги, kick, heal), словарь семьи, story_texts, сессии интервью, языки книги (lib/db/pipeline). Тексты семей. */
   pipeline: { prod: false, chat: "А3-3" },
+  /** А3-8, § 7 №8: контур качества — банк проверок и разбор отзывов: quality_* (+ чтение review_*, ai_usage) (lib/db/quality). Тексты банка и отзывов проверяющих, не семей. */
+  quality: { prod: false, chat: "А3-8" },
+  /** А3-8, § 7 №8: данные бота для /status, сводки и тревог — ai_usage, families, stories, chapter_refresh (счётчики) и функции bot_digest_stats / bot_limits / cron_kick_status (lib/db/bot/ops-*). Только числа и время. */
+  botops: { prod: false, chat: "А3-8" },
+  /** А3-8, § 7 №8: хранилище роутера ИИ — ai_routes, ai_providers, ai_usage, кэш ai_cache (lib/db/ai). Тексты семей — только в кэше (строки через lib/db/cache). */
+  ai: { prod: false, chat: "А3-8" },
   /** S1а: заказы и права — orders, entitlements, prices, org_prices, payment_events (lib/db/payments). Без ПД. */
   payments: { prod: false, chat: "S1а" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;

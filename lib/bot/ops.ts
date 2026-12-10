@@ -2,6 +2,8 @@
 // Ни одна функция не выбирает name / access_token / тексты историй / контакты — колонки перечислены явно (select("*") нет),
 // и это проверяет тест-сторож (privacy.test.ts): фейковая база отдаёт ровно запрошенные колонки.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { SupabaseOpsData } from "@/lib/db/bot/ops-supabase";
+import type { OpsData } from "./ops-data";
 import { fetchMetrics, fetchUnitBooks, type ProductMetrics, type UnitBook } from "@/lib/analytics/metrics";
 import type { Window } from "@/lib/analytics/periods";
 import { ALERTS } from "./config";
@@ -27,15 +29,6 @@ export function stagingDbFromEnv(): SupabaseClient | null {
   if (!url || !key || !/^https:\/\//.test(url)) return null;
   if (url === read("NEXT_PUBLIC_SUPABASE_URL")?.replace(/\/+$/, "")) return null; // сводка на самом превью
   return createClient(url, key, { auth: { persistSession: false } });
-}
-
-async function rpcStats(db: SupabaseClient, label: string): Promise<DigestStats | null> {
-  const { data, error } = await db.rpc("bot_digest_stats");
-  if (error) {
-    console.error(`[bot] bot_digest_stats${label}`, error.code ?? "rpc");
-    return null;
-  }
-  return (data as DigestStats | null) ?? null;
 }
 
 /** Очередь конвейера: зависшие истории, свежие failed, главы в очереди пересборки. null у части — не прочиталось. */
@@ -66,6 +59,8 @@ export type Ops = {
   aiHour?(now: Date): Promise<AiHour | null>;
   costRows?(since: string): Promise<CostRow[] | null>;
   limits?(): Promise<Limits>;
+  /** #907: состояние pg_cron kick-stuck (cron_kick_status). undefined — функции нет или база не ответила (это «нет данных»). */
+  kickStatus?(): Promise<unknown>;
   /** А2б: очередь фоновых заданий jobs (флаг jobs_v2) — только числа и виды заданий. null — нет таблицы / база не ответила. */
   jobs?(now: Date): Promise<JobStats | null>;
   /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
@@ -80,112 +75,68 @@ export type Ops = {
 
 export type PaymentsStuck = { count: number; oldestMin: number | null };
 
-const PROCESSING = ["uploaded", "transcribing", "editing", "translating"];
 const AI_FAILED = ["error", "timeout", "rate_limited"];
 
 const minutesSince = (iso: string | null | undefined, now: Date) =>
   iso ? Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000)) : null;
 
-/** PostgREST отдаёт не больше 1000 строк за раз — листаем страницами. */
-async function paged<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { code?: string } | null }>, label: string): Promise<T[] | null> {
-  const out: T[] = [];
-  for (let p = 0; p < 100; p++) {
-    const { data, error } = await page(p * 1000, p * 1000 + 999);
-    if (error) {
-      console.error(`[bot] ${label}`, error.code ?? "select");
-      return null;
-    }
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
-  }
-  return out;
-}
-
 /**
  * @param env — какое окружение считать в ai_usage для тревог ИИ: в Production — 'prod' (строки превью, которые оно шлёт
  * в прод, не поднимают тревогу прода); вне Production — все строки своей базы.
+ * @param opts.data — А3-8: доступ к данным (lib/db/bot: supabase-js или Kysely по области botops). Нет — прежний supabase-js на db.
+ * Метрики продукта (`lib/analytics`), очередь заданий (`lib/db/jobs`) берут клиент supabase-js db: их перевод — в других областях.
  */
-export function createOps(db: SupabaseClient | null, staging: SupabaseClient | null = null, opts: { aiEnv?: string; payments?: () => PaymentsStore | null } = {}): Ops {
+export function createOps(
+  db: SupabaseClient | null,
+  staging: SupabaseClient | null = null,
+  opts: { aiEnv?: string; payments?: () => PaymentsStore | null; data?: OpsData | null } = {},
+): Ops {
   /** Т3: хранилище заказов — только при включённом payments_v2 (решает index.ts; здесь нет server-only, тесты гоняют модуль без Next). */
   const orders = () => (db ? (opts.payments?.() ?? null) : null);
+  const data: OpsData | null = opts.data !== undefined ? opts.data : db ? new SupabaseOpsData(db) : null;
   return {
     async stats() {
-      if (!db) return null;
-      return rpcStats(db, "");
+      if (!data) return null;
+      return data.digestStats();
     },
     /** #263: undefined — база staging не настроена; null — не ответила (≤ 8 с). */
     async stagingStats() {
       if (!staging) return undefined;
       const timeout = new Promise<null>((r) => setTimeout(() => r(null), 8_000));
-      return Promise.race([rpcStats(staging, " (staging)").catch(() => null), timeout]);
+      return Promise.race([new SupabaseOpsData(staging, " (staging)").digestStats().catch(() => null), timeout]);
     },
     /**
      * Расход провайдера с момента `since` по ai_usage прода — вместе со строками, которые шлёт staging (env = 'staging'):
      * ключи Gemini и OpenAI у сервиса свои, весь расход на счёте — наш. null — база не ответила.
      */
     async spendSince(provider, since) {
-      if (!db) return null;
-      const rows = await paged<{ cost_usd: number | string | null }>(
-        (from, to) => db.from("ai_usage").select("cost_usd").eq("provider", provider).gt("created_at", since).gt("cost_usd", 0).order("id", { ascending: true }).range(from, to),
-        "spendSince",
-      );
-      return rows ? rows.reduce((acc, r) => acc + Number(r.cost_usd ?? 0), 0) : null;
+      if (!data) return null;
+      return data.spendSince(provider, since);
     },
     async demoCount() {
-      if (!db) return null;
-      const { count, error } = await db.from("families").select("id", { count: "exact", head: true }).eq("is_demo", true);
-      if (error) {
-        console.error("[bot] demo count", error.code ?? "select");
-        return null;
-      }
-      return count ?? 0;
+      if (!data) return null;
+      return data.demoCount();
     },
     async newFamilies(since) {
-      if (!db) return null;
-      const rows = await paged<{ source: string | null }>(
-        (from, to) => db.from("families").select("source").gte("created_at", since).eq("is_demo", false).order("created_at", { ascending: true }).range(from, to),
-        "new families",
-      );
-      if (!rows) return null;
-      const by: Record<string, number> = {};
-      for (const r of rows) {
-        const k = String(r.source ?? "family");
-        by[k] = (by[k] ?? 0) + 1;
-      }
-      return by;
+      if (!data) return null;
+      return data.newFamilies(since);
     },
     async queue(now) {
       const out: QueueStats = { stuck: null, failed: null, refresh: null };
-      if (!db) return out;
+      if (!data) return out;
       const stuckBefore = new Date(now.getTime() - ALERTS.storyStuckMin * 60_000).toISOString();
       const failedSince = new Date(now.getTime() - ALERTS.storyFailedWindowMin * 60_000).toISOString();
       const refreshBefore = new Date(now.getTime() - ALERTS.refreshStuckMin * 60_000).toISOString();
-      const [stuck, failed, refresh] = await Promise.all([
-        db.from("stories").select("updated_at", { count: "exact" }).in("status", PROCESSING).lt("updated_at", stuckBefore).order("updated_at", { ascending: true }).limit(1),
-        db.from("stories").select("id", { count: "exact", head: true }).eq("status", "failed").gte("updated_at", failedSince),
-        db.from("chapter_refresh").select("first_marked_at", { count: "exact" }).lt("first_marked_at", refreshBefore).order("first_marked_at", { ascending: true }).limit(1),
-      ]);
-      if (!stuck.error) {
-        const oldest = (stuck.data as { updated_at?: string }[] | null)?.[0]?.updated_at;
-        out.stuck = { count: stuck.count ?? 0, oldestMin: minutesSince(oldest, now) };
-      } else console.error("[bot] queue stuck", stuck.error.code ?? "select");
-      if (!failed.error) out.failed = failed.count ?? 0;
-      else console.error("[bot] queue failed", failed.error.code ?? "select");
-      // chapter_refresh — чат T (миграция 20261205160000); нет таблицы — просто не показываем.
-      if (!refresh.error) {
-        const oldest = (refresh.data as { first_marked_at?: string }[] | null)?.[0]?.first_marked_at;
-        out.refresh = { count: refresh.count ?? 0, oldestMin: minutesSince(oldest, now) };
-      }
+      const q = await data.queue(stuckBefore, failedSince, refreshBefore);
+      if (q.stuck) out.stuck = { count: q.stuck.count, oldestMin: minutesSince(q.stuck.oldest, now) };
+      out.failed = q.failed;
+      if (q.refresh) out.refresh = { count: q.refresh.count, oldestMin: minutesSince(q.refresh.oldest, now) };
       return out;
     },
     async aiHour(now) {
-      if (!db) return null;
+      if (!data) return null;
       const since = new Date(now.getTime() - 3_600_000).toISOString();
-      const rows = await paged<{ status: string; cost_usd: number | string | null }>((from, to) => {
-        let q = db.from("ai_usage").select("status,cost_usd").gte("created_at", since);
-        if (opts.aiEnv) q = q.eq("env", opts.aiEnv);
-        return q.order("id", { ascending: true }).range(from, to);
-      }, "ai hour");
+      const rows = await data.aiUsageSince(since, opts.aiEnv);
       if (!rows) return null;
       const calls = rows.filter((r) => r.status !== "cache_hit");
       return {
@@ -195,17 +146,23 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
       };
     },
     async costRows(since) {
-      if (!db) return null;
-      const rows = await paged<{ step: string; cost_usd: number | string | null; created_at: string; env?: string | null }>(
-        (from, to) => db.from("ai_usage").select("step,cost_usd,created_at,env").gte("created_at", since).gt("cost_usd", 0).order("id", { ascending: true }).range(from, to),
-        "costs",
-      );
+      if (!data) return null;
+      const rows = await data.costRows(since);
       return rows ? rows.map((r) => ({ step: String(r.step), cost: Number(r.cost_usd ?? 0), at: r.created_at, env: r.env ?? "prod" })) : null;
     },
     /**
      * Размер базы (pg_database_size) и хранилища (сумма storage.objects.metadata.size) — функцией public.bot_limits().
      * Функцию создаёт миграция 20261207150000_bot_limits.sql (#906). Нет функции (миграция не применена) — { missing: true }.
      */
+    async limits() {
+      if (!data) return null;
+      return data.limits();
+    },
+    /** #907: состояние pg_cron kick-stuck (функция cron_kick_status). undefined — функции нет или база не ответила. */
+    async kickStatus() {
+      if (!data) return undefined;
+      return data.kickStatus();
+    },
     async product(w, now) {
       if (!db) return null;
       const m = await fetchMetrics(db, w, now);
@@ -240,18 +197,6 @@ export function createOps(db: SupabaseClient | null, staging: SupabaseClient | n
     async jobs(now) {
       if (!db) return null;
       return jobStats(db, now.getTime());
-    },
-    async limits() {
-      if (!db) return null;
-      const { data, error } = await db.rpc("bot_limits");
-      if (error) {
-        if (error.code === "PGRST202" || /could not find the function|does not exist/i.test(error.message ?? "")) return { missing: true };
-        console.error("[bot] bot_limits", error.code ?? "rpc");
-        return null;
-      }
-      const d = data as { db_bytes?: number | string; storage_bytes?: number | string } | null;
-      if (!d) return null;
-      return { dbBytes: Number(d.db_bytes ?? 0), storageBytes: Number(d.storage_bytes ?? 0) };
     },
   };
 }
