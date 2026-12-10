@@ -9,13 +9,14 @@
 //    начинаем, только если по скорости этого шага он уложится; первый файл шага идёт всегда (шаг обязан продвинуться);
 //  · манифест `<семья>/export/work/manifest.json` — что сделано (смещения, CRC), что осталось, размеры частей; пишется ПОСЛЕ
 //    части: оборвали посреди — шаг повторится с того же места и перезапишет ту же часть (идемпотентно);
-//  · склейка (последний шаг): части подряд + центральный каталог — один ZIP потоком в `<семья>/export/archive.zip`;
-//    рабочие файлы убираются;
+//  · склейка (последний шаг): сначала серверная — `ObjectStore.compose` (S3: UploadPartCopy, части не читаются заново; #1049),
+//    иначе части подряд + центральный каталог — один ZIP потоком в `<семья>/export/archive.zip`; рабочие файлы убираются.
+//    Supabase Storage и файлы семьи при включённом шифровании (files_enc) серверной склейки не имеют — прежний путь, потоком;
 //  · маленький архив, который целиком успевает в первый шаг, пишется сразу одним потоком (без частей и склейки);
 //    повтор после сбоя (попытка > 1) частей не пропускает — всегда по частям, чтобы шаг продвигался.
 // Приватность №1: в манифесте — имена записей архива (раздел и номер), размеры и CRC; ни текстов, ни имён людей. Рабочие файлы
 // лежат под папкой семьи — шифруются ключом семьи (files_enc) и уходят вместе с семьёй при удалении.
-import { getBytes, type ObjectStore } from "@/lib/db/storage/types";
+import { getBytes, ObjectStoreError, type ObjectStore } from "@/lib/db/storage/types";
 import type { ExportData } from "@/lib/db/cabinet/sql";
 import { exportPlan, EXPORT_BUCKET, exportPath, type ExportFileRef } from "./service";
 import { centralDirectory, descriptorBytes, localHeader, recordBytes, type PartEntry } from "./zip-stream";
@@ -33,6 +34,8 @@ export const STEP_SAFETY_MS = 6_000;
 export const DIRECT_SHARE = 0.6;
 /** Манифест без движения дольше этого — прогон брошен (убили функцию, задание dead); новый запрос начинает заново. */
 export const EXPORT_STALE_MS = 45 * 60_000;
+/** Серверную склейку (compose) пробуем в этом же шаге, только если до срока осталось не меньше (иначе — отдельным шагом с полным бюджетом). */
+export const COMPOSE_ROOM_MS = 15_000;
 /** Доля шкалы прогресса, которую занимает сбор; остальное — склейка. */
 const COLLECT_SHARE = 90;
 
@@ -347,8 +350,13 @@ async function collect(
   };
 }
 
-/** Склейка: части подряд и центральный каталог — один ZIP потоком. */
-async function merge(d: { files: ObjectStore }, familyId: string, m: Manifest, run: ExportRun): Promise<{ bytes: number }> {
+export interface MergeResult {
+  bytes: number;
+  /** compose — склеило хранилище; stream — части прочитаны и записаны потоком */
+  via: "compose" | "stream";
+}
+
+function layout(m: Pick<Manifest, "parts" | "entries">) {
   const bases: number[] = [];
   let at = 0;
   for (const size of m.parts) {
@@ -356,7 +364,40 @@ async function merge(d: { files: ObjectStore }, familyId: string, m: Manifest, r
     at += size;
   }
   const cd = centralDirectory(m.entries, bases);
-  const total = at + cd.length;
+  return { cd, parts: at, total: at + cd.length };
+}
+
+/**
+ * #1049: склейка силами хранилища (ObjectStore.compose; S3 — UploadPartCopy). null — хранилище так не умеет (Supabase, шифрование
+ * файлов семьи): вызывающий склеивает потоком. Размеры частей сверяются с манифестом заранее (как и при потоке: повреждена —
+ * ошибка). Сбой самой склейки на первой попытке — исключение (повтор задания с паузой: сеть и S3 моргают); на повторной
+ * попытке — тоже null: хранилище её не осилило (например, S3-протокол без UploadPartCopy), берём прежний путь.
+ */
+export async function composeMerge(d: { files: ObjectStore }, familyId: string, m: Pick<Manifest, "parts" | "entries">, run: ExportRun): Promise<MergeResult | null> {
+  const { cd, total } = layout(m);
+  const sources = m.parts.map((_, i) => partPath(familyId, i));
+  for (let i = 0; i < sources.length; i++) {
+    const info = await d.files.head(EXPORT_BUCKET, sources[i]!);
+    if (!info) throw new Error("export: нет части архива");
+    if (info.size !== m.parts[i]) throw new Error("export: часть архива повреждена");
+  }
+  let done = false;
+  try {
+    done = await d.files.compose(EXPORT_BUCKET, sources, exportPath(familyId), { contentType: "application/zip", upsert: true, tail: cd });
+  } catch (e) {
+    if (run.attempt <= 1) throw e;
+    run.log?.(`[export] ${familyId.slice(0, 8)}: серверная склейка не вышла (${e instanceof ObjectStoreError ? "ошибка хранилища" : "сбой"}), склеиваем потоком`);
+    return null;
+  }
+  if (!done) return null;
+  const info = await d.files.head(EXPORT_BUCKET, exportPath(familyId));
+  if (!info || info.size !== total) throw new Error("export: размер архива не сошёлся");
+  return { bytes: total, via: "compose" };
+}
+
+/** Склейка потоком: части подряд и центральный каталог — один ZIP (читает все части ещё раз). */
+export async function mergeStream(d: { files: ObjectStore }, familyId: string, m: Pick<Manifest, "parts" | "entries">, run: ExportRun): Promise<MergeResult> {
+  const { cd, total } = layout(m);
   async function* gen(): AsyncGenerator<Uint8Array> {
     for (let i = 0; i < m.parts.length; i++) {
       const obj = await d.files.get(EXPORT_BUCKET, partPath(familyId, i));
@@ -398,7 +439,7 @@ async function merge(d: { files: ObjectStore }, familyId: string, m: Manifest, r
   await d.files.putStream(EXPORT_BUCKET, exportPath(familyId), stream, { contentType: "application/zip", upsert: true });
   const info = await d.files.head(EXPORT_BUCKET, exportPath(familyId));
   if (!info || info.size !== total) throw new Error("export: размер архива не сошёлся");
-  return { bytes: total };
+  return { bytes: total, via: "stream" };
 }
 
 /**
@@ -420,6 +461,18 @@ export async function runExportChunked(
     m = null;
   }
   let small: ZipEntry[] = [];
+  let triedCompose = false;
+  // в лог — только способ, размер и время склейки (замер для #1050), без путей и содержимого
+  const timed = async <T extends MergeResult | null>(f: () => Promise<T>, how: string): Promise<T> => {
+    const t = run.now();
+    const r = await f();
+    if (r) run.log?.(`[export] ${familyId.slice(0, 8)}: склейка ${how}, ${Math.round(r.bytes / 1048576)} МБ, ${((run.now() - t) / 1000).toFixed(1)} с`);
+    return r;
+  };
+  const finishMerge = async (r: MergeResult, done: Manifest): Promise<ExportStep> => {
+    await cleanWork(d.files, familyId, done.parts.length);
+    return { kind: "done", files: done.entries.length, bytes: r.bytes, missing: done.missing };
+  };
   if (!m) {
     const data = await d.loadData();
     if (!data) return { kind: "done", files: 0, bytes: 0, missing: 0 }; // семью уже удалили
@@ -444,12 +497,19 @@ export async function runExportChunked(
         if (run.deadline - run.now() > need * 1.5) continue;
         return { kind: "continue", progress: progressOf(m, run.now()) };
       }
-      // сбор закончен — склейка здесь же, только если по скорости успеваем; иначе отдельным шагом с полным бюджетом
+      // сбор закончен. Сначала серверная склейка (#1049) — она почти не зависит от размера, пробуем здесь же, если есть запас
+      // времени; хранилище так не умеет — склейка потоком здесь же, только если по скорости успеваем, иначе отдельным шагом
+      if (run.deadline - run.now() > COMPOSE_ROOM_MS) {
+        triedCompose = true;
+        const cur = m;
+        const c = await timed(() => composeMerge(d, familyId, cur, run), "compose");
+        if (c) return finishMerge(c, cur);
+      }
       const mergeMs = (m.parts.reduce((n, x) => n + x, 0) / (m.rateBps ?? DEFAULT_RATE_BPS)) * 1000 + STEP_SAFETY_MS;
       if (run.deadline - run.now() < mergeMs * 1.3) return { kind: "continue", progress: progressOf(m, run.now()) };
     }
-    const r = await merge(d, familyId, m, run);
-    await cleanWork(d.files, familyId, m.parts.length);
-    return { kind: "done", files: m.entries.length, bytes: r.bytes, missing: m.missing };
+    const last = m;
+    const r = (!triedCompose && (await timed(() => composeMerge(d, familyId, last, run), "compose"))) || (await timed(() => mergeStream(d, familyId, last, run), "stream"));
+    return finishMerge(r, last);
   }
 }

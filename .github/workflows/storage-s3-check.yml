@@ -1,0 +1,103 @@
+name: storage-s3-check
+
+# #957 (А3б): проверка S3-протокола Supabase Storage на STAGING (ADR 0001 §2.2: тот же S3ObjectStore можно включить и на текущем
+# стеке, STORAGE_DRIVER=s3). Что делает: гоняет тестовый проект `npm run test:s3` (vitest.s3.config.ts, lib/db/storage/s3-real.s3test.ts)
+# против S3-эндпоинта проекта staging — контракт ObjectStore без шифрования и с шифрованием файлов семьи, multipart частями 5 МиБ,
+# Range, подписанные ссылки по HTTP (GET, GET с именем файла, PUT «из браузера»), серверную склейку compose (UploadPartCopy),
+# публичную ссылку voice-public. Если что-то не поддержано Supabase — тест красный с понятным именем (так и надо: это проверка).
+#
+# Только вручную и только staging: входа prod нет. Пишет и читает ТОЛЬКО тестовую папку `_s3check/<прогон>` в бакетах
+# audio и voice-public и временную «семью» (случайный uuid) в бакете books — и убирает их (шаг «Уборка» работает и после обрыва).
+# Случайные байты и фиксированные тексты; семей, рассказов и токенов не касается. Секреты не печатаются (add-mask).
+#
+# Секреты (GitHub → Settings → Secrets → Actions; создаёт Данил, workflow их сам не заводит):
+#   STAGING_S3_ACCESS_KEY_ID, STAGING_S3_SECRET_ACCESS_KEY — Supabase staging → Storage → S3 Connection → New access key
+#   STAGING_S3_REGION       — регион проекта staging (там же: поле Region, например eu-central-1)
+#   STAGING_S3_ENDPOINT     — необязательно: по умолчанию <STAGING_SUPABASE_URL>/storage/v1/s3 (хост обязан быть хостом staging)
+#   (уже есть: STAGING_SUPABASE_URL — из него же берётся база публичных ссылок voice-public)
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: только staging (прод этим workflow не трогаем)"
+        type: choice
+        options: [staging]
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storage-s3-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: storage-s3-check
+    runs-on: ubuntu-latest # секреты staging — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_S3_ENDPOINT: ${{ secrets.STAGING_S3_ENDPOINT }}
+      STG_S3_KEY: ${{ secrets.STAGING_S3_ACCESS_KEY_ID }}
+      STG_S3_SECRET: ${{ secrets.STAGING_S3_SECRET_ACCESS_KEY }}
+      STG_S3_REGION: ${{ secrets.STAGING_S3_REGION }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Цель и секреты
+        run: |
+          set -euo pipefail
+          [ "$TARGET" = "staging" ] || { echo "::error::Этот workflow работает только с target=staging"; exit 1; }
+          missing=""
+          [ -n "$STG_SB_URL" ] || missing="$missing STAGING_SUPABASE_URL"
+          [ -n "$STG_S3_KEY" ] || missing="$missing STAGING_S3_ACCESS_KEY_ID"
+          [ -n "$STG_S3_SECRET" ] || missing="$missing STAGING_S3_SECRET_ACCESS_KEY"
+          [ -n "$STG_S3_REGION" ] || missing="$missing STAGING_S3_REGION"
+          if [ -n "$missing" ]; then
+            echo "::error::Нет секретов GitHub:$missing — как их создать, написано в шапке .github/workflows/storage-s3-check.yml"
+            { echo "### storage-s3-check: нет секретов"; echo "Не заданы:$missing"; echo; echo "Ключи доступа S3 — Supabase staging → Storage → S3 Connection → New access key; регион — там же."; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          base="${STG_SB_URL%/}"
+          endpoint="${STG_S3_ENDPOINT:-$base/storage/v1/s3}"
+          # защита от прода: хост эндпоинта обязан содержать ref проекта из STAGING_SUPABASE_URL
+          ref="${base#https://}"; ref="${ref%%.*}"
+          case "$endpoint" in *"$ref"*) ;; *) echo "::error::Эндпоинт S3 не относится к проекту staging — отказ"; exit 1;; esac
+          echo "::add-mask::$STG_S3_KEY"
+          echo "::add-mask::$STG_S3_SECRET"
+          echo "::add-mask::$ref"
+          run="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          {
+            echo "S3_TEST_ENDPOINT=$endpoint"
+            echo "S3_TEST_ACCESS_KEY=$STG_S3_KEY"
+            echo "S3_TEST_SECRET_KEY=$STG_S3_SECRET"
+            echo "S3_TEST_REGION=$STG_S3_REGION"
+            echo "S3_TEST_BUCKET=audio"
+            echo "S3_TEST_ENC_BUCKET=books"
+            echo "S3_TEST_CREATE_BUCKET=0"
+            echo "S3_TEST_ROOT=_s3check/$run"
+            echo "S3_TEST_FAMILY=$(cat /proc/sys/kernel/random/uuid)"
+            echo "S3_TEST_PUBLIC_BASE=$base/storage/v1/object/public/voice-public"
+            echo "S3_TEST_PUBLIC_BUCKET=voice-public"
+          } >> "$GITHUB_ENV"
+      - name: Контракт ObjectStore на S3-протоколе Supabase (staging)
+        id: contract
+        run: npm run test:s3
+      - name: Уборка тестовых файлов
+        if: always() && env.S3_TEST_ENDPOINT != ''
+        run: npx tsx scripts/storage-s3-cleanup.ts
+      - name: Итог
+        if: always()
+        run: |
+          {
+            echo "### storage-s3-check (staging)"
+            echo "- контракт ObjectStore на S3-протоколе Supabase: ${{ steps.contract.outcome }}"
+            echo "- тестовая папка: \`_s3check/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\` в audio и voice-public, временная «семья» — в books; убрано (шаг «Уборка»)"
+            echo "- зелёный = S3-протокол Supabase держит всё, что нужно \`S3ObjectStore\`; красный — смотрите имя упавшего теста в логе шага"
+          } >> "$GITHUB_STEP_SUMMARY"
