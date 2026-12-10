@@ -2,12 +2,11 @@
 // домена пока нет, поэтому canonical и OG-адреса строятся от адреса выкладки (превью, прод или APP_ORIGIN контейнера).
 import type { Metadata } from "next";
 import { siteUrl } from "@/lib/hosting";
-import og from "./og.png";
 
 export const SITE_NAME = "Книга семьи";
 const FALLBACK_ORIGIN = "http://localhost:3000";
-/** Open Graph картинка 1200×630: статический импорт — Next кладёт файл в сборку и отдаёт с хэшем в имени (в тестах — строка). */
-const OG_URL: string = typeof og === "string" ? og : (og as { src: string }).src;
+/** Open Graph картинка 1200×630 — статический файл public/og-kniga-semyi.png (адрес не меняется, соцсети его кэшируют). */
+const OG_URL = "/og-kniga-semyi.png";
 
 /** Адрес этого сайта без завершающего «/». */
 export function siteOrigin(): string {
@@ -29,7 +28,7 @@ interface PageMetaInput {
   noindex?: boolean;
 }
 
-/** Метаданные страницы: title, description, canonical и Open Graph (картинка — og.png). */
+/** Метаданные страницы: title, description, canonical и Open Graph (картинка — og-kniga-semyi.png). */
 export function pageMeta({ title, description, path, noindex }: PageMetaInput): Metadata {
   const full = path === "/" ? `${SITE_NAME}: ${title}` : `${title} · ${SITE_NAME}`;
   return {

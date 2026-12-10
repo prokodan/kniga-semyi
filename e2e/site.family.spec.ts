@@ -110,7 +110,7 @@ test("метаданные: canonical и Open Graph на главной и на 
     await page.goto(path);
     const href = await page.locator('link[rel="canonical"]').getAttribute("href");
     expect(new URL(href!).pathname).toBe(canon);
-    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /og\..+\.png$/);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /og-kniga-semyi\.png$/);
     await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "Книга семьи");
   }
 });
