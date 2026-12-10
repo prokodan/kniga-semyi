@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AI_USAGE_HEADER, remoteUsageSchema, toProdRow, usageSecretOk } from "@/lib/ai/shared-usage";
-import { getDbOrNull } from "@/lib/db";
+import { routesDbRepo } from "@/lib/db/api";
 import { env, supabaseRef } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +13,8 @@ export async function POST(req: Request) {
   const secret = env.aiUsageSecret();
   if (!secret) return json({ error: "not_configured" }, 503);
   if (!usageSecretOk(req.headers.get(AI_USAGE_HEADER), secret)) return json({ error: "forbidden" }, 401);
-  const db = getDbOrNull();
-  if (!db) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  const repo = routesDbRepo(); // А3б: Kysely или supabase-js
+  if (!repo) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
 
   let body: unknown;
   try {
@@ -29,10 +29,10 @@ export async function POST(req: Request) {
   if (parsed.data.source_ref && parsed.data.source_ref === supabaseRef()) return json({ ok: true, stored: false, reason: "same_db" });
 
   const row = toProdRow(parsed.data);
-  const { error } = await db.from("ai_usage").insert(row);
+  const error = await repo.insertUsage(row);
   if (error) {
-    console.error("[ai/usage] не удалось сохранить строку staging:", error.message);
-    return json({ error: "db", message: error.message.slice(0, 200) }, 503);
+    console.error("[ai/usage] не удалось сохранить строку staging:", error);
+    return json({ error: "db", message: error.slice(0, 200) }, 503);
   }
   return json({ ok: true, stored: true });
 }

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { BUCKETS, getDbOrNull } from "@/lib/db";
-import { getObjectStore } from "@/lib/db/storage";
-import { objectStoreOrNull } from "@/lib/db/storage/server";
+import { BUCKETS } from "@/lib/db";
+import { routesDbRepo } from "@/lib/db/api";
+import { objectStore, objectStoreOrNull } from "@/lib/db/storage/server";
+
 import { env, getVercelEnv, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
@@ -119,16 +120,14 @@ export async function POST(req: Request) {
 /** Уборка пробы чата V: только пробные дубли (isProbeClip) — файлы, строки и настройка `compare`. Библиотеку не трогает. */
 async function cleanup() {
   if (getVercelEnv() === "production") return json({ error: "forbidden", message: "Пробные дубли были только на staging — на Production убирать нечего" }, 403);
-  const db = getDbOrNull();
-  if (!db) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  const repo = routesDbRepo(); // А3б: Kysely или supabase-js
+  if (!repo) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
   try {
-    const found = await db.from("voice_clips").select("hash, kind, take, audio, path, public, orig_path").eq("kind", "library").in("take", [...PROBE_TAKES]);
-    if (found.error) throw new Error(`voice_clips: ${found.error.message}`);
-    const rows = ((found.data ?? []) as { hash: string; kind: string; take: number; audio: unknown; path: string | null; public: boolean | null; orig_path: string | null }[]).filter(isProbeClip);
+    const rows = (await repo.probeClips(PROBE_TAKES)).filter(isProbeClip);
     const paths = (pick: (r: (typeof rows)[number]) => string | null | false) => [...new Set(rows.map(pick).filter((p): p is string => Boolean(p)))];
     const pub = paths((r) => r.public === true && r.path);
     const priv = [...paths((r) => r.public !== true && r.path), ...paths((r) => r.orig_path)];
-    const store = getObjectStore(db);
+    const store = objectStore();
     for (const [bucket, list] of [[BUCKETS.voicePublic, pub], [BUCKETS.voice, priv]] as const) {
       if (!list.length) continue;
       await store.delete(bucket, list).catch((e: unknown) => {
@@ -137,13 +136,11 @@ async function cleanup() {
     }
     if (rows.length) {
       // по хэшам найденных пробных строк — под удаление не попадёт ничего, кроме них
-      const del = await db.from("voice_clips").delete().in("hash", rows.map((r) => r.hash));
-      if (del.error) throw new Error(`voice_clips: ${del.error.message}`);
+      await repo.deleteClips(rows.map((r) => r.hash));
     }
-    const setting = await db.from("voice_settings").delete().eq("key", "compare").select("key");
-    if (setting.error) throw new Error(`voice_settings: ${setting.error.message}`);
-    console.log(`[vertex-probe] compare-cleanup: строк ${rows.length}, файлов ${pub.length + priv.length}, настройка: ${(setting.data ?? []).length}`);
-    return json({ ok: true, env: usageEnv(), mode: "compare-cleanup", removed: rows.length, files: pub.length + priv.length, setting: (setting.data ?? []).length });
+    const settingRows = await repo.deleteVoiceSetting("compare");
+    console.log(`[vertex-probe] compare-cleanup: строк ${rows.length}, файлов ${pub.length + priv.length}, настройка: ${settingRows}`);
+    return json({ ok: true, env: usageEnv(), mode: "compare-cleanup", removed: rows.length, files: pub.length + priv.length, setting: settingRows });
   } catch (e) {
     console.error("[vertex-probe] compare-cleanup:", (e as Error).message);
     return json({ ok: false, env: usageEnv(), stage: "compare-cleanup", message: (e as Error).message.slice(0, 300) }, 500);

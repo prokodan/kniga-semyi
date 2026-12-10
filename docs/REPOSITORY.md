@@ -18,6 +18,8 @@ supabase-js → PostgREST (HTTPS-круг и служебные оператор
 | `lib/db/sql/testing/pglite.ts` | Kysely над PGlite с тем же `PostgresDialect`, что в проде; `migratedPglite()` |
 | тесты | `sql.test.ts` (типы, транзакция, откат, вложенность, очередь, пул), `schema.test.ts` (schema.ts не устарел), `guard.test.ts` (правила §2), `pg.test.ts` (настоящий pg + Postgres, в CI пропускается) |
 | пилот | `lib/db/bot/` — хранилище бота (`bot_users`, `bot_settings`): `sql.ts` (Kysely), `supabase.ts` (прежний путь, перенесён без изменений), `index.ts` (`botStore()`), `store.test.ts` (контракт на память и Kysely) |
+| область `family` (А3б) | `lib/db/family/` — `types.ts`, `supabase.ts` (прежний `SupabaseFamilyStore`, без изменений), `sql.ts` (`SqlFamilyStore`, журнал доступа), `tokens-sql.ts` (ссылки семей), `index.ts` (`familyBackend()`); `lib/db/cache/` — кэш ИИ и очередь пересборки (`select.ts` выбирает путь лениво, без `server-only` для кода вне сервера); тесты `family.test.ts` |
+| область `api` (А3б) | `lib/db/api/<киоск, центр, архивы, checkout, языки, ручки>/{core,supabase,sql}.ts`, `index.ts` (`apiBackend()`, `kioskDbStore()` и др.); тесты `api.test.ts` |
 
 Зависимости: `kysely` (построитель запросов с типами, без кодогенерации в рантайме, без своих зависимостей) и `pg`
 (драйвер; Next 16 сам держит его внешним пакетом сервера). `@types/pg` — dev. `kysely-codegen` не берём: ему нужна живая
@@ -128,8 +130,8 @@ Settings → Database → SSL Configuration), иначе без проверки
 | № | Область | `.from` | rpc | Часы | Модель | Заметки |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | ✅ пилот: хранилище бота `lib/db/bot` | 7 → 0 | — | — | Opus | А3в; в прод — PR `prod: true` после staging |
-| 1 | `lib/db/*` (access, tokens, ai-cache, photos, access-log, refresh-queue) | 39 (в lib/db) | — | 5 | Sonnet | вход семьи; `refresh-queue` — захват через `for update skip locked` (помощник в `lib/db/sql`) |
-| 2 | ручки семьи `app/api/*` (kiosk 19, center 14, families 5, checkout 3, voice 3, stories 2, ai 1, chapter-status 1) | 48 | — | 6 | Sonnet | `health` (3) — в № 9 |
+| 1 | ✅ А3б: `lib/db/*` (access, tokens, ai-cache, access-log, refresh-queue; `photos` — порт хранилища А3а) | 39 → 0 (в lib/db) | — | 5 | Sonnet | область `family`, `prod: false`; вход семьи; `refresh-queue` — захват через `for update skip locked` (помощник в `lib/db/sql`) |
+| 2 | ✅ А3б: ручки семьи `app/api/*` (kiosk 19, center 14, families 5, checkout 3, voice 3, stories 2, ai 1, chapter-status 1) | 48 → 0 | — | 6 | Sonnet | область `api`, `prod: false`; `health` (3) — в № 9 |
 | 3 | `lib/pipeline` | 29 | — | 5 | Sonnet | состояние конвейера; согласовать с очередью `jobs` (А2б) |
 | 4 | `lib/interview` | 32 | — | 5 | Sonnet | |
 | 5 | `lib/book` (+ `components` 1, `app/listen` 1) | 55 | 3 | 6 + 6 | Opus | `chapter_refresh_mark / _claim / _finish` → `withTx`; хаб книги — до 11 последовательных запросов → меньше кругов |
@@ -137,7 +139,7 @@ Settings → Database → SSL Configuration), иначе без проверки
 | 7 | `app/admin` | 86 | — | 7 | Sonnet | после обезличивания (ADR 0003) |
 | 8 | `lib/quality` 37, `lib/bot` (ops) 8, `lib/ai` 7 | 52 | 3 (`bot`) | 6 | Sonnet | `rpc` `bot_limits` и др. читают системные таблицы — вызов функции через помощник в `lib/db/sql` |
 | 9 | `scripts` 36, `app/api/health` 3, `lib/analytics` | 39 | 3 | 5 | Sonnet | `rpc` метрик (`lib/analytics`) — так же; скрипты с содержимым семей — в воркер региона (А2) |
-| | **итого** | **413 + 39** | 9 | **≈ 59 ч** | | |
+| | **итого (после А3б: 360 в `.from`, 408 до)** | **360** | 6 | **≈ 59 ч** | | |
 
 Каждая строка — по шаблону §5; `prod: true` — отдельным маленьким PR после staging.
 
@@ -149,3 +151,5 @@ Settings → Database → SSL Configuration), иначе без проверки
   тревога раскрытия читают `bot_settings`).
 - `numeric` → строка: при переводе областей с деньгами (`ai_usage`, `ai_providers`, `demo_orders`) — явное `Number()`.
 - Регион kz1 (А2в): там свой пулер (PgBouncer / Odyssey) в transaction mode — те же правила §2 п. 6.
+
+**Сделано А3б (10.12):** строки 1–2 — `.from` вне `lib/db` 408 → 360. В областях `family` и `api` осталось на supabase-js: `loadStoryTexts` и `loadFastView` (`lib/book`, № 5), `tokenService(db)` для `lib/pipeline` и `lib/interview` (№ 3, 4), `tokenHealth` (`/api/health`, № 9), вызовы `lib/ai` с клиентом (№ 8). Включение в Production — отдельные PR `prod: true` для `family` и `api` после staging.
