@@ -10,7 +10,9 @@ import { canSeeFamily } from "@/lib/privacy/label";
 import { clearLabOff, toggleLab } from "@/lib/flags/core";
 import type { FlagName } from "@/lib/flags/registry";
 import type { Book } from "@/lib/types";
-import type { AdminFamilyRows, BookPick, FamilyPick, OrderPick, SpinePick, StoryPick, UsagePick } from "./families";
+import type { AdminFamilyRows, BookPick, FamilyPick, OrderPick, OrderV2Pick, SpinePick, StoryPick, UsagePick } from "./families";
+import { paymentsStore } from "@/lib/db/payments";
+import { paymentsV2 } from "@/lib/payments/server";
 import type { SpineState } from "@/lib/interview/spine";
 
 /** Supabase отдаёт не больше 1000 строк за запрос (max_rows) — читаем страницами. */
@@ -95,6 +97,7 @@ export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Se
         books: [...(g.__bookMemory?.values() ?? [])].map(({ book }) => book) as BookPick[],
         orders: [...(g.__demoOrderStore?.orders ?? [])],
         usage: [] as UsagePick[],
+        ...(await loadOrdersV2()),
       }),
     };
   }
@@ -114,7 +117,7 @@ export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Se
       access_token: canSeeFamily(f, revealed) ? await serviceLinkToken(f.id).catch(() => null) : null,
     })),
   );
-  return { source: "supabase", rows: { families, stories, books, orders, usage, spines } };
+  return { source: "supabase", rows: { families, stories, books, orders, usage, spines, ...(await loadOrdersV2()) } };
 }
 
 /**
@@ -171,4 +174,32 @@ async function setFamilyLabs(familyId: string, labs: string[]): Promise<void> {
   const up = await db.from("families").update({ labs }).eq("id", familyId).select("id");
   if (up.error) throw new Error(/labs/.test(up.error.message) ? "колонки families.labs ещё нет — дождитесь workflow migrate" : up.error.message);
   if (!up.data?.length) throw new Error("семья не найдена");
+}
+
+/**
+ * S1а (флаг payments_v2): заказы orders для «Цены книги» — через хранилище lib/db/payments (без ПД: позиции, суммы,
+ * статусы). Без флага или до migrate (таблицы нет) — пусто: карточки показывают прежнюю строку из demo_orders.
+ */
+async function loadOrdersV2(): Promise<{ ordersV2?: OrderV2Pick[] }> {
+  if (!paymentsV2()) return {};
+  try {
+    const rows = await paymentsStore().recentOrders(2000);
+    return {
+      ordersV2: rows.map((o) => ({
+        id: o.id,
+        number: o.number,
+        family_id: o.family_id,
+        mode: o.mode,
+        status: o.status,
+        items: o.items,
+        amount_kzt: o.amount_kzt,
+        discount_kzt: o.discount_kzt,
+        discount_rule: o.discount_rule,
+        created_at: o.created_at,
+      })),
+    };
+  } catch (e) {
+    console.warn("[admin/families] заказы orders:", e instanceof Error ? e.message : e);
+    return {};
+  }
 }

@@ -20,6 +20,8 @@ export const SQL_AREAS = {
    * прежнего пути нет, поэтому сразу prod: true (флаг repo_sql не нужен). Сама функция закрыта флагом accounts_v1.
    */
   auth: { prod: true, chat: "S1б" },
+  /** S1а: заказы и права — orders, entitlements, prices, org_prices, payment_events (lib/db/payments). Без ПД. */
+  payments: { prod: false, chat: "S1а" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

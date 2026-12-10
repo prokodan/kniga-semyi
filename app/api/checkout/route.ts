@@ -2,6 +2,10 @@ import { z } from "zod";
 import { findPlan, planExtras } from "@/lib/payments/plans";
 import { AccessError } from "@/lib/db/access";
 import { createDemoPayments, EXTRAS_KZT } from "@/lib/payments";
+import { findSku, skuOfPlan } from "@/lib/payments/catalog";
+import { communityDiscount, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { PaymentError } from "@/lib/payments/service";
+import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { getDemoOrderStore, normalizeExtras } from "./orders";
 
@@ -20,15 +24,38 @@ async function placeOrder(familyId: string, product: "digital" | "print", extras
 const Body = z.object({
   plan: z.string().min(1).max(40),
   extras: z.array(z.string().max(40)).max(10).default([]),
+  /** payments_v2: код общины (−15 %) */
+  code: z.string().max(40).optional(),
+  /** payments_v2: ключ идемпотентности — UUID, созданный страницей; повтор с ним возвращает тот же заказ */
+  idempotencyKey: z.string().min(8).max(120).optional(),
+  /** payments_v2: только расчёт (итог на экране), заказ не создаётся */
+  preview: z.boolean().optional(),
+  /** payments_v2: оплату начали из интервью — после страницы оплаты демо вернуться к записи */
+  from: z.enum(["record"]).optional(),
 });
 
-// POST /api/checkout — демо-оплата по ссылке семьи: { token, plan: "digital-2", extras: ["tale"] }.
-// Денег нет: заказ сразу «оплачено (демо)» в demo_orders. Повторное нажатие возвращает тот же заказ.
+// POST /api/checkout — оплата книги по ссылке семьи: { token, plan: "digital-2", extras: [...] }.
+// Без флага payments_v2 — старый путь: заказ сразу «оплачено (демо)» в demo_orders. С флагом — заказ в orders → платёж
+// провайдера (демо: подписанное уведомление тем же путём, что вебхук) → права в entitlements. Повтор возвращает тот же заказ.
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw));
+    const token = familyToken(req, raw);
+    const view = await requireFamily(token);
     const body = Body.parse(raw ?? {});
+    if (paymentsV2()) {
+      // Двойной тап в одном процессе: второй запрос ждёт первый (на разных экземплярах — ключ идемпотентности в базе).
+      const key = `v2|${view.family.id}|${body.plan}|${[...body.extras].sort().join(",")}|${body.code ?? ""}|${body.preview ? "p" : ""}`;
+      const prev = inFlight.get(key);
+      if (prev) await prev.catch(() => undefined);
+      const run = checkoutV2(req, token!, view.family.id, body);
+      inFlight.set(key, run);
+      try {
+        return await run;
+      } finally {
+        if (inFlight.get(key) === run) inFlight.delete(key);
+      }
+    }
 
     const plan = findPlan(body.plan);
     if (!plan) throw new AccessError("bad_request", "Такого варианта книги нет — выберите, пожалуйста, ещё раз");
@@ -50,6 +77,71 @@ export async function POST(req: Request) {
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
+    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", e.message));
+    if (e instanceof PricingError) return errorResponse(new AccessError("bad_request", "Такого варианта нет — выберите, пожалуйста, ещё раз"));
     return errorResponse(e);
   }
+}
+
+async function checkoutV2(req: Request, token: string, familyId: string, body: z.infer<typeof Body>) {
+  const sku = skuOfPlan(body.plan);
+  if (!sku) throw new AccessError("bad_request", "Такого варианта книги нет — выберите, пожалуйста, ещё раз");
+  const extras = [...new Set(body.extras.filter((e) => !e.startsWith("plan:")))];
+  if (extras.some((e) => findSku(e)?.kind !== "extra")) throw new AccessError("bad_request", "Такого допа нет");
+  const items = [{ sku }, ...extras.map((e) => ({ sku: e }))];
+  const community = body.code?.trim() ? communityDiscount(body.code) : null;
+  if (body.code?.trim() && !community) throw new AccessError("bad_request", "Код не подошёл — проверьте, пожалуйста, написание");
+
+  const t = encodeURIComponent(token);
+  const back = body.from === "record" ? "&from=record" : "";
+  const p = serverPayments({ payPage: (id) => `/checkout/${t}/pay?order=${id}${back}` });
+  if (body.preview) {
+    const q = await p.preview({ familyId, items, community });
+    return ok({ preview: { amountKzt: q.amountKzt, discountKzt: q.discountKzt, lines: q.lines, community: community?.ref ?? null } });
+  }
+
+  const r = await p.createOrder({ familyId, items, community, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, body.code) });
+  if (r.legacy) {
+    // Книга этого тарифа уже оплачена по старому пути (demo_orders) — второй заказ не создаём.
+    return ok({ orderId: r.order.id, status: "paid", amountKzt: r.order.amount_kzt, plan: body.plan, demo: true, repeated: true, redirectUrl: null });
+  }
+  let order = r.order;
+  let redirectUrl: string | null = null;
+  if (order.status === "created" || order.status === "pending") {
+    const origin = new URL(req.url).origin;
+    const start = await p.createPayment(order, {
+      returnUrl: `${origin}/extras/${t}?paid=1`,
+      failUrl: `${origin}/checkout/${t}`,
+      resultUrl: `${origin}/api/payments/webhook/${order.provider}`,
+    });
+    order = start.order;
+    redirectUrl = start.redirectUrl;
+    if (start.confirmation) {
+      // Демо «сразу»: провайдер «присылает» подписанное уведомление — проводим его тем же путём, что HTTP-вебхук.
+      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
+      if (!w.ok) throw new Error(`payments: уведомление демо не принято (${w.code})`);
+      order = (await p.getStatus(order.id)) ?? order;
+    }
+  }
+  if (order.status !== "paid" && !redirectUrl) throw new AccessError("bad_request", "Оплата не прошла — попробуйте, пожалуйста, ещё раз");
+  return ok(
+    {
+      orderId: order.id,
+      number: order.number,
+      status: order.status,
+      amountKzt: order.amount_kzt,
+      discountKzt: order.discount_kzt,
+      plan: body.plan,
+      demo: order.mode === "demo",
+      repeated: !r.created,
+      redirectUrl,
+    },
+    r.created ? 201 : 200,
+  );
+}
+
+/** Без ключа от страницы (старый клиент, скрипт): одна корзина семьи в одну минуту — один заказ. */
+function autoKey(familyId: string, items: { sku: string }[], code: string | undefined): string {
+  const minute = Math.floor(Date.now() / 60_000);
+  return `auto:${familyId}:${items.map((i) => i.sku).sort().join("+")}:${code?.trim().length ? "c" : ""}:${minute}`.slice(0, 120);
 }

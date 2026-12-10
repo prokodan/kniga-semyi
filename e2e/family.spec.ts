@@ -133,16 +133,18 @@ test("демо: оплата (демо) → допы → сказка", async ({
     // По умолчанию — «Стандарт» цифровой книги (слайд питча), допы не отмечены
     await expect(page.getByRole("radio", { checked: true })).toHaveValue("digital-2");
     await expect(total).toContainText("14 900 ₸");
+    // S1а (флаг payments_v2 — в e2e флаги включены): цены экономики 05.12. «Короткая» — 12 900 ₸; у второго прогона
+    // (демо общее для iPhone и Android) «Стандарт» уже куплена — «Короткая» для него вторая книга: −20 % = 10 320 ₸
     await page.getByRole("radio").first().check();
-    await expect(total).toContainText("6 900 ₸");
+    await expect(total).toContainText(/12\s900\s₸|10\s320\s₸/);
     await page.getByRole("radio").nth(1).check();
-    // Сказка для внуков — 6 900 ₸: итог 21 800 ₸; остальные допы «скоро», без чекбокса
-    await expect(page.getByRole("checkbox")).toHaveCount(1);
-    await page.getByRole("checkbox").check();
-    await expect(page.getByRole("checkbox")).toBeChecked();
-    await expect(total).toContainText("21 800 ₸");
+    await expect(total).toContainText("14 900 ₸");
+    // «История для самых маленьких» — подарок, без галочки; платных допов на этом экране нет; «Семья+» — «скоро»
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByText("в подарок")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Код общины (если есть)" })).toBeVisible();
     await expect(page.getByText("Пакет «Наследие»")).toBeVisible();
-    await expect(page.getByText("1 490 ₸/мес")).toBeVisible();
+    await expect(page.getByText("9 900 ₸/год")).toBeVisible();
     await page.getByRole("button", { name: "Оплатить (демо)" }).click();
     await page.waitForURL(new RegExp(`/extras/${T}\\?paid=1`));
   });
@@ -150,7 +152,7 @@ test("демо: оплата (демо) → допы → сказка", async ({
   await test.step("допы после оплаты", async () => {
     await expect(page.getByText("Оплачено (демо) · 결제 완료 (데모)")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
-    await expect(page.getByText(/Цифровая · Стандарт · 21\s800/)).toBeVisible();
+    await expect(page.getByText(/Цифровая · Стандарт · 14\s900/)).toBeVisible();
     // #532: в e2e флаги включены — две сказки, две страницы: «История для самых маленьких» — подарок (демо-семья сцены — открыт)
     await expect(page.getByRole("link", { name: "Подробнее о сказке" })).toHaveAttribute("href", `/extras/${T}/tale2`);
     await page.getByRole("link", { name: "Открыть подарок" }).click();

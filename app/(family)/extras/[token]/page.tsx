@@ -5,6 +5,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
+import { loadPriceBook, paidBookView, paymentsV2, serverPayments, soonFrom } from "@/lib/payments/server";
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { TaleBuy } from "./TaleBuy";
@@ -21,14 +22,20 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
 
-  const order = await getDemoOrderStore().latestPaid(view.family.id);
-  const plan = order ? planOfOrder(order) : undefined;
+  // S1а (флаг payments_v2): «Оплачено» — из orders / entitlements, цены — из prices; без флага — demo_orders и константы
+  const v2 = paymentsV2();
+  const priceBook = v2 ? await loadPriceBook(serverPayments().store) : null;
+  const legacyOrder = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
+  const order = v2
+    ? await paidBookView(view.family.id)
+    : legacyOrder && { title: planOfOrder(legacyOrder)?.fullTitle ?? "Книга", amountKzt: legacyOrder.amount_kzt };
   // #532: две сказки — две страницы («История для самых маленьких» — у всех, «Сказка» — флаг tales_v2)
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   const tale2 = flagFor("tales_v2", ctx);
+  const tale2Price = priceBook?.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT;
   // D1: «Сказка» покупается здесь — «Оформить · 6 900 ₸»; после покупки плашка и «К сказке»
   // #825: древо и казахский уже в книге семьи — не предлагать их как «скоро» (чат 2C-7: древо у всех)
-  const soon = soonExtrasFor({ tree: true, kk: flagFor("lang_kk", ctx) });
+  const soon = priceBook ? soonFrom(priceBook, { tree: true, kk: flagFor("lang_kk", ctx) }) : soonExtrasFor({ tree: true, kk: flagFor("lang_kk", ctx) });
   const t2: TaleView | null =
     tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
   const t2Open = Boolean(t2?.access?.open);
@@ -55,7 +62,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
           <p className="text-sm tracking-widest text-jade uppercase">Оплачено (демо) · 결제 완료 (데모)</p>
           <h1 className="font-serif text-3xl leading-tight">Спасибо! Книга заказана</h1>
           <p className="text-ink-soft">
-            {plan?.fullTitle ?? "Книга"} · {formatKzt(order.amount_kzt)}
+            {order.title} · {formatKzt(order.amountKzt)}
           </p>
           <p className="text-sm text-muted">Это демонстрация: деньги не списывались, данные карты не запрашивались.</p>
         </section>
@@ -89,7 +96,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
           <article id="tale" className={`${card} scroll-mt-4`}>
             <div className="flex items-baseline justify-between gap-3">
               <p className="font-serif text-2xl">Сказка</p>
-              <span className="whitespace-nowrap text-jade">{t2Open ? "оформлено" : formatKzt(TALE2_EXTRA_KZT)}</span>
+              <span className="whitespace-nowrap text-jade">{t2Open ? "оформлено" : formatKzt(tale2Price)}</span>
             </div>
             <p className="text-ink-soft">
               Детям от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц, обложка и мораль.
@@ -100,7 +107,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
               </Link>
             ) : (
               <>
-                {t2 && t2Threshold?.open !== false ? <TaleBuy token={token} price={t2.access?.priceKzt ?? TALE2_EXTRA_KZT} doneHref={`/extras/${token}?tale=ok`} /> : null}
+                {t2 && t2Threshold?.open !== false ? <TaleBuy token={token} price={t2.access?.priceKzt ?? tale2Price} doneHref={`/extras/${token}?tale=ok`} /> : null}
                 {t2Threshold && !t2Threshold.open ? (
                   <p className="text-ink-soft">
                     Оформить можно, когда в книге будет {t2Threshold.needStories} историй из {t2Threshold.needSections} разделов (сейчас — {t2Threshold.stories}).
@@ -124,6 +131,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
               <span className="whitespace-nowrap text-ink-soft">
                 {formatKzt(s.priceKzt)}
                 {s.per ?? ""}
+                {s.alt ? ` · ${formatKzt(s.alt.priceKzt)}${s.alt.per}` : ""}
               </span>
             </div>
             <p className="text-sm text-muted" lang="ko">

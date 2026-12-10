@@ -487,6 +487,13 @@ export class SupabaseInterviewRepo implements InterviewRepo {
     return mergePastProgress(((data ?? []) as { state: SessionState | null }[]).map((r) => r.state));
   }
   async bookPaid(familyId: string) {
+    // S1а (флаг payments_v2): право «книга» — из entitlements; строк права нет — старый путь demo_orders (совместимость)
+    // ленивый импорт: lib/payments/server — server-only, а repo читают и чистые тесты интервью
+    const { hasRight, paymentsV2 } = await import("@/lib/payments/server");
+    if (paymentsV2()) return hasRight(familyId, "book", () => this.bookPaidLegacy(familyId));
+    return this.bookPaidLegacy(familyId);
+  }
+  private async bookPaidLegacy(familyId: string) {
     const { data, error } = await this.db
       .from("demo_orders")
       .select("id")

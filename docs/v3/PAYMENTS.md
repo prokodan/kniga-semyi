@@ -5,6 +5,9 @@
 
 ## 1. Что есть сейчас
 
+> **10.12, чат S1а (флаг `payments_v2`):** сделано §2–§3 на демо-провайдере — см. §7а «Как включить» и §8 «Что сделано и что нужно
+> для настоящего эквайера». Таблица ниже — путь **без флага** (он остаётся до PR «убрать флаг»).
+
 | Факт | Где |
 | --- | --- |
 | Порт `PaymentPort { name, quote(req), checkout(req) }`, один адаптер `demo`: заказ сразу `paid_demo`, `redirectUrl = null` | `lib/payments/index.ts` |
@@ -308,3 +311,58 @@ create table public.org_prices (                -- региональная, р�
 6. В журналах, боте, `payment_events`, письмах нет почт, масок карт, имён.
 7. Первая живая оплата командой на минимальную позицию → чек виден у ОФД → возврат → чек возврата.
 8. Демо-заказы не попадают в выручку; обычная семья в Production не может оплатить демо.
+
+## 7а. S1а: как включить (10.12)
+
+Сделано за флагом `payments_v2` (scope global, в Production выключен; превью / staging — `FLAGS_ON=*`).
+
+1. **Слить PR** → workflow `migrate` применит `20261210230000_payments_v2.sql` (staging и прод). Без флага ничего не меняется.
+2. **Staging (превью PR):** `/checkout/<токен>` — цены 12 900 / 14 900 / 16 900 ₸, «Оплатить (демо)» → `orders` (paid) → `entitlements`;
+   сказка в допах → то же; `/admin/families` → «Цена книги» с № заказа → «Вернуть и снять права» (причина «проверка») → стена оплаты
+   снова на месте, сказка закрыта. Режим со страницей оплаты: `PAY_DEMO_FLOW=redirect` в Vercel Preview.
+3. **Перенос старых покупок (Р12), сначала staging, потом прод — только Данил:**
+   ```
+   # dry run — только план (короткие id семей, SKU), ничего не пишет
+   NEXT_PUBLIC_SUPABASE_URL=https://<проект>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<ключ> npx tsx scripts/payments-backfill.ts
+   # запись (повтор безопасен: ключ legacy:<id>, права unique)
+   NEXT_PUBLIC_SUPABASE_URL=https://<проект>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<ключ> PB_APPLY=1 npx tsx scripts/payments-backfill.ts
+   # только демо-семьи прода (Пак, Хан):  … PB_FAMILIES=c3dc4316,a95cf79f …
+   ```
+   Демо-семьи получают `source = demo`, остальные — `migration`. Пока переноса нет, работает совместимость: у семьи нет строк права →
+   читается старый `demo_orders`.
+4. **Прод:** Vercel Env Production — `COMMUNITY_CODES=akcc:<код АКНЦ>` (без него в проде кодов нет; вне Production по умолчанию
+   `akcc:АКНЦ`), `DEMO_PAY_SECRET` (необязательно; иначе `CRON_SECRET`). Затем `FLAGS_ON` Production + `payments_v2` или PR «включить
+   payments_v2» (`everyone: true`).
+
+Окружение: `PAY_PROVIDER` (только `demo`), `PAY_DEMO_FLOW` (`instant` | `redirect`), `DEMO_PAY_SECRET`, `COMMUNITY_CODES`.
+
+## 8. S1а: что сделано и что нужно для настоящего эквайера
+
+| Слой | Где | Состояние |
+| --- | --- | --- |
+| Таблицы | `prices`, `org_prices`, `orders` (позиции снимком в `items`, без `order_items`), `payment_events`, `entitlements` | ✅ миграция `20261210230000`; `refunds` и `receipts` — с первым живым провайдером |
+| Каталог и цены | `lib/payments/catalog.ts` (SKU, права, зеркало прайса), `pricing.ts` (`quote`) | ✅ экономика 05.12; Р11-пометки `verify` — язык и «скоро» |
+| Порт | `lib/payments/port.ts` — `PaymentProvider { create, parseWebhook, status, refund }`, `TRANSITIONS` | ✅ |
+| Сервис | `lib/payments/service.ts` — `createOrder`, `createPayment`, `handleWebhook`, `getStatus`, `refund`, `rightState` | ✅ идемпотентно; Kysely — одна транзакция |
+| Демо | `lib/payments/providers/demo.ts` — HMAC-SHA256 уведомления, instant / redirect, возврат сразу | ✅ |
+| Хранилище | `lib/db/payments` (supabase-js, Kysely, память) | ✅ область `payments` за `repo_sql` |
+| Ручки | `POST /api/checkout`, `POST /api/payments/webhook/<провайдер>`, `POST /api/checkout/pay` | ✅ |
+| Права | `bookPaid` (интервью), сказка (`lib/tale`), «Цена книги» и возврат (`/admin/families`) | ✅; язык книги — старым путём (#983) |
+| Сверка зависших `pending`, истечение заказов | задание в реестре `lib/jobs` (А2б) | ⏳ #984 |
+| Письмо-чек, событие `order_paid`, метрики бота по `orders` | S1b / P1b | ⏳ #985 |
+
+**Адаптер настоящего эквайера** (`lib/payments/providers/<halyk|freedompay>.ts`, тот же `PaymentProvider`):
+
+- `create` — запрос платежа: сумма в тиынах или тенге (по протоколу), `order_id` = `orders.id`, описание «Книга семьи, заказ № N»
+  (без имён), позиции чека из `orders.items`, `returnUrl` / `failUrl`, адрес уведомления `…/api/payments/webhook/<имя>` (нужен
+  адрес на платёж — регионы); ответ → `providerRef` + `redirectUrl` (страница оплаты провайдера).
+- `parseWebhook` — проверка подписи (Halyk: подпись / токен по их документации; Freedom Pay: `pg_sig` — MD5 / SHA-256 от параметров
+  с секретом), разбор статуса в `paid | failed | refunded`, сумма и валюта для сверки; заголовок подписи — в `SIGNATURE_HEADER`
+  ручки вебхука; формат ответа провайдеру («OK» / XML у Freedom Pay) — добавить `ack` в порт.
+- `status` — запрос статуса по `providerRef` (сверка). `refund` — полный возврат по API (частичный — позже).
+- `supports.fiscal` — чек ККМ у эквайера (Р18) → `receipts`.
+
+**Что нужно от ТОО и эквайера:** юрлицо (Р1) и расчётный счёт; договор интернет-эквайринга; боевые и тестовые ключи (merchant id,
+секрет подписи) → Vercel Env; онлайн-ККМ и ОФД (или фискализация эквайера, Р18); оферта, политика возврата (Р13), политика
+конфиденциальности, реквизиты и контакты на сайте; домен с HTTPS (Р2); ответы на шесть вопросов §5.3 (ставка, чек, рекуррент,
+возврат по API, адрес уведомления на платёж, срок). Для «Семьи+» (2028) — рекуррент по сохранённой карте.

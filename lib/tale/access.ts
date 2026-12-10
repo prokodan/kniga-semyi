@@ -9,6 +9,7 @@ import "server-only";
 import { getDbOrNull } from "@/lib/db";
 import { isSeededDemo } from "@/lib/demo";
 import { checkoutTale2Demo, type SaveTaleOrder } from "@/lib/payments";
+import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
 import type { TaleAccess } from "@/lib/types";
 import type { TaleKind } from "./types";
 
@@ -119,6 +120,13 @@ export function buyTale2(familyId: string): Promise<Row> {
   if (prev) return prev;
   const run = (async () => {
     const have = await getTaleAccess(familyId, "tale2");
+    if (paymentsV2()) {
+      // S1а: право «сказка» — entitlements; доступ (счётчик «Написать заново») — tale_access, как раньше
+      if (have && (await tale2Paid(familyId, true))) return have;
+      // tale_access.order_id ссылается на demo_orders — заказ orders связан с правом через entitlements, здесь null
+      await buyTale2V2(familyId);
+      return grantTaleAccess(familyId, "tale2", "purchase", null);
+    }
     if (have) return have;
     const pay = await checkoutTale2Demo(saveTaleOrder, { familyId });
     return grantTaleAccess(familyId, "tale2", "purchase", pay.orderId);
@@ -132,8 +140,39 @@ export function buyTale2(familyId: string): Promise<Row> {
 }
 const buying = new Map<string, Promise<Row>>();
 
+/**
+ * S1а (флаг payments_v2): «Сказка» куплена — право tale2 в entitlements; строк права нет — старый путь: есть строка
+ * tale_access (haveAccess), как до флага. После возврата право снято — сказка закрыта, хоть строка tale_access и есть.
+ */
+export async function tale2Paid(familyId: string, haveAccess: boolean): Promise<boolean> {
+  if (!paymentsV2()) return haveAccess;
+  return hasRight(familyId, "tale2", async () => haveAccess);
+}
+
+/** S1а: покупка «Сказки» — заказ в orders → платёж провайдера (демо: уведомление тем же путём) → право. id заказа. */
+async function buyTale2V2(familyId: string): Promise<string> {
+  const p = serverPayments();
+  const r = await p.createOrder({ familyId, items: [{ sku: "extra.tale2" }], idempotencyKey: `tale2:${familyId}:${crypto.randomUUID()}` });
+  let order = r.order;
+  if (order.status === "created" || order.status === "pending") {
+    const start = await p.createPayment(order, { returnUrl: "/", failUrl: "/", resultUrl: `/api/payments/webhook/${order.provider}` });
+    if (start.confirmation) {
+      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
+      if (!w.ok) throw new Error(`payments: уведомление не принято (${w.code})`);
+    }
+    order = (await p.getStatus(order.id)) ?? order;
+  }
+  if (order.status !== "paid") throw new Error("payments: сказка не оплачена");
+  return order.id;
+}
+
 /** Доп «Сказка для внуков» оплачен вместе с книгой (demo_orders.extras содержит "tale") — старое предложение. */
 export async function taleExtraPaid(familyId: string): Promise<boolean> {
+  if (paymentsV2()) return hasRight(familyId, "tale_legacy", () => taleExtraPaidLegacy(familyId));
+  return taleExtraPaidLegacy(familyId);
+}
+
+async function taleExtraPaidLegacy(familyId: string): Promise<boolean> {
   const db = getDbOrNull();
   if (!db) {
     const { getDemoOrderStore } = await import("@/app/api/checkout/orders");

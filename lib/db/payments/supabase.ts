@@ -1,0 +1,207 @@
+// S1а: хранилище заказов и прав на supabase-js (путь по умолчанию, пока область payments не переведена на Kysely).
+// Контракт — PaymentsStore (lib/payments/store.ts). Транзакций через PostgREST нет: «оплачено → права» — смена статуса
+// сравнением-и-заменой, затем upsert прав с ignoreDuplicates; повтор вызова доводит оборванный шаг.
+// Ошибки — «<таблица>: <текст>», без данных семьи.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type {
+  EntitlementRow,
+  LegacyOrder,
+  NewEntitlement,
+  NewOrder,
+  OrderRow,
+  OrderStatus,
+  PaymentEventRow,
+  PaymentsStore,
+  PriceRow,
+  StatusPatch,
+} from "@/lib/payments/store";
+
+const ORDER_COLS =
+  "id, number, family_id, account_id, org_ref, mode, status, items, amount_kzt, discount_kzt, currency, price_version, discount_rule, provider, provider_ref, idempotency_key, created_at, updated_at, paid_at, refunded_at";
+const ENT_COLS = "id, family_id, sku, source, order_id, granted_at, ends_at, revoked_at, revoke_reason";
+
+function fail(table: string, e: { message: string }): never {
+  throw new Error(`${table}: ${e.message.slice(0, 160)}`);
+}
+
+const asOrder = (r: unknown): OrderRow => {
+  const o = r as OrderRow;
+  return { ...o, number: Number(o.number), items: Array.isArray(o.items) ? o.items : [] };
+};
+
+/** Последняя строка на SKU с valid_from ≤ at (строки уже отсортированы по valid_from убыв.). */
+function latestPerSku<T extends { sku: string }>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => (seen.has(r.sku) ? false : (seen.add(r.sku), true)));
+}
+
+export class SupabasePaymentsStore implements PaymentsStore {
+  constructor(private db: SupabaseClient) {}
+
+  async prices(at: string) {
+    const { data, error } = await this.db
+      .from("prices")
+      .select("sku, kind, amount_kzt, active, version, valid_from, valid_to")
+      .eq("region", "*")
+      .lte("valid_from", at)
+      .or(`valid_to.is.null,valid_to.gt.${at}`)
+      .order("valid_from", { ascending: false })
+      .limit(500);
+    if (error) fail("prices", error);
+    return latestPerSku((data ?? []) as (PriceRow & { valid_to?: string | null })[]).map((p) => {
+      const row = { ...p };
+      delete row.valid_to;
+      return row as PriceRow;
+    });
+  }
+
+  async orgPrices(orgRef: string, at: string) {
+    const { data, error } = await this.db
+      .from("org_prices")
+      .select("sku, amount_kzt, valid_from")
+      .eq("org_ref", orgRef)
+      .lte("valid_from", at)
+      .or(`valid_to.is.null,valid_to.gt.${at}`)
+      .order("valid_from", { ascending: false })
+      .limit(200);
+    if (error) fail("org_prices", error);
+    return Object.fromEntries(latestPerSku((data ?? []) as { sku: string; amount_kzt: number }[]).map((r) => [r.sku, r.amount_kzt]));
+  }
+
+  async insertOrder(o: NewOrder) {
+    const { data, error } = await this.db.from("orders").upsert(o, { onConflict: "idempotency_key", ignoreDuplicates: true }).select(ORDER_COLS);
+    if (error) fail("orders", error);
+    if (data && data.length > 0) return { order: asOrder(data[0]), created: true };
+    const { data: prev, error: e2 } = await this.db.from("orders").select(ORDER_COLS).eq("idempotency_key", o.idempotency_key).single();
+    if (e2) fail("orders", e2);
+    return { order: asOrder(prev), created: false };
+  }
+
+  async getOrder(id: string) {
+    const { data, error } = await this.db.from("orders").select(ORDER_COLS).eq("id", id).maybeSingle();
+    if (error) fail("orders", error);
+    return data ? asOrder(data) : null;
+  }
+
+  async orderByProviderRef(provider: string, ref: string) {
+    const { data, error } = await this.db.from("orders").select(ORDER_COLS).eq("provider", provider).eq("provider_ref", ref).maybeSingle();
+    if (error) fail("orders", error);
+    return data ? asOrder(data) : null;
+  }
+
+  async ordersOf(familyId: string) {
+    const { data, error } = await this.db.from("orders").select(ORDER_COLS).eq("family_id", familyId).order("created_at", { ascending: false }).limit(100);
+    if (error) fail("orders", error);
+    return (data ?? []).map(asOrder);
+  }
+
+  async recentOrders(limit: number) {
+    const { data, error } = await this.db.from("orders").select(ORDER_COLS).order("created_at", { ascending: false }).limit(limit);
+    if (error) fail("orders", error);
+    return (data ?? []).map(asOrder);
+  }
+
+  async setStatus(id: string, from: readonly OrderStatus[], patch: StatusPatch) {
+    const { data, error } = await this.db
+      .from("orders")
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .in("status", [...from])
+      .select(ORDER_COLS);
+    if (error) fail("orders", error);
+    return data && data.length > 0 ? asOrder(data[0]) : null;
+  }
+
+  async markPaid(id: string, from: readonly OrderStatus[], patch: StatusPatch, grants: readonly NewEntitlement[]) {
+    const row = await this.setStatus(id, from, patch);
+    const cur = row ?? (await this.getOrder(id));
+    if (cur?.status === "paid") await this.grant(grants);
+    return row;
+  }
+
+  async markRefunded(id: string, from: readonly OrderStatus[], patch: StatusPatch, reason: string) {
+    const row = await this.setStatus(id, from, patch);
+    const cur = row ?? (await this.getOrder(id));
+    if (cur?.status === "refunded") await this.revokeOrder(id, patch.refunded_at ?? new Date().toISOString(), reason);
+    return row;
+  }
+
+  async recordEvent(e: PaymentEventRow) {
+    const { data, error } = await this.db
+      .from("payment_events")
+      .upsert(e, { onConflict: "provider,event_id", ignoreDuplicates: true })
+      .select("id");
+    if (error) fail("payment_events", error);
+    return (data ?? []).length > 0;
+  }
+
+  async grant(rows: readonly NewEntitlement[]) {
+    if (rows.length === 0) return;
+    const withOrder = rows.filter((r) => r.order_id);
+    const without = rows.filter((r) => !r.order_id);
+    if (withOrder.length > 0) {
+      const { error } = await this.db.from("entitlements").upsert([...withOrder], { onConflict: "order_id,sku", ignoreDuplicates: true });
+      if (error) fail("entitlements", error);
+    }
+    if (without.length > 0) {
+      const { error } = await this.db.from("entitlements").insert([...without]);
+      if (error) fail("entitlements", error);
+    }
+  }
+
+  async revokeOrder(orderId: string, at: string, reason: string) {
+    const { data, error } = await this.db
+      .from("entitlements")
+      .update({ revoked_at: at, revoke_reason: reason })
+      .eq("order_id", orderId)
+      .is("revoked_at", null)
+      .select("id");
+    if (error) fail("entitlements", error);
+    return (data ?? []).length;
+  }
+
+  async entitlementsOf(familyId: string) {
+    const { data, error } = await this.db.from("entitlements").select(ENT_COLS).eq("family_id", familyId).limit(200);
+    if (error) fail("entitlements", error);
+    return (data ?? []) as EntitlementRow[];
+  }
+
+  async legacyOrders(familyId: string) {
+    const { data, error } = await this.db
+      .from("demo_orders")
+      .select("id, family_id, product, extras, amount_kzt, paid_at, created_at")
+      .eq("family_id", familyId)
+      .eq("status", "paid_demo")
+      .order("created_at", { ascending: true })
+      .limit(50);
+    if (error) fail("demo_orders", error);
+    return ((data ?? []) as LegacyOrder[]).map((o) => ({ ...o, extras: Array.isArray(o.extras) ? o.extras : [], amount_kzt: Number(o.amount_kzt) || 0 }));
+  }
+
+  async legacyAll() {
+    const out: (LegacyOrder & { is_demo: boolean })[] = [];
+    const page = 1000;
+    for (let from = 0; ; from += page) {
+      const { data, error } = await this.db
+        .from("demo_orders")
+        .select("id, family_id, product, extras, amount_kzt, paid_at, created_at")
+        .eq("status", "paid_demo")
+        .order("created_at", { ascending: true })
+        .range(from, from + page - 1);
+      if (error) fail("demo_orders", error);
+      const rows = (data ?? []) as LegacyOrder[];
+      if (rows.length === 0) break;
+      const ids = [...new Set(rows.map((r) => r.family_id))];
+      const { data: fams, error: e2 } = await this.db.from("families").select("id, is_demo").in("id", ids);
+      if (e2) fail("families", e2);
+      const demo = new Map(((fams ?? []) as { id: string; is_demo: boolean | null }[]).map((f) => [f.id, Boolean(f.is_demo)]));
+      // семьи уже нет (удалена) — права ей не нужны: строку пропускаем
+      for (const r of rows) {
+        if (!demo.has(r.family_id)) continue;
+        out.push({ ...r, extras: Array.isArray(r.extras) ? r.extras : [], amount_kzt: Number(r.amount_kzt) || 0, is_demo: demo.get(r.family_id)! });
+      }
+      if (rows.length < page) break;
+    }
+    return out;
+  }
+}

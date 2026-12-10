@@ -6,7 +6,8 @@
 import { Badge, fmtUsd, inputCls } from "@/components/admin/ui";
 import { flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
 import { REASON_CODES, REASON_RU, REVEAL_MINUTES } from "@/lib/privacy/config";
-import { gapsLabel, priceLabel, type AdminFamily } from "../_lib/families";
+import { gapsLabel, priceLabel, type AdminFamily, type FamilyPrice } from "../_lib/families";
+import { REFUND_REASONS, REFUND_REASON_RU } from "../_lib/refund";
 import { ReissueForm, type ReissueState } from "./ReissueForm";
 
 type Action = (fd: FormData) => void | Promise<void>;
@@ -68,6 +69,33 @@ function LabToggles({ f, returnTo, labAction }: { f: AdminFamily; returnTo: stri
 }
 
 /** А1е: раскрытие до суперадминки (А5) — причина обязательна, номер обращения без ПД. */
+/** S1а (флаг payments_v2): «Вернуть» оплаченный заказ orders — причина обязательна, права заказа снимаются. */
+function RefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: string; refundAction?: Action }) {
+  if (!refundAction || !p.order?.refundable) return null;
+  return (
+    <details className="disclosure text-sm">
+      <summary className="press min-h-12 cursor-pointer py-3 text-ink-soft">Вернуть заказ № {p.order.number}</summary>
+      <form action={refundAction} className="disclosure-body flex flex-wrap items-center gap-2 rounded-card bg-paper-deep p-3">
+        <input type="hidden" name="return" value={returnTo} />
+        <input type="hidden" name="order" value={p.order.id} />
+        <select name="reason" required defaultValue="" className={inputCls}>
+          <option value="" disabled>
+            причина возврата
+          </option>
+          {REFUND_REASONS.map((r) => (
+            <option key={r} value={r}>
+              {REFUND_REASON_RU[r]}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="min-h-12 rounded-button border border-danger px-4 text-danger">
+          Вернуть и снять права
+        </button>
+      </form>
+    </details>
+  );
+}
+
 function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: string; revealAction: Action }) {
   return (
     <details className="disclosure text-sm" data-reveal={f.id}>
@@ -110,6 +138,7 @@ export function FamilyCard({
   labAction,
   revealAction,
   reissueAction,
+  refundAction,
 }: {
   f: AdminFamily;
   returnTo: string;
@@ -117,6 +146,8 @@ export function FamilyCard({
   revealAction: Action;
   /** А1б: «Перевыпустить ссылку» (и у демо). Нет — кнопки нет. */
   reissueAction?: ReissueAction;
+  /** S1а: возврат заказа orders (флаг payments_v2) */
+  refundAction?: Action;
 }) {
   const b = BOOK[f.book.status];
   // какие флаги действуют у семьи на этом окружении (окружение + флаги «всем» + labs с «!»)
@@ -165,6 +196,7 @@ export function FamilyCard({
           <span className="text-muted">не выбран</span>
         )}
       </p>
+      {f.price ? <RefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} /> : null}
       {f.addons.length > 0 ? (
         <p className="text-sm">
           <span className="text-muted">Отдельные покупки: </span>
@@ -176,6 +208,9 @@ export function FamilyCard({
           ))}
         </p>
       ) : null}
+      {f.addons.map((a, i) => (
+        <RefundForm key={`r${i}`} p={a} returnTo={returnTo} refundAction={refundAction} />
+      ))}
       {f.links ? (
         <div className="flex flex-wrap gap-2">
           <a className={link} href={f.links.family}>

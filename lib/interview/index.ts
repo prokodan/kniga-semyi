@@ -11,6 +11,7 @@ import { after } from "next/server";
 import { ai } from "@/lib/ai";
 import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
+import { hasRight, paymentsV2 } from "@/lib/payments/server";
 import { flagFor } from "@/lib/source-flag";
 import { type FamilySource, type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
@@ -32,7 +33,9 @@ function getRepo(): InterviewRepo {
   // (MemoryDemoOrderStore из app/api/checkout/orders живёт в том же процессе). Без этого локально стены не было.
   g.__interviewMemoryRepo.bookPaid = async (familyId) => {
     const orders = (globalThis as { __demoOrderStore?: { latestPaid(id: string): Promise<unknown> } }).__demoOrderStore;
-    return Boolean(orders && (await orders.latestPaid(familyId)));
+    const legacy = async () => Boolean(orders && (await orders.latestPaid(familyId)));
+    // S1а (флаг payments_v2): права — entitlements в памяти процесса (lib/db/payments), иначе старый путь
+    return paymentsV2() ? hasRight(familyId, "book", legacy) : legacy();
   };
   // локально без базы — пол и год рождения из карточки /start (как storytellers в базе), иначе «мужа или жену» мужчине
   g.__interviewMemoryRepo.storytellerCard = async (storytellerId) => {

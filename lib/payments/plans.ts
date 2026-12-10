@@ -91,9 +91,12 @@ export const EXTRA_OPTIONS: ExtraOption[] = [
 ];
 
 export interface SoonExtra extends ExtraOption {
-  id: SoonExtraId;
+  /** Старый путь — SoonExtraId («copy»); payments_v2 — SKU каталога («extra.copy») */
+  id: SoonExtraId | (string & {});
   /** «/мес» у подписки */
   per?: string;
+  /** payments_v2: вторая цена подписки — «Семья+» 9 900 ₸/год или 1 490 ₸/мес */
+  alt?: { priceKzt: number; per: string };
 }
 
 /** Допы «скоро» со слайда питча: показываем цену, оплатить пока нельзя. */

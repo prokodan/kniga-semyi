@@ -9,6 +9,8 @@ import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
+import { flagFor } from "@/lib/source-flag";
+import { loadPriceBook, ownedBookSkus, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
@@ -28,9 +30,14 @@ export default async function CheckoutPage({
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
 
+  // S1а (флаг payments_v2): цены из prices, «Оплачено» — из orders / entitlements (старые demo_orders — для совместимости)
+  const v2 = paymentsV2();
+  const offer = v2 ? await checkoutOfferV2(view.family.id, { kk: flagFor("lang_kk", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) }) : null;
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
-  const paid = await getDemoOrderStore().latestPaid(view.family.id);
-  const paidPlan = paid ? planOfOrder(paid) : undefined;
+  const legacyPaid = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
+  const paid = offer
+    ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
+    : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? "книга", amountKzt: legacyPaid.amount_kzt };
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
@@ -48,7 +55,7 @@ export default async function CheckoutPage({
       {paid && (
         <section className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")}>
           <p className="font-serif text-xl">
-            Оплачено (демо) ✓ · {paidPlan?.fullTitle ?? "книга"} · {formatKzt(paid.amount_kzt)}
+            Оплачено (демо) ✓ · {paid.title} · {formatKzt(paid.amountKzt)}
           </p>
           {recordHref && (
             <ContinueRecording
@@ -70,11 +77,40 @@ export default async function CheckoutPage({
         </section>
       )}
 
-      <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />
+      {offer ? (
+        <CheckoutForm
+          token={token}
+          plans={offer.plans}
+          extras={[]}
+          soon={offer.soon}
+          v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, gift: offer.gift }}
+          {...(recordHref ? { recordHref, voice: true } : {})}
+        />
+      ) : (
+        <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />
+      )}
 
-      <p className="border-t border-line pt-5 text-sm text-muted">
-        Для Алматинского корейского национального центра: {formatKzt(B2B_KZT_PER_STORY)} за записанную историю старейшины.
-      </p>
+      {/* S1а: цена АКНЦ (B2B) — в org_prices, не в публичном прайсе */}
+      {offer ? null : (
+        <p className="border-t border-line pt-5 text-sm text-muted">
+          Для Алматинского корейского национального центра: {formatKzt(B2B_KZT_PER_STORY)} за записанную историю старейшины.
+        </p>
+      )}
     </main>
   );
+}
+
+/** S1а: витрина по прайсу (prices или зеркало миграции), сколько книг уже оплачено, оплаченная книга. */
+async function checkoutOfferV2(familyId: string, has: { kk: boolean }) {
+  const p = serverPayments();
+  const [priceBook, paidBooks, paid, owned] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId), ownedBookSkus(familyId)]);
+  return {
+    priceBook,
+    paidBooks,
+    owned,
+    paid,
+    plans: plansFrom(priceBook),
+    soon: soonFrom(priceBook, { tree: true, kk: has.kk }),
+    gift: { title: "История для самых маленьких", note: "Наш подарок, когда книга записана целиком" },
+  };
 }

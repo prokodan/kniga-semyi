@@ -504,12 +504,18 @@ test("две сказки — две страницы: подарок за кн�
     // повторная покупка — без второго заказа
     const again = await post({ action: "buy", kind: "tale2" });
     expect(again.status()).toBe(200);
-    const { count } = await db
-      .from("demo_orders")
+    // S1а (флаг payments_v2 — в e2e включён): покупка — заказ orders, право — entitlements
+    const { data: paidOrders, error: ordersErr } = await db.from("orders").select("items").eq("family_id", KZ.family).eq("status", "paid");
+    expect(ordersErr).toBeNull();
+    const taleOrders = (paidOrders ?? []).filter((o) => (o.items as { sku: string }[]).some((l) => l.sku === "extra.tale2"));
+    expect(taleOrders).toHaveLength(1);
+    const { count: rights } = await db
+      .from("entitlements")
       .select("id", { count: "exact", head: true })
       .eq("family_id", KZ.family)
-      .eq("product", "tale2");
-    expect(count).toBe(1);
+      .eq("sku", "extra.tale2")
+      .is("revoked_at", null);
+    expect(rights).toBe(1);
   });
 
   await test.step("книга целиком → подарок открыт: внуки из древа галочками, по умолчанию все; финал включён", async () => {

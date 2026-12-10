@@ -1,7 +1,7 @@
 // #201: админка «Семьи» — главы готово / всего, книга, цена по заказу (тариф + допы), расход ИИ, фильтры.
 import { describe, expect, it } from "vitest";
 import { formatKzt } from "@/lib/payments/plans";
-import { buildAdminFamilies, filterAdminFamilies, priceLabel, priceOfOrder, totals, type AdminFamilyRows } from "./families";
+import { buildAdminFamilies, filterAdminFamilies, priceLabel, priceOfOrder, priceOfOrderV2, totals, type AdminFamilyRows, type OrderV2Pick } from "./families";
 
 const OLD = "2026-11-20T10:00:00Z";
 const NEW = "2026-11-25T10:00:00Z";
@@ -151,5 +151,44 @@ describe("#446 пробелы костяка в админке", () => {
     expect(kim.gaps!.map((g) => `${g.item}:${g.reason}`)).toEqual(["R3:нет имени", "R4:пропущен", "R5:нет рассказа"]);
     expect(gapsLabel(kim.gaps!)).toBe("Корни: мама — нет имени; папа — пропущен; бабушки и дедушки — нет рассказа");
     expect(familyGaps(undefined, [])).toBeNull();
+  });
+});
+
+// S1а (флаг payments_v2): «Цена книги» — из orders (№ заказа, скидка, возврат); заказа книги в orders нет — demo_orders.
+describe("S1а: цена книги из orders", () => {
+  const line = (sku: string, title: string, total: number, rule: string | null = null) => ({ sku, title, unitKzt: total, discountKzt: 0, totalKzt: total, rule });
+  const o2 = (p: Partial<OrderV2Pick> & Pick<OrderV2Pick, "family_id" | "status" | "items" | "amount_kzt">): OrderV2Pick => ({
+    id: crypto.randomUUID(),
+    number: 1,
+    mode: "demo",
+    discount_kzt: 0,
+    discount_rule: null,
+    created_at: NEW,
+    ...p,
+  });
+
+  it("оплаченный заказ книги важнее старого demo_orders; скидка и № в подписи; сказка — отдельной покупкой; возврат не в сумме", () => {
+    const r = rows();
+    r.ordersV2 = [
+      o2({ family_id: "aaaaaaaa-1", number: 7, status: "paid", items: [line("book.digital.standard", "Цифровая · Стандарт", 11_920, "second_book")], amount_kzt: 11_920, discount_kzt: 2_980, discount_rule: "second_book" }),
+      o2({ family_id: "aaaaaaaa-1", number: 8, status: "refunded", items: [line("extra.tale2", "Сказка", 6_900)], amount_kzt: 6_900 }),
+      o2({ family_id: "aaaaaaaa-1", number: 9, status: "failed", items: [line("book.print.gift", "Печатная · Подарочная", 59_900)], amount_kzt: 59_900 }),
+    ];
+    const a = buildAdminFamilies(r).find((f) => f.id === "aaaaaaaa-1")!;
+    expect(priceLabel(a.price)).toBe(`Цифровая · Стандарт (−${formatKzt(2_980)}, вторая книга) = ${formatKzt(11_920)}`);
+    expect(a.price).toMatchObject({ status: "оплачено (демо) · № 7", order: { number: 7, refundable: true, paid: true } });
+    expect(a.addons.map((x) => [x.plan, x.status, x.order?.refundable])).toEqual([["Сказка", "возврат · № 8", false]]);
+    const t = totals([a]);
+    expect(t.ordersKzt).toBe(11_920);
+  });
+
+  it("без заказа книги в orders — прежняя строка из demo_orders; возвращённая книга — «возврат», вернуть нельзя", () => {
+    const r = rows();
+    r.ordersV2 = [o2({ family_id: "bbbbbbbb-2", status: "refunded", items: [line("book.digital.short", "Цифровая · Короткая", 12_900)], amount_kzt: 12_900 })];
+    const list = buildAdminFamilies(r);
+    expect(list.find((f) => f.id === "aaaaaaaa-1")!.price?.amountKzt).toBe(21_800);
+    const b = list.find((f) => f.id === "bbbbbbbb-2")!;
+    expect(b.price).toMatchObject({ status: "возврат · № 1", order: { refundable: false, paid: false } });
+    expect(priceOfOrderV2(o2({ family_id: "x", status: "pending", items: [], amount_kzt: 0 })).status).toBe("ждёт оплаты · № 1");
   });
 });

@@ -51,7 +51,8 @@ import {
   type TaleGrandchild,
   type TaleHero,
 } from "./base";
-import { buyTale2, getTaleAccess, grantTaleAccess, isStageFamily, refundTaleRewrite, TALE_REWRITES, taleExtraPaid, spendTaleRewrite } from "./access";
+import { buyTale2, getTaleAccess, grantTaleAccess, isStageFamily, refundTaleRewrite, TALE_REWRITES, tale2Paid, taleExtraPaid, spendTaleRewrite } from "./access";
+import { loadPriceBook, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { fixMixedScript, latinPrompt } from "./clean";
 import { pdfFriendly } from "./image";
 import { cleanChildName, isTaleStory, pickTale2Stories, pickTaleStories, taleInputStories } from "./pick";
@@ -342,7 +343,10 @@ async function accessOf(familyId: string, src: TaleSource, kind: TaleKind, curre
   const bookView = { complete: book.complete, left: book.left, leftText: book.complete ? "" : completionLeftText(book), sections: book.sections };
   const rewritesLeft = stage ? null : (row?.rewrites_left ?? TALE_REWRITES);
   if (kind === "tale2") {
-    return { view: { open: Boolean(row), source: row ? row.source : null, rewritesLeft, book: bookView, priceKzt: TALE2_EXTRA_KZT }, grantAs: null };
+    // S1а (флаг payments_v2): открыта, если право tale2 действует (возврат закрывает); цена — из prices
+    const open = await tale2Paid(familyId, Boolean(row));
+    const priceKzt = paymentsV2() ? ((await loadPriceBook(serverPayments().store)).amounts["extra.tale2"] ?? TALE2_EXTRA_KZT) : TALE2_EXTRA_KZT;
+    return { view: { open, source: open && row ? row.source : null, rewritesLeft, book: bookView, priceKzt }, grantAs: null };
   }
   if (row) return { view: { open: true, source: row.source, rewritesLeft, book: bookView }, grantAs: null };
   const grantAs = book.complete || stage || current?.status === "ready" ? "gift" : (await taleExtraPaid(familyId)) ? "order" : null;
