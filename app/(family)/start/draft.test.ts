@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_TTL_MS, dataUrlToBlob, draftKey, parseDraft, startBackPath, typedBeforeHydration } from "./draft";
+import { DRAFT_TTL_MS, applyEarlyPacks, checkedBeforeHydration, dataUrlToBlob, draftKey, parseDraft, startBackPath, typedBeforeHydration } from "./draft";
 
 describe("#768 черновик /start", () => {
   const now = 1_800_000_000_000;
@@ -75,5 +75,72 @@ describe("#819 набранное до гидрации", () => {
       { tagName: "SELECT", name: "lang", value: "ko", defaultValue: "" },
     ]);
     expect(got).toEqual({});
+  });
+});
+
+describe("#833 галочки и переключатели до гидрации", () => {
+  const box = (name: string, value: string, checked: boolean, defaultChecked = false, type = "checkbox") => ({ tagName: "INPUT", type, name, value, checked, defaultChecked });
+
+  it("берёт отмеченное и снятое до гидрации, где checked ≠ defaultChecked", () => {
+    const got = checkedBeforeHydration([
+      box("consent", "1", true),
+      box("packs", "kz", true),
+      box("packs", "koryo", false, true), // отмечено с сервера, человек снял
+      box("packs", "general", false), // не трогали
+    ]);
+    expect(got).toEqual([
+      { name: "consent", value: "1", checked: true },
+      { name: "packs", value: "kz", checked: true },
+      { name: "packs", value: "koryo", checked: false },
+    ]);
+  });
+
+  it("переключатель — только тот, что отмечен сейчас (соседний снимется сам)", () => {
+    const got = checkedBeforeHydration([
+      box("storytellerGender", "f", false, true, "radio"),
+      box("storytellerGender", "m", true, false, "radio"),
+      box("spoken", "ru", true, true, "radio"), // совпало с серверным
+    ]);
+    expect(got).toEqual([{ name: "storytellerGender", value: "m", checked: true }]);
+  });
+
+  it("текстовые поля, скрытые, без имени и не INPUT — не берёт", () => {
+    expect(
+      checkedBeforeHydration([
+        { tagName: "INPUT", type: "text", name: "name", value: "x", checked: true, defaultChecked: false },
+        { tagName: "INPUT", type: "hidden", name: "invite", value: "x", checked: true, defaultChecked: false },
+        box("", "1", true),
+        { tagName: "SELECT", type: "select-one", name: "region", value: "KZ", checked: true, defaultChecked: false },
+      ]),
+    ).toEqual([]);
+    expect(checkedBeforeHydration([])).toEqual([]);
+  });
+
+  it("не трогали ничего — пусто (форма как с сервера)", () => {
+    expect(checkedBeforeHydration([box("consent", "1", false), box("packs", "koryo", true, true)])).toEqual([]);
+  });
+});
+
+describe("#833 «Кто ваша семья» после отметок до гидрации", () => {
+  const on = (value: string) => ({ name: "packs", value, checked: true });
+  const off = (value: string) => ({ name: "packs", value, checked: false });
+
+  it("добавили слой к отмеченным с сервера; сняли слой", () => {
+    expect(applyEarlyPacks(["koryo"], [on("kz")])).toEqual({ packs: ["koryo", "kz"], generalPicked: false });
+    expect(applyEarlyPacks(["koryo", "kz"], [off("koryo")])).toEqual({ packs: ["kz"], generalPicked: false });
+  });
+
+  it("«Просто общие вопросы» одна — слоёв нет; вместе со слоем — слой сильнее", () => {
+    expect(applyEarlyPacks(["koryo"], [on("general")])).toEqual({ packs: [], generalPicked: true });
+    expect(applyEarlyPacks([], [on("general")])).toEqual({ packs: [], generalPicked: true });
+    expect(applyEarlyPacks([], [on("kz"), on("general")])).toEqual({ packs: ["kz"], generalPicked: false });
+  });
+
+  it("снят последний слой — слоёв нет, «общие» сами не отмечаются (это решает форма)", () => {
+    expect(applyEarlyPacks(["koryo"], [off("koryo")])).toEqual({ packs: [], generalPicked: false });
+  });
+
+  it("чужие поля игнорируются; «general» в серверных слоях — не слой", () => {
+    expect(applyEarlyPacks(["general", "kz"], [{ name: "consent", value: "1", checked: true }])).toEqual({ packs: ["kz"], generalPicked: false });
   });
 });

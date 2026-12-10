@@ -2,26 +2,46 @@
 // #768: черновик /start — для StartFormV2. Восстановление — после монтирования (на сервере
 // sessionStorage нет, иначе разъедется гидратация); сохранение — после того, как React применил изменение.
 // #819: там же, после черновика — то, что человек напечатал до гидрации (onEarlyInput): набранное позже черновика.
+// #833: и то, что отметил (onEarlyChecks): галочки и переключатели.
 import { useCallback, useEffect, useRef } from "react";
-import { blobToDataUrl, clearDrafts, dataUrlToBlob, draftKey, loadDraft, loadPhoto, readForm, saveDraft, savePhoto, typedBeforeHydration, type StartDraft, type TextFieldLike } from "./draft";
+import {
+  blobToDataUrl,
+  checkedBeforeHydration,
+  clearDrafts,
+  dataUrlToBlob,
+  draftKey,
+  loadDraft,
+  loadPhoto,
+  readForm,
+  saveDraft,
+  savePhoto,
+  typedBeforeHydration,
+  type CheckFieldLike,
+  type EarlyCheck,
+  type StartDraft,
+  type TextFieldLike,
+} from "./draft";
 
 export function useStartDraft({
   formRef,
   onRestore,
   onEarlyInput,
+  onEarlyChecks,
   extra,
 }: {
   formRef: React.RefObject<HTMLFormElement | null>;
   onRestore: (d: StartDraft, photo: Blob | null) => void;
   /** #819: текстовые поля, набранные до гидрации (имя → значение) — перенести в состояние формы */
   onEarlyInput?: (fields: Record<string, string>) => void;
+  /** #833: галочки и переключатели, отмеченные до гидрации (поле, значение, состояние) — перенести в состояние формы */
+  onEarlyChecks?: (checks: EarlyCheck[]) => void;
   /** то, чего нет в DOM формы (v2: правила ли семья название) */
   extra?: () => Partial<Pick<StartDraft, "titleTouched">>;
 }) {
   const keyRef = useRef<string | null>(null);
-  const live = useRef({ onRestore, onEarlyInput, extra });
+  const live = useRef({ onRestore, onEarlyInput, onEarlyChecks, extra });
   useEffect(() => {
-    live.current = { onRestore, onEarlyInput, extra };
+    live.current = { onRestore, onEarlyInput, onEarlyChecks, extra };
   });
 
   useEffect(() => {
@@ -30,6 +50,7 @@ export function useStartDraft({
     // #819: читаем DOM до любых setState — после ререндера React вернёт в поля серверные значения
     const form = formRef.current;
     const early = form ? typedBeforeHydration(Array.from(form.elements) as unknown as TextFieldLike[]) : {};
+    const earlyChecks = form ? checkedBeforeHydration(Array.from(form.elements) as unknown as CheckFieldLike[]) : [];
     const d = loadDraft(key);
     if (d) {
       let photo: Blob | null = null;
@@ -44,6 +65,7 @@ export function useStartDraft({
       live.current.onRestore(d, photo);
     }
     if (Object.keys(early).length > 0) live.current.onEarlyInput?.(early);
+    if (earlyChecks.length > 0) live.current.onEarlyChecks?.(earlyChecks);
     if (form) form.dataset.ready = "1"; // e2e: форма ожила (гидрация прошла, набранное до неё перенесено)
   }, [formRef]);
 

@@ -13,6 +13,7 @@ import { REGION_OPTIONS, isFamilyRegion } from "@/lib/family-region";
 import { GENERAL_CHOICE, START_DEFAULT_PACKS, bookChoicesFor, defaultsFor, packChoices, spokenChoices, startSummary, type Choice } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
+import { applyEarlyPacks } from "./draft";
 import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
@@ -182,6 +183,20 @@ export function StartFormV2({
       if (typeof f.name === "string") {
         setTitleTouched(true);
         setTitle(f.name);
+      }
+    },
+    // #833: галочки и переключатели, отмеченные до гидрации (React их в DOM оставляет, а состояние — серверное)
+    onEarlyChecks(checks) {
+      for (const c of checks) {
+        if (c.name === "consent") setAgreed(c.checked);
+        else if (c.name === "storytellerGender") setGender(genderOf(c.value));
+        else if (c.name === "spoken") setSpoken(c.value);
+        else if (c.name === "book") setBook(c.value);
+      }
+      if (checks.some((c) => c.name === "packs")) {
+        const next = applyEarlyPacks(initialPacks, checks);
+        setPacks(next.packs);
+        setGeneralPicked(next.generalPicked);
       }
     },
   });
