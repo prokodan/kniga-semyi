@@ -91,3 +91,52 @@ export function geoCountry(headers: HeaderReader, src: Source = process.env): st
   }
   return null;
 }
+
+// ── А2д (флаг jobs_heavy): бюджеты тяжёлых заданий — PDF книги, экспорт больших архивов ──
+// На Vercel функция живёт 60 с: тик берёт задания на ≤ 52 с, один шаг тяжёлого задания — ≤ 50 с. В контейнере (kz1, любая ВМ)
+// лимита функции нет: хозяин задаёт бюджет шага `JOBS_STEP_BUDGET_MS` — тогда шаги склеиваются, а архив может быть больше.
+// Не задан — как на Vercel (по умолчанию всё так, как есть сегодня).
+
+/** Шаг тяжёлого задания на Vercel: ≤ бюджета тика /api/cron/tick (52 с), иначе задание не захватывается никогда (S3b). */
+export const VERCEL_STEP_BUDGET_MS = 50_000;
+/** Бюджет тика на Vercel: функция 60 с. */
+export const VERCEL_TICK_BUDGET_MS = 52_000;
+/** Запас тика сверх шага: захват заданий и запись результата. */
+export const TICK_MARGIN_MS = 2_000;
+/** Потолок бюджета шага: сутки; разумнее держать минуты — иначе упавший воркер ждёт аренду. */
+export const MAX_STEP_BUDGET_MS = 24 * 3600_000;
+/** Лимит архива экспорта на Vercel: итоговый проход (склейка частей) обязан уложиться в один шаг. Подтверждается замером на staging. */
+export const VERCEL_EXPORT_MAX_BYTES = 400 * 1024 * 1024;
+/** ZIP без ZIP64 — не больше 4 ГБ; оставляем запас на каталог. */
+export const ZIP_MAX_BYTES = 3_500 * 1024 * 1024;
+
+function posInt(v: string | undefined): number | null {
+  if (!v || !/^\d{1,13}$/.test(v)) return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Сколько миллисекунд есть у одного шага тяжёлого задания. Vercel — всегда 50 с (переменную не читаем: функцию всё равно
+ * убьют). Контейнер — `JOBS_STEP_BUDGET_MS` от 10 с до суток; не задан или неверный — 50 с, как на Vercel.
+ */
+export function heavyStepBudgetMs(src: Source = process.env): number {
+  if (isVercel(src)) return VERCEL_STEP_BUDGET_MS;
+  const v = posInt(read(src, "JOBS_STEP_BUDGET_MS"));
+  return v !== null && v >= 10_000 ? Math.min(v, MAX_STEP_BUDGET_MS) : VERCEL_STEP_BUDGET_MS;
+}
+
+/** Бюджет тика /api/cron/tick: не меньше, чем у Vercel, и с запасом сверх шага тяжёлого задания. */
+export function tickBudgetMs(src: Source = process.env): number {
+  return Math.max(VERCEL_TICK_BUDGET_MS, heavyStepBudgetMs(src) + TICK_MARGIN_MS);
+}
+
+/**
+ * Предел размера архива «Экспорт книги». `EXPORT_MAX_BYTES` (1 МБ … 3,5 ГБ) — явно; иначе 400 МБ при шаге как на Vercel и 3,5 ГБ,
+ * если хозяин поднял бюджет шага (склейка частей не упирается в 50 с). Больше предела — тёплое сообщение и письмо, не «Собираем» без конца.
+ */
+export function exportMaxBytes(src: Source = process.env): number {
+  const own = posInt(read(src, "EXPORT_MAX_BYTES"));
+  if (own !== null) return Math.min(Math.max(own, 1024 * 1024), ZIP_MAX_BYTES);
+  return heavyStepBudgetMs(src) > VERCEL_STEP_BUDGET_MS ? ZIP_MAX_BYTES : VERCEL_EXPORT_MAX_BYTES;
+}

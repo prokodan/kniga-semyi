@@ -10,6 +10,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { addedNote, bookCountText } from "@/lib/book/added";
 import { bookLangsPhrase, langUi, uiHasKorean } from "@/lib/pipeline/langs";
+import { heavyOn } from "@/lib/jobs/client";
 import { BookActions } from "./BookActions";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
@@ -120,7 +121,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         </p>
       </section>
 
-      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} />
+      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} heavy={heavyOn()} progress={book.progress} />
 
       {/* волна 3a: противоречия между главами — сами не правим, просим семью посмотреть обе истории */}
       {level && conflicts.length > 0 && (

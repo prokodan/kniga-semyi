@@ -2,7 +2,7 @@
 // Без server-only и окружения: зависимости передаются (хранилище Kysely, ObjectStore, письма, часы) — тесты гоняют это на
 // PGlite + памяти с фейковым временем. Сборка из окружения — ./server.ts; задания — lib/jobs/registry.ts.
 // Принцип приватности №1: в журнал и лог — короткий id семьи, коды и числа; ни имён, ни текстов, ни почты.
-import { DELETION_GRACE_MS, type ExportData, type RefundRequestReason, type SqlCabinetStore } from "@/lib/db/cabinet/sql";
+import { DELETION_GRACE_MS, type ExportData, type ExportFailReason, type RefundRequestReason, type SqlCabinetStore } from "@/lib/db/cabinet/sql";
 import { deleteFamilyCompletely, type FamilyDeleteRows } from "@/lib/db/family-delete/core";
 import { ownPaths, PROTECTED_IDS } from "@/lib/db/family-delete/plan";
 import { getBytes, type ObjectStore } from "@/lib/db/storage/types";
@@ -28,6 +28,8 @@ export interface CabinetDeps {
   mail?: {
     deletionScheduled(familyId: string, p: { deleteOn: Date; byOperator: boolean }): Promise<unknown>;
     exportReady(familyId: string, p: { until: Date }): Promise<unknown>;
+    /** А2д (#1006): архив не собрался — тёплое письмо вместо молчания */
+    exportFailed?(familyId: string, p: { reason: ExportFailReason }): Promise<unknown>;
   };
   log?: (line: string) => void;
 }
@@ -155,29 +157,13 @@ const README = [
   "",
 ].join("\n");
 
-/** Список файлов архива. Только данные этой семьи: строки — по family_id, файлы — только под папкой «<familyId>/». */
-export async function exportEntries(data: ExportData, files: ObjectStore): Promise<{ entries: ZipEntry[]; missing: number }> {
-  const enc = new TextEncoder();
-  const fid = data.family.id;
-  const entries: ZipEntry[] = [{ name: "README.txt", data: enc.encode(README) }];
-  let missing = 0;
-  const own = (p: string | null) => (p ? ownPaths(fid, [p]).own[0] ?? null : null);
+const enc = new TextEncoder();
 
-  // book/ — PDF
-  let n = 0;
-  for (const b of data.books) {
-    const path = own(b.pdf_url);
-    if (!path) continue;
-    const f = await getBytes(files, "books", path);
-    if (!f) {
-      missing++;
-      continue;
-    }
-    n++;
-    entries.push({ name: `book/kniga${data.books.length > 1 ? `-${n}` : ""}.pdf`, data: f.bytes });
-  }
+const readmeEntry = (): ZipEntry => ({ name: "README.txt", data: enc.encode(README) });
 
-  // chapters/<язык>/ — тексты глав (у нескольких рассказчиков — номер рассказчика впереди)
+/** chapters/<язык>/ — тексты глав (у нескольких рассказчиков — номер рассказчика впереди). */
+function chapterEntries(data: ExportData): ZipEntry[] {
+  const out: ZipEntry[] = [];
   const tellerNo = new Map(data.storytellers.map((s, idx) => [s.id, idx + 1]));
   const many = data.storytellers.length > 1;
   const perLang = new Map<string, number>();
@@ -189,26 +175,13 @@ export async function exportEntries(data: ExportData, files: ObjectStore): Promi
     perLang.set(k, i);
     const prefix = many ? `${tellerNo.get(c.storyteller_id) ?? 0}-` : "";
     const body = [`# ${c.title?.trim() || c.block}`, "", ...(c.epigraph?.trim() ? [`> ${c.epigraph.trim()}`, ""] : []), c.text.trim(), ""].join("\n");
-    entries.push({ name: `chapters/${lang}/${prefix}${pad(i)}-${slug(c.block)}.md`, data: enc.encode(body) });
+    out.push({ name: `chapters/${lang}/${prefix}${pad(i)}-${slug(c.block)}.md`, data: enc.encode(body) });
   }
+  return out;
+}
 
-  // audio/ — записи рассказов (только файлы под папкой семьи; общие голоса демо и чужие пути — нет)
-  const stories = [...data.stories].sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || a.created_at.localeCompare(b.created_at));
-  let a = 0;
-  for (const s of stories) {
-    const path = own(s.audio_url);
-    if (!path) continue;
-    const f = await getBytes(files, "audio", path);
-    if (!f) {
-      missing++;
-      continue;
-    }
-    a++;
-    const prefix = many ? `${tellerNo.get(s.storyteller_id) ?? 0}-` : "";
-    entries.push({ name: `audio/${prefix}${pad(a)}-${slug(s.block ?? "story")}.${extOf(path, "m4a")}`, data: f.bytes });
-  }
-
-  // tree.json — древо
+/** tree.json — древо. */
+function treeEntry(data: ExportData): ZipEntry {
   const tree = {
     format: "kniga-semyi/tree@1",
     storytellers: data.storytellers.map((s) => ({
@@ -232,8 +205,83 @@ export async function exportEntries(data: ExportData, files: ObjectStore): Promi
     })),
     relations: data.relations.map((r) => ({ from: r.from_entity_id, to: r.to_entity_id, kind: r.kind })),
   };
-  entries.push({ name: "tree.json", data: enc.encode(JSON.stringify(tree, null, 2) + "\n") });
+  return { name: "tree.json", data: enc.encode(JSON.stringify(tree, null, 2) + "\n") };
+}
+
+/** Файлы семьи, которые идут в архив: только под папкой «<familyId>/» (общие голоса демо и чужие пути — нет). Порядок — как в архиве. */
+function ownFiles(data: ExportData): { kind: "pdf" | "audio"; bucket: string; path: string; name: (n: number) => string }[] {
+  const fid = data.family.id;
+  const own = (p: string | null) => (p ? ownPaths(fid, [p]).own[0] ?? null : null);
+  const many = data.storytellers.length > 1;
+  const tellerNo = new Map(data.storytellers.map((s, idx) => [s.id, idx + 1]));
+  const out: { kind: "pdf" | "audio"; bucket: string; path: string; name: (n: number) => string }[] = [];
+  for (const b of data.books) {
+    const path = own(b.pdf_url);
+    if (path) out.push({ kind: "pdf", bucket: "books", path, name: (n) => `book/kniga${data.books.length > 1 ? `-${n}` : ""}.pdf` });
+  }
+  const stories = [...data.stories].sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || a.created_at.localeCompare(b.created_at));
+  for (const s of stories) {
+    const path = own(s.audio_url);
+    if (!path) continue;
+    const prefix = many ? `${tellerNo.get(s.storyteller_id) ?? 0}-` : "";
+    out.push({ kind: "audio", bucket: "audio", path, name: (n) => `audio/${prefix}${pad(n)}-${slug(s.block ?? "story")}.${extOf(path, "m4a")}` });
+  }
+  return out;
+}
+
+/** Список файлов архива. Только данные этой семьи: строки — по family_id, файлы — только под папкой «<familyId>/». */
+export async function exportEntries(data: ExportData, files: ObjectStore): Promise<{ entries: ZipEntry[]; missing: number }> {
+  const entries: ZipEntry[] = [readmeEntry()];
+  let missing = 0;
+  const refs = ownFiles(data);
+  const load = async (kind: "pdf" | "audio") => {
+    let n = 0;
+    for (const r of refs.filter((x) => x.kind === kind)) {
+      const f = await getBytes(files, r.bucket, r.path);
+      if (!f) {
+        missing++;
+        continue;
+      }
+      n++;
+      entries.push({ name: r.name(n), data: f.bytes });
+    }
+  };
+  await load("pdf"); // book/ — PDF
+  entries.push(...chapterEntries(data));
+  await load("audio"); // audio/ — записи рассказов
+  entries.push(treeEntry(data));
   return { entries, missing };
+}
+
+/** Файл архива, который кладётся потоком из хранилища (расшифрованным через порт), а не из памяти. */
+export interface ExportFileRef {
+  name: string;
+  bucket: string;
+  path: string;
+  /** Размер в хранилище (без шифрования) — для предела и оценки времени */
+  size: number;
+}
+
+/**
+ * А2д (jobs_heavy): план большого архива — мелкое из памяти (README, главы, древо) и файлы потоком (PDF, аудио) с размерами.
+ * Размер берётся из хранилища без чтения тела (`head`); нет файла — в missing, как в exportEntries. Те же правила имён и тот же
+ * «только своё».
+ */
+export async function exportPlan(data: ExportData, files: ObjectStore): Promise<{ small: ZipEntry[]; files: ExportFileRef[]; missing: number }> {
+  const small: ZipEntry[] = [readmeEntry(), ...chapterEntries(data), treeEntry(data)];
+  const out: ExportFileRef[] = [];
+  let missing = 0;
+  const counters = { pdf: 0, audio: 0 };
+  for (const r of ownFiles(data)) {
+    const info = await files.head(r.bucket, r.path);
+    if (!info) {
+      missing++;
+      continue;
+    }
+    counters[r.kind]++;
+    out.push({ name: r.name(counters[r.kind]), bucket: r.bucket, path: r.path, size: info.size });
+  }
+  return { small, files: out, missing };
 }
 
 /** Запрос экспорта: метка + журнал (действие опасное — у владельца уже проверен свежий код). Само задание ставит вызывающий. */

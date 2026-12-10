@@ -4,7 +4,8 @@ import "server-only";
 import { cabinetStore, familyDeleteRows } from "@/lib/db/cabinet";
 import { objectStore } from "@/lib/db/storage/server";
 import { flag } from "@/lib/flags";
-import { afterResponse, enqueueJob, jobsOn } from "@/lib/jobs/client";
+import { afterResponse, enqueueJob, heavyOn, jobsOn } from "@/lib/jobs/client";
+import { exportRunning } from "./export-chunked";
 import { cabinetLoginUrl, mailOwner } from "@/lib/mail/recipient";
 import { DELETION_GRACE_DAYS } from "@/lib/db/cabinet/sql";
 import { runExport, type CabinetDeps } from "./service";
@@ -26,6 +27,7 @@ export function cabinetDeps(origin?: string | null): CabinetDeps | null {
       deletionScheduled: (familyId, p) =>
         mailOwner(familyId, "deletion_scheduled", { deleteOn: day(p.deleteOn), days: DELETION_GRACE_DAYS, byOperator: p.byOperator, url: cabinetLoginUrl(familyId, origin) }),
       exportReady: (familyId, p) => mailOwner(familyId, "export_ready", { until: day(p.until), url: cabinetLoginUrl(familyId, origin) }),
+      exportFailed: (familyId, p) => mailOwner(familyId, "export_failed", { reason: p.reason, url: cabinetLoginUrl(familyId, origin) }),
     },
   };
 }
@@ -36,7 +38,14 @@ export function cabinetDeps(origin?: string | null): CabinetDeps | null {
  */
 export async function queueExport(familyId: string, origin: string): Promise<"queued" | "duplicate" | "inline"> {
   if (jobsOn()) {
-    const r = await enqueueJob({ kind: "family.export", key: `family.export:${familyId}`, payload: { family: familyId }, maxAttempts: 3 }, { origin }).catch(
+    // А2д (jobs_heavy): прогон по частям уже идёт (манифест жив) — повторный клик его не перезапускает
+    let run: string | undefined;
+    if (heavyOn()) {
+      const files = objectStore();
+      if (await exportRunning(files, familyId).catch(() => false)) return "duplicate";
+      run = crypto.randomUUID();
+    }
+    const r = await enqueueJob({ kind: "family.export", key: `family.export:${familyId}`, payload: { family: familyId, ...(run ? { run } : {}) }, maxAttempts: 3 }, { origin }).catch(
       (e: unknown) => {
         console.error("[cabinet] очередь экспорта:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
         return false as const;

@@ -25,6 +25,7 @@ import {
   scheduleDeletion,
   type CabinetDeps,
 } from "./service";
+import { exportView } from "./export-view";
 import { unzipStore } from "./zip";
 
 vi.mock("server-only", () => ({}));
@@ -212,6 +213,30 @@ describe("удаление с отменой", () => {
     expect(await db.selectFrom("families").select("id").where("id", "=", other.id).executeTakeFirst()).toBeDefined();
     expect(await files.head("audio", other.audio)).not.toBeNull();
     expect((await db.selectFrom("orders").select("account_id").where("id", "=", other.order.id).executeTakeFirstOrThrow()).account_id).not.toBeNull();
+  });
+});
+
+describe("экспорт: «не получилось» (А2д, #1006)", () => {
+  it("метка и код причины живут в базе; новый запрос и уборка архива её снимают; кабинету видно", async () => {
+    const f = await addFamily("сбой");
+    await markExportRequested(deps, { familyId: f.id, actor: OWNER });
+    expect(await deps.store.exportState(f.id)).toMatchObject({ failedAt: null, failedReason: null });
+
+    await deps.store.markExportFailed(f.id, clock, "too_big");
+    const st = await deps.store.exportState(f.id);
+    expect(st).toMatchObject({ failedReason: "too_big", readyAt: null });
+    expect(st?.failedAt).not.toBeNull();
+    expect(exportView(st, null, clock.getTime())).toEqual({ kind: "failed", reason: "too_big" });
+
+    // «Собрать архив» ещё раз — состояние чистое
+    await markExportRequested(deps, { familyId: f.id, actor: OWNER });
+    expect(await deps.store.exportState(f.id)).toMatchObject({ failedAt: null, failedReason: null });
+
+    // код причины — только из списка (колонка с проверкой): мусор не пишется
+    await expect(db.updateTable("families").set({ export_failed_reason: "текст рассказа" }).where("id", "=", f.id).execute()).rejects.toThrow();
+    await deps.store.markExportFailed(f.id, clock, "failed");
+    await deps.store.clearExport(f.id);
+    expect(await deps.store.exportState(f.id)).toMatchObject({ requestedAt: null, failedAt: null, failedReason: null });
   });
 });
 

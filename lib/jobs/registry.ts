@@ -6,8 +6,13 @@ import "server-only";
 import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
 import { getDb } from "@/lib/db";
 import { flag } from "@/lib/flags";
+import { heavyStepBudgetMs } from "@/lib/hosting";
+import { heavyOn } from "./client";
 import { DEFAULT_KEEP_DONE_MS, JobRegistry, KEEP_DEAD_MS } from "./queue";
 import type { JobDef, JobStore } from "./types";
+
+/** «Экспорт книги»: сколько попыток до dead; на последней неудаче кабинет получает «не получилось» (А2д, #1006) */
+const EXPORT_MAX_ATTEMPTS = 3;
 
 /** Сказка: план → повтор плана → текст → повтор текста и запас (как MAX_CHAIN в /api/cron/tale) */
 const TALE_MAX_CHAIN = 8;
@@ -98,19 +103,47 @@ export function jobDefs(store: () => JobStore): JobDef[] {
     },
     {
       name: "family.export",
-      description: "S2d (флаг accounts_v1): «Экспорт книги» — архив (PDF, тексты глав по языкам, аудио рассказов, древо JSON) в хранилище, ссылка в кабинете 7 дней, письмо «готово»",
-      timeoutMs: 50_000, // ≤ бюджета тика /api/cron/tick (52 с), иначе задание не захватывается никогда (S3b)
-      maxAttempts: 3,
+      description:
+        "S2d (флаг accounts_v1): «Экспорт книги» — архив (PDF, тексты глав по языкам, аудио рассказов, древо JSON) в хранилище, ссылка в кабинете 7 дней, письмо «готово». " +
+        "А2д (jobs_heavy): большие книги — частями по тикам, потоком; больше предела или сбой — «не получилось» в кабинете и письмо",
+      timeoutMs: heavyStepBudgetMs(), // ≤ бюджета тика /api/cron/tick (Vercel 52 с, контейнер — шаг + запас: lib/hosting), иначе задание не захватывается никогда (S3b)
+      maxAttempts: EXPORT_MAX_ATTEMPTS,
       backoff: { baseMs: 2 * 60_000, capMs: 30 * 60_000 },
       enabled: () => flag("accounts_v1"),
       async run(p, ctx) {
         if (typeof p.family !== "string" || !/^[0-9a-f-]{36}$/.test(p.family)) return { note: { skipped: "payload" } };
         const { cabinetDeps } = await import("./cabinet/server");
-        const { runExport } = await import("./cabinet/service");
+        const { runExportHeavy, runExportLegacy } = await import("./cabinet/export-job");
         const d = cabinetDeps(ctx.origin);
         if (!d) return { note: { skipped: "no_db" } };
-        const r = await runExport(d, p.family);
-        return { note: r ? { files: r.files, kb: Math.round(r.bytes / 1024), missing: r.missing } : { skipped: "no_family" } };
+        const r = heavyOn()
+          ? await runExportHeavy(d, p.family, p, { now: ctx.now, deadline: ctx.deadline, attempt: ctx.attempt, maxAttempts: EXPORT_MAX_ATTEMPTS })
+          : await runExportLegacy(d, p.family, { attempt: ctx.attempt, maxAttempts: EXPORT_MAX_ATTEMPTS });
+        return {
+          note: r.note,
+          ...(r.next ? { then: [{ kind: "family.export", key: `family.export:${p.family}`, payload: { family: p.family, run: r.next.run }, maxAttempts: EXPORT_MAX_ATTEMPTS }] } : {}),
+        };
+      },
+    },
+    {
+      name: "book.pdf",
+      description:
+        "А2д (флаг jobs_heavy, #967): PDF книги фоном — этапы главы → вёрстка → сохранение (каждый — отдельный запуск, then с тем же key), прогресс в books.cover.build; " +
+        "тот же состав (хэш входа вёрстки) не верстается заново; на последней неудаче — «не получилось» на экране книги",
+      timeoutMs: heavyStepBudgetMs(), // ≤ бюджета тика /api/cron/tick (S3b); контейнер с большим шагом может склеить этапы в одном запуске
+      maxAttempts: 3,
+      backoff: { baseMs: 60_000, capMs: 10 * 60_000 },
+      enabled: heavyOn,
+      async run(p, ctx) {
+        if (typeof p.family !== "string" || !/^[0-9a-f-]{36}$/.test(p.family)) return { note: { skipped: "payload" } };
+        const family = p.family;
+        const { PDF_STEPS, runBookPdf } = await import("@/lib/book/background");
+        const step = PDF_STEPS.find((s) => s === p.step) ?? "chapters";
+        const r = await runBookPdf(family, step, { now: ctx.now, deadline: ctx.deadline, attempt: ctx.attempt, maxAttempts: 3, origin: ctx.origin });
+        return {
+          note: r.note,
+          ...(r.next ? { then: [{ kind: "book.pdf", key: `book.pdf:${family}`, payload: { family, step: r.next }, maxAttempts: 3 }] } : {}),
+        };
       },
     },
     {
