@@ -505,13 +505,10 @@ test("две сказки — две страницы: подарок за кн�
     const again = await post({ action: "buy", kind: "tale2" });
     expect(again.status()).toBe(200);
     // S1а (флаг payments_v2 — в e2e включён): покупка — заказ orders, право — entitlements
-    const { count } = await db
-      .from("orders")
-      .select("id", { count: "exact", head: true })
-      .eq("family_id", KZ.family)
-      .eq("status", "paid")
-      .contains("items", [{ sku: "extra.tale2" }]);
-    expect(count).toBe(1);
+    const { data: paidOrders, error: ordersErr } = await db.from("orders").select("items").eq("family_id", KZ.family).eq("status", "paid");
+    expect(ordersErr).toBeNull();
+    const taleOrders = (paidOrders ?? []).filter((o) => (o.items as { sku: string }[]).some((l) => l.sku === "extra.tale2"));
+    expect(taleOrders).toHaveLength(1);
     const { count: rights } = await db
       .from("entitlements")
       .select("id", { count: "exact", head: true })
