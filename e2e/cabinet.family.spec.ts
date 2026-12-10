@@ -119,10 +119,12 @@ test("Т7а (#1037): владелец выпускает новую ссылку
   await expect(g.getByRole("heading", { name: title })).toBeVisible();
   await guest.close();
 
-  // «Мои книги» → «Открыть книгу» ведёт уже по новой ссылке
+  // «Мои книги» → «Открыть книгу» открывает книгу действующей ссылкой (ссылка для повторного показа — своя, не прежняя)
   await page.goto("/account");
   await page.getByTestId("account-books").locator("li", { hasText: title }).getByRole("link", { name: "Открыть книгу" }).click();
-  await expect(page).toHaveURL(new RegExp(`/f/${newToken}`));
+  await expect(page).toHaveURL(/\/f\/[0-9a-f]+/);
+  expect(page.url()).not.toContain(oldToken);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
 
 test("кабинет книги: гость без входа — на /login; не участник — 404", async ({ page }) => {
