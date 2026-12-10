@@ -2,8 +2,12 @@
 // Медленный телефон: HTML формы уже на экране, JS ещё грузится — человек пишет имя, название и год. React 19 при гидрации
 // оставляет набранное в полях, но onChange не зовёт; без #819 первый же ререндер (следующее поле, галочка) стирал имя и
 // год, а название заменял подсказкой «<имя> — книга семьи».
+// #833: то же для галочек и переключателей — согласие, «Кто ваша семья», пол: React оставляет `checked` в DOM, но onChange не
+// зовёт, и первый ререндер снимал отметки (кнопка «Создать книгу» без согласия оставалась недоступной).
 import { expect, type Page } from "@playwright/test";
-import { agreeConsent, holdScripts, startFormReady } from "./support";
+import { holdScripts, skipOwnerEmail, startFormReady } from "./support";
+
+const CONSENT = /знает, что (его|её|его \(её\)) рассказ записывается/;
 
 export async function typedBeforeHydration(page: Page, { book, storyteller, consent }: { book: string; storyteller: string; consent: boolean }) {
   const release = await holdScripts(page);
@@ -16,16 +20,31 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   await who.fill(storyteller);
   await title.fill(book);
   await year.fill("1950");
-  await expect(page.locator("form[data-ready]")).toHaveCount(0); // всё набрано до гидрации
+  // #833: и отметки до гидрации — слой «Казахская» (к серверному «Корё»), пол, согласие
+  const kazakh = page.getByRole("checkbox", { name: "Казахская" });
+  const koryo = page.getByRole("checkbox", { name: "Корё-сарам" });
+  const consentBox = page.getByRole("checkbox", { name: CONSENT });
+  const koryoDefault = await koryo.isChecked();
+  await kazakh.check();
+  await page.getByText("Женщина", { exact: true }).click();
+  if (consent) await consentBox.check();
+  await expect(page.locator("form[data-ready]")).toHaveCount(0); // всё набрано и отмечено до гидрации
 
   release();
   await startFormReady(page);
-  // ререндер после гидрации: следующее поле и галочка согласия — набранное до гидрации на месте
+  // ререндер после гидрации: следующее поле — набранное и отмеченное до гидрации на месте
   await page.getByLabel("Где родились").fill("Уштобе");
-  if (consent) await agreeConsent(page);
+  if (consent) await skipOwnerEmail(page);
   await expect(title).toHaveValue(book);
   await expect(who).toHaveValue(storyteller);
   await expect(year).toHaveValue("1950");
+  await expect(kazakh).toBeChecked();
+  await expect(koryo).toBeChecked({ checked: koryoDefault });
+  await expect(page.getByRole("radio", { name: "Женщина" })).toBeChecked();
+  if (consent) {
+    await expect(consentBox).toBeChecked();
+    await expect(page.getByRole("button", { name: "Создать книгу" })).toBeEnabled(); // согласие не сброшено
+  }
 
   // на сервер уходит набранное (форма берёт значения из состояния, не из DOM)
   const [req] = await Promise.all([
@@ -34,5 +53,8 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   ]);
   const body = req.postDataBuffer()?.toString("utf8") ?? "";
   for (const v of [book, storyteller, "1950", "Уштобе"]) expect(body, `в запросе создания нет «${v}»`).toContain(v);
+  // #833: отметки до гидрации уходят на сервер
+  expect(body).toMatch(/name="storytellerGender"\r\n\r\nf\r\n/);
+  expect(body).toMatch(/name="packs"\r\n\r\nkz\r\n/);
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
 }

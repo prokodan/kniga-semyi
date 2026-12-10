@@ -97,7 +97,7 @@ export async function GET(req: Request) {
       ai_mode: getAiMode(),
       // #222: отпечаток ai_routes + ai_providers (без бюджетов) — 12 hex, не секрет
       ai_routes_hash: aiRoutesHash,
-      // #222: только на превью — false = настройки ИИ разошлись с продом (Actions → seed-demo target=staging)
+      // #222: только на превью — false = настройки ИИ разошлись с продом (Actions → seed-fixture target=staging)
       ...(matchProd !== undefined ? { ai_routes_match_prod: matchProd } : {}),
       // Для утреннего чек-листа 27.11 и smoke: только «задано / нет», без значений.
       stage_mode: isStageMode(),

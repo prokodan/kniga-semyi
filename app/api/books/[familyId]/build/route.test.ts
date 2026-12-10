@@ -38,7 +38,7 @@ describe("POST /api/books/:id/build (А2д)", () => {
     expect(m.buildBook).not.toHaveBeenCalled();
   });
 
-  it("без ?background=1 (seed-demo, e2e, скрипты) — прежний синхронный ответ 200", async () => {
+  it("без ?background=1 (seed-fixture, e2e, скрипты) — прежний синхронный ответ 200", async () => {
     const res = await call();
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe("ready");

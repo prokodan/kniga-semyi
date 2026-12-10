@@ -12,7 +12,7 @@ import { appendFileSync } from "node:fs";
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { legacyFacts, planLegacyAliases, type LegacyChapter } from "@/lib/entities/legacy";
 import type { FamilyEntity, Story } from "@/lib/types";
-import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
+import { notSeededFixtureFilter } from "@/lib/fixture"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -49,7 +49,7 @@ async function main() {
     out.push(l);
     console.log(l);
   };
-  const all = await rest<{ id: string }[]>(`families?select=id&${notSeededDemoFilter()}&limit=1000`);
+  const all = await rest<{ id: string }[]>(`families?select=id&${notSeededFixtureFilter()}&limit=1000`);
   const want = SEL === "all" ? null : SEL.split(",").map((s) => s.trim()).filter(Boolean);
   const families = want ? all.filter((f) => want.some((w) => f.id.startsWith(w))) : all;
   log(`# entity-aliases-backfill (#441) · ${TARGET} · ${new Date().toISOString()} · ${APPLY ? "ЗАПИСЬ" : "dry run"} · семей: ${families.length}`);

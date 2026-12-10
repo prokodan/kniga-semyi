@@ -1,10 +1,10 @@
-name: seed-demo
+name: seed-fixture
 
 # Фикстура (I12; «Семья Ким · пример» и киоск «Ли») — главы, сказка, книга PDF — ТОЛЬКО на staging (2B).
 # В проде её больше нет: демо прода — «Пак» и «Хан» (lib/demo), их не пересоздают; старые демо удалены delete-families
 # (include_demo). Вход target оставлен одним вариантом, чтобы запуск не уехал в прод по привычке; скрипт сам откажет
-# без SEED_DEMO_TARGET=staging (lib/demo → seedDemoBlocked), а кнопка «Сбросить фикстуру» в /admin прода скрыта.
-# Только вручную: Actions → seed-demo → Run workflow. Локально: `npm run seed:fixture` на локальной базе (supabase start).
+# без SEED_FIXTURE_TARGET=staging (lib/fixture → seedFixtureBlocked), а кнопка «Сбросить фикстуру» в /admin прода скрыта.
+# Только вручную: Actions → seed-fixture → Run workflow. Локально: `npm run seed:fixture` на локальной базе (supabase start).
 # #211: база превью (секреты STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY), всегда без ИИ.
 # Книгу PDF собирает сайт: только если задан секрет STAGING_URL и его /api/health показывает ref базы staging
 # (иначе превью смотрит в другую базу → --skip-book).
@@ -26,7 +26,7 @@ on:
         default: ""
 
 concurrency:
-  group: seed-demo-staging
+  group: seed-fixture-staging
   cancel-in-progress: false
 
 permissions:
@@ -39,8 +39,9 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       TARGET: staging
-      # 2B: предохранитель скрипта (lib/demo → seedDemoBlocked) — облачная база только с этим значением
-      SEED_DEMO_TARGET: staging
+      # 2B: предохранитель скрипта (lib/fixture → seedFixtureBlocked) — облачная база только с этим значением.
+      # #1032: бывшая SEED_FIXTURE_TARGET (код читает обе); здесь значение задано самим workflow — секрет не нужен
+      SEED_FIXTURE_TARGET: staging
       PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}

@@ -150,7 +150,7 @@ exit 0
 
 **Что идёт на него** (чат Т1, 10.12: только то, у чего нет прод-секретов для записи): `ci`; `flag-line`; `notify`; eval — `scope`, `closed`, `assembler-prep`, `assembler-merge`;
 `staging-ping`, `quality-run`, `quality-propose` (только staging), `digest` (только URL и секрет уведомлений).
-**Не на нём:** `e2e`, `e2e-prod` и тяжёлые job `eval` (они на `kniga-heavy`); `cron-pulse` и PR из форков (облако); **всё, что пишет в прод или держит прод-секреты для записи** — `migrate`, `staging-sync`, `smoke`, `kr-check`, `sim`, `audio-transcode`, `ai-models`, `bot-setup`, `diag`, `delete-families`, `family-tokens`, `repair-chapters`, `seed-demo`, `reviews-export`, `voice-library`, `voice-promote`, `voice-vertex-probe`, `ai-cache-backfill`, `entities-backfill`, `entities-cleanup`, `entity-aliases-backfill`, `spellings-backfill`, `kick-stuck` — у них `runs-on` написан прямо (`ubuntu-latest`; `staging-sync` — `ubuntu-slim`), без `vars.LIGHT_RUNNER`. Новый workflow с `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_DB_URL` / `TOKEN_PEPPER` / `CRON_SECRET` прода — тоже в облако.
+**Не на нём:** `e2e`, `e2e-prod` и тяжёлые job `eval` (они на `kniga-heavy`); `cron-pulse` и PR из форков (облако); **всё, что пишет в прод или держит прод-секреты для записи** — `migrate`, `staging-sync`, `smoke`, `kr-check`, `sim`, `audio-transcode`, `ai-models`, `bot-setup`, `diag`, `delete-families`, `family-tokens`, `repair-chapters`, `seed-fixture`, `reviews-export`, `voice-library`, `voice-promote`, `voice-vertex-probe`, `ai-cache-backfill`, `entities-backfill`, `entities-cleanup`, `entity-aliases-backfill`, `spellings-backfill`, `kick-stuck` — у них `runs-on` написан прямо (`ubuntu-latest`; `staging-sync` — `ubuntu-slim`), без `vars.LIGHT_RUNNER`. Новый workflow с `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_DB_URL` / `TOKEN_PEPPER` / `CRON_SECRET` прода — тоже в облако.
 
 ### Почему второй раннер на той же ВМ безопасен (проверено 09.12 по всем `.github/workflows/*`)
 - Порты Supabase (54321…) и сайта (3000), `supabase start`, `next start`, Docker — только в `e2e` и `e2e-prod`. Больше нигде.
@@ -289,7 +289,7 @@ PR из форков тоже идут в облако, но сейчас фор
 | `audio-transcode` | 15 | 97 | ≈ 208 | latest |
 | `migrate` | 58 | 58 | ≈ 124 | latest |
 | `voice-library` | 3 | 36 | ≈ 77 | latest |
-| ручные (`delete-families`, `family-tokens`, `voice-*`, `ai-cache-backfill`, `entities-cleanup`, `seed-demo`, `repair-chapters` и др.) | 48 | 62 | ≈ 133 | latest |
+| ручные (`delete-families`, `family-tokens`, `voice-*`, `ai-cache-backfill`, `entities-cleanup`, `seed-fixture`, `repair-chapters` и др.) | 48 | 62 | ≈ 133 | latest |
 | **Итого** | | **823** | **≈ 1 760** | **≈ $8,6** |
 
 Облако в месяц после Т1: 360 (`cron-pulse`, slim) + ≈ 1 760 ≈ **2 120 мин ≈ $9,3** при лимите $12 (≈ 78 %). На ВМ уходит меньше — остаются `ci`, `flag-line`, `notify` и eval-`scope`. Если лимит тесен — самые крупные кандидаты на возврат: `kr-check` (запускается на каждый PR; только чтение `ai_routes`) и `smoke` (раз в сутки), но тогда нужна роль только на чтение (§7).

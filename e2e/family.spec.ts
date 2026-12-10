@@ -102,7 +102,7 @@ test("демо: правка черновика → глава с новым з�
   await reloadUntil(page, () => expect(page.getByRole("heading", { name: title })).toBeVisible({ timeout: 2000 }));
 });
 
-test("демо: словарь имён заполнен (seed-demo, #125)", async ({ page }) => {
+test("демо: словарь имён заполнен (seed-fixture, #125)", async ({ page }) => {
   await page.goto(`/f/${T}/names`);
   await expect(page.getByRole("heading", { name: /Словарь имён/ })).toBeVisible();
   for (const e of FIXTURE_ENTITIES.filter((x) => x.kind !== "word").slice(0, 3)) {

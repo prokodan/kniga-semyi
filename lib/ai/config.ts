@@ -59,7 +59,7 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // структуру ответа), Flash-Lite — запасной, потом платный резерв. 35 с на попытку: функция живёт 60 с, сказка зовёт шаг
   // с deadline 55 с — если Flash не успел, Flash-Lite ещё успевает ответить (≈ 12 с на 10 страниц).
   tale_v2: route("tale_v2", [FLASH, FLASH_LITE, OPENAI_TEXT], 35_000),
-  // gpt-image-1 OpenAI снял («The model 'gpt-image-1' does not exist», seed-demo 23.11) → gpt-image-2, резерв gpt-image-1.5.
+  // gpt-image-1 OpenAI снял («The model 'gpt-image-1' does not exist», seed-fixture 23.11) → gpt-image-2, резерв gpt-image-1.5.
   // 45 с < лимита функции 60 с: если художник не успел, сказка успевает поставить картинку из набора.
   illustrate: route("illustrate", [{ provider: "openai", model: "gpt-image-2" }, { provider: "openai", model: "gpt-image-1.5" }], 45_000),
   persona_reply: route("persona_reply", [FLASH_LITE, OPENAI_TEXT], 20_000),

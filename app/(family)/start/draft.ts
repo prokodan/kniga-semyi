@@ -156,6 +156,65 @@ export function typedBeforeHydration(elements: Iterable<TextFieldLike>): Record<
   return out;
 }
 
+/** Галочка или переключатель, как их видит checkedBeforeHydration. */
+export interface CheckFieldLike {
+  tagName: string;
+  type?: string;
+  name: string;
+  value: string;
+  checked: boolean;
+  defaultChecked: boolean;
+}
+
+/** Что человек отметил до гидрации: имя поля, его значение и итоговое состояние. */
+export interface EarlyCheck {
+  name: string;
+  value: string;
+  checked: boolean;
+}
+
+/**
+ * #833: то же, что typedBeforeHydration, для галочек и переключателей (согласие, «Кто ваша семья», пол, языки). React 19 оставляет
+ * `checked` в DOM, но onChange не зовёт — состояние формы серверное, и первый ререндер снимает отметку. Признак «отмечено до
+ * гидрации» — checked ≠ defaultChecked (defaultChecked — то, что пришло с сервера). Переключатель — только тот, что отмечен сейчас:
+ * соседний снимется сам, когда состояние получит новое значение. Без имени и не галочки / не переключатели — не берёт.
+ */
+export function checkedBeforeHydration(elements: Iterable<CheckFieldLike>): EarlyCheck[] {
+  const out: EarlyCheck[] = [];
+  for (const el of elements) {
+    if (!el.name || el.tagName.toUpperCase() !== "INPUT") continue;
+    const type = (el.type ?? "").toLowerCase();
+    if (type !== "checkbox" && type !== "radio") continue;
+    if (el.checked === el.defaultChecked) continue;
+    if (type === "radio" && !el.checked) continue;
+    out.push({ name: el.name, value: el.value, checked: el.checked });
+  }
+  return out;
+}
+
+/**
+ * #833: «Кто ваша семья» после отметок до гидрации. current — отмеченные слои, пришедшие с сервера. «Просто общие вопросы» —
+ * не слой: отмечена одна — слои пусты; отмечена вместе со слоем — слой сильнее (как в форме: общий ответ взаимоисключающ со слоями,
+ * а порядок кликов до гидрации неизвестен). Слои считаются по значению, не по порядку отметок.
+ */
+export function applyEarlyPacks(current: readonly string[], checks: readonly EarlyCheck[]): { packs: string[]; generalPicked: boolean } {
+  const set = new Set(current.filter((p) => p !== "general"));
+  let general = false;
+  let layerChanged = false;
+  for (const c of checks) {
+    if (c.name !== "packs") continue;
+    if (c.value === "general") {
+      general = c.checked;
+      continue;
+    }
+    layerChanged = true;
+    if (c.checked) set.add(c.value);
+    else set.delete(c.value);
+  }
+  if (general && !(layerChanged && set.size > 0)) return { packs: [], generalPicked: true };
+  return { packs: [...set], generalPicked: false };
+}
+
 /** Снимок формы из DOM: все поля, кроме файлов; packs и согласие — отдельно. */
 export function readForm(form: HTMLFormElement): Pick<StartDraft, "fields" | "packs" | "agreed"> {
   const data = new FormData(form);

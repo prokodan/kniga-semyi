@@ -23,7 +23,7 @@ import { CLEANUP_RULES, cleanupIsEmpty, planDictionaryCleanup, type CleanupChapt
 import { attachChildren, fullSource } from "@/lib/pipeline/sources";
 import type { TreeEdge, TreeStoryteller } from "@/lib/tree/build";
 import type { Story } from "@/lib/types";
-import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
+import { notSeededFixtureFilter } from "@/lib/fixture"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -91,7 +91,7 @@ async function main() {
     out.push(l);
     console.log(l);
   };
-  const all = await rest<{ id: string }[]>(`families?select=id&${notSeededDemoFilter()}&limit=1000`);
+  const all = await rest<{ id: string }[]>(`families?select=id&${notSeededFixtureFilter()}&limit=1000`);
   const want = SEL === "all" ? null : SEL.split(",").map((s) => s.trim()).filter(Boolean);
   const families = want ? all.filter((f) => want.some((w) => f.id.startsWith(w))) : all;
   log(`# entities-cleanup (#778) · ${TARGET} · ${new Date().toISOString()} · ${APPLY ? "ЗАПИСЬ" : "dry run"} · семей: ${families.length} · правила: ${rules.join(", ")}`);

@@ -106,6 +106,7 @@ export async function loadNameHintsSql(db: DbOrTx, storytellerId: string, packsO
       .where("storyteller_id", "=", storytellerId)
       .where("status", "=", "ready")
       .orderBy("created_at", "desc")
+      .orderBy("id", "desc")
       .limit(30)
       .execute(),
   ]);
@@ -183,6 +184,7 @@ export class SqlInterviewRepo implements InterviewRepo {
         .where("storyteller_id", "=", storytellerId)
         .where("session_id", "is not", null)
         .orderBy("created_at", "desc")
+        .orderBy("id", "desc")
         .limit(1)
         .executeTakeFirst(),
     );
@@ -392,6 +394,7 @@ export class SqlInterviewRepo implements InterviewRepo {
           .where("storyteller_id", "=", storytellerId)
           .where("parent_story_id", "is", null)
           .orderBy("created_at", "asc")
+          .orderBy("id", "asc")
           .limit(GAP_STORIES)
           .execute(),
       ),
@@ -436,6 +439,7 @@ export class SqlInterviewRepo implements InterviewRepo {
         .where("storyteller_id", "=", storytellerId)
         .where("deferred_followup", "is not", null)
         .orderBy("created_at", "asc")
+        .orderBy("id", "asc")
         .limit(20)
         .execute(),
     );

@@ -7,7 +7,7 @@ name: delete-families
 # 2B: include_demo = true разрешает удалить is_demo = true (старые демо v1), но confirm тогда ровно «УДАЛИТЬ ДЕМО <N>».
 # Защищённые id — демо v2+ «Пак» и «Хан» (lib/demo) — не удаляются никогда, и с include_demo тоже.
 # План / результат → Summary запуска и комментарий в issue (если указана). Без имён, текстов, токенов и контактов.
-# Секреты по target — как в diag / seed-demo: prod — NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY,
+# Секреты по target — как в diag / seed-fixture: prod — NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY,
 # staging — STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY.
 # А4-2 (#1022): первым шагом уничтожается ключ семьи (keystore.family_keys, ADR 0002 §5) — прямым подключением к базе цели
 # (SUPABASE_DB_URL / STAGING_SUPABASE_DB_URL, те же, что у migrate), под ролью keystore_app. Нет секрета — apply не удалит семью.

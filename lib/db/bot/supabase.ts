@@ -7,12 +7,14 @@ import {
   BALANCES_ROW,
   LAST_DIGEST_ROW,
   RUNNER_ROW,
+  TRENDS_ROW,
   type AlertState,
   type Balances,
   type BotStore,
   type BotUser,
   type LastDigest,
   type RunnerState,
+  type Trends,
 } from "@/lib/bot/store";
 
 export class SupabaseBotStore implements BotStore {
@@ -79,5 +81,11 @@ export class SupabaseBotStore implements BotStore {
   }
   async saveRunnerState(s: RunnerState) {
     await this.writeRow(RUNNER_ROW, s);
+  }
+  async getTrends() {
+    return ((await this.readRow<Trends>(TRENDS_ROW)) ?? {}) as Trends;
+  }
+  async saveTrends(t: Trends) {
+    await this.writeRow(TRENDS_ROW, t);
   }
 }

@@ -1,10 +1,10 @@
-// #420: «золотые» файлы демо прод → staging перед seed-demo target=staging.
+// #420: «золотые» файлы демо прод → staging перед seed-fixture target=staging.
 //   audio/_demo/**          — голоса глав демо Ким (загружены в /admin прода с согласием) → на staging QR играет голос,
 //                             а не «аудиозапись скоро будет здесь»;
 //   illustrations/_demo/**  — картинки сказки демо (иначе на staging — запасные SVG).
 // Только копирует в бакеты staging (прод читается, не меняется); файлы staging, которых нет в проде, не трогает;
 // тот же размер и staging не старше прода — пропуск (повторный запуск ничего не качает).
-//   PROD_SB_URL / PROD_SB_KEY → STG_SB_URL / STG_SB_KEY (service-ключи; в Actions → seed-demo).
+//   PROD_SB_URL / PROD_SB_KEY → STG_SB_URL / STG_SB_KEY (service-ключи; в Actions → seed-fixture).
 //   npx tsx scripts/demo-assets-sync.ts [--dry]
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SupabaseObjectStore } from "../lib/db/storage/supabase";

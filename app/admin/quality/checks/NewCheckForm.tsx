@@ -34,7 +34,8 @@ const UI: { id: UiLang; label: string }[] = [
 const step = "flex flex-col gap-2 rounded-card border border-line bg-paper p-3";
 const stepTitle = "flex items-center gap-2 font-medium";
 const num = "flex size-7 shrink-0 items-center justify-center rounded-button bg-ink text-sm text-paper";
-const chip = "min-h-10 rounded-button border px-3 text-sm";
+// #886: min-h-12 — кнопки ≥ 48 px (класс поменьше после переноса правила в @layer base сделал бы тег-кнопку ниже 48 px)
+const chip = "min-h-12 rounded-button border px-3 text-sm";
 
 export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOption[]; tagsByPair: Record<string, string[]> }) {
   const [state, action, pending] = useActionState<CreateCheckState, FormData>(createCheckAction, { kind: "idle" });

@@ -26,7 +26,7 @@ const ids = (prefix = "p") => {
   return () => `${prefix}${++n}`;
 };
 
-/** Демо-семья Ким как в базе после seed-demo: рассказчик, 7 глав с facts, 10 записей словаря (#125). */
+/** Демо-семья Ким как в базе после seed-fixture: рассказчик, 7 глав с facts, 10 записей словаря (#125). */
 function kim(): TreeSource {
   const byKey = new Map(FIXTURE_STORY_SEEDS.map((s) => [s.key, s.id]));
   return {
@@ -208,7 +208,7 @@ describe("страница древа в PDF", () => {
 
 // ---------------- #277 древо 2.0 ----------------
 
-/** Ли Нина (киоск): рассказчица, муж, дети, внучка — как после seed-demo */
+/** Ли Нина (киоск): рассказчица, муж, дети, внучка — как после seed-fixture */
 function liNina(): TreeSource {
   const byKey = new Map(FIXTURE_KIOSK_STORY_SEEDS.map((s) => [s.key, s.id]));
   return {

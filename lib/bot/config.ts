@@ -61,6 +61,10 @@ export const ALERTS = {
   storyFailedWindowMin: 60,
   /** Главы в очереди пересборки (chapter_refresh) дольше N минут с первой отметки. */
   refreshStuckMin: 20,
+  /** Т7б (#1033): предохранитель пересборки глав закрыл столько отметок за последние сутки (рост счётчика) — тревога. */
+  refreshClosedGrowthDay: 1,
+  /** Т7б (#1048): виды заданий jobs, у которых dead за сутки — тревога (каждое — отдельный ключ). Остальные виды видны в /status. */
+  deadKinds: { "book.pdf": "PDF книги", "family.export": "архив семьи" } as Record<string, string>,
   /** Доля неудачных вызовов ИИ (error / timeout / rate_limited) за час. */
   aiErrorShare: 0.3,
   /** …при не меньше стольких вызовах за час (иначе одна ошибка = 100 %). */

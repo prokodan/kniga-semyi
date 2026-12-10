@@ -5,7 +5,8 @@ import { ALERTS, KZT_PER_USD } from "./config";
 import type { DigestStats } from "./digest";
 import { almatyHour } from "./notify";
 import type { AiHour, Limits, PaymentsStuck, QueueStats } from "./ops";
-import type { AlertState } from "./store";
+import type { JobStats } from "@/lib/jobs/types";
+import type { AlertState, TrendSample } from "./store";
 import { escapeHtml as e } from "./telegram";
 import type { HealthResult } from "./texts";
 
@@ -24,6 +25,10 @@ export type AlertInput = {
   /** Т3 (#984): зависшие платежи; undefined / null — не проверяли (payments_v2 выключен). */
   payments?: PaymentsStuck | null;
   ai?: AiHour | null;
+  /** Т7б (#1033): закрытия предохранителя пересборки глав — всего и рост за сутки (refreshClosedGrowth). undefined / null — нет данных. */
+  refreshClosed?: { total: number; growthDay: number } | null;
+  /** Т7б (#1048): очередь jobs — упавшие насовсем за сутки по видам (JobStats.deadKinds). undefined / null — нет данных. */
+  jobs?: Pick<JobStats, "deadKinds"> | null;
   limits?: Limits;
   limitCfg: { dbBytes: number; storageBytes: number };
 };
@@ -47,6 +52,35 @@ export function almatyDayStart(now: Date, daysAgo = 0): Date {
 export function almatyMonthStart(now: Date): Date {
   const local = new Date(now.getTime() + 5 * 3_600_000);
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - 5 * 3_600_000);
+}
+
+const DAY_MS = 24 * 3_600_000;
+/** Отсчёт счётчика пишем не чаще раза в N минут (тик тревог — раз в 5): за сутки их ≤ 25. */
+const TREND_STEP_MS = 3_600_000;
+
+/**
+ * Т7б (#1033): рост счётчика за сутки. База — последний отсчёт не позже «сутки назад»; пока такого нет (отсчёты начались
+ * недавно) — самый старый, то есть рост считается за то время, что есть. Нет отсчётов — 0 (тик тревог их заведёт).
+ * Счётчик уменьшился (сбросили вручную) — 0: это не закрытия.
+ */
+export function refreshClosedGrowth(samples: readonly TrendSample[] | undefined, total: number, now: Date): number {
+  const list = [...(samples ?? [])].filter((x) => Number.isFinite(Date.parse(x.at))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  if (!list.length) return 0;
+  const from = now.getTime() - DAY_MS;
+  const base = [...list].reverse().find((x) => Date.parse(x.at) <= from) ?? list[0]!;
+  return Math.max(0, total - base.total);
+}
+
+/** Какие отсчёты хранить после этого тика: дописать текущий (не чаще раза в час), убрать всё, что старше базы «сутки назад»; счётчик уменьшился — начать заново. */
+export function nextTrendSamples(samples: readonly TrendSample[] | undefined, total: number, now: Date): TrendSample[] {
+  const list = [...(samples ?? [])].filter((x) => Number.isFinite(Date.parse(x.at))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const last = list.at(-1);
+  const t = now.getTime();
+  if (last && total < last.total) return [{ at: now.toISOString(), total }];
+  const fresh = !last || t - Date.parse(last.at) >= TREND_STEP_MS ? [...list, { at: now.toISOString(), total }] : list;
+  // база «сутки назад» — последняя точка не позже этой границы (как в refreshClosedGrowth); всё, что старше неё, больше не нужно
+  const base = fresh.findLastIndex((x) => t - Date.parse(x.at) >= DAY_MS);
+  return base > 0 ? fresh.slice(base) : fresh;
 }
 
 function limitAlerts(kind: "db" | "storage", used: number, cap: number): Alert[] {
@@ -108,6 +142,22 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
       critical: false,
       text: `📚 Главы в очереди пересборки дольше ${ALERTS.refreshStuckMin} мин: <b>${q.refresh.count}</b>${q.refresh.oldestMin !== null ? `, самая старая — ${q.refresh.oldestMin} мин` : ""}`,
     });
+  }
+
+  // Т7б (#1033): предохранитель закрыл «вечные» отметки очереди — глава где-то застревает. Только числа.
+  const rc = i.refreshClosed;
+  if (rc && rc.growthDay >= ALERTS.refreshClosedGrowthDay) {
+    out.push({
+      key: "refresh_closed",
+      critical: false,
+      text: `🧹 Предохранитель пересборки глав закрыл отметок за сутки: <b>${rc.growthDay}</b> (всего ${rc.total}) — глава застревает в очереди, смотреть логи «отметка закрыта предохранителем»`,
+    });
+  }
+
+  // Т7б (#1048): PDF книги и архив семьи — задание ушло в dead (человек видит «не получилось»). По виду, без семей.
+  for (const [kind, label] of Object.entries(ALERTS.deadKinds)) {
+    const n = i.jobs?.deadKinds?.[kind] ?? 0;
+    if (n > 0) out.push({ key: `jobs_dead:${kind}`, critical: false, text: `☠️ Задания «${label}» (${e(kind)}) ушли в dead за сутки: <b>${n}</b> — человеку показано «не получилось»` });
   }
 
   const ai = i.ai;

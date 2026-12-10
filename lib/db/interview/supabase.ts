@@ -55,6 +55,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .eq("storyteller_id", storytellerId)
       .not("session_id", "is", null)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (error) fail("последняя запись рассказчика", error);
@@ -207,6 +208,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
         .eq("storyteller_id", storytellerId)
         .is("parent_story_id", null)
         .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
         .limit(GAP_STORIES),
     ]);
     if (ch.error) fail("пробелы глав", ch.error);
@@ -245,6 +247,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .eq("storyteller_id", storytellerId)
       .not("deferred_followup", "is", null)
       .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
       .limit(20);
     if (error) fail("отложенные уточнения", error);
     return ((data ?? []) as Story[]).map(asDeferred).filter((d): d is DeferredAsk => d !== null);

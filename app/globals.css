@@ -51,13 +51,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Минимальный размер зоны нажатия — 48px (пожилые пользователи, планшет) */
-button,
-[role="button"],
-a.button {
-  min-height: 48px;
-}
-
 /* ——— D2 «Переплёт»: движение. Только стили — поведение и тексты те же. prefers-reduced-motion → без анимаций. ——— */
 @keyframes page-in {
   from {
@@ -77,6 +70,15 @@ a.button {
 
 /* В слое base: классы Tailwind на элементе (utilities) сильнее этих правил. */
 @layer base {
+  /* Минимальный размер зоны нажатия — 48px (пожилые пользователи, планшет). #886: в слое base, а не вне слоёв — иначе правило
+     сильнее любого класса Tailwind на <button> и min-h-* (lg = 56 px, киоск = 64 px) приходилось писать с «!». Классы с меньшей
+     высотой на кнопках теперь работают — не писать min-h-* меньше 12 на кнопках (сторож — app/globals.test.ts). */
+  button,
+  [role="button"],
+  a.button {
+    min-height: 48px;
+  }
+
   /* Раскрытие Disclosure: grid-rows 0fr → 1fr, 240 мс; стрелка поворачивается. Без поддержки ::details-content — как обычный <details>. */
   .disclosure > summary {
     list-style: none;

@@ -16,7 +16,8 @@ import { BUCKETS } from "@/lib/db";
 import { adminDemo } from "@/lib/db/admin";
 import { audioExt } from "@/lib/db/access";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
-import { PROD_DEMO, seedDemoBlocked } from "@/lib/demo";
+import { PROD_DEMO } from "@/lib/demo";
+import { seedFixtureBlocked } from "@/lib/fixture";
 import { env, getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
@@ -67,7 +68,7 @@ async function logout() {
 async function resetDemo() {
   "use server";
   if (!(await isAdmin())) back("err", "Сессия истекла — введите PIN ещё раз.");
-  const blocked = seedDemoBlocked();
+  const blocked = seedFixtureBlocked();
   if (blocked) back("err", `Сброс фикстуры здесь выключен: ${blocked}.`);
   let message: string;
   try {
@@ -87,7 +88,7 @@ async function resetDemo() {
 async function uploadVoice(fd: FormData) {
   "use server";
   if (!(await isAdmin())) back("err", "Сессия истекла — введите PIN ещё раз.");
-  if (seedDemoBlocked()) back("err", "Голоса фикстуры загружаются только на превью (staging) и локально.");
+  if (seedFixtureBlocked()) back("err", "Голоса фикстуры загружаются только на превью (staging) и локально.");
   const key = String(fd.get("key") ?? "");
   const file = fd.get("file");
   if (!(FIXTURE_VOICE_KEYS as readonly string[]).includes(key)) back("err", "Выберите, к какой главе голос.");
@@ -220,7 +221,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       {prodSite ? (
         <Section
           title="Демо прода"
-          hint="Настоящие демо-книги (is_demo), их не пересоздают и не удаляют; имя и ссылки демо видны в «Семьи» без раскрытия. Фикстура — только на превью (staging): Actions → seed-demo."
+          hint="Настоящие демо-книги (is_demo), их не пересоздают и не удаляют; имя и ссылки демо видны в «Семьи» без раскрытия. Фикстура — только на превью (staging): Actions → seed-fixture."
         >
           <ul className="flex flex-col gap-2">
             {PROD_DEMO.map((d) => (
@@ -242,7 +243,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             hint={
               <>
                 Вымышленный рассказчик {FIXTURE_STORYTELLER.name} — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и
-                книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: <code>npm run seed:fixture</code> на локальной базе, из GitHub: Actions → seed-demo (staging).
+                книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: <code>npm run seed:fixture</code> на локальной базе, из GitHub: Actions → seed-fixture (staging).
               </>
             }
           >

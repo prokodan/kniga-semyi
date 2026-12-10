@@ -45,10 +45,15 @@ test("флаги #223: third_lang в /api/health, список флагов и �
   await page.goto("/admin/families");
   await expect(page.locator('[data-flag="third_lang"]')).toContainText("включён окружением");
   const kim = page.locator(`[data-family="${FIXTURE_FAMILY.id}"]`);
+  // #871: кнопки флагов — в закрытом блоке «Флаги семьи»; после действия блок этой семьи остаётся открытым
+  await expect(kim.getByRole("button", { name: "third_lang — включить семье" })).toBeHidden();
+  await kim.locator("[data-labs] > summary").click();
   await kim.getByRole("button", { name: "third_lang — включить семье" }).click();
   await expect(page.getByText(`third_lang: включён семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
   await expect(kim).toContainText("labs: third_lang");
   await expect(page.locator('[data-flag="third_lang"]')).toContainText("семей с флагом: 1");
+  // блок флагов этой семьи остался открытым — второй клик без раскрытия
+  await expect(kim.locator("[data-labs]")).toHaveAttribute("open", "");
   // вернуть как было
   await kim.getByRole("button", { name: "✓ third_lang — выключить семье" }).click();
   await expect(page.getByText(`third_lang: выключен семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();

@@ -83,7 +83,7 @@ export function linksText(cfg: BotConfig, x: LinksExtra = { demoCount: null, pre
     "",
     "<b>Разработка</b>",
     `• ${a(gh, "Репозиторий")} · ${a(`${gh}/issues`, "Issues")} · ${a(`${gh}/issues?q=is%3Aopen+label%3Aowner%3Ahuman`, "owner:human")} · ${a(`${gh}/pulls`, "PR")}`,
-    `• Actions: ${a(`${gh}/actions`, "все")} · ${["smoke", "migrate", "seed-demo", "diag"].map((w) => a(`${gh}/actions/workflows/${w}.yml`, w)).join(" · ")}`,
+    `• Actions: ${a(`${gh}/actions`, "все")} · ${["smoke", "migrate", "seed-fixture", "diag"].map((w) => a(`${gh}/actions/workflows/${w}.yml`, w)).join(" · ")}`,
     `• ${a(blob("docs/HANDOFF.md"), "HANDOFF")} · ${a(blob("docs/STATUS.md"), "STATUS")} · ${a(blob("docs/DECISIONS.md"), "DECISIONS")}`,
     "",
     "<b>Сервисы</b>",

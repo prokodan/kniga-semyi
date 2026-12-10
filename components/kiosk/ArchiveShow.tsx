@@ -10,7 +10,8 @@ import { cardCls } from "@/components/ui/Card";
 export type Slide = ShowChapter & { storyteller: string; storytellerKo: string | null; meta: string };
 
 const SLIDE_MS = 25_000;
-const ctl = `${kGhost} min-h-12 px-4 text-base sm:min-h-14 sm:text-elder`;
+// #886: высоту (≥ 64 px) задаёт размер kiosk; свои классы высоты здесь перебивали бы её (сторож — app/globals.test.ts)
+const ctl = `${kGhost} px-4 text-base sm:text-elder`;
 
 export function ArchiveShow({ slides, start }: { slides: Slide[]; start: number }) {
   const [i, setI] = useState(Math.min(start, Math.max(0, slides.length - 1)));

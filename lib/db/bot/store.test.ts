@@ -55,12 +55,16 @@ function contract(name: string, make: () => Promise<BotStore>) {
       expect(await s.getBalances()).toEqual({});
       expect(await s.getAlertState()).toEqual({});
       expect(await s.getRunnerState()).toEqual({});
+      expect(await s.getTrends()).toEqual({});
       await s.saveLastDigest({ html: "<b>сводка</b>", at: "2026-12-10T04:00:00.000Z" });
       await s.saveBalances({ gemini: { usd: 12.5, at: "2026-12-09T10:00:00.000Z" } });
       const alerts = { health: { text: "🔴 health", since: "2026-12-10T00:00:00.000Z", sentAt: "2026-12-10T00:01:00.000Z", critical: true } };
       await s.saveAlertState(alerts);
       const runner = { watch: { HEAVY_RUNNER: { offlineSince: "2026-12-10T00:00:00.000Z" } }, rerun: { "123": "2026-12-10T00:05:00.000Z" } };
       await s.saveRunnerState(runner);
+      const trends = { refreshClosed: [{ at: "2026-12-10T00:00:00.000Z", total: 4 }] };
+      await s.saveTrends(trends);
+      expect(await s.getTrends()).toEqual(trends);
       expect(await s.getLastDigest()).toEqual({ html: "<b>сводка</b>", at: "2026-12-10T04:00:00.000Z" });
       expect(await s.getBalances()).toEqual({ gemini: { usd: 12.5, at: "2026-12-09T10:00:00.000Z" } });
       expect(await s.getAlertState()).toEqual(alerts);
