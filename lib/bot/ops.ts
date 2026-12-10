@@ -3,12 +3,13 @@
 // и это проверяет тест-сторож (privacy.test.ts): фейковая база отдаёт ровно запрошенные колонки.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SupabaseOpsData } from "@/lib/db/bot/ops-supabase";
+import { SupabaseAnalyticsRepo } from "@/lib/db/analytics/supabase";
 import type { OpsData } from "./ops-data";
-import { fetchMetrics, fetchUnitBooks, type ProductMetrics, type UnitBook } from "@/lib/analytics/metrics";
+import type { ProductMetrics, UnitBook } from "@/lib/analytics/metrics";
 import type { Window } from "@/lib/analytics/periods";
+import type { AnalyticsRepo } from "@/lib/analytics/repo";
 import { ALERTS } from "./config";
 import type { DigestStats } from "./digest";
-import { jobStats } from "@/lib/db/jobs";
 import type { JobStats } from "@/lib/jobs/types";
 import type { PaymentsStore } from "@/lib/payments/store";
 import { averageBookPriceKzt, withOrderFunnel } from "./orders-metrics";
@@ -84,16 +85,18 @@ const minutesSince = (iso: string | null | undefined, now: Date) =>
  * @param env — какое окружение считать в ai_usage для тревог ИИ: в Production — 'prod' (строки превью, которые оно шлёт
  * в прод, не поднимают тревогу прода); вне Production — все строки своей базы.
  * @param opts.data — А3-8: доступ к данным (lib/db/bot: supabase-js или Kysely по области botops). Нет — прежний supabase-js на db.
- * Метрики продукта (`lib/analytics`), очередь заданий (`lib/db/jobs`) берут клиент supabase-js db: их перевод — в других областях.
+ * @param opts.analytics — А3-9: метрики и стоимость книг (lib/db/analytics: supabase-js или Kysely по области analytics). Нет — прежний supabase-js на db.
+ * Очередь заданий (jobStats) — часть OpsData (А3-9), метрики продукта — AnalyticsRepo; клиента supabase-js в ops остались только заказы и staging.
  */
 export function createOps(
   db: SupabaseClient | null,
   staging: SupabaseClient | null = null,
-  opts: { aiEnv?: string; payments?: () => PaymentsStore | null; data?: OpsData | null } = {},
+  opts: { aiEnv?: string; payments?: () => PaymentsStore | null; data?: OpsData | null; analytics?: AnalyticsRepo | null } = {},
 ): Ops {
   /** Т3: хранилище заказов — только при включённом payments_v2 (решает index.ts; здесь нет server-only, тесты гоняют модуль без Next). */
   const orders = () => (db ? (opts.payments?.() ?? null) : null);
   const data: OpsData | null = opts.data !== undefined ? opts.data : db ? new SupabaseOpsData(db) : null;
+  const analytics: AnalyticsRepo | null = opts.analytics !== undefined ? opts.analytics : db ? new SupabaseAnalyticsRepo(db) : null;
   return {
     async stats() {
       if (!data) return null;
@@ -164,8 +167,8 @@ export function createOps(
       return data.kickStatus();
     },
     async product(w, now) {
-      if (!db) return null;
-      const m = await fetchMetrics(db, w, now);
+      if (!analytics) return null;
+      const m = await analytics.metrics(w, now);
       const store = orders();
       if (!m || !store) return m;
       // Т3 (#985): при payments_v2 «оплачено» считаем по orders (demo_orders переносит payments-backfill).
@@ -191,12 +194,12 @@ export function createOps(
       return lines ? averageBookPriceKzt(lines) : null;
     },
     async unitBooks(w, now) {
-      if (!db) return null;
-      return fetchUnitBooks(db, w, now);
+      if (!analytics) return null;
+      return analytics.unitBooks(w, now);
     },
     async jobs(now) {
-      if (!db) return null;
-      return jobStats(db, now.getTime());
+      if (!data) return null;
+      return data.jobStats(now.getTime());
     },
   };
 }

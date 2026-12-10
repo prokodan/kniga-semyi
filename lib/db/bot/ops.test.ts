@@ -5,8 +5,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createOps } from "@/lib/bot/ops";
+import { sqlJobStore } from "@/lib/jobs/sql-store";
 import { callJsonFunction } from "../sql/fn";
-import type { Db } from "../sql/core";
+import { json, type Db } from "../sql/core";
 import { migratedPglite, pgliteDb } from "../sql/testing/pglite";
 import { SqlOpsData } from "./ops-sql";
 
@@ -179,5 +180,61 @@ describe("botOpsData(): выбор адаптера", () => {
   it("Production (область botops: prod false) и e2e «как в проде» — supabase-js, даже с DATABASE_URL", async () => {
     expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_ }, true)).toBe("SupabaseOpsData");
     expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_ }, true)).toBe("SupabaseOpsData");
+  });
+});
+
+describe("SqlOpsData.jobStats: очередь jobs для /status и пульса (А3-9)", () => {
+  const T = Date.parse("2026-12-10T10:00:00.000Z");
+  const at = (min: number) => new Date(T + min * 60_000).toISOString();
+  let n = 0;
+  const job = (kind: string, status: string, o: { avail?: number; fin?: number | null } = {}) =>
+    db
+      .insertInto("jobs")
+      .values({ kind, key: `k${n++}`, payload: json({}), status, available_at: at(o.avail ?? -1), finished_at: o.fin === undefined || o.fin === null ? null : at(o.fin) })
+      .execute();
+  const clear = () => db.deleteFrom("jobs").execute();
+
+  it("пустая очередь — нули и null; то же, что SqlJobStore.stats (прямой Postgres)", async () => {
+    await clear();
+    const got = await new SqlOpsData(db).jobStats(T);
+    expect(got).toEqual({ ready: 0, delayed: 0, running: 0, oldestReadyMin: null, deadDay: 0, doneDay: 0, lastFinishedAt: null, deadKinds: {} });
+    expect(got).toEqual(await sqlJobStore(pg).stats(T));
+  });
+
+  it("готовые / отложенные / идут; самое старое готовое (минуты); сутки: выполнено и упавшие по видам; последнее завершённое", async () => {
+    await clear();
+    await job("chapter.refresh", "queued", { avail: -7 });
+    await job("chapter.refresh", "queued", { avail: -2 });
+    await job("tale.write", "queued", { avail: 10 }); // отложено
+    await job("tale.write", "running", { avail: -1 });
+    for (const m of [-60, -120, -600]) await job("story.heal", "done", { fin: m });
+    await job("story.heal", "done", { fin: -30 * 60 }); // 30 ч назад — не в «выполнено за сутки»
+    await job("chapter.refresh", "dead", { fin: -90 });
+    await job("chapter.refresh", "dead", { fin: -100 });
+    await job("tale.write", "dead", { fin: -300 });
+    await job("tale.write", "dead", { fin: -26 * 60 }); // давно — не считается
+    const got = await new SqlOpsData(db).jobStats(T);
+    expect(got).toEqual({
+      ready: 2,
+      delayed: 1,
+      running: 1,
+      oldestReadyMin: 7,
+      deadDay: 3,
+      doneDay: 3,
+      lastFinishedAt: T - 60 * 60_000,
+      deadKinds: { "chapter.refresh": 2, "tale.write": 1 },
+    });
+    expect(got).toEqual(await sqlJobStore(pg).stats(T)); // те же правила, что у второй реализации очереди (kz1)
+    // через createOps — как видит бот
+    expect(await createOps(null, null, { data: new SqlOpsData(db) }).jobs!(new Date(T))).toEqual(got);
+  });
+
+  it("нет таблицы jobs (до migrate) — null, не исключение", async () => {
+    await db.schema.alterTable("jobs").renameTo("jobs_x").execute();
+    try {
+      expect(await new SqlOpsData(db).jobStats(T)).toBeNull();
+    } finally {
+      await db.schema.alterTable("jobs_x").renameTo("jobs").execute();
+    }
   });
 });

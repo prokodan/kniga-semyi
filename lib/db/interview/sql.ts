@@ -132,6 +132,19 @@ export async function loadNameHintsSql(db: DbOrTx, storytellerId: string, packsO
   return nameHints({ storytellerName: card?.name, birthPlace: card?.birth_place, familyName, facts, entities }, packs);
 }
 
+/**
+ * #149: «семья правила главу» (story_texts.origin = family у строки ru) на Kysely. Нет таблицы / ошибка — «не правили» (как до #149).
+ * #1002: общий для интервью и конвейера (раньше SqlPipelineRepo повторял запрос).
+ */
+export async function familyEditedSql(db: DbOrTx, storyId: string): Promise<boolean> {
+  try {
+    const row = await db.selectFrom("story_texts").select("origin").where("story_id", "=", storyId).where("lang", "=", "ru").executeTakeFirst();
+    return row?.origin === "family";
+  } catch {
+    return false;
+  }
+}
+
 export class SqlInterviewRepo implements InterviewRepo {
   private tokens: TokenService;
   constructor(private db: DbOrTx) {
@@ -139,13 +152,7 @@ export class SqlInterviewRepo implements InterviewRepo {
   }
 
   async familyEdited(storyId: string) {
-    // нет таблицы / ошибка — «не правили» (как до #149)
-    try {
-      const row = await this.db.selectFrom("story_texts").select("origin").where("story_id", "=", storyId).where("lang", "=", "ru").executeTakeFirst();
-      return row?.origin === "family";
-    } catch {
-      return false;
-    }
+    return familyEditedSql(this.db, storyId);
   }
 
   async familySource(familyId: string): Promise<{ labs?: string[]; source?: FamilySource } | null> {

@@ -6,6 +6,7 @@ import "server-only";
 import { after } from "next/server";
 import { getDbOrNull } from "@/lib/db";
 import { familyIdByToken } from "@/lib/db/access";
+import { analyticsRepo } from "@/lib/db/analytics";
 import { flag } from "@/lib/flags";
 import { cleanProps, type EventKind } from "./props";
 
@@ -21,26 +22,16 @@ export type TrackOpts = {
 export async function trackNow(kind: EventKind, who: TrackWho, props: Record<string, unknown> = {}, opts: TrackOpts = {}): Promise<boolean> {
   try {
     if (!flag("bot_v2")) return false;
-    const db = getDbOrNull();
-    if (!db) return false;
+    const repo = analyticsRepo(getDbOrNull());
+    if (!repo) return false;
     const w = typeof who === "string" ? { familyId: who } : who;
     if (!w.familyId && !w.token && !w.storyId) return false;
     const familyId = w.familyId ?? (w.token ? await familyIdByToken(w.token) : null);
     if (!familyId && !w.storyId) return false;
-    const { data, error } = await db.rpc("product_track", {
-      p_kind: kind,
-      p_family: familyId,
-      p_token: null,
-      p_story: w.storyId ?? null,
-      p_props: cleanProps(props),
-      p_once: Boolean(opts.once),
-    });
-    if (error) {
-      // до migrate функции нет (PGRST202) — молчим; остальное — код без текста
-      if (error.code !== "PGRST202") console.warn(`[analytics] ${kind}: ${error.code ?? "rpc"}`);
-      return false;
-    }
-    return data === true;
+    const r = await repo.track({ kind, family: familyId, story: w.storyId ?? null, props: cleanProps(props), once: Boolean(opts.once) });
+    // до migrate функции нет (PGRST202 / 42883) — молчим; остальное — код без текста
+    if (r.code && !r.missing) console.warn(`[analytics] ${kind}: ${r.code}`);
+    return r.saved;
   } catch {
     return false;
   }

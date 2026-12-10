@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { playablePath } from "@/lib/book/playable";
+import { loadAudioStories } from "@/lib/db/scripts/audio";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
 import {
   applyLimit,
@@ -48,32 +49,10 @@ const objectStore = () => getObjectStore(db);
 const short = (id: string) => id.slice(0, 8);
 
 async function rows(): Promise<AudioRow[]> {
-  const fams = await db.from("families").select("id, is_demo").limit(5000);
-  if (fams.error) throw new Error(`families: ${fams.error.message}`);
-  const demo = new Set((fams.data ?? []).filter((f) => f.is_demo).map((f) => f.id as string));
+  // А3-9: запросы к базе — lib/db/scripts/audio.ts (families, stories постранично; колонки audio_parts может не быть — #722)
+  const { demo, stories } = await loadAudioStories<StoryAudio>(db, STORY);
   const out: AudioRow[] = [];
-  // #722: части длинной записи (stories.audio_parts) — каждой свою копию; колонки нет (база до миграции #677) — как раньше
-  let withParts = true;
-  for (let from = 0; ; from += 1000) {
-    const page = (columns: string) => {
-      let q = db.from("stories").select(columns);
-      if (STORY) q = q.eq("id", STORY);
-      return q
-        .not("audio_url", "is", null)
-        .neq("status", "skipped") // «не буду» в плеер не попадает
-        .order("created_at", { ascending: true })
-        .range(from, from + 999);
-    };
-    let r = await page(`id, family_id, audio_url, duration_sec, status${withParts ? ", audio_parts" : ""}`);
-    if (r.error && withParts) {
-      withParts = false;
-      r = await page("id, family_id, audio_url, duration_sec, status");
-    }
-    if (r.error) throw new Error(`stories: ${r.error.message}`);
-    const data = (r.data ?? []) as unknown as StoryAudio[];
-    for (const s of data) out.push(...storyRows(s, demo.has(s.family_id)).filter((x) => !/^https?:\/\//i.test(x.path)));
-    if (data.length < 1000) break;
-  }
+  for (const s of stories) out.push(...storyRows(s, demo.has(s.family_id)).filter((x) => !/^https?:\/\//i.test(x.path)));
   return uniqueRows(out);
 }
 

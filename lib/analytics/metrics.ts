@@ -1,7 +1,6 @@
-// P1b: метрики продукта — чтение SQL-функций (миграция 20261207140000) и статистика. Без server-only: клиент базы
-// передаёт вызывающий (lib/bot/ops.ts), тесты — фейк. Только агрегаты: числа, доли, секунды, $ — без id семей.
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Window } from "./periods";
+// P1b: метрики продукта — типы, приведение ответа SQL-функций (миграция 20261207140000) и статистика. Сами вызовы функций —
+// порт AnalyticsRepo (lib/analytics/repo.ts; А3-9: адаптеры supabase-js и Kysely в lib/db/analytics). Без server-only: тесты
+// без Next. Только агрегаты: числа, доли, секунды, $ — без id семей.
 
 export type Pct = { p50: number | null; p90: number | null; n: number };
 
@@ -95,24 +94,9 @@ export function normalizeMetrics(raw: unknown): ProductMetrics {
   };
 }
 
-/** public.bot_product_metrics за окно. null — база не ответила (или функции ещё нет до migrate). */
-export async function fetchMetrics(db: SupabaseClient, w: Window, now: Date): Promise<ProductMetrics | null> {
-  const { data, error } = await db.rpc("bot_product_metrics", { p_from: w.from.toISOString(), p_to: w.to.toISOString(), p_now: now.toISOString() });
-  if (error) {
-    console.error("[analytics] bot_product_metrics", error.code ?? "rpc");
-    return null;
-  }
-  return normalizeMetrics(data);
-}
-
-/** public.bot_unit_costs за окно. null — база не ответила. */
-export async function fetchUnitBooks(db: SupabaseClient, w: Window, now: Date): Promise<UnitBook[] | null> {
-  const { data, error } = await db.rpc("bot_unit_costs", { p_from: w.from.toISOString(), p_to: w.to.toISOString(), p_now: now.toISOString() });
-  if (error) {
-    console.error("[analytics] bot_unit_costs", error.code ?? "rpc");
-    return null;
-  }
-  return ((data ?? []) as { at: string; usd: unknown }[]).map((b) => ({ at: String(b.at), usd: num(b.usd) }));
+/** Ответ public.bot_unit_costs: массив { at, usd } (usd может прийти строкой — numeric). */
+export function normalizeUnitBooks(raw: unknown): UnitBook[] {
+  return ((raw ?? []) as { at: string; usd: unknown }[]).map((b) => ({ at: String(b.at), usd: num(b.usd) }));
 }
 
 /** Перцентиль с линейной интерполяцией (как percentile_cont в Postgres). Пусто — null. */

@@ -12,12 +12,13 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import { hashReviewToken, newReviewToken } from "@/app/admin/reviews/_lib/core";
 import { createRouter } from "@/lib/ai/router";
 import { SupabaseStore } from "@/lib/db/ai/supabase";
 import { getAiMode } from "@/lib/env";
 import { digestDailyUsd, runDigest } from "@/lib/quality/digest";
+import { SupabaseQualityCi } from "@/lib/db/quality/ci-supabase";
 import { SupabaseDigestRepo } from "@/lib/db/quality/digest-supabase";
 import { SupabaseQualityRepo } from "@/lib/db/quality/bank-supabase";
 import { COMPONENT_RU, OPEN_STATUSES, stuckFindingIds, type QualityFinding, type QualityProposal } from "@/lib/quality/findings";
@@ -94,13 +95,13 @@ function readRepoFile(p: string): string | null {
   }
 }
 
-/** Вымышленная ссылка 2.0 с тремя правками носителя — сразу «готово». */
-async function selftestLink(db: SupabaseClient, pair: "ru-kk" | "ru-ko"): Promise<string> {
+/** Вымышленная ссылка 2.0 с тремя правками носителя — сразу «готово». Запросы — lib/db/quality/ci-supabase.ts (А3-9). */
+async function selftestLink(ci: SupabaseQualityCi, pair: "ru-kk" | "ru-ko"): Promise<string> {
   const s = SELFTEST_SAMPLES[pair];
   const [from, to] = pair.split("-") as [string, string];
-  const { data: link, error } = await db
-    .from("review_links")
-    .insert({
+  const now = new Date().toISOString();
+  return ci.insertSelftestReview(
+    {
       token_hash: hashReviewToken(newReviewToken()),
       pair,
       mode: "texts",
@@ -110,15 +111,9 @@ async function selftestLink(db: SupabaseClient, pair: "ru-kk" | "ru-ko"): Promis
       reviewer_label: "Т. С.",
       items_set: "selftest:q3",
       expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
-      completed_at: new Date().toISOString(),
-    })
-    .select("id")
-    .single();
-  if (error) throw new Error(`review_links: ${error.message}`);
-  const linkId = (link as { id: string }).id;
-  const { data: item, error: e2 } = await db
-    .from("review_items")
-    .insert({
+      completed_at: now,
+    },
+    (linkId) => ({
       link_id: linkId,
       position: 0,
       kind: "chapter",
@@ -129,34 +124,27 @@ async function selftestLink(db: SupabaseClient, pair: "ru-kk" | "ru-ko"): Promis
       model_text: s.model.join("\n\n"),
       prompt_version: "selftest",
       persona: "selftest:q3",
-    })
-    .select("id")
-    .single();
-  if (e2) throw new Error(`review_items: ${e2.message}`);
-  const itemId = (item as { id: string }).id;
-  const now = new Date().toISOString();
-  const rows = [
-    ...s.fix.map((t, i) => ({ item_id: itemId, paragraph: i, edited_text: t, ratings: {}, comment: null, skipped: false, terms: {}, updated_at: now })),
-    { item_id: itemId, paragraph: -1, edited_text: null, ratings: { meaning: 3, natural: 3, respect: 2, names: 4, grammar: 3 }, comment: "Самопроверка Q3: родство и обращение к внукам.", skipped: false, terms: {}, updated_at: now },
-  ];
-  const { error: e3 } = await db.from("review_feedback").insert(rows);
-  if (e3) throw new Error(`review_feedback: ${e3.message}`);
-  return linkId;
+    }),
+    (itemId) => [
+      ...s.fix.map((t, i) => ({ item_id: itemId, paragraph: i, edited_text: t, ratings: {}, comment: null, skipped: false, terms: {}, updated_at: now })),
+      { item_id: itemId, paragraph: -1, edited_text: null, ratings: { meaning: 3, natural: 3, respect: 2, names: 4, grammar: 3 }, comment: "Самопроверка Q3: родство и обращение к внукам.", skipped: false, terms: {}, updated_at: now },
+    ],
+  );
 }
 
 /**
  * #397: находки «proposed» отклонённых (или пропавших) предложений — обратно в новые. Иначе PR quality/*, закрытый в GitHub
  * руками, навсегда держит находки: новые отзывы с той же ошибкой сливаются в них, а предложить их снова нельзя.
  */
-async function healStuck(db: SupabaseClient, repo: SupabaseDigestRepo, pair: QualityPair): Promise<void> {
+async function healStuck(ci: SupabaseQualityCi, repo: SupabaseDigestRepo, pair: QualityPair): Promise<void> {
   const proposed = await repo.findings({ pair, statuses: ["proposed"] });
   if (!proposed.length) return;
   const ids = [...new Set(proposed.map((f) => f.proposal_id).filter((x): x is string => Boolean(x)))];
   const known: { id: string; status: QualityProposal["status"] }[] = [];
   for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await db.from("quality_proposals").select("id, status").in("id", ids.slice(i, i + 100));
+    const { data, error } = await ci.proposalStatuses(ids.slice(i, i + 100));
     if (error) throw new Error(`quality_proposals: ${error.message}`);
-    known.push(...((data ?? []) as typeof known));
+    known.push(...(data as typeof known));
   }
   const stuck = stuckFindingIds(proposed, known);
   if (!stuck.length) return;
@@ -260,15 +248,16 @@ async function main() {
   const pair: QualityPair = PAIR;
   const db = createClient(SB, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const repo = new SupabaseDigestRepo(db);
+  const ci = new SupabaseQualityCi(db);
   log(`### quality-propose: ${ACTION} · ${PAIR_RU[pair]} (staging)`);
   log("");
-  if (ACTION !== "digest") await healStuck(db, repo, pair);
+  if (ACTION !== "digest") await healStuck(ci, repo, pair);
 
   if (ACTION === "digest" || ACTION === "selftest") {
     let linkId: string | undefined;
     if (ACTION === "selftest") {
       if (pair !== "ru-kk" && pair !== "ru-ko") throw new Error("selftest — только ru-kk или ru-ko");
-      linkId = await selftestLink(db, pair);
+      linkId = await selftestLink(ci, pair);
       log(`Самопроверка: вымышленная ссылка \`${linkId.slice(0, 8)}\` с 3 правками носителя (готово).`);
     }
     const router = createRouter({ store: new SupabaseStore(db, "staging") });

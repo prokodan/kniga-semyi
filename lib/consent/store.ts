@@ -1,8 +1,7 @@
 import "server-only";
-// #577: таблица family_consents (миграция 20261202110000). Supabase — прод / staging; память — тесты и локально без базы.
+// #577: таблица family_consents (миграция 20261202110000). База — lib/db/tails (А3-9); память — тесты и локально без базы.
 import { randomUUID } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { getDbOrNull } from "@/lib/db";
+import { consentStoreDb } from "@/lib/db/tails";
 import type { ConsentMethod, FamilyConsent } from "./rules";
 
 export interface NewConsent {
@@ -30,29 +29,11 @@ export class MemoryConsentStore implements ConsentStore {
   }
 }
 
-export class SupabaseConsentStore implements ConsentStore {
-  constructor(private db: SupabaseClient) {}
-  async list(familyId: string) {
-    const { data, error } = await this.db.from("family_consents").select("*").eq("family_id", familyId).order("created_at", { ascending: true });
-    if (error) throw new Error(`согласия семьи: ${error.message}`);
-    return (data ?? []) as FamilyConsent[];
-  }
-  async add(input: NewConsent) {
-    const { data, error } = await this.db
-      .from("family_consents")
-      .insert({ ...input, kind: "recording" })
-      .select("*")
-      .single();
-    if (error || !data) throw new Error(`сохранение согласия: ${error?.message ?? "нет данных"}`);
-    return data as FamilyConsent;
-  }
-}
-
 const g = globalThis as { __consentMemoryStore?: MemoryConsentStore };
 
 export function getConsentStore(): ConsentStore {
-  const db = getDbOrNull();
-  if (db) return new SupabaseConsentStore(db);
+  const stored = consentStoreDb(); // А3-9: supabase-js или Kysely (область tails) — lib/db/tails
+  if (stored) return stored;
   g.__consentMemoryStore ??= new MemoryConsentStore(); // переживает hot-reload в dev
   return g.__consentMemoryStore;
 }
