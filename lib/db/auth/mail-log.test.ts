@@ -1,5 +1,5 @@
 // S1в (#977): журнал писем на Kysely над PGlite — те же правила, что у памяти (lib/mail/log.ts), плюс проверки самой таблицы:
-// адрес, текст и код в неё не помещаются (check-ограничения миграции 20261211140000).
+// адрес, текст и код в неё не помещаются (check-ограничения миграции 20261211150000).
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/lib/db/sql/core";

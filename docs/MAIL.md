@@ -30,7 +30,7 @@
 
 ## 2. Что попадает в журнал и логи (приватность №1)
 
-Таблица `mail_log` (миграция `20261211140000_mail_security.sql`, RLS включён, права — только `service_role`) хранит:
+Таблица `mail_log` (миграция `20261211150000_mail_security.sql`, RLS включён, права — только `service_role`) хранит:
 `template`, `to_hmac` (HMAC адреса тем же `AUTH_PEPPER`, что у `accounts.email_hmac`), `driver`, `status`
 (`sent` / `retry` / `rejected` / `failed` / `skipped`), `attempt`, `error_code` («smtp-421», «timeout», «tls», «http-429»),
 `message_id`. **Нет** адреса, темы, текста, кода и ответа сервера: колонок под них нет, а `check`-ограничения не пропустят адрес в
