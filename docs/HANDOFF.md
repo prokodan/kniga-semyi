@@ -38,7 +38,7 @@
 | Здоровье | `/api/health` — `ok`, режим ИИ, `stage_mode`, `env` (production / preview), `supabase_ref`, `ai_usage_sink` | публично |
 
 Демо-семья (для питча, не менять руками): токен `988bd31df831624a489e08054fa9e318b0a220ea821983e7d711d685803c827d`,
-пересоздаётся Actions → seed-demo или «Сбросить фикстуру» в `/admin`.
+пересоздаётся Actions → seed-fixture или «Сбросить фикстуру» в `/admin`.
 
 ИИ: роутер `ai.run(step)`; порядок моделей в таблице `ai_routes` (подбирает Actions → ai-models):
 Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровень, бюджет $5 / день, $10 / мес, без квот — #194) → OpenAI `gpt-5.4-mini` (платный резерв, #105);
@@ -57,22 +57,22 @@ Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровен
 | Ключи ИИ | `GEMINI_API_KEY`, `OPENAI_API_KEY` — **Production** | **свои** (#237): те же имена — **Preview** (отдельный проект Google, отдельный ключ OpenAI) |
 | Озвучка через Vertex AI (#632) | `GOOGLE_VERTEX_CREDENTIALS` (JSON ключа сервисного аккаунта `kniga-tts`, роль Vertex AI User), `GOOGLE_VERTEX_PROJECT` — **Production** | те же имена и **тот же ключ** — **Preview** (один проект Google Cloud «Story Book» на оба окружения); `/api/health` → `config.vertex_key` |
 | Расход ИИ (#218) | квоты, «остывание», бюджет — **только прод** (`env <> 'staging'`); строки превью — только для отчёта `/admin/ai` | всё по своей базе staging (свой бюджет); каждую строку ещё шлёт в прод `POST /api/ai/usage` — для отчёта |
-| Настройки ИИ (#222) | `ai_routes`, `ai_providers` — эталон (админка / ai-models) | = прод: копирует `scripts/ai-config-sync.mjs` при **seed-demo** target=staging и в **staging-sync**; бюджеты свои (вход `ai_budgets` / переменная `STAGING_AI_BUDGETS`, иначе не трогаем); ai-models в staging не запускать |
+| Настройки ИИ (#222) | `ai_routes`, `ai_providers` — эталон (админка / ai-models) | = прод: копирует `scripts/ai-config-sync.mjs` при **seed-fixture** target=staging и в **staging-sync**; бюджеты свои (вход `ai_budgets` / переменная `STAGING_AI_BUDGETS`, иначе не трогаем); ai-models в staging не запускать |
 | Общий секрет | `AI_USAGE_SECRET` — Production + Preview, одно значение; нет секрета → отправка в отчёт прода выключена | |
 | `PROD_URL` | боевой адрес (Production + Preview: превью шлёт туда расход) | ссылки и QR на превью — от `VERCEL_BRANCH_URL` / `VERCEL_URL`, не от `PROD_URL` |
 | pg_cron (kick, digest) | есть | не нужен: главы дособирает `after()` и открытие `/f`; без Vault-секретов задания молчат |
 | GitHub Secrets | `SUPABASE_DB_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `STAGING_SUPABASE_DB_URL`, `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_SERVICE_ROLE_KEY`, `STAGING_URL` (постоянное превью ветки `staging`) |
 
 - **Токен бота `GITHUB_TOKEN` (Vercel, fine-grained PAT только на `kniga-semyi`):** Contents, Pull requests, Issues — Read-only; Commit statuses — Read-only; Actions — Read and write (запуск smoke и чтение прогонов). Права Checks у личных токенов нет — статус проверок PR в `/work` бот берёт из прогонов Actions (`ci`, `e2e`, `e2e-prod`, `flag-line`); нет доступа (403 / 404) — «статус недоступен».
-- Workflows **migrate** (при слиянии — в обе базы), **seed-demo**, **smoke**, **diag** — вход `target: prod | staging`.
+- Workflows **migrate** (при слиянии — в обе базы), **seed-fixture**, **smoke**, **diag** — вход `target: prod | staging`.
 - Удалить семьи по запросу (только по явной команде Данила): Actions → **delete-families** → `target` (по умолчанию staging), `families` (короткие id ≥ 8 символов), сначала `apply` выкл. (план), затем `apply` + `confirm` «УДАЛИТЬ <N>» (N — число семей в плане); демо не удаляется. Подробности — STATUS, строка Z6.
 - **Постоянное превью staging:** https://kniga-semyi-git-staging-kniga-semyi-team.vercel.app — ветка `staging`, которую
   workflow **staging-sync** при каждом push в main перезаписывает на main (#220; своих коммитов в `staging` не делать).
-  Этот адрес — GitHub Secret `STAGING_URL` (smoke и seed-demo с `target: staging`). Здесь тестируем с телефона.
-- Пересеять staging: Actions → **seed-demo** → target `staging` (без ИИ; книгу PDF соберёт сайт из `STAGING_URL`, только если
+  Этот адрес — GitHub Secret `STAGING_URL` (smoke и seed-fixture с `target: staging`). Здесь тестируем с телефона.
+- Пересеять staging: Actions → **seed-fixture** → target `staging` (без ИИ; книгу PDF соберёт сайт из `STAGING_URL`, только если
   его `/api/health` показывает ref staging, иначе — кнопка «Сбросить фикстуру» в `/admin` превью). Демо прода это не трогает.
 - Проверить, куда смотрит сайт: `/api/health` → `env` и `supabase_ref` (первые 6 символов ref проекта, не ключ).
-  На превью `ai_routes_match_prod`: `true` — маршруты ИИ = прод, `false` — разошлись (Actions → seed-demo target=staging
+  На превью `ai_routes_match_prod`: `true` — маршруты ИИ = прод, `false` — разошлись (Actions → seed-fixture target=staging
   или staging-sync), `null` — прод не ответил. Сам отпечаток — `ai_routes_hash` (маршруты + провайдеры без бюджетов).
 - `/admin/ai` прода — итог, бюджеты, квоты, остывание только прода; превью — отдельной строкой «По окружениям» (для
   информации). `/admin/ai` превью видит только базу staging и её бюджеты.
@@ -131,11 +131,11 @@ result of running the command defined in the "Ignored Build Step" setting»**, �
    **и** `flag-line`; если PR меняет `prompts/` — ещё дождаться комментария `eval` (🔴 по фактам = не сливать; eval на PR — при открытии и по метке `eval`: после новых коммитов поставить метку, повтор — снять и поставить; e2e на push в `main` не гоняется — ночной e2e, #933). Перед слиянием —
    rebase на свежий `main`. Слияние при красной проверке запрещено; заблокировал классификатор — не обходить, ссылку отдать Данилу.
    Без явного разрешения PR остаётся открытым.
-6. После слияния: если были миграции — дождаться `migrate`; затем `smoke`; если трогал демо — `seed-demo`.
+6. После слияния: если были миграции — дождаться `migrate`; затем `smoke`; если трогал демо — `seed-fixture`.
 7. Конфликт с main → влить main в ветку и разрешить; конфликт в `docs/STATUS.md` → оставить строки обеих зон.
 8. Ключи, `LISTEN_SECRET`, данные демо-семьи — не трогать без явного разрешения Данила.
 9. В среде агента нет ключей ИИ и доступа к базе: живые прогоны — через workflows (`sim`, `eval`, `diag`, `ai-models`,
-   `smoke`, `seed-demo`) по `workflow_dispatch`; GitHub API — только REST (GraphQL недоступен).
+   `smoke`, `seed-fixture`) по `workflow_dispatch`; GitHub API — только REST (GraphQL недоступен).
 
 ## 4. История и решения (кратко)
 - 21.11: идея H2′ выбрана, план MLP, стек GitHub + Vercel Hobby + Supabase Free; репозиторий публичный (Hobby не
@@ -224,7 +224,7 @@ staging в той же организации — ещё ≈ $10 compute) + Verc
 Я — <Данил | Влад>. Чат <код: 1B, 2C-1…>. Сделай issue #<N> (<название>); PR с заголовком «[<код>] …». Начни с AGENTS.md, своей issue и docs/STATUS.md; контекст и правила команды — docs/HANDOFF.md (§3 обязателен).
 <Доп. данные, если есть>
 Параллельно работают: <issues и их папки> — их файлы не трогай.
-В конце: PR через GitHub REST API (GraphQL недоступен) с Closes #<N>, в описании PR — строка «Флаг: <имя из lib/flags> | не нужен — <почему>» (проверяет CI flag-line) и раздел «📝 Заметки для команды»; каждое «осталось / потом / руками» — отдельная issue со ссылкой в заметках; дождись зелёных ci, e2e, e2e-prod и flag-line (для prompts/ — ещё eval без 🔴 по фактам) и, если в промпте есть явное разрешение Данила слить, слей PR (squash, REST) после rebase на свежий main — иначе оставь открытым; после — migrate / smoke / seed-demo по необходимости через workflow_dispatch. В чат — копия заметок + «Итог простыми словами» + что проверить с телефона (точные ссылки) + следующие задачи (независимые — пометь для параллельного запуска).
+В конце: PR через GitHub REST API (GraphQL недоступен) с Closes #<N>, в описании PR — строка «Флаг: <имя из lib/flags> | не нужен — <почему>» (проверяет CI flag-line) и раздел «📝 Заметки для команды»; каждое «осталось / потом / руками» — отдельная issue со ссылкой в заметках; дождись зелёных ci, e2e, e2e-prod и flag-line (для prompts/ — ещё eval без 🔴 по фактам) и, если в промпте есть явное разрешение Данила слить, слей PR (squash, REST) после rebase на свежий main — иначе оставь открытым; после — migrate / smoke / seed-fixture по необходимости через workflow_dispatch. В чат — копия заметок + «Итог простыми словами» + что проверить с телефона (точные ссылки) + следующие задачи (независимые — пометь для параллельного запуска).
 Если я напишу «лимиты кончаются» — закоммить всё в ветку, открой черновой PR «Сделано / Осталось / Как продолжить» и остановись.
 ```
 Первый запуск у Влада: Claude попросит подключить GitHub — подключить свой аккаунт GitHub (Влад — коллаборатор,

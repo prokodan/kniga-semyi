@@ -1,12 +1,12 @@
 // Фикстура (I12; бывшая «демо v1»): пересоздаёт семью Ким и киоск Ли целиком за секунды.
 // 2B: только локально, в CI (e2e) и на staging. В проде больше не создаётся: демо прода — «Пак» и «Хан»
-// (lib/demo), их не пересоздают. Предохранитель — seedDemoBlocked (lib/demo): сайт с VERCEL_ENV=production отказывает, CLI
-// на облачной базе работает только с SEED_DEMO_TARGET=staging (его ставит Actions → seed-demo).
-//   SEED_DEMO_TARGET=staging npm run seed:fixture   # ключи staging из .env.local (или env); книгу собирает сайт PROD_URL
+// (lib/demo), их не пересоздают. Предохранитель — seedFixtureBlocked (lib/fixture): сайт с VERCEL_ENV=production отказывает, CLI
+// на облачной базе работает только с SEED_FIXTURE_TARGET=staging (его ставит Actions → seed-fixture).
+//   SEED_FIXTURE_TARGET=staging npm run seed:fixture   # ключи staging из .env.local (или env); книгу собирает сайт PROD_URL
 //                                          # (без PROD_URL — http://localhost:3000, т.е. запущенный npm run dev)
 //   npm run seed:fixture -- --illustrate      # + нарисовать «золотые» картинки сказки через ИИ (один раз, OpenAI)
 //   npm run seed:fixture -- --skip-book       # без сборки PDF
-// Тот же сброс — кнопкой в /admin и в Actions → seed-demo (Run workflow).
+// Тот же сброс — кнопкой в /admin и в Actions → seed-fixture (Run workflow).
 //
 // Что создаётся (ID и токены фиксированные — ссылки и QR после сброса те же, см. fixtures/sample/family.ts):
 //   • «Семья Ким · пример»: рассказчик с согласием, сессия интервью, 7 готовых глав RU | KR по банку V0
@@ -42,7 +42,7 @@ import {
 } from "@/fixtures/sample/family";
 import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { listenPath } from "@/lib/book/qr";
-import { seedDemoBlocked } from "@/lib/demo";
+import { seedFixtureBlocked } from "@/lib/fixture";
 import { TALE_STYLE } from "@/lib/tale/types";
 
 const B = { audio: "audio", books: "books", illustrations: "illustrations" } as const;
@@ -160,7 +160,7 @@ function storyRows(seed: FixtureStorySeed, opts: { family_id: string; storytelle
 
 export async function seedFixture(opts: SeedOptions): Promise<SeedReport> {
   // 2B: в проде фикстуру не создаём (и не удаляем им по пути чужое) — отказ до первого запроса к базе
-  const blocked = seedDemoBlocked();
+  const blocked = seedFixtureBlocked();
   if (blocked) throw new Error(`seed:fixture отказ: ${blocked}`);
   const started = Date.now();
   const log = opts.log ?? ((m: string) => console.info(m));

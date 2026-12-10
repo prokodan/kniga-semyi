@@ -1,17 +1,11 @@
-// 2B «Демо: только Пак и Хан» — все демо-семьи в одном месте. Без server-only: читают сервер, скрипты (tsx) и тесты.
+// 2B «Демо: только Пак и Хан» — настоящие демо-книги прода. Без server-only: читают сервер, скрипты (tsx) и тесты.
 //
 //   PROD_DEMO        — демо v2+ в проде: «Пак» (семья по приглашению) и «Хан» (киоск АКНЦ). Это настоящие книги, их НЕ пересоздают
 //                      и не удаляют никогда (scripts/delete-families → PROTECTED_IDS). Метка в базе — families.is_demo = true
 //                      (SQL Данила из PR 2B): бот и метрики их не считают, в кабинетах — «демо / пример». Ни одна ветка кода
 //                      не меняет их книги по is_demo (аудит — PR 2B «📝 Заметки»).
-//   SEEDED_DEMO_IDS  — фикстура (fixtures/sample/family.ts: «Ким» и киоск «Ли»), её пересоздаёт seed-demo. Только локально,
-//                      в CI (e2e) и на staging; в проде её нет (удалена delete-families, include_demo). Режим сцены и безлимит
-//                      «Написать заново» у сказки — только у неё.
 //
-// Служебные скрипты (repair-chapters, бэкфиллы словаря и написаний) отсеивают ТОЛЬКО фикстуру (notSeededDemoFilter), а не
-// is_demo: иначе после пометки демо v2+ перестали бы получать починки, и их книги отстали бы от всех.
-import { appEnvRaw } from "@/lib/hosting";
-import { FIXTURE_FAMILY_IDS } from "@/fixtures/sample/family";
+// #1032: фикстура («Ким», «Ли»; её пересоздаёт seed-fixture) и предохранитель облачной базы переехали в lib/fixture.
 
 export interface ProdDemo {
   id: string;
@@ -29,30 +23,4 @@ export const PROD_DEMO: readonly ProdDemo[] = [
 
 export const PROD_DEMO_IDS: readonly string[] = PROD_DEMO.map((d) => d.id);
 
-/** Фикстура, которую пересоздаёт seed-demo (локально, CI, staging). */
-export const SEEDED_DEMO_IDS: readonly string[] = FIXTURE_FAMILY_IDS;
-
 export const isProdDemo = (familyId: string): boolean => PROD_DEMO_IDS.includes(familyId.toLowerCase());
-export const isSeededDemo = (familyId: string): boolean => SEEDED_DEMO_IDS.includes(familyId.toLowerCase());
-
-/** Фильтр PostgREST для служебных скриптов: все семьи, кроме пересоздаваемой фикстуры (демо v2+ — остаются). */
-export function notSeededDemoFilter(): string {
-  return `id=not.in.(${SEEDED_DEMO_IDS.join(",")})`;
-}
-
-/**
- * Можно ли пересоздать фикстуру (seed-demo: кнопка «Сбросить фикстуру» в /admin, npm run seed:fixture, Actions → seed-demo).
- * null — можно; иначе причина отказа. В проде — никогда: старые демо оттуда удалены, их токены лежат в публичном репо (#827).
- *   • сайт: production (APP_ENV / VERCEL_ENV) → нельзя; preview (база staging) и локально → можно;
- *   • CLI / Actions: локальная база (127.0.0.1 / localhost) → можно; облачная — только с SEED_DEMO_TARGET=staging
- *     (его ставит workflow seed-demo); ключи прода в .env.local без этой переменной → отказ.
- */
-export function seedDemoBlocked(env: Record<string, string | undefined> = process.env): string | null {
-  const vercel = (appEnvRaw(env) ?? "").toLowerCase(); // А2а: APP_ENV, иначе VERCEL_ENV (lib/hosting)
-  if (vercel === "production") return "в проде фикстура больше не создаётся (2B): демо прода — «Пак» и «Хан», их не пересоздают";
-  if (vercel === "preview") return null;
-  const url = (env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim();
-  if (!url || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/i.test(url)) return null;
-  if ((env.SEED_DEMO_TARGET ?? "").trim() === "staging") return null;
-  return "облачная база без SEED_DEMO_TARGET=staging — фикстура создаётся только локально и на staging (Actions → seed-demo)";
-}

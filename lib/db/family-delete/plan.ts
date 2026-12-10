@@ -30,7 +30,7 @@ export interface Selection {
 /**
  * Защищённые id — демо, которое не удаляется никогда, даже если флажок is_demo слетел и даже с include_demo.
  * Ровно два: боевые демо v2+ «Пак» и «Хан» (список — lib/demo, PROD_DEMO). Фикстура больше не защищена:
- * её удаляют из прода с include_demo (2B), на staging её пересоздаёт seed-demo.
+ * её удаляют из прода с include_demo (2B), на staging её пересоздаёт seed-fixture.
  */
 export const PROTECTED_IDS: ReadonlySet<string> = new Set(PROD_DEMO_IDS.map((s) => s.toLowerCase()));
 

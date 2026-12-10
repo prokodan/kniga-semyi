@@ -1,5 +1,5 @@
 // #222: настройки ИИ staging = прод. Копирует ai_routes и ai_providers из боевой базы в kniga-semyi-staging.
-// Запуск — workflows seed-demo (target=staging) и staging-sync; локально:
+// Запуск — workflows seed-fixture (target=staging) и staging-sync; локально:
 //   PROD_SB_URL=… PROD_SB_KEY=… STG_SB_URL=… STG_SB_KEY=… [STAGING_AI_BUDGETS=gemini=5/10,openai=2/5] node scripts/ai-config-sync.mjs
 // Без зависимостей (PostgREST через fetch) — workflow не ставит npm ci. ai-models в staging не запускается.
 //

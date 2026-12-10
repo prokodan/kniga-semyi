@@ -30,6 +30,8 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             <button type="button" className={buttonCls("primary", "lg", MAIN)} onClick={reset}>
               Попробовать ещё раз
             </button>
+            {/* global-error заменяет корневой layout: роутера Next здесь может не быть — нужен полный переход, не next/link */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/" className={buttonCls("quiet", "md", "button")}>
               На главную
             </a>

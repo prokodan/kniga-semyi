@@ -1,5 +1,5 @@
 // Порт ObjectStore (ADR 0001 §2.2, А3а): все файлы — аудио, фото, PDF книг, иллюстрации, озвучка — только через него.
-// Без `import "server-only"`: порт зовут и CLI-скрипты (seed-demo, audio-transcode…), и тесты без Next; сам он серверный.
+// Без `import "server-only"`: порт зовут и CLI-скрипты (seed-fixture, audio-transcode…), и тесты без Next; сам он серверный.
 //
 // Договорённости:
 //  · бакет — логическое имя (`BUCKETS` из lib/db); у S3-адаптера реальное имя = S3_BUCKET_PREFIX + имя;

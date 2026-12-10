@@ -1,7 +1,7 @@
 name: staging-sync
 
 # #220: ветка `staging` = всегда свежий main. Её превью в Vercel — постоянный адрес
-# https://kniga-semyi-git-staging-kniga-semyi-team.vercel.app (секрет STAGING_URL для smoke / seed-demo staging),
+# https://kniga-semyi-git-staging-kniga-semyi-team.vercel.app (секрет STAGING_URL для smoke / seed-fixture staging),
 # смотрит в базу kniga-semyi-staging (#211). При каждом push в main ветка `staging` перезаписывается на main
 # (force: своих коммитов в staging не делаем). Vercel собирает превью сам по push в ветку.
 # #222: после этого настройки ИИ staging = прод (ai_routes, ai_providers; бюджеты staging — свои,

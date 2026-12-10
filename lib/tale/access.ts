@@ -7,7 +7,7 @@ import "server-only";
 // Счётчик меняется сравнением-с-обменом (update … where rewrites_left = n): два нажатия разом не дадут две перегенерации.
 // Без базы — память процесса (локально и в тестах). База — через lib/db/tale (А3-6: Kysely или supabase-js).
 import { taleDb } from "@/lib/db/tale";
-import { isSeededDemo } from "@/lib/demo";
+import { isSeededFixture } from "@/lib/fixture";
 import { checkoutTale2Demo, type SaveTaleOrder } from "@/lib/payments";
 import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
 import type { TaleAccess } from "@/lib/types";
@@ -28,10 +28,10 @@ const key = (familyId: string, kind: TaleKind) => `${familyId}:${kind}`;
 
 /**
  * Демо-семьи сцены (I12): сказку на питче можно переписывать сколько угодно — сброс демо всё равно вернёт её.
- * 2B: только фикстура (lib/demo → SEEDED_DEMO_IDS; staging, CI). Демо прода «Пак» и «Хан» — как все семьи (одна
+ * 2B: только фикстура (lib/fixture → SEEDED_FIXTURE_IDS; staging, CI). Демо прода «Пак» и «Хан» — как все семьи (одна
  * перегенерация): их сказку никто не пересоздаёт.
  */
-export const isStageFamily = (familyId: string) => isSeededDemo(familyId);
+export const isStageFamily = (familyId: string) => isSeededFixture(familyId);
 
 export async function getTaleAccess(familyId: string, kind: TaleKind): Promise<Row | null> {
   const db = taleDb();

@@ -29,7 +29,7 @@ import { isOn } from "@/lib/flags/core";
 import { sourceAllows } from "@/lib/source-rules";
 import { isFlagName, type FlagName } from "@/lib/flags/registry";
 import type { Story, StoryText } from "@/lib/types";
-import { notSeededDemoFilter } from "@/lib/demo";
+import { notSeededFixtureFilter } from "@/lib/fixture";
 import { withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
 import { grandkidsHaeyo } from "@/eval/kr-check";
 import { hasCyrillic } from "@/lib/pipeline/cyrillic";
@@ -145,8 +145,8 @@ async function drive(id: string, token: string, first: Record<string, unknown>):
 // tsx запускает .ts как CommonJS — без top-level await
 async function main() {
   // "*": book_langs / labs появились миграциями — до migrate запрос не должен падать
-  const all = await rest<{ id: string; is_demo: boolean; source: "family" | "kiosk"; book_langs?: string[] | null; labs?: string[] | null }[]>(`families?select=*&${notSeededDemoFilter()}&limit=1000`);
-  // 2B: отсеяна только фикстура (её пересоздаёт seed-demo) — её не трогаем ни при каком выборе. Демо v2+ («Пак», «Хан»,
+  const all = await rest<{ id: string; is_demo: boolean; source: "family" | "kiosk"; book_langs?: string[] | null; labs?: string[] | null }[]>(`families?select=*&${notSeededFixtureFilter()}&limit=1000`);
+  // 2B: отсеяна только фикстура (её пересоздаёт seed-fixture) — её не трогаем ни при каком выборе. Демо v2+ («Пак», «Хан»,
   // is_demo = true) чиним как все семьи: иначе их книги отстанут от починок.
   const families = ALL_FAMILIES ? all : all.filter((f) => SEL.some((s) => f.id.startsWith(s)));
   const flagsNote = await loadSiteFlags();
