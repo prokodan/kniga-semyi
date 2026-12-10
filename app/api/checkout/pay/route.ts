@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   try {
     if (!paymentsV2()) throw new AccessError("not_found", "Страница не найдена");
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw));
+    const view = await requireFamily(familyToken(req, raw), "pay");
     const body = Body.parse(raw ?? {});
     const p = serverPayments();
     const order = await p.getStatus(body.orderId);

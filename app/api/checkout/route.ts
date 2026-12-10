@@ -41,7 +41,7 @@ export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
     const token = familyToken(req, raw);
-    const view = await requireFamily(token);
+    const view = await requireFamily(token, "pay");
     const body = Body.parse(raw ?? {});
     if (paymentsV2()) {
       // Двойной тап в одном процессе: второй запрос ждёт первый (на разных экземплярах — ключ идемпотентности в базе).

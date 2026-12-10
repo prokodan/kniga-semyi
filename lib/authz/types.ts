@@ -1,0 +1,78 @@
+// S1в (ADR 0003 §2 и §4, AUTH.md §7): кто пришёл (Actor) и что он хочет сделать (Need). Чистые типы — без окружения.
+//
+// Сегодня роли берутся так (путь к аккаунтам — docs/AUTHZ.md §5):
+//   link        — ссылка семьи с токеном (families / family_tokens), права редактора (Р7);
+//   member      — аккаунт в семье (family_members, S1б, флаг accounts_v1); fresh — код не старше 10 минут;
+//   center      — CENTER_PIN → администратор центра; KIOSK_PIN → волонтёр (одна организация — АКНЦ);
+//   operator    — пока ни один вход не даёт эту роль: заготовка под учётные записи staff (волна А5);
+//   superadmin  — ADMIN_PIN; grants — семьи, раскрытые по break-glass (cookie ks_reveal, А1е);
+//   system      — фоновые задачи (CRON_SECRET, служебный токен) — в таблице прав, ручки пока проверяют секрет сами.
+
+export type FamilyRole = "owner" | "editor" | "viewer";
+export const FAMILY_ROLES: readonly FamilyRole[] = ["owner", "editor", "viewer"];
+
+export type OrgRole = "org_admin" | "volunteer";
+
+/** Организация «центр» — пока одна, зашита константой (ADR 0003 §1); после А5 — orgs.id. */
+export const CENTER_ORG = "aknc";
+
+export type Actor =
+  | { kind: "link"; familyId: string }
+  | { kind: "member"; familyId: string; role: FamilyRole; accountId: string; fresh: boolean }
+  | { kind: "center"; orgId: string; role: OrgRole; via: "pin"; volunteerId?: string | null }
+  | { kind: "operator"; staffId: string; via: "pin" | "staff" }
+  | { kind: "superadmin"; staffId: string; via: "pin" | "staff"; grants: readonly string[] }
+  | { kind: "system"; job: string };
+
+export type ActorKind = Actor["kind"];
+
+/** Действия над одной семьёй. */
+export const FAMILY_ACTIONS = [
+  "read", // книга, голос, PDF
+  "record", // запись, интервью
+  "edit", // правки текста, имена, решения
+  "pay", // оплата, допы
+  "settings", // настройки книги (не опасные)
+  "manage_links", // перевыпуск ссылки семьи
+  "manage_members", // участники и роли
+  "transfer_owner", // смена владельца
+  "export", // выгрузка книги и голоса
+  "delete", // удаление книги
+  "move", // перенос в другой регион
+  "view_access_log", // журнал доступа семьи
+] as const;
+export type FamilyAction = (typeof FAMILY_ACTIONS)[number];
+
+/** Действия внутри организации (кабинет центра, киоск). */
+export const ORG_ACTIONS = [
+  "org_view", // кабинет: сводка, семьи, очередь
+  "org_archive", // архив (только семьи с archive_consent — фильтр в данных)
+  "org_manage", // волонтёры, настройки организации
+  "kiosk", // работа на планшете: новые семьи, очередь дня, сессия записи
+] as const;
+export type OrgAction = (typeof ORG_ACTIONS)[number];
+
+/** Действия сервиса (админка). Содержимого семей не дают — для него read с грантом break-glass. */
+export const SERVICE_ACTIONS = [
+  "service_view", // обезличенные панели: ИИ, расходы, качество, семьи по коротким id
+  "service_manage", // настройки ИИ, голос, проверки качества, отзывы, пересборка глав
+  "refund", // возврат заказа
+  "open_grant", // break-glass: раскрыть одну семью
+] as const;
+export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
+
+export type Action = FamilyAction | OrgAction | ServiceAction;
+
+/** Семья как ресурс: orgId и archiveConsent нужны только центру. */
+export type FamilyRef = { id: string; orgId?: string | null; archiveConsent?: boolean };
+
+export type Need =
+  | { action: FamilyAction; family: FamilyRef }
+  | { action: OrgAction; org: string }
+  | { action: ServiceAction };
+
+/**
+ * ok — можно; need_owner — нужен вход владельца книги; need_reauth — владелец, но нужен код ещё раз (10 мин);
+ * need_grant — суперадмину нужен открытый break-glass на эту семью; forbidden — роли не хватает.
+ */
+export type Verdict = "ok" | "need_owner" | "need_reauth" | "need_grant" | "forbidden";

@@ -25,7 +25,7 @@ const Body = z.object({
 export async function PATCH(req: Request, ctx: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await ctx.params;
-    const view = await requireFamily(token);
+    const view = await requireFamily(token, "edit");
     const { family } = view;
     const fctx = { familyId: family.id, labs: family.labs, source: family.source };
     if (!flagFor("lang_kk", fctx)) {

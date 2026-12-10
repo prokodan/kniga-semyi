@@ -60,7 +60,7 @@ const Body = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw));
+    const view = await requireFamily(familyToken(req, raw), "edit"); // buy — тоже здесь: у ссылки есть и pay (Р7)
     const body = Body.parse({ action: "write", ...(raw ?? {}) });
     if (body.action === "write") {
       return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale }));
@@ -80,7 +80,7 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
     const token = familyToken(req, null) ?? url.searchParams.get("token") ?? undefined;
-    const view = await requireFamily(token);
+    const view = await requireFamily(token, "read");
     return ok(await getTaleView(view.family.id, kind.parse(url.searchParams.get("kind") ?? undefined)));
   } catch (e) {
     if (e instanceof TaleError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);

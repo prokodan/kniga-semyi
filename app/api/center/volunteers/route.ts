@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // GET /api/center/volunteers — все волонтёры (и отключённые) с числом сессий.
 export async function GET() {
   try {
-    await requireCenterApi();
+    await requireCenterApi("org_view");
     return ok({ volunteers: (await loadCenter()).volunteers });
   } catch (e) {
     return centerError(e);
@@ -19,7 +19,7 @@ const Add = z.object({ name: z.string().trim().min(2).max(80) });
 // POST /api/center/volunteers — { name }: добавить волонтёра (отключённого с тем же именем — включить обратно).
 export async function POST(req: Request) {
   try {
-    await requireCenterApi();
+    await requireCenterApi("org_manage");
     const { name } = Add.parse((await readJson(req)) ?? {});
     return ok({ volunteer: await getCenterSource().addVolunteer(name) });
   } catch (e) {
@@ -33,7 +33,7 @@ const Toggle = z.object({ id: z.string().min(1).max(80), active: z.boolean() });
 // но его прошлые сессии сохраняются.
 export async function PATCH(req: Request) {
   try {
-    await requireCenterApi();
+    await requireCenterApi("org_manage");
     const { id, active } = Toggle.parse((await readJson(req)) ?? {});
     return ok({ volunteer: await getCenterSource().setVolunteerActive(id, active) });
   } catch (e) {

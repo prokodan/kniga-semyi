@@ -10,7 +10,7 @@ import { appendAccessLog } from "@/lib/db/access-log";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
 import { clientIp } from "../ai/_lib/attempts";
-import { isAdmin } from "../ai/_lib/session";
+import { requireActor } from "@/lib/authz/server";
 import { adminActorId, ipHash } from "../_lib/privacy";
 import { REFUND_REASONS } from "./_lib/refund";
 
@@ -25,7 +25,10 @@ function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: strin
 
 export async function refundOrderAction(fd: FormData) {
   const ret = fd.get("return");
-  if (!env.adminPin() || !(await isAdmin())) back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  // S1в: возврат — действие сервиса refund (оператор / суперадмин), проверка — lib/authz
+  if (!env.adminPin() || !(await requireActor("staff", { action: "refund" }).then(() => true, () => false))) {
+    back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  }
   if (!paymentsV2()) back(ret, "err", "Возврат доступен с флагом payments_v2.");
   const orderId = String(fd.get("order") ?? "");
   const reason = String(fd.get("reason") ?? "");

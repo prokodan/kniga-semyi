@@ -20,7 +20,7 @@ const Body = z.object({
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await ctx.params;
-    const { family } = await requireFamily(token);
+    const { family } = await requireFamily(token, "edit");
     const { storyId, koFix, any } = Body.parse((await readJson(req)) ?? {});
     const chapters = await entityService().chapters(family.id);
     if (!chapters.some((c) => c.id === storyId)) throw new EntityError("not_found", "Глава не найдена");

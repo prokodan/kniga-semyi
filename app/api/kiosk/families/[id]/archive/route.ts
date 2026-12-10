@@ -10,7 +10,7 @@ const Body = z.object({ consent: z.boolean() });
 // Пишет families.archive_consent. Только для семей киоска.
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    await requireKioskApi();
+    await requireKioskApi(); // галочка согласия ставится на планшете — работа волонтёра (kiosk)
     const { id } = await ctx.params;
     const { consent } = Body.parse((await readJson(req)) ?? {});
     if (!(await getKioskStore().setArchiveConsent(id, consent))) throw new KioskError("not_found", "Карточка не найдена");

@@ -1,0 +1,122 @@
+// S1в: таблица «роль × действие» — все комбинации AUTH.md §7 / §10 п. 1 (и ADR 0003 §2). Меняешь права — меняешь строку здесь
+// и docs/AUTHZ.md §3 в том же PR. Коды: + можно · O нужен владелец · R нужен код ещё раз · G нужен break-glass · F нельзя.
+import { describe, expect, it } from "vitest";
+import { can, familyVerdict } from "./can";
+import { CENTER_ORG, FAMILY_ACTIONS, ORG_ACTIONS, SERVICE_ACTIONS, type Actor, type ActorKind, type FamilyRef, type Verdict } from "./types";
+
+const CODE: Record<string, Verdict> = { "+": "ok", O: "need_owner", R: "need_reauth", G: "need_grant", F: "forbidden" };
+const decode = (row: string) => row.trim().split(/\s+/).map((c) => CODE[c]);
+
+const FAM = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const family: FamilyRef = { id: FAM, orgId: CENTER_ORG, archiveConsent: true };
+
+const link: Actor = { kind: "link", familyId: FAM };
+const owner = (fresh: boolean): Actor => ({ kind: "member", familyId: FAM, role: "owner", accountId: "acc-1", fresh });
+const editor: Actor = { kind: "member", familyId: FAM, role: "editor", accountId: "acc-2", fresh: true };
+const viewer: Actor = { kind: "member", familyId: FAM, role: "viewer", accountId: "acc-3", fresh: true };
+const orgAdmin: Actor = { kind: "center", orgId: CENTER_ORG, role: "org_admin", via: "pin" };
+const volunteer: Actor = { kind: "center", orgId: CENTER_ORG, role: "volunteer", via: "pin", volunteerId: "v-1" };
+const operator: Actor = { kind: "operator", staffId: "staff-1", via: "staff" };
+const superadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "admin:abc", via: "pin", grants });
+const system: Actor = { kind: "system", job: "pipeline" };
+
+// Столбцы — FAMILY_ACTIONS по порядку:
+//                         read rec edit pay set links membr owner exp del move log
+const FAMILY_TABLE: [string, Actor, FamilyRef, string][] = [
+  ["ссылка семьи (гость = редактор, Р7)", link, family, "+ + + + O O O O O O O O"],
+  ["ссылка другой семьи", { kind: "link", familyId: OTHER }, family, "F F F F F F F F F F F F"],
+  ["владелец, код свежий", owner(true), family, "+ + + + + + + + + + + +"],
+  ["владелец, код старше 10 мин", owner(false), family, "+ + + + + R R R R R R +"],
+  ["редактор", editor, family, "+ + + + O O O O O O O O"],
+  ["читатель", viewer, family, "+ F F F O O O O O O O O"],
+  ["владелец другой семьи", { ...owner(true), familyId: OTHER } as Actor, family, "F F F F F F F F F F F F"],
+  ["центр: администратор, своя семья с archive_consent", orgAdmin, family, "+ F F F F F F F F F F F"],
+  ["центр: администратор, своя семья без archive_consent", orgAdmin, { ...family, archiveConsent: false }, "F F F F F F F F F F F F"],
+  ["центр: администратор, семья не центра", orgAdmin, { id: FAM, orgId: null, archiveConsent: true }, "F F F F F F F F F F F F"],
+  ["центр: волонтёр, своя семья", volunteer, family, "+ + F F F F F F F F F F"],
+  ["центр: волонтёр, чужая организация", { ...volunteer, orgId: "other" } as Actor, family, "F F F F F F F F F F F F"],
+  ["оператор", operator, family, "F F F F F + F + F + F F"],
+  ["суперадмин без гранта", superadmin([]), family, "G F F F F + F + F + F F"],
+  ["суперадмин с грантом на эту семью", superadmin([FAM]), family, "+ F F F F + F + F + F F"],
+  ["суперадмин с грантом на другую семью", superadmin([OTHER]), family, "G F F F F + F + F + F F"],
+  ["system: фоновая задача", system, family, "+ + + F F F F F F + + F"],
+];
+
+//                                     view archive manage kiosk
+const ORG_TABLE: [string, Actor, string, string][] = [
+  ["центр: администратор", orgAdmin, CENTER_ORG, "+ + + F"],
+  ["центр: администратор чужой организации", orgAdmin, "other", "F F F F"],
+  ["центр: волонтёр (KIOSK_PIN)", volunteer, CENTER_ORG, "F + F +"],
+  ["ссылка семьи", link, CENTER_ORG, "F F F F"],
+  ["владелец", owner(true), CENTER_ORG, "F F F F"],
+  ["оператор", operator, CENTER_ORG, "F F F F"],
+  ["суперадмин (ADMIN_PIN не открывает центр, А1е)", superadmin([FAM]), CENTER_ORG, "F F F F"],
+  ["system", system, CENTER_ORG, "F F F F"],
+];
+
+//                                     view manage refund open_grant
+const SERVICE_TABLE: [string, Actor, string][] = [
+  ["суперадмин (ADMIN_PIN)", superadmin([]), "+ + + +"],
+  ["оператор", operator, "+ + + F"],
+  ["ссылка семьи", link, "F F F F"],
+  ["владелец", owner(true), "F F F F"],
+  ["центр: администратор (CENTER_PIN не открывает админку)", orgAdmin, "F F F F"],
+  ["центр: волонтёр", volunteer, "F F F F"],
+  ["system", system, "F F F F"],
+];
+
+describe("can(): семья — роль × действие", () => {
+  for (const [name, actor, fam, row] of FAMILY_TABLE) {
+    it(name, () => {
+      expect(FAMILY_ACTIONS.map((action) => can(actor, { action, family: fam }))).toEqual(decode(row));
+    });
+  }
+});
+
+describe("can(): организация — роль × действие", () => {
+  for (const [name, actor, org, row] of ORG_TABLE) {
+    it(name, () => {
+      expect(ORG_ACTIONS.map((action) => can(actor, { action, org }))).toEqual(decode(row));
+    });
+  }
+});
+
+describe("can(): сервис — роль × действие", () => {
+  for (const [name, actor, row] of SERVICE_TABLE) {
+    it(name, () => {
+      expect(SERVICE_ACTIONS.map((action) => can(actor, { action }))).toEqual(decode(row));
+    });
+  }
+});
+
+describe("таблица полная", () => {
+  it("каждая строка — на все действия своего ресурса", () => {
+    for (const [, , , row] of FAMILY_TABLE) expect(decode(row)).toHaveLength(FAMILY_ACTIONS.length);
+    for (const [, , , row] of ORG_TABLE) expect(decode(row)).toHaveLength(ORG_ACTIONS.length);
+    for (const [, , row] of SERVICE_TABLE) expect(decode(row)).toHaveLength(SERVICE_ACTIONS.length);
+  });
+  it("в таблице есть все виды Actor", () => {
+    const kinds = new Set<ActorKind>([...FAMILY_TABLE, ...ORG_TABLE, ...SERVICE_TABLE].map((r) => r[1].kind));
+    expect([...kinds].sort()).toEqual(["center", "link", "member", "operator", "superadmin", "system"]);
+  });
+});
+
+describe("закрыто по умолчанию", () => {
+  it("действие не того ресурса или неизвестное — forbidden даже суперадмину", () => {
+    const sa = superadmin([FAM]);
+    expect(can(sa, { action: "read", org: CENTER_ORG } as never)).toBe("forbidden");
+    expect(can(sa, { action: "org_view" } as never)).toBe("forbidden");
+    expect(can(sa, { action: "service_view", family } as never)).toBe("forbidden");
+    expect(can(sa, { action: "drop_database" } as never)).toBe("forbidden");
+  });
+  it("грант сравнивается без учёта регистра id", () => {
+    expect(can(superadmin([FAM]), { action: "read", family: { id: FAM.toUpperCase() } })).toBe("ok");
+  });
+});
+
+describe("familyVerdict = can() S1б (lib/auth/roles): гость по ссылке без флага не меняется", () => {
+  it("ссылка — права редактора", () => {
+    expect(["read", "record", "edit", "pay"].map((a) => familyVerdict({ via: "link" }, a as never))).toEqual(["ok", "ok", "ok", "ok"]);
+  });
+});

@@ -12,7 +12,7 @@ const Body = z.object({ action: z.literal("confirm"), type: z.literal("entity"),
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await ctx.params;
-    const { family } = await requireFamily(token);
+    const { family } = await requireFamily(token, "edit");
     const body = Body.parse((await readJson(req)) ?? {});
     const done = await confirmByFamily(family.id, { type: body.type, id: body.id });
     return ok({ ...done, message: "Отметили: проверено семьёй" });

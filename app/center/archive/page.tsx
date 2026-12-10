@@ -104,7 +104,7 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
 }
 
 export default async function CenterArchivePage({ searchParams }: { searchParams: Search }) {
-  await requireCenter();
+  await requireCenter("org_archive");
   const hideDemo = (await searchParams).demo === "hide";
 
   let list: ArchiveFamily[] | null = null;

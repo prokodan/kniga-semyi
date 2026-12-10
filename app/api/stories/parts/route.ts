@@ -23,7 +23,7 @@ const Body = AudioPartSchema.extend({
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw));
+    const view = await requireFamily(familyToken(req, raw), "record");
     const body = Body.parse(raw ?? {});
     const st = findStoryteller(view, body.storytellerId);
     if (!(await recordingAllowed(view, st))) throw new AccessError("consent_required", "Сначала нужно согласие рассказчика на запись");

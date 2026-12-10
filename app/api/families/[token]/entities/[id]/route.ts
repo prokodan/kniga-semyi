@@ -10,7 +10,7 @@ export const maxDuration = 60;
 export async function PATCH(req: Request, ctx: { params: Promise<{ token: string; id: string }> }) {
   try {
     const { token, id } = await ctx.params;
-    const { family } = await requireFamily(token);
+    const { family } = await requireFamily(token, "edit");
     const body = EntityBody.parse((await readJson(req)) ?? {});
     const { langs, shown, opts } = bookOf(family);
     const change = await entityService().edit(family.id, id, body, opts);

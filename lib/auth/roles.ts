@@ -3,29 +3,29 @@
 // Ссылка семьи с токеном остаётся гостевым входом с правами редактора (Р7): запись, правки, оплата — да; настройки,
 // удаление, экспорт, смена владельца — нет. Опасные действия — только аккаунт-владелец и код не старше 10 минут.
 
-export type FamilyRole = "owner" | "editor" | "viewer";
-export const FAMILY_ROLES: readonly FamilyRole[] = ["owner", "editor", "viewer"];
+// S1в: таблица прав теперь одна — lib/authz (can.ts, docs/AUTHZ.md). Здесь — прежние имена S1б для lib/auth и экранов.
+import { DANGEROUS as AUTHZ_DANGEROUS, familyVerdict, type FamilyAccess } from "@/lib/authz/can";
+import type { FamilyRole as AuthzFamilyRole, Verdict as AuthzVerdict } from "@/lib/authz/types";
+
+export type FamilyRole = AuthzFamilyRole;
+export { FAMILY_ROLES } from "@/lib/authz/types";
 
 /** Кто пришёл к семье: по ссылке с токеном или аккаунтом с ролью. fresh — последний код не старше 10 минут. */
-export type FamilyActor = { via: "link" } | { via: "account"; role: FamilyRole; fresh: boolean };
+export type FamilyActor = FamilyAccess;
 
 export type Need = "read" | "record" | "edit" | "pay" | "settings" | "manage_members" | "transfer_owner" | "export" | "delete";
 
 /** Опасные действия (Р6): нужен аккаунт-владелец и свежий код. */
-export const DANGEROUS: ReadonlySet<Need> = new Set<Need>(["manage_members", "transfer_owner", "export", "delete"]);
-
-const EDITOR: ReadonlySet<Need> = new Set<Need>(["read", "record", "edit", "pay"]);
-const VIEWER: ReadonlySet<Need> = new Set<Need>(["read"]);
+export const DANGEROUS: ReadonlySet<Need> = new Set<Need>(
+  (["manage_members", "transfer_owner", "export", "delete"] as const).filter((n) => AUTHZ_DANGEROUS.has(n)),
+);
 
 /** ok — можно; need_owner — нужен вход владельца; need_reauth — владелец, но нужен код ещё раз; forbidden — роли не хватает. */
-export type Verdict = "ok" | "need_owner" | "need_reauth" | "forbidden";
+export type Verdict = Exclude<AuthzVerdict, "need_grant">;
 
+/** Права в семье — делегат lib/authz (familyVerdict): одна таблица правды. */
 export function can(actor: FamilyActor, need: Need): Verdict {
-  if (actor.via === "link") return EDITOR.has(need) ? "ok" : "need_owner";
-  if (actor.role === "owner") return DANGEROUS.has(need) && !actor.fresh ? "need_reauth" : "ok";
-  const allowed = actor.role === "editor" ? EDITOR : VIEWER;
-  if (allowed.has(need)) return "ok";
-  return need === "settings" || DANGEROUS.has(need) ? "need_owner" : "forbidden";
+  return familyVerdict(actor, need) as Verdict;
 }
 
 // ── привязка владельца (Р8): почта плательщика → почта из контакта → первый вошедший ──

@@ -8,7 +8,7 @@ export const maxDuration = 60;
 
 async function familyFor(req: Request, familyId: string, body: Record<string, unknown> | null) {
   const token = familyToken(req, body) ?? new URL(req.url).searchParams.get("token") ?? undefined;
-  const view = await requireFamily(token);
+  const view = await requireFamily(token, "read"); // собрать и скачать PDF — чтение книги
   if (view.family.id !== familyId) throw new AccessError("forbidden", "Ссылка семьи не подходит к этой книге");
   return view;
 }

@@ -7,6 +7,9 @@ import { notFound } from "next/navigation";
 import { TreeView } from "@/components/book/TreeView";
 import { CenterShell } from "@/components/center/Shell";
 import { requireCenter } from "@/app/api/center/_lib/http";
+import { can } from "@/lib/authz";
+import { orgOfSource } from "@/lib/authz/actor";
+import { actorFor } from "@/lib/authz/server";
 import { onBookModule } from "@/lib/book/view/audience";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { familyById } from "@/lib/book/view/load";
@@ -18,8 +21,6 @@ import { rowLang } from "@/lib/tree/rows";
 
 export const dynamic = "force-dynamic";
 
-/** Семьи, которые видит центр: записанные в центре (киоск). */
-const CENTER_SOURCES = new Set(["kiosk", "center"]);
 export const metadata: Metadata = {
   title: "Древо семьи · кабинет АКНЦ",
   robots: { index: false, follow: false },
@@ -32,7 +33,7 @@ export default async function CenterTreePage({
   params: Promise<{ familyId: string }>;
   searchParams: Promise<{ open?: string; focus?: string }>;
 }) {
-  await requireCenter();
+  await requireCenter("org_archive");
   const { familyId } = await params;
   const { open, focus } = await searchParams;
   if (!/^[0-9a-f-]{8,40}$/i.test(familyId)) notFound();
@@ -40,8 +41,11 @@ export default async function CenterTreePage({
   if (!view) notFound();
   const { family, storytellers, stories } = view;
   const ctx = { familyId: family.id, labs: family.labs };
-  // как архив кабинета: только семьи центра (киоск), давшие согласие на архив АКНЦ (А1е: источник проверяем и здесь)
-  if (!CENTER_SOURCES.has(String(family.source)) || !family.archive_consent || !onBookModule(family)) notFound();
+  // как архив кабинета: только семьи центра (киоск), давшие согласие на архив АКНЦ (А1е: источник проверяем и здесь) —
+  // решает lib/authz (S1в): центр читает семью своей организации только с archive_consent
+  const actor = await actorFor("center");
+  const ref = { id: family.id, orgId: orgOfSource(family.source), archiveConsent: family.archive_consent === true };
+  if (!actor || can(actor, { action: "read", family: ref }) !== "ok" || !onBookModule(family)) notFound();
 
   const viewer = storytellers[0]?.id ?? null;
   const opened =
