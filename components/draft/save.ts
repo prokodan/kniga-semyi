@@ -2,7 +2,7 @@ import "server-only";
 // Сохранение правки черновика (I6) и перезапуск только перевода.
 // Конвейер (I2) не меняем: проверка ссылки семьи и текущие поля — pipeline.view(),
 // запись правки — та же строка stories (Supabase или общая память процесса), перевод — runStep(id, "translate").
-import { getDbOrNull } from "@/lib/db";
+import { bookRepoOrNull } from "@/lib/db/book";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { dropStaleTranslations, pipeline, PipelineError, runStep, STATUS_MESSAGE } from "@/lib/pipeline";
 import type { Story } from "@/lib/types";
@@ -13,15 +13,10 @@ type DraftPatch = Pick<Story, "title" | "quote" | "text_ru" | "title_ko" | "quot
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo };
 
 async function writeStory(storyId: string, patch: DraftPatch): Promise<void> {
-  const db = getDbOrNull();
-  if (db) {
+  const repo = bookRepoOrNull(); // А3-5: область book
+  if (repo) {
     // #246: правка семьи → story_texts.origin = family в той же записи (зеркало читает заголовок, миграция 20261128213000)
-    const { error } = await db
-      .from("stories")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("id", storyId)
-      .setHeader("x-text-origin", "family");
-    if (error) throw new Error(`сохранение правки: ${error.message}`);
+    await repo.saveDraft(storyId, patch, new Date().toISOString());
     return;
   }
   // Локально без базы — та же карта историй, что у конвейера и интервью-агента (lib/pipeline/index.ts).

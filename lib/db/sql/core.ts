@@ -41,6 +41,27 @@ export function json(value: unknown): RawBuilder<JsonParam> {
 export const now = (): RawBuilder<string> => sql<string>`now()`;
 
 /**
+ * А3-5: замок до конца транзакции по строковому ключу — тот же, что берёт SQL-функция (`pg_advisory_xact_lock(hashtextextended(key, 0))`,
+ * chapter_refresh_claim): старый путь (rpc) и новый (Kysely) во время выкатки исключают друг друга. Только внутри withTx —
+ * в transaction mode пулера замок сессии запрещён (docs/REPOSITORY.md §2 п. 6), а этот снимается на commit / rollback.
+ */
+export async function xactLock(tx: DbOrTx, key: string): Promise<void> {
+  if (!tx.isTransaction) throw new Error("xactLock: только внутри withTx");
+  await sql`select pg_advisory_xact_lock(hashtextextended(cast(${key} as text), 0))`.execute(tx);
+}
+
+/**
+ * А3-5: заголовки запроса для триггеров, которые читают `request.headers` (так их видит PostgREST): story_texts.origin
+ * (`x-text-origin`, миграция 20261128213000). `set_config(…, true)` — только до конца этой транзакции (§2 п. 6), поэтому
+ * только внутри withTx; ключи — в нижнем регистре, как у PostgREST.
+ */
+export async function requestHeaders(tx: DbOrTx, headers: Record<string, string>): Promise<void> {
+  if (!tx.isTransaction) throw new Error("requestHeaders: только внутри withTx");
+  const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+  await sql`select set_config('request.headers', cast(${JSON.stringify(lower)} as text), true)`.execute(tx);
+}
+
+/**
  * Текст по пути внутри jsonb-колонки: `output #>> '{_file,bucket}'` (null, если пути нет). Само значение колонки не читается —
  * для очистки кэша ИИ (тексты и картинки семей не должны попадать в выборку). column — имя колонки; path — константы кода.
  */

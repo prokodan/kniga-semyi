@@ -29,7 +29,7 @@ import { NO_LINK, isLinkGap, linkGap, linkHash, linkable, narratorWords, nextCha
 import { makeLink } from "@/lib/book/level/link-run";
 import { isShownChapter } from "@/lib/book/level/review";
 import { narratorGender } from "@/lib/book/narrator";
-import { bookLangs, loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
+import { bookLangs, withStoryTexts } from "@/lib/book/texts";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
@@ -49,6 +49,7 @@ import { JudgeUnratedError, assembleOnce, readerText, type OriginSource } from "
 import type { ChapterChecks, CheckIssue, Composed } from "./checks";
 import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
 import { BUCKETS } from "@/lib/db";
+import { bookRepoFor, type BookRepo } from "@/lib/db/book";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
 import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, type TimedWord } from "./align";
 import { readTouched } from "./fragments";
@@ -168,30 +169,31 @@ interface Loaded {
  * deferred_followup (служебные поля конвейера), audio_parts, transcript_live, asr_unsure (запись и расшифровка).
  * Новая колонка, которая понадобится сборке, — в этот список (иначе её не будет в строке: проверяет job.test.ts).
  */
-export const STORY_SOURCE_COLS =
-  "id, family_id, storyteller_id, question_id, block, audio_url, duration_sec, transcript, text_ru, text_ko, title, title_ko, quote, quote_ko, facts, followups, status, error, sort_order, created_at, updated_at, parent_story_id, addition_pending, question_text, touched, fragments";
-/** А1г № 5: колонки family_entities для сборки (имена, описание, связи с рассказами); без фото, годов жизни, пола, места рождения. */
-export const ENTITY_SOURCE_COLS = "id, family_id, kind, name_ru, name_ko, name_kk, description, story_ids, source, updated_at, same_as";
+// А3-5: сами списки (и ENTITY_SOURCE_COLS — колонки family_entities для сборки: имена, описание, связи с рассказами; без фото,
+// годов жизни, пола, места рождения) — в lib/db/book/supabase.ts: их читают оба пути области book (supabase-js и Kysely).
+export { STORY_SOURCE_COLS, ENTITY_SOURCE_COLS } from "@/lib/db/book/supabase";
 
+/** Источник главы раздела. А3-5: запросы — область book (lib/db/book; Kysely при repo_sql, иначе этот клиент). */
 export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Promise<Loaded | null> {
-  const { data: family } = await db.from("families").select("id, labs, source, book_langs, culture_packs").eq("id", key.familyId).maybeSingle();
+  return loadSource(bookRepoFor(db), key);
+}
+
+async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | null> {
+  const family = await repo.assembleFamily(key.familyId);
   if (!family) return null;
   const fam = family as { id: string; source: FamilySource; labs?: string[]; book_langs?: BookLang[]; culture_packs?: string[] };
-  const { data: st } = await db.from("storytellers").select("*").eq("id", key.storytellerId).maybeSingle();
+  const st = await repo.storyteller(key.storytellerId);
   if (!st) return null;
   const teller = st as { name: string; gender?: "f" | "m" | null; entity_id?: string | null; birth_year?: number | null };
   // #677: глава собирается из всех рассказов рассказчика — свои истории минус унесённые куски + чужие куски о главе
   // (multi-topic.ts)
-  const { data: rows, error } = await db.from("stories").select(STORY_SOURCE_COLS).eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId);
-  if (error) throw new Error(`stories: ${error.message}`);
-  const fetched = (rows ?? []) as Story[];
+  const fetched = await repo.tellerStories(key.familyId, key.storytellerId);
   const top = fetched.filter((s) => !s.parent_story_id && s.block);
   const all = top.filter((s) => s.block === key.block);
   const ready = all.filter((s) => s.status === "ready");
   const readyAll = top.filter((s) => s.status === "ready");
-  const texts = await loadStoryTexts(db, readyAll.map((s) => s.id));
-  const { data: ents } = await db.from("family_entities").select(ENTITY_SOURCE_COLS).eq("family_id", key.familyId);
-  const entities = ((ents ?? []) as (FamilyEntity & { same_as?: string | null })[]).filter((e) => !e.same_as);
+  const texts = await repo.storyTexts(readyAll.map((s) => s.id));
+  const entities = (await repo.sourceEntities(key.familyId)).filter((e) => !e.same_as);
   const packs = fam.culture_packs?.length ? fam.culture_packs : [...DEFAULT_CULTURE_PACKS];
   const bank = new Map(resolveBankV2(packs, "ru").map((q) => [q.id, q.ru]));
   const textsAll = readyAll.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim());
@@ -251,33 +253,23 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
     active: all.some((s) => ACTIVE.includes(s.status)),
     newest: ready.map((s) => s.updated_at).sort().at(-1) ?? "",
     ...(fragments ? { fragments } : {}),
-    skipped: await skippedOf(db, key.storytellerId),
+    skipped: await skippedOf(repo, key.storytellerId),
   };
 }
 
 /** #894: пропущенное рассказчиком во всех сессиях (как lib/book/complete-db.ts); сбой — пусто (пробелы как раньше). */
-async function skippedOf(db: SupabaseClient, storytellerId: string): Promise<string[]> {
+async function skippedOf(repo: BookRepo, storytellerId: string): Promise<string[]> {
   try {
-    const { data, error } = await db.from("sessions").select("state").eq("storyteller_id", storytellerId).order("started_at", { ascending: false }).limit(50);
-    if (error) return [];
-    return [...new Set(((data ?? []) as { state: { skipped_question_ids?: string[] } | null }[]).flatMap((r) => r.state?.skipped_question_ids ?? []))];
+    const data = await repo.sessionStates(storytellerId);
+    return [...new Set(data.flatMap((r) => r.state?.skipped_question_ids ?? []))];
   } catch {
     return [];
   }
 }
 
-const rowsOf = async (db: SupabaseClient, key: ChapterKey) => {
-  const { data, error } = await db.from("book_chapters").select("*").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId).eq("block", key.block);
-  if (error) throw new Error(`book_chapters: ${error.message}`);
-  return (data ?? []) as BookChapter[];
-};
+const rowsOf = (repo: BookRepo, key: ChapterKey) => repo.blockChapters(key);
 
-const upsert = async (db: SupabaseClient, key: ChapterKey, lang: BookLang, patch: Partial<BookChapter>) => {
-  const { error } = await db
-    .from("book_chapters")
-    .upsert({ family_id: key.familyId, storyteller_id: key.storytellerId, block: key.block, lang, ...patch }, { onConflict: "family_id,storyteller_id,block,lang" });
-  if (error) throw new Error(`book_chapters: ${error.message}`);
-};
+const upsert = (repo: BookRepo, key: ChapterKey, lang: BookLang, patch: Partial<BookChapter>) => repo.upsertChapter(key, lang, patch);
 
 const issuesOf = (checks: ChapterChecks): CheckIssue[] => checks.issues.slice(0, 40);
 
@@ -306,10 +298,10 @@ export function composedFromRow(row: Pick<BookChapter, "text" | "captions" | "ep
  * заход таймера отвечал «делать нечего» и строку не трогал. Запись только `source_hash` (тот же) двигает updated_at
  * триггером базы: «проверено при источнике X». Тексты, оценки и статус не меняются. Сбой записи шаг не роняет.
  */
-async function markChecked(db: SupabaseClient, key: ChapterKey, row: Pick<BookChapter, "lang" | "status" | "source_hash">, hash: string): Promise<void> {
+async function markChecked(repo: BookRepo, key: ChapterKey, row: Pick<BookChapter, "lang" | "status" | "source_hash">, hash: string): Promise<void> {
   if (row.source_hash !== hash || !["ready", "rejected", "failed"].includes(row.status)) return;
   try {
-    await upsert(db, key, row.lang as BookLang, { source_hash: hash });
+    await upsert(repo, key, row.lang as BookLang, { source_hash: hash });
   } catch (e) {
     console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: отметка «проверено» — ${errorText(e)}`);
   }
@@ -318,13 +310,15 @@ async function markChecked(db: SupabaseClient, key: ChapterKey, row: Pick<BookCh
 /** Один шаг сборки главы. Идемпотентен: те же истории → тот же хэш → шаг берётся из кэша или пропускается. */
 export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: ChapterKey, o: { deadline?: number } = {}): Promise<UnitResult> {
   if (!(LIFE_BLOCKS as readonly string[]).includes(key.block)) return { unit: "—", status: "нет такого раздела", more: false };
-  const loaded = await loadChapterSource(db, key);
+  // А3-5: запросы шага — область book (Kysely при repo_sql и DATABASE_URL, иначе этот клиент); db — ещё для аудио (align)
+  const repo = bookRepoFor(db);
+  const loaded = await loadSource(repo, key);
   if (!loaded) return { unit: "—", status: "нет семьи или рассказчика", more: false };
   const { src } = loaded;
   if (!src.stories.length) return { unit: "—", status: "нет готовых историй", more: false, ...(loaded.active ? { waiting: true as const } : {}) };
   if (loaded.active) return { unit: "—", status: "история раздела ещё в конвейере", more: false, waiting: true };
   const hash = sourceHash(src);
-  const rows = await rowsOf(db, key);
+  const rows = await rowsOf(repo, key);
   // #495: «главная» строка главы — на языке оригинала (ru — как всегда; kk — рассказ по-казахски)
   const base: BookLang = loaded.origin;
   const ru = rows.find((r) => r.lang === base);
@@ -338,7 +332,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // #530: рассказчик отвечает одним-двумя словами — связывать нечего: сразу рассказами, без расхода на модель
       const thin = thinChapter(src);
       if (thin) {
-        await upsert(db, key, base, {
+        await upsert(repo, key, base, {
           title: null,
           text: null,
           story_order: orderStories(src.stories, src.birthYear).map((x) => x.id),
@@ -353,14 +347,14 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           scores: loaded.fragments ? { fragments: loaded.fragments } : {},
         });
         const old = rows.filter((r) => r.lang !== base).map((r) => r.id);
-        if (old.length) await db.from("book_chapters").delete().in("id", old);
+        if (old.length) await repo.deleteChapters(old);
         // #548: у раздела «Слова внукам» дальше — перевод «Наказа» (фразы берутся из историй, глава для этого не нужна)
         return { unit: "assemble", status: "rejected", more: key.block === "legacy", note: "мало слов рассказчика — без модели" };
       }
       const res = await assembleOnce(rec.ai, src, null, opts);
       const status = res.checks.ok ? "checking" : res.checks.retryNote ? "assembling" : "rejected";
       await upsert(
-        db,
+        repo,
         key,
         base,
         ruPatch(res.composed, res.checks, {
@@ -373,14 +367,14 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       );
       // переводы старого текста главы больше не годятся (и прежняя главная строка, если язык оригинала сменился)
       const stale = rows.filter((r) => r.lang !== base).map((r) => r.id);
-      if (stale.length) await db.from("book_chapters").delete().in("id", stale);
+      if (stale.length) await repo.deleteChapters(stale);
       return { unit: "assemble", status, more: status !== "rejected" || key.block === "legacy" };
     }
     // 2. повтор с замечанием проверок (один)
     if (ru.status === "assembling") {
       const note = ru.checks.filter((c) => c.severity === "fail").map((c) => `• ${c.detail}`).join("\n").slice(0, 1200);
       if (ru.attempts >= 2 || !note) {
-        await upsert(db, key, base, { status: "rejected", source_hash: hash });
+        await upsert(repo, key, base, { status: "rejected", source_hash: hash });
         return { unit: "retry", status: "rejected", more: key.block === "legacy" };
       }
       const res = await assembleOnce(rec.ai, src, note, opts);
@@ -388,7 +382,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       const status = res.checks.ok ? "checking" : "rejected";
       // повтор хуже первой попытки — оставляем текст первой (он всё равно отклонён, но ближе к историям)
       const better = res.checks.ok || fails(res.checks.issues) <= fails(ru.checks);
-      await upsert(db, key, base, {
+      await upsert(repo, key, base, {
         ...(better ? ruPatch(res.composed, res.checks, {}) : {}),
         source_hash: hash,
         gaps,
@@ -403,7 +397,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
     if (ru.status === "checking") {
       // чат D (#850): глава уже решена «главой» — литературная запись (запись → проверки кодом → судья фактов), потом ready
       const pending = readPolish(ru.scores);
-      if (pending && pending.stage !== "done" && pending.hash === hash) return await polishUnit(db, rec, key, loaded, ru, hash, pending, opts);
+      if (pending && pending.stage !== "done" && pending.hash === hash) return await polishUnit(repo, rec, key, loaded, ru, hash, pending, opts);
       const assembleModel = (ru.scores as { models?: { assemble?: string } }).models?.assemble;
       const avoid = assembleModel ? [assembleModel.replace(" (кэш)", "")].filter((m) => m && m !== "cache" && m !== "mock") : [];
       // #527: оценщик ответил не по формату — глава «не оценена», а не отклонена: остаётся «ждёт оценщика», таймер
@@ -413,7 +407,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       const judgeOpts = { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}) };
       const keepUnrated = async (e: JudgeUnratedError): Promise<UnitResult> => {
         const next: JudgeUnrated = { at: new Date().toISOString(), tries: (unrated?.tries ?? 0) + 1, reason: errorText(e) };
-        await upsert(db, key, base, {
+        await upsert(repo, key, base, {
           source_hash: hash,
           status: "checking",
           checks: [...ru.checks.filter((x) => x.check !== "coherence"), { check: "coherence", severity: "info", detail: `${UNRATED_STATUS}: оценщик ответил не по формату (попытка ${next.tries})` }],
@@ -434,7 +428,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       }
       const shows = pairwiseShowsChapter(p);
       const polishNext = shows && polishWanted(base);
-      await upsert(db, key, base, {
+      await upsert(repo, key, base, {
         source_hash: hash,
         status: shows ? (polishNext ? "checking" : "ready") : "rejected",
         checks: [
@@ -451,7 +445,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
     if (ru.status === "ready" || isShownChapter(ru)) {
       // 4а. #494: перевод главы ждёт обратного перевода другой моделью — по языку за заход
       const waiting = rows.find((r) => r.lang !== base && r.source_hash === hash && r.status === "checking");
-      if (waiting) return await backUnit(db, baseAi, key, ru, waiting, hash, opts);
+      if (waiting) return await backUnit(repo, baseAi, key, ru, waiting, hash, opts);
       // #495: рассказ по-казахски — русская глава переводом казахской (kk → ru); на остальных языках книги остаются
       // переводы историй. Рассказ по-русски — перевод на каждый язык книги, как было.
       const targets: BookLang[] = base === "ru" ? loaded.langs.filter((l) => l !== "ru") : ["ru"];
@@ -463,10 +457,10 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       const lang = todo[0];
       // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы; 8 — «Наказ» (#548)
       if (!lang) {
-        const linked = base === "ru" ? await linkUnit(db, rec, key, loaded, ru, rows, hash, opts) : null;
-        const next = linked ?? (await behestUnit(db, baseAi, key, loaded, ru, hash, opts)) ?? (await alignUnit(db, baseAi, key, loaded, ru, opts));
+        const linked = base === "ru" ? await linkUnit(repo, rec, key, loaded, ru, rows, hash, opts) : null;
+        const next = linked ?? (await behestUnit(repo, baseAi, key, loaded, ru, hash, opts)) ?? (await alignUnit(repo, db, baseAi, key, loaded, ru, opts));
         if (next) return next;
-        await markChecked(db, key, ru, hash); // #964: делать нечего — запоминаем «проверено при этом источнике»
+        await markChecked(repo, key, ru, hash); // #964: делать нечего — запоминаем «проверено при этом источнике»
         return { unit: "—", status: "готово", more: false };
       }
       const prev = rows.find((r) => r.lang === lang && r.source_hash === hash);
@@ -476,7 +470,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // #633: прошлый раунд не принят — лучшая попытка и замечание прежние, вход повтора тот же, а ключ ai_cache моделей
       // не знает: раунд получал из кэша ответ прошлого раунда и шёл вхолостую. Такой раунд зовём мимо кэша (again.repeat).
       const again = prev ? backRetryOf(prev) : null;
-      await upsert(db, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order, ...(again ? { scores: prev!.scores } : {}) });
+      await upsert(repo, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order, ...(again ? { scores: prev!.scores } : {}) });
       const fromKk = base === "kk";
       const avoid = again && TRANSLATION_POLICY.escalateModel ? again.avoid : [];
       const retryOpts = { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}), ...(again?.repeat ? { noCache: true } : {}) };
@@ -502,13 +496,13 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       );
       // #494: повтор не прошёл правила — остаётся лучшая попытка (она прошла правила); дальше не повторяем
       if (again && !t.ok) {
-        await upsert(db, key, lang, { ...again.best.row, source_hash: hash, status: "ready", scores: { ...again.best.scores, back: again.best.back, backRounds: again.rounds + 1 }, checks: backChecks(again.best.back, again.best.row.checks) });
+        await upsert(repo, key, lang, { ...again.best.row, source_hash: hash, status: "ready", scores: { ...again.best.scores, back: again.best.back, backRounds: again.rounds + 1 }, checks: backChecks(again.best.back, again.best.row.checks) });
         return { unit: `translate:${lang}`, status: "повтор не прошёл правила — лучшая попытка", more: true };
       }
       // #494: перевод на корейский / казахский прошёл правила — дальше обратный перевод (статус checking, глава ещё не
       // показывается); русский перевод казахской главы обратным переводом не проверяем — сразу ready
       const status = !t.ok ? "failed" : lang === "ru" ? "ready" : "checking";
-      await upsert(db, key, lang, {
+      await upsert(repo, key, lang, {
         source_hash: hash,
         title: t.title || null,
         text: t.text,
@@ -534,10 +528,10 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
     }
     // #548: глава «Слова внукам» не собрана (читатель видит рассказы) — «Наказ» всё равно переводим: фразы — из историй
     if (key.block === "legacy" && ru.status === "rejected") {
-      const b = await behestUnit(db, baseAi, key, loaded, ru, hash, opts);
+      const b = await behestUnit(repo, baseAi, key, loaded, ru, hash, opts);
       if (b) return b;
     }
-    await markChecked(db, key, ru, hash); // #964
+    await markChecked(repo, key, ru, hash); // #964
     return { unit: "—", status: ru.status, more: false };
   } catch (e) {
     if (e instanceof AiUnavailableError) return { unit: "—", status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
@@ -576,7 +570,7 @@ const polishWanted = (base: BookLang) => base === "ru";
  * Пока запись не решена, глава в статусе checking (семья видит рассказы, как во время оценки); таймер повторяет зависший
  * заход (ASSEMBLE_STALE_MS). Итог всегда — ready: применена запись или осталась исходная глава.
  */
-async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModels>, key: ChapterKey, loaded: Loaded, ru: BookChapter, hash: string, p: StoredPolish, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
+async function polishUnit(repo: BookRepo, rec: ReturnType<typeof recordModels>, key: ChapterKey, loaded: Loaded, ru: BookChapter, hash: string, p: StoredPolish, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
   const chapter = composedFromRow(ru);
   const finish = async (applied: boolean, issues: PolishIssue[], extra: Partial<StoredPolish>, patch: Partial<BookChapter> = {}): Promise<UnitResult> => {
     const detail = applied
@@ -586,7 +580,7 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     delete stored.candidate;
     // W2: запись вернула слова рассказа там, где сборщик их исказил, — отдельной строкой отчёта
     const fixed = applied ? restoredReport(stored.restored) : "";
-    await upsert(db, key, ru.lang, {
+    await upsert(repo, key, ru.lang, {
       ...patch,
       source_hash: hash,
       status: "ready",
@@ -600,7 +594,7 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
   const retry = async (issues: PolishIssue[], extra: Partial<StoredPolish>): Promise<UnitResult> => {
     const next: StoredPolish = { ...p, ...extra, stage: "polish", attempt: attempt + 1, note: polishRetryNote(issues), issues };
     delete next.candidate;
-    await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: next } });
+    await upsert(repo, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: next } });
     return { unit: "polish", status: "checking", more: true, note: `повтор записи с замечанием: ${polishReasons(issues).slice(0, 160)}` };
   };
   try {
@@ -608,7 +602,7 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
       const d = await polishDraft(rec.ai, loaded.src, chapter, opts, p.note);
       const models = { polish: d.model || rec.models.polish };
       if (d.issues.length || !d.polished) return attempt < POLISH_ATTEMPTS ? await retry(d.issues, { lengthRatio: d.lengthRatio, models }) : await finish(false, d.issues, { lengthRatio: d.lengthRatio, models });
-      await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, stage: "judge", candidate: readerText(d.polished), lengthRatio: d.lengthRatio, models } satisfies StoredPolish } });
+      await upsert(repo, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, stage: "judge", candidate: readerText(d.polished), lengthRatio: d.lengthRatio, models } satisfies StoredPolish } });
       return { unit: "polish", status: "checking", more: true, note: "запись прошла проверки кодом — судья фактов" };
     }
     // этап judge: судья фактов — другая модель (не та, что редактировала)
@@ -627,7 +621,7 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
       if (!(e instanceof AiUnavailableError)) throw e;
       const tries = (p.judgeTries ?? 0) + 1;
       if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "judge", detail: `судья фактов не ответил ${tries} раза: ${errorText(e)}` }], { judgeTries: tries });
-      await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, judgeTries: tries } } });
+      await upsert(repo, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, judgeTries: tries } } });
       return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
     }
     const issues = factIssues(facts);
@@ -642,7 +636,7 @@ async function polishUnit(db: SupabaseClient, rec: ReturnType<typeof recordModel
     // модель записи недоступна — таймер повторит; после POLISH_JUDGE_TRIES неудач — исходная глава (не держим главу)
     const tries = (p.polishTries ?? 0) + 1;
     if (tries >= POLISH_JUDGE_TRIES) return await finish(false, [{ rule: "empty", detail: `модель записи не ответила ${tries} раза: ${errorText(e)}` }], { polishTries: tries });
-    await upsert(db, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, polishTries: tries } } });
+    await upsert(repo, key, ru.lang, { source_hash: hash, status: "checking", scores: { ...ru.scores, polish: { ...p, polishTries: tries } } });
     return { unit: "polish", status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
   }
 }
@@ -698,7 +692,7 @@ const backChecks = (back: StoredBack, checks: BookChapter["checks"]) =>
  * /admin/chapters). ИИ недоступен — попытку повторит таймер; после MAX_BACK_ATTEMPTS перевод показывается без проверки
  * (scores.back.error).
  */
-async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookChapter, tr: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
+async function backUnit(repo: BookRepo, ai: Ai, key: ChapterKey, ru: BookChapter, tr: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult> {
   const lang = tr.lang as Exclude<BookLang, "ru">;
   const scores = (tr.scores ?? {}) as { models?: { translate?: string }; backAttempts?: number };
   const translator = plainModel(scores.models?.translate);
@@ -716,11 +710,11 @@ async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookCha
     // остался major или смысл ≤ порога — ещё раунд повтора (абзацы или глава), если раунды не кончились
     const note = best.back.review && rounds < TRANSLATION_POLICY.paragraphAttempts ? backNote(best.back) : null;
     if (note) {
-      await upsert(db, key, lang, { source_hash: hash, status: "translating", scores: { ...tr.scores, backAttempts: tries, back: stored, backNote: note, backBest: best, backRounds: rounds } });
+      await upsert(repo, key, lang, { source_hash: hash, status: "translating", scores: { ...tr.scores, backAttempts: tries, back: stored, backNote: note, backBest: best, backRounds: rounds } });
       return { unit: `back:${lang}`, status: `повтор перевода с замечанием (раунд ${rounds + 1})`, more: true, note: `смысл ${b.meaning ?? "—"}, major ${b.major.length}, спорно ${b.disputed.length}` };
     }
     const final = { ...cleanScores(best.scores), back: best.back, backRounds: rounds, backAttempts: tries };
-    await upsert(db, key, lang, { ...(best === cur ? {} : best.row), source_hash: hash, status: "ready", scores: final, checks: backChecks(best.back, best.row.checks) });
+    await upsert(repo, key, lang, { ...(best === cur ? {} : best.row), source_hash: hash, status: "ready", scores: final, checks: backChecks(best.back, best.row.checks) });
     return {
       unit: `back:${lang}`,
       status: `${best === cur ? "ready" : "ready — лучшая из попыток"}${best.back.review ? " — проверить перевод, главой не показываем" : ""}`,
@@ -730,10 +724,10 @@ async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookCha
   } catch (e) {
     if (!(e instanceof AiUnavailableError)) throw e;
     if (tries >= MAX_BACK_ATTEMPTS) {
-      await upsert(db, key, lang, { source_hash: hash, status: "ready", scores: { ...tr.scores, backAttempts: tries, back: { meaning: null, major: [], minor: 0, review: false, model: "", error: errorText(e) } } });
+      await upsert(repo, key, lang, { source_hash: hash, status: "ready", scores: { ...tr.scores, backAttempts: tries, back: { meaning: null, major: [], minor: 0, review: false, model: "", error: errorText(e) } } });
       return { unit: `back:${lang}`, status: "ready — без обратного перевода", more: true, note: errorText(e) };
     }
-    await upsert(db, key, lang, { source_hash: hash, scores: { ...tr.scores, backAttempts: tries } });
+    await upsert(repo, key, lang, { source_hash: hash, scores: { ...tr.scores, backAttempts: tries } });
     return { unit: `back:${lang}`, status: "ИИ недоступен — повторит таймер", more: false, note: errorText(e) };
   }
 }
@@ -744,7 +738,7 @@ async function backUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, ru: BookCha
  * заход. Результат — в scores.behest главной строки (её пересборка сбрасывает и перевод). Фраза без годного перевода
  * остаётся только на языке рассказа. null — делать нечего. Сбой перевода главу не роняет: «Наказ» остаётся как был.
  */
-async function behestUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Loaded, main: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult | null> {
+async function behestUnit(repo: BookRepo, ai: Ai, key: ChapterKey, loaded: Loaded, main: BookChapter, hash: string, opts: { familyId: string; deadline?: number }): Promise<UnitResult | null> {
   if (key.block !== "legacy") return null;
   try {
     const origin = loaded.origin;
@@ -760,7 +754,7 @@ async function behestUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: L
     const current: StoredBehest = stored?.hash === want ? stored : { hash: want, origin, langs: [], phrases: phrases.map((p) => ({ text: p.text, storyId: p.storyId, tr: {} })) };
     if (!phrases.length) {
       if (!stored || stored.hash === want) return null;
-      await upsert(db, key, main.lang, { source_hash: hash, scores: { ...main.scores, behest: current } });
+      await upsert(repo, key, main.lang, { source_hash: hash, scores: { ...main.scores, behest: current } });
       return { unit: "behest", status: "фраз «Наказа» нет", more: false };
     }
     const lang = targets.find((l) => !current.langs.includes(l));
@@ -782,7 +776,7 @@ async function behestUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: L
       langs: [...current.langs, lang],
       phrases: current.phrases.map((p, i) => ({ ...p, tr: t.texts[i] ? { ...p.tr, [lang]: t.texts[i]! } : p.tr })),
     };
-    await upsert(db, key, main.lang, { source_hash: hash, scores: { ...main.scores, behest: next } });
+    await upsert(repo, key, main.lang, { source_hash: hash, scores: { ...main.scores, behest: next } });
     const done = t.texts.filter(Boolean).length;
     return { unit: `behest:${lang}`, status: `«Наказ»: переведено ${done} из ${phrases.length}`, more: true, ...(t.reasons.length ? { note: t.reasons.join("; ").slice(0, 200) } : {}) };
   } catch (e) {
@@ -799,7 +793,7 @@ async function behestUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: L
  * (не в stories: правка строки истории сдвигает её updated_at, и таймер пересобирал бы главы по кругу).
  * Не нашли надёжно / нет файла — секунды null: плеер играет весь рассказ. null — делать нечего.
  */
-async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Loaded, main: BookChapter, opts: { familyId: string; deadline?: number }): Promise<UnitResult | null> {
+async function alignUnit(repo: BookRepo, db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Loaded, main: BookChapter, opts: { familyId: string; deadline?: number }): Promise<UnitResult | null> {
   const stored = (main.scores as { fragments?: { in?: (MovedPiece & { seconds?: unknown })[] } } | null)?.fragments;
   const todo = (stored?.in ?? []).findIndex((p) => p.spans?.length && !Array.isArray(p.seconds));
   if (!stored || todo < 0) return null;
@@ -807,12 +801,11 @@ async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Lo
   let seconds: PieceSeconds[] = [];
   let note = "";
   try {
-    const { data: top } = await db.from("stories").select("*").eq("id", piece.storyId);
-    const { data: kids } = await db.from("stories").select("*").eq("parent_story_id", piece.storyId);
-    const story = ((top ?? []) as Story[])[0];
+    const { top, kids } = await repo.storyWithKids(piece.storyId);
+    const story = top[0];
     if (!story) throw new Error("исходного рассказа нет");
     // ответы — как у сборщика (answersOf): основной, потом ответы на уточнения; у каждого — своя запись
-    const children = ((kids ?? []) as Story[]).filter((c) => c.audio_url && c.status !== "skipped");
+    const children = kids.filter((c) => c.audio_url && c.status !== "skipped");
     const sources = [
       { text: story.transcript ?? "", audio: story.audio_url, duration: story.duration_sec, parts: audioPartsOf(story) },
       ...(story.followups ?? []).map((f) => {
@@ -856,7 +849,7 @@ async function alignUnit(db: SupabaseClient, ai: Ai, key: ChapterKey, loaded: Lo
   const next = { ...stored, in: stored.in!.map((p, i) => (i === todo ? { ...p, seconds } : p)) };
   // 1D: source_hash обязателен — upsert проверяет NOT NULL у строки вставки до ON CONFLICT; без него запись секунд падала
   // («null value in column source_hash»), шаг align повторялся каждым заходом, а отметка chapter_refresh не закрывалась
-  await upsert(db, key, main.lang, { source_hash: main.source_hash, scores: { ...main.scores, fragments: next } });
+  await upsert(repo, key, main.lang, { source_hash: main.source_hash, scores: { ...main.scores, fragments: next } });
   const found = seconds.filter(Boolean).length;
   return { unit: "align", status: `секунды куска: ${found} из ${seconds.length}`, more: true, ...(note ? { note } : {}) };
 }
@@ -893,7 +886,7 @@ async function downloadAudio(db: SupabaseClient, url: string): Promise<{ base64:
  * null — делать нечего. Сбой записи (колонок ещё нет — миграция не применена) главу не роняет: она остаётся без связки.
  */
 async function linkUnit(
-  db: SupabaseClient,
+  repo: BookRepo,
   rec: ReturnType<typeof recordModels>,
   key: ChapterKey,
   loaded: Loaded,
@@ -903,9 +896,7 @@ async function linkUnit(
   opts: { familyId: string; deadline?: number },
 ): Promise<UnitResult | null> {
   try {
-    const { data, error } = await db.from("book_chapters").select("*").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId).eq("lang", "ru");
-    if (error) throw new Error(`book_chapters: ${error.message}`);
-    const ruRows = (data ?? []) as BookChapter[];
+    const ruRows = await repo.tellerRuChapters(key.familyId, key.storytellerId);
     const prev = linkable(key.block) ? previousChapter(key.block, ruRows, ORDER) : null;
     const want = prev && isShownChapter(prev) && prev.text?.trim() && ru.text?.trim() ? linkHash(prev.source_hash, hash, prev.block) : NO_LINK;
 
@@ -914,10 +905,10 @@ async function linkUnit(
       // #656: пробел «связку не на чем строить» живёт в gaps главы, пока связка не построена
       const gapsWith = (gap: LinkGap | null) => ({ gaps: [...(ru.gaps ?? []).filter((g) => !isLinkGap(g)), ...(gap ? [gap as unknown as BookChapter["gaps"][number]] : [])] });
       if (want === NO_LINK || !prev) {
-        await upsert(db, key, "ru", { source_hash: hash, link: null, link_hash: NO_LINK, ...gapsWith(null) });
+        await upsert(repo, key, "ru", { source_hash: hash, link: null, link_hash: NO_LINK, ...gapsWith(null) });
         return { unit: "link", status: "связки нет — перед главой нет главы", more: true };
       }
-      const before = await loadChapterSource(db, { ...key, block: prev.block });
+      const before = await loadSource(repo, { ...key, block: prev.block });
       const made = await makeLink(
         rec.ai,
         { src: loaded.src, chapterText: ru.text ?? "", previousBlock: prev.block, previousText: prev.text ?? "" },
@@ -932,7 +923,7 @@ async function linkUnit(
       );
       const first = spineFor(loaded.src.packs, key.block).find((i) => i.level === "must") ?? null;
       const gap = made.link ? null : linkGap({ block: key.block, previous: prev.block, reasons: made.reasons, firstItem: first });
-      await upsert(db, key, "ru", {
+      await upsert(repo, key, "ru", {
         source_hash: hash,
         link: made.link,
         link_hash: want,
@@ -949,7 +940,7 @@ async function linkUnit(
       const target = link ? want : NO_LINK;
       if ((tr.link_hash ?? null) === target) continue;
       if (!link) {
-        await upsert(db, key, tr.lang, { source_hash: hash, link: null, link_hash: NO_LINK });
+        await upsert(repo, key, tr.lang, { source_hash: hash, link: null, link_hash: NO_LINK });
         continue;
       }
       const lang = tr.lang as Exclude<BookLang, "ru">;
@@ -965,7 +956,7 @@ async function linkUnit(
         opts,
       );
       const text = t.ok ? t.text.replace(/\s+/g, " ").trim() : "";
-      await upsert(db, key, lang, { source_hash: hash, link: text || null, link_hash: want });
+      await upsert(repo, key, lang, { source_hash: hash, link: text || null, link_hash: want });
       return { unit: `link:${lang}`, status: text ? "связка переведена" : "связка не переведена — перевод главы без неё", more: true };
     }
 
@@ -987,25 +978,17 @@ async function linkUnit(
  * #677: разделы, связанные кусками с недавно изменёнными рассказами. Для рассказчиков из newest читаем рассказы с разметкой: рассказ с куском в раздел T изменился → T «изменился» тогда же; в разделе T изменился
  * рассказ → раздел рассказа с куском в T «изменился» тогда же. Колонки touched ещё нет / ошибка — ничего не добавляем.
  */
-async function addFragmentNeighbours(db: SupabaseClient, newest: Map<string, { key: ChapterKey; at: string }>, now: number): Promise<void> {
+async function addFragmentNeighbours(repo: BookRepo, newest: Map<string, { key: ChapterKey; at: string }>, now: number): Promise<void> {
   const tellers = [...new Set([...newest.values()].map((v) => v.key.storytellerId))];
   if (!tellers.length) return;
   try {
-    const { data, error } = await db
-      .from("stories")
-      .select("id, family_id, storyteller_id, block, parent_story_id, updated_at, touched")
-      .in("storyteller_id", tellers)
-      .not("touched", "is", null)
-      .limit(500);
-    if (error) return;
-    const rows = (data ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock | null; updated_at: string; touched?: unknown }[];
+    const rows = await repo.touchedStories(tellers);
     const keyOf = (k: ChapterKey) => `${k.familyId}|${k.storytellerId}|${k.block}`;
     // Раздел будим, если у него есть глава или свежие рассказы — либо (#735) раскладка уже унесла в него кусок: у
     // главы-источника он записан в scores.fragments.out. Раздел без своих рассказов кусок принимает (глава из одних
     // кусков), но будить его по одной разметке нельзя: кусок мог остаться на месте, и раздел занимал бы место в заходе
     // таймера впустую (их всего ASSEMBLE_MAX_PER_RUN).
-    const { data: built } = await db.from("book_chapters").select("family_id, storyteller_id, block, scores").in("storyteller_id", tellers);
-    const chapters = (built ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock; scores?: unknown }[];
+    const chapters = await repo.tellerChapterScores(tellers);
     const hasChapter = new Set(chapters.map((c) => keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block })));
     const expects = new Set(
       chapters.flatMap((c) => {
@@ -1049,14 +1032,10 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
 
 /** То же, что dueChapters, но с since у каждого раздела (А2б: ключ идемпотентности таймера в очереди jobs). */
 export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Promise<DueChapter[]> {
+  const repo = bookRepoFor(db); // А3-5: область book
   const keyOf = (k: ChapterKey) => `${k.familyId}|${k.storytellerId}|${k.block}`;
   const out = new Map<string, DueChapter>();
-  const { data: busy, error: e1 } = await db
-    .from("book_chapters")
-    .select("family_id, storyteller_id, block, lang, status, updated_at, scores")
-    .gt("updated_at", new Date(now - ASSEMBLE_WINDOW_MS).toISOString());
-  if (e1) throw new Error(`book_chapters: ${e1.message}`);
-  const chapters = (busy ?? []) as Pick<BookChapter, "family_id" | "storyteller_id" | "block" | "lang" | "status" | "updated_at" | "scores">[];
+  const chapters = await repo.recentChapters(new Date(now - ASSEMBLE_WINDOW_MS).toISOString());
   const stale = new Date(now - ASSEMBLE_STALE_MS).toISOString();
   // #527: «не оценено» ждёт своей паузы — не занимает место в заходе таймера
   const paused = (c: (typeof chapters)[number]) => {
@@ -1069,18 +1048,9 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
     const k = { familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block };
     out.set(keyOf(k), { ...k, since: c.updated_at });
   }
-  const { data: stories, error: e2 } = await db
-    .from("stories")
-    .select("family_id, storyteller_id, block, updated_at")
-    .eq("status", "ready")
-    .is("parent_story_id", null)
-    .not("block", "is", null)
-    .gt("updated_at", new Date(now - ASSEMBLE_WINDOW_MS).toISOString())
-    .order("updated_at", { ascending: false })
-    .limit(300);
-  if (e2) throw new Error(`stories: ${e2.message}`);
+  const stories = await repo.recentReadyStories(new Date(now - ASSEMBLE_WINDOW_MS).toISOString());
   const newest = new Map<string, { key: ChapterKey; at: string }>();
-  for (const s of (stories ?? []) as { family_id: string; storyteller_id: string; block: LifeBlock; updated_at: string }[]) {
+  for (const s of stories) {
     const k = { familyId: s.family_id, storytellerId: s.storyteller_id, block: s.block };
     if (!newest.has(keyOf(k))) newest.set(keyOf(k), { key: k, at: s.updated_at });
   }
@@ -1088,12 +1058,11 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
   const langs = new Map<string, BookLang[]>();
   if (families.length) {
     // labs и источник — для chapterLangs (подфлаг third_lang, языки kk / смена языков — правило по источнику 2C-5)
-    const { data } = await db.from("families").select("id, labs, source, book_langs").in("id", families);
-    for (const f of (data ?? []) as { id: string; source: FamilySource; labs?: string[]; book_langs?: BookLang[] }[]) langs.set(f.id, chapterLangs(f));
+    for (const f of await repo.familiesLangs(families)) langs.set(f.id, chapterLangs(f));
   }
   // #677: глава зависит и от чужих рассказов — кусок из «Корней» о юности меняет главу «Юность»,
   // а первый свой рассказ в «Юности» позволяет унести кусок из «Корней». Такие разделы — тоже «история изменилась».
-  await addFragmentNeighbours(db, newest, now);
+  await addFragmentNeighbours(repo, newest, now);
   const delay = new Date(now - ASSEMBLE_DELAY_MS).toISOString();
   for (const [id, v] of newest) {
     if (out.has(id) || v.at > delay) continue; // история только что готова — ждём, вдруг сессия продолжается
@@ -1116,13 +1085,9 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
   const settled = chapters.filter((c) => c.lang === "ru" && (c.status === "ready" || c.status === "rejected") && c.updated_at <= stale);
   const tellers = [...new Set(settled.map((c) => c.storyteller_id))];
   if (tellers.length && out.size < ASSEMBLE_MAX_PER_RUN) {
-    const { data: light, error: e3 } = await db
-      .from("book_chapters")
-      .select("family_id, storyteller_id, block, lang, status, source_hash, link_hash, link, review")
-      .in("storyteller_id", tellers);
-    if (e3) throw new Error(`book_chapters (связки): ${e3.message}`);
+    const light = await repo.linkChapters(tellers);
     const byTeller = new Map<string, (LinkRow & { family_id: string; storyteller_id: string })[]>();
-    for (const r of (light ?? []) as (LinkRow & { family_id: string; storyteller_id: string })[]) byTeller.set(r.storyteller_id, [...(byTeller.get(r.storyteller_id) ?? []), r]);
+    for (const r of light) byTeller.set(r.storyteller_id, [...(byTeller.get(r.storyteller_id) ?? []), r]);
     for (const [storytellerId, rs] of byTeller) {
       const familyId = rs[0]!.family_id;
       // глава этого рассказчика ещё в работе — её цепочка сама дойдёт до связок

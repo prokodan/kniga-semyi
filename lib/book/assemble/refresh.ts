@@ -34,16 +34,18 @@ import {
   type RefreshReason,
   type RefreshRow,
 } from "./refresh-core";
-import { sqlRefreshStore } from "@/lib/db/chapter-refresh";
+import { bookRepoFor } from "@/lib/db/book";
 import { chapterRefreshEmpty } from "@/lib/db/refresh-queue";
 import { enqueueJob, jobsOn } from "@/lib/jobs/client";
 
-// А2б: хранилище очереди (таблица chapter_refresh и её функции) — порт в lib/db (правило долга: .from / .rpc вне lib/db
-// не добавляем; перенос уменьшает счётчики). Экспорт оставлен здесь — для прежних импортов.
-export { sqlRefreshStore };
+// А2б: хранилище очереди (таблица chapter_refresh) — порт в lib/db. А3-5: путь выбирает область book — Kysely (транзакции
+// вместо rpc chapter_refresh_mark / _claim / _finish) при repo_sql и DATABASE_URL, иначе прежний supabase-js с этим клиентом.
+// Имя оставлено прежним — для прежних импортов (cron assemble, chapter-status, refresh-jobs).
+export function sqlRefreshStore(db: SupabaseClient) {
+  return bookRepoFor(db).refreshStore();
+}
 
 const iso = (n: number) => new Date(n).toISOString();
-const match = (k: RefreshKey) => ({ family_id: k.familyId, storyteller_id: k.storytellerId, block: k.block });
 
 /** Чат 1D: порог предохранителя — CHAPTER_REFRESH_MAX_AGE_H (часы), по умолчанию 6. */
 export const maxAgeMs = () => refreshMaxAgeMs(process.env.CHAPTER_REFRESH_MAX_AGE_H);
@@ -62,10 +64,7 @@ export const CLOSED_COUNTER_KEY = "chapter_refresh_closed";
 export async function countClosed(db: SupabaseClient, n: number, now = Date.now()): Promise<void> {
   if (n <= 0) return;
   try {
-    const { data } = await db.from("app_settings").select("value").eq("key", CLOSED_COUNTER_KEY).maybeSingle();
-    const total = Number((data as { value?: { total?: unknown } } | null)?.value?.total ?? 0) || 0;
-    const { error } = await db.from("app_settings").upsert({ key: CLOSED_COUNTER_KEY, value: { total: total + n, last_at: iso(now) }, updated_at: iso(now) }, { onConflict: "key" });
-    if (error) throw new Error(error.message);
+    await bookRepoFor(db).bumpCounter(CLOSED_COUNTER_KEY, n, iso(now));
   } catch (e) {
     console.warn(`[chapter_fast] счётчик закрытий: ${(e as Error).message.slice(0, 200)}`);
   }
@@ -163,11 +162,11 @@ const isBlock = (b: unknown): b is LifeBlock => typeof b === "string" && (LIFE_B
 
 /** Раздел рассказа (у уточнения — раздел основного рассказа). */
 async function storyKey(db: SupabaseClient, storyId: string): Promise<RefreshKey | null> {
-  const { data } = await db.from("stories").select("family_id, storyteller_id, block, parent_story_id").eq("id", storyId).maybeSingle();
-  let s = data as { family_id: string; storyteller_id: string; block: string | null; parent_story_id: string | null } | null;
+  const repo = bookRepoFor(db);
+  let s = await repo.storyKeyRow(storyId);
   if (s?.parent_story_id) {
-    const { data: p } = await db.from("stories").select("family_id, storyteller_id, block, parent_story_id").eq("id", s.parent_story_id).maybeSingle();
-    s = (p as typeof s) ?? s;
+    const p = await repo.storyKeyRow(s.parent_story_id);
+    s = p ?? s;
   }
   if (!s || !isBlock(s.block)) return null;
   return { familyId: s.family_id, storytellerId: s.storyteller_id, block: s.block };
@@ -214,8 +213,7 @@ export function hookSectionClosed(origin: string, o: { sessionId?: string; block
     if (!db) return;
     let key: RefreshKey | null = null;
     if (o.block && o.sessionId) {
-      const { data } = await db.from("sessions").select("family_id, storyteller_id").eq("id", o.sessionId).maybeSingle();
-      const s = data as { family_id: string; storyteller_id: string } | null;
+      const s = await bookRepoFor(db).sessionTeller(o.sessionId);
       if (s && isBlock(o.block)) {
         key = { familyId: s.family_id, storytellerId: s.storyteller_id, block: o.block };
       }
@@ -247,11 +245,8 @@ export async function fireDueRefreshes(db: SupabaseClient, origin: string, secre
 /** Состояние сборки раздела для страницы (флаг проверил вызывающий). Сбой — idle: страница как без флага. */
 export async function loadFastView(db: SupabaseClient, key: RefreshKey): Promise<FastView> {
   try {
-    const [refresh, chapters] = await Promise.all([
-      sqlRefreshStore(db).get(key),
-      db.from("book_chapters").select("lang, status, updated_at, scores").match(match(key)),
-    ]);
-    const rows = (chapters.data ?? []) as { lang: string; status: string; updated_at: string; scores?: { origin?: string } | null }[];
+    const repo = bookRepoFor(db);
+    const [refresh, rows] = await Promise.all([repo.refreshStore().get(key), repo.chapterStates(key)]);
     const base = rows.find((r) => r.scores?.origin)?.scores?.origin ?? "ru";
     return fastView({ refresh, chapters: rows, base }, Date.now());
   } catch {

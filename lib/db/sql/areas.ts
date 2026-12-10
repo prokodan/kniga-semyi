@@ -32,6 +32,11 @@ export const SQL_AREAS = {
   ai: { prod: false, chat: "А3-8" },
   /** S1а: заказы и права — orders, entitlements, prices, org_prices, payment_events (lib/db/payments). Без ПД. */
   payments: { prod: false, chat: "S1а" },
+  /**
+   * А3-5, § 7 №5: книга — главы сборщика (book_chapters), строка books, очередь пересборки (chapter_refresh, захват и конец
+   * сборки — транзакции вместо rpc), глава и страница голоса, веха, анкета, модуль центра / киоска, правка черновика (lib/db/book).
+   */
+  book: { prod: false, chat: "А3-5" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

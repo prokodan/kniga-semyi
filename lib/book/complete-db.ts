@@ -3,7 +3,7 @@ import "server-only";
 // lib/book/complete.ts (bookCompletion). Без Supabase (локально, тесты) — по рассказам из памяти процесса.
 // 1B (флаг record_loop): вход вехи отдельно (loadCompletionInput) — статусы глав (lib/book/view/record-status.ts) считают
 // по тем же данным, что и веха; сборка входа из сессий — чистая (completionInputFromSessions, ./complete-input.ts).
-import { getDbOrNull } from "@/lib/db";
+import { bookRepoOrNull } from "@/lib/db/book";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import type { Family } from "@/lib/types";
 import { bookCompletion, type BookCompletion, type CompletionStory } from "./complete";
@@ -23,25 +23,23 @@ export async function loadCompletionInput(
   opts: { covered?: boolean } = {},
 ): Promise<CompletionInputFull> {
   const withCovered = opts.covered ?? true; // 1B: веха по закрытым пунктам (чат 2C-7: record_loop у всех)
-  const db = getDbOrNull();
+  const repo = bookRepoOrNull(); // А3-5: область book
   let list: readonly CompletionStory[] = stories ?? [];
   if (!stories) {
-    if (db) {
-      const { data, error } = await db.from("stories").select("question_id, status, parent_story_id, storyteller_id").eq("family_id", family.id);
-      if (error) throw new Error(`рассказы: ${error.message}`);
-      list = (data ?? []) as CompletionStory[];
+    if (repo) {
+      list = await repo.completionStories(family.id);
     } else {
       const store = getFamilyStore() as Partial<MemoryFamilyStore>;
       list = [...(store.stories?.values() ?? [])].filter((s) => s.family_id === family.id);
     }
   }
   let sessions: SessionPick[] = [];
-  if (db) {
-    let q = db.from("sessions").select("started_at, state").eq("family_id", family.id);
-    if (storytellerId) q = q.eq("storyteller_id", storytellerId);
-    const { data, error } = await q.order("started_at", { ascending: false }).limit(50);
-    if (error) console.warn(`[complete] ${family.id}: сессии не прочитались — ${error.message}`);
-    sessions = (data ?? []) as SessionPick[];
+  if (repo) {
+    try {
+      sessions = await repo.completionSessions(family.id, storytellerId);
+    } catch (e) {
+      console.warn(`[complete] ${family.id}: сессии не прочитались — ${e instanceof Error ? e.message : e}`);
+    }
   }
   return completionInputFromSessions({ family, storytellerId, stories: list, sessions, covered: withCovered });
 }

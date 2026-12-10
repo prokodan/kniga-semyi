@@ -14,7 +14,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { ai } from "@/lib/ai";
 import { getDb } from "@/lib/db";
-import { chapterState } from "@/lib/db/chapter-state";
+import { bookRepoFor } from "@/lib/db/book";
 import type { EnqueueSpec, JobDef } from "@/lib/jobs/types";
 import { dueChapterStamps, runChapterUnit } from "./job";
 import { closeStuckRefreshes, closedLine, countClosed, markDirty, maxAgeMs, refreshQueueEmpty, sqlRefreshStore } from "./refresh";
@@ -38,7 +38,7 @@ export function chapterJobs(): JobDef[] {
         const due = await dueChapterStamps(db, ctx.now());
         let queued = 0;
         for (const k of due) {
-          const state = await chapterState(db, k);
+          const state = await bookRepoFor(db).chapterState(k); // А3-5: область book
           if ((await ctx.enqueue({ kind: "chapter.due", key: timerKey(k, state, ctx.now()), payload: keyPayload(k) })) === "queued") queued++;
         }
         if (queued) console.log(`[jobs] главы к сборке: ${queued} из ${due.length}`);

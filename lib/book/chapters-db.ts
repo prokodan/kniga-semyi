@@ -4,29 +4,24 @@ import "server-only";
 // (таблицы ещё нет, сбой сети) — тоже истории: показ главы никогда не роняет страницу и книгу.
 import { SPINE, captionFor, type SpineItem } from "@/content/questions/spine";
 import { spineItemOf } from "@/lib/book/assemble/source";
-import { getDbOrNull } from "@/lib/db";
+import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
 import { LIFE_BLOCKS, type BookChapter as ChapterRow, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
 import { readyChapters, storiesInChapterOrder, type ReadyChapter } from "./chapters";
 import { itemCaptionIn, narratorGender } from "./narrator";
 import { foreignCaption } from "./pieces";
 import { BLOCKS } from "@/content/questions/blocks";
-import { bookLangs, loadStoryTexts, withStoryTexts } from "./texts";
+import { bookLangs, withStoryTexts } from "./texts";
 import { secondLang, uiLangs } from "@/lib/pipeline/langs";
 
 export const isLifeBlock = (b: unknown): b is LifeBlock => typeof b === "string" && (LIFE_BLOCKS as readonly string[]).includes(b);
 
 /** Все строки book_chapters семьи (любой статус). Нет базы / ошибка — пусто. */
 export async function loadChapterRows(familyId: string): Promise<ChapterRow[]> {
-  const db = getDbOrNull();
-  if (!db) return [];
+  const repo = bookRepoOrNull(); // А3-5: область book
+  if (!repo) return [];
   try {
-    const { data, error } = await db.from("book_chapters").select("*").eq("family_id", familyId);
-    if (error) {
-      console.warn(`[chapters] ${familyId.slice(0, 8)}: ${error.message}`);
-      return [];
-    }
-    return (data ?? []) as ChapterRow[];
+    return await repo.chapterRows(familyId);
   } catch (e) {
     console.warn(`[chapters] ${familyId.slice(0, 8)}: ${e instanceof Error ? e.message : e}`);
     return [];
@@ -97,37 +92,26 @@ export interface ChapterVoices {
  * null — нет рассказчика / раздела / базы (страницы не существует).
  */
 export async function loadChapterVoices(storytellerId: string, block: LifeBlock): Promise<ChapterVoices | null> {
-  const db = getDbOrNull();
-  if (!db || !/^[0-9a-f-]{36}$/i.test(storytellerId) || !isLifeBlock(block)) return null;
-  const st = await db.from("storytellers").select("*").eq("id", storytellerId).maybeSingle();
-  if (st.error || !st.data) return null;
-  const storyteller = st.data as Storyteller;
-  const fam = await db.from("families").select("*").eq("id", storyteller.family_id).maybeSingle();
-  if (fam.error || !fam.data) return null;
-  const f = fam.data as { id: string; name: string; book_langs?: string[] | null; labs?: string[] | null };
+  const repo = bookRepoOrNull(); // А3-5: область book
+  if (!repo || !/^[0-9a-f-]{36}$/i.test(storytellerId) || !isLifeBlock(block)) return null;
+  const storyteller: Storyteller | null = await repo.storyteller(storytellerId);
+  if (!storyteller) return null;
+  const f = await repo.bookFamily(storyteller.family_id).catch(() => null);
+  if (!f) return null;
 
-  const { data, error } = await db
-    .from("stories")
-    .select("*")
-    .eq("family_id", f.id)
-    .eq("storyteller_id", storytellerId)
-    .eq("block", block)
-    .eq("status", "ready")
-    .is("parent_story_id", null)
-    .order("created_at", { ascending: true });
-  if (error) return null;
-  const raw = (data ?? []) as Story[];
+  const raw = await repo.readyBlockStories(f.id, storytellerId, block).catch(() => null);
+  if (!raw) return null;
   // #735: у раздела нет своих рассказов, но есть показанная глава из одних кусков — её голоса: куски
   const rows = await loadChapterRows(f.id);
   const chapter = readyChapters(rows, storytellerId).get(block) ?? null;
   if (!raw.length && !chapter) return null;
-  const texts = await loadStoryTexts(db, raw.map((s) => s.id));
+  const texts = await repo.storyTexts(raw.map((s) => s.id));
   const stories = raw.map((s) => withStoryTexts(s, texts));
 
   // #677 C.5: куски чужих рассказов, перенесённые в эту главу, — их голос: кусок исходной записи по секундам
   // (scores.fragments.in[].seconds, шаг align), секунд нет — рассказ целиком
   const incoming = chapter ? incomingPieces(rows, storytellerId, block) : [];
-  const foreign = await loadForeign(db, f.id, storytellerId, incoming.map((p) => p.storyId));
+  const foreign = await loadForeign(repo, f.id, storytellerId, incoming.map((p) => p.storyId));
   const { inChapter, later } = storiesInChapterOrder(chapter?.storyOrder ?? [], [...stories, ...foreign]);
   const ordered = [...inChapter, ...later];
   const gender = narratorGender({ storyteller: storyteller.gender ?? null, answers: stories.map((s) => s.text_ru), name: storyteller.name });
@@ -165,12 +149,11 @@ export function incomingPieces(rows: readonly ChapterRow[], storytellerId: strin
   return list;
 }
 
-async function loadForeign(db: NonNullable<ReturnType<typeof getDbOrNull>>, familyId: string, storytellerId: string, ids: string[]): Promise<Story[]> {
+async function loadForeign(repo: BookRepo, familyId: string, storytellerId: string, ids: string[]): Promise<Story[]> {
   if (!ids.length) return [];
-  const { data, error } = await db.from("stories").select("*").eq("family_id", familyId).eq("storyteller_id", storytellerId).eq("status", "ready").in("id", ids);
-  if (error) return [];
-  const raw = (data ?? []) as Story[];
-  const texts = await loadStoryTexts(db, raw.map((s) => s.id));
+  const raw = await repo.readyStoriesIn(familyId, storytellerId, ids).catch(() => null);
+  if (!raw) return [];
+  const texts = await repo.storyTexts(raw.map((s) => s.id));
   return raw.map((s) => withStoryTexts(s, texts));
 }
 

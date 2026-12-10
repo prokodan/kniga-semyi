@@ -11,7 +11,7 @@ import { recipesToTranslate } from "@/lib/book/level/recipe";
 import { loadChapterRows } from "@/lib/book/chapters-db";
 import { storedPieces } from "@/lib/book/pieces";
 import { chapterListenPath } from "@/lib/book/qr";
-import { getDbOrNull } from "@/lib/db";
+import { bookRepoOrNull } from "@/lib/db/book";
 import { familyViewForService, getFamilyStore, type FamilyView } from "@/lib/db/access";
 import { decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
@@ -74,14 +74,16 @@ export async function familyById(familyId: string, withLink = true): Promise<Fam
 async function pieceTexts(familyId: string, rows: readonly BookChapter[]): Promise<Map<string, string | null>> {
   const ids = [...new Set(rows.flatMap((r) => [...storedPieces(r, "in"), ...storedPieces(r, "out")].map((p) => p.storyId)))];
   const out = new Map<string, string | null>();
-  const db = getDbOrNull();
-  if (!ids.length || !db) return out;
-  const { data, error } = await db.from("stories").select("id, text_ru").eq("family_id", familyId).in("id", ids);
-  if (error) {
-    console.warn(`[book-view] ${familyId.slice(0, 8)}: текст кусков — ${error.message}`);
+  const repo = bookRepoOrNull(); // А3-5: область book
+  if (!ids.length || !repo) return out;
+  let data: { id: string; text_ru: string | null }[];
+  try {
+    data = await repo.storyRuTexts(familyId, ids);
+  } catch (e) {
+    console.warn(`[book-view] ${familyId.slice(0, 8)}: текст кусков — ${e instanceof Error ? e.message : e}`);
     return out;
   }
-  for (const r of (data ?? []) as { id: string; text_ru: string | null }[]) out.set(r.id, r.text_ru);
+  for (const r of data) out.set(r.id, r.text_ru);
   return out;
 }
 
