@@ -298,7 +298,8 @@ test("путь платящей семьи: книга → интервью → 
   await test.step("/admin/families: заявка видна → «Вернуть и снять права» → «Сказка» снова не оформлена", async () => {
     const staff = await browser.newContext();
     const a = await staff.newPage();
-    await adminLogin(a, "/admin/families");
+    await adminLogin(a, "/admin"); // как admin.spec: PIN на /admin, потом раздел
+    await a.goto("/admin/families");
     const req = a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`);
     await expect(req).toContainText(KZT(6_900));
     await expect(req).toContainText("(демо)");
