@@ -3,7 +3,7 @@ import "server-only";
 // метка VOICE_MOCK_SLOW_MARK (e2e/env.ts): так тест проверяет фразу-ожидание и порог 8 с, не замедляя остальные тесты.
 // На проде и превью не действует: там не mock.
 import { getAiMode } from "@/lib/ai";
-import { getDbOrNull } from "@/lib/db";
+import { voiceReads } from "@/lib/db/voice";
 
 const slowFamilies = new Map<string, number>();
 
@@ -25,9 +25,8 @@ async function isSlow(familyId: string | null | undefined): Promise<number> {
   if (getAiMode() !== "mock" || !familyId) return 0;
   let ms = slowFamilies.get(familyId);
   if (ms === undefined) {
-    const db = getDbOrNull();
-    const { data } = db ? await db.from("families").select("name").eq("id", familyId).maybeSingle() : { data: null };
-    ms = mockDelayOf((data as { name?: string } | null)?.name, process.env.VOICE_MOCK_SLOW_MARK, Number(process.env.VOICE_MOCK_LIVE_DELAY_MS ?? 0));
+    const db = voiceReads();
+    ms = mockDelayOf(db ? ((await db.familyName(familyId)) ?? undefined) : undefined, process.env.VOICE_MOCK_SLOW_MARK, Number(process.env.VOICE_MOCK_LIVE_DELAY_MS ?? 0));
     slowFamilies.set(familyId, ms);
   }
   return ms;

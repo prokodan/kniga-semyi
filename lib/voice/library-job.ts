@@ -20,7 +20,7 @@ import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { priceOf } from "@/lib/ai/config";
 import { errorText } from "@/lib/ai/error-code";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
-import { getDbOrNull } from "@/lib/db";
+import { voiceReads } from "@/lib/db/voice";
 import { AUDIO_VERSION } from "./audio";
 import { ruRule } from "./pronounce";
 import { specKey, takeNumbers, TAKES } from "./settings";
@@ -527,18 +527,8 @@ export async function jobCost(job: Pick<LibraryJob, "seconds" | "model" | "start
   const price = priceOf(realModel(job.model));
   const estimateUsd = (job.seconds * TTS_TOKENS_PER_SEC * (price.outPerM ?? 0)) / 1e6;
   let usageUsd: number | null = null;
-  const db = getDbOrNull();
-  if (db) {
-    const { data, error } = await db
-      .from("ai_usage")
-      .select("cost_usd")
-      .eq("step", "tts")
-      .eq("status", "ok")
-      .is("family_id", null)
-      .gte("created_at", job.started_at)
-      .limit(5000);
-    if (!error) usageUsd = ((data ?? []) as { cost_usd: number | null }[]).reduce((s, r) => s + Number(r.cost_usd ?? 0), 0);
-  }
+  const db = voiceReads();
+  if (db) usageUsd = await db.ttsUsageUsd(job.started_at);
   return { estimateUsd, usageUsd };
 }
 

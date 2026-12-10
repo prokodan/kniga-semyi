@@ -6,7 +6,7 @@ import "server-only";
 // Текст книги эти решения не меняют.
 import type { ProfileConflict, ProfileField } from "@/lib/book/level/profile";
 import { planReview } from "@/lib/book/level/review";
-import { getDbOrNull } from "@/lib/db";
+import { decisionsDb, type DecisionsDb } from "@/lib/db/decisions";
 import { entityService } from "@/lib/entities";
 import { treeEditor } from "@/lib/tree";
 import type { BookChapter } from "@/lib/types";
@@ -69,16 +69,15 @@ export async function decideByFamily(familyId: string, ref: { type: DecisionKind
 
 /** Показ главы: то же правило, что у команды в /admin/chapters (planReview), и то же поле book_chapters.review. */
 async function decideChapter(familyId: string, id: string, choice: DecisionChoice): Promise<Decided> {
-  const db = getDbOrNull();
+  const db = decisionsDb();
   if (!db) return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
-  const found = await db.from("book_chapters").select("*").eq("id", id).eq("family_id", familyId).maybeSingle();
-  if (found.error || !found.data) return { ok: false, message: "Не нашли эту главу — обновите страницу." };
-  const row = found.data as BookChapter;
+  const row = await db.chapterRow(familyId, id);
+  if (!row) return { ok: false, message: "Не нашли эту главу — обновите страницу." };
   const plan = planReview(row, choice, FAMILY_BY);
   if (!plan.ok) return { ok: false, message: plan.message };
-  const upd = await db.from("book_chapters").update({ review: plan.review }).eq("id", id).eq("family_id", familyId);
-  if (upd.error) {
-    console.warn(`[decisions] ${familyId.slice(0, 8)}/${row.block}: показ главы — ${upd.error.message}`);
+  const failed = await db.setChapterReview(familyId, id, plan.review);
+  if (failed) {
+    console.warn(`[decisions] ${familyId.slice(0, 8)}/${row.block}: показ главы — ${failed}`);
     return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
   }
   console.log(`[decisions] ${familyId.slice(0, 8)}/${row.block}: семья — ${choice}`);
@@ -100,40 +99,34 @@ export const STORY_FIXABLE: readonly ProfileField[] = ["birth_year", "birth_plac
  */
 export async function applyProfileFromStory(familyId: string, storytellerId: string, c: ProfileConflict): Promise<Decided> {
   if (!STORY_FIXABLE.includes(c.field)) return { ok: false, message: "Это поправьте на древе семьи." };
-  const db = getDbOrNull();
+  const db = decisionsDb();
   if (!db) return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
   if (c.field === "mother" || c.field === "father") return renameParent(db, familyId, storytellerId, c);
   const year = Number(c.story.value);
   const patch = c.field === "birth_year" ? (Number.isInteger(year) && year >= 1880 && year <= 2030 ? { birth_year: year } : null) : { birth_place: c.story.value.trim().slice(0, 120) };
   if (!patch) return { ok: false, message: "Не поняли год — поправьте анкету вручную." };
-  const upd = await db.from("storytellers").update(patch).eq("id", storytellerId).eq("family_id", familyId);
-  if (upd.error) {
-    console.warn(`[decisions] ${familyId.slice(0, 8)}: анкета по рассказу — ${upd.error.message}`);
+  const failedPatch = await db.setStorytellerProfile(familyId, storytellerId, patch);
+  if (failedPatch) {
+    console.warn(`[decisions] ${familyId.slice(0, 8)}: анкета по рассказу — ${failedPatch}`);
     return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
   }
   console.log(`[decisions] ${familyId.slice(0, 8)}: анкета ${c.field} — как в рассказе`);
   return { ok: true, message: "Готово — книга пересоберётся." };
 }
 
-type Db = NonNullable<ReturnType<typeof getDbOrNull>>;
-
 /** #772: найти родителя рассказчика, которого вписала семья (то же, что читает анкета — lib/book/level/profile-db.ts). */
-export async function parentEntityId(db: Db, familyId: string, storytellerId: string, c: Pick<ProfileConflict, "field" | "profile">): Promise<string | null> {
-  const st = await db.from("storytellers").select("entity_id").eq("id", storytellerId).eq("family_id", familyId).maybeSingle();
-  const me = (st.data as { entity_id?: string | null } | null)?.entity_id;
-  if (st.error || !me) return null;
-  const rel = await db.from("family_relations").select("from_entity_id").eq("family_id", familyId).eq("kind", "parent").eq("to_entity_id", me);
-  const ids = ((rel.data ?? []) as { from_entity_id: string }[]).map((r) => r.from_entity_id);
-  if (rel.error || !ids.length) return null;
-  const ent = await db.from("family_entities").select("id, name_ru, gender, source").eq("family_id", familyId).in("id", ids);
+export async function parentEntityId(db: DecisionsDb, familyId: string, storytellerId: string, c: Pick<ProfileConflict, "field" | "profile">): Promise<string | null> {
+  const me = await db.storytellerEntityId(familyId, storytellerId);
+  if (!me) return null;
+  const ids = await db.parentIds(familyId, me);
+  if (!ids.length) return null;
+  const ent = await db.entitiesByIds(familyId, ids);
   const gender = c.field === "mother" ? "f" : "m";
-  const found = ((ent.data ?? []) as { id: string; name_ru: string; gender?: string | null; source: string }[]).find(
-    (e) => e.source === "family" && e.gender === gender && e.name_ru.trim() === c.profile.trim(),
-  );
+  const found = ent.find((e) => e.source === "family" && e.gender === gender && e.name_ru.trim() === c.profile.trim());
   return found?.id ?? null;
 }
 
-async function renameParent(db: Db, familyId: string, storytellerId: string, c: ProfileConflict): Promise<Decided> {
+async function renameParent(db: DecisionsDb, familyId: string, storytellerId: string, c: ProfileConflict): Promise<Decided> {
   const name = c.story.value.trim().slice(0, 80);
   if (!name) return { ok: false, message: "Не поняли имя — поправьте его на древе." };
   try {

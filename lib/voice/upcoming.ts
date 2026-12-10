@@ -5,7 +5,7 @@ import "server-only";
 // не синтезируем. Движок интервью не трогаем — считаем кандидатов теми же чистыми функциями на копии состояния сессии.
 // Модель next_question часто переформулирует вопрос (v2) — тогда он прозвучит живым синтезом; предзагрузка спасает
 // первый вопрос, вопросы без формулировки модели, мостики и приписки.
-import { getDbOrNull } from "@/lib/db";
+import { voiceReads } from "@/lib/db/voice";
 import { bankForPacks, getQuestionBank } from "@/lib/interview/bank";
 import { CONFIRM_TAIL } from "@/lib/interview/names";
 import { blockTransition, candidateQuestions, type SessionState } from "@/lib/interview/policy";
@@ -18,11 +18,8 @@ import { libraryLinks } from "./synth";
 const COMMON = [ENGINE_PHRASES.saved!, ENGINE_PHRASES.skip!, ENGINE_PHRASES.later!, CONFIRM_TAIL, "Если не хочется — можно пропустить."];
 
 async function sessionOf(id: string): Promise<Session | null> {
-  const db = getDbOrNull();
-  if (db) {
-    const { data } = await db.from("sessions").select("id, family_id, state, ended_at").eq("id", id).maybeSingle();
-    return (data as Session | null) ?? null;
-  }
+  const db = voiceReads();
+  if (db) return (await db.sessionBrief(id)) as Session | null;
   const repo = (globalThis as { __interviewMemoryRepo?: { getSession(id: string): Promise<Session | null> } }).__interviewMemoryRepo;
   return repo ? repo.getSession(id) : null;
 }

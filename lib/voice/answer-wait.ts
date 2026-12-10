@@ -4,7 +4,7 @@ import "server-only";
 // /api/sessions/:id/answer сама ждёт готовую расшифровку (проверка каждые 300 мс, до ~8 с) и отвечает сразу, как она
 // появилась; не появилась — 409, как раньше. Только семьям с флагом и только если экран попросил (waitMs в теле): без
 // флага и у старого клиента поведение прежнее.
-import { getDbOrNull } from "@/lib/db";
+import { voiceReads } from "@/lib/db/voice";
 import { voiceFamily, voiceOn } from "./family";
 
 /** Дольше сервер расшифровку не ждёт: за ней — completeness и next_question (до ≈ 42 с при отказах моделей), а функция живёт 60 с */
@@ -40,15 +40,14 @@ export async function pollReady(ready: () => Promise<boolean | null>, waitMs: nu
  */
 export async function waitForTranscript(storyId: string, token: string | null | undefined, waitMs: number, deps: PollDeps = real): Promise<boolean> {
   if (!waitMs || waitMs <= 0) return false;
-  const db = getDbOrNull();
+  const db = voiceReads();
   if (!db) return false;
   const family = await voiceFamily(token);
   if (!voiceOn(family)) return false;
   return pollReady(
     async () => {
-      const { data, error } = await db.from("stories").select("family_id, transcript").eq("id", storyId).maybeSingle();
-      const row = data as { family_id: string; transcript: string | null } | null;
-      if (error || !row || row.family_id !== family.id) return null;
+      const row = await db.storyTranscript(storyId);
+      if (!row || row.family_id !== family.id) return null;
       return Boolean(row.transcript?.trim());
     },
     waitMs,

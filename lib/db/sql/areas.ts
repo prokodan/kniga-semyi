@@ -42,6 +42,16 @@ export const SQL_AREAS = {
    * и ядро удаления семьи (lib/db/family-delete). Новая область без прежнего пути — сразу prod: true; закрыта флагом accounts_v1.
    */
   cabinet: { prod: true, chat: "S2d" },
+  /** А3-6, § 7 №6: древо семьи — family_relations, family_entities, storytellers.entity_id / gender, stories.facts (чтение) (lib/db/tree). Тексты и имена семей. */
+  tree: { prod: false, chat: "А3-6" },
+  /** А3-6, § 7 №6: словарь имён — family_entities, главы stories (правка текста при замене имени), story_texts (чтение) (lib/db/entities). Тексты и имена семей. */
+  entities: { prod: false, chat: "А3-6" },
+  /** А3-6, § 7 №6: «Решения» — decision_events (журнал), слова семьи (family_words), рецепты (lib/db/decisions). */
+  decisions: { prod: false, chat: "А3-6" },
+  /** А3-6, § 7 №6: сказка — tale_*: страницы, картинки, доступ, пожар (lib/db/tale). Тексты семей. */
+  tale: { prod: false, chat: "А3-6" },
+  /** А3-6, § 7 №6: озвучка — voice_*: образцы голоса, библиотека, настройки, аудио глав, ожидание ответа (lib/db/voice). Голос семей. */
+  voice: { prod: false, chat: "А3-6" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

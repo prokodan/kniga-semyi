@@ -3,6 +3,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// порт базы сказок: null — без базы (память), иначе подставленный объект (А3-6)
+let backend: object | null = null;
+vi.mock("@/lib/db/tale", () => ({ taleDb: () => backend }));
 import type { AiStep } from "@/lib/ai/types";
 import { DEMO_STORIES } from "@/lib/book/pdf/demo";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
@@ -209,23 +212,25 @@ describe("#651: запуск /api/cron/tale", () => {
     await expect(fireTale("https://app.test", "s3cret", "fam-1")).resolves.toBeUndefined();
   });
 
-  it("writingTales2: один запрос-счётчик по extras (type = tale2, status = writing)", async () => {
+  it("writingTales2: один запрос-счётчик по extras (type = tale2, status = writing); база — через lib/db/tale", async () => {
     const seen: unknown[] = [];
-    const db = (count: number | null, error: { message: string } | null = null) => ({
-      from: (table: string) => ({
-        select: (cols: string, opts: unknown) => ({
-          eq: (c1: string, v1: string) => ({
-            eq: async (c2: string, v2: string) => {
-              seen.push([table, cols, opts, c1, v1, c2, v2]);
-              return { count, error };
-            },
-          }),
-        }),
-      }),
-    });
-    expect(await writingTales2(db(2))).toBe(2);
-    expect(seen[0]).toEqual(["extras", "id", { count: "exact", head: true }, "type", "tale2", "status", "writing"]);
-    expect(await writingTales2(db(null))).toBe(0);
-    await expect(writingTales2(db(null, { message: "нет связи" }))).rejects.toThrow("нет связи");
+    const set = (count: number | null, message?: string) => {
+      backend = {
+        countExtras: async (type: string, status: string) => {
+          seen.push([type, status]);
+          if (message) throw new Error(message);
+          return count ?? 0;
+        },
+      };
+    };
+    set(2);
+    expect(await writingTales2()).toBe(2);
+    expect(seen[0]).toEqual(["tale2", "writing"]);
+    set(null);
+    expect(await writingTales2()).toBe(0);
+    set(null, "нет связи");
+    await expect(writingTales2()).rejects.toThrow("нет связи");
+    backend = null; // без базы — ноль
+    expect(await writingTales2()).toBe(0);
   });
 });

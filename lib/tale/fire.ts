@@ -1,5 +1,6 @@
 // #651: запуск серверного шага «Сказки 2.0» отдельной функцией (/api/cron/tale) — общий для таймера конвейера
-// (/api/cron/kick) и цепочки шагов. Без server-only и без lib/tale/index.ts: таймер не тянет в свою функцию код сказки.
+// (/api/cron/kick) и цепочки шагов. Без lib/tale/index.ts: таймер не тянет в свою функцию код сказки.
+import { taleDb } from "@/lib/db/tale";
 
 /** Заголовок глубины цепочки: шаг → следующий шаг своей функцией */
 export const TALE_CHAIN_HEADER = "x-tale-chain";
@@ -21,18 +22,18 @@ export async function fireTale(origin: string, secret: string, familyId?: string
   }
 }
 
-interface WritingQuery {
-  from(table: "extras"): {
-    select(columns: string, opts: { count: "exact"; head: true }): { eq(column: string, value: string): { eq(column: string, value: string): PromiseLike<{ count: number | null; error: { message: string } | null }> } };
-  };
-}
-
 /**
  * Сколько «Сказок 2.0» сейчас пишется (extras: type = tale2, status = writing) — один лёгкий запрос-счётчик. Флаг
- * tales_v2 выключен у всех семей (прод) — ноль, и таймер функцию сказки не зовёт вовсе.
+ * tales_v2 выключен у всех семей (прод) — ноль, и таймер функцию сказки не зовёт вовсе. База — через lib/db/tale
+ * (А3-6); аргумент оставлен ради прежних вызовов (клиент supabase-js больше не нужен). Без базы — ноль.
  */
-export async function writingTales2(db: unknown): Promise<number> {
-  const { count, error } = await (db as WritingQuery).from("extras").select("id", { count: "exact", head: true }).eq("type", "tale2").eq("status", "writing");
-  if (error) throw new Error(`сказки: ${error.message}`);
-  return count ?? 0;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- прежняя сигнатура (writingTales2(getDb())): клиент больше не нужен
+export async function writingTales2(_db?: unknown): Promise<number> {
+  const db = taleDb();
+  if (!db) return 0;
+  try {
+    return await db.countExtras("tale2", "writing");
+  } catch (e) {
+    throw new Error(`сказки: ${e instanceof Error ? e.message : "ошибка базы"}`);
+  }
 }

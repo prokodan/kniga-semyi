@@ -68,3 +68,12 @@ export async function requestHeaders(tx: DbOrTx, headers: Record<string, string>
 export function jsonPathText(column: string, path: readonly string[]): RawBuilder<string | null> {
   return sql<string | null>`${sql.ref(column)} #>> cast(${`{${path.join(",")}}`} as text[])`;
 }
+
+/**
+ * Колонка timestamptz равна моменту iso с точностью до миллисекунды: «условная запись» (compare-and-swap) по updated_at.
+ * pg отдаёт время с миллисекундами («…123Z»), в базе микросекунды — прямое сравнение с такой строкой не совпало бы никогда.
+ * Расстояние строго меньше 1 мс — подходит и усечение, и округление парсера. Две записи одной строки в пределах миллисекунды
+ * триггер updated_at (now() по транзакции) различает на деле не хуже: для лока шага этого достаточно.
+ */
+export const sameInstantMs = (column: string, iso: string): RawBuilder<boolean> =>
+  sql<boolean>`abs(extract(epoch from ${sql.ref(column)}) - extract(epoch from cast(${iso} as timestamptz))) < 0.001`;
