@@ -1,0 +1,116 @@
+// S2е (флаг landing_v3, в e2e включён): сайт — главная, цены, центры, контакты, оферта и возврат (черновики), robots и sitemap.
+// Проверяем: нет горизонтальной прокрутки на телефоне, кнопки ≥ 48 px, «Создать книгу» → /start, «Войти» → /login (accounts_v1 включён),
+// нет корейской привязки в главном сообщении, цены читаются из каталога, юридические страницы помечены «ждёт юриста» и не индексируются.
+import { expect, test, type Page } from "@playwright/test";
+
+async function noHScroll(page: Page) {
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(over).toBeLessThanOrEqual(1);
+}
+
+async function tapTargetsOk(page: Page) {
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("a.button, header a, footer a, main a[class*='min-h'], summary")]
+      .map((el) => ({ t: el.textContent?.trim().slice(0, 30), h: el.getBoundingClientRect().height }))
+      .filter((x) => x.h > 0 && x.h < 47.5),
+  );
+  expect(small).toEqual([]);
+}
+
+test("главная: что это, три шага, цены, вопросы; кнопки ведут на /start и /login", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Книга семьи" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
+  await expect(page.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
+  await expect(page.getByText(/корейск|우리/)).toHaveCount(0);
+  await expect(page.getByText("корё-сарам")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Смотреть цены" })).toHaveAttribute("href", "/pricing");
+  // вопрос раскрывается без JS-обработчиков (details)
+  await page.getByText("Нужно ли регистрироваться?").click();
+  await expect(page.getByText("Вы создаёте книгу, и в конце получаете ссылку")).toBeVisible();
+  await noHScroll(page);
+  await tapTargetsOk(page);
+  await page.screenshot({ path: `e2e-screens/site/${test.info().project.name}-home.jpg`, type: "jpeg", quality: 60, fullPage: true });
+});
+
+test("главная: голос по QR — ссылка на публичную страницу /listen без токена семьи (если задан пример)", async ({ page }) => {
+  await page.goto("/");
+  const demo = page.getByTestId("demo-listen");
+  if ((await demo.count()) === 0) {
+    await expect(page.getByText("Пример голоса из демо-книги скоро появится здесь.")).toBeVisible();
+    return;
+  }
+  const href = await demo.getAttribute("href");
+  expect(href).toMatch(/^\/listen\/[0-9a-f-]{36}\?s=[\w-]+$/);
+});
+
+test("вход от АКНЦ (?pack=koryo) остаётся прежним первым экраном", async ({ page }) => {
+  await page.goto("/?pack=koryo");
+  await expect(page.getByText("우리 이야기")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start?pack=koryo");
+  await expect(page.getByRole("heading", { name: "Как это работает" })).toHaveCount(0);
+});
+
+test("цены: тарифы из каталога, «скоро» помечено, кнопка ведёт на /start", async ({ page }) => {
+  await page.goto("/pricing");
+  await expect(page.getByRole("heading", { level: 1, name: "Цены" })).toBeVisible();
+  for (const id of ["digital-1", "digital-2", "digital-3", "print-1", "print-2"]) {
+    await expect(page.locator(`[data-offer="${id}"]`)).toBeVisible();
+  }
+  await expect(page.getByText("Скоро — пока не продаётся").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
+  await noHScroll(page);
+  await tapTargetsOk(page);
+  await page.screenshot({ path: `e2e-screens/site/${test.info().project.name}-pricing.jpg`, type: "jpeg", quality: 60, fullPage: true });
+});
+
+test("центры и контакты: без цен центров; реквизиты — пометка «ждут»", async ({ page }) => {
+  await page.goto("/centers");
+  await expect(page.getByRole("heading", { level: 1, name: "Центрам и организациям" })).toBeVisible();
+  for (const h of ["Киоск", "Кабинет центра", "Архив"]) await expect(page.getByRole("heading", { name: h })).toBeVisible();
+  await expect(page.getByText(/27\s?900|АКНЦ/)).toHaveCount(0);
+  await noHScroll(page);
+  await page.goto("/contacts");
+  await expect(page.locator("[data-placeholder='operator']")).toContainText("ОПЕРАТОР");
+  await noHScroll(page);
+});
+
+test("оферта и возврат — черновики: пометка «ждёт юриста», noindex, ссылки из подвала", async ({ page }) => {
+  for (const [path, h] of [
+    ["/legal/offer", "Публичная оферта"],
+    ["/legal/refund", "Условия возврата"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByTestId("legal-draft")).toContainText("ждёт юриста");
+    await expect(page.getByRole("heading", { name: h })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    await noHScroll(page);
+  }
+  await page.goto("/");
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Политика конфиденциальности" })).toHaveAttribute("href", "/legal/privacy");
+});
+
+test("robots.txt и sitemap.xml", async ({ request }) => {
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toContain("Disallow: /f/");
+  expect(robots).toContain("Disallow: /login");
+  expect(robots).toMatch(/Sitemap: .*\/sitemap\.xml/);
+  const map = await (await request.get("/sitemap.xml")).text();
+  for (const p of ["/pricing", "/centers", "/contacts"]) expect(map).toContain(p);
+  expect(map).not.toContain("/legal/");
+});
+
+test("метаданные: canonical и Open Graph на главной и на ценах", async ({ page }) => {
+  for (const [path, canon] of [
+    ["/", "/"],
+    ["/pricing", "/pricing"],
+  ] as const) {
+    await page.goto(path);
+    const href = await page.locator('link[rel="canonical"]').getAttribute("href");
+    expect(new URL(href!).pathname).toBe(canon);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /og-kniga-semyi\.png$/);
+    await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "Книга семьи");
+  }
+});
