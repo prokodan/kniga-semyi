@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:s3": "vitest run -c vitest.s3.config.ts",
     "e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test && npm run db:check && node scripts/debt-check.mjs",
     "issues:create": "bash scripts/create-issues.sh",

@@ -8,7 +8,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { ExportData, SqlCabinetStore } from "@/lib/db/cabinet/sql";
 import { MemoryObjectStore } from "@/lib/db/storage/memory";
-import { getBytes, type ObjectStore, type PutOptions, type StoredObject } from "@/lib/db/storage/types";
+import { getBytes, ObjectStoreError, type ComposeOptions, type ObjectStore, type PutOptions, type StoredObject } from "@/lib/db/storage/types";
 import { cleanWork, ExportTooBig, exportProgress, exportRunning, manifestPath, partPath, runExportChunked, workDir, type ExportRun, type ExportStep } from "./export-chunked";
 import { failExport, runExportHeavy } from "./export-job";
 import { exportView } from "./export-view";
@@ -24,7 +24,13 @@ const BUDGET = 50_000;
 /** Хранилище в памяти, у которого время идёт: запрос — latencyMs, байты — по скорости чтения / записи. */
 class SlowStore extends MemoryObjectStore {
   gets = 0;
+  /** Пути, которые читали через get (части архива — `…/work/part-NNN.bin`). */
+  read: string[] = [];
   puts: string[] = [];
+  /** #1049: хранилище умеет серверную склейку (S3); по умолчанию нет — как Supabase и шифрование файлов семьи (прежний путь). */
+  composeBps: number | null = null;
+  composed: string[][] = [];
+  failCompose: Error | null = null;
   failPutOnce: ((path: string) => boolean) | null = null;
   constructor(
     readonly clock: { t: number },
@@ -36,6 +42,7 @@ class SlowStore extends MemoryObjectStore {
     const obj = await super.get(bucket, p, opts);
     this.clock.t += this.o.latencyMs;
     this.gets++;
+    this.read.push(p);
     if (!obj) return null;
     const reader = obj.body.getReader();
     const { clock, o } = this;
@@ -53,6 +60,14 @@ class SlowStore extends MemoryObjectStore {
         cancel: () => reader.cancel(),
       }),
     };
+  }
+  override async compose(bucket: string, sources: string[], to: string, o: ComposeOptions): Promise<boolean> {
+    if (this.composeBps === null) return false;
+    if (this.failCompose) throw this.failCompose;
+    const total = (await Promise.all(sources.map((x) => this.head(bucket, x)))).reduce((n, i) => n + (i?.size ?? 0), 0);
+    this.clock.t += this.o.latencyMs * (2 + sources.length) + (total / this.composeBps) * 1000; // копирует само хранилище, не мы
+    this.composed.push(sources);
+    return super.compose(bucket, sources, to, o);
   }
   override async putStream(bucket: string, p: string, body: ReadableStream<Uint8Array>, o: PutOptions): Promise<void> {
     this.puts.push(p);
@@ -271,6 +286,87 @@ describe("экспорт частями (jobs_heavy)", () => {
     }
     expect(thrown).toBeInstanceOf(ExportTooBig);
   }, 60_000);
+
+  describe("серверная склейка (#1049): ObjectStore.compose", () => {
+    it("хранилище умеет compose — части не читаются заново, архив тот же и валидный", async () => {
+      const clock = { t: 40_000_000 };
+      const store = new SlowStore(clock, { latencyMs: 2_000, readBps: 20 * MB, writeBps: 20 * MB });
+      store.composeBps = 200 * MB;
+      const data = await seed(store, { audio: 18, audioMb: 10, pdfMb: 20 }); // как в тесте на 200 МБ, где склейка потоком ≈ 24 с
+      const step = runner(store, data);
+      const run = crypto.randomUUID();
+      let last: { step: ExportStep; ms: number } | null = null;
+      for (let i = 0; i < 12 && last?.step.kind !== "done"; i++) last = await step(run);
+      expect(last?.step.kind).toBe("done");
+      expect(store.composed).toHaveLength(1);
+      expect(store.composed[0]!.every((p) => p.startsWith(`${workDir(FAM)}/part-`))).toBe(true);
+      // частей читать повторно не пришлось: ни один get не касался рабочих частей (при склейке потоком — каждая)
+      expect(store.read.filter((p) => p.includes("/work/part-"))).toEqual([]);
+      const { entries } = await unzipFinal(store);
+      expect(entries.filter((e) => e.name.startsWith("audio/"))).toHaveLength(18);
+      expect(new Set(entries.map((e) => e.name)).size).toBe(entries.length);
+      expect((await store.list(EXPORT_BUCKET, workDir(FAM))).length).toBe(0); // рабочие файлы убраны
+    }, 120_000);
+
+    it("склейка потоком не влезала в шаг (ExportTooBig), а серверная — укладывается: тот же медленный канал, архив собран", async () => {
+      const clock = { t: 50_000_000 };
+      const store = new SlowStore(clock, { latencyMs: 0, readBps: 1 * MB, writeBps: 1000 * MB });
+      store.composeBps = 500 * MB;
+      const data = await seed(store, { audio: 5, audioMb: 10, pdfMb: 10 });
+      const step = runner(store, data, { attempt: 2 });
+      const run = crypto.randomUUID();
+      let last: ExportStep | null = null;
+      for (let i = 0; i < 10 && last?.kind !== "done"; i++) last = (await step(run)).step;
+      expect(last?.kind).toBe("done");
+      expect((await unzipFinal(store)).entries.filter((e) => e.name.startsWith("audio/"))).toHaveLength(5);
+    }, 60_000);
+
+    it("сбой compose: на первой попытке — исключение (повтор задания), на повторной — склейка потоком; результат тот же", async () => {
+      const clock = { t: 60_000_000 };
+      const store = new SlowStore(clock, { latencyMs: 2_000, readBps: 20 * MB, writeBps: 20 * MB });
+      store.composeBps = 200 * MB;
+      store.failCompose = new ObjectStoreError("NotImplemented", "compose");
+      const data = await seed(store, { audio: 12, audioMb: 6, pdfMb: 8 });
+      const run = crypto.randomUUID();
+      // первая попытка: сбор проходит, на склейке — исключение (манифест и части на месте)
+      let thrown: unknown = null;
+      for (let i = 0; i < 8 && !thrown; i++) {
+        try {
+          if ((await runner(store, data)(run)).step.kind === "done") break;
+        } catch (e) {
+          thrown = e;
+        }
+      }
+      expect(thrown).toBeInstanceOf(ObjectStoreError);
+      expect(store.composed).toHaveLength(0);
+      // повтор (attempt 2): серверная склейка не выходит — потоком; те же части, записи ровно по разу
+      let last: ExportStep | null = null;
+      for (let i = 0; i < 6 && last?.kind !== "done"; i++) last = (await runner(store, data, { attempt: 2 })(run)).step;
+      expect(last?.kind).toBe("done");
+      expect((await unzipFinal(store)).entries.filter((e) => e.name.startsWith("audio/"))).toHaveLength(12);
+    }, 120_000);
+
+    it("размер части не сошёлся с манифестом — ошибка до склейки (как у потока), цель не записана", async () => {
+      const clock = { t: 70_000_000 };
+      const store = new SlowStore(clock, { latencyMs: 0, readBps: 100 * MB, writeBps: 100 * MB });
+      store.composeBps = 500 * MB;
+      const data = await seed(store, { audio: 8, audioMb: 6, pdfMb: 4 });
+      const run = crypto.randomUUID();
+      const first = await runner(store, data)(run);
+      if (first.step.kind === "done") return; // уместилось в один шаг — частей нет, проверять нечего
+      await store.put(EXPORT_BUCKET, partPath(FAM, 0), new Uint8Array(10), { contentType: "application/octet-stream" }); // подменили часть
+      let thrown: unknown = null;
+      for (let i = 0; i < 6 && !thrown; i++) {
+        try {
+          if ((await runner(store, data)(run)).step.kind === "done") break;
+        } catch (e) {
+          thrown = e;
+        }
+      }
+      expect(String(thrown)).toMatch(/повреждена/);
+      expect(await store.head(EXPORT_BUCKET, exportPath(FAM))).toBeNull();
+    }, 60_000);
+  });
 
   it("брошенный прогон (манифест старше 45 мин) заменяется новым", async () => {
     const clock = { t: 30_000_000 };

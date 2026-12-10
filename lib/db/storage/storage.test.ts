@@ -19,17 +19,7 @@ objectStoreContract("s3 (HTTP-заглушка, multipart)", async () => {
   return { store: new S3ObjectStore({ ...S3, endpoint: stub.endpoint, multipartBytes: 64 * 1024 }), bucket: "audio", close: stub.close };
 });
 
-// MinIO / любой настоящий S3: S3_TEST_ENDPOINT=http://127.0.0.1:9000 S3_TEST_ACCESS_KEY=… S3_TEST_SECRET_KEY=… npx vitest run lib/db/storage
-const real = process.env.S3_TEST_ENDPOINT;
-describe.skipIf(!real)("ObjectStore · s3 (MinIO)", () => {
-  const cfg = { ...S3, endpoint: real, accessKeyId: process.env.S3_TEST_ACCESS_KEY ?? "minioadmin", secretAccessKey: process.env.S3_TEST_SECRET_KEY ?? "minioadmin", bucketPrefix: "" };
-  objectStoreContract("s3 (MinIO)", async () => {
-    const sdk = await import("@aws-sdk/client-s3");
-    const client = new sdk.S3Client({ region: cfg.region, endpoint: real, forcePathStyle: true, credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey } });
-    await client.send(new sdk.CreateBucketCommand({ Bucket: "kniga-contract" })).catch(() => undefined);
-    return { store: new S3ObjectStore(cfg), bucket: "kniga-contract" };
-  });
-});
+// Настоящий S3 (MinIO в CI, Supabase по S3-протоколу) — отдельный тестовый проект: `npm run test:s3` (vitest.s3.config.ts, s3-real.s3test.ts).
 
 describe("S3ObjectStore: подписанные ссылки и тело", () => {
   it("signGet — ссылка живёт и отдаёт файл; downloadName → Content-Disposition; в подписи срок", async () => {

@@ -103,9 +103,12 @@ const body = (req: IncomingMessage) =>
 /**
  * Минимальный S3 по HTTP (path-style): PUT / copy / GET с Range / HEAD / ListObjectsV2 с delimiter / DeleteObjects.
  * Подпись не проверяет — за подписью следит SDK; тест смотрит, что в ссылках есть X-Amz-Signature.
- * Бакеты создаются сами при первом обращении.
+ * Бакеты создаются сами при первом обращении. Multipart: UploadPartCopy с `x-amz-copy-source-range` (#1049);
+ * `minPartBytes` — как настоящий S3: не последняя часть меньше порога — EntityTooSmall (по умолчанию не проверяется).
  */
-export async function startS3Stub(): Promise<{ endpoint: string; close: () => Promise<void>; requests: string[] }> {
+export async function startS3Stub(
+  o: { minPartBytes?: number } = {},
+): Promise<{ endpoint: string; close: () => Promise<void>; requests: string[]; objects: Map<string, { bytes: Buffer; type: string }> }> {
   const objects = new Map<string, { bytes: Buffer; type: string; cache?: string; at: Date }>(); // «бакет/ключ»
   const uploads = new Map<string, { type: string; parts: Map<number, Buffer> }>(); // multipart: UploadId → части
   const requests: string[] = [];
@@ -121,6 +124,9 @@ export async function startS3Stub(): Promise<{ endpoint: string; close: () => Pr
     const data = await body(req);
     requests.push(`${req.method} ${url.pathname}${url.search ? "?…" : ""}`);
 
+    // бакет: HeadBucket / CreateBucket (S3_TEST_* проект гоняется и на заглушке)
+    if (!key && (req.method === "HEAD" || (req.method === "PUT" && url.search === ""))) return void res.writeHead(200).end();
+
     // multipart (#958): создать, часть, собрать, отменить
     if (req.method === "POST" && key && url.searchParams.has("uploads")) {
       const id = `u${uploads.size + 1}`;
@@ -130,6 +136,16 @@ export async function startS3Stub(): Promise<{ endpoint: string; close: () => Pr
     if (req.method === "PUT" && key && url.searchParams.has("uploadId")) {
       const up = uploads.get(url.searchParams.get("uploadId")!);
       if (!up) return xml(res, 404, "<Error><Code>NoSuchUpload</Code></Error>");
+      const copy = req.headers["x-amz-copy-source"];
+      if (typeof copy === "string") {
+        // UploadPartCopy: кусок готового объекта (диапазон включительно), без передачи тела через клиента
+        const src = objects.get(decodeURIComponent(copy).replace(/^\/+/, ""));
+        if (!src) return noKey(res);
+        requests.push(`UPLOADPARTCOPY /${bucket}/${key}`);
+        const m = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers["x-amz-copy-source-range"] ?? ""));
+        up.parts.set(Number(url.searchParams.get("partNumber")), m ? src.bytes.subarray(Number(m[1]), Number(m[2]) + 1) : src.bytes);
+        return xml(res, 200, `<CopyPartResult><ETag>"p${url.searchParams.get("partNumber")}"</ETag></CopyPartResult>`);
+      }
       up.parts.set(Number(url.searchParams.get("partNumber")), data);
       return void res.writeHead(200, { etag: `"p${url.searchParams.get("partNumber")}"` }).end();
     }
@@ -138,6 +154,9 @@ export async function startS3Stub(): Promise<{ endpoint: string; close: () => Pr
       const up = uploads.get(id);
       if (!up) return xml(res, 404, "<Error><Code>NoSuchUpload</Code></Error>");
       const nums = [...data.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber>/g)].map((m) => Number(m[1]));
+      if (o.minPartBytes && nums.slice(0, -1).some((n) => (up.parts.get(n)?.length ?? 0) < o.minPartBytes!)) {
+        return xml(res, 400, "<Error><Code>EntityTooSmall</Code><Message>Your proposed upload is smaller than the minimum allowed size</Message></Error>");
+      }
       objects.set(`${bucket}/${key}`, { bytes: Buffer.concat(nums.map((n) => up.parts.get(n)!)), type: up.type, at: new Date() });
       uploads.delete(id);
       return xml(res, 200, `<CompleteMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${esc(key)}</Key><ETag>"x"</ETag></CompleteMultipartUploadResult>`);
@@ -188,7 +207,8 @@ export async function startS3Stub(): Promise<{ endpoint: string; close: () => Pr
       if (!o) return req.method === "HEAD" ? void res.writeHead(404).end() : noKey(res);
       const m = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers.range ?? ""));
       const part = m ? o.bytes.subarray(Number(m[1]), Number(m[2]) + 1) : o.bytes;
-      res.writeHead(m ? 206 : 200, { "content-type": o.type, "content-length": part.length, etag: '"x"', "last-modified": o.at.toUTCString() });
+      const disp = url.searchParams.get("response-content-disposition");
+      res.writeHead(m ? 206 : 200, { "content-type": o.type, "content-length": part.length, etag: '"x"', "last-modified": o.at.toUTCString(), ...(disp ? { "content-disposition": disp } : {}) });
       return void res.end(req.method === "HEAD" ? undefined : part);
     }
     xml(res, 400, "<Error><Code>InvalidRequest</Code></Error>");
@@ -197,6 +217,7 @@ export async function startS3Stub(): Promise<{ endpoint: string; close: () => Pr
   return {
     endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     requests,
+    objects,
     close: () => new Promise<void>((ok) => server.close(() => ok())),
   };
 }

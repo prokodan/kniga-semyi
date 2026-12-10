@@ -1,5 +1,5 @@
 // Адаптер в памяти: контрактные тесты и локальные прогоны без хранилища. Не для боя — файлы живут, пока жив процесс.
-import { joinPath, ObjectStoreError, trimSlashes, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+import { joinPath, ObjectStoreError, trimSlashes, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
 
 interface Row {
   bytes: Uint8Array;
@@ -66,6 +66,19 @@ export class MemoryObjectStore implements ObjectStore {
     if (!row) throw new ObjectStoreError("Object not found", "copy");
     if (this.files.has(this.key(bucket, to))) throw new ObjectStoreError("The resource already exists", "copy");
     this.files.set(this.key(bucket, to), { ...row, bytes: new Uint8Array(row.bytes) });
+  }
+
+  /** Склейка в памяти (для тестов порта и локальных прогонов): те же правила, что у S3 — нет источника ошибка, цель с upsert: false не затирается. */
+  async compose(bucket: string, sources: string[], to: string, o: ComposeOptions): Promise<boolean> {
+    const parts = sources.map((p) => {
+      const row = this.files.get(this.key(bucket, p));
+      if (!row) throw new ObjectStoreError("Object not found", "compose");
+      return row.bytes;
+    });
+    if (o.upsert === false && this.files.has(this.key(bucket, to))) throw new ObjectStoreError("The resource already exists", "compose");
+    if (o.tail) parts.push(o.tail);
+    await this.put(bucket, to, new Uint8Array(Buffer.concat(parts)), o);
+    return true;
   }
 
   async signGet(bucket: string, path: string, ttlSec: number, o?: { downloadName?: string }): Promise<string> {
