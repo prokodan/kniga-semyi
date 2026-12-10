@@ -75,7 +75,7 @@ export function BookActions({
     setBusy(true);
     setMessage(null);
     try {
-      const res = await fetch(`/api/books/${familyId}/build`, {
+      const res = await fetch(`/api/books/${familyId}/build${heavy ? "?background=1" : ""}`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-family-token": token },
         body: "{}",

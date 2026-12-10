@@ -17,14 +17,15 @@ async function familyFor(req: Request, familyId: string, body: Record<string, un
 
 // POST /api/books/:familyId/build — собрать книгу (токен: x-family-token, поле token или ?token=).
 // Ответ: { status: "ready" | "failed", page_count, chapters, bytes, ms, error, missing_korean }.
-// А2д (флаг jobs_heavy): PDF собирает задание book.pdf, запрос не ждёт — 202 { state: "queued" | "duplicate", progress };
-// ход — GET (поле progress). Нет очереди (локально без базы) — прежний путь.
+// А2д (флаг jobs_heavy): с ?background=1 (кнопка «Собрать PDF») PDF собирает задание book.pdf, запрос не ждёт —
+// 202 { state: "queued" | "duplicate", progress }; ход — GET (поле progress). Без параметра (seed-demo, e2e, скрипты) и без очереди
+// (локально без базы) — прежний синхронный ответ, контракт не меняется.
 export async function POST(req: Request, ctx: { params: Promise<{ familyId: string }> }) {
   try {
     const { familyId } = await ctx.params;
     await familyFor(req, familyId, await readJson(req));
     const origin = await requestOrigin();
-    if (heavyOn()) {
+    if (heavyOn() && new URL(req.url).searchParams.get("background") === "1") {
       const q = await queueBookPdf(familyId, origin);
       if (q.state !== "inline") return ok(q, 202);
     }
