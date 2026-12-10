@@ -3,7 +3,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { decideBank, decidedBank, recordBankFindings } from "./bank-findings";
-import { MemoryDigestRepo, SupabaseDigestRepo, beforeQualityB } from "./digest-repo";
+import { SupabaseDigestRepo } from "@/lib/db/quality/digest-supabase";
+import { MemoryDigestRepo, beforeQualityB } from "./digest-repo";
 import {
   BANK_COMPONENT,
   LIVE_STATUSES,

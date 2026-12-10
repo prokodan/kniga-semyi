@@ -7,7 +7,7 @@ import { createBot } from "./handler";
 import { paymentsStore } from "@/lib/db/payments";
 import { createOps, stagingDbFromEnv } from "./ops";
 import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
-import { botStore } from "@/lib/db/bot";
+import { botOpsData, botStore } from "@/lib/db/bot";
 import { MemoryBotStore, type BotStore } from "./store";
 import { createTelegram } from "./telegram";
 import type { HealthResult } from "./texts";
@@ -51,6 +51,7 @@ export function getBot() {
       fetchUrlHealth: (url) => fetchHealth(url, 5_000),
       // В Production тревоги ИИ считают только строки прода (превью пишут свои строки в прод с env = 'staging').
       ops: createOps(getDbOrNull(), stagingDbFromEnv(), {
+        data: botOpsData(getDbOrNull()),
         aiEnv: cfg.vercelEnv === "production" ? "prod" : undefined,
         payments: () => (flag("payments_v2") ? paymentsStore() : null),
       }),
@@ -72,9 +73,10 @@ export async function pulseSnapshot(now = new Date()): Promise<(PulseResult & { 
   if (!db) return null;
   const cfg = getBotConfig();
   const store = getStore();
+  const ops = createOps(db, undefined, { data: botOpsData(db) });
   const [kick, stats, last, prefs] = await Promise.all([
-    db.rpc("cron_kick_status").then((r) => (r.error ? undefined : ((r.data as KickStatus) ?? null))),
-    createOps(db, undefined).stats().catch(() => null),
+    ops.kickStatus!().then((k) => k as KickStatus | null | undefined),
+    ops.stats().catch(() => null),
     store.getLastDigest().catch(() => null),
     cfg.chatId ? store.getPrefs(cfg.chatId).catch(() => null) : Promise.resolve(null),
   ]);

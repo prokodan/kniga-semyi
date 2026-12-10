@@ -4,6 +4,10 @@ import "server-only";
 import type { BotStore } from "@/lib/bot/store";
 import { getDbOrNull } from "@/lib/db";
 import { sqlFor } from "@/lib/db/sql";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { OpsData } from "@/lib/bot/ops-data";
+import { SqlOpsData } from "./ops-sql";
+import { SupabaseOpsData } from "./ops-supabase";
 import { SqlBotStore } from "./sql";
 import { SupabaseBotStore } from "./supabase";
 
@@ -14,4 +18,14 @@ export function botStore(): BotStore | null {
   return db ? new SupabaseBotStore(db) : null;
 }
 
-export { SqlBotStore, SupabaseBotStore };
+/**
+ * А3-8: данные бота для /status, сводки и тревог (ops). Область botops: Kysely — флаг repo_sql или prod: true и DATABASE_URL;
+ * иначе прежний supabase-js. db — клиент основной базы (нет базы — null: ops без данных, как раньше).
+ */
+export function botOpsData(db: SupabaseClient | null): OpsData | null {
+  const sql = sqlFor("botops");
+  if (sql) return new SqlOpsData(sql);
+  return db ? new SupabaseOpsData(db) : null;
+}
+
+export { SqlBotStore, SupabaseBotStore, SqlOpsData, SupabaseOpsData };

@@ -9,9 +9,9 @@
 import { appendFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { createRouter } from "@/lib/ai/router";
-import { SupabaseStore } from "@/lib/ai/store";
+import { SupabaseStore } from "@/lib/db/ai/supabase";
 import { getAiMode } from "@/lib/env";
-import { SupabaseQualityRepo } from "@/lib/quality/repo";
+import { SupabaseQualityRepo } from "@/lib/db/quality/bank-supabase";
 import { RUN_STEPS, guardedAi, runPersona, runText, trackingStore, type RunOutcome } from "@/lib/quality/run";
 import { bankIssuesLine, birthYearOf, checkBankText } from "@/lib/quality/bank-check";
 import { judgeBankText, judgeQueue } from "@/lib/quality/bank-judge";
