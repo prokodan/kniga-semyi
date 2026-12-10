@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requestOrigin } from "@/lib/book/chapter";
 import { qrSvg } from "@/lib/book/qr";
-import { getDbOrNull } from "@/lib/db";
+import { adminQuality } from "@/lib/db/admin";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { decideBank } from "@/lib/quality/bank-findings";
@@ -128,14 +128,9 @@ export async function proposeAcceptedAction(fd: FormData): Promise<void> {
 
 /** id текста банка (quality_texts) по строке quality_items — через прогон (quality_runs.kind = text). */
 async function textIdOfItem(itemRef: string): Promise<string | null> {
-  const db = getDbOrNull();
+  const db = adminQuality();
   if (!db) return null;
-  const { data: qi } = await db.from("quality_items").select("run_id").eq("id", itemRef).maybeSingle();
-  const runId = (qi as { run_id?: string } | null)?.run_id;
-  if (!runId) return null;
-  const { data: run } = await db.from("quality_runs").select("kind, ref_id").eq("id", runId).maybeSingle();
-  const r = run as { kind?: string; ref_id?: string } | null;
-  return r?.kind === "text" && r.ref_id ? r.ref_id : null;
+  return db.textIdOfItem(itemRef).catch(() => null);
 }
 
 export async function bankDecisionAction(fd: FormData): Promise<void> {

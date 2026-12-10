@@ -13,6 +13,7 @@ import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_KIOSK_STORY, DEMO_STORAGE_PREFIX, 
 import { requestOrigin } from "@/lib/book/chapter";
 import { PLAYABLE_SUFFIX } from "@/lib/book/playable";
 import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { adminDemo } from "@/lib/db/admin";
 import { audioExt } from "@/lib/db/access";
 import { getObjectStore } from "@/lib/db/storage";
 import { PROD_DEMO, seedDemoBlocked } from "@/lib/demo";
@@ -96,7 +97,8 @@ async function uploadVoice(fd: FormData) {
   const ext = audioExt(file.type || "audio/mp4");
   if (!ext) back("err", "Этот формат не подходит. Подойдут m4a, mp3, webm, ogg, wav.");
   const db = getDbOrNull();
-  if (!db) back("err", "База не настроена.");
+  const demo = adminDemo();
+  if (!db || !demo) back("err", "База не настроена.");
 
   try {
     const folder = DEMO_STORAGE_PREFIX;
@@ -110,11 +112,13 @@ async function uploadVoice(fd: FormData) {
     const path = `${folder}/${key}.${ext}`;
     await store.put(BUCKETS.audio, path, Buffer.from(await file.arrayBuffer()), { contentType: file.type || "audio/mp4", upsert: true });
     // Сразу привязываем к демо, без сброса
-    if (key === "consent") await db.from("storytellers").update({ consent_audio_url: path }).eq("id", DEMO_STORYTELLER.id);
+    // как раньше: сбой привязки не меняет ответ «загружен» (ошибку только пишем в лог — без путей и содержимого)
+    const logFail = (e: unknown) => console.error("[admin] привязка голоса:", e instanceof Error ? e.message : e);
+    if (key === "consent") await demo.setConsentAudio(DEMO_STORYTELLER.id, path).catch(logFail);
     else {
       const storyId = key === DEMO_KIOSK_STORY.key ? DEMO_KIOSK_STORY.id : DEMO_STORY_SEEDS.find((s) => s.key === key)?.id;
       if (storyId) {
-        await db.from("stories").update({ audio_url: path }).eq("id", storyId);
+        await demo.setStoryAudio(storyId, path).catch(logFail);
         playableCopyInBackground(storyId, path); // #347: webm / ogg → копия для iPhone сразу
       }
     }
@@ -138,23 +142,20 @@ interface DemoState {
 
 async function loadState(): Promise<DemoState | null> {
   const db = getDbOrNull();
-  if (!db) return null;
-  const [fam, stories, books, files, kiosk] = await Promise.all([
-    db.from("families").select("id").eq("id", DEMO_FAMILY.id).maybeSingle(),
-    db.from("stories").select("id, status, audio_url").eq("family_id", DEMO_FAMILY.id).is("parent_story_id", null),
-    db.from("books").select("status, page_count").eq("family_id", DEMO_FAMILY.id).order("created_at", { ascending: false }).limit(1),
+  const demo = adminDemo();
+  if (!db || !demo) return null;
+  const [st, files] = await Promise.all([
+    demo.demoState(DEMO_FAMILY.id, DEMO_KIOSK_STORY.id),
     getObjectStore(db).list(BUCKETS.audio, DEMO_STORAGE_PREFIX, { limit: 200 }).catch(() => []),
-    db.from("stories").select("id").eq("id", DEMO_KIOSK_STORY.id).maybeSingle(),
   ]);
-  const rows = (stories.data ?? []) as { status: string; audio_url: string | null }[];
-  const b = (books.data?.[0] ?? null) as { status: string; page_count: number | null } | null;
+  const b = st.book;
   return {
-    exists: Boolean(fam.data),
-    chapters: rows.filter((r) => r.status === "ready").length,
-    withVoice: rows.filter((r) => r.audio_url).length,
+    exists: st.familyExists,
+    chapters: st.stories.filter((r) => r.status === "ready").length,
+    withVoice: st.stories.filter((r) => r.audio_url).length,
     book: b ? (b.status === "ready" ? `готова, ${b.page_count ?? "?"} стр.` : b.status) : "нет",
     voices: new Set(files.filter((f) => !f.isFolder).map((f) => f.name.replace(/\.[a-z0-9]+$/i, ""))),
-    kiosk: Boolean(kiosk.data),
+    kiosk: st.kioskStoryExists,
   };
 }
 

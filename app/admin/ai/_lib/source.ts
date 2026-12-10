@@ -1,6 +1,6 @@
-// Источник данных админки: Supabase (прод) или MemoryStore роутера (локально без базы).
+// Источник данных админки: база через порт lib/db/admin (А3-7: Kysely или supabase-js) или MemoryStore роутера (локально без базы).
 // Пишем только в ai_routes / ai_providers — роутер читает их на каждом вызове, деплой не нужен.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { AdminAiDb } from "@/lib/db/admin";
 import type { ProviderSettings, RouteEntry } from "@/lib/ai/config";
 import type { MemoryStore } from "@/lib/ai/store";
 import type { AiProviderName, AiStep } from "@/lib/ai/types";
@@ -35,133 +35,68 @@ export interface AdminSource {
   bookCostRows(): Promise<BookCostRows>;
 }
 
-const USAGE_COLUMNS = "step, provider, model, status, cost_usd, created_at";
-const PAGE = 1000;
-const MAX_PAGES = 50;
 const ERROR_STATUSES = ["error", "rate_limited", "timeout"];
 
-export class SupabaseSource implements AdminSource {
+/** База (прод, staging): запросы — в lib/db/admin; здесь разбор строк и решение «обновить или создать». */
+export class DbSource implements AdminSource {
   kind = "supabase" as const;
-  constructor(private db: SupabaseClient) {}
-
-  private fail(what: string, error: { message: string } | null) {
-    if (error) throw new Error(`${what}: ${error.message}`);
-  }
+  constructor(private db: AdminAiDb) {}
 
   async listRoutes() {
-    const { data, error } = await this.db.from("ai_routes").select("*");
-    this.fail("ai_routes", error);
-    return mergeRoutes((data ?? []) as Record<string, unknown>[]);
+    return mergeRoutes(await this.db.routeRows());
   }
 
   async getRoute(step: AiStep) {
-    const { data, error } = await this.db.from("ai_routes").select("*").eq("step", step).maybeSingle();
-    this.fail("ai_routes", error);
-    return parseRouteRow(step, data as Record<string, unknown> | null);
+    return parseRouteRow(step, await this.db.routeRow(step));
   }
 
   async listProviders(routes: RouteView[]) {
-    const { data, error } = await this.db.from("ai_providers").select("*");
-    this.fail("ai_providers", error);
-    return mergeProviders((data ?? []) as Record<string, unknown>[], routes);
+    return mergeProviders(await this.db.providerRows(), routes);
   }
 
   /** #211: колонка ai_usage.env есть? (до migrate её нет — читаем без неё, всё = prod) */
   private hasEnv: boolean | null = null;
 
-  async usageSince(since: Date) {
-    if (this.hasEnv === null) {
-      const { error } = await this.db.from("ai_usage").select("env").limit(1);
-      this.hasEnv = !error;
-    }
-    const columns = this.hasEnv ? `${USAGE_COLUMNS}, env` : USAGE_COLUMNS;
-    const rows: UsageLite[] = [];
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const { data, error } = await this.db
-        .from("ai_usage")
-        .select(columns)
-        .gte("created_at", since.toISOString())
-        .order("id", { ascending: true })
-        .range(page * PAGE, page * PAGE + PAGE - 1);
-      this.fail("ai_usage", error);
-      rows.push(...((data ?? []) as unknown as UsageLite[]));
-      if (!data || data.length < PAGE) break;
-    }
-    return rows;
-  }
-
-  /** Все строки таблицы страницами по 1000 (max_rows Supabase). */
-  private async pages<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string) {
-    const out: T[] = [];
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const { data, error } = await build(page * PAGE, page * PAGE + PAGE - 1);
-      this.fail(what, error);
-      const rows = (data ?? []) as T[];
-      out.push(...rows);
-      if (rows.length < PAGE) break;
-    }
-    return out;
+  async usageSince(since: Date): Promise<UsageLite[]> {
+    if (this.hasEnv === null) this.hasEnv = await this.db.hasUsageColumn("env");
+    return this.db.usageSince(since, this.hasEnv);
   }
 
   async bookCostRows(): Promise<BookCostRows> {
-    const stories = await this.pages<BookCostStory>(
-      (a, b) => this.db.from("stories").select("id, family_id, status, parent_story_id").order("created_at", { ascending: true }).range(a, b),
-      "stories",
-    );
-    const families = await this.pages<BookCostFamily>(
-      (a, b) => this.db.from("families").select("id, is_demo").order("created_at", { ascending: true }).range(a, b),
-      "families",
-    );
+    const stories = await this.db.bookCostStories();
+    const families = await this.db.bookCostFamilies();
     // #204: family_id и env появляются после workflow migrate — без них считаем по story_id и как prod.
-    const optional: string[] = [];
-    for (const column of ["family_id", "env"]) {
-      const { error } = await this.db.from("ai_usage").select(column).limit(1);
-      if (!error) optional.push(column);
+    const optional: ("family_id" | "env")[] = [];
+    for (const column of ["family_id", "env"] as const) {
+      if (await this.db.hasUsageColumn(column)) optional.push(column);
     }
-    const columns = ["story_id", "status", "cost_usd", ...optional].join(", ");
-    const linked = optional.includes("family_id") ? "story_id.not.is.null,family_id.not.is.null" : "story_id.not.is.null";
-    const usage = await this.pages<BookCostUsage>(
-      (a, b) => this.db.from("ai_usage").select(columns).or(linked).neq("status", "cache_hit").order("id", { ascending: true }).range(a, b),
-      "ai_usage",
-    );
+    const usage = await this.db.bookCostUsage(optional);
     return { usage, stories, families };
   }
 
-  async recentErrors(limit: number) {
-    const { data, error } = await this.db
-      .from("ai_usage")
-      .select(`${USAGE_COLUMNS}, error`)
-      .in("status", ERROR_STATUSES)
-      .order("created_at", { ascending: false })
-      .limit(limit);
-    this.fail("ai_usage", error);
-    return (data ?? []) as UsageError[];
+  async recentErrors(limit: number): Promise<UsageError[]> {
+    return this.db.recentErrors(limit);
   }
 
   async saveRoute(step: AiStep, patch: RoutePatch) {
     const current = await this.getRoute(step);
     if (current.source === "db") {
-      const { error } = await this.db.from("ai_routes").update(patch).eq("step", step);
-      this.fail("ai_routes", error);
+      await this.db.updateRoute(step, patch);
       return;
     }
     // Строки нет — создаём из значений по умолчанию (как их видит роутер) с правкой поверх.
-    const { error } = await this.db.from("ai_routes").insert({
+    await this.db.insertRoute({
       step,
       providers: patch.providers ?? current.providers,
       pinned_provider: patch.pinned_provider !== undefined ? patch.pinned_provider : current.pinned_provider,
       timeout_ms: current.timeout_ms,
       enabled: patch.enabled ?? current.enabled,
     });
-    this.fail("ai_routes", error);
   }
 
   async saveProvider(provider: string, patch: ProviderPatch) {
-    const { data, error } = await this.db.from("ai_providers").select("provider").eq("provider", provider).maybeSingle();
-    this.fail("ai_providers", error);
-    if (data) {
-      const res = await this.db.from("ai_providers").update(patch).eq("provider", provider);
-      this.fail("ai_providers", res.error);
+    if (await this.db.providerExists(provider)) {
+      await this.db.updateProvider(provider, patch);
       return;
     }
     const routes = await this.listRoutes();
@@ -169,8 +104,7 @@ export class SupabaseSource implements AdminSource {
     if (!base) throw new AdminEditError(`Неизвестный провайдер ${provider}.`);
     const { source: _source, ...settings } = base;
     void _source;
-    const res = await this.db.from("ai_providers").insert({ ...settings, ...patch, provider });
-    this.fail("ai_providers", res.error);
+    await this.db.insertProvider({ ...settings, ...patch, provider });
   }
 }
 

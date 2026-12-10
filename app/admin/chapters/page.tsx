@@ -23,7 +23,7 @@ import { needsTranslationReview, readBack, type BackFlag } from "@/lib/book/asse
 import { unratedLabel } from "@/lib/book/assemble/job";
 import { activeReview, canShowAnyway, canShowAsStories, canShowTranslation, isMainRow, translationHeld } from "@/lib/book/level/review";
 import { bookLangs } from "@/lib/book/texts";
-import { getDbOrNull } from "@/lib/db";
+import { adminChapters } from "@/lib/db/admin";
 import { resultFromRows } from "@/lib/otk/from-rows";
 import { criterionRows, langWhyText, passport, pct as sharePct, STATUS_ICON } from "@/lib/otk/passport";
 import { PAIRWISE_AXES, PAIRWISE_AXIS_RU } from "@/lib/otk/result";
@@ -57,7 +57,7 @@ const num = (n: unknown) => (typeof n === "number" ? n.toFixed(2) : "—");
 export default async function ChaptersPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
   const sp = await searchParams;
-  const db = getDbOrNull();
+  const db = adminChapters();
   let options: FamilyOption[] = [];
   let rows: BookChapter[] = [];
   let error: string | null = null;
@@ -68,18 +68,20 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
   const privacy = await adminPrivacy();
   const openIds = new Set<string>();
   if (db) {
-    const res = await db.from("book_chapters").select("*").order("updated_at", { ascending: false }).limit(200);
-    if (res.error) error = res.error.message;
-    rows = (res.data ?? []) as BookChapter[];
+    try {
+      rows = await db.recentChapters(200);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
     const fam = [...new Set(rows.map((r) => r.family_id))];
     const tel = [...new Set(rows.map((r) => r.storyteller_id))];
     if (fam.length)
-      for (const f of ((await db.from("families").select("id, name, book_langs, is_demo").in("id", fam)).data ?? []) as { id: string; name: string; book_langs?: BookLang[]; is_demo?: boolean }[]) {
+      for (const f of await db.familyRefs(fam).catch(() => [])) {
         names.set(f.id, familyTitle(f, privacy.revealed, privacy.salt));
         if (canSeeFamily(f, privacy.revealed)) openIds.add(f.id);
         famLangs.set(f.id, bookLangs(f));
       }
-    if (tel.length) for (const t of ((await db.from("storytellers").select("id, name").in("id", tel)).data ?? []) as { id: string; name: string }[]) tellers.set(t.id, t.name);
+    if (tel.length) for (const t of await db.tellerNames(tel).catch(() => [])) tellers.set(t.id, t.name);
     options = await familyOptions(db, privacy).catch(() => []);
   }
   const open = (familyId: string) => openIds.has(familyId);

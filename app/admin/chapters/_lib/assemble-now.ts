@@ -4,7 +4,7 @@ import "server-only";
 // «история готова за последние 48 ч» и без ожидания 10 минут: берём все разделы семьи, где есть готовая история.
 // Языки — те же, что у таймера (языки книги семьи, job.ts). Повторный запуск ничего не ломает: тот же хэш историй →
 // шаг пропускается или берётся из ai_cache. Флаг book_assembler выключен у семьи — шаг ничего не делает (как у таймера).
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { AdminChaptersDb } from "@/lib/db/admin";
 import { fireChapter } from "@/lib/book/assemble/fire";
 import type { ChapterKey } from "@/lib/book/assemble/job";
 import { bookLangs } from "@/lib/book/texts";
@@ -57,30 +57,20 @@ export function resetPlan(rows: readonly Pick<BookChapter, "id" | "lang">[], for
 
 /** Семьи, у которых есть готовые истории с разделом, — для выпадающего списка (последние первыми). */
 export async function familyOptions(
-  db: SupabaseClient,
+  db: AdminChaptersDb,
   privacy: { revealed: ReadonlySet<string>; salt: string | undefined } = { revealed: new Set(), salt: pseudoSalt() },
 ): Promise<FamilyOption[]> {
-  const { data, error } = await db
-    .from("stories")
-    .select("family_id, storyteller_id, block, updated_at")
-    .eq("status", "ready")
-    .is("parent_story_id", null)
-    .not("block", "is", null)
-    .order("updated_at", { ascending: false })
-    .limit(3000);
-  if (error) throw new Error(`stories: ${error.message}`);
-  const rows = (data ?? []) as StoryRow[];
+  const rows = (await db.readyStories(3000)) as StoryRow[];
   const by = new Map<string, StoryRow[]>();
   for (const r of rows) by.set(r.family_id, [...(by.get(r.family_id) ?? []), r]);
   const ids = [...by.keys()].slice(0, 200);
   if (!ids.length) return [];
-  const fams = await db.from("families").select("id, name, book_langs, is_demo").in("id", ids);
-  if (fams.error) throw new Error(`families: ${fams.error.message}`);
-  const chapters = await db.from("book_chapters").select("family_id, status").in("family_id", ids).eq("status", "ready");
+  const fams = await db.familyRefs(ids);
+  const chapters = await db.readyChapterFamilies(ids);
   const ready = new Map<string, number>();
-  for (const c of (chapters.data ?? []) as { family_id: string }[]) ready.set(c.family_id, (ready.get(c.family_id) ?? 0) + 1);
+  for (const c of chapters) ready.set(c.family_id, (ready.get(c.family_id) ?? 0) + 1);
   const out: FamilyOption[] = [];
-  for (const f of (fams.data ?? []) as { id: string; name: string; book_langs?: BookLang[] | null; is_demo?: boolean | null }[]) {
+  for (const f of fams) {
     const mine = by.get(f.id) ?? [];
     out.push({
       id: f.id,
@@ -106,41 +96,23 @@ export interface AssembleNowResult {
  * цепочкой функций (сборка → повтор → оценщик → перевод на каждый язык книги), итог — в списке глав ниже.
  */
 export async function assembleFamilyNow(
-  db: SupabaseClient,
+  db: AdminChaptersDb,
   familyId: string,
   o: { origin: string; secret: string; force?: boolean; fire?: typeof fireChapter },
 ): Promise<AssembleNowResult> {
-  const fam = await db.from("families").select("id, name, book_langs, is_demo").eq("id", familyId).maybeSingle();
-  if (fam.error) throw new Error(`families: ${fam.error.message}`);
-  const family = fam.data as { id: string; name: string; book_langs?: BookLang[] | null; is_demo?: boolean | null } | null;
+  const family = (await db.familyRefs([familyId]))[0] ?? null;
   if (!family) return { ok: false, message: "Семья не найдена.", fired: 0 };
   // А1е: в сообщении (оно уходит в адрес страницы) — имя только у демо, иначе псевдоним
   const title = familyTitle(family, new Set(), pseudoSalt());
 
-  const stories = await db
-    .from("stories")
-    .select("family_id, storyteller_id, block")
-    .eq("family_id", familyId)
-    .eq("status", "ready")
-    .is("parent_story_id", null)
-    .not("block", "is", null);
-  if (stories.error) throw new Error(`stories: ${stories.error.message}`);
-  const keys = chapterKeys((stories.data ?? []) as StoryRow[]);
+  const keys = chapterKeys(await db.readyStoriesOf(familyId));
   if (!keys.length) return { ok: false, message: `У семьи «${title}» нет готовых историй с разделом — собирать нечего.`, fired: 0 };
 
   let reset = 0;
   if (o.force) {
-    const rows = await db.from("book_chapters").select("id, lang").eq("family_id", familyId);
-    if (rows.error) throw new Error(`book_chapters: ${rows.error.message}`);
-    const plan = resetPlan((rows.data ?? []) as Pick<BookChapter, "id" | "lang">[], true);
-    if (plan.remove.length) {
-      const del = await db.from("book_chapters").delete().in("id", plan.remove);
-      if (del.error) throw new Error(`book_chapters: ${del.error.message}`);
-    }
-    if (plan.rehash.length) {
-      const upd = await db.from("book_chapters").update({ source_hash: "" }).in("id", plan.rehash);
-      if (upd.error) throw new Error(`book_chapters: ${upd.error.message}`);
-    }
+    const plan = resetPlan(await db.chaptersOf(familyId), true);
+    await db.deleteChapters(plan.remove);
+    await db.rehashChapters(plan.rehash);
     reset = plan.rehash.length;
   }
 

@@ -52,6 +52,12 @@ export const SQL_AREAS = {
   tale: { prod: false, chat: "А3-6" },
   /** А3-6, § 7 №6: озвучка — voice_*: образцы голоса, библиотека, настройки, аудио глав, ожидание ответа (lib/db/voice). Голос семей. */
   voice: { prod: false, chat: "А3-6" },
+  /**
+   * А3-7, § 7 №7: админка app/admin/** и app/api/admin/** — список семей и флаги (families.labs), главы и их решения (book_chapters.review),
+   * настройки и расход ИИ (ai_routes, ai_providers, ai_usage), лимит PIN (pin_attempts), озвучка (расход, словарь), демо, вкладки
+   * качества (quality_*, proposals), ссылки носителей (review_links / items / feedback) (lib/db/admin). Блоки S2d идут через cabinet.
+   */
+  admin: { prod: false, chat: "А3-7" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

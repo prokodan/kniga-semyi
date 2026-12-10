@@ -10,7 +10,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, Card, fmtTime, Notice, Section } from "@/components/admin/ui";
 import { BLOCKS } from "@/content/questions/blocks";
-import { getDbOrNull } from "@/lib/db";
+import { adminLookup } from "@/lib/db/admin";
 import { flag } from "@/lib/flags";
 import { canSeeFamily, familyTitle, HIDDEN_TEXT } from "@/lib/privacy/label";
 import { adminTalePlans, type AdminTalePlan } from "@/lib/tale";
@@ -49,10 +49,10 @@ export default async function TalesPage() {
   const openIds = new Set<string>();
   try {
     tales = await adminTalePlans();
-    const db = getDbOrNull();
+    const db = adminLookup();
     const ids = [...new Set(tales.map((t) => t.familyId))];
     if (db && ids.length)
-      for (const f of ((await db.from("families").select("id, name, is_demo").in("id", ids)).data ?? []) as { id: string; name: string; is_demo?: boolean }[]) {
+      for (const f of await db.familyRefs(ids).catch(() => [])) {
         names.set(f.id, familyTitle(f, privacy.revealed, privacy.salt));
         if (canSeeFamily(f, privacy.revealed)) openIds.add(f.id);
       }

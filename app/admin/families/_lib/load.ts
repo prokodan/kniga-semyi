@@ -1,10 +1,10 @@
 import "server-only";
-// #201: строки для админки «Семьи» — Supabase (service-ключ) постранично или память сервера в локальном режиме.
+// #201: строки для админки «Семьи» — база через порт lib/db/admin (А3-7: Kysely или supabase-js) или память сервера в локальном режиме.
 // А1е: имя читается, но наружу выходит только у демо и раскрытых семей — решает buildAdminFamilies (./families.ts).
 // А1б: открытый токен из базы не читаем (его там и не будет после переноса) — демо и раскрытым семьям ссылку даёт
 // serviceLinkToken (ссылка киоска / поддержки, отзывается «Перевыпустить ссылку»). В логи — никогда.
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { getDbOrNull } from "@/lib/db";
+import { adminFamilies } from "@/lib/db/admin";
+import type { AdminFamiliesDb } from "@/lib/db/admin";
 import { getFamilyStore, serviceLinkToken, type MemoryFamilyStore } from "@/lib/db/access";
 import { canSeeFamily } from "@/lib/privacy/label";
 import { clearLabOff, toggleLab } from "@/lib/flags/core";
@@ -13,71 +13,25 @@ import type { Book } from "@/lib/types";
 import type { AdminFamilyRows, BookPick, FamilyPick, OrderPick, OrderV2Pick, SpinePick, StoryPick, UsagePick } from "./families";
 import { paymentsStore } from "@/lib/db/payments";
 import { paymentsV2 } from "@/lib/payments/server";
-import type { SpineState } from "@/lib/interview/spine";
-
-/** Supabase отдаёт не больше 1000 строк за запрос (max_rows) — читаем страницами. */
-const PAGE = 1000;
-const MAX_PAGES = 50;
-
-async function all<T>(db: SupabaseClient, table: string, columns: string, notNull?: string): Promise<T[]> {
-  const out: T[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    let q = db.from(table).select(columns);
-    if (notNull) q = q.not(notNull, "is", null);
-    const { data, error } = await q.order("created_at", { ascending: true }).range(page * PAGE, page * PAGE + PAGE - 1);
-    if (error) throw new Error(`${table}: ${error.message}`);
-    const rows = (data ?? []) as T[];
-    out.push(...rows);
-    if (rows.length < PAGE) break;
-  }
-  return out;
-}
-
-/**
- * Расход ИИ на семью (#204): строки с family_id (сказка, картинки, next_question) или story_id.
- * До workflow migrate колонки family_id нет — читаем как раньше, только по story_id.
- */
-async function loadUsage(db: SupabaseClient): Promise<UsagePick[]> {
-  const probe = await db.from("ai_usage").select("family_id").limit(1);
-  if (probe.error) return all<UsagePick>(db, "ai_usage", "story_id, cost_usd", "story_id");
-  const out: UsagePick[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const { data, error } = await db
-      .from("ai_usage")
-      .select("story_id, family_id, cost_usd")
-      .or("story_id.not.is.null,family_id.not.is.null")
-      .gt("cost_usd", 0)
-      .order("created_at", { ascending: true })
-      .range(page * PAGE, page * PAGE + PAGE - 1);
-    if (error) throw new Error(`ai_usage: ${error.message}`);
-    const rows = (data ?? []) as UsagePick[];
-    out.push(...rows);
-    if (rows.length < PAGE) break;
-  }
-  return out;
-}
 
 /**
  * #446: костяк сессий (sessions.state.spine) — только у семей, чьё интервью шло с флагом book_assembler. Ошибка (нет
  * колонки, фильтр по jsonb не сработал) — пусто: админка открывается, просто без «пробелов».
  */
-async function loadSpines(db: SupabaseClient): Promise<SpinePick[]> {
+async function loadSpines(db: AdminFamiliesDb): Promise<SpinePick[]> {
   try {
-    const { data, error } = await db
-      .from("sessions")
-      .select("family_id, started_at, spine:state->spine")
-      .not("state->spine", "is", null)
-      .order("started_at", { ascending: false })
-      .limit(500);
-    if (error) throw new Error(error.message);
-    return ((data ?? []) as unknown as { family_id: string; started_at: string; spine: SpineState | null }[])
-      .filter((r) => r.spine && typeof r.spine === "object")
-      .map((r) => ({ family_id: r.family_id, started_at: r.started_at, spine: r.spine! }));
+    return await db.spines();
   } catch (e) {
     console.warn("[admin/families] костяк сессий:", e instanceof Error ? e.message : e);
     return [];
   }
 }
+
+/** Ошибка про колонку labs (migrate ещё не прошёл) — понятным текстом; остальное — как есть. */
+const labsError = (e: unknown): Error => {
+  const m = e instanceof Error ? e.message : String(e);
+  return new Error(/labs/.test(m) ? "колонки families.labs ещё нет — дождитесь workflow migrate" : m);
+};
 
 type MemoryGlobals = {
   __bookMemory?: Map<string, { book: Book }>;
@@ -85,7 +39,7 @@ type MemoryGlobals = {
 };
 
 export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Set()): Promise<{ source: "supabase" | "memory"; rows: AdminFamilyRows }> {
-  const db = getDbOrNull();
+  const db = adminFamilies();
   if (!db) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     const g = globalThis as MemoryGlobals;
@@ -102,12 +56,11 @@ export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Se
     };
   }
   const [rawFamilies, stories, books, orders, usage, spines] = await Promise.all([
-    // "*", а не список колонок: labs (#223) появится после workflow migrate — до этого страница не должна падать
-    all<FamilyPick>(db, "families", "*"),
-    all<StoryPick>(db, "stories", "id, family_id, status, parent_story_id, question_id, block"),
-    all<BookPick>(db, "books", "family_id, status, page_count, created_at"),
-    all<OrderPick>(db, "demo_orders", "family_id, product, amount_kzt, extras, status, created_at"),
-    loadUsage(db),
+    db.families(),
+    db.stories(),
+    db.books(),
+    db.orders(),
+    db.usage(),
     loadSpines(db),
   ]);
   // А1б: колонку access_token отбрасываем; ссылка — только демо и раскрытым (serviceLinkToken), сбой — без ссылки
@@ -125,7 +78,7 @@ export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Se
  * Колонки ещё нет (migrate не прошёл) → понятная ошибка, ничего не меняется.
  */
 export async function setFamilyLab(familyId: string, name: FlagName, on: boolean): Promise<string[]> {
-  const db = getDbOrNull();
+  const db = adminFamilies();
   if (!db) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     const f = store.families?.get(familyId);
@@ -133,12 +86,12 @@ export async function setFamilyLab(familyId: string, name: FlagName, on: boolean
     f.labs = toggleLab(f.labs, name, on);
     return f.labs;
   }
-  const { data, error } = await db.from("families").select("labs").eq("id", familyId).maybeSingle();
-  if (error) throw new Error(/labs/.test(error.message) ? "колонки families.labs ещё нет — дождитесь workflow migrate" : error.message);
-  if (!data) throw new Error("семья не найдена");
-  const labs = toggleLab((data as { labs: string[] | null }).labs, name, on);
-  const up = await db.from("families").update({ labs }).eq("id", familyId);
-  if (up.error) throw new Error(up.error.message);
+  const labs = toggleLab(await readFamilyLabs(familyId), name, on);
+  try {
+    await db.setLabs(familyId, labs);
+  } catch (e) {
+    throw new Error(e instanceof Error ? e.message : String(e));
+  }
   return labs;
 }
 
@@ -150,30 +103,38 @@ export async function clearFamilyLabOff(familyId: string, name: FlagName): Promi
 }
 
 async function readFamilyLabs(familyId: string): Promise<string[] | null> {
-  const db = getDbOrNull();
+  const db = adminFamilies();
   if (!db) {
     const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
     if (!f) throw new Error("семья не найдена");
     return f.labs ?? null;
   }
-  const { data, error } = await db.from("families").select("labs").eq("id", familyId).maybeSingle();
-  if (error) throw new Error(/labs/.test(error.message) ? "колонки families.labs ещё нет — дождитесь workflow migrate" : error.message);
-  if (!data) throw new Error("семья не найдена");
-  return (data as { labs: string[] | null }).labs;
+  let labs: string[] | null | undefined;
+  try {
+    labs = await db.labs(familyId);
+  } catch (e) {
+    throw labsError(e);
+  }
+  if (labs === undefined) throw new Error("семья не найдена");
+  return labs;
 }
 
 /** labs переписываются целиком одной операцией (один update). Только из server action под ADMIN_PIN. */
 async function setFamilyLabs(familyId: string, labs: string[]): Promise<void> {
-  const db = getDbOrNull();
+  const db = adminFamilies();
   if (!db) {
     const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
     if (!f) throw new Error("семья не найдена");
     f.labs = [...labs];
     return;
   }
-  const up = await db.from("families").update({ labs }).eq("id", familyId).select("id");
-  if (up.error) throw new Error(/labs/.test(up.error.message) ? "колонки families.labs ещё нет — дождитесь workflow migrate" : up.error.message);
-  if (!up.data?.length) throw new Error("семья не найдена");
+  let found: boolean;
+  try {
+    found = await db.setLabs(familyId, labs);
+  } catch (e) {
+    throw labsError(e);
+  }
+  if (!found) throw new Error("семья не найдена");
 }
 
 /**

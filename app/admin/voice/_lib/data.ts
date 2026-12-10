@@ -1,6 +1,6 @@
 import "server-only";
 // #572 /admin/voice: данные страницы — семьи со словарём, слова семьи с формами произношения, цена озвучки по ai_usage.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { AdminLookupDb, AdminVoiceDb } from "@/lib/db/admin";
 import { priceOf } from "@/lib/ai/config";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
 import { ruRule, wordKey } from "@/lib/voice/pronounce";
@@ -17,18 +17,17 @@ export interface FamilyWithWords {
 }
 
 /** Семьи, у которых есть словарь (люди, места, слова семьи). */
-export async function familiesWithWords(db: SupabaseClient, privacy: { revealed: ReadonlySet<string>; salt: string | undefined }): Promise<FamilyWithWords[]> {
-  const { data } = await db.from("family_entities").select("family_id").limit(5000);
+export async function familiesWithWords(
+  db: AdminVoiceDb & AdminLookupDb,
+  privacy: { revealed: ReadonlySet<string>; salt: string | undefined },
+): Promise<FamilyWithWords[]> {
   const count = new Map<string, number>();
-  for (const r of (data ?? []) as { family_id: string }[]) count.set(r.family_id, (count.get(r.family_id) ?? 0) + 1);
+  for (const familyId of await db.entityFamilyIds(5000)) count.set(familyId, (count.get(familyId) ?? 0) + 1);
   const ids = [...count.keys()].slice(0, 300);
   if (!ids.length) return [];
   // по 80 id: фильтр in(...) идёт в строке запроса — длинный список не пролезает в лимит URL
-  const rows: { id: string; name: string; is_demo?: boolean }[] = [];
-  for (let i = 0; i < ids.length; i += 80) {
-    const fams = await db.from("families").select("id, name, is_demo").in("id", ids.slice(i, i + 80));
-    rows.push(...((fams.data ?? []) as { id: string; name: string; is_demo?: boolean }[]));
-  }
+  const rows: { id: string; name: string; is_demo?: boolean | null }[] = [];
+  for (let i = 0; i < ids.length; i += 80) rows.push(...(await db.familyRefs(ids.slice(i, i + 80)).catch(() => [])));
   return rows
     .map((f) => ({ id: f.id, name: familyTitle(f, privacy.revealed, privacy.salt), open: canSeeFamily(f, privacy.revealed), words: count.get(f.id) ?? 0 }))
     .sort((a, b) => Number(b.open) - Number(a.open) || a.name.localeCompare(b.name, "ru"));
@@ -75,16 +74,9 @@ export interface VoiceCost {
 }
 
 /** Цена озвучки: ai_usage (шаги tts / pronounce) за 60 дней + оценка библиотеки по длительности дублей. */
-export async function voiceCost(db: SupabaseClient, libraryModel: string): Promise<VoiceCost> {
+export async function voiceCost(db: AdminVoiceDb, libraryModel: string): Promise<VoiceCost> {
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
-  const { data } = await db
-    .from("ai_usage")
-    .select("step, cost_usd, family_id, status")
-    .in("step", ["tts", "pronounce"])
-    .eq("status", "ok")
-    .gte("created_at", since)
-    .limit(20_000);
-  const rows = (data ?? []) as { step: string; cost_usd: number | null; family_id: string | null }[];
+  const rows = await db.usage(since, 20_000);
   let libraryUsd = 0;
   let libraryCalls = 0;
   let liveUsd = 0;
@@ -107,8 +99,8 @@ export async function voiceCost(db: SupabaseClient, libraryModel: string): Promi
       libraryCalls++;
     }
   }
-  const clips = await db.from("voice_clips").select("duration_ms").eq("kind", "library").eq("status", "ready").limit(5000);
-  const librarySeconds = ((clips.data ?? []) as { duration_ms: number | null }[]).reduce((s, c) => s + (c.duration_ms ?? 0) / 1000, 0);
+  const clips = await db.libraryClipMs(5000);
+  const librarySeconds = clips.reduce((s: number, ms) => s + (ms ?? 0) / 1000, 0);
   const p = priceOf(libraryModel);
   const libraryEstimateUsd = librarySeconds > 0 ? (librarySeconds * TTS_TOKENS_PER_SEC * (p.outPerM ?? 0)) / 1e6 : null;
   const perLive = liveTtsCalls ? liveTtsUsd / liveTtsCalls : null;
