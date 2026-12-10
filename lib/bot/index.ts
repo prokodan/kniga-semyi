@@ -4,6 +4,7 @@ import { currentEnvFlags, flag, flagsOn } from "@/lib/flags";
 import { getBotConfig } from "./config";
 import { createGithub } from "./github";
 import { createBot } from "./handler";
+import { paymentsStore } from "@/lib/db/payments";
 import { createOps, stagingDbFromEnv } from "./ops";
 import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
 import { botStore } from "@/lib/db/bot";
@@ -49,7 +50,10 @@ export function getBot() {
       fetchHealth: () => fetchHealth(cfg.prodUrl),
       fetchUrlHealth: (url) => fetchHealth(url, 5_000),
       // В Production тревоги ИИ считают только строки прода (превью пишут свои строки в прод с env = 'staging').
-      ops: createOps(getDbOrNull(), stagingDbFromEnv(), { aiEnv: cfg.vercelEnv === "production" ? "prod" : undefined }),
+      ops: createOps(getDbOrNull(), stagingDbFromEnv(), {
+        aiEnv: cfg.vercelEnv === "production" ? "prod" : undefined,
+        payments: () => (flag("payments_v2") ? paymentsStore() : null),
+      }),
       v2: () => flag("bot_v2"),
       flags: () => ({ on: flagsOn(), source: currentEnvFlags().source, env: cfg.vercelEnv ?? "development" }),
     }),

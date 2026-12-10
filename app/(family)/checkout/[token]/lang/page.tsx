@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { consentText } from "@/app/(family)/consent/[token]/text";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
-import { LANG_EXTRA_KZT } from "@/lib/payments";
+import { langPriceKzt } from "@/lib/payments/server";
 import { addableLangs, langName, langsLocked, withAddedLang } from "@/lib/payments/langs";
 import { formatKzt } from "@/lib/payments/plans";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Добавить язык · Книга семьи", robots: { index: false, follow: false } };
 
 // #306 (флаги lang_kk + lang_change): «Добавить язык» после первой готовой (бесплатной) главы — демо-оплата
-// (денег нет, lib/payments) → язык в book_langs → готовые главы переводятся. Цена — черновик 4 900 ₸ (#236).
+// (денег нет, lib/payments) → язык в book_langs → готовые главы переводятся. Цена — 4 900 ₸ (#236); с payments_v2 — из прайса (#983).
 export default async function AddLangPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ add?: string }> }) {
   const { token } = await params;
   const { add } = await searchParams;
@@ -29,6 +29,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const lang = addableLangs(current).find((l) => l === add);
   if (!lang || !langsLocked(view.stories)) redirect(`/f/${token}`);
   const name = langName(lang);
+  const price = await langPriceKzt();
   const langs = withAddedLang(current, lang);
 
   return (
@@ -40,7 +41,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
       </p>
       <p className={cardCls("deep", "md", "flex items-baseline justify-between gap-3 text-lg")}>
         <span>Ещё один язык книги</span>
-        <span className="font-semibold whitespace-nowrap">{formatKzt(LANG_EXTRA_KZT)}</span>
+        <span className="font-semibold whitespace-nowrap">{formatKzt(price)}</span>
       </p>
       <p className={cardCls("paper", "md", "text-ink-soft")}>
         <strong className="text-ink">Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны.
@@ -49,7 +50,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
       <blockquote className="rounded-card border-l-4 border-seal bg-paper-deep p-5 text-elder text-ink">
         {consentText(storyteller?.name ?? "рассказчик", langs)}
       </blockquote>
-      <AddLangForm token={token} lang={lang} name={name} price={formatKzt(LANG_EXTRA_KZT)} />
+      <AddLangForm token={token} lang={lang} name={name} price={formatKzt(price)} />
       <Link href={`/f/${token}`} className="text-center text-ink-soft underline underline-offset-4">
         Вернуться к книге
       </Link>

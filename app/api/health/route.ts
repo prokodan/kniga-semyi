@@ -7,6 +7,7 @@ import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
+import { mailMode } from "@/lib/mail";
 import * as hosting from "@/lib/hosting";
 import { regionsHealth } from "@/lib/regions/server";
 import { isStageMode } from "@/lib/stage";
@@ -109,6 +110,8 @@ export async function GET(req: Request) {
       },
       cron_kick: cronKick,
       tokens,
+      // S1б / Т3 (#976): режим писем — log | dev; в Production всегда log. Ни адресов, ни кодов, ни ключей.
+      mail: { mode: mailMode() },
       sql: sqlState,
       commit: hosting.commit(),
       region: hosting.region(),

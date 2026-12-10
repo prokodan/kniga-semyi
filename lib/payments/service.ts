@@ -11,7 +11,10 @@
 //   refund        — provider.refund → refunded + снять entitlements заказа.
 //   rightState    — что куплено: «active» | «revoked» | «none» (none — у семьи нет строк этого права: вызывающий может
 //                   прочитать старый путь demo_orders для совместимости).
+//   Т3: повышение тарифа цифры — доплата разницы, печать после цифры — зачёт (books.ts, pricing.ts), язык книги — заказ
+//   extra.lang с правом extra.lang.<код>; reconcile — сверка зависших заказов (задание lib/jobs payments.reconcile).
 import { createHash } from "node:crypto";
+import { bookRelation, distinctBooks, type OwnedBook } from "./books";
 import { findSku, isBookSku, planOfSku, rightsOf, sellable, skuTitle, type PriceBook, type Right } from "./catalog";
 import type { PaymentProvider } from "./port";
 import { quote, type Quote } from "./pricing";
@@ -24,6 +27,7 @@ export class PaymentError extends Error {
     readonly code:
       | "unknown_sku"
       | "not_sellable"
+      | "already_owned"
       | "empty"
       | "bad_code"
       | "unknown_provider"
@@ -51,8 +55,11 @@ export interface PaymentsDeps {
 
 export interface CartInput {
   familyId: string;
+  /** meta.storyteller — ключ книги (другой рассказчик = новая книга); meta.lang — язык для extra.lang */
   items: { sku: string; meta?: Record<string, string> }[];
   idempotencyKey: string;
+  /** Сколько книг у плательщика в ДРУГИХ его семьях (аккаунты, S1в): входит в «вторую книгу». Пока никто не передаёт — 0. */
+  payerBooks?: number;
   community?: { ref: string; pct: number } | null;
   orgRef?: string | null;
 }
@@ -63,6 +70,29 @@ export interface CreateOrderResult {
   created: boolean;
   /** Книга уже есть у семьи по старому пути (demo_orders) — нового заказа нет */
   legacy?: LegacyOrder;
+}
+
+export interface ReconcileOptions {
+  /** Заказ created / pending дольше стольких минут — спрашиваем провайдера (по умолчанию 15) */
+  pendingAfterMin?: number;
+  /** created / pending дольше стольких минут и провайдер не подтвердил оплату — expired (по умолчанию 24 ч) */
+  expireAfterMin?: number;
+  /** Сколько заказов за один заход (по умолчанию 50) */
+  limit?: number;
+}
+
+/** Итог сверки — только числа. */
+export interface ReconcileResult {
+  checked: number;
+  paid: number;
+  failed: number;
+  expired: number;
+  /** оплаченные заказы, которым дописали права */
+  regranted: number;
+  /** у провайдера не получилось спросить (ошибка сети / ответа) */
+  errors: number;
+  /** остались created / pending после сверки */
+  stillPending: number;
 }
 
 export interface PaymentStart {
@@ -111,25 +141,38 @@ export function createPayments(deps: PaymentsDeps) {
     return p;
   }
 
-  /** Сколько книг семья уже оплатила: активные права на книгу по заказам; без строк — старый путь demo_orders. */
-  async function paidBooks(ents: readonly EntitlementRow[], legacy: readonly LegacyOrder[]): Promise<{ count: number; skus: Set<string> }> {
+  /**
+   * Действующие у семьи книги с суммой, уплаченной за каждую позиция: права на книгу (сумма — из строки заказа, подарок — 0),
+   * без них — старый путь demo_orders (сумма старого заказа, не больше текущей цены тарифа: в ней могли быть допы).
+   */
+  async function ownedBooks(familyId: string, ents: readonly EntitlementRow[], legacy: readonly LegacyOrder[], priceBook: PriceBook): Promise<OwnedBook[]> {
     const at = now();
     const books = ents.filter((e) => isBookSku(e.sku));
     if (books.length > 0) {
       const active = books.filter((e) => isActive(e, at));
-      return { count: new Set(active.map((e) => e.order_id ?? e.id)).size, skus: new Set(active.map((e) => e.sku)) };
+      const orders = new Map((await store.ordersOf(familyId)).map((o) => [o.id, o]));
+      return active.map((e) => {
+        const line = e.order_id ? orders.get(e.order_id)?.items.find((l) => l.sku === e.sku) : undefined;
+        return { sku: e.sku, paidKzt: line?.totalKzt ?? 0, book: line?.meta?.storyteller ?? null };
+      });
     }
-    const legacyBooks = legacy.filter((o) => o.product === "digital" || o.product === "print");
-    return { count: legacyBooks.length, skus: new Set(legacyBooks.flatMap((o) => legacySkus(o).filter(isBookSku))) };
+    return legacy
+      .filter((o) => o.product === "digital" || o.product === "print")
+      .flatMap((o) => legacySkus(o).filter(isBookSku).map((sku) => ({ sku, paidKzt: Math.min(o.amount_kzt, priceBook.amounts[sku] ?? o.amount_kzt), book: null as string | null })));
+  }
+
+  async function ownedBooksOf(familyId: string): Promise<OwnedBook[]> {
+    const [priceBook, ents, legacy] = await Promise.all([deps.priceBook(now()), store.entitlementsOf(familyId), store.legacyOrders(familyId)]);
+    return ownedBooks(familyId, ents, legacy, priceBook);
   }
 
   /** Расчёт без записи — для экрана (тот же код, что у заказа). */
   async function preview(i: Omit<CartInput, "idempotencyKey">): Promise<Quote> {
     const at = now();
     const [book, ents, legacy] = await Promise.all([deps.priceBook(at), store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
-    const pb = await paidBooks(ents, legacy);
+    const owned = await ownedBooks(i.familyId, ents, legacy, book);
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    return quote({ items: i.items, book, paidBooks: pb.count, community: i.community ?? null, org });
+    return quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org });
   }
 
   async function createOrder(i: CartInput): Promise<CreateOrderResult> {
@@ -142,11 +185,14 @@ export function createPayments(deps: PaymentsDeps) {
     }
     // Тот же ключ — тот же заказ (двойной тап, повтор запроса), без пересчёта.
     const [ents, legacy] = await Promise.all([store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
-    // Неповторяемое: книга того же тарифа уже куплена — возвращаем покупку, второй заказ не создаём.
-    const books = i.items.filter((it) => isBookSku(it.sku));
-    const pb = await paidBooks(ents, legacy);
-    if (books.length > 0 && i.items.length === books.length && books.every((b) => pb.skus.has(b.sku))) {
-      const sku = books[0]!.sku;
+    const owned = await ownedBooks(i.familyId, ents, legacy, book);
+    // Неповторяемое: эта книга у семьи уже есть в том же или более полном виде — возвращаем покупку, второй заказ не создаём.
+    // (Повышение тарифа и печать после цифры — не повтор: это доплата и зачёт, они считаются в quote.)
+    const rels = i.items.map((it) => (isBookSku(it.sku) ? bookRelation(owned, it.sku, it.meta?.storyteller ?? null) : null));
+    const dup = rels.flatMap((r) => (r?.kind === "owned" ? [r.sku] : []));
+    if (dup.length > 0) {
+      if (dup.length < i.items.length) throw new PaymentError("already_owned", "Эта книга у вас уже есть — уберите её из заказа, пожалуйста");
+      const sku = dup[0]!;
       const ent = ents.find((e) => e.sku === sku && isActive(e, at) && e.order_id);
       const order = ent?.order_id ? await store.getOrder(ent.order_id) : null;
       if (order) return { order, created: false };
@@ -159,8 +205,16 @@ export function createPayments(deps: PaymentsDeps) {
       const order = ent?.order_id ? await store.getOrder(ent.order_id) : null;
       if (order) return { order, created: false };
     }
+    // Язык книги: этот язык уже куплен (право extra.lang.<код>) — возвращаем покупку.
+    if (i.items.length === 1 && i.items[0]!.sku === "extra.lang") {
+      const lang = i.items[0]!.meta?.lang;
+      if (!lang || !/^[a-z]{2}$/.test(lang)) throw new PaymentError("not_sellable", "Не указан язык книги");
+      const ent = ents.find((e) => e.sku === `extra.lang.${lang}` && isActive(e, at) && e.order_id);
+      const order = ent?.order_id ? await store.getOrder(ent.order_id) : null;
+      if (order) return { order, created: false };
+    }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const q = quote({ items: i.items, book, paidBooks: pb.count, community: i.community ?? null, org });
+    const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org });
     const p = provider(deps.defaultProvider);
     return store.insertOrder({
       family_id: i.familyId,
@@ -176,8 +230,14 @@ export function createPayments(deps: PaymentsDeps) {
     });
   }
 
+  /** Права по позициям заказа; язык книги — право на конкретный язык: extra.lang → extra.lang.kk (meta.lang строки). */
   function grantsOf(order: OrderRow, source: EntitlementSource = "order") {
-    return order.items.map((l) => ({ family_id: order.family_id, sku: l.sku, source, order_id: order.id }));
+    return order.items.map((l) => ({
+      family_id: order.family_id,
+      sku: l.sku === "extra.lang" && l.meta?.lang ? `extra.lang.${l.meta.lang}` : l.sku,
+      source,
+      order_id: order.id,
+    }));
   }
 
   /** Платёж по заказу: created → pending. Бесплатный заказ (0 ₸ — подарок, 100 % скидка) оплачен сразу. */
@@ -251,7 +311,55 @@ export function createPayments(deps: PaymentsDeps) {
     return (await store.ordersOf(familyId)).find((o) => o.status === "paid" && o.items.some((l) => isBookSku(l.sku))) ?? null;
   }
 
-  return { preview, createOrder, createPayment, handleWebhook, getStatus, refund, rightState, paidBookOrder, grantsOf };
+  /**
+   * Сверка зависших заказов (docs/v3/PAYMENTS.md §3.2 п. 6; задание payments.reconcile):
+   *   • created / pending дольше pendingAfterMin → provider.status: paid → оплачен + права, failed → failed;
+   *     провайдер не знает или «ещё pending» — ждём;
+   *   • всё ещё created / pending дольше expireAfterMin → expired (оплата позже всё равно проведётся: expired → paid);
+   *   • paid без единой строки права → права дописываются (идемпотентно).
+   * Сумма «оплачено» у провайдера по status() не приходит — сверка по сумме идёт только по уведомлению (handleWebhook).
+   */
+  async function reconcile(o: ReconcileOptions = {}): Promise<ReconcileResult> {
+    const t = now();
+    const ago = (min: number) => new Date(t.getTime() - min * 60_000).toISOString();
+    const limit = o.limit ?? 50;
+    const expireAfter = o.expireAfterMin ?? 24 * 60;
+    const r: ReconcileResult = { checked: 0, paid: 0, failed: 0, expired: 0, regranted: 0, errors: 0, stillPending: 0 };
+
+    for (const order of await store.staleOrders(["created", "pending"], ago(o.pendingAfterMin ?? 15), limit)) {
+      r.checked++;
+      let settled = false;
+      if (order.provider_ref) {
+        try {
+          const st = await provider(order.provider).status(order.provider_ref);
+          if (st === "paid") {
+            await store.markPaid(order.id, ["created", "pending"], { status: "paid", paid_at: t.toISOString() }, grantsOf(order));
+            r.paid++;
+            settled = true;
+          } else if (st === "failed") {
+            await store.setStatus(order.id, ["created", "pending"], { status: "failed" });
+            r.failed++;
+            settled = true;
+          }
+        } catch (e) {
+          r.errors++;
+          console.warn(`[payments] сверка заказа № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка провайдера"}`);
+        }
+      }
+      if (settled) continue;
+      if (order.created_at < ago(expireAfter) && (await store.setStatus(order.id, ["created", "pending"], { status: "expired" }))) r.expired++;
+      else r.stillPending++;
+    }
+
+    // Оборванный шаг «оплачено → права»: смотрим двое суток назад — дальше это уже не оборванный шаг, а решение оператора.
+    for (const order of await store.paidWithoutRights(ago(48 * 60), limit)) {
+      await store.grant(grantsOf(order));
+      r.regranted++;
+    }
+    return r;
+  }
+
+  return { preview, reconcile, createOrder, createPayment, handleWebhook, getStatus, refund, rightState, paidBookOrder, grantsOf, ownedBooksOf };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

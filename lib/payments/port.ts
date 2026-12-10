@@ -51,7 +51,7 @@ export interface PaymentProvider {
   create(i: CreatePaymentInput): Promise<CreatePaymentResult>;
   /** Проверяет подпись. null — не наше или подпись неверна (ручка отвечает 400). */
   parseWebhook(i: WebhookInput): Promise<ProviderEvent | null>;
-  /** Статус платежа у провайдера (сверка зависших pending). null — провайдер не знает (демо). */
+  /** Статус платежа у провайдера (сверка зависших pending, задание payments.reconcile). null — провайдер не знает: ждём. */
   status(providerRef: string): Promise<"pending" | "paid" | "failed" | "refunded" | null>;
   refund(i: { providerRef: string; amountKzt: number; reason: string }): Promise<{ providerRefundId: string; status: "done" | "requested" }>;
 }

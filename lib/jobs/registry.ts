@@ -81,6 +81,22 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "payments.reconcile",
+      description:
+        "Сверка заказов (флаг payments_v2): created / pending дольше PAY_PENDING_MIN (15) мин — статус у провайдера → paid / failed; paid без прав — дописать права; created / pending старше суток — expired",
+      schedule: "*/5 * * * *",
+      catchUpMs: 10 * 60_000,
+      timeoutMs: 25_000,
+      maxAttempts: 1,
+      enabled: () => flag("payments_v2"),
+      async run() {
+        const { reconcilePayments } = await import("@/lib/payments/server");
+        const r = await reconcilePayments();
+        if (r.checked || r.regranted) console.log(`[jobs] платежи: проверено ${r.checked}, оплачено ${r.paid}, отказ ${r.failed}, истекло ${r.expired}, права дописаны ${r.regranted}, ждут ${r.stillPending}${r.errors ? `, ошибок ${r.errors}` : ""}`);
+        return { note: { ...r } };
+      },
+    },
+    {
       name: "bot.alerts",
       description: "Тревоги бота (здоровье, очередь, ИИ, лимиты, раннер) — бывший /api/cron/alerts из kick",
       schedule: "*/5 * * * *",

@@ -55,6 +55,8 @@ export const DEFAULT_STORAGE_LIMIT_MB = 1024;
 export const ALERTS = {
   /** Истории в обработке (uploaded…translating) дольше N минут — «зависли». */
   storyStuckMin: 15,
+  /** Платёж (orders created/pending) без ответа провайдера дольше N минут — после того, как его уже пробовала добить сверка (#984). */
+  paymentStuckMin: 60,
   /** Истории, ушедшие в failed за последние N минут. Любая такая — тревога. */
   storyFailedWindowMin: 60,
   /** Главы в очереди пересборки (chapter_refresh) дольше N минут с первой отметки. */

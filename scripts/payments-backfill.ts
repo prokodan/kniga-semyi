@@ -5,7 +5,8 @@
 //
 //   NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npx tsx scripts/payments-backfill.ts            # dry run
 //   NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… PB_APPLY=1 npx tsx scripts/payments-backfill.ts # запись
-// Прод — только Данил (строка запуска — в PR и docs/v3/PAYMENTS.md §7а). Сначала staging.
+// Без локальных ключей: Actions → payments-backfill (target, families, apply; по умолчанию staging и dry run).
+// Прод — только Данил (строка запуска — в PR и docs/v3/PAYMENTS.md §7а). Сначала staging. Backfill — ДО включения payments_v2.
 import { createClient } from "@supabase/supabase-js";
 import { SupabasePaymentsStore } from "@/lib/db/payments/supabase";
 import { planBackfill, planReport } from "./payments-backfill.plan";
@@ -22,7 +23,7 @@ async function main() {
   if (!URL_ || !KEY) throw new Error("нужны NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY");
   const store = new SupabasePaymentsStore(createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false } }));
   const host = new URL(URL_).host.split(".")[0];
-  console.log(`payments-backfill · проект ${host} · ${APPLY ? "ЗАПИСЬ" : "dry run"}${ONLY.length ? ` · семьи ${ONLY.join(", ")}` : ""}`);
+  console.log(`payments-backfill · ${process.env.PB_TARGET ? `${process.env.PB_TARGET} · ` : ""}проект ${host} · ${APPLY ? "ЗАПИСЬ" : "dry run"}${ONLY.length ? ` · семьи ${ONLY.join(", ")}` : ""}`);
   const plan = planBackfill(await store.legacyAll(), ONLY);
   for (const line of planReport(plan)) console.log(line);
   if (!APPLY) {

@@ -170,6 +170,7 @@ export function createBot(deps: BotDeps) {
       lastDigestAt: parts.lastDigestAt,
       digestOn: prefs?.digest ?? true,
       queue: parts.queue,
+      payments: parts.payments,
       ai: parts.ai,
       limits: parts.limits,
       limitCfg: cfg.limits,
@@ -179,14 +180,15 @@ export function createBot(deps: BotDeps) {
 
   async function collectParts() {
     const ops = deps.ops;
-    const [stats, queue, ai, limits, last] = await Promise.all([
+    const [stats, queue, ai, limits, payments, last] = await Promise.all([
       ops ? ops.stats().catch(() => null) : Promise.resolve(null),
       ops?.queue ? ops.queue(now()).catch(() => null) : Promise.resolve(null),
       ops?.aiHour ? ops.aiHour(now()).catch(() => null) : Promise.resolve(null),
       ops?.limits ? ops.limits().catch(() => null) : Promise.resolve(null),
+      ops?.payments ? ops.payments(now()).catch(() => null) : Promise.resolve(null),
       store.getLastDigest().catch(() => null),
     ]);
-    return { stats, queue, ai, limits, lastDigestAt: last?.at ?? null };
+    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null };
   }
 
   async function statusView(): Promise<string> {
@@ -239,7 +241,8 @@ export function createBot(deps: BotDeps) {
     if (!deps.ops?.unitBooks) return null;
     const n = now();
     const books = await deps.ops.unitBooks(unitWindow("month", n).window, n).catch(() => null);
-    const a = books ? unitAlarm(books, cfg.unitAlertShare) : null;
+    const price = deps.ops.unitPrice ? await deps.ops.unitPrice(unitWindow("month", n).window, n).catch(() => null) : null;
+    const a = books ? unitAlarm(books, cfg.unitAlertShare, price ?? undefined) : null;
     return a?.over ? `🔴 Себестоимость книги: p90 $${a.p90Usd.toFixed(2)} за месяц выше порога $${a.limitUsd.toFixed(2)} — /unit` : null;
   }
 
@@ -263,20 +266,22 @@ export function createBot(deps: BotDeps) {
     const n = now();
     const { window, buckets } = unitWindow(period, n);
     const books = deps.ops?.unitBooks ? await deps.ops.unitBooks(window, n).catch(() => null) : null;
-    return unitText({ period, window, buckets, books, alertShare: cfg.unitAlertShare });
+    const priceKzt = deps.ops?.unitPrice ? await deps.ops.unitPrice(window, n).catch(() => null) : null;
+    return unitText({ period, window, buckets, books, alertShare: cfg.unitAlertShare, priceKzt });
   }
 
   /** Недельный отчёт: прошлая полная неделя (пн–вс по Алматы) против позапрошлой. Тот же текст — /week. */
   async function weeklyText(): Promise<string> {
     const n = now();
     const w = fullWeek(n, 1);
-    const [cur, prev, month, unitBooks] = await Promise.all([
+    const [cur, prev, month, unitBooks, unitPriceKzt] = await Promise.all([
       product(w),
       product(fullWeek(n, 2)),
       product(lastDays(n, 30)),
       deps.ops?.unitBooks ? deps.ops.unitBooks(w, n).catch(() => null) : Promise.resolve(null),
+      deps.ops?.unitPrice ? deps.ops.unitPrice(w, n).catch(() => null) : Promise.resolve(null),
     ]);
-    return weekText({ window: w, cur, prev, month, prevCohort: prev, unitBooks, unitAlertShare: cfg.unitAlertShare });
+    return weekText({ window: w, cur, prev, month, prevCohort: prev, unitBooks, unitAlertShare: cfg.unitAlertShare, unitPriceKzt });
   }
 
   async function iam(ctx: Ctx, login: string) {

@@ -1,7 +1,8 @@
 // #306 (флаги lang_kk + lang_change): «Добавить язык» после первой готовой (бесплатной) главы.
-// POST /api/families/:token/langs/add { lang: "kk" | "ko", agree: true } → демо-оплата (lib/payments, денег нет,
-// demo_orders product = "lang") → язык в конец families.book_langs → согласие галочкой (book_lang_consents, reason add)
-// → готовые главы встают на перевод. Повторное нажатие: язык уже есть — тот же ответ без второго заказа.
+// POST /api/families/:token/langs/add { lang: "kk" | "ko", agree: true } → демо-оплата (lib/payments, денег нет) → язык в конец
+// families.book_langs → согласие галочкой (book_lang_consents, reason add) → готовые главы встают на перевод.
+// Оплата: без флага payments_v2 — строка demo_orders (product = "lang"); с флагом (#983) — заказ extra.lang в orders и
+// право extra.lang.<код> в entitlements (buyLang), цена из прайса. Повторное нажатие: язык уже есть — тот же ответ без второго заказа.
 import { z } from "zod";
 import { consentText } from "@/app/(family)/consent/[token]/text";
 import { errorResponse, ok, readJson, requireFamily } from "@/app/api/_family/http";
@@ -9,6 +10,8 @@ import { markBookOutdated } from "@/lib/book/build";
 import { AccessError } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { checkoutLangDemo } from "@/lib/payments";
+import { buyLang, paymentsV2 } from "@/lib/payments/server";
+import { PaymentError } from "@/lib/payments/service";
 import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { kickTranslations, saveLangConsent, saveLangOrder, writeBookLangs } from "../change";
@@ -48,7 +51,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     }
     const run = (async () => {
       const langs = withAddedLang(before, lang);
-      const pay = await checkoutLangDemo(saveLangOrder, { familyId: family.id, lang });
+      const pay = paymentsV2()
+        ? await buyLang({ familyId: family.id, token, lang, origin: new URL(req.url).origin })
+        : await checkoutLangDemo(saveLangOrder, { familyId: family.id, lang });
       const st = view.storyteller;
       await saveLangConsent({
         family_id: family.id,
@@ -61,7 +66,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       const queued = await writeBookLangs(family.id, langs);
       await markBookOutdated(family.id).catch(() => undefined);
       kickTranslations(req, token, queued);
-      return { langs, queued: queued.length, orderId: pay.orderId, amountKzt: pay.amountKzt, demo: true };
+      return { langs, queued: queued.length, orderId: pay.orderId, amountKzt: pay.amountKzt, demo: "demo" in pay ? pay.demo : true };
     })();
     inFlight.set(key, run);
     try {
@@ -70,6 +75,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
+    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", e.message));
     return errorResponse(e);
   }
 }

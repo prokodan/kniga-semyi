@@ -124,6 +124,33 @@ export interface PaymentsStore {
   legacyOrders(familyId: string): Promise<LegacyOrder[]>;
   /** Все оплаченные (демо) заказы старого пути + is_demo семьи — для переноса (scripts/payments-backfill.ts). */
   legacyAll(): Promise<(LegacyOrder & { is_demo: boolean })[]>;
+  /** Т3: заказы в одном из статусов, созданные раньше before (ISO), старые первыми — сверка зависших и тревога бота. */
+  staleOrders(statuses: readonly OrderStatus[], before: string, limit: number): Promise<OrderRow[]>;
+  /** Т3: оплаченные с момента since заказы без единой строки права (оборванный шаг «оплачено → права»), старые первыми. */
+  paidWithoutRights(since: string, limit: number): Promise<OrderRow[]>;
+  /**
+   * Т3, метрики бота: сколько семей (не демо), созданных в [from, to), владеют оплаченной книгой — действующее право
+   * book.* из заказа или переноса demo_orders (источники order и migration; подарок, центр и демо-семьи — нет).
+   */
+  paidBookFamilies(from: string, to: string): Promise<number>;
+  /** Т3, метрики бота: позиции книг (без id семей) в заказах, оплаченных в [from, to), — цена и зачёт; до limit. */
+  paidBookLines(from: string, to: string, limit: number): Promise<PaidBookLine[]>;
+}
+
+/** Позиция книги из оплаченного заказа: только SKU и суммы. */
+export interface PaidBookLine {
+  sku: string;
+  totalKzt: number;
+  /** Зачтено уже уплаченное (доплата за повышение, печать после цифры) — такая строка не «цена книги» */
+  creditKzt: number;
+}
+
+/** Позиции книг из jsonb items заказа: только SKU и суммы (без названий и мета). */
+export function linesOf(items: unknown): PaidBookLine[] {
+  if (!Array.isArray(items)) return [];
+  return (items as { sku?: unknown; totalKzt?: unknown; creditKzt?: unknown }[])
+    .filter((l) => typeof l.sku === "string" && l.sku.startsWith("book."))
+    .map((l) => ({ sku: String(l.sku), totalKzt: Number(l.totalKzt) || 0, creditKzt: Number(l.creditKzt) || 0 }));
 }
 
 const now = () => new Date().toISOString();
@@ -135,6 +162,8 @@ export class MemoryPaymentsStore implements PaymentsStore {
   events: (PaymentEventRow & { received_at: string })[] = [];
   entitlements: EntitlementRow[] = [];
   legacy: (LegacyOrder & { is_demo?: boolean })[] = [];
+  /** Семьи для метрик бота (в базе — таблица families): без них paidBookFamilies считает 0. */
+  families: { id: string; created_at: string; is_demo: boolean }[] = [];
   private seq = 0;
 
   async prices(at: string) {
@@ -264,5 +293,36 @@ export class MemoryPaymentsStore implements PaymentsStore {
 
   async legacyAll() {
     return structuredClone(this.legacy.map((o) => ({ ...o, is_demo: Boolean(o.is_demo) })));
+  }
+
+  async staleOrders(statuses: readonly OrderStatus[], before: string, limit: number) {
+    return structuredClone(
+      this.orders
+        .filter((o) => statuses.includes(o.status) && o.created_at < before)
+        .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.number - b.number))
+        .slice(0, limit),
+    );
+  }
+
+  async paidWithoutRights(since: string, limit: number) {
+    return structuredClone(
+      this.orders
+        .filter((o) => o.status === "paid" && (o.paid_at ?? o.created_at) >= since && !this.entitlements.some((e) => e.order_id === o.id))
+        .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
+        .slice(0, limit),
+    );
+  }
+
+  async paidBookFamilies(from: string, to: string) {
+    const inWindow = new Set(this.families.filter((f) => !f.is_demo && f.created_at >= from && f.created_at < to).map((f) => f.id));
+    const paid = this.entitlements.filter((e) => e.sku.startsWith("book.") && !e.revoked_at && (e.source === "order" || e.source === "migration") && inWindow.has(e.family_id));
+    return new Set(paid.map((e) => e.family_id)).size;
+  }
+
+  async paidBookLines(from: string, to: string, limit: number) {
+    return this.orders
+      .filter((o) => o.status === "paid" && (o.paid_at ?? o.created_at) >= from && (o.paid_at ?? o.created_at) < to)
+      .flatMap((o) => o.items.filter((l) => l.sku.startsWith("book.")).map((l) => ({ sku: l.sku, totalKzt: l.totalKzt, creditKzt: l.creditKzt ?? 0 })))
+      .slice(0, limit);
   }
 }

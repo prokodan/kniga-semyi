@@ -10,7 +10,7 @@ import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
 import { flagFor } from "@/lib/source-flag";
-import { loadPriceBook, ownedBookSkus, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
+import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
@@ -83,7 +83,7 @@ export default async function CheckoutPage({
           plans={offer.plans}
           extras={[]}
           soon={offer.soon}
-          v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, gift: offer.gift }}
+          v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
           {...(recordHref ? { recordHref, voice: true } : {})}
         />
       ) : (
@@ -103,11 +103,12 @@ export default async function CheckoutPage({
 /** S1а: витрина по прайсу (prices или зеркало миграции), сколько книг уже оплачено, оплаченная книга. */
 async function checkoutOfferV2(familyId: string, has: { kk: boolean }) {
   const p = serverPayments();
-  const [priceBook, paidBooks, paid, owned] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId), ownedBookSkus(familyId)]);
+  const [priceBook, paidBooks, paid, owned] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId), ownedBooks(familyId)]);
   return {
     priceBook,
     paidBooks,
-    owned,
+    owned: [...new Set(owned.map((b) => b.sku))],
+    ownedBooks: owned,
     paid,
     plans: plansFrom(priceBook),
     soon: soonFrom(priceBook, { tree: true, kk: has.kk }),
