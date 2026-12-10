@@ -1,0 +1,160 @@
+// S1а: один контрактный тест PaymentsStore на память и на Kysely (PGlite, все миграции) — путь SQL ведёт себя так же.
+// Плюс то, что есть только у базы: начальный прайс миграции, цена АКНЦ в org_prices, «оплачено → права» одной транзакцией,
+// перенос demo_orders (legacyAll с is_demo).
+import type { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryPaymentsStore, type NewOrder, type PaymentsStore } from "@/lib/payments/store";
+import type { Db } from "@/lib/db/sql/core";
+import { json } from "@/lib/db/sql/core";
+import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
+import { SqlPaymentsStore } from "./sql";
+
+vi.mock("server-only", () => ({}));
+
+let pg: PGlite;
+let db: Db;
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  ({ db } = pgliteDb(pg));
+}, 60_000);
+afterAll(async () => {
+  await pg.close();
+});
+
+async function family(isDemo = false): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.insertInto("families").values({ id, name: "Тест", is_demo: isDemo }).execute();
+  return id;
+}
+
+const order = (familyId: string, key: string, amount = 14_900): NewOrder => ({
+  family_id: familyId,
+  mode: "demo",
+  items: [{ sku: "book.digital.standard", title: "Цифровая · Стандарт", unitKzt: amount, discountKzt: 0, totalKzt: amount, rule: null }],
+  amount_kzt: amount,
+  discount_kzt: 0,
+  price_version: "2026-12-05",
+  discount_rule: null,
+  provider: "demo",
+  idempotency_key: key,
+});
+
+function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () => Promise<string> }>) {
+  describe(`PaymentsStore: ${name}`, () => {
+    let s: PaymentsStore;
+    let fam: () => Promise<string>;
+    beforeEach(async () => {
+      ({ s, fam } = await make());
+    });
+
+    it("заказ: тот же ключ идемпотентности — тот же заказ; № растёт; поиск по id, provider_ref и семье", async () => {
+      const f = await fam();
+      const k = `k-${crypto.randomUUID()}`;
+      const a = await s.insertOrder(order(f, k));
+      const b = await s.insertOrder(order(f, k, 1));
+      expect(a.created).toBe(true);
+      expect(b).toMatchObject({ created: false, order: { id: a.order.id, amount_kzt: 14_900 } });
+      expect(a.order).toMatchObject({ status: "created", mode: "demo", currency: "KZT", account_id: null, provider_ref: null });
+      expect(a.order.items[0]).toMatchObject({ sku: "book.digital.standard", totalKzt: 14_900 });
+      const c = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      expect(c.order.number).toBeGreaterThan(a.order.number);
+      expect((await s.getOrder(a.order.id))?.id).toBe(a.order.id);
+      expect(await s.getOrder(crypto.randomUUID())).toBeNull();
+      await s.setStatus(a.order.id, ["created"], { status: "pending", provider_ref: "demo_ref_1" + a.order.id });
+      expect((await s.orderByProviderRef("demo", "demo_ref_1" + a.order.id))?.id).toBe(a.order.id);
+      expect((await s.ordersOf(f)).map((o) => o.id)).toEqual([c.order.id, a.order.id]);
+      expect((await s.recentOrders(1)).length).toBe(1);
+    });
+
+    it("статус — сравнение-и-замена: не тот from → null и без изменений", async () => {
+      const f = await fam();
+      const { order: o } = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      expect(await s.setStatus(o.id, ["pending"], { status: "paid" })).toBeNull();
+      expect((await s.setStatus(o.id, ["created"], { status: "pending" }))?.status).toBe("pending");
+      expect((await s.getOrder(o.id))?.status).toBe("pending");
+    });
+
+    it("оплачено → права (повтор без дублей); возврат → права сняты", async () => {
+      const f = await fam();
+      const { order: o } = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      const grants = [{ family_id: f, sku: "book.digital.standard", source: "order" as const, order_id: o.id }];
+      const paidAt = new Date().toISOString();
+      expect((await s.markPaid(o.id, ["created", "pending"], { status: "paid", paid_at: paidAt }, grants))?.status).toBe("paid");
+      expect(await s.markPaid(o.id, ["created", "pending"], { status: "paid", paid_at: paidAt }, grants)).toBeNull();
+      const ents = await s.entitlementsOf(f);
+      expect(ents).toHaveLength(1);
+      expect(ents[0]).toMatchObject({ sku: "book.digital.standard", source: "order", order_id: o.id, revoked_at: null });
+      expect((await s.markRefunded(o.id, ["paid"], { status: "refunded", refunded_at: new Date().toISOString() }, "test"))?.status).toBe("refunded");
+      const after = await s.entitlementsOf(f);
+      expect(after[0]!.revoked_at).toBeTruthy();
+      expect(after[0]!.revoke_reason).toBe("test");
+      expect(await s.revokeOrder(o.id, new Date().toISOString(), "test")).toBe(0);
+    });
+
+    it("уведомление провайдера — один раз (provider, event_id)", async () => {
+      const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
+      expect(await s.recordEvent(e)).toBe(true);
+      expect(await s.recordEvent(e)).toBe(false);
+      expect(await s.recordEvent({ ...e, provider: "halyk" })).toBe(true);
+    });
+  });
+}
+
+contract("память", async () => {
+  const s = new MemoryPaymentsStore();
+  return { s, fam: async () => crypto.randomUUID() };
+});
+contract("Kysely (PGlite)", async () => ({ s: new SqlPaymentsStore(db), fam: () => family() }));
+
+describe("только база", () => {
+  it("начальный прайс миграции: цены экономики 05.12, «скоро» — active = false; цена АКНЦ — в org_prices", async () => {
+    const s = new SqlPaymentsStore(db);
+    const rows = await s.prices(new Date().toISOString());
+    const by = Object.fromEntries(rows.map((r) => [r.sku, r]));
+    expect([by["book.digital.short"]?.amount_kzt, by["book.digital.standard"]?.amount_kzt, by["book.digital.full"]?.amount_kzt]).toEqual([12_900, 14_900, 16_900]);
+    expect(by["extra.video"]?.active).toBe(false);
+    expect(by["sub.family_plus.year"]).toMatchObject({ amount_kzt: 9_900, active: false });
+    expect(await s.prices("2026-01-01T00:00:00.000Z")).toEqual([]);
+    expect(await s.orgPrices("akcc", new Date().toISOString())).toEqual({ "book.print.standard": 27_900 });
+    expect(await s.orgPrices("other", new Date().toISOString())).toEqual({});
+  });
+
+  it("новая строка цены с более поздней даты перекрывает старую (история цен)", async () => {
+    await db.insertInto("prices").values({ sku: "extra.tale2", kind: "extra", amount_kzt: 7_900, version: "2027-01", valid_from: "2027-01-01T00:00:00Z" }).execute();
+    const s = new SqlPaymentsStore(db);
+    const at = (iso: string) => s.prices(iso).then((r) => r.find((x) => x.sku === "extra.tale2")?.amount_kzt);
+    expect(await at("2026-12-20T00:00:00.000Z")).toBe(6_900);
+    expect(await at("2027-02-01T00:00:00.000Z")).toBe(7_900);
+    await db.deleteFrom("prices").where("version", "=", "2027-01").execute();
+  });
+
+  it("markPaid — одна транзакция: права не записались (нет семьи) → статус откатился", async () => {
+    const s = new SqlPaymentsStore(db);
+    const f = await family();
+    const { order: o } = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+    const ghost = crypto.randomUUID(); // семьи нет — внешний ключ entitlements упадёт
+    await expect(s.markPaid(o.id, ["created"], { status: "paid" }, [{ family_id: ghost, sku: "book.digital.standard", source: "order", order_id: o.id }])).rejects.toThrow(/entitlements/);
+    expect((await s.getOrder(o.id))?.status).toBe("created");
+  });
+
+  it("старые демо-заказы: только paid_demo, с is_demo семьи; удалённой семьи нет", async () => {
+    const s = new SqlPaymentsStore(db);
+    const demo = await family(true);
+    const real = await family(false);
+    await db
+      .insertInto("demo_orders")
+      .values([
+        { family_id: demo, product: "digital", amount_kzt: 14_900, extras: json(["plan:digital-2"]), status: "paid_demo" },
+        { family_id: real, product: "tale2", amount_kzt: 6_900, extras: json(["tale2"]), status: "paid_demo" },
+        { family_id: real, product: "print", amount_kzt: 39_900, extras: json([]), status: "created" },
+      ])
+      .execute();
+    const all = (await s.legacyAll()).filter((r) => r.family_id === demo || r.family_id === real);
+    expect(all.map((r) => [r.family_id === demo ? "demo" : "real", r.product, r.extras, r.amount_kzt, r.is_demo])).toEqual([
+      ["demo", "digital", ["plan:digital-2"], 14_900, true],
+      ["real", "tale2", ["tale2"], 6_900, false],
+    ]);
+    expect((await s.legacyOrders(real)).map((r) => r.product)).toEqual(["tale2"]);
+  });
+});

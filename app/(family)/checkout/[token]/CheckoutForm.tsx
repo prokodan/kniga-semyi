@@ -7,6 +7,8 @@ import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
+import { COMMUNITY_PCT, skuOfPlan, type PriceBook } from "@/lib/payments/catalog";
+import { quote } from "@/lib/payments/pricing";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
 
@@ -18,6 +20,7 @@ export function CheckoutForm({
   soon = [],
   recordHref,
   voice = false,
+  v2,
 }: {
   token: string;
   plans: Plan[];
@@ -27,6 +30,11 @@ export function CheckoutForm({
   recordHref?: string;
   /** #556: флаг question_voice — нажатие «Продолжить запись» разблокирует звук первого вопроса */
   voice?: boolean;
+  /**
+   * S1а (флаг payments_v2): прайс и сколько книг семья уже оплатила — итог со скидками считает тот же quote(), что сервер
+   * (сервер всё равно пересчитывает сам); подарок — строкой без галочки; поле «Код общины».
+   */
+  v2?: { priceBook: PriceBook; paidBooks: number; owned?: string[]; gift?: { title: string; note: string } };
 }) {
   const router = useRouter();
   const [planId, setPlanId] = useState(plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""));
@@ -35,7 +43,13 @@ export function CheckoutForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paidNow, setPaidNow] = useState(false);
+  const [code, setCode] = useState("");
+  const [community, setCommunity] = useState<{ ref: string; code: string } | null>(null);
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
+  const [codeBusy, setCodeBusy] = useState(false);
   const sending = useRef(false);
+  // S1а: ключ идемпотентности заказа — один на открытие страницы (двойной тап и повтор запроса → тот же заказ)
+  const idemKey = useRef<string | null>(null);
   const paidRef = useRef<HTMLElement>(null);
   // форма сменилась коротким блоком — показать его (кнопка «Оплатить» была внизу длинной страницы)
   useEffect(() => {
@@ -43,7 +57,45 @@ export function CheckoutForm({
   }, [paidNow]);
 
   const plan = plans.find((p) => p.id === planId);
-  const total = (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
+  const sku = plan ? skuOfPlan(plan.id) : undefined;
+  const q =
+    v2 && sku
+      ? // уже купленная книга не продаётся второй раз (сервер вернёт ту покупку) — скидку «вторая книга» к ней не показываем
+        quote({ items: [{ sku }], book: v2.priceBook, paidBooks: v2.owned?.includes(sku) ? 0 : v2.paidBooks, community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null })
+      : null;
+  const total = q ? q.amountKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
+  const discount = q?.lines[0]?.discountKzt ? q.lines[0] : null;
+
+  async function applyCode() {
+    if (!plan || codeBusy) return;
+    const value = code.trim();
+    if (!value) {
+      setCommunity(null);
+      setCodeMsg(null);
+      return;
+    }
+    setCodeBusy(true);
+    setCodeMsg(null);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-family-token": token },
+        body: JSON.stringify({ plan: plan.id, code: value, preview: true }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { preview?: { community: string | null }; message?: string };
+      if (!res.ok || !data.preview?.community) {
+        setCommunity(null);
+        setCodeMsg(data.message ?? "Код не подошёл — проверьте, пожалуйста, написание");
+      } else {
+        setCommunity({ ref: data.preview.community, code: value });
+        setCodeMsg(`Код принят: −${COMMUNITY_PCT} %`);
+      }
+    } catch {
+      setCodeMsg("Нет связи с сервером — попробуйте ещё раз");
+    } finally {
+      setCodeBusy(false);
+    }
+  }
 
   async function pay() {
     if (sending.current || !plan) return;
@@ -54,10 +106,25 @@ export function CheckoutForm({
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "content-type": "application/json", "x-family-token": token },
-        body: JSON.stringify({ plan: plan.id, extras: chosen }),
+        body: JSON.stringify(
+          v2
+            ? {
+                plan: plan.id,
+                extras: chosen,
+                idempotencyKey: (idemKey.current ??= crypto.randomUUID()),
+                ...(community ? { code: community.code } : {}),
+                ...(recordHref ? { from: "record" } : {}),
+              }
+            : { plan: plan.id, extras: chosen },
+        ),
       });
-      const data = (await res.json().catch(() => ({}))) as { orderId?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { orderId?: string; message?: string; redirectUrl?: string | null };
       if (!res.ok || !data.orderId) throw new Error(data.message ?? "Не получилось оформить. Попробуйте ещё раз.");
+      if (data.redirectUrl) {
+        // S1а: страница оплаты провайдера (демо в режиме redirect) — туда и обратно
+        window.location.assign(data.redirectUrl);
+        return;
+      }
       if (recordHref) {
         setPaidNow(true);
         setBusy(false);
@@ -113,7 +180,10 @@ export function CheckoutForm({
                     name="plan"
                     value={p.id}
                     checked={active}
-                    onChange={() => setPlanId(p.id)}
+                    onChange={() => {
+                      setPlanId(p.id);
+                      idemKey.current = null;
+                    }}
                     className="mt-1 size-5 accent-seal"
                   />
                   <span className="flex flex-1 flex-col gap-1">
@@ -158,6 +228,47 @@ export function CheckoutForm({
         </fieldset>
       )}
 
+      {v2?.gift && (
+        <section className={cardCls("paper", "md", "flex flex-col gap-1")} aria-label="Подарок">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="font-semibold">{v2.gift.title}</span>
+            <span className="whitespace-nowrap text-jade">в подарок</span>
+          </span>
+          <span className="text-sm text-ink-soft">{v2.gift.note}</span>
+        </section>
+      )}
+
+      {v2 && (
+        <section className="flex flex-col gap-2" aria-labelledby="code-title">
+          <label id="code-title" htmlFor="community-code" className="font-semibold">
+            Код общины <span className="text-sm font-normal text-muted">(если есть)</span>
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="community-code"
+              type="text"
+              autoComplete="off"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value);
+                if (community) setCommunity(null);
+                setCodeMsg(null);
+                idemKey.current = null;
+              }}
+              className="min-h-12 flex-1 rounded-button border border-line bg-paper px-4 text-ink"
+            />
+            <button type="button" onClick={() => void applyCode()} disabled={codeBusy || !code.trim()} className={buttonCls("secondary", "md")}>
+              {codeBusy ? "Проверяем…" : "Применить"}
+            </button>
+          </div>
+          {codeMsg && (
+            <p role="status" className={community ? "text-sm text-jade" : "text-sm text-danger"}>
+              {codeMsg}
+            </p>
+          )}
+        </section>
+      )}
+
       {soon.length > 0 && (
         <section aria-labelledby="soon-title" className="flex flex-col gap-3">
           <h2 id="soon-title" className="font-serif text-2xl">
@@ -171,6 +282,7 @@ export function CheckoutForm({
                   <span className="whitespace-nowrap text-ink-soft">
                     {formatKzt(s.priceKzt)}
                     {s.per ?? ""}
+                    {s.alt ? ` · ${formatKzt(s.alt.priceKzt)}${s.alt.per}` : ""}
                   </span>
                 </span>
                 <span className="text-sm text-muted" lang="ko">
@@ -185,6 +297,12 @@ export function CheckoutForm({
       )}
 
       <div className="sticky bottom-0 -mx-5 flex flex-col gap-2 border-t border-line bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {discount && (
+          <p className="flex items-baseline justify-between text-sm">
+            <span className="text-ink-soft">{discount.rule === "second_book" ? "Вторая книга в семье" : "Код общины"}</span>
+            <span className="text-jade">−{formatKzt(discount.discountKzt)}</span>
+          </p>
+        )}
         <p className="flex items-baseline justify-between">
           <span className="text-ink-soft">Итого</span>
           <span className="font-serif text-2xl">{formatKzt(total)}</span>

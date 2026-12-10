@@ -1,5 +1,5 @@
 // /admin/families — наша админка «Семьи» (#201): все семьи (family и kiosk), источник, главы готово / всего,
-// статус книги, цена книги (тариф + допы из demo_orders), расход ИИ, флаги семьи (#223, families.labs).
+// статус книги, цена книги (тариф + допы из demo_orders; с флагом payments_v2 — из orders, с возвратом), расход ИИ, флаги семьи (#223, families.labs).
 // Вход — наш ADMIN_PIN (cookie та же, что у /admin и /admin/ai).
 // А1е (принцип приватности №1, 09.12): вместо имени — псевдоним бота «fam-…», ссылок с токеном нет. Имя и ссылки — у демо
 // (Пак, Хан, фикстуры) и у семьи, раскрытой «Показать данные семьи» с причиной: строка access_log до показа, тревога в
@@ -20,6 +20,7 @@ import { clearFamilyLabOff, loadAdminFamilyRows, setFamilyLab } from "./_lib/loa
 import { FamilyCard } from "./_ui/FamilyCard";
 import { hideFamiliesAction, revealFamilyAction } from "./reveal-action";
 import { reissueFamilyAction } from "./reissue-action";
+import { refundOrderAction } from "./refund-action";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -222,7 +223,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {list.map((f) => (
-            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction} />
+            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction} refundAction={refundOrderAction} />
           ))}
         </ul>
       ) : null}

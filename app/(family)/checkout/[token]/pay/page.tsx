@@ -1,0 +1,55 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { cardCls } from "@/components/ui/Card";
+import { getFamilyByToken } from "@/lib/db/access";
+import { formatKzt } from "@/lib/payments/plans";
+import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { PayDemo } from "./PayDemo";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Книга семьи · оплата (демо)", robots: { index: false, follow: false } };
+
+// /checkout/<token>/pay?order=<id> — S1а (флаг payments_v2, PAY_DEMO_FLOW=redirect): «страница оплаты провайдера» демо.
+// Так выглядит редирект к настоящему эквайеру: данные карты вводятся у него, к нам приходит только уведомление.
+// Здесь карты нет вовсе: «Оплатить (демо)» → подписанное уведомление тем же путём, что вебхук → возврат на сайт.
+export default async function DemoPayPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ order?: string; from?: string }>;
+}) {
+  if (!paymentsV2()) notFound();
+  const { token } = await params;
+  const { order: orderId, from } = await searchParams;
+  const view = await getFamilyByToken(token);
+  if (!view) return <LinkNotFound token={token} />;
+  const order = orderId && /^[0-9a-f-]{36}$/.test(orderId) ? await serverPayments().getStatus(orderId) : null;
+  if (!order || order.family_id !== view.family.id) notFound();
+  const t = encodeURIComponent(token);
+  const done = from === "record" ? `/checkout/${t}?from=record` : `/extras/${t}?paid=1`;
+
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      <p className="text-sm tracking-widest text-muted uppercase">Демо-провайдер оплаты</p>
+      <h1 className="font-serif text-3xl leading-tight">Оплата заказа № {order.number}</h1>
+      <section className={cardCls("paper", "md", "flex flex-col gap-2")}>
+        {order.items.map((l) => (
+          <p key={l.sku} className="flex items-baseline justify-between gap-3">
+            <span>{l.title}</span>
+            <span className="whitespace-nowrap">{formatKzt(l.totalKzt)}</span>
+          </p>
+        ))}
+        <p className="flex items-baseline justify-between gap-3 border-t border-line pt-2 font-semibold">
+          <span>Итого</span>
+          <span className="font-serif text-2xl">{formatKzt(order.amount_kzt)}</span>
+        </p>
+      </section>
+      <p role="note" className={cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
+        <strong className="text-ink">Демо-оплата: деньги не списываются.</strong> Здесь у настоящего провайдера была бы форма карты.
+      </p>
+      <PayDemo token={token} orderId={order.id} status={order.status} doneHref={done} failHref={`/checkout/${t}`} />
+    </main>
+  );
+}

@@ -10,6 +10,7 @@ import { spineGaps, type SpineGap, type SpineState } from "@/lib/interview/spine
 import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
 import { pseudo } from "@/lib/privacy/pseudo";
 import type { BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
+import type { OrderRow } from "@/lib/payments/store";
 
 /** А1б: access_token — ссылка для показа (serviceLinkToken), только у демо и раскрытых; иначе null. */
 export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "created_at" | "labs"> & { access_token: string | null };
@@ -18,6 +19,8 @@ export type StoryPick = Pick<Story, "id" | "family_id" | "status" | "parent_stor
 export type SpinePick = { family_id: string; spine: SpineState; started_at: string };
 export type BookPick = { family_id: string; status: BookStatus; page_count: number | null; created_at: string };
 export type OrderPick = Pick<DemoOrder, "family_id" | "product" | "amount_kzt" | "extras" | "status" | "created_at">;
+/** S1а (флаг payments_v2): заказ нового пути (orders) — позиции снимком, без ПД */
+export type OrderV2Pick = Pick<OrderRow, "id" | "number" | "family_id" | "mode" | "status" | "items" | "amount_kzt" | "discount_kzt" | "discount_rule" | "created_at">;
 /** #204: family_id есть с миграции 20261127140000; до неё (и у старых строк) — null, семья через story_id. */
 export type UsagePick = { story_id: string | null; family_id?: string | null; cost_usd: number | string | null };
 
@@ -34,6 +37,8 @@ export interface AdminFamilyRows {
   stories: StoryPick[];
   books: BookPick[];
   orders: OrderPick[];
+  /** S1а (флаг payments_v2): заказы orders; нет — только старый путь demo_orders */
+  ordersV2?: OrderV2Pick[];
   usage: UsagePick[];
   /** #446: нет (старый вызов, флаг ни у кого не включён) — пробелы не считаем */
   spines?: SpinePick[];
@@ -47,6 +52,8 @@ export interface FamilyPrice {
   amountKzt: number;
   /** «оплачено (демо)» / «создан» */
   status: string;
+  /** S1а: заказ orders — № и можно ли вернуть (оплачен); у старых demo_orders нет */
+  order?: { id: string; number: number; refundable: boolean; paid: boolean };
 }
 
 export interface AdminFamily {
@@ -165,6 +172,62 @@ function addonOrders(orders: OrderPick[]): Map<string, FamilyPrice[]> {
   return m;
 }
 
+/** S1а: статусы заказа orders по-русски */
+export const ORDER_V2_STATUS: Record<string, string> = {
+  created: "создан, не оплачен",
+  pending: "ждёт оплаты",
+  paid: "оплачено",
+  failed: "оплата не прошла",
+  cancelled: "отменён",
+  expired: "истёк",
+  refunded: "возврат",
+};
+
+const RULE_RU: Record<string, string> = { second_book: "вторая книга", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
+
+const isBookLine = (sku: string) => sku.startsWith("book.");
+
+/** Цена по заказу orders: книга (или первая позиция) и остальные позиции; скидка — подписью; сумма — как в заказе. */
+export function priceOfOrderV2(o: OrderV2Pick): FamilyPrice {
+  const items = Array.isArray(o.items) ? o.items : [];
+  const main = items.find((l) => isBookLine(l.sku)) ?? items[0];
+  const rest = items.filter((l) => l !== main).map((l) => l.title);
+  const status = o.status === "paid" && o.mode === "demo" ? "оплачено (демо)" : (ORDER_V2_STATUS[o.status] ?? o.status);
+  const discount = o.discount_kzt > 0 ? ` (−${formatKzt(o.discount_kzt)}${o.discount_rule ? `, ${RULE_RU[o.discount_rule] ?? o.discount_rule}` : ""})` : "";
+  return {
+    plan: `${main?.title ?? "заказ"}${discount}`,
+    extras: rest,
+    amountKzt: Number(o.amount_kzt) || 0,
+    status: `${status} · № ${o.number}`,
+    order: { id: o.id, number: o.number, refundable: o.status === "paid", paid: o.status === "paid" },
+  };
+}
+
+const V2_RANK: Record<string, number> = { paid: 3, pending: 2, created: 2, refunded: 1 };
+
+/** S1а: последний заказ КНИГИ в orders (оплаченный важнее ждущего, ждущий — возвращённого; неудачные не считаются). */
+function latestOrdersV2(orders: readonly OrderV2Pick[]): Map<string, OrderV2Pick> {
+  const m = new Map<string, OrderV2Pick>();
+  for (const o of orders) {
+    const r = V2_RANK[o.status];
+    if (!r || !(o.items ?? []).some((l) => isBookLine(l.sku))) continue;
+    const cur = m.get(o.family_id);
+    const rc = cur ? V2_RANK[cur.status]! : 0;
+    if (!cur || r > rc || (r === rc && o.created_at > cur.created_at)) m.set(o.family_id, o);
+  }
+  return m;
+}
+
+/** S1а: отдельные покупки в orders (без книги) — оплаченные и возвращённые, по времени. */
+function addonOrdersV2(orders: readonly OrderV2Pick[]): Map<string, FamilyPrice[]> {
+  const m = new Map<string, FamilyPrice[]>();
+  for (const o of [...orders].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))) {
+    if ((o.status !== "paid" && o.status !== "refunded") || (o.items ?? []).some((l) => isBookLine(l.sku))) continue;
+    m.set(o.family_id, [...(m.get(o.family_id) ?? []), priceOfOrderV2(o)]);
+  }
+  return m;
+}
+
 function latestBooks(books: BookPick[]): Map<string, BookPick> {
   const m = new Map<string, BookPick>();
   for (const b of books) {
@@ -182,6 +245,9 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
   const books = latestBooks(r.books);
   const orders = latestOrders(r.orders);
   const addons = addonOrders(r.orders);
+  // S1а: с флагом payments_v2 «Цена книги» — из orders; заказа книги в orders нет — прежняя строка из demo_orders
+  const ordersV2 = latestOrdersV2(r.ordersV2 ?? []);
+  const addonsV2 = addonOrdersV2(r.ordersV2 ?? []);
   const familyOfStory = new Map(r.stories.map((s) => [s.id, s.family_id]));
   const ai = new Map<string, number>();
   for (const u of r.usage) {
@@ -212,6 +278,7 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
       const t = open && f.access_token ? encodeURIComponent(f.access_token) : null;
       const b = books.get(f.id);
       const o = orders.get(f.id);
+      const o2 = ordersV2.get(f.id);
       return {
         id: f.id,
         shortId: f.id.slice(0, 8),
@@ -224,8 +291,8 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
         createdAt: f.created_at,
         chapters: chapters.get(f.id) ?? { ready: 0, total: 0, failed: 0 },
         book: { status: b?.status ?? "none", pages: b?.page_count ?? null },
-        price: o ? priceOfOrder(o) : null,
-        addons: addons.get(f.id) ?? [],
+        price: o2 ? priceOfOrderV2(o2) : o ? priceOfOrder(o) : null,
+        addons: [...(addons.get(f.id) ?? []), ...(addonsV2.get(f.id) ?? [])],
         aiUsd: Math.round((ai.get(f.id) ?? 0) * 10_000) / 10_000,
         links: t ? { family: `/f/${t}`, book: `/book/${t}`, names: `/f/${t}/names` } : null,
         labs: Array.isArray(f.labs) ? [...f.labs] : [],
@@ -251,13 +318,16 @@ export interface AdminFamiliesTotals {
   aiUsd: number;
 }
 
+const counted = (p: FamilyPrice | null) => (!p ? 0 : p.order && !p.order.paid ? 0 : p.amountKzt);
+
 export function totals(list: AdminFamily[]): AdminFamiliesTotals {
   return {
     families: list.length,
     family: list.filter((f) => f.source === "family").length,
     kiosk: list.filter((f) => f.source === "kiosk").length,
     withOrder: list.filter((f) => f.price).length,
-    ordersKzt: list.reduce((s, f) => s + (f.price?.amountKzt ?? 0) + f.addons.reduce((a, x) => a + x.amountKzt, 0), 0),
+    // S1а: у заказов orders в сумму идут только оплаченные (не возврат и не «ждёт оплаты»)
+    ordersKzt: list.reduce((s, f) => s + counted(f.price) + f.addons.reduce((a, x) => a + counted(x), 0), 0),
     readyChapters: list.reduce((s, f) => s + f.chapters.ready, 0),
     aiUsd: Math.round(list.reduce((s, f) => s + f.aiUsd, 0) * 100) / 100,
   };

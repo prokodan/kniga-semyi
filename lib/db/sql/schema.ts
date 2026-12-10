@@ -209,6 +209,18 @@ export interface DemoOrders {
   paid_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
+export interface Entitlements {
+  id: Generated<string>;
+  family_id: string;
+  sku: string;
+  source: string;
+  order_id: string | null;
+  granted_at: ColumnType<string, string | Date | undefined, string | Date>;
+  ends_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  revoke_reason: string | null;
+}
+
 export interface Extras {
   id: Generated<string>;
   family_id: string;
@@ -357,11 +369,67 @@ export interface KioskVolunteers {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface Orders {
+  id: Generated<string>;
+  number: GeneratedAlways<number>;
+  family_id: string;
+  account_id: string | null;
+  org_ref: string | null;
+  mode: Generated<string>;
+  status: Generated<string>;
+  items: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  amount_kzt: number;
+  discount_kzt: Generated<number>;
+  currency: Generated<string>;
+  price_version: string;
+  discount_rule: string | null;
+  provider: string;
+  provider_ref: string | null;
+  idempotency_key: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  paid_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  refunded_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgPrices {
+  org_ref: string;
+  sku: string;
+  amount_kzt: number;
+  valid_from: ColumnType<string, string | Date | undefined, string | Date>;
+  valid_to: ColumnType<string | null, string | Date | null, string | Date | null>;
+  note: string | null;
+}
+
+export interface PaymentEvents {
+  id: GeneratedAlways<number>;
+  provider: string;
+  event_id: string;
+  order_id: string | null;
+  kind: string;
+  amount_kzt: number | null;
+  body_hash: string;
+  received_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface PinAttempts {
   id: GeneratedAlways<number>;
   scope: string;
   ip_hash: string;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface Prices {
+  sku: string;
+  kind: string;
+  region: Generated<string>;
+  currency: Generated<string>;
+  amount_kzt: number;
+  active: Generated<boolean>;
+  version: string;
+  valid_from: ColumnType<string, string | Date | undefined, string | Date>;
+  valid_to: ColumnType<string | null, string | Date | null, string | Date | null>;
+  note: string | null;
 }
 
 export interface ProductEvents {
@@ -713,6 +781,7 @@ export interface DB {
   bot_users: BotUsers;
   chapter_refresh: ChapterRefresh;
   demo_orders: DemoOrders;
+  entitlements: Entitlements;
   extras: Extras;
   families: Families;
   family_consents: FamilyConsents;
@@ -725,7 +794,11 @@ export interface DB {
   family_word_voice: FamilyWordVoice;
   jobs: Jobs;
   kiosk_volunteers: KioskVolunteers;
+  orders: Orders;
+  org_prices: OrgPrices;
+  payment_events: PaymentEvents;
   pin_attempts: PinAttempts;
+  prices: Prices;
   product_events: ProductEvents;
   quality_digest_items: QualityDigestItems;
   quality_digests: QualityDigests;
