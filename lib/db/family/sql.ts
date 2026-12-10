@@ -4,6 +4,7 @@ import "server-only";
 // как «…123Z», stories.duration_sec — numeric (строка → Number), нет строки → undefined (→ null), ошибки — «<что>: <текст>».
 // Колонки перечислены явно (§2 п. 7): открытый families.access_token не читается вообще — ссылку строят по хэшу.
 import type { Family, Story, Storyteller } from "@/lib/types";
+import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap, type RegionDefaultRow } from "@/lib/regions";
 import { BUCKETS } from "../index";
 import { withTx, type DbOrTx } from "../sql/core";
 import { objectStore } from "../storage/server";
@@ -11,6 +12,15 @@ import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
 import { SqlTokenRows } from "./tokens-sql";
 import { isTokenShape, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
+
+/** А2г: region_defaults (страна → регион); таблицы нет / ошибка — null (тогда eu), как readRegionDefaults на supabase-js. */
+async function sqlRegionDefaults(db: DbOrTx): Promise<RegionDefaultRow[] | null> {
+  try {
+    return (await db.selectFrom("region_defaults").select(["country", "region_id"]).orderBy("country").execute()) as RegionDefaultRow[];
+  } catch {
+    return null;
+  }
+}
 
 export const FAMILY_COLS = [
   "id",
@@ -28,6 +38,7 @@ export const FAMILY_COLS = [
   "welcome_autoplayed_at",
   "welcome_done_at",
   "region",
+  "data_region",
 ] as const;
 
 const STORYTELLER_COLS = [
@@ -117,6 +128,9 @@ export class SqlFamilyStore implements FamilyStore {
     // А1б: режим хэша — в families открытый токен не пишем (null), хэш — в family_tokens; токен вернётся вызывающему один раз
     const token = newToken();
     const hashed = Boolean(tokenConfig().pepper);
+    // А2г: регион данных — по стране рассказчика; пишем только не-eu (eu — default колонки). Чтение — до транзакции:
+    // «таблицы нет» (42P01) внутри неё оборвало бы всю транзакцию.
+    const dataRegion = defaultRegionFor(input.region, defaultsMap(await sqlRegionDefaults(this.db)));
     // Семья и рассказчик — одной транзакцией: сбой рассказчика откатывает и семью (раньше — удаление «руками»).
     const created = await withTx(this.db, async (tx) => {
       const family = await step("создание семьи", () =>
@@ -131,6 +145,7 @@ export class SqlFamilyStore implements FamilyStore {
             ...(input.langs ? { culture_packs: input.langs.culture_packs, book_langs: input.langs.book_langs } : {}),
             ...(input.labs?.length ? { labs: input.labs } : {}),
             ...(input.region ? { region: input.region } : {}),
+            ...(dataRegion !== DEFAULT_DATA_REGION ? { data_region: dataRegion } : {}),
           })
           .returning(FAMILY_COLS)
           .executeTakeFirstOrThrow(),

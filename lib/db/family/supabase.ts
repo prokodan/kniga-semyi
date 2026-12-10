@@ -3,7 +3,9 @@ import "server-only";
 // Путь Kysely — ./sql.ts; выбор — ./index.ts.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Family, Story, Storyteller } from "@/lib/types";
+import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap } from "@/lib/regions";
 import { BUCKETS } from "../index";
+import { readRegionDefaults } from "../regions";
 import { getObjectStore } from "../storage";
 import { newToken } from "../token-core";
 import { tokenConfig, tokenService } from "../tokens";
@@ -21,6 +23,9 @@ export class SupabaseFamilyStore implements FamilyStore {
     // А1б: режим хэша — в families открытый токен не пишем (null), хэш — в family_tokens; токен вернётся вызывающему один раз
     const token = newToken();
     const hashed = Boolean(tokenConfig().pepper);
+    // А2г: регион данных новой семьи — region_defaults по стране рассказчика (нет таблицы / страны — eu). Пишем только
+    // не-eu: eu — default колонки, а до миграции колонки нет (запись упала бы). Без флага: маршрутизация — regions_v1.
+    const dataRegion = defaultRegionFor(input.region, defaultsMap(await readRegionDefaults(this.db)));
     const { data: family, error } = await this.db
       .from("families")
       .insert({
@@ -35,6 +40,7 @@ export class SupabaseFamilyStore implements FamilyStore {
         ...(input.labs?.length ? { labs: input.labs } : {}),
         // Чат 2C-1 (флаг family_region): страна рассказчика; без флага не пишем — колонки может ещё не быть
         ...(input.region ? { region: input.region } : {}),
+        ...(dataRegion !== DEFAULT_DATA_REGION ? { data_region: dataRegion } : {}),
       })
       .select("*")
       .single();

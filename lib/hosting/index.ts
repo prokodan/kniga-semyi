@@ -54,6 +54,16 @@ export function region(src: Source = process.env): string {
   return read(src, "REGION") ?? read(src, "VERCEL_REGION") ?? "local";
 }
 
+/**
+ * А2г: регион данных, к которому относится ЭТА выкладка (id из lib/regions: eu, kz1, ru1). Задаётся `DATA_REGION`
+ * в окружении региона (контейнер kz1 — `DATA_REGION=kz1`); не задан — eu (текущий стек на Vercel). Не путать с
+ * `region()` — это площадка хостинга (fra1), а не регион данных.
+ */
+export function dataRegion(src: Source = process.env): string {
+  const v = read(src, "DATA_REGION")?.toLowerCase();
+  return v && /^[a-z][a-z0-9]{1,15}$/.test(v) ? v : "eu";
+}
+
 /** Выкладка работает на Vercel (есть `VERCEL`); для сообщений и диагностики, не для ветвления логики. */
 export function isVercel(src: Source = process.env): boolean {
   return Boolean(read(src, "VERCEL"));

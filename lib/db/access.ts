@@ -10,6 +10,7 @@ import { familyBackend, familyDbStore, familyTokens } from "./family";
 import { sqlFamilyRef } from "./family/sql";
 import { supabaseFamilyRef } from "./family/supabase";
 import { AccessError, isTokenShape, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
+import { defaultRegionFor, defaultsMap } from "@/lib/regions";
 import { newToken } from "./token-core";
 
 export * from "./family/types";
@@ -103,6 +104,8 @@ export class MemoryFamilyStore implements FamilyStore {
       ...(input.langs ? { culture_packs: [...input.langs.culture_packs], book_langs: [...input.langs.book_langs] } : {}),
       ...(input.labs?.length ? { labs: [...input.labs] } : {}),
       ...(input.region ? { region: input.region } : {}),
+      // А2г: регион данных — по стране; в памяти таблицы region_defaults нет, поэтому всегда регион по умолчанию
+      data_region: defaultRegionFor(input.region, defaultsMap(null)),
       created_at: now,
       updated_at: now,
     };

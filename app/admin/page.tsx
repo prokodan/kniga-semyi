@@ -343,6 +343,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       <Link href="/admin/tales" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
         Сказки 2.0: план и проверка →
       </Link>
+      {/* А2г: регионы данных — только просмотр (изменение — суперадминка А5 / А6) */}
+      <Link href="/admin/regions" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+        Регионы данных: семьи по регионам, регион по стране →
+      </Link>
       {/* #352: контур качества — только где включён флаг quality_loop (staging) */}
       {flag("quality_loop") ? (
         <Link href="/admin/quality" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
