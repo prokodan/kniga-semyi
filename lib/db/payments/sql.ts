@@ -1,9 +1,23 @@
 // S1а: хранилище заказов и прав на Kysely + pg (каркас А3в, docs/REPOSITORY.md). Тот же контракт PaymentsStore, что у
 // памяти и supabase-js — один контрактный тест (lib/db/payments/store.test.ts, PGlite). Отличие: «оплачено → права» и
 // «возврат → снять права» — одной транзакцией (withTx), а не двумя шагами.
-import { linesOf } from "@/lib/payments/store";
-import type { EntitlementRow, LegacyOrder, NewEntitlement, NewOrder, OrderRow, OrderStatus, PaidBookLine, PaymentEventRow, PaymentsStore, StatusPatch } from "@/lib/payments/store";
-import { json, withTx, type DbOrTx } from "@/lib/db/sql/core";
+import { linesOf, OPEN_STATUSES } from "@/lib/payments/store";
+import type {
+  EntitlementRow,
+  LegacyOrder,
+  NewEntitlement,
+  NewOrder,
+  OrderMode,
+  OrderRow,
+  OrderStatus,
+  PaidBookLine,
+  PaidTotals,
+  PaymentEventRow,
+  PaymentsStore,
+  PrintStage,
+  StatusPatch,
+} from "@/lib/payments/store";
+import { json, jsonArrayHasPrefix, withTx, type DbOrTx } from "@/lib/db/sql/core";
 
 async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
   try {
@@ -34,6 +48,11 @@ const ORDER_COLS = [
   "updated_at",
   "paid_at",
   "refunded_at",
+  "open_key",
+  "print_stage",
+  "print_stage_at",
+  "refund_requested_at",
+  "refund_request_reason",
 ] as const;
 const ENT_COLS = ["id", "family_id", "sku", "source", "order_id", "granted_at", "ends_at", "revoked_at", "revoke_reason"] as const;
 const LEGACY_COLS = ["id", "family_id", "product", "extras", "amount_kzt", "paid_at", "created_at"] as const;
@@ -84,19 +103,66 @@ export class SqlPaymentsStore implements PaymentsStore {
   }
 
   async insertOrder(o: NewOrder) {
+    // без цели конфликта: «ничего не делать» и при том же ключе идемпотентности, и при открытом заказе на тот же товар
+    // (частичный уникальный индекс orders_open_key, #1013)
     const inserted = await tagged("orders", () =>
       this.db
         .insertInto("orders")
         .values({ ...o, items: json(o.items) })
-        .onConflict((oc) => oc.column("idempotency_key").doNothing())
+        .onConflict((oc) => oc.doNothing())
         .returning(ORDER_COLS)
         .executeTakeFirst(),
     );
     if (inserted) return { order: asOrder(inserted), created: true };
-    const prev = await tagged("orders", () =>
-      this.db.selectFrom("orders").select(ORDER_COLS).where("idempotency_key", "=", o.idempotency_key).executeTakeFirstOrThrow(),
+    const prev = await tagged("orders", () => this.db.selectFrom("orders").select(ORDER_COLS).where("idempotency_key", "=", o.idempotency_key).executeTakeFirst());
+    if (prev) return { order: asOrder(prev), created: false };
+    const open = o.open_key ? await this.openOrder(o.family_id, o.open_key) : null;
+    if (open) return { order: open, created: false };
+    throw new Error("orders: заказ не записан и не найден");
+  }
+
+  async openOrder(familyId: string, openKey: string) {
+    const r = await tagged("orders", () =>
+      this.db
+        .selectFrom("orders")
+        .select(ORDER_COLS)
+        .where("family_id", "=", familyId)
+        .where("open_key", "=", openKey)
+        .where("status", "in", [...OPEN_STATUSES])
+        .orderBy("created_at", "desc")
+        .executeTakeFirst(),
     );
-    return { order: asOrder(prev), created: false };
+    return r ? asOrder(r) : null;
+  }
+
+  async setPrintStage(id: string, from: readonly (PrintStage | null)[], to: PrintStage, at: string) {
+    const stages = from.filter((x): x is PrintStage => x !== null);
+    const r = await tagged("orders", () =>
+      this.db
+        .updateTable("orders")
+        .set({ print_stage: to, print_stage_at: at, updated_at: new Date().toISOString() })
+        .where("id", "=", id)
+        .where("status", "=", "paid")
+        .where((eb) => eb.or([...(from.includes(null) ? [eb("print_stage", "is", null)] : []), ...(stages.length ? [eb("print_stage", "in", stages)] : [])]))
+        .returning(ORDER_COLS)
+        .executeTakeFirst(),
+    );
+    return r ? asOrder(r) : null;
+  }
+
+  async printQueue(limit: number) {
+    const rows = await tagged("orders", () =>
+      this.db
+        .selectFrom("orders")
+        .select(ORDER_COLS)
+        .where("status", "=", "paid")
+        .where((eb) => eb.or([eb("print_stage", "is", null), eb("print_stage", "<>", "shipped")]))
+        .where(jsonArrayHasPrefix("items", "sku", "book.print."))
+        .orderBy("paid_at", "asc")
+        .limit(limit)
+        .execute(),
+    );
+    return rows.map(asOrder);
   }
 
   async getOrder(id: string) {
@@ -247,6 +313,7 @@ export class SqlPaymentsStore implements PaymentsStore {
         .select(ORDER_COLS)
         .where("status", "=", "paid")
         .where("paid_at", ">=", since)
+        .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "<>", "duplicate")]))
         .where((eb) => eb.not(eb.exists(eb.selectFrom("entitlements").select("entitlements.id").whereRef("entitlements.order_id", "=", "orders.id"))))
         .orderBy("paid_at", "asc")
         .limit(limit)
@@ -255,22 +322,43 @@ export class SqlPaymentsStore implements PaymentsStore {
     return rows.map(asOrder);
   }
 
-  async paidBookFamilies(from: string, to: string) {
-    const rows = await tagged("entitlements", () =>
+  async paidBookFamilies(from: string, to: string, mode?: OrderMode) {
+    let q = this.db
+      .selectFrom("entitlements")
+      .innerJoin("families", "families.id", "entitlements.family_id")
+      .leftJoin("orders", "orders.id", "entitlements.order_id")
+      .select("entitlements.family_id")
+      .distinct()
+      .where("entitlements.sku", "like", "book.%")
+      .where("entitlements.revoked_at", "is", null)
+      .where("entitlements.source", "in", ["order", "migration"])
+      .where("families.is_demo", "=", false)
+      .where("families.created_at", ">=", from)
+      .where("families.created_at", "<", to);
+    // перенос demo_orders (migration) — демо: денег там не было
+    if (mode === "live") q = q.where("entitlements.source", "=", "order").where("orders.mode", "=", "live");
+    if (mode === "demo") q = q.where((eb) => eb.or([eb("entitlements.source", "=", "migration"), eb("orders.mode", "=", "demo")]));
+    const rows = await tagged("entitlements", () => q.execute());
+    return rows.length;
+  }
+
+  async paidTotals(from: string, to: string): Promise<PaidTotals> {
+    const rows = await tagged("orders", () =>
       this.db
-        .selectFrom("entitlements")
-        .innerJoin("families", "families.id", "entitlements.family_id")
-        .select("entitlements.family_id")
-        .distinct()
-        .where("entitlements.sku", "like", "book.%")
-        .where("entitlements.revoked_at", "is", null)
-        .where("entitlements.source", "in", ["order", "migration"])
-        .where("families.is_demo", "=", false)
-        .where("families.created_at", ">=", from)
-        .where("families.created_at", "<", to)
+        .selectFrom("orders")
+        .select((eb) => ["mode", eb.fn.countAll<string>().as("n"), eb.fn.sum<string>("amount_kzt").as("kzt")])
+        .where("status", "=", "paid")
+        .where("paid_at", ">=", from)
+        .where("paid_at", "<", to)
+        .groupBy("mode")
         .execute(),
     );
-    return rows.length;
+    const out: PaidTotals = { live: { orders: 0, kzt: 0 }, demo: { orders: 0, kzt: 0 } };
+    for (const r of rows) {
+      if (r.mode !== "live" && r.mode !== "demo") continue;
+      out[r.mode] = { orders: Number(r.n) || 0, kzt: Number(r.kzt) || 0 };
+    }
+    return out;
   }
 
   async linkPayer(familyId: string, payerFamilyId: string) {
@@ -290,10 +378,10 @@ export class SqlPaymentsStore implements PaymentsStore {
     return [mine.payer_family_id, ...rows.map((r) => r.family_id)];
   }
 
-  async paidBookLines(from: string, to: string, limit: number): Promise<PaidBookLine[]> {
-    const rows = await tagged("orders", () =>
-      this.db.selectFrom("orders").select("items").where("status", "=", "paid").where("paid_at", ">=", from).where("paid_at", "<", to).orderBy("paid_at", "asc").limit(limit).execute(),
-    );
+  async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode): Promise<PaidBookLine[]> {
+    let q = this.db.selectFrom("orders").select("items").where("status", "=", "paid").where("paid_at", ">=", from).where("paid_at", "<", to);
+    if (mode) q = q.where("mode", "=", mode);
+    const rows = await tagged("orders", () => q.orderBy("paid_at", "asc").limit(limit).execute());
     return rows.flatMap((o) => linesOf(o.items));
   }
 }

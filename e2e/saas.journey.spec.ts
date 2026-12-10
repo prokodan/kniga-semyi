@@ -3,7 +3,9 @@
 //   /checkout: цифра «Стандарт» 14 900 → повышение до «Полной» 16 900 (доплата 2 000) → печать «Стандарт» с зачётом всего
 //   уплаченного за цифру (39 900 − 16 900 = 23 000) → «Сказка» 6 900 → «Записать книгу для ещё одного родственника» —
 //   вторая книга −20 % (14 900 → 11 920) → /account: демо-чек, заявка на возврат «Сказки», архив собран (ZIP), удаление →
-//   ссылка семьи — «Книга удаляется» → отмена → книга открывается → /admin/families: заявка видна → «Вернуть и снять права».
+//   ссылка семьи — «Книга удаляется» → отмена → книга открывается → /admin/families: заявка видна → «Вернуть и снять права» →
+//   S3d: печать «Передано в типографию» → в кабинете статус печати, возврат печати и удаление закрыты тёплым текстом →
+//   «Отправлено семье» → удалить снова можно.
 //
 // Два прогона одного сценария (playwright.config.ts):
 //   • saas             — iPhone 13 (WebKit), сайт :3000 с FLAGS_ON=* → repo_sql включён: области за флагом идут Kysely;
@@ -218,6 +220,7 @@ test("путь платящей семьи: книга → интервью → 
   });
 
   let taleOrder = "";
+  let printOrder = "";
   await test.step("/account → книга: четыре заказа, демо-чек, заявка на возврат «Сказки»", async () => {
     await page.goto("/account");
     const item = page.getByTestId("account-books").locator("li", { hasText: title });
@@ -232,6 +235,9 @@ test("путь платящей семьи: книга → интервью → 
     for (const o of await orders.all()) await expect(o).toContainText("оплачен");
 
     const print = orders.filter({ hasText: KZT(23_000) }).first();
+    printOrder = (await print.getAttribute("data-order")) ?? "";
+    expect(printOrder).toMatch(/^\d+$/);
+    await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "paid");
     await print.getByTestId("receipt").locator("summary").click();
     await expect(print.getByText("Демо-оплата: деньги не списывались.")).toBeVisible();
     await expect(print.getByText(/Скидка и зачёт: −16\s900\s₸/)).toBeVisible();
@@ -313,5 +319,45 @@ test("путь платящей семьи: книга → интервью → 
     await page.goto("/account");
     await page.getByTestId("account-books").locator("li", { hasText: title }).getByTestId("account-book-settings").click();
     await expect(page.locator(`[data-order="${taleOrder}"]`)).toContainText("деньги возвращены");
+  });
+
+  await test.step("S3d печать: «Передано в типографию» → возврат печати и удаление закрыты → «Отправлено семье» → удалить снова можно", async () => {
+    const staff = await browser.newContext();
+    const a = await staff.newPage();
+    await adminLogin(a, "/admin");
+    const mark = async (label: string, want: string, statusRu: string) => {
+      await a.goto("/admin/families");
+      const row = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
+      const btn = row.getByRole("button", { name: label });
+      expect((await btn.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
+      await btn.click();
+      await expect(a.getByText(`Заказ № ${printOrder}: печать — ${statusRu}`)).toBeVisible();
+      if (want === "shipped") await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveCount(0);
+      else await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveAttribute("data-print-status", want);
+    };
+    const cabinet = async () => {
+      await page.goto("/account");
+      await page.getByTestId("account-books").locator("li", { hasText: title }).getByTestId("account-book-settings").click();
+      await expect(page).toHaveURL(/\/account\/books\/[0-9a-f-]{36}$/);
+      return page.locator(`[data-order="${printOrder}"]`);
+    };
+
+    await mark("Передано в типографию", "sent_to_print", "передана в типографию");
+    let print = await cabinet();
+    await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "sent_to_print");
+    await expect(print.getByTestId("print-status")).toContainText("передана в типографию");
+    await expect(print.getByTestId("refund-locked")).toContainText("уже в типографии");
+    await expect(print.getByTestId("refund-open")).toHaveCount(0);
+    await expect(page.getByTestId("deletion-in-print")).toContainText("сейчас в типографии");
+    await expect(page.getByTestId("deletion-request")).toHaveCount(0);
+    await keyScreen(page, "07-in-print");
+
+    await mark("Отправлено семье", "shipped", "отправлена вам");
+    await staff.close();
+    print = await cabinet();
+    await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "shipped");
+    await expect(print.getByTestId("refund-open")).toHaveCount(0); // печать после типографии не возвращается
+    await expect(page.getByTestId("deletion-in-print")).toHaveCount(0);
+    await expect(page.getByTestId("deletion-request")).toBeVisible();
   });
 });

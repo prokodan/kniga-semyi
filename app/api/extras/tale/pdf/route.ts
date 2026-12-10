@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     if (!set) return ok({ error: "bad_lang", message: "PDF сказки пока недоступен" }, 404);
     const r = await renderTale({ lang: q.lang, set, size: q.size, title: src.title, dedication: src.dedication, pages: src.pages, cover: src.cover, moral: src.moral });
     if (r.missingGlyphs.length || r.missingKorean.length) {
-      console.warn(`[tale-pdf] ${view.family.id} ${q.lang}/${set}: нет глифов ${[...r.missingGlyphs, ...r.missingKorean].join("")}`);
+      console.warn(`[tale-pdf] ${view.family.id.slice(0, 8)} ${q.lang}/${set}: нет глифов ${[...r.missingGlyphs, ...r.missingKorean].join("")}`);
     }
     return new Response(new Uint8Array(r.pdf), {
       headers: {

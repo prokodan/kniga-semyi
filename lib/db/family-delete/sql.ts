@@ -61,8 +61,12 @@ export class SqlFamilyDeleteRows implements FamilyDeleteRows {
     for (const part of chunks(storyIds, 500)) await this.db.updateTable("ai_usage").set({ story_id: null }).where("story_id", "in", part).execute();
   }
 
+  /**
+   * Заказы остаются (Р16), связь с аккаунтом — нет. S3d (#1014): заявка на возврат (время и код причины — не ПД) остаётся,
+   * иначе деньги семьи, удалившей книгу, некому вернуть; админка показывает её без семьи — по № заказа и сумме.
+   */
   async anonymizeOrders(familyId: string) {
-    await this.db.updateTable("orders").set({ account_id: null, refund_requested_at: null, refund_request_reason: null }).where("family_id", "=", familyId).execute();
+    await this.db.updateTable("orders").set({ account_id: null }).where("family_id", "=", familyId).execute();
   }
 
   async deleteFamily(familyId: string, includeDemo: boolean) {

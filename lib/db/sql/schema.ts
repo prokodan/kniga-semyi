@@ -404,6 +404,9 @@ export interface Orders {
   refunded_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   refund_requested_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   refund_request_reason: string | null;
+  open_key: string | null;
+  print_stage: string | null;
+  print_stage_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface OrgPrices {

@@ -28,6 +28,11 @@ export type ProductMetrics = {
   uploads: Record<string, { n: number; empty: number; short: number }>;
   centers: Record<string, { new: number; archive: number; sessions: number }>;
   paywall_conv: { d7: { roots: number; paid: number }; d30: { roots: number; paid: number } };
+  /**
+   * S3d (#985, #1000; при payments_v2 дописывает бот из orders, не SQL): funnel.paid — только живые деньги; здесь — демо-семьи
+   * когорты с «оплаченной» книгой (в воронку не входят) и оплаты окна по режиму.
+   */
+  orders?: { demoFamilies: number; live: { orders: number; kzt: number }; demo: { orders: number; kzt: number } };
 };
 
 export const FUNNEL_STEPS = ["created", "consent", "first_story", "roots", "paywall", "paid", "recorded", "pdf"] as const;

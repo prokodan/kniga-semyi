@@ -8,7 +8,11 @@ import "server-only";
 //   DEMO_PAY_SECRET   — подпись уведомлений демо (по умолчанию CRON_SECRET; локально — постоянная строка).
 //   COMMUNITY_CODES   — коды общины «akcc:КОД[,akcc:КОД2]» (−15 %). Не задан: вне Production — «akcc:АКНЦ», в Production — кодов нет.
 //   PAY_PENDING_MIN   — через сколько минут зависший заказ (created / pending) сверять с провайдером (по умолчанию 15; задание payments.reconcile).
+import { trackNow } from "@/lib/analytics/track";
 import { paymentsStore } from "@/lib/db/payments";
+import { mailOwner } from "@/lib/mail/recipient";
+import { sendAccessAlert } from "@/lib/privacy/server";
+import { afterPaid } from "./after-paid";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { distinctBooks, type OwnedBook } from "./books";
@@ -73,7 +77,20 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
   const store = paymentsStore();
   const demo = demoProvider(o);
   const name = process.env.PAY_PROVIDER?.trim() || "demo";
-  const svc = createPayments({ store, providers: { demo }, defaultProvider: name, priceBook: (at) => loadPriceBook(store, at) });
+  const svc = createPayments({
+    store,
+    providers: { demo },
+    defaultProvider: name,
+    priceBook: (at) => loadPriceBook(store, at),
+    // S3d: после оплаты — событие order_paid, письмо-чек и строка в бот (живые), тревога «двойная оплата»
+    onPaid: (order) =>
+      afterPaid(order, {
+        track: (props) => trackNow("order_paid", order.family_id, props),
+        mailReceipt: (params) => mailOwner(order.family_id, "receipt", params),
+        ping: (text) => sendAccessAlert(text),
+      }),
+    alert: async (_key, text) => void (await sendAccessAlert(text)),
+  });
   return { ...svc, store, demo };
 }
 

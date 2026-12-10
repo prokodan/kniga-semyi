@@ -132,10 +132,11 @@ const restRows: FamilyDeleteRows = {
       await rest(`ai_usage?story_id=in.(${part.join(",")})`, { method: "PATCH", body: JSON.stringify({ story_id: null }), headers: minimal });
     }
   },
-  // S2d: заказы остаются (Р16), связь с аккаунтом и заявка на возврат — нет. До migrate S1а таблицы orders может не быть.
+  // S2d: заказы остаются (Р16), связь с аккаунтом — нет; S3d (#1014): заявка на возврат остаётся (№ заказа, сумма, причина —
+  // не ПД), иначе деньги некому вернуть. До migrate S1а таблицы orders может не быть.
   async anonymizeOrders(id) {
     try {
-      await rest(`orders?family_id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ account_id: null, refund_requested_at: null, refund_request_reason: null }), headers: minimal });
+      await rest(`orders?family_id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ account_id: null }), headers: minimal });
     } catch (e) {
       if (!/HTTP 404|PGRST204|PGRST205|42P01|42703/.test(e instanceof Error ? e.message : "")) throw e;
     }

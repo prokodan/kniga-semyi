@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { defaultPriceBook } from "./catalog";
 import { canTransition } from "./port";
 import { createDemoProvider } from "./providers/demo";
+import { IN_PRINT_REFUND_RU, inPrint, printStatusOf } from "./print";
 import { createPayments, legacySkus, PaymentError } from "./service";
 import { MemoryPaymentsStore } from "./store";
 
@@ -478,5 +479,166 @@ describe("Т3: сверка зависших заказов (reconcile)", () => 
     s.advance(20);
     expect(await s.p.reconcile()).toMatchObject({ checked: 1, errors: 1, stillPending: 1 });
     expect((await s.p.getStatus(o.id))?.status).toBe("pending");
+  });
+});
+
+describe("S3d (#1013): одно списание — один открытый заказ на (семья, товар)", () => {
+  const MIN = 60_000;
+  function world(flow: "instant" | "redirect" = "redirect") {
+    const clock = { t: new Date() };
+    const store = new MemoryPaymentsStore();
+    const demo = createDemoProvider({ secret: SECRET, flow, payPageUrl: (i) => `/pay?order=${i.orderId}` });
+    const paid: number[] = [];
+    const alerts: string[] = [];
+    const p = createPayments({
+      store,
+      providers: { demo },
+      defaultProvider: "demo",
+      priceBook: async () => defaultPriceBook(),
+      now: () => clock.t,
+      onPaid: async (o) => void paid.push(o.number),
+      alert: async (_k, text) => void alerts.push(text),
+    });
+    const advance = (min = 1) => (clock.t = new Date(clock.t.getTime() + min * MIN));
+    /** Открыть платёж (страница провайдера в этой вкладке) */
+    const open = async (sku: string, k = key()) => {
+      const r = await p.createOrder({ familyId: FAM, items: [{ sku }], idempotencyKey: k });
+      advance();
+      return (await p.createPayment(r.order, URLS)).order;
+    };
+    /** Провайдер присылает «оплачено» по заказу */
+    const pay = async (o: { id: string; provider_ref: string | null; amount_kzt: number }) => {
+      advance();
+      const ev = demo.event({ kind: "paid", provider_ref: o.provider_ref!, order_id: o.id, amount_kzt: o.amount_kzt });
+      return p.handleWebhook("demo", ev.rawBody, ev.signature);
+    };
+    return { store, demo, p, paid, alerts, advance, open, pay };
+  }
+
+  it("конкурентно: две вкладки с разными ключами одновременно — один заказ", async () => {
+    const s = world();
+    const [a, b, c] = await Promise.all(
+      ["tab-1-key", "tab-2-key", "auto:fam:59"].map((k) => s.p.createOrder({ familyId: FAM, items: [{ sku: "book.digital.standard" }], idempotencyKey: k })),
+    );
+    expect(new Set([a!.order.id, b!.order.id, c!.order.id]).size).toBe(1);
+    expect([a!.created, b!.created, c!.created].filter(Boolean)).toHaveLength(1);
+    expect(s.store.orders).toHaveLength(1);
+    expect(s.store.orders[0]!.open_key).toBe("book:main");
+  });
+
+  it("двойной клик на границе минуты (ключи «семья + минута» разные) — тот же заказ; оплачен — следующий заказ уже новый", async () => {
+    const s = world("instant");
+    const a = await s.p.createOrder({ familyId: FAM, items: [{ sku: "extra.tale2" }], idempotencyKey: "auto:fam:extra.tale2::100" });
+    const b = await s.p.createOrder({ familyId: FAM, items: [{ sku: "extra.tale2" }], idempotencyKey: "auto:fam:extra.tale2::101" });
+    expect(b).toMatchObject({ created: false, order: { id: a.order.id } });
+    const lang1 = await s.p.createOrder({ familyId: FAM, items: [{ sku: "extra.lang", meta: { lang: "kk" } }], idempotencyKey: key() });
+    const lang2 = await s.p.createOrder({ familyId: FAM, items: [{ sku: "extra.lang", meta: { lang: "en" } }], idempotencyKey: key() });
+    expect(lang2.order.id).not.toBe(lang1.order.id); // другой язык — другой товар
+    expect(lang1.order.open_key).toBe("extra.lang.kk");
+  });
+
+  it("брошенный платёж: заказ истёк, куплено заново, поздняя оплата первого — без прав, возврат и тревога; списание одно", async () => {
+    const s = world();
+    const a = await s.open("book.digital.standard");
+    s.advance(25 * 60);
+    expect(await s.p.reconcile()).toMatchObject({ expired: 0, failed: 1 }); // демо redirect: не заплатил → failed
+    const b = await s.open("book.digital.standard");
+    expect(b.id).not.toBe(a.id);
+    expect((await s.pay(b)).status).toBe("paid");
+    const late = await s.pay(a);
+    expect(late).toMatchObject({ ok: true, status: "refunded" });
+    const ao = (await s.p.getStatus(a.id))!;
+    expect(ao).toMatchObject({ status: "refunded", refund_request_reason: "duplicate" });
+    expect(s.store.entitlements.filter((e) => e.order_id === a.id)).toHaveLength(0);
+    expect(s.store.entitlements.filter((e) => !e.revoked_at)).toHaveLength(1);
+    expect(s.paid).toEqual([b.number]); // order_paid и чек — только за настоящую покупку
+    expect(s.alerts).toHaveLength(1);
+    expect(s.alerts[0]).toContain(`№ ${a.number}`);
+    expect(s.alerts[0]).not.toContain(FAM);
+    expect(await s.p.rightState(FAM, "book")).toBe("active");
+    // сверка не «дописывает» права двойной оплате
+    expect(await s.p.reconcile()).toMatchObject({ regranted: 0 });
+  });
+
+  it("две вкладки с разными тарифами: последняя корзина побеждает, прежний открытый заказ закрыт и оплатить его нельзя", async () => {
+    const s = world();
+    const r1 = await s.p.createOrder({ familyId: FAM, items: [{ sku: "book.digital.standard" }], idempotencyKey: key() });
+    const r2 = await s.p.createOrder({ familyId: FAM, items: [{ sku: "book.digital.full" }], idempotencyKey: key() });
+    expect(r2.created).toBe(true);
+    expect((await s.p.getStatus(r1.order.id))?.status).toBe("cancelled");
+    await expect(s.p.createPayment((await s.p.getStatus(r1.order.id))!, URLS)).rejects.toMatchObject({ code: "not_paid" });
+    // «Полная» ещё раз (третья вкладка, другой ключ) — тот же открытый заказ второй вкладки
+    const r3 = await s.p.createOrder({ familyId: FAM, items: [{ sku: "book.digital.full" }], idempotencyKey: key() });
+    expect(r3).toMatchObject({ created: false, order: { id: r2.order.id } });
+  });
+
+  it("гонка повышений «Короткая» → «Стандарт» и → «Полная»: оплачены оба — второй возвращён, переплаты нет", async () => {
+    const s = world();
+    const short = await s.open("book.digital.short");
+    await s.pay(short);
+    const up1 = await s.open("book.digital.standard"); // вкладка 1 на странице провайдера
+    const up2 = await s.open("book.digital.full"); // вкладка 2: другая корзина → up1 закрыт
+    expect((await s.p.getStatus(up1.id))?.status).toBe("cancelled");
+    expect(up2.amount_kzt).toBe(4_000);
+    expect((await s.pay(up2)).status).toBe("paid");
+    expect((await s.pay(up1)).status).toBe("refunded"); // вкладка 1 всё же заплатила — деньги вернулись
+    expect(s.paid).toEqual([short.number, up2.number]);
+    const total = s.store.orders.filter((o) => o.status === "paid").reduce((a, o) => a + o.amount_kzt, 0);
+    expect(total).toBe(12_900 + 4_000);
+  });
+
+  it("законные покупки не задеты: повтор уведомления старого заказа после доплаты — без возврата; печать с зачётом", async () => {
+    const s = world();
+    const short = await s.open("book.digital.short");
+    const ev = s.demo.event({ event_id: "evt-short", kind: "paid", provider_ref: short.provider_ref!, order_id: short.id, amount_kzt: short.amount_kzt });
+    await s.p.handleWebhook("demo", ev.rawBody, ev.signature);
+    const up = await s.open("book.digital.standard");
+    await s.pay(up);
+    const print = await s.open("book.print.standard");
+    expect((await s.pay(print)).status).toBe("paid");
+    s.advance();
+    expect(await s.p.handleWebhook("demo", ev.rawBody, ev.signature)).toMatchObject({ ok: true, duplicate: true, status: "paid" });
+    expect(s.store.orders.map((o) => o.status)).toEqual(["paid", "paid", "paid"]);
+    expect(s.alerts).toEqual([]);
+    expect(s.paid).toEqual([short.number, up.number, print.number]);
+  });
+
+  it("order_paid / чек — один раз на заказ, даже при трёх уведомлениях", async () => {
+    const s = world();
+    const o = await s.open("extra.tale2");
+    const ev = s.demo.event({ event_id: "evt-tale", kind: "paid", provider_ref: o.provider_ref!, order_id: o.id, amount_kzt: o.amount_kzt });
+    for (let i = 0; i < 3; i++) await s.p.handleWebhook("demo", ev.rawBody, ev.signature);
+    expect(s.paid).toEqual([o.number]);
+  });
+});
+
+describe("S3d (#1015): статус печати — черновик → оплачено → в типографии → отправлено", () => {
+  it("отметки по порядку; после типографии возврат печати запрещён (кроме брака); цифра — не печать", async () => {
+    const s = setup("redirect");
+    const r = await s.p.createOrder({ familyId: FAM, items: [{ sku: "book.print.standard" }], idempotencyKey: key() });
+    expect(printStatusOf(r.order)).toBe("draft");
+    await expect(s.p.setPrintStage(r.order.id, "sent_to_print")).rejects.toMatchObject({ code: "not_paid" });
+    const start = await s.p.createPayment(r.order, URLS);
+    const ev = s.demo.event({ kind: "paid", provider_ref: start.order.provider_ref!, order_id: r.order.id, amount_kzt: 39_900 });
+    await s.p.handleWebhook("demo", ev.rawBody, ev.signature);
+    expect(printStatusOf((await s.p.getStatus(r.order.id))!)).toBe("paid");
+    await expect(s.p.setPrintStage(r.order.id, "shipped")).rejects.toMatchObject({ code: "bad_stage" });
+    const sent = await s.p.setPrintStage(r.order.id, "sent_to_print");
+    expect(sent).toMatchObject({ print_stage: "sent_to_print" });
+    expect(sent.print_stage_at).toBeTruthy();
+    expect(printStatusOf(sent)).toBe("sent_to_print");
+    expect(inPrint(sent)).toBe(true);
+    expect((await s.p.setPrintStage(r.order.id, "sent_to_print")).print_stage).toBe("sent_to_print"); // повтор — без ошибки
+    await expect(s.p.refund(r.order.id, "family_request")).rejects.toMatchObject({ code: "not_refundable", message: IN_PRINT_REFUND_RU });
+    expect(await s.p.rightState(FAM, "print")).toBe("active");
+    const shipped = await s.p.setPrintStage(r.order.id, "shipped");
+    expect(printStatusOf(shipped)).toBe("shipped");
+    await expect(s.p.refund(r.order.id, "test")).rejects.toMatchObject({ code: "not_refundable" });
+    expect((await s.p.refund(r.order.id, "defect")).status).toBe("refunded"); // брак печати — возврат оператором
+    expect(printStatusOf((await s.p.getStatus(r.order.id))!)).toBeNull();
+
+    const digital = await buy(s, "book.digital.standard", { items: [{ sku: "book.digital.standard", meta: { storyteller: "other" } }] });
+    await expect(s.p.setPrintStage(digital.id, "sent_to_print")).rejects.toMatchObject({ code: "not_print" });
+    expect(printStatusOf(digital)).toBeNull();
   });
 });

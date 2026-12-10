@@ -33,12 +33,15 @@ export interface CabinetOrder {
   refunded_at: string | null;
   refund_requested_at: string | null;
   refund_request_reason: string | null;
+  /** S3d (#1015): печать передана в типографию / отправлена */
+  print_stage: string | null;
 }
 
 export interface RefundRequestRow {
   order_id: string;
   number: number;
-  family_id: string;
+  /** S3d (#1014): null — книгу уже удалили; заявка остаётся обезличенной: № заказа, сумма, причина и время */
+  family_id: string | null;
   amount_kzt: number;
   mode: string;
   reason: string | null;
@@ -107,6 +110,7 @@ export class SqlCabinetStore {
         "refunded_at",
         "refund_requested_at",
         "refund_request_reason",
+        "print_stage",
       ])
       .where("family_id", "=", familyId)
       .where("status", "in", ["paid", "refunded", "pending"])
@@ -116,7 +120,10 @@ export class SqlCabinetStore {
     return rows.map((r) => ({ ...r, items: Array.isArray(r.items) ? (r.items as CabinetOrder["items"]) : [] }));
   }
 
-  /** Заявка на возврат: только оплаченный заказ этой семьи, без прежней заявки. № заказа или null (нельзя / уже есть). */
+  /**
+   * Заявка на возврат: только оплаченный заказ этой семьи, без прежней заявки и (S3d, #1015) не печать, уже переданная в
+   * типографию. № заказа или null (нельзя / уже есть).
+   */
   async requestRefund(familyId: string, orderId: string, reason: RefundRequestReason): Promise<number | null> {
     if (!isUuid(familyId) || !isUuid(orderId)) return null;
     const r = await this.db
@@ -126,25 +133,52 @@ export class SqlCabinetStore {
       .where("family_id", "=", familyId)
       .where("status", "=", "paid")
       .where("refund_requested_at", "is", null)
+      .where("print_stage", "is", null)
       .returning("number")
       .executeTakeFirst();
     return r?.number ?? null;
   }
 
-  /** Заявки на возврат для админки: оплаченные заказы с заявкой (после возврата статус refunded — из списка уходят). */
+  /** S3d (#1005): у семьи есть оплаченная печать, переданная в типографию (и ещё не отправленная). */
+  async inPrint(familyId: string): Promise<boolean> {
+    if (!isUuid(familyId)) return false;
+    const r = await this.db
+      .selectFrom("orders")
+      .select("id")
+      .where("family_id", "=", familyId)
+      .where("status", "=", "paid")
+      .where("print_stage", "=", "sent_to_print")
+      .limit(1)
+      .executeTakeFirst();
+    return Boolean(r);
+  }
+
+  /**
+   * Заявки на возврат для админки: оплаченные заказы с заявкой (после возврата статус refunded — из списка уходят).
+   * S3d (#1014): заявка переживает удаление книги — тогда family_id в ответе null (обезличенно: № заказа, сумма, причина).
+   */
   async refundRequests(limit = 50): Promise<RefundRequestRow[]> {
     const rows = await this.db
       .selectFrom("orders")
-      .select(["id", "number", "family_id", "amount_kzt", "mode", "refund_request_reason", "refund_requested_at"])
-      .where("refund_requested_at", "is not", null)
-      .where("status", "=", "paid")
-      .orderBy("refund_requested_at", "asc")
+      .leftJoin("families", "families.id", "orders.family_id")
+      .select([
+        "orders.id",
+        "orders.number",
+        "families.id as family_id",
+        "orders.amount_kzt",
+        "orders.mode",
+        "orders.refund_request_reason",
+        "orders.refund_requested_at",
+      ])
+      .where("orders.refund_requested_at", "is not", null)
+      .where("orders.status", "=", "paid")
+      .orderBy("orders.refund_requested_at", "asc")
       .limit(limit)
       .execute();
     return rows.map((r) => ({
       order_id: r.id,
       number: r.number,
-      family_id: r.family_id,
+      family_id: r.family_id ?? null,
       amount_kzt: r.amount_kzt,
       mode: r.mode,
       reason: r.refund_request_reason,

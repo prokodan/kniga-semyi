@@ -37,7 +37,17 @@ export function CabinetQueue({
             {refunds.map((r) => (
               <li key={r.order_id} className="flex flex-col gap-2 rounded-card bg-paper-deep p-3" data-refund-request={r.number}>
                 <p>
-                  Заказ <b>№ {r.number}</b> · семья <a className="font-mono underline" href={`#family-${r.family_id}`}>{r.family_id.slice(0, 8)}</a> ·{" "}
+                  Заказ <b>№ {r.number}</b> ·{" "}
+                  {r.family_id ? (
+                    <>
+                      семья <a className="font-mono underline" href={`#family-${r.family_id}`}>{r.family_id.slice(0, 8)}</a>
+                    </>
+                  ) : (
+                    <span className="text-muted" data-testid="refund-family-deleted">
+                      книга удалена — вернуть по № заказа
+                    </span>
+                  )}{" "}
+                  ·{" "}
                   {formatKzt(r.amount_kzt)} {r.mode === "demo" ? <span className="text-muted">(демо)</span> : null} · заявка {date(r.requested_at)}
                   {r.reason ? ` · ${REFUND_REQUEST_RU[r.reason as keyof typeof REFUND_REQUEST_RU] ?? r.reason}` : ""}
                 </p>
@@ -45,7 +55,7 @@ export function CabinetQueue({
                 <form action={refundAction} className="flex flex-wrap gap-2">
                   <input type="hidden" name="return" value={returnTo} />
                   <input type="hidden" name="order" value={r.order_id} />
-                  <input type="hidden" name="reason" value="family_request" />
+                  <input type="hidden" name="reason" value={r.reason === "duplicate" ? "duplicate" : "family_request"} />
                   <button type="submit" className={`${btn} border-danger text-danger`}>
                     Вернуть и снять права
                   </button>

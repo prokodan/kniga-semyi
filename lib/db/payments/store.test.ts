@@ -144,6 +144,61 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect(await s.payerGroup(payer)).toEqual([]); // у самого плательщика своей связи нет
     });
 
+    it("S3d (#1013): один открытый заказ на (семья, товар) — другой ключ возвращает открытый; закрытый не мешает; другая семья — своя", async () => {
+      const f = await fam();
+      const g = await fam();
+      const withKey = (fid: string, k: string) => ({ ...order(fid, k), open_key: "book:main" });
+      const a = await s.insertOrder(withKey(f, `k-${crypto.randomUUID()}`));
+      expect(a).toMatchObject({ created: true, order: { open_key: "book:main", print_stage: null, refund_requested_at: null } });
+      const b = await s.insertOrder(withKey(f, `k-${crypto.randomUUID()}`));
+      expect(b).toMatchObject({ created: false, order: { id: a.order.id } });
+      expect((await s.openOrder(f, "book:main"))?.id).toBe(a.order.id);
+      expect(await s.openOrder(f, "extra.tale2")).toBeNull();
+      expect((await s.insertOrder(withKey(g, `k-${crypto.randomUUID()}`))).created).toBe(true);
+      // конкурентно: три вставки разом — одна строка
+      const h = await fam();
+      const many = await Promise.all([1, 2, 3].map(() => s.insertOrder(withKey(h, `k-${crypto.randomUUID()}`))));
+      expect(new Set(many.map((r) => r.order.id)).size).toBe(1);
+      expect(many.filter((r) => r.created)).toHaveLength(1);
+      // закрыли — следующий заказ того же товара новый
+      await s.setStatus(a.order.id, ["created", "pending"], { status: "cancelled" });
+      expect(await s.openOrder(f, "book:main")).toBeNull();
+      expect((await s.insertOrder(withKey(f, `k-${crypto.randomUUID()}`))).created).toBe(true);
+    });
+
+    it("S3d (#1015): статус печати — сравнение-и-замена, только у оплаченного; очередь печати; двойная оплата без прав сверкой не трогается", async () => {
+      const f = await fam();
+      const print: NewOrder = {
+        ...order(f, `k-${crypto.randomUUID()}`, 39_900),
+        items: [{ sku: "book.print.standard", title: "Печатная · Стандарт", unitKzt: 39_900, discountKzt: 0, totalKzt: 39_900, rule: null }],
+      };
+      const { order: o } = await s.insertOrder(print);
+      const t = new Date().toISOString();
+      expect(await s.setPrintStage(o.id, [null], "sent_to_print", t)).toBeNull(); // не оплачен
+      await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t }, []);
+      const inQueue = async () => (await s.printQueue(1000)).filter((x) => x.family_id === f).map((x) => x.print_stage);
+      expect(await inQueue()).toEqual([null]);
+      expect(await s.setPrintStage(o.id, ["sent_to_print"], "shipped", t)).toBeNull(); // не по порядку
+      expect(await s.setPrintStage(o.id, [null], "sent_to_print", t)).toMatchObject({ print_stage: "sent_to_print" });
+      expect((await s.getOrder(o.id))?.print_stage_at).toBeTruthy();
+      expect(await s.setPrintStage(o.id, [null], "sent_to_print", t)).toBeNull(); // повтор — уже другая отметка
+      expect(await inQueue()).toEqual(["sent_to_print"]);
+      expect(await s.setPrintStage(o.id, ["sent_to_print"], "shipped", t)).toMatchObject({ print_stage: "shipped" });
+      expect(await inQueue()).toEqual([]);
+      // цифра в очередь печати не попадает
+      const d = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      await s.markPaid(d.order.id, ["created"], { status: "paid", paid_at: t }, []);
+      expect(await inQueue()).toEqual([]);
+      // «двойная оплата»: оплачен без прав с заявкой duplicate — сверка не дописывает права
+      const past = new Date(Date.now() - 3_600_000).toISOString();
+      const dup = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      await s.markPaid(dup.order.id, ["created"], { status: "paid", paid_at: t, refund_requested_at: t, refund_request_reason: "duplicate" }, []);
+      const orphans = (await s.paidWithoutRights(past, 1000)).filter((x) => x.family_id === f).map((x) => x.id);
+      expect(orphans).toContain(d.order.id);
+      expect(orphans).not.toContain(dup.order.id);
+      expect((await s.getOrder(dup.order.id))?.refund_request_reason).toBe("duplicate");
+    });
+
     it("уведомление провайдера — один раз (provider, event_id)", async () => {
       const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
       expect(await s.recordEvent(e)).toBe(true);
@@ -247,6 +302,39 @@ describe("Т3: воронка «оплачено» для бота — семь�
     await db.updateTable("entitlements").set({ revoked_at: new Date().toISOString() }).where("family_id", "=", refunded).execute();
     expect(await s.paidBookFamilies(W.from, W.to)).toBe(2);
     expect(await s.paidBookFamilies("2020-05-01T00:00:00.000Z", "2020-06-01T00:00:00.000Z")).toBe(1);
+  });
+
+  it("S3d (#1000): живые и демо раздельно — режим заказа; перенос demo_orders — демо; суммы оплат по режиму", async () => {
+    const s = new SqlPaymentsStore(db);
+    const mk = async () => {
+      const id = crypto.randomUUID();
+      await db.insertInto("families").values({ id, name: "Тест", is_demo: false, created_at: "2020-07-10T00:00:00.000Z" }).execute();
+      return id;
+    };
+    const [live, demo, migrated] = [await mk(), await mk(), await mk()];
+    const paidAt = "2020-07-11T00:00:00.000Z";
+    const lo = await s.insertOrder({ ...order(live, `k-${crypto.randomUUID()}`), mode: "live" });
+    const dO = await s.insertOrder({ ...order(demo, `k-${crypto.randomUUID()}`, 12_900), mode: "demo" });
+    await s.markPaid(lo.order.id, ["created"], { status: "paid", paid_at: paidAt }, [{ family_id: live, sku: "book.digital.standard", source: "order", order_id: lo.order.id }]);
+    await s.markPaid(dO.order.id, ["created"], { status: "paid", paid_at: paidAt }, [{ family_id: demo, sku: "book.digital.standard", source: "order", order_id: dO.order.id }]);
+    await s.grant([grant(migrated, "book.digital.standard", "migration")]);
+    const W2 = { from: "2020-07-01T00:00:00.000Z", to: "2020-08-01T00:00:00.000Z" };
+    expect(await s.paidBookFamilies(W2.from, W2.to)).toBe(3);
+    expect(await s.paidBookFamilies(W2.from, W2.to, "live")).toBe(1);
+    expect(await s.paidBookFamilies(W2.from, W2.to, "demo")).toBe(2);
+    expect(await s.paidTotals(W2.from, W2.to)).toEqual({ live: { orders: 1, kzt: 14_900 }, demo: { orders: 1, kzt: 12_900 } });
+    expect((await s.paidBookLines(W2.from, W2.to, 100, "live")).map((l) => l.totalKzt)).toEqual([14_900]);
+    expect((await s.paidBookLines(W2.from, W2.to, 100)).map((l) => l.totalKzt).sort()).toEqual([12_900, 14_900]);
+
+    const m = new MemoryPaymentsStore();
+    m.families.push({ id: live, created_at: "2020-07-10T00:00:00.000Z", is_demo: false }, { id: demo, created_at: "2020-07-10T00:00:00.000Z", is_demo: false }, { id: migrated, created_at: "2020-07-10T00:00:00.000Z", is_demo: false });
+    const ml = await m.insertOrder({ ...order(live, "k-live-1"), mode: "live" });
+    const md = await m.insertOrder({ ...order(demo, "k-demo-1", 12_900), mode: "demo" });
+    await m.markPaid(ml.order.id, ["created"], { status: "paid", paid_at: paidAt }, [{ family_id: live, sku: "book.digital.standard", source: "order", order_id: ml.order.id }]);
+    await m.markPaid(md.order.id, ["created"], { status: "paid", paid_at: paidAt }, [{ family_id: demo, sku: "book.digital.standard", source: "order", order_id: md.order.id }]);
+    await m.grant([grant(migrated, "book.digital.standard", "migration")]);
+    expect([await m.paidBookFamilies(W2.from, W2.to, "live"), await m.paidBookFamilies(W2.from, W2.to, "demo")]).toEqual([1, 2]);
+    expect(await m.paidTotals(W2.from, W2.to)).toEqual({ live: { orders: 1, kzt: 14_900 }, demo: { orders: 1, kzt: 12_900 } });
   });
 
   it("память: та же логика по заданным семьям", async () => {

@@ -1,0 +1,60 @@
+// S3d (#1015, #1005; флаг payments_v2): печать в /admin/families — оплаченные заказы печати и отметки оператора
+// «Передано в типографию» → «Отправлено семье». После первой отметки семья не может вернуть печать и удалить книгу.
+// Без имён: № заказа, короткий id семьи, позиции каталога, даты.
+import { formatKzt } from "@/lib/payments/plans";
+import { NEXT_PRINT_STAGE, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
+import type { OrderRow } from "@/lib/payments/store";
+
+type Action = (fd: FormData) => void | Promise<void>;
+
+const date = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—";
+const btn = "flex min-h-12 items-center rounded-button border px-4 text-sm";
+
+export function PrintQueue({ orders, returnTo, stageAction }: { orders: OrderRow[]; returnTo: string; stageAction: Action }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4 text-sm" aria-label="Печать" data-testid="admin-print-queue">
+      <h2 className="font-serif text-lg">Печать ({orders.length})</h2>
+      <p className="text-muted">
+        Отметьте, когда книга ушла в типографию: после этого семья не сможет вернуть деньги за печать (кроме брака) и удалить книгу, пока она
+        печатается. Когда отправите — «Отправлено семье».
+      </p>
+      {orders.length === 0 ? (
+        <p className="text-muted">Оплаченной печати, которую нужно отметить, нет.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {orders.map((o) => {
+            const st = printStatusOf(o);
+            const next = st ? NEXT_PRINT_STAGE[st] : undefined;
+            return (
+              <li key={o.id} className="flex flex-col gap-2 rounded-card bg-paper-deep p-3" data-print-order={o.number} data-print-status={st ?? ""}>
+                <p>
+                  Заказ <b>№ {o.number}</b> · семья{" "}
+                  <a className="font-mono underline" href={`#family-${o.family_id}`}>
+                    {o.family_id.slice(0, 8)}
+                  </a>{" "}
+                  · {o.items.filter((l) => l.sku.startsWith("book.print.")).map((l) => l.title).join(", ")} · {formatKzt(o.amount_kzt)}
+                  {o.mode === "demo" ? <span className="text-muted"> (демо)</span> : null} · оплачен {date(o.paid_at)}
+                </p>
+                <p>
+                  Статус: <b>{st ? PRINT_STATUS_RU[st] : "—"}</b>
+                  {o.print_stage_at ? <span className="text-muted"> · отмечено {date(o.print_stage_at)}</span> : null}
+                </p>
+                {next ? (
+                  <form action={stageAction} className="flex flex-wrap gap-2">
+                    <input type="hidden" name="return" value={returnTo} />
+                    <input type="hidden" name="order" value={o.id} />
+                    <input type="hidden" name="stage" value={next.to} />
+                    <button type="submit" className={`${btn} border-ink bg-ink text-paper`}>
+                      {next.label}
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

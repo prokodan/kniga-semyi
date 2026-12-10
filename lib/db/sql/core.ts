@@ -97,3 +97,10 @@ export function jsonPathText(column: string, path: readonly string[]): RawBuilde
  */
 export const sameInstantMs = (column: string, iso: string): RawBuilder<boolean> =>
   sql<boolean>`abs(extract(epoch from ${sql.ref(column)}) - extract(epoch from cast(${iso} as timestamptz))) < 0.001`;
+
+/**
+ * S3d: в jsonb-массиве позиций (колонка column, например orders.items) есть элемент, у которого поле key начинается с prefix
+ * (`book.print.`). Не массив — «нет». column и key — константы кода; prefix — параметр (экранирование % и _ не нужно: SKU без них).
+ */
+export const jsonArrayHasPrefix = (column: string, key: string, prefix: string): RawBuilder<boolean> =>
+  sql<boolean>`exists (select 1 from jsonb_array_elements(case when jsonb_typeof(${sql.ref(column)}) = 'array' then ${sql.ref(column)} else '[]'::jsonb end) i where i ->> ${key} like ${`${prefix}%`})`;

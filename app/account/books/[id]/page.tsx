@@ -12,6 +12,7 @@ import { exportProgress } from "@/lib/jobs/cabinet/export-chunked";
 import { EXPORT_FAILED_TEXT, exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
 import { formatKzt } from "@/lib/payments/plans";
+import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
 import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
 import { cancelDeletionAction, requestExportAction, requestRefundAction, scheduleDeletionAction } from "./actions";
 
@@ -95,6 +96,8 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
   const waiting = Boolean(exportState?.requestedAt && !exportState.readyAt && !exportState.failedAt);
   const progress = waiting ? await exportProgress(d.files, id).catch(() => null) : null;
   const exp = exportView(exportState, progress, nowMs());
+  // S3d (#1005): книга в типографии — удаление владельцем недоступно (тёплый текст вместо формы)
+  const printing = orders.some((o) => printStatusOf(o) === "sent_to_print");
   const reauthHint = !fresh ? (
     <p className="text-sm text-muted">Перед этим действием попросим подтвердить вход кодом из письма — так книгу защищает только ваша почта.</p>
   ) : null;
@@ -178,6 +181,10 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
         ) : owner ? (
           deletion?.isDemo ? (
             <p className="text-ink-soft">Это демонстрационная книга — её удалить нельзя.</p>
+          ) : printing ? (
+            <p className="rounded-card bg-paper-deep p-4 text-ink" data-testid="deletion-in-print">
+              {IN_PRINT_DELETE_RU}
+            </p>
           ) : (
             <>
               <p className="text-ink-soft">
@@ -237,6 +244,9 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
 
 function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boolean }) {
   const demo = o.mode === "demo";
+  // S3d (#1015): статус печатной книги; после передачи в типографию возврат за печать не принимаем (Р13)
+  const print = printStatusOf(o);
+  const printLocked = print === "sent_to_print" || print === "shipped";
   return (
     <li className="flex flex-col gap-2 rounded-card border border-line p-4" data-testid="order" data-order={o.number}>
       <p className="flex flex-wrap items-baseline justify-between gap-2">
@@ -244,6 +254,11 @@ function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boole
         <span className="text-sm text-muted">{ORDER_STATUS_RU[o.status] ?? o.status}</span>
       </p>
       <p className="text-ink">{orderTitle(o.items)}</p>
+      {print && print !== "draft" ? (
+        <p className="text-sm text-ink-soft" data-testid="print-status" data-print-status={print}>
+          Печать: {PRINT_STATUS_RU[print]}
+        </p>
+      ) : null}
       <p className="text-ink">
         {formatKzt(o.amount_kzt)}
         {o.discount_kzt > 0 ? <span className="text-sm text-muted"> (скидка и зачёт {formatKzt(o.discount_kzt)})</span> : null}
@@ -270,6 +285,10 @@ function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boole
       {o.refund_requested_at && o.status === "paid" ? (
         <p className="rounded-card bg-paper-deep p-3 text-sm text-ink" data-testid="refund-requested">
           Заявка на возврат отправлена {dayRu(o.refund_requested_at)}. Мы ответим на почту.
+        </p>
+      ) : owner && o.status === "paid" && printLocked ? (
+        <p className="text-sm text-muted" data-testid="refund-locked">
+          {IN_PRINT_REFUND_RU}
         </p>
       ) : owner && o.status === "paid" ? (
         <details className="text-sm">

@@ -13,12 +13,17 @@
 //                   прочитать старый путь demo_orders для совместимости).
 //   Т3: повышение тарифа цифры — доплата разницы, печать после цифры — зачёт (books.ts, pricing.ts), язык книги — заказ
 //   extra.lang с правом extra.lang.<код>; reconcile — сверка зависших заказов (задание lib/jobs payments.reconcile).
+//   S3d: одно списание (#1013) — один открытый заказ на (семья, товар): повторное открытие возвращает тот же заказ, другая
+//   корзина на тот же товар закрывает прежний; поздняя оплата заказа, который уже перекрыт другой оплатой того же товара, —
+//   «двойная оплата»: без прав, автоматический возврат и тревога. Статус печати (#1015): возврат печати после передачи в
+//   типографию запрещён (кроме брака). onPaid — событие order_paid и письмо-чек (#985, #995, #1000) один раз на заказ.
 import { createHash } from "node:crypto";
 import { bookRelation, distinctBooks, type OwnedBook } from "./books";
 import { findSku, isBookSku, planOfSku, rightsOf, sellable, skuTitle, type PriceBook, type Right } from "./catalog";
 import type { PaymentProvider } from "./port";
-import { quote, type Quote } from "./pricing";
-import type { EntitlementRow, EntitlementSource, LegacyOrder, OrderRow, OrderStatus, PaymentsStore } from "./store";
+import { quote, type Quote, type QuoteLine } from "./pricing";
+import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf } from "./print";
+import { OPEN_STATUSES, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
 
 export type RightState = "active" | "revoked" | "none";
 
@@ -36,7 +41,9 @@ export class PaymentError extends Error {
       | "amount_mismatch"
       | "not_paid"
       | "not_refundable"
-      | "provider_disabled",
+      | "provider_disabled"
+      | "not_print"
+      | "bad_stage",
     message: string,
   ) {
     super(message);
@@ -51,6 +58,13 @@ export interface PaymentsDeps {
   /** Прайс на момент (база или зеркало миграции) */
   priceBook(at: Date): Promise<PriceBook>;
   now?: () => Date;
+  /**
+   * S3d: заказ оплачен (один раз — при переходе в paid): событие order_paid, письмо-чек. Ошибка не ломает оплату.
+   * «Двойная оплата» сюда не приходит.
+   */
+  onPaid?(order: OrderRow): Promise<void>;
+  /** S3d: тревога в бот — только № заказа, сумма и коды (без id семьи и имён). */
+  alert?(key: "payments_duplicate", text: string): Promise<void>;
 }
 
 export interface CartInput {
@@ -108,6 +122,32 @@ export interface WebhookResult {
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** Время строки базы или ISO → мс (форматы времени у базы и у JS разные — строки сравнивать нельзя). */
+const ms = (t: string | Date | null | undefined) => (t ? new Date(t).getTime() : 0);
+
+/** Ключ товара для open_key: только [a-z0-9_.:+-] (как check миграции). */
+const keyPart = (s: string) => s.toLowerCase().replace(/[^a-z0-9_.-]+/g, "_").slice(0, 80);
+
+/**
+ * S3d (#1013): товар позиции — то, на что у семьи может быть только один открытый заказ. Книга — по ключу книги
+ * (рассказчик, пусто — основная: цифра, доплата и печать одной книги — один товар), язык — по коду, остальное — по SKU.
+ */
+export function productKey(it: { sku: string; meta?: Record<string, string> }): string {
+  if (isBookSku(it.sku)) return `book:${it.meta?.storyteller ? keyPart(it.meta.storyteller) : "main"}`;
+  if (it.sku === "extra.lang") return `extra.lang.${keyPart(it.meta?.lang ?? "x")}`;
+  return keyPart(it.sku);
+}
+
+/** open_key заказа: книга корзины (если есть) или все товары по алфавиту. */
+export function openKeyOf(items: readonly { sku: string; meta?: Record<string, string> }[]): string {
+  const keys = [...new Set(items.map(productKey))].sort();
+  return (keys.find((k) => k.startsWith("book:")) ?? keys.join("+")).slice(0, 120);
+}
+
+const lineSig = (l: Pick<QuoteLine, "sku" | "meta" | "totalKzt">) => `${l.sku}|${JSON.stringify(Object.entries(l.meta ?? {}).sort())}|${l.totalKzt}`;
+/** Та же корзина по той же цене — повторное открытие возвращает тот же заказ. */
+const sameCart = (o: OrderRow, q: Quote) => o.amount_kzt === q.amountKzt && o.items.map(lineSig).sort().join() === q.lines.map(lineSig).sort().join();
 
 /** Тариф старого заказа (product + plan:*) → SKU нового каталога; язык, сказки — свои SKU. */
 export function legacySkus(o: Pick<LegacyOrder, "product" | "extras">): string[] {
@@ -216,18 +256,96 @@ export function createPayments(deps: PaymentsDeps) {
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
     const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org });
     const p = provider(deps.defaultProvider);
-    return store.insertOrder({
-      family_id: i.familyId,
-      mode: p.mode,
-      items: q.lines,
-      amount_kzt: q.amountKzt,
-      discount_kzt: q.discountKzt,
-      price_version: q.version,
-      discount_rule: q.rule,
-      provider: p.name,
-      idempotency_key: i.idempotencyKey,
-      ...(i.orgRef ? { org_ref: i.orgRef } : {}),
-    });
+    // S3d (#1013): один открытый заказ на (семья, товар). Две вкладки, два устройства, двойной клик на границе минуты —
+    // та же корзина → тот же заказ. Другая корзина на тот же товар (другой тариф, гонка повышений) → прежний открытый заказ
+    // закрываем (cancelled) и считаем заново: если его всё же оплатят, settlePaid увидит «двойную оплату» и вернёт деньги.
+    const openKey = openKeyOf(i.items);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const open = await store.openOrder(i.familyId, openKey);
+      if (open) {
+        if (open.idempotency_key === i.idempotencyKey || sameCart(open, q)) return { order: open, created: false };
+        await store.setStatus(open.id, OPEN_STATUSES, { status: "cancelled" });
+      }
+      const r = await store.insertOrder({
+        family_id: i.familyId,
+        mode: p.mode,
+        items: q.lines,
+        amount_kzt: q.amountKzt,
+        discount_kzt: q.discountKzt,
+        price_version: q.version,
+        discount_rule: q.rule,
+        provider: p.name,
+        idempotency_key: i.idempotencyKey,
+        open_key: openKey,
+        // время заказа — по часам сервиса, как paid_at: «перекрыт ли заказ» сравнивает их (часы базы могут расходиться)
+        created_at: at.toISOString(),
+        ...(i.orgRef ? { org_ref: i.orgRef } : {}),
+      });
+      // вставили, тот же ключ идемпотентности, или параллельный вызов успел с той же корзиной — готово;
+      // параллельный вызов успел с ДРУГОЙ корзиной — ещё круг (его заказ закроется, последняя корзина побеждает)
+      if (r.created || r.order.idempotency_key === i.idempotencyKey || sameCart(r.order, q) || r.order.open_key !== openKey) return r;
+    }
+    throw new PaymentError("not_sellable", "Заказ сейчас меняется в другой вкладке — обновите страницу, пожалуйста");
+  }
+
+  /**
+   * S3d (#1013): этот (ещё не оплаченный) заказ уже перекрыт: другой заказ семьи на тот же товар оплачен ПОСЛЕ того, как
+   * создан этот, — значит, цена этого заказа не знала о той оплате (брошенный платёж, вторая вкладка, гонка повышений).
+   * Законная доплата за тариф и печать после цифры создаются после оплаты прежнего — их это не задевает.
+   */
+  async function supersededBy(order: OrderRow): Promise<OrderRow | null> {
+    const keys = new Set(order.items.map(productKey));
+    const others = await store.ordersOf(order.family_id);
+    return (
+      others.find(
+        (o) => o.id !== order.id && o.status === "paid" && ms(o.paid_at ?? o.updated_at) > ms(order.created_at) && o.items.some((l) => keys.has(productKey(l))),
+      ) ?? null
+    );
+  }
+
+  /** Возврат у провайдера + отметка у нас (общий шаг для оператора и «двойной оплаты»). */
+  async function providerRefund(order: OrderRow, reason: string): Promise<OrderRow> {
+    const p = provider(order.provider);
+    const r = await p.refund({ providerRef: order.provider_ref ?? order.id, amountKzt: order.amount_kzt, reason });
+    await store.recordEvent({ provider: p.name, event_id: r.providerRefundId, order_id: order.id, kind: "refunded", amount_kzt: order.amount_kzt, body_hash: sha256(r.providerRefundId) });
+    if (r.status === "requested") return (await store.getOrder(order.id)) ?? order; // настоящий провайдер пришлёт уведомление «refunded»
+    await store.markRefunded(order.id, ["paid"], { status: "refunded", refunded_at: now().toISOString() }, reason);
+    return (await store.getOrder(order.id)) ?? order;
+  }
+
+  /**
+   * Оплата пришла (уведомление, сверка, бесплатный заказ): заказ → paid + права. Повтор доводит оборванный шаг (права).
+   * S3d: заказ уже перекрыт другой оплатой того же товара — «двойная оплата»: paid без прав, заявка на возврат «duplicate»,
+   * возврат у провайдера, тревога. Переход в paid (один раз) → onPaid: событие order_paid и письмо-чек.
+   */
+  async function settlePaid(order: OrderRow, from: readonly OrderStatus[], patch: StatusPatch): Promise<void> {
+    const t = now().toISOString();
+    if (order.status !== "paid" && order.status !== "refunded") {
+      const by = await supersededBy(order);
+      if (by) {
+        const row = await store.markPaid(order.id, from, { ...patch, refund_requested_at: t, refund_request_reason: "duplicate" }, []);
+        if (!row) return;
+        let done: OrderRow | null = null;
+        try {
+          done = await providerRefund(row, "duplicate");
+        } catch (e) {
+          console.warn(`[payments] двойная оплата № ${row.number}: возврат не прошёл — ${e instanceof Error ? e.message.slice(0, 120) : "ошибка провайдера"}`);
+        }
+        const how = done?.status === "refunded" ? "деньги возвращены автоматически" : "вернуть вручную (заявка в «Заявках из кабинета»)";
+        await deps
+          .alert?.("payments_duplicate", `💳 Двойная оплата: заказ № ${row.number} (${row.amount_kzt} ₸, ${row.mode}) перекрыт оплатой № ${by.number} — ${how}`)
+          .catch(() => undefined);
+        return;
+      }
+    }
+    const row = await store.markPaid(order.id, from, patch, grantsOf(order));
+    if (row?.status === "paid") {
+      try {
+        await deps.onPaid?.(row);
+      } catch (e) {
+        console.warn(`[payments] после оплаты № ${row.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+      }
+    }
   }
 
   /** Права по позициям заказа; язык книги — право на конкретный язык: extra.lang → extra.lang.kk (meta.lang строки). */
@@ -245,8 +363,8 @@ export function createPayments(deps: PaymentsDeps) {
     if (order.status === "paid") return { order, redirectUrl: null, confirmation: null };
     if (order.status !== "created" && order.status !== "pending") throw new PaymentError("not_paid", "Этот заказ уже закрыт — оформите, пожалуйста, заново");
     if (order.amount_kzt === 0) {
-      const paid = await store.markPaid(order.id, ["created", "pending"], { status: "paid", paid_at: now().toISOString() }, grantsOf(order));
-      return { order: paid ?? (await store.getOrder(order.id)) ?? order, redirectUrl: null, confirmation: null };
+      await settlePaid(order, ["created", "pending"], { status: "paid", paid_at: now().toISOString() });
+      return { order: (await store.getOrder(order.id)) ?? order, redirectUrl: null, confirmation: null };
     }
     const p = provider(order.provider);
     const res = await p.create({
@@ -275,7 +393,7 @@ export function createPayments(deps: PaymentsDeps) {
     if (ev.kind === "paid") {
       if (ev.amountKzt !== order.amount_kzt || ev.currency !== order.currency) return { ok: false, code: "amount_mismatch", status: order.status };
       if (order.status === "refunded") return { ok: true, duplicate: !fresh, status: order.status };
-      await store.markPaid(order.id, ["created", "pending", "failed", "expired", "cancelled"], { status: "paid", paid_at: t, provider_ref: ev.providerRef }, grantsOf(order));
+      await settlePaid(order, ["created", "pending", "failed", "expired", "cancelled"], { status: "paid", paid_at: t, provider_ref: ev.providerRef });
     } else if (ev.kind === "failed") {
       await store.setStatus(order.id, ["created", "pending"], { status: "failed" });
     } else {
@@ -300,12 +418,26 @@ export function createPayments(deps: PaymentsDeps) {
     if (blocker) {
       throw new PaymentError("not_refundable", `Эта покупка зачтена в заказе № ${blocker.number} — сначала верните его, потом этот`);
     }
-    const p = provider(order.provider);
-    const r = await p.refund({ providerRef: order.provider_ref ?? order.id, amountKzt: order.amount_kzt, reason });
-    await store.recordEvent({ provider: p.name, event_id: r.providerRefundId, order_id: order.id, kind: "refunded", amount_kzt: order.amount_kzt, body_hash: sha256(r.providerRefundId) });
-    if (r.status === "requested") return order; // настоящий провайдер пришлёт уведомление «refunded» — его проведёт handleWebhook
-    await store.markRefunded(order.id, ["paid"], { status: "refunded", refunded_at: now().toISOString() }, reason);
-    return (await store.getOrder(order.id)) ?? order;
+    // S3d (#1015, Р13): печать — только до типографии. После отметки «передано в типографию» вернуть можно лишь по браку.
+    const ps = printStatusOf(order);
+    if ((ps === "sent_to_print" || ps === "shipped") && reason !== "defect") throw new PaymentError("not_refundable", IN_PRINT_REFUND_RU);
+    return providerRefund(order, reason);
+  }
+
+  /**
+   * S3d (#1015): отметка оператора по печати оплаченного заказа: «передано в типографию» (только из «оплачено»), затем
+   * «отправлено» (только из «в типографии»). Повтор той же отметки — без изменений.
+   */
+  async function setPrintStage(orderId: string, to: PrintStage): Promise<OrderRow> {
+    const order = await store.getOrder(orderId);
+    if (!order) throw new PaymentError("unknown_order", "Заказ не найден");
+    if (!order.items.some(isPrintLine)) throw new PaymentError("not_print", "В этом заказе нет печатной книги");
+    if (order.status !== "paid") throw new PaymentError("not_paid", "Печать можно отмечать только у оплаченного заказа");
+    if (order.print_stage === to) return order;
+    const from: (PrintStage | null)[] = to === "sent_to_print" ? [null] : ["sent_to_print"];
+    const row = await store.setPrintStage(order.id, from, to, now().toISOString());
+    if (row) return row;
+    throw new PaymentError("bad_stage", to === "shipped" ? "Сначала отметьте «Передано в типографию»" : "Этот заказ уже передан в типографию");
   }
 
   /**
@@ -354,7 +486,7 @@ export function createPayments(deps: PaymentsDeps) {
         try {
           const st = await provider(order.provider).status(order.provider_ref);
           if (st === "paid") {
-            await store.markPaid(order.id, ["created", "pending"], { status: "paid", paid_at: t.toISOString() }, grantsOf(order));
+            await settlePaid(order, ["created", "pending"], { status: "paid", paid_at: t.toISOString() });
             r.paid++;
             settled = true;
           } else if (st === "failed") {
@@ -380,7 +512,7 @@ export function createPayments(deps: PaymentsDeps) {
     return r;
   }
 
-  return { preview, reconcile, createOrder, createPayment, handleWebhook, getStatus, refund, rightState, paidBookOrder, grantsOf, ownedBooksOf };
+  return { preview, reconcile, createOrder, createPayment, handleWebhook, getStatus, refund, setPrintStage, rightState, paidBookOrder, grantsOf, ownedBooksOf };
 }
 
 export type Payments = ReturnType<typeof createPayments>;
@@ -409,6 +541,11 @@ export function legacyAsOrder(o: LegacyOrder): OrderRow {
     updated_at: o.created_at,
     paid_at: o.paid_at,
     refunded_at: null,
+    open_key: null,
+    print_stage: null,
+    print_stage_at: null,
+    refund_requested_at: null,
+    refund_request_reason: null,
   };
 }
 
