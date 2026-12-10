@@ -3,7 +3,7 @@ import { findPlan, planExtras } from "@/lib/payments/plans";
 import { AccessError } from "@/lib/db/access";
 import { createDemoPayments, EXTRAS_KZT } from "@/lib/payments";
 import { findSku, skuOfPlan } from "@/lib/payments/catalog";
-import { communityDiscount, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { communityDiscount, payerBooksOf, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
 import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
@@ -95,12 +95,14 @@ async function checkoutV2(req: Request, token: string, familyId: string, body: z
   const t = encodeURIComponent(token);
   const back = body.from === "record" ? "&from=record" : "";
   const p = serverPayments({ payPage: (id) => `/checkout/${t}/pay?order=${id}${back}` });
+  // #997: книги плательщика (семья, ссылкой которой создана эта) входят в «вторую книгу −20 %»
+  const payerBooks = await payerBooksOf(familyId);
   if (body.preview) {
-    const q = await p.preview({ familyId, items, community });
+    const q = await p.preview({ familyId, items, community, payerBooks });
     return ok({ preview: { amountKzt: q.amountKzt, discountKzt: q.discountKzt, lines: q.lines, community: community?.ref ?? null } });
   }
 
-  const r = await p.createOrder({ familyId, items, community, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, body.code) });
+  const r = await p.createOrder({ familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, body.code) });
   if (r.legacy) {
     // Книга этого тарифа уже оплачена по старому пути (demo_orders) — второй заказ не создаём.
     return ok({ orderId: r.order.id, status: "paid", amountKzt: r.order.amount_kzt, plan: body.plan, demo: true, repeated: true, redirectUrl: null });

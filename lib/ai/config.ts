@@ -31,8 +31,11 @@ export interface ProviderSettings {
 
 export const DEFAULT_THRESHOLD = 0.9;
 
-const FLASH_LITE: RouteEntry = { provider: "gemini", model: "gemini-2.5-flash-lite", daily_limit: 500, threshold: 0.9 };
-const FLASH: RouteEntry = { provider: "gemini", model: "gemini-2.5-flash", daily_limit: 20, threshold: 0.9 };
+// Живые модели прода (миграции маршрутов: restore 25.11, tale_v2, assemble, pronounce, quality_bank_check, tale_plan — «прод и
+// staging: gemini-3.5-flash-lite / gemini-3.6-flash / gpt-5.4-mini»). gemini-2.5-* Google снял: eval без EVAL_DB_URL падал на
+// HTTP 404 (persona_reply). Сид новой базы в миграциях ещё называет 2.5 — config.test сводит их к живым именам (LIVE_MODELS).
+const FLASH_LITE: RouteEntry = { provider: "gemini", model: "gemini-3.5-flash-lite", daily_limit: 500, threshold: 0.9 };
+const FLASH: RouteEntry = { provider: "gemini", model: "gemini-3.6-flash", daily_limit: 20, threshold: 0.9 };
 // #105: gpt-5-mini OpenAI помечает устаревающим → резерв gpt-5.4-mini (быстрее, дороже: $0.75 / $4.50 за 1M)
 const OPENAI_TEXT: RouteEntry = { provider: "openai", model: "gpt-5.4-mini" };
 

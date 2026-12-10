@@ -59,6 +59,10 @@ scripts/             служебные скрипты; debt-check + debt-baseli
   права по ней — редактор. **Вход по коду из почты** — только через `lib/auth` (`AuthService`, проверки прав — `can()`), только за флагом
   `accounts_v1`, и только со своими секретами (`AUTH_PEPPER`, `ACCOUNT_KEY`; `.env.example`). Паролей, соцсетей и своих сессий мимо
   `lib/auth` не заводи. Почта — только через порт `Mailer` (`lib/mail`): в Production адаптер `log`, без адреса и кода в логе.
+- **Права — только через `lib/authz`** (`docs/AUTHZ.md`). Любая проверка «кто может» идёт через `requireFamily(token, действие)`
+  (ручки семьи; действие — `read` / `record` / `edit` / `pay`), `requireActor` (сотрудники), `requireFamilyDanger` / `requireMemberAction`
+  (опасное: владелец + свежий код) и `can()`; роль по cookie, PIN или токену руками не разбирай. Новая ручка в `app/api/**` без такой
+  проверки (или записи с причиной в `lib/authz/routes.test.ts`: system / secret / public) **ломает тест** — не обходи его, а добавь проверку.
 - **Миграции только добавляют.** Новый файл `supabase/migrations/<YYYYMMDDHHMMSS>_<что>.sql`. Старые не
   редактировать. Таблицы руками не создавать — их применит workflow `migrate` после слияния.
 - **Каждая новая таблица в миграции — сразу grant для `service_role`** в том же файле:

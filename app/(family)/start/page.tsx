@@ -6,6 +6,8 @@ import { regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { geoCountry } from "@/lib/hosting";
+import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { paymentsV2 } from "@/lib/payments/server";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { startBackPath } from "./draft";
@@ -44,6 +46,9 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     gender: g === "f" || g === "m" ? g : undefined,
   } as const;
   const second = Boolean(one("from"));
+  // #997 (payments_v2): ссылка семьи-плательщика — книга привязывается к нему, цена считает его книги («вторая книга −20 %»)
+  const v2 = paymentsV2();
+  const payer = v2 ? one("from") : undefined;
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);
   const on = (name: InviteFormFlag) => invited || flag(name);
@@ -66,9 +71,13 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           Пара строк о том, чьи рассказы будем записывать. Регистрация не нужна — в конце вы получите ссылку для всей семьи.
         </p>
         {invited && <p className="text-sm text-muted">По приглашению команды: в книге будут новые возможности.</p>}
-        {second && <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
+        {second && (
+          <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">
+            {v2 ? `Вторая книга в семье — со скидкой ${SECOND_BOOK_PCT} % (после оплаты первой): цена посчитается при оплате.` : "Вторая книга в семье — со скидкой 40 %, древо в подарок."}
+          </p>
+        )}
       </header>
-      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} />
+      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} payer={payer} />
       <PolicyFooter from={from} />
     </main>
   );

@@ -92,6 +92,17 @@ beforeAll(async () => {
 
   await db.query("insert into demo_orders (family_id, product, amount_kzt, status, provider, created_at, paid_at) values ($1, 'digital', 14900, 'paid_demo', 'demo', '2026-12-02T12:00:00Z', '2026-12-02T12:01:00Z')", [F1]);
   await db.query("insert into demo_orders (family_id, product, amount_kzt, status, provider, created_at, paid_at) values ($1, 'print', 39900, 'paid_demo', 'demo', '2026-12-02T12:00:00Z', '2026-12-02T12:01:00Z')", [DEMO]);
+  // Т4 (#996): оплата из orders (payments_v2) — F5 (создана 10.11, «Корни» 11.11) оплатила книгу; у F4 (вне окна воронки) —
+  // только доп-язык и неоплаченный заказ книги; демо-семья в оплату не попадает. Семьи вне окна — воронку окна не меняют.
+  const order = (fid: string, status: string, sku: string, createdAt: string, paidAt: string | null, key: string) =>
+    db.query(
+      "insert into orders (family_id, status, items, amount_kzt, price_version, provider, idempotency_key, created_at, paid_at) values ($1, $2, $3::jsonb, 14900, 'v1', 'demo', $4, $5, $6)",
+      [fid, status, JSON.stringify([{ sku, totalKzt: 14900 }]), key, createdAt, paidAt],
+    );
+  await order(F5, "paid", "book.digital.standard", "2026-11-12T10:00:00Z", "2026-11-12T10:05:00Z", "order-f5-book");
+  await order(F4, "paid", "extra.lang.kk", "2026-11-21T10:00:00Z", "2026-11-21T10:05:00Z", "order-f4-lang");
+  await order(F4, "pending", "book.digital.standard", "2026-11-22T10:00:00Z", null, "order-f4-pending");
+  await order(DEMO, "paid", "book.digital.standard", "2026-11-12T10:00:00Z", "2026-11-12T10:05:00Z", "order-demo-book");
   await db.query("insert into books (family_id, status, built_at) values ($1, 'ready', '2026-12-03T12:00:00Z')", [F1]);
 
   const track = (kind: string, fid: string | null, props: object = {}, o: { token?: string; story?: string; once?: boolean; at?: string } = {}) =>
@@ -191,7 +202,22 @@ describe("bot_product_metrics: окно 01.12–07.12 по Алматы", () => 
   });
 
   it("конверсия стены оплаты: «Корни» готовы → оплачено за 7 и 30 дней", async () => {
-    expect((await metrics()).paywall_conv).toEqual({ d7: { roots: 1, paid: 1 }, d30: { roots: 2, paid: 1 } });
+    // d30: F1 (оплата — demo_orders) и F5 (оплата — orders, #996); демо-семья не считается
+    expect((await metrics()).paywall_conv).toEqual({ d7: { roots: 1, paid: 1 }, d30: { roots: 2, paid: 2 } });
+  });
+
+  it("#996: вехи из orders — оплата только книгой и только paid; заказ книги — «дошла до оплаты»", async () => {
+    const { rows } = await db.query<{ family_id: string; paid_at: string | null; paywall_at: string | null }>(
+      "select family_id, paid_at, paywall_at from public.bot_family_milestones($1) where family_id in ($2, $3, $4, $5)",
+      [NOW, F1, F4, F5, DEMO],
+    );
+    const by = Object.fromEntries(rows.map((r) => [r.family_id, r]));
+    expect(by[DEMO]).toBeUndefined(); // демо-семьи в вехах нет
+    expect(by[F4]!.paid_at).toBeNull(); // доп-язык — не книга, заказ книги не оплачен
+    expect(new Date(by[F4]!.paywall_at!).toISOString()).toBe("2026-11-22T10:00:00.000Z"); // pending-заказ с книгой
+    expect(new Date(by[F5]!.paid_at!).toISOString()).toBe("2026-11-12T10:05:00.000Z");
+    // F1 оплатила по demo_orders (до переноса в orders) — прежняя веха
+    expect(new Date(by[F1]!.paid_at!).toISOString()).toBe("2026-12-02T12:01:00.000Z");
   });
 
   it("граница суток по Алматы: 01.12 00:00 Алматы = 30.11 19:00 UTC; окно с 02.12 не видит F1", async () => {

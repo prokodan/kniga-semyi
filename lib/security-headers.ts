@@ -21,10 +21,22 @@ export const TOKEN_ROUTES = [
   "/listen/:path*",
 ] as const;
 
+/**
+ * #992 (SPEC v3 §5.2): служебные страницы без токена, которые тоже не для поиска — как «Disallow» в app/robots.ts
+ * (SERVICE там: /account, /login). Вместе с TOKEN_ROUTES — один список для заголовка X-Robots-Tag.
+ */
+export const SERVICE_NOINDEX_ROUTES = ["/account/:path*", "/login/:path*"] as const;
+
+/** Маршруты, которые не индексируются: ссылки с токеном (TOKEN_ROUTES) и вход / кабинет. */
+export const NOINDEX_ROUTES: readonly string[] = [...TOKEN_ROUTES, ...SERVICE_NOINDEX_ROUTES];
+
 export async function securityHeaders() {
   return [
     { source: "/:path*", headers: [{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }] },
     // последнее совпадение с тем же заголовком побеждает (документация Next headers())
     ...TOKEN_ROUTES.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
+    // #992: поисковик не должен держать в выдаче страницы с токеном, даже если ссылку кто-то выложил (robots.txt — лишь просьба
+    // не ходить, а ссылка на закрытую страницу всё равно может попасть в выдачу; noindex — запрет показывать)
+    ...NOINDEX_ROUTES.map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
   ];
 }

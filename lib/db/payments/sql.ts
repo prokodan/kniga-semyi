@@ -273,6 +273,23 @@ export class SqlPaymentsStore implements PaymentsStore {
     return rows.length;
   }
 
+  async linkPayer(familyId: string, payerFamilyId: string) {
+    if (familyId === payerFamilyId) return false;
+    await tagged("family_payers", () =>
+      this.db.insertInto("family_payers").values({ family_id: familyId, payer_family_id: payerFamilyId }).onConflict((oc) => oc.column("family_id").doNothing()).execute(),
+    );
+    return true;
+  }
+
+  async payerGroup(familyId: string) {
+    const mine = await tagged("family_payers", () => this.db.selectFrom("family_payers").select("payer_family_id").where("family_id", "=", familyId).executeTakeFirst());
+    if (!mine) return [];
+    const rows = await tagged("family_payers", () =>
+      this.db.selectFrom("family_payers").select("family_id").where("payer_family_id", "=", mine.payer_family_id).where("family_id", "<>", familyId).limit(200).execute(),
+    );
+    return [mine.payer_family_id, ...rows.map((r) => r.family_id)];
+  }
+
   async paidBookLines(from: string, to: string, limit: number): Promise<PaidBookLine[]> {
     const rows = await tagged("orders", () =>
       this.db.selectFrom("orders").select("items").where("status", "=", "paid").where("paid_at", ">=", from).where("paid_at", "<", to).orderBy("paid_at", "asc").limit(limit).execute(),
