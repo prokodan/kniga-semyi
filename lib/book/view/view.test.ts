@@ -225,3 +225,35 @@ describe("#894 (флаг record_loop): «Пропущено рассказчик
     expect(sectionByKey(buildBookView(input()), "hardship")!.skipped).toBeUndefined();
   });
 });
+
+describe("Ф2 (флаг accounts_v1): «есть начало · N историй»", () => {
+  const records = (["roots", "childhood", "youth", "work", "love", "hardship", "traditions", "legacy"] as const).map((block) => ({
+    block,
+    status: "not_started" as const,
+    told: 0,
+    total: 3,
+  }));
+
+  it("вопросов главы не было, а истории есть (кусок другого рассказа, рассказы по другим ответам) — «есть начало · N историй», раздел кликабелен", () => {
+    const v = buildBookView(input({ records, ux: true }));
+    const work = sectionByKey(v, "work")!;
+    expect(work.status).toBe("chapter");
+    expect(work.record).toEqual({ status: "started", label: "есть начало · 1 история" });
+    expect(v.hrefs.section(work.key)).toBe("/f/tok/chapter/work");
+    expect(sectionByKey(v, "roots")!.record).toEqual({ status: "started", label: "есть начало · 2 истории" });
+    expect(v.ux).toBe(true);
+  });
+
+  it("пустой раздел остаётся «ещё не начато»; без флага — как было", () => {
+    const v = buildBookView(input({ records, ux: true }));
+    expect(sectionByKey(v, "hardship")!.record).toEqual({ status: "not_started", label: "ещё не начато" });
+    const off = buildBookView(input({ records }));
+    expect(sectionByKey(off, "work")!.record).toEqual({ status: "not_started", label: "ещё не начато" });
+    expect(off.ux).toBeUndefined();
+  });
+
+  it("другие статусы записи не трогаем", () => {
+    const rec = records.map((r) => (r.block === "roots" ? { ...r, status: "recorded" as const } : r));
+    expect(sectionByKey(buildBookView(input({ records: rec, ux: true })), "roots")!.record).toEqual({ status: "recorded", label: "записано" });
+  });
+});

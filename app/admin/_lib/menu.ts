@@ -1,0 +1,44 @@
+// Ф2 (флаг accounts_v1): меню админки — «Операции» (работа с семьями и деньгами) и «Лаборатория» (инструменты команды:
+// главы сборщика, качество, носители, ИИ, голос, сказки). Адреса страниц прежние — меню только группирует ссылки,
+// поэтому редиректов не нужно. «Лаборатория» видна по праву `lab` (lib/authz) и по умолчанию — только вне Production
+// (Preview = staging, локально); в Production — если задано ADMIN_LAB=on, вне Production её можно спрятать ADMIN_LAB=off.
+// Чистые функции без сервера — их читают страница /admin и тесты.
+
+export interface MenuLink {
+  href: string;
+  label: string;
+}
+
+/** «Операции»: семьи, заявки, печать, оплаты, удаление, журнал доступа (и регионы данных — только просмотр). */
+export const OPERATIONS: readonly MenuLink[] = [
+  { href: "/admin/families", label: "Семьи: главы, книги, цена →" },
+  { href: "/admin/families#requests", label: "Заявки из кабинета: возвраты и удаление →" },
+  { href: "/admin/families#print", label: "Печать: заказы и статусы →" },
+  { href: "/admin/families#orders", label: "Оплаты: заказы и суммы →" },
+  { href: "/admin/families#requests", label: "Удаление книги по обращению →" },
+  { href: "/admin/families#access", label: "Журнал доступа: данные семьи с причиной →" },
+  { href: "/admin/regions", label: "Регионы данных: семьи по регионам, регион по стране →" },
+];
+
+/** «Лаборатория»: подписи прежние (на них завязаны e2e и привычка команды). Качество — только где включён quality_loop. */
+export function labLinks(o: { quality: boolean }): MenuLink[] {
+  return [
+    { href: "/admin/chapters", label: "Главы сборщика: проверки и пробелы →" },
+    ...(o.quality ? [{ href: "/admin/quality", label: "Качество: банк проверок, прогоны →" }] : []),
+    { href: "/admin/reviews", label: "Носители: ссылки на проверку перевода →" },
+    { href: "/admin/ai", label: "ИИ: расход и провайдеры →" },
+    { href: "/admin/voice", label: "Голос вопросов: голос, дубли, произношение →" },
+    { href: "/admin/tales", label: "Сказки 2.0: план и проверка →" },
+  ];
+}
+
+/**
+ * Показывать ли «Лабораторию» на этом сайте. vercelEnv — VERCEL_ENV (production | preview | development | undefined);
+ * raw — ADMIN_LAB: on — показывать и в Production, off — не показывать нигде; пусто — по умолчанию (вне Production).
+ */
+export function labOnSite(vercelEnv: string | undefined, raw: string | undefined): boolean {
+  const v = raw?.trim().toLowerCase();
+  if (v === "on") return true;
+  if (v === "off") return false;
+  return vercelEnv !== "production";
+}

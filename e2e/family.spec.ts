@@ -153,8 +153,10 @@ test("демо: оплата (демо) → допы → сказка", async ({
     await expect(page.getByText("Оплачено (демо) · 결제 완료 (데모)")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
     await expect(page.getByText(/Цифровая · Стандарт · 14\s900/)).toBeVisible();
-    // #532: в e2e флаги включены — две сказки, две страницы: «История для самых маленьких» — подарок (демо-семья сцены — открыт)
-    await expect(page.getByRole("link", { name: "Подробнее о сказке" })).toHaveAttribute("href", `/extras/${T}/tale2`);
+    // Ф2 (флаг payments_v2 — в e2e включён): «Дополнения» — только купленное и открытое; купить — «Тариф и покупки»
+    await expect(page.getByRole("heading", { level: 1, name: "Дополнения" })).toBeVisible();
+    await expect(page.getByTestId("additions-shop")).toHaveAttribute("href", `/checkout/${T}/plan`);
+    // #532: «История для самых маленьких» — подарок (демо-семья сцены — открыт)
     await page.getByRole("link", { name: "Открыть подарок" }).click();
     await page.waitForURL(/\/little-story$/);
   });

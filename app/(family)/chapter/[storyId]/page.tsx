@@ -8,6 +8,7 @@ import { listenUrl } from "@/lib/book/qr";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
 import { flag } from "@/lib/flags";
+import { pullQuote } from "@/lib/book/layout";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { QrCode } from "@/components/chapter/QrCode";
 import { ShareButton } from "@/components/chapter/ShareButton";
@@ -68,6 +69,11 @@ export default async function ChapterPage({
   const ready = story.status === "ready";
   const voice = listenUrl(origin, story.id);
   const name = storyteller?.name ?? "Рассказчик";
+  // Ф2 (флаг accounts_v1): у короткой истории выноски нет, выноска не повторяет первое предложение (lib/book/layout.ts);
+  // переводы — по тому же правилу; «короткая» — по русскому тексту (в переводе слов меньше, история та же)
+  const ux = flag("accounts_v1", { familyId: family.id, labs: family.labs });
+  const shownQuote = (quote: string | null | undefined, text: string | null | undefined): string | null =>
+    ux ? pullQuote(quote, text, story.text_ru) : (quote ?? null);
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
@@ -113,19 +119,19 @@ export default async function ChapterPage({
         <>
           {kkSpread ? (
             <SpreadKk
-              ru={{ block: block?.ru ?? null, title: story.title, quote: story.quote, text: story.text_ru }}
-              kk={kkSpread.page && { block: null, ...kkSpread.page }}
+              ru={{ block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru }}
+              kk={kkSpread.page && { block: null, ...kkSpread.page, quote: shownQuote(kkSpread.page.quote, kkSpread.page.text) }}
             />
           ) : (
             <Spread
-              ru={{ block: block?.ru ?? null, title: story.title, quote: story.quote, text: story.text_ru }}
-              ko={ko ? { block: block?.ko ?? null, title: story.title_ko, quote: story.quote_ko, text: story.text_ko } : { block: null, title: null, quote: null, text: null }}
+              ru={{ block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru }}
+              ko={ko ? { block: block?.ko ?? null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko } : { block: null, title: null, quote: null, text: null }}
             />
           )}
 
-          {extra.includes("kk") && kk?.page && <ExtraLang lang="kk" page={{ block: null, ...kk.page }} />}
+          {extra.includes("kk") && kk?.page && <ExtraLang lang="kk" page={{ block: null, ...kk.page, quote: shownQuote(kk.page.quote, kk.page.text) }} />}
           {extra.includes("ko") && story.text_ko && (
-            <ExtraLang lang="ko" page={{ block: null, title: story.title_ko, quote: story.quote_ko, text: story.text_ko }} />
+            <ExtraLang lang="ko" page={{ block: null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko }} />
           )}
 
           <div className="grid gap-6 md:grid-cols-[1fr_minmax(0,22rem)] md:items-center">

@@ -22,7 +22,9 @@ const STATUS_CLS: Readonly<Record<SectionStatus, string>> = {
 };
 
 // 1B: статус записи главы (флаг record_loop) — поверх статуса сборки; «записано» — как готовая глава
-const RECORD_CLS: Readonly<Record<ChapterRecordStatus, string>> = {
+// Ф2: «есть начало · N историй» — глава начата историями из других ответов, вопросов главы ещё не было
+const RECORD_CLS: Readonly<Record<ChapterRecordStatus | "started", string>> = {
+  started: "text-ink-soft",
   recorded: "text-jade",
   skipped: "text-ink-soft",
   adding: "text-seal",
@@ -64,7 +66,9 @@ export function hubTiles(view: BookView, caps: BookCapabilities): Tile[] {
   const voice = caps.showVoices ? view.sections.find((s) => s.listenHref)?.listenHref : null;
   if (voice) tiles.push({ key: "voices", title: "Голоса", note: `${view.voices} ${plural(view.voices, "запись", "записи", "записей")}`, href: voice });
   if (caps.adminActions && h.tales) tiles.push({ key: "tales", title: "Сказки и истории", note: "малышам и постарше", href: h.tales });
-  if (caps.adminActions && h.extras) tiles.push({ key: "extras", title: "Допы", note: "печать, подарки", href: h.extras });
+  // Ф2 (флаг payments_v2): «Тариф и покупки» — один экран с книги вместо «Допов»
+  if (caps.adminActions && h.purchases) tiles.push({ key: "extras", title: "Тариф и покупки", note: "книга, печать, языки, сказка", href: h.purchases });
+  else if (caps.adminActions && h.extras) tiles.push({ key: "extras", title: "Допы", note: "печать, подарки", href: h.extras });
   if (caps.adminActions && caps.showTokens) tiles.push({ key: "invite", title: "Пригласить родных", note: "записывать вместе", href: "#invite" });
   return tiles;
 }

@@ -3,8 +3,8 @@
 //   • «Жақыпова Гүлнар Серікқызы», книга RU + KZ, пакет kz, внуки в древе (Әлихан, Алина, Тимур):
 //     «История для самых маленьких» (/extras/<токен>/little-story) — подарок: пока книга не целиком — «Подарок откроется…»
 //     и сколько осталось; «Сказка» (бывшая «Сказка 2.0», /extras/<токен>/tale2): 3 истории из 12 — «Сказка откроется,
-//     когда…» и прогресс; ещё девять — порог набран; D1 (book_nav): хаб → «Сказки и истории» → «Оформить в допах» →
-//     «Оформить · 6 900 ₸» (демо-оплата) → «Сказка оформлена (демо)» → «К сказке» → «Написать сказку» → 10 страниц,
+//     когда…» и прогресс; ещё девять — порог набран; хаб → «Сказки и истории» → «Оформить сказку» (Ф2: экран «Тариф и
+//     покупки») → «Оформить сказку · 6 900 ₸» (демо-оплата) → «Сказка оформлена (демо)» → «К сказке» → «Написать сказку» → 10 страниц,
 //     обложка, мораль, «можно переписать ещё 1 раз». Книга целиком (остальные темы пропущены) → подарок открыт: внуки
 //     галочками, посвящение только по именам, портрет на всю страницу, «Қазақша» — та же сказка, картинки те же;
 //     «Написать заново» один раз — дальше «эта версия окончательная»;
@@ -353,8 +353,8 @@ test("две сказки — две страницы: подарок за кн�
     await expect(tale.getByText("Детям от 4–5 лет · 6 900 ₸")).toBeVisible();
     await expect(tale.getByText("закрыта")).toBeVisible();
     await expect(
-      tale.getByRole("link", { name: "Оформить в допах" }),
-    ).toHaveAttribute("href", `/extras/${KZ.token}#tale`);
+      tale.getByRole("link", { name: "Оформить сказку" }),
+    ).toHaveAttribute("href", `/checkout/${KZ.token}/plan#tale`);
     const inside = tale.getByRole("button", { name: "Что внутри" });
     await expect(inside).toHaveAttribute("aria-expanded", "false");
     await inside.click();
@@ -366,7 +366,7 @@ test("две сказки — две страницы: подарок за кн�
     await shot("screen-08-tales-locked");
   });
 
-  await test.step("«Сказка»: 3 истории из 12 — «Сказка откроется, когда…» и прогресс; в допах «Оформить» нет", async () => {
+  await test.step("«Сказка»: 3 истории из 12 — «Сказка откроется, когда…» и прогресс; на экране покупок «Оформить» нет", async () => {
     await page.goto(`/extras/${KZ.token}/tale?kind=tale2`);
     await page.waitForURL(/\/tale2$/);
     await expect(
@@ -390,15 +390,15 @@ test("две сказки — две страницы: подарок за кн�
       page.getByRole("link", { name: "← Сказки и истории" }),
     ).toHaveAttribute("href", `/f/${KZ.token}/tales`);
     await shot("screen-04-tale2-locked");
-    await page.goto(`/extras/${KZ.token}`);
+    // Ф2 (флаг payments_v2): сказку оформляют на экране «Тариф и покупки» — до порога «откроется после N историй, осталось K»
+    await page.goto(`/checkout/${KZ.token}/plan`);
     await expect(
-      page
-        .locator("#tale")
-        .getByText(
-          "Оформить можно, когда в книге будет 12 историй из 4 разделов (сейчас — 3).",
-        ),
+      page.locator("#tale").getByText("Откроется после 12 историй, осталось 9"),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Оформить/ })).toHaveCount(0);
+    // «Дополнения» — только купленное: сказки там нет
+    await page.goto(`/extras/${KZ.token}`);
+    await expect(page.locator("#tale")).toHaveCount(0);
     // сервер тоже не продаёт и не пишет сказку до порога
     for (const action of ["buy", "write"]) {
       const res = await post({ action, kind: "tale2" });
@@ -407,7 +407,7 @@ test("две сказки — две страницы: подарок за кн�
     }
   });
 
-  await test.step("порог набран: хаб → Сказки и истории → Оформить в допах → оплата → К сказке → Написать сказку → 10 страниц", async () => {
+  await test.step("порог набран: хаб → Сказки и истории → Оформить сказку → оплата → К сказке → Написать сказку → 10 страниц", async () => {
     await must(
       "главы KZ, ещё девять",
       db
@@ -417,7 +417,7 @@ test("две сказки — две страницы: подарок за кн�
           ...stories(KZ.family, KZ.storyteller, 0, 5),
         ]),
     );
-    // на странице сказки до покупки — не «Оформить», а «Оформить в допах →»; без покупки сказка не пишется
+    // на странице сказки до покупки — не «Оформить», а «Оформить сказку →» (экран «Тариф и покупки»); без покупки сказка не пишется
     await page.goto(`/extras/${KZ.token}/tale2`);
     await expect(page.getByText(/Сказка откроется/)).toHaveCount(0);
     await expect(
@@ -427,8 +427,8 @@ test("две сказки — две страницы: подарок за кн�
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Оформить/ })).toHaveCount(0);
     await expect(
-      page.getByRole("link", { name: "Оформить в допах →" }),
-    ).toHaveAttribute("href", `/extras/${KZ.token}#tale`);
+      page.getByRole("link", { name: "Оформить сказку →" }),
+    ).toHaveAttribute("href", `/checkout/${KZ.token}/plan#tale`);
     const write = await post({ action: "write", kind: "tale2" });
     expect(write.status()).toBe(403); // не куплена — ни одного вызова ИИ
 
@@ -437,13 +437,13 @@ test("две сказки — две страницы: подарок за кн�
     await page.waitForURL(new RegExp(`/f/${KZ.token}/tales$`));
     await page
       .getByTestId("card-tale2")
-      .getByRole("link", { name: "Оформить в допах" })
+      .getByRole("link", { name: "Оформить сказку" })
       .click();
-    await page.waitForURL(new RegExp(`/extras/${KZ.token}#tale$`));
+    await page.waitForURL(new RegExp(`/checkout/${KZ.token}/plan#tale$`));
     const card = page.locator("#tale");
     await expect(card.getByText("Сказка", { exact: true })).toBeVisible();
     await expect(page.getByText(/Сказка 2\.0/)).toHaveCount(0);
-    const buy = card.getByRole("button", { name: "Оформить · 6 900 ₸" });
+    const buy = card.getByRole("button", { name: "Оформить сказку · 6 900 ₸" });
     await expect(buy).toBeVisible();
     expect((await buy.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await shot("screen-05a-extras-buy");

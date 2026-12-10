@@ -21,12 +21,15 @@ export default async function CheckoutPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ from?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; plan?: string | string[] }>;
 }) {
   const { token } = await params;
   await toFamilyRegion(token, `/checkout/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   // #488: оплату начали из интервью (стена после «Корней», флаг book_assembler) — после оплаты сразу назад к записи
-  const fromRecord = (await searchParams).from === "record";
+  const sp = await searchParams;
+  const fromRecord = sp.from === "record";
+  // Ф2: тариф выбран на экране «Тариф и покупки» — открываем оплату уже с ним
+  const initialPlan = typeof sp.plan === "string" ? sp.plan : undefined;
   const recordHref = fromRecord ? `/record/${token}` : undefined;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
@@ -42,6 +45,13 @@ export default async function CheckoutPage({
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      {offer && !recordHref ? (
+        <nav className="flex min-h-12 items-center border-b border-line">
+          <Link href={`/checkout/${token}/plan`} className="min-h-12 py-3 text-ink-soft">
+            ← Тариф и покупки
+          </Link>
+        </nav>
+      ) : null}
       <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · 우리 이야기</p>
       <div className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl leading-tight">Какой будет ваша книга?</h1>
@@ -73,7 +83,7 @@ export default async function CheckoutPage({
                 : buttonCls("secondary", "lg", "button w-full", "border-jade/60")
             }
           >
-            К допам →
+            {offer ? "К дополнениям →" : "К допам →"}
           </Link>
         </section>
       )}
@@ -85,6 +95,7 @@ export default async function CheckoutPage({
           extras={[]}
           soon={offer.soon}
           v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
+          {...(initialPlan ? { initialPlan } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
         />
       ) : (

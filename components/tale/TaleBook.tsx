@@ -16,6 +16,8 @@ type Props = {
   initial: TaleView;
   /** D1 (флаг book_nav): «Сказка» покупается только в допах — вместо «Оформить» ссылка «Оформить в допах →» сюда */
   buyHref?: string;
+  /** Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки»: «Оформить сказку →» вместо «Оформить в допах →» */
+  shop?: boolean;
 };
 
 const btn = "button flex items-center justify-center rounded-button px-6 py-4 text-elder font-semibold";
@@ -61,7 +63,7 @@ const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동
 const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것" };
 const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝" };
 
-export function TaleBook({ token, initial, buyHref }: Props) {
+export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
   const kind: TaleKind = initial.kind ?? "little";
   const [tale, setTale] = useState<TaleView>(initial);
   const [childName, setChildName] = useState(initial.childName ?? "");
@@ -284,10 +286,11 @@ export function TaleBook({ token, initial, buyHref }: Props) {
           <>
             {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} /> : null}
             <Link href={buyHref} className={`${primary} min-h-12 gap-2`}>
-              Оформить в допах →
+              {shop ? "Оформить сказку →" : "Оформить в допах →"}
             </Link>
             <p className="text-sm text-muted">
-              Сказку оформляют в допах к книге — {formatKzt(toBuy.priceKzt ?? 0)}, демо-оплата. Потом вернётесь сюда и напишете её — около минуты.
+              {shop ? "Сказку оформляют на экране «Тариф и покупки»" : "Сказку оформляют в допах к книге"} — {formatKzt(toBuy.priceKzt ?? 0)}, демо-оплата. Потом
+              вернётесь сюда и напишете её — около минуты.
             </p>
           </>
         ) : toBuy ? (

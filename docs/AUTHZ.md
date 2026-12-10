@@ -36,7 +36,7 @@
 - семья `{ action, family: { id, orgId?, archiveConsent? } }` — `read`, `record`, `edit`, `pay`, `settings`, `manage_links`,
   `manage_members`, `transfer_owner`, `export`, `delete`, `move`, `view_access_log`;
 - организация `{ action, org }` — `org_view`, `org_archive`, `org_manage`, `kiosk`;
-- сервис `{ action }` — `service_view`, `service_manage`, `refund`, `open_grant`.
+- сервис `{ action }` — `service_view`, `service_manage`, `refund`, `open_grant`, `lab` (Ф2: «Лаборатория» админки).
 
 **Verdict:** `ok` · `need_owner` (войдите как владелец) · `need_reauth` (владелец, нужен код ещё раз) · `need_grant` (суперадмину нужен
 break-glass) · `forbidden`. Неизвестное действие или действие не того ресурса — `forbidden` (закрыто по умолчанию).
@@ -70,7 +70,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 **Организация** (своя): администратор — `org_view`, `org_archive`, `org_manage`; волонтёр — `kiosk`, `org_archive`. Остальные — нет
 (`ADMIN_PIN` не открывает центр, `CENTER_PIN` не открывает киоск — как после А1е).
 
-**Сервис:** суперадмин — всё; оператор — `service_view`, `service_manage`, `refund`; остальные — нет.
+**Сервис:** суперадмин — всё; оператор — `service_view`, `service_manage`, `refund` (без `lab` — «Лаборатория» админки, Ф2); остальные — нет.
 
 ## 4. Как добавить действие или ручку
 

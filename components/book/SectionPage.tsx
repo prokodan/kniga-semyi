@@ -104,7 +104,7 @@ export function SectionBody({ view, section, caps, fast = false }: { view: BookV
     <>
         {s.chapter ? (
           <>
-            <ChapterText texts={s.chapter.texts} />
+            <ChapterText texts={s.chapter.texts} cards={Boolean(view.ux)} />
             {s.chapter.byStories.map((l) => (
               <p key={l} className="text-sm text-muted">
                 Перевод главы целиком на {LANG_NAME[l]} ещё проверяем — {LANG_TEXT[l]} есть в каждом рассказе главы ниже.

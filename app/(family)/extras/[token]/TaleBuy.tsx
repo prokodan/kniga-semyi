@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
 
-export function TaleBuy({ token, price, doneHref }: { token: string; price: number; doneHref: string }) {
+export function TaleBuy({ token, price, doneHref, label }: { token: string; price: number; doneHref: string; /** Ф2: подпись кнопки на экране «Тариф и покупки» */ label?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export function TaleBuy({ token, price, doneHref }: { token: string; price: numb
         disabled={busy}
         className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
       >
-        {busy ? "Оформляем…" : `Оформить · ${formatKzt(price)}`}
+        {busy ? "Оформляем…" : (label ?? `Оформить · ${formatKzt(price)}`)}
       </button>
       <p className="text-sm text-muted">Демо-оплата: деньги не списываются. Сказку напишете на её странице — около минуты.</p>
       {error ? (
