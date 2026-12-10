@@ -18,6 +18,10 @@ export class MemoryObjectStore implements ObjectStore {
     this.files.set(k, { bytes: new Uint8Array(body), contentType: o.contentType, updatedAt: new Date().toISOString() });
   }
 
+  async putStream(bucket: string, path: string, body: ReadableStream<Uint8Array>, o: PutOptions): Promise<void> {
+    await this.put(bucket, path, new Uint8Array(await new Response(body).arrayBuffer()), o);
+  }
+
   async get(bucket: string, path: string, o?: { range?: [number, number] }): Promise<StoredObject | null> {
     const row = this.files.get(this.key(bucket, path));
     if (!row) return null;

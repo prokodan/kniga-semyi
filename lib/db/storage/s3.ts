@@ -14,6 +14,38 @@ export interface S3Config {
   forcePathStyle: boolean;
   /** База публичных ссылок бакета voice-public (CDN); нет — endpoint/<бакет>/<путь>. */
   publicBaseUrl?: string;
+  /** Часть multipart в `putStream` (по умолчанию 8 МБ; у S3 не меньше 5 МБ, кроме последней). Тесты ставят меньше. */
+  multipartBytes?: number;
+}
+
+const MULTIPART_BYTES = 8 * 1024 * 1024;
+
+/** Читатель «до n байт»: копит куски потока, остаток переносит в следующий вызов. */
+function chunker(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  let carry: Uint8Array[] = [];
+  let carried = 0;
+  let ended = false;
+  return {
+    /** Следующие ≤ n байт (меньше — только в конце потока) и кончился ли поток. */
+    async next(n: number): Promise<{ bytes: Uint8Array; done: boolean }> {
+      while (carried < n && !ended) {
+        const r = await reader.read();
+        if (r.done) ended = true;
+        else if (r.value.length) {
+          carry.push(r.value);
+          carried += r.value.length;
+        }
+      }
+      const all = carry.length === 1 ? carry[0]! : new Uint8Array(Buffer.concat(carry));
+      const bytes = all.subarray(0, n);
+      const rest = all.subarray(n);
+      carry = rest.length ? [rest] : [];
+      carried = rest.length;
+      return { bytes, done: ended && carried === 0 };
+    },
+    cancel: (e: unknown) => reader.cancel(e).catch(() => undefined),
+  };
 }
 
 type Sdk = typeof import("@aws-sdk/client-s3");
@@ -70,6 +102,51 @@ export class S3ObjectStore implements ObjectStore {
         }),
       );
     } catch (e) {
+      fail("put", e);
+    }
+  }
+
+  /**
+   * #958: запись потоком. Влезло в одну часть — обычный PutObject; больше — multipart частями по `multipartBytes`
+   * (в памяти не больше одной части), сбой — AbortMultipartUpload. upsert: false у multipart — проверка HEAD до начала.
+   */
+  async putStream(bucket: string, path: string, body: ReadableStream<Uint8Array>, o: PutOptions): Promise<void> {
+    const partBytes = Math.max(1, this.cfg.multipartBytes ?? MULTIPART_BYTES);
+    const src = chunker(body);
+    const first = await src.next(partBytes);
+    if (first.done) return this.put(bucket, path, first.bytes, o);
+    const { sdk, client } = await this.lib();
+    if (o.upsert === false && (await this.head(bucket, path))) {
+      await src.cancel("exists");
+      throw new ObjectStoreError("The resource already exists", "put");
+    }
+    let uploadId: string | undefined;
+    try {
+      const created = await client.send(
+        new sdk.CreateMultipartUploadCommand({
+          Bucket: this.name(bucket),
+          Key: path,
+          ContentType: o.contentType,
+          ...(o.cacheControl !== undefined ? { CacheControl: `max-age=${o.cacheControl}` } : {}),
+        }),
+      );
+      uploadId = created.UploadId;
+      if (!uploadId) throw new Error("S3 не выдал UploadId");
+      const parts: { ETag: string; PartNumber: number }[] = [];
+      let chunk = first;
+      for (let n = 1; ; n++) {
+        const r = await client.send(
+          new sdk.UploadPartCommand({ Bucket: this.name(bucket), Key: path, UploadId: uploadId, PartNumber: n, Body: chunk.bytes, ContentLength: chunk.bytes.length }),
+        );
+        parts.push({ ETag: r.ETag ?? "", PartNumber: n });
+        if (chunk.done) break;
+        chunk = await src.next(partBytes);
+        if (chunk.bytes.length === 0 && chunk.done) break;
+      }
+      await client.send(new sdk.CompleteMultipartUploadCommand({ Bucket: this.name(bucket), Key: path, UploadId: uploadId, MultipartUpload: { Parts: parts } }));
+    } catch (e) {
+      await src.cancel(e);
+      if (uploadId) await client.send(new sdk.AbortMultipartUploadCommand({ Bucket: this.name(bucket), Key: path, UploadId: uploadId })).catch(() => undefined);
       fail("put", e);
     }
   }

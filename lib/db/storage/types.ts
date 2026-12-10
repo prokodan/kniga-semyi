@@ -5,8 +5,10 @@
 //  · бакет — логическое имя (`BUCKETS` из lib/db); у S3-адаптера реальное имя = S3_BUCKET_PREFIX + имя;
 //  · путь — как в Supabase Storage: `<семья>/…`, без ведущего «/»;
 //  · ошибки — исключение `ObjectStoreError` (текст — как у драйвера); «файла нет» — не ошибка: `get` / `head` дают null;
-//  · порт нарочно не знает про шифрование (ADR 0002 §4): обёртка `encrypt / decrypt` встанет над `put` / `get`
-//    (тело — байты, `get` — поток с `range`), а `signGet / signPut` останутся только для незашифрованного.
+//  · порт не знает про шифрование (ADR 0002 §4): его делает обёртка EncryptedObjectStore (./encrypted.ts, А4-1, флаг
+//    files_enc) над любым адаптером — `put` / `putStream` шифруют, `get` / `head` прозрачно расшифровывают, `signGet` /
+//    `signPut` для файлов семьи отдают ссылки на ручки приложения /api/media/… вместо ссылок хранилища;
+//  · `putStream` — запись потоком (#958): память не растёт с размером файла (S3 — multipart частями по 8 МБ).
 
 export class ObjectStoreError extends Error {
   constructor(message: string, readonly op?: string) {
@@ -23,6 +25,11 @@ export interface PutOptions {
   upsert?: boolean;
   /** Секунды кэша (Cache-Control: max-age) — для файлов озвучки. */
   cacheControl?: string;
+  /**
+   * А4-1: чей ключ шифрует файл, когда путь не начинается с id семьи (кэш картинок ИИ и т. п.). Адаптеры хранилища поле
+   * не читают — только обёртка шифрования. Нет поля и путь не `<uuid семьи>/…` — файл не шифруется (общие и демо-файлы).
+   */
+  familyId?: string;
 }
 
 export interface StoredObject {
@@ -61,6 +68,8 @@ export interface ObjectStore {
   readonly driver: StoreDriver;
   /** Положить файл (по умолчанию с заменой). */
   put(bucket: string, path: string, body: Uint8Array, o: PutOptions): Promise<void>;
+  /** Положить файл потоком (#958): размер заранее не нужен, файл целиком в память не попадает. */
+  putStream(bucket: string, path: string, body: ReadableStream<Uint8Array>, o: PutOptions): Promise<void>;
   /** Файл потоком; нет файла — null. `range` — байты [от, до] включительно. */
   get(bucket: string, path: string, o?: { range?: [number, number] }): Promise<StoredObject | null>;
   /** Размер и тип без тела; нет файла — null. */
@@ -75,8 +84,11 @@ export interface ObjectStore {
   signGet(bucket: string, path: string, ttlSec: number, o?: { downloadName?: string }): Promise<string>;
   /** Ссылки пачкой: путь → ссылка; файла нет — пути нет в ответе. */
   signGetMany(bucket: string, paths: string[], ttlSec: number): Promise<Map<string, string>>;
-  /** Подписанная ссылка на загрузку: браузер делает PUT тела на `url`. */
-  signPut(bucket: string, path: string, o?: { ttlSec?: number }): Promise<SignedPut>;
+  /**
+   * Подписанная ссылка на загрузку: браузер делает PUT тела на `url`. `contentType` — тип файла (обёртке шифрования:
+   * ссылка ведёт в приложение, тип фиксируется в токене; адаптеры хранилища его не читают).
+   */
+  signPut(bucket: string, path: string, o?: { ttlSec?: number; contentType?: string }): Promise<SignedPut>;
   /** Постоянная ссылка на файл публичного бакета (voice-public); сеть не нужна. */
   publicUrl(bucket: string, path: string): string;
 }

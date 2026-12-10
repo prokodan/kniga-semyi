@@ -53,6 +53,8 @@ const SECRET: Record<string, string> = {
   "app/api/payments/webhook/[provider]/route.ts": "подпись провайдера оплаты",
   "app/api/review/route.ts": "x-review-token — ссылка отзыва, своя таблица",
   "app/api/review/check/route.ts": "x-review-token — ссылка проверки, своя таблица",
+  "app/api/media/[token]/route.ts": "А4-1: подписанная ссылка на файл (MEDIA_URL_SECRET, срок) — замена ссылки хранилища",
+  "app/api/media/upload/[token]/route.ts": "А4-1: подписанная ссылка на загрузку (MEDIA_URL_SECRET, срок); право record — в /api/upload-url",
 };
 
 /** Без входа намеренно. */

@@ -6,11 +6,49 @@ import { getBytes, listAll, listTree, ObjectStoreError, type ObjectStore } from 
 const enc = (s: string) => new TextEncoder().encode(s);
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
-export function objectStoreContract(name: string, make: () => Promise<{ store: ObjectStore; bucket: string; close?: () => Promise<void> | void }>) {
+export interface ContractOptions {
+  /** Папка над каталогом теста (А4-1: `<uuid семьи>` — файлы шифруются обёрткой). */
+  root?: string;
+  /** Размеры в листинге равны размерам файлов (у зашифрованных — размер шифртекста, проверку пропускаем). */
+  listSizes?: boolean;
+}
+
+/** Поток из кусков случайной длины — как тело запроса из сети. */
+function chunked(bytes: Uint8Array, seed = 7): ReadableStream<Uint8Array> {
+  let pos = 0;
+  let x = seed;
+  return new ReadableStream<Uint8Array>({
+    pull(ctl) {
+      if (pos >= bytes.length) return ctl.close();
+      x = (x * 1103515245 + 12345) & 0x7fffffff;
+      const n = 1 + (x % 50_000);
+      ctl.enqueue(bytes.slice(pos, pos + n));
+      pos += n;
+    },
+  });
+}
+
+/** Детерминированные «случайные» байты. */
+export function noise(n: number, seed = 1): Uint8Array {
+  const out = new Uint8Array(n);
+  let x = seed;
+  for (let i = 0; i < n; i++) {
+    x = (x * 1664525 + 1013904223) >>> 0;
+    out[i] = x >>> 24;
+  }
+  return out;
+}
+
+export function objectStoreContract(
+  name: string,
+  make: () => Promise<{ store: ObjectStore; bucket: string; close?: () => Promise<void> | void }>,
+  opts: ContractOptions = {},
+) {
   describe(`ObjectStore · контракт · ${name}`, () => {
     const run = async (fn: (store: ObjectStore, bucket: string, p: string) => Promise<void>) => {
       const { store, bucket, close } = await make();
-      const p = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; // свой «каталог» на тест
+      const dir = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; // свой «каталог» на тест
+      const p = opts.root ? `${opts.root}/${dir}` : dir;
       try {
         await fn(store, bucket, p);
       } finally {
@@ -62,7 +100,7 @@ export function objectStoreContract(name: string, make: () => Promise<{ store: O
           ["b.txt", false, `${p}/b.txt`],
           ["sub", true, `${p}/sub`],
         ]);
-        expect(top[0]!.size).toBe(5);
+        if (opts.listSizes ?? true) expect(top[0]!.size).toBe(5);
         expect((await s.list(b, `${p}/`)).length).toBe(3); // «/» на конце не мешает
         expect((await s.list(b, p, { limit: 1, offset: 1 })).map((e) => e.name)).toEqual(["b.txt"]);
         expect((await listAll(s, b, p)).length).toBe(3);
@@ -96,6 +134,23 @@ export function objectStoreContract(name: string, make: () => Promise<{ store: O
         const many = await s.signGetMany(b, [`${p}/s.m4a`, `${p}/нет.aac.m4a`], 600);
         expect([...many.keys()]).toEqual([`${p}/s.m4a`]);
         expect((await s.signGetMany(b, [], 60)).size).toBe(0);
+      }));
+
+    it("putStream: поток кусками → те же байты и тип; range по середине; пустой поток — пустой файл", () =>
+      run(async (s, b, p) => {
+        const big = noise(300_000, 3);
+        await s.putStream(b, `${p}/big.bin`, chunked(big), { contentType: "audio/webm" });
+        const got = await getBytes(s, b, `${p}/big.bin`);
+        expect(got?.bytes.length).toBe(big.length);
+        expect(Buffer.compare(Buffer.from(got!.bytes), Buffer.from(big))).toBe(0);
+        expect(got?.contentType).toMatch(/^audio\/webm/);
+        expect((await s.head(b, `${p}/big.bin`))?.size).toBe(big.length);
+        const mid = await s.get(b, `${p}/big.bin`, { range: [65_530, 140_000] });
+        expect(mid?.size).toBe(140_000 - 65_530 + 1);
+        expect(Buffer.compare(Buffer.from(new Uint8Array(await new Response(mid!.body).arrayBuffer())), Buffer.from(big.subarray(65_530, 140_001)))).toBe(0);
+        await s.putStream(b, `${p}/empty.bin`, chunked(new Uint8Array(0)), { contentType: "application/octet-stream" });
+        expect((await getBytes(s, b, `${p}/empty.bin`))?.bytes.length).toBe(0);
+        await expect(s.putStream(b, `${p}/big.bin`, chunked(enc("x")), { contentType: "audio/webm", upsert: false })).rejects.toBeInstanceOf(ObjectStoreError);
       }));
 
     it("signPut: ссылка на PUT; publicUrl — ссылка с путём", () =>

@@ -6,16 +6,37 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 type Err = { message: string; statusCode?: string } | null;
 const NOT_FOUND: Err = { message: "Object not found", statusCode: "404" };
 const bytesOf = async (body: unknown): Promise<Uint8Array> =>
-  body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : new Uint8Array(body as ArrayBuffer | Uint8Array);
+  body instanceof Blob
+    ? new Uint8Array(await body.arrayBuffer())
+    : body instanceof ReadableStream
+      ? new Uint8Array(await new Response(body).arrayBuffer())
+      : new Uint8Array(body as ArrayBuffer | Uint8Array);
 
-/** Storage API supabase-js в памяти: те же ответы `{ data, error }` и те же правила (copy / upload без upsert — ошибка). */
-export function fakeSupabaseStorage(): SupabaseClient {
+/**
+ * Storage API supabase-js в памяти: те же ответы `{ data, error }` и те же правила (copy / upload без upsert — ошибка).
+ * `log` — что приходило: «upload:stream» / «upload:bytes» (поток или байты), «fetch:<range>» (чтение потоком, А4-1).
+ * Внутренности `_getRequestUrl` / `fetch` / `headers` — как у storage-js: GET объекта с Range, «нет файла» — 400 Object not found.
+ */
+export function fakeSupabaseStorage(o: { log?: string[] } = {}): SupabaseClient {
   const files = new Map<string, { bytes: Uint8Array; type: string; at: string }>(); // «бакет\0путь»
   const key = (b: string, p: string) => `${b}\u0000${p}`;
   const from = (b: string) => ({
-    async upload(path: string, body: unknown, o?: { contentType?: string; upsert?: boolean }) {
-      if (!o?.upsert && files.has(key(b, path))) return { data: null, error: { message: "The resource already exists", statusCode: "409" } };
-      files.set(key(b, path), { bytes: await bytesOf(body), type: o?.contentType ?? "application/octet-stream", at: new Date().toISOString() });
+    _getRequestUrl: (route: string, path: string) => `https://sb.test/storage/v1/${route}/${b}/${path}`,
+    headers: { authorization: "Bearer test" } as Record<string, string>,
+    async fetch(url: string, init?: { headers?: Record<string, string> }) {
+      const path = decodeURI(url.split(`/object/${b}/`)[1] ?? "");
+      const f = files.get(key(b, path));
+      const range = init?.headers?.Range ?? init?.headers?.range;
+      o.log?.push(`fetch:${range ?? "all"}`);
+      if (!f) return Response.json({ statusCode: "404", error: "not_found", message: "Object not found" }, { status: 400 });
+      const m = /^bytes=(\d+)-(\d+)$/.exec(range ?? "");
+      const part = m ? f.bytes.subarray(Number(m[1]), Number(m[2]) + 1) : f.bytes;
+      return new Response(part as BodyInit, { status: m ? 206 : 200, headers: { "content-type": f.type, "content-length": String(part.length) } });
+    },
+    async upload(path: string, body: unknown, o2?: { contentType?: string; upsert?: boolean }) {
+      o.log?.push(`upload:${body instanceof ReadableStream ? "stream" : "bytes"}`);
+      if (!o2?.upsert && files.has(key(b, path))) return { data: null, error: { message: "The resource already exists", statusCode: "409" } };
+      files.set(key(b, path), { bytes: await bytesOf(body), type: o2?.contentType ?? "application/octet-stream", at: new Date().toISOString() });
       return { data: { path }, error: null };
     },
     async download(path: string) {
@@ -86,6 +107,7 @@ const body = (req: IncomingMessage) =>
  */
 export async function startS3Stub(): Promise<{ endpoint: string; close: () => Promise<void>; requests: string[] }> {
   const objects = new Map<string, { bytes: Buffer; type: string; cache?: string; at: Date }>(); // «бакет/ключ»
+  const uploads = new Map<string, { type: string; parts: Map<number, Buffer> }>(); // multipart: UploadId → части
   const requests: string[] = [];
   const xml = (res: import("node:http").ServerResponse, status: number, text: string) => {
     res.writeHead(status, { "content-type": "application/xml" }).end(`<?xml version="1.0" encoding="UTF-8"?>${text}`);
@@ -99,6 +121,31 @@ export async function startS3Stub(): Promise<{ endpoint: string; close: () => Pr
     const data = await body(req);
     requests.push(`${req.method} ${url.pathname}${url.search ? "?…" : ""}`);
 
+    // multipart (#958): создать, часть, собрать, отменить
+    if (req.method === "POST" && key && url.searchParams.has("uploads")) {
+      const id = `u${uploads.size + 1}`;
+      uploads.set(id, { type: String(req.headers["content-type"] ?? "application/octet-stream"), parts: new Map() });
+      return xml(res, 200, `<InitiateMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${esc(key)}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`);
+    }
+    if (req.method === "PUT" && key && url.searchParams.has("uploadId")) {
+      const up = uploads.get(url.searchParams.get("uploadId")!);
+      if (!up) return xml(res, 404, "<Error><Code>NoSuchUpload</Code></Error>");
+      up.parts.set(Number(url.searchParams.get("partNumber")), data);
+      return void res.writeHead(200, { etag: `"p${url.searchParams.get("partNumber")}"` }).end();
+    }
+    if (req.method === "POST" && key && url.searchParams.has("uploadId")) {
+      const id = url.searchParams.get("uploadId")!;
+      const up = uploads.get(id);
+      if (!up) return xml(res, 404, "<Error><Code>NoSuchUpload</Code></Error>");
+      const nums = [...data.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber>/g)].map((m) => Number(m[1]));
+      objects.set(`${bucket}/${key}`, { bytes: Buffer.concat(nums.map((n) => up.parts.get(n)!)), type: up.type, at: new Date() });
+      uploads.delete(id);
+      return xml(res, 200, `<CompleteMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${esc(key)}</Key><ETag>"x"</ETag></CompleteMultipartUploadResult>`);
+    }
+    if (req.method === "DELETE" && key && url.searchParams.has("uploadId")) {
+      uploads.delete(url.searchParams.get("uploadId")!);
+      return void res.writeHead(204).end();
+    }
     if (req.method === "POST" && url.searchParams.has("delete")) {
       const keys = [...data.toString().matchAll(/<Key>([\s\S]*?)<\/Key>/g)].map((m) => unesc(m[1]!));
       for (const k of keys) objects.delete(`${bucket}/${k}`);

@@ -10,7 +10,15 @@ import { flagsOn } from "@/lib/flags";
 import { mailMode } from "@/lib/mail";
 import * as hosting from "@/lib/hosting";
 import { regionsHealth } from "@/lib/regions/server";
+import { filesEncState } from "@/lib/db/storage";
+
 import { isStageMode } from "@/lib/stage";
+
+/** А4-1: on — новые файлы шифруются; read_only — ключи заданы, флаг выключен (шифртекст читается); off — не настроено. */
+function filesEncHealth() {
+  const st = filesEncState();
+  return { mode: st.configured ? (st.flag ? "on" : "read_only") : "off", flag: st.flag, missing: st.missing };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -117,6 +125,8 @@ export async function GET(req: Request) {
       region: hosting.region(),
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
       regions: regionsHealth(),
+      // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
+      files_enc: filesEncHealth(),
       latency_ms: Date.now() - started,
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },

@@ -8,6 +8,7 @@ import { after } from "next/server";
 import { getBotConfig } from "@/lib/bot/config";
 import { createGithub } from "@/lib/bot/github";
 import { BUCKETS } from "@/lib/db";
+import { isEncryptedStore } from "@/lib/db/storage";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { env } from "@/lib/env";
 import { AUDIO_TRANSCODE_WORKFLOW, copyNeedByHead, copyNeedByPath, HEAD_BYTES, transcodeInputs, transcodeTarget } from "./audio-copy";
@@ -15,6 +16,11 @@ import { AUDIO_TRANSCODE_WORKFLOW, copyNeedByHead, copyNeedByPath, HEAD_BYTES, t
 async function headOf(path: string): Promise<Uint8Array | null> {
   const store = objectStoreOrNull();
   if (!store) return null;
+  if (isEncryptedStore(store)) {
+    // А4-1: голова расшифрованного файла — прямо из хранилища (ссылка /api/media относительная, сервер по ней не ходит)
+    const obj = await store.get(BUCKETS.audio, path, { range: [0, HEAD_BYTES - 1] }).catch(() => null);
+    return obj ? new Uint8Array(await new Response(obj.body).arrayBuffer()).subarray(0, HEAD_BYTES) : null;
+  }
   const signed = await store.signGet(BUCKETS.audio, path, 120).catch(() => null);
   if (!signed) return null;
   const res = await fetch(signed, { headers: { range: `bytes=0-${HEAD_BYTES - 1}` }, signal: AbortSignal.timeout(8_000) });
@@ -30,6 +36,10 @@ export async function requestPlayableCopy(storyId: string, path: string): Promis
   try {
     const need = copyNeedByPath(path);
     if (need === "no") return "not_needed";
+    // А4-1: зашифрованную запись workflow на раннере GitHub прочитать не может (KEK туда не кладём, ADR 0002 §4) —
+    // копию для iPhone сделает воркер региона (перенос ffmpeg — отдельная задача); пока не запускаем впустую
+    const store = objectStoreOrNull();
+    if (isEncryptedStore(store) && (await store.isEncrypted(BUCKETS.audio, path).catch(() => null))) return "skipped";
     if (need === "sniff") {
       const head = await headOf(path);
       if (head && !copyNeedByHead(head)) return "not_needed"; // AAC внутри — iPhone сыграет и так
