@@ -11,11 +11,11 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
-import { DEMO_FAMILY, DEMO_TALE } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY, FIXTURE_TALE } from "@/fixtures/sample/family";
 import { alwaysOnFlags } from "./env";
 import { agreeConsent, audioFile, continueAfterChapter, firstStoryLink, reloadUntil, SAVED, SAVED_ADD, SAVED_WAIT, startFormReady } from "./support";
 
-const T = DEMO_FAMILY.access_token;
+const T = FIXTURE_FAMILY.access_token;
 
 test.beforeAll(async ({ request }) => {
   // Не тот режим — тест ничего не доказывает: «как в проде» = окружением включены ровно флаги «всем по умолчанию».
@@ -172,11 +172,11 @@ test("демо: оплата (демо) → допы v2+ — «Сказка 2.0�
     await expect(page.getByRole("heading", { level: 1, name: "История для самых маленьких" })).toBeVisible();
     const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     // повтор теста (retries) видит сказку уже «написанной заново»
-    const title = new RegExp(`^(${esc(DEMO_TALE.title)}|${esc(taleFixture.title)})$`);
+    const title = new RegExp(`^(${esc(FIXTURE_TALE.title)}|${esc(taleFixture.title)})$`);
     await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
     await page.getByRole("button", { name: "Следующая страница" }).click();
     await expect(page.getByAltText("Картинка к странице 1")).toBeVisible();
-    await expect(page.getByText(`1 / ${DEMO_TALE.pages.length}`)).toBeVisible();
+    await expect(page.getByText(`1 / ${FIXTURE_TALE.pages.length}`)).toBeVisible();
 
     await page.getByRole("button", { name: "Написать сказку заново" }).click();
     await expect(page.getByRole("heading", { level: 2, name: taleFixture.title })).toBeVisible({ timeout: 60_000 });

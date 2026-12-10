@@ -46,6 +46,8 @@ function tables(): Record<string, Record<string, unknown>[]> {
       { id: "s2", family_id: FAMILY_ID, status: "failed", transcript: STORY, text: STORY, error: `boom ${TOKEN}`, updated_at: ago(10) },
     ],
     chapter_refresh: [{ family_id: FAMILY_ID, storyteller_id: FAMILY_ID, block: STORY, first_marked_at: ago(45), reasons: [NAME] }],
+    // #913: счётчик закрытий предохранителя очереди пересборки — только число и время; бот читает одну колонку value
+    app_settings: [{ key: "chapter_refresh_closed", value: { total: 3, last_at: ago(120) }, updated_at: ago(120) }],
     ai_usage: [
       ...Array.from({ length: 12 }, (_, i) => ({ id: i, step: "edit", provider: "gemini", model: "m", status: i < 6 ? "error" : "ok", cost_usd: 0.2, env: "prod", error: `${NAME} ${TOKEN}`, family_id: FAMILY_ID, created_at: ago(5) })),
       { id: 99, step: "transcribe", provider: "openai", model: "m", status: "ok", cost_usd: 0.5, env: "staging", error: null, family_id: FAMILY_ID, created_at: ago(30) },

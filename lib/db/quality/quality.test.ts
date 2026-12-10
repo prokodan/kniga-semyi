@@ -288,6 +288,40 @@ function digestContract(name: string, make: () => Promise<DigestRepo>) {
       expect((await s.proposals({ limit: 1 })).length).toBe(1);
     });
 
+    it("предложения (#1025): фильтр по статусам только если он непустой; карточка по id; статус и причина отказа; пустой патч — не запрос", async () => {
+      const s = await make();
+      const p1 = await s.addProposal({ pair: "ru-xx", findings: [FB1], components: ["prompt"], summary: "s", trigger: "button" });
+      const p2 = await s.addProposal({ pair: "ru-xx", findings: [FB2], components: [], summary: "s", trigger: "auto", status: "rejected" });
+      expect((await s.proposals({ pair: "ru-xx", limit: 10 })).map((p) => p.id).sort()).toEqual([p1.id, p2.id].sort());
+      expect((await s.proposals({ pair: "ru-xx", statuses: [], limit: 10 })).length).toBe(2); // пустой фильтр = без фильтра
+      expect((await s.proposals({ pair: "ru-xx", statuses: ["rejected"], limit: 10 })).map((p) => p.id)).toEqual([p2.id]);
+      expect((await s.proposals({ pair: "ru-xx", statuses: ["draft", "eval"] })).map((p) => p.id)).toEqual([p1.id]);
+      const one = (await s.proposal(p1.id))!;
+      expect(one).toMatchObject({ id: p1.id, pair: "ru-xx", findings: [FB1], status: "draft", reject_reason: null, error: null, pr_number: null });
+      expect(await s.proposal(randomUUID())).toBeNull();
+
+      await s.updateProposal(p1.id, {});
+      await s.updateProposal(p1.id, { status: "rejected", reject_reason: "не то", error: undefined });
+      expect(await s.proposal(p1.id)).toMatchObject({ status: "rejected", reject_reason: "не то", error: null });
+    });
+
+    it("находки отклонённого предложения (#388, #1025): releaseFindings трогает только ещё привязанные к этому предложению", async () => {
+      const s = await make();
+      const p1 = await s.addProposal({ pair: "ru-kk", findings: [], components: [], summary: "s", trigger: "button" });
+      const p2 = await s.addProposal({ pair: "ru-kk", findings: [], components: [], summary: "s", trigger: "button" });
+      const [f1, f2, f3] = await s.insertFindings([draft("r1"), draft("r2"), draft("r3")]);
+      await s.setFindingStatus([f1!.id, f3!.id], "proposed", p1.id);
+      await s.setFindingStatus([f2!.id], "proposed", p2.id);
+      expect(await s.releaseFindings([], p1.id, { status: "new", proposal_id: null })).toBe(0);
+      expect(await s.releaseFindings([f1!.id, f2!.id], p1.id, { status: "new", proposal_id: null })).toBe(1); // f2 — другого предложения
+      const after = async (id: string) => (await s.findings({ ids: [id] }))[0]!;
+      expect(await after(f1!.id)).toMatchObject({ status: "new", proposal_id: null });
+      expect(await after(f2!.id)).toMatchObject({ status: "proposed", proposal_id: p2.id });
+      expect(await s.releaseFindings([f3!.id], p1.id, { status: "dismissed" })).toBe(1); // proposal_id остаётся
+      expect(await after(f3!.id)).toMatchObject({ status: "dismissed", proposal_id: p1.id });
+      expect(await s.releaseFindings([f3!.id], randomUUID(), { status: "new", proposal_id: null })).toBe(0); // чужое предложение
+    });
+
     it("отзывы: «видел» хранит отметку; markSeen обновляет по item_id", async () => {
       const s = await make();
       const dig = await s.startDigest("cron");

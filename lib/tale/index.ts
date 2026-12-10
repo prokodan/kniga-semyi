@@ -14,8 +14,8 @@ import "server-only";
 // целиком (lib/book/complete.ts); «Сказка 2.0» — пишется только после демо-покупки (до неё ни одного вызова ИИ); у обеих
 // одна перегенерация «Написать заново» (текст + картинки, счётчик — tale_access), отдельного «Перерисовать» нет.
 import { familySpeller, grandchildrenChanged, spellTaleText, spellTaleView } from "@/lib/spelling";
-import { DEMO_STORAGE_PREFIX } from "@/fixtures/demo/family";
-import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
+import { FIXTURE_STORAGE_PREFIX } from "@/fixtures/sample/family";
+import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import { ai, AiUnavailableError } from "@/lib/ai";
 import { completionLeftText } from "@/lib/book/complete";
@@ -523,11 +523,11 @@ async function fallbackArt(page: number, portrait = false, kind: TaleKind = "lit
     const svg = page === TALE_COVER_PAGE ? TALE_COVER_PORTRAIT : portraitArt(page, kind === "little");
     return { imageBase64: Buffer.from(svg).toString("base64"), mimeType: "image/svg+xml" };
   }
-  const i = page % DEMO_TALE_ART.length;
+  const i = page % FIXTURE_TALE_ART.length;
   const store = objectStoreOrNull();
   if (store) {
     try {
-      const dir = `${DEMO_STORAGE_PREFIX}/tale`;
+      const dir = `${FIXTURE_STORAGE_PREFIX}/tale`;
       const data = await store.list(BUCKETS.illustrations, dir, { limit: 50 });
       const f = data.find((x) => !x.isFolder && x.name.replace(/\.[a-z0-9]+$/i, "") === `p${i}`);
       if (f) {
@@ -541,7 +541,7 @@ async function fallbackArt(page: number, portrait = false, kind: TaleKind = "lit
       console.error("[tale] набор картинок:", e instanceof Error ? e.message : e);
     }
   }
-  return { imageBase64: Buffer.from(DEMO_TALE_ART[i]!).toString("base64"), mimeType: "image/svg+xml" };
+  return { imageBase64: Buffer.from(FIXTURE_TALE_ART[i]!).toString("base64"), mimeType: "image/svg+xml" };
 }
 
 // ---------------- публичное API ----------------

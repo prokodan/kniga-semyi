@@ -197,7 +197,7 @@ for (const vp of VIEWPORTS) {
         await page.getByRole("link", { name: "Архив", exact: true }).click();
         await expect(page.getByRole("heading", { name: "Архив", exact: true })).toBeVisible();
         await screen(page, "03-archive");
-        // «▶ Показ» есть, когда в архиве есть главы (демо «Ли Нина» из seed:demo). Локально без базы — E2E_TABLET_NO_DEMO=1
+        // «▶ Показ» есть, когда в архиве есть главы (демо «Ли Нина» из seed:fixture). Локально без базы — E2E_TABLET_NO_DEMO=1
         if (process.env.E2E_TABLET_NO_DEMO !== "1") {
           await page.getByRole("link", { name: "▶ Показ" }).click();
           await page.waitForURL(/\/kiosk\/archive\/show/);

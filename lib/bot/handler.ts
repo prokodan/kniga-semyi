@@ -193,12 +193,13 @@ export function createBot(deps: BotDeps) {
 
   async function statusView(): Promise<string> {
     const health = deps.fetchHealth ? await deps.fetchHealth().catch(() => null) : null;
-    const [{ alerts, parts }, mainHead, jobs] = await Promise.all([
+    const [{ alerts, parts }, mainHead, jobs, refreshClosed] = await Promise.all([
       collectAlerts(health),
       gh.mainHead().catch(() => null),
       deps.ops?.jobs ? deps.ops.jobs(now()).catch(() => null) : Promise.resolve(null),
+      deps.ops?.refreshClosed ? deps.ops.refreshClosed().catch(() => null) : Promise.resolve(null),
     ]);
-    return statusText({ now: now(), health, mainHead, queue: parts.queue, ai: parts.ai, limits: parts.limits, limitCfg: cfg.limits, alerts, lastDigestAt: parts.lastDigestAt, jobs });
+    return statusText({ now: now(), health, mainHead, queue: parts.queue, ai: parts.ai, limits: parts.limits, limitCfg: cfg.limits, alerts, lastDigestAt: parts.lastDigestAt, jobs, refreshClosed });
   }
 
   async function costsView(): Promise<string> {
@@ -475,7 +476,7 @@ export function createBot(deps: BotDeps) {
     const n = now();
     const since = new Date(n.getTime() - 86_400_000).toISOString();
     const health = deps.fetchHealth ? await deps.fetchHealth().catch(() => null) : undefined;
-    const [{ alerts, parts }, runs, work, families, balance, productLines] = await Promise.all([
+    const [{ alerts, parts }, runs, work, families, balance, productLines, refreshClosed] = await Promise.all([
       collectAlerts(health),
       gh.listMainRuns(since).catch(() => null),
       loadWork(6).catch(() => [] as WorkItem[]),
@@ -484,9 +485,10 @@ export function createBot(deps: BotDeps) {
         .then(balanceLine)
         .catch(() => null),
       digestProduct(),
+      deps.ops?.refreshClosed ? deps.ops.refreshClosed().catch(() => null) : Promise.resolve(null),
     ]);
     // Сводка про «утро»: тревога «сводка не ушла» в самой сводке бессмысленна.
-    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest"), stats: parts.stats, balance, runs, work, product: productLines });
+    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest"), stats: parts.stats, balance, runs, work, product: productLines, refreshClosed });
   }
 
   /** P1b: блок «📈 Продукт» сводки — вчера по Алматы, строка воронки за 7 дней, «застряли», тревога себестоимости. */

@@ -2,26 +2,26 @@ import "server-only";
 // Режим сцены (I12): демо на полуфинале не падает ни при Wi-Fi, ни при лимите ИИ, ни при медленном ответе.
 //
 //   STAGE_MODE=1 → каждый шаг ИИ для ДЕМО-семьи ждёт ответа не дольше 20 с (STAGE_TIMEOUT_MS).
-//   Не успел или упал — показываем заранее готовый результат этой демо-истории (fixtures/demo/family.ts),
+//   Не успел или упал — показываем заранее готовый результат этой демо-истории (fixtures/sample/family.ts),
 //   в лог пишем «[stage] …». Настоящий ответ, если придёт позже, роутер всё равно положит в ai_cache.
 //
-// Только демо: истории семей из DEMO_FAMILY_IDS (по storyId) и сказка / картинки демо (по входу шага).
-// 2B: это фикстура демо v1 (lib/demo → SEEDED_DEMO_IDS) — staging и CI; в проде её нет, там режим сцены ничего не подставляет.
+// Только демо: истории семей из FIXTURE_FAMILY_IDS (по storyId) и сказка / картинки демо (по входу шага).
+// 2B: это фикстура (lib/demo → SEEDED_DEMO_IDS) — staging и CI; в проде её нет, там режим сцены ничего не подставляет.
 // Демо прода «Пак» и «Хан» сюда не входят: у них свои книги, а готовые ответы здесь — главы вымышленного «Ким».
 // Настоящим семьям чужой текст не подставляем никогда — для них withStageFallback просто вызывает fn().
 // Подключено одной строкой в lib/ai/index.ts: ai.run(...) → withStageFallback(opts.storyId, step, …).
 import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { LifeBlock } from "@/lib/types";
 import {
-  DEMO_KIOSK_STORY,
-  DEMO_STAGE_RESERVE,
-  DEMO_STORY_SEEDS,
-  DEMO_STORYTELLER,
-  DEMO_TALE,
+  FIXTURE_KIOSK_STORY,
+  FIXTURE_STAGE_RESERVE,
+  FIXTURE_STORY_SEEDS,
+  FIXTURE_STORYTELLER,
+  FIXTURE_TALE,
   followupStoryId,
-  type DemoStorySeed,
-} from "@/fixtures/demo/family";
-import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
+  type FixtureStorySeed,
+} from "@/fixtures/sample/family";
+import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import taleV2Demo from "@/fixtures/ai/tale_v2.json";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import { SEEDED_DEMO_IDS } from "@/lib/demo";
@@ -48,18 +48,18 @@ export interface StageStoryRef {
 }
 export type StageLookup = (storyId: string) => Promise<StageStoryRef | null>;
 
-type Seed = Pick<DemoStorySeed, "question_id" | "block" | "transcript" | "edit" | "translate"> & {
-  followups?: DemoStorySeed["followups"];
+type Seed = Pick<FixtureStorySeed, "question_id" | "block" | "transcript" | "edit" | "translate"> & {
+  followups?: FixtureStorySeed["followups"];
 };
 
-const SEEDS: DemoStorySeed[] = [...DEMO_STORY_SEEDS, DEMO_KIOSK_STORY];
+const SEEDS: FixtureStorySeed[] = [...FIXTURE_STORY_SEEDS, FIXTURE_KIOSK_STORY];
 const DEMO_FAMILIES = new Set<string>(SEEDED_DEMO_IDS);
 
 /** История демо по фиксированному ID; followup — запись-уточнение (тогда расшифровка = ответ на уточнение). */
 function seedById(storyId: string): { seed: Seed; followup: number | null } | null {
   const main = SEEDS.find((s) => s.id === storyId);
   if (main) return { seed: main, followup: null };
-  for (const [i, s] of DEMO_STORY_SEEDS.entries()) {
+  for (const [i, s] of FIXTURE_STORY_SEEDS.entries()) {
     const f = s.followups.findIndex((_, j) => followupStoryId(i, j) === storyId);
     if (f >= 0) return { seed: s, followup: f };
   }
@@ -68,11 +68,11 @@ function seedById(storyId: string): { seed: Seed; followup: number | null } | nu
 
 /** Новая запись демо-семьи (например, на сцене): тот же вопрос → тот же блок → запас «Трудные времена» → первая глава. */
 function seedByQuestion(questionId: string | null, block: LifeBlock | null): Seed {
-  const all: Seed[] = [...DEMO_STORY_SEEDS, DEMO_STAGE_RESERVE];
+  const all: Seed[] = [...FIXTURE_STORY_SEEDS, FIXTURE_STAGE_RESERVE];
   return (
     all.find((s) => questionId && s.question_id === questionId) ??
     all.find((s) => block && s.block === block) ??
-    DEMO_STORY_SEEDS[0]!
+    FIXTURE_STORY_SEEDS[0]!
   );
 }
 
@@ -105,17 +105,17 @@ function outputFor(step: AiStep, seed: Seed, followup: number | null, input: unk
  * И все главы — главы демо.
  */
 function isDemoTaleInput(i: { storytellerName?: string; stories?: { title: string }[]; grandchildren?: unknown }): boolean {
-  const demoTitles = new Set(DEMO_STORY_SEEDS.map((s) => s.edit.title));
+  const demoTitles = new Set(FIXTURE_STORY_SEEDS.map((s) => s.edit.title));
   const stories = i.stories ?? [];
   const name = i.storytellerName?.trim() ?? "";
-  const nameOk = name === DEMO_STORYTELLER.name || (i.grandchildren !== undefined && name.length > 0 && DEMO_STORYTELLER.name.endsWith(name));
+  const nameOk = name === FIXTURE_STORYTELLER.name || (i.grandchildren !== undefined && name.length > 0 && FIXTURE_STORYTELLER.name.endsWith(name));
   return nameOk && stories.length > 0 && stories.every((s) => demoTitles.has(s.title));
 }
 
 /** Сказка и картинки демо узнаются по входу шага (у них нет storyId). */
 function preparedByInput(step: AiStep, input: unknown): unknown {
   if (step === "tale") {
-    return isDemoTaleInput(input as Partial<AiInput<"tale">>) ? DEMO_TALE : null;
+    return isDemoTaleInput(input as Partial<AiInput<"tale">>) ? FIXTURE_TALE : null;
   }
   // #521: «Сказка 2.0» демо на сцене с включённым tales_v2 — та же готовая сказка, что у заглушки
   if (step === "tale_v2") {
@@ -124,9 +124,9 @@ function preparedByInput(step: AiStep, input: unknown): unknown {
   if (step === "illustrate") {
     const { prompt = "", size } = input as Partial<AiInput<"illustrate">>;
     if (size === "portrait") return portraitByPrompt(prompt);
-    const page = DEMO_TALE.pages.findIndex((p) => p.illustrationPrompt === prompt);
+    const page = FIXTURE_TALE.pages.findIndex((p) => p.illustrationPrompt === prompt);
     if (page < 0) return null;
-    return { imageBase64: Buffer.from(DEMO_TALE_ART[page]!).toString("base64"), mimeType: "image/svg+xml" };
+    return { imageBase64: Buffer.from(FIXTURE_TALE_ART[page]!).toString("base64"), mimeType: "image/svg+xml" };
   }
   return null;
 }
@@ -138,7 +138,7 @@ function preparedByInput(step: AiStep, input: unknown): unknown {
 function portraitByPrompt(prompt: string): unknown {
   const at = prompt.lastIndexOf("\n\nScene: ");
   const scene = at >= 0 ? prompt.slice(at + "\n\nScene: ".length) : prompt;
-  const little = DEMO_TALE.pages.findIndex((p) => latinPrompt(p.illustrationPrompt) === scene);
+  const little = FIXTURE_TALE.pages.findIndex((p) => latinPrompt(p.illustrationPrompt) === scene);
   if (little >= 0) return svg(portraitArt(little, true));
   const heroes = DEMO_TALE_V2.heroes;
   const page = DEMO_TALE_V2.pages.findIndex((p) => latinPrompt(p.illustrationPrompt, heroes) === scene);

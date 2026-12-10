@@ -1,5 +1,5 @@
-// /admin — пульт питча (I12): сброс демо-семьи одной кнопкой, режим сцены, ссылки демо, голоса демо.
-// 2B: сброс, ссылки и голоса фикстуры «демо v1» — только на превью (staging) и локально. В проде (VERCEL_ENV=production) вместо
+// /admin — пульт питча (I12): сброс фикстуры одной кнопкой, режим сцены, ссылки и голоса фикстуры.
+// 2B: сброс, ссылки и голоса фикстуры — только на превью (staging) и локально. В проде (VERCEL_ENV=production) вместо
 // них — демо прода «Пак» и «Хан» (lib/demo): ссылки на их карточки в /admin/families, без токенов.
 // Вкладка «Семьи» (#201) — /admin/families: все семьи, главы, книга, цена.
 // Вход по ADMIN_PIN — та же cookie, что у /admin/ai и /center.
@@ -9,19 +9,19 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Section, btnCls, btnGhostCls, inputCls, Notice } from "@/components/admin/ui";
-import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_KIOSK_STORY, DEMO_STORAGE_PREFIX, DEMO_STORY_SEEDS, DEMO_STORYTELLER } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY, FIXTURE_KIOSK_STORY, FIXTURE_STORAGE_PREFIX, FIXTURE_STORY_SEEDS, FIXTURE_STORYTELLER } from "@/fixtures/sample/family";
 import { requestOrigin } from "@/lib/book/chapter";
 import { PLAYABLE_SUFFIX } from "@/lib/book/playable";
-import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { BUCKETS } from "@/lib/db";
 import { adminDemo } from "@/lib/db/admin";
 import { audioExt } from "@/lib/db/access";
-import { getObjectStore } from "@/lib/db/storage";
+import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { PROD_DEMO, seedDemoBlocked } from "@/lib/demo";
 import { env, getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { isStageMode, STAGE_TIMEOUT_MS } from "@/lib/stage";
-import { DEMO_VOICE_KEYS, demoLinks, seedDemo } from "@/scripts/seed-demo";
+import { FIXTURE_VOICE_KEYS, fixtureLinks, seedFixture } from "@/scripts/seed-fixture";
 import { clientIp, tryAdminPin } from "./ai/_lib/attempts";
 import { pinMatches } from "./ai/_lib/pin";
 import { endAdminSession, isAdmin, isAdminConfigured, startAdminSession } from "./ai/_lib/session";
@@ -42,8 +42,8 @@ function back(kind: "ok" | "err", message: string): never {
 }
 
 const VOICE_LABEL: Record<string, string> = {
-  ...Object.fromEntries(DEMO_STORY_SEEDS.map((s) => [s.key, `Ким · «${s.edit.title}»`])),
-  [DEMO_KIOSK_STORY.key]: `Киоск · «${DEMO_KIOSK_STORY.edit.title}»`,
+  ...Object.fromEntries(FIXTURE_STORY_SEEDS.map((s) => [s.key, `Ким · «${s.edit.title}»`])),
+  [FIXTURE_KIOSK_STORY.key]: `Киоск · «${FIXTURE_KIOSK_STORY.edit.title}»`,
   consent: "Ким · голосовое согласие",
 };
 
@@ -68,16 +68,16 @@ async function resetDemo() {
   "use server";
   if (!(await isAdmin())) back("err", "Сессия истекла — введите PIN ещё раз.");
   const blocked = seedDemoBlocked();
-  if (blocked) back("err", `Сброс демо здесь выключен: ${blocked}.`);
+  if (blocked) back("err", `Сброс фикстуры здесь выключен: ${blocked}.`);
   let message: string;
   try {
     // Книгу собирает ручка /api/books (в её функции лежат шрифты PDF)
-    const r = await seedDemo({ origin: await requestOrigin(), book: "http" });
+    const r = await seedFixture({ origin: await requestOrigin(), book: "http" });
     const voices = r.voices.missing.length ? ` Голосов ${r.voices.found} из ${r.voices.total}.` : "";
     const book = r.book.status === "ready" ? `книга ${r.book.pages ?? "?"} стр.` : `книга: ${r.book.status}${r.book.error ? ` (${r.book.error})` : ""}`;
-    message = `Демо сброшено за ${(r.ms / 1000).toFixed(1)} с: ${r.chapters} глав, сказка, история киоска, ${book}.${voices}`;
+    message = `Фикстура сброшена за ${(r.ms / 1000).toFixed(1)} с: ${r.chapters} глав, сказка, история киоска, ${book}.${voices}`;
   } catch (e) {
-    console.error("[admin] сброс демо:", e);
+    console.error("[admin] сброс фикстуры:", e);
     back("err", `Сброс не удался: ${e instanceof Error ? e.message : String(e)}`);
   }
   revalidatePath(PATH);
@@ -87,22 +87,21 @@ async function resetDemo() {
 async function uploadVoice(fd: FormData) {
   "use server";
   if (!(await isAdmin())) back("err", "Сессия истекла — введите PIN ещё раз.");
-  if (seedDemoBlocked()) back("err", "Голоса фикстуры демо загружаются только на превью (staging) и локально.");
+  if (seedDemoBlocked()) back("err", "Голоса фикстуры загружаются только на превью (staging) и локально.");
   const key = String(fd.get("key") ?? "");
   const file = fd.get("file");
-  if (!(DEMO_VOICE_KEYS as readonly string[]).includes(key)) back("err", "Выберите, к какой главе голос.");
+  if (!(FIXTURE_VOICE_KEYS as readonly string[]).includes(key)) back("err", "Выберите, к какой главе голос.");
   if (fd.get("consent") !== "on") back("err", "Без согласия человека, чей это голос, загружать нельзя.");
   if (!(file instanceof File) || file.size === 0) back("err", "Выберите файл с записью.");
   if (file.size > MAX_VOICE_BYTES) back("err", "Файл больше 1 МБ — запишите покороче (до минуты).");
   const ext = audioExt(file.type || "audio/mp4");
   if (!ext) back("err", "Этот формат не подходит. Подойдут m4a, mp3, webm, ogg, wav.");
-  const db = getDbOrNull();
+  const store = objectStoreOrNull();
   const demo = adminDemo();
-  if (!db || !demo) back("err", "База не настроена.");
+  if (!store || !demo) back("err", "База не настроена.");
 
   try {
-    const folder = DEMO_STORAGE_PREFIX;
-    const store = getObjectStore(db);
+    const folder = FIXTURE_STORAGE_PREFIX;
     const old = await store.list(BUCKETS.audio, folder, { limit: 200 }).catch(() => []);
     // #348: и копию для iPhone `<key>.aac.m4a` (#325) — иначе плеер до ночи играл бы старый голос
     const stale = old
@@ -114,9 +113,9 @@ async function uploadVoice(fd: FormData) {
     // Сразу привязываем к демо, без сброса
     // как раньше: сбой привязки не меняет ответ «загружен» (ошибку только пишем в лог — без путей и содержимого)
     const logFail = (e: unknown) => console.error("[admin] привязка голоса:", e instanceof Error ? e.message : e);
-    if (key === "consent") await demo.setConsentAudio(DEMO_STORYTELLER.id, path).catch(logFail);
+    if (key === "consent") await demo.setConsentAudio(FIXTURE_STORYTELLER.id, path).catch(logFail);
     else {
-      const storyId = key === DEMO_KIOSK_STORY.key ? DEMO_KIOSK_STORY.id : DEMO_STORY_SEEDS.find((s) => s.key === key)?.id;
+      const storyId = key === FIXTURE_KIOSK_STORY.key ? FIXTURE_KIOSK_STORY.id : FIXTURE_STORY_SEEDS.find((s) => s.key === key)?.id;
       if (storyId) {
         await demo.setStoryAudio(storyId, path).catch(logFail);
         playableCopyInBackground(storyId, path); // #347: webm / ogg → копия для iPhone сразу
@@ -126,7 +125,7 @@ async function uploadVoice(fd: FormData) {
     back("err", `Голос не загрузился: ${e instanceof Error ? e.message : String(e)}`);
   }
   revalidatePath(PATH);
-  back("ok", `Голос «${VOICE_LABEL[key] ?? key}» загружен и привязан к демо.`);
+  back("ok", `Голос «${VOICE_LABEL[key] ?? key}» загружен и привязан к фикстуре.`);
 }
 
 // ---------------- состояние демо ----------------
@@ -141,12 +140,12 @@ interface DemoState {
 }
 
 async function loadState(): Promise<DemoState | null> {
-  const db = getDbOrNull();
+  const store = objectStoreOrNull();
   const demo = adminDemo();
-  if (!db || !demo) return null;
+  if (!store || !demo) return null;
   const [st, files] = await Promise.all([
-    demo.demoState(DEMO_FAMILY.id, DEMO_KIOSK_STORY.id),
-    getObjectStore(db).list(BUCKETS.audio, DEMO_STORAGE_PREFIX, { limit: 200 }).catch(() => []),
+    demo.demoState(FIXTURE_FAMILY.id, FIXTURE_KIOSK_STORY.id),
+    store.list(BUCKETS.audio, FIXTURE_STORAGE_PREFIX, { limit: 200 }).catch(() => []),
   ]);
   const b = st.book;
   return {
@@ -192,7 +191,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   }
 
   const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
-  // 2B: в проде фикстуры демо v1 нет — её блоки не показываем и не читаем, только демо прода «Пак» и «Хан»
+  // 2B: в проде фикстуры нет — её блоки не показываем и не читаем, только демо прода «Пак» и «Хан»
   const prodSite = getVercelEnv() === "production";
   let state: DemoState | null = null;
   let loadError: string | null = null;
@@ -215,13 +214,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     >
       {ok ? <Notice tone="ok">{ok}</Notice> : null}
       {err ? <Notice tone="err">{err}</Notice> : null}
-      {loadError ? <Notice tone="err">Не удалось прочитать демо: {loadError}</Notice> : null}
-      {!prodSite && !state && !loadError ? <Notice tone="info">База не настроена — сброс демо работает только с Supabase.</Notice> : null}
+      {loadError ? <Notice tone="err">Не удалось прочитать фикстуру: {loadError}</Notice> : null}
+      {!prodSite && !state && !loadError ? <Notice tone="info">База не настроена — сброс фикстуры работает только с Supabase.</Notice> : null}
 
       {prodSite ? (
         <Section
           title="Демо прода"
-          hint="Настоящие демо-книги (is_demo), их не пересоздают и не удаляют; имя и ссылки демо видны в «Семьи» без раскрытия. Фикстура демо — только на превью (staging): Actions → seed-demo."
+          hint="Настоящие демо-книги (is_demo), их не пересоздают и не удаляют; имя и ссылки демо видны в «Семьи» без раскрытия. Фикстура — только на превью (staging): Actions → seed-demo."
         >
           <ul className="flex flex-col gap-2">
             {PROD_DEMO.map((d) => (
@@ -239,19 +238,19 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       ) : (
         <>
           <Section
-            title="Демо-семья"
+            title="Фикстура: семья Ким"
             hint={
               <>
-                Вымышленный рассказчик {DEMO_STORYTELLER.name} — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и
-                книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: <code>npm run seed:demo</code> на локальной базе, из GitHub: Actions → seed-demo (staging).
+                Вымышленный рассказчик {FIXTURE_STORYTELLER.name} — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и
+                книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: <code>npm run seed:fixture</code> на локальной базе, из GitHub: Actions → seed-demo (staging).
               </>
             }
           >
             {state ? (
               <ul className="flex flex-col gap-1 text-ink-soft">
-                <li>Семья: {state.exists ? "есть" : "нет — нажмите «Сбросить демо»"}</li>
+                <li>Семья: {state.exists ? "есть" : "нет — нажмите «Сбросить фикстуру»"}</li>
                 <li>
-                  Готовых глав: {state.chapters} из {DEMO_STORY_SEEDS.length}, с голосом: {state.withVoice}
+                  Готовых глав: {state.chapters} из {FIXTURE_STORY_SEEDS.length}, с голосом: {state.withVoice}
                 </li>
                 <li>Книга: {state.book}</li>
                 <li>История киоска: {state.kiosk ? "есть" : "нет"}</li>
@@ -259,14 +258,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             ) : null}
             <form action={resetDemo}>
               <button className={`${btnCls} w-full`} type="submit">
-                Сбросить демо
+                Сбросить фикстуру
               </button>
             </form>
           </Section>
 
-          <Section title="Ссылки демо" hint="Открывать с телефона. Токен семьи фиксированный.">
+          <Section title="Ссылки фикстуры" hint="Открывать с телефона. Токен семьи фиксированный.">
             <ul className="flex flex-col gap-2">
-              {demoLinks().map((l) => (
+              {fixtureLinks().map((l) => (
                 <li key={l.path}>
                   <a href={`${origin}${l.path}`} className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 break-all">
                     {l.label}
@@ -274,15 +273,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted">Семья киоска: {DEMO_KIOSK_FAMILY.name}.</p>
+            <p className="text-xs text-muted">Семья киоска: {FIXTURE_KIOSK_FAMILY.name}.</p>
           </Section>
 
           <Section
-            title="Голоса демо"
+            title="Голоса фикстуры"
             hint="Только запись человека, который согласился озвучить вымышленного рассказчика. Файл до 1 МБ (около минуты). Привязывается сразу и переживает сброс."
           >
             <ul className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
-              {DEMO_VOICE_KEYS.map((k) => (
+              {FIXTURE_VOICE_KEYS.map((k) => (
                 <li key={k} className={state?.voices.has(k) ? "text-success" : "text-muted"}>
                   {state?.voices.has(k) ? "✓" : "○"} {VOICE_LABEL[k] ?? k}
                 </li>
@@ -293,7 +292,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 <option value="" disabled>
                   К какой главе голос
                 </option>
-                {DEMO_VOICE_KEYS.map((k) => (
+                {FIXTURE_VOICE_KEYS.map((k) => (
                   <option key={k} value={k}>
                     {VOICE_LABEL[k] ?? k}
                   </option>
@@ -302,7 +301,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
               <input className={inputCls} name="file" type="file" accept="audio/*" required />
               <label className="flex min-h-12 items-center gap-3">
                 <input type="checkbox" name="consent" required className="size-6" />
-                <span>Человек, чей это голос, согласен, что запись звучит в демо как пример</span>
+                <span>Человек, чей это голос, согласен, что запись звучит в фикстуре как пример</span>
               </label>
               <button className={btnCls} type="submit">
                 Загрузить голос

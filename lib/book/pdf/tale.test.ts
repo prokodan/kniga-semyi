@@ -11,7 +11,7 @@ import { demoTaleModel, DEMO_TALE2_TEXTS, DEMO_TALE_TEXTS } from "./tale-demo";
 import { bodyFontSize } from "./tale-document";
 import { missingGlyphs, renderTale } from "./tale-render";
 import { svgCover, svgToPdf } from "./tale-svg";
-import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
+import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { LITTLE_ART_PORTRAIT, TALE_ART_PORTRAIT, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 
 const OUT = process.env.TALE_PDF_OUT;
@@ -157,7 +157,7 @@ describe("#466 PDF сказки: шрифты по языкам", () => {
   });
 
   it("SVG запасного набора разбирается; мусор — null, не ошибка", () => {
-    for (const svg of DEMO_TALE_ART) expect(svgToPdf(svg, 300)).not.toBeNull();
+    for (const svg of FIXTURE_TALE_ART) expect(svgToPdf(svg, 300)).not.toBeNull();
     // #475: портретный набор — на всю страницу A5 с обрезкой по краям
     for (const svg of [...TALE_ART_PORTRAIT, ...LITTLE_ART_PORTRAIT, TALE_COVER_PORTRAIT]) {
       const c = svgCover(svg, 420, 595);

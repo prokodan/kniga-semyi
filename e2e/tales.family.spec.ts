@@ -20,7 +20,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import taleFixture from "@/fixtures/ai/tale.json";
 import taleV2Fixture from "@/fixtures/ai/tale_v2.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
-import { DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { spineFor } from "@/content/questions/spine";
 
 const DIR = "e2e-screens/tale";
@@ -50,14 +50,14 @@ const must = async (
   const { error } = await p;
   if (error) throw new Error(`${what}: ${error.message}`);
 };
-/** Готовые истории демо: from…to по списку DEMO_STORY_SEEDS (у каждой свой раздел карты жизни) */
+/** Готовые истории демо: from…to по списку FIXTURE_STORY_SEEDS (у каждой свой раздел карты жизни) */
 const stories = (
   family: string,
   storyteller: string,
   from: number,
   to: number,
 ) =>
-  DEMO_STORY_SEEDS.slice(from, to).map((s, i) => ({
+  FIXTURE_STORY_SEEDS.slice(from, to).map((s, i) => ({
     family_id: family,
     storyteller_id: storyteller,
     block: s.block,

@@ -530,45 +530,11 @@ describe("/admin/quality на Kysely", () => {
         .executeTakeFirstOrThrow()
     ).id;
 
-  it("находки пары: только новые; объект fix приходит объектом; сводки по id (пустой список — без запроса)", async () => {
-    const a = await newFinding({ pair: "ru-kk" });
-    const b = await newFinding({ pair: "ru-kk", status: "dismissed" });
+  it("находки пары: только новые; объект fix приходит объектом", async () => {
+    await newFinding({ pair: "ru-kk" });
+    await newFinding({ pair: "ru-kk", status: "dismissed" });
     const pf = await q().pairFindings("ru-kk", 100);
     expect(pf).toEqual([{ fix: { kind: "glossary", wrong: "тётя", right: "апа" }, summary: "апа — старшая сестра" }]);
-    expect(await q().findingBriefs([])).toEqual([]);
-    const briefs = await q().findingBriefs([a, b]);
-    expect(briefs).toHaveLength(2);
-    expect(briefs.find((x) => x.id === a)).toMatchObject({ pair: "ru-kk", component: "glossary", severity: "major", count: 1, feedback_ids: [], fix: { right: "апа" } });
-  });
-
-  it("предложения: фильтр по статусам только если он непустой; patch без полей — не запрос; releaseFindings трогает только свои находки", async () => {
-    const pair = "ru-xx";
-    const mk = async (status: string) =>
-      (await db.insertInto("quality_proposals").values({ pair, status, summary: "s", files: ["prompts/translate.ko.md"], issues: [3], eval_before: json({ k: 1 }) as never } as never).returning("id").executeTakeFirstOrThrow()).id;
-    const p1 = await mk("draft");
-    const p2 = await mk("rejected");
-    expect((await q().proposals({ pair, limit: 10 })).map((p) => p.id).sort()).toEqual([p1, p2].sort());
-    expect((await q().proposals({ pair, statuses: [], limit: 10 })).length).toBe(2); // пустой фильтр = без фильтра
-    expect((await q().proposals({ pair, statuses: ["rejected"], limit: 10 })).map((p) => p.id)).toEqual([p2]);
-    expect(await q().proposals({ pair, limit: 1 })).toHaveLength(1);
-    const one = (await q().proposal(p1))!;
-    expect(one).toMatchObject({ pair, files: ["prompts/translate.ko.md"], issues: [3], eval_before: { k: 1 }, eval_after: null, status: "draft", reject_reason: null, pr_number: null });
-    expect(one.created_at).toMatch(MS);
-    expect(await q().proposal(randomUUID())).toBeNull();
-
-    await q().patchProposal(p1, {});
-    await q().patchProposal(p1, { status: "rejected", reject_reason: "не то", error: undefined });
-    expect(await q().proposal(p1)).toMatchObject({ status: "rejected", reject_reason: "не то", error: null });
-
-    const f1 = await newFinding({ status: "proposed", proposal_id: p1 });
-    const f2 = await newFinding({ status: "proposed", proposal_id: p2 });
-    expect(await q().releaseFindings([], p1, { status: "new", proposal_id: null })).toBe(0);
-    expect(await q().releaseFindings([f1, f2], p1, { status: "new", proposal_id: null })).toBe(1); // f2 — другого предложения
-    const rows = await pg.query<{ id: string; status: string; proposal_id: string | null }>(`select id, status, proposal_id from quality_findings where id in ($1, $2)`, [f1, f2]);
-    expect(rows.rows.find((r) => r.id === f1)).toMatchObject({ status: "new", proposal_id: null });
-    expect(rows.rows.find((r) => r.id === f2)).toMatchObject({ status: "proposed", proposal_id: p2 });
-    expect(await q().releaseFindings([f2], p2, { status: "dismissed" })).toBe(1); // proposal_id остаётся
-    expect((await pg.query<{ proposal_id: string | null }>(`select proposal_id from quality_findings where id = $1`, [f2])).rows[0]!.proposal_id).toBe(p2);
   });
 
   it("материал проверок: строки банка пары, прогоны, тексты, личности; id текста по строке банка", async () => {

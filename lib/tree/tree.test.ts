@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEMO_ENTITIES,
-  DEMO_FAMILY,
-  DEMO_KIOSK_ENTITIES,
-  DEMO_KIOSK_FAMILY,
-  DEMO_KIOSK_STORY_SEEDS,
-  DEMO_KIOSK_STORYTELLER,
-  DEMO_STORY_SEEDS,
-  DEMO_STORYTELLER,
-} from "@/fixtures/demo/family";
+  FIXTURE_ENTITIES,
+  FIXTURE_FAMILY,
+  FIXTURE_KIOSK_ENTITIES,
+  FIXTURE_KIOSK_FAMILY,
+  FIXTURE_KIOSK_STORY_SEEDS,
+  FIXTURE_KIOSK_STORYTELLER,
+  FIXTURE_STORY_SEEDS,
+  FIXTURE_STORYTELLER,
+} from "@/fixtures/sample/family";
 import { DEMO_BOOK } from "@/lib/book/pdf/demo";
 import { renderBook } from "@/lib/book/pdf/render";
 import { applyPlan, planIsEmpty, planTree, type TreePerson, type TreeSource } from "./build";
@@ -28,14 +28,14 @@ const ids = (prefix = "p") => {
 
 /** Демо-семья Ким как в базе после seed-demo: рассказчик, 7 глав с facts, 10 записей словаря (#125). */
 function kim(): TreeSource {
-  const byKey = new Map(DEMO_STORY_SEEDS.map((s) => [s.key, s.id]));
+  const byKey = new Map(FIXTURE_STORY_SEEDS.map((s) => [s.key, s.id]));
   return {
-    familyId: DEMO_FAMILY.id,
-    storytellers: [{ ...DEMO_STORYTELLER, created_at: "2026-11-20T10:00:00Z", entity_id: null }],
-    chapters: DEMO_STORY_SEEDS.map((s) => ({ id: s.id, storyteller_id: DEMO_STORYTELLER.id, facts: s.facts })),
-    entities: DEMO_ENTITIES.map((e, i) => ({
+    familyId: FIXTURE_FAMILY.id,
+    storytellers: [{ ...FIXTURE_STORYTELLER, created_at: "2026-11-20T10:00:00Z", entity_id: null }],
+    chapters: FIXTURE_STORY_SEEDS.map((s) => ({ id: s.id, storyteller_id: FIXTURE_STORYTELLER.id, facts: s.facts })),
+    entities: FIXTURE_ENTITIES.map((e, i) => ({
       id: `e${i}`,
-      family_id: DEMO_FAMILY.id,
+      family_id: FIXTURE_FAMILY.id,
       kind: e.kind,
       name_ru: e.name_ru,
       name_ko: e.name_ko,
@@ -165,7 +165,7 @@ describe("правка семьи", () => {
   it("вписать имя отцу: на древе имя, «отец» остаётся в словаре", async () => {
     const { repo, ed, model } = setup();
     const dad = model().nodes.find((n) => n.label?.ru === "папа")!;
-    await ed.update(DEMO_FAMILY.id, dad.id, { name: "Ким Ён Хо", birthYear: "1912", deathYear: "1980" });
+    await ed.update(FIXTURE_FAMILY.id, dad.id, { name: "Ким Ён Хо", birthYear: "1912", deathYear: "1980" });
     const now = model().nodes.find((n) => n.label?.ru === "папа")!;
     expect(now.name).toBe("Ким Ён Хо");
     expect(now.years).toBe("1912–1980");
@@ -175,20 +175,20 @@ describe("правка семьи", () => {
   it("добавить человека и поставить на место; «это один человек»", async () => {
     const { ed, model } = setup();
     const me = model().nodes.find((n) => n.isViewer)!;
-    const { id } = await ed.add(DEMO_FAMILY.id, { name: "Ким Олег", role: "son", other: me.id, birthYear: "1965" });
+    const { id } = await ed.add(FIXTURE_FAMILY.id, { name: "Ким Олег", role: "son", other: me.id, birthYear: "1965" });
     expect(model().nodes.find((n) => n.id === id)?.label?.ru).toBe("сын");
     const anna = model().others.find((o) => o.name === "Анна Петровна")!;
-    await ed.place(DEMO_FAMILY.id, anna.id, "sister", me.id);
+    await ed.place(FIXTURE_FAMILY.id, anna.id, "sister", me.id);
     expect(model().nodes.find((n) => n.id === anna.id)?.label?.ru).toBe("сестра");
     const brother = model().nodes.find((n) => n.label?.ru === "брат")!;
-    await ed.merge(DEMO_FAMILY.id, id, brother.id);
+    await ed.merge(FIXTURE_FAMILY.id, id, brother.id);
     expect(model().nodes.some((n) => n.id === id)).toBe(false);
   });
 
   it("неверный год — понятная ошибка", async () => {
     const { ed, model } = setup();
     const me = model().nodes.find((n) => n.isViewer)!;
-    await expect(ed.update(DEMO_FAMILY.id, me.id, { birthYear: "19x0" })).rejects.toThrow(/год/);
+    await expect(ed.update(FIXTURE_FAMILY.id, me.id, { birthYear: "19x0" })).rejects.toThrow(/год/);
   });
 });
 
@@ -210,14 +210,14 @@ describe("страница древа в PDF", () => {
 
 /** Ли Нина (киоск): рассказчица, муж, дети, внучка — как после seed-demo */
 function liNina(): TreeSource {
-  const byKey = new Map(DEMO_KIOSK_STORY_SEEDS.map((s) => [s.key, s.id]));
+  const byKey = new Map(FIXTURE_KIOSK_STORY_SEEDS.map((s) => [s.key, s.id]));
   return {
-    familyId: DEMO_KIOSK_FAMILY.id,
-    storytellers: [{ ...DEMO_KIOSK_STORYTELLER, created_at: "2026-11-20T10:00:00Z", entity_id: null }],
-    chapters: DEMO_KIOSK_STORY_SEEDS.map((s) => ({ id: s.id, storyteller_id: DEMO_KIOSK_STORYTELLER.id, facts: s.facts })),
-    entities: DEMO_KIOSK_ENTITIES.map((e, i) => ({
+    familyId: FIXTURE_KIOSK_FAMILY.id,
+    storytellers: [{ ...FIXTURE_KIOSK_STORYTELLER, created_at: "2026-11-20T10:00:00Z", entity_id: null }],
+    chapters: FIXTURE_KIOSK_STORY_SEEDS.map((s) => ({ id: s.id, storyteller_id: FIXTURE_KIOSK_STORYTELLER.id, facts: s.facts })),
+    entities: FIXTURE_KIOSK_ENTITIES.map((e, i) => ({
       id: `k${i}`,
-      family_id: DEMO_KIOSK_FAMILY.id,
+      family_id: FIXTURE_KIOSK_FAMILY.id,
       kind: e.kind,
       name_ru: e.name_ru,
       name_ko: e.name_ko,
@@ -270,7 +270,7 @@ describe("#277 раскладка 2.0", () => {
   it("Ли Нина: рассказчица с мужем, дети и внучка — ряды от −2 до +2, без наложений", () => {
     const m = model(liNina());
     assertClean(m);
-    expect(m.nodes.find((n) => n.isViewer)?.name).toBe(DEMO_KIOSK_STORYTELLER.name);
+    expect(m.nodes.find((n) => n.isViewer)?.name).toBe(FIXTURE_KIOSK_STORYTELLER.name);
     expect(m.rows.map((r) => r.rel)).toEqual([-2, -1, 0, 1, 2]);
   });
 
@@ -362,7 +362,7 @@ describe("чат U (флаг name_spelling): новое имя человека 
   it("«Валентина» → «Валентина Ким» и корейское: замена сохранена, ответ spelled", async () => {
     const { ed, model, saved } = setup();
     const wife = model().nodes.find((n) => n.label?.ru === "жена")!;
-    const r = await ed.update(DEMO_FAMILY.id, wife.id, { name: "Валентина Ким", nameKo: "발렌티나 김" });
+    const r = await ed.update(FIXTURE_FAMILY.id, wife.id, { name: "Валентина Ким", nameKo: "발렌티나 김" });
     expect(r.spelled).toBe(true);
     expect(saved).toEqual([{ from_ru: "Валентина", to_ru: "Валентина Ким", from_ko: "발렌티나", to_ko: "발렌티나 김", entity_id: r.id, source: "tree" }]);
   });
@@ -370,9 +370,9 @@ describe("чат U (флаг name_spelling): новое имя человека 
   it("имя вместо роли («отец» → «Ким Ён Хо») и правка лет — замены нет", async () => {
     const { ed, model, saved } = setup();
     const dad = model().nodes.find((n) => n.label?.ru === "папа")!;
-    expect((await ed.update(DEMO_FAMILY.id, dad.id, { name: "Ким Ён Хо" })).spelled).toBeUndefined();
+    expect((await ed.update(FIXTURE_FAMILY.id, dad.id, { name: "Ким Ён Хо" })).spelled).toBeUndefined();
     const wife = model().nodes.find((n) => n.label?.ru === "жена")!;
-    expect((await ed.update(DEMO_FAMILY.id, wife.id, { birthYear: "1943" })).spelled).toBeUndefined();
+    expect((await ed.update(FIXTURE_FAMILY.id, wife.id, { birthYear: "1943" })).spelled).toBeUndefined();
     expect(saved).toEqual([]);
   });
 });

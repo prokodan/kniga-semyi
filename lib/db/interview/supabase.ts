@@ -257,6 +257,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .is("parent_story_id", null)
       .neq("status", "skipped")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(EARLIER_STORIES);
     if (error) fail("прошлые ответы", error);
     return ((data ?? []) as Pick<Story, "transcript" | "followups">[]).reverse().map(storyAnswer).filter(Boolean);
@@ -270,6 +271,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .is("parent_story_id", null)
       .neq("status", "skipped")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(EARLIER_STORIES);
     if (error) fail("прошлые рассказы с разметкой", error);
     return ((data ?? []) as Pick<Story, "transcript" | "followups" | "touched">[])
@@ -286,6 +288,7 @@ export class SupabaseInterviewRepo implements InterviewRepo {
       .neq("status", "skipped")
       .not("facts", "is", null)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(60);
     if (error) fail("события прошлых глав", error);
     return ((data ?? []) as Pick<Story, "facts">[]).flatMap((r) => eventsOf(r.facts));

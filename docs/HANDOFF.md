@@ -31,14 +31,14 @@
 | Голоса главы по QR (#464, флаг `book_assembler`) | `/listen/chapter/<рассказчик>/<раздел>?s=<подпись>` — все голоса главы-раздела по порядку; один QR на главу в PDF | публично |
 | Киоск АКНЦ | `/kiosk` → `/kiosk/new`, `/kiosk/session/<id>`, `/kiosk/queue` | `KIOSK_PIN` |
 | Кабинет АКНЦ | `/center`, `/center/families`, `/center/volunteers`, `/center/archive` — только семьи киоска (#201) | `ADMIN_PIN` |
-| Пульт питча | `/admin` — ссылки демо, загрузка голосов демо, «Сбросить демо» | `ADMIN_PIN` |
+| Пульт питча | `/admin` — ссылки и голоса фикстуры, «Сбросить фикстуру» | `ADMIN_PIN` |
 | Админка «Семьи» | `/admin/families` — все семьи: источник, главы, книга, цена, ссылки с токеном (#201) | `ADMIN_PIN` |
 | Админка ИИ | `/admin/ai` — расход, квоты, модели, переключатели | `ADMIN_PIN` |
 | Главы сборщика | `/admin/chapters` — главы `book_chapters`: статусы, причины отказа, пробелы; «Собрать главы семьи сейчас» (все разделы семьи тем же путём, что таймер, без ожидания) | `ADMIN_PIN` |
 | Здоровье | `/api/health` — `ok`, режим ИИ, `stage_mode`, `env` (production / preview), `supabase_ref`, `ai_usage_sink` | публично |
 
 Демо-семья (для питча, не менять руками): токен `988bd31df831624a489e08054fa9e318b0a220ea821983e7d711d685803c827d`,
-пересоздаётся Actions → seed-demo или «Сбросить демо» в `/admin`.
+пересоздаётся Actions → seed-demo или «Сбросить фикстуру» в `/admin`.
 
 ИИ: роутер `ai.run(step)`; порядок моделей в таблице `ai_routes` (подбирает Actions → ai-models):
 Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровень, бюджет $5 / день, $10 / мес, без квот — #194) → OpenAI `gpt-5.4-mini` (платный резерв, #105);
@@ -70,7 +70,7 @@ Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровен
   workflow **staging-sync** при каждом push в main перезаписывает на main (#220; своих коммитов в `staging` не делать).
   Этот адрес — GitHub Secret `STAGING_URL` (smoke и seed-demo с `target: staging`). Здесь тестируем с телефона.
 - Пересеять staging: Actions → **seed-demo** → target `staging` (без ИИ; книгу PDF соберёт сайт из `STAGING_URL`, только если
-  его `/api/health` показывает ref staging, иначе — кнопка «Сбросить демо» в `/admin` превью). Демо прода это не трогает.
+  его `/api/health` показывает ref staging, иначе — кнопка «Сбросить фикстуру» в `/admin` превью). Демо прода это не трогает.
 - Проверить, куда смотрит сайт: `/api/health` → `env` и `supabase_ref` (первые 6 символов ref проекта, не ключ).
   На превью `ai_routes_match_prod`: `true` — маршруты ИИ = прод, `false` — разошлись (Actions → seed-demo target=staging
   или staging-sync), `null` — прод не ответил. Сам отпечаток — `ai_routes_hash` (маршруты + провайдеры без бюджетов).

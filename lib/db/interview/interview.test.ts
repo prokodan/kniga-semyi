@@ -38,6 +38,8 @@ type World = {
   repo: InterviewRepo;
   seed(o?: Seed): Promise<{ familyId: string; token: string; storytellerId: string }>;
   setFacts(storyId: string, facts: StoryFact[]): Promise<void>;
+  /** Явное время записи: порядок «прошлых ответов» не зависит от разрешения часов базы. */
+  setCreatedAt(storyId: string, iso: string): Promise<void>;
   setPeople(familyId: string, storytellerId: string, people: Person[]): Promise<void>;
   setChapters(familyId: string, storytellerId: string, chapters: Chapter[]): Promise<void>;
   setPacks(familyId: string, packs: string[]): Promise<void>;
@@ -204,7 +206,13 @@ function contract(name: string, make: () => Promise<World>) {
       const stories = await repo.earlierStories!(storytellerId);
       expect(stories.map((x) => x.answer)).toEqual(["Первый. Уточнение.", "Третий."]);
       expect(stories.every((x) => x.touched === null)).toBe(true);
-      for (let i = 0; i < 31; i++) await newStory(familyId, storytellerId, s.id, `many-${i}`, `Ответ ${i}.`);
+      // 31 подряд созданных записей: время задаём явно (по секунде), иначе в одну миллисекунду порядок не определён (#1031);
+      // все позже «Первого» и «Третьего», созданных по часам базы
+      const base = Date.now() + 60_000;
+      for (let i = 0; i < 31; i++) {
+        const story = await newStory(familyId, storytellerId, s.id, `many-${i}`, `Ответ ${i}.`);
+        await w.setCreatedAt(story.id, new Date(base + i * 1000).toISOString());
+      }
       const many = await repo.earlierAnswers!(storytellerId);
       expect(many).toHaveLength(30);
       expect(many.at(-1)).toBe("Ответ 30.");
@@ -360,6 +368,9 @@ contract("память", async () => {
     async setFacts(storyId, facts) {
       repo.stories.get(storyId)!.facts = facts;
     },
+    async setCreatedAt(storyId, iso) {
+      repo.stories.get(storyId)!.created_at = iso;
+    },
     async setPeople(_familyId, storytellerId, people) {
       repo.confirmed.set(
         storytellerId,
@@ -404,6 +415,9 @@ async function sqlWorld(): Promise<World> {
     async setFacts(storyId, facts) {
       await db.updateTable("stories").set({ facts: json(facts) }).where("id", "=", storyId).execute();
     },
+    async setCreatedAt(storyId, iso) {
+      await db.updateTable("stories").set({ created_at: iso }).where("id", "=", storyId).execute();
+    },
     async setPeople(familyId, _storytellerId, people) {
       let anchor: string | null = null;
       for (const p of people) {
@@ -445,6 +459,23 @@ describe("SqlInterviewRepo: особенности пути SQL", () => {
   });
   const repo = () => w.repo;
   const one = async <T>(q: string, args: unknown[] = []) => (await pg.query<T>(q, args)).rows[0]!;
+
+  it("прошлые ответы: при одинаковом created_at порядок задаёт id — один и тот же при каждом запросе (#1031)", async () => {
+    const { familyId, storytellerId } = await w.seed();
+    const ids: Record<string, string> = {};
+    for (const t of ["А.", "Б.", "В.", "Г."]) {
+      const story = await repo().createStory({ family_id: familyId, storyteller_id: storytellerId, session_id: null, question_id: `q-${t}`, block: "childhood", transcript: t });
+      ids[story.id] = t;
+    }
+    await pg.query("update stories set created_at = '2026-12-10 10:00:00.123900+00' where storyteller_id = $1", [storytellerId]);
+    const expected = Object.keys(ids)
+      .sort()
+      .map((id) => ids[id]);
+    for (let i = 0; i < 3; i++) {
+      expect(await repo().earlierAnswers!(storytellerId)).toEqual(expected);
+      expect((await repo().earlierStories!(storytellerId)).map((x) => x.answer)).toEqual(expected);
+    }
+  });
 
   it("состояние сессии пишется как jsonb: объект — object, массивы — array (не массив Postgres)", async () => {
     const { familyId, storytellerId } = await w.seed();

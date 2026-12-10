@@ -14,7 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
 
 const DIR = "e2e-screens/saas";
@@ -171,7 +171,7 @@ test("путь платящей семьи: книга → интервью → 
     const familyId = await familyIdByToken(token);
     const { data: teller, error: e1 } = await db.from("storytellers").select("id").eq("family_id", familyId).limit(1).single();
     expect(e1?.message ?? null).toBeNull();
-    const seeds = DEMO_STORY_SEEDS.filter((s) => s.block !== "roots");
+    const seeds = FIXTURE_STORY_SEEDS.filter((s) => s.block !== "roots");
     const rows = Array.from({ length: 12 }, (_, i) => {
       const s = seeds[i % seeds.length]!;
       return {

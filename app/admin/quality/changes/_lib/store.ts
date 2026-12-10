@@ -3,15 +3,15 @@ import "server-only";
 // service-ключ) и PR в GitHub (REST). Слияние и закрытие PR — только токеном QUALITY_MERGE_TOKEN из Vercel Env
 // (fine-grained: этот репозиторий, Pull requests + Contents — read and write). Читать PR и проверки можно и GITHUB_TOKEN
 // сайта, и без токена (репозиторий публичный).
-import { adminQuality } from "@/lib/db/admin";
-import type { FindingBrief as FindingBriefRow } from "@/lib/db/admin";
-import { rejectedFindingsPatch, type FindingComponent, type FindingSeverity, type QualityProposal, type RejectFindings } from "@/lib/quality/findings";
+import { digestRepoOrNull } from "@/lib/db/quality";
+import { chunks } from "@/lib/quality/digest-repo";
+import { rejectedFindingsPatch, type QualityFinding, type QualityProposal, type RejectFindings } from "@/lib/quality/findings";
 import type { CheckState, PrState } from "@/lib/quality/proposal-eval";
 
 const REPO = process.env.GITHUB_REPO ?? "prokodan/kniga-semyi";
 
-/** Находка для карточки предложения (тип — в порте lib/db/admin; компонент и важность — как в lib/quality/findings). */
-export type FindingBrief = Omit<FindingBriefRow, "component" | "severity"> & { component: FindingComponent; severity: FindingSeverity };
+/** Находка для карточки предложения: поля находки DigestRepo, что нужны карточке PR. */
+export type FindingBrief = Pick<QualityFinding, "id" | "pair" | "component" | "severity" | "summary" | "count" | "feedback_ids" | "fix">;
 
 type G = { __proposalsMemory?: QualityProposal[]; __findingsMemory?: { id: string; status: string; proposal_id: string | null }[] };
 
@@ -21,33 +21,34 @@ export async function loadProposals(opts: { pair?: string; statuses?: string[]; 
   findings: Map<string, FindingBrief>;
   memory: boolean;
 }> {
-  const db = adminQuality();
-  if (!db) {
+  const repo = digestRepoOrNull();
+  if (!repo) {
     const g = globalThis as G;
     const all = (g.__proposalsMemory ??= []).filter((p) => (!opts.pair || p.pair === opts.pair) && (!opts.statuses || opts.statuses.includes(p.status)));
     return { proposals: all.slice(0, opts.limit ?? 50), findings: new Map(), memory: true };
   }
-  const proposals = await db.proposals({ pair: opts.pair, statuses: opts.statuses, limit: opts.limit ?? 50 });
+  const proposals = await repo.proposals({ pair: opts.pair, statuses: opts.statuses, limit: opts.limit ?? 50 });
   const ids = [...new Set(proposals.flatMap((p) => p.findings ?? []))];
   const findings = new Map<string, FindingBrief>();
-  for (const f of await db.findingBriefs(ids)) findings.set(f.id, f as FindingBrief);
+  // по 100 id: findings() отдаёт не больше 500 строк за запрос
+  for (const part of chunks(ids)) for (const f of await repo.findings({ ids: part })) findings.set(f.id, f);
   return { proposals, findings, memory: false };
 }
 
 export async function getProposal(id: string): Promise<QualityProposal | null> {
-  const db = adminQuality();
-  if (!db) return ((globalThis as G).__proposalsMemory ?? []).find((p) => p.id === id) ?? null;
-  return db.proposal(id);
+  const repo = digestRepoOrNull();
+  if (!repo) return ((globalThis as G).__proposalsMemory ?? []).find((p) => p.id === id) ?? null;
+  return repo.proposal(id);
 }
 
 export async function updateProposal(id: string, patch: Partial<Pick<QualityProposal, "status" | "reject_reason" | "error">>): Promise<void> {
-  const db = adminQuality();
-  if (!db) {
+  const repo = digestRepoOrNull();
+  if (!repo) {
     const p = ((globalThis as G).__proposalsMemory ?? []).find((x) => x.id === id);
     if (p) Object.assign(p, patch, { updated_at: new Date().toISOString() });
     return;
   }
-  await db.patchProposal(id, patch);
+  await repo.updateProposal(id, patch);
 }
 
 /**
@@ -58,8 +59,8 @@ export async function releaseFindings(proposal: Pick<QualityProposal, "id" | "fi
   const ids = proposal.findings ?? [];
   if (!ids.length) return 0;
   const patch = rejectedFindingsPatch(choice);
-  const db = adminQuality();
-  if (!db) {
+  const repo = digestRepoOrNull();
+  if (!repo) {
     let n = 0;
     for (const f of (globalThis as G).__findingsMemory ?? [])
       if (ids.includes(f.id) && f.proposal_id === proposal.id) {
@@ -68,7 +69,7 @@ export async function releaseFindings(proposal: Pick<QualityProposal, "id" | "fi
       }
     return n;
   }
-  return db.releaseFindings(ids, proposal.id, patch);
+  return repo.releaseFindings(ids, proposal.id, patch);
 }
 
 /** Сколько отзывов за находками предложения (уникальные отзывы; у находки без списка — её count). */

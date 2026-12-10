@@ -19,6 +19,7 @@ import { env } from "@/lib/env";
 import { pseudo } from "@/lib/bot/privacy";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import {
+  CLOSED_COUNTER_KEY,
   fastView,
   REFRESH_JOB_ATTEMPTS,
   keyPayload,
@@ -57,8 +58,7 @@ export function closedLine(r: Pick<RefreshRow, "familyId" | "block" | "firstMark
   return `[chapter_fast] отметка закрыта предохранителем: ${fam}, раздел ${r.block}, ${hours} ч, ${why}`;
 }
 
-/** Ключ app_settings со счётчиком закрытий предохранителя: {"total": N, "last_at": ISO} (для бота). */
-export const CLOSED_COUNTER_KEY = "chapter_refresh_closed";
+export { CLOSED_COUNTER_KEY }; // ключ счётчика закрытий (для бота) — в ./refresh-core
 
 /** Прибавить n к счётчику закрытий. Сбой — только предупреждение: очередь от счётчика не зависит. */
 export async function countClosed(db: SupabaseClient, n: number, now = Date.now()): Promise<void> {

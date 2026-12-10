@@ -11,7 +11,7 @@ describe("vercel-ignore #402", () => {
 
   it("код и данные сайта — собираем", () => {
     for (const f of ["prompts/translate.md", "prompts/translate.kk.md", "content/questions/ko-review.md", "app/page.tsx",
-      "lib/db/index.ts", "eval/reviews/format.ts", "eval/reviews/sets/index.ts", "fixtures/demo/family.ts",
+      "lib/db/index.ts", "eval/reviews/format.ts", "eval/reviews/sets/index.ts", "fixtures/sample/family.ts",
       "package.json", "vercel.json", "next.config.ts", "supabase/migrations/x.sql", "scripts/vercel-ignore.mjs", "docs"]) {
       expect(isNoBuildPath(f), f).toBe(false);
     }

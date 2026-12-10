@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
 import translateFixture from "@/fixtures/ai/translate.json";
-import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED, startFirstStory, openFirstSection } from "./support";
 
 const SIZES = [
@@ -107,8 +107,8 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
 });
 
 test("демо RU + KR: разворот RU | KR как раньше", async ({ page }) => {
-  const story = DEMO_STORY_SEEDS.at(0)!;
-  await page.goto(`/chapter/${story.id}?token=${DEMO_FAMILY.access_token}`);
+  const story = FIXTURE_STORY_SEEDS.at(0)!;
+  await page.goto(`/chapter/${story.id}?token=${FIXTURE_FAMILY.access_token}`);
   await expect(page.getByRole("tab", { name: "한국어" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Қазақша" })).toHaveCount(0);
   await expect(page.getByText("우리 이야기")).toBeAttached();

@@ -50,6 +50,17 @@ const usage = (o: { provider?: string; status?: string; cost: number; at: string
 describe("SqlOpsData через createOps", () => {
   beforeEach(reset);
 
+  it("#913: счётчик закрытий предохранителя очереди пересборки — одна строка app_settings; нет строки — 0; значения чужих ключей не читаются", async () => {
+    await db.deleteFrom("app_settings").where("key", "in", ["chapter_refresh_closed", "other_key_913"]).execute();
+    const o = ops();
+    expect(await o.refreshClosed!()).toEqual({ total: 0, lastAt: null });
+    await db.insertInto("app_settings").values({ key: "other_key_913", value: json({ total: 99, last_at: ago(1) }) as never }).execute();
+    expect(await o.refreshClosed!()).toEqual({ total: 0, lastAt: null });
+    await db.insertInto("app_settings").values({ key: "chapter_refresh_closed", value: json({ total: 4, last_at: ago(90) }) as never }).execute();
+    expect(await o.refreshClosed!()).toEqual({ total: 4, lastAt: ago(90) });
+    await db.deleteFrom("app_settings").where("key", "in", ["chapter_refresh_closed", "other_key_913"]).execute();
+  });
+
   it("семьи: демо-счётчик, новые не демо по источнику (пустой источник и демо не в счёте)", async () => {
     await family({ demo: true });
     await family({ demo: true });

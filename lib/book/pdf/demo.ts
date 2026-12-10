@@ -100,7 +100,7 @@ export const DEMO_BOOK: Omit<BookInput, "voiceUrl"> = {
 // Вымышленная рассказчица-корё сарам, 1944 г. р., Кзыл-Орда; записана в киоске АКНЦ в Алматы. 13 глав по разделам
 // карты жизни — полная книга, как у Ким. Корейский — по prompts/translate.ko.md и docs/glossary.md (한다체, -시- о старших,
 // 아버지 / 어머니 о своих, 해라체 к внукам, корё мар эквивалентами глоссария, без кириллицы); носитель не проверял.
-// Сырые расшифровки, уточнения и факты — fixtures/demo/family.ts (DEMO_KIOSK_STORY_SEEDS).
+// Сырые расшифровки, уточнения и факты — fixtures/sample/family.ts (FIXTURE_KIOSK_STORY_SEEDS).
 
 function kch(n: number, s: Omit<ChapterStory, "id" | "status" | "parent_story_id" | "sort_order" | "created_at">): ChapterStory {
   const nn = n.toString().padStart(2, "0");

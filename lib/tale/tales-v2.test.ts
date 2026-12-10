@@ -404,18 +404,18 @@ describe("#532: подарок, покупка, одна перегенерац�
 
   it("демо-семья сцены: подарок открыт, перегенерации без счётчика", async () => {
     flags("little_story");
-    const { DEMO_FAMILY } = await import("@/fixtures/demo/family");
+    const { FIXTURE_FAMILY } = await import("@/fixtures/sample/family");
     const store = getFamilyStore() as MemoryFamilyStore;
     const id = await family(3);
     // та же семья под id демо: подменяем id в памяти
     const fam = store.families.get(id)!;
-    store.families.set(DEMO_FAMILY.id, { ...fam, id: DEMO_FAMILY.id });
-    for (const s of [...store.stories.values()].filter((x) => x.family_id === id)) store.stories.set(`demo-${s.id}`, { ...s, id: `demo-${s.id}`, family_id: DEMO_FAMILY.id });
-    for (const s of [...store.storytellers.values()].filter((x) => x.family_id === id)) store.storytellers.set(`demo-${s.id}`, { ...s, id: `demo-${s.id}`, family_id: DEMO_FAMILY.id });
-    const view = await createTale(DEMO_FAMILY.id);
+    store.families.set(FIXTURE_FAMILY.id, { ...fam, id: FIXTURE_FAMILY.id });
+    for (const s of [...store.stories.values()].filter((x) => x.family_id === id)) store.stories.set(`demo-${s.id}`, { ...s, id: `demo-${s.id}`, family_id: FIXTURE_FAMILY.id });
+    for (const s of [...store.storytellers.values()].filter((x) => x.family_id === id)) store.storytellers.set(`demo-${s.id}`, { ...s, id: `demo-${s.id}`, family_id: FIXTURE_FAMILY.id });
+    const view = await createTale(FIXTURE_FAMILY.id);
     expect(view.access).toMatchObject({ open: true, rewritesLeft: null });
-    await writeTale(DEMO_FAMILY.id, { again: true });
-    await expect(writeTale(DEMO_FAMILY.id, { again: true })).resolves.toMatchObject({ status: "ready" });
+    await writeTale(FIXTURE_FAMILY.id, { again: true });
+    await expect(writeTale(FIXTURE_FAMILY.id, { again: true })).resolves.toMatchObject({ status: "ready" });
   });
 });
 

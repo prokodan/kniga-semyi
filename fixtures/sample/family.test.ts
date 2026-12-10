@@ -3,12 +3,12 @@
 import { describe, expect, it } from "vitest";
 import { entityKey } from "@/lib/pipeline/entities";
 import { DEMO_KIOSK_BOOK, DEMO_KIOSK_STORIES } from "@/lib/book/pdf/demo";
-import { DEMO_ENTITIES, DEMO_KIOSK_ENTITIES, DEMO_KIOSK_STORY, DEMO_KIOSK_STORY_SEEDS, DEMO_KIOSK_STORYTELLER, DEMO_STORY_SEEDS, type DemoEntitySeed, type DemoStorySeed } from "./family";
+import { FIXTURE_ENTITIES, FIXTURE_KIOSK_ENTITIES, FIXTURE_KIOSK_STORY, FIXTURE_KIOSK_STORY_SEEDS, FIXTURE_KIOSK_STORYTELLER, FIXTURE_STORY_SEEDS, type FixtureEntitySeed, type FixtureStorySeed } from "./family";
 
 // основа слова: «Уштобе» → «уштоб», «Валентина» → «валентин» (падежи: «Валентиной», «Дальнем Востоке»)
 const stem = (w: string) => entityKey(w).split(" ").map((p) => (p.length > 4 ? p.slice(0, -2) : p));
 
-function entitiesMatchChapters(entities: DemoEntitySeed[], seeds: DemoStorySeed[]) {
+function entitiesMatchChapters(entities: FixtureEntitySeed[], seeds: FixtureStorySeed[]) {
   const byKey = new Map(seeds.map((s) => [s.key, s]));
   it("6–10 записей, имена без повторов", () => {
     expect(entities.length).toBeGreaterThanOrEqual(6);
@@ -30,30 +30,30 @@ function entitiesMatchChapters(entities: DemoEntitySeed[], seeds: DemoStorySeed[
   }
 }
 
-describe("DEMO_ENTITIES", () => entitiesMatchChapters(DEMO_ENTITIES, DEMO_STORY_SEEDS));
-describe("DEMO_KIOSK_ENTITIES", () => entitiesMatchChapters(DEMO_KIOSK_ENTITIES, DEMO_KIOSK_STORY_SEEDS));
+describe("FIXTURE_ENTITIES", () => entitiesMatchChapters(FIXTURE_ENTITIES, FIXTURE_STORY_SEEDS));
+describe("FIXTURE_KIOSK_ENTITIES", () => entitiesMatchChapters(FIXTURE_KIOSK_ENTITIES, FIXTURE_KIOSK_STORY_SEEDS));
 
 // #202: киоск «Ли Нина» — полная книга, как у Ким
 describe("демо киоска", () => {
   it("10–15 глав, разделы по карте жизни, вопросы банка без повторов, ID без повторов", () => {
-    expect(DEMO_KIOSK_STORY_SEEDS.length).toBeGreaterThanOrEqual(10);
-    expect(DEMO_KIOSK_STORY_SEEDS.length).toBeLessThanOrEqual(15);
-    expect(new Set(DEMO_KIOSK_STORY_SEEDS.map((s) => s.block)).size).toBe(8);
-    expect(new Set(DEMO_KIOSK_STORY_SEEDS.map((s) => s.question_id)).size).toBe(DEMO_KIOSK_STORY_SEEDS.length);
-    expect(new Set(DEMO_KIOSK_STORY_SEEDS.map((s) => s.id)).size).toBe(DEMO_KIOSK_STORY_SEEDS.length);
-    expect(new Set(DEMO_KIOSK_STORY_SEEDS.map((s) => s.key)).size).toBe(DEMO_KIOSK_STORY_SEEDS.length);
-    for (const s of DEMO_KIOSK_STORY_SEEDS) expect(s.question_id.startsWith(`${s.block}-`), s.key).toBe(true);
+    expect(FIXTURE_KIOSK_STORY_SEEDS.length).toBeGreaterThanOrEqual(10);
+    expect(FIXTURE_KIOSK_STORY_SEEDS.length).toBeLessThanOrEqual(15);
+    expect(new Set(FIXTURE_KIOSK_STORY_SEEDS.map((s) => s.block)).size).toBe(8);
+    expect(new Set(FIXTURE_KIOSK_STORY_SEEDS.map((s) => s.question_id)).size).toBe(FIXTURE_KIOSK_STORY_SEEDS.length);
+    expect(new Set(FIXTURE_KIOSK_STORY_SEEDS.map((s) => s.id)).size).toBe(FIXTURE_KIOSK_STORY_SEEDS.length);
+    expect(new Set(FIXTURE_KIOSK_STORY_SEEDS.map((s) => s.key)).size).toBe(FIXTURE_KIOSK_STORY_SEEDS.length);
+    for (const s of FIXTURE_KIOSK_STORY_SEEDS) expect(s.question_id.startsWith(`${s.block}-`), s.key).toBe(true);
   });
 
   it("асянди — прежняя история киоска (ID и ключ не изменились)", () => {
-    expect(DEMO_KIOSK_STORY.id).toBe("0de30000-0000-4000-8000-000000001101");
-    expect(DEMO_KIOSK_STORY.key).toBe("kiosk");
-    expect(DEMO_KIOSK_STORY.edit.title).toBe("Асянди для внучки");
+    expect(FIXTURE_KIOSK_STORY.id).toBe("0de30000-0000-4000-8000-000000001101");
+    expect(FIXTURE_KIOSK_STORY.key).toBe("kiosk");
+    expect(FIXTURE_KIOSK_STORY.edit.title).toBe("Асянди для внучки");
   });
 
   it("слова корё мар из словаря — в KR тем эквивалентом, что в словаре", () => {
-    const byKey = new Map(DEMO_KIOSK_STORY_SEEDS.map((s) => [s.key, s]));
-    for (const e of DEMO_KIOSK_ENTITIES.filter((x) => x.kind === "word"))
+    const byKey = new Map(FIXTURE_KIOSK_STORY_SEEDS.map((s) => [s.key, s]));
+    for (const e of FIXTURE_KIOSK_ENTITIES.filter((x) => x.kind === "word"))
       for (const k of e.stories) expect(byKey.get(k)!.translate.text_ko, `${e.name_ru} в ${k}`).toContain(e.name_ko);
   });
 
@@ -67,7 +67,7 @@ describe("демо киоска", () => {
 
   it("книга — бабушка, рассказчица та же, что в базе", () => {
     expect(DEMO_KIOSK_BOOK.elder).toBe("grandmother");
-    expect(DEMO_KIOSK_BOOK.storyteller.name).toBe(DEMO_KIOSK_STORYTELLER.name);
-    expect(DEMO_KIOSK_BOOK.storyteller.birth_year).toBe(DEMO_KIOSK_STORYTELLER.birth_year);
+    expect(DEMO_KIOSK_BOOK.storyteller.name).toBe(FIXTURE_KIOSK_STORYTELLER.name);
+    expect(DEMO_KIOSK_BOOK.storyteller.birth_year).toBe(FIXTURE_KIOSK_STORYTELLER.birth_year);
   });
 });

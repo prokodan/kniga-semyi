@@ -1,10 +1,10 @@
 name: seed-demo
 
-# Фикстура «демо v1» (I12; «Семья Ким · пример» и киоск «Ли») — главы, сказка, книга PDF — ТОЛЬКО на staging (2B).
+# Фикстура (I12; «Семья Ким · пример» и киоск «Ли») — главы, сказка, книга PDF — ТОЛЬКО на staging (2B).
 # В проде её больше нет: демо прода — «Пак» и «Хан» (lib/demo), их не пересоздают; старые демо удалены delete-families
 # (include_demo). Вход target оставлен одним вариантом, чтобы запуск не уехал в прод по привычке; скрипт сам откажет
-# без SEED_DEMO_TARGET=staging (lib/demo → seedDemoBlocked), а кнопка «Сбросить демо» в /admin прода скрыта.
-# Только вручную: Actions → seed-demo → Run workflow. Локально: `npm run seed:demo` на локальной базе (supabase start).
+# без SEED_DEMO_TARGET=staging (lib/demo → seedDemoBlocked), а кнопка «Сбросить фикстуру» в /admin прода скрыта.
+# Только вручную: Actions → seed-demo → Run workflow. Локально: `npm run seed:fixture` на локальной базе (supabase start).
 # #211: база превью (секреты STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY), всегда без ИИ.
 # Книгу PDF собирает сайт: только если задан секрет STAGING_URL и его /api/health показывает ref базы staging
 # (иначе превью смотрит в другую базу → --skip-book).
@@ -80,7 +80,7 @@ jobs:
             echo "staging: книгу соберёт $site (база $have)"
           else
             flags="--skip-book"
-            echo "::notice::staging: книга PDF не собрана — ${site:+сайт смотрит в базу «${have:-?}», а staging = «$ref»}${site:-секрет STAGING_URL не задан}. Соберите позже: «Сбросить демо» в /admin превью."
+            echo "::notice::staging: книга PDF не собрана — ${site:+сайт смотрит в базу «${have:-?}», а staging = «$ref»}${site:-секрет STAGING_URL не задан}. Соберите позже: «Сбросить фикстуру» в /admin превью."
           fi
           echo "flags=$flags" >> "$GITHUB_OUTPUT"
 
@@ -101,8 +101,8 @@ jobs:
           fi
           npx tsx scripts/demo-assets-sync.ts
 
-      - name: npm run seed:demo (staging)
-        run: npm run seed:demo -- ${{ steps.pick.outputs.flags }}
+      - name: npm run seed:fixture (staging)
+        run: npm run seed:fixture -- ${{ steps.pick.outputs.flags }}
 
       - name: Настройки ИИ staging = прод (#222)
         env:

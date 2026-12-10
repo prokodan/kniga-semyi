@@ -93,4 +93,4 @@ ${person(170, 470, 0.65, "#8c6fa0")}
 ${person(860, 470, 0.65, "#e7743e")}
 `);
 
-export const DEMO_TALE_ART: readonly string[] = [p0, p1, p2, p3];
+export const FIXTURE_TALE_ART: readonly string[] = [p0, p1, p2, p3];

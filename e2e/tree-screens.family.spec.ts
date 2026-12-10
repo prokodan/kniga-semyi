@@ -1,5 +1,5 @@
 // #277 древо 2.0: снимки 390 × 844, 430 × 932, 820 × 1180 + страницы древа в PDF — артефакт kiosk-screens, папка tree/.
-// Демо Ким и Ли Нина (seed:demo) и синтетическая семья на 40 человек с длинными именами: фикстура
+// Демо Ким и Ли Нина (seed:fixture) и синтетическая семья на 40 человек с длинными именами: фикстура
 // lib/tree/fixtures/big-family.ts, создаётся ТОЛЬКО в локальной базе e2e (в staging и прод не попадает).
 // Проверки: рассказчик и супруга целиком в окне древа, имя не обрезано сверху, страница вбок не листается,
 // кнопки ≥ 48 px; «+ ещё» у большой семьи; «Списком»; фото человека (#269) → в карточке и в PDF.
@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { DEMO_FAMILY, DEMO_KIOSK_FAMILY } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY } from "@/fixtures/sample/family";
 import { bigFamily, BIG_FAMILY_ID, BIG_STORYTELLER_ID, bigId } from "@/lib/tree/fixtures/big-family";
 
 const DIR = "e2e-screens/tree";
@@ -91,7 +91,7 @@ async function openTree(page: Page, token: string, size: (typeof SIZES)[number])
 
 test("древо 2.0: демо Ким — три размера, фото жены, PDF", async ({ page }) => {
   test.setTimeout(150_000);
-  const T = DEMO_FAMILY.access_token;
+  const T = FIXTURE_FAMILY.access_token;
   for (const size of SIZES) {
     await openTree(page, T, size);
     await expectInView(page, /^Ким Чер Су,/);
@@ -130,19 +130,19 @@ test("древо 2.0: демо Ким — три размера, фото жен
   // PDF: пересобрать (фото жены — на странице древа) и снять страницы древа в PNG
   let built = 0;
   for (let i = 0; i < 12 && built !== 200; i++) {
-    const r = await page.request.post(`/api/books/${DEMO_FAMILY.id}/build?token=${T}`);
+    const r = await page.request.post(`/api/books/${FIXTURE_FAMILY.id}/build?token=${T}`);
     built = r.status();
     if (built === 409) await page.waitForTimeout(5000); // книгу собирает соседний тест
     else expect(built, await r.text()).toBe(200);
   }
-  const pdf = await page.request.get(`/api/books/${DEMO_FAMILY.id}/pdf?token=${T}`);
+  const pdf = await page.request.get(`/api/books/${FIXTURE_FAMILY.id}/pdf?token=${T}`);
   expect(pdf.status()).toBe(200);
   mkdirSync(DIR, { recursive: true });
   writeFileSync(`${DIR}/kim-book.pdf`, await pdf.body());
 });
 
 test("древо 2.0: Ли Нина (киоск)", async ({ page }) => {
-  const T = DEMO_KIOSK_FAMILY.access_token;
+  const T = FIXTURE_KIOSK_FAMILY.access_token;
   for (const size of [SIZES[0], SIZES[2]]) {
     await openTree(page, T, size);
     await expectInView(page, /^Ли Нина/);

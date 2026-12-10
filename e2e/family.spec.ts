@@ -5,10 +5,10 @@ import { expect, test } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
-import { DEMO_ENTITIES, DEMO_FAMILY, DEMO_STORY_SEEDS, DEMO_TALE } from "@/fixtures/demo/family";
+import { FIXTURE_ENTITIES, FIXTURE_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_TALE } from "@/fixtures/sample/family";
 import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, openFirstSection, startFirstStory, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
 
-const T = DEMO_FAMILY.access_token;
+const T = FIXTURE_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
 const FOLLOWUP =
   /^А (сколько вам тогда было лет и где это было|где это было — какое это было место|примерно в каком году это было|кто был рядом с вами тогда|как звали этого человека|чем тогда занимались в вашей семье|что вам особенно запомнилось(?: о [^—?]+)? — может, какая-то мелочь)\?$/;
@@ -86,7 +86,7 @@ test("новая семья: старт → согласие → ответ → 
 });
 
 test("демо: правка черновика → глава с новым заголовком", async ({ page }) => {
-  const story = DEMO_STORY_SEEDS.at(-1)!;
+  const story = FIXTURE_STORY_SEEDS.at(-1)!;
   const title = `${story.edit.title} · ${test.info().project.name} ${Date.now().toString(36)}`;
   // В правку попадают кнопкой из главы, а не по адресу.
   await page.goto(`/chapter/${story.id}?token=${T}`);
@@ -105,7 +105,7 @@ test("демо: правка черновика → глава с новым з�
 test("демо: словарь имён заполнен (seed-demo, #125)", async ({ page }) => {
   await page.goto(`/f/${T}/names`);
   await expect(page.getByRole("heading", { name: /Словарь имён/ })).toBeVisible();
-  for (const e of DEMO_ENTITIES.filter((x) => x.kind !== "word").slice(0, 3)) {
+  for (const e of FIXTURE_ENTITIES.filter((x) => x.kind !== "word").slice(0, 3)) {
     await expect(page.getByText(new RegExp(`^${e.name_ru}`)).first()).toBeVisible();
   }
   await expect(page.getByText("우슈토베").first()).toBeVisible();
@@ -163,11 +163,11 @@ test("демо: оплата (демо) → допы → сказка", async ({
     await expect(page.getByRole("heading", { level: 1, name: "История для самых маленьких" })).toBeVisible();
     // #327: демо общее для iPhone и Android — второй прогон видит сказку уже «написанной заново» первым
     const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const title = new RegExp(`^(${esc(DEMO_TALE.title)}|${esc(taleFixture.title)})$`);
+    const title = new RegExp(`^(${esc(FIXTURE_TALE.title)}|${esc(taleFixture.title)})$`);
     await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
     await page.getByRole("button", { name: "Следующая страница" }).click();
     await expect(page.getByAltText("Картинка к странице 1")).toBeVisible();
-    await expect(page.getByText(`1 / ${DEMO_TALE.pages.length}`)).toBeVisible();
+    await expect(page.getByText(`1 / ${FIXTURE_TALE.pages.length}`)).toBeVisible();
 
     await page.getByRole("button", { name: "Написать сказку заново" }).click();
     await expect(page.getByRole("heading", { level: 2, name: taleFixture.title })).toBeVisible({ timeout: 60_000 });

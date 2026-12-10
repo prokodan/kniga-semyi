@@ -2,7 +2,6 @@
 // Интерфейсы без Kysely и supabase-js: прежние запросы — supabase*.ts (перенесены без изменений), новые — sql*.ts (Kysely).
 // Логика админки (сборка строк, имена по приватности, лимит PIN, разбор маршрутов ИИ) осталась в app/admin — здесь только данные.
 // Любой метод при сбое базы бросает Error("<таблица>: <текст>") — текст без данных семьи; вызывающий решает, что показать.
-import type { QualityProposal } from "@/lib/quality/findings";
 import type { BookChapter, BookLang, BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
 import type { SpineState } from "@/lib/interview/spine";
 
@@ -162,20 +161,6 @@ export type AdminQualityRun = { id: string; kind: string; ref_id: string; commit
 export type AdminQualityText = { id: string; event?: string; nuance_tags?: string[]; persona_id?: string };
 export type AdminQualityPersona = { id: string; name: string; bio?: string };
 
-export interface FindingBrief {
-  id: string;
-  pair: string;
-  component: string;
-  severity: string;
-  summary: string;
-  count: number;
-  feedback_ids: string[];
-  /** #465: «было → стало» в карточке PR */
-  fix?: { wrong?: string; right?: string } | null;
-}
-
-export type ProposalStatePatch = Partial<Pick<QualityProposal, "status" | "reject_reason" | "error">>;
-
 export interface AdminQualityDb {
   /** Открытые (new) находки пары: что исправлять (fix) и о чём (summary). */
   pairFindings(pair: string, limit: number): Promise<{ fix?: { wrong?: string; right?: string } | null; summary?: string }[]>;
@@ -186,10 +171,4 @@ export interface AdminQualityDb {
   personasByIds(ids: readonly string[]): Promise<AdminQualityPersona[]>;
   /** id текста банка (quality_texts) по строке quality_items — через прогон kind = text. */
   textIdOfItem(itemRef: string): Promise<string | null>;
-  proposals(opts: { pair?: string; statuses?: readonly string[]; limit: number }): Promise<QualityProposal[]>;
-  proposal(id: string): Promise<QualityProposal | null>;
-  patchProposal(id: string, patch: ProposalStatePatch): Promise<void>;
-  findingBriefs(ids: readonly string[]): Promise<FindingBrief[]>;
-  /** Находки предложения → patch (скрыть / вернуть в новые); трогаем только ещё привязанные к этому предложению. Сколько изменено. */
-  releaseFindings(ids: readonly string[], proposalId: string, patch: { status: string; proposal_id?: null }): Promise<number>;
 }

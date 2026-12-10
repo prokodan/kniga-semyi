@@ -1,9 +1,9 @@
 // #824: своя 404 по-русски вместо чёрной английской — с «К книге», если в пути токен семьи.
 import { expect, test } from "@playwright/test";
-import { DEMO_FAMILY } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY } from "@/fixtures/sample/family";
 
 test("несуществующая глава семьи → «Такой страницы нет» и «К книге»", async ({ page }) => {
-  const token = DEMO_FAMILY.access_token;
+  const token = FIXTURE_FAMILY.access_token;
   await page.goto(`/f/${token}/chapter/nonexistent`);
   await expect(page.getByRole("heading", { name: "Такой страницы нет" })).toBeVisible();
   await expect(page.getByText("This page could not be found")).toHaveCount(0);

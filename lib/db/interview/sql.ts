@@ -451,6 +451,7 @@ export class SqlInterviewRepo implements InterviewRepo {
         .where("parent_story_id", "is", null)
         .where("status", "<>", "skipped")
         .orderBy("created_at", "desc")
+        .orderBy("id", "desc")
         .limit(EARLIER_STORIES)
         .execute(),
     );
@@ -467,6 +468,7 @@ export class SqlInterviewRepo implements InterviewRepo {
         .where("parent_story_id", "is", null)
         .where("status", "<>", "skipped")
         .orderBy("created_at", "desc")
+        .orderBy("id", "desc")
         .limit(EARLIER_STORIES)
         .execute(),
     );
@@ -486,6 +488,7 @@ export class SqlInterviewRepo implements InterviewRepo {
         .where("status", "<>", "skipped")
         .where("facts", "is not", null)
         .orderBy("created_at", "desc")
+        .orderBy("id", "desc")
         .limit(60)
         .execute(),
     );

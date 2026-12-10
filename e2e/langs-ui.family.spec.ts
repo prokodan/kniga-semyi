@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import editFixture from "@/fixtures/ai/edit.json";
 import kkFixture from "@/fixtures/ai/translate.kk.json";
-import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, SAVED_ADD, SAVED_WAIT, SAVED, startFirstStory, openFirstSection } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -173,8 +173,8 @@ for (const c of CASES) {
 
 test("демо RU + KR: корейские подписи на месте", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  const story = DEMO_STORY_SEEDS.at(0)!;
-  const token = DEMO_FAMILY.access_token;
+  const story = FIXTURE_STORY_SEEDS.at(0)!;
+  const token = FIXTURE_FAMILY.access_token;
 
   await page.goto(`/chapter/${story.id}?token=${token}`);
   await expect(page.getByText("카메라를 대면 목소리를 들을 수 있어요")).toBeVisible();

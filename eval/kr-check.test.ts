@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { QUESTIONS } from "@/content/questions/bank";
-import { DEMO_ENTITIES } from "@/fixtures/demo/family";
+import { FIXTURE_ENTITIES } from "@/fixtures/sample/family";
 import { DEMO_STORIES } from "@/lib/book/pdf/demo";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
@@ -239,7 +239,7 @@ describe("#121: одно имя — одно написание (словарь 
     expect(nameSpellingFlags(chapter("Учила Анна Петровна.", "안나 선생님이 가르치셨다."), names).map((x) => x.ru)).toEqual(["Анна Петровна"]);
   });
   it("демо-главы: словарь демо-семьи и тексты глав сходятся", () => {
-    const demo = DEMO_ENTITIES.filter((e) => e.kind !== "word").map((e) => ({ ru: e.name_ru, ko: e.name_ko }));
+    const demo = FIXTURE_ENTITIES.filter((e) => e.kind !== "word").map((e) => ({ ru: e.name_ru, ko: e.name_ko }));
     const flags = DEMO_STORIES.flatMap((s, i) => nameSpellingFlags(chapter(s.text_ru ?? "", s.text_ko ?? "", { id: `demo-${i + 1}` }), demo));
     expect(flags).toEqual([]);
   });

@@ -146,11 +146,11 @@ async function drive(id: string, token: string, first: Record<string, unknown>):
 async function main() {
   // "*": book_langs / labs появились миграциями — до migrate запрос не должен падать
   const all = await rest<{ id: string; is_demo: boolean; source: "family" | "kiosk"; book_langs?: string[] | null; labs?: string[] | null }[]>(`families?select=*&${notSeededDemoFilter()}&limit=1000`);
-  // 2B: отсеяна только фикстура демо v1 (её пересоздаёт seed-demo) — её не трогаем ни при каком выборе. Демо v2+ («Пак», «Хан»,
+  // 2B: отсеяна только фикстура (её пересоздаёт seed-demo) — её не трогаем ни при каком выборе. Демо v2+ («Пак», «Хан»,
   // is_demo = true) чиним как все семьи: иначе их книги отстанут от починок.
   const families = ALL_FAMILIES ? all : all.filter((f) => SEL.some((s) => f.id.startsWith(s)));
   const flagsNote = await loadSiteFlags();
-  log(`# repair-chapters · ${TARGET} · ${new Date().toISOString()} · ${APPLY ? "ПЕРЕСБОРКА" : "dry run"} · семей: ${families.length} (без фикстуры демо v1) · причины: ${[...REASONS].join(", ")}`);
+  log(`# repair-chapters · ${TARGET} · ${new Date().toISOString()} · ${APPLY ? "ПЕРЕСБОРКА" : "dry run"} · семей: ${families.length} (без фикстуры) · причины: ${[...REASONS].join(", ")}`);
   log(flagsNote);
 
   type Plan = { id: string; q: string | null; why: string; body: Record<string, unknown>; paid: boolean };
