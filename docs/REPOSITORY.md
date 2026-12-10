@@ -19,6 +19,7 @@ supabase-js → PostgREST (HTTPS-круг и служебные оператор
 | тесты | `sql.test.ts` (типы, транзакция, откат, вложенность, очередь, пул), `schema.test.ts` (schema.ts не устарел), `guard.test.ts` (правила §2), `pg.test.ts` (настоящий pg + Postgres, в CI пропускается) |
 | пилот | `lib/db/bot/` — хранилище бота (`bot_users`, `bot_settings`): `sql.ts` (Kysely), `supabase.ts` (прежний путь, перенесён без изменений), `index.ts` (`botStore()`), `store.test.ts` (контракт на память и Kysely) |
 | область `family` (А3б) | `lib/db/family/` — `types.ts`, `supabase.ts` (прежний `SupabaseFamilyStore`, без изменений), `sql.ts` (`SqlFamilyStore`, журнал доступа), `tokens-sql.ts` (ссылки семей), `index.ts` (`familyBackend()`); `lib/db/cache/` — кэш ИИ и очередь пересборки (`select.ts` выбирает путь лениво, без `server-only` для кода вне сервера); тесты `family.test.ts` |
+| область `interview` (А3-4) | `lib/db/interview/` — `supabase.ts` (прежний `SupabaseInterviewRepo`, без изменений; плюс `familySource`), `sql.ts` (`SqlInterviewRepo`, `loadNameHintsSql`), `edited.ts` / `names.ts` (прежние `familyEditedIn`, `markFamilyEditedIn`, `loadNameHints` на supabase-js — старые пути `lib/interview/edited` и `names-db` остались реэкспортами для конвейера и решений), `index.ts` (`interviewRepo()`); интерфейс, память и чистые помощники — `lib/interview/repo.ts`; тесты `interview.test.ts` |
 | область `api` (А3б) | `lib/db/api/<киоск, центр, архивы, checkout, языки, ручки>/{core,supabase,sql}.ts`, `index.ts` (`apiBackend()`, `kioskDbStore()` и др.); тесты `api.test.ts` |
 
 Зависимости: `kysely` (построитель запросов с типами, без кодогенерации в рантайме, без своих зависимостей) и `pg`
@@ -133,13 +134,13 @@ Settings → Database → SSL Configuration), иначе без проверки
 | 1 | ✅ А3б: `lib/db/*` (access, tokens, ai-cache, access-log, refresh-queue; `photos` — порт хранилища А3а) | 39 → 0 (в lib/db) | — | 5 | Sonnet | область `family`, `prod: false`; вход семьи; `refresh-queue` — захват через `for update skip locked` (помощник в `lib/db/sql`) |
 | 2 | ✅ А3б: ручки семьи `app/api/*` (kiosk 19, center 14, families 5, checkout 3, voice 3, stories 2, ai 1, chapter-status 1) | 48 → 0 | — | 6 | Sonnet | область `api`, `prod: false`; `health` (3) — в № 9 |
 | 3 | `lib/pipeline` | 29 | — | 5 | Sonnet | состояние конвейера; согласовать с очередью `jobs` (А2б) |
-| 4 | `lib/interview` | 32 | — | 5 | Sonnet | |
+| 4 | ✅ А3-4: `lib/interview` (repo, names-db, edited, index) | 32 → 0 | — | 5 | Sonnet | область `interview`, `prod: false`; `sessions.state` — только `json()`; `stories.duration_sec` → `Number()`; NULL в nullable jsonb — настоящий NULL |
 | 5 | `lib/book` (+ `components` 1, `app/listen` 1) | 55 | 3 | 6 + 6 | Opus | `chapter_refresh_mark / _claim / _finish` → `withTx`; хаб книги — до 11 последовательных запросов → меньше кругов |
 | 6 | `lib/voice` 21, `lib/tale` 17, `lib/tree` 11, `lib/decisions` 11, `lib/entities` 6, прочие `lib/*` 6 | 72 | — | 8 | Sonnet | можно двумя чатами |
 | 7 | `app/admin` | 86 | — | 7 | Sonnet | после обезличивания (ADR 0003) |
 | 8 | `lib/quality` 37, `lib/bot` (ops) 8, `lib/ai` 7 | 52 | 3 (`bot`) | 6 | Sonnet | `rpc` `bot_limits` и др. читают системные таблицы — вызов функции через помощник в `lib/db/sql` |
 | 9 | `scripts` 36, `app/api/health` 3, `lib/analytics` | 39 | 3 | 5 | Sonnet | `rpc` метрик (`lib/analytics`) — так же; скрипты с содержимым семей — в воркер региона (А2) |
-| | **итого (после А3б: 360 в `.from`, 408 до)** | **360** | 6 | **≈ 59 ч** | | |
+| | **итого (после А3-4: 328 в `.from`; А3б — 360, до — 408)** | **328** | 6 | **≈ 54 ч** | | |
 
 Каждая строка — по шаблону §5; `prod: true` — отдельным маленьким PR после staging.
 
@@ -153,3 +154,5 @@ Settings → Database → SSL Configuration), иначе без проверки
 - Регион kz1 (А2в): там свой пулер (PgBouncer / Odyssey) в transaction mode — те же правила §2 п. 6.
 
 **Сделано А3б (10.12):** строки 1–2 — `.from` вне `lib/db` 408 → 360. В областях `family` и `api` осталось на supabase-js: `loadStoryTexts` и `loadFastView` (`lib/book`, № 5), `tokenService(db)` для `lib/pipeline` и `lib/interview` (№ 3, 4), `tokenHealth` (`/api/health`, № 9), вызовы `lib/ai` с клиентом (№ 8). Включение в Production — отдельные PR `prod: true` для `family` и `api` после staging.
+
+**Сделано А3-4 (10.12):** строка 4 — `.from` вне `lib/db` 360 → 328 (−32). Область `interview`: `sessions` (в том числе `state` jsonb), основные рассказы и их уточнения, карточка рассказчика, подтверждённые имена и словарь для подсказок, пробелы глав (`book_chapters`, чтение), оплата книги (`demo_orders`), контекст флага семьи (`labs` / `source`). Ловушки, найденные при переводе (в тестах `lib/db/interview/interview.test.ts`): (1) **граница «после последней записи»** — pg отдаёт время с миллисекундами, в базе микросекунды; сравнение с усечённой строкой пустило бы сессию, начатую раньше записи, — сравнение сделано подзапросом по самой записи; (2) **`null` в nullable jsonb** (`deferred_followup`, `touched`) — настоящий NULL, а `json(null)` дал бы jsonb `'null'`; (3) **`undefined` в патче истории** supabase-js выбрасывал из тела запроса — на Kysely выбрасываем сами, иначе пустой `set`; (4) `stories.duration_sec` numeric → `Number()`; (5) порядок `earlierEvents` в базе — от новых к старым, в памяти — от старых (интервью использует как множество). На supabase-js осталось: `tokenService(db)` для `lib/pipeline` (№ 3 — `loadNameHints` и `familyEditedIn` зовёт конвейер, их прежние пути не менялись), `markFamilyEditedIn` (`app/api/stories/[id]/edit`, `lib/decisions`) и `familyEditedIn` (`components/chapter`) — они берут клиент supabase-js у вызывающего. Включение в Production — отдельный PR `prod: true` после staging.

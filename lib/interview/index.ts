@@ -9,23 +9,23 @@ import "server-only";
 // ИИ — только через роутер (@/lib/ai). Без Supabase — память процесса (локальная разработка).
 import { after } from "next/server";
 import { ai } from "@/lib/ai";
-import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
+import { interviewRepo } from "@/lib/db/interview";
 import { hasRight, paymentsV2 } from "@/lib/payments/server";
 import { flagFor } from "@/lib/source-flag";
-import { type FamilySource, type SourceCtx } from "@/lib/source-rules";
+import { type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
 import { createInterview, type Interview } from "./engine";
 import type { LineLang } from "./question-line";
-import { MemoryInterviewRepo, SupabaseInterviewRepo, type InterviewRepo } from "./repo";
+import { MemoryInterviewRepo, type InterviewRepo } from "./repo";
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo };
 let instance: Interview | null = null;
 
 function getRepo(): InterviewRepo {
-  const db = getDbOrNull();
-  // #233: банк вопросов по культурным пакетам семьи
-  if (db) return new SupabaseInterviewRepo(db);
+  // #233: банк вопросов по культурным пакетам семьи. А3-4: база — Kysely (флаг repo_sql + DATABASE_URL) или supabase-js
+  const dbRepo = interviewRepo();
+  if (dbRepo) return dbRepo;
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo(); // переживает hot-reload в dev
   g.__interviewMemoryRepo.resume = true; // #413: как в базе — продолжаем открытую сессию
   g.__interviewMemoryRepo.packsResolver ??= memoryPacks;
@@ -60,15 +60,14 @@ function memoryPacks(familyId: string): string[] | null {
  * решает окружение. В памяти — из локального хранилища.
  */
 async function sourceCtxOf(familyId: string): Promise<SourceCtx> {
-  const db = getDbOrNull();
-  if (!db) {
+  const dbRepo = interviewRepo();
+  if (!dbRepo) {
     const store = getFamilyStore();
     const f = store instanceof MemoryFamilyStore ? store.families.get(familyId) : undefined;
     return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
   }
-  // "*": labs — колонка из миграции #223; ошибка / нет семьи — решает окружение
-  const { data } = await db.from("families").select("*").eq("id", familyId).maybeSingle();
-  const f = data as { labs?: string[]; source?: FamilySource } | null;
+  // labs — колонка из миграции #223; ошибка / нет семьи — решает окружение
+  const f = (await dbRepo.familySource?.(familyId)) ?? null;
   return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
 }
 
