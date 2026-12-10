@@ -6,6 +6,8 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { kioskDayStart } from "@/app/api/kiosk/_lib/pin";
+import { CENTER_ORG, type OrgAction } from "@/lib/authz";
+import { allowed } from "@/lib/authz/server";
 import { ok } from "../../_family/http";
 import { CenterError, getCenterSource } from "./source";
 import { isCenter, isCenterConfigured } from "./session";
@@ -16,14 +18,17 @@ export { isCenter as isCenterAdmin, isCenterConfigured };
 
 export class CenterAuthError extends Error {}
 
-/** Для страниц кабинета: без входа — на экран PIN. */
-export async function requireCenter(): Promise<void> {
-  if (!(await isCenter())) redirect("/center");
+/** S1в: права кабинета — lib/authz (центр: org_view, org_archive, org_manage). */
+const centerCan = (action: OrgAction) => allowed("center", { action, org: CENTER_ORG });
+
+/** Для страниц кабинета: без входа (или без права) — на экран PIN. */
+export async function requireCenter(action: OrgAction = "org_view"): Promise<void> {
+  if (!(await centerCan(action))) redirect("/center");
 }
 
 /** Для ручек кабинета. */
-export async function requireCenterApi(): Promise<void> {
-  if (!(await isCenter())) throw new CenterAuthError("Нужно войти по PIN центра на /center");
+export async function requireCenterApi(action: OrgAction = "org_view"): Promise<void> {
+  if (!(await centerCan(action))) throw new CenterAuthError("Нужно войти по PIN центра на /center");
 }
 
 export function centerError(e: unknown) {

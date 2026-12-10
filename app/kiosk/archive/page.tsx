@@ -13,7 +13,7 @@ const years = (f: { birthYear: number | null; birthPlace: string | null }) => [f
 // /kiosk/archive — «Архив»: семьи киоска, согласившиеся на архив АКНЦ, и их главы RU | KR. Только чтение, без ссылок
 // на книгу семьи и без голоса (см. app/api/kiosk/_lib/archive.ts). «▶ Показ» — полноэкранная витрина для зала.
 export default async function KioskArchivePage() {
-  await requireKiosk();
+  await requireKiosk("org_archive");
   const families = await loadShow();
   const chapters = families.reduce((n, f) => n + f.chapters.length, 0);
 

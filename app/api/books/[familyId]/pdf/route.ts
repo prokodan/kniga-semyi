@@ -25,7 +25,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ familyId: strin
         },
       });
     }
-    const view = await requireFamily(url.searchParams.get("token") ?? req.headers.get("x-family-token") ?? undefined);
+    const view = await requireFamily(url.searchParams.get("token") ?? req.headers.get("x-family-token") ?? undefined, "read");
     if (view.family.id !== familyId) throw new AccessError("forbidden", "Ссылка семьи не подходит к этой книге");
     const download = url.searchParams.get("download") === "1";
     const file = await bookPdf(familyId, { download });

@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
     const token = familyToken(req, raw);
-    const view = await requireFamily(token);
+    const view = await requireFamily(token, "record");
     const body = Body.parse(raw ?? {});
     const st = findStoryteller(view, body.storytellerId);
     if (!(await recordingAllowed(view, st))) throw new AccessError("consent_required", "Сначала нужно согласие рассказчика на запись");

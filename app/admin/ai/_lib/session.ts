@@ -1,15 +1,16 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { env } from "@/lib/env";
-import { ADMIN_COOKIE, ADMIN_SESSION_HOURS, makeSessionToken, verifySessionToken } from "./pin";
+import { allowed, STAFF_VIEW } from "@/lib/authz/server";
+import { ADMIN_COOKIE, ADMIN_SESSION_HOURS, makeSessionToken } from "./pin";
 
 export function isAdminConfigured(): boolean {
   return Boolean(env.adminPin());
 }
 
+/** Вход в админку — через lib/authz (S1в): ADMIN_PIN → суперадмин, право service_view. Действия с семьёй — authorize(). */
 export async function isAdmin(): Promise<boolean> {
-  const jar = await cookies();
-  return verifySessionToken(env.adminPin(), jar.get(ADMIN_COOKIE)?.value);
+  return allowed("staff", STAFF_VIEW);
 }
 
 /** Secure — только для HTTPS (Vercel всегда https). На http://localhost (next start, e2e, телефон по Wi-Fi) Safari

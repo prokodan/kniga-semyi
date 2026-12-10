@@ -3,20 +3,22 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { env } from "@/lib/env";
-import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE, kioskDayEnd, makeKioskToken, verifyKioskToken } from "./pin";
+import { CENTER_ORG, type OrgAction } from "@/lib/authz";
+import { allowed } from "@/lib/authz/server";
+import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE, kioskDayEnd, makeKioskToken } from "./pin";
 
 export function isKioskConfigured(): boolean {
   return Boolean(env.kioskPin());
 }
 
-export async function isKiosk(): Promise<boolean> {
-  const jar = await cookies();
-  return verifyKioskToken(env.kioskPin(), jar.get(KIOSK_COOKIE)?.value);
+/** S1в: права планшета — lib/authz (KIOSK_PIN → центр, волонтёр: kiosk, org_archive). */
+export async function isKiosk(action: OrgAction = "kiosk"): Promise<boolean> {
+  return allowed("kiosk", { action, org: CENTER_ORG });
 }
 
-/** Для страниц киоска: без входа — на экран PIN. */
-export async function requireKiosk(): Promise<void> {
-  if (!(await isKiosk())) redirect("/kiosk");
+/** Для страниц киоска: без входа (или без права) — на экран PIN. */
+export async function requireKiosk(action: OrgAction = "kiosk"): Promise<void> {
+  if (!(await isKiosk(action))) redirect("/kiosk");
 }
 
 /** Secure — только для HTTPS (Vercel всегда https). На http://localhost (next start, e2e, телефон по Wi-Fi) Safari

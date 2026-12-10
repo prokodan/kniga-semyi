@@ -11,7 +11,7 @@ const Body = z.object({ storytellerId: z.string().min(1), path: z.string().min(1
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw));
+    const view = await requireFamily(familyToken(req, raw), "record");
     const body = Body.parse(raw ?? {});
     const st = findStoryteller(view, body.storytellerId);
     if (!isOwnAudioPath(body.path, view.family.id, st.id, "consent")) throw new AccessError("bad_request", "Неверный путь записи");

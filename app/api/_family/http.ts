@@ -1,7 +1,9 @@
 // Общие куски API-ручек семьи (I1): токен из ссылки, разбор тела, ошибки → HTTP.
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AccessError, getFamilyStore, type FamilyView } from "@/lib/db/access";
+import { AccessError, type FamilyView } from "@/lib/db/access";
+import type { FamilyAction } from "@/lib/authz";
+import { AuthzError, authzStatus, requireFamilyActor } from "@/lib/authz/server";
 
 const STATUS: Record<AccessError["code"], number> = {
   bad_request: 400,
@@ -30,16 +32,18 @@ export function familyToken(req: Request, body: { token?: unknown } | null): str
   return typeof body?.token === "string" ? body.token : undefined;
 }
 
-/** Семья по токену или AccessError("forbidden"). */
-export async function requireFamily(token: string | undefined): Promise<FamilyView> {
-  if (!token) throw new AccessError("forbidden", "Нужна ссылка семьи");
-  const view = await getFamilyStore().getFamilyByToken(token);
-  if (!view) throw new AccessError("forbidden", "Ссылка семьи не подходит. Откройте её ещё раз из сообщения.");
-  return view;
+/**
+ * Семья по токену ссылки и право на действие — обёртка над lib/authz (S1в). Нет / неверная ссылка — AccessError("forbidden")
+ * с прежними текстами; ссылка = права редактора (Р7), поэтому read / record / edit / pay проходят как раньше.
+ * Опасные действия (удаление, экспорт, смена владельца, перевыпуск ссылки) — не сюда, а requireFamilyDanger (lib/authz/server).
+ */
+export async function requireFamily(token: string | undefined, action: FamilyAction = "read"): Promise<FamilyView> {
+  return (await requireFamilyActor(token, action)).view;
 }
 
 export function errorResponse(e: unknown) {
   if (e instanceof AccessError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);
+  if (e instanceof AuthzError) return ok({ error: e.verdict, message: e.message }, authzStatus(e));
   if (e instanceof z.ZodError) return ok({ error: "bad_request", message: "Проверьте, пожалуйста, поля формы", issues: e.issues }, 400);
   console.error("[family]", e instanceof Error ? e.message : e);
   return ok({ error: "internal", message: "Что-то пошло не так. Попробуйте ещё раз через минуту." }, 500);

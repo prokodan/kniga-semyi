@@ -22,7 +22,7 @@ const inFlight = new Map<string, Promise<unknown>>();
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await ctx.params;
-    const view = await requireFamily(token);
+    const view = await requireFamily(token, "pay");
     const { family } = view;
     const fctx = { familyId: family.id, labs: family.labs, source: family.source };
     if (!flagFor("lang_kk", fctx) || !flagFor("lang_change", fctx)) {
@@ -42,7 +42,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const prev = inFlight.get(key);
     if (prev) {
       await prev.catch(() => undefined);
-      const again = await requireFamily(token);
+      const again = await requireFamily(token, "pay");
       const now = effectiveBookLangs(again.family, true);
       if (now.includes(lang)) return ok({ langs: now, queued: 0, repeated: true });
     }

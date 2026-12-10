@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: Request, ctx: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await ctx.params;
-    const { family } = await requireFamily(token);
+    const { family } = await requireFamily(token, "read");
     const svc = entityService();
     const [entities, chapters] = await Promise.all([svc.list(family.id), svc.chapters(family.id)]);
     return ok({ entities, chapters: chapters.map((c) => ({ id: c.id, title: c.title, status: c.status })) });
@@ -21,7 +21,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await ctx.params;
-    const { family } = await requireFamily(token);
+    const { family } = await requireFamily(token, "edit");
     const body = EntityBody.parse((await readJson(req)) ?? {});
     const { shown, opts } = bookOf(family);
     return changeResponse(await entityService().add(family.id, body, opts), 201, shown);

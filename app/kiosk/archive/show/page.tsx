@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 // /kiosk/archive/show — «▶ Показ»: главы архива по очереди на весь экран, без меню киоска. Вход — тот же PIN киоска.
 export default async function KioskArchiveShowPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
-  await requireKiosk();
+  await requireKiosk("org_archive");
   const { from } = await searchParams;
   const slides: Slide[] = (await loadShow()).flatMap((f) =>
     f.chapters.map((c) => ({

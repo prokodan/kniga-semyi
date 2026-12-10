@@ -13,7 +13,7 @@ const Body = z.object({ storytellerId: z.string().min(1).optional(), agree: z.li
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw));
+    const view = await requireFamily(familyToken(req, raw), "record");
     const body = Body.parse(raw ?? {});
     const st = body.storytellerId ? findStoryteller(view, body.storytellerId) : view.storyteller;
     if (!st) throw new AccessError("bad_request", "В книге ещё нет рассказчика");

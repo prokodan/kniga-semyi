@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
     const q = Query.parse({ token: req.headers.get("x-family-token") ?? undefined, ...Object.fromEntries(url.searchParams) });
-    const view = await requireFamily(q.token);
+    const view = await requireFamily(q.token, "read");
     const src = await taleForPdf(view.family.id, q.lang, q.kind);
     const set = src.fonts[0];
     if (!set) return ok({ error: "bad_lang", message: "PDF сказки пока недоступен" }, 404);

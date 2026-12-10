@@ -2,6 +2,7 @@ import "server-only";
 // Общие куски ручек киоска: проверка входа по PIN, ошибки → HTTP.
 import { z } from "zod";
 import { errorResponse as familyError, ok } from "../../_family/http";
+import type { OrgAction } from "@/lib/authz";
 import { isKiosk } from "./session";
 import { KioskError } from "./store";
 
@@ -10,8 +11,8 @@ export { ok, readJson } from "../../_family/http";
 export class KioskAuthError extends Error {}
 
 /** Ручка только для планшета, вошедшего по PIN. */
-export async function requireKioskApi(): Promise<void> {
-  if (!(await isKiosk())) throw new KioskAuthError("Нужно войти по PIN волонтёра");
+export async function requireKioskApi(action: OrgAction = "kiosk"): Promise<void> {
+  if (!(await isKiosk(action))) throw new KioskAuthError("Нужно войти по PIN волонтёра");
 }
 
 export function kioskError(e: unknown) {

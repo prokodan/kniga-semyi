@@ -11,7 +11,8 @@ import { pseudoSalt } from "@/lib/privacy/pseudo";
 import { addGrant, cookieMaxAge, REVEAL_COOKIE } from "@/lib/privacy/reveal";
 import { envLabel, familyForReveal, insertAccessLog, sendAccessAlert } from "@/lib/privacy/server";
 import { clientIp } from "../ai/_lib/attempts";
-import { isAdmin, secureCookie } from "../ai/_lib/session";
+import { requireActor } from "@/lib/authz/server";
+import { secureCookie } from "../ai/_lib/session";
 import { adminActorId, ipHash } from "../_lib/privacy";
 
 function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
@@ -26,7 +27,10 @@ function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: strin
 export async function revealFamilyAction(fd: FormData) {
   const ret = fd.get("return");
   const key = env.adminPin();
-  if (!key || !(await isAdmin())) back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  // S1в: раскрыть семью — break-glass (open_grant), только суперадмин; проверка — lib/authz
+  if (!key || !(await requireActor("staff", { action: "open_grant" }).then(() => true, () => false))) {
+    back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  }
   const h = await headers();
   const out = await revealFlow(
     {

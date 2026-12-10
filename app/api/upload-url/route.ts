@@ -17,7 +17,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
-    const view = await requireFamily(familyToken(req, raw));
+    const view = await requireFamily(familyToken(req, raw), "record");
     const body = Body.parse(raw ?? {});
     const st = findStoryteller(view, body.storytellerId);
     const path = audioPath(view.family.id, st.id, body.kind, body.mime);
