@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { objectStoreContract } from "./contract";
-import { getObjectStore, getObjectStoreOrNull, MemoryObjectStore, resetObjectStoreForTests, S3ObjectStore, s3ConfigFromEnv, storageDriver, SupabaseObjectStore } from "./index";
+import { noise, objectStoreContract } from "./contract";
+import { getBytes, getObjectStore, getObjectStoreOrNull, MemoryObjectStore, resetObjectStoreForTests, S3ObjectStore, s3ConfigFromEnv, storageDriver, SupabaseObjectStore } from "./index";
 import { fakeSupabaseStorage, startS3Stub } from "./testing";
 
 const S3 = { region: "us-east-1", accessKeyId: "test", secretAccessKey: "test-secret", bucketPrefix: "kniga-", forcePathStyle: true };
@@ -11,6 +11,12 @@ objectStoreContract("supabase (двойник Storage API)", async () => ({ stor
 objectStoreContract("s3 (HTTP-заглушка)", async () => {
   const stub = await startS3Stub();
   return { store: new S3ObjectStore({ ...S3, endpoint: stub.endpoint }), bucket: "audio", close: stub.close };
+});
+// #958: чтение / запись потоком у Supabase (Range хранилища, тело-поток) и multipart у S3 (часть 64 КБ — чтобы прошли все ветки)
+objectStoreContract("supabase (двойник, поток)", async () => ({ store: new SupabaseObjectStore(fakeSupabaseStorage(), { stream: true }), bucket: "audio" }));
+objectStoreContract("s3 (HTTP-заглушка, multipart)", async () => {
+  const stub = await startS3Stub();
+  return { store: new S3ObjectStore({ ...S3, endpoint: stub.endpoint, multipartBytes: 64 * 1024 }), bucket: "audio", close: stub.close };
 });
 
 // MinIO / любой настоящий S3: S3_TEST_ENDPOINT=http://127.0.0.1:9000 S3_TEST_ACCESS_KEY=… S3_TEST_SECRET_KEY=… npx vitest run lib/db/storage
@@ -72,6 +78,51 @@ describe("S3ObjectStore: подписанные ссылки и тело", () =>
     } finally {
       await stub.close();
     }
+  });
+});
+
+describe("#958: запись и чтение потоком", () => {
+  it("S3: большой поток уходит multipart-частями, в памяти — не больше части; сбой — AbortMultipartUpload", async () => {
+    const stub = await startS3Stub();
+    try {
+      const s = new S3ObjectStore({ ...S3, endpoint: stub.endpoint, multipartBytes: 100_000 });
+      const body = noise(350_000, 9);
+      await s.putStream("audio", "fam/long.webm", new Blob([body as BlobPart]).stream(), { contentType: "audio/webm" });
+      expect(stub.requests.filter((r) => r.startsWith("PUT /kniga-audio/fam/long.webm?…")).length).toBe(4); // 100+100+100+50 КБ
+      expect(stub.requests.some((r) => r.startsWith("POST /kniga-audio/fam/long.webm?…"))).toBe(true);
+      expect(Buffer.compare(Buffer.from((await getBytes(s, "audio", "fam/long.webm"))!.bytes), Buffer.from(body))).toBe(0);
+
+      const broken = new ReadableStream<Uint8Array>({
+        start(ctl) {
+          ctl.enqueue(noise(150_000));
+        },
+        pull(ctl) {
+          ctl.error(new Error("связь оборвалась"));
+        },
+      });
+      await expect(s.putStream("audio", "fam/broken.webm", broken, { contentType: "audio/webm" })).rejects.toThrow(/связь оборвалась/);
+      expect(stub.requests.some((r) => r.startsWith("DELETE /kniga-audio/fam/broken.webm?…"))).toBe(true);
+      expect(await s.head("audio", "fam/broken.webm")).toBeNull();
+    } finally {
+      await stub.close();
+    }
+  });
+
+  it("Supabase (stream): тело уходит потоком, чтение — GET с Range, без Blob всего файла; без stream — как раньше", async () => {
+    const log: string[] = [];
+    const s = new SupabaseObjectStore(fakeSupabaseStorage({ log }), { stream: true });
+    await s.putStream("audio", "fam/a.webm", new Blob([noise(10_000) as BlobPart]).stream(), { contentType: "audio/webm" });
+    expect(log).toContain("upload:stream");
+    const part = await s.get("audio", "fam/a.webm", { range: [100, 199] });
+    expect(part?.size).toBe(100);
+    expect(log).toContain("fetch:bytes=100-199");
+    expect(await s.get("audio", "fam/нет.webm")).toBeNull();
+
+    const oldLog: string[] = [];
+    const old = new SupabaseObjectStore(fakeSupabaseStorage({ log: oldLog }));
+    await old.putStream("audio", "fam/a.webm", new Blob([noise(10) as BlobPart]).stream(), { contentType: "audio/webm" });
+    await old.get("audio", "fam/a.webm");
+    expect(oldLog).toEqual(["upload:bytes"]); // download(), без fetch
   });
 });
 

@@ -58,6 +58,11 @@ export const SQL_AREAS = {
    * качества (quality_*, proposals), ссылки носителей (review_links / items / feedback) (lib/db/admin). Блоки S2d идут через cabinet.
    */
   admin: { prod: false, chat: "А3-7" },
+  /**
+   * А4-1: keystore ключей семей — keystore.family_keys (ADR 0002 §2; lib/db/keys). Новая область без прежнего пути (у PostgREST
+   * схемы keystore нет и не будет) — сразу prod: true. Само шифрование файлов закрыто флагом files_enc.
+   */
+  keys: { prod: true, chat: "А4-1" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

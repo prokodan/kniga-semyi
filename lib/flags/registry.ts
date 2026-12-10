@@ -190,6 +190,17 @@ const DEFS = {
     issue: 987,
     scope: "global",
   },
+  files_enc: {
+    description:
+      "Шифрование файлов семьи (А4-1, ADR 0002 §3–4): аудио, фото, PDF, иллюстрации, архив экспорта (озвучка — отдельно, issue в PR А4-1) " +
+      "шифруются ключом семьи (AES-256-GCM блоками) при записи через ObjectStore и прозрачно расшифровываются при чтении; " +
+      "ссылки на эти файлы — /api/media (сервер расшифровывает, Range), запись голоса — через /api/media/upload (сервер " +
+      "шифрует потоком, файл больше 4 МБ — частями). Старые открытые файлы читаются как раньше. Нужны FAMILY_KEK, " +
+      "MEDIA_URL_SECRET, DATABASE_URL; без них или с выключенным флагом — как было. Решается окружением.",
+    owner: "Данил",
+    issue: 958,
+    scope: "global",
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

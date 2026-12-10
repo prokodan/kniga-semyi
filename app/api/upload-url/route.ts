@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { audioPath, findStoryteller, getFamilyStore } from "@/lib/db/access";
+import { MEDIA_UPLOAD_PREFIX, UPLOAD_PART_BYTES } from "@/lib/db/storage/media";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ const Body = z.object({
 // мимо тела функции Vercel. Тело: { token, storytellerId, kind: "story" | "consent", mime }.
 // Ответ: { path, signedUrl } — браузер делает PUT файла на signedUrl, затем шлёт path в /api/stories
 // или /api/consent. signedUrl = null — база не настроена (локально), загрузку пропускаем.
+// А4-1 (флаг files_enc): signedUrl ведёт в приложение (/api/media/upload/…) — сервер шифрует запись ключом семьи;
+// `chunkBytes` — файл больше этого клиент шлёт частями (тело функции Vercel ≤ 4,5 МБ). Без флага ответ прежний.
 export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
@@ -22,7 +25,8 @@ export async function POST(req: Request) {
     const st = findStoryteller(view, body.storytellerId);
     const path = audioPath(view.family.id, st.id, body.kind, body.mime);
     const { signedUrl } = await getFamilyStore().signAudioUpload(path);
-    return ok({ path, signedUrl });
+    const viaApp = Boolean(signedUrl?.includes(MEDIA_UPLOAD_PREFIX));
+    return ok({ path, signedUrl, ...(viaApp ? { chunkBytes: UPLOAD_PART_BYTES } : {}) });
   } catch (e) {
     return errorResponse(e);
   }

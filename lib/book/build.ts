@@ -6,6 +6,7 @@ import { DEFAULT_CULTURE_PACKS, type Book, type BookStatus, type Family, type Fa
 import { BUCKETS } from "@/lib/db";
 import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
+import { isEncryptedStore } from "@/lib/db/storage";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { photoSignedUrl } from "./chapter";
 import { chapterListenPath, chapterListenUrl, listenPath, listenUrl } from "./qr";
@@ -181,14 +182,39 @@ async function saveBook(familyId: string, current: Book | null, patch: Partial<B
 
 // ---------------- фото ----------------
 
-/** Фото рассказчика для обложки: jpg/png до 8 МБ, не дольше 8 с. Нет/не вышло — обложка без фото. */
-async function loadPhoto(path: string | null): Promise<Buffer | null> {
+/**
+ * Байты фото. А4-1: с шифрованием файлов (обёртка хранилища) — из хранилища напрямую, ObjectStore расшифровывает
+ * (ссылка /api/media — относительная, сервер по ней не сходит). Без него — как раньше, подписанная ссылка и fetch.
+ */
+async function photoBytes(path: string): Promise<Buffer | null> {
+  const store = /^https?:\/\//i.test(path) ? null : objectStoreOrNull();
+  if (store && isEncryptedStore(store)) {
+    const obj = await store.get(BUCKETS.photos, path);
+    if (!obj) return null;
+    if (obj.size > 8 * 1024 * 1024) {
+      await obj.body.cancel().catch(() => undefined);
+      return null;
+    }
+    return Buffer.from(await new Response(obj.body).arrayBuffer());
+  }
   const url = await photoSignedUrl(path, 5 * 60);
   if (!url) return null;
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+}
+
+/** Фото рассказчика для обложки: jpg/png до 8 МБ, не дольше 8 с. Нет/не вышло — обложка без фото. */
+async function loadPhoto(path: string | null): Promise<Buffer | null> {
+  if (!path) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
+    const buf = await Promise.race([
+      photoBytes(path).catch((e: unknown) => {
+        console.error("[book] фото для обложки:", e instanceof Error ? e.message : e);
+        return null;
+      }),
+      new Promise<null>((ok) => setTimeout(() => ok(null), 8000).unref?.()),
+    ]);
+    if (!buf) return null;
     if (buf.length > 8 * 1024 * 1024) return null;
     const jpg = buf[0] === 0xff && buf[1] === 0xd8;
     const png = buf[0] === 0x89 && buf[1] === 0x50;

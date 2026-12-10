@@ -1,5 +1,6 @@
 "use client";
 // Загрузка аудио прямо в Storage: /api/upload-url → PUT по подписанной ссылке (мимо функции Vercel).
+// А4-1 (флаг files_enc): ссылка ведёт в приложение — сервер шифрует запись; большой файл — частями (`chunkBytes`).
 import type { Take } from "./useRecorder";
 
 export class UploadError extends Error {}
@@ -18,6 +19,22 @@ export async function postJson<T>(url: string, token: string, body: Record<strin
     throw err;
   }
   return data;
+}
+
+/**
+ * А4-1: файл больше `chunkBytes` (ссылка ведёт в приложение, сервер шифрует запись) — частями: PUT `?part=i&last=0|1`
+ * по очереди, все части, кроме последней, ровно `chunkBytes`. Иначе — один PUT, как раньше.
+ */
+async function putChunked(url: string, blob: Blob, mime: string, chunkBytes: number | undefined, onProgress?: (p: number) => void): Promise<void> {
+  if (!chunkBytes || blob.size <= chunkBytes) return put(url, blob, mime, onProgress);
+  const parts = Math.ceil(blob.size / chunkBytes);
+  for (let i = 0; i < parts; i++) {
+    const u = new URL(url, window.location.origin);
+    u.searchParams.set("part", String(i));
+    u.searchParams.set("last", i === parts - 1 ? "1" : "0");
+    const slice = blob.slice(i * chunkBytes, Math.min(blob.size, (i + 1) * chunkBytes), mime);
+    await put(u.toString(), slice, mime, (p) => onProgress?.((i + p) / parts));
+  }
 }
 
 function put(url: string, blob: Blob, mime: string, onProgress?: (p: number) => void): Promise<void> {
@@ -46,12 +63,12 @@ export async function uploadBlob(opts: {
   mime: string;
   onProgress?: (p: number) => void;
 }): Promise<string> {
-  const { path, signedUrl } = await postJson<{ path: string; signedUrl: string | null }>("/api/upload-url", opts.token, {
+  const { path, signedUrl, chunkBytes } = await postJson<{ path: string; signedUrl: string | null; chunkBytes?: number }>("/api/upload-url", opts.token, {
     storytellerId: opts.storytellerId,
     kind: opts.kind,
     mime: opts.mime,
   });
-  if (signedUrl) await put(signedUrl, opts.blob, opts.mime, opts.onProgress);
+  if (signedUrl) await putChunked(signedUrl, opts.blob, opts.mime, chunkBytes, opts.onProgress);
   opts.onProgress?.(1);
   return path;
 }

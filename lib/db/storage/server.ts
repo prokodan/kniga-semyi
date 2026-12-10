@@ -3,7 +3,7 @@
 import "server-only";
 import { DEFAULT_DATA_REGION, regionEnvSource, regionInfo } from "@/lib/regions";
 import { getDbFor, getDbOrNull, routedRegion } from "../index";
-import { getObjectStore, getObjectStoreOrNull, s3ConfigFromEnv, storageDriver, S3ObjectStore, SupabaseObjectStore } from "./index";
+import { filesEncState, getObjectStore, getObjectStoreOrNull, s3ConfigFromEnv, storageDriver, S3ObjectStore, SupabaseObjectStore, withFileEncryption } from "./index";
 import type { ObjectStore } from "./types";
 
 /** Хранилище или null (локально без настройки — вызывающий код живёт на памяти, как при `getDbOrNull() === null`). */
@@ -29,7 +29,7 @@ export function objectStoreFor(dataRegion: string | null | undefined): ObjectSto
     if (!cfg) throw new Error(`Хранилище региона ${id} не настроено: нужны ${id.toUpperCase()}_S3_ENDPOINT, _S3_ACCESS_KEY_ID, _S3_SECRET_ACCESS_KEY`);
     let s = regionS3.get(id);
     if (!s) regionS3.set(id, (s = new S3ObjectStore(cfg)));
-    return s;
+    return withFileEncryption(s, { region: id });
   }
-  return new SupabaseObjectStore(db);
+  return withFileEncryption(new SupabaseObjectStore(db, { stream: filesEncState().configured }), { region: id });
 }
