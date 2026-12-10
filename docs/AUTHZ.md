@@ -107,6 +107,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 - **Токен семьи вне authz** в 14 ручках интервью, конвейера и голоса (`DOMAIN` в `routes.test.ts`): проверку делают `lib/interview`,
   `lib/pipeline`, `lib/voice` — перенос в А3-3/4 (границы этого чата их не трогают). Страницы `app/(family)/*` читают семью по токену
   сами (`getFamilyByToken`) — тоже кандидаты на `requireFamilyActor` (S2 / А3).
+  **S3a:** server actions семьи (`tree`, `decisions`) — через `familyForAction(token, действие)`; сторож — `routes.test.ts`.
 - **Раскрытые семьи в админке.** Страницы `/admin/*` решают «показать имя и тексты» по `adminPrivacy().revealed` — тот же набор, что
   `superadmin.grants`; перевести `canSeeFamily` на `can(actor, read)` — вместе с шагом 4 §5.
 - `withFamily(actor, familyId, need, fn)` (ADR 0003 §4, слой 2) — с ключом семьи (ADR 0002), не в этом чате.

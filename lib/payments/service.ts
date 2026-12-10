@@ -294,12 +294,33 @@ export function createPayments(deps: PaymentsDeps) {
     if (!order) throw new PaymentError("unknown_order", "Заказ не найден");
     if (order.status === "refunded") return order;
     if (order.status !== "paid") throw new PaymentError("not_refundable", "Вернуть можно только оплаченный заказ");
+    // S3a: уплаченное за эту книгу зачтено в более позднем оплаченном заказе (доплата за тариф, печать после цифры) —
+    // вернуть сначала его: иначе деньги за цифру вернутся, а зачёт в печати / доплате останется (книга дешевле прайса).
+    const blocker = await creditedBy(order);
+    if (blocker) {
+      throw new PaymentError("not_refundable", `Эта покупка зачтена в заказе № ${blocker.number} — сначала верните его, потом этот`);
+    }
     const p = provider(order.provider);
     const r = await p.refund({ providerRef: order.provider_ref ?? order.id, amountKzt: order.amount_kzt, reason });
     await store.recordEvent({ provider: p.name, event_id: r.providerRefundId, order_id: order.id, kind: "refunded", amount_kzt: order.amount_kzt, body_hash: sha256(r.providerRefundId) });
     if (r.status === "requested") return order; // настоящий провайдер пришлёт уведомление «refunded» — его проведёт handleWebhook
     await store.markRefunded(order.id, ["paid"], { status: "refunded", refunded_at: now().toISOString() }, reason);
     return (await store.getOrder(order.id)) ?? order;
+  }
+
+  /**
+   * Оплаченный заказ той же семьи, в котором зачтена книга из `order` (строка с creditKzt — upgrade / print_credit — по той
+   * же книге: ключ meta.storyteller, пусто — основная), созданный позже. null — такого нет, заказ можно вернуть.
+   */
+  async function creditedBy(order: OrderRow): Promise<OrderRow | null> {
+    const books = new Set(order.items.filter((l) => isBookSku(l.sku)).map((l) => l.meta?.storyteller ?? ""));
+    if (books.size === 0) return null;
+    const later = (await store.ordersOf(order.family_id)).filter(
+      (o) => o.id !== order.id && o.status === "paid" && o.created_at >= order.created_at,
+    );
+    return (
+      later.find((o) => o.items.some((l) => isBookSku(l.sku) && (l.creditKzt ?? 0) > 0 && books.has(l.meta?.storyteller ?? ""))) ?? null
+    );
   }
 
   async function rightState(familyId: string, right: Right): Promise<RightState> {

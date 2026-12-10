@@ -86,6 +86,19 @@ export async function requireFamilyActor(token: string | undefined, action: Fami
 }
 
 /**
+ * S3a: то же для server actions и страниц семьи, которые отвечают своим текстом, а не HTTP-кодом: семья по ссылке, если у
+ * ссылки есть право на действие; нет ссылки, ссылка неверная / перевыпущена / книга удаляется, права нет — null.
+ */
+export async function familyForAction(token: string | null | undefined, action: FamilyAction): Promise<FamilyView | null> {
+  try {
+    return (await requireFamilyActor(token ? String(token) : undefined, action)).view;
+  } catch (e) {
+    if (e instanceof AccessError || e instanceof AuthzError) return null;
+    throw e;
+  }
+}
+
+/**
  * Аккаунт в семье (флаг accounts_v1): участник с ролью или null. Флаг выключен, вход не настроен, не вошёл, не участник — null.
  */
 export async function memberActor(familyId: string): Promise<Actor | null> {

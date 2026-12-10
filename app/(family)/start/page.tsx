@@ -73,7 +73,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         {invited && <p className="text-sm text-muted">По приглашению команды: в книге будут новые возможности.</p>}
         {second && (
           <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">
-            {v2 ? `Вторая книга в семье — со скидкой ${SECOND_BOOK_PCT} % (после оплаты первой): цена посчитается при оплате.` : "Вторая книга в семье — со скидкой 40 %, древо в подарок."}
+            {`Вторая книга в семье — со скидкой ${SECOND_BOOK_PCT} % (после оплаты первой)${v2 ? ": цена посчитается при оплате" : ""}.`}
           </p>
         )}
       </header>

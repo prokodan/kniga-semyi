@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { hookStoryDirty, markAndFire } from "@/lib/book/assemble/refresh";
 import { getBookLevel } from "@/lib/book/build";
 import { requestOrigin } from "@/lib/book/chapter";
-import { getFamilyByToken } from "@/lib/db/access";
+import { familyForAction } from "@/lib/authz/server";
 import { applyProfileFromStory, decideByFamily, type Decided } from "@/lib/decisions";
 import { profileKey } from "@/lib/decisions/items";
 import { isDecisionChoice, isDecisionKind } from "@/lib/decisions/shared";
@@ -22,7 +22,7 @@ export async function decidePageAction(fd: FormData): Promise<void> {
   const type = String(fd.get("type") ?? "");
   const id = String(fd.get("id") ?? "").trim();
   const choice = String(fd.get("choice") ?? "");
-  const view = token ? await getFamilyByToken(token) : null;
+  const view = token ? await familyForAction(token, "edit") : null; // S3a: право — через lib/authz
   if (!view) redirect("/");
   const path = `/f/${token}/decisions`;
   const back = (message: string, ok: boolean): never => {

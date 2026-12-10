@@ -139,10 +139,18 @@ export async function tale2Paid(familyId: string, haveAccess: boolean): Promise<
   return hasRight(familyId, "tale2", async () => haveAccess);
 }
 
+/**
+ * S3a: ключ идемпотентности заказа «Сказки» — семья + минута (как у языка книги и autoKey ручки оплаты). Раньше ключ был
+ * случайным: двойное нажатие на двух экземплярах сервера (замок buying — в памяти одного процесса) давало два заказа.
+ */
+export function tale2OrderKey(familyId: string, now: Date = new Date()): string {
+  return `tale2:${familyId}:${Math.floor(now.getTime() / 60_000)}`;
+}
+
 /** S1а: покупка «Сказки» — заказ в orders → платёж провайдера (демо: уведомление тем же путём) → право. id заказа. */
 async function buyTale2V2(familyId: string): Promise<string> {
   const p = serverPayments();
-  const r = await p.createOrder({ familyId, items: [{ sku: "extra.tale2" }], idempotencyKey: `tale2:${familyId}:${crypto.randomUUID()}` });
+  const r = await p.createOrder({ familyId, items: [{ sku: "extra.tale2" }], idempotencyKey: tale2OrderKey(familyId) });
   let order = r.order;
   if (order.status === "created" || order.status === "pending") {
     const start = await p.createPayment(order, { returnUrl: "/", failUrl: "/", resultUrl: `/api/payments/webhook/${order.provider}` });

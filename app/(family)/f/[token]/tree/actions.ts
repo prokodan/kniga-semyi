@@ -1,7 +1,7 @@
 "use server";
 // #235: правка древа семьёй — server actions страницы /f/<токен>/tree. Вход — токен семьи (как у всей семьи, без
-// регистрации). Чат 2C-7: древо у всех, флага family_tree нет.
-import { getFamilyByToken } from "@/lib/db/access";
+// регистрации; право edit — lib/authz, S3a). Чат 2C-7: древо у всех, флага family_tree нет.
+import { familyForAction } from "@/lib/authz/server";
 import { PhotoError, removePersonPhoto, savePersonPhoto } from "@/lib/db/photos";
 import { SPELLING_SAVED } from "@/lib/spelling";
 import { loadTree, TreeConflictError, TreeEditError, treeEditor } from "@/lib/tree";
@@ -19,7 +19,7 @@ const DONE: Record<TreeOp["op"], string> = {
 
 export async function treeAction(token: string, input: TreeOp): Promise<TreeOpResult> {
   try {
-    const view = await getFamilyByToken(String(token));
+    const view = await familyForAction(token, "edit"); // S3a: право — через lib/authz (ссылка = редактор)
     if (!view) return { ok: false, message: "Ссылка не открылась — откройте её ещё раз из сообщения" };
     const { family } = view;
     if (!input || typeof input !== "object") return { ok: false, message: "Не поняли, что сохранить. Обновите страницу." };
@@ -57,7 +57,7 @@ export async function treeAction(token: string, input: TreeOp): Promise<TreeOpRe
  */
 export async function treePhotoAction(token: string, form: FormData): Promise<TreeOpResult> {
   try {
-    const view = await getFamilyByToken(String(token));
+    const view = await familyForAction(token, "edit"); // S3a: право — через lib/authz (ссылка = редактор)
     if (!view) return { ok: false, message: "Ссылка не открылась — откройте её ещё раз из сообщения" };
     const { family } = view;
     const id = String(form.get("id") ?? "");
@@ -91,7 +91,7 @@ export async function treePhotoAction(token: string, form: FormData): Promise<Tr
  */
 export async function storytellerPhotoAction(token: string, form: FormData): Promise<TreeOpResult> {
   try {
-    const view = await getFamilyByToken(String(token));
+    const view = await familyForAction(token, "edit"); // S3a: право — через lib/authz (ссылка = редактор)
     if (!view) return { ok: false, message: "Ссылка не открылась — откройте её ещё раз из сообщения" };
     const { family, storyteller } = view;
     if (!storyteller) return { ok: false, message: "В книге пока нет рассказчика" };

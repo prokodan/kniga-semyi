@@ -16,6 +16,7 @@ import { CARD, type TreeModel, type TreeNode } from "@/lib/tree/layout";
 import { rowTitle, type RowLang } from "@/lib/tree/rows";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
+import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { squarePhoto } from "./squarePhoto";
 
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
@@ -909,7 +910,7 @@ function PersonSheet({
               <span>→</span>
             </Link>
           ) : null}
-          {!n.storytellerId && links.recordFrom !== null && <p className="-mt-1 text-sm text-muted">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
+          {!n.storytellerId && links.recordFrom !== null && <p className="-mt-1 text-sm text-muted">Вторая книга в семье — со скидкой {SECOND_BOOK_PCT} % (после оплаты первой).</p>}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className={secondary} onClick={() => setMode("edit")}>

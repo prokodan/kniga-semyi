@@ -351,6 +351,39 @@ describe("Т3: доплата за повышение цифры, зачёт п�
   });
 });
 
+describe("S3a: возврат книги, уплаченное за которую зачтено позже", () => {
+  it("цифра → печать с зачётом: вернуть цифру нельзя, пока печать оплачена; после возврата печати — можно", async () => {
+    const s = setup();
+    const digital = await buy(s, "book.digital.standard");
+    const print = await buy(s, "book.print.standard");
+    expect(print.amount_kzt).toBe(25_000);
+    await expect(s.p.refund(digital.id, "test")).rejects.toMatchObject({ code: "not_refundable" });
+    expect((await s.p.getStatus(digital.id))!.status).toBe("paid");
+    expect(s.store.events.filter((e) => e.kind === "refunded")).toHaveLength(0); // провайдера не звали
+    await s.p.refund(print.id, "test");
+    expect((await s.p.refund(digital.id, "test")).status).toBe("refunded");
+    expect(await s.p.rightState(FAM, "book")).toBe("revoked");
+  });
+
+  it("повышение тарифа: «Короткую» нельзя вернуть, пока доплата за «Полную» оплачена", async () => {
+    const s = setup();
+    const short = await buy(s, "book.digital.short");
+    const up = await buy(s, "book.digital.full");
+    expect(up.amount_kzt).toBe(4_000);
+    await expect(s.p.refund(short.id, "test")).rejects.toMatchObject({ code: "not_refundable" });
+    await s.p.refund(up.id, "test");
+    expect((await s.p.refund(short.id, "test")).status).toBe("refunded");
+  });
+
+  it("книга другого рассказчика не мешает возврату: зачёт — только по той же книге", async () => {
+    const s = setup();
+    const first = await buy(s, "book.digital.standard");
+    await buy(s, "book.digital.standard", { items: [{ sku: "book.digital.standard", meta: { storyteller: "st-2" } }] });
+    await buy(s, "book.print.standard", { items: [{ sku: "book.print.standard", meta: { storyteller: "st-2" } }] });
+    expect((await s.p.refund(first.id, "test")).status).toBe("refunded");
+  });
+});
+
 describe("Т3: язык книги — заказ extra.lang, право extra.lang.<код>", () => {
   it("заказ языка: 4 900 ₸, право extra.lang.kk (не общий extra.lang), повтор — тот же заказ", async () => {
     const s = setup();

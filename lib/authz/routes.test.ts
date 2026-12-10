@@ -106,3 +106,28 @@ describe("сторож: у каждой ручки app/api есть провер
     expect(bare).toEqual([]);
   });
 });
+
+/** S3a: server actions семьи (app/(family)/**\/actions.ts) — право по ссылке тоже через lib/authz, не getFamilyByToken. */
+function actionFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return actionFiles(p);
+    return /actions?\.ts$/.test(name) && !name.endsWith(".test.ts") ? [relative(ROOT, p).split("\\").join("/")] : [];
+  });
+}
+
+describe("сторож S3a: server actions семьи — через lib/authz", () => {
+  const files = actionFiles(join(ROOT, "app", "(family)")).filter((f) => readFileSync(join(ROOT, f), "utf8").includes('"use server"'));
+
+  it("найдены", () => {
+    expect(files.length).toBeGreaterThan(0);
+  });
+
+  it("ни одна не читает семью по ссылке мимо authz", () => {
+    const bad = files.filter((f) => {
+      const src = readFileSync(join(ROOT, f), "utf8");
+      return /\bgetFamilyByToken\(/.test(src) || !/\b(familyForAction|requireFamily(Actor|Danger)?)\(/.test(src);
+    });
+    expect(bad).toEqual([]);
+  });
+});
