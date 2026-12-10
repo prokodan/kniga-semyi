@@ -8,12 +8,14 @@
 //  • ответ на запрос кода не зависит от того, есть ли аккаунт («вход = регистрация»);
 //  • сессия — 30 дней скользящая, предел 180 дней; верный код = «код ещё раз» на 10 минут (опасные действия);
 //  • в базе нет почты и кода открытым текстом; в логах — только «код отправлен на ***@домен».
+import { randomUUID } from "node:crypto";
 import { sameSecret } from "@/lib/db/token-core";
-import type { Mailer } from "@/lib/mail/port";
+import { MailError, type Mailer } from "@/lib/mail/port";
 import {
   CODE_MAX_ATTEMPTS,
   CODE_TTL_MS,
   RESEND_AFTER_MS,
+  changeCodeHmac,
   challengeHmac,
   cleanCode,
   codeHmac,
@@ -47,7 +49,9 @@ export type RequestResult =
   | { ok: false; error: "rate_limited"; retryAfterSec: number }
   | { ok: false; error: "no_family" }
   | { ok: false; error: "has_owner" }
-  | { ok: false; error: "reserved"; hint: string | null };
+  | { ok: false; error: "reserved"; hint: string | null }
+  /** Письмо не ушло (S1в, SMTP): rejected — адрес отклонён насовсем, temporary — сервер не ответил, failed — письмо не принято. */
+  | { ok: false; error: "mail_failed"; kind: "rejected" | "temporary" | "failed" };
 
 export type ClaimOutcome = "claimed" | "already" | "has_owner" | "reserved" | "no_family";
 
@@ -65,6 +69,27 @@ export type VerifyResult =
       claim?: ClaimOutcome;
     }
   | { ok: false; error: "invalid" | "wrong" | "expired" | "locked"; left?: number }
+  | { ok: false; error: "rate_limited"; retryAfterSec: number };
+
+/** Сессия в списке «Мои сессии» (S1в, #978): без токена, IP и полного User-Agent — только метка устройства и даты. */
+export interface SessionInfo {
+  id: string;
+  device: string | null;
+  createdAt: string;
+  lastSeenAt: string | null;
+  current: boolean;
+}
+
+export type EmailChangeRequest =
+  | { ok: true; resendAfterSec: number; shown?: { old?: string; new?: string } }
+  | { ok: false; error: "invalid_email" | "same_email" }
+  | { ok: false; error: "rate_limited"; retryAfterSec: number }
+  | { ok: false; error: "mail_failed"; kind: "rejected" | "temporary" | "failed" };
+
+export type EmailChangeResult =
+  | { ok: true; masked: string }
+  | { ok: false; error: "invalid" | "expired" | "locked" | "taken" }
+  | { ok: false; error: "wrong"; left: number }
   | { ok: false; error: "rate_limited"; retryAfterSec: number };
 
 export interface CurrentSession {
@@ -148,7 +173,13 @@ export class AuthService {
     );
     await this.d.store.addRate("code_ip", ih, at);
     await this.d.store.addRate("code_email", eh, at);
-    const sent = await this.d.mailer.send("login_code", email, { code, minutes: CODE_TTL_MS / 60_000, purpose: i.purpose });
+    let sent;
+    try {
+      sent = await this.d.mailer.send("login_code", email, { code, minutes: CODE_TTL_MS / 60_000, purpose: i.purpose });
+    } catch (e) {
+      if (e instanceof MailError) return { ok: false, error: "mail_failed", kind: e.kind };
+      throw e;
+    }
     return { ok: true, challenge, resendAfterSec: RESEND_AFTER_MS / 1000, ...(sent.shown ? { shown: sent.shown } : {}) };
   }
 
@@ -263,6 +294,134 @@ export class AuthService {
     if (!token) return;
     const s = await this.d.store.sessionByHash(sessionHash(this.pepper, token));
     if (s) await this.d.store.revokeSession(s.id, this.now().toISOString());
+  }
+
+  // ── S1в (#978): безопасность аккаунта ──
+
+  /** «Мои сессии»: действующие сессии аккаунта, текущая помечена. */
+  async sessions(me: CurrentSession): Promise<SessionInfo[]> {
+    const rows = await this.d.store.listSessions(me.accountId, this.now().toISOString());
+    return rows.map((r) => ({ id: r.id, device: r.device, createdAt: r.created_at, lastSeenAt: r.last_seen_at, current: r.id === me.id }));
+  }
+
+  /** Выйти на одном устройстве. Чужую сессию (другого аккаунта) не тронем: ok = false. wasCurrent — вышли из этого браузера. */
+  async revokeSession(me: CurrentSession, sessionId: string): Promise<{ ok: boolean; wasCurrent: boolean }> {
+    const ok = await this.d.store.revokeOne(me.accountId, sessionId, this.now().toISOString());
+    return { ok, wasCurrent: ok && sessionId === me.id };
+  }
+
+  /** «Выйти везде»: все сессии аккаунта, включая эту. Сколько отозвано. */
+  async logoutEverywhere(me: CurrentSession): Promise<number> {
+    return this.d.store.revokeAll(me.accountId, this.now().toISOString(), null);
+  }
+
+  /**
+   * Смена почты, шаг 1: два кода — на прежний адрес и на новый (оба 10 минут, 5 попыток на пару). Это и есть «код ≤ 10 мин» для
+   * опасного действия: прежняя почта подтверждается свежим кодом. Занят ли новый адрес другим аккаунтом, не говорим: узнать это
+   * можно только введя код с того ящика (шаг 2).
+   */
+  async requestEmailChange(i: { session: CurrentSession; newEmail: string; ip: string }): Promise<EmailChangeRequest> {
+    const newEmail = normalizeEmail(i.newEmail ?? "");
+    if (!isEmail(newEmail)) return { ok: false, error: "invalid_email" };
+    const account = await this.d.store.accountById(i.session.accountId);
+    const oldEmail = account ? decryptField(this.d.keys.key, account.email_enc, emailAad(account.email_hmac)) : null;
+    if (!account || !oldEmail) throw new Error("accounts: почта аккаунта не читается");
+    const nh = emailHmac(this.pepper, newEmail);
+    if (nh === account.email_hmac) return { ok: false, error: "same_email" };
+
+    const now = this.now();
+    const at = now.toISOString();
+    const ih = ipHash(this.pepper, i.ip || "unknown");
+    for (const [scope, key] of [
+      ["code_ip", ih],
+      ["code_email", nh],
+      ["code_email", account.email_hmac],
+    ] as const) {
+      const r = await this.limited(scope, key, now);
+      if (!r.ok) return { ok: false, error: "rate_limited", retryAfterSec: r.retryAfterSec };
+    }
+    const open = await this.d.store.openEmailChange(account.id);
+    if (open && now.getTime() - Date.parse(open.created_at) < RESEND_AFTER_MS) {
+      return { ok: false, error: "rate_limited", retryAfterSec: Math.ceil((Date.parse(open.created_at) + RESEND_AFTER_MS - now.getTime()) / 1000) };
+    }
+
+    const id = randomUUID();
+    const oldCode = newCode();
+    let freshCode = newCode();
+    while (freshCode === oldCode) freshCode = newCode();
+    await this.d.store.insertEmailChange(
+      {
+        id,
+        account_id: account.id,
+        session_id: i.session.id,
+        new_email_hmac: nh,
+        new_email_enc: encryptField(this.d.keys.key, newEmail, emailAad(nh)),
+        old_code_hmac: changeCodeHmac(this.pepper, id, "old", oldCode),
+        new_code_hmac: changeCodeHmac(this.pepper, id, "new", freshCode),
+        created_at: at,
+        expires_at: new Date(now.getTime() + CODE_TTL_MS).toISOString(),
+      },
+      at,
+    );
+    await this.d.store.addRate("code_ip", ih, at);
+    await this.d.store.addRate("code_email", nh, at);
+    await this.d.store.addRate("code_email", account.email_hmac, at);
+    const minutes = CODE_TTL_MS / 60_000;
+    try {
+      const toOld = await this.d.mailer.send("email_change_code", oldEmail, { code: oldCode, minutes, side: "old", masked: maskEmail(newEmail) });
+      const toNew = await this.d.mailer.send("email_change_code", newEmail, { code: freshCode, minutes, side: "new", masked: maskEmail(oldEmail) });
+      const shown = { ...(toOld.shown ? { old: toOld.shown } : {}), ...(toNew.shown ? { new: toNew.shown } : {}) };
+      return { ok: true, resendAfterSec: RESEND_AFTER_MS / 1000, ...(Object.keys(shown).length ? { shown } : {}) };
+    } catch (e) {
+      if (e instanceof MailError) return { ok: false, error: "mail_failed", kind: e.kind };
+      throw e;
+    }
+  }
+
+  /**
+   * Смена почты, шаг 2: оба кода сразу. Верные — почта аккаунта новая, все остальные сессии отозваны, на прежний адрес уходит
+   * уведомление. Неверные — «осталось попыток» (общие 5 на пару); код с другого устройства не подходит (заявка привязана к сессии).
+   */
+  async confirmEmailChange(i: { session: CurrentSession; oldCode: string; newCode: string; ip: string }): Promise<EmailChangeResult> {
+    const oldCode = cleanCode(i.oldCode ?? "");
+    const freshCode = cleanCode(i.newCode ?? "");
+    if (!oldCode || !freshCode) return { ok: false, error: "invalid" };
+    const now = this.now();
+    const at = now.toISOString();
+    const ih = ipHash(this.pepper, i.ip || "unknown");
+    const lim = await this.limited("verify_ip", ih, now);
+    if (!lim.ok) return { ok: false, error: "rate_limited", retryAfterSec: lim.retryAfterSec };
+    await this.d.store.addRate("verify_ip", ih, at);
+
+    const row = await this.d.store.openEmailChange(i.session.accountId);
+    if (!row || row.session_id !== i.session.id || Date.parse(row.expires_at) <= now.getTime()) return { ok: false, error: "expired" };
+    if (row.attempts >= CODE_MAX_ATTEMPTS) return { ok: false, error: "locked" };
+
+    const oldOk = sameSecret(row.old_code_hmac, changeCodeHmac(this.pepper, row.id, "old", oldCode));
+    const newOk = sameSecret(row.new_code_hmac, changeCodeHmac(this.pepper, row.id, "new", freshCode));
+    if (!oldOk || !newOk) {
+      const n = await this.d.store.bumpEmailChange(row.id, at);
+      const left = Math.max(0, CODE_MAX_ATTEMPTS - n);
+      return left === 0 ? { ok: false, error: "locked" } : { ok: false, error: "wrong", left };
+    }
+
+    const account = await this.d.store.accountById(i.session.accountId);
+    const oldEmail = account ? decryptField(this.d.keys.key, account.email_enc, emailAad(account.email_hmac)) : null;
+    const newEmail = decryptField(this.d.keys.key, row.new_email_enc, emailAad(row.new_email_hmac));
+    if (!account || !oldEmail || !newEmail) throw new Error("accounts: почта не читается");
+    const done = await this.d.store.finishEmailChange(row.id, {
+      accountId: account.id,
+      newHmac: row.new_email_hmac,
+      newEnc: row.new_email_enc,
+      exceptSessionId: i.session.id,
+      at,
+    });
+    if (done === "taken") return { ok: false, error: "taken" };
+    if (done === "gone") return { ok: false, error: "expired" };
+    await this.d.store.setReauth(i.session.id, at); // обе почты только что подтверждены
+    // уведомление прежнему адресу: тот, кто потерял доступ к аккаунту, узнает об этом из письма. Сбой письма смену не отменяет.
+    await this.d.mailer.send("email_changed", oldEmail, { masked: maskEmail(newEmail) }).catch(() => undefined);
+    return { ok: true, masked: maskEmail(newEmail) };
   }
 
   /** Маска почты аккаунта («d•••@g•••.com») — для кабинета. */

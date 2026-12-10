@@ -2,7 +2,7 @@
 // Часы — подменные; почта — MemoryMailer; ключи — тестовые.
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { MemoryMailer } from "@/lib/mail/port";
+import { MailError, MemoryMailer, type Mailer } from "@/lib/mail/port";
 import { CODE_TTL_MS, RESEND_AFTER_MS, SESSION_MAX_MS, SESSION_TTL_MS, emailHmac, normalizeEmail } from "../core";
 import { AuthService } from "../service";
 import type { AuthStore } from "../store";
@@ -226,6 +226,204 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(await h.store.claimOwner(fam, a.accountId, new Date(t).toISOString())).toBe("ok");
       expect(await h.store.claimOwner(fam, b.accountId, new Date(t).toISOString())).toBe("taken");
       expect(await svc.role(fam, b.accountId)).toBeNull();
+    });
+
+    // ── S1в (#978): безопасность аккаунта ──
+
+    it("мои сессии: устройство, текущая помечена; выйти на одном; чужую не тронуть; выйти везде", async () => {
+      const a1 = await login("sec@s.kz");
+      tick(2 * 60_000);
+      const a2 = await login("sec@s.kz");
+      const other = await login("other@s.kz");
+      const me = (await svc.getSession(a1.token))!;
+      const list = await svc.sessions(me);
+      expect(list).toHaveLength(2);
+      expect(list.filter((s) => s.current).map((s) => s.id)).toEqual([a1.sessionId]);
+      expect(list.every((s) => s.device === "iPhone · Safari")).toBe(true);
+      expect(Object.keys(list[0]!).sort()).toEqual(["createdAt", "current", "device", "id", "lastSeenAt"]); // без токена и IP
+
+      expect(await svc.revokeSession(me, other.sessionId)).toEqual({ ok: false, wasCurrent: false }); // чужого аккаунта
+      expect(await svc.getSession(other.token)).not.toBeNull();
+      expect(await svc.revokeSession(me, a2.sessionId)).toEqual({ ok: true, wasCurrent: false });
+      expect(await svc.getSession(a2.token)).toBeNull();
+      expect(await svc.revokeSession(me, a2.sessionId)).toEqual({ ok: false, wasCurrent: false }); // повтор
+      expect((await svc.sessions(me)).map((s) => s.id)).toEqual([a1.sessionId]);
+
+      tick(2 * 60_000);
+      const a3 = await login("sec@s.kz");
+      expect(await svc.logoutEverywhere(me)).toBe(2);
+      expect(await svc.getSession(a1.token)).toBeNull();
+      expect(await svc.getSession(a3.token)).toBeNull();
+      expect(await svc.getSession(other.token)).not.toBeNull(); // другой аккаунт не задет
+    });
+
+    it("мои сессии: истёкшая и отозванная в список не попадают", async () => {
+      const a = await login("exp@s.kz");
+      tick(2 * 60_000);
+      const b = await login("exp@s.kz");
+      const me = (await svc.getSession(b.token))!;
+      await svc.logout(a.token);
+      expect((await svc.sessions(me)).map((s) => s.id)).toEqual([b.sessionId]);
+      tick(SESSION_TTL_MS + H);
+      expect(await h.store.listSessions(b.accountId, new Date(t).toISOString())).toEqual([]);
+    });
+
+    it("смена почты: два кода → новая почта, остальные сессии отозваны, прежнему адресу — уведомление", async () => {
+      const a = await login("old@e.kz");
+      tick(2 * 60_000);
+      const b = await login("old@e.kz"); // второй браузер
+      const me = (await svc.getSession(a.token))!;
+      expect(await svc.requestEmailChange({ session: me, newEmail: " New@E.kz ", ip })).toMatchObject({ ok: true, resendAfterSec: 60 });
+      const oc = mail.lastChangeCode("old@e.kz")!;
+      const nc = mail.lastChangeCode("new@e.kz")!;
+      expect(oc).toMatch(/^\d{6}$/);
+      expect(nc).not.toBe(oc);
+      const toOld = mail.sent.find((m) => m.template === "email_change_code" && m.to === "old@e.kz")!;
+      expect(toOld.rendered.text).toContain("n•••@e•••.kz"); // прежний адрес видит, на какой меняют (маска)
+      expect(toOld.rendered.text).not.toContain("new@e.kz");
+
+      const bad = oc === "000000" ? "111111" : "000000";
+      expect(await svc.confirmEmailChange({ session: me, oldCode: bad, newCode: nc, ip })).toEqual({ ok: false, error: "wrong", left: 4 });
+      expect(await svc.confirmEmailChange({ session: me, oldCode: oc, newCode: nc, ip })).toEqual({ ok: true, masked: "n•••@e•••.kz" });
+      expect(await svc.maskedEmail(a.accountId)).toBe("n•••@e•••.kz");
+      expect(await svc.getSession(a.token)).toMatchObject({ fresh: true }); // обе почты только что подтверждены
+      expect(await svc.getSession(b.token)).toBeNull();
+      const last = mail.sent[mail.sent.length - 1]!;
+      expect(last).toMatchObject({ template: "email_changed", to: "old@e.kz" });
+      expect(last.rendered.text).not.toContain("new@e.kz");
+
+      tick(2 * 60_000);
+      const viaNew = await login("new@e.kz");
+      expect(viaNew).toMatchObject({ accountId: a.accountId, isNew: false });
+      const viaOld = await login("old@e.kz");
+      expect(viaOld.isNew).toBe(true); // прежний адрес больше не ведёт в этот аккаунт
+      expect(viaOld.accountId).not.toBe(a.accountId);
+      expect(await h.store.openEmailChange(a.accountId)).toBeNull();
+    });
+
+    it("смена почты: 5 неверных — заявка погашена; другая сессия не подтверждает; срок 10 минут; повтор не раньше 60 с", async () => {
+      const a = await login("lim@e.kz");
+      tick(2 * 60_000);
+      const b = await login("lim@e.kz");
+      const meA = (await svc.getSession(a.token))!;
+      const meB = (await svc.getSession(b.token))!;
+      expect(await svc.requestEmailChange({ session: meA, newEmail: "lim2@e.kz", ip })).toMatchObject({ ok: true });
+      expect(await svc.requestEmailChange({ session: meA, newEmail: "lim2@e.kz", ip })).toMatchObject({ ok: false, error: "rate_limited" });
+      const oc = mail.lastChangeCode("lim@e.kz")!;
+      const nc = mail.lastChangeCode("lim2@e.kz")!;
+      // заявку подтверждает тот же браузер, что просил
+      expect(await svc.confirmEmailChange({ session: meB, oldCode: oc, newCode: nc, ip })).toEqual({ ok: false, error: "expired" });
+      expect(await svc.confirmEmailChange({ session: meA, oldCode: "12", newCode: nc, ip })).toEqual({ ok: false, error: "invalid" });
+      const bad = oc === "000000" ? "111111" : "000000";
+      for (let left = 4; left >= 1; left--) {
+        expect(await svc.confirmEmailChange({ session: meA, oldCode: bad, newCode: nc, ip })).toEqual({ ok: false, error: "wrong", left });
+      }
+      expect(await svc.confirmEmailChange({ session: meA, oldCode: bad, newCode: nc, ip })).toEqual({ ok: false, error: "locked" });
+      expect(await svc.confirmEmailChange({ session: meA, oldCode: oc, newCode: nc, ip })).toEqual({ ok: false, error: "expired" }); // верные уже не сработают
+
+      tick(RESEND_AFTER_MS);
+      expect(await svc.requestEmailChange({ session: meA, newEmail: "lim2@e.kz", ip })).toMatchObject({ ok: true });
+      const oc2 = mail.lastChangeCode("lim@e.kz")!;
+      const nc2 = mail.lastChangeCode("lim2@e.kz")!;
+      tick(CODE_TTL_MS);
+      expect(await svc.confirmEmailChange({ session: meA, oldCode: oc2, newCode: nc2, ip })).toEqual({ ok: false, error: "expired" });
+      expect(await svc.maskedEmail(a.accountId)).toBe("l•••@e•••.kz"); // почта не менялась
+    });
+
+    it("смена почты: коды друг друга не заменяют (на старый — только old, на новый — только new)", async () => {
+      const a = await login("swap@e.kz");
+      const me = (await svc.getSession(a.token))!;
+      await svc.requestEmailChange({ session: me, newEmail: "swap2@e.kz", ip });
+      const oc = mail.lastChangeCode("swap@e.kz")!;
+      const nc = mail.lastChangeCode("swap2@e.kz")!;
+      expect(await svc.confirmEmailChange({ session: me, oldCode: nc, newCode: oc, ip })).toMatchObject({ ok: false, error: "wrong" });
+      expect(await svc.confirmEmailChange({ session: me, oldCode: oc, newCode: nc, ip })).toMatchObject({ ok: true });
+    });
+
+    it("смена почты: адрес уже у другого аккаунта — taken, коды сгорают, почта прежняя; свой адрес и опечатка отсеиваются сразу", async () => {
+      const x = await login("busy@e.kz");
+      tick(2 * 60_000);
+      const y = await login("free@e.kz");
+      const me = (await svc.getSession(y.token))!;
+      expect(await svc.requestEmailChange({ session: me, newEmail: "free@e.kz", ip })).toEqual({ ok: false, error: "same_email" });
+      expect(await svc.requestEmailChange({ session: me, newEmail: "не почта", ip })).toEqual({ ok: false, error: "invalid_email" });
+      expect(await svc.requestEmailChange({ session: me, newEmail: "busy@e.kz", ip })).toMatchObject({ ok: true }); // занятость не выдаём
+      const oc = mail.lastChangeCode("free@e.kz")!;
+      const nc = mail.lastChangeCode("busy@e.kz")!;
+      expect(await svc.confirmEmailChange({ session: me, oldCode: oc, newCode: nc, ip })).toEqual({ ok: false, error: "taken" });
+      expect(await svc.confirmEmailChange({ session: me, oldCode: oc, newCode: nc, ip })).toEqual({ ok: false, error: "expired" });
+      expect(await svc.maskedEmail(y.accountId)).toBe("f•••@e•••.kz");
+      expect(await svc.getSession(x.token)).not.toBeNull();
+    });
+
+    it("смена почты: в базе нет ни адресов, ни кодов открытым текстом", async () => {
+      const a = await login("plain.old@e.kz");
+      const me = (await svc.getSession(a.token))!;
+      await svc.requestEmailChange({ session: me, newEmail: "plain.new@e.kz", ip });
+      const oc = mail.lastChangeCode("plain.old@e.kz")!;
+      const nc = mail.lastChangeCode("plain.new@e.kz")!;
+      const all = await h.dump();
+      expect(all).not.toContain("plain.old");
+      expect(all).not.toContain("plain.new");
+      for (const c of [oc, nc]) expect(all).not.toMatch(new RegExp(`"${c}"`));
+      await svc.confirmEmailChange({ session: me, oldCode: oc, newCode: nc, ip });
+      expect(await h.dump()).not.toContain("plain.new");
+    });
+
+    it("письмо не ушло (SMTP): запрос кода и смена почты отвечают mail_failed, а не 500", async () => {
+      for (const kind of ["rejected", "temporary", "failed"] as const) {
+        const broken: Mailer = {
+          mode: "smtp",
+          async send() {
+            throw new MailError(kind);
+          },
+        };
+        const s2 = new AuthService({ store: h.store, mailer: broken, keys, now: () => new Date(t) });
+        expect(await s2.requestCode({ email: `fail-${kind}@m.kz`, purpose: "login", ip })).toEqual({ ok: false, error: "mail_failed", kind });
+        tick(2 * 60_000);
+      }
+      const a = await login("mailfail@m.kz");
+      const me = (await svc.getSession(a.token))!;
+      const broken: Mailer = { mode: "smtp", send: async () => Promise.reject(new MailError("temporary")) };
+      const s2 = new AuthService({ store: h.store, mailer: broken, keys, now: () => new Date(t) });
+      expect(await s2.requestEmailChange({ session: me, newEmail: "mailfail2@m.kz", ip })).toEqual({ ok: false, error: "mail_failed", kind: "temporary" });
+    });
+
+    it("чистка: убирает старые коды, лимиты, сессии и заявки; действующее остаётся; повтор ничего не делает", async () => {
+      const A = await login("purge-a@p.kz");
+      tick(2 * 60_000);
+      const B = await login("purge-b@p.kz");
+      await svc.logout(B.token); // отозвана сейчас
+      const meA = (await svc.getSession(A.token))!;
+      await svc.requestEmailChange({ session: meA, newEmail: "purge-a2@p.kz", ip });
+      const o = (nowMs: number, limit = 100) => ({
+        now: new Date(nowMs).toISOString(),
+        olderThan: new Date(nowMs - 24 * H).toISOString(),
+        revokedBefore: new Date(nowMs - 30 * 24 * H).toISOString(),
+        limit,
+      });
+
+      expect(await h.store.purge(o(t))).toEqual({ codes: 0, rate: 0, sessions: 0, changes: 0 }); // свежее не трогаем
+
+      tick(2 * 24 * H); // двое суток спустя: коды, лимиты и заявка устарели, сессия A ещё действует, B отозвана недавно
+      const first = await h.store.purge(o(t, 1)); // порция по одной строке
+      expect(first.codes).toBe(1);
+      expect(first.rate).toBe(1);
+      expect(first.sessions).toBe(0);
+      expect(first.changes).toBe(1);
+      const rest = await h.store.purge(o(t));
+      expect(rest.codes).toBe(1);
+      expect(rest.rate).toBeGreaterThan(0);
+      expect(rest.sessions).toBe(0);
+      expect(rest.changes).toBe(0);
+      expect(await h.store.rateTimes("code_email", emailHmac(keys.pepper, "purge-a@p.kz"), "1970-01-01T00:00:00.000Z")).toEqual([]);
+      expect(await h.store.listSessions(A.accountId, new Date(t).toISOString())).toHaveLength(1);
+
+      tick(29 * 24 * H); // 31 сутки: сессия A истекла (30 дней без захода), отозванная B старше 30 суток
+      const late = await h.store.purge(o(t));
+      expect(late.sessions).toBe(2);
+      expect(await h.store.purge(o(t))).toEqual({ codes: 0, rate: 0, sessions: 0, changes: 0 });
+      expect(await svc.getSession(A.token)).toBeNull();
     });
   });
 }

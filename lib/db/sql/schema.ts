@@ -209,6 +209,20 @@ export interface DemoOrders {
   paid_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
+export interface EmailChanges {
+  id: Generated<string>;
+  account_id: string;
+  session_id: string;
+  new_email_hmac: string;
+  new_email_enc: string;
+  old_code_hmac: string;
+  new_code_hmac: string;
+  attempts: Generated<number>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  expires_at: Timestamp;
+  used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface Entitlements {
   id: Generated<string>;
   family_id: string;
@@ -379,6 +393,18 @@ export interface KioskVolunteers {
   name: string;
   active: Generated<boolean>;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface MailLog {
+  id: GeneratedAlways<number>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  template: string;
+  to_hmac: string;
+  driver: string;
+  status: string;
+  attempt: Generated<number>;
+  error_code: string | null;
+  message_id: string | null;
 }
 
 export interface Orders {
@@ -798,6 +824,7 @@ export interface DB {
   bot_users: BotUsers;
   chapter_refresh: ChapterRefresh;
   demo_orders: DemoOrders;
+  email_changes: EmailChanges;
   entitlements: Entitlements;
   extras: Extras;
   families: Families;
@@ -812,6 +839,7 @@ export interface DB {
   family_word_voice: FamilyWordVoice;
   jobs: Jobs;
   kiosk_volunteers: KioskVolunteers;
+  mail_log: MailLog;
   orders: Orders;
   org_prices: OrgPrices;
   payment_events: PaymentEvents;

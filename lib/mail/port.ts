@@ -1,11 +1,15 @@
 // S1б: порт писем Mailer (docs/v3/SPEC.md §4). Почтового провайдера ещё нет (решение Данила 10.12): адаптеры
 //   log — пишет в лог только «письмо <шаблон> → ***@домен», без кода и без адреса целиком (годится для Production);
 //   dev — то же плюс отдаёт код вызывающему, и экран входа показывает его. Только staging / локально.
-// Реальный провайдер (SMTP / API) — потом, после юриста: новый адаптер с тем же send(), шаблоны не меняются. Шаблон receipt (Т3): S3d — отправляется владельцу при оплате живыми деньгами (lib/payments/after-paid.ts).
+// S1в (#977): живая отправка — SMTP (MAIL_DRIVER=smtp, lib/mail/smtp.ts + deliver.ts, docs/MAIL.md); этот файл — шаблоны и адаптеры console
+//   (log / dev, по умолчанию); шаблоны не зависят от адаптера. Шаблон receipt (Т3): S3d — отправляется владельцу при оплате живыми деньгами (lib/payments/after-paid.ts).
 // Чистый модуль: без окружения и server-only.
 import { logEmail } from "@/lib/auth/core";
 
-export type MailTemplate = "login_code" | "owner_claimed" | "receipt" | "deletion_scheduled" | "export_ready" | "export_failed";
+export type MailTemplate = "login_code" | "owner_claimed" | "receipt" | "deletion_scheduled" | "export_ready" | "export_failed" | "email_change_code" | "email_changed";
+
+/** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
+export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code"]);
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
@@ -24,6 +28,13 @@ export interface MailParams {
    * failed — сбой (можно запросить ещё раз). Без имён и без ссылок на сам архив.
    */
   export_failed: { reason: "too_big" | "failed"; url: string };
+  /**
+   * S1в (#978): смена почты аккаунта — код на прежний (side old, masked — новый адрес) и на новый адрес (side new, masked — прежний).
+   * Нужны оба кода. Ссылок нет, как у login_code.
+   */
+  email_change_code: { code: string; minutes: number; side: "old" | "new"; masked: string };
+  /** S1в: почта аккаунта изменена — уходит на прежний адрес; masked — новый. */
+  email_changed: { masked: string };
 }
 
 export interface Rendered {
@@ -32,12 +43,23 @@ export interface Rendered {
 }
 
 export interface SendResult {
-  /** Код, который можно показать на экране (только адаптер dev и только шаблон login_code). */
+  /** Код, который можно показать на экране (только адаптер dev и только шаблоны login_code / email_change_code). */
   shown?: string;
 }
 
+/** Письмо не ушло. Без адреса, кода и ответа сервера в тексте (принцип приватности №1). */
+export class MailError extends Error {
+  constructor(
+    /** rejected — адрес получателя отклонён насовсем; temporary — сервер не ответил, можно позже; failed — письмо не принято (нужен человек) */
+    readonly kind: "rejected" | "temporary" | "failed",
+  ) {
+    super(`mail: ${kind}`);
+    this.name = "MailError";
+  }
+}
+
 export interface Mailer {
-  readonly mode: "log" | "dev" | "memory";
+  readonly mode: "log" | "dev" | "memory" | "smtp";
   send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult>;
 }
 
@@ -143,6 +165,43 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
       ].join("\n"),
     };
   }
+  if (template === "email_change_code") {
+    const p = params as MailParams["email_change_code"];
+    return {
+      subject: `Код, чтобы сменить почту в «Книге семьи»: ${p.code}`,
+      text: [
+        "Здравствуйте!",
+        "",
+        `Код, чтобы сменить почту аккаунта: ${p.code}`,
+        p.side === "old"
+          ? `В аккаунте будет указан новый адрес — ${p.masked}. Чтобы подтвердить смену, понадобятся два кода: этот и тот, что придёт на новый адрес.`
+          : `Вы указали этот адрес как новую почту аккаунта (сейчас в нём указан ${p.masked}). Введите этот код вместе с кодом, который пришёл на прежний адрес.`,
+        `Код действует ${p.minutes} минут.`,
+        "",
+        p.side === "old"
+          ? "Если вы ничего не меняли — не вводите код: без него почта аккаунта не изменится. На всякий случай откройте «Безопасность» в кабинете и нажмите «Выйти везде»."
+          : "Если вы этого не просили — просто удалите письмо: без кода адрес в аккаунт не попадёт.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "email_changed") {
+    const p = params as MailParams["email_changed"];
+    return {
+      subject: "Почта вашего аккаунта изменена — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        `Почта вашего аккаунта в «Книге семьи» изменена: теперь это ${p.masked}. Коды для входа больше не будут приходить на этот адрес.`,
+        "Мы вышли из аккаунта на всех остальных устройствах.",
+        "",
+        "Если это были не вы — ответьте на это письмо как можно скорее, мы поможем.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
   const p = params as MailParams["owner_claimed"];
   return {
     subject: "Книга сохранена в ваш аккаунт",
@@ -176,7 +235,7 @@ export class DevMailer extends LogMailer {
   override readonly mode = "dev" as const;
   override async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult> {
     await super.send(template, to, params);
-    return template === "login_code" ? { shown: (params as MailParams["login_code"]).code } : {};
+    return template === "login_code" || template === "email_change_code" ? { shown: (params as MailParams["login_code"]).code } : {};
   }
 }
 
@@ -191,5 +250,10 @@ export class MemoryMailer implements Mailer {
   lastCode(to?: string): string | null {
     const m = [...this.sent].reverse().find((s) => s.template === "login_code" && (!to || s.to === to));
     return m ? (m.params as MailParams["login_code"]).code : null;
+  }
+  /** Код смены почты, ушедший на этот адрес (S1в). */
+  lastChangeCode(to: string): string | null {
+    const m = [...this.sent].reverse().find((s) => s.template === "email_change_code" && s.to === to);
+    return m ? (m.params as MailParams["email_change_code"]).code : null;
   }
 }

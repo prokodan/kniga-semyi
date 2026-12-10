@@ -6,9 +6,11 @@ import { MemoryAuthStore, type AuthStore } from "@/lib/auth/store";
 import { appEnv } from "@/lib/hosting";
 import { getFamilyStore } from "@/lib/db/access";
 import { isSqlConfigured, sqlFor } from "@/lib/db/sql";
+import { MemoryMailLog, type MailLogStore } from "@/lib/mail/log";
+import { SqlMailLog } from "./mail-log";
 import { SqlAuthStore } from "./sql";
 
-const g = globalThis as { __authMemory?: MemoryAuthStore };
+const g = globalThis as { __authMemory?: MemoryAuthStore; __mailLogMemory?: MemoryMailLog };
 
 export function authStore(): AuthStore | null {
   const db = isSqlConfigured() ? sqlFor("auth") : null;
@@ -21,4 +23,11 @@ export function authStore(): AuthStore | null {
   }));
 }
 
-export { SqlAuthStore };
+/** S1в: журнал писем (mail_log) — в той же базе, что вход. Без DATABASE_URL: локально память, на превью и в проде — null (журнал не пишем). */
+export function mailLogStore(): MailLogStore | null {
+  const db = isSqlConfigured() ? sqlFor("auth") : null;
+  if (db) return new SqlMailLog(db);
+  return appEnv() === "development" ? (g.__mailLogMemory ??= new MemoryMailLog()) : null;
+}
+
+export { SqlAuthStore, SqlMailLog };

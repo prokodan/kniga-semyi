@@ -58,7 +58,7 @@ scripts/             служебные скрипты; debt-check + debt-baseli
 - **Вход.** Семья по-прежнему входит **по ссылке с токеном** (`families.access_token`), без регистрации: гостевая ссылка остаётся,
   права по ней — редактор. **Вход по коду из почты** — только через `lib/auth` (`AuthService`, проверки прав — `can()`), только за флагом
   `accounts_v1`, и только со своими секретами (`AUTH_PEPPER`, `ACCOUNT_KEY`; `.env.example`). Паролей, соцсетей и своих сессий мимо
-  `lib/auth` не заводи. Почта — только через порт `Mailer` (`lib/mail`): в Production адаптер `log`, без адреса и кода в логе.
+  `lib/auth` не заводи. Почта — только через порт `Mailer` (`lib/mail`): драйвер — env `MAIL_DRIVER` (`console` по умолчанию, `smtp` — `docs/MAIL.md`); в логе и `mail_log` — хэш адреса, без адреса и кода; письма с кодом в очередь `jobs` не кладём.
 - **Права — только через `lib/authz`** (`docs/AUTHZ.md`). Любая проверка «кто может» идёт через `requireFamily(token, действие)`
   (ручки семьи; действие — `read` / `record` / `edit` / `pay`), `requireActor` (сотрудники), `requireFamilyDanger` / `requireMemberAction`
   (опасное: владелец + свежий код) и `can()`; роль по cookie, PIN или токену руками не разбирай. Новая ручка в `app/api/**` без такой

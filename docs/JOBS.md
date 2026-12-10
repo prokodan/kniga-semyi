@@ -57,6 +57,8 @@ ADR 0001 §2.3 (Scheduler / Queue), ARCH_PLAN §1 (фон ≈ 45 % времен�
 | `bot.digest` | `0 4 * * *` (09:00 Алматы), догон 2 ч | pg_cron `bot-digest` → `/api/cron/digest` | 25 с / 3 |
 | `bot.weekly` | `0 4 * * 1`, догон 3 ч | pg_cron `bot-weekly` → `/api/cron/weekly` | 25 с / 3 |
 | `quality.digest` | `23 * * * *` (флаг `quality_loop`) | pg_cron `quality-digest` | 52 с / 1 |
+| `auth.cleanup` | `27 * * * *`, догон 50 мин (при выключенном `accounts_v1` таблицы пусты — задание ничего не находит) | — (новое, S1в, #975: чистка `auth_codes`, `auth_rate`, `email_changes`, истёкших и давно отозванных `auth_sessions`, `mail_log` старше 90 сут; порциями по 500 до срока) | 40 с / 2 |
+| `mail.send` | событие: повтор письма после временного отказа SMTP / HTTP (драйвер `MAIL_DRIVER=smtp`, `docs/MAIL.md` §4) | — (новое, S1в, #977; в payload — шифртекст, письма с кодом не ставятся) | 30 с / 6, backoff 2 мин…30 мин |
 | `jobs.cleanup` | `41 3 * * *` | — | done — 3 сут (`chapter.due` — 1 сут), dead — 14 сут |
 
 Pg_cron `cron-history-cleanup` (чистит историю самого pg_cron) — не переносится: уходит вместе с pg_cron.

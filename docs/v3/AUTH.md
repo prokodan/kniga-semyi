@@ -67,6 +67,21 @@ export interface IssuedSession extends Session { token: string }            // �
 
 Supabase Auth не используется: аккаунты были бы привязаны к одному проекту Supabase и одному региону (ADR 0001).
 
+### 0б. Почта и безопасность аккаунта (чат S1в, 10.12, флаг `accounts_v1`, #975 · #977 · #978)
+
+| Что | Где | Отличие от спецификации |
+| --- | --- | --- |
+| Драйвер почты по env: `MAIL_DRIVER=console` (по умолчанию) \| `smtp`; SMTP без зависимостей (`node:net` / `node:tls`), STARTTLS обязателен, сертификат проверяется | `lib/mail/{smtp,transport,index}.ts`, `docs/MAIL.md` | nodemailer не нужен: хватает сценария EHLO → STARTTLS → AUTH → DATA (~250 строк); журнал, повторы и шаблоны свои в любом случае |
+| Провайдер по HTTP API — один файл | `lib/mail/http.ts` (`httpTransport`) + `HTTP_PROVIDERS` в `lib/mail/index.ts` | провайдера ещё нет (Р5) |
+| Журнал `mail_log`: шаблон, HMAC адреса, статус, код («smtp-421»), без адреса, текста и кода | миграция `20261211160000_mail_security.sql`, `lib/mail/log.ts`, `lib/db/auth/mail-log.ts` | — |
+| Повторы: письма без кода при временном отказе — задание `mail.send` (шифртекст в payload); письма с кодом не повторяются | `lib/mail/{deliver,retry}.ts`, `lib/jobs/registry.ts` | в §3 повторов не было |
+| Шаблоны `email_change_code` (на старый и новый адрес) и `email_changed` | `lib/mail/port.ts` | — |
+| «Мои сессии», «Выйти везде», смена почты | `/account/security`, `app/api/auth/{sessions/[id],logout-all,email-change,email-change/confirm}` | смена почты: два кода (на прежний и новый адрес), заявка привязана к сессии, 5 попыток на пару, 10 минут, одна открытая заявка на аккаунт (таблица `email_changes`); занят ли новый адрес — известно только на втором шаге (`taken`); по успеху остальные сессии отозваны, на прежний адрес уходит `email_changed` |
+| Опасные действия — только со свежим кодом ≤ 10 мин | `reauth_at` (уже было, S1б); на странице безопасности видно, действует ли код | перевыпуск ссылки семьи владельцем из кабинета не делался — отдельная issue |
+| Чистка входа | задание `auth.cleanup` (`27 * * * *`, 40 с), `lib/auth/cleanup.ts` | коды и лимиты — суток; отозванные сессии — 30 суток; `mail_log` — 90 суток |
+
+Окружение: `MAIL_DRIVER`, `SMTP_URL`, `MAIL_FROM`, `MAIL_REPLY_TO` (`.env.example`). До настройки SPF / DKIM / DMARC `accounts_v1` в Production не включать.
+
 ## 3. Код на почту
 
 | Параметр | Значение | Почему |
