@@ -211,20 +211,20 @@ function check(r: Reply, ok: readonly number[], phase: Phase): void {
   throw new SmtpFail("retry", code);
 }
 
-function openSocket(cfg: SmtpConfig): Promise<net.Socket> {
+function openSocket(cfg: SmtpConfig, ca?: string): Promise<net.Socket> {
   return new Promise((ok, bad) => {
     const s =
       cfg.tlsMode === "implicit"
-        ? tls.connect({ host: cfg.host, port: cfg.port, servername: net.isIP(cfg.host) ? undefined : cfg.host })
+        ? tls.connect({ host: cfg.host, port: cfg.port, servername: net.isIP(cfg.host) ? undefined : cfg.host, ...(ca ? { ca } : {}) })
         : net.connect({ host: cfg.host, port: cfg.port });
     s.once(cfg.tlsMode === "implicit" ? "secureConnect" : "connect", () => ok(s));
     s.once("error", (e) => bad(netFail(e)));
   });
 }
 
-function upgrade(raw: net.Socket, host: string): Promise<tls.TLSSocket> {
+function upgrade(raw: net.Socket, host: string, ca?: string): Promise<tls.TLSSocket> {
   return new Promise((ok, bad) => {
-    const s = tls.connect({ socket: raw, servername: net.isIP(host) ? undefined : host });
+    const s = tls.connect({ socket: raw, servername: net.isIP(host) ? undefined : host, ...(ca ? { ca } : {}) });
     s.once("secureConnect", () => ok(s));
     s.once("error", (e) => bad(netFail(e)));
   });
@@ -234,7 +234,15 @@ export class SmtpTransport implements Transport {
   readonly name = "smtp" as const;
   constructor(
     private cfg: SmtpConfig,
-    private o: { /** имя в EHLO — домен отправителя */ helo: string; timeoutMs?: number },
+    private o: {
+      /** имя в EHLO — домен отправителя */ helo: string;
+      timeoutMs?: number;
+      /**
+       * Т7а (#1039): корневой сертификат, которому доверять ВМЕСТО системных (PEM) — только тесты с локальным самоподписанным
+       * сервером. Проверка сертификата и имени хоста не отключается никогда; из окружения не задаётся.
+       */
+      ca?: string;
+    },
   ) {}
 
   async deliver(msg: Envelope): Promise<Delivery> {
@@ -266,7 +274,7 @@ export class SmtpTransport implements Transport {
       timer = setTimeout(() => bad(new SmtpFail("retry", "timeout")), this.o.timeoutMs ?? 20_000);
     });
     const run = async (): Promise<void> => {
-      const first = await openSocket(cfg);
+      const first = await openSocket(cfg, this.o.ca);
       wire = new Wire(first, () => undefined);
       const w = wire;
       const say = async (line: string, ok: readonly number[], phase: Phase = "setup") => {
@@ -285,7 +293,7 @@ export class SmtpTransport implements Transport {
         raw.removeAllListeners("close");
         raw.removeAllListeners("error");
         raw.on("error", () => undefined);
-        const secure = await upgrade(raw, cfg.host);
+        const secure = await upgrade(raw, cfg.host, this.o.ca);
         w.hook(secure);
         caps = (await say(`EHLO ${this.o.helo}`, [250])).lines.map((l) => l.toUpperCase());
       }

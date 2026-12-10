@@ -1,15 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
+import { emailHmac } from "@/lib/auth/core";
 import { DevMailer, LogMailer, MemoryMailer, render } from "./port";
 
 vi.mock("server-only", () => ({}));
 
 describe("порт писем", () => {
-  it("log: в лог — только «код отправлен на ***@домен», без кода и адреса", async () => {
+  it("log (Т7а, #1039): в лог — шаблон и короткий HMAC адреса, как в mail_log; без кода, адреса и домена", async () => {
     const lines: string[] = [];
-    const r = await new LogMailer((l) => lines.push(l)).send("login_code", "anna.kim@mail.ru", { code: "123456", minutes: 10, purpose: "login" });
-    expect(r).toEqual({});
-    expect(lines).toEqual(["[mail] код отправлен на ***@mail.ru"]);
-    expect(lines.join()).not.toMatch(/123456|anna/);
+    const hmac = emailHmac("pepper-0123456789abcdef0123456789", "anna.kim@mail.ru");
+    const m = new LogMailer((l) => lines.push(l), (to) => emailHmac("pepper-0123456789abcdef0123456789", to));
+    expect(await m.send("login_code", "Anna.Kim@mail.ru ", { code: "123456", minutes: 10, purpose: "login" })).toEqual({});
+    expect(lines).toEqual([`[mail] console login_code h:${hmac.slice(0, 8)}`]);
+    expect(lines.join()).not.toMatch(/123456|anna|mail\.ru|\*\*\*/);
+    // без перца — метка без хэша, но и без адреса
+    const bare: string[] = [];
+    await new LogMailer((l) => bare.push(l)).send("owner_claimed", "anna.kim@mail.ru", { masked: "a•••@m•••.ru" });
+    expect(bare).toEqual(["[mail] console owner_claimed h:?"]);
   });
 
   it("dev: то же в лог и код для экрана (только login_code)", async () => {
@@ -131,5 +137,16 @@ describe("S2d: шаблоны deletion_scheduled и export_ready", () => {
     const m = new DevMailer((l) => lines.push(l));
     expect(await m.send("email_change_code", "a@b.kz", { code: "777000", minutes: 10, side: "new", masked: "a•••@b•••.kz" })).toEqual({ shown: "777000" });
     expect(lines.join("\n")).not.toContain("777000");
+  });
+});
+
+describe("Т7а (#1037): письмо «у книги новая ссылка»", () => {
+  it("без самой ссылки и токена: вход в кабинет и что делать, если это были не вы", () => {
+    const url = "https://kniga.example/login?next=%2Faccount%2Fbooks%2F11111111-2222-3333-4444-555555555555";
+    const r = render("link_reissued", { url });
+    expect(r.subject).toContain("новая ссылка");
+    expect(r.text).toContain("/login?next=");
+    expect(r.text).toContain("Выйти везде");
+    expect(r.text).not.toMatch(/\/f\/|token/);
   });
 });

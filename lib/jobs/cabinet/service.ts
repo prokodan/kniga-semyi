@@ -32,6 +32,8 @@ export interface CabinetDeps {
     exportReady(familyId: string, p: { until: Date }): Promise<unknown>;
     /** А2д (#1006): архив не собрался — тёплое письмо вместо молчания */
     exportFailed?(familyId: string, p: { reason: ExportFailReason }): Promise<unknown>;
+    /** Т7а (#1037): владелец выпустил новую ссылку семьи — уведомление без самой ссылки */
+    linkReissued?(familyId: string): Promise<unknown>;
   };
   log?: (line: string) => void;
 }
@@ -41,7 +43,7 @@ const nowOf = (d: CabinetDeps) => d.now?.() ?? new Date();
 
 export class CabinetError extends Error {
   constructor(
-    readonly code: "not_found" | "demo" | "already" | "not_scheduled" | "not_refundable" | "in_print",
+    readonly code: "not_found" | "demo" | "already" | "not_scheduled" | "not_refundable" | "in_print" | "deleting" | "failed",
     message: string,
   ) {
     super(message);
@@ -100,6 +102,45 @@ export async function cancelDeletion(d: CabinetDeps, i: { familyId: string; acto
     ip_hash: i.actor.ipHash ?? null,
   });
   d.log?.(`[cabinet] удаление ${short(i.familyId)} отменено`);
+}
+
+// ── новая ссылка семьи владельцем (Т7а, #1037) ──
+
+/** Что открыто — в access_log (без токена и ссылки). */
+export const OWNER_REISSUE_RESOURCE = "ссылка семьи: новая выдана владельцу в кабинете, все старые отозваны";
+
+/**
+ * Владелец выпускает новую ссылку семьи из кабинета (право manage_links со свежим кодом проверяет вызывающий — lib/authz).
+ * Порядок как у оператора (А1б): сначала журнал (нет записи — ссылку не трогаем), потом перевыпуск (все старые ссылки
+ * отозваны), потом письмо владельцу без самой ссылки. Новая ссылка — только в ответе вызывающему: ни в журнал, ни в письмо, ни в лог.
+ * Демо и защищённые книги — отказ (их ссылки на сцене и в фикстурах); книга удаляется — сначала отменить удаление.
+ */
+export async function reissueOwnerLink(
+  d: CabinetDeps,
+  i: { familyId: string; actor: Actor; reissue(familyId: string): Promise<{ token: string; revoked: number }> },
+): Promise<{ token: string; revoked: number }> {
+  const state = await d.store.deletionState(i.familyId);
+  if (!state) throw new CabinetError("not_found", "Книга не найдена.");
+  if (state.isDemo || PROTECTED_IDS.has(i.familyId.toLowerCase())) throw new CabinetError("demo", "У демонстрационной книги ссылку сменить нельзя.");
+  if (state.scheduledAt) throw new CabinetError("deleting", "Книга удаляется — сначала отмените удаление, потом выпускайте новую ссылку.");
+  await d.store.appendLog({
+    actor_kind: i.actor.kind,
+    actor_id: i.actor.id,
+    family_id: i.familyId,
+    action: "reissue_link",
+    resource: OWNER_REISSUE_RESOURCE,
+    reason_code: null,
+    ip_hash: i.actor.ipHash ?? null,
+  });
+  let out: { token: string; revoked: number };
+  try {
+    out = await i.reissue(i.familyId);
+  } catch {
+    throw new CabinetError("failed", "Новую ссылку выпустить не получилось — прежняя работает как раньше. Попробуйте ещё раз через минуту.");
+  }
+  await d.mail?.linkReissued?.(i.familyId).catch(() => undefined);
+  d.log?.(`[cabinet] ссылка ${short(i.familyId)} перевыпущена владельцем (старых отозвано: ${out.revoked})`);
+  return out;
 }
 
 export interface DueReport {

@@ -7,6 +7,9 @@ import { MemoryPaymentsStore, type NewOrder, type PaymentsStore } from "@/lib/pa
 import type { Db } from "@/lib/db/sql/core";
 import { json } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
+import { defaultPriceBook } from "@/lib/payments/catalog";
+import { createDemoProvider } from "@/lib/payments/providers/demo";
+import { createPayments } from "@/lib/payments/service";
 import { SqlPaymentsStore } from "./sql";
 
 vi.mock("server-only", () => ({}));
@@ -199,6 +202,19 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect((await s.getOrder(dup.order.id))?.refund_request_reason).toBe("duplicate");
     });
 
+    it("Т7а (#1041): markDuplicate — только оплаченный и один раз: заявка duplicate, права сняты", async () => {
+      const f = await fam();
+      const { order: o } = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      const t = new Date().toISOString();
+      expect(await s.markDuplicate(o.id, t)).toBeNull(); // ещё не оплачен
+      await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t }, [{ family_id: f, sku: "book.digital.standard", source: "order", order_id: o.id }]);
+      const d = await s.markDuplicate(o.id, t);
+      expect(d).toMatchObject({ id: o.id, status: "paid", refund_request_reason: "duplicate" });
+      expect(d?.refund_requested_at).toBeTruthy();
+      expect(await s.markDuplicate(o.id, t)).toBeNull(); // второй обработчик возврат не повторяет
+      expect((await s.entitlementsOf(f)).every((e) => e.revoked_at && e.revoke_reason === "duplicate")).toBe(true);
+    });
+
     it("уведомление провайдера — один раз (provider, event_id)", async () => {
       const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
       expect(await s.recordEvent(e)).toBe(true);
@@ -246,6 +262,37 @@ describe("только база", () => {
     expect(await at("2026-12-20T00:00:00.000Z")).toBe(6_900);
     expect(await at("2027-02-01T00:00:00.000Z")).toBe(7_900);
     await db.deleteFrom("prices").where("version", "=", "2027-01").execute();
+  });
+
+  it("Т7а (#1041): два уведомления по двум заказам одного товара одновременно — замок «семья + товар»: одно право, один возврат", async () => {
+    const s = new SqlPaymentsStore(db);
+    const lockSpy = vi.spyOn(s, "serialize");
+    const f = await family();
+    const demo = createDemoProvider({ secret: "t7a", flow: "redirect", payPageUrl: (i) => `/pay?order=${i.orderId}` });
+    const alerts: string[] = [];
+    let clock = Date.now();
+    const p = createPayments({
+      store: s,
+      providers: { demo },
+      defaultProvider: "demo",
+      priceBook: async () => defaultPriceBook(),
+      now: () => new Date((clock += 1_000)),
+      alert: async (_k, text) => void alerts.push(text),
+    });
+    const urls = { returnUrl: "/r", failUrl: "/f", resultUrl: "/w" };
+    const a = (await p.createPayment((await p.createOrder({ familyId: f, items: [{ sku: "book.digital.standard" }], idempotencyKey: `k-${crypto.randomUUID()}` })).order, urls)).order;
+    const b = (await p.createPayment((await p.createOrder({ familyId: f, items: [{ sku: "book.digital.full" }], idempotencyKey: `k-${crypto.randomUUID()}` })).order, urls)).order;
+    expect((await s.getOrder(a.id))?.status).toBe("cancelled");
+    const ev = (o: typeof a) => demo.event({ kind: "paid", provider_ref: o.provider_ref!, order_id: o.id, amount_kzt: o.amount_kzt });
+    const [ea, eb] = [ev(a), ev(b)];
+    await Promise.all([p.handleWebhook("demo", ea.rawBody, ea.signature), p.handleWebhook("demo", eb.rawBody, eb.signature)]);
+    expect(lockSpy).toHaveBeenCalledTimes(2);
+    expect(lockSpy.mock.calls[0]![0]).toBe(`pay:${f}:book:main`);
+    const rows = await s.ordersOf(f);
+    expect(rows.filter((o) => o.status === "paid")).toHaveLength(1);
+    expect(rows.filter((o) => o.status === "refunded" && o.refund_request_reason === "duplicate")).toHaveLength(1);
+    expect((await s.entitlementsOf(f)).filter((e) => !e.revoked_at)).toHaveLength(1);
+    expect(alerts).toHaveLength(1);
   });
 
   it("markPaid — одна транзакция: права не записались (нет семьи) → статус откатился", async () => {

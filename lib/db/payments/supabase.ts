@@ -171,6 +171,21 @@ export class SupabasePaymentsStore implements PaymentsStore {
     return row;
   }
 
+  async markDuplicate(id: string, at: string) {
+    // без транзакции PostgREST: условное обновление решает, кто делает возврат; права снимаются следующим шагом (повтор безопасен)
+    const { data, error } = await this.db
+      .from("orders")
+      .update({ refund_requested_at: at, refund_request_reason: "duplicate", updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("status", "paid")
+      .or("refund_request_reason.is.null,refund_request_reason.neq.duplicate")
+      .select(ORDER_COLS);
+    if (error) fail("orders", error);
+    if (!data || data.length === 0) return null;
+    await this.revokeOrder(id, at, "duplicate");
+    return asOrder(data[0]);
+  }
+
   async markRefunded(id: string, from: readonly OrderStatus[], patch: StatusPatch, reason: string) {
     const row = await this.setStatus(id, from, patch);
     const cur = row ?? (await this.getOrder(id));

@@ -15,6 +15,8 @@ export const LOG_ACTION_RU: Record<string, string> = {
   refund: "оформил возврат денег",
   print_stage: "отметил печать книги",
   reissue: "выпустил новую ссылку на книгу",
+  // Т7а: так пишет действие «Перевыпустить ссылку» в /admin/families (REISSUE_ACTION) — раньше в журнале было «действие сервиса»
+  reissue_link: "выпустил новую ссылку на книгу",
   manage_links: "выпустил новую ссылку на книгу",
   delete_request: "запустил удаление книги по обращению",
   delete_cancel: "отменил удаление книги",

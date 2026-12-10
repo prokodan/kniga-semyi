@@ -24,6 +24,11 @@ export type ReissueEntry = {
 };
 
 export interface ReissueDeps {
+  /**
+   * Т7а (#1016 п. 4): может ли тот, кто зовёт, перевыпускать ссылки (can(manage_links)) — спрашивается ВСЕГДА, первым шагом,
+   * до разбора id: отказ не зависит от того, верный ли id прислали. null — id не разобран.
+   */
+  allowed(familyId: string | null): boolean;
   family(id: string): Promise<{ isDemo: boolean } | null>;
   log(entry: ReissueEntry): Promise<void>;
   reissue(id: string): Promise<{ token: string; revoked: number }>;
@@ -42,7 +47,7 @@ export type ReissueInput = {
 
 export type ReissueOutcome =
   | { ok: true; familyId: string; label: string; token: string; revoked: number; alert: { sent: boolean; reason?: string } }
-  | { ok: false; error: "bad_family" | "bad_reason" | "bad_ticket" | "not_found" | "log_failed" | "reissue_failed"; message: string };
+  | { ok: false; error: "forbidden" | "bad_family" | "bad_reason" | "bad_ticket" | "not_found" | "log_failed" | "reissue_failed"; message: string };
 
 /** Текст тревоги — без имени, id семьи, токена и ссылки. */
 export function reissueAlertText(a: { label: string; reason: ReasonCode; ticket: string | null; envLabel: string; revoked: number; demo: boolean }): string {
@@ -52,6 +57,9 @@ export function reissueAlertText(a: { label: string; reason: ReasonCode; ticket:
 }
 
 export async function reissueFlow(input: ReissueInput, deps: ReissueDeps): Promise<ReissueOutcome> {
+  if (!deps.allowed(isFamilyId(input.familyId) ? input.familyId.toLowerCase() : null)) {
+    return { ok: false, error: "forbidden", message: "У вашей роли нет прав перевыпускать ссылки семей." };
+  }
   if (!isFamilyId(input.familyId)) return { ok: false, error: "bad_family", message: "Неизвестная семья." };
   const familyId = input.familyId.toLowerCase();
   if (!isReasonCode(input.reason)) return { ok: false, error: "bad_reason", message: "Выберите причину — без неё ссылку не перевыпускаем." };

@@ -28,6 +28,7 @@ export function cabinetDeps(origin?: string | null): CabinetDeps | null {
         mailOwner(familyId, "deletion_scheduled", { deleteOn: day(p.deleteOn), days: DELETION_GRACE_DAYS, byOperator: p.byOperator, url: cabinetLoginUrl(familyId, origin) }),
       exportReady: (familyId, p) => mailOwner(familyId, "export_ready", { until: day(p.until), url: cabinetLoginUrl(familyId, origin) }),
       exportFailed: (familyId, p) => mailOwner(familyId, "export_failed", { reason: p.reason, url: cabinetLoginUrl(familyId, origin) }),
+      linkReissued: (familyId) => mailOwner(familyId, "link_reissued", { url: cabinetLoginUrl(familyId, origin) }),
     },
   };
 }

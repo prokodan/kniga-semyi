@@ -8,7 +8,9 @@ import { requireMemberAction, AuthzError } from "@/lib/authz/server";
 import { REFUND_REQUEST_REASONS, type RefundRequestReason } from "@/lib/db/cabinet/sql";
 import type { FamilyAction } from "@/lib/authz";
 import { cabinetDeps, cabinetOn, queueExport } from "@/lib/jobs/cabinet/server";
-import { CabinetError, cancelDeletion, markExportRequested, REFUND_REQUEST_NEED, requestRefund, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
+import { CabinetError, cancelDeletion, markExportRequested, REFUND_REQUEST_NEED, reissueOwnerLink, requestRefund, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
+import { reissueFamilyLink } from "@/lib/db/access";
+import type { OwnerLinkState } from "./_ui/OwnerLinkForm";
 
 const isId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
@@ -109,4 +111,25 @@ export async function cancelDeletionAction(fd: FormData) {
     fail(id, e, "delete");
   }
   back(id, "ok", "Удаление отменено. Книга снова открывается по ссылке.", "delete");
+}
+
+/**
+ * Т7а (#1037): владелец выпускает новую ссылку семьи — manage_links со свежим кодом (нет кода — экран «подтвердите кодом»).
+ * Журнал доступа → перевыпуск (все старые ссылки и QR с ними отозваны) → письмо владельцу без ссылки. Новая ссылка — в ответе
+ * этого вызова (в URL, журнал и письмо она не попадает); позже — «Мои книги» → «Открыть книгу».
+ */
+export async function reissueOwnerLinkAction(_prev: OwnerLinkState, fd: FormData): Promise<OwnerLinkState> {
+  const { id, actor } = await gate(fd, "manage_links", "link");
+  if (fd.get("confirm") !== "yes") return { ok: false, message: "Отметьте, что понимаете: прежняя ссылка перестанет открывать книгу." };
+  try {
+    const o = await origin();
+    const d = cabinetDeps(o);
+    if (!d) throw new CabinetError("not_found", "Кабинет книги пока не работает. Попробуйте позже.");
+    const { token } = await reissueOwnerLink(d, { familyId: id, actor, reissue: reissueFamilyLink });
+    return { ok: true, message: "Готово: прежняя ссылка больше не открывает книгу.", link: `${o}/f/${token}` };
+  } catch (e) {
+    if (e instanceof CabinetError) return { ok: false, message: e.message };
+    console.error("[cabinet] новая ссылка:", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
+    return { ok: false, message: "Что-то пошло не так. Попробуйте ещё раз через минуту." };
+  }
 }

@@ -88,6 +88,43 @@ test("кабинет книги: оплата и заявка на возвра�
   });
 });
 
+test("Т7а (#1037): владелец выпускает новую ссылку — прежняя «устарела», новая открывает книгу", async ({ page, browser }) => {
+  const me = email("relink");
+  const title = `Книга новой ссылки ${Date.now().toString(36)}`;
+  const oldToken = await createOwnedBook(page, title, me);
+
+  await page.goto("/account");
+  await page.getByTestId("account-books").locator("li", { hasText: title }).getByTestId("account-book-settings").click();
+  const section = page.getByTestId("cabinet-link");
+  await expect(section).toBeVisible();
+  // без галочки — не выпускаем
+  await expect(page.getByTestId("owner-link-confirm")).toBeVisible();
+  await page.getByTestId("owner-link-confirm").check();
+  const btn = page.getByTestId("owner-link-reissue");
+  expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await btn.click(); // код свежий: только что вошли на /start
+  await expect(page.getByTestId("owner-link-new")).toBeVisible();
+  const link = await page.getByTestId("owner-link-value").inputValue();
+  const newToken = new URL(link).pathname.split("/").pop()!;
+  expect(newToken).toMatch(/^[0-9a-f]+$/);
+  expect(newToken).not.toBe(oldToken);
+  // новой ссылки нет ни в адресе страницы
+  expect(page.url()).not.toContain(newToken);
+
+  const guest = await browser.newContext();
+  const g = await guest.newPage();
+  await g.goto(`/f/${oldToken}`);
+  await expect(g.getByRole("heading", { name: "Эта ссылка устарела" })).toBeVisible();
+  await g.goto(`/f/${newToken}`);
+  await expect(g.getByRole("heading", { name: title })).toBeVisible();
+  await guest.close();
+
+  // «Мои книги» → «Открыть книгу» ведёт уже по новой ссылке
+  await page.goto("/account");
+  await page.getByTestId("account-books").locator("li", { hasText: title }).getByRole("link", { name: "Открыть книгу" }).click();
+  await expect(page).toHaveURL(new RegExp(`/f/${newToken}`));
+});
+
 test("кабинет книги: гость без входа — на /login; не участник — 404", async ({ page }) => {
   await page.goto("/account/books/00000000-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/\/login\?next=/);

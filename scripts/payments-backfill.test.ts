@@ -1,5 +1,7 @@
 // S1а, Р12: перенос demo_orders → orders + entitlements — план без сети и идемпотентная запись (на памяти).
 import { describe, expect, it } from "vitest";
+import { defaultPriceBook } from "@/lib/payments/catalog";
+import { createPayments } from "@/lib/payments/service";
 import { MemoryPaymentsStore } from "@/lib/payments/store";
 import { planBackfill, planReport } from "./payments-backfill.plan";
 
@@ -65,5 +67,48 @@ describe("payments-backfill: план", () => {
     expect(store.orders).toHaveLength(4);
     expect(store.entitlements).toHaveLength(5);
     expect(store.orders.every((o) => o.status === "paid")).toBe(true);
+  });
+});
+
+describe("Т7а (#1015 п. 2): после переноса старые демо-покупки засчитываются как оплаченные — так же, как до переноса", () => {
+  const SHORT = "eeeeeeee-0000-4000-8000-000000000004";
+  const rows = [
+    ...LEGACY,
+    row("10000000-0000-4000-8000-000000000006", SHORT, "digital", ["plan:digital-1"], 6_900, false),
+  ];
+  const world = () => {
+    const store = new MemoryPaymentsStore();
+    store.legacy = structuredClone(rows);
+    const p = createPayments({ store, providers: {}, defaultProvider: "demo", priceBook: async () => defaultPriceBook() });
+    const migrate = async () => {
+      for (const it of planBackfill(await store.legacyAll())) {
+        const r = await store.insertOrder(it.order);
+        await store.grant(it.grants.map((g) => ({ ...g, order_id: r.order.id })));
+      }
+    };
+    const price = async (familyId: string, sku: string) => (await p.preview({ familyId, items: [{ sku }] })).amountKzt;
+    return { store, p, migrate, price };
+  };
+
+  it("доплата за тариф, печать с зачётом, «уже есть» и права — одни и те же до и после backfill", async () => {
+    const w = world();
+    const cases: [string, string][] = [
+      [SHORT, "book.digital.standard"], // «Короткая» 6 900 → «Стандарт»: доплата разницы прайса (решение 10.12)
+      [SHORT, "book.print.standard"], // печать с зачётом уплаченного за «Короткую»
+      [PAK, "book.print.standard"], // «Стандарт» + «Сказка» одним заказом 21 800: зачёт — не больше цены тарифа
+      [PAK, "book.digital.full"],
+    ];
+    const before = await Promise.all(cases.map(([f, sku]) => w.price(f, sku)));
+    expect(await w.p.rightState(SHORT, "book")).toBe("none"); // до переноса права — по старому пути demo_orders
+    await w.migrate();
+    const after = await Promise.all(cases.map(([f, sku]) => w.price(f, sku)));
+    expect(after).toEqual(before);
+    expect(before).toEqual([14_900 - 12_900, 39_900 - 6_900, 39_900 - 14_900, 16_900 - 14_900]);
+    for (const f of [SHORT, PAK, HAN]) expect(await w.p.rightState(f, "book")).toBe("active");
+    expect(await w.p.rightState(HAN, "print")).toBe("active");
+    expect(await w.p.rightState(HAN, "tale2")).toBe("active");
+    // уже купленное второй раз не продаётся — и после переноса
+    expect((await w.p.preview({ familyId: PAK, items: [{ sku: "book.digital.short" }] })).rule).toBe("owned");
+    expect((await w.p.ownedBooksOf(PAK)).map((b) => [b.sku, b.paidKzt])).toEqual([["book.digital.standard", 14_900]]);
   });
 });

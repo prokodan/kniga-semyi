@@ -14,7 +14,11 @@ export const metadata: Metadata = { title: "Кабинет · Книга сем�
 export default async function AccountPage() {
   if (!accountsOn()) notFound();
   const me = await requireAccount("/account");
-  const [masked, books] = await Promise.all([me.service.maskedEmail(me.accountId), me.service.myFamilies(me.accountId)]);
+  const [masked, books, bouncedAt] = await Promise.all([
+    me.service.maskedEmail(me.accountId),
+    me.service.myFamilies(me.accountId),
+    me.service.emailBouncedAt(me.accountId).catch(() => null),
+  ]);
   const links = await Promise.all(books.map((b) => serviceLinkToken(b.family_id).catch(() => null)));
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
@@ -23,6 +27,19 @@ export default async function AccountPage() {
         <h1 className="font-serif text-3xl leading-tight">Мои книги</h1>
         {masked && <p className="text-ink-soft" data-testid="account-email">Вы вошли как {masked}</p>}
       </header>
+
+      {bouncedAt && (
+        // Т7а (#1036): почта не принимает письма — тёплое предупреждение и путь к смене адреса
+        <Link
+          href="/account/security"
+          role="alert"
+          className="flex min-h-12 flex-col gap-1 rounded-card border border-danger/40 bg-paper-deep p-4 text-ink"
+          data-testid="account-email-bounced"
+        >
+          <b>Почта не принимает наши письма</b>
+          <span className="text-ink-soft underline underline-offset-4">Смените адрес в «Безопасности», чтобы получать уведомления о книге</span>
+        </Link>
+      )}
 
       {books.length === 0 ? (
         <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">

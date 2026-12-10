@@ -1,5 +1,6 @@
 // S1в (#977): SMTP-транспорт против настоящего сокета — маленький SMTP-сервер в тесте (node:net, локальный порт).
-// TLS в юнит-тестах не проверяется (нужен сертификат): проверяем главное для безопасности — без STARTTLS пароль и письмо не уходят.
+// Здесь — без TLS: главное для безопасности — без STARTTLS пароль и письмо не уходят. Живой STARTTLS / TLS с самоподписанным
+// сертификатом — smtp-tls.test.ts (Т7а, #1039).
 import net from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildMessage, encodeWords, mailDate, parseSmtpUrl, SmtpTransport } from "./smtp";

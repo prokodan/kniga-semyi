@@ -1,12 +1,21 @@
 // S1б: порт писем Mailer (docs/v3/SPEC.md §4). Почтового провайдера ещё нет (решение Данила 10.12): адаптеры
-//   log — пишет в лог только «письмо <шаблон> → ***@домен», без кода и без адреса целиком (годится для Production);
+//   log — пишет в лог только «[mail] console <шаблон> h:<8 hex>» (Т7а, #1039: короткий HMAC адреса, как в mail_log и у SMTP),
+//         без кода и без адреса (годится для Production);
 //   dev — то же плюс отдаёт код вызывающему, и экран входа показывает его. Только staging / локально.
 // S1в (#977): живая отправка — SMTP (MAIL_DRIVER=smtp, lib/mail/smtp.ts + deliver.ts, docs/MAIL.md); этот файл — шаблоны и адаптеры console
 //   (log / dev, по умолчанию); шаблоны не зависят от адаптера. Шаблон receipt (Т3): S3d — отправляется владельцу при оплате живыми деньгами (lib/payments/after-paid.ts).
 // Чистый модуль: без окружения и server-only.
-import { logEmail } from "@/lib/auth/core";
 
-export type MailTemplate = "login_code" | "owner_claimed" | "receipt" | "deletion_scheduled" | "export_ready" | "export_failed" | "email_change_code" | "email_changed";
+export type MailTemplate =
+  | "login_code"
+  | "owner_claimed"
+  | "receipt"
+  | "deletion_scheduled"
+  | "export_ready"
+  | "export_failed"
+  | "email_change_code"
+  | "email_changed"
+  | "link_reissued";
 
 /** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
 export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code"]);
@@ -35,6 +44,11 @@ export interface MailParams {
   email_change_code: { code: string; minutes: number; side: "old" | "new"; masked: string };
   /** S1в: почта аккаунта изменена — уходит на прежний адрес; masked — новый. */
   email_changed: { masked: string };
+  /**
+   * Т7а (#1037): владелец выпустил новую ссылку семьи в кабинете. Самой ссылки в письме нет (перехваченное письмо книгу не
+   * открывает; ссылка — в кабинете после входа); url — вход с возвратом в кабинет книги.
+   */
+  link_reissued: { url: string };
 }
 
 export interface Rendered {
@@ -202,6 +216,23 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
       ].join("\n"),
     };
   }
+  if (template === "link_reissued") {
+    const p = params as MailParams["link_reissued"];
+    return {
+      subject: "У вашей книги новая ссылка — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        "Вы выпустили новую ссылку на книгу в «Книге семьи». Прежняя ссылка и QR-коды с ней больше не открывают книгу — рассказы, главы и голос на месте.",
+        "Отправьте новую ссылку родным, которые записывают и читают книгу вместе с вами. Найти её можно в кабинете: «Мои книги» → «Открыть книгу». Войти:",
+        p.url,
+        "",
+        "Если это были не вы — войдите по ссылке выше, нажмите «Выйти везде» в разделе «Безопасность» и ответьте на это письмо.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
   const p = params as MailParams["owner_claimed"];
   return {
     subject: "Книга сохранена в ваш аккаунт",
@@ -219,13 +250,22 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
   };
 }
 
-/** Адаптер log: в лог — шаблон и домен получателя. Ни кода, ни адреса целиком (принцип приватности №1). */
+/** Короткая метка адреса для логов: 8 знаков HMAC (тот же HMAC, что mail_log.to_hmac). Сам адрес в лог не попадает. */
+export const hashTag = (hmac: string | null) => (hmac ? `h:${hmac.slice(0, 8)}` : "h:?");
+
+/**
+ * Адаптер log: в лог — шаблон и короткий HMAC адреса (Т7а, #1039: как у SMTP и в mail_log — одну строку можно найти по
+ * журналу). Ни кода, ни адреса, ни домена (принцип приватности №1). Без перца (toHmac не передан или null) — «h:?».
+ */
 export class LogMailer implements Mailer {
   readonly mode: "log" | "dev" = "log";
-  constructor(protected log: (line: string) => void = (l) => console.info(l)) {}
+  constructor(
+    protected log: (line: string) => void = (l) => console.info(l),
+    protected toHmac: (to: string) => string | null = () => null,
+  ) {}
   async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult> {
     render(template, params); // шаблон собирается так же, как для живой отправки: ошибка шаблона видна уже сейчас
-    this.log(template === "login_code" ? `[mail] код отправлен на ${logEmail(to)}` : `[mail] письмо ${template} → ${logEmail(to)}`);
+    this.log(`[mail] console ${template} ${hashTag(this.toHmac(to))}`);
     return {};
   }
 }

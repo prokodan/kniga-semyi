@@ -14,7 +14,8 @@ import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/se
 import { formatKzt } from "@/lib/payments/plans";
 import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
 import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
-import { cancelDeletionAction, requestExportAction, requestRefundAction, scheduleDeletionAction } from "./actions";
+import { cancelDeletionAction, reissueOwnerLinkAction, requestExportAction, requestRefundAction, scheduleDeletionAction } from "./actions";
+import { OwnerLinkForm } from "./_ui/OwnerLinkForm";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет книги · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -154,6 +155,28 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
               {link || exp.kind === "failed" ? (link ? "Собрать архив заново" : "Попробовать ещё раз") : "Собрать архив"}
             </button>
           </form>
+        </section>
+      )}
+
+      {owner && (
+        <section id="link" className={card} aria-labelledby="link-h" data-testid="cabinet-link">
+          <h2 id="link-h" className="font-serif text-2xl">
+            Ссылка для родных
+          </h2>
+          {deletion?.isDemo ? (
+            <p className="text-ink-soft">Это демонстрационная книга — её ссылку сменить нельзя.</p>
+          ) : deletion?.scheduledAt ? (
+            <p className="text-ink-soft">Пока книга удаляется, ссылка не открывается. Отмените удаление — и при желании выпустите новую ссылку.</p>
+          ) : (
+            <>
+              <p className="text-ink-soft">
+                Если ссылка на книгу попала не к тем людям, выпустите новую: прежняя ссылка и QR-коды с ней перестанут открывать книгу. Рассказы,
+                главы и голос останутся на месте — новую ссылку нужно будет отправить родным ещё раз.
+              </p>
+              {reauthHint}
+              <OwnerLinkForm familyId={id} action={reissueOwnerLinkAction} />
+            </>
+          )}
         </section>
       )}
 

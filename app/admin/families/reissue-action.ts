@@ -12,7 +12,6 @@ import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
 import { clientIp } from "../ai/_lib/attempts";
 import { actorFor } from "@/lib/authz/server";
 import { can } from "@/lib/authz";
-import { isFamilyId } from "@/lib/privacy/reveal";
 import { adminActorId, ipHash } from "../_lib/privacy";
 import { reissueFlow } from "./_lib/reissue";
 import type { ReissueState } from "./_ui/ReissueForm";
@@ -28,11 +27,9 @@ async function siteOrigin(): Promise<string> {
 export async function reissueFamilyAction(_prev: ReissueState, fd: FormData): Promise<ReissueState> {
   const actor = env.adminPin() ? await actorFor("staff") : null;
   if (!actor) return { ok: false, message: "Сессия истекла — введите PIN ещё раз в /admin." };
-  // S1в: перевыпуск ссылки — опасное действие (manage_links): оператор / суперадмин по обращению, проверка — lib/authz
-  const fam = fd.get("family");
-  if (isFamilyId(fam) && can(actor, { action: "manage_links", family: { id: fam.toLowerCase() } }) !== "ok") {
-    return { ok: false, message: "У вашей роли нет прав перевыпускать ссылки семей." };
-  }
+  // S1в: перевыпуск ссылки — опасное действие (manage_links): оператор / суперадмин по обращению, проверка — lib/authz;
+  // Т7а (#1016 п. 4): проверка — всегда, первым шагом reissueFlow (и для неверного id)
+  const allowed = (id: string | null) => can(actor, { action: "manage_links", family: { id: id ?? "" } }) === "ok";
   const h = await headers();
   const out = await reissueFlow(
     {
@@ -44,7 +41,7 @@ export async function reissueFamilyAction(_prev: ReissueState, fd: FormData): Pr
       salt: pseudoSalt(),
       envLabel: envLabel(),
     },
-    { family: familyDemoFlag, log: appendAccessLog, reissue: reissueFamilyLink, alert: sendAccessAlert },
+    { allowed, family: familyDemoFlag, log: appendAccessLog, reissue: reissueFamilyLink, alert: sendAccessAlert },
   );
   if (!out.ok) return { ok: false, message: out.message };
   revalidatePath("/admin/families");

@@ -144,6 +144,17 @@ export interface PaymentsStore {
   setStatus(id: string, from: readonly OrderStatus[], patch: StatusPatch): Promise<OrderRow | null>;
   /** Оплачено → права (Kysely — одна транзакция). null — статус не из from; права всё равно дописываются, если заказ paid. */
   markPaid(id: string, from: readonly OrderStatus[], patch: StatusPatch, grants: readonly NewEntitlement[]): Promise<OrderRow | null>;
+  /**
+   * Т7а (#1041): оплаченный заказ оказался лишним в гонке двух уведомлений — заявка на возврат «duplicate» и снять права
+   * (Kysely — одна транзакция). Сравнение-и-замена: только paid и ещё не «duplicate»; null — не тот статус или другой
+   * обработчик успел первым (возврат у провайдера делает только тот, кто получил строку).
+   */
+  markDuplicate(id: string, at: string): Promise<OrderRow | null>;
+  /**
+   * Т7а (#1041): выполнить fn под замком до конца транзакции по ключу (advisory xact lock; «проверка перекрытия → оплачено»
+   * не перемешиваются у двух уведомлений). Только Kysely; без метода — сервис полагается на повторную проверку после оплаты.
+   */
+  serialize?<T>(key: string, fn: (store: PaymentsStore) => Promise<T>): Promise<T>;
   /** Возврат → снять права заказа (Kysely — одна транзакция). null — статус не из from. */
   markRefunded(id: string, from: readonly OrderStatus[], patch: StatusPatch, reason: string): Promise<OrderRow | null>;
   /** Уведомление провайдера: true — новое, false — уже было (provider, event_id). */
@@ -319,6 +330,14 @@ export class MemoryPaymentsStore implements PaymentsStore {
     const cur = await this.getOrder(id);
     if (cur?.status === "paid") await this.grant(grants);
     return row;
+  }
+
+  async markDuplicate(id: string, at: string) {
+    const o = this.orders.find((x) => x.id === id);
+    if (!o || o.status !== "paid" || o.refund_request_reason === "duplicate") return null;
+    Object.assign(o, { refund_requested_at: at, refund_request_reason: "duplicate", updated_at: now() });
+    await this.revokeOrder(id, at, "duplicate");
+    return structuredClone(o);
   }
 
   async markRefunded(id: string, from: readonly OrderStatus[], patch: StatusPatch, reason: string) {

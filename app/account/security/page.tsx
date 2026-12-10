@@ -16,7 +16,11 @@ export const metadata: Metadata = { title: "Безопасность · Книг
 export default async function SecurityPage() {
   if (!accountsOn()) notFound();
   const me = await requireAccount("/account/security");
-  const [masked, sessions] = await Promise.all([me.service.maskedEmail(me.accountId), me.service.sessions(me)]);
+  const [masked, sessions, bouncedAt] = await Promise.all([
+    me.service.maskedEmail(me.accountId),
+    me.service.sessions(me),
+    me.service.emailBouncedAt(me.accountId).catch(() => null),
+  ]);
   const now = new Date();
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-8 px-5 py-10">
@@ -27,6 +31,17 @@ export default async function SecurityPage() {
         <h1 className="font-serif text-3xl leading-tight">Безопасность</h1>
         {masked && <p className="text-ink-soft" data-testid="security-email">Ваша почта: {masked}</p>}
       </header>
+
+      {bouncedAt && (
+        // Т7а (#1036): почтовый сервер отклонил адрес насовсем — письма (кроме кодов) не шлём, пока почта не заработает
+        <section role="alert" className="flex flex-col gap-2 rounded-card border border-danger/40 bg-paper-deep p-5" data-testid="email-bounced">
+          <h2 className="font-serif text-xl text-ink">Почта не принимает письма — смените адрес</h2>
+          <p className="text-ink">
+            Почтовый сервер вернул наше письмо: такого ящика нет или он закрыт. Пока это так, мы не присылаем на него уведомления о книге —
+            только коды для входа. Укажите другую почту ниже — или, если ящик снова работает, просто войдите по коду ещё раз.
+          </p>
+        </section>
+      )}
 
       <section className="flex flex-col gap-3" aria-labelledby="sessions-h">
         <h2 id="sessions-h" className="font-serif text-2xl">Мои сессии</h2>

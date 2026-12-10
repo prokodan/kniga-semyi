@@ -15,7 +15,7 @@ async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
 }
 
 const CODE_COLS = ["id", "email_hmac", "code_hmac", "challenge_hmac", "purpose", "family_id", "attempts", "created_at", "expires_at", "used_at"] as const;
-const ACCOUNT_COLS = ["id", "email_hmac", "email_enc", "created_at", "last_login_at"] as const;
+const ACCOUNT_COLS = ["id", "email_hmac", "email_enc", "created_at", "last_login_at", "email_bounced_at"] as const;
 const SESSION_COLS = ["id", "account_id", "device", "created_at", "last_seen_at", "reauth_at", "expires_at", "max_expires_at", "revoked_at"] as const;
 
 const CHANGE_COLS = ["id", "account_id", "session_id", "new_email_hmac", "new_email_enc", "old_code_hmac", "new_code_hmac", "attempts", "created_at", "expires_at", "used_at"] as const;
@@ -114,7 +114,23 @@ export class SqlAuthStore implements AuthStore {
   }
 
   async touchLogin(id: string, at: string) {
-    await tagged("accounts", () => this.db.updateTable("accounts").set({ last_login_at: at }).where("id", "=", id).execute());
+    await tagged("accounts", () => this.db.updateTable("accounts").set({ last_login_at: at, email_bounced_at: null }).where("id", "=", id).execute());
+  }
+
+  async setEmailBounced(emailHmac: string, at: string | null) {
+    await tagged("accounts", () => {
+      let q = this.db.updateTable("accounts").set({ email_bounced_at: at }).where("email_hmac", "=", emailHmac);
+      // пометить — только если ещё не помечена (время первого отказа); снять — только если помечена (без лишних записей)
+      q = at === null ? q.where("email_bounced_at", "is not", null) : q.where("email_bounced_at", "is", null);
+      return q.execute();
+    });
+  }
+
+  async emailBounced(emailHmac: string) {
+    const r = await tagged("accounts", () =>
+      this.db.selectFrom("accounts").select("email_bounced_at").where("email_hmac", "=", emailHmac).where("deleted_at", "is", null).executeTakeFirst(),
+    );
+    return Boolean(r?.email_bounced_at);
   }
 
   async insertSession(row: Omit<SessionRow, "id" | "revoked_at" | "last_seen_at"> & { token_hash: string }) {
@@ -223,7 +239,7 @@ export class SqlAuthStore implements AuthStore {
         if (Number(used.numUpdatedRows) !== 1) return "gone" as const;
         const acc = await tx
           .updateTable("accounts")
-          .set({ email_hmac: o.newHmac, email_enc: o.newEnc })
+          .set({ email_hmac: o.newHmac, email_enc: o.newEnc, email_bounced_at: null })
           .where("id", "=", o.accountId)
           .where("deleted_at", "is", null)
           .executeTakeFirst();
