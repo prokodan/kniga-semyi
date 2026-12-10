@@ -107,4 +107,29 @@ describe("S2d: шаблоны deletion_scheduled и export_ready", () => {
     expect(lines[0]).not.toContain("ivan.petrov");
     expect(lines[0]).not.toContain("login?next");
   });
+
+  it("смена почты: код в теме и тексте, срок, без ссылок; на старый и новый адрес — разные подсказки", () => {
+    const o = render("email_change_code", { code: "246810", minutes: 10, side: "old", masked: "n•••@m•••.kz" });
+    const n = render("email_change_code", { code: "135790", minutes: 10, side: "new", masked: "o•••@m•••.ru" });
+    for (const r of [o, n]) {
+      expect(r.subject).toMatch(/\d{6}/);
+      expect(r.text).toContain("10 минут");
+      expect(r.text).not.toMatch(/https?:\/\//);
+    }
+    expect(o.text).toContain("Выйти везде");
+    expect(n.text).toContain("кодом, который пришёл на прежний адрес");
+  });
+
+  it("письмо «почта изменена»: маска, без кода и ссылок", () => {
+    const r = render("email_changed", { masked: "n•••@m•••.kz" });
+    expect(r.text).toContain("n•••@m•••.kz");
+    expect(r.text).not.toMatch(/https?:\/\/|\d{6}/);
+  });
+
+  it("dev: код для экрана и при смене почты, а в лог он не попадает", async () => {
+    const lines: string[] = [];
+    const m = new DevMailer((l) => lines.push(l));
+    expect(await m.send("email_change_code", "a@b.kz", { code: "777000", minutes: 10, side: "new", masked: "a•••@b•••.kz" })).toEqual({ shown: "777000" });
+    expect(lines.join("\n")).not.toContain("777000");
+  });
 });

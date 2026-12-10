@@ -5,9 +5,11 @@ import "server-only";
 // Таблица заданий с расписанием и происхождением — docs/JOBS.md (держать в одном PR с этим файлом).
 import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
 import { getDb } from "@/lib/db";
+import { authEnv } from "@/lib/auth/config";
 import { flag } from "@/lib/flags";
 import { heavyStepBudgetMs } from "@/lib/hosting";
 import { heavyOn } from "./client";
+import { MAIL_JOB, MAIL_JOB_ATTEMPTS, MAIL_JOB_BACKOFF } from "@/lib/mail/retry";
 import { DEFAULT_KEEP_DONE_MS, JobRegistry, KEEP_DEAD_MS } from "./queue";
 import type { JobDef, JobStore } from "./types";
 
@@ -179,6 +181,42 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         if (r.removed) console.log(`[jobs] части загрузки: убрано ${r.removed}${r.fresh ? `, свежих ${r.fresh}` : ""}`);
         // загрузку повторили — свежие части уберёт следующий заход через сутки, если сборка не случится
         return { note: { removed: r.removed, fresh: r.fresh, ...(r.skipped ? { skipped: r.skipped } : {}) }, ...(r.fresh ? { retryIn: PARTS_MAX_AGE_MS } : {}) };
+      },
+    },
+    {
+      name: "auth.cleanup",
+      description:
+        "S1в (#975): чистка входа — auth_codes и auth_rate старше суток, заявки на смену почты старше суток, auth_sessions истёкшие и отозванные > 30 сут назад, mail_log старше 90 сут; порциями по 500, идемпотентно",
+      schedule: "27 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 40_000, // ≤ бюджета тика /api/cron/tick (52 с), иначе задание не захватывается никогда (S3b)
+      maxAttempts: 2,
+      async run(_p, ctx) {
+        const { authStore, mailLogStore } = await import("@/lib/db/auth");
+        const store = authStore();
+        if (!store) return { note: { skipped: "no_store" } };
+        const { cleanupAuth } = await import("@/lib/auth/cleanup");
+        const r = await cleanupAuth({ store, mailLog: mailLogStore(), now: ctx.now, deadline: ctx.deadline - 5_000 });
+        if (r.codes || r.rate || r.sessions || r.changes || r.mail) {
+          console.log(`[jobs] чистка входа: кодов ${r.codes}, лимитов ${r.rate}, сессий ${r.sessions}, смен почты ${r.changes}, журнал писем ${r.mail}${r.partial ? " (не всё — продолжим в следующий час)" : ""}`);
+        }
+        return { note: { ...r } };
+      },
+    },
+    {
+      name: MAIL_JOB,
+      description:
+        "S1в (#977): повтор письма, которое с первого раза не ушло (SMTP занят или нет связи) — только письма без кода; адрес и параметры в задании — шифртекст; каждая попытка — строка mail_log без адреса и текста",
+      timeoutMs: 30_000,
+      maxAttempts: MAIL_JOB_ATTEMPTS,
+      backoff: MAIL_JOB_BACKOFF,
+      async run(p, ctx) {
+        const { deliverDeps } = await import("@/lib/mail");
+        const { runMailJob } = await import("@/lib/mail/retry");
+        const d = deliverDeps();
+        const e = authEnv();
+        if (!d || !e.ok) return { note: { skipped: d ? "env" : "driver" } };
+        return runMailJob(d, e.keys.key, p, { attempt: ctx.attempt, maxAttempts: MAIL_JOB_ATTEMPTS });
       },
     },
     {

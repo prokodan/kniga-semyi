@@ -10,7 +10,7 @@ import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
-import { mailMode } from "@/lib/mail";
+import { mailDriver, mailMode } from "@/lib/mail";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
 import { regionsHealth } from "@/lib/regions/server";
@@ -117,8 +117,9 @@ export async function GET(req: Request) {
       },
       cron_kick: cronKick,
       tokens,
-      // S1б / Т3 (#976): режим писем — log | dev; в Production всегда log. Ни адресов, ни кодов, ни ключей.
-      mail: { mode: mailMode() },
+      // S1б / Т3 (#976): режим писем — log | dev; в Production всегда log. S1в (#977): driver — console | smtp (smtp, только если
+      // заданы SMTP_URL и MAIL_FROM). Ни адресов, ни кодов, ни ключей, ни значений переменных.
+      mail: { mode: mailMode(), driver: mailDriver() },
       sql: sqlState,
       commit: hosting.commit(),
       region: hosting.region(),

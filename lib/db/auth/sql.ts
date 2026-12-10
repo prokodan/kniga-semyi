@@ -1,7 +1,7 @@
 // S1б: хранилище входа на Kysely (новая область — сразу на обычном Postgres, без supabase-js; docs/REPOSITORY.md).
 // Контракт — AuthStore (lib/auth/store.ts), тот же, что у MemoryAuthStore; контрактный тест — store.test.ts (PGlite).
 // Ошибки — «<таблица>: <текст>», без почт и кодов (в базе их и нет — только HMAC и шифртекст).
-import type { AccountRow, AuthStore, CodeRow, FamilyBrief, MyFamily, SessionRow } from "@/lib/auth/store";
+import type { AccountRow, AuthStore, CodeRow, EmailChangeRow, FamilyBrief, MyFamily, PurgeCounts, SessionRow } from "@/lib/auth/store";
 import type { RateScope } from "@/lib/auth/core";
 import type { FamilyRole } from "@/lib/auth/roles";
 import { withTx, type DbOrTx } from "@/lib/db/sql/core";
@@ -17,6 +17,8 @@ async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
 const CODE_COLS = ["id", "email_hmac", "code_hmac", "challenge_hmac", "purpose", "family_id", "attempts", "created_at", "expires_at", "used_at"] as const;
 const ACCOUNT_COLS = ["id", "email_hmac", "email_enc", "created_at", "last_login_at"] as const;
 const SESSION_COLS = ["id", "account_id", "device", "created_at", "last_seen_at", "reauth_at", "expires_at", "max_expires_at", "revoked_at"] as const;
+
+const CHANGE_COLS = ["id", "account_id", "session_id", "new_email_hmac", "new_email_enc", "old_code_hmac", "new_code_hmac", "attempts", "created_at", "expires_at", "used_at"] as const;
 
 const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505";
 
@@ -141,6 +143,141 @@ export class SqlAuthStore implements AuthStore {
     await tagged("auth_sessions", () =>
       this.db.updateTable("auth_sessions").set({ revoked_at: at }).where("id", "=", id).where("revoked_at", "is", null).execute(),
     );
+  }
+
+  async listSessions(accountId: string, now: string) {
+    const rows = await tagged("auth_sessions", () =>
+      this.db
+        .selectFrom("auth_sessions")
+        .select(SESSION_COLS)
+        .where("account_id", "=", accountId)
+        .where("revoked_at", "is", null)
+        .where("expires_at", ">", now)
+        .where("max_expires_at", ">", now)
+        .orderBy((eb) => eb.fn.coalesce("last_seen_at", "created_at"), "desc")
+        .limit(20)
+        .execute(),
+    );
+    return rows as SessionRow[];
+  }
+
+  async revokeOne(accountId: string, sessionId: string, at: string) {
+    const r = await tagged("auth_sessions", () =>
+      this.db
+        .updateTable("auth_sessions")
+        .set({ revoked_at: at })
+        .where("id", "=", sessionId)
+        .where("account_id", "=", accountId)
+        .where("revoked_at", "is", null)
+        .executeTakeFirst(),
+    );
+    return Number(r.numUpdatedRows) === 1;
+  }
+
+  async revokeAll(accountId: string, at: string, exceptId?: string | null) {
+    const r = await tagged("auth_sessions", () => {
+      let q = this.db.updateTable("auth_sessions").set({ revoked_at: at }).where("account_id", "=", accountId).where("revoked_at", "is", null);
+      if (exceptId) q = q.where("id", "<>", exceptId);
+      return q.executeTakeFirst();
+    });
+    return Number(r.numUpdatedRows);
+  }
+
+  async openEmailChange(accountId: string) {
+    const row = await tagged("email_changes", () =>
+      this.db.selectFrom("email_changes").select(CHANGE_COLS).where("account_id", "=", accountId).where("used_at", "is", null).orderBy("created_at", "desc").limit(1).executeTakeFirst(),
+    );
+    return (row as EmailChangeRow | undefined) ?? null;
+  }
+
+  async insertEmailChange(row: Omit<EmailChangeRow, "attempts" | "used_at">, at: string) {
+    await tagged("email_changes", () =>
+      withTx(this.db, async (tx) => {
+        await tx.updateTable("email_changes").set({ used_at: at }).where("account_id", "=", row.account_id).where("used_at", "is", null).execute();
+        await tx.insertInto("email_changes").values(row).execute();
+      }),
+    );
+  }
+
+  async bumpEmailChange(id: string, at: string) {
+    return tagged("email_changes", () =>
+      withTx(this.db, async (tx) => {
+        const r = await tx
+          .updateTable("email_changes")
+          .set((eb) => ({ attempts: eb("attempts", "+", 1) }))
+          .where("id", "=", id)
+          .where("attempts", "<", 5)
+          .returning("attempts")
+          .executeTakeFirst();
+        const n = r?.attempts ?? 5;
+        if (n >= 5) await tx.updateTable("email_changes").set({ used_at: at }).where("id", "=", id).where("used_at", "is", null).execute();
+        return n;
+      }),
+    );
+  }
+
+  async finishEmailChange(id: string, o: { accountId: string; newHmac: string; newEnc: string; exceptSessionId: string; at: string }) {
+    try {
+      return await withTx(this.db, async (tx) => {
+        const used = await tx.updateTable("email_changes").set({ used_at: o.at }).where("id", "=", id).where("used_at", "is", null).executeTakeFirst();
+        if (Number(used.numUpdatedRows) !== 1) return "gone" as const;
+        const acc = await tx
+          .updateTable("accounts")
+          .set({ email_hmac: o.newHmac, email_enc: o.newEnc })
+          .where("id", "=", o.accountId)
+          .where("deleted_at", "is", null)
+          .executeTakeFirst();
+        if (Number(acc.numUpdatedRows) !== 1) return "gone" as const;
+        await tx
+          .updateTable("auth_sessions")
+          .set({ revoked_at: o.at })
+          .where("account_id", "=", o.accountId)
+          .where("id", "<>", o.exceptSessionId)
+          .where("revoked_at", "is", null)
+          .execute();
+        return "ok" as const;
+      });
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw new Error(`accounts: ${e instanceof Error ? e.message.slice(0, 160) : "ошибка базы"}`);
+      // новый адрес уже чей-то: транзакция откатилась вместе с погашением заявки — гасим её отдельно, коды сгорают
+      await tagged("email_changes", () => this.db.updateTable("email_changes").set({ used_at: o.at }).where("id", "=", id).where("used_at", "is", null).execute());
+      return "taken" as const;
+    }
+  }
+
+  async purge(o: { now: string; olderThan: string; revokedBefore: string; limit: number }): Promise<PurgeCounts> {
+    const count = (r: { numDeletedRows: bigint }) => Number(r.numDeletedRows);
+    const codes = await tagged("auth_codes", () =>
+      this.db
+        .deleteFrom("auth_codes")
+        .where("id", "in", (qb) => qb.selectFrom("auth_codes").select("id").where("created_at", "<", o.olderThan).limit(o.limit))
+        .executeTakeFirst(),
+    );
+    const rate = await tagged("auth_rate", () =>
+      this.db
+        .deleteFrom("auth_rate")
+        .where("id", "in", (qb) => qb.selectFrom("auth_rate").select("id").where("created_at", "<", o.olderThan).limit(o.limit))
+        .executeTakeFirst(),
+    );
+    const sessions = await tagged("auth_sessions", () =>
+      this.db
+        .deleteFrom("auth_sessions")
+        .where("id", "in", (qb) =>
+          qb
+            .selectFrom("auth_sessions")
+            .select("id")
+            .where((eb) => eb.or([eb("expires_at", "<", o.now), eb("max_expires_at", "<", o.now), eb.and([eb("revoked_at", "is not", null), eb("revoked_at", "<", o.revokedBefore)])]))
+            .limit(o.limit),
+        )
+        .executeTakeFirst(),
+    );
+    const changes = await tagged("email_changes", () =>
+      this.db
+        .deleteFrom("email_changes")
+        .where("id", "in", (qb) => qb.selectFrom("email_changes").select("id").where("created_at", "<", o.olderThan).limit(o.limit))
+        .executeTakeFirst(),
+    );
+    return { codes: count(codes), rate: count(rate), sessions: count(sessions), changes: count(changes) };
   }
 
   async familyBrief(familyId: string) {

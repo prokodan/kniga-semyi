@@ -6,7 +6,7 @@
 import { headers } from "next/headers";
 import { clientIp, devCodeAllowed, setLoginChallenge } from "@/lib/auth/server";
 import { getFamilyStore } from "@/lib/db/access";
-import { body, gate, json, minutes, serverError, str } from "../_lib/http";
+import { body, gate, json, mailFailed, minutes, serverError, str } from "../_lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +33,8 @@ export async function POST(req: Request) {
           return json({ error: r.error, retryAfterSec: r.retryAfterSec, message: `Слишком часто. Попробуйте через ${minutes(r.retryAfterSec)}.` }, 429);
         case "no_family":
           return json({ error: r.error, message: "Книга не найдена. Откройте её ещё раз по ссылке из сообщения." }, 404);
+        case "mail_failed":
+          return mailFailed(r.kind);
         case "has_owner":
           return json({ error: r.error, message: "У этой книги уже есть владелец. Попросите его пригласить вас." }, 409);
         case "reserved":

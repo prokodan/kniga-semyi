@@ -2,8 +2,8 @@ import "server-only";
 // S1б: общие куски ручек входа — флаг, Origin, порт, ответы без кэша. Тексты — тёплым языком, на «вы»;
 // ни одна ошибка не говорит, есть ли аккаунт с такой почтой.
 import { NextResponse } from "next/server";
-import { accountsOn, authService, sameOrigin } from "@/lib/auth/server";
-import type { AuthService } from "@/lib/auth/service";
+import { accountsOn, authService, currentAccount, sameOrigin } from "@/lib/auth/server";
+import type { AuthService, CurrentSession } from "@/lib/auth/service";
 
 export function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -20,6 +20,15 @@ export function gate(req: Request): { service: AuthService } | { response: NextR
     return { response: json({ error: "unavailable", message: "Вход по почте пока не работает. Откройте книгу по ссылке из сообщения." }, 503) };
   }
   return { service: a.service };
+}
+
+/** S1в: ручки «Безопасность» — флаг, Origin и вошедший аккаунт (сессия из cookie). Нет входа — 401, тёплым текстом. */
+export async function signedIn(req: Request): Promise<{ me: CurrentSession & { service: AuthService } } | { response: NextResponse }> {
+  const g = gate(req);
+  if ("response" in g) return g;
+  const me = await currentAccount();
+  if (!me) return { response: json({ error: "unauthorized", message: "Сессия закончилась. Войдите ещё раз." }, 401) };
+  return { me };
 }
 
 export async function body(req: Request): Promise<Record<string, unknown>> {
@@ -41,4 +50,11 @@ export function minutes(sec: number): string {
 export function serverError(e: unknown) {
   console.error("[auth]", e instanceof Error ? e.message.slice(0, 200) : "ошибка");
   return json({ error: "internal", message: "Что-то пошло не так. Попробуйте ещё раз через минуту." }, 500);
+}
+
+/** Письмо не ушло (SMTP): понятная фраза и код ответа. Без адреса и ответа сервера. */
+export function mailFailed(kind: "rejected" | "temporary" | "failed") {
+  return kind === "rejected"
+    ? json({ error: "mail_rejected", message: "Письмо на этот адрес не доставить. Проверьте, нет ли опечатки в почте." }, 422)
+    : json({ error: "mail_unavailable", message: "Почта сейчас не отвечает. Попробуйте ещё раз через минуту." }, 503);
 }

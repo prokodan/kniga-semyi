@@ -38,6 +38,30 @@ export interface SessionRow {
   revoked_at: string | null;
 }
 
+/** S1в (#978): заявка на смену почты — два кода (на прежний и на новый адрес) и шифртекст нового адреса. */
+export interface EmailChangeRow {
+  id: string;
+  account_id: string;
+  /** Сессия, которая просила смену: подтвердить может только она. */
+  session_id: string;
+  new_email_hmac: string;
+  new_email_enc: string;
+  old_code_hmac: string;
+  new_code_hmac: string;
+  attempts: number;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+}
+
+/** S1в (#975): сколько строк убрала одна порция чистки. */
+export interface PurgeCounts {
+  codes: number;
+  rate: number;
+  sessions: number;
+  changes: number;
+}
+
 export interface FamilyBrief {
   id: string;
   contact: string | null;
@@ -75,6 +99,31 @@ export interface AuthStore {
   touchSession(id: string, lastSeenAt: string, expiresAt: string): Promise<void>;
   setReauth(id: string, at: string): Promise<void>;
   revokeSession(id: string, at: string): Promise<void>;
+  /** S1в (#978): действующие сессии аккаунта (не отозваны, не истекли), свежие сверху, до 20. */
+  listSessions(accountId: string, now: string): Promise<SessionRow[]>;
+  /** Отозвать сессию аккаунта по id; false — такой сессии у него нет или она уже отозвана (чужую не трогаем). */
+  revokeOne(accountId: string, sessionId: string, at: string): Promise<boolean>;
+  /** Отозвать все действующие сессии аккаунта (кроме exceptId); вернуть сколько. */
+  revokeAll(accountId: string, at: string, exceptId?: string | null): Promise<number>;
+
+  /** S1в (#978): открытая (не использованная) заявка на смену почты аккаунта — последняя. */
+  openEmailChange(accountId: string): Promise<EmailChangeRow | null>;
+  /** Новая заявка; прежняя открытая заявка этого аккаунта гаснет (used_at = at). */
+  insertEmailChange(row: Omit<EmailChangeRow, "attempts" | "used_at">, at: string): Promise<void>;
+  /** attempts + 1 (не выше 5); исчерпано — заявка гаснет. Вернуть новое значение. */
+  bumpEmailChange(id: string, at: string): Promise<number>;
+  /**
+   * Применить смену одной транзакцией: заявка погашена, у аккаунта новая почта (email_hmac / email_enc), все сессии, кроме
+   * exceptSessionId, отозваны. taken — новый адрес уже у другого аккаунта (заявка гаснет); gone — заявку уже погасили (гонка).
+   */
+  finishEmailChange(id: string, o: { accountId: string; newHmac: string; newEnc: string; exceptSessionId: string; at: string }): Promise<"ok" | "taken" | "gone">;
+
+  /**
+   * S1в (#975): одна порция чистки, не больше limit строк из каждой таблицы. Убирает: коды и события лимитов старше olderThan
+   * (сутки: самое длинное окно лимита — сутки), заявки на смену почты старше olderThan, сессии с истёкшим expires_at /
+   * max_expires_at и отозванные раньше revokedBefore. Идемпотентно.
+   */
+  purge(o: { now: string; olderThan: string; revokedBefore: string; limit: number }): Promise<PurgeCounts>;
 
   familyBrief(familyId: string): Promise<FamilyBrief | null>;
   /** Владелец книги: аккаунт и шифртекст почты (для маски в баннере). */
@@ -94,6 +143,7 @@ export class MemoryAuthStore implements AuthStore {
   codes: (CodeRow & { ip_hash: string | null })[] = [];
   accounts: AccountRow[] = [];
   sessions: (SessionRow & { token_hash: string })[] = [];
+  changes: EmailChangeRow[] = [];
   families = new Map<string, FamilyBrief & { name: string }>();
   members: { family_id: string; account_id: string; role: FamilyRole; created_at: string }[] = [];
   accessLog: { family_id: string; actor_id: string; action: string; at: string }[] = [];
@@ -176,6 +226,83 @@ export class MemoryAuthStore implements AuthStore {
   async revokeSession(id: string, at: string) {
     const s = this.sessions.find((x) => x.id === id);
     if (s && !s.revoked_at) s.revoked_at = at;
+  }
+
+  async listSessions(accountId: string, now: string) {
+    return this.sessions
+      .filter((s) => s.account_id === accountId && !s.revoked_at && s.expires_at > now && s.max_expires_at > now)
+      .sort((a, b) => (b.last_seen_at ?? b.created_at).localeCompare(a.last_seen_at ?? a.created_at))
+      .slice(0, 20)
+      .map(({ token_hash: _hash, ...row }) => row);
+  }
+  async revokeOne(accountId: string, sessionId: string, at: string) {
+    const s = this.sessions.find((x) => x.id === sessionId && x.account_id === accountId && !x.revoked_at);
+    if (!s) return false;
+    s.revoked_at = at;
+    return true;
+  }
+  async revokeAll(accountId: string, at: string, exceptId?: string | null) {
+    let n = 0;
+    for (const s of this.sessions) {
+      if (s.account_id === accountId && !s.revoked_at && s.id !== exceptId) {
+        s.revoked_at = at;
+        n++;
+      }
+    }
+    return n;
+  }
+
+  async openEmailChange(accountId: string) {
+    const rows = this.changes.filter((c) => c.account_id === accountId && !c.used_at).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return rows[0] ? { ...rows[0] } : null;
+  }
+  async insertEmailChange(row: Omit<EmailChangeRow, "attempts" | "used_at">, at: string) {
+    for (const c of this.changes) if (c.account_id === row.account_id && !c.used_at) c.used_at = at;
+    this.changes.push({ ...row, attempts: 0, used_at: null });
+  }
+  async bumpEmailChange(id: string, at: string) {
+    const c = this.changes.find((x) => x.id === id);
+    if (!c) return 5;
+    c.attempts = Math.min(5, c.attempts + 1);
+    if (c.attempts >= 5 && !c.used_at) c.used_at = at;
+    return c.attempts;
+  }
+  async finishEmailChange(id: string, o: { accountId: string; newHmac: string; newEnc: string; exceptSessionId: string; at: string }) {
+    const c = this.changes.find((x) => x.id === id);
+    if (!c || c.used_at) return "gone" as const;
+    c.used_at = o.at;
+    if (this.accounts.some((a) => a.email_hmac === o.newHmac && a.id !== o.accountId)) return "taken" as const;
+    const a = this.accounts.find((x) => x.id === o.accountId);
+    if (!a) return "gone" as const;
+    a.email_hmac = o.newHmac;
+    a.email_enc = o.newEnc;
+    await this.revokeAll(o.accountId, o.at, o.exceptSessionId);
+    return "ok" as const;
+  }
+
+  async purge(o: { now: string; olderThan: string; revokedBefore: string; limit: number }): Promise<PurgeCounts> {
+    const take = <T>(rows: T[], bad: (r: T) => boolean): { keep: T[]; n: number } => {
+      let n = 0;
+      const keep = rows.filter((r) => {
+        if (n < o.limit && bad(r)) {
+          n++;
+          return false;
+        }
+        return true;
+      });
+      return { keep, n };
+    };
+    const codes = take(this.codes, (c) => c.created_at < o.olderThan);
+    this.codes = codes.keep;
+    const rate = take(this.rates, (r) => r.at < o.olderThan);
+    this.rates = rate.keep;
+    const sessions = take(this.sessions, (s) => s.expires_at < o.now || s.max_expires_at < o.now || (s.revoked_at !== null && s.revoked_at < o.revokedBefore));
+    this.sessions = sessions.keep;
+    const alive = new Set(this.sessions.map((s) => s.id)); // заявка уходит вместе с сессией (в базе — on delete cascade)
+    this.changes = this.changes.filter((c) => alive.has(c.session_id));
+    const changes = take(this.changes, (c) => c.created_at < o.olderThan);
+    this.changes = changes.keep;
+    return { codes: codes.n, rate: rate.n, sessions: sessions.n, changes: changes.n };
   }
 
   async familyBrief(familyId: string) {

@@ -80,6 +80,8 @@ const mac = (pepper: string, s: string) => createHmac("sha256", pepper).update(s
 export const emailHmac = (pepper: string, email: string) => mac(pepper, `email:${normalizeEmail(email)}`);
 export const codeHmac = (pepper: string, emailH: string, code: string) => mac(pepper, `code:${emailH}:${code}`);
 export const challengeHmac = (pepper: string, challenge: string) => mac(pepper, `challenge:${challenge}`);
+/** S1в: коды смены почты — свой префикс и id заявки: код на старый адрес не подходит к новому и наоборот. */
+export const changeCodeHmac = (pepper: string, changeId: string, side: "old" | "new", code: string) => mac(pepper, `echg:${side}:${changeId}:${code}`);
 export const sessionHash = (pepper: string, token: string) => mac(pepper, `session:${token}`);
 export const ipHash = (pepper: string, ip: string) => mac(pepper, `ip:${ip}`);
 

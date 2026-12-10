@@ -64,6 +64,9 @@ export default async function AccountPage() {
       )}
 
       <div className="flex flex-col gap-2">
+        <Link href="/account/security" className="min-h-12 rounded-button border border-line bg-paper px-6 py-3 text-center text-ink" data-testid="account-security">
+          Безопасность: сессии и почта
+        </Link>
         <LogoutButton />
         <p className="text-sm text-muted">Вход действует 30 дней с последнего визита. Удалить книгу или передать её другому может только владелец.</p>
       </div>

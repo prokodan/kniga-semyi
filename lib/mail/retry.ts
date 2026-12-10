@@ -1,0 +1,68 @@
+// S1в (#977): повтор письма через очередь jobs (задание «mail.send», реестр lib/jobs/registry.ts).
+// В таблицу jobs адрес и параметры письма попадают только шифртекстом (AES-256-GCM, ключ ACCOUNT_KEY, как почта аккаунта):
+// открытого адреса в очереди нет. Письма с кодом в очередь не ставятся (deliver.ts). Чистый модуль, без server-only.
+import { decryptField, encryptField } from "@/lib/auth/crypto";
+import { deliverLogged, type DeliverDeps } from "./deliver";
+import { CODE_TEMPLATES, render, type MailParams, type MailTemplate } from "./port";
+
+export const MAIL_JOB = "mail.send";
+/** Повторов в очереди (после первой попытки в самой ручке): пауза 2 мин → ×2, не больше 30 мин — около часа в сумме. */
+export const MAIL_JOB_ATTEMPTS = 6;
+export const MAIL_JOB_BACKOFF = { baseMs: 2 * 60_000, capMs: 30 * 60_000 } as const;
+
+const AAD = "mail-job:v1";
+const RETRYABLE: ReadonlySet<string> = new Set<MailTemplate>(["owner_claimed", "receipt", "deletion_scheduled", "export_ready", "export_failed", "email_changed"]);
+
+interface Sealed {
+  template: MailTemplate;
+  to: string;
+  params: unknown;
+}
+
+export function sealMail(key: Buffer, m: Sealed): string {
+  return encryptField(key, JSON.stringify(m), AAD);
+}
+
+/** Расшифровать письмо из задания. null — порча, чужой ключ или шаблон, которого в очереди быть не должно. */
+export function unsealMail(key: Buffer, sealed: unknown): Sealed | null {
+  if (typeof sealed !== "string") return null;
+  const plain = decryptField(key, sealed, AAD);
+  if (!plain) return null;
+  try {
+    const m = JSON.parse(plain) as Partial<Sealed>;
+    if (typeof m.template !== "string" || !RETRYABLE.has(m.template) || CODE_TEMPLATES.has(m.template as MailTemplate)) return null;
+    if (typeof m.to !== "string" || !m.to.includes("@") || !m.params || typeof m.params !== "object") return null;
+    return { template: m.template as MailTemplate, to: m.to, params: m.params };
+  } catch {
+    return null;
+  }
+}
+
+/** Временный отказ транспорта — исключение, чтобы тик повторил задание с паузой; код отказа лежит в mail_log. */
+export class MailTemporary extends Error {
+  constructor() {
+    super("mail: temporary");
+    this.name = "MailTemporary";
+  }
+}
+
+/**
+ * Обработчик задания. Успех, отказ насовсем и неразборчивое задание — завершают его (note — только числа и коды);
+ * временный отказ — исключение (повтор по backoff); на последней попытке в журнал пишется failed, и задание уходит в dead
+ * (видно в /status бота).
+ */
+export async function runMailJob(
+  d: DeliverDeps,
+  key: Buffer,
+  payload: Record<string, unknown>,
+  o: { attempt: number; maxAttempts: number },
+): Promise<{ note: Record<string, unknown> }> {
+  const m = unsealMail(key, payload.sealed);
+  if (!m) return { note: { skipped: "payload" } };
+  const rendered = render(m.template, m.params as MailParams[typeof m.template]);
+  // номер попытки в журнале: первая была в ручке, задание — со второй
+  const { delivery, status } = await deliverLogged(d, m.template, m.to, rendered, { attempt: o.attempt + 1, canRetry: async () => o.attempt < o.maxAttempts });
+  if (delivery.ok) return { note: { sent: 1 } };
+  if (delivery.kind !== "retry") return { note: { status } };
+  throw new MailTemporary();
+}

@@ -16,7 +16,7 @@ authServiceContract("память", async () => {
       return store.accessLog.filter((r) => r.family_id === familyId && r.action === "claim").length;
     },
     async dump() {
-      return JSON.stringify({ r: store.rates, c: store.codes, a: store.accounts, s: store.sessions, m: store.members });
+      return JSON.stringify({ r: store.rates, c: store.codes, a: store.accounts, s: store.sessions, m: store.members, e: store.changes });
     },
   };
 });

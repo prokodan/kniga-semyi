@@ -41,4 +41,14 @@ describe("реестр заданий", () => {
     }
     expect(typeof defs.get("book.pdf")!.enabled).toBe("function"); // без флага jobs_heavy задание не планируется и не берётся
   });
+
+  it("S1в: есть чистка входа по расписанию и повтор писем по событию, оба в бюджете", () => {
+    const all = jobRegistry(() => memoryJobStore()).all();
+    const cleanup = all.find((d) => d.name === "auth.cleanup");
+    const mail = all.find((d) => d.name === "mail.send");
+    expect(cleanup?.schedule).toBeTruthy();
+    expect(cleanup!.timeoutMs).toBeLessThanOrEqual(budget - 10_000); // запас на засев и отметку выполнения
+    expect(mail?.schedule).toBeUndefined();
+    expect(mail!.maxAttempts).toBeGreaterThan(1);
+  });
 });
