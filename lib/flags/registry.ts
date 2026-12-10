@@ -146,6 +146,16 @@ const DEFS = {
     issue: 953,
     scope: "global",
   },
+  regions_v1: {
+    description:
+      "Рубильник регионов данных (чат А2г, docs/REGIONS.md): база, хранилище и очередь jobs выбираются по families.data_region " +
+      "семьи (getDbFor / objectStoreFor / jobStoreFor) с окружением региона (KZ1_*, RU1_*); регион не активен или не настроен — " +
+      "явная ошибка, а не чтение чужой базы. Пока все семьи в eu — поведение то же. Решается окружением (FLAGS_ON), не семьёй. " +
+      "Выключен — всё идёт в eu, как было.",
+    owner: "Данил",
+    issue: 969,
+    scope: "global",
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

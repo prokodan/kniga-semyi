@@ -193,6 +193,7 @@ export interface Families {
   welcome_autoplayed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   welcome_done_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   region: string | null;
+  data_region: Generated<string>;
 }
 
 export interface FamilyConsents {
@@ -446,6 +447,12 @@ export interface QualityTexts {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface RegionDefaults {
+  country: string;
+  region_id: Generated<string>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface ReviewFeedback {
   id: Generated<string>;
   item_id: string;
@@ -671,6 +678,7 @@ export interface DB {
   quality_proposals: QualityProposals;
   quality_runs: QualityRuns;
   quality_texts: QualityTexts;
+  region_defaults: RegionDefaults;
   review_feedback: ReviewFeedback;
   review_items: ReviewItems;
   review_links: ReviewLinks;
