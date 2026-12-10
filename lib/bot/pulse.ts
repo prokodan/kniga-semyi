@@ -8,6 +8,8 @@ import { almatyDayStart, almatyMinutes } from "./alerts";
 /** Пороги пульса. kick бьёт раз в 5 минут — 20 минут тишины это четыре пропущенных запуска подряд. */
 export const PULSE = {
   kickMaxMin: 20,
+  /** Т7б (#907): при jobs_v2 фон ведёт тик /api/cron/tick, а не pg_cron: заданий не выполнялось дольше — тик не приходит (2 часа). */
+  tickMaxMin: 120,
 } as const;
 
 /** Что вернул public.cron_kick_status() — только нужное пульсу. */
@@ -31,7 +33,20 @@ export type PulseInput = {
   digestOn?: boolean;
 };
 
-export type PulseIssue = { key: "kick_missing" | "kick_stale" | "digest_late"; text: string };
+export type PulseIssue = { key: "kick_missing" | "kick_stale" | "digest_late" | "tick_silent" | "tick_unreadable"; text: string };
+
+/**
+ * Т7б (#907): пульс тика очереди jobs (флаг jobs_v2) — без pg_cron. Тик жив, пока что-то выполнялось в последние
+ * PULSE.tickMaxMin минут: задания расписания (раз в 5 минут) встают в очередь каждым тиком, так что тишина дольше порога — тик не приходит
+ * (pg_cron kick, Vercel Cron или планировщик контейнера умерли). Ровно на пороге — ещё не тревога. jobs = null — очередь не читается.
+ */
+export function evaluateTickPulse(jobs: { lastFinishedAt: number | null } | null, now: Date): { issue: PulseIssue | null; age: number | null } {
+  if (!jobs) return { issue: { key: "tick_unreadable", text: "Очередь jobs: таблица не читается (миграция 20261210010000 не применена?)" }, age: null };
+  const age = jobs.lastFinishedAt === null ? null : Math.max(0, Math.round((now.getTime() - jobs.lastFinishedAt) / 60_000));
+  if (age !== null && age <= PULSE.tickMaxMin) return { issue: null, age };
+  const text = `Тик /api/cron/tick: заданий не выполнялось ${age === null ? "ни разу" : `${age} мин`} (норма — раз в 5 мин, порог ${PULSE.tickMaxMin})`;
+  return { issue: { key: "tick_silent", text }, age };
+}
 
 export type PulseResult = {
   /** Нет ни одной просрочки. */

@@ -69,8 +69,10 @@ export { notifySchema } from "./notify";
 /**
  * #907: снимок для внешнего пульса (GET /api/cron/pulse): когда в последний раз сработал pg_cron kick-stuck и ушла ли
  * сводка 09:00. Не зависит от bot_v2. null — базы нет или она не ответила. Только числа и фиксированные тексты.
+ * Т7б (#907): kickOptional — при jobs_v2 pg_cron может быть снят вместе с функцией cron_kick_status; её отсутствие тогда не «нет данных»
+ * (пульс смотрит на тик очереди jobs): kick считается пустым, а «задания нет» на проде — не сбой.
  */
-export async function pulseSnapshot(now = new Date()): Promise<(PulseResult & { env: string }) | null> {
+export async function pulseSnapshot(now = new Date(), opts: { kickOptional?: boolean } = {}): Promise<(PulseResult & { env: string }) | null> {
   const db = getDbOrNull();
   if (!db) return null;
   const cfg = getBotConfig();
@@ -82,10 +84,10 @@ export async function pulseSnapshot(now = new Date()): Promise<(PulseResult & { 
     store.getLastDigest().catch(() => null),
     cfg.chatId ? store.getPrefs(cfg.chatId).catch(() => null) : Promise.resolve(null),
   ]);
-  if (kick === undefined) return null; // функции нет или база не ответила — это не «pg_cron мёртв», а нет данных
+  if (kick === undefined && !opts.kickOptional) return null; // функции нет или база не ответила — это не «pg_cron мёртв», а нет данных
   const env = cfg.vercelEnv ?? "development";
   return {
-    ...evaluatePulse({ now, isProd: env === "production", kick, digestCron: stats?.cron, lastDigestAt: last?.at ?? null, digestOn: prefs?.digest ?? true }),
+    ...evaluatePulse({ now, isProd: env === "production" && kick !== undefined, kick: kick ?? null, digestCron: stats?.cron, lastDigestAt: last?.at ?? null, digestOn: prefs?.digest ?? true }),
     env,
   };
 }
