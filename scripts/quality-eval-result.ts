@@ -9,6 +9,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { SupabaseQualityCi } from "@/lib/db/quality/ci-supabase";
 import type { EvalSummary } from "@/eval/quality";
 import type { GoldenPairResult } from "@/eval/reviews/golden-check";
 import { asPairEval, botReadyText, changesUrl, goldenSummaryOf, pairEvalOf, pairOfBranch, prCommentBlock, type PairEval } from "@/lib/quality/proposal-eval";
@@ -71,17 +72,16 @@ async function main() {
   if (!SB || !KEY) {
     console.log("::warning::Нет секретов STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY — «до / после» в quality_proposals не записано");
   } else {
-    const db = createClient(SB, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    let { data: rows, error } = await db.from("quality_proposals").select("id, status, findings, eval_after").eq("branch", BRANCH).limit(1);
-    if (!error && !rows?.length && PR) ({ data: rows, error } = await db.from("quality_proposals").select("id, status, findings, eval_after").eq("pr_number", PR).limit(1));
+    // А3-9: запросы к staging — lib/db/quality/ci-supabase.ts (клиент по секретам workflow, supabase-js)
+    const db = new SupabaseQualityCi(createClient(SB, KEY, { auth: { persistSession: false, autoRefreshToken: false } }));
+    const { row, error } = await db.proposalByBranch<{ id: string; status: string; findings: string[]; eval_after: unknown }>("id, status, findings, eval_after", BRANCH, PR);
     if (error) console.log(`::warning::quality_proposals: ${error.message}`);
-    const row = rows?.[0] as { id: string; status: string; findings: string[]; eval_after: unknown } | undefined;
     if (row) {
       proposalId = row.id;
       const open = ["draft", "eval", "ready"].includes(row.status);
       const patch: Record<string, unknown> = { eval_before: before, eval_after: after };
       if (open) patch.status = "ready";
-      const { error: e2 } = await db.from("quality_proposals").update(patch).eq("id", row.id);
+      const e2 = await db.updateProposal(row.id, patch);
       if (e2) {
         console.log(`::warning::quality_proposals ${row.id}: ${e2.message}`);
         proposalId = null;
@@ -92,10 +92,10 @@ async function main() {
         notify = open && (!prev || prev.head_sha !== after.head_sha);
       }
       if (row.findings?.length) {
-        const { data: fs } = await db.from("quality_findings").select("feedback_ids, count").in("id", row.findings);
+        const { data: fs } = await db.findingsOfProposal(row.findings);
         const ids = new Set<string>();
         let counted = 0;
-        for (const f of (fs ?? []) as { feedback_ids: string[] | null; count: number }[]) {
+        for (const f of fs) {
           if (f.feedback_ids?.length) for (const id of f.feedback_ids) ids.add(id);
           else counted += f.count ?? 1;
         }

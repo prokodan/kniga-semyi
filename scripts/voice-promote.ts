@@ -8,11 +8,11 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { VoicePromoteDb } from "../lib/db/scripts/voice-promote";
 import { getBytes } from "../lib/db/storage/types";
 import { SupabaseObjectStore } from "../lib/db/storage/supabase";
 import { AUDIO_VERSION } from "../lib/voice/audio";
 import { libraryTexts } from "../lib/voice/library-texts";
-import type { ClipRow, LibraryRow } from "../lib/voice/store";
 import { planPromote, playingHash, prodClip, prodRow, reportMd, type FileCheck, type PromotePlan } from "./voice-promote.plan";
 
 const BUCKET = "voice-public"; // lib/db → BUCKETS.voicePublic (там server-only)
@@ -20,23 +20,6 @@ const CACHE_SEC = "31536000"; // lib/voice/store.ts → AUDIO_CACHE_SEC: фай�
 
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const client = (url: string, key: string) => createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-
-async function setting(db: SupabaseClient, key: string): Promise<unknown> {
-  const { data, error } = await db.from("voice_settings").select("value").eq("key", key).maybeSingle();
-  if (error) throw new Error(`voice_settings: ${error.message}`);
-  return (data?.value as unknown) ?? null;
-}
-
-async function clipsOf(db: SupabaseClient, hashes: readonly string[]): Promise<Map<string, ClipRow>> {
-  const out = new Map<string, ClipRow>();
-  const list = [...new Set(hashes)];
-  for (let i = 0; i < list.length; i += 50) {
-    const { data, error } = await db.from("voice_clips").select("*").in("hash", list.slice(i, i + 50));
-    if (error) throw new Error(`voice_clips: ${error.message}`);
-    for (const r of (data ?? []) as ClipRow[]) out.set(r.hash, r);
-  }
-  return out;
-}
 
 async function download(db: SupabaseClient, path: string): Promise<Buffer | null> {
   // два проекта Supabase (staging → прод): адаптер Supabase явно, а не по STORAGE_DRIVER
@@ -62,14 +45,15 @@ async function main() {
   const partial = process.env.PROMOTE_PARTIAL === "1";
 
   // 1. что выбрано в staging
-  const stagingVoice = await setting(stg, "voice");
-  const prodVoice = await setting(prod, "voice");
+  // А3-9: запросы к базам — lib/db/scripts/voice-promote.ts (две базы по секретам workflow, supabase-js)
+  const stgDb = new VoicePromoteDb(stg);
+  const prodDb = new VoicePromoteDb(prod);
+  const stagingVoice = await stgDb.setting("voice");
+  const prodVoice = await prodDb.setting("voice");
   const texts = libraryTexts().map((t) => ({ key: t.key, kind: t.kind, ref: t.ref }));
   const first = planPromote({ stagingVoice, prodVoice, texts, rows: [], clips: new Map(), audioVersion: AUDIO_VERSION });
-  const lib = await stg.from("voice_library").select("*").eq("spec_key", first.specKey);
-  if (lib.error) throw new Error(`voice_library (staging): ${lib.error.message}`);
-  const rows = (lib.data ?? []) as LibraryRow[];
-  const clips = await clipsOf(stg, rows.flatMap((r) => r.takes));
+  const rows = await stgDb.library(first.specKey, " (staging)");
+  const clips = await stgDb.clipsOf(rows.flatMap((r) => r.takes));
   const plan: PromotePlan = planPromote({ stagingVoice, prodVoice, texts, rows, clips, audioVersion: AUDIO_VERSION });
   console.log(`staging: голос ${plan.choice.voice} · ${plan.choice.model}; фраз к переносу ${plan.rows.length} из ${texts.length}; дублей ${plan.files.length}`);
 
@@ -108,24 +92,13 @@ async function main() {
   let verified: { ok: number; total: number } | null = null;
   if (apply && !error) {
     const now = new Date().toISOString();
-    const clipRows = plan.clips.map((c) => prodClip(c, now));
-    for (let i = 0; i < clipRows.length; i += 100) {
-      const r = await prod.from("voice_clips").upsert(clipRows.slice(i, i + 100), { onConflict: "hash" });
-      if (r.error) throw new Error(`voice_clips (прод): ${r.error.message}`);
-    }
-    const libRows = plan.rows.map((r) => prodRow(r, now));
-    for (let i = 0; i < libRows.length; i += 100) {
-      const r = await prod.from("voice_library").upsert(libRows.slice(i, i + 100), { onConflict: "text_key,spec_key" });
-      if (r.error) throw new Error(`voice_library (прод): ${r.error.message}`);
-    }
-    const set = await prod.from("voice_settings").upsert({ key: "voice", value: plan.choice, updated_at: now }, { onConflict: "key" });
-    if (set.error) throw new Error(`voice_settings (прод): ${set.error.message}`);
+    await prodDb.upsertClips(plan.clips.map((c) => prodClip(c, now)), " (прод)");
+    await prodDb.upsertLibrary(plan.rows.map((r) => prodRow(r, now)), " (прод)");
+    await prodDb.setVoice(plan.choice, now, " (прод)");
 
     // 4. проверка: прод читает то же, что играет staging, — строка → играющий дубль → файл байт в байт
-    const back = await prod.from("voice_library").select("*").eq("spec_key", plan.specKey);
-    if (back.error) throw new Error(`voice_library (прод, проверка): ${back.error.message}`);
-    const prodRows = new Map(((back.data ?? []) as LibraryRow[]).map((r) => [r.text_key, r]));
-    const prodClips = await clipsOf(prod, plan.rows.map((r) => playingHash(r)!).filter(Boolean));
+    const prodRows = new Map((await prodDb.library(plan.specKey, " (прод, проверка)")).map((r) => [r.text_key, r]));
+    const prodClips = await prodDb.clipsOf(plan.rows.map((r) => playingHash(r)!).filter(Boolean));
     let ok = 0;
     await pool(plan.rows, 6, async (r) => {
       const h = playingHash(r)!;

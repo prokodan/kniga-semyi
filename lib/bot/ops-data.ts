@@ -1,7 +1,8 @@
 // А3-8: границa доступа к данным бота (ops): всё, что createOps читает из базы напрямую — ai_usage, families, stories,
-// chapter_refresh (только числа и время) и функции bot_digest_stats / bot_limits / cron_kick_status. Адаптеры:
+// chapter_refresh, jobs (только числа и время) и функции bot_digest_stats / bot_limits / cron_kick_status. Адаптеры:
 // lib/db/bot/ops-supabase.ts (прежний supabase-js), ops-sql.ts (Kysely), выбор — lib/db/bot/ops-index.ts.
 // Логика (минуты, тревоги, группировка расхода) остаётся в ops.ts; сюда — только запросы. Без server-only (тесты без Next).
+import type { JobStats } from "@/lib/jobs/types";
 import type { DigestStats } from "./digest";
 import type { Limits } from "./ops";
 
@@ -40,4 +41,6 @@ export interface OpsData {
   limits(): Promise<Limits>;
   /** cron_kick_status(): undefined — функции нет или база не ответила (это «нет данных», не «pg_cron мёртв»). */
   kickStatus(): Promise<unknown>;
+  /** А3-9: состояние очереди jobs (бот /status, пульс). now — мс. null — таблицы нет (до migrate) или база не ответила. */
+  jobStats(now: number): Promise<JobStats | null>;
 }

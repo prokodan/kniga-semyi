@@ -3,8 +3,8 @@ import "server-only";
 // welcome_done_at: рассказчик может открыть ссылку с другого телефона) и голос. Синтез — тем же путём, что вопросы интервью
 // (lib/voice/synth.ts → planSpeech: роутер ИИ, шаг tts, выбранный голос, кэш voice_clips + бакет voice по хэшу текста,
 // произношение имён — словарь семьи). В тексте имя рассказчика — синтез на семью.
-import { getDbOrNull } from "@/lib/db";
 import { getFamilyStore, MemoryFamilyStore, type FamilyView } from "@/lib/db/access";
+import { welcomeDb } from "@/lib/db/tails";
 import { planSpeech, prepareSpeech } from "@/lib/voice/synth";
 import { shouldAutoplay, showWelcome } from "./rules";
 import { welcomeText, type WelcomeText } from "./text";
@@ -36,10 +36,13 @@ const COLUMN = { playing: "welcome_autoplayed_at", done: "welcome_done_at" } as 
 export async function markWelcome(familyId: string, what: WelcomeMark): Promise<void> {
   const col = COLUMN[what];
   const at = new Date().toISOString();
-  const db = getDbOrNull();
+  const db = welcomeDb(); // А3-9: lib/db/tails (supabase-js или Kysely)
   if (db) {
-    const { error } = await db.from("families").update({ [col]: at }).eq("id", familyId).is(col, null);
-    if (error) throw new Error(`welcome ${what}: ${error.message}`);
+    try {
+      await db.markOnce(familyId, col, at);
+    } catch (e) {
+      throw new Error(`welcome ${what}: ${(e as Error).message}`);
+    }
     return;
   }
   const store = getFamilyStore();

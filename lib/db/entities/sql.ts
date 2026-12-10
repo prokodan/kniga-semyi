@@ -4,10 +4,11 @@ import "server-only";
 // supabase-js (§3): 23505 (уникальность family_id + lower(name_ru)) → EntityError("conflict"), как раньше; запись, которой нет,
 // — EntityError("not_found") (supabase-js отдавал общую ошибку «нет данных», память — not_found); facts — только json();
 // пустой patch не идёт в SQL (пустой `set` — ошибка); тексты глав — story_texts → колонки без чужих помощников на supabase-js
-// (loadStoryTexts берёт клиент supabase-js); колонки перечислены явно (§2 п. 7).
-import { withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
+// (lib/db/sql/story-texts.ts — общий для областей); колонки перечислены явно (§2 п. 7).
+import { withStoryTexts } from "@/lib/book/texts";
 import { EntityError, type ChapterPatch, type ChapterText, type EntityRepo, type EntityRow, type NewEntity } from "@/lib/entities/service";
 import { json, type DbOrTx } from "../sql/core";
+import { loadStoryTextsSql } from "../sql/story-texts";
 
 const ENTITY_COLS = ["id", "family_id", "kind", "name_ru", "name_ko", "name_kk", "description", "story_ids", "source", "updated_at", "birth_year", "death_year", "gender", "same_as", "photo_url", "birth_place"] as const;
 const CHAPTER_COLS = ["id", "status", "title", "quote", "text_ru", "title_ko", "quote_ko", "text_ko", "facts", "created_at"] as const; // #441: + facts
@@ -20,16 +21,6 @@ function conflict(e: unknown): Error {
 }
 
 const defined = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
-
-/** story_texts для историй. Нет таблицы (до migrate) / ошибка — пусто: читаем старые колонки, как loadStoryTexts. */
-async function storyTextRows(db: DbOrTx, ids: readonly string[]): Promise<StoryTextRow[]> {
-  if (ids.length === 0) return []; // пустой in () ломает pg
-  try {
-    return (await db.selectFrom("story_texts").select(["story_id", "lang", "title", "text", "quote"]).where("story_id", "in", [...ids]).execute()) as StoryTextRow[];
-  } catch {
-    return [];
-  }
-}
 
 export class SqlEntityRepo implements EntityRepo {
   constructor(private readonly db: DbOrTx) {}
@@ -88,7 +79,7 @@ export class SqlEntityRepo implements EntityRepo {
       throw new Error(`главы: ${msg(e)}`);
     }
     const chapters = rows as unknown as ChapterText[];
-    const texts = await storyTextRows(
+    const texts = await loadStoryTextsSql(
       this.db,
       chapters.map((c) => c.id),
     );

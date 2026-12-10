@@ -177,12 +177,11 @@ const lookupCache = new Map<string, StageStoryRef | null>();
 
 async function dbLookup(storyId: string): Promise<StageStoryRef | null> {
   if (lookupCache.has(storyId)) return lookupCache.get(storyId)!;
-  const { getDbOrNull } = await import("@/lib/db");
-  const db = getDbOrNull();
+  const { stageDb } = await import("@/lib/db/tails"); // А3-9: supabase-js или Kysely (область tails)
+  const db = stageDb();
   if (!db) return null;
-  const query = db.from("stories").select("family_id, question_id, block, parent_story_id").eq("id", storyId).maybeSingle();
   const res = await Promise.race([
-    Promise.resolve(query).then((r) => (r.error ? null : ((r.data as StageStoryRef | null) ?? null))),
+    db.story(storyId).then((r) => r as StageStoryRef | null, () => null),
     sleep(LOOKUP_TIMEOUT_MS).then(() => null),
   ]);
   if (res) lookupCache.set(storyId, res);

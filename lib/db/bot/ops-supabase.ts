@@ -3,6 +3,8 @@
 // и время (privacy.test.ts). Без server-only: createOps гоняют тесты без Next, а staging-клиент строится из окружения.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DigestStats } from "@/lib/bot/digest";
+import type { JobStats } from "@/lib/jobs/types";
+import { jobStats } from "../jobs";
 import { PROCESSING, type CostRaw, type OpsData, type QueueRaw, type UsageRaw } from "@/lib/bot/ops-data";
 import type { Limits } from "@/lib/bot/ops";
 
@@ -124,5 +126,9 @@ export class SupabaseOpsData implements OpsData {
   async kickStatus(): Promise<unknown> {
     const r = await this.db.rpc("cron_kick_status");
     return r.error ? undefined : (r.data ?? null);
+  }
+
+  async jobStats(now: number): Promise<JobStats | null> {
+    return jobStats(this.db, now); // А3-9: прежний запрос — lib/db/jobs.ts (restJobStore), без изменений
   }
 }

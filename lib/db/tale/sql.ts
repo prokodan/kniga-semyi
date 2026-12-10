@@ -3,10 +3,11 @@ import "server-only";
 // lib/db/tale/tale.test.ts (PGlite). Отличия от supabase-js (§3): extras.data и demo_orders.extras — jsonb, пишутся только
 // через json(); условная запись (лок шага) сравнивает updated_at с точностью до миллисекунды (sameInstantMs: pg отдаёт «…123Z»,
 // в базе микросекунды); stories.duration_sec — numeric → число; ошибки базы — исключение с текстом базы; story_texts читаем
-// своим запросом (loadStoryTexts берёт клиент supabase-js); колонки перечислены явно (§2 п. 7: транскрипт и аудио сказке не нужны).
-import { withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
+// общим helper-ом областей (lib/db/sql/story-texts.ts); колонки перечислены явно (§2 п. 7: транскрипт и аудио сказке не нужны).
+import { withStoryTexts } from "@/lib/book/texts";
 import type { Extra, Story, TaleAccess } from "@/lib/types";
 import { json, sameInstantMs, type DbOrTx } from "../sql/core";
+import { loadStoryTextsSql } from "../sql/story-texts";
 import type { TaleDb, TaleFamily, TaleOrderRow, TaleSource, TaleStoryteller } from "./types";
 
 const STORY_COLS = [
@@ -39,15 +40,6 @@ const ACCESS_COLS = ["id", "family_id", "kind", "source", "order_id", "rewrites_
 
 const toExtra = (r: unknown) => r as Extra;
 
-async function storyTextRows(db: DbOrTx, ids: readonly string[]): Promise<StoryTextRow[]> {
-  if (ids.length === 0) return []; // пустой in () ломает pg
-  try {
-    return (await db.selectFrom("story_texts").select(["story_id", "lang", "title", "text", "quote"]).where("story_id", "in", [...ids]).execute()) as StoryTextRow[];
-  } catch {
-    return []; // нет таблицы (до migrate) — читаем старые колонки, как loadStoryTexts
-  }
-}
-
 export class SqlTaleDb implements TaleDb {
   constructor(private readonly db: DbOrTx) {}
 
@@ -79,7 +71,7 @@ export class SqlTaleDb implements TaleDb {
     // numeric → число, как отдавал PostgREST
     const list = stories.map((s) => ({ ...s, duration_sec: s.duration_sec === null ? null : Number(s.duration_sec) })) as unknown as Story[];
     // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
-    const texts = await storyTextRows(
+    const texts = await loadStoryTextsSql(
       q,
       list.map((s) => s.id),
     );

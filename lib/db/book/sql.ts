@@ -8,6 +8,7 @@ import type { CompletionStory } from "@/lib/book/complete";
 import type { SessionPick } from "@/lib/book/complete-input";
 import type { Book, BookChapter, BookLang, FamilyEntity, LifeBlock, Story, Storyteller } from "@/lib/types";
 import { json, requestHeaders, withTx, type DbOrTx } from "../sql/core";
+import { loadStoryTextsSql } from "../sql/story-texts";
 import { SqlRefreshStore } from "./refresh-sql";
 import { ENTITY_SOURCE_COLS, STORY_SOURCE_COLS } from "./supabase";
 import type {
@@ -168,17 +169,7 @@ export class SqlBookRepo implements BookRepo {
   // ---------- общее ----------
 
   async storyTexts(storyIds: readonly string[]): Promise<StoryTextRow[]> {
-    if (storyIds.length === 0) return []; // пустой in () ломает pg
-    const rows: StoryTextRow[] = [];
-    for (let i = 0; i < storyIds.length; i += 200) {
-      const part = await quiet(
-        () => this.db.selectFrom("story_texts").select(["story_id", "lang", "title", "text", "quote"]).where("story_id", "in", storyIds.slice(i, i + 200)).execute() as Promise<StoryTextRow[]>,
-        null,
-      );
-      if (!part) return []; // как loadStoryTexts: ошибка — старые колонки
-      rows.push(...part);
-    }
-    return rows;
+    return loadStoryTextsSql(this.db, storyIds); // А3-9: одно место для всех областей (lib/db/sql/story-texts.ts)
   }
 
   async storyteller(id: string) {

@@ -6,6 +6,7 @@ import "server-only";
 // bot_limits / cron_kick_status — через помощник lib/db/sql/fn (вместо rpc); нет функции (42883) = «миграция не применена».
 import type { DigestStats } from "@/lib/bot/digest";
 import type { Limits } from "@/lib/bot/ops";
+import type { JobStats } from "@/lib/jobs/types";
 import { PROCESSING, type CostRaw, type OpsData, type QueueRaw, type UsageRaw } from "@/lib/bot/ops-data";
 import { callJsonFunction } from "../sql/fn";
 import type { DbOrTx } from "../sql/core";
@@ -166,6 +167,50 @@ export class SqlOpsData implements OpsData {
       return (await callJsonFunction(this.db, "cron_kick_status")) ?? null;
     } catch {
       return undefined; // функции нет или база не ответила — «нет данных»
+    }
+  }
+
+  /**
+   * А3-9: очередь jobs — те же числа, что у restJobStore.stats и SqlJobStore.stats (lib/jobs/sql-store.ts): счётчики по статусам,
+   * самое старое готовое, упавшие и выполненные за сутки, последнее завершённое, упавшие по видам. null — таблицы нет / база не ответила.
+   */
+  async jobStats(now: number): Promise<JobStats | null> {
+    try {
+      const at = new Date(now).toISOString();
+      const day = new Date(now - 24 * 3_600_000).toISOString();
+      const s = await this.db
+        .selectFrom("jobs")
+        .select((eb) => [
+          eb.fn.countAll<number>().filterWhere("status", "=", "queued").filterWhere("available_at", "<=", at).as("ready"),
+          eb.fn.countAll<number>().filterWhere("status", "=", "queued").filterWhere("available_at", ">", at).as("delayed"),
+          eb.fn.countAll<number>().filterWhere("status", "=", "running").as("running"),
+          eb.fn.min("available_at").filterWhere("status", "=", "queued").filterWhere("available_at", "<=", at).as("oldest"),
+          eb.fn.countAll<number>().filterWhere("status", "=", "done").filterWhere("finished_at", ">=", day).as("done_day"),
+          eb.fn.max("finished_at").as("last_finished"),
+        ])
+        .executeTakeFirst();
+      const dead = await this.db
+        .selectFrom("jobs")
+        .select(["kind", (eb) => eb.fn.countAll<number>().as("n")])
+        .where("status", "=", "dead")
+        .where("finished_at", ">=", day)
+        .groupBy("kind")
+        .execute();
+      const oldest = s?.oldest ? Date.parse(s.oldest as string) : null;
+      const last = s?.last_finished ? Date.parse(s.last_finished as string) : null;
+      const deadKinds = Object.fromEntries(dead.map((r) => [r.kind, Number(r.n)]));
+      return {
+        ready: Number(s?.ready ?? 0),
+        delayed: Number(s?.delayed ?? 0),
+        running: Number(s?.running ?? 0),
+        oldestReadyMin: oldest === null ? null : Math.floor((now - oldest) / 60_000),
+        deadDay: Object.values(deadKinds).reduce((a, b) => a + b, 0),
+        doneDay: Number(s?.done_day ?? 0),
+        lastFinishedAt: last,
+        deadKinds,
+      };
+    } catch {
+      return null;
     }
   }
 }

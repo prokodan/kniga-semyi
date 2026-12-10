@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { getDbOrNull } from "@/lib/db";
+import { aiConfigRowsFor } from "@/lib/db/ai/config-rows";
 import { cronKickStatus } from "@/lib/db/cron-status";
+import { pingDb } from "@/lib/db/ping";
 import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
@@ -31,10 +33,9 @@ export async function GET(req: Request) {
   let dbError: string | undefined;
 
   if (db) {
-    // Обычный select, не head: true — на HEAD-запрос PostgREST отдаёт ошибку без тела,
-    // и причина (например, «permission denied») терялась.
+    // Проверка самого supabase-js (PostgREST и права) — lib/db/ping.ts: обычный select, не head.
     try {
-      const { error } = await db.from("families").select("id").limit(1);
+      const error = await pingDb(db);
       dbStatus = error ? "error" : "ok";
       if (error) dbError = formatDbError(error.code, error.message);
     } catch (e) {
@@ -53,15 +54,9 @@ export async function GET(req: Request) {
   // #222: отпечаток настроек ИИ (маршруты + провайдеры без бюджетов); превью сравнивает его с продом
   let aiRoutesHash: string | null = null;
   if (db && dbStatus === "ok") {
-    try {
-      const [routes, providers] = await Promise.all([
-        db.from("ai_routes").select("step, providers, pinned_provider, timeout_ms, enabled"),
-        db.from("ai_providers").select("provider, enabled, paid, cooldown_minutes"),
-      ]);
-      if (!routes.error && !providers.error) aiRoutesHash = aiConfigFingerprint(routes.data ?? [], providers.data ?? []);
-    } catch {
-      aiRoutesHash = null;
-    }
+    // А3-9: строки читает lib/db/ai (область ai: supabase-js или Kysely); сбой — null, отпечатка нет
+    const rows = await aiConfigRowsFor(db);
+    if (rows) aiRoutesHash = aiConfigFingerprint(rows.routes, rows.providers);
   }
 
   // А1б: ссылки семей — по хэшу (TOKEN_PEPPER) или по-старому; warning — что задать (без значений)

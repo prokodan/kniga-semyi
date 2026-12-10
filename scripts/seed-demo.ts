@@ -16,6 +16,7 @@
 // Удаляется только то, что принадлежит этим двум семьям. «Золотые» файлы в `_demo/` (голос, картинки) не трогаем:
 // они нужны, чтобы демо работало без ИИ и при плохом интернете.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { seedDeleteFamilies, seedInsert } from "@/lib/db/scripts/seed-demo";
 import { getObjectStore } from "@/lib/db/storage";
 import {
   DEMO_BOOK_TITLE,
@@ -169,7 +170,7 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   // 1. Снести прошлое демо: файлы семей и строки (каскадом — рассказчики, сессии, истории, книги, допы, заказы)
   let removed = 0;
   for (const id of DEMO_FAMILY_IDS) for (const bucket of Object.values(B)) removed += await removeTree(db, bucket, id);
-  must("удаление демо-семей", await db.from("families").delete().in("id", [...DEMO_FAMILY_IDS]));
+  must("удаление демо-семей", await seedDeleteFamilies(db, [...DEMO_FAMILY_IDS]));
   log(`демо очищено: файлов ${removed}`);
 
   // 2. Голоса из audio/_demo (загружаются в /admin, только с согласием)
@@ -180,16 +181,16 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   // 3. Семья Ким
   must(
     "семья",
-    await db.from("families").insert({ ...DEMO_FAMILY, created_at: at(-60) }),
+    await seedInsert(db, "families", { ...DEMO_FAMILY, created_at: at(-60) }),
   );
   must(
     "рассказчик",
-    await db.from("storytellers").insert({ ...DEMO_STORYTELLER, consent_audio_url: voice.get("consent") ?? null, created_at: at(-50) }),
+    await seedInsert(db, "storytellers", { ...DEMO_STORYTELLER, consent_audio_url: voice.get("consent") ?? null, created_at: at(-50) }),
   );
   const answered = DEMO_STORY_SEEDS.map((s) => s.question_id);
   must(
     "сессия",
-    await db.from("sessions").insert({
+    await seedInsert(db, "sessions", {
       id: DEMO_SESSION_ID,
       family_id: DEMO_FAMILY.id,
       storyteller_id: DEMO_STORYTELLER.id,
@@ -231,14 +232,14 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
       });
     }
   }
-  must("главы", await db.from("stories").insert(mains));
-  must("уточнения", await db.from("stories").insert(children));
+  must("главы", await seedInsert(db, "stories", mains));
+  must("уточнения", await seedInsert(db, "stories", children));
 
   // 3б. Словарь имён (#125): как после сборки глав (#102), source=auto. Сброс пересоздаёт — каскад от семьи.
   const storyIdByKey = new Map(DEMO_STORY_SEEDS.map((s) => [s.key, s.id]));
   must(
     "словарь имён",
-    await db.from("family_entities").insert(
+    await seedInsert(db, "family_entities", 
       DEMO_ENTITIES.map((e) => ({
         family_id: DEMO_FAMILY.id,
         kind: e.kind,
@@ -252,14 +253,14 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   );
 
   // 4. Киоск АКНЦ → кабинет центра
-  must("семья киоска", await db.from("families").insert({ ...DEMO_KIOSK_FAMILY, created_at: at(185) }));
+  must("семья киоска", await seedInsert(db, "families", { ...DEMO_KIOSK_FAMILY, created_at: at(185) }));
   must(
     "рассказчик киоска",
-    await db.from("storytellers").insert({ ...DEMO_KIOSK_STORYTELLER, consent_audio_url: null, created_at: at(186) }),
+    await seedInsert(db, "storytellers", { ...DEMO_KIOSK_STORYTELLER, consent_audio_url: null, created_at: at(186) }),
   );
   must(
     "сессия киоска",
-    await db.from("sessions").insert({
+    await seedInsert(db, "sessions", {
       id: DEMO_KIOSK_SESSION_ID,
       family_id: DEMO_KIOSK_FAMILY.id,
       storyteller_id: DEMO_KIOSK_STORYTELLER.id,
@@ -285,11 +286,11 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
         i: seed.key === DEMO_KIOSK_STORY.key ? 14 : 13 + (i + 1) / 20,
       }).main,
   );
-  must("главы киоска", await db.from("stories").insert(kioskRows));
+  must("главы киоска", await seedInsert(db, "stories", kioskRows));
   const kioskIdByKey = new Map(DEMO_KIOSK_STORY_SEEDS.map((s) => [s.key, s.id]));
   must(
     "словарь имён киоска",
-    await db.from("family_entities").insert(
+    await seedInsert(db, "family_entities", 
       DEMO_KIOSK_ENTITIES.map((e) => ({
         family_id: DEMO_KIOSK_FAMILY.id,
         kind: e.kind,
@@ -306,7 +307,7 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   const taleIds = DEMO_TALE_STORY_KEYS.map((k) => DEMO_STORY_SEEDS.find((s) => s.key === k)!.id);
   must(
     "сказка",
-    await db.from("extras").insert({
+    await seedInsert(db, "extras", {
       id: DEMO_TALE_EXTRA_ID,
       family_id: DEMO_FAMILY.id,
       type: "tale",
@@ -346,10 +347,10 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   }
 
   // 6. Книги PDF: Ким и киоск (#202). Собирает сайт — там шрифты и секрет подписи QR.
-  must("книга", await db.from("books").insert({ family_id: DEMO_FAMILY.id, status: "draft", title: DEMO_BOOK_TITLE, cover: { title: DEMO_BOOK_TITLE, elder: "grandfather" } }));
+  must("книга", await seedInsert(db, "books", { family_id: DEMO_FAMILY.id, status: "draft", title: DEMO_BOOK_TITLE, cover: { title: DEMO_BOOK_TITLE, elder: "grandfather" } }));
   must(
     "книга киоска",
-    await db.from("books").insert({ family_id: DEMO_KIOSK_FAMILY.id, status: "draft", title: DEMO_KIOSK_BOOK_TITLE, cover: { title: DEMO_KIOSK_BOOK_TITLE, elder: "grandmother" } }),
+    await seedInsert(db, "books", { family_id: DEMO_KIOSK_FAMILY.id, status: "draft", title: DEMO_KIOSK_BOOK_TITLE, cover: { title: DEMO_KIOSK_BOOK_TITLE, elder: "grandmother" } }),
   );
   const skip: SeedBook = { status: "skipped", pages: null, error: null };
   const http = (opts.book ?? "http") === "http";

@@ -1,4 +1,4 @@
-// А3-6: выбор адаптера у пяти областей (tree, entities, decisions, tale, voice): Preview (FLAGS_ON=*) + DATABASE_URL → Kysely;
+// А3-6 и А3-9: выбор адаптера у областей tree, entities, decisions, tale, voice (А3-6) и tails, analytics (А3-9): Preview (FLAGS_ON=*) + DATABASE_URL → Kysely;
 // без DATABASE_URL → supabase-js; без базы → null (память); Production (prod: false) и e2e «как в проде» → supabase-js,
 // даже с DATABASE_URL. Документ — docs/REPOSITORY.md §5–§6.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ const SB = { NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghij.supabase.co", SUPABAS
 
 type Pick = (env: Record<string, string | undefined>) => Promise<string | null>;
 
-function area(name: keyof typeof SQL_AREAS, load: () => Promise<{ name: string | null }>, sql: string, supabase: string) {
+function area(name: keyof typeof SQL_AREAS, load: () => Promise<{ name: string | null }>, sql: string, supabase: string, chat = "А3-6") {
   describe(`область ${name}: выбор адаптера`, () => {
     const savedEnv = { ...process.env };
     afterEach(() => {
@@ -27,7 +27,7 @@ function area(name: keyof typeof SQL_AREAS, load: () => Promise<{ name: string |
 
     it("в реестре: prod: false (в прод — отдельным PR после staging)", () => {
       expect(SQL_AREAS[name].prod).toBe(false);
-      expect(SQL_AREAS[name].chat).toBe("А3-6");
+      expect(SQL_AREAS[name].chat).toBe(chat);
     });
 
     it("Preview (FLAGS_ON=*) + DATABASE_URL → Kysely; без DATABASE_URL → supabase-js; без базы → null", async () => {
@@ -51,3 +51,19 @@ area("decisions", async () => nameOf((await import("@/lib/db/decisions")).decisi
 area("tale", async () => nameOf((await import("@/lib/db/tale")).taleDb()), "SqlTaleDb", "SupabaseTaleDb");
 area("voice", async () => nameOf((await import("@/lib/db/voice")).voiceStoreDb()), "SqlVoiceStore", "SupabaseVoiceStore");
 area("voice", async () => nameOf((await import("@/lib/db/voice")).voiceReads()), "SqlVoiceReads", "SupabaseVoiceReads");
+
+// А3-9: хвосты lib/* (согласия, правки написания, приветствие, сцена) и аналитика продукта
+area("tails", async () => nameOf((await import("@/lib/db/tails")).consentStoreDb()), "SqlConsentStore", "SupabaseConsentStore", "А3-9");
+area("tails", async () => nameOf((await import("@/lib/db/tails")).spellingDb()), "SqlSpellingDb", "SupabaseSpellingDb", "А3-9");
+area("tails", async () => nameOf((await import("@/lib/db/tails")).welcomeDb()), "SqlWelcomeDb", "SupabaseWelcomeDb", "А3-9");
+area("tails", async () => nameOf((await import("@/lib/db/tails")).stageDb()), "SqlStageDb", "SupabaseStageDb", "А3-9");
+area(
+  "analytics",
+  async () => {
+    const { getDbOrNull } = await import("@/lib/db");
+    return nameOf((await import("@/lib/db/analytics")).analyticsRepo(getDbOrNull()));
+  },
+  "SqlAnalyticsRepo",
+  "SupabaseAnalyticsRepo",
+  "А3-9",
+);

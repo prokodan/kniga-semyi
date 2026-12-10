@@ -50,6 +50,10 @@ export const SQL_AREAS = {
   decisions: { prod: false, chat: "А3-6" },
   /** А3-6, § 7 №6: сказка — tale_*: страницы, картинки, доступ, пожар (lib/db/tale). Тексты семей. */
   tale: { prod: false, chat: "А3-6" },
+  /** А3-9, § 7 №6 / №9: хвосты lib/* — согласия семьи (family_consents), правки написания (family_spellings), отметки приветствия (families.welcome_*), поиск истории для режима сцены (lib/db/tails). Тексты имён — в правках написания. */
+  tails: { prod: false, chat: "А3-9" },
+  /** А3-9, § 7 №9: аналитика продукта — функции bot_product_metrics / bot_unit_costs (метрики бота) и product_track (события) (lib/db/analytics). Только числа, без id семей в ответе. */
+  analytics: { prod: false, chat: "А3-9" },
   /** А3-6, § 7 №6: озвучка — voice_*: образцы голоса, библиотека, настройки, аудио глав, ожидание ответа (lib/db/voice). Голос семей. */
   voice: { prod: false, chat: "А3-6" },
   /**

@@ -7,6 +7,7 @@
 // В $GITHUB_OUTPUT — notify=1, text, url: уведомление бота «✅ одобрено и слито» / «✖️ отклонено: причина».
 import { appendFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
+import { SupabaseQualityCi } from "@/lib/db/quality/ci-supabase";
 import { rejectedFindingsPatch } from "@/lib/quality/findings";
 import { asPairEval, botDecisionText, changesUrl, pairOfBranch } from "@/lib/quality/proposal-eval";
 
@@ -27,12 +28,14 @@ async function main() {
   const pair = pairOfBranch(BRANCH);
   if (!pair) return console.log(`Ветка ${BRANCH || "—"} — не quality/*`);
   if (!SB || !KEY) return console.log("::warning::Нет секретов STAGING_SUPABASE_* — статус предложения не обновлён");
-  const db = createClient(SB, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  const cols = "id, status, reject_reason, eval_before, eval_after";
-  let { data: rows, error } = await db.from("quality_proposals").select(cols).eq("branch", BRANCH).limit(1);
-  if (!error && !rows?.length && PR) ({ data: rows, error } = await db.from("quality_proposals").select(cols).eq("pr_number", PR).limit(1));
+  // А3-9: запросы к staging — lib/db/quality/ci-supabase.ts (клиент по секретам workflow, supabase-js)
+  const db = new SupabaseQualityCi(createClient(SB, KEY, { auth: { persistSession: false, autoRefreshToken: false } }));
+  const { row, error } = await db.proposalByBranch<{ id: string; status: string; reject_reason: string | null; eval_before: unknown; eval_after: unknown }>(
+    "id, status, reject_reason, eval_before, eval_after",
+    BRANCH,
+    PR,
+  );
   if (error) throw new Error(`quality_proposals: ${error.message}`);
-  const row = rows?.[0] as { id: string; status: string; reject_reason: string | null; eval_before: unknown; eval_after: unknown } | undefined;
   if (!row) return console.log(`::warning::quality_proposals: строки для ветки ${BRANCH} нет в staging`);
 
   const status = MERGED ? "approved" : "rejected";
@@ -40,21 +43,16 @@ async function main() {
   const patch: Record<string, unknown> = { status };
   if (!MERGED && !row.reject_reason?.trim()) patch.reject_reason = reason;
   if (row.status !== status || patch.reject_reason) {
-    const { error: e2 } = await db.from("quality_proposals").update(patch).eq("id", row.id);
+    const e2 = await db.updateProposal(row.id, patch);
     if (e2) throw new Error(`quality_proposals ${row.id}: ${e2.message}`);
   }
   console.log(`quality_proposals ${row.id}: ${row.status} → ${status}`);
   // #397: закрыт без слияния — находки, что всё ещё «proposed» у этого предложения (PR закрыли в GitHub, не кнопками
   // «Отклонить»: те сами скрывают или возвращают), — снова в новые, чтобы их можно было предложить ещё раз.
   if (!MERGED) {
-    const { data: back, error: e3 } = await db
-      .from("quality_findings")
-      .update(rejectedFindingsPatch("reopen"))
-      .eq("proposal_id", row.id)
-      .eq("status", "proposed")
-      .select("id");
+    const { ids: back, error: e3 } = await db.reopenProposed(row.id, rejectedFindingsPatch("reopen"));
     if (e3) console.log(`::warning::quality_findings: ${e3.message}`);
-    else if (back?.length) console.log(`Находок снова в новых: ${back.length}`);
+    else if (back.length) console.log(`Находок снова в новых: ${back.length}`);
   }
   output({
     notify: "1",

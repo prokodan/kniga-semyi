@@ -6,7 +6,7 @@ import "server-only";
 // Колонки перечислены явно (§2 п. 7). Логика шагов конвейера не здесь: только запросы.
 import { familyPacks } from "@/lib/interview/bank";
 import { nameHints } from "@/lib/interview/names";
-import { mergeEntities, rankEntities, type EntityDraft } from "@/lib/pipeline/entities";
+import { mergeEntities, type EntityDraft } from "@/lib/pipeline/entities";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import {
   audioMime,
@@ -18,11 +18,13 @@ import {
   type PipelineRepo,
   type TextFields,
 } from "@/lib/pipeline/repo";
-import { withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
-import type { BookLang, Family, FamilyEntity, SpokenLang, Story, StoryFact } from "@/lib/types";
+import { withStoryTexts } from "@/lib/book/texts";
+import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/types";
 import { json, type DbOrTx } from "../sql/core";
+import { loadStoryTextsSql } from "../sql/story-texts";
 import { getBytes } from "../storage";
 import { objectStore } from "../storage/server";
+import { familyEditedSql, loadNameHintsSql } from "../interview/sql";
 import { tokenConfig, TokenService } from "../tokens";
 import { SqlTokenRows } from "../family/tokens-sql";
 import type { FamilyLangsRow, HealRow, KickRow, PipelineOps, PipelineRepoOptions } from "./types";
@@ -108,16 +110,6 @@ async function step<T>(what: string, run: () => Promise<T>): Promise<T> {
 /** jsonb-колонка, допускающая SQL NULL: null остаётся NULL, а не JSON null (json(null) = 'null'::jsonb). */
 const jsonOrNull = (v: unknown) => (v === null ? null : json(v));
 
-/** story_texts для историй. Нет таблицы (до migrate) / ошибка — пусто: читаем старые колонки, как loadStoryTexts. */
-async function storyTextRows(db: DbOrTx, storyIds: readonly string[]): Promise<StoryTextRow[]> {
-  if (storyIds.length === 0) return []; // пустой in () ломает pg
-  try {
-    return (await db.selectFrom("story_texts").select(["story_id", "lang", "title", "text", "quote"]).where("story_id", "in", [...storyIds]).execute()) as StoryTextRow[];
-  } catch {
-    return [];
-  }
-}
-
 export class SqlPipelineRepo implements PipelineRepo {
   private langKk: NonNullable<PipelineRepoOptions["langKk"]>;
   private tree: PipelineRepoOptions["tree"] | null;
@@ -178,7 +170,7 @@ export class SqlPipelineRepo implements PipelineRepo {
     const row = await step("чтение истории", () => this.db.selectFrom("stories").select(STORY_COLS).where("id", "=", id).executeTakeFirst());
     if (!row) return null;
     // #230: тексты — из story_texts, если строка есть, иначе колонки. Запись — колонками, в story_texts их зеркалит триггер.
-    return withStoryTexts(toStory(row), await storyTextRows(this.db, [id]));
+    return withStoryTexts(toStory(row), await loadStoryTextsSql(this.db, [id]));
   }
 
   async updateStory(id: string, patch: PipelinePatch) {
@@ -231,37 +223,12 @@ export class SqlPipelineRepo implements PipelineRepo {
   }
 
   async nameHints(story: Story) {
-    // Тот же сбор, что loadNameHints (lib/interview/names-db.ts, пакеты семьи у всех — 2C-3), но на Kysely. Сбой — хотя бы словарь.
+    // #1002: тот же сбор, что в интервью и у supabase-js (loadNameHints; пакеты семьи у всех — 2C-3) — одна функция на Kysely.
+    // Сбой — хотя бы словарь (без карточки).
     try {
-      const card = await this.db.selectFrom("storytellers").select(["name", "birth_place", "family_id"]).where("id", "=", story.storyteller_id).executeTakeFirst();
-      const stories = await this.db
-        .selectFrom("stories")
-        .select("facts")
-        .where("storyteller_id", "=", story.storyteller_id)
-        .where("status", "=", "ready")
-        .orderBy("created_at", "desc")
-        .limit(30)
-        .execute();
-      let familyName: string | null = null;
-      let entities: string[] = [];
-      let packs: string[] | null = null;
-      if (card?.family_id) {
-        const fam = await this.db.selectFrom("families").select(["id", "name", "labs", "culture_packs"]).where("id", "=", card.family_id).executeTakeFirst();
-        familyName = fam?.name ?? null;
-        if (fam) packs = familyPacks(fam, true);
-        // нет таблицы (миграция ещё не применена) или ошибка — просто без словаря
-        entities = await this.db
-          .selectFrom("family_entities")
-          .select(["name_ru", "source", "story_ids", "updated_at", "same_as"])
-          .where("family_id", "=", card.family_id)
-          .limit(300)
-          .execute()
-          .then((rows) => rankEntities(rows as unknown as Pick<FamilyEntity, "name_ru" | "source" | "story_ids" | "updated_at" | "same_as">[]).map((e) => e.name_ru), () => [] as string[]);
-      }
-      const facts = stories.flatMap((s) => (s.facts as StoryFact[] | null) ?? []);
-      return nameHints({ storytellerName: card?.name, birthPlace: card?.birth_place, familyName, facts, entities }, packs);
+      return await loadNameHintsSql(this.db, story.storyteller_id, () => true);
     } catch {
-      return nameHints({}); // без карточки — хотя бы словарь
+      return nameHints({});
     }
   }
 
@@ -356,7 +323,7 @@ export class SqlPipelineRepo implements PipelineRepo {
     const f = (family ?? { id: story.family_id }) as Pick<Family, "id" | "labs" | "source" | "book_langs">;
     const langs = effectiveBookLangs(f, this.langKk(f));
     if (langs.every((l) => COLUMN_LANGS.includes(l))) return { langs, have: [] }; // ru / ko — по колонкам, без запроса
-    const rows = await storyTextRows(this.db, [story.id]);
+    const rows = await loadStoryTextsSql(this.db, [story.id]);
     return { langs, have: rows.filter((r) => r.text != null).map((r) => r.lang) as BookLang[] };
   }
 
@@ -379,9 +346,7 @@ export class SqlPipelineRepo implements PipelineRepo {
   }
 
   async familyEdited(story: Story) {
-    // #149: отметка — story_texts.origin = 'family' у строки ru. Нет таблицы / ошибка — «не правили».
-    const row = await this.db.selectFrom("story_texts").select("origin").where("story_id", "=", story.id).where("lang", "=", "ru").executeTakeFirst().catch(() => undefined);
-    return row?.origin === "family";
+    return familyEditedSql(this.db, story.id); // #1002: общая с интервью
   }
 
   private async session(id: string) {

@@ -4,10 +4,12 @@ import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES } from "@/lib/ai/config";
+import { aiConfigFingerprint } from "@/lib/ai/config-fingerprint";
 import { MemoryStore, type AiStore, type UsageRow } from "@/lib/ai/store";
 import { json, type Db } from "../sql/core";
 import { migratedPglite, pgliteDb } from "../sql/testing/pglite";
 import { MemoryObjectStore } from "../storage/memory";
+import { aiConfigRowsSql, aiConfigRowsSupabase } from "./config-rows";
 import { SqlAiStore } from "./sql";
 
 vi.mock("server-only", () => ({}));
@@ -211,5 +213,60 @@ describe("aiStoreFor(): выбор адаптера", () => {
     expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_ })).toBe("SupabaseStore");
     expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_ })).toBe("SupabaseStore");
     expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_ })).toBe("SupabaseStore");
+  });
+});
+
+describe("aiConfigRows: строки настроек ИИ для отпечатка в /api/health (А3-9)", () => {
+  beforeEach(async () => {
+    await clearAi();
+    await db.insertInto("ai_routes").values({ step: "edit", providers: json([{ provider: "gemini", model: "gemini-3.6-flash" }]), pinned_provider: null, timeout_ms: 60000, enabled: true }).execute();
+    await db.insertInto("ai_routes").values({ step: "translate", providers: json([{ provider: "openai", model: "gpt-x" }]), pinned_provider: "openai", timeout_ms: 90000, enabled: false }).execute();
+    await db.insertInto("ai_providers").values({ provider: "gemini", enabled: true, paid: true, cooldown_minutes: 15 }).execute();
+    await db.insertInto("ai_providers").values({ provider: "openai", enabled: true, paid: false, cooldown_minutes: 30 }).execute();
+  });
+
+  /** Клиент supabase-js «как PostgREST»: select колонок из тех же таблиц PGlite. */
+  const client = (fail?: "ai_routes" | "ai_providers") =>
+    ({
+      from: (table: "ai_routes" | "ai_providers") => ({
+        select: async (cols: string) => {
+          if (fail === table) return { data: null, error: { code: "42P01", message: "нет таблицы" } };
+          const names = cols.split(",").map((c) => c.trim());
+          const r = await pg.query(`select ${names.join(", ")} from ${table}`);
+          return { data: r.rows, error: null };
+        },
+      }),
+    }) as never;
+
+  it("Kysely и supabase-js отдают те же строки: одинаковый отпечаток; в нём маршруты и провайдеры без бюджетов", async () => {
+    const a = await aiConfigRowsSql(db);
+    const b = await aiConfigRowsSupabase(client());
+    expect(a).not.toBeNull();
+    expect(a!.routes.length).toBeGreaterThan(0);
+    expect(a!.providers.length).toBeGreaterThan(0);
+    expect(aiConfigFingerprint(a!.routes, a!.providers)).toBe(aiConfigFingerprint(b!.routes, b!.providers));
+    expect(Object.keys(a!.providers[0]!).sort()).toEqual(["cooldown_minutes", "enabled", "paid", "provider"]);
+    expect(Object.keys(a!.routes[0]!).sort()).toEqual(["enabled", "pinned_provider", "providers", "step", "timeout_ms"]);
+  });
+
+  it("правка маршрута меняет отпечаток на обоих путях одинаково", async () => {
+    const before = await aiConfigRowsSql(db);
+    await db.updateTable("ai_routes").set({ timeout_ms: 12345 }).where("step", "=", before!.routes[0]!.step).execute();
+    const a = await aiConfigRowsSql(db);
+    const b = await aiConfigRowsSupabase(client());
+    expect(aiConfigFingerprint(a!.routes, a!.providers)).not.toBe(aiConfigFingerprint(before!.routes, before!.providers));
+    expect(aiConfigFingerprint(a!.routes, a!.providers)).toBe(aiConfigFingerprint(b!.routes, b!.providers));
+    await db.updateTable("ai_routes").set({ timeout_ms: before!.routes[0]!.timeout_ms as number }).where("step", "=", before!.routes[0]!.step).execute();
+  });
+
+  it("ошибка чтения любой таблицы — null (отпечатка нет, как раньше)", async () => {
+    expect(await aiConfigRowsSupabase(client("ai_routes"))).toBeNull();
+    expect(await aiConfigRowsSupabase(client("ai_providers"))).toBeNull();
+    await db.schema.alterTable("ai_providers").renameTo("ai_providers_x").execute();
+    try {
+      expect(await aiConfigRowsSql(db)).toBeNull();
+    } finally {
+      await db.schema.alterTable("ai_providers_x").renameTo("ai_providers").execute();
+    }
   });
 });

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { pulseSnapshot } from "@/lib/bot";
 import { PULSE } from "@/lib/bot/pulse";
 import { getDbOrNull } from "@/lib/db";
-import { jobStats } from "@/lib/db/jobs";
+import { botOpsData } from "@/lib/db/bot";
 import { jobsOn } from "@/lib/jobs/client";
 import { env } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
@@ -25,8 +25,8 @@ async function handle(req: Request) {
     // А2б: при jobs_v2 пульс фона — очередь jobs (тик), а не pg_cron kick-stuck: после отключения pg_cron его
     // «не запланировано» — не сбой. Тик жив, если задания расписания (*/5) выполнялись в последние 20 мин.
     if (jobsOn()) {
-      const db = getDbOrNull();
-      const jobs = db ? await jobStats(db) : null;
+      const data = botOpsData(getDbOrNull()); // А3-9: очередь jobs — через границу данных бота (supabase-js или Kysely)
+      const jobs = data ? await data.jobStats(Date.now()) : null;
       const issues = snap.issues.filter((i) => i.key !== "kick_missing" && i.key !== "kick_stale");
       const age = jobs?.lastFinishedAt ? Math.max(0, Math.round((Date.now() - jobs.lastFinishedAt) / 60_000)) : null;
       if (!jobs) issues.push({ key: "kick_stale", text: "Очередь jobs: таблица не читается (миграция 20261210010000 не применена?)" });

@@ -7,6 +7,7 @@ import { createBot } from "./handler";
 import { paymentsStore } from "@/lib/db/payments";
 import { createOps, stagingDbFromEnv } from "./ops";
 import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
+import { analyticsRepo } from "@/lib/db/analytics";
 import { botOpsData, botStore } from "@/lib/db/bot";
 import { MemoryBotStore, type BotStore } from "./store";
 import { createTelegram } from "./telegram";
@@ -52,6 +53,7 @@ export function getBot() {
       // В Production тревоги ИИ считают только строки прода (превью пишут свои строки в прод с env = 'staging').
       ops: createOps(getDbOrNull(), stagingDbFromEnv(), {
         data: botOpsData(getDbOrNull()),
+        analytics: analyticsRepo(getDbOrNull()),
         aiEnv: cfg.vercelEnv === "production" ? "prod" : undefined,
         payments: () => (flag("payments_v2") ? paymentsStore() : null),
       }),
@@ -73,7 +75,7 @@ export async function pulseSnapshot(now = new Date()): Promise<(PulseResult & { 
   if (!db) return null;
   const cfg = getBotConfig();
   const store = getStore();
-  const ops = createOps(db, undefined, { data: botOpsData(db) });
+  const ops = createOps(db, undefined, { data: botOpsData(db), analytics: analyticsRepo(db) });
   const [kick, stats, last, prefs] = await Promise.all([
     ops.kickStatus!().then((k) => k as KickStatus | null | undefined),
     ops.stats().catch(() => null),
