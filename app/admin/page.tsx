@@ -26,6 +26,8 @@ import { FIXTURE_VOICE_KEYS, fixtureLinks, seedFixture } from "@/scripts/seed-fi
 import { clientIp, tryAdminPin } from "./ai/_lib/attempts";
 import { pinMatches } from "./ai/_lib/pin";
 import { endAdminSession, isAdmin, isAdminConfigured, startAdminSession } from "./ai/_lib/session";
+import { allowed } from "@/lib/authz/server";
+import { labLinks, labOnSite, OPERATIONS, type MenuLink } from "./_lib/menu";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -202,6 +204,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     loadError = e instanceof Error ? e.message : String(e);
   }
   const stage = isStageMode();
+  // Ф2 (флаг accounts_v1): меню «Операции» / «Лаборатория»; «Лаборатория» — по праву lab и по умолчанию вне Production
+  const split = flag("accounts_v1");
+  const lab = split && labOnSite(getVercelEnv(), process.env.ADMIN_LAB) && (await allowed("staff", { action: "lab" }));
 
   return (
     <Shell
@@ -323,38 +328,71 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         <p className="text-sm text-muted">Демо прода «Пак» и «Хан» — обычные книги в базе: режим сцены им ответы не подставляет.</p>
       </Section>
 
-      <Link href="/admin/families" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-        Семьи: главы, книги, цена →
-      </Link>
-      <Link href="/admin/ai" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-        ИИ: расход и провайдеры →
-      </Link>
-      <Link href="/admin/reviews" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-        Носители: ссылки на проверку перевода →
-      </Link>
-      {/* #572: голос вопросов интервью — выбор голоса, библиотека дублей, произношение имён (внутренний инструмент) */}
-      <Link href="/admin/voice" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-        Голос вопросов: голос, дубли, произношение →
-      </Link>
-      {/* #447: главы сборщика и пробелы костяка */}
-      <Link href="/admin/chapters" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-        Главы сборщика: проверки и пробелы →
-      </Link>
-      {/* #614: «Сказка 2.0» — план сказки и результат проверки кода; семье план не показываем */}
-      <Link href="/admin/tales" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-        Сказки 2.0: план и проверка →
-      </Link>
-      {/* А2г: регионы данных — только просмотр (изменение — суперадминка А5 / А6) */}
-      <Link href="/admin/regions" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-        Регионы данных: семьи по регионам, регион по стране →
-      </Link>
-      {/* #352: контур качества — только где включён флаг quality_loop (staging) */}
-      {flag("quality_loop") ? (
-        <Link href="/admin/quality" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
-          Качество: банк проверок, прогоны →
+      {/* Ф2 (флаг accounts_v1): меню — «Операции» и «Лаборатория» (по праву lab и по умолчанию вне Production); адреса прежние */}
+      {split ? (
+        <>
+          <MenuSection title="Операции" hint="Семьи, заявки, печать, оплаты, удаление, журнал доступа." links={OPERATIONS} testId="admin-ops" />
+          {lab ? (
+            <MenuSection
+              title="Лаборатория"
+              hint="Инструменты команды: главы сборщика, качество, носители, ИИ, голос, сказки. По умолчанию видна только на превью (staging)."
+              links={labLinks({ quality: flag("quality_loop") })}
+              testId="admin-lab"
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
+        <Link href="/admin/families" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+          Семьи: главы, книги, цена →
         </Link>
-      ) : null}
+        <Link href="/admin/ai" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+          ИИ: расход и провайдеры →
+        </Link>
+        <Link href="/admin/reviews" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+          Носители: ссылки на проверку перевода →
+        </Link>
+        {/* #572: голос вопросов интервью — выбор голоса, библиотека дублей, произношение имён (внутренний инструмент) */}
+        <Link href="/admin/voice" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+          Голос вопросов: голос, дубли, произношение →
+        </Link>
+        {/* #447: главы сборщика и пробелы костяка */}
+        <Link href="/admin/chapters" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+          Главы сборщика: проверки и пробелы →
+        </Link>
+        {/* #614: «Сказка 2.0» — план сказки и результат проверки кода; семье план не показываем */}
+        <Link href="/admin/tales" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+          Сказки 2.0: план и проверка →
+        </Link>
+        {/* А2г: регионы данных — только просмотр (изменение — суперадминка А5 / А6) */}
+        <Link href="/admin/regions" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+          Регионы данных: семьи по регионам, регион по стране →
+        </Link>
+        {/* #352: контур качества — только где включён флаг quality_loop (staging) */}
+        {flag("quality_loop") ? (
+          <Link href="/admin/quality" className="flex min-h-12 items-center justify-center rounded-button border border-line bg-paper px-4">
+            Качество: банк проверок, прогоны →
+          </Link>
+        ) : null}
+        </>
+      )}
     </Shell>
+  );
+}
+
+function MenuSection({ title, hint, links, testId }: { title: string; hint: string; links: readonly MenuLink[]; testId: string }) {
+  return (
+    <Section title={title} hint={hint}>
+      <ul data-testid={testId} className="flex flex-col gap-2">
+        {links.map((l) => (
+          <li key={l.label}>
+            <Link href={l.href} className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
+              {l.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

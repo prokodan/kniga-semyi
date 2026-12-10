@@ -58,6 +58,7 @@ export const SERVICE_ACTIONS = [
   "service_manage", // настройки ИИ, голос, проверки качества, отзывы, пересборка глав
   "refund", // возврат заказа
   "open_grant", // break-glass: раскрыть одну семью
+  "lab", // Ф2: «Лаборатория» админки — главы сборщика, качество, носители, ИИ, голос, сказки (инструменты команды)
 ] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 

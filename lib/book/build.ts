@@ -483,6 +483,8 @@ export async function composeInput(
       sections,
       inserts,
       ...(literary ? { literary } : {}),
+      // Ф2 (флаг accounts_v1): выноска истории по правилу вёрстки (lib/book/layout.ts)
+      ...(flagFor("accounts_v1", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { pullQuotes: true } : {}),
     };
   return { input, assembled };
 }

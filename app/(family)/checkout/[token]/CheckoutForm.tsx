@@ -22,8 +22,11 @@ export function CheckoutForm({
   recordHref,
   voice = false,
   v2,
+  initialPlan,
 }: {
   token: string;
+  /** Ф2: тариф, выбранный на экране «Тариф и покупки» (/checkout/<токен>?plan=…); нет или не продаётся — по умолчанию */
+  initialPlan?: string;
   plans: Plan[];
   extras: ExtraOption[];
   soon?: SoonExtra[];
@@ -38,7 +41,9 @@ export function CheckoutForm({
   v2?: { priceBook: PriceBook; paidBooks: number; owned?: string[]; ownedBooks?: OwnedBook[]; gift?: { title: string; note: string } };
 }) {
   const router = useRouter();
-  const [planId, setPlanId] = useState(plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""));
+  const [planId, setPlanId] = useState(
+    initialPlan && plans.some((p) => p.id === initialPlan) ? initialPlan : plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""),
+  );
   // Допы платные — по умолчанию не отмечены: итог = выбранная книга.
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -163,7 +168,7 @@ export function CheckoutForm({
           className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
         />
         <Link href={`/extras/${token}?paid=1`} className={buttonCls("secondary", "md", "w-full")}>
-          К допам →
+          {v2 ? "К дополнениям →" : "К допам →"}
         </Link>
       </section>
     );

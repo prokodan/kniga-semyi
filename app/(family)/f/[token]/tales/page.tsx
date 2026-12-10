@@ -12,6 +12,7 @@ import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { TalesCards, type LittleCard, type Tale2Card } from "./TalesCards";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { paymentsV2 } from "@/lib/payments/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сказки и истории · Книга семьи", robots: { index: false, follow: false } };
@@ -43,7 +44,8 @@ export default async function TalesRoute({ params }: { params: Promise<{ token: 
         price: tale2?.access?.priceKzt ?? TALE2_EXTRA_KZT,
         threshold: tale2?.threshold ?? null,
         href: `/extras/${t}/tale2`,
-        buyHref: `/extras/${t}#tale`,
+        // Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки», «Дополнения» — только купленное
+        ...(paymentsV2() ? { buyHref: `/checkout/${t}/plan#tale`, shop: true } : { buyHref: `/extras/${t}#tale` }),
       }
     : null;
 

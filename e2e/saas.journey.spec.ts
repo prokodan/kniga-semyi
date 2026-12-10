@@ -1,7 +1,8 @@
 // S3b: сквозной путь платящей семьи SaaS v3 (FLAGS_ON=*, AI_MODE=mock) — один сценарий от /start до админки:
 //   /start с почтой → код → владелец (согласие — галочкой там же) → интервью (3 ответа) → глава «Корни» собрана →
-//   /checkout: цифра «Стандарт» 14 900 → повышение до «Полной» 16 900 (доплата 2 000) → печать «Стандарт» с зачётом всего
-//   уплаченного за цифру (39 900 − 16 900 = 23 000) → «Сказка» 6 900 → «Записать книгу для ещё одного родственника» —
+//   Ф2: с книги → «Тариф и покупки» (/checkout/<токен>/plan) → цифра «Стандарт» 14 900 → повышение до «Полной» 16 900
+//   (доплата 2 000) → печать «Стандарт» с зачётом всего уплаченного за цифру (39 900 − 16 900 = 23 000) → «Сказка» 6 900
+//   там же (купленное — в «Дополнениях») → «Записать книгу для ещё одного родственника» —
 //   вторая книга −20 % (14 900 → 11 920) → /account: демо-чек, заявка на возврат «Сказки», архив собран (ZIP), удаление →
 //   ссылка семьи — «Книга удаляется» → отмена → книга открывается → /admin/families: заявка видна → «Вернуть и снять права» →
 //   S3d: печать «Передано в типографию» → в кабинете статус печати, возврат печати и удаление закрыты тёплым текстом →
@@ -57,10 +58,27 @@ async function keyScreen(page: Page, name: string, buttons: Locator[] = []) {
   await page.screenshot({ path: `${DIR}/${name}.jpg`, type: "jpeg", quality: 60, fullPage: true }).catch(() => undefined);
 }
 
-/** Демо-оплата тарифа на /checkout: выбрать тариф, сверить строку зачёта / скидки и итог, оплатить → допы. */
-async function payPlan(page: Page, token: string, plan: string, want: { total: number; line?: { label: string; kzt: number } }, screen?: string) {
-  await page.goto(`/checkout/${token}`);
-  await page.locator(`input[name="plan"][value="${plan}"]`).check();
+/**
+ * Ф2: покупка с экрана «Тариф и покупки» (/checkout/<токен>/plan): строка тарифа → кнопка с ценой из каталога →
+ * экран оплаты уже с этим тарифом → сверить строку зачёта / скидки и итог → «Оплатить (демо)» → «Дополнения».
+ */
+async function payFromPlan(
+  page: Page,
+  token: string,
+  plan: string,
+  want: { cta: RegExp; total: number; line?: { label: string; kzt: number }; note?: RegExp },
+  screen?: string,
+) {
+  await page.goto(`/checkout/${token}/plan`);
+  await expect(page.getByRole("heading", { level: 1, name: "Тариф и покупки" })).toBeVisible();
+  const row = page.locator(`[data-testid="shop-row"][data-row="${plan}"]`);
+  const cta = row.getByTestId("shop-cta");
+  await expect(cta).toHaveText(want.cta);
+  if (want.note) await expect(row).toContainText(want.note);
+  if (screen) await keyScreen(page, `${screen}-plan`, [cta]);
+  await cta.click();
+  await page.waitForURL(new RegExp(`/checkout/${token}\\?plan=${plan}$`));
+  await expect(page.locator(`input[name="plan"][value="${plan}"]`)).toBeChecked();
   const bar = page.getByText("Итого", { exact: true }).locator("..").locator("..");
   await expect(bar.getByText("Итого", { exact: true }).locator("..")).toContainText(KZT(want.total));
   if (want.line) {
@@ -71,7 +89,10 @@ async function payPlan(page: Page, token: string, plan: string, want: { total: n
   if (screen) await keyScreen(page, screen, [pay]);
   await pay.click();
   await page.waitForURL(new RegExp(`/extras/${token}\\?paid=1`));
+  await expect(page.getByRole("heading", { level: 1, name: "Дополнения" })).toBeVisible();
 }
+
+const S = "[\\s\\u00a0]"; // пробел между разрядами (formatKzt — неразрывный)
 
 /** Действие кабинета, которому нужен свежий код (экспорт, удаление): попросили «код ещё раз» — подтвердить и повторить. */
 async function freshAction(page: Page, me: string, act: () => Promise<void>) {
@@ -150,17 +171,43 @@ test("путь платящей семьи: книга → интервью → 
     await reloadUntil(page, () => expect(section).toHaveAttribute("data-status", "chapter", { timeout: 2000 }), 150_000);
   });
 
+  await test.step("с книги → «Тариф и покупки»: ничего не куплено, сказка закрыта — сколько осталось", async () => {
+    await page.goto(`/f/${token}`);
+    const tile = page.getByTestId("tile-extras");
+    await expect(tile).toContainText("Тариф и покупки");
+    await tile.click();
+    await expect(page).toHaveURL(new RegExp(`/checkout/${token}/plan$`));
+    await expect(page.getByTestId("shop-tariff").getByTestId("shop-row")).toHaveCount(3);
+    await expect(page.locator('[data-row="tale2"]')).toHaveAttribute("data-state", "closed");
+    await expect(page.locator('[data-row="tale2"]')).toContainText(/Откроется после 12 историй, осталось \d+/);
+    // «Дополнения» — только купленное: пока пусто
+    await page.getByTestId("shop-extras").click();
+    await expect(page.getByTestId("additions-empty")).toBeVisible();
+  });
+
   await test.step("цифра «Стандарт» 14 900 ₸ (демо)", async () => {
-    await payPlan(page, token, "digital-2", { total: 14_900 }, "02-checkout");
+    await payFromPlan(page, token, "digital-2", { cta: new RegExp(`^Выбрать «Стандарт» · 14${S}900${S}₸$`), total: 14_900 }, "02-checkout");
     await expect(page.getByText(/Цифровая · Стандарт · 14\s900/)).toBeVisible();
   });
 
   await test.step("повышение до «Полной» 16 900 ₸: доплата 2 000 ₸", async () => {
-    await payPlan(page, token, "digital-3", { total: 2_000, line: { label: "Зачтён уже оплаченный тариф", kzt: 14_900 } });
+    await payFromPlan(page, token, "digital-3", {
+      cta: new RegExp(`^Перейти на тариф «Полная» · доплата 2${S}000${S}₸$`),
+      total: 2_000,
+      line: { label: "Зачтён уже оплаченный тариф", kzt: 14_900 },
+    });
   });
 
   await test.step("печать «Стандарт» 39 900 ₸ с зачётом уплаченного за цифру (14 900 + 2 000) → 23 000 ₸", async () => {
-    await payPlan(page, token, "print-1", { total: 23_000, line: { label: "Зачтена оплаченная цифровая книга", kzt: 16_900 } });
+    await payFromPlan(page, token, "print-1", {
+      cta: new RegExp(`^Заказать печать «Стандарт» · 23${S}000${S}₸$`),
+      note: new RegExp(`Зачтём 16${S}900${S}₸`),
+      total: 23_000,
+      line: { label: "Зачтена оплаченная цифровая книга", kzt: 16_900 },
+    });
+    // после печати цифровые тарифы не предлагаются — цифровая версия входит в печатную
+    await page.goto(`/checkout/${token}/plan`);
+    await expect(page.getByTestId("shop-tariff").getByTestId("shop-cta")).toHaveCount(0);
   });
 
   await test.step("«Сказка» 6 900 ₸ (порог сказки — готовые истории в базе e2e)", async () => {
@@ -193,14 +240,17 @@ test("путь платящей семьи: книга → интервью → 
     const { error: e2 } = await db.from("stories").insert(rows);
     expect(e2?.message ?? null).toBeNull();
 
-    await page.goto(`/extras/${token}#tale`);
+    // Ф2: сказку оформляют на экране «Тариф и покупки»; купленное — в «Дополнениях»
+    await page.goto(`/checkout/${token}/plan#tale`);
     const card = page.locator("#tale");
-    const buy = card.getByRole("button", { name: /^Оформить · 6\s900\s₸$/ });
-    await keyScreen(page, "03-extras", [buy]);
+    const buy = card.getByRole("button", { name: /^Оформить сказку · 6\s900\s₸$/ });
+    await keyScreen(page, "03-plan-tale", [buy]);
     await buy.click();
     await page.waitForURL(new RegExp(`/extras/${token}\\?tale=ok`));
     await expect(page.getByTestId("tale-bought")).toContainText("Сказка оформлена (демо).");
     await expect(card.getByText("оформлено")).toBeVisible();
+    await expect(page.locator('[data-testid="addition"][data-item="book"]')).toBeVisible();
+    await keyScreen(page, "03-extras");
   });
 
   let token2 = "";
@@ -216,7 +266,11 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
     token2 = new URL(page.url()).pathname.split("/").pop()!;
     expect(token2).not.toBe(token);
-    await payPlan(page, token2, "digital-2", { total: 11_920, line: { label: "Вторая книга", kzt: 2_980 } });
+    await payFromPlan(page, token2, "digital-2", {
+      cta: new RegExp(`^Выбрать «Стандарт» · 11${S}920${S}₸ · со скидкой на вторую книгу$`),
+      total: 11_920,
+      line: { label: "Вторая книга", kzt: 2_980 },
+    });
   });
 
   let taleOrder = "";
@@ -314,8 +368,11 @@ test("путь платящей семьи: книга → интервью → 
     await expect(a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`)).toHaveCount(0);
     await staff.close();
 
-    await page.goto(`/extras/${token}#tale`);
-    await expect(page.locator("#tale").getByRole("button", { name: /^Оформить · 6\s900\s₸$/ })).toBeVisible();
+    // права сняты: «Сказка» снова продаётся на экране «Тариф и покупки», в «Дополнениях» её нет
+    await page.goto(`/checkout/${token}/plan#tale`);
+    await expect(page.locator("#tale").getByRole("button", { name: /^Оформить сказку · 6\s900\s₸$/ })).toBeVisible();
+    await page.goto(`/extras/${token}`);
+    await expect(page.locator('[data-testid="addition"][data-item="tale2"]')).toHaveCount(0);
     await page.goto("/account");
     await page.getByTestId("account-books").locator("li", { hasText: title }).getByTestId("account-book-settings").click();
     await expect(page.locator(`[data-order="${taleOrder}"]`)).toContainText("деньги возвращены");

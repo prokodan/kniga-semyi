@@ -50,6 +50,33 @@ export interface BuildBookViewInput {
   skippedBlocks?: readonly LifeBlock[];
   /** 1B (флаг record_loop): статусы записи глав (./record-status.ts) — подпись главы в оглавлении */
   records?: readonly ChapterRecord[];
+  /** Ф2 (флаг accounts_v1): «есть начало · N историй» вместо «ещё не начато» и карточки историй в главе */
+  ux?: boolean;
+}
+
+/** «1 история», «3 истории», «5 историй». */
+export function storiesCountText(n: number): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  const w = m10 === 1 && m100 !== 11 ? "история" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "истории" : "историй";
+  return `${n} ${w}`;
+}
+
+/** Ф2: подпись главы, где вопросов ещё не было, а истории уже есть (из других ответов, куски других рассказов). */
+export function startedLabel(n: number): string {
+  return `есть начало · ${storiesCountText(n)}`;
+}
+
+/**
+ * Ф2: статус записи «ещё не начато» у раздела, в котором уже что-то есть, — «есть начало · N историй» (раздел
+ * кликабелен: статус сборки не «пока нет»). Остальные статусы — как были.
+ */
+export function sectionRecord(record: SectionRecord | null, status: SectionStatus, storyCount: number, ux: boolean): SectionRecord | null {
+  if (!ux || status === "none" || storyCount < 1) return record;
+  if (record && record.status !== "not_started") return record;
+  // до вехи у начатой главы статуса записи нет (null) — оглавление показывает статус сборки, как раньше
+  if (!record) return null;
+  return { status: "started", label: startedLabel(storyCount) };
 }
 
 const STATE = (s: string): StoryState => (s === "ready" ? "ready" : s === "failed" ? "failed" : "pending");
@@ -132,8 +159,10 @@ export function buildBookView(o: BuildBookViewInput): BookView {
       const stored = storedPieces(main.find((r) => isShownChapter(r)) ?? main[0], "in");
       const foreign = pieces ? chapterForeign(o.rows, st.id, block, own).map((p) => fragment(p, true, stored.find((x) => x.storyId === p.storyId)?.sentences ?? null)) : [];
       const sources = inChapter.length || new Set(foreign.map((f) => f.storyId)).size;
+      const started = sectionRecord(record, "chapter", new Set([...items.map((s) => s.id), ...foreign.map((f) => f.storyId)]).size, Boolean(o.ux));
       return {
         ...base,
+        ...(started && started !== record ? { record: started } : {}),
         status: "chapter" as SectionStatus,
         chapter: {
           texts: o.langs.flatMap((l) => (ready.texts[l] ? [ready.texts[l]!] : [])),
@@ -148,8 +177,10 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     }
     const orphanList = block ? (orphans.get(block) ?? []) : [];
     const status: SectionStatus = !items.length && !orphanList.length ? "none" : block && assembling.has(block) ? "assembling" : "stories";
+    const started = sectionRecord(record, status, new Set([...items.map((s) => s.id), ...orphanList.map((p) => p.storyId)]).size, Boolean(o.ux));
     return {
       ...base,
+      ...(started && started !== record ? { record: started } : {}),
       status,
       ...(status === "none" && block && (o.skippedBlocks?.includes(block) || record?.status === "skipped") ? { skipped: true as const } : {}),
       chapter: null,
@@ -186,6 +217,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     recipes: [...(o.recipes ?? [])],
     voices: o.caps.showVoices ? own.filter((s) => s.status === "ready").length : 0,
     hrefs: o.hrefs,
+    ...(o.ux ? { ux: true } : {}),
   };
 }
 

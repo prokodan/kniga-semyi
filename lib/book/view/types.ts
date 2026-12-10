@@ -102,6 +102,8 @@ export interface BookHrefs {
   extras: string | null;
   tales: string | null;
   checkout: string | null;
+  /** Ф2 (флаг payments_v2): экран «Тариф и покупки» — плитка хаба вместо «Допы»; нет — плитка «Допы», как было */
+  purchases?: string | null;
 }
 
 export interface BookStoryteller {
@@ -147,11 +149,19 @@ export interface BookView {
   namesChanged?: boolean;
   /** #894 (флаг record_loop): книга записана ли и что пропущено — для «Дополнить рассказ» и «Ответить на пропущенное» */
   loop?: RecordLoopView;
+  /**
+   * Ф2 (флаг accounts_v1): вёрстка после проверки staging — истории главы карточками «лесенки» без лишней выноски
+   * (lib/book/layout.ts) и статус «есть начало · N историй» в оглавлении. Нет — как было.
+   */
+  ux?: boolean;
 }
 
-/** 1B: статус записи главы в оглавлении. */
+/**
+ * 1B: статус записи главы в оглавлении. Ф2: «started» — «есть начало · N историй»: вопросов главы ещё не задавали,
+ * а истории в ней уже есть (из ответов на другие вопросы или куски других рассказов).
+ */
 export interface SectionRecord {
-  status: ChapterRecordStatus;
+  status: ChapterRecordStatus | "started";
   /** «записано», «пропущено рассказчиком», «дополняется (1 из 5)», «ещё не начато» */
   label: string;
 }

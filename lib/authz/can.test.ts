@@ -55,15 +55,16 @@ const ORG_TABLE: [string, Actor, string, string][] = [
   ["system", system, CENTER_ORG, "F F F F"],
 ];
 
-//                                     view manage refund open_grant
+//                                     view manage refund open_grant lab
 const SERVICE_TABLE: [string, Actor, string][] = [
-  ["суперадмин (ADMIN_PIN)", superadmin([]), "+ + + +"],
-  ["оператор", operator, "+ + + F"],
-  ["ссылка семьи", link, "F F F F"],
-  ["владелец", owner(true), "F F F F"],
-  ["центр: администратор (CENTER_PIN не открывает админку)", orgAdmin, "F F F F"],
-  ["центр: волонтёр", volunteer, "F F F F"],
-  ["system", system, "F F F F"],
+  ["суперадмин (ADMIN_PIN)", superadmin([]), "+ + + + +"],
+  // Ф2: «Лаборатория» — инструменты команды, оператору поддержки не нужна
+  ["оператор", operator, "+ + + F F"],
+  ["ссылка семьи", link, "F F F F F"],
+  ["владелец", owner(true), "F F F F F"],
+  ["центр: администратор (CENTER_PIN не открывает админку)", orgAdmin, "F F F F F"],
+  ["центр: волонтёр", volunteer, "F F F F F"],
+  ["system", system, "F F F F F"],
 ];
 
 describe("can(): семья — роль × действие", () => {

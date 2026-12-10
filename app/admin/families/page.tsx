@@ -217,6 +217,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
         </Link>
       </nav>
 
+      <div id="access" className="scroll-mt-4" />
       <Notice tone="info">
         Семьи — под псевдонимом (тот же «fam-…», что в боте), без имён и ссылок. Имя, ссылки и тексты одной семьи — «Показать данные семьи» с
         причиной: запись в журнал доступа и тревога в бот, открыто {REVEAL_MINUTES} мин. Ссылки семьи не пересылайте и не вставляйте в чаты,
@@ -237,7 +238,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {!all ? <Notice tone="err">Не удалось прочитать семьи. Обновите страницу через минуту.</Notice> : null}
 
       {all ? (
-        <section className="rounded-card border border-line bg-paper p-4 text-sm">
+        <section id="orders" className="scroll-mt-4 rounded-card border border-line bg-paper p-4 text-sm">
           <p>
             Семей: <b>{t.families}</b> (сами {t.family} · киоск {t.kiosk}) · готовых глав: {t.readyChapters}
           </p>
@@ -248,8 +249,11 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
         </section>
       ) : null}
 
+      {/* Ф2: якоря меню «Операции» (/admin): #requests — заявки (возврат, удаление), #print, #orders, #access */}
       {queue ? (
-        <CabinetQueue refunds={queue[0]} deletions={queue[1]} returnTo={returnTo} refundAction={refundOrderAction} cancelAction={cancelFamilyDeletionAction} />
+        <div id="requests" className="scroll-mt-4">
+          <CabinetQueue refunds={queue[0]} deletions={queue[1]} returnTo={returnTo} refundAction={refundOrderAction} cancelAction={cancelFamilyDeletionAction} />
+        </div>
       ) : null}
 
       {prints ? (

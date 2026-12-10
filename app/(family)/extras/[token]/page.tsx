@@ -10,6 +10,9 @@ import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { TaleBuy } from "./TaleBuy";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
+import { extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · допы", robots: { index: false, follow: false } };
@@ -18,7 +21,7 @@ const card = "flex flex-col gap-3 rounded-card bg-paper-deep p-5 shadow-card";
 const cta = "button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark";
 
 // /extras/<token> — после демо-оплаты: «оплачено (демо)», сказка для внуков (I8) и «скоро»-карточки.
-export default async function ExtrasPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tale?: string }> }) {
+export default async function ExtrasPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tale?: string; paid?: string }> }) {
   const { token } = await params;
   await toFamilyRegion(token, `/extras/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
@@ -42,7 +45,24 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
     tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
   const t2Open = Boolean(t2?.access?.open);
   const t2Threshold = t2?.threshold ?? null;
-  const justBought = t2Open && (await searchParams).tale === "ok";
+  const sp = await searchParams;
+  const justBought = t2Open && sp.tale === "ok";
+
+  // Ф2 (флаг payments_v2): «Дополнения» — только купленное и открытое; купить — на экране «Тариф и покупки»
+  if (v2) {
+    const little = await getTaleView(view.family.id, "little").catch(() => null);
+    return (
+      <Additions
+        token={token}
+        order={order}
+        tale={t2Open}
+        justBought={justBought}
+        justPaid={sp.paid === "1"}
+        little={Boolean(little?.access?.open)}
+        langs={extraBookLangs(view.family).map((l) => LANG_UI[l].name)}
+      />
+    );
+  }
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
@@ -150,6 +170,110 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
       </Link>
       <Link href={`/f/${token}`} className="button flex items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
         ← К книге семьи
+      </Link>
+    </main>
+  );
+}
+
+/**
+ * Ф2 (флаг payments_v2): «Дополнения» — только то, что у книги уже есть: оплаченная книга, оформленная «Сказка»,
+ * открытый подарок «История для самых маленьких», докупленные языки. Купить что-то ещё — «Тариф и покупки».
+ */
+function Additions({
+  token,
+  order,
+  tale,
+  justBought,
+  justPaid,
+  little,
+  langs,
+}: {
+  token: string;
+  order: { title: string; amountKzt: number } | null;
+  tale: boolean;
+  justBought: boolean;
+  /** Только что оплатили книгу (/extras/<токен>?paid=1) — «Спасибо!» */
+  justPaid: boolean;
+  little: boolean;
+  langs: string[];
+}) {
+  const empty = !order && !tale && !little && langs.length === 0;
+  const item = cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40");
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      <nav className="flex min-h-12 items-center border-b border-line">
+        <Link href={`/f/${token}`} className="min-h-12 py-3 text-ink-soft">
+          ← К книге
+        </Link>
+      </nav>
+      <header className="flex flex-col gap-2">
+        <h1 className="font-serif text-3xl leading-tight">Дополнения</h1>
+        <p className="text-ink-soft">Здесь всё, что уже есть у вашей книги: купленное и подарки.</p>
+      </header>
+
+      {justBought ? (
+        <section role="status" data-testid="tale-bought" className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade")}>
+          <p className="text-ink">
+            <b className="font-semibold">Сказка оформлена (демо).</b> Её можно написать прямо сейчас.
+          </p>
+          <Link href={`/extras/${token}/tale2`} className={buttonCls("primary", "md", `w-full ${MAIN}`)}>
+            К сказке →
+          </Link>
+        </section>
+      ) : null}
+
+      {empty ? (
+        <p data-testid="additions-empty" className={cardCls("deep", "md", "text-ink-soft")}>
+          Пока здесь пусто. Когда вы выберете книгу или что-то добавите к ней, всё появится здесь.
+        </p>
+      ) : (
+        <ul data-testid="additions" className="flex flex-col gap-3">
+          {order ? (
+            <li data-testid="addition" data-item="book" className={item}>
+              <p className="text-sm tracking-widest text-jade uppercase">Оплачено (демо) · 결제 완료 (데모)</p>
+              <h2 className="font-serif text-2xl leading-tight">{justPaid ? "Спасибо! Книга заказана" : "Ваша книга"}</h2>
+              <p className="text-ink-soft">
+                {order.title} · {formatKzt(order.amountKzt)}
+              </p>
+              <p className="text-sm text-muted">Это демонстрация: деньги не списывались, данные карты не запрашивались.</p>
+            </li>
+          ) : null}
+          {tale ? (
+            <li id="tale" data-testid="addition" data-item="tale2" className={`${item} scroll-mt-4`}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-serif text-xl">Сказка</p>
+                <span className="whitespace-nowrap text-jade">оформлено</span>
+              </div>
+              <Link href={`/extras/${token}/tale2`} className={buttonCls(justBought ? "secondary" : "primary", "md", justBought ? "w-full" : `w-full ${MAIN}`)}>
+                Открыть сказку
+              </Link>
+            </li>
+          ) : null}
+          {little ? (
+            <li data-testid="addition" data-item="little" className={item}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-serif text-xl">История для самых маленьких</p>
+                <span className="whitespace-nowrap text-jade">подарок</span>
+              </div>
+              <Link href={`/extras/${token}/little-story`} className={buttonCls("secondary", "md", "w-full")}>
+                Открыть подарок
+              </Link>
+            </li>
+          ) : null}
+          {langs.map((l) => (
+            <li key={l} data-testid="addition" data-item={`lang-${l}`} className={item}>
+              <p className="font-serif text-xl">Язык книги: {l}</p>
+              <p className="text-sm text-ink-soft">Все главы переводятся и на этот язык.</p>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Link href={`/checkout/${token}/plan`} data-testid="additions-shop" className={buttonCls(empty ? "primary" : "secondary", "md", "w-full")}>
+        Тариф и покупки
+      </Link>
+      <Link href={`/f/${token}/tales`} className={buttonCls("secondary", "md", "w-full")}>
+        ← Сказки и истории
       </Link>
     </main>
   );

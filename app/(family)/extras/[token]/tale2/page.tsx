@@ -9,6 +9,7 @@ import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { paymentsV2 } from "@/lib/payments/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · сказка", robots: { index: false, follow: false } };
@@ -38,7 +39,8 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
         lead="Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления."
       />
 
-      <TaleBook key="tale2" token={token} initial={tale} buyHref={`/extras/${token}#tale`} />
+      {/* Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки» */}
+      <TaleBook key="tale2" token={token} initial={tale} {...(paymentsV2() ? { buyHref: `/checkout/${token}/plan#tale`, shop: true } : { buyHref: `/extras/${token}#tale` })} />
 
       <TaleBackLinks token={token} />
     </main>

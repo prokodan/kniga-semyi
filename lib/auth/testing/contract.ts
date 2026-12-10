@@ -211,6 +211,26 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect((await svc.requestCode({ email: "payer@p.kz", purpose: "claim", ip, familyId: fam2 })).ok).toBe(true);
     });
 
+    it("Ф2, модель аккаунта: аккаунт = человек (почта) → много книг; в «Мои книги» — все свои, чужих нет", async () => {
+      const a = await login("owner@two.kz");
+      tick(2 * 60_000);
+      const b = await login("relative@two.kz");
+      const [f1, f2, f3] = [await h.addFamily(), await h.addFamily(), await h.addFamily()];
+      // первая книга — раньше, вторая — позже: «Мои книги» новыми сверху
+      expect(await h.store.claimOwner(f1, a.accountId, new Date(t).toISOString())).toBe("ok");
+      tick(60_000);
+      expect(await h.store.claimOwner(f2, a.accountId, new Date(t).toISOString())).toBe("ok");
+      expect(await h.store.claimOwner(f3, b.accountId, new Date(t).toISOString())).toBe("ok");
+      expect((await svc.myFamilies(a.accountId)).map((x) => [x.family_id, x.role])).toEqual([
+        [f2, "owner"],
+        [f1, "owner"],
+      ]);
+      // родственник видит только книгу, где он участник; к чужим книгам у него нет роли
+      expect((await svc.myFamilies(b.accountId)).map((x) => x.family_id)).toEqual([f3]);
+      expect(await svc.role(f1, b.accountId)).toBeNull();
+      expect(await svc.role(f3, a.accountId)).toBeNull();
+    });
+
     it("привязка: книги нет — no_family", async () => {
       expect(await svc.requestCode({ email: "a@a.kz", purpose: "claim", ip, familyId: "00000000-0000-4000-8000-000000000000" })).toEqual({
         ok: false,

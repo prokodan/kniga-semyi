@@ -3,6 +3,7 @@
 import { orderByLife } from "../order";
 import { chapterText, type StoryTextRow } from "../texts";
 import { chapterNumber, type ChapterPiece, type ChapterText, type ReadyChapter } from "../chapters";
+import { pullQuote } from "../layout";
 import { BLOCKS } from "@/content/questions/blocks";
 import { genderFromAnswers, genderFromName, type NarratorGender } from "../narrator";
 import { DEFAULT_BOOK_LANGS, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
@@ -70,6 +71,11 @@ export interface BookInput {
    * (lib/book/literary.ts), когда хотя бы одна глава — литературная запись. Не задано — обложка как раньше (байт в байт).
    */
   literary?: string | null;
+  /**
+   * Ф2 (флаг accounts_v1): выноска-цитата истории по правилу вёрстки (lib/book/layout.ts) — у короткой истории её нет,
+   * цитата, повторяющая первое предложение, не печатается. Не задано — как раньше (байт в байт).
+   */
+  pullQuotes?: boolean;
 }
 
 /** Волна 3a: вставки уровня книги (lib/book/level). */
@@ -407,8 +413,8 @@ export function composeBook(input: BookInput): BookModel {
       blockKo: ko ? (block?.ko ?? "이야기") : "",
       title: s.title?.trim() || `Рассказ ${i + 1}`,
       titleKo: (second && tr.title?.trim()) || null,
-      quote: s.quote?.trim() || null,
-      quoteKo: (second && tr.quote?.trim()) || null,
+      quote: input.pullQuotes ? pullQuote(s.quote, s.text_ru) : s.quote?.trim() || null,
+      quoteKo: input.pullQuotes ? (second && pullQuote(tr.quote, tr.text, s.text_ru)) || null : (second && tr.quote?.trim()) || null,
       textRu: s.text_ru!.trim(),
       textKo: (second && tr.text?.trim()) || null,
       voiceUrl: input.voiceUrl(s.id),

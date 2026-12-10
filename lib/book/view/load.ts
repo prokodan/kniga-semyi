@@ -17,6 +17,7 @@ import { decisionsView } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { loadWordChecks } from "@/lib/decisions/words-db";
 import { flagFor } from "@/lib/source-flag";
+import { paymentsV2 } from "@/lib/payments/server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/types";
@@ -155,7 +156,9 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const token = family.access_token;
   // U5: центр смотрит древо у себя (/center/tree/<семья>, только чтение), а не на странице семьи
   const base = caps.showTokens ? familyHrefs(token) : NO_HREFS;
-  const hrefs = opts.audience === "center" ? { ...base, tree: `/center/tree/${encodeURIComponent(family.id)}` } : base;
+  const centerHrefs = opts.audience === "center" ? { ...base, tree: `/center/tree/${encodeURIComponent(family.id)}` } : base;
+  // Ф2 (флаг payments_v2): плитка «Тариф и покупки» вместо «Допы»
+  const hrefs = caps.showTokens && paymentsV2() ? { ...centerHrefs, purchases: `/checkout/${encodeURIComponent(token)}/plan` } : centerHrefs;
   const input = {
     familyId: family.id,
     familyName: family.name,
@@ -175,7 +178,9 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   // #894: «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
   // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
   const loop = storyteller ? await recordLoopView(view).catch(() => null) : null;
-  const built = { ...buildBookView({ ...input, ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
+  // Ф2 (флаг accounts_v1): карточки историй в главе и «есть начало · N историй» в оглавлении
+  const ux = flagFor("accounts_v1", ctx);
+  const built = { ...buildBookView({ ...input, ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
   const draft = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   if (!level || !caps.canDecide) return draft;

@@ -29,6 +29,8 @@ export interface Tale2Card {
   href: string;
   /** Карточка «Сказка» в допах — покупка только там */
   buyHref: string;
+  /** Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки» */
+  shop?: boolean;
 }
 
 const card = "overflow-hidden rounded-2xl border border-line bg-paper";
@@ -215,11 +217,11 @@ export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyN
               <div className="flex flex-col gap-2 px-5 pb-4">
                 <p className="text-sm text-ink-soft">
                   {th && !th.open
-                    ? `Сказку можно будет оформить в допах, когда в книге будет ${th.needStories} историй из ${th.needSections} разделов (сейчас — ${th.stories}).`
-                    : "Сказку можно оформить в допах. Лучше всего она получается, когда книга записана целиком."}
+                    ? `Сказку можно будет оформить${tale2.shop ? "" : " в допах"}, когда в книге будет ${th.needStories} историй из ${th.needSections} разделов (сейчас — ${th.stories}).`
+                    : `Сказку можно оформить${tale2.shop ? " в «Тариф и покупки»" : " в допах"}. Лучше всего она получается, когда книга записана целиком.`}
                 </p>
                 <Link href={tale2.buyHref} className={primary}>
-                  Оформить в допах
+                  {tale2.shop ? "Оформить сказку" : "Оформить в допах"}
                   <Arrow />
                 </Link>
               </div>
