@@ -5,13 +5,20 @@
 // Чистый модуль: без окружения и server-only.
 import { logEmail } from "@/lib/auth/core";
 
-export type MailTemplate = "login_code" | "owner_claimed" | "receipt";
+export type MailTemplate = "login_code" | "owner_claimed" | "receipt" | "deletion_scheduled" | "export_ready";
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
   owner_claimed: { masked: string };
   /** Т3 (#985): чек об оплате. Только суммы и названия позиций — без имён семей и рассказчиков, без ссылок с токеном. */
   receipt: { ref: string; paidOn: string; lines: { title: string; amountKzt: number }[]; discountKzt: number; totalKzt: number };
+  /**
+   * S2d: удаление книги запрошено — дата удаления и как отменить. url — страница входа с возвратом в кабинет книги
+   * (`/login?next=/account/books/<id>`): перехваченное письмо книгу не открывает. Без имён и названия книги.
+   */
+  deletion_scheduled: { deleteOn: string; days: number; byOperator: boolean; url: string };
+  /** S2d: архив «Экспорт книги» собран — скачать в кабинете после входа (ссылки на сам архив в письме нет). */
+  export_ready: { until: string; url: string };
 }
 
 export interface Rendered {
@@ -68,6 +75,45 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         `Итого: ${tenge(p.totalKzt)}`,
         "",
         "Сохраните это письмо как чек. Если что-то не так — ответьте на него, мы разберёмся.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "deletion_scheduled") {
+    const p = params as MailParams["deletion_scheduled"];
+    return {
+      subject: `Книга будет удалена ${p.deleteOn} — «Книга семьи»`,
+      text: [
+        "Здравствуйте!",
+        "",
+        p.byOperator
+          ? "По вашему обращению мы запустили удаление книги в «Книге семьи»."
+          : "Вы запросили удаление книги в «Книге семьи».",
+        `Мы удалим её ${p.deleteOn}: рассказы, голос, главы, фотографии и древо — без возможности восстановить.`,
+        `До этого дня — ${p.days} дней — книгу можно спасти: войдите и нажмите «Отменить удаление».`,
+        p.url,
+        "",
+        "Пока идёт удаление, книга по ссылке не открывается. Если хотите сохранить копию — в кабинете есть «Экспорт книги».",
+        "",
+        "Если это были не вы — войдите по ссылке выше и отмените удаление или просто ответьте на это письмо.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "export_ready") {
+    const p = params as MailParams["export_ready"];
+    return {
+      subject: "Архив вашей книги готов — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        "Мы собрали архив вашей книги: PDF, тексты глав, записи рассказов и семейное древо.",
+        `Скачать его можно в кабинете до ${p.until} — войдите по ссылке:`,
+        p.url,
+        "",
+        "Самого архива в письме нет — так никто, кроме вас, его не откроет.",
         "",
         "Книга семьи",
       ].join("\n"),

@@ -9,7 +9,7 @@ import { LogoutButton } from "./_ui/LogoutButton";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-// S1б (флаг accounts_v1): кабинет — мои книги и выход. Почта — только маской. Ссылка «Открыть книгу» — ссылка семьи
+// S1б (флаг accounts_v1): кабинет — мои книги и выход. S2d: у каждой книги — «Оплата, архив и удаление» (/account/books/<id>). Почта — только маской. Ссылка «Открыть книгу» — ссылка семьи
 // для повторного показа (как у киоска: выводится из id строки и перца, открытым текстом не хранится).
 export default async function AccountPage() {
   if (!accountsOn()) notFound();
@@ -50,6 +50,14 @@ export default async function AccountPage() {
               ) : (
                 <p className="text-sm text-ink-soft">Откройте книгу по ссылке из сообщения.</p>
               )}
+              {/* S2d: оплата, экспорт, удаление, журнал доступа */}
+              <Link
+                href={`/account/books/${b.family_id}`}
+                className="min-h-12 rounded-button border border-line bg-paper px-6 py-3 text-center text-ink"
+                data-testid="account-book-settings"
+              >
+                Оплата, архив и удаление
+              </Link>
             </li>
           ))}
         </ul>

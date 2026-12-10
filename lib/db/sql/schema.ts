@@ -250,6 +250,10 @@ export interface Families {
   region: string | null;
   data_region: Generated<string>;
   owner_claimed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  deletion_scheduled_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  deletion_by: string | null;
+  export_requested_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  export_ready_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface FamilyConsents {
@@ -396,6 +400,8 @@ export interface Orders {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
   paid_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   refunded_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  refund_requested_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  refund_request_reason: string | null;
 }
 
 export interface OrgPrices {

@@ -67,3 +67,33 @@ describe("Т3: шаблон receipt (чек)", () => {
     expect(lines[0]).not.toContain("25");
   });
 });
+
+describe("S2d: шаблоны deletion_scheduled и export_ready", () => {
+  const url = "https://kniga.example/login?next=%2Faccount%2Fbooks%2F11111111-2222-3333-4444-555555555555";
+  it("удаление: дата, 7 дней на отмену, ссылка на вход (не на книгу), без токенов", () => {
+    const r = render("deletion_scheduled", { deleteOn: "17 декабря 2026 г.", days: 7, byOperator: false, url });
+    expect(r.subject).toContain("17 декабря 2026 г.");
+    expect(r.text).toContain("7 дней");
+    expect(r.text).toContain("Отменить удаление");
+    expect(r.text).toContain("/login?next=");
+    expect(r.text).not.toMatch(/\/f\/|token/);
+  });
+  it("удаление по обращению — своя первая фраза", () => {
+    expect(render("deletion_scheduled", { deleteOn: "1 января", days: 7, byOperator: true, url }).text).toContain("По вашему обращению");
+  });
+  it("экспорт: срок и вход, ссылки на сам архив нет", () => {
+    const r = render("export_ready", { until: "20 декабря 2026 г.", url });
+    expect(r.subject).toContain("Архив");
+    expect(r.text).toContain("20 декабря 2026 г.");
+    expect(r.text).toContain("/login?next=");
+    expect(r.text).not.toContain(".zip");
+  });
+  it("log-адаптер: только шаблон и домен", async () => {
+    const lines: string[] = [];
+    await new LogMailer((l) => lines.push(l)).send("deletion_scheduled", "ivan.petrov@example.com", { deleteOn: "x", days: 7, byOperator: false, url });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("deletion_scheduled");
+    expect(lines[0]).not.toContain("ivan.petrov");
+    expect(lines[0]).not.toContain("login?next");
+  });
+});

@@ -21,6 +21,10 @@ import { FamilyCard } from "./_ui/FamilyCard";
 import { hideFamiliesAction, revealFamilyAction } from "./reveal-action";
 import { reissueFamilyAction } from "./reissue-action";
 import { refundOrderAction } from "./refund-action";
+import { cancelFamilyDeletionAction, deleteFamilyByRequestAction } from "./delete-action";
+import { CabinetQueue } from "./_ui/CabinetQueue";
+import { cabinetStore } from "@/lib/db/cabinet";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -152,6 +156,14 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
   const returnTo = href(view, hideDemo);
   const ok = typeof sp.ok === "string" ? sp.ok : null;
   const err = typeof sp.err === "string" ? sp.err : null;
+  // S2d (флаг accounts_v1): заявки на возврат и запланированные удаления из кабинета семьи
+  const cabinet = flag("accounts_v1") ? cabinetStore() : null;
+  const queue = cabinet
+    ? await Promise.all([cabinet.refundRequests(), cabinet.scheduledDeletions()]).catch((e: unknown) => {
+        console.error("[admin/families] кабинет:", e instanceof Error ? e.message.slice(0, 120) : e);
+        return null;
+      })
+    : null;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
@@ -217,13 +229,20 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
         </section>
       ) : null}
 
+      {queue ? (
+        <CabinetQueue refunds={queue[0]} deletions={queue[1]} returnTo={returnTo} refundAction={refundOrderAction} cancelAction={cancelFamilyDeletionAction} />
+      ) : null}
+
       {all ? <FlagsSection counts={labsCount(all)} /> : null}
 
       {all && list.length === 0 ? <p className="rounded-card bg-paper-deep p-5 text-center text-ink-soft">Семей пока нет.</p> : null}
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {list.map((f) => (
-            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction} refundAction={refundOrderAction} />
+            <FamilyCard key={f.id} f={f} returnTo={returnTo} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
+              refundAction={refundOrderAction}
+              deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
+            />
           ))}
         </ul>
       ) : null}

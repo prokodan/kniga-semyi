@@ -1,0 +1,289 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
+import { ROLE_LABEL } from "@/lib/auth/roles";
+import { accountsOn, requireAccount } from "@/lib/auth/server";
+import { can } from "@/lib/authz";
+import { memberActor } from "@/lib/authz/server";
+import { DELETION_GRACE_DAYS, REFUND_REQUEST_REASONS, type CabinetOrder, type FamilyLogRow } from "@/lib/db/cabinet/sql";
+import { cabinetDeps } from "@/lib/jobs/cabinet/server";
+import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
+import { formatKzt } from "@/lib/payments/plans";
+import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
+import { cancelDeletionAction, requestExportAction, requestRefundAction, scheduleDeletionAction } from "./actions";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Кабинет книги · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
+
+type Search = Promise<{ ok?: string; err?: string; reauth?: string }>;
+
+const card = "flex scroll-mt-4 flex-col gap-3 rounded-card border border-line bg-paper p-5";
+const primary = "min-h-12 w-full rounded-button bg-seal px-6 py-4 text-center font-semibold text-paper active:bg-seal-dark";
+const secondary = "min-h-12 w-full rounded-button border border-line bg-paper px-6 py-3 text-center text-ink";
+const danger = "min-h-12 w-full rounded-button border border-danger px-6 py-3 text-center font-semibold text-danger";
+const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 py-3 text-ink";
+
+// S2d (флаг accounts_v1): кабинет одной книги — оплата (заказы, демо-чеки, заявка на возврат), экспорт архива, удаление с
+// отменой 7 дней, журнал доступа сотрудников. Видят участники книги; действия и журнал — владелец (экспорт и удаление — со
+// свежим кодом). Без данных других семей; почта — только маской.
+export default async function BookCabinetPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
+  if (!accountsOn()) notFound();
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const sp = await searchParams;
+  const me = await requireAccount(`/account/books/${id}`);
+  // права — lib/authz: участник книги видит страницу; журнал и действия — владелец (view_access_log без кода, export / delete — с кодом)
+  const actor = await memberActor(id).catch(() => null);
+  if (!actor || actor.kind !== "member") notFound();
+  const role = actor.role;
+  const book = (await me.service.myFamilies(me.accountId)).find((b) => b.family_id === id);
+  const owner = can(actor, { action: "view_access_log", family: { id } }) === "ok";
+  const d = cabinetDeps();
+
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10" data-testid="book-cabinet">
+      <header className="flex flex-col gap-2">
+        <Link href="/account" className="min-h-12 py-3 text-ink-soft underline underline-offset-4">
+          ← Мои книги
+        </Link>
+        <h1 className="font-serif text-3xl leading-tight">{book?.name ?? "Книга"}</h1>
+        <p className="text-sm text-muted">Вы — {ROLE_LABEL[role]}</p>
+      </header>
+
+      {sp.ok && (
+        <p role="status" className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="cabinet-ok">
+          {sp.ok}
+        </p>
+      )}
+      {sp.err && (
+        <p role="alert" className="rounded-card border border-danger/40 bg-paper p-4 text-danger" data-testid="cabinet-err">
+          {sp.err}
+        </p>
+      )}
+      {sp.reauth && owner && (
+        <section id="reauth" className={card} data-testid="cabinet-reauth">
+          <h2 className="font-serif text-xl">Подтвердите, что это вы</h2>
+          <p className="text-ink-soft">{sp.reauth} Введите почту, с которой входили.</p>
+          <EmailCodeForm purpose="reauth" next={`/account/books/${id}`} />
+        </section>
+      )}
+
+      {!d ? (
+        <p className="rounded-card border border-line bg-paper-deep p-4 text-ink">Кабинет книги пока не работает. Откройте книгу по ссылке — она работает как раньше.</p>
+      ) : (
+        <CabinetSections id={id} owner={owner} fresh={actor.fresh} d={d} />
+      )}
+    </main>
+  );
+}
+
+async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boolean; fresh: boolean; d: NonNullable<ReturnType<typeof cabinetDeps>> }) {
+  const [orders, deletion, exportState, link, log] = await Promise.all([
+    d.store.ordersOf(id),
+    d.store.deletionState(id),
+    owner ? d.store.exportState(id) : null,
+    owner ? exportLink(d, id).catch(() => null) : null,
+    owner ? d.store.familyLog(id) : ([] as FamilyLogRow[]),
+  ]);
+  const reauthHint = !fresh ? (
+    <p className="text-sm text-muted">Перед этим действием попросим подтвердить вход кодом из письма — так книгу защищает только ваша почта.</p>
+  ) : null;
+
+  return (
+    <>
+      <section id="pay" className={card} aria-labelledby="pay-h" data-testid="cabinet-pay">
+        <h2 id="pay-h" className="font-serif text-2xl">
+          Оплата
+        </h2>
+        {orders.length === 0 ? (
+          <p className="text-ink-soft">Оплат пока не было. Когда вы что-то купите, здесь появятся заказы и чеки.</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {orders.map((o) => (
+              <OrderItem key={o.id} o={o} id={id} owner={owner} />
+            ))}
+          </ul>
+        )}
+        <p className="text-sm text-muted" data-testid="refund-rule">
+          Возврат: деньги вернём полностью в течение 14 дней после оплаты, если книга ещё не собрана; за печать — пока заказ не передан в
+          типографию. Это черновик правила — точные условия появятся в оферте.
+        </p>
+      </section>
+
+      {owner && (
+        <section id="export" className={card} aria-labelledby="export-h" data-testid="cabinet-export">
+          <h2 id="export-h" className="font-serif text-2xl">
+            Экспорт книги
+          </h2>
+          <p className="text-ink-soft">
+            Соберём архив: книга в PDF (если уже собрана), тексты глав на всех языках, записи рассказов и семейное древо. Ссылка на скачивание
+            будет здесь {EXPORT_KEEP_DAYS} дней, а на почту придёт письмо, когда архив будет готов.
+          </p>
+          {link ? (
+            <a href={link.url} className={primary} data-testid="export-download" rel="noreferrer">
+              Скачать архив (до {dayRu(link.until)})
+            </a>
+          ) : exportState?.requestedAt && !exportState.readyAt ? (
+            <p className="rounded-card bg-paper-deep p-4 text-ink" data-testid="export-pending">
+              Собираем архив — обычно это несколько минут. Обновите страницу чуть позже.
+            </p>
+          ) : null}
+          {reauthHint}
+          <form action={requestExportAction}>
+            <input type="hidden" name="family" value={id} />
+            <button type="submit" className={link ? secondary : primary} data-testid="export-request">
+              {link ? "Собрать архив заново" : "Собрать архив"}
+            </button>
+          </form>
+        </section>
+      )}
+
+      <section id="delete" className={card} aria-labelledby="delete-h" data-testid="cabinet-delete">
+        <h2 id="delete-h" className="font-serif text-2xl">
+          Удаление книги
+        </h2>
+        {deletion?.scheduledAt ? (
+          <>
+            <p className="rounded-card border border-danger/40 bg-paper-deep p-4 text-ink" data-testid="deletion-scheduled">
+              Книга будет удалена <b>{dayRu(deleteOnFor(deletion.scheduledAt))}</b>
+              {deletion.by === "operator" ? " — по вашему обращению в поддержку" : ""}. Пока идёт удаление, книга по ссылке не открывается.
+            </p>
+            {owner ? (
+              <form action={cancelDeletionAction}>
+                <input type="hidden" name="family" value={id} />
+                <button type="submit" className={primary} data-testid="deletion-cancel">
+                  Отменить удаление
+                </button>
+              </form>
+            ) : (
+              <p className="text-ink-soft">Отменить удаление может владелец книги.</p>
+            )}
+          </>
+        ) : owner ? (
+          deletion?.isDemo ? (
+            <p className="text-ink-soft">Это демонстрационная книга — её удалить нельзя.</p>
+          ) : (
+            <>
+              <p className="text-ink-soft">
+                Мы удалим всё: рассказы, голос, главы, фотографии и древо. После запроса будет {DELETION_GRACE_DAYS} дней, чтобы передумать, — потом
+                восстановить книгу будет нельзя. Сначала можно скачать архив.
+              </p>
+              {reauthHint}
+              <form action={scheduleDeletionAction} className="flex flex-col gap-3">
+                <input type="hidden" name="family" value={id} />
+                <label className="flex min-h-12 items-start gap-3 text-ink">
+                  <input type="checkbox" name="confirm" value="yes" required className="mt-1 size-6 shrink-0" data-testid="deletion-confirm" />
+                  Я понимаю, что через {DELETION_GRACE_DAYS} дней книгу нельзя будет восстановить
+                </label>
+                <button type="submit" className={danger} data-testid="deletion-request">
+                  Удалить книгу
+                </button>
+              </form>
+            </>
+          )
+        ) : (
+          <p className="text-ink-soft">Удалить книгу может только её владелец.</p>
+        )}
+      </section>
+
+      {owner && (
+        <section id="log" className={card} aria-labelledby="log-h" data-testid="cabinet-log">
+          <h2 id="log-h" className="font-serif text-2xl">
+            Журнал доступа
+          </h2>
+          <p className="text-ink-soft">
+            Здесь видно каждый раз, когда сотрудник сервиса открывал вашу книгу или что-то в ней менял: когда, кто по роли и зачем. Без вашего
+            обращения мы книгу не открываем.
+          </p>
+          {log.length === 0 ? (
+            <p className="rounded-card bg-paper-deep p-4 text-ink" data-testid="log-empty">
+              Записей нет: никто из сотрудников вашу книгу не открывал.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2" data-testid="log-rows">
+              {log.map((r, i) => (
+                <li key={i} className="flex flex-col gap-1 rounded-card bg-paper-deep p-3 text-sm">
+                  <span className="text-muted">{dateTimeRu(r.at)}</span>
+                  <span className="text-ink">
+                    <b>{ACTOR_RU[r.actor_kind] ?? "Сервис"}</b> {LOG_ACTION_RU[r.action] ?? "выполнил действие сервиса"}
+                    {resourceRu(r.resource) ? ` (${resourceRu(r.resource)})` : ""}
+                  </span>
+                  {reasonRu(r.reason_code) && <span className="text-ink-soft">Причина: {reasonRu(r.reason_code)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boolean }) {
+  const demo = o.mode === "demo";
+  return (
+    <li className="flex flex-col gap-2 rounded-card border border-line p-4" data-testid="order" data-order={o.number}>
+      <p className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-semibold text-ink">Заказ № {o.number}</span>
+        <span className="text-sm text-muted">{ORDER_STATUS_RU[o.status] ?? o.status}</span>
+      </p>
+      <p className="text-ink">{orderTitle(o.items)}</p>
+      <p className="text-ink">
+        {formatKzt(o.amount_kzt)}
+        {o.discount_kzt > 0 ? <span className="text-sm text-muted"> (скидка и зачёт {formatKzt(o.discount_kzt)})</span> : null}
+        {o.paid_at ? <span className="text-sm text-muted"> · {dayRu(o.paid_at)}</span> : null}
+      </p>
+      {o.status === "paid" || o.status === "refunded" ? (
+        <details className="text-sm" data-testid="receipt">
+          <summary className="min-h-12 cursor-pointer py-3 text-ink-soft underline underline-offset-4">{demo ? "Демо-чек" : "Чек"}</summary>
+          <div className="flex flex-col gap-1 rounded-card bg-paper-deep p-3 text-ink">
+            {demo && <p className="text-muted">Демо-оплата: деньги не списывались. Настоящий чек появится с подключением оплаты.</p>}
+            <p>Чек № {o.number}</p>
+            {o.items.map((it, i) => (
+              <p key={i}>
+                • {it.title ?? "Позиция"}
+                {typeof it.totalKzt === "number" ? ` — ${formatKzt(it.totalKzt)}` : ""}
+              </p>
+            ))}
+            {o.discount_kzt > 0 && <p>Скидка и зачёт: −{formatKzt(o.discount_kzt)}</p>}
+            <p className="font-semibold">Итого: {formatKzt(o.amount_kzt)}</p>
+            {o.refunded_at && <p>Деньги возвращены {dayRu(o.refunded_at)}</p>}
+          </div>
+        </details>
+      ) : null}
+      {o.refund_requested_at && o.status === "paid" ? (
+        <p className="rounded-card bg-paper-deep p-3 text-sm text-ink" data-testid="refund-requested">
+          Заявка на возврат отправлена {dayRu(o.refund_requested_at)}. Мы ответим на почту.
+        </p>
+      ) : owner && o.status === "paid" ? (
+        <details className="text-sm">
+          <summary className="min-h-12 cursor-pointer py-3 text-ink-soft underline underline-offset-4" data-testid="refund-open">
+            Запросить возврат
+          </summary>
+          <form action={requestRefundAction} className="flex flex-col gap-3 rounded-card bg-paper-deep p-3">
+            <input type="hidden" name="family" value={id} />
+            <input type="hidden" name="order" value={o.id} />
+            <label className="flex flex-col gap-2 text-ink">
+              Почему хотите вернуть деньги?
+              <select name="reason" required defaultValue="" className={field} data-testid="refund-reason">
+                <option value="" disabled>
+                  Выберите причину…
+                </option>
+                {REFUND_REQUEST_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {REFUND_REQUEST_RU[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className={secondary} data-testid="refund-send">
+              Отправить заявку
+            </button>
+            <p className="text-muted">Заявку рассмотрит сотрудник поддержки и ответит на почту. Деньги вернутся тем же способом, каким вы платили.</p>
+          </form>
+        </details>
+      ) : null}
+    </li>
+  );
+}

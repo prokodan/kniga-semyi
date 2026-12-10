@@ -1,0 +1,75 @@
+// S2d: подписи кабинета книги — чистые функции (тест — labels.test.ts). Журнал доступа семья видит так: кто — роль, не имя
+// сотрудника; когда; что сделал; причина. Коды, которых здесь нет, показываются нейтрально («действие сервиса»).
+import { REASON_RU, type ReasonCode } from "@/lib/privacy/config";
+import { REFUND_REASON_RU, type RefundReason } from "@/app/admin/families/_lib/refund";
+import type { RefundRequestReason } from "@/lib/db/cabinet/sql";
+
+export const ACTOR_RU: Record<string, string> = {
+  operator: "Сотрудник поддержки",
+  superadmin: "Администратор сервиса",
+};
+
+export const LOG_ACTION_RU: Record<string, string> = {
+  reveal: "открыл данные книги (имена, ссылки, тексты) на 15 минут",
+  refund: "оформил возврат денег",
+  reissue: "выпустил новую ссылку на книгу",
+  manage_links: "выпустил новую ссылку на книгу",
+  delete_request: "запустил удаление книги по обращению",
+  delete_cancel: "отменил удаление книги",
+  export: "собрал архив книги",
+  open_grant: "открыл данные книги",
+};
+
+/** Причины удаления по обращению (оператор в /admin) — коды access_log.reason_code. */
+export const DELETE_REASONS = ["family_request", "consent_withdrawn", "legal"] as const;
+export type DeleteReason = (typeof DELETE_REASONS)[number];
+export const DELETE_REASON_RU: Record<DeleteReason, string> = {
+  family_request: "просьба семьи",
+  consent_withdrawn: "отзыв согласия",
+  legal: "запрос по закону",
+};
+
+export const REFUND_REQUEST_RU: Record<RefundRequestReason, string> = {
+  changed_mind: "передумали",
+  not_as_expected: "книга получилась не такой, как ждали",
+  duplicate: "оплатили дважды",
+  other: "другое — расскажем в письме",
+};
+
+export function reasonRu(code: string | null): string | null {
+  if (!code) return null;
+  return (
+    REASON_RU[code as ReasonCode] ??
+    REFUND_REASON_RU[code as RefundReason] ??
+    DELETE_REASON_RU[code as DeleteReason] ??
+    REFUND_REQUEST_RU[code as RefundRequestReason] ??
+    code
+  );
+}
+
+/** Что затронуто — без внутренних путей: заказ № N, книга целиком. */
+export function resourceRu(resource: string | null): string | null {
+  if (!resource) return null;
+  const order = /^order:(\d+)$/.exec(resource);
+  if (order) return `заказ № ${order[1]}`;
+  if (resource === "family") return "книга целиком";
+  if (resource.startsWith("admin:")) return "имена, ссылки и тексты книги";
+  return null;
+}
+
+export const ORDER_STATUS_RU: Record<string, string> = {
+  paid: "оплачен",
+  refunded: "деньги возвращены",
+  pending: "ждёт оплаты",
+};
+
+export function orderTitle(items: { title?: string }[]): string {
+  const titles = items.map((i) => i.title?.trim()).filter(Boolean) as string[];
+  return titles.length ? titles.join(", ") : "Заказ";
+}
+
+export const dayRu = (iso: string | Date) =>
+  new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
+
+export const dateTimeRu = (iso: string) =>
+  new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));

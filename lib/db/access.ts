@@ -11,6 +11,8 @@ import { sqlFamilyRef } from "./family/sql";
 import { supabaseFamilyRef } from "./family/supabase";
 import { AccessError, isTokenShape, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
 import { defaultRegionFor, defaultsMap } from "@/lib/regions";
+import { flag } from "@/lib/flags";
+import { deletionScheduledAt } from "./cabinet";
 import { newToken } from "./token-core";
 
 export * from "./family/types";
@@ -201,13 +203,53 @@ export class MemoryFamilyStore implements FamilyStore {
 
 const g = globalThis as { __familyMemoryStore?: MemoryFamilyStore; __interviewMemoryRepo?: MemoryInterviewRepo };
 
-export function getFamilyStore(): FamilyStore {
+function baseFamilyStore(): FamilyStore {
   const store = familyDbStore(); // А3б: Kysely или supabase-js; null — базы нет
   if (store) return store;
   // те же истории видят интервью-агент (I10) и конвейер (I2) — см. lib/interview/index.ts, lib/pipeline/index.ts
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo();
   g.__familyMemoryStore ??= new MemoryFamilyStore(g.__interviewMemoryRepo.stories); // переживает hot-reload в dev
   return g.__familyMemoryStore;
+}
+
+/**
+ * S2d (флаг accounts_v1): пока у семьи запланировано удаление (families.deletion_scheduled_at), ссылка семьи книгу не
+ * открывает — getFamilyByToken даёт null (страницы показывают тёплый экран «книга удаляется», LinkNotFound), ручки по ссылке —
+ * «ссылка не подходит». По id (кабинет, админка, фон) — как раньше. Без флага — прежний объект без лишнего запроса.
+ */
+function deletionGuard(store: FamilyStore): FamilyStore {
+  return new Proxy(store, {
+    get(target, prop) {
+      if (prop === "getFamilyByToken") {
+        return async (token: string) => {
+          const view = await target.getFamilyByToken(token);
+          return view && (await deletionScheduledAt(view.family.id)) ? null : view;
+        };
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+}
+
+export function getFamilyStore(): FamilyStore {
+  const store = baseFamilyStore();
+  return flag("accounts_v1") ? deletionGuard(store) : store;
+}
+
+/** S2d: семья по ссылке, у которой запланировано удаление, — id и когда запрошено (для тёплого экрана). Иначе null. */
+export async function familyDeletionByToken(token: string | null | undefined): Promise<{ familyId: string; scheduledAt: string } | null> {
+  if (!token || !isTokenShape(token) || !flag("accounts_v1")) return null;
+  const view = await baseFamilyStore().getFamilyByToken(token).catch(() => null);
+  if (!view) return null;
+  const at = await deletionScheduledAt(view.family.id);
+  return at ? { familyId: view.family.id, scheduledAt: at } : null;
+}
+
+/** S2d: id семьи, если удаление не запланировано (для лёгких проверок по ссылке ниже). */
+async function notDeleting(id: string | null): Promise<string | null> {
+  if (!id || !flag("accounts_v1")) return id;
+  return (await deletionScheduledAt(id)) ? null : id;
 }
 
 /** Семья по токену из ссылки /f/<token>. null — ссылка неверная или перевыпущена (см. familyLinkRevoked). */
@@ -223,7 +265,7 @@ export async function familyIdByToken(token: string | null | undefined): Promise
   const b = familyBackend();
   if (!b) return (await getFamilyStore().getFamilyByToken(token))?.family.id ?? null;
   const hit = await familyTokens(b).resolve(token);
-  return hit && "familyId" in hit ? hit.familyId : null;
+  return notDeleting(hit && "familyId" in hit ? hit.familyId : null);
 }
 
 /** id и labs семьи по токену ссылки (озвучка, статус главы, уточнения) — без историй и рассказчиков. */
@@ -235,7 +277,7 @@ export async function familyRefByToken(token: string | null | undefined): Promis
     return view ? { id: view.family.id, labs: view.family.labs ?? null } : null;
   }
   const hit = await familyTokens(b).resolve(token);
-  if (!hit || !("familyId" in hit)) return null;
+  if (!hit || !("familyId" in hit) || !(await notDeleting(hit.familyId))) return null;
   return b.kind === "sql" ? sqlFamilyRef(b.sql, hit.familyId) : supabaseFamilyRef(b.db, hit.familyId);
 }
 
@@ -247,7 +289,7 @@ export async function familyMatchesToken(familyId: string, token: string | null 
     const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
     return Boolean(f && f.access_token === token);
   }
-  return familyTokens(b).matches(familyId, token);
+  return (await familyTokens(b).matches(familyId, token)) && Boolean(await notDeleting(familyId));
 }
 
 /** Ссылку перевыпустили — страница скажет «ссылка устарела», а не «не открылась». */

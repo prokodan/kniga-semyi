@@ -97,6 +97,41 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "family.export",
+      description: "S2d (флаг accounts_v1): «Экспорт книги» — архив (PDF, тексты глав по языкам, аудио рассказов, древо JSON) в хранилище, ссылка в кабинете 7 дней, письмо «готово»",
+      timeoutMs: 55_000,
+      maxAttempts: 3,
+      backoff: { baseMs: 2 * 60_000, capMs: 30 * 60_000 },
+      enabled: () => flag("accounts_v1"),
+      async run(p, ctx) {
+        if (typeof p.family !== "string" || !/^[0-9a-f-]{36}$/.test(p.family)) return { note: { skipped: "payload" } };
+        const { cabinetDeps } = await import("./cabinet/server");
+        const { runExport } = await import("./cabinet/service");
+        const d = cabinetDeps(ctx.origin);
+        if (!d) return { note: { skipped: "no_db" } };
+        const r = await runExport(d, p.family);
+        return { note: r ? { files: r.files, kb: Math.round(r.bytes / 1024), missing: r.missing } : { skipped: "no_family" } };
+      },
+    },
+    {
+      name: "families.deletion_due",
+      description: "S2d (флаг accounts_v1): удаление книг, у которых 7 дней на отмену прошли, — ядро lib/db/family-delete (то же, что scripts/delete-families.ts); убрать архивы экспорта старше 7 дней",
+      schedule: "17 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 55_000,
+      maxAttempts: 1,
+      enabled: () => flag("accounts_v1"),
+      async run(_p, ctx) {
+        const { cabinetDeps } = await import("./cabinet/server");
+        const { runDueDeletions } = await import("./cabinet/service");
+        const d = cabinetDeps(ctx.origin);
+        if (!d) return { note: { skipped: "no_db" } };
+        const r = await runDueDeletions(d, { deadline: ctx.deadline - 10_000 });
+        if (r.due || r.exportsCleared) console.log(`[jobs] удаление книг: к удалению ${r.due}, удалено ${r.deleted}, частично ${r.partial}; архивов убрано ${r.exportsCleared}`);
+        return { note: { ...r } };
+      },
+    },
+    {
       name: "bot.alerts",
       description: "Тревоги бота (здоровье, очередь, ИИ, лимиты, раннер) — бывший /api/cron/alerts из kick",
       schedule: "*/5 * * * *",

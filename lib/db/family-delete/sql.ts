@@ -1,0 +1,60 @@
+// S2d: строки удаления семьи на Kysely (область cabinet) — для задания families.deletion_due. Тот же контракт, что у
+// PostgREST-реализации в scripts/delete-families.ts. Узкие select: тексты и содержимое кэша не читаются.
+import { jsonPathText, type DbOrTx } from "../sql/core";
+import type { FamilyDeleteRows } from "./core";
+import { PROTECTED_IDS } from "./plan";
+
+const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+export class SqlFamilyDeleteRows implements FamilyDeleteRows {
+  constructor(private db: DbOrTx) {}
+
+  stories(familyId: string) {
+    return this.db.selectFrom("stories").select(["id", "audio_url"]).where("family_id", "=", familyId).execute();
+  }
+
+  async otherPaths(familyId: string) {
+    const [st, books] = await Promise.all([
+      this.db.selectFrom("storytellers").select(["photo_url", "consent_audio_url"]).where("family_id", "=", familyId).execute(),
+      this.db.selectFrom("books").select(["pdf_url"]).where("family_id", "=", familyId).execute(),
+    ]);
+    return [...st.flatMap((s) => [s.photo_url, s.consent_audio_url]), ...books.map((b) => b.pdf_url)];
+  }
+
+  async voiceClips(familyId: string) {
+    const rows = await this.db.selectFrom("voice_clips").select(["hash", "path", "orig_path", "public"]).where("family_id", "=", familyId).execute();
+    return rows.map((r) => ({ hash: r.hash, path: r.path, orig_path: r.orig_path, public: r.public }));
+  }
+
+  cacheRefs(familyId: string) {
+    return this.db
+      .selectFrom("ai_cache")
+      .select([jsonPathText("output", ["_file", "bucket"]).as("bucket"), jsonPathText("output", ["_file", "path"]).as("path")])
+      .where("family_id", "=", familyId)
+      .execute();
+  }
+
+  async deleteVoiceClips(familyId: string) {
+    await this.db.deleteFrom("voice_clips").where("family_id", "=", familyId).execute();
+  }
+
+  async deleteAiCache(familyId: string) {
+    await this.db.deleteFrom("ai_cache").where("family_id", "=", familyId).execute();
+  }
+
+  async detachAiUsage(familyId: string, storyIds: string[]) {
+    await this.db.updateTable("ai_usage").set({ family_id: null }).where("family_id", "=", familyId).execute();
+    for (const part of chunks(storyIds, 500)) await this.db.updateTable("ai_usage").set({ story_id: null }).where("story_id", "in", part).execute();
+  }
+
+  async anonymizeOrders(familyId: string) {
+    await this.db.updateTable("orders").set({ account_id: null, refund_requested_at: null, refund_request_reason: null }).where("family_id", "=", familyId).execute();
+  }
+
+  async deleteFamily(familyId: string, includeDemo: boolean) {
+    let q = this.db.deleteFrom("families").where("id", "=", familyId).where("id", "not in", [...PROTECTED_IDS]);
+    if (!includeDemo) q = q.where("is_demo", "=", false);
+    const r = await q.executeTakeFirst();
+    return Number(r.numDeletedRows);
+  }
+}

@@ -37,6 +37,11 @@ export const SQL_AREAS = {
    * сборки — транзакции вместо rpc), глава и страница голоса, веха, анкета, модуль центра / киоска, правка черновика (lib/db/book).
    */
   book: { prod: false, chat: "А3-5" },
+  /**
+   * S2d: кабинет книги — заказы семьи и заявка на возврат, удаление с отменой, экспорт, журнал доступа семьи (lib/db/cabinet)
+   * и ядро удаления семьи (lib/db/family-delete). Новая область без прежнего пути — сразу prod: true; закрыта флагом accounts_v1.
+   */
+  cabinet: { prod: true, chat: "S2d" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

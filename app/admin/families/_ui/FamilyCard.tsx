@@ -8,6 +8,7 @@ import { flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
 import { REASON_CODES, REASON_RU, REVEAL_MINUTES } from "@/lib/privacy/config";
 import { gapsLabel, priceLabel, type AdminFamily, type FamilyPrice } from "../_lib/families";
 import { REFUND_REASONS, REFUND_REASON_RU } from "../_lib/refund";
+import { DELETE_REASONS, DELETE_REASON_RU } from "@/app/account/_lib/labels";
 import { ReissueForm, type ReissueState } from "./ReissueForm";
 
 type Action = (fd: FormData) => void | Promise<void>;
@@ -96,6 +97,39 @@ function RefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: s
   );
 }
 
+/** S2d (флаг accounts_v1): «Удалить по обращению» — тот же путь, что у владельца: 7 дней на отмену, запись в журнал доступа. */
+function DeleteForm({ f, returnTo, deleteAction }: { f: AdminFamily; returnTo: string; deleteAction?: Action }) {
+  if (!deleteAction || f.isDemo) return null;
+  return (
+    <details className="disclosure text-sm" data-delete={f.id}>
+      <summary className="flex min-h-12 cursor-pointer items-center text-danger underline-offset-4 hover:underline">Удалить по обращению</summary>
+      <form action={deleteAction} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
+        <input type="hidden" name="family" value={f.id} />
+        <input type="hidden" name="return" value={returnTo} />
+        <p className="text-ink-soft">
+          Книга перестанет открываться по ссылке сразу, удалится через 7 дней (до этого — «Отменить удаление» здесь или у владельца в кабинете).
+          Запись — в журнал доступа; семья её увидит.
+        </p>
+        <select name="reason" required defaultValue="" className={inputCls}>
+          <option value="" disabled>
+            причина удаления
+          </option>
+          {DELETE_REASONS.map((r) => (
+            <option key={r} value={r}>
+              {DELETE_REASON_RU[r]}
+            </option>
+          ))}
+        </select>
+        <input name="ticket" maxLength={40} placeholder="№ обращения, например #123 (без имён)" className={inputCls} />
+        <input name="confirm" required autoComplete="off" placeholder={`УДАЛИТЬ ${f.id.slice(0, 8)}`} className={inputCls} />
+        <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-danger px-4 text-danger">
+          Запланировать удаление
+        </button>
+      </form>
+    </details>
+  );
+}
+
 function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: string; revealAction: Action }) {
   return (
     <details className="disclosure text-sm" data-reveal={f.id}>
@@ -139,6 +173,7 @@ export function FamilyCard({
   revealAction,
   reissueAction,
   refundAction,
+  deleteAction,
 }: {
   f: AdminFamily;
   returnTo: string;
@@ -148,6 +183,8 @@ export function FamilyCard({
   reissueAction?: ReissueAction;
   /** S1а: возврат заказа orders (флаг payments_v2) */
   refundAction?: Action;
+  /** S2d: удаление по обращению (флаг accounts_v1) */
+  deleteAction?: Action;
 }) {
   const b = BOOK[f.book.status];
   // какие флаги действуют у семьи на этом окружении (окружение + флаги «всем» + labs с «!»)
@@ -227,6 +264,7 @@ export function FamilyCard({
         <RevealForm f={f} returnTo={returnTo} revealAction={revealAction} />
       )}
       {reissueAction ? <ReissueForm familyId={f.id} action={reissueAction} /> : null}
+      <DeleteForm f={f} returnTo={returnTo} deleteAction={deleteAction} />
       <LabToggles f={f} returnTo={returnTo} labAction={labAction} />
     </li>
   );
