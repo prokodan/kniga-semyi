@@ -15,7 +15,7 @@ import { poolConfig, poolerMode, type PoolerMode } from "./config";
 import { createDb, type Db } from "./core";
 import { pgTypes } from "./parsers";
 
-export { withTx, json, now, xactLock, requestHeaders, type Db, type Tx, type DbOrTx, type JsonParam, type JsonValue, type TxOptions } from "./core";
+export { withTx, asRole, json, now, xactLock, requestHeaders, type Db, type Tx, type DbOrTx, type JsonParam, type JsonValue, type TxOptions } from "./core";
 export { SQL_AREAS, type SqlArea, type SqlChoice } from "./areas";
 export type { DB } from "./schema";
 
@@ -35,19 +35,34 @@ export function sqlPoolerMode(): PoolerMode | null {
   return url ? poolerMode(url) : null;
 }
 
-const g = globalThis as { __ksSql?: { db: Db; url: string } };
+const g = globalThis as { __ksSql?: { db: Db; url: string }; __ksSqlAt?: Map<string, Db> };
+
+function makeDb(url: string, poolMax?: string, caCert?: string): Db {
+  const cfg = poolConfig({ url, poolMax, caCert });
+  const pool = new Pool({ ...cfg, types: pgTypes });
+  // Ошибка простаивающего соединения (пулер закрыл сокет) не должна ронять процесс; адрес в лог не попадает.
+  pool.on("error", (e) => console.error("[sql] пул:", (e as { code?: string }).code ?? e.name));
+  return createDb(pool);
+}
 
 /** Kysely на пуле pg — один на экземпляр функции (переживает горячую перезагрузку в dev). null — нет DATABASE_URL. */
 export function getSql(): Db | null {
   const url = read("DATABASE_URL");
   if (!url) return null;
   if (g.__ksSql?.url === url) return g.__ksSql.db;
-  const cfg = poolConfig({ url, poolMax: read("DATABASE_POOL_MAX"), caCert: read("DATABASE_CA_CERT") });
-  const pool = new Pool({ ...cfg, types: pgTypes });
-  // Ошибка простаивающего соединения (пулер закрыл сокет) не должна ронять процесс; адрес в лог не попадает.
-  pool.on("error", (e) => console.error("[sql] пул:", (e as { code?: string }).code ?? e.name));
-  const db = createDb(pool);
+  const db = makeDb(url, read("DATABASE_POOL_MAX"), read("DATABASE_CA_CERT"));
   g.__ksSql = { db, url };
+  return db;
+}
+
+/**
+ * А4-2: Kysely по явному адресу — keystore региона (`KZ1_DATABASE_URL`) или отдельная роль keystore (`KEYSTORE_DATABASE_URL`).
+ * Один пул на адрес (маленький: ключи берутся редко, кэш 5 минут). Адрес никуда не пишется.
+ */
+export function sqlAt(url: string, o: { poolMax?: string; caCert?: string } = {}): Db {
+  const map = (g.__ksSqlAt ??= new Map());
+  let db = map.get(url);
+  if (!db) map.set(url, (db = makeDb(url, o.poolMax ?? "2", o.caCert)));
   return db;
 }
 

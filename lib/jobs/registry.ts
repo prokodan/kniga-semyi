@@ -132,6 +132,23 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "files.parts_cleanup",
+      description: "А4-2 (#1022): брошенная загрузка записи по частям — убрать временные части `<путь>.parts/` старше суток (ставит первая часть, через сутки)",
+      timeoutMs: 20_000,
+      maxAttempts: 3,
+      backoff: { baseMs: 10 * 60_000, capMs: 6 * 3600_000 },
+      async run(p, ctx) {
+        const { cleanupParts, isPartsPayload, PARTS_MAX_AGE_MS } = await import("./files");
+        if (!isPartsPayload(p)) return { note: { skipped: "payload" } };
+        const { objectStore, objectStoreFor } = await import("@/lib/db/storage/server");
+        const store = p.region ? objectStoreFor(p.region) : objectStore();
+        const r = await cleanupParts(store, p, ctx.now());
+        if (r.removed) console.log(`[jobs] части загрузки: убрано ${r.removed}${r.fresh ? `, свежих ${r.fresh}` : ""}`);
+        // загрузку повторили — свежие части уберёт следующий заход через сутки, если сборка не случится
+        return { note: { removed: r.removed, fresh: r.fresh, ...(r.skipped ? { skipped: r.skipped } : {}) }, ...(r.fresh ? { retryIn: PARTS_MAX_AGE_MS } : {}) };
+      },
+    },
+    {
       name: "bot.alerts",
       description: "Тревоги бота (здоровье, очередь, ИИ, лимиты, раннер) — бывший /api/cron/alerts из kick",
       schedule: "*/5 * * * *",

@@ -1,13 +1,27 @@
 // S2d: строки удаления семьи на Kysely (область cabinet) — для задания families.deletion_due. Тот же контракт, что у
 // PostgREST-реализации в scripts/delete-families.ts. Узкие select: тексты и содержимое кэша не читаются.
+import { SqlKeyStore } from "../keys/sql";
 import { jsonPathText, type DbOrTx } from "../sql/core";
 import type { FamilyDeleteRows } from "./core";
 import { PROTECTED_IDS } from "./plan";
 
 const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
+/** Кто уничтожает ключ семьи: сервис ключей процесса (заодно чистит свой кэш) или сам keystore. */
+export interface KeyDestroyer {
+  destroy(familyId: string): Promise<number>;
+}
+
 export class SqlFamilyDeleteRows implements FamilyDeleteRows {
-  constructor(private db: DbOrTx) {}
+  /** keys — сервис ключей (FamilyKeys); не задан — keystore в этой же базе (роль keystore_app). */
+  constructor(
+    private db: DbOrTx,
+    private keys?: KeyDestroyer | null,
+  ) {}
+
+  destroyFamilyKeys(familyId: string) {
+    return (this.keys ?? new SqlKeyStore(this.db)).destroy(familyId);
+  }
 
   stories(familyId: string) {
     return this.db.selectFrom("stories").select(["id", "audio_url"]).where("family_id", "=", familyId).execute();

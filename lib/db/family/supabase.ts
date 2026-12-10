@@ -7,6 +7,7 @@ import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap } from "@/lib/region
 import { BUCKETS } from "../index";
 import { readRegionDefaults } from "../regions";
 import { getObjectStore } from "../storage";
+import { ensureFamilyKeyOnCreate } from "../keys/server";
 import { newToken } from "../token-core";
 import { tokenConfig, tokenService } from "../tokens";
 import { isTokenShape, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
@@ -63,6 +64,9 @@ export class SupabaseFamilyStore implements FamilyStore {
       await this.db.from("families").delete().eq("id", family.id); // не оставляем семью без рассказчика
       fail("создание рассказчика", stError);
     }
+
+    // А4-2 (#1020): ключ семьи — сразу при создании (флаг files_enc и ключи региона; иначе — лениво при первой записи)
+    await ensureFamilyKeyOnCreate(family.id, dataRegion);
 
     let storyteller = st as Storyteller;
     if (input.photo) {

@@ -2,7 +2,10 @@
 // S2d: ядро (файлы, шаги, предохранители) вынесено в lib/db/family-delete (core.ts, plan.ts) — его же зовёт задание кабинета
 // families.deletion_due (удаление через 7 дней после запроса владельца / оператора). Здесь — отбор, отчёт и строки через PostgREST.
 // Порядок по каждой семье (lib/db/family-delete/plan.ts → STEPS):
-//   а) файлы Storage под «<familyId>/» в audio, photos, books, illustrations;
+//   0) А4-2 (#1022): ключ семьи — строки keystore.family_keys (ADR 0002 §5 шаг 2: её зашифрованные файлы больше не читаются).
+//      Keystore — не в PostgREST: прямое подключение к базе цели (DELETE_DB_URL = SUPABASE_DB_URL / STAGING_SUPABASE_DB_URL),
+//      под ролью keystore_app. Нет подключения — семья не удаляется (частично), ключ не должен пережить семью;
+//   а) файлы Storage под «<familyId>/» в audio, photos, books, illustrations, voice (А4-2: клипы озвучки семьи);
 //   б) файлы голосовых клипов семьи: voice_clips.path (voice-public, если public, иначе voice) и orig_path (voice);
 //   в) строки voice_clips (FK на семью — set null, не каскад); А1в: кэш ИИ семьи — файлы по ссылкам из ai_cache.output
 //      (картинки «<id>/cache/…» в illustrations уходят уже на шаге а) вместе с папкой) и строки ai_cache; затем ai_usage: story_id → null, family_id → null
@@ -19,6 +22,8 @@
 // Запуск: Actions → delete-families (target, families, apply, confirm; по умолчанию staging и dry run). Отчёт → Summary и delete-plan.md.
 import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
+import { openKeystore } from "../lib/db/keys/direct";
+import type { SqlKeyStore } from "../lib/db/keys/sql";
 import { collectFamilyFiles, executeFamilyDeletion, FAMILY_BUCKETS, listFamilyFolder, type FamilyDeleteRows, type FamilyFiles } from "../lib/db/family-delete/core";
 import { getObjectStore, type ObjectStore } from "../lib/db/storage";
 import { checkConfirm, confirmPhrase, familyDeleteFilter, parsePrefixes, selectFamilies, type FamilyRow, type VoiceClipRow } from "../lib/db/family-delete/plan";
@@ -30,6 +35,8 @@ const APPLY = process.env.DELETE_APPLY === "1";
 const CONFIRM = process.env.DELETE_CONFIRM ?? "";
 const INCLUDE_DEMO = process.env.DELETE_INCLUDE_DEMO === "1";
 const TARGET = process.env.DELETE_TARGET === "prod" ? "prod" : "staging";
+/** А4-2: прямое подключение к базе цели — только для keystore (обёртки ключей семей; PostgREST их не видит). */
+const DB_URL = process.env.DELETE_DB_URL?.trim() ?? "";
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "content-type": "application/json" };
 /** Бакеты с папкой «<familyId>/» — список ядра (lib/db/family-delete/core.ts). */
 const BUCKETS = FAMILY_BUCKETS;
@@ -77,6 +84,26 @@ async function count(table: string, filter: string): Promise<number> {
 let objects: ObjectStore | null = null;
 const files = (): ObjectStore => (objects ??= getObjectStore(createClient(SB || "http://localhost", KEY || "none", { auth: { persistSession: false, autoRefreshToken: false } })));
 
+/** А4-2: keystore цели (лениво; без DELETE_DB_URL — null). */
+let keystore: { store: SqlKeyStore; close: () => Promise<void> } | null | undefined;
+function keys(): { store: SqlKeyStore; close: () => Promise<void> } | null {
+  if (keystore !== undefined) return keystore;
+  if (!DB_URL) return (keystore = null);
+  return (keystore = openKeystore(DB_URL));
+}
+
+/** Есть ли у семьи ключ в keystore (для плана); keystore недоступен — null. */
+async function hasKey(id: string): Promise<boolean | null> {
+  const k = keys();
+  if (!k) return null;
+  try {
+    return (await k.store.current(id)) !== null;
+  } catch (e) {
+    console.log(`${id.slice(0, 8)}: keystore не ответил (${(e as { code?: string }).code ?? (e instanceof Error ? e.name : "ошибка")})`);
+    return null;
+  }
+}
+
 const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const minimal = { Prefer: "return=minimal" };
 
@@ -113,6 +140,12 @@ const restRows: FamilyDeleteRows = {
       if (!/HTTP 404|PGRST204|PGRST205|42P01|42703/.test(e instanceof Error ? e.message : "")) throw e;
     }
   },
+  // 0) А4-2: ключ семьи — до файлов и строк (ADR 0002 §5 шаг 2)
+  async destroyFamilyKeys(id) {
+    const k = keys();
+    if (!k) throw new Error("нет подключения к базе (DELETE_DB_URL) — ключ семьи не уничтожен");
+    return k.store.destroy(id);
+  },
   // г) строка семьи; предохранитель в самом запросе: не защищённый id и (без include_demo) не демо
   async deleteFamily(id, includeDemo) {
     const gone = await rest<{ id: string }[]>(`families?${familyDeleteFilter(id, includeDemo)}`, { method: "DELETE", headers: { Prefer: "return=representation" } });
@@ -131,6 +164,8 @@ interface Plan {
   files: FamilyFiles;
   /** А1в: сколько файлов кэша в папке «<id>/cache/» бакета illustrations (для отчёта). */
   cacheFileCount: number;
+  /** А4-2: есть ли ключ семьи в keystore (null — keystore недоступен: нет DELETE_DB_URL). */
+  key: boolean | null;
 }
 
 async function planFor(f: FamilyRow): Promise<Plan> {
@@ -148,7 +183,8 @@ async function planFor(f: FamilyRow): Promise<Plan> {
   // ссылки из строк, которых нет среди найденных файлов, — уже удалены / не загружались (показываем числом)
   if (found.missing) console.log(`${f.id.slice(0, 8)}: ссылок на файлы без самих файлов — ${found.missing}`);
   const cacheFileCount = found.files.illustrations.filter((p) => p.startsWith(`${f.id}/cache/`)).length;
-  return { family: f, rows, storyTexts, voiceClips, aiUsage, files: found, cacheFileCount };
+  const key = await hasKey(f.id);
+  return { family: f, rows, storyTexts, voiceClips, aiUsage, files: found, cacheFileCount, key };
 }
 
 /** Что осталось после удаления семьи: строки (по family_id и story_texts не проверяем — ушли вместе с историями) и файлы. */
@@ -193,21 +229,24 @@ async function main() {
   const plans: Plan[] = [];
   for (const f of sel.families) plans.push(await planFor(f));
 
-  log("| семья | демо | источник | создана | строки по таблицам (только непустые) | story_texts | voice_clips | ai_usage → null | файлы audio / photos / books / illustrations | из них файлы кэша ИИ | голос voice / voice-public |");
-  log("|---|---|---|---|---|---|---|---|---|---|---|");
+  log("| семья | демо | источник | создана | ключ | строки по таблицам (только непустые) | story_texts | voice_clips | ai_usage → null | файлы audio / photos / books / illustrations / voice | из них файлы кэша ИИ | голос voice / voice-public |");
+  log("|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const p of plans) {
     const rows = CHILDREN.filter((t) => p.rows[t] > 0)
       .map((t) => `${t} ${p.rows[t]}`)
       .join(", ");
     const fl = BUCKETS.map((b) => p.files.files[b].length).join(" / ");
     const vf = `${p.files.voice.voice.length} / ${p.files.voice.voicePublic.length}`;
-    log(`| \`${p.family.id.slice(0, 8)}\` | ${p.family.is_demo ? "да" : "—"} | ${p.family.source} | ${p.family.created_at.slice(0, 10)} | ${rows || "—"} | ${p.storyTexts} | ${p.voiceClips} | ${p.aiUsage} | ${fl} | ${p.cacheFileCount} | ${vf} |`);
+    const key = p.key === null ? "⚠️ keystore недоступен" : p.key ? "есть → уничтожить" : "нет";
+    log(`| \`${p.family.id.slice(0, 8)}\` | ${p.family.is_demo ? "да" : "—"} | ${p.family.source} | ${p.family.created_at.slice(0, 10)} | ${key} | ${rows || "—"} | ${p.storyTexts} | ${p.voiceClips} | ${p.aiUsage} | ${fl} | ${p.cacheFileCount} | ${vf} |`);
   }
   const foreign = plans.flatMap((p) => p.files.foreign);
   if (foreign.length) log(`\nСсылки на файлы вне папки семьи (общие, например голоса демо) — **не удаляются**: ${foreign.length}.`);
   log(`\nОстаются: ${INCLUDE_DEMO ? "защищённые демо v2+ (lib/demo)" : "демо (`is_demo`, защищённые id)"}, все остальные семьи. Схема базы не меняется.`);
 
+  if (plans.some((p) => p.key === null)) log("\n⚠️ Keystore недоступен (нет секрета прямого подключения к базе цели): при apply семьи не удалятся — ключ семьи должен быть уничтожен первым.");
   if (!APPLY) {
+    await keystore?.close().catch(() => undefined);
     log(`\nDry run: ничего не удалено. Чтобы удалить — тот же запуск с \`apply = true\` и confirm «${confirmPhrase(plans.length, INCLUDE_DEMO)}».`);
     flush();
     return;
@@ -228,10 +267,11 @@ async function main() {
     // проверка: каскад сработал
     const left = await leftovers(p);
     const ok = left.rows === 0 && left.files === 0;
-    log(`- \`${id.slice(0, 8)}\` ${ok ? "✅ удалена" : "⚠️ удалена, но остались хвосты"}: файлов удалено ${removed}; осталось строк ${left.rows}, файлов ${left.files}`);
+    log(`- \`${id.slice(0, 8)}\` ${ok ? "✅ удалена" : "⚠️ удалена, но остались хвосты"}: ключей уничтожено ${res.keys}, файлов удалено ${removed}; осталось строк ${left.rows}, файлов ${left.files}`);
   }
   if (partial) log(`\n⚠️ Частично: ${partial} из ${plans.length}. Остальные удалены.`);
   flush();
+  await keystore?.close().catch(() => undefined);
   if (partial) process.exit(1);
 }
 

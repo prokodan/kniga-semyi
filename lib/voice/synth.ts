@@ -8,7 +8,8 @@ import { errorText } from "@/lib/ai/error-code";
 import { AUDIO_VERSION, processVoice } from "./audio";
 import { libraryKeySet, libraryTexts, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
-import { CANDIDATES, clipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
+import { filesEncActive, familyOfPath } from "@/lib/db/storage";
+import { CANDIDATES, clipHash, familyClipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
 import { percentile } from "./metrics";
 import { mockLiveDelay, mockLiveTake } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
@@ -81,22 +82,42 @@ export interface ClipRequest {
   deadline?: number;
 }
 
-/** Итоговый MP3 (публичный или приватный бакет — по kind) и оригинал провайдера (только приватный). */
-export function clipPath(hash: string): string {
-  return `clips/${hash.slice(0, 2)}/${hash}.mp3`;
+/**
+ * Итоговый MP3 (публичный или приватный бакет — по kind) и оригинал провайдера (только приватный). А4-2 (#1021): клип семьи —
+ * в папке семьи (`<семья>/clips/…`): шифруется ключом семьи (EncryptedObjectStore) и уходит вместе с ней при удалении.
+ * Общие системные клипы — `clips/…`, как были. Старые клипы семьи по старым путям читаются как раньше (путь — в строке).
+ */
+export function clipPath(hash: string, familyId?: string | null): string {
+  return `${familyId ? `${familyId.toLowerCase()}/` : ""}clips/${hash.slice(0, 2)}/${hash}.mp3`;
 }
-export function origPath(hash: string): string {
-  return `orig/${hash.slice(0, 2)}/${hash}.wav`;
+export function origPath(hash: string, familyId?: string | null): string {
+  return `${familyId ? `${familyId.toLowerCase()}/` : ""}orig/${hash.slice(0, 2)}/${hash}.wav`;
 }
 
 /** Библиотека и пробы — тексты банка без данных семьи: публичный бакет, постоянная ссылка. Живое и слова семьи — приватно. */
 export const isPublicKind = (kind: ClipKind) => kind === "library" || kind === "audition";
 
+/**
+ * А4-2 (#1021): чей это клип. Живой синтез и слова семьи (голос или текст семьи) при включённом шифровании файлов (флаг
+ * files_enc + ключи) — семьи; библиотека, пробы и всё без семьи — общие. Шифрование выключено — как раньше (общий хэш).
+ */
+export function clipFamily(req: Pick<ClipRequest, "kind" | "familyId">): string | null {
+  if (!req.familyId || isPublicKind(req.kind) || !filesEncActive()) return null;
+  return req.familyId.toLowerCase();
+}
+
+/** Хэш клипа запроса: общий — по фразе; клип семьи — по фразе и семье. */
+export function requestHash(req: ClipRequest): { hash: string; legacy: string | null; family: string | null } {
+  const base = clipHash(req.synthText, req.spec, req.take ?? 0);
+  const family = clipFamily(req);
+  return family ? { hash: familyClipHash(base, family), legacy: base, family } : { hash: base, legacy: null, family: null };
+}
+
 /** Обработать WAV провайдера (lib/voice/audio.ts) и положить итоговый MP3; поля строки voice_clips. */
-async function storeProcessed(store: VoiceStore, hash: string, kind: ClipKind, wav: Buffer): Promise<Partial<ClipRow>> {
+async function storeProcessed(store: VoiceStore, hash: string, kind: ClipKind, wav: Buffer, familyId: string | null = null): Promise<Partial<ClipRow>> {
   const p = await processVoice(wav);
-  const pub = isPublicKind(kind);
-  const path = clipPath(hash);
+  const pub = isPublicKind(kind) && !familyId;
+  const path = clipPath(hash, familyId);
   await store.upload(pub ? "public" : "private", path, p.bytes, p.mime);
   return {
     path,
@@ -119,7 +140,8 @@ export async function upgradeClip(clip: ClipRow, store: VoiceStore = getVoiceSto
   if (!src) return clip;
   try {
     const wav = await store.download("private", src);
-    const processed = await storeProcessed(store, clip.hash, clip.kind, wav);
+    // клип семьи остаётся в папке семьи; старые клипы (`clips/…`) — где были
+    const processed = await storeProcessed(store, clip.hash, clip.kind, wav, familyOfPath(src));
     // замер синтеза и провайдер (#632) — сведения о синтезе, а не об обработке: переобработка их не стирает
     const was = (clip.audio ?? {}) as Record<string, unknown>;
     const kept = Object.fromEntries(["synthMs", "provider"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
@@ -144,6 +166,7 @@ export async function upgradeStaleBatch(limit = 20, store: VoiceStore = getVoice
 /** Фраза библиотеки, синтезированная раньше живым путём (приватный бакет), — копия итога в публичный бакет. */
 export async function promoteClip(clip: ClipRow, store: VoiceStore = getVoiceStore()): Promise<ClipRow> {
   if (clip.public || clip.status !== "ready" || !clip.path || (clip.audio_version ?? 0) < AUDIO_VERSION) return clip;
+  if (familyOfPath(clip.path)) return clip; // А4-2: клип семьи в общий публичный бакет не переносится никогда
   try {
     const bytes = await store.download("private", clip.path);
     await store.upload("public", clip.path, bytes, clip.mime ?? "audio/mpeg");
@@ -161,7 +184,7 @@ export function fileOf(c: Pick<ClipRow, "path" | "public">): { bucket: "public" 
 }
 
 /** Синтезировать фразу (если её никто не синтезирует), положить файл в бакет, отметить ready. Ошибка → failed, null. */
-function synthesize(store: VoiceStore, req: ClipRequest, hash: string): Promise<ClipRow | null> {
+function synthesize(store: VoiceStore, req: ClipRequest, hash: string, family: string | null = null): Promise<ClipRow | null> {
   const running = inflight.get(hash);
   if (running) return running;
   const p = (async () => {
@@ -188,14 +211,14 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string): Promise<
       );
       const wav = Buffer.from(res.output.audioBase64, "base64");
       // оригинал — для переобработки и пар «оригинал → итог»; итог — обработанный MP3 (чистота, громкость, размер)
-      const [, processed] = await Promise.all([store.upload("private", origPath(hash), wav, res.output.mimeType), storeProcessed(store, hash, req.kind, wav)]);
+      const [, processed] = await Promise.all([store.upload("private", origPath(hash, family), wav, res.output.mimeType), storeProcessed(store, hash, req.kind, wav, family)]);
       const synthMs = Date.now() - t0; // замер: сколько провайдер синтезировал фразу (цель — живой вопрос за 4 с)
       const done: Partial<ClipRow> = {
         status: "ready",
         ...processed,
         // provider (#632) — через кого синтезирован дубль (vertex / gemini / …): в /admin/voice видно, чем сделан каждый
         audio: { ...processed.audio, synthMs, provider: res.provider },
-        orig_path: origPath(hash),
+        orig_path: origPath(hash, family),
         used_model: res.model,
         error: null,
       };
@@ -233,12 +256,17 @@ export interface Ensured {
 
 /** Готовая фраза из кэша или синтез; ждём не дольше waitMs (0 — не ждём, только запускаем). */
 export async function ensureClip(req: ClipRequest, waitMs: number, store: VoiceStore = getVoiceStore()): Promise<Ensured> {
-  const hash = clipHash(req.synthText, req.spec, req.take ?? 0);
-  const row = (await store.getClips([hash])).get(hash);
+  const { hash, legacy, family } = requestHash(req);
+  const rows = await store.getClips(legacy ? [hash, legacy] : [hash]);
+  const row = rows.get(hash);
   if (row?.status === "ready") return { clip: row, background: null };
+  // А4-2 (#1021): совместимость — готовый клип этой фразы по старому общему хэшу играет, пока нет клипа семьи (без нового
+  // синтеза и без денег). Новые клипы семьи — только в папке семьи.
+  const old = legacy ? rows.get(legacy) : undefined;
+  if (old?.status === "ready") return { clip: old, background: null };
   const fresh = row?.status === "pending" && Date.now() - Date.parse(row.updated_at ?? "") < STALE_PENDING_MS;
   if (fresh && !inflight.has(hash)) return { clip: waitMs > 0 ? await waitReady(store, hash, waitMs) : null, background: null };
-  const p = synthesize(store, req, hash);
+  const p = synthesize(store, req, hash, family);
   if (waitMs <= 0) return { clip: null, background: p };
   const t0 = Date.now();
   const clip = await Promise.race([p, sleep(waitMs).then(() => undefined)]);
@@ -394,10 +422,11 @@ export async function planSpeech(
       }
       // живой синтез (или дубль библиотеки ещё не готов — тот же текст первым дублем)
       const synthText = pronounceText(s.text, says);
-      const r = await ensureClip({ kind: "live", text: s.text, synthText, spec, take: liveTake, familyId: opts.familyId ?? null }, waitMs, store);
+      const req: ClipRequest = { kind: "live", text: s.text, synthText, spec, take: liveTake, familyId: opts.familyId ?? null };
+      const r = await ensureClip(req, waitMs, store);
       if (r.background) background.push(r.background);
       const ready = r.clip?.status === "ready" ? await upgradeClip(r.clip, store) : null;
-      const hash = clipHash(synthText, spec, liveTake);
+      const { hash } = requestHash(req);
       const failed = !ready && (await store.getClips([hash])).get(hash)?.status === "failed";
       return { kind: "live", text: s.text, clip: ready, failed };
     }),

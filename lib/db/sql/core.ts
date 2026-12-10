@@ -50,6 +50,26 @@ export async function xactLock(tx: DbOrTx, key: string): Promise<void> {
   await sql`select pg_advisory_xact_lock(hashtextextended(cast(${key} as text), 0))`.execute(tx);
 }
 
+/** Роли, которыми можно стать через asRole (закрытый список: имя роли идёт в SQL идентификатором). */
+export const SQL_ROLES = ["keystore_app"] as const;
+export type SqlRole = (typeof SQL_ROLES)[number];
+
+/**
+ * А4-2: операция под ролью с минимумом прав — `set local role` до конца транзакции (миграция 20261211130000_keystore_role).
+ * Своя транзакция — роль снимается на commit / rollback; передана чужая — после fn роль возвращается (`reset role`),
+ * чтобы следующие запросы внешней транзакции не шли под ней.
+ */
+export async function asRole<T>(db: DbOrTx, role: SqlRole, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  if (!(SQL_ROLES as readonly string[]).includes(role)) throw new Error("asRole: роль не из списка");
+  const outer = db.isTransaction;
+  return withTx(db, async (tx) => {
+    await sql`set local role ${sql.id(role)}`.execute(tx);
+    const out = await fn(tx);
+    if (outer) await sql`reset role`.execute(tx);
+    return out;
+  });
+}
+
 /**
  * А3-5: заголовки запроса для триггеров, которые читают `request.headers` (так их видит PostgREST): story_texts.origin
  * (`x-text-origin`, миграция 20261128213000). `set_config(…, true)` — только до конца этой транзакции (§2 п. 6), поэтому

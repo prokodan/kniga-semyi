@@ -1,0 +1,90 @@
+name: kek-rotate
+
+# А4-2 (#1020, решение Данила): ротация FAMILY_KEK — перевыпуск обёрток ключей семей под новый KEK (ADR 0002 §2.2).
+# Раз в год и по инциденту. Файлы и их заголовки не трогаются, чтение не прерывается: меняется только обёртка DEK.
+# KEK — только в окружении приложения (Vercel): workflow зовёт ручку сайта цели POST /api/ops/kek-rotate (секрет
+# CRON_SECRET) порциями и собирает счётчики. Только вручную. По умолчанию staging и dry run (только счёт).
+# Порядок (ADR 0002 §2.2): 1) Vercel: FAMILY_KEK_PREV = старый, FAMILY_KEK_PREV_ID = его id, FAMILY_KEK = новый,
+# FAMILY_KEK_ID = новый id → выкладка; 2) dry run — «ждут перевыпуска» = N; 3) apply → «под действующим» = всего;
+# 4) убрать FAMILY_KEK_PREV* → выкладка. Прод запускает Данил. Отчёт — только числа и id KEK (не секрет).
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: staging — сайт превью, prod — боевой (запускает Данил)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      region:
+        description: "Регион данных (keystore региона и его KEK): eu — текущий стек"
+        type: choice
+        options: [eu, kz1, ru1]
+        default: eu
+      apply:
+        description: "Перевыпустить обёртки (иначе только посчитать)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kek-rotate-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  rotate:
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      REGION: ${{ inputs.region || 'eu' }}
+      APPLY: ${{ inputs.apply && 'true' || 'false' }}
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+      GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+    steps:
+      - name: Сайт и секрет цели
+        run: |
+          if [ "$TARGET" = "staging" ]; then site="$STG_SITE"; db="$STG_DB_URL"; else site="$PROD_SITE"; db="$PROD_DB_URL"; fi
+          if [ -z "$site" ]; then echo "::error::Нет адреса сайта для $TARGET"; exit 1; fi
+          secret=""
+          if [ -n "$db" ]; then
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          if [ -z "$secret" ]; then echo "::error::Нет CRON_SECRET для $TARGET"; exit 1; fi
+          echo "::add-mask::$secret"
+          { echo "SITE=${site%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+      - name: Перевыпуск порциями
+        run: |
+          set -euo pipefail
+          after="null"; calls=0; rewrapped=0; failed=0; done=false
+          while [ "$calls" -lt 50 ]; do
+            calls=$((calls + 1))
+            body=$(jq -nc --argjson apply "$APPLY" --arg region "$REGION" --argjson after "$after" '{apply: $apply, region: $region, after: $after}')
+            code=$(curl -sS -o resp.json -w '%{http_code}' -X POST "$SITE/api/ops/kek-rotate" \
+              -H "authorization: Bearer $CRON_SECRET" -H 'content-type: application/json' --max-time 70 -d "$body" || echo 000)
+            if [ "$code" != "200" ]; then echo "::error::Ручка ответила $code (вызов $calls)"; exit 1; fi
+            [ $calls -eq 1 ] && cp resp.json first.json
+            rewrapped=$((rewrapped + $(jq -r '.rewrapped' resp.json)))
+            failed=$((failed + $(jq -r '.failed' resp.json)))
+            after=$(jq -c '.next' resp.json)
+            if [ "$after" = "null" ]; then done=true; break; fi
+          done
+          {
+            echo "### kek-rotate · **$TARGET** · регион $REGION · $([ "$APPLY" = true ] && echo '🔴 перевыпуск (apply)' || echo 'dry run — только счёт')"
+            echo
+            if [ "$(jq -r '.off // false' first.json)" = "true" ]; then echo "KEK региона на сайте цели не настроен — ничего не делали."; fi
+            echo "| KEK сейчас | обёрток всего | под действующим (до) | ждут перевыпуска (до) | перевыпущено | ошибок | под неизвестным KEK |"
+            echo "|---|---|---|---|---|---|---|"
+            jq -r --arg rw "$rewrapped" --arg fl "$failed" '"| \(.kekId // "—") | \(.total) | \(.current) | \(.pending) | \($rw) | \($fl) | \(.unknownKek) |"' first.json
+            echo
+            if [ "$done" = true ]; then echo "Пройдено всё (вызовов: $calls). Повтор безопасен: обёртки под действующим KEK пропускаются."; else echo "⚠️ Не всё — запустите ещё раз."; fi
+            echo "Когда «ждут перевыпуска» = 0 на повторном dry run — убрать FAMILY_KEK_PREV и FAMILY_KEK_PREV_ID из Vercel."
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f resp.json first.json
+          if [ "$failed" != "0" ]; then echo "::warning::Есть обёртки, которые не открылись (нет FAMILY_KEK_PREV с их id?) — они остались как были"; fi
