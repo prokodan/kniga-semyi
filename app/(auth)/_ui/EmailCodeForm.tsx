@@ -56,7 +56,19 @@ export function EmailCodeForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: to, purpose, ...(token ? { token } : {}) }),
       });
-      const data = (await res.json().catch(() => ({}))) as { message?: string; resendAfterSec?: number; devCode?: string; retryAfterSec?: number };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        redirect?: string;
+        message?: string;
+        resendAfterSec?: number;
+        devCode?: string;
+        retryAfterSec?: number;
+      };
+      // А2г-2: аккаунт в другом регионе — вход на его хосте (адрес — только https-origin из REGION_HOSTS, проверен сервером)
+      if (res.status === 409 && data.error === "other_region" && data.redirect) {
+        window.location.assign(data.redirect);
+        return;
+      }
       if (res.status === 429 && stage === "code") setWait(data.retryAfterSec ?? 60);
       if (!res.ok) throw new Error(data.message ?? "Не получилось отправить код. Попробуйте ещё раз.");
       setStage("code");

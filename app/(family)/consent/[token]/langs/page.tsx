@@ -8,6 +8,7 @@ import { BOOK_LANG_CHOICES, effectiveBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { consentText } from "../text";
 import { LangConsentForm } from "./LangConsentForm";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Новые языки книги · согласие", robots: { index: false, follow: false } };
@@ -16,6 +17,7 @@ export const metadata: Metadata = { title: "Новые языки книги · 
 // языкам и галочка «Согласен» (голос заново не записываем). Галочка, дата и текст — book_lang_consents (PATCH langs).
 export default async function LangConsentPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ to?: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/consent/${token}/langs`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const { to } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;

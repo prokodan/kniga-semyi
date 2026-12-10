@@ -8,6 +8,7 @@ import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate, uiHasKorean } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { NamesEditor, type ChapterRef } from "./NamesEditor";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Словарь имён · Книга семьи", robots: { index: false, follow: false } };
@@ -24,6 +25,7 @@ export const metadata: Metadata = { title: "Словарь имён · Книг�
 // #414 п. 6: «Имя верное» / «Место верное» / «Слово верное».
 export default async function NamesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/f/${token}/names`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family } = view;

@@ -14,7 +14,8 @@ import "server-only";
 // «chapter_refresh_closed» (для бота).
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion, runInRegion } from "@/lib/db/region-scope";
 import { env } from "@/lib/env";
 import { pseudo } from "@/lib/bot/privacy";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
@@ -133,9 +134,11 @@ export async function fireRefresh(origin: string, secret: string, key: RefreshKe
 
 /** Выполнить после ответа (вне Next — сразу, без ожидания). Сбой не мешает основному действию. */
 function later(what: string, run: () => Promise<void>) {
+  // А2г-2 (#980): регион семьи запроса — на момент постановки; после ответа отметка пишется в базу того же региона
+  const region = familyRegion();
   const safe = async () => {
     try {
-      await run();
+      await runInRegion(region, run);
     } catch (e) {
       console.warn(`[chapter_fast] ${what}: ${(e as Error).message.slice(0, 200)}`);
     }
@@ -150,7 +153,7 @@ function later(what: string, run: () => Promise<void>) {
 /** Отметить и запустить (после ответа). Для «Решений»: ключ главы уже известен, флаг проверил вызывающий. */
 export function markAndFire(origin: string, key: RefreshKey, reason: RefreshReason) {
   later(`отметка ${reason}`, async () => {
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(familyRegion());
     const secret = env.cronSecret();
     if (!db) return;
     await markDirty(db, key, reason);
@@ -175,7 +178,7 @@ async function storyKey(db: SupabaseClient, storyId: string): Promise<RefreshKey
 /** «Вписать руками» и «Проверьте слово»: рассказ поправили — его глава пересоберётся (окно тишины). */
 export function hookStoryDirty(origin: string, storyId: string, reason: "edit" | "decision") {
   later(`правка ${reason}`, async () => {
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(familyRegion());
     const secret = env.cronSecret();
     if (!db) return;
     const key = await storyKey(db, storyId);
@@ -188,7 +191,7 @@ export function hookStoryDirty(origin: string, storyId: string, reason: "edit" |
 /** История стала готовой: раздел уже отмечен (закрыт или правка) — пора, сразу. Не отмечен — раздел открыт, ждём таймер. */
 export function hookStoryReady(origin: string, storyId: string) {
   later("история готова", async () => {
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(familyRegion());
     const secret = env.cronSecret();
     if (!db) return;
     const key = await storyKey(db, storyId);
@@ -208,7 +211,7 @@ export function hookStoryReady(origin: string, storyId: string) {
  */
 export function hookSectionClosed(origin: string, o: { sessionId?: string; block?: LifeBlock | null; storyId?: string | null }) {
   later("раздел закрыт", async () => {
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(familyRegion());
     const secret = env.cronSecret();
     if (!db) return;
     let key: RefreshKey | null = null;

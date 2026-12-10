@@ -6,6 +6,7 @@ import { formatKzt } from "@/lib/payments/plans";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { PayDemo } from "./PayDemo";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · оплата (демо)", robots: { index: false, follow: false } };
@@ -22,6 +23,7 @@ export default async function DemoPayPage({
 }) {
   if (!paymentsV2()) notFound();
   const { token } = await params;
+  await toFamilyRegion(token, `/checkout/${token}/pay`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const { order: orderId, from } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;

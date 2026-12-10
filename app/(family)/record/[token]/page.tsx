@@ -12,6 +12,7 @@ import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { RecordChooser } from "./RecordChooser";
 import { RecordFlow, type RecordTarget } from "./RecordFlow";
 import { Welcome } from "./Welcome";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Запись рассказа · Книга семьи", robots: { index: false, follow: false } };
@@ -29,6 +30,7 @@ export default async function RecordPage({
   searchParams: Promise<{ welcome?: string; block?: string; q?: string; skipped?: string; resume?: string }>;
 }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/record/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const sp = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;

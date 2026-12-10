@@ -5,7 +5,7 @@ import "server-only";
 // Колонки перечислены явно (§2 п. 7): открытый families.access_token не читается вообще — ссылку строят по хэшу.
 import type { Family, Story, Storyteller } from "@/lib/types";
 import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap, type RegionDefaultRow } from "@/lib/regions";
-import { BUCKETS } from "../index";
+import { BUCKETS, routedRegion } from "../index";
 import { withTx, type DbOrTx } from "../sql/core";
 import { objectStore } from "../storage/server";
 import { ensureFamilyKeyOnCreate } from "../keys/server";
@@ -15,7 +15,7 @@ import { SqlTokenRows } from "./tokens-sql";
 import { isTokenShape, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
 
 /** А2г: region_defaults (страна → регион); таблицы нет / ошибка — null (тогда eu), как readRegionDefaults на supabase-js. */
-async function sqlRegionDefaults(db: DbOrTx): Promise<RegionDefaultRow[] | null> {
+export async function sqlRegionDefaults(db: DbOrTx): Promise<RegionDefaultRow[] | null> {
   try {
     return (await db.selectFrom("region_defaults").select(["country", "region_id"]).orderBy("country").execute()) as RegionDefaultRow[];
   } catch {
@@ -131,7 +131,9 @@ export class SqlFamilyStore implements FamilyStore {
     const hashed = Boolean(tokenConfig().pepper);
     // А2г: регион данных — по стране рассказчика; пишем только не-eu (eu — default колонки). Чтение — до транзакции:
     // «таблицы нет» (42P01) внутри неё оборвало бы всю транзакцию.
-    const dataRegion = defaultRegionFor(input.region, defaultsMap(await sqlRegionDefaults(this.db)));
+    // А2г-2: регион данных = где физически лягут строки (routedRegion): без regions_v1 — всегда eu, иначе data_region
+    // разошёлся бы с базой (семья «kz1» в базе eu)
+    const dataRegion = routedRegion(defaultRegionFor(input.region, defaultsMap(await sqlRegionDefaults(this.db))));
     // Семья и рассказчик — одной транзакцией: сбой рассказчика откатывает и семью (раньше — удаление «руками»).
     const created = await withTx(this.db, async (tx) => {
       const family = await step("создание семьи", () =>

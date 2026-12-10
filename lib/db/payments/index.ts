@@ -3,7 +3,8 @@ import "server-only";
 // repo_sql или prod: true в lib/db/sql/areas.ts, и задан DATABASE_URL); иначе supabase-js; без базы — память процесса
 // (локально без Supabase и в тестах; переживает горячую перезагрузку в dev).
 import { MemoryPaymentsStore, type PaymentsStore } from "@/lib/payments/store";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { sqlFor } from "@/lib/db/sql";
 import { SqlPaymentsStore } from "./sql";
 import { SupabasePaymentsStore } from "./supabase";
@@ -16,9 +17,9 @@ export function memoryPaymentsStore(): MemoryPaymentsStore {
 }
 
 export function paymentsStore(): PaymentsStore {
-  const sql = sqlFor("payments");
+  const sql = sqlFor("payments", familyRegion());
   if (sql) return new SqlPaymentsStore(sql);
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion());
   return db ? new SupabasePaymentsStore(db) : memoryPaymentsStore();
 }
 

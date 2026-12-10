@@ -3,16 +3,17 @@ import "server-only";
 // Kysely — если путь SQL (флаг repo_sql или prod: true у области в lib/db/sql/areas.ts, и задан DATABASE_URL); иначе прежний
 // supabase-js; без базы — null (вызывающий берёт память). Документ — docs/REPOSITORY.md §5–§6.
 import type { InterviewRepo } from "@/lib/interview/repo";
-import { getDbOrNull } from "../index";
+import { getDbOrNullFor } from "../index";
+import { familyRegion } from "../region-scope";
 import { sqlFor } from "../sql";
 import { SqlInterviewRepo } from "./sql";
 import { SupabaseInterviewRepo } from "./supabase";
 
 /** Хранилище интервью на базе или null (без базы — память процесса). */
 export function interviewRepo(): InterviewRepo | null {
-  const sql = sqlFor("interview");
+  const sql = sqlFor("interview", familyRegion());
   if (sql) return new SqlInterviewRepo(sql);
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion());
   return db ? new SupabaseInterviewRepo(db) : null;
 }
 

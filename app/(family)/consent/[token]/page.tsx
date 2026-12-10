@@ -6,6 +6,7 @@ import { flagFor } from "@/lib/source-flag";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { ConsentAgree, ConsentDone } from "./ConsentAgree";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Согласие на запись · Книга семьи", robots: { index: false, follow: false } };
@@ -17,6 +18,7 @@ type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ next?
 // Чат 2C-1 (07.12): голосового согласия в пути нет, флаг consent_v2 снят.
 export default async function ConsentPage({ params, searchParams }: Props) {
   const { token } = await params;
+  await toFamilyRegion(token, `/consent/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
   const st = view.storyteller;

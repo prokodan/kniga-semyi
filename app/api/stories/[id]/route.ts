@@ -1,5 +1,6 @@
 import { chapterText, loadStoryTexts } from "@/lib/book/texts";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
@@ -40,7 +41,7 @@ async function bookLangsFor(token: string): Promise<BookLang[] | null> {
 
 /** Казахский текст главы (story_texts); нет — null. */
 async function kkText(storyId: string) {
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion());
   if (!db) return null;
   const rows = await loadStoryTexts(db, [storyId]);
   const kk = chapterText({ id: storyId, text_ru: null, title: null, quote: null, text_ko: null, title_ko: null, quote_ko: null }, rows, "kk");

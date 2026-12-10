@@ -4,7 +4,8 @@ import "server-only";
 // Сборщик, очередь и бот зовут книгу с готовым клиентом supabase-js (bookRepoFor(db)): на пути SQL клиент не нужен для
 // запросов (файлы аудио — через порт хранилища, он по-прежнему берёт клиент). Документ — docs/REPOSITORY.md §5–§6.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getDbOrNull } from "../index";
+import { getDbOrNullFor } from "../index";
+import { familyRegion } from "../region-scope";
 import { sqlFor, type Db } from "../sql";
 import { SqlBookRepo } from "./sql";
 import { SupabaseBookRepo } from "./supabase";
@@ -14,9 +15,9 @@ export type BookBackend = { kind: "sql"; sql: Db } | { kind: "supabase"; db: Sup
 
 /** Путь области: Kysely, supabase-js или null (нет базы — память процесса). */
 export function bookBackend(): BookBackend | null {
-  const sql = sqlFor("book");
+  const sql = sqlFor("book", familyRegion());
   if (sql) return { kind: "sql", sql };
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion());
   return db ? { kind: "supabase", db } : null;
 }
 
@@ -29,7 +30,7 @@ export function bookRepoOrNull(): BookRepo | null {
 
 /** Хранилище книги для кода, которому клиент передали (сборщик, очередь): Kysely на пути SQL, иначе этот клиент. */
 export function bookRepoFor(db: SupabaseClient): BookRepo {
-  const sql = sqlFor("book");
+  const sql = sqlFor("book", familyRegion());
   return sql ? new SqlBookRepo(sql) : new SupabaseBookRepo(db);
 }
 

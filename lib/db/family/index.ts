@@ -3,7 +3,8 @@ import "server-only";
 // Kysely — если путь SQL (флаг repo_sql или prod: true у области в lib/db/sql/areas.ts, и задан DATABASE_URL); иначе прежний
 // supabase-js; без базы — null (вызывающий берёт память). Документ — docs/REPOSITORY.md §5–§6.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getDbOrNull } from "../index";
+import { getDbOrNullFor } from "../index";
+import { familyRegion } from "../region-scope";
 import { sqlFor, type Db } from "../sql";
 import { tokenConfig, TokenService, tokenService } from "../tokens";
 import type { FamilyStore } from "./types";
@@ -15,9 +16,9 @@ export type FamilyBackend = { kind: "sql"; sql: Db } | { kind: "supabase"; db: S
 
 /** Путь области: Kysely, supabase-js или null (нет базы — память процесса). */
 export function familyBackend(): FamilyBackend | null {
-  const sql = sqlFor("family");
+  const sql = sqlFor("family", familyRegion());
   if (sql) return { kind: "sql", sql };
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion());
   return db ? { kind: "supabase", db } : null;
 }
 

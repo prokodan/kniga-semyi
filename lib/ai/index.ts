@@ -3,7 +3,8 @@ import "server-only";
 //   import { ai } from "@/lib/ai";
 //   const chapter = await ai.run("edit", { transcript, storytellerName, questionText, block });
 // Ошибка AiUnavailableError → поставить историю в очередь / режим сцены (I2, I12).
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor, routedRegion } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { aiStoreFor } from "@/lib/db/ai";
 import { env, isAiUsageSinkEnabled, supabaseRef, usageEnv } from "@/lib/env";
 import { withStageFallback } from "@/lib/stage";
@@ -11,12 +12,16 @@ import { createRouter, type AiRouter } from "./router";
 import { SharedUsageStore } from "./shared-usage";
 import { MemoryStore, type AiStore } from "./store";
 
-let store: AiStore | null = null;
-let router: AiRouter | null = null;
+// А2г-2 (#980): у региона данных свои ai_routes, ai_usage и ai_cache — хранилище и роутер на регион семьи запроса
+// (familyRegion(); без семьи / без regions_v1 — eu, как раньше: один экземпляр на процесс).
+const stores = new Map<string, AiStore>();
+const routers = new Map<string, AiRouter>();
 
 export function getAiStore(): AiStore {
+  const region = routedRegion(familyRegion());
+  let store = stores.get(region) ?? null;
   if (!store) {
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(region);
     store = db ? aiStoreFor(db, usageEnv() === "staging" ? "staging" : undefined) : new MemoryStore();
     // #211: превью (staging) шлёт расход в прод и берёт оттуда общий бюджет. Без AI_USAGE_SECRET — как раньше.
     if (db && isAiUsageSinkEnabled()) {
@@ -26,12 +31,15 @@ export function getAiStore(): AiStore {
         sourceRef: supabaseRef(),
       });
     }
+    stores.set(region, store);
   }
   return store;
 }
 
 function getRouter(): AiRouter {
-  router ??= createRouter({ store: getAiStore() });
+  const region = routedRegion(familyRegion());
+  let router = routers.get(region);
+  if (!router) routers.set(region, (router = createRouter({ store: getAiStore() })));
   return router;
 }
 

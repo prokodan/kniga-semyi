@@ -6,6 +6,7 @@ import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · история для самых маленьких", robots: { index: false, follow: false } };
@@ -16,6 +17,7 @@ export const metadata: Metadata = { title: "Книга семьи · истор�
 // Шрифты — Pangolin + Gaegu (те же, что в PDF).
 export default async function LittleStoryPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/extras/${token}/little-story`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const tale = await getTaleView(view.family.id, "little");

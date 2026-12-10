@@ -11,6 +11,7 @@ import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { TalesCards, type LittleCard, type Tale2Card } from "./TalesCards";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сказки и истории · Книга семьи", robots: { index: false, follow: false } };
@@ -19,6 +20,7 @@ const safe = (p: Promise<TaleView>) => p.catch((e: unknown) => (console.warn(`[t
 
 export default async function TalesRoute({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/f/${token}/tales`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
   const ctx = { familyId: fv.family.id, labs: fv.family.labs, source: fv.family.source };

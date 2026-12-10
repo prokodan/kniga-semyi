@@ -10,12 +10,14 @@ import { loadBookView } from "@/lib/book/view/load";
 import { getFamilyByToken } from "@/lib/db/access";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { decidePageAction } from "./actions";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Решения · Книга семьи", robots: { index: false, follow: false } };
 
 export default async function DecisionsRoute({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ decided?: string; undecided?: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/f/${token}/decisions`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const { decided, undecided } = await searchParams;
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;

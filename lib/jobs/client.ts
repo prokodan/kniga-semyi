@@ -2,7 +2,8 @@ import "server-only";
 // А2б (флаг jobs_v2): поставить задание из кода сайта и подтолкнуть тик. Без реестра (lib/jobs/registry.ts тянет код
 // всех заданий) — этим модулем пользуются горячие места (отметки сборки глав), им нужен только insert.
 import { after } from "next/server";
-import { getDb, getDbFor, getDbOrNull } from "@/lib/db";
+import { getDb, getDbFor, getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { restJobStore } from "@/lib/db/jobs";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
@@ -64,7 +65,7 @@ export function afterResponse(fn: () => Promise<void>): void {
  * Ошибку вставки отдаёт наверх: вызывающий решает, что делать (обычно — старый путь, его страхует таймер).
  */
 export async function enqueueJob(spec: EnqueueSpec, o: { origin?: string } = {}): Promise<"queued" | "duplicate" | false> {
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion()); // А2г-2: очередь региона семьи запроса (без семьи / без regions_v1 — eu)
   if (!db) return false;
   const now = Date.now();
   const r = await restJobStore(db).enqueue(toRow(spec, now), now);

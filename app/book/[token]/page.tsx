@@ -19,6 +19,7 @@ import { RecipeCard } from "@/components/book/RecipeCard";
 import { conflictKey } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { lastSpellingAt, NAMES_CHANGED_NOTE } from "@/lib/spelling";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
@@ -26,6 +27,7 @@ export const metadata: Metadata = { title: "Книга · Книга семьи"
 // Экран книги /book/<токен семьи>: статус сборки, «открыть / скачать PDF», «собрать / пересобрать».
 export default async function BookPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/book/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family, storyteller } = view;

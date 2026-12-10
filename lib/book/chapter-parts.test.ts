@@ -6,7 +6,8 @@ vi.mock("server-only", () => ({}));
 type Row = Record<string, unknown>;
 const state: { children: Row[]; files: Set<string>; selects: string[]; noPartsColumn: boolean; db: boolean } = { children: [], files: new Set(), selects: [], noPartsColumn: false, db: true };
 
-vi.mock("@/lib/db", () => ({
+vi.mock("@/lib/db", () => {
+  const m = {
   BUCKETS: { audio: "audio", photos: "photos" },
   getDbOrNull: () => {
     if (!state.db) return null;
@@ -35,7 +36,10 @@ vi.mock("@/lib/db", () => ({
       },
     };
   },
-}));
+  };
+  // А2г-2: селекторы берут базу региона семьи запроса — в тесте всегда eu
+  return { ...m, getDbOrNullFor: () => m.getDbOrNull(), routedRegion: () => "eu" };
+});
 
 import { chapterAudioParts, chapterFiles, recordingFiles } from "./chapter";
 

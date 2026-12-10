@@ -9,6 +9,7 @@ import { loadPriceBook, paidBookView, paymentsV2, serverPayments, soonFrom } fro
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { TaleBuy } from "./TaleBuy";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · допы", robots: { index: false, follow: false } };
@@ -19,6 +20,7 @@ const cta = "button flex min-h-12 items-center justify-center rounded-button bg-
 // /extras/<token> — после демо-оплаты: «оплачено (демо)», сказка для внуков (I8) и «скоро»-карточки.
 export default async function ExtrasPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tale?: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/extras/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
 

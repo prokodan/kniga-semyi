@@ -4,7 +4,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { continueInBackground } from "@/lib/pipeline/chain";
 import { loadStoryTexts } from "@/lib/book/texts";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { langsDbRepo } from "@/lib/db/api";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { effectiveBookLangs, pendingTranslations } from "@/lib/pipeline/langs";
@@ -25,7 +26,7 @@ export async function writeBookLangs(familyId: Uuid, langs: BookLang[]): Promise
     await repo.setBookLangs(familyId, langs);
     const stories = await repo.readyStories(familyId);
     // story_texts — область lib/book (№ 5): читает прежним клиентом; нет клиента / таблицы — пусто, остаются колонки глав
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(familyRegion());
     const rows = db ? await loadStoryTexts(db, stories.map((s) => s.id)) : [];
     const target = effectiveBookLangs({ book_langs: langs }, true);
     queued = stories

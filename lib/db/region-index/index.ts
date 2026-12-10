@@ -1,0 +1,169 @@
+import "server-only";
+// А2г-2 (#981, ADR 0001 §3.1–§3.2): глобальные индексы — где семья, где ссылка, где аккаунт. Флаг regions_v1 (global,
+// в Production выключен): выключен — ни записи, ни поиска, всё eu, как раньше. Строки нет — eu: семьи и аккаунты до
+// индекса созданы без маршрутизации и физически лежат в eu, дозаливка не нужна.
+//
+// Где живёт индекс: глобальная часть = стек eu (область regionIndex, prod: true: Kysely на DATABASE_URL, иначе supabase-js).
+// Копия индекса в каждом регионе (ADR §3.3, раз в 60 с) — с появлением kz1 (А2в / А6); до того kz1-контейнер читал бы
+// индекс своей базы — вопрос в PR #981.
+//
+// Ключи — те же HMAC, что в регионе (без новых секретов): ссылка — hashToken(TOKEN_PEPPER) = family_tokens.token_hash;
+// аккаунт — emailHmac(AUTH_PEPPER) = accounts.email_hmac. Поэтому перцы должны совпадать во всех регионах (иначе
+// переехавшая ссылка не проверится и в самом регионе) — docs/REGIONS.md §5.
+//
+// Сбой индекса не роняет вход и создание: поиск → null (eu; семья не своего региона тогда «ссылка не подходит» — без
+// утечки, eu её не знает), запись → строка в лог без значений.
+import { authEnv } from "@/lib/auth/config";
+import { emailHmac } from "@/lib/auth/core";
+import { flag } from "@/lib/flags";
+import { DEFAULT_DATA_REGION, isRegionId } from "@/lib/regions";
+import { getDbOrNull, routedRegion } from "../index";
+import { sqlFor } from "../sql";
+import { hashToken } from "../token-core";
+import { tokenConfig } from "../token-service";
+import { MemoryRegionIndex, SqlRegionIndex, SupabaseRegionIndex, type IndexMove, type RegionIndexStore } from "./store";
+
+export * from "./store";
+
+/** Индексы пишутся и читаются (флаг regions_v1). */
+export const regionIndexOn = (): boolean => flag("regions_v1");
+
+const g = globalThis as { __regionIndexMemory?: MemoryRegionIndex; __regionIndexForTests?: RegionIndexStore | null };
+
+/** Только тесты: подменить хранилище индекса (null — вернуть выбор по окружению). */
+export function setRegionIndexForTests(store: RegionIndexStore | null): void {
+  g.__regionIndexForTests = store;
+  regionCache.clear();
+}
+
+/** Хранилище глобального индекса: Kysely (DATABASE_URL), supabase-js или память процесса (локально без базы). */
+export function regionIndexStore(): RegionIndexStore {
+  if (g.__regionIndexForTests) return g.__regionIndexForTests;
+  const sql = sqlFor("regionIndex"); // без региона — глобальная часть (стек eu)
+  if (sql) return new SqlRegionIndex(sql);
+  const db = getDbOrNull();
+  if (db) return new SupabaseRegionIndex(db);
+  return (g.__regionIndexMemory ??= new MemoryRegionIndex());
+}
+
+// ---------------------------------------------------------------- кэш поиска (60 с, как копия индекса в ADR §3.1)
+
+const CACHE_MS = 60_000;
+const CACHE_MAX = 5_000;
+/** Ключ — «вид:HMAC» или «family:id»; значение — регион или null («строки нет» тоже кэшируется). */
+const regionCache = new Map<string, { region: string | null; at: number }>();
+
+async function cached(key: string, load: () => Promise<string | null>): Promise<string | null> {
+  const now = Date.now();
+  const hit = regionCache.get(key);
+  if (hit && now - hit.at < CACHE_MS) return hit.region;
+  let region: string | null = null;
+  try {
+    const r = await load();
+    region = isRegionId(r) ? r : null;
+  } catch (e) {
+    console.warn("[regions] индекс:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    return null; // сбой не кэшируем
+  }
+  if (regionCache.size >= CACHE_MAX) regionCache.clear();
+  regionCache.set(key, { region, at: now });
+  return region;
+}
+
+function forget(keys: string[]): void {
+  for (const k of keys) regionCache.delete(k);
+}
+
+// ---------------------------------------------------------------- ключи
+
+/** HMAC токена ссылки = family_tokens.token_hash (TOKEN_PEPPER). Перца нет (старый режим ссылок) — null: индекса нет. */
+export function tokenHmac(token: string): string | null {
+  const pepper = tokenConfig().pepper;
+  return pepper ? hashToken(token, pepper) : null;
+}
+
+/** HMAC почты = accounts.email_hmac (AUTH_PEPPER). Вход не настроен — null. */
+export function loginHmac(email: string): string | null {
+  const e = authEnv();
+  return e.ok ? emailHmac(e.keys.pepper, email) : null;
+}
+
+// ---------------------------------------------------------------- поиск
+
+/** Регион данных семьи по ссылке. null — флаг выключен, перца нет, строки нет или сбой (тогда — eu). */
+export async function regionForToken(token: string | null | undefined): Promise<string | null> {
+  if (!token || !regionIndexOn()) return null;
+  const h = tokenHmac(token);
+  return h ? cached(`token:${h}`, () => regionIndexStore().token(h)) : null;
+}
+
+/** Регион данных семьи по id (служебные вызовы, kick, фон). null — флаг выключен, строки нет или сбой. */
+export async function regionForFamily(familyId: string | null | undefined): Promise<string | null> {
+  if (!familyId || !regionIndexOn()) return null;
+  const id = familyId.toLowerCase();
+  return cached(`family:${id}`, async () => (await regionIndexStore().family(id))?.region ?? null);
+}
+
+/** Регион аккаунта по почте (вход на глобальном хосте). null — флаг выключен, вход не настроен, строки нет или сбой. */
+export async function regionForLogin(email: string | null | undefined): Promise<string | null> {
+  if (!email || !regionIndexOn()) return null;
+  const h = loginHmac(email);
+  return h ? cached(`login:${h}`, () => regionIndexStore().account(h)) : null;
+}
+
+// ---------------------------------------------------------------- запись (best effort: сбой — строка в лог)
+
+async function quietly(what: string, run: () => Promise<void>): Promise<boolean> {
+  try {
+    await run();
+    return true;
+  } catch (e) {
+    console.warn(`[regions] ${what}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    return false;
+  }
+}
+
+/** Новая семья: family_index (регион, куда физически легли данные: routedRegion — флаг выключен → не пишем вовсе). */
+export async function indexFamily(familyId: string, dataRegion: string | null | undefined): Promise<boolean> {
+  if (!regionIndexOn()) return false;
+  const region = routedRegion(dataRegion);
+  const id = familyId.toLowerCase();
+  const ok = await quietly("family_index", () => regionIndexStore().putFamily(id, region));
+  forget([`family:${id}`]);
+  return ok;
+}
+
+/** Новая ссылка семьи (создание, перевыпуск, ссылка киоска): token_index по её хэшу. Семья — тоже (если строки ещё нет). */
+export async function indexTokenHash(tokenHash: string, familyId: string, dataRegion: string | null | undefined): Promise<boolean> {
+  if (!regionIndexOn()) return false;
+  const region = routedRegion(dataRegion);
+  const id = familyId.toLowerCase();
+  const ok = await quietly("token_index", async () => {
+    const s = regionIndexStore();
+    await s.putFamily(id, region);
+    await s.putTokens([tokenHash], region);
+  });
+  forget([`token:${tokenHash}`, `family:${id}`]);
+  return ok;
+}
+
+/** Новый аккаунт (#982): account_index HMAC(почта) → регион, где создан аккаунт (регион этой выкладки). */
+export async function indexAccount(email: string, region: string = DEFAULT_DATA_REGION): Promise<boolean> {
+  if (!regionIndexOn()) return false;
+  const h = loginHmac(email);
+  if (!h || !isRegionId(region)) return false;
+  const ok = await quietly("account_index", () => regionIndexStore().putAccount(h, region));
+  forget([`login:${h}`]);
+  return ok;
+}
+
+/**
+ * Переезд семьи (А6, состояние «switching»): одна операция сравнения-и-замены family_index + ссылки и аккаунты семьи.
+ * Ошибка — исключение (переезд решает сам, повторять или откатывать). Кэш поиска этого процесса сбрасывается; в других
+ * процессах — до 60 с старый регион, там семья помечена «переехала» и отдаёт 308 (А6).
+ */
+export async function moveFamilyIndex(m: IndexMove): Promise<boolean> {
+  const moved = await regionIndexStore().move(m);
+  forget([`family:${m.familyId.toLowerCase()}`, ...m.tokenHmacs.map((h) => `token:${h}`), ...(m.loginHmacs ?? []).map((h) => `login:${h}`)]);
+  return moved;
+}

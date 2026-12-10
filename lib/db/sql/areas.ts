@@ -67,6 +67,11 @@ export const SQL_AREAS = {
    * схемы keystore нет и не будет) — сразу prod: true. Само шифрование файлов закрыто флагом files_enc.
    */
   keys: { prod: true, chat: "А4-1" },
+  /**
+   * А2г-2 (#981): глобальные индексы «где лежит» — family_index, token_index, account_index (lib/db/region-index). Только HMAC
+   * и id, без ПД. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом regions_v1.
+   */
+  regionIndex: { prod: true, chat: "А2г-2" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

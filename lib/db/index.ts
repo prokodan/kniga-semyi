@@ -2,7 +2,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { flag } from "@/lib/flags";
-import { DEFAULT_DATA_REGION, missingRegionEnv, regionEnv, regionInfo } from "@/lib/regions";
+import { DEFAULT_DATA_REGION, missingRegionEnv, regionEnv, regionInfo, type RegionInfo } from "@/lib/regions";
 
 // Серверный клиент Supabase с service-ключом. Владелец — Z6.
 // Браузер никогда не ходит в базу напрямую: только через app/api/* и server actions.
@@ -52,14 +52,20 @@ export function routedRegion(dataRegion: string | null | undefined): string {
 
 const regionClients = new Map<string, SupabaseClient>();
 
-/** Клиент базы региона данных семьи (`families.data_region`). eu / флаг выключен — getDb(). */
-export function getDbFor(dataRegion: string | null | undefined): SupabaseClient {
-  const id = routedRegion(dataRegion);
-  if (id === DEFAULT_DATA_REGION) return getDb();
+/** Регион (не eu) известен реестру, активен и настроен — его описание; иначе RegionUnavailableError. */
+export function usableRegion(id: string): RegionInfo {
   const info = regionInfo(id);
   if (!info) throw new RegionUnavailableError(id, "unknown");
   if (info.status !== "active") throw new RegionUnavailableError(id, "planned");
   if (missingRegionEnv(info, process.env).length) throw new RegionUnavailableError(id, "not_configured");
+  return info;
+}
+
+/** Клиент базы региона данных семьи (`families.data_region`). eu / флаг выключен — getDb(). */
+export function getDbFor(dataRegion: string | null | undefined): SupabaseClient {
+  const id = routedRegion(dataRegion);
+  if (id === DEFAULT_DATA_REGION) return getDb();
+  const info = usableRegion(id);
   let c = regionClients.get(id);
   if (!c) {
     c = createClient(regionEnv(info, "SUPABASE_URL", process.env)!, regionEnv(info, "SUPABASE_SERVICE_ROLE_KEY", process.env)!, {
@@ -68,6 +74,15 @@ export function getDbFor(dataRegion: string | null | undefined): SupabaseClient 
     regionClients.set(id, c);
   }
   return c;
+}
+
+/**
+ * А2г-2 (#980): клиент базы региона или null (базы нет — вызывающий живёт на памяти, как с getDbOrNull()). eu / флаг
+ * выключен — ровно getDbOrNull(); другой регион — getDbFor (не настроен — RegionUnavailableError, не чужая база).
+ * Селекторы областей семьи зовут его с familyRegion() (lib/db/region-scope.ts).
+ */
+export function getDbOrNullFor(dataRegion: string | null | undefined): SupabaseClient | null {
+  return routedRegion(dataRegion) === DEFAULT_DATA_REGION ? getDbOrNull() : getDbFor(dataRegion);
 }
 
 export const BUCKETS = {

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { getFamilyByToken } from "@/lib/db/access";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сохранить книгу · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Сохранить книгу · К�
 export default async function ClaimPage({ params }: { params: Promise<{ token: string }> }) {
   if (!accountsOn()) notFound();
   const { token } = await params;
+  await toFamilyRegion(token, `/account/claim/${token}`); // А2г-2 (#982): аккаунт — в регионе семьи, привязка — на его хосте
   const view = await getFamilyByToken(token);
   if (!view) notFound();
   const a = authService();

@@ -3,14 +3,26 @@
 import "server-only";
 import { DEFAULT_DATA_REGION, regionEnvSource, regionInfo } from "@/lib/regions";
 import { getDbFor, getDbOrNull, routedRegion } from "../index";
+import { familyRegion } from "../region-scope";
 import { filesEncState, getObjectStore, getObjectStoreOrNull, s3ConfigFromEnv, storageDriver, S3ObjectStore, SupabaseObjectStore, withFileEncryption } from "./index";
 import type { ObjectStore } from "./types";
 
-/** Хранилище или null (локально без настройки — вызывающий код живёт на памяти, как при `getDbOrNull() === null`). */
-export const objectStoreOrNull = (): ObjectStore | null => getObjectStoreOrNull(getDbOrNull());
+const euStore = (): ObjectStore => getObjectStore(getDbOrNull());
 
-/** Хранилище или исключение. */
-export const objectStore = (): ObjectStore => getObjectStore(getDbOrNull());
+/**
+ * Хранилище или null (локально без настройки — вызывающий код живёт на памяти, как при `getDbOrNull() === null`).
+ * А2г-2 (#980): регион семьи запроса (familyRegion(); без семьи / без regions_v1 — eu, ровно как раньше).
+ */
+export const objectStoreOrNull = (): ObjectStore | null => {
+  const r = familyRegion();
+  return routedRegion(r) === DEFAULT_DATA_REGION ? getObjectStoreOrNull(getDbOrNull()) : objectStoreFor(r);
+};
+
+/** Хранилище или исключение (регион семьи запроса — как objectStoreOrNull). */
+export const objectStore = (): ObjectStore => {
+  const r = familyRegion();
+  return routedRegion(r) === DEFAULT_DATA_REGION ? euStore() : objectStoreFor(r);
+};
 
 const regionS3 = new Map<string, S3ObjectStore>();
 
@@ -21,7 +33,7 @@ const regionS3 = new Map<string, S3ObjectStore>();
  */
 export function objectStoreFor(dataRegion: string | null | undefined): ObjectStore {
   const id = routedRegion(dataRegion);
-  if (id === DEFAULT_DATA_REGION) return objectStore();
+  if (id === DEFAULT_DATA_REGION) return euStore();
   const db = getDbFor(id); // проверка «регион активен и настроен»
   const src = regionEnvSource(regionInfo(id)!, process.env);
   if (storageDriver(src) === "s3") {

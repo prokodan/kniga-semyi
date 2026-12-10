@@ -11,6 +11,7 @@ import { TreeView } from "@/components/book/TreeView";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { treeAction, treePhotoAction } from "./actions";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Древо семьи · Книга семьи", robots: { index: false, follow: false } };
@@ -25,6 +26,7 @@ export default async function TreePage({
   searchParams: Promise<{ book?: string; open?: string; focus?: string }>;
 }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/f/${token}/tree`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const { book, open, focus } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;

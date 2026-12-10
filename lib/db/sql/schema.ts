@@ -21,6 +21,13 @@ export interface AccessLog {
   ip_hash: string | null;
 }
 
+export interface AccountIndex {
+  login_hmac: string;
+  region: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface Accounts {
   id: Generated<string>;
   email_hmac: string;
@@ -312,6 +319,15 @@ export interface FamilyEntities {
   photo_url: string | null;
   name_kk: string | null;
   birth_place: string | null;
+}
+
+export interface FamilyIndex {
+  family_id: string;
+  region: string;
+  epoch: Generated<number>;
+  state: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface FamilyMembers {
@@ -749,6 +765,13 @@ export interface TaleAccess {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface TokenIndex {
+  token_hmac: string;
+  region: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface VoiceClips {
   hash: string;
   kind: string;
@@ -808,6 +831,7 @@ export interface VoiceSettings {
 
 export interface DB {
   access_log: AccessLog;
+  account_index: AccountIndex;
   accounts: Accounts;
   ai_cache: AiCache;
   ai_providers: AiProviders;
@@ -831,6 +855,7 @@ export interface DB {
   family_consents: FamilyConsents;
   family_decisions: FamilyDecisions;
   family_entities: FamilyEntities;
+  family_index: FamilyIndex;
   family_members: FamilyMembers;
   family_payers: FamilyPayers;
   family_relations: FamilyRelations;
@@ -863,6 +888,7 @@ export interface DB {
   story_texts: StoryTexts;
   storytellers: Storytellers;
   tale_access: TaleAccess;
+  token_index: TokenIndex;
   voice_clips: VoiceClips;
   voice_events: VoiceEvents;
   voice_library: VoiceLibrary;
