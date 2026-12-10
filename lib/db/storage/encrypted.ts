@@ -35,7 +35,7 @@ import {
   type FileHeader,
 } from "./crypto";
 import { MEDIA_PREFIX, MEDIA_UPLOAD_PREFIX, signMedia, UPLOAD_PART_BYTES, type MediaPutClaim } from "./media";
-import { ObjectStoreError, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+import { ObjectStoreError, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
 
 /**
  * Бакеты с содержимым семьи (ADR 0002 §3): аудио (рассказы, согласие, копии для iPhone), фото, PDF книг и архив экспорта
@@ -325,6 +325,22 @@ export class EncryptedObjectStore implements ObjectStore {
   list(bucket: string, folder: string, o?: { limit?: number; offset?: number }): Promise<ObjectEntry[]> {
     return this.inner.list(bucket, folder, o);
   }
+  /**
+   * #1049: склейка на стороне хранилища — только для открытых файлов. Зашифрованный файл — это заголовок и блоки, у которых
+   * в nonce номер блока, а в AAD признак «последний» и заголовок: шифртекст кусков в один зашифрованный файл не склеить, поэтому
+   * для файла семьи при включённом шифровании, а также когда источник уже шифртекст (флаг включали посреди сбора) — `false`:
+   * вызывающий склеивает потоком через get / putStream (расшифровка → шифрование). Источник не найден — ошибка, как у адаптера.
+   */
+  async compose(bucket: string, sources: string[], to: string, o: ComposeOptions): Promise<boolean> {
+    if (this.writeFamily(bucket, to, o)) return false;
+    for (const p of sources) {
+      const h = await this.readHeader(bucket, p);
+      if (h === undefined) throw new ObjectStoreError("Object not found: источник склейки", "compose");
+      if (h !== null) return false;
+    }
+    return this.inner.compose(bucket, sources, to, o);
+  }
+
   /** Копия байт в байт: AAD не привязан к пути, копия читается тем же ключом семьи. */
   copy(bucket: string, from: string, to: string): Promise<void> {
     return this.inner.copy(bucket, from, to);

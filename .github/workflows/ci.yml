@@ -170,11 +170,14 @@ jobs:
           [ -n "$key" ] || { echo "::error::supabase start не поднял стек — см. лог выше"; exit 1; }
           # Ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта.
           echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
-      # #956: контракт порта ObjectStore (lib/db/storage/contract.ts) на настоящем S3 — MinIO в docker на время job.
+      # #956 (А3б): контракт порта ObjectStore (lib/db/storage/contract.ts) на настоящем S3 — MinIO в docker на время job.
+      # Это ОТДЕЛЬНЫЙ тестовый проект vitest (vitest.s3.config.ts, `npm run test:s3`; файлы *.s3test.ts, основной `npm test`
+      # их не видит): контракт без шифрования и с шифрованием файлов семьи, putStream multipart частями 5 МиБ, Range через
+      # границы частей, подписанные ссылки по HTTP (GET / PUT), серверная склейка compose (UploadPartCopy). Бюджет — +2 мин job.
       # MinIO с 2025 не публикует свежие образы (quay.io/minio/minio:latest отвечает 401) — берём последний выпуск
       # сообщества по тегу: Docker Hub, запасной quay.io. Образ не скачался — предупреждение (внешний реестр не должен
       # красить все PR), а вот красный контракт на поднятом MinIO — ошибка. Порт не 9000 (на своём раннере может быть
-      # занят), ключи разовые на прогон. Бакет kniga-contract тест создаёт сам.
+      # занят), ключи разовые на прогон. Бакеты kniga-contract и books тест создаёт сам.
       - name: MinIO → контракт ObjectStore на S3 (#956)
         if: env.DOCS_ONLY != 'true'
         run: |
@@ -198,7 +201,10 @@ jobs:
           echo "MINIO_NAME=$name" >> "$GITHUB_ENV"
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:19000/minio/health/ready > /dev/null 2>&1 && break; sleep 1; done
           curl -fsS http://127.0.0.1:19000/minio/health/ready > /dev/null || { docker logs "$name" | tail -n 20; echo "::error::MinIO не поднялся за 60 с"; exit 1; }
-          S3_TEST_ENDPOINT=http://127.0.0.1:19000 S3_TEST_ACCESS_KEY="$user" S3_TEST_SECRET_KEY="$pass" npx vitest run lib/db/storage
+          echo "::add-mask::$pass"
+          started=$(date +%s)
+          S3_TEST_ENDPOINT=http://127.0.0.1:19000 S3_TEST_ACCESS_KEY="$user" S3_TEST_SECRET_KEY="$pass" npm run test:s3
+          echo "контракт на MinIO: $(( $(date +%s) - started )) с (бюджет job +2 мин, #956)"
       - name: Остановить MinIO
         if: always() && env.MINIO_NAME != ''
         run: docker rm -f "$MINIO_NAME" > /dev/null 2>&1 || true

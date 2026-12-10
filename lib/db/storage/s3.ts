@@ -1,7 +1,7 @@
 // Адаптер S3-совместимого хранилища (Yandex Object Storage для kz1, MinIO в тестах, Supabase Storage по S3-протоколу).
 // SDK грузится лениво — при STORAGE_DRIVER=supabase (по умолчанию) @aws-sdk в процесс не попадает.
 import type { S3Client } from "@aws-sdk/client-s3";
-import { joinPath, ObjectStoreError, trimSlashes, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+import { joinPath, ObjectStoreError, trimSlashes, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
 
 export interface S3Config {
   endpoint?: string;
@@ -16,9 +16,57 @@ export interface S3Config {
   publicBaseUrl?: string;
   /** Часть multipart в `putStream` (по умолчанию 8 МБ; у S3 не меньше 5 МБ, кроме последней). Тесты ставят меньше. */
   multipartBytes?: number;
+  /** `compose`: наименьшая часть, кроме последней (у S3 и MinIO — 5 МиБ; тесты на заглушке ставят меньше). */
+  composeMinPartBytes?: number;
+  /** `compose`: самый большой кусок одного UploadPartCopy (по умолчанию 64 МиБ — копии идут по 4 параллельно). */
+  composeCopyBytes?: number;
 }
 
 const MULTIPART_BYTES = 8 * 1024 * 1024;
+/** Нижняя граница части multipart у S3 (все части, кроме последней). */
+export const S3_MIN_PART_BYTES = 5 * 1024 * 1024;
+const COMPOSE_COPY_BYTES = 64 * 1024 * 1024;
+const COMPOSE_CONCURRENCY = 4;
+
+/** Кусок источника (`src` — номер в списке) или хвост из памяти. */
+export type ComposePiece = { src: number; from: number; to: number } | { tail: true; len: number };
+/** Одна часть multipart: серверная копия куска одного файла или байты (границы файлов и хвост — читаются и отправляются). */
+export type ComposePart = { copy: { src: number; from: number; to: number } } | { bytes: ComposePiece[] };
+
+/**
+ * План склейки (чистая функция — проверяется тестом на инвариантах): как разложить `sizes` + хвост по частям multipart, чтобы
+ * каждая часть, кроме последней, была не меньше `min`. Что ≥ min и стоит на «чистой» границе — копируется на стороне S3 кусками
+ * не больше `copyMax`; мелкое и склейки на границах файлов (не больше `min` байт на границу) — читается и уходит байтами.
+ */
+export function planCompose(sizes: number[], tail: number, min: number, copyMax: number): ComposePart[] {
+  const parts: ComposePart[] = [];
+  let pend: ComposePiece[] = [];
+  let pendLen = 0;
+  const flush = () => {
+    if (pend.length) parts.push({ bytes: pend });
+    pend = [];
+    pendLen = 0;
+  };
+  sizes.forEach((size, src) => {
+    let off = 0;
+    while (off < size) {
+      if (pendLen === 0 && size - off >= min) {
+        const n = Math.min(size - off, copyMax);
+        parts.push({ copy: { src, from: off, to: off + n - 1 } });
+        off += n;
+        continue;
+      }
+      const want = pendLen === 0 ? size - off : Math.min(size - off, min - pendLen);
+      pend.push({ src, from: off, to: off + want - 1 });
+      pendLen += want;
+      off += want;
+      if (pendLen >= min) flush();
+    }
+  });
+  if (tail > 0) pend.push({ tail: true, len: tail });
+  flush();
+  return parts;
+}
 
 /** Читатель «до n байт»: копит куски потока, остаток переносит в следующий вызов. */
 function chunker(body: ReadableStream<Uint8Array>) {
@@ -238,6 +286,89 @@ export class S3ObjectStore implements ObjectStore {
       );
     } catch (e) {
       fail("copy", e);
+    }
+  }
+
+  /**
+   * #1049: склейка на стороне S3 — multipart, где куски файлов-источников копирует сам S3 (UploadPartCopy), а через приложение
+   * идут только границы файлов (не больше 5 МиБ на границу) и хвост. Любая часть, кроме последней, ≥ `composeMinPartBytes`
+   * (иначе S3 отвечает EntityTooSmall): план — `planCompose`. Сбой — AbortMultipartUpload и исключение.
+   * Итог маленький (меньше одной части) — обычный PutObject из прочитанных байт.
+   */
+  async compose(bucket: string, sources: string[], to: string, o: ComposeOptions): Promise<boolean> {
+    const { sdk, client } = await this.lib();
+    const min = Math.max(1, this.cfg.composeMinPartBytes ?? S3_MIN_PART_BYTES);
+    const tail = o.tail ?? new Uint8Array(0);
+    const infos = await Promise.all(sources.map((p) => this.head(bucket, p)));
+    const sizes = infos.map((i, n) => {
+      if (!i) throw new ObjectStoreError(`Object not found: источник ${n + 1} из ${sources.length}`, "compose");
+      return i.size;
+    });
+    if (o.upsert === false && (await this.head(bucket, to))) throw new ObjectStoreError("The resource already exists", "compose");
+    const total = sizes.reduce((a, b) => a + b, 0) + tail.length;
+    const readRange = async (src: number, from: number, last: number): Promise<Uint8Array> => {
+      const r = await this.get(bucket, sources[src]!, { range: [from, last] });
+      if (!r) throw new ObjectStoreError("Object not found", "compose");
+      const bytes = new Uint8Array(await new Response(r.body).arrayBuffer());
+      if (bytes.length !== last - from + 1) throw new ObjectStoreError("источник изменился во время склейки", "compose");
+      return bytes;
+    };
+    const bytesOf = async (pieces: ComposePiece[]): Promise<Uint8Array> =>
+      new Uint8Array(Buffer.concat(await Promise.all(pieces.map((p) => ("tail" in p ? Promise.resolve(tail) : readRange(p.src, p.from, p.to))))));
+
+    if (total < min) {
+      // одной части достаточно: читать нечего экономить
+      const whole = planCompose(sizes, tail.length, total + 1, total + 1)[0]; // порог выше всего — одна часть «байтами»
+      await this.put(bucket, to, whole && "bytes" in whole ? await bytesOf(whole.bytes) : new Uint8Array(0), o);
+      return true;
+    }
+    const plan = planCompose(sizes, tail.length, min, Math.max(min, this.cfg.composeCopyBytes ?? COMPOSE_COPY_BYTES));
+    let uploadId: string | undefined;
+    try {
+      const created = await client.send(
+        new sdk.CreateMultipartUploadCommand({
+          Bucket: this.name(bucket),
+          Key: to,
+          ContentType: o.contentType,
+          ...(o.cacheControl !== undefined ? { CacheControl: `max-age=${o.cacheControl}` } : {}),
+        }),
+      );
+      uploadId = created.UploadId;
+      if (!uploadId) throw new Error("S3 не выдал UploadId");
+      const id = uploadId;
+      const done: { ETag: string; PartNumber: number }[] = new Array(plan.length);
+      let next = 0;
+      const worker = async () => {
+        while (next < plan.length) {
+          const i = next++;
+          const part = plan[i]!;
+          const PartNumber = i + 1;
+          if ("copy" in part) {
+            const c = part.copy;
+            const r = await client.send(
+              new sdk.UploadPartCopyCommand({
+                Bucket: this.name(bucket),
+                Key: to,
+                UploadId: id,
+                PartNumber,
+                CopySource: `${this.name(bucket)}/${sources[c.src]!.split("/").map(encodeURIComponent).join("/")}`,
+                CopySourceRange: `bytes=${c.from}-${c.to}`,
+              }),
+            );
+            done[i] = { ETag: r.CopyPartResult?.ETag ?? "", PartNumber };
+          } else {
+            const body = await bytesOf(part.bytes);
+            const r = await client.send(new sdk.UploadPartCommand({ Bucket: this.name(bucket), Key: to, UploadId: id, PartNumber, Body: body, ContentLength: body.length }));
+            done[i] = { ETag: r.ETag ?? "", PartNumber };
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(COMPOSE_CONCURRENCY, plan.length) }, worker));
+      await client.send(new sdk.CompleteMultipartUploadCommand({ Bucket: this.name(bucket), Key: to, UploadId: id, MultipartUpload: { Parts: done } }));
+      return true;
+    } catch (e) {
+      if (uploadId) await client.send(new sdk.AbortMultipartUploadCommand({ Bucket: this.name(bucket), Key: to, UploadId: uploadId })).catch(() => undefined);
+      return fail("compose", e);
     }
   }
 

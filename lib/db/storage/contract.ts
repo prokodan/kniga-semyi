@@ -11,6 +11,8 @@ export interface ContractOptions {
   root?: string;
   /** Размеры в листинге равны размерам файлов (у зашифрованных — размер шифртекста, проверку пропускаем). */
   listSizes?: boolean;
+  /** Размеры источников для проверки compose (настоящий S3: части меньше 5 МиБ склеиваются на границах — нужны размеры больше). */
+  composeSizes?: number[];
 }
 
 /** Поток из кусков случайной длины — как тело запроса из сети. */
@@ -151,6 +153,35 @@ export function objectStoreContract(
         await s.putStream(b, `${p}/empty.bin`, chunked(new Uint8Array(0)), { contentType: "application/octet-stream" });
         expect((await getBytes(s, b, `${p}/empty.bin`))?.bytes.length).toBe(0);
         await expect(s.putStream(b, `${p}/big.bin`, chunked(enc("x")), { contentType: "audio/webm", upsert: false })).rejects.toBeInstanceOf(ObjectStoreError);
+      }));
+
+    it("compose (#1049): источники по порядку + хвост — те же байты, что при склейке потоком; нет такой операции — false и ничего не записано", () =>
+      run(async (s, b, p) => {
+        const sizes = opts.composeSizes ?? [70_000, 5, 130_000];
+        const srcs = sizes.map((n, i) => noise(n, 20 + i));
+        const tail = enc("хвост-каталог");
+        for (const [i, bytes] of srcs.entries()) await s.put(b, `${p}/part-${i}.bin`, bytes, { contentType: "application/octet-stream" });
+        const names = srcs.map((_, i) => `${p}/part-${i}.bin`);
+        const done = await s.compose(b, names, `${p}/all.zip`, { contentType: "application/zip", tail });
+        if (!done) {
+          expect(await s.head(b, `${p}/all.zip`)).toBeNull(); // не умеет — не писал: вызывающий склеит потоком
+          return;
+        }
+        const want = Buffer.concat([...srcs.map((x) => Buffer.from(x)), Buffer.from(tail)]);
+        const got = await getBytes(s, b, `${p}/all.zip`);
+        expect(got?.bytes.length).toBe(want.length);
+        expect(Buffer.compare(Buffer.from(got!.bytes), want)).toBe(0);
+        expect(got?.contentType).toMatch(/^application\/zip/);
+        expect((await s.head(b, `${p}/all.zip`))?.size).toBe(want.length);
+        for (const n of names) expect((await s.head(b, n))?.size).toBeGreaterThan(0); // источники на месте
+        // без хвоста и с одним источником; пустой хвост — как его отсутствие
+        expect(await s.compose(b, [names[0]!], `${p}/one.bin`, { contentType: "application/octet-stream" })).toBe(true);
+        expect(Buffer.compare(Buffer.from((await getBytes(s, b, `${p}/one.bin`))!.bytes), Buffer.from(srcs[0]!))).toBe(0);
+        // нет источника — ошибка, цель не создана; цель есть и upsert: false — не затирается
+        await expect(s.compose(b, [names[0]!, `${p}/нет.bin`], `${p}/bad.bin`, { contentType: "application/zip" })).rejects.toBeInstanceOf(ObjectStoreError);
+        expect(await s.head(b, `${p}/bad.bin`)).toBeNull();
+        await expect(s.compose(b, names, `${p}/all.zip`, { contentType: "application/zip", upsert: false })).rejects.toBeInstanceOf(ObjectStoreError);
+        expect((await s.head(b, `${p}/all.zip`))?.size).toBe(want.length);
       }));
 
     it("signPut: ссылка на PUT; publicUrl — ссылка с путём", () =>

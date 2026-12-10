@@ -155,6 +155,11 @@ export class SupabaseObjectStore implements ObjectStore {
     if (error) fail("copy", error);
   }
 
+  /** Supabase Storage (REST) серверной склейки не имеет: `false` — вызывающий склеивает потоком, как раньше (#1049). */
+  async compose(): Promise<boolean> {
+    return false;
+  }
+
   async signGet(bucket: string, path: string, ttlSec: number, o?: { downloadName?: string }): Promise<string> {
     const { data, error } = await this.bucket(bucket).createSignedUrl(path, ttlSec, o?.downloadName ? { download: o.downloadName } : undefined);
     if (error || !data) return fail("signGet", error);

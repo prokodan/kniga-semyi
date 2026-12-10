@@ -8,7 +8,10 @@
 //  · порт не знает про шифрование (ADR 0002 §4): его делает обёртка EncryptedObjectStore (./encrypted.ts, А4-1, флаг
 //    files_enc) над любым адаптером — `put` / `putStream` шифруют, `get` / `head` прозрачно расшифровывают, `signGet` /
 //    `signPut` для файлов семьи отдают ссылки на ручки приложения /api/media/… вместо ссылок хранилища;
-//  · `putStream` — запись потоком (#958): память не растёт с размером файла (S3 — multipart частями по 8 МБ).
+//  · `putStream` — запись потоком (#958): память не растёт с размером файла (S3 — multipart частями по 8 МБ);
+//  · `compose` — серверная склейка файлов (#1049, А3б): S3 — multipart с UploadPartCopy (части копирует сам S3, через приложение
+//    идут только границы ≤ 5 МиБ и хвост), memory — в памяти; Supabase Storage такой операции не имеет, обёртка шифрования
+//    файлов семьи — тоже (шифртекст кусков не склеить в один зашифрованный файл): там `false` и вызывающий склеивает потоком.
 
 export class ObjectStoreError extends Error {
   constructor(message: string, readonly op?: string) {
@@ -30,6 +33,11 @@ export interface PutOptions {
    * не читают — только обёртка шифрования. Нет поля и путь не `<uuid семьи>/…` — файл не шифруется (общие и демо-файлы).
    */
   familyId?: string;
+}
+
+export interface ComposeOptions extends PutOptions {
+  /** Байты, которые дописываются после последнего источника (у ZIP — центральный каталог). Идут из памяти вызывающего. */
+  tail?: Uint8Array;
 }
 
 export interface StoredObject {
@@ -80,6 +88,13 @@ export interface ObjectStore {
   list(bucket: string, folder: string, o?: { limit?: number; offset?: number }): Promise<ObjectEntry[]>;
   /** Копия внутри бакета (цели нет — как у Supabase: если есть, ошибка). */
   copy(bucket: string, from: string, to: string): Promise<void>;
+  /**
+   * Склейка файлов бакета в один (#1049): `sources` по порядку + `o.tail`, результат — `to`. `true` — склеено на стороне
+   * хранилища, источники целиком через приложение не читались. `false` — адаптер так не умеет (или не умеет для этих файлов:
+   * шифрование): ничего не записано, вызывающий склеивает потоком (`get` + `putStream`). Нет источника — ошибка. Сбой
+   * серверной склейки (хранилище не поддерживает UploadPartCopy и т. п.) — тоже исключение: вызывающий вправе откатиться на поток.
+   */
+  compose(bucket: string, sources: string[], to: string, o: ComposeOptions): Promise<boolean>;
   /** Подписанная ссылка на чтение; `downloadName` — отдать файлом, не открывать. */
   signGet(bucket: string, path: string, ttlSec: number, o?: { downloadName?: string }): Promise<string>;
   /** Ссылки пачкой: путь → ссылка; файла нет — пути нет в ответе. */
