@@ -209,7 +209,8 @@ jobs:
           for i in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
           cat "$RUNNER_TEMP/pw-pull.log"
           docker image inspect "$PW_IMAGE" > /dev/null || { echo "::error::образ $PW_IMAGE не скачался — см. лог выше"; exit 1; }
-      - name: E2E — seed:demo → семья (iPhone, Android) · киоск (iPad + телефоны, скриншоты) · кабинет · админка
+      # S3b: + путь платящей семьи SaaS v3 (saas — iPhone, repo_sql → Kysely; saas-supabase-js — второй сайт :3001 без repo_sql)
+      - name: E2E — seed:demo → семья (iPhone, Android) · киоск (iPad + телефоны, скриншоты) · кабинет · админка · путь SaaS
         if: env.DOCS_ONLY != 'true'
         # Тесты и сайт (next start) — внутри образа, в сети раннера (база Supabase — на 127.0.0.1) и от пользователя раннера;
         # папка проекта — по тому же пути, что на раннере (пути сборки и ссылки на строки в отчёте совпадают).
@@ -217,7 +218,7 @@ jobs:
           docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
-            "$PW_IMAGE" npx playwright test --project=iphone --project=pixel --project=ipad --project=screens --project=tablet-ipad --project=tablet-android --project=admin
+            "$PW_IMAGE" npx playwright test --project=iphone --project=pixel --project=ipad --project=screens --project=tablet-ipad --project=tablet-android --project=admin --project=saas --project=saas-supabase-js
       # #200: скриншоты киоска на 430×932 / 390×844 / 820×1180 — для PR (артефакт kiosk-screens, 7 дней).
       - name: Скриншоты киоска
         if: env.DOCS_ONLY != 'true' && (always() && hashFiles('e2e-screens/**') != '')

@@ -1,0 +1,317 @@
+// S3b: сквозной путь платящей семьи SaaS v3 (FLAGS_ON=*, AI_MODE=mock) — один сценарий от /start до админки:
+//   /start с почтой → код → владелец (согласие — галочкой там же) → интервью (3 ответа) → глава «Корни» собрана →
+//   /checkout: цифра «Стандарт» 14 900 → повышение до «Полной» 16 900 (доплата 2 000) → печать «Стандарт» с зачётом всего
+//   уплаченного за цифру (39 900 − 16 900 = 23 000) → «Сказка» 6 900 → «Записать книгу для ещё одного родственника» —
+//   вторая книга −20 % (14 900 → 11 920) → /account: демо-чек, заявка на возврат «Сказки», архив собран (ZIP), удаление →
+//   ссылка семьи — «Книга удаляется» → отмена → книга открывается → /admin/families: заявка видна → «Вернуть и снять права».
+//
+// Два прогона одного сценария (playwright.config.ts):
+//   • saas             — iPhone 13 (WebKit), сайт :3000 с FLAGS_ON=* → repo_sql включён: области за флагом идут Kysely;
+//                        тут же «ключевые экраны» на телефоне: без горизонтальной прокрутки, главные кнопки ≥ 48 px, снимки;
+//   • saas-supabase-js — Desktop Chrome, второй сайт :3001 — те же флаги без repo_sql: области `prod: false` идут прежним
+//                        путём supabase-js, как в Production сегодня (auth и cabinet — `prod: true`, всегда Kysely).
+// Семьи создаются только в локальной базе e2e; почты выдуманные (@e2e.test), своя на прогон.
+import { mkdirSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+import { DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
+
+const DIR = "e2e-screens/saas";
+/** Сумма как на экране (formatKzt: неразрывные пробелы), не часть большей: 6 900 ₸ не находится в «16 900 ₸». */
+const KZT = (n: number) => new RegExp(`(?<!\\d)(?<!\\d\\s)${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\\s")}\\s₸`);
+
+const run = Date.now().toString(36);
+const email = (tag: string) => `${tag}-${test.info().project.name}-${run}@e2e.test`;
+
+/** Экран кода (вход, владелец, «код ещё раз»): код из подсказки тестового сайта (MAIL_MODE=dev). */
+async function enterDevCode(page: Page) {
+  const hint = page.getByTestId("dev-code");
+  await expect(hint).toBeVisible();
+  const code = ((await hint.locator("strong").textContent()) ?? "").trim();
+  expect(code).toMatch(/^\d{6}$/);
+  await page.getByTestId("auth-code").fill(code);
+  await page.getByTestId("auth-verify").click();
+}
+
+/** Ключевой экран: нет горизонтальной прокрутки, главные кнопки ≥ 48 px; на iPhone — снимок в e2e-screens/saas/. */
+async function keyScreen(page: Page, name: string, buttons: Locator[] = []) {
+  const { overflow, wide } = await page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    // самые глубокие элементы, вылезающие за экран: тег, классы, начало текста — чтобы по логу CI было видно, что чинить
+    const wide = [...document.querySelectorAll("body *")]
+      .filter((el) => el.getBoundingClientRect().right > w + 1 && ![...el.children].some((c) => c.getBoundingClientRect().right > w + 1))
+      .slice(0, 5)
+      .map((el) => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(/\s+/).slice(0, 4).join(".")} «${(el.textContent ?? "").trim().slice(0, 30)}»`);
+    return { overflow: document.documentElement.scrollWidth - w, wide };
+  });
+  expect(overflow, `${name}: горизонтальная прокрутка — ${wide.join("; ")}`).toBeLessThanOrEqual(1);
+  for (const b of buttons) {
+    const box = await b.boundingBox();
+    expect(box?.height ?? 0, `${name}: кнопка ниже 48 px`).toBeGreaterThanOrEqual(48);
+  }
+  if (test.info().project.name !== "saas") return;
+  mkdirSync(DIR, { recursive: true });
+  await page.screenshot({ path: `${DIR}/${name}.jpg`, type: "jpeg", quality: 60, fullPage: true }).catch(() => undefined);
+}
+
+/** Демо-оплата тарифа на /checkout: выбрать тариф, сверить строку зачёта / скидки и итог, оплатить → допы. */
+async function payPlan(page: Page, token: string, plan: string, want: { total: number; line?: { label: string; kzt: number } }, screen?: string) {
+  await page.goto(`/checkout/${token}`);
+  await page.locator(`input[name="plan"][value="${plan}"]`).check();
+  const bar = page.getByText("Итого", { exact: true }).locator("..").locator("..");
+  await expect(bar.getByText("Итого", { exact: true }).locator("..")).toContainText(KZT(want.total));
+  if (want.line) {
+    const line = bar.getByText(want.line.label, { exact: true }).locator("..");
+    await expect(line).toContainText(KZT(want.line.kzt));
+  }
+  const pay = page.getByRole("button", { name: "Оплатить (демо)" });
+  if (screen) await keyScreen(page, screen, [pay]);
+  await pay.click();
+  await page.waitForURL(new RegExp(`/extras/${token}\\?paid=1`));
+}
+
+/** Действие кабинета, которому нужен свежий код (экспорт, удаление): попросили «код ещё раз» — подтвердить и повторить. */
+async function freshAction(page: Page, me: string, act: () => Promise<void>) {
+  await act();
+  const reauth = page.getByTestId("cabinet-reauth");
+  await expect(page.getByTestId("cabinet-ok").or(reauth)).toBeVisible();
+  if (await reauth.isVisible()) {
+    await reauth.getByTestId("auth-email").fill(me);
+    await reauth.getByTestId("auth-send").click();
+    await enterDevCode(page);
+    await expect(page).toHaveURL(/\/account\/books\/[0-9a-f-]{36}(\?|$)/);
+    await expect(reauth).toHaveCount(0);
+    await act();
+    await expect(page.getByTestId("cabinet-ok")).toBeVisible();
+  }
+}
+
+test("путь платящей семьи: книга → интервью → глава → оплаты и допы → вторая книга → кабинет → админка", async ({ page, browser }) => {
+  test.setTimeout(8 * 60_000);
+  const sqlOn = test.info().project.name === "saas";
+  const me = email("payer");
+  const title = `Книга семьи S3b ${run}`;
+  let token = "";
+
+  await test.step(`/api/health: области за флагом идут ${sqlOn ? "Kysely" : "supabase-js"}`, async () => {
+    const h = (await (await page.request.get("/api/health")).json()) as { flags_on: string[]; sql: { configured: boolean; areas: Record<string, string> } };
+    expect(h.flags_on.includes("repo_sql")).toBe(sqlOn);
+    expect(h.sql.configured).toBe(true);
+    expect(h.sql.areas.family).toBe(sqlOn ? "sql" : "supabase");
+    expect(h.sql.areas.payments).toBe(sqlOn ? "sql" : "supabase");
+    expect(h.sql.areas.auth).toBe("sql"); // prod: true — всегда Kysely
+  });
+
+  await test.step("/start с почтой и согласием → код → владелец книги", async () => {
+    await page.goto("/start");
+    await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Анна");
+    await page.getByLabel("Как назовём книгу?").fill(title);
+    await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
+    await page.getByTestId("start-email").fill(me);
+    const create = page.getByRole("button", { name: "Создать книгу" });
+    await keyScreen(page, "01-start", [create]);
+    await create.click();
+    await expect(page.getByTestId("start-owner-code")).toBeVisible();
+    await enterDevCode(page);
+    await expect(page).toHaveURL(/\/f\/[0-9a-f]+\?new=1/);
+    token = new URL(page.url()).pathname.split("/").pop()!;
+    await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
+    // владелец: полоски «Сделать меня владельцем» нет
+    await expect(page.getByTestId("owner-banner-claim")).toHaveCount(0);
+  });
+
+  await test.step("интервью: три ответа голосом, остальное в «Корнях» — пропустить", async () => {
+    await startFirstStory(page);
+    const h1 = page.getByRole("heading", { level: 1 });
+    const rootsDone = page.getByRole("link", { name: "Посмотреть главу «Корни»" }).or(page.getByRole("heading", { name: "Глава «Корни» записана" }));
+    for (let n = 1; n <= 3; n++) {
+      await expect(h1.first()).toBeVisible({ timeout: 90_000 });
+      if (await rootsDone.first().isVisible()) break;
+      const text = ((await h1.first().textContent()) ?? "").trim();
+      await page.locator('input[type="file"]').setInputFiles(audioFile(`otvet-${n}.wav`, 8));
+      await page.getByRole("button", { name: "Отправить рассказ" }).click();
+      await expect(page.getByText(SAVED_ANY)).toBeVisible(SAVED_WAIT);
+      if (n < 3) await continueAfterChapter(page, { not: text, timeout: 90_000 });
+    }
+    const skip = page.getByRole("button", { name: "Пропустить", exact: true });
+    await expect(async () => {
+      if (await rootsDone.first().isVisible()) return;
+      await skip.click({ timeout: 5000 });
+      await expect(rootsDone.first()).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 120_000, intervals: [300] });
+  });
+
+  await test.step("глава «Корни» собрана", async () => {
+    await page.goto(`/f/${token}/chapter/roots`);
+    const section = page.getByTestId("section-page");
+    await reloadUntil(page, () => expect(section).toHaveAttribute("data-status", "chapter", { timeout: 2000 }), 150_000);
+  });
+
+  await test.step("цифра «Стандарт» 14 900 ₸ (демо)", async () => {
+    await payPlan(page, token, "digital-2", { total: 14_900 }, "02-checkout");
+    await expect(page.getByText(/Цифровая · Стандарт · 14\s900/)).toBeVisible();
+  });
+
+  await test.step("повышение до «Полной» 16 900 ₸: доплата 2 000 ₸", async () => {
+    await payPlan(page, token, "digital-3", { total: 2_000, line: { label: "Зачтён уже оплаченный тариф", kzt: 14_900 } });
+  });
+
+  await test.step("печать «Стандарт» 39 900 ₸ с зачётом уплаченного за цифру (14 900 + 2 000) → 23 000 ₸", async () => {
+    await payPlan(page, token, "print-1", { total: 23_000, line: { label: "Зачтена оплаченная цифровая книга", kzt: 16_900 } });
+  });
+
+  await test.step("«Сказка» 6 900 ₸ (порог сказки — готовые истории в базе e2e)", async () => {
+    // Порог «Сказки» — 12 готовых историй из 4 разделов; интервью дало три в «Корнях». Остальные — истории демо в других
+    // разделах прямо в локальной базе (как tales.family.spec), чтобы не диктовать ещё 9 ответов.
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    expect(url && key, "нужна локальная база e2e (supabase start)").toBeTruthy();
+    const db = createClient(url!, key!, { auth: { persistSession: false } });
+    const familyId = await familyIdByToken(token);
+    const { data: teller, error: e1 } = await db.from("storytellers").select("id").eq("family_id", familyId).limit(1).single();
+    expect(e1?.message ?? null).toBeNull();
+    const seeds = DEMO_STORY_SEEDS.filter((s) => s.block !== "roots");
+    const rows = Array.from({ length: 12 }, (_, i) => {
+      const s = seeds[i % seeds.length]!;
+      return {
+        family_id: familyId,
+        storyteller_id: (teller as { id: string }).id,
+        block: s.block,
+        question_id: s.question_id,
+        transcript: s.transcript,
+        text_ru: s.edit.text_ru,
+        title: s.edit.title,
+        quote: s.edit.quote,
+        status: "ready",
+        duration_sec: 120,
+        created_at: new Date(Date.now() - (30 - i) * 60_000).toISOString(),
+      };
+    });
+    const { error: e2 } = await db.from("stories").insert(rows);
+    expect(e2?.message ?? null).toBeNull();
+
+    await page.goto(`/extras/${token}#tale`);
+    const card = page.locator("#tale");
+    const buy = card.getByRole("button", { name: /^Оформить · 6\s900\s₸$/ });
+    await keyScreen(page, "03-extras", [buy]);
+    await buy.click();
+    await page.waitForURL(new RegExp(`/extras/${token}\\?tale=ok`));
+    await expect(page.getByTestId("tale-bought")).toContainText("Сказка оформлена (демо).");
+    await expect(card.getByText("оформлено")).toBeVisible();
+  });
+
+  let token2 = "";
+  await test.step("«Записать книгу для ещё одного родственника» → вторая книга −20 %: 14 900 → 11 920 ₸", async () => {
+    await page.goto(`/f/${token}`);
+    await page.getByTestId("second-book").click();
+    await expect(page).toHaveURL(new RegExp(`/start\\?from=${token}`));
+    await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Пётр");
+    await page.getByLabel("Как назовём книгу?").fill(`Вторая книга S3b ${run}`);
+    await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
+    await skipOwnerEmail(page);
+    await page.getByRole("button", { name: "Создать книгу" }).click();
+    await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
+    token2 = new URL(page.url()).pathname.split("/").pop()!;
+    expect(token2).not.toBe(token);
+    await payPlan(page, token2, "digital-2", { total: 11_920, line: { label: "Вторая книга", kzt: 2_980 } });
+  });
+
+  let taleOrder = "";
+  await test.step("/account → книга: четыре заказа, демо-чек, заявка на возврат «Сказки»", async () => {
+    await page.goto("/account");
+    const item = page.getByTestId("account-books").locator("li", { hasText: title });
+    await expect(item.getByText("Вы — владелец")).toBeVisible();
+    await item.getByTestId("account-book-settings").click();
+    await expect(page).toHaveURL(/\/account\/books\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+    const orders = page.getByTestId("order");
+    await expect(orders).toHaveCount(4);
+    for (const kzt of [14_900, 2_000, 23_000, 6_900]) await expect(orders.filter({ hasText: KZT(kzt) }).first()).toBeVisible();
+    for (const o of await orders.all()) await expect(o).toContainText("оплачен");
+
+    const print = orders.filter({ hasText: KZT(23_000) }).first();
+    await print.getByTestId("receipt").locator("summary").click();
+    await expect(print.getByText("Демо-оплата: деньги не списывались.")).toBeVisible();
+    await expect(print.getByText(/Скидка и зачёт: −16\s900\s₸/)).toBeVisible();
+    await expect(page.getByTestId("refund-rule")).toContainText("14 дней");
+    expect(await page.content()).not.toContain(me); // почта целиком на странице не показывается
+
+    const tale = orders.filter({ hasText: "Сказка" }).first();
+    taleOrder = (await tale.getAttribute("data-order")) ?? "";
+    expect(taleOrder).toMatch(/^\d+$/);
+    await tale.getByTestId("refund-open").click();
+    await tale.getByTestId("refund-reason").selectOption("changed_mind");
+    await tale.getByTestId("refund-send").click();
+    await expect(page.getByTestId("cabinet-ok")).toContainText(`Заявка на возврат по заказу № ${taleOrder}`);
+    await expect(page.locator(`[data-order="${taleOrder}"]`).getByTestId("refund-requested")).toBeVisible();
+    await keyScreen(page, "04-cabinet");
+  });
+
+  await test.step("архив книги собран: ZIP по ссылке", async () => {
+    await freshAction(page, me, () => page.getByTestId("export-request").click());
+    await expect(page.getByTestId("cabinet-ok")).toContainText("Собираем архив");
+    const download = page.getByTestId("export-download");
+    await expect(async () => {
+      // jobs_v2 в e2e включён: задание family.export подталкивает тик само; на всякий случай — толчок очереди (без расписания)
+      if (!(await download.isVisible())) {
+        await page.request.post("/api/cron/tick?nudge=1", { headers: { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` } }).catch(() => undefined);
+        await page.reload();
+      }
+      await expect(download).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 90_000, intervals: [1000, 2000, 3000] });
+    const zip = await page.request.get((await download.getAttribute("href"))!);
+    expect(zip.ok(), `архив: HTTP ${zip.status()}`).toBe(true);
+    expect((await zip.body()).subarray(0, 2).toString("latin1")).toBe("PK");
+  });
+
+  await test.step("удаление: ссылка семьи — «Книга удаляется»", async () => {
+    const request = page.getByTestId("deletion-request");
+    await keyScreen(page, "05-delete", [request]);
+    await freshAction(page, me, async () => {
+      await page.getByTestId("deletion-confirm").check();
+      await page.getByTestId("deletion-request").click();
+    });
+    await expect(page.getByTestId("cabinet-ok")).toContainText("Удаление запланировано");
+    await expect(page.getByTestId("deletion-scheduled")).toBeVisible();
+
+    const guest = await browser.newContext();
+    const g = await guest.newPage();
+    await g.goto(`/f/${token}`);
+    await expect(g.getByRole("heading", { name: "Книга удаляется" })).toBeVisible();
+    await expect(g.getByRole("heading", { name: title })).toHaveCount(0);
+    await keyScreen(g, "06-deleting");
+    await guest.close();
+  });
+
+  await test.step("«Отменить удаление» → книга снова открывается по ссылке", async () => {
+    const cancel = page.getByTestId("deletion-cancel");
+    await expect(cancel).toBeVisible();
+    expect((await cancel.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
+    await cancel.click();
+    await expect(page.getByTestId("cabinet-ok")).toContainText("Удаление отменено");
+    await page.goto(`/f/${token}`);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  });
+
+  await test.step("/admin/families: заявка видна → «Вернуть и снять права» → «Сказка» снова не оформлена", async () => {
+    const staff = await browser.newContext();
+    const a = await staff.newPage();
+    await adminLogin(a, "/admin"); // как admin.spec: PIN на /admin, потом раздел
+    await a.goto("/admin/families");
+    const req = a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`);
+    await expect(req).toContainText(KZT(6_900));
+    await expect(req).toContainText("(демо)");
+    await req.getByRole("button", { name: "Вернуть и снять права" }).click();
+    await expect(a.getByText(`Заказ № ${taleOrder}: возврат проведён, права сняты`)).toBeVisible();
+    await expect(a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`)).toHaveCount(0);
+    await staff.close();
+
+    await page.goto(`/extras/${token}#tale`);
+    await expect(page.locator("#tale").getByRole("button", { name: /^Оформить · 6\s900\s₸$/ })).toBeVisible();
+    await page.goto("/account");
+    await page.getByTestId("account-books").locator("li", { hasText: title }).getByTestId("account-book-settings").click();
+    await expect(page.locator(`[data-order="${taleOrder}"]`)).toContainText("деньги возвращены");
+  });
+});

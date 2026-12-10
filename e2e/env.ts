@@ -20,6 +20,12 @@ export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
  */
 export const E2E_FLAGS_ON = FLAG_NAMES.join(",");
 
+/**
+ * S3b: те же флаги без `repo_sql` — второй сайт e2e (проект saas-supabase-js): области `prod: false` идут прежним путём
+ * supabase-js, как в Production сегодня; `prod: true` (auth, cabinet) — Kysely при любом флаге.
+ */
+export const E2E_FLAGS_ON_SQL_OFF = FLAG_NAMES.filter((n) => n !== "repo_sql").join(",");
+
 export const E2E_ENV = {
   FLAGS_ON: E2E_PROD_MODE ? "none" : E2E_FLAGS_ON,
   AI_MODE: "mock",

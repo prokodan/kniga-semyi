@@ -5,10 +5,25 @@
 // Нужен сайт с ЛОКАЛЬНОЙ базой Supabase (supabase start): тесты сбрасывают демо и создают семьи. На облачную базу
 // не запускаемся — см. assertLocalDb. В CI всё это делает job e2e в .github/workflows/ci.yml.
 import { defineConfig, devices, type Project } from "@playwright/test";
-import { E2E_ENV, E2E_PROD_MODE } from "./e2e/env";
+import { E2E_ENV, E2E_FLAGS_ON_SQL_OFF, E2E_PROD_MODE } from "./e2e/env";
 
 const PORT = Number(process.env.E2E_PORT ?? 3000);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
+// S3b: второй сайт для прогона SaaS-сценария без repo_sql (области `prod: false` — supabase-js, как в Production сегодня).
+const SQL_OFF_PORT = PORT + 1;
+const sqlOffURL = `http://localhost:${SQL_OFF_PORT}`;
+
+/** Проекты из командной строки (`--project=a`, `--project a`); пусто — все. */
+function cliProjects(): string[] {
+  const out: string[] = [];
+  process.argv.forEach((a, i) => {
+    if (a.startsWith("--project=")) out.push(a.slice("--project=".length));
+    else if (a === "--project" && process.argv[i + 1]) out.push(process.argv[i + 1]!);
+  });
+  return out;
+}
+/** Второй сайт поднимаем, только если идёт его проект (или все) и сайт свой, а не E2E_BASE_URL. */
+const wantSqlOff = !E2E_PROD_MODE && !process.env.E2E_BASE_URL && (cliProjects().length === 0 || cliProjects().includes("saas-supabase-js"));
 
 /** Тесты пишут в базу (сброс демо, новые семьи) — только локальный Supabase или явное разрешение. */
 function assertLocalDb() {
@@ -49,6 +64,25 @@ const flagsOnProjects: Project[] = [
     testMatch: /kiosk-tablet\.spec\.ts/,
     dependencies: ["setup"],
   },
+  // S3b: сквозной путь платящей семьи SaaS v3 (e2e/saas.journey.spec.ts) — демо не нужно, идёт сразу. Два прогона одного
+  // сценария: iPhone (WebKit) на основном сайте (FLAGS_ON=* → repo_sql: области за флагом — Kysely) с проверкой ключевых
+  // экранов на телефоне и Desktop Chrome на втором сайте без repo_sql (supabase-js). Свой адрес x-forwarded-for у каждого —
+  // лимит «20 кодов на IP в час» входа по почте общий у всех спеков (сайт за localhost видит один IP «unknown»).
+  {
+    name: "saas",
+    use: { ...devices["iPhone 13"], extraHTTPHeaders: { "x-forwarded-for": "198.51.100.31" } },
+    testMatch: /saas\.journey\.spec\.ts/,
+  },
+  {
+    name: "saas-supabase-js",
+    use: {
+      ...devices["Desktop Chrome"],
+      baseURL: sqlOffURL,
+      extraHTTPHeaders: { "x-forwarded-for": "198.51.100.32" },
+      launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {},
+    },
+    testMatch: /saas\.journey\.spec\.ts/,
+  },
   // 4. «Сбросить демо» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
   {
     name: "admin",
@@ -84,13 +118,28 @@ export default defineConfig({
     video: "off",
   },
   projects: E2E_PROD_MODE ? prodModeProjects : flagsOnProjects,
-  webServer: {
-    // В CI сайт уже собран шагом «Сборка»; локально — npm run build заранее (или E2E_SERVER="npm run dev").
-    command: process.env.E2E_SERVER ?? `npm run start -- -p ${PORT}`,
-    url: `${baseURL}/api/health`,
-    reuseExistingServer: !ci,
-    timeout: 120_000,
-    env: { ...E2E_ENV, NEXT_TELEMETRY_DISABLED: "1" },
-    stdout: "pipe",
-  },
+  webServer: [
+    {
+      // В CI сайт уже собран шагом «Сборка»; локально — npm run build заранее (или E2E_SERVER="npm run dev").
+      command: process.env.E2E_SERVER ?? `npm run start -- -p ${PORT}`,
+      url: `${baseURL}/api/health`,
+      reuseExistingServer: !ci,
+      timeout: 120_000,
+      env: { ...E2E_ENV, NEXT_TELEMETRY_DISABLED: "1" },
+      stdout: "pipe",
+    },
+    // S3b: та же сборка, те же флаги без repo_sql — для проекта saas-supabase-js.
+    ...(wantSqlOff
+      ? [
+          {
+            command: `npm run start -- -p ${SQL_OFF_PORT}`,
+            url: `${sqlOffURL}/api/health`,
+            reuseExistingServer: !ci,
+            timeout: 120_000,
+            env: { ...E2E_ENV, FLAGS_ON: E2E_FLAGS_ON_SQL_OFF, NEXT_TELEMETRY_DISABLED: "1" },
+            stdout: "pipe" as const,
+          },
+        ]
+      : []),
+  ],
 });
