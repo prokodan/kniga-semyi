@@ -10,6 +10,7 @@ import { cardCls } from "@/components/ui/Card";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
 import { flagFor } from "@/lib/source-flag";
 import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
@@ -23,6 +24,7 @@ export default async function CheckoutPage({
   searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/checkout/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   // #488: оплату начали из интервью (стена после «Корней», флаг book_assembler) — после оплаты сразу назад к записи
   const fromRecord = (await searchParams).from === "record";
   const recordHref = fromRecord ? `/record/${token}` : undefined;

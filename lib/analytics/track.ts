@@ -4,7 +4,8 @@ import "server-only";
 // Принцип приватности №1: в props только числа и короткие коды (cleanProps), семья — по id / токену / истории
 // (А1б: токен сайт сам переводит в id семьи по хэшу, в базу он не уходит), демо-семьи база не записывает.
 import { after } from "next/server";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { familyIdByToken } from "@/lib/db/access";
 import { analyticsRepo } from "@/lib/db/analytics";
 import { flag } from "@/lib/flags";
@@ -22,12 +23,13 @@ export type TrackOpts = {
 export async function trackNow(kind: EventKind, who: TrackWho, props: Record<string, unknown> = {}, opts: TrackOpts = {}): Promise<boolean> {
   try {
     if (!flag("bot_v2")) return false;
-    const repo = analyticsRepo(getDbOrNull());
-    if (!repo) return false;
     const w = typeof who === "string" ? { familyId: who } : who;
     if (!w.familyId && !w.token && !w.storyId) return false;
-    const familyId = w.familyId ?? (w.token ? await familyIdByToken(w.token) : null);
+    const familyId = w.familyId ?? (w.token ? await familyIdByToken(w.token) : null); // А2г-2: по токену ставит регион семьи
     if (!familyId && !w.storyId) return false;
+    const region = familyRegion();
+    const repo = analyticsRepo(getDbOrNullFor(region), region);
+    if (!repo) return false;
     const r = await repo.track({ kind, family: familyId, story: w.storyId ?? null, props: cleanProps(props), once: Boolean(opts.once) });
     // до migrate функции нет (PGRST202 / 42883) — молчим; остальное — код без текста
     if (r.code && !r.missing) console.warn(`[analytics] ${kind}: ${r.code}`);

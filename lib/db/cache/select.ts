@@ -6,6 +6,7 @@ import type { Db } from "../sql/core";
 /** Kysely области family (флаг repo_sql или prod: true, и задан DATABASE_URL) или null — тогда supabase-js. */
 export async function familySqlOrNull(): Promise<Db | null> {
   if (!process.env.DATABASE_URL?.trim()) return null;
-  const { sqlFor } = await import("../sql");
-  return sqlFor("family");
+  // А2г-2: ai_cache — региональная таблица; регион семьи запроса (без семьи / без regions_v1 — eu)
+  const [{ sqlFor }, { familyRegion }] = await Promise.all([import("../sql"), import("../region-scope")]);
+  return sqlFor("family", familyRegion());
 }

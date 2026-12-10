@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { fireRefresh, loadFastView, sqlRefreshStore } from "@/lib/book/assemble/refresh";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { routesDbRepo } from "@/lib/db/api";
 import { familyRefByToken } from "@/lib/db/access";
 import { env } from "@/lib/env";
@@ -23,9 +24,9 @@ export async function GET(req: Request) {
   const section = new URL(req.url).searchParams.get("section") ?? "";
   if (!token) return json({ error: "forbidden" }, 403);
   if (!(LIFE_BLOCKS as readonly string[]).includes(section)) return json({ error: "bad_request" }, 400);
-  const db = getDbOrNull();
+  const family = await familyRefByToken(token); // А1б: по хэшу ссылки; А2г-2: ставит регион семьи запроса
+  const db = getDbOrNullFor(familyRegion());
   if (!db) return json(IDLE);
-  const family = await familyRefByToken(token); // А1б: по хэшу ссылки
   if (!family) return json({ error: "not_found" }, 404);
   const storytellerId = await routesDbRepo()?.firstStorytellerId(family.id); // А3б: Kysely или supabase-js
   if (!storytellerId) return json(IDLE);

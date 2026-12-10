@@ -8,8 +8,9 @@ import { sqlFor } from "../sql";
 import { SqlAnalyticsRepo } from "./sql";
 import { SupabaseAnalyticsRepo } from "./supabase";
 
-export function analyticsRepo(db: SupabaseClient | null): AnalyticsRepo | null {
-  const sql = sqlFor("analytics");
+/** region — регион данных семьи (А2г-2: product_events — региональные); не задан — eu, как раньше (бот, агрегаты). */
+export function analyticsRepo(db: SupabaseClient | null, region?: string | null): AnalyticsRepo | null {
+  const sql = sqlFor("analytics", region);
   if (sql) return new SqlAnalyticsRepo(sql);
   return db ? new SupabaseAnalyticsRepo(db) : null;
 }

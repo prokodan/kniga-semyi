@@ -11,6 +11,7 @@ import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { AddLangForm } from "./AddLangForm";
 import { cardCls } from "@/components/ui/Card";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Добавить язык · Книга семьи", robots: { index: false, follow: false } };
@@ -19,6 +20,7 @@ export const metadata: Metadata = { title: "Добавить язык · Кни�
 // (денег нет, lib/payments) → язык в book_langs → готовые главы переводятся. Цена — 4 900 ₸ (#236); с payments_v2 — из прайса (#983).
 export default async function AddLangPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ add?: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/checkout/${token}/lang`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const { add } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;

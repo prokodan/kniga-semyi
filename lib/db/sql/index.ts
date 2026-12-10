@@ -10,6 +10,8 @@ import "server-only";
 // DATABASE_POOL_MAX (по умолчанию 3), DATABASE_CA_CERT (PEM, необязательно). Пояснения — config.ts.
 import { Pool } from "pg";
 import { flag } from "@/lib/flags";
+import { DEFAULT_DATA_REGION, regionEnv } from "@/lib/regions";
+import { routedRegion, usableRegion } from "../index";
 import { chooseSqlPath, type SqlArea, type SqlChoice } from "./areas";
 import { poolConfig, poolerMode, type PoolerMode } from "./config";
 import { createDb, type Db } from "./core";
@@ -80,7 +82,32 @@ export function sqlPath(area: SqlArea): SqlChoice {
   return choice;
 }
 
-/** Db для области или null (тогда — прежний путь supabase-js). */
-export function sqlFor(area: SqlArea): Db | null {
-  return sqlPath(area) === "sql" ? getSql() : null;
+const regionSqlForTests = new Map<string, Db>();
+
+/**
+ * Только тесты: Kysely региона (PGlite «eu», «kz1»). Подменяет и адрес базы, и проверку «регион активен и настроен» —
+ * kz1 в реестре пока planned. null — убрать подмену.
+ */
+export function setRegionSqlForTests(region: string, db: Db | null): void {
+  if (db) regionSqlForTests.set(region, db);
+  else regionSqlForTests.delete(region);
+}
+
+/**
+ * Db для области или null (тогда — прежний путь supabase-js).
+ *
+ * А2г-2 (#980): region — регион данных семьи (`families.data_region`, в ручках — familyRegion()). Флаг regions_v1 выключен,
+ * региона нет или он eu — ровно прежний выбор по DATABASE_URL. Другой регион: проверка «активен и настроен» (иначе
+ * RegionUnavailableError, не запрос в чужую базу), Kysely — на `<ПРЕФИКС>DATABASE_URL` региона по тому же правилу пути
+ * области (prod / repo_sql); адреса нет — null, вызывающий идёт supabase-js региона (getDbOrNullFor).
+ */
+export function sqlFor(area: SqlArea, region?: string | null): Db | null {
+  const id = routedRegion(region);
+  const test = regionSqlForTests.get(id);
+  if (test) return chooseSqlPath(area, { configured: true, flagOn: flag("repo_sql") }) === "sql" ? test : null;
+  if (id === DEFAULT_DATA_REGION) return sqlPath(area) === "sql" ? getSql() : null;
+  const info = usableRegion(id);
+  const url = regionEnv(info, "DATABASE_URL", process.env);
+  if (!url || chooseSqlPath(area, { configured: true, flagOn: flag("repo_sql") }) !== "sql") return null;
+  return sqlAt(url, { poolMax: regionEnv(info, "DATABASE_POOL_MAX", process.env) ?? "3", caCert: regionEnv(info, "DATABASE_CA_CERT", process.env) });
 }

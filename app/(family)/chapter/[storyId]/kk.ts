@@ -4,7 +4,8 @@ import "server-only";
 // как в книге и конвейере (lib/book/texts.ts), не колонки *_ko. Флаг выключен / книга ru,ko / сбой — null:
 // страница главы рисуется как до #274.
 import { chapterText, loadStoryTexts } from "@/lib/book/texts";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
@@ -23,7 +24,7 @@ export async function loadKkChapter(story: Story, token: string): Promise<KkChap
     const { family } = view;
     const on = flagFor("lang_kk", { familyId: family.id, labs: family.labs ?? null, source: family.source });
     if (!effectiveBookLangs(family, on).includes("kk")) return null;
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(familyRegion());
     const rows = db ? await loadStoryTexts(db, [story.id]) : [];
     const kk = chapterText(story, rows, "kk");
     return { page: kk.text ? kk : null };

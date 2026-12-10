@@ -2,10 +2,12 @@
 // 202 { resendAfterSec, devCode? } — одинаково для новой и знакомой почты; cookie ks_login (challenge, 15 мин).
 // claim — token ссылки семьи: можно ли этой почте стать владельцем (Р8) проверяется до письма.
 // devCode — только адаптер писем dev вне Production (staging, локально): код показывается на экране.
+// 409 other_region { redirect } — А2г-2: аккаунт в другом регионе (regions_v1 + REGION_HOSTS), вход — на хосте региона.
 // Флаг accounts_v1; выключен — 404.
 import { headers } from "next/headers";
 import { clientIp, devCodeAllowed, setLoginChallenge } from "@/lib/auth/server";
 import { getFamilyStore } from "@/lib/db/access";
+import { loginRegionUrl } from "@/lib/regions/redirect";
 import { body, gate, json, mailFailed, minutes, serverError, str } from "../_lib/http";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +20,12 @@ export async function POST(req: Request) {
   try {
     const b = await body(req);
     const purpose = PURPOSES.find((p) => p === b.purpose) ?? "login";
+    // А2г-2 (#981, #982; флаг regions_v1 + REGION_HOSTS): аккаунт живёт в регионе своих семей — глобальный хост код не
+    // шлёт, а отдаёт адрес входа на хосте региона (почта в адрес не попадает, её вводят там заново)
+    if (purpose === "login") {
+      const redirect = await loginRegionUrl(str(b.email));
+      if (redirect) return json({ error: "other_region", redirect, message: "Ваш аккаунт хранится в другом регионе — открываем вход там." }, 409);
+    }
     let familyId: string | null = null;
     if (purpose === "claim") {
       const view = str(b.token) ? await getFamilyStore().getFamilyByToken(str(b.token)) : null;

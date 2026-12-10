@@ -4,7 +4,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Family, Story, Storyteller } from "@/lib/types";
 import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap } from "@/lib/regions";
-import { BUCKETS } from "../index";
+import { BUCKETS, routedRegion } from "../index";
 import { readRegionDefaults } from "../regions";
 import { getObjectStore } from "../storage";
 import { ensureFamilyKeyOnCreate } from "../keys/server";
@@ -26,7 +26,9 @@ export class SupabaseFamilyStore implements FamilyStore {
     const hashed = Boolean(tokenConfig().pepper);
     // А2г: регион данных новой семьи — region_defaults по стране рассказчика (нет таблицы / страны — eu). Пишем только
     // не-eu: eu — default колонки, а до миграции колонки нет (запись упала бы). Без флага: маршрутизация — regions_v1.
-    const dataRegion = defaultRegionFor(input.region, defaultsMap(await readRegionDefaults(this.db)));
+    // А2г-2: регион данных = где физически лягут строки (routedRegion): без regions_v1 — всегда eu, иначе data_region
+    // разошёлся бы с базой (семья «kz1» в базе eu)
+    const dataRegion = routedRegion(defaultRegionFor(input.region, defaultsMap(await readRegionDefaults(this.db))));
     const { data: family, error } = await this.db
       .from("families")
       .insert({

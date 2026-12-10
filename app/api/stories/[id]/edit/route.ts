@@ -5,7 +5,8 @@ import { planDraftNames } from "@/components/draft/names-sync";
 import { planDraftWords } from "@/components/draft/words-sync";
 import { DraftError, saveDraft } from "@/components/draft/save";
 import { hookStoryDirty } from "@/lib/book/assemble/refresh";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { markFamilyEditedIn } from "@/lib/interview/edited";
 import type { MemoryInterviewRepo } from "@/lib/interview/repo";
 
@@ -45,7 +46,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 /** #149: отметка «семья правила главу» (story_texts.origin = family у ru; локально — память интервью). Сбой не мешает правке. */
 async function markEdited(storyId: string) {
   try {
-    const db = getDbOrNull();
+    const db = getDbOrNullFor(familyRegion());
     if (db) return await markFamilyEditedIn(db, storyId);
     (globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo }).__interviewMemoryRepo?.edited.add(storyId);
   } catch (e) {

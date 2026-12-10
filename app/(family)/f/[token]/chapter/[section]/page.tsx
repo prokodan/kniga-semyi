@@ -10,15 +10,18 @@ import { loadFastView } from "@/lib/book/assemble/refresh";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { nextSection, sectionByKey } from "@/lib/book/view/build";
 import { loadBookView } from "@/lib/book/view/load";
-import { getDbOrNull } from "@/lib/db";
+import { getDbOrNullFor } from "@/lib/db";
+import { familyRegion } from "@/lib/db/region-scope";
 import { getFamilyByToken } from "@/lib/db/access";
 import { LinkNotFound } from "../../../../_ui/LinkNotFound";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
 
 export default async function SectionRoute({ params }: { params: Promise<{ token: string; section: string }> }) {
   const { token, section: key } = await params;
+  await toFamilyRegion(token, `/f/${token}/chapter/${encodeURIComponent(key)}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
   const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
@@ -26,7 +29,7 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
   if (!view || !section) notFound();
   // чат T: глава собирается / обновляется — карточка с этапами и опросом статуса
   let fast: SectionFast | null = null;
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion());
   if (db && section.block && view.storyteller) {
     fast = {
       token,

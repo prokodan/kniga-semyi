@@ -5,7 +5,8 @@ import "server-only";
 // Документ — docs/REPOSITORY.md §5–§6.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PipelineRepo } from "@/lib/pipeline/repo";
-import { getDb, getDbOrNull } from "../index";
+import { getDbFor, getDbOrNullFor } from "../index";
+import { familyRegion } from "../region-scope";
 import { sqlFor, type Db } from "../sql";
 import { SqlPipelineOps, SqlPipelineRepo } from "./sql";
 import { SupabasePipelineOps, SupabasePipelineRepo } from "./supabase";
@@ -15,9 +16,9 @@ export type PipelineBackend = { kind: "sql"; sql: Db } | { kind: "supabase"; db:
 
 /** Путь области: Kysely, supabase-js или null (нет базы — память процесса). */
 export function pipelineBackend(): PipelineBackend | null {
-  const sql = sqlFor("pipeline");
+  const sql = sqlFor("pipeline", familyRegion());
   if (sql) return { kind: "sql", sql };
-  const db = getDbOrNull();
+  const db = getDbOrNullFor(familyRegion());
   return db ? { kind: "supabase", db } : null;
 }
 
@@ -37,7 +38,7 @@ export function pipelineOpsOrNull(): PipelineOps | null {
 
 /** То же, но без базы — исключение, как у getDb() (подстраховка kick без базы не имеет смысла). */
 export function pipelineOps(): PipelineOps {
-  return pipelineOpsOrNull() ?? new SupabasePipelineOps(getDb());
+  return pipelineOpsOrNull() ?? new SupabasePipelineOps(getDbFor(familyRegion()));
 }
 
 export { SqlPipelineOps, SqlPipelineRepo, SupabasePipelineOps, SupabasePipelineRepo };

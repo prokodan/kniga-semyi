@@ -3,6 +3,8 @@
 // 401 { error: wrong | expired | locked | invalid, left?, message }; 429 при лимите IP. Флаг accounts_v1; выключен — 404.
 import { headers } from "next/headers";
 import { clearLoginChallenge, clientIp, deviceFrom, readLoginChallenge, sessionToken, setSessionCookie } from "@/lib/auth/server";
+import { indexAccount } from "@/lib/db/region-index";
+import { dataRegion } from "@/lib/hosting";
 import { body, gate, json, minutes, serverError, str } from "../_lib/http";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +47,8 @@ export async function POST(req: Request) {
     }
     if (r.token) await setSessionCookie(r.token);
     await clearLoginChallenge();
+    // А2г-2 (#982, флаг regions_v1): новый аккаунт — в account_index (HMAC почты → регион этой выкладки); сбой вход не ломает
+    if (r.isNew) await indexAccount(str(b.email), dataRegion());
     return json({ ok: true, isNew: r.isNew, ...(r.claim ? { claim: r.claim, message: CLAIM_MESSAGE[r.claim] } : {}) });
   } catch (e) {
     return serverError(e);

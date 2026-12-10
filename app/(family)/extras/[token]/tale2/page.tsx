@@ -8,6 +8,7 @@ import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · сказка", robots: { index: false, follow: false } };
@@ -18,6 +19,7 @@ export const metadata: Metadata = { title: "Книга семьи · сказк�
 // Шрифты — Kurale + Gowun Batang (те же, что в PDF). Флаг выключен — на страницу допов.
 export default async function Tale2Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/extras/${token}/tale2`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };

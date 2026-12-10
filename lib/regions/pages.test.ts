@@ -1,0 +1,24 @@
+// А2г-2 (#981): сторож — каждая страница по ссылке семьи ([token]) сначала спрашивает индекс и отправляет семью другого
+// региона на его хост (toFamilyRegion). Новая страница без этой строки ломает тест: добавьте вызов сразу после params.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+function pages(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = path.join(dir, name);
+    if (statSync(p).isDirectory()) pages(p, out);
+    // /review/[token] — ссылка проверяющего (review_links), не ссылка семьи
+    else if (name === "page.tsx" && p.includes(`${path.sep}[token]${path.sep}`) && !p.includes(`${path.sep}review${path.sep}`)) out.push(p);
+  }
+  return out;
+}
+
+describe("страницы по ссылке семьи", () => {
+  it("все зовут toFamilyRegion(token, путь) — перенаправление на хост региона", () => {
+    const list = pages(path.join(process.cwd(), "app"));
+    expect(list.length).toBeGreaterThanOrEqual(17);
+    const missing = list.filter((p) => !/await toFamilyRegion\(token, `\//.test(readFileSync(p, "utf8"))).map((p) => path.relative(process.cwd(), p));
+    expect(missing).toEqual([]);
+  });
+});

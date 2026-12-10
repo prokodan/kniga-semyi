@@ -7,10 +7,15 @@ import type { Family, LifeBlock, Story, Storyteller } from "@/lib/types";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { familyBackend, familyDbStore, familyTokens } from "./family";
-import { sqlFamilyRef } from "./family/sql";
+import { sqlFamilyRef, sqlRegionDefaults } from "./family/sql";
+import { readRegionDefaults } from "./regions";
+import { sqlFor } from "./sql";
 import { supabaseFamilyRef } from "./family/supabase";
 import { AccessError, isTokenShape, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
-import { defaultRegionFor, defaultsMap } from "@/lib/regions";
+import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap } from "@/lib/regions";
+import { getDbOrNull, routedRegion } from "./index";
+import { indexFamily, indexTokenHash, regionForFamily, regionForToken, regionIndexOn, tokenHmac } from "./region-index";
+import { familyRegion, openRegionScope, setFamilyRegion } from "./region-scope";
 import { flag } from "@/lib/flags";
 import { deletionScheduledAt } from "./cabinet";
 import { newToken } from "./token-core";
@@ -232,14 +237,88 @@ function deletionGuard(store: FamilyStore): FamilyStore {
   });
 }
 
-export function getFamilyStore(): FamilyStore {
+function guardedFamilyStore(): FamilyStore {
   const store = baseFamilyStore();
   return flag("accounts_v1") ? deletionGuard(store) : store;
 }
 
+/** Регион данных новой семьи: region_defaults (глобальная часть) по стране → куда физически лягут строки (routedRegion). */
+async function newFamilyRegion(country: string | null | undefined): Promise<string> {
+  const sql = sqlFor("family"); // без региона — глобальная часть (стек eu)
+  const db = sql ? null : getDbOrNull();
+  const rows = sql ? await sqlRegionDefaults(sql) : db ? await readRegionDefaults(db) : null;
+  return routedRegion(defaultRegionFor(country, defaultsMap(rows)));
+}
+
+/**
+ * А2г-2 (#980, флаг regions_v1): хранилище семей региона семьи. Вход по ссылке — сначала token_index (регион), вход по
+ * id — family_index; найденный регион ставится в область запроса (lib/db/region-scope.ts), и уже ПОСЛЕ этого берётся
+ * хранилище — и оно, и все селекторы областей дальше по ручке идут в базу региона. Создание семьи — в регион новой семьи
+ * (region_defaults), после записи — строки индекса. Остальные методы — хранилище региона, найденного раньше в запросе.
+ * Строки индекса нет / сбой — eu (семьи до индекса — в eu).
+ */
+function regionRouted(box: ReturnType<typeof openRegionScope>, target: FamilyStore): FamilyStore {
+  return new Proxy(target, {
+    get(t, prop) {
+      if (prop === "getFamilyByToken") {
+        return async (token: string) => {
+          if (isTokenShape(token)) setFamilyRegion((await regionForToken(token)) ?? DEFAULT_DATA_REGION, box);
+          return guardedFamilyStore().getFamilyByToken(token);
+        };
+      }
+      if (prop === "getFamilyById") {
+        return async (familyId: string) => {
+          setFamilyRegion((await regionForFamily(familyId)) ?? DEFAULT_DATA_REGION, box);
+          return guardedFamilyStore().getFamilyById(familyId);
+        };
+      }
+      if (prop === "createFamily") {
+        return async (input: NewFamily) => {
+          const region = await newFamilyRegion(input.region);
+          setFamilyRegion(region, box);
+          const made = await guardedFamilyStore().createFamily(input);
+          await indexFamily(made.family.id, region);
+          const h = made.family.access_token ? tokenHmac(made.family.access_token) : null;
+          if (h) await indexTokenHash(h, made.family.id, region);
+          return made;
+        };
+      }
+      const v = Reflect.get(t, prop, t);
+      if (typeof v !== "function") return v;
+      // signAudioUpload, photoUrl, saveConsent, createStory — хранилище региона, найденного в запросе раньше
+      return (...args: unknown[]) => {
+        const cur = guardedFamilyStore();
+        return (Reflect.get(cur, prop, cur) as (...a: unknown[]) => unknown).apply(cur, args);
+      };
+    },
+  });
+}
+
+/**
+ * Хранилище семей для ручек. Зовите СИНХРОННО в начале входа (как и было): открывает область региона запроса.
+ * Флаг regions_v1 выключен — прежний объект (eu), без поиска в индексе.
+ */
+export function getFamilyStore(): FamilyStore {
+  const box = openRegionScope();
+  const store = guardedFamilyStore();
+  return regionIndexOn() ? regionRouted(box, store) : store;
+}
+
+/** А2г-2: регион семьи по ссылке → область запроса (вход в функции ниже; первой строкой — openRegionScope()). */
+async function enterTokenRegion(box: ReturnType<typeof openRegionScope>, token: string): Promise<void> {
+  if (regionIndexOn()) setFamilyRegion((await regionForToken(token)) ?? DEFAULT_DATA_REGION, box);
+}
+
+/** А2г-2: регион семьи по id (служебный токен, kick) → область запроса. */
+async function enterFamilyRegion(box: ReturnType<typeof openRegionScope>, familyId: string): Promise<void> {
+  if (regionIndexOn()) setFamilyRegion((await regionForFamily(familyId)) ?? DEFAULT_DATA_REGION, box);
+}
+
 /** S2d: семья по ссылке, у которой запланировано удаление, — id и когда запрошено (для тёплого экрана). Иначе null. */
 export async function familyDeletionByToken(token: string | null | undefined): Promise<{ familyId: string; scheduledAt: string } | null> {
+  const box = openRegionScope();
   if (!token || !isTokenShape(token) || !flag("accounts_v1")) return null;
+  await enterTokenRegion(box, token);
   const view = await baseFamilyStore().getFamilyByToken(token).catch(() => null);
   if (!view) return null;
   const at = await deletionScheduledAt(view.family.id);
@@ -261,7 +340,9 @@ export async function getFamilyByToken(token: string): Promise<FamilyView | null
 
 /** Семья по токену ссылки — только id (озвучка, статус главы, аналитика). Без базы — память процесса. */
 export async function familyIdByToken(token: string | null | undefined): Promise<string | null> {
+  const box = openRegionScope();
   if (!token || !isTokenShape(token)) return null;
+  await enterTokenRegion(box, token);
   const b = familyBackend();
   if (!b) return (await getFamilyStore().getFamilyByToken(token))?.family.id ?? null;
   const hit = await familyTokens(b).resolve(token);
@@ -270,7 +351,9 @@ export async function familyIdByToken(token: string | null | undefined): Promise
 
 /** id и labs семьи по токену ссылки (озвучка, статус главы, уточнения) — без историй и рассказчиков. */
 export async function familyRefByToken(token: string | null | undefined): Promise<{ id: string; labs: string[] | null } | null> {
+  const box = openRegionScope();
   if (!token || !isTokenShape(token)) return null;
+  await enterTokenRegion(box, token);
   const b = familyBackend();
   if (!b) {
     const view = await getFamilyStore().getFamilyByToken(token);
@@ -283,7 +366,9 @@ export async function familyRefByToken(token: string | null | undefined): Promis
 
 /** Токен подходит семье: действующая ссылка этой семьи или служебный токен (CRON_SECRET, kick / repair-chapters). */
 export async function familyMatchesToken(familyId: string, token: string | null | undefined): Promise<boolean> {
+  const box = openRegionScope();
   if (!token || !isTokenShape(token) || !familyId) return false;
+  await enterFamilyRegion(box, familyId); // служебный токен в token_index не попадает — регион по id семьи
   const b = familyBackend();
   if (!b) {
     const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
@@ -294,7 +379,9 @@ export async function familyMatchesToken(familyId: string, token: string | null 
 
 /** Ссылку перевыпустили — страница скажет «ссылка устарела», а не «не открылась». */
 export async function familyLinkRevoked(token: string | null | undefined): Promise<boolean> {
+  const box = openRegionScope();
   if (!token || !isTokenShape(token)) return false;
+  await enterTokenRegion(box, token);
   const b = familyBackend();
   return b ? familyTokens(b).isRevoked(token).catch(() => false) : false;
 }
@@ -303,7 +390,11 @@ export async function familyLinkRevoked(token: string | null | undefined): Promi
 export async function serviceLinkToken(familyId: string): Promise<string | null> {
   const b = familyBackend();
   if (!b) return (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId)?.access_token ?? null;
-  return familyTokens(b).serviceToken(familyId);
+  const token = await familyTokens(b).serviceToken(familyId);
+  // А2г-2: ссылка киоска / центра — тоже в token_index (запись «если нет»; регион — семьи в этом запросе)
+  const h = token ? tokenHmac(token) : null;
+  if (h) await indexTokenHash(h, familyId, familyRegion());
+  return token;
 }
 
 /** Семья по id с ссылкой для киоска / центра в family.access_token. */
@@ -323,5 +414,8 @@ export async function reissueFamilyLink(familyId: string): Promise<{ token: stri
     f.access_token = newToken();
     return { token: f.access_token, revoked: 1 };
   }
-  return familyTokens(b).reissue(familyId);
+  const out = await familyTokens(b).reissue(familyId);
+  const h = tokenHmac(out.token);
+  if (h) await indexTokenHash(h, familyId, familyRegion()); // А2г-2: новая ссылка — в token_index
+  return out;
 }

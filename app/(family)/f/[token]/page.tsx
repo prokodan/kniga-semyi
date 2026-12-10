@@ -9,6 +9,7 @@ import { prepareWelcomeVoice, welcomeState } from "@/lib/welcome/server";
 import { OwnerBanner } from "@/app/account/_ui/OwnerBanner";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { BookHubPage } from "./BookHubPage";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "Книга семьи", robots: { in
 // (главы-разделы сплошным текстом, блок «Решения» на странице) больше нет — у всех хаб, глава — своей страницей.
 export default async function FamilyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string }> }) {
   const { token } = await params;
+  await toFamilyRegion(token, `/f/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const { new: isNew } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;

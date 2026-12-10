@@ -8,6 +8,7 @@ import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
 import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choices";
 import { linkPayer, paymentsV2 } from "@/lib/payments/server";
 import { errorResponse, ok, requireFamily } from "../_family/http";
+import { runInRegion } from "@/lib/db/region-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -127,9 +128,9 @@ export async function POST(req: Request) {
     // чужая / неверная ссылка и сбой книгу не мешают создать — просто без связи
     const payer = get("payer")?.trim();
     if (payer && paymentsV2()) {
-      await requireFamily(payer, "pay")
-        .then((v) => linkPayer(family.id, v.family.id))
-        .catch(() => false);
+      // А2г-2: ссылка плательщика ищется в своей области — регион запроса остаётся регионом новой семьи (связь пишется к ней)
+      const payerView = await runInRegion(null, () => requireFamily(payer, "pay")).catch(() => null);
+      if (payerView) await linkPayer(family.id, payerView.family.id).catch(() => false);
     }
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
     let consent = false;
