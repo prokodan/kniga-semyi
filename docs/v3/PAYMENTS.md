@@ -316,7 +316,7 @@ create table public.org_prices (                -- региональная, р�
 
 Сделано за флагом `payments_v2` (scope global, в Production выключен; превью / staging — `FLAGS_ON=*`).
 
-1. **Слить PR** → workflow `migrate` применит `20261210130000_payments_v2.sql` (staging и прод). Без флага ничего не меняется.
+1. **Слить PR** → workflow `migrate` применит `20261210150000_payments_v2.sql` (staging и прод). Без флага ничего не меняется.
 2. **Staging (превью PR):** `/checkout/<токен>` — цены 12 900 / 14 900 / 16 900 ₸, «Оплатить (демо)» → `orders` (paid) → `entitlements`;
    сказка в допах → то же; `/admin/families` → «Цена книги» с № заказа → «Вернуть и снять права» (причина «проверка») → стена оплаты
    снова на месте, сказка закрыта. Режим со страницей оплаты: `PAY_DEMO_FLOW=redirect` в Vercel Preview.
@@ -340,7 +340,7 @@ create table public.org_prices (                -- региональная, р�
 
 | Слой | Где | Состояние |
 | --- | --- | --- |
-| Таблицы | `prices`, `org_prices`, `orders` (позиции снимком в `items`, без `order_items`), `payment_events`, `entitlements` | ✅ миграция `20261210130000`; `refunds` и `receipts` — с первым живым провайдером |
+| Таблицы | `prices`, `org_prices`, `orders` (позиции снимком в `items`, без `order_items`), `payment_events`, `entitlements` | ✅ миграция `20261210150000`; `refunds` и `receipts` — с первым живым провайдером |
 | Каталог и цены | `lib/payments/catalog.ts` (SKU, права, зеркало прайса), `pricing.ts` (`quote`) | ✅ экономика 05.12; Р11-пометки `verify` — язык и «скоро» |
 | Порт | `lib/payments/port.ts` — `PaymentProvider { create, parseWebhook, status, refund }`, `TRANSITIONS` | ✅ |
 | Сервис | `lib/payments/service.ts` — `createOrder`, `createPayment`, `handleWebhook`, `getStatus`, `refund`, `rightState` | ✅ идемпотентно; Kysely — одна транзакция |
