@@ -267,7 +267,7 @@ export function CheckoutForm({
                 setCodeMsg(null);
                 idemKey.current = null;
               }}
-              className="min-h-12 flex-1 rounded-button border border-line bg-paper px-4 text-ink"
+              className="min-h-12 min-w-0 flex-1 rounded-button border border-line bg-paper px-4 text-ink"
             />
             <button type="button" onClick={() => void applyCode()} disabled={codeBusy || !code.trim()} className={buttonCls("secondary", "md")}>
               {codeBusy ? "Проверяем…" : "Применить"}

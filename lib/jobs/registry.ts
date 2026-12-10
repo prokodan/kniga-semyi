@@ -99,7 +99,7 @@ export function jobDefs(store: () => JobStore): JobDef[] {
     {
       name: "family.export",
       description: "S2d (флаг accounts_v1): «Экспорт книги» — архив (PDF, тексты глав по языкам, аудио рассказов, древо JSON) в хранилище, ссылка в кабинете 7 дней, письмо «готово»",
-      timeoutMs: 55_000,
+      timeoutMs: 50_000, // ≤ бюджета тика /api/cron/tick (52 с), иначе задание не захватывается никогда (S3b)
       maxAttempts: 3,
       backoff: { baseMs: 2 * 60_000, capMs: 30 * 60_000 },
       enabled: () => flag("accounts_v1"),
@@ -118,7 +118,7 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       description: "S2d (флаг accounts_v1): удаление книг, у которых 7 дней на отмену прошли, — ядро lib/db/family-delete (то же, что scripts/delete-families.ts); убрать архивы экспорта старше 7 дней",
       schedule: "17 * * * *",
       catchUpMs: 50 * 60_000,
-      timeoutMs: 55_000,
+      timeoutMs: 50_000, // ≤ бюджета тика /api/cron/tick (52 с), иначе задание не захватывается никогда (S3b)
       maxAttempts: 1,
       enabled: () => flag("accounts_v1"),
       async run(_p, ctx) {

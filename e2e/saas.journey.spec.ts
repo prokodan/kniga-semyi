@@ -36,8 +36,16 @@ async function enterDevCode(page: Page) {
 
 /** Ключевой экран: нет горизонтальной прокрутки, главные кнопки ≥ 48 px; на iPhone — снимок в e2e-screens/saas/. */
 async function keyScreen(page: Page, name: string, buttons: Locator[] = []) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow, `${name}: горизонтальная прокрутка`).toBeLessThanOrEqual(1);
+  const { overflow, wide } = await page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    // самые глубокие элементы, вылезающие за экран: тег, классы, начало текста — чтобы по логу CI было видно, что чинить
+    const wide = [...document.querySelectorAll("body *")]
+      .filter((el) => el.getBoundingClientRect().right > w + 1 && ![...el.children].some((c) => c.getBoundingClientRect().right > w + 1))
+      .slice(0, 5)
+      .map((el) => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(/\s+/).slice(0, 4).join(".")} «${(el.textContent ?? "").trim().slice(0, 30)}»`);
+    return { overflow: document.documentElement.scrollWidth - w, wide };
+  });
+  expect(overflow, `${name}: горизонтальная прокрутка — ${wide.join("; ")}`).toBeLessThanOrEqual(1);
   for (const b of buttons) {
     const box = await b.boundingBox();
     expect(box?.height ?? 0, `${name}: кнопка ниже 48 px`).toBeGreaterThanOrEqual(48);
