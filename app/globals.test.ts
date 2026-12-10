@@ -58,4 +58,19 @@ describe("классы min-h-* на кнопках (#886)", () => {
     }
     expect(bad).toEqual([]);
   });
+
+  it("кнопки киоска (kiosk-размер ≥ 64 px) не перебиваются своими min-h-* на той же строке", () => {
+    // без «!» побеждает класс, стоящий в stylesheet позже / с брейкпоинтом: `${kGhost} min-h-12 sm:min-h-14` давал 56 px вместо 64
+    const bad: string[] = [];
+    for (const dir of ["app/kiosk", "components/kiosk"]) {
+      for (const f of sources(join(ROOT, dir))) {
+        readFileSync(f, "utf8")
+          .split("\n")
+          .forEach((line, i) => {
+            if (/\bk(?:Ghost|Primary|Dark|Quiet)\b|"kiosk"/.test(line) && /(?<![\w-])(?:[a-z0-9-]+:)*min-h-(?!0\b)/.test(line)) bad.push(`${f.slice(ROOT.length + 1)}:${i + 1}`);
+          });
+      }
+    }
+    expect(bad).toEqual([]);
+  });
 });
