@@ -7,6 +7,7 @@ import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
 import * as hosting from "@/lib/hosting";
+import { regionsHealth } from "@/lib/regions/server";
 import { isStageMode } from "@/lib/stage";
 
 export const dynamic = "force-dynamic";
@@ -101,6 +102,8 @@ export async function GET(req: Request) {
       tokens,
       commit: hosting.commit(),
       region: hosting.region(),
+      // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
+      regions: regionsHealth(),
       latency_ms: Date.now() - started,
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },

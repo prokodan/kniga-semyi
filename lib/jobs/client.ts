@@ -2,7 +2,7 @@ import "server-only";
 // А2б (флаг jobs_v2): поставить задание из кода сайта и подтолкнуть тик. Без реестра (lib/jobs/registry.ts тянет код
 // всех заданий) — этим модулем пользуются горячие места (отметки сборки глав), им нужен только insert.
 import { after } from "next/server";
-import { getDb, getDbOrNull } from "@/lib/db";
+import { getDb, getDbFor, getDbOrNull } from "@/lib/db";
 import { restJobStore } from "@/lib/db/jobs";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
@@ -16,6 +16,12 @@ export const jobsOn = (): boolean => flag("jobs_v2");
 export const LEGACY_SILENT = { ok: true, skipped: "jobs_v2: фон ведёт очередь (/api/cron/tick)" } as const;
 
 export const jobStore = (): JobStore => restJobStore(getDb());
+
+/**
+ * А2г: очередь jobs региона данных (очередь живёт в базе региона, тик у каждого региона свой — docs/REGIONS.md).
+ * Флаг regions_v1 выключен или регион eu — та же очередь, что jobStore().
+ */
+export const jobStoreFor = (dataRegion: string | null | undefined): JobStore => restJobStore(getDbFor(dataRegion));
 
 /** Заголовок глубины цепочки подталкиваний тика (тик не успел всё — зовёт себя, не бесконечно) */
 export const TICK_CHAIN_HEADER = "x-tick-chain";
