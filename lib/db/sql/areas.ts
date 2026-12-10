@@ -11,6 +11,10 @@ export type SqlArea = keyof typeof SQL_AREAS;
 export const SQL_AREAS = {
   /** А3в, пилот: хранилище бота — bot_users, bot_settings (lib/db/bot). Содержимого семей нет. */
   bot: { prod: false, chat: "А3в" },
+  /** А3б, § 7 №1: доступ семьи — families, storytellers, stories (сводка), family_tokens, access_log, ai_cache, chapter_refresh (lib/db/family, lib/db/cache). */
+  family: { prod: false, chat: "А3б" },
+  /** А3б, § 7 №2: ручки семьи app/api/* — киоск, центр, архивы, checkout (demo_orders), языки книги, followup, служебные (lib/db/api). */
+  api: { prod: false, chat: "А3б" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

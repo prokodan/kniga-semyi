@@ -8,6 +8,7 @@ import { orderByLife } from "@/lib/book/order";
 import { chapterText, loadStoryTexts } from "@/lib/book/texts";
 import { listenPath } from "@/lib/book/qr";
 import { getDbOrNull } from "@/lib/db";
+import { archiveDbSource } from "@/lib/db/api";
 import { getFamilyStore, serviceLinkToken, type MemoryFamilyStore } from "@/lib/db/access";
 import type { Book, BookStatus, Family, LifeBlock, Story, Storyteller } from "@/lib/types";
 
@@ -48,8 +49,8 @@ interface ArchiveRows {
 }
 
 async function rows(): Promise<ArchiveRows> {
-  const db = getDbOrNull();
-  if (!db) {
+  const src = archiveDbSource(); // А3б: Kysely или supabase-js; null — базы нет
+  if (!src) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     const g = globalThis as { __bookMemory?: Map<string, { book: Book }> };
     const families = [...(store.families?.values() ?? [])].filter((f) => f.archive_consent && f.source === "kiosk");
@@ -61,48 +62,23 @@ async function rows(): Promise<ArchiveRows> {
       books: [...(g.__bookMemory?.values() ?? [])].map(({ book }) => book).filter((b) => ids.has(b.family_id)),
     });
   }
-  const fam = await db
-    .from("families")
-    .select("id, name, source, is_demo, created_at")
-    .eq("archive_consent", true)
-    .eq("source", "kiosk")
-    .limit(500);
-  if (fam.error) throw new Error(`архив: ${fam.error.message}`);
   // А1б: открытого токена в базе нет — ссылки архива идут по ссылке киоска / центра (serviceLinkToken)
-  const families = await Promise.all(
-    ((fam.data ?? []) as Omit<FamilyPick, "access_token">[]).map(async (f) => ({ ...f, access_token: (await serviceLinkToken(f.id)) ?? "" })),
-  );
+  const families = await Promise.all((await src.centerFamilies()).map(async (f) => ({ ...f, access_token: (await serviceLinkToken(f.id)) ?? "" })));
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [], books: [] };
-  const [st, stories, books] = await Promise.all([
-    db.from("storytellers").select("family_id, name, name_ko, birth_year, birth_place, created_at").in("family_id", ids),
-    db
-      .from("stories")
-      .select("id, family_id, block, title, title_ko, quote, duration_sec, audio_url, created_at")
-      .in("family_id", ids)
-      .eq("status", "ready")
-      .is("parent_story_id", null)
-      .limit(5000),
-    db.from("books").select("family_id, status, page_count, created_at").in("family_id", ids),
-  ]);
-  for (const [what, r] of [
-    ["рассказчики", st],
-    ["главы", stories],
-    ["книги", books],
-  ] as const)
-    if (r.error) throw new Error(`архив, ${what}: ${r.error.message}`);
-  // #245: название и цитата — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
-  const list = (stories.data ?? []) as StoryPick[];
-  const texts = await loadStoryTexts(db, list.map((s) => s.id));
+  const { storytellers, stories: list, books } = await src.centerContent(ids);
+  // #245: название и цитата — story_texts, если строка есть, иначе колонки (одна загрузка на запрос; таблица — область lib/book)
+  const db = getDbOrNull();
+  const texts = db ? await loadStoryTexts(db, list.map((s) => s.id)) : [];
   return {
     families,
-    storytellers: (st.data ?? []) as StPick[],
+    storytellers,
     stories: list.map((s) => {
       const cols = { ...s, text_ru: null, text_ko: null, quote_ko: null };
       const ru = chapterText(cols, texts, "ru");
       return { ...s, title: ru.title, quote: ru.quote, title_ko: chapterText(cols, texts, "ko").title };
     }),
-    books: (books.data ?? []) as BookPick[],
+    books,
   };
 }
 

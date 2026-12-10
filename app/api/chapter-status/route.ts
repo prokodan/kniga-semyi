@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { fireRefresh, loadFastView, sqlRefreshStore } from "@/lib/book/assemble/refresh";
 import { getDbOrNull } from "@/lib/db";
+import { routesDbRepo } from "@/lib/db/api";
 import { familyRefByToken } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
@@ -26,9 +27,9 @@ export async function GET(req: Request) {
   if (!db) return json(IDLE);
   const family = await familyRefByToken(token); // А1б: по хэшу ссылки
   if (!family) return json({ error: "not_found" }, 404);
-  const { data: st } = await db.from("storytellers").select("id").eq("family_id", family.id).order("created_at", { ascending: true }).limit(1).maybeSingle();
-  if (!st) return json(IDLE);
-  const key = { familyId: family.id, storytellerId: (st as { id: string }).id, block: section as LifeBlock };
+  const storytellerId = await routesDbRepo()?.firstStorytellerId(family.id); // А3б: Kysely или supabase-js
+  if (!storytellerId) return json(IDLE);
+  const key = { familyId: family.id, storytellerId, block: section as LifeBlock };
   const view = await loadFastView(db, key);
   const secret = env.cronSecret();
   if (view.state === "busy" && secret) {

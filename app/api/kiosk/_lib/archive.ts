@@ -15,6 +15,7 @@ import { readyChapters, type ChapterPiece, type ChapterText } from "@/lib/book/c
 import { orderByLife } from "@/lib/book/order";
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
+import { archiveDbSource } from "@/lib/db/api";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { loadViews, onBookModule } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
@@ -60,10 +61,6 @@ export interface ShowRows {
   views?: Map<string, BookView>;
 }
 
-const FAMILY_COLS = "id, name, is_demo, created_at";
-const ST_COLS = "id, family_id, name, name_ko, birth_year, birth_place, created_at";
-const STORY_COLS = "id, family_id, storyteller_id, block, title, title_ko, quote, quote_ko, text_ru, text_ko, created_at";
-
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.map((k) => [k, o[k]])) as Pick<T, K>;
 
 /** Отбор из полных строк (локальный режим и тесты): только киоск + согласие, только готовые главы, без лишних полей. */
@@ -82,8 +79,8 @@ export function pickShowRows(all: { families: Family[]; storytellers: Storytelle
 }
 
 async function rows(): Promise<ShowRows> {
-  const db = getDbOrNull();
-  if (!db) {
+  const src = archiveDbSource(); // А3б: Kysely или supabase-js; null — базы нет
+  if (!src) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     const all = [...(store.families?.values() ?? [])];
     const picked = pickShowRows({
@@ -95,25 +92,18 @@ async function rows(): Promise<ShowRows> {
     const moduleIds = all.filter((f) => f.source === "kiosk" && f.archive_consent && onBookModule(f)).map((f) => f.id);
     return moduleIds.length ? { ...picked, moduleIds } : picked;
   }
-  const fam = await db.from("families").select(FAMILY_COLS).eq("source", "kiosk").eq("archive_consent", true).limit(500);
-  if (fam.error) throw new Error(`архив киоска: ${fam.error.message}`);
-  const families = ((fam.data ?? []) as FamilyPick[]).map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
+  const families = await src.showFamilies();
   // U5: все семьи киоска — на книжном модуле, своим путём (модель книги), не #729 (чат 2C-7: book_nav у всех)
   const moduleIds = families.filter((f) => onBookModule({ id: f.id, source: "kiosk" })).map((f) => f.id);
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [] };
-  const [st, stories] = await Promise.all([
-    db.from("storytellers").select(ST_COLS).in("family_id", ids),
-    db.from("stories").select(STORY_COLS).in("family_id", ids).eq("status", "ready").is("parent_story_id", null).limit(5000),
-  ]);
-  if (st.error) throw new Error(`архив киоска, рассказчики: ${st.error.message}`);
-  if (stories.error) throw new Error(`архив киоска, главы: ${stories.error.message}`);
-  // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
-  const list = (stories.data ?? []) as StoryPick[];
-  const texts = await loadStoryTexts(db, list.map((s) => s.id));
+  const { storytellers, stories: list } = await src.showContent(ids);
+  // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос; таблица — область lib/book)
+  const db = getDbOrNull();
+  const texts = db ? await loadStoryTexts(db, list.map((s) => s.id)) : [];
   return {
     families,
-    storytellers: (st.data ?? []) as StPick[],
+    storytellers,
     stories: list.map((s) => withStoryTexts(s, texts)),
     ...(moduleIds.length ? { moduleIds } : {}),
   };

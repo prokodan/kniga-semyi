@@ -1,7 +1,12 @@
 // А1в: порт кэша ИИ — всё обращение к таблице ai_cache, функциям очистки и файлам кэша (бакет illustrations) здесь,
 // чтобы lib/ai не ходил в supabase-js напрямую (правило долга переносимости, AGENTS.md). Принимает клиент параметром.
+// А3б: строки таблицы — Kysely (lib/db/cache/sql.ts), если область family идёт путём SQL (repo_sql + DATABASE_URL), иначе
+// прежний supabase-js (lib/db/cache/supabase.ts); клиент db тогда нужен только для файлов кэша.
 // Без `import "server-only"`: его импортирует lib/ai/store.ts, который гоняют тесты без Next; сам клиент — серверный.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseDropExpiredCache, supabaseListExpiredCache, supabaseReadCacheRow, supabaseUpsertCacheRow } from "./cache/supabase";
+import { familySqlOrNull } from "./cache/select";
+import { sqlDropExpiredCache, sqlListExpiredCache, sqlReadCacheRow, sqlUpsertCacheRow } from "./cache/sql";
 import { getBytes, getObjectStore } from "./storage";
 
 export interface CacheRow {
@@ -13,11 +18,8 @@ export interface CacheRow {
 
 /** Строка кэша по хэшу. Колонки срока ещё нет (migrate не дошёл) — читаем без неё. */
 export async function readCacheRow(db: SupabaseClient, hash: string): Promise<CacheRow | null> {
-  const first = await db.from("ai_cache").select("step, output, expires_at").eq("input_hash", hash).maybeSingle();
-  if (!first.error) return first.data as CacheRow | null;
-  if (!/expires_at/.test(first.error.message)) return null;
-  const old = await db.from("ai_cache").select("step, output").eq("input_hash", hash).maybeSingle();
-  return old.data ? { ...(old.data as Omit<CacheRow, "expires_at">), expires_at: null } : null;
+  const sql = await familySqlOrNull();
+  return sql ? sqlReadCacheRow(sql, hash) : supabaseReadCacheRow(db, hash);
 }
 
 export interface CacheUpsert {
@@ -33,14 +35,8 @@ export interface CacheUpsert {
 
 /** Запись строки кэша. Нет колонок (до migrate) или семьи уже нет (внешний ключ) — повтор без них. Ошибка — текст или null. */
 export async function upsertCacheRow(db: SupabaseClient, row: CacheUpsert): Promise<string | null> {
-  let { error } = await db.from("ai_cache").upsert(row, { onConflict: "input_hash" });
-  if (error && /family_id|expires_at/.test(error.message)) {
-    const { family_id: _f, expires_at: _e, ...plain } = row;
-    void _f;
-    void _e;
-    ({ error } = await db.from("ai_cache").upsert(plain, { onConflict: "input_hash" }));
-  }
-  return error ? error.message : null;
+  const sql = await familySqlOrNull();
+  return sql ? sqlUpsertCacheRow(sql, row) : supabaseUpsertCacheRow(db, row);
 }
 
 /** Файл кэша в бакет. Ошибка — текст или null. */
@@ -70,8 +66,8 @@ export interface ExpiredCacheRow {
 
 /** До batch истёкших записей (хэш и ссылка на файл, без текстов). Ошибка — код (функции нет до migrate). */
 export async function listExpiredCache(db: SupabaseClient, batch: number, nowIso: string): Promise<{ rows: ExpiredCacheRow[]; error?: string }> {
-  const { data, error } = await db.rpc("ai_cache_expired", { batch, p_now: nowIso });
-  return error ? { rows: [], error: `ai_cache_expired: ${error.code ?? "error"}` } : { rows: (data ?? []) as ExpiredCacheRow[] };
+  const sql = await familySqlOrNull();
+  return sql ? sqlListExpiredCache(sql, batch, nowIso) : supabaseListExpiredCache(db, batch, nowIso);
 }
 
 /** Удалить файлы из бакета; возвращает, сколько удалено. Ошибка — имя бакета, без путей. */
@@ -85,6 +81,6 @@ export async function removeCacheFiles(db: SupabaseClient, bucket: string, paths
 
 /** Удалить строки из списка, которые всё ещё истекли (обновлённую за это время не трогаем). */
 export async function dropExpiredCache(db: SupabaseClient, hashes: string[], nowIso: string): Promise<{ dropped: number; error?: string }> {
-  const { data, error } = await db.rpc("ai_cache_drop", { hashes, p_now: nowIso });
-  return error ? { dropped: 0, error: `ai_cache_drop: ${error.code ?? "error"}` } : { dropped: Number(data ?? 0) };
+  const sql = await familySqlOrNull();
+  return sql ? sqlDropExpiredCache(sql, hashes, nowIso) : supabaseDropExpiredCache(db, hashes, nowIso);
 }

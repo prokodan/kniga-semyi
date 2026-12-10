@@ -1,10 +1,9 @@
-import { getDbOrNull } from "@/lib/db";
+import { routesDbRepo } from "@/lib/db/api";
 import { familyRefByToken } from "@/lib/db/access";
 import { interview } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
 import { followupWait } from "@/lib/interview/waiting";
 import { continueInBackground } from "@/lib/pipeline/chain";
-import type { Story } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -14,23 +13,16 @@ export const dynamic = "force-dynamic";
 //      записи (#321, interview.leave) + толчок /process. Уточнение остаётся: ответят позже — глава пересоберётся с ответом.
 // Без базы (локально без Supabase) — waiting: null, экран как раньше.
 
-type Row = Pick<Story, "id" | "family_id" | "session_id" | "question_id" | "created_at" | "status" | "parent_story_id">;
-
 async function load(id: string, token: string) {
-  const db = getDbOrNull();
-  if (!db) return null;
-  const { data: story } = await db
-    .from("stories")
-    .select("id, family_id, session_id, question_id, created_at, status, parent_story_id")
-    .eq("id", id)
-    .maybeSingle();
-  const s = story as Row | null;
+  const repo = routesDbRepo(); // А3б: Kysely или supabase-js
+  if (!repo) return null;
+  const s = await repo.followupStory(id);
   if (!s) return null;
   // А1б: семья по хэшу ссылки; чужая история — как нет истории
   const fam = await familyRefByToken(token);
   if (!fam || fam.id !== s.family_id) return null;
-  const session = s.session_id ? (await db.from("sessions").select("id, ended_at, state").eq("id", s.session_id).maybeSingle()).data : null;
-  return { story: s, session: session as { id: string; ended_at: string | null; state: Record<string, unknown> } | null };
+  const session = s.session_id ? await repo.followupSession(s.session_id) : null;
+  return { story: s, session };
 }
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {

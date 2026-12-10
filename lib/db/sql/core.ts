@@ -39,3 +39,11 @@ export function json(value: unknown): RawBuilder<JsonParam> {
 
 /** Текущее время базы для updated_at и т. п. (одни часы на все экземпляры функций). */
 export const now = (): RawBuilder<string> => sql<string>`now()`;
+
+/**
+ * Текст по пути внутри jsonb-колонки: `output #>> '{_file,bucket}'` (null, если пути нет). Само значение колонки не читается —
+ * для очистки кэша ИИ (тексты и картинки семей не должны попадать в выборку). column — имя колонки; path — константы кода.
+ */
+export function jsonPathText(column: string, path: readonly string[]): RawBuilder<string | null> {
+  return sql<string | null>`${sql.ref(column)} #>> cast(${`{${path.join(",")}}`} as text[])`;
+}
