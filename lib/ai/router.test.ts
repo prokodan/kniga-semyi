@@ -64,28 +64,28 @@ describe("ai router", () => {
 
   it("при 429 переходит к следующему и ставит модель на остывание", async () => {
     const gemini = fakeProvider("gemini", (model) => {
-      if (model === "gemini-2.5-flash-lite") throw new ProviderError("429", "rate_limited", "gemini");
+      if (model === "gemini-3.5-flash-lite") throw new ProviderError("429", "rate_limited", "gemini");
       return okOutput;
     });
     const { router, store } = setup({ gemini });
     const first = await router.runWithMeta("translate", translateInput);
-    expect(first.model).toBe("gemini-2.5-flash");
+    expect(first.model).toBe("gemini-3.6-flash");
     expect(store.usage.some((u) => u.status === "rate_limited")).toBe(true);
 
     // второй вызов: Flash-Lite остывает, даже не вызывается
     const callsBefore = (gemini.call as ReturnType<typeof vi.fn>).mock.calls.length;
     await router.runWithMeta("translate", { ...translateInput, text_ru: "Другой текст" });
     const models = (gemini.call as ReturnType<typeof vi.fn>).mock.calls.slice(callsBefore).map((c) => c[0].model);
-    expect(models).toEqual(["gemini-2.5-flash"]);
+    expect(models).toEqual(["gemini-3.6-flash"]);
   });
 
   it("переходит к следующему при пороге квоты (90% от daily_limit)", async () => {
     const { router, store } = setup();
     for (let i = 0; i < 450; i++) {
-      await store.recordUsage({ step: "edit", provider: "gemini", model: "gemini-2.5-flash-lite", status: "ok", cost_usd: 0 });
+      await store.recordUsage({ step: "edit", provider: "gemini", model: "gemini-3.5-flash-lite", status: "ok", cost_usd: 0 });
     }
     const res = await router.runWithMeta("translate", translateInput);
-    expect(res.model).toBe("gemini-2.5-flash");
+    expect(res.model).toBe("gemini-3.6-flash");
     expect(res.attempts[0]?.reason).toContain("квота 450/500");
   });
 

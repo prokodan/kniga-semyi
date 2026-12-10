@@ -184,9 +184,38 @@ export async function ownedBooks(familyId: string): Promise<OwnedBook[]> {
   }
 }
 
-/** Сколько РАЗНЫХ книг семья уже оплатила (для «вторая книга −20 %» на экране): повышение тарифа и печать при цифре не в счёт. Сбой — 0. */
+/**
+ * #997: сколько РАЗНЫХ книг оплатил плательщик этой семьи в ДРУГИХ семьях: семья, ссылкой которой создана эта книга
+ * («Записать книгу для ещё одного родственника»), и другие семьи того же плательщика. Нет связи или сбой — 0.
+ */
+export async function payerBooksOf(familyId: string): Promise<number> {
+  try {
+    const others = await serverPayments().store.payerGroup(familyId);
+    const books = await Promise.all(others.map((id) => ownedBooks(id)));
+    return books.reduce((sum, owned) => sum + distinctBooks(owned), 0);
+  } catch (e) {
+    console.warn("[payments] книги плательщика:", e instanceof Error ? e.message : e);
+    return 0;
+  }
+}
+
+/** Сколько РАЗНЫХ книг уже оплачено (для «вторая книга −20 %» на экране): свои плюс книги плательщика (#997); повышение тарифа и печать при цифре не в счёт. Сбой — 0. */
 export async function paidBooksCount(familyId: string): Promise<number> {
-  return distinctBooks(await ownedBooks(familyId));
+  return distinctBooks(await ownedBooks(familyId)) + (await payerBooksOf(familyId));
+}
+
+/**
+ * #997: связать новую семью с плательщиком — семьёй, ссылкой которой её создали. Только с payments_v2; сбой не мешает созданию книги.
+ * Скидку «вторая книга» это даёт лишь после оплаты первой книги плательщиком (считается при расчёте цены, не здесь).
+ */
+export async function linkPayer(familyId: string, payerFamilyId: string): Promise<boolean> {
+  if (!paymentsV2()) return false;
+  try {
+    return await serverPayments().store.linkPayer(familyId, payerFamilyId);
+  } catch (e) {
+    console.warn("[payments] связь с плательщиком:", e instanceof Error ? e.message : e);
+    return false;
+  }
 }
 
 /** Цена языка книги: с payments_v2 — из прайса (extra.lang), иначе константа старого пути. */

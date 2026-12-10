@@ -131,6 +131,19 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect(await s.paidBookLines(new Date(Date.now() + 60_000).toISOString(), to, 1000)).toEqual([]);
     });
 
+    it("#997: связь «книга для ещё одного родственника» → плательщик; группа — плательщик и другие семьи того же плательщика", async () => {
+      const [payer, b, c, stranger] = [await fam(), await fam(), await fam(), await fam()];
+      expect(await s.payerGroup(b)).toEqual([]); // связи нет
+      expect(await s.linkPayer(b, b)).toBe(false); // сама на себя — нет
+      expect(await s.linkPayer(b, payer)).toBe(true);
+      expect(await s.linkPayer(b, stranger)).toBe(true); // повтор с другим плательщиком первую связь не меняет
+      expect(await s.payerGroup(b)).toEqual([payer]);
+      await s.linkPayer(c, payer);
+      expect((await s.payerGroup(b)).sort()).toEqual([payer, c].sort());
+      expect((await s.payerGroup(c)).sort()).toEqual([payer, b].sort());
+      expect(await s.payerGroup(payer)).toEqual([]); // у самого плательщика своей связи нет
+    });
+
     it("уведомление провайдера — один раз (provider, event_id)", async () => {
       const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
       expect(await s.recordEvent(e)).toBe(true);
@@ -147,6 +160,18 @@ contract("память", async () => {
 contract("Kysely (PGlite)", async () => ({ s: new SqlPaymentsStore(db), fam: () => family() }));
 
 describe("только база", () => {
+  it("#997: family_payers — права service_role и RLS; удаление семьи удаляет связь", async () => {
+    const { rows } = await pg.query<{ ok: boolean; rls: boolean }>(
+      "select has_table_privilege('service_role', 'public.family_payers', 'select,insert,update,delete') as ok, relrowsecurity as rls from pg_class where relname = 'family_payers'",
+    );
+    expect(rows[0]).toEqual({ ok: true, rls: true });
+    const s = new SqlPaymentsStore(db);
+    const [payer, kid] = [await family(), await family()];
+    await s.linkPayer(kid, payer);
+    await db.deleteFrom("families").where("id", "=", payer).execute();
+    expect(await s.payerGroup(kid)).toEqual([]);
+  });
+
   it("начальный прайс миграции: цены экономики 05.12, «скоро» — active = false; цена АКНЦ — в org_prices", async () => {
     const s = new SqlPaymentsStore(db);
     const rows = await s.prices(new Date().toISOString());

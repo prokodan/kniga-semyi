@@ -32,6 +32,8 @@ describe("#306 «Добавить язык»", () => {
     expect(withAddedLang(["ru", "ko"], "kk")).toEqual(["ru", "ko", "kk"]);
     expect(withAddedLang(["ru", "ko", "kk"], "kk")).toEqual(["ru", "ko", "kk"]);
     expect(addLangOffers(["ru", "ko"])).toEqual([{ lang: "kk", label: "Добавить казахский", priceKzt: 4_900 }]);
+    // #998: цена — из каталога (langPriceKzt), а не константа
+    expect(addLangOffers(["ru", "ko"], 5_900)).toEqual([{ lang: "kk", label: "Добавить казахский", priceKzt: 5_900 }]);
   });
   it("базовый выбор — по первым двум языкам", () => {
     expect(baseChoiceOf(["ru", "ko"])).toBe("ru,ko");

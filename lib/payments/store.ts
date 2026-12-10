@@ -135,6 +135,16 @@ export interface PaymentsStore {
   paidBookFamilies(from: string, to: string): Promise<number>;
   /** Т3, метрики бота: позиции книг (без id семей) в заказах, оплаченных в [from, to), — цена и зачёт; до limit. */
   paidBookLines(from: string, to: string, limit: number): Promise<PaidBookLine[]>;
+  /**
+   * #997 (вторая книга −20 %): запомнить, что семья familyId — книга «для ещё одного родственника» плательщика payerFamilyId.
+   * Одна связь на семью: повтор не меняет первую. false — связь не создана (сама на себя).
+   */
+  linkPayer(familyId: string, payerFamilyId: string): Promise<boolean>;
+  /**
+   * #997: семьи, чьи книги входят в «вторую книгу» этой семьи: плательщик и другие семьи того же плательщика (сама семья — нет).
+   * Нет связи — пусто.
+   */
+  payerGroup(familyId: string): Promise<string[]>;
 }
 
 /** Позиция книги из оплаченного заказа: только SKU и суммы. */
@@ -162,6 +172,8 @@ export class MemoryPaymentsStore implements PaymentsStore {
   events: (PaymentEventRow & { received_at: string })[] = [];
   entitlements: EntitlementRow[] = [];
   legacy: (LegacyOrder & { is_demo?: boolean })[] = [];
+  /** #997: связи «семья → плательщик» (в базе — family_payers) */
+  payerLinks = new Map<string, string>();
   /** Семьи для метрик бота (в базе — таблица families): без них paidBookFamilies считает 0. */
   families: { id: string; created_at: string; is_demo: boolean }[] = [];
   private seq = 0;
@@ -317,6 +329,19 @@ export class MemoryPaymentsStore implements PaymentsStore {
     const inWindow = new Set(this.families.filter((f) => !f.is_demo && f.created_at >= from && f.created_at < to).map((f) => f.id));
     const paid = this.entitlements.filter((e) => e.sku.startsWith("book.") && !e.revoked_at && (e.source === "order" || e.source === "migration") && inWindow.has(e.family_id));
     return new Set(paid.map((e) => e.family_id)).size;
+  }
+
+  async linkPayer(familyId: string, payerFamilyId: string) {
+    if (familyId === payerFamilyId) return false;
+    if (!this.payerLinks.has(familyId)) this.payerLinks.set(familyId, payerFamilyId);
+    return true;
+  }
+
+  async payerGroup(familyId: string) {
+    const payer = this.payerLinks.get(familyId);
+    if (!payer) return [];
+    const others = [...this.payerLinks].filter(([f, p]) => p === payer && f !== familyId).map(([f]) => f);
+    return [payer, ...others];
   }
 
   async paidBookLines(from: string, to: string, limit: number) {

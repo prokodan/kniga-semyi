@@ -257,6 +257,23 @@ export class SupabasePaymentsStore implements PaymentsStore {
     return out.size;
   }
 
+  async linkPayer(familyId: string, payerFamilyId: string) {
+    if (familyId === payerFamilyId) return false;
+    const { error } = await this.db.from("family_payers").upsert({ family_id: familyId, payer_family_id: payerFamilyId }, { onConflict: "family_id", ignoreDuplicates: true });
+    if (error) fail("family_payers", error);
+    return true;
+  }
+
+  async payerGroup(familyId: string) {
+    const mine = await this.db.from("family_payers").select("payer_family_id").eq("family_id", familyId).maybeSingle();
+    if (mine.error) fail("family_payers", mine.error);
+    const payer = (mine.data as { payer_family_id: string } | null)?.payer_family_id;
+    if (!payer) return [];
+    const { data, error } = await this.db.from("family_payers").select("family_id").eq("payer_family_id", payer).neq("family_id", familyId).limit(200);
+    if (error) fail("family_payers", error);
+    return [payer, ...((data ?? []) as { family_id: string }[]).map((r) => r.family_id)];
+  }
+
   async paidBookLines(from: string, to: string, limit: number) {
     const { data, error } = await this.db
       .from("orders")

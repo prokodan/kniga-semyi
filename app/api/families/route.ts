@@ -6,7 +6,8 @@ import { parseRegion } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
 import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choices";
-import { errorResponse, ok } from "../_family/http";
+import { linkPayer, paymentsV2 } from "@/lib/payments/server";
+import { errorResponse, ok, requireFamily } from "../_family/http";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,7 @@ const Fields = z.object({
 // Чат 2C-7: labs новой семье не пишутся (снимков режимов больше нет) — ни по приглашению, ни без него.
 // #577: consent=1 — галочка согласия на /start → строка family_consents (method start,
 // версии документов). Без галочки семья создаётся как раньше (скрипты, старые клиенты), а согласие спросит запасной экран.
+// #997 (флаг payments_v2): payer — ссылка семьи-плательщика («Записать книгу для ещё одного родственника»): книга привязывается к нему.
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent? }.
 export async function POST(req: Request) {
   try {
@@ -121,6 +123,14 @@ export async function POST(req: Request) {
       ...(langs ? { langs } : {}),
       ...(region ? { region } : {}),
     });
+    // #997 (payments_v2): книга «для ещё одного родственника» — привязать к плательщику по его ссылке (/start?from=<ссылка>);
+    // чужая / неверная ссылка и сбой книгу не мешают создать — просто без связи
+    const payer = get("payer")?.trim();
+    if (payer && paymentsV2()) {
+      await requireFamily(payer, "pay")
+        .then((v) => linkPayer(family.id, v.family.id))
+        .catch(() => false);
+    }
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
     let consent = false;
     if (isAgreed(get("consent"))) {

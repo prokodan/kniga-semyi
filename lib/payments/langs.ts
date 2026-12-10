@@ -44,7 +44,10 @@ export interface AddLangOffer {
   priceKzt: number;
 }
 
-/** Предложения «Добавить язык» для книги. */
-export function addLangOffers(langs: readonly BookLang[]): AddLangOffer[] {
-  return addableLangs(langs).map((lang) => ({ lang, label: `Добавить ${langName(lang)}`, priceKzt: LANG_EXTRA_KZT }));
+/**
+ * Предложения «Добавить язык» для книги. priceKzt — цена языка из того же источника, что страница оплаты и заказ
+ * (langPriceKzt: каталог prices при payments_v2, иначе константа); не задана — константа старого пути (#998).
+ */
+export function addLangOffers(langs: readonly BookLang[], priceKzt: number = LANG_EXTRA_KZT): AddLangOffer[] {
+  return addableLangs(langs).map((lang) => ({ lang, label: `Добавить ${langName(lang)}`, priceKzt }));
 }

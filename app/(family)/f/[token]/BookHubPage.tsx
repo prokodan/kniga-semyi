@@ -18,6 +18,8 @@ import { getFamilyStore, type FamilyView } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
 import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
+import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { langPriceKzt, ownedBooks, paymentsV2 } from "@/lib/payments/server";
 import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
@@ -46,10 +48,14 @@ export async function BookHubPage({
   const caps = capabilitiesFor("family");
   const langKk = flagFor("lang_kk", ctx);
   const langChange = langKk && flagFor("lang_change", ctx);
-  const [view, photo, gift] = await Promise.all([
+  const [view, photo, gift, langPrice, hasPaidBook] = await Promise.all([
     loadBookView(family.id, { audience: "family", family: fv }),
     storytellerPhoto(fv),
     storyteller ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
+    // #998: цена доп. языка — из каталога prices (payments_v2), как на странице оплаты; сбой — константа старого пути
+    langChange ? langPriceKzt().catch(() => undefined) : undefined,
+    // #997 (payments_v2): после оплаченной книги — «Записать книгу для ещё одного родственника» со скидкой на вторую книгу
+    paymentsV2() ? ownedBooks(family.id).then((b) => b.length > 0, () => false) : false,
   ]);
   if (!view) return null;
   // перевод «Рецепта семьи» на второй язык книги — своей функцией после ответа страницы (как прежняя страница)
@@ -125,11 +131,24 @@ export async function BookHubPage({
         <BookLangs
           token={token}
           current={baseChoiceOf(effectiveBookLangs(family, true))}
-          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(effectiveBookLangs(family, true)) }}
+          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(effectiveBookLangs(family, true), langPrice) }}
           compact
         />
       ) : (
         langKk && <BookLangs token={token} current={choiceOf(effectiveBookLangs(family, true))} />
+      )}
+      {hasPaidBook && (
+        <Link
+          href={`/start?from=${encodeURIComponent(token)}`}
+          data-testid="second-book"
+          className={`press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-gold")}`}
+        >
+          <span className="flex flex-col">
+            <span className="font-semibold">Записать книгу для ещё одного родственника</span>
+            <span className="text-sm text-ink-soft">Вторая книга — со скидкой {SECOND_BOOK_PCT} %</span>
+          </span>
+          <span className="text-seal">→</span>
+        </Link>
       )}
       {!isNew && (
         <section id="invite" className="flex scroll-mt-4 flex-col gap-3 border-t border-line pt-5">

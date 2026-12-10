@@ -67,6 +67,7 @@ export function StartFormV2({
   region: regionField = null,
   from = "/start",
   account = false,
+  payer,
 }: {
   prefill?: StartPrefill;
   /** блок «Языки и традиции»: что включено и что отмечено заранее */
@@ -79,6 +80,8 @@ export function StartFormV2({
   from?: string;
   /** S1б (флаг accounts_v1): поле «Ваша почта» (обязательное, с «Позже») и код сразу после создания книги */
   account?: boolean;
+  /** #997 (payments_v2): ссылка семьи-плательщика («Записать книгу для ещё одного родственника») — уходит в POST /api/families как `payer` */
+  payer?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -256,6 +259,7 @@ export function StartFormV2({
   return (
     <form ref={formRef} onSubmit={(e) => void onSubmit(e)} onChange={draft.save} className="flex flex-col gap-6" data-start="v2">
       {invite && <input type="hidden" name="invite" value={invite} />}
+      {payer && <input type="hidden" name="payer" value={payer} />}
 
       <fieldset className={block}>
         <Legend n={n.who}>Кто будет рассказывать</Legend>

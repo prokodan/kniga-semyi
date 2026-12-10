@@ -302,6 +302,12 @@ export interface FamilyMembers {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface FamilyPayers {
+  family_id: string;
+  payer_family_id: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface FamilyRelations {
   id: Generated<string>;
   family_id: string;
@@ -788,6 +794,7 @@ export interface DB {
   family_decisions: FamilyDecisions;
   family_entities: FamilyEntities;
   family_members: FamilyMembers;
+  family_payers: FamilyPayers;
   family_relations: FamilyRelations;
   family_spellings: FamilySpellings;
   family_tokens: FamilyTokens;
