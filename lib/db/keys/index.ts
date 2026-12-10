@@ -31,6 +31,8 @@ export interface Kms {
   readonly kekId: string;
   wrap(dek: Uint8Array, aad: string): Promise<Uint8Array>;
   unwrap(wrapped: Uint8Array, kekId: string, aad: string): Promise<Uint8Array>;
+  /** Какие KEK этот Kms умеет открыть (id, не ключи) — для отчёта ротации. */
+  knownIds?(): string[];
 }
 
 /**
@@ -46,6 +48,10 @@ export class EnvKms implements Kms {
   ) {
     if (kek.length !== 32) throw new Error("KEK должен быть 32 байта");
     this.keks = new Map([...Object.entries(previous), [kekId, kek]]);
+  }
+
+  knownIds(): string[] {
+    return [...this.keks.keys()];
   }
 
   async wrap(dek: Uint8Array, aad: string): Promise<Uint8Array> {
@@ -87,6 +93,12 @@ export interface KeyStore {
   insert(row: KeyRow): Promise<KeyRow>;
   /** Уничтожить все версии ключа семьи (crypto-shredding, ADR 0002 §5 шаг 2). Сколько строк. */
   destroy(familyId: string): Promise<number>;
+  /** А4-2, ротация KEK: сколько обёрток под каждым KEK (id KEK → строк). */
+  kekCounts(): Promise<Record<string, number>>;
+  /** Обёртки не под этим KEK — порция после `after` по (семья, версия). */
+  notWrappedBy(kekId: string, after: { familyId: string; keyVersion: number } | null, limit: number): Promise<KeyRow[]>;
+  /** Заменить обёртку, только если строка всё ещё под `fromKekId` (две ротации одновременно не затрут друг друга). */
+  rewrap(row: KeyRow, fromKekId: string): Promise<boolean>;
 }
 
 export class MemoryKeyStore implements KeyStore {
@@ -111,6 +123,84 @@ export class MemoryKeyStore implements KeyStore {
     let n = 0;
     for (const [k, r] of this.rows) if (r.familyId === familyId.toLowerCase() && this.rows.delete(k)) n++;
     return n;
+  }
+  async kekCounts() {
+    const out: Record<string, number> = {};
+    for (const r of this.rows.values()) out[r.kekId] = (out[r.kekId] ?? 0) + 1;
+    return out;
+  }
+  async notWrappedBy(kekId: string, after: { familyId: string; keyVersion: number } | null, limit: number) {
+    return [...this.rows.values()]
+      .filter((r) => r.kekId !== kekId)
+      .filter((r) => !after || r.familyId > after.familyId || (r.familyId === after.familyId && r.keyVersion > after.keyVersion))
+      .sort((a, b) => (a.familyId === b.familyId ? a.keyVersion - b.keyVersion : a.familyId < b.familyId ? -1 : 1))
+      .slice(0, limit)
+      .map((r) => ({ ...r }));
+  }
+  async rewrap(row: KeyRow, fromKekId: string) {
+    const k = this.k(row.familyId, row.keyVersion);
+    const cur = this.rows.get(k);
+    if (!cur || cur.kekId !== fromKekId) return false;
+    this.rows.set(k, { ...cur, wrappedDek: row.wrappedDek, kekId: row.kekId });
+    return true;
+  }
+}
+
+// ── Ротация KEK (А4-2, ADR 0002 §2.2) ──
+
+export interface RewrapReport {
+  /** Обёрток всего / уже под действующим KEK — до прохода. */
+  total: number;
+  current: number;
+  /** Под другим KEK (их и надо перевыпустить). */
+  pending: number;
+  /** Перевыпущено этим проходом (dry run — 0). */
+  rewrapped: number;
+  /** Не открылись прежним KEK (нет FAMILY_KEK_PREV с этим id, порча) — остались как были. */
+  failed: number;
+  /** Порция не кончилась — продолжить с этого места; null — пройдено всё. */
+  next: { familyId: string; keyVersion: number } | null;
+}
+
+/**
+ * Перевыпуск обёрток DEK под действующий KEK (`kms.kekId`): DEK не меняется — файлы и их заголовки не трогаются, читать
+ * можно всё время. Идемпотентно: строки уже под действующим KEK пропускаются; повтор после сбоя доделает остаток.
+ * apply = false — только счётчики. В отчёте — только числа.
+ */
+export async function rewrapKeys(
+  store: KeyStore,
+  kms: Kms,
+  o: { apply: boolean; limit?: number; after?: { familyId: string; keyVersion: number } | null; deadline?: number; now?: () => number },
+): Promise<RewrapReport> {
+  const counts = await store.kekCounts();
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const current = counts[kms.kekId] ?? 0;
+  const rep: RewrapReport = { total, current, pending: total - current, rewrapped: 0, failed: 0, next: null };
+  if (!o.apply) return rep;
+  const limit = Math.max(1, Math.min(o.limit ?? 200, 1000));
+  const now = o.now ?? Date.now;
+  let after = o.after ?? null;
+  for (;;) {
+    const rows = await store.notWrappedBy(kms.kekId, after, limit);
+    for (const row of rows) {
+      after = { familyId: row.familyId, keyVersion: row.keyVersion };
+      const aad = dekAad(row.familyId, row.keyVersion);
+      let dek: Uint8Array | null = null;
+      try {
+        dek = await kms.unwrap(row.wrappedDek, row.kekId, aad);
+        const wrapped = await kms.wrap(dek, aad);
+        if (await store.rewrap({ ...row, wrappedDek: wrapped, kekId: kms.kekId }, row.kekId)) rep.rewrapped++;
+      } catch {
+        rep.failed++;
+      } finally {
+        dek?.fill(0);
+      }
+      if (o.deadline && now() > o.deadline) {
+        rep.next = after;
+        return rep;
+      }
+    }
+    if (rows.length < limit) return rep;
   }
 }
 
@@ -146,7 +236,8 @@ export class FamilyKeys {
     this.now = o.now ?? Date.now;
   }
 
-  /** Ключ файлов для записи: действующая версия; у семьи ещё нет ключа — создаётся (ключ новой семье — при первом файле). */
+  /** Ключ файлов для записи: действующая версия; у семьи ещё нет ключа — создаётся (новой семье — при создании, `ensure`;
+   *  старой — лениво, при первой записи). */
   async forWrite(familyId: string): Promise<{ version: number; key: Uint8Array }> {
     const id = familyId.toLowerCase();
     this.sweep();
@@ -168,6 +259,13 @@ export class FamilyKeys {
     const key = await this.open(row);
     this.currentVersion.set(id, { v: row.keyVersion, until: this.now() + this.cacheMs });
     return { version: row.keyVersion, key };
+  }
+
+  /** Ключ семьи есть (создать, если нет) — при создании семьи (А4-2, #1020). Версия ключа. */
+  async ensure(familyId: string): Promise<number> {
+    const { version, key } = await this.forWrite(familyId);
+    key.fill(0);
+    return version;
   }
 
   /** Ключ файлов для чтения нужной версии. Нет ключа (уничтожен) — FamilyKeyError("missing"). */

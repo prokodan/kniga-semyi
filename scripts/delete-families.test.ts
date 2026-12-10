@@ -174,16 +174,16 @@ describe("delete-families: порядок шагов", () => {
     return { calls, ops };
   };
 
-  it("файлы → файлы голоса → voice_clips → кэш ИИ → ai_usage → заказы (S2d) → семья", async () => {
-    expect(STEPS).toEqual(["storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders", "family"]);
+  it("ключ семьи (А4-2) → файлы → файлы голоса → voice_clips → кэш ИИ → ai_usage → заказы (S2d) → семья", async () => {
+    expect(STEPS).toEqual(["keys", "storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders", "family"]);
     const { calls, ops } = recorder();
     const res = await runFamilyDeletion(ops);
-    expect(calls).toEqual(["storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders", "family"]);
+    expect(calls).toEqual(["keys", "storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders", "family"]);
     expect(res).toEqual({ status: "deleted", done: calls });
   });
 
   it("ошибка на а), б) или в) — семья в базе не удаляется, статус «частично»", async () => {
-    for (const failAt of ["storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders"] as const) {
+    for (const failAt of ["keys", "storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders"] as const) {
       const { calls, ops } = recorder(failAt);
       const res = await runFamilyDeletion(ops);
       expect(res.status, failAt).toBe("partial");
@@ -200,7 +200,7 @@ describe("delete-families: порядок шагов", () => {
     };
     const res = await runFamilyDeletion(ops);
     expect(res.error).toHaveLength(160);
-    expect(res.done).toEqual([]);
+    expect(res.done).toEqual(["keys"]);
   });
 });
 

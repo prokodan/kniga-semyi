@@ -1,9 +1,10 @@
 // А4-1 (флаг files_enc; ADR 0002 §4 «Плеер, QR, фото, PDF»): файл семьи по подписанной ссылке приложения.
 // GET / HEAD /api/media/<токен> — токен выдаёт ObjectStore.signGet (EncryptedObjectStore) вместо ссылки хранилища: подпись
 // MEDIA_URL_SECRET, срок, бакет и путь. Сервер читает объект, расшифровывает только нужные блоки и отвечает на Range
-// (плеер iPhone). Права — как у прежней подписанной ссылки хранилища: у кого ссылка до срока, тот и читает.
+// (плеер iPhone). Права — как у прежней подписанной ссылки хранилища: у кого ссылка до срока, тот и читает. А4-2 (#1020,
+// решение Данила): только подпись MEDIA_URL_SECRET и короткий срок (≤ 1 ч, MEDIA_LINK_MAX_TTL_SEC), токена семьи в адресе нет.
 // В лог — ни токена, ни пути, ни содержимого.
-import { FAMILY_BUCKETS, isEncryptedStore, type ObjectStore } from "@/lib/db/storage";
+import { isEncryptedStore, isFamilyObject, type ObjectStore } from "@/lib/db/storage";
 import { parseMediaSecret, parseRange, verifyMedia } from "@/lib/db/storage/media";
 import { objectStore, objectStoreFor } from "@/lib/db/storage/server";
 import { typeByExt } from "@/lib/db/storage/encrypted";
@@ -34,7 +35,7 @@ async function serve(req: Request, token: string, headOnly: boolean): Promise<Re
   const secret = parseMediaSecret(process.env.MEDIA_URL_SECRET);
   if (!secret) return text(404, "Файл недоступен.");
   const c = verifyMedia(secret, token, "get");
-  if (!c || !FAMILY_BUCKETS.has(c.b)) return text(403, "Ссылка устарела — обновите страницу.");
+  if (!c || !isFamilyObject(c.b, c.p)) return text(403, "Ссылка устарела — обновите страницу.");
   try {
     const store = c.r ? objectStoreFor(c.r) : objectStore();
     const r = await open(store, c.b, c.p, req.headers.get("range"));

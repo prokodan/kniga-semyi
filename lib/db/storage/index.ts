@@ -11,8 +11,8 @@ import { SupabaseObjectStore } from "./supabase";
 import type { ObjectStore } from "./types";
 
 export * from "./types";
-export { EncryptedObjectStore, isEncryptedStore, familyOfPath, FAMILY_BUCKETS } from "./encrypted";
-export { filesEncState, withFileEncryption, type FilesEncState } from "./files-enc";
+export { EncryptedObjectStore, isEncryptedStore, isFamilyObject, familyOfPath, FAMILY_BUCKETS, PATH_SCOPED_BUCKETS, MEDIA_LINK_MAX_TTL_SEC } from "./encrypted";
+export { filesEncActive, filesEncState, withFileEncryption, type FilesEncState } from "./files-enc";
 export { MemoryObjectStore } from "./memory";
 export { S3ObjectStore, type S3Config } from "./s3";
 export { SupabaseObjectStore } from "./supabase";

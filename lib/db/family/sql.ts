@@ -8,6 +8,7 @@ import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap, type RegionDefaultR
 import { BUCKETS } from "../index";
 import { withTx, type DbOrTx } from "../sql/core";
 import { objectStore } from "../storage/server";
+import { ensureFamilyKeyOnCreate } from "../keys/server";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
 import { SqlTokenRows } from "./tokens-sql";
@@ -176,6 +177,9 @@ export class SqlFamilyStore implements FamilyStore {
         throw e;
       }
     }
+
+    // А4-2 (#1020): ключ семьи — сразу при создании (флаг files_enc и ключи региона; иначе — лениво при первой записи)
+    await ensureFamilyKeyOnCreate(created.family.id, dataRegion);
 
     let storyteller = toStoryteller(created.st);
     if (input.photo) {

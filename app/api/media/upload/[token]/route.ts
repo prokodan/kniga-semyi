@@ -18,6 +18,18 @@ export const maxDuration = 60;
 const reply = (status: number, error: string, message: string) =>
   Response.json({ error, message }, { status, headers: { "cache-control": "no-store" } });
 
+async function queuePartsCleanup(bucket: string, path: string, region?: string): Promise<void> {
+  try {
+    // лениво: очередь тянет клиент базы (server-only), а нужна только первой части загрузки по кускам
+    const [{ jobStore, jobStoreFor }, { partsCleanupSpec }, { toRow }] = await Promise.all([import("@/lib/jobs/client"), import("@/lib/jobs/files"), import("@/lib/jobs/queue")]);
+    const now = Date.now();
+    await (region ? jobStoreFor(region) : jobStore()).enqueue(toRow(partsCleanupSpec({ bucket, path, ...(region ? { region } : {}) }, now), now), now);
+  } catch (e) {
+    // не повод ронять загрузку: части уберёт удаление семьи; в лог — без пути
+    console.warn(`[media] уборка частей не поставлена: ${e instanceof Error ? e.name : "ошибка"}`);
+  }
+}
+
 export async function PUT(req: Request, ctx: { params: Promise<{ token: string }> }) {
   const secret = parseMediaSecret(process.env.MEDIA_URL_SECRET);
   if (!secret) return reply(503, "not_configured", "Загрузка сейчас недоступна. Попробуйте позже.");
@@ -31,6 +43,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ token: string }
     const store = c.r ? objectStoreFor(c.r) : objectStore();
     if (!isEncryptedStore(store)) return reply(503, "not_configured", "Загрузка сейчас недоступна. Попробуйте позже.");
     const { bytes } = await store.acceptUpload(c, { part, last, upsert: req.headers.get("x-upsert") !== "false" }, req.body);
+    // А4-2 (#1022): первая часть загрузки по кускам — отложенная уборка частей через сутки, если сборка не случится
+    if (part === 0 && !last) await queuePartsCleanup(c.b, c.p, c.r);
     return Response.json({ ok: true, part, last, bytes }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof UploadError) {

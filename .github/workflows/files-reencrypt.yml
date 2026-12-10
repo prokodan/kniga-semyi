@@ -1,0 +1,94 @@
+name: files-reencrypt
+
+# А4-2 (#1019): перешифровать старые открытые файлы семей (записанные до флага files_enc) — ADR 0002 §4, шаг E2.
+# Ключи семей есть только у приложения (KEK в GitHub не кладём): workflow лишь зовёт ручку сайта цели
+# POST /api/ops/files-reencrypt (секрет CRON_SECRET) порциями, пока курсор не кончится, и собирает счётчики.
+# Только вручную. По умолчанию staging и dry run (только счёт). Прод запускает Данил — после проверки на staging.
+# Ручка ничего не делает, если на сайте цели files_enc не включён или ключи не настроены (в отчёте «выключено»).
+# Отчёт → Summary: только числа (семьи, файлы, открытые, зашифровано, ошибки). Без id семей, путей и содержимого.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: staging — база и сайт превью, prod — боевые (запускает Данил)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      apply:
+        description: "Шифровать (иначе только посчитать открытые файлы)"
+        type: boolean
+        default: false
+      scope:
+        description: "labs — только семьи лаборатории (сначала они), all — все семьи, кроме демо"
+        type: choice
+        options: [labs, all]
+        default: labs
+      max_calls:
+        description: "Не больше стольких вызовов ручки (≈ 40 с каждый)"
+        default: "60"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: files-reencrypt-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  reencrypt:
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      APPLY: ${{ inputs.apply && 'true' || 'false' }}
+      SCOPE: ${{ inputs.scope || 'labs' }}
+      MAX_CALLS: ${{ inputs.max_calls || '60' }}
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+      GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+    steps:
+      - name: Сайт и секрет цели
+        run: |
+          if [ "$TARGET" = "staging" ]; then site="$STG_SITE"; db="$STG_DB_URL"; else site="$PROD_SITE"; db="$PROD_DB_URL"; fi
+          if [ -z "$site" ]; then echo "::error::Нет адреса сайта для $TARGET"; exit 1; fi
+          secret=""
+          if [ -n "$db" ]; then
+            # тот же секрет, что у сайта этой базы (Supabase Vault, как в repair-chapters); нет — GitHub Secret
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          if [ -z "$secret" ]; then echo "::error::Нет CRON_SECRET для $TARGET"; exit 1; fi
+          echo "::add-mask::$secret"
+          { echo "SITE=${site%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+      - name: Перешифровка порциями
+        run: |
+          set -euo pipefail
+          after=""; calls=0
+          tot='{"families":0,"files":0,"already":0,"plain":0,"encrypted":0,"skipped":0,"failed":0,"bytes":0}'
+          off=false; done=false
+          while [ "$calls" -lt "$MAX_CALLS" ]; do
+            calls=$((calls + 1))
+            body=$(jq -nc --argjson apply "$APPLY" --arg scope "$SCOPE" --arg after "$after" '{apply: $apply, scope: $scope} + (if $after == "" then {} else {after: $after} end)')
+            code=$(curl -sS -o resp.json -w '%{http_code}' -X POST "$SITE/api/ops/files-reencrypt" \
+              -H "authorization: Bearer $CRON_SECRET" -H 'content-type: application/json' --max-time 70 -d "$body" || echo 000)
+            if [ "$code" != "200" ]; then echo "::error::Ручка ответила $code (вызов $calls)"; exit 1; fi
+            tot=$(jq -c --slurpfile r resp.json '. as $t | reduce (["families","files","already","plain","encrypted","skipped","failed","bytes"][]) as $k ($t; .[$k] += ($r[0][$k] // 0))' <<< "$tot")
+            if [ "$(jq -r '.off // false' resp.json)" = "true" ]; then off=true; break; fi
+            after=$(jq -r '.next // ""' resp.json)
+            if [ -z "$after" ]; then done=true; break; fi
+          done
+          rm -f resp.json
+          {
+            echo "### files-reencrypt · **$TARGET** · $([ "$APPLY" = true ] && echo '🔴 шифрование (apply)' || echo 'dry run — только счёт') · $SCOPE"
+            echo
+            if [ "$off" = true ]; then echo "На сайте цели шифрование файлов выключено (флаг files_enc или ключи) — ничего не делали."; fi
+            echo "| семей | файлов | уже зашифровано | открытых | зашифровано сейчас | пропущено | ошибок | МБ |"
+            echo "|---|---|---|---|---|---|---|---|"
+            jq -r '"| \(.families) | \(.files) | \(.already) | \(.plain) | \(.encrypted) | \(.skipped) | \(.failed) | \((.bytes / 1048576 * 10 | floor) / 10) |"' <<< "$tot"
+            echo
+            if [ "$done" = true ]; then echo "Пройдено всё (вызовов: $calls)."; elif [ "$off" = false ]; then echo "⚠️ Не всё: кончились вызовы ($calls) — запустите ещё раз (повтор безопасен: зашифрованные пропускаются)."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(jq -r '.failed' <<< "$tot")" != "0" ]; then echo "::warning::Есть ошибки — файлы остались как были, повтор доделает"; fi

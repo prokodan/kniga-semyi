@@ -99,6 +99,14 @@ export function clipHash(synthText: string, spec: VoiceSpec, take = 0): string {
   return sha(`tts|v1|${synthText}|${spec.voice}|${spec.style}|${spec.model}|${take}`);
 }
 
+/**
+ * А4-2 (#1021, решение Данила): клип с голосом или текстом семьи — свой у каждой семьи (не делится между семьями: ключ одной
+ * семьи сделал бы его нечитаемым для других после её удаления). Хэш = хэш фразы + семья.
+ */
+export function familyClipHash(baseHash: string, familyId: string): string {
+  return sha(`tts-family|v1|${familyId.toLowerCase()}|${baseHash}`);
+}
+
 /** Дубли библиотеки: раунд r — дубли 3r, 3r+1, 3r+2 («синтезировать заново» — следующий раунд, новые хэши). */
 export const TAKES = 3;
 export function takeNumbers(round: number): number[] {

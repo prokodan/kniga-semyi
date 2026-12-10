@@ -39,10 +39,27 @@ import { ObjectStoreError, type ObjectEntry, type ObjectInfo, type ObjectStore, 
 
 /**
  * Бакеты с содержимым семьи (ADR 0002 §3): аудио (рассказы, согласие, копии для iPhone), фото, PDF книг и архив экспорта
- * (books), иллюстрации сказок. voice-public — общая библиотека без имён: не шифруется. voice (озвучка с именами родных)
- * пока нет: пути клипов — хэши без семьи, клип может быть общим у семей — вопрос в issue А4-1 (не угадываем).
+ * (books), иллюстрации сказок, А4-2 (#1021) — озвучка семьи (voice). voice-public — общая библиотека без имён: не шифруется.
  */
-export const FAMILY_BUCKETS: ReadonlySet<string> = new Set(["audio", "photos", "books", "illustrations"]);
+export const FAMILY_BUCKETS: ReadonlySet<string> = new Set(["audio", "photos", "books", "illustrations", "voice"]);
+
+/**
+ * А4-2 (#1021, решение Данила): в этих бакетах содержимое семьи — только в папке семьи (`<uuid>/…`): озвучка с голосом или
+ * текстом семьи. Общие системные клипы (`clips/…`, `orig/…`) — как были: открыто, прямая ссылка хранилища.
+ */
+export const PATH_SCOPED_BUCKETS: ReadonlySet<string> = new Set(["voice"]);
+
+/** Файл семьи (шифруется, ссылка — через приложение): бакет содержимого и, для PATH_SCOPED, путь в папке семьи. */
+export function isFamilyObject(bucket: string, path: string): boolean {
+  if (!FAMILY_BUCKETS.has(bucket)) return false;
+  return !PATH_SCOPED_BUCKETS.has(bucket) || familyOfPath(path) !== null;
+}
+
+/**
+ * А4-2 (#1020, решение Данила): ссылка /api/media живёт недолго — не дольше часа, сколько бы ни просил вызывающий (плеер
+ * главы просил 12 ч). Истекла — страница при обновлении получит новую. Токена семьи в адресе нет.
+ */
+export const MEDIA_LINK_MAX_TTL_SEC = 60 * 60;
 
 /** Блоков в части загрузки. */
 export const PART_BLOCKS = UPLOAD_PART_BYTES / BLOCK_BYTES;
@@ -174,6 +191,7 @@ export class EncryptedObjectStore implements ObjectStore {
   /** Семья, чьим ключом шифровать запись; null — писать открыто. */
   private writeFamily(bucket: string, path: string, o?: PutOptions): string | null {
     if (!this.o.active || !FAMILY_BUCKETS.has(bucket)) return null;
+    if (PATH_SCOPED_BUCKETS.has(bucket)) return familyOfPath(path); // общие клипы озвучки — открыто, как были
     if (o?.familyId) {
       if (!isUuid(o.familyId)) throw new ObjectStoreError("familyId не UUID", "put");
       return o.familyId.toLowerCase();
@@ -317,8 +335,8 @@ export class EncryptedObjectStore implements ObjectStore {
 
   // ── ссылки ──
 
-  private proxied(bucket: string): boolean {
-    return this.o.active && FAMILY_BUCKETS.has(bucket);
+  private proxied(bucket: string, path: string): boolean {
+    return this.o.active && isFamilyObject(bucket, path);
   }
 
   private mediaUrl(prefix: string, token: string): string {
@@ -326,28 +344,30 @@ export class EncryptedObjectStore implements ObjectStore {
   }
 
   private getUrl(bucket: string, path: string, ttlSec: number, downloadName?: string): string {
-    const e = this.nowSec() + Math.max(1, Math.floor(ttlSec));
+    const e = this.nowSec() + Math.min(MEDIA_LINK_MAX_TTL_SEC, Math.max(1, Math.floor(ttlSec)));
     const claim = { op: "get" as const, b: bucket, p: path, e, ...(downloadName ? { d: downloadName } : {}), ...(this.o.region ? { r: this.o.region } : {}) };
     return this.mediaUrl(MEDIA_PREFIX, signMedia(this.o.mediaSecret, claim));
   }
 
   async signGet(bucket: string, path: string, ttlSec: number, o?: { downloadName?: string }): Promise<string> {
-    if (!this.proxied(bucket)) return this.inner.signGet(bucket, path, ttlSec, o);
+    if (!this.proxied(bucket, path)) return this.inner.signGet(bucket, path, ttlSec, o);
     // проверка «файл есть» — как у адаптера (Supabase на отсутствующий файл ссылку не выдаёт, S3 — выдаёт)
     await this.inner.signGet(bucket, path, ttlSec, o);
     return this.getUrl(bucket, path, ttlSec, o?.downloadName);
   }
 
   async signGetMany(bucket: string, paths: string[], ttlSec: number): Promise<Map<string, string>> {
-    if (!this.proxied(bucket)) return this.inner.signGetMany(bucket, paths, ttlSec);
+    const mine = paths.filter((p) => this.proxied(bucket, p));
+    if (!mine.length) return this.inner.signGetMany(bucket, paths, ttlSec);
     const found = await this.inner.signGetMany(bucket, paths, ttlSec); // те же правила «файла нет — пути нет»
+    const own = new Set(mine);
     const out = new Map<string, string>();
-    for (const p of found.keys()) out.set(p, this.getUrl(bucket, p, ttlSec));
+    for (const [p, url] of found) out.set(p, own.has(p) ? this.getUrl(bucket, p, ttlSec) : url);
     return out;
   }
 
   async signPut(bucket: string, path: string, o?: { ttlSec?: number; contentType?: string }): Promise<SignedPut> {
-    const fam = this.proxied(bucket) ? familyOfPath(path) : null;
+    const fam = this.proxied(bucket, path) ? familyOfPath(path) : null;
     if (!fam) return this.inner.signPut(bucket, path, o);
     const { version } = await (await this.keysOrThrow()).forWrite(fam); // ключ создаётся сейчас: все части — одной версией
     const claim: MediaPutClaim = {

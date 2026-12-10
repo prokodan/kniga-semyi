@@ -151,10 +151,11 @@ export function cacheFileRefs(rows: { bucket: string | null; path: string | null
 }
 
 /**
- * Шаги удаления одной семьи — строго в этом порядке. S2d: «orders» — заказы остаются (Р16: сумма, позиции, № — без ПД),
+ * Шаги удаления одной семьи — строго в этом порядке. А4-2 (#1022): первым — «keys», уничтожение ключа семьи (ADR 0002 §5
+ * шаг 2: crypto-shredding до физического удаления). S2d: «orders» — заказы остаются (Р16: сумма, позиции, № — без ПД),
  * но стирается связь с аккаунтом плательщика (account_id → null); заявка на возврат тоже.
  */
-export const STEPS = ["storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders", "family"] as const;
+export const STEPS = ["keys", "storage", "voice_files", "voice_clips", "ai_cache", "ai_usage", "orders", "family"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** Что делает каждый шаг — реализует скрипт (сеть) или тест (запись вызовов). */
@@ -171,7 +172,7 @@ export interface FamilyResult {
 }
 
 /**
- * Удаление одной семьи: файлы Storage → файлы голосовых клипов → строки voice_clips → кэш ИИ (файлы и строки) → ai_usage (отвязка) →
+ * Удаление одной семьи: ключ семьи (keystore) → файлы Storage → файлы голосовых клипов → строки voice_clips → кэш ИИ (файлы и строки) → ai_usage (отвязка) →
  * заказы (отвязка от аккаунта) → строка families (каскад делает остальное). Ошибка на любом шаге до «family» — семью в базе НЕ удаляем:
  * повторный запуск найдёт её снова и доделает. Ошибка самого шага «family» — тоже «частично».
  */

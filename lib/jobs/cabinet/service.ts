@@ -123,7 +123,7 @@ export async function runDueDeletions(d: CabinetDeps, o: { limit?: number; deadl
       const res = await deleteFamilyCompletely(d.files, d.rows, id);
       if (res.status === "deleted") report.deleted++;
       else report.partial++;
-      d.log?.(`[cabinet] удаление ${short(id)}: ${res.status === "deleted" ? "удалена" : `частично (${res.failedStep})`}, файлов ${res.removedFiles}`);
+      d.log?.(`[cabinet] удаление ${short(id)}: ${res.status === "deleted" ? "удалена" : `частично (${res.failedStep})`}, ключей ${res.keys}, файлов ${res.removedFiles}`);
     }
   }
   for (const id of await d.store.expiredExports(new Date(at.getTime() - EXPORT_KEEP_MS))) {

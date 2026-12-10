@@ -9,6 +9,8 @@ name: delete-families
 # План / результат → Summary запуска и комментарий в issue (если указана). Без имён, текстов, токенов и контактов.
 # Секреты по target — как в diag / seed-demo: prod — NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY,
 # staging — STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY.
+# А4-2 (#1022): первым шагом уничтожается ключ семьи (keystore.family_keys, ADR 0002 §5) — прямым подключением к базе цели
+# (SUPABASE_DB_URL / STAGING_SUPABASE_DB_URL, те же, что у migrate), под ролью keystore_app. Нет секрета — apply не удалит семью.
 on:
   workflow_dispatch:
     inputs:
@@ -55,6 +57,8 @@ jobs:
       PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
       DELETE_TARGET: ${{ inputs.target || 'staging' }}
       DELETE_FAMILIES: ${{ inputs.families }}
       DELETE_APPLY: ${{ inputs.apply && '1' || '0' }}
@@ -64,10 +68,11 @@ jobs:
       - uses: actions/checkout@v7
       - name: Выбор базы
         run: |
-          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; db="$STG_DB_URL"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; db="$PROD_DB_URL"; fi
           if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
           echo "::add-mask::$key"
           { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+          if [ -n "$db" ]; then echo "::add-mask::$db"; echo "DELETE_DB_URL=$db" >> "$GITHUB_ENV"; else echo "::warning::Нет секрета прямого подключения к базе $TARGET — ключи семей не уничтожить, apply не удалит семьи"; fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22

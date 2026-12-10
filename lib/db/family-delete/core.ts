@@ -5,8 +5,8 @@
 import { listTree, type ObjectStore } from "../storage/types";
 import { cacheFileRefs, ownPaths, runFamilyDeletion, voiceFiles, type FamilyResult, type VoiceClipRow } from "./plan";
 
-/** Бакеты с папкой «<familyId>/». */
-export const FAMILY_BUCKETS = ["audio", "photos", "books", "illustrations"] as const;
+/** Бакеты с папкой «<familyId>/». А4-2 (#1021): voice — клипы озвучки семьи в её папке. */
+export const FAMILY_BUCKETS = ["audio", "photos", "books", "illustrations", "voice"] as const;
 export type FamilyBucket = (typeof FAMILY_BUCKETS)[number];
 
 /** Строки, которые ядро читает и меняет. Реализации: PostgREST (скрипт) и Kysely (./sql.ts). */
@@ -26,6 +26,11 @@ export interface FamilyDeleteRows {
   anonymizeOrders(familyId: string): Promise<void>;
   /** Удалить строку семьи (каскад — остальное). Предохранитель в самом запросе: защищённые id, демо без includeDemo. */
   deleteFamily(familyId: string, includeDemo: boolean): Promise<number>;
+  /**
+   * А4-2 (#1022, ADR 0002 §5 шаг 2): уничтожить ключ семьи — все версии DEK в keystore (и кэш процесса). Сколько строк.
+   * Keystore недоступен — исключение (семья остаётся, повтор доделает): тихо пропустить нельзя, иначе ключ переживёт семью.
+   */
+  destroyFamilyKeys(familyId: string): Promise<number>;
 }
 
 export interface FamilyFiles {
@@ -77,9 +82,15 @@ export async function executeFamilyDeletion(
   familyId: string,
   f: FamilyFiles,
   o: { includeDemo?: boolean } = {},
-): Promise<FamilyResult & { removedFiles: number }> {
+): Promise<FamilyResult & { removedFiles: number; keys: number }> {
   let removedFiles = 0;
+  let keys = 0;
   const res = await runFamilyDeletion({
+    // 0) ключ семьи — первым (ADR 0002 §5 шаг 2): с этого момента её зашифрованные файлы не читаются ни приложением, ни из
+    //    копии хранилища, даже если физическое удаление ниже упадёт или файл останется в резервной копии
+    keys: async () => {
+      keys = await rows.destroyFamilyKeys(familyId);
+    },
     // а) файлы папки семьи — пока строка семьи на месте, повторный запуск найдёт её снова, если что-то упадёт
     storage: async () => {
       for (const b of FAMILY_BUCKETS) if (f.files[b].length) removedFiles += await removeFiles(store, b, f.files[b]);
@@ -103,7 +114,7 @@ export async function executeFamilyDeletion(
       if (n !== 1) throw new Error(`семья не удалена (удалено строк: ${n})`);
     },
   });
-  return { ...res, removedFiles };
+  return { ...res, removedFiles, keys };
 }
 
 /** Найти файлы и удалить семью — для задания кабинета (отчёт скрипта строит план сам и зовёт executeFamilyDeletion). */
@@ -112,7 +123,7 @@ export async function deleteFamilyCompletely(
   rows: FamilyDeleteRows,
   familyId: string,
   o: { includeDemo?: boolean } = {},
-): Promise<FamilyResult & { removedFiles: number }> {
+): Promise<FamilyResult & { removedFiles: number; keys: number }> {
   const f = await collectFamilyFiles(store, rows, familyId);
   return executeFamilyDeletion(store, rows, familyId, f, o);
 }

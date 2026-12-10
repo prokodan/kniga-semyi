@@ -3,6 +3,7 @@ import "server-only";
 // без DATABASE_URL кабинета книги нет (страница так и скажет), как и входа по почте (lib/db/auth).
 import { isSqlConfigured, sqlFor } from "@/lib/db/sql";
 import { SqlFamilyDeleteRows } from "../family-delete/sql";
+import { familyKeysOrNull } from "../keys/server";
 import { SqlCabinetStore } from "./sql";
 
 export * from "./sql";
@@ -15,7 +16,9 @@ export function cabinetStore(): SqlCabinetStore | null {
 /** Строки ядра удаления семьи (lib/db/family-delete) на Kysely — для задания families.deletion_due. */
 export function familyDeleteRows(): SqlFamilyDeleteRows | null {
   const db = isSqlConfigured() ? sqlFor("cabinet") : null;
-  return db ? new SqlFamilyDeleteRows(db) : null;
+  // А4-2 (#1022): ключ семьи уничтожает сервис ключей процесса (keystore + кэш), если ключи настроены; иначе — keystore
+  // этой же базы напрямую (строки удаляются и без KEK)
+  return db ? new SqlFamilyDeleteRows(db, familyKeysOrNull()) : null;
 }
 
 /**
