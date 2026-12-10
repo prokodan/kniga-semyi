@@ -1,0 +1,25 @@
+"use client";
+// S1б: «Выйти» — отозвать сессию этого браузера.
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+export function LogoutButton() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      data-testid="account-logout"
+      className="min-h-12 rounded-button border border-line bg-paper px-6 py-3 text-ink disabled:opacity-60"
+      onClick={async () => {
+        setBusy(true);
+        await fetch("/api/auth/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => undefined);
+        router.push("/login");
+        router.refresh();
+      }}
+    >
+      {busy ? "Выходим…" : "Выйти"}
+    </button>
+  );
+}

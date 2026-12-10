@@ -1,0 +1,31 @@
+// S1б: окружение входа. Чистое правило parseAuthEnv — под тесты; чтение process.env — authEnv().
+//   AUTH_PEPPER  — перец HMAC почт, кодов, сессий (≥ 32 знаков). Отдельный от TOKEN_PEPPER — docs/DECISIONS.md.
+//   ACCOUNT_KEY  — ключ шифрования почты аккаунта, 32 байта (64 hex или base64). До порта Kms (А4).
+// Чего-то нет — вход «не настроен»: /login и /api/auth/* отвечают «вход пока не работает», /api/health — auth.warning.
+import { parsePepper } from "./core";
+import { parseAccountKey } from "./crypto";
+
+export interface AuthKeys {
+  pepper: string;
+  key: Buffer;
+}
+
+export type AuthEnvState = { ok: true; keys: AuthKeys } | { ok: false; missing: ("AUTH_PEPPER" | "ACCOUNT_KEY")[] };
+
+export function parseAuthEnv(src: { AUTH_PEPPER?: string; ACCOUNT_KEY?: string }): AuthEnvState {
+  const pepper = parsePepper(src.AUTH_PEPPER);
+  const key = parseAccountKey(src.ACCOUNT_KEY);
+  if (pepper && key) return { ok: true, keys: { pepper, key } };
+  const missing: ("AUTH_PEPPER" | "ACCOUNT_KEY")[] = [];
+  if (!pepper) missing.push("AUTH_PEPPER");
+  if (!key) missing.push("ACCOUNT_KEY");
+  return { ok: false, missing };
+}
+
+export function authEnv(): AuthEnvState {
+  return parseAuthEnv({ AUTH_PEPPER: process.env.AUTH_PEPPER, ACCOUNT_KEY: process.env.ACCOUNT_KEY });
+}
+
+/** Cookie: сессия — 30 дней (срок держит база; cookie чуть дольше не нужна), challenge входа — 15 минут. */
+export const SESSION_COOKIE = "ks_session";
+export const LOGIN_COOKIE = "ks_login";

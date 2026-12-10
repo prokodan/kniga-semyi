@@ -1,0 +1,24 @@
+import "server-only";
+// S1б: хранилище входа. Новая область — только Kysely (старого пути supabase-js у неё нет), поэтому в SQL_AREAS
+// стоит prod: true: флаг repo_sql на неё не влияет. Без DATABASE_URL: локально и в тестах — память процесса;
+// на превью и в проде — null (вход «не настроен»: экран входа так и скажет, в лог сервера — имена недостающих переменных).
+import { MemoryAuthStore, type AuthStore } from "@/lib/auth/store";
+import { appEnv } from "@/lib/hosting";
+import { getFamilyStore } from "@/lib/db/access";
+import { isSqlConfigured, sqlFor } from "@/lib/db/sql";
+import { SqlAuthStore } from "./sql";
+
+const g = globalThis as { __authMemory?: MemoryAuthStore };
+
+export function authStore(): AuthStore | null {
+  const db = isSqlConfigured() ? sqlFor("auth") : null;
+  if (db) return new SqlAuthStore(db);
+  if (appEnv() !== "development") return null;
+  // локально без DATABASE_URL: аккаунты в памяти процесса, семьи — из того же FamilyStore, что у страниц
+  return (g.__authMemory ??= new MemoryAuthStore(async (id) => {
+    const v = await getFamilyStore().getFamilyById(id);
+    return v ? { id: v.family.id, name: v.family.name, contact: v.family.contact, created_at: v.family.created_at } : null;
+  }));
+}
+
+export { SqlAuthStore };

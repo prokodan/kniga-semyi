@@ -21,6 +21,15 @@ export interface AccessLog {
   ip_hash: string | null;
 }
 
+export interface Accounts {
+  id: Generated<string>;
+  email_hmac: string;
+  email_enc: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  last_login_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  deleted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface AiCache {
   input_hash: string;
   step: string;
@@ -74,6 +83,40 @@ export interface AppSettings {
   key: string;
   value: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface AuthCodes {
+  id: Generated<string>;
+  email_hmac: string;
+  code_hmac: string;
+  challenge_hmac: string;
+  purpose: string;
+  family_id: string | null;
+  attempts: Generated<number>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  expires_at: Timestamp;
+  used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  ip_hash: string | null;
+}
+
+export interface AuthRate {
+  id: GeneratedAlways<number>;
+  scope: string;
+  key_hash: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface AuthSessions {
+  id: Generated<string>;
+  account_id: string;
+  token_hash: string;
+  device: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  last_seen_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  reauth_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  expires_at: Timestamp;
+  max_expires_at: Timestamp;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface BookChapters {
@@ -194,6 +237,7 @@ export interface Families {
   welcome_done_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   region: string | null;
   data_region: Generated<string>;
+  owner_claimed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface FamilyConsents {
@@ -236,6 +280,14 @@ export interface FamilyEntities {
   photo_url: string | null;
   name_kk: string | null;
   birth_place: string | null;
+}
+
+export interface FamilyMembers {
+  family_id: string;
+  account_id: string;
+  role: string;
+  invited_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface FamilyRelations {
@@ -645,11 +697,15 @@ export interface VoiceSettings {
 
 export interface DB {
   access_log: AccessLog;
+  accounts: Accounts;
   ai_cache: AiCache;
   ai_providers: AiProviders;
   ai_routes: AiRoutes;
   ai_usage: AiUsage;
   app_settings: AppSettings;
+  auth_codes: AuthCodes;
+  auth_rate: AuthRate;
+  auth_sessions: AuthSessions;
   book_chapters: BookChapters;
   book_lang_consents: BookLangConsents;
   books: Books;
@@ -662,6 +718,7 @@ export interface DB {
   family_consents: FamilyConsents;
   family_decisions: FamilyDecisions;
   family_entities: FamilyEntities;
+  family_members: FamilyMembers;
   family_relations: FamilyRelations;
   family_spellings: FamilySpellings;
   family_tokens: FamilyTokens;

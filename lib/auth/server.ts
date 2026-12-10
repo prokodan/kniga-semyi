@@ -1,0 +1,153 @@
+import "server-only";
+// S1б: вход на сервере — флаг, сборка порта из окружения, cookie, «кто пришёл», проверка опасных действий.
+// Доменный код и ручки знают только это и lib/auth/roles; таблицы — в lib/db/auth.
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { authStore } from "@/lib/db/auth";
+import { flag } from "@/lib/flags";
+import { getMailer, mailMode } from "@/lib/mail";
+import { appEnv } from "@/lib/hosting";
+import { CHALLENGE_TTL_MS, SESSION_MAX_MS, deviceLabel, safeNext } from "./core";
+import { authEnv, LOGIN_COOKIE, SESSION_COOKIE } from "./config";
+import { can, type FamilyActor, type Need, type Verdict } from "./roles";
+import { AuthService, type CurrentSession } from "./service";
+
+/** Флаг accounts_v1 (решается окружением). Выключен — вход, кабинет, почта на /start и баннер владельца скрыты. */
+export function accountsOn(): boolean {
+  return flag("accounts_v1");
+}
+
+export type AuthUnavailable = "env" | "store";
+
+/** Порт входа из окружения или причина, почему его нет (без значений секретов). */
+export function authService(): { ok: true; service: AuthService } | { ok: false; reason: AuthUnavailable; missing?: string[] } {
+  const e = authEnv();
+  if (!e.ok) return { ok: false, reason: "env", missing: e.missing };
+  const store = authStore();
+  if (!store) return { ok: false, reason: "store", missing: ["DATABASE_URL"] };
+  return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys }) };
+}
+
+/** Раздел auth для /api/health — без значений. */
+export function authHealth(): { flag: boolean; configured: boolean; mail: string; missing?: string[] } {
+  const a = authService();
+  return { flag: accountsOn(), configured: a.ok, mail: mailMode(), ...(a.ok ? {} : { missing: a.missing }) };
+}
+
+/** Показывать ли код на экране (адаптер dev; в Production — никогда). */
+export function devCodeAllowed(): boolean {
+  return appEnv() !== "production" && mailMode() === "dev";
+}
+
+/** IP клиента за прокси: первый адрес x-forwarded-for, иначе x-real-ip. В базу — только HMAC. */
+export function clientIp(h: Pick<Headers, "get">): string {
+  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip")?.trim() || "unknown";
+}
+
+export function deviceFrom(h: Pick<Headers, "get">): string | null {
+  return deviceLabel(h.get("user-agent"));
+}
+
+/** CSRF (AUTH.md §4): изменения — только с Origin этого же хоста. Нет Origin — отказ. */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  try {
+    return Boolean(host) && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/** Secure — только по HTTPS: на http://localhost (e2e, телефон по Wi-Fi) Safari не сохраняет Secure-cookie. */
+async function secureCookie(): Promise<boolean> {
+  if (process.env.NODE_ENV !== "production") return false;
+  const h = await headers();
+  const proto = (h.get("x-forwarded-proto") ?? "").split(",")[0]!.trim();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  return proto !== "http" && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+}
+
+/** Cookie сессии: HttpOnly, Secure (HTTPS), SameSite=Lax, Path=/, без Domain — только хост региона. */
+export async function setSessionCookie(token: string): Promise<void> {
+  (await cookies()).set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: await secureCookie(),
+    sameSite: "lax",
+    path: "/",
+    maxAge: Math.floor(SESSION_MAX_MS / 1000),
+  });
+}
+
+export async function clearSessionCookie(): Promise<void> {
+  (await cookies()).delete(SESSION_COOKIE);
+}
+
+/** Challenge входа: код подходит только в браузере, который его запросил. */
+export async function setLoginChallenge(challenge: string): Promise<void> {
+  (await cookies()).set(LOGIN_COOKIE, challenge, {
+    httpOnly: true,
+    secure: await secureCookie(),
+    sameSite: "lax",
+    path: "/api/auth",
+    maxAge: Math.floor(CHALLENGE_TTL_MS / 1000),
+  });
+}
+
+export async function readLoginChallenge(): Promise<string | null> {
+  return (await cookies()).get(LOGIN_COOKIE)?.value ?? null;
+}
+
+export async function clearLoginChallenge(): Promise<void> {
+  (await cookies()).set(LOGIN_COOKIE, "", { path: "/api/auth", maxAge: 0 });
+}
+
+export async function sessionToken(): Promise<string | null> {
+  return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
+}
+
+/** Кто вошёл (или null: флаг выключен, вход не настроен, нет cookie, сессия истекла). */
+export async function currentAccount(): Promise<(CurrentSession & { service: AuthService }) | null> {
+  if (!accountsOn()) return null;
+  const a = authService();
+  if (!a.ok) return null;
+  const s = await a.service.getSession(await sessionToken()).catch((e: unknown) => {
+    console.error("[auth] сессия:", e instanceof Error ? e.message : "ошибка");
+    return null;
+  });
+  return s ? { ...s, service: a.service } : null;
+}
+
+/** Страница только для вошедших: нет сессии — на /login с возвратом сюда. */
+export async function requireAccount(next: string): Promise<CurrentSession & { service: AuthService }> {
+  const s = await currentAccount();
+  if (!s) redirect(`/login?next=${encodeURIComponent(safeNext(next))}`);
+  return s;
+}
+
+/**
+ * Кто пришёл к семье: аккаунт с ролью (если вошёл и состоит в семье) или гость по ссылке (права редактора, Р7).
+ * Флаг выключен — всегда ссылка: гостевой путь без флага не меняется.
+ */
+export async function familyActor(familyId: string): Promise<FamilyActor> {
+  const s = await currentAccount();
+  if (!s) return { via: "link" };
+  const role = await s.service.role(familyId, s.accountId).catch(() => null);
+  return role ? { via: "account", role, fresh: s.fresh } : { via: "link" };
+}
+
+/**
+ * Проверка перед действием над семьёй (опасные — удаление, экспорт, смена владельца, участники: только владелец и код
+ * не старше 10 минут). Вызывать в ручке ПОСЛЕ проверки ссылки семьи (requireFamily).
+ */
+export async function checkFamilyNeed(familyId: string, need: Need): Promise<Verdict> {
+  return can(await familyActor(familyId), need);
+}
+
+/** Тексты отказа для ответа ручки. */
+export const VERDICT_MESSAGE: Record<Exclude<Verdict, "ok">, string> = {
+  need_owner: "Это может сделать только владелец книги. Войдите в аккаунт владельца.",
+  need_reauth: "Для этого действия подтвердите вход: мы отправим код ещё раз.",
+  forbidden: "У вашей роли в книге нет прав на это действие.",
+};

@@ -35,6 +35,13 @@ export const E2E_ENV = {
   // А1б: ссылки семей по хэшу (как в проде после TOKEN_PEPPER); семьи, вставленные тестами напрямую с access_token,
   // находятся переходным путём и сразу получают строку-хэш. Значение — только для e2e (≥ 32 знаков).
   TOKEN_PEPPER: process.env.TOKEN_PEPPER || "e2e-token-pepper-not-a-secret-0123456789",
+  // S1б (флаг accounts_v1): вход по коду на почту. Новая область lib/db/auth — только Kysely, поэтому сайту нужен
+  // DATABASE_URL: локальный Postgres того же стека supabase start (порт 54322). Заодно и область бота (repo_sql) идёт
+  // в e2e путём Kysely. Письма — адаптер dev: код приходит в ответе и виден на экране входа. Значения — только для e2e.
+  DATABASE_URL: process.env.DATABASE_URL || "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+  AUTH_PEPPER: process.env.AUTH_PEPPER || "e2e-auth-pepper-not-a-secret-0123456789",
+  ACCOUNT_KEY: process.env.ACCOUNT_KEY || "e2e0000000000000000000000000000000000000000000000000000000000e2e",
+  MAIL_MODE: "dev",
   // приглашение команды (/start?invite=) — только для e2e
   TEAM_INVITE_SECRET: "e2e-team-invite",
   // #593: «медленный живой синтез» (6 с) — только у семьи с этой меткой в названии и только в mock (lib/voice/testing.ts)

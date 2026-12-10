@@ -6,6 +6,7 @@ import { needsConsentScreen } from "@/lib/consent";
 import { getFamilyByToken } from "@/lib/db/access";
 import { healFamily } from "@/lib/pipeline/heal";
 import { prepareWelcomeVoice, welcomeState } from "@/lib/welcome/server";
+import { OwnerBanner } from "@/app/account/_ui/OwnerBanner";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { BookHubPage } from "./BookHubPage";
 
@@ -30,5 +31,11 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const welcome = Boolean(view.storyteller) && welcomeState(view).show;
   if (welcome) after(() => prepareWelcomeVoice(view).catch(() => undefined));
 
-  return <BookHubPage token={token} family={view} isNew={Boolean(isNew)} welcome={welcome} />;
+  // S1б (флаг accounts_v1): «Сохраните книгу в аккаунт» / «У книги появился владелец»; без флага — null
+  return (
+    <>
+      <OwnerBanner familyId={view.family.id} token={token} />
+      <BookHubPage token={token} family={view} isNew={Boolean(isNew)} welcome={welcome} />
+    </>
+  );
 }

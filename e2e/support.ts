@@ -301,6 +301,16 @@ export async function audioLog(page: Page): Promise<AudioLog> {
  */
 export async function agreeConsent(page: Page) {
   await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
+  await skipOwnerEmail(page);
+}
+
+/**
+ * S1б (флаг accounts_v1): на /start поле «Ваша почта» обязательно — или «Позже». Сценарии, которым вход не нужен,
+ * жмут «Позже» (поля нет — флаг выключен или вход не настроен — ничего не делаем). Вход — e2e/accounts.family.spec.ts.
+ */
+export async function skipOwnerEmail(page: Page) {
+  const later = page.getByTestId("start-email-later");
+  if (await later.isVisible()) await later.click();
 }
 
 /**

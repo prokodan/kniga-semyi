@@ -1,0 +1,52 @@
+// S1б: POST /api/auth/verify { email, code } — проверить код из письма.
+// 200 { ok, isNew, claim? } + cookie ks_session (HttpOnly, Secure по HTTPS, SameSite=Lax, без Domain);
+// 401 { error: wrong | expired | locked | invalid, left?, message }; 429 при лимите IP. Флаг accounts_v1; выключен — 404.
+import { headers } from "next/headers";
+import { clearLoginChallenge, clientIp, deviceFrom, readLoginChallenge, sessionToken, setSessionCookie } from "@/lib/auth/server";
+import { body, gate, json, minutes, serverError, str } from "../_lib/http";
+
+export const dynamic = "force-dynamic";
+
+const CLAIM_MESSAGE = {
+  claimed: "Готово: книга сохранена в ваш аккаунт.",
+  already: "Книга уже в вашем аккаунте.",
+  has_owner: "Вы вошли, но у этой книги уже есть владелец — попросите его пригласить вас.",
+  reserved: "Вы вошли, но владельцем этой книги может стать только адрес, указанный при её создании.",
+  no_family: "Вы вошли, но книга не найдена.",
+} as const;
+
+export async function POST(req: Request) {
+  const g = gate(req);
+  if ("response" in g) return g.response;
+  try {
+    const b = await body(req);
+    const h = await headers();
+    const r = await g.service.verifyCode({
+      email: str(b.email),
+      code: str(b.code),
+      challenge: await readLoginChallenge(),
+      ip: clientIp(h),
+      device: deviceFrom(h),
+      currentToken: await sessionToken(),
+    });
+    if (!r.ok) {
+      if (r.error === "rate_limited") {
+        return json({ error: r.error, message: `Слишком много попыток. Попробуйте через ${minutes(r.retryAfterSec)}.` }, 429);
+      }
+      const message =
+        r.error === "wrong"
+          ? `Код не подошёл. Осталось попыток: ${r.left}.`
+          : r.error === "invalid"
+            ? "Введите шесть цифр из письма."
+            : r.error === "locked"
+              ? "Попытки закончились. Отправим новый код?"
+              : "Код устарел — отправим новый?";
+      return json({ error: r.error, ...(r.left !== undefined ? { left: r.left } : {}), message }, 401);
+    }
+    if (r.token) await setSessionCookie(r.token);
+    await clearLoginChallenge();
+    return json({ ok: true, isNew: r.isNew, ...(r.claim ? { claim: r.claim, message: CLAIM_MESSAGE[r.claim] } : {}) });
+  } catch (e) {
+    return serverError(e);
+  }
+}

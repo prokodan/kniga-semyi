@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { accountsOn, authService } from "@/lib/auth/server";
 import { env } from "@/lib/env";
 import { regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
@@ -54,6 +55,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const from = startBackPath(q);
   const choices = { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
   const region = flag("family_region") ? { initial: regionFromCountry(geoCountry(await headers())) } : null;
+  // S1б (флаг accounts_v1): поле «Ваша почта» — только если вход настроен (иначе кода не отправить)
+  const account = accountsOn() && authService().ok;
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -65,7 +68,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         {invited && <p className="text-sm text-muted">По приглашению команды: в книге будут новые возможности.</p>}
         {second && <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">Вторая книга в семье — со скидкой 40 %, древо в подарок.</p>}
       </header>
-      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} />
+      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} />
       <PolicyFooter from={from} />
     </main>
   );

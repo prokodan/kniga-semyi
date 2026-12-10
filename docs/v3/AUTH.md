@@ -2,6 +2,24 @@
 
 Чат 3B, 09.12.2026. Часть `docs/v3/SPEC.md`. Уточняет ADR 0003 §3–§4 и ADR 0002 §6; решение «вход свой, за портом `Auth`» — `docs/ARCH_PLAN.md` §7, №8.
 
+## 0. Сделано (чат S1б, 10.12, флаг `accounts_v1`, #970)
+
+Решения Данила Р6–Р10 приняты по рекомендациям. Ниже — как сделано и чем отличается от §2–§9 (спецификация ниже не переписана).
+
+| Что | Где | Отличие от спецификации |
+| --- | --- | --- |
+| Порт входа `AuthService`: `requestCode`, `verifyCode`, `getSession` (скользящая), `logout`, привязка владельца | `lib/auth/service.ts` (чистый, без окружения), формулы — `core.ts`, шифрование поля — `crypto.ts`, роли — `roles.ts`, сервер (cookie, флаг, «кто пришёл») — `server.ts` | класс вместо интерфейса `AuthPort`; `realm` пока один (семьи); `listSessions` / `revokeAll` / «выйти везде» — не сделаны |
+| Хранилище: интерфейс `AuthStore` + `MemoryAuthStore`; Kysely — `SqlAuthStore` | `lib/auth/store.ts`, `lib/db/auth/{sql,index}.ts`; область `auth` в `SQL_AREAS` с `prod: true` | новая область сразу на Kysely (`docs/REPOSITORY.md`); без `DATABASE_URL` — локально память, на превью / в проде «вход не настроен» |
+| Таблицы | миграция `20261210150000_accounts.sql` | `accounts` вместо `users` (так её ждёт S1а), `auth_sessions`, `auth_codes`, `auth_rate` (лимиты почты и IP вместо `pin_attempts`), `family_members.account_id` вместо `user_id`, `families.owner_claimed_at`; `family_invites`, `family_tokens.user_id / role`, `deletion_requested_at` — не сейчас |
+| Почта | `email_hmac = HMAC(AUTH_PEPPER, "email:" + почта)`, `email_enc` — AES-256-GCM, ключ `ACCOUNT_KEY`, AAD — `email_hmac` | имя `email_hmac` вместо `login_hmac`; поля `name_enc`, `ui_locale`, `email_verified_at` не заведены |
+| Письма: порт `Mailer`, адаптеры `log` (в лог — «код отправлен на ***@домен») и `dev` (код на экране входа; в Production не включается); шаблоны `login_code`, `owner_claimed` | `lib/mail/{port,index}.ts`, `MAIL_MODE` | провайдера, `mail_log` и остальных шаблонов нет — после юриста |
+| Ручки | `POST /api/auth/code` (`purpose`: login / claim / reauth; для claim — `token` ссылки), `POST /api/auth/verify`, `POST /api/auth/logout` | все за флагом (выключен — 404), сверка `Origin` с хостом запроса |
+| Экраны | `/login` (`app/(auth)/login`), `/account` (мои книги, выход), `/account/claim/<токен>`; на `/start` — «Ваша почта» с «Позже» и код сразу после создания; на `/f/<токен>` — полоска «Сделать меня владельцем» / «У книги появился владелец» | `app/(auth)` и `app/account` вместо `app/(account)`; экрана «Безопасность» нет |
+| Роли и права | `can(actor, need)` — `lib/auth/roles.ts`; на сервере — `familyActor`, `checkFamilyNeed` (`lib/auth/server.ts`) | без `lib/authz` и `requireActor`: опасных действий у семьи в коде пока нет (удаление, экспорт — S2d), проверка готова и покрыта таблицей тестов |
+
+Окружение: `AUTH_PEPPER` (≥ 32 знаков), `ACCOUNT_KEY` (32 байта: 64 hex или base64), `DATABASE_URL` (пулер, `docs/REPOSITORY.md` §4), `MAIL_MODE` (`dev` | `log`; по умолчанию `dev` вне Production, в Production всегда `log`).
+Тесты: `lib/auth/*.test.ts`, сценарии порта на памяти и на Kysely + PGlite (`lib/auth/testing/contract.ts`, `lib/db/auth/store.test.ts`), `lib/mail/mail.test.ts`, e2e `e2e/accounts.family.spec.ts`.
+
 ## 1. Что есть сейчас
 
 | Факт | Где |
