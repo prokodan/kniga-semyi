@@ -26,7 +26,7 @@ export const SQL_AREAS = {
   pipeline: { prod: false, chat: "А3-3" },
   /** А3-8, § 7 №8: контур качества — банк проверок и разбор отзывов: quality_* (+ чтение review_*, ai_usage) (lib/db/quality). Тексты банка и отзывов проверяющих, не семей. */
   quality: { prod: false, chat: "А3-8" },
-  /** А3-8, § 7 №8: данные бота для /status, сводки и тревог — ai_usage, families, stories, chapter_refresh (счётчики) и функции bot_digest_stats / bot_limits / cron_kick_status (lib/db/bot/ops-*). Только числа и время. */
+  /** А3-8, § 7 №8: данные бота для /status, сводки и тревог — ai_usage, families, stories, chapter_refresh (счётчики) и функции bot_digest_stats / bot_limits (lib/db/bot/ops-*). Только числа и время. */
   botops: { prod: false, chat: "А3-8" },
   /** А3-8, § 7 №8: хранилище роутера ИИ — ai_routes, ai_providers, ai_usage, кэш ai_cache (lib/db/ai). Тексты семей — только в кэше (строки через lib/db/cache). */
   ai: { prod: false, chat: "А3-8" },

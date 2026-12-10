@@ -124,11 +124,6 @@ export class SupabaseOpsData implements OpsData {
     return { dbBytes: Number(d.db_bytes ?? 0), storageBytes: Number(d.storage_bytes ?? 0) };
   }
 
-  async kickStatus(): Promise<unknown> {
-    const r = await this.db.rpc("cron_kick_status");
-    return r.error ? undefined : (r.data ?? null);
-  }
-
   async jobStats(now: number): Promise<JobStats | null> {
     return jobStats(this.db, now); // А3-9: прежний запрос — lib/db/jobs.ts (restJobStore), без изменений
   }

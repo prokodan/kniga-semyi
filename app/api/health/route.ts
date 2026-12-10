@@ -4,8 +4,9 @@ import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { getDbOrNull } from "@/lib/db";
 import { aiConfigRowsFor } from "@/lib/db/ai/config-rows";
-import { cronKickStatus } from "@/lib/db/cron-status";
+import { botOpsData } from "@/lib/db/bot";
 import { pingDb } from "@/lib/db/ping";
+import { tickStatus, type TickStatus } from "@/lib/db/tick-status";
 import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
@@ -46,11 +47,12 @@ export async function GET(req: Request) {
     }
   }
 
-  // #171: таймер подстраховки (Supabase pg_cron → /api/cron/kick) — есть ли задание, секреты в Vault, последний ответ
-  // А1г: ответ кэшируется на 60 с (lib/db/cron-status.ts); ?deep=1 — «глубокая» проверка без кэша
-  let cronKick: unknown = null;
+  // #966: «последний тик» — из очереди jobs (когда последний раз что-то выполнилось), а не из pg_cron: функция cron_kick_status
+  // больше не читается. Только числа: возраст в минутах, готовые и упавшие за сутки; null — таблицы нет или база не ответила.
+  let tick: TickStatus | null = null;
   if (db && dbStatus === "ok") {
-    cronKick = await cronKickStatus(db, { fresh: new URL(req.url).searchParams.get("deep") === "1" });
+    const data = botOpsData(db);
+    if (data) tick = await tickStatus((now) => data.jobStats(now), { fresh: new URL(req.url).searchParams.get("deep") === "1" });
   }
 
   // #222: отпечаток настроек ИИ (маршруты + провайдеры без бюджетов); превью сравнивает его с продом
@@ -115,7 +117,7 @@ export async function GET(req: Request) {
         center_pin: Boolean(centerPin()), // #930, А1е: PIN кабинета центра — отдельно от ADMIN_PIN
         bot_pseudo_salt: Boolean(pseudoSalt()), // #930: соль псевдонимов семей в /admin и тревогах бота
       },
-      cron_kick: cronKick,
+      tick,
       tokens,
       // S1б / Т3 (#976): режим писем — log | dev; в Production всегда log. S1в (#977): driver — console | smtp (smtp, только если
       // заданы SMTP_URL и MAIL_FROM). Ни адресов, ни кодов, ни ключей, ни значений переменных.

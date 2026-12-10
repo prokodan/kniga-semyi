@@ -3,7 +3,7 @@ import "server-only";
 // же, что у SupabaseOpsData — тест lib/db/bot/ops.test.ts (оба на одних данных в PGlite). Принцип приватности №1: наружу — только
 // числа и время, колонки перечислены явно, имён / токенов / текстов семей нет. Отличия от supabase-js (§3): numeric (cost_usd) —
 // строка → Number, суммы считает база (sum), а не листание страниц по 1000 строк; время — «…123Z». Функции bot_digest_stats /
-// bot_limits / cron_kick_status — через помощник lib/db/sql/fn (вместо rpc); нет функции (42883) = «миграция не применена».
+// bot_limits — через помощник lib/db/sql/fn (вместо rpc); нет функции (42883) = «миграция не применена».
 import type { DigestStats } from "@/lib/bot/digest";
 import type { Limits } from "@/lib/bot/ops";
 import type { JobStats } from "@/lib/jobs/types";
@@ -160,14 +160,6 @@ export class SqlOpsData implements OpsData {
       if (code(e) === "42883") return { missing: true };
       console.error("[bot] bot_limits", code(e) === "select" ? "rpc" : code(e));
       return null;
-    }
-  }
-
-  async kickStatus(): Promise<unknown> {
-    try {
-      return (await callJsonFunction(this.db, "cron_kick_status")) ?? null;
-    } catch {
-      return undefined; // функции нет или база не ответила — «нет данных»
     }
   }
 

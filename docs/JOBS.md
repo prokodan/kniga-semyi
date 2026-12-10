@@ -75,7 +75,7 @@ Pg_cron `cron-history-cleanup` (чистит историю самого pg_cron
 | --- | --- | --- |
 | Сейчас, Vercel **Hobby** | pg_cron `kick-stuck` (уже есть, раз в 5 мин) | адрес в Vault `kick_url` → `/api/cron/tick` (SQL §5, шаг 3). Новых заданий pg_cron нет |
 | Сейчас, страховка | Vercel Cron, `vercel.json` → `7 3 * * *` | Hobby разрешает только раз в сутки (чаще — выкладка падает); при выключенном флаге тик — 200 и ничего |
-| Vercel **Pro** | Vercel Cron | в `vercel.json` расписание `*/5 * * * *` — одна строка; после этого `kick-stuck` можно выключить |
+| Vercel **Pro** | Vercel Cron | в `vercel.json` расписание `*/5 * * * *` — одна строка; **шаг Данила** (тариф и выкладка); после этого `kick-stuck` можно выключить (§5 шаг 6) |
 | kz1 (Yandex Cloud, контейнер) | cron / systemd timer ВМ или Kubernetes `CronJob` | `curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://<сайт>/api/cron/tick` раз в 1–5 мин; позже — воркер-процесс того же образа: цикл `runTick` с `sqlJobStore(pool)` без HTTP |
 | Любой | cron-job.org / планировщик облака | тот же POST |
 
@@ -107,8 +107,21 @@ Pg_cron `cron-history-cleanup` (чистит историю самого pg_cron
    -- когда тик идёт из другого источника (Vercel Pro */5 или cron kz1) — и сам kick-stuck с его уборкой истории:
    -- select cron.alter_job(jobid, active := false) from cron.job where jobname in ('kick-stuck', 'cron-history-cleanup');
    ```
-   Удалять задания (`cron.unschedule`) и функцию `cron_kick_status` — отдельным PR после переезда (счётчик `cron` в
-   `scripts/debt-baseline.json` уменьшится вместе с миграцией, которая их снимет).
+6. **Прод, снять pg_cron миграцией (А2е, #966).** Порядок строго такой — **шаги 1–2 делает Данил, миграция идёт последней**:
+   1. отключить в проде (Данил, SQL Editor): `select cron.alter_job(jobid, active := false) from cron.job where jobname in ('bot-digest', 'bot-weekly', 'quality-digest');`
+      (тот же SQL, что в шаге 5);
+   2. неделя наблюдения: `/status` бота без 🟠, пульс зелёный, сводка 09:00 и недельная сводка приходят заданиями `bot.digest` / `bot.weekly`,
+      `quality.digest` — по часам (`jobs`: `cron:*` задания `done`, `dead` нет);
+   3. только после этого — разрешение Данила на слияние PR «[А2е] Снять pg_cron»: миграция `20261211170000_drop_pg_cron_jobs.sql` вызывает
+      `cron.unschedule` для `bot-digest`, `bot-weekly`, `quality-digest` (нет задания или нет pg_cron — молча пропускает, повтор безопасен).
+   **Остаются** `kick-stuck` (тик `/api/cron/tick` на Hobby идёт через него и Vault `kick_url`) и `cron-history-cleanup` (чистит историю самого
+   pg_cron, пока работает `kick-stuck`). Их снимает отдельный PR после шага Данила «Vercel Pro → тик `*/5`» (§4): в `vercel.json` — `*/5 * * * *`
+   для `/api/cron/tick`, затем `cron.alter_job(…, active := false)` для обоих и миграция с `cron.unschedule`; Vault `kick_url` после этого не нужен.
+   Функция `cron_kick_status` в базе остаётся (код её больше не вызывает: `/api/health` и пульс читают «последний тик» из `jobs`); снять её — тем же
+   отдельным PR вместе с `kick-stuck`.
+   **Счётчик `cron` в `scripts/debt-baseline.json`** считает `cron.schedule(` в файлах миграций (создателей), а миграции только добавляют, поэтому
+   миграция со снятием его **не уменьшает** (остаётся 5; `--update` ничего не меняет). Чтобы он отражал реальность, `debt-check` надо научить
+   вычитать задания, снятые более поздней миграцией (хвост — в PR А2е, «Заметки для команды»).
 
 **Откат:** вернуть `kick_url` на `/api/cron/kick` (SQL шага 4 с заменой наоборот) и убрать `jobs_v2` из `FLAGS_ON` →
 Redeploy; если сделан шаг 5 — `active := true`. Таблица `jobs` остаётся (только добавлена).
@@ -197,7 +210,7 @@ Redeploy; если сделан шаг 5 — `active := true`. Таблица `j
 - А2д: тревога бота на `dead` у `book.pdf` / `family.export`; server-side compose в порте `ObjectStore` (убрать повторное чтение при склейке архива); замер `EXPORT_MAX_BYTES` на staging.
 - Кнопка админки «Собрать главы семьи сейчас» (`fireChapter` → `/api/cron/assemble` с телом) и цепочка шагов в ней —
   прежние (служебный инструмент); `/api/cron/assemble` и `/api/cron/tale` с телом работают при любом флаге.
-- `/api/health` по-прежнему показывает `cron_kick_status` (pg_cron) — поменять, когда pg_cron выключат.
-- Пульс при `jobs_v2` смотрит на тик; правило «сводка 09:00 не ушла» в пульсе опирается на pg_cron `bot-digest` —
-  после его отключения проверка сводки в пульсе молчит (тревога бота «сводка не ушла» остаётся).
-- Удаление заданий pg_cron миграцией, health / пульс без `cron_kick_status`, Vercel Pro → `*/5` — #966.
+- ~~`/api/health` и пульс на `cron_kick_status`~~ — сделано в А2е (#966): `/api/health` → `tick` (`age_min`, `ready`, `dead_day` из `jobs`,
+  кэш 60 с, `?deep=1` без кэша), пульс — `tick_age_min`; правило «сводка 09:00 не ушла» (пульс и тревога бота) при `jobs_v2` опирается на
+  задание `bot.digest`, а не на pg_cron `bot-digest`.
+- Снять `kick-stuck`, `cron-history-cleanup` и функцию `cron_kick_status`; Vercel Pro → `*/5`; убрать ветки «флаг выключен» и флаг `jobs_v2` — #966 (остаток).

@@ -5,7 +5,7 @@
 import { sql } from "kysely";
 import { json, type DbOrTx } from "./core";
 
-export const JSON_FUNCTIONS = ["bot_digest_stats", "bot_limits", "cron_kick_status"] as const;
+export const JSON_FUNCTIONS = ["bot_digest_stats", "bot_limits"] as const;
 export type JsonFunction = (typeof JSON_FUNCTIONS)[number];
 
 /** `select public.<fn>()` → значение jsonb (объект) или null. Нет функции — ошибка базы с кодом 42883, как у rpc PGRST202. */

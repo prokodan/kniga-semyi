@@ -6,7 +6,8 @@ import { createGithub } from "./github";
 import { createBot } from "./handler";
 import { paymentsStore } from "@/lib/db/payments";
 import { createOps, stagingDbFromEnv } from "./ops";
-import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
+import { evaluatePulse, type PulseResult } from "./pulse";
+import { jobsOn } from "@/lib/jobs/client";
 import { analyticsRepo } from "@/lib/db/analytics";
 import { botOpsData, botStore } from "@/lib/db/bot";
 import { MemoryBotStore, type BotStore } from "./store";
@@ -58,6 +59,7 @@ export function getBot() {
         payments: () => (flag("payments_v2") ? paymentsStore() : null),
       }),
       v2: () => flag("bot_v2"),
+      digestViaJobs: jobsOn,
       flags: () => ({ on: flagsOn(), source: currentEnvFlags().source, env: cfg.vercelEnv ?? "development" }),
     }),
   };
@@ -67,25 +69,36 @@ export { getBotConfig, safeEqual } from "./config";
 export { notifySchema } from "./notify";
 
 /**
- * #907: снимок для внешнего пульса (GET /api/cron/pulse): когда в последний раз сработал pg_cron kick-stuck и ушла ли
- * сводка 09:00. Не зависит от bot_v2. null — базы нет или она не ответила. Только числа и фиксированные тексты.
+ * #907, #966: снимок для внешнего пульса (GET /api/cron/pulse): когда в последний раз что-то выполнилось в очереди jobs (тик
+ * /api/cron/tick) и ушла ли сводка 09:00. Не зависит от bot_v2. null — базы нет. Только числа и фиксированные тексты.
  */
-export async function pulseSnapshot(now = new Date()): Promise<(PulseResult & { env: string }) | null> {
+export async function pulseSnapshot(now = new Date()): Promise<(PulseResult & { env: string; jobs_ready: number | null; jobs_dead_day: number | null }) | null> {
   const db = getDbOrNull();
   if (!db) return null;
   const cfg = getBotConfig();
   const store = getStore();
-  const ops = createOps(db, undefined, { data: botOpsData(db), analytics: analyticsRepo(db) });
-  const [kick, stats, last, prefs] = await Promise.all([
-    ops.kickStatus!().then((k) => k as KickStatus | null | undefined),
+  const data = botOpsData(db);
+  const ops = createOps(db, undefined, { data, analytics: analyticsRepo(db) });
+  const [jobs, stats, last, prefs] = await Promise.all([
+    data ? data.jobStats(now.getTime()).catch(() => null) : Promise.resolve(null),
     ops.stats().catch(() => null),
     store.getLastDigest().catch(() => null),
     cfg.chatId ? store.getPrefs(cfg.chatId).catch(() => null) : Promise.resolve(null),
   ]);
-  if (kick === undefined) return null; // функции нет или база не ответила — это не «pg_cron мёртв», а нет данных
   const env = cfg.vercelEnv ?? "development";
+  const viaJobs = jobsOn();
   return {
-    ...evaluatePulse({ now, isProd: env === "production", kick, digestCron: stats?.cron, lastDigestAt: last?.at ?? null, digestOn: prefs?.digest ?? true }),
+    ...evaluatePulse({
+      now,
+      tickRequired: viaJobs,
+      tick: jobs ? { lastFinishedAt: jobs.lastFinishedAt } : null,
+      // bot.digest — задание реестра (jobs_v2); без флага сводку шлёт прежнее pg_cron bot-digest — его состояние даёт bot_digest_stats
+      digestScheduled: viaJobs || Boolean(stats?.cron?.scheduled),
+      lastDigestAt: last?.at ?? null,
+      digestOn: prefs?.digest ?? true,
+    }),
     env,
+    jobs_ready: jobs?.ready ?? null,
+    jobs_dead_day: jobs?.deadDay ?? null,
   };
 }
