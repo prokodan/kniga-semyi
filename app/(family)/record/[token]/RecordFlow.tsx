@@ -37,6 +37,7 @@ import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "../../_ui/WaitSkip";
 import { finishedChapter, type ChapterUnit } from "./chapter-unit";
 import { SAVED_SHORT, followupBridge, rootQuestion, savedFull } from "./followup-line";
+import { createLeaveOnce } from "./leave-once";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 
 interface QuestionView {
@@ -388,7 +389,7 @@ export function RecordFlow(props: {
   const onFollowup = phase === "ask" && current?.kind === "followup";
   useEffect(() => {
     if (!onFollowup) return;
-    const leave = () => {
+    const send = () => {
       if (!session.current) return;
       const url = `/api/sessions/${encodeURIComponent(session.current)}/leave`;
       const body = JSON.stringify({ token }); // text/plain: beacon без заголовков и без preflight
@@ -399,14 +400,18 @@ export function RecordFlow(props: {
       }
       void fetch(url, { method: "POST", body, keepalive: true }).catch(() => {});
     };
-    const onHidden = () => {
-      if (document.visibilityState === "hidden") leave();
-    };
+    // #965: при закрытии вкладки приходят и hidden, и pagehide — «ушли» шлём один раз, до следующего visible
+    const once = createLeaveOnce(send);
+    const onVisibility = () => (document.visibilityState === "hidden" ? once.leave() : once.back());
+    const leave = () => once.leave();
+    const back = () => once.back();
     window.addEventListener("pagehide", leave);
-    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pageshow", back);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("pagehide", leave);
-      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pageshow", back);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [onFollowup, token]);
 

@@ -27,7 +27,7 @@ import { assembleInput } from "./source";
 import { KIM_LOVE, KIM_TALKER, KIM_WORK, KIM_YOUTH, type TalkerStory } from "./multi-topic.fixture";
 import { SPINE, resolveBankV2 } from "@/content/questions/spine";
 
-import { ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unpolishPatch, unratedLabel, unratedPause, type ChapterKey } from "./job";
+import { ASSEMBLE_DELAY_MS, ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unpolishPatch, unratedLabel, unratedPause, type ChapterKey } from "./job";
 import { needsTranslationReview, readBack } from "./back";
 
 const FAM = "d2b1c47f-e5af-40de-97ca-1fa3db27ccb2";
@@ -1454,5 +1454,39 @@ describe("чат 1D: вечные записи chapter_refresh — цикл «п
     expect(Array.isArray(secondsOf(t))).toBe(true);
     expect(await store.get(t.key("work"))).toBeNull();
     expect(seen).toHaveLength(2);
+  });
+});
+
+describe("#964: история новее главы, хэш источника тот же — раздел не «пора» вечно", () => {
+  it("«делать нечего» запоминает проверку: updated_at строки главы обгоняет историю, тексты и статус не меняются", async () => {
+    const t = setup();
+    await t.drive("roots");
+    const before = { ...t.chapter("roots")! };
+    expect(before.status).toBe("ready");
+    // история тронута (updated_at новее главы), а её текст — тот же: хэш источника не меняется
+    const storyAt = new Date(Date.parse(before.updated_at) + 500).toISOString();
+    for (const s of t.tables.stories!) if (s.block === "roots") s.updated_at = storyAt;
+    const now = Date.parse(storyAt) + ASSEMBLE_DELAY_MS + 1;
+    const due = async () => (await dueChapters(t.db, now)).filter((k) => k.block === "roots");
+    expect(await due()).toEqual([t.key("roots")]);
+    const callsBefore = t.calls.length;
+    expect(await runChapterUnit(t.db, t.ai, t.key("roots"))).toMatchObject({ unit: "—", more: false });
+    expect(t.calls.length).toBe(callsBefore); // модели не звали
+    const after = t.chapter("roots")!;
+    expect(after.updated_at > before.updated_at).toBe(true);
+    expect(after.updated_at > storyAt).toBe(true);
+    expect(after).toMatchObject({ status: before.status, text: before.text, source_hash: before.source_hash, title: before.title, checks: before.checks, scores: before.scores });
+    expect(await due()).toEqual([]);
+  });
+
+  it("история изменилась по-настоящему (другой хэш) — раздел снова «пора» и собирается заново", async () => {
+    const t = setup();
+    await t.drive("roots");
+    const hash = t.chapter("roots")!.source_hash;
+    for (const s of t.tables.stories!) if (s.block === "roots") Object.assign(s, { text_ru: `${ROOTS} Потом мы переехали.`, transcript: `${ROOTS} Потом мы переехали.`, updated_at: "2026-12-01T10:30:00.000Z" });
+    const now = Date.parse("2026-12-01T10:30:00.000Z") + ASSEMBLE_DELAY_MS + 1;
+    expect((await dueChapters(t.db, now)).filter((k) => k.block === "roots")).toEqual([t.key("roots")]);
+    await t.drive("roots");
+    expect(t.chapter("roots")!.source_hash).not.toBe(hash);
   });
 });

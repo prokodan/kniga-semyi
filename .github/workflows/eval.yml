@@ -14,7 +14,8 @@ name: eval
 #
 # #193: только вымышленные тексты (персонажи eval/personas, демо, банк). Главы живых семей в eval не попадают никогда —
 # ни ko, ни kk: их проверяет Actions → repair-chapters в режиме dry run (reasons grandkids | kk-script | kk-style, без ИИ,
-# в лог — id и номера абзацев). Секрет SUPABASE_DB_URL здесь — только чтобы прочитать ai_routes (модели), не главы.
+# в лог — id и номера абзацев). Секрет EVAL_DB_URL здесь — строка роли eval_reader (select только из ai_routes, миграция
+# 20261210130000; шаги создания пароля и секрета — в шапке миграции): модели маршрутов читаем, главы и запись недоступны. SUPABASE_DB_URL (запись) eval не получает.
 #
 # #355 (контур качества, docs/v2/QUALITY_LOOP.md §5.4–5.5): PR из ветки quality/<пара>-<дата> (quality-propose) —
 #   eval только по персонажам этой пары (ru-ko: kim, pak, tsoi; ru-kk: serik; kk-ru: kuljamal) + золотой набор этой пары;
@@ -173,7 +174,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       # #276: обратный перевод kk → ru — OpenAI (другой провайдер, чем перевод); основные шаги — AI_MODE=gemini ниже
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      EVAL_DB_URL: ${{ secrets.EVAL_DB_URL }}
       PERSONAS: ${{ inputs.personas || 'kim,pak,tsoi' }}
       BEHAVIORS: ${{ inputs.behaviors || 'default' }}
       QUESTIONS: ${{ inputs.questions || '4' }}
@@ -230,10 +231,10 @@ jobs:
           if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
 
       - name: Модели из ai_routes прода
-        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        if: env.EVAL_DB_URL != '' && env.GEMINI_API_KEY != ''
         run: |
           command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
-          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+          psql "$EVAL_DB_URL" -tA -v ON_ERROR_STOP=1 \
             -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
             || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
 
@@ -427,7 +428,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      EVAL_DB_URL: ${{ secrets.EVAL_DB_URL }}
       GH_TOKEN: ${{ github.token }}
       QUESTIONS: ${{ inputs.questions || '4' }}
       LABEL: ${{ inputs.label || 'до / после' }}
@@ -466,10 +467,10 @@ jobs:
           mkdir -p "$OUT/parts" eval-cache
           if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
       - name: Модели из ai_routes прода
-        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        if: env.EVAL_DB_URL != '' && env.GEMINI_API_KEY != ''
         run: |
           command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
-          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+          psql "$EVAL_DB_URL" -tA -v ON_ERROR_STOP=1 \
             -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
             || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
       - name: Кэш ответов — ветка
@@ -610,10 +611,10 @@ jobs:
           mkdir -p "$OUT" eval-cache
           if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
       - name: Модели из ai_routes прода
-        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        if: env.EVAL_DB_URL != '' && env.GEMINI_API_KEY != ''
         run: |
           command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
-          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+          psql "$EVAL_DB_URL" -tA -v ON_ERROR_STOP=1 \
             -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
             || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
       - name: Кэш ответов — ветка
@@ -691,7 +692,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      EVAL_DB_URL: ${{ secrets.EVAL_DB_URL }}
       PERSONAS: ${{ inputs.personas }}
       LABEL: ${{ inputs.label || 'до' }}
       OUT: ${{ github.workspace }}/eval-out
@@ -709,10 +710,10 @@ jobs:
           mkdir -p "$OUT" eval-cache
           if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
       - name: Модели из ai_routes прода
-        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        if: env.EVAL_DB_URL != '' && env.GEMINI_API_KEY != ''
         run: |
           command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
-          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+          psql "$EVAL_DB_URL" -tA -v ON_ERROR_STOP=1 \
             -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
             || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
       - name: Кэш ответов
@@ -765,7 +766,7 @@ jobs:
       # #711 (правка Z6 разрешена Данилом 03.12): в маршруте шага touch есть gpt-5.4-mini (запасная); остальные шаги
       # eval по-прежнему сводит к Flash-Lite (eval/store.ts)
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      EVAL_DB_URL: ${{ secrets.EVAL_DB_URL }}
       LABEL: ${{ inputs.label || github.ref_name }}
       EVAL_MIN_INTERVAL_MS: ${{ inputs.pace_ms || '500' }}
       EVAL_RETRY_WAIT_MS: "30000"
@@ -784,10 +785,10 @@ jobs:
           mkdir -p "$OUT" eval-cache
           if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=auto" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
       - name: Модели из ai_routes прода
-        if: env.SUPABASE_DB_URL != '' && env.GEMINI_API_KEY != ''
+        if: env.EVAL_DB_URL != '' && env.GEMINI_API_KEY != ''
         run: |
           command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
-          psql "$SUPABASE_DB_URL" -tA -v ON_ERROR_STOP=1 \
+          psql "$EVAL_DB_URL" -tA -v ON_ERROR_STOP=1 \
             -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
             || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
       - name: Кэш ответов

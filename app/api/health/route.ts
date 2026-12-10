@@ -3,6 +3,7 @@ import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { getDbOrNull } from "@/lib/db";
 import { cronKickStatus } from "@/lib/db/cron-status";
+import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
@@ -62,6 +63,14 @@ export async function GET(req: Request) {
     tokens = { error: "fetch_failed" };
   }
 
+  // #962: путь слоя данных у областей (supabase | sql), режим пулера, ping `select 1` при ?deep=1 — без адреса базы
+  let sqlState: SqlHealth | { error: string };
+  try {
+    sqlState = await sqlHealth({ deep: new URL(req.url).searchParams.get("deep") === "1" });
+  } catch {
+    sqlState = { error: "fetch_failed" };
+  }
+
   const ok = dbStatus !== "error";
   // #211: окружение и куда смотрит база — чтобы с телефона отличить прод от превью (staging).
   const vercelEnv = env.vercelEnv();
@@ -100,6 +109,7 @@ export async function GET(req: Request) {
       },
       cron_kick: cronKick,
       tokens,
+      sql: sqlState,
       commit: hosting.commit(),
       region: hosting.region(),
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
