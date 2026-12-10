@@ -239,7 +239,7 @@ export function CheckoutForm({
       )}
 
       {v2 && (
-        <section className="flex flex-col gap-2" aria-labelledby="code-title">
+        <div className="flex flex-col gap-2">
           <label id="code-title" htmlFor="community-code" className="font-semibold">
             Код общины <span className="text-sm font-normal text-muted">(если есть)</span>
           </label>
@@ -266,7 +266,7 @@ export function CheckoutForm({
               {codeMsg}
             </p>
           )}
-        </section>
+        </div>
       )}
 
       {soon.length > 0 && (

@@ -142,7 +142,7 @@ test("демо: оплата (демо) → допы → сказка", async ({
     // «История для самых маленьких» — подарок, без галочки; платных допов на этом экране нет; «Семья+» — «скоро»
     await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByText("в подарок")).toBeVisible();
-    await expect(page.getByLabel("Код общины (если есть)")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Код общины (если есть)" })).toBeVisible();
     await expect(page.getByText("Пакет «Наследие»")).toBeVisible();
     await expect(page.getByText("9 900 ₸/год")).toBeVisible();
     await page.getByRole("button", { name: "Оплатить (демо)" }).click();

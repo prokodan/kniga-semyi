@@ -123,8 +123,9 @@ export function buyTale2(familyId: string): Promise<Row> {
     if (paymentsV2()) {
       // S1а: право «сказка» — entitlements; доступ (счётчик «Написать заново») — tale_access, как раньше
       if (have && (await tale2Paid(familyId, true))) return have;
-      const orderId = await buyTale2V2(familyId);
-      return grantTaleAccess(familyId, "tale2", "purchase", orderId);
+      // tale_access.order_id ссылается на demo_orders — заказ orders связан с правом через entitlements, здесь null
+      await buyTale2V2(familyId);
+      return grantTaleAccess(familyId, "tale2", "purchase", null);
     }
     if (have) return have;
     const pay = await checkoutTale2Demo(saveTaleOrder, { familyId });
