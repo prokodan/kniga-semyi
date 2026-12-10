@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { getFamilyByToken } from "@/lib/db/access";
-import { B2B_KZT_PER_STORY } from "@/lib/payments";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { CheckoutForm } from "./CheckoutForm";
 import { ContinueRecording } from "./ContinueRecording";
@@ -90,12 +89,7 @@ export default async function CheckoutPage({
         <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />
       )}
 
-      {/* S1а: цена АКНЦ (B2B) — в org_prices, не в публичном прайсе */}
-      {offer ? null : (
-        <p className="border-t border-line pt-5 text-sm text-muted">
-          Для Алматинского корейского национального центра: {formatKzt(B2B_KZT_PER_STORY)} за записанную историю старейшины.
-        </p>
-      )}
+      {/* S3a: цена центра (B2B) — только org_prices по договору, на странице семьи не показывается */}
     </main>
   );
 }

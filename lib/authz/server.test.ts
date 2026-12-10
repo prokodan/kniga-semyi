@@ -29,7 +29,7 @@ import { requireCenter, requireCenterApi } from "@/app/api/center/_lib/http";
 import { isKiosk, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { requireKioskApi } from "@/app/api/kiosk/_lib/http";
 import { AccessError, getFamilyStore } from "@/lib/db/access";
-import { AuthzError, requireActor, requireFamilyDanger, requireMemberAction } from "./server";
+import { AuthzError, familyForAction, requireActor, requireFamilyDanger, requireMemberAction } from "./server";
 
 const ENV = { ADMIN_PIN: "admin-pin-1", CENTER_PIN: "center-pin-2", KIOSK_PIN: "kiosk-pin-3" };
 
@@ -177,5 +177,21 @@ describe("центр, киоск, админка — как до S1в (А1е: co
     vi.stubEnv("ADMIN_PIN", "");
     expect(await isAdmin()).toBe(false);
     await expect(requireActor("staff", { action: "service_view" })).rejects.toMatchObject({ verdict: "no_actor" });
+  });
+});
+
+describe("S3a: familyForAction — server actions семьи через authz", () => {
+  it("верная ссылка — семья (edit, как у редактора); нет / неверная — null, без исключения", async () => {
+    const { token, id } = await newFamily();
+    expect((await familyForAction(token, "edit"))?.family.id).toBe(id);
+    expect(await familyForAction(undefined, "edit")).toBeNull();
+    expect(await familyForAction("", "edit")).toBeNull();
+    expect(await familyForAction("0".repeat(64), "edit")).toBeNull();
+  });
+
+  it("опасное действие по ссылке — null (нужен владелец-аккаунт)", async () => {
+    const { token } = await newFamily();
+    expect(await familyForAction(token, "delete")).toBeNull();
+    expect(await familyForAction(token, "export")).toBeNull();
   });
 });

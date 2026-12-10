@@ -34,8 +34,8 @@ export const PLAN_PRICES_KZT = {
   print: [39_900, 59_900],
 } as const satisfies Record<ProductKind, readonly number[]>;
 
-/** B2B: АКНЦ платит за каждую записанную историю (кабинет центра, слайд модели). */
-export const B2B_KZT_PER_STORY = 25_000;
+// S3a: B2B_KZT_PER_STORY (25 000 ₸ за историю) снят — цена центра только в org_prices (27 900 ₸, печатная «Стандарт»,
+// каталог 05.12) и на странице семьи не показывается.
 
 /** Базовая цена продукта = первый уровень. */
 export const PRICES_KZT: Record<ProductKind, number> & Record<string, number> = {

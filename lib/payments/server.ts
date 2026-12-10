@@ -27,8 +27,15 @@ export function paymentsV2(): boolean {
 
 const isProd = () => env.vercelEnv() === "production";
 
-function demoSecret(): string {
-  return process.env.DEMO_PAY_SECRET?.trim() || process.env.CRON_SECRET?.trim() || "kniga-demo-pay-local";
+/**
+ * Подпись уведомлений демо. S3a: постоянная строка — только вне Production; в Production без DEMO_PAY_SECRET и CRON_SECRET
+ * подпись известна всем (строка в открытом репозитории) — любой мог бы «оплатить» заказ поддельным уведомлением. Там — ошибка.
+ */
+export function demoSecret(): string {
+  const s = process.env.DEMO_PAY_SECRET?.trim() || process.env.CRON_SECRET?.trim();
+  if (s) return s;
+  if (isProd()) throw new Error("payments: в Production нужен DEMO_PAY_SECRET или CRON_SECRET (подпись уведомлений демо)");
+  return "kniga-demo-pay-local";
 }
 
 /** Прайс на момент: строки prices (последняя по SKU) поверх зеркала миграции; сбой базы — зеркало и предупреждение. */

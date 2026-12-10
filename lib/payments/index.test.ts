@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  B2B_KZT_PER_STORY,
   createDemoPayments,
   DEFAULT_PLAN_ID,
   EXTRAS_KZT,
@@ -18,10 +17,9 @@ describe("цены из финмодели", () => {
     expect(quoteKzt({ product: "digital", extras: [planExtraKey("digital", 3)] })).toBe(24_900);
   });
 
-  it("печатная книга 39 900 / 59 900 ₸, B2B АКНЦ 25 000 ₸ за историю", () => {
+  it("печатная книга 39 900 / 59 900 ₸ (цена центра — только org_prices, S3a)", () => {
     expect(quoteKzt({ product: "print", extras: [] })).toBe(39_900);
     expect(quoteKzt({ product: "print", extras: [planExtraKey("print", 2)] })).toBe(59_900);
-    expect(B2B_KZT_PER_STORY).toBe(25_000);
   });
 
   it("сказка для внуков 6 900 ₸, по умолчанию — «Стандарт» цифровой книги", () => {
