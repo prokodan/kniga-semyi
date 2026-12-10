@@ -2,17 +2,17 @@ import "server-only";
 // Выбор источника и сборка сводки. Источник — тот же, что у роутера: Supabase или MemoryStore.
 import { getAiStore } from "@/lib/ai";
 import { MemoryStore } from "@/lib/ai/store";
-import { getDbOrNull } from "@/lib/db";
+import { adminAi } from "@/lib/db/admin";
 import { usageEnv } from "@/lib/env";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { bookCost, type BookCostEnv } from "./book-cost";
-import { SupabaseSource, MemorySource, type AdminSource } from "./source";
+import { DbSource, MemorySource, type AdminSource } from "./source";
 import { summarize, usageWindowStart, type AdminSummary } from "./stats";
 import type { ProviderView, RouteView } from "./routes";
 
 export function getAdminSource(): AdminSource {
-  const db = getDbOrNull();
-  if (db) return new SupabaseSource(db);
+  const db = adminAi();
+  if (db) return new DbSource(db);
   const store = getAiStore();
   return new MemorySource(store instanceof MemoryStore ? store : new MemoryStore());
 }

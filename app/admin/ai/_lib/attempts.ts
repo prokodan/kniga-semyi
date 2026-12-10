@@ -2,9 +2,9 @@ import "server-only";
 // #56: лимит неверных вводов PIN — 5 за 10 минут с одного IP. Область «admin» — вход /admin и /admin/ai (ADMIN_PIN);
 // А1е: «center» — вход кабинета центра (CENTER_PIN), счётчик свой.
 // Считаем только неверные попытки; верный PIN очищает счётчик этого IP. Хранилище — pin_attempts
-// (общая для всех инстансов Vercel) или память процесса без Supabase. IP храним только хэшем.
+// (общая для всех инстансов Vercel; А3-7: порт lib/db/admin) или память процесса без базы. IP храним только хэшем.
 import { createHash } from "node:crypto";
-import { getDbOrNull } from "@/lib/db";
+import { pinAttempts } from "@/lib/db/admin";
 import { env } from "@/lib/env";
 
 export const PIN_MAX_FAILS = 5;
@@ -57,22 +57,15 @@ const g = globalThis as { __pinFails?: Map<string, number[]> };
 const memory = () => (g.__pinFails ??= new Map<string, number[]>());
 
 async function failsSince(scope: PinScope, ipHash: string, since: Date): Promise<number[]> {
-  const db = getDbOrNull();
+  const db = pinAttempts();
   if (!db) return (memory().get(`${scope}|${ipHash}`) ?? []).filter((t) => t >= since.getTime());
-  const { data, error } = await db
-    .from("pin_attempts")
-    .select("created_at")
-    .eq("scope", scope)
-    .eq("ip_hash", ipHash)
-    .gte("created_at", since.toISOString())
-    .order("created_at", { ascending: false })
-    .limit(PIN_MAX_FAILS * 4);
-  if (error) {
+  try {
+    return await db.failTimes(scope, ipHash, since, PIN_MAX_FAILS * 4);
+  } catch (e) {
     // Таблицы ещё нет (миграция не применена) — не запираем вход, работает пауза.
-    console.error("[pin] попытки:", error.message);
+    console.error("[pin] попытки:", e instanceof Error ? e.message : e);
     return [];
   }
-  return (data ?? []).map((r) => Date.parse((r as { created_at: string }).created_at));
 }
 
 /** Можно ли сейчас проверять PIN с этого IP. */
@@ -84,21 +77,16 @@ export async function checkPinLimit(scope: PinScope, ip: string, now: Date = new
 /** Записать неверную попытку и вернуть, что осталось. */
 export async function recordPinFail(scope: PinScope, ip: string, now: Date = new Date()): Promise<PinLimit> {
   const ipHash = hashIp(ip);
-  const db = getDbOrNull();
+  const db = pinAttempts();
   if (!db) {
     const key = `${scope}|${ipHash}`;
     const list = (memory().get(key) ?? []).filter((t) => now.getTime() - t < PIN_WINDOW_MS);
     list.push(now.getTime());
     memory().set(key, list);
   } else {
-    const { error } = await db.from("pin_attempts").insert({ scope, ip_hash: ipHash, created_at: now.toISOString() });
-    if (error) console.error("[pin] запись попытки:", error.message);
+    await db.addFail(scope, ipHash, now).catch((e: unknown) => console.error("[pin] запись попытки:", e instanceof Error ? e.message : e));
     // уборка старых строк (дёшево, по индексу)
-    void db
-      .from("pin_attempts")
-      .delete()
-      .lt("created_at", new Date(now.getTime() - 24 * 3_600_000).toISOString())
-      .then(({ error: e }) => e && console.error("[pin] уборка:", e.message));
+    void db.purgeBefore(new Date(now.getTime() - 24 * 3_600_000)).catch((e: unknown) => console.error("[pin] уборка:", e instanceof Error ? e.message : e));
   }
   return checkPinLimit(scope, ip, now);
 }
@@ -106,13 +94,12 @@ export async function recordPinFail(scope: PinScope, ip: string, now: Date = new
 /** Верный PIN — счётчик этого IP обнуляется. */
 export async function clearPinFails(scope: PinScope, ip: string): Promise<void> {
   const ipHash = hashIp(ip);
-  const db = getDbOrNull();
+  const db = pinAttempts();
   if (!db) {
     memory().delete(`${scope}|${ipHash}`);
     return;
   }
-  const { error } = await db.from("pin_attempts").delete().eq("scope", scope).eq("ip_hash", ipHash);
-  if (error) console.error("[pin] сброс:", error.message);
+  await db.clear(scope, ipHash).catch((e: unknown) => console.error("[pin] сброс:", e instanceof Error ? e.message : e));
 }
 
 export type AdminPinResult = { ok: true } | { ok: false; status: 401 | 429; message: string; left: number };

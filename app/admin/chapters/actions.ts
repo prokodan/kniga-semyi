@@ -5,8 +5,7 @@ import { redirect } from "next/navigation";
 import { fireChapter } from "@/lib/book/assemble/fire";
 import { requestOrigin } from "@/lib/book/chapter";
 import { planReview } from "@/lib/book/level/review";
-import type { BookChapter } from "@/lib/types";
-import { getDbOrNull } from "@/lib/db";
+import { adminChapters } from "@/lib/db/admin";
 import { env } from "@/lib/env";
 import { isAdmin } from "../ai/_lib/session";
 import { assembleFamilyNow } from "./_lib/assemble-now";
@@ -22,7 +21,7 @@ export async function assembleNowAction(fd: FormData): Promise<void> {
   if (!(await isAdmin())) redirect("/admin");
   const family = String(fd.get("family") ?? "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(family)) back("Выберите семью.", "err");
-  const db = getDbOrNull();
+  const db = adminChapters();
   if (!db) back("База не настроена — собирать нечего.", "err");
   const secret = env.cronSecret();
   if (!secret) back("На этом окружении не задан CRON_SECRET — шаги сборки (/api/cron/assemble) запустить нечем.", "err");
@@ -48,16 +47,16 @@ export async function reviewChapterAction(fd: FormData): Promise<void> {
   const action = String(fd.get("action") ?? "").trim();
   const by = String(fd.get("by") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) back("Не нашли главу — обновите страницу.", "err", "chapters");
-  const db = getDbOrNull();
+  const db = adminChapters();
   if (!db) back("База не настроена.", "err", "chapters");
-  const found = await db.from("book_chapters").select("*").eq("id", id).maybeSingle();
-  if (found.error || !found.data) back("Не нашли главу — обновите страницу.", "err", "chapters");
-  const row = found.data as BookChapter;
+  const row = await db.chapter(id).catch(() => null);
+  if (!row) back("Не нашли главу — обновите страницу.", "err", "chapters");
   const plan = planReview(row, action, by);
   if (!plan.ok) back(plan.message, "err", "chapters");
-  const upd = await db.from("book_chapters").update({ review: plan.review }).eq("id", id);
-  if (upd.error) {
-    console.error("[admin/chapters] решение по главе:", upd.error.message);
+  try {
+    await db.setReview(id, plan.review);
+  } catch (e) {
+    console.error("[admin/chapters] решение по главе:", e instanceof Error ? e.message : e);
     back("Не удалось сохранить решение. Если миграция ещё не применена — запустите migrate и попробуйте ещё раз.", "err", "chapters");
   }
   console.log(`[admin/chapters] ${row.family_id.slice(0, 8)}/${row.block}: ${action}${plan.review ? ` — ${plan.review.by}` : ""}`);

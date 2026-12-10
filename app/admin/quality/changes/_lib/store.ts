@@ -3,26 +3,15 @@ import "server-only";
 // service-ключ) и PR в GitHub (REST). Слияние и закрытие PR — только токеном QUALITY_MERGE_TOKEN из Vercel Env
 // (fine-grained: этот репозиторий, Pull requests + Contents — read and write). Читать PR и проверки можно и GITHUB_TOKEN
 // сайта, и без токена (репозиторий публичный).
-import { getDbOrNull } from "@/lib/db";
+import { adminQuality } from "@/lib/db/admin";
+import type { FindingBrief as FindingBriefRow } from "@/lib/db/admin";
 import { rejectedFindingsPatch, type FindingComponent, type FindingSeverity, type QualityProposal, type RejectFindings } from "@/lib/quality/findings";
 import type { CheckState, PrState } from "@/lib/quality/proposal-eval";
 
 const REPO = process.env.GITHUB_REPO ?? "prokodan/kniga-semyi";
 
-const P_COLS =
-  "id, pair, findings, components, branch, pr_number, pr_url, files, issues, summary, eval_before, eval_after, status, reject_reason, trigger, run_id, error, created_at, updated_at";
-
-export interface FindingBrief {
-  id: string;
-  pair: string;
-  component: FindingComponent;
-  severity: FindingSeverity;
-  summary: string;
-  count: number;
-  feedback_ids: string[];
-  /** #465: «было → стало» в карточке PR */
-  fix?: { wrong?: string; right?: string } | null;
-}
+/** Находка для карточки предложения (тип — в порте lib/db/admin; компонент и важность — как в lib/quality/findings). */
+export type FindingBrief = Omit<FindingBriefRow, "component" | "severity"> & { component: FindingComponent; severity: FindingSeverity };
 
 type G = { __proposalsMemory?: QualityProposal[]; __findingsMemory?: { id: string; status: string; proposal_id: string | null }[] };
 
@@ -32,48 +21,33 @@ export async function loadProposals(opts: { pair?: string; statuses?: string[]; 
   findings: Map<string, FindingBrief>;
   memory: boolean;
 }> {
-  const db = getDbOrNull();
+  const db = adminQuality();
   if (!db) {
     const g = globalThis as G;
     const all = (g.__proposalsMemory ??= []).filter((p) => (!opts.pair || p.pair === opts.pair) && (!opts.statuses || opts.statuses.includes(p.status)));
     return { proposals: all.slice(0, opts.limit ?? 50), findings: new Map(), memory: true };
   }
-  let q = db.from("quality_proposals").select(P_COLS).order("created_at", { ascending: false }).limit(opts.limit ?? 50);
-  if (opts.pair) q = q.eq("pair", opts.pair);
-  if (opts.statuses?.length) q = q.in("status", opts.statuses);
-  const { data, error } = await q;
-  if (error) throw new Error(`quality_proposals: ${error.message}`);
-  const proposals = (data ?? []) as QualityProposal[];
+  const proposals = await db.proposals({ pair: opts.pair, statuses: opts.statuses, limit: opts.limit ?? 50 });
   const ids = [...new Set(proposals.flatMap((p) => p.findings ?? []))];
   const findings = new Map<string, FindingBrief>();
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data: fs, error: e2 } = await db
-      .from("quality_findings")
-      .select("id, pair, component, severity, summary, count, feedback_ids, fix")
-      .in("id", ids.slice(i, i + 100));
-    if (e2) throw new Error(`quality_findings: ${e2.message}`);
-    for (const f of (fs ?? []) as FindingBrief[]) findings.set(f.id, { ...f, feedback_ids: f.feedback_ids ?? [] });
-  }
+  for (const f of await db.findingBriefs(ids)) findings.set(f.id, f as FindingBrief);
   return { proposals, findings, memory: false };
 }
 
 export async function getProposal(id: string): Promise<QualityProposal | null> {
-  const db = getDbOrNull();
+  const db = adminQuality();
   if (!db) return ((globalThis as G).__proposalsMemory ?? []).find((p) => p.id === id) ?? null;
-  const { data, error } = await db.from("quality_proposals").select(P_COLS).eq("id", id).maybeSingle();
-  if (error) throw new Error(`quality_proposals: ${error.message}`);
-  return (data as QualityProposal | null) ?? null;
+  return db.proposal(id);
 }
 
 export async function updateProposal(id: string, patch: Partial<Pick<QualityProposal, "status" | "reject_reason" | "error">>): Promise<void> {
-  const db = getDbOrNull();
+  const db = adminQuality();
   if (!db) {
     const p = ((globalThis as G).__proposalsMemory ?? []).find((x) => x.id === id);
     if (p) Object.assign(p, patch, { updated_at: new Date().toISOString() });
     return;
   }
-  const { error } = await db.from("quality_proposals").update(patch).eq("id", id);
-  if (error) throw new Error(`quality_proposals: ${error.message}`);
+  await db.patchProposal(id, patch);
 }
 
 /**
@@ -84,7 +58,7 @@ export async function releaseFindings(proposal: Pick<QualityProposal, "id" | "fi
   const ids = proposal.findings ?? [];
   if (!ids.length) return 0;
   const patch = rejectedFindingsPatch(choice);
-  const db = getDbOrNull();
+  const db = adminQuality();
   if (!db) {
     let n = 0;
     for (const f of (globalThis as G).__findingsMemory ?? [])
@@ -94,9 +68,7 @@ export async function releaseFindings(proposal: Pick<QualityProposal, "id" | "fi
       }
     return n;
   }
-  const { data, error } = await db.from("quality_findings").update(patch).in("id", ids).eq("proposal_id", proposal.id).select("id");
-  if (error) throw new Error(`quality_findings: ${error.message}`);
-  return (data ?? []).length;
+  return db.releaseFindings(ids, proposal.id, patch);
 }
 
 /** Сколько отзывов за находками предложения (уникальные отзывы; у находки без списка — её count). */

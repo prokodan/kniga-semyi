@@ -11,7 +11,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, btnCls, btnGhostCls, Card, fmtUsd, inputCls, Notice, Section } from "@/components/admin/ui";
 import { getAiMode } from "@/lib/ai";
-import { getDbOrNull } from "@/lib/db";
+import { adminVoice } from "@/lib/db/admin";
 import { usageEnv } from "@/lib/env";
 import { clipProvider, comparePairs, providerLabel, routeLabel } from "@/lib/voice/compare";
 import { getLibraryJob, jobView, ttsFirstProvider, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
@@ -72,7 +72,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
   const sp = await searchParams;
   const store = getVoiceStore();
-  const db = getDbOrNull();
+  const db = adminVoice();
   const env = usageEnv();
 
   let error: string | null = null;

@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { SupabaseAdminChapters } from "@/lib/db/admin/supabase";
 import { assembleFamilyNow, chapterKeys, FIRE_BATCH, resetPlan } from "./assemble-now";
+
+/** Порт админки глав на заглушке Supabase: те же запросы, что идут в базу (А3-7). */
+const port = (db: unknown) => new SupabaseAdminChapters(db as never);
 
 const FAM = "d2b1c47f-e5af-40de-97ca-1fa3db27ccb2";
 const ST = "5f2194db-a5f5-4d2e-b3fa-09d14f903b71";
@@ -70,7 +74,7 @@ describe("#464 / #497 «Собрать главы семьи сейчас»", ()
       parallel--;
       fired.push(`${origin}|${secret}|${key.block}`);
     });
-    const res = await assembleFamilyNow(db, FAM, { origin: "https://stg.example", secret: "s3", fire });
+    const res = await assembleFamilyNow(port(db), FAM, { origin: "https://stg.example", secret: "s3", fire });
     expect(res.ok).toBe(true);
     expect(res.fired).toBe(6);
     expect(fired.map((f) => f.split("|")[2]).sort()).toEqual(["childhood", "hardship", "love", "roots", "work", "youth"]);
@@ -91,7 +95,7 @@ describe("#464 / #497 «Собрать главы семьи сейчас»", ()
         { id: "c3", family_id: "другая", lang: "ru" },
       ],
     });
-    const res = await assembleFamilyNow(db, FAM, { origin: "o", secret: "s", force: true, fire: vi.fn(async () => {}) });
+    const res = await assembleFamilyNow(port(db), FAM, { origin: "o", secret: "s", force: true, fire: vi.fn(async () => {}) });
     expect(res.ok).toBe(true);
     expect(writes).toEqual([
       { table: "book_chapters", op: "delete", ids: ["c2"], patch: undefined },
@@ -102,10 +106,10 @@ describe("#464 / #497 «Собрать главы семьи сейчас»", ()
   it("нет историй — ничего не запускаем и говорим почему; нет семьи — тоже", async () => {
     const fire = vi.fn(async () => {});
     const on = fakeDb({ families: [{ id: FAM, name: "Семья", book_langs: ["ru"] }], stories: [] });
-    const r2 = await assembleFamilyNow(on.db, FAM, { origin: "o", secret: "s", fire });
+    const r2 = await assembleFamilyNow(port(on.db), FAM, { origin: "o", secret: "s", fire });
     expect(r2.ok).toBe(false);
     expect(r2.message).toContain("нет готовых историй");
     expect(fire).not.toHaveBeenCalled();
-    expect((await assembleFamilyNow(fakeDb({}).db, FAM, { origin: "o", secret: "s", fire })).message).toBe("Семья не найдена.");
+    expect((await assembleFamilyNow(port(fakeDb({}).db), FAM, { origin: "o", secret: "s", fire })).message).toBe("Семья не найдена.");
   });
 });

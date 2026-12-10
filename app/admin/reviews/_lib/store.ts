@@ -1,17 +1,17 @@
 import "server-only";
 // #232: точки входа ссылок носителей для страниц и API. Токен — только в ответе на создание и в адресе ссылки;
 // в базе и в логах — никогда (в логи — только id ссылки).
-import { getDbOrNull } from "@/lib/db";
+import { reviewStoreOrNull } from "@/lib/db/admin";
 import type { ReviewLink, ReviewMode, ReviewPair } from "@/lib/types";
 import { TOKEN_RE, hashReviewToken, linkStatus, newReviewToken, reviewerLabel } from "./core";
-import { MemoryReviewStore, SupabaseReviewStore, type LinkBundle, type ReviewStore } from "./repo";
+import { MemoryReviewStore, type LinkBundle, type ReviewStore } from "./repo";
 import { findSet } from "./sets";
 
 type G = { __reviewMemory?: MemoryReviewStore };
 
 export function reviewStore(): { store: ReviewStore; memory: boolean } {
-  const db = getDbOrNull();
-  if (db) return { store: new SupabaseReviewStore(db), memory: false };
+  const db = reviewStoreOrNull();
+  if (db) return { store: db, memory: false };
   const g = globalThis as G;
   g.__reviewMemory ??= new MemoryReviewStore();
   return { store: g.__reviewMemory, memory: true };

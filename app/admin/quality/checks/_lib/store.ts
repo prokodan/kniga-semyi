@@ -1,7 +1,7 @@
 import "server-only";
 // #353: точки входа «Проверок» и /review 2.0 для страниц и API. Токен — только в ответе на создание и в адресе
 // ссылки; в базе — sha256 (как #232), в логах — только id ссылки.
-import { getDbOrNull } from "@/lib/db";
+import { adminQuality, checkStoreOrNull } from "@/lib/db/admin";
 import type { ReviewPair } from "@/lib/types";
 import { TOKEN_RE, hashReviewToken, linkStatus, newReviewToken, pairLangs, reviewerLabel } from "@/app/admin/reviews/_lib/core";
 import { CRITERIA, nuanceTags, type CheckKind, type FocusTerm, type UiLang } from "./core";
@@ -10,13 +10,13 @@ import { REVIEW_RULES_KO } from "@/eval/kr-check";
 import { checkBankText, birthYearOf, bankIssuesLine } from "@/lib/quality/bank-check";
 import { KK_YOU_RISK, familyDictionary, riskTerms, withFamilyHints, type HintPair } from "@/lib/quality/hints";
 import { focusFor, pickItems, setMaterials, type Material } from "./materials";
-import { MemoryCheckStore, SupabaseCheckStore, type CheckBundle, type CheckLink, type CheckStore } from "./repo";
+import { MemoryCheckStore, type CheckBundle, type CheckLink, type CheckStore } from "./repo";
 
 type G = { __checkMemory?: MemoryCheckStore };
 
 export function checkStore(): { store: CheckStore; memory: boolean } {
-  const db = getDbOrNull();
-  if (db) return { store: new SupabaseCheckStore(db), memory: false };
+  const db = checkStoreOrNull();
+  if (db) return { store: db, memory: false };
   const g = globalThis as G;
   g.__checkMemory ??= new MemoryCheckStore();
   return { store: g.__checkMemory, memory: true };
@@ -25,18 +25,6 @@ export function checkStore(): { store: CheckStore; memory: boolean } {
 export class CheckLinkError extends Error {}
 
 // ---------------- материал: банк Q1 (quality_items), пока его нет — наборы репозитория ----------------
-
-type QualityRow = {
-  id: string;
-  run_id: string | null;
-  position: number;
-  title: string | null;
-  src_text: string;
-  out_text: string;
-  lang_from: string;
-  lang_to: string;
-  focus_terms: unknown;
-};
 
 function asFocus(v: unknown, text: string, to: string, risks: readonly HintPair[] = [], family: readonly HintPair[] = []): FocusTerm[] {
   if (Array.isArray(v)) {
@@ -56,11 +44,8 @@ async function pairRisks(pair: ReviewPair): Promise<HintPair[]> {
   const { to } = pairLangs(pair);
   const rules = to === "kk" ? REVIEW_RULES_KK : to === "ko" ? REVIEW_RULES_KO : [];
   let findings: { fix?: { wrong?: string; right?: string } | null; summary?: string }[] = [];
-  const db = getDbOrNull();
-  if (db) {
-    const { data } = await db.from("quality_findings").select("fix, summary").eq("pair", pair).eq("status", "new").limit(200);
-    findings = (data ?? []) as typeof findings;
-  }
+  const db = adminQuality();
+  if (db) findings = await db.pairFindings(pair, 200).catch(() => []);
   return [...riskTerms(findings, rules), ...(to === "kk" ? KK_YOU_RISK : [])];
 }
 
@@ -70,19 +55,11 @@ async function pairRisks(pair: ReviewPair): Promise<HintPair[]> {
  * поэтому фокус-слова перевода ищем сами. Таблицы нет / пусто → null, и форма берёт наборы репозитория.
  */
 async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
-  const db = getDbOrNull();
+  const db = adminQuality();
   if (!db) return null;
   const { from, to } = pairLangs(pair);
-  const { data, error } = await db
-    .from("quality_items")
-    .select("id, run_id, position, title, src_text, out_text, lang_from, lang_to, focus_terms")
-    .eq("lang_from", from)
-    .eq("lang_to", to)
-    .eq("step", "translate")
-    .order("created_at", { ascending: false })
-    .limit(400);
-  if (error || !data?.length) return null;
-  const rows = data as QualityRow[];
+  const rows = await db.materialItems(from, to, 400).catch(() => null);
+  if (!rows?.length) return null;
   // теги и имя личности — по возможности (если схема Q1 другая — без них)
   const runs = new Map<string, { kind: string; ref_id: string; commit_sha?: string }>();
   const texts = new Map<string, { event?: string; nuance_tags?: string[]; persona_id?: string }>();
@@ -92,19 +69,16 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
   try {
     const runIds = [...new Set(rows.map((r) => r.run_id).filter((x): x is string => Boolean(x)))];
     if (runIds.length) {
-      const { data: rr } = await db.from("quality_runs").select("id, kind, ref_id, commit_sha").in("id", runIds);
-      for (const r of (rr ?? []) as { id: string; kind: string; ref_id: string; commit_sha?: string }[]) runs.set(r.id, r);
+      for (const r of await db.runsByIds(runIds)) runs.set(r.id, r);
       const textIds = [...runs.values()].filter((r) => r.kind === "text").map((r) => r.ref_id);
       if (textIds.length) {
-        const { data: tt } = await db.from("quality_texts").select("id, event, nuance_tags, persona_id").in("id", textIds);
-        for (const t of (tt ?? []) as { id: string; event?: string; nuance_tags?: string[]; persona_id?: string }[]) texts.set(t.id, t);
+        for (const t of await db.textsByIds(textIds)) texts.set(t.id, t);
       }
       const personaIds = [
         ...new Set([...runs.values()].filter((r) => r.kind === "persona").map((r) => r.ref_id).concat([...texts.values()].map((t) => t.persona_id ?? "").filter(Boolean))),
       ];
       if (personaIds.length) {
-        const { data: pp } = await db.from("quality_personas").select("id, name, bio").in("id", personaIds);
-        for (const p of (pp ?? []) as { id: string; name: string; bio?: string }[]) {
+        for (const p of await db.personasByIds(personaIds)) {
           personas.set(p.id, p.name);
           bios.set(p.id, p.bio ?? "");
         }
