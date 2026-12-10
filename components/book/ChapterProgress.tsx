@@ -19,11 +19,38 @@ const STAGES: readonly { id: FastStage; label: string }[] = [
 ];
 
 // Флаг poll_backoff (хвост А1г № 6, чат Т1): `pollBackoff` — решает сервер страницы; 5 с, после двух минут без изменений 10 с.
-export function ChapterProgress({ token, section, initial, pollBackoff = false }: { token: string; section: string; initial: FastView; pollBackoff?: boolean }) {
+// Ф1 (staging 11.12): `multi` — книга на нескольких языках; на одном языке этапа «переводим» нет (и сервер опроса знает об
+// этом: &multi=0). Страница перерисовалась с сервера (router.refresh) с более новым состоянием — карточка берёт его, а не
+// держит своё старое «проверяем» до перезагрузки.
+export function ChapterProgress({
+  token,
+  section,
+  initial,
+  pollBackoff = false,
+  multi = true,
+}: {
+  token: string;
+  section: string;
+  initial: FastView;
+  pollBackoff?: boolean;
+  multi?: boolean;
+}) {
   const router = useRouter();
   const [view, setView] = useState<FastView>(initial);
   const version = useRef(initial.version);
   const viewStage = useRef(initial.stage);
+  const stages = multi ? STAGES : STAGES.filter((s) => s.id !== "translate");
+
+  // свежий снимок с сервера (перерисовка страницы) — главнее того, что карточка помнит
+  const [seen, setSeen] = useState(initial);
+  if (initial !== seen && (initial.version !== seen.version || initial.state !== seen.state || initial.stage !== seen.stage)) {
+    setSeen(initial);
+    setView(initial);
+  }
+  useEffect(() => {
+    version.current = view.version;
+    viewStage.current = view.stage;
+  }, [view]);
 
   useEffect(() => {
     if (view.state !== "busy") return;
@@ -42,7 +69,7 @@ export function ChapterProgress({ token, section, initial, pollBackoff = false }
     };
     const tick = async () => {
       try {
-        const res = await fetch(`/api/chapter-status?section=${encodeURIComponent(section)}`, { headers: { "x-family-token": token }, cache: "no-store" });
+        const res = await fetch(`/api/chapter-status?section=${encodeURIComponent(section)}${multi ? "" : "&multi=0"}`, { headers: { "x-family-token": token }, cache: "no-store" });
         if (res.ok && !stop) {
           const next = (await res.json()) as FastView;
           if (stop) return;
@@ -64,21 +91,21 @@ export function ChapterProgress({ token, section, initial, pollBackoff = false }
       clearTimeout(timer);
       unwatch?.();
     };
-  }, [view.state, section, token, router, pollBackoff]);
+  }, [view.state, section, token, router, pollBackoff, multi]);
 
   if (view.state !== "busy") return null;
-  const at = STAGES.findIndex((s) => s.id === view.stage);
+  const at = stages.findIndex((s) => s.id === view.stage);
   return (
     <div role="status" aria-live="polite" data-testid="chapter-progress" data-stage={view.stage} className={cardCls("deep", "md", "flex flex-col gap-3 text-ink-soft")}>
       <p className="text-ink">
         {view.kind === "update" ? "Обновляем главу после вашей правки…" : "Собираем главу из ваших рассказов… обычно 1–2 минуты."}
       </p>
       <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="Этапы">
-        {STAGES.map((s, i) => (
+        {stages.map((s, i) => (
           <li key={s.id} data-done={i < at || undefined} data-current={i === at || undefined} className={i === at ? "font-semibold text-seal" : i < at ? "text-ink" : "text-muted"}>
             {i < at ? "✓ " : ""}
             {s.label}
-            {i < STAGES.length - 1 ? <span aria-hidden className="text-muted"> →</span> : null}
+            {i < stages.length - 1 ? <span aria-hidden className="text-muted"> →</span> : null}
           </li>
         ))}
       </ol>

@@ -1,12 +1,12 @@
 // POST /api/review — отзыв носителя (#232): правка абзаца, оценки, комментарий, «пропустить».
 // Токен ссылки — в заголовке x-review-token (не в адресе: адреса API попадают в логи Vercel). В логи — только id ссылки.
-import { NextResponse } from "next/server";
 import { FeedbackError, parseFeedback } from "@/app/admin/reviews/_lib/core";
 import { openReview, reviewStore } from "@/app/admin/reviews/_lib/store";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 
-const json = (status: number, body: Record<string, unknown>) => NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
+const json = (status: number, body: Record<string, unknown>) => jsonResponse(body, { status, headers: { "cache-control": "no-store" } });
 
 export async function POST(req: Request) {
   const token = req.headers.get("x-review-token") ?? "";

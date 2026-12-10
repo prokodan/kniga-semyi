@@ -67,7 +67,8 @@ export function StartFormV2({
   invite,
   region: regionField = null,
   from = "/start",
-  account = false,
+  account: accountProp = false,
+  signedIn = false,
   payer,
 }: {
   prefill?: StartPrefill;
@@ -81,10 +82,14 @@ export function StartFormV2({
   from?: string;
   /** S1б (флаг accounts_v1): поле «Ваша почта» (обязательное, с «Позже») и код сразу после создания книги */
   account?: boolean;
+  /** Ф1: уже вошли в аккаунт — без почты и кода, книга привяжется к аккаунту на сервере */
+  signedIn?: boolean;
   /** #997 (payments_v2): ссылка семьи-плательщика («Записать книгу для ещё одного родственника») — уходит в POST /api/families как `payer` */
   payer?: string;
 }) {
   const router = useRouter();
+  // Ф1: вошли — поле почты и код не показываем (account = false для формы), книга привяжется к аккаунту на сервере
+  const account = accountProp && !signedIn;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);
@@ -415,6 +420,11 @@ export function StartFormV2({
               Позже
             </button>
           </div>
+        )}
+        {signedIn && (
+          <p className="text-sm text-ink-soft" data-testid="start-signed-in">
+            Вы вошли в аккаунт — книга сразу сохранится в «Мои книги», почта и код не нужны.
+          </p>
         )}
         {account && later && (
           <p className="text-sm text-ink-soft" data-testid="start-email-skipped">

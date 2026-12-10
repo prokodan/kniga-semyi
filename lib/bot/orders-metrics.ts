@@ -15,7 +15,7 @@ export function withOrderFunnel(m: ProductMetrics, paidFamilies: number, orders?
 }
 
 /**
- * S3d (#985, #1000): строка оплат окна — живые деньги отдельно от демо. Меньше K_MIN заказов — «<3» и без суммы:
+ * S3d (#985, #1000): строки оплат окна — живые деньги отдельно от демо (Ф1: демо — отдельной строкой). Меньше K_MIN заказов — «<3» и без суммы:
  * по одной покупке видна конкретная семья.
  */
 export function ordersLine(m: ProductMetrics): string | null {
@@ -23,7 +23,9 @@ export function ordersLine(m: ProductMetrics): string | null {
   if (!o) return null;
   const part = (x: { orders: number; kzt: number }) =>
     x.orders === 0 ? "0" : x.orders < K_MIN ? `&lt;${K_MIN}` : `${x.orders} · ${Math.round(x.kzt).toLocaleString("ru-RU")} ₸`;
-  return `💳 Оплаты: живые ${part(o.live)} · демо ${part(o.demo)} (демо в воронку и выручку не входят${o.demoFamilies > 0 ? `; демо-семей с книгой в когорте: ${o.demoFamilies < K_MIN ? `&lt;${K_MIN}` : o.demoFamilies}` : ""})`;
+  // Ф1 (staging 11.12): демо — своей строкой («демо: N»), живые — как были; в /today, сводке 09:00 и /funnel
+  const fams = o.demoFamilies > 0 ? `; демо-семей с книгой в когорте: ${o.demoFamilies < K_MIN ? `&lt;${K_MIN}` : o.demoFamilies}` : "";
+  return [`💳 Оплаты: живые ${part(o.live)}`, `🧪 демо: ${part(o.demo)} (в воронку и выручку не входят${fams})`].join("\n");
 }
 
 /**

@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { fireAlerts } from "@/lib/bot/fire";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
@@ -10,6 +9,7 @@ import { fireDue, runRefreshQueue } from "@/lib/book/assemble/refresh";
 import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -92,7 +92,7 @@ async function handle(req: Request) {
 }
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 export const POST = handle;

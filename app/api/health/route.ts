@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { centerPin } from "@/app/api/center/_lib/pin";
 import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
@@ -17,6 +16,7 @@ import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
 
 import { isStageMode } from "@/lib/stage";
+import { jsonResponse } from "@/lib/http/json";
 
 /** А4-1: on — новые файлы шифруются; read_only — ключи заданы, флаг выключен (шифртекст читается); off — не настроено. */
 function filesEncHealth() {
@@ -83,7 +83,7 @@ export async function GET(req: Request) {
   const sink = vercelEnv === "preview" ? isAiUsageSinkEnabled() : Boolean(env.aiUsageSecret());
   // #222: на превью — совпадают ли маршруты ИИ с продом (null — прод не ответил / нет PROD_URL / нет базы)
   const matchProd = vercelEnv === "preview" && !req.headers.get(PROBE_HEADER) ? routesMatch(aiRoutesHash, await prodRoutesHash()) : undefined;
-  return NextResponse.json(
+  return jsonResponse(
     {
       status: ok ? "ok" : "degraded",
       db: dbStatus,

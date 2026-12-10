@@ -9,6 +9,7 @@ import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choic
 import { linkPayer, paymentsV2 } from "@/lib/payments/server";
 import { errorResponse, ok, requireFamily } from "../_family/http";
 import { runInRegion } from "@/lib/db/region-scope";
+import { currentAccount } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,8 @@ const Fields = z.object({
 // #577: consent=1 — галочка согласия на /start → строка family_consents (method start,
 // версии документов). Без галочки семья создаётся как раньше (скрипты, старые клиенты), а согласие спросит запасной экран.
 // #997 (флаг payments_v2): payer — ссылка семьи-плательщика («Записать книгу для ещё одного родственника»): книга привязывается к нему.
-// Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent? }.
+// Ф1 (accounts_v1): есть сессия аккаунта — создатель сразу владелец (owner: claimed | already | has_owner | reserved).
+// Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent?, owner? }.
 export async function POST(req: Request) {
   try {
     const form = await req.formData();
@@ -132,6 +134,11 @@ export async function POST(req: Request) {
       const payerView = await runInRegion(null, () => requireFamily(payer, "pay")).catch(() => null);
       if (payerView) await linkPayer(family.id, payerView.family.id).catch(() => false);
     }
+    // Ф1 (staging 11.12, флаг accounts_v1): книгу создаёт вошедший пользователь — он владелец сразу, без почты и второго кода.
+    // Сбой привязки книгу не мешает создать: на странице книги останется «Сделать меня владельцем».
+    let owner: string | null = null;
+    const me = await currentAccount().catch(() => null);
+    if (me) owner = await me.service.claimForSession(me, family.id).catch((e: unknown) => (console.error("[families] владелец:", e instanceof Error ? e.message : e), null));
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
     let consent = false;
     if (isAgreed(get("consent"))) {
@@ -140,7 +147,10 @@ export async function POST(req: Request) {
         (e: unknown) => (console.error("[families] согласие:", e instanceof Error ? e.message : e), false),
       );
     }
-    return ok({ familyId: family.id, storytellerId: storyteller.id, token: family.access_token, url: `/f/${family.access_token}`, ...(consent ? { consent } : {}) }, 201);
+    return ok(
+      { familyId: family.id, storytellerId: storyteller.id, token: family.access_token, url: `/f/${family.access_token}`, ...(consent ? { consent } : {}), ...(owner ? { owner } : {}) },
+      201,
+    );
   } catch (e) {
     return errorResponse(e);
   }

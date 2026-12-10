@@ -737,11 +737,26 @@ function speakCloud(text: string, opts: { auto?: boolean; onEnd?: () => void; br
       if (bridgeBlobs.length) stage("bridge", now);
       stage("question", now + bridgeMs);
       report(text, token, { outcome: "synth", ...base(), waitMs: (firstSound ?? now) - since, totalMs: now - since });
+    }, () => {
+      const now = Date.now();
+      report(text, token, { outcome: "browser", ...base(), waitMs: (firstSound ?? now) - since, totalMs: now - since, reason: "error" });
     });
   })();
 }
 
-function playUrls(urls: string[], my: number, text: string, opts: { auto?: boolean; onEnd?: () => void }, onFirstSound?: () => void): void {
+/**
+ * Ф1 (staging 11.12): файл хорошего голоса скачан, но не заиграл (ошибка декодера, пустой ответ) — раньше голос браузера
+ * включался молча, без замера, и такой «робот» в /admin/voice не был виден. Теперь до голоса браузера — `onFail`
+ * (замер «browser / error»).
+ */
+function playUrls(
+  urls: string[],
+  my: number,
+  text: string,
+  opts: { auto?: boolean; onEnd?: () => void },
+  onFirstSound?: () => void,
+  onFail?: () => void,
+): void {
   const a = audioEl();
   let i = 0;
   let started = false;
@@ -754,6 +769,7 @@ function playUrls(urls: string[], my: number, text: string, opts: { auto?: boole
   const fallback = () => {
     if (my !== gen) return;
     if (started) return finish(); // уже звучало хорошим голосом — не дочитывать браузером
+    onFail?.();
     speakBrowser(text, opts);
   };
   const blocked = () => {
@@ -1142,6 +1158,9 @@ function speakSync(p: Prepared, text: string, opts: { auto?: boolean; onEnd?: ()
       if (bridgeBlobs.length) stage("bridge", now);
       stage("question", now + bridgeMs);
       report(text, token, { outcome: "synth", ...base(), waitMs: (firstSound ?? now) - since, totalMs: now - since });
+    }, () => {
+      const now = Date.now();
+      report(text, token, { outcome: "browser", ...base(), waitMs: (firstSound ?? now) - since, totalMs: now - since, reason: "error" });
     });
   })();
 }

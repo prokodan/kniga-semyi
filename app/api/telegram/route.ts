@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { getBot, getBotConfig, safeEqual } from "@/lib/bot";
 import type { TgUpdate } from "@/lib/bot/telegram";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 
@@ -10,21 +10,21 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const cfg = getBotConfig();
   if (!cfg.webhookSecret || !safeEqual(req.headers.get("x-telegram-bot-api-secret-token"), cfg.webhookSecret)) {
-    return NextResponse.json({ ok: false }, { status: 401 });
+    return jsonResponse({ ok: false }, { status: 401 });
   }
   const built = getBot();
-  if (!built) return NextResponse.json({ ok: false, reason: "TELEGRAM_BOT_TOKEN не задан" }, { status: 503 });
+  if (!built) return jsonResponse({ ok: false, reason: "TELEGRAM_BOT_TOKEN не задан" }, { status: 503 });
 
   let update: TgUpdate;
   try {
     update = (await req.json()) as TgUpdate;
   } catch {
-    return NextResponse.json({ ok: false }, { status: 400 });
+    return jsonResponse({ ok: false }, { status: 400 });
   }
   try {
     await built.bot.handleUpdate(update);
   } catch (e) {
     console.error("[telegram] update", e instanceof Error ? e.message : "error");
   }
-  return NextResponse.json({ ok: true });
+  return jsonResponse({ ok: true });
 }

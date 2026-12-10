@@ -16,9 +16,8 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
     <html lang="ru">
       <body className="min-h-dvh">
         <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-6 px-5 py-12" data-testid="global-error">
-          <p className="text-sm tracking-widest text-muted uppercase">
-            Книга семьи · <span lang="ko">우리 이야기</span>
-          </p>
+          {/* Ф1: системные страницы — только по-русски (конкурс окончен) */}
+          <p className="text-sm tracking-widest text-muted uppercase">Книга семьи</p>
           <section className={cardCls("paper", "lg", "flex flex-col gap-4")}>
             <h1 className="font-serif text-3xl leading-tight">Что-то пошло не так</h1>
             <div className="flex flex-col gap-2 text-elder text-ink-soft">

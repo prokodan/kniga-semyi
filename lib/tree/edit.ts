@@ -89,6 +89,9 @@ function gender(v: unknown): TreeGender | null {
   return v === "f" || v === "m" ? v : null;
 }
 
+/** Ф1: прежнее написание человека — скрытый псевдоним (lib/entities/alias.ts isAlias: same_as + source auto + без рассказов) */
+const ALIAS = { source: "auto" as const, story_ids: [] as string[], description: null, name_ko: null };
+
 export function createTreeEditor(deps: {
   repo: TreeRepo;
   load: (familyId: string) => Promise<TreeSource>;
@@ -146,8 +149,8 @@ export function createTreeEditor(deps: {
 
   return {
     /**
-     * Имя, по-корейски, годы, он / она, где родились (#457). Новое имя — новая запись (старая остаётся в словаре как «тот же
-     * человек»). spelled — с флагом name_spelling написание сохранено заменой при показе.
+     * Имя, по-корейски, годы, он / она, где родились (#457). Новое имя правит ту же запись; прежнее написание — скрытый
+     * псевдоним (Ф1). spelled — с флагом name_spelling написание сохранено заменой при показе.
      */
     async update(familyId: string, id: string, input: PersonInput): Promise<{ id: string; spelled?: boolean }> {
       const { src, person, syncStoryteller } = await ctx(familyId);
@@ -169,19 +172,27 @@ export function createTreeEditor(deps: {
       };
       if (input.gender !== undefined) await syncStoryteller(p.id, patch.gender);
       if (nm && nm.toLowerCase() !== p.name_ru.toLowerCase()) {
-        const same = src.entities.find((e) => e.name_ru.trim().toLowerCase() === nm.toLowerCase());
+        const same = src.entities.find((e) => e.id !== p.id && e.name_ru.trim().toLowerCase() === nm.toLowerCase());
         if (same && same.kind !== "person") throw new TreeEditError(`«${nm}» уже есть в словаре как место или слово — выберите другое написание`);
         if (same) {
-          await repo.updatePerson(familyId, same.id, { ...patch, source: "family", same_as: null }); // вдруг это прежнее имя этого же человека
-          await repo.updatePerson(familyId, p.id, { same_as: same.id });
+          // вдруг это прежнее имя этого же человека: запись с этим именем — главная, рассказы переезжают к ней, эта — псевдоним
+          const stories = [...new Set([...(same.story_ids ?? []), ...(p.story_ids ?? [])])];
+          await repo.updatePerson(familyId, same.id, { ...patch, source: "family", same_as: null, story_ids: stories });
+          await repo.updatePerson(familyId, p.id, { ...ALIAS, same_as: same.id });
           return done(same.id, same.name_ru);
         }
-        const nid = newId();
-        await repo.insertPeople([
-          { id: nid, family_id: familyId, kind: "person", name_ru: nm, description: p.description, story_ids: p.story_ids ?? [], source: "family", ...patch },
-        ]);
-        await repo.updatePerson(familyId, p.id, { same_as: nid });
-        return done(nid, nm);
+        // Ф1 (staging 11.12): переименование правит саму запись (id, связи древа, рассказы — те же), прежнее написание —
+        // скрытый псевдоним (same_as, source auto, без рассказов), как у правки в словаре (#412). Раньше появлялась новая
+        // запись, а старая оставалась «проверено семьёй» — в словаре два человека.
+        await repo.updatePerson(familyId, p.id, { ...patch, name_ru: nm, source: "family" });
+        try {
+          await repo.insertPeople([
+            { id: newId(), family_id: familyId, kind: "person", name_ru: p.name_ru, birth_year: null, death_year: null, gender: null, ...ALIAS, same_as: p.id },
+          ]);
+        } catch (e) {
+          console.warn("[tree] прежнее написание:", (e as Error).message); // уникальность имени — правку не роняет
+        }
+        return done(p.id, nm);
       }
       await repo.updatePerson(familyId, p.id, { ...patch, source: "family" });
       return done(p.id, p.name_ru);

@@ -246,12 +246,12 @@ export async function fireDueRefreshes(db: SupabaseClient, origin: string, secre
 }
 
 /** Состояние сборки раздела для страницы (флаг проверил вызывающий). Сбой — idle: страница как без флага. */
-export async function loadFastView(db: SupabaseClient, key: RefreshKey): Promise<FastView> {
+export async function loadFastView(db: SupabaseClient, key: RefreshKey, o: { multi?: boolean } = {}): Promise<FastView> {
   try {
     const repo = bookRepoFor(db);
     const [refresh, rows] = await Promise.all([repo.refreshStore().get(key), repo.chapterStates(key)]);
     const base = rows.find((r) => r.scores?.origin)?.scores?.origin ?? "ru";
-    return fastView({ refresh, chapters: rows, base }, Date.now());
+    return fastView({ refresh, chapters: rows, base, ...(o.multi === undefined ? {} : { multi: o.multi }) }, Date.now());
   } catch {
     return { state: "idle", kind: "first", stage: "assemble", version: "" };
   }

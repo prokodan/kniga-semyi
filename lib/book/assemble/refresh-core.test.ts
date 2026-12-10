@@ -213,6 +213,21 @@ describe("chapter_fast: страница раздела", () => {
     expect(idle.state).toBe("idle");
     expect(fastView({ refresh: null, chapters: [ch("ru", "ready", "2026-12-05T10:01:00Z")] }, at(5)).version).not.toBe(idle.version);
   });
+  it("Ф1: книга на одном языке — без «переводим»: готовая после отметки глава — сразу idle (заход дописывает хвост)", () => {
+    const r = mark(["closed"], { running: true });
+    const after = new Date(at(1)).toISOString();
+    // сборка идёт — проверяем; глава готова после отметки — готово, хотя замок захода ещё держится
+    expect(fastView({ refresh: r, chapters: [ch("ru", "checking", after)], multi: false }, at(5))).toMatchObject({ state: "busy", stage: "check" });
+    expect(fastView({ refresh: r, chapters: [ch("ru", "ready", after)], multi: false }, at(5)).state).toBe("idle");
+    // прошлая готовая глава, а заход уже взял новую отметку — ещё busy, этап не «переводим»
+    const old = fastView({ refresh: r, chapters: [ch("ru", "ready", new Date(at(0) - 60_000).toISOString())], multi: false }, at(5));
+    expect(old).toMatchObject({ state: "busy" });
+    expect(old.stage).not.toBe("translate");
+    // отметка стоит, сборка не началась — «собираем»
+    expect(fastView({ refresh: mark(["edit"]), chapters: [ch("ru", "ready", after)], multi: false }, at(5))).toMatchObject({ state: "busy", stage: "assemble" });
+    // книга на двух языках — как было: готовая RU при идущем заходе — «переводим»
+    expect(fastView({ refresh: r, chapters: [ch("ru", "ready", after)] }, at(5)).stage).toBe("translate");
+  });
   it("отметка зависла без сборки дольше REFRESH_STALE_MS — страница не держит «Собираем»", () => {
     expect(fastView({ refresh: mark(["closed"]), chapters: [] }, at(0) + REFRESH_STALE_MS + 1).state).toBe("idle");
   });
