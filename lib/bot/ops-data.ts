@@ -22,6 +22,25 @@ export type UsageRaw = { status: string; cost_usd: number | string | null };
 /** Строка расхода для /costs: шаг, $, время и окружение. */
 export type CostRaw = { step: string; cost_usd: number | string | null; created_at: string; env?: string | null };
 
+/** #913: счётчик закрытий предохранителя очереди пересборки (app_settings.chapter_refresh_closed): сколько всего и когда последний раз. */
+export type RefreshClosed = { total: number; lastAt: string | null };
+
+/** Значение app_settings → счётчик. Нет значения / не объект — { 0, null } (предохранитель ещё ни разу не закрывал); мусорные поля отбрасываются. */
+export function parseRefreshClosed(value: unknown): RefreshClosed {
+  const v = typeof value === "string" ? safeJson(value) : value;
+  const o = v && typeof v === "object" ? (v as { total?: unknown; last_at?: unknown }) : {};
+  const total = Number(o.total);
+  const last = typeof o.last_at === "string" && Number.isFinite(Date.parse(o.last_at)) ? o.last_at : null;
+  return { total: Number.isFinite(total) && total > 0 ? Math.floor(total) : 0, lastAt: last };
+}
+function safeJson(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+}
+
 export interface OpsData {
   /** bot_digest_stats(): цифры для сводки одним вызовом. null — база не ответила. */
   digestStats(): Promise<DigestStats | null>;
@@ -43,4 +62,6 @@ export interface OpsData {
   kickStatus(): Promise<unknown>;
   /** А3-9: состояние очереди jobs (бот /status, пульс). now — мс. null — таблицы нет (до migrate) или база не ответила. */
   jobStats(now: number): Promise<JobStats | null>;
+  /** #913: счётчик закрытий предохранителя очереди пересборки глав. Строки нет — { total: 0 }. null — база не ответила. */
+  refreshClosed(): Promise<RefreshClosed | null>;
 }

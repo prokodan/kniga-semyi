@@ -1,14 +1,14 @@
-// Демо-семья для питча (I12): пересоздаёт демо целиком за секунды.
-// 2B: это фикстура «демо v1» — только локально, в CI (e2e) и на staging. В проде больше не создаётся: демо прода — «Пак» и «Хан»
+// Фикстура (I12; бывшая «демо v1»): пересоздаёт семью Ким и киоск Ли целиком за секунды.
+// 2B: только локально, в CI (e2e) и на staging. В проде больше не создаётся: демо прода — «Пак» и «Хан»
 // (lib/demo), их не пересоздают. Предохранитель — seedDemoBlocked (lib/demo): сайт с VERCEL_ENV=production отказывает, CLI
 // на облачной базе работает только с SEED_DEMO_TARGET=staging (его ставит Actions → seed-demo).
-//   SEED_DEMO_TARGET=staging npm run seed:demo   # ключи staging из .env.local (или env); книгу собирает сайт PROD_URL
+//   SEED_DEMO_TARGET=staging npm run seed:fixture   # ключи staging из .env.local (или env); книгу собирает сайт PROD_URL
 //                                          # (без PROD_URL — http://localhost:3000, т.е. запущенный npm run dev)
-//   npm run seed:demo -- --illustrate      # + нарисовать «золотые» картинки сказки через ИИ (один раз, OpenAI)
-//   npm run seed:demo -- --skip-book       # без сборки PDF
+//   npm run seed:fixture -- --illustrate      # + нарисовать «золотые» картинки сказки через ИИ (один раз, OpenAI)
+//   npm run seed:fixture -- --skip-book       # без сборки PDF
 // Тот же сброс — кнопкой в /admin и в Actions → seed-demo (Run workflow).
 //
-// Что создаётся (ID и токены фиксированные — ссылки и QR после сброса те же, см. fixtures/demo/family.ts):
+// Что создаётся (ID и токены фиксированные — ссылки и QR после сброса те же, см. fixtures/sample/family.ts):
 //   • «Семья Ким · пример»: рассказчик с согласием, сессия интервью, 7 готовых глав RU | KR по банку V0
 //     с уточнениями (+ записи-уточнения), книга PDF (I5), сказка с 4 картинками (I8);
 //   • «Ли Нина · пример (киоск АКНЦ)»: полная книга с киоска (I4, #202) — 14 глав RU | KR по разделам, словарь имён,
@@ -16,31 +16,31 @@
 // Удаляется только то, что принадлежит этим двум семьям. «Золотые» файлы в `_demo/` (голос, картинки) не трогаем:
 // они нужны, чтобы демо работало без ИИ и при плохом интернете.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { seedDeleteFamilies, seedInsert } from "@/lib/db/scripts/seed-demo";
+import { seedDeleteFamilies, seedInsert } from "@/lib/db/scripts/seed-fixture";
 import { getObjectStore } from "@/lib/db/storage";
 import {
-  DEMO_BOOK_TITLE,
-  DEMO_ENTITIES,
-  DEMO_FAMILY,
-  DEMO_FAMILY_IDS,
-  DEMO_KIOSK_BOOK_TITLE,
-  DEMO_KIOSK_ENTITIES,
-  DEMO_KIOSK_FAMILY,
-  DEMO_KIOSK_SESSION_ID,
-  DEMO_KIOSK_STORY,
-  DEMO_KIOSK_STORY_SEEDS,
-  DEMO_KIOSK_STORYTELLER,
-  DEMO_SESSION_ID,
-  DEMO_STORAGE_PREFIX,
-  DEMO_STORY_SEEDS,
-  DEMO_STORYTELLER,
-  DEMO_TALE,
-  DEMO_TALE_EXTRA_ID,
-  DEMO_TALE_STORY_KEYS,
+  FIXTURE_BOOK_TITLE,
+  FIXTURE_ENTITIES,
+  FIXTURE_FAMILY,
+  FIXTURE_FAMILY_IDS,
+  FIXTURE_KIOSK_BOOK_TITLE,
+  FIXTURE_KIOSK_ENTITIES,
+  FIXTURE_KIOSK_FAMILY,
+  FIXTURE_KIOSK_SESSION_ID,
+  FIXTURE_KIOSK_STORY,
+  FIXTURE_KIOSK_STORY_SEEDS,
+  FIXTURE_KIOSK_STORYTELLER,
+  FIXTURE_SESSION_ID,
+  FIXTURE_STORAGE_PREFIX,
+  FIXTURE_STORY_SEEDS,
+  FIXTURE_STORYTELLER,
+  FIXTURE_TALE,
+  FIXTURE_TALE_EXTRA_ID,
+  FIXTURE_TALE_STORY_KEYS,
   followupStoryId,
-  type DemoStorySeed,
-} from "@/fixtures/demo/family";
-import { DEMO_TALE_ART } from "@/fixtures/demo/tale-art";
+  type FixtureStorySeed,
+} from "@/fixtures/sample/family";
+import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { listenPath } from "@/lib/book/qr";
 import { seedDemoBlocked } from "@/lib/demo";
 import { TALE_STYLE } from "@/lib/tale/types";
@@ -48,7 +48,7 @@ import { TALE_STYLE } from "@/lib/tale/types";
 const B = { audio: "audio", books: "books", illustrations: "illustrations" } as const;
 
 /** Ключи голосов, которые можно загрузить в /admin (audio/_demo/<key>.<ext>). */
-export const DEMO_VOICE_KEYS = [...DEMO_STORY_SEEDS.map((s) => s.key), DEMO_KIOSK_STORY.key, "consent"] as const;
+export const FIXTURE_VOICE_KEYS = [...FIXTURE_STORY_SEEDS.map((s) => s.key), FIXTURE_KIOSK_STORY.key, "consent"] as const;
 
 export interface SeedOptions {
   /** Для QR в книге, если не задан PROD_URL */
@@ -127,7 +127,7 @@ const stored = (p: Promise<unknown>): Promise<{ error: { message: string } | nul
 
 const at = (minutes: number) => new Date(Date.parse("2026-11-20T10:00:00+05:00") + minutes * 60_000).toISOString();
 
-function storyRows(seed: DemoStorySeed, opts: { family_id: string; storyteller_id: string; session_id: string; voice: Map<string, string>; i: number }) {
+function storyRows(seed: FixtureStorySeed, opts: { family_id: string; storyteller_id: string; session_id: string; voice: Map<string, string>; i: number }) {
   const t = opts.i * 15;
   const main = {
     id: seed.id,
@@ -158,10 +158,10 @@ function storyRows(seed: DemoStorySeed, opts: { family_id: string; storyteller_i
 
 // ---------------- главное ----------------
 
-export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
-  // 2B: в проде демо v1 не создаём (и не удаляем им по пути чужое) — отказ до первого запроса к базе
+export async function seedFixture(opts: SeedOptions): Promise<SeedReport> {
+  // 2B: в проде фикстуру не создаём (и не удаляем им по пути чужое) — отказ до первого запроса к базе
   const blocked = seedDemoBlocked();
-  if (blocked) throw new Error(`seed:demo отказ: ${blocked}`);
+  if (blocked) throw new Error(`seed:fixture отказ: ${blocked}`);
   const started = Date.now();
   const log = opts.log ?? ((m: string) => console.info(m));
   const { getDb } = await import("@/lib/db");
@@ -169,58 +169,58 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
 
   // 1. Снести прошлое демо: файлы семей и строки (каскадом — рассказчики, сессии, истории, книги, допы, заказы)
   let removed = 0;
-  for (const id of DEMO_FAMILY_IDS) for (const bucket of Object.values(B)) removed += await removeTree(db, bucket, id);
-  must("удаление демо-семей", await seedDeleteFamilies(db, [...DEMO_FAMILY_IDS]));
+  for (const id of FIXTURE_FAMILY_IDS) for (const bucket of Object.values(B)) removed += await removeTree(db, bucket, id);
+  must("удаление демо-семей", await seedDeleteFamilies(db, [...FIXTURE_FAMILY_IDS]));
   log(`демо очищено: файлов ${removed}`);
 
   // 2. Голоса из audio/_demo (загружаются в /admin, только с согласием)
-  const voice = await golden(db, B.audio, DEMO_STORAGE_PREFIX);
-  const wanted = [...DEMO_STORY_SEEDS.map((s) => s.key), DEMO_KIOSK_STORY.key];
+  const voice = await golden(db, B.audio, FIXTURE_STORAGE_PREFIX);
+  const wanted = [...FIXTURE_STORY_SEEDS.map((s) => s.key), FIXTURE_KIOSK_STORY.key];
   const missing = wanted.filter((k) => !voice.has(k));
 
   // 3. Семья Ким
   must(
     "семья",
-    await seedInsert(db, "families", { ...DEMO_FAMILY, created_at: at(-60) }),
+    await seedInsert(db, "families", { ...FIXTURE_FAMILY, created_at: at(-60) }),
   );
   must(
     "рассказчик",
-    await seedInsert(db, "storytellers", { ...DEMO_STORYTELLER, consent_audio_url: voice.get("consent") ?? null, created_at: at(-50) }),
+    await seedInsert(db, "storytellers", { ...FIXTURE_STORYTELLER, consent_audio_url: voice.get("consent") ?? null, created_at: at(-50) }),
   );
-  const answered = DEMO_STORY_SEEDS.map((s) => s.question_id);
+  const answered = FIXTURE_STORY_SEEDS.map((s) => s.question_id);
   must(
     "сессия",
     await seedInsert(db, "sessions", {
-      id: DEMO_SESSION_ID,
-      family_id: DEMO_FAMILY.id,
-      storyteller_id: DEMO_STORYTELLER.id,
+      id: FIXTURE_SESSION_ID,
+      family_id: FIXTURE_FAMILY.id,
+      storyteller_id: FIXTURE_STORYTELLER.id,
       mode: "family",
       state: {
-        covered_blocks: [...new Set(DEMO_STORY_SEEDS.map((s) => s.block))],
+        covered_blocks: [...new Set(FIXTURE_STORY_SEEDS.map((s) => s.block))],
         answered_question_ids: answered,
         // следующим агент спросит «Кто помогал вашей семье, когда было трудно?» — для живой записи на сцене
         current_question_id: "hardship-01",
         followups_asked: 0,
         current_story_id: null,
         pending_followup: null,
-        recent_answers: DEMO_STORY_SEEDS.slice(-3).map((s) => s.transcript.slice(0, 200)),
+        recent_answers: FIXTURE_STORY_SEEDS.slice(-3).map((s) => s.transcript.slice(0, 200)),
       },
       started_at: at(-40),
-      ended_at: at(DEMO_STORY_SEEDS.length * 15),
+      ended_at: at(FIXTURE_STORY_SEEDS.length * 15),
     }),
   );
 
   const mains = [];
   const children = [];
-  for (const [i, seed] of DEMO_STORY_SEEDS.entries()) {
-    const { main, minutes } = storyRows(seed, { family_id: DEMO_FAMILY.id, storyteller_id: DEMO_STORYTELLER.id, session_id: DEMO_SESSION_ID, voice, i });
+  for (const [i, seed] of FIXTURE_STORY_SEEDS.entries()) {
+    const { main, minutes } = storyRows(seed, { family_id: FIXTURE_FAMILY.id, storyteller_id: FIXTURE_STORYTELLER.id, session_id: FIXTURE_SESSION_ID, voice, i });
     mains.push(main);
     for (const [j, f] of seed.followups.entries()) {
       children.push({
         id: followupStoryId(i, j),
-        family_id: DEMO_FAMILY.id,
-        storyteller_id: DEMO_STORYTELLER.id,
-        session_id: DEMO_SESSION_ID,
+        family_id: FIXTURE_FAMILY.id,
+        storyteller_id: FIXTURE_STORYTELLER.id,
+        session_id: FIXTURE_SESSION_ID,
         parent_story_id: seed.id,
         question_id: seed.question_id,
         block: seed.block,
@@ -236,12 +236,12 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   must("уточнения", await seedInsert(db, "stories", children));
 
   // 3б. Словарь имён (#125): как после сборки глав (#102), source=auto. Сброс пересоздаёт — каскад от семьи.
-  const storyIdByKey = new Map(DEMO_STORY_SEEDS.map((s) => [s.key, s.id]));
+  const storyIdByKey = new Map(FIXTURE_STORY_SEEDS.map((s) => [s.key, s.id]));
   must(
     "словарь имён",
     await seedInsert(db, "family_entities", 
-      DEMO_ENTITIES.map((e) => ({
-        family_id: DEMO_FAMILY.id,
+      FIXTURE_ENTITIES.map((e) => ({
+        family_id: FIXTURE_FAMILY.id,
         kind: e.kind,
         name_ru: e.name_ru,
         name_ko: e.name_ko,
@@ -253,46 +253,46 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   );
 
   // 4. Киоск АКНЦ → кабинет центра
-  must("семья киоска", await seedInsert(db, "families", { ...DEMO_KIOSK_FAMILY, created_at: at(185) }));
+  must("семья киоска", await seedInsert(db, "families", { ...FIXTURE_KIOSK_FAMILY, created_at: at(185) }));
   must(
     "рассказчик киоска",
-    await seedInsert(db, "storytellers", { ...DEMO_KIOSK_STORYTELLER, consent_audio_url: null, created_at: at(186) }),
+    await seedInsert(db, "storytellers", { ...FIXTURE_KIOSK_STORYTELLER, consent_audio_url: null, created_at: at(186) }),
   );
   must(
     "сессия киоска",
     await seedInsert(db, "sessions", {
-      id: DEMO_KIOSK_SESSION_ID,
-      family_id: DEMO_KIOSK_FAMILY.id,
-      storyteller_id: DEMO_KIOSK_STORYTELLER.id,
+      id: FIXTURE_KIOSK_SESSION_ID,
+      family_id: FIXTURE_KIOSK_FAMILY.id,
+      storyteller_id: FIXTURE_KIOSK_STORYTELLER.id,
       mode: "kiosk",
       volunteer_id: null,
       state: {
-        covered_blocks: [...new Set(DEMO_KIOSK_STORY_SEEDS.map((s) => s.block))],
-        answered_question_ids: DEMO_KIOSK_STORY_SEEDS.map((s) => s.question_id),
+        covered_blocks: [...new Set(FIXTURE_KIOSK_STORY_SEEDS.map((s) => s.block))],
+        answered_question_ids: FIXTURE_KIOSK_STORY_SEEDS.map((s) => s.question_id),
         finished: true,
       },
       started_at: at(188),
       ended_at: at(215),
     }),
   );
-  const kioskRows = DEMO_KIOSK_STORY_SEEDS.map(
+  const kioskRows = FIXTURE_KIOSK_STORY_SEEDS.map(
     (seed, i) =>
       storyRows(seed, {
-        family_id: DEMO_KIOSK_FAMILY.id,
-        storyteller_id: DEMO_KIOSK_STORYTELLER.id,
-        session_id: DEMO_KIOSK_SESSION_ID,
+        family_id: FIXTURE_KIOSK_FAMILY.id,
+        storyteller_id: FIXTURE_KIOSK_STORYTELLER.id,
+        session_id: FIXTURE_KIOSK_SESSION_ID,
         voice,
         // асянди — прежнее время записи (i = 14) и последняя; остальные главы — раньше, в той же сессии киоска
-        i: seed.key === DEMO_KIOSK_STORY.key ? 14 : 13 + (i + 1) / 20,
+        i: seed.key === FIXTURE_KIOSK_STORY.key ? 14 : 13 + (i + 1) / 20,
       }).main,
   );
   must("главы киоска", await seedInsert(db, "stories", kioskRows));
-  const kioskIdByKey = new Map(DEMO_KIOSK_STORY_SEEDS.map((s) => [s.key, s.id]));
+  const kioskIdByKey = new Map(FIXTURE_KIOSK_STORY_SEEDS.map((s) => [s.key, s.id]));
   must(
     "словарь имён киоска",
     await seedInsert(db, "family_entities", 
-      DEMO_KIOSK_ENTITIES.map((e) => ({
-        family_id: DEMO_KIOSK_FAMILY.id,
+      FIXTURE_KIOSK_ENTITIES.map((e) => ({
+        family_id: FIXTURE_KIOSK_FAMILY.id,
         kind: e.kind,
         name_ru: e.name_ru,
         name_ko: e.name_ko,
@@ -304,23 +304,23 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
   );
 
   // 5. Сказка: текст готов, картинки — «золотые» → ИИ (по флагу) → акварельные SVG из репозитория
-  const taleIds = DEMO_TALE_STORY_KEYS.map((k) => DEMO_STORY_SEEDS.find((s) => s.key === k)!.id);
+  const taleIds = FIXTURE_TALE_STORY_KEYS.map((k) => FIXTURE_STORY_SEEDS.find((s) => s.key === k)!.id);
   must(
     "сказка",
     await seedInsert(db, "extras", {
-      id: DEMO_TALE_EXTRA_ID,
-      family_id: DEMO_FAMILY.id,
+      id: FIXTURE_TALE_EXTRA_ID,
+      family_id: FIXTURE_FAMILY.id,
       type: "tale",
       status: "ready",
-      data: { title: DEMO_TALE.title, childName: null, storytellerName: DEMO_STORYTELLER.name, style: TALE_STYLE, storyIds: taleIds, pages: DEMO_TALE.pages, error: null },
+      data: { title: FIXTURE_TALE.title, childName: null, storytellerName: FIXTURE_STORYTELLER.name, style: TALE_STYLE, storyIds: taleIds, pages: FIXTURE_TALE.pages, error: null },
     }),
   );
-  const taleFolder = `${DEMO_STORAGE_PREFIX}/tale`;
+  const taleFolder = `${FIXTURE_STORAGE_PREFIX}/tale`;
   const art = await golden(db, B.illustrations, taleFolder);
   const sources = new Set<string>();
   const ts = Date.now();
-  for (const [i, page] of DEMO_TALE.pages.entries()) {
-    const target = `${DEMO_FAMILY.id}/${DEMO_TALE_EXTRA_ID}/p${i}-${ts}`;
+  for (const [i, page] of FIXTURE_TALE.pages.entries()) {
+    const target = `${FIXTURE_FAMILY.id}/${FIXTURE_TALE_EXTRA_ID}/p${i}-${ts}`;
     let gold = art.get(`p${i}`);
     if (!gold && opts.illustrate) {
       try {
@@ -340,32 +340,32 @@ export async function seedDemo(opts: SeedOptions): Promise<SeedReport> {
     } else {
       must(
         "картинка сказки",
-        await stored(getObjectStore(db).put(B.illustrations, `${target}.svg`, Buffer.from(DEMO_TALE_ART[i]!), { contentType: "image/svg+xml", upsert: true })),
+        await stored(getObjectStore(db).put(B.illustrations, `${target}.svg`, Buffer.from(FIXTURE_TALE_ART[i]!), { contentType: "image/svg+xml", upsert: true })),
       );
       sources.add("bundled");
     }
   }
 
   // 6. Книги PDF: Ким и киоск (#202). Собирает сайт — там шрифты и секрет подписи QR.
-  must("книга", await seedInsert(db, "books", { family_id: DEMO_FAMILY.id, status: "draft", title: DEMO_BOOK_TITLE, cover: { title: DEMO_BOOK_TITLE, elder: "grandfather" } }));
+  must("книга", await seedInsert(db, "books", { family_id: FIXTURE_FAMILY.id, status: "draft", title: FIXTURE_BOOK_TITLE, cover: { title: FIXTURE_BOOK_TITLE, elder: "grandfather" } }));
   must(
     "книга киоска",
-    await seedInsert(db, "books", { family_id: DEMO_KIOSK_FAMILY.id, status: "draft", title: DEMO_KIOSK_BOOK_TITLE, cover: { title: DEMO_KIOSK_BOOK_TITLE, elder: "grandmother" } }),
+    await seedInsert(db, "books", { family_id: FIXTURE_KIOSK_FAMILY.id, status: "draft", title: FIXTURE_KIOSK_BOOK_TITLE, cover: { title: FIXTURE_KIOSK_BOOK_TITLE, elder: "grandmother" } }),
   );
   const skip: SeedBook = { status: "skipped", pages: null, error: null };
   const http = (opts.book ?? "http") === "http";
-  const book = http ? await buildViaSite(opts.origin, DEMO_FAMILY) : skip;
-  const kioskBook = http ? await buildViaSite(opts.origin, DEMO_KIOSK_FAMILY) : skip;
+  const book = http ? await buildViaSite(opts.origin, FIXTURE_FAMILY) : skip;
+  const kioskBook = http ? await buildViaSite(opts.origin, FIXTURE_KIOSK_FAMILY) : skip;
 
   const report: SeedReport = {
     ms: Date.now() - started,
     chapters: mains.length,
     followups: children.length,
-    entities: DEMO_ENTITIES.length,
+    entities: FIXTURE_ENTITIES.length,
     voices: { found: wanted.length - missing.length, total: wanted.length, missing },
-    tale: { pages: DEMO_TALE.pages.length, source: sources.size === 1 ? ([...sources][0] as SeedReport["tale"]["source"]) : "mixed" },
+    tale: { pages: FIXTURE_TALE.pages.length, source: sources.size === 1 ? ([...sources][0] as SeedReport["tale"]["source"]) : "mixed" },
     book,
-    kiosk: { stories: kioskRows.length, entities: DEMO_KIOSK_ENTITIES.length, book: kioskBook },
+    kiosk: { stories: kioskRows.length, entities: FIXTURE_KIOSK_ENTITIES.length, book: kioskBook },
   };
   log(
     `демо готово за ${(report.ms / 1000).toFixed(1)} с: глав ${report.chapters}, уточнений ${report.followups}, словарь ${report.entities}, голосов ${report.voices.found}/${report.voices.total}, ` +
@@ -394,15 +394,15 @@ async function buildViaSite(origin: string, family: { id: string; access_token: 
 
 // ---------------- ссылки для проверки ----------------
 
-export interface DemoLink {
+export interface FixtureLink {
   label: string;
   path: string;
 }
 
-/** Ссылки демо (пути от origin). Подпись /listen зависит от LISTEN_SECRET / service-ключа — считать на сервере. */
-export function demoLinks(): DemoLink[] {
-  const t = DEMO_FAMILY.access_token;
-  const first = DEMO_STORY_SEEDS[0]!;
+/** Ссылки фикстуры (пути от origin). Подпись /listen зависит от LISTEN_SECRET / service-ключа — считать на сервере. */
+export function fixtureLinks(): FixtureLink[] {
+  const t = FIXTURE_FAMILY.access_token;
+  const first = FIXTURE_STORY_SEEDS[0]!;
   return [
     { label: "Семья Ким — кабинет семьи", path: `/f/${t}` },
     { label: "Запись следующего ответа (интервью)", path: `/record/${t}` },
@@ -410,14 +410,14 @@ export function demoLinks(): DemoLink[] {
     { label: "Голос по QR (без токена)", path: listenPath(first.id) },
     { label: "Словарь имён семьи", path: `/f/${t}/names` },
     { label: "Книга — экран", path: `/book/${t}` },
-    { label: "Книга — PDF", path: `/api/books/${DEMO_FAMILY.id}/pdf?token=${t}` },
+    { label: "Книга — PDF", path: `/api/books/${FIXTURE_FAMILY.id}/pdf?token=${t}` },
     { label: "Сказка для внуков", path: `/extras/${t}/tale` },
     { label: "Допы", path: `/extras/${t}` },
     { label: "Оплата (демо)", path: `/checkout/${t}` },
-    { label: "История с киоска АКНЦ — глава", path: `/chapter/${DEMO_KIOSK_STORY.id}?token=${DEMO_KIOSK_FAMILY.access_token}` },
-    { label: "Киоск «Ли Нина» — кабинет семьи", path: `/f/${DEMO_KIOSK_FAMILY.access_token}` },
-    { label: "Киоск «Ли Нина» — книга, экран", path: `/book/${DEMO_KIOSK_FAMILY.access_token}` },
-    { label: "Киоск «Ли Нина» — книга, PDF", path: `/api/books/${DEMO_KIOSK_FAMILY.id}/pdf?token=${DEMO_KIOSK_FAMILY.access_token}` },
+    { label: "История с киоска АКНЦ — глава", path: `/chapter/${FIXTURE_KIOSK_STORY.id}?token=${FIXTURE_KIOSK_FAMILY.access_token}` },
+    { label: "Киоск «Ли Нина» — кабинет семьи", path: `/f/${FIXTURE_KIOSK_FAMILY.access_token}` },
+    { label: "Киоск «Ли Нина» — книга, экран", path: `/book/${FIXTURE_KIOSK_FAMILY.access_token}` },
+    { label: "Киоск «Ли Нина» — книга, PDF", path: `/api/books/${FIXTURE_KIOSK_FAMILY.id}/pdf?token=${FIXTURE_KIOSK_FAMILY.access_token}` },
     { label: "Киоск АКНЦ (KIOSK_PIN)", path: "/kiosk" },
     { label: "Кабинет центра — семьи (ADMIN_PIN)", path: "/center/families" },
   ];
@@ -441,26 +441,26 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   // Книгу собирает сам сайт (PROD_URL; без него — локальный npm run dev): там шрифты PDF и секрет подписи QR.
   const origin = process.env.PROD_URL?.trim() || "http://localhost:3000";
-  const report = await seedDemo({ origin, book: args.has("--skip-book") ? "skip" : "http", illustrate: args.has("--illustrate") });
+  const report = await seedFixture({ origin, book: args.has("--skip-book") ? "skip" : "http", illustrate: args.has("--illustrate") });
 
   const lines = [
-    `### Демо-семья пересоздана за ${(report.ms / 1000).toFixed(1)} с`,
+    `### Фикстура пересоздана за ${(report.ms / 1000).toFixed(1)} с`,
     `- глав RU | KR: ${report.chapters}, записей-уточнений: ${report.followups}, словарь имён: ${report.entities}`,
     `- киоск «Ли Нина»: глав ${report.kiosk.stories}, словарь имён: ${report.kiosk.entities}, книга: ${bookLine(report.kiosk.book)}`,
     `- голос: ${report.voices.found} из ${report.voices.total}${report.voices.missing.length ? ` (нет: ${report.voices.missing.join(", ")} — загрузить в /admin)` : ""}`,
     `- сказка: ${report.tale.pages} стр., картинки — ${report.tale.source}`,
     `- книга: ${bookLine(report.book)}`,
     "",
-    ...demoLinks().map((l) => `- ${l.label}: ${origin.replace(/\/+$/, "")}${l.path}`),
+    ...fixtureLinks().map((l) => `- ${l.label}: ${origin.replace(/\/+$/, "")}${l.path}`),
   ];
   console.info(lines.join("\n"));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
   for (const b of [report.book, report.kiosk.book]) if (b.status !== "ready" && b.status !== "skipped") process.exitCode = 1;
 }
 
-if (process.argv[1] && /seed-demo\.ts$/.test(process.argv[1])) {
+if (process.argv[1] && /seed-fixture\.ts$/.test(process.argv[1])) {
   main().catch((e) => {
-    console.error("seed:demo упал:", e instanceof Error ? e.message : e);
+    console.error("seed:fixture упал:", e instanceof Error ? e.message : e);
     process.exit(1);
   });
 }

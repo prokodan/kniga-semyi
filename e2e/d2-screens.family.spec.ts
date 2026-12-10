@@ -4,7 +4,7 @@
 // Только проект iphone: одного набора хватает. Запись не отправляем — черновик остаётся на телефоне.
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_FAMILY } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY } from "@/fixtures/sample/family";
 import { E2E_ENV, fakeMicrophone } from "./support";
 
 const DIR = "e2e-screens/d2";
@@ -72,7 +72,7 @@ test.describe("D2 снимки", () => {
   test("запись", async ({ page }) => {
     await fakeMicrophone(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`/record/${DEMO_FAMILY.access_token}`);
+    await page.goto(`/record/${FIXTURE_FAMILY.access_token}`);
     const start = page.getByRole("button", { name: "Начать запись" });
     await expect(start).toBeVisible({ timeout: 30_000 });
     await snap(page, "2-record-question", { width: 390, height: 844 });

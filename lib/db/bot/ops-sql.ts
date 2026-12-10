@@ -7,7 +7,8 @@ import "server-only";
 import type { DigestStats } from "@/lib/bot/digest";
 import type { Limits } from "@/lib/bot/ops";
 import type { JobStats } from "@/lib/jobs/types";
-import { PROCESSING, type CostRaw, type OpsData, type QueueRaw, type UsageRaw } from "@/lib/bot/ops-data";
+import { CLOSED_COUNTER_KEY } from "@/lib/book/assemble/refresh-core";
+import { parseRefreshClosed, PROCESSING, type CostRaw, type OpsData, type QueueRaw, type RefreshClosed, type UsageRaw } from "@/lib/bot/ops-data";
 import { callJsonFunction } from "../sql/fn";
 import type { DbOrTx } from "../sql/core";
 
@@ -210,6 +211,17 @@ export class SqlOpsData implements OpsData {
         deadKinds,
       };
     } catch {
+      return null;
+    }
+  }
+
+  /** #913: счётчик закрытий предохранителя очереди пересборки — одна строка app_settings (value jsonb приходит объектом). */
+  async refreshClosed(): Promise<RefreshClosed | null> {
+    try {
+      const row = await this.db.selectFrom("app_settings").select("value").where("key", "=", CLOSED_COUNTER_KEY).executeTakeFirst();
+      return parseRefreshClosed(row?.value);
+    } catch (e) {
+      console.error("[bot] refresh closed", code(e));
       return null;
     }
   }

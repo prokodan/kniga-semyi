@@ -280,9 +280,28 @@ export class SqlDigestRepo implements DigestRepo {
     });
   }
 
-  async proposals(opts: { pair?: string; limit?: number } = {}): Promise<QualityProposal[]> {
+  async proposals(opts: { pair?: string; statuses?: readonly string[]; limit?: number } = {}): Promise<QualityProposal[]> {
     let q = this.db.selectFrom("quality_proposals").select(P_COLS).orderBy("created_at", "desc");
     if (opts.pair) q = q.where("pair", "=", opts.pair);
+    if (opts.statuses?.length) q = q.where("status", "in", [...opts.statuses]);
     return (await tagged("quality_proposals", () => q.limit(opts.limit ?? 20).execute())) as unknown as QualityProposal[];
+  }
+
+  async proposal(id: string): Promise<QualityProposal | null> {
+    const row = await tagged("quality_proposals", () => this.db.selectFrom("quality_proposals").select(P_COLS).where("id", "=", id).executeTakeFirst());
+    return (row as unknown as QualityProposal | undefined) ?? null;
+  }
+
+  async releaseFindings(ids: string[], proposalId: string, patch: { status: FindingStatus; proposal_id?: null }): Promise<number> {
+    const set: { status: string; proposal_id?: null } = { status: patch.status };
+    if ("proposal_id" in patch) set.proposal_id = null;
+    let n = 0;
+    for (const part of chunks(ids)) {
+      const rows = await tagged("quality_findings", () =>
+        this.db.updateTable("quality_findings").set(set).where("id", "in", part).where("proposal_id", "=", proposalId).returning("id").execute(),
+      );
+      n += rows.length;
+    }
+    return n;
   }
 }

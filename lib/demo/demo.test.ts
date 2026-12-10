@@ -1,8 +1,8 @@
-// 2B: демо в одном месте — демо прода «Пак» и «Хан», фикстура демо v1 и предохранитель seed-demo.
+// 2B: демо в одном месте — демо прода «Пак» и «Хан», фикстура и предохранитель seed-demo.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DEMO_FAMILY_IDS } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY_IDS } from "@/fixtures/sample/family";
 import { PROTECTED_IDS } from "@/scripts/delete-families.plan";
 import { PROD_DEMO, PROD_DEMO_IDS, SEEDED_DEMO_IDS, isProdDemo, isSeededDemo, notSeededDemoFilter, seedDemoBlocked } from ".";
 
@@ -22,8 +22,8 @@ describe("lib/demo: списки", () => {
     for (const d of PROD_DEMO) expect(d.label).not.toMatch(/[0-9a-f]{32,}/);
   });
 
-  it("фикстура демо v1 = fixtures/demo/family.ts и не пересекается с демо прода", () => {
-    expect([...SEEDED_DEMO_IDS]).toEqual([...DEMO_FAMILY_IDS]);
+  it("фикстура = fixtures/sample/family.ts и не пересекается с демо прода", () => {
+    expect([...SEEDED_DEMO_IDS]).toEqual([...FIXTURE_FAMILY_IDS]);
     for (const id of SEEDED_DEMO_IDS) expect(isProdDemo(id)).toBe(false);
     for (const id of PROD_DEMO_IDS) expect(isSeededDemo(id)).toBe(false);
   });
@@ -43,7 +43,7 @@ describe("lib/demo: списки", () => {
   });
 });
 
-describe("lib/demo: seedDemoBlocked — демо v1 не создаётся в проде", () => {
+describe("lib/demo: seedDemoBlocked — фикстура не создаётся в проде", () => {
   const cloud = "https://abcdefghij.supabase.co";
   it("сайт прода — отказ всегда", () => {
     expect(seedDemoBlocked({ VERCEL_ENV: "production" })).toMatch(/в проде/);

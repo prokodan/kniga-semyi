@@ -1,4 +1,4 @@
-// Демо-семья для питча 27.11 (I12). Без server-only: данные читают seed (scripts/seed-demo.ts),
+// Фикстура: семья Ким и киоск Ли (I12; питч 27.11; бывшая «демо v1»). Без server-only: данные читают seed (scripts/seed-fixture.ts),
 // режим сцены (lib/stage.ts), админка /admin и тесты.
 //
 // Рассказчики ВЫМЫШЛЕННЫЕ (Ким Чер Су — персонаж eval/personas/kim.md, Ли Нина — пример киоска АКНЦ).
@@ -15,9 +15,9 @@ import type { FollowUp, LifeBlock, StoryFact } from "@/lib/types";
 const id = (n: number) => `0de30000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 
 /** Папка «золотых» файлов демо в хранилищах: не удаляется при сбросе. */
-export const DEMO_STORAGE_PREFIX = "_demo";
+export const FIXTURE_STORAGE_PREFIX = "_demo";
 
-export const DEMO_FAMILY = {
+export const FIXTURE_FAMILY = {
   id: id(0x1),
   // sha256("kniga-semyi:demo:kim") — 64 hex, как у настоящих семей
   access_token: "988bd31df831624a489e08054fa9e318b0a220ea821983e7d711d685803c827d",
@@ -29,9 +29,9 @@ export const DEMO_FAMILY = {
   is_demo: true,
 };
 
-export const DEMO_STORYTELLER = {
+export const FIXTURE_STORYTELLER = {
   id: id(0x11),
-  family_id: DEMO_FAMILY.id,
+  family_id: FIXTURE_FAMILY.id,
   name: "Ким Чер Су",
   name_ko: "김철수",
   birth_year: 1940,
@@ -42,10 +42,10 @@ export const DEMO_STORYTELLER = {
   consent_at: "2026-11-20T10:00:00+05:00",
 };
 
-export const DEMO_SESSION_ID = id(0x21);
-export const DEMO_BOOK_TITLE = "Книга семьи Ким · пример";
+export const FIXTURE_SESSION_ID = id(0x21);
+export const FIXTURE_BOOK_TITLE = "Книга семьи Ким · пример";
 
-export interface DemoStorySeed {
+export interface FixtureStorySeed {
   id: string;
   /** Ключ файла голоса в audio/_demo/<key>.<ext> */
   key: string;
@@ -59,7 +59,7 @@ export interface DemoStorySeed {
   translate: AiOutput<"translate">;
 }
 
-type Raw = Omit<DemoStorySeed, "id" | "edit" | "translate"> & { n: number };
+type Raw = Omit<FixtureStorySeed, "id" | "edit" | "translate"> & { n: number };
 
 const RAW: Raw[] = [
   {
@@ -209,7 +209,7 @@ function chapterOf(i: number) {
   return s;
 }
 
-export const DEMO_STORY_SEEDS: DemoStorySeed[] = RAW.map(({ n, ...r }, i) => {
+export const FIXTURE_STORY_SEEDS: FixtureStorySeed[] = RAW.map(({ n, ...r }, i) => {
   const ch = chapterOf(i);
   if (ch.block !== r.block) throw new Error(`демо-глава ${i}: блок ${ch.block} ≠ ${r.block}`);
   return {
@@ -228,7 +228,7 @@ export const followupStoryId = (storyIndex: number, followupIndex: number) => id
  * времена»): тёплая история о помощи соседей. В базу не пишется — только режим сцены.
  * Корейский вычитан ИИ по норме и docs/glossary.md (#122, 25.11); носитель не проверял.
  */
-export const DEMO_STAGE_RESERVE: Pick<DemoStorySeed, "question_id" | "block" | "transcript" | "edit" | "translate"> = {
+export const FIXTURE_STAGE_RESERVE: Pick<FixtureStorySeed, "question_id" | "block" | "transcript" | "edit" | "translate"> = {
   question_id: "hardship-01",
   block: "hardship",
   transcript:
@@ -250,7 +250,7 @@ export const DEMO_STAGE_RESERVE: Pick<DemoStorySeed, "question_id" | "block" | "
 
 // ---------------- киоск АКНЦ (I4) → кабинет центра (I9) ----------------
 
-export const DEMO_KIOSK_FAMILY = {
+export const FIXTURE_KIOSK_FAMILY = {
   id: id(0x1001),
   // sha256("kniga-semyi:demo:kiosk-li")
   access_token: "ca8a3ce3e3cb41ed9bf5a85a868a75dd55443b246aa2e6dd2aaf12ef7bb78f1c",
@@ -263,9 +263,9 @@ export const DEMO_KIOSK_FAMILY = {
   is_demo: true,
 };
 
-export const DEMO_KIOSK_STORYTELLER = {
+export const FIXTURE_KIOSK_STORYTELLER = {
   id: id(0x1011),
-  family_id: DEMO_KIOSK_FAMILY.id,
+  family_id: FIXTURE_KIOSK_FAMILY.id,
   name: "Ли Нина Петровна",
   name_ko: "이 니나",
   birth_year: 1944,
@@ -275,11 +275,11 @@ export const DEMO_KIOSK_STORYTELLER = {
   consent_at: "2026-11-21T11:30:00+05:00",
 };
 
-export const DEMO_KIOSK_SESSION_ID = id(0x1021);
+export const FIXTURE_KIOSK_SESSION_ID = id(0x1021);
 
-export const DEMO_KIOSK_BOOK_TITLE = "Книга семьи Ли · пример";
+export const FIXTURE_KIOSK_BOOK_TITLE = "Книга семьи Ли · пример";
 
-type KioskRaw = Pick<DemoStorySeed, "key" | "question_id" | "block" | "duration_sec" | "facts"> & {
+type KioskRaw = Pick<FixtureStorySeed, "key" | "question_id" | "block" | "duration_sec" | "facts"> & {
   n: number;
   /** Вопрос уточнения; ответ на него — последний абзац главы, расшифровка — остальные абзацы. */
   followup?: string;
@@ -323,7 +323,7 @@ const KIOSK_RAW: KioskRaw[] = [
 
 const unquote = (s: string) => s.replace(/[«»]/g, "");
 
-export const DEMO_KIOSK_STORY_SEEDS: DemoStorySeed[] = KIOSK_RAW.map(({ n, followup, ...r }, i) => {
+export const FIXTURE_KIOSK_STORY_SEEDS: FixtureStorySeed[] = KIOSK_RAW.map(({ n, followup, ...r }, i) => {
   const ch = DEMO_KIOSK_STORIES[i];
   if (!ch) throw new Error(`нет главы киоска ${i}`);
   if (ch.block !== r.block) throw new Error(`глава киоска ${i}: блок ${ch.block} ≠ ${r.block}`);
@@ -340,10 +340,10 @@ export const DEMO_KIOSK_STORY_SEEDS: DemoStorySeed[] = KIOSK_RAW.map(({ n, follo
 });
 
 /** Первая история киоска (асянди) — та же, что до #202: на неё ссылаются /admin, lib/stage.ts и e2e. */
-export const DEMO_KIOSK_STORY: DemoStorySeed = DEMO_KIOSK_STORY_SEEDS.find((s) => s.key === "kiosk")!;
+export const FIXTURE_KIOSK_STORY: FixtureStorySeed = FIXTURE_KIOSK_STORY_SEEDS.find((s) => s.key === "kiosk")!;
 
 /** Словарь имён семьи киоска — как у Ким (#125): KR ровно как в главах. */
-export const DEMO_KIOSK_ENTITIES: DemoEntitySeed[] = [
+export const FIXTURE_KIOSK_ENTITIES: FixtureEntitySeed[] = [
   { kind: "place", name_ru: "Кзыл-Орда", name_ko: "크질오르다", description: "здесь родилась рассказчица", stories: ["kiosk-roots", "kiosk-legacy"] },
   { kind: "place", name_ru: "Приморье", name_ko: "연해주", description: "родина родителей на Дальнем Востоке", stories: ["kiosk-roots", "kiosk-legacy"] },
   { kind: "place", name_ru: "Алма-Ата", name_ko: "알마아타", description: "медучилище и детская больница", stories: ["kiosk-study", "kiosk-first-shift"] },
@@ -358,9 +358,9 @@ export const DEMO_KIOSK_ENTITIES: DemoEntitySeed[] = [
 
 // ---------------- сказка для внуков (I8) ----------------
 
-export const DEMO_TALE_EXTRA_ID = id(0x401);
+export const FIXTURE_TALE_EXTRA_ID = id(0x401);
 
-export const DEMO_TALE: AiOutput<"tale"> = {
+export const FIXTURE_TALE: AiOutput<"tale"> = {
   title: "Мальчик, который умел ждать",
   pages: [
     {
@@ -383,25 +383,25 @@ export const DEMO_TALE: AiOutput<"tale"> = {
 };
 
 /** Главы, из которых «написана» сказка (как выбрал бы pickTaleStories: разные блоки, сказочные первыми). */
-export const DEMO_TALE_STORY_KEYS = ["roots", "childhood", "youth", "traditions"] as const;
+export const FIXTURE_TALE_STORY_KEYS = ["roots", "childhood", "youth", "traditions"] as const;
 
 // ---------------- словарь имён демо-семьи (#125 → страница /f/<токен>/names, #104) ----------------
 
-export interface DemoEntitySeed {
+export interface FixtureEntitySeed {
   kind: "person" | "place" | "word";
   name_ru: string;
-  /** Как написано в корейском тексте глав (сверяет тест fixtures/demo/family.test.ts) */
+  /** Как написано в корейском тексте глав (сверяет тест fixtures/sample/family.test.ts) */
   name_ko: string;
   description: string;
-  /** Ключи глав (DemoStorySeed.key), где встречается — в тексте главы RU есть это слово */
+  /** Ключи глав (FixtureStorySeed.key), где встречается — в тексте главы RU есть это слово */
   stories: string[];
 }
 
 /**
- * Словарь «Семьи Ким»: seed-demo пишет его как сборка глав (#102, source=auto), потому что демо-главы
+ * Словарь «Семьи Ким»: seed-fixture пишет его как сборка глав (#102, source=auto), потому что главы фикстуры
  * вставляются готовыми, без конвейера. KR — ровно как в корейском тексте глав и по docs/glossary.md.
  */
-export const DEMO_ENTITIES: DemoEntitySeed[] = [
+export const FIXTURE_ENTITIES: FixtureEntitySeed[] = [
   { kind: "place", name_ru: "Уштобе", name_ko: "우슈토베", description: "куда в 1937 году привезли родителей; здесь родился рассказчик", stories: ["roots", "childhood", "work"] },
   { kind: "place", name_ru: "Дальний Восток", name_ko: "극동", description: "родина родителей, под Владивостоком", stories: ["roots"] },
   { kind: "place", name_ru: "Владивосток", name_ko: "블라디보스토크", description: "рядом с ним родились родители", stories: ["roots"] },
@@ -416,4 +416,4 @@ export const DEMO_ENTITIES: DemoEntitySeed[] = [
 
 // ---------------- все ID демо: сброс удаляет только их ----------------
 
-export const DEMO_FAMILY_IDS = [DEMO_FAMILY.id, DEMO_KIOSK_FAMILY.id] as const;
+export const FIXTURE_FAMILY_IDS = [FIXTURE_FAMILY.id, FIXTURE_KIOSK_FAMILY.id] as const;

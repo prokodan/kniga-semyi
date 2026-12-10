@@ -4,7 +4,7 @@
 // Только проект iphone: одного набора хватает.
 import { expect, test, type Page } from "@playwright/test";
 import { agreeConsent } from "./support";
-import { DEMO_FAMILY } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY } from "@/fixtures/sample/family";
 
 const SIZE = { width: 390, height: 844 } as const;
 
@@ -42,7 +42,7 @@ test("RU + KR: снимки до / после", async ({ page }) => {
   await expect(page.getByText("Согласие есть ✓ Спасибо!")).toBeVisible(); // #577: согласие — галочкой на /start
   await snap(page, "03-consent", token);
 
-  await page.goto(`/f/${DEMO_FAMILY.access_token}`);
-  await expect(page.getByRole("heading", { name: DEMO_FAMILY.name })).toBeVisible();
-  await snap(page, "04-f-demo", DEMO_FAMILY.access_token);
+  await page.goto(`/f/${FIXTURE_FAMILY.access_token}`);
+  await expect(page.getByRole("heading", { name: FIXTURE_FAMILY.name })).toBeVisible();
+  await snap(page, "04-f-demo", FIXTURE_FAMILY.access_token);
 });

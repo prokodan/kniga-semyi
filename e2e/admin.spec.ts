@@ -1,16 +1,16 @@
-// Админка (I13): «Сбросить демо» пересоздаёт демо-семью; /admin/ai показывает расход в mock.
-// Идёт последним проектом (admin): сброс меняет демо, на котором работают остальные тесты.
+// Админка (I13): «Сбросить фикстуру» пересоздаёт фикстуру; /admin/ai показывает расход в mock.
+// Идёт последним проектом (admin): сброс меняет фикстуру, на которой работают остальные тесты.
 import { expect, test } from "@playwright/test";
-import { DEMO_FAMILY, DEMO_KIOSK_FAMILY, DEMO_STORY_SEEDS, DEMO_STORYTELLER } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_STORYTELLER } from "@/fixtures/sample/family";
 import { createClient } from "@supabase/supabase-js";
 import { adminLogin, E2E_ENV, reloadUntil } from "./support";
 
-test("пульт питча: «Сбросить демо»", async ({ page }) => {
+test("пульт питча: «Сбросить фикстуру»", async ({ page }) => {
   await adminLogin(page, "/admin");
   await expect(page.getByRole("heading", { name: "Пульт питча" })).toBeVisible();
-  await page.getByRole("button", { name: "Сбросить демо" }).click();
-  await expect(page.getByText(/Демо сброшено за [\d.]+ с: 7 глав, сказка, история киоска, книга \d+ стр\./)).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText(`Готовых глав: ${DEMO_STORY_SEEDS.length} из ${DEMO_STORY_SEEDS.length}`, { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Сбросить фикстуру" }).click();
+  await expect(page.getByText(/Фикстура сброшена за [\d.]+ с: 7 глав, сказка, история киоска, книга \d+ стр\./)).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText(`Готовых глав: ${FIXTURE_STORY_SEEDS.length} из ${FIXTURE_STORY_SEEDS.length}`, { exact: false })).toBeVisible();
   await expect(page.getByText("История киоска: есть")).toBeVisible();
 });
 
@@ -26,12 +26,12 @@ test("/admin/families: все семьи, главы, книга, цена; де
   await page.getByRole("link", { name: "Семьи: главы, книги, цена →" }).click();
   await page.waitForURL(/\/admin\/families/);
   await expect(page.getByRole("heading", { name: "Семьи", exact: true })).toBeVisible();
-  const kim = page.locator(`[data-family="${DEMO_FAMILY.id}"]`);
-  await expect(kim).toContainText(DEMO_FAMILY.name);
-  await expect(kim).toContainText(`главы: ${DEMO_STORY_SEEDS.length} готово`);
+  const kim = page.locator(`[data-family="${FIXTURE_FAMILY.id}"]`);
+  await expect(kim).toContainText(FIXTURE_FAMILY.name);
+  await expect(kim).toContainText(`главы: ${FIXTURE_STORY_SEEDS.length} готово`);
   await expect(kim).toContainText("Цена книги:");
   await expect(kim.getByRole("link", { name: "Словарь имён" })).toHaveAttribute("href", /^\/f\/[^/]+\/names$/);
-  await expect(page.locator(`[data-family="${DEMO_KIOSK_FAMILY.id}"]`)).toContainText("киоск АКНЦ");
+  await expect(page.locator(`[data-family="${FIXTURE_KIOSK_FAMILY.id}"]`)).toContainText("киоск АКНЦ");
   await page.getByRole("link", { name: "Киоск АКНЦ" }).click();
   await expect(kim).toHaveCount(0);
 });
@@ -44,14 +44,14 @@ test("флаги #223: third_lang в /api/health, список флагов и �
   await adminLogin(page, "/admin");
   await page.goto("/admin/families");
   await expect(page.locator('[data-flag="third_lang"]')).toContainText("включён окружением");
-  const kim = page.locator(`[data-family="${DEMO_FAMILY.id}"]`);
+  const kim = page.locator(`[data-family="${FIXTURE_FAMILY.id}"]`);
   await kim.getByRole("button", { name: "third_lang — включить семье" }).click();
-  await expect(page.getByText(`third_lang: включён семье ${DEMO_FAMILY.id.slice(0, 8)}`)).toBeVisible();
+  await expect(page.getByText(`third_lang: включён семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
   await expect(kim).toContainText("labs: third_lang");
   await expect(page.locator('[data-flag="third_lang"]')).toContainText("семей с флагом: 1");
   // вернуть как было
   await kim.getByRole("button", { name: "✓ third_lang — выключить семье" }).click();
-  await expect(page.getByText(`third_lang: выключен семье ${DEMO_FAMILY.id.slice(0, 8)}`)).toBeVisible();
+  await expect(page.getByText(`third_lang: выключен семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
   await expect(kim).not.toContainText("labs:");
 });
 
@@ -105,7 +105,7 @@ test("#447 сборщик глав: шаги /api/cron/assemble пишут book_
   // (ниже порога связности) → глава честно отклонена, семья по-прежнему видит истории.
   const headers = { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` };
   expect((await request.post("/api/cron/assemble", { data: {} })).status()).toBe(401);
-  const key = { family: DEMO_FAMILY.id, storyteller: DEMO_STORYTELLER.id, block: "roots" };
+  const key = { family: FIXTURE_FAMILY.id, storyteller: FIXTURE_STORYTELLER.id, block: "roots" };
   const units: string[] = [];
   let last: { unit: string; status: string; more: boolean } = { unit: "", status: "", more: true };
   for (let i = 0; i < 5 && last.more; i++) {
@@ -125,7 +125,7 @@ test("#447 сборщик глав: шаги /api/cron/assemble пишут book_
   await page.getByRole("link", { name: "Главы сборщика: проверки и пробелы →" }).click();
   await page.waitForURL(/\/admin\/chapters/);
   await expect(page.getByRole("heading", { name: "Главы сборщика" })).toBeVisible();
-  await expect(page.getByText(`${DEMO_FAMILY.name} · «Корни» · ru`)).toBeVisible();
+  await expect(page.getByText(`${FIXTURE_FAMILY.name} · «Корни» · ru`)).toBeVisible();
   await expect(page.getByText("Не удалось прочитать главы")).toHaveCount(0);
 });
 
@@ -152,7 +152,7 @@ test("А1е: /admin без имён и ссылок — псевдоним; «П
     await expect(card.locator("[data-family-label]")).toHaveText(/^fam-[a-z2-9]{6}$/);
     await expect(card.getByRole("link", { name: "Семья и главы" })).toHaveCount(0);
     // демо — исключение: имя и ссылки видны
-    await expect(page.locator(`[data-family="${DEMO_FAMILY.id}"]`)).toContainText(DEMO_FAMILY.name);
+    await expect(page.locator(`[data-family="${FIXTURE_FAMILY.id}"]`)).toContainText(FIXTURE_FAMILY.name);
     // следов режимов версий нет
     await expect(page.getByRole("region", { name: "Версия" })).toHaveCount(0);
     await expect(page.locator("[data-version]")).toHaveCount(0);
@@ -257,12 +257,12 @@ test("#464 / #497 «Собрать главы семьи сейчас»: кно�
   await adminLogin(page, "/admin");
   await page.goto("/admin/chapters");
   await expect(page.getByRole("heading", { name: "Собрать главы семьи сейчас" })).toBeVisible();
-  await page.locator('select[name="family"]').selectOption(DEMO_FAMILY.id);
+  await page.locator('select[name="family"]').selectOption(FIXTURE_FAMILY.id);
   await page.getByRole("button", { name: "Собрать главы семьи сейчас" }).click();
   // демо Ким: разделы с готовой историей (7), книга RU + KR; окно 48 ч и ожидание 10 минут кнопке не нужны
   await expect(page.getByText(/запущено разделов — \d+, языки главы — ru, ko/)).toBeVisible({ timeout: 30_000 });
   // шаги идут своими функциями (/api/cron/assemble) — строка раздела, который таймер ещё не собирал, появляется сама
-  await reloadUntil(page, () => expect(page.getByText(`${DEMO_FAMILY.name} · «Детство» · ru`)).toBeVisible({ timeout: 2000 }), 60_000);
+  await reloadUntil(page, () => expect(page.getByText(`${FIXTURE_FAMILY.name} · «Детство» · ru`)).toBeVisible({ timeout: 2000 }), 60_000);
 });
 
 test("#614 /admin/tales: план «Сказки 2.0» и результат проверки кода — только команде", async ({ page }) => {

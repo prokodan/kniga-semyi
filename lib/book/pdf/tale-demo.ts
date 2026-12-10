@@ -1,16 +1,16 @@
 // Демо-сказки «Семьи Ким» на трёх языках (#466, #475) — для тестов PDF и снимков обложки и разворотов.
-//   • «История для самых маленьких» — русский DEMO_TALE (I12), 4 страницы;
+//   • «История для самых маленьких» — русский FIXTURE_TALE (I12), 4 страницы;
 //   • «Сказка 2.0» — заглушка шага tale_v2 (fixtures/ai/tale_v2.json), 10 страниц, мораль, своя обложка.
 // Корейский и казахский — перевод вручную (как сделал бы шаг translate; на вычитку носителю — #473), картинки —
 // запасной портретный набор (SVG 1024×1536, без сети).
 import taleV2 from "@/fixtures/ai/tale_v2.json";
-import { DEMO_TALE } from "@/fixtures/demo/family";
+import { FIXTURE_TALE } from "@/fixtures/sample/family";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import type { TaleFontSet, TaleLang, TaleText } from "@/lib/tale/types";
 import type { TalePdfModel } from "./tale-document";
 
 export const DEMO_TALE_TEXTS: Record<TaleLang, TaleText> = {
-  ru: { title: DEMO_TALE.title, pages: DEMO_TALE.pages.map((p) => p.text) },
+  ru: { title: FIXTURE_TALE.title, pages: FIXTURE_TALE.pages.map((p) => p.text) },
   ko: {
     title: "기다릴 줄 알았던 소년",
     pages: [

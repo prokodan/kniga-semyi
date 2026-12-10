@@ -2,9 +2,9 @@
 // 7 глав без ИИ, правка (годы, имя отцу, новый человек), «Записать историю жены» → /start с предзаполнением.
 // Имя файла *.family.spec.ts — его берут проекты iphone и pixel (playwright.config.ts). Снимки — e2e-screens/tree/.
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_FAMILY } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY } from "@/fixtures/sample/family";
 
-const T = DEMO_FAMILY.access_token;
+const T = FIXTURE_FAMILY.access_token;
 
 async function shot(page: Page, project: string, name: string) {
   await page.screenshot({ path: `e2e-screens/tree/${project}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });

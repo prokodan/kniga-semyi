@@ -3,7 +3,7 @@
 // (CI выкладывает их артефактом kiosk-screens). Горизонтальная прокрутка, кнопка за краем экрана или ниже 48 px
 // на любом шаге = тест красный. Плюс «Архив» и «▶ Показ»: без ссылок с токеном семьи и без голоса.
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_KIOSK_FAMILY } from "@/fixtures/demo/family";
+import { FIXTURE_KIOSK_FAMILY } from "@/fixtures/sample/family";
 import { E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
 
 const SCREENS = [
@@ -109,7 +109,7 @@ for (const vp of SCREENS) {
       // публичный экран: ни токена семьи, ни ссылок на книгу / черновик / главу с токеном, ни голоса
       const leaks = page.locator('a[href*="/f/"], a[href*="/book/"], a[href*="/draft"], a[href*="token="], a[href*="/listen/"], audio');
       await expect(leaks).toHaveCount(0);
-      expect(await page.content()).not.toContain(DEMO_KIOSK_FAMILY.access_token);
+      expect(await page.content()).not.toContain(FIXTURE_KIOSK_FAMILY.access_token);
       await shot(page, "archive");
 
       await page.getByRole("link", { name: "▶ Показ" }).click();
@@ -117,7 +117,7 @@ for (const vp of SCREENS) {
       await expect(page.getByText(/^1 из \d+$/)).toBeVisible();
       await expect(leaks).toHaveCount(0);
       const html = await page.content();
-      expect(html).not.toContain(DEMO_KIOSK_FAMILY.access_token);
+      expect(html).not.toContain(FIXTURE_KIOSK_FAMILY.access_token);
       expect(html).not.toMatch(/access_token/);
       await shot(page, "show");
       const total = Number((await page.getByText(/^1 из \d+$/).textContent())?.split(" из ")[1] ?? 1);

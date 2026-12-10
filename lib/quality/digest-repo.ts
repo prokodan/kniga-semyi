@@ -8,7 +8,7 @@ import { EMPTY_FIX, legacyDecisionShape, type FindingComponent, type FindingDraf
 export type FindingsQuery = { pair?: string; statuses?: FindingStatus[]; ids?: string[]; component?: FindingComponent; fingerprints?: string[] };
 
 export type NewProposal = Pick<QualityProposal, "pair" | "findings" | "components" | "summary" | "trigger"> & Partial<Pick<QualityProposal, "run_id" | "status">>;
-export type ProposalPatch = Partial<Pick<QualityProposal, "branch" | "pr_number" | "pr_url" | "files" | "issues" | "summary" | "status" | "error">>;
+export type ProposalPatch = Partial<Pick<QualityProposal, "branch" | "pr_number" | "pr_url" | "files" | "issues" | "summary" | "status" | "reject_reason" | "error">>;
 
 export interface DigestRepo {
   /** Тексты ссылок с отзывами (новые ссылки сверху); linkId — только эта ссылка */
@@ -28,7 +28,14 @@ export interface DigestRepo {
   spentSince(since: Date): Promise<number>;
   addProposal(p: NewProposal): Promise<QualityProposal>;
   updateProposal(id: string, patch: ProposalPatch): Promise<void>;
-  proposals(opts?: { pair?: string; limit?: number }): Promise<QualityProposal[]>;
+  /** Предложения, новые сверху; statuses — только если непустой (пустой = без фильтра). */
+  proposals(opts?: { pair?: string; statuses?: readonly string[]; limit?: number }): Promise<QualityProposal[]>;
+  proposal(id: string): Promise<QualityProposal | null>;
+  /**
+   * #388: находки отклонённого предложения → patch (скрыть / вернуть в новые); трогаем только те, что ещё привязаны к этому
+   * предложению (ушедшие в новое — не трогаем). Возвращает, сколько изменено. proposal_id меняется, только если он есть в patch.
+   */
+  releaseFindings(ids: string[], proposalId: string, patch: { status: FindingStatus; proposal_id?: null }): Promise<number>;
 }
 
 export const F_COLS_LEGACY =
@@ -168,9 +175,27 @@ export class MemoryDigestRepo implements DigestRepo {
   }
   async updateProposal(id: string, patch: ProposalPatch) {
     const p = this.proposalRows.find((x) => x.id === id);
-    if (p) Object.assign(p, patch);
+    // undefined не затирает поле — как у адаптеров базы (supabase-js и Kysely такие ключи выбрасывают)
+    if (p) Object.assign(p, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
   }
-  async proposals(opts: { pair?: string; limit?: number } = {}) {
-    return [...this.proposalRows].reverse().filter((p) => !opts.pair || p.pair === opts.pair).slice(0, opts.limit ?? 20);
+  async proposals(opts: { pair?: string; statuses?: readonly string[]; limit?: number } = {}) {
+    return [...this.proposalRows]
+      .reverse()
+      .filter((p) => (!opts.pair || p.pair === opts.pair) && (!opts.statuses?.length || opts.statuses.includes(p.status)))
+      .slice(0, opts.limit ?? 20);
+  }
+  async proposal(id: string) {
+    const p = this.proposalRows.find((x) => x.id === id);
+    return p ? { ...p } : null;
+  }
+  async releaseFindings(ids: string[], proposalId: string, patch: { status: FindingStatus; proposal_id?: null }) {
+    let n = 0;
+    for (const f of this.findingRows)
+      if (ids.includes(f.id) && f.proposal_id === proposalId) {
+        f.status = patch.status;
+        if ("proposal_id" in patch) f.proposal_id = null;
+        n++;
+      }
+    return n;
   }
 }

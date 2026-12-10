@@ -2,7 +2,7 @@
 // книги (PDF) и оплата. Без проверок поведения: только снимки (e2e-screens/e1/, артефакт CI kiosk-screens) и base64 в лог
 // (строки «E1-JPG <имя> <base64>» — для агентов без доступа к артефактам). Только проект iphone: одного набора хватает.
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_FAMILY, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 
 const DIR = "e2e-screens/e1";
 const PHONE = { width: 390, height: 844 };
@@ -20,9 +20,9 @@ test.describe("E1 снимки", () => {
   });
 
   test("глава и голос по QR", async ({ page }) => {
-    const roots = DEMO_STORY_SEEDS.find((s) => s.key === "roots")!;
+    const roots = FIXTURE_STORY_SEEDS.find((s) => s.key === "roots")!;
     await page.setViewportSize(PHONE);
-    await page.goto(`/chapter/${roots.id}?token=${DEMO_FAMILY.access_token}`);
+    await page.goto(`/chapter/${roots.id}?token=${FIXTURE_FAMILY.access_token}`);
     await expect(page.getByRole("button", { name: "Отправить семье" })).toBeVisible({ timeout: 30_000 });
     await snap(page, "1-chapter");
 
@@ -33,9 +33,9 @@ test.describe("E1 снимки", () => {
 
   test("книга и оплата", async ({ page }) => {
     await page.setViewportSize(PHONE);
-    await page.goto(`/book/${DEMO_FAMILY.access_token}`);
+    await page.goto(`/book/${FIXTURE_FAMILY.access_token}`);
     await snap(page, "3-book");
-    await page.goto(`/checkout/${DEMO_FAMILY.access_token}`);
+    await page.goto(`/checkout/${FIXTURE_FAMILY.access_token}`);
     await snap(page, "4-checkout");
   });
 });

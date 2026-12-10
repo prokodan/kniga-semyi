@@ -19,6 +19,9 @@
 import { errorText } from "@/lib/ai/error-code"; // хвост А1в: причина в chapter_refresh — код, не текст исключения
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 
+/** Ключ app_settings со счётчиком закрытий предохранителя очереди: {"total": N, "last_at": ISO} (пишет refresh.ts, читает бот — #913). */
+export const CLOSED_COUNTER_KEY = "chapter_refresh_closed";
+
 /** Окно тишины после правки («Решения», «Вписать руками»): ещё правка в окне — сборка сдвигается. */
 export const REFRESH_WINDOW_MS = 20_000;
 /** Потолок окна: от первой отметки волны сборка начнётся не позже. */

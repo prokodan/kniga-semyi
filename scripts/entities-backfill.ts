@@ -5,7 +5,7 @@
 // Запуск: Actions → entities-backfill (families: короткие id или all; apply). По умолчанию — dry run.
 import { appendFileSync } from "node:fs";
 import type { FamilyEntity, Story } from "@/lib/types";
-import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры демо v1; демо v2+ (is_demo) — со всеми
+import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { entitiesFromChapter, mergeEntities } from "@/lib/pipeline/entities";
 

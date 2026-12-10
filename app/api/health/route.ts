@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { centerPin } from "@/app/api/center/_lib/pin";
 import { aiConfigFingerprint, routesMatch } from "@/lib/ai/config-fingerprint";
 import { vertexProvider } from "@/lib/ai/providers/vertex";
 import { getDbOrNull } from "@/lib/db";
@@ -10,6 +11,7 @@ import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
 import { flagsOn } from "@/lib/flags";
 import { mailMode } from "@/lib/mail";
+import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
 import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
@@ -110,6 +112,8 @@ export async function GET(req: Request) {
         cron_secret: Boolean(env.cronSecret()),
         token_pepper: Boolean(env.tokenPepper()), // А1б: подробности — поле tokens
         team_invite_secret: Boolean(env.teamInviteSecret()), // приглашение команды /start?invite= (01.12)
+        center_pin: Boolean(centerPin()), // #930, А1е: PIN кабинета центра — отдельно от ADMIN_PIN
+        bot_pseudo_salt: Boolean(pseudoSalt()), // #930: соль псевдонимов семей в /admin и тревогах бота
       },
       cron_kick: cronKick,
       tokens,

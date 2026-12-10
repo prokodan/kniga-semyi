@@ -5,7 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DigestStats } from "@/lib/bot/digest";
 import type { JobStats } from "@/lib/jobs/types";
 import { jobStats } from "../jobs";
-import { PROCESSING, type CostRaw, type OpsData, type QueueRaw, type UsageRaw } from "@/lib/bot/ops-data";
+import { CLOSED_COUNTER_KEY } from "@/lib/book/assemble/refresh-core";
+import { parseRefreshClosed, PROCESSING, type CostRaw, type OpsData, type QueueRaw, type RefreshClosed, type UsageRaw } from "@/lib/bot/ops-data";
 import type { Limits } from "@/lib/bot/ops";
 
 /** PostgREST отдаёт не больше 1000 строк за раз — листаем страницами. */
@@ -130,5 +131,14 @@ export class SupabaseOpsData implements OpsData {
 
   async jobStats(now: number): Promise<JobStats | null> {
     return jobStats(this.db, now); // А3-9: прежний запрос — lib/db/jobs.ts (restJobStore), без изменений
+  }
+
+  async refreshClosed(): Promise<RefreshClosed | null> {
+    const { data, error } = await this.db.from("app_settings").select("value").eq("key", CLOSED_COUNTER_KEY).limit(1);
+    if (error) {
+      console.error("[bot] refresh closed", error.code ?? "select");
+      return null;
+    }
+    return parseRefreshClosed((data as { value?: unknown }[] | null)?.[0]?.value);
   }
 }

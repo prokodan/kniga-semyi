@@ -28,7 +28,7 @@ const key = (familyId: string, kind: TaleKind) => `${familyId}:${kind}`;
 
 /**
  * Демо-семьи сцены (I12): сказку на питче можно переписывать сколько угодно — сброс демо всё равно вернёт её.
- * 2B: только фикстура демо v1 (lib/demo → SEEDED_DEMO_IDS; staging, CI). Демо прода «Пак» и «Хан» — как все семьи (одна
+ * 2B: только фикстура (lib/demo → SEEDED_DEMO_IDS; staging, CI). Демо прода «Пак» и «Хан» — как все семьи (одна
  * перегенерация): их сказку никто не пересоздаёт.
  */
 export const isStageFamily = (familyId: string) => isSeededDemo(familyId);

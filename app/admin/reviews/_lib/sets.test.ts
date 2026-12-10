@@ -7,7 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REVIEW_EVAL_SETS } from "@/eval/reviews/sets";
 import { listPersonas } from "@/eval/sim/persona";
-import { DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { REVIEW_PAIRS } from "@/lib/types";
 import { hashReviewToken, newReviewToken } from "./core";
 import { MemoryReviewStore } from "./repo";
@@ -53,7 +53,7 @@ describe("наборы — только вымышленные тексты", ()
 describe("наборы для формы", () => {
   it("демо ru → ko: все главы семьи Ким + киоск + запас", () => {
     const demo = findSet("demo")!.items("ru-ko");
-    expect(demo.length).toBeGreaterThanOrEqual(DEMO_STORY_SEEDS.length + 1);
+    expect(demo.length).toBeGreaterThanOrEqual(FIXTURE_STORY_SEEDS.length + 1);
     expect(demo[0]).toMatchObject({ kind: "chapter", source_lang: "ru", target_lang: "ko", persona: "demo:kim", position: 0 });
     expect(findSet("demo")!.items("ru-kk")).toEqual([]);
   });

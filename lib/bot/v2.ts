@@ -6,6 +6,7 @@ import { ALERTS, KZT_PER_USD, K_MIN } from "./config";
 import { greeting, redChecks, type DigestStats } from "./digest";
 import type { Checks, GhRun } from "./github";
 import type { CostRow, Limits, QueueStats, AiHour } from "./ops";
+import type { RefreshClosed } from "./ops-data";
 import { kCount } from "./privacy";
 import type { GhPull } from "./tasks";
 import { escapeHtml as e } from "./telegram";
@@ -156,7 +157,27 @@ export type StatusInput = {
   lastDigestAt: string | null;
   /** А2б: очередь фоновых заданий (флаг jobs_v2); нет — строки нет */
   jobs?: JobStats | null;
+  /** #913: счётчик закрытий предохранителя очереди пересборки; undefined — не запрашивали, null — база не ответила */
+  refreshClosed?: RefreshClosed | null;
 };
+
+/** Сколько часов назад — для строки счётчика: «5 ч назад», «3 дн назад». */
+const agoLabel = (iso: string, now: Date) => {
+  const h = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 3_600_000));
+  return h < 48 ? `${h} ч назад` : `${Math.floor(h / 24)} дн назад`;
+};
+
+/**
+ * #913: предохранитель очереди пересборки (CHAPTER_REFRESH_MAX_AGE_H, 6 ч) закрывает «вечные» отметки — каждое закрытие
+ * пишет строку лога и прибавляет счётчик. /status: всего и когда последний раз; 🟠, если закрывал за последние сутки
+ * (значит, сборка глав где-то застревает — смотреть строки «[chapter_fast] отметка закрыта предохранителем» в логах Vercel).
+ * Только числа и время: ни семей, ни разделов.
+ */
+export function refreshClosedLine(c: RefreshClosed, now: Date): string {
+  const recent = c.lastAt !== null && now.getTime() - Date.parse(c.lastAt) < 24 * 3_600_000;
+  if (c.total === 0) return "🧹 Предохранитель пересборки глав: ни разу не закрывал отметки";
+  return `${recent ? "🟠" : "🧹"} Предохранитель пересборки глав: закрыл отметок <b>${c.total}</b>${c.lastAt ? `, последний раз ${agoLabel(c.lastAt, now)}` : ""}`;
+}
 
 /** А2б: строка очереди фона для /status — длина очереди, старейшее ожидание, упавшие за сутки по видам, когда тик работал. */
 export function jobsLine(j: JobStats, now: Date): string {
@@ -209,6 +230,7 @@ export function statusText(s: StatusInput): string {
   } else lines.push("📥 Очередь: база не ответила");
   // очередь пуста и тик ни разу не работал — флаг jobs_v2 выключен: строки нет
   if (s.jobs && (s.jobs.lastFinishedAt !== null || s.jobs.ready || s.jobs.running || s.jobs.deadDay)) lines.push(jobsLine(s.jobs, s.now));
+  if (s.refreshClosed) lines.push(refreshClosedLine(s.refreshClosed, s.now));
 
   if (s.ai) {
     const share = s.ai.calls ? Math.round((s.ai.failed / s.ai.calls) * 100) : 0;
@@ -272,6 +294,8 @@ export type DigestV2Input = {
   work: WorkItem[];
   /** P1b: готовый блок «📈 Продукт» (lib/bot/product.ts). Нет — прежний блок из families. */
   product?: string[] | null;
+  /** #913: счётчик закрытий предохранителя очереди пересборки; в сводке — только если закрывал за последние сутки */
+  refreshClosed?: RefreshClosed | null;
 };
 
 const SOURCES = ["family", "kiosk", "center"] as const;
@@ -302,6 +326,8 @@ export function buildDigestV2(d: DigestV2Input): string {
   if (money.length) blocks.push(["<b>💰 Деньги</b>", ...money]);
 
   const dev: string[] = [];
+  const rc = d.refreshClosed;
+  if (rc?.lastAt && d.now.getTime() - Date.parse(rc.lastAt) < 24 * 3_600_000) dev.push(refreshClosedLine(rc, d.now) + " — /status");
   if (d.runs) {
     const { red } = redChecks(d.runs);
     if (red.length) dev.push(`🔴 Красные на main: ${red.map((r) => `<a href="${e(r.html_url)}">${e(r.name)}</a>`).join(", ")}`);

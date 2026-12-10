@@ -6,7 +6,7 @@
 import { CULTURE_PACKS, applyPacks, type CulturePack } from "@/content/packs";
 import { GENERAL_QUESTIONS } from "@/content/packs/general/questions";
 import { REVIEW_EVAL_SETS } from "@/eval/reviews/sets";
-import { DEMO_KIOSK_STORY_SEEDS, DEMO_STAGE_RESERVE, DEMO_STORY_SEEDS } from "@/fixtures/demo/family";
+import { FIXTURE_KIOSK_STORY_SEEDS, FIXTURE_STAGE_RESERVE, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import type { ReviewItem, ReviewMode, ReviewPair } from "@/lib/types";
 import { pairLangs } from "./core";
 
@@ -26,9 +26,9 @@ const DEMO_PROMPT = "демо · вычитано #122";
 function demoItems(pair: ReviewPair): ItemSeed[] {
   if (pair !== "ru-ko") return [];
   const chapters = [
-    ...DEMO_STORY_SEEDS.map((s) => ({ persona: "demo:kim", s })),
-    ...DEMO_KIOSK_STORY_SEEDS.map((s) => ({ persona: "demo:li", s })),
-    { persona: "demo:reserve", s: DEMO_STAGE_RESERVE },
+    ...FIXTURE_STORY_SEEDS.map((s) => ({ persona: "demo:kim", s })),
+    ...FIXTURE_KIOSK_STORY_SEEDS.map((s) => ({ persona: "demo:li", s })),
+    { persona: "demo:reserve", s: FIXTURE_STAGE_RESERVE },
   ];
   return chapters.map(({ persona, s }, position): ItemSeed => ({
     position,

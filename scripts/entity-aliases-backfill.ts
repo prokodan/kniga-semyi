@@ -12,7 +12,7 @@ import { appendFileSync } from "node:fs";
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { legacyFacts, planLegacyAliases, type LegacyChapter } from "@/lib/entities/legacy";
 import type { FamilyEntity, Story } from "@/lib/types";
-import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры демо v1; демо v2+ (is_demo) — со всеми
+import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";

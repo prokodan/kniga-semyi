@@ -154,11 +154,30 @@ export class SupabaseDigestRepo implements DigestRepo {
     if (error) throw new Error(`quality_proposals: ${error.message}`);
   }
 
-  async proposals(opts: { pair?: string; limit?: number } = {}): Promise<QualityProposal[]> {
+  async proposals(opts: { pair?: string; statuses?: readonly string[]; limit?: number } = {}): Promise<QualityProposal[]> {
     let q = this.db.from("quality_proposals").select(P_COLS).order("created_at", { ascending: false });
     if (opts.pair) q = q.eq("pair", opts.pair);
+    if (opts.statuses?.length) q = q.in("status", [...opts.statuses]);
     const { data, error } = await q.limit(opts.limit ?? 20);
     if (error) throw new Error(`quality_proposals: ${error.message}`);
     return (data ?? []) as QualityProposal[];
+  }
+
+  async proposal(id: string): Promise<QualityProposal | null> {
+    const { data, error } = await this.db.from("quality_proposals").select(P_COLS).eq("id", id).maybeSingle();
+    if (error) throw new Error(`quality_proposals: ${error.message}`);
+    return (data as QualityProposal | null) ?? null;
+  }
+
+  async releaseFindings(ids: string[], proposalId: string, patch: { status: FindingStatus; proposal_id?: null }): Promise<number> {
+    const set: { status: string; proposal_id?: null } = { status: patch.status };
+    if ("proposal_id" in patch) set.proposal_id = null;
+    let n = 0;
+    for (const part of chunks(ids)) {
+      const { data, error } = await this.db.from("quality_findings").update(set).in("id", part).eq("proposal_id", proposalId).select("id");
+      if (error) throw new Error(`quality_findings: ${error.message}`);
+      n += (data ?? []).length;
+    }
+    return n;
   }
 }

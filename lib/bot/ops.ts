@@ -4,7 +4,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SupabaseOpsData } from "@/lib/db/bot/ops-supabase";
 import { SupabaseAnalyticsRepo } from "@/lib/db/analytics/supabase";
-import type { OpsData } from "./ops-data";
+import type { OpsData, RefreshClosed } from "./ops-data";
 import type { ProductMetrics, UnitBook } from "@/lib/analytics/metrics";
 import type { Window } from "@/lib/analytics/periods";
 import type { AnalyticsRepo } from "@/lib/analytics/repo";
@@ -64,6 +64,8 @@ export type Ops = {
   kickStatus?(): Promise<unknown>;
   /** А2б: очередь фоновых заданий jobs (флаг jobs_v2) — только числа и виды заданий. null — нет таблицы / база не ответила. */
   jobs?(now: Date): Promise<JobStats | null>;
+  /** #913: счётчик закрытий предохранителя очереди пересборки глав (сколько всего, когда последний раз). null — база не ответила. */
+  refreshClosed?(): Promise<RefreshClosed | null>;
   /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
   product?(w: Window, now: Date): Promise<ProductMetrics | null>;
   /** P1b: книги, записанные в окне, и расход ИИ на каждую (public.bot_unit_costs) — без id семей. */
@@ -200,6 +202,10 @@ export function createOps(
     async jobs(now) {
       if (!data) return null;
       return data.jobStats(now.getTime());
+    },
+    async refreshClosed() {
+      if (!data) return null;
+      return data.refreshClosed();
     },
   };
 }

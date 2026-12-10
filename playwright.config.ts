@@ -33,14 +33,14 @@ function assertLocalDb() {
 }
 assertLocalDb();
 
-for (const [k, v] of Object.entries(E2E_ENV)) process.env[k] = v; // seed:demo и тесты видят те же значения
+for (const [k, v] of Object.entries(E2E_ENV)) process.env[k] = v; // seed:fixture и тесты видят те же значения
 
 const ci = Boolean(process.env.CI);
 
 // Обычный прогон: все флаги включены (FLAGS_ON не задан).
 const flagsOnProjects: Project[] = [
-  // 1. Демо-семья через npm run seed:demo (как утром перед питчем). Остальные проекты ждут её.
-  { name: "setup", testMatch: /demo\.setup\.ts/ },
+  // 1. Фикстура (семья Ким и киоск Ли) через npm run seed:fixture (как утром перед питчем). Остальные проекты ждут её.
+  { name: "setup", testMatch: /fixture\.setup\.ts/ },
   // 2. Семья и кабинет центра — телефон (iPhone Safari в первую очередь).
   { name: "iphone", use: { ...devices["iPhone 13"] }, testMatch: /(family|center)\.spec\.ts/, dependencies: ["setup"] },
   {
@@ -83,7 +83,7 @@ const flagsOnProjects: Project[] = [
     },
     testMatch: /saas\.journey\.spec\.ts/,
   },
-  // 4. «Сбросить демо» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
+  // 4. «Сбросить фикстуру» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
   {
     name: "admin",
     use: { ...devices["iPhone 13"] },
@@ -95,7 +95,7 @@ const flagsOnProjects: Project[] = [
 // #518: E2E_MODE=prod — сайт как Production (FLAGS_ON=none; чат 2A: v2+ у всех) и только e2e/*.prod.spec.ts (iPhone WebKit).
 // Обычные проекты в этом режиме не идут: они написаны под «все флаги включены».
 const prodModeProjects: Project[] = [
-  { name: "setup", testMatch: /demo\.setup\.ts/ },
+  { name: "setup", testMatch: /fixture\.setup\.ts/ },
   { name: "prod", use: { ...devices["iPhone 13"] }, testMatch: /\.prod\.spec\.ts/, dependencies: ["setup"] },
 ];
 

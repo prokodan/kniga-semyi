@@ -7,7 +7,7 @@
 // Запуск: Actions → spellings-backfill (families: короткие id из diag или all; apply). По умолчанию — dry run.
 import { appendFileSync } from "node:fs";
 import type { FamilyEntity } from "@/lib/types";
-import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры демо v1; демо v2+ (is_demo) — со всеми
+import { notSeededDemoFilter } from "@/lib/demo"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
 import { withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
 import { planSpellings, type SpellingChapter } from "@/lib/pipeline/spellings";
 
