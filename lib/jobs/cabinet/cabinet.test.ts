@@ -1,0 +1,322 @@
+// S2d: кабинет книги на Kysely (PGlite со всеми миграциями) + память вместо хранилища файлов. Фейковое время — часы в deps.
+// Проверяем: роли (только владелец, опасное — с кодом ≤ 10 мин), заявку на возврат, удаление с отменой и через 7 дней,
+// экспорт (своё — есть, чужого — нет), журнал доступа только своей семьи и только сотрудников.
+import type { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { can } from "@/lib/authz/can";
+import type { Actor as AuthzActor, FamilyAction } from "@/lib/authz/types";
+import { DELETION_GRACE_MS, SqlCabinetStore } from "@/lib/db/cabinet/sql";
+import { PROTECTED_IDS } from "@/lib/db/family-delete/plan";
+import { SqlFamilyDeleteRows } from "@/lib/db/family-delete/sql";
+import { json, type Db } from "@/lib/db/sql/core";
+import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
+import { MemoryObjectStore } from "@/lib/db/storage/memory";
+import {
+  cancelDeletion,
+  CabinetError,
+  EXPORT_BUCKET,
+  EXPORT_KEEP_MS,
+  exportLink,
+  exportPath,
+  markExportRequested,
+  requestRefund,
+  runDueDeletions,
+  runExport,
+  scheduleDeletion,
+  type CabinetDeps,
+} from "./service";
+import { unzipStore } from "./zip";
+
+vi.mock("server-only", () => ({}));
+
+let pg: PGlite;
+let db: Db;
+
+beforeAll(async () => {
+  pg = await migratedPglite();
+  ({ db } = pgliteDb(pg));
+}, 60_000);
+afterAll(async () => {
+  await pg.close();
+});
+
+const T0 = new Date("2026-12-10T09:00:00Z");
+let clock = T0;
+let files: MemoryObjectStore;
+let mails: string[];
+let deps: CabinetDeps;
+const OWNER: { kind: "family"; id: string } = { kind: "family", id: "acc-owner" };
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+async function addFamily(name: string, o: { demo?: boolean } = {}) {
+  const f = await db.insertInto("families").values({ name, is_demo: o.demo ?? false }).returning("id").executeTakeFirstOrThrow();
+  const st = await db.insertInto("storytellers").values({ family_id: f.id, name: `Рассказчик ${name}` }).returning("id").executeTakeFirstOrThrow();
+  return { id: f.id, storyteller: st.id };
+}
+
+/** Семья с книгой, главами на двух языках, рассказом с аудио, древом, заказом — и файлами в хранилище. */
+async function richFamily(name: string) {
+  const f = await addFamily(name);
+  const pdf = `${f.id}/book.pdf`;
+  const audio = `${f.id}/rec-1.webm`;
+  await files.put("books", pdf, enc.encode(`PDF ${name}`), { contentType: "application/pdf" });
+  await files.put("audio", audio, enc.encode(`AUDIO ${name}`), { contentType: "audio/webm" });
+  await files.put("photos", `${f.id}/face.jpg`, enc.encode("jpg"), { contentType: "image/jpeg" });
+  await db.insertInto("books").values({ family_id: f.id, pdf_url: pdf, status: "ready" }).execute();
+  for (const lang of ["ru", "ko"]) {
+    await db
+      .insertInto("book_chapters")
+      .values({ family_id: f.id, storyteller_id: f.storyteller, block: "childhood", lang, title: `Детство ${lang} ${name}`, text: `Текст ${lang} ${name}`, source_hash: "h", status: "ready" })
+      .execute();
+  }
+  const story = await db
+    .insertInto("stories")
+    .values({ family_id: f.id, storyteller_id: f.storyteller, block: "childhood", audio_url: audio, status: "ready", text_ru: `Рассказ ${name}` })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const a = await db.insertInto("family_entities").values({ family_id: f.id, kind: "person", name_ru: `Бабушка ${name}` }).returning("id").executeTakeFirstOrThrow();
+  const b = await db.insertInto("family_entities").values({ family_id: f.id, kind: "person", name_ru: `Внук ${name}` }).returning("id").executeTakeFirstOrThrow();
+  await db.insertInto("family_relations").values({ family_id: f.id, from_entity_id: a.id, to_entity_id: b.id, kind: "parent" }).execute();
+  await db.insertInto("ai_usage").values({ step: "edit", provider: "mock", model: "m", status: "ok", family_id: f.id, story_id: story.id }).execute();
+  const order = await db
+    .insertInto("orders")
+    .values({
+      family_id: f.id,
+      account_id: "00000000-0000-0000-0000-0000000000aa",
+      status: "paid",
+      items: json([{ sku: "book.digital", title: "Цифровая книга", totalKzt: 14900 }]),
+      amount_kzt: 14900,
+      price_version: "t",
+      provider: "demo",
+      idempotency_key: `key-${f.id}`,
+      paid_at: T0.toISOString(),
+    })
+    .returning(["id", "number"])
+    .executeTakeFirstOrThrow();
+  return { ...f, story: story.id, order, pdf, audio };
+}
+
+beforeEach(() => {
+  clock = T0;
+  files = new MemoryObjectStore();
+  mails = [];
+  deps = {
+    store: new SqlCabinetStore(db),
+    files,
+    rows: new SqlFamilyDeleteRows(db),
+    now: () => clock,
+    mail: {
+      deletionScheduled: async (id, p) => mails.push(`deletion:${id}:${p.deleteOn.toISOString().slice(0, 10)}:${p.byOperator}`),
+      exportReady: async (id) => mails.push(`export:${id}`),
+    },
+  };
+});
+
+describe("роли: экспорт и удаление — только владелец со свежим кодом", () => {
+  const fam = { id: "11111111-1111-1111-1111-111111111111" };
+  const member = (role: "owner" | "editor" | "viewer", fresh: boolean): AuthzActor => ({ kind: "member", familyId: fam.id, role, accountId: "a", fresh });
+  const cases: [string, AuthzActor, FamilyAction, string][] = [
+    ["владелец, свежий код — экспорт", member("owner", true), "export", "ok"],
+    ["владелец, свежий код — удаление", member("owner", true), "delete", "ok"],
+    ["владелец, код старше 10 мин — экспорт", member("owner", false), "export", "need_reauth"],
+    ["владелец, код старше 10 мин — удаление", member("owner", false), "delete", "need_reauth"],
+    ["владелец, код старый — отмена удаления и заявка на возврат (settings)", member("owner", false), "settings", "ok"],
+    ["владелец — журнал доступа", member("owner", false), "view_access_log", "ok"],
+    ["редактор — экспорт", member("editor", true), "export", "need_owner"],
+    ["редактор — удаление", member("editor", true), "delete", "need_owner"],
+    ["редактор — заявка на возврат", member("editor", true), "settings", "need_owner"],
+    ["читатель — журнал", member("viewer", true), "view_access_log", "need_owner"],
+    ["ссылка семьи — удаление", { kind: "link", familyId: fam.id }, "delete", "need_owner"],
+    ["ссылка семьи — экспорт", { kind: "link", familyId: fam.id }, "export", "need_owner"],
+  ];
+  for (const [name, actor, action, want] of cases) {
+    it(name, () => expect(can(actor, { action, family: fam })).toBe(want));
+  }
+  it("владелец чужой книги — нельзя", () => {
+    const stranger: AuthzActor = { kind: "member", familyId: "22222222-2222-2222-2222-222222222222", role: "owner", accountId: "a", fresh: true };
+    expect(can(stranger, { action: "delete", family: fam })).toBe("forbidden");
+  });
+});
+
+describe("удаление с отменой", () => {
+  it("запланировать → журнал и письмо; повтор — отказ; отменить → журнал, метка снята", async () => {
+    const f = await addFamily("отмена");
+    const r = await scheduleDeletion(deps, { familyId: f.id, actor: OWNER });
+    expect(r.deleteOn.getTime() - T0.getTime()).toBe(DELETION_GRACE_MS);
+    expect(mails).toEqual([`deletion:${f.id}:2026-12-17:false`]);
+    expect((await deps.store.deletionState(f.id))?.scheduledAt).not.toBeNull();
+    expect((await deps.store.deletionState(f.id))?.by).toBe("owner");
+    await expect(scheduleDeletion(deps, { familyId: f.id, actor: OWNER })).rejects.toMatchObject({ code: "already" });
+
+    await cancelDeletion(deps, { familyId: f.id, actor: OWNER });
+    expect((await deps.store.deletionState(f.id))?.scheduledAt).toBeNull();
+    await expect(cancelDeletion(deps, { familyId: f.id, actor: OWNER })).rejects.toBeInstanceOf(CabinetError);
+    const log = await db.selectFrom("access_log").select(["action", "actor_kind"]).where("family_id", "=", f.id).orderBy("id").execute();
+    expect(log).toEqual([
+      { action: "delete_request", actor_kind: "family" },
+      { action: "delete_cancel", actor_kind: "family" },
+    ]);
+
+    // отменили — задание не трогает семью и через месяц
+    clock = new Date(T0.getTime() + 30 * 24 * 3600_000);
+    await runDueDeletions(deps);
+    expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeDefined();
+  });
+
+  it("демо и защищённые id — удалить нельзя", async () => {
+    const demo = await addFamily("демо", { demo: true });
+    await expect(scheduleDeletion(deps, { familyId: demo.id, actor: OWNER })).rejects.toMatchObject({ code: "demo" });
+    const prot = [...PROTECTED_IDS][0]!;
+    await db.insertInto("families").values({ id: prot, name: "Пак", is_demo: false }).execute();
+    await expect(scheduleDeletion(deps, { familyId: prot, actor: { kind: "operator", id: "admin:x" } })).rejects.toMatchObject({ code: "demo" });
+  });
+
+  it("оператор по обращению: тот же путь, в журнале — оператор, причина и № обращения", async () => {
+    const f = await addFamily("оператор");
+    await scheduleDeletion(deps, { familyId: f.id, actor: { kind: "operator", id: "admin:abc", ipHash: "ff" }, reason: "consent_withdrawn", ticket: "#12" });
+    expect((await deps.store.deletionState(f.id))?.by).toBe("operator");
+    expect(mails[0]).toMatch(/:true$/);
+    const row = await db.selectFrom("access_log").select(["actor_kind", "actor_id", "action", "reason_code", "ticket"]).where("family_id", "=", f.id).executeTakeFirst();
+    expect(row).toEqual({ actor_kind: "operator", actor_id: "admin:abc", action: "delete_request", reason_code: "consent_withdrawn", ticket: "#12" });
+  });
+
+  it("через 7 дней (фейковое время): до срока — нет, после — семья, файлы и строки удалены; заказ и журнал остались без ПД", async () => {
+    // метки удаления из прошлых сценариев (база общая) — снять, чтобы считать только эту семью
+    await db.updateTable("families").set({ deletion_scheduled_at: null, deletion_by: null }).execute();
+    const f = await richFamily("удаление");
+    const other = await richFamily("соседи");
+    await scheduleDeletion(deps, { familyId: f.id, actor: OWNER });
+
+    clock = new Date(T0.getTime() + DELETION_GRACE_MS - 60_000);
+    expect(await runDueDeletions(deps)).toMatchObject({ due: 0, deleted: 0 });
+    expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeDefined();
+
+    clock = new Date(T0.getTime() + DELETION_GRACE_MS + 60_000);
+    expect(await runDueDeletions(deps)).toMatchObject({ due: 1, deleted: 1, partial: 0 });
+    expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeUndefined();
+    expect(await db.selectFrom("stories").select("id").where("family_id", "=", f.id).execute()).toEqual([]);
+    expect(await files.head("books", f.pdf)).toBeNull();
+    expect(await files.head("audio", f.audio)).toBeNull();
+    expect(await files.head("photos", `${f.id}/face.jpg`)).toBeNull();
+    // ai_usage обезличен, заказ остался без аккаунта (Р16)
+    expect(await db.selectFrom("ai_usage").select("id").where("family_id", "=", f.id).execute()).toEqual([]);
+    expect(await db.selectFrom("ai_usage").select("id").where("story_id", "=", f.story).execute()).toEqual([]);
+    const order = await db.selectFrom("orders").select(["account_id", "amount_kzt"]).where("id", "=", f.order.id).executeTakeFirstOrThrow();
+    expect(order).toEqual({ account_id: null, amount_kzt: 14900 });
+    // журнал пережил семью: запрос и удаление заданием
+    const log = await db.selectFrom("access_log").select(["action", "actor_kind"]).where("family_id", "=", f.id).orderBy("id").execute();
+    expect(log.map((r) => `${r.actor_kind}:${r.action}`)).toEqual(["family:delete_request", "system:delete"]);
+    // соседняя семья не тронута
+    expect(await db.selectFrom("families").select("id").where("id", "=", other.id).executeTakeFirst()).toBeDefined();
+    expect(await files.head("audio", other.audio)).not.toBeNull();
+    expect((await db.selectFrom("orders").select("account_id").where("id", "=", other.order.id).executeTakeFirstOrThrow()).account_id).not.toBeNull();
+  });
+});
+
+describe("экспорт", () => {
+  it("архив содержит PDF, главы по языкам, аудио и древо этой семьи — и ничего чужого", async () => {
+    const f = await richFamily("наши");
+    const other = await richFamily("чужие");
+    // ссылка на чужой файл в строке нашей семьи (ошибка данных) — в архив не попадает
+    await db.insertInto("stories").values({ family_id: f.id, storyteller_id: f.storyteller, block: "youth", audio_url: other.audio, status: "ready" }).execute();
+
+    await markExportRequested(deps, { familyId: f.id, actor: OWNER });
+    expect(await exportLink(deps, f.id)).toBeNull(); // ещё не готов
+    const r = await runExport(deps, f.id);
+    expect(r).toMatchObject({ missing: 0 });
+    expect(mails).toEqual([`export:${f.id}`]);
+
+    const zip = (await files.get(EXPORT_BUCKET, exportPath(f.id)))!;
+    const entries = unzipStore(new Uint8Array(await new Response(zip.body).arrayBuffer()));
+    const names = entries.map((e) => e.name).sort();
+    expect(names).toEqual(["README.txt", "audio/01-childhood.webm", "book/kniga.pdf", "chapters/ko/01-childhood.md", "chapters/ru/01-childhood.md", "tree.json"]);
+    const text = (n: string) => dec.decode(entries.find((e) => e.name === n)!.data);
+    expect(text("book/kniga.pdf")).toBe("PDF наши");
+    expect(text("audio/01-childhood.webm")).toBe("AUDIO наши");
+    expect(text("chapters/ru/01-childhood.md")).toContain("Текст ru наши");
+    expect(text("chapters/ko/01-childhood.md")).toContain("Детство ko наши");
+    const tree = JSON.parse(text("tree.json")) as { people: { name_ru: string }[]; relations: unknown[]; storytellers: { name: string }[] };
+    expect(tree.people.map((p) => p.name_ru).sort()).toEqual(["Бабушка наши", "Внук наши"]);
+    expect(tree.relations).toHaveLength(1);
+    expect(tree.storytellers.map((s) => s.name)).toEqual(["Рассказчик наши"]);
+    // ничего чужого — ни в одном файле архива
+    for (const e of entries) expect(dec.decode(e.data), e.name).not.toContain("чужие");
+
+    // журнал: экспорт записан (семья его не видит — это не сотрудник)
+    expect((await db.selectFrom("access_log").select("action").where("family_id", "=", f.id).execute()).map((x) => x.action)).toContain("export");
+    expect(await deps.store.familyLog(f.id)).toEqual([]);
+  });
+
+  it("ссылка на скачивание — подписанная, со сроком 7 дней; потом пропадает, архив убирает задание", async () => {
+    const f = await richFamily("срок");
+    await markExportRequested(deps, { familyId: f.id, actor: OWNER });
+    await runExport(deps, f.id);
+    const link = await exportLink(deps, f.id);
+    expect(link?.url).toContain(exportPath(f.id));
+    expect(link?.until.getTime()).toBe(T0.getTime() + EXPORT_KEEP_MS);
+
+    clock = new Date(T0.getTime() + EXPORT_KEEP_MS + 1);
+    expect(await exportLink(deps, f.id)).toBeNull();
+    const rep = await runDueDeletions(deps);
+    expect(rep.exportsCleared).toBeGreaterThanOrEqual(1);
+    expect(await files.head(EXPORT_BUCKET, exportPath(f.id))).toBeNull();
+    expect((await deps.store.exportState(f.id))?.readyAt).toBeNull();
+  });
+});
+
+describe("заявка на возврат", () => {
+  it("только оплаченный заказ своей семьи, один раз; в журнале — № заказа; в админке — в очереди", async () => {
+    const f = await richFamily("возврат");
+    const other = await richFamily("чужой заказ");
+    // чужой заказ по id своей семьи — нельзя
+    await expect(requestRefund(deps, { familyId: f.id, orderId: other.order.id, reason: "changed_mind", actor: OWNER })).rejects.toMatchObject({ code: "not_refundable" });
+    const r = await requestRefund(deps, { familyId: f.id, orderId: f.order.id, reason: "changed_mind", actor: OWNER });
+    expect(r.number).toBe(f.order.number);
+    await expect(requestRefund(deps, { familyId: f.id, orderId: f.order.id, reason: "other", actor: OWNER })).rejects.toBeInstanceOf(CabinetError);
+    const queue = await deps.store.refundRequests();
+    expect(queue.find((q) => q.order_id === f.order.id)).toMatchObject({ number: f.order.number, family_id: f.id, reason: "changed_mind" });
+    expect(queue.find((q) => q.order_id === other.order.id)).toBeUndefined();
+    const orders = await deps.store.ordersOf(f.id);
+    expect(orders).toHaveLength(1);
+    expect(orders[0]!.refund_requested_at).not.toBeNull();
+    // оператор вернул (статус refunded) — из очереди ушла
+    await db.updateTable("orders").set({ status: "refunded", refunded_at: T0.toISOString() }).where("id", "=", f.order.id).execute();
+    expect((await deps.store.refundRequests()).find((q) => q.order_id === f.order.id)).toBeUndefined();
+    const log = await db.selectFrom("access_log").select(["action", "resource", "reason_code"]).where("family_id", "=", f.id).execute();
+    expect(log).toContainEqual({ action: "refund_request", resource: `order:${f.order.number}`, reason_code: "changed_mind" });
+  });
+});
+
+describe("журнал доступа", () => {
+  it("семья видит только свои записи и только сотрудников: роль, время, действие, причина — без id и IP", async () => {
+    const a = await addFamily("журнал А");
+    const b = await addFamily("журнал Б");
+    const row = (family_id: string, actor_kind: string, action: string, reason_code: string | null = null) => ({
+      actor_kind,
+      actor_id: "admin:0123456789ab",
+      family_id,
+      action,
+      resource: "admin: имена",
+      reason_code,
+      ip_hash: "deadbeef",
+    });
+    await db
+      .insertInto("access_log")
+      .values([
+        row(a.id, "operator", "reveal", "support_request"),
+        row(a.id, "superadmin", "refund", "family_request"),
+        row(a.id, "family", "claim"),
+        row(a.id, "system", "delete"),
+        row(b.id, "operator", "reveal", "incident"),
+      ])
+      .execute();
+    const log = await deps.store.familyLog(a.id);
+    expect(log.map((r) => `${r.actor_kind}:${r.action}`).sort()).toEqual(["operator:reveal", "superadmin:refund"]);
+    for (const r of log) {
+      expect(Object.keys(r).sort()).toEqual(["action", "actor_kind", "at", "reason_code", "resource"]);
+    }
+    expect((await deps.store.familyLog(b.id)).map((r) => r.reason_code)).toEqual(["incident"]);
+  });
+});

@@ -1,10 +1,14 @@
 import Link from "next/link";
-import { familyLinkRevoked } from "@/lib/db/access";
+import { BookDeleting } from "@/app/account/_ui/BookDeleting";
+import { familyDeletionByToken, familyLinkRevoked } from "@/lib/db/access";
 
 // Неверная или устаревшая ссылка семьи — тёплая страница вместо 500.
 // А1б: ссылку перевыпустили (старая отозвана) — говорим «ссылка устарела» и как получить новую, без «создать книгу».
+// S2d (флаг accounts_v1): у книги запланировано удаление — «Книга удаляется, отменить может владелец».
 export async function LinkNotFound({ token }: { token?: string } = {}) {
   if (token && (await familyLinkRevoked(token))) return <LinkRevoked />;
+  const deleting = token ? await familyDeletionByToken(token).catch(() => null) : null;
+  if (deleting) return <BookDeleting familyId={deleting.familyId} scheduledAt={deleting.scheduledAt} />;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-5 px-6 py-12">
       <h1 className="font-serif text-3xl">Ссылка не открылась</h1>

@@ -49,6 +49,8 @@ ADR 0001 §2.3 (Scheduler / Queue), ARCH_PLAN §1 (фон ≈ 45 % времен�
 | `tale.step` | событие | цепочка `/api/cron/tale {family}` | 50 с / 3 |
 | `ai_cache.purge` | `2 * * * *` | `kick` в минуты 0–4 | 40 с / 2 |
 | `payments.reconcile` | `*/5` (флаг `payments_v2`) | — (новое, #984) | 25 с / 1 |
+| `family.export` | по событию: «Собрать архив» в кабинете (флаг `accounts_v1`; без `jobs_v2` — после ответа ручки) | — (новое, S2d) | 55 с / 3 |
+| `families.deletion_due` | `17 * * * *` (флаг `accounts_v1`) | — (новое, S2d; раньше — только workflow delete-families) | 55 с / 1 |
 | `bot.alerts` | `*/5` (флаг `bot_v2`) | `kick` → `fireAlerts` → `/api/cron/alerts` | 25 с / 1 |
 | `bot.digest` | `0 4 * * *` (09:00 Алматы), догон 2 ч | pg_cron `bot-digest` → `/api/cron/digest` | 25 с / 3 |
 | `bot.weekly` | `0 4 * * 1`, догон 3 ч | pg_cron `bot-weekly` → `/api/cron/weekly` | 25 с / 3 |

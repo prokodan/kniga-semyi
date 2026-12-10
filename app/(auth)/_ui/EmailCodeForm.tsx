@@ -1,10 +1,11 @@
 "use client";
 // S1б: почта → шесть цифр. Одна форма для /login, привязки книги («Сделать меня владельцем») и /start после создания.
+// S2d: purpose reauth — «код ещё раз» в кабинете книги перед экспортом и удалением (сессия та же, код освежает её на 10 мин).
 // Крупно, кнопки ≥ 48 px, мобильный первым. Код из письма; на тестовом сайте (адаптер dev) — подсказка с кодом на экране.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-type Purpose = "login" | "claim";
+type Purpose = "login" | "claim" | "reauth";
 
 const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 py-3 text-elder text-ink";
 const primary = "min-h-12 w-full rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60";
@@ -180,7 +181,7 @@ export function EmailCodeForm({
       </label>
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
       <button type="submit" disabled={busy || code.replace(/\D/g, "").length !== 6} className={primary} data-testid="auth-verify">
-        {busy ? "Проверяем…" : "Войти"}
+        {busy ? "Проверяем…" : purpose === "reauth" ? "Подтвердить" : "Войти"}
       </button>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className={link} disabled={busy || wait > 0} onClick={() => void send()}>

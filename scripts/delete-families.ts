@@ -1,10 +1,12 @@
 // Z6 (развитие #201): удаление любых семей по запросу (кроме демо) вместе со всем, что к ним относится — без ручного SQL.
-// Порядок по каждой семье (scripts/delete-families.plan.ts → STEPS):
+// S2d: ядро (файлы, шаги, предохранители) вынесено в lib/db/family-delete (core.ts, plan.ts) — его же зовёт задание кабинета
+// families.deletion_due (удаление через 7 дней после запроса владельца / оператора). Здесь — отбор, отчёт и строки через PostgREST.
+// Порядок по каждой семье (lib/db/family-delete/plan.ts → STEPS):
 //   а) файлы Storage под «<familyId>/» в audio, photos, books, illustrations;
 //   б) файлы голосовых клипов семьи: voice_clips.path (voice-public, если public, иначе voice) и orig_path (voice);
 //   в) строки voice_clips (FK на семью — set null, не каскад); А1в: кэш ИИ семьи — файлы по ссылкам из ai_cache.output
 //      (картинки «<id>/cache/…» в illustrations уходят уже на шаге а) вместе с папкой) и строки ai_cache; затем ai_usage: story_id → null, family_id → null
-//      (расход остаётся обезличенным);
+//      (расход остаётся обезличенным); S2d: orders — account_id и заявка на возврат → null (заказы остаются, Р16);
 //   г) delete from families — каскад делает остальное (storytellers, sessions, stories, story_texts, books, book_chapters,
 //      extras, demo_orders, tale_access, family_entities, family_relations, family_spellings, family_word_voice,
 //      family_consents, family_decisions, voice_events, chapter_refresh, book_lang_consents).
@@ -17,20 +19,9 @@
 // Запуск: Actions → delete-families (target, families, apply, confirm; по умолчанию staging и dry run). Отчёт → Summary и delete-plan.md.
 import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
-import { getObjectStore, listTree, type ObjectStore } from "../lib/db/storage";
-import {
-  cacheFileRefs,
-  checkConfirm,
-  confirmPhrase,
-  familyDeleteFilter,
-  ownPaths,
-  parsePrefixes,
-  runFamilyDeletion,
-  selectFamilies,
-  voiceFiles,
-  type FamilyRow,
-  type VoiceClipRow,
-} from "./delete-families.plan";
+import { collectFamilyFiles, executeFamilyDeletion, FAMILY_BUCKETS, listFamilyFolder, type FamilyDeleteRows, type FamilyFiles } from "../lib/db/family-delete/core";
+import { getObjectStore, type ObjectStore } from "../lib/db/storage";
+import { checkConfirm, confirmPhrase, familyDeleteFilter, parsePrefixes, selectFamilies, type FamilyRow, type VoiceClipRow } from "../lib/db/family-delete/plan";
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -40,10 +31,8 @@ const CONFIRM = process.env.DELETE_CONFIRM ?? "";
 const INCLUDE_DEMO = process.env.DELETE_INCLUDE_DEMO === "1";
 const TARGET = process.env.DELETE_TARGET === "prod" ? "prod" : "staging";
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "content-type": "application/json" };
-/** Бакеты с папкой «<familyId>/». */
-const BUCKETS = ["audio", "photos", "books", "illustrations"] as const;
-/** Голосовые бакеты: файлы — по путям из voice_clips. */
-const VOICE_BUCKETS = ["voice", "voice-public"] as const;
+/** Бакеты с папкой «<familyId>/» — список ядра (lib/db/family-delete/core.ts). */
+const BUCKETS = FAMILY_BUCKETS;
 /** Таблицы с family_id, которые уходят каскадом вместе с семьёй (число строк — в отчёт). */
 const CHILDREN = [
   "storytellers",
@@ -88,18 +77,48 @@ async function count(table: string, filter: string): Promise<number> {
 let objects: ObjectStore | null = null;
 const files = (): ObjectStore => (objects ??= getObjectStore(createClient(SB || "http://localhost", KEY || "none", { auth: { persistSession: false, autoRefreshToken: false } })));
 
-/** Все файлы под папкой бакета (рекурсивно, до 10 уровней). */
-async function listFiles(bucket: string, prefix: string): Promise<string[]> {
-  return (await listTree(files(), bucket, prefix, 10)).map((e) => e.path);
-}
-
-async function removeFiles(bucket: string, paths: string[]): Promise<number> {
-  let removed = 0;
-  for (let i = 0; i < paths.length; i += 100) removed += await files().delete(bucket, paths.slice(i, i + 100));
-  return removed;
-}
-
 const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const minimal = { Prefer: "return=minimal" };
+
+/** S2d: строки ядра удаления через PostgREST (то же, что делал скрипт; Kysely-вариант для задания кабинета — lib/db/family-delete/sql.ts). */
+const restRows: FamilyDeleteRows = {
+  stories: (id) => rest(`stories?select=id,audio_url&family_id=eq.${id}&limit=5000`),
+  async otherPaths(id) {
+    const [st, books] = await Promise.all([
+      rest<{ photo_url: string | null; consent_audio_url: string | null }[]>(`storytellers?select=photo_url,consent_audio_url&family_id=eq.${id}`),
+      rest<{ pdf_url: string | null }[]>(`books?select=pdf_url&family_id=eq.${id}`),
+    ]);
+    return [...st.flatMap((s) => [s.photo_url, s.consent_audio_url]), ...books.map((b) => b.pdf_url)];
+  },
+  voiceClips: (id) => rest<VoiceClipRow[]>(`voice_clips?select=hash,path,orig_path,public&family_id=eq.${id}&limit=5000`),
+  cacheRefs: (id) => rest(`ai_cache?select=bucket:output->_file->>bucket,path:output->_file->>path&family_id=eq.${id}&limit=10000`),
+  async deleteVoiceClips(id) {
+    await rest(`voice_clips?family_id=eq.${id}`, { method: "DELETE", headers: minimal });
+  },
+  async deleteAiCache(id) {
+    await rest(`ai_cache?family_id=eq.${id}`, { method: "DELETE", headers: minimal });
+  },
+  // ai_usage: расход остаётся, но без связи с семьёй и её историями
+  async detachAiUsage(id, storyIds) {
+    await rest(`ai_usage?family_id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ family_id: null }), headers: minimal });
+    for (const part of chunks(storyIds, 100)) {
+      await rest(`ai_usage?story_id=in.(${part.join(",")})`, { method: "PATCH", body: JSON.stringify({ story_id: null }), headers: minimal });
+    }
+  },
+  // S2d: заказы остаются (Р16), связь с аккаунтом и заявка на возврат — нет. До migrate S1а таблицы orders может не быть.
+  async anonymizeOrders(id) {
+    try {
+      await rest(`orders?family_id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ account_id: null, refund_requested_at: null, refund_request_reason: null }), headers: minimal });
+    } catch (e) {
+      if (!/HTTP 404|PGRST204|PGRST205|42P01|42703/.test(e instanceof Error ? e.message : "")) throw e;
+    }
+  },
+  // г) строка семьи; предохранитель в самом запросе: не защищённый id и (без include_demo) не демо
+  async deleteFamily(id, includeDemo) {
+    const gone = await rest<{ id: string }[]>(`families?${familyDeleteFilter(id, includeDemo)}`, { method: "DELETE", headers: { Prefer: "return=representation" } });
+    return gone.length;
+  },
+};
 
 interface Plan {
   family: FamilyRow;
@@ -108,51 +127,36 @@ interface Plan {
   voiceClips: number;
   /** Строки ai_usage, которые будут обезличены (по семье и по её историям, без двойного счёта). */
   aiUsage: number;
-  storyIds: string[];
-  files: Record<(typeof BUCKETS)[number], string[]>;
-  voice: { voice: string[]; voicePublic: string[] };
-  /** А1в: файлы кэша ИИ по ссылкам из строк ai_cache (бакет → пути); обычно уже внутри files.illustrations. */
-  cacheFiles: Record<string, string[]>;
+  /** Что удалять — ядро (lib/db/family-delete/core.ts): файлы по папкам, голос, кэш ИИ, id историй. */
+  files: FamilyFiles;
   /** А1в: сколько файлов кэша в папке «<id>/cache/» бакета illustrations (для отчёта). */
   cacheFileCount: number;
-  foreign: string[];
 }
 
 async function planFor(f: FamilyRow): Promise<Plan> {
   const rows = Object.fromEntries(await Promise.all(CHILDREN.map(async (t) => [t, await count(t, `family_id=eq.${f.id}`)] as const))) as Plan["rows"];
-  const stories = await rest<{ id: string; audio_url: string | null }[]>(`stories?select=id,audio_url&family_id=eq.${f.id}&limit=5000`);
-  const storyIds = stories.map((s) => s.id);
+  const found = await collectFamilyFiles(files(), restRows, f.id);
   let storyTexts = 0;
   let aiUsage = await count("ai_usage", `family_id=eq.${f.id}`);
-  for (const part of chunks(storyIds, 100)) {
+  for (const part of chunks(found.storyIds, 100)) {
     const list = part.join(",");
     storyTexts += await count("story_texts", `story_id=in.(${list})`);
     // строки с story_id семьи, у которых family_id не её (или пуст) — чтобы не считать дважды
     aiUsage += await count("ai_usage", `story_id=in.(${list})&or=(family_id.is.null,family_id.neq.${f.id})`);
   }
-  const [cacheRows, st, books, clips, voiceClips] = await Promise.all([
-    rest<{ bucket: string | null; path: string | null }[]>(`ai_cache?select=bucket:output->_file->>bucket,path:output->_file->>path&family_id=eq.${f.id}&limit=10000`),
-    rest<{ photo_url: string | null; consent_audio_url: string | null }[]>(`storytellers?select=photo_url,consent_audio_url&family_id=eq.${f.id}`),
-    rest<{ pdf_url: string | null }[]>(`books?select=pdf_url&family_id=eq.${f.id}`),
-    rest<VoiceClipRow[]>(`voice_clips?select=hash,path,orig_path,public&family_id=eq.${f.id}&limit=5000`),
-    count("voice_clips", `family_id=eq.${f.id}`),
-  ]);
-  const referenced = ownPaths(f.id, [...stories.map((s) => s.audio_url), ...st.flatMap((s) => [s.photo_url, s.consent_audio_url]), ...books.map((b) => b.pdf_url)]);
-  const files = Object.fromEntries(await Promise.all(BUCKETS.map(async (b) => [b, await listFiles(b, `${f.id}/`)] as const))) as Plan["files"];
+  const voiceClips = await count("voice_clips", `family_id=eq.${f.id}`);
   // ссылки из строк, которых нет среди найденных файлов, — уже удалены / не загружались (показываем числом)
-  const listed = new Set(Object.values(files).flat());
-  const missing = referenced.own.filter((p) => !listed.has(p)).length;
-  if (missing) console.log(`${f.id.slice(0, 8)}: ссылок на файлы без самих файлов — ${missing}`);
-  const cacheFileCount = files.illustrations.filter((p) => p.startsWith(`${f.id}/cache/`)).length;
-  return { family: f, rows, storyTexts, voiceClips, aiUsage, storyIds, files, voice: voiceFiles(clips), cacheFiles: cacheFileRefs(cacheRows), cacheFileCount, foreign: referenced.foreign };
+  if (found.missing) console.log(`${f.id.slice(0, 8)}: ссылок на файлы без самих файлов — ${found.missing}`);
+  const cacheFileCount = found.files.illustrations.filter((p) => p.startsWith(`${f.id}/cache/`)).length;
+  return { family: f, rows, storyTexts, voiceClips, aiUsage, files: found, cacheFileCount };
 }
 
 /** Что осталось после удаления семьи: строки (по family_id и story_texts не проверяем — ушли вместе с историями) и файлы. */
 async function leftovers(p: Plan): Promise<{ rows: number; files: number }> {
   const id = p.family.id;
   const left = await Promise.all([...CHILDREN.map((t) => count(t, `family_id=eq.${id}`)), count("voice_clips", `family_id=eq.${id}`)]);
-  const stray = await Promise.all(chunks(p.storyIds, 100).map((part) => count("story_texts", `story_id=in.(${part.join(",")})`)));
-  const leftFiles = (await Promise.all(BUCKETS.map((b) => listFiles(b, `${id}/`)))).flat().length;
+  const stray = await Promise.all(chunks(p.files.storyIds, 100).map((part) => count("story_texts", `story_id=in.(${part.join(",")})`)));
+  const leftFiles = (await Promise.all(BUCKETS.map((b) => listFamilyFolder(files(), b, id)))).flat().length;
   return { rows: left.reduce((a, b) => a + b, 0) + stray.reduce((a, b) => a + b, 0), files: leftFiles };
 }
 
@@ -195,11 +199,11 @@ async function main() {
     const rows = CHILDREN.filter((t) => p.rows[t] > 0)
       .map((t) => `${t} ${p.rows[t]}`)
       .join(", ");
-    const fl = BUCKETS.map((b) => p.files[b].length).join(" / ");
-    const vf = `${p.voice.voice.length} / ${p.voice.voicePublic.length}`;
+    const fl = BUCKETS.map((b) => p.files.files[b].length).join(" / ");
+    const vf = `${p.files.voice.voice.length} / ${p.files.voice.voicePublic.length}`;
     log(`| \`${p.family.id.slice(0, 8)}\` | ${p.family.is_demo ? "да" : "—"} | ${p.family.source} | ${p.family.created_at.slice(0, 10)} | ${rows || "—"} | ${p.storyTexts} | ${p.voiceClips} | ${p.aiUsage} | ${fl} | ${p.cacheFileCount} | ${vf} |`);
   }
-  const foreign = plans.flatMap((p) => p.foreign);
+  const foreign = plans.flatMap((p) => p.files.foreign);
   if (foreign.length) log(`\nСсылки на файлы вне папки семьи (общие, например голоса демо) — **не удаляются**: ${foreign.length}.`);
   log(`\nОстаются: ${INCLUDE_DEMO ? "защищённые демо v2+ (lib/demo)" : "демо (`is_demo`, защищённые id)"}, все остальные семьи. Схема базы не меняется.`);
 
@@ -213,42 +217,9 @@ async function main() {
   let partial = 0;
   for (const p of plans) {
     const id = p.family.id;
-    let removed = 0;
-    const res = await runFamilyDeletion({
-      // а) файлы папки семьи — пока строка семьи на месте, повторный запуск найдёт её снова, если что-то упадёт
-      storage: async () => {
-        for (const b of BUCKETS) if (p.files[b].length) removed += await removeFiles(b, p.files[b]);
-      },
-      // б) файлы голосовых клипов семьи
-      voice_files: async () => {
-        if (p.voice.voice.length) removed += await removeFiles("voice", p.voice.voice);
-        if (p.voice.voicePublic.length) removed += await removeFiles("voice-public", p.voice.voicePublic);
-      },
-      // в) строки voice_clips (FK без каскада — без этого строки остались бы с family_id = null и битыми путями)
-      voice_clips: async () => {
-        await rest(`voice_clips?family_id=eq.${id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
-      },
-      // в) А1в: кэш ИИ семьи — файлы по ссылкам из строк (то, что не ушло вместе с папкой «<id>/»), затем строки
-      ai_cache: async () => {
-        for (const [bucket, paths] of Object.entries(p.cacheFiles)) removed += await removeFiles(bucket, paths);
-        await rest(`ai_cache?family_id=eq.${id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
-      },
-      // в) ai_usage: расход остаётся, но без связи с семьёй и её историями
-      ai_usage: async () => {
-        await rest(`ai_usage?family_id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ family_id: null }), headers: { Prefer: "return=minimal" } });
-        for (const part of chunks(p.storyIds, 100)) {
-          await rest(`ai_usage?story_id=in.(${part.join(",")})`, { method: "PATCH", body: JSON.stringify({ story_id: null }), headers: { Prefer: "return=minimal" } });
-        }
-      },
-      // г) строка семьи; предохранитель в самом запросе: не защищённый id и (без include_demo) не демо
-      family: async () => {
-        const gone = await rest<{ id: string }[]>(`families?${familyDeleteFilter(id, INCLUDE_DEMO)}`, {
-          method: "DELETE",
-          headers: { Prefer: "return=representation" },
-        });
-        if (gone.length !== 1) throw new Error(`семья не удалена (удалено строк: ${gone.length})`);
-      },
-    });
+    // S2d: шаги — ядро lib/db/family-delete (то же, что задание кабинета families.deletion_due)
+    const res = await executeFamilyDeletion(files(), restRows, id, p.files, { includeDemo: INCLUDE_DEMO });
+    const removed = res.removedFiles;
     if (res.status === "partial") {
       partial++;
       log(`- \`${id.slice(0, 8)}\` ⚠️ **частично**: остановились на шаге «${res.failedStep}» (${res.error}); выполнено: ${res.done.join(", ") || "—"}; файлов удалено ${removed}; семья в базе осталась — повторите запуск`);
