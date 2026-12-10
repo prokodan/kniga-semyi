@@ -15,7 +15,7 @@ import { poolConfig, poolerMode, type PoolerMode } from "./config";
 import { createDb, type Db } from "./core";
 import { pgTypes } from "./parsers";
 
-export { withTx, json, now, type Db, type Tx, type DbOrTx, type JsonParam, type JsonValue, type TxOptions } from "./core";
+export { withTx, json, now, xactLock, requestHeaders, type Db, type Tx, type DbOrTx, type JsonParam, type JsonValue, type TxOptions } from "./core";
 export { SQL_AREAS, type SqlArea, type SqlChoice } from "./areas";
 export type { DB } from "./schema";
 

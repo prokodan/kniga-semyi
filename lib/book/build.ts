@@ -3,7 +3,8 @@ import "server-only";
 // Supabase (service-ключ) — прод; без него — память процесса (локальный запуск, mock), PDF отдаётся из памяти.
 import { env } from "@/lib/env";
 import { DEFAULT_CULTURE_PACKS, type Book, type BookStatus, type Family, type FamilyEntity, type Story, type Storyteller } from "@/lib/types";
-import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { BUCKETS } from "@/lib/db";
+import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { photoSignedUrl } from "./chapter";
@@ -26,7 +27,7 @@ import { treeForBook } from "@/lib/tree/book";
 import { storytellerPhotoPath } from "./photo";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
-import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
+import { withStoryTexts, type StoryTextRow } from "./texts";
 import { orphanPieces, orphanStories } from "./pieces";
 import type { NarratorGender } from "./narrator";
 import { isPolished } from "./assemble/polish";
@@ -95,17 +96,15 @@ interface BookSource {
 }
 
 /** #415: пол человека древа рассказчика; нет связи / колонки / сбой — null (подписи возьмут пол из ответов). */
-async function entityGender(db: NonNullable<ReturnType<typeof getDbOrNull>>, familyId: string, entityId: string | null | undefined): Promise<NarratorGender> {
+async function entityGender(repo: BookRepo, familyId: string, entityId: string | null | undefined): Promise<NarratorGender> {
   if (!entityId) return null;
-  const { data, error } = await db.from("family_entities").select("gender").eq("family_id", familyId).eq("id", entityId).maybeSingle();
-  if (error) return null;
-  const g = (data as { gender?: unknown } | null)?.gender;
+  const g = await repo.entityGender(familyId, entityId);
   return g === "f" || g === "m" ? g : null;
 }
 
 async function loadSource(familyId: string): Promise<BookSource | null> {
-  const db = getDbOrNull();
-  if (!db) {
+  const repo = bookRepoOrNull(); // А3-5: область book (Kysely при repo_sql, иначе supabase-js)
+  if (!repo) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     const family = store.families?.get(familyId);
     if (!family) return null;
@@ -119,27 +118,23 @@ async function loadSource(familyId: string): Promise<BookSource | null> {
       stories,
     });
   }
-  const [fam, st, stories] = await Promise.all([
-    // "*", а не список колонок: book_langs (#230) появится только после migrate — запрос не должен падать до него
-    db.from("families").select("*").eq("id", familyId).maybeSingle(),
-    db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true }).limit(1),
-    db.from("stories").select("*").eq("family_id", familyId).eq("status", "ready").is("parent_story_id", null),
-  ]);
-  if (fam.error) throw new Error(`семья: ${fam.error.message}`);
-  if (!fam.data) return null;
-  if (st.error) throw new Error(`рассказчик: ${st.error.message}`);
-  if (stories.error) throw new Error(`главы: ${stories.error.message}`);
+  // три чтения разом; ошибки — в прежнем порядке (семья, рассказчик, главы)
+  const [fam, st, stories] = await Promise.allSettled([repo.bookFamily(familyId), repo.firstStoryteller(familyId), repo.readyBookStories(familyId)]);
+  if (fam.status === "rejected") throw fam.reason;
+  if (!fam.value) return null;
+  if (st.status === "rejected") throw st.reason;
+  if (stories.status === "rejected") throw stories.reason;
   // #230: тексты глав — из story_texts, если строка есть, иначе старые колонки
-  const list = (stories.data ?? []) as Story[];
-  const texts = await loadStoryTexts(db, list.map((s) => s.id));
-  const f = fam.data as Family;
-  const storyteller = (st.data?.[0] as Storyteller) ?? null;
+  const list = stories.value;
+  const texts = await repo.storyTexts(list.map((s) => s.id));
+  const f = fam.value as Family;
+  const storyteller: Storyteller | null = st.value;
   return {
     family: { id: f.id, name: f.name, book_langs: f.book_langs, labs: f.labs, source: f.source, culture_packs: f.culture_packs },
     storyteller,
     stories: list.map((s) => withStoryTexts(s, texts)),
     texts,
-    entityGender: storyteller?.gender ? null : await entityGender(db, f.id, storyteller?.entity_id),
+    entityGender: storyteller?.gender ? null : await entityGender(repo, f.id, storyteller?.entity_id),
   };
 }
 
@@ -153,16 +148,14 @@ const g = globalThis as { __bookMemory?: Map<string, MemoryBook> };
 const memory = () => (g.__bookMemory ??= new Map());
 
 async function latestBook(familyId: string): Promise<Book | null> {
-  const db = getDbOrNull();
-  if (!db) return memory().get(familyId)?.book ?? null;
-  const { data, error } = await db.from("books").select("*").eq("family_id", familyId).order("created_at", { ascending: false }).limit(1);
-  if (error) throw new Error(`книга: ${error.message}`);
-  return (data?.[0] as Book) ?? null;
+  const repo = bookRepoOrNull();
+  if (!repo) return memory().get(familyId)?.book ?? null;
+  return repo.latestBook(familyId);
 }
 
 async function saveBook(familyId: string, current: Book | null, patch: Partial<Book>): Promise<Book> {
-  const db = getDbOrNull();
-  if (!db) {
+  const repo = bookRepoOrNull();
+  if (!repo) {
     const now = new Date().toISOString();
     const prev = memory().get(familyId);
     const book: Book = {
@@ -183,12 +176,7 @@ async function saveBook(familyId: string, current: Book | null, patch: Partial<B
     memory().set(familyId, { book, pdf: prev?.pdf ?? null });
     return structuredClone(book);
   }
-  const q = current
-    ? db.from("books").update(patch).eq("id", current.id).select("*").single()
-    : db.from("books").insert({ family_id: familyId, ...patch }).select("*").single();
-  const { data, error } = await q;
-  if (error || !data) throw new Error(`запись книги: ${error?.message ?? "нет данных"}`);
-  return data as Book;
+  return repo.saveBook(familyId, current?.id ?? null, patch);
 }
 
 // ---------------- фото ----------------
@@ -215,11 +203,9 @@ async function loadPhoto(path: string | null): Promise<Buffer | null> {
 
 /** Словарь семьи (люди, места, слова) — для вставки «Слова нашей семьи». Нет базы / сбой — пусто. */
 async function loadEntities(familyId: string): Promise<Pick<FamilyEntity, "kind" | "name_ru" | "description">[]> {
-  const db = getDbOrNull();
-  if (!db) return [];
-  const { data, error } = await db.from("family_entities").select("kind, name_ru, description").eq("family_id", familyId);
-  if (error) return [];
-  return (data ?? []) as Pick<FamilyEntity, "kind" | "name_ru" | "description">[];
+  const repo = bookRepoOrNull();
+  if (!repo) return [];
+  return repo.bookEntities(familyId);
 }
 
 export interface BookLevelView extends BookLevel {

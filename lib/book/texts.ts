@@ -2,7 +2,6 @@
 // Правило чтения (LANGUAGES.md §2.4): строка story_texts для языка есть → берём её, иначе — старые колонки
 // (text_ru / title / quote и text_ko / title_ko / quote_ko). Пока колонки — зеркало story_texts (триггер
 // stories_mirror_texts в миграции 20261127180000), результат для ru и ko совпадает с сегодняшним.
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_BOOK_LANGS, type BookLang, type Story, type StoryText } from "@/lib/types";
 
 export type StoryTextRow = Pick<StoryText, "story_id" | "lang" | "title" | "text" | "quote">;
@@ -45,14 +44,5 @@ export function bookLangs(family: { book_langs?: readonly string[] | null } | nu
   return langs.length ? langs.slice(0, 2) : [...DEFAULT_BOOK_LANGS];
 }
 
-/** story_texts для глав. Нет таблицы (до migrate) / ошибка — пусто: читаем старые колонки, книга не падает. */
-export async function loadStoryTexts(db: SupabaseClient, storyIds: readonly string[]): Promise<StoryTextRow[]> {
-  if (storyIds.length === 0) return [];
-  const rows: StoryTextRow[] = [];
-  for (let i = 0; i < storyIds.length; i += 200) {
-    const { data, error } = await db.from("story_texts").select("story_id, lang, title, text, quote").in("story_id", storyIds.slice(i, i + 200));
-    if (error) return [];
-    rows.push(...((data ?? []) as StoryTextRow[]));
-  }
-  return rows;
-}
+// А3-5: загрузка story_texts на supabase-js — в lib/db/book/texts.ts (правило долга: .from только в lib/db); путь импорта прежний.
+export { loadStoryTexts } from "@/lib/db/book/texts";

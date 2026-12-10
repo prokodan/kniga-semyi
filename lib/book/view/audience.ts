@@ -4,7 +4,7 @@ import "server-only";
 // Остальные семьи — прежние страницы.
 // Модель каждой семьи — loadBookView с аудиторией центра или киоска (./capabilities.ts решает, что в неё попадёт).
 // Сбой чтения одной семьи — её нет в ответе: страница показывает её как раньше и открывается.
-import { getDbOrNull } from "@/lib/db";
+import { bookRepoOrNull } from "@/lib/db/book";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import type { BookAudience } from "./capabilities";
 import { loadBookView } from "./load";
@@ -24,17 +24,12 @@ export function onBookModule(f: ModuleFamilyPick): boolean {
 /** id семей киоска на модуле. ids — только среди этих (null — все семьи киоска). */
 export async function moduleFamilyIds(ids: readonly string[] | null = null): Promise<string[]> {
   if (ids && ids.length === 0) return [];
-  const db = getDbOrNull();
-  if (!db) {
+  const repo = bookRepoOrNull(); // А3-5: область book
+  if (!repo) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     return [...(store.families?.values() ?? [])].filter((f) => (!ids || ids.includes(f.id)) && onBookModule(f)).map((f) => f.id);
   }
-  // "*": labs — колонка из миграции #223
-  let q = db.from("families").select("*").eq("source", "kiosk");
-  if (ids) q = q.in("id", [...ids]);
-  const { data, error } = await q.limit(2000);
-  if (error) throw new Error(`книжный модуль: семьи — ${error.message}`);
-  return ((data ?? []) as ModuleFamilyPick[]).filter(onBookModule).map((f) => f.id);
+  return (await repo.kioskFamilies(ids)).filter(onBookModule).map((f) => f.id);
 }
 
 /** Модели книг семей на модуле: id семьи → модель. Семьи не на модуле и не прочитанные в ответ не попадают. */

@@ -5,12 +5,13 @@ import "server-only";
 // Supabase (service-ключ) — прод; без него — память процесса, общая с I1/I2 (локальный запуск, mock).
 import { env } from "@/lib/env";
 import type { Family, Story, Storyteller } from "@/lib/types";
-import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { BUCKETS } from "@/lib/db";
+import { bookRepoOrNull } from "@/lib/db/book";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { familyMatchesToken, getFamilyStore, isTokenShape, MemoryFamilyStore } from "@/lib/db/access";
 import { audioPartsOf } from "@/lib/pipeline/parts";
 import { playablePath } from "./playable";
-import { loadStoryTexts, withStoryTexts, type StoryTextRow } from "./texts";
+import { withStoryTexts, type StoryTextRow } from "./texts";
 
 export interface ChapterData {
   story: Story;
@@ -34,8 +35,8 @@ export async function loadChapter(storyId: string, opts: { token?: string } = {}
   if (!/^[0-9a-f-]{8,64}$/i.test(storyId)) return null;
   if (opts.token !== undefined && !isTokenShape(opts.token)) return null;
 
-  const db = getDbOrNull();
-  if (!db) {
+  const repo = bookRepoOrNull(); // А3-5: область book (Kysely при repo_sql, иначе supabase-js)
+  if (!repo) {
     // Не instanceof: в dev у каждого маршрута своя копия модуля, а хранилище общее (globalThis).
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     if (!store.stories || !store.families || !store.storytellers) return null;
@@ -47,21 +48,16 @@ export async function loadChapter(storyId: string, opts: { token?: string } = {}
     return structuredClone({ story, storyteller, family: { id: story.family_id, name: family?.name ?? "Книга семьи", labs: family?.labs ?? null }, texts: [] });
   }
 
-  const { data: story, error } = await db.from("stories").select("*").eq("id", storyId).maybeSingle();
-  if (error) throw new Error(`чтение истории: ${error.message}`);
+  const story = await repo.story(storyId);
   if (!story) return null;
 
   // А1б: ссылка проверяется по хэшу (lib/db/tokens.ts); не подходит — как нет истории
   if (opts.token !== undefined && !(await familyMatchesToken(story.family_id, opts.token))) return null;
-  const [fam, st] = await Promise.all([
-    db.from("families").select("id, name, labs").eq("id", story.family_id).maybeSingle(),
-    db.from("storytellers").select("*").eq("id", story.storyteller_id).maybeSingle(),
-  ]);
-  if (fam.error) throw new Error(`семья истории: ${fam.error.message}`);
-  if (!fam.data) return null;
+  const [fam, st] = await Promise.all([repo.familyBrief(story.family_id), repo.storyteller(story.storyteller_id)]);
+  if (!fam) return null;
   // #230: тексты — из story_texts, если строка есть, иначе старые колонки (до migrate — колонки)
-  const texts = await loadStoryTexts(db, [storyId]);
-  return { story: withStoryTexts(story as Story, texts), storyteller: (st.data as Storyteller | null) ?? null, family: fam.data as ChapterData["family"], texts };
+  const texts = await repo.storyTexts([storyId]);
+  return { story: withStoryTexts(story, texts), storyteller: st, family: fam, texts };
 }
 
 /** Путь в бакете из audio_url: `fam/st/story-1.m4a`, можно с префиксом `audio/`. https-ссылку отдаём как есть. */
@@ -149,22 +145,11 @@ export function chapterFiles(recordings: readonly Recording[]): { path: string |
  * #691: запись длиннее 5:00 (audio_parts) — все её части подряд; копия для iPhone (#325) — у каждой части своя.
  */
 export async function chapterAudioParts(story: Pick<Story, "id" | "audio_url" | "duration_sec"> & { audio_parts?: Story["audio_parts"] }): Promise<AudioPart[]> {
-  const db = getDbOrNull();
+  const repo = bookRepoOrNull();
   let children: (Pick<Story, "audio_url" | "duration_sec" | "created_at"> & { audio_parts?: Story["audio_parts"] })[] = [];
-  if (db) {
-    const kids = (columns: string) =>
-      db
-        .from("stories")
-        .select(columns)
-        .eq("parent_story_id", story.id)
-        .not("audio_url", "is", null)
-        .neq("status", "skipped") // «не буду» и «да, Уштобе» на переспрос — не часть рассказа
-        .order("created_at", { ascending: true });
-    let res = await kids("audio_url, duration_sec, created_at, audio_parts");
-    // колонки audio_parts ещё нет (база до миграции #677) — как раньше, без частей
-    if (res.error) res = await kids("audio_url, duration_sec, created_at");
-    if (res.error) console.error("[chapter] уточнения для голоса:", res.error.message);
-    children = (res.data as unknown as typeof children | null) ?? [];
+  if (repo) {
+    // уточнения с записью, кроме skipped, по времени записи (А3-5: lib/db/book — voiceChildren)
+    children = await repo.voiceChildren(story.id);
   } else {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     children = [...(store.stories?.values() ?? [])]
