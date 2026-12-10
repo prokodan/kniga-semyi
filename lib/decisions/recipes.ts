@@ -10,7 +10,7 @@ import { ai } from "@/lib/ai";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { readStoredRecipe, recipeHash, recipesToTranslate, type FamilyRecipe, type StoredRecipe } from "@/lib/book/level/recipe";
 import { translateRecipe } from "@/lib/book/level/recipe-run";
-import { getDbOrNull } from "@/lib/db";
+import { decisionsDb } from "@/lib/db/decisions";
 import { namesForTranslate } from "@/lib/pipeline/entities";
 import { namesForTranslateKk, requiredSpellingsKk } from "@/lib/pipeline/kk";
 import { requiredSpellings } from "@/lib/pipeline/names";
@@ -18,10 +18,8 @@ import type { BookLang, FamilyEntity } from "@/lib/types";
 import { loadDecisions, saveDecision } from "./store";
 
 async function loadEntities(familyId: string): Promise<FamilyEntity[]> {
-  const db = getDbOrNull();
-  if (!db) return [];
-  const { data, error } = await db.from("family_entities").select("*").eq("family_id", familyId);
-  return error ? [] : ((data ?? []) as FamilyEntity[]);
+  const db = decisionsDb();
+  return db ? db.familyEntities(familyId) : [];
 }
 
 export interface RecipeTranslateRun {

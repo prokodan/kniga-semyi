@@ -5,13 +5,18 @@ import "server-only";
 //   • «Сказка 2.0» (tale2) — отдельная демо-покупка (lib/payments → demo_orders product = "tale2").
 // Строка tale_access на семью и продукт: источник доступа и rewrites_left — сколько раз ещё можно «Написать заново».
 // Счётчик меняется сравнением-с-обменом (update … where rewrites_left = n): два нажатия разом не дадут две перегенерации.
-// Без Supabase — память процесса (локально и в тестах).
-import { getDbOrNull } from "@/lib/db";
+// Без базы — память процесса (локально и в тестах). База — через lib/db/tale (А3-6: Kysely или supabase-js).
+import { taleDb } from "@/lib/db/tale";
 import { isSeededDemo } from "@/lib/demo";
 import { checkoutTale2Demo, type SaveTaleOrder } from "@/lib/payments";
 import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
 import type { TaleAccess } from "@/lib/types";
 import type { TaleKind } from "./types";
+
+/** Ошибка базы с префиксом, как раньше («доступ к сказке: <текст>»). */
+const fail = (what: string) => (e: unknown): never => {
+  throw new Error(`${what}: ${e instanceof Error ? e.message : "ошибка базы"}`);
+};
 
 /** Сколько раз можно «Написать заново» после первой сказки (решение Данила 01.12, #532 п. 5) */
 export const TALE_REWRITES = 1;
@@ -29,16 +34,14 @@ const key = (familyId: string, kind: TaleKind) => `${familyId}:${kind}`;
 export const isStageFamily = (familyId: string) => isSeededDemo(familyId);
 
 export async function getTaleAccess(familyId: string, kind: TaleKind): Promise<Row | null> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) return structuredClone(mem().get(key(familyId, kind)) ?? null);
-  const { data, error } = await db.from("tale_access").select("*").eq("family_id", familyId).eq("kind", kind).maybeSingle();
-  if (error) throw new Error(`доступ к сказке: ${error.message}`);
-  return (data as Row | null) ?? null;
+  return db.getAccess(familyId, kind).catch(fail("доступ к сказке"));
 }
 
 /** Открыть доступ (повтор — без изменений: уже открытый доступ и его счётчик не трогаем). */
 export async function grantTaleAccess(familyId: string, kind: TaleKind, source: Row["source"], orderId: string | null = null): Promise<Row> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     const k = key(familyId, kind);
     const now = new Date().toISOString();
@@ -47,10 +50,7 @@ export async function grantTaleAccess(familyId: string, kind: TaleKind, source: 
     }
     return structuredClone(mem().get(k)!);
   }
-  const { error } = await db
-    .from("tale_access")
-    .upsert({ family_id: familyId, kind, source, order_id: orderId, rewrites_left: TALE_REWRITES }, { onConflict: "family_id,kind", ignoreDuplicates: true });
-  if (error) throw new Error(`доступ к сказке: ${error.message}`);
+  await db.grantAccess({ family_id: familyId, kind, source, order_id: orderId, rewrites_left: TALE_REWRITES }).catch(fail("доступ к сказке"));
   const row = await getTaleAccess(familyId, kind);
   if (!row) throw new Error("доступ к сказке: строка не записалась");
   return row;
@@ -62,7 +62,7 @@ export async function grantTaleAccess(familyId: string, kind: TaleKind, source: 
  */
 export async function spendTaleRewrite(familyId: string, kind: TaleKind): Promise<boolean> {
   if (isStageFamily(familyId)) return true;
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     const row = mem().get(key(familyId, kind));
     if (!row || row.rewrites_left <= 0) return false;
@@ -72,14 +72,7 @@ export async function spendTaleRewrite(familyId: string, kind: TaleKind): Promis
   for (let attempt = 0; attempt < 3; attempt++) {
     const row = await getTaleAccess(familyId, kind);
     if (!row || row.rewrites_left <= 0) return false;
-    const { data, error } = await db
-      .from("tale_access")
-      .update({ rewrites_left: row.rewrites_left - 1 })
-      .eq("id", row.id)
-      .eq("rewrites_left", row.rewrites_left)
-      .select("id");
-    if (error) throw new Error(`перегенерация сказки: ${error.message}`);
-    if ((data ?? []).length === 1) return true;
+    if (await db.swapRewrites(row.id, row.rewrites_left, row.rewrites_left - 1).catch(fail("перегенерация сказки"))) return true;
   }
   return false;
 }
@@ -87,7 +80,7 @@ export async function spendTaleRewrite(familyId: string, kind: TaleKind): Promis
 /** Вернуть перегенерацию: «Написать заново» не получилось (модели заняты) — попытка не сгорает, прежняя сказка на месте. */
 export async function refundTaleRewrite(familyId: string, kind: TaleKind): Promise<void> {
   if (isStageFamily(familyId)) return;
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     const row = mem().get(key(familyId, kind));
     if (row) row.rewrites_left = Math.min(TALE_REWRITES, row.rewrites_left + 1);
@@ -95,20 +88,17 @@ export async function refundTaleRewrite(familyId: string, kind: TaleKind): Promi
   }
   const row = await getTaleAccess(familyId, kind);
   if (!row || row.rewrites_left >= TALE_REWRITES) return;
-  const { error } = await db.from("tale_access").update({ rewrites_left: row.rewrites_left + 1 }).eq("id", row.id).eq("rewrites_left", row.rewrites_left);
-  if (error) console.error(`[tale] вернуть перегенерацию ${familyId}:`, error.message);
+  await db.swapRewrites(row.id, row.rewrites_left, row.rewrites_left + 1).catch((e: unknown) => console.error(`[tale] вернуть перегенерацию ${familyId}:`, e instanceof Error ? e.message : e));
 }
 
 /** Демо-заказ «Сказки 2.0» → demo_orders (product = "tale2"); без Supabase — память. */
 const saveTaleOrder: SaveTaleOrder = async (row) => {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     (g.__taleOrders ??= []).push(row);
     return crypto.randomUUID();
   }
-  const { data, error } = await db.from("demo_orders").insert(row).select("id").single();
-  if (error) throw new Error(`demo_orders insert: ${error.message}`);
-  return (data as { id: string }).id;
+  return db.insertTaleOrder(row).catch(fail("demo_orders insert"));
 };
 
 /**
@@ -173,13 +163,15 @@ export async function taleExtraPaid(familyId: string): Promise<boolean> {
 }
 
 async function taleExtraPaidLegacy(familyId: string): Promise<boolean> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     const { getDemoOrderStore } = await import("@/app/api/checkout/orders");
     const o = await getDemoOrderStore().latestPaid(familyId);
     return Boolean(o?.extras.includes("tale"));
   }
-  const { data, error } = await db.from("demo_orders").select("extras").eq("family_id", familyId).eq("status", "paid_demo").in("product", ["digital", "print"]).limit(20);
-  if (error) return false;
-  return ((data ?? []) as { extras: unknown }[]).some((o) => Array.isArray(o.extras) && o.extras.includes("tale"));
+  try {
+    return (await db.paidOrderExtras(familyId)).some((extras) => Array.isArray(extras) && extras.includes("tale"));
+  } catch {
+    return false;
+  }
 }

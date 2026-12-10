@@ -21,8 +21,8 @@ import { ai, AiUnavailableError } from "@/lib/ai";
 import { completionLeftText } from "@/lib/book/complete";
 import { loadBookCompletion } from "@/lib/book/complete-db";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
-import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
-import { BUCKETS, getDbOrNull } from "@/lib/db";
+import { BUCKETS } from "@/lib/db";
+import { taleDb } from "@/lib/db/tale";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { getBytes } from "@/lib/db/storage";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
@@ -227,7 +227,7 @@ interface TaleSource {
 }
 
 async function loadSource(familyId: string): Promise<TaleSource> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     const st = [...(store.storytellers?.values() ?? [])]
@@ -237,22 +237,7 @@ async function loadSource(familyId: string): Promise<TaleSource> {
     const family = store.families?.get(familyId) ?? null;
     return structuredClone({ family, storyteller: st ?? null, stories });
   }
-  // select("*"): колонки gender / entity_id / labs появляются миграциями — без них вернётся то, что есть
-  const [fam, st, stories] = await Promise.all([
-    db.from("families").select("*").eq("id", familyId).maybeSingle(),
-    db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true }).limit(1),
-    db.from("stories").select("*").eq("family_id", familyId).eq("status", "ready").is("parent_story_id", null),
-  ]);
-  if (st.error) throw new Error(`рассказчик: ${st.error.message}`);
-  if (stories.error) throw new Error(`главы: ${stories.error.message}`);
-  // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос)
-  const list = (stories.data ?? []) as Story[];
-  const texts = await loadStoryTexts(db, list.map((s) => s.id));
-  return {
-    family: (fam.data as TaleFamily | null) ?? null,
-    storyteller: (st.data?.[0] as TaleStoryteller) ?? null,
-    stories: list.map((s) => withStoryTexts(s, texts)),
-  };
+  return db.loadSource(familyId);
 }
 
 // ---------------- #466 общая база сказок v2 ----------------
@@ -279,6 +264,11 @@ function thresholdOf(src: TaleSource): TaleThreshold {
   return taleThreshold(src.stories.filter(isTaleStory), { sections: TALE2_MIN_SECTIONS, stories: TALE2_MIN_STORIES });
 }
 
+/** Ошибка базы с префиксом, как раньше («сказка: <текст>»). */
+const fail = (what: string) => (e: unknown): never => {
+  throw new Error(`${what}: ${e instanceof Error ? e.message : "ошибка базы"}`);
+};
+
 const EXTRA_TYPE: Record<TaleKind, string> = { little: "tale", tale2: "tale2" };
 
 /** Языки сказки: русский оригинал + языки книги, на которые есть перевод с русского (картинки общие). */
@@ -290,11 +280,9 @@ export function taleLangs(src: TaleSource): BookLang[] {
 }
 
 async function entityGenderOf(familyId: string, entityId: string | null | undefined): Promise<NarratorGender> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db || !entityId) return null;
-  const { data, error } = await db.from("family_entities").select("gender").eq("family_id", familyId).eq("id", entityId).maybeSingle();
-  if (error) return null;
-  const g = (data as { gender?: unknown } | null)?.gender;
+  const g = await db.entityGender(familyId, entityId);
   return g === "f" || g === "m" ? g : null;
 }
 
@@ -373,21 +361,13 @@ const memKey = (familyId: string, kind: TaleKind) => (kind === "tale2" ? `${fami
 const memOf = (extra: Extra) => memory().get(memKey(extra.family_id, extra.type === EXTRA_TYPE.tale2 ? "tale2" : "little"));
 
 async function latestTale(familyId: string, kind: TaleKind = "little"): Promise<Extra | null> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) return structuredClone(memory().get(memKey(familyId, kind))?.extra ?? null);
-  const { data, error } = await db
-    .from("extras")
-    .select("*")
-    .eq("family_id", familyId)
-    .eq("type", EXTRA_TYPE[kind])
-    .order("created_at", { ascending: false })
-    .limit(1);
-  if (error) throw new Error(`сказка: ${error.message}`);
-  return (data?.[0] as Extra) ?? null;
+  return db.latestExtra(familyId, EXTRA_TYPE[kind]).catch(fail("сказка"));
 }
 
 async function saveTale(familyId: string, current: Extra | null, patch: { status: string; data: TaleData }, kind: TaleKind = "little"): Promise<Extra> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     const prev = memory().get(memKey(familyId, kind));
     // время записи — версия строки (как триггер extras_updated_at в базе): две записи в одну миллисекунду различимы
@@ -404,12 +384,7 @@ async function saveTale(familyId: string, current: Extra | null, patch: { status
     memory().set(memKey(familyId, kind), { extra, images: prev?.images ?? new Map() });
     return structuredClone(extra);
   }
-  const q = current
-    ? db.from("extras").update(patch).eq("id", current.id).select("*").single()
-    : db.from("extras").insert({ family_id: familyId, type: EXTRA_TYPE[kind], ...patch }).select("*").single();
-  const { data, error } = await q;
-  if (error || !data) throw new Error(`запись сказки: ${error?.message ?? "нет данных"}`);
-  return data as Extra;
+  return db.saveExtra(familyId, current, EXTRA_TYPE[kind], patch).catch(fail("запись сказки"));
 }
 
 /**
@@ -420,21 +395,21 @@ async function saveTale(familyId: string, current: Extra | null, patch: { status
  * Тем же условием шаг сохраняет результат: строку успел забрать другой (шаг завис и его начали заново) — не перетираем.
  */
 async function saveTaleIfSame(familyId: string, read: Extra, patch: { status: string; data: TaleData }, kind: TaleKind): Promise<Extra | null> {
-  const db = getDbOrNull();
+  const db = taleDb();
   if (!db) {
     // память процесса: между проверкой и записью нет await — другой запрос вклиниться не может
     const prev = memory().get(memKey(familyId, kind));
     if (!prev || prev.extra.id !== read.id || prev.extra.updated_at !== read.updated_at) return null;
     return saveTale(familyId, read, patch, kind);
   }
-  const { data, error } = await db.from("extras").update(patch).eq("id", read.id).eq("updated_at", read.updated_at).select("*");
-  if (error) {
+  try {
+    return await db.saveExtraIfSame(read, patch);
+  } catch (e) {
     // условная запись не прошла из-за сбоя, а не из-за чужого шага: пишем как до #651 (без лока) — оплаченная сказка
     // важнее редкого двойного шага; база лежит целиком — saveTale бросит ту же ошибку
-    console.error(`[tale] ${familyId}: запись с проверкой версии строки не прошла (${error.message}) — пишем без проверки`);
+    console.error(`[tale] ${familyId}: запись с проверкой версии строки не прошла (${e instanceof Error ? e.message : e}) — пишем без проверки`);
     return saveTale(familyId, read, patch, kind);
   }
-  return ((data ?? [])[0] as Extra | undefined) ?? null;
 }
 
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" };
@@ -1019,14 +994,10 @@ function serverDue(row: Extra, job: Tale2Job): boolean {
  * TALE2_SERVER_GRACE_MS (или шаг завис). Их подхватывает таймер конвейера (/api/cron/kick → /api/cron/tale).
  */
 export async function dueTales2(limit = 20): Promise<string[]> {
-  const db = getDbOrNull();
-  let rows: Extra[];
-  if (!db) rows = [...memory().values()].map((m) => m.extra).filter((e) => e.type === EXTRA_TYPE.tale2 && e.status === "writing");
-  else {
-    const { data, error } = await db.from("extras").select("*").eq("type", EXTRA_TYPE.tale2).eq("status", "writing").order("updated_at", { ascending: true }).limit(100);
-    if (error) throw new Error(`сказки: ${error.message}`);
-    rows = (data ?? []) as Extra[];
-  }
+  const db = taleDb();
+  const rows: Extra[] = db
+    ? await db.extrasByStatus(EXTRA_TYPE.tale2, "writing").catch(fail("сказки"))
+    : [...memory().values()].map((m) => m.extra).filter((e) => e.type === EXTRA_TYPE.tale2 && e.status === "writing");
   const due = rows.filter((e) => {
     const job = dataOf(e)?.job;
     return job ? serverDue(e, job) : false;
@@ -1271,14 +1242,10 @@ export interface AdminTalePlan {
  * результат проверки кода. Семье план не показываем: в TaleView его нет.
  */
 export async function adminTalePlans(limit = 30): Promise<AdminTalePlan[]> {
-  const db = getDbOrNull();
-  let rows: Extra[];
-  if (!db) rows = [...memory().values()].map((m) => m.extra).filter((e) => e.type === EXTRA_TYPE.tale2);
-  else {
-    const { data, error } = await db.from("extras").select("*").eq("type", EXTRA_TYPE.tale2).order("updated_at", { ascending: false }).limit(limit);
-    if (error) throw new Error(`сказки: ${error.message}`);
-    rows = (data ?? []) as Extra[];
-  }
+  const db = taleDb();
+  const rows: Extra[] = db
+    ? await db.recentExtras(EXTRA_TYPE.tale2, limit).catch(fail("сказки"))
+    : [...memory().values()].map((m) => m.extra).filter((e) => e.type === EXTRA_TYPE.tale2);
   return rows
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     .slice(0, limit)
