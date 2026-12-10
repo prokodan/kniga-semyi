@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { BUCKETS } from "@/lib/db";
 import { routesDbRepo } from "@/lib/db/api";
 import { objectStore, objectStoreOrNull } from "@/lib/db/storage/server";
@@ -8,6 +7,7 @@ import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
 import { currentSpec } from "@/lib/voice/synth";
 import { VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -19,7 +19,7 @@ const TEXT = "Спасибо, что поделились. Расскажите,
 const BUDGET_MS = 50_000;
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 const pct = (v: number[], p: number) => (v.length ? [...v].sort((a, b) => a - b)[Math.max(0, Math.ceil(p * v.length) - 1)]! : null);

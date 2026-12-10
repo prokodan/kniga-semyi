@@ -1,7 +1,7 @@
 // Общие куски API-ручек интервью: разбор тела, токен семьи, ошибки → HTTP.
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { InterviewError } from "./engine";
+import { jsonResponse } from "@/lib/http/json";
 
 const STATUS: Record<InterviewError["code"], number> = {
   bad_request: 400,
@@ -28,7 +28,7 @@ export async function readJson(req: Request): Promise<Record<string, unknown> | 
 }
 
 export function ok(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 export function errorResponse(e: unknown) {

@@ -478,6 +478,17 @@ export class AuthService {
     return { kind: "ok", verdict, hint, family };
   }
 
+  /**
+   * Ф1 (staging 11.12): вошедший пользователь создал книгу (/start, /start?from=…) — стать владельцем без второго кода: сессия
+   * аккаунта уже подтверждена кодом. Те же правила, что у claim по коду (Р8: занята / зарезервирована — не привязываем).
+   */
+  async claimForSession(me: CurrentSession, familyId: string): Promise<ClaimOutcome> {
+    const account = await this.d.store.accountById(me.accountId);
+    const email = account ? decryptField(this.d.keys.key, account.email_enc, emailAad(account.email_hmac)) : null;
+    if (!account || !email) return "no_family";
+    return this.claim(familyId, account.id, email, account.email_hmac, this.now());
+  }
+
   private async claim(familyId: string, accountId: string, email: string, eh: string, now: Date): Promise<ClaimOutcome> {
     const c = await this.checkClaim(familyId, eh, accountId, now);
     if (c.kind === "no_family") return "no_family";

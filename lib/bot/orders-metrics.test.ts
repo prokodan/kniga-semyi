@@ -94,7 +94,8 @@ describe("S3d (#985, #1000): воронка — только живые день
     expect(x.orders).toEqual(orders);
     const line = ordersLine(x)!;
     expect(line).toMatch(/живые 4 · 59\s600 ₸/);
-    expect(line).toMatch(/демо 7 · 98\s000 ₸/);
+    expect(line).toMatch(/\n🧪 демо: 7 · 98\s000 ₸/); // Ф1: демо — отдельной строкой
+    expect(line.split("\n")[0]).not.toContain("демо");
     expect(line).toContain("демо-семей с книгой в когорте: 5");
     expect(ordersLine(m)).toBeNull();
   });
@@ -102,7 +103,7 @@ describe("S3d (#985, #1000): воронка — только живые день
     const line = ordersLine(withOrderFunnel(m, 0, { demoFamilies: 1, live: { orders: 1, kzt: 14_900 }, demo: { orders: 0, kzt: 0 } }))!;
     expect(line).toContain("живые &lt;3");
     expect(line).not.toContain("14");
-    expect(line).toContain("демо 0");
+    expect(line).toContain("демо: 0");
   });
   it("строка попадает в /funnel и в блок «Продукт»", () => {
     const full = { ...withOrderFunnel(m, 1, orders), funnel: { created: 10, consent: 8, first_story: 7, roots: 5, paywall: 4, paid: 1, recorded: 1, pdf: 1 } } as ProductMetrics;

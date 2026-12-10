@@ -3,6 +3,7 @@ import { getAiMode } from "@/lib/ai";
 import { env, isSupabaseConfigured, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireLibraryBatch, getLibraryJob, jobView, runLibraryBatch } from "@/lib/voice/library-job";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -13,7 +14,7 @@ const MAX_CHAIN = 90;
 const FUNCTION_MS = 57_000;
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 function guard(req: Request): NextResponse | string {

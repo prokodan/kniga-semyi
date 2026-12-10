@@ -303,6 +303,11 @@ export interface FastRows {
   chapters: readonly { lang: string; status: string; updated_at: string }[];
   /** Язык «главной» строки главы (оригинал) — ru, у рассказа по-казахски — kk */
   base?: string;
+  /**
+   * Ф1: в книге больше одного языка (есть этап «переводим»). false — книга на одном языке: этапа перевода нет, и готовая
+   * после отметки глава — это «готово», даже если заход ещё дописывает хвост (связи, отметка конца). По умолчанию true — как было.
+   */
+  multi?: boolean;
 }
 
 const BUSY = ["assembling", "checking", "translating"];
@@ -315,10 +320,14 @@ export function fastView(rows: FastRows, now: number): FastView {
   const r = rows.refresh;
   const fresh = r !== null && (r.runningUntil !== null ? r.runningUntil > now : now - r.firstMarkedAt < REFRESH_STALE_MS);
   const working = BUSY.includes(main?.status ?? "") || others.some((c) => BUSY.includes(c.status));
-  const busy = fresh || working;
-  const stage: FastStage = !main || main.status === "assembling" ? "assemble" : main.status === "checking" ? "check" : main.status === "ready" ? "translate" : "assemble";
+  const multi = rows.multi ?? true;
   // отметка до начала сборки — этап «собираем», даже если прошлая глава готова
   const queued = fresh && (r!.runningUntil === null || r!.runningUntil <= now) && !working;
+  // Ф1: книга на одном языке — глава готова и обновлена после отметки (это результат идущего захода) → готово, не «переводим»
+  const doneSingle = !multi && !working && !queued && main?.status === "ready" && (r === null || Date.parse(main.updated_at) >= r.firstMarkedAt);
+  const busy = (fresh || working) && !doneSingle;
+  const ready = main?.status === "ready";
+  const stage: FastStage = !main || main.status === "assembling" ? "assemble" : main.status === "checking" ? "check" : ready ? (multi ? "translate" : "check") : "assemble";
   const kind = (r?.reasons ?? []).some((x) => x === "decision" || x === "edit") ? "update" : "first";
   const version = rows.chapters.map((c) => `${c.lang}:${c.status}:${c.updated_at}`).sort().join("|");
   return { state: busy ? "busy" : "idle", kind, stage: queued ? "assemble" : stage, version };

@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { fetchHealth, getBot } from "@/lib/bot";
 import { env } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -37,7 +37,7 @@ async function handle(req: Request) {
 }
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 export const POST = handle;

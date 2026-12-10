@@ -211,6 +211,25 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect((await svc.requestCode({ email: "payer@p.kz", purpose: "claim", ip, familyId: fam2 })).ok).toBe(true);
     });
 
+    it("Ф1: вошедший создаёт книгу — владелец по сессии, без второго кода; чужая книга с владельцем — has_owner", async () => {
+      const v = await login("me@kniga.kz");
+      if (!v.ok) throw new Error();
+      const me = await svc.getSession(v.token);
+      if (!me) throw new Error("нет сессии");
+      const fam = await h.addFamily({ created_at: new Date(t).toISOString() });
+      const sentBefore = mail.sent.filter((m) => m.template === "login_code").length;
+      expect(await svc.claimForSession(me, fam)).toBe("claimed");
+      expect(await svc.role(fam, me.accountId)).toBe("owner");
+      expect(mail.sent.filter((m) => m.template === "login_code").length).toBe(sentBefore); // кода не просили
+      expect(await svc.claimForSession(me, fam)).toBe("already");
+      tick(2 * 60_000);
+      const other = await login("other@kniga.kz");
+      if (!other.ok) throw new Error();
+      const them = await svc.getSession(other.token);
+      expect(await svc.claimForSession(them!, fam)).toBe("has_owner");
+      expect(await svc.role(fam, them!.accountId)).toBeNull();
+    });
+
     it("привязка: книги нет — no_family", async () => {
       expect(await svc.requestCode({ email: "a@a.kz", purpose: "claim", ip, familyId: "00000000-0000-4000-8000-000000000000" })).toEqual({
         ok: false,

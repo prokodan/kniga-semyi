@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { pulseSnapshot } from "@/lib/bot";
 import { evaluateTickPulse } from "@/lib/bot/pulse";
 import { getDbOrNull } from "@/lib/db";
@@ -6,6 +5,7 @@ import { botOpsData } from "@/lib/db/bot";
 import { jobsOn } from "@/lib/jobs/client";
 import { env } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
+import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
@@ -42,7 +42,7 @@ async function handle(req: Request) {
 }
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+  return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 export const GET = handle;
