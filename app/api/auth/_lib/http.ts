@@ -1,0 +1,44 @@
+import "server-only";
+// S1б: общие куски ручек входа — флаг, Origin, порт, ответы без кэша. Тексты — тёплым языком, на «вы»;
+// ни одна ошибка не говорит, есть ли аккаунт с такой почтой.
+import { NextResponse } from "next/server";
+import { accountsOn, authService, sameOrigin } from "@/lib/auth/server";
+import type { AuthService } from "@/lib/auth/service";
+
+export function json(data: unknown, status = 200) {
+  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+}
+
+/** Флаг, Origin и окружение; null — можно работать, иначе готовый ответ. */
+export function gate(req: Request): { service: AuthService } | { response: NextResponse } {
+  if (!accountsOn()) return { response: json({ error: "not_found" }, 404) };
+  if (!sameOrigin(req)) return { response: json({ error: "forbidden", message: "Откройте страницу входа ещё раз." }, 403) };
+  const a = authService();
+  if (!a.ok) {
+    // имена переменных — в лог сервера (не значения), человеку — понятная фраза
+    console.error("[auth] вход не настроен:", a.reason, (a.missing ?? []).join(", "));
+    return { response: json({ error: "unavailable", message: "Вход по почте пока не работает. Откройте книгу по ссылке из сообщения." }, 503) };
+  }
+  return { service: a.service };
+}
+
+export async function body(req: Request): Promise<Record<string, unknown>> {
+  try {
+    const b: unknown = await req.json();
+    return b && typeof b === "object" ? (b as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export function minutes(sec: number): string {
+  const m = Math.max(1, Math.ceil(sec / 60));
+  return sec < 60 ? `${Math.max(1, sec)} с` : `${m} мин`;
+}
+
+export function serverError(e: unknown) {
+  console.error("[auth]", e instanceof Error ? e.message.slice(0, 200) : "ошибка");
+  return json({ error: "internal", message: "Что-то пошло не так. Попробуйте ещё раз через минуту." }, 500);
+}

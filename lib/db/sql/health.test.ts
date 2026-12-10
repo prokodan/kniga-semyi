@@ -6,6 +6,8 @@ vi.mock("server-only", () => ({}));
 
 // пути всех областей из реестра (список растёт с переводом областей) — тест от него не зависит
 const allAreas = (choice: "sql" | "supabase") => Object.fromEntries(Object.keys(SQL_AREAS).map((a) => [a, choice]));
+// флаг repo_sql выключен: области с prod: true (S1б: auth — новая, сразу Kysely) — sql, остальные — supabase
+const byProd = () => Object.fromEntries(Object.entries(SQL_AREAS).map(([a, v]) => [a, v.prod ? "sql" : "supabase"]));
 
 const PW = "s3cret-pass";
 const URL_POOLER = `postgres://u:${PW}@aws-0-eu.pooler.supabase.com:6543/postgres`;
@@ -35,9 +37,9 @@ describe("sqlHealth", () => {
     expect(await sqlHealth({ deep: true })).toEqual({ configured: false, mode: null, areas: allAreas("supabase"), ping_ms: null });
   });
 
-  it("пулер 6543 и флаг repo_sql выключен — mode transaction, области всё равно supabase (prod: false)", async () => {
+  it("пулер 6543 и флаг repo_sql выключен — mode transaction, области prod: false всё равно supabase", async () => {
     const { sqlHealth } = await load({ DATABASE_URL: URL_POOLER });
-    expect(await sqlHealth()).toEqual({ configured: true, mode: "transaction", areas: allAreas("supabase"), ping_ms: null });
+    expect(await sqlHealth()).toEqual({ configured: true, mode: "transaction", areas: byProd(), ping_ms: null });
   });
 
   it("флаг repo_sql включён окружением — области идут через sql", async () => {

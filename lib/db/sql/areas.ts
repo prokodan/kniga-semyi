@@ -15,6 +15,11 @@ export const SQL_AREAS = {
   family: { prod: false, chat: "А3б" },
   /** А3б, § 7 №2: ручки семьи app/api/* — киоск, центр, архивы, checkout (demo_orders), языки книги, followup, служебные (lib/db/api). */
   api: { prod: false, chat: "А3б" },
+  /**
+   * S1б: вход и аккаунты (accounts, auth_codes, auth_sessions, auth_rate, family_members) — lib/db/auth. Новая область:
+   * прежнего пути нет, поэтому сразу prod: true (флаг repo_sql не нужен). Сама функция закрыта флагом accounts_v1.
+   */
+  auth: { prod: true, chat: "S1б" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

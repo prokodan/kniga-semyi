@@ -15,6 +15,7 @@ import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
 import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
+import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
@@ -65,6 +66,7 @@ export function StartFormV2({
   invite,
   region: regionField = null,
   from = "/start",
+  account = false,
 }: {
   prefill?: StartPrefill;
   /** блок «Языки и традиции»: что включено и что отмечено заранее */
@@ -75,6 +77,8 @@ export function StartFormV2({
   region?: { initial: string } | null;
   /** #768: адрес этой формы с параметрами — для «Назад» с документа */
   from?: string;
+  /** S1б (флаг accounts_v1): поле «Ваша почта» (обязательное, с «Позже») и код сразу после создания книги */
+  account?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -82,6 +86,10 @@ export function StartFormV2({
   const [agreed, setAgreed] = useState(false);
   const [photo, setPhoto] = useState<{ blob: Blob; preview: string } | null>(null);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
+  // S1б: почта владельца — только в состоянии (без name: не уходит в черновик и в POST /api/families)
+  const [email, setEmail] = useState("");
+  const [later, setLater] = useState(false);
+  const [created, setCreated] = useState<{ url: string; token: string } | null>(null);
 
   // ── блок 1: рассказчик
   const [who, setWho] = useState(prefill.storytellerName ?? "");
@@ -204,6 +212,11 @@ export function StartFormV2({
       setError("Как назовём книгу? Напишите название в блоке «Книга».");
       return;
     }
+    const ownerEmail = account && !later ? email.trim() : "";
+    if (account && !later && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(ownerEmail)) {
+      setError("Напишите вашу почту — или нажмите «Позже».");
+      return;
+    }
     setBusy(true);
     setError(null);
     form.set("name", name);
@@ -211,14 +224,33 @@ export function StartFormV2({
     if (photo) form.set("photo", photo.blob, "photo.jpg");
     try {
       const res = await fetch("/api/families", { method: "POST", body: form });
-      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { url?: string; token?: string; message?: string };
       if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось создать книгу. Попробуйте ещё раз.");
       draft.clear();
+      // S1б: с почтой — сразу код (ввёл — владелец); без почты — к книге, как раньше
+      if (ownerEmail && data.token) return setCreated({ url: data.url, token: data.token });
       router.push(`${data.url}?new=1`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не получилось создать книгу. Попробуйте ещё раз.");
       setBusy(false);
     }
+  }
+
+  if (created) {
+    return (
+      <section className={block} data-testid="start-owner-code">
+        <p className="font-serif text-xl text-ink">Книга создана! Осталось подтвердить почту</p>
+        <p className="text-ink-soft">Введите код из письма — книга сохранится в ваш аккаунт, и вы станете её владельцем.</p>
+        <EmailCodeForm
+          purpose="claim"
+          token={created.token}
+          initialEmail={email.trim()}
+          autoSend
+          next={`${created.url}?new=1`}
+          skip={{ href: `${created.url}?new=1`, label: "Подтвердить позже — открыть книгу" }}
+        />
+      </section>
+    );
   }
 
   return (
@@ -343,6 +375,36 @@ export function StartFormV2({
           Когда хотите подарить книгу? <span className="text-sm text-muted">(можно пропустить)</span>
           <input {...bind("giftDate")} type="date" className={`${field} min-h-12`} />
         </label>
+        {account && !later && (
+          <div className="flex flex-col gap-2">
+            <label className={label}>
+              Ваша почта
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                maxLength={254}
+                className={field}
+                placeholder="name@mail.ru"
+                data-testid="start-email"
+              />
+              <span className="text-sm text-muted">Пришлём код — книга сохранится в ваш аккаунт и не потеряется. Без рассылок.</span>
+            </label>
+            <button type="button" onClick={() => setLater(true)} className="min-h-12 self-start px-2 py-3 text-ink-soft underline underline-offset-4" data-testid="start-email-later">
+              Позже
+            </button>
+          </div>
+        )}
+        {account && later && (
+          <p className="text-sm text-ink-soft" data-testid="start-email-skipped">
+            Почту можно указать потом: на странице книги будет кнопка «Сделать меня владельцем».{" "}
+            <button type="button" onClick={() => setLater(false)} className="underline underline-offset-4">
+              Указать сейчас
+            </button>
+          </p>
+        )}
       </fieldset>
 
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}

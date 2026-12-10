@@ -1,0 +1,328 @@
+// S1б: порт входа (AUTH.md §2–§4, решения Данила Р6–Р10) — код на почту, сессии, привязка владельца.
+// Без окружения и server-only: хранилище, почта, ключи и часы приходят снаружи — тесты гоняют всё на MemoryAuthStore.
+//
+// Правила:
+//  • код — 6 цифр, 10 минут, 5 попыток, повтор письма не раньше 60 с (новый код гасит прежний);
+//  • лимиты: почта ≤ 5 кодов в час и ≤ 10 в сутки, IP ≤ 20 запросов кода и ≤ 30 проверок в час;
+//  • код привязан к браузеру: challenge из httpOnly-cookie (в базе — HMAC), подсмотренный код в чужом браузере не входит;
+//  • ответ на запрос кода не зависит от того, есть ли аккаунт («вход = регистрация»);
+//  • сессия — 30 дней скользящая, предел 180 дней; верный код = «код ещё раз» на 10 минут (опасные действия);
+//  • в базе нет почты и кода открытым текстом; в логах — только «код отправлен на ***@домен».
+import { sameSecret } from "@/lib/db/token-core";
+import type { Mailer } from "@/lib/mail/port";
+import {
+  CODE_MAX_ATTEMPTS,
+  CODE_TTL_MS,
+  RESEND_AFTER_MS,
+  challengeHmac,
+  cleanCode,
+  codeHmac,
+  emailHmac,
+  emailInText,
+  ipHash,
+  isEmail,
+  maskEmail,
+  newCode,
+  newSecret,
+  normalizeEmail,
+  rateCheck,
+  rateWindowMs,
+  reauthFresh,
+  sessionAlive,
+  sessionHash,
+  sessionTimes,
+  slideSession,
+  type RateScope,
+} from "./core";
+import type { AuthKeys } from "./config";
+import { decryptField, emailAad, encryptField } from "./crypto";
+import { claimDecision, type ClaimVerdict } from "./roles";
+import type { AuthStore, FamilyBrief } from "./store";
+
+export type Purpose = "login" | "claim" | "reauth";
+
+export type RequestResult =
+  | { ok: true; challenge: string; resendAfterSec: number; shown?: string }
+  | { ok: false; error: "invalid_email" }
+  | { ok: false; error: "rate_limited"; retryAfterSec: number }
+  | { ok: false; error: "no_family" }
+  | { ok: false; error: "has_owner" }
+  | { ok: false; error: "reserved"; hint: string | null };
+
+export type ClaimOutcome = "claimed" | "already" | "has_owner" | "reserved" | "no_family";
+
+export type VerifyResult =
+  | {
+      ok: true;
+      accountId: string;
+      isNew: boolean;
+      /** Токен новой сессии — только в cookie, один раз; null — продлили текущую сессию (тот же аккаунт). */
+      token: string | null;
+      sessionId: string;
+      expiresAt: string;
+      purpose: Purpose;
+      familyId: string | null;
+      claim?: ClaimOutcome;
+    }
+  | { ok: false; error: "invalid" | "wrong" | "expired" | "locked"; left?: number }
+  | { ok: false; error: "rate_limited"; retryAfterSec: number };
+
+export interface CurrentSession {
+  id: string;
+  accountId: string;
+  expiresAt: string;
+  /** Последний код не старше 10 минут — можно опасные действия. */
+  fresh: boolean;
+}
+
+export interface AuthServiceDeps {
+  store: AuthStore;
+  mailer: Mailer;
+  keys: AuthKeys;
+  now?: () => Date;
+  /** HMAC почты плательщика книги (S1а: orders). Нет источника — null, правило Р8 идёт дальше по списку. */
+  payerHmac?: (familyId: string) => Promise<string | null>;
+}
+
+export class AuthService {
+  constructor(private d: AuthServiceDeps) {}
+
+  private now() {
+    return this.d.now?.() ?? new Date();
+  }
+  private get pepper() {
+    return this.d.keys.pepper;
+  }
+
+  private async limited(scope: RateScope, key: string, now: Date) {
+    const since = new Date(now.getTime() - rateWindowMs(scope)).toISOString();
+    const times = (await this.d.store.rateTimes(scope, key, since)).map((t) => Date.parse(t));
+    return rateCheck(scope, times, now.getTime());
+  }
+
+  /** Запросить код. Ответ одинаков для новой и знакомой почты. */
+  async requestCode(i: { email: string; purpose: Purpose; ip: string; familyId?: string | null }): Promise<RequestResult> {
+    const email = normalizeEmail(i.email ?? "");
+    if (!isEmail(email)) return { ok: false, error: "invalid_email" };
+    const now = this.now();
+    const at = now.toISOString();
+    const eh = emailHmac(this.pepper, email);
+    const ih = ipHash(this.pepper, i.ip || "unknown");
+
+    for (const [scope, key] of [
+      ["code_ip", ih],
+      ["code_email", eh],
+    ] as const) {
+      const r = await this.limited(scope, key, now);
+      if (!r.ok) return { ok: false, error: "rate_limited", retryAfterSec: r.retryAfterSec };
+    }
+    const last = await this.d.store.lastCode(eh);
+    if (last && !last.used_at && now.getTime() - Date.parse(last.created_at) < RESEND_AFTER_MS) {
+      return { ok: false, error: "rate_limited", retryAfterSec: Math.ceil((Date.parse(last.created_at) + RESEND_AFTER_MS - now.getTime()) / 1000) };
+    }
+
+    let familyId: string | null = null;
+    if (i.purpose === "claim") {
+      if (!i.familyId) return { ok: false, error: "no_family" };
+      const account = await this.d.store.accountByHmac(eh);
+      const c = await this.checkClaim(i.familyId, eh, account?.id ?? null, now);
+      if (c.kind === "no_family") return { ok: false, error: "no_family" };
+      if (!c.verdict.ok) return c.verdict.reason === "has_owner" ? { ok: false, error: "has_owner" } : { ok: false, error: "reserved", hint: c.hint };
+      familyId = i.familyId;
+    }
+
+    const code = newCode();
+    const challenge = newSecret();
+    await this.d.store.insertCode(
+      {
+        email_hmac: eh,
+        code_hmac: codeHmac(this.pepper, eh, code),
+        challenge_hmac: challengeHmac(this.pepper, challenge),
+        purpose: i.purpose,
+        family_id: familyId,
+        created_at: at,
+        expires_at: new Date(now.getTime() + CODE_TTL_MS).toISOString(),
+        ip_hash: ih,
+      },
+      at,
+    );
+    await this.d.store.addRate("code_ip", ih, at);
+    await this.d.store.addRate("code_email", eh, at);
+    const sent = await this.d.mailer.send("login_code", email, { code, minutes: CODE_TTL_MS / 60_000, purpose: i.purpose });
+    return { ok: true, challenge, resendAfterSec: RESEND_AFTER_MS / 1000, ...(sent.shown ? { shown: sent.shown } : {}) };
+  }
+
+  /** Проверить код. Верный — аккаунт (создаётся при первом входе), сессия, для claim — привязка владельца. */
+  async verifyCode(i: {
+    email: string;
+    code: string;
+    challenge: string | null;
+    ip: string;
+    device: string | null;
+    currentToken?: string | null;
+  }): Promise<VerifyResult> {
+    const email = normalizeEmail(i.email ?? "");
+    const code = cleanCode(i.code ?? "");
+    if (!isEmail(email) || !code) return { ok: false, error: "invalid" };
+    const now = this.now();
+    const at = now.toISOString();
+    const ih = ipHash(this.pepper, i.ip || "unknown");
+    const lim = await this.limited("verify_ip", ih, now);
+    if (!lim.ok) return { ok: false, error: "rate_limited", retryAfterSec: lim.retryAfterSec };
+    await this.d.store.addRate("verify_ip", ih, at);
+
+    const eh = emailHmac(this.pepper, email);
+    const row = await this.d.store.lastCode(eh);
+    if (!row) return { ok: false, error: "expired" };
+    if (row.attempts >= CODE_MAX_ATTEMPTS) return { ok: false, error: "locked" };
+    if (row.used_at || Date.parse(row.expires_at) <= now.getTime()) return { ok: false, error: "expired" };
+
+    const codeOk = sameSecret(row.code_hmac, codeHmac(this.pepper, eh, code));
+    const browserOk = Boolean(i.challenge) && sameSecret(row.challenge_hmac, challengeHmac(this.pepper, i.challenge!));
+    if (!codeOk || !browserOk) {
+      const n = await this.d.store.bumpAttempt(row.id, at);
+      const left = Math.max(0, CODE_MAX_ATTEMPTS - n);
+      return left === 0 ? { ok: false, error: "locked" } : { ok: false, error: "wrong", left };
+    }
+    if (!(await this.d.store.useCode(row.id, at))) return { ok: false, error: "expired" };
+
+    const { account, created } = await this.d.store.createAccount(eh, encryptField(this.d.keys.key, email, emailAad(eh)), at);
+    await this.d.store.touchLogin(account.id, at);
+
+    // Сессия: та же, если браузер уже вошёл этим аккаунтом (тогда верный код — только «код ещё раз»), иначе новая.
+    let token: string | null = null;
+    let sessionId: string;
+    let expiresAt: string;
+    const current = i.currentToken ? await this.sessionRow(i.currentToken, now) : null;
+    if (current && current.account_id === account.id) {
+      await this.d.store.setReauth(current.id, at);
+      sessionId = current.id;
+      expiresAt = current.expires_at;
+    } else {
+      if (current) await this.d.store.revokeSession(current.id, at); // в браузере был другой аккаунт — выходим из него
+      token = newSecret();
+      const t = sessionTimes(now.getTime());
+      expiresAt = new Date(t.expiresAt).toISOString();
+      sessionId = await this.d.store.insertSession({
+        account_id: account.id,
+        token_hash: sessionHash(this.pepper, token),
+        device: i.device,
+        created_at: at,
+        reauth_at: at,
+        expires_at: expiresAt,
+        max_expires_at: new Date(t.maxExpiresAt).toISOString(),
+      });
+    }
+
+    let claim: ClaimOutcome | undefined;
+    if (row.purpose === "claim" && row.family_id) claim = await this.claim(row.family_id, account.id, email, eh, now);
+
+    return {
+      ok: true,
+      accountId: account.id,
+      isNew: created,
+      token,
+      sessionId,
+      expiresAt,
+      purpose: row.purpose,
+      familyId: row.family_id,
+      ...(claim ? { claim } : {}),
+    };
+  }
+
+  private async sessionRow(token: string, now: Date) {
+    if (!token) return null;
+    const s = await this.d.store.sessionByHash(sessionHash(this.pepper, token));
+    if (!s) return null;
+    const alive = sessionAlive(
+      { expiresAt: Date.parse(s.expires_at), maxExpiresAt: Date.parse(s.max_expires_at), revokedAt: s.revoked_at ? Date.parse(s.revoked_at) : null },
+      now.getTime(),
+    );
+    return alive ? s : null;
+  }
+
+  /** Сессия по токену из cookie; продление — не чаще раза в час. null — нет, истекла, отозвана. */
+  async getSession(token: string | null | undefined): Promise<CurrentSession | null> {
+    if (!token) return null;
+    const now = this.now();
+    const s = await this.sessionRow(token, now);
+    if (!s) return null;
+    let expiresAt = s.expires_at;
+    const slid = slideSession(
+      { lastSeenAt: s.last_seen_at ? Date.parse(s.last_seen_at) : null, createdAt: Date.parse(s.created_at), maxExpiresAt: Date.parse(s.max_expires_at) },
+      now.getTime(),
+    );
+    if (slid !== null) {
+      expiresAt = new Date(slid).toISOString();
+      await this.d.store.touchSession(s.id, now.toISOString(), expiresAt).catch(() => undefined); // метка не критична
+    }
+    return { id: s.id, accountId: s.account_id, expiresAt, fresh: reauthFresh(s.reauth_at ? Date.parse(s.reauth_at) : null, now.getTime()) };
+  }
+
+  async logout(token: string | null | undefined): Promise<void> {
+    if (!token) return;
+    const s = await this.d.store.sessionByHash(sessionHash(this.pepper, token));
+    if (s) await this.d.store.revokeSession(s.id, this.now().toISOString());
+  }
+
+  /** Маска почты аккаунта («d•••@g•••.com») — для кабинета. */
+  async maskedEmail(accountId: string): Promise<string | null> {
+    const a = await this.d.store.accountById(accountId);
+    const plain = a ? decryptField(this.d.keys.key, a.email_enc, emailAad(a.email_hmac)) : null;
+    return plain ? maskEmail(plain) : null;
+  }
+
+  /** Владелец книги для баннера на странице семьи: маска почты и когда привязали. */
+  async ownerNotice(familyId: string): Promise<{ masked: string | null; claimedAt: string | null; hasOwner: boolean } | null> {
+    const f = await this.d.store.familyBrief(familyId);
+    if (!f) return null;
+    const o = await this.d.store.owner(familyId);
+    if (!o) return { masked: null, claimedAt: f.owner_claimed_at, hasOwner: false };
+    const plain = decryptField(this.d.keys.key, o.email_enc, emailAad(o.email_hmac));
+    return { masked: plain ? maskEmail(plain) : null, claimedAt: f.owner_claimed_at, hasOwner: true };
+  }
+
+  async role(familyId: string, accountId: string) {
+    return this.d.store.role(familyId, accountId);
+  }
+
+  async myFamilies(accountId: string) {
+    return this.d.store.myFamilies(accountId);
+  }
+
+  /** Р8: можно ли этой почте стать владельцем. hint — маска почты, которой книга зарезервирована (только контакт). */
+  private async checkClaim(
+    familyId: string,
+    eh: string,
+    accountId: string | null,
+    now: Date,
+  ): Promise<{ kind: "no_family" } | { kind: "ok"; verdict: ClaimVerdict; hint: string | null; family: FamilyBrief }> {
+    const family = await this.d.store.familyBrief(familyId);
+    if (!family) return { kind: "no_family" };
+    const owner = await this.d.store.owner(familyId);
+    const contact = emailInText(family.contact);
+    const verdict = claimDecision({
+      emailHmac: eh,
+      accountId: accountId ?? "",
+      ownerAccountId: owner?.account_id ?? null,
+      payerHmac: (await this.d.payerHmac?.(familyId)) ?? null,
+      contactHmac: contact ? emailHmac(this.pepper, contact) : null,
+      familyCreatedAt: Date.parse(family.created_at),
+      now: now.getTime(),
+    });
+    const hint = !verdict.ok && verdict.reason === "reserved_contact" && contact ? maskEmail(contact) : null;
+    return { kind: "ok", verdict, hint, family };
+  }
+
+  private async claim(familyId: string, accountId: string, email: string, eh: string, now: Date): Promise<ClaimOutcome> {
+    const c = await this.checkClaim(familyId, eh, accountId, now);
+    if (c.kind === "no_family") return "no_family";
+    if (!c.verdict.ok) return c.verdict.reason === "has_owner" ? "has_owner" : "reserved";
+    if (c.verdict.already) return "already";
+    const r = await this.d.store.claimOwner(familyId, accountId, now.toISOString());
+    if (r === "taken") return "has_owner";
+    // Уведомление владельцу (адаптер log / dev: в лог — только домен). Сбой письма не отменяет привязку.
+    await this.d.mailer.send("owner_claimed", email, { masked: maskEmail(email) }).catch(() => undefined);
+    return "claimed";
+  }
+}

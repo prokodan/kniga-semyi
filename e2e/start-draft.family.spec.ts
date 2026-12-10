@@ -2,6 +2,7 @@
 // в той же вкладке; после «Назад» форма /start была пустой. Теперь черновик в sessionStorage: поля, выборы и галочка
 // на месте, после создания книги черновик стирается. Ссылку открываем в той же вкладке — снимаем target, как делает iPhone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { skipOwnerEmail } from "./support";
 
 const START = "/start?pack=koryo";
 
@@ -58,6 +59,7 @@ test("/start: политика в той же вкладке → «Назад» 
   await page.goto(from!);
   await expectFilled(page);
 
+  await skipOwnerEmail(page); // S1б: почта владельца — «Позже»
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Наша книга" })).toBeVisible();
