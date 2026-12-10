@@ -11,7 +11,10 @@ import { MemoryInterviewRepo, type InterviewRepo } from "@/lib/interview/repo";
 import { json, withTx, type Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import type { StoryFact } from "@/lib/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadNameHints } from "./names";
 import { SqlInterviewRepo } from "./sql";
+import { SupabaseInterviewRepo } from "./supabase";
 
 vi.mock("server-only", () => ({}));
 
@@ -477,6 +480,46 @@ describe("SqlInterviewRepo: особенности пути SQL", () => {
     }
   });
 
+  it("остальные запросы stories по created_at: при одинаковом времени порядок задаёт id (#1034)", async () => {
+    const { familyId, storytellerId } = await w.seed();
+    const mk = async (n: number) => {
+      const session = await repo().createSession({ family_id: familyId, storyteller_id: storytellerId, mode: "family", volunteer_id: null, state: state() });
+      const story = await repo().createStory({ family_id: familyId, storyteller_id: storytellerId, session_id: session.id, question_id: `q-${n}`, block: "childhood", transcript: `Т${n}.` });
+      return { session: session.id, story: story.id };
+    };
+    const made = [];
+    for (let i = 0; i < 4; i++) made.push(await mk(i));
+    await pg.query("update stories set created_at = '2026-12-10 10:00:00.123900+00', deferred_followup = $2::jsonb where storyteller_id = $1", [storytellerId, JSON.stringify({ status: "ask", text: "Уточнить?" })]);
+    const ids = made.map((m) => m.story).sort();
+    for (let i = 0; i < 3; i++) {
+      // пробелы: от старых к новым, при равенстве — по id по возрастанию
+      expect((await repo().gapSource!(storytellerId)).stories.map((x) => x.id)).toEqual(ids);
+      // отложенные уточнения — так же
+      expect((await repo().deferredFollowups!(storytellerId)).map((x) => x.storyId)).toEqual(ids);
+      // сессия для продолжения: «последняя запись» при равенстве — с наибольшим id
+      const last = made.find((m) => m.story === ids.at(-1))!;
+      expect((await repo().resumableSession!(storytellerId))?.id).toBe(last.session);
+    }
+  });
+
+  it("подсказки имён: лимит 30 историй при одинаковом created_at отсекает записи с меньшим id (#1034)", async () => {
+    const { familyId, storytellerId } = await w.seed();
+    const byId: Record<string, string> = {};
+    for (let i = 0; i < 31; i++) {
+      const story = await repo().createStory({ family_id: familyId, storyteller_id: storytellerId, session_id: null, question_id: `q-${i}`, block: "childhood", transcript: "т" });
+      await repo().updateStory(story.id, { status: "ready" });
+      await w.setFacts(story.id, [{ type: "place", value: `Место${String(i).padStart(2, "0")}` }] as StoryFact[]);
+      byId[story.id] = `Место${String(i).padStart(2, "0")}`;
+    }
+    await pg.query("update stories set created_at = '2026-12-10 10:00:00.123900+00' where storyteller_id = $1", [storytellerId]);
+    const sorted = Object.keys(byId).sort();
+    for (let i = 0; i < 3; i++) {
+      const hints = await repo().nameHints!(storytellerId);
+      expect(hints).not.toContain(byId[sorted[0]!]);
+      for (const id of sorted.slice(1)) expect(hints).toContain(byId[id]);
+    }
+  });
+
   it("состояние сессии пишется как jsonb: объект — object, массивы — array (не массив Postgres)", async () => {
     const { familyId, storytellerId } = await w.seed();
     const s = await repo().createSession({ family_id: familyId, storyteller_id: storytellerId, mode: "family", volunteer_id: null, state: state({ answered_question_ids: ["a"] }) });
@@ -638,5 +681,53 @@ describe("interviewRepo(): выбор адаптера", () => {
   it("Production (область interview: prod false) и e2e «как в проде» — supabase-js, даже с DATABASE_URL", async () => {
     expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe("SupabaseInterviewRepo");
     expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toBe("SupabaseInterviewRepo");
+  });
+});
+
+// #1034: путь supabase-js не гоняется на настоящей базе — проверяем сами запросы: у каждого запроса к stories, где порядок задаёт
+// created_at, сразу за ним идёт id в том же направлении.
+describe("SupabaseInterviewRepo: вторичный ключ id у запросов stories (#1034)", () => {
+  type Order = { column: string; ascending: boolean };
+  function recordingClient() {
+    const storiesQueries: Order[][] = [];
+    const builder = (orders: Order[] | null): unknown => {
+      const proxy: unknown = new Proxy(() => {}, {
+        get(_t, prop) {
+          if (prop === "then") return (res: (v: unknown) => void) => res({ data: [], error: null });
+          if (prop === "maybeSingle" || prop === "single") return async () => ({ data: null, error: null });
+          if (prop === "order") return (column: string, o?: { ascending?: boolean }) => (orders?.push({ column, ascending: o?.ascending ?? true }), proxy);
+          return () => proxy;
+        },
+      });
+      return proxy;
+    };
+    const client = {
+      from(table: string) {
+        if (table !== "stories") return builder(null);
+        const orders: Order[] = [];
+        storiesQueries.push(orders);
+        return builder(orders);
+      },
+    } as unknown as SupabaseClient;
+    return { client, storiesQueries };
+  }
+
+  it("resumableSession, gapSource, deferredFollowups, earlier*, подсказки имён — после created_at идёт id в том же направлении", async () => {
+    const { client, storiesQueries } = recordingClient();
+    const repo = new SupabaseInterviewRepo(client);
+    const t = "00000000-0000-4000-8000-000000000000";
+    await repo.resumableSession!(t);
+    await repo.gapSource!(t);
+    await repo.deferredFollowups!(t);
+    await repo.earlierAnswers!(t);
+    await repo.earlierStories!(t);
+    await repo.earlierEvents!(t);
+    await loadNameHints(client, t);
+    expect(storiesQueries.length).toBeGreaterThanOrEqual(7);
+    for (const orders of storiesQueries) {
+      const i = orders.findIndex((o) => o.column === "created_at");
+      if (i === -1) continue;
+      expect(orders[i + 1], JSON.stringify(orders)).toEqual({ column: "id", ascending: orders[i]!.ascending });
+    }
   });
 });
