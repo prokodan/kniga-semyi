@@ -245,17 +245,19 @@ test.describe("архив v2 — поведение", () => {
     await expect(r).toHaveAttribute("data-phase", "read", { timeout: 10_000 });
     const box = (await page.locator("[data-reader-book]").boundingBox())!;
     const y = box.y + box.height / 2;
-    const drag = async (from: number, dx: number, steps: number) => {
+    const drag = async (from: number, dx: number, steps: number, pause = 0) => {
       await page.mouse.move(from, y);
       await page.mouse.down();
-      for (let i = 1; i <= steps; i++) await page.mouse.move(from + (dx * i) / steps, y);
+      for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(from + (dx * i) / steps, y);
+        if (pause) await page.waitForTimeout(pause);
+      }
       await page.mouse.up();
       await expect(r).toHaveAttribute("data-phase", "read", { timeout: 10_000 });
     };
     await drag(box.x + box.width * 0.9, -box.width * 0.6, 12);
     await expect(r).toHaveAttribute("data-index", "1");
-    await page.waitForTimeout(400); // без «быстрого броска»
-    await drag(box.x + box.width * 0.9, -box.width * 0.05, 3);
+    await drag(box.x + box.width * 0.9, -box.width * 0.05, 3, 200); // медленно и коротко — не «бросок»: страница вернётся
     await expect(r).toHaveAttribute("data-index", "1");
     await drag(box.x + box.width * 0.1, box.width * 0.6, 12);
     await expect(r).toHaveAttribute("data-index", "0");
