@@ -68,7 +68,7 @@ export type Decision =
   | "probe" // m4a / mp4 / 3gp / aac — внутри может быть Opus или AMR: смотрим ffprobe
   | "convert" // нужна копия
   | "stale" // копия есть, но оригинал перезаписан позже (голоса демо из /admin) — сделать заново
-  | "encrypted"; // Т11: файл зашифрован (files_enc), у раннера нет KEK — пропускаем; копию сделает воркер региона (#1043)
+  | "encrypted"; // Т11: файл зашифрован (files_enc), у раннера нет KEK — пропускаем; копию делает сайт (А4-4: audio.compat / audio-compat, #1043)
 
 /** Без ffprobe играет на iPhone (Safari любой версии). */
 const PLAYS_BY_EXT = new Set(["mp3", "wav"]);
@@ -141,7 +141,7 @@ export function failureDecision(head: Uint8Array | null): "encrypted" | "failed"
 /** Т11: строка отчёта о пропущенных зашифрованных записях; нет таких — null. Только число, без путей и семей. */
 export function encryptedNote(n: number): string | null {
   return n > 0
-    ? `> Зашифрованных записей пропущено: ${n} — ключа семьи на раннере нет (ADR 0002 §4), это не ошибка; копию для iPhone сделает воркер региона (#1043).`
+    ? `> Зашифрованных записей пропущено: ${n} — ключа семьи на раннере нет (ADR 0002 §4), это не ошибка; копию для iPhone делает сайт: новым записям — задание audio.compat, старым — workflow audio-compat (#1043).`
     : null;
 }
 

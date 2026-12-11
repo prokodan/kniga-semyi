@@ -1,7 +1,7 @@
 // Контракт порта ObjectStore: один набор проверок для всех адаптеров (memory, supabase над двойником, s3 над
 // HTTP-заглушкой и над MinIO, если задан S3_TEST_ENDPOINT). Любой новый адаптер обязан пройти его целиком.
 import { describe, expect, it } from "vitest";
-import { getBytes, listAll, listTree, ObjectStoreError, type ObjectStore } from "./types";
+import { getBytes, listAll, listTree, ObjectChangedError, ObjectStoreError, type ObjectStore } from "./types";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -136,6 +136,27 @@ export function objectStoreContract(
         const many = await s.signGetMany(b, [`${p}/s.m4a`, `${p}/нет.aac.m4a`], 600);
         expect([...many.keys()]).toEqual([`${p}/s.m4a`]);
         expect((await s.signGetMany(b, [], 60)).size).toBe(0);
+      }));
+
+    it("#1138 ifMatch: перезапись только поверх версии, чей etag прочитан; файл изменился — ObjectChangedError, файл цел (put и putStream)", () =>
+      run(async (s, b, p) => {
+        const path = `${p}/m.bin`;
+        await s.put(b, path, enc("один"), { contentType: "application/octet-stream" });
+        const e1 = (await s.head(b, path))?.etag;
+        expect(e1).toBeTruthy();
+        await s.put(b, path, enc("два"), { contentType: "application/octet-stream", ifMatch: e1! }); // не менялся — пишется
+        const e2 = (await s.head(b, path))?.etag;
+        expect(e2).toBeTruthy();
+        expect(e2).not.toBe(e1);
+        // «семья переписала файл между нашим чтением и записью»: etag до чтения устарел — ничего не пишем
+        await expect(s.put(b, path, enc("старое"), { contentType: "application/octet-stream", ifMatch: e1! })).rejects.toBeInstanceOf(ObjectChangedError);
+        await expect(s.putStream(b, path, chunked(noise(200_000, 9)), { contentType: "application/octet-stream", ifMatch: e1! })).rejects.toBeInstanceOf(ObjectChangedError);
+        expect(dec((await getBytes(s, b, path))!.bytes)).toBe("два");
+        const big = noise(200_000, 8);
+        await s.putStream(b, path, chunked(big), { contentType: "application/octet-stream", ifMatch: e2! });
+        expect(Buffer.compare(Buffer.from((await getBytes(s, b, path))!.bytes), Buffer.from(big))).toBe(0);
+        // файла нет — условие не выполнено
+        await expect(s.put(b, `${p}/нет.bin`, enc("x"), { contentType: "application/octet-stream", ifMatch: e2! })).rejects.toBeInstanceOf(ObjectChangedError);
       }));
 
     it("putStream: поток кусками → те же байты и тип; range по середине; пустой поток — пустой файл", () =>

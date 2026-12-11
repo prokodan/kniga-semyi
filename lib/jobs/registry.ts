@@ -222,6 +222,31 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "audio.compat",
+      description:
+        "А4-4 (#1043): копия зашифрованной записи для iPhone < iOS 17 (`*.aac.m4a`) — расшифровка ключом семьи → ffmpeg (AAC) → " +
+        "шифрование → рядом с записью; ставит загрузка записи (files_enc), только для записей, которым копия нужна",
+      timeoutMs: heavyStepBudgetMs(), // ≤ бюджета тика (S3b); 20 минут записи — ≈ 15 с на одном ядре, не успели — продолжение then
+      maxAttempts: 3,
+      backoff: { baseMs: 2 * 60_000, capMs: 30 * 60_000 },
+      async run(p, ctx) {
+        const { compatNote, compatPaths, compatSpec, isCompatPayload } = await import("@/lib/media/compat");
+        if (!isCompatPayload(p)) return { note: { skipped: "payload" } };
+        const { objectStoreFor } = await import("@/lib/db/storage/server");
+        const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
+        const store = objectStoreFor(p.region ?? null);
+        if (!isEncryptedStore(store) || !store.active) return { note: { skipped: "files_enc" } };
+        const r = await compatPaths(store, p.paths, { apply: true, deadline: ctx.deadline, now: ctx.now });
+        const note = compatNote(r);
+        console.log(`[jobs] копия для iPhone ${p.family.slice(0, 8)}: записей ${r.files}, сделано ${r.made}, уже ${r.exists}, ошибок ${r.failed}${r.next ? ", продолжение" : ""}`);
+        if (r.codes.no_ffmpeg) return { note: { ...note, skipped: "no_ffmpeg" } }; // на этом хосте ffmpeg нет — повтор не поможет
+        if (r.failed) throw new Error(`audio.compat: ${Object.keys(r.codes).join(",") || "failed"}`); // повтор с отступом; сделанные копии повтор пропустит
+        if (!r.next) return { note };
+        // не успели до конца шага: остальные записи истории — следующим заданием (key освобождается до продолжения)
+        return { note, then: [compatSpec({ ...p, paths: p.paths.slice(p.paths.indexOf(r.next)) })] };
+      },
+    },
+    {
       name: "keys.dek_rotate",
       description:
         "А4-3 (#1045): ротация DEK семьи — перешифровать её файлы действующей версией ключа (порциями, курсор), после окна 2 ч 15 мин " +

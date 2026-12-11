@@ -20,6 +20,17 @@ export class ObjectStoreError extends Error {
   }
 }
 
+/**
+ * А4-4 (#1138): условная запись не прошла — файл изменился после чтения его `etag` (`PutOptions.ifMatch`). Ничего не записано:
+ * вызывающий (перешифровка тем же путём) считает файл «занятым» и повторит позже.
+ */
+export class ObjectChangedError extends ObjectStoreError {
+  constructor(op = "put") {
+    super("файл изменился после чтения (If-Match не совпал)", op);
+    this.name = "ObjectChangedError";
+  }
+}
+
 export type StoreDriver = "supabase" | "s3" | "memory";
 
 export interface PutOptions {
@@ -33,6 +44,14 @@ export interface PutOptions {
    * не читают — только обёртка шифрования. Нет поля и путь не `<uuid семьи>/…` — файл не шифруется (общие и демо-файлы).
    */
   familyId?: string;
+  /**
+   * А4-4 (#1138): записать, только если файл всё ещё той версии, чей `etag` вызывающий прочитал (`head`) до чтения тела; иначе
+   * `ObjectChangedError` и ничего не записано. Нужен перезаписи тем же путём (перешифровка, ротация DEK), чтобы не затереть
+   * свежую запись семьи старым содержимым. S3 — заголовок If-Match у PutObject / CompleteMultipartUpload (атомарно);
+   * memory — атомарно; Supabase Storage условной записи не имеет — сверка `head` прямо перед записью (окно — время одного
+   * запроса, а не минуты между чтением и записью).
+   */
+  ifMatch?: string;
 }
 
 export interface ComposeOptions extends PutOptions {

@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 import { securityHeaders } from "./lib/security-headers";
 
+/** А4-4: бинарник ffmpeg-static (необязательная зависимость: не скачался — копии для iPhone не делаются, остальное работает). */
+const FFMPEG = "./node_modules/ffmpeg-static/ffmpeg";
+
 const nextConfig: NextConfig = {
   // А2а (ADR 0001 §2.5): один и тот же код — на Vercel и в контейнере. Контейнер собирается из .next/standalone (Dockerfile).
   // На Vercel (там задана VERCEL) вывод не меняем: сборку и упаковку функций ведёт сам Vercel.
@@ -16,6 +19,13 @@ const nextConfig: NextConfig = {
     "/api/books/**": ["./public/fonts/**/*"],
     // #466: шрифты сказок (public/fonts/tale) и NotoSerifKR.syllables.txt — PDF сказки
     "/api/extras/tale/pdf": ["./public/fonts/**/*"],
+    // А4-4 (#1043): ffmpeg (пакет ffmpeg-static, ≈ 76 МБ) — копия зашифрованной записи для iPhone < 17 в функции: задание
+    // audio.compat (тик); без очереди и для старых записей — /api/ops/audio-compat (её зовёт загрузка записи и workflow).
+    // Только в этих двух функциях (≈ +76 МБ к каждой; предел функции Vercel — 250 МБ); путь в функции —
+    // node_modules/ffmpeg-static/ffmpeg (lib/media/ffmpeg.ts).
+    // Ключ сверяется как подстрока маршрута — у этих двух других маршрутов с таким началом нет.
+    "/api/cron/tick": [FFMPEG],
+    "/api/ops/audio-compat": [FFMPEG],
   },
 };
 

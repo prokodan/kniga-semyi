@@ -7,11 +7,13 @@
 //           проверить (версии = target, открытый размер тот же)
 //   пропуск части загрузки (`*.parts/…` — без заголовка, живут сутки), временный заголовок склейки (`*.ksef-head`), открытые
 //           файлы (их шифрует files-reencrypt)
-//   «занят»  файл менялся последние REKEY_QUIET_MS — не трогаем сейчас (семья могла писать его прямо сейчас), повтор позже
+//   «занят»  файл менялся последние REKEY_QUIET_MS — не трогаем сейчас (семья могла писать его прямо сейчас), повтор позже;
+//           А4-4 (#1138): и запись условная — etag до чтения → If-Match при записи; семья переписала файл между нашим чтением
+//           и записью — ничего не пишем, «занят», повтор позже (её свежую запись старым содержимым не затираем)
 //
 // Идемпотентно: повтор видит версию target и ничего не пишет. В отчёте — только числа (ни путей, ни содержимого).
 import { FAMILY_BUCKETS, typeByExt, type EncryptedObjectStore } from "./encrypted";
-import { listTree } from "./types";
+import { listTree, ObjectChangedError } from "./types";
 
 /** Файл менялся недавно — ждём (запись семьи могла идти в эту минуту: перезапись старым содержимым затёрла бы новое). */
 export const REKEY_QUIET_MS = 10 * 60_000;
@@ -106,7 +108,19 @@ export async function rekeyFamily(
           c.busy++;
           continue;
         }
-        const r = await store.rewriteWithVersion(bucket, e.path, id, o.target, { contentType: e.contentType || typeByExt(e.path) });
+        const before = await store.inner.head(bucket, e.path); // версия файла до чтения — условие записи (#1138)
+        if (!before) continue;
+        let r: { plainSize: number } | null;
+        try {
+          r = await store.rewriteWithVersion(bucket, e.path, id, o.target, {
+            contentType: e.contentType || typeByExt(e.path),
+            ...(before.etag ? { ifMatch: before.etag } : {}),
+          });
+        } catch (err) {
+          if (!(err instanceof ObjectChangedError)) throw err;
+          c.busy++; // семья переписала файл, пока мы его читали, — её запись цела, повтор позже
+          continue;
+        }
         if (!r) continue;
         const after = await store.keyVersions(bucket, e.path);
         const info = await store.head(bucket, e.path);

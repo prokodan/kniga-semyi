@@ -4,13 +4,14 @@
 //   обход   бакеты FAMILY_BUCKETS (audio, photos, books, illustrations, voice) → папка `<семья>/` рекурсивно
 //   файл    заголовок KSEF есть — «уже»; нет — dry run: только счёт; apply: прочитать → записать шифртекстом по тому же
 //           пути (upsert) → проверить (заголовок есть, размер открытого файла совпал)
-//   пропуск временные части загрузки (`*.parts/…`, их убирает задание files.parts_cleanup) и файлы > 64 МБ
+//   пропуск временные части загрузки (`*.parts/…`, их убирает задание files.parts_cleanup) и файлы > 64 МБ; А4-4 (#1138): файл,
+//           который семья переписала между нашим чтением и записью (условная запись If-Match не прошла) — её запись цела, повтор позже
 //
 // Идемпотентно: повтор видит заголовок и ничего не пишет. Порциями по семьям: `next` — с какой семьи продолжить.
 // В отчёте — только числа (ни id семей, ни путей, ни содержимого). Чистый модуль: хранилище и список семей передаёт вызывающий
 // (ручка /api/ops/files-reencrypt, ключи — только у приложения: KEK в GitHub не кладём, ADR 0002 §4).
 import { FAMILY_BUCKETS, isEncryptedStore, typeByExt, type EncryptedObjectStore } from "./encrypted";
-import { listTree, readBytes, type ObjectStore } from "./types";
+import { listTree, ObjectChangedError, readBytes, type ObjectStore } from "./types";
 
 /** Файл больше — не трогаем (запись ≤ 50 МБ; перешифровка читает файл в память целиком). */
 export const REENCRYPT_MAX_BYTES = 64 * 1024 * 1024;
@@ -26,7 +27,7 @@ export interface ReencryptCounts {
   plain: number;
   /** Зашифровано этим проходом. */
   encrypted: number;
-  /** Пропущено: части загрузки, слишком большие. */
+  /** Пропущено: части загрузки, слишком большие, изменённые во время прохода (повтор доделает). */
   skipped: number;
   /** Не вышло (чтение, запись, проверка) — файл остался как был. */
   failed: number;
@@ -72,6 +73,8 @@ export async function reencryptFamily(store: EncryptedObjectStore, familyId: str
         }
         c.plain++;
         if (!o.apply) continue;
+        const before = await store.inner.head(bucket, e.path); // версия файла до чтения — условие записи (#1138)
+        if (!before) continue;
         const obj = await store.inner.get(bucket, e.path);
         if (!obj) continue;
         const bytes = await readBytes(obj);
@@ -79,7 +82,17 @@ export async function reencryptFamily(store: EncryptedObjectStore, familyId: str
           c.skipped++;
           continue;
         }
-        await store.put(bucket, e.path, bytes, { contentType: obj.contentType || e.contentType || typeByExt(e.path), upsert: true });
+        try {
+          await store.put(bucket, e.path, bytes, {
+            contentType: obj.contentType || e.contentType || typeByExt(e.path),
+            upsert: true,
+            ...(before.etag ? { ifMatch: before.etag } : {}),
+          });
+        } catch (err) {
+          if (!(err instanceof ObjectChangedError)) throw err;
+          c.skipped++; // семья переписала файл во время прохода — её запись цела; повтор зашифрует (или увидит, что уже)
+          continue;
+        }
         const info = await store.head(bucket, e.path);
         if ((await store.isEncrypted(bucket, e.path)) && info?.size === bytes.length) {
           c.encrypted++;

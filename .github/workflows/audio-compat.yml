@@ -1,0 +1,99 @@
+name: audio-compat
+
+# А4-4 (#1043): копии для старых iPhone (`*.aac.m4a`, AAC) уже ЗАШИФРОВАННЫХ записей (files_enc) — разово, после включения
+# files_enc на цели. Ключи семей есть только у приложения (KEK в GitHub не кладём, ADR 0002 §4): workflow лишь зовёт ручку
+# сайта цели POST /api/ops/audio-compat (секрет CRON_SECRET) порциями, пока курсор не кончится, и собирает счётчики;
+# расшифровка → ffmpeg → шифрование идут в функции сайта. Новые записи копию получают сами (задание audio.compat).
+# Открытые записи — по-прежнему workflow audio-transcode. Только вручную. По умолчанию staging и dry run (только счёт).
+# Прод запускает Данил — после проверки на staging. Ручка ничего не делает, если на цели files_enc не включён.
+# Отчёт → Summary: только числа и коды сбоев. Без id семей, путей и содержимого.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: staging — база и сайт превью, prod — боевые (запускает Данил)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      apply:
+        description: "Делать копии (иначе только посчитать, скольким записям копия нужна)"
+        type: boolean
+        default: false
+      scope:
+        description: "labs — только семьи лаборатории (сначала они), all — все семьи, кроме демо"
+        type: choice
+        options: [labs, all]
+        default: labs
+      max_calls:
+        description: "Не больше стольких вызовов ручки (≈ 50 с каждый, 2–3 записи по 20 мин за вызов)"
+        default: "120"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audio-compat-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 150
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      APPLY: ${{ inputs.apply && 'true' || 'false' }}
+      SCOPE: ${{ inputs.scope || 'labs' }}
+      MAX_CALLS: ${{ inputs.max_calls || '120' }}
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+      GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+    steps:
+      - name: Сайт и секрет цели
+        run: |
+          if [ "$TARGET" = "staging" ]; then site="$STG_SITE"; db="$STG_DB_URL"; else site="$PROD_SITE"; db="$PROD_DB_URL"; fi
+          if [ -z "$site" ]; then echo "::error::Нет адреса сайта для $TARGET"; exit 1; fi
+          secret=""
+          if [ -n "$db" ]; then
+            # тот же секрет, что у сайта этой базы (Supabase Vault, как в files-reencrypt); нет — GitHub Secret
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          if [ -z "$secret" ]; then echo "::error::Нет CRON_SECRET для $TARGET"; exit 1; fi
+          echo "::add-mask::$secret"
+          { echo "SITE=${site%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+      - name: Копии порциями
+        run: |
+          set -euo pipefail
+          after=""; calls=0
+          keys='["families","files","notNeeded","exists","plain","need","made","tooBig","failed","bytes"]'
+          tot='{"families":0,"files":0,"notNeeded":0,"exists":0,"plain":0,"need":0,"made":0,"tooBig":0,"failed":0,"bytes":0}'
+          codes='{}'
+          off=false; done=false
+          while [ "$calls" -lt "$MAX_CALLS" ]; do
+            calls=$((calls + 1))
+            body=$(jq -nc --argjson apply "$APPLY" --arg scope "$SCOPE" --arg after "$after" '{apply: $apply, scope: $scope} + (if $after == "" then {} else {after: $after} end)')
+            code=$(curl -sS -o resp.json -w '%{http_code}' -X POST "$SITE/api/ops/audio-compat" \
+              -H "authorization: Bearer $CRON_SECRET" -H 'content-type: application/json' --max-time 75 -d "$body" || echo 000)
+            if [ "$code" != "200" ]; then echo "::error::Ручка ответила $code (вызов $calls)"; rm -f resp.json; exit 1; fi
+            tot=$(jq -c --slurpfile r resp.json --argjson keys "$keys" '. as $t | reduce ($keys[]) as $k ($t; .[$k] += ($r[0][$k] // 0))' <<< "$tot")
+            codes=$(jq -c --slurpfile r resp.json '. as $c | reduce (($r[0].codes // {}) | to_entries[]) as $e ($c; .[$e.key] += $e.value)' <<< "$codes")
+            if [ "$(jq -r '.off // false' resp.json)" = "true" ]; then off=true; break; fi
+            after=$(jq -r '.next // ""' resp.json)
+            if [ -z "$after" ]; then done=true; break; fi
+          done
+          rm -f resp.json
+          {
+            echo "### audio-compat · **$TARGET** · $([ "$APPLY" = true ] && echo '🔴 копии (apply)' || echo 'dry run — только счёт') · $SCOPE"
+            echo
+            if [ "$off" = true ]; then echo "На сайте цели шифрование файлов выключено (флаг files_enc или ключи) — ничего не делали."; fi
+            echo "| семей | записей | копия не нужна | копия уже есть | открытых (audio-transcode) | нужна копия | сделано | слишком большие | ошибок | МБ копий |"
+            echo "|---|---|---|---|---|---|---|---|---|---|"
+            jq -r '"| \(.families) | \(.files) | \(.notNeeded) | \(.exists) | \(.plain) | \(.need) | \(.made) | \(.tooBig) | \(.failed) | \((.bytes / 1048576 * 10 | floor) / 10) |"' <<< "$tot"
+            echo
+            if [ "$codes" != "{}" ]; then echo "Коды ошибок: \`$codes\` (no_ffmpeg — на сайте нет ffmpeg; timeout / ffmpeg / input / check / store — запись как была, повтор доделает)."; echo; fi
+            if [ "$done" = true ]; then echo "Пройдено всё (вызовов: $calls)."; elif [ "$off" = false ]; then echo "⚠️ Не всё: кончились вызовы ($calls) — запустите ещё раз (повтор безопасен: готовые копии пропускаются)."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(jq -r '.failed' <<< "$tot")" != "0" ]; then echo "::warning::Есть ошибки — записи остались как были, повтор доделает"; fi
