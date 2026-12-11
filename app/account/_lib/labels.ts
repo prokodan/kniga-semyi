@@ -8,6 +8,8 @@ import { PRINT_STATUS_RU } from "@/lib/payments/print";
 export const ACTOR_RU: Record<string, string> = {
   operator: "Сотрудник поддержки",
   superadmin: "Администратор сервиса",
+  // Т10 (#1099): приглашения и снятие доступа — действия участников книги (кто именно — не показываем)
+  family: "Участник книги",
 };
 
 export const LOG_ACTION_RU: Record<string, string> = {
@@ -22,6 +24,12 @@ export const LOG_ACTION_RU: Record<string, string> = {
   delete_cancel: "отменил удаление книги",
   export: "собрал архив книги",
   open_grant: "открыл данные книги",
+  // Т10 (#1099): журнал приглашений и доступа
+  invite: "отправил приглашение в книгу",
+  invite_accept: "принял приглашение в книгу",
+  invite_revoke: "отменил приглашение в книгу",
+  member_remove: "снял доступ к книге",
+  member_leave: "вышел из книги",
 };
 
 /** Причины удаления по обращению (оператор в /admin) — коды access_log.reason_code. */
@@ -58,6 +66,9 @@ export function resourceRu(resource: string | null): string | null {
   const order = /^order:(\d+)$/.exec(resource);
   if (order) return `заказ № ${order[1]}`;
   if (resource === "family") return "книга целиком";
+  // Т10 (#1099): роль в приглашении и в снятии доступа
+  const role = /^(?:invite|member):(editor|viewer)$/.exec(resource);
+  if (role) return role[1] === "viewer" ? "читатель" : "соавтор";
   if (resource.startsWith("admin:")) return "имена, ссылки и тексты книги";
   return null;
 }

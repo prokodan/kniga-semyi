@@ -94,7 +94,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
         </section>
       )}
 
-      {people && <Members id={id} people={people} membersOk={rights.membersOk} fresh={actor.fresh} />}
+      {people && <Members id={id} people={people} membersOk={rights.membersOk} fresh={actor.fresh} owner={rights.owner} />}
 
       {!d ? (
         <p className="rounded-card border border-line bg-paper-deep p-4 text-ink">Кабинет книги пока не работает. Откройте книгу по ссылке — она работает как раньше.</p>
@@ -108,8 +108,11 @@ export default async function BookCabinetPage({ params, searchParams }: { params
 type Rights = { owner: boolean; exportOk: boolean; linkOk: boolean; membersOk: boolean };
 type People = { members: Participant[]; invites: PendingInvite[] };
 
-/** Т9 (#1080): участники книги — роли владелец / соавтор / рассказчик; пригласить соавтора, отменить приглашение, снять доступ. */
-function Members({ id, people, membersOk, fresh }: { id: string; people: People; membersOk: boolean; fresh: boolean }) {
+/**
+ * Т9 (#1080) · Т10 (#1099): участники книги — владелец / соавтор / читатель / рассказчик; пригласить соавтором или читателем,
+ * отменить приглашение, снять доступ (соавтора и читателя — только владелец; выйти из книги может сам участник).
+ */
+function Members({ id, people, membersOk, fresh, owner }: { id: string; people: People; membersOk: boolean; fresh: boolean; owner: boolean }) {
   return (
     <section id="members" className={card} aria-labelledby="members-h" data-testid="cabinet-members">
       <h2 id="members-h" className="font-serif text-2xl">
@@ -125,7 +128,7 @@ function Members({ id, people, membersOk, fresh }: { id: string; people: People;
               </span>
               <span className="text-sm text-muted">{ROLE_LABEL[m.role]}</span>
             </p>
-            {membersOk && m.role !== "owner" ? (
+            {m.role !== "owner" && (m.me || (membersOk && owner)) ? (
               <form action={removeMemberAction}>
                 <input type="hidden" name="family" value={id} />
                 <input type="hidden" name="member" value={m.accountId} />
@@ -149,7 +152,10 @@ function Members({ id, people, membersOk, fresh }: { id: string; people: People;
           {people.invites.map((v) => (
             <li key={v.id} className="flex flex-col gap-2 rounded-card border border-line p-3" data-testid="invite">
               <p className="text-ink">
-                {v.masked ?? "Приглашение"} <span className="text-sm text-muted">— ждём ответа до {dayRu(v.expiresAt)}</span>
+                {v.masked ?? "Приглашение"}{" "}
+                <span className="text-sm text-muted">
+                  — {ROLE_LABEL[v.role]}, ждём ответа до {dayRu(v.expiresAt)}
+                </span>
               </p>
               {membersOk ? (
                 <form action={revokeInviteAction}>
@@ -167,14 +173,14 @@ function Members({ id, people, membersOk, fresh }: { id: string; people: People;
       {membersOk ? (
         <>
           <p className="text-ink-soft">
-            Соавтор записывает и правит книгу вместе с вами, приглашает родных и скачивает архив. Оплачивать и удалять книгу может только владелец. Мы
-            пришлём на его почту код приглашения — без ссылки на книгу.
+            Соавтор записывает и правит книгу вместе с вами, приглашает родных и скачивает архив; читатель только читает и слушает. Оплачивать,
+            удалять книгу и снимать доступ может только владелец. Мы пришлём на почту приглашённого код — без ссылки на книгу.
           </p>
           {!fresh ? <p className="text-sm text-muted">Перед приглашением попросим подтвердить вход кодом из письма.</p> : null}
           <InviteForm familyId={id} action={inviteAction} />
         </>
       ) : (
-        <p className="text-sm text-ink-soft">Приглашать соавторов могут владелец книги и соавторы.</p>
+        <p className="text-sm text-ink-soft">Приглашать в книгу могут владелец и соавторы.</p>
       )}
     </section>
   );
@@ -335,11 +341,11 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
           </h2>
           <p className="text-ink-soft">
             Здесь видно каждый раз, когда сотрудник сервиса открывал вашу книгу или что-то в ней менял: когда, кто по роли и зачем. Без вашего
-            обращения мы книгу не открываем.
+            обращения мы книгу не открываем. Тут же — кто и когда приглашал в книгу, принимал приглашение и снимал доступ.
           </p>
           {log.length === 0 ? (
             <p className="rounded-card bg-paper-deep p-4 text-ink" data-testid="log-empty">
-              Записей нет: никто из сотрудников вашу книгу не открывал.
+              Записей нет: никто из сотрудников вашу книгу не открывал, приглашений и снятия доступа не было.
             </p>
           ) : (
             <ul className="flex flex-col gap-2" data-testid="log-rows">

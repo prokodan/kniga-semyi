@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { addLangOffers, langsLocked } from "@/lib/payments/langs";
@@ -15,6 +16,7 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { flagFor } from "@/lib/source-flag";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { TaleBuy } from "../../../extras/[token]/TaleBuy";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,9 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family } = view;
+  // Т10 (#1098): «Тариф и покупки» — только владельцу; рассказчику, читателю и соавтору вместо кнопок тёплый текст
+  const gate = await payGate(token, family.id);
+  if (!gate.ok) return <OwnerPaysPage token={token} name={family.name} masked={gate.masked} next={`/checkout/${token}/plan`} />;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   const langChange = flagFor("lang_kk", ctx) && flagFor("lang_change", ctx);
   const tale2 = flagFor("tales_v2", ctx);

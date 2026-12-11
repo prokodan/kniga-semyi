@@ -1,0 +1,79 @@
+name: status-build
+
+# #1103 (решение Данила 11.12, чат Т10): чаты docs/STATUS.md не правят — каждый пишет docs/status/<код>.md,
+# а сводку docs/STATUS.md собирает scripts/status-build.mjs. Этот workflow запускает сборку раз в сутки (и вручную):
+# если сводка изменилась — открывает PR z6/status-build (докс без флага, `Флаг: не нужен`), если нет — ничего не делает.
+#
+# Токен. PR, открытый GITHUB_TOKEN, проверки ci / e2e / e2e-prod / flag-line САМ не запускает (ограничение GitHub), а main без них
+# не сливается (ruleset). Поэтому, если в Secrets есть STATUS_BOT_TOKEN (PAT или токен GitHub App: contents + pull requests write),
+# PR открывается им и проверки стартуют сами; без него PR открывается GITHUB_TOKEN-ом, и проверки запускает «закрыть и открыть
+# заново» (или пустой коммит в ветку). Автослияние (gh pr merge --auto --squash) включается, если разрешено в настройках репозитория.
+on:
+  schedule:
+    - cron: "17 21 * * *" # 21:17 UTC = 02:17 по Алматы
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: status-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest # без секретов базы; облачный раннер, не kniga-heavy (docs/RUNNER.md)
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.STATUS_BOT_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.STATUS_BOT_TOKEN || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Проверка записей и сборка docs/STATUS.md
+        run: |
+          node scripts/status-build.mjs --check
+          node scripts/status-build.mjs
+      - name: PR со сводкой
+        run: |
+          if [ -z "$(git status --porcelain -- docs/STATUS.md)" ]; then
+            echo "Сводка docs/STATUS.md актуальна — PR не нужен." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="z6/status-build"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add docs/STATUS.md
+          git commit -q -m "docs: сводка STATUS.md из docs/status/ — status-build #1103"
+          # Ветка одна и пересоздаётся с актуального main: старая сводка ничего не стоит (скрипт детерминирован).
+          git push -q --force origin "$branch"
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${branch}" --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "PR #$existing уже открыт — ветка обновлена." | tee -a "$GITHUB_STEP_SUMMARY"
+            num="$existing"
+          else
+            body=$(printf '%s\n' \
+              "Автосборка сводки \`docs/STATUS.md\` из записей \`docs/status/<код>.md\` (\`scripts/status-build.mjs\`, #1103). Запуск: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}." \
+              "" \
+              "Руками \`docs/STATUS.md\` не правят — записи чатов лежат в \`docs/status/\`." \
+              "" \
+              "## 📝 Заметки для команды" \
+              "- Если проверки не стартовали (PR открыт \`GITHUB_TOKEN\`-ом): закрыть и открыть PR заново; чтобы стартовали сами — секрет \`STATUS_BOT_TOKEN\`." \
+              "" \
+              "Флаг: не нужен — документация (сводка статуса)")
+            if num=$(gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="[status-build] Сводка STATUS.md" -f head="$branch" -f base=main -f body="$body" --jq .number 2>/dev/null); then
+              echo "PR #$num открыт." | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::PR открыть не удалось — ветка $branch запушена, откройте PR руками: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${branch}?expand=1"
+              exit 0
+            fi
+          fi
+          # Автослияние — по возможности (нужно «Allow auto-merge» в настройках); не вышло — PR сольёт человек или чат.
+          gh pr merge "$num" --auto --squash >/dev/null 2>&1 \
+            && echo "Автослияние PR #$num включено." | tee -a "$GITHUB_STEP_SUMMARY" \
+            || echo "Автослияние не включено (не разрешено в настройках или токен не позволяет) — слить вручную." | tee -a "$GITHUB_STEP_SUMMARY"

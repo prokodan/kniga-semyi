@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
+import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
+import { OwnerPaysPage } from "../../_ui/OwnerPays";
 import { CheckoutForm } from "./CheckoutForm";
 import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -33,6 +35,9 @@ export default async function CheckoutPage({
   const recordHref = fromRecord ? `/record/${token}` : undefined;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
+  // Т10 (#1098): оплачивает владелец — рассказчику, читателю и соавтору вместо кнопок тёплый текст
+  const gate = await payGate(token, view.family.id);
+  if (!gate.ok) return <OwnerPaysPage token={token} name={view.family.name} masked={gate.masked} next={`/checkout/${token}`} />;
 
   // S1а (флаг payments_v2): цены из prices, «Оплачено» — из orders / entitlements (старые demo_orders — для совместимости)
   const v2 = paymentsV2();

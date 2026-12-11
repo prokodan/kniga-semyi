@@ -182,7 +182,8 @@ export class TokenService {
   }
 
   /**
-   * Перевыпуск: все действующие ссылки семьи отзываются, открытый токен в families обнуляется, выдаётся новая ссылка
+   * Перевыпуск: все действующие ссылки семьи (кроме личных ссылок участников — решение Данила 11.12, #1099: они стоят на
+   * членстве, а не на ссылке семьи) отзываются, открытый токен в families обнуляется, выдаётся новая ссылка
    * (показывается оператору один раз). legacy: новая ссылка пишется в families.access_token — старая перестаёт работать.
    */
   async reissue(familyId: string): Promise<{ token: string; revoked: number }> {
@@ -280,6 +281,7 @@ export class SupabaseTokenRows implements TokenRows {
       .update({ revoked_at: at })
       .eq("family_id", familyId)
       .is("revoked_at", null)
+      .neq("kind", "member") // Т10 (#1099): личные ссылки участников стоят на членстве — перевыпуск их не трогает
       .neq("token_hash", exceptHash)
       .select("id");
     if (error) throw tableError("отзыв ссылок семьи", error);
@@ -358,7 +360,7 @@ export class MemoryTokenRows implements TokenRows {
   async revokeAll(familyId: string, at: string, exceptHash: string) {
     let n = 0;
     for (const r of this.rows.values()) {
-      if (r.family_id !== familyId || r.revoked_at || r.token_hash === exceptHash) continue;
+      if (r.family_id !== familyId || r.revoked_at || r.token_hash === exceptHash || r.kind === "member") continue;
       r.revoked_at = at;
       n++;
     }

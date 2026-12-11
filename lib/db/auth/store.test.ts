@@ -39,6 +39,10 @@ authServiceContract("Kysely (PGlite)", async () => {
       const rows = await db.selectFrom("access_log").select("id").where("family_id", "=", familyId).where("action", "=", "claim").execute();
       return rows.length;
     },
+    async memberLogs(familyId) {
+      const rows = await db.selectFrom("access_log").select(["actor_id", "action", "resource"]).where("family_id", "=", familyId).where("action", "<>", "claim").orderBy("id").execute();
+      return rows.map((r) => ({ actor: r.actor_id, action: r.action, resource: r.resource }));
+    },
     async dump() {
       const out: unknown[] = [];
       for (const t of TABLES) out.push(await db.selectFrom(t).selectAll().execute());
