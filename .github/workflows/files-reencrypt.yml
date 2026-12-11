@@ -19,9 +19,9 @@ on:
         type: boolean
         default: false
       scope:
-        description: "labs — только семьи лаборатории (сначала они), all — все семьи, кроме демо"
+        description: "labs — только семьи лаборатории (сначала они), all — все семьи, кроме демо, demo — только демо-семьи (Л1)"
         type: choice
-        options: [labs, all]
+        options: [labs, all, demo]
         default: labs
       max_calls:
         description: "Не больше стольких вызовов ручки (≈ 40 с каждый)"

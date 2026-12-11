@@ -1,7 +1,7 @@
 // А4-2 (#1019): перешифровка старых открытых файлов семей — порция за вызов. Зовёт workflow files-reencrypt (вход target
 // staging | prod, по умолчанию dry run) в цикле, пока next не станет null. Ключи семей есть только у приложения (ADR 0002
 // §4: KEK в GitHub не кладём) — поэтому работа здесь, а не на раннере. Секрет — «Authorization: Bearer CRON_SECRET».
-// Тело: { apply?: boolean (по умолчанию false — только счёт), after?: курсор из прошлого ответа, scope?: "labs" | "all" }.
+// Тело: { apply?: boolean (по умолчанию false — только счёт), after?: курсор из прошлого ответа, scope?: "labs" | "all" | "demo" }.
 // Ответ — только счётчики и курсор; ни id семей в отчёте workflow, ни путей, ни содержимого. В лог — только числа.
 import { NIL_UUID, reencryptStep, type ReencryptScope } from "@/lib/db/keys/ops";
 import { env } from "@/lib/env";
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { apply?: unknown; after?: unknown; scope?: unknown };
   const apply = body.apply === true;
   const after = typeof body.after === "string" && UUID.test(body.after) ? body.after.toLowerCase() : null;
-  const scope: ReencryptScope = body.scope === "all" ? "all" : "labs";
+  const scope: ReencryptScope = body.scope === "all" || body.scope === "demo" ? body.scope : "labs";
   const started = Date.now();
   try {
     const r = await reencryptStep({ apply, after: after === NIL_UUID ? null : after, scope, deadline: started + 40_000 });

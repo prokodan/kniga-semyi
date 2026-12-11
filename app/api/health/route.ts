@@ -8,7 +8,8 @@ import { pingDb } from "@/lib/db/ping";
 import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
-import { flagsOn } from "@/lib/flags";
+import { FLAGS, flagsOn } from "@/lib/flags";
+import { launchReadiness } from "@/lib/launch";
 import { mailDriver, mailMode } from "@/lib/mail";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
@@ -144,6 +145,13 @@ export async function GET(req: Request) {
       regions: { ...regionsHealth(), index_retry: indexRetry },
       // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
       files_enc: await filesEncHealth(new URL(req.url).searchParams.get("deep") === "1"),
+      // Л1 (docs/LAUNCH.md): готовность к запуску на домене — каждому флагу из FLAGS_ON (кроме языков v2+, они у всех)
+      // какие переменные и флаги нужны и заданы ли; только имена и булевы. ready + summary «готов к запуску: да / нет, не хватает: …»
+      launch: launchReadiness({
+        env: process.env,
+        flagsOn: flagsOn().filter((n) => !FLAGS[n].v2plus),
+        mailDriver: mailDriver(),
+      }),
       latency_ms: Date.now() - started,
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },

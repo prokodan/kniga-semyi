@@ -2,7 +2,7 @@
 // (target staging | prod, по умолчанию dry run) в цикле, пока next не станет null. Ключи семей есть только у приложения
 // (ADR 0002 §4: KEK в GitHub не кладём) — поэтому перекодировка здесь (ffmpeg-static в функции, next.config.ts), а не на
 // раннере. Секрет — «Authorization: Bearer CRON_SECRET».
-// Тело: { apply?: boolean (по умолчанию false — только счёт), after?: курсор из прошлого ответа, scope?: "labs" | "all" }.
+// Тело: { apply?: boolean (по умолчанию false — только счёт), after?: курсор из прошлого ответа, scope?: "labs" | "all" | "demo" }.
 // Или { story: { story, family, paths, region? } } — копия одной только что загруженной истории (сайт без очереди jobs_v2 зовёт
 // ручку после загрузки записи: ffmpeg лежит здесь и в тике, а не в функции загрузки).
 // Ответ — только счётчики, коды сбоев и курсор; ни путей в отчёте workflow, ни содержимого. В лог — только числа.
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   }
   const apply = body.apply === true;
   const after = parseCompatCursor(body.after);
-  const scope = body.scope === "all" ? "all" : "labs";
+  const scope = body.scope === "all" || body.scope === "demo" ? body.scope : "labs"; // demo — демо-семьи (питч, показ на сайте)
   const started = Date.now();
   try {
     // 20 минут записи ≈ 15 с перекодировки; новая перекодировка начинается, только если до срока ≥ 30 с (lib/media/compat.ts)
