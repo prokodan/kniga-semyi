@@ -1,7 +1,7 @@
 // А3б: область family — контрактные тесты «память = Kysely (PGlite)» для FamilyStore и ссылок семей (TokenRows),
 // журнал доступа, кэш ИИ и очередь пересборки; транзакция создания семьи (откат на середине); выбор адаптера.
 // Все миграции прогоняются в PGlite, значения читаются теми же парсерами, что в pg (docs/REPOSITORY.md §3).
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFamilyStore } from "@/lib/db/access";
@@ -215,7 +215,13 @@ describe("SqlFamilyStore: особенности пути SQL", () => {
 
 // ---------------------------------------------------------------- ссылки семей (TokenRows)
 
-type TokensMade = { rows: TokenRows; family: () => Promise<string>; seedLegacy: (familyId: string, token: string) => Promise<void> };
+type TokensMade = {
+  rows: TokenRows;
+  family: () => Promise<string>;
+  seedLegacy: (familyId: string, token: string) => Promise<void>;
+  /** Т9: аккаунт для личной ссылки участника (в базе — внешний ключ на accounts). */
+  account: () => Promise<string>;
+};
 
 function tokensContract(name: string, make: () => Promise<TokensMade>) {
   describe(`TokenRows: ${name}`, () => {
@@ -263,12 +269,46 @@ function tokensContract(name: string, make: () => Promise<TokensMade>) {
       expect(await svc(null).resolve(token)).toMatchObject({ familyId: fam }); // без перца — по-старому
       expect(await svc(null).serviceToken(fam)).toBe(token);
     });
+
+    it("Т9 (#1081): личная ссылка участника — одна и та же при каждом показе, своя у каждого; resolve отдаёт вид и аккаунт", async () => {
+      const fam = await m.family();
+      const [a, b] = [await m.account(), await m.account()];
+      const ta = await svc(PEPPER).memberToken(fam, a);
+      expect(ta).toMatch(/^[0-9a-f]{64}$/);
+      expect(await svc(PEPPER).memberToken(fam, a)).toBe(ta);
+      const tb = await svc(PEPPER).memberToken(fam, b);
+      expect(tb).not.toBe(ta);
+      expect(await svc(PEPPER).resolve(ta!)).toMatchObject({ familyId: fam, kind: "member", accountId: a });
+      expect(await svc(PEPPER).resolve(tb!)).toMatchObject({ familyId: fam, kind: "member", accountId: b });
+      // ссылка семьи — вид family, без аккаунта; ссылка киоска — kiosk
+      const family = await svc(PEPPER).issue(fam);
+      expect(await svc(PEPPER).resolve(family)).toMatchObject({ familyId: fam, kind: "family" });
+      expect(await svc(PEPPER).resolve((await svc(PEPPER).serviceToken(fam))!)).toMatchObject({ kind: "kiosk" });
+      // без перца личных ссылок нет — вызывающий берёт ссылку семьи
+      expect(await svc(null).memberToken(fam, a)).toBeNull();
+    });
+
+    it("Т9 (#1081): участника убрали — его личные ссылки отозваны, чужие и ссылка семьи работают; новая — другая", async () => {
+      const fam = await m.family();
+      const [a, b] = [await m.account(), await m.account()];
+      const ta = (await svc(PEPPER).memberToken(fam, a))!;
+      const tb = (await svc(PEPPER).memberToken(fam, b))!;
+      const family = await svc(PEPPER).issue(fam);
+      expect(await svc(PEPPER).revokeMember(fam, a)).toBe(1);
+      expect(await svc(PEPPER).resolve(ta)).toEqual({ revoked: true });
+      expect(await svc(PEPPER).resolve(tb)).toMatchObject({ accountId: b });
+      expect(await svc(PEPPER).resolve(family)).toMatchObject({ familyId: fam });
+      expect(await svc(PEPPER).revokeMember(fam, a)).toBe(0);
+      const again = await svc(PEPPER).memberToken(fam, a);
+      expect(again).not.toBe(ta);
+      expect(await svc(PEPPER).resolve(again!)).toMatchObject({ accountId: a });
+    });
   });
 }
 
 tokensContract("память", async () => {
   const rows = new MemoryTokenRows();
-  return { rows, family: async () => randomUUID(), seedLegacy: async (id, t) => void rows.legacy.set(id, t) };
+  return { rows, family: async () => randomUUID(), seedLegacy: async (id, t) => void rows.legacy.set(id, t), account: async () => randomUUID() };
 });
 tokensContract("Kysely (PGlite)", async () => {
   await db.deleteFrom("families").execute();
@@ -276,6 +316,14 @@ tokensContract("Kysely (PGlite)", async () => {
     rows: new SqlTokenRows(db),
     family: async () => (await db.insertInto("families").values({ name: "Т", access_token: null }).returning("id").executeTakeFirstOrThrow()).id,
     seedLegacy: async (id, t) => void (await db.updateTable("families").set({ access_token: t }).where("id", "=", id).execute()),
+    account: async () =>
+      (
+        await db
+          .insertInto("accounts")
+          .values({ email_hmac: randomBytes(32).toString("hex"), email_enc: "v1.1.AAAAAAAAAAAAAAAA.BBBB" })
+          .returning("id")
+          .executeTakeFirstOrThrow()
+      ).id,
   };
 });
 

@@ -16,6 +16,7 @@ import { env } from "@/lib/env";
 import {
   derivedLinkToken,
   hashToken,
+  memberLinkToken,
   HASH_RE,
   newToken,
   parsePepper,
@@ -56,6 +57,16 @@ export interface TokenRows {
   legacyToken(familyId: string): Promise<string | null>;
   /** families.access_token := значение (null — обнулить). */
   setLegacy(familyId: string, token: string | null): Promise<void>;
+  // Т9 (#1081): личные ссылки участников (kind member, колонка account_id — миграция 20261211180000). Колонку читают только
+  // эти методы: byHash / active её не выбирают — до migrate вход по ссылке семьи не ломается.
+  /** Аккаунт личной ссылки (строка kind member); нет — null. */
+  accountOf(id: string): Promise<string | null>;
+  /** Записать личную ссылку участника (конфликт по token_hash — молча). */
+  insertMember(row: { id: string; family_id: string; token_hash: string; account_id: string }): Promise<void>;
+  /** Действующие личные ссылки участника в семье. */
+  activeMember(familyId: string, accountId: string): Promise<TokenRow[]>;
+  /** Отозвать личные ссылки участника в семье; сколько. */
+  revokeMember(familyId: string, accountId: string, at: string): Promise<number>;
 }
 
 /** Таблицы family_tokens ещё нет (код выложен раньше, чем workflow migrate применил миграцию) — работаем по-старому. */
@@ -66,7 +77,8 @@ export class TokenTableMissing extends Error {
   }
 }
 
-export type Resolved = { familyId: string; tokenId: string | null } | { revoked: true } | null;
+/** kind — вид ссылки (family / kiosk / member); accountId — у личной ссылки участника (Т9). */
+export type Resolved = { familyId: string; tokenId: string | null; kind?: string; accountId?: string | null } | { revoked: true } | null;
 
 export interface TokenConfig {
   pepper: string | null;
@@ -92,7 +104,7 @@ export class TokenService {
     if (!token) return null;
     if (!this.cfg.pepper) {
       const id = await this.rows.legacyFamilyId(token);
-      return id ? { familyId: id, tokenId: null } : null;
+      return id ? { familyId: id, tokenId: null, kind: "family" } : null;
     }
     const hash = hashToken(token, this.cfg.pepper);
     let row: TokenRow | null;
@@ -101,7 +113,7 @@ export class TokenService {
     } catch (e) {
       if (!(e instanceof TokenTableMissing)) throw e;
       const id = await this.rows.legacyFamilyId(token);
-      return id ? { familyId: id, tokenId: null } : null;
+      return id ? { familyId: id, tokenId: null, kind: "family" } : null;
     }
     if (row) {
       if (row.revoked_at) return { revoked: true };
@@ -109,14 +121,19 @@ export class TokenService {
       if (!row.last_used_at || now.getTime() - Date.parse(row.last_used_at) > TOUCH_EVERY_MS) {
         await this.rows.touch(row.id, now.toISOString()).catch(() => undefined); // метка использования не критична
       }
-      return { familyId: row.family_id, tokenId: row.id };
+      if (row.kind === "member") {
+        const accountId = await this.rows.accountOf(row.id);
+        // личная ссылка без аккаунта (аккаунт удалён — строка уходит каскадом; гонка) — как отозванная
+        return accountId ? { familyId: row.family_id, tokenId: row.id, kind: "member", accountId } : { revoked: true };
+      }
+      return { familyId: row.family_id, tokenId: row.id, kind: row.kind };
     }
     // Переходный путь: семья ещё не перенесена (или строку вставил тест / seed напрямую)
     const legacy = await this.rows.legacyFamilyId(token);
     if (!legacy) return null;
     const id = randomUUID();
     await this.rows.insert({ id, family_id: legacy, token_hash: hash, kind: "family" }).catch(() => undefined);
-    return { familyId: legacy, tokenId: null };
+    return { familyId: legacy, tokenId: null, kind: "family" };
   }
 
   /** Токен подходит семье: служебный (CRON_SECRET) или действующая ссылка этой семьи. */
@@ -203,6 +220,27 @@ export class TokenService {
     await this.rows.insert({ id, family_id: familyId, token_hash: hashToken(token, this.cfg.pepper), kind: "kiosk" });
     return token;
   }
+
+  /**
+   * Т9 (#1081): личная ссылка участника (кабинет → «Открыть книгу»): выводится из id строки kind member (memberLinkToken).
+   * Нет действующей строки — создаём. null — режим legacy (перца нет): вызывающий берёт ссылку семьи, как раньше.
+   */
+  async memberToken(familyId: string, accountId: string): Promise<string | null> {
+    if (!this.cfg.pepper) return null;
+    const rows = await this.rows.activeMember(familyId, accountId);
+    const first = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    if (first) return memberLinkToken(this.cfg.pepper, first.id);
+    const id = randomUUID();
+    const token = memberLinkToken(this.cfg.pepper, id);
+    await this.rows.insertMember({ id, family_id: familyId, token_hash: hashToken(token, this.cfg.pepper), account_id: accountId });
+    return token;
+  }
+
+  /** Т9: участника убрали — его личные ссылки в этой книге больше не открывают её («ссылка устарела»). */
+  async revokeMember(familyId: string, accountId: string): Promise<number> {
+    if (!this.cfg.pepper) return 0;
+    return this.rows.revokeMember(familyId, accountId, this.now().toISOString());
+  }
 }
 
 // ---------------- Supabase ----------------
@@ -261,12 +299,44 @@ export class SupabaseTokenRows implements TokenRows {
     const { error } = await this.db.from("families").update({ access_token: token }).eq("id", familyId);
     if (error) throw new Error(`ссылка семьи: ${error.code ?? "db"}`);
   }
+  async accountOf(id: string) {
+    const { data, error } = await this.db.from("family_tokens").select("account_id").eq("id", id).maybeSingle();
+    if (error) throw tableError("личная ссылка", error);
+    return (data as { account_id: string | null } | null)?.account_id ?? null;
+  }
+  async insertMember(row: { id: string; family_id: string; token_hash: string; account_id: string }) {
+    const { error } = await this.db.from("family_tokens").upsert({ ...row, kind: "member" }, { onConflict: "token_hash", ignoreDuplicates: true });
+    if (error) throw tableError("запись личной ссылки", error);
+  }
+  async activeMember(familyId: string, accountId: string) {
+    const { data, error } = await this.db
+      .from("family_tokens")
+      .select(COLS)
+      .eq("family_id", familyId)
+      .eq("kind", "member")
+      .eq("account_id", accountId)
+      .is("revoked_at", null);
+    if (error) throw tableError("личные ссылки", error);
+    return (data ?? []) as TokenRow[];
+  }
+  async revokeMember(familyId: string, accountId: string, at: string) {
+    const { data, error } = await this.db
+      .from("family_tokens")
+      .update({ revoked_at: at })
+      .eq("family_id", familyId)
+      .eq("kind", "member")
+      .eq("account_id", accountId)
+      .is("revoked_at", null)
+      .select("id");
+    if (error) throw tableError("отзыв личных ссылок", error);
+    return (data ?? []).length;
+  }
 }
 
 // ---------------- память (тесты) ----------------
 
 export class MemoryTokenRows implements TokenRows {
-  rows = new Map<string, TokenRow & { token_hash: string }>();
+  rows = new Map<string, TokenRow & { token_hash: string; account_id?: string | null }>();
   /** id семьи → families.access_token */
   legacy = new Map<string, string | null>();
 
@@ -303,6 +373,27 @@ export class MemoryTokenRows implements TokenRows {
   }
   async setLegacy(familyId: string, token: string | null) {
     this.legacy.set(familyId, token);
+  }
+  async accountOf(id: string) {
+    return this.rows.get(id)?.account_id ?? null;
+  }
+  async insertMember(row: { id: string; family_id: string; token_hash: string; account_id: string }) {
+    if ([...this.rows.values()].some((x) => x.token_hash === row.token_hash)) return;
+    this.rows.set(row.id, { ...row, kind: "member", created_at: new Date().toISOString(), revoked_at: null, last_used_at: null });
+  }
+  async activeMember(familyId: string, accountId: string) {
+    return [...this.rows.values()]
+      .filter((r) => r.family_id === familyId && r.kind === "member" && r.account_id === accountId && !r.revoked_at)
+      .map(({ account_id: _a, ...r }) => structuredClone(r));
+  }
+  async revokeMember(familyId: string, accountId: string, at: string) {
+    let n = 0;
+    for (const r of this.rows.values()) {
+      if (r.family_id !== familyId || r.kind !== "member" || r.account_id !== accountId || r.revoked_at) continue;
+      r.revoked_at = at;
+      n++;
+    }
+    return n;
   }
 }
 

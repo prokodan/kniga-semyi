@@ -1,12 +1,13 @@
 // S1б: POST /api/auth/code { email, purpose: login | claim | reauth, token? } — отправить код на почту.
 // 202 { resendAfterSec, devCode? } — одинаково для новой и знакомой почты; cookie ks_login (challenge, 15 мин).
-// claim — token ссылки семьи: можно ли этой почте стать владельцем (Р8) проверяется до письма.
+// claim — token ссылки семьи: можно ли этой почте стать владельцем (Р8) проверяется до письма. Ссылка — через lib/authz
+// (#1016 п. 5: requireFamilyActor(token, "read")); нет / неверная / книга удаляется — 404 no_family, как раньше.
 // devCode — только адаптер писем dev вне Production (staging, локально): код показывается на экране.
 // 409 other_region { redirect } — А2г-2: аккаунт в другом регионе (regions_v1 + REGION_HOSTS), вход — на хосте региона.
 // Флаг accounts_v1; выключен — 404.
 import { headers } from "next/headers";
 import { clientIp, devCodeAllowed, setLoginChallenge } from "@/lib/auth/server";
-import { getFamilyStore } from "@/lib/db/access";
+import { requireFamilyActor } from "@/lib/authz/server";
 import { loginRegionUrl } from "@/lib/regions/redirect";
 import { body, gate, json, mailFailed, minutes, serverError, str } from "../_lib/http";
 
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
     }
     let familyId: string | null = null;
     if (purpose === "claim") {
-      const view = str(b.token) ? await getFamilyStore().getFamilyByToken(str(b.token)) : null;
+      const view = str(b.token) ? await requireFamilyActor(str(b.token), "read").then((r) => r.view, () => null) : null;
       if (!view) return json({ error: "no_family", message: "Ссылка книги не подходит. Откройте её ещё раз из сообщения." }, 404);
       familyId = view.family.id;
     }

@@ -1,7 +1,9 @@
 // S1в (ADR 0003 §2 и §4, AUTH.md §7): кто пришёл (Actor) и что он хочет сделать (Need). Чистые типы — без окружения.
 //
 // Сегодня роли берутся так (путь к аккаунтам — docs/AUTHZ.md §5):
-//   link        — ссылка семьи с токеном (families / family_tokens), права редактора (Р7);
+//   link        — ссылка семьи с токеном (families / family_tokens). Т9 (решение Данила 11.12, флаг accounts_v1): у книги с
+//                 владельцем ссылка — роль «рассказчик» (narrator: чтение, запись, правки); у книги без владельца — как раньше,
+//                 права редактора (Р7, переходный период — пока книгу не привяжут к аккаунту);
 //   member      — аккаунт в семье (family_members, S1б, флаг accounts_v1); fresh — код не старше 10 минут;
 //   center      — CENTER_PIN → администратор центра; KIOSK_PIN → волонтёр (одна организация — АКНЦ);
 //   operator    — пока ни один вход не даёт эту роль: заготовка под учётные записи staff (волна А5);
@@ -17,7 +19,7 @@ export type OrgRole = "org_admin" | "volunteer";
 export const CENTER_ORG = "aknc";
 
 export type Actor =
-  | { kind: "link"; familyId: string }
+  | { kind: "link"; familyId: string; narrator?: boolean }
   | { kind: "member"; familyId: string; role: FamilyRole; accountId: string; fresh: boolean }
   | { kind: "center"; orgId: string; role: OrgRole; via: "pin"; volunteerId?: string | null }
   | { kind: "operator"; staffId: string; via: "pin" | "staff" }

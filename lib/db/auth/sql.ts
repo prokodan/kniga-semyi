@@ -1,7 +1,7 @@
 // S1б: хранилище входа на Kysely (новая область — сразу на обычном Postgres, без supabase-js; docs/REPOSITORY.md).
 // Контракт — AuthStore (lib/auth/store.ts), тот же, что у MemoryAuthStore; контрактный тест — store.test.ts (PGlite).
 // Ошибки — «<таблица>: <текст>», без почт и кодов (в базе их и нет — только HMAC и шифртекст).
-import type { AccountRow, AuthStore, CodeRow, EmailChangeRow, FamilyBrief, MyFamily, PurgeCounts, SessionRow } from "@/lib/auth/store";
+import type { AcceptOutcome, AccountRow, AuthStore, CodeRow, EmailChangeRow, FamilyBrief, InviteRow, MemberRow, MyFamily, PurgeCounts, SessionRow } from "@/lib/auth/store";
 import type { RateScope } from "@/lib/auth/core";
 import type { FamilyRole } from "@/lib/auth/roles";
 import { withTx, type DbOrTx } from "@/lib/db/sql/core";
@@ -19,6 +19,8 @@ const ACCOUNT_COLS = ["id", "email_hmac", "email_enc", "created_at", "last_login
 const SESSION_COLS = ["id", "account_id", "device", "created_at", "last_seen_at", "reauth_at", "expires_at", "max_expires_at", "revoked_at"] as const;
 
 const CHANGE_COLS = ["id", "account_id", "session_id", "new_email_hmac", "new_email_enc", "old_code_hmac", "new_code_hmac", "attempts", "created_at", "expires_at", "used_at"] as const;
+
+const INVITE_COLS = ["id", "family_id", "email_hmac", "email_enc", "code_hmac", "role", "invited_by", "attempts", "created_at", "expires_at", "accepted_at", "revoked_at"] as const;
 
 const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505";
 
@@ -359,5 +361,130 @@ export class SqlAuthStore implements AuthStore {
         .execute(),
     );
     return rows as MyFamily[];
+  }
+
+  // ── Т9 (#1080): участники и приглашения соавторов ──
+
+  async familyMembers(familyId: string): Promise<MemberRow[]> {
+    const rows = await tagged("family_members", () =>
+      this.db
+        .selectFrom("family_members as m")
+        .innerJoin("accounts as a", "a.id", "m.account_id")
+        .select(["m.account_id", "m.role", "a.email_hmac", "a.email_enc", "m.created_at"])
+        .where("m.family_id", "=", familyId)
+        .orderBy((eb) => eb.case().when("m.role", "=", "owner").then(0).else(1).end())
+        .orderBy("m.created_at", "asc")
+        .limit(50)
+        .execute(),
+    );
+    return rows as MemberRow[];
+  }
+
+  async openInvites(familyId: string, now: string): Promise<InviteRow[]> {
+    const rows = await tagged("family_invites", () =>
+      this.db
+        .selectFrom("family_invites")
+        .select(INVITE_COLS)
+        .where("family_id", "=", familyId)
+        .where("accepted_at", "is", null)
+        .where("revoked_at", "is", null)
+        .where("expires_at", ">", now)
+        .orderBy("created_at", "desc")
+        .limit(50)
+        .execute(),
+    );
+    return rows as InviteRow[];
+  }
+
+  async openInvitesFor(emailHmac: string, now: string): Promise<InviteRow[]> {
+    const rows = await tagged("family_invites", () =>
+      this.db
+        .selectFrom("family_invites")
+        .select(INVITE_COLS)
+        .where("email_hmac", "=", emailHmac)
+        .where("accepted_at", "is", null)
+        .where("revoked_at", "is", null)
+        .where("expires_at", ">", now)
+        .limit(20)
+        .execute(),
+    );
+    return rows as InviteRow[];
+  }
+
+  async insertInvite(row: Omit<InviteRow, "attempts" | "accepted_at" | "revoked_at">, at: string) {
+    await tagged("family_invites", () =>
+      withTx(this.db, async (tx) => {
+        await tx
+          .updateTable("family_invites")
+          .set({ revoked_at: at })
+          .where("family_id", "=", row.family_id)
+          .where("email_hmac", "=", row.email_hmac)
+          .where("accepted_at", "is", null)
+          .where("revoked_at", "is", null)
+          .execute();
+        await tx.insertInto("family_invites").values(row).execute();
+      }),
+    );
+  }
+
+  async bumpInvites(emailHmac: string, at: string) {
+    const rows = await tagged("family_invites", () =>
+      this.db
+        .updateTable("family_invites")
+        .set((eb) => ({
+          attempts: eb.fn<number>("least", [eb.lit(5), eb("attempts", "+", 1)]),
+          revoked_at: eb.case().when("attempts", ">=", 4).then(at).else(eb.ref("revoked_at")).end(),
+        }))
+        .where("email_hmac", "=", emailHmac)
+        .where("accepted_at", "is", null)
+        .where("revoked_at", "is", null)
+        .returning("attempts")
+        .execute(),
+    );
+    return rows.reduce((m, r) => Math.max(m, r.attempts), 0);
+  }
+
+  async acceptInvite(id: string, accountId: string, at: string): Promise<AcceptOutcome> {
+    return tagged("family_invites", () =>
+      withTx(this.db, async (tx) => {
+        const inv = await tx
+          .updateTable("family_invites")
+          .set({ accepted_at: at, accepted_by: accountId })
+          .where("id", "=", id)
+          .where("accepted_at", "is", null)
+          .where("revoked_at", "is", null)
+          .returning(["family_id", "role", "invited_by"])
+          .executeTakeFirst();
+        if (!inv) return "gone" as const;
+        const added = await tx
+          .insertInto("family_members")
+          .values({ family_id: inv.family_id, account_id: accountId, role: inv.role, invited_by: inv.invited_by, created_at: at })
+          .onConflict((oc) => oc.columns(["family_id", "account_id"]).doNothing())
+          .returning("account_id")
+          .executeTakeFirst();
+        return added ? ("ok" as const) : ("already" as const);
+      }),
+    );
+  }
+
+  async revokeInvite(familyId: string, id: string, at: string) {
+    const r = await tagged("family_invites", () =>
+      this.db
+        .updateTable("family_invites")
+        .set({ revoked_at: at })
+        .where("id", "=", id)
+        .where("family_id", "=", familyId)
+        .where("accepted_at", "is", null)
+        .where("revoked_at", "is", null)
+        .executeTakeFirst(),
+    );
+    return Number(r.numUpdatedRows) > 0;
+  }
+
+  async removeMember(familyId: string, accountId: string) {
+    const r = await tagged("family_members", () =>
+      this.db.deleteFrom("family_members").where("family_id", "=", familyId).where("account_id", "=", accountId).where("role", "<>", "owner").executeTakeFirst(),
+    );
+    return Number(r.numDeletedRows) > 0;
   }
 }

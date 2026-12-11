@@ -140,6 +140,21 @@ describe("S2d: шаблоны deletion_scheduled и export_ready", () => {
   });
 });
 
+describe("Т9 (#1080): письмо-приглашение соавтора", () => {
+  it("код и адрес входа; без ссылки с токеном семьи, без названия книги", () => {
+    const r = render("invite", { code: "K7QH-M2XP", days: 7, url: "https://kniga.example/account/invite", masked: "a•••@m•••.ru" });
+    expect(r.subject).toContain("соавтором");
+    expect(r.text).toContain("K7QH-M2XP");
+    expect(r.text).toContain("/account/invite");
+    expect(r.text).toContain("a•••@m•••.ru");
+    expect(r.text).not.toMatch(/\/f\/|\/record\/|token|[0-9a-f]{64}/);
+  });
+  it("код в письме — шаблон с кодом: в очередь повторов не попадает", async () => {
+    const { CODE_TEMPLATES } = await import("./port");
+    expect(CODE_TEMPLATES.has("invite")).toBe(true);
+  });
+});
+
 describe("Т7а (#1037): письмо «у книги новая ссылка»", () => {
   it("без самой ссылки и токена: вход в кабинет и что делать, если это были не вы", () => {
     const url = "https://kniga.example/login?next=%2Faccount%2Fbooks%2F11111111-2222-3333-4444-555555555555";

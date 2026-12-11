@@ -18,7 +18,7 @@ function routes(dir: string): string[] {
 
 /** Проверка через lib/authz — видна по вызову. */
 const AUTHZ: [string, RegExp][] = [
-  ["семья: requireFamily / requireFamilyActor / requireFamilyDanger", /\brequireFamily(Actor|Danger)?\(/],
+  ["семья: requireFamily / requireFamilyActor / requireFamilyDanger / requireFamilyLink", /\brequireFamily(Actor|Danger|Link)?\(/],
   ["центр: requireCenterApi", /\brequireCenterApi\(/],
   ["киоск: requireKioskApi", /\brequireKioskApi\(/],
   ["сотрудник: isAdmin / requireActor", /\b(isAdmin|requireActor)\(/],
@@ -27,23 +27,11 @@ const AUTHZ: [string, RegExp][] = [
 /** Фоновые и служебные: общий секрет (system:<задача>, AUTH.md §7 — «без изменений»). */
 const SYSTEM = /\bcronAuthorized\(/;
 
-/** Токен семьи проверяет доменный слой (lib/interview, lib/pipeline, lib/voice, lib/db/access) — перенос в authz: А3-3/4. */
-const DOMAIN: Record<string, string> = {
-  "app/api/sessions/route.ts": "interview.startSession — токен семьи",
-  "app/api/sessions/[id]/answer/route.ts": "interview.submitAnswer — токен семьи",
-  "app/api/sessions/[id]/leave/route.ts": "interview — токен семьи",
-  "app/api/sessions/[id]/line/route.ts": "interview.questionLine — токен семьи",
-  "app/api/sessions/[id]/skip/route.ts": "interview — токен семьи",
-  "app/api/stories/[id]/route.ts": "pipeline.view — токен семьи",
-  "app/api/stories/[id]/edit/route.ts": "planDraftNames / saveDraft — токен семьи",
-  "app/api/stories/[id]/process/route.ts": "pipeline.runStep — токен семьи или служебный токен",
-  "app/api/stories/[id]/followup/route.ts": "familyRefByToken — токен семьи",
-  "app/api/chapter-status/route.ts": "familyRefByToken — токен семьи",
-  "app/api/voice/speak/route.ts": "voiceFamily — токен семьи",
-  "app/api/voice/metric/route.ts": "voiceFamily — токен семьи",
-  "app/api/voice/upcoming/route.ts": "voiceFamily — токен семьи",
-  "app/api/welcome/route.ts": "getFamilyByToken — токен семьи (нет семьи — 404, а не 403)",
-};
+/**
+ * Токен семьи проверяет доменный слой (lib/interview, lib/pipeline, lib/voice) — Т9 (#1016 п. 6): список пуст, все 14 ручек
+ * идут через lib/authz (requireFamilyLink / requireFamilyActor). Новую ручку сюда не добавлять — добавить проверку.
+ */
+const DOMAIN: Record<string, string> = {};
 
 /** Свои секреты и подписи (не роль, а канал): вебхуки, бот, обмен расходами ИИ. */
 const SECRET: Record<string, string> = {
@@ -61,7 +49,6 @@ const SECRET: Record<string, string> = {
 const PUBLIC: Record<string, string> = {
   "app/api/health/route.ts": "живость; секретов и ПД в ответе нет",
   "app/api/families/route.ts": "создание книги — ссылка выдаётся здесь",
-  "app/api/auth/code/route.ts": "запрос кода (S1б): лимиты почты и IP, Origin; для claim — токен ссылки",
   "app/api/auth/verify/route.ts": "проверка кода (S1б): challenge-cookie браузера",
   "app/api/auth/logout/route.ts": "выход: гасит свою сессию",
   "app/api/auth/logout-all/route.ts": "S1в: «Выйти везде» — только сессии своего аккаунта (вход по cookie ks_session, Origin)",
@@ -101,6 +88,20 @@ describe("сторож: у каждой ручки app/api есть провер
     expect(stale).toEqual([]);
   });
 
+  it("Т9 (#1016 п. 6): ручки с токеном семьи (x-family-token / familyToken) — через authz, а не доменный слой", () => {
+    expect(Object.keys(DOMAIN)).toEqual([]);
+    const byToken = files.filter((f) => /x-family-token|\bfamilyToken\(/.test(readFileSync(join(ROOT, f), "utf8")));
+    expect(byToken.length).toBeGreaterThan(10);
+    const bad = byToken.filter((f) => !(classify(f, readFileSync(join(ROOT, f), "utf8")) ?? "").startsWith("authz: "));
+    expect(bad, "ручка читает токен семьи без lib/authz").toEqual([]);
+  });
+
+  it("сторож ловит новую ручку без authz: ручка без проверки и без записи — не классифицируется", () => {
+    const src = 'export async function GET(req: Request) { return Response.json(await interview.view(req.headers.get("x-family-token"))); }';
+    expect(classify("app/api/new-thing/route.ts", src)).toBeNull();
+    expect(classify("app/api/new-thing/route.ts", src.replace("return", 'await requireFamilyLink(t, "read"); return'))).toMatch(/^authz: семья/);
+  });
+
   it("все ручки семьи с ресурсом в пути [token] и [familyId] — через authz", () => {
     const pathFamily = files.filter((f) => /\/(families\/\[token\]|books\/\[familyId\])\//.test(f));
     expect(pathFamily.length).toBeGreaterThan(0);
@@ -109,6 +110,11 @@ describe("сторож: у каждой ручки app/api есть провер
 
   it("requireFamily везде с действием (read / record / edit / pay)", () => {
     const bare = files.filter((f) => /\brequireFamily\([^(),]*(\([^()]*\))?[^(),]*\)/.test(readFileSync(join(ROOT, f), "utf8")));
+    expect(bare).toEqual([]);
+  });
+
+  it("Т9: requireFamilyLink / requireFamilyActor — всегда с действием", () => {
+    const bare = files.filter((f) => /\brequireFamily(Link|Actor)\([^(),]*(\([^()]*\))?[^(),]*\)/.test(readFileSync(join(ROOT, f), "utf8")));
     expect(bare).toEqual([]);
   });
 });

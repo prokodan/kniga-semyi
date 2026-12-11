@@ -17,7 +17,44 @@ vi.mock("next/navigation", () => ({
 
 type Session = { accountId: string; fresh: boolean; service: { role: (f: string, a: string) => Promise<string | null> } };
 const account: { current: Session | null } = { current: null };
-vi.mock("@/lib/auth/server", () => ({ currentAccount: async () => account.current }));
+// Т9: флаг accounts_v1, владелец книги и участники — подменные (роль по аккаунту и семье)
+const accounts = { on: false, owner: new Set<string>(), roles: new Map<string, string>() };
+vi.mock("@/lib/auth/server", () => ({
+  currentAccount: async () => account.current,
+  accountsOn: () => accounts.on,
+  authService: () => ({
+    ok: true,
+    service: {
+      role: async (f: string, a: string) => accounts.roles.get(`${f}:${a}`) ?? null,
+      hasOwner: async (f: string) => accounts.owner.has(f),
+    },
+  }),
+}));
+// Т9: вид ссылки — подменный для личной ссылки участника (kind member); иначе — как в памяти (ссылка семьи)
+const links = new Map<string, { familyId: string; kind: string; accountId: string | null }>();
+vi.mock("@/lib/db/access", async (orig) => {
+  const real = await orig<typeof import("@/lib/db/access")>();
+  return {
+    ...real,
+    linkByToken: async (t: string) => links.get(t) ?? real.linkByToken(t),
+    familyIdByToken: async (t: string) => links.get(t)?.familyId ?? real.familyIdByToken(t),
+    getFamilyStore: () => {
+      const store = real.getFamilyStore();
+      return new Proxy(store, {
+        get(target, prop) {
+          if (prop === "getFamilyByToken") {
+            return async (t: string) => {
+              const l = links.get(t);
+              return l ? target.getFamilyById(l.familyId) : target.getFamilyByToken(t);
+            };
+          }
+          const v = Reflect.get(target, prop, target);
+          return typeof v === "function" ? v.bind(target) : v;
+        },
+      });
+    },
+  };
+});
 
 import { makeSessionToken, ADMIN_COOKIE } from "@/app/admin/ai/_lib/pin";
 import { CENTER_COOKIE, makeCenterToken } from "@/app/api/center/_lib/pin";
@@ -29,7 +66,7 @@ import { requireCenter, requireCenterApi } from "@/app/api/center/_lib/http";
 import { isKiosk, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { requireKioskApi } from "@/app/api/kiosk/_lib/http";
 import { AccessError, getFamilyStore } from "@/lib/db/access";
-import { AuthzError, familyForAction, requireActor, requireFamilyDanger, requireMemberAction } from "./server";
+import { AuthzError, familyForAction, requireActor, requireFamilyActor, requireFamilyDanger, requireFamilyLink, requireMemberAction } from "./server";
 
 const ENV = { ADMIN_PIN: "admin-pin-1", CENTER_PIN: "center-pin-2", KIOSK_PIN: "kiosk-pin-3" };
 
@@ -50,6 +87,10 @@ async function newFamily() {
 beforeEach(() => {
   jar.clear();
   account.current = null;
+  accounts.on = false;
+  accounts.owner.clear();
+  accounts.roles.clear();
+  links.clear();
   for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
   vi.stubEnv("DATABASE_URL", "");
   vi.stubEnv("SUPABASE_URL", "");
@@ -193,5 +234,86 @@ describe("S3a: familyForAction — server actions семьи через authz", 
     const { token } = await newFamily();
     expect(await familyForAction(token, "delete")).toBeNull();
     expect(await familyForAction(token, "export")).toBeNull();
+  });
+});
+
+describe("Т9: роль «рассказчик» по ссылке, переходный период, роль по членству (флаг accounts_v1)", () => {
+  const ACTIONS = ["read", "record", "edit", "pay"] as const;
+  const verdicts = async (token: string) =>
+    Promise.all(ACTIONS.map((a) => requireFamilyActor(token, a).then(() => "ok", (e: unknown) => (e instanceof AuthzError ? e.verdict : String(e)))));
+  const session = (accountId: string, fresh = true): Session => ({ accountId, fresh, service: { role: async () => null } });
+
+  it("флаг выключен — ссылка как раньше, даже у книги с владельцем (оплата по ссылке есть)", async () => {
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    expect(await verdicts(f.token)).toEqual(["ok", "ok", "ok", "ok"]);
+  });
+
+  it("переходный период: у книги нет владельца — ссылка сохраняет прежние права, включая оплату", async () => {
+    accounts.on = true;
+    const f = await newFamily();
+    expect(await verdicts(f.token)).toEqual(["ok", "ok", "ok", "ok"]);
+  });
+
+  it("у книги есть владелец — ссылка = рассказчик: запись, чтение, правки; оплата — need_owner (403)", async () => {
+    accounts.on = true;
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    expect(await verdicts(f.token)).toEqual(["ok", "ok", "ok", "need_owner"]);
+    const res = errorResponse(await requireFamilyActor(f.token, "pay").catch((x: unknown) => x));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("need_owner");
+  });
+
+  it("вошёл владелец — по той же ссылке оплата есть; соавтор — без оплаты, запись есть", async () => {
+    accounts.on = true;
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    account.current = { ...session("acc-owner"), service: { role: async () => "owner" } };
+    expect(await verdicts(f.token)).toEqual(["ok", "ok", "ok", "ok"]);
+    account.current = { ...session("acc-co"), service: { role: async () => "editor" } };
+    expect(await verdicts(f.token)).toEqual(["ok", "ok", "ok", "need_owner"]);
+    // вошёл чужой аккаунт (не участник) — как ссылка: рассказчик
+    account.current = session("acc-stranger");
+    expect(await verdicts(f.token)).toEqual(["ok", "ok", "ok", "need_owner"]);
+  });
+
+  it("личная ссылка участника (#1081): права — роль участника; участника убрали — ссылка не подходит", async () => {
+    accounts.on = true;
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    const personal = "a".repeat(64);
+    links.set(personal, { familyId: f.id, kind: "member", accountId: "acc-co" });
+    accounts.roles.set(`${f.id}:acc-co`, "editor");
+    expect(await verdicts(personal)).toEqual(["ok", "ok", "ok", "need_owner"]);
+    const owner = "b".repeat(64);
+    links.set(owner, { familyId: f.id, kind: "member", accountId: "acc-owner" });
+    accounts.roles.set(`${f.id}:acc-owner`, "owner");
+    expect(await verdicts(owner)).toEqual(["ok", "ok", "ok", "ok"]);
+    // свежесть кода — только если вошёл тот же аккаунт
+    account.current = session("acc-owner", true);
+    await expect(requireFamilyActor(owner, "export")).resolves.toMatchObject({ actor: { kind: "member", role: "owner", fresh: true } });
+    account.current = session("acc-other", true);
+    await expect(requireFamilyActor(owner, "export")).rejects.toMatchObject({ verdict: "need_reauth" });
+    account.current = null;
+    accounts.roles.delete(`${f.id}:acc-co`);
+    const e = await requireFamilyActor(personal, "record").catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(AccessError);
+    expect(errorResponse(e).status).toBe(403);
+  });
+
+  it("requireFamilyLink (#1016 п. 6): без ссылки, неверная — прежние 403; верная — id семьи и право", async () => {
+    await expect(requireFamilyLink(undefined, "read")).rejects.toMatchObject({ code: "forbidden", message: "Нужна ссылка семьи" });
+    await expect(requireFamilyLink("0".repeat(64), "record")).rejects.toMatchObject({ code: "forbidden", message: expect.stringMatching(/Ссылка семьи не подходит/) });
+    accounts.on = true;
+    const f = await newFamily();
+    await expect(requireFamilyLink(f.token, "record")).resolves.toMatchObject({ familyId: f.id, actor: { kind: "link" } });
+    accounts.owner.add(f.id);
+    await expect(requireFamilyLink(f.token, "edit")).resolves.toMatchObject({ actor: { kind: "link", narrator: true } });
+    await expect(requireFamilyLink(f.token, "pay")).rejects.toMatchObject({ verdict: "need_owner" });
+    // read — без чтения аккаунта (лёгкие ручки опроса)
+    account.current = { ...session("acc-v"), service: { role: async () => "viewer" } };
+    await expect(requireFamilyLink(f.token, "read")).resolves.toMatchObject({ familyId: f.id });
+    await expect(requireFamilyLink(f.token, "record")).rejects.toMatchObject({ verdict: "forbidden" });
   });
 });

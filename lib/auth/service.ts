@@ -21,10 +21,16 @@ import {
   codeHmac,
   emailHmac,
   emailInText,
+  INVITE_MAX_ATTEMPTS,
+  INVITE_TTL_MS,
+  cleanInviteCode,
+  formatInviteCode,
+  inviteCodeHmac,
   ipHash,
   isEmail,
   maskEmail,
   newCode,
+  newInviteCode,
   newSecret,
   normalizeEmail,
   rateCheck,
@@ -38,7 +44,7 @@ import {
 } from "./core";
 import type { AuthKeys } from "./config";
 import { decryptField, emailAad, encryptField } from "./crypto";
-import { claimDecision, type ClaimVerdict } from "./roles";
+import { claimDecision, type ClaimVerdict, type FamilyRole } from "./roles";
 import type { AuthStore, FamilyBrief } from "./store";
 
 export type Purpose = "login" | "claim" | "reauth";
@@ -91,6 +97,36 @@ export type EmailChangeResult =
   | { ok: false; error: "invalid" | "expired" | "locked" | "taken" }
   | { ok: false; error: "wrong"; left: number }
   | { ok: false; error: "rate_limited"; retryAfterSec: number };
+
+/** Т9 (#1080): приглашение соавтора. shown — код на экране (только адаптер dev, не в Production). */
+export type InviteResult =
+  | { ok: true; masked: string; shown?: string }
+  | { ok: false; error: "invalid_email" | "self" | "member" | "too_many" }
+  | { ok: false; error: "rate_limited"; retryAfterSec: number }
+  | { ok: false; error: "mail_failed"; kind: "rejected" | "temporary" | "failed" };
+
+export type AcceptInviteResult =
+  | { ok: true; familyId: string; already: boolean }
+  | { ok: false; error: "invalid" | "none" | "locked" }
+  | { ok: false; error: "wrong"; left: number }
+  | { ok: false; error: "rate_limited"; retryAfterSec: number };
+
+/** Т9: участник книги для карточки «Участники» — роль и маска почты, без адреса. */
+export interface Participant {
+  accountId: string;
+  role: FamilyRole;
+  masked: string | null;
+  me: boolean;
+}
+
+export interface PendingInvite {
+  id: string;
+  masked: string | null;
+  expiresAt: string;
+}
+
+/** Т9: сколько открытых приглашений может быть у книги одновременно. */
+export const MAX_OPEN_INVITES = 10;
 
 export interface CurrentSession {
   id: string;
@@ -499,5 +535,116 @@ export class AuthService {
     // Уведомление владельцу (адаптер log / dev: в лог — только домен). Сбой письма не отменяет привязку.
     await this.d.mailer.send("owner_claimed", email, { masked: maskEmail(email) }).catch(() => undefined);
     return "claimed";
+  }
+
+  // ── Т9 (#1080): соавторы ──
+
+  /** Есть ли у книги владелец (переходный период: без владельца ссылка семьи сохраняет прежние права). */
+  async hasOwner(familyId: string): Promise<boolean> {
+    return Boolean(await this.d.store.owner(familyId));
+  }
+
+  /**
+   * Пригласить соавтора по почте. Права (manage_members, свежий код) проверяет вызывающий через lib/authz. Письмо — код и
+   * адрес входа, без ссылки с токеном семьи; повторное приглашение той же почты гасит прежнее. Лимит — как у кодов входа
+   * на почту (письма на чужой ящик не идут потоком).
+   */
+  async invite(i: { session: CurrentSession; familyId: string; email: string; url: string }): Promise<InviteResult> {
+    const email = normalizeEmail(i.email ?? "");
+    if (!isEmail(email)) return { ok: false, error: "invalid_email" };
+    const now = this.now();
+    const at = now.toISOString();
+    const eh = emailHmac(this.pepper, email);
+    const me = await this.d.store.accountById(i.session.accountId);
+    if (!me) return { ok: false, error: "invalid_email" };
+    if (me.email_hmac === eh) return { ok: false, error: "self" };
+    const existing = await this.d.store.accountByHmac(eh);
+    if (existing && (await this.d.store.role(i.familyId, existing.id))) return { ok: false, error: "member" };
+    const open = await this.d.store.openInvites(i.familyId, at);
+    if (open.length >= MAX_OPEN_INVITES && !open.some((o) => o.email_hmac === eh)) return { ok: false, error: "too_many" };
+    const r = await this.limited("code_email", eh, now);
+    if (!r.ok) return { ok: false, error: "rate_limited", retryAfterSec: r.retryAfterSec };
+
+    const code = newInviteCode();
+    await this.d.store.insertInvite(
+      {
+        id: randomUUID(),
+        family_id: i.familyId,
+        email_hmac: eh,
+        email_enc: encryptField(this.d.keys.key, email, emailAad(eh)),
+        code_hmac: inviteCodeHmac(this.pepper, eh, code),
+        role: "editor",
+        invited_by: me.id,
+        created_at: at,
+        expires_at: new Date(now.getTime() + INVITE_TTL_MS).toISOString(),
+      },
+      at,
+    );
+    await this.d.store.addRate("code_email", eh, at);
+    const inviter = decryptField(this.d.keys.key, me.email_enc, emailAad(me.email_hmac));
+    let sent;
+    try {
+      sent = await this.d.mailer.send("invite", email, {
+        code: formatInviteCode(code),
+        days: INVITE_TTL_MS / (24 * 3600_000),
+        url: i.url,
+        masked: inviter ? maskEmail(inviter) : null,
+      });
+    } catch (e) {
+      if (e instanceof MailError) return { ok: false, error: "mail_failed", kind: e.kind };
+      throw e;
+    }
+    return { ok: true, masked: maskEmail(email), ...(sent.shown ? { shown: sent.shown } : {}) };
+  }
+
+  /**
+   * Принять приглашение: вошедший аккаунт вводит код из письма. Код подходит только к почте этого аккаунта (HMAC почты в
+   * формуле кода); 5 неверных — приглашения на эту почту гаснут; лимит проверок — как у кода входа (IP).
+   */
+  async acceptInvite(i: { session: CurrentSession; code: string; ip: string }): Promise<AcceptInviteResult> {
+    const code = cleanInviteCode(i.code ?? "");
+    if (!code) return { ok: false, error: "invalid" };
+    const now = this.now();
+    const at = now.toISOString();
+    const ih = ipHash(this.pepper, i.ip || "unknown");
+    const r = await this.limited("verify_ip", ih, now);
+    if (!r.ok) return { ok: false, error: "rate_limited", retryAfterSec: r.retryAfterSec };
+    await this.d.store.addRate("verify_ip", ih, at);
+    const me = await this.d.store.accountById(i.session.accountId);
+    if (!me) return { ok: false, error: "none" };
+    const open = await this.d.store.openInvitesFor(me.email_hmac, at);
+    if (open.length === 0) return { ok: false, error: "none" };
+    const want = inviteCodeHmac(this.pepper, me.email_hmac, code);
+    const hit = open.find((o) => sameSecret(o.code_hmac, want));
+    if (!hit) {
+      const attempts = await this.d.store.bumpInvites(me.email_hmac, at);
+      return attempts >= INVITE_MAX_ATTEMPTS ? { ok: false, error: "locked" } : { ok: false, error: "wrong", left: INVITE_MAX_ATTEMPTS - attempts };
+    }
+    const done = await this.d.store.acceptInvite(hit.id, me.id, at);
+    if (done === "gone") return { ok: false, error: "none" };
+    return { ok: true, familyId: hit.family_id, already: done === "already" };
+  }
+
+  /** Участники книги и открытые приглашения — маски почт, без адресов. */
+  async participants(familyId: string, me: string): Promise<{ members: Participant[]; invites: PendingInvite[] }> {
+    const at = this.now().toISOString();
+    const [members, invites] = await Promise.all([this.d.store.familyMembers(familyId), this.d.store.openInvites(familyId, at)]);
+    const mask = (enc: string, h: string) => {
+      const plain = decryptField(this.d.keys.key, enc, emailAad(h));
+      return plain ? maskEmail(plain) : null;
+    };
+    return {
+      members: members.map((m) => ({ accountId: m.account_id, role: m.role, masked: mask(m.email_enc, m.email_hmac), me: m.account_id === me })),
+      invites: invites.map((v) => ({ id: v.id, masked: mask(v.email_enc, v.email_hmac), expiresAt: v.expires_at })),
+    };
+  }
+
+  async revokeInvite(familyId: string, inviteId: string): Promise<boolean> {
+    return this.d.store.revokeInvite(familyId, inviteId, this.now().toISOString());
+  }
+
+  /** Убрать соавтора (владельца — нельзя). Личные ссылки участника отзывает вызывающий (lib/db/access, revokeMemberLinks). */
+  async removeMember(familyId: string, accountId: string): Promise<boolean> {
+    return this.d.store.removeMember(familyId, accountId);
   }
 }
