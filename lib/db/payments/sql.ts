@@ -54,6 +54,15 @@ const ORDER_COLS = [
   "refund_requested_at",
   "refund_request_reason",
 ] as const;
+/** А6-2 (#1114 п. 3): с флагом regions_v1 — ещё регион номера (колонка появляется миграцией 20261213090000; без флага не читаем). */
+const ORDER_COLS_REGION = [...ORDER_COLS, "number_region"] as const;
+type OrderCols = typeof ORDER_COLS | typeof ORDER_COLS_REGION;
+
+/** А6-2: numberRegion — регион этой базы: новый заказ получает префикс номера (KZ1-…); null — как до А6-2. */
+export interface SqlPaymentsOpts {
+  numberRegion?: string | null;
+}
+
 const ENT_COLS = ["id", "family_id", "sku", "source", "order_id", "granted_at", "ends_at", "revoked_at", "revoke_reason"] as const;
 const LEGACY_COLS = ["id", "family_id", "product", "extras", "amount_kzt", "paid_at", "created_at"] as const;
 
@@ -70,7 +79,13 @@ function latestPerSku<T extends { sku: string }>(rows: T[]): T[] {
 }
 
 export class SqlPaymentsStore implements PaymentsStore {
-  constructor(private db: DbOrTx) {}
+  private readonly cols: OrderCols;
+  constructor(
+    private db: DbOrTx,
+    private o: SqlPaymentsOpts = {},
+  ) {
+    this.cols = o.numberRegion ? ORDER_COLS_REGION : ORDER_COLS;
+  }
 
   async prices(at: string) {
     const rows = await tagged("prices", () =>
@@ -108,13 +123,13 @@ export class SqlPaymentsStore implements PaymentsStore {
     const inserted = await tagged("orders", () =>
       this.db
         .insertInto("orders")
-        .values({ ...o, items: json(o.items) })
+        .values({ ...o, items: json(o.items), ...(this.o.numberRegion ? { number_region: this.o.numberRegion } : {}) })
         .onConflict((oc) => oc.doNothing())
-        .returning(ORDER_COLS)
+        .returning(this.cols)
         .executeTakeFirst(),
     );
     if (inserted) return { order: asOrder(inserted), created: true };
-    const prev = await tagged("orders", () => this.db.selectFrom("orders").select(ORDER_COLS).where("idempotency_key", "=", o.idempotency_key).executeTakeFirst());
+    const prev = await tagged("orders", () => this.db.selectFrom("orders").select(this.cols).where("idempotency_key", "=", o.idempotency_key).executeTakeFirst());
     if (prev) return { order: asOrder(prev), created: false };
     const open = o.open_key ? await this.openOrder(o.family_id, o.open_key) : null;
     if (open) return { order: open, created: false };
@@ -125,7 +140,7 @@ export class SqlPaymentsStore implements PaymentsStore {
     const r = await tagged("orders", () =>
       this.db
         .selectFrom("orders")
-        .select(ORDER_COLS)
+        .select(this.cols)
         .where("family_id", "=", familyId)
         .where("open_key", "=", openKey)
         .where("status", "in", [...OPEN_STATUSES])
@@ -144,7 +159,7 @@ export class SqlPaymentsStore implements PaymentsStore {
         .where("id", "=", id)
         .where("status", "=", "paid")
         .where((eb) => eb.or([...(from.includes(null) ? [eb("print_stage", "is", null)] : []), ...(stages.length ? [eb("print_stage", "in", stages)] : [])]))
-        .returning(ORDER_COLS)
+        .returning(this.cols)
         .executeTakeFirst(),
     );
     return r ? asOrder(r) : null;
@@ -154,7 +169,7 @@ export class SqlPaymentsStore implements PaymentsStore {
     const rows = await tagged("orders", () =>
       this.db
         .selectFrom("orders")
-        .select(ORDER_COLS)
+        .select(this.cols)
         .where("status", "=", "paid")
         .where((eb) => eb.or([eb("print_stage", "is", null), eb("print_stage", "<>", "shipped")]))
         .where(jsonArrayHasPrefix("items", "sku", "book.print."))
@@ -166,38 +181,38 @@ export class SqlPaymentsStore implements PaymentsStore {
   }
 
   async getOrder(id: string) {
-    const r = await tagged("orders", () => this.db.selectFrom("orders").select(ORDER_COLS).where("id", "=", id).executeTakeFirst());
+    const r = await tagged("orders", () => this.db.selectFrom("orders").select(this.cols).where("id", "=", id).executeTakeFirst());
     return r ? asOrder(r) : null;
   }
 
   async orderByProviderRef(provider: string, ref: string) {
     const r = await tagged("orders", () =>
-      this.db.selectFrom("orders").select(ORDER_COLS).where("provider", "=", provider).where("provider_ref", "=", ref).executeTakeFirst(),
+      this.db.selectFrom("orders").select(this.cols).where("provider", "=", provider).where("provider_ref", "=", ref).executeTakeFirst(),
     );
     return r ? asOrder(r) : null;
   }
 
   async ordersOf(familyId: string) {
     const rows = await tagged("orders", () =>
-      this.db.selectFrom("orders").select(ORDER_COLS).where("family_id", "=", familyId).orderBy("created_at", "desc").orderBy("number", "desc").limit(100).execute(),
+      this.db.selectFrom("orders").select(this.cols).where("family_id", "=", familyId).orderBy("created_at", "desc").orderBy("number", "desc").limit(100).execute(),
     );
     return rows.map(asOrder);
   }
 
   async recentOrders(limit: number) {
-    const rows = await tagged("orders", () => this.db.selectFrom("orders").select(ORDER_COLS).orderBy("created_at", "desc").limit(limit).execute());
+    const rows = await tagged("orders", () => this.db.selectFrom("orders").select(this.cols).orderBy("created_at", "desc").limit(limit).execute());
     return rows.map(asOrder);
   }
 
   async setStatus(id: string, from: readonly OrderStatus[], patch: StatusPatch) {
-    return setStatusIn(this.db, id, from, patch);
+    return setStatusIn(this.db, id, from, patch, this.cols);
   }
 
   async markPaid(id: string, from: readonly OrderStatus[], patch: StatusPatch, grants: readonly NewEntitlement[]) {
     return withTx(this.db, async (tx) => {
-      const row = await setStatusIn(tx, id, from, patch);
-      const status = row?.status ?? (await new SqlPaymentsStore(tx).getOrder(id))?.status;
-      if (status === "paid") await new SqlPaymentsStore(tx).grant(grants);
+      const row = await setStatusIn(tx, id, from, patch, this.cols);
+      const status = row?.status ?? (await new SqlPaymentsStore(tx, this.o).getOrder(id))?.status;
+      if (status === "paid") await new SqlPaymentsStore(tx, this.o).grant(grants);
       return row;
     });
   }
@@ -211,11 +226,11 @@ export class SqlPaymentsStore implements PaymentsStore {
           .where("id", "=", id)
           .where("status", "=", "paid")
           .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "<>", "duplicate")]))
-          .returning(ORDER_COLS)
+          .returning(this.cols)
           .executeTakeFirst(),
       );
       if (!r) return null;
-      await new SqlPaymentsStore(tx).revokeOrder(id, at, "duplicate");
+      await new SqlPaymentsStore(tx, this.o).revokeOrder(id, at, "duplicate");
       return asOrder(r);
     });
   }
@@ -224,15 +239,15 @@ export class SqlPaymentsStore implements PaymentsStore {
   async serialize<T>(key: string, fn: (store: PaymentsStore) => Promise<T>): Promise<T> {
     return withTx(this.db, async (tx) => {
       await xactLock(tx, key);
-      return fn(new SqlPaymentsStore(tx));
+      return fn(new SqlPaymentsStore(tx, this.o));
     });
   }
 
   async markRefunded(id: string, from: readonly OrderStatus[], patch: StatusPatch, reason: string) {
     return withTx(this.db, async (tx) => {
-      const row = await setStatusIn(tx, id, from, patch);
-      const status = row?.status ?? (await new SqlPaymentsStore(tx).getOrder(id))?.status;
-      if (status === "refunded") await new SqlPaymentsStore(tx).revokeOrder(id, patch.refunded_at ?? new Date().toISOString(), reason);
+      const row = await setStatusIn(tx, id, from, patch, this.cols);
+      const status = row?.status ?? (await new SqlPaymentsStore(tx, this.o).getOrder(id))?.status;
+      if (status === "refunded") await new SqlPaymentsStore(tx, this.o).revokeOrder(id, patch.refunded_at ?? new Date().toISOString(), reason);
       return row;
     });
   }
@@ -321,7 +336,7 @@ export class SqlPaymentsStore implements PaymentsStore {
     const rows = await tagged("orders", () =>
       this.db
         .selectFrom("orders")
-        .select(ORDER_COLS)
+        .select(this.cols)
         .where("status", "in", [...statuses])
         .where("created_at", "<", before)
         .orderBy("created_at", "asc")
@@ -336,7 +351,7 @@ export class SqlPaymentsStore implements PaymentsStore {
     const rows = await tagged("orders", () =>
       this.db
         .selectFrom("orders")
-        .select(ORDER_COLS)
+        .select(this.cols)
         .where("status", "=", "paid")
         .where("paid_at", ">=", since)
         .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "<>", "duplicate")]))
@@ -412,14 +427,14 @@ export class SqlPaymentsStore implements PaymentsStore {
   }
 }
 
-async function setStatusIn(db: DbOrTx, id: string, from: readonly OrderStatus[], patch: StatusPatch): Promise<OrderRow | null> {
+async function setStatusIn(db: DbOrTx, id: string, from: readonly OrderStatus[], patch: StatusPatch, cols: OrderCols = ORDER_COLS): Promise<OrderRow | null> {
   const r = await tagged("orders", () =>
     db
       .updateTable("orders")
       .set({ ...patch, updated_at: new Date().toISOString() })
       .where("id", "=", id)
       .where("status", "in", [...from])
-      .returning(ORDER_COLS)
+      .returning(cols)
       .executeTakeFirst(),
   );
   return r ? asOrder(r) : null;

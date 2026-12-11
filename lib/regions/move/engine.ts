@@ -11,7 +11,6 @@ import type { FamilyIndexRow, IndexMove } from "@/lib/db/region-index/store";
 import {
   accountHmacs,
   accountIds,
-  bumpOrderNumbers,
   countRows,
   deleteFamilyRows,
   deleteRows,
@@ -21,6 +20,9 @@ import {
   linkedFamilies,
   markMoved,
   openAsPrimary,
+  payeesOf,
+  payerOf,
+  presentIds,
   readRows,
   setWriteLock,
   soleAccounts,
@@ -31,6 +33,7 @@ import type { MovePatch, MoveRow, SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES, ROW_BATCH, SINGLE_MAX_ROWS } from "@/lib/db/move/tables";
 import type { DbOrTx } from "@/lib/db/sql/core";
 import type { ObjectStore } from "@/lib/db/storage/types";
+import { AccountMoveError, accountMerges, digestOpts, hasEmails, prepareRows, touchesAccounts, verifyEmails } from "./accounts";
 import { copyFile, familyManifest, fileKey, fileSha, folderCount, removeFiles } from "./files";
 import { destroyKey, KeyConflictError, transferFamilyKey, type RegionKeys } from "./keys";
 import { DRAIN_MAX_MS, GRACE_MS, MOVE_MAX_MS, short, VERIFY_ATTEMPTS, type MoveCursor, type MoveReport, type MoveState, type MoveStep } from "./types";
@@ -40,6 +43,22 @@ export interface RegionSide {
   db: DbOrTx;
   store: ObjectStore;
   keys: RegionKeys | null;
+  /** А6-2 (#1105): ACCOUNT_KEY региона — почта аккаунтов перешифровывается ключом приёмника. null — не задан. */
+  accountKey?: Buffer | null;
+}
+
+/** Строка глобального индекса плательщиков (#1114 п. 4): семья, HMAC группы плательщика, регион семьи. */
+export interface PayerLink {
+  familyId: string;
+  payerHmac: string;
+  region: string;
+}
+
+/** Глобальный индекс «плательщик → книги» (payer_index): HMAC группы (TOKEN_PEPPER) и запись строк (upsert по семье). */
+export interface PayerIndexPort {
+  /** HMAC группы по id семьи-плательщика; перца нет — null (индекс не пишется, переезд со связью отказывает). */
+  hmac(payerFamilyId: string): string | null;
+  put(rows: readonly PayerLink[]): Promise<void>;
 }
 
 /** Глобальный индекс: чтение и запись строки семьи + точка фиксации (moveFamilyIndex — со сбросом кэша процесса). */
@@ -56,6 +75,10 @@ export interface MoveDeps {
   region(id: string): RegionSide;
   now(): number;
   log?(line: string): void;
+  /** А6-2 (#1114 п. 4): глобальный индекс плательщиков; нет — связь с книгой другого региона не переносится (отказ preflight). */
+  payers?: PayerIndexPort | null;
+  /** А6-2 (#1114 п. 6, #1116): тревога в бот — обезличенно (короткий id, регионы, код). Сбой отправки не мешает переезду. */
+  alert?(text: string): Promise<void>;
   /** Только тесты: вызывается перед каждым шагом (бросить — «сбой на шаге»). */
   beforeStep?(step: MoveStep, move: MoveRow): void | Promise<void>;
 }
@@ -105,9 +128,20 @@ async function save(d: MoveDeps, m: MoveRow, patch: MovePatch, code: string | nu
 /** Перевести в failed (до точки фиксации). Отказ preflight до любой записи — сразу done, иначе — уборка (abort). */
 export async function failMove(d: MoveDeps, m: MoveRow, code: string): Promise<MoveRow | null> {
   const nothingWritten = m.step === "preflight";
-  d.log?.(`[move] ${short(m.id)}: ${m.state}/${m.step} → failed (${code})`);
-  return save(d, m, { state: "failed", step: nothingWritten ? "done" : "abort", reason: code, ...(nothingWritten ? { finishedAt: new Date(d.now()) } : {}) }, code);
+  // А6-2 (#1114 п. 6): не удался откат — книга остаётся и работает в новом регионе; причина rollback:<код> = ручной разбор
+  const reason = (m.rollback && !code.startsWith("rollback:") ? `rollback:${code}` : code).slice(0, 80);
+  d.log?.(`[move] ${short(m.id)}: ${m.state}/${m.step} → failed (${reason})`);
+  const row = await save(d, m, { state: "failed", step: nothingWritten ? "done" : "abort", reason, ...(nothingWritten ? { finishedAt: new Date(d.now()) } : {}) }, reason);
+  if (row && m.rollback) {
+    await d
+      .alert?.(`🚚🔴 Откат переезда ${short(m.id)} (${m.from} → ${m.to}) не удался: ${reason}. Книга работает в ${m.to}, нужен ручной разбор — карточка семьи в суперадминке.`)
+      .catch(() => undefined);
+  }
+  return row;
 }
+
+/** Аккаунты приёмника переезда, существовавшие до него (объединение по почте): уборка в регионе to их не удаляет. */
+const keepIn = (m: MoveRow, region: string): string[] => (region === m.to ? Object.values(m.merged ?? {}) : []);
 
 function sides(d: MoveDeps, m: MoveRow): { src: RegionSide; dst: RegionSide; srcId: string; dstId: string } {
   const l = leg(m);
@@ -127,10 +161,12 @@ async function preflight(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   }
   const F = m.familyId;
   if (!(await familyExists(s.src.db, F))) throw new MoveFail("preflight:no_family");
-  for (const other of await linkedFamilies(s.src.db, F)) {
-    if (!(await familyExists(s.dst.db, other))) throw new MoveFail("preflight:linked_family");
-  }
+  // А6-2 (#1114 п. 4): связанные книги в другом регионе не блокируют переезд — связь уйдёт в глобальный индекс плательщиков
+  const linked = await linkedFamilies(s.src.db, F);
+  if ((await presentIds(s.dst.db, "families", linked)).length < linked.length && !d.payers?.hmac(F)) throw new MoveFail("preflight:payer_index");
   if (s.src.keys && (await s.src.keys.store.current(F)) && !s.dst.keys) throw new MoveFail("preflight:target_keys");
+  // #1105: почта перешифровывается ключом приёмника — без ключей обоих регионов переезд не начинается
+  if ((!s.src.accountKey || !s.dst.accountKey) && (await hasEmails(s.src.db, F))) throw new MoveFail("preflight:account_key");
   for (const t of MOVE_TABLES) {
     if ((t.single || t.dropId) && (await countRows(s.src.db, t, F)) > SINGLE_MAX_ROWS) throw new MoveFail("preflight:too_big");
   }
@@ -160,16 +196,16 @@ async function drain(d: MoveDeps, m: MoveRow): Promise<StepResult> {
 }
 
 /** Убрать в приёмнике всё семьи (остатки прошлой попытки): файлы, строки, ключ. Повтор безопасен. */
-async function cleanSide(side: RegionSide, familyId: string): Promise<{ rows: number; files: number; accounts: number; keys: number }> {
+async function cleanSide(side: RegionSide, familyId: string, keep: readonly string[] = []): Promise<{ rows: number; files: number; accounts: number; keys: number }> {
   const files = await removeFiles(side.store, await familyManifest(side.store, side.db, familyId));
-  const r = await deleteFamilyRows(side.db, familyId);
+  const r = await deleteFamilyRows(side.db, familyId, keep);
   const keys = await destroyKey(side.keys, familyId);
   return { rows: r.rows, files, accounts: r.accounts, keys };
 }
 
 async function cleanTarget(d: MoveDeps, m: MoveRow): Promise<StepResult> {
-  const { dst } = sides(d, m);
-  await cleanSide(dst, m.familyId);
+  const { dst, dstId } = sides(d, m);
+  await cleanSide(dst, m.familyId, keepIn(m, dstId));
   return { row: await save(d, m, { step: "keys", cursor: { verifyFails: cursorOf(m).verifyFails ?? 0 } }) };
 }
 
@@ -190,24 +226,41 @@ async function rows(d: MoveDeps, m: MoveRow, deadline: number): Promise<StepResu
   const F = m.familyId;
   let row: MoveRow | null = m;
   let c = cursorOf(m);
+  // #1114 п. 2: аккаунты, чья почта уже есть в приёмнике, — объединение; в переезде запомнить, кого из приёмника не убирать
+  const remap = await accountMerges(src.db, dst.db, F);
+  if (!m.rollback && JSON.stringify(remap) !== JSON.stringify(m.merged ?? {})) {
+    row = await save(d, row, { merged: { ...(m.merged ?? {}), ...remap } });
+    if (!row) return { row };
+  }
+  const ctx = { remap, srcKey: src.accountKey ?? null, dstKey: dst.accountKey ?? null, forward: !m.rollback, now: new Date(d.now()) };
   while ((c.table ?? 0) < MOVE_TABLES.length) {
     if (d.now() > deadline) return { row, next: { kind: "now" } };
     const t = MOVE_TABLES[c.table ?? 0]!;
     const offset = c.offset ?? 0;
     let done: boolean;
+    const prep = async (list: Record<string, unknown>[]) => {
+      let out = touchesAccounts(t) ? prepareRows(t, list, ctx) : list;
+      if (t.onlyIfPresent && out.length) {
+        // #1114 п. 4: связь с книгой, которой нет в приёмнике, не копируется — она в глобальном индексе плательщиков
+        const ref = t.onlyIfPresent;
+        const ok = new Set(await presentIds(dst.db, ref.table, out.map((r) => r[ref.column]).filter((v): v is string => typeof v === "string")));
+        out = out.filter((r) => ok.has(r[ref.column] as string));
+      }
+      return out;
+    };
     try {
       if (t.single || t.dropId) {
         if (t.dropId) await deleteRows(dst.db, t, F); // новые id в приёмнике: повтор = заменить целиком
-        await insertRows(dst.db, t, await readRows(src.db, t, F, 0, SINGLE_MAX_ROWS));
+        await insertRows(dst.db, t, await prep(await readRows(src.db, t, F, 0, SINGLE_MAX_ROWS)));
         done = true;
       } else {
         if (t.replace && offset === 0) await deleteRows(dst.db, t, F); // строки, созданные триггерами копии
         const batch = await readRows(src.db, t, F, offset, ROW_BATCH);
-        await insertRows(dst.db, t, batch);
+        await insertRows(dst.db, t, await prep(batch));
         done = batch.length < ROW_BATCH;
       }
-      if (done && t.name === "orders") await bumpOrderNumbers(dst.db);
     } catch (e) {
+      if (e instanceof AccountMoveError) throw new MoveFail(e.code);
       if (pgCode(e) === "23505") throw new MoveFail(`conflict:${t.name}`);
       throw e;
     }
@@ -257,12 +310,22 @@ async function mismatch(d: MoveDeps, m: MoveRow, what: string): Promise<StepResu
 
 async function verifyRows(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const { src, dst } = sides(d, m);
+  const F = m.familyId;
+  const remap = await accountMerges(src.db, dst.db, F);
   const counts: Record<string, number> = {};
   for (const t of MOVE_TABLES) {
-    const [a, b] = await Promise.all([tableDigest(src.db, t, m.familyId), tableDigest(dst.db, t, m.familyId)]);
+    const o = digestOpts(t, remap);
+    if (t.onlyIfPresent) {
+      // сверяются строки, чья ссылка есть в приёмнике (остальные — в индексе плательщиков)
+      const refs = (await readRows(src.db, t, F, 0, SINGLE_MAX_ROWS)).map((r) => r[t.onlyIfPresent!.column]).filter((v): v is string => typeof v === "string");
+      o.src = { ...o.src, onlyRefs: await presentIds(dst.db, t.onlyIfPresent.table, refs) };
+    }
+    const [a, b] = await Promise.all([tableDigest(src.db, t, F, o.src), tableDigest(dst.db, t, F, o.dst)]);
     if (a.n !== b.n || a.h !== b.h) return mismatch(d, m, t.name);
     counts[t.name] = a.n;
   }
+  const emails = await verifyEmails(src.db, dst.db, F, { remap, srcKey: src.accountKey ?? null, dstKey: dst.accountKey ?? null });
+  if (emails) return mismatch(d, m, `email_${emails}`);
   return { row: await save(d, m, { step: "verify_files", cursor: { verifyFails: cursorOf(m).verifyFails ?? 0 }, report: { ...reportOf(m), rows: counts } }) };
 }
 
@@ -290,6 +353,7 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const sole = await soleAccounts(src.db, await accountIds(src.db, F), F);
   const loginHmacs = await accountHmacs(src.db, sole);
   const tokenHmacs = await tokenHashes(src.db, F);
+  await linkPayers(d, m, src, dst, srcId, dstId);
   let cur = await d.index.family(F);
   if (!cur) {
     await d.index.putFamily(F, srcId); // семья до индекса — физически в источнике
@@ -313,6 +377,27 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   d.log?.(`[move] ${short(m.id)}: указатель ${srcId} → ${dstId}`);
   if (m.rollback) return { row: await save(d, m, { state: "rolled_back", step: "purge_key", cursor: {} }, "switched_back") };
   return { row: await save(d, m, { state: "switched", step: "mark_old", switchedAt: at, cursor: {} }, "switched") };
+}
+
+/**
+ * #1114 п. 4: связь «плательщик → книги» с книгой, которая остаётся в другом регионе, — в глобальный индекс до указателя:
+ * в старой копии строки family_payers уйдут с уничтожением, в приёмник строка не скопирована (там нет второй семьи).
+ * Группа — плательщик и все его книги в источнике; регион каждой: эта семья — приёмник, остальные — источник (их строки там).
+ */
+async function linkPayers(d: MoveDeps, m: MoveRow, src: RegionSide, dst: RegionSide, srcId: string, dstId: string): Promise<void> {
+  const F = m.familyId;
+  const linked = await linkedFamilies(src.db, F);
+  if (!linked.length) return;
+  const inDst = new Set(await presentIds(dst.db, "families", linked));
+  if (linked.every((id) => inDst.has(id))) return;
+  const payer = (await payerOf(src.db, F)) ?? F;
+  const hmac = d.payers?.hmac(payer);
+  if (!d.payers || !hmac) throw new MoveFail("preflight:payer_index");
+  const members = new Set([payer, ...(await payeesOf(src.db, payer))]);
+  members.add(F);
+  const rows = [...members].map((id) => ({ familyId: id, payerHmac: hmac, region: id === F ? dstId : inDst.has(id) ? dstId : srcId }));
+  await d.payers.put(rows);
+  d.log?.(`[move] ${short(m.id)}: связь плательщика — в глобальный индекс (${rows.length} книг)`);
 }
 
 async function markOld(d: MoveDeps, m: MoveRow): Promise<StepResult> {
@@ -341,8 +426,8 @@ async function purgeFiles(d: MoveDeps, m: MoveRow): Promise<StepResult> {
 }
 
 async function purgeRows(d: MoveDeps, m: MoveRow): Promise<StepResult> {
-  const { src } = sides(d, m);
-  const r = await deleteFamilyRows(src.db, m.familyId);
+  const { src, srcId } = sides(d, m);
+  const r = await deleteFamilyRows(src.db, m.familyId, keepIn(m, srcId));
   const state: MoveState = m.rollback ? "rolled_back" : "destroyed";
   return {
     row: await save(d, m, { state, step: "done", finishedAt: new Date(d.now()), report: { ...reportOf(m), purgedRows: r.rows, purgedAccounts: r.accounts } }, state),
@@ -355,7 +440,7 @@ async function abort(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const src = d.region(l.src);
   await setWriteLock(src.db, m.familyId, null);
   const dst = d.region(l.dst);
-  await cleanSide(dst, m.familyId);
+  await cleanSide(dst, m.familyId, keepIn(m, l.dst));
   return { row: await save(d, m, { step: "done", finishedAt: new Date(d.now()) }, "aborted") };
 }
 

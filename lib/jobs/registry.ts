@@ -183,6 +183,22 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "region_index.write",
+      description:
+        "А6-2 (#1106, флаг regions_v1): досылка строки глобального индекса (семья / ссылки / аккаунт), если запись при создании не прошла — глобальный хост недоступен; payload — только op, id семьи / HMAC, регион; запись идемпотентна",
+      timeoutMs: 15_000,
+      maxAttempts: 8,
+      backoff: { baseMs: 60_000, capMs: 6 * 3600_000 },
+      enabled: () => flag("regions_v1"),
+      async run(p) {
+        const { applyIndexWrite, parseIndexWrite } = await import("@/lib/db/region-index");
+        const op = parseIndexWrite(p);
+        if (!op) return { note: { skipped: "payload" } };
+        await applyIndexWrite(op); // сбой — исключение: повтор с отступом
+        return { note: { op: op.op } };
+      },
+    },
+    {
       name: "files.parts_cleanup",
       description: "А4-2 (#1022): брошенная загрузка записи по частям — убрать временные части `<путь>.parts/` старше суток (ставит первая часть, через сутки)",
       timeoutMs: 20_000,

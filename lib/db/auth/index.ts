@@ -5,6 +5,7 @@ import "server-only";
 import { MemoryAuthStore, type AuthStore } from "@/lib/auth/store";
 import { appEnv } from "@/lib/hosting";
 import { getFamilyStore } from "@/lib/db/access";
+import { regionsRouting } from "@/lib/db";
 import { isSqlConfigured, sqlFor } from "@/lib/db/sql";
 import { MemoryMailLog, type MailLogStore } from "@/lib/mail/log";
 import { SqlMailLog } from "./mail-log";
@@ -14,7 +15,7 @@ const g = globalThis as { __authMemory?: MemoryAuthStore; __mailLogMemory?: Memo
 
 export function authStore(): AuthStore | null {
   const db = isSqlConfigured() ? sqlFor("auth") : null;
-  if (db) return new SqlAuthStore(db);
+  if (db) return new SqlAuthStore(db, authOpts());
   if (appEnv() !== "development") return null;
   // локально без DATABASE_URL: аккаунты в памяти процесса, семьи — из того же FamilyStore, что у страниц
   return (g.__authMemory ??= new MemoryAuthStore(async (id) => {
@@ -31,8 +32,11 @@ export function authStore(): AuthStore | null {
 export function authStoreFor(region: string): AuthStore | null {
   if (region === "eu") return authStore();
   const db = sqlFor("auth", region);
-  return db ? new SqlAuthStore(db) : null;
+  return db ? new SqlAuthStore(db, authOpts()) : null;
 }
+
+/** А6-2 (#1114 п. 2): участник, объединённый переездом, — роль после кода. Колонка — миграция 20261213090000; без флага не читаем. */
+const authOpts = () => ({ mergeGate: regionsRouting() });
 
 /** S1в: журнал писем (mail_log) — в той же базе, что вход. Без DATABASE_URL: локально память, на превью и в проде — null (журнал не пишем). */
 export function mailLogStore(): MailLogStore | null {

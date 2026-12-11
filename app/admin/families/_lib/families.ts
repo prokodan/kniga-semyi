@@ -10,7 +10,7 @@ import { spineGaps, type SpineGap, type SpineState } from "@/lib/interview/spine
 import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
 import { pseudo } from "@/lib/privacy/pseudo";
 import type { BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
-import type { OrderRow } from "@/lib/payments/store";
+import { orderNumberLabel, type OrderRow } from "@/lib/payments/store";
 
 /** А1б: access_token — ссылка для показа (serviceLinkToken), только у демо и раскрытых; иначе null. */
 export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "created_at" | "labs"> & { access_token: string | null };
@@ -198,7 +198,7 @@ export function priceOfOrderV2(o: OrderV2Pick): FamilyPrice {
     plan: `${main?.title ?? "заказ"}${discount}`,
     extras: rest,
     amountKzt: Number(o.amount_kzt) || 0,
-    status: `${status} · № ${o.number}`,
+    status: `${status} · № ${orderNumberLabel(o)}`,
     order: { id: o.id, number: o.number, refundable: o.status === "paid", paid: o.status === "paid" },
   };
 }

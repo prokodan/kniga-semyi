@@ -32,7 +32,7 @@ import { allowed } from "@/lib/authz/server";
 import { currentStaff, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 import { activeRegions } from "@/lib/regions";
 import { moveFamilyService, moveStatusLine } from "@/lib/regions/move-bridge";
-import { moveFamilyAction } from "./move-action";
+import { moveFamilyAction, rollbackMoveAction } from "./move-action";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -285,7 +285,16 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
               refundAction={refundOrderAction}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
               breakGlass={breakGlass}
-              move={canMove ? { action: moveFamilyAction, regions, status: moveStatusLine(Boolean(mover), moves?.get(f.id) ?? null) } : undefined}
+              move={
+                canMove
+                  ? {
+                      action: moveFamilyAction,
+                      regions,
+                      status: moveStatusLine(Boolean(mover), moves?.get(f.id) ?? null),
+                      rollback: moves?.get(f.id)?.canRollback ? rollbackMoveAction : undefined,
+                    }
+                  : undefined
+              }
             />
           ))}
         </ul>

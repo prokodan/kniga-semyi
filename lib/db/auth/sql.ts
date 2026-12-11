@@ -25,7 +25,14 @@ const INVITE_COLS = ["id", "family_id", "email_hmac", "email_enc", "code_hmac", 
 const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505";
 
 export class SqlAuthStore implements AuthStore {
-  constructor(private db: DbOrTx) {}
+  /**
+   * o.mergeGate (А6-2, флаг regions_v1): участник с family_members.merge_pending_at (объединён переездом книги по почте)
+   * получает роль и книгу в «Мои книги» только после верного кода — его снимает touchLogin. Без флага колонку не трогаем.
+   */
+  constructor(
+    private db: DbOrTx,
+    private o: { mergeGate?: boolean } = {},
+  ) {}
 
   async rateTimes(scope: RateScope, keyHash: string, since: string) {
     const rows = await tagged("auth_rate", () =>
@@ -117,7 +124,14 @@ export class SqlAuthStore implements AuthStore {
 
   async touchLogin(id: string, at: string) {
     await tagged("accounts", () => this.db.updateTable("accounts").set({ last_login_at: at, email_bounced_at: null }).where("id", "=", id).execute());
+    // А6-2 (#1114 п. 2): верный код этого аккаунта — подтверждение объединения: книги, пришедшие переездом, становятся видны
+    if (this.o.mergeGate) {
+      await tagged("family_members", () =>
+        this.db.updateTable("family_members").set({ merge_pending_at: null }).where("account_id", "=", id).where("merge_pending_at", "is not", null).execute(),
+      );
+    }
   }
+
 
   async setEmailBounced(emailHmac: string, at: string | null) {
     await tagged("accounts", () => {
@@ -320,7 +334,13 @@ export class SqlAuthStore implements AuthStore {
 
   async role(familyId: string, accountId: string) {
     const row = await tagged("family_members", () =>
-      this.db.selectFrom("family_members").select("role").where("family_id", "=", familyId).where("account_id", "=", accountId).executeTakeFirst(),
+      this.db
+        .selectFrom("family_members")
+        .select("role")
+        .where("family_id", "=", familyId)
+        .where("account_id", "=", accountId)
+        .$if(Boolean(this.o.mergeGate), (q) => q.where("merge_pending_at", "is", null)) // А6-2: объединённый переездом — после кода
+        .executeTakeFirst(),
     );
     return (row?.role as FamilyRole | undefined) ?? null;
   }
@@ -356,6 +376,7 @@ export class SqlAuthStore implements AuthStore {
         .innerJoin("families as f", "f.id", "m.family_id")
         .select(["m.family_id", "f.name", "m.role", "m.created_at"])
         .where("m.account_id", "=", accountId)
+        .$if(Boolean(this.o.mergeGate), (q) => q.where("m.merge_pending_at", "is", null)) // А6-2: книга, пришедшая переездом, — после кода
         .orderBy("m.created_at", "desc")
         .limit(50)
         .execute(),

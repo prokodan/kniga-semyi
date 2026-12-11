@@ -18,6 +18,8 @@ export interface MoveRow {
   actorKind: string;
   requestCode: string;
   report: Record<string, unknown>;
+  /** А6-2: аккаунты, объединённые по почте с аккаунтом приёмника: id источника → id приёмника (только id). */
+  merged: Record<string, string>;
   lockedAt: string | null;
   switchedAt: string | null;
   purgeAfter: string | null;
@@ -34,6 +36,7 @@ export interface MovePatch {
   rollback?: boolean;
   reason?: string | null;
   report?: Record<string, unknown>;
+  merged?: Record<string, string>;
   lockedAt?: Date | null;
   switchedAt?: Date | null;
   purgeAfter?: Date | null;
@@ -74,6 +77,7 @@ type Raw = {
   actor_kind: string;
   request_code: string;
   report: JsonValue;
+  merged_accounts: JsonValue;
   locked_at: string | null;
   switched_at: string | null;
   purge_after: string | null;
@@ -97,6 +101,7 @@ const toRow = (r: Raw): MoveRow => ({
   actorKind: r.actor_kind,
   requestCode: r.request_code,
   report: obj(r.report),
+  merged: Object.fromEntries(Object.entries(obj(r.merged_accounts)).filter((e): e is [string, string] => typeof e[1] === "string")),
   lockedAt: iso(r.locked_at),
   switchedAt: iso(r.switched_at),
   purgeAfter: iso(r.purge_after),
@@ -165,6 +170,7 @@ export class SqlMoveStore {
           ...(patch.rollback !== undefined ? { rollback: patch.rollback } : {}),
           ...(patch.reason !== undefined ? { reason: patch.reason } : {}),
           ...(patch.report !== undefined ? { report: json(patch.report) } : {}),
+          ...(patch.merged !== undefined ? { merged_accounts: json(patch.merged) } : {}),
           ...(patch.lockedAt !== undefined ? { locked_at: patch.lockedAt } : {}),
           ...(patch.switchedAt !== undefined ? { switched_at: patch.switchedAt } : {}),
           ...(patch.purgeAfter !== undefined ? { purge_after: patch.purgeAfter } : {}),
@@ -193,6 +199,29 @@ export class SqlMoveStore {
       .insertInto("family_move_events")
       .values({ move_id: moveId, from_state: e.fromState, to_state: e.toState, step: e.step, actor_kind: e.actorKind, code: e.code })
       .execute();
+  }
+
+  /**
+   * А6-2 (#1116): переезды для тревог бота — только состояние, шаг, причина и время (без семей).
+   * Активные и завершившиеся сбоем за последние sinceMs.
+   */
+  async forAlerts(now: number, sinceMs: number): Promise<Pick<MoveRow, "state" | "step" | "reason" | "rollback" | "purgeAfter" | "updatedAt" | "finishedAt">[]> {
+    const since = new Date(now - sinceMs);
+    const rows = await this.db
+      .selectFrom("family_moves")
+      .select(["state", "step", "reason", "rollback", "purge_after", "updated_at", "finished_at"])
+      .where((eb) => eb.or([eb("state", "in", ACTIVE), eb.and([eb("state", "=", "failed"), eb("updated_at", ">=", since.toISOString())])]))
+      .limit(500)
+      .execute();
+    return rows.map((r) => ({
+      state: r.state,
+      step: r.step,
+      reason: r.reason,
+      rollback: r.rollback,
+      purgeAfter: iso(r.purge_after),
+      updatedAt: iso(r.updated_at)!,
+      finishedAt: iso(r.finished_at),
+    }));
   }
 
   /** Журнал переезда (для тестов и суперадминки) — состояния и коды. */

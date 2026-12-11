@@ -13,6 +13,7 @@ import { cabinetDeps } from "@/lib/jobs/cabinet/server";
 import { exportProgress } from "@/lib/jobs/cabinet/export-chunked";
 import { EXPORT_FAILED_TEXT, exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
+import { flag } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
 import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
 import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
@@ -281,6 +282,19 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
           )}
         </section>
       )}
+
+      {owner && flag("regions_v1") ? (
+        // А6-2 (#1115, решение Данила 11.12): переезд книги в другой регион владелец не запускает сам — только заявкой в поддержку
+        <section id="region" className={card} aria-labelledby="region-h" data-testid="cabinet-region">
+          <h2 id="region-h" className="font-serif text-2xl">
+            Где хранится книга
+          </h2>
+          <p className="text-ink-soft">
+            Нужно перенести книгу в другую страну хранения? Напишите нам — команда перевезёт её сама: запись закроется на 5–15 минут, ничего не
+            потеряется, а прежняя копия будет уничтожена через 14 дней.
+          </p>
+        </section>
+      ) : null}
 
       <section id="delete" className={card} aria-labelledby="delete-h" data-testid="cabinet-delete">
         <h2 id="delete-h" className="font-serif text-2xl">

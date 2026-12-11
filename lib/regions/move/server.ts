@@ -4,16 +4,21 @@ import "server-only";
 // (с шифрованием региона), ключи — keystoreFor(регион) (свой KEK и keystore у региона, ADR 0002 §2.3).
 // Воркер переезда видит оба региона: это фон, а не путь запроса (ADR 0001 §3.3 — синхронных вызовов между регионами на пути
 // запроса нет). Флаг regions_v1 — рубильник: выключен — переезд не запрашивается и задание не берётся.
+import { regionAuthKeys } from "@/lib/auth/config";
 import type { Actor } from "@/lib/authz";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor } from "@/lib/db/keys/server";
 import { SqlMoveStore } from "@/lib/db/move/store";
-import { moveFamilyIndex, regionIndexStore } from "@/lib/db/region-index";
+import { moveFamilyIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
+import { tokenConfig } from "@/lib/db/token-service";
+import { dataRegion } from "@/lib/hosting";
+import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
 import { sqlFor } from "@/lib/db/sql";
 import { objectStoreFor } from "@/lib/db/storage/server";
 import { jobStore } from "@/lib/jobs/client";
 import { toRow } from "@/lib/jobs/queue";
 import { regionInfo } from "@/lib/regions/registry";
+import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
 import {
   familyMoveStatus,
   planFamilyMove,
@@ -45,7 +50,18 @@ function regionSide(id: string): RegionSide {
   }
   if (!db) throw new RegionUnavailable("no_sql");
   const k = keystoreFor(id);
-  return { db, store: objectStoreFor(id), keys: k ? { store: k.store, kms: k.kms, keys: k.keys } : null };
+  // #1105: ключ почты аккаунтов региона (свой у региона: <ПРЕФИКС>ACCOUNT_KEY; регион выкладки — ACCOUNT_KEY)
+  const info = regionInfo(id)!;
+  const auth = regionAuthKeys(id, dataRegion(), info.envPrefix || null);
+  return { db, store: objectStoreFor(id), keys: k ? { store: k.store, kms: k.kms, keys: k.keys } : null, accountKey: auth?.key ?? null };
+}
+
+/** #1114 п. 4: индекс плательщиков (глобальная часть) и HMAC группы на TOKEN_PEPPER; чего-то нет — null. */
+function payersPort(): StartDeps["payers"] {
+  const idx = payerIndex();
+  const pepper = tokenConfig().pepper;
+  if (!idx || !pepper) return null;
+  return { hmac: (id) => payerHmac(pepper, id), put: (rows) => idx.put(rows) };
 }
 
 /** Порты переезда из окружения (или тестовые). Глобальной базы (DATABASE_URL eu) нет — null. */
@@ -60,6 +76,9 @@ export function moveDeps(): StartDeps | null {
     region: regionSide,
     now: Date.now,
     log: (line) => console.info(line),
+    payers: payersPort(),
+    // #1114 п. 6 / #1116: тревога сразу (неудачный откат) — обезличенно, мимо bot_v2, как аудит суперадминки
+    alert: async (text) => void (await sendAccessAlert(`${text} · ${envLabel()}`)),
     enqueue: async (spec) => {
       const now = Date.now();
       return jobStore().enqueue(toRow(spec, now), now);
@@ -96,4 +115,12 @@ export async function moveStatus(familyId: string): Promise<MoveStatus | null> {
 export async function moveFamilyPlan(familyId: string, toRegion: string): Promise<MovePlan | null> {
   const d = moveDeps();
   return d ? planFamilyMove(d, familyId, toRegion) : null;
+}
+
+/** #1116: числа для тревог бота по переездам (флаг regions_v1; нет глобальной базы — null). */
+export async function moveAlerts(now = Date.now()): Promise<MoveAlertStats | null> {
+  if (!regionsRouting()) return null;
+  const d = moveDeps();
+  if (!d) return null;
+  return moveAlertStats(await d.moves.forAlerts(now, MOVE_ALERT_WINDOWS.rollbackFailedMs), now);
 }

@@ -373,6 +373,7 @@ export interface FamilyMembers {
   role: string;
   invited_by: string | null;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  merge_pending_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface FamilyMoveEvents {
@@ -407,6 +408,7 @@ export interface FamilyMoves {
   finished_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  merged_accounts: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
 }
 
 export interface FamilyPayers {
@@ -521,6 +523,7 @@ export interface Orders {
   open_key: string | null;
   print_stage: string | null;
   print_stage_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  number_region: string | null;
 }
 
 export interface OrgPrices {
@@ -530,6 +533,14 @@ export interface OrgPrices {
   valid_from: ColumnType<string, string | Date | undefined, string | Date>;
   valid_to: ColumnType<string | null, string | Date | null, string | Date | null>;
   note: string | null;
+}
+
+export interface PayerIndex {
+  family_id: string;
+  payer_hmac: string;
+  region: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface PaymentEvents {
@@ -955,6 +966,7 @@ export interface DB {
   mail_log: MailLog;
   orders: Orders;
   org_prices: OrgPrices;
+  payer_index: PayerIndex;
   payment_events: PaymentEvents;
   pin_attempts: PinAttempts;
   prices: Prices;
