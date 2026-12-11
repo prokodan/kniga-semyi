@@ -207,3 +207,13 @@ describe("кейсы eval Q1 (eval/assembler-cases.ts) на тех же глав
     expect(run("childhood", childhood(true))).toEqual([["1085-short", true]]);
   });
 });
+
+describe("Q1: повтор между сведёнными короткими ответами", () => {
+  it("второй короткий ответ повторяет первый — после сведения повтор выпадает", () => {
+    // повтор через абзац: до сведения он не соседний, после — в одном абзаце
+    const stories = [vStory("a1", "childhood-01", "Жили в бараке у станции, две комнаты на семью."), vStory("a2", "childhood-04", "Воду носила с колонки."), vStory("a3", "childhood-05", "В бараке у станции жили, две комнаты на семью.")];
+    const out = outputSchemas.assemble.parse({ parts: orderStories(stories).map((s, i) => ({ stories: [`s${i + 1}`], text: s.text })), epigraph: "", subtitle: "" });
+    const c = compose(q1(vSource("childhood", stories)), out);
+    expect(adjacentRepeats(c.paragraphs)).toEqual([]);
+  });
+});

@@ -812,6 +812,12 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
     const m = mergeShort(paragraphs, (p) => p.stories.every(shortStory), (x, y) => src.block !== "hardship" && oneTime(x, y) && (!long || itemOf(x) === itemOf(y)));
     paragraphs = m.paragraphs;
     if (m.merged) fixed.push(`короткие ответы сведены в один абзац: ${m.merged}`);
+    // сведённые ответы стали соседями — повтор между ними проверяем ещё раз
+    if (m.merged) {
+      const again = dropAdjacent(paragraphs, leansOnPrevious);
+      paragraphs = again.paragraphs;
+      if (again.dropped.length) fixed.push(`повтор в сведённых коротких ответах убран: ${again.dropped.map((x) => `«${x}»`).join(", ")}`.slice(0, 300));
+    }
   }
 
   // 4. «Перечень имён»: абзац с ≥ 3 новыми людьми делим по предложениям
