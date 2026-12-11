@@ -8,7 +8,7 @@ import { splitSentences, tokens } from "./metrics";
 import { chapterPieces, sentenceLedger, type TellerStory } from "./multi-topic";
 import { adjacentRepeats, mergeShort, shortRuns, splitGlued } from "./q1";
 import { subjectOf } from "./subject";
-import { V1083_OUT, V1083_STORIES, V1084_FATHER_WORK, V1084_MOTHER_WITH_FATHER, V1084_OWN_WORK, V1084_ROOTS, V1085_OUT, V1085_STORIES, vSource } from "./q1.fixture";
+import { V1083_OUT, V1083_STORIES, V1084_FATHER_WORK, V1084_MOTHER_WITH_FATHER, V1084_OWN_WORK, V1084_ROOTS, V1085_OUT, V1085_STORIES, vSource, vStory } from "./q1.fixture";
 import { orderStories, type ChapterSource } from "./source";
 
 const q1 = (s: ChapterSource) => ({ ...s, q1: true }) as ChapterSource;
@@ -90,6 +90,15 @@ describe("#1085: короткие ответы одной темы — связ�
     expect(at.every((x) => x >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(c.storyOrder).toEqual(order.map((s) => s.id));
+  });
+
+  it("с флагом: «Трудные времена» и ответы о разных годах не сводим — граница времён остаётся", () => {
+    const hard = V1085_STORIES.map((s, i) => ({ ...s, questionId: ["hardship-01", "hardship-02", "hardship-03", "hardship-04", "hardship-05"][i]! }));
+    const c = compose(q1(vSource("hardship", hard)), outputSchemas.assemble.parse(structuredClone({ ...V1085_OUT, parts: orderStories(hard).map((s, i) => ({ stories: [`s${i + 1}`], text: s.text, ladder: false })) })));
+    expect(c.paragraphs).toHaveLength(5);
+    const years = [vStory("y1", "childhood-01", "Жили у станции, в пятьдесят девятом."), vStory("y2", "childhood-02", "В шестьдесят пятом играли в лапту.")];
+    const out = outputSchemas.assemble.parse({ parts: orderStories(years).map((s, i) => ({ stories: [`s${i + 1}`], text: s.text })), epigraph: "", subtitle: "" });
+    expect(compose(q1(vSource("childhood", years)), out).paragraphs).toHaveLength(2);
   });
 
   it("без флага — как было: пять коротких абзацев", () => {

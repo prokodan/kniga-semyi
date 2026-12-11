@@ -15,7 +15,7 @@ import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
 import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
 import { dropAdjacent, mergeShort, SHORT_STORY_WORDS, splitGlued } from "./q1";
 import { fold, hasAlias, nameFinder, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
-import { HOME_WORDS, WEAK_STEMS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
+import { HOME_WORDS, WEAK_STEMS, familyVocabulary, storyYear, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
 
 export { ladderStep };
 
@@ -802,7 +802,14 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
     const long = wordCount(paragraphs.map((p) => p.text).join(" ")) > CAPTION_MIN_WORDS;
     const itemOf = (p: ChapterParagraph) => spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.id ?? null;
     const shortStory = (id: string) => wordCount(byId.get(id)?.text ?? "") < SHORT_STORY_WORDS;
-    const m = mergeShort(paragraphs, (p) => p.stories.every(shortStory), (x, y) => !long || itemOf(x) === itemOf(y));
+    // одна тема: не «Трудные времена» (там каждый пункт — своё время: война, 1937, девяностые) и не разные годы — у разных
+    // времён граница рассказов остаётся (eval Q1: судья предпочёл рассказы, где сведены декабрь 1986-го и девяностые)
+    const yearOf = (p: ChapterParagraph) => p.stories.map((id) => byId.get(id)).map((s) => (s ? storyYear(s) : null)).find((y) => y !== null) ?? null;
+    const oneTime = (x: ChapterParagraph, y: ChapterParagraph) => {
+      const [a, b] = [yearOf(x), yearOf(y)];
+      return a === null || b === null || a === b;
+    };
+    const m = mergeShort(paragraphs, (p) => p.stories.every(shortStory), (x, y) => src.block !== "hardship" && oneTime(x, y) && (!long || itemOf(x) === itemOf(y)));
     paragraphs = m.paragraphs;
     if (m.merged) fixed.push(`короткие ответы сведены в один абзац: ${m.merged}`);
   }
