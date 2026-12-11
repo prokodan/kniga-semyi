@@ -5,8 +5,11 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { ExportData, SqlCabinetStore } from "@/lib/db/cabinet/sql";
+import { EnvKms, FamilyKeys, MemoryKeyStore } from "@/lib/db/keys";
+import { EncryptedObjectStore } from "@/lib/db/storage/encrypted";
 import { MemoryObjectStore } from "@/lib/db/storage/memory";
 import { getBytes, ObjectStoreError, type ComposeOptions, type ObjectStore, type PutOptions, type StoredObject } from "@/lib/db/storage/types";
 import { cleanWork, ExportTooBig, exportProgress, exportRunning, manifestPath, partPath, runExportChunked, workDir, type ExportRun, type ExportStep } from "./export-chunked";
@@ -306,6 +309,29 @@ describe("экспорт частями (jobs_heavy)", () => {
       expect(entries.filter((e) => e.name.startsWith("audio/"))).toHaveLength(18);
       expect(new Set(entries.map((e) => e.name)).size).toBe(entries.length);
       expect((await store.list(EXPORT_BUCKET, workDir(FAM))).length).toBe(0); // рабочие файлы убраны
+    }, 120_000);
+
+    it("А4-3 (#1060): файлы семьи зашифрованы (files_enc) — склейка тоже серверная, без расшифровки: архив сборный (KSEF 2) и тот же", async () => {
+      const clock = { t: 45_000_000 };
+      const inner = new SlowStore(clock, { latencyMs: 2_000, readBps: 20 * MB, writeBps: 20 * MB });
+      inner.composeBps = 200 * MB;
+      const keys = new FamilyKeys(new MemoryKeyStore(), new EnvKms(new Uint8Array(randomBytes(32))));
+      const store = new EncryptedObjectStore(inner, { keys, mediaSecret: "m".repeat(48), active: true });
+      const data = await seed(store, { audio: 18, audioMb: 10, pdfMb: 20 });
+      const run = crypto.randomUUID();
+      let last: ExportStep | null = null;
+      for (let i = 0; i < 12 && last?.kind !== "done"; i++) {
+        const started = clock.t;
+        const r: ExportRun = { now: () => clock.t, deadline: started + BUDGET, attempt: 1, maxBytes: 400 * MB, at: new Date("2026-12-10T09:00:00Z") };
+        last = await runExportChunked({ files: store, loadData: async () => data }, FAM, run, r);
+      }
+      expect(last?.kind).toBe("done");
+      expect(inner.composed).toHaveLength(1); // склеило хранилище
+      const raw = await inner.get(EXPORT_BUCKET, exportPath(FAM), { range: [0, 4] });
+      expect([...new Uint8Array(await new Response(raw!.body).arrayBuffer())]).toEqual([0x4b, 0x53, 0x45, 0x46, 2]); // KSEF, сборный
+      const { entries } = await unzipFinal(store);
+      expect(entries.filter((e) => e.name.startsWith("audio/"))).toHaveLength(18);
+      expect((await inner.list(EXPORT_BUCKET, workDir(FAM))).length).toBe(0);
     }, 120_000);
 
     it("склейка потоком не влезала в шаг (ExportTooBig), а серверная — укладывается: тот же медленный канал, архив собран", async () => {

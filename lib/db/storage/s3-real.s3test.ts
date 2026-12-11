@@ -170,7 +170,7 @@ if (endpoint) {
     });
 
     if (env.S3_TEST_SKIP_ENC !== "1") {
-      it("шифрование поверх настоящего S3: putStream 12 МиБ → в хранилище шифртекст, чтение и Range — открытые байты, compose — false (потоком)", async () => {
+      it("шифрование поверх настоящего S3: putStream 12 МиБ → в хранилище шифртекст, чтение и Range — открытые байты, compose — сборный файл без расшифровки (#1060)", async () => {
         const raw = plain();
         const s = encrypted(raw);
         const path = `${FAM}/enc/big.bin`;
@@ -187,8 +187,14 @@ if (endpoint) {
           const part = await s.get(encBucket, path, { range: [a, b] });
           expect(sha(new Uint8Array(await new Response(part!.body).arrayBuffer())), `${a}-${b}`).toBe(sha(body.subarray(a, b + 1)));
         }
-        expect(await s.compose(encBucket, [path], `${FAM}/enc/out.bin`, { contentType: "application/zip" })).toBe(false);
-        expect(await s.head(encBucket, `${FAM}/enc/out.bin`)).toBeNull();
+        // А4-3 (#1060): два шифртекста + хвост → сборный файл (UploadPartCopy), читается как конкатенация открытых
+        const tail = noise(3000, 22);
+        expect(await s.compose(encBucket, [path, path], `${FAM}/enc/out.bin`, { contentType: "application/zip", tail })).toBe(true);
+        const all = new Uint8Array(Buffer.concat([Buffer.from(body), Buffer.from(body), Buffer.from(tail)]));
+        expect(sha((await getBytes(s, encBucket, `${FAM}/enc/out.bin`))!.bytes)).toBe(sha(all));
+        const seam = await s.get(encBucket, `${FAM}/enc/out.bin`, { range: [body.length - 10, body.length + 10] });
+        expect(sha(new Uint8Array(await new Response(seam!.body).arrayBuffer()))).toBe(sha(all.subarray(body.length - 10, body.length + 11)));
+        await raw.delete(encBucket, [`${FAM}/enc/out.bin`]);
       });
     }
 

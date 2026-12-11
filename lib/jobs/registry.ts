@@ -9,6 +9,7 @@ import { authEnv } from "@/lib/auth/config";
 import { flag } from "@/lib/flags";
 import { heavyStepBudgetMs } from "@/lib/hosting";
 import { heavyOn } from "./client";
+import { filesEncState } from "@/lib/db/storage/files-enc";
 import { MAIL_JOB, MAIL_JOB_ATTEMPTS, MAIL_JOB_BACKOFF } from "@/lib/mail/retry";
 import { DEFAULT_KEEP_DONE_MS, JobRegistry, KEEP_DEAD_MS } from "./queue";
 import type { JobDef, JobStore } from "./types";
@@ -18,6 +19,11 @@ const EXPORT_MAX_ATTEMPTS = 3;
 
 /** Сказка: план → повтор плана → текст → повтор текста и запас (как MAX_CHAIN в /api/cron/tale) */
 const TALE_MAX_CHAIN = 8;
+
+/** А4-3: ключи семей хоть где-то настроены (FAMILY_KEK и база keystore) — иначе страховке ротации DEK нечего делать. */
+function keysConfigured(): boolean {
+  return filesEncState().configured;
+}
 
 export function jobDefs(store: () => JobStore): JobDef[] {
   const defs: JobDef[] = [
@@ -213,6 +219,61 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         if (r.removed) console.log(`[jobs] части загрузки: убрано ${r.removed}${r.fresh ? `, свежих ${r.fresh}` : ""}`);
         // загрузку повторили — свежие части уберёт следующий заход через сутки, если сборка не случится
         return { note: { removed: r.removed, fresh: r.fresh, ...(r.skipped ? { skipped: r.skipped } : {}) }, ...(r.fresh ? { retryIn: PARTS_MAX_AGE_MS } : {}) };
+      },
+    },
+    {
+      name: "keys.dek_rotate",
+      description:
+        "А4-3 (#1045): ротация DEK семьи — перешифровать её файлы действующей версией ключа (порциями, курсор), после окна 2 ч 15 мин " +
+        "финальный проход и удаление старых версий ключа из keystore",
+      timeoutMs: heavyStepBudgetMs(), // перезапись файлов до 64 МБ через память; ≤ бюджета тика (S3b)
+      maxAttempts: 5,
+      backoff: { baseMs: 10 * 60_000, capMs: 2 * 3600_000 },
+      async run(p, ctx) {
+        const { isDekRotatePayload, runDekRotate } = await import("./keys");
+        if (!isDekRotatePayload(p)) return { note: { skipped: "payload" } };
+        const region = p.region ?? "eu";
+        const { keystoreFor } = await import("@/lib/db/keys/server");
+        const ks = keystoreFor(region);
+        if (!ks) return { note: { skipped: "keys" } };
+        const { objectStoreFor } = await import("@/lib/db/storage/server");
+        const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
+        const store = objectStoreFor(region);
+        if (!isEncryptedStore(store)) return { note: { skipped: "files_enc" } };
+        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys }, p, ctx);
+        const n = r.note ?? {};
+        console.log(`[jobs] ротация ключа ${p.family.slice(0, 8)} (${p.phase}): файлов ${n.files ?? 0}, переписано ${n.rewritten ?? 0}, занято ${n.busy ?? 0}, ошибок ${n.failed ?? 0}${n.dropped !== undefined ? `, старых версий удалено ${n.dropped}` : ""}`);
+        return r;
+      },
+    },
+    {
+      name: "keys.dek_rotate_sweep",
+      description: "А4-3 (#1045): страховка ротации DEK — семьи с несколькими версиями ключа получают задание keys.dek_rotate (дубль не встаёт)",
+      schedule: "47 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 20_000,
+      maxAttempts: 1,
+      enabled: () => keysConfigured(),
+      async run(_p, ctx) {
+        const { sweepDekRotations } = await import("./keys");
+        const { keystoreFor } = await import("@/lib/db/keys/server");
+        const { REGION_IDS } = await import("@/lib/regions/registry");
+        let rotating = 0;
+        let queued = 0;
+        for (const region of REGION_IDS) {
+          let ks: ReturnType<typeof keystoreFor> = null;
+          try {
+            ks = keystoreFor(region);
+          } catch {
+            ks = null;
+          }
+          if (!ks) continue;
+          const r = await sweepDekRotations(ks.store, region, { now: ctx.now(), enqueue: (s) => ctx.enqueue(s) });
+          rotating += r.rotating;
+          queued += r.queued;
+        }
+        if (rotating) console.log(`[jobs] ротация ключей: семей в ротации ${rotating}, поставлено ${queued}`);
+        return { note: { rotating, queued } };
       },
     },
     {
