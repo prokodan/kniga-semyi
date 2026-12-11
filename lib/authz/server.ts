@@ -11,6 +11,7 @@ import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { AccessError, familyIdByToken, getFamilyStore, linkByToken, type FamilyView } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { REVEAL_COOKIE } from "@/lib/privacy/reveal";
+import { assertFamilyWritable } from "@/lib/regions/move/lock";
 import { currentStaff, pinFallbackOn, staffGrants, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 import { staffActor, staffCenterActor } from "@/lib/staff/types";
 import { centerActorFrom, kioskActorFrom, pinActorUnderStaff, staffActorFrom } from "./actor";
@@ -131,6 +132,7 @@ export async function requireFamilyActor(token: string | undefined, action: Fami
   const actor = await actorForLink(token!, view.family.id, action);
   const v = can(actor, { action, family: { id: view.family.id } });
   if (v !== "ok") throw new AuthzError(v);
+  await assertFamilyWritable(view.family.id, action); // А6-1: идёт переезд — запись закрыта (423), чтение открыто
   return { actor, view };
 }
 
@@ -145,6 +147,7 @@ export async function requireFamilyLink(token: string | null | undefined, action
   const actor = await actorForLink(token, familyId, action);
   const v = can(actor, { action, family: { id: familyId } });
   if (v !== "ok") throw new AuthzError(v);
+  await assertFamilyWritable(familyId, action); // А6-1
   return { actor, familyId };
 }
 
@@ -222,10 +225,13 @@ export async function requireFamilyDanger(token: string | undefined, action: Fam
   const actor = (await memberActor(view.family.id)) ?? (action === "read" ? link : await actorForLink(token!, view.family.id, action));
   const v = can(actor, { action, family: { id: view.family.id } });
   if (v !== "ok") throw new AuthzError(v);
+  await assertFamilyWritable(view.family.id, action); // А6-1
   return { actor, view };
 }
 
 /** То же по id семьи — для кабинета аккаунта (/account), где ссылки нет. */
 export async function requireMemberAction(familyId: string, action: FamilyAction): Promise<Actor> {
-  return authorize(await memberActor(familyId), { action, family: { id: familyId } });
+  const actor = authorize(await memberActor(familyId), { action, family: { id: familyId } });
+  await assertFamilyWritable(familyId, action); // А6-1
+  return actor;
 }

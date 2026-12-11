@@ -295,6 +295,9 @@ export interface Families {
   export_ready_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   export_failed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   export_failed_reason: string | null;
+  write_locked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  moved_to: string | null;
+  moved_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface FamilyConsents {
@@ -370,6 +373,40 @@ export interface FamilyMembers {
   role: string;
   invited_by: string | null;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface FamilyMoveEvents {
+  id: GeneratedAlways<number>;
+  move_id: string;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+  from_state: string | null;
+  to_state: string;
+  step: string | null;
+  actor_kind: string;
+  code: string | null;
+}
+
+export interface FamilyMoves {
+  id: Generated<string>;
+  family_id: string;
+  from_region: string;
+  to_region: string;
+  state: Generated<string>;
+  step: Generated<string>;
+  cursor: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  chain: Generated<string>;
+  rollback: Generated<boolean>;
+  version: Generated<number>;
+  reason: string | null;
+  actor_kind: string;
+  request_code: string;
+  report: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  locked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  switched_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  purge_after: ColumnType<string | null, string | Date | null, string | Date | null>;
+  finished_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface FamilyPayers {
@@ -906,6 +943,8 @@ export interface DB {
   family_index: FamilyIndex;
   family_invites: FamilyInvites;
   family_members: FamilyMembers;
+  family_move_events: FamilyMoveEvents;
+  family_moves: FamilyMoves;
   family_payers: FamilyPayers;
   family_relations: FamilyRelations;
   family_spellings: FamilySpellings;

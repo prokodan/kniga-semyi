@@ -1,0 +1,57 @@
+// А6-1: ручной запуск переезда семьи между регионами — зовёт workflow family-move (вход target staging | prod, по умолчанию
+// dry run). Ключи регионов и базы — только у приложения, поэтому работа здесь (задание очереди family.move), а не на раннере.
+// Секрет — «Authorization: Bearer CRON_SECRET» (актёр system:family-move, права — can(system, move)).
+// Тело: { action: "plan" | "start" | "status" | "rollback", family: uuid, to?: регион, apply?: boolean, reason?: код }.
+// apply = false (по умолчанию) — ничего не пишет: план (числа строк по таблицам и файлов) и статус.
+// Ответ и лог — только счётчики, коды и короткий id семьи (8 знаков); ни имён, ни путей, ни содержимого.
+import type { Actor } from "@/lib/authz";
+import { env } from "@/lib/env";
+import { jsonResponse } from "@/lib/http/json";
+import { cronAuthorized } from "@/lib/pipeline/kick-rule";
+import { moveFamily, moveFamilyPlan, moveStatus, rollbackFamilyMove } from "@/lib/regions/move/server";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REGION = /^[a-z][a-z0-9]{1,15}$/;
+const CODE = /^[a-z0-9_]{1,40}$/;
+const json = (body: unknown, status = 200) => jsonResponse(body, { status, headers: { "cache-control": "no-store" } });
+const ACTOR: Actor = { kind: "system", job: "family-move" };
+
+export async function POST(req: Request) {
+  const secret = env.cronSecret();
+  if (!secret) return json({ error: "not_configured" }, 503);
+  if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
+  const b = (await req.json().catch(() => ({}))) as { action?: unknown; family?: unknown; to?: unknown; apply?: unknown; reason?: unknown };
+  const action = b.action === "start" || b.action === "status" || b.action === "rollback" ? b.action : "plan";
+  const family = typeof b.family === "string" && UUID.test(b.family.trim()) ? b.family.trim().toLowerCase() : null;
+  if (!family) return json({ error: "bad_request", message: "нужен полный id семьи (uuid)" }, 400);
+  const to = typeof b.to === "string" && REGION.test(b.to) ? b.to : null;
+  const reason = typeof b.reason === "string" && CODE.test(b.reason) ? b.reason : "support";
+  const apply = b.apply === true;
+  const id = family.slice(0, 8);
+  try {
+    if (action === "status") return json({ family: id, status: await moveStatus(family) });
+    if (action === "rollback") {
+      if (!apply) return json({ family: id, dryRun: true, status: await moveStatus(family) });
+      const r = await rollbackFamilyMove(family, ACTOR, reason);
+      console.info(`[ops] family-move rollback ${id}: ${r.ok ? r.status.state : r.reason}`);
+      return json({ family: id, ...r });
+    }
+    if (!to) return json({ error: "bad_request", message: "нужен регион-приёмник (to)" }, 400);
+    const plan = await moveFamilyPlan(family, to);
+    if (!plan) return json({ error: "no_sql", message: "у сайта нет DATABASE_URL — переезд невозможен" }, 503);
+    if (action === "plan" || !apply) {
+      console.info(`[ops] family-move plan ${id} → ${to}: ${plan.verdict}, файлов ${plan.files}`);
+      return json({ dryRun: true, plan });
+    }
+    const r = await moveFamily(family, to, ACTOR, reason);
+    console.info(`[ops] family-move start ${id} → ${to}: ${r.ok ? `${r.status.state}${r.created ? "" : " (уже идёт)"}` : r.reason}`);
+    return json({ family: id, plan, ...r });
+  } catch (e) {
+    console.error(`[ops] family-move ${id}: ${e instanceof Error ? e.name : "ошибка"}`);
+    return json({ error: "internal" }, 500);
+  }
+}

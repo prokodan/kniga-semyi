@@ -1,0 +1,108 @@
+name: family-move
+
+# А6-1 (ADR 0001 §4, решение Данила 3A): переезд одной семьи между регионами — ручной запуск. Ключи регионов и базы есть
+# только у приложения (KEK в GitHub не кладём): workflow лишь зовёт ручку сайта цели POST /api/ops/family-move (секрет
+# CRON_SECRET), сам переезд идёт заданиями очереди family.move (копия → сверка → указатель → 14 дней старая копия только
+# для чтения → уничтожение ключа и данных; откат — до уничтожения).
+# Только вручную. По умолчанию staging и dry run (план: числа строк по таблицам и файлов, ничего не пишет). Прод запускает Данил.
+# На сайте цели нужен флаг regions_v1 и окружение обоих регионов (docs/REGIONS.md §3) — иначе в отчёте причина отказа.
+# Отчёт → Summary: только числа, коды и короткий id семьи. Полный id семьи — во входе (он не печатается).
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: staging — сайт превью, prod — боевой (запускает Данил)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      action:
+        description: "plan — план (числа), start — перевезти, status — где переезд, rollback — отменить (до уничтожения старой копии)"
+        type: choice
+        options: [plan, start, status, rollback]
+        default: plan
+      family:
+        description: "Полный id семьи (uuid)"
+        required: true
+      to:
+        description: "Регион-приёмник (для plan / start)"
+        type: choice
+        options: [kz1, eu, ru1]
+        default: kz1
+      apply:
+        description: "Выполнить (иначе dry run — ничего не пишет)"
+        type: boolean
+        default: false
+      reason:
+        description: "Код причины (латиница, цифры, _): support, owner_request, test"
+        default: support
+
+permissions:
+  contents: read
+
+concurrency:
+  group: family-move-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      ACTION: ${{ inputs.action || 'plan' }}
+      FAMILY: ${{ inputs.family }}
+      TO: ${{ inputs.to || 'kz1' }}
+      APPLY: ${{ inputs.apply && 'true' || 'false' }}
+      REASON: ${{ inputs.reason || 'support' }}
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+      GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+    steps:
+      - name: Проверка входа
+        run: |
+          if ! [[ "$FAMILY" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then echo "::error::Нужен полный id семьи (uuid)"; exit 1; fi
+          if ! [[ "$REASON" =~ ^[a-z0-9_]{1,40}$ ]]; then echo "::error::Код причины — латиница, цифры и _"; exit 1; fi
+          echo "::add-mask::$FAMILY"
+      - name: Сайт и секрет цели
+        run: |
+          if [ "$TARGET" = "staging" ]; then site="$STG_SITE"; db="$STG_DB_URL"; else site="$PROD_SITE"; db="$PROD_DB_URL"; fi
+          if [ -z "$site" ]; then echo "::error::Нет адреса сайта для $TARGET"; exit 1; fi
+          secret=""
+          if [ -n "$db" ]; then
+            # тот же секрет, что у сайта этой базы (Supabase Vault, как в files-reencrypt); нет — GitHub Secret
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          if [ -z "$secret" ]; then echo "::error::Нет CRON_SECRET для $TARGET"; exit 1; fi
+          echo "::add-mask::$secret"
+          { echo "SITE=${site%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+      - name: Переезд
+        run: |
+          set -euo pipefail
+          body=$(jq -nc --arg action "$ACTION" --arg family "$FAMILY" --arg to "$TO" --argjson apply "$APPLY" --arg reason "$REASON" \
+            '{action: $action, family: $family, to: $to, apply: $apply, reason: $reason}')
+          code=$(curl -sS -o resp.json -w '%{http_code}' -X POST "$SITE/api/ops/family-move" \
+            -H "authorization: Bearer $CRON_SECRET" -H 'content-type: application/json' --max-time 70 -d "$body" || echo 000)
+          short=$(jq -r '.family // .plan.family // "?"' resp.json 2>/dev/null || echo "?")
+          {
+            echo "### family-move · **$TARGET** · $ACTION · $([ "$APPLY" = true ] && echo '🔴 выполнить (apply)' || echo 'dry run — ничего не пишет') · семья \`$short\`"
+            echo
+            if [ "$code" != "200" ]; then echo "Ручка ответила **$code**: $(jq -r '.error // "?"' resp.json 2>/dev/null || echo '?')"; fi
+            if jq -e '.plan' resp.json > /dev/null 2>&1; then
+              echo "**План:** $(jq -r '.plan.from' resp.json) → $(jq -r '.plan.to' resp.json) · вердикт \`$(jq -r '.plan.verdict' resp.json)\` · файлов $(jq -r '.plan.files' resp.json)"
+              echo
+              echo "| таблица | строк |"
+              echo "|---|---|"
+              jq -r '.plan.rows | to_entries[] | select(.value > 0) | "| \(.key) | \(.value) |"' resp.json
+              echo
+            fi
+            if jq -e '.status' resp.json > /dev/null 2>&1 && [ "$(jq -r '.status' resp.json)" != "null" ]; then
+              echo "**Статус:** \`$(jq -r '.status.state' resp.json)\` / \`$(jq -r '.status.step' resp.json)\` · $(jq -r '.status.from' resp.json) → $(jq -r '.status.to' resp.json) · откат возможен: $(jq -r '.status.canRollback' resp.json) · уничтожение старой копии: $(jq -r '.status.purgeAfter // "—"' resp.json)"
+            fi
+            if [ "$(jq -r '.ok // "x"' resp.json)" = "false" ]; then echo; echo "**Отказ:** \`$(jq -r '.reason' resp.json)\`"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f resp.json
+          if [ "$code" != "200" ]; then exit 1; fi

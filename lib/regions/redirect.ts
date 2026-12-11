@@ -9,6 +9,7 @@ import { newFamilyRegion } from "@/lib/db/access";
 import { regionForLogin, regionForToken, regionIndexOn } from "@/lib/db/region-index";
 import * as hosting from "@/lib/hosting";
 import { regionHostsInfo, regionRedirectUrl, type RegionHosts } from "./hosts";
+import { familyMovingByToken, WRITE_PAGE_RE } from "./move/lock";
 import { DEFAULT_DATA_REGION, REGIONS } from "./registry";
 
 /** #1069: REGION_HOSTS, запасной — `<ПРЕФИКС>APP_ORIGIN` региона (предупреждение — в /api/health). */
@@ -25,10 +26,15 @@ export async function familyRegionUrl(token: string | null | undefined, path: st
   return regionRedirectUrl({ region: await regionForToken(token), current: hosting.dataRegion(), hosts: hosts(), path });
 }
 
-/** Страница по ссылке семьи: семья в другом регионе с хостом — 307 туда (redirect() бросает, дальше страница не идёт). */
+/**
+ * Страница по ссылке семьи: семья в другом регионе с хостом — 307 туда (redirect() бросает, дальше страница не идёт).
+ * А6-1: страница пишет (запись, оплата, допы, согласие), а книга переезжает (запись закрыта) — экран «Книга переезжает»,
+ * путь назад — во фрагменте (на сервер не уходит). Флаг regions_v1 выключен — как раньше.
+ */
 export async function toFamilyRegion(token: string | null | undefined, path: string): Promise<void> {
   const url = await familyRegionUrl(token, path);
   if (url) redirect(url);
+  if (token && WRITE_PAGE_RE.test(path) && (await familyMovingByToken(token))) redirect(`/moving#${path}`);
 }
 
 /** Вход по почте: аккаунт в другом регионе с хостом — адрес страницы входа там (почта в адрес не попадает). */
