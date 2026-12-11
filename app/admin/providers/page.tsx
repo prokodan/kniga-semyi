@@ -8,7 +8,8 @@ import { AI_PROVIDERS } from "@/lib/ai/types";
 import { env } from "@/lib/env";
 import { platformStore } from "@/lib/db/staff";
 import { HTTP_PROVIDERS, mailDriverChoice, mailDriverChoices, mailSetupFrom } from "@/lib/mail";
-import { adapterSecretsSet, effectivePayProvider, PAYMENT_ADAPTERS, PAY_PROVIDER_SETTING } from "@/lib/payments/registry";
+import { adapterSecretsSet, adapterStatus, effectivePayProvider, PAYMENT_ADAPTERS, PAY_PROVIDER_SETTING } from "@/lib/payments/registry";
+import { payProviderAvailable } from "@/lib/payments/server";
 import { getAdminSource } from "../ai/_lib/data";
 import type { RouteView } from "../ai/_lib/routes";
 import { superPage } from "../_lib/super";
@@ -32,7 +33,8 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
     aiErr = e instanceof Error ? e.message.slice(0, 120) : "ошибка базы";
   }
   const payChoice = await store?.getSetting(PAY_PROVIDER_SETTING).catch(() => null);
-  const payNow = effectivePayProvider(payChoice, process.env.PAY_PROVIDER);
+  const payNow = effectivePayProvider(payChoice, process.env.PAY_PROVIDER, payProviderAvailable);
+  const isProduction = env.vercelEnv() === "production";
   const mailChoice = await mailDriverChoice({ fresh: true });
   const mail = mailSetupFrom(process.env, mailChoice);
   const keys: Record<string, boolean> = {
@@ -100,19 +102,22 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
 
       <Section id="pay" title="Оплата" hint={`Сейчас новые заказы: ${payNow}${payChoice ? " (выбрано здесь)" : " (по PAY_PROVIDER или по умолчанию)"}.`}>
         <form action={payProviderAction} className="flex flex-col gap-2">
-          {PAYMENT_ADAPTERS.map((a) => (
-            <label key={a.id} className="flex min-h-12 items-start gap-2" data-pay={a.id}>
-              <input type="radio" name="provider" value={a.id} defaultChecked={a.id === payNow} disabled={!a.registered} className="mt-1 size-5" />
+          {PAYMENT_ADAPTERS.map((a) => {
+            const st = adapterStatus(a, process.env, isProduction);
+            return (
+            <label key={a.id} className="flex min-h-12 items-start gap-2" data-pay={a.id} data-pay-status={st.label}>
+              <input type="radio" name="provider" value={a.id} defaultChecked={a.id === payNow} disabled={!st.selectable} className="mt-1 size-5" />
               <span className="flex flex-col">
                 <span className="flex flex-wrap items-center gap-2">
-                  {a.title} {a.registered ? <Badge tone="ok">подключён</Badge> : <Badge tone="off">ещё не подключён</Badge>} {a.registered ? set(adapterSecretsSet(a, process.env)) : null}
+                  {a.title} <Badge tone={st.selectable ? "ok" : "off"}>{st.label}</Badge> {a.registered ? set(adapterSecretsSet(a, process.env)) : null}
                 </span>
                 <span className="text-sm text-muted">
                   {a.note} Переменные: {[...(a.secrets.all ?? []), ...(a.secrets.any ?? [])].join(", ")}.
                 </span>
               </span>
             </label>
-          ))}
+            );
+          })}
           <button type="submit" className={btnCls}>
             Сохранить оплату
           </button>

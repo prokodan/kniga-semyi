@@ -7,7 +7,8 @@ import { AI_STEPS, type AiStep } from "@/lib/ai/types";
 import { platformStore } from "@/lib/db/staff";
 import { mailDriverChoice, mailDriverChoices, MAIL_DRIVER_SETTING } from "@/lib/mail";
 import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
-import { paymentAdapter, PAY_PROVIDER_SETTING } from "@/lib/payments/registry";
+import { adapterStatus, paymentAdapter, PAY_PROVIDER_SETTING } from "@/lib/payments/registry";
+import { env } from "@/lib/env";
 import { getAdminSource } from "../ai/_lib/data";
 import { AdminEditError, checkPinned } from "../ai/_lib/routes";
 import { backWith, superAction } from "../_lib/super";
@@ -62,6 +63,9 @@ export async function payProviderAction(fd: FormData) {
   const a = paymentAdapter(id);
   if (!a) backWith(PATH, "err", "Неизвестный провайдер оплаты.", "pay");
   if (!a.registered) backWith(PATH, "err", `«${a.title}» ещё не подключён: выбрать можно только зарегистрированный адаптер.`, "pay");
+  // S2c-0: адаптер с незаданными ключами или тестовый стенд в Production не выбирается (проверка и на сервере, не только кнопкой)
+  const st = adapterStatus(a, process.env, env.vercelEnv() === "production");
+  if (!st.selectable) backWith(PATH, "err", `«${a.title}» сейчас нельзя выбрать: ${st.label}.`, "pay");
   const store = platformStore();
   if (!store) backWith(PATH, "err", "Хранилище суперадминки не настроено (нужен DATABASE_URL).", "pay");
   await store.setSetting(PAY_PROVIDER_SETTING, a.id, new Date().toISOString());
