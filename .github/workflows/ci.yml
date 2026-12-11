@@ -129,6 +129,7 @@ jobs:
       ADMIN_PIN: "246810"
       KIOSK_PIN: "1357"
       LISTEN_SECRET: e2e-only-listen-secret
+      E2E_WORKERS: ${{ vars.E2E_WORKERS || '2' }} # Т8: воркеров Playwright; на своём раннере 4+ vCPU задайте переменную репозитория E2E_WORKERS=4
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/docs-only
@@ -237,7 +238,7 @@ jobs:
         run: |
           docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
-            -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
+            -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET -e E2E_WORKERS \
             "$PW_IMAGE" npx playwright test $E2E_ARGS
       # #200: скриншоты киоска на 430×932 / 390×844 / 820×1180 — для PR (артефакт kiosk-screens, 7 дней).
       - name: Скриншоты киоска
@@ -308,6 +309,7 @@ jobs:
       ADMIN_PIN: "246810"
       KIOSK_PIN: "1357"
       LISTEN_SECRET: e2e-only-listen-secret
+      E2E_WORKERS: ${{ vars.E2E_WORKERS || '2' }} # Т8: воркеров Playwright; на своём раннере 4+ vCPU задайте переменную репозитория E2E_WORKERS=4
       # и сборка, и сайт, и seed:fixture — без флагов; E2E_MODE=prod выбирает проект prod (playwright.config.ts)
       FLAGS_ON: none
       E2E_MODE: prod
@@ -373,7 +375,7 @@ jobs:
         run: |
           docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
-            -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET -e FLAGS_ON -e E2E_MODE \
+            -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET -e E2E_WORKERS -e FLAGS_ON -e E2E_MODE \
             "$PW_IMAGE" npx playwright test --project=prod
       # #819: и при «flaky» (упало, прошло со 2-й попытки): job зелёный, а трейс упавшей попытки нужен для разбора
       - name: Отчёт Playwright (скриншоты и трейсы)

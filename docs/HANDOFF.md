@@ -160,8 +160,9 @@ result of running the command defined in the "Ignored Build Step" setting»**, �
   ```
   gh api repos/prokodan/kniga-semyi/actions/jobs/<id>/logs | grep -E "FAIL|Error:|✘|##\[error\]" | head -20
   ```
-- **Набор e2e на PR выбирается по путям** (action `e2e-scope`): ядро — iPhone, админка, `saas.journey` ×2; Android (pixel) и киоск —
-  при правках рекордера / киоска / общих стилей или по метке **`e2e-full`** (поставить до пуша или добавить метку и перезапустить job
+- **Набор e2e на PR выбирается по путям** (action `e2e-scope`): ядро — iPhone (без голосовых спеков), админка, `saas.journey` ×2;
+  голосовые спеки (`iphone-voice`: question-voice, voice-sync — ≈ 43 % времени iPhone) — при правках `lib/voice`, `lib/interview`, рекордера;
+  Android (pixel) и киоск — при правках рекордера / киоска / общих стилей; всё — по метке **`e2e-full`** (поставить до пуша или добавить метку и перезапустить job
   `e2e`: Re-run читает метки в момент запуска). Push в `main`, ночной и ручной — полный набор. Ждёте полный — ставьте метку.
 - **Шаблон фразы для промптов чатов:** «CI ждать по docs/HANDOFF.md §3 «Как ждать CI»: один запрос статуса (check-runs, имя + вывод)
   раз в 3–5 мин, логи — только упавшего шага и только grep по FAIL; main в ветку — только при конфликте или если CI ветки старше
