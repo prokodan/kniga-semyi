@@ -56,8 +56,9 @@ export type SqlRole = (typeof SQL_ROLES)[number];
 
 /**
  * А4-2: операция под ролью с минимумом прав — `set local role` до конца транзакции (миграция 20261211130000_keystore_role).
- * Своя транзакция — роль снимается на commit / rollback; передана чужая — после fn роль возвращается (`reset role`),
- * чтобы следующие запросы внешней транзакции не шли под ней.
+ * Своя транзакция — роль снимается на commit / rollback; передана чужая — после fn роль возвращается (`set local role none`),
+ * чтобы следующие запросы внешней транзакции не шли под ней. В2: не `set local role none` — это SET без LOCAL (уровень сессии): после commit
+ * внешней транзакции он остаётся на соединении пулера (transaction mode, docs/REPOSITORY.md §2 п. 6).
  */
 export async function asRole<T>(db: DbOrTx, role: SqlRole, fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (!(SQL_ROLES as readonly string[]).includes(role)) throw new Error("asRole: роль не из списка");
@@ -65,7 +66,7 @@ export async function asRole<T>(db: DbOrTx, role: SqlRole, fn: (tx: Tx) => Promi
   return withTx(db, async (tx) => {
     await sql`set local role ${sql.id(role)}`.execute(tx);
     const out = await fn(tx);
-    if (outer) await sql`reset role`.execute(tx);
+    if (outer) await sql`set local role none`.execute(tx);
     return out;
   });
 }

@@ -446,9 +446,11 @@ describe("familyDbStore(): выбор адаптера", () => {
     expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*" })).toBeNull();
   });
 
-  it("Production (область family: prod false) и e2e «как в проде» — supabase-js, даже с DATABASE_URL", async () => {
-    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe("SupabaseFamilyStore");
-    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toBe("SupabaseFamilyStore");
-    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toBe("SupabaseFamilyStore");
+  it("В2: Production (family: prod true) + DATABASE_URL → Kysely без repo_sql; без DATABASE_URL (e2e «как в проде») → supabase-js", async () => {
+    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe("SqlFamilyStore");
+    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toBe("SqlFamilyStore");
+    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toBe("SqlFamilyStore");
+    expect(await pick({ VERCEL_ENV: "production", ...SB })).toBe("SupabaseFamilyStore");
+    expect(await pick({ FLAGS_ON: "none", ...SB })).toBe("SupabaseFamilyStore");
   });
 });

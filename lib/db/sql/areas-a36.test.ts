@@ -1,6 +1,6 @@
 // А3-6 и А3-9: выбор адаптера у областей tree, entities, decisions, tale, voice (А3-6) и tails, analytics (А3-9): Preview (FLAGS_ON=*) + DATABASE_URL → Kysely;
-// без DATABASE_URL → supabase-js; без базы → null (память); Production: prod: false → supabase-js даже с DATABASE_URL,
-// prod: true (В1: tails, analytics) → Kysely при DATABASE_URL. Документ — docs/REPOSITORY.md §5–§6.
+// без DATABASE_URL → supabase-js; без базы → null (память); Production: prod: true (В1: tails, analytics; В2: все пять областей А3-6)
+// → Kysely при DATABASE_URL, без него — supabase-js. Документ — docs/REPOSITORY.md §5–§6.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SQL_AREAS } from "./areas";
 
@@ -11,8 +11,8 @@ const SB = { NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghij.supabase.co", SUPABAS
 
 type Pick = (env: Record<string, string | undefined>) => Promise<string | null>;
 
-// В1: служебные области — prod: true (в проде Kysely при DATABASE_URL); остальные — за флагом до «часть 2».
-const PROD_ON: ReadonlySet<string> = new Set(["tails", "analytics"]);
+// В1: служебные (tails, analytics) — prod: true; В2: области с данными семей (tree, entities, decisions, tale, voice) — тоже.
+const PROD_ON: ReadonlySet<string> = new Set(["tails", "analytics", "tree", "entities", "decisions", "tale", "voice"]);
 
 function area(name: keyof typeof SQL_AREAS, load: () => Promise<{ name: string | null }>, sql: string, supabase: string, chat = "А3-6") {
   const prod = PROD_ON.has(name);

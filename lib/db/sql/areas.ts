@@ -4,6 +4,7 @@
 // локально, CI). Перевод в проде — отдельный PR «repo_sql: <область> в проде» (prod: true) после проверки на staging.
 // Kysely берётся, только если задан DATABASE_URL; иначе — прежний путь supabase-js (e2e в CI, Preview до настройки env).
 // Флаг repo_sql в FLAGS_ON Production не ставить: он включил бы разом все области «за флагом».
+// В1 (11.12): служебные области — prod: true; В2: области с данными семей — prod: true. Новая область начинает с prod: false.
 // Когда все области prod: true и supabase-js нигде не нужен — PR «убрать флаг repo_sql» (docs/REPOSITORY.md §6).
 
 export type SqlArea = keyof typeof SQL_AREAS;
@@ -12,18 +13,18 @@ export const SQL_AREAS = {
   /** А3в, пилот: хранилище бота — bot_users, bot_settings (lib/db/bot). Содержимого семей нет. */
   bot: { prod: true, chat: "А3в" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3б, § 7 №1: доступ семьи — families, storytellers, stories (сводка), family_tokens, access_log, ai_cache, chapter_refresh (lib/db/family, lib/db/cache). */
-  family: { prod: false, chat: "А3б" },
+  family: { prod: true, chat: "А3б" }, // В2: данные семей; откат — prod: false
   /** А3б, § 7 №2: ручки семьи app/api/* — киоск, центр, архивы, checkout (demo_orders), языки книги, followup, служебные (lib/db/api). */
-  api: { prod: false, chat: "А3б" },
+  api: { prod: true, chat: "А3б" }, // В2: данные семей; откат — prod: false
   /** А3-4, § 7 №4: хранилище интервью — sessions (state jsonb), stories интервью, карточка рассказчика, словарь для подсказок, оплата книги (lib/db/interview). */
-  interview: { prod: false, chat: "А3-4" },
+  interview: { prod: true, chat: "А3-4" }, // В2: данные семей; откат — prod: false
   /**
    * S1б: вход и аккаунты (accounts, auth_codes, auth_sessions, auth_rate, family_members) — lib/db/auth. Новая область:
    * прежнего пути нет, поэтому сразу prod: true (флаг repo_sql не нужен). Сама функция закрыта флагом accounts_v1.
    */
   auth: { prod: true, chat: "S1б" },
   /** А3-3, § 7 №3: конвейер истории — stories (шаги, kick, heal), словарь семьи, story_texts, сессии интервью, языки книги (lib/db/pipeline). Тексты семей. */
-  pipeline: { prod: false, chat: "А3-3" },
+  pipeline: { prod: true, chat: "А3-3" }, // В2: данные семей; откат — prod: false
   /** А3-8, § 7 №8: контур качества — банк проверок и разбор отзывов: quality_* (+ чтение review_*, ai_usage) (lib/db/quality). Тексты банка и отзывов проверяющих, не семей. */
   quality: { prod: true, chat: "А3-8" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3-8, § 7 №8: данные бота для /status, сводки и тревог — ai_usage, families, stories, chapter_refresh (счётчики) и функции bot_digest_stats / bot_limits / cron_kick_status (lib/db/bot/ops-*). Только числа и время. */
@@ -31,31 +32,31 @@ export const SQL_AREAS = {
   /** А3-8, § 7 №8: хранилище роутера ИИ — ai_routes, ai_providers, ai_usage, кэш ai_cache (lib/db/ai). Тексты семей — только в кэше (строки через lib/db/cache). */
   ai: { prod: true, chat: "А3-8" }, // В1: служебная, без данных семей; откат — prod: false
   /** S1а: заказы и права — orders, entitlements, prices, org_prices, payment_events (lib/db/payments). Без ПД. */
-  payments: { prod: false, chat: "S1а" },
+  payments: { prod: true, chat: "S1а" }, // В2: данные семей; откат — prod: false
   /**
    * А3-5, § 7 №5: книга — главы сборщика (book_chapters), строка books, очередь пересборки (chapter_refresh, захват и конец
    * сборки — транзакции вместо rpc), глава и страница голоса, веха, анкета, модуль центра / киоска, правка черновика (lib/db/book).
    */
-  book: { prod: false, chat: "А3-5" },
+  book: { prod: true, chat: "А3-5" }, // В2: данные семей; откат — prod: false
   /**
    * S2d: кабинет книги — заказы семьи и заявка на возврат, удаление с отменой, экспорт, журнал доступа семьи (lib/db/cabinet)
    * и ядро удаления семьи (lib/db/family-delete). Новая область без прежнего пути — сразу prod: true; закрыта флагом accounts_v1.
    */
   cabinet: { prod: true, chat: "S2d" },
   /** А3-6, § 7 №6: древо семьи — family_relations, family_entities, storytellers.entity_id / gender, stories.facts (чтение) (lib/db/tree). Тексты и имена семей. */
-  tree: { prod: false, chat: "А3-6" },
+  tree: { prod: true, chat: "А3-6" }, // В2: данные семей; откат — prod: false
   /** А3-6, § 7 №6: словарь имён — family_entities, главы stories (правка текста при замене имени), story_texts (чтение) (lib/db/entities). Тексты и имена семей. */
-  entities: { prod: false, chat: "А3-6" },
+  entities: { prod: true, chat: "А3-6" }, // В2: данные семей; откат — prod: false
   /** А3-6, § 7 №6: «Решения» — decision_events (журнал), слова семьи (family_words), рецепты (lib/db/decisions). */
-  decisions: { prod: false, chat: "А3-6" },
+  decisions: { prod: true, chat: "А3-6" }, // В2: данные семей; откат — prod: false
   /** А3-6, § 7 №6: сказка — tale_*: страницы, картинки, доступ, пожар (lib/db/tale). Тексты семей. */
-  tale: { prod: false, chat: "А3-6" },
+  tale: { prod: true, chat: "А3-6" }, // В2: данные семей; откат — prod: false
   /** А3-9, § 7 №6 / №9: хвосты lib/* — согласия семьи (family_consents), правки написания (family_spellings), отметки приветствия (families.welcome_*), поиск истории для режима сцены (lib/db/tails). Тексты имён — в правках написания. */
   tails: { prod: true, chat: "А3-9" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3-9, § 7 №9: аналитика продукта — функции bot_product_metrics / bot_unit_costs (метрики бота) и product_track (события) (lib/db/analytics). Только числа, без id семей в ответе. */
   analytics: { prod: true, chat: "А3-9" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3-6, § 7 №6: озвучка — voice_*: образцы голоса, библиотека, настройки, аудио глав, ожидание ответа (lib/db/voice). Голос семей. */
-  voice: { prod: false, chat: "А3-6" },
+  voice: { prod: true, chat: "А3-6" }, // В2: данные семей; откат — prod: false
   /**
    * А3-7, § 7 №7: админка app/admin/** и app/api/admin/** — список семей и флаги (families.labs), главы и их решения (book_chapters.review),
    * настройки и расход ИИ (ai_routes, ai_providers, ai_usage), лимит PIN (pin_attempts), озвучка (расход, словарь), демо, вкладки
