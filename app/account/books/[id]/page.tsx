@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
-import { ROLE_LABEL } from "@/lib/auth/roles";
+import { NARRATOR_LABEL, ROLE_LABEL } from "@/lib/auth/roles";
+import type { FamilyAction } from "@/lib/authz";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
+import type { Participant, PendingInvite } from "@/lib/auth/service";
 import { can } from "@/lib/authz";
 import { memberActor } from "@/lib/authz/server";
 import { DELETION_GRACE_DAYS, REFUND_REQUEST_REASONS, type CabinetOrder, type FamilyLogRow } from "@/lib/db/cabinet/sql";
@@ -14,7 +16,17 @@ import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/se
 import { formatKzt } from "@/lib/payments/plans";
 import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
 import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
-import { cancelDeletionAction, reissueOwnerLinkAction, requestExportAction, requestRefundAction, scheduleDeletionAction } from "./actions";
+import {
+  cancelDeletionAction,
+  inviteAction,
+  reissueOwnerLinkAction,
+  removeMemberAction,
+  requestExportAction,
+  requestRefundAction,
+  revokeInviteAction,
+  scheduleDeletionAction,
+} from "./actions";
+import { InviteForm } from "./_ui/InviteForm";
 import { OwnerLinkForm } from "./_ui/OwnerLinkForm";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +58,10 @@ export default async function BookCabinetPage({ params, searchParams }: { params
   const role = actor.role;
   const book = (await me.service.myFamilies(me.accountId)).find((b) => b.family_id === id);
   const owner = can(actor, { action: "view_access_log", family: { id } }) === "ok";
+  // Т9: экспорт, новая ссылка и приглашения — владелец и соавтор (свежий код спросим при действии); оплата и удаление — владелец
+  const may = (action: FamilyAction) => ["ok", "need_reauth"].includes(can(actor, { action, family: { id } }));
+  const rights = { owner, exportOk: may("export"), linkOk: may("manage_links"), membersOk: may("manage_members") };
+  const people = await me.service.participants(id, me.accountId).catch(() => null);
   const d = cabinetDeps();
 
   return (
@@ -55,7 +71,9 @@ export default async function BookCabinetPage({ params, searchParams }: { params
           ← Мои книги
         </Link>
         <h1 className="font-serif text-3xl leading-tight">{book?.name ?? "Книга"}</h1>
-        <p className="text-sm text-muted">Вы — {ROLE_LABEL[role]}</p>
+        <p className="text-sm text-muted" data-testid="cabinet-role" data-role={role}>
+          Вы — {ROLE_LABEL[role]}
+        </p>
       </header>
 
       {sp.ok && (
@@ -68,7 +86,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
           {sp.err}
         </p>
       )}
-      {sp.reauth && owner && (
+      {sp.reauth && (rights.owner || rights.membersOk) && (
         <section id="reauth" className={card} data-testid="cabinet-reauth">
           <h2 className="font-serif text-xl">Подтвердите, что это вы</h2>
           <p className="text-ink-soft">{sp.reauth} Введите почту, с которой входили.</p>
@@ -76,21 +94,99 @@ export default async function BookCabinetPage({ params, searchParams }: { params
         </section>
       )}
 
+      {people && <Members id={id} people={people} membersOk={rights.membersOk} fresh={actor.fresh} />}
+
       {!d ? (
         <p className="rounded-card border border-line bg-paper-deep p-4 text-ink">Кабинет книги пока не работает. Откройте книгу по ссылке — она работает как раньше.</p>
       ) : (
-        <CabinetSections id={id} owner={owner} fresh={actor.fresh} d={d} />
+        <CabinetSections id={id} rights={rights} fresh={actor.fresh} d={d} />
       )}
     </main>
   );
 }
 
-async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boolean; fresh: boolean; d: NonNullable<ReturnType<typeof cabinetDeps>> }) {
+type Rights = { owner: boolean; exportOk: boolean; linkOk: boolean; membersOk: boolean };
+type People = { members: Participant[]; invites: PendingInvite[] };
+
+/** Т9 (#1080): участники книги — роли владелец / соавтор / рассказчик; пригласить соавтора, отменить приглашение, снять доступ. */
+function Members({ id, people, membersOk, fresh }: { id: string; people: People; membersOk: boolean; fresh: boolean }) {
+  return (
+    <section id="members" className={card} aria-labelledby="members-h" data-testid="cabinet-members">
+      <h2 id="members-h" className="font-serif text-2xl">
+        Участники
+      </h2>
+      <ul className="flex flex-col gap-2" data-testid="members-list">
+        {people.members.map((m) => (
+          <li key={m.accountId} className="flex flex-col gap-2 rounded-card bg-paper-deep p-3" data-testid="member" data-role={m.role}>
+            <p className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-ink">
+                {m.masked ?? "Участник"}
+                {m.me ? " (вы)" : ""}
+              </span>
+              <span className="text-sm text-muted">{ROLE_LABEL[m.role]}</span>
+            </p>
+            {membersOk && m.role !== "owner" ? (
+              <form action={removeMemberAction}>
+                <input type="hidden" name="family" value={id} />
+                <input type="hidden" name="member" value={m.accountId} />
+                <button type="submit" className={secondary} data-testid="member-remove">
+                  {m.me ? "Выйти из книги" : "Снять доступ"}
+                </button>
+              </form>
+            ) : null}
+          </li>
+        ))}
+        <li className="flex flex-col gap-1 rounded-card border border-line p-3" data-testid="member" data-role="narrator">
+          <p className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-ink">Все, у кого есть ссылка семьи</span>
+            <span className="text-sm text-muted">{NARRATOR_LABEL}</span>
+          </p>
+          <p className="text-sm text-ink-soft">Записывают рассказы, читают книгу, правят свои истории и написание имён. Оплата, приглашения и архив — только в аккаунте.</p>
+        </li>
+      </ul>
+      {people.invites.length > 0 && (
+        <ul className="flex flex-col gap-2" data-testid="invites-list">
+          {people.invites.map((v) => (
+            <li key={v.id} className="flex flex-col gap-2 rounded-card border border-line p-3" data-testid="invite">
+              <p className="text-ink">
+                {v.masked ?? "Приглашение"} <span className="text-sm text-muted">— ждём ответа до {dayRu(v.expiresAt)}</span>
+              </p>
+              {membersOk ? (
+                <form action={revokeInviteAction}>
+                  <input type="hidden" name="family" value={id} />
+                  <input type="hidden" name="invite" value={v.id} />
+                  <button type="submit" className={secondary} data-testid="invite-revoke">
+                    Отменить приглашение
+                  </button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {membersOk ? (
+        <>
+          <p className="text-ink-soft">
+            Соавтор записывает и правит книгу вместе с вами, приглашает родных и скачивает архив. Оплачивать и удалять книгу может только владелец. Мы
+            пришлём на его почту код приглашения — без ссылки на книгу.
+          </p>
+          {!fresh ? <p className="text-sm text-muted">Перед приглашением попросим подтвердить вход кодом из письма.</p> : null}
+          <InviteForm familyId={id} action={inviteAction} />
+        </>
+      ) : (
+        <p className="text-sm text-ink-soft">Приглашать соавторов могут владелец книги и соавторы.</p>
+      )}
+    </section>
+  );
+}
+
+async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: Rights; fresh: boolean; d: NonNullable<ReturnType<typeof cabinetDeps>> }) {
+  const { owner } = rights;
   const [orders, deletion, exportState, link, log] = await Promise.all([
     d.store.ordersOf(id),
     d.store.deletionState(id),
-    owner ? d.store.exportState(id) : null,
-    owner ? exportLink(d, id).catch(() => null) : null,
+    rights.exportOk ? d.store.exportState(id) : null,
+    rights.exportOk ? exportLink(d, id).catch(() => null) : null,
     owner ? d.store.familyLog(id) : ([] as FamilyLogRow[]),
   ]);
   // А2д: архив в работе — прогресс из манифеста (частями по тикам), «не получилось» вместо вечного «Собираем»
@@ -124,7 +220,7 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
         </p>
       </section>
 
-      {owner && (
+      {rights.exportOk && (
         <section id="export" className={card} aria-labelledby="export-h" data-testid="cabinet-export">
           <h2 id="export-h" className="font-serif text-2xl">
             Экспорт книги
@@ -158,7 +254,7 @@ async function CabinetSections({ id, owner, fresh, d }: { id: string; owner: boo
         </section>
       )}
 
-      {owner && (
+      {rights.linkOk && (
         <section id="link" className={card} aria-labelledby="link-h" data-testid="cabinet-link">
           <h2 id="link-h" className="font-serif text-2xl">
             Ссылка для родных

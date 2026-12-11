@@ -20,11 +20,11 @@ afterAll(async () => {
   await pg.close();
 });
 
-const TABLES = ["auth_rate", "auth_codes", "email_changes", "auth_sessions", "family_members", "accounts"] as const;
+const TABLES = ["auth_rate", "auth_codes", "email_changes", "auth_sessions", "family_members", "family_invites", "accounts"] as const;
 
 authServiceContract("Kysely (PGlite)", async () => {
   // каждый сценарий — с чистых таблиц входа (семьи и журнал копятся: у каждого сценария свои id)
-  for (const t of ["family_members", "email_changes", "auth_sessions", "auth_codes", "auth_rate", "accounts"] as const) await db.deleteFrom(t).execute();
+  for (const t of ["family_invites", "family_members", "email_changes", "auth_sessions", "auth_codes", "auth_rate", "accounts"] as const) await db.deleteFrom(t).execute();
   return {
     store: new SqlAuthStore(db),
     async addFamily(f = {}) {

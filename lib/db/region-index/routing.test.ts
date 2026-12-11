@@ -18,7 +18,8 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
   headers: async () => new Headers(),
 }));
-vi.mock("@/lib/auth/server", () => ({ currentAccount: async () => null }));
+// Т9: вход аккаунтов здесь не проверяется — флаг accounts_v1 «выключен» (ссылка = прежние права, без запросов аккаунта)
+vi.mock("@/lib/auth/server", () => ({ currentAccount: async () => null, accountsOn: () => false, authService: () => ({ ok: false }) }));
 
 // kz1 → active (только в этом файле): правило «planned → eu» иначе не пустит туда новые семьи
 vi.mock("@/lib/regions/registry", async (orig) => {

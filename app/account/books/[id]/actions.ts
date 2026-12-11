@@ -1,15 +1,19 @@
 "use server";
-// S2d (флаг accounts_v1): действия кабинета книги. Права — lib/authz (requireMemberAction): экспорт и удаление — только
-// владелец со свежим кодом (≤ 10 мин, иначе «подтвердите кодом»); отмена удаления и заявка на возврат — владелец.
+// S2d (флаг accounts_v1): действия кабинета книги. Права — lib/authz (requireMemberAction): удаление — только владелец со
+// свежим кодом (≤ 10 мин, иначе «подтвердите кодом»); отмена удаления и заявка на возврат — владелец. Т9 (решение Данила
+// 11.12): экспорт, новая ссылка и приглашения — владелец и соавтор (со свежим кодом), без оплаты и удаления у соавтора.
 // Ответ — возврат на страницу книги с ?ok= / ?err= (тексты на «вы», без данных семьи).
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { currentAccount, devCodeAllowed } from "@/lib/auth/server";
 import { requireMemberAction, AuthzError } from "@/lib/authz/server";
 import { REFUND_REQUEST_REASONS, type RefundRequestReason } from "@/lib/db/cabinet/sql";
 import type { FamilyAction } from "@/lib/authz";
 import { cabinetDeps, cabinetOn, queueExport } from "@/lib/jobs/cabinet/server";
 import { CabinetError, cancelDeletion, markExportRequested, REFUND_REQUEST_NEED, reissueOwnerLink, requestRefund, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
-import { reissueFamilyLink } from "@/lib/db/access";
+import { reissueFamilyLink, revokeMemberLinks } from "@/lib/db/access";
+import type { InviteState } from "./_ui/InviteForm";
 import type { OwnerLinkState } from "./_ui/OwnerLinkForm";
 
 const isId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
@@ -132,4 +136,63 @@ export async function reissueOwnerLinkAction(_prev: OwnerLinkState, fd: FormData
     console.error("[cabinet] новая ссылка:", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
     return { ok: false, message: "Что-то пошло не так. Попробуйте ещё раз через минуту." };
   }
+}
+
+// ── Т9 (#1080): соавторы ──
+
+const INVITE_ERR: Record<string, string> = {
+  invalid_email: "Проверьте почту — похоже, в адресе опечатка.",
+  self: "Это ваша почта — вы уже в книге.",
+  member: "Этот человек уже участник книги.",
+  too_many: "Слишком много приглашений ждут ответа. Отмените ненужные и попробуйте снова.",
+};
+
+/** Пригласить соавтора: manage_members со свежим кодом; письмо — код и адрес входа, без ссылки с токеном семьи. */
+export async function inviteAction(_prev: InviteState, fd: FormData): Promise<InviteState> {
+  const { id } = await gate(fd, "manage_members", "members");
+  const me = await currentAccount();
+  if (!me) redirect(`/login?next=${encodeURIComponent(`/account/books/${id}`)}`);
+  try {
+    const r = await me.service.invite({ session: me, familyId: id, email: String(fd.get("email") ?? ""), url: `${await origin()}/account/invite` });
+    if (!r.ok) {
+      if (r.error === "rate_limited") return { ok: false, message: `На эту почту уже отправляли письма недавно. Попробуйте через ${Math.ceil(r.retryAfterSec / 60)} мин.` };
+      if (r.error === "mail_failed") return { ok: false, message: "Письмо не ушло. Проверьте адрес или попробуйте позже." };
+      return { ok: false, message: INVITE_ERR[r.error] ?? "Не получилось. Попробуйте ещё раз." };
+    }
+    revalidatePath(`/account/books/${id}`);
+    return {
+      ok: true,
+      message: `Приглашение отправлено на ${r.masked}. Код в письме действует 7 дней: соавтор войдёт по своей почте и введёт его — книга появится у него в «Мои книги».`,
+      ...(r.shown && devCodeAllowed() ? { shown: r.shown } : {}),
+    };
+  } catch (e) {
+    console.error("[cabinet] приглашение:", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
+    return { ok: false, message: "Что-то пошло не так. Попробуйте ещё раз через минуту." };
+  }
+}
+
+/** Отменить приглашение, на которое ещё не ответили. */
+export async function revokeInviteAction(fd: FormData) {
+  const { id } = await gate(fd, "manage_members", "members");
+  const invite = String(fd.get("invite") ?? "");
+  const me = await currentAccount();
+  if (!me || !isId(invite)) back(id, "err", "Приглашение не найдено.", "members");
+  const done = await me.service.revokeInvite(id, invite).catch(() => false);
+  back(id, done ? "ok" : "err", done ? "Приглашение отменено: код из письма больше не подойдёт." : "Приглашение уже не действует.", "members");
+}
+
+/**
+ * Снять доступ соавтора (владельца — нельзя): членство удалено, его личные ссылки на книгу отозваны («ссылка устарела»).
+ * Соавтор может снять и себя — тогда назад в «Мои книги».
+ */
+export async function removeMemberAction(fd: FormData) {
+  const { id, actor } = await gate(fd, "manage_members", "members");
+  const who = String(fd.get("member") ?? "");
+  const me = await currentAccount();
+  if (!me || !isId(who)) back(id, "err", "Участник не найден.", "members");
+  const removed = await me.service.removeMember(id, who).catch(() => false);
+  if (!removed) back(id, "err", "Этого участника убрать нельзя: владельца книги можно только сменить через поддержку.", "members");
+  await revokeMemberLinks(id, who).catch((e: unknown) => console.error("[cabinet] личные ссылки:", e instanceof Error ? e.message.slice(0, 160) : "ошибка"));
+  if (who === actor.id) redirect("/account");
+  back(id, "ok", "Доступ снят: книга пропала из его кабинета, а его ссылка больше не открывает книгу.", "members");
 }

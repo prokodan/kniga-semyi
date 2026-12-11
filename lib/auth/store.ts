@@ -78,6 +78,33 @@ export interface MyFamily {
   created_at: string;
 }
 
+/** Т9 (#1080): участник книги — для карточки «Участники» (почта — только шифртекстом, маску строит сервис). */
+export interface MemberRow {
+  account_id: string;
+  role: FamilyRole;
+  email_hmac: string;
+  email_enc: string;
+  created_at: string;
+}
+
+/** Т9 (#1080): приглашение соавтора — почта HMAC + шифртекст, код — HMAC. */
+export interface InviteRow {
+  id: string;
+  family_id: string;
+  email_hmac: string;
+  email_enc: string;
+  code_hmac: string;
+  role: "editor";
+  invited_by: string | null;
+  attempts: number;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+
+export type AcceptOutcome = "ok" | "already" | "gone";
+
 export interface AuthStore {
   rateTimes(scope: RateScope, keyHash: string, since: string): Promise<string[]>;
   addRate(scope: RateScope, keyHash: string, at: string): Promise<void>;
@@ -145,6 +172,27 @@ export interface AuthStore {
    */
   claimOwner(familyId: string, accountId: string, at: string): Promise<"ok" | "taken">;
   myFamilies(accountId: string): Promise<MyFamily[]>;
+
+  // ── Т9 (#1080): участники и приглашения соавторов ──
+  /** Участники книги (владелец первым, потом по дате). */
+  familyMembers(familyId: string): Promise<MemberRow[]>;
+  /** Действующие приглашения книги (не приняты, не отозваны, срок не вышел), новые сверху. */
+  openInvites(familyId: string, now: string): Promise<InviteRow[]>;
+  /** Действующие приглашения на эту почту (во всех книгах). */
+  openInvitesFor(emailHmac: string, now: string): Promise<InviteRow[]>;
+  /** Новое приглашение; прежние открытые приглашения той же почты в эту книгу гаснут (revoked_at = at). */
+  insertInvite(row: Omit<InviteRow, "attempts" | "accepted_at" | "revoked_at">, at: string): Promise<void>;
+  /** Неверный код: attempts + 1 у всех открытых приглашений почты; 5 — приглашение гаснет. Вернуть наибольшее attempts. */
+  bumpInvites(emailHmac: string, at: string): Promise<number>;
+  /**
+   * Принять одной транзакцией: приглашение погашено (accepted_at, accepted_by) и аккаунт — участник с ролью приглашения.
+   * already — аккаунт уже участник книги (роль не меняем, приглашение гаснет); gone — приглашение уже принято / отозвано.
+   */
+  acceptInvite(id: string, accountId: string, at: string): Promise<AcceptOutcome>;
+  /** Отозвать приглашение книги; false — его нет или оно уже не действует. */
+  revokeInvite(familyId: string, id: string, at: string): Promise<boolean>;
+  /** Убрать участника (не владельца); false — такого участника нет или это владелец. */
+  removeMember(familyId: string, accountId: string): Promise<boolean>;
 }
 
 /** Память процесса: тесты и локальный запуск без DATABASE_URL. Правила — те же, что в sql.ts. */
@@ -156,6 +204,7 @@ export class MemoryAuthStore implements AuthStore {
   changes: EmailChangeRow[] = [];
   families = new Map<string, FamilyBrief & { name: string }>();
   members: { family_id: string; account_id: string; role: FamilyRole; created_at: string }[] = [];
+  invites: InviteRow[] = [];
   accessLog: { family_id: string; actor_id: string; action: string; at: string }[] = [];
   /** Локально без базы: семьи живут в памяти FamilyStore — берём оттуда при первом обращении. */
   constructor(private familySource?: (id: string) => Promise<{ id: string; name: string; contact: string | null; created_at: string } | null>) {}
@@ -353,6 +402,63 @@ export class MemoryAuthStore implements AuthStore {
       .filter((m) => m.account_id === accountId && this.families.has(m.family_id))
       .map((m) => ({ family_id: m.family_id, name: this.families.get(m.family_id)!.name, role: m.role, created_at: m.created_at }))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async familyMembers(familyId: string) {
+    const rank = (r: FamilyRole) => (r === "owner" ? 0 : 1);
+    return this.members
+      .filter((m) => m.family_id === familyId)
+      .flatMap((m) => {
+        const a = this.accounts.find((x) => x.id === m.account_id);
+        return a ? [{ account_id: a.id, role: m.role, email_hmac: a.email_hmac, email_enc: a.email_enc, created_at: m.created_at }] : [];
+      })
+      .sort((a, b) => rank(a.role) - rank(b.role) || a.created_at.localeCompare(b.created_at));
+  }
+  private open(i: InviteRow, now: string) {
+    return !i.accepted_at && !i.revoked_at && i.expires_at > now;
+  }
+  async openInvites(familyId: string, now: string) {
+    return this.invites
+      .filter((i) => i.family_id === familyId && this.open(i, now))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((i) => ({ ...i }));
+  }
+  async openInvitesFor(emailHmac: string, now: string) {
+    return this.invites.filter((i) => i.email_hmac === emailHmac && this.open(i, now)).map((i) => ({ ...i }));
+  }
+  async insertInvite(row: Omit<InviteRow, "attempts" | "accepted_at" | "revoked_at">, at: string) {
+    for (const i of this.invites) if (i.family_id === row.family_id && i.email_hmac === row.email_hmac && !i.accepted_at && !i.revoked_at) i.revoked_at = at;
+    this.invites.push({ ...row, attempts: 0, accepted_at: null, revoked_at: null });
+  }
+  async bumpInvites(emailHmac: string, at: string) {
+    let max = 0;
+    for (const i of this.invites) {
+      if (i.email_hmac !== emailHmac || i.accepted_at || i.revoked_at) continue;
+      i.attempts = Math.min(5, i.attempts + 1);
+      if (i.attempts >= 5) i.revoked_at = at;
+      max = Math.max(max, i.attempts);
+    }
+    return max;
+  }
+  async acceptInvite(id: string, accountId: string, at: string) {
+    const i = this.invites.find((x) => x.id === id);
+    if (!i || i.accepted_at || i.revoked_at) return "gone" as const;
+    i.accepted_at = at;
+    if (this.members.some((m) => m.family_id === i.family_id && m.account_id === accountId)) return "already" as const;
+    this.members.push({ family_id: i.family_id, account_id: accountId, role: i.role, created_at: at });
+    await this.family(i.family_id);
+    return "ok" as const;
+  }
+  async revokeInvite(familyId: string, id: string, at: string) {
+    const i = this.invites.find((x) => x.id === id && x.family_id === familyId && !x.accepted_at && !x.revoked_at);
+    if (!i) return false;
+    i.revoked_at = at;
+    return true;
+  }
+  async removeMember(familyId: string, accountId: string) {
+    const n = this.members.length;
+    this.members = this.members.filter((m) => !(m.family_id === familyId && m.account_id === accountId && m.role !== "owner"));
+    return this.members.length < n;
   }
 }
 

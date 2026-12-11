@@ -250,6 +250,114 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(await svc.role(fam, them!.accountId)).toBeNull();
     });
 
+    // ── Т9 (#1080): соавтор — приглашение по почте ──
+
+    async function sessionOf(email: string) {
+      const v = await login(email);
+      const me = await svc.getSession(v.token);
+      if (!me) throw new Error("нет сессии");
+      return me;
+    }
+
+    it("Т9: приглашение соавтора → вход по своей почте → код → книга в «Мои книги» с ролью editor; карточка — маски почт", async () => {
+      const owner = await sessionOf("owner@t9.kz");
+      const fam = await h.addFamily();
+      expect(await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString())).toBe("ok");
+      const r = await svc.invite({ session: owner, familyId: fam, email: "Co@T9.kz ", url: "https://kniga.example/account/invite" });
+      expect(r).toMatchObject({ ok: true, masked: "c•••@t•••.kz" });
+      const sent = mail.sent.at(-1)!;
+      expect(sent.template).toBe("invite");
+      expect(sent.to).toBe("co@t9.kz");
+      expect(sent.rendered.text).toContain("/account/invite");
+      expect(sent.rendered.text).not.toMatch(/\/f\/|[0-9a-f]{64}/); // без ссылки с токеном семьи
+      const code = mail.lastInviteCode("co@t9.kz")!;
+      expect(code).toMatch(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+      expect((await svc.participants(fam, owner.accountId)).invites.map((v) => v.masked)).toEqual(["c•••@t•••.kz"]);
+
+      tick(2 * 60_000);
+      const co = await sessionOf("co@t9.kz");
+      expect(await svc.acceptInvite({ session: co, code: code.toLowerCase(), ip })).toEqual({ ok: true, familyId: fam, already: false });
+      expect(await svc.role(fam, co.accountId)).toBe("editor");
+      expect((await svc.myFamilies(co.accountId)).map((b) => [b.family_id, b.role])).toEqual([[fam, "editor"]]);
+      const p = await svc.participants(fam, co.accountId);
+      expect(p.members.map((m) => [m.role, m.masked, m.me])).toEqual([
+        ["owner", "o•••@t•••.kz", false],
+        ["editor", "c•••@t•••.kz", true],
+      ]);
+      expect(p.invites).toEqual([]);
+      // повторно тот же код не подходит — приглашение погашено
+      expect(await svc.acceptInvite({ session: co, code, ip })).toEqual({ ok: false, error: "none" });
+      // уже участник — второе приглашение не нужно
+      expect(await svc.invite({ session: owner, familyId: fam, email: "co@t9.kz", url: "u" })).toEqual({ ok: false, error: "member" });
+      expect(await svc.invite({ session: owner, familyId: fam, email: "owner@t9.kz", url: "u" })).toEqual({ ok: false, error: "self" });
+    });
+
+    it("Т9: код приглашения подходит только к почте приглашённого; 5 неверных — приглашение гаснет", async () => {
+      const owner = await sessionOf("own2@t9.kz");
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      await svc.invite({ session: owner, familyId: fam, email: "invited@t9.kz", url: "u" });
+      const code = mail.lastInviteCode("invited@t9.kz")!;
+      tick(2 * 60_000);
+      const stranger = await sessionOf("stranger@t9.kz");
+      expect(await svc.acceptInvite({ session: stranger, code, ip })).toEqual({ ok: false, error: "none" });
+      expect(await svc.role(fam, stranger.accountId)).toBeNull();
+      tick(2 * 60_000);
+      const inv = await sessionOf("invited@t9.kz");
+      const bad = code.startsWith("2") ? "3333-3333" : "2222-2222";
+      for (let left = 4; left >= 1; left--) expect(await svc.acceptInvite({ session: inv, code: bad, ip })).toEqual({ ok: false, error: "wrong", left });
+      expect(await svc.acceptInvite({ session: inv, code: bad, ip })).toEqual({ ok: false, error: "locked" });
+      expect(await svc.acceptInvite({ session: inv, code, ip })).toEqual({ ok: false, error: "none" });
+      expect(await svc.acceptInvite({ session: inv, code: "нет", ip })).toEqual({ ok: false, error: "invalid" });
+    });
+
+    it("Т9: срок 7 дней; повторное приглашение гасит прежнее; отменить приглашение; снять доступ — не владельца", async () => {
+      const owner = await sessionOf("own3@t9.kz");
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      await svc.invite({ session: owner, familyId: fam, email: "late@t9.kz", url: "u" });
+      const first = mail.lastInviteCode("late@t9.kz")!;
+      tick(2 * 3600_000); // лимит писем на почту — как у кодов входа
+      await svc.invite({ session: owner, familyId: fam, email: "late@t9.kz", url: "u" });
+      const second = mail.lastInviteCode("late@t9.kz")!;
+      expect((await svc.participants(fam, owner.accountId)).invites).toHaveLength(1);
+      tick(2 * 60_000);
+      const late = await sessionOf("late@t9.kz");
+      if (first !== second) expect(await svc.acceptInvite({ session: late, code: first, ip })).toMatchObject({ ok: false, error: "wrong" });
+      tick(7 * 24 * 3600_000);
+      expect(await svc.acceptInvite({ session: late, code: second, ip })).toEqual({ ok: false, error: "none" }); // срок вышел
+
+      tick(2 * 3600_000);
+      await svc.invite({ session: owner, familyId: fam, email: "late@t9.kz", url: "u" });
+      const [pending] = (await svc.participants(fam, owner.accountId)).invites;
+      expect(await svc.revokeInvite(fam, pending!.id)).toBe(true);
+      expect(await svc.revokeInvite(fam, pending!.id)).toBe(false);
+      expect(await svc.acceptInvite({ session: late, code: mail.lastInviteCode("late@t9.kz")!, ip })).toEqual({ ok: false, error: "none" });
+
+      tick(2 * 3600_000);
+      await svc.invite({ session: owner, familyId: fam, email: "late@t9.kz", url: "u" });
+      expect(await svc.acceptInvite({ session: late, code: mail.lastInviteCode("late@t9.kz")!, ip })).toMatchObject({ ok: true });
+      expect(await svc.removeMember(fam, owner.accountId)).toBe(false); // владельца не убрать
+      expect(await svc.role(fam, owner.accountId)).toBe("owner");
+      expect(await svc.removeMember(fam, late.accountId)).toBe(true);
+      expect(await svc.role(fam, late.accountId)).toBeNull();
+      expect(await svc.myFamilies(late.accountId)).toEqual([]);
+      expect(await svc.hasOwner(fam)).toBe(true);
+      expect(await svc.hasOwner(await h.addFamily())).toBe(false);
+    });
+
+    it("Т9: в базе нет почты приглашённого и кода приглашения открытым текстом", async () => {
+      const owner = await sessionOf("own4@t9.kz");
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      await svc.invite({ session: owner, familyId: fam, email: "hidden.person@t9.kz", url: "u" });
+      const code = mail.lastInviteCode("hidden.person@t9.kz")!;
+      const all = await h.dump();
+      expect(all).not.toContain("hidden.person");
+      expect(all).not.toContain(code);
+      expect(all).not.toContain(code.replace("-", ""));
+    });
+
     it("привязка: книги нет — no_family", async () => {
       expect(await svc.requestCode({ email: "a@a.kz", purpose: "claim", ip, familyId: "00000000-0000-4000-8000-000000000000" })).toEqual({
         ok: false,

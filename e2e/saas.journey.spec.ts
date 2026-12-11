@@ -7,6 +7,9 @@
 //   ссылка семьи — «Книга удаляется» → отмена → книга открывается → /admin/families: заявка видна → «Вернуть и снять права» →
 //   S3d: печать «Передано в типографию» → в кабинете статус печати, возврат печати и удаление закрыты тёплым текстом →
 //   «Отправлено семье» → удалить снова можно.
+//   Т9: в кабинете книги владелец приглашает соавтора по почте → соавтор входит по своей почте и вводит код приглашения →
+//   книга в его «Мои книги» с ролью «соавтор», открывается по личной ссылке; оплатить не может → владелец снимает доступ →
+//   личная ссылка соавтора «устарела».
 //
 // Два прогона одного сценария (playwright.config.ts):
 //   • saas             — iPhone 13 (WebKit), сайт :3000 с FLAGS_ON=* → repo_sql включён: области за флагом идут Kysely;
@@ -280,6 +283,8 @@ test("путь платящей семьи: книга → интервью → 
     await page.goto("/account");
     const item = page.getByTestId("account-books").locator("li", { hasText: title });
     await expect(item.getByText("Вы — владелец")).toBeVisible();
+    // #1079: «Создать ещё книгу» у непустого списка — со ссылкой книги, где вы владелец (вторая книга −20 %)
+    await expect(page.getByTestId("account-new-book")).toHaveAttribute("href", /^\/start\?from=[0-9a-f]{64}$/);
     await item.getByTestId("account-book-settings").click();
     await expect(page).toHaveURL(/\/account\/books\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -308,6 +313,98 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByTestId("cabinet-ok")).toContainText(`Заявка на возврат по заказу № ${taleOrder}`);
     await expect(page.locator(`[data-order="${taleOrder}"]`).getByTestId("refund-requested")).toBeVisible();
     await keyScreen(page, "04-cabinet");
+  });
+
+  // Т9 (#1080, #1081): соавтор — приглашение по почте, «Мои книги», личная ссылка, роли; снять доступ
+  const co = email("coauthor");
+  let coLink = "";
+  let cabinet = "";
+  await test.step("Т9: владелец приглашает соавтора по почте → соавтор входит, вводит код → книга в «Мои книги» с ролью «соавтор»", async () => {
+    cabinet = page.url().split(/[?#]/)[0]!; // без ?ok= прошлого шага — иначе его плашка спутает ожидания ниже
+    await page.goto(cabinet);
+    const members = page.getByTestId("cabinet-members");
+    await expect(members.locator('[data-testid="member"][data-role="owner"]')).toContainText("(вы)");
+    await expect(members.locator('[data-testid="member"][data-role="narrator"]')).toContainText("рассказчик");
+    const invite = async () => {
+      await page.getByTestId("invite-email").fill(co);
+      await page.getByTestId("invite-send").click();
+    };
+    // приглашение — опасное действие: код ещё раз, если вход старше 10 минут
+    await invite();
+    const reauth = page.getByTestId("cabinet-reauth");
+    await expect(page.getByTestId("invite-ok").or(reauth)).toBeVisible();
+    if (await reauth.isVisible()) {
+      await reauth.getByTestId("auth-email").fill(me);
+      await reauth.getByTestId("auth-send").click();
+      await enterDevCode(page);
+      await expect(reauth).toHaveCount(0);
+      await invite();
+    }
+    await expect(page.getByTestId("invite-ok")).toContainText("Приглашение отправлено");
+    const code = ((await page.getByTestId("dev-invite-code").locator("strong").textContent()) ?? "").trim();
+    expect(code).toMatch(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+    await page.goto(cabinet);
+    await expect(page.getByTestId("invites-list").getByTestId("invite")).toHaveCount(1);
+    expect(await page.content()).not.toContain(co); // почта приглашённого — только маской
+
+    // свой адрес x-forwarded-for — лимит кодов на IP у соавтора отдельный (как у проектов в playwright.config.ts)
+    const coCtx = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": sqlOn ? "198.51.100.41" : "198.51.100.42" } });
+    const c = await coCtx.newPage();
+    await c.goto("/account/invite");
+    await expect(c).toHaveURL(/\/login\?next=%2Faccount%2Finvite/);
+    await c.getByTestId("auth-email").fill(co);
+    await c.getByTestId("auth-send").click();
+    await enterDevCode(c);
+    await expect(c).toHaveURL(/\/account\/invite$/);
+    await c.getByTestId("invite-code").fill(code.toLowerCase());
+    await c.getByTestId("invite-accept").click();
+    await expect(c).toHaveURL(/\/account\?joined=1$/);
+    await expect(c.getByTestId("account-joined")).toBeVisible();
+    const item = c.getByTestId("account-books").locator("li", { hasText: title });
+    await expect(item.getByTestId("account-book-role")).toHaveAttribute("data-role", "editor");
+    await expect(item).toContainText("Вы — соавтор");
+    // #1081: «Открыть книгу» — личная ссылка участника, не ссылка семьи
+    await item.getByTestId("account-book-open").click();
+    await expect(c).toHaveURL(/\/f\/[0-9a-f]{64}$/);
+    coLink = new URL(c.url()).pathname.split("/").pop()!;
+    expect(coLink).not.toBe(token);
+    await expect(c.getByRole("heading", { name: title })).toBeVisible();
+    // соавтор не платит: оплата по его ссылке — «войдите как владелец»
+    const pay = await c.request.post("/api/checkout", { headers: { "x-family-token": coLink, origin: new URL(c.url()).origin }, data: { plan: "print-1" } });
+    expect(pay.status()).toBe(403);
+    expect(((await pay.json()) as { error?: string }).error).toBe("need_owner");
+    // кабинет книги у соавтора: роли, без возврата и удаления
+    await c.goto("/account");
+    await c.getByTestId("account-books").locator("li", { hasText: title }).getByTestId("account-book-settings").click();
+    await expect(c.getByTestId("cabinet-role")).toHaveAttribute("data-role", "editor");
+    await expect(c.getByTestId("cabinet-members").locator('[data-testid="member"]')).toHaveCount(3);
+    await expect(c.getByTestId("refund-open")).toHaveCount(0);
+    await expect(c.getByTestId("deletion-request")).toHaveCount(0);
+    await keyScreen(c, "08-coauthor-cabinet");
+    await coCtx.close();
+  });
+
+  await test.step("Т9: владелец снимает доступ → книги нет в «Мои книги» соавтора, его ссылка устарела", async () => {
+    await page.goto(cabinet);
+    const coRow = page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="editor"]');
+    await expect(coRow).toHaveCount(1);
+    await coRow.getByTestId("member-remove").click();
+    const reauth = page.getByTestId("cabinet-reauth");
+    await expect(page.getByTestId("cabinet-ok").or(reauth)).toBeVisible();
+    if (await reauth.isVisible()) {
+      await reauth.getByTestId("auth-email").fill(me);
+      await reauth.getByTestId("auth-send").click();
+      await enterDevCode(page);
+      await page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="editor"]').getByTestId("member-remove").click();
+    }
+    await expect(page.getByTestId("cabinet-ok")).toContainText("Доступ снят");
+    await expect(page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="editor"]')).toHaveCount(0);
+    const guest = await browser.newContext();
+    const g = await guest.newPage();
+    await g.goto(`/f/${coLink}`);
+    await expect(g.getByRole("heading", { name: "Эта ссылка устарела" })).toBeVisible();
+    await guest.close();
+    await page.goto(cabinet); // дальше — экспорт: страница без плашки этого шага
   });
 
   await test.step("архив книги собран: ZIP по ссылке", async () => {

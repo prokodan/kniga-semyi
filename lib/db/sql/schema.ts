@@ -331,6 +331,22 @@ export interface FamilyIndex {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface FamilyInvites {
+  id: Generated<string>;
+  family_id: string;
+  email_hmac: string;
+  email_enc: string;
+  code_hmac: string;
+  role: Generated<string>;
+  invited_by: string | null;
+  attempts: Generated<number>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  expires_at: Timestamp;
+  accepted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  accepted_by: string | null;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface FamilyMembers {
   family_id: string;
   account_id: string;
@@ -375,6 +391,7 @@ export interface FamilyTokens {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
   revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   last_used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  account_id: string | null;
 }
 
 export interface FamilyWordVoice {
@@ -857,6 +874,7 @@ export interface DB {
   family_decisions: FamilyDecisions;
   family_entities: FamilyEntities;
   family_index: FamilyIndex;
+  family_invites: FamilyInvites;
   family_members: FamilyMembers;
   family_payers: FamilyPayers;
   family_relations: FamilyRelations;

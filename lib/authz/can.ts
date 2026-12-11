@@ -24,8 +24,15 @@ export const DANGEROUS: ReadonlySet<FamilyAction> = new Set<FamilyAction>([
   "move",
 ]);
 
-/** Права редактора — и гостя по ссылке семьи (Р7). */
-const EDITOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "pay"]);
+/** Ссылка семьи у книги без владельца — переходный период (Р7): права как раньше, включая оплату. */
+const LINK_LEGACY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "pay"]);
+/**
+ * Т9 (решение Данила 11.12): ссылка семьи у книги с владельцем — роль «рассказчик»: запись, чтение, правка своих историй и
+ * написания имён. Оплата, приглашения, новая ссылка, удаление, экспорт — аккаунт (владелец; соавтор — без оплаты и удаления).
+ */
+const NARRATOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit"]);
+/** Соавтор (family_members.role = editor): всё рассказчика + опасные приглашения, новая ссылка, экспорт (со свежим кодом). */
+const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export"]);
 const VIEWER: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read"]);
 /** Что может только владелец (без опасных): решает «войдите как владелец», а не «роли не хватает». */
 const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings", "view_access_log", ...DANGEROUS]);
@@ -46,21 +53,25 @@ const isFamilyAction = (a: string): a is FamilyAction => (FAMILY_ACTIONS as read
 const isOrgAction = (a: string): a is OrgAction => (ORG_ACTIONS as readonly string[]).includes(a);
 const isServiceAction = (a: string): a is ServiceAction => (SERVICE_ACTIONS as readonly string[]).includes(a);
 
-/** Права внутри семьи — для гостя по ссылке и участника (то же, что can() S1б в lib/auth/roles.ts). */
-export type FamilyAccess = { via: "link" } | { via: "account"; role: FamilyRole; fresh: boolean };
+/**
+ * Права внутри семьи — для ссылки и участника (то же, что can() S1б в lib/auth/roles.ts). narrator — у книги есть владелец
+ * (флаг accounts_v1): ссылка = рассказчик; без него — переходный период, ссылка = прежние права редактора.
+ */
+export type FamilyAccess = { via: "link"; narrator?: boolean } | { via: "account"; role: FamilyRole; fresh: boolean };
 
 export function familyVerdict(a: FamilyAccess, action: FamilyAction): Verdict {
-  if (a.via === "link") return EDITOR.has(action) ? "ok" : "need_owner";
+  if (a.via === "link") return (a.narrator ? NARRATOR : LINK_LEGACY).has(action) ? "ok" : "need_owner";
   if (a.role === "owner") return DANGEROUS.has(action) && !a.fresh ? "need_reauth" : "ok";
-  const allowed = a.role === "editor" ? EDITOR : VIEWER;
-  if (allowed.has(action)) return "ok";
-  return OWNER_ONLY.has(action) ? "need_owner" : "forbidden";
+  const allowed = a.role === "editor" ? COAUTHOR : VIEWER;
+  if (allowed.has(action)) return DANGEROUS.has(action) && !a.fresh ? "need_reauth" : "ok";
+  // оплата — владелец (соавтор и читатель: «войдите как владелец», а не «роли не хватает»)
+  return OWNER_ONLY.has(action) || action === "pay" ? "need_owner" : "forbidden";
 }
 
 function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdict {
   switch (actor.kind) {
     case "link":
-      return actor.familyId === family.id ? familyVerdict({ via: "link" }, action) : "forbidden";
+      return actor.familyId === family.id ? familyVerdict({ via: "link", narrator: actor.narrator === true }, action) : "forbidden";
     case "member":
       return actor.familyId === family.id ? familyVerdict({ via: "account", role: actor.role, fresh: actor.fresh }, action) : "forbidden";
     case "center": {

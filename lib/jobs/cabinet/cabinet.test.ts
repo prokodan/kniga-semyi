@@ -131,7 +131,9 @@ describe("роли: экспорт и удаление — только влад
     ["владелец, код старше 10 мин — удаление", member("owner", false), "delete", "need_reauth"],
     ["владелец, код старый — отмена удаления и заявка на возврат (settings)", member("owner", false), "settings", "ok"],
     ["владелец — журнал доступа", member("owner", false), "view_access_log", "ok"],
-    ["редактор — экспорт", member("editor", true), "export", "need_owner"],
+    // Т9 (решение Данила 11.12): соавтор (editor) скачивает архив со свежим кодом; удаление и возврат — только владелец
+    ["соавтор — экспорт", member("editor", true), "export", "ok"],
+    ["соавтор — экспорт, код старый", member("editor", false), "export", "need_reauth"],
     ["редактор — удаление", member("editor", true), "delete", "need_owner"],
     ["редактор — заявка на возврат", member("editor", true), "settings", "need_owner"],
     ["читатель — журнал", member("viewer", true), "view_access_log", "need_owner"],
@@ -407,12 +409,13 @@ describe("S3d: заявка на возврат и печать", () => {
 
 describe("Т7а (#1037): новая ссылка семьи владельцем из кабинета", () => {
   const TOKEN = "t".repeat(64);
-  it("право — manage_links: владелец только со свежим кодом; редактору, ссылке и чужому владельцу — нет", () => {
+  it("право — manage_links: владелец и соавтор (Т9) только со свежим кодом; ссылке и чужому владельцу — нет", () => {
     const fam = { id: "22222222-2222-2222-2222-222222222222" };
     const m = (role: "owner" | "editor", fresh: boolean, familyId = fam.id): AuthzActor => ({ kind: "member", familyId, role, accountId: "a", fresh });
     expect(can(m("owner", true), { action: "manage_links", family: fam })).toBe("ok");
     expect(can(m("owner", false), { action: "manage_links", family: fam })).toBe("need_reauth");
-    expect(can(m("editor", true), { action: "manage_links", family: fam })).toBe("need_owner");
+    expect(can(m("editor", true), { action: "manage_links", family: fam })).toBe("ok");
+    expect(can(m("editor", false), { action: "manage_links", family: fam })).toBe("need_reauth");
     expect(can({ kind: "link", familyId: fam.id }, { action: "manage_links", family: fam })).toBe("need_owner");
     expect(can(m("owner", true, "33333333-3333-3333-3333-333333333333"), { action: "manage_links", family: fam })).toBe("forbidden");
   });
