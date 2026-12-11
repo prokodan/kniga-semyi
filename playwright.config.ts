@@ -37,12 +37,19 @@ for (const [k, v] of Object.entries(E2E_ENV)) process.env[k] = v; // seed:fixtur
 
 const ci = Boolean(process.env.CI);
 
+/** Т8: голосовые спеки семьи (iPhone) — отдельный проект iphone-voice; pixel по-прежнему гоняет их среди всех *.family.spec.ts. */
+const VOICE_SPECS = /(question-voice|voice-sync)\.family\.spec\.ts/;
+
 // Обычный прогон: все флаги включены (FLAGS_ON не задан).
 const flagsOnProjects: Project[] = [
   // 1. Фикстура (семья Ким и киоск Ли) через npm run seed:fixture (как утром перед питчем). Остальные проекты ждут её.
   { name: "setup", testMatch: /fixture\.setup\.ts/ },
   // 2. Семья и кабинет центра — телефон (iPhone Safari в первую очередь).
-  { name: "iphone", use: { ...devices["iPhone 13"] }, testMatch: /(family|center)\.spec\.ts/, dependencies: ["setup"] },
+  // Т8 (#934): два самых долгих голосовых спека (question-voice, voice-sync ≈ 43 % времени проекта) вынесены в iphone-voice —
+  // в CI на PR он идёт по путям голоса и рекордера или по метке e2e-full (action e2e-scope); без --project, на push в main и
+  // ночью — как раньше, всё.
+  { name: "iphone", use: { ...devices["iPhone 13"] }, testMatch: /(family|center)\.spec\.ts/, testIgnore: VOICE_SPECS, dependencies: ["setup"] },
+  { name: "iphone-voice", use: { ...devices["iPhone 13"] }, testMatch: VOICE_SPECS, dependencies: ["setup"] },
   {
     name: "pixel",
     // E2E_CHROME — свой Chrome вместо скачанного Chromium (если npx playwright install недоступен)
@@ -84,11 +91,15 @@ const flagsOnProjects: Project[] = [
     testMatch: /saas\.journey\.spec\.ts/,
   },
   // 4. «Сбросить фикстуру» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
+  // Т8 (#934): ждёт только те проекты, что выбраны в --project (иначе Playwright тянул бы за admin все шесть и CI-набор
+  // «ядро» не сокращался); без --project — как раньше, все шесть.
   {
     name: "admin",
     use: { ...devices["iPhone 13"] },
     testMatch: /admin\.spec\.ts/,
-    dependencies: ["iphone", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android"],
+    dependencies: ["iphone", "iphone-voice", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android"].filter(
+      (p) => cliProjects().length === 0 || cliProjects().includes(p),
+    ),
   },
 ];
 
@@ -105,7 +116,8 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
-  workers: ci ? 2 : undefined,
+  // Т8: в CI — 2 воркера (облачный раннер 2 vCPU); на своём раннере 4+ vCPU (docs/RUNNER.md) — E2E_WORKERS=4 (переменная job)
+  workers: ci ? Number(process.env.E2E_WORKERS ?? 2) : undefined,
   retries: ci ? 1 : 0,
   forbidOnly: ci,
   reporter: ci ? [["list"], ["html", { open: "never" }], ["github"]] : [["list"]],

@@ -1,0 +1,70 @@
+name: e2e-scope
+description: >-
+  CI-диета, этап 2 (#934, чат Т8): какие проекты Playwright гнать в job e2e. Ядро идёт всегда: setup, iphone (все
+  *.family.spec.ts, кроме голосовых, и center), saas (saas.journey, iPhone), saas-supabase-js (saas.journey, без repo_sql), admin.
+  Дорогое добавляется по путям изменённых файлов PR или по метке `e2e-full`:
+    • iphone-voice (question-voice и voice-sync — ≈ 43 % времени iphone) — lib/voice, app/api/voice, рекордер, запись, lib/interview,
+      content/questions;
+    • pixel (те же *.family.spec.ts в Chromium) — рекордер, запись, общие стили;
+    • киоск (ipad, screens, tablet-ipad, tablet-android) — app/kiosk, app/center, components/kiosk, components/center,
+      снимки docs/screens/kiosk-tablet, общие стили и базовые компоненты.
+  Полный набор — на push в main, ночью (schedule), вручную, при метке e2e-full, при правке общего (.github/**, playwright.config.ts,
+  e2e/support|env|fixture.setup, package*.json, next.config.ts, supabase/migrations/**) и при любой неясности (нет списка файлов,
+  ≥ 300 файлов). Метки читаются через API в момент запуска: «Re-run job» после добавления метки её подхватывает
+  (в payload события метки устаревают). Покрытие не теряется: ночной e2e на main гоняет всё.
+outputs:
+  scope:
+    description: "full | core[+voice][+pixel][+kiosk]"
+    value: ${{ steps.s.outputs.scope }}
+  args:
+    description: "Аргументы playwright test: --project=… для каждого выбранного проекта"
+    value: ${{ steps.s.outputs.args }}
+runs:
+  using: composite
+  steps:
+    - id: s
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EVENT: ${{ github.event_name }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -uo pipefail
+        ALL="iphone iphone-voice pixel ipad screens tablet-ipad tablet-android admin saas saas-supabase-js"
+        full=0; reason=""
+        want_pixel=0; want_kiosk=0; want_voice=0
+        if [ "$EVENT" != "pull_request" ] || [ -z "$PR" ]; then
+          full=1; reason="не PR ($EVENT)"
+        else
+          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null) || files=""
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" --paginate --jq '.[].name' 2>/dev/null) || labels="?"
+          n=$(printf '%s\n' "$files" | grep -c . || true)
+          if [ -z "$files" ] || [ "$n" -ge 300 ]; then full=1; reason="нет списка файлов или ≥ 300 файлов"; fi
+          if [ "$labels" = "?" ] || printf '%s\n' "$labels" | grep -qx 'e2e-full'; then full=1; reason="метка e2e-full (или метки недоступны)"; fi
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              .github/*|playwright.config.ts|package.json|package-lock.json|next.config.ts|supabase/migrations/*) full=1; reason="${reason:-общее: $f}" ;;
+              e2e/support.ts|e2e/env.ts|e2e/fixture.setup.ts) full=1; reason="${reason:-общее: $f}" ;;
+              app/globals.css|components/ui/*|app/layout.tsx) want_pixel=1; want_kiosk=1 ;;
+              components/recorder/*|"app/(family)/record/"*|e2e/*recorder*|e2e/long-record*) want_pixel=1; want_voice=1 ;;
+              lib/voice/*|app/api/voice/*|lib/interview/*|content/questions/*|e2e/question-voice*|e2e/voice-sync*) want_voice=1 ;;
+              app/kiosk/*|app/center/*|components/kiosk/*|components/center/*|docs/screens/kiosk-tablet/*|e2e/kiosk*|e2e/center*|e2e/book-module.center*|app/api/kiosk/*|app/api/center/*) want_kiosk=1 ;;
+            esac
+          done <<< "$files"
+        fi
+        if [ "$full" = 1 ]; then
+          scope=full
+          set -- $ALL
+        else
+          set -- iphone admin saas saas-supabase-js
+          scope=core
+          if [ "$want_voice" = 1 ]; then set -- "$@" iphone-voice; scope="$scope+voice"; fi
+          if [ "$want_pixel" = 1 ]; then set -- "$@" pixel; scope="$scope+pixel"; fi
+          if [ "$want_kiosk" = 1 ]; then set -- "$@" ipad screens tablet-ipad tablet-android; scope="$scope+kiosk"; fi
+        fi
+        args=""; for p in "$@"; do args="$args --project=$p"; done
+        echo "scope=$scope" >> "$GITHUB_OUTPUT"
+        echo "args=${args# }" >> "$GITHUB_OUTPUT"
+        echo "::notice::e2e: набор «$scope»${reason:+ ($reason)} — проекты: $*"
