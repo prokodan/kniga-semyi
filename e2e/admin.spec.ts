@@ -221,9 +221,15 @@ test("А1е: /admin без имён и ссылок — псевдоним; «П
     const d = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
     const { data, error } = await d.from("access_log").select("*").eq("family_id", familyId);
     expect(error).toBeNull();
-    expect(data).toHaveLength(1);
-    expect(data![0]).toMatchObject({ actor_kind: "operator", action: "reveal", reason_code: "support_request", ticket: "#e2e-1" });
-    expect(String(data![0].actor_id)).toMatch(/^admin:[0-9a-f]{12}$/);
+    // А5-2 (#1120): пока данные открыты, показ раздела пишет ещё и строку «read» (одну на показ, без причины и содержимого)
+    const reveals = data!.filter((r) => r.action === "reveal");
+    expect(reveals).toHaveLength(1);
+    expect(reveals[0]).toMatchObject({ actor_kind: "operator", action: "reveal", reason_code: "support_request", ticket: "#e2e-1" });
+    expect(String(reveals[0].actor_id)).toMatch(/^admin:[0-9a-f]{12}$/);
+    const reads = data!.filter((r) => r.action === "read");
+    expect(reads.length).toBeGreaterThanOrEqual(1);
+    for (const r of reads) expect(r).toMatchObject({ actor_kind: "operator", resource: "page:families", reason_code: null, ticket: null });
+    expect(data).toHaveLength(reveals.length + reads.length);
     expect(JSON.stringify(data)).not.toContain(name);
     expect(JSON.stringify(data)).not.toContain(token);
   });

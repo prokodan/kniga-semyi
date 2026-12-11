@@ -516,9 +516,13 @@ test("путь платящей семьи: книга → интервью → 
       await expect(r.getByText("поправить имена и даты")).toHaveCount(0);
     }
     // по ссылке книги (рассказчик) — те же страницы с правкой: контроль, что читатель не видит лишнего именно из-за роли
-    await r.goto(`/f/${token}/names`);
-    await expect(r.getByRole("heading", { name: "Добавить в словарь" })).toBeVisible();
+    // (вошедший читатель по ссылке книги остаётся читателем — роль аккаунта сильнее ссылки, поэтому контроль — в чистом браузере)
     await rdCtx.close();
+    const narratorCtx = await browser.newContext();
+    const n = await narratorCtx.newPage();
+    await n.goto(`/f/${token}/names`);
+    await expect(n.getByRole("heading", { name: "Добавить в словарь" })).toBeVisible();
+    await narratorCtx.close();
   });
 
   await test.step("Т10: журнал доступа владельца — приглашение читателя и принятие; владелец снимает читателя", async () => {
