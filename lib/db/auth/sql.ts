@@ -423,6 +423,13 @@ export class SqlAuthStore implements AuthStore {
           .where("revoked_at", "is", null)
           .execute();
         await tx.insertInto("family_invites").values(row).execute();
+        // Т10 (#1099): приглашение — в журнал доступа (actor — id аккаунта; почты и кода нет, в resource — только роль)
+        if (row.invited_by) {
+          await tx
+            .insertInto("access_log")
+            .values({ at, actor_kind: "family", actor_id: row.invited_by, family_id: row.family_id, action: "invite", resource: `invite:${row.role}` })
+            .execute();
+        }
       }),
     );
   }
@@ -462,29 +469,55 @@ export class SqlAuthStore implements AuthStore {
           .onConflict((oc) => oc.columns(["family_id", "account_id"]).doNothing())
           .returning("account_id")
           .executeTakeFirst();
-        return added ? ("ok" as const) : ("already" as const);
+        if (!added) return "already" as const;
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: accountId, family_id: inv.family_id, action: "invite_accept", resource: `invite:${inv.role}` })
+          .execute();
+        return "ok" as const;
       }),
     );
   }
 
-  async revokeInvite(familyId: string, id: string, at: string) {
-    const r = await tagged("family_invites", () =>
-      this.db
-        .updateTable("family_invites")
-        .set({ revoked_at: at })
-        .where("id", "=", id)
-        .where("family_id", "=", familyId)
-        .where("accepted_at", "is", null)
-        .where("revoked_at", "is", null)
-        .executeTakeFirst(),
+  async revokeInvite(familyId: string, id: string, at: string, by: string) {
+    return tagged("family_invites", () =>
+      withTx(this.db, async (tx) => {
+        const r = await tx
+          .updateTable("family_invites")
+          .set({ revoked_at: at })
+          .where("id", "=", id)
+          .where("family_id", "=", familyId)
+          .where("accepted_at", "is", null)
+          .where("revoked_at", "is", null)
+          .returning("role")
+          .executeTakeFirst();
+        if (!r) return false;
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: by, family_id: familyId, action: "invite_revoke", resource: `invite:${r.role}` })
+          .execute();
+        return true;
+      }),
     );
-    return Number(r.numUpdatedRows) > 0;
   }
 
-  async removeMember(familyId: string, accountId: string) {
-    const r = await tagged("family_members", () =>
-      this.db.deleteFrom("family_members").where("family_id", "=", familyId).where("account_id", "=", accountId).where("role", "<>", "owner").executeTakeFirst(),
+  async removeMember(familyId: string, accountId: string, at: string, by: string) {
+    return tagged("family_members", () =>
+      withTx(this.db, async (tx) => {
+        const r = await tx
+          .deleteFrom("family_members")
+          .where("family_id", "=", familyId)
+          .where("account_id", "=", accountId)
+          .where("role", "<>", "owner")
+          .returning("role")
+          .executeTakeFirst();
+        if (!r) return false;
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: by, family_id: familyId, action: by === accountId ? "member_leave" : "member_remove", resource: `member:${r.role}` })
+          .execute();
+        return true;
+      }),
     );
-    return Number(r.numDeletedRows) > 0;
   }
 }

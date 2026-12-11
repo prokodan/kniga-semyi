@@ -16,6 +16,12 @@ name: ci
 #   проектов Playwright выбирает action e2e-scope: ядро (iphone, admin, saas, saas-supabase-js) всегда, pixel и киоск — по
 #   путям PR или по метке `e2e-full`; push в main, ночной и ручной прогон — полный набор. Правила слияния и «как ждать CI» —
 #   docs/HANDOFF.md §3.
+# Т10 (#1102, решение Данила 11.12): e2e и e2e-prod снова идут ПАРАЛЛЕЛЬНО с ci (без needs) — на обычном PR до зелёного ≈ 8 мин
+#   вместо ≈ 13 (Т8). Красный ci отменяет весь прогон (job cancel-on-red-ci: gh run cancel) — e2e и e2e-prod в таком PR
+#   «Cancelled» (это не зелёный: сливать нельзя, чинить ci). Репозиторий публичный, минуты Actions бесплатны, поэтому красный PR,
+#   потративший часть e2e, ничего не стоит. ⚠ ПРИ ПЕРЕХОДЕ РЕПОЗИТОРИЯ В ПРИВАТНЫЙ минуты станут платными: вернуть `needs: ci`
+#   в jobs e2e и e2e-prod (и условие `needs.ci.result == 'success'` в e2e) ИЛИ поднять свой раннер kniga-heavy (HEAVY_RUNNER,
+#   docs/RUNNER.md). Решение и условие возврата — docs/DECISIONS.md 11.12, docs/HANDOFF.md §3.
 on:
   pull_request:
   push:
@@ -35,6 +41,24 @@ permissions:
   issues: read # метки PR (e2e-full) читает action e2e-scope
 
 jobs:
+  # Т10 (#1102): e2e и e2e-prod идут параллельно с ci; если ci красный — отменяем весь прогон, чтобы не жечь минуты и очередь
+  # раннеров на заведомо красном PR. ci остаётся «failure», e2e и e2e-prod — «Cancelled» (оба не зелёные: слияние закрыто).
+  # PR из форка: у токена нет прав actions: write — отмена не пройдёт, e2e дойдёт до конца (шаг не валит прогон).
+  cancel-on-red-ci:
+    name: cancel-on-red-ci
+    needs: ci
+    if: ${{ always() && needs.ci.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Отменить прогон — ci красный
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+
   ci:
     name: ci
     # ночной прогон — только e2e
@@ -115,10 +139,10 @@ jobs:
   # #327: и Android — pixel (Chromium, Pixel 7): *.family.spec.ts на движке Chrome.
   e2e:
     name: e2e
-    # Т8: после зелёного ci (красный ci → e2e Skipped, минуты не тратятся). Ночной прогон — без ci (его в schedule нет).
-    needs: ci
+    # Т10 (#1102): параллельно с ci, без needs (Т8 ставил needs: ci). Красный ci отменяет прогон — job cancel-on-red-ci.
+    # ⚠ Репозиторий станет приватным → минуты платные: вернуть `needs: ci` и условие (needs.ci.result == 'success' или schedule) или раннер kniga-heavy.
     # на push в main не гоняем (дублирует прогон PR) — страховка: ночной прогон по schedule
-    if: ${{ !cancelled() && github.event_name != 'push' && (github.event_name == 'schedule' || needs.ci.result == 'success') }}
+    if: ${{ github.event_name != 'push' }}
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 20
     env:
@@ -296,8 +320,8 @@ jobs:
   # и база, iPhone (WebKit).
   e2e-prod:
     name: e2e-prod
-    # Т8: после зелёного ci. Ночной прогон — только e2e (ci в schedule нет, поэтому e2e-prod там пропущен сам)
-    needs: ci
+    # Т10 (#1102): параллельно с ci, без needs (Т8 ставил needs: ci). Красный ci отменяет прогон — job cancel-on-red-ci.
+    # ⚠ Репозиторий станет приватным → вернуть `needs: ci` или раннер kniga-heavy (см. шапку файла). Ночной прогон — только e2e.
     if: github.event_name != 'schedule'
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 20

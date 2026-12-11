@@ -27,6 +27,7 @@ vi.mock("@/lib/auth/server", () => ({
     service: {
       role: async (f: string, a: string) => accounts.roles.get(`${f}:${a}`) ?? null,
       hasOwner: async (f: string) => accounts.owner.has(f),
+      ownerNotice: async (f: string) => (accounts.owner.has(f) ? { masked: "o•••@t•••.kz", claimedAt: null, hasOwner: true } : { masked: null, claimedAt: null, hasOwner: false }),
     },
   }),
 }));
@@ -66,7 +67,7 @@ import { requireCenter, requireCenterApi } from "@/app/api/center/_lib/http";
 import { isKiosk, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { requireKioskApi } from "@/app/api/kiosk/_lib/http";
 import { AccessError, getFamilyStore } from "@/lib/db/access";
-import { AuthzError, familyForAction, requireActor, requireFamilyActor, requireFamilyDanger, requireFamilyLink, requireMemberAction } from "./server";
+import { AuthzError, canWriteHere, familyForAction, payGate, requireActor, requireFamilyActor, requireFamilyDanger, requireFamilyLink, requireMemberAction } from "./server";
 
 const ENV = { ADMIN_PIN: "admin-pin-1", CENTER_PIN: "center-pin-2", KIOSK_PIN: "kiosk-pin-3" };
 
@@ -315,5 +316,69 @@ describe("Т9: роль «рассказчик» по ссылке, перехо
     account.current = { ...session("acc-v"), service: { role: async () => "viewer" } };
     await expect(requireFamilyLink(f.token, "read")).resolves.toMatchObject({ familyId: f.id });
     await expect(requireFamilyLink(f.token, "record")).rejects.toMatchObject({ verdict: "forbidden" });
+  });
+});
+
+describe("Т10: читатель, экраны оплаты (payGate) и режим «читаю и слушаю» (canWriteHere)", () => {
+  const session = (accountId: string, role: string): Session => ({ accountId, fresh: true, service: { role: async () => role } });
+  const personal = (f: string, acc: string, role: string, token: string) => {
+    links.set(token, { familyId: f, kind: "member", accountId: acc });
+    accounts.roles.set(`${f}:${acc}`, role);
+    return token;
+  };
+
+  it("читатель по личной ссылке: читает; запись и правки — forbidden; оплата и опасное — need_owner", async () => {
+    accounts.on = true;
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    const t = personal(f.id, "acc-reader", "viewer", "c".repeat(64));
+    const v = async (a: Parameters<typeof requireFamilyActor>[1]) => requireFamilyActor(t, a).then(() => "ok", (e: unknown) => (e instanceof AuthzError ? e.verdict : String(e)));
+    expect([await v("read"), await v("record"), await v("edit"), await v("pay"), await v("manage_members")]).toEqual(["ok", "forbidden", "forbidden", "need_owner", "need_owner"]);
+  });
+
+  it("payGate: флаг выключен и книга без владельца — кнопки как раньше", async () => {
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    expect(await payGate(f.token, f.id)).toEqual({ ok: true }); // флаг выключен
+    accounts.on = true;
+    const g = await newFamily();
+    expect(await payGate(g.token, g.id)).toEqual({ ok: true }); // переходный период
+  });
+
+  it("payGate: у книги есть владелец — рассказчик, читатель и соавтор получают текст с маской владельца; владелец — кнопки", async () => {
+    accounts.on = true;
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    expect(await payGate(f.token, f.id)).toEqual({ ok: false, masked: "o•••@t•••.kz" });
+    expect(await payGate(personal(f.id, "acc-reader", "viewer", "d".repeat(64)), f.id)).toEqual({ ok: false, masked: "o•••@t•••.kz" });
+    expect(await payGate(personal(f.id, "acc-co", "editor", "e".repeat(64)), f.id)).toEqual({ ok: false, masked: "o•••@t•••.kz" });
+    expect(await payGate(personal(f.id, "acc-own", "owner", "f".repeat(64)), f.id)).toEqual({ ok: true });
+    // владелец вошёл и открыл книгу по ссылке семьи
+    account.current = session("acc-own", "owner");
+    expect(await payGate(f.token, f.id)).toEqual({ ok: true });
+  });
+
+  it("payGate: сбой проверки или снятая личная ссылка — кнопки как раньше (отказ даст сервер)", async () => {
+    accounts.on = true;
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    const t = "9".repeat(64);
+    links.set(t, { familyId: f.id, kind: "member", accountId: "acc-gone" }); // роли нет — участника убрали
+    expect(await payGate(t, f.id)).toEqual({ ok: true });
+  });
+
+  it("canWriteHere: читатель — нет; рассказчик по ссылке, соавтор, владелец — да; флаг выключен — да", async () => {
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    const reader = personal(f.id, "acc-reader", "viewer", "a1".repeat(32));
+    expect(await canWriteHere(reader, f.id)).toBe(true); // флаг выключен — как до Т10
+    accounts.on = true;
+    expect(await canWriteHere(reader, f.id)).toBe(false);
+    expect(await canWriteHere(f.token, f.id)).toBe(true);
+    expect(await canWriteHere(personal(f.id, "acc-co", "editor", "b2".repeat(32)), f.id)).toBe(true);
+    expect(await canWriteHere(personal(f.id, "acc-own", "owner", "c3".repeat(32)), f.id)).toBe(true);
+    // вошёл читатель и открыл книгу по ссылке семьи — тоже читатель
+    account.current = session("acc-reader", "viewer");
+    expect(await canWriteHere(f.token, f.id)).toBe(false);
   });
 });

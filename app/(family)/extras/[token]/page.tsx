@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
+import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
@@ -8,6 +9,7 @@ import { formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
 import { loadPriceBook, paidBookView, paymentsV2, serverPayments, soonFrom } from "@/lib/payments/server";
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
+import { OwnerPaysNote } from "../../_ui/OwnerPays";
 import { TaleBuy } from "./TaleBuy";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -26,6 +28,9 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   await toFamilyRegion(token, `/extras/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
+  // Т10 (#1098): покупка сказки и «Тариф и покупки» — только владельцу; остальным вместо кнопок тёплый текст
+  const gate = await payGate(token, view.family.id);
+  const ownerPays = gate.ok ? null : { masked: gate.masked };
 
   // S1а (флаг payments_v2): «Оплачено» — из orders / entitlements, цены — из prices; без флага — demo_orders и константы
   const v2 = paymentsV2();
@@ -60,6 +65,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
         justPaid={sp.paid === "1"}
         little={Boolean(little?.access?.open)}
         langs={extraBookLangs(view.family).map((l) => LANG_UI[l].name)}
+        ownerPays={ownerPays}
       />
     );
   }
@@ -129,7 +135,11 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
               </Link>
             ) : (
               <>
-                {t2 && t2Threshold?.open !== false ? <TaleBuy token={token} price={t2.access?.priceKzt ?? tale2Price} doneHref={`/extras/${token}?tale=ok`} /> : null}
+                {ownerPays ? (
+                  <OwnerPaysNote token={token} masked={ownerPays.masked} next={`/extras/${token}`} />
+                ) : t2 && t2Threshold?.open !== false ? (
+                  <TaleBuy token={token} price={t2.access?.priceKzt ?? tale2Price} doneHref={`/extras/${token}?tale=ok`} />
+                ) : null}
                 {t2Threshold && !t2Threshold.open ? (
                   <p className="text-ink-soft">
                     Оформить можно, когда в книге будет {t2Threshold.needStories} историй из {t2Threshold.needSections} разделов (сейчас — {t2Threshold.stories}).
@@ -187,6 +197,7 @@ function Additions({
   justPaid,
   little,
   langs,
+  ownerPays,
 }: {
   token: string;
   order: { title: string; amountKzt: number } | null;
@@ -196,6 +207,8 @@ function Additions({
   justPaid: boolean;
   little: boolean;
   langs: string[];
+  /** Т10 (#1098): не владелец — вместо «Тариф и покупки» тёплый текст «оплачивает владелец». */
+  ownerPays: { masked: string | null } | null;
 }) {
   const empty = !order && !tale && !little && langs.length === 0;
   const item = cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40");
@@ -269,9 +282,13 @@ function Additions({
         </ul>
       )}
 
-      <Link href={`/checkout/${token}/plan`} data-testid="additions-shop" className={buttonCls(empty ? "primary" : "secondary", "md", "w-full")}>
-        Тариф и покупки
-      </Link>
+      {ownerPays ? (
+        <OwnerPaysNote token={token} masked={ownerPays.masked} next={`/checkout/${token}/plan`} />
+      ) : (
+        <Link href={`/checkout/${token}/plan`} data-testid="additions-shop" className={buttonCls(empty ? "primary" : "secondary", "md", "w-full")}>
+          Тариф и покупки
+        </Link>
+      )}
       <Link href={`/f/${token}/tales`} className={buttonCls("secondary", "md", "w-full")}>
         ← Сказки и истории
       </Link>

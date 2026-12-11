@@ -83,8 +83,13 @@ export interface ExportData {
   relations: { from_entity_id: string; to_entity_id: string; kind: string }[];
 }
 
-/** Журнал, который видит семья (SPEC §1.4): только сотрудники сервиса — оператор и суперадмин (break-glass). */
+/** Журнал, который видит семья (SPEC §1.4): сотрудники сервиса — оператор и суперадмин (break-glass). */
 export const FAMILY_VISIBLE_ACTORS = ["operator", "superadmin"] as const;
+/**
+ * Т10 (#1099, решение Данила 11.12): и участники книги — приглашения и снятие доступа видны владельцу. Только эти действия:
+ * «claim» (привязка владельца) и прочее служебное в журнал семьи не попадает. Кто именно (actor_id) и почты — не показываем.
+ */
+export const FAMILY_VISIBLE_MEMBER_ACTIONS = ["invite", "invite_accept", "invite_revoke", "member_remove", "member_leave"] as const;
 
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
@@ -376,14 +381,19 @@ export class SqlCabinetStore {
       .execute();
   }
 
-  /** Записи журнала этой семьи, сделанные сотрудниками сервиса. Без actor_id (кто именно — не показываем), без IP. */
+  /** Записи журнала этой семьи: сотрудники сервиса и (Т10) приглашения / снятие доступа участников. Без actor_id, без IP. */
   async familyLog(familyId: string, limit = 100): Promise<FamilyLogRow[]> {
     if (!isUuid(familyId)) return [];
     return this.db
       .selectFrom("access_log")
       .select(["at", "actor_kind", "action", "resource", "reason_code"])
       .where("family_id", "=", familyId)
-      .where("actor_kind", "in", [...FAMILY_VISIBLE_ACTORS])
+      .where((eb) =>
+        eb.or([
+          eb("actor_kind", "in", [...FAMILY_VISIBLE_ACTORS]),
+          eb.and([eb("actor_kind", "=", "family"), eb("action", "in", [...FAMILY_VISIBLE_MEMBER_ACTIONS])]),
+        ]),
+      )
       .orderBy("at", "desc")
       .limit(limit)
       .execute();

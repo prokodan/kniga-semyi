@@ -38,7 +38,7 @@ body:
       description: Контракты и документы, на которые опирается задача.
       value: |
         - AGENTS.md
-        - docs/STATUS.md
+        - docs/STATUS.md (короткая сводка; записи чатов — docs/status/<код>.md)
   - type: textarea
     id: acceptance
     attributes:

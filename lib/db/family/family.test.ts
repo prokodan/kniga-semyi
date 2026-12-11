@@ -288,6 +288,27 @@ function tokensContract(name: string, make: () => Promise<TokensMade>) {
       expect(await svc(null).memberToken(fam, a)).toBeNull();
     });
 
+    it("Т10 (#1099): новая ссылка семьи не ломает личные ссылки участников — они стоят на членстве; ссылка киоска и старая ссылка семьи отозваны", async () => {
+      const fam = await m.family();
+      const [a, b] = [await m.account(), await m.account()];
+      const ta = (await svc(PEPPER).memberToken(fam, a))!;
+      const tb = (await svc(PEPPER).memberToken(fam, b))!;
+      const old = await svc(PEPPER).issue(fam);
+      const kiosk = (await svc(PEPPER).serviceToken(fam))!;
+      const re = await svc(PEPPER).reissue(fam);
+      // отозваны только ссылка семьи и киоска; личные ссылки обоих участников открывают книгу как раньше
+      expect(re.revoked).toBe(2);
+      expect(await svc(PEPPER).resolve(old)).toEqual({ revoked: true });
+      expect(await svc(PEPPER).resolve(kiosk)).toEqual({ revoked: true });
+      expect(await svc(PEPPER).resolve(ta)).toMatchObject({ familyId: fam, kind: "member", accountId: a });
+      expect(await svc(PEPPER).resolve(tb)).toMatchObject({ familyId: fam, kind: "member", accountId: b });
+      expect(await svc(PEPPER).resolve(re.token)).toMatchObject({ familyId: fam, kind: "family" });
+      // а снять участника по-прежнему отзывает его личную ссылку
+      expect(await svc(PEPPER).revokeMember(fam, a)).toBe(1);
+      expect(await svc(PEPPER).resolve(ta)).toEqual({ revoked: true });
+      expect(await svc(PEPPER).resolve(tb)).toMatchObject({ accountId: b });
+    });
+
     it("Т9 (#1081): участника убрали — его личные ссылки отозваны, чужие и ссылка семьи работают; новая — другая", async () => {
       const fam = await m.family();
       const [a, b] = [await m.account(), await m.account()];

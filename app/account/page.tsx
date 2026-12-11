@@ -49,9 +49,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         </Link>
       )}
 
-      {sp.joined === "1" && (
-        <p role="status" className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="account-joined">
-          Готово: вы соавтор книги — она в списке ниже.
+      {(sp.joined === "1" || sp.joined === "viewer") && (
+        <p role="status" className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="account-joined" data-role={sp.joined === "viewer" ? "viewer" : "editor"}>
+          {sp.joined === "viewer" ? "Готово: вы читатель книги — она в списке ниже." : "Готово: вы соавтор книги — она в списке ниже."}
         </p>
       )}
 
@@ -116,8 +116,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         </Link>
         <LogoutButton />
         <p className="text-sm text-muted">
-          Вход действует 30 дней с последнего визита. Оплачивать, удалять книгу или передавать её другому может только владелец; соавтор
-          записывает, правит, приглашает родных и скачивает архив.
+          Вход действует 30 дней с последнего визита. Оплачивать, удалять книгу, снимать доступ или передавать её другому может только
+          владелец; соавтор записывает, правит, приглашает родных и скачивает архив; читатель читает и слушает.
         </p>
       </div>
     </main>
