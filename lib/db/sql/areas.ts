@@ -10,7 +10,7 @@ export type SqlArea = keyof typeof SQL_AREAS;
 
 export const SQL_AREAS = {
   /** А3в, пилот: хранилище бота — bot_users, bot_settings (lib/db/bot). Содержимого семей нет. */
-  bot: { prod: false, chat: "А3в" },
+  bot: { prod: true, chat: "А3в" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3б, § 7 №1: доступ семьи — families, storytellers, stories (сводка), family_tokens, access_log, ai_cache, chapter_refresh (lib/db/family, lib/db/cache). */
   family: { prod: false, chat: "А3б" },
   /** А3б, § 7 №2: ручки семьи app/api/* — киоск, центр, архивы, checkout (demo_orders), языки книги, followup, служебные (lib/db/api). */
@@ -25,11 +25,11 @@ export const SQL_AREAS = {
   /** А3-3, § 7 №3: конвейер истории — stories (шаги, kick, heal), словарь семьи, story_texts, сессии интервью, языки книги (lib/db/pipeline). Тексты семей. */
   pipeline: { prod: false, chat: "А3-3" },
   /** А3-8, § 7 №8: контур качества — банк проверок и разбор отзывов: quality_* (+ чтение review_*, ai_usage) (lib/db/quality). Тексты банка и отзывов проверяющих, не семей. */
-  quality: { prod: false, chat: "А3-8" },
+  quality: { prod: true, chat: "А3-8" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3-8, § 7 №8: данные бота для /status, сводки и тревог — ai_usage, families, stories, chapter_refresh (счётчики) и функции bot_digest_stats / bot_limits / cron_kick_status (lib/db/bot/ops-*). Только числа и время. */
-  botops: { prod: false, chat: "А3-8" },
+  botops: { prod: true, chat: "А3-8" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3-8, § 7 №8: хранилище роутера ИИ — ai_routes, ai_providers, ai_usage, кэш ai_cache (lib/db/ai). Тексты семей — только в кэше (строки через lib/db/cache). */
-  ai: { prod: false, chat: "А3-8" },
+  ai: { prod: true, chat: "А3-8" }, // В1: служебная, без данных семей; откат — prod: false
   /** S1а: заказы и права — orders, entitlements, prices, org_prices, payment_events (lib/db/payments). Без ПД. */
   payments: { prod: false, chat: "S1а" },
   /**
@@ -51,9 +51,9 @@ export const SQL_AREAS = {
   /** А3-6, § 7 №6: сказка — tale_*: страницы, картинки, доступ, пожар (lib/db/tale). Тексты семей. */
   tale: { prod: false, chat: "А3-6" },
   /** А3-9, § 7 №6 / №9: хвосты lib/* — согласия семьи (family_consents), правки написания (family_spellings), отметки приветствия (families.welcome_*), поиск истории для режима сцены (lib/db/tails). Тексты имён — в правках написания. */
-  tails: { prod: false, chat: "А3-9" },
+  tails: { prod: true, chat: "А3-9" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3-9, § 7 №9: аналитика продукта — функции bot_product_metrics / bot_unit_costs (метрики бота) и product_track (события) (lib/db/analytics). Только числа, без id семей в ответе. */
-  analytics: { prod: false, chat: "А3-9" },
+  analytics: { prod: true, chat: "А3-9" }, // В1: служебная, без данных семей; откат — prod: false
   /** А3-6, § 7 №6: озвучка — voice_*: образцы голоса, библиотека, настройки, аудио глав, ожидание ответа (lib/db/voice). Голос семей. */
   voice: { prod: false, chat: "А3-6" },
   /**
@@ -61,7 +61,7 @@ export const SQL_AREAS = {
    * настройки и расход ИИ (ai_routes, ai_providers, ai_usage), лимит PIN (pin_attempts), озвучка (расход, словарь), демо, вкладки
    * качества (quality_*, proposals), ссылки носителей (review_links / items / feedback) (lib/db/admin). Блоки S2d идут через cabinet.
    */
-  admin: { prod: false, chat: "А3-7" },
+  admin: { prod: true, chat: "А3-7" }, // В1: служебная, без данных семей; откат — prod: false
   /**
    * А4-1: keystore ключей семей — keystore.family_keys (ADR 0002 §2; lib/db/keys). Новая область без прежнего пути (у PostgREST
    * схемы keystore нет и не будет) — сразу prod: true. Само шифрование файлов закрыто флагом files_enc.

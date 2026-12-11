@@ -209,10 +209,11 @@ describe("aiStoreFor(): выбор адаптера", () => {
     expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*" })).toBe("SupabaseStore");
   });
 
-  it("Production (область ai: prod false) и e2e «как в проде» — supabase-js, даже с DATABASE_URL", async () => {
-    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_ })).toBe("SupabaseStore");
-    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_ })).toBe("SupabaseStore");
-    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_ })).toBe("SupabaseStore");
+  it("В1: Production и e2e «как в проде» (ai: prod true) — Kysely с DATABASE_URL, без него — supabase-js", async () => {
+    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_ })).toBe("SqlAiStore");
+    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_ })).toBe("SqlAiStore");
+    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_ })).toBe("SqlAiStore");
+    expect(await pick({ VERCEL_ENV: "production" })).toBe("SupabaseStore");
   });
 });
 

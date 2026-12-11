@@ -1,5 +1,5 @@
 // А3-7: выбор адаптера у области admin (docs/REPOSITORY.md §5–§6): Preview (FLAGS_ON=*) + DATABASE_URL → Kysely; без DATABASE_URL →
-// supabase-js; без базы → null (память); Production (prod: false) и e2e «как в проде» → supabase-js, даже с DATABASE_URL.
+// supabase-js; без базы → null (память); В1: Production (prod: true) + DATABASE_URL → Kysely, без DATABASE_URL → supabase-js.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SQL_AREAS } from "./areas";
 
@@ -24,8 +24,8 @@ function area(label: string, load: () => Promise<{ name: string | null }>, sql: 
       return (await load()).name;
     };
 
-    it("в реестре: prod: false, чат А3-7 (в прод — отдельным PR после staging)", () => {
-      expect(SQL_AREAS.admin.prod).toBe(false);
+    it("в реестре: prod: true (В1), чат А3-7", () => {
+      expect(SQL_AREAS.admin.prod).toBe(true);
       expect(SQL_AREAS.admin.chat).toBe("А3-7");
     });
 
@@ -35,9 +35,10 @@ function area(label: string, load: () => Promise<{ name: string | null }>, sql: 
       expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*" })).toBeNull();
     });
 
-    it("Production и e2e «как в проде» — supabase-js, даже с DATABASE_URL; чужой флаг в Production область не включает", async () => {
-      expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe(supabase);
-      expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toBe(supabase);
+    it("В1: Production + DATABASE_URL → Kysely без repo_sql; Production без DATABASE_URL → supabase-js", async () => {
+      expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe(sql);
+      expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toBe(sql);
+      expect(await pick({ VERCEL_ENV: "production", ...SB })).toBe(supabase);
     });
   });
 }
