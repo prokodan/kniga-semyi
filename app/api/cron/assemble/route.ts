@@ -179,6 +179,20 @@ async function refreshUnit(db: SupabaseClient, origin: string, secret: string, k
           // вне запроса Next — подхватит таймер
         }
       }
+      // #1151 (флаг assembler_q1): раздел-получатель переноса — отметка и заход сразу, а не по таймеру (5–10 мин)
+      if (res.wake?.length) {
+        const wake = res.wake;
+        try {
+          after(async () => {
+            for (const w of wake) {
+              await markDirty(db, w, "ready").catch(() => undefined);
+              await fireRefresh(origin, secret, w);
+            }
+          });
+        } catch {
+          // вне запроса Next — подхватит таймер
+        }
+      }
       return res;
     },
   });

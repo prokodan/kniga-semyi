@@ -1557,6 +1557,32 @@ describe("Q2 (#1142, флаг assembler_q1): рассказ перенесён �
     expect(shown(t).has("work")).toBe(true);
   });
 
+  it("#1151: шаг сборки источника возвращает разделы-получатели (wake) — очередь будит их сразу; без флага — нет", async () => {
+    const on = setup({ stories: [father(), own()], labs: ["assembler_q1"] });
+    const first = await runChapterUnit(on.db, on.ai, on.key("work"));
+    expect(first).toMatchObject({ unit: "assemble", wake: [on.key("roots")] });
+    expect(on.chapter("work")!.scores).toMatchObject({ fragments: { out: [{ block: "roots" }] } });
+    // следующие шаги той же главы (оценка и дальше) получателей не возвращают: будим один раз, когда перенос записан
+    const again = await runChapterUnit(on.db, on.ai, on.key("work"));
+    expect(again.unit).not.toBe("assemble");
+    expect(again.wake).toBeUndefined();
+    // у семьи без флага рассказ не переносится по субъекту — wake нет, поведение прежнее
+    const off = setup({ stories: [father(), own()] });
+    expect((await runChapterUnit(off.db, off.ai, off.key("work"))).wake).toBeUndefined();
+    // флаг выключили после сборки — получатели не возвращаются
+    flagOn(on, false);
+    expect((await runChapterUnit(on.db, on.ai, on.key("work"))).wake).toBeUndefined();
+  });
+
+  it("#1151: раздел без рассказов (всё перенесено) тоже будит получателя вместе с also", async () => {
+    const t = setup({ stories: [father()], langs: ["ru", "kk"] });
+    await t.drive("work");
+    t.tables.book_chapters!.push({ id: "row-love", family_id: FAM, storyteller_id: ST, block: "love", lang: "ru", status: "ready", text: "Текст главы.", title: null, source_hash: "h-love", link: "Так мы и жили.", link_hash: "old", scores: {}, captions: [], checks: [], gaps: [], story_order: [], attempts: 0, updated_at: "2026-12-01T00:00:00Z" });
+    flagOn(t, true);
+    const res = await runChapterUnit(t.db, t.ai, t.key("work"));
+    expect(res).toMatchObject({ also: t.key("love"), wake: [t.key("roots")] });
+  });
+
   it("раздела без глав и без рассказов нет — писать нечего", async () => {
     const t = setup({ stories: [father()], labs: ["assembler_q1"] });
     expect(await runChapterUnit(t.db, t.ai, t.key("work"))).toMatchObject({ status: "нет готовых историй" });
