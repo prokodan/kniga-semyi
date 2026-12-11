@@ -1,6 +1,6 @@
 // К1 «Показ 2.0»: глава → развороты, время на главу, порядок книг.
 import { describe, expect, it } from "vitest";
-import { chapterMs, FIRST_PAGE_CHARS, MAX_SPREADS, nextIndex, PAGE_CHARS, paginate, shuffled, splitLike, spreads } from "./pages";
+import { bookUnits, chapterMs, chapterUnits, FIRST_PAGE_CHARS, MAX_SPREADS, nextIndex, PAGE_CHARS, paginate, shuffled, splitLike, spreads } from "./pages";
 import type { ShowBookChapter } from "./types";
 
 const para = (n: number, word = "слово") => Array.from({ length: n }, () => word).join(" ") + ".";
@@ -85,5 +85,44 @@ describe("порядок книг", () => {
     expect(new Set(seen)).toEqual(new Set([0, 1, 2]));
     expect(nextIndex([5], 0, 5).index).toBe(5); // одна книга — показываем её снова
     expect(nextIndex([], 0, null).index).toBe(-1);
+  });
+});
+
+describe("К2: страницы с номерами", () => {
+  const long = Array.from({ length: 10 }, (_, i) => `Абзац ${i + 1}. ${"Весной вся семья сажала рис, отец был бригадиром. ".repeat(3)}`).join("\n\n");
+  const ch = (second: string | null) => ({ id: "c", section: "Корни", section2: null, title: "Дом", title2: null, quote: null, quote2: null, ru: long, second });
+
+  it("показ: развороты главы с номерами 1–2, 3–4…", () => {
+    const u = chapterUnits(ch("둘째 언어 ".repeat(200)));
+    expect(u.length).toBeGreaterThan(1);
+    expect(u.length).toBeLessThanOrEqual(MAX_SPREADS);
+    u.forEach((x, i) => {
+      expect(x.l.num).toBe(2 * i + 1);
+      expect(x.r?.num).toBe(2 * i + 2);
+      expect(x.l.page.lang).toBe("ru");
+      expect(x.r?.page.lang).toBe("second");
+    });
+  });
+
+  it("читалка: вся книга подряд, сквозные номера; по одной странице — RU, затем второй язык", () => {
+    const chapters = [ch("둘째 언어 ".repeat(200)), ch(null)];
+    const spreadsAll = bookUnits(chapters, false);
+    const single = bookUnits(chapters, true);
+    expect(spreadsAll.length).toBeGreaterThan(chapterUnits(chapters[0]!).length);
+    expect(spreadsAll.map((u) => u.chapter)).toContain(1);
+    // одна страница за раз: у первой главы страницы чередуются RU / второй язык
+    const first = single.filter((u) => u.chapter === 0);
+    expect(first[0]!.l.page.lang).toBe("ru");
+    expect(first[1]!.l.page.lang).toBe("second");
+    expect(single.every((u) => !u.r)).toBe(true);
+    // номера сквозные: по одной странице — 1, 2, 3…, разворотами — 1–2, 3–4…
+    expect(single.map((u) => u.l.num)).toEqual(single.map((_, i) => i + 1));
+    expect(spreadsAll.map((u) => [u.l.num, u.r?.num])).toEqual(spreadsAll.map((_, i) => [2 * i + 1, 2 * i + 2]));
+  });
+
+  it("читалка по одной странице: пустая правая страница книги только на русском пропускается", () => {
+    const short = { id: "s", section: "Корни", section2: null, title: "Коротко", title2: null, quote: null, quote2: null, ru: "Одна короткая страница.", second: null };
+    expect(bookUnits([short], true)).toHaveLength(1);
+    expect(bookUnits([short], false)).toHaveLength(1);
   });
 });

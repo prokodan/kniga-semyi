@@ -105,7 +105,8 @@ test("показ 2.0: полка → зум → листание → назад 
   // листание и возврат к полке
   await expect.poll(() => log(page), { timeout: 30_000 }).toMatch(/zoom open read flip read.* close shelf/);
 
-  await root.click({ position: { x: 40, y: 400 } });
+  // К2: по бокам книги теперь кнопки «‹» «›» (они не выходят) — касаемся угла экрана
+  await root.click({ position: { x: 40, y: 40 } });
   await page.waitForURL(/\/kiosk\/archive$/);
   await expect(page.getByRole("heading", { name: "Архив", exact: true })).toBeVisible();
 });

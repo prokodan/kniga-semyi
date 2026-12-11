@@ -247,6 +247,16 @@ const DEFS = {
     issue: 1145,
     scope: "global",
   },
+  kiosk_archive_v2: {
+    description:
+      "Архив киоска АКНЦ на полках (К2): /kiosk/archive — обложки книг рядами полок с прокруткой; касание обложки — книга " +
+      "раскрывается от своего места и листается (свайп с поворотом страницы, стрелки, кнопки «‹» «›»), разворот RU | KR (RU | KZ), " +
+      "«О рассказчике», «Назад к полкам». Книги — те же, что у «Показа 2.0» (демо и книги центра с archive_consent). " +
+      "Прежний список — /kiosk/archive?classic=1 (запасной вход) и при выключенном флаге. Семей не меняет. Решается окружением (FLAGS_ON).",
+    owner: "Данил",
+    issue: 1145,
+    scope: "global",
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;
