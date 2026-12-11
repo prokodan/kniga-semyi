@@ -7,10 +7,24 @@
 // Служебные скрипты (repair-chapters, бэкфиллы словаря и написаний) отсеивают ТОЛЬКО фикстуру (notSeededFixtureFilter), а не
 // is_demo: иначе после пометки демо v2+ перестали бы получать починки, и их книги отстали бы от всех.
 import { appEnvRaw } from "@/lib/hosting";
+import { EXAMPLE_FAMILY_IDS } from "@/fixtures/examples/families";
 import { FIXTURE_FAMILY_IDS } from "@/fixtures/sample/family";
 
 /** Фикстура, которую пересоздаёт seed-fixture (локально, CI, staging). */
 export const SEEDED_FIXTURE_IDS: readonly string[] = FIXTURE_FAMILY_IDS;
+
+/**
+ * Д1: книги-примеры staging для «Показа 2.0» — вымышленные семьи «Тен» и «Огай» (fixtures/examples/families.ts). Их создаёт
+ * seed-fixture с mode = examples и собирает настоящий конвейер staging. Отдельный список, НЕ PROD_DEMO: в проде этих семей нет
+ * (seed-fixture туда не пишет), и в демо прода они не попадают. Служебные скрипты их не отсеивают (это обычные книги staging).
+ */
+export const STAGING_EXAMPLE_IDS: readonly string[] = EXAMPLE_FAMILY_IDS;
+
+/** Вымышленная книга-пример (фикстура или пример staging): на обложке показа — пометка «пример». */
+export const isExampleBook = (familyId: string): boolean => {
+  const id = familyId.toLowerCase();
+  return SEEDED_FIXTURE_IDS.includes(id) || STAGING_EXAMPLE_IDS.includes(id);
+};
 
 export const isSeededFixture = (familyId: string): boolean => SEEDED_FIXTURE_IDS.includes(familyId.toLowerCase());
 

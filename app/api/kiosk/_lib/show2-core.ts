@@ -11,12 +11,18 @@
 import { CENTER_ORG } from "@/lib/authz/types";
 import { orgOfSource } from "@/lib/authz/actor";
 import { PROD_DEMO_IDS } from "@/lib/demo";
-import { SEEDED_FIXTURE_IDS } from "@/lib/fixture";
+import { isExampleBook, SEEDED_FIXTURE_IDS, STAGING_EXAMPLE_IDS } from "@/lib/fixture";
 import type { ShowFamily } from "./archive";
 import type { ShowBook, ShowBookChapter } from "@/components/kiosk/show2/types";
 
-/** Демо, которые можно показывать: «Пак», «Хан» и фикстура (её нет в проде — seed-fixture туда не пишет). */
-export const SHOW2_DEMO_IDS: readonly string[] = [...PROD_DEMO_IDS, ...SEEDED_FIXTURE_IDS];
+/**
+ * Демо, которые можно показывать: «Пак», «Хан», фикстура и (Д1) примеры staging «Тен», «Огай» — фикстуры и примеров нет в
+ * проде: seed-fixture туда не пишет.
+ */
+export const SHOW2_DEMO_IDS: readonly string[] = [...PROD_DEMO_IDS, ...SEEDED_FIXTURE_IDS, ...STAGING_EXAMPLE_IDS];
+
+/** «Тен» из «Тен Валентина Сергеевна»: фамилия для обложки «Книга семьи <фамилия>» у книг-примеров. */
+export const surnameOf = (name: string): string | null => name.trim().split(/\s+/)[0] || null;
 
 export type Show2Kind = "demo" | "archive";
 
@@ -86,6 +92,8 @@ export function toShowBooks(families: readonly ShowFamily[], kinds: ReadonlyMap<
       {
         id: f.id,
         kind,
+        // Д1: вымышленная книга (фикстура, примеры staging) — на обложке «Книга семьи <фамилия>» и пометка «пример»
+        ...(kind === "demo" && isExampleBook(f.id) ? { example: true, surname: surnameOf(f.name) } : {}),
         name: f.name,
         nameKo: kk ? null : f.nameKo,
         meta: [f.birthYear ? `${f.birthYear} г. р.` : null, f.birthPlace].filter(Boolean).join(" · "),
