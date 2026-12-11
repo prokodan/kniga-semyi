@@ -20,6 +20,8 @@ import { conflictKey } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
 import { lastSpellingAt, NAMES_CHANGED_NOTE } from "@/lib/spelling";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { shortFamilyId } from "@/lib/observability/scrub";
+import { ClientFamily } from "@/app/_ui/ClientFamily";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
@@ -57,6 +59,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      <ClientFamily id={shortFamilyId(family.id)} />
       <nav className="flex min-h-14 items-center border-b border-line">
         <BackLink href={`/f/${token}`}>← {family.name}</BackLink>
       </nav>

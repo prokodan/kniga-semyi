@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import { jsonResponse } from "@/lib/http/json";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { moveFamily, moveFamilyPlan, moveStatus, rollbackFamilyMove } from "@/lib/regions/move/server";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
     return json({ family: id, plan, ...r });
   } catch (e) {
     console.error(`[ops] family-move ${id}: ${e instanceof Error ? e.name : "ошибка"}`);
+    reportServerError(e, "ops-family-move", { route: "/api/ops/family-move" });
     return json({ error: "internal" }, 500);
   }
 }

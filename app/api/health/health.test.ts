@@ -42,3 +42,13 @@ describe("/api/health: config center_pin и bot_pseudo_salt", () => {
     for (const [k, v] of Object.entries(body.config)) expect(typeof v, k).toBe("boolean");
   });
 });
+
+describe("/api/health: regions.index_retry (#1128)", () => {
+  it("поле есть всегда; без базы — null, а не ошибка; если число — только числа", async () => {
+    const res = await GET(new Request("http://localhost/api/health"));
+    const body = (await res.json()) as { regions: { index_retry: unknown } };
+    expect("index_retry" in body.regions).toBe(true);
+    const r = body.regions.index_retry as Record<string, unknown> | null;
+    if (r !== null) for (const v of Object.values(r)) expect(v === null || typeof v === "number").toBe(true);
+  });
+});

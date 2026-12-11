@@ -72,6 +72,20 @@ describe.each(stores)("очередь jobs: %s", (_name, make) => {
     expect(await s.enqueue(row("cron:x:2026-12-10T10:00"), T0 + 60_000)).toBe("duplicate");
   });
 
+  it("kindStats: в очереди / в работе по виду, возраст самого старого, dead за сутки; чужие виды не считаются", async () => {
+    const empty = await s.kindStats("a", T0);
+    expect(empty).toEqual({ pending: 0, oldestPendingMin: null, deadDay: 0 });
+    await s.enqueue(row("old"), T0);
+    await s.enqueue(row("new", { availableAt: T0 + 10 * 60_000 }), T0 + 30 * 60_000);
+    await s.enqueue(row("other", { kind: "b" }), T0);
+    expect(await s.kindStats("a", T0 + 90 * 60_000)).toEqual({ pending: 2, oldestPendingMin: 90, deadDay: 0 });
+    const [j] = await s.claim({ now: T0, kinds: ["a"], limit: 1, leaseMs: lease }); // идёт — всё ещё «в очереди или в работе»
+    expect((await s.kindStats("a", T0 + 90 * 60_000)).pending).toBe(2);
+    expect(await s.dead(j!, { now: T0 + 91 * 60_000, error: "x", freeKey: false })).toBe(true);
+    expect(await s.kindStats("a", T0 + 92 * 60_000)).toEqual({ pending: 1, oldestPendingMin: 62, deadDay: 1 });
+    expect((await s.kindStats("a", T0 + 26 * 3600_000)).deadDay).toBe(0); // старше суток — не считаем
+  });
+
   it("захват без двойной обработки: два захвата разом делят задания, пересечений нет", async () => {
     for (let i = 0; i < 6; i++) await s.enqueue(row(`k${i}`, { availableAt: T0 + i }), T0);
     const [a, b] = await Promise.all([

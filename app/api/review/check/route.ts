@@ -10,6 +10,7 @@ import { alignParagraphs } from "@/app/admin/reviews/_lib/core";
 import { flag } from "@/lib/flags";
 import { applyEdits, readMarks } from "@/lib/quality/marks";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 // #354: после «Готово» разбор этой ссылки (quality-digest) идёт в after() — до лимита функции
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
           if (r) console.log(`[quality-digest] ссылка ${closed.slice(0, 8)}: ${r.status}, новых находок ${r.findingsNew}, слито ${r.findingsMerged}`);
         } catch (e) {
           console.error(`[quality-digest] ссылка ${closed.slice(0, 8)}:`, e instanceof Error ? e.message : e);
+          reportServerError(e, "review-check", { route: "/api/review/check" });
         }
       });
       return json(200, { ok: true, completed: true });
@@ -64,6 +66,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof FeedbackError) return json(400, { error: "bad_request", message: e.message });
     console.error(`[review/check] ссылка ${linkId?.slice(0, 8) ?? "?"}:`, e instanceof Error ? e.message : e);
+    reportServerError(e, "review-check", { route: "/api/review/check" });
     return json(500, { error: "server_error" });
   }
 }

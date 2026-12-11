@@ -1,7 +1,7 @@
 // S1а: хранилище заказов и прав на Kysely + pg (каркас А3в, docs/REPOSITORY.md). Тот же контракт PaymentsStore, что у
 // памяти и supabase-js — один контрактный тест (lib/db/payments/store.test.ts, PGlite). Отличие: «оплачено → права» и
 // «возврат → снять права» — одной транзакцией (withTx), а не двумя шагами.
-import { linesOf, OPEN_STATUSES } from "@/lib/payments/store";
+import { linesOf, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -15,6 +15,8 @@ import type {
   PaymentEventRow,
   PaymentsStore,
   PrintStage,
+  NewRefund,
+  RefundRow,
   StatusPatch,
 } from "@/lib/payments/store";
 import { json, jsonArrayHasPrefix, withTx, xactLock, type DbOrTx } from "@/lib/db/sql/core";
@@ -48,6 +50,7 @@ const ORDER_COLS = [
   "updated_at",
   "paid_at",
   "refunded_at",
+  "refunded_kzt",
   "open_key",
   "print_stage",
   "print_stage_at",
@@ -63,6 +66,7 @@ export interface SqlPaymentsOpts {
   numberRegion?: string | null;
 }
 
+const REFUND_COLS = ["id", "order_id", "amount_kzt", "reason_code", "status", "provider_refund_id", "requested_by", "created_at", "done_at"] as const;
 const ENT_COLS = ["id", "family_id", "sku", "source", "order_id", "granted_at", "ends_at", "revoked_at", "revoke_reason"] as const;
 const LEGACY_COLS = ["id", "family_id", "product", "extras", "amount_kzt", "paid_at", "created_at"] as const;
 
@@ -157,7 +161,7 @@ export class SqlPaymentsStore implements PaymentsStore {
         .updateTable("orders")
         .set({ print_stage: to, print_stage_at: at, updated_at: new Date().toISOString() })
         .where("id", "=", id)
-        .where("status", "=", "paid")
+        .where("status", "in", [...PAID_STATUSES])
         .where((eb) => eb.or([...(from.includes(null) ? [eb("print_stage", "is", null)] : []), ...(stages.length ? [eb("print_stage", "in", stages)] : [])]))
         .returning(this.cols)
         .executeTakeFirst(),
@@ -170,7 +174,7 @@ export class SqlPaymentsStore implements PaymentsStore {
       this.db
         .selectFrom("orders")
         .select(this.cols)
-        .where("status", "=", "paid")
+        .where("status", "in", [...PAID_STATUSES])
         .where((eb) => eb.or([eb("print_stage", "is", null), eb("print_stage", "<>", "shipped")]))
         .where(jsonArrayHasPrefix("items", "sku", "book.print."))
         .orderBy("paid_at", "asc")
@@ -250,6 +254,68 @@ export class SqlPaymentsStore implements PaymentsStore {
       if (status === "refunded") await new SqlPaymentsStore(tx, this.o).revokeOrder(id, patch.refunded_at ?? new Date().toISOString(), reason);
       return row;
     });
+  }
+
+  async refundsOf(orderId: string) {
+    const rows = await tagged("refunds", () => this.db.selectFrom("refunds").select(REFUND_COLS).where("order_id", "=", orderId).orderBy("created_at", "asc").limit(200).execute());
+    return rows as RefundRow[];
+  }
+
+  async openRefund(r: NewRefund) {
+    return withTx(this.db, async (tx) => {
+      await xactLock(tx, `refund:${r.order_id}`);
+      const open = await tagged("refunds", () =>
+        tx
+          .selectFrom("refunds")
+          .select(REFUND_COLS)
+          .where("order_id", "=", r.order_id)
+          .where("status", "=", "requested")
+          .where("amount_kzt", "=", r.amount_kzt)
+          .where("reason_code", "=", r.reason_code)
+          .executeTakeFirst(),
+      );
+      if (open) return { refund: open as RefundRow, created: false };
+      const row = await tagged("refunds", () => tx.insertInto("refunds").values({ ...r, status: r.status ?? "requested" }).returning(REFUND_COLS).executeTakeFirstOrThrow());
+      return { refund: row as RefundRow, created: true };
+    });
+  }
+
+  /** Возврат done и пересчёт заказа — одна транзакция под замком заказа (параллельные возвраты считаются по очереди). */
+  async settleRefund(refundId: string, providerRefundId: string, at: string, reason: string) {
+    return withTx(this.db, async (tx) => {
+      const ref = await tagged("refunds", () => tx.selectFrom("refunds").select(["order_id"]).where("id", "=", refundId).executeTakeFirst());
+      if (!ref) return null;
+      await xactLock(tx, `refund:${ref.order_id}`);
+      await tagged("refunds", () =>
+        tx.updateTable("refunds").set({ status: "done", provider_refund_id: providerRefundId, done_at: at }).where("id", "=", refundId).where("status", "=", "requested").execute(),
+      );
+      const sum = await tagged("refunds", () =>
+        tx.selectFrom("refunds").select((eb) => eb.fn.sum<string>("amount_kzt").as("kzt")).where("order_id", "=", ref.order_id).where("status", "=", "done").executeTakeFirst(),
+      );
+      const order = await tagged("orders", () => tx.selectFrom("orders").select(["amount_kzt", "refunded_kzt", "status"]).where("id", "=", ref.order_id).executeTakeFirst());
+      if (!order || (order.status !== "paid" && order.status !== "partially_refunded")) return null;
+      const total = Math.min(Number(sum?.kzt) || 0, order.amount_kzt);
+      const full = total >= order.amount_kzt;
+      const row = await tagged("orders", () =>
+        tx
+          .updateTable("orders")
+          .set({
+            refunded_kzt: Math.max(order.refunded_kzt, total),
+            status: full ? "refunded" : total > 0 ? "partially_refunded" : order.status,
+            ...(full ? { refunded_at: at } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .where("id", "=", ref.order_id)
+          .returning(this.cols)
+          .executeTakeFirst(),
+      );
+      if (row && full) await new SqlPaymentsStore(tx, this.o).revokeOrder(ref.order_id, at, reason);
+      return row ? asOrder(row) : null;
+    });
+  }
+
+  async failRefund(refundId: string, at: string) {
+    await tagged("refunds", () => this.db.updateTable("refunds").set({ status: "failed", done_at: at }).where("id", "=", refundId).where("status", "=", "requested").execute());
   }
 
   async recordEvent(e: PaymentEventRow) {
@@ -352,7 +418,7 @@ export class SqlPaymentsStore implements PaymentsStore {
       this.db
         .selectFrom("orders")
         .select(this.cols)
-        .where("status", "=", "paid")
+        .where("status", "in", [...PAID_STATUSES])
         .where("paid_at", ">=", since)
         .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "<>", "duplicate")]))
         .where((eb) => eb.not(eb.exists(eb.selectFrom("entitlements").select("entitlements.id").whereRef("entitlements.order_id", "=", "orders.id"))))
@@ -387,8 +453,8 @@ export class SqlPaymentsStore implements PaymentsStore {
     const rows = await tagged("orders", () =>
       this.db
         .selectFrom("orders")
-        .select((eb) => ["mode", eb.fn.countAll<string>().as("n"), eb.fn.sum<string>("amount_kzt").as("kzt")])
-        .where("status", "=", "paid")
+        .select((eb) => ["mode", eb.fn.countAll<string>().as("n"), eb.fn.sum<string>("amount_kzt").as("kzt"), eb.fn.sum<string>("refunded_kzt").as("back")])
+        .where("status", "in", [...PAID_STATUSES])
         .where("paid_at", ">=", from)
         .where("paid_at", "<", to)
         .groupBy("mode")
@@ -397,7 +463,7 @@ export class SqlPaymentsStore implements PaymentsStore {
     const out: PaidTotals = { live: { orders: 0, kzt: 0 }, demo: { orders: 0, kzt: 0 } };
     for (const r of rows) {
       if (r.mode !== "live" && r.mode !== "demo") continue;
-      out[r.mode] = { orders: Number(r.n) || 0, kzt: Number(r.kzt) || 0 };
+      out[r.mode] = { orders: Number(r.n) || 0, kzt: (Number(r.kzt) || 0) - (Number(r.back) || 0) }; // Т12: частичный возврат уменьшает выручку
     }
     return out;
   }
@@ -420,7 +486,7 @@ export class SqlPaymentsStore implements PaymentsStore {
   }
 
   async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode): Promise<PaidBookLine[]> {
-    let q = this.db.selectFrom("orders").select("items").where("status", "=", "paid").where("paid_at", ">=", from).where("paid_at", "<", to);
+    let q = this.db.selectFrom("orders").select("items").where("status", "in", [...PAID_STATUSES]).where("paid_at", ">=", from).where("paid_at", "<", to);
     if (mode) q = q.where("mode", "=", mode);
     const rows = await tagged("orders", () => q.orderBy("paid_at", "asc").limit(limit).execute());
     return rows.flatMap((o) => linesOf(o.items));

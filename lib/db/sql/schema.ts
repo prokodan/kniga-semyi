@@ -524,6 +524,7 @@ export interface Orders {
   print_stage: string | null;
   print_stage_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   number_region: string | null;
+  refunded_kzt: Generated<number>;
 }
 
 export interface OrgPrices {
@@ -707,6 +708,18 @@ export interface QualityTexts {
   source: Generated<string>;
   seed_key: string | null;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface Refunds {
+  id: Generated<string>;
+  order_id: string;
+  amount_kzt: number;
+  reason_code: string;
+  status: Generated<string>;
+  provider_refund_id: string | null;
+  requested_by: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  done_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface RegionDefaults {
@@ -979,6 +992,7 @@ export interface DB {
   quality_proposals: QualityProposals;
   quality_runs: QualityRuns;
   quality_texts: QualityTexts;
+  refunds: Refunds;
   region_defaults: RegionDefaults;
   review_feedback: ReviewFeedback;
   review_items: ReviewItems;

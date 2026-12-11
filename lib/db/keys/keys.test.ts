@@ -91,7 +91,7 @@ describe("кэш ключа", () => {
     let t = 0;
     const store = new MemoryKeyStore();
     let reads = 0;
-    const counting: KeyStore = { ...store, current: (f) => store.current(f), insert: (r) => store.insert(r), destroy: (f) => store.destroy(f), version: (f, v) => (reads++, store.version(f, v)), kekCounts: () => store.kekCounts(), notWrappedBy: (k, a, l) => store.notWrappedBy(k, a, l), rewrap: (r, k) => store.rewrap(r, k) };
+    const counting: KeyStore = { ...store, current: (f) => store.current(f), insert: (r) => store.insert(r), destroy: (f) => store.destroy(f), version: (f, v) => (reads++, store.version(f, v)), kekCounts: () => store.kekCounts(), notWrappedBy: (k, a, l) => store.notWrappedBy(k, a, l), rewrap: (r, k) => store.rewrap(r, k), versions: (f) => store.versions(f), deleteBelow: (f, v) => store.deleteBelow(f, v), rotating: (a, l) => store.rotating(a, l) };
     const keys = new FamilyKeys(counting, new EnvKms(kek()), { now: () => t, cacheMs: 300_000 });
     const w = await keys.forWrite(A);
     const held = await keys.forRead(A, 1);

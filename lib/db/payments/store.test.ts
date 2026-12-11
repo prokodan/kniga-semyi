@@ -215,6 +215,54 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect((await s.entitlementsOf(f)).every((e) => e.revoked_at && e.revoke_reason === "duplicate")).toBe(true);
     });
 
+    it("Т12 (#1126): частичный возврат — строка refunds, refunded_kzt, partially_refunded без снятия прав; остаток → refunded и права сняты", async () => {
+      const f = await fam();
+      const { order: o } = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`)); // 14 900
+      const t = new Date().toISOString();
+      await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t }, [{ family_id: f, sku: "book.digital.standard", source: "order", order_id: o.id }]);
+      const r1 = await s.openRefund({ order_id: o.id, amount_kzt: 5_000, reason_code: "defect", requested_by: "operator:adm" });
+      expect(r1).toMatchObject({ created: true, refund: { status: "requested", amount_kzt: 5_000, provider_refund_id: null, done_at: null } });
+      // тот же открытый возврат (сумма и причина) — он же; другая сумма — новая строка
+      expect(await s.openRefund({ order_id: o.id, amount_kzt: 5_000, reason_code: "defect", requested_by: "operator:adm" })).toMatchObject({ created: false, refund: { id: r1.refund.id } });
+      expect((await s.openRefund({ order_id: o.id, amount_kzt: 100, reason_code: "defect", requested_by: "operator:adm" })).created).toBe(true);
+      const partial = await s.settleRefund(r1.refund.id, "pr-1", t, "defect");
+      expect(partial).toMatchObject({ status: "partially_refunded", refunded_kzt: 5_000, refunded_at: null });
+      expect((await s.entitlementsOf(f)).every((e) => !e.revoked_at)).toBe(true);
+      // повтор доведения того же возврата — тот же итог, ничего не удвоилось
+      expect(await s.settleRefund(r1.refund.id, "pr-1", t, "defect")).toMatchObject({ status: "partially_refunded", refunded_kzt: 5_000 });
+      const done = (await s.refundsOf(o.id)).filter((r) => r.status === "done");
+      expect(done).toMatchObject([{ id: r1.refund.id, provider_refund_id: "pr-1", amount_kzt: 5_000, reason_code: "defect" }]);
+      expect(done[0]!.done_at).toBeTruthy();
+      // провайдер отказал по второй строке — сумма свободна, заказ не меняется
+      const open2 = (await s.refundsOf(o.id)).find((r) => r.status === "requested")!;
+      await s.failRefund(open2.id, t);
+      expect((await s.refundsOf(o.id)).find((r) => r.id === open2.id)?.status).toBe("failed");
+      expect((await s.getOrder(o.id))?.refunded_kzt).toBe(5_000);
+      // остаток 9 900 → полный возврат: refunded, refunded_at, права сняты
+      const rest = await s.openRefund({ order_id: o.id, amount_kzt: 9_900, reason_code: "defect", requested_by: "operator:adm" });
+      const full = await s.settleRefund(rest.refund.id, "pr-2", t, "defect");
+      expect(full).toMatchObject({ status: "refunded", refunded_kzt: 14_900 });
+      expect(full?.refunded_at).toBeTruthy();
+      expect((await s.entitlementsOf(f)).every((e) => e.revoked_at && e.revoke_reason === "defect")).toBe(true);
+      // возвращённый заказ дальше не пересчитывается
+      expect(await s.settleRefund(rest.refund.id, "pr-2", t, "defect")).toBeNull();
+    });
+
+    it("Т12 (#1126): частично возвращённый заказ — всё ещё оплачен: печать отмечается, выручка окна — по остатку", async () => {
+      const f = await fam();
+      const { order: o } = await s.insertOrder({ ...order(f, `k-${crypto.randomUUID()}`, 39_900), items: [{ sku: "book.print.standard", title: "Печатная · Стандарт", unitKzt: 39_900, discountKzt: 0, totalKzt: 39_900, rule: null }] });
+      const t = new Date().toISOString();
+      await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t }, [{ family_id: f, sku: "book.print.standard", source: "order", order_id: o.id }]);
+      const before = (await s.paidTotals("2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z")).demo;
+      const r = await s.openRefund({ order_id: o.id, amount_kzt: 9_900, reason_code: "defect", requested_by: "operator:adm" });
+      await s.settleRefund(r.refund.id, `pr-${crypto.randomUUID()}`, t, "defect");
+      const after = (await s.paidTotals("2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z")).demo;
+      expect(after.orders).toBe(before.orders);
+      expect(after.kzt).toBe(before.kzt - 9_900);
+      expect((await s.setPrintStage(o.id, [null], "sent_to_print", t))?.print_stage).toBe("sent_to_print");
+      expect((await s.printQueue(500)).some((x) => x.id === o.id)).toBe(true);
+    });
+
     it("уведомление провайдера — один раз (provider, event_id)", async () => {
       const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
       expect(await s.recordEvent(e)).toBe(true);
@@ -293,6 +341,21 @@ describe("только база", () => {
     expect(rows.filter((o) => o.status === "refunded" && o.refund_request_reason === "duplicate")).toHaveLength(1);
     expect((await s.entitlementsOf(f)).filter((e) => !e.revoked_at)).toHaveLength(1);
     expect(alerts).toHaveLength(1);
+  });
+
+  it("Т12 (#1126): refunds — grant service_role и RLS; возвращено не больше суммы заказа; provider_refund_id уникален в пределах заказа", async () => {
+    const s = new SqlPaymentsStore(db);
+    const f = await family();
+    const { order: o } = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`, 1_000));
+    const meta = await pg.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class where relname = 'refunds' and relnamespace = 'public'::regnamespace");
+    expect(meta.rows[0]?.relrowsecurity).toBe(true);
+    const grant = await pg.query<{ ok: boolean }>("select has_table_privilege('service_role', 'public.refunds', 'insert') as ok");
+    expect(grant.rows[0]?.ok).toBe(true);
+    await expect(db.updateTable("orders").set({ refunded_kzt: 1_001 }).where("id", "=", o.id).execute()).rejects.toThrow();
+    const a = await s.openRefund({ order_id: o.id, amount_kzt: 100, reason_code: "defect", requested_by: "operator:adm" });
+    const b = await s.openRefund({ order_id: o.id, amount_kzt: 200, reason_code: "defect", requested_by: "operator:adm" });
+    await db.updateTable("refunds").set({ provider_refund_id: "same" }).where("id", "=", a.refund.id).execute();
+    await expect(db.updateTable("refunds").set({ provider_refund_id: "same" }).where("id", "=", b.refund.id).execute()).rejects.toThrow();
   });
 
   it("markPaid — одна транзакция: права не записались (нет семьи) → статус откатился", async () => {

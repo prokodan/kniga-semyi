@@ -2,6 +2,8 @@
 // S1а (флаг payments_v2): «Вернуть» заказ в /admin/families. Причина обязательна → строка access_log (до возврата) →
 // provider.refund (демо — сразу) → заказ «возврат», права заказа (entitlements) сняты → семья снова видит стену оплаты /
 // закрытую сказку. Сумма и позиции заказа остаются (Р16). Без ПД: в журнале — № заказа и код причины.
+// Т12 (#1126): поле amount — «Вернуть часть»: сумма ≤ остатка, заказ → «возвращено частично», права остаются; строка возврата —
+// в таблице refunds (сумма, код причины, кто), запись в access_log — до возврата, как у полного.
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -32,6 +34,10 @@ export async function refundOrderAction(fd: FormData) {
   if (!paymentsV2()) back(ret, "err", "Возврат доступен с флагом payments_v2.");
   const orderId = String(fd.get("order") ?? "");
   const reason = String(fd.get("reason") ?? "");
+  // Т12 (#1126): сумма — «Вернуть часть»; пусто — возврат остатка целиком (как раньше)
+  const rawAmount = String(fd.get("amount") ?? "").trim();
+  const amount = rawAmount === "" ? undefined : /^\d{1,9}$/.test(rawAmount) ? Number(rawAmount) : Number.NaN;
+  if (amount !== undefined && (!Number.isInteger(amount) || amount <= 0)) back(ret, "err", "Сумма возврата — целое число тенге больше нуля.");
   if (!/^[0-9a-f-]{36}$/.test(orderId)) back(ret, "err", "Заказ не найден.");
   if (!(REFUND_REASONS as readonly string[]).includes(reason)) back(ret, "err", "Выберите причину возврата.");
   const p = serverPayments();
@@ -53,9 +59,15 @@ export async function refundOrderAction(fd: FormData) {
     back(ret, "err", "Журнал доступа не записался — возврат не сделан.");
   }
   try {
-    const done = await p.refund(order.id, reason);
+    const done = await p.refund(order.id, reason, amount, `operator:${await adminActorId()}`);
     revalidatePath("/admin/families");
-    back(ret, "ok", `Заказ № ${done.number}: ${done.status === "refunded" ? "возврат проведён, права сняты" : "возврат запрошен у провайдера"}`, `family-${order.family_id}`);
+    const text =
+      done.status === "refunded"
+        ? "возврат проведён, права сняты"
+        : done.status === "partially_refunded"
+          ? `возвращено ${done.refunded_kzt} ₸ из ${done.amount_kzt} ₸, права остаются`
+          : "возврат запрошен у провайдера";
+    back(ret, "ok", `Заказ № ${done.number}: ${text}`, `family-${order.family_id}`);
   } catch (e) {
     if (e instanceof PaymentError) back(ret, "err", e.message);
     throw e;

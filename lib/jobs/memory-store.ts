@@ -1,6 +1,6 @@
 // А2б: очередь в памяти — те же правила, что у таблицы jobs (./sql-store.ts, lib/db/jobs.ts). Для тестов и локального
 // запуска без базы. Захват — синхронно внутри вызова (JS однопоточный), поэтому двух владельцев у задания не бывает.
-import type { EnqueueRow, Job, JobStats, JobStore } from "./types";
+import type { EnqueueRow, Job, JobStats, JobStore, KindStats } from "./types";
 
 type Row = Job & { lastError: string | null; result: Record<string, unknown> | null; finishedAt: number | null; updatedAt: number };
 
@@ -101,6 +101,16 @@ export function memoryJobStore(): JobStore & { rows: Map<string, Row> } {
     async nextAt(kinds) {
       const q = [...rows.values()].filter((r) => r.status === "queued" && kinds.includes(r.kind)).map((r) => r.availableAt);
       return q.length ? Math.min(...q) : null;
+    },
+    async kindStats(kind, now): Promise<KindStats> {
+      const mineKind = [...rows.values()].filter((r) => r.kind === kind);
+      const pending = mineKind.filter(live);
+      const dead = mineKind.filter((r) => r.status === "dead" && (r.finishedAt ?? 0) >= now - 24 * 3600_000);
+      return {
+        pending: pending.length,
+        oldestPendingMin: pending.length ? Math.max(0, Math.floor((now - Math.min(...pending.map((r) => r.createdAt))) / 60_000)) : null,
+        deadDay: dead.length,
+      };
     },
     async stats(now): Promise<JobStats> {
       const all = [...rows.values()];

@@ -28,7 +28,7 @@ export const isPrintLine = (l: { sku?: string | null }): boolean => typeof l.sku
 export function printStatusOf(o: { status: OrderStatus | string; items: readonly { sku?: string | null }[]; print_stage?: PrintStage | string | null }): PrintStatus | null {
   if (!o.items.some(isPrintLine)) return null;
   if (o.status === "created" || o.status === "pending") return "draft";
-  if (o.status !== "paid") return null;
+  if (o.status !== "paid" && o.status !== "partially_refunded") return null; // Т12 (#1126): частично возвращённая печать — всё ещё оплачена
   return o.print_stage === "sent_to_print" || o.print_stage === "shipped" ? o.print_stage : "paid";
 }
 

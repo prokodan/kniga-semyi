@@ -4,6 +4,7 @@
 // Сырое тело не логируем и не храним (в нём бывают почта и маска карты) — только хэш в payment_events.
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ provider: stri
     return jsonResponse({ ok: true, status: r.status, duplicate: Boolean(r.duplicate) });
   } catch (e) {
     console.error(`[payments] уведомление ${provider}:`, e instanceof Error ? e.message : e);
+    reportServerError(e, "payments-webhook", { route: "/api/payments/webhook/:provider" });
     // 500 — провайдер повторит уведомление позже; шаги идемпотентны
     return jsonResponse({ ok: false, code: "error" }, { status: 500 });
   }

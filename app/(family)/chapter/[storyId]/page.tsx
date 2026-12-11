@@ -23,6 +23,8 @@ import { namesNoteFromQuery } from "./names-note";
 import { ExtraLang } from "./ExtraLang";
 import { loadKkChapter } from "./kk";
 import { SpreadKk } from "./SpreadKk";
+import { shortFamilyId } from "@/lib/observability/scrub";
+import { ClientFamily } from "@/app/_ui/ClientFamily";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
@@ -81,6 +83,7 @@ export default async function ChapterPage({
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
+      <ClientFamily id={shortFamilyId(family.id)} />
       <nav className="flex min-h-14 items-center justify-between gap-4 border-b border-line">
         {/* U1 (#770): «назад» — к странице раздела книги, откуда пришли */}
         <BackLink href={sectionBack.href} data-testid="back-to-section">

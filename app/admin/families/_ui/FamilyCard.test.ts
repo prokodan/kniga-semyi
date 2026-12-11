@@ -78,3 +78,48 @@ describe("А1е: карточки /admin/families без имён и ссыло�
     expect(out).not.toMatch(/data-version|Версия:|новая v2|v2\+/);
   });
 });
+
+// Т12 (#1126, флаг payments_v2): «Вернуть часть» — форма с суммой и причиной у оплаченного и частично возвращённого заказа.
+describe("Т12: «Вернуть часть» в карточке семьи", () => {
+  const withOrder = (status: "paid" | "partially_refunded" | "refunded", refunded = 0) => {
+    const r = rows();
+    r.ordersV2 = [
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        number: 12,
+        family_id: REAL,
+        mode: "demo",
+        status,
+        items: [{ sku: "book.digital.standard", title: "Цифровая · Стандарт", unitKzt: 14_900, discountKzt: 0, totalKzt: 14_900, rule: null }],
+        amount_kzt: 14_900,
+        refunded_kzt: refunded,
+        discount_kzt: 0,
+        discount_rule: null,
+        created_at: "2026-12-02T10:00:00Z",
+      },
+    ];
+    return buildAdminFamilies(r, { revealed: new Set(), salt: "e2e-salt" })
+      .map((f) => renderToStaticMarkup(createElement(FamilyCard, { f, returnTo: "/admin/families", labAction: noop, revealAction: noop, refundAction: noop })))
+      .join("\n");
+  };
+
+  it("оплаченный: «Вернуть» и «Вернуть часть» (поле суммы не больше остатка − 1 ₸, причина)", () => {
+    const out = withOrder("paid");
+    expect(out).toContain("Вернуть заказ № 12");
+    expect(out).toContain('data-partial-refund="12"');
+    expect(out).toMatch(/max="14899"[^>]*name="amount"/);
+    expect(out).toContain("Вернуть и снять права");
+  });
+
+  it("возвращён частично: остаток в кнопке полного возврата и в пределе частичного", () => {
+    const out = withOrder("partially_refunded", 4_900);
+    expect(out).toMatch(/Вернуть остаток[^<]*10[^<]*000[^<]*и снять права/);
+    expect(out).toMatch(/max="9999"[^>]*name="amount"/);
+  });
+
+  it("возвращён целиком — форм возврата нет", () => {
+    const out = withOrder("refunded", 14_900);
+    expect(out).not.toContain("data-partial-refund");
+    expect(out).not.toContain("Вернуть заказ");
+  });
+});

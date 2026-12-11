@@ -85,6 +85,16 @@ export interface JobDef {
   run(payload: Record<string, unknown>, ctx: JobCtx): Promise<JobResult | void>;
 }
 
+/** Т12 (#1128): сводка по одному виду задания — для /api/health и тревоги бота (только числа). */
+export interface KindStats {
+  /** В очереди или идут (queued + running) */
+  pending: number;
+  /** Самое старое из них — сколько минут назад поставлено в очередь (created_at); null — нет */
+  oldestPendingMin: number | null;
+  /** Упавшие насовсем (dead) за последние сутки */
+  deadDay: number;
+}
+
 export interface JobStats {
   /** Ждут своей очереди (available_at уже наступил) */
   ready: number;
@@ -118,6 +128,8 @@ export interface JobStore {
   /** Ближайшее время, когда станет готово задание из очереди этих видов (null — нет таких). */
   nextAt(kinds: readonly string[], now: number): Promise<number | null>;
   stats(now: number): Promise<JobStats>;
+  /** Т12 (#1128): числа по одному виду задания (не грузит полную сводку stats). */
+  kindStats(kind: string, now: number): Promise<KindStats>;
   /** Удалить выполненные раньше doneBefore[kind] (или doneBefore.default) и упавшие раньше deadBefore; не больше limit. */
   cleanup(o: { doneBefore: Record<string, number>; deadBefore: number; limit: number }): Promise<number>;
 }

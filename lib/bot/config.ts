@@ -65,6 +65,8 @@ export const ALERTS = {
   refreshClosedGrowthDay: 1,
   /** Т7б (#1048): виды заданий jobs, у которых dead за сутки — тревога (каждое — отдельный ключ). Остальные виды видны в /status. */
   deadKinds: { "book.pdf": "PDF книги", "family.export": "архив семьи" } as Record<string, string>,
+  /** Т12 (#1128): запись глобального индекса из региона не дослана дольше N минут (задание region_index.write в очереди) — тревога. */
+  indexRetryMin: 60,
   /** Доля неудачных вызовов ИИ (error / timeout / rate_limited) за час. */
   aiErrorShare: 0.3,
   /** …при не меньше стольких вызовах за час (иначе одна ошибка = 100 %). */

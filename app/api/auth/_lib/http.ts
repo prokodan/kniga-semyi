@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { accountsOn, authService, currentAccount, sameOrigin } from "@/lib/auth/server";
 import type { AuthService, CurrentSession } from "@/lib/auth/service";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export function json(data: unknown, status = 200) {
   return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
@@ -50,6 +51,7 @@ export function minutes(sec: number): string {
 
 export function serverError(e: unknown) {
   console.error("[auth]", e instanceof Error ? e.message.slice(0, 200) : "ошибка");
+  reportServerError(e, "auth");
   return json({ error: "internal", message: "Что-то пошло не так. Попробуйте ещё раз через минуту." }, 500);
 }
 

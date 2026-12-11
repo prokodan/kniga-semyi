@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -31,6 +32,7 @@ async function handle(req: Request) {
     return json({ ok: true, ...result, ms: Date.now() - started });
   } catch (e) {
     console.error("[digest]", (e as Error).message.slice(0, 200));
+    reportServerError(e, "cron-digest", { route: "/api/cron/digest" });
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
   }
 }

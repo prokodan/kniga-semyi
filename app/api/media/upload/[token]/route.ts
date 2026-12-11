@@ -11,6 +11,7 @@ import { FileCryptoError } from "@/lib/db/storage/crypto";
 import { parseMediaSecret, verifyMedia } from "@/lib/db/storage/media";
 import { objectStore, objectStoreFor } from "@/lib/db/storage/server";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -55,6 +56,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ token: string }
     if (e instanceof ObjectStoreError && /exists/i.test(e.message)) return reply(409, "exists", "Эта запись уже отправлена.");
     if (e instanceof FileCryptoError) return reply(400, "bad_part", "Часть записи не подошла — отправьте ещё раз.");
     console.error(`[media] загрузка: ${e instanceof Error ? e.name : "error"}`);
+    reportServerError(e, "media-upload", { route: "/api/media/upload/:token" });
     return reply(502, "storage", "Не получилось сохранить запись. Попробуйте ещё раз.");
   }
 }

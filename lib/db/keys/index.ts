@@ -82,6 +82,25 @@ export interface KeyRow {
   keyVersion: number;
   wrappedDek: Uint8Array;
   kekId: string;
+  /** Когда создана версия (мс). Keystore на SQL ставит время базы сам; память — это значение или «сейчас». */
+  createdAt?: number;
+}
+
+/** А4-3 (#1045): версия ключа семьи без обёртки — для ротации DEK. */
+export interface KeyVersionInfo {
+  keyVersion: number;
+  kekId: string;
+  /** null — время неизвестно (старые строки без created_at не бывает, но тип базы допускает). */
+  createdAt: number | null;
+}
+
+/** Семья посреди ротации DEK: версий ключа больше одной (старые ждут перешифровки файлов и удаления). */
+export interface RotatingFamily {
+  familyId: string;
+  versions: number;
+  /** Действующая (наибольшая) версия и когда создана. */
+  current: number;
+  currentAt: number | null;
 }
 
 export interface KeyStore {
@@ -99,11 +118,18 @@ export interface KeyStore {
   notWrappedBy(kekId: string, after: { familyId: string; keyVersion: number } | null, limit: number): Promise<KeyRow[]>;
   /** Заменить обёртку, только если строка всё ещё под `fromKekId` (две ротации одновременно не затрут друг друга). */
   rewrap(row: KeyRow, fromKekId: string): Promise<boolean>;
+  /** А4-3 (#1045): все версии ключа семьи по возрастанию. */
+  versions(familyId: string): Promise<KeyVersionInfo[]>;
+  /** А4-3: удалить версии ниже `keyVersion` (после перешифровки файлов). Сколько строк. */
+  deleteBelow(familyId: string, keyVersion: number): Promise<number>;
+  /** А4-3: семьи с несколькими версиями ключа (ротация DEK не закончена) — порция после `after` по id. */
+  rotating(after: string | null, limit: number): Promise<RotatingFamily[]>;
 }
 
 export class MemoryKeyStore implements KeyStore {
   readonly rows = new Map<string, KeyRow>(); // «семья:версия»
   private k = (f: string, v: number) => `${f.toLowerCase()}:${v}`;
+  constructor(private readonly now: () => number = Date.now) {}
 
   async current(familyId: string) {
     let best: KeyRow | null = null;
@@ -116,7 +142,7 @@ export class MemoryKeyStore implements KeyStore {
   }
   async insert(row: KeyRow) {
     const k = this.k(row.familyId, row.keyVersion);
-    if (!this.rows.has(k)) this.rows.set(k, { ...row, familyId: row.familyId.toLowerCase() });
+    if (!this.rows.has(k)) this.rows.set(k, { ...row, familyId: row.familyId.toLowerCase(), createdAt: row.createdAt ?? this.now() });
     return { ...this.rows.get(k)! };
   }
   async destroy(familyId: string) {
@@ -143,6 +169,29 @@ export class MemoryKeyStore implements KeyStore {
     if (!cur || cur.kekId !== fromKekId) return false;
     this.rows.set(k, { ...cur, wrappedDek: row.wrappedDek, kekId: row.kekId });
     return true;
+  }
+  async versions(familyId: string) {
+    return [...this.rows.values()]
+      .filter((r) => r.familyId === familyId.toLowerCase())
+      .sort((a, b) => a.keyVersion - b.keyVersion)
+      .map((r) => ({ keyVersion: r.keyVersion, kekId: r.kekId, createdAt: r.createdAt ?? null }));
+  }
+  async deleteBelow(familyId: string, keyVersion: number) {
+    let n = 0;
+    for (const [k, r] of this.rows) if (r.familyId === familyId.toLowerCase() && r.keyVersion < keyVersion && this.rows.delete(k)) n++;
+    return n;
+  }
+  async rotating(after: string | null, limit: number) {
+    const by = new Map<string, KeyRow[]>();
+    for (const r of this.rows.values()) by.set(r.familyId, [...(by.get(r.familyId) ?? []), r]);
+    return [...by.entries()]
+      .filter(([f, rs]) => rs.length > 1 && (!after || f > after))
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .slice(0, limit)
+      .map(([familyId, rs]) => {
+        const cur = rs.reduce((m, r) => (r.keyVersion > m.keyVersion ? r : m));
+        return { familyId, versions: rs.length, current: cur.keyVersion, currentAt: cur.createdAt ?? null };
+      });
   }
 }
 
@@ -251,7 +300,7 @@ export class FamilyKeys {
       const dek = new Uint8Array(randomBytes(DEK_BYTES));
       try {
         const wrapped = await this.kms.wrap(dek, dekAad(id, 1));
-        row = await this.store.insert({ familyId: id, keyVersion: 1, wrappedDek: wrapped, kekId: this.kms.kekId });
+        row = await this.store.insert({ familyId: id, keyVersion: 1, wrappedDek: wrapped, kekId: this.kms.kekId, createdAt: this.now() });
       } finally {
         dek.fill(0);
       }
@@ -259,6 +308,43 @@ export class FamilyKeys {
     const key = await this.open(row);
     this.currentVersion.set(id, { v: row.keyVersion, until: this.now() + this.cacheMs });
     return { version: row.keyVersion, key };
+  }
+
+  /**
+   * А4-3 (#1045): ротация DEK семьи — новая версия (действующая + 1) со свежим DEK под действующим KEK. С этого момента новые
+   * файлы этого процесса пишутся ею (соседние процессы — не позже чем через cacheMs); старые читаются по версии из заголовка,
+   * пока проход перешифровки не перепишет их и не удалит старые версии (`dropBelow`). Ключа нет — null. Две ротации разом —
+   * одна новая версия (вставка «если нет»).
+   */
+  async rotate(familyId: string): Promise<{ from: number; to: number } | null> {
+    const id = familyId.toLowerCase();
+    const row = await this.store.current(id);
+    if (!row) return null;
+    const v = row.keyVersion + 1;
+    const dek = new Uint8Array(randomBytes(DEK_BYTES));
+    let won: KeyRow;
+    try {
+      const wrapped = await this.kms.wrap(dek, dekAad(id, v));
+      won = await this.store.insert({ familyId: id, keyVersion: v, wrappedDek: wrapped, kekId: this.kms.kekId, createdAt: this.now() });
+    } finally {
+      dek.fill(0);
+    }
+    this.currentVersion.delete(id);
+    return { from: row.keyVersion, to: won.keyVersion };
+  }
+
+  /** А4-3 (#1045): удалить версии ниже `keep` (все файлы уже перешифрованы) — строки keystore и кэш этого процесса. */
+  async dropBelow(familyId: string, keep: number): Promise<number> {
+    const id = familyId.toLowerCase();
+    const n = await this.store.deleteBelow(id, keep);
+    for (const [k, c] of this.cache) {
+      const [f, v] = k.split(":");
+      if (f === id && Number(v) < keep) {
+        c.key.fill(0);
+        this.cache.delete(k);
+      }
+    }
+    return n;
   }
 
   /** Ключ семьи есть (создать, если нет) — при создании семьи (А4-2, #1020). Версия ключа. */

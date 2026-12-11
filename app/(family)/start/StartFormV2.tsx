@@ -185,6 +185,7 @@ export function StartFormV2({
         return next;
       });
       if (typeof f.storytellerName === "string") setWho(f.storytellerName);
+      if (regionField && isFamilyRegion(f.region)) setRegion(f.region); // #1063: список региона, выбранный до гидрации
       if (typeof f.name === "string") {
         setTitleTouched(true);
         setTitle(f.name);
