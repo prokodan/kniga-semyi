@@ -5,6 +5,8 @@ export const PAGE_RATIO = 0.7;
 /** Кнопка контроллера (≥ 48 px по правилу AGENTS.md; на киоске крупнее) */
 export const CTRL = 56;
 const GAP = 12;
+/** Строка номера страниц под кнопками (режим «под книгой») */
+export const LABEL = 26;
 
 export interface Fit {
   pw: number;
@@ -37,7 +39,8 @@ export function readerLayout(w: number, h: number): ReaderLayout {
   const pages = single ? 1 : 2;
   const room = h - bar - GAP;
   const sides = fit(w - 2 * (CTRL + 2 * GAP), room - GAP, pages);
-  const below = fit(w - 2 * GAP, room - CTRL - 2 * GAP, pages);
+  // под книгой — кнопки и строка «Стр. 3–4 из 12» под ними (LABEL)
+  const below = fit(w - 2 * GAP, room - CTRL - 2 * GAP - LABEL, pages);
   const ctrl = sides.pw >= below.pw ? "sides" : "below";
   return { ...(ctrl === "sides" ? sides : below), single, ctrl, bar };
 }

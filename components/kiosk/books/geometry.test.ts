@@ -1,7 +1,7 @@
 // К2: размеры книг киоска — на пяти экранах проверки (iPad портрет/альбом, телефон портрет/альбом, ноутбук) книга
 // помещается, кнопки «‹» «›» ≥ 48 px и не заходят на книгу, полки архива — без горизонтальной прокрутки.
 import { describe, expect, it } from "vitest";
-import { browseShelf, CTRL, PAGE_RATIO, readerLayout, showPageSize, showShelf } from "./geometry";
+import { browseShelf, CTRL, LABEL, PAGE_RATIO, readerLayout, showPageSize, showShelf } from "./geometry";
 import { flipFrom } from "./motion";
 
 const SCREENS = [
@@ -25,7 +25,8 @@ describe("readerLayout — читалка архива", () => {
       expect(width + 2 * (CTRL + 12)).toBeLessThanOrEqual(w);
       expect(l.bar + l.ph).toBeLessThanOrEqual(h);
     } else {
-      expect(l.bar + l.ph + CTRL + 24).toBeLessThanOrEqual(h);
+      // кнопки и строка номера страниц под ними — в экране
+      expect(l.bar + l.ph + CTRL + 24 + LABEL).toBeLessThanOrEqual(h);
     }
   });
 

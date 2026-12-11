@@ -8,7 +8,7 @@
 // Движение — transform/opacity (Web Animations API), prefers-reduced-motion — без поворота страниц, затуханием.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { BookSpread, SECOND_LANG, toneOf, type Leaf } from "@/components/kiosk/books/Book";
-import { browseShelf, CTRL, readerLayout } from "@/components/kiosk/books/geometry";
+import { browseShelf, CTRL, LABEL, readerLayout } from "@/components/kiosk/books/geometry";
 import { Ctl, EASE, EASE_OUT, flipFrom, fontsReady, IDENTITY, STOP } from "@/components/kiosk/books/motion";
 import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
 import { bookUnits } from "@/components/kiosk/show2/pages";
@@ -320,7 +320,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
       const cy = top + layout.ph / 2 - CTRL / 2;
       geo = { left, top, width, prev: { left: left - GAP * 2 - CTRL, top: cy }, next: { left: left + width + GAP * 2, top: cy } };
     } else {
-      const total = layout.ph + GAP * 2 + CTRL;
+      const total = layout.ph + GAP * 2 + CTRL + LABEL;
       const top = layout.bar + Math.max(0, (room - total) / 2);
       const left = (view.w - width) / 2;
       const cy = top + layout.ph + GAP * 2;
@@ -370,13 +370,8 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
               </button>
             </div>
             {layout.ctrl === "below" && (
-              <p
-                className="absolute flex items-center justify-center text-sm whitespace-nowrap text-muted"
-                style={{ left: 0, right: 0, top: geo.prev.top, height: CTRL, pointerEvents: "none" }}
-              >
-                <span style={{ marginTop: CTRL + 8 }} data-reader-pos>
-                  {pageLabel}
-                </span>
+              <p className="pointer-events-none absolute inset-x-0 text-center text-sm whitespace-nowrap text-muted" style={{ top: geo.prev.top + CTRL + 6 }}>
+                <span data-reader-pos>{pageLabel}</span>
               </p>
             )}
             <button
