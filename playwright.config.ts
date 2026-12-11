@@ -101,6 +101,14 @@ const flagsOnProjects: Project[] = [
       (p) => cliProjects().length === 0 || cliProjects().includes(p),
     ),
   },
+  // Т12 (#1064): замер /admin/families на 65+ семьях при CPU ×4 (CDP, только Chromium — Pixel 7) и порог нажатия флага 3 с.
+  // Идёт после admin (сброс фикстуры) и до staff (после него PIN данные семей не открывает).
+  {
+    name: "admin-perf",
+    use: { ...devices["Pixel 7"], launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {} },
+    testMatch: /admin-families-perf\.spec\.ts/,
+    dependencies: ["admin"].filter((p) => cliProjects().length === 0 || cliProjects().includes(p)),
+  },
   // А5-2 (#1119, флаг staff_v1): суперадминка сквозным путём (e2e/staff.spec.ts) — сотрудники кодом на почту, break-glass, журнал
   // владельца, «Лаборатория» по праву lab, провайдеры. Идёт ПОСЛЕ admin: пока в staff есть активный суперадмин, запасной PIN данные
   // семей не открывает, а сценарии admin.spec.ts рассчитаны на PIN. Спек сам чистит staff и break_glass_grants до и после себя.
@@ -109,7 +117,7 @@ const flagsOnProjects: Project[] = [
     name: "staff",
     use: { ...devices["iPhone 13"] },
     testMatch: /staff\.spec\.ts/,
-    dependencies: ["admin"].filter((p) => cliProjects().length === 0 || cliProjects().includes(p)),
+    dependencies: ["admin", "admin-perf"].filter((p) => cliProjects().length === 0 || cliProjects().includes(p)),
   },
 ];
 

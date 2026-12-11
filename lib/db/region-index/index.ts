@@ -215,6 +215,27 @@ async function retryLater(ops: readonly IndexWriteOp[]): Promise<void> {
   }
 }
 
+/** Т12 (#1128): сколько записей индекса так и не дослано — только числа (без семей, HMAC и регионов). */
+export interface IndexRetryStats {
+  /** Задания досылки в очереди или в работе */
+  pending: number;
+  /** Самому старому из них столько минут (с момента, когда запись не прошла); null — очередь пуста */
+  oldest_min: number | null;
+  /** Досылка сдалась (dead) за сутки: запись так и не дошла — ссылка или вход этой семьи на глобальном хосте не работают */
+  dead_day: number;
+}
+
+/** Числа досылки по очереди этой выкладки. Очереди нет или она не ответила — null (здоровье не падает из-за счётчика). */
+export async function indexRetryStats(now: number = Date.now()): Promise<IndexRetryStats | null> {
+  try {
+    const { jobStore } = await import("@/lib/jobs/client");
+    const k = await jobStore().kindStats(INDEX_RETRY_JOB, now);
+    return { pending: k.pending, oldest_min: k.oldestPendingMin, dead_day: k.deadDay };
+  } catch {
+    return null;
+  }
+}
+
 async function quietly(what: string, run: () => Promise<void>, retry: readonly IndexWriteOp[] = []): Promise<boolean> {
   try {
     await run();

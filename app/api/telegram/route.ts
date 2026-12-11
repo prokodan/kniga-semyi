@@ -1,6 +1,7 @@
 import { getBot, getBotConfig, safeEqual } from "@/lib/bot";
 import type { TgUpdate } from "@/lib/bot/telegram";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
     await built.bot.handleUpdate(update);
   } catch (e) {
     console.error("[telegram] update", e instanceof Error ? e.message : "error");
+    reportServerError(e, "telegram", { route: "/api/telegram" });
   }
   return jsonResponse({ ok: true });
 }

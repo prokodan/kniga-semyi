@@ -8,6 +8,7 @@ import { isEncryptedStore, isFamilyObject, type ObjectStore } from "@/lib/db/sto
 import { parseMediaSecret, parseRange, verifyMedia } from "@/lib/db/storage/media";
 import { objectStore, objectStoreFor } from "@/lib/db/storage/server";
 import { typeByExt } from "@/lib/db/storage/encrypted";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -63,6 +64,7 @@ async function serve(req: Request, token: string, headOnly: boolean): Promise<Re
   } catch (e) {
     // без пути и токена: только вид ошибки
     console.error(`[media] чтение: ${e instanceof Error ? e.name : "error"}`);
+    reportServerError(e, "media", { route: "/api/media/:token" });
     return text(404, "Файл недоступен.");
   }
 }

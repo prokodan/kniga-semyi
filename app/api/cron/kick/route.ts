@@ -10,6 +10,7 @@ import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -87,6 +88,7 @@ async function handle(req: Request) {
     return json({ ok: true, dry_run: dryRun, ...report, chapters, ...(refresh ? { refresh } : {}), ...(refreshClosed ? { refresh_closed: refreshClosed } : {}), ...(cachePurged ? { cache_purged: cachePurged } : {}), tales, ms: Date.now() - started });
   } catch (e) {
     console.error("[kick]", (e as Error).message);
+    reportServerError(e, "cron-kick", { route: "/api/cron/kick" });
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
   }
 }

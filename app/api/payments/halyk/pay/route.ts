@@ -4,6 +4,7 @@
 // Права: запечатанная ссылка (AES-GCM ключом HALYK_CLIENT_SECRET, срок сутки) — открыть оплату чужого заказа нельзя,
 // а данных семьи здесь нет (только № счёта, сумма и описание «Книга семьи, заказ № N»).
 import { halykProvider, paymentsV2 } from "@/lib/payments/server";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
     return new Response(r.html, { status: 200, headers: HEADERS });
   } catch (e) {
     console.error("[payments] halyk: страница оплаты:", e instanceof Error ? e.message : "ошибка");
+    reportServerError(e, "payments-halyk-pay", { route: "/api/payments/halyk/pay" });
     return page(502, "Банк не ответил — попробуйте, пожалуйста, через минуту.");
   }
 }

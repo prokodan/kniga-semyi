@@ -2,6 +2,7 @@
 import { loadAdminData } from "@/app/admin/ai/_lib/data";
 import { isLab } from "@/app/admin/ai/_lib/session";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export async function GET() {
     return jsonResponse(data, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     console.error("[admin/ai]", e instanceof Error ? e.message : e);
+    reportServerError(e, "admin-ai-summary", { route: "/api/admin/ai/summary" });
     return jsonResponse({ error: "internal", message: "Не удалось собрать сводку" }, { status: 500 });
   }
 }

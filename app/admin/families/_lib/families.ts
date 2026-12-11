@@ -20,7 +20,10 @@ export type SpinePick = { family_id: string; spine: SpineState; started_at: stri
 export type BookPick = { family_id: string; status: BookStatus; page_count: number | null; created_at: string };
 export type OrderPick = Pick<DemoOrder, "family_id" | "product" | "amount_kzt" | "extras" | "status" | "created_at">;
 /** S1а (флаг payments_v2): заказ нового пути (orders) — позиции снимком, без ПД */
-export type OrderV2Pick = Pick<OrderRow, "id" | "number" | "family_id" | "mode" | "status" | "items" | "amount_kzt" | "discount_kzt" | "discount_rule" | "created_at">;
+export type OrderV2Pick = Pick<OrderRow, "id" | "number" | "family_id" | "mode" | "status" | "items" | "amount_kzt" | "discount_kzt" | "discount_rule" | "created_at"> & {
+  /** Т12 (#1126): сколько уже возвращено (нет — 0) */
+  refunded_kzt?: number;
+};
 /** #204: family_id есть с миграции 20261127140000; до неё (и у старых строк) — null, семья через story_id. */
 export type UsagePick = { story_id: string | null; family_id?: string | null; cost_usd: number | string | null };
 
@@ -50,10 +53,15 @@ export interface FamilyPrice {
   /** Допы, кроме уровня тарифа: «Сказка для внуков» */
   extras: string[];
   amountKzt: number;
+  /** Т12 (#1126): сколько из amountKzt уже возвращено частично (для суммы «оплачено»); нет — 0 */
+  refundedKzt?: number;
   /** «оплачено (демо)» / «создан» */
   status: string;
-  /** S1а: заказ orders — № и можно ли вернуть (оплачен); у старых demo_orders нет */
-  order?: { id: string; number: number; refundable: boolean; paid: boolean };
+  /**
+   * S1а: заказ orders — № и можно ли вернуть (оплачен или возвращён частично); у старых demo_orders нет.
+   * Т12 (#1126): remainingKzt — остаток, который ещё можно вернуть (форма «Вернуть часть»).
+   */
+  order?: { id: string; number: number; refundable: boolean; paid: boolean; remainingKzt: number };
 }
 
 export interface AdminFamily {
@@ -181,6 +189,7 @@ export const ORDER_V2_STATUS: Record<string, string> = {
   cancelled: "отменён",
   expired: "истёк",
   refunded: "возврат",
+  partially_refunded: "возвращено частично",
 };
 
 const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "зачёт цифровой книги", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
@@ -192,18 +201,31 @@ export function priceOfOrderV2(o: OrderV2Pick): FamilyPrice {
   const items = Array.isArray(o.items) ? o.items : [];
   const main = items.find((l) => isBookLine(l.sku)) ?? items[0];
   const rest = items.filter((l) => l !== main).map((l) => l.title);
-  const status = o.status === "paid" && o.mode === "demo" ? "оплачено (демо)" : (ORDER_V2_STATUS[o.status] ?? o.status);
+  const back = Number(o.refunded_kzt) || 0;
+  const status =
+    o.status === "paid" && o.mode === "demo"
+      ? "оплачено (демо)"
+      : o.status === "partially_refunded"
+        ? `возвращено частично: ${formatKzt(back)}${o.mode === "demo" ? " (демо)" : ""}`
+        : (ORDER_V2_STATUS[o.status] ?? o.status);
   const discount = o.discount_kzt > 0 ? ` (−${formatKzt(o.discount_kzt)}${o.discount_rule ? `, ${RULE_RU[o.discount_rule] ?? o.discount_rule}` : ""})` : "";
   return {
     plan: `${main?.title ?? "заказ"}${discount}`,
     extras: rest,
     amountKzt: Number(o.amount_kzt) || 0,
+    refundedKzt: back,
     status: `${status} · № ${orderNumberLabel(o)}`,
-    order: { id: o.id, number: o.number, refundable: o.status === "paid", paid: o.status === "paid" },
+    order: {
+      id: o.id,
+      number: o.number,
+      refundable: o.status === "paid" || o.status === "partially_refunded",
+      paid: o.status === "paid" || o.status === "partially_refunded",
+      remainingKzt: Math.max(0, (Number(o.amount_kzt) || 0) - back),
+    },
   };
 }
 
-const V2_RANK: Record<string, number> = { paid: 3, pending: 2, created: 2, refunded: 1 };
+const V2_RANK: Record<string, number> = { paid: 3, partially_refunded: 3, pending: 2, created: 2, refunded: 1 };
 
 /** S1а: последний заказ КНИГИ в orders (оплаченный важнее ждущего, ждущий — возвращённого; неудачные не считаются). */
 function latestOrdersV2(orders: readonly OrderV2Pick[]): Map<string, OrderV2Pick> {
@@ -222,7 +244,7 @@ function latestOrdersV2(orders: readonly OrderV2Pick[]): Map<string, OrderV2Pick
 function addonOrdersV2(orders: readonly OrderV2Pick[]): Map<string, FamilyPrice[]> {
   const m = new Map<string, FamilyPrice[]>();
   for (const o of [...orders].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))) {
-    if ((o.status !== "paid" && o.status !== "refunded") || (o.items ?? []).some((l) => isBookLine(l.sku))) continue;
+    if ((o.status !== "paid" && o.status !== "partially_refunded" && o.status !== "refunded") || (o.items ?? []).some((l) => isBookLine(l.sku))) continue;
     m.set(o.family_id, [...(m.get(o.family_id) ?? []), priceOfOrderV2(o)]);
   }
   return m;
@@ -318,7 +340,7 @@ export interface AdminFamiliesTotals {
   aiUsd: number;
 }
 
-const counted = (p: FamilyPrice | null) => (!p ? 0 : p.order && !p.order.paid ? 0 : p.amountKzt);
+const counted = (p: FamilyPrice | null) => (!p ? 0 : p.order && !p.order.paid ? 0 : p.amountKzt - (p.refundedKzt ?? 0));
 
 export function totals(list: AdminFamily[]): AdminFamiliesTotals {
   return {

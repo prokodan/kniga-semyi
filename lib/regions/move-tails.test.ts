@@ -43,6 +43,7 @@ import {
   applyIndexWrite,
   indexFamily,
   INDEX_RETRY_JOB,
+  indexRetryStats,
   INDEX_SIGNATURE_HEADER,
   INDEX_TIMESTAMP_HEADER,
   MemoryRegionIndex,
@@ -218,6 +219,30 @@ describe("А6-2: досылка записи индекса через очер�
     await applyIndexWrite(op);
     await applyIndexWrite(op);
     expect(await up.family(F)).toMatchObject({ region: "kz1", epoch: 0 });
+  });
+
+  it("#1128: счётчик недосланного — число заданий и возраст самого старого; пустая очередь — нули", async () => {
+    queue.store = (await import("@/lib/jobs/memory-store")).memoryJobStore(); // чистая очередь: соседние тесты тоже ставят досылку
+    expect(await indexRetryStats()).toEqual({ pending: 0, oldest_min: null, dead_day: 0 });
+    const down: RegionIndexStore = Object.assign(new MemoryRegionIndex(), {
+      putFamily: async () => {
+        throw new Error("region_index: глобальный хост недоступен");
+      },
+    });
+    setRegionIndexForTests(down);
+    await indexFamily(randomUUID(), "kz1");
+    await indexFamily(randomUUID(), "kz1");
+    expect(await indexRetryStats()).toEqual({ pending: 2, oldest_min: 0, dead_day: 0 });
+    const later = Date.now() + 95 * 60_000;
+    expect(await indexRetryStats(later)).toEqual({ pending: 2, oldest_min: 95, dead_day: 0 });
+    const st = queue.store as ReturnType<typeof memoryJobStore>;
+    const [j] = [...st.rows.values()].filter((r) => r.kind === INDEX_RETRY_JOB);
+    j!.status = "dead";
+    j!.finishedAt = Date.now();
+    expect(await indexRetryStats()).toEqual({ pending: 1, oldest_min: 0, dead_day: 1 });
+    // очередь не ответила — null, а не исключение: /api/health не падает из-за счётчика
+    queue.store = { ...st, kindStats: async () => { throw new Error("db down"); } } as unknown as typeof queue.store;
+    expect(await indexRetryStats()).toBeNull();
   });
 });
 

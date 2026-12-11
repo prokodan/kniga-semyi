@@ -19,6 +19,7 @@ const order = (o: Partial<OrderRow> = {}): OrderRow => ({
     { sku: "extra.tale2", title: "Сказка", unitKzt: 6_900, discountKzt: 0, totalKzt: 6_900, rule: null },
   ],
   amount_kzt: 31_900,
+  refunded_kzt: 0,
   discount_kzt: 14_900,
   currency: "KZT",
   price_version: "2026-12-05",

@@ -2,6 +2,7 @@
 // Медленный телефон: HTML формы уже на экране, JS ещё грузится — человек пишет имя, название и год. React 19 при гидрации
 // оставляет набранное в полях, но onChange не зовёт; без #819 первый же ререндер (следующее поле, галочка) стирал имя и
 // год, а название заменял подсказкой «<имя> — книга семьи».
+// #1063: и выпадающий список региона (select) — выбран до гидрации, остаётся и уходит на сервер.
 // #833: то же для галочек и переключателей — согласие, «Кто ваша семья», пол: React оставляет `checked` в DOM, но onChange не
 // зовёт, и первый ререндер снимал отметки (кнопка «Создать книгу» без согласия оставалась недоступной).
 import { expect, type Page } from "@playwright/test";
@@ -25,6 +26,10 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   const koryo = page.getByRole("checkbox", { name: "Корё-сарам" });
   const consentBox = page.getByRole("checkbox", { name: CONSENT });
   const koryoDefault = await koryo.isChecked();
+  // #1063: и список региона (флаг family_region; в e2e включён) — выбрано до гидрации, не должно вернуться к серверному
+  const region = page.getByTestId("start-region");
+  const hasRegion = (await region.count()) > 0;
+  if (hasRegion) await region.selectOption("RU");
   await kazakh.check();
   await page.getByText("Женщина", { exact: true }).click();
   if (consent) await consentBox.check();
@@ -39,6 +44,7 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   await expect(who).toHaveValue(storyteller);
   await expect(year).toHaveValue("1950");
   await expect(kazakh).toBeChecked();
+  if (hasRegion) await expect(region).toHaveValue("RU"); // #1063
   await expect(koryo).toBeChecked({ checked: koryoDefault });
   await expect(page.getByRole("radio", { name: "Женщина" })).toBeChecked();
   if (consent) {
@@ -56,5 +62,6 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   // #833: отметки до гидрации уходят на сервер
   expect(body).toMatch(/name="storytellerGender"\r\n\r\nf\r\n/);
   expect(body).toMatch(/name="packs"\r\n\r\nkz\r\n/);
+  if (hasRegion) expect(body).toMatch(/name="region"\r\n\r\nRU\r\n/); // #1063
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
 }

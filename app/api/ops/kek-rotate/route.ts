@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isRegionId } from "@/lib/regions/registry";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
     return json({ ...out, next: next ? { f: next.familyId, v: next.keyVersion } : null, ms: Date.now() - started });
   } catch (e) {
     console.error(`[ops] kek-rotate: ${e instanceof Error ? e.name : "ошибка"}`);
+    reportServerError(e, "ops-kek-rotate", { route: "/api/ops/kek-rotate" });
     return json({ error: "internal" }, 500);
   }
 }

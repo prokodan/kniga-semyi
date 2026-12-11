@@ -182,6 +182,22 @@ describe("S1а: цена книги из orders", () => {
     expect(t.ordersKzt).toBe(11_920);
   });
 
+  it("Т12 (#1126): возвращено частично — «оплачено» по остатку, вернуть можно остаток; допы частично возвращённые видны", () => {
+    const r = rows();
+    r.ordersV2 = [
+      o2({ family_id: "aaaaaaaa-1", number: 7, status: "partially_refunded", refunded_kzt: 4_900, items: [line("book.digital.standard", "Цифровая · Стандарт", 14_900)], amount_kzt: 14_900 }),
+      o2({ family_id: "aaaaaaaa-1", number: 8, status: "partially_refunded", refunded_kzt: 900, items: [line("extra.tale2", "Сказка", 6_900)], amount_kzt: 6_900 }),
+    ];
+    const a = buildAdminFamilies(r).find((f) => f.id === "aaaaaaaa-1")!;
+    expect(a.price).toMatchObject({
+      status: `возвращено частично: ${formatKzt(4_900)} (демо) · № 7`,
+      refundedKzt: 4_900,
+      order: { number: 7, refundable: true, paid: true, remainingKzt: 10_000 },
+    });
+    expect(a.addons.map((x) => [x.status, x.order?.remainingKzt])).toEqual([[`возвращено частично: ${formatKzt(900)} (демо) · № 8`, 6_000]]);
+    expect(totals([a]).ordersKzt).toBe(10_000 + 6_000);
+  });
+
   it("без заказа книги в orders — прежняя строка из demo_orders; возвращённая книга — «возврат», вернуть нельзя", () => {
     const r = rows();
     r.ordersV2 = [o2({ family_id: "bbbbbbbb-2", status: "refunded", items: [line("book.digital.short", "Цифровая · Короткая", 12_900)], amount_kzt: 12_900 })];

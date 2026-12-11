@@ -10,6 +10,7 @@ import { sqlFor } from "@/lib/db/sql";
 import { jsonResponse } from "@/lib/http/json";
 import { paidBooksIn } from "@/lib/payments/server";
 import { checkPeerSignature, parsePeerOp, peerBooks } from "@/lib/regions/peer";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ export async function POST(req: Request) {
     return json({ count: await paidBooksIn(op.families) });
   } catch (e) {
     console.error("[regions] запрос другого региона:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    reportServerError(e, "regions-peer", { route: "/api/regions/peer" });
     return json({ error: "internal" }, 500);
   }
 }

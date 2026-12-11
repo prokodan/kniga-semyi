@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_TTL_MS, applyEarlyPacks, checkedBeforeHydration, dataUrlToBlob, draftKey, parseDraft, startBackPath, typedBeforeHydration } from "./draft";
+import { DRAFT_TTL_MS, applyEarlyPacks, checkedBeforeHydration, dataUrlToBlob, selectedBeforeHydration, draftKey, parseDraft, startBackPath, typedBeforeHydration } from "./draft";
 
 describe("#768 черновик /start", () => {
   const now = 1_800_000_000_000;
@@ -142,5 +142,30 @@ describe("#833 «Кто ваша семья» после отметок до г�
 
   it("чужие поля игнорируются; «general» в серверных слоях — не слой", () => {
     expect(applyEarlyPacks(["general", "kz"], [{ name: "consent", value: "1", checked: true }])).toEqual({ packs: ["kz"], generalPicked: false });
+  });
+});
+
+describe("#1063 выпадающий список региона до гидрации", () => {
+  const opt = (value: string, selected: boolean, defaultSelected = false) => ({ value, selected, defaultSelected });
+  const sel = (name: string, options: ReturnType<typeof opt>[]) => ({ tagName: "SELECT", name, value: options.find((o) => o.selected)?.value ?? "", options });
+
+  it("выбрано не то, что отметил сервер — берём", () => {
+    expect(selectedBeforeHydration([sel("region", [opt("KZ", false, true), opt("RU", true), opt("ZZ", false)])])).toEqual({ region: "RU" });
+  });
+
+  it("выбрано то, что пришло с сервера, — пусто (форма как с сервера)", () => {
+    expect(selectedBeforeHydration([sel("region", [opt("KZ", true, true), opt("RU", false)])])).toEqual({});
+  });
+
+  it("сервер ничего не отметил, браузер взял первый пункт — это не выбор человека; другой пункт — выбор", () => {
+    expect(selectedBeforeHydration([sel("region", [opt("KZ", true), opt("RU", false)])])).toEqual({});
+    expect(selectedBeforeHydration([sel("region", [opt("KZ", false), opt("RU", true)])])).toEqual({ region: "RU" });
+  });
+
+  it("не SELECT, без имени, пустое значение — не берёт", () => {
+    expect(selectedBeforeHydration([{ tagName: "INPUT", name: "region", value: "RU", options: [] }])).toEqual({});
+    expect(selectedBeforeHydration([sel("", [opt("KZ", false, true), opt("RU", true)])])).toEqual({});
+    expect(selectedBeforeHydration([sel("region", [opt("KZ", false, true), opt("", true)])])).toEqual({});
+    expect(selectedBeforeHydration([])).toEqual({});
   });
 });

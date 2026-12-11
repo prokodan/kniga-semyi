@@ -15,6 +15,8 @@ import { RecordChooser } from "./RecordChooser";
 import { RecordFlow, type RecordTarget } from "./RecordFlow";
 import { Welcome } from "./Welcome";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { shortFamilyId } from "@/lib/observability/scrub";
+import { ClientFamily } from "@/app/_ui/ClientFamily";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Запись рассказа · Книга семьи", robots: { index: false, follow: false } };
@@ -73,7 +75,9 @@ export default async function RecordPage({
   }
 
   return (
-    <RecordFlow
+    <>
+      <ClientFamily id={shortFamilyId(view.family.id)} />
+      <RecordFlow
       token={token}
       {...(target ? { target } : {})}
       familyId={view.family.id}
@@ -83,7 +87,8 @@ export default async function RecordPage({
       showKo={familyBookLangs(view.family).includes("ko")}
       // #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk; киоск и центр — правило источника)
       showKk={flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) && (st.spoken_langs ?? []).includes("kk")}
-    />
+      />
+    </>
   );
 }
 

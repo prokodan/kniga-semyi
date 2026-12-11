@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -30,6 +31,7 @@ async function handle(req: Request) {
     return json({ ok: true, ...result, ms: Date.now() - started });
   } catch (e) {
     console.error("[weekly]", (e as Error).message.slice(0, 200));
+    reportServerError(e, "cron-weekly", { route: "/api/cron/weekly" });
     return json({ error: "internal" }, 500);
   }
 }

@@ -11,6 +11,7 @@ import { errorResponse, ok, requireFamily } from "../_family/http";
 import { runInRegion } from "@/lib/db/region-scope";
 import { startRegionUrl } from "@/lib/regions/redirect";
 import { currentAccount } from "@/lib/auth/server";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -143,13 +144,13 @@ export async function POST(req: Request) {
     // Сбой привязки книгу не мешает создать: на странице книги останется «Сделать меня владельцем».
     let owner: string | null = null;
     const me = await currentAccount().catch(() => null);
-    if (me) owner = await me.service.claimForSession(me, family.id).catch((e: unknown) => (console.error("[families] владелец:", e instanceof Error ? e.message : e), null));
+    if (me) owner = await me.service.claimForSession(me, family.id).catch((e: unknown) => (console.error("[families] владелец:", e instanceof Error ? e.message : e), reportServerError(e, "families-owner", { route: "/api/families" }), null));
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
     let consent = false;
     if (isAgreed(get("consent"))) {
       consent = await giveConsent(family.id, storyteller.id, "start").then(
         () => true,
-        (e: unknown) => (console.error("[families] согласие:", e instanceof Error ? e.message : e), false),
+        (e: unknown) => (console.error("[families] согласие:", e instanceof Error ? e.message : e), reportServerError(e, "families-consent", { route: "/api/families" }), false),
       );
     }
     return ok(

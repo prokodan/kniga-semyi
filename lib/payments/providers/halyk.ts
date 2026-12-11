@@ -301,7 +301,7 @@ export function createHalykProvider(cfg: HalykConfig): HalykProvider {
   return {
     name: "halyk",
     mode: cfg.env === "prod" ? "live" : "demo", // тестовый стенд — денег нет: в выручку и чеки не попадает
-    supports: { refund: true, recurring: false, fiscal: false }, // чек ККМ у банка — после договора (отдельная issue)
+    supports: { refund: true, recurring: false, fiscal: false, minPartialRefundKzt: 10 }, // чек ККМ у банка — после договора (отдельная issue)
     invoiceIdOf: halykInvoiceId,
     transaction,
 
@@ -414,13 +414,15 @@ document.getElementById("msg").hidden=true;document.getElementById("fail").hidde
       return mapHalykStatus(tx.statusName);
     },
 
-    async refund(r: { providerRef: string; amountKzt: number; reason: string }) {
+    async refund(r: { providerRef: string; amountKzt: number; reason: string; idempotencyKey?: string }) {
       const want = kztToTiyn(r.amountKzt);
       const tx = await transaction(r.providerRef);
       if (!tx || !tx.id) throw new HalykError("halyk: возврат — счёт не найден у банка");
       const paid = protocolToTiyn(tx.amount) ?? 0;
       const full = want >= paid;
-      const ext = createHash("sha256").update(`kniga:refund:${r.providerRef}:${want}:${r.reason}`).digest("hex").slice(0, 24);
+      // externalID — ключ повтора у банка. Т12 (#1126): с idempotencyKey (id строки refunds) два частичных возврата на одну сумму
+      // получают разные ключи, а повтор оборванного вызова — тот же; без ключа — прежняя формула (сумма + причина).
+      const ext = createHash("sha256").update(r.idempotencyKey ? `kniga:refund:${r.providerRef}:${want}:${r.idempotencyKey}` : `kniga:refund:${r.providerRef}:${want}:${r.reason}`).digest("hex").slice(0, 24);
       const providerRefundId = `halyk_refund_${ext}`;
       const st = (tx.statusName ?? "").toUpperCase();
       if (st === "REFUND" && full) return { providerRefundId, status: "done" as const }; // уже возвращено — повтор без запроса

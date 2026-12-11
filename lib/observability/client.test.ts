@@ -72,3 +72,23 @@ describe("браузерная часть наблюдаемости", () => {
     expect(() => reportClientError(new Error("x"), "x")).not.toThrow();
   });
 });
+
+describe("#1131: id семьи страницы", () => {
+  it("страница отдаёт сразу 8 знаков — в отчёт они и уходят; ни токена, ни полного uuid", () => {
+    enableClientReporting(true);
+    setClientFamily(FAMILY.slice(0, 8));
+    reportClientError(new Error(`bad /record/${TOKEN}`), "window.onerror");
+    const body = String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body);
+    expect(JSON.parse(body)).toMatchObject({ family: "3f6a1c9e" });
+    for (const s of [TOKEN, FAMILY, FAMILY.slice(9)]) expect(body).not.toContain(s);
+  });
+
+  it("setClientFamily(null) снимает семью — следующий отчёт без неё (уход со страницы семьи)", () => {
+    enableClientReporting(true);
+    setClientFamily(FAMILY.slice(0, 8));
+    setClientFamily(null);
+    reportClientError(new Error("x"), "window.onerror");
+    const body = String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body);
+    expect(JSON.parse(body).family).toBeUndefined();
+  });
+});

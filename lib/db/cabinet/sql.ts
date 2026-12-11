@@ -31,6 +31,8 @@ export interface CabinetOrder {
   created_at: string;
   paid_at: string | null;
   refunded_at: string | null;
+  /** Т12 (#1126): сколько возвращено частично (0 — ничего) */
+  refunded_kzt: number;
   refund_requested_at: string | null;
   refund_request_reason: string | null;
   /** S3d (#1015): печать передана в типографию / отправлена */
@@ -113,12 +115,13 @@ export class SqlCabinetStore {
         "created_at",
         "paid_at",
         "refunded_at",
+        "refunded_kzt",
         "refund_requested_at",
         "refund_request_reason",
         "print_stage",
       ])
       .where("family_id", "=", familyId)
-      .where("status", "in", ["paid", "refunded", "pending"])
+      .where("status", "in", ["paid", "partially_refunded", "refunded", "pending"])
       .orderBy("created_at", "desc")
       .limit(100)
       .execute();
@@ -136,7 +139,7 @@ export class SqlCabinetStore {
       .set({ refund_requested_at: now(), refund_request_reason: reason, updated_at: now() })
       .where("id", "=", orderId)
       .where("family_id", "=", familyId)
-      .where("status", "=", "paid")
+      .where("status", "in", ["paid", "partially_refunded"])
       .where("refund_requested_at", "is", null)
       .where("print_stage", "is", null)
       .returning("number")
@@ -151,7 +154,7 @@ export class SqlCabinetStore {
       .selectFrom("orders")
       .select("id")
       .where("family_id", "=", familyId)
-      .where("status", "=", "paid")
+      .where("status", "in", ["paid", "partially_refunded"])
       .where("print_stage", "=", "sent_to_print")
       .limit(1)
       .executeTakeFirst();
@@ -176,7 +179,7 @@ export class SqlCabinetStore {
         "orders.refund_requested_at",
       ])
       .where("orders.refund_requested_at", "is not", null)
-      .where("orders.status", "=", "paid")
+      .where("orders.status", "in", ["paid", "partially_refunded"])
       .orderBy("orders.refund_requested_at", "asc")
       .limit(limit)
       .execute();

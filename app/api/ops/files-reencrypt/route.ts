@@ -7,6 +7,7 @@ import { NIL_UUID, reencryptStep, type ReencryptScope } from "@/lib/db/keys/ops"
 import { env } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
     return json({ ...out, ms: Date.now() - started });
   } catch (e) {
     console.error(`[ops] files-reencrypt: ${e instanceof Error ? e.name : "ошибка"}`);
+    reportServerError(e, "ops-files-reencrypt", { route: "/api/ops/files-reencrypt" });
     return json({ error: "internal" }, 500);
   }
 }
