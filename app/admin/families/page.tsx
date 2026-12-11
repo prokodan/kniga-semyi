@@ -15,7 +15,7 @@ import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { REVEAL_MINUTES } from "@/lib/privacy/config";
 import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
-import { buildAdminFamilies, filterAdminFamilies, labsCount, totals, type AdminFamily, type SourceView } from "./_lib/families";
+import { buildAdminFamilies, familiesLimit, FAMILIES_PAGE, filterAdminFamilies, labsCount, pageAdminFamilies, totals, type AdminFamily, type SourceView } from "./_lib/families";
 import { clearFamilyLabOff, loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
 import { FamilyCard } from "./_ui/FamilyCard";
 import { hideFamiliesAction, revealFamilyAction } from "./reveal-action";
@@ -47,10 +47,12 @@ const VIEWS: { view: SourceView; label: string }[] = [
 
 const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
 
-function href(view: SourceView, hideDemo: boolean): string {
+function href(view: SourceView, hideDemo: boolean, limit = FAMILIES_PAGE): string {
   const q = new URLSearchParams();
   if (view !== "all") q.set("source", view);
   if (hideDemo) q.set("demo", "hide");
+  if (limit === Number.POSITIVE_INFINITY) q.set("n", "all");
+  else if (limit > FAMILIES_PAGE) q.set("n", String(limit));
   const s = q.toString();
   return `/admin/families${s ? `?${s}` : ""}`;
 }
@@ -167,16 +169,20 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
     console.error("[admin/families]", e instanceof Error ? e.message : e);
   }
   const list = all ? filterAdminFamilies(all, view, hideDemo) : [];
+  // #1064: показываем первые карточки + закреплённые (демо, открытые, семья из ?lab=); остальное — «Показать ещё»
+  const limit = familiesLimit(sp.n);
+  const labPrefix = typeof sp.lab === "string" && sp.lab.length === 8 ? sp.lab : null;
+  const { shown, hidden } = pageAdminFamilies(list, limit, (f) => f.isDemo || f.revealed || (labPrefix !== null && f.id.startsWith(labPrefix)));
   // А5-1 (staff_v1): данные семьи — break-glass (после первого суперадмина в staff); «Перевезти семью» — суперадмину
   const staff = staffOn();
   const breakGlass = staff && (await staffHasSuperadmin());
   // кнопку видит суперадмин, вошедший кодом на почту (по запасному PIN переезд не запускается — нужен свежий код)
-  const canMove = staff && (await currentStaff())?.row.role === "superadmin" && (await allowed("staff", { action: "move", family: { id: list[0]?.id ?? "" } }));
+  const canMove = staff && (await currentStaff())?.row.role === "superadmin" && (await allowed("staff", { action: "move", family: { id: shown[0]?.id ?? "" } }));
   const mover = moveFamilyService();
-  const moves = canMove && mover ? new Map(await Promise.all(list.map(async (f) => [f.id, await mover.status(f.id).catch(() => null)] as const))) : null;
+  const moves = canMove && mover ? new Map(await Promise.all(shown.map(async (f) => [f.id, await mover.status(f.id).catch(() => null)] as const))) : null;
   const regions = activeRegions().map((r) => r.id);
   const t = totals(list);
-  const returnTo = href(view, hideDemo);
+  const returnTo = href(view, hideDemo, limit);
   const ok = typeof sp.ok === "string" ? sp.ok : null;
   const err = typeof sp.err === "string" ? sp.err : null;
   // S2d (флаг accounts_v1): заявки на возврат и запланированные удаления из кабинета семьи
@@ -281,7 +287,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {all && list.length === 0 ? <p className="rounded-card bg-paper-deep p-5 text-center text-ink-soft">Семей пока нет.</p> : null}
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
-          {list.map((f) => (
+          {shown.map((f) => (
             <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
               refundAction={refundOrderAction}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
@@ -299,6 +305,19 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
             />
           ))}
         </ul>
+      ) : null}
+      {hidden > 0 ? (
+        <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Показать больше семей" data-more>
+          <p className="text-ink-soft">
+            Показано {shown.length} из {list.length}
+          </p>
+          <Link href={href(view, hideDemo, Number.isFinite(limit) ? limit + FAMILIES_PAGE : FAMILIES_PAGE)} className={link} scroll={false}>
+            Показать ещё {Math.min(FAMILIES_PAGE, hidden)}
+          </Link>
+          <Link href={href(view, hideDemo, Number.POSITIVE_INFINITY)} className={link} scroll={false}>
+            Показать все {list.length}
+          </Link>
+        </nav>
       ) : null}
     </main>
   );

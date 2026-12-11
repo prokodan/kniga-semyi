@@ -329,6 +329,26 @@ export function filterAdminFamilies(list: AdminFamily[], view: SourceView, hideD
   return list.filter((f) => (view === "all" || f.source === view) && !(hideDemo && f.isDemo));
 }
 
+/** Т12 (#1064): сколько карточек показываем сразу; «Показать ещё» добавляет столько же. */
+export const FAMILIES_PAGE = 30;
+
+/** ?n= → сколько карточек показать: число (не меньше страницы, не больше 5 000) или «all» (все). Иначе — страница. */
+export function familiesLimit(raw: unknown): number {
+  if (raw === "all") return Number.POSITIVE_INFINITY;
+  const n = typeof raw === "string" && /^\d{1,5}$/.test(raw) ? Number(raw) : FAMILIES_PAGE;
+  return Math.min(5_000, Math.max(FAMILIES_PAGE, n));
+}
+
+/**
+ * #1064: на 65+ семьях серверное действие (нажатие флага) перерисовывало всю страницу: в CI-замере при CPU ×4 медиана нажатия
+ * ≈ 9,7 с (≈ 13 700 узлов DOM). Показываем первые `limit` карточек (новые первыми) и всегда — «закреплённые»: демо, открытые
+ * («Показать данные семьи») и семью, с которой только что работали (?lab=). Итоги и счётчики флагов считаются по полному списку.
+ */
+export function pageAdminFamilies<T extends { id: string }>(list: readonly T[], limit: number, pinned: (f: T) => boolean): { shown: T[]; hidden: number } {
+  const shown = list.filter((f, i) => i < limit || pinned(f));
+  return { shown, hidden: list.length - shown.length };
+}
+
 export interface AdminFamiliesTotals {
   families: number;
   family: number;

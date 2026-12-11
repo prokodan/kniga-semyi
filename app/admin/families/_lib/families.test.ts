@@ -1,7 +1,7 @@
 // #201: админка «Семьи» — главы готово / всего, книга, цена по заказу (тариф + допы), расход ИИ, фильтры.
 import { describe, expect, it } from "vitest";
 import { formatKzt } from "@/lib/payments/plans";
-import { buildAdminFamilies, filterAdminFamilies, priceLabel, priceOfOrder, priceOfOrderV2, totals, type AdminFamilyRows, type OrderV2Pick } from "./families";
+import { buildAdminFamilies, familiesLimit, FAMILIES_PAGE, filterAdminFamilies, pageAdminFamilies, priceLabel, priceOfOrder, priceOfOrderV2, totals, type AdminFamilyRows, type OrderV2Pick } from "./families";
 
 const OLD = "2026-11-20T10:00:00Z";
 const NEW = "2026-11-25T10:00:00Z";
@@ -206,5 +206,38 @@ describe("S1а: цена книги из orders", () => {
     const b = list.find((f) => f.id === "bbbbbbbb-2")!;
     expect(b.price).toMatchObject({ status: "возврат · № 1", order: { refundable: false, paid: false } });
     expect(priceOfOrderV2(o2({ family_id: "x", status: "pending", items: [], amount_kzt: 0 })).status).toBe("ждёт оплаты · № 1");
+  });
+});
+
+describe("#1064: страница списка семей (FAMILIES_PAGE, pageAdminFamilies)", () => {
+  const fams = Array.from({ length: 70 }, (_, i) => ({ id: `${String(i).padStart(8, "0")}-2222-4333-8444-555555555555`, isDemo: i === 65, revealed: i === 68 }));
+  const pinned = (f: (typeof fams)[number], lab: string | null = null) => f.isDemo || f.revealed || (lab !== null && f.id.startsWith(lab));
+
+  it("?n=: число не меньше страницы и не больше 5 000, all — все, мусор — страница", () => {
+    expect(familiesLimit(undefined)).toBe(FAMILIES_PAGE);
+    expect(familiesLimit("60")).toBe(60);
+    expect(familiesLimit("5")).toBe(FAMILIES_PAGE);
+    expect(familiesLimit("999999")).toBe(FAMILIES_PAGE); // шесть знаков — не число страницы
+    expect(familiesLimit("99999")).toBe(5_000);
+    expect(familiesLimit("all")).toBe(Number.POSITIVE_INFINITY);
+    expect(familiesLimit("-1")).toBe(FAMILIES_PAGE);
+    expect(familiesLimit(["60"])).toBe(FAMILIES_PAGE);
+  });
+
+  it("первые карточки + закреплённые (демо, открытые) сверх страницы; остальное считается скрытым", () => {
+    const { shown, hidden } = pageAdminFamilies(fams, FAMILIES_PAGE, (f) => pinned(f));
+    expect(shown.map((f) => f.id)).toEqual([...fams.slice(0, FAMILIES_PAGE), fams[65]!, fams[68]!].map((f) => f.id));
+    expect(hidden).toBe(70 - FAMILIES_PAGE - 2);
+  });
+
+  it("семья из ?lab= (8 знаков id) показывается, даже если она за страницей", () => {
+    const { shown } = pageAdminFamilies(fams, FAMILIES_PAGE, (f) => pinned(f, "00000045"));
+    expect(shown.some((f) => f.id.startsWith("00000045"))).toBe(true);
+    expect(shown).toHaveLength(FAMILIES_PAGE + 3);
+  });
+
+  it("all — все и ничего скрытого; список короче страницы — без скрытых", () => {
+    expect(pageAdminFamilies(fams, Number.POSITIVE_INFINITY, () => false)).toEqual({ shown: fams, hidden: 0 });
+    expect(pageAdminFamilies(fams.slice(0, 5), FAMILIES_PAGE, () => false)).toEqual({ shown: fams.slice(0, 5), hidden: 0 });
   });
 });
