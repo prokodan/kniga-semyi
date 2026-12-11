@@ -128,7 +128,8 @@ test("показ 2.0: чужая книга не попадает в показ 
     const root = page.locator("[data-show2]");
     await expect(root.locator("[data-shelf-book]").first()).toBeVisible();
     await expect(root.locator(`[data-shelf-book="${f.family}"]`)).toHaveCount(0);
-    const html = await page.content();
+    // свой ?book= страница честно повторяет в адресе (RSC) — его вырезаем; больше id чужой семьи нигде быть не должно
+    const html = (await page.content()).replaceAll(`book=${f.family}`, "");
     for (const g of FOREIGN) {
       expect(html, `в странице нет чужой семьи ${g.key}`).not.toContain(g.family);
       expect(html).not.toContain(`Чужой Рассказчик ${g.key}`);
