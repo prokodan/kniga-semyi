@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { appEnv, appEnvRaw, commit, exportMaxBytes, geoCountry, geoCountryHeaders, heavyStepBudgetMs, isVercel, region, siteUrl, tickBudgetMs, VERCEL_EXPORT_MAX_BYTES, VERCEL_STEP_BUDGET_MS, VERCEL_TICK_BUDGET_MS, ZIP_MAX_BYTES } from "./index";
+import { appEnv, appEnvRaw, canonicalHostRedirects, commit, exportMaxBytes, geoCountry, geoCountryHeaders, heavyStepBudgetMs, isVercel, region, parseOrigin, siteUrl, siteUrlSource, tickBudgetMs, VERCEL_EXPORT_MAX_BYTES, VERCEL_STEP_BUDGET_MS, VERCEL_TICK_BUDGET_MS, ZIP_MAX_BYTES } from "./index";
 
 const h = (o: Record<string, string>) => ({ get: (n: string) => o[n.toLowerCase()] ?? null });
 
@@ -48,6 +48,54 @@ describe("lib/hosting: адрес, коммит, регион", () => {
     expect(region({})).toBe("local");
     expect(region({ VERCEL_REGION: "fra1" })).toBe("fra1");
     expect(region({ REGION: "kz1", VERCEL_REGION: "fra1" })).toBe("kz1");
+  });
+});
+
+describe("lib/hosting: единый адрес сайта APP_ORIGIN (Л1)", () => {
+  const prod = { VERCEL: "1", VERCEL_ENV: "production", VERCEL_URL: "kniga-x1.vercel.app", PROD_URL: "https://kniga-semyi.vercel.app/" };
+  it("прод на домене: APP_ORIGIN сильнее PROD_URL; «/» и путь срезаются; без APP_ORIGIN — PROD_URL как раньше", () => {
+    expect(siteUrl({ ...prod, APP_ORIGIN: "https://kniga.example.com/" })).toBe("https://kniga.example.com");
+    expect(siteUrl({ ...prod, APP_ORIGIN: "https://kniga.example.com/x?y=1" })).toBe("https://kniga.example.com");
+    expect(siteUrlSource({ ...prod, APP_ORIGIN: "https://kniga.example.com" })).toBe("APP_ORIGIN");
+    expect(siteUrl(prod)).toBe("https://kniga-semyi.vercel.app");
+    expect(siteUrlSource(prod)).toBe("PROD_URL");
+    expect(siteUrlSource({})).toBeNull();
+  });
+  it("кривой APP_ORIGIN не ломает адрес: http не-localhost, не URL, с логином — пропускается", () => {
+    for (const bad of ["kniga.example.com", "http://kniga.example.com", "https://u:p@kniga.example.com", "  "]) {
+      expect(siteUrl({ ...prod, APP_ORIGIN: bad }), bad).toBe("https://kniga-semyi.vercel.app");
+    }
+    expect(parseOrigin("http://localhost:3000/")).toBe("http://localhost:3000");
+  });
+  it("превью Vercel — всегда адрес превью, даже если APP_ORIGIN задан и для Preview", () => {
+    const pv = { VERCEL: "1", VERCEL_ENV: "preview", VERCEL_BRANCH_URL: "kniga-git-x.vercel.app", APP_ORIGIN: "https://kniga.example.com", PROD_URL: "https://kniga.example.com" };
+    expect(siteUrl(pv)).toBe("https://kniga-git-x.vercel.app");
+    expect(siteUrlSource(pv)).toBe("preview");
+  });
+});
+
+describe("lib/hosting: редирект *.vercel.app → домен (Л1)", () => {
+  const prod = { VERCEL: "1", VERCEL_ENV: "production" };
+  it("только Production и только с APP_ORIGIN; превью, локально и без переменной — ничего", () => {
+    expect(canonicalHostRedirects(prod)).toEqual([]);
+    expect(canonicalHostRedirects({ ...prod, VERCEL_ENV: "preview", APP_ORIGIN: "https://kniga.example.com" })).toEqual([]);
+    expect(canonicalHostRedirects({ APP_ORIGIN: "https://kniga.example.com" })).toEqual([]);
+    expect(canonicalHostRedirects({ ...prod, APP_ORIGIN: "https://kniga-semyi.vercel.app" })).toEqual([]);
+    expect(canonicalHostRedirects({ ...prod, APP_ORIGIN: "не адрес" })).toEqual([]);
+  });
+  it("Production + домен: страницы с *.vercel.app → домен, /api и /_next не трогаем, временный", () => {
+    const [r, ...rest] = canonicalHostRedirects({ ...prod, APP_ORIGIN: "https://kniga.example.com/" });
+    expect(rest).toEqual([]);
+    expect(r).toMatchObject({ destination: "https://kniga.example.com/:path", permanent: false });
+    const host = new RegExp(`^${r!.has[0]!.value}$`);
+    expect(host.test("kniga-semyi.vercel.app")).toBe(true);
+    expect(host.test("kniga-semyi-abc123-team.vercel.app")).toBe(true);
+    expect(host.test("kniga.example.com")).toBe(false);
+    expect(host.test("www.kniga.example.com")).toBe(false);
+    // путь — по правилам path-to-regexp Next: «/:path(регэксп)»
+    const path = new RegExp(`^/${r!.source.slice("/:path".length)}$`);
+    for (const p of ["/", "/pricing", "/f/abc", "/listen/x"]) expect(path.test(p), p).toBe(true);
+    for (const p of ["/api/health", "/api/cron/tick", "/_next/static/a.js"]) expect(path.test(p), p).toBe(false);
   });
 });
 
