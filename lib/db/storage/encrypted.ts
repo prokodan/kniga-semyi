@@ -451,21 +451,23 @@ export class EncryptedObjectStore implements ObjectStore {
   /**
    * Переписать файл семьи версией ключа `version` (ротация DEK): прочитать (расшифровка по версии из заголовка) → записать
    * тем же путём форматом 1. Всегда шифртекстом, даже при выключенном files_enc: это перешифровка, понижать до открытого нельзя.
-   * До `maxInMemory` байт — через память, больше — потоком. Нет файла — null.
+   * До `maxInMemory` байт — через память, больше — потоком. Нет файла — null. `ifMatch` — etag файла в хранилище, прочитанный
+   * до вызова: изменился — `ObjectChangedError`, ничего не записано (#1138).
    */
   async rewriteWithVersion(
     bucket: string,
     path: string,
     familyId: string,
     version: number,
-    o: { contentType: string; maxInMemory?: number },
+    o: { contentType: string; maxInMemory?: number; ifMatch?: string },
   ): Promise<{ plainSize: number } | null> {
     const obj = await this.get(bucket, path);
     if (!obj) return null;
     const key = await (await this.keysOrThrow()).forRead(familyId, version);
     try {
       const h = newHeader(familyId, version);
-      const opts: PutOptions = { contentType: o.contentType, upsert: true };
+      // А4-4 (#1138): etag, прочитанный до чтения тела, — запись не затрёт файл, который семья успела переписать
+      const opts: PutOptions = { contentType: o.contentType, upsert: true, ...(o.ifMatch !== undefined ? { ifMatch: o.ifMatch } : {}) };
       if (obj.size <= (o.maxInMemory ?? 64 * 1024 * 1024)) {
         const bytes = await readBytes(obj);
         await this.inner.put(bucket, path, encryptBytes(key, h, bytes), opts);

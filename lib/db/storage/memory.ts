@@ -1,11 +1,15 @@
 // Адаптер в памяти: контрактные тесты и локальные прогоны без хранилища. Не для боя — файлы живут, пока жив процесс.
-import { joinPath, ObjectStoreError, trimSlashes, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+import { joinPath, ObjectChangedError, ObjectStoreError, trimSlashes, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
 
 interface Row {
   bytes: Uint8Array;
   contentType: string;
   updatedAt: string;
+  /** А4-4 (#1138): версия записи — etag (меняется при каждой записи, как у S3). */
+  gen: number;
 }
+
+let generation = 0;
 
 export class MemoryObjectStore implements ObjectStore {
   readonly driver = "memory" as const;
@@ -15,7 +19,8 @@ export class MemoryObjectStore implements ObjectStore {
   async put(bucket: string, path: string, body: Uint8Array, o: PutOptions): Promise<void> {
     const k = this.key(bucket, path);
     if (o.upsert === false && this.files.has(k)) throw new ObjectStoreError("The resource already exists", "put");
-    this.files.set(k, { bytes: new Uint8Array(body), contentType: o.contentType, updatedAt: new Date().toISOString() });
+    if (o.ifMatch !== undefined && this.etagOf(this.files.get(k)) !== o.ifMatch) throw new ObjectChangedError("put");
+    this.files.set(k, { bytes: new Uint8Array(body), contentType: o.contentType, updatedAt: new Date().toISOString(), gen: ++generation });
   }
 
   async putStream(bucket: string, path: string, body: ReadableStream<Uint8Array>, o: PutOptions): Promise<void> {
@@ -31,7 +36,11 @@ export class MemoryObjectStore implements ObjectStore {
 
   async head(bucket: string, path: string): Promise<ObjectInfo | null> {
     const row = this.files.get(this.key(bucket, path));
-    return row ? { size: row.bytes.length, contentType: row.contentType, etag: String(row.bytes.length) } : null;
+    return row ? { size: row.bytes.length, contentType: row.contentType, etag: this.etagOf(row) } : null;
+  }
+
+  private etagOf(row: Row | undefined): string | null {
+    return row ? `g${row.gen}` : null;
   }
 
   async delete(bucket: string, paths: string[]): Promise<number> {
@@ -65,7 +74,7 @@ export class MemoryObjectStore implements ObjectStore {
     const row = this.files.get(this.key(bucket, from));
     if (!row) throw new ObjectStoreError("Object not found", "copy");
     if (this.files.has(this.key(bucket, to))) throw new ObjectStoreError("The resource already exists", "copy");
-    this.files.set(this.key(bucket, to), { ...row, bytes: new Uint8Array(row.bytes) });
+    this.files.set(this.key(bucket, to), { ...row, bytes: new Uint8Array(row.bytes), gen: ++generation });
   }
 
   /** Склейка в памяти (для тестов порта и локальных прогонов): те же правила, что у S3 — нет источника ошибка, цель с upsert: false не затирается. */

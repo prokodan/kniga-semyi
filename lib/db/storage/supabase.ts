@@ -1,6 +1,6 @@
 // Адаптер Supabase Storage: поведение прежнее — те же вызовы `db.storage.from(b)…`, что были разбросаны по коду.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { joinPath, ObjectStoreError, trimSlashes, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+import { joinPath, ObjectChangedError, ObjectStoreError, trimSlashes, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
 
 type Meta = { size?: number; mimetype?: string; eTag?: string; contentLength?: number } | null | undefined;
 
@@ -79,7 +79,18 @@ export class SupabaseObjectStore implements ObjectStore {
     return { body: res.body as ReadableStream<Uint8Array>, size: Number.isFinite(len) ? len : 0, contentType: ctype };
   }
 
+  /**
+   * А4-4 (#1138): у Supabase Storage нет условной записи — `ifMatch` сверяем с `head` прямо перед записью. Окно гонки
+   * сужается до времени одного запроса (было — всё время между чтением и записью); атомарно — только S3 и memory.
+   */
+  private async checkIfMatch(bucket: string, path: string, o: PutOptions): Promise<void> {
+    if (o.ifMatch === undefined) return;
+    const now = await this.head(bucket, path);
+    if ((now?.etag ?? null) !== o.ifMatch) throw new ObjectChangedError("put");
+  }
+
   async put(bucket: string, path: string, body: Uint8Array, o: PutOptions): Promise<void> {
+    await this.checkIfMatch(bucket, path, o);
     const { error } = await this.bucket(bucket).upload(path, body as Buffer, {
       contentType: o.contentType,
       upsert: o.upsert ?? true,
@@ -90,6 +101,10 @@ export class SupabaseObjectStore implements ObjectStore {
 
   async putStream(bucket: string, path: string, body: ReadableStream<Uint8Array>, o: PutOptions): Promise<void> {
     if (!this.opts.stream) return this.put(bucket, path, new Uint8Array(await new Response(body).arrayBuffer()), o);
+    await this.checkIfMatch(bucket, path, o).catch(async (e: unknown) => {
+      await body.cancel().catch(() => undefined);
+      throw e;
+    });
     // storage-js сам ставит duplex: "half" для ReadableStream — тело уходит потоком (chunked)
     const { error } = await this.bucket(bucket).upload(path, body as unknown as Blob, {
       contentType: o.contentType,

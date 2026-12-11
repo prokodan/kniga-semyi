@@ -1,7 +1,7 @@
 // Адаптер S3-совместимого хранилища (Yandex Object Storage для kz1, MinIO в тестах, Supabase Storage по S3-протоколу).
 // SDK грузится лениво — при STORAGE_DRIVER=supabase (по умолчанию) @aws-sdk в процесс не попадает.
 import type { S3Client } from "@aws-sdk/client-s3";
-import { joinPath, ObjectStoreError, trimSlashes, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+import { joinPath, ObjectChangedError, ObjectStoreError, trimSlashes, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
 
 export interface S3Config {
   endpoint?: string;
@@ -104,9 +104,14 @@ const HEAD_CONCURRENCY = 8;
 const status = (e: unknown): number | undefined => (e as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
 const isMissing = (e: unknown): boolean => status(e) === 404 || ["NoSuchKey", "NotFound"].includes((e as { name?: string })?.name ?? "");
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** А4-4 (#1138): If-Match не совпал — 412 PreconditionFailed (409 ConditionalRequestConflict — параллельная условная запись). */
+const isChanged = (e: unknown): boolean => status(e) === 412 || ["PreconditionFailed", "ConditionalRequestConflict"].includes((e as { name?: string })?.name ?? "");
 const fail = (op: string, e: unknown): never => {
+  if (isChanged(e)) throw new ObjectChangedError(op);
   throw new ObjectStoreError(msg(e), op);
 };
+/** Заголовок If-Match: etag в кавычках, как его отдаёт S3 (head их снимает). */
+const ifMatch = (o: PutOptions) => (o.ifMatch !== undefined ? { IfMatch: `"${o.ifMatch.replace(/"/g, "")}"` } : {});
 
 export class S3ObjectStore implements ObjectStore {
   readonly driver = "s3" as const;
@@ -147,6 +152,7 @@ export class S3ObjectStore implements ObjectStore {
           ...(o.cacheControl !== undefined ? { CacheControl: `max-age=${o.cacheControl}` } : {}),
           // upsert: false — не затирать (S3 поддерживает If-None-Match: *)
           ...(o.upsert === false ? { IfNoneMatch: "*" } : {}),
+          ...ifMatch(o), // А4-4 (#1138): перезапись тем же путём — только если файл не менялся после чтения
         }),
       );
     } catch (e) {
@@ -191,7 +197,9 @@ export class S3ObjectStore implements ObjectStore {
         chunk = await src.next(partBytes);
         if (chunk.bytes.length === 0 && chunk.done) break;
       }
-      await client.send(new sdk.CompleteMultipartUploadCommand({ Bucket: this.name(bucket), Key: path, UploadId: uploadId, MultipartUpload: { Parts: parts } }));
+      await client.send(
+        new sdk.CompleteMultipartUploadCommand({ Bucket: this.name(bucket), Key: path, UploadId: uploadId, MultipartUpload: { Parts: parts }, ...ifMatch(o) }),
+      );
     } catch (e) {
       await src.cancel(e);
       if (uploadId) await client.send(new sdk.AbortMultipartUploadCommand({ Bucket: this.name(bucket), Key: path, UploadId: uploadId })).catch(() => undefined);

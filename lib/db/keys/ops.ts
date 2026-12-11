@@ -20,11 +20,11 @@ export type ReencryptScope = "labs" | "all" | "demo";
 export const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
 /** Порция семей по id (курсор — id последней пройденной). labs — только семьи лаборатории (их — первыми, ADR §8). */
-export async function familiesPage(after: string | null, limit: number, scope: ReencryptScope): Promise<{ id: string; region: string | null }[]> {
+export async function familiesPage(after: string | null, limit: number, scope: ReencryptScope, o: { inclusive?: boolean } = {}): Promise<{ id: string; region: string | null }[]> {
   const db = sqlFor("keys");
   if (!db) throw new Error("нет DATABASE_URL");
   let q = db.selectFrom("families").select(["id", "data_region"]).where("is_demo", "=", scope === "demo");
-  if (after) q = q.where("id", ">", after);
+  if (after) q = q.where("id", o.inclusive ? ">=" : ">", after); // inclusive — продолжить посреди семьи `after` (А4-4, audio-compat)
   if (scope === "labs") q = q.where((eb) => eb(eb.fn("cardinality", [eb.ref("labs")]), ">", 0));
   const rows = await q.orderBy("id").limit(limit).execute();
   return rows.map((r) => ({ id: r.id, region: r.data_region ?? null }));
