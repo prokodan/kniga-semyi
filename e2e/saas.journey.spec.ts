@@ -407,6 +407,114 @@ test("путь платящей семьи: книга → интервью → 
     await page.goto(cabinet); // дальше — экспорт: страница без плашки этого шага
   });
 
+  // Т10 (#1098): рассказчик по ссылке книги с владельцем не видит кнопок оплаты — тёплый текст «оплачивает владелец»
+  await test.step("Т10: рассказчик по ссылке книги — вместо «Тариф и покупки», оплаты и допов текст «Оплату делает владелец книги»", async () => {
+    const guest = await browser.newContext();
+    const g = await guest.newPage();
+    for (const path of [`/checkout/${token}/plan`, `/checkout/${token}`]) {
+      await g.goto(path);
+      const note = g.getByTestId("owner-pays");
+      await expect(note).toContainText("Оплату делает владелец книги");
+      await expect(note).toContainText("•••@"); // маска почты владельца, не адрес целиком
+      await expect(note.getByTestId("owner-pays-login")).toHaveAttribute("href", /^\/login\?next=%2Fcheckout%2F/);
+      expect(await g.content()).not.toContain("₸"); // без цен «купить»
+      expect(await g.content()).not.toContain(me);
+    }
+    await g.goto(`/extras/${token}`);
+    await expect(g.getByTestId("owner-pays")).toContainText("Оплату делает владелец книги");
+    await expect(g.getByTestId("additions-shop")).toHaveCount(0);
+    // записывать и править рассказчик по-прежнему может
+    await g.goto(`/f/${token}`);
+    await expect(g.getByTestId("continue-record")).toBeVisible();
+    await expect(g.getByTestId("reader-note")).toHaveCount(0);
+    await guest.close();
+  });
+
+  // Т10 (#1099): читатель — приглашение, «Мои книги», личная ссылка без записи и покупок; журнал доступа; снять может владелец
+  const reader = email("reader");
+  await test.step("Т10: владелец приглашает читателя → он входит, вводит код → «Мои книги» с ролью «читатель»; книга читается, записи и покупок нет", async () => {
+    await page.goto(cabinet);
+    await page.getByTestId("invite-role-viewer").check();
+    const send = async () => {
+      await page.getByTestId("invite-email").fill(reader);
+      await page.getByTestId("invite-send").click();
+    };
+    await send();
+    const reauth = page.getByTestId("cabinet-reauth");
+    await expect(page.getByTestId("invite-ok").or(reauth)).toBeVisible();
+    if (await reauth.isVisible()) {
+      await reauth.getByTestId("auth-email").fill(me);
+      await reauth.getByTestId("auth-send").click();
+      await enterDevCode(page);
+      await expect(reauth).toHaveCount(0);
+      await page.getByTestId("invite-role-viewer").check();
+      await send();
+    }
+    await expect(page.getByTestId("invite-ok")).toContainText("читатель");
+    const code = ((await page.getByTestId("dev-invite-code").locator("strong").textContent()) ?? "").trim();
+    expect(code).toMatch(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+    await page.goto(cabinet);
+    await expect(page.getByTestId("invites-list").getByTestId("invite")).toHaveCount(1);
+    await expect(page.getByTestId("invites-list")).toContainText("читатель");
+    expect(await page.content()).not.toContain(reader);
+
+    const rdCtx = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": sqlOn ? "198.51.100.43" : "198.51.100.44" } });
+    const r = await rdCtx.newPage();
+    await r.goto("/account/invite");
+    await expect(r).toHaveURL(/\/login\?next=%2Faccount%2Finvite/);
+    await r.getByTestId("auth-email").fill(reader);
+    await r.getByTestId("auth-send").click();
+    await enterDevCode(r);
+    await expect(r).toHaveURL(/\/account\/invite$/);
+    await r.getByTestId("invite-code").fill(code.toLowerCase());
+    await r.getByTestId("invite-accept").click();
+    await expect(r).toHaveURL(/\/account\?joined=viewer$/);
+    await expect(r.getByTestId("account-joined")).toContainText("читатель");
+    const item = r.getByTestId("account-books").locator("li", { hasText: title });
+    await expect(item.getByTestId("account-book-role")).toHaveAttribute("data-role", "viewer");
+    await expect(item).toContainText("Вы — читатель");
+    await item.getByTestId("account-book-open").click();
+    await expect(r).toHaveURL(/\/f\/[0-9a-f]{64}$/);
+    const rdLink = new URL(r.url()).pathname.split("/").pop()!;
+    expect(rdLink).not.toBe(token);
+    // книга читается; записи нет — вместо кнопок спокойный текст
+    await expect(r.getByRole("heading", { name: title })).toBeVisible();
+    await expect(r.getByTestId("reader-note")).toContainText("читатель");
+    await expect(r.getByTestId("continue-record")).toHaveCount(0);
+    await r.goto(`/record/${rdLink}`);
+    await expect(r.getByTestId("reader-no-record")).toBeVisible();
+    // сервер то же говорит без экрана: запись — «нельзя», оплата — «войдите как владелец»
+    const origin = new URL(r.url()).origin;
+    const rec = await r.request.post("/api/stories/parts", { headers: { "x-family-token": rdLink, origin }, data: {} });
+    expect(rec.status()).toBe(403);
+    const pay = await r.request.post("/api/checkout", { headers: { "x-family-token": rdLink, origin }, data: { plan: "print-1" } });
+    expect(pay.status()).toBe(403);
+    expect(((await pay.json()) as { error?: string }).error).toBe("need_owner");
+    await r.goto(`/checkout/${rdLink}/plan`);
+    await expect(r.getByTestId("owner-pays")).toContainText("Оплату делает владелец книги");
+    await keyScreen(r, "09-reader-hub");
+    await rdCtx.close();
+  });
+
+  await test.step("Т10: журнал доступа владельца — приглашение читателя и принятие; владелец снимает читателя", async () => {
+    await page.goto(cabinet);
+    const rows = page.getByTestId("log-rows");
+    await expect(rows).toContainText("отправил приглашение в книгу");
+    await expect(rows).toContainText("принял приглашение в книгу");
+    await expect(rows).toContainText("читатель");
+    expect(await page.content()).not.toContain(reader);
+    const row = page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]');
+    await expect(row).toHaveCount(1);
+    await freshAction(page, me, () =>
+      page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]').getByTestId("member-remove").click(),
+    );
+    await expect(page.getByTestId("cabinet-ok")).toContainText("Доступ снят");
+    await expect(page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]')).toHaveCount(0);
+    // в журнале два «снял доступ»: соавтора (Т9) и читателя
+    await expect(page.getByTestId("log-rows").locator("li", { hasText: "снял доступ к книге" })).toHaveCount(2);
+    await page.goto(cabinet);
+  });
+
   await test.step("архив книги собран: ZIP по ссылке", async () => {
     await freshAction(page, me, () => page.getByTestId("export-request").click());
     await expect(page.getByTestId("cabinet-ok")).toContainText("Собираем архив");

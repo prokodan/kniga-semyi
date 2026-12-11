@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requestOrigin } from "@/lib/book/chapter";
 import { needsConsentScreen } from "@/lib/consent";
+import { canWriteHere } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { healFamily } from "@/lib/pipeline/heal";
 import { prepareWelcomeVoice, welcomeState } from "@/lib/welcome/server";
@@ -30,14 +31,16 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
 
   // Чат G3 (#840): впереди приветствие рассказчика — синтез его голоса фоном уже сейчас (к нажатию «Записать первый
   // рассказ» звук готов), а ссылка разблокирует звук в жесте.
-  const welcome = Boolean(view.storyteller) && welcomeState(view).show;
+  // Т10 (#1099, флаг accounts_v1): читатель — книга без записи, правок, покупок и приглашений
+  const readOnly = !(await canWriteHere(token, view.family.id));
+  const welcome = !readOnly && Boolean(view.storyteller) && welcomeState(view).show;
   if (welcome) after(() => prepareWelcomeVoice(view).catch(() => undefined));
 
   // S1б (флаг accounts_v1): «Сохраните книгу в аккаунт» / «У книги появился владелец»; без флага — null
   return (
     <>
       <OwnerBanner familyId={view.family.id} token={token} />
-      <BookHubPage token={token} family={view} isNew={Boolean(isNew)} welcome={welcome} />
+      <BookHubPage token={token} family={view} isNew={Boolean(isNew)} welcome={welcome} readOnly={readOnly} />
     </>
   );
 }

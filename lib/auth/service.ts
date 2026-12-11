@@ -45,7 +45,7 @@ import {
 import type { AuthKeys } from "./config";
 import { decryptField, emailAad, encryptField } from "./crypto";
 import { HANDOFF_SESSION_MAX_AGE_MS, HANDOFF_TTL_MS, handoffBinding, openHandoff, sealHandoff } from "./handoff";
-import { claimDecision, type ClaimVerdict, type FamilyRole } from "./roles";
+import { claimDecision, INVITE_ROLES, type ClaimVerdict, type FamilyRole, type InviteRole } from "./roles";
 import type { AuthStore, FamilyBrief } from "./store";
 
 export type Purpose = "login" | "claim" | "reauth";
@@ -102,12 +102,12 @@ export type EmailChangeResult =
 /** Т9 (#1080): приглашение соавтора. shown — код на экране (только адаптер dev, не в Production). */
 export type InviteResult =
   | { ok: true; masked: string; shown?: string }
-  | { ok: false; error: "invalid_email" | "self" | "member" | "too_many" }
+  | { ok: false; error: "invalid_email" | "self" | "member" | "too_many" | "bad_role" }
   | { ok: false; error: "rate_limited"; retryAfterSec: number }
   | { ok: false; error: "mail_failed"; kind: "rejected" | "temporary" | "failed" };
 
 export type AcceptInviteResult =
-  | { ok: true; familyId: string; already: boolean }
+  | { ok: true; familyId: string; already: boolean; role: InviteRole }
   | { ok: false; error: "invalid" | "none" | "locked" }
   | { ok: false; error: "wrong"; left: number }
   | { ok: false; error: "rate_limited"; retryAfterSec: number };
@@ -123,8 +123,13 @@ export interface Participant {
 export interface PendingInvite {
   id: string;
   masked: string | null;
+  /** Т10: кем приглашён — соавтор или читатель. */
+  role: InviteRole;
   expiresAt: string;
 }
+
+/** Т10 (#1099): итог «снять доступ». owner_only — соавтора снимает только владелец; not_found — такого участника нет или это владелец. */
+export type RemoveMemberResult = "ok" | "owner_only" | "not_found";
 
 /** Т9: сколько открытых приглашений может быть у книги одновременно. */
 export const MAX_OPEN_INVITES = 10;
@@ -630,7 +635,10 @@ export class AuthService {
    * адрес входа, без ссылки с токеном семьи; повторное приглашение той же почты гасит прежнее. Лимит — как у кодов входа
    * на почту (письма на чужой ящик не идут потоком).
    */
-  async invite(i: { session: CurrentSession; familyId: string; email: string; url: string }): Promise<InviteResult> {
+  async invite(i: { session: CurrentSession; familyId: string; email: string; url: string; role?: InviteRole }): Promise<InviteResult> {
+    // Т10 (#1099): приглашают соавтором (по умолчанию) или читателем; владельцем — только привязка книги, не письмо
+    const role = i.role ?? "editor";
+    if (!INVITE_ROLES.includes(role)) return { ok: false, error: "bad_role" };
     const email = normalizeEmail(i.email ?? "");
     if (!isEmail(email)) return { ok: false, error: "invalid_email" };
     const now = this.now();
@@ -654,7 +662,7 @@ export class AuthService {
         email_hmac: eh,
         email_enc: encryptField(this.d.keys.key, email, emailAad(eh)),
         code_hmac: inviteCodeHmac(this.pepper, eh, code),
-        role: "editor",
+        role,
         invited_by: me.id,
         created_at: at,
         expires_at: new Date(now.getTime() + INVITE_TTL_MS).toISOString(),
@@ -670,6 +678,7 @@ export class AuthService {
         days: INVITE_TTL_MS / (24 * 3600_000),
         url: i.url,
         masked: inviter ? maskEmail(inviter) : null,
+        role,
       });
     } catch (e) {
       if (e instanceof MailError) return { ok: false, error: "mail_failed", kind: e.kind };
@@ -703,7 +712,7 @@ export class AuthService {
     }
     const done = await this.d.store.acceptInvite(hit.id, me.id, at);
     if (done === "gone") return { ok: false, error: "none" };
-    return { ok: true, familyId: hit.family_id, already: done === "already" };
+    return { ok: true, familyId: hit.family_id, already: done === "already", role: hit.role };
   }
 
   /** Участники книги и открытые приглашения — маски почт, без адресов. */
@@ -716,16 +725,25 @@ export class AuthService {
     };
     return {
       members: members.map((m) => ({ accountId: m.account_id, role: m.role, masked: mask(m.email_enc, m.email_hmac), me: m.account_id === me })),
-      invites: invites.map((v) => ({ id: v.id, masked: mask(v.email_enc, v.email_hmac), expiresAt: v.expires_at })),
+      invites: invites.map((v) => ({ id: v.id, masked: mask(v.email_enc, v.email_hmac), role: v.role, expiresAt: v.expires_at })),
     };
   }
 
-  async revokeInvite(familyId: string, inviteId: string): Promise<boolean> {
-    return this.d.store.revokeInvite(familyId, inviteId, this.now().toISOString());
+  /** Отменить приглашение; by — аккаунт, который отменяет (для журнала доступа). */
+  async revokeInvite(familyId: string, inviteId: string, by: string): Promise<boolean> {
+    return this.d.store.revokeInvite(familyId, inviteId, this.now().toISOString(), by);
   }
 
-  /** Убрать соавтора (владельца — нельзя). Личные ссылки участника отзывает вызывающий (lib/db/access, revokeMemberLinks). */
-  async removeMember(familyId: string, accountId: string): Promise<boolean> {
-    return this.d.store.removeMember(familyId, accountId);
+  /**
+   * Снять доступ (решение Данила 11.12, #1099): соавтора и читателя снимает **только владелец**; владельца снять нельзя
+   * (его меняет только поддержка). Выйти из книги может сам любой участник, кроме владельца. by — аккаунт, который снимает
+   * (роль берём из базы, не из запроса). Запись в журнал доступа — в store. Личные ссылки участника отзывает вызывающий
+   * (lib/db/access, revokeMemberLinks).
+   */
+  async removeMember(familyId: string, accountId: string, by: string): Promise<RemoveMemberResult> {
+    const target = await this.d.store.role(familyId, accountId);
+    if (!target || target === "owner") return "not_found";
+    if (by !== accountId && (await this.d.store.role(familyId, by)) !== "owner") return "owner_only";
+    return (await this.d.store.removeMember(familyId, accountId, this.now().toISOString(), by)) ? "ok" : "not_found";
   }
 }

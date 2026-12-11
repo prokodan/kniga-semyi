@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { canWriteHere } from "@/lib/authz/server";
 import { recordingAllowed } from "@/lib/consent";
 import { recordLoopView } from "@/lib/book/view/load";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
@@ -34,6 +36,21 @@ export default async function RecordPage({
   const sp = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
+  // Т10 (#1099, флаг accounts_v1): читатель книгу читает и слушает — записи у него нет (сервер и так отвечает 403 на запись)
+  if (!(await canWriteHere(token, view.family.id))) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-5 px-6 py-12" data-testid="reader-no-record">
+        <h1 className="font-serif text-3xl">Вы читатель этой книги</h1>
+        <p className="text-elder text-ink-soft">
+          Читатель смотрит и слушает книгу, а записывать рассказы и править главы могут рассказчик и соавторы. Если хотите записывать
+          вместе, попросите владельца книги пригласить вас соавтором.
+        </p>
+        <Link href={`/f/${token}`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 font-semibold text-paper">
+          К книге
+        </Link>
+      </main>
+    );
+  }
   const st = view.storyteller;
   if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
   const welcome = welcomeState(view);

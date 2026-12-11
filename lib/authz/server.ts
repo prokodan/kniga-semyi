@@ -172,6 +172,46 @@ export async function memberActor(familyId: string): Promise<Actor | null> {
 }
 
 /**
+ * Т10 (#1098, флаг accounts_v1): что показывать на экранах оплаты и покупок (тариф, оплата, допы, добавить язык).
+ * ok — кнопки как раньше (флаг выключен, книга без владельца — переходный период, владелец вошёл); иначе — тёплый текст
+ * «оплату делает владелец книги — <маска почты>» без кнопок и цен «купить» (рассказчик по ссылке, читатель, соавтор).
+ * Сервер и так отвечает 403 need_owner на оплату по такой ссылке — это только честный экран до нажатия, не защита.
+ * Сбой проверки — ok: кнопки как раньше, а отказ даст сервер.
+ */
+export type PayGate = { ok: true } | { ok: false; masked: string | null };
+
+export async function payGate(token: string, familyId: string): Promise<PayGate> {
+  if (!accountsOn()) return { ok: true };
+  const auth = authService();
+  if (!auth.ok) return { ok: true };
+  try {
+    const actor = await actorForLink(token, familyId, "pay");
+    if (can(actor, { action: "pay", family: { id: familyId } }) !== "need_owner") return { ok: true };
+    const n = await auth.service.ownerNotice(familyId).catch(() => null);
+    return { ok: false, masked: n?.masked ?? null };
+  } catch (e) {
+    if (!(e instanceof AccessError)) console.error("[authz] экран оплаты:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    return { ok: true };
+  }
+}
+
+/**
+ * Т10 (#1099): может ли открывшая ссылку роль записывать и править книгу. false — «читатель» (личная ссылка участника или
+ * вход читателя): хаб и запись показывают спокойный режим «читаю и слушаю». Флаг выключен, сбой — true (как до Т10).
+ */
+export async function canWriteHere(token: string, familyId: string): Promise<boolean> {
+  if (!accountsOn()) return true;
+  const auth = authService();
+  if (!auth.ok) return true;
+  try {
+    const actor = await actorForLink(token, familyId, "record");
+    return can(actor, { action: "record", family: { id: familyId } }) === "ok";
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Опасное действие семьи (#978): нужен владелец-аккаунт и свежий код. Ссылки мало — без аккаунта need_owner (403),
  * владелец с кодом старше 10 минут — need_reauth (401: экран «подтвердите кодом», purpose reauth в /api/auth/code).
  * Вызывать вместо requireFamily в ручках удаления, экспорта, смены владельца, перевыпуска ссылки владельцем (S2d, S4a).

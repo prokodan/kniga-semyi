@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { consentText } from "@/app/(family)/consent/[token]/text";
+import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { langPriceKzt } from "@/lib/payments/server";
@@ -9,6 +10,7 @@ import { addableLangs, langName, langsLocked, withAddedLang } from "@/lib/paymen
 import { formatKzt } from "@/lib/payments/plans";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { AddLangForm } from "./AddLangForm";
 import { cardCls } from "@/components/ui/Card";
 import { toFamilyRegion } from "@/lib/regions/redirect";
@@ -25,6 +27,9 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family, storyteller } = view;
+  // Т10 (#1098): язык докупает владелец — остальным вместо кнопки тёплый текст
+  const gate = await payGate(token, family.id);
+  if (!gate.ok) return <OwnerPaysPage token={token} name={family.name} masked={gate.masked} next={`/checkout/${token}/plan`} />;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   if (!flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx)) redirect(`/f/${token}`);
   const current = effectiveBookLangs(family, true);

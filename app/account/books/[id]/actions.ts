@@ -141,19 +141,25 @@ export async function reissueOwnerLinkAction(_prev: OwnerLinkState, fd: FormData
 // ── Т9 (#1080): соавторы ──
 
 const INVITE_ERR: Record<string, string> = {
+  bad_role: "Выберите, кем пригласить: соавтором или читателем.",
   invalid_email: "Проверьте почту — похоже, в адресе опечатка.",
   self: "Это ваша почта — вы уже в книге.",
   member: "Этот человек уже участник книги.",
   too_many: "Слишком много приглашений ждут ответа. Отмените ненужные и попробуйте снова.",
 };
 
-/** Пригласить соавтора: manage_members со свежим кодом; письмо — код и адрес входа, без ссылки с токеном семьи. */
+/**
+ * Пригласить соавтора или читателя (Т10, #1099): manage_members со свежим кодом; письмо — код и адрес входа, без ссылки с токеном
+ * семьи. Читатель видит и слушает книгу — без записи и правок. Приглашение попадает в журнал доступа.
+ */
 export async function inviteAction(_prev: InviteState, fd: FormData): Promise<InviteState> {
   const { id } = await gate(fd, "manage_members", "members");
   const me = await currentAccount();
   if (!me) redirect(`/login?next=${encodeURIComponent(`/account/books/${id}`)}`);
   try {
-    const r = await me.service.invite({ session: me, familyId: id, email: String(fd.get("email") ?? ""), url: `${await origin()}/account/invite` });
+    const role = fd.get("role") === "viewer" ? "viewer" : fd.get("role") === "editor" || fd.get("role") === null ? "editor" : null;
+    if (!role) return { ok: false, message: INVITE_ERR.bad_role! };
+    const r = await me.service.invite({ session: me, familyId: id, email: String(fd.get("email") ?? ""), url: `${await origin()}/account/invite`, role });
     if (!r.ok) {
       if (r.error === "rate_limited") return { ok: false, message: `На эту почту уже отправляли письма недавно. Попробуйте через ${Math.ceil(r.retryAfterSec / 60)} мин.` };
       if (r.error === "mail_failed") return { ok: false, message: "Письмо не ушло. Проверьте адрес или попробуйте позже." };
@@ -162,7 +168,7 @@ export async function inviteAction(_prev: InviteState, fd: FormData): Promise<In
     revalidatePath(`/account/books/${id}`);
     return {
       ok: true,
-      message: `Приглашение отправлено на ${r.masked}. Код в письме действует 7 дней: соавтор войдёт по своей почте и введёт его — книга появится у него в «Мои книги».`,
+      message: `Приглашение отправлено на ${r.masked}. Код в письме действует 7 дней: ${role === "viewer" ? "читатель" : "соавтор"} войдёт по своей почте и введёт его — книга появится у него в «Мои книги».`,
       ...(r.shown && devCodeAllowed() ? { shown: r.shown } : {}),
     };
   } catch (e) {
@@ -177,21 +183,24 @@ export async function revokeInviteAction(fd: FormData) {
   const invite = String(fd.get("invite") ?? "");
   const me = await currentAccount();
   if (!me || !isId(invite)) back(id, "err", "Приглашение не найдено.", "members");
-  const done = await me.service.revokeInvite(id, invite).catch(() => false);
+  const done = await me.service.revokeInvite(id, invite, me.accountId).catch(() => false);
   back(id, done ? "ok" : "err", done ? "Приглашение отменено: код из письма больше не подойдёт." : "Приглашение уже не действует.", "members");
 }
 
 /**
- * Снять доступ соавтора (владельца — нельзя): членство удалено, его личные ссылки на книгу отозваны («ссылка устарела»).
- * Соавтор может снять и себя — тогда назад в «Мои книги».
+ * Снять доступ (Т10, решение Данила 11.12): соавтора и читателя снимает только владелец, владельца снять нельзя. Участник может
+ * выйти сам — тогда назад в «Мои книги». Членство удалено, его личные ссылки на книгу отозваны («ссылка устарела»), в журнал
+ * доступа — «снял доступ» / «вышел из книги».
  */
 export async function removeMemberAction(fd: FormData) {
-  const { id, actor } = await gate(fd, "manage_members", "members");
   const who = String(fd.get("member") ?? "");
   const me = await currentAccount();
+  // выйти из книги может любой её участник (читателю хватает read); снять другого — manage_members со свежим кодом, а решает владелец
+  const { id, actor } = await gate(fd, me && who === me.accountId ? "read" : "manage_members", "members");
   if (!me || !isId(who)) back(id, "err", "Участник не найден.", "members");
-  const removed = await me.service.removeMember(id, who).catch(() => false);
-  if (!removed) back(id, "err", "Этого участника убрать нельзя: владельца книги можно только сменить через поддержку.", "members");
+  const removed = await me.service.removeMember(id, who, me.accountId).catch(() => "not_found" as const);
+  if (removed === "owner_only") back(id, "err", "Снять доступ может только владелец книги. Выйти из книги вы можете сами.", "members");
+  if (removed !== "ok") back(id, "err", "Этого участника убрать нельзя: владельца книги можно только сменить через поддержку.", "members");
   await revokeMemberLinks(id, who).catch((e: unknown) => console.error("[cabinet] личные ссылки:", e instanceof Error ? e.message.slice(0, 160) : "ошибка"));
   if (who === actor.id) redirect("/account");
   back(id, "ok", "Доступ снят: книга пропала из его кабинета, а его ссылка больше не открывает книгу.", "members");

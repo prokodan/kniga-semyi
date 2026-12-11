@@ -3,7 +3,7 @@
 // Время — ISO-строки (как у Kysely-слоя: timestamptz → ISO UTC).
 import { randomUUID } from "node:crypto";
 import type { RateScope } from "./core";
-import type { FamilyRole } from "./roles";
+import type { FamilyRole, InviteRole } from "./roles";
 
 export interface CodeRow {
   id: string;
@@ -94,7 +94,8 @@ export interface InviteRow {
   email_hmac: string;
   email_enc: string;
   code_hmac: string;
-  role: "editor";
+  /** Т10: editor — соавтор, viewer — читатель (check в миграции 20261212100000). */
+  role: InviteRole;
   invited_by: string | null;
   attempts: number;
   created_at: string;
@@ -180,19 +181,26 @@ export interface AuthStore {
   openInvites(familyId: string, now: string): Promise<InviteRow[]>;
   /** Действующие приглашения на эту почту (во всех книгах). */
   openInvitesFor(emailHmac: string, now: string): Promise<InviteRow[]>;
-  /** Новое приглашение; прежние открытые приглашения той же почты в эту книгу гаснут (revoked_at = at). */
+  /**
+   * Новое приглашение; прежние открытые приглашения той же почты в эту книгу гаснут (revoked_at = at). Т10 (#1099): в той же
+   * транзакции — запись «invite» в журнал доступа (кто, роль приглашённого; почты и кода в журнале нет).
+   */
   insertInvite(row: Omit<InviteRow, "attempts" | "accepted_at" | "revoked_at">, at: string): Promise<void>;
   /** Неверный код: attempts + 1 у всех открытых приглашений почты; 5 — приглашение гаснет. Вернуть наибольшее attempts. */
   bumpInvites(emailHmac: string, at: string): Promise<number>;
   /**
    * Принять одной транзакцией: приглашение погашено (accepted_at, accepted_by) и аккаунт — участник с ролью приглашения.
    * already — аккаунт уже участник книги (роль не меняем, приглашение гаснет); gone — приглашение уже принято / отозвано.
+   * Т10: принятие — запись «invite_accept» в журнал доступа (той же транзакцией).
    */
   acceptInvite(id: string, accountId: string, at: string): Promise<AcceptOutcome>;
-  /** Отозвать приглашение книги; false — его нет или оно уже не действует. */
-  revokeInvite(familyId: string, id: string, at: string): Promise<boolean>;
-  /** Убрать участника (не владельца); false — такого участника нет или это владелец. */
-  removeMember(familyId: string, accountId: string): Promise<boolean>;
+  /** Отозвать приглашение книги (by — кто отозвал, для журнала); false — его нет или оно уже не действует. */
+  revokeInvite(familyId: string, id: string, at: string, by: string): Promise<boolean>;
+  /**
+   * Убрать участника (не владельца); false — такого участника нет или это владелец. by — кто убирает (для журнала: «member_remove»,
+   * а если участник вышел сам — «member_leave»). Права (только владелец снимает соавтора) проверяет AuthService.removeMember.
+   */
+  removeMember(familyId: string, accountId: string, at: string, by: string): Promise<boolean>;
 }
 
 /** Память процесса: тесты и локальный запуск без DATABASE_URL. Правила — те же, что в sql.ts. */
@@ -205,7 +213,7 @@ export class MemoryAuthStore implements AuthStore {
   families = new Map<string, FamilyBrief & { name: string }>();
   members: { family_id: string; account_id: string; role: FamilyRole; created_at: string }[] = [];
   invites: InviteRow[] = [];
-  accessLog: { family_id: string; actor_id: string; action: string; at: string }[] = [];
+  accessLog: { family_id: string; actor_id: string; action: string; resource?: string; at: string }[] = [];
   /** Локально без базы: семьи живут в памяти FamilyStore — берём оттуда при первом обращении. */
   constructor(private familySource?: (id: string) => Promise<{ id: string; name: string; contact: string | null; created_at: string } | null>) {}
 
@@ -429,6 +437,7 @@ export class MemoryAuthStore implements AuthStore {
   async insertInvite(row: Omit<InviteRow, "attempts" | "accepted_at" | "revoked_at">, at: string) {
     for (const i of this.invites) if (i.family_id === row.family_id && i.email_hmac === row.email_hmac && !i.accepted_at && !i.revoked_at) i.revoked_at = at;
     this.invites.push({ ...row, attempts: 0, accepted_at: null, revoked_at: null });
+    if (row.invited_by) this.accessLog.push({ family_id: row.family_id, actor_id: row.invited_by, action: "invite", resource: `invite:${row.role}`, at });
   }
   async bumpInvites(emailHmac: string, at: string) {
     let max = 0;
@@ -447,18 +456,22 @@ export class MemoryAuthStore implements AuthStore {
     if (this.members.some((m) => m.family_id === i.family_id && m.account_id === accountId)) return "already" as const;
     this.members.push({ family_id: i.family_id, account_id: accountId, role: i.role, created_at: at });
     await this.family(i.family_id);
+    this.accessLog.push({ family_id: i.family_id, actor_id: accountId, action: "invite_accept", resource: `invite:${i.role}`, at });
     return "ok" as const;
   }
-  async revokeInvite(familyId: string, id: string, at: string) {
+  async revokeInvite(familyId: string, id: string, at: string, by: string) {
     const i = this.invites.find((x) => x.id === id && x.family_id === familyId && !x.accepted_at && !x.revoked_at);
     if (!i) return false;
     i.revoked_at = at;
+    this.accessLog.push({ family_id: familyId, actor_id: by, action: "invite_revoke", resource: `invite:${i.role}`, at });
     return true;
   }
-  async removeMember(familyId: string, accountId: string) {
-    const n = this.members.length;
-    this.members = this.members.filter((m) => !(m.family_id === familyId && m.account_id === accountId && m.role !== "owner"));
-    return this.members.length < n;
+  async removeMember(familyId: string, accountId: string, at: string, by: string) {
+    const gone = this.members.find((m) => m.family_id === familyId && m.account_id === accountId && m.role !== "owner");
+    if (!gone) return false;
+    this.members = this.members.filter((m) => m !== gone);
+    this.accessLog.push({ family_id: familyId, actor_id: by, action: by === accountId ? "member_leave" : "member_remove", resource: `member:${gone.role}`, at });
+    return true;
   }
 }
 
