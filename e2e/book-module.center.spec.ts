@@ -148,7 +148,8 @@ test("центр: архив — главы из модели раскрываю
 
 test("киоск: архив и «▶ Показ» — связная глава из модели, без токена, ссылок на семью и голоса", async ({ page }) => {
   await kioskLogin(page);
-  await page.goto("/kiosk/archive");
+  // К2: при флаге kiosk_archive_v2 (в e2e включены все) архив — полками; список глав — прежний вход ?classic=1
+  await page.goto("/kiosk/archive?classic=1");
   await expect(page.getByRole("heading", { name: "Архив", exact: true })).toBeVisible();
   const family = page.getByRole("listitem").filter({ hasText: ELDER }).first();
   await expect(family).toContainText("Корни · связная глава");

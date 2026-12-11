@@ -147,3 +147,48 @@ export function shuffled(n: number, rnd: () => number = Math.random): number[] {
   }
   return a;
 }
+
+// ——— К2: страницы с номерами — общие у «Показа 2.0» и читалки архива (components/kiosk/books) ———
+
+/** Страница книги: текст, глава (для заголовка), номер страницы. */
+export interface PageData {
+  page: Page & { lang: "ru" | "second" };
+  ch: ShowBookChapter;
+  num: number;
+}
+
+/** Единица листания: разворот (l | r) или одна страница (телефон в портрете — только l). */
+export interface Unit {
+  l: PageData;
+  r?: PageData;
+  /** номер главы в книге */
+  chapter: number;
+}
+
+/** Читалка листает книгу целиком: ограничение «3 разворота» — только у показа (там 30–45 с на главу). */
+export const READER_MAX_SPREADS = 40;
+
+/** «Показ 2.0»: одна глава — развороты с номерами страниц от 1. */
+export function chapterUnits(ch: ShowBookChapter, chapter = 0, max = MAX_SPREADS): Unit[] {
+  return spreads(ch, max).map((s, i) => ({ l: { page: s.left, ch, num: 2 * i + 1 }, r: { page: s.right, ch, num: 2 * i + 2 }, chapter }));
+}
+
+/**
+ * Читалка архива: все главы книги подряд. single — по одной странице (RU, затем второй язык той же доли текста);
+ * пустая правая страница книги только на русском в этом режиме пропускается. Номера страниц — сквозные.
+ */
+export function bookUnits(chapters: readonly ShowBookChapter[], single: boolean, max = READER_MAX_SPREADS): Unit[] {
+  const out: Unit[] = [];
+  let num = 0;
+  chapters.forEach((ch, chapter) => {
+    for (const s of spreads(ch, max)) {
+      if (!single) {
+        out.push({ l: { page: s.left, ch, num: ++num }, r: { page: s.right, ch, num: ++num }, chapter });
+        continue;
+      }
+      out.push({ l: { page: s.left, ch, num: ++num }, chapter });
+      if (s.right.text.trim() || s.right.head) out.push({ l: { page: s.right, ch, num: ++num }, chapter });
+    }
+  });
+  return out;
+}

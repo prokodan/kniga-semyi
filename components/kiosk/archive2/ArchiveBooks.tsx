@@ -1,0 +1,480 @@
+"use client";
+// К2 «Архив v2» (флаг kiosk_archive_v2): книги архива киоска на полках (прокрутка вверх/вниз) и читалка. Касание обложки —
+// книга снимается с полки и раскрывается от её места (FLIP: книга сразу в финальном размере, масштаб < 1 → 1, без «скачка»
+// и без растянутого растра), листание — свайпом с поворотом страницы (как iOS Books), касанием края страницы, стрелками
+// клавиатуры и кнопками «‹» «›» вне книги. «Назад к полкам» — книга закрывается и встаёт на место; «О рассказчике» — короткая
+// карточка только с тем, что и так есть в книге (имя, год и место рождения, сколько глав, языки).
+// Книги — те же, что у «Показа 2.0» (loadShow2: демо по списку и книги центра с archive_consent; сторож show2Kind).
+// Движение — transform/opacity (Web Animations API), prefers-reduced-motion — без поворота страниц, затуханием.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { BookSpread, SECOND_LANG, toneOf, type Leaf } from "@/components/kiosk/books/Book";
+import { browseShelf, CTRL, LABEL, readerLayout } from "@/components/kiosk/books/geometry";
+import { Ctl, EASE, EASE_OUT, flipFrom, fontsReady, IDENTITY, STOP } from "@/components/kiosk/books/motion";
+import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
+import { bookUnits } from "@/components/kiosk/show2/pages";
+import type { ShowBook } from "@/components/kiosk/show2/types";
+
+const LIFT_MS = 650;
+const OPEN_MS = 850;
+const TURN_MS = 620;
+const CLOSE_MS = 600;
+const FADE_MS = 280;
+const GAP = 12;
+
+interface Open {
+  book: number;
+  index: number;
+  leaf: Leaf;
+  phase: "lift" | "opening" | "read" | "turn" | "closing";
+}
+
+interface Drag {
+  pid: number;
+  x0: number;
+  y0: number;
+  t0: number;
+  dir: 0 | 1 | -1;
+  blocked: boolean;
+  p: number;
+}
+
+const btn =
+  "press inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line bg-paper px-4 text-base font-medium text-ink active:bg-paper-deep";
+
+export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: number }) {
+  const [view, setView] = useState<{ w: number; h: number } | null>(null);
+  const [reduced, setReduced] = useState(false);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [about, setAbout] = useState(false);
+  const ctlRef = useRef<Ctl | null>(null);
+  const busy = useRef(false);
+  const coverEl = useRef<HTMLElement | null>(null);
+  const chromeRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const leafRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const openRef = useRef<Open | null>(null);
+  /** Состояние читалки и его копия для обработчиков и анимаций (ref обновляется сразу, state — к следующему кадру). */
+  const put = useCallback((o: Open | null) => {
+    openRef.current = o;
+    setOpen(o);
+  }, []);
+
+  const k = Math.min(1, Math.max(0.02, tempo));
+  const ms = useCallback((n: number) => Math.max(40, Math.round(n * k)), [k]);
+
+  useEffect(() => {
+    const ctl = new Ctl();
+    ctlRef.current = ctl;
+    const onResize = () => setView({ w: window.innerWidth, h: window.innerHeight });
+    onResize();
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const onMotion = () => setReduced(Boolean(mq?.matches));
+    onMotion();
+    mq?.addEventListener?.("change", onMotion);
+    window.addEventListener("resize", onResize);
+    void fontsReady();
+    return () => {
+      ctl.kill();
+      mq?.removeEventListener?.("change", onMotion);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+
+  const layout = useMemo(() => (view ? readerLayout(view.w, view.h) : null), [view]);
+  const single = layout?.single ?? false;
+  const cur = open ? books[open.book] : undefined;
+  const units = useMemo(() => (cur ? bookUnits(cur.chapters, single) : []), [cur, single]);
+  const unitsRef = useRef(units);
+  useLayoutEffect(() => {
+    unitsRef.current = units;
+  }, [units]);
+
+  /** Ошибка анимации не должна оставить читалку «занятой» навсегда. */
+  const run = useCallback(async (fn: (ctl: Ctl) => Promise<void>) => {
+    const ctl = ctlRef.current;
+    if (!ctl || busy.current) return;
+    busy.current = true;
+    try {
+      await fn(ctl);
+    } catch (e) {
+      if (e !== STOP) console.warn(`[archive2] ${e instanceof Error ? e.message : "ошибка анимации"}`);
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+
+  const openBook = useCallback(
+    (i: number, el: HTMLElement) =>
+      run(async (ctl) => {
+        await fontsReady(800);
+        coverEl.current = el;
+        const from = el.getBoundingClientRect();
+        setAbout(false);
+        if (reduced) {
+          put({ book: i, index: 0, leaf: null, phase: "read" });
+          await ctl.frame();
+          await Promise.all([
+            ctl.animate(chromeRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(FADE_MS), easing: "ease-out" }),
+            ctl.animate(wrapRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(FADE_MS), easing: "ease-out" }),
+          ]);
+          return;
+        }
+        put({ book: i, index: 0, leaf: { kind: "cover", angle: 0 }, phase: "lift" });
+        await ctl.frame();
+        const pages = pagesRef.current;
+        const sgl = readerLayout(window.innerWidth, window.innerHeight).single;
+        if (pages) {
+          const box = pages.getBoundingClientRect();
+          const coverX = sgl ? 0 : box.width / 2;
+          const start = flipFrom(from, box, coverX, sgl ? box.width : box.width / 2);
+          pages.style.transform = start;
+          el.style.visibility = "hidden";
+          if (wrapRef.current) wrapRef.current.style.opacity = "1";
+          await Promise.all([
+            ctl.animate(pages, [{ transform: start }, { transform: IDENTITY }], { duration: ms(LIFT_MS), easing: EASE }),
+            ctl.animate(chromeRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(LIFT_MS), easing: "ease-out" }),
+          ]);
+        }
+        put({ book: i, index: 0, leaf: { kind: "cover", angle: 0 }, phase: "opening" });
+        await ctl.frame();
+        await ctl.animate(
+          leafRef.current,
+          sgl
+            ? [{ transform: "rotateY(0deg)", opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: "rotateY(-180deg)", opacity: 0 }]
+            : [{ transform: "rotateY(0deg)" }, { transform: "rotateY(-180deg)" }],
+          { duration: ms(OPEN_MS), easing: EASE },
+        );
+        put({ book: i, index: 0, leaf: null, phase: "read" });
+      }),
+    [run, reduced, ms, put],
+  );
+
+  const closeBook = useCallback(
+    () =>
+      run(async (ctl) => {
+        const o = openRef.current;
+        if (!o) return;
+        setAbout(false);
+        const el = coverEl.current;
+        if (reduced) {
+          await Promise.all([
+            ctl.animate(chromeRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS), easing: "ease-in" }),
+            ctl.animate(wrapRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS), easing: "ease-in" }),
+          ]);
+          put(null);
+          return;
+        }
+        const sgl = readerLayout(window.innerWidth, window.innerHeight).single;
+        put({ ...o, leaf: { kind: "cover", angle: -180 }, phase: "closing" });
+        await ctl.frame();
+        await ctl.animate(
+          leafRef.current,
+          sgl
+            ? [{ transform: "rotateY(-180deg)", opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "rotateY(0deg)", opacity: 1 }]
+            : [{ transform: "rotateY(-180deg)" }, { transform: "rotateY(0deg)" }],
+          { duration: ms(CLOSE_MS), easing: EASE },
+        );
+        const pages = pagesRef.current;
+        if (pages && el?.isConnected) {
+          const box = pages.getBoundingClientRect();
+          const end = flipFrom(el.getBoundingClientRect(), box, sgl ? 0 : box.width / 2, sgl ? box.width : box.width / 2);
+          await Promise.all([
+            ctl.animate(pages, [{ transform: IDENTITY }, { transform: end }], { duration: ms(LIFT_MS), easing: EASE }),
+            ctl.animate(chromeRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(LIFT_MS), easing: "ease-in" }),
+          ]);
+        }
+        if (el) el.style.visibility = "";
+        put(null);
+      }),
+    [run, reduced, ms, put],
+  );
+
+  const turn = useCallback(
+    (dir: 1 | -1) =>
+      run(async (ctl) => {
+        const o = openRef.current;
+        if (!o || o.phase !== "read") return;
+        const to = o.index + dir;
+        if (to < 0 || to >= unitsRef.current.length) return;
+        if (reduced) {
+          await ctl.animate(pagesRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS / 2), easing: "ease-in" });
+          put({ ...o, index: to });
+          await ctl.frame();
+          await ctl.animate(pagesRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(FADE_MS / 2), easing: "ease-out" });
+          return;
+        }
+        put({ ...o, leaf: { kind: "turn", to }, phase: "turn" });
+        await ctl.frame();
+        await ctl.animate(leafRef.current, [{ transform: `rotateY(${dir > 0 ? 0 : -180}deg)` }, { transform: `rotateY(${dir > 0 ? -180 : 0}deg)` }], {
+          duration: ms(TURN_MS),
+          easing: EASE,
+        });
+        put({ ...o, index: to, leaf: null, phase: "read" });
+      }),
+    [run, reduced, ms, put],
+  );
+
+  // клавиатура: ← → листают, Esc — закрыть карточку или книгу
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") void turn(1);
+      else if (e.key === "ArrowLeft") void turn(-1);
+      else if (e.key === "Escape") {
+        if (about) setAbout(false);
+        else void closeBook();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, about, turn, closeBook]);
+
+  // свайп: лист поворачивается за пальцем; отпустили дальше трети (или быстрым движением) — страница перевернётся
+  const onDown = (e: RPointerEvent<HTMLDivElement>) => {
+    const o = openRef.current;
+    if (!o || o.phase !== "read" || busy.current || about) return;
+    drag.current = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), dir: 0, blocked: false, p: 0 };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const o = openRef.current;
+    if (!d || d.pid !== e.pointerId || !o || !layout) return;
+    const dx = e.clientX - d.x0;
+    const dy = e.clientY - d.y0;
+    if (!d.dir) {
+      if (d.blocked || Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+      const dir = dx < 0 ? 1 : -1;
+      const to = o.index + dir;
+      if (to < 0 || to >= unitsRef.current.length || reduced) {
+        d.blocked = true;
+        return;
+      }
+      d.dir = dir;
+      busy.current = true;
+      put({ ...o, leaf: { kind: "turn", to }, phase: "turn" });
+      return;
+    }
+    const p = Math.min(1, Math.max(0, (-dx * d.dir) / (layout.pw * 1.1)));
+    d.p = p;
+    const leaf = leafRef.current;
+    if (leaf) leaf.style.transform = `rotateY(${(d.dir > 0 ? -180 * p : -180 + 180 * p).toFixed(1)}deg)`;
+  };
+  const onUp = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    const o = openRef.current;
+    if (!d || d.pid !== e.pointerId || !o) return;
+    const dx = e.clientX - d.x0;
+    const dt = Math.max(1, performance.now() - d.t0);
+    if (!d.dir) {
+      // касание края страницы — как в книге: правый край вперёд, левый назад; свайп в reduced motion — без поворота
+      const box = pagesRef.current?.getBoundingClientRect();
+      if (d.blocked && reduced && Math.abs(dx) > 40) void turn(dx < 0 ? 1 : -1);
+      else if (box && Math.abs(dx) < 10 && dt < 500) {
+        const x = (e.clientX - box.left) / Math.max(1, box.width);
+        if (x > 0.66) void turn(1);
+        else if (x < 0.34) void turn(-1);
+      }
+      return;
+    }
+    const ctl = ctlRef.current;
+    const commit = e.type !== "pointercancel" && (d.p > 0.33 || (Math.abs(dx) / dt > 0.45 && d.p > 0.06));
+    const to = o.leaf?.kind === "turn" ? o.leaf.to : o.index + d.dir;
+    const fromDeg = d.dir > 0 ? -180 * d.p : -180 + 180 * d.p;
+    const endDeg = commit ? (d.dir > 0 ? -180 : 0) : d.dir > 0 ? 0 : -180;
+    const rest = Math.abs(endDeg - fromDeg) / 180;
+    void (async () => {
+      try {
+        if (ctl) await ctl.animate(leafRef.current, [{ transform: `rotateY(${fromDeg}deg)` }, { transform: `rotateY(${endDeg}deg)` }], { duration: ms(120 + 420 * rest), easing: EASE_OUT });
+        put({ ...o, index: commit ? to : o.index, leaf: null, phase: "read" });
+      } catch {
+        // экран закрыт
+      } finally {
+        busy.current = false;
+      }
+    })();
+  };
+
+  if (books.length === 0) {
+    return (
+      <p className="rounded-card border border-line bg-paper-deep p-8 text-center text-ink-soft">
+        В архиве пока нет книг. Они появятся здесь, когда семья отметит «в архив АКНЦ» и главы соберутся.
+      </p>
+    );
+  }
+
+  const shelf = view ? browseShelf(view.w, view.h) : null;
+  const rows = shelf ? toRows(books, shelf.perRow) : [];
+
+  // где книга и кнопки (без наложений: geometry.readerLayout)
+  let geo: { left: number; top: number; width: number; prev: { left: number; top: number }; next: { left: number; top: number } } | null = null;
+  if (view && layout) {
+    const width = (layout.single ? 1 : 2) * layout.pw;
+    const room = view.h - layout.bar;
+    if (layout.ctrl === "sides") {
+      const top = layout.bar + Math.max(0, (room - layout.ph) / 2);
+      const left = (view.w - width) / 2;
+      const cy = top + layout.ph / 2 - CTRL / 2;
+      geo = { left, top, width, prev: { left: left - GAP * 2 - CTRL, top: cy }, next: { left: left + width + GAP * 2, top: cy } };
+    } else {
+      const total = layout.ph + GAP * 2 + CTRL + LABEL;
+      const top = layout.bar + Math.max(0, (room - total) / 2);
+      const left = (view.w - width) / 2;
+      const cy = top + layout.ph + GAP * 2;
+      geo = { left, top, width, prev: { left: view.w / 2 - CTRL - GAP * 2, top: cy }, next: { left: view.w / 2 + GAP * 2, top: cy } };
+    }
+  }
+
+  const second = cur?.lang2 ? SECOND_LANG[cur.lang2] : null;
+  const at = open ? units[Math.min(open.index, units.length - 1)] : undefined;
+  const pageLabel = at ? (at.r ? `Стр. ${at.l.num}–${at.r.num} из ${units.length * 2}` : `Стр. ${at.l.num} из ${units[units.length - 1]?.l.num ?? 1}`) : "";
+  const ctrlCls =
+    "press absolute flex items-center justify-center rounded-full border border-line bg-paper font-serif text-4xl leading-none text-ink-soft shadow-sm disabled:opacity-30";
+
+  return (
+    <>
+      <div data-archive2 data-ready={view ? "1" : "0"} className={`transition-opacity duration-300 ${view ? "opacity-100" : "opacity-0"}`}>
+        {shelf && <Shelves rows={rows} layout={shelf} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" />}
+      </div>
+
+      {open && cur && layout && geo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Книга: ${cur.name}`}
+          data-reader
+          data-phase={open.phase}
+          data-index={open.index}
+          data-units={units.length}
+          data-single={layout.single ? "1" : "0"}
+          className="fixed inset-0 z-50 overflow-hidden select-none"
+        >
+          <div ref={chromeRef} className="absolute inset-0 bg-paper-deep" style={{ opacity: open.phase === "lift" ? 0 : undefined }}>
+            <div className="absolute inset-x-0 top-0 flex items-center gap-3 px-3" style={{ height: layout.bar }}>
+              <button type="button" onClick={() => void closeBook()} className={btn} data-reader-back>
+                ‹ Назад к полкам
+              </button>
+              <div className="min-w-0 flex-1 text-center">
+                <p className="truncate font-serif text-lg text-ink max-sm:hidden">{cur.name}</p>
+                {layout.ctrl === "sides" && (
+                  <p className="truncate text-sm text-muted" data-reader-pos>
+                    {pageLabel}
+                  </p>
+                )}
+              </div>
+              <button type="button" onClick={() => setAbout((v) => !v)} className={btn} aria-expanded={about} data-reader-about>
+                О рассказчике
+              </button>
+            </div>
+            {layout.ctrl === "below" && (
+              <p className="pointer-events-none absolute inset-x-0 text-center text-sm whitespace-nowrap text-muted" style={{ top: geo.prev.top + CTRL + 6 }}>
+                <span data-reader-pos>{pageLabel}</span>
+              </p>
+            )}
+            <button
+              type="button"
+              aria-label="Предыдущая страница"
+              data-ctrl="prev"
+              disabled={open.index <= 0 || open.phase !== "read"}
+              onClick={() => void turn(-1)}
+              className={ctrlCls}
+              style={{ ...geo.prev, width: CTRL, height: CTRL }}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              aria-label="Следующая страница"
+              data-ctrl="next"
+              disabled={open.index >= units.length - 1 || open.phase !== "read"}
+              onClick={() => void turn(1)}
+              className={ctrlCls}
+              style={{ ...geo.next, width: CTRL, height: CTRL }}
+            >
+              ›
+            </button>
+          </div>
+
+          <div
+            ref={wrapRef}
+            data-reader-book
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            className="absolute touch-none"
+            style={{ left: geo.left, top: geo.top, width: geo.width, height: layout.ph, opacity: open.phase === "lift" || reduced ? 0 : undefined }}
+          >
+            <BookSpread
+              book={cur}
+              tone={toneOf(open.book)}
+              units={units}
+              index={open.index}
+              leaf={open.leaf}
+              single={layout.single}
+              pw={layout.pw}
+              ph={layout.ph}
+              hideLeft={open.phase === "lift" || open.phase === "opening"}
+              pagesRef={pagesRef}
+              leafRef={leafRef}
+            />
+          </div>
+
+          {about && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-ink/30 p-4" onClick={() => setAbout(false)}>
+              <section
+                role="dialog"
+                aria-label="О рассказчике"
+                data-about
+                onClick={(e) => e.stopPropagation()}
+                className="flex w-full max-w-md flex-col gap-4 rounded-card border border-line bg-paper p-6 text-ink shadow-card"
+              >
+                <header>
+                  <p className="text-sm text-muted">О рассказчике</p>
+                  <h2 className="font-serif text-3xl break-words">{cur.name}</h2>
+                  {cur.nameKo && (
+                    <p className="font-serif text-xl text-ink-soft" lang="ko">
+                      {cur.nameKo}
+                    </p>
+                  )}
+                </header>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-base">
+                  {cur.meta && (
+                    <>
+                      <dt className="text-muted">Год и место</dt>
+                      <dd>{cur.meta}</dd>
+                    </>
+                  )}
+                  <dt className="text-muted">Глав</dt>
+                  <dd>{cur.chapters.length}</dd>
+                  <dt className="text-muted">Языки</dt>
+                  <dd>
+                    русский
+                    {second && (
+                      <>
+                        {" · "}
+                        <span lang={second.lang}>{second.name}</span>
+                      </>
+                    )}
+                  </dd>
+                  {(cur.kind === "demo" || cur.example) && (
+                    <>
+                      <dt className="text-muted">Книга</dt>
+                      <dd>пример</dd>
+                    </>
+                  )}
+                </dl>
+                <button type="button" onClick={() => setAbout(false)} className={`${btn} self-end`}>
+                  Закрыть
+                </button>
+              </section>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
