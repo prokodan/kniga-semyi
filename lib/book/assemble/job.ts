@@ -27,7 +27,7 @@ import { BEHEST_TR_VERSION, legacyBehest, readBehest, type StoredBehest } from "
 import { translateBehest } from "@/lib/book/level/behest-run";
 import { NO_LINK, isLinkGap, linkGap, linkHash, linkable, narratorWords, nextChapter, previousChapter, type LinkGap } from "@/lib/book/level/link";
 import { makeLink } from "@/lib/book/level/link-run";
-import { isShownChapter } from "@/lib/book/level/review";
+import { isMainRow, isShownChapter } from "@/lib/book/level/review";
 import { narratorGender } from "@/lib/book/narrator";
 import { bookLangs, withStoryTexts } from "@/lib/book/texts";
 import { sha256, stableStringify } from "@/lib/ai/util";
@@ -309,6 +309,51 @@ async function markChecked(repo: BookRepo, key: ChapterKey, row: Pick<BookChapte
   }
 }
 
+/** Q2 (#1142): причина в checks главы, снятой с показа, — в разделе не осталось рассказов. */
+export const EMPTIED_NOTE = "в разделе не осталось рассказов: все перенесены в другие разделы по субъекту (#1142) — глава не показывается";
+
+/**
+ * Q2 (#1142, флаг assembler_q1): источник раздела пуст, а у раздела есть строка главы — прежняя глава с перенесённым
+ * рассказом больше не показывается. Строка не удаляется: она «отклонена» без текста (как «мало слов», #530) — читатель
+ * видит рассказы / статус раздела, а таймер видит, что глава собрана уже по этому (пустому) источнику. Переводы главы
+ * удаляются. Связка СЛЕДУЮЩЕЙ главы строилась от этой — если она ещё есть, вернуть её ключ (also). Без флага, без строки
+ * главы и когда глава уже снята — null (шаг отвечает «нет готовых историй», как раньше).
+ */
+async function hideEmptied(repo: BookRepo, key: ChapterKey, loaded: Loaded): Promise<UnitResult | null> {
+  const { src } = loaded;
+  if (!src.q1) return null;
+  const rows = await rowsOf(repo, key);
+  const mains = rows.filter((r) => isMainRow(r));
+  if (!mains.length) return null;
+  const hash = sourceHash(src);
+  if (mains.every((r) => r.status === "rejected" && r.source_hash === hash && !r.text?.trim())) return null;
+  const gaps = chapterGaps(src, loaded.skipped);
+  for (const r of mains) {
+    await upsert(repo, key, r.lang as BookLang, {
+      title: null,
+      text: null,
+      story_order: [],
+      captions: [],
+      epigraph: null,
+      link: null,
+      link_hash: NO_LINK,
+      checks: [{ check: "structure", severity: "fail", detail: EMPTIED_NOTE }],
+      error: null,
+      source_hash: hash,
+      gaps,
+      attempts: 0,
+      status: "rejected",
+      scores: loaded.fragments ? { fragments: loaded.fragments } : {},
+    });
+  }
+  const old = rows.filter((r) => !isMainRow(r)).map((r) => r.id);
+  if (old.length) await repo.deleteChapters(old);
+  const ruRows = await repo.tellerRuChapters(key.familyId, key.storytellerId);
+  const next = nextChapter(key.block, ruRows, ORDER);
+  const stale = Boolean(next && linkable(next.block) && isShownChapter(next) && next.text?.trim() && (next.link_hash ?? null) !== NO_LINK);
+  return { unit: "assemble", status: "rejected", more: false, note: "рассказов в разделе не осталось — глава снята с показа", ...(stale && next ? { also: { ...key, block: next.block } } : {}) };
+}
+
 /** Один шаг сборки главы. Идемпотентен: те же истории → тот же хэш → шаг берётся из кэша или пропускается. */
 export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: ChapterKey, o: { deadline?: number } = {}): Promise<UnitResult> {
   if (!(LIFE_BLOCKS as readonly string[]).includes(key.block)) return { unit: "—", status: "нет такого раздела", more: false };
@@ -317,7 +362,11 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
   const loaded = await loadSource(repo, key);
   if (!loaded) return { unit: "—", status: "нет семьи или рассказчика", more: false };
   const { src } = loaded;
-  if (!src.stories.length) return { unit: "—", status: "нет готовых историй", more: false, ...(loaded.active ? { waiting: true as const } : {}) };
+  if (!src.stories.length) {
+    // Q2 (#1142, флаг assembler_q1): все рассказы раздела ушли в другие разделы (по субъекту) — прежняя глава не показывается
+    const emptied = loaded.active ? null : await hideEmptied(repo, key, loaded);
+    return emptied ?? { unit: "—", status: "нет готовых историй", more: false, ...(loaded.active ? { waiting: true as const } : {}) };
+  }
   if (loaded.active) return { unit: "—", status: "история раздела ещё в конвейере", more: false, waiting: true };
   const hash = sourceHash(src);
   const rows = await rowsOf(repo, key);
@@ -980,7 +1029,7 @@ async function linkUnit(
  * #677: разделы, связанные кусками с недавно изменёнными рассказами. Для рассказчиков из newest читаем рассказы с разметкой: рассказ с куском в раздел T изменился → T «изменился» тогда же; в разделе T изменился
  * рассказ → раздел рассказа с куском в T «изменился» тогда же. Колонки touched ещё нет / ошибка — ничего не добавляем.
  */
-async function addFragmentNeighbours(repo: BookRepo, newest: Map<string, { key: ChapterKey; at: string }>, now: number): Promise<void> {
+async function addFragmentNeighbours(repo: BookRepo, newest: Map<string, { key: ChapterKey; at: string }>, now: number, labs: ReadonlyMap<string, readonly string[]> = new Map()): Promise<void> {
   const tellers = [...new Set([...newest.values()].map((v) => v.key.storytellerId))];
   if (!tellers.length) return;
   try {
@@ -1013,6 +1062,20 @@ async function addFragmentNeighbours(repo: BookRepo, newest: Map<string, { key: 
         if (r.updated_at > since && (hasChapter.has(keyOf(target)) || snapshot.has(keyOf(target)) || expects.has(keyOf(target)))) bump(target, r.updated_at);
         const changed = snapshot.get(keyOf(target));
         if (changed) bump(home, changed);
+      }
+    }
+    // Q2 (#1142, флаг assembler_q1): рассказ, перенесённый по субъекту, разметки touched не имеет — rows его не видит. Раздел-получатель
+    // берём из scores.fragments.out главы-источника (раскладка записала туда блок получателя) и будим тогда же, когда
+    // изменился раздел-источник: так же, как раздел куска. Источник пересобирается по своему рассказу (он в его разделе).
+    for (const c of chapters) {
+      const out = (c.scores as { fragments?: { out?: unknown } } | null)?.fragments?.out;
+      if (!Array.isArray(out)) continue;
+      const home = { familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block };
+      const changed = snapshot.get(keyOf(home));
+      if (!changed || !flag("assembler_q1", { familyId: c.family_id, labs: labs.get(c.family_id) ?? [] })) continue;
+      for (const p of out) {
+        const block = (p as { block?: LifeBlock }).block;
+        if (block && block !== c.block && (LIFE_BLOCKS as readonly string[]).includes(block)) bump({ ...home, block }, changed);
       }
     }
   } catch {
@@ -1058,13 +1121,17 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
   }
   const families = [...new Set([...newest.values()].map((v) => v.key.familyId))];
   const langs = new Map<string, BookLang[]>();
+  const labs = new Map<string, readonly string[]>();
   if (families.length) {
     // labs и источник — для chapterLangs (подфлаг third_lang, языки kk / смена языков — правило по источнику 2C-5)
-    for (const f of await repo.familiesLangs(families)) langs.set(f.id, chapterLangs(f));
+    for (const f of await repo.familiesLangs(families)) {
+      langs.set(f.id, chapterLangs(f));
+      labs.set(f.id, f.labs ?? []);
+    }
   }
   // #677: глава зависит и от чужих рассказов — кусок из «Корней» о юности меняет главу «Юность»,
   // а первый свой рассказ в «Юности» позволяет унести кусок из «Корней». Такие разделы — тоже «история изменилась».
-  await addFragmentNeighbours(repo, newest, now);
+  await addFragmentNeighbours(repo, newest, now, labs);
   const delay = new Date(now - ASSEMBLE_DELAY_MS).toISOString();
   for (const [id, v] of newest) {
     if (out.has(id) || v.at > delay) continue; // история только что готова — ждём, вдруг сессия продолжается
