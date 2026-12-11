@@ -86,6 +86,11 @@ export interface UnitResult {
   note?: string;
   /** Волна 3a: эта глава готова, а связку СЛЕДУЮЩЕЙ главы пора пересобрать — запустить её шаг */
   also?: ChapterKey;
+  /**
+   * #1151 (флаг assembler_q1): шаг записал в scores.fragments.out этой главы рассказы, перенесённые в другие разделы, — вернуть
+   * разделы-получатели: очередь отмечает их и будит сразу, а не ждёт заход таймера (5–10 мин). Только у семей с флагом.
+   */
+  wake?: ChapterKey[];
   /** Чат T (флаг chapter_fast): истории раздела ещё в конвейере — очередь ждёт их, а не бросает отметку */
   waiting?: true;
 }
@@ -309,6 +314,16 @@ async function markChecked(repo: BookRepo, key: ChapterKey, row: Pick<BookChapte
   }
 }
 
+/**
+ * #1151 (флаг assembler_q1): разделы-получатели рассказов, которые раскладка унесла из этой главы (scores.fragments.out), —
+ * без самого раздела и повторов. Без флага (src.q1) и без унесённого — undefined: поведение прежнее, получатель ждёт таймер.
+ */
+function receiversOf(key: ChapterKey, loaded: Loaded): { wake: ChapterKey[] } | Record<string, never> {
+  if (!loaded.src.q1) return {};
+  const blocks = [...new Set((loaded.fragments?.out ?? []).map((p) => p.block))].filter((b) => b !== key.block && (LIFE_BLOCKS as readonly string[]).includes(b));
+  return blocks.length ? { wake: blocks.map((block) => ({ ...key, block })) } : {};
+}
+
 /** Q2 (#1142): причина в checks главы, снятой с показа, — в разделе не осталось рассказов. */
 export const EMPTIED_NOTE = "в разделе не осталось рассказов: все перенесены в другие разделы по субъекту (#1142) — глава не показывается";
 
@@ -351,7 +366,7 @@ async function hideEmptied(repo: BookRepo, key: ChapterKey, loaded: Loaded): Pro
   const ruRows = await repo.tellerRuChapters(key.familyId, key.storytellerId);
   const next = nextChapter(key.block, ruRows, ORDER);
   const stale = Boolean(next && linkable(next.block) && isShownChapter(next) && next.text?.trim() && (next.link_hash ?? null) !== NO_LINK);
-  return { unit: "assemble", status: "rejected", more: false, note: "рассказов в разделе не осталось — глава снята с показа", ...(stale && next ? { also: { ...key, block: next.block } } : {}) };
+  return { unit: "assemble", status: "rejected", more: false, note: "рассказов в разделе не осталось — глава снята с показа", ...(stale && next ? { also: { ...key, block: next.block } } : {}), ...receiversOf(key, loaded) };
 }
 
 /** Один шаг сборки главы. Идемпотентен: те же истории → тот же хэш → шаг берётся из кэша или пропускается. */
@@ -400,7 +415,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         const old = rows.filter((r) => r.lang !== base).map((r) => r.id);
         if (old.length) await repo.deleteChapters(old);
         // #548: у раздела «Слова внукам» дальше — перевод «Наказа» (фразы берутся из историй, глава для этого не нужна)
-        return { unit: "assemble", status: "rejected", more: key.block === "legacy", note: "мало слов рассказчика — без модели" };
+        return { unit: "assemble", status: "rejected", more: key.block === "legacy", note: "мало слов рассказчика — без модели", ...receiversOf(key, loaded) };
       }
       const res = await assembleOnce(rec.ai, src, null, opts);
       const status = res.checks.ok ? "checking" : res.checks.retryNote ? "assembling" : "rejected";
@@ -419,14 +434,14 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // переводы старого текста главы больше не годятся (и прежняя главная строка, если язык оригинала сменился)
       const stale = rows.filter((r) => r.lang !== base).map((r) => r.id);
       if (stale.length) await repo.deleteChapters(stale);
-      return { unit: "assemble", status, more: status !== "rejected" || key.block === "legacy" };
+      return { unit: "assemble", status, more: status !== "rejected" || key.block === "legacy", ...receiversOf(key, loaded) };
     }
     // 2. повтор с замечанием проверок (один)
     if (ru.status === "assembling") {
       const note = ru.checks.filter((c) => c.severity === "fail").map((c) => `• ${c.detail}`).join("\n").slice(0, 1200);
       if (ru.attempts >= 2 || !note) {
         await upsert(repo, key, base, { status: "rejected", source_hash: hash });
-        return { unit: "retry", status: "rejected", more: key.block === "legacy" };
+        return { unit: "retry", status: "rejected", more: key.block === "legacy", ...receiversOf(key, loaded) };
       }
       const res = await assembleOnce(rec.ai, src, note, opts);
       const fails = (cs: { severity: string }[]) => cs.filter((c) => c.severity === "fail").length;
@@ -441,7 +456,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         status,
         scores: { ...(better ? res.checks.scores : ru.scores), models: { assemble: rec.models.assemble }, attempts: 2, ...(base !== "ru" ? { origin: base } : {}), ...(loaded.fragments ? { fragments: loaded.fragments } : {}) },
       });
-      return { unit: "retry", status, more: status === "checking" || key.block === "legacy" };
+      return { unit: "retry", status, more: status === "checking" || key.block === "legacy", ...receiversOf(key, loaded) };
     }
     // 3. оценщик «Связности» — другая модель (маршрут judge: gpt-5.4-mini → Flash → Flash-Lite), видит пары «вопрос → ответ».
     // #498: модель, которая собрала главу, из маршрута оценщика исключаем — оценщик ≠ сборщик при любом резерве.
