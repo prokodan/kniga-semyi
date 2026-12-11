@@ -317,13 +317,15 @@ describe("#1067: вход на глобальном хосте не выдаёт
   });
 
   it("билет: подделка, чужой регион, истёкший срок — не открываются", () => {
-    const t = sealHandoff(AUTH_PEPPER, { token: "tok", region: "kz1", exp: 2_000, bind: "b" });
-    expect(openHandoff(AUTH_PEPPER, t, "kz1", 1_000)).toEqual({ token: "tok", bind: "b" });
+    // токен — длинная метка: «tok» из трёх букв случайно встречался в base64url шифртекста (плавающий тест, А6-1)
+    const tok = "plain-session-token-marker";
+    const t = sealHandoff(AUTH_PEPPER, { token: tok, region: "kz1", exp: 2_000, bind: "b" });
+    expect(openHandoff(AUTH_PEPPER, t, "kz1", 1_000)).toEqual({ token: tok, bind: "b" });
     expect(openHandoff(AUTH_PEPPER, t, "eu", 1_000)).toBeNull();
     expect(openHandoff(AUTH_PEPPER, t, "kz1", 2_000)).toBeNull();
     expect(openHandoff(`${AUTH_PEPPER}x`, t, "kz1", 1_000)).toBeNull();
     expect(openHandoff(AUTH_PEPPER, `${t.slice(0, -2)}AA`, "kz1", 1_000)).toBeNull();
-    expect(t).not.toContain("tok");
+    expect(t).not.toContain(tok);
   });
 });
 
