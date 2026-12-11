@@ -18,6 +18,7 @@ const store = new EncryptedObjectStore(inner, {
   active: true,
 });
 
+vi.mock("server-only", () => ({})); // маршруты теперь тянут lib/observability/server (Т12, #1132)
 vi.mock("@/lib/db/storage/server", () => ({ objectStore: () => store, objectStoreFor: () => store }));
 
 const { GET, HEAD } = await import("./[token]/route");

@@ -414,7 +414,7 @@ function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boole
         {o.discount_kzt > 0 ? <span className="text-sm text-muted"> (скидка и зачёт {formatKzt(o.discount_kzt)})</span> : null}
         {o.paid_at ? <span className="text-sm text-muted"> · {dayRu(o.paid_at)}</span> : null}
       </p>
-      {o.status === "paid" || o.status === "refunded" ? (
+      {o.status === "paid" || o.status === "partially_refunded" || o.status === "refunded" ? (
         <details className="text-sm" data-testid="receipt">
           <summary className="min-h-12 cursor-pointer py-3 text-ink-soft underline underline-offset-4">{demo ? "Демо-чек" : "Чек"}</summary>
           <div className="flex flex-col gap-1 rounded-card bg-paper-deep p-3 text-ink">
@@ -428,19 +428,20 @@ function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boole
             ))}
             {o.discount_kzt > 0 && <p>Скидка и зачёт: −{formatKzt(o.discount_kzt)}</p>}
             <p className="font-semibold">Итого: {formatKzt(o.amount_kzt)}</p>
+            {o.status === "partially_refunded" && o.refunded_kzt > 0 && <p>Возвращено {formatKzt(o.refunded_kzt)} — книга и права остаются</p>}
             {o.refunded_at && <p>Деньги возвращены {dayRu(o.refunded_at)}</p>}
           </div>
         </details>
       ) : null}
-      {o.refund_requested_at && o.status === "paid" ? (
+      {o.refund_requested_at && (o.status === "paid" || o.status === "partially_refunded") ? (
         <p className="rounded-card bg-paper-deep p-3 text-sm text-ink" data-testid="refund-requested">
           Заявка на возврат отправлена {dayRu(o.refund_requested_at)}. Мы ответим на почту.
         </p>
-      ) : owner && o.status === "paid" && printLocked ? (
+      ) : owner && (o.status === "paid" || o.status === "partially_refunded") && printLocked ? (
         <p className="text-sm text-muted" data-testid="refund-locked">
           {IN_PRINT_REFUND_RU}
         </p>
-      ) : owner && o.status === "paid" ? (
+      ) : owner && (o.status === "paid" || o.status === "partially_refunded") ? (
         <details className="text-sm">
           <summary className="min-h-12 cursor-pointer py-3 text-ink-soft underline underline-offset-4" data-testid="refund-open">
             Запросить возврат

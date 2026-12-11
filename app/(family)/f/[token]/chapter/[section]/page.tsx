@@ -17,6 +17,8 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { getFamilyByToken } from "@/lib/db/access";
 import { LinkNotFound } from "../../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { shortFamilyId } from "@/lib/observability/scrub";
+import { ClientFamily } from "@/app/_ui/ClientFamily";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
@@ -42,5 +44,10 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
       pollBackoff: flag("poll_backoff", { familyId: fv.family.id, labs: fv.family.labs ?? null }),
     };
   }
-  return <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} />;
+  return (
+    <>
+      <ClientFamily id={shortFamilyId(fv.family.id)} />
+      <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} />
+    </>
+  );
 }

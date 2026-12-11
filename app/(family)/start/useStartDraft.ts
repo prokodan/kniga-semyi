@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef } from "react";
 import {
   blobToDataUrl,
   checkedBeforeHydration,
+  selectedBeforeHydration,
   clearDrafts,
   dataUrlToBlob,
   draftKey,
@@ -17,6 +18,7 @@ import {
   savePhoto,
   typedBeforeHydration,
   type CheckFieldLike,
+  type SelectFieldLike,
   type EarlyCheck,
   type StartDraft,
   type TextFieldLike,
@@ -49,7 +51,10 @@ export function useStartDraft({
     keyRef.current = key;
     // #819: читаем DOM до любых setState — после ререндера React вернёт в поля серверные значения
     const form = formRef.current;
-    const early = form ? typedBeforeHydration(Array.from(form.elements) as unknown as TextFieldLike[]) : {};
+    // #1063: и выпадающие списки (регион) — тем же приёмом: значение выбрано до гидрации, onChange не звался
+    const early = form
+      ? { ...typedBeforeHydration(Array.from(form.elements) as unknown as TextFieldLike[]), ...selectedBeforeHydration(Array.from(form.elements) as unknown as SelectFieldLike[]) }
+      : {};
     const earlyChecks = form ? checkedBeforeHydration(Array.from(form.elements) as unknown as CheckFieldLike[]) : [];
     const d = loadDraft(key);
     if (d) {

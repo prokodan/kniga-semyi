@@ -4,6 +4,7 @@
 import { isLab } from "@/app/admin/ai/_lib/session";
 import { chooseTake } from "@/lib/voice/synth";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     return ok ? json({ ok: true, take }) : json({ ok: false, error: "not_found", message: "Не нашли фразу — обновите страницу." }, 404);
   } catch (e) {
     console.error("[voice/take]", e instanceof Error ? e.message : e);
+    reportServerError(e, "voice-take", { route: "/api/voice/take" });
     return json({ ok: false, error: "internal", message: "Не удалось сохранить — попробуйте ещё раз." }, 500);
   }
 }

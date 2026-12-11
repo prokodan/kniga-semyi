@@ -99,6 +99,28 @@ function limitAlerts(kind: "db" | "storage", used: number, cap: number): Alert[]
   return [];
 }
 
+/**
+ * Т12 (#1128): тревоги по досылке записей глобального индекса. Источник — /api/health своей выкладки (`regions.index_retry`):
+ *  · dead за сутки > 0 — запись так и не дошла: ссылка или вход этой семьи на глобальном хосте не работают (критично);
+ *  · в очереди есть недосланное, и самому старому больше ALERTS.indexRetryMin минут — глобальный хост недоступен дольше часа.
+ * Нет поля (флаг regions_v1 выключен, очередь не ответила) — молчим. Только числа, без семей.
+ */
+export function indexRetryAlerts(json: Record<string, unknown> | null | undefined): Alert[] {
+  const r = (json?.regions as { index_retry?: { pending?: unknown; oldest_min?: unknown; dead_day?: unknown } | null } | undefined)?.index_retry;
+  if (!r || typeof r !== "object") return [];
+  const out: Alert[] = [];
+  const dead = Number(r.dead_day ?? 0);
+  const pending = Number(r.pending ?? 0);
+  const oldest = typeof r.oldest_min === "number" ? r.oldest_min : null;
+  if (dead > 0) {
+    out.push({ key: "index_retry_dead", critical: true, text: `🧭 Запись глобального индекса так и не дошла (досылка сдалась) за сутки: <b>${dead}</b> — ссылка или вход этой семьи на глобальном хосте не работают` });
+  }
+  if (pending > 0 && oldest !== null && oldest >= ALERTS.indexRetryMin) {
+    out.push({ key: "index_retry", critical: false, text: `🧭 Записи глобального индекса не дослано дольше ${ALERTS.indexRetryMin} мин: <b>${pending}</b>, самая старая — ${oldest} мин (глобальный хост недоступен?)` });
+  }
+  return out;
+}
+
 /** Что сейчас не так. Нет данных по пункту — пункт молчит (не гадаем). */
 export function evaluateAlerts(i: AlertInput): Alert[] {
   const out: Alert[] = [];
@@ -165,6 +187,9 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
     const n = i.jobs?.deadKinds?.[kind] ?? 0;
     if (n > 0) out.push({ key: `jobs_dead:${kind}`, critical: false, text: `☠️ Задания «${label}» (${e(kind)}) ушли в dead за сутки: <b>${n}</b> — человеку показано «не получилось»` });
   }
+
+  // Т12 (#1128): запись глобального индекса из региона не дослана (health.regions.index_retry — только числа)
+  out.push(...indexRetryAlerts(h?.json));
 
   // А6-2 (#1116): переезды семей — обезличенно, только числа; подробности — карточка семьи в суперадминке
   const mv = i.moves;

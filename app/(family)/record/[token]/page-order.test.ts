@@ -49,7 +49,10 @@ const view = (stories: unknown[] = []) => ({
 
 async function render(searchParams: Record<string, string> = {}) {
   const el = await RecordPage({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(searchParams) });
-  return (el as { type: unknown }).type;
+  const { type, props } = el as { type: unknown; props: { children?: unknown } };
+  if (type !== Symbol.for("react.fragment")) return type;
+  // Т12 (#1131): запись теперь — фрагмент «ClientFamily + RecordFlow»; сравниваем с самим экраном записи
+  return (Array.isArray(props.children) ? props.children : [props.children]).map((c) => (c as { type?: unknown } | null)?.type).find((t) => t === RecordFlow);
 }
 
 describe("/record: согласие раньше приветствия (#951)", () => {

@@ -3,7 +3,7 @@ import "server-only";
 // adminPrivacy(): показ страницы при открытом доступе пишет `read` в журнал семьи (по странице, не по запросу). Журнал — до
 // показа: не записалось — данные семей на странице скрыты (revealed пуст), страница показывает причину.
 import { headers } from "next/headers";
-import { appendAccessLog } from "@/lib/db/access-log";
+import { appendAccessLog, recentRead } from "@/lib/db/access-log";
 import { logPageReads, type ReadPage } from "@/lib/privacy/reads";
 import { staffOn } from "@/lib/staff/server";
 import { clientIp } from "../ai/_lib/attempts";
@@ -29,7 +29,7 @@ export async function adminPrivacyFor(page: ReadPage, o: { only?: readonly strin
   if (ids.length === 0) return { ...privacy, logFailed: false };
   const actorId = await adminActorId();
   const r = await logPageReads(
-    { append: appendAccessLog, actorKind: actorId.startsWith("admin:") ? "operator" : "superadmin", actorId, ipHash: ipHash(clientIp(await headers())) },
+    { append: appendAccessLog, recent: recentRead, actorKind: actorId.startsWith("admin:") ? "operator" : "superadmin", actorId, ipHash: ipHash(clientIp(await headers())) },
     page,
     ids,
   );

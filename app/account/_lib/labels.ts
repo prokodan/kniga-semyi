@@ -95,6 +95,7 @@ export function resourceRu(resource: string | null): string | null {
 
 export const ORDER_STATUS_RU: Record<string, string> = {
   paid: "оплачен",
+  partially_refunded: "возвращена часть денег",
   refunded: "деньги возвращены",
   pending: "ждёт оплаты",
 };

@@ -3,6 +3,7 @@
 import { FeedbackError, parseFeedback } from "@/app/admin/reviews/_lib/core";
 import { openReview, reviewStore } from "@/app/admin/reviews/_lib/store";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof FeedbackError) return json(400, { error: "bad_request", message: e.message });
     console.error(`[review] ссылка ${linkId?.slice(0, 8) ?? "?"}:`, e instanceof Error ? e.message : e);
+    reportServerError(e, "review", { route: "/api/review" });
     return json(500, { error: "server_error" });
   }
 }

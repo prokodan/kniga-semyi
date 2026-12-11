@@ -4,6 +4,7 @@ import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -32,6 +33,7 @@ async function handle(req: Request) {
     return json({ ok: true, ...r, ms: Date.now() - started });
   } catch (e) {
     console.error("[alerts]", (e as Error).message.slice(0, 200));
+    reportServerError(e, "cron-alerts", { route: "/api/cron/alerts" });
     return json({ error: "internal" }, 500);
   }
 }

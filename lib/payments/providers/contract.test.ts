@@ -162,6 +162,23 @@ for (const [name, make] of Object.entries(HARNESSES)) {
       expect(s.store.events.filter((e) => e.kind === "refunded")).toHaveLength(1);
     });
 
+    it("Т12 (#1126): частичный возврат — partially_refunded, право остаётся; повтор оборванного вызова — один возврат; остаток — refunded", async () => {
+      const s = setup();
+      const { order, start } = await s.start();
+      await s.deliver(s.h.paid(order, start));
+      const part = await s.p.refund(order.id, "defect", 4_900, "operator:test");
+      expect(part).toMatchObject({ status: "partially_refunded", refunded_kzt: 4_900 });
+      expect(await s.p.rightState(FAM, "book")).toBe("active");
+      expect((await s.h.provider.status(order.provider_ref!)) === "refunded").toBe(false); // у банка платёж не закрыт целиком
+      // та же сумма ещё раз — новый возврат (другой ключ), не повтор: у банка уже 2 × 4 900
+      expect((await s.p.refund(order.id, "defect", 4_900)).refunded_kzt).toBe(9_800);
+      const rest = await s.p.refund(order.id, "defect");
+      expect(rest).toMatchObject({ status: "refunded", refunded_kzt: order.amount_kzt });
+      expect(await s.p.rightState(FAM, "book")).toBe("revoked");
+      expect(s.store.refunds.map((r) => r.amount_kzt)).toEqual([4_900, 4_900, order.amount_kzt - 9_800]);
+      expect(new Set(s.store.refunds.map((r) => r.provider_refund_id)).size).toBe(3);
+    });
+
     it("режим заказа — от провайдера: демо и тестовый стенд → mode=demo (в выручку не попадают)", async () => {
       const s = setup();
       const { order } = await s.start();

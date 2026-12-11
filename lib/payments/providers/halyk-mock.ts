@@ -96,6 +96,9 @@ export function createHalykMock(o: HalykMockOptions): HalykMock {
       if (rf && method === "POST") {
         const id = decodeURIComponent(rf[1]!);
         const inv = [...invoices.values()].find((x) => x.tx?.id === id);
+        // externalID — ключ повтора: тот же возврат банк не проводит второй раз (отвечает 200, как и в первый)
+        const ext = url.searchParams.get("externalID");
+        if (inv?.tx && ext && refunds.some((r) => r.txId === id && r.externalID === ext)) return new Response(null, { status: 200 });
         if (!inv?.tx || inv.tx.statusName !== "CHARGE") return json(400, { code: 100, message: "" });
         const a = url.searchParams.get("amount");
         const want = a == null ? inv.tx.amountTiyn - inv.tx.refundedTiyn : protocolToTiyn(a);

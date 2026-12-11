@@ -81,6 +81,8 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "orders", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "entitlements", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "payment_events", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" }, dropId: true },
+  // Т12 (#1126): возвраты заказа — копируются вместе с заказом (id строки неизменен: provider_refund_id уникален по заказу)
+  { name: "refunds", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" } },
   { name: "ai_usage", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
   { name: "access_log", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
   { name: "product_events", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },

@@ -5,6 +5,7 @@ import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { continueTale2, dueTales2 } from "@/lib/tale";
 import { fireTale, TALE_CHAIN_HEADER } from "@/lib/tale/fire";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -67,6 +68,7 @@ async function handle(req: Request) {
     return json({ ok: true, dry_run: dry, due: due.map(short), ms: Date.now() - started });
   } catch (e) {
     console.error("[tale] сервер:", (e as Error).message);
+    reportServerError(e, "cron-tale", { route: "/api/cron/tale" });
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
   }
 }

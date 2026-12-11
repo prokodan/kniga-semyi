@@ -12,6 +12,7 @@ import { flagsOn } from "@/lib/flags";
 import { mailDriver, mailMode } from "@/lib/mail";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
+import { indexRetryStats } from "@/lib/db/region-index";
 import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
 import { keystoreIsolation, type KeystoreIsolation } from "@/lib/db/keys/isolation";
@@ -90,6 +91,9 @@ export async function GET(req: Request) {
     sqlState = { error: "fetch_failed" };
   }
 
+  // Т12 (#1128): сколько записей глобального индекса не дослано (задание region_index.write) — только числа; тревога бота — lib/bot/alerts.ts
+  const indexRetry = db && dbStatus === "ok" ? await indexRetryStats() : null;
+
   const ok = dbStatus !== "error";
   // #211: окружение и куда смотрит база — чтобы с телефона отличить прод от превью (staging).
   const vercelEnv = env.vercelEnv();
@@ -137,7 +141,7 @@ export async function GET(req: Request) {
       commit: hosting.commit(),
       region: hosting.region(),
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
-      regions: regionsHealth(),
+      regions: { ...regionsHealth(), index_retry: indexRetry },
       // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
       files_enc: await filesEncHealth(new URL(req.url).searchParams.get("deep") === "1"),
       latency_ms: Date.now() - started,

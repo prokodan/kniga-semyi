@@ -1,7 +1,7 @@
 name: e2e-scope
 description: >-
   CI-диета, этап 2 (#934, чат Т8): какие проекты Playwright гнать в job e2e. Ядро идёт всегда: setup, iphone (все
-  *.family.spec.ts, кроме голосовых, и center), saas (saas.journey, iPhone), saas-supabase-js (saas.journey, без repo_sql), admin, staff (суперадминка, А5-2, идёт после admin).
+  *.family.spec.ts, кроме голосовых, и center), saas (saas.journey, iPhone), saas-supabase-js (saas.journey, без repo_sql), admin, admin-perf (Т12, #1064: замер /admin/families при CPU ×4, Chromium), staff (суперадминка, А5-2, идёт после admin).
   Дорогое добавляется по путям изменённых файлов PR или по метке `e2e-full`:
     • iphone-voice (question-voice и voice-sync — ≈ 43 % времени iphone) — lib/voice, app/api/voice, рекордер, запись, lib/interview,
       content/questions;
@@ -31,7 +31,7 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         set -uo pipefail
-        ALL="iphone iphone-voice pixel ipad screens tablet-ipad tablet-android admin staff saas saas-supabase-js"
+        ALL="iphone iphone-voice pixel ipad screens tablet-ipad tablet-android admin admin-perf staff saas saas-supabase-js"
         full=0; reason=""
         want_pixel=0; want_kiosk=0; want_voice=0
         if [ "$EVENT" != "pull_request" ] || [ -z "$PR" ]; then
@@ -58,7 +58,7 @@ runs:
           scope=full
           set -- $ALL
         else
-          set -- iphone admin staff saas saas-supabase-js
+          set -- iphone admin admin-perf staff saas saas-supabase-js
           scope=core
           if [ "$want_voice" = 1 ]; then set -- "$@" iphone-voice; scope="$scope+voice"; fi
           if [ "$want_pixel" = 1 ]; then set -- "$@" pixel; scope="$scope+pixel"; fi

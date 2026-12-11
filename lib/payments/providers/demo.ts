@@ -7,10 +7,10 @@
 //              instant — «paid» (провайдер «подтвердил бы» платёж, уведомление потерялось по дороге),
 //              redirect — «failed» (человек не дошёл до страницы оплаты за отведённое время; поздняя оплата всё равно пройдёт:
 //              failed → paid разрешён);
-//   refund   → «возврат проведён» сразу.
+//   refund   → «возврат проведён» сразу (Т12: любая целая сумма > 0, в том числе частичная; тот же ключ — тот же id возврата).
 // Секрет — DEMO_PAY_SECRET (или CRON_SECRET); подпись демо не защищает деньги (их нет), она проверяет, что путь
 // «уведомление → статус → права» тот же, что у настоящего провайдера.
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { CreatePaymentInput, CreatePaymentResult, PaymentProvider, ProviderEvent, WebhookInput } from "../port";
 
 export type DemoFlow = "instant" | "redirect";
@@ -91,8 +91,10 @@ export function createDemoProvider(o: DemoOptions): DemoProvider {
     async status() {
       return o.flow === "instant" ? "paid" : "failed";
     },
-    async refund() {
-      return { providerRefundId: `demo_refund_${randomUUID()}`, status: "done" };
+    async refund(r: { providerRef: string; amountKzt: number; reason: string; idempotencyKey?: string }) {
+      if (!Number.isInteger(r.amountKzt) || r.amountKzt <= 0) throw new Error("demo: сумма возврата — целое число тенге больше нуля");
+      const id = r.idempotencyKey ? createHash("sha256").update(`demo:refund:${r.providerRef}:${r.idempotencyKey}`).digest("hex").slice(0, 32) : randomUUID();
+      return { providerRefundId: `demo_refund_${id}`, status: "done" };
     },
     event: (b) => demoEvent(o.secret, b),
   };

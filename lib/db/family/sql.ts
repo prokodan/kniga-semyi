@@ -310,6 +310,25 @@ export async function sqlAppendAccessLog(db: DbOrTx, row: Record<string, unknown
   }
 }
 
+/** Т12 (А5-2, шум журнала): есть ли строка `read` этого сотрудника по этой семье и разделу с момента since (индекс family_id, at). */
+export async function sqlRecentRead(db: DbOrTx, k: { actor_id: string; family_id: string; resource: string }, since: string): Promise<boolean> {
+  try {
+    const r = await db
+      .selectFrom("access_log")
+      .select("id")
+      .where("family_id", "=", k.family_id)
+      .where("at", ">=", since)
+      .where("action", "=", "read")
+      .where("actor_id", "=", k.actor_id)
+      .where("resource", "=", k.resource)
+      .limit(1)
+      .executeTakeFirst();
+    return Boolean(r);
+  } catch {
+    throw new Error("access_log");
+  }
+}
+
 /** А5-2 (#1120): действие и семья строк журнала с момента since (для суточной сводки бота; без ролей, причин и сотрудников). */
 export async function sqlAccessRowsSince(db: DbOrTx, since: string, limit: number): Promise<{ action: string; family_id: string | null }[]> {
   try {
