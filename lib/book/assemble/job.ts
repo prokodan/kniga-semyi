@@ -240,13 +240,15 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
     return list.filter((t, i) => list.findIndex((u) => u.item === t.item && u.quote.start === t.quote.start && u.quote.end === t.quote.end) === i);
   };
   const tellerStories: TellerStory[] = textsAll.map((s) => ({ ...toSource(s, originOf(s.block!)), block: s.block!, touched: touchedOf(s.id) }));
-  const pieces = chapterPieces(key.block, tellerStories, { question: (q) => bank.get(q) ?? "", originOf });
+  // Чат Q1 (флаг assembler_q1, #1083 #1084 #1085): раздел по субъекту истории и правки главы кодом (q1.ts, subject.ts)
+  const q1 = flag("assembler_q1", { familyId: fam.id, labs: fam.labs });
+  const pieces = chapterPieces(key.block, tellerStories, { question: (q) => bank.get(q) ?? "", originOf, ...(q1 ? { q1 } : {}) });
   const stories: SourceStory[] = pieces.stories;
   const fragments: Loaded["fragments"] = pieces.in.length || pieces.out.length || pieces.kept.length ? { in: pieces.in, out: pieces.out, kept: pieces.kept.slice(0, 20) } : undefined;
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
-    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin === "kk" ? { lang: "kk" as const } : {}) },
+    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin === "kk" ? { lang: "kk" as const } : {}), ...(q1 ? { q1 } : {}) },
     origin,
     langs: chapterLangs(fam),
     entities,

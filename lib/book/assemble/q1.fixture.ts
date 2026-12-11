@@ -7,7 +7,7 @@ import type { AiOutput } from "@/lib/ai/types";
 import type { LifeBlock } from "@/lib/types";
 import type { Touched } from "./fragments";
 import type { TellerStory } from "./multi-topic";
-import type { ChapterSource, SourceStory } from "./source";
+import { orderStories, type ChapterSource, type SourceStory } from "./source";
 
 const at = (n: number) => new Date(Date.UTC(2026, 11, 11, 10, n)).toISOString();
 
@@ -69,15 +69,16 @@ export const V1083_OUT: AiOutput<"assemble"> = {
 
 /** «Детство»: пять коротких ответов — по одной-две фразы. */
 export const V1085_STORIES: SourceStory[] = [
-  vStory("s1", "childhood-01", "Жили в бараке у станции, две комнаты на семью."),
-  vStory("s2", "childhood-02", "Играли в лапту и в классики, с соседскими девчонками."),
-  vStory("s3", "childhood-03", "Воду носила с колонки, два ведра на коромысле."),
-  vStory("s4", "childhood-04", "Раз провалилась под лёд на речке, брат вытащил."),
-  vStory("s5", "childhood-05", "Ближе всех была бабушка, она меня и растила."),
+  vStory("c1", "childhood-01", "Жили в бараке у станции, две комнаты на семью."),
+  vStory("c2", "childhood-02", "Играли в лапту и в классики, с соседскими девчонками."),
+  vStory("c3", "childhood-03", "Воду носила с колонки, два ведра на коромысле."),
+  vStory("c4", "childhood-04", "Раз провалилась под лёд на речке, брат вытащил."),
+  vStory("c5", "childhood-05", "Ближе всех была бабушка, она меня и растила."),
 ];
 
+/** Ответ модели: по части на ответ (номера s1… — в порядке главы, как их видит модель). */
 export const V1085_OUT: AiOutput<"assemble"> = {
-  parts: V1085_STORIES.map((s) => ({ stories: [s.id], text: s.text, ladder: false })),
+  parts: orderStories(V1085_STORIES).map((s, i) => ({ stories: [`s${i + 1}`], text: s.text, ladder: false })),
   epigraph: "Воду носила с колонки, два ведра на коромысле.",
   subtitle: "Два ведра на коромысле",
 };

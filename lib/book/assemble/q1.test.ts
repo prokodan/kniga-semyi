@@ -1,12 +1,15 @@
 // Чат Q1 (#1083 #1084 #1085, флаг assembler_q1): кейсы находок Данила со staging 11.12 на вымышленной рассказчице
 // (q1.fixture.ts). На main до правки — красные; с флагом — зелёные; без флага поведение прежнее.
 import { describe, expect, it } from "vitest";
+import { runTailCases } from "@/eval/assembler-cases";
 import { outputSchemas } from "@/lib/ai/types";
 import { checkChapter, compose, readerText, type ChapterParagraph } from "./checks";
 import { splitSentences, tokens } from "./metrics";
 import { chapterPieces, sentenceLedger, type TellerStory } from "./multi-topic";
+import { adjacentRepeats, mergeShort, shortRuns, splitGlued } from "./q1";
+import { subjectOf } from "./subject";
 import { V1083_OUT, V1083_STORIES, V1084_FATHER_WORK, V1084_MOTHER_WITH_FATHER, V1084_OWN_WORK, V1084_ROOTS, V1085_OUT, V1085_STORIES, vSource } from "./q1.fixture";
-import type { ChapterSource } from "./source";
+import { orderStories, type ChapterSource } from "./source";
 
 const q1 = (s: ChapterSource) => ({ ...s, q1: true }) as ChapterSource;
 const prose = (ps: readonly ChapterParagraph[]) => ps.filter((p) => !p.ladder);
@@ -80,11 +83,13 @@ describe("#1085: короткие ответы одной темы — связ�
   it("с флагом: нет трёх коротких абзацев подряд, все ответы на месте и по порядку", () => {
     const c = compose(q1(vSource("childhood", V1085_STORIES)), out());
     expect(shortRun(c.paragraphs)).toBeLessThan(3);
+    // порядок — порядок главы (костяк «Детства»), слова каждого ответа — целиком
+    const order = orderStories(V1085_STORIES);
     const text = c.paragraphs.map((p) => p.text).join(" ");
-    const at = V1085_STORIES.map((s) => text.indexOf(s.text));
+    const at = order.map((s) => text.indexOf(s.text));
     expect(at.every((x) => x >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(c.storyOrder).toEqual(V1085_STORIES.map((s) => s.id));
+    expect(c.storyOrder).toEqual(order.map((s) => s.id));
   });
 
   it("без флага — как было: пять коротких абзацев", () => {
@@ -121,5 +126,75 @@ describe("#1084: раздел — по субъекту истории (о ко�
 
   it("без флага — как было: рассказ об отце в «Работе и деле»", () => {
     expect(chapterPieces("work", all, opts).stories.map((s) => s.id)).toContain("w1");
+  });
+});
+
+describe("Q1: правила без лишних срабатываний", () => {
+  it("subjectOf: о себе, смешанный рассказ и пересказ о родственнике с «я» — раздел не меняется", () => {
+    expect(subjectOf("Я пришла на почту в семьдесят втором. Телеграммы разносила.").kind).toBe("self");
+    expect(subjectOf("Отец мой тоже шахтёр был. А я пошла на почту, телеграммы разносила.").kind).toBe("self");
+    expect(subjectOf("Мама учила меня шить. Я до сих пор шью, внукам платья.").kind).toBe("self");
+    expect(subjectOf("На шахте тридцать лет отработал. Пришёл учеником, ушёл мастером.").kind).toBe("self");
+  });
+
+  it("subjectOf: рассказ о муже — «Любовь и семья», об отце с «он» — «Корни»", () => {
+    expect(subjectOf("Муж мой, Пётр, водителем работал. Муж возил хлеб по сёлам. Он и в метель ездил.")).toEqual({ kind: "kin", role: "spouse", item: "L1" });
+    expect(subjectOf("А көке мой шофёром был. Он на полуторке зерно возил. Он и ночью ездил.")).toEqual({ kind: "kin", role: "father", item: "R4" });
+  });
+
+  it("рассказ о родственнике на вопрос не о рассказчике (коллега, учитель) — на месте", () => {
+    const colleague: TellerStory = { ...V1084_FATHER_WORK, id: "w5", questionId: "work-03", text: "Брат мой со мной на почте работал. Брат был начальником смены. Он нас всех и учил." };
+    const all = [V1084_ROOTS, colleague];
+    expect(chapterPieces("work", all, { question: () => "", q1: true } as never).stories.map((s) => s.id)).toEqual(["w5"]);
+  });
+
+  it("повтор: фраза с новым именем или числом — не повтор; короткая фраза — не повтор", () => {
+    const ps = [
+      { text: "Отец на шахте работал, крепильщиком.", ladder: false, stories: ["a"] },
+      { text: "Отец на шахте работал с Петром Ивановичем. Работал, да.", ladder: false, stories: ["b"] },
+    ];
+    expect(adjacentRepeats(ps)).toEqual([]);
+  });
+
+  it("склейка: абзац одного рассказа не делим; два коротких ответа подряд не делим (их сводит mergeShort)", () => {
+    const stories = [
+      { id: "a", text: "Жили у станции. Отец на шахте работал, мама в столовой." },
+      { id: "b", text: "Играли в лапту." },
+      { id: "c", text: "Воду носила с колонки." },
+    ];
+    expect(splitGlued([{ text: stories[0]!.text, ladder: false, stories: ["a"] }], stories).split).toBe(0);
+    expect(splitGlued([{ text: "Играли в лапту. Воду носила с колонки.", ladder: false, stories: ["b", "c"] }], stories).split).toBe(0);
+  });
+
+  it("сведение: абзацы длинного рассказа и лесенку не сводим; через подзаголовок — тоже", () => {
+    const ps = [
+      { text: "Играли в лапту.", ladder: false, stories: ["b"] },
+      { text: "Ахмет\nЖақсыбек\nБайжан", ladder: true, stories: ["b"] },
+      { text: "Воду носила с колонки.", ladder: false, stories: ["c"] },
+      { text: "Портфель был фанерный.", ladder: false, stories: ["long"] },
+    ];
+    const r = mergeShort(ps, (p) => !p.stories.includes("long"), () => true);
+    expect(r.merged).toBe(0);
+    expect(mergeShort([ps[0]!, ps[2]!], () => true, () => false).merged).toBe(0);
+    expect(mergeShort([ps[0]!, ps[2]!], () => true, () => true).paragraphs.map((p) => p.text)).toEqual(["Играли в лапту. Воду носила с колонки."]);
+  });
+
+  it("метрики eval: shortRuns считает серии из трёх коротких абзацев", () => {
+    const short = { text: "Играли в лапту.", ladder: false };
+    expect(shortRuns([short, short])).toBe(0);
+    expect(shortRuns([short, short, short, short])).toBe(1);
+  });
+});
+
+describe("кейсы eval Q1 (eval/assembler-cases.ts) на тех же главах", () => {
+  const youth = (on: boolean) => readerText(compose(on ? q1(vSource("youth", V1083_STORIES)) : vSource("youth", V1083_STORIES), outputSchemas.assemble.parse(structuredClone(V1083_OUT))));
+  const childhood = (on: boolean) => readerText(compose(on ? q1(vSource("childhood", V1085_STORIES)) : vSource("childhood", V1085_STORIES), outputSchemas.assemble.parse(structuredClone(V1085_OUT))));
+  const run = (block: "youth" | "childhood", text: string) => runTailCases("vera", block, { text, answers: [] }).map((r) => [r.id, r.ok]);
+
+  it("без флага — красные, с флагом — зелёные", () => {
+    expect(run("youth", youth(false))).toEqual([["1083-repeat", false], ["1083-glued", false]]);
+    expect(run("youth", youth(true))).toEqual([["1083-repeat", true], ["1083-glued", true]]);
+    expect(run("childhood", childhood(false))).toEqual([["1085-short", false]]);
+    expect(run("childhood", childhood(true))).toEqual([["1085-short", true]]);
   });
 });

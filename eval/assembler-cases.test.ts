@@ -63,7 +63,7 @@ describe("волна 3a: кейсы хвостов сборщика (#513, #531)
   ].join("\n\n");
 
   it("глава после #511 — три кейса #531 🔴; та же глава после правок кодом (compose) — 🟢", () => {
-    expect(TAIL_CASES.map((c) => c.id)).toEqual(["531-subject", "531-ladder-head", "531-naming", "513-epigraph-childhood", "513-epigraph-love", "513-epigraph-legacy", "782-subtitle-saule-childhood", "782-subtitle-pak-hardship", "616-name-list"]);
+    expect(TAIL_CASES.map((c) => c.id)).toEqual(["531-subject", "531-ladder-head", "531-naming", "513-epigraph-childhood", "513-epigraph-love", "513-epigraph-legacy", "782-subtitle-saule-childhood", "782-subtitle-pak-hardship", "616-name-list", "1083-repeat", "1083-glued", "1085-short", "1084-subject"]);
     const before = runTailCases("saule", "roots", { text: ROOTS_511, answers });
     expect(before.map((x) => [x.id, x.ok])).toEqual([["531-subject", false], ["531-ladder-head", false], ["531-naming", false]]);
     expect(before[0]!.detail).toContain("Тихий, высокий");

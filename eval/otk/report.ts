@@ -10,6 +10,7 @@ import { parseOtkResult, PAIRWISE_AXES, PAIRWISE_AXIS_RU, type OtkPersonaResult 
 import { ACTION_RU, BOOK_VERSION_RU, LEVEL_RU, METHOD_RU, OTK_THRESHOLDS, PERSONA_SET_RU, type PersonaSetId } from "@/lib/otk/spec";
 import { FALLBACK_CALIBRATION, VERDICT_ICON, VERDICT_RU, type Calibration, type Verdict } from "@/lib/otk/stats";
 import { polishMarkdown } from "./polish";
+import { q1Markdown } from "./q1";
 
 export interface QualityReportOptions {
   /** Калибровка шума судьи (eval/otk/calibration.json); нет — запасной допуск, в отчёте пометка «не откалибровано» */
@@ -153,6 +154,9 @@ function markdownOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: 
   // чат D (#850): литературная запись — только когда она была в прогоне (иначе комментарий как раньше)
   const polish = polishMarkdown(results);
   if (polish) L.push(polish);
+  // чат Q1 (#1083 #1084 #1085): повторы соседнего абзаца, «лесенка» коротких абзацев, раздел по субъекту
+  const q1 = q1Markdown(results);
+  if (q1) L.push(q1);
   const live = results.reduce((n, r) => n + r.calls.live, 0);
   const cached = results.reduce((n, r) => n + r.calls.cached, 0);
   const usd = results.map((r) => r.calls.usd).filter((x): x is number => x !== null);

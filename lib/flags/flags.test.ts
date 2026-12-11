@@ -23,7 +23,7 @@ describe("реестр", () => {
 
 describe("чат 2C-7: флаги v2+, режимы и откат удалены", () => {
   it("в реестре только живые флаги; «v1» — не имя флага и не откат", () => {
-    expect([...FLAG_NAMES].sort()).toEqual(["accounts_v1", "bot_v2", "family_region", "files_enc", "jobs_heavy", "jobs_v2", "landing_v3", "lang_change", "lang_kk", "payments_v2", "poll_backoff", "quality_loop", "regions_v1", "repo_sql", "spoken_kk", "spoken_mixed", "staff_v1", "tales_v2", "third_lang"]);
+    expect([...FLAG_NAMES].sort()).toEqual(["accounts_v1", "assembler_q1", "bot_v2", "family_region", "files_enc", "jobs_heavy", "jobs_v2", "landing_v3", "lang_change", "lang_kk", "payments_v2", "poll_backoff", "quality_loop", "regions_v1", "repo_sql", "spoken_kk", "spoken_mixed", "staff_v1", "tales_v2", "third_lang"]);
     expect(isFlagName("v1")).toBe(false);
     // FLAGS_ON=v1 больше ничего не выключает: флаги v2plus включены, как без отката
     expect(flagsOnEnv(envFlags("production", "v1"))).toEqual(flagsOnEnv(envFlags("production", undefined)));
