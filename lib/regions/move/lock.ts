@@ -6,7 +6,7 @@ import "server-only";
 import { regionsRouting } from "@/lib/db";
 import { familyIdByToken } from "@/lib/db/access";
 import { AccessError } from "@/lib/db/family/types";
-import { writeLockedAt } from "@/lib/db/move/rows";
+import { movedTo, writeLockedAt } from "@/lib/db/move/rows";
 import { familyRegion } from "@/lib/db/region-scope";
 import { sqlFor } from "@/lib/db/sql";
 import { MOVING_TEXT } from "./types";
@@ -46,6 +46,22 @@ export async function familyMovingByToken(token: string): Promise<boolean> {
     return familyId ? await familyWriteLocked(familyId) : false;
   } catch {
     return false;
+  }
+}
+
+/**
+ * А6-2 (#1117): семья по этой ссылке переехала из региона этой базы (старая копия, families.moved_to) — регион, куда.
+ * Нужна, пока кэш поиска индекса (60 с) в этом процессе ещё ведёт сюда. Флаг выключен, нет базы или сбой — null.
+ */
+export async function familyMovedToByToken(token: string): Promise<string | null> {
+  if (!regionsRouting()) return null;
+  try {
+    const familyId = await familyIdByToken(token);
+    if (!familyId) return null;
+    const db = sqlFor("move", familyRegion());
+    return db ? await movedTo(db, familyId) : null;
+  } catch {
+    return null;
   }
 }
 

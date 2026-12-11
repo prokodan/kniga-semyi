@@ -24,19 +24,23 @@ export function parseRegionsSecret(raw: string | null | undefined): string | nul
   return v && v.length >= REGIONS_SECRET_MIN_LENGTH ? v : null;
 }
 
-export function signIndexBody(secret: string, body: string, ts: number): string {
-  return createHmac("sha256", secret).update(`v1\n${ts}\n${body}`).digest("hex");
+/**
+ * Подпись тела. domain разделяет назначения одного секрета (А6-2): «v1» — запись индекса (#1095), «peer1» — запросы между
+ * регионами (#1114 п. 1, 4) — подпись одного вида не подходит к другому.
+ */
+export function signIndexBody(secret: string, body: string, ts: number, domain: "v1" | "peer1" = "v1"): string {
+  return createHmac("sha256", secret).update(`${domain}\n${ts}\n${body}`).digest("hex");
 }
 
 export type IndexSignatureCheck = { ok: true } | { ok: false; error: "bad_signature" | "expired" };
 
 /** Проверить подпись запроса: сначала подпись (иначе «expired» подсказал бы, что формат верный), потом срок. */
-export function checkIndexSignature(i: { secret: string; body: string; ts: string | null; signature: string | null; now: number }): IndexSignatureCheck {
+export function checkIndexSignature(i: { secret: string; body: string; ts: string | null; signature: string | null; now: number; domain?: "v1" | "peer1" }): IndexSignatureCheck {
   const ts = Number(i.ts);
   if (!i.ts || !/^\d{10,16}$/.test(i.ts) || !Number.isSafeInteger(ts)) return { ok: false, error: "bad_signature" };
   const sig = i.signature?.trim().toLowerCase() ?? "";
   if (!/^[0-9a-f]{64}$/.test(sig)) return { ok: false, error: "bad_signature" };
-  const want = Buffer.from(signIndexBody(i.secret, i.body, ts), "hex");
+  const want = Buffer.from(signIndexBody(i.secret, i.body, ts, i.domain ?? "v1"), "hex");
   if (!timingSafeEqual(want, Buffer.from(sig, "hex"))) return { ok: false, error: "bad_signature" };
   if (Math.abs(i.now - ts) > INDEX_SIGNATURE_TTL_MS) return { ok: false, error: "expired" };
   return { ok: true };

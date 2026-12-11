@@ -1,6 +1,7 @@
 // Данные бота из базы (#212 → P1a). Принцип приватности №1: отсюда наружу уходят ТОЛЬКО числа и время.
 // Ни одна функция не выбирает name / access_token / тексты историй / контакты — колонки перечислены явно (select("*") нет),
 // и это проверяет тест-сторож (privacy.test.ts): фейковая база отдаёт ровно запрошенные колонки.
+import type { MoveAlertStats } from "@/lib/regions/move/alerts";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SupabaseOpsData } from "@/lib/db/bot/ops-supabase";
 import { SupabaseAnalyticsRepo } from "@/lib/db/analytics/supabase";
@@ -67,6 +68,8 @@ export type Ops = {
   jobs?(now: Date): Promise<JobStats | null>;
   /** #913: счётчик закрытий предохранителя очереди пересборки глав (сколько всего, когда последний раз). null — база не ответила. */
   refreshClosed?(): Promise<RefreshClosed | null>;
+  /** А6-2 (#1116): переезды семей — только числа. null — флаг regions_v1 выключен или нет глобальной базы. */
+  moves?(now: Date): Promise<MoveAlertStats | null>;
   /** Т11 (#1087): озвучки вопросов за сутки — всего и голосом браузера (voice_events). null — замера нет / база не ответила. */
   voiceDay?(): Promise<VoiceDay | null>;
   /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
@@ -101,6 +104,8 @@ export function createOps(
     payments?: () => PaymentsStore | null;
     data?: OpsData | null;
     analytics?: AnalyticsRepo | null;
+    /** А6-2 (#1116): числа по переездам (lib/regions/move/server — грузит index.ts, здесь нет server-only). */
+    moves?: (now: Date) => Promise<MoveAlertStats | null>;
     /** Т11 (#1087): строки замера озвучки за сутки (VoiceStore.eventStats(1)); решает index.ts — здесь нет server-only. */
     voice?: () => Promise<readonly { outcome: string; n: number }[] | null>;
   } = {},
@@ -223,6 +228,9 @@ export function createOps(
     async refreshClosed() {
       if (!data) return null;
       return data.refreshClosed();
+    },
+    async moves(now) {
+      return opts.moves ? opts.moves(now) : null;
     },
     async voiceDay() {
       if (!opts.voice) return null;

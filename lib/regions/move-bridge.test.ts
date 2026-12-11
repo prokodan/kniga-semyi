@@ -24,6 +24,7 @@ describe("мост переезда", () => {
       reason: "verify:stories",
       message: "…",
       canRollback: false,
+      review: false,
       purgeAfter: null,
       createdAt: "2026-12-12T08:00:00Z",
       updatedAt: "2026-12-12T08:10:00Z",

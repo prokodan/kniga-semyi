@@ -6,7 +6,7 @@
 //     (PAYMENTS.md §3.4), кабинет показывает «демо-чек» сам;
 //   • строка в бот — только живые: № заказа, сумма, позиции каталога (без семьи).
 import type { MailParams } from "@/lib/mail/port";
-import type { OrderRow } from "./store";
+import { orderNumberLabel, type OrderRow } from "./store";
 
 export interface AfterPaidSinks {
   track(props: Record<string, string | number>): Promise<unknown>;
@@ -35,9 +35,9 @@ const dayRu = (iso: string | null) => {
 };
 
 /** Чек: № заказа, дата, позиции каталога (названия без имён), скидка и итог. */
-export function receiptParams(o: Pick<OrderRow, "number" | "paid_at" | "items" | "discount_kzt" | "amount_kzt">): MailParams["receipt"] {
+export function receiptParams(o: Pick<OrderRow, "number" | "number_region" | "paid_at" | "items" | "discount_kzt" | "amount_kzt">): MailParams["receipt"] {
   return {
-    ref: String(o.number),
+    ref: orderNumberLabel(o),
     paidOn: dayRu(o.paid_at),
     lines: o.items.map((l) => ({ title: l.title, amountKzt: l.totalKzt })),
     discountKzt: o.discount_kzt,
@@ -48,8 +48,8 @@ export function receiptParams(o: Pick<OrderRow, "number" | "paid_at" | "items" |
 const tenge = (n: number) => `${Math.round(n).toLocaleString("ru-RU")} ₸`;
 
 /** Строка бота про живую оплату: без семьи, только № и позиции каталога. */
-export function paidPingText(o: Pick<OrderRow, "number" | "items" | "amount_kzt">): string {
-  return `💳 Оплата: заказ № ${o.number} · ${tenge(o.amount_kzt)} · ${o.items.map((l) => l.title).join(", ").slice(0, 120)}`;
+export function paidPingText(o: Pick<OrderRow, "number" | "number_region" | "items" | "amount_kzt">): string {
+  return `💳 Оплата: заказ № ${orderNumberLabel(o)} · ${tenge(o.amount_kzt)} · ${o.items.map((l) => l.title).join(", ").slice(0, 120)}`;
 }
 
 /** Всё после оплаты; каждый шаг сам по себе: сбой одного не мешает остальным и не ломает оплату. */

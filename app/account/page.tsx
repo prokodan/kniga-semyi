@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ROLE_LABEL } from "@/lib/auth/roles";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { memberLinkToken } from "@/lib/db/access";
+import { otherRegionBooks, type RemoteBook } from "@/lib/regions/peer-server";
 import { LogoutButton } from "./_ui/LogoutButton";
 
 export const dynamic = "force-dynamic";
@@ -15,14 +16,26 @@ export const metadata: Metadata = { title: "Кабинет · Книга сем�
 // /start?from=<личная ссылка книги, где вы владелец>: вторая книга −20 % по существующим правилам (payments_v2, связь плательщика).
 type Search = Promise<{ joined?: string }>;
 
+/** А6-2: статус книги другого региона — только то, что отдаёт регион (без содержимого). */
+const REMOTE_STATUS: Record<RemoteBook["status"], string> = {
+  active: "книга работает",
+  moving: "книга переезжает — запись откроется через 5–15 минут",
+  pending: "книга переехала — подтвердите вход кодом в её регионе, и она появится в списке",
+};
+
 export default async function AccountPage({ searchParams }: { searchParams: Search }) {
   if (!accountsOn()) notFound();
   const me = await requireAccount("/account");
   const sp = await searchParams;
-  const [masked, books, bouncedAt] = await Promise.all([
+  const [masked, books, bouncedAt, remote] = await Promise.all([
     me.service.maskedEmail(me.accountId),
     me.service.myFamilies(me.accountId),
     me.service.emailBouncedAt(me.accountId).catch(() => null),
+    // А6-2 (#1114 п. 1, флаг regions_v1): книги этой почты в других регионах — подписанным запросом, без содержимого
+    me.service
+      .emailHmacOf(me.accountId)
+      .then((h) => (h ? otherRegionBooks(h) : []))
+      .catch((): RemoteBook[] => []),
   ]);
   const links = await Promise.all(books.map((b) => memberLinkToken(b.family_id, me.accountId).catch(() => null)));
   // #1079: скидка на ещё одну книгу — от книги, где вы владелец (плательщик); список — новыми сверху
@@ -108,6 +121,30 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
             </Link>
           </li>
         </ul>
+      )}
+
+      {remote.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="remote-h" data-testid="account-remote-books">
+          <h2 id="remote-h" className="font-serif text-2xl">
+            Книги в других регионах хранения
+          </h2>
+          <p className="text-sm text-ink-soft">Эти книги хранятся в другой стране. Чтобы открыть, войдите на сайте их региона той же почтой.</p>
+          <ul className="flex flex-col gap-3">
+            {remote.map((b) => (
+              <li key={`${b.region}:${b.id}`} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-5" data-testid="account-remote-book" data-status={b.status}>
+                <p className="font-serif text-xl text-ink">{b.name}</p>
+                <p className="text-sm text-muted">
+                  Вы — {ROLE_LABEL[b.role]} · {REMOTE_STATUS[b.status]}
+                </p>
+                {b.origin ? (
+                  <a href={`${b.origin}/login?next=/account`} className="min-h-12 rounded-button border border-line bg-paper px-6 py-3 text-center text-ink">
+                    Войти в регионе книги
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="flex flex-col gap-2">
