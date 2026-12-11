@@ -151,7 +151,7 @@ result of running the command defined in the "Ignored Build Step" setting»**, �
 
 **Как ждать CI (Т8).** 5–6 параллельных чатов съедают контекст на чтении логов и опросах. Правила:
 - **Один короткий запрос статуса раз в 3–5 мин** (между запросами — `sleep 240`, а не частые опросы; сам CI — `ci` ≈ 5 мин,
-  затем `e2e` и `e2e-prod` параллельно, итого ≈ 10 мин — цифры в DECISIONS от 11.12):
+  затем `e2e` и `e2e-prod` параллельно: на обычном PR `e2e` ≈ 8 мин, итого ≈ 13 мин; полный набор (метка `e2e-full`, правки `.github/**`) ≈ 21 мин):
   ```
   gh api repos/prokodan/kniga-semyi/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[] | "\(.name) \(.status) \(.conclusion // "-") \(.output.title // "")"'
   ```
