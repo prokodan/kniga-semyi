@@ -12,6 +12,7 @@ import type { GhPull } from "./tasks";
 import { escapeHtml as e } from "./telegram";
 import type { HealthResult } from "./texts";
 import type { JobStats } from "@/lib/jobs/types";
+import { voiceLine, type VoiceDay } from "./voice";
 
 // ---------- /work ----------
 
@@ -159,6 +160,8 @@ export type StatusInput = {
   jobs?: JobStats | null;
   /** #913: счётчик закрытий предохранителя очереди пересборки; undefined — не запрашивали, null — база не ответила */
   refreshClosed?: RefreshClosed | null;
+  /** Т11 (#1087): озвучки за сутки; undefined — замер не подключён (строки нет), null — база не ответила */
+  voice?: VoiceDay | null;
 };
 
 /** Сколько часов назад — для строки счётчика: «5 ч назад», «3 дн назад». */
@@ -236,6 +239,7 @@ export function statusText(s: StatusInput): string {
     const share = s.ai.calls ? Math.round((s.ai.failed / s.ai.calls) * 100) : 0;
     lines.push(`🤖 ИИ за час: ${s.ai.calls} вызовов · неудачных ${share}% · ${money(s.ai.costUsd)}`);
   } else lines.push("🤖 ИИ за час: база не ответила");
+  if (s.voice !== undefined) lines.push(voiceLine(s.voice));
 
   const l = s.limits;
   if (l && "missing" in l) lines.push("💾 Лимиты: нужна функция bot_limits() в базе (миграция 20261207150000 не применена)");

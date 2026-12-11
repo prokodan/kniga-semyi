@@ -1,0 +1,57 @@
+name: payments-halyk-sandbox
+
+# S2c-0: адаптер Halyk ePay на ТЕСТОВОМ стенде банка — ручной запуск (docs/v3/PAYMENTS.md §8а).
+# Ключи — тестовый мерчант из публичной документации epayment.kz («Тестовые данные»), GitHub Secrets HALYK_TEST_CLIENT_ID,
+# HALYK_TEST_CLIENT_SECRET, HALYK_TEST_TERMINAL. Боевые ключи сюда не кладём: скрипт отказывается работать с HALYK_ENV=prod.
+#   smoke  — токены и статус без денег и карт;
+#   status — статус счёта после тестовой оплаты на staging;
+#   refund — возврат по счёту: частичный 10 ₸ + остаток (или AMOUNT_KZT).
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "smoke — токены и статус; status — статус счёта; refund — возврат по счёту"
+        type: choice
+        options: [smoke, status, refund]
+        default: smoke
+      invoice:
+        description: "№ счёта у банка (orders.provider_ref заказа на staging, 12 цифр) — для status и refund"
+        type: string
+        required: false
+      amount_kzt:
+        description: "refund: сумма частичного возврата в тенге; пусто — 10 ₸, затем остаток"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payments-halyk-sandbox
+  cancel-in-progress: false
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HALYK_ENV: test
+      HALYK_CLIENT_ID: ${{ secrets.HALYK_TEST_CLIENT_ID }}
+      HALYK_CLIENT_SECRET: ${{ secrets.HALYK_TEST_CLIENT_SECRET }}
+      HALYK_TERMINAL: ${{ secrets.HALYK_TEST_TERMINAL }}
+      STAGING_URL: ${{ secrets.STAGING_URL }}
+      ACTION: ${{ inputs.action }}
+      INVOICE: ${{ inputs.invoice }}
+      AMOUNT_KZT: ${{ inputs.amount_kzt }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Тестовый стенд Halyk ePay
+        run: npx tsx scripts/halyk-sandbox.ts

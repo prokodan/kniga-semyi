@@ -9,6 +9,7 @@ import type { JobStats } from "@/lib/jobs/types";
 import type { AlertState, TrendSample } from "./store";
 import { escapeHtml as e } from "./telegram";
 import type { HealthResult } from "./texts";
+import { voiceAlertText, voiceIsAlarming, type VoiceDay } from "./voice";
 
 export type Alert = { key: string; critical: boolean; text: string };
 
@@ -29,6 +30,8 @@ export type AlertInput = {
   refreshClosed?: { total: number; growthDay: number } | null;
   /** Т7б (#1048): очередь jobs — упавшие насовсем за сутки по видам (JobStats.deadKinds). undefined / null — нет данных. */
   jobs?: Pick<JobStats, "deadKinds"> | null;
+  /** Т11 (#1087): озвучки за сутки — всего и голосом браузера. undefined / null — нет данных. */
+  voice?: VoiceDay | null;
   limits?: Limits;
   limitCfg: { dbBytes: number; storageBytes: number };
 };
@@ -171,6 +174,9 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
   if (ai && ai.costUsd >= ALERTS.aiSpendHourUsd) {
     out.push({ key: "ai_spend", critical: true, text: `💸 Всплеск расхода ИИ за час: <b>${money(ai.costUsd)}</b> (порог ${usd(ALERTS.aiSpendHourUsd)})` });
   }
+
+  // Т11 (#1087): первый ответ «роботом» — голос браузера вместо синтеза; цель замера ≥ 95 % синтезом
+  if (i.voice && voiceIsAlarming(i.voice)) out.push({ key: "voice_browser", critical: false, text: voiceAlertText(i.voice) });
 
   const l = i.limits;
   if (l && !("missing" in l)) {

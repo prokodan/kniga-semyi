@@ -9,6 +9,7 @@ import { createOps, stagingDbFromEnv } from "./ops";
 import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
 import { analyticsRepo } from "@/lib/db/analytics";
 import { accessRowsSince } from "@/lib/db/access-log";
+import { getVoiceStore } from "@/lib/voice/store";
 import { botOpsData, botStore } from "@/lib/db/bot";
 import { MemoryBotStore, type BotStore } from "./store";
 import { createTelegram } from "./telegram";
@@ -57,6 +58,7 @@ export function getBot() {
         analytics: analyticsRepo(getDbOrNull()),
         aiEnv: cfg.vercelEnv === "production" ? "prod" : undefined,
         payments: () => (flag("payments_v2") ? paymentsStore() : null),
+        voice: () => getVoiceStore().eventStats(1), // Т11 (#1087): озвучки за сутки (voice_events) — строка в /status и тревога
       }),
       v2: () => flag("bot_v2"),
       // А5-2 (staff_v1, #1120): суточная сводка доступов к данным семей — только числа; флаг выключен — сводка как была
