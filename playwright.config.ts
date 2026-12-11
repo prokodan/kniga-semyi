@@ -84,11 +84,15 @@ const flagsOnProjects: Project[] = [
     testMatch: /saas\.journey\.spec\.ts/,
   },
   // 4. «Сбросить фикстуру» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
+  // Т8 (#934): ждёт только те проекты, что выбраны в --project (иначе Playwright тянул бы за admin все шесть и CI-набор
+  // «ядро» не сокращался); без --project — как раньше, все шесть.
   {
     name: "admin",
     use: { ...devices["iPhone 13"] },
     testMatch: /admin\.spec\.ts/,
-    dependencies: ["iphone", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android"],
+    dependencies: ["iphone", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android"].filter(
+      (p) => cliProjects().length === 0 || cliProjects().includes(p),
+    ),
   },
 ];
 

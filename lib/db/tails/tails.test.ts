@@ -21,6 +21,10 @@ afterAll(async () => {
   await pg.close();
 });
 
+/** #1056: `now()` в PGlite (WASM) округляется до миллисекунды — две вставки подряд в 40–50 % случаев получают одно время, и порядок
+ *  «по времени» решает случайный uuid. Тест, который читает «старые первыми», либо задаёт время явно, либо ждёт следующую миллисекунду. */
+const nextMillisecond = () => new Promise<void>((r) => setTimeout(r, 5));
+
 const family = async () => (await db.insertInto("families").values({ name: "Семья-тест" }).returning("id").executeTakeFirstOrThrow()).id;
 const teller = async (familyId: string) => (await db.insertInto("storytellers").values({ family_id: familyId, name: "Рассказчик-тест" }).returning("id").executeTakeFirstOrThrow()).id;
 
@@ -35,6 +39,7 @@ function consentContract(name: string, make: () => Promise<{ s: ConsentStore; fa
       expect(added).toMatchObject({ family_id: f, storyteller_id: null, kind: "recording", policy_version: "v1", consent_version: "v1", method: "start" });
       expect(added.id).toEqual(expect.any(String));
       expect(typeof added.created_at).toBe("string");
+      await nextMillisecond(); // #1056: now() в PGlite — с точностью до миллисекунды, при равенстве порядок решает случайный uuid
       const later = await s.add({ family_id: f, storyteller_id: null, policy_version: "v1", consent_version: "v2", method: "screen" });
       expect((await s.list(f)).map((r) => r.id)).toEqual([added.id, later.id]);
       expect(await s.list(other)).toEqual([]);
@@ -58,6 +63,10 @@ describe("SqlSpellingDb", () => {
     expect(await s.list(f)).toEqual([]);
     await s.add(f, { entity_id: null, from_ru: "Кимм", to_ru: "Ким", from_ko: null, to_ko: null, source: "names" });
     await s.add(f, { entity_id: null, from_ru: null, to_ru: null, from_ko: "김씨", to_ko: "김", source: "tree" });
+    // время — явно (как в #1031): иначе при равных миллисекундах порядок случайный
+    const t0 = Date.now() - 60_000;
+    await db.updateTable("family_spellings").set({ created_at: new Date(t0).toISOString() }).where("family_id", "=", f).where("source", "=", "names").execute();
+    await db.updateTable("family_spellings").set({ created_at: new Date(t0 + 1000).toISOString() }).where("family_id", "=", f).where("source", "=", "tree").execute();
     const list = await s.list(f);
     expect(list.map((r) => [r.from_ru, r.from_ko, r.source])).toEqual([["Кимм", null, "names"], [null, "김씨", "tree"]]);
     expect(list[0]).toMatchObject({ family_id: f, entity_id: null, to_ru: "Ким", to_ko: null });
