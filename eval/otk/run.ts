@@ -11,7 +11,10 @@ import { AiUnavailableError } from "@/lib/ai/types";
 import { JudgeUnratedError, assembleWithRetry, judgeChapter, readerText, type OriginSource } from "@/lib/book/assemble/chapter";
 import { namesMetricWithLadders, type ChapterChecks, type Composed } from "@/lib/book/assemble/checks";
 import { voiceMetric } from "@/lib/book/assemble/metrics";
-import { chapterTitle, orderStories, thinChapter, type ChapterSource } from "@/lib/book/assemble/source";
+import { chapterTitle, orderStories, spineItemOf, thinChapter, type ChapterSource } from "@/lib/book/assemble/source";
+import { adjacentRepeats, shortRuns } from "@/lib/book/assemble/q1";
+import { SELF_ITEMS, subjectOf } from "@/lib/book/assemble/subject";
+import { envFlags, isOn } from "@/lib/flags/core";
 import { chapterPieces, type ReadyChapter } from "@/lib/book/chapters";
 import { chapterPieces as tellerPieces, tellerCuts, type TellerStory } from "@/lib/book/assemble/multi-topic";
 import { sentencesOf } from "@/lib/book/assemble/fragments";
@@ -90,6 +93,12 @@ export interface OtkRunOptions {
    * раскладка, что на сервере: lib/book/assemble/multi-topic.ts). У личностей из таблиц интервью нет — их книги не меняются.
    */
   multiTopic?: boolean;
+  /**
+   * Чат Q1 (флаг assembler_q1, #1083 #1084 #1085): книга как у семьи с флагом — раздел по субъекту истории (раскладка
+   * сервера: рассказ о родственнике на вопрос о рассказчике уходит в раздел родственника) и правки главы кодом. Нет поля —
+   * как решает окружение (FLAGS_ON; в CI и локально без FLAGS_ON — включён, `FLAGS_ON=none` — выключен).
+   */
+  q1?: boolean;
   /** #689: что разложила раскладка кусков (только с multiTopic у личности симулятора) */
   onPieces?: (x: MultiTopicPieces) => void;
   /**
@@ -154,6 +163,20 @@ export function readerNames(chapter: Pick<Composed, "paragraphs"> | null, people
   if (!chapter) return { paragraphs: 0, flagged: 0 };
   const m = namesMetricWithLadders(chapter.paragraphs as Composed["paragraphs"], people);
   return { paragraphs: m.paragraphs, flagged: m.flagged };
+}
+
+/**
+ * Чат Q1 (#1083 #1084 #1085): метрики собранного текста главы — повторы соседнего абзаца (фразы), серии из ≥ 3 коротких
+ * абзацев подряд и рассказы / куски о родственнике в пункте о самом рассказчике (их место — раздел родственника).
+ */
+export function q1Metrics(src: Pick<OriginSource, "block" | "stories">, composed: Pick<Composed, "paragraphs">): NonNullable<OtkChapter["q1"]> {
+  const kinInSelf = src.stories
+    .filter((s) => {
+      const items = s.from ? s.from.items : [spineItemOf(s.questionId, src.block)?.id ?? ""];
+      return items.some((i) => SELF_ITEMS.has(i)) && subjectOf(s.text, s.from ? 1 : 2).kind === "kin";
+    })
+    .map((s) => `${src.block} · ${s.questionId ?? "—"}${s.from ? ` (кусок из «${s.from.block}»)` : ""}`);
+  return { repeats: adjacentRepeats(composed.paragraphs).map((r) => r.sentence.slice(0, 160)), shortRuns: shortRuns(composed.paragraphs), kinInSelf };
 }
 
 export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult> {
@@ -221,10 +244,13 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   let piecesOf: ((block: LifeBlock) => OriginSource["stories"]) | null = null;
   let spinePerBlock: Record<string, number> | undefined;
   let piecesInfo: Omit<MultiTopicPieces, "foreign"> | null = null;
+  // «q1:off» в подписи прогона (поле label в Actions → env LABEL) — тот же прогон без флага: «до» для метрик Q1 на тех же
+  // ответах модели из кэша (вход сборки флаг не меняет — меняются только правки кодом)
+  const q1 = o.q1 ?? (/(^|\s)q1:off(\s|$)/.test(process.env.LABEL ?? "") ? false : isOn("assembler_q1", envFlags(process.env.VERCEL_ENV === "production" ? "production" : "development", process.env.FLAGS_ON)));
   if (o.multiTopic && !scripted) {
     const touchedOf = new Map(stories.map((s) => [s.id, s.touched ?? []] as const));
     const teller: TellerStory[] = LIFE_BLOCKS.flatMap((b) => own.get(b)!.stories.map((s) => ({ ...s, block: b, touched: touchedOf.get(s.id) ?? [] })));
-    const opts = { question: (q: string) => stories.find((s) => s.questionId === q)?.question ?? "", originOf: (b: LifeBlock) => own.get(b)!.lang ?? "ru" };
+    const opts = { question: (q: string) => stories.find((s) => s.questionId === q)?.question ?? "", originOf: (b: LifeBlock) => own.get(b)!.lang ?? "ru", ...(q1 ? { q1 } : {}) };
     const cuts = tellerCuts(teller, opts);
     const laid = new Map(LIFE_BLOCKS.map((b) => [b, tellerPieces(b, teller, opts, cuts)] as const));
     piecesOf = (b) => laid.get(b)!.stories;
@@ -262,8 +288,16 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       noChapter: LIFE_BLOCKS.filter((b) => laid.get(b)!.stories.length === 0),
     };
   }
+  // Q1 (#1084): без multi_topic (личности из таблиц, симулятор без разметки) — раскладка сервера только по субъекту истории
+  if (q1 && !piecesOf) {
+    const teller: TellerStory[] = LIFE_BLOCKS.flatMap((b) => own.get(b)!.stories.map((s) => ({ ...s, block: b, touched: [] })));
+    const opts = { question: (q: string) => stories.find((s) => s.questionId === q)?.question ?? "", originOf: (b: LifeBlock) => own.get(b)!.lang ?? "ru", q1 };
+    const laid = new Map(LIFE_BLOCKS.map((b) => [b, tellerPieces(b, teller, opts)] as const));
+    piecesOf = (b) => laid.get(b)!.stories;
+  }
   for (const block of LIFE_BLOCKS) {
-    const src: OriginSource = piecesOf ? { ...own.get(block)!, stories: piecesOf(block) } : own.get(block)!;
+    const base: OriginSource = piecesOf ? { ...own.get(block)!, stories: piecesOf(block) } : own.get(block)!;
+    const src: OriginSource = q1 ? { ...base, q1 } : base;
     storiesPerBlock[block] = src.stories.length;
     if (!src.stories.length) continue;
     const d: Draft = { block, src, title: chapterTitle(block), answers: orderStories(src.stories, src.birthYear).flatMap((s) => s.answers), reasons: [], composed: null, checks: null, attempts: 0, thin: thinChapter(src), text: "", rubric: null, pairwise: null, unrated: false };
@@ -413,6 +447,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
       langs: [],
       ...(d.text ? { texts: { chapter: d.text, stories: storiesText(src) } } : {}),
       ...(d.polish ? { polish: d.polish } : {}),
+      ...(composed ? { q1: q1Metrics(src, composed) } : {}),
     };
     return { block, src, composed, chapter, reader: isChapter ? d.text : asCards.text };
   });

@@ -35,6 +35,7 @@ export const OTK_PERSONAS: readonly SetMember[] = [
   { persona: "tsoi", sets: ["hard"], questions: 4, note: "симулятор · односложные ответы и отказы, одна глава" },
   { persona: "galina", sets: ["hard"], questions: 4, note: "симулятор · односложные ответы и отказы, одна глава" },
   { persona: "kim", sets: ["hard"], perBlock: 1, note: "симулятор · одна история в главе, смешанная речь (корё мар), путает даты" },
+  { persona: "vera", sets: ["hard"], note: "таблица · короткие ответы, уточнение-повтор, рассказ об отце в «Работе» (чат Q1: #1083 #1084 #1085)" },
 ];
 
 export const memberOf = (persona: string): SetMember => OTK_PERSONAS.find((m) => m.persona === persona) ?? { persona, sets: [], questions: 4, note: "вне наборов" };

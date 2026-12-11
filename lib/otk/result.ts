@@ -150,6 +150,12 @@ export const otkChapter = z.object({
       after: z.string().optional(),
     })
     .optional(),
+  /**
+   * Чат Q1 (#1083 #1084 #1085): то, что видит читатель главы, — повторы соседнего абзаца (фразы), серии из ≥ 3 коротких
+   * абзацев подряд, рассказы о родственнике в разделе о самом рассказчике (пункты «Работа и дело» / «Юность»). Только у
+   * собранного текста главы; нет поля — не мерили (прогон до Q1).
+   */
+  q1: z.object({ repeats: z.array(z.string()).default([]), shortRuns: z.number().int().nonnegative().default(0), kinInSelf: z.array(z.string()).default([]) }).optional(),
 });
 export type OtkChapter = z.infer<typeof otkChapter>;
 
