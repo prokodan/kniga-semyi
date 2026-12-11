@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { KioskTabs } from "@/components/kiosk/KioskTabs";
-import { kPrimary } from "@/components/kiosk/ui";
+import { kDark, kPrimary } from "@/components/kiosk/ui";
 import { loadShow } from "@/app/api/kiosk/_lib/archive";
 import { requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { cardCls } from "@/components/ui/Card";
+import { flag } from "@/lib/flags";
 import { groupListCls } from "@/components/ui/GroupList";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,12 @@ export default async function KioskArchivePage() {
         {chapters > 0 && (
           <Link href="/kiosk/archive/show" className={`${kPrimary} w-full sm:w-auto`}>
             ▶ Показ
+          </Link>
+        )}
+        {/* К1 (флаг kiosk_show_v2, #1145): витрина с полкой и листанием — свой отбор книг (демо + архив центра) */}
+        {flag("kiosk_show_v2") && (
+          <Link href="/kiosk/archive/show2" prefetch={false} className={`${kDark} w-full sm:w-auto`}>
+            📖 Показ 2.0
           </Link>
         )}
       </header>

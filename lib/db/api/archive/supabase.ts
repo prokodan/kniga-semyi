@@ -1,7 +1,7 @@
 import "server-only";
 // А3б: прежние запросы витрин «Архив» на supabase-js — перенесены из app/api/{kiosk,center}/_lib/archive.ts БЕЗ изменений.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ArchiveSource, CenterBookRow, CenterFamilyRow, CenterStoryRow, CenterStorytellerRow, ShowFamilyRow, ShowStorytellerRow, ShowStoryRow } from "./core";
+import type { ArchiveSource, CenterBookRow, Show2FamilyRow, CenterFamilyRow, CenterStoryRow, CenterStorytellerRow, ShowFamilyRow, ShowStorytellerRow, ShowStoryRow } from "./core";
 
 const FAMILY_COLS = "id, name, is_demo, created_at";
 const ST_COLS = "id, family_id, name, name_ko, birth_year, birth_place, created_at";
@@ -16,6 +16,15 @@ export class SupabaseArchiveSource implements ArchiveSource {
     const fam = await this.db.from("families").select(FAMILY_COLS).eq("source", "kiosk").eq("archive_consent", true).limit(500);
     if (fam.error) throw new Error(`архив киоска: ${fam.error.message}`);
     return ((fam.data ?? []) as ShowFamilyRow[]).map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
+  }
+
+  async show2Families(demoIds: readonly string[]) {
+    // К1: id демо — uuid из кода (lib/demo, lib/fixture), не ввод пользователя; лишнее отсекает сторож show2-core.ts
+    const demo = demoIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+    const cond = ["and(source.eq.kiosk,archive_consent.is.true)", ...(demo.length ? [`and(is_demo.is.true,id.in.(${demo.join(",")}))`] : [])];
+    const fam = await this.db.from("families").select("id, name, is_demo, created_at, source, archive_consent").or(cond.join(",")).limit(500);
+    if (fam.error) throw new Error(`показ 2.0: ${fam.error.message}`);
+    return ((fam.data ?? []) as Show2FamilyRow[]).map((f) => pick(f, ["id", "name", "is_demo", "created_at", "source", "archive_consent"]));
   }
 
   async showContent(ids: string[]) {

@@ -1,0 +1,97 @@
+// К1 «Показ 2.0» (флаг kiosk_show_v2, #1145): чистые правила отбора книг и сборка пропсов витрины — без базы и без server-only,
+// проверяются тестами (show2-core.test.ts — сторож «чужая книга не попадает в показ»).
+//
+// Что можно показать залу центра (решение Данила 28.11, v3):
+//   • демо-книги: is_demo = true И id из списка демо (прод — «Пак», «Хан», lib/demo; вне прода — фикстура, lib/fixture);
+//     «is_demo» сам по себе не пропуск — метку может получить любая семья (бот, метрики), а в показ идут только эти книги;
+//   • книги семей ЭТОГО центра (orgOfSource → CENTER_ORG, сегодня это source = kiosk) с archive_consent = true.
+// Всё остальное — нет: семьи по приглашению (даже с галочкой архива), киоск без согласия, «демо» не из списка.
+// Голоса и фото в показе нет: у аудитории «киоск» нет голосов (lib/book/view/capabilities.ts), согласие на запись говорит
+// «записи и книгу видит только наша семья» — показ идёт текстом глав, как прежний «▶ Показ».
+import { CENTER_ORG } from "@/lib/authz/types";
+import { orgOfSource } from "@/lib/authz/actor";
+import { PROD_DEMO_IDS } from "@/lib/demo";
+import { SEEDED_FIXTURE_IDS } from "@/lib/fixture";
+import type { ShowFamily } from "./archive";
+import type { ShowBook, ShowBookChapter } from "@/components/kiosk/show2/types";
+
+/** Демо, которые можно показывать: «Пак», «Хан» и фикстура (её нет в проде — seed-fixture туда не пишет). */
+export const SHOW2_DEMO_IDS: readonly string[] = [...PROD_DEMO_IDS, ...SEEDED_FIXTURE_IDS];
+
+export type Show2Kind = "demo" | "archive";
+
+export interface Show2Candidate {
+  id: string;
+  is_demo?: boolean | null;
+  archive_consent?: boolean | null;
+  source?: string | null;
+}
+
+/** Сторож: почему книгу можно показать залу, или null — нельзя. */
+export function show2Kind(f: Show2Candidate, demoIds: readonly string[] = SHOW2_DEMO_IDS): Show2Kind | null {
+  if (f.is_demo === true && demoIds.includes(f.id.toLowerCase())) return "demo";
+  if (f.archive_consent === true && orgOfSource(f.source) === CENTER_ORG) return "archive";
+  return null;
+}
+
+/** Отбор семей для показа: только те, кого пропускает сторож, без повторов. */
+export function pickShow2<T extends Show2Candidate>(rows: readonly T[], demoIds: readonly string[] = SHOW2_DEMO_IDS): (T & { kind: Show2Kind })[] {
+  const seen = new Set<string>();
+  const out: (T & { kind: Show2Kind })[] = [];
+  for (const f of rows) {
+    const kind = show2Kind(f, demoIds);
+    if (!kind || seen.has(f.id)) continue;
+    seen.add(f.id);
+    out.push({ ...f, kind });
+  }
+  return out;
+}
+
+/** Не больше стольких глав книги и символов главы — в зал не нужно больше, чем успеют прочитать за 30–45 с. */
+export const SHOW2_MAX_CHAPTERS = 12;
+export const SHOW2_MAX_TEXT = 6000;
+
+const cut = (s: string | null | undefined, n: number): string | null => {
+  const t = (s ?? "").trim();
+  if (!t) return null;
+  return t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, "")}…`;
+};
+
+/**
+ * Витрина → пропсы клиентского компонента. kinds — итог сторожа: семья без пропуска сюда не попадает, даже если она
+ * как-то оказалась в витрине (вторая проверка поверх выборки из базы).
+ */
+export function toShowBooks(families: readonly ShowFamily[], kinds: ReadonlyMap<string, Show2Kind>): ShowBook[] {
+  return families.flatMap((f): ShowBook[] => {
+    const kind = kinds.get(f.id);
+    if (!kind) return [];
+    const kk = f.chapters.some((c) => c.lang2 === "kk");
+    const chapters = f.chapters.slice(0, SHOW2_MAX_CHAPTERS).map(
+      (c): ShowBookChapter => ({
+        id: c.id,
+        section: c.section,
+        // корейское имя раздела — только у книги с корейским; у RU | KZ его не показываем
+        section2: kk ? null : c.sectionKo || null,
+        title: c.title,
+        title2: c.titleKo,
+        quote: cut(c.quote, 300),
+        quote2: cut(c.quoteKo, 300),
+        ru: cut(c.textRu, SHOW2_MAX_TEXT) ?? "",
+        second: cut(c.textKo, SHOW2_MAX_TEXT),
+      }),
+    );
+    const lang2 = kk ? "kk" : chapters.some((c) => c.second || c.title2) ? "ko" : null;
+    if (!chapters.some((c) => c.ru)) return [];
+    return [
+      {
+        id: f.id,
+        kind,
+        name: f.name,
+        nameKo: kk ? null : f.nameKo,
+        meta: [f.birthYear ? `${f.birthYear} г. р.` : null, f.birthPlace].filter(Boolean).join(" · "),
+        lang2,
+        chapters: chapters.filter((c) => c.ru),
+      },
+    ];
+  });
+}
