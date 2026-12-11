@@ -188,9 +188,10 @@ describe("botOpsData(): выбор адаптера", () => {
     expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*" }, false)).toBeNull();
   });
 
-  it("Production (область botops: prod false) и e2e «как в проде» — supabase-js, даже с DATABASE_URL", async () => {
-    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_ }, true)).toBe("SupabaseOpsData");
-    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_ }, true)).toBe("SupabaseOpsData");
+  it("В1: Production и e2e «как в проде» (botops: prod true) — Kysely с DATABASE_URL, без него — supabase-js", async () => {
+    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_ }, true)).toBe("SqlOpsData");
+    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_ }, true)).toBe("SqlOpsData");
+    expect(await pick({ VERCEL_ENV: "production" }, true)).toBe("SupabaseOpsData");
   });
 });
 

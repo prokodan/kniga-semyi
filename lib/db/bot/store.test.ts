@@ -146,12 +146,14 @@ describe("botStore(): выбор адаптера", () => {
     expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*" })).toBeNull();
   });
 
-  it("Production без repo_sql в FLAGS_ON — supabase-js, даже с DATABASE_URL (пилот выключен в проде)", async () => {
-    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toBe("SupabaseBotStore");
-    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe("SupabaseBotStore");
+  it("В1: Production (bot: prod true) + DATABASE_URL → Kysely без repo_sql в FLAGS_ON; без DATABASE_URL → supabase-js", async () => {
+    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toBe("SqlBotStore");
+    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe("SqlBotStore");
+    expect(await pick({ VERCEL_ENV: "production", ...SB })).toBe("SupabaseBotStore");
   });
 
-  it("e2e «как в проде» (FLAGS_ON=none) — supabase-js", async () => {
-    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toBe("SupabaseBotStore");
+  it("e2e «как в проде» (FLAGS_ON=none) с DATABASE_URL — Kysely (prod: true), без — supabase-js", async () => {
+    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toBe("SqlBotStore");
+    expect(await pick({ FLAGS_ON: "none", ...SB })).toBe("SupabaseBotStore");
   });
 });
