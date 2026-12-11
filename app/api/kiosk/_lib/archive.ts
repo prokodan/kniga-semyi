@@ -33,6 +33,13 @@ export interface ShowChapter {
   textKo: string | null;
   /** #729: связная глава раздела (книга 2.0), а не отдельный рассказ; у v1 поля нет */
   linked?: true;
+  /** К1 «Показ 2.0»: язык titleKo / quoteKo / textKo, если это казахский (RU | KZ); нет — корейский, как было */
+  lang2?: "kk";
+}
+
+/** К1: сборка витрины с казахским вторым языком (только «Показ 2.0»; прежний «▶ Показ» — как был). */
+export interface ShowOpts {
+  kk?: boolean;
 }
 
 export interface ShowFamily {
@@ -117,7 +124,8 @@ function piecesText(pieces: readonly ChapterPiece[]): string {
     .join("\n\n");
 }
 
-function chapterSlide(t: { ru: ChapterText; ko?: ChapterText }, id: string, section: { ru: string; ko: string }): ShowChapter {
+function chapterSlide(t: { ru: ChapterText; ko?: ChapterText; kk?: ChapterText }, id: string, section: { ru: string; ko: string }): ShowChapter {
+  if (!t.ko && t.kk) return { ...chapterSlide({ ru: t.ru, ko: t.kk }, id, section), lang2: "kk" };
   return {
     id,
     section: section.ru,
@@ -135,7 +143,7 @@ function chapterSlide(t: { ru: ChapterText; ko?: ChapterText }, id: string, sect
 const byCreated = <T extends { created_at: string }>(xs: T[]) => [...xs].sort((a, b) => a.created_at.localeCompare(b.created_at));
 
 /** Чистая сборка витрины (тестируется без базы). Семьи без готовых глав не показываем. */
-export function buildShow(r: ShowRows): ShowFamily[] {
+export function buildShow(r: ShowRows, opts: ShowOpts = {}): ShowFamily[] {
   return byCreated(r.families)
     .map((f): ShowFamily => {
       const st = byCreated(r.storytellers.filter((s) => s.family_id === f.id))[0] ?? null;
@@ -165,7 +173,7 @@ export function buildShow(r: ShowRows): ShowFamily[] {
       });
       // #729: книга 2.0 — раздел с готовой связной главой одной главой (на месте своего раздела), остальное — рассказами
       const shown = view
-        ? viewSlides(view, stories)
+        ? viewSlides(view, stories, opts)
         : ready?.size
         ? BLOCKS.flatMap((b) => {
             const ch = ready.get(b.id);
@@ -207,7 +215,7 @@ function storySlide(s: StoryPick, title: string): ShowChapter {
  * если он есть в книге), рассказы раздела без главы и записанные после сборки — своими слайдами, раздел из одних
  * перенесённых кусков — слайдом с их текстом и пометкой «Из рассказа…». Рассказ без готового текста не показываем (как v1).
  */
-export function viewSlides(view: BookView, stories: readonly StoryPick[]): ShowChapter[] {
+export function viewSlides(view: BookView, stories: readonly StoryPick[], opts: ShowOpts = {}): ShowChapter[] {
   const out: ShowChapter[] = [];
   let n = 0;
   for (const s of view.sections) {
@@ -217,7 +225,8 @@ export function viewSlides(view: BookView, stories: readonly StoryPick[]): ShowC
     const ru = s.chapter?.texts.find((t) => t.lang === "ru");
     if (ru && view.storyteller && s.block) {
       const ko = s.chapter!.texts.find((t) => t.lang === "ko");
-      out.push(chapterSlide(ko ? { ru, ko } : { ru }, `chapter-${view.storyteller.id}-${s.block}`, section));
+      const kk = opts.kk && !ko ? s.chapter!.texts.find((t) => t.lang === "kk") : undefined;
+      out.push(chapterSlide(ko ? { ru, ko } : kk ? { ru, kk } : { ru }, `chapter-${view.storyteller.id}-${s.block}`, section));
     }
     let any = false;
     for (const ref of [...(ru ? [] : s.stories), ...s.later]) {

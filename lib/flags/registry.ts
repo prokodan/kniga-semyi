@@ -237,6 +237,16 @@ const DEFS = {
     issue: 958,
     scope: "global",
   },
+  kiosk_show_v2: {
+    description:
+      "«Показ 2.0» киоска АКНЦ (К1, решение 28.11): /kiosk/archive/show2 — полка с обложками → зум к случайной книге → книга " +
+      "раскрывается и листается → разворот RU | KR (или RU | KZ) 30–45 с → назад к полке; касание — выход к архиву киоска. " +
+      "Только демо (Пак, Хан) и книги с archive_consent центра; без голоса и фото. Кнопка «Показ 2.0» в архиве киоска. " +
+      "Семей не меняет. Решается окружением (FLAGS_ON).",
+    owner: "Данил",
+    issue: 1145,
+    scope: "global",
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;
