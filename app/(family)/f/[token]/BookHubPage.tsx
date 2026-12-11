@@ -36,12 +36,15 @@ export async function BookHubPage({
   family: fv,
   isNew,
   welcome = false,
+  readOnly = false,
 }: {
   token: string;
   family: FamilyView;
   isNew: boolean;
   /** Чат G3 (#840): впереди приветствие рассказчика — ссылка разблокирует звук в жесте */
   welcome?: boolean;
+  /** Т10 (#1099, флаг accounts_v1): «читатель» — видит и слушает книгу; записи, правок, покупок и приглашений нет. */
+  readOnly?: boolean;
 }) {
   const { family, storyteller } = fv;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
@@ -68,7 +71,12 @@ export async function BookHubPage({
 
   const top = (
     <>
-      {isNew && (
+      {readOnly && (
+        <p className={cardCls("deep", "md", "text-ink")} data-testid="reader-note">
+          Вы читатель этой книги: можно читать главы и слушать рассказы. Записывать и править книгу могут рассказчик и соавторы.
+        </p>
+      )}
+      {isNew && !readOnly && (
         <section id="invite" className={`flex scroll-mt-4 flex-col gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`}>
           <h2 className="font-serif text-2xl">Книга создана ✓</h2>
           <p className="text-ink-soft">Это ваша ссылка на книгу — сохраните её и отправьте родным. По ней можно вернуться в любой момент, без пароля.</p>
@@ -77,7 +85,7 @@ export async function BookHubPage({
       )}
       {st && storyteller ? (
         <section className="flex items-center gap-4">
-          <StorytellerPhoto token={token} name={st.name} photo={photo} editable />
+          <StorytellerPhoto token={token} name={st.name} photo={photo} editable={!readOnly} />
           <div className="flex flex-col">
             <p className="font-serif text-2xl">{st.name}</p>
             {view.ko && st.nameKo && (
@@ -96,7 +104,7 @@ export async function BookHubPage({
           {family.gift_date ? ` · подарить к ${new Date(family.gift_date).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}` : ""}
         </p>
       </section>
-      {storyteller && welcome ? (
+      {readOnly ? null : storyteller && welcome ? (
         <WelcomeLink href={`/record/${token}`} data-testid="continue-record" className={cta}>
           Записать первый рассказ
         </WelcomeLink>
@@ -108,7 +116,7 @@ export async function BookHubPage({
       ) : null}
       {/* #894: пропущенное можно записать в любой момент — по главе или по вопросу */}
       {/* 1B: после вехи, если есть пропущенные главы, — «Записать пропущенную главу» (тот же список ?skipped=1) */}
-      {storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
+      {!readOnly && storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
         <Link href={`/record/${token}?skipped=1`} data-testid="answer-skipped" className={buttonCls("secondary", "md", "w-full")}>
           {skippedButtonText(view.loop)}
         </Link>
@@ -127,7 +135,7 @@ export async function BookHubPage({
           <span className="text-seal">{gift.complete ? "открыть →" : "→"}</span>
         </Link>
       ) : null}
-      {langChange ? (
+      {readOnly ? null : langChange ? (
         <BookLangs
           token={token}
           current={baseChoiceOf(effectiveBookLangs(family, true))}
@@ -137,7 +145,7 @@ export async function BookHubPage({
       ) : (
         langKk && <BookLangs token={token} current={choiceOf(effectiveBookLangs(family, true))} />
       )}
-      {hasPaidBook && (
+      {hasPaidBook && !readOnly && (
         <Link
           href={`/start?from=${encodeURIComponent(token)}`}
           data-testid="second-book"
@@ -150,7 +158,7 @@ export async function BookHubPage({
           <span className="text-seal">→</span>
         </Link>
       )}
-      {!isNew && (
+      {!isNew && !readOnly && (
         <section id="invite" className="flex scroll-mt-4 flex-col gap-3 border-t border-line pt-5">
           <p className="text-ink-soft">Пригласить родных записывать вместе:</p>
           <ShareLink token={token} title={family.name} />

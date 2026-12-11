@@ -131,3 +131,26 @@ describe("familyVerdict = can() S1б (lib/auth/roles): гость по ссыл�
     expect(["read", "record", "edit", "pay"].map((a) => familyVerdict({ via: "link", narrator: true }, a as never))).toEqual(["ok", "ok", "ok", "need_owner"]);
   });
 });
+
+describe("Т10 (#1099): читатель — видит и слушает книгу, без записи и правок", () => {
+  const readerAt = (fresh: boolean): Actor => ({ kind: "member", familyId: FAM, role: "viewer", accountId: "acc-3", fresh });
+  it("из всех действий семьи читателю доступно только read — свежий код ничего не добавляет", () => {
+    for (const fresh of [true, false]) {
+      const ok = FAMILY_ACTIONS.filter((a) => can(readerAt(fresh), { action: a, family }) === "ok");
+      expect(ok, `fresh=${fresh}`).toEqual(["read"]);
+    }
+  });
+  it("запись и правки — «нельзя» (а не «войдите как владелец»); оплата, приглашения, ссылка, экспорт, удаление — у владельца", () => {
+    const v = (a: (typeof FAMILY_ACTIONS)[number]) => can(viewer, { action: a, family });
+    expect([v("record"), v("edit")]).toEqual(["forbidden", "forbidden"]);
+    expect(["pay", "manage_members", "manage_links", "export", "delete", "settings", "view_access_log"].map((a) => v(a as never))).toEqual(Array(7).fill("need_owner"));
+  });
+  it("читатель чужой книги не читает и её", () => {
+    expect(can({ ...viewer, familyId: OTHER } as Actor, { action: "read", family })).toBe("forbidden");
+  });
+  it("роль × действие: читатель сильно уже соавтора — всё, что может читатель, может и соавтор", () => {
+    for (const a of FAMILY_ACTIONS) {
+      if (can(viewer, { action: a, family }) === "ok") expect(can(editor(true), { action: a, family }), a).toBe("ok");
+    }
+  });
+});

@@ -13,6 +13,8 @@ export interface Harness {
   addFamily(f?: { contact?: string | null; created_at?: string }): Promise<string>;
   /** Сколько строк access_log с action = claim у семьи. */
   claimLogs(familyId: string): Promise<number>;
+  /** Т10 (#1099): записи журнала доступа семьи про приглашения и участников (без claim) — по порядку записи. */
+  memberLogs(familyId: string): Promise<{ actor: string; action: string; resource: string | null }[]>;
   /** Все строки всех таблиц входа одной строкой — проверка «нет почты и кода открытым текстом». */
   dump(): Promise<string>;
 }
@@ -276,7 +278,7 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
 
       tick(2 * 60_000);
       const co = await sessionOf("co@t9.kz");
-      expect(await svc.acceptInvite({ session: co, code: code.toLowerCase(), ip })).toEqual({ ok: true, familyId: fam, already: false });
+      expect(await svc.acceptInvite({ session: co, code: code.toLowerCase(), ip })).toEqual({ ok: true, familyId: fam, already: false, role: "editor" });
       expect(await svc.role(fam, co.accountId)).toBe("editor");
       expect((await svc.myFamilies(co.accountId)).map((b) => [b.family_id, b.role])).toEqual([[fam, "editor"]]);
       const p = await svc.participants(fam, co.accountId);
@@ -330,20 +332,88 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       tick(2 * 3600_000);
       await svc.invite({ session: owner, familyId: fam, email: "late@t9.kz", url: "u" });
       const [pending] = (await svc.participants(fam, owner.accountId)).invites;
-      expect(await svc.revokeInvite(fam, pending!.id)).toBe(true);
-      expect(await svc.revokeInvite(fam, pending!.id)).toBe(false);
+      expect(await svc.revokeInvite(fam, pending!.id, owner.accountId)).toBe(true);
+      expect(await svc.revokeInvite(fam, pending!.id, owner.accountId)).toBe(false);
       expect(await svc.acceptInvite({ session: late, code: mail.lastInviteCode("late@t9.kz")!, ip })).toEqual({ ok: false, error: "none" });
 
       tick(2 * 3600_000);
       await svc.invite({ session: owner, familyId: fam, email: "late@t9.kz", url: "u" });
       expect(await svc.acceptInvite({ session: late, code: mail.lastInviteCode("late@t9.kz")!, ip })).toMatchObject({ ok: true });
-      expect(await svc.removeMember(fam, owner.accountId)).toBe(false); // владельца не убрать
+      expect(await svc.removeMember(fam, owner.accountId, owner.accountId)).toBe("not_found"); // владельца не убрать
       expect(await svc.role(fam, owner.accountId)).toBe("owner");
-      expect(await svc.removeMember(fam, late.accountId)).toBe(true);
+      expect(await svc.removeMember(fam, late.accountId, owner.accountId)).toBe("ok");
       expect(await svc.role(fam, late.accountId)).toBeNull();
       expect(await svc.myFamilies(late.accountId)).toEqual([]);
       expect(await svc.hasOwner(fam)).toBe(true);
       expect(await svc.hasOwner(await h.addFamily())).toBe(false);
+    });
+
+    it("Т10: приглашение читателем — письмо «читателем», принятие даёт роль viewer; неизвестная роль — отказ", async () => {
+      const owner = await sessionOf("own5@t10.kz");
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      expect(await svc.invite({ session: owner, familyId: fam, email: "x@t10.kz", url: "u", role: "owner" as never })).toEqual({ ok: false, error: "bad_role" });
+      expect(await svc.invite({ session: owner, familyId: fam, email: "reader@t10.kz", url: "u", role: "viewer" })).toMatchObject({ ok: true });
+      const sent = mail.sent.at(-1)!;
+      expect(sent.rendered.subject).toContain("читателем");
+      expect(sent.rendered.text).toContain("читателем");
+      expect(sent.rendered.text).not.toContain("соавтор");
+      expect((await svc.participants(fam, owner.accountId)).invites.map((v) => v.role)).toEqual(["viewer"]);
+      tick(2 * 60_000);
+      const reader = await sessionOf("reader@t10.kz");
+      expect(await svc.acceptInvite({ session: reader, code: mail.lastInviteCode("reader@t10.kz")!, ip })).toEqual({ ok: true, familyId: fam, already: false, role: "viewer" });
+      expect(await svc.role(fam, reader.accountId)).toBe("viewer");
+      expect((await svc.myFamilies(reader.accountId)).map((b) => b.role)).toEqual(["viewer"]);
+      // без роли — соавтор, как до Т10
+      await svc.invite({ session: owner, familyId: fam, email: "plain@t10.kz", url: "u" });
+      expect(mail.sent.at(-1)!.rendered.text).toContain("соавтором");
+    });
+
+    it("Т10: соавтора и читателя снимает только владелец; выйти из книги может сам участник; владельца не снять — всё в журнале", async () => {
+      const owner = await sessionOf("own6@t10.kz");
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      await svc.invite({ session: owner, familyId: fam, email: "co6@t10.kz", url: "u" });
+      tick(2 * 60_000);
+      const co = await sessionOf("co6@t10.kz");
+      await svc.acceptInvite({ session: co, code: mail.lastInviteCode("co6@t10.kz")!, ip });
+      await svc.invite({ session: co, familyId: fam, email: "rd6@t10.kz", url: "u", role: "viewer" });
+      tick(2 * 60_000);
+      const reader = await sessionOf("rd6@t10.kz");
+      await svc.acceptInvite({ session: reader, code: mail.lastInviteCode("rd6@t10.kz")!, ip });
+      await svc.invite({ session: owner, familyId: fam, email: "late6@t10.kz", url: "u", role: "viewer" });
+      const [pending] = (await svc.participants(fam, owner.accountId)).invites;
+
+      // соавтор другого соавтора / читателя не снимает; читатель — тоже; владельца не снимает никто
+      expect(await svc.removeMember(fam, reader.accountId, co.accountId)).toBe("owner_only");
+      expect(await svc.removeMember(fam, co.accountId, reader.accountId)).toBe("owner_only");
+      expect(await svc.removeMember(fam, owner.accountId, co.accountId)).toBe("not_found");
+      expect(await svc.removeMember(fam, owner.accountId, owner.accountId)).toBe("not_found");
+      expect(await svc.role(fam, reader.accountId)).toBe("viewer");
+      expect(await svc.role(fam, co.accountId)).toBe("editor");
+      // нет такого участника
+      expect(await svc.removeMember(fam, "00000000-0000-4000-8000-000000000000", owner.accountId)).toBe("not_found");
+
+      // читатель выходит сам; владелец снимает соавтора; отменяет приглашение
+      expect(await svc.removeMember(fam, reader.accountId, reader.accountId)).toBe("ok");
+      expect(await svc.removeMember(fam, co.accountId, owner.accountId)).toBe("ok");
+      expect(await svc.revokeInvite(fam, pending!.id, owner.accountId)).toBe(true);
+      expect(await svc.role(fam, reader.accountId)).toBeNull();
+      expect(await svc.role(fam, co.accountId)).toBeNull();
+
+      // журнал: кто что сделал (id аккаунтов, роль — в resource), почт и кодов в нём нет
+      const log = await h.memberLogs(fam);
+      expect(log).toEqual([
+        { actor: owner.accountId, action: "invite", resource: "invite:editor" },
+        { actor: co.accountId, action: "invite_accept", resource: "invite:editor" },
+        { actor: co.accountId, action: "invite", resource: "invite:viewer" },
+        { actor: reader.accountId, action: "invite_accept", resource: "invite:viewer" },
+        { actor: owner.accountId, action: "invite", resource: "invite:viewer" },
+        { actor: reader.accountId, action: "member_leave", resource: "member:viewer" },
+        { actor: owner.accountId, action: "member_remove", resource: "member:editor" },
+        { actor: owner.accountId, action: "invite_revoke", resource: "invite:viewer" },
+      ]);
+      expect(JSON.stringify(log)).not.toMatch(/@|t10\.kz/);
     });
 
     it("Т9: в базе нет почты приглашённого и кода приглашения открытым текстом", async () => {

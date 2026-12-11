@@ -14,7 +14,7 @@ npm run check      # типы, линтер, тесты, миграции в PGl
 ## Для агентов и людей
 - Правила: [`AGENTS.md`](AGENTS.md) (Claude Code, Codex, Gemini читают его же)
 - Продукт: [`docs/PRODUCT.md`](docs/PRODUCT.md) · Архитектура: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- Решения: [`docs/DECISIONS.md`](docs/DECISIONS.md) · Статус: [`docs/STATUS.md`](docs/STATUS.md)
+- Решения: [`docs/DECISIONS.md`](docs/DECISIONS.md) · Статус: [`docs/STATUS.md`](docs/STATUS.md) (сводка; записи чатов — [`docs/status/`](docs/status/))
 - Задачи: GitHub Issues (шаблон «Задача»), одна задача = одна ветка = один PR
 
 ## Автоматизация

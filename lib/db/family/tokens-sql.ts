@@ -59,6 +59,7 @@ export class SqlTokenRows implements TokenRows {
         .set({ revoked_at: at })
         .where("family_id", "=", familyId)
         .where("revoked_at", "is", null)
+        .where("kind", "!=", "member") // Т10 (#1099): личные ссылки участников стоят на членстве — перевыпуск ссылки семьи их не трогает
         .where("token_hash", "!=", exceptHash)
         .returning("id")
         .execute();
