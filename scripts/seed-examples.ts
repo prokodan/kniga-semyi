@@ -36,7 +36,8 @@ const POLL_MS = 20_000;
 
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "content-type": "application/json" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const short = (id: string) => id.slice(0, 8);
+// у примеров общий префикс id — для различимости в логе берём конец (8 символов)
+const short = (id: string) => id.slice(-8);
 const out: string[] = [];
 const log = (l = "") => {
   out.push(l);
@@ -143,8 +144,9 @@ async function kick(storyId: string, familyId: string): Promise<string> {
       body: "{}",
       signal: AbortSignal.timeout(70_000),
     });
-    const j = (await res.json().catch(() => ({}))) as { status?: string; queued?: boolean; running?: boolean; error?: string };
-    return `${j.status ?? `HTTP ${res.status}`}${j.queued ? " (очередь)" : ""}${j.running ? " (идёт)" : ""}`;
+    const j = (await res.json().catch(() => ({}))) as { status?: string; queued?: boolean; running?: boolean; waiting?: string; error?: string; message?: string };
+    // ответ сайта без текстов: статус, флажки и код ошибки (message — служебная фраза конвейера, не текст рассказа)
+    return `HTTP ${res.status} ${j.status ?? "—"}${j.queued ? " (очередь)" : ""}${j.running ? " (идёт)" : ""}${j.waiting ? ` (ждёт: ${j.waiting})` : ""}${j.error ? ` [${j.error}: ${(j.message ?? "").slice(0, 80)}]` : ""}`;
   } catch {
     return "таймаут ответа"; // шаг мог пройти; проверит опрос
   }
@@ -158,7 +160,9 @@ async function runStories(): Promise<void> {
   let rows = await load();
   log(`историй: ${rows.length} — запускаю конвейер на сайте (по ${PARALLEL})`);
   for (let i = 0; i < rows.length; i += PARALLEL) {
-    await Promise.all(rows.slice(i, i + PARALLEL).map((s) => kick(s.id, s.family_id)));
+    const res = await Promise.all(rows.slice(i, i + PARALLEL).map((s) => kick(s.id, s.family_id)));
+    console.log(`  запуск ${rows.slice(i, i + PARALLEL).map((s) => short(s.id)).join(", ")} → ${res.join(" | ")}`);
+    if (i === 0 && res.every((r) => /^HTTP (401|403|404)/.test(r))) throw new Error(`сайт не принял запуск истории: ${res[0]} — проверьте CRON_SECRET превью`);
     await sleep(1500);
   }
   const t0 = Date.now();

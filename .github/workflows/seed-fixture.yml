@@ -134,10 +134,20 @@ jobs:
       - name: Книги-примеры «Тен» и «Огай» (staging, настоящий конвейер)
         if: inputs.mode == 'examples'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
           EXAMPLES_MODE: ${{ inputs.examples_mode }}
           EXAMPLES_BLOCKS: ${{ inputs.examples_blocks }}
-        run: npx tsx scripts/seed-examples.ts
+        run: |
+          # секрет таймера сайта staging — из Vault базы staging (как q2-assembler-compare), иначе GitHub Secret
+          secret=""
+          if [ -n "$STG_DB_URL" ]; then
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$STG_DB_URL" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          [ -n "$secret" ] && echo "::add-mask::$secret"
+          CRON_SECRET="$secret" npx tsx scripts/seed-examples.ts
 
       - name: Telegram — демо пересоздано
         if: success()
