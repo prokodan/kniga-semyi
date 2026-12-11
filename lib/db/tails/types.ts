@@ -43,3 +43,5 @@ export interface StageDb {
   /** История по id или null (нет / ошибка базы). Не бросает. */
   story(storyId: string): Promise<StageRow | null>;
 }
+
+// Т8: пробный PR для замера CI (будет закрыт без слияния)
