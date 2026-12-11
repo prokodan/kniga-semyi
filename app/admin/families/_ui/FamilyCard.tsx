@@ -186,8 +186,53 @@ function BreakGlassLink({ f }: { f: AdminFamily }) {
   );
 }
 
-/** А5-1 (staff_v1): «Перевезти семью» — суперадмин, с причиной; статус переезда (сервис — А6-1, пока «недоступно»). */
-function MoveForm({ f, returnTo, action, regions, status }: { f: AdminFamily; returnTo: string; action: Action; regions: readonly string[]; status: string }) {
+/** А6-2 (#1115): «Отменить переезд» — пока старая копия есть (canRollback); суперадмин, причина, свежий код. */
+function RollbackForm({ f, returnTo, action }: { f: AdminFamily; returnTo: string; action: Action }) {
+  return (
+    <form action={action} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3" data-move-rollback={f.id}>
+      <input type="hidden" name="family" value={f.id} />
+      <input type="hidden" name="return" value={returnTo} />
+      <p className="text-ink-soft">Книга вернётся в прежний регион со всем, что записали после переезда; копия в новом регионе будет уничтожена.</p>
+      <label className="flex flex-col gap-1">
+        Причина отмены
+        <select name="reason" required defaultValue="" className={inputCls}>
+          <option value="" disabled>
+            Выберите причину…
+          </option>
+          {REASON_CODES.map((c) => (
+            <option key={c} value={c}>
+              {REASON_RU[c]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1">
+        Номер обращения (необязательно; без имён и контактов)
+        <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
+      </label>
+      <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-danger bg-paper px-4 text-danger">
+        Отменить переезд
+      </button>
+    </form>
+  );
+}
+
+/** А5-1 (staff_v1): «Перевезти семью» — суперадмин, с причиной; статус переезда; А6-2 — «Отменить переезд», пока можно. */
+function MoveForm({
+  f,
+  returnTo,
+  action,
+  regions,
+  status,
+  rollback,
+}: {
+  f: AdminFamily;
+  returnTo: string;
+  action: Action;
+  regions: readonly string[];
+  status: string;
+  rollback?: Action;
+}) {
   return (
     <details className="disclosure text-sm" data-move={f.id}>
       <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Перевезти семью</summary>
@@ -228,6 +273,7 @@ function MoveForm({ f, returnTo, action, regions, status }: { f: AdminFamily; re
           Перевезти
         </button>
       </form>
+      {rollback ? <RollbackForm f={f} returnTo={returnTo} action={rollback} /> : null}
     </details>
   );
 }
@@ -259,7 +305,7 @@ export function FamilyCard({
   /** А5-1 (staff_v1): данные семьи — только break-glass (вместо «Показать данные семьи» на 15 мин) */
   breakGlass?: boolean;
   /** А5-1 (staff_v1): «Перевезти семью» — суперадмин; нет — кнопки нет */
-  move?: { action: Action; regions: readonly string[]; status: string };
+  move?: { action: Action; regions: readonly string[]; status: string; rollback?: Action };
 }) {
   const b = BOOK[f.book.status];
   // какие флаги действуют у семьи на этом окружении (окружение + флаги «всем» + labs с «!»)
@@ -340,7 +386,7 @@ export function FamilyCard({
       ) : (
         <RevealForm f={f} returnTo={returnTo} revealAction={revealAction} />
       )}
-      {move && !f.isDemo ? <MoveForm f={f} returnTo={returnTo} action={move.action} regions={move.regions} status={move.status} /> : null}
+      {move && !f.isDemo ? <MoveForm f={f} returnTo={returnTo} action={move.action} regions={move.regions} status={move.status} rollback={move.rollback} /> : null}
       {reissueAction ? <ReissueForm familyId={f.id} action={reissueAction} /> : null}
       <DeleteForm f={f} returnTo={returnTo} deleteAction={deleteAction} />
       <LabToggles f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} />

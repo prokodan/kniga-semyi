@@ -36,3 +36,29 @@ export async function moveFamilyAction(fd: FormData) {
   revalidatePath("/admin/families");
   backWith(ret, "ok", `Переезд ${r.move.from} → ${r.move.to}: ${MOVE_STATE_RU[r.move.state]} · запись в журнале семьи.`, anchor);
 }
+
+/**
+ * А6-2 (#1115): «Отменить переезд» — суперадмин, с причиной и свежим кодом, пока старая копия есть (canRollback): книга
+ * возвращается со всем, что записали после переезда, копия в новом регионе уничтожается сразу. Строка move_rollback в
+ * access_log и тревога в бот (обезличенно).
+ */
+export async function rollbackMoveAction(fd: FormData) {
+  const ret = typeof fd.get("return") === "string" && /^\/admin\/families(\?[^#]*)?$/.test(String(fd.get("return"))) ? String(fd.get("return")) : "/admin/families";
+  const familyId = String(fd.get("family") ?? "");
+  if (!isFamilyId(familyId)) backWith(ret, "err", "Неизвестная семья.");
+  const anchor = `family-${familyId}`;
+  const { actor, ipHash } = await superAction(ret, { action: "move", family: { id: familyId } }, { fresh: true });
+  const reason = String(fd.get("reason") ?? "");
+  if (!isReasonCode(reason)) backWith(ret, "err", "Выберите причину отмены.", anchor);
+  const ticket = String(fd.get("ticket") ?? "").trim() || null;
+  if (ticket && !TICKET_RE.test(ticket)) backWith(ret, "err", "Номер обращения — только латиница, цифры и # / . _ - (до 40 знаков).", anchor);
+
+  const service = moveFamilyService();
+  if (!service) backWith(ret, "err", MOVE_UNAVAILABLE, anchor);
+  const r = await service.rollback({ familyId, reasonCode: reason, actorId: actorRef(actor) });
+  if (!r.ok) backWith(ret, "err", r.message, anchor);
+  await appendAccessLog({ actor_kind: "superadmin", actor_id: actorRef(actor), family_id: familyId, action: "move_rollback", resource: `region:${r.move.to}->${r.move.from}`, reason_code: reason, ticket, ip_hash: ipHash });
+  await sendAccessAlert(`🚚 Суперадминка (${envLabel()}): отмена переезда семьи ${anonLabel(familyId, pseudoSalt())} ${r.move.to} → ${r.move.from} · причина: ${REASON_RU[reason]}`).catch(() => undefined);
+  revalidatePath("/admin/families");
+  backWith(ret, "ok", `Отмена переезда: книга возвращается в ${r.move.from} · запись в журнале семьи.`, anchor);
+}

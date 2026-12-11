@@ -11,6 +11,9 @@ vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
   },
+  permanentRedirect: (to: string) => {
+    throw new Error(`PERMANENT ${to}`);
+  },
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("@/lib/auth/server", () => ({ currentAccount: async () => null, accountsOn: () => false, authService: () => ({ ok: false }) }));
@@ -26,13 +29,14 @@ vi.mock("@/lib/regions/registry", async (orig) => {
   };
 });
 
+import { emailAad, encryptField, decryptField } from "@/lib/auth/crypto";
 import { getFamilyStore, type NewFamily } from "@/lib/db/access";
 import { EnvKms, FamilyKeys } from "@/lib/db/keys";
 import { SqlKeyStore } from "@/lib/db/keys/sql";
 import { countRows } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
-import { SqlRegionIndex, setRegionIndexForTests } from "@/lib/db/region-index";
+import { MemoryRegionIndex, payerHmac, SqlPayerIndex, SqlRegionIndex, setRegionIndexForTests, tokenHmac } from "@/lib/db/region-index";
 import { outsideRegionScopeForTests } from "@/lib/db/region-scope";
 import { setRegionSqlForTests, type Db } from "@/lib/db/sql";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
@@ -61,6 +65,8 @@ const clock = () => T;
 interface Region {
   pg: () => PGlite;
   db: () => Db;
+  /** ACCOUNT_KEY региона (#1105: свой у каждого региона). */
+  accountKey: Buffer;
   raw: MemoryObjectStore;
   store: EncryptedObjectStore;
   ks: SqlKeyStore;
@@ -75,7 +81,7 @@ function makeRegion(pg: () => PGlite, db: () => Db, kekId: string, id: string): 
   const kms = new EnvKms(new Uint8Array(randomBytes(32)), kekId);
   const keys = new FamilyKeys(ks, kms);
   const store = new EncryptedObjectStore(raw, { keys, mediaSecret: MEDIA, active: true, ...(id !== "eu" ? { region: id } : {}) });
-  return { pg, db, raw, store, ks, kms, keys };
+  return { pg, db, accountKey: randomBytes(32), raw, store, ks, kms, keys };
 }
 
 const saved = { ...process.env };
@@ -115,6 +121,9 @@ afterEach(() => {
 const logs: string[] = [];
 let hook: ((step: MoveStep) => void | Promise<void>) | null = null;
 let indexMove: ((m: Parameters<SqlRegionIndex["move"]>[0]) => Promise<boolean>) | null = null;
+const alerts: string[] = [];
+/** Регион без ACCOUNT_KEY (#1105: переезд не начинается). */
+let noAccountKey: string | null = null;
 
 function deps(): StartDeps {
   const index = new SqlRegionIndex(eu);
@@ -124,10 +133,12 @@ function deps(): StartDeps {
     region: (id): RegionSide => {
       const r = regions[id];
       if (!r) throw new Error(`нет региона ${id}`);
-      return { db: r.db(), store: r.store, keys: { store: r.ks, kms: r.kms, keys: r.keys } };
+      return { db: r.db(), store: r.store, keys: { store: r.ks, kms: r.kms, keys: r.keys }, accountKey: id === noAccountKey ? null : r.accountKey };
     },
     now: clock,
     log: (l) => logs.push(l),
+    payers: { hmac: (id) => payerHmac(PEPPER, id), put: (rows) => new SqlPayerIndex(eu).put(rows) },
+    alert: async (t) => void alerts.push(t),
     beforeStep: (step) => hook?.(step),
     enqueue: (spec) => enqueueWith(queue, registry, spec, clock()),
     routing: () => true,
@@ -161,6 +172,9 @@ const input: NewFamily = {
 };
 
 const hex = () => randomBytes(32).toString("hex");
+/** Почта шифртекстом ключа региона (ACCOUNT_KEY свой у региона, AAD — HMAC строки). */
+const encIn = (region: string, h: string, email: string) => encryptField(regions[region]!.accountKey, email, emailAad(h));
+const encEu = (h: string, email: string) => encIn("eu", h, email);
 
 interface Seeded {
   id: string;
@@ -181,12 +195,12 @@ async function seed(): Promise<Seeded> {
   const other = randomUUID();
   const vol = randomUUID();
   const [a1, a2] = [randomUUID(), randomUUID()];
-  const [h1, h2] = [hex(), hex()];
+  const [h1, h2, h3] = [hex(), hex(), hex()];
   const [e1, e2, ss, st1, st2, o] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   await pgEu.exec(`
     insert into kiosk_volunteers (id, name) values ('${vol}', 'Волонтёр');
     insert into families (id, name) values ('${other}', 'Другая семья');
-    insert into accounts (id, email_hmac, email_enc) values ('${a1}', '${h1}', 'v1.a'), ('${a2}', '${h2}', 'v1.b');
+    insert into accounts (id, email_hmac, email_enc) values ('${a1}', '${h1}', '${encEu(h1, "one@example.test")}'), ('${a2}', '${h2}', '${encEu(h2, "two@example.test")}');
     insert into family_members (family_id, account_id, role) values ('${F}', '${a1}', 'owner'), ('${F}', '${a2}', 'editor'), ('${other}', '${a2}', 'owner');
     insert into family_entities (id, family_id, kind, name_ru) values ('${e1}', '${F}', 'person', 'Бабушка');
     insert into family_entities (id, family_id, kind, name_ru, same_as) values ('${e2}', '${F}', 'person', 'Баба', '${e1}');
@@ -199,6 +213,7 @@ async function seed(): Promise<Seeded> {
     insert into books (family_id) values ('${F}');
     insert into book_chapters (family_id, storyteller_id, block, source_hash) values ('${F}', '${S!.id}', 'roots', 'h1');
     insert into family_tokens (family_id, token_hash, kind, account_id) values ('${F}', '${hex()}', 'member', '${a1}');
+    insert into family_invites (family_id, email_hmac, email_enc, code_hmac, invited_by, expires_at) values ('${F}', '${h3}', '${encEu(h3, "three@example.test")}', '${hex()}', '${a1}', now() + interval '1 day');
     insert into orders (id, family_id, account_id, amount_kzt, price_version, provider, idempotency_key) values ('${o}', '${F}', '${a1}', 14900, 'v1', 'demo', 'idem-${o}');
     insert into entitlements (family_id, sku, source, order_id) values ('${F}', 'book', 'order', '${o}');
     insert into payment_events (provider, event_id, order_id, kind, body_hash) values ('demo', 'ev-${o}', '${o}', 'paid', 'x');
@@ -441,18 +456,68 @@ describe("переезд семьи eu → kz1 (А6-1)", () => {
     expect((await new SqlRegionIndex(eu).family(s2.id))!.region).toBe("eu");
   }, 90_000);
 
-  it("конфликт в приёмнике (аккаунт с той же почтой) — failed с понятной причиной, приёмник очищен", async () => {
+  it("#1105: почта аккаунтов и приглашений в kz1 открывается ключом kz1 и не открывается ключом eu; без ключа приёмника — отказ preflight", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    const acc = await q1(pgKz, "select email_hmac, email_enc from accounts where id = $1", [s.soleAccount]);
+    expect(decryptField(regions.kz1!.accountKey, acc!.email_enc as string, emailAad(acc!.email_hmac as string))).toBe("one@example.test");
+    expect(decryptField(regions.eu!.accountKey, acc!.email_enc as string, emailAad(acc!.email_hmac as string))).toBeNull();
+    const inv = await q1(pgKz, "select email_hmac, email_enc from family_invites where family_id = $1", [s.id]);
+    expect(decryptField(regions.kz1!.accountKey, inv!.email_enc as string, emailAad(inv!.email_hmac as string))).toBe("three@example.test");
+    expect(JSON.stringify(logs)).not.toContain("example.test");
+
+    const s2 = await seed();
+    noAccountKey = "kz1";
+    await requestFamilyMove(deps(), s2.id, "kz1", SYSTEM, "test");
+    await drive();
+    noAccountKey = null;
+    expect(await status(s2.id)).toMatchObject({ state: "failed", reason: "preflight:account_key", step: "done" });
+    expect((await q1(pgEu, "select write_locked_at from families where id = $1", [s2.id]))!.write_locked_at).toBeNull();
+  }, 60_000);
+
+  it("#1114 п. 2: почта уже есть в kz1 — тот же человек: объединение без failed, роль в книге — после кода; уборка аккаунт kz1 не трогает", async () => {
     const s = await seed();
     const sole = (await q1(pgEu, "select email_hmac from accounts where id = $1", [s.soleAccount]))!.email_hmac as string;
-    await pgKz.query("insert into accounts (id, email_hmac, email_enc) values ($1, $2, 'v1.z')", [randomUUID(), sole]);
-    await requestFamilyMove(deps(), s.id, "kz1", SYSTEM, "test");
+    const there = randomUUID();
+    await pgKz.query("insert into accounts (id, email_hmac, email_enc) values ($1, $2, $3)", [there, sole, encIn("kz1", sole, "one@example.test")]);
+    // испортить копию один раз — уборка приёмника перед повтором не должна удалить аккаунт kz1, который был до переезда
+    let spoiled = 0;
+    hook = async (step) => {
+      if (step === "verify_rows" && spoiled++ === 0) await pgKz.query("update stories set text_ru = 'подмена' where family_id = $1 and parent_story_id is null", [s.id]);
+    };
+    await moveToKz(s);
+    hook = null;
+    // книга ссылается на аккаунт kz1 (участник, личная ссылка, приглашение, заказ); копии аккаунта eu в kz1 нет
+    expect(await q1(pgKz, "select id from accounts where id = $1", [s.soleAccount])).toBeNull();
+    expect(await q1(pgKz, "select role, merge_pending_at from family_members where family_id = $1 and account_id = $2", [s.id, there])).toMatchObject({ role: "owner" });
+    expect((await q1(pgKz, "select merge_pending_at from family_members where family_id = $1 and account_id = $2", [s.id, there]))!.merge_pending_at).not.toBeNull();
+    expect(await q1(pgKz, "select account_id from orders where family_id = $1", [s.id])).toMatchObject({ account_id: there });
+    expect(await q1(pgKz, "select account_id from family_tokens where family_id = $1 and kind = 'member'", [s.id])).toMatchObject({ account_id: there });
+    expect(await q1(pgKz, "select invited_by from family_invites where family_id = $1", [s.id])).toMatchObject({ invited_by: there });
+    // роль не действует, пока не подтверждён код; верный код (touchLogin) — книга в «Мои книги», роль владельца
+    const { SqlAuthStore } = await import("@/lib/db/auth/sql");
+    const auth = new SqlAuthStore(kz, { mergeGate: true });
+    expect(await auth.role(s.id, there)).toBeNull();
+    expect((await auth.myFamilies(there)).map((b) => b.family_id)).not.toContain(s.id);
+    await auth.touchLogin(there, new Date(T).toISOString());
+    expect(await auth.role(s.id, there)).toBe("owner");
+    expect((await auth.myFamilies(there)).map((b) => b.family_id)).toContain(s.id);
+    // вход по почте ведёт в kz1 (аккаунт eu был только у этой книги)
+    expect(await new SqlRegionIndex(eu).account(s.soleHmac)).toBe("kz1");
+    expect((await new SqlMoveStore(eu).latest(s.id))!.merged).toEqual({ [s.soleAccount]: there });
+
+    // откат: книга возвращается в eu, аккаунт kz1 (был до переезда) остаётся, хотя книг у него в kz1 больше нет
+    expect((await requestRollback(deps(), s.id, SYSTEM, "test")).ok).toBe(true);
     await drive();
-    const st = await status(s.id);
-    expect(st).toMatchObject({ state: "failed", reason: "conflict:accounts" });
+    expect((await status(s.id)).state).toBe("rolled_back");
     expect(await familyRowCount(kz, s.id)).toBe(0);
-    expect((await q1(pgEu, "select write_locked_at from families where id = $1", [s.id]))!.write_locked_at).toBeNull();
-    await pgKz.query("delete from accounts where email_hmac = $1", [sole]);
-  }, 60_000);
+    expect(await q1(pgKz, "select id from accounts where id = $1", [there])).not.toBeNull();
+    // в eu книга со своим владельцем (аккаунт eu был только у этой книги и убран при уборке перед копией обратно — владелец
+    // вернулся копией аккаунта kz1 с той же почтой); вход по почте — снова eu
+    expect(await q1(pgEu, "select account_id from family_members where family_id = $1 and role = 'owner'", [s.id])).toMatchObject({ account_id: there });
+    expect(await new SqlRegionIndex(eu).account(s.soleHmac)).toBe("eu");
+    await pgKz.query("delete from accounts where id = $1", [there]);
+  }, 90_000);
 
   it("откат до уничтожения ключа: книга возвращается в eu со всем, что записали в kz1; копия kz1 уничтожена", async () => {
     const s = await seed();
@@ -501,7 +566,7 @@ describe("переезд семьи eu → kz1 (А6-1)", () => {
     expect(await requestFamilyMove(deps(), s.id, "eu", SYSTEM, "test")).toMatchObject({ ok: false, reason: "preflight:cooldown" });
   }, 60_000);
 
-  it("отказы: флаг, регион planned, тот же регион, права, связь с семьёй другого региона", async () => {
+  it("отказы: флаг, регион planned, тот же регион, права, код причины", async () => {
     const s = await seed();
     const d = deps();
     expect(await requestFamilyMove({ ...d, routing: () => false }, s.id, "kz1", SYSTEM, "test")).toMatchObject({ ok: false, reason: "preflight:flag" });
@@ -510,13 +575,71 @@ describe("переезд семьи eu → kz1 (А6-1)", () => {
     const link: Actor = { kind: "link", familyId: s.id };
     expect(await requestFamilyMove(d, s.id, "kz1", link, "test")).toMatchObject({ ok: false, reason: "preflight:actor" });
     expect(await requestFamilyMove(d, s.id, "kz1", SYSTEM, "Текст причины")).toMatchObject({ ok: false, reason: "preflight:request_code" });
-
-    await pgEu.query("insert into family_payers (family_id, payer_family_id) values ($1, $2)", [s.id, s.other]);
-    await requestFamilyMove(d, s.id, "kz1", SYSTEM, "test");
-    await drive();
-    const st = await status(s.id);
-    expect(st).toMatchObject({ state: "failed", reason: "preflight:linked_family", step: "done" });
-    expect(st.message).toContain("другой семьи");
-    expect((await q1(pgEu, "select write_locked_at from families where id = $1", [s.id]))!.write_locked_at).toBeNull();
   }, 60_000);
+
+  it("#1117: старая копия по ссылке (кэш индекса ещё ведёт в eu) — 308 на хост kz1; без хоста — страница здесь", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    const stale = new MemoryRegionIndex();
+    await stale.putFamily(s.id, "eu");
+    await stale.putTokens([tokenHmac(s.token)!], "eu");
+    setRegionIndexForTests(stale);
+    process.env.REGION_HOSTS = "kz1=https://kz.example.test";
+    await expect(outsideRegionScopeForTests(() => toFamilyRegion(s.token, `/f/${s.token}`))).rejects.toThrow(`PERMANENT https://kz.example.test/f/${s.token}`);
+    delete process.env.REGION_HOSTS;
+    await expect(outsideRegionScopeForTests(() => toFamilyRegion(s.token, `/f/${s.token}`))).resolves.toBeUndefined();
+    setRegionIndexForTests(null);
+  }, 60_000);
+
+  it("#1114 п. 4: связанная книга в другом регионе не блокирует переезд — связь плательщика в глобальном индексе", async () => {
+    const s = await seed();
+    const third = randomUUID();
+    await pgEu.query("insert into families (id, name) values ($1, 'Третья')", [third]);
+    // s.other — плательщик: по его ссылке созданы эта книга и третья
+    await pgEu.query("insert into family_payers (family_id, payer_family_id) values ($1, $2), ($3, $2)", [s.id, s.other, third]);
+    await moveToKz(s);
+    // в kz1 строки связи нет (плательщика там нет); в глобальном индексе — группа: эта книга в kz1, плательщик и третья в eu
+    expect(Number((await q1(pgKz, "select count(*)::int n from family_payers where family_id = $1", [s.id]))!.n)).toBe(0);
+    const idx = new SqlPayerIndex(eu);
+    const group = await idx.group(s.id);
+    expect(group).toEqual(expect.arrayContaining([{ familyId: s.other, region: "eu" }, { familyId: third, region: "eu" }]));
+    expect(await idx.group(s.other)).toEqual(expect.arrayContaining([{ familyId: s.id, region: "kz1" }]));
+    // ключ группы — HMAC, не id плательщика
+    const raw = await pgEu.query<{ payer_hmac: string }>("select distinct payer_hmac from payer_index where family_id = any($1)", [[s.id, s.other, third]]);
+    expect(raw.rows).toEqual([{ payer_hmac: payerHmac(PEPPER, s.other) }]);
+    expect(raw.rows[0]!.payer_hmac).not.toContain(s.other);
+    // через 14 дней старая копия уничтожена — связь третьей книги с плательщиком в eu осталась, индекс — тоже
+    T += 15 * DAY;
+    await drive(T + DAY);
+    expect((await status(s.id)).state).toBe("destroyed");
+    expect(await q1(pgEu, "select payer_family_id from family_payers where family_id = $1", [third])).toMatchObject({ payer_family_id: s.other });
+    expect((await idx.group(third)).map((x) => x.familyId)).toContain(s.id);
+  }, 90_000);
+
+  it("#1114 п. 6: откат не удался — failed rollback:<код>, книга работает в kz1, тревога в бот обезличенно, статус «ручной разбор»", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    alerts.length = 0;
+    const r = await requestRollback(deps(), s.id, SYSTEM, "test");
+    expect(r.ok).toBe(true);
+    hook = (step) => {
+      if (step === "rows") throw new Error("сбой копии обратно");
+    };
+    await drive();
+    hook = null;
+    const st = await status(s.id);
+    expect(st).toMatchObject({ state: "failed", review: true });
+    expect(st.reason).toMatch(/^rollback:error:rows$/);
+    expect(st.message).toContain("разберёт вручную");
+    // книга — в kz1, запись открыта; указатель на kz1
+    expect(await q1(pgKz, "select write_locked_at, data_region from families where id = $1", [s.id])).toMatchObject({ write_locked_at: null, data_region: "kz1" });
+    expect((await new SqlRegionIndex(eu).family(s.id))!.region).toBe("kz1");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain("ручной разбор");
+    expect(alerts[0]).not.toContain(s.id);
+    // тревоги бота: числа (неудачный откат за неделю)
+    const { moveAlertStats } = await import("./alerts");
+    const rows = await new SqlMoveStore(eu).forAlerts(Date.now(), DAY); // updated_at — часы базы, finished_at — часы машины (T)
+    expect(moveAlertStats(rows, T).rollbackFailed).toBeGreaterThanOrEqual(1);
+  }, 90_000);
 });

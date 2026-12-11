@@ -3,13 +3,13 @@ import "server-only";
 // (REGION_HOSTS), если регион не регион этой выкладки (DATA_REGION, по умолчанию eu). Тело запроса с ПД не проксируется:
 // страница отвечает 307 до чтения данных семьи, вход — адресом страницы входа региона (почту человек вводит там заново).
 // Флаг regions_v1 выключен, REGION_HOSTS не задан, семьи / аккаунта нет в индексе — null: всё как раньше.
-import { redirect } from "next/navigation";
+import { permanentRedirect, redirect } from "next/navigation";
 import { regionsRouting } from "@/lib/db";
 import { newFamilyRegion } from "@/lib/db/access";
 import { regionForLogin, regionForToken, regionIndexOn } from "@/lib/db/region-index";
 import * as hosting from "@/lib/hosting";
 import { regionHostsInfo, regionRedirectUrl, type RegionHosts } from "./hosts";
-import { familyMovingByToken, WRITE_PAGE_RE } from "./move/lock";
+import { familyMovedToByToken, familyMovingByToken, WRITE_PAGE_RE } from "./move/lock";
 import { DEFAULT_DATA_REGION, REGIONS } from "./registry";
 
 /** #1069: REGION_HOSTS, запасной — `<ПРЕФИКС>APP_ORIGIN` региона (предупреждение — в /api/health). */
@@ -34,7 +34,17 @@ export async function familyRegionUrl(token: string | null | undefined, path: st
 export async function toFamilyRegion(token: string | null | undefined, path: string): Promise<void> {
   const url = await familyRegionUrl(token, path);
   if (url) redirect(url);
+  // А6-2 (#1117, ADR 0001 §3.2): старая копия переехавшей семьи (кэш индекса ещё ведёт сюда) — 308 на хост нового региона
+  const moved = await movedFamilyUrl(token, path);
+  if (moved) permanentRedirect(moved);
   if (token && WRITE_PAGE_RE.test(path) && (await familyMovingByToken(token))) redirect(`/moving#${path}`);
+}
+
+/** #1117: семья по ссылке переехала из этого региона в регион с хостом — адрес там; иначе null (страница здесь, только чтение). */
+export async function movedFamilyUrl(token: string | null | undefined, path: string): Promise<string | null> {
+  if (!token || hosts().size === 0) return null;
+  const to = await familyMovedToByToken(token);
+  return regionRedirectUrl({ region: to, current: hosting.dataRegion(), hosts: hosts(), path });
 }
 
 /** Вход по почте: аккаунт в другом регионе с хостом — адрес страницы входа там (почта в адрес не попадает). */

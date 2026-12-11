@@ -32,12 +32,22 @@ export interface MoveTable {
   hashExclude?: readonly string[];
   /** Ссылка не на семью (волонтёр центра): нет такой строки в приёмнике — null; в сверке колонки нет. */
   nullIfMissing?: readonly { column: string; table: string }[];
+  /** А6-2: строка копируется, только если в приёмнике есть строка, на которую она ссылается (плательщик); сверка — по тем же строкам. */
+  onlyIfPresent?: { column: string; table: string };
 }
+
+/** Колонки строк семьи с почтой шифртекстом (ACCOUNT_KEY региона, AAD — emailAad(email_hmac)): перешифровка при переезде (#1105). */
+export const EMAIL_FIELDS: Readonly<Record<string, { hmac: string; enc: string }>> = {
+  accounts: { hmac: "email_hmac", enc: "email_enc" },
+  family_invites: { hmac: "email_hmac", enc: "email_enc" },
+};
 
 /** Порядок копирования (родители раньше детей). Удаление — в обратном порядке. */
 export const MOVE_TABLES: readonly MoveTable[] = [
   // аккаунты участников переезжают вместе с семьёй (#982: аккаунт живёт в регионе своих семей); сессии — нет (вход заново)
-  { name: "accounts", key: ["id"], select: { kind: "accounts" }, hashExclude: ["last_login_at"] },
+  // А6-2: почта перешифровывается ключом приёмника (#1105) — шифртекст не сверяется хэшем, сверка открытого текста — verifyEmails;
+  // почта уже есть в приёмнике (тот же email_hmac) — аккаунт не копируется, строки книги ссылаются на аккаунт приёмника (#1114 п. 2)
+  { name: "accounts", key: ["id"], select: { kind: "accounts" }, hashExclude: ["last_login_at", "email_enc"] },
   { name: "families", key: ["id"], select: { kind: "family", column: "id" } },
   { name: "family_entities", key: ["id"], select: { kind: "family", column: "family_id" }, single: true },
   { name: "storytellers", key: ["id"], select: { kind: "family", column: "family_id" } },
@@ -62,10 +72,12 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "family_spellings", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "family_tokens", key: ["id"], select: { kind: "family", column: "family_id" }, hashExclude: ["last_used_at"] },
   { name: "family_word_voice", key: ["id"], select: { kind: "family", column: "family_id" } },
-  { name: "family_members", key: ["family_id", "account_id"], select: { kind: "family", column: "family_id" } },
-  { name: "family_invites", key: ["id"], select: { kind: "family", column: "family_id" } },
-  // связь с книгой другой семьи (−20 %) — preflight не пускает переезд, если вторая семья не в регионе-приёмнике (#… в PR)
-  { name: "family_payers", key: ["family_id"], select: { kind: "family", column: "family_id" } },
+  // А6-2: участник, объединённый с аккаунтом приёмника, — merge_pending_at (роль действует после подтверждения кодом)
+  { name: "family_members", key: ["family_id", "account_id"], select: { kind: "family", column: "family_id" }, hashExclude: ["merge_pending_at"] },
+  { name: "family_invites", key: ["id"], select: { kind: "family", column: "family_id" }, hashExclude: ["email_enc"] },
+  // связь с книгой другой семьи (−20 %, #1114 п. 4): строка копируется, только если плательщик уже в приёмнике; иначе связь
+  // живёт в глобальном индексе плательщиков (payer_index, HMAC группы) — переезд не блокируется
+  { name: "family_payers", key: ["family_id"], select: { kind: "family", column: "family_id" }, onlyIfPresent: { column: "payer_family_id", table: "families" } },
   { name: "orders", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "entitlements", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "payment_events", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" }, dropId: true },
@@ -88,6 +100,7 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
   email_changes: { why: "заявки смены почты (сутки): уходят каскадом с аккаунтом-сиротой", purge: false },
   family_index: { why: "глобальный индекс: меняет только moveFamilyIndex (точка фиксации)", purge: false },
   family_moves: { why: "глобальная часть: сам журнал переезда", purge: false },
+  payer_index: { why: "глобальный индекс плательщиков (А6-2, #1114 п. 4): строки пишет переезд (регион книги), не копируются", purge: false },
   kiosk_volunteers: { why: "волонтёры центра — данные организации, не семьи: sessions.volunteer_id → null, если в приёмнике такого нет", purge: false },
 };
 

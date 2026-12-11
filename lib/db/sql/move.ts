@@ -32,15 +32,47 @@ export interface Digest {
   h: string;
 }
 
+/**
+ * А6-2: как считать строки источника, чтобы они совпали с копией. remap — аккаунты, объединённые с аккаунтом приёмника
+ * (#1114 п. 2): ссылки на аккаунт в строке считаются уже с id приёмника; skipIds — аккаунты, которые не копировались (их
+ * строка в приёмнике — своя); onlyRefs — строки onlyIfPresent, чья ссылка есть в приёмнике (плательщик, #1114 п. 4).
+ */
+export interface DigestOpts {
+  remap?: Readonly<Record<string, string>>;
+  skipIds?: readonly string[];
+  onlyRefs?: readonly string[];
+}
+
+/** Ссылки на аккаунт в таблице (колонки ACCOUNT_REFS). */
+export const accountRefColumns = (table: string): string[] => ACCOUNT_REFS.filter((r) => r.table === table).map((r) => r.column);
+
+function digestRow(t: MoveTable, ex: string[], o: DigestOpts): RawBuilder<unknown> {
+  let x: RawBuilder<unknown> = sql`(to_jsonb(t) - cast(${ex} as text[]))`;
+  const map = o.remap && Object.keys(o.remap).length ? JSON.stringify(o.remap) : null;
+  if (map) {
+    for (const c of accountRefColumns(t.name)) {
+      x = sql`jsonb_set(${x}, array[${c}]::text[], coalesce(to_jsonb(cast(${map} as jsonb) ->> (t.${sql.id(c)}::text)), to_jsonb(t.${sql.id(c)}), 'null'::jsonb))`;
+    }
+  }
+  return x;
+}
+
+function digestWhere(t: MoveTable, familyId: string, o: DigestOpts): RawBuilder<boolean> {
+  const parts: RawBuilder<unknown>[] = [selector(t, familyId)];
+  if (o.skipIds?.length) parts.push(sql`t.id::text <> all(cast(${[...o.skipIds]} as text[]))`);
+  if (o.onlyRefs && t.onlyIfPresent) parts.push(sql`t.${sql.id(t.onlyIfPresent.column)}::text = any(cast(${[...o.onlyRefs]} as text[]))`);
+  return sql<boolean>`${sql.join(parts, sql` and `)}`;
+}
+
 /** Число строк семьи и хэш (UTC — JSON времени не зависит от пояса сессии). */
-export async function tableDigest(db: DbOrTx, t: MoveTable, familyId: string): Promise<Digest> {
+export async function tableDigest(db: DbOrTx, t: MoveTable, familyId: string, o: DigestOpts = {}): Promise<Digest> {
   const ex = hashExcluded(t);
   return withTx(db, async (tx) => {
     await sql`set local time zone 'UTC'`.execute(tx);
     const r = await sql<{ n: number | string; h: string }>`
       select count(*)::int as n,
              encode(sha256(convert_to(coalesce(string_agg(x, E'\n' order by x), ''), 'UTF8')), 'hex') as h
-      from (select (to_jsonb(t) - cast(${ex} as text[]))::text as x from ${T(t.name)} t where ${selector(t, familyId)}) s`.execute(tx);
+      from (select (${digestRow(t, ex, o)})::text as x from ${T(t.name)} t where ${digestWhere(t, familyId, o)}) s`.execute(tx);
     const row = r.rows[0]!;
     return { n: Number(row.n), h: row.h };
   });
@@ -100,18 +132,40 @@ export async function deleteRows(db: DbOrTx, table: Pick<MoveTable, "name" | "se
   return Number(r.numAffectedRows ?? 0);
 }
 
-/**
- * Номер заказа (orders.number) — счётчик базы: перенесённые номера не должны встретиться с будущими заказами приёмника.
- * Сдвинуть счётчик приёмника за наибольший номер (сам номер у заказа не меняется: он в чеке семьи).
- */
-export async function bumpOrderNumbers(db: DbOrTx): Promise<void> {
-  // номера выше max — пропуски счётчика (никому не выданы), повтор их безопасен; ниже max счётчик не встанет никогда
-  await sql`
-    select setval(pg_get_serial_sequence('public.orders', 'number'), max(number))
-    from public.orders having max(number) is not null and pg_get_serial_sequence('public.orders', 'number') is not null`.execute(db);
+// ---------------------------------------------------------------- аккаунты
+
+/** Аккаунты строк семьи: id и HMAC почты (для объединения с аккаунтом приёмника по почте, #1114 п. 2). */
+export async function familyAccounts(db: DbOrTx, familyId: string): Promise<{ id: string; hmac: string }[]> {
+  const r = await sql<{ id: string; h: string }>`select t.id::text as id, t.email_hmac as h from public.accounts t where ${selector({ select: { kind: "accounts" } }, familyId)}`.execute(db);
+  return r.rows.map((x) => ({ id: x.id, hmac: x.h }));
 }
 
-// ---------------------------------------------------------------- аккаунты
+/** Аккаунты этой базы по HMAC почты: HMAC → id. */
+export async function accountIdsByHmac(db: DbOrTx, hmacs: readonly string[]): Promise<Map<string, string>> {
+  if (!hmacs.length) return new Map();
+  const r = await sql<{ id: string; h: string }>`select id::text as id, email_hmac as h from public.accounts where email_hmac = any(cast(${[...hmacs]} as text[]))`.execute(db);
+  return new Map(r.rows.map((x) => [x.h, x.id]));
+}
+
+/** Какие из id есть в таблице этой базы (плательщик в приёмнике, onlyIfPresent). */
+export async function presentIds(db: DbOrTx, table: string, ids: readonly string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const r = await sql<{ id: string }>`select id::text as id from ${T(table)} where id::text = any(cast(${[...ids]} as text[]))`.execute(db);
+  return r.rows.map((x) => x.id);
+}
+
+/** Почта шифртекстом в строках семьи таблицы (accounts, family_invites): ключ строки, HMAC (AAD) и шифртекст. */
+export async function emailCells(db: DbOrTx, t: MoveTable, familyId: string, f: { hmac: string; enc: string }): Promise<{ id: string; hmac: string; enc: string }[]> {
+  const r = await sql<{ id: string; h: string; e: string }>`
+    select t.id::text as id, t.${sql.id(f.hmac)} as h, t.${sql.id(f.enc)} as e from ${T(t.name)} t where ${selector(t, familyId)} order by t.id`.execute(db);
+  return r.rows.map((x) => ({ id: x.id, hmac: x.h, enc: x.e }));
+}
+
+/** Участники книги, объединённые с аккаунтом приёмника и ещё не подтвердившие код (#1114 п. 2) — число. */
+export async function pendingMerges(db: DbOrTx, familyId: string): Promise<number> {
+  const r = await sql<{ n: number | string }>`select count(*)::int as n from public.family_members where family_id = ${fam(familyId)} and merge_pending_at is not null`.execute(db);
+  return Number(r.rows[0]?.n ?? 0);
+}
 
 /** id аккаунтов, на которые ссылаются строки семьи. */
 export async function accountIds(db: DbOrTx, familyId: string): Promise<string[]> {
@@ -148,9 +202,9 @@ export async function deleteAccounts(db: DbOrTx, ids: string[]): Promise<number>
 
 /**
  * Удалить все строки семьи в этой базе (обратный порядок копии + таблицы EXCLUDED с purge), затем аккаунты, которые после
- * этого ни с кем не связаны. Повтор безопасен. Ключ семьи (keystore) — отдельно, раньше (crypto-shredding).
+ * этого ни с кем не связаны (кроме keepAccounts — аккаунтов этой базы, существовавших до переезда). Повтор безопасен. Ключ семьи (keystore) — отдельно, раньше (crypto-shredding).
  */
-export async function deleteFamilyRows(db: DbOrTx, familyId: string): Promise<{ rows: number; accounts: number }> {
+export async function deleteFamilyRows(db: DbOrTx, familyId: string, keepAccounts: readonly string[] = []): Promise<{ rows: number; accounts: number }> {
   const accounts = await accountIds(db, familyId);
   let rows = 0;
   for (const name of Object.keys(EXCLUDED).filter((n) => EXCLUDED[n]!.purge)) {
@@ -160,7 +214,9 @@ export async function deleteFamilyRows(db: DbOrTx, familyId: string): Promise<{ 
     if (t.select.kind === "accounts") continue;
     rows += await deleteRows(db, t, familyId);
   }
-  const orphans = await soleAccounts(db, accounts, null);
+  // А6-2: аккаунты приёмника, с которыми объединили участников по почте, были до переезда — их не удаляем
+  const keep = new Set(keepAccounts);
+  const orphans = (await soleAccounts(db, accounts, null)).filter((id) => !keep.has(id));
   return { rows, accounts: await deleteAccounts(db, orphans) };
 }
 
@@ -187,6 +243,12 @@ export async function markMoved(db: DbOrTx, familyId: string, to: string | null,
   await sql`update public.families set moved_to = ${to}, moved_at = ${to ? at : null} where id = ${fam(familyId)}`.execute(db);
 }
 
+/** А6-2 (#1117): регион, куда переехала семья (отметка старой копии), или null. */
+export async function movedTo(db: DbOrTx, familyId: string): Promise<string | null> {
+  const r = await sql<{ to: string | null }>`select moved_to as to from public.families where id = ${fam(familyId)}`.execute(db);
+  return r.rows[0]?.to ?? null;
+}
+
 /** Копия стала основной: регион данных = этот, запись открыта, отметки «переехала» нет. */
 export async function openAsPrimary(db: DbOrTx, familyId: string, region: string): Promise<void> {
   await sql`update public.families set data_region = ${region}, write_locked_at = null, moved_to = null, moved_at = null where id = ${fam(familyId)}`.execute(db);
@@ -199,6 +261,18 @@ export async function familyBusy(db: DbOrTx, familyId: string): Promise<{ storie
   const j = await sql<{ n: number | string }>`
     select count(*)::int as n from public.jobs where status in ('queued', 'running') and payload->>'family' = ${familyId}`.execute(db);
   return { stories: Number(s.rows[0]?.n ?? 0), jobs: Number(j.rows[0]?.n ?? 0) };
+}
+
+/** Плательщик семьи (family_payers.payer_family_id) или null. */
+export async function payerOf(db: DbOrTx, familyId: string): Promise<string | null> {
+  const r = await sql<{ id: string }>`select payer_family_id::text as id from public.family_payers where family_id = ${fam(familyId)}`.execute(db);
+  return r.rows[0]?.id ?? null;
+}
+
+/** Семьи, у которых плательщик — эта (family_payers.payer_family_id = payer). */
+export async function payeesOf(db: DbOrTx, payerFamilyId: string): Promise<string[]> {
+  const r = await sql<{ id: string }>`select family_id::text as id from public.family_payers where payer_family_id = ${fam(payerFamilyId)}`.execute(db);
+  return r.rows.map((x) => x.id);
 }
 
 /** Связь с книгой другой семьи (плательщик −20 %): строки, где вторая семья — не эта. */

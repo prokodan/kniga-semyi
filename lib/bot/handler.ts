@@ -174,6 +174,7 @@ export function createBot(deps: BotDeps) {
       ai: parts.ai,
       refreshClosed: parts.refreshClosed ? { total: parts.refreshClosed.total, growthDay: refreshClosedGrowth(parts.trends.refreshClosed, parts.refreshClosed.total, now()) } : null,
       jobs: parts.jobs,
+      moves: parts.moves,
       limits: parts.limits,
       limitCfg: cfg.limits,
     });
@@ -182,7 +183,7 @@ export function createBot(deps: BotDeps) {
 
   async function collectParts() {
     const ops = deps.ops;
-    const [stats, queue, ai, limits, payments, last, jobs, refreshClosed, trends] = await Promise.all([
+    const [stats, queue, ai, limits, payments, last, jobs, refreshClosed, trends, moves] = await Promise.all([
       ops ? ops.stats().catch(() => null) : Promise.resolve(null),
       ops?.queue ? ops.queue(now()).catch(() => null) : Promise.resolve(null),
       ops?.aiHour ? ops.aiHour(now()).catch(() => null) : Promise.resolve(null),
@@ -192,8 +193,9 @@ export function createBot(deps: BotDeps) {
       ops?.jobs ? ops.jobs(now()).catch(() => null) : Promise.resolve(null),
       ops?.refreshClosed ? ops.refreshClosed().catch(() => null) : Promise.resolve(null),
       store.getTrends().catch((): Trends => ({})),
+      ops?.moves ? ops.moves(now()).catch(() => null) : Promise.resolve(null),
     ]);
-    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null, jobs, refreshClosed, trends };
+    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null, jobs, refreshClosed, trends, moves };
   }
 
   async function statusView(): Promise<string> {

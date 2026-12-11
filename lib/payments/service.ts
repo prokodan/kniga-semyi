@@ -23,7 +23,7 @@ import { findSku, isBookSku, planOfSku, rightsOf, sellable, skuTitle, type Price
 import type { PaymentProvider } from "./port";
 import { quote, type Quote, type QuoteLine } from "./pricing";
 import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf } from "./print";
-import { OPEN_STATUSES, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
+import { OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
 
 export type RightState = "active" | "revoked" | "none";
 
@@ -427,7 +427,7 @@ export function createPayments(deps: PaymentsDeps) {
       orderId: order.id,
       number: order.number,
       amountKzt: order.amount_kzt,
-      description: `Книга семьи, заказ № ${order.number}`,
+      description: `Книга семьи, заказ № ${orderNumberLabel(order)}`,
       items: order.items.map((l) => ({ title: l.title, qty: 1, amountKzt: l.totalKzt })),
       ...urls,
     });

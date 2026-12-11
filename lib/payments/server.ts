@@ -222,16 +222,36 @@ export async function ownedBooks(familyId: string): Promise<OwnedBook[]> {
 /**
  * #997: сколько РАЗНЫХ книг оплатил плательщик этой семьи в ДРУГИХ семьях: семья, ссылкой которой создана эта книга
  * («Записать книгу для ещё одного родственника»), и другие семьи того же плательщика. Нет связи или сбой — 0.
+ * А6-2 (#1114 п. 4, флаг regions_v1): книги плательщика могут быть в другом регионе — их список в глобальном индексе
+ * плательщиков (payer_index), число оплаченных книг там — подписанным запросом к региону (только число).
  */
 export async function payerBooksOf(familyId: string): Promise<number> {
   try {
     const others = await serverPayments().store.payerGroup(familyId);
-    const books = await Promise.all(others.map((id) => ownedBooks(id)));
-    return books.reduce((sum, owned) => sum + distinctBooks(owned), 0);
+    let sum = await paidBooksIn(others);
+    if (flag("regions_v1")) sum += await payerBooksElsewhere(familyId, new Set(others));
+    return sum;
   } catch (e) {
     console.warn("[payments] книги плательщика:", e instanceof Error ? e.message : e);
     return 0;
   }
+}
+
+/** Сколько РАЗНЫХ книг оплачено в этих семьях (база текущей области запроса). */
+export async function paidBooksIn(families: readonly string[]): Promise<number> {
+  const books = await Promise.all(families.map((id) => ownedBooks(id)));
+  return books.reduce((sum, owned) => sum + distinctBooks(owned), 0);
+}
+
+/** #1114 п. 4: книги группы плательщика из глобального индекса, которых нет в family_payers этой базы, — по регионам. */
+async function payerBooksElsewhere(familyId: string, known: ReadonlySet<string>): Promise<number> {
+  const [{ payerIndex }, { familyRegion }, { remotePaidBooks }] = await Promise.all([import("@/lib/db/region-index"), import("@/lib/db/region-scope"), import("@/lib/regions/peer-server")]);
+  const group = (await payerIndex()?.group(familyId.toLowerCase())) ?? [];
+  const byRegion = new Map<string, string[]>();
+  for (const m of group) if (!known.has(m.familyId)) byRegion.set(m.region, [...(byRegion.get(m.region) ?? []), m.familyId]);
+  let sum = 0;
+  for (const [region, ids] of byRegion) sum += region === familyRegion() ? await paidBooksIn(ids) : await remotePaidBooks(region, ids, paidBooksIn);
+  return sum;
 }
 
 /** Сколько РАЗНЫХ книг уже оплачено (для «вторая книга −20 %» на экране): свои плюс книги плательщика (#997); повышение тарифа и печать при цифре не в счёт. Сбой — 0. */

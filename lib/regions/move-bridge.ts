@@ -32,6 +32,8 @@ export interface MoveView {
   message?: string;
   /** Отменить переезд ещё можно (старая копия есть). */
   canRollback?: boolean;
+  /** А6-2 (#1114 п. 6): откат не удался — нужен ручной разбор. */
+  review?: boolean;
 }
 
 export interface MoveFamilyService {
@@ -39,6 +41,8 @@ export interface MoveFamilyService {
   request(i: { familyId: string; to: string; reasonCode: string; ticket: string | null; actorId: string }): Promise<{ ok: true; move: MoveView } | { ok: false; message: string }>;
   /** Последний переезд семьи или null. */
   status(familyId: string): Promise<MoveView | null>;
+  /** А6-2 (#1115): отменить переезд, пока старая копия есть (canRollback); кто и почему — как у request. */
+  rollback(i: { familyId: string; reasonCode: string; actorId: string }): Promise<{ ok: true; move: MoveView } | { ok: false; message: string }>;
 }
 
 /** Статус сервиса переезда → вид для карточки семьи. */
@@ -52,6 +56,7 @@ export function moveView(s: MoveStatus): MoveView {
     error: s.state === "failed" ? s.reason : null,
     message: s.message,
     canRollback: s.canRollback,
+    review: s.review,
   };
 }
 
@@ -69,6 +74,11 @@ const service: MoveFamilyService = {
     const s = await moveStatus(familyId);
     return s ? moveView(s) : null;
   },
+  async rollback(i) {
+    const { rollbackFamilyMove } = await import("./move/server");
+    const r = await rollbackFamilyMove(i.familyId, superadmin(i.actorId), i.reasonCode);
+    return r.ok ? { ok: true, move: moveView(r.status) } : { ok: false, message: r.message };
+  },
 };
 
 /** Сервис переезда (А6-1). Флаг regions_v1 выключен — request отвечает понятным отказом, статуса нет. */
@@ -83,5 +93,6 @@ export function moveStatusLine(svc: boolean, m: MoveView | null): string {
   if (!svc) return MOVE_UNAVAILABLE;
   if (!m) return "Переездов не было.";
   const err = m.error ? ` · остановлен: ${m.error}` : "";
-  return `Переезд ${m.from} → ${m.to}: ${MOVE_STATE_RU[m.state]}${err}`;
+  const review = m.review ? " · ⚠ откат не удался — нужен ручной разбор" : "";
+  return `Переезд ${m.from} → ${m.to}: ${MOVE_STATE_RU[m.state]}${err}${review}`;
 }

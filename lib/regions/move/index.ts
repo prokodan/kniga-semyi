@@ -21,7 +21,7 @@ import {
 } from "./types";
 
 export * from "./types";
-export { advanceMove, leg, MoveFail, RegionUnavailable, type MoveDeps, type MoveIndex, type RegionSide, type Next } from "./engine";
+export { advanceMove, leg, MoveFail, RegionUnavailable, type MoveDeps, type MoveIndex, type PayerIndexPort, type PayerLink, type RegionSide, type Next } from "./engine";
 
 export const MOVE_JOB = "family.move";
 /** Попыток на один запуск шага; последняя неудача до точки фиксации → failed, после — повтор через 6 ч. */
@@ -65,6 +65,7 @@ export function toStatus(m: MoveRow, now: number): MoveStatus {
     reason: m.reason,
     message: stateText(state, { rollback: m.rollback, reason: m.reason, purgeAfter: m.purgeAfter }),
     canRollback,
+    review: state === "failed" && Boolean(m.reason?.startsWith("rollback:")),
     purgeAfter: m.purgeAfter,
     createdAt: m.createdAt,
     updatedAt: m.updatedAt,

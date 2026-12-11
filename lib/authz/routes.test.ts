@@ -43,6 +43,7 @@ const SECRET: Record<string, string> = {
   "app/api/review/check/route.ts": "x-review-token — ссылка проверки, своя таблица",
   "app/api/media/[token]/route.ts": "А4-1: подписанная ссылка на файл (MEDIA_URL_SECRET, срок) — замена ссылки хранилища",
   "app/api/media/upload/[token]/route.ts": "А4-1: подписанная ссылка на загрузку (MEDIA_URL_SECRET, срок); право record — в /api/upload-url",
+  "app/api/regions/peer/route.ts": "А6-2 (#1114 п. 1, 4): запрос другого региона — HMAC общего секрета регионов (REGIONS_SECRET, домен peer1), срок 5 мин; только id, названия, роли и число книг",
   "app/api/regions/index/route.ts": "А2з (#1095): запись глобального индекса из региона — HMAC общего секрета регионов (REGIONS_SECRET), срок подписи 5 мин, идемпотентно",
 };
 

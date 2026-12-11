@@ -1,6 +1,7 @@
 // Данные бота из базы (#212 → P1a). Принцип приватности №1: отсюда наружу уходят ТОЛЬКО числа и время.
 // Ни одна функция не выбирает name / access_token / тексты историй / контакты — колонки перечислены явно (select("*") нет),
 // и это проверяет тест-сторож (privacy.test.ts): фейковая база отдаёт ровно запрошенные колонки.
+import type { MoveAlertStats } from "@/lib/regions/move/alerts";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SupabaseOpsData } from "@/lib/db/bot/ops-supabase";
 import { SupabaseAnalyticsRepo } from "@/lib/db/analytics/supabase";
@@ -66,6 +67,8 @@ export type Ops = {
   jobs?(now: Date): Promise<JobStats | null>;
   /** #913: счётчик закрытий предохранителя очереди пересборки глав (сколько всего, когда последний раз). null — база не ответила. */
   refreshClosed?(): Promise<RefreshClosed | null>;
+  /** А6-2 (#1116): переезды семей — только числа. null — флаг regions_v1 выключен или нет глобальной базы. */
+  moves?(now: Date): Promise<MoveAlertStats | null>;
   /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
   product?(w: Window, now: Date): Promise<ProductMetrics | null>;
   /** P1b: книги, записанные в окне, и расход ИИ на каждую (public.bot_unit_costs) — без id семей. */
@@ -93,7 +96,14 @@ const minutesSince = (iso: string | null | undefined, now: Date) =>
 export function createOps(
   db: SupabaseClient | null,
   staging: SupabaseClient | null = null,
-  opts: { aiEnv?: string; payments?: () => PaymentsStore | null; data?: OpsData | null; analytics?: AnalyticsRepo | null } = {},
+  opts: {
+    aiEnv?: string;
+    payments?: () => PaymentsStore | null;
+    data?: OpsData | null;
+    analytics?: AnalyticsRepo | null;
+    /** А6-2 (#1116): числа по переездам (lib/regions/move/server — грузит index.ts, здесь нет server-only). */
+    moves?: (now: Date) => Promise<MoveAlertStats | null>;
+  } = {},
 ): Ops {
   /** Т3: хранилище заказов — только при включённом payments_v2 (решает index.ts; здесь нет server-only, тесты гоняют модуль без Next). */
   const orders = () => (db ? (opts.payments?.() ?? null) : null);
@@ -213,6 +223,9 @@ export function createOps(
     async refreshClosed() {
       if (!data) return null;
       return data.refreshClosed();
+    },
+    async moves(now) {
+      return opts.moves ? opts.moves(now) : null;
     },
   };
 }

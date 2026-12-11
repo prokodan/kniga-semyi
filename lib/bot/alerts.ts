@@ -6,6 +6,7 @@ import type { DigestStats } from "./digest";
 import { almatyHour } from "./notify";
 import type { AiHour, Limits, PaymentsStuck, QueueStats } from "./ops";
 import type { JobStats } from "@/lib/jobs/types";
+import type { MoveAlertStats } from "@/lib/regions/move/alerts";
 import type { AlertState, TrendSample } from "./store";
 import { escapeHtml as e } from "./telegram";
 import type { HealthResult } from "./texts";
@@ -29,6 +30,8 @@ export type AlertInput = {
   refreshClosed?: { total: number; growthDay: number } | null;
   /** Т7б (#1048): очередь jobs — упавшие насовсем за сутки по видам (JobStats.deadKinds). undefined / null — нет данных. */
   jobs?: Pick<JobStats, "deadKinds"> | null;
+  /** А6-2 (#1116): переезды семей между регионами — только числа. undefined / null — нет данных (regions_v1 выключен). */
+  moves?: MoveAlertStats | null;
   limits?: Limits;
   limitCfg: { dbBytes: number; storageBytes: number };
 };
@@ -159,6 +162,15 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
     const n = i.jobs?.deadKinds?.[kind] ?? 0;
     if (n > 0) out.push({ key: `jobs_dead:${kind}`, critical: false, text: `☠️ Задания «${label}» (${e(kind)}) ушли в dead за сутки: <b>${n}</b> — человеку показано «не получилось»` });
   }
+
+  // А6-2 (#1116): переезды семей — обезличенно, только числа; подробности — карточка семьи в суперадминке
+  const mv = i.moves;
+  if (mv?.rollbackFailed) {
+    out.push({ key: "move_rollback_failed", critical: true, text: `🚚 Откат переезда не удался: <b>${mv.rollbackFailed}</b> за неделю — книги работают в новом регионе, нужен ручной разбор` });
+  }
+  if (mv?.failed) out.push({ key: "move_failed", critical: false, text: `🚚 Переезды семей не получились за сутки: <b>${mv.failed}</b> — книги остались на месте, запись открыта` });
+  if (mv?.purgeLate) out.push({ key: "move_purge_late", critical: false, text: `🚚 Старая копия после переезда не уничтожена дольше 48 ч сверх срока: <b>${mv.purgeLate}</b>` });
+  if (mv?.postSwitchStuck) out.push({ key: "move_stuck", critical: false, text: `🚚 Шаг переезда после переключения повторяется больше суток: <b>${mv.postSwitchStuck}</b>` });
 
   const ai = i.ai;
   if (ai && ai.calls >= ALERTS.aiErrorMinCalls && ai.failed / ai.calls >= ALERTS.aiErrorShare) {

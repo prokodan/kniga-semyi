@@ -56,6 +56,8 @@ export function getBot() {
         analytics: analyticsRepo(getDbOrNull()),
         aiEnv: cfg.vercelEnv === "production" ? "prod" : undefined,
         payments: () => (flag("payments_v2") ? paymentsStore() : null),
+        // А6-2 (#1116): переезды семей — модуль грузится лениво (тянет базы регионов)
+        moves: async (now) => (await import("@/lib/regions/move/server")).moveAlerts(now.getTime()),
       }),
       v2: () => flag("bot_v2"),
       flags: () => ({ on: flagsOn(), source: currentEnvFlags().source, env: cfg.vercelEnv ?? "development" }),

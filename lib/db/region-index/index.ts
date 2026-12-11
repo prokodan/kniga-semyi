@@ -27,6 +27,9 @@ import { tokenConfig } from "../token-service";
 import { parseRegionsSecret, SignedIndexWriter, type IndexWriteOp } from "./signing";
 import { MemoryRegionIndex, ReadOnlyRegionIndex, SqlRegionIndex, SupabaseRegionIndex, type IndexMove, type RegionIndexStore } from "./store";
 
+import { SqlPayerIndex } from "./payers";
+
+export * from "./payers";
 export * from "./signing";
 export * from "./store";
 
@@ -37,6 +40,7 @@ const g = globalThis as {
   __regionIndexMemory?: MemoryRegionIndex;
   __regionIndexForTests?: RegionIndexStore | null;
   __regionIndexFetchForTests?: ConstructorParameters<typeof SignedIndexWriter>[2] | null;
+  __payerIndexForTests?: SqlPayerIndex | null;
 };
 
 /** Только тесты: подменить fetch подписанной записи индекса из региона (null — обычный fetch). */
@@ -100,6 +104,25 @@ export function regionIndexStore(): RegionIndexStore {
   const db = getDbOrNull();
   if (db) return new SupabaseRegionIndex(db);
   return (g.__regionIndexMemory ??= new MemoryRegionIndex());
+}
+
+/**
+ * А6-2 (#1114 п. 4): глобальный индекс плательщиков. Глобальная часть (eu) — Kysely на DATABASE_URL (запись — переезд);
+ * выкладка региона — только чтение через GLOBAL_INDEX_DATABASE_URL (роль region_index_reader). Нет базы — null.
+ */
+export function payerIndex(): SqlPayerIndex | null {
+  if (g.__payerIndexForTests !== undefined && g.__payerIndexForTests !== null) return g.__payerIndexForTests;
+  if (hosting.dataRegion() !== DEFAULT_DATA_REGION) {
+    const url = env("GLOBAL_INDEX_DATABASE_URL");
+    return url ? new SqlPayerIndex(sqlAt(url, { poolMax: "2", caCert: env("GLOBAL_INDEX_DATABASE_CA_CERT") })) : null;
+  }
+  const sql = sqlFor("regionIndex");
+  return sql ? new SqlPayerIndex(sql) : null;
+}
+
+/** Только тесты: подменить индекс плательщиков (null — из окружения). */
+export function setPayerIndexForTests(p: SqlPayerIndex | null): void {
+  g.__payerIndexForTests = p;
 }
 
 // ---------------------------------------------------------------- кэш поиска (60 с, как копия индекса в ADR §3.1)
@@ -167,14 +190,38 @@ export async function regionForLogin(email: string | null | undefined): Promise<
   return h ? cached(`login:${h}`, () => regionIndexStore().account(h)) : null;
 }
 
-// ---------------------------------------------------------------- запись (best effort: сбой — строка в лог)
+// ---------------------------------------------------------------- запись (best effort: сбой — строка в лог и досылка)
 
-async function quietly(what: string, run: () => Promise<void>): Promise<boolean> {
+/** А6-2 (#1106): задание очереди jobs этой выкладки — дослать строку индекса, если запись не прошла (глобальный хост недоступен). */
+export const INDEX_RETRY_JOB = "region_index.write";
+export const INDEX_RETRY_ATTEMPTS = 8;
+
+/**
+ * #1106: досылка — задание INDEX_RETRY_JOB в очередь этой выкладки (payload — только op, id семьи / HMAC, регион; без токенов
+ * и почт; ключ — op и id / первый HMAC, повтор той же записи не плодит заданий). Ручка и запись идемпотентны — повтор безопасен.
+ * Очереди нет или не встало — строка в лог (как до #1106).
+ */
+async function retryLater(ops: readonly IndexWriteOp[]): Promise<void> {
+  try {
+    const [{ jobStore }, { toRow }] = await Promise.all([import("@/lib/jobs/client"), import("@/lib/jobs/queue")]);
+    const now = Date.now();
+    for (const op of ops) {
+      const id = op.op === "family" ? op.familyId : op.op === "tokens" ? op.hmacs[0] : op.hmac;
+      const spec = { kind: INDEX_RETRY_JOB, key: `${INDEX_RETRY_JOB}:${op.op}:${id}`, payload: { ...op }, runAt: now + 60_000, maxAttempts: INDEX_RETRY_ATTEMPTS };
+      await jobStore().enqueue(toRow(spec, now), now);
+    }
+  } catch (e) {
+    console.warn("[regions] досылка индекса не встала в очередь:", e instanceof Error ? e.message.slice(0, 80) : "ошибка");
+  }
+}
+
+async function quietly(what: string, run: () => Promise<void>, retry: readonly IndexWriteOp[] = []): Promise<boolean> {
   try {
     await run();
     return true;
   } catch (e) {
     console.warn(`[regions] ${what}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    if (retry.length) await retryLater(retry);
     return false;
   }
 }
@@ -184,7 +231,7 @@ export async function indexFamily(familyId: string, dataRegion: string | null | 
   if (!regionIndexOn()) return false;
   const region = routedRegion(dataRegion);
   const id = familyId.toLowerCase();
-  const ok = await quietly("family_index", () => regionIndexStore().putFamily(id, region));
+  const ok = await quietly("family_index", () => regionIndexStore().putFamily(id, region), [{ op: "family", familyId: id, region }]);
   forget([`family:${id}`]);
   return ok;
 }
@@ -194,11 +241,18 @@ export async function indexTokenHash(tokenHash: string, familyId: string, dataRe
   if (!regionIndexOn()) return false;
   const region = routedRegion(dataRegion);
   const id = familyId.toLowerCase();
-  const ok = await quietly("token_index", async () => {
-    const s = regionIndexStore();
-    await s.putFamily(id, region);
-    await s.putTokens([tokenHash], region);
-  });
+  const ok = await quietly(
+    "token_index",
+    async () => {
+      const s = regionIndexStore();
+      await s.putFamily(id, region);
+      await s.putTokens([tokenHash], region);
+    },
+    [
+      { op: "family", familyId: id, region },
+      { op: "tokens", hmacs: [tokenHash], region },
+    ],
+  );
   forget([`token:${tokenHash}`, `family:${id}`]);
   return ok;
 }
@@ -208,7 +262,7 @@ export async function indexAccount(email: string, region: string = DEFAULT_DATA_
   if (!regionIndexOn()) return false;
   const h = loginHmac(email);
   if (!h || !isRegionId(region)) return false;
-  const ok = await quietly("account_index", () => regionIndexStore().putAccount(h, region));
+  const ok = await quietly("account_index", () => regionIndexStore().putAccount(h, region), [{ op: "account", hmac: h, region }]);
   forget([`login:${h}`]);
   return ok;
 }

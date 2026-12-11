@@ -21,6 +21,8 @@ export type OrderItem = QuoteLine;
 export interface OrderRow {
   id: string;
   number: number;
+  /** А6-2 (#1114 п. 3): регион, выдавший номер (префикс KZ1-…); null / нет — eu до А6-2 или флаг regions_v1 выключен. */
+  number_region?: string | null;
   family_id: string;
   /** Плательщик-аккаунт — с волной входа (S); пока null */
   account_id: string | null;
@@ -48,6 +50,11 @@ export interface OrderRow {
   /** S2d: заявка на возврат (из кабинета или S3d — «двойная оплата», reason duplicate) */
   refund_requested_at: string | null;
   refund_request_reason: string | null;
+}
+
+/** А6-2 (#1114 п. 3): номер заказа для людей — с префиксом региона, если он есть («KZ1-42»), иначе как раньше («42»). */
+export function orderNumberLabel(o: Pick<OrderRow, "number" | "number_region">): string {
+  return o.number_region ? `${o.number_region.toUpperCase()}-${o.number}` : String(o.number);
 }
 
 export type NewOrder = Pick<
