@@ -1,9 +1,11 @@
 name: e2e-scope
 description: >-
   CI-диета, этап 2 (#934, чат Т8): какие проекты Playwright гнать в job e2e. Ядро идёт всегда: setup, iphone (все
-  *.family.spec.ts и center), saas (saas.journey, iPhone), saas-supabase-js (saas.journey, без repo_sql), admin.
+  *.family.spec.ts, кроме голосовых, и center), saas (saas.journey, iPhone), saas-supabase-js (saas.journey, без repo_sql), admin.
   Дорогое добавляется по путям изменённых файлов PR или по метке `e2e-full`:
-    • pixel (те же *.family.spec.ts в Chromium) — рекордер, запись, общие стили, next.config;
+    • iphone-voice (question-voice и voice-sync — ≈ 43 % времени iphone) — lib/voice, app/api/voice, рекордер, запись, lib/interview,
+      content/questions;
+    • pixel (те же *.family.spec.ts в Chromium) — рекордер, запись, общие стили;
     • киоск (ipad, screens, tablet-ipad, tablet-android) — app/kiosk, app/center, components/kiosk, components/center,
       снимки docs/screens/kiosk-tablet, общие стили и базовые компоненты.
   Полный набор — на push в main, ночью (schedule), вручную, при метке e2e-full, при правке общего (.github/**, playwright.config.ts,
@@ -12,7 +14,7 @@ description: >-
   (в payload события метки устаревают). Покрытие не теряется: ночной e2e на main гоняет всё.
 outputs:
   scope:
-    description: "full | core | core+pixel | core+kiosk | core+pixel+kiosk"
+    description: "full | core[+voice][+pixel][+kiosk]"
     value: ${{ steps.s.outputs.scope }}
   args:
     description: "Аргументы playwright test: --project=… для каждого выбранного проекта"
@@ -29,9 +31,9 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         set -uo pipefail
-        ALL="iphone pixel ipad screens tablet-ipad tablet-android admin saas saas-supabase-js"
+        ALL="iphone iphone-voice pixel ipad screens tablet-ipad tablet-android admin saas saas-supabase-js"
         full=0; reason=""
-        want_pixel=0; want_kiosk=0
+        want_pixel=0; want_kiosk=0; want_voice=0
         if [ "$EVENT" != "pull_request" ] || [ -z "$PR" ]; then
           full=1; reason="не PR ($EVENT)"
         else
@@ -46,7 +48,8 @@ runs:
               .github/*|playwright.config.ts|package.json|package-lock.json|next.config.ts|supabase/migrations/*) full=1; reason="${reason:-общее: $f}" ;;
               e2e/support.ts|e2e/env.ts|e2e/fixture.setup.ts) full=1; reason="${reason:-общее: $f}" ;;
               app/globals.css|components/ui/*|app/layout.tsx) want_pixel=1; want_kiosk=1 ;;
-              components/recorder/*|"app/(family)/record/"*|e2e/*recorder*|e2e/long-record*|e2e/question-voice*|e2e/voice-sync*) want_pixel=1 ;;
+              components/recorder/*|"app/(family)/record/"*|e2e/*recorder*|e2e/long-record*) want_pixel=1; want_voice=1 ;;
+              lib/voice/*|app/api/voice/*|lib/interview/*|content/questions/*|e2e/question-voice*|e2e/voice-sync*) want_voice=1 ;;
               app/kiosk/*|app/center/*|components/kiosk/*|components/center/*|docs/screens/kiosk-tablet/*|e2e/kiosk*|e2e/center*|e2e/book-module.center*|app/api/kiosk/*|app/api/center/*) want_kiosk=1 ;;
             esac
           done <<< "$files"
@@ -57,6 +60,7 @@ runs:
         else
           set -- iphone admin saas saas-supabase-js
           scope=core
+          if [ "$want_voice" = 1 ]; then set -- "$@" iphone-voice; scope="$scope+voice"; fi
           if [ "$want_pixel" = 1 ]; then set -- "$@" pixel; scope="$scope+pixel"; fi
           if [ "$want_kiosk" = 1 ]; then set -- "$@" ipad screens tablet-ipad tablet-android; scope="$scope+kiosk"; fi
         fi
