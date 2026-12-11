@@ -120,7 +120,18 @@ export interface TickOptions {
   /** false — не ставить расписание (подталкивание после события: только разобрать очередь) */
   schedule?: boolean;
   log?: (line: string) => void;
+  /**
+   * А2ж (#1070, решение Данила 11.12): чьё это задание. Задание семьи ДРУГОГО региона в очереди этой выкладки не выполняется
+   * здесь (иначе пошло бы в базу выкладки): forward — переложить в очередь региона семьи (тот же kind / key / payload),
+   * wait — регион недоступен отсюда: вернуть в очередь через retryInMs без счёта попытки (явно ждёт). null — выполнять.
+   */
+  route?: (job: Job) => Promise<JobRoute | null>;
 }
+
+/** Куда идёт задание семьи другого региона (#1070). */
+export type JobRoute =
+  | { kind: "forward"; region: string; enqueue: (row: EnqueueRow) => Promise<"queued" | "duplicate"> }
+  | { kind: "wait"; region: string; retryInMs: number };
 
 export interface TickReport {
   scheduled: string[];
@@ -133,6 +144,9 @@ export interface TickReport {
   dead: number;
   /** Захват потерян к концу (аренда истекла — взял другой тик) */
   lost: number;
+  /** #1070: задания семей другого региона — переложены в очередь региона (forwarded) или ждут (waiting) */
+  forwarded: number;
+  waiting: number;
   /** По видам: сколько выполнено */
   kinds: Record<string, number>;
   /** Готовые задания остались (бюджет кончился) — тик стоит подтолкнуть ещё раз */
@@ -151,7 +165,7 @@ export async function runTick(o: TickOptions): Promise<TickReport> {
   const started = now();
   const end = started + o.budgetMs;
   const reg = o.registry;
-  const r: TickReport = { scheduled: [], ran: 0, ok: 0, retried: 0, deferred: 0, dead: 0, lost: 0, kinds: {}, more: false, ms: 0 };
+  const r: TickReport = { scheduled: [], ran: 0, ok: 0, retried: 0, deferred: 0, dead: 0, lost: 0, forwarded: 0, waiting: 0, kinds: {}, more: false, ms: 0 };
 
   if (o.schedule !== false) r.scheduled = await scheduleDue(o.store, reg, started);
 
@@ -161,6 +175,39 @@ export async function runTick(o: TickOptions): Promise<TickReport> {
     return enabled.filter((d) => d.timeoutMs <= left).map((d) => d.name);
   };
   const ctxEnqueue = (spec: EnqueueSpec) => enqueueWith(o.store, reg, spec, now());
+
+  /** #1070: задание семьи другого региона — в очередь региона или «ждёт»; true — здесь не выполнять. */
+  async function routeAway(job: Job, freeKey: boolean): Promise<boolean> {
+    let route: JobRoute | null = null;
+    try {
+      route = await o.route!(job);
+    } catch (e) {
+      // не смогли понять регион (индекс не ответил) — не выполняем вслепую: подождать, как «рано»
+      route = { kind: "wait", region: "?", retryInMs: 60_000 };
+      log(`[tick] ${job.kind}: регион семьи не определён (${jobErrorCode(e)}) — ждёт`);
+    }
+    if (!route) return false;
+    if (route.kind === "forward") {
+      try {
+        await route.enqueue({ kind: job.kind, key: job.key, payload: job.payload, availableAt: now(), maxAttempts: job.maxAttempts });
+      } catch (e) {
+        route = { kind: "wait", region: route.region, retryInMs: 60_000 };
+        log(`[tick] ${job.kind}: очередь региона ${route.region} не приняла (${jobErrorCode(e)}) — ждёт`);
+      }
+    }
+    if (route.kind === "forward") {
+      r.forwarded++;
+      const ok = await o.store.complete(job, { now: now(), result: { forwarded: route.region }, freeKey }).catch(() => false);
+      if (!ok) r.lost++;
+      log(`[tick] ${job.kind} → очередь региона ${route.region}`);
+      return true;
+    }
+    r.waiting++;
+    const ok = await o.store.retry(job, { now: now(), at: now() + Math.max(0, route.retryInMs), count: false, error: `wait_region:${route.region}` }).catch(() => false);
+    if (!ok) r.lost++;
+    log(`[tick] ${job.kind} → ждёт регион ${route.region}`);
+    return true;
+  }
 
   async function runOne(job: Job): Promise<void> {
     const def = reg.get(job.kind);
@@ -177,6 +224,7 @@ export async function runTick(o: TickOptions): Promise<TickReport> {
       log(`[tick] ${job.kind} → dead (аренда истекала ${job.attempts - 1} раз)`);
       return;
     }
+    if (o.route && (await routeAway(job, freeKey))) return;
     r.ran++;
     const ctx: JobCtx = { origin: o.origin, deadline: Math.min(end, now() + def.timeoutMs), attempt: job.attempts, now, enqueue: ctxEnqueue };
     let res: JobResult | void;

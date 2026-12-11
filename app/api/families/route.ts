@@ -9,6 +9,7 @@ import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choic
 import { linkPayer, paymentsV2 } from "@/lib/payments/server";
 import { errorResponse, ok, requireFamily } from "../_family/http";
 import { runInRegion } from "@/lib/db/region-scope";
+import { startRegionUrl } from "@/lib/regions/redirect";
 import { currentAccount } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
@@ -101,6 +102,10 @@ export async function POST(req: Request) {
     // флаг family_region: страна рассказчика с /start; без флага поле игнорируется, region не пишем (колонки может ещё не быть)
     const region = flag("family_region") ? parseRegion(get("region")) : null;
     if (region === "invalid") return ok({ error: "bad_request", message: "Выберите страну из списка" }, 400);
+    // А2ж (#1071, regions_v1 + хост региона): книга страны другого региона здесь не создаётся — первичный сбор идёт сразу
+    // в регионе (ADR 0001 §3.2). Обычно до этого не доходит: шаг 0 /start уже увёл на хост региона.
+    const there = region ? await startRegionUrl(region, new URLSearchParams()) : null;
+    if (there) return ok({ error: "other_region", redirect: there, message: "Книги этой страны создаются на сайте её региона — открываем его." }, 409);
 
     let photo: { bytes: Uint8Array; contentType: string } | null = null;
     const file = form.get("photo");

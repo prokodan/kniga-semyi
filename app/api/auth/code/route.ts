@@ -3,12 +3,15 @@
 // claim — token ссылки семьи: можно ли этой почте стать владельцем (Р8) проверяется до письма. Ссылка — через lib/authz
 // (#1016 п. 5: requireFamilyActor(token, "read")); нет / неверная / книга удаляется — 404 no_family, как раньше.
 // devCode — только адаптер писем dev вне Production (staging, локально): код показывается на экране.
-// 409 other_region { redirect } — А2г-2: аккаунт в другом регионе (regions_v1 + REGION_HOSTS), вход — на хосте региона.
+// А2ж (#1067, решение Данила 11.12): ответ одинаков и для аккаунта ДРУГОГО региона (regions_v1 + хост региона): код выдаёт
+// и шлёт регион аккаунта (его база), ответ — тот же 202 «код отправлен»; на хост региона браузер переходит только после
+// верного кода (/api/auth/verify → билет). Прежнего 409 other_region (выдавал, что аккаунт есть) больше нет.
 // Флаг accounts_v1; выключен — 404.
 import { headers } from "next/headers";
-import { clientIp, devCodeAllowed, setLoginChallenge } from "@/lib/auth/server";
+import { authServiceFor, clientIp, devCodeAllowed, setLoginChallenge } from "@/lib/auth/server";
 import { requireFamilyActor } from "@/lib/authz/server";
-import { loginRegionUrl } from "@/lib/regions/redirect";
+import { newSecret, RESEND_AFTER_MS } from "@/lib/auth/core";
+import { loginRegion } from "@/lib/regions/redirect";
 import { body, gate, json, mailFailed, minutes, serverError, str } from "../_lib/http";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +24,20 @@ export async function POST(req: Request) {
   try {
     const b = await body(req);
     const purpose = PURPOSES.find((p) => p === b.purpose) ?? "login";
-    // А2г-2 (#981, #982; флаг regions_v1 + REGION_HOSTS): аккаунт живёт в регионе своих семей — глобальный хост код не
-    // шлёт, а отдаёт адрес входа на хосте региона (почта в адрес не попадает, её вводят там заново)
+    // А2ж (#1067): аккаунт другого региона с хостом — код выдаёт база региона аккаунта; ответ — как для любой почты
+    let service = g.service;
     if (purpose === "login") {
-      const redirect = await loginRegionUrl(str(b.email));
-      if (redirect) return json({ error: "other_region", redirect, message: "Ваш аккаунт хранится в другом регионе — открываем вход там." }, 409);
+      const other = await loginRegion(str(b.email));
+      if (other) {
+        const regional = authServiceFor(other.region);
+        if (!regional) {
+          // регион отсюда недоступен: ответ тот же (не выдаём, что аккаунт там есть), письма нет — в лог только id региона
+          console.warn(`[auth] вход: регион аккаунта ${other.region} недоступен с этой выкладки`);
+          await setLoginChallenge(newSecret());
+          return json({ resendAfterSec: RESEND_AFTER_MS / 1000 }, 202);
+        }
+        service = regional;
+      }
     }
     let familyId: string | null = null;
     if (purpose === "claim") {
@@ -33,7 +45,7 @@ export async function POST(req: Request) {
       if (!view) return json({ error: "no_family", message: "Ссылка книги не подходит. Откройте её ещё раз из сообщения." }, 404);
       familyId = view.family.id;
     }
-    const r = await g.service.requestCode({ email: str(b.email), purpose, ip: clientIp(await headers()), familyId });
+    const r = await service.requestCode({ email: str(b.email), purpose, ip: clientIp(await headers()), familyId });
     if (!r.ok) {
       switch (r.error) {
         case "invalid_email":

@@ -50,6 +50,7 @@ const PUBLIC: Record<string, string> = {
   "app/api/health/route.ts": "живость; секретов и ПД в ответе нет",
   "app/api/families/route.ts": "создание книги — ссылка выдаётся здесь",
   "app/api/auth/verify/route.ts": "проверка кода (S1б): challenge-cookie браузера",
+  "app/api/auth/handoff/route.ts": "А2ж (#1067): билет передачи входа с глобального хоста — AES-GCM, 60 с, одноразовый (новая сессия без last_seen_at), Origin",
   "app/api/auth/logout/route.ts": "выход: гасит свою сессию",
   "app/api/auth/logout-all/route.ts": "S1в: «Выйти везде» — только сессии своего аккаунта (вход по cookie ks_session, Origin)",
   "app/api/auth/sessions/[id]/route.ts": "S1в: выйти на одном устройстве — только сессия своего аккаунта (вход по cookie, Origin)",

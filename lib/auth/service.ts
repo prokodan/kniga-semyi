@@ -44,6 +44,7 @@ import {
 } from "./core";
 import type { AuthKeys } from "./config";
 import { decryptField, emailAad, encryptField } from "./crypto";
+import { HANDOFF_SESSION_MAX_AGE_MS, HANDOFF_TTL_MS, openHandoff, sealHandoff } from "./handoff";
 import { claimDecision, type ClaimVerdict, type FamilyRole } from "./roles";
 import type { AuthStore, FamilyBrief } from "./store";
 
@@ -306,6 +307,26 @@ export class AuthService {
       now.getTime(),
     );
     return alive ? s : null;
+  }
+
+  /**
+   * А2ж (#1067): билет передачи входа с глобального хоста. Билет верный и выдан этому региону, сессия жива, моложе двух
+   * минут и ещё ни разу не использовалась (last_seen_at пусто) — отметить её использованной и вернуть токен для cookie.
+   * Иначе null (повтор билета, чужой регион, срок вышел). Ответ не говорит, почему.
+   */
+  async adoptHandoff(ticket: string, region: string): Promise<string | null> {
+    const now = this.now();
+    const token = openHandoff(this.pepper, ticket, region, now.getTime());
+    if (!token) return null;
+    const s = await this.sessionRow(token, now);
+    if (!s || s.last_seen_at || now.getTime() - Date.parse(s.created_at) > HANDOFF_SESSION_MAX_AGE_MS) return null;
+    await this.d.store.touchSession(s.id, now.toISOString(), s.expires_at);
+    return token;
+  }
+
+  /** А2ж (#1067): билет для хоста региона на новую сессию (после верного кода в базе региона). */
+  handoffTicket(token: string, region: string): string {
+    return sealHandoff(this.pepper, { token, region, exp: this.now().getTime() + HANDOFF_TTL_MS });
   }
 
   /** Сессия по токену из cookie; продление — не чаще раза в час. null — нет, истекла, отозвана. */

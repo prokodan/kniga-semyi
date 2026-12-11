@@ -3,7 +3,7 @@ import "server-only";
 // Доменный код и ручки знают только это и lib/auth/roles; таблицы — в lib/db/auth.
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { authStore } from "@/lib/db/auth";
+import { authStore, authStoreFor } from "@/lib/db/auth";
 import { flag } from "@/lib/flags";
 import { getMailer, mailMode } from "@/lib/mail";
 import { appEnv } from "@/lib/hosting";
@@ -26,6 +26,22 @@ export function authService(): { ok: true; service: AuthService } | { ok: false;
   const store = authStore();
   if (!store) return { ok: false, reason: "store", missing: ["DATABASE_URL"] };
   return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys }) };
+}
+
+/**
+ * А2ж (#1067): порт входа над базой РЕГИОНА аккаунта (почта и письмо — те же, ключи общие: AUTH_PEPPER один на все регионы,
+ * решение #982). null — вход не настроен или регион отсюда недоступен (не активен, нет `<ПРЕФИКС>DATABASE_URL`).
+ */
+export function authServiceFor(region: string): AuthService | null {
+  const e = authEnv();
+  if (!e.ok) return null;
+  let store;
+  try {
+    store = authStoreFor(region);
+  } catch {
+    return null; // RegionUnavailableError: регион не активен / не настроен
+  }
+  return store ? new AuthService({ store, mailer: getMailer(), keys: e.keys }) : null;
 }
 
 /** Раздел auth для /api/health — без значений. */

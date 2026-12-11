@@ -6,8 +6,9 @@ import "server-only";
 //   await pipeline.view(storyId, { token });               // статус и результат
 // ИИ — только через роутер (@/lib/ai). Без Supabase — память процесса, общая с интервью-агентом.
 import { ai } from "@/lib/ai";
-import { BUCKETS } from "@/lib/db";
+import { BUCKETS, routedRegion } from "@/lib/db";
 import { pipelineRepoOrNull } from "@/lib/db/pipeline";
+import { familyRegion } from "@/lib/db/region-scope";
 import { getAiMode } from "@/lib/env";
 import { flagFor } from "@/lib/source-flag";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
@@ -19,7 +20,9 @@ import { MemoryPipelineRepo, type PipelineRepo } from "./repo";
 import { trackStoryReady } from "@/lib/analytics/track";
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo; __pipelineMemoryRepo?: MemoryPipelineRepo };
-let instance: Pipeline | null = null;
+// А2ж (#1070): хранилище конвейера привязано к базе региона в момент сборки — один экземпляр на регион данных запроса
+// (раньше один на процесс: первый запрос семьи kz1 привязал бы конвейер eu-семей к базе kz1 и наоборот).
+const instances = new Map<string, Pipeline>();
 
 function getRepo(): PipelineRepo {
   // А3-3: хранилище на базе — Kysely (repo_sql + DATABASE_URL) или прежний supabase-js; без базы — память (ниже)
@@ -51,8 +54,10 @@ function getRepo(): PipelineRepo {
 }
 
 function get(): Pipeline {
-  instance ??= createPipeline({ ai, repo: getRepo() });
-  return instance;
+  const region = routedRegion(familyRegion());
+  let p = instances.get(region);
+  if (!p) instances.set(region, (p = createPipeline({ ai, repo: getRepo() })));
+  return p;
 }
 
 export const pipeline: Pipeline = {

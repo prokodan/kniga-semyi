@@ -58,17 +58,11 @@ export function EmailCodeForm({
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
-        redirect?: string;
         message?: string;
         resendAfterSec?: number;
         devCode?: string;
         retryAfterSec?: number;
       };
-      // А2г-2: аккаунт в другом регионе — вход на его хосте (адрес — только https-origin из REGION_HOSTS, проверен сервером)
-      if (res.status === 409 && data.error === "other_region" && data.redirect) {
-        window.location.assign(data.redirect);
-        return;
-      }
       if (res.status === 429 && stage === "code") setWait(data.retryAfterSec ?? 60);
       if (!res.ok) throw new Error(data.message ?? "Не получилось отправить код. Попробуйте ещё раз.");
       setStage("code");
@@ -101,8 +95,13 @@ export function EmailCodeForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, code }),
       });
-      const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string; claim?: string };
+      const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string; claim?: string; redirect?: string };
       if (!res.ok) throw new Error(data.message ?? "Код не подошёл.");
+      // А2ж (#1067): аккаунт живёт в другом регионе — вход продолжается на его хосте (адрес собран сервером из хостов регионов)
+      if (data.redirect) {
+        window.location.assign(data.redirect);
+        return;
+      }
       if (data.claim && data.claim !== "claimed" && data.claim !== "already") {
         setNote(data.message ?? null);
         setStage("done");

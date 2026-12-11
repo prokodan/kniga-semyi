@@ -243,7 +243,7 @@ function guardedFamilyStore(): FamilyStore {
 }
 
 /** Регион данных новой семьи: region_defaults (глобальная часть) по стране → куда физически лягут строки (routedRegion). */
-async function newFamilyRegion(country: string | null | undefined): Promise<string> {
+export async function newFamilyRegion(country: string | null | undefined): Promise<string> {
   const sql = sqlFor("family"); // без региона — глобальная часть (стек eu)
   const db = sql ? null : getDbOrNull();
   const rows = sql ? await sqlRegionDefaults(sql) : db ? await readRegionDefaults(db) : null;

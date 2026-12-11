@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { regionsRouting } from "@/lib/db";
 import { readRegionDefaults } from "@/lib/db/regions";
 import * as hosting from "@/lib/hosting";
-import { activeRegions, defaultRegionFor, defaultsMap, isRegionConfigured, REGIONS, type RegionId } from "./index";
+import { activeRegions, defaultRegionFor, defaultsMap, isRegionConfigured, regionHostsInfo, REGIONS, type RegionHostSource, type RegionId } from "./index";
 
 /**
  * Регион данных новой семьи: страна рассказчика (`families.region`, может не быть) → region_defaults → активный регион.
@@ -28,14 +28,39 @@ export interface RegionsHealth {
   active: string[];
   /** Все регионы: статус и «окружение задано» — без имён и значений переменных. */
   registry: { id: string; status: string; configured: boolean }[];
+  /** #1069: у каких регионов есть хост и откуда он (REGION_HOSTS или запасной APP_ORIGIN) — без адресов. */
+  hosts: Record<string, RegionHostSource>;
+  /** #1068: откуда эта выкладка читает глобальные индексы (без адреса). */
+  index: RegionIndexSource;
+  /** Предупреждения (имена переменных, id регионов) — например, хост из запасного `KZ1_APP_ORIGIN`. Пусто — нет поля. */
+  warnings?: string[];
+}
+
+/**
+ * #1068 (решение Данила 11.12): откуда выкладка читает глобальные индексы. eu — своя база (глобальная часть = стек eu);
+ * регион — напрямую глобальная база (`GLOBAL_INDEX_DATABASE_URL`, роль только на select, кэш 60 с); не задан — индекса
+ * нет (всё eu) и предупреждение.
+ */
+export type RegionIndexSource = "local" | "global_url" | "missing";
+
+export function regionIndexSource(src: Record<string, string | undefined> = process.env): RegionIndexSource {
+  if (hosting.dataRegion(src) === "eu") return "local";
+  return src.GLOBAL_INDEX_DATABASE_URL?.trim() ? "global_url" : "missing";
 }
 
 export function regionsHealth(src: Record<string, string | undefined> = process.env): RegionsHealth {
+  const h = regionHostsInfo(src, REGIONS);
+  const index = regionIndexSource(src);
+  const warnings = [...h.warnings];
+  if (index === "missing") warnings.push("GLOBAL_INDEX_DATABASE_URL не задан — регион не видит глобальные индексы (все ссылки — как eu)");
   return {
     server: hosting.dataRegion(src),
     hosting: hosting.region(src),
     routing: regionsRouting(),
     active: activeRegions().map((r) => r.id),
     registry: REGIONS.map((r) => ({ id: r.id, status: r.status, configured: isRegionConfigured(r, src) })),
+    hosts: { ...h.sources },
+    index,
+    ...(warnings.length ? { warnings } : {}),
   };
 }

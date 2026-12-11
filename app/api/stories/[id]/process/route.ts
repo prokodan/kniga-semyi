@@ -7,6 +7,7 @@ import { familyToken, ok, readJson } from "@/lib/interview/http";
 import { pipeline, PIPELINE_STEPS } from "@/lib/pipeline";
 import { chainDepth, continueInBackground, retryQueuedLater } from "@/lib/pipeline/chain";
 import { pipelineError } from "@/lib/pipeline/http";
+import { foreignTokenRegion, logElsewhere } from "@/lib/regions/background";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,6 +42,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     );
     if (denied) return denied;
     const body = Body.parse(raw ?? {});
+    // А2ж (#1070, regions_v1): история семьи другого региона на этой выкладке (без хоста региона) — шаг конвейера не
+    // делаем здесь: его ведёт тик региона семьи (stories.stuck в её очереди). Явно «ждёт», в базу выкладки не ходим.
+    const elsewhere = await foreignTokenRegion(token);
+    if (elsewhere) {
+      logElsewhere("история", id, elsewhere, false);
+      return ok(
+        { storyId: id, ran: null, next: null, done: false, queued: true, waiting: "region", region: elsewhere, retryInMinutes: 15, message: "Рассказ сохранён — глава соберётся чуть позже." },
+        202,
+      );
+    }
     const res = body.from
       ? await pipeline.rebuild(id, body.from, { token })
       : await pipeline.runStep(id, { step: body.step, token, restart: body.restart });
