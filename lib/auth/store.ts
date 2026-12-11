@@ -201,6 +201,12 @@ export interface AuthStore {
    * а если участник вышел сам — «member_leave»). Права (только владелец снимает соавтора) проверяет AuthService.removeMember.
    */
   removeMember(familyId: string, accountId: string, at: string, by: string): Promise<boolean>;
+  /**
+   * А5-2 (#1112): сменить роль участника (не владельца) соавтор ↔ читатель; false — такого участника нет или это владелец.
+   * Той же транзакцией — запись «member_role» в журнал доступа (resource «role:<было>-><стало>»). Права (только владелец)
+   * проверяет AuthService.setMemberRole.
+   */
+  setMemberRole(familyId: string, accountId: string, role: InviteRole, at: string, by: string): Promise<boolean>;
 }
 
 /** Память процесса: тесты и локальный запуск без DATABASE_URL. Правила — те же, что в sql.ts. */
@@ -471,6 +477,14 @@ export class MemoryAuthStore implements AuthStore {
     if (!gone) return false;
     this.members = this.members.filter((m) => m !== gone);
     this.accessLog.push({ family_id: familyId, actor_id: by, action: by === accountId ? "member_leave" : "member_remove", resource: `member:${gone.role}`, at });
+    return true;
+  }
+  async setMemberRole(familyId: string, accountId: string, role: InviteRole, at: string, by: string) {
+    const m = this.members.find((x) => x.family_id === familyId && x.account_id === accountId && x.role !== "owner");
+    if (!m) return false;
+    if (m.role === role) return true; // уже такая — без записи в журнал
+    this.accessLog.push({ family_id: familyId, actor_id: by, action: "member_role", resource: `role:${m.role}->${role}`, at });
+    m.role = role;
     return true;
   }
 }

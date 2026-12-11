@@ -8,7 +8,8 @@ import { SectionPage, type SectionFast } from "@/components/book/SectionPage";
 import { flag } from "@/lib/flags";
 import { loadFastView } from "@/lib/book/assemble/refresh";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { capabilitiesFor } from "@/lib/book/view/capabilities";
+import { canWriteHere } from "@/lib/authz/server";
+import { pageCapabilities } from "@/lib/book/view/capabilities";
 import { nextSection, sectionByKey } from "@/lib/book/view/build";
 import { loadBookView } from "@/lib/book/view/load";
 import { getDbOrNullFor } from "@/lib/db";
@@ -25,6 +26,7 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
   await toFamilyRegion(token, `/f/${token}/chapter/${encodeURIComponent(key)}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
+  const canWrite = await canWriteHere(token, fv.family.id); // А5-2 (#1108, флаг accounts_v1): читатель — без «поправить» и «Продолжить запись»
   const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
   const section = view ? sectionByKey(view, key) : null;
   if (!view || !section) notFound();
@@ -40,5 +42,5 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
       pollBackoff: flag("poll_backoff", { familyId: fv.family.id, labs: fv.family.labs ?? null }),
     };
   }
-  return <SectionPage view={view} section={section} caps={capabilitiesFor("family")} next={nextSection(view, key)} fast={fast} />;
+  return <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} />;
 }

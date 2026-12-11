@@ -182,3 +182,10 @@ export async function supabaseAppendAccessLog(db: SupabaseClient, row: Record<st
     throw new Error("access_log");
   }
 }
+
+/** А5-2 (#1120): действие и семья строк журнала с момента since (для суточной сводки бота; без ролей, причин и сотрудников). */
+export async function supabaseAccessRowsSince(db: SupabaseClient, since: string, limit: number): Promise<{ action: string; family_id: string | null }[]> {
+  const { data, error } = await db.from("access_log").select("action, family_id").gte("at", since).order("at", { ascending: false }).limit(limit);
+  if (error) throw new Error("access_log");
+  return (data ?? []) as { action: string; family_id: string | null }[];
+}

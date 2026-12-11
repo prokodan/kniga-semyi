@@ -416,6 +416,48 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(JSON.stringify(log)).not.toMatch(/@|t10\.kz/);
     });
 
+    it("А5-2 (#1112): владелец меняет роль соавтор ↔ читатель без снятия и приглашения; остальные и владельца — нельзя; запись в журнале без почт", async () => {
+      const owner = await sessionOf("own7@a52.kz");
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      await svc.invite({ session: owner, familyId: fam, email: "co7@a52.kz", url: "u" });
+      tick(2 * 60_000);
+      const co = await sessionOf("co7@a52.kz");
+      await svc.acceptInvite({ session: co, code: mail.lastInviteCode("co7@a52.kz")!, ip });
+      await svc.invite({ session: owner, familyId: fam, email: "rd7@a52.kz", url: "u", role: "viewer" });
+      tick(2 * 60_000);
+      const reader = await sessionOf("rd7@a52.kz");
+      await svc.acceptInvite({ session: reader, code: mail.lastInviteCode("rd7@a52.kz")!, ip });
+
+      // меняет только владелец: ни соавтор, ни читатель, ни сам участник себе; владельца сменить нельзя
+      expect(await svc.setMemberRole(fam, reader.accountId, "editor", co.accountId)).toBe("owner_only");
+      expect(await svc.setMemberRole(fam, co.accountId, "viewer", reader.accountId)).toBe("owner_only");
+      expect(await svc.setMemberRole(fam, reader.accountId, "editor", reader.accountId)).toBe("owner_only");
+      expect(await svc.setMemberRole(fam, owner.accountId, "viewer", owner.accountId)).toBe("not_found");
+      expect(await svc.setMemberRole(fam, "00000000-0000-4000-8000-000000000000", "viewer", owner.accountId)).toBe("not_found");
+      // роль — только соавтор или читатель; та же роль — без изменений
+      for (const bad of ["owner", "admin", "", null, undefined, 7]) expect(await svc.setMemberRole(fam, co.accountId, bad, owner.accountId)).toBe("bad_role");
+      expect(await svc.setMemberRole(fam, co.accountId, "editor", owner.accountId)).toBe("same");
+      expect(await svc.role(fam, reader.accountId)).toBe("viewer");
+      expect(await svc.role(fam, co.accountId)).toBe("editor");
+
+      // читатель → соавтор и соавтор → читатель; участники остаются в книге (членство то же), роль действует сразу
+      expect(await svc.setMemberRole(fam, reader.accountId, "editor", owner.accountId)).toBe("ok");
+      expect(await svc.setMemberRole(fam, co.accountId, "viewer", owner.accountId)).toBe("ok");
+      expect(await svc.role(fam, reader.accountId)).toBe("editor");
+      expect(await svc.role(fam, co.accountId)).toBe("viewer");
+      expect((await svc.participants(fam, owner.accountId)).members.map((m) => m.role).sort()).toEqual(["editor", "owner", "viewer"]);
+      expect(await svc.setMemberRole(fam, co.accountId, "viewer", owner.accountId)).toBe("same"); // повтор — без второй записи
+
+      // журнал: только две смены (было → стало), id аккаунтов и роли — почт и кодов нет
+      const log = (await h.memberLogs(fam)).filter((r) => r.action === "member_role");
+      expect(log).toEqual([
+        { actor: owner.accountId, action: "member_role", resource: "role:viewer->editor" },
+        { actor: owner.accountId, action: "member_role", resource: "role:editor->viewer" },
+      ]);
+      expect(JSON.stringify(log)).not.toMatch(/@|a52\.kz/);
+    });
+
     it("Т9: в базе нет почты приглашённого и кода приглашения открытым текстом", async () => {
       const owner = await sessionOf("own4@t9.kz");
       const fam = await h.addFamily();

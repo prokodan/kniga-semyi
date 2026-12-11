@@ -28,3 +28,18 @@ export const CAPABILITIES: Readonly<Record<BookAudience, Readonly<BookCapabiliti
 export function capabilitiesFor(audience: BookAudience): BookCapabilities {
   return { ...CAPABILITIES[audience] };
 }
+
+/**
+ * А5-2 (#1108, флаг accounts_v1): аудитория «семья» для читателя (роль viewer, Т10) — книга читается и слушается, правок и решений нет:
+ * ни «Исправить», ни «Это тот же человек», ни ответов в «Решениях», ни плиток покупок. Голоса и ссылки — как у семьи (читатель
+ * слушает книгу). Сервер и так отказывает (lib/authz) — это про то, чтобы кнопок не было видно, а не про защиту.
+ */
+export function readerCapabilities(caps: BookCapabilities): BookCapabilities {
+  return { ...caps, canEdit: false, canDecide: false, adminActions: false };
+}
+
+/** Права экрана для того, кто открыл ссылку: может записывать и править — как семья; читатель — только просмотр (#1108). */
+export function pageCapabilities(canWrite: boolean): BookCapabilities {
+  const family = capabilitiesFor("family");
+  return canWrite ? family : readerCapabilities(family);
+}

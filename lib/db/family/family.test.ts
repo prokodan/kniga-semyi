@@ -10,7 +10,7 @@ import { type Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { hashToken, newToken } from "@/lib/db/token-core";
 import { MemoryTokenRows, TokenService, TokenTableMissing, type TokenRows } from "@/lib/db/token-service";
-import { SqlFamilyStore, sqlAppendAccessLog, sqlFamilyDemoFlag, sqlFamilyRef } from "./sql";
+import { SqlFamilyStore, sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag, sqlFamilyRef } from "./sql";
 import { SqlTokenRows } from "./tokens-sql";
 import type { FamilyStore, NewFamily } from "./types";
 
@@ -210,6 +210,21 @@ describe("SqlFamilyStore: особенности пути SQL", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(sqlAppendAccessLog(db, { ...row, actor_kind: "кто-то" })).rejects.toThrow("access_log");
     err.mockRestore();
+  });
+
+  it("А5-2 (#1120): для суточной сводки читаем только действие и семью строк за окно — без ролей, причин и сотрудников", async () => {
+    const { family } = await new SqlFamilyStore(db).createFamily(input());
+    const base = { actor_kind: "superadmin", actor_id: "staff-secret", family_id: family.id, resource: "page:chapters", reason_code: "incident", ticket: "T-9", ip_hash: null };
+    await sqlAppendAccessLog(db, { ...base, action: "read", at: "2026-12-12T09:00:00Z" });
+    await sqlAppendAccessLog(db, { ...base, action: "grant_open", at: "2026-12-12T08:00:00Z" });
+    await sqlAppendAccessLog(db, { ...base, action: "read", at: "2026-12-10T08:00:00Z" }); // вне окна
+    const rows = await sqlAccessRowsSince(db, "2026-12-11T09:00:00Z", 100);
+    expect(rows.filter((r) => r.family_id === family.id)).toEqual([
+      { action: "read", family_id: family.id },
+      { action: "grant_open", family_id: family.id },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain("staff-secret");
+    expect(rows.length).toBeLessThanOrEqual(100);
   });
 });
 

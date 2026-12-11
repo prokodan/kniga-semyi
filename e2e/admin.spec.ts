@@ -134,6 +134,18 @@ test("#447 сборщик глав: шаги /api/cron/assemble пишут book_
   await expect(page.getByText("Не удалось прочитать главы")).toHaveCount(0);
 });
 
+/**
+ * А5-2 (#1119, п. 5): есть ли в базе активный суперадмин сотрудников (staff, флаг staff_v1). Тогда запасной PIN данные семей
+ * не раскрывает — только break-glass (docs/AUTHZ.md §5), и сценарий «Показать данные семьи» по PIN невозможен по замыслу.
+ * Так бывает на staging (первый суперадмин заведён руками) и пока идёт e2e/staff.spec.ts; таблицы staff нет — суперадмина нет.
+ */
+async function hasStaffSuperadmin(): Promise<boolean> {
+  const d = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+  const { data, error } = await d.from("staff").select("id").eq("role", "superadmin").eq("active", true).limit(1);
+  if (error) return false;
+  return (data ?? []).length > 0;
+}
+
 /** Семья через POST /api/families: имя, рассказчик и токен известны тесту. */
 async function newFamily(page: import("@playwright/test").Page, name: string) {
   const res = await page.request.post("/api/families", { multipart: { name, storytellerName: "Зинаида Тестовая" } });
@@ -162,6 +174,27 @@ test("А1е: /admin без имён и ссылок — псевдоним; «П
     await expect(page.getByRole("region", { name: "Версия" })).toHaveCount(0);
     await expect(page.locator("[data-version]")).toHaveCount(0);
   });
+
+  // А5-2 (#1119, п. 5): в базе есть активный суперадмин сотрудников → PIN семьи не раскрывает (A5-1: только break-glass).
+  // Тест не падает от чужого суперадмина в базе staging, а проверяет то, что в этом случае должно быть, и останавливается.
+  if (await hasStaffSuperadmin()) {
+    await test.step("в staff есть суперадмин: у карточки нет «Показать данные семьи», есть break-glass; PIN имя и ссылки не открывает", async () => {
+      await expect(card.locator("[data-reveal]")).toHaveCount(0);
+      await expect(card.getByText("Показать данные семьи", { exact: true })).toHaveCount(0);
+      await expect(card.locator(`[data-break-glass="${familyId}"]`)).toHaveAttribute("href", `/admin/access?family=${familyId}`);
+      const html = await page.content();
+      expect(html).not.toContain(name);
+      expect(html).not.toContain(token);
+      await expect(card).toHaveAttribute("data-open", "0");
+      const { data, error } = await createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
+        .from("access_log")
+        .select("action")
+        .eq("family_id", familyId);
+      expect(error).toBeNull();
+      expect(data).toEqual([]); // раскрытия не было — журнал семьи пуст
+    });
+    return;
+  }
 
   await test.step("без причины не открывается; с причиной — запись в журнал, имя и ссылки", async () => {
     await card.getByText("Показать данные семьи", { exact: true }).first().click();

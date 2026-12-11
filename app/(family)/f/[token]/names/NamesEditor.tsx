@@ -71,6 +71,7 @@ export function NamesEditor({
   kk = false,
   to = "на казахский",
   review = false,
+  readOnly = false,
 }: {
   token: string;
   entities: Entity[];
@@ -83,6 +84,8 @@ export function NamesEditor({
   to?: string;
   /** #414 п. 6 (флаг family_review): кнопка «Имя верное» */
   review?: boolean;
+  /** А5-2 (#1108, флаг accounts_v1): читатель — словарь без «Исправить», «Это тот же…», «Имя верное» и «Добавить в словарь» */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -110,7 +113,7 @@ export function NamesEditor({
 
       {entities.length === 0 && (
         <p className="rounded-card bg-paper-deep p-4 text-ink-soft">
-          Словарь заполняется сам, когда собирается очередная глава. Пока здесь пусто — можно добавить имена вручную ниже.
+          {readOnly ? "Словарь заполняется сам, когда собирается очередная глава. Пока здесь пусто." : "Словарь заполняется сам, когда собирается очередная глава. Пока здесь пусто — можно добавить имена вручную ниже."}
         </p>
       )}
 
@@ -133,7 +136,7 @@ export function NamesEditor({
             ) : (
               <ul className="flex flex-col gap-3">
                 {list.map((e) => (
-                  <EntityCard key={e.id} api={api} entity={e} token={token} titles={titles} others={entities.filter((o) => o.id !== e.id && o.kind === e.kind)} onDone={done} ko={ko} kk={kk} to={to} review={review} />
+                  <EntityCard key={e.id} api={api} entity={e} token={token} titles={titles} others={entities.filter((o) => o.id !== e.id && o.kind === e.kind)} onDone={done} ko={ko} kk={kk} to={to} review={review} readOnly={readOnly} />
                 ))}
               </ul>
             )}
@@ -141,7 +144,7 @@ export function NamesEditor({
         );
       })}
 
-      <AddForm api={api} onDone={done} ko={ko} kk={kk} />
+      {readOnly ? null : <AddForm api={api} onDone={done} ko={ko} kk={kk} />}
     </div>
   );
 }
@@ -157,6 +160,7 @@ function EntityCard({
   kk,
   to,
   review,
+  readOnly,
 }: {
   api: string;
   entity: Entity;
@@ -168,6 +172,7 @@ function EntityCard({
   kk: boolean;
   to: string;
   review: boolean;
+  readOnly: boolean;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "merge">("view");
   const initial = () => ({ name_ru: entity.name_ru, name_ko: entity.name_ko ?? "", name_kk: entity.name_kk ?? "", description: entity.description ?? "" });
@@ -297,7 +302,7 @@ function EntityCard({
         </div>
       )}
 
-      {mode === "view" && (
+      {mode === "view" && !readOnly && (
         <div className="flex flex-wrap gap-3">
           <button
             type="button"

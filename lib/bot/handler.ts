@@ -7,6 +7,7 @@
 import { alertMessage, evaluateAlerts, nextTrendSamples, planAlerts, refreshClosedGrowth, type Alert } from "./alerts";
 import { almatyDayStart, almatyMonthStart } from "./alerts";
 import type { BotConfig } from "./config";
+import { accessBlock, summarizeAccess, withAccessBlock, type AccessRow } from "./access";
 import { buildDigest } from "./digest";
 import { GithubReadOnlyError, type GithubApi } from "./github";
 import { BACK, BALANCE, DIGEST, HEALTH, HELP, HELP_BACK, menu, prefsKeyboard, ROLE } from "./keyboards";
@@ -73,6 +74,11 @@ export type BotDeps = {
   v2?: () => boolean;
   /** Флаги окружения для /flags. */
   flags?: () => FlagsEnv;
+  /**
+   * А5-2 (флаг staff_v1; #1120): строки журнала доступа (действие и семья) с момента since — для блока «Доступ к данным семей за
+   * сутки» в сводке. Нет зависимости (флаг выключен) или null (журнал не ответил) — сводка без блока. В сводку идут только числа.
+   */
+  accessRows?: (since: string) => Promise<readonly AccessRow[] | null>;
 };
 
 type Ctx = {
@@ -445,7 +451,19 @@ export function createBot(deps: BotDeps) {
 
   /** Сводка: с bot_v2 — «Продукт → Тревоги → Деньги → Разработка»; без — прежняя (уже без вех и токенов). */
   async function digestText(): Promise<string> {
-    return v2() ? digestTextV2() : digestTextV1();
+    const text = await (v2() ? digestTextV2() : digestTextV1());
+    return withAccessBlock(text, await accessDigestBlock());
+  }
+
+  /** А5-2 (#1120): блок «🔐 Доступ к данным семей за сутки» — только числа; null — флаг выключен или журнал не ответил. */
+  async function accessDigestBlock(): Promise<string[] | null> {
+    if (!deps.accessRows) return null;
+    try {
+      const rows = await deps.accessRows(new Date(now().getTime() - 86_400_000).toISOString());
+      return rows ? accessBlock(summarizeAccess(rows)) : null;
+    } catch {
+      return null;
+    }
   }
 
   async function digestTextV1(): Promise<string> {

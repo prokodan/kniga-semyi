@@ -45,7 +45,7 @@ import {
 import type { AuthKeys } from "./config";
 import { decryptField, emailAad, encryptField } from "./crypto";
 import { HANDOFF_SESSION_MAX_AGE_MS, HANDOFF_TTL_MS, handoffBinding, openHandoff, sealHandoff } from "./handoff";
-import { claimDecision, INVITE_ROLES, type ClaimVerdict, type FamilyRole, type InviteRole } from "./roles";
+import { claimDecision, INVITE_ROLES, isInviteRole, type ClaimVerdict, type FamilyRole, type InviteRole } from "./roles";
 import type { AuthStore, FamilyBrief } from "./store";
 
 export type Purpose = "login" | "claim" | "reauth";
@@ -130,6 +130,12 @@ export interface PendingInvite {
 
 /** Т10 (#1099): итог «снять доступ». owner_only — соавтора снимает только владелец; not_found — такого участника нет или это владелец. */
 export type RemoveMemberResult = "ok" | "owner_only" | "not_found";
+
+/**
+ * А5-2 (#1112, флаг accounts_v1): итог «сменить роль участника». owner_only — меняет только владелец; not_found — такого участника
+ * нет или это владелец (его роль меняет только поддержка); same — роль уже такая; bad_role — не «соавтор» и не «читатель».
+ */
+export type SetMemberRoleResult = "ok" | "owner_only" | "not_found" | "same" | "bad_role";
 
 /** Т9: сколько открытых приглашений может быть у книги одновременно. */
 export const MAX_OPEN_INVITES = 10;
@@ -745,5 +751,21 @@ export class AuthService {
     if (!target || target === "owner") return "not_found";
     if (by !== accountId && (await this.d.store.role(familyId, by)) !== "owner") return "owner_only";
     return (await this.d.store.removeMember(familyId, accountId, this.now().toISOString(), by)) ? "ok" : "not_found";
+  }
+
+  /**
+   * Сменить роль участника: соавтор ↔ читатель без снятия доступа и повторного приглашения (#1112). Меняет **только владелец**
+   * (как и снятие, `by` — аккаунт из сессии, роль берём из базы, не из запроса); владельца сменить нельзя. Участник остаётся в
+   * книге, его личная ссылка и сессии не отзываются — роль по ним читается из членства при каждом заходе. Запись в журнал
+   * доступа — «member_role» (роль «было → стало» в resource, без почты) — в store, той же транзакцией.
+   */
+  async setMemberRole(familyId: string, accountId: string, role: unknown, by: string): Promise<SetMemberRoleResult> {
+    if (!isInviteRole(role)) return "bad_role";
+    const target = await this.d.store.role(familyId, accountId);
+    if (!target || target === "owner") return "not_found";
+    if ((await this.d.store.role(familyId, by)) !== "owner") return "owner_only";
+    if (target === role) return "same";
+    const done = await this.d.store.setMemberRole(familyId, accountId, role, this.now().toISOString(), by);
+    return done ? "ok" : "not_found";
   }
 }

@@ -8,6 +8,7 @@ import { paymentsStore } from "@/lib/db/payments";
 import { createOps, stagingDbFromEnv } from "./ops";
 import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
 import { analyticsRepo } from "@/lib/db/analytics";
+import { accessRowsSince } from "@/lib/db/access-log";
 import { botOpsData, botStore } from "@/lib/db/bot";
 import { MemoryBotStore, type BotStore } from "./store";
 import { createTelegram } from "./telegram";
@@ -58,6 +59,8 @@ export function getBot() {
         payments: () => (flag("payments_v2") ? paymentsStore() : null),
       }),
       v2: () => flag("bot_v2"),
+      // А5-2 (staff_v1, #1120): суточная сводка доступов к данным семей — только числа; флаг выключен — сводка как была
+      accessRows: (since) => (flag("staff_v1") ? accessRowsSince(since) : Promise.resolve(null)),
       flags: () => ({ on: flagsOn(), source: currentEnvFlags().source, env: cfg.vercelEnv ?? "development" }),
     }),
   };

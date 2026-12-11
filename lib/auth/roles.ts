@@ -77,6 +77,10 @@ export function ownerNoticeVisible(ownerClaimedAt: number | null, now: number): 
 export type InviteRole = Extract<FamilyRole, "editor" | "viewer">;
 export const INVITE_ROLES: readonly InviteRole[] = ["editor", "viewer"];
 
+export function isInviteRole(v: unknown): v is InviteRole {
+  return typeof v === "string" && (INVITE_ROLES as readonly string[]).includes(v);
+}
+
 /** Т9 (решение Данила 11.12): editor в интерфейсе — «соавтор»; ссылка семьи — «рассказчик» (NARRATOR_LABEL). */
 export const ROLE_LABEL: Record<FamilyRole, string> = { owner: "владелец", editor: "соавтор", viewer: "читатель" };
 export const NARRATOR_LABEL = "рассказчик";

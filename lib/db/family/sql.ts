@@ -309,3 +309,12 @@ export async function sqlAppendAccessLog(db: DbOrTx, row: Record<string, unknown
     throw new Error("access_log");
   }
 }
+
+/** А5-2 (#1120): действие и семья строк журнала с момента since (для суточной сводки бота; без ролей, причин и сотрудников). */
+export async function sqlAccessRowsSince(db: DbOrTx, since: string, limit: number): Promise<{ action: string; family_id: string | null }[]> {
+  try {
+    return await db.selectFrom("access_log").select(["action", "family_id"]).where("at", ">=", since).orderBy("at", "desc").limit(limit).execute();
+  } catch {
+    throw new Error("access_log");
+  }
+}

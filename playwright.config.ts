@@ -96,10 +96,20 @@ const flagsOnProjects: Project[] = [
   {
     name: "admin",
     use: { ...devices["iPhone 13"] },
-    testMatch: /admin\.spec\.ts/,
+    testMatch: /(^|[\\/])admin\.spec\.ts/,
     dependencies: ["iphone", "iphone-voice", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android"].filter(
       (p) => cliProjects().length === 0 || cliProjects().includes(p),
     ),
+  },
+  // А5-2 (#1119, флаг staff_v1): суперадминка сквозным путём (e2e/staff.spec.ts) — сотрудники кодом на почту, break-glass, журнал
+  // владельца, «Лаборатория» по праву lab, провайдеры. Идёт ПОСЛЕ admin: пока в staff есть активный суперадмин, запасной PIN данные
+  // семей не открывает, а сценарии admin.spec.ts рассчитаны на PIN. Спек сам чистит staff и break_glass_grants до и после себя.
+  // Свой x-forwarded-for (в самом спеке) — лимит «20 кодов на IP в час» входа по почте общий у всех спеков.
+  {
+    name: "staff",
+    use: { ...devices["iPhone 13"] },
+    testMatch: /staff\.spec\.ts/,
+    dependencies: ["admin"].filter((p) => cliProjects().length === 0 || cliProjects().includes(p)),
   },
 ];
 

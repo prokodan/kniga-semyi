@@ -14,7 +14,7 @@ import { adminLookup } from "@/lib/db/admin";
 import { flag } from "@/lib/flags";
 import { canSeeFamily, familyTitle, HIDDEN_TEXT } from "@/lib/privacy/label";
 import { adminTalePlans, type AdminTalePlan } from "@/lib/tale";
-import { adminPrivacy } from "../_lib/privacy";
+import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +45,7 @@ export default async function TalesPage() {
   let tales: AdminTalePlan[] = [];
   let error: string | null = null;
   const names = new Map<string, string>();
-  const privacy = await adminPrivacy();
+  const privacy = await adminPrivacyFor("tales");
   const openIds = new Set<string>();
   try {
     tales = await adminTalePlans();
@@ -75,6 +75,7 @@ export default async function TalesPage() {
       <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
         ← Пульт
       </Link>
+      {privacy.logFailed ? <Notice tone="err">{LOG_FAILED_NOTE}</Notice> : null}
       {error ? <Notice tone="err">Не удалось прочитать сказки: {error}</Notice> : null}
       {!error && tales.length === 0 ? <Notice tone="info">«Сказок 2.0» пока нет.</Notice> : null}
       {withPlan.length ? (

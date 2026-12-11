@@ -40,3 +40,12 @@ describe("А5-1: break-glass и переезд в журнале семьи", ()
   });
 });
 
+describe("А5-2: чтение данных и смена роли в журнале семьи", () => {
+  it("смена роли и чтение подписаны; роли «было → стало» — по-русски, без внутренних кодов", () => {
+    expect(LOG_ACTION_RU.member_role).toBe("сменил роль участника книги");
+    expect(LOG_ACTION_RU.read).toContain("просмотрел");
+    expect(resourceRu("role:viewer->editor")).toBe("читатель → соавтор");
+    expect(resourceRu("role:editor->viewer")).toBe("соавтор → читатель");
+    expect(resourceRu("role:owner->viewer")).toBeNull();
+  });
+});
