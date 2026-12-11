@@ -17,6 +17,8 @@ import {
   copyLooksRight,
   decide,
   DECISION_RU,
+  encryptedNote,
+  failureDecision,
   ffmpegArgs,
   playsOnOldIphone,
   runLimit,
@@ -75,6 +77,12 @@ async function objects(paths: string[]): Promise<Map<string, StoredObject>> {
   return out;
 }
 
+/** Т11: первые байты файла как лежат в хранилище (на раннере без KEK — шифртекст как есть); не прочиталось — null. */
+async function headOf(path: string): Promise<Uint8Array | null> {
+  const obj = await objectStore().get(BUCKET, path, { range: [0, 3] }).catch(() => null);
+  return obj ? new Uint8Array(await new Response(obj.body).arrayBuffer()) : null;
+}
+
 /** ffprobe по файлу или https-ссылке (тогда читает только нужные байты). */
 async function probe(file: string): Promise<Probe & { durationSec: number }> {
   let stdout: string;
@@ -131,9 +139,14 @@ async function main() {
       });
       it.decision = playsOnOldIphone(await probe(signed)) ? "plays_probe" : "convert";
     } catch (e) {
-      it.decision = "failed";
-      it.why = e instanceof Error ? e.message.slice(0, 120) : String(e);
+      // Т11: зашифрованный файл (files_enc) ffprobe не читает — это пропуск, а не ошибка (иначе ночной запуск красный)
+      it.decision = failureDecision(await headOf(it.path));
+      if (it.decision === "failed") it.why = e instanceof Error ? e.message.slice(0, 120) : String(e);
     }
+  }
+  // Т11: webm / ogg и устаревшие копии ffprobe не проходят — зашифрованные среди них отсеиваем до плана, чтобы число «нужна копия» было честным
+  for (const it of items.filter((i) => i.decision === "convert" || i.decision === "stale")) {
+    if (failureDecision(await headOf(it.path)) === "encrypted") it.decision = "encrypted";
   }
   const todo = items.filter((i) => i.decision === "convert" || i.decision === "stale");
   const LIMIT = runLimit(MAX, STORY, todo.length);
@@ -144,6 +157,8 @@ async function main() {
   log(`Записей с голосом: ${items.length} (семей: ${new Set(items.map((i) => i.familyId)).size}). Нужна копия для iPhone: **${todo.length}**` +
     ` (${(todo.reduce((a, i) => a + (store.get(i.path)?.size ?? 0), 0) / 1e6).toFixed(1)} МБ оригиналов), из них демо: ${todo.filter((i) => i.demo).length}.`);
   if (lim.why) log(`\n> ${lim.why}`);
+  const skippedEnc = encryptedNote(items.filter((i) => i.decision === "encrypted").length);
+  if (skippedEnc) log(`\n${skippedEnc}`);
 
   // 2. Перекодировка (apply): скачать → ffmpeg → проверить ffprobe → загрузить рядом (upsert только копии).
   if (lim.apply) {

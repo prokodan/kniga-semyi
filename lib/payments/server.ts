@@ -8,6 +8,9 @@ import "server-only";
 //   DEMO_PAY_SECRET   — подпись уведомлений демо (по умолчанию CRON_SECRET; локально — постоянная строка).
 //   COMMUNITY_CODES   — коды общины «akcc:КОД[,akcc:КОД2]» (−15 %). Не задан: вне Production — «akcc:АКНЦ», в Production — кодов нет.
 //   PAY_PENDING_MIN   — через сколько минут зависший заказ (created / pending) сверять с провайдером (по умолчанию 15; задание payments.reconcile).
+//   HALYK_CLIENT_ID, HALYK_CLIENT_SECRET, HALYK_TERMINAL — S2c-0: адаптер Halyk ePay (все три — иначе не подключён);
+//   HALYK_ENV         — test (по умолчанию, тестовый стенд: заказы mode=demo, в Production не подключается) | prod (после договора);
+//   HALYK_OAUTH_URL, HALYK_API_URL, HALYK_PAYFORM_JS — переопределить адреса банка (по умолчанию — из документации, providers/halyk.ts).
 import { trackNow } from "@/lib/analytics/track";
 import { paymentsStore } from "@/lib/db/payments";
 import { mailOwner } from "@/lib/mail/recipient";
@@ -21,6 +24,7 @@ import { PRODUCT_TITLES, type Plan, type SoonExtra } from "./plans";
 import { matchCommunityCode, parseCommunityCodes } from "./pricing";
 import { LANG_EXTRA_KZT } from "./index";
 import { createDemoProvider, type DemoProvider } from "./providers/demo";
+import { createHalykProvider, halykConfigFromEnv, type HalykProvider } from "./providers/halyk";
 import { effectivePayProvider, PAY_PROVIDER_SETTING } from "./registry";
 import { platformStore } from "@/lib/db/staff";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
@@ -75,14 +79,33 @@ export function demoProvider(o: ServerPaymentsOptions = {}): DemoProvider {
   return createDemoProvider({ secret: demoSecret(), flow, ...(o.payPage ? { payPageUrl: (i) => o.payPage!(i.orderId) } : {}) });
 }
 
+/**
+ * S2c-0: адаптер Halyk ePay из окружения; null — HALYK_* не заданы или тестовый стенд в Production (оплата без денег
+ * открыла бы права живым семьям — там только HALYK_ENV=prod после договора).
+ */
+export function halykProvider(): HalykProvider | null {
+  const cfg = halykConfigFromEnv(process.env);
+  if (!cfg || (isProd() && cfg.env !== "prod")) return null;
+  return createHalykProvider(cfg);
+}
+
+/** Адаптер можно платить новые заказы: demo — всегда, halyk — если настроен (см. halykProvider). */
+export function payProviderAvailable(id: string): boolean {
+  if (id === "demo") return true;
+  if (id === "halyk") return halykProvider() !== null;
+  return false;
+}
+
 export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { store: PaymentsStore; demo: DemoProvider } {
   const store = paymentsStore();
   const demo = demoProvider(o);
-  const name = process.env.PAY_PROVIDER?.trim() || "demo";
+  const halyk = halykProvider();
+  const envName = process.env.PAY_PROVIDER?.trim() || "demo";
+  const name = envName === "demo" || payProviderAvailable(envName) ? envName : "demo";
   const svc = createPayments({
     store,
-    providers: { demo },
-    // А5-1 (staff_v1): выбор суперадминки («Провайдеры») — только зарегистрированный адаптер; сбой чтения — PAY_PROVIDER
+    providers: { demo, ...(halyk ? { halyk } : {}) },
+    // А5-1 (staff_v1): выбор суперадминки («Провайдеры») — только зарегистрированный и настроенный адаптер; сбой чтения — PAY_PROVIDER
     defaultProvider: flag("staff_v1") ? () => payProviderNow() : name,
     priceBook: (at) => loadPriceBook(store, at),
     // S3d: после оплаты — событие order_paid, письмо-чек и строка в бот (живые), тревога «двойная оплата»
@@ -102,7 +125,7 @@ export async function payProviderNow(): Promise<string> {
   const choice = await platformStore()
     ?.getSetting(PAY_PROVIDER_SETTING)
     .catch(() => null);
-  return effectivePayProvider(choice, process.env.PAY_PROVIDER);
+  return effectivePayProvider(choice, process.env.PAY_PROVIDER, payProviderAvailable);
 }
 
 /** Код общины → скидка; null — пусто или не подошёл. */

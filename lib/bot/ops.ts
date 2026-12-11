@@ -14,6 +14,7 @@ import type { DigestStats } from "./digest";
 import type { JobStats } from "@/lib/jobs/types";
 import type { PaymentsStore } from "@/lib/payments/store";
 import { averageBookPriceKzt, withOrderFunnel } from "./orders-metrics";
+import { voiceDayFrom, type VoiceDay } from "./voice";
 
 function read(name: string): string | undefined {
   const v = process.env[name];
@@ -69,6 +70,8 @@ export type Ops = {
   refreshClosed?(): Promise<RefreshClosed | null>;
   /** А6-2 (#1116): переезды семей — только числа. null — флаг regions_v1 выключен или нет глобальной базы. */
   moves?(now: Date): Promise<MoveAlertStats | null>;
+  /** Т11 (#1087): озвучки вопросов за сутки — всего и голосом браузера (voice_events). null — замера нет / база не ответила. */
+  voiceDay?(): Promise<VoiceDay | null>;
   /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
   product?(w: Window, now: Date): Promise<ProductMetrics | null>;
   /** P1b: книги, записанные в окне, и расход ИИ на каждую (public.bot_unit_costs) — без id семей. */
@@ -103,6 +106,8 @@ export function createOps(
     analytics?: AnalyticsRepo | null;
     /** А6-2 (#1116): числа по переездам (lib/regions/move/server — грузит index.ts, здесь нет server-only). */
     moves?: (now: Date) => Promise<MoveAlertStats | null>;
+    /** Т11 (#1087): строки замера озвучки за сутки (VoiceStore.eventStats(1)); решает index.ts — здесь нет server-only. */
+    voice?: () => Promise<readonly { outcome: string; n: number }[] | null>;
   } = {},
 ): Ops {
   /** Т3: хранилище заказов — только при включённом payments_v2 (решает index.ts; здесь нет server-only, тесты гоняют модуль без Next). */
@@ -226,6 +231,11 @@ export function createOps(
     },
     async moves(now) {
       return opts.moves ? opts.moves(now) : null;
+    },
+    async voiceDay() {
+      if (!opts.voice) return null;
+      const rows = await opts.voice().catch(() => null);
+      return rows ? voiceDayFrom(rows) : null;
     },
   };
 }
