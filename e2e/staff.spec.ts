@@ -46,6 +46,8 @@ async function enterDevCode(page: Page) {
 
 /** Вход сотрудника кодом на почту, как в /admin → «Войти кодом на почту». */
 async function staffLogin(page: Page, email: string, next: string) {
+  // вошедшего /login сразу уводит дальше, а свежий код нужен заново — начинаем с чистых cookie (PIN-сессия и сессия аккаунта)
+  await page.context().clearCookies();
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.getByTestId("auth-email").fill(email);
   await page.getByTestId("auth-send").click();
