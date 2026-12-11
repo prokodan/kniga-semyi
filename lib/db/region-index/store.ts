@@ -284,19 +284,36 @@ export class SupabaseRegionIndex implements RegionIndexStore {
   }
 }
 
-// ---------------------------------------------------------------- регион читает глобальную часть (решение по #1068)
+// ---------------------------------------------------------------- регион читает глобальную часть (решения по #1068, #1095)
+
+/** Запись глобального индекса из выкладки региона (А2з, #1095 п. 1: подписанная ручка глобального хоста). */
+export interface RegionIndexWriter {
+  putFamily(familyId: string, region: string): Promise<void>;
+  putTokens(tokenHmacs: readonly string[], region: string): Promise<void>;
+  putAccount(loginHmac: string, region: string): Promise<void>;
+}
 
 /**
  * #1068 (решение Данила 11.12): до запуска kz1 регион читает глобальный индекс напрямую — адрес глобальной базы с отдельной
- * ролью только на select (`region_index_reader`, миграция 20261212090000). Запись отсюда не идёт: у роли нет прав, а
- * писать индекс своей базы региона нельзя (это не глобальная часть) — исключение `region_index: запись из региона`, его
- * ловит и пишет в лог вызывающий (quietly). Как регион пишет глобальный индекс — вопрос #1095.
+ * ролью только на select (`region_index_reader`, миграция 20261212090000). Писать в глобальную базу регион не может (у роли
+ * нет прав) — решение по #1095 п. 1: запись идёт подписанной ручкой глобального хоста (`write`, `SignedIndexWriter`:
+ * HMAC общего секрета регионов, срок подписи, идемпотентно). Писателя нет (не заданы `GLOBAL_ORIGIN` / `REGIONS_SECRET`) —
+ * исключение `region_index: запись из региона`, его ловит и пишет в лог вызывающий (quietly). Переезд (move) — только
+ * глобальная часть (А6): отсюда всегда отказ.
  */
 export class ReadOnlyRegionIndex implements RegionIndexStore {
-  constructor(private read: RegionIndexStore | null) {}
+  constructor(
+    private read: RegionIndexStore | null,
+    private write: RegionIndexWriter | null = null,
+  ) {}
 
   private refuse(): never {
-    throw new Error("region_index: запись из региона не настроена (роль только на чтение)");
+    throw new Error("region_index: запись из региона не настроена (нет подписанной ручки глобального хоста)");
+  }
+
+  /** Запись настроена (подписанная ручка глобального хоста). */
+  get writable(): boolean {
+    return this.write !== null;
   }
 
   async family(familyId: string) {
@@ -308,16 +325,20 @@ export class ReadOnlyRegionIndex implements RegionIndexStore {
   async account(h: string) {
     return this.read ? this.read.account(h) : null;
   }
-  async putFamily(): Promise<void> {
-    this.refuse();
+  async putFamily(familyId?: string, region?: string): Promise<void> {
+    if (!this.write || !familyId || !region) this.refuse();
+    await this.write.putFamily(familyId, checkRegion(region));
   }
-  async putTokens(): Promise<void> {
-    this.refuse();
+  async putTokens(tokenHmacs?: readonly string[], region?: string): Promise<void> {
+    if (!this.write || !tokenHmacs || !region) this.refuse();
+    await this.write.putTokens(checkHmacs(tokenHmacs), checkRegion(region));
   }
-  async putAccount(): Promise<void> {
-    this.refuse();
+  async putAccount(loginHmac?: string, region?: string): Promise<void> {
+    if (!this.write || !loginHmac || !region) this.refuse();
+    checkHmacs([loginHmac]);
+    await this.write.putAccount(loginHmac, checkRegion(region));
   }
   async move(): Promise<boolean> {
-    this.refuse();
+    throw new Error("region_index: переезд — только глобальная часть (А6), не выкладка региона");
   }
 }

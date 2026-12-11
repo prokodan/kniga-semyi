@@ -44,7 +44,7 @@ import {
 } from "./core";
 import type { AuthKeys } from "./config";
 import { decryptField, emailAad, encryptField } from "./crypto";
-import { HANDOFF_SESSION_MAX_AGE_MS, HANDOFF_TTL_MS, openHandoff, sealHandoff } from "./handoff";
+import { HANDOFF_SESSION_MAX_AGE_MS, HANDOFF_TTL_MS, handoffBinding, openHandoff, sealHandoff } from "./handoff";
 import { claimDecision, INVITE_ROLES, type ClaimVerdict, type FamilyRole, type InviteRole } from "./roles";
 import type { AuthStore, FamilyBrief } from "./store";
 
@@ -168,7 +168,11 @@ export class AuthService {
   }
 
   /** Запросить код. Ответ одинаков для новой и знакомой почты. */
-  async requestCode(i: { email: string; purpose: Purpose; ip: string; familyId?: string | null }): Promise<RequestResult> {
+  /**
+   * claimChecked (А2з, #1095 п. 3): claim для аккаунта этого региона, книга которого живёт в другой базе — книгу уже
+   * проверил claimPrecheck там; здесь код без привязки к книге (family_id пусто), письмо — «привязка книги».
+   */
+  async requestCode(i: { email: string; purpose: Purpose; ip: string; familyId?: string | null; claimChecked?: boolean }): Promise<RequestResult> {
     const email = normalizeEmail(i.email ?? "");
     if (!isEmail(email)) return { ok: false, error: "invalid_email" };
     const now = this.now();
@@ -189,7 +193,7 @@ export class AuthService {
     }
 
     let familyId: string | null = null;
-    if (i.purpose === "claim") {
+    if (i.purpose === "claim" && !i.claimChecked) {
       if (!i.familyId) return { ok: false, error: "no_family" };
       const account = await this.d.store.accountByHmac(eh);
       const c = await this.checkClaim(i.familyId, eh, account?.id ?? null, now);
@@ -317,21 +321,58 @@ export class AuthService {
   /**
    * А2ж (#1067): билет передачи входа с глобального хоста. Билет верный и выдан этому региону, сессия жива, моложе двух
    * минут и ещё ни разу не использовалась (last_seen_at пусто) — отметить её использованной и вернуть токен для cookie.
-   * Иначе null (повтор билета, чужой регион, срок вышел). Ответ не говорит, почему.
+   * Иначе expired (повтор билета, чужой регион, срок вышел; ответ не говорит, почему).
+   * А2з (#1095 п. 4): мягкая привязка — хэш сети IP и user-agent этого запроса (`bind`) не совпал с билетом → сессия из
+   * билета гасится, ответ rebind: человек подтверждает вход новым кодом здесь, на хосте региона (не отказ).
    */
-  async adoptHandoff(ticket: string, region: string): Promise<string | null> {
+  async adoptHandoff(ticket: string, region: string, bind: string): Promise<{ ok: true; token: string } | { ok: false; error: "expired" | "rebind" }> {
     const now = this.now();
-    const token = openHandoff(this.pepper, ticket, region, now.getTime());
-    if (!token) return null;
-    const s = await this.sessionRow(token, now);
-    if (!s || s.last_seen_at || now.getTime() - Date.parse(s.created_at) > HANDOFF_SESSION_MAX_AGE_MS) return null;
+    const t = openHandoff(this.pepper, ticket, region, now.getTime());
+    if (!t) return { ok: false, error: "expired" };
+    const s = await this.sessionRow(t.token, now);
+    if (!s || s.last_seen_at || now.getTime() - Date.parse(s.created_at) > HANDOFF_SESSION_MAX_AGE_MS) return { ok: false, error: "expired" };
+    if (!sameSecret(t.bind, bind)) {
+      await this.d.store.revokeSession(s.id, now.toISOString());
+      return { ok: false, error: "rebind" };
+    }
     await this.d.store.touchSession(s.id, now.toISOString(), s.expires_at);
-    return token;
+    return { ok: true, token: t.token };
   }
 
-  /** А2ж (#1067): билет для хоста региона на новую сессию (после верного кода в базе региона). */
-  handoffTicket(token: string, region: string): string {
-    return sealHandoff(this.pepper, { token, region, exp: this.now().getTime() + HANDOFF_TTL_MS });
+  /** А2ж (#1067): билет для хоста региона на новую сессию (после верного кода в базе региона); bind — handoffBinding. */
+  handoffTicket(token: string, region: string, bind: string): string {
+    return sealHandoff(this.pepper, { token, region, exp: this.now().getTime() + HANDOFF_TTL_MS, bind });
+  }
+
+  /** А2з (#1095 п. 4): хэш мягкой привязки билета для запроса с этим IP и user-agent. */
+  handoffBinding(ip: string, userAgent: string | null): string {
+    return handoffBinding(this.pepper, ip, userAgent);
+  }
+
+  /**
+   * А2з (#1095 п. 5): общий лимит запросов кода и проверки с одного IP на глобальном хосте (база выкладки), поверх лимитов
+   * региона аккаунта. Проверить и сразу учесть запрос.
+   */
+  async hostLimit(ip: string): Promise<{ ok: true } | { ok: false; retryAfterSec: number }> {
+    const now = this.now();
+    const ih = ipHash(this.pepper, ip || "unknown");
+    const r = await this.limited("host_ip", ih, now);
+    if (!r.ok) return r;
+    await this.d.store.addRate("host_ip", ih, now.toISOString());
+    return { ok: true };
+  }
+
+  /**
+   * А2з (#1095 п. 3): claim для аккаунта ДРУГОГО региона — проверка книги (Р8: занята / зарезервирована) здесь, в базе
+   * книги, до письма; код потом выдаёт регион аккаунта. Те же ответы, что у requestCode (по книге, не по аккаунту).
+   */
+  async claimPrecheck(email: string, familyId: string): Promise<{ ok: true } | { ok: false; error: "invalid_email" | "no_family" | "has_owner" | "reserved"; hint?: string | null }> {
+    const e = normalizeEmail(email ?? "");
+    if (!isEmail(e)) return { ok: false, error: "invalid_email" };
+    const c = await this.checkClaim(familyId, emailHmac(this.pepper, e), null, this.now());
+    if (c.kind === "no_family") return { ok: false, error: "no_family" };
+    if (!c.verdict.ok) return c.verdict.reason === "has_owner" ? { ok: false, error: "has_owner" } : { ok: false, error: "reserved", hint: c.hint };
+    return { ok: true };
   }
 
   /** Сессия по токену из cookie; продление — не чаще раза в час. null — нет, истекла, отозвана. */
