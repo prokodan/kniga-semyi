@@ -4,6 +4,7 @@ import { AccessError, type FamilyView } from "@/lib/db/access";
 import type { FamilyAction } from "@/lib/authz";
 import { AuthzError, authzStatus, requireFamilyActor } from "@/lib/authz/server";
 import { jsonResponse } from "@/lib/http/json";
+import { FamilyMovingError } from "@/lib/regions/move/lock";
 
 const STATUS: Record<AccessError["code"], number> = {
   bad_request: 400,
@@ -42,6 +43,7 @@ export async function requireFamily(token: string | undefined, action: FamilyAct
 }
 
 export function errorResponse(e: unknown) {
+  if (e instanceof FamilyMovingError) return ok({ error: "moving", message: e.message }, 423); // А6-1: книга переезжает
   if (e instanceof AccessError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);
   if (e instanceof AuthzError) return ok({ error: e.verdict, message: e.message }, authzStatus(e));
   if (e instanceof z.ZodError) return ok({ error: "bad_request", message: "Проверьте, пожалуйста, поля формы", issues: e.issues }, 400);

@@ -1,0 +1,113 @@
+// А6-1 (ADR 0001 §4, docs/REGIONS.md §2): какие строки — «строки семьи» и в каком порядке их копировать между базами регионов.
+// Чистый модуль: список таблиц в порядке внешних ключей (родители раньше детей) и как выбрать строки одной семьи. Сторож —
+// lib/db/move/tables.test.ts: каждая таблица public с family_id или внешним ключом на таблицу семьи — либо здесь, либо в
+// EXCLUDED с причиной; порядок не нарушает ни один внешний ключ. Новая таблица семьи без строки здесь ломает тест.
+
+/**
+ * Как выбрать строки семьи (алиас таблицы — `t`, id семьи — параметр):
+ *  · family   — `t.<column> = семья`;
+ *  · via      — `t.<column> in (select id from <parent> where family_id = семья)` (тексты историй, события оплаты);
+ *  · accounts — аккаунты, на которые ссылаются строки семьи (участники, ссылки участников, приглашения, заказы).
+ */
+export type Selector =
+  | { kind: "family"; column: string }
+  | { kind: "via"; column: string; parent: string }
+  | { kind: "accounts" };
+
+export interface MoveTable {
+  name: string;
+  /** Первичный ключ (порядок пачек и `on conflict`). */
+  key: readonly string[];
+  select: Selector;
+  /**
+   * Счётчик-id (bigint identity / serial): в базе приёмника свой счётчик, id не переносится — строка встаёт с новым id.
+   * Сверка — без id. Копия таблицы целиком одной операцией с заменой (повтор не размножит строки).
+   */
+  dropId?: boolean;
+  /** Ссылки на строки той же таблицы (stories.parent_story_id, family_entities.same_as): одной операцией, порядок строк не важен. */
+  single?: boolean;
+  /** Перед первой пачкой убрать строки семьи в приёмнике: их могли создать триггеры (зеркало stories → story_texts). */
+  replace?: boolean;
+  /** Колонки, которые меняются при чтении (вход по ссылке, вход в аккаунт) — не участвуют в сверке. */
+  hashExclude?: readonly string[];
+  /** Ссылка не на семью (волонтёр центра): нет такой строки в приёмнике — null; в сверке колонки нет. */
+  nullIfMissing?: readonly { column: string; table: string }[];
+}
+
+/** Порядок копирования (родители раньше детей). Удаление — в обратном порядке. */
+export const MOVE_TABLES: readonly MoveTable[] = [
+  // аккаунты участников переезжают вместе с семьёй (#982: аккаунт живёт в регионе своих семей); сессии — нет (вход заново)
+  { name: "accounts", key: ["id"], select: { kind: "accounts" }, hashExclude: ["last_login_at"] },
+  { name: "families", key: ["id"], select: { kind: "family", column: "id" } },
+  { name: "family_entities", key: ["id"], select: { kind: "family", column: "family_id" }, single: true },
+  { name: "storytellers", key: ["id"], select: { kind: "family", column: "family_id" } },
+  {
+    name: "sessions",
+    key: ["id"],
+    select: { kind: "family", column: "family_id" },
+    nullIfMissing: [{ column: "volunteer_id", table: "kiosk_volunteers" }],
+  },
+  { name: "stories", key: ["id"], select: { kind: "family", column: "family_id" }, single: true },
+  { name: "story_texts", key: ["story_id", "lang"], select: { kind: "via", column: "story_id", parent: "stories" }, replace: true },
+  { name: "book_chapters", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "book_lang_consents", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "books", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "chapter_refresh", key: ["family_id", "storyteller_id", "block"], select: { kind: "family", column: "family_id" } },
+  { name: "extras", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "demo_orders", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "tale_access", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_consents", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_decisions", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_relations", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_spellings", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_tokens", key: ["id"], select: { kind: "family", column: "family_id" }, hashExclude: ["last_used_at"] },
+  { name: "family_word_voice", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_members", key: ["family_id", "account_id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_invites", key: ["id"], select: { kind: "family", column: "family_id" } },
+  // связь с книгой другой семьи (−20 %) — preflight не пускает переезд, если вторая семья не в регионе-приёмнике (#… в PR)
+  { name: "family_payers", key: ["family_id"], select: { kind: "family", column: "family_id" } },
+  { name: "orders", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "entitlements", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "payment_events", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" }, dropId: true },
+  { name: "ai_usage", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
+  { name: "access_log", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
+  { name: "product_events", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
+  { name: "voice_clips", key: ["hash"], select: { kind: "family", column: "family_id" } },
+  { name: "voice_events", key: ["id"], select: { kind: "family", column: "family_id" } },
+];
+
+/**
+ * Таблицы с family_id (или ссылкой на таблицу семьи), которые НЕ копируются. purge — строки семьи удаляются вместе со старой
+ * копией (и при очистке приёмника); иначе таблица не трогается вовсе.
+ */
+export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>> = {
+  ai_cache: { why: "кэш ответов ИИ: пересчитывается; файлы кэша в папке семьи переезжают вместе с файлами", purge: true },
+  auth_codes: { why: "одноразовые коды (минуты жизни): после переезда — новый код в регионе семьи", purge: true },
+  auth_sessions: { why: "сессии входа: после переезда — вход заново на хосте региона; уходят каскадом с аккаунтом-сиротой", purge: false },
+  email_changes: { why: "заявки смены почты (сутки): уходят каскадом с аккаунтом-сиротой", purge: false },
+  family_index: { why: "глобальный индекс: меняет только moveFamilyIndex (точка фиксации)", purge: false },
+  family_moves: { why: "глобальная часть: сам журнал переезда", purge: false },
+  kiosk_volunteers: { why: "волонтёры центра — данные организации, не семьи: sessions.volunteer_id → null, если в приёмнике такого нет", purge: false },
+};
+
+/** Ссылки на аккаунт из строк семьи: таблица и колонка (для выбора аккаунтов и проверки «аккаунт больше ни с кем не связан»). */
+export const ACCOUNT_REFS: readonly { table: string; column: string }[] = [
+  { table: "family_members", column: "account_id" },
+  { table: "family_members", column: "invited_by" },
+  { table: "family_tokens", column: "account_id" },
+  { table: "family_invites", column: "invited_by" },
+  { table: "family_invites", column: "accepted_by" },
+  { table: "orders", column: "account_id" },
+];
+
+/** Пачка строк за один запрос (таблицы без single / dropId). */
+export const ROW_BATCH = 500;
+
+/** Не больше стольких строк в таблице с single / dropId (одна операция): больше — переезд не начинается (preflight). */
+export const SINGLE_MAX_ROWS = 20_000;
+
+export function moveTable(name: string): MoveTable {
+  const t = MOVE_TABLES.find((x) => x.name === name);
+  if (!t) throw new Error(`move: нет таблицы ${name}`);
+  return t;
+}

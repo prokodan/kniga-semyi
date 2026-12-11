@@ -167,6 +167,22 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "family.move",
+      description:
+        "А6-1 (флаг regions_v1): переезд семьи между регионами — preflight → копия строк и файлов (перешифровка ключом приёмника) → сверка → указатель → 14 дней старая копия только для чтения → уничтожение ключа и данных; откат до уничтожения (lib/regions/move)",
+      timeoutMs: heavyStepBudgetMs(), // ≤ бюджета тика (S3b): шаги режутся по deadline, продолжение — then
+      maxAttempts: 5,
+      backoff: { baseMs: 60_000, capMs: 30 * 60_000 },
+      enabled: () => flag("regions_v1"),
+      async run(p, ctx) {
+        const { moveJobDef } = await import("@/lib/regions/move");
+        const { moveDeps } = await import("@/lib/regions/move/server");
+        const d = moveDeps();
+        if (!d) return { note: { skipped: "no_sql" } };
+        return moveJobDef({ deps: () => d, timeoutMs: heavyStepBudgetMs(), enabled: () => flag("regions_v1") }).run(p, ctx);
+      },
+    },
+    {
       name: "files.parts_cleanup",
       description: "А4-2 (#1022): брошенная загрузка записи по частям — убрать временные части `<путь>.parts/` старше суток (ставит первая часть, через сутки)",
       timeoutMs: 20_000,

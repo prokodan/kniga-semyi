@@ -72,6 +72,12 @@ export const SQL_AREAS = {
    * и id, без ПД. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом regions_v1.
    */
   regionIndex: { prod: true, chat: "А2г-2" },
+  /**
+   * А6-1: переезд семьи между регионами — family_moves и журнал (глобальная часть), копия, сверка и уничтожение строк семьи в
+   * базах регионов, блокировка записи (families.write_locked_at) (lib/db/move). Новая область без прежнего пути — сразу
+   * prod: true; сама функция закрыта флагом regions_v1. Без DATABASE_URL региона переезд невозможен (отказ preflight).
+   */
+  move: { prod: true, chat: "А6-1" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";
