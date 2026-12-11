@@ -185,7 +185,7 @@ test("суперадминка: сотрудники, break-glass до журн�
       expect(await b.content()).not.toContain(title);
     });
 
-    await test.step("автору запроса открыты данные семьи; каждый показ раздела — одна запись «просмотрел» в журнале", async () => {
+    await test.step("автору запроса открыты данные семьи; показ раздела — запись «просмотрел» в журнале, повтор в течение 10 минут новой строки не даёт", async () => {
       const reads = async () => {
         const { data, error } = await db().from("access_log").select("resource, actor_kind").eq("family_id", familyId).eq("action", "read");
         expect(error).toBeNull();
@@ -200,8 +200,10 @@ test("суперадминка: сотрудники, break-glass до журн�
       await expect(card).toContainText("данные открыты");
       // одна страница — одна запись (не по числу запросов внутри страницы), без содержимого семьи
       expect(await reads()).toEqual([{ resource: "page:families", actor_kind: "superadmin" }]);
+      // Т12: не чаще одной строки на (сотрудник, семья, раздел) за 10 минут — перезагрузка того же раздела шум не плодит
       await page.reload();
-      expect(await reads()).toHaveLength(2);
+      await expect(card).toContainText("данные открыты");
+      expect(await reads()).toEqual([{ resource: "page:families", actor_kind: "superadmin" }]);
     });
 
     await test.step("владелец видит в журнале кабинета: запрос, открытие, просмотр — по роли, без имён сотрудников", async () => {
