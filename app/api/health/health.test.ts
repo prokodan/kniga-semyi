@@ -52,3 +52,20 @@ describe("/api/health: regions.index_retry (#1128)", () => {
     if (r !== null) for (const v of Object.values(r)) expect(v === null || typeof v === "number").toBe(true);
   });
 });
+
+describe("/api/health: launch (Л1)", () => {
+  it("блок есть; флаги — только из окружения, без языков v2+; значения переменных в ответ не попадают", async () => {
+    const pepper = "f".repeat(64);
+    vi.stubEnv("FLAGS_ON", "accounts_v1,jobs_heavy");
+    vi.stubEnv("AUTH_PEPPER", pepper);
+    vi.stubEnv("APP_ORIGIN", "https://kniga-launch-test.example");
+    const res = await GET(new Request("http://localhost/api/health"));
+    const text = await res.text();
+    const body = JSON.parse(text) as { launch: { ready: boolean; summary: string; missing: string[]; flags: Record<string, unknown> } };
+    expect(Object.keys(body.launch.flags).sort()).toEqual(["accounts_v1", "jobs_heavy"]);
+    expect(body.launch.ready).toBe(false);
+    expect(body.launch.missing).toContain("jobs_heavy: флаг jobs_v2");
+    expect(body.launch.summary).toMatch(/^готов к запуску: нет, не хватает: /);
+    expect(text).not.toContain(pepper);
+  });
+});

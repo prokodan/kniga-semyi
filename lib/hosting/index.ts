@@ -30,18 +30,97 @@ export function appEnv(src: Source = process.env): AppEnv {
 }
 
 /**
- * Публичный адрес ЭТОГО сайта (без завершающего «/» не гарантируется — как в `PROD_URL`).
- * `APP_ORIGIN` — явно (контейнер); на превью Vercel — адрес превью (#211: `VERCEL_BRANCH_URL`, иначе `VERCEL_URL`),
- * иначе QR книги, собранной на превью, вёл бы на прод; на проде и локально — `PROD_URL`.
+ * Л1 (запуск на домене): origin из строки — `https://домен` (без пути, «/» на конце, query); не адрес — null.
+ * http — только для localhost / 127.0.0.1 (локально и в тестах).
+ */
+export function parseOrigin(v: string | undefined): string | null {
+  if (!v) return null;
+  let u: URL;
+  try {
+    u = new URL(v.trim());
+  } catch {
+    return null;
+  }
+  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return null;
+  if (u.username || u.password) return null;
+  return u.origin;
+}
+
+/** Откуда взят адрес сайта: явный `APP_ORIGIN`, адрес превью Vercel, `PROD_URL` (обратная совместимость) или нет. */
+export type SiteUrlSource = "APP_ORIGIN" | "preview" | "PROD_URL" | null;
+
+function vercelPreviewUrl(src: Source): string | undefined {
+  if (appEnv(src) !== "preview" || !isVercel(src)) return undefined;
+  const host = read(src, "VERCEL_BRANCH_URL") ?? read(src, "VERCEL_URL");
+  return host ? (host.startsWith("http") ? host : `https://${host}`) : undefined;
+}
+
+/** Откуда `siteUrl()` берёт адрес — для /api/health (без самого адреса не нужно: он публичный, но имени достаточно). */
+export function siteUrlSource(src: Source = process.env): SiteUrlSource {
+  if (vercelPreviewUrl(src)) return "preview";
+  if (parseOrigin(read(src, "APP_ORIGIN"))) return "APP_ORIGIN";
+  if (appEnv(src) === "preview") {
+    const host = read(src, "VERCEL_BRANCH_URL") ?? read(src, "VERCEL_URL");
+    if (host) return "preview";
+  }
+  return read(src, "PROD_URL") ? "PROD_URL" : null;
+}
+
+/**
+ * Публичный адрес ЭТОГО сайта, без завершающего «/». **Единая переменная адреса сайта — `APP_ORIGIN`** (Л1, 11.12):
+ * от неё строятся ссылки в письмах, QR книги и /listen, canonical / Open Graph, sitemap / robots, ссылки админки и киоска,
+ * редирект `*.vercel.app` → домен (только Production, `canonicalHostRedirects`).
+ *
+ * Порядок:
+ * 1. превью Vercel — всегда адрес превью (#211: `VERCEL_BRANCH_URL`, иначе `VERCEL_URL`), даже если `APP_ORIGIN` по ошибке
+ *    задан и для Preview: иначе QR книги, собранной на превью, вёл бы на прод, где такой главы нет;
+ * 2. `APP_ORIGIN` (https-origin; кривое значение пропускается) — прод на домене, контейнер;
+ * 3. превью вне Vercel без `APP_ORIGIN` — `VERCEL_BRANCH_URL` / `VERCEL_URL`, если есть;
+ * 4. `PROD_URL` — обратная совместимость (прод до домена, скрипты и cron-ручки).
  */
 export function siteUrl(src: Source = process.env): string | undefined {
-  const origin = read(src, "APP_ORIGIN");
+  const preview = vercelPreviewUrl(src);
+  if (preview) return preview.replace(/\/+$/, "");
+  const origin = parseOrigin(read(src, "APP_ORIGIN"));
   if (origin) return origin;
   if (appEnv(src) === "preview") {
     const host = read(src, "VERCEL_BRANCH_URL") ?? read(src, "VERCEL_URL");
-    if (host) return host.startsWith("http") ? host : `https://${host}`;
+    if (host) return (host.startsWith("http") ? host : `https://${host}`).replace(/\/+$/, "");
   }
-  return read(src, "PROD_URL");
+  return read(src, "PROD_URL")?.replace(/\/+$/, "");
+}
+
+/** Next.js `redirects()` — та же форма, что у `next.config.ts` (без импорта next в чистый модуль). */
+export interface HostRedirect {
+  source: string;
+  has: { type: "host"; value: string }[];
+  destination: string;
+  permanent: boolean;
+}
+
+/**
+ * Л1: редирект страниц с `*.vercel.app` на домен — только в Production и только если `APP_ORIGIN` задан и это не сам
+ * `*.vercel.app`. Превью (`VERCEL_ENV=preview`) и локально — ничего. `/api/*` и `/_next/*` не трогаем: их зовут cron
+ * (Vercel Cron, pg_cron по `PROD_URL`), уведомления оплаты, workflows и уже открытые страницы — им редирект не нужен
+ * (POST через редирект многие клиенты не повторяют). Query сохраняет сам Next. Временный (307/302), а не 308: браузеры
+ * кэшируют 308 навсегда, и откат (убрать `APP_ORIGIN`) не вернул бы людей на старый адрес; после недели на домене — 308.
+ * Читается при сборке (`next.config.ts`): смена `APP_ORIGIN` — только с Redeploy.
+ */
+export function canonicalHostRedirects(src: Source = process.env): HostRedirect[] {
+  if (appEnv(src) !== "production") return [];
+  const origin = parseOrigin(read(src, "APP_ORIGIN"));
+  if (!origin) return [];
+  const host = new URL(origin).hostname;
+  if (host.endsWith(".vercel.app") || host === "localhost" || host === "127.0.0.1") return [];
+  return [
+    {
+      source: "/:path((?!api/|_next/).*)",
+      has: [{ type: "host", value: ".+\\.vercel\\.app" }],
+      destination: `${origin}/:path`,
+      permanent: false,
+    },
+  ];
 }
 
 /** Короткий (7 знаков) коммит выкладки — для `/api/health`; нет — «local». */
