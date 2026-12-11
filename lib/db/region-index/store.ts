@@ -283,3 +283,41 @@ export class SupabaseRegionIndex implements RegionIndexStore {
     return true;
   }
 }
+
+// ---------------------------------------------------------------- регион читает глобальную часть (решение по #1068)
+
+/**
+ * #1068 (решение Данила 11.12): до запуска kz1 регион читает глобальный индекс напрямую — адрес глобальной базы с отдельной
+ * ролью только на select (`region_index_reader`, миграция 20261212090000). Запись отсюда не идёт: у роли нет прав, а
+ * писать индекс своей базы региона нельзя (это не глобальная часть) — исключение `region_index: запись из региона`, его
+ * ловит и пишет в лог вызывающий (quietly). Как регион пишет глобальный индекс — вопрос #1095.
+ */
+export class ReadOnlyRegionIndex implements RegionIndexStore {
+  constructor(private read: RegionIndexStore | null) {}
+
+  private refuse(): never {
+    throw new Error("region_index: запись из региона не настроена (роль только на чтение)");
+  }
+
+  async family(familyId: string) {
+    return this.read ? this.read.family(familyId) : null;
+  }
+  async token(h: string) {
+    return this.read ? this.read.token(h) : null;
+  }
+  async account(h: string) {
+    return this.read ? this.read.account(h) : null;
+  }
+  async putFamily(): Promise<void> {
+    this.refuse();
+  }
+  async putTokens(): Promise<void> {
+    this.refuse();
+  }
+  async putAccount(): Promise<void> {
+    this.refuse();
+  }
+  async move(): Promise<boolean> {
+    this.refuse();
+  }
+}

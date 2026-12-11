@@ -5,6 +5,8 @@ import { runTick } from "@/lib/jobs/queue";
 import { jobRegistry } from "@/lib/jobs/registry";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { jsonResponse } from "@/lib/http/json";
+import { regionsRouting } from "@/lib/db";
+import { jobRoute } from "@/lib/regions/background";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,10 +43,12 @@ async function handle(req: Request) {
       budgetMs: BUDGET_MS,
       schedule: url.searchParams.get("nudge") !== "1",
       log: (line) => console.log(line),
+      // А2ж (#1070, regions_v1): задание семьи другого региона — в очередь её региона или ждёт, не в базу выкладки
+      ...(regionsRouting() ? { route: jobRoute } : {}),
     });
     if (report.ran || report.scheduled.length) {
       const kinds = Object.entries(report.kinds).map(([k, n]) => `${k}×${n}`).join(", ");
-      console.log(`[tick] расписание: ${report.scheduled.join(", ") || "—"}; выполнено ${report.ok}/${report.ran}${kinds ? ` (${kinds})` : ""}; повтор ${report.retried}, dead ${report.dead}${report.more ? "; осталось — дальше" : ""}`);
+      console.log(`[tick] расписание: ${report.scheduled.join(", ") || "—"}; выполнено ${report.ok}/${report.ran}${kinds ? ` (${kinds})` : ""}; повтор ${report.retried}, dead ${report.dead}${report.forwarded || report.waiting ? `; другой регион: в очередь ${report.forwarded}, ждут ${report.waiting}` : ""}${report.more ? "; осталось — дальше" : ""}`);
     }
     if (report.more) afterResponse(() => nudgeTick(url.origin, depth + 1));
     const { ok: done, ...rest } = report;

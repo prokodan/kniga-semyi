@@ -12,6 +12,9 @@ import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { jsonResponse } from "@/lib/http/json";
+import { keyPayload, refreshRunKey, refreshSpec, REFRESH_JOB_ATTEMPTS } from "@/lib/book/assemble/refresh-core";
+import { toRow } from "@/lib/jobs/queue";
+import { foreignFamilyRegion, logElsewhere, regionQueue } from "@/lib/regions/background";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -50,6 +53,12 @@ async function handle(req: Request) {
   // А2б: при jobs_v2 таймер — задание chapters.due очереди: заход без тела (старый таймер kick) молчит. Заход с телом (шаг
   // главы / сказки — кнопка админки, цепочка, начатая до включения флага) работает как раньше.
   if (jobsOn() && new URL(req.url).searchParams.get("dry") !== "1" && !(await hasBody(req))) return json(LEGACY_SILENT);
+  // А2ж (#1070, regions_v1): глава семьи другого региона — не в базу выкладки: заход очереди — в очередь jobs региона
+  // семьи (её разбирает тик региона), иначе явно ждёт. Решается до базы выкладки (по глобальному индексу).
+  if (new URL(req.url).searchParams.get("dry") !== "1") {
+    const elsewhere = await chapterOfOtherRegion(req);
+    if (elsewhere) return json(await chapterElsewhere(elsewhere.key, elsewhere.region, elsewhere.body), 202);
+  }
   if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
   const started = Date.now();
   const url = new URL(req.url);
@@ -92,6 +101,38 @@ async function handle(req: Request) {
     console.error("[assemble]", (e as Error).message);
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
   }
+}
+
+/** #1070: тело — шаг главы, и семья — другого региона (family_index): ключ, регион и тело; иначе null. */
+async function chapterOfOtherRegion(req: Request): Promise<{ key: ChapterKey; region: string; body: Record<string, unknown> } | null> {
+  if (req.method !== "POST") return null;
+  const body = (await req.clone().json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body.family !== "string" || typeof body.storyteller !== "string" || !(LIFE_BLOCKS as readonly string[]).includes(String(body.block))) return null;
+  const region = await foreignFamilyRegion(body.family);
+  return region ? { key: { familyId: body.family, storytellerId: body.storyteller, block: body.block as LifeBlock }, region, body } : null;
+}
+
+/**
+ * #1070: шаг главы семьи региона `region` пришёл на эту выкладку. Заход очереди (refresh) при jobs_v2 — задание
+ * chapter.refresh в очередь региона (тот же ключ, что поставил бы fireRefresh); прочее (шаг сборщика без очереди) — ждёт.
+ */
+async function chapterElsewhere(key: ChapterKey, region: string, body: Record<string, unknown>) {
+  let queued = false;
+  const q = body.refresh === true && jobsOn() ? regionQueue(region) : null;
+  if (q) {
+    const run = typeof body.run === "string" ? body.run : null;
+    const spec = run
+      ? { kind: "chapter.refresh", key: refreshRunKey(key), payload: { ...keyPayload(key), run, depth: 0 }, maxAttempts: REFRESH_JOB_ATTEMPTS }
+      : refreshSpec(key);
+    try {
+      await q.enqueue(toRow(spec, Date.now()), Date.now());
+      queued = true;
+    } catch (e) {
+      console.warn(`[assemble] очередь региона ${region}: ${(e as Error).message.slice(0, 120)}`);
+    }
+  }
+  logElsewhere("глава", key.familyId, region, queued);
+  return { ok: true, chapter: short(key), region, ...(queued ? { queued: true } : { waiting: "region" }) };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { regionsRouting } from "@/lib/db";
+import { hosts, startRegionUrl } from "@/lib/regions/redirect";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { env } from "@/lib/env";
-import { regionFromCountry } from "@/lib/family-region";
+import { isFamilyRegion, regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { geoCountry } from "@/lib/hosting";
@@ -12,6 +15,7 @@ import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
+import { CountryStep } from "./CountryStep";
 
 export const metadata: Metadata = { title: "Создать книгу · Книга семьи" };
 
@@ -29,6 +33,8 @@ export const metadata: Metadata = { title: "Создать книгу · Кни�
 // языков, даже если окружение их выключает; неверный invite — как без него.
 // Чат 2C-1 (флаг family_region): поле «Где живёт рассказчика?» — страна по заголовку хостинга (lib/hosting → geoCountry; нет — KZ).
 // Шапка «우리 이야기» — только при входе от АКНЦ (?pack=koryo), на общей ссылке — нет (это текст, без флага).
+// А2ж (#1071, ADR 0001 §3.2; regions_v1 + хосты регионов): первый шаг — «Где живёт рассказчик?» (CountryStep) до имени,
+// почты и аккаунта; страна другого региона с хостом — 307 на /start хоста региона (?country=…&hop=1), форма — уже там.
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   const one = (k: string) => {
@@ -60,6 +66,27 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const from = startBackPath(q);
   const choices = { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
   const region = flag("family_region") ? { initial: regionFromCountry(geoCountry(await headers())) } : null;
+  // #1071: шаг 0 — страна до всего остального; другой регион с хостом — туда (до создания аккаунта и книги)
+  if (region && regionsRouting() && hosts().size > 0) {
+    const country = one("country")?.toUpperCase();
+    const keep = Object.entries(q).flatMap(([k, v]) => (k === "country" ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
+    if (!isFamilyRegion(country)) {
+      return (
+        <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
+          <header className="flex flex-col gap-2">
+            <p className="text-sm tracking-widest text-muted uppercase">Книга семьи</p>
+            <h1 className="font-serif text-3xl leading-tight">Создадим книгу</h1>
+            <p className="text-ink-soft">Сначала — где живёт тот, чьи рассказы будем записывать. Потом пара строк о нём.</p>
+          </header>
+          <CountryStep initial={region.initial} keep={keep} />
+          <PolicyFooter from={startBackPath(q)} />
+        </main>
+      );
+    }
+    const there = await startRegionUrl(country, new URLSearchParams(keep));
+    if (there) redirect(there);
+    region.initial = country; // уже пришли с другого хоста (hop) — второй раз не уводим: петли нет
+  }
   // S1б (флаг accounts_v1): поле «Ваша почта» — только если вход настроен (иначе кода не отправить)
   const account = accountsOn() && authService().ok;
   // Ф1: уже вошли — шаг почты не нужен, книга сразу привяжется к аккаунту (POST /api/families)

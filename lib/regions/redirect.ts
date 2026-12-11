@@ -4,11 +4,20 @@ import "server-only";
 // страница отвечает 307 до чтения данных семьи, вход — адресом страницы входа региона (почту человек вводит там заново).
 // Флаг regions_v1 выключен, REGION_HOSTS не задан, семьи / аккаунта нет в индексе — null: всё как раньше.
 import { redirect } from "next/navigation";
+import { regionsRouting } from "@/lib/db";
+import { newFamilyRegion } from "@/lib/db/access";
 import { regionForLogin, regionForToken } from "@/lib/db/region-index";
 import * as hosting from "@/lib/hosting";
-import { parseRegionHosts, regionRedirectUrl } from "./hosts";
+import { regionHostsInfo, regionRedirectUrl, type RegionHosts } from "./hosts";
+import { REGIONS } from "./registry";
 
-const hosts = () => parseRegionHosts(process.env.REGION_HOSTS);
+/** #1069: REGION_HOSTS, запасной — `<ПРЕФИКС>APP_ORIGIN` региона (предупреждение — в /api/health). */
+export const hosts = (): RegionHosts => regionHostsInfo(process.env, REGIONS).hosts;
+
+/** Хост региона (origin) или null: региона нет в REGION_HOSTS / запасном APP_ORIGIN. */
+export function regionHost(region: string | null | undefined): string | null {
+  return region ? (hosts().get(region) ?? null) : null;
+}
 
 /** Адрес на хосте региона семьи этой ссылки или null. */
 export async function familyRegionUrl(token: string | null | undefined, path: string): Promise<string | null> {
@@ -26,4 +35,30 @@ export async function toFamilyRegion(token: string | null | undefined, path: str
 export async function loginRegionUrl(email: string | null | undefined, path = "/login"): Promise<string | null> {
   if (!email || hosts().size === 0) return null;
   return regionRedirectUrl({ region: await regionForLogin(email), current: hosting.dataRegion(), hosts: hosts(), path });
+}
+
+/** #1067: регион аккаунта с этой почтой, если он не регион выкладки и у него есть хост; иначе null (вход — здесь). */
+export async function loginRegion(email: string | null | undefined): Promise<{ region: string; origin: string } | null> {
+  if (!email || hosts().size === 0) return null;
+  const region = await regionForLogin(email);
+  if (!region || region === hosting.dataRegion()) return null;
+  const origin = regionHost(region);
+  return origin ? { region, origin } : null;
+}
+
+/** Метка «уже перешли на хост региона» в адресе /start: второй раз не уводим (защита от петли при разных region_defaults). */
+export const START_HOP_PARAM = "hop";
+
+/**
+ * #1071 (ADR 0001 §3.2, решение Данила 11.12): первый шаг /start — страна рассказчика. Регион новой семьи по region_defaults
+ * не регион этой выкладки и у него есть хост — адрес `/start` там (с теми же параметрами + страна), иначе null: форма здесь.
+ * Флаг regions_v1 выключен / хостов нет — null (как раньше). search — параметры /start без «?».
+ */
+export async function startRegionUrl(country: string | null | undefined, search: URLSearchParams): Promise<string | null> {
+  if (!country || !regionsRouting() || hosts().size === 0 || search.has(START_HOP_PARAM)) return null;
+  const region = await newFamilyRegion(country);
+  const q = new URLSearchParams(search);
+  q.set("country", country);
+  q.set(START_HOP_PARAM, "1");
+  return regionRedirectUrl({ region, current: hosting.dataRegion(), hosts: hosts(), path: `/start?${q.toString()}` });
 }
