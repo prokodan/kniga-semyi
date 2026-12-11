@@ -73,6 +73,7 @@ import { regionsHealth } from "./server";
 const PEPPER = "test-pepper-0123456789abcdef-0123456789";
 const AUTH_PEPPER = "auth-pepper-0123456789abcdef-012345678";
 const ACCOUNT_KEY = "11".repeat(32);
+const KZ1_ACCOUNT_KEY = "33".repeat(32); // А2з (#1095 п. 2): у kz1 свой ключ почты
 const KZ_HOST = "https://kz.example.kz";
 const SITE = "https://site.test";
 
@@ -97,6 +98,7 @@ beforeEach(() => {
   process.env.TOKEN_PEPPER = PEPPER;
   process.env.AUTH_PEPPER = AUTH_PEPPER;
   process.env.ACCOUNT_KEY = ACCOUNT_KEY;
+  process.env.KZ1_ACCOUNT_KEY = KZ1_ACCOUNT_KEY;
   process.env.DATABASE_URL = "postgres://unused.invalid/db"; // вход выкладки — Kysely; адрес подменён PGlite «eu»
   process.env.CRON_SECRET = "cron-secret-for-tests";
   process.env.REGION_HOSTS = `kz1=${KZ_HOST}`;
@@ -148,7 +150,7 @@ const mail = () => `t${crypto.randomUUID().slice(0, 8)}@example.org`;
 
 /** Аккаунт, который живёт в kz1: строка в базе kz1 + account_index → kz1 (в глобальной части). */
 async function kzAccount(email: string) {
-  const e = parseAuthEnv({ AUTH_PEPPER, ACCOUNT_KEY });
+  const e = parseAuthEnv({ AUTH_PEPPER, ACCOUNT_KEY: KZ1_ACCOUNT_KEY });
   if (!e.ok) throw new Error("env");
   const eh = emailHmac(e.keys.pepper, email);
   await new SqlAuthStore(kz).createAccount(eh, encryptField(e.keys.key, email, emailAad(eh)), new Date().toISOString());
@@ -186,7 +188,7 @@ describe("#1069: REGION_HOSTS — единственный источник, <П
     expect(h.index).toBe("local");
     expect(JSON.stringify(h)).not.toContain("kz.example.kz");
     expect(h.warnings?.some((w) => w.includes("KZ1_APP_ORIGIN"))).toBe(true);
-    expect(regionsHealth({ REGION_HOSTS: `kz1=${KZ_HOST}` }).warnings).toBeUndefined();
+    expect(regionsHealth({ REGION_HOSTS: `kz1=${KZ_HOST}`, REGIONS_SECRET: "s".repeat(32) }).warnings).toBeUndefined();
   });
 
   it("перенаправление страницы семьи работает и с запасного KZ1_APP_ORIGIN", async () => {
@@ -226,7 +228,7 @@ describe("#1068: выкладка региона читает глобальну
     expect((await ro.family(family.id))?.region).toBe("kz1");
     await expect(ro.putFamily()).rejects.toThrow(/запись из региона/);
     await expect(ro.putAccount()).rejects.toThrow(/запись из региона/);
-    await expect(ro.move()).rejects.toThrow(/запись из региона/);
+    await expect(ro.move()).rejects.toThrow(/только глобальная часть/);
   });
 
   it("миграция: роль region_index_reader видит три таблицы индекса только на select, остального не видит", async () => {
@@ -315,8 +317,8 @@ describe("#1067: вход на глобальном хосте не выдаёт
   });
 
   it("билет: подделка, чужой регион, истёкший срок — не открываются", () => {
-    const t = sealHandoff(AUTH_PEPPER, { token: "tok", region: "kz1", exp: 2_000 });
-    expect(openHandoff(AUTH_PEPPER, t, "kz1", 1_000)).toBe("tok");
+    const t = sealHandoff(AUTH_PEPPER, { token: "tok", region: "kz1", exp: 2_000, bind: "b" });
+    expect(openHandoff(AUTH_PEPPER, t, "kz1", 1_000)).toEqual({ token: "tok", bind: "b" });
     expect(openHandoff(AUTH_PEPPER, t, "eu", 1_000)).toBeNull();
     expect(openHandoff(AUTH_PEPPER, t, "kz1", 2_000)).toBeNull();
     expect(openHandoff(`${AUTH_PEPPER}x`, t, "kz1", 1_000)).toBeNull();
