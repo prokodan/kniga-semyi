@@ -1,0 +1,110 @@
+name: family-dek-rotate
+
+# А4-3 (#1045): ротация DEK семей по инциденту KEK (ADR 0002 §2.2 п. 5) — после kek-rotate, если утёк KEK вместе с копией keystore.
+# Ротация = новая версия ключа каждой семьи (версия + 1); её файлы перешифровывает в фоне задание очереди keys.dek_rotate
+# (порциями ≤ бюджета тика), чтение во время ротации идёт по версии в заголовке файла; старая версия удаляется заданием через
+# 2 ч 15 мин после ротации (окно ссылок загрузки и кэша ключа), когда финальный проход не нашёл старых файлов.
+# Ключи — только у приложения: workflow зовёт ручку сайта цели POST /api/ops/dek-rotate (секрет CRON_SECRET) порциями.
+# Только вручную. По умолчанию staging и dry run (только счёт). Прод запускает Данил. Отчёт — только числа.
+# Повтор безопасен: ротируются только семьи, чей действующий ключ создан раньше отсечки `before` (по умолчанию — время старта);
+# чтобы доделать прерванный прогон, запустите ещё раз с тем же `before` из отчёта первого прогона.
+# Нужна очередь (jobs_v2 на цели): без неё ручка ничего не ротирует и пишет «очередь недоступна».
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: staging — сайт превью, prod — боевой (запускает Данил)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      apply:
+        description: "Ротировать (иначе только посчитать)"
+        type: boolean
+        default: false
+      scope:
+        description: "labs — только семьи лаборатории (сначала они), all — все семьи, кроме демо"
+        type: choice
+        options: [labs, all]
+        default: labs
+      before:
+        description: "Отсечка ISO-время (ротировать ключи, созданные раньше); пусто — время старта прогона"
+        default: ""
+      family:
+        description: "Одна семья (uuid) — для проверки на staging; пусто — все из scope"
+        default: ""
+      max_calls:
+        description: "Не больше стольких вызовов ручки (≈ 40 с каждый)"
+        default: "60"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: family-dek-rotate-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  rotate:
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      APPLY: ${{ inputs.apply && 'true' || 'false' }}
+      SCOPE: ${{ inputs.scope || 'labs' }}
+      BEFORE: ${{ inputs.before }}
+      FAMILY: ${{ inputs.family }}
+      MAX_CALLS: ${{ inputs.max_calls || '60' }}
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+      GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+    steps:
+      - name: Сайт и секрет цели
+        run: |
+          if [ "$TARGET" = "staging" ]; then site="$STG_SITE"; db="$STG_DB_URL"; else site="$PROD_SITE"; db="$PROD_DB_URL"; fi
+          if [ -z "$site" ]; then echo "::error::Нет адреса сайта для $TARGET"; exit 1; fi
+          secret=""
+          if [ -n "$db" ]; then
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          if [ -z "$secret" ]; then echo "::error::Нет CRON_SECRET для $TARGET"; exit 1; fi
+          echo "::add-mask::$secret"
+          { echo "SITE=${site%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+          if [ -z "$BEFORE" ]; then echo "BEFORE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"; fi
+      - name: Ротация порциями
+        run: |
+          set -euo pipefail
+          after="null"; calls=0; done=false
+          keys='families noKeys noKey toRotate rotated fresh rotating oldVersions queued failed'
+          declare -A sum; for k in $keys; do sum[$k]=0; done
+          queue_off=false
+          while [ "$calls" -lt "$MAX_CALLS" ]; do
+            calls=$((calls + 1))
+            body=$(jq -nc --argjson apply "$APPLY" --arg scope "$SCOPE" --arg before "$BEFORE" --arg family "$FAMILY" --argjson after "$after" \
+              '{apply: $apply, scope: $scope, before: $before, after: $after} + (if $family == "" then {} else {family: $family} end)')
+            code=$(curl -sS -o resp.json -w '%{http_code}' -X POST "$SITE/api/ops/dek-rotate" \
+              -H "authorization: Bearer $CRON_SECRET" -H 'content-type: application/json' --max-time 70 -d "$body" || echo 000)
+            if [ "$code" != "200" ]; then echo "::error::Ручка ответила $code (вызов $calls)"; exit 1; fi
+            for k in $keys; do sum[$k]=$(( ${sum[$k]} + $(jq -r ".$k // 0" resp.json) )); done
+            [ "$(jq -r '.queueOff // false' resp.json)" = "true" ] && queue_off=true
+            after=$(jq -c '.next' resp.json)
+            if [ "$after" = "null" ]; then done=true; break; fi
+          done
+          {
+            echo "### family-dek-rotate · **$TARGET** · $SCOPE · $([ "$APPLY" = true ] && echo '🔴 ротация (apply)' || echo 'dry run — только счёт')"
+            echo
+            echo "Отсечка \`before\`: **$BEFORE** — для продолжения прерванного прогона запустите с ней же."
+            echo
+            if [ "$queue_off" = true ]; then echo "⚠️ Очередь заданий на цели недоступна (jobs_v2 / база) — ничего не ротировали."; echo; fi
+            echo "| семей | ключей региона нет | без ключа | ротировать | ротировано | уже ротированы | в ротации | старых версий | заданий | ошибок |"
+            echo "|---|---|---|---|---|---|---|---|---|---|"
+            echo "| ${sum[families]} | ${sum[noKeys]} | ${sum[noKey]} | ${sum[toRotate]} | ${sum[rotated]} | ${sum[fresh]} | ${sum[rotating]} | ${sum[oldVersions]} | ${sum[queued]} | ${sum[failed]} |"
+            echo
+            if [ "$done" = true ]; then echo "Пройдено всё (вызовов: $calls)."; else echo "⚠️ Не всё (вызовов: $calls) — запустите ещё раз с той же отсечкой."; fi
+            echo "Перешифровка файлов идёт заданиями keys.dek_rotate; готово, когда повторный dry run показывает «в ротации» = 0 и «старых версий» = 0 (через ≈ 2 ч 15 мин и больше)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f resp.json
+          if [ "${sum[failed]}" != "0" ]; then echo "::warning::Есть семьи, которые не удалось ротировать — запустите ещё раз с той же отсечкой"; fi

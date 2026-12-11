@@ -14,14 +14,27 @@ import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
 import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
+import { keystoreIsolation, type KeystoreIsolation } from "@/lib/db/keys/isolation";
 
 import { isStageMode } from "@/lib/stage";
 import { jsonResponse } from "@/lib/http/json";
 
-/** А4-1: on — новые файлы шифруются; read_only — ключи заданы, флаг выключен (шифртекст читается); off — не настроено. */
-function filesEncHealth() {
+/**
+ * А4-1: on — новые файлы шифруются; read_only — ключи заданы, флаг выключен (шифртекст читается); off — не настроено.
+ * А4-3 (#1044): keystore — изолирован ли он полностью (ADR 0002 §2.1: роль со входом, KEYSTORE_DATABASE_URL, роль приложения
+ * без доступа): `isolated: yes | no` и какие шаги сделаны (null — не удалось проверить). Без адресов и имён ролей; кэш 60 с.
+ */
+async function filesEncHealth(fresh: boolean) {
   const st = filesEncState();
-  return { mode: st.configured ? (st.flag ? "on" : "read_only") : "off", flag: st.flag, missing: st.missing };
+  let keystore: KeystoreIsolation | { error: string } | null = null;
+  if (st.configured) {
+    try {
+      keystore = await keystoreIsolation(process.env, { fresh });
+    } catch {
+      keystore = { error: "check_failed" };
+    }
+  }
+  return { mode: st.configured ? (st.flag ? "on" : "read_only") : "off", flag: st.flag, missing: st.missing, keystore };
 }
 
 export const dynamic = "force-dynamic";
@@ -126,7 +139,7 @@ export async function GET(req: Request) {
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
       regions: regionsHealth(),
       // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
-      files_enc: filesEncHealth(),
+      files_enc: await filesEncHealth(new URL(req.url).searchParams.get("deep") === "1"),
       latency_ms: Date.now() - started,
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },

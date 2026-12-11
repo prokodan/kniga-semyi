@@ -140,12 +140,20 @@ describe("compose: остальные адаптеры и обёртка шиф�
     return new EncryptedObjectStore(inner, { keys, mediaSecret: "m".repeat(48), active });
   }
 
-  it("файлы семьи при включённом шифровании — false (потоком: расшифровка → шифрование); цель не записана", async () => {
+  it("А4-3 (#1060): файлы семьи при включённом шифровании — сборный файл без расшифровки (подробно — composed.test.ts); Supabase — false", async () => {
     const inner = new MemoryObjectStore();
     const s = wrap(inner, true);
     await s.put("books", `${FAM}/export/work/part-000.bin`, noise(500, 1), { contentType: "x/y" });
-    expect(await s.compose("books", [`${FAM}/export/work/part-000.bin`], `${FAM}/export/archive.zip`, { contentType: "application/zip" })).toBe(false);
-    expect(await s.head("books", `${FAM}/export/archive.zip`)).toBeNull();
+    expect(await s.compose("books", [`${FAM}/export/work/part-000.bin`], `${FAM}/export/archive.zip`, { contentType: "application/zip" })).toBe(true);
+    expect((await s.head("books", `${FAM}/export/archive.zip`))?.size).toBe(500);
+    const sb = new EncryptedObjectStore(new SupabaseObjectStore(fakeSupabaseStorage(), { stream: true }), {
+      keys: new FamilyKeys(new MemoryKeyStore(), new EnvKms(new Uint8Array(randomBytes(32)))),
+      mediaSecret: "m".repeat(48),
+      active: true,
+    });
+    await sb.put("books", `${FAM}/w/p0`, noise(500, 1), { contentType: "x/y" });
+    expect(await sb.compose("books", [`${FAM}/w/p0`], `${FAM}/w/all`, { contentType: "x/y" })).toBe(false);
+    expect(await sb.head("books", `${FAM}/w/all`)).toBeNull();
   });
 
   it("шифрование выключено и файлы открытые — склейка идёт; источник уже шифртекст (флаг включали посреди сбора) — false", async () => {

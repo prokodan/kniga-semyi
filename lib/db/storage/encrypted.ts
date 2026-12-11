@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import {
   BLOCK_BYTES,
   bytesStream,
+  composedPlainSize,
   concatStreams,
   decodeHeader,
   decryptStream,
@@ -23,19 +24,30 @@ import {
   encryptStream,
   ENC_BLOCK_BYTES,
   FileCryptoError,
+  FORMAT_COMPOSED,
   HEADER_BYTES,
+  INDEX_ENTRY_BYTES,
+  indexLength,
   isEncryptedHead,
   isUuid,
+  MAX_SEGMENTS,
+  newComposedHeader,
   newHeader,
+  openIndex,
   peek,
   plainLayout,
+  sealIndex,
+  segmentHeader,
   sliceStream,
   streamBytes,
   TAG_BYTES,
+  TRAILER_BYTES,
   type FileHeader,
+  type PlacedSegment,
+  type Segment,
 } from "./crypto";
 import { MEDIA_PREFIX, MEDIA_UPLOAD_PREFIX, signMedia, UPLOAD_PART_BYTES, type MediaPutClaim } from "./media";
-import { ObjectStoreError, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
+import { ObjectStoreError, readBytes, type ComposeOptions, type ObjectEntry, type ObjectInfo, type ObjectStore, type PutOptions, type SignedPut, type StoredObject } from "./types";
 
 /**
  * Бакеты с содержимым семьи (ADR 0002 §3): аудио (рассказы, согласие, копии для iPhone), фото, PDF книг и архив экспорта
@@ -233,6 +245,15 @@ export class EncryptedObjectStore implements ObjectStore {
     const { head, whole, rest } = await peek(obj.body, HEADER_BYTES);
     if (!isEncryptedHead(head)) return { ...obj, body: whole() };
     const h = decodeHeader(head);
+    // размер без Content-Length (поток chunked) — из head
+    const sizeOf = async () => (obj.size >= HEADER_BYTES + TAG_BYTES ? obj.size : ((await this.inner.head(bucket, path))?.size ?? 0));
+    if (h.format === FORMAT_COMPOSED) {
+      // сборный файл (#1060): сегменты читаются по оглавлению кусками, поток целиком не нужен
+      await rest().cancel().catch(() => undefined);
+      const segs = await this.composedIndex(bucket, path, h, await sizeOf());
+      const total = composedPlainSize(segs);
+      return { body: await this.composedBody(bucket, path, h, segs, 0, total - 1), size: total, contentType: obj.contentType };
+    }
     let key: Uint8Array;
     try {
       key = await this.keyOf(h);
@@ -240,8 +261,7 @@ export class EncryptedObjectStore implements ObjectStore {
       await rest().cancel().catch(() => undefined);
       throw e instanceof ObjectStoreError ? e : new ObjectStoreError(e instanceof Error ? e.message : "ключ не открылся", "get");
     }
-    // размер без Content-Length (поток chunked) — из head
-    const encSize = obj.size >= HEADER_BYTES + TAG_BYTES ? obj.size : ((await this.inner.head(bucket, path))?.size ?? 0);
+    const encSize = await sizeOf();
     const { plainSize } = plainLayout(encSize, h.blockBytes);
     return { body: rest().pipeThrough(decryptStream(key, h)), size: plainSize, contentType: obj.contentType };
   }
@@ -278,6 +298,18 @@ export class EncryptedObjectStore implements ObjectStore {
       const obj = await this.inner.get(bucket, path, range ? { range } : undefined);
       return obj ? { obj, total: info.size, range } : null;
     }
+    if (h.format === FORMAT_COMPOSED) {
+      const segs = await this.composedIndex(bucket, path, h, info.size);
+      const total = composedPlainSize(segs);
+      const picked = pick(total);
+      if (picked === "bad") return "bad";
+      const contentType = info.contentType ?? "";
+      if (picked === null) return { obj: { body: await this.composedBody(bucket, path, h, segs, 0, total - 1), size: total, contentType }, total, range: null };
+      const from = picked[0];
+      const to = Math.min(picked[1], total - 1);
+      if (from > to) return { obj: { body: bytesStream(new Uint8Array(0)), size: 0, contentType }, total, range: [from, from - 1] };
+      return { obj: { body: await this.composedBody(bucket, path, h, segs, from, to), size: to - from + 1, contentType }, total, range: [from, to] };
+    }
     const key = await this.keyOf(h).catch((e: unknown) => {
       throw e instanceof ObjectStoreError ? e : new ObjectStoreError(e instanceof Error ? e.message : "ключ не открылся", "get");
     });
@@ -307,7 +339,150 @@ export class EncryptedObjectStore implements ObjectStore {
     if (!info || info.size < HEADER_BYTES + TAG_BYTES) return info;
     const h = await this.readHeader(bucket, path);
     if (!h) return info;
+    if (h.format === FORMAT_COMPOSED) return { ...info, size: composedPlainSize(await this.composedIndex(bucket, path, h, info.size)) };
     return { ...info, size: plainLayout(info.size, h.blockBytes).plainSize };
+  }
+
+  // ── А4-3 (#1060): сборный файл (формат 2) ──
+
+  /** Ключ версии; ошибка ключа — ошибка хранилища (без подробностей). */
+  private async keyOrStoreError(h: FileHeader): Promise<Uint8Array> {
+    try {
+      return await this.keyOf(h);
+    } catch (e) {
+      throw e instanceof ObjectStoreError ? e : new ObjectStoreError(e instanceof Error ? e.message : "ключ не открылся", "get");
+    }
+  }
+
+  /** Оглавление сборного файла: хвост и оглавление — одним запросом с конца файла (оглавление ≤ 32 КБ). */
+  private async composedIndex(bucket: string, path: string, h: FileHeader, encSize: number): Promise<PlacedSegment[]> {
+    if (encSize < HEADER_BYTES + TRAILER_BYTES + 4 + TAG_BYTES) throw new FileCryptoError("сборный файл обрезан");
+    const want = Math.min(encSize - HEADER_BYTES, 4 + MAX_SEGMENTS * INDEX_ENTRY_BYTES + TAG_BYTES + TRAILER_BYTES);
+    const obj = await this.inner.get(bucket, path, { range: [encSize - want, encSize - 1] });
+    if (!obj) throw new ObjectStoreError("Object not found", "get");
+    const tail = await streamBytes(obj.body);
+    if (tail.length !== want) throw new FileCryptoError("сборный файл обрезан");
+    const len = indexLength(tail.subarray(tail.length - TRAILER_BYTES));
+    if (len + TRAILER_BYTES > tail.length) throw new FileCryptoError("сборный файл: неверная длина оглавления");
+    const key = await this.keyOrStoreError(h);
+    try {
+      return openIndex(key, h, tail.subarray(tail.length - TRAILER_BYTES - len, tail.length - TRAILER_BYTES), encSize);
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  /**
+   * Открытые байты [from, to] сборного файла: каждый задетый сегмент — свой запрос с Range и расшифровка только его блоков
+   * (ключ версии сегмента; заголовок сегмента — из оглавления). Ключи открываются заранее: ошибка ключа — до первого байта.
+   */
+  private async composedBody(bucket: string, path: string, h: FileHeader, segs: PlacedSegment[], from: number, to: number): Promise<ReadableStream<Uint8Array>> {
+    const parts: (() => Promise<ReadableStream<Uint8Array>>)[] = [];
+    const keys = new Map<number, Uint8Array>();
+    for (const s of segs) {
+      const a = Math.max(from, s.plainStart);
+      const b = Math.min(to, s.plainStart + s.plainSize - 1);
+      if (s.plainSize === 0 || a > b) continue;
+      const sh = segmentHeader(h, s);
+      if (!keys.has(s.keyVersion)) keys.set(s.keyVersion, await this.keyOrStoreError(sh));
+      const key = keys.get(s.keyVersion)!;
+      parts.push(async () => {
+        const r = encryptedRange(a - s.plainStart, b - s.plainStart, s.encSize, h.blockBytes);
+        const enc = await this.inner.get(bucket, path, { range: [s.encStart + r.range[0], s.encStart + r.range[1]] });
+        if (!enc) throw new ObjectStoreError("Object not found", "get");
+        return enc.body.pipeThrough(decryptStream(key, sh, { startBlock: r.startBlock, endIsFileEnd: r.endIsFileEnd })).pipeThrough(sliceStream(r.skip, b - a + 1));
+      });
+    }
+    return concatStreams(parts);
+  }
+
+  /**
+   * Склейка файлов семьи без расшифровки (#1060): каждый источник — целый файл формата 1 этой семьи — становится сегментом
+   * сборного файла как есть; новыми байтами идут только заголовок (48 байт), хвост вызывающего (`tail`, шифруется своим
+   * сегментом) и оглавление. Хранилище склеивает само (`inner.compose`; S3 — UploadPartCopy). false — так нельзя: хранилище
+   * не умеет склеивать (Supabase), источник открытый / сборный / чужой семьи, слишком много сегментов — вызывающий склеивает
+   * потоком (расшифровка → шифрование, память — пара блоков).
+   */
+  private async composeEncrypted(bucket: string, sources: string[], to: string, fam: string, o: ComposeOptions): Promise<boolean> {
+    if (this.inner.driver === "supabase") return false; // склейки на стороне хранилища нет — не пишем временный заголовок зря
+    if (sources.length + 1 > MAX_SEGMENTS) return false;
+    const segs: Segment[] = [];
+    for (const p of sources) {
+      const h = await this.readHeader(bucket, p);
+      if (h === undefined) throw new ObjectStoreError("Object not found: источник склейки", "compose");
+      if (h === null || h.format === FORMAT_COMPOSED || h.familyId !== fam) return false;
+      const info = await this.inner.head(bucket, p);
+      if (!info) throw new ObjectStoreError("Object not found: источник склейки", "compose");
+      segs.push({ encSize: info.size, plainSize: plainLayout(info.size, h.blockBytes).plainSize, nonce: h.nonce, keyVersion: h.keyVersion });
+    }
+    const { version, key } = await (await this.keysOrThrow()).forWrite(fam);
+    const headPath = `${to}.ksef-head`;
+    try {
+      const tail: Uint8Array[] = [];
+      if (o.tail?.length) {
+        const th = newHeader(fam, version);
+        const enc = encryptBytes(key, th, o.tail);
+        tail.push(enc);
+        segs.push({ encSize: enc.length, plainSize: o.tail.length, nonce: th.nonce, keyVersion: version });
+      }
+      const ch = newComposedHeader(fam, version);
+      tail.push(sealIndex(key, ch, segs));
+      await this.inner.put(bucket, headPath, encodeHeader(ch), { contentType: "application/octet-stream", upsert: true });
+      return await this.inner.compose(bucket, [headPath, ...sources], to, { ...o, tail: new Uint8Array(Buffer.concat(tail)) });
+    } finally {
+      key.fill(0);
+      await this.inner.delete(bucket, [headPath]).catch(() => 0);
+    }
+  }
+
+  // ── А4-3 (#1045): ротация DEK ──
+
+  /** Какими версиями ключа зашифрован файл (у сборного — заголовок и все сегменты). Открытый — null; нет файла — undefined. */
+  async keyVersions(bucket: string, path: string): Promise<number[] | null | undefined> {
+    const h = await this.readHeader(bucket, path);
+    if (!h) return h;
+    if (h.format !== FORMAT_COMPOSED) return [h.keyVersion];
+    const info = await this.inner.head(bucket, path);
+    if (!info) return undefined;
+    const segs = await this.composedIndex(bucket, path, h, info.size);
+    return [...new Set([h.keyVersion, ...segs.map((s) => s.keyVersion)])].sort((a, b) => a - b);
+  }
+
+  /**
+   * Переписать файл семьи версией ключа `version` (ротация DEK): прочитать (расшифровка по версии из заголовка) → записать
+   * тем же путём форматом 1. Всегда шифртекстом, даже при выключенном files_enc: это перешифровка, понижать до открытого нельзя.
+   * До `maxInMemory` байт — через память, больше — потоком. Нет файла — null.
+   */
+  async rewriteWithVersion(
+    bucket: string,
+    path: string,
+    familyId: string,
+    version: number,
+    o: { contentType: string; maxInMemory?: number },
+  ): Promise<{ plainSize: number } | null> {
+    const obj = await this.get(bucket, path);
+    if (!obj) return null;
+    const key = await (await this.keysOrThrow()).forRead(familyId, version);
+    try {
+      const h = newHeader(familyId, version);
+      const opts: PutOptions = { contentType: o.contentType, upsert: true };
+      if (obj.size <= (o.maxInMemory ?? 64 * 1024 * 1024)) {
+        const bytes = await readBytes(obj);
+        await this.inner.put(bucket, path, encryptBytes(key, h, bytes), opts);
+        return { plainSize: bytes.length };
+      }
+      let n = 0;
+      const count = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, ctl) {
+          n += chunk.length;
+          ctl.enqueue(chunk);
+        },
+      });
+      await this.inner.putStream(bucket, path, obj.body.pipeThrough(count).pipeThrough(encryptStream(key, h)), opts);
+      return { plainSize: n };
+    } finally {
+      key.fill(0);
+    }
   }
 
   /** Зашифрован ли объект (по заголовку); нет файла — null. Для решений «где обрабатывать» (копия для iPhone и т. п.). */
@@ -326,13 +501,15 @@ export class EncryptedObjectStore implements ObjectStore {
     return this.inner.list(bucket, folder, o);
   }
   /**
-   * #1049: склейка на стороне хранилища — только для открытых файлов. Зашифрованный файл — это заголовок и блоки, у которых
-   * в nonce номер блока, а в AAD признак «последний» и заголовок: шифртекст кусков в один зашифрованный файл не склеить, поэтому
-   * для файла семьи при включённом шифровании, а также когда источник уже шифртекст (флаг включали посреди сбора) — `false`:
-   * вызывающий склеивает потоком через get / putStream (расшифровка → шифрование). Источник не найден — ошибка, как у адаптера.
+   * #1049: склейка на стороне хранилища. Открытые файлы — как у адаптера. А4-3 (#1060): файл семьи при включённом шифровании —
+   * сборный файл (формат 2, `composeEncrypted`): источники-шифртексты становятся сегментами без расшифровки. Склеить нельзя
+   * (Supabase, открытый или сборный источник) — `false`: вызывающий склеивает потоком через get / putStream (расшифровка →
+   * шифрование, память — пара блоков). Шифрование выключено, а источник шифртекст (флаг включали посреди сбора) — тоже `false`.
+   * Источник не найден — ошибка, как у адаптера.
    */
   async compose(bucket: string, sources: string[], to: string, o: ComposeOptions): Promise<boolean> {
-    if (this.writeFamily(bucket, to, o)) return false;
+    const fam = this.writeFamily(bucket, to, o);
+    if (fam) return this.composeEncrypted(bucket, sources, to, fam, o);
     for (const p of sources) {
       const h = await this.readHeader(bucket, p);
       if (h === undefined) throw new ObjectStoreError("Object not found: источник склейки", "compose");
