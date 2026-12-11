@@ -6,7 +6,7 @@ name: seed-fixture
 # без SEED_FIXTURE_TARGET=staging (lib/fixture → seedFixtureBlocked), а кнопка «Сбросить фикстуру» в /admin прода скрыта.
 # Д1 (mode = examples): книги-примеры для «Показа 2.0» — вымышленные семьи «Тен» и «Огай» (fixtures/examples/families.ts).
 #   Фикстуру Ким / Ли НЕ трогает. Ответы рассказчиков пишет в базу staging, а книги собирает НАСТОЯЩИЙ конвейер сайта
-#   STAGING_URL (ИИ — как на превью, кэш ai_cache): scripts/seed-examples.ts. examples_mode: seed — пересоздать и собрать;
+#   STAGING_URL (ИИ — как на превью, кэш ai_cache): scripts/seed-examples.ts. examples_mode: seed — пересоздать и собрать; resume — без удаления;
 #   chapters — пересобрать главы (examples_blocks «ten:love,ogai:work», пусто — все); status — только таблица глав.
 # Только вручную: Actions → seed-fixture → Run workflow. Локально: `npm run seed:fixture` на локальной базе (supabase start).
 # #211: база превью (секреты STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY), всегда без ИИ.
@@ -30,9 +30,9 @@ on:
         options: [fixture, examples]
         default: fixture
       examples_mode:
-        description: "Только для mode=examples: seed — пересоздать и собрать; chapters — пересобрать главы; status — только таблица"
+        description: "Только для mode=examples: seed — пересоздать и собрать; resume — дотолкнуть истории и собрать главы (без удаления); chapters — пересобрать главы; status — только таблица"
         type: choice
-        options: [seed, chapters, status]
+        options: [seed, resume, chapters, status]
         default: seed
       examples_blocks:
         description: "Только для examples_mode=chapters: какие главы, например ten:love,ogai:work (пусто — все)"

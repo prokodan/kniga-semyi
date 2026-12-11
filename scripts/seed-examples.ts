@@ -13,6 +13,7 @@
 //
 // Режимы (EXAMPLES_MODE):
 //   seed     — (по умолчанию) снести и создать обе семьи заново, прогнать истории и главы;
+//   resume   — ничего не удалять: дотолкнуть неготовые истории и собрать главы (после «ИИ недоступен» / бюджета);
 //   chapters — истории не трогать, пересобрать главы (EXAMPLES_BLOCKS: «ten:love,ogai:work» или пусто — все);
 //   status   — только таблица глав (ничего не пишет).
 // Запуск: Actions → seed-fixture → mode = examples (+ examples_mode, examples_blocks).
@@ -363,10 +364,13 @@ async function main() {
     await seedFamilies();
     await runStories();
     await runChapters(chapterKeys());
+  } else if (MODE === "resume") {
+    await runStories(); // готовые истории сайт отдаёт сразу, без ИИ
+    await runChapters(chapterKeys());
   } else if (MODE === "chapters") {
     await runChapters(chapterKeys());
   } else if (MODE !== "status") {
-    throw new Error(`неизвестный режим ${MODE}: seed | chapters | status`);
+    throw new Error(`неизвестный режим ${MODE}: seed | resume | chapters | status`);
   }
   await report();
 }
