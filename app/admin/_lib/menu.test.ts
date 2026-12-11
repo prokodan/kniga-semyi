@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { can } from "@/lib/authz";
-import { labLinks, labOnSite, OPERATIONS } from "./menu";
+import { labLinks, labOnSite, labVisible, OPERATIONS, superLinks } from "./menu";
 
 const page = (href: string) => path.join(process.cwd(), "app", href.split("#")[0]!.replace(/^\//, ""), "page.tsx");
 
@@ -33,5 +33,19 @@ describe("меню админки", () => {
   it("право lab: суперадмин — да, оператор поддержки — нет", () => {
     expect(can({ kind: "superadmin", staffId: "admin:x", via: "pin", grants: [] }, { action: "lab" })).toBe("ok");
     expect(can({ kind: "operator", staffId: "op:x", via: "staff" }, { action: "lab" })).toBe("forbidden");
+  });
+});
+
+describe("А5-1 (staff_v1): «Лаборатория» по праву lab, «Суперадминка» по правам", () => {
+  it("лаборатория — только с правом lab; ADMIN_LAB=off прячет", () => {
+    expect(labVisible(true, undefined)).toBe(true);
+    expect(labVisible(false, "on")).toBe(false);
+    expect(labVisible(true, "off")).toBe(false);
+  });
+  it("пункты суперадминки — по правам", () => {
+    expect(superLinks({ staff: false, access: false, platform: false })).toEqual([]);
+    const links = superLinks({ staff: true, access: true, platform: true });
+    expect(links.map((l) => l.href)).toEqual(["/admin/staff", "/admin/access", "/admin/providers", "/admin/regions#defaults"]);
+    for (const l of links) expect(existsSync(page(l.href)), l.href).toBe(true);
   });
 });

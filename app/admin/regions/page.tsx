@@ -1,11 +1,16 @@
 // /admin/regions — А2г: регионы данных, только чтение. Какие регионы есть (eu сейчас; kz1, ru1 — позже), сколько семей в
 // каждом (число < 3 — «<3», порог k), регион по умолчанию для новых семей по стране (region_defaults).
-// Изменение — НЕ здесь: регион по умолчанию и «перевезти семью / пачку» — суперадминка (А5 / А6). Подробно — docs/REGIONS.md.
-// Вход по ADMIN_PIN — та же cookie, что у /admin.
+// А5-1 (флаг staff_v1): суперадмин меняет регион по умолчанию по стране здесь же (только активные регионы, право
+// platform_manage); «перевезти семью» — кнопка в карточке семьи в /admin/families (А6). Подробно — docs/REGIONS.md.
+// Вход — /admin (PIN или сотрудник кодом на почту).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, Notice, Section } from "@/components/admin/ui";
+import { Badge, Notice, Section, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { allowed } from "@/lib/authz/server";
+import { staffOn } from "@/lib/staff/server";
+import { activeRegions } from "@/lib/regions";
+import { setRegionDefaultAction } from "./actions";
 import { getDbOrNull } from "@/lib/db";
 import { countFamiliesByRegion, readRegionDefaults } from "@/lib/db/regions";
 import { REGION_OPTIONS } from "@/lib/family-region";
@@ -16,8 +21,15 @@ import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Регионы · админка · Книга семьи", robots: { index: false, follow: false } };
 
-export default async function RegionsPage() {
+type Search = Promise<Record<string, string | string[] | undefined>>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export default async function RegionsPage({ searchParams }: { searchParams: Search }) {
   if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  const sp = await searchParams;
+  // А5-1: правка региона по умолчанию — суперадмин (platform_manage) при staff_v1; остальным — только просмотр
+  const canEdit = staffOn() && (await allowed("staff", { action: "platform_manage" }));
+  const active = activeRegions();
 
   const db = getDbOrNull();
   const [rows, counts] = db ? await Promise.all([readRegionDefaults(db, { fresh: true }), countFamiliesByRegion(db)]) : [null, null];
@@ -37,8 +49,10 @@ export default async function RegionsPage() {
         </Link>
       </header>
 
+      {one(sp.ok) ? <Notice tone="ok">{one(sp.ok)}</Notice> : null}
+      {one(sp.err) ? <Notice tone="err">{one(sp.err)}</Notice> : null}
       <Notice tone="info">
-        Только просмотр. Регион по умолчанию и перевоз семей меняются в суперадминке (позже). Этот сайт — регион «{health.server}», площадка{" "}
+        {canEdit ? "Регион по умолчанию меняется ниже (только работающие регионы); перевоз семьи — в карточке семьи." : "Только просмотр."} Этот сайт — регион «{health.server}», площадка{" "}
         {health.hosting}; маршрутизация по региону данных {health.routing ? "включена (regions_v1)" : "выключена — всё идёт в eu"}.
       </Notice>
       {!db ? <Notice tone="err">База не настроена — счётчиков и таблицы по странам нет.</Notice> : null}
@@ -62,13 +76,13 @@ export default async function RegionsPage() {
         </ul>
       </Section>
 
-      <Section title="Регион по умолчанию по стране" hint="Куда попадёт новая семья по стране рассказчика. Страны нет в таблице — строка «Другая страна»; регион не работает — eu.">
+      <Section id="defaults" title="Регион по умолчанию по стране" hint="Куда попадёт новая семья по стране рассказчика. Страны нет в таблице — строка «Другая страна»; регион не работает — eu.">
         <ul className="flex flex-col gap-2">
           {REGION_OPTIONS.map((o) => {
             const set = defaults.get(o.id);
             const effective = defaultRegionFor(o.id, defaults);
             return (
-              <li key={o.id} className="flex items-center justify-between gap-2 border-b border-line pb-2 last:border-b-0">
+              <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 last:border-b-0">
                 <span>
                   {o.label} <span className="text-sm text-muted">({o.id})</span>
                 </span>
@@ -77,6 +91,21 @@ export default async function RegionsPage() {
                   {set && set !== effective ? <span className="text-sm text-muted"> · в таблице {set}, регион не работает</span> : null}
                   {!set && rows ? <span className="text-sm text-muted"> · строки нет</span> : null}
                 </span>
+                {canEdit ? (
+                  <form action={setRegionDefaultAction} className="flex gap-2" data-region-form={o.id}>
+                    <input type="hidden" name="country" value={o.id} />
+                    <select name="region" defaultValue={effective} className={inputCls} aria-label={`Регион для ${o.label}`}>
+                      {active.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.id}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" className={btnGhostCls}>
+                      Сохранить
+                    </button>
+                  </form>
+                ) : null}
               </li>
             );
           })}

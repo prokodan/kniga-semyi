@@ -91,6 +91,8 @@ export interface MoveStatus {
   /** Когда старая копия будет уничтожена (ISO) — для «Прежняя копия будет уничтожена …». */
   purgeAfter: string | null;
   createdAt: string;
+  /** Время последнего шага (ISO). */
+  updatedAt: string;
   finishedAt: string | null;
 }
 

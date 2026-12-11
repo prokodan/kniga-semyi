@@ -10,7 +10,7 @@ import { flag } from "@/lib/flags";
 import { isRejectFindings, type RejectFindings } from "@/lib/quality/findings";
 import { approvalGate, asPairEval } from "@/lib/quality/proposal-eval";
 import { PAIR_RU, isQualityPair } from "@/lib/quality/types";
-import { isAdmin } from "../../ai/_lib/session";
+import { isLab } from "../../ai/_lib/session";
 import { closePr, getProposal, mergePr, mergeToken, prInfo, releaseFindings, updateProposal } from "./_lib/store";
 
 const str = (fd: FormData, k: string) => {
@@ -26,7 +26,7 @@ function back(msg: string, tone: "ok" | "err" = "ok", id?: string): never {
 }
 
 async function guard(fd: FormData): Promise<string> {
-  if (!(await isAdmin())) redirect("/admin");
+  if (!(await isLab())) redirect("/admin");
   if (!flag("quality_loop")) back("Контур качества выключен (флаг quality_loop).", "err");
   const id = str(fd, "id");
   if (!/^[0-9a-f-]{36}$/i.test(id)) back("Нет такого предложения.", "err");

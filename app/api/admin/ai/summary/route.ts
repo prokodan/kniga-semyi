@@ -1,12 +1,12 @@
 // GET /api/admin/ai/summary — сводка админки ИИ в JSON (cookie админки обязательна).
 import { loadAdminData } from "@/app/admin/ai/_lib/data";
-import { isAdmin } from "@/app/admin/ai/_lib/session";
+import { isLab } from "@/app/admin/ai/_lib/session";
 import { jsonResponse } from "@/lib/http/json";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  if (!(await isAdmin())) {
+  if (!(await isLab())) {
     return jsonResponse({ error: "forbidden", message: "Нужен вход по PIN на /admin/ai" }, { status: 401 });
   }
   try {

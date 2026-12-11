@@ -21,7 +21,7 @@ import { summarizeEvents, summarizeStages, summarizeSync, SYNTH_TARGET, type Eve
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
-import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
+import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
 import { chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
@@ -69,7 +69,7 @@ function AudioFacts({ audio, bytes }: { audio: Record<string, unknown> | null; b
 }
 
 export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string }> }) {
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const sp = await searchParams;
   const store = getVoiceStore();
   const db = adminVoice();

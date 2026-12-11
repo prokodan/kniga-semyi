@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { flag } from "@/lib/flags";
 import { decisionOf, isFindingComponent, undecide } from "@/lib/quality/findings";
 import { isQualityPair, type QualityPair } from "@/lib/quality/types";
-import { isAdmin } from "../../ai/_lib/session";
+import { isLab } from "../../ai/_lib/session";
 import { canDispatch, digestNow, digestRepo, dispatchPropose } from "./_lib/store";
 
 const str = (fd: FormData, k: string) => {
@@ -21,7 +21,7 @@ function back(pair: string, msg: string, tone: "ok" | "err" = "ok"): never {
 
 async function guard(fd: FormData): Promise<QualityPair> {
   const pair = str(fd, "pair");
-  if (!(await isAdmin())) redirect("/admin");
+  if (!(await isLab())) redirect("/admin");
   if (!flag("quality_loop")) back(pair, "Контур качества выключен (флаг quality_loop).", "err");
   if (!isQualityPair(pair)) back("ru-kk", "Выберите языковую пару.", "err");
   return pair;

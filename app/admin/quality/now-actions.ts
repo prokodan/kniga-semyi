@@ -12,7 +12,7 @@ import { decideBank } from "@/lib/quality/bank-findings";
 import { BANK_COMPONENT, OPEN_STATUSES, decide, isAccepted, undecide, type DecisionVerdict } from "@/lib/quality/findings";
 import { pickPreset, presetById, presetItems, whatsappInvite } from "@/lib/quality/now";
 import { isQualityPair } from "@/lib/quality/types";
-import { isAdmin } from "../ai/_lib/session";
+import { isLab } from "../ai/_lib/session";
 import { CheckLinkError, checkStore, createCheckLink, loadMaterials } from "./checks/_lib/store";
 import { fitsKind } from "./checks/_lib/materials";
 import { canDispatch, digestRepo, dispatchPropose } from "./findings/_lib/store";
@@ -32,7 +32,7 @@ function back(msg: string, tone: "ok" | "err" = "ok", anchor = ""): never {
 }
 
 async function guard(): Promise<void> {
-  if (!(await isAdmin())) redirect("/admin");
+  if (!(await isLab())) redirect("/admin");
   if (!flag("quality_loop")) back("Контур качества выключен (флаг quality_loop).", "err");
 }
 
@@ -44,7 +44,7 @@ export type PresetState =
   | { kind: "err"; message: string };
 
 export async function presetLinkAction(_prev: PresetState, fd: FormData): Promise<PresetState> {
-  if (!(await isAdmin())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
   if (!flag("quality_loop")) return { kind: "err", message: "Контур качества включается флагом quality_loop (превью / staging)." };
   const preset = presetById(str(fd, "preset"));
   if (!preset) return { kind: "err", message: "Нет такого пресета." };

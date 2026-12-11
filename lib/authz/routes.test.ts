@@ -21,7 +21,7 @@ const AUTHZ: [string, RegExp][] = [
   ["семья: requireFamily / requireFamilyActor / requireFamilyDanger / requireFamilyLink", /\brequireFamily(Actor|Danger|Link)?\(/],
   ["центр: requireCenterApi", /\brequireCenterApi\(/],
   ["киоск: requireKioskApi", /\brequireKioskApi\(/],
-  ["сотрудник: isAdmin / requireActor", /\b(isAdmin|requireActor)\(/],
+  ["сотрудник: isAdmin / isLab / requireActor", /\b(isAdmin|isLab|requireActor)\(/],
 ];
 
 /** Фоновые и служебные: общий секрет (system:<задача>, AUTH.md §7 — «без изменений»). */

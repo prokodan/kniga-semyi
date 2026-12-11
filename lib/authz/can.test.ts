@@ -21,6 +21,10 @@ const volunteer: Actor = { kind: "center", orgId: CENTER_ORG, role: "volunteer",
 const operator: Actor = { kind: "operator", staffId: "staff-1", via: "staff" };
 const superadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "admin:abc", via: "pin", grants });
 const system: Actor = { kind: "system", job: "pipeline" };
+// А5-1 (staff_v1): роли сотрудников из staff — superadmin / support (= оператор) / lab / center (= администратор центра)
+const lab: Actor = { kind: "lab", staffId: "staff-2", via: "staff" };
+const staffSuperadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "staff-3", via: "staff", grants });
+const staffCenter: Actor = { kind: "center", orgId: CENTER_ORG, role: "org_admin", via: "staff" };
 
 // Столбцы — FAMILY_ACTIONS по порядку:
 //                         read rec edit pay set links membr owner exp del move log
@@ -44,9 +48,14 @@ const FAMILY_TABLE: [string, Actor, FamilyRef, string][] = [
   ["центр: волонтёр, своя семья", volunteer, family, "+ + F F F F F F F F F F"],
   ["центр: волонтёр, чужая организация", { ...volunteer, orgId: "other" } as Actor, family, "F F F F F F F F F F F F"],
   ["оператор", operator, family, "F F F F F + F + F + F F"],
-  ["суперадмин без гранта", superadmin([]), family, "G F F F F + F + F + F F"],
-  ["суперадмин с грантом на эту семью", superadmin([FAM]), family, "+ F F F F + F + F + F F"],
-  ["суперадмин с грантом на другую семью", superadmin([OTHER]), family, "G F F F F + F + F + F F"],
+  // А5-1: «Перевезти семью» (move) — суперадмин с причиной; содержимое — только с грантом break-glass
+  ["суперадмин без гранта", superadmin([]), family, "G F F F F + F + F + + F"],
+  ["суперадмин с грантом на эту семью", superadmin([FAM]), family, "+ F F F F + F + F + + F"],
+  ["суперадмин с грантом на другую семью", superadmin([OTHER]), family, "G F F F F + F + F + + F"],
+  ["суперадмин staff (код на почту), без гранта", staffSuperadmin([]), family, "G F F F F + F + F + + F"],
+  ["суперадмин staff с подтверждённым грантом", staffSuperadmin([FAM]), family, "+ F F F F + F + F + + F"],
+  ["лаборатория (staff lab) — семей не видит", lab, family, "F F F F F F F F F F F F"],
+  ["центр: администратор через staff (center)", staffCenter, family, "+ F F F F F F F F F F F"],
   ["system: фоновая задача", system, family, "+ + + F F F F F F + + F"],
 ];
 
@@ -58,20 +67,27 @@ const ORG_TABLE: [string, Actor, string, string][] = [
   ["ссылка семьи", link, CENTER_ORG, "F F F F"],
   ["владелец", owner(true), CENTER_ORG, "F F F F"],
   ["оператор", operator, CENTER_ORG, "F F F F"],
+  ["лаборатория", lab, CENTER_ORG, "F F F F"],
+  ["центр: администратор через staff (center)", staffCenter, CENTER_ORG, "+ + + F"],
+  ["суперадмин staff (центр не открывает)", staffSuperadmin([]), CENTER_ORG, "F F F F"],
   ["суперадмин (ADMIN_PIN не открывает центр, А1е)", superadmin([FAM]), CENTER_ORG, "F F F F"],
   ["system", system, CENTER_ORG, "F F F F"],
 ];
 
-//                                     view manage refund open_grant lab
+//                                     view manage refund open_grant lab approve staff platform
 const SERVICE_TABLE: [string, Actor, string][] = [
-  ["суперадмин (ADMIN_PIN)", superadmin([]), "+ + + + +"],
-  // Ф2: «Лаборатория» — инструменты команды, оператору поддержки не нужна
-  ["оператор", operator, "+ + + F F"],
-  ["ссылка семьи", link, "F F F F F"],
-  ["владелец", owner(true), "F F F F F"],
-  ["центр: администратор (CENTER_PIN не открывает админку)", orgAdmin, "F F F F F"],
-  ["центр: волонтёр", volunteer, "F F F F F"],
-  ["system", system, "F F F F F"],
+  ["суперадмин (ADMIN_PIN)", superadmin([]), "+ + + + + + + +"],
+  ["суперадмин staff", staffSuperadmin([]), "+ + + + + + + +"],
+  // Ф2: «Лаборатория» — инструменты команды, оператору поддержки не нужна; А5-1: сотрудники, провайдеры, break-glass — нет
+  ["оператор (staff support)", operator, "+ + + F F F F F"],
+  // А5-1: лаборатория — обезличенные панели и «Лаборатория», без денег, семей и break-glass
+  ["лаборатория (staff lab)", lab, "+ F F F + F F F"],
+  ["ссылка семьи", link, "F F F F F F F F"],
+  ["владелец", owner(true), "F F F F F F F F"],
+  ["центр: администратор (CENTER_PIN не открывает админку)", orgAdmin, "F F F F F F F F"],
+  ["центр: администратор через staff (админку не открывает)", staffCenter, "F F F F F F F F"],
+  ["центр: волонтёр", volunteer, "F F F F F F F F"],
+  ["system", system, "F F F F F F F F"],
 ];
 
 describe("can(): семья — роль × действие", () => {
@@ -106,7 +122,7 @@ describe("таблица полная", () => {
   });
   it("в таблице есть все виды Actor", () => {
     const kinds = new Set<ActorKind>([...FAMILY_TABLE, ...ORG_TABLE, ...SERVICE_TABLE].map((r) => r[1].kind));
-    expect([...kinds].sort()).toEqual(["center", "link", "member", "operator", "superadmin", "system"]);
+    expect([...kinds].sort()).toEqual(["center", "lab", "link", "member", "operator", "superadmin", "system"]);
   });
 });
 

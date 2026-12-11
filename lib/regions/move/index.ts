@@ -67,6 +67,7 @@ export function toStatus(m: MoveRow, now: number): MoveStatus {
     canRollback,
     purgeAfter: m.purgeAfter,
     createdAt: m.createdAt,
+    updatedAt: m.updatedAt,
     finishedAt: m.finishedAt,
   };
 }

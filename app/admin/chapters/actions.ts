@@ -7,7 +7,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { planReview } from "@/lib/book/level/review";
 import { adminChapters } from "@/lib/db/admin";
 import { env } from "@/lib/env";
-import { isAdmin } from "../ai/_lib/session";
+import { isLab } from "../ai/_lib/session";
 import { assembleFamilyNow } from "./_lib/assemble-now";
 
 const PATH = "/admin/chapters";
@@ -18,7 +18,7 @@ function back(message: string, kind: "ok" | "err" = "ok", anchor = "now"): never
 }
 
 export async function assembleNowAction(fd: FormData): Promise<void> {
-  if (!(await isAdmin())) redirect("/admin");
+  if (!(await isLab())) redirect("/admin");
   const family = String(fd.get("family") ?? "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(family)) back("Выберите семью.", "err");
   const db = adminChapters();
@@ -42,7 +42,7 @@ export async function assembleNowAction(fd: FormData): Promise<void> {
  * По умолчанию ничего не меняется. После решения запускаем шаг главы: выпущенной главе нужен перевод, соседней — связка.
  */
 export async function reviewChapterAction(fd: FormData): Promise<void> {
-  if (!(await isAdmin())) redirect("/admin");
+  if (!(await isLab())) redirect("/admin");
   const id = String(fd.get("id") ?? "").trim();
   const action = String(fd.get("action") ?? "").trim();
   const by = String(fd.get("by") ?? "");

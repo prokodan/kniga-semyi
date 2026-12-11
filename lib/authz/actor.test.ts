@@ -78,3 +78,14 @@ describe("orgOfSource: до families.org_id (А5) семья центра — п
     expect(orgOfSource(null)).toBeNull();
   });
 });
+
+describe("А5-1 (staff_v1): запасной PIN после первого суперадмина в staff", () => {
+  it("суперадмин по PIN — без раскрытий ks_reveal (содержимое — только break-glass сотрудника); остальные роли — как есть", async () => {
+    const { pinActorUnderStaff } = await import("./actor");
+    const pin = { kind: "superadmin", staffId: "admin:abc", via: "pin", grants: ["11111111-1111-4111-8111-111111111111"] } as const;
+    expect(pinActorUnderStaff(pin)).toEqual({ ...pin, grants: [] });
+    expect(pinActorUnderStaff(null)).toBeNull();
+    const center = { kind: "center", orgId: "aknc", role: "org_admin", via: "pin" } as const;
+    expect(pinActorUnderStaff(center)).toBe(center);
+  });
+});

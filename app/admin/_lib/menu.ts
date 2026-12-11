@@ -42,3 +42,18 @@ export function labOnSite(vercelEnv: string | undefined, raw: string | undefined
   if (v === "off") return false;
   return vercelEnv !== "production";
 }
+
+/** А5-1 (staff_v1): «Лаборатория» — только по праву lab, в любом окружении; ADMIN_LAB=off прячет и тут. */
+export function labVisible(canLab: boolean, raw: string | undefined): boolean {
+  return canLab && raw?.trim().toLowerCase() !== "off";
+}
+
+/** А5-1 (staff_v1): «Суперадминка» — пункты по правам (staff_manage, open_grant, platform_manage). */
+export function superLinks(o: { staff: boolean; access: boolean; platform: boolean }): MenuLink[] {
+  return [
+    ...(o.staff ? [{ href: "/admin/staff", label: "Сотрудники и роли →" }] : []),
+    ...(o.access ? [{ href: "/admin/access", label: "Доступ к семье (break-glass) →" }] : []),
+    ...(o.platform ? [{ href: "/admin/providers", label: "Провайдеры: ИИ, оплата, почта →" }] : []),
+    ...(o.platform ? [{ href: "/admin/regions#defaults", label: "Регион по умолчанию по стране →" }] : []),
+  ];
+}

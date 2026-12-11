@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Notice } from "@/components/admin/ui";
 import { flag } from "@/lib/flags";
-import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
+import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { QualityTabs } from "./_lib/QualityTabs";
 
 export const metadata: Metadata = { title: "Качество · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Качество · админка �
 const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
 
 export default async function QualityLayout({ children }: { children: ReactNode }) {
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const on = flag("quality_loop");
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6" data-testid="quality-page">

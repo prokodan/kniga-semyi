@@ -4,7 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
-import { isAdmin } from "../ai/_lib/session";
+import { isLab } from "../ai/_lib/session";
 import { MODES, isReviewPair } from "./_lib/core";
 import { ReviewLinkError, createReviewLink, reviewStore } from "./_lib/store";
 
@@ -19,7 +19,7 @@ const str = (fd: FormData, k: string) => {
 };
 
 export async function createLinkAction(_prev: CreateState, fd: FormData): Promise<CreateState> {
-  if (!(await isAdmin())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
   const pair = str(fd, "pair");
   const mode = str(fd, "mode");
   if (!isReviewPair(pair)) return { kind: "err", message: "Выберите языковую пару." };
@@ -43,7 +43,7 @@ export async function createLinkAction(_prev: CreateState, fd: FormData): Promis
 }
 
 export async function revokeLinkAction(fd: FormData): Promise<void> {
-  if (!(await isAdmin())) return;
+  if (!(await isLab())) return;
   const id = str(fd, "id");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   await reviewStore().store.revokeLink(id);
