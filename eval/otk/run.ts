@@ -244,7 +244,9 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
   let piecesOf: ((block: LifeBlock) => OriginSource["stories"]) | null = null;
   let spinePerBlock: Record<string, number> | undefined;
   let piecesInfo: Omit<MultiTopicPieces, "foreign"> | null = null;
-  const q1 = o.q1 ?? isOn("assembler_q1", envFlags(process.env.VERCEL_ENV === "production" ? "production" : "development", process.env.FLAGS_ON));
+  // «q1:off» в подписи прогона (поле label в Actions → env LABEL) — тот же прогон без флага: «до» для метрик Q1 на тех же
+  // ответах модели из кэша (вход сборки флаг не меняет — меняются только правки кодом)
+  const q1 = o.q1 ?? (/(^|\s)q1:off(\s|$)/.test(process.env.LABEL ?? "") ? false : isOn("assembler_q1", envFlags(process.env.VERCEL_ENV === "production" ? "production" : "development", process.env.FLAGS_ON)));
   if (o.multiTopic && !scripted) {
     const touchedOf = new Map(stories.map((s) => [s.id, s.touched ?? []] as const));
     const teller: TellerStory[] = LIFE_BLOCKS.flatMap((b) => own.get(b)!.stories.map((s) => ({ ...s, block: b, touched: touchedOf.get(s.id) ?? [] })));
