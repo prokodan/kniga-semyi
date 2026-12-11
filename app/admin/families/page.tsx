@@ -14,7 +14,7 @@ import { currentEnvFlags, FLAG_NAMES, FLAGS, isFlagName, type FlagName } from "@
 import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { REVEAL_MINUTES } from "@/lib/privacy/config";
-import { adminPrivacy } from "../_lib/privacy";
+import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
 import { buildAdminFamilies, filterAdminFamilies, labsCount, totals, type AdminFamily, type SourceView } from "./_lib/families";
 import { clearFamilyLabOff, loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
 import { FamilyCard } from "./_ui/FamilyCard";
@@ -158,7 +158,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
 
   let all: AdminFamily[] | null = null;
   let memory = false;
-  const privacy = await adminPrivacy();
+  const privacy = await adminPrivacyFor("families");
   try {
     const r = await loadAdminFamilyRows(privacy.revealed);
     memory = r.source === "memory";
@@ -245,6 +245,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
           </button>
         </form>
       ) : null}
+      {privacy.logFailed ? <Notice tone="err">{LOG_FAILED_NOTE}</Notice> : null}
       {ok ? <Notice tone="ok">{ok}</Notice> : null}
       {err ? <Notice tone="err">{err}</Notice> : null}
       {memory ? <Notice tone="info">База не настроена — показана память сервера (локальный режим).</Notice> : null}

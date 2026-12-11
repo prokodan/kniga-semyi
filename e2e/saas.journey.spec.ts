@@ -493,7 +493,36 @@ test("путь платящей семьи: книга → интервью → 
     await r.goto(`/checkout/${rdLink}/plan`);
     await expect(r.getByTestId("owner-pays")).toContainText("Оплату делает владелец книги");
     await keyScreen(r, "09-reader-hub");
+    // А5-2 (#1108): на страницах дерева, имён, «Решений» и главы читатель видит книгу без единой кнопки правки
+    await r.goto(`/f/${rdLink}/names`);
+    await expect(r.getByRole("heading", { name: "Словарь имён" })).toBeVisible();
+    await expect(r.getByRole("heading", { name: "Добавить в словарь" })).toHaveCount(0);
+    await expect(r.getByRole("button", { name: /Исправить|Это тот же|Имя верное|Место верное|Слово верное/ })).toHaveCount(0);
+    await r.goto(`/f/${rdLink}/tree`);
+    await expect(r.getByRole("heading", { name: /Древо семьи/ })).toBeVisible();
+    await expect(r.getByRole("heading", { name: "Добавить человека" })).toHaveCount(0);
+    await expect(r.getByTestId("record-story")).toHaveCount(0);
+    await expect(r.getByRole("link", { name: /Словарь имён/ })).toHaveCount(0);
+    await r.goto(`/f/${rdLink}/decisions`);
+    await expect(r.getByTestId("decisions-page")).toBeVisible();
+    await expect(r.getByRole("button", { name: /Как в рассказе|Как в анкете|Так верно|Оставить|Показывать/ })).toHaveCount(0);
+    for (const id of ["word-keep", "word-suggestion", "word-own-save", "decision-as-in"]) await expect(r.getByTestId(id)).toHaveCount(0);
+    await r.goto(`/f/${rdLink}`);
+    const firstChapter = r.locator('a[href*="/chapter/"]').first();
+    if (await firstChapter.count()) {
+      await firstChapter.click();
+      await expect(r.getByTestId("back-to-toc")).toBeVisible();
+      await expect(r.getByRole("link", { name: "Продолжить запись" })).toHaveCount(0);
+      await expect(r.getByText("поправить имена и даты")).toHaveCount(0);
+    }
+    // по ссылке книги (рассказчик) — те же страницы с правкой: контроль, что читатель не видит лишнего именно из-за роли
+    // (вошедший читатель по ссылке книги остаётся читателем — роль аккаунта сильнее ссылки, поэтому контроль — в чистом браузере)
     await rdCtx.close();
+    const narratorCtx = await browser.newContext();
+    const n = await narratorCtx.newPage();
+    await n.goto(`/f/${token}/names`);
+    await expect(n.getByRole("heading", { name: "Добавить в словарь" })).toBeVisible();
+    await narratorCtx.close();
   });
 
   await test.step("Т10: журнал доступа владельца — приглашение читателя и принятие; владелец снимает читателя", async () => {
@@ -505,6 +534,20 @@ test("путь платящей семьи: книга → интервью → 
     expect(await page.content()).not.toContain(reader);
     const row = page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]');
     await expect(row).toHaveCount(1);
+    // А5-2 (#1112): владелец меняет роль без снятия и нового приглашения: читатель → соавтор → читатель; запись в журнале
+    await freshAction(page, me, () => page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]').getByTestId("member-role").click());
+    await expect(page.getByTestId("cabinet-ok")).toContainText("Теперь участник — соавтор");
+    await expect(page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="editor"]')).toHaveCount(1);
+    await expect(page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]')).toHaveCount(0);
+    await expect(page.getByTestId("invites-list").getByTestId("invite")).toHaveCount(0); // нового приглашения нет
+    await freshAction(page, me, () => page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="editor"]').getByTestId("member-role").click());
+    await expect(page.getByTestId("cabinet-ok")).toContainText("Теперь участник — читатель");
+    await expect(page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]')).toHaveCount(1);
+    await page.goto(cabinet);
+    const roleRows = page.getByTestId("log-rows").locator("li", { hasText: "сменил роль участника книги" });
+    await expect(roleRows).toHaveCount(2);
+    await expect(roleRows.first()).toContainText("→");
+    expect(await page.content()).not.toContain(reader);
     await freshAction(page, me, () =>
       page.getByTestId("cabinet-members").locator('[data-testid="member"][data-role="viewer"]').getByTestId("member-remove").click(),
     );

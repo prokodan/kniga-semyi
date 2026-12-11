@@ -383,6 +383,43 @@ describe("пульт: Сводка / Инструкции / Документац
   });
 });
 
+describe("А5-2 (#1120): сводка доступов к данным семей", () => {
+  const FAM = "11111111-1111-4111-8111-111111111111";
+  const withAccess = (rows: ((since: string) => Promise<{ action: string; family_id: string | null }[] | null>) | undefined, over: { v2?: boolean } = {}) =>
+    createBot({ cfg, tg, gh, store, now: () => NOON, ops, v2: () => over.v2 ?? false, accessRows: rows });
+
+  it("без зависимости (staff_v1 выключен) сводка прежняя — блока нет", async () => {
+    expect(await withAccess(undefined).digestText()).not.toContain("Доступ к данным семей");
+  });
+
+  it("с зависимостью — блок за сутки только числами, перед строкой «Пульт»; запрашивается окно в 24 часа", async () => {
+    let since = "";
+    const rows = [
+      { action: "grant_request", family_id: FAM },
+      { action: "grant_open", family_id: FAM },
+      { action: "read", family_id: FAM },
+      { action: "read", family_id: FAM },
+    ];
+    for (const v2 of [false, true]) {
+      const html = await withAccess(async (s) => ((since = s), rows), { v2 }).digestText();
+      expect(html).toContain("🔐 Доступ к данным семей за сутки");
+      expect(html).toContain("запросов break-glass 1 · открыто 1 · чтений 2 · семей &lt;3");
+      expect(html).not.toContain(FAM);
+      expect(Date.parse(NOON.toISOString()) - Date.parse(since)).toBe(86_400_000);
+      if (v2) expect(html.indexOf("Доступ к данным семей")).toBeLessThan(html.indexOf("Пульт — /menu"));
+    }
+  });
+
+  it("журнал не ответил или бросил — сводка уходит без блока", async () => {
+    expect(await withAccess(async () => null).digestText()).not.toContain("Доступ к данным семей");
+    expect(
+      await withAccess(async () => {
+        throw new Error("db");
+      }).digestText(),
+    ).not.toContain("Доступ к данным семей");
+  });
+});
+
 describe("💰 Баланс ИИ", () => {
   const reply = (chatId: number, fromId: number, text: string, asked: string): TgUpdate => ({
     update_id: 2,

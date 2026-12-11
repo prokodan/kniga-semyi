@@ -484,12 +484,14 @@ describe("журнал доступа", () => {
         row(a.id, "operator", "reveal", "support_request"),
         row(a.id, "superadmin", "refund", "family_request"),
         row(a.id, "family", "claim"),
+        row(a.id, "superadmin", "read"), // А5-2 (#1120): чтение данных при открытом доступе семья видит
+        row(a.id, "family", "member_role"), // А5-2 (#1112): смену роли участника тоже
         row(a.id, "system", "delete"),
         row(b.id, "operator", "reveal", "incident"),
       ])
       .execute();
     const log = await deps.store.familyLog(a.id);
-    expect(log.map((r) => `${r.actor_kind}:${r.action}`).sort()).toEqual(["operator:reveal", "superadmin:refund"]);
+    expect(log.map((r) => `${r.actor_kind}:${r.action}`).sort()).toEqual(["family:member_role", "operator:reveal", "superadmin:read", "superadmin:refund"]);
     for (const r of log) {
       expect(Object.keys(r).sort()).toEqual(["action", "actor_kind", "at", "reason_code", "resource"]);
     }

@@ -210,7 +210,21 @@ export function createBreakGlass(d: BreakGlassDeps) {
         ip_hash: i.ipHash,
       });
       if (!logged) return fail("log_failed");
-      if (!(await d.store.openGrant(g.id, { approvedBy: me.id, selfApproved: own, at: openedAt, expiresAt }))) return fail("not_pending");
+      if (!(await d.store.openGrant(g.id, { approvedBy: me.id, selfApproved: own, at: openedAt, expiresAt }))) {
+        // А5-2 (#1120): проиграл гонку — запрос уже открыт другим подтверждением (открывается один раз). Строка grant_open выше
+        // осталась в журнале (журнал только дополняется) — гасим её строкой «отменено», чтобы семья не прочла два открытия подряд.
+        await writeLog({
+          actor_kind: "superadmin",
+          actor_id: me.id,
+          family_id: g.family_id,
+          action: "grant_cancel",
+          resource: GRANT_RESOURCE,
+          reason_code: g.reason_code,
+          ticket: g.ticket,
+          ip_hash: i.ipHash,
+        });
+        return fail("not_pending");
+      }
       const alert = await safeAlert(alertText.open({ label: label(g.family_id), reason: g.reason_code, ticket: g.ticket, env, until: expiresAt, self: own }));
       return { ok: true, value: { ...g, approved_by: me.id, self_approved: own, opened_at: openedAt, expires_at: expiresAt }, alert };
     },

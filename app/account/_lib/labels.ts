@@ -1,6 +1,7 @@
 // S2d: подписи кабинета книги — чистые функции (тест — labels.test.ts). Журнал доступа семья видит так: кто — роль, не имя
 // сотрудника; когда; что сделал; причина. Коды, которых здесь нет, показываются нейтрально («действие сервиса»).
 import { REASON_RU, type ReasonCode } from "@/lib/privacy/config";
+import { READ_PAGE_RU, READ_PAGES, type ReadPage } from "@/lib/privacy/reads";
 import { REFUND_REASON_RU, type RefundReason } from "@/app/admin/families/_lib/refund";
 import type { RefundRequestReason } from "@/lib/db/cabinet/sql";
 import { PRINT_STATUS_RU } from "@/lib/payments/print";
@@ -30,6 +31,8 @@ export const LOG_ACTION_RU: Record<string, string> = {
   grant_close: "закрыл доступ к данным книги",
   grant_cancel: "запрос доступа отменён — данные не открывались",
   move_request: "запустил переезд книги в другой регион хранения",
+  // А5-2 (#1120): сотрудник смотрел данные книги в админке, пока доступ был открыт (одна запись на показ раздела)
+  read: "просмотрел данные книги в админке при открытом доступе",
   move_rollback: "отменил переезд книги — она возвращается в прежний регион",
   // Т10 (#1099): журнал приглашений и доступа
   invite: "отправил приглашение в книгу",
@@ -37,6 +40,8 @@ export const LOG_ACTION_RU: Record<string, string> = {
   invite_revoke: "отменил приглашение в книгу",
   member_remove: "снял доступ к книге",
   member_leave: "вышел из книги",
+  // А5-2 (#1112): владелец сменил роль участника без снятия доступа и нового приглашения
+  member_role: "сменил роль участника книги",
 };
 
 /** Причины удаления по обращению (оператор в /admin) — коды access_log.reason_code. */
@@ -76,6 +81,12 @@ export function resourceRu(resource: string | null): string | null {
   // Т10 (#1099): роль в приглашении и в снятии доступа
   const role = /^(?:invite|member):(editor|viewer)$/.exec(resource);
   if (role) return role[1] === "viewer" ? "читатель" : "соавтор";
+  // А5-2 (#1112): смена роли — «соавтор → читатель»
+  const change = /^role:(editor|viewer)->(editor|viewer)$/.exec(resource);
+  if (change) return `${change[1] === "viewer" ? "читатель" : "соавтор"} → ${change[2] === "viewer" ? "читатель" : "соавтор"}`;
+  // А5-2 (#1120): раздел админки, который сотрудник открыл (page:chapters)
+  const page = /^page:([a-z]+)$/.exec(resource);
+  if (page && (READ_PAGES as readonly string[]).includes(page[1]!)) return `раздел «${READ_PAGE_RU[page[1] as ReadPage]}»`;
   if (resource.startsWith("admin:") || resource.startsWith("break-glass:")) return "имена, ссылки и тексты книги";
   const move = /^region:([a-z0-9]+)->([a-z0-9]+)$/.exec(resource);
   if (move) return `регион хранения ${move[1]} → ${move[2]}`;

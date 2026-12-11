@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { canWriteHere } from "@/lib/authz/server";
 import { getBookView } from "@/lib/book/build";
 import { getFamilyByToken } from "@/lib/db/access";
 import { entityService } from "@/lib/entities";
@@ -29,6 +30,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family } = view;
+  const canWrite = await canWriteHere(token, family.id); // А5-2 (#1108, флаг accounts_v1): читатель видит словарь без правок
   const all = familyBookLangs(family);
   const langs = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : all;
   const ko = langs.includes("ko");
@@ -83,7 +85,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
         </Link>
       )}
 
-      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} review />
+      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} review readOnly={!canWrite} />
     </main>
   );
 }

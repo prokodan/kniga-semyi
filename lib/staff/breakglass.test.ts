@@ -167,6 +167,12 @@ describe("break-glass: подтверждение", () => {
       s.bg.approve({ staffId: c!, grantId: r.value.id, ipHash: null }),
     ]);
     expect([x.ok, y.ok].filter(Boolean)).toHaveLength(1);
+    // А5-2 (#1120): проигравшее подтверждение успело записать grant_open — после неудачного открытия пишет «отменено»
+    const actions = s.log.map((e) => e.action);
+    expect(actions.filter((a) => a === "grant_open")).toHaveLength(2);
+    expect(actions.filter((a) => a === "grant_cancel")).toHaveLength(1);
+    expect(actions.lastIndexOf("grant_cancel")).toBeGreaterThan(actions.indexOf("grant_open"));
+    expect(await s.bg.grantsFor(a!)).toEqual([FAM]);
   });
 });
 

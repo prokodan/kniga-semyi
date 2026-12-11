@@ -3,7 +3,7 @@
 // Ошибки — «<таблица>: <текст>», без почт и кодов (в базе их и нет — только HMAC и шифртекст).
 import type { AcceptOutcome, AccountRow, AuthStore, CodeRow, EmailChangeRow, FamilyBrief, InviteRow, MemberRow, MyFamily, PurgeCounts, SessionRow } from "@/lib/auth/store";
 import type { RateScope } from "@/lib/auth/core";
-import type { FamilyRole } from "@/lib/auth/roles";
+import type { FamilyRole, InviteRole } from "@/lib/auth/roles";
 import { withTx, type DbOrTx } from "@/lib/db/sql/core";
 
 async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
@@ -536,6 +536,30 @@ export class SqlAuthStore implements AuthStore {
         await tx
           .insertInto("access_log")
           .values({ at, actor_kind: "family", actor_id: by, family_id: familyId, action: by === accountId ? "member_leave" : "member_remove", resource: `member:${r.role}` })
+          .execute();
+        return true;
+      }),
+    );
+  }
+
+  /** А5-2 (#1112): роль участника (не владельца) и запись «member_role» — одной транзакцией; строка блокируется, гонка двух смен — по очереди. */
+  async setMemberRole(familyId: string, accountId: string, role: InviteRole, at: string, by: string) {
+    return tagged("family_members", () =>
+      withTx(this.db, async (tx) => {
+        const cur = await tx
+          .selectFrom("family_members")
+          .select("role")
+          .where("family_id", "=", familyId)
+          .where("account_id", "=", accountId)
+          .where("role", "<>", "owner")
+          .forUpdate()
+          .executeTakeFirst();
+        if (!cur) return false;
+        if (cur.role === role) return true; // уже такая — без записи в журнал
+        await tx.updateTable("family_members").set({ role }).where("family_id", "=", familyId).where("account_id", "=", accountId).where("role", "<>", "owner").execute();
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: by, family_id: familyId, action: "member_role", resource: `role:${cur.role}->${role}` })
           .execute();
         return true;
       }),

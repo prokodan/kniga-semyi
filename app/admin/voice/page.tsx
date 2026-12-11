@@ -31,7 +31,7 @@ import { ServerRunner } from "./_ui/ServerRunner";
 import { TakePicker } from "./_ui/TakePicker";
 import { WordEditor } from "./_ui/WordEditor";
 import { HIDDEN_TEXT } from "@/lib/privacy/label";
-import { adminPrivacy } from "../_lib/privacy";
+import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -89,7 +89,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let job: JobView | null = null;
   const family = sp.family && /^[0-9a-f-]{36}$/i.test(sp.family) ? sp.family : null;
   // А1е: слова словаря (имена людей, места) — только демо и раскрытым в /admin/families семьям
-  const privacy = await adminPrivacy();
+  const privacy = await adminPrivacyFor("voice", { only: family ? [family] : [] });
   let familyOpen = false;
   try {
     lib = await libraryView(store);
@@ -212,6 +212,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           </div>
         ) : null}
       </header>
+      {privacy.logFailed ? <Notice tone="err">{LOG_FAILED_NOTE}</Notice> : null}
       {sp.ok ? <Notice tone="ok">{sp.ok}</Notice> : null}
       {sp.err ? <Notice tone="err">{sp.err}</Notice> : null}
       {error ? <Notice tone="err">Не удалось прочитать данные озвучки: {error}</Notice> : null}

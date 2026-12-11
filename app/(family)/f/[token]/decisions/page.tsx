@@ -5,7 +5,8 @@ import { after } from "next/server";
 import { notFound } from "next/navigation";
 import { DecisionsPage } from "@/components/book/DecisionsPage";
 import { requestOrigin } from "@/lib/book/chapter";
-import { capabilitiesFor } from "@/lib/book/view/capabilities";
+import { canWriteHere } from "@/lib/authz/server";
+import { pageCapabilities } from "@/lib/book/view/capabilities";
 import { loadBookView } from "@/lib/book/view/load";
 import { getFamilyByToken } from "@/lib/db/access";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -21,6 +22,7 @@ export default async function DecisionsRoute({ params, searchParams }: { params:
   const { decided, undecided } = await searchParams;
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
+  const canWrite = await canWriteHere(token, fv.family.id); // А5-2 (#1108, флаг accounts_v1): читатель — только просмотр
   const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
   if (!view) notFound();
   if (view.pendingRecipes) {
@@ -28,5 +30,5 @@ export default async function DecisionsRoute({ params, searchParams }: { params:
     after(() => fetch(`${origin}/f/${encodeURIComponent(token)}/recipe`, { method: "POST", signal: AbortSignal.timeout(2_500) }).catch(() => undefined));
   }
   const message = decided ? { text: decided.slice(0, 300), ok: true } : undecided ? { text: undecided.slice(0, 300), ok: false } : null;
-  return <DecisionsPage view={view} caps={capabilitiesFor("family")} action={decidePageAction} hidden={{ token }} message={message} />;
+  return <DecisionsPage view={view} caps={pageCapabilities(canWrite)} action={decidePageAction} hidden={{ token }} message={message} />;
 }

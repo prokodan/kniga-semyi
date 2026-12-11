@@ -22,6 +22,7 @@ import {
   inviteAction,
   reissueOwnerLinkAction,
   removeMemberAction,
+  setMemberRoleAction,
   requestExportAction,
   requestRefundAction,
   revokeInviteAction,
@@ -129,6 +130,16 @@ function Members({ id, people, membersOk, fresh, owner }: { id: string; people: 
               </span>
               <span className="text-sm text-muted">{ROLE_LABEL[m.role]}</span>
             </p>
+            {m.role !== "owner" && !m.me && membersOk && owner ? (
+              <form action={setMemberRoleAction} className="flex flex-wrap items-center gap-2" data-testid="member-role-form">
+                <input type="hidden" name="family" value={id} />
+                <input type="hidden" name="member" value={m.accountId} />
+                <input type="hidden" name="role" value={m.role === "viewer" ? "editor" : "viewer"} />
+                <button type="submit" className={secondary} data-testid="member-role">
+                  {m.role === "viewer" ? "Сделать соавтором" : "Сделать читателем"}
+                </button>
+              </form>
+            ) : null}
             {m.role !== "owner" && (m.me || (membersOk && owner)) ? (
               <form action={removeMemberAction}>
                 <input type="hidden" name="family" value={id} />

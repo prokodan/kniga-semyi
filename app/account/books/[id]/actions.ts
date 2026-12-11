@@ -205,3 +205,22 @@ export async function removeMemberAction(fd: FormData) {
   if (who === actor.id) redirect("/account");
   back(id, "ok", "Доступ снят: книга пропала из его кабинета, а его ссылка больше не открывает книгу.", "members");
 }
+
+/**
+ * А5-2 (#1112, флаг accounts_v1): сменить роль участника — соавтор ↔ читатель — без снятия доступа и нового приглашения.
+ * Только владелец со свежим кодом (manage_members; решает владелец и в сервисе). Личная ссылка участника и его вход остаются —
+ * роль читается из членства при каждом заходе, поэтому новая роль действует сразу. В журнале доступа — «сменил роль».
+ */
+export async function setMemberRoleAction(fd: FormData) {
+  const who = String(fd.get("member") ?? "");
+  const { id } = await gate(fd, "manage_members", "members");
+  const me = await currentAccount();
+  if (!me || !isId(who)) back(id, "err", "Участник не найден.", "members");
+  const done = await me.service.setMemberRole(id, who, String(fd.get("role") ?? ""), me.accountId).catch(() => "not_found" as const);
+  if (done === "owner_only") back(id, "err", "Менять роль может только владелец книги.", "members");
+  if (done === "bad_role") back(id, "err", "Выберите роль: соавтор или читатель.", "members");
+  if (done === "same") back(id, "ok", "У участника уже такая роль.", "members");
+  if (done !== "ok") back(id, "err", "Роль этого участника изменить нельзя: владельца книги можно только сменить через поддержку.", "members");
+  revalidatePath(`/account/books/${id}`);
+  back(id, "ok", String(fd.get("role")) === "viewer" ? "Теперь участник — читатель: книгу видит и слушает, записывать и править не может." : "Теперь участник — соавтор: записывает, правит и приглашает.", "members");
+}

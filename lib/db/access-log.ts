@@ -3,8 +3,8 @@ import "server-only";
 // приложения нет update / delete. Без Supabase (локально) — память процесса. Семья для раскрытия — только id и is_demo.
 import { getFamilyStore, type MemoryFamilyStore } from "./access";
 import { familyBackend } from "./family";
-import { sqlAppendAccessLog, sqlFamilyDemoFlag } from "./family/sql";
-import { supabaseAppendAccessLog, supabaseFamilyDemoFlag } from "./family/supabase";
+import { sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag } from "./family/sql";
+import { supabaseAccessRowsSince, supabaseAppendAccessLog, supabaseFamilyDemoFlag } from "./family/supabase";
 
 export type AccessLogRow = {
   actor_kind: "family" | "org" | "operator" | "superadmin" | "system";
@@ -42,4 +42,25 @@ export async function familyDemoFlag(id: string): Promise<{ isDemo: boolean } | 
     return f ? { isDemo: Boolean(f.is_demo) } : null;
   }
   return b.kind === "sql" ? sqlFamilyDemoFlag(b.sql, id) : supabaseFamilyDemoFlag(b.db, id);
+}
+
+/** Сколько строк журнала читаем для суточной сводки бота (больше — сводка по первым; это порядок сотен в сутки). */
+export const ACCESS_SUMMARY_LIMIT = 20_000;
+
+/**
+ * А5-2 (#1120): действие и семья строк журнала с момента `since` — для суточной сводки бота (числа считает lib/bot/access).
+ * Ни ролей, ни причин, ни номеров обращений, ни id сотрудников не читаем. Ошибка базы — null (сводка пропускает блок).
+ */
+export async function accessRowsSince(since: string): Promise<{ action: string; family_id: string | null }[] | null> {
+  try {
+    const b = familyBackend();
+    if (!b) {
+      return memoryAccessLog()
+        .filter((r) => r.at >= since)
+        .map((r) => ({ action: r.action, family_id: r.family_id }));
+    }
+    return b.kind === "sql" ? await sqlAccessRowsSince(b.sql, since, ACCESS_SUMMARY_LIMIT) : await supabaseAccessRowsSince(b.db, since, ACCESS_SUMMARY_LIMIT);
+  } catch {
+    return null;
+  }
 }

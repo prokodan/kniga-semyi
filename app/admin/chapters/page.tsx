@@ -29,7 +29,7 @@ import { criterionRows, langWhyText, passport, pct as sharePct, STATUS_ICON } fr
 import { PAIRWISE_AXES, PAIRWISE_AXIS_RU } from "@/lib/otk/result";
 import type { BookChapter, BookLang } from "@/lib/types";
 import { canSeeFamily, familyTitle, HIDDEN_TEXT, tellerTitle } from "@/lib/privacy/label";
-import { adminPrivacy } from "../_lib/privacy";
+import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familyOptions, type FamilyOption } from "./_lib/assemble-now";
 import { assembleNowAction, reviewChapterAction } from "./actions";
@@ -65,7 +65,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
   const tellers = new Map<string, string>();
   const famLangs = new Map<string, BookLang[]>();
   // А1е: кого можно показывать по содержимому — демо и раскрытые сейчас
-  const privacy = await adminPrivacy();
+  const privacy = await adminPrivacyFor("chapters");
   const openIds = new Set<string>();
   if (db) {
     try {
@@ -120,6 +120,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         ← Пульт
       </Link>
       {!db ? <Notice tone="info">База не настроена — глав нет.</Notice> : null}
+      {privacy.logFailed ? <Notice tone="err">{LOG_FAILED_NOTE}</Notice> : null}
       {error ? <Notice tone="err">Не удалось прочитать главы: {error}. Если миграция ещё не применена — запустите migrate.</Notice> : null}
       {sp.ok ? <Notice tone="ok">{sp.ok}</Notice> : null}
       {sp.err ? <Notice tone="err">{sp.err}</Notice> : null}
