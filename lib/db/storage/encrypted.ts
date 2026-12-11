@@ -8,7 +8,9 @@
 //
 // Чей ключ: id семьи — первая папка пути (`<uuid семьи>/…`) или `PutOptions.familyId`; в заголовке файла он записан,
 // поэтому чтение само знает ключ. Нет семьи — файл не шифруется (демо `demo/…`, общая озвучка, кэш ИИ).
-// `active` (флаг files_enc) — шифровать новые файлы и отдавать ссылки через приложение. Выключен — только читать шифртекст.
+// `active` (флаг files_enc) — шифровать новые файлы и отдавать ссылки через приложение. Выключен — только читать шифртекст:
+// формат файла определяет заголовок, а не флаг (#1146) — ссылка на зашифрованный файл и при выключенном флаге идёт через
+// приложение (иначе браузер получил бы шифртекст). Ключей нет, а файл зашифрован — понятная ошибка и тревога (`alarm`).
 // В лог и ошибки — без ключей и содержимого.
 import { randomBytes } from "node:crypto";
 import {
@@ -79,6 +81,8 @@ export const PART_BLOCKS = UPLOAD_PART_BYTES / BLOCK_BYTES;
 export const MAX_UPLOAD_PARTS = 32;
 /** Загрузка одним запросом — не больше (запись с диктофона ≤ 50 МБ; на Vercel тело и так ≤ 4,5 МБ). */
 export const MAX_SINGLE_UPLOAD_BYTES = 64 * 1024 * 1024;
+/** #1146: сколько заголовков читать за раз, когда ссылки выдаются при выключенном флаге (по заголовку решаем, куда вести). */
+const READ_ONLY_HEAD_PARALLEL = 8;
 /** Зашифрованная часть загрузки (без заголовка). */
 const ENC_PART_BYTES = PART_BLOCKS * ENC_BLOCK_BYTES;
 
@@ -98,6 +102,8 @@ export interface EncryptedStoreOptions {
   region?: string;
   /** База ссылок /api/media (по умолчанию относительные — тот же сайт, что у страницы). */
   baseUrl?: string;
+  /** #1146: тревога — файл зашифрован, а ключей семей нет. Без путей, семьи и содержимого; вызывающий сам не даёт ей бросить. */
+  alarm?: (code: "no_keys") => void;
   now?: () => number;
 }
 
@@ -192,7 +198,14 @@ export class EncryptedObjectStore implements ObjectStore {
 
   private async keysOrThrow(): Promise<FileKeys> {
     const k = await this.keys();
-    if (!k) throw new ObjectStoreError("файл зашифрован, а ключи семей не настроены (FAMILY_KEK, DATABASE_URL)", "keys");
+    if (!k) {
+      try {
+        this.o.alarm?.("no_keys");
+      } catch {
+        /* тревога не должна ломать ответ */
+      }
+      throw new ObjectStoreError("файл зашифрован, а ключи семей не настроены (FAMILY_KEK, DATABASE_URL)", "keys");
+    }
     return k;
   }
 
@@ -544,18 +557,40 @@ export class EncryptedObjectStore implements ObjectStore {
     return this.mediaUrl(MEDIA_PREFIX, signMedia(this.o.mediaSecret, claim));
   }
 
+  /**
+   * #1146: флаг files_enc выключен (read_only), а файл семьи уже зашифрован (заголовок KSEF) — ссылка тоже через приложение:
+   * прямая ссылка хранилища отдала бы браузеру шифртекст. Открытый файл (и нет файла) — как у адаптера. Ключей нет — ошибка
+   * и тревога (`keysOrThrow`), ссылка не выдаётся.
+   */
+  private async cipherInReadOnly(bucket: string, path: string): Promise<boolean> {
+    if (this.o.active || !isFamilyObject(bucket, path)) return false;
+    const h = await this.readHeader(bucket, path);
+    if (!h) return false;
+    await this.keysOrThrow();
+    return true;
+  }
+
   async signGet(bucket: string, path: string, ttlSec: number, o?: { downloadName?: string }): Promise<string> {
-    if (!this.proxied(bucket, path)) return this.inner.signGet(bucket, path, ttlSec, o);
+    if (!this.proxied(bucket, path) && !(await this.cipherInReadOnly(bucket, path))) return this.inner.signGet(bucket, path, ttlSec, o);
     // проверка «файл есть» — как у адаптера (Supabase на отсутствующий файл ссылку не выдаёт, S3 — выдаёт)
     await this.inner.signGet(bucket, path, ttlSec, o);
     return this.getUrl(bucket, path, ttlSec, o?.downloadName);
   }
 
   async signGetMany(bucket: string, paths: string[], ttlSec: number): Promise<Map<string, string>> {
-    const mine = paths.filter((p) => this.proxied(bucket, p));
-    if (!mine.length) return this.inner.signGetMany(bucket, paths, ttlSec);
     const found = await this.inner.signGetMany(bucket, paths, ttlSec); // те же правила «файла нет — пути нет»
-    const own = new Set(mine);
+    const own = new Set(paths.filter((p) => this.proxied(bucket, p)));
+    if (!this.o.active) {
+      // read_only: заголовок каждого найденного файла семьи — по нескольку запросов за раз
+      const cand = [...found.keys()].filter((p) => isFamilyObject(bucket, p));
+      for (let i = 0; i < cand.length; i += READ_ONLY_HEAD_PARALLEL) {
+        const part = cand.slice(i, i + READ_ONLY_HEAD_PARALLEL);
+        const heads = await Promise.all(part.map((p) => this.readHeader(bucket, p)));
+        part.forEach((p, j) => heads[j] && own.add(p));
+      }
+      if (own.size) await this.keysOrThrow();
+    }
+    if (!own.size) return found;
     const out = new Map<string, string>();
     for (const [p, url] of found) out.set(p, own.has(p) ? this.getUrl(bucket, p, ttlSec) : url);
     return out;
