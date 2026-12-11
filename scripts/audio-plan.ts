@@ -2,6 +2,7 @@
 // Исполняет scripts/audio-transcode.ts (workflow audio-transcode). Копия — `*.aac.m4a` рядом с оригиналом
 // (lib/book/playable.ts); оригинал и stories.audio_url не трогаем никогда.
 import { isPlayableCopy, playablePath } from "@/lib/book/playable";
+import { isEncryptedHead } from "@/lib/db/storage/crypto";
 import { audioPartsOf } from "@/lib/pipeline/parts";
 
 /** Голос истории, который может играть плеер (основной ответ или уточнение). */
@@ -66,7 +67,8 @@ export type Decision =
   | "plays" // оригинал и так играет на любом iPhone (AAC / MP3 / WAV)
   | "probe" // m4a / mp4 / 3gp / aac — внутри может быть Opus или AMR: смотрим ffprobe
   | "convert" // нужна копия
-  | "stale"; // копия есть, но оригинал перезаписан позже (голоса демо из /admin) — сделать заново
+  | "stale" // копия есть, но оригинал перезаписан позже (голоса демо из /admin) — сделать заново
+  | "encrypted"; // Т11: файл зашифрован (files_enc), у раннера нет KEK — пропускаем; копию сделает воркер региона (#1043)
 
 /** Без ffprobe играет на iPhone (Safari любой версии). */
 const PLAYS_BY_EXT = new Set(["mp3", "wav"]);
@@ -127,6 +129,22 @@ export function uniqueRows(rows: readonly AudioRow[]): AudioRow[] {
   });
 }
 
+/**
+ * Т11: ffprobe / скачивание не справились — это сбой или зашифрованный файл (files_enc)? Раннер GitHub ключа семьи не имеет
+ * (ADR 0002 §4), поэтому видит сырой шифртекст: ffprobe отвечает «Invalid data», хотя файл цел. По первым байтам (магия KSEF)
+ * такой файл не ошибка, а «пропуск». head — начало файла как лежит в хранилище; null — прочитать не вышло (остаётся ошибкой).
+ */
+export function failureDecision(head: Uint8Array | null): "encrypted" | "failed" {
+  return head && isEncryptedHead(head) ? "encrypted" : "failed";
+}
+
+/** Т11: строка отчёта о пропущенных зашифрованных записях; нет таких — null. Только число, без путей и семей. */
+export function encryptedNote(n: number): string | null {
+  return n > 0
+    ? `> Зашифрованных записей пропущено: ${n} — ключа семьи на раннере нет (ADR 0002 §4), это не ошибка; копию для iPhone сделает воркер региона (#1043).`
+    : null;
+}
+
 /** Запуск по расписанию с большим планом — только план: большой пакет разбирает человек вручную (dry run → apply). */
 export const SCHEDULED_MAX = 50;
 
@@ -146,6 +164,7 @@ export const DECISION_RU: Record<Decision | "done" | "failed" | "plays_probe", s
   plays_probe: "играет и так (AAC внутри)",
   convert: "нужна копия",
   stale: "копия устарела (оригинал новее)",
+  encrypted: "зашифрована — пропуск (раннер без ключа, #1043)",
   done: "копия сделана",
   failed: "ошибка",
 };

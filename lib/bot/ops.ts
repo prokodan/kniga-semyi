@@ -13,6 +13,7 @@ import type { DigestStats } from "./digest";
 import type { JobStats } from "@/lib/jobs/types";
 import type { PaymentsStore } from "@/lib/payments/store";
 import { averageBookPriceKzt, withOrderFunnel } from "./orders-metrics";
+import { voiceDayFrom, type VoiceDay } from "./voice";
 
 function read(name: string): string | undefined {
   const v = process.env[name];
@@ -66,6 +67,8 @@ export type Ops = {
   jobs?(now: Date): Promise<JobStats | null>;
   /** #913: счётчик закрытий предохранителя очереди пересборки глав (сколько всего, когда последний раз). null — база не ответила. */
   refreshClosed?(): Promise<RefreshClosed | null>;
+  /** Т11 (#1087): озвучки вопросов за сутки — всего и голосом браузера (voice_events). null — замера нет / база не ответила. */
+  voiceDay?(): Promise<VoiceDay | null>;
   /** P1b: метрики продукта за окно (public.bot_product_metrics) — только агрегаты. null — база не ответила. */
   product?(w: Window, now: Date): Promise<ProductMetrics | null>;
   /** P1b: книги, записанные в окне, и расход ИИ на каждую (public.bot_unit_costs) — без id семей. */
@@ -93,7 +96,14 @@ const minutesSince = (iso: string | null | undefined, now: Date) =>
 export function createOps(
   db: SupabaseClient | null,
   staging: SupabaseClient | null = null,
-  opts: { aiEnv?: string; payments?: () => PaymentsStore | null; data?: OpsData | null; analytics?: AnalyticsRepo | null } = {},
+  opts: {
+    aiEnv?: string;
+    payments?: () => PaymentsStore | null;
+    data?: OpsData | null;
+    analytics?: AnalyticsRepo | null;
+    /** Т11 (#1087): строки замера озвучки за сутки (VoiceStore.eventStats(1)); решает index.ts — здесь нет server-only. */
+    voice?: () => Promise<readonly { outcome: string; n: number }[] | null>;
+  } = {},
 ): Ops {
   /** Т3: хранилище заказов — только при включённом payments_v2 (решает index.ts; здесь нет server-only, тесты гоняют модуль без Next). */
   const orders = () => (db ? (opts.payments?.() ?? null) : null);
@@ -213,6 +223,11 @@ export function createOps(
     async refreshClosed() {
       if (!data) return null;
       return data.refreshClosed();
+    },
+    async voiceDay() {
+      if (!opts.voice) return null;
+      const rows = await opts.voice().catch(() => null);
+      return rows ? voiceDayFrom(rows) : null;
     },
   };
 }

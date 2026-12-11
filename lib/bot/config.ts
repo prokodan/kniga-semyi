@@ -71,6 +71,10 @@ export const ALERTS = {
   aiErrorMinCalls: 10,
   /** Расход ИИ за последний час, $. */
   aiSpendHourUsd: 1,
+  /** Т11 (#1087): доля озвучек голосом браузера (voice_events, outcome = browser) за сутки; строго выше — тревога. Цель замера #572 — ≥ 95 % синтезом. */
+  voiceBrowserShare: 0.05,
+  /** …при не меньше стольких озвучках за сутки (иначе «1 из 4» = 25 %). */
+  voiceBrowserMinEvents: 10,
   /** Лимиты базы и хранилища: тревога и повтор. */
   limitWarn: 0.8,
   limitCrit: 0.9,

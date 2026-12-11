@@ -70,6 +70,11 @@ export const env = {
    * #67: задан → новые QR подписываются им, проверка принимает и его, и прежний (из service-ключа) — старые QR живы.
    */
   listenSecret: () => read("LISTEN_SECRET"),
+  /**
+   * Т11: DSN Sentry (https://<ключ>@<хост>/<проект>) — включает адаптер lib/observability. Пусто = заглушка, ничего не уходит.
+   * DSN не секрет в смысле доступа, но живёт только на сервере: браузер шлёт ошибки на свой сайт (/api/observability/client).
+   */
+  sentryDsn: () => read("SENTRY_DSN"),
   /** #171: секрет таймера Supabase pg_cron → /api/cron/kick (заголовок Authorization: Bearer …). Пусто = ручка закрыта. */
   cronSecret: () => read("CRON_SECRET"),
   /**
