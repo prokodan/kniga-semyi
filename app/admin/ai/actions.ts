@@ -18,7 +18,7 @@ import {
   setEntryLimits,
   type EntryRef,
 } from "./_lib/routes";
-import { endAdminSession, isAdmin, startAdminSession } from "./_lib/session";
+import { endAdminSession, isLab, startAdminSession } from "./_lib/session";
 
 const PATH = "/admin/ai";
 
@@ -45,7 +45,7 @@ function refOf(fd: FormData): EntryRef {
 
 /** Обёртка: проверка входа, выполнение, сообщение пользователю. */
 async function guarded(anchor: string, fn: () => Promise<string>): Promise<never> {
-  if (!(await isAdmin())) back("Сессия истекла — введите PIN ещё раз.", undefined, "err");
+  if (!(await isLab())) back("Сессия истекла — введите PIN ещё раз.", undefined, "err");
   let message: string;
   try {
     message = await fn();

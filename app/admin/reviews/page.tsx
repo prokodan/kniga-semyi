@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnGhostCls } from "@/components/admin/ui";
 import { env } from "@/lib/env";
 import { REVIEW_AXES } from "@/lib/types";
-import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
+import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { AXIS_RU } from "@/eval/reviews/format";
 import { linkStats, linkStatus, type LinkStats } from "./_lib/core";
 import type { LinkBundle } from "./_lib/repo";
@@ -32,7 +32,7 @@ const STATUS = {
 const ACTIONS_URL = "https://github.com/prokodan/kniga-semyi/actions/workflows/reviews-export.yml";
 
 export default async function AdminReviewsPage() {
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
 
   let rows: { b: LinkBundle; s: LinkStats }[] | null = null;
   let memory = false;

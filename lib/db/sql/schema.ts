@@ -192,6 +192,23 @@ export interface BotUsers {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface BreakGlassGrants {
+  id: Generated<string>;
+  family_id: string;
+  requested_by: string;
+  reason_code: string;
+  ticket: string | null;
+  requested_at: ColumnType<string, string | Date | undefined, string | Date>;
+  not_before: Timestamp;
+  approved_by: string | null;
+  self_approved: Generated<boolean>;
+  opened_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  expires_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  closed_by: string | null;
+  close_reason: string | null;
+}
+
 export interface ChapterRefresh {
   family_id: string;
   storyteller_id: string;
@@ -707,6 +724,18 @@ export interface Sessions {
   ended_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
+export interface Staff {
+  id: Generated<string>;
+  email_hmac: string;
+  email_enc: string;
+  role: string;
+  active: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  created_by: string;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_by: string;
+}
+
 export interface Stories {
   id: Generated<string>;
   family_id: string;
@@ -864,6 +893,7 @@ export interface DB {
   books: Books;
   bot_settings: BotSettings;
   bot_users: BotUsers;
+  break_glass_grants: BreakGlassGrants;
   chapter_refresh: ChapterRefresh;
   demo_orders: DemoOrders;
   email_changes: EmailChanges;
@@ -903,6 +933,7 @@ export interface DB {
   review_items: ReviewItems;
   review_links: ReviewLinks;
   sessions: Sessions;
+  staff: Staff;
   stories: Stories;
   story_texts: StoryTexts;
   storytellers: Storytellers;

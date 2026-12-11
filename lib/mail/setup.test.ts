@@ -43,4 +43,14 @@ describe("выбор драйвера почты", () => {
   it("неизвестный драйвер — console с пометкой MAIL_DRIVER", async () => {
     expect((await load())({ ...OK, MAIL_DRIVER: "pigeon" })).toMatchObject({ driver: "console", missing: ["MAIL_DRIVER"], requested: "pigeon" });
   });
+
+  it("А5-1: выбор суперадминки важнее MAIL_DRIVER, но секреты — только из окружения; неизвестный выбор не применяется", async () => {
+    const f = await load();
+    const { MAIL_DRIVER, ...secrets } = OK;
+    expect(MAIL_DRIVER).toBe("smtp");
+    expect(f(secrets, "smtp")).toMatchObject({ requested: "smtp", driver: "smtp" });
+    expect(f(OK, "console")).toMatchObject({ requested: "console", driver: "console" });
+    expect(f({}, "smtp")).toMatchObject({ requested: "smtp", driver: "console", missing: ["MAIL_FROM", "SMTP_URL"] });
+    expect(f(OK, "sendgrid-unknown")).toMatchObject({ requested: "smtp", driver: "smtp" });
+  });
 });

@@ -30,7 +30,7 @@ import { PAIRWISE_AXES, PAIRWISE_AXIS_RU } from "@/lib/otk/result";
 import type { BookChapter, BookLang } from "@/lib/types";
 import { canSeeFamily, familyTitle, HIDDEN_TEXT, tellerTitle } from "@/lib/privacy/label";
 import { adminPrivacy } from "../_lib/privacy";
-import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
+import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familyOptions, type FamilyOption } from "./_lib/assemble-now";
 import { assembleNowAction, reviewChapterAction } from "./actions";
 import { BookPlus } from "./BookPlus";
@@ -55,7 +55,7 @@ const pct = (n: unknown) => (typeof n === "number" ? `${Math.round(n * 100)} %` 
 const num = (n: unknown) => (typeof n === "number" ? n.toFixed(2) : "—");
 
 export default async function ChaptersPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const sp = await searchParams;
   const db = adminChapters();
   let options: FamilyOption[] = [];

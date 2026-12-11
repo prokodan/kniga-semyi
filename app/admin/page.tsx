@@ -27,7 +27,10 @@ import { clientIp, tryAdminPin } from "./ai/_lib/attempts";
 import { pinMatches } from "./ai/_lib/pin";
 import { endAdminSession, isAdmin, isAdminConfigured, startAdminSession } from "./ai/_lib/session";
 import { allowed } from "@/lib/authz/server";
-import { labLinks, labOnSite, OPERATIONS, type MenuLink } from "./_lib/menu";
+import { authService, clearSessionCookie, sessionToken } from "@/lib/auth/server";
+import { accountWithoutStaff, currentStaff, pinFallbackOn, staffLoginOn, staffOn } from "@/lib/staff/server";
+import { STAFF_ROLE_RU } from "@/lib/staff/types";
+import { labLinks, labOnSite, labVisible, OPERATIONS, superLinks, type MenuLink } from "./_lib/menu";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -54,6 +57,7 @@ const VOICE_LABEL: Record<string, string> = {
 
 async function login(fd: FormData) {
   "use server";
+  if (!pinFallbackOn()) back("err", "Вход по PIN выключен — войдите кодом на почту.");
   const pin = String(fd.get("pin") ?? "");
   const r = await tryAdminPin(pin, clientIp(await headers()), (p) => pinMatches(env.adminPin(), p));
   if (!r.ok) back("err", r.message === "PIN не подошёл" ? "Неверный PIN." : r.message);
@@ -64,6 +68,12 @@ async function login(fd: FormData) {
 async function logout() {
   "use server";
   await endAdminSession();
+  // А5-1: сотрудник, вошедший кодом на почту, — выходим и из аккаунта (сессия ks_session)
+  if (await currentStaff()) {
+    const a = authService();
+    if (a.ok) await a.service.logout(await sessionToken()).catch(() => undefined);
+    await clearSessionCookie();
+  }
   redirect(PATH);
 }
 
@@ -177,18 +187,29 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   }
 
   if (!(await isAdmin())) {
+    // А5-1 (staff_v1): сотрудник входит кодом на почту (тот же вход, что у семей); PIN — запасной (ADMIN_PIN_FALLBACK=off снимает)
+    const staffLogin = staffLoginOn();
+    const notStaff = staffLogin && (await accountWithoutStaff());
     return (
       <Shell>
         {err ? <Notice tone="err">{err}</Notice> : null}
-        <form action={login} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
-          <label className="flex flex-col gap-1">
-            <span className="text-ink-soft">PIN администратора</span>
-            <input className={inputCls} name="pin" type="password" inputMode="numeric" autoComplete="current-password" required autoFocus />
-          </label>
-          <button className={btnCls} type="submit">
-            Войти
-          </button>
-        </form>
+        {notStaff ? <Notice tone="err">Вы вошли, но этой почты нет среди сотрудников. Попросите суперадмина добавить её в «Сотрудники».</Notice> : null}
+        {staffLogin ? (
+          <Link href="/login?next=/admin" className={btnCls} data-testid="admin-staff-login">
+            Войти кодом на почту
+          </Link>
+        ) : null}
+        {pinFallbackOn() && env.adminPin() ? (
+          <form action={login} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
+            <label className="flex flex-col gap-1">
+              <span className="text-ink-soft">{staffLogin ? "Запасной вход: PIN администратора" : "PIN администратора"}</span>
+              <input className={inputCls} name="pin" type="password" inputMode="numeric" autoComplete="current-password" required autoFocus={!staffLogin} />
+            </label>
+            <button className={staffLogin ? btnGhostCls : btnCls} type="submit">
+              Войти
+            </button>
+          </form>
+        ) : null}
       </Shell>
     );
   }
@@ -206,7 +227,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   const stage = isStageMode();
   // Ф2 (флаг accounts_v1): меню «Операции» / «Лаборатория»; «Лаборатория» — по праву lab и по умолчанию вне Production
   const split = flag("accounts_v1");
-  const lab = split && labOnSite(getVercelEnv(), process.env.ADMIN_LAB) && (await allowed("staff", { action: "lab" }));
+  // А5-1 (staff_v1): «Лаборатория» — по праву lab и в Production (ADMIN_LAB=off прячет); без staff_v1 — как в Ф2
+  const canLab = await allowed("staff", { action: "lab" });
+  const lab = split && (staffOn() ? labVisible(canLab, process.env.ADMIN_LAB) : labOnSite(getVercelEnv(), process.env.ADMIN_LAB) && canLab);
+  const me = await currentStaff();
+  const supers = staffOn()
+    ? superLinks({
+        staff: await allowed("staff", { action: "staff_manage" }),
+        access: await allowed("staff", { action: "open_grant" }),
+        platform: await allowed("staff", { action: "platform_manage" }),
+      })
+    : [];
 
   return (
     <Shell
@@ -220,6 +251,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     >
       {ok ? <Notice tone="ok">{ok}</Notice> : null}
       {err ? <Notice tone="err">{err}</Notice> : null}
+      {staffOn() ? (
+        <p className="text-sm text-ink-soft" data-testid="admin-who">
+          {me ? `Вы вошли кодом на почту · роль: ${STAFF_ROLE_RU[me.row.role]}` : "Вы вошли по запасному PIN (суперадмин без личности в журнале)"}
+        </p>
+      ) : null}
       {loadError ? <Notice tone="err">Не удалось прочитать фикстуру: {loadError}</Notice> : null}
       {!prodSite && !state && !loadError ? <Notice tone="info">База не настроена — сброс фикстуры работает только с Supabase.</Notice> : null}
 
@@ -332,6 +368,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       {split ? (
         <>
           <MenuSection title="Операции" hint="Семьи, заявки, печать, оплаты, удаление, журнал доступа." links={OPERATIONS} testId="admin-ops" />
+          {supers.length ? (
+            <MenuSection title="Суперадминка" hint="Сотрудники и роли, доступ к семье (break-glass), провайдеры, регион по стране." links={supers} testId="admin-super" />
+          ) : null}
           {lab ? (
             <MenuSection
               title="Лаборатория"

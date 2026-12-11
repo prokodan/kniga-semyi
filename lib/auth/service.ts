@@ -534,6 +534,25 @@ export class AuthService {
     return plain ? maskEmail(plain) : null;
   }
 
+  /** А5-1 (staff_v1): HMAC почты аккаунта — по нему админка узнаёт сотрудника (staff.email_hmac). Почту не расшифровываем. */
+  async emailHmacOf(accountId: string): Promise<string | null> {
+    return (await this.d.store.accountById(accountId))?.email_hmac ?? null;
+  }
+
+  /** А5-1: HMAC и шифртекст почты для строки staff — тем же перцем и ключом, что у аккаунтов (вход сотрудника — обычный код). */
+  staffEmail(email: string): { emailHmac: string; emailEnc: string } | null {
+    const e = normalizeEmail(email ?? "");
+    if (!isEmail(e)) return null;
+    const eh = emailHmac(this.pepper, e);
+    return { emailHmac: eh, emailEnc: encryptField(this.d.keys.key, e, emailAad(eh)) };
+  }
+
+  /** А5-1: маска почты сотрудника из шифртекста строки staff. */
+  maskStaffEmail(emailHmacValue: string, emailEnc: string): string | null {
+    const plain = decryptField(this.d.keys.key, emailEnc, emailAad(emailHmacValue));
+    return plain ? maskEmail(plain) : null;
+  }
+
   /** Т7а (#1036): с какого момента почта аккаунта не принимает письма (null — принимает). Для предупреждения в кабинете. */
   async emailBouncedAt(accountId: string): Promise<string | null> {
     return (await this.d.store.accountById(accountId))?.email_bounced_at ?? null;

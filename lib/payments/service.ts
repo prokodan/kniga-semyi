@@ -54,7 +54,8 @@ export interface PaymentsDeps {
   store: PaymentsStore;
   /** Провайдеры по имени; default — кем платить новые заказы */
   providers: Readonly<Record<string, PaymentProvider>>;
-  defaultProvider: string;
+  /** Провайдер новых заказов; А5-1: может решаться на каждый заказ (выбор суперадминки, staff_v1). */
+  defaultProvider: string | (() => Promise<string>);
   /** Прайс на момент (база или зеркало миграции) */
   priceBook(at: Date): Promise<PriceBook>;
   now?: () => Date;
@@ -264,7 +265,7 @@ export function createPayments(deps: PaymentsDeps) {
     }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
     const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org });
-    const p = provider(deps.defaultProvider);
+    const p = provider(typeof deps.defaultProvider === "string" ? deps.defaultProvider : await deps.defaultProvider());
     // S3d (#1013): один открытый заказ на (семья, товар). Две вкладки, два устройства, двойной клик на границе минуты —
     // та же корзина → тот же заказ. Другая корзина на тот же товар (другой тариф, гонка повышений) → прежний открытый заказ
     // закрываем (cancelled) и считаем заново: если его всё же оплатят, settlePaid увидит «двойную оплату» и вернёт деньги.

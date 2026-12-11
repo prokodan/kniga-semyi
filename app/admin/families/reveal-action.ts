@@ -14,6 +14,7 @@ import { clientIp } from "../ai/_lib/attempts";
 import { requireActor } from "@/lib/authz/server";
 import { secureCookie } from "../ai/_lib/session";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 
 function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
   const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
@@ -30,6 +31,10 @@ export async function revealFamilyAction(fd: FormData) {
   // S1в: раскрыть семью — break-glass (open_grant), только суперадмин; проверка — lib/authz
   if (!key || !(await requireActor("staff", { action: "open_grant" }).then(() => true, () => false))) {
     back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  }
+  // А5-1 (staff_v1): после первого суперадмина в staff содержимое семьи — только break-glass в «Доступ к семье»
+  if (staffOn() && (await staffHasSuperadmin())) {
+    back(ret, "err", "Данные семьи открываются только через «Доступ к семье» (break-glass): запрос с причиной и подтверждение.");
   }
   const h = await headers();
   const out = await revealFlow(

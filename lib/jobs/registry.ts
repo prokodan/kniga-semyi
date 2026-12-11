@@ -211,9 +211,9 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       maxAttempts: MAIL_JOB_ATTEMPTS,
       backoff: MAIL_JOB_BACKOFF,
       async run(p, ctx) {
-        const { deliverDeps } = await import("@/lib/mail");
+        const { deliverDeps, mailDriverChoice } = await import("@/lib/mail");
         const { runMailJob } = await import("@/lib/mail/retry");
-        const d = deliverDeps();
+        const d = deliverDeps(await mailDriverChoice()); // А5-1: драйвер, выбранный в суперадминке (staff_v1)
         const e = authEnv();
         if (!d || !e.ok) return { note: { skipped: d ? "env" : "driver" } };
         return runMailJob(d, e.keys.key, p, { attempt: ctx.attempt, maxAttempts: MAIL_JOB_ATTEMPTS });

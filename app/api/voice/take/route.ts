@@ -1,7 +1,7 @@
 // POST /api/voice/take — выбрать дубль фразы библиотеки из /admin/voice без перезагрузки страницы (cookie админки).
 // Тело: { key: ключ фразы, take: 0 | 1 | 2 }. Ответ: { ok, take }. Каждая фраза сохраняется своим запросом — выбирать
 // дубли у разных фраз можно подряд, не дожидаясь ответа; у одной фразы экран шлёт запросы по очереди (последний побеждает).
-import { isAdmin } from "@/app/admin/ai/_lib/session";
+import { isLab } from "@/app/admin/ai/_lib/session";
 import { chooseTake } from "@/lib/voice/synth";
 import { jsonResponse } from "@/lib/http/json";
 
@@ -24,7 +24,7 @@ function sameOrigin(req: Request): boolean {
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return json({ ok: false, error: "forbidden", message: "Запрос не со страницы админки." }, 403);
-  if (!(await isAdmin())) return json({ ok: false, error: "forbidden", message: "Нужен вход в админку." }, 401);
+  if (!(await isLab())) return json({ ok: false, error: "forbidden", message: "Нужен вход в админку." }, 401);
   const body = (await req.json().catch(() => null)) as { key?: unknown; take?: unknown } | null;
   const key = typeof body?.key === "string" ? body.key : "";
   const take = typeof body?.take === "number" ? body.take : NaN;
