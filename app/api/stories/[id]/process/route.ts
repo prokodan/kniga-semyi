@@ -1,3 +1,6 @@
+import { errorResponse as authzError } from "@/app/api/_family/http";
+import { requireFamilyLink } from "@/lib/authz/server";
+import { AccessError } from "@/lib/db/access";
 import { z } from "zod";
 import { hookStoryReady } from "@/lib/book/assemble/refresh";
 import { familyToken, ok, readJson } from "@/lib/interview/http";
@@ -29,6 +32,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const raw = await readJson(req);
     const token = familyToken(req, raw);
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    // #1016 п. 6: ссылка семьи — право record через lib/authz. Не ссылка (AccessError) — это может быть служебный токен
+    // system:<семья> (CRON_SECRET: kick, repair-chapters, цепочка шагов) — его сверяет с семьёй истории доменный слой
+    // (familyMatchesToken), как раньше; неверный токен он же и отклонит.
+    const denied = await requireFamilyLink(token, "record").then(
+      () => null,
+      (e: unknown) => (e instanceof AccessError ? null : authzError(e)),
+    );
+    if (denied) return denied;
     const body = Body.parse(raw ?? {});
     const res = body.from
       ? await pipeline.rebuild(id, body.from, { token })

@@ -73,4 +73,6 @@ export function ownerNoticeVisible(ownerClaimedAt: number | null, now: number): 
   return ownerClaimedAt !== null && now - ownerClaimedAt < OWNER_NOTICE_DAYS * 24 * 3600_000;
 }
 
-export const ROLE_LABEL: Record<FamilyRole, string> = { owner: "владелец", editor: "редактор", viewer: "читатель" };
+/** Т9 (решение Данила 11.12): editor в интерфейсе — «соавтор»; ссылка семьи — «рассказчик» (NARRATOR_LABEL). */
+export const ROLE_LABEL: Record<FamilyRole, string> = { owner: "владелец", editor: "соавтор", viewer: "читатель" };
+export const NARRATOR_LABEL = "рассказчик";

@@ -13,7 +13,8 @@ const family: FamilyRef = { id: FAM, orgId: CENTER_ORG, archiveConsent: true };
 
 const link: Actor = { kind: "link", familyId: FAM };
 const owner = (fresh: boolean): Actor => ({ kind: "member", familyId: FAM, role: "owner", accountId: "acc-1", fresh });
-const editor: Actor = { kind: "member", familyId: FAM, role: "editor", accountId: "acc-2", fresh: true };
+const editor = (fresh: boolean): Actor => ({ kind: "member", familyId: FAM, role: "editor", accountId: "acc-2", fresh });
+const narrator: Actor = { kind: "link", familyId: FAM, narrator: true };
 const viewer: Actor = { kind: "member", familyId: FAM, role: "viewer", accountId: "acc-3", fresh: true };
 const orgAdmin: Actor = { kind: "center", orgId: CENTER_ORG, role: "org_admin", via: "pin" };
 const volunteer: Actor = { kind: "center", orgId: CENTER_ORG, role: "volunteer", via: "pin", volunteerId: "v-1" };
@@ -24,12 +25,18 @@ const system: Actor = { kind: "system", job: "pipeline" };
 // Столбцы — FAMILY_ACTIONS по порядку:
 //                         read rec edit pay set links membr owner exp del move log
 const FAMILY_TABLE: [string, Actor, FamilyRef, string][] = [
-  ["ссылка семьи (гость = редактор, Р7)", link, family, "+ + + + O O O O O O O O"],
+  // Т9: у книги без владельца — переходный период, ссылка как раньше (Р7: запись, правки, оплата)
+  ["ссылка семьи, книга без владельца (переходный период, Р7)", link, family, "+ + + + O O O O O O O O"],
+  // Т9 (решение Данила 11.12): у книги с владельцем ссылка — рассказчик: запись, чтение, правки; оплата и остальное — аккаунт
+  ["ссылка семьи, у книги есть владелец (рассказчик)", narrator, family, "+ + + O O O O O O O O O"],
+  ["рассказчик другой семьи", { ...narrator, familyId: OTHER } as Actor, family, "F F F F F F F F F F F F"],
   ["ссылка другой семьи", { kind: "link", familyId: OTHER }, family, "F F F F F F F F F F F F"],
   ["владелец, код свежий", owner(true), family, "+ + + + + + + + + + + +"],
   ["владелец, код старше 10 мин", owner(false), family, "+ + + + + R R R R R R +"],
-  ["редактор", editor, family, "+ + + + O O O O O O O O"],
-  ["читатель", viewer, family, "+ F F F O O O O O O O O"],
+  // Т9: соавтор — без оплаты и удаления; приглашения, новая ссылка, экспорт — со свежим кодом
+  ["соавтор (editor), код свежий", editor(true), family, "+ + + O O + + O + O O O"],
+  ["соавтор (editor), код старше 10 мин", editor(false), family, "+ + + O O R R O R O O O"],
+  ["читатель", viewer, family, "+ F F O O O O O O O O O"],
   ["владелец другой семьи", { ...owner(true), familyId: OTHER } as Actor, family, "F F F F F F F F F F F F"],
   ["центр: администратор, своя семья с archive_consent", orgAdmin, family, "+ F F F F F F F F F F F"],
   ["центр: администратор, своя семья без archive_consent", orgAdmin, { ...family, archiveConsent: false }, "F F F F F F F F F F F F"],
@@ -117,7 +124,10 @@ describe("закрыто по умолчанию", () => {
 });
 
 describe("familyVerdict = can() S1б (lib/auth/roles): гость по ссылке без флага не меняется", () => {
-  it("ссылка — права редактора", () => {
+  it("ссылка книги без владельца — права редактора", () => {
     expect(["read", "record", "edit", "pay"].map((a) => familyVerdict({ via: "link" }, a as never))).toEqual(["ok", "ok", "ok", "ok"]);
+  });
+  it("Т9: ссылка книги с владельцем — рассказчик: оплата — у владельца", () => {
+    expect(["read", "record", "edit", "pay"].map((a) => familyVerdict({ via: "link", narrator: true }, a as never))).toEqual(["ok", "ok", "ok", "need_owner"]);
   });
 });

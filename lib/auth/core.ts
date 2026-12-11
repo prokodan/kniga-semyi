@@ -82,6 +82,8 @@ export const codeHmac = (pepper: string, emailH: string, code: string) => mac(pe
 export const challengeHmac = (pepper: string, challenge: string) => mac(pepper, `challenge:${challenge}`);
 /** S1в: коды смены почты — свой префикс и id заявки: код на старый адрес не подходит к новому и наоборот. */
 export const changeCodeHmac = (pepper: string, changeId: string, side: "old" | "new", code: string) => mac(pepper, `echg:${side}:${changeId}:${code}`);
+/** Т9 (#1080): код приглашения соавтора привязан к почте приглашённого — чужая почта с тем же кодом не войдёт. */
+export const inviteCodeHmac = (pepper: string, emailH: string, code: string) => mac(pepper, `invite:${emailH}:${code}`);
 export const sessionHash = (pepper: string, token: string) => mac(pepper, `session:${token}`);
 export const ipHash = (pepper: string, ip: string) => mac(pepper, `ip:${ip}`);
 
@@ -97,6 +99,25 @@ export function parsePepper(raw: string | undefined | null): string | null {
 export function newCode(): string {
   return String(randomInt(0, 10 ** CODE_DIGITS)).padStart(CODE_DIGITS, "0");
 }
+
+// ── Т9 (#1080): код приглашения соавтора — 8 знаков без похожих (0/O, 1/I/L), в письме «XXXX-XXXX»; живёт 7 дней ──
+export const INVITE_TTL_MS = 7 * DAY;
+export const INVITE_MAX_ATTEMPTS = 5;
+const INVITE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+export const INVITE_RE = /^[2-9A-HJKMNP-Z]{8}$/;
+
+export function newInviteCode(): string {
+  return Array.from({ length: 8 }, () => INVITE_ALPHABET[randomInt(0, INVITE_ALPHABET.length)]).join("");
+}
+
+/** «k7qh-m2xp» → «K7QHM2XP»; не похоже на код — null. */
+export function cleanInviteCode(raw: string): string | null {
+  const c = raw.normalize("NFKC").replace(/[\s-]/g, "").toUpperCase();
+  return INVITE_RE.test(c) ? c : null;
+}
+
+/** Как показать код в письме и на экране: «K7QH-M2XP». */
+export const formatInviteCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
 
 /** 32 случайных байта в hex: токен сессии, challenge. */
 export function newSecret(): string {

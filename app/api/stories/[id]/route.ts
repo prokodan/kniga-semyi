@@ -1,3 +1,5 @@
+import { errorResponse as authzError } from "@/app/api/_family/http";
+import { requireFamilyLink } from "@/lib/authz/server";
 import { chapterText, loadStoryTexts } from "@/lib/book/texts";
 import { getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
@@ -19,6 +21,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const { id } = await ctx.params;
     const token = familyToken(req, null) ?? new URL(req.url).searchParams.get("token") ?? undefined;
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
+    const denied = await requireFamilyLink(token, "read").then(() => null, authzError);
+    if (denied) return denied;
     const view = await pipeline.view(id, { token });
     if (view.status !== "translating" && !view.done) return ok(view);
     const langs = await bookLangsFor(token);

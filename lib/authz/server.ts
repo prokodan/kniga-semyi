@@ -7,8 +7,8 @@ import { cookies } from "next/headers";
 import { ADMIN_COOKIE } from "@/app/admin/ai/_lib/pin";
 import { CENTER_COOKIE, centerPin } from "@/app/api/center/_lib/pin";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE } from "@/app/api/kiosk/_lib/pin";
-import { currentAccount } from "@/lib/auth/server";
-import { AccessError, getFamilyStore, type FamilyView } from "@/lib/db/access";
+import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { AccessError, familyIdByToken, getFamilyStore, linkByToken, type FamilyView } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { REVEAL_COOKIE } from "@/lib/privacy/reveal";
 import { centerActorFrom, kioskActorFrom, staffActorFrom } from "./actor";
@@ -69,20 +69,63 @@ export const KIOSK_WORK: Need = { action: "kiosk", org: CENTER_ORG };
 
 // ── семья ──
 
-/** Гость по ссылке семьи. Тексты и коды ошибок — прежние (AccessError forbidden → 403), тест-сторож — http.test.ts. */
+const LINK_GONE = "Ссылка семьи не подходит. Откройте её ещё раз из сообщения.";
+
+/**
+ * Т9 (решение Данила 11.12, флаг accounts_v1): кто пришёл по ссылке — по членству, а не по ссылке.
+ *   • личная ссылка участника (kind member, кабинет → «Открыть книгу») — роль этого участника; участника убрали — ссылка не подходит;
+ *   • вошёл аккаунт-участник книги — его роль (владелец по ссылке семьи — владелец, соавтор — соавтор);
+ *   • иначе ссылка семьи: у книги есть владелец — рассказчик (narrator), нет — переходный период, прежние права (Р7).
+ * Флаг выключен или вход не настроен — ссылка, как до Т9. Сбой при проверке владельца — рассказчик (закрыто по умолчанию).
+ * read есть у каждой роли, до которой можно дойти по действующей ссылке, — для него аккаунт не читаем (лёгкие ручки опроса).
+ */
+async function actorForLink(token: string, familyId: string, action: FamilyAction): Promise<Actor> {
+  const link: Actor = { kind: "link", familyId };
+  if (action === "read" || !accountsOn()) return link;
+  const auth = authService();
+  if (!auth.ok) return link;
+  const info = await linkByToken(token).catch(() => null); // сбой — как ссылка семьи (дальше рассказчик / переходный)
+  if (info?.kind === "member" && info.accountId) {
+    const role = await auth.service.role(familyId, info.accountId).catch(() => null);
+    if (!role) throw new AccessError("forbidden", LINK_GONE);
+    const s = await currentAccount();
+    return { kind: "member", familyId, role, accountId: info.accountId, fresh: Boolean(s && s.accountId === info.accountId && s.fresh) };
+  }
+  const member = await memberActor(familyId);
+  if (member) return member;
+  const owned = await auth.service.hasOwner(familyId).catch(() => true);
+  return owned ? { ...link, narrator: true } : link;
+}
+
+/** Ссылка семьи (без права). Тексты и коды ошибок — прежние (AccessError forbidden → 403), тест-сторож — server.test.ts. */
 export async function familyByLink(token: string | undefined): Promise<{ actor: Actor; view: FamilyView }> {
   if (!token) throw new AccessError("forbidden", "Нужна ссылка семьи");
   const view = await getFamilyStore().getFamilyByToken(token);
-  if (!view) throw new AccessError("forbidden", "Ссылка семьи не подходит. Откройте её ещё раз из сообщения.");
+  if (!view) throw new AccessError("forbidden", LINK_GONE);
   return { actor: { kind: "link", familyId: view.family.id }, view };
 }
 
-/** Ссылка семьи + право на действие. Ссылка = права редактора (Р7): read / record / edit / pay. */
+/** Ссылка + право на действие: семья целиком (страницы, ручки, которым нужны рассказчики и истории). */
 export async function requireFamilyActor(token: string | undefined, action: FamilyAction): Promise<{ actor: Actor; view: FamilyView }> {
-  const found = await familyByLink(token);
-  const v = can(found.actor, { action, family: { id: found.view.family.id } });
+  const { view } = await familyByLink(token);
+  const actor = await actorForLink(token!, view.family.id, action);
+  const v = can(actor, { action, family: { id: view.family.id } });
   if (v !== "ok") throw new AuthzError(v);
-  return found;
+  return { actor, view };
+}
+
+/**
+ * #1016 п. 6: то же без чтения семьи — только id (ручки интервью, конвейера, голоса, опроса главы: их домен сам читает своё).
+ * Нет / неверная / отозванная ссылка, книга удаляется — AccessError forbidden с прежним текстом.
+ */
+export async function requireFamilyLink(token: string | null | undefined, action: FamilyAction): Promise<{ actor: Actor; familyId: string }> {
+  if (!token) throw new AccessError("forbidden", "Нужна ссылка семьи");
+  const familyId = await familyIdByToken(token);
+  if (!familyId) throw new AccessError("forbidden", LINK_GONE);
+  const actor = await actorForLink(token, familyId, action);
+  const v = can(actor, { action, family: { id: familyId } });
+  if (v !== "ok") throw new AuthzError(v);
+  return { actor, familyId };
 }
 
 /**
@@ -115,7 +158,8 @@ export async function memberActor(familyId: string): Promise<Actor | null> {
  */
 export async function requireFamilyDanger(token: string | undefined, action: FamilyAction): Promise<{ actor: Actor; view: FamilyView }> {
   const { actor: link, view } = await familyByLink(token);
-  const actor = (await memberActor(view.family.id)) ?? link;
+  // без флага accounts_v1 actorForLink — ссылка; с ним — тот же разбор, что у requireFamilyActor (Т9)
+  const actor = (await memberActor(view.family.id)) ?? (action === "read" ? link : await actorForLink(token!, view.family.id, action));
   const v = can(actor, { action, family: { id: view.family.id } });
   if (v !== "ok") throw new AuthzError(v);
   return { actor, view };

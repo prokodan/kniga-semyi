@@ -15,10 +15,11 @@ export type MailTemplate =
   | "export_failed"
   | "email_change_code"
   | "email_changed"
-  | "link_reissued";
+  | "link_reissued"
+  | "invite";
 
 /** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
-export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code"]);
+export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite"]);
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
@@ -49,6 +50,12 @@ export interface MailParams {
    * открывает; ссылка — в кабинете после входа); url — вход с возвратом в кабинет книги.
    */
   link_reissued: { url: string };
+  /**
+   * Т9 (#1080): приглашение соавтора. Код (8 знаков, «XXXX-XXXX») и страница входа /account/invite — без ссылки с токеном семьи,
+   * без названия книги и имён (принцип приватности №1): перехваченное письмо книгу не открывает — код подходит только к почте
+   * приглашённого. masked — маска почты пригласившего (чтобы приглашённый понял, от кого).
+   */
+  invite: { code: string; days: number; url: string; masked: string | null };
 }
 
 export interface Rendered {
@@ -223,11 +230,34 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
       text: [
         "Здравствуйте!",
         "",
-        "Вы выпустили новую ссылку на книгу в «Книге семьи». Прежняя ссылка и QR-коды с ней больше не открывают книгу — рассказы, главы и голос на месте.",
+        "Для вашей книги в «Книге семьи» выпустили новую ссылку — вы или соавтор книги. Прежняя ссылка и QR-коды с ней больше не открывают книгу — рассказы, главы и голос на месте.",
         "Отправьте новую ссылку родным, которые записывают и читают книгу вместе с вами. Найти её можно в кабинете: «Мои книги» → «Открыть книгу». Войти:",
         p.url,
         "",
         "Если это были не вы — войдите по ссылке выше, нажмите «Выйти везде» в разделе «Безопасность» и ответьте на это письмо.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "invite") {
+    const p = params as MailParams["invite"];
+    return {
+      subject: `Вас пригласили соавтором книги — «Книга семьи»`,
+      text: [
+        "Здравствуйте!",
+        "",
+        p.masked
+          ? `${p.masked} приглашает вас соавтором семейной книги в «Книге семьи»: записывать рассказы родных, читать и править главы вместе.`
+          : "Вас пригласили соавтором семейной книги в «Книге семьи»: записывать рассказы родных, читать и править главы вместе.",
+        "",
+        `Код приглашения: ${p.code}`,
+        `Он действует ${p.days} дней и подходит только к этой почте.`,
+        "",
+        "Как принять: откройте страницу ниже, войдите по этой почте (пришлём код входа) и введите код приглашения — книга появится в «Мои книги».",
+        p.url,
+        "",
+        "Если вы не ждали приглашения — просто удалите письмо: без входа по вашей почте код никому не поможет.",
         "",
         "Книга семьи",
       ].join("\n"),
@@ -275,7 +305,7 @@ export class DevMailer extends LogMailer {
   override readonly mode = "dev" as const;
   override async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult> {
     await super.send(template, to, params);
-    return template === "login_code" || template === "email_change_code" ? { shown: (params as MailParams["login_code"]).code } : {};
+    return CODE_TEMPLATES.has(template) ? { shown: (params as MailParams["login_code"]).code } : {};
   }
 }
 
@@ -290,6 +320,11 @@ export class MemoryMailer implements Mailer {
   lastCode(to?: string): string | null {
     const m = [...this.sent].reverse().find((s) => s.template === "login_code" && (!to || s.to === to));
     return m ? (m.params as MailParams["login_code"]).code : null;
+  }
+  /** Т9: код приглашения, ушедший на этот адрес. */
+  lastInviteCode(to: string): string | null {
+    const m = [...this.sent].reverse().find((s) => s.template === "invite" && s.to === to);
+    return m ? (m.params as MailParams["invite"]).code : null;
   }
   /** Код смены почты, ушедший на этот адрес (S1в). */
   lastChangeCode(to: string): string | null {

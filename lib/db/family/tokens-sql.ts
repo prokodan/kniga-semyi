@@ -84,6 +84,58 @@ export class SqlTokenRows implements TokenRows {
     }
   }
 
+  async accountOf(id: string) {
+    try {
+      return (await this.db.selectFrom("family_tokens").select("account_id").where("id", "=", id).executeTakeFirst())?.account_id ?? null;
+    } catch (e) {
+      throw tableError("личная ссылка", e);
+    }
+  }
+
+  async insertMember(row: { id: string; family_id: string; token_hash: string; account_id: string }) {
+    try {
+      await this.db
+        .insertInto("family_tokens")
+        .values({ ...row, kind: "member" })
+        .onConflict((oc) => oc.column("token_hash").doNothing())
+        .execute();
+    } catch (e) {
+      throw tableError("запись личной ссылки", e);
+    }
+  }
+
+  async activeMember(familyId: string, accountId: string) {
+    try {
+      return await this.db
+        .selectFrom("family_tokens")
+        .select(COLS)
+        .where("family_id", "=", familyId)
+        .where("kind", "=", "member")
+        .where("account_id", "=", accountId)
+        .where("revoked_at", "is", null)
+        .execute();
+    } catch (e) {
+      throw tableError("личные ссылки", e);
+    }
+  }
+
+  async revokeMember(familyId: string, accountId: string, at: string) {
+    try {
+      const rows = await this.db
+        .updateTable("family_tokens")
+        .set({ revoked_at: at })
+        .where("family_id", "=", familyId)
+        .where("kind", "=", "member")
+        .where("account_id", "=", accountId)
+        .where("revoked_at", "is", null)
+        .returning("id")
+        .execute();
+      return rows.length;
+    } catch (e) {
+      throw tableError("отзыв личных ссылок", e);
+    }
+  }
+
   async setLegacy(familyId: string, token: string | null) {
     try {
       await this.db.updateTable("families").set({ access_token: token }).where("id", "=", familyId).execute();

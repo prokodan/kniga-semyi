@@ -1,5 +1,6 @@
 import { familyToken, ok } from "@/lib/interview/http";
-import { voiceFamily, voiceOn } from "@/lib/voice/family";
+import { requireFamilyLink } from "@/lib/authz/server";
+import { voiceOn, type VoiceFamily } from "@/lib/voice/family";
 import { upcomingLinks } from "@/lib/voice/upcoming";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,8 @@ export const dynamic = "force-dynamic";
 // клиент скачивает их, пока рассказчик отвечает, и играет без сети. Без session — приветствие и частые мостики.
 export async function GET(req: Request) {
   try {
-    const family = await voiceFamily(familyToken(req, null));
+    // #1016 п. 6: семья и право read по ссылке — lib/authz; нет права / ссылки — голос браузера, как раньше
+    const family = await requireFamilyLink(familyToken(req, null), "read").then((r): VoiceFamily => ({ id: r.familyId, labs: null }), () => null);
     if (!voiceOn(family)) return ok({ items: [] });
     const session = new URL(req.url).searchParams.get("session");
     const id = session && /^[0-9a-f-]{36}$/i.test(session) ? session : null;

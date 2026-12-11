@@ -1,5 +1,5 @@
 // I6: правка черновика — проверка цитаты и PATCH /api/stories/:id/edit в AI_MODE=mock без Supabase.
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
@@ -10,11 +10,26 @@ import { diffDraft, draftChanged, normalizeForMatch, quoteInText, quoteMatch } f
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo };
 
+// Т9 (#1016 п. 6): ручка проверяет ссылку через lib/authz — нужна настоящая семья в памяти (ссылка и id), а не «tok»
+const fam = { id: "fam-draft", token: "tok" };
+beforeAll(async () => {
+  const { getFamilyStore } = await import("@/lib/db/access");
+  const made = await getFamilyStore().createFamily({
+    name: "Черновик",
+    gift_date: null,
+    contact: null,
+    storyteller: { name: "Рассказчик", name_ko: null, birth_year: 1940, birth_place: null },
+    photo: null,
+  });
+  fam.id = made.family.id;
+  fam.token = made.family.access_token!;
+});
+
 function addStory(over: Partial<Story> = {}): Story {
   const now = new Date().toISOString();
   const s: Story = {
     id: `story-${Math.random().toString(36).slice(2)}`,
-    family_id: "fam-draft",
+    family_id: fam.id,
     storyteller_id: "st-1",
     session_id: null,
     parent_story_id: null,
@@ -43,7 +58,7 @@ function addStory(over: Partial<Story> = {}): Story {
   return s;
 }
 
-function patch(id: string, body: unknown, token: string | null = "tok") {
+function patch(id: string, body: unknown, token: string | null = fam.token) {
   return PATCH(
     new Request(`http://localhost/api/stories/${id}/edit`, {
       method: "PATCH",

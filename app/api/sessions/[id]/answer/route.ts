@@ -1,3 +1,5 @@
+import { errorResponse as authzError } from "@/app/api/_family/http";
+import { requireFamilyLink } from "@/lib/authz/server";
 import { z } from "zod";
 import { track } from "@/lib/analytics/track";
 import { interview, InterviewError } from "@/lib/interview";
@@ -28,6 +30,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const raw = await readJson(req);
     const token = familyToken(req, raw);
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
+    const denied = await requireFamilyLink(token, "record").then(() => null, authzError);
+    if (denied) return denied;
     const body = Body.parse(raw ?? {});
     const input = "text" in body ? { text: body.text } : { storyId: body.storyId };
     let res: Awaited<ReturnType<typeof interview.submitAnswer>>;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ok, readJson } from "@/lib/interview/http";
-import { voiceFamily, voiceOn } from "@/lib/voice/family";
+import { requireFamilyLink } from "@/lib/authz/server";
+import { voiceOn, type VoiceFamily } from "@/lib/voice/family";
 import { getVoiceStore } from "@/lib/voice/store";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,8 @@ const Body = z.object({
 export async function POST(req: Request) {
   try {
     const b = Body.parse(await readJson(req));
-    const family = await voiceFamily(b.token);
+    // #1016 п. 6: семья и право read по ссылке — lib/authz; нет права / ссылки — голос браузера, как раньше
+    const family = await requireFamilyLink(b.token, "read").then((r): VoiceFamily => ({ id: r.familyId, labs: null }), () => null);
     if (!voiceOn(family)) return ok({ ok: false });
     await getVoiceStore().addEvent({
       family_id: family.id,

@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { z } from "zod";
-import { getFamilyByToken } from "@/lib/db/access";
+import { requireFamilyActor } from "@/lib/authz/server";
 import { familyToken, ok, readJson } from "@/lib/interview/http";
 import { MAX_SERVER_WAIT_MS } from "@/lib/voice/synth";
 import { markWelcome, welcomeVoice } from "@/lib/welcome/server";
@@ -20,7 +20,8 @@ const Body = z.object({
 export async function POST(req: Request) {
   const raw = await readJson(req);
   const token = familyToken(req, raw);
-  const view = token ? await getFamilyByToken(token) : null;
+  // #1016 п. 6: семья по ссылке и право read — lib/authz; нет ссылки / неверная — 404, как раньше
+  const view = token ? await requireFamilyActor(token, "read").then((r) => r.view, () => null) : null;
   if (!view || !view.storyteller) return ok({ error: "not_found" }, 404);
   const parsed = Body.safeParse(raw ?? {});
   if (!parsed.success) return ok({ error: "bad_request" }, 400);

@@ -8,11 +8,14 @@
 // /extras, /consent, /chapter?token=, /api/books/…/pdf?token=) — это kind «family». Киоск и кабинет центра показывают
 // ссылку семьи киоска повторно (QR на экране сессии, ссылки архива) — kind «kiosk»: её токен выводится из id строки
 // family_tokens и перца (derivedLinkToken), поэтому показать её снова можно, не храня открытый текст.
+// Т9 (#1081, флаг accounts_v1): личная ссылка участника с аккаунтом — kind «member» (family_tokens.account_id): кабинет
+// открывает книгу по ней, права — роль участника (family_members), а не ссылки семьи; убрали участника — строка отозвана.
+// Токен выводится из id строки (memberLinkToken), как у киоска.
 // Служебные вызовы (kick, repair-chapters) идут не с токеном семьи, а с systemToken: HMAC(CRON_SECRET, id семьи) —
 // в базе его нет, проверяется пересчётом (lib/db/tokens.ts → familyMatchesToken).
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export const TOKEN_KINDS = ["family", "kiosk"] as const;
+export const TOKEN_KINDS = ["family", "kiosk", "member"] as const;
 export type TokenKind = (typeof TOKEN_KINDS)[number];
 
 /** Минимальная длина TOKEN_PEPPER. Короче — считаем, что перца нет (старый режим), /api/health скажет почему. */
@@ -45,6 +48,11 @@ export function newToken(): string {
 /** Токен ссылки киоска / центра: выводится из id строки family_tokens — показать снова можно, хранить не нужно. */
 export function derivedLinkToken(pepper: string, rowId: string): string {
   return createHmac("sha256", pepper).update(`kiosk-link:${rowId}`, "utf8").digest("hex");
+}
+
+/** Т9: личная ссылка участника — выводится из id строки family_tokens вида member (показать снова можно, хранить не нужно). */
+export function memberLinkToken(pepper: string, rowId: string): string {
+  return createHmac("sha256", pepper).update(`member-link:${rowId}`, "utf8").digest("hex");
 }
 
 /** Служебный токен для вызовов сервера к /api/stories/:id/process (kick, repair-chapters). В базе не хранится. */

@@ -1,3 +1,5 @@
+import { errorResponse as authzError } from "@/app/api/_family/http";
+import { requireFamilyLink } from "@/lib/authz/server";
 import { routesDbRepo } from "@/lib/db/api";
 import { familyRefByToken } from "@/lib/db/access";
 import { interview } from "@/lib/interview";
@@ -30,6 +32,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const { id } = await ctx.params;
     const token = familyToken(req, null) ?? new URL(req.url).searchParams.get("token") ?? undefined;
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
+    const denied = await requireFamilyLink(token, "read").then(() => null, authzError);
+    if (denied) return denied;
     const found = await load(id, token);
     if (!found) return ok({ waiting: null });
     const wait = followupWait(found.session, found.story);
@@ -53,6 +58,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
     const token = familyToken(req, await readJson(req));
     if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
+    const denied = await requireFamilyLink(token, "record").then(() => null, authzError);
+    if (denied) return denied;
     const found = await load(id, token);
     if (!found) return ok({ error: "not_found", message: "Глава не найдена" }, 404);
     const wait = followupWait(found.session, found.story);

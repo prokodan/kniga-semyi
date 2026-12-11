@@ -6,11 +6,15 @@ const NEEDS: Need[] = ["read", "record", "edit", "pay", "settings", "manage_memb
 
 // ok · O — нужен владелец · R — нужен код ещё раз · F — роли не хватает
 const TABLE: [string, FamilyActor, string][] = [
-  ["ссылка семьи (гость = редактор)", { via: "link" }, "ok ok ok ok O O O O O"],
+  ["ссылка семьи, книга без владельца (гость = редактор)", { via: "link" }, "ok ok ok ok O O O O O"],
+  // Т9: у книги с владельцем ссылка — рассказчик
+  ["ссылка семьи, у книги есть владелец (рассказчик)", { via: "link", narrator: true }, "ok ok ok O O O O O O"],
   ["владелец, код свежий", { via: "account", role: "owner", fresh: true }, "ok ok ok ok ok ok ok ok ok"],
   ["владелец, код старый", { via: "account", role: "owner", fresh: false }, "ok ok ok ok ok R R R R"],
-  ["редактор", { via: "account", role: "editor", fresh: true }, "ok ok ok ok O O O O O"],
-  ["читатель", { via: "account", role: "viewer", fresh: true }, "ok F F F O O O O O"],
+  // Т9: соавтор — без оплаты и удаления; приглашения и экспорт — со свежим кодом
+  ["соавтор (editor)", { via: "account", role: "editor", fresh: true }, "ok ok ok O O ok O ok O"],
+  ["соавтор (editor), код старый", { via: "account", role: "editor", fresh: false }, "ok ok ok O O R O R O"],
+  ["читатель", { via: "account", role: "viewer", fresh: true }, "ok F F O O O O O O"],
 ];
 const CODE = { ok: "ok", O: "need_owner", R: "need_reauth", F: "forbidden" } as const;
 

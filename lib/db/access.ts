@@ -386,6 +386,44 @@ export async function familyLinkRevoked(token: string | null | undefined): Promi
   return b ? familyTokens(b).isRevoked(token).catch(() => false) : false;
 }
 
+/**
+ * Т9 (#1081): ссылка по токену — семья, вид ссылки и аккаунт личной ссылки участника. Для lib/authz: личная ссылка (member) даёт
+ * роль участника, ссылка семьи — рассказчика. null — ссылки нет / отозвана / книга удаляется. Без базы — ссылка семьи из памяти.
+ */
+export async function linkByToken(token: string | null | undefined): Promise<{ familyId: string; kind: string; accountId: string | null } | null> {
+  const box = openRegionScope();
+  if (!token || !isTokenShape(token)) return null;
+  await enterTokenRegion(box, token);
+  const b = familyBackend();
+  if (!b) {
+    const id = (await getFamilyStore().getFamilyByToken(token))?.family.id ?? null;
+    return id ? { familyId: id, kind: "family", accountId: null } : null;
+  }
+  const hit = await familyTokens(b).resolve(token);
+  if (!hit || !("familyId" in hit) || !(await notDeleting(hit.familyId))) return null;
+  return { familyId: hit.familyId, kind: hit.kind ?? "family", accountId: hit.accountId ?? null };
+}
+
+/**
+ * Т9 (#1081): личная ссылка участника для кабинета («Открыть книгу» по членству). Режим legacy или нет базы — ссылка семьи
+ * для повторного показа, как было до Т9 (serviceLinkToken). Вызывающий сам проверяет, что аккаунт — участник книги.
+ */
+export async function memberLinkToken(familyId: string, accountId: string): Promise<string | null> {
+  const b = familyBackend();
+  if (!b) return serviceLinkToken(familyId);
+  const token = await familyTokens(b).memberToken(familyId, accountId);
+  if (!token) return serviceLinkToken(familyId);
+  const h = tokenHmac(token);
+  if (h) await indexTokenHash(h, familyId, familyRegion()); // А2г-2: личная ссылка — тоже в token_index
+  return token;
+}
+
+/** Т9: участника убрали — его личные ссылки в книге отозваны. Без базы — ничего. */
+export async function revokeMemberLinks(familyId: string, accountId: string): Promise<number> {
+  const b = familyBackend();
+  return b ? familyTokens(b).revokeMember(familyId, accountId) : 0;
+}
+
 /** Ссылка семьи для киоска и кабинета центра (показывается повторно). null — семьи нет. */
 export async function serviceLinkToken(familyId: string): Promise<string | null> {
   const b = familyBackend();
