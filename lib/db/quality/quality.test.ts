@@ -469,11 +469,12 @@ describe("qualityRepoOrNull() / digestRepoOrNull(): выбор адаптера"
     expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*" })).toEqual({ bank: null, digest: null });
   });
 
-  it("Production (область quality: prod false) и e2e «как в проде» — supabase-js, даже с DATABASE_URL", async () => {
-    const want = { bank: "SupabaseQualityRepo", digest: "SupabaseDigestRepo" };
-    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toEqual(want);
-    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toEqual(want);
-    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toEqual(want);
+  it("В1: Production и e2e «как в проде» (quality: prod true) — Kysely с DATABASE_URL, без него — supabase-js", async () => {
+    const sql = { bank: "SqlQualityRepo", digest: "SqlDigestRepo" };
+    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toEqual(sql);
+    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toEqual(sql);
+    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toEqual(sql);
+    expect(await pick({ VERCEL_ENV: "production", ...SB })).toEqual({ bank: "SupabaseQualityRepo", digest: "SupabaseDigestRepo" });
   });
 });
 
