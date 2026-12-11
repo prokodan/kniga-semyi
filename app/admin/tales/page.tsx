@@ -15,7 +15,7 @@ import { flag } from "@/lib/flags";
 import { canSeeFamily, familyTitle, HIDDEN_TEXT } from "@/lib/privacy/label";
 import { adminTalePlans, type AdminTalePlan } from "@/lib/tale";
 import { adminPrivacy } from "../_lib/privacy";
-import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
+import { isLab, isAdminConfigured } from "../ai/_lib/session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сказки · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -41,7 +41,7 @@ const blockRu = (b: string | null) => BLOCKS.find((x) => x.id === b)?.ru ?? "—
 const tau = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
 export default async function TalesPage() {
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   let tales: AdminTalePlan[] = [];
   let error: string | null = null;
   const names = new Map<string, string>();

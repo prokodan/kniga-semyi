@@ -22,6 +22,12 @@ export const LOG_ACTION_RU: Record<string, string> = {
   delete_cancel: "отменил удаление книги",
   export: "собрал архив книги",
   open_grant: "открыл данные книги",
+  // А5-1 (staff_v1): break-glass — запрос, открытие на 60 минут после подтверждения, закрытие; переезд в другой регион
+  grant_request: "запросил доступ к данным книги",
+  grant_open: "открыл данные книги (имена, ссылки, тексты) на 60 минут — с подтверждением",
+  grant_close: "закрыл доступ к данным книги",
+  grant_cancel: "запрос доступа отменён — данные не открывались",
+  move_request: "запустил переезд книги в другой регион хранения",
 };
 
 /** Причины удаления по обращению (оператор в /admin) — коды access_log.reason_code. */
@@ -58,7 +64,9 @@ export function resourceRu(resource: string | null): string | null {
   const order = /^order:(\d+)$/.exec(resource);
   if (order) return `заказ № ${order[1]}`;
   if (resource === "family") return "книга целиком";
-  if (resource.startsWith("admin:")) return "имена, ссылки и тексты книги";
+  if (resource.startsWith("admin:") || resource.startsWith("break-glass:")) return "имена, ссылки и тексты книги";
+  const move = /^region:([a-z0-9]+)->([a-z0-9]+)$/.exec(resource);
+  if (move) return `регион хранения ${move[1]} → ${move[2]}`;
   return null;
 }
 

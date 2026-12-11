@@ -11,7 +11,9 @@ import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { AccessError, familyIdByToken, getFamilyStore, linkByToken, type FamilyView } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { REVEAL_COOKIE } from "@/lib/privacy/reveal";
-import { centerActorFrom, kioskActorFrom, staffActorFrom } from "./actor";
+import { currentStaff, pinFallbackOn, staffGrants, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
+import { staffActor, staffCenterActor } from "@/lib/staff/types";
+import { centerActorFrom, kioskActorFrom, pinActorUnderStaff, staffActorFrom } from "./actor";
 import { can, VERDICT_MESSAGE } from "./can";
 import { CENTER_ORG, type Actor, type FamilyAction, type Need, type Verdict } from "./types";
 
@@ -33,13 +35,31 @@ export function authzStatus(e: AuthzError): number {
   return e.verdict === "no_actor" || e.verdict === "need_reauth" ? 401 : 403;
 }
 
-/** Кто пришёл в раздел сотрудников / центра / киоска (или null). */
+/**
+ * Кто пришёл в раздел сотрудников / центра / киоска (или null).
+ * А5-1 (staff_v1): сначала сотрудник, вошедший кодом на почту (staff), потом PIN как запасной вход (ADMIN_PIN_FALLBACK=off
+ * снимает). Как только в staff есть активный суперадмин, PIN содержимого семей не открывает — только break-glass сотрудника
+ * (гранты из break_glass_grants); пока суперадминов нет — PIN как раньше (иначе суперадминку не завести).
+ */
 export async function actorFor(realm: Realm): Promise<Actor | null> {
   const jar = await cookies();
   if (realm === "staff") {
-    return staffActorFrom({ adminPin: env.adminPin(), session: jar.get(ADMIN_COOKIE)?.value, reveal: jar.get(REVEAL_COOKIE)?.value });
+    const st = await currentStaff();
+    if (st) {
+      const a = staffActor(st.row, st.row.role === "superadmin" ? await staffGrants(st.row.id) : []);
+      if (a) return a;
+    }
+    if (!pinFallbackOn()) return null;
+    const pin = staffActorFrom({ adminPin: env.adminPin(), session: jar.get(ADMIN_COOKIE)?.value, reveal: jar.get(REVEAL_COOKIE)?.value });
+    if (!staffOn() || !pin) return pin;
+    return (await staffHasSuperadmin()) ? pinActorUnderStaff(pin) : pin;
   }
-  if (realm === "center") return centerActorFrom({ centerPin: centerPin(), session: jar.get(CENTER_COOKIE)?.value });
+  if (realm === "center") {
+    const pin = centerActorFrom({ centerPin: centerPin(), session: jar.get(CENTER_COOKIE)?.value });
+    if (pin) return pin;
+    const st = await currentStaff();
+    return st ? staffCenterActor(st.row) : null;
+  }
   return kioskActorFrom({ kioskPin: env.kioskPin(), session: jar.get(KIOSK_COOKIE)?.value, volunteerId: jar.get(KIOSK_VOLUNTEER_COOKIE)?.value });
 }
 

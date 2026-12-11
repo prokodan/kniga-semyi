@@ -21,7 +21,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
 import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, ttsFirstProvider, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
-import { isAdmin } from "../ai/_lib/session";
+import { isLab } from "../ai/_lib/session";
 
 const PATH = "/admin/voice";
 
@@ -31,7 +31,7 @@ function back(message: string, kind: "ok" | "err" = "ok", anchor = "voice", extr
 }
 
 async function guard(): Promise<void> {
-  if (!(await isAdmin())) redirect("/admin");
+  if (!(await isLab())) redirect("/admin");
 }
 
 /** Выбрать голос из кандидатов (модель + голос; стиль — прежний). Библиотека и живой синтез — только им (#593). */
@@ -66,7 +66,7 @@ export async function saveStyleAction(fd: FormData): Promise<void> {
  * (новые дубли, без кэша). Её зовёт кнопка «Синтезировать и замерить» — по кандидату за вызов (функция живёт 60 с).
  */
 export async function measureAction(input: { key: string; fresh?: boolean }): Promise<{ median: number | null; samples: number; failed: number } | { error: string }> {
-  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  if (!(await isLab())) return { error: "Нужен вход в админку." };
   try {
     const r = await measureCandidate(input.key, { fresh: Boolean(input.fresh) });
     revalidatePath(PATH);
@@ -78,7 +78,7 @@ export async function measureAction(input: { key: string; fresh?: boolean }): Pr
 
 /** Одна пачка генерации библиотеки — её зовёт кнопка «Сгенерировать библиотеку», пока remaining > 0. */
 export async function libraryBatchAction(): Promise<{ total: number; ready: number; remaining: number; failed: number } | { error: string }> {
-  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  if (!(await isLab())) return { error: "Нужен вход в админку." };
   try {
     const r = await generateLibraryBatch({ maxTexts: 4 });
     revalidatePath(PATH);
@@ -93,7 +93,7 @@ export async function libraryBatchAction(): Promise<{ total: number; ready: numb
  * Тот же секрет, что у таймеров (CRON_SECRET). Запуск уже идёт — просто показываем его; прерван — продолжаем.
  */
 export async function startLibraryServerAction(takes = 3): Promise<JobView | { error: string }> {
-  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  if (!(await isLab())) return { error: "Нужен вход в админку." };
   const secret = env.cronSecret();
   if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем. Ниже — запасная кнопка «из этой вкладки»." };
   try {
@@ -108,7 +108,7 @@ export async function startLibraryServerAction(takes = 3): Promise<JobView | { e
 
 /** Состояние серверной генерации — страница опрашивает, пока запуск идёт. */
 export async function libraryServerStatusAction(): Promise<JobView | { error: string }> {
-  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  if (!(await isLab())) return { error: "Нужен вход в админку." };
   try {
     return await jobView(await getLibraryJob());
   } catch (e) {
@@ -117,7 +117,7 @@ export async function libraryServerStatusAction(): Promise<JobView | { error: st
 }
 
 export async function stopLibraryServerAction(): Promise<JobView | { error: string }> {
-  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  if (!(await isLab())) return { error: "Нужен вход в админку." };
   try {
     const job = await stopLibraryJob();
     revalidatePath(PATH);
@@ -144,7 +144,7 @@ export async function regenerateAction(fd: FormData): Promise<void> {
  * опрашивает libraryServerStatusAction и показывает ход «готово N из M, ошибок K».
  */
 export async function resynthMismatchedAction(): Promise<{ n: number; job: JobView | null } | { error: string }> {
-  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  if (!(await isLab())) return { error: "Нужен вход в админку." };
   const secret = env.cronSecret();
   if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем." };
   try {
@@ -166,7 +166,7 @@ export async function resynthMismatchedAction(): Promise<{ n: number; job: JobVi
  * трогаются; прерванный запуск продолжается с места. Раунд не меняем: дубли и выбор — те же.
  */
 export async function resynthRetryAction(): Promise<JobView | { error: string }> {
-  if (!(await isAdmin())) return { error: "Нужен вход в админку." };
+  if (!(await isLab())) return { error: "Нужен вход в админку." };
   const secret = env.cronSecret();
   if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем." };
   try {
@@ -196,7 +196,7 @@ export async function fillWordsAction(fd: FormData): Promise<void> {
 
 /** Правка «как произносить» руками (source manual — автоматика больше не трогает). */
 export async function saveWordAction(input: { family: string; word: string; say: string }): Promise<{ ok: boolean; message: string }> {
-  if (!(await isAdmin())) return { ok: false, message: "Нужен вход в админку." };
+  if (!(await isLab())) return { ok: false, message: "Нужен вход в админку." };
   const say = plusToStress(input.say.trim());
   if (!/^[0-9a-f-]{36}$/i.test(input.family) || !input.word.trim() || !say || say.length > 80) return { ok: false, message: "Пустая или слишком длинная форма." };
   const store = getVoiceStore();
@@ -212,7 +212,7 @@ export async function saveWordAction(input: { family: string; word: string; say:
 
 /** «▶ послушать» слово семьи — ссылка на синтез формы произношения. */
 export async function listenWordAction(input: { family: string; say: string }): Promise<{ url: string | null; message?: string }> {
-  if (!(await isAdmin())) return { url: null, message: "Нужен вход в админку." };
+  if (!(await isLab())) return { url: null, message: "Нужен вход в админку." };
   if (!/^[0-9a-f-]{36}$/i.test(input.family) || !input.say.trim()) return { url: null, message: "Нет формы." };
   try {
     const url = await wordClip(input.family, plusToStress(input.say.trim()).slice(0, 80));

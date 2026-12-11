@@ -72,6 +72,12 @@ export const SQL_AREAS = {
    * и id, без ПД. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом regions_v1.
    */
   regionIndex: { prod: true, chat: "А2г-2" },
+  /**
+   * А5-1: суперадминка — staff, break_glass_grants, выбор провайдеров (app_settings, ключи platform.*), запись region_defaults
+   * (lib/db/staff). Без ПД (почта сотрудника — HMAC и шифртекст). Новая область без прежнего пути — сразу prod: true;
+   * сама функция закрыта флагом staff_v1.
+   */
+  staff: { prod: true, chat: "А5-1" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

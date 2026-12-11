@@ -24,6 +24,11 @@ export function staffActorFrom(i: { adminPin: string | undefined; session: strin
   return { kind: "superadmin", staffId: pinStaffId(i.session!), via: "pin", grants: [...revealedSet(i.adminPin, i.reveal, now)] };
 }
 
+/** А5-1 (staff_v1): суперадмин по запасному PIN — без раскрытий ks_reveal (содержимое семьи — только break-glass сотрудника). */
+export function pinActorUnderStaff(a: Actor | null): Actor | null {
+  return a && a.kind === "superadmin" ? { ...a, grants: [] } : a;
+}
+
 export function centerActorFrom(i: { centerPin: string | undefined; session: string | undefined; now?: Date }): Actor | null {
   if (!verifyCenterToken(i.centerPin, i.session, i.now ?? new Date())) return null;
   return { kind: "center", orgId: CENTER_ORG, role: "org_admin", via: "pin" };

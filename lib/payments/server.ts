@@ -21,6 +21,8 @@ import { PRODUCT_TITLES, type Plan, type SoonExtra } from "./plans";
 import { matchCommunityCode, parseCommunityCodes } from "./pricing";
 import { LANG_EXTRA_KZT } from "./index";
 import { createDemoProvider, type DemoProvider } from "./providers/demo";
+import { effectivePayProvider, PAY_PROVIDER_SETTING } from "./registry";
+import { platformStore } from "@/lib/db/staff";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
@@ -80,7 +82,8 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
   const svc = createPayments({
     store,
     providers: { demo },
-    defaultProvider: name,
+    // А5-1 (staff_v1): выбор суперадминки («Провайдеры») — только зарегистрированный адаптер; сбой чтения — PAY_PROVIDER
+    defaultProvider: flag("staff_v1") ? () => payProviderNow() : name,
     priceBook: (at) => loadPriceBook(store, at),
     // S3d: после оплаты — событие order_paid, письмо-чек и строка в бот (живые), тревога «двойная оплата»
     onPaid: (order) =>
@@ -92,6 +95,14 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     alert: async (_key, text) => void (await sendAccessAlert(text)),
   });
   return { ...svc, store, demo };
+}
+
+/** Провайдер новых заказов сейчас: выбор суперадминки → PAY_PROVIDER → demo (lib/payments/registry.ts). */
+export async function payProviderNow(): Promise<string> {
+  const choice = await platformStore()
+    ?.getSetting(PAY_PROVIDER_SETTING)
+    .catch(() => null);
+  return effectivePayProvider(choice, process.env.PAY_PROVIDER);
 }
 
 /** Код общины → скидка; null — пусто или не подошёл. */

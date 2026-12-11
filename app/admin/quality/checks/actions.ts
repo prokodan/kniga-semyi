@@ -6,7 +6,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { qrSvg } from "@/lib/book/qr";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
-import { isAdmin } from "@/app/admin/ai/_lib/session";
+import { isLab } from "@/app/admin/ai/_lib/session";
 import { isReviewPair } from "@/app/admin/reviews/_lib/core";
 import { isCheckKind, isUiLang } from "./_lib/core";
 import { CheckLinkError, checkStore, createCheckLink } from "./_lib/store";
@@ -24,7 +24,7 @@ const str = (fd: FormData, k: string) => {
 const PATH = "/admin/quality/checks";
 
 export async function createCheckAction(_prev: CreateCheckState, fd: FormData): Promise<CreateCheckState> {
-  if (!(await isAdmin())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
   if (!flag("quality_loop")) return { kind: "err", message: "Вкладка включается флагом quality_loop (превью / staging)." };
   const pair = str(fd, "pair");
   const kind = str(fd, "kind");
@@ -50,7 +50,7 @@ export async function createCheckAction(_prev: CreateCheckState, fd: FormData): 
 }
 
 export async function revokeCheckAction(fd: FormData): Promise<void> {
-  if (!(await isAdmin())) return;
+  if (!(await isLab())) return;
   const id = str(fd, "id");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   await checkStore().store.revoke(id);

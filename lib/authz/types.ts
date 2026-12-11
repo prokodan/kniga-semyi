@@ -6,8 +6,10 @@
 //                 права редактора (Р7, переходный период — пока книгу не привяжут к аккаунту);
 //   member      — аккаунт в семье (family_members, S1б, флаг accounts_v1); fresh — код не старше 10 минут;
 //   center      — CENTER_PIN → администратор центра; KIOSK_PIN → волонтёр (одна организация — АКНЦ);
-//   operator    — пока ни один вход не даёт эту роль: заготовка под учётные записи staff (волна А5);
-//   superadmin  — ADMIN_PIN; grants — семьи, раскрытые по break-glass (cookie ks_reveal, А1е);
+//   operator    — сотрудник поддержки: staff.role = support (А5-1, флаг staff_v1, вход кодом на почту);
+//   lab         — сотрудник «Лаборатории»: staff.role = lab (А5-1) — обезличенные панели и инструменты команды, без семей;
+//   superadmin  — ADMIN_PIN (запасной вход) или staff.role = superadmin (А5-1); grants — семьи, открытые по break-glass:
+//                 без staff_v1 — cookie ks_reveal (А1е, 15 мин), с staff_v1 — подтверждённые гранты break_glass_grants (60 мин);
 //   system      — фоновые задачи (CRON_SECRET, служебный токен) — в таблице прав, ручки пока проверяют секрет сами.
 
 export type FamilyRole = "owner" | "editor" | "viewer";
@@ -21,8 +23,9 @@ export const CENTER_ORG = "aknc";
 export type Actor =
   | { kind: "link"; familyId: string; narrator?: boolean }
   | { kind: "member"; familyId: string; role: FamilyRole; accountId: string; fresh: boolean }
-  | { kind: "center"; orgId: string; role: OrgRole; via: "pin"; volunteerId?: string | null }
+  | { kind: "center"; orgId: string; role: OrgRole; via: "pin" | "staff"; volunteerId?: string | null }
   | { kind: "operator"; staffId: string; via: "pin" | "staff" }
+  | { kind: "lab"; staffId: string; via: "staff" }
   | { kind: "superadmin"; staffId: string; via: "pin" | "staff"; grants: readonly string[] }
   | { kind: "system"; job: string };
 
@@ -61,6 +64,9 @@ export const SERVICE_ACTIONS = [
   "refund", // возврат заказа
   "open_grant", // break-glass: раскрыть одну семью
   "lab", // Ф2: «Лаборатория» админки — главы сборщика, качество, носители, ИИ, голос, сказки (инструменты команды)
+  "approve_grant", // А5-1: подтвердить break-glass другого суперадмина (или свой — если суперадмин один, через 10 мин)
+  "staff_manage", // А5-1: сотрудники и роли
+  "platform_manage", // А5-1: провайдеры (ИИ, оплата, почта) и регион по умолчанию по стране
 ] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 

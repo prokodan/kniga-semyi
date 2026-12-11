@@ -6,7 +6,7 @@ import { btnCls, btnGhostCls, fmtTime, inputCls, Notice } from "@/components/adm
 import { getAiMode } from "@/lib/env";
 import { login, logout } from "./actions";
 import { loadAdminData, type AdminData } from "./_lib/data";
-import { isAdmin, isAdminConfigured } from "./_lib/session";
+import { isLab, isAdminConfigured } from "./_lib/session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "ИИ · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -36,7 +36,7 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Sear
     );
   }
 
-  if (!(await isAdmin())) {
+  if (!(await isLab())) {
     return (
       <Shell>
         {err ? <Notice tone="err">{err}</Notice> : null}

@@ -28,6 +28,11 @@ import { printStageAction } from "./print-action";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { flag } from "@/lib/flags";
+import { allowed } from "@/lib/authz/server";
+import { currentStaff, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
+import { activeRegions } from "@/lib/regions";
+import { moveFamilyService, moveStatusLine } from "@/lib/regions/move-bridge";
+import { moveFamilyAction } from "./move-action";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -162,6 +167,14 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
     console.error("[admin/families]", e instanceof Error ? e.message : e);
   }
   const list = all ? filterAdminFamilies(all, view, hideDemo) : [];
+  // А5-1 (staff_v1): данные семьи — break-glass (после первого суперадмина в staff); «Перевезти семью» — суперадмину
+  const staff = staffOn();
+  const breakGlass = staff && (await staffHasSuperadmin());
+  // кнопку видит суперадмин, вошедший кодом на почту (по запасному PIN переезд не запускается — нужен свежий код)
+  const canMove = staff && (await currentStaff())?.row.role === "superadmin" && (await allowed("staff", { action: "move", family: { id: list[0]?.id ?? "" } }));
+  const mover = moveFamilyService();
+  const moves = canMove && mover ? new Map(await Promise.all(list.map(async (f) => [f.id, await mover.status(f.id).catch(() => null)] as const))) : null;
+  const regions = activeRegions().map((r) => r.id);
   const t = totals(list);
   const returnTo = href(view, hideDemo);
   const ok = typeof sp.ok === "string" ? sp.ok : null;
@@ -271,6 +284,8 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
             <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
               refundAction={refundOrderAction}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
+              breakGlass={breakGlass}
+              move={canMove ? { action: moveFamilyAction, regions, status: moveStatusLine(Boolean(mover), moves?.get(f.id) ?? null) } : undefined}
             />
           ))}
         </ul>

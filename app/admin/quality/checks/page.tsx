@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnGhostCls } from "@/components/admin/ui";
 import { flag } from "@/lib/flags";
 import { REVIEW_PAIRS } from "@/lib/types";
-import { isAdmin, isAdminConfigured } from "@/app/admin/ai/_lib/session";
+import { isLab, isAdminConfigured } from "@/app/admin/ai/_lib/session";
 import { linkStatus, paragraphs } from "@/app/admin/reviews/_lib/core";
 import { itemState, linkPhase, progressCount, type ItemState } from "./_lib/core";
 import { materialTags } from "./_lib/materials";
@@ -45,7 +45,7 @@ function statesOf(b: CheckBundle): ItemState[] {
 }
 
 export default async function QualityChecksPage() {
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
 
   if (!flag("quality_loop")) return null; // layout сам показывает «выключено на этом окружении»
 

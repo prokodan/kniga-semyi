@@ -9,7 +9,7 @@ import { flag } from "@/lib/flags";
 import { cleanFocus, cleanTags, defaultPack, validateManualPersona, validateManualText } from "@/lib/quality/core";
 import { generateBank } from "@/lib/quality/generate";
 import { NUANCE_TAGS, isQualityPair, type QualityKind, type QualityPair } from "@/lib/quality/types";
-import { isAdmin } from "../ai/_lib/session";
+import { isLab } from "../ai/_lib/session";
 import { QUALITY_RUN_WORKFLOW, qualityRepo } from "./_lib/store";
 
 const str = (fd: FormData, k: string) => {
@@ -25,7 +25,7 @@ function back(pair: string, msg: string, tone: "ok" | "err" = "ok"): never {
 
 async function guard(fd: FormData): Promise<QualityPair> {
   const pair = str(fd, "pair");
-  if (!(await isAdmin())) redirect("/admin");
+  if (!(await isLab())) redirect("/admin");
   if (!flag("quality_loop")) back(pair, "Контур качества выключен (флаг quality_loop).", "err");
   if (!isQualityPair(pair)) back("ru-ko", "Выберите языковую пару.", "err");
   return pair;

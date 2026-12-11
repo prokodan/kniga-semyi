@@ -87,7 +87,7 @@
 5. **Проверка:** `/api/health` → `regions.registry` — у kz1 `status: active`, `configured: true`; превью с
    `FLAGS_ON=regions_v1` и тестовой семьёй, у которой `data_region = 'kz1'` (только staging): запись, глава, файлы — в базе и бакетах kz1.
 6. **Новые семьи KZ → kz1:** `update region_defaults set region_id = 'kz1', updated_at = now() where country = 'KZ'` —
-   до суперадминки (А5) SQL-ом через workflow с подтверждением; после — кнопкой.
+   с А5-1 (флаг `staff_v1`) — суперадмин в `/admin/regions` → «Регион по умолчанию по стране» (только активные регионы, строка в бот).
 7. **Старые семьи KZ** остаются в eu, пока их не перевезут (§4).
 
 ## 4. Как будет работать «перевезти» (А6)

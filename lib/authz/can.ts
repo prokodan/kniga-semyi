@@ -40,6 +40,8 @@ const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings",
 /** Оператор поддержки: действия без содержимого (ADR 0003 §2, AUTH.md §6–§7). */
 const OPERATOR_FAMILY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["manage_links", "transfer_owner", "delete"]);
 const OPERATOR_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "service_manage", "refund"]);
+/** А5-1: сотрудник «Лаборатории» — обезличенные панели и инструменты команды; семей, денег и break-glass нет. */
+const LAB_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "lab"]);
 
 /** Фоновые задачи: конвейер, сборщик, удаление, переезд. */
 const SYSTEM_FAMILY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "delete", "move"]);
@@ -82,8 +84,12 @@ function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdic
     }
     case "operator":
       return OPERATOR_FAMILY.has(action) ? "ok" : "forbidden";
+    case "lab":
+      return "forbidden";
     case "superadmin":
       if (OPERATOR_FAMILY.has(action)) return "ok";
+      // А5-1: «Перевезти семью» — суперадмин с причиной (содержимого не открывает; копирует задача system, А6)
+      if (action === "move") return "ok";
       if (action === "read") return actor.grants.includes(family.id.toLowerCase()) ? "ok" : "need_grant";
       return "forbidden";
     case "system":
@@ -99,6 +105,7 @@ function onOrg(actor: Actor, action: OrgAction, org: string): Verdict {
 function onService(actor: Actor, action: ServiceAction): Verdict {
   if (actor.kind === "superadmin") return "ok";
   if (actor.kind === "operator") return OPERATOR_SERVICE.has(action) ? "ok" : "forbidden";
+  if (actor.kind === "lab") return LAB_SERVICE.has(action) ? "ok" : "forbidden";
   return "forbidden";
 }
 

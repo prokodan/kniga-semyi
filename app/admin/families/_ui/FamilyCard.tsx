@@ -177,6 +177,61 @@ function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: s
   );
 }
 
+/** А5-1 (staff_v1): break-glass вместо «Показать данные семьи» — ссылка на запрос с причиной в «Доступ к семье». */
+function BreakGlassLink({ f }: { f: AdminFamily }) {
+  return (
+    <a className="flex min-h-12 items-center text-sm underline-offset-4 hover:underline" href={`/admin/access?family=${f.id}`} data-break-glass={f.id}>
+      Запросить доступ к данным семьи (break-glass) →
+    </a>
+  );
+}
+
+/** А5-1 (staff_v1): «Перевезти семью» — суперадмин, с причиной; статус переезда (сервис — А6-1, пока «недоступно»). */
+function MoveForm({ f, returnTo, action, regions, status }: { f: AdminFamily; returnTo: string; action: Action; regions: readonly string[]; status: string }) {
+  return (
+    <details className="disclosure text-sm" data-move={f.id}>
+      <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Перевезти семью</summary>
+      <form action={action} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
+        <input type="hidden" name="family" value={f.id} />
+        <input type="hidden" name="return" value={returnTo} />
+        <p className="text-ink-soft" data-move-status>
+          {status}
+        </p>
+        <label className="flex flex-col gap-1">
+          Куда
+          <select name="to" required className={inputCls}>
+            {regions.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Причина
+          <select name="reason" required defaultValue="" className={inputCls}>
+            <option value="" disabled>
+              Выберите причину…
+            </option>
+            {REASON_CODES.map((c) => (
+              <option key={c} value={c}>
+                {REASON_RU[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Номер обращения (необязательно; без имён и контактов)
+          <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
+        </label>
+        <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-ink bg-ink px-4 text-paper">
+          Перевезти
+        </button>
+      </form>
+    </details>
+  );
+}
+
 export function FamilyCard({
   f,
   returnTo,
@@ -186,6 +241,8 @@ export function FamilyCard({
   refundAction,
   deleteAction,
   labsOpen = false,
+  breakGlass = false,
+  move,
 }: {
   f: AdminFamily;
   returnTo: string;
@@ -199,6 +256,10 @@ export function FamilyCard({
   deleteAction?: Action;
   /** #871: блок «Флаги семьи» раскрыт (после действия с флагом этой семьи) */
   labsOpen?: boolean;
+  /** А5-1 (staff_v1): данные семьи — только break-glass (вместо «Показать данные семьи» на 15 мин) */
+  breakGlass?: boolean;
+  /** А5-1 (staff_v1): «Перевезти семью» — суперадмин; нет — кнопки нет */
+  move?: { action: Action; regions: readonly string[]; status: string };
 }) {
   const b = BOOK[f.book.status];
   // какие флаги действуют у семьи на этом окружении (окружение + флаги «всем» + labs с «!»)
@@ -274,9 +335,12 @@ export function FamilyCard({
             Словарь имён
           </a>
         </div>
+      ) : breakGlass ? (
+        <BreakGlassLink f={f} />
       ) : (
         <RevealForm f={f} returnTo={returnTo} revealAction={revealAction} />
       )}
+      {move && !f.isDemo ? <MoveForm f={f} returnTo={returnTo} action={move.action} regions={move.regions} status={move.status} /> : null}
       {reissueAction ? <ReissueForm familyId={f.id} action={reissueAction} /> : null}
       <DeleteForm f={f} returnTo={returnTo} deleteAction={deleteAction} />
       <LabToggles f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} />

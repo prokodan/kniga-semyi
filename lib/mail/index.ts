@@ -9,6 +9,8 @@ import { authEnv } from "@/lib/auth/config";
 import { emailHmac } from "@/lib/auth/core";
 import { authStore, mailLogStore } from "@/lib/db/auth";
 import { appEnv } from "@/lib/hosting";
+import { platformStore } from "@/lib/db/staff";
+import { flag } from "@/lib/flags";
 import { jobsOn, enqueueJob } from "@/lib/jobs/client";
 import { randomUUID } from "node:crypto";
 import { TransportMailer, type DeliverDeps } from "./deliver";
@@ -52,9 +54,21 @@ export interface MailSetup {
   replyTo: string | null;
 }
 
-/** Чистое правило выбора драйвера по окружению (под тесты). */
-export function mailSetupFrom(env: Partial<Record<string, string | undefined>>): MailSetup {
-  const requested = (env.MAIL_DRIVER ?? "").trim().toLowerCase() || "console";
+/** А5-1 (staff_v1): драйвер почты, выбранный в суперадминке («Провайдеры»); пусто — MAIL_DRIVER из окружения. */
+export const MAIL_DRIVER_SETTING = "platform.mail_driver";
+
+/** Какие драйверы можно выбрать в суперадминке: console, smtp и провайдеры по HTTP API из HTTP_PROVIDERS. */
+export function mailDriverChoices(): string[] {
+  return ["console", "smtp", ...Object.keys(HTTP_PROVIDERS)];
+}
+
+/**
+ * Чистое правило выбора драйвера по окружению (под тесты). choice — выбор суперадминки (А5-1): он важнее MAIL_DRIVER, но
+ * секреты всё равно только из окружения — не хватает их, остаётся console (как с MAIL_DRIVER).
+ */
+export function mailSetupFrom(env: Partial<Record<string, string | undefined>>, choice?: string | null): MailSetup {
+  const picked = choice?.trim().toLowerCase();
+  const requested = (picked && mailDriverChoices().includes(picked) ? picked : (env.MAIL_DRIVER ?? "").trim().toLowerCase()) || "console";
   const none = (missing: string[]): MailSetup => ({ requested, driver: "console", missing, transport: null, sender: null, replyTo: null });
   if (requested === "console") return none([]);
   const sender = parseSender(env.MAIL_FROM);
@@ -79,8 +93,8 @@ export function mailSetupFrom(env: Partial<Record<string, string | undefined>>):
 }
 
 let warned = "";
-function setup(): MailSetup {
-  const s = mailSetupFrom(process.env);
+function setup(choice?: string | null): MailSetup {
+  const s = mailSetupFrom(process.env, choice);
   if (s.requested !== "console" && s.driver === "console" && warned !== s.missing.join()) {
     warned = s.missing.join();
     console.error(`[mail] MAIL_DRIVER=${s.requested.slice(0, 20)} не включён — нет или неверно: ${s.missing.join(", ")}. Письма идут через console (в Production — только в лог).`);
@@ -107,9 +121,9 @@ async function retryLater(template: MailTemplate, to: string, params: unknown): 
   return r === "queued";
 }
 
-/** Всё, что нужно доставке (и заданию mail.send): null — драйвер console. */
-export function deliverDeps(): DeliverDeps | null {
-  const s = setup();
+/** Всё, что нужно доставке (и заданию mail.send): null — драйвер console. choice — выбор суперадминки (А5-1). */
+export function deliverDeps(choice?: string | null): DeliverDeps | null {
+  const s = setup(choice);
   if (!s.transport || !s.sender) return null;
   const e = authEnv();
   const accounts = authStore();
@@ -127,8 +141,34 @@ export function deliverDeps(): DeliverDeps | null {
   };
 }
 
+/** Выбор драйвера в суперадминке (staff_v1): кэш на 60 с на экземпляр; сбой базы — null (MAIL_DRIVER). */
+let choiceCache: { at: number; value: string | null } | null = null;
+export async function mailDriverChoice(o: { fresh?: boolean } = {}): Promise<string | null> {
+  if (!flag("staff_v1")) return null;
+  if (!o.fresh && choiceCache && Date.now() - choiceCache.at < 60_000) return choiceCache.value;
+  const value = await (platformStore()?.getSetting(MAIL_DRIVER_SETTING) ?? Promise.resolve(null)).catch(() => null);
+  choiceCache = { at: Date.now(), value };
+  return value;
+}
+
+/** А5-1: письмо уходит драйвером, выбранным в суперадминке на момент отправки (без staff_v1 — как раньше, по MAIL_DRIVER). */
+class ChoiceMailer implements Mailer {
+  readonly mode: Mailer["mode"];
+  constructor(base: Mailer) {
+    this.mode = base.mode;
+  }
+  async send<T extends MailTemplate>(template: T, to: string, params: Parameters<Mailer["send"]>[2] & object): Promise<Awaited<ReturnType<Mailer["send"]>>> {
+    return mailerFor(await mailDriverChoice()).send(template, to, params as never);
+  }
+}
+
 export function getMailer(): Mailer {
-  const d = deliverDeps();
+  const base = mailerFor(null);
+  return flag("staff_v1") ? new ChoiceMailer(base) : base;
+}
+
+function mailerFor(choice: string | null): Mailer {
+  const d = deliverDeps(choice);
   if (d) return new TransportMailer(d);
   // Т7а (#1039): console — в лог короткий HMAC адреса (как mail_log), без домена
   const e = authEnv();
