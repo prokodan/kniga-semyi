@@ -3,9 +3,12 @@
 // 401 { error: wrong | expired | locked | invalid, left?, message }; 429 при лимите IP. Флаг accounts_v1; выключен — 404.
 // А2ж (#1067): аккаунт другого региона с хостом — код проверяет база региона; верный → 200 { ok, redirect } — адрес
 // `<хост региона>/login/continue#<билет>` (cookie сессии ставит хост региона, POST /api/auth/handoff). Ошибки — те же.
+// А2з (#1095): так же — claim и reauth (п. 3; claim книги этого хоста аккаунтом другого региона не привязывается — книга и
+// аккаунт в разных базах: claim: "other_region"); билет мягко привязан к сети IP и user-agent (п. 4); общий лимит IP
+// глобального хоста (п. 5).
 import { headers } from "next/headers";
 import { authServiceFor, clearLoginChallenge, clientIp, deviceFrom, readLoginChallenge, sessionToken, setSessionCookie } from "@/lib/auth/server";
-import { loginRegion } from "@/lib/regions/redirect";
+import { globalHostLimitOn, loginRegion } from "@/lib/regions/redirect";
 import { indexAccount } from "@/lib/db/region-index";
 import { dataRegion } from "@/lib/hosting";
 import { body, gate, json, minutes, serverError, str } from "../_lib/http";
@@ -18,6 +21,7 @@ const CLAIM_MESSAGE = {
   has_owner: "Вы вошли, но у этой книги уже есть владелец — попросите его пригласить вас.",
   reserved: "Вы вошли, но владельцем этой книги может стать только адрес, указанный при её создании.",
   no_family: "Вы вошли, но книга не найдена.",
+  other_region: "Вы вошли. Книга хранится в другом регионе, чем ваш аккаунт, — привязать её пока нельзя. Напишите нам, и мы поможем.",
 } as const;
 
 export async function POST(req: Request) {
@@ -26,6 +30,10 @@ export async function POST(req: Request) {
   try {
     const b = await body(req);
     const h = await headers();
+    if (globalHostLimitOn()) {
+      const lim = await g.service.hostLimit(clientIp(h));
+      if (!lim.ok) return json({ error: "rate_limited", message: `Слишком много попыток. Попробуйте через ${minutes(lim.retryAfterSec)}.` }, 429);
+    }
     const other = await loginRegion(str(b.email));
     const service = other ? authServiceFor(other.region) : g.service;
     if (!service) return json({ error: "expired", message: "Код устарел — отправим новый?" }, 401); // регион недоступен — как «кода нет»
@@ -54,7 +62,9 @@ export async function POST(req: Request) {
     if (other && r.token) {
       // #1067: вход прошёл в базе региона аккаунта — cookie ставит его хост; билет — во фрагменте адреса (на сервер не уходит)
       await clearLoginChallenge();
-      return json({ ok: true, isNew: r.isNew, redirect: `${other.origin}/login/continue#${service.handoffTicket(r.token, other.region)}` });
+      const ticket = service.handoffTicket(r.token, other.region, service.handoffBinding(clientIp(h), h.get("user-agent")));
+      const claim = r.purpose === "claim" ? { claim: "other_region" as const, message: CLAIM_MESSAGE.other_region } : {};
+      return json({ ok: true, isNew: r.isNew, redirect: `${other.origin}/login/continue#${ticket}`, ...claim });
     }
     if (r.token) await setSessionCookie(r.token);
     await clearLoginChallenge();
