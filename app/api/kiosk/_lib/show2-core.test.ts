@@ -11,7 +11,7 @@ import { pickShow2, show2Kind, SHOW2_DEMO_IDS, toShowBooks } from "./show2-core"
 import { loadShow2 } from "./show2";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { PROD_DEMO_IDS } from "@/lib/demo";
-import { SEEDED_FIXTURE_IDS } from "@/lib/fixture";
+import { SEEDED_FIXTURE_IDS, STAGING_EXAMPLE_IDS } from "@/lib/fixture";
 import type { Family, Story, Storyteller } from "@/lib/types";
 
 const [PAK, HAN] = PROD_DEMO_IDS as [string, string];
@@ -34,8 +34,24 @@ describe("show2Kind — сторож отбора", () => {
     expect(show2Kind({ id: OTHER, archive_consent: true, source: null })).toBeNull();
   });
 
-  it("список демо: «Пак», «Хан» и фикстура — и больше ничего", () => {
-    expect([...SHOW2_DEMO_IDS].sort()).toEqual([...PROD_DEMO_IDS, ...SEEDED_FIXTURE_IDS].sort());
+  it("список демо: «Пак», «Хан», фикстура и примеры staging (Д1) — и больше ничего", () => {
+    expect([...SHOW2_DEMO_IDS].sort()).toEqual([...PROD_DEMO_IDS, ...SEEDED_FIXTURE_IDS, ...STAGING_EXAMPLE_IDS].sort());
+    // примеры staging — не демо прода
+    for (const id of STAGING_EXAMPLE_IDS) expect(PROD_DEMO_IDS).not.toContain(id);
+    expect(STAGING_EXAMPLE_IDS).toHaveLength(2);
+  });
+
+  it("Д1: у книги-примера — «Книга семьи <фамилия>» и пометка «пример»; у «Пак» и семьи центра — нет", () => {
+    const chapter = { id: "c", section: "Корни", sectionKo: "뿌리", title: "Дом", titleKo: "집", quote: null, quoteKo: null, textRu: "Текст.", textKo: "글." };
+    const fam = (id: string, name: string) => ({ id, isDemo: true, name, nameKo: null, birthYear: 1946, birthPlace: null, chapters: [chapter] });
+    const [ex] = STAGING_EXAMPLE_IDS as [string];
+    const books = toShowBooks(
+      [fam(ex, "Тен Валентина Сергеевна"), fam(PAK, "Рассказчик"), fam(OTHER, "Рассказчик")],
+      new Map([[ex, "demo" as const], [PAK, "demo" as const], [OTHER, "archive" as const]]),
+    );
+    expect(books[0]).toMatchObject({ example: true, surname: "Тен" });
+    expect(books[1]!.example).toBeUndefined();
+    expect(books[2]!.example).toBeUndefined();
   });
 
   it("pickShow2 убирает чужих и повторы", () => {

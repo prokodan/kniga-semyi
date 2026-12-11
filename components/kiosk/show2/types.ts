@@ -19,6 +19,10 @@ export interface ShowBook {
   id: string;
   /** demo — «Пак», «Хан» (и фикстура вне прода); archive — семья центра с согласием на архив */
   kind: "demo" | "archive";
+  /** Д1: вымышленная книга-пример (фикстура, примеры staging) — на обложке пометка «пример» */
+  example?: boolean;
+  /** Д1: фамилия для обложки книги-примера — «Книга семьи <фамилия>» */
+  surname?: string | null;
   name: string;
   nameKo: string | null;
   meta: string;

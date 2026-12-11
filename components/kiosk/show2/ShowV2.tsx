@@ -125,8 +125,13 @@ function Cover({ book, tone }: { book: ShowBook; tone: string }) {
     >
       <span aria-hidden className="pointer-events-none absolute inset-[4%] rounded-sm border border-gold" />
       <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-[6%] bg-ink/20" />
+      {book.example && (
+        <span data-example className="absolute top-[5%] right-[7%] rounded-full bg-paper/90 px-[3cqh] text-ink" style={{ fontSize: "3.2cqh", lineHeight: 1.6 }}>
+          пример · <span lang="ko">예시</span>
+        </span>
+      )}
       <span className="relative font-serif tracking-wide text-paper/75" style={{ fontSize: "4.2cqh", lineHeight: 1.3 }}>
-        Книга семьи
+        {book.example && book.surname ? `Книга семьи ${book.surname}` : "Книга семьи"}
         {second && (
           <span className="block" lang={second.lang}>
             {second.book}
