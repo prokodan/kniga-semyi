@@ -4,6 +4,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { regionsRouting } from "@/lib/db";
 import { readRegionDefaults } from "@/lib/db/regions";
+import { globalOrigin, parseRegionsSecret } from "@/lib/db/region-index";
 import * as hosting from "@/lib/hosting";
 import { activeRegions, defaultRegionFor, defaultsMap, isRegionConfigured, regionHostsInfo, REGIONS, type RegionHostSource, type RegionId } from "./index";
 
@@ -32,6 +33,11 @@ export interface RegionsHealth {
   hosts: Record<string, RegionHostSource>;
   /** #1068: откуда эта выкладка читает глобальные индексы (без адреса). */
   index: RegionIndexSource;
+  /**
+   * А2з (#1095 п. 1): как эта выкладка пишет глобальные индексы. local — своя база (eu = глобальная часть); signed —
+   * подписанной ручкой глобального хоста (`GLOBAL_ORIGIN` + `REGIONS_SECRET`); missing — не пишет (строка в лог).
+   */
+  index_write: RegionIndexWrite;
   /** Предупреждения (имена переменных, id регионов) — например, хост из запасного `KZ1_APP_ORIGIN`. Пусто — нет поля. */
   warnings?: string[];
 }
@@ -48,11 +54,21 @@ export function regionIndexSource(src: Record<string, string | undefined> = proc
   return src.GLOBAL_INDEX_DATABASE_URL?.trim() ? "global_url" : "missing";
 }
 
+export type RegionIndexWrite = "local" | "signed" | "missing";
+
+export function regionIndexWrite(src: Record<string, string | undefined> = process.env): RegionIndexWrite {
+  if (hosting.dataRegion(src) === "eu") return "local";
+  return globalOrigin(src.GLOBAL_ORIGIN?.trim() || undefined) && parseRegionsSecret(src.REGIONS_SECRET) ? "signed" : "missing";
+}
+
 export function regionsHealth(src: Record<string, string | undefined> = process.env): RegionsHealth {
   const h = regionHostsInfo(src, REGIONS);
   const index = regionIndexSource(src);
   const warnings = [...h.warnings];
   if (index === "missing") warnings.push("GLOBAL_INDEX_DATABASE_URL не задан — регион не видит глобальные индексы (все ссылки — как eu)");
+  const indexWrite = regionIndexWrite(src);
+  if (indexWrite === "missing") warnings.push("GLOBAL_ORIGIN / REGIONS_SECRET не заданы — регион не пишет глобальные индексы (новые семьи, ссылки и аккаунты региона глобальный хост не узнает)");
+  if (indexWrite === "local" && h.hosts.size > 0 && !parseRegionsSecret(src.REGIONS_SECRET)) warnings.push("REGIONS_SECRET не задан — глобальный хост не примет запись индекса из регионов");
   return {
     server: hosting.dataRegion(src),
     hosting: hosting.region(src),
@@ -61,6 +77,7 @@ export function regionsHealth(src: Record<string, string | undefined> = process.
     registry: REGIONS.map((r) => ({ id: r.id, status: r.status, configured: isRegionConfigured(r, src) })),
     hosts: { ...h.sources },
     index,
+    index_write: indexWrite,
     ...(warnings.length ? { warnings } : {}),
   };
 }

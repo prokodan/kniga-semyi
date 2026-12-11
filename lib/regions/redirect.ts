@@ -6,11 +6,11 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { regionsRouting } from "@/lib/db";
 import { newFamilyRegion } from "@/lib/db/access";
-import { regionForLogin, regionForToken } from "@/lib/db/region-index";
+import { regionForLogin, regionForToken, regionIndexOn } from "@/lib/db/region-index";
 import * as hosting from "@/lib/hosting";
 import { regionHostsInfo, regionRedirectUrl, type RegionHosts } from "./hosts";
 import { familyMovingByToken, WRITE_PAGE_RE } from "./move/lock";
-import { REGIONS } from "./registry";
+import { DEFAULT_DATA_REGION, REGIONS } from "./registry";
 
 /** #1069: REGION_HOSTS, запасной — `<ПРЕФИКС>APP_ORIGIN` региона (предупреждение — в /api/health). */
 export const hosts = (): RegionHosts => regionHostsInfo(process.env, REGIONS).hosts;
@@ -50,6 +50,14 @@ export async function loginRegion(email: string | null | undefined): Promise<{ r
   if (!region || region === hosting.dataRegion()) return null;
   const origin = regionHost(region);
   return origin ? { region, origin } : null;
+}
+
+/**
+ * А2з (#1095 п. 5): глобальный хост считает общий лимит IP на код и проверку (поверх лимитов региона): флаг regions_v1,
+ * эта выкладка — глобальная часть (eu) и задан хотя бы один хост региона (иначе вход всегда здесь и хватает своих лимитов).
+ */
+export function globalHostLimitOn(): boolean {
+  return regionIndexOn() && hosting.dataRegion() === DEFAULT_DATA_REGION && hosts().size > 0;
 }
 
 /** Метка «уже перешли на хост региона» в адресе /start: второй раз не уводим (защита от петли при разных region_defaults). */

@@ -28,6 +28,14 @@ export const RATE_LIMITS = {
   ],
   code_ip: [{ max: 20, windowMs: HOUR }],
   verify_ip: [{ max: 30, windowMs: HOUR }],
+  /**
+   * А2з (#1095 п. 5): глобальный хост — общий лимит запросов кода и проверки с одного IP (поверх лимитов региона: те
+   * считаются в базе региона аккаунта). Считается в базе выкладки до поиска в индексе.
+   */
+  host_ip: [
+    { max: 10, windowMs: 10 * 60_000 },
+    { max: 40, windowMs: HOUR },
+  ],
 } as const;
 export type RateScope = keyof typeof RATE_LIMITS;
 

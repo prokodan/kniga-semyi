@@ -6,9 +6,10 @@ import { redirect } from "next/navigation";
 import { authStore, authStoreFor } from "@/lib/db/auth";
 import { flag } from "@/lib/flags";
 import { getMailer, mailMode } from "@/lib/mail";
-import { appEnv } from "@/lib/hosting";
+import { appEnv, dataRegion } from "@/lib/hosting";
+import { regionInfo } from "@/lib/regions/registry";
 import { CHALLENGE_TTL_MS, SESSION_MAX_MS, deviceLabel, safeNext } from "./core";
-import { authEnv, LOGIN_COOKIE, SESSION_COOKIE } from "./config";
+import { authEnv, LOGIN_COOKIE, regionAuthKeys, SESSION_COOKIE } from "./config";
 import { can, type FamilyActor, type Need, type Verdict } from "./roles";
 import { AuthService, type CurrentSession } from "./service";
 
@@ -29,19 +30,20 @@ export function authService(): { ok: true; service: AuthService } | { ok: false;
 }
 
 /**
- * А2ж (#1067): порт входа над базой РЕГИОНА аккаунта (почта и письмо — те же, ключи общие: AUTH_PEPPER один на все регионы,
- * решение #982). null — вход не настроен или регион отсюда недоступен (не активен, нет `<ПРЕФИКС>DATABASE_URL`).
+ * А2ж (#1067): порт входа над базой РЕГИОНА аккаунта (почта и письмо — те же). Ключи (А2з, #1095 п. 2): перец AUTH_PEPPER
+ * общий для регионов (#982), ключ почты — свой у региона (`<ПРЕФИКС>ACCOUNT_KEY`, `regionAuthKeys`). null — вход не
+ * настроен, ключа региона нет или регион отсюда недоступен (не активен, нет `<ПРЕФИКС>DATABASE_URL`).
  */
 export function authServiceFor(region: string): AuthService | null {
-  const e = authEnv();
-  if (!e.ok) return null;
+  const keys = regionAuthKeys(region, dataRegion(), regionInfo(region)?.envPrefix ?? null);
+  if (!keys) return null;
   let store;
   try {
     store = authStoreFor(region);
   } catch {
     return null; // RegionUnavailableError: регион не активен / не настроен
   }
-  return store ? new AuthService({ store, mailer: getMailer(), keys: e.keys }) : null;
+  return store ? new AuthService({ store, mailer: getMailer(), keys }) : null;
 }
 
 /** Раздел auth для /api/health — без значений. */
