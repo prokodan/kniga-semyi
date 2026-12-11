@@ -116,7 +116,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 
 **А5-1 (11.12, флаг `staff_v1`, в Production выключен) — сделано:** шаги 1–4 иначе, чем в таблице выше: отдельного realm `staff` и TOTP
 нет — сотрудник входит **обычным кодом на почту** (`lib/auth`, сессия `ks_session`, нужен `accounts_v1`), админка узнаёт его по
-HMAC почты аккаунта в `staff` (миграция `20261212100000`; роли `superadmin` / `support` / `lab` / `center`). `actorFor("staff")`:
+HMAC почты аккаунта в `staff` (миграция `20261212140000`; роли `superadmin` / `support` / `lab` / `center`). `actorFor("staff")`:
 сотрудник → роль (`lib/staff/types.ts` `staffActor`), иначе запасной PIN (`ADMIN_PIN_FALLBACK=off` снимает); как только в `staff` есть
 активный суперадмин, PIN семьи не раскрывает (`pinActorUnderStaff`). Гранты суперадмина — из `break_glass_grants`
 (`lib/staff/breakglass.ts`: запрос → подтверждение другим суперадмином, один — сам через 10 мин → 60 мин; журнал — до открытия).
