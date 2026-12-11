@@ -88,12 +88,18 @@ async function kioskLogin(page: Page) {
   await expect(page.getByRole("heading", { name: "Очередь дня" })).toBeVisible();
 }
 
-/** Ошибки страницы: исключения и console.error (сеть — отдельно, по ответам 4xx/5xx). */
+/**
+ * Ошибки страницы: исключения и console.error (сеть — отдельно, по ответам 4xx/5xx). Шум WebKit не считаем: при уходе со
+ * страницы он сообщает об отменённой предзагрузке ссылок Next.js (`…?_rsc=… due to access control checks`) как об ошибке.
+ */
+const PREFETCH_NOISE = /\?_rsc=\S+ due to access control checks/;
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("pageerror", (e) => {
+    if (!PREFETCH_NOISE.test(e.message)) errors.push(`pageerror: ${e.message}`);
+  });
   page.on("console", (m) => {
-    if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`);
+    if (m.type() === "error" && !/Failed to load resource/.test(m.text()) && !PREFETCH_NOISE.test(m.text())) errors.push(`console: ${m.text()}`);
   });
   page.on("response", (r) => {
     if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
