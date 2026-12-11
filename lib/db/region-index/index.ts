@@ -24,14 +24,25 @@ import { getDbOrNull, routedRegion } from "../index";
 import { sqlAt, sqlFor } from "../sql";
 import { hashToken } from "../token-core";
 import { tokenConfig } from "../token-service";
+import { parseRegionsSecret, SignedIndexWriter, type IndexWriteOp } from "./signing";
 import { MemoryRegionIndex, ReadOnlyRegionIndex, SqlRegionIndex, SupabaseRegionIndex, type IndexMove, type RegionIndexStore } from "./store";
 
+export * from "./signing";
 export * from "./store";
 
 /** Индексы пишутся и читаются (флаг regions_v1). */
 export const regionIndexOn = (): boolean => flag("regions_v1");
 
-const g = globalThis as { __regionIndexMemory?: MemoryRegionIndex; __regionIndexForTests?: RegionIndexStore | null };
+const g = globalThis as {
+  __regionIndexMemory?: MemoryRegionIndex;
+  __regionIndexForTests?: RegionIndexStore | null;
+  __regionIndexFetchForTests?: ConstructorParameters<typeof SignedIndexWriter>[2] | null;
+};
+
+/** Только тесты: подменить fetch подписанной записи индекса из региона (null — обычный fetch). */
+export function setRegionIndexFetchForTests(f: ConstructorParameters<typeof SignedIndexWriter>[2] | null): void {
+  g.__regionIndexFetchForTests = f;
+}
 
 /** Только тесты: подменить хранилище индекса (null — вернуть выбор по окружению). */
 export function setRegionIndexForTests(store: RegionIndexStore | null): void {
@@ -47,7 +58,34 @@ const env = (name: string): string | undefined => process.env[name]?.trim() || u
  */
 function globalIndexForRegion(): RegionIndexStore {
   const url = env("GLOBAL_INDEX_DATABASE_URL");
-  return new ReadOnlyRegionIndex(url ? new SqlRegionIndex(sqlAt(url, { poolMax: "2", caCert: env("GLOBAL_INDEX_DATABASE_CA_CERT") })) : null);
+  const read = url ? new SqlRegionIndex(sqlAt(url, { poolMax: "2", caCert: env("GLOBAL_INDEX_DATABASE_CA_CERT") })) : null;
+  return new ReadOnlyRegionIndex(read, signedWriter());
+}
+
+/**
+ * А2з (#1095 п. 1): запись индекса из региона — подписанный POST на глобальный хост (`GLOBAL_ORIGIN`, https-origin) с HMAC
+ * общего секрета регионов (`REGIONS_SECRET`, ≥ 32 знаков). Чего-то нет — писателя нет (запись → строка в лог, как раньше).
+ */
+function signedWriter(): SignedIndexWriter | null {
+  const origin = globalOrigin();
+  const secret = parseRegionsSecret(env("REGIONS_SECRET"));
+  if (!origin || !secret) return null;
+  const f = g.__regionIndexFetchForTests ?? ((url, init) => fetch(url, init));
+  return new SignedIndexWriter(origin, secret, f);
+}
+
+/** `GLOBAL_ORIGIN` — origin глобального хоста (https; http — только localhost). Мусор — null. */
+export function globalOrigin(raw: string | undefined = env("GLOBAL_ORIGIN")): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+    if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return null;
+    if (u.username || u.password) return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -184,4 +222,25 @@ export async function moveFamilyIndex(m: IndexMove): Promise<boolean> {
   const moved = await regionIndexStore().move(m);
   forget([`family:${m.familyId.toLowerCase()}`, ...m.tokenHmacs.map((h) => `token:${h}`), ...(m.loginHmacs ?? []).map((h) => `login:${h}`)]);
   return moved;
+}
+
+// ---------------------------------------------------------------- глобальная часть принимает запись из региона (#1095)
+
+/**
+ * А2з (#1095 п. 1): ручка `POST /api/regions/index` глобального хоста — подпись уже проверена. Пишет строку индекса, если её
+ * ещё нет (повтор и гонка — не ошибка; существующий регион не перезаписывается: его меняет только переезд А6). Только
+ * выкладка eu (глобальная часть) — вызывающий проверяет.
+ */
+export async function applyIndexWrite(op: IndexWriteOp): Promise<void> {
+  const s = regionIndexStore();
+  if (op.op === "family") {
+    await s.putFamily(op.familyId, op.region);
+    forget([`family:${op.familyId}`]);
+  } else if (op.op === "tokens") {
+    await s.putTokens(op.hmacs, op.region);
+    forget(op.hmacs.map((h) => `token:${h}`));
+  } else {
+    await s.putAccount(op.hmac, op.region);
+    forget([`login:${op.hmac}`]);
+  }
 }
