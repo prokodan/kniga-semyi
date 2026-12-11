@@ -334,7 +334,7 @@ create table public.org_prices (                -- региональная, р�
    `akcc:АКНЦ`), `DEMO_PAY_SECRET` (необязательно; иначе `CRON_SECRET`). Затем `FLAGS_ON` Production + `payments_v2` или PR «включить
    payments_v2» (`everyone: true`).
 
-Окружение: `PAY_PROVIDER` (только `demo`), `PAY_DEMO_FLOW` (`instant` | `redirect`), `DEMO_PAY_SECRET`, `COMMUNITY_CODES`.
+Окружение: `PAY_PROVIDER` (`demo`; `halyk` — с S2c-0, §8а), `PAY_DEMO_FLOW` (`instant` | `redirect`), `DEMO_PAY_SECRET`, `COMMUNITY_CODES`.
 
 ## 7б. Т3: доплата, зачёт, язык, зависшие платежи, метрики (10.12)
 
@@ -420,7 +420,8 @@ NEXT_PUBLIC_SUPABASE_URL=https://<проект>.supabase.co SUPABASE_SERVICE_ROL
 | Сверка зависших `pending`, истечение заказов | задание в реестре `lib/jobs` (А2б) | ⏳ #984 |
 | Письмо-чек, событие `order_paid`, метрики бота по `orders` | `lib/payments/after-paid.ts`, `lib/bot/ops.ts` | ✅ S3d (§7в) |
 
-**Адаптер настоящего эквайера** (`lib/payments/providers/<halyk|freedompay>.ts`, тот же `PaymentProvider`):
+**Адаптер настоящего эквайера** (`lib/payments/providers/<halyk|freedompay>.ts`, тот же `PaymentProvider`). Halyk ePay — сделан
+на тестовом стенде, §8а; ниже — исходный план (S1а).
 
 - `create` — запрос платежа: сумма в тиынах или тенге (по протоколу), `order_id` = `orders.id`, описание «Книга семьи, заказ № N»
   (без имён), позиции чека из `orders.items`, `returnUrl` / `failUrl`, адрес уведомления `…/api/payments/webhook/<имя>` (нужен
@@ -435,3 +436,58 @@ NEXT_PUBLIC_SUPABASE_URL=https://<проект>.supabase.co SUPABASE_SERVICE_ROL
 секрет подписи) → Vercel Env; онлайн-ККМ и ОФД (или фискализация эквайера, Р18); оферта, политика возврата (Р13), политика
 конфиденциальности, реквизиты и контакты на сайте; домен с HTTPS (Р2); ответы на шесть вопросов §5.3 (ставка, чек, рекуррент,
 возврат по API, адрес уведомления на платёж, срок). Для «Семьи+» (2028) — рекуррент по сохранённой карте.
+
+## 8а. S2c-0: Halyk ePay на тестовом стенде (11.12)
+
+Решение Данила 10.12: до ТОО — только демо-оплата, но архитектура как у настоящей; эквайер — Halyk ePay, запасной Freedom Pay, Kaspi позже.
+Всё за флагом `payments_v2` (в Production выключен); провайдер выбирается в суперадминке («Провайдеры», `staff_v1`, право
+`platform_manage` — только суперадмин); **в Production — demo**: тестовый стенд там не подключается и не выбирается.
+Протокол — по публичной документации [epayment.kz/docs](https://epayment.kz/en-US/docs) на 11.12.2026; чего там нет — не угадано,
+а вынесено в вопросы банку (#1124).
+
+| Шаг | Как | Где |
+| --- | --- | --- |
+| Создать платёж | № счёта (`invoiceId`) — 12 цифр из хэша id заказа (повтор — тот же счёт: банк не примет вторую оплату); токен оплаты у банка (`scope=payment`, `invoiceID`, `amount`, `secret_hash`, `terminal`, `postLink`) — ключи и сумма проверяются до редиректа; `orders.provider_ref` = № счёта | `providers/halyk.ts` `create` |
+| Редирект / виджет | наша страница `GET /api/payments/halyk/pay?r=<запечатано>` берёт свежий токен и вызывает `halyk.pay()` из `payment-api.js` банка → карта вводится у банка. В банк **не уходит токен семьи**: адреса возврата запечатаны (AES-256-GCM, сутки), банк видит `/api/payments/halyk/back?r=…` → редирект только на свой сайт | `app/api/payments/halyk/{pay,back}` |
+| Уведомление | postLink (JSON) → `POST /api/payments/webhook/halyk`: `secret_hash` = HMAC(секрет, № счёта), свой терминал; «ok» → **сверка со статусом у банка** (`CHARGE`, сумма и валюта — из статуса) → `paid` + права тем же путём, что у demo; «error» → `failed` (поздняя оплата пройдёт: failed → paid). Повтор — `payment_events` (`<id транзакции>:ok`) | `parseWebhook`, ручка вебхука |
+| Статус (сверка) | `GET check-status/payment/transaction/<счёт>`: `CHARGE` → paid, `REFUND` → refunded, отказ (101) → failed, «не найден» (102) → ждать; `AUTH` и неописанные — ждать (права не открываются, через сутки `expired`) | `status` |
+| Возврат | по id транзакции из статуса: полный — `POST operation/<id>/refund`; частичный — `?amount=<тенге>&externalID=<детерминирован>` (минимум 10 ₸); повтор полного по уже возвращённому — без запроса. Сервис и админка пока возвращают только полностью — #1126 | `refund` |
+| Суммы | внутри адаптера — целые тиыны; в протоколе — тенге числом (единица в документации не названа — проверить, #1124) | `kztToTiyn`, `protocolToTiyn` |
+| Режим заказа | тестовый стенд → `orders.mode = demo` (в выручку, воронку и письма-чеки не попадает); `HALYK_ENV=prod` → `live` | `mode` |
+| Чек и фискализация | `supports.fiscal = false` — отдельная issue #1125 | — |
+| Тесты | **один контракт порта для demo и halyk** (через сервис на памяти: заказ → платёж → уведомление → права, повтор, подделка, чужая сумма, отказ → поздняя оплата, сверка без уведомления, возврат) + тесты адаптера на моке протокола (`providers/halyk-mock.ts`) | `providers/contract.test.ts`, `providers/halyk.test.ts` |
+
+### Окружение
+
+| Имя | Где | Что |
+| --- | --- | --- |
+| `HALYK_CLIENT_ID`, `HALYK_CLIENT_SECRET`, `HALYK_TERMINAL` | Vercel Env | ClientID, ClientSecret, TerminalID мерчанта. Все три — иначе «не настроен» |
+| `HALYK_ENV` | Vercel Env | `test` (по умолчанию) — тестовый стенд; `prod` — боевой, **только после договора** |
+| `HALYK_OAUTH_URL`, `HALYK_API_URL`, `HALYK_PAYFORM_JS` | Vercel Env, необязательно | переопределить адреса (по умолчанию — из документации, `HALYK_HOSTS`) |
+| `HALYK_TEST_CLIENT_ID`, `HALYK_TEST_CLIENT_SECRET`, `HALYK_TEST_TERMINAL` | GitHub Secrets | тестовый мерчант для workflow `payments-halyk-sandbox` |
+
+Экран «Провайдеры»: halyk — «подключён (тест)» при заданных `HALYK_*` и `HALYK_ENV≠prod` вне Production; «тест — не в Production» в
+Production; «не настроен» без ключей. Ключи сняли после выбора — новые заказы молча идут через demo (выбор в базе не ломает оплату).
+
+### Как проверить на стенде (тестовые данные — только из публичной документации)
+
+1. GitHub Secrets `HALYK_TEST_*` и Vercel Env **Preview** `HALYK_CLIENT_ID / _SECRET / _TERMINAL` — значения тестового мерчанта «Платежи» со
+   страницы [Test credentials](https://epayment.kz/en-US/docs/Test-credentials) (#1124).
+2. **Actions → payments-halyk-sandbox → smoke** — токены, статус «не найден», токен оплаты. Денег и карт нет.
+3. Превью (staging): `/admin/providers` → «Оплата» → **Halyk ePay — подключён (тест)** → «Сохранить оплату». Книга демо-семьи →
+   «Оплатить» → наша страница → страница банка → тестовая карта со страницы Test credentials (с пометкой unlock) → возврат на сайт;
+   права откроются по postLink (или сверкой через 15 мин). Заказ — `mode = demo`.
+4. № счёта — `orders.provider_ref` этого заказа (staging) → **payments-halyk-sandbox → status** (`CHARGE`) → **refund** (10 ₸, затем
+   остаток; в Summary — что банк пишет в `statusName` после частичного) — или «Вернуть и снять права» в админке (полный возврат).
+5. Вернуть в «Провайдерах» demo.
+
+### Что подставить после договора (ТОО)
+
+- Vercel Env **Production**: боевые `HALYK_CLIENT_ID`, `HALYK_CLIENT_SECRET`, `HALYK_TERMINAL` и `HALYK_ENV=prod`. Адреса банка по
+  умолчанию — боевые из документации: токен `https://epay-oauth.homebank.kz/oauth2/token`, API `https://epay-api.homebank.kz`,
+  страница оплаты `https://epay.homebank.kz/payform/payment-api.js`.
+- Адрес уведомлений (postLink) задаётся на каждый платёж: `https://<домен>/api/payments/webhook/halyk` (регионы — свой хост, Р2);
+  в кабинете банка ничего не прописывать не нужно, если банк не попросит.
+- Терминал — **одностадийный** (по документации — по умолчанию); двухстадийный (`AUTH`) адаптер не поддерживает.
+- Ответы банка на вопросы #1124; чек — #1125; частичный возврат из админки — #1126.
+- Включение: «Провайдеры» → Halyk ePay (суперадмин), потом PR «включить payments_v2» по правилу флагов. Первая живая оплата — §7 п. 7.
