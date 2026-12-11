@@ -5,9 +5,12 @@
 // Режимы (Q2_FAMILIES):
 //   list              — семьи staging: короткий id, готовых рассказов, кандидатов на перенос по субъекту, глав, флаг в labs;
 //   fixture | id,id   — план: «до» по тому, что уже собрано (ничего не пишем);
-//   + Q2_APPLY=1      — 1) (Q2_BASELINE=1) флаг выключаем и главы пересобираем заново: «до» на тех же промптах, что у «после»;
+//   + Q2_APPLY=1      — 1) (Q2_BASELINE=1) флаг выключаем семьям и главы пересобираем: «до» на тех же промптах и кэше ИИ, что у «после»;
 //                       2) assembler_q1 включаем семьям через families.labs; 3) главы пересобираем (+ разделы-получатели
 //                       из scores.fragments.out); 4) таблица «до / после». labs остаются включёнными (так просили).
+// ВАЖНО: на превью staging FLAGS_ON=* — флаг включён сайту целиком, и пустые labs его НЕ выключают. «Выключить» — только запретом
+// "!assembler_q1" в labs семьи (lib/flags/core.ts, isLabOff); «включить» — снять запрет и добавить имя. Что флаг переключился,
+// скрипт проверяет по хэшу источника глав (с флагом он другой, source.ts): сколько глав сменили хэш.
 // Пересборка — тем же путём, что у таймера и «Собрать главы семьи сейчас»: POST /api/cron/assemble {family, storyteller, block}
 // с Bearer CRON_SECRET; шаги идут цепочкой на сайте, скрипт опрашивает book_chapters.
 // Предохранители: > Q2_MAX_CHAPTERS разделов — apply не начинается; без Q2_APPLY ничего не пишется.
@@ -167,22 +170,20 @@ async function rebuild(keys: readonly Key[], what: string): Promise<{ settled: n
 
 // ---------------- запуск ----------------
 
+const OFF = `!${FLAG}`;
+
+/** on: имя в labs, запрета нет; off: имени нет, запрет "!имя" — он сильнее FLAGS_ON=* сайта (lib/flags/core.ts). */
 async function setLabs(f: FamilyRow, on: boolean): Promise<void> {
   const labs = new Set(f.labs ?? []);
-  if (on) labs.add(FLAG);
-  else labs.delete(FLAG);
+  labs.delete(FLAG);
+  labs.delete(OFF);
+  labs.add(on ? FLAG : OFF);
   await write("PATCH", `families?id=eq.${f.id}`, { labs: [...labs] });
   f.labs = [...labs];
 }
 
-async function resetChapters(familyIds: readonly string[]): Promise<void> {
-  const rows = await loadChapters(familyIds);
-  const mains = rows.filter((r) => isMainRow(r as Parameters<typeof isMainRow>[0])).map((r) => r.id);
-  const others = rows.filter((r) => !isMainRow(r as Parameters<typeof isMainRow>[0])).map((r) => r.id);
-  // как «заново» в /admin/chapters: хэш главных строк обнуляем (шаг 1 соберёт главу снова — ответ модели из ai_cache, если вход тот же), переводы удаляем
-  if (mains.length) await write("PATCH", `book_chapters?id=${inList(mains)}`, { source_hash: "q2-reset" });
-  if (others.length) await write("DELETE", `book_chapters?id=${inList(others)}`);
-}
+const mainHashes = (rows: readonly ChapterRowLite[]) => new Map(rows.filter((r) => isMainRow(r as Parameters<typeof isMainRow>[0])).map((r) => [r.id, r.source_hash]));
+const changedHashes = (a: Map<string, string>, b: Map<string, string>) => [...b].filter(([id, h]) => a.get(id) !== h).length;
 
 function summary(md: string): void {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
@@ -226,21 +227,27 @@ async function main(): Promise<void> {
   }
   if (!CRON_SECRET) throw new Error("для пересборки нужен CRON_SECRET сайта staging");
 
+  const start = mainHashes(await loadChapters(ids));
+  let off = start;
   if (BASELINE) {
-    log("\n— «до»: флаг выключен, главы пересобираются заново на текущем коде и промптах");
-    for (const f of fams) if ((f.labs ?? []).includes(FLAG)) await setLabs(f, false);
-    await resetChapters(ids);
+    log("\n— «до»: флаг выключен семьям (запрет в labs), главы пересобираются на текущем коде и промптах");
+    for (const f of fams) await setLabs(f, false);
     await rebuild(keys, "до");
+    off = mainHashes(await loadChapters(ids));
+    log(`флаг переключился: у ${changedHashes(start, off)} из ${off.size} глав хэш источника изменился (было — как собрано раньше)`);
   }
   before = snapshotOf(await loadChapters(ids), stories);
 
-  log("\n— «после»: assembler_q1 включён через labs, главы пересобираются");
+  log("\n— «после»: assembler_q1 включён через labs (запрет снят), главы пересобираются");
   for (const f of fams) await setLabs(f, true);
   await rebuild(keys, "после");
   // разделы-получатели перенесённых рассказов (без своих рассказов) — как их будит таймер
   const extra = receiverBlocks(await loadChapters(ids)).filter((k) => !keys.some((x) => keyOf(x.family, x.teller, x.block) === keyOf(k.family, k.teller, k.block)));
   if (extra.length) await rebuild(extra, "после, разделы-получатели");
-  const after = snapshotOf(await loadChapters(ids), stories);
+  const afterRows = await loadChapters(ids);
+  const flipped = changedHashes(off, mainHashes(afterRows));
+  log(`флаг переключился: у ${flipped} из ${mainHashes(afterRows).size} глав хэш источника изменился относительно «до»${flipped ? "" : " — ВНИМАНИЕ: флаг не сработал, сравнение недействительно"}`);
+  const after = snapshotOf(afterRows, stories);
 
   log("\n### Сравнение «до / после» (тестовые семьи staging, только числа)");
   log(renderTable(before, after));
