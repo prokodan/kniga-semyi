@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLimit, copyLooksRight, decide, extOf, ffmpegArgs, playsOnOldIphone, runLimit, SCHEDULED_MAX, storyRows, uniqueRows, type StoredObject } from "./audio-plan";
+import { applyLimit, copyLooksRight, decide, DECISION_RU, encryptedNote, extOf, failureDecision, ffmpegArgs, playsOnOldIphone, runLimit, SCHEDULED_MAX, storyRows, uniqueRows, type StoredObject } from "./audio-plan";
 
 const at = (iso: string, size = 1000): StoredObject => ({ updatedAt: iso, size });
 const T1 = "2026-11-20T10:00:00Z";
@@ -118,5 +118,33 @@ describe("audio-plan: части длинной записи (#722)", () => {
     expect(runLimit(1, "0b56f0a6-6c67-4df9-8423-56ea8e379048", 0)).toBe(1);
     expect(runLimit(300, "", 500)).toBe(300);
     expect(applyLimit({ apply: true, scheduled: false, todo: 3, max: runLimit(1, "id", 3) })).toEqual({ apply: true });
+  });
+});
+
+describe("audio-plan: зашифрованные записи на раннере без ключа (Т11, files_enc)", () => {
+  const ksef = Uint8Array.from([0x4b, 0x53, 0x45, 0x46, 1, 0, 0, 48]);
+
+  it("начало файла с магией KSEF — пропуск, а не ошибка", () => {
+    expect(failureDecision(ksef)).toBe("encrypted");
+    expect(failureDecision(ksef.subarray(0, 4))).toBe("encrypted");
+  });
+
+  it("обычное начало, короткое, пустое и «не прочиталось» остаются ошибкой — настоящий сбой не прячем", () => {
+    expect(failureDecision(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3]))).toBe("failed"); // webm
+    expect(failureDecision(Uint8Array.from([0x4b, 0x53, 0x45]))).toBe("failed");
+    expect(failureDecision(new Uint8Array(0))).toBe("failed");
+    expect(failureDecision(null)).toBe("failed");
+  });
+
+  it("строка отчёта: только число, без путей и семей; нет таких — строки нет", () => {
+    expect(encryptedNote(0)).toBeNull();
+    const line = encryptedNote(15)!;
+    expect(line).toContain("15");
+    expect(line).toContain("#1043");
+    expect(line).not.toMatch(/https?:|token|[0-9a-f]{8}-/i);
+  });
+
+  it("у решения есть русская подпись для таблицы итога", () => {
+    expect(DECISION_RU.encrypted).toMatch(/зашифрован/);
   });
 });

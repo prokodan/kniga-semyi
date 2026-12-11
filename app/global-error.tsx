@@ -7,10 +7,12 @@ import "./globals.css";
 import { useEffect } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { reportClientError } from "@/lib/observability/client";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("[global-error]", error.digest ?? "", error.message);
+    reportClientError(error, "global-error"); // Т11
   }, [error]);
   return (
     <html lang="ru">

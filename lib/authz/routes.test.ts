@@ -49,6 +49,7 @@ const SECRET: Record<string, string> = {
 /** Без входа намеренно. */
 const PUBLIC: Record<string, string> = {
   "app/api/health/route.ts": "живость; секретов и ПД в ответе нет",
+  "app/api/observability/client/route.ts": "Т11: ошибки браузера → Sentry; без SENTRY_DSN сразу 204; только Origin сайта, тело ≤ 8 КБ, лимит, всё обезличивается заново (lib/observability/scrub), токенов и данных семьи на входе нет",
   "app/api/families/route.ts": "создание книги — ссылка выдаётся здесь",
   "app/api/auth/verify/route.ts": "проверка кода (S1б): challenge-cookie браузера",
   "app/api/auth/handoff/route.ts": "А2ж (#1067): билет передачи входа с глобального хоста — AES-GCM, 60 с, одноразовый (новая сессия без last_seen_at), Origin",

@@ -174,6 +174,7 @@ export function createBot(deps: BotDeps) {
       ai: parts.ai,
       refreshClosed: parts.refreshClosed ? { total: parts.refreshClosed.total, growthDay: refreshClosedGrowth(parts.trends.refreshClosed, parts.refreshClosed.total, now()) } : null,
       jobs: parts.jobs,
+      voice: parts.voice,
       limits: parts.limits,
       limitCfg: cfg.limits,
     });
@@ -182,7 +183,7 @@ export function createBot(deps: BotDeps) {
 
   async function collectParts() {
     const ops = deps.ops;
-    const [stats, queue, ai, limits, payments, last, jobs, refreshClosed, trends] = await Promise.all([
+    const [stats, queue, ai, limits, payments, last, jobs, refreshClosed, trends, voice] = await Promise.all([
       ops ? ops.stats().catch(() => null) : Promise.resolve(null),
       ops?.queue ? ops.queue(now()).catch(() => null) : Promise.resolve(null),
       ops?.aiHour ? ops.aiHour(now()).catch(() => null) : Promise.resolve(null),
@@ -192,8 +193,9 @@ export function createBot(deps: BotDeps) {
       ops?.jobs ? ops.jobs(now()).catch(() => null) : Promise.resolve(null),
       ops?.refreshClosed ? ops.refreshClosed().catch(() => null) : Promise.resolve(null),
       store.getTrends().catch((): Trends => ({})),
+      ops?.voiceDay ? ops.voiceDay().catch(() => null) : Promise.resolve(undefined), // Т11 (#1087): undefined — замер не подключён, строки нет
     ]);
-    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null, jobs, refreshClosed, trends };
+    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null, jobs, refreshClosed, trends, voice };
   }
 
   async function statusView(): Promise<string> {
@@ -204,7 +206,7 @@ export function createBot(deps: BotDeps) {
       deps.ops?.jobs ? deps.ops.jobs(now()).catch(() => null) : Promise.resolve(null),
       deps.ops?.refreshClosed ? deps.ops.refreshClosed().catch(() => null) : Promise.resolve(null),
     ]);
-    return statusText({ now: now(), health, mainHead, queue: parts.queue, ai: parts.ai, limits: parts.limits, limitCfg: cfg.limits, alerts, lastDigestAt: parts.lastDigestAt, jobs, refreshClosed });
+    return statusText({ now: now(), health, mainHead, queue: parts.queue, ai: parts.ai, limits: parts.limits, limitCfg: cfg.limits, alerts, lastDigestAt: parts.lastDigestAt, jobs, refreshClosed, voice: parts.voice });
   }
 
   async function costsView(): Promise<string> {
