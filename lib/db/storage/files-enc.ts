@@ -9,8 +9,10 @@
 //   DATABASE_URL      — keystore.family_keys (Kysely; уже есть на Preview для repo_sql и в Production для auth / cabinet).
 // А4-2 (#1020): у региона данных (не eu) KEK и keystore свои — `<ПРЕФИКС>FAMILY_KEK`, `<ПРЕФИКС>DATABASE_URL` (KZ1_…);
 //   MEDIA_URL_SECRET общий (подпись ссылок приложения). Ключ семьи берётся только из базы её региона (lib/db/keys/server).
-// Все три есть — обёртка стоит: шифртекст читается всегда, а новые файлы шифруются и ссылки идут через приложение,
-// только когда включён флаг files_enc (Production — выключен, Preview — FLAGS_ON=*). Чего-то нет — всё как раньше.
+// Все три есть — обёртка стоит: шифртекст читается всегда (формат — по заголовку файла, #1146), а новые файлы шифруются и
+// ссылки на открытые файлы идут через приложение, только когда включён флаг files_enc (Production — выключен, Preview — FLAGS_ON=*).
+// #1146: задан MEDIA_URL_SECRET, а KEK или DATABASE_URL нет — обёртка всё равно стоит «сторожем»: зашифрованный файл не отдаётся
+// шифртекстом, а даёт понятную ошибку «ключи не настроены» и тревогу; новые файлы не шифруются. Секрета нет — всё как раньше.
 import { parseAccountKey } from "@/lib/auth/crypto";
 import { envFlags, isOn } from "@/lib/flags/core";
 import { appEnv } from "@/lib/hosting";
@@ -52,21 +54,34 @@ export function filesEncState(e: Env = process.env, region?: string | null): Fil
   return { flag, configured: missing.length === 0, missing, active: flag && missing.length === 0 };
 }
 
+/** #1146: обёртка над хранилищем нужна хотя бы как сторож чтения — задан годный MEDIA_URL_SECRET (признак, что запуск начат). */
+export const filesEncGuard = (e: Env = process.env): boolean => parseMediaSecret(e.MEDIA_URL_SECRET) !== null;
+
 /** Шифрование файлов семьи действует (флаг + ключи) — для мест, где от этого зависит путь файла (озвучка семьи, #1021). */
 export const filesEncActive = (e: Env = process.env, region?: string | null): boolean => filesEncState(e, region).active;
 
 /** Ключи семей региона грузятся лениво: модуль серверный (Kysely), а этот файл зовут и скрипты. */
 const loadKeys = (region: string | undefined) => async () => (await import("../keys/server")).familyKeysFor(region ?? "eu");
 
-/** Обёртка шифрования над хранилищем, если шифрование настроено; иначе само хранилище. */
+/** #1146: тревога «файл зашифрован, ключей нет» — в наблюдаемость и лог, без путей, семьи и содержимого. Никогда не бросает. */
+function alarmNoKeys(): void {
+  console.error("[files_enc] файл зашифрован, а ключи семей не настроены (FAMILY_KEK, DATABASE_URL)");
+  void import("@/lib/observability/server")
+    .then((m) => m.reportServerError(new Error("files_enc: файл зашифрован, а ключи семей не настроены"), "files-enc", { route: "storage" }))
+    .catch(() => undefined);
+}
+
+/** Обёртка шифрования над хранилищем, если шифрование настроено (или есть сторож, #1146); иначе само хранилище. */
 export function withFileEncryption(store: ObjectStore, o: { region?: string } = {}, e: Env = process.env): ObjectStore {
   if (store instanceof EncryptedObjectStore) return store;
   const st = filesEncState(e, o.region);
-  if (!st.configured) return store;
+  const secret = parseMediaSecret(e.MEDIA_URL_SECRET);
+  if (!st.configured && !secret) return store;
   return new EncryptedObjectStore(store, {
     keys: loadKeys(o.region),
-    mediaSecret: parseMediaSecret(e.MEDIA_URL_SECRET)!,
-    active: st.flag,
+    mediaSecret: secret!,
+    active: st.active,
+    alarm: alarmNoKeys,
     ...(o.region && o.region !== "eu" ? { region: o.region } : {}),
   });
 }

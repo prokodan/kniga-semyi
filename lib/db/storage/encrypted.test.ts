@@ -25,9 +25,9 @@ function keysFor() {
   return new FamilyKeys(new MemoryKeyStore(), new EnvKms(new Uint8Array(randomBytes(32))));
 }
 
-function wrap(inner: ObjectStore, o: { active?: boolean; keys?: FileKeys | null } = {}) {
+function wrap(inner: ObjectStore, o: { active?: boolean; keys?: FileKeys | null; alarm?: () => void } = {}) {
   const keys = o.keys === undefined ? keysFor() : o.keys;
-  return new EncryptedObjectStore(inner, { keys, mediaSecret: SECRET, active: o.active ?? true, baseUrl: "https://app.test" });
+  return new EncryptedObjectStore(inner, { keys, mediaSecret: SECRET, active: o.active ?? true, baseUrl: "https://app.test", ...(o.alarm ? { alarm: o.alarm } : {}) });
 }
 
 // ── контракт порта: обёртка ведёт себя как адаптер, но файлы в папке семьи — шифртекст ──
@@ -129,6 +129,50 @@ describe("файлы семьи: шифртекст в хранилище, пр�
     expect(new TextDecoder().decode((await getBytes(off, "audio", `${FAM}/st/enc.webm`))!.bytes)).toBe("тайна");
     expect(await off.signGet("audio", `${FAM}/st/plain.webm`, 60)).toMatch(/^memory:\/\//);
     expect((await off.signPut("audio", `${FAM}/st/new.webm`)).url).toMatch(/^memory:\/\//);
+  });
+
+  it("#1146: флаг выключен (read_only), файл зашифрован — ссылка через /api/media и открывается; открытый — ссылка хранилища", async () => {
+    const inner = new MemoryObjectStore();
+    const keys = keysFor();
+    await wrap(inner, { keys }).put("audio", `${FAM}/st/enc.webm`, enc("тайна"), { contentType: "audio/webm" }); // зашифровано, пока флаг был
+    await wrap(inner, { keys, active: false }).put("audio", `${FAM}/st/plain.webm`, enc("открыто"), { contentType: "audio/webm" });
+    const off = wrap(inner, { keys, active: false }); // флаг выключили после перешифровки
+    const url = await off.signGet("audio", `${FAM}/st/enc.webm`, 600, { downloadName: "голос.webm" });
+    expect(url.startsWith(`https://app.test${MEDIA_PREFIX}`)).toBe(true);
+    const claim = verifyMedia(SECRET, url.slice(`https://app.test${MEDIA_PREFIX}`.length), "get");
+    expect(claim).toMatchObject({ b: "audio", p: `${FAM}/st/enc.webm`, d: "голос.webm" });
+    // ручка /api/media читает через getRanged — открытые байты, не шифртекст
+    const r = await off.getRanged("audio", claim!.p, () => null);
+    expect(r).not.toBeNull();
+    expect(r).not.toBe("bad");
+    expect(new TextDecoder().decode(await streamBytes((r as { obj: { body: ReadableStream<Uint8Array> } }).obj.body))).toBe("тайна");
+    expect(await off.signGet("audio", `${FAM}/st/plain.webm`, 60)).toMatch(/^memory:\/\//);
+    // пачка: зашифрованный — приложение, открытый — хранилище, отсутствующего нет
+    const many = await off.signGetMany("audio", [`${FAM}/st/enc.webm`, `${FAM}/st/plain.webm`, `${FAM}/st/нет.webm`], 60);
+    expect([...many.keys()].sort()).toEqual([`${FAM}/st/enc.webm`, `${FAM}/st/plain.webm`]);
+    expect(many.get(`${FAM}/st/enc.webm`)).toContain(MEDIA_PREFIX);
+    expect(many.get(`${FAM}/st/plain.webm`)).toMatch(/^memory:\/\//);
+    // файл вне бакетов семьи и общие клипы озвучки — как раньше, заголовок не читаем
+    expect(await off.signGet("voice", "clips/x.mp3", 60).catch(() => "нет файла")).not.toContain(MEDIA_PREFIX);
+  });
+
+  it("#1146: флаг выключен, ключей нет, файл зашифрован — ошибка и тревога вместо ссылки на шифртекст; открытые файлы живут", async () => {
+    const inner = new MemoryObjectStore();
+    const keys = keysFor();
+    await wrap(inner, { keys }).put("audio", `${FAM}/st/enc.webm`, enc("тайна"), { contentType: "audio/webm" });
+    await wrap(inner, { keys, active: false }).put("audio", `${FAM}/st/plain.webm`, enc("открыто"), { contentType: "audio/webm" });
+    let alarms = 0;
+    const lost = wrap(inner, { keys: null, active: false, alarm: () => alarms++ });
+    await expect(lost.signGet("audio", `${FAM}/st/enc.webm`, 60)).rejects.toThrow(/ключи семей не настроены/);
+    expect(alarms).toBe(1);
+    await expect(lost.signGetMany("audio", [`${FAM}/st/plain.webm`, `${FAM}/st/enc.webm`], 60)).rejects.toThrow(/ключи семей не настроены/);
+    expect(alarms).toBe(2);
+    await expect(lost.get("audio", `${FAM}/st/enc.webm`)).rejects.toThrow(/ключи семей не настроены/);
+    expect(alarms).toBe(3);
+    // открытый файл ключей не требует — ни ошибки, ни тревоги
+    expect(await lost.signGet("audio", `${FAM}/st/plain.webm`, 60)).toMatch(/^memory:\/\//);
+    expect((await lost.signGetMany("audio", [`${FAM}/st/plain.webm`], 60)).size).toBe(1);
+    expect(alarms).toBe(3);
   });
 
   it("ключи не настроены, а файл зашифрован — понятная ошибка без ключей и содержимого", async () => {
@@ -247,6 +291,14 @@ describe("включение: окружение и флаг", () => {
     expect(filesEncState({ ...full, VERCEL_ENV: "production", FLAGS_ON: "files_enc" }).flag).toBe(true);
     expect((withFileEncryption(inner, {}, { ...full, VERCEL_ENV: "preview" }) as EncryptedObjectStore).active).toBe(true);
     expect((withFileEncryption(inner, {}, { ...full, VERCEL_ENV: "preview", FLAGS_ON: "none" }) as EncryptedObjectStore).active).toBe(false);
+  });
+
+  it("#1146: задан только MEDIA_URL_SECRET — обёртка-сторож (ключей нет, не шифрует); секрета нет — без обёртки", () => {
+    const inner = new MemoryObjectStore();
+    const guard = withFileEncryption(inner, {}, { MEDIA_URL_SECRET: SECRET, VERCEL_ENV: "preview" });
+    expect(guard).toBeInstanceOf(EncryptedObjectStore);
+    expect((guard as EncryptedObjectStore).active).toBe(false);
+    expect(withFileEncryption(inner, {}, { FAMILY_KEK: "a".repeat(64), VERCEL_ENV: "preview" })).toBe(inner);
   });
 
   it("заголовок занимает 48 байт — магию видно в первых байтах объекта", () => {

@@ -460,7 +460,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
                       </>
                     )}
                   </dd>
-                  {cur.kind === "demo" && (
+                  {(cur.kind === "demo" || cur.example) && (
                     <>
                       <dt className="text-muted">Книга</dt>
                       <dd>пример</dd>

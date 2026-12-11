@@ -51,8 +51,14 @@ export function Cover({ book, tone }: { book: ShowBook; tone: string }) {
       <span aria-hidden className="pointer-events-none absolute inset-y-0 left-[10%] w-px bg-ink/30" />
       <span aria-hidden className="pointer-events-none absolute inset-y-[4.5%] right-[5%] left-[14%] rounded-sm border border-gold/80" />
       <span aria-hidden className="pointer-events-none absolute inset-y-[6%] right-[6.5%] left-[15.5%] rounded-sm border border-gold/40" />
+      {/* Д1: книга-пример — пометка на обложке и фамилия в названии */}
+      {book.example && (
+        <span data-example className="absolute top-[5%] right-[7%] rounded-full bg-paper/90 px-[3cqh] text-ink" style={{ fontSize: "3.2cqh", lineHeight: 1.6 }}>
+          пример · <span lang="ko">예시</span>
+        </span>
+      )}
       <span className="relative font-serif tracking-wide text-paper/80" style={{ fontSize: "4.2cqh", lineHeight: 1.3, ...EMBOSS }}>
-        Книга семьи
+        {book.example && book.surname ? `Книга семьи ${book.surname}` : "Книга семьи"}
         {second && (
           <span className="block" lang={second.lang}>
             {second.book}
