@@ -4,8 +4,10 @@ import "server-only";
 // индекса созданы без маршрутизации и физически лежат в eu, дозаливка не нужна.
 //
 // Где живёт индекс: глобальная часть = стек eu (область regionIndex, prod: true: Kysely на DATABASE_URL, иначе supabase-js).
-// Копия индекса в каждом регионе (ADR §3.3, раз в 60 с) — с появлением kz1 (А2в / А6); до того kz1-контейнер читал бы
-// индекс своей базы — вопрос в PR #981.
+// Решение Данила по #1068 (11.12): выкладка другого региона (DATA_REGION ≠ eu) до запуска kz1 читает глобальный индекс
+// НАПРЯМУЮ — `GLOBAL_INDEX_DATABASE_URL` (глобальная база, роль region_index_reader только на select трёх таблиц индекса),
+// кэш 60 с; не задан — индекса нет (всё eu, предупреждение в /api/health). Копия индекса в базе региона (ADR §3.3) —
+// вместе с запуском kz1 (#1093).
 //
 // Ключи — те же HMAC, что в регионе (без новых секретов): ссылка — hashToken(TOKEN_PEPPER) = family_tokens.token_hash;
 // аккаунт — emailHmac(AUTH_PEPPER) = accounts.email_hmac. Поэтому перцы должны совпадать во всех регионах (иначе
@@ -17,11 +19,12 @@ import { authEnv } from "@/lib/auth/config";
 import { emailHmac } from "@/lib/auth/core";
 import { flag } from "@/lib/flags";
 import { DEFAULT_DATA_REGION, isRegionId } from "@/lib/regions";
+import * as hosting from "@/lib/hosting";
 import { getDbOrNull, routedRegion } from "../index";
-import { sqlFor } from "../sql";
+import { sqlAt, sqlFor } from "../sql";
 import { hashToken } from "../token-core";
 import { tokenConfig } from "../token-service";
-import { MemoryRegionIndex, SqlRegionIndex, SupabaseRegionIndex, type IndexMove, type RegionIndexStore } from "./store";
+import { MemoryRegionIndex, ReadOnlyRegionIndex, SqlRegionIndex, SupabaseRegionIndex, type IndexMove, type RegionIndexStore } from "./store";
 
 export * from "./store";
 
@@ -36,9 +39,24 @@ export function setRegionIndexForTests(store: RegionIndexStore | null): void {
   regionCache.clear();
 }
 
-/** Хранилище глобального индекса: Kysely (DATABASE_URL), supabase-js или память процесса (локально без базы). */
+const env = (name: string): string | undefined => process.env[name]?.trim() || undefined;
+
+/**
+ * #1068: выкладка другого региона — глобальный индекс по `GLOBAL_INDEX_DATABASE_URL` только на чтение (пул на 2 соединения;
+ * `GLOBAL_INDEX_DATABASE_CA_CERT` — PEM, необязательно). Адреса нет — чтение пустое (всё eu). Адрес никуда не пишется.
+ */
+function globalIndexForRegion(): RegionIndexStore {
+  const url = env("GLOBAL_INDEX_DATABASE_URL");
+  return new ReadOnlyRegionIndex(url ? new SqlRegionIndex(sqlAt(url, { poolMax: "2", caCert: env("GLOBAL_INDEX_DATABASE_CA_CERT") })) : null);
+}
+
+/**
+ * Хранилище глобального индекса: Kysely (DATABASE_URL), supabase-js или память процесса (локально без базы). Выкладка
+ * другого региона (DATA_REGION ≠ eu) — глобальная база напрямую, только чтение (#1068).
+ */
 export function regionIndexStore(): RegionIndexStore {
   if (g.__regionIndexForTests) return g.__regionIndexForTests;
+  if (hosting.dataRegion() !== DEFAULT_DATA_REGION) return globalIndexForRegion();
   const sql = sqlFor("regionIndex"); // без региона — глобальная часть (стек eu)
   if (sql) return new SqlRegionIndex(sql);
   const db = getDbOrNull();

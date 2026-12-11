@@ -41,3 +41,52 @@ export function regionRedirectUrl(i: { region: string | null; current: string; h
   const origin = i.hosts.get(i.region);
   return origin ? `${origin}${i.path}` : null;
 }
+
+// ---------------------------------------------------------------- решение Данила по #1069 (11.12)
+
+/** Откуда взят хост региона: REGION_HOSTS (единственный источник) или запасной `<ПРЕФИКС>APP_ORIGIN` (снять — #1094). */
+export type RegionHostSource = "REGION_HOSTS" | "APP_ORIGIN";
+
+export interface RegionHostsInfo {
+  hosts: RegionHosts;
+  /** id региона → источник его хоста (для /api/health; сами адреса не отдаём). */
+  sources: Readonly<Record<string, RegionHostSource>>;
+  /** Предупреждения для /api/health — только имена переменных и id регионов, без значений. */
+  warnings: string[];
+}
+
+type Source = Record<string, string | undefined>;
+
+/**
+ * Хосты регионов по решению Данила 11.12 (#1069): единственный источник — `REGION_HOSTS`. Пока его нет у региона, читается
+ * `<ПРЕФИКС>APP_ORIGIN` (у kz1 — `KZ1_APP_ORIGIN`) — как запасной, с предупреждением в /api/health; у eu `APP_ORIGIN` — это
+ * `PROD_URL` (адрес выкладки, не хост региона) — его запасным не читаем. Оба заданы и различаются — главный REGION_HOSTS,
+ * в health — предупреждение о расхождении.
+ */
+export function regionHostsInfo(src: Source, regions: readonly { id: string; envPrefix: string }[]): RegionHostsInfo {
+  const main = parseRegionHosts(src.REGION_HOSTS);
+  const hosts = new Map(main);
+  const sources: Record<string, RegionHostSource> = {};
+  for (const id of main.keys()) sources[id] = "REGION_HOSTS";
+  const warnings: string[] = [];
+  for (const r of regions) {
+    if (!r.envPrefix) continue;
+    const name = `${r.envPrefix}APP_ORIGIN`;
+    const raw = src[name]?.trim();
+    if (!raw) continue;
+    const fallback = parseRegionHosts(`${r.id}=${raw}`).get(r.id);
+    if (!fallback) {
+      warnings.push(`${name}: не https-origin — не читается`);
+      continue;
+    }
+    const own = main.get(r.id);
+    if (own) {
+      if (own !== fallback) warnings.push(`${name} расходится с REGION_HOSTS (${r.id}) — действует REGION_HOSTS; уберите ${name}`);
+      continue;
+    }
+    hosts.set(r.id, fallback);
+    sources[r.id] = "APP_ORIGIN";
+    warnings.push(`${r.id}: хост из ${name} (запасной) — перенесите в REGION_HOSTS`);
+  }
+  return { hosts, sources, warnings };
+}

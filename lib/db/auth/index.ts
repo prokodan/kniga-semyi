@@ -23,6 +23,17 @@ export function authStore(): AuthStore | null {
   }));
 }
 
+/**
+ * А2ж (#1067): хранилище входа РЕГИОНА аккаунта (не выкладки) — вход на глобальном хосте, когда аккаунт живёт в другом
+ * регионе: код выдаёт и проверяет база региона (Kysely на `<ПРЕФИКС>DATABASE_URL`). eu — authStore(). Регион не активен /
+ * не настроен — RegionUnavailableError (из sqlFor), адреса нет — null.
+ */
+export function authStoreFor(region: string): AuthStore | null {
+  if (region === "eu") return authStore();
+  const db = sqlFor("auth", region);
+  return db ? new SqlAuthStore(db) : null;
+}
+
 /** S1в: журнал писем (mail_log) — в той же базе, что вход. Без DATABASE_URL: локально память, на превью и в проде — null (журнал не пишем). */
 export function mailLogStore(): MailLogStore | null {
   const db = isSqlConfigured() ? sqlFor("auth") : null;

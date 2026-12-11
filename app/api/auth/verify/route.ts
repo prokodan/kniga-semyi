@@ -1,8 +1,11 @@
 // S1б: POST /api/auth/verify { email, code } — проверить код из письма.
 // 200 { ok, isNew, claim? } + cookie ks_session (HttpOnly, Secure по HTTPS, SameSite=Lax, без Domain);
 // 401 { error: wrong | expired | locked | invalid, left?, message }; 429 при лимите IP. Флаг accounts_v1; выключен — 404.
+// А2ж (#1067): аккаунт другого региона с хостом — код проверяет база региона; верный → 200 { ok, redirect } — адрес
+// `<хост региона>/login/continue#<билет>` (cookie сессии ставит хост региона, POST /api/auth/handoff). Ошибки — те же.
 import { headers } from "next/headers";
-import { clearLoginChallenge, clientIp, deviceFrom, readLoginChallenge, sessionToken, setSessionCookie } from "@/lib/auth/server";
+import { authServiceFor, clearLoginChallenge, clientIp, deviceFrom, readLoginChallenge, sessionToken, setSessionCookie } from "@/lib/auth/server";
+import { loginRegion } from "@/lib/regions/redirect";
 import { indexAccount } from "@/lib/db/region-index";
 import { dataRegion } from "@/lib/hosting";
 import { body, gate, json, minutes, serverError, str } from "../_lib/http";
@@ -23,13 +26,16 @@ export async function POST(req: Request) {
   try {
     const b = await body(req);
     const h = await headers();
-    const r = await g.service.verifyCode({
+    const other = await loginRegion(str(b.email));
+    const service = other ? authServiceFor(other.region) : g.service;
+    if (!service) return json({ error: "expired", message: "Код устарел — отправим новый?" }, 401); // регион недоступен — как «кода нет»
+    const r = await service.verifyCode({
       email: str(b.email),
       code: str(b.code),
       challenge: await readLoginChallenge(),
       ip: clientIp(h),
       device: deviceFrom(h),
-      currentToken: await sessionToken(),
+      currentToken: other ? null : await sessionToken(), // сессия этого хоста к региону аккаунта не относится
     });
     if (!r.ok) {
       if (r.error === "rate_limited") {
@@ -44,6 +50,11 @@ export async function POST(req: Request) {
               ? "Попытки закончились. Отправим новый код?"
               : "Код устарел — отправим новый?";
       return json({ error: r.error, ...(r.left !== undefined ? { left: r.left } : {}), message }, 401);
+    }
+    if (other && r.token) {
+      // #1067: вход прошёл в базе региона аккаунта — cookie ставит его хост; билет — во фрагменте адреса (на сервер не уходит)
+      await clearLoginChallenge();
+      return json({ ok: true, isNew: r.isNew, redirect: `${other.origin}/login/continue#${service.handoffTicket(r.token, other.region)}` });
     }
     if (r.token) await setSessionCookie(r.token);
     await clearLoginChallenge();

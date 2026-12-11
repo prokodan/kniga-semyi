@@ -247,7 +247,9 @@ export function StartFormV2({
     if (photo) form.set("photo", photo.blob, "photo.jpg");
     try {
       const res = await fetch("/api/families", { method: "POST", body: form });
-      const data = (await res.json().catch(() => ({}))) as { url?: string; token?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { url?: string; token?: string; message?: string; error?: string; redirect?: string };
+      // А2ж (#1071): книга страны другого региона — на сайте региона (шаг 0 обычно уводит раньше)
+      if (res.status === 409 && data.error === "other_region" && data.redirect) return window.location.assign(data.redirect);
       if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось создать книгу. Попробуйте ещё раз.");
       draft.clear();
       // S1б: с почтой — сразу код (ввёл — владелец); без почты — к книге, как раньше
