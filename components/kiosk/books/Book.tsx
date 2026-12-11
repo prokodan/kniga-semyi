@@ -92,6 +92,9 @@ const PAPER: CSSProperties = {
   ].join(", "),
 };
 
+/** Текстовая область страницы — в долях ширины страницы (cqw): одинаково на развороте и на листе. */
+const TEXT_BOX: CSSProperties = { top: "13cqw", left: "18cqw", right: "18cqw", bottom: "18cqw" };
+
 export function PageView({ data, book, side, style }: { data: PageData; book: ShowBook; side: "left" | "right"; style?: CSSProperties }) {
   const { page, ch, num } = data;
   const second = page.lang === "second" && book.lang2 ? SECOND_LANG[book.lang2] : null;
@@ -116,21 +119,26 @@ export function PageView({ data, book, side, style }: { data: PageData; book: Sh
       data-page={side}
       data-num={num}
       className={`absolute top-0 h-full overflow-hidden bg-paper text-ink ${side === "left" ? "left-0 rounded-l-md" : "rounded-r-md"}`}
-      style={{ containerType: "size", padding: "6.5% 9% 9%", ...PAPER, ...style }}
+      style={{ containerType: "size", ...PAPER, ...style }}
     >
       <span aria-hidden className={`pointer-events-none absolute inset-y-0 w-[11%] from-ink/18 to-transparent ${side === "left" ? "right-0 bg-linear-to-l" : "left-0 bg-linear-to-r"}`} />
-      <div
-        className="relative h-full overflow-hidden"
-        style={{ WebkitMaskImage: "linear-gradient(to bottom, black 90%, transparent)", maskImage: "linear-gradient(to bottom, black 90%, transparent)" }}
-      >
-        {head}
-        <p className="font-serif break-words whitespace-pre-line" style={{ fontSize: second?.lang === "ko" ? "2.55cqh" : "2.75cqh", lineHeight: 1.55 }}>
-          {page.more ? `${page.text.replace(/[\s.,;:!?…]+$/, "")}…` : page.text}
-        </p>
+      {/* Поля — от ширины самой страницы (cqw), а не в % от родителя: страница на развороте (родитель — 2 страницы) и на
+          поворачивающемся листе (родитель — 1 страница) получают одинаковые поля, текстовую область и шрифт — без прыжка
+          текста в конце перелистывания. Значения = прежний вид разворота К1 (6.5 % / 9 % от ширины разворота). */}
+      <div className="absolute" style={{ ...TEXT_BOX, containerType: "size" }}>
+        <div
+          className="relative h-full overflow-hidden"
+          style={{ WebkitMaskImage: "linear-gradient(to bottom, black 90%, transparent)", maskImage: "linear-gradient(to bottom, black 90%, transparent)" }}
+        >
+          {head}
+          <p className="font-serif break-words whitespace-pre-line" style={{ fontSize: second?.lang === "ko" ? "2.55cqh" : "2.75cqh", lineHeight: 1.55 }}>
+            {page.more ? `${page.text.replace(/[\s.,;:!?…]+$/, "")}…` : page.text}
+          </p>
+        </div>
       </div>
-      <footer className="absolute inset-x-0 bottom-0 flex items-baseline justify-between gap-[2cqw] px-[8cqw] pb-[3cqh] text-muted" style={{ fontSize: "2cqh" }}>
+      <footer className="absolute inset-x-0 bottom-0 flex items-baseline justify-between gap-[1.3cqw] px-[5.1cqw] pb-[2.35cqh] text-muted" style={{ fontSize: "1.57cqh" }}>
         <span className="min-w-0 flex-1 truncate">{page.more ? (second ? second.more : "Продолжение — в книге семьи") : ""}</span>
-        <span data-page-num className="font-serif text-ink-soft" style={{ fontSize: "2.3cqh" }}>
+        <span data-page-num className="font-serif text-ink-soft" style={{ fontSize: "1.8cqh" }}>
           {num}
         </span>
         <span className="flex-1 text-right">{second ? second.label : "RU"}</span>
