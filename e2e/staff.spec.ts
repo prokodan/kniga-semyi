@@ -82,6 +82,7 @@ test("суперадминка: сотрудники, break-glass до журн�
   try {
     await test.step("PIN заводит первого суперадмина; дальше правит только сотрудник кодом на почту", async () => {
       await adminLogin(page, "/admin/staff");
+      await page.goto("/admin/staff"); // после входа по PIN админка возвращает на /admin
       await expect(page.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
       await expect(page.getByText("Суперадминов ещё нет")).toBeVisible();
       await addStaff(page, EMAILS.a, "суперадмин");
@@ -134,6 +135,7 @@ test("суперадминка: сотрудники, break-glass до журн�
       const pin = await newContext(browser, baseURL);
       try {
         await adminLogin(pin.page, "/admin/families");
+        await pin.page.goto("/admin/families"); // после входа по PIN админка возвращает на /admin
         const pinCard = pin.page.locator(`[data-family="${familyId}"]`);
         await expect(pinCard.locator("[data-reveal]")).toHaveCount(0);
         await expect(pinCard.locator(`[data-break-glass="${familyId}"]`)).toBeVisible();
