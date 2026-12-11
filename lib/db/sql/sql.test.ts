@@ -170,7 +170,10 @@ describe("выбор пути области", () => {
     expect(chooseSqlPath("bot", { configured: true, flagOn: false })).toBe(SQL_AREAS.bot.prod ? "sql" : "supabase");
   });
 
-  it("пилот bot пока только за флагом (в Production выключен)", () => {
-    expect(SQL_AREAS.bot.prod).toBe(false);
+  // В1: служебные области без данных семей — в проде на Kysely; области с данными семей — пока за флагом (часть 2).
+  it("В1: служебные области prod: true, области с данными семей — prod: false", () => {
+    for (const a of ["bot", "botops", "analytics", "tails", "quality", "ai", "admin"] as const) expect(SQL_AREAS[a].prod, a).toBe(true);
+    for (const a of ["family", "book", "pipeline", "interview", "voice", "tale", "tree", "decisions", "entities", "api", "payments"] as const)
+      expect(SQL_AREAS[a].prod, a).toBe(false);
   });
 });
