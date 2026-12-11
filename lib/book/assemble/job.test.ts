@@ -25,6 +25,7 @@ import { isPolished } from "./polish";
 import { COHERENCE_MIN } from "./checks";
 import { assembleInput } from "./source";
 import { KIM_LOVE, KIM_TALKER, KIM_WORK, KIM_YOUTH, type TalkerStory } from "./multi-topic.fixture";
+import { V1084_FATHER_WORK, V1084_OWN_WORK } from "./q1.fixture";
 import { SPINE, resolveBankV2 } from "@/content/questions/spine";
 
 import { ASSEMBLE_DELAY_MS, ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unpolishPatch, unratedLabel, unratedPause, type ChapterKey } from "./job";
@@ -1488,5 +1489,77 @@ describe("#964: история новее главы, хэш источника 
     expect((await dueChapters(t.db, now)).filter((k) => k.block === "roots")).toEqual([t.key("roots")]);
     await t.drive("roots");
     expect(t.chapter("roots")!.source_hash).not.toBe(hash);
+  });
+});
+
+// ---------------- Q2 (#1142): перенос по субъекту — таймер и раздел без рассказов ----------------
+
+describe("Q2 (#1142, флаг assembler_q1): рассказ перенесён по субъекту — раздел-получатель и раздел без рассказов", () => {
+  // «Работа и дело»: рассказ о работе отца (вопрос о самой рассказчице, пункт W1) уходит целиком в «Корни» (пункт «Папа»)
+  const NOW = Date.parse("2026-11-30T12:00:00Z");
+  const FATHER_MORE = " Отец вставал затемно, шёл на шахту пешком, три километра по снегу. Отец возвращался к ужину, усталый, и всё равно успевал починить нам крыльцо. Отец любил свою работу и никогда на неё не жаловался.";
+  const father = () => story("w1", "work", "work-01", V1084_FATHER_WORK.text + FATHER_MORE);
+  const own = () => story("w2", "work", "work-02", V1084_OWN_WORK.text);
+  const shown = (t: ReturnType<typeof setup>) => readyChapters(t.tables.book_chapters as unknown as BookChapter[], ST);
+  const flagOn = (t: ReturnType<typeof setup>, on: boolean) => {
+    (t.tables.families![0] as { labs: string[] }).labs = on ? ["assembler_q1"] : [];
+  };
+
+  it("раздел-получатель будится сам: «Корни» без своих рассказов — по scores.fragments.out главы-источника; рассказ в «Работе» меняется — получатель «пора»", async () => {
+    const t = setup({ stories: [father(), own()], labs: ["assembler_q1"] });
+    await t.drive("work");
+    expect(t.chapter("work")!.scores).toMatchObject({ fragments: { out: [{ storyId: "w1", block: "roots", items: ["R4"] }] } });
+    // глава «Работа» собрана после рассказов, свои истории «Корней» — нет: раньше «Корни» ждали своего изменения или кнопки
+    expect(await dueChapters(t.db, NOW)).toEqual([t.key("roots")]);
+    // «Корни» собраны — получатель больше не «пора»; рассказ о работе отца теперь в их главе
+    await t.drive("roots");
+    expect(t.chapter("roots")!.scores).toMatchObject({ fragments: { in: [{ storyId: "w1", block: "work" }] } });
+    expect(await dueChapters(t.db, NOW)).toEqual([]);
+  });
+
+  it("без флага у семьи таймер ничего не добавляет — как было", async () => {
+    const t = setup({ stories: [father(), own()], labs: ["assembler_q1"] });
+    await t.drive("work");
+    flagOn(t, false);
+    expect(await dueChapters(t.db, NOW)).toEqual([]);
+  });
+
+  it("все рассказы раздела ушли — прежняя глава не показывается, переводы удалены, повтор ничего не пишет; связка следующей главы — also", async () => {
+    // «Работа»: готовая глава из одного рассказа о работе отца (флаг был выключен) + перевод; следующая за ней глава со связкой
+    const t = setup({ stories: [father()], langs: ["ru", "kk"] });
+    await t.drive("work");
+    expect(t.chapter("work")).toMatchObject({ status: "ready" });
+    expect(t.chapter("work", "kk")).toBeTruthy();
+    expect(shown(t).has("work")).toBe(true);
+    // следующая за «Работой» глава («Любовь и семья») готова и со связкой, построенной от «Работы»
+    t.tables.book_chapters!.push({ id: "row-love", family_id: FAM, storyteller_id: ST, block: "love", lang: "ru", status: "ready", text: "Текст главы.", title: null, source_hash: "h-love", link: "Так мы и жили.", link_hash: "old", scores: {}, captions: [], checks: [], gaps: [], story_order: [], attempts: 0, updated_at: "2026-12-01T00:00:00Z" });
+    flagOn(t, true);
+    const res = await runChapterUnit(t.db, t.ai, t.key("work"));
+    expect(res).toMatchObject({ unit: "assemble", status: "rejected", more: false, also: t.key("love") });
+    expect(t.chapter("work")).toMatchObject({ status: "rejected", text: null, title: null, story_order: [] });
+    expect(JSON.stringify(t.chapter("work")!.checks)).toContain("#1142");
+    expect(t.chapter("work", "kk")).toBeUndefined();
+    expect(shown(t).has("work")).toBe(false);
+    // повтор: глава уже снята по этому источнику — строку не трогаем
+    const at = t.chapter("work")!.updated_at;
+    expect(await runChapterUnit(t.db, t.ai, t.key("work"))).toMatchObject({ status: "нет готовых историй" });
+    expect(t.chapter("work")!.updated_at).toBe(at);
+    // и таймер её больше не зовёт (глава собрана позже рассказа)
+    expect((await dueChapters(t.db, NOW)).filter((k) => k.block === "work")).toEqual([]);
+  });
+
+  it("без флага пустой источник — как было: прежняя глава остаётся (шаг «нет готовых историй»)", async () => {
+    const t = setup({ stories: [father()] });
+    await t.drive("work");
+    t.tables.stories!.length = 0;
+    expect(await runChapterUnit(t.db, t.ai, t.key("work"))).toMatchObject({ status: "нет готовых историй" });
+    expect(t.chapter("work")).toMatchObject({ status: "ready" });
+    expect(shown(t).has("work")).toBe(true);
+  });
+
+  it("раздела без глав и без рассказов нет — писать нечего", async () => {
+    const t = setup({ stories: [father()], labs: ["assembler_q1"] });
+    expect(await runChapterUnit(t.db, t.ai, t.key("work"))).toMatchObject({ status: "нет готовых историй" });
+    expect(t.tables.book_chapters).toEqual([]);
   });
 });
