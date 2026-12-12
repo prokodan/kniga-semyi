@@ -1,0 +1,108 @@
+import "server-only";
+// Л3 (12.12, флаг accounts_v1): серверная часть приглашения центра и «Сообщить о проблеме». Сбой хранилища или бота не
+// ломает страницу и создание книги — только предупреждение в лог без данных семьи.
+import { communityStore } from "@/lib/db/community";
+import { flag } from "@/lib/flags";
+import { getBotConfig } from "@/lib/bot/config";
+import { decideAlert, DEFAULT_PREFS } from "@/lib/bot/notify";
+import { createTelegram, escapeHtml } from "@/lib/bot/telegram";
+import { botStore } from "@/lib/db/bot";
+import { communityDiscount } from "@/lib/payments/server";
+import { envLabel } from "@/lib/privacy/server";
+import { siteUrl } from "@/lib/hosting";
+import { trackNow } from "@/lib/analytics/track";
+import { feedbackBotText, familyShort, type FeedbackInput } from "./feedback";
+import { orgByRef, orgCommunityCode, orgInviteUrl, type Org } from "./orgs";
+import type { FeedbackRow } from "./store";
+
+/** Приглашение центра и обратная связь работают только с accounts_v1. */
+export function communityOn(): boolean {
+  return flag("accounts_v1");
+}
+
+const warn = (what: string, e: unknown) => console.warn(`[community] ${what}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+
+/** Книга создана по ссылке центра — запомнить связь. Неизвестный центр, флаг выключен, нет базы — false. */
+export async function linkFamilyToOrg(familyId: string, ref: string | null | undefined): Promise<boolean> {
+  const org = orgByRef(ref);
+  const store = communityOn() && org ? communityStore() : null;
+  if (!org || !store) return false;
+  try {
+    await store.linkOrg(familyId, org.ref);
+    return true;
+  } catch (e) {
+    warn("связь с центром", e);
+    return false;
+  }
+}
+
+/** Центр книги (по ссылке-приглашению) или null. */
+export async function orgOfFamily(familyId: string): Promise<Org | null> {
+  const store = communityOn() ? communityStore() : null;
+  if (!store) return null;
+  return orgByRef(await store.orgOf(familyId).catch((e: unknown) => (warn("центр книги", e), null)));
+}
+
+/**
+ * Код общины центра для экрана оплаты: книга по ссылке центра и код задан в COMMUNITY_CODES (вне Production — «akcc:АКНЦ»).
+ * Код сверяется тем же communityDiscount(), что и сервер при оплате. Нет — null (поле пустое, как раньше).
+ */
+export async function orgCodeForFamily(familyId: string): Promise<{ ref: string; code: string; title: string } | null> {
+  const org = await orgOfFamily(familyId);
+  if (!org) return null;
+  const raw = process.env.COMMUNITY_CODES ?? (process.env.VERCEL_ENV === "production" ? "" : "akcc:АКНЦ");
+  const code = orgCommunityCode(raw, org);
+  const ok = code ? communityDiscount(code) : null;
+  return code && ok ? { ref: ok.ref, code, title: org.title } : null;
+}
+
+/** Кабинет центра: ссылка-приглашение и сколько книг создано по ней (всего и за сутки). Нет базы — счётчик null. */
+export async function orgInviteSummary(ref: string): Promise<{ url: string; total: number | null; today: number | null } | null> {
+  const org = orgByRef(ref);
+  if (!org || !communityOn()) return null;
+  const url = orgInviteUrl(siteUrl() ?? "", org);
+  const store = communityStore();
+  const books = store ? await store.orgBooks(org.ref, new Date(Date.now() - 86_400_000)).catch((e: unknown) => (warn("счётчик центра", e), null)) : null;
+  return { url, total: books?.total ?? null, today: books?.today ?? null };
+}
+
+/** saved — строка feedback; bot — строка ушла в чат бота; event — событие продукта feedback_sent (метрики бота, флаг bot_v2). */
+export type FeedbackResult = { saved: boolean; bot: boolean; event: boolean; row: FeedbackRow | null };
+
+/** Сообщение о проблеме: строка feedback + событие в бот (обезличенно). Сбой одного не мешает другому. */
+export async function submitFeedback(familyId: string | null, input: FeedbackInput, device: string): Promise<FeedbackResult> {
+  const short = familyShort(familyId);
+  const store = communityStore();
+  const row = store
+    ? await store.addFeedback({ familyShort: short, page: input.page, kind: input.kind, message: input.message, device }).catch((e: unknown) => (warn("feedback", e), null))
+    : null;
+  const [bot, event] = await Promise.all([
+    sendFeedbackAlert(feedbackBotText({ family_short: short, page: input.page, kind: input.kind, device }, envLabel())),
+    familyId ? trackNow("feedback_sent", familyId, { page: input.page, kind: input.kind }) : Promise.resolve(false),
+  ]);
+  return { saved: Boolean(row), bot, event, row };
+}
+
+/** Последние сообщения для админки (новые сверху). Нет базы — null. */
+export async function listFeedback(limit = 100): Promise<FeedbackRow[] | null> {
+  const store = communityStore();
+  if (!store) return null;
+  return store.listFeedback(limit).catch((e: unknown) => (warn("список feedback", e), null));
+}
+
+/** Строка в чат бота — как тревоги сервиса (настройка «Тревоги сервиса», в тихие часы без звука). Не настроен — false. */
+async function sendFeedbackAlert(text: string): Promise<boolean> {
+  const cfg = getBotConfig();
+  if (!cfg.telegramToken || !cfg.chatId) return false;
+  try {
+    const store = botStore();
+    const prefs = store ? await store.getPrefs(cfg.chatId).catch(() => DEFAULT_PREFS) : DEFAULT_PREFS;
+    const d = decideAlert(false, prefs, new Date());
+    if (!d.deliver) return false;
+    await createTelegram(cfg.telegramToken).send(cfg.chatId, escapeHtml(text), { silent: d.silent });
+    return true;
+  } catch (e) {
+    warn("бот", e);
+    return false;
+  }
+}

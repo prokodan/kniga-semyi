@@ -278,6 +278,14 @@ const DEFS = {
     issue: 1167,
     scope: "global",
   },
+  test_banner: {
+    description:
+      "Тестовый запуск (Л3, #1185): на странице книги сверху баннер «Тестовый запуск: оплата демо, деньги не списываются; если " +
+      "что-то не так — кнопка «Сообщить о проблеме»». Только текст, ничего не меняет в книге и оплате. Решается окружением " +
+      "(FLAGS_ON) или одной семье (families.labs). Выключен — баннера нет.",
+    owner: "Данил",
+    issue: 1185,
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

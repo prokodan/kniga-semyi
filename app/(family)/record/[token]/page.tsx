@@ -12,6 +12,7 @@ import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { markWelcome, welcomeState } from "@/lib/welcome/server";
 import { getT } from "@/lib/i18n/server";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
+import { ReportProblem } from "@/components/feedback/ReportProblem";
 import { RecordChooser } from "./RecordChooser";
 import { RecordFlow, type RecordTarget } from "./RecordFlow";
 import { Welcome } from "./Welcome";
@@ -92,6 +93,8 @@ export default async function RecordPage({
       // #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk; киоск и центр — правило источника)
       showKk={flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) && (st.spoken_langs ?? []).includes("kk")}
       />
+      {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
+      {view.family.source === "kiosk" ? null : <ReportProblem page="record" token={token} />}
     </>
   );
 }
