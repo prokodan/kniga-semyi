@@ -272,6 +272,48 @@ test.describe("архив v2 — поведение", () => {
     await expect(r).toHaveAttribute("data-index", "1");
   });
 
+  test("поворот телефона с открытой книгой: та же страница, «‹» «›» работают; закрытие — плавно на полку", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await kioskLogin(page);
+    await page.goto("/kiosk/archive?tempo=0.3");
+    const cover = page.locator(`[data-shelf-book="${BOOKS[0].family}"]`);
+    await cover.scrollIntoViewIfNeeded();
+    await cover.click();
+    const r = page.locator("[data-reader]");
+    await expect(r).toHaveAttribute("data-phase", "read", { timeout: 10_000 });
+    await expect(r).toHaveAttribute("data-single", "1");
+    // в портрете — по странице: уходим на 4-ю
+    for (let i = 1; i <= 3; i++) {
+      await page.getByRole("button", { name: "Следующая страница" }).click();
+      await expect(r).toHaveAttribute("data-index", String(i));
+      await expect(r).toHaveAttribute("data-phase", "read");
+    }
+    const num = await r.locator("[data-reader-book] [data-page-num]").first().textContent();
+    // альбом: разворот, на котором эта страница; кнопки работают
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(r).toHaveAttribute("data-single", "0");
+    const spreads = Number(await r.getAttribute("data-units"));
+    const idx = Number(await r.getAttribute("data-index"));
+    expect(idx, "позиция внутри книги").toBeLessThan(spreads);
+    await expect(r.locator(`[data-reader-book] [data-page-num]:text-is("${num}")`)).toHaveCount(1);
+    await page.getByRole("button", { name: "Предыдущая страница" }).click();
+    await expect(r).toHaveAttribute("data-index", String(idx - 1));
+    await expect(r).toHaveAttribute("data-phase", "read");
+    await page.getByRole("button", { name: "Следующая страница" }).click();
+    await expect(r).toHaveAttribute("data-index", String(idx));
+    await expect(r).toHaveAttribute("data-phase", "read");
+    await page.getByRole("button", { name: "О рассказчике" }).click();
+    await expect(page.locator("[data-about]")).toBeVisible();
+    await page.getByRole("button", { name: "Закрыть" }).click();
+    // снова портрет и закрытие: обложка на полке так и спрятана, книга закрывается (фаза closing), а не исчезает рывком
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(cover).toHaveCSS("visibility", "hidden");
+    await page.getByRole("button", { name: /Назад к полкам/ }).click();
+    await expect(r).toHaveAttribute("data-phase", "closing");
+    await expect(r).toHaveCount(0, { timeout: 10_000 });
+    await expect(cover).toHaveCSS("visibility", "visible");
+  });
+
   test("prefers-reduced-motion — без поворота страниц, затуханием", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript(() => {
