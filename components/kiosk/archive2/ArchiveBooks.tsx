@@ -48,7 +48,8 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
   const [about, setAbout] = useState(false);
   const ctlRef = useRef<Ctl | null>(null);
   const busy = useRef(false);
-  const coverEl = useRef<HTMLElement | null>(null);
+  /** книга «снята с полки»: её место на полке пустое (по id — элемент обложки может смениться, если полки перестроились) */
+  const [lifted, setLifted] = useState<string | null>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
@@ -69,6 +70,14 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
     ctlRef.current = ctl;
     const onResize = () => setView({ w: window.innerWidth, h: window.innerHeight });
     onResize();
+    // Safari на iPhone после поворота может оставить «съехавшие» области нажатия у фиксированных слоёв (читалка) — кнопки
+    // не откликаются, пока страница не прокрутится. Пересчитываем прокрутку на месте после поворота.
+    const onRotate = () => {
+      onResize();
+      window.setTimeout(() => window.scrollTo(window.scrollX, window.scrollY), 350);
+    };
+    window.addEventListener("orientationchange", onRotate);
+    screen.orientation?.addEventListener?.("change", onRotate);
     const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const onMotion = () => setReduced(Boolean(mq?.matches));
     onMotion();
@@ -79,6 +88,8 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
       ctl.kill();
       mq?.removeEventListener?.("change", onMotion);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onRotate);
+      screen.orientation?.removeEventListener?.("change", onRotate);
     };
   }, []);
 
@@ -90,6 +101,36 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
   useLayoutEffect(() => {
     unitsRef.current = units;
   }, [units]);
+
+  // Поворот экрана: телефон в портрете листает по странице, в альбоме — разворотами (шагов вдвое меньше). Без пересчёта
+  // позиция «уезжала» за конец книги и «‹» «›» молча не работали. Держим номер страницы и находим её в новой раскладке.
+  const pageRef = useRef<{ single: boolean; num: number } | null>(null);
+  useLayoutEffect(() => {
+    const o = openRef.current;
+    if (!o || !units.length) {
+      pageRef.current = null;
+      return;
+    }
+    const prev = pageRef.current;
+    if (prev && prev.single !== single) {
+      let i = units.findIndex((u) => u.l.num === prev.num || u.r?.num === prev.num);
+      if (i < 0) i = Math.max(0, units.findLastIndex((u) => u.l.num <= prev.num));
+      // поворот посреди листания — анимация брошена (лист под новой раскладкой не совпадёт): сразу на нужную страницу
+      const fresh: Open = { ...o, index: Math.min(i, units.length - 1), leaf: o.phase === "turn" ? null : o.leaf, phase: o.phase === "turn" ? "read" : o.phase };
+      if (o.phase === "turn") {
+        drag.current = null;
+        busy.current = false;
+      }
+      put(fresh);
+      pageRef.current = { single, num: units[fresh.index]?.l.num ?? 1 };
+      return;
+    }
+    const at = units[Math.min(o.index, units.length - 1)];
+    pageRef.current = { single, num: at?.l.num ?? 1 };
+  }, [single, units, open?.index, put]);
+
+  /** Обложка этой книги на полке — заново из документа: после поворота полки перестраиваются и элемент другой. */
+  const coverOf = (id: string) => document.querySelector<HTMLElement>(`[data-shelf-book="${CSS.escape(id)}"]`);
 
   /** Ошибка анимации не должна оставить читалку «занятой» навсегда. */
   const run = useCallback(async (fn: (ctl: Ctl) => Promise<void>) => {
@@ -109,7 +150,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
     (i: number, el: HTMLElement) =>
       run(async (ctl) => {
         await fontsReady(800);
-        coverEl.current = el;
+        const id = books[i]?.id ?? null;
         const from = el.getBoundingClientRect();
         setAbout(false);
         if (reduced) {
@@ -130,7 +171,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
           const coverX = sgl ? 0 : box.width / 2;
           const start = flipFrom(from, box, coverX, sgl ? box.width : box.width / 2);
           pages.style.transform = start;
-          el.style.visibility = "hidden";
+          setLifted(id);
           if (wrapRef.current) wrapRef.current.style.opacity = "1";
           await Promise.all([
             ctl.animate(pages, [{ transform: start }, { transform: IDENTITY }], { duration: ms(LIFT_MS), easing: EASE }),
@@ -148,7 +189,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
         );
         put({ book: i, index: 0, leaf: null, phase: "read" });
       }),
-    [run, reduced, ms, put],
+    [run, reduced, ms, put, books],
   );
 
   const closeBook = useCallback(
@@ -157,12 +198,15 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
         const o = openRef.current;
         if (!o) return;
         setAbout(false);
-        const el = coverEl.current;
+        const id = books[o.book]?.id ?? "";
+        // обложка могла уехать за экран (поворот, полки перестроились): страница под читалкой не видна — прокручиваем к ней
+        coverOf(id)?.scrollIntoView({ block: "center", inline: "nearest" });
         if (reduced) {
           await Promise.all([
             ctl.animate(chromeRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS), easing: "ease-in" }),
             ctl.animate(wrapRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS), easing: "ease-in" }),
           ]);
+          setLifted(null);
           put(null);
           return;
         }
@@ -177,7 +221,8 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
           { duration: ms(CLOSE_MS), easing: EASE },
         );
         const pages = pagesRef.current;
-        if (pages && el?.isConnected) {
+        const el = coverOf(id);
+        if (pages && el) {
           const box = pages.getBoundingClientRect();
           const end = flipFrom(el.getBoundingClientRect(), box, sgl ? 0 : box.width / 2, sgl ? box.width : box.width / 2);
           await Promise.all([
@@ -185,10 +230,10 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
             ctl.animate(chromeRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(LIFT_MS), easing: "ease-in" }),
           ]);
         }
-        if (el) el.style.visibility = "";
+        setLifted(null);
         put(null);
       }),
-    [run, reduced, ms, put],
+    [run, reduced, ms, put, books],
   );
 
   const turn = useCallback(
@@ -196,22 +241,24 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
       run(async (ctl) => {
         const o = openRef.current;
         if (!o || o.phase !== "read") return;
-        const to = o.index + dir;
+        const from = Math.min(o.index, unitsRef.current.length - 1);
+        const to = from + dir;
         if (to < 0 || to >= unitsRef.current.length) return;
+        const base: Open = { ...o, index: from };
         if (reduced) {
           await ctl.animate(pagesRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS / 2), easing: "ease-in" });
-          put({ ...o, index: to });
+          put({ ...base, index: to });
           await ctl.frame();
           await ctl.animate(pagesRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(FADE_MS / 2), easing: "ease-out" });
           return;
         }
-        put({ ...o, leaf: { kind: "turn", to }, phase: "turn" });
+        put({ ...base, leaf: { kind: "turn", to }, phase: "turn" });
         await ctl.frame();
         await ctl.animate(leafRef.current, [{ transform: `rotateY(${dir > 0 ? 0 : -180}deg)` }, { transform: `rotateY(${dir > 0 ? -180 : 0}deg)` }], {
           duration: ms(TURN_MS),
           easing: EASE,
         });
-        put({ ...o, index: to, leaf: null, phase: "read" });
+        put({ ...base, index: to, leaf: null, phase: "read" });
       }),
     [run, reduced, ms, put],
   );
@@ -337,7 +384,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
   return (
     <>
       <div data-archive2 data-ready={view ? "1" : "0"} className={`transition-opacity duration-300 ${view ? "opacity-100" : "opacity-0"}`}>
-        {shelf && <Shelves rows={rows} layout={shelf} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" />}
+        {shelf && <Shelves rows={rows} layout={shelf} lifted={lifted} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" />}
       </div>
 
       {open && cur && layout && geo && (
