@@ -9,16 +9,14 @@
 // Т14 (#1171): после входа через Google с почтой не на Google (cookie подтверждения ks_google_confirm) верный код на ЭТУ почту
 // запоминает Google-аккаунт — дальше он входит без кода. Другая почта в форме — подтверждения нет, cookie не трогаем.
 import { headers } from "next/headers";
-import { authEnv } from "@/lib/auth/config";
 import { normalizeEmail } from "@/lib/auth/core";
-import { openConfirm } from "@/lib/auth/google";
 import {
   authServiceFor,
   clearGoogleConfirm,
   clearLoginChallenge,
   clientIp,
   deviceFrom,
-  readGoogleConfirm,
+  googleConfirmation,
   readLoginChallenge,
   sessionToken,
   setSessionCookie,
@@ -75,8 +73,7 @@ export async function POST(req: Request) {
       return json({ error: r.error, ...(r.left !== undefined ? { left: r.left } : {}), message }, 401);
     }
     // Т14 (#1171): ящик подтверждён кодом — запомнить Google-аккаунт, с которым пришли (та же почта, cookie ещё жива)
-    const env = authEnv();
-    const confirm = env.ok ? openConfirm(env.keys.pepper, await readGoogleConfirm(), Date.now()) : null;
+    const confirm = await googleConfirmation();
     if (confirm && normalizeEmail(confirm.email) === normalizeEmail(str(b.email))) {
       await service.confirmGoogle(r.accountId, confirm.subHash);
       await clearGoogleConfirm();

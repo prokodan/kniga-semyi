@@ -12,7 +12,7 @@ import { regionHostsInfo } from "@/lib/regions/hosts";
 import { REGIONS, regionInfo } from "@/lib/regions/registry";
 import { CHALLENGE_TTL_MS, SESSION_MAX_MS, deviceLabel, safeNext } from "./core";
 import { authEnv, LOGIN_COOKIE, regionAuthKeys, SESSION_COOKIE } from "./config";
-import { GOOGLE_CONFIRM_COOKIE, GOOGLE_CONFIRM_TTL_MS, GOOGLE_FLOW_COOKIE, GOOGLE_FLOW_PATH, GOOGLE_FLOW_TTL_MS, GoogleKeys, googleRedirectUri, parseGoogleEnv, type GoogleConfig } from "./google";
+import { GOOGLE_CONFIRM_COOKIE, GOOGLE_CONFIRM_TTL_MS, GOOGLE_FLOW_COOKIE, GOOGLE_FLOW_PATH, GOOGLE_FLOW_TTL_MS, GoogleKeys, googleRedirectUri, openConfirm, parseGoogleEnv, type GoogleConfig, type GoogleConfirm } from "./google";
 import { can, type FamilyActor, type Need, type Verdict } from "./roles";
 import { AuthService, type CurrentSession } from "./service";
 
@@ -127,6 +127,12 @@ export async function setGoogleConfirm(sealed: string): Promise<void> {
 
 export async function readGoogleConfirm(): Promise<string | null> {
   return (await cookies()).get(GOOGLE_CONFIRM_COOKIE)?.value ?? null;
+}
+
+/** Т14 (#1171): открытая cookie подтверждения этого браузера (почта, HMAC Google-аккаунта, next); нет / устарела / подделка — null. */
+export async function googleConfirmation(): Promise<GoogleConfirm | null> {
+  const env = authEnv();
+  return env.ok ? openConfirm(env.keys.pepper, await readGoogleConfirm(), Date.now()) : null;
 }
 
 export async function clearGoogleConfirm(): Promise<void> {

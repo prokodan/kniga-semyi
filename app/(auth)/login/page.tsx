@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { authEnv } from "@/lib/auth/config";
 import { safeNext } from "@/lib/auth/core";
-import { openConfirm } from "@/lib/auth/google";
-import { accountsOn, authService, currentAccount, googleOn, readGoogleConfirm } from "@/lib/auth/server";
+import { accountsOn, authService, currentAccount, googleConfirmation, googleOn } from "@/lib/auth/server";
 import { getT } from "@/lib/i18n/server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { EmailCodeForm } from "../_ui/EmailCodeForm";
@@ -31,8 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const google = ready && googleOn();
   const { t } = await getT();
   // Т14 (#1171): подтверждение почты после Google — из запечатанной cookie (почта в адрес не попадает); нет / устарела — «ещё раз»
-  const env = authEnv();
-  const confirm = ready && sp.google === "confirm" && env.ok ? openConfirm(env.keys.pepper, await readGoogleConfirm(), Date.now()) : null;
+  const confirm = ready && sp.google === "confirm" ? await googleConfirmation() : null;
   const raw = sp.google === "confirm" && !confirm ? "expired" : sp.google;
   const note: GoogleNote | null = raw ? (GOOGLE_NOTE.has(raw as GoogleNote) ? (raw as GoogleNote) : "failed") : null;
   const googleNote = note ? t(`google.note.${note}`) : null;
