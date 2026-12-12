@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { authStore, authStoreFor } from "@/lib/db/auth";
 import { flag } from "@/lib/flags";
 import { getMailer, mailMode } from "@/lib/mail";
+import { kickLifecycle } from "@/lib/mail/lifecycle/kick";
 import { appEnv, dataRegion } from "@/lib/hosting";
 import { regionInfo } from "@/lib/regions/registry";
 import { CHALLENGE_TTL_MS, SESSION_MAX_MS, deviceLabel, safeNext } from "./core";
@@ -26,7 +27,7 @@ export function authService(): { ok: true; service: AuthService } | { ok: false;
   if (!e.ok) return { ok: false, reason: "env", missing: e.missing };
   const store = authStore();
   if (!store) return { ok: false, reason: "store", missing: ["DATABASE_URL"] };
-  return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys }) };
+  return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys, afterOwnerClaimed: kickLifecycle }) };
 }
 
 /**
@@ -43,7 +44,7 @@ export function authServiceFor(region: string): AuthService | null {
   } catch {
     return null; // RegionUnavailableError: регион не активен / не настроен
   }
-  return store ? new AuthService({ store, mailer: getMailer(), keys }) : null;
+  return store ? new AuthService({ store, mailer: getMailer(), keys, afterOwnerClaimed: kickLifecycle }) : null;
 }
 
 /** Раздел auth для /api/health — без значений. */

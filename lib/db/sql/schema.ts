@@ -36,6 +36,7 @@ export interface Accounts {
   last_login_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   deleted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   email_bounced_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  mail_reminders_off_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface AiCache {
@@ -483,6 +484,14 @@ export interface KioskVolunteers {
   name: string;
   active: Generated<boolean>;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface MailLifecycle {
+  account_id: string;
+  family_id: string;
+  type: string;
+  sent_at: ColumnType<string, string | Date | undefined, string | Date>;
+  times: Generated<number>;
 }
 
 export interface MailLog {
@@ -976,6 +985,7 @@ export interface DB {
   family_word_voice: FamilyWordVoice;
   jobs: Jobs;
   kiosk_volunteers: KioskVolunteers;
+  mail_lifecycle: MailLifecycle;
   mail_log: MailLog;
   orders: Orders;
   org_prices: OrgPrices;

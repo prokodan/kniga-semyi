@@ -267,6 +267,16 @@ const DEFS = {
     issue: 1166,
     scope: "global",
   },
+  mail_lifecycle: {
+    description:
+      "Письма владельцу книги по пути семьи (S4, #1167; только аккаунтам с почтой, без ссылки с токеном): «Книга создана — что дальше», " +
+      "«Первая глава готова», «Давно не записывали» (7 дней без рассказов, не чаще раза в 14 дней), «Корни готовы — дальше по тарифу», " +
+      "«Книга собрана — PDF готов». Отписка от напоминаний одним касанием и в /account. Нужны accounts_v1, jobs_v2 и MAIL_DRIVER=smtp " +
+      "(без почты в Production задание ничего не отправляет). Семей не меняет, решается окружением (FLAGS_ON).",
+    owner: "Данил",
+    issue: 1167,
+    scope: "global",
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

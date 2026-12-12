@@ -345,6 +345,7 @@ export async function runAssemblerAfter(o: AsmOptions): Promise<AfterRun> {
             chapterText: cur.composed.text,
             titles: [chapterTitle(cur.block), chapterTitle(prev.block)],
             gender: cur.src.gender,
+            ...(cur.src.q1 ? { q1: true } : {}),
           },
         );
         return { link: { block: cur.block, previous: prev.block, link: made.link, reasons: made.reasons, attempts: made.attempts }, error: null };

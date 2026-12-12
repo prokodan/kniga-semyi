@@ -132,6 +132,24 @@ describe("связка между главами (§3.7)", () => {
     expect(checkLink("Так мы и жили на краe города, а потом началась моя школа.", ctx).reasons.join(" ")).toMatch(/латинские буквы/);
   });
 
+  it("Q3 (#1162, флаг assembler_q1): строже — повтор начала главы, голос ведущего, выдуманное сочетание; хорошее проходит", () => {
+    const q = { ...ctx, q1: true };
+    expect(checkLink("Так мы и жили на краю города, а потом началась моя школа.", q)).toMatchObject({ ok: true });
+    expect(checkLink("А детство моё прошло там же, в Үштөбе.", q).ok).toBe(true);
+    // повтор начала главы пересказом (дословный ловился и раньше)
+    expect(checkLink("Пошла я в школу в пятьдесят шестом.", q).reasons.join(" ")).toMatch(/повторяет начало главы/);
+    expect(checkLink("Пошла я в школу в пятьдесят шестом.", ctx).reasons.join(" ")).not.toMatch(/повторяет начало главы/);
+    // голос ведущего: «дальше … про»
+    expect(checkLink("А дальше у меня про мою школу.", q).reasons.join(" ")).toMatch(/голосом ведущего/);
+    expect(checkLink("А дальше у меня про мою школу.", ctx).ok).toBe(true);
+    // имя рядом с тем, чего рассказчик с ним не говорил
+    expect(checkLink("С әже Бибігүл мы жили на краю города.", { ...q, sources: ctx.sources.replace("Әже Бибігүл с нами жила.", "Әже Бибігүл к нам приезжала.") }).reasons.join(" ")).toMatch(/сочетание/);
+    expect(checkLink("Әже Бибігүл с нами жила, а потом началась моя школа.", q).ok).toBe(true);
+    // ни одна новая проверка не дублирует прежнюю причину
+    expect(checkLink("Теперь про мою школу.", q).reasons.filter((r) => /голосом ведущего/.test(r))).toHaveLength(1);
+    expect(checkLink("В школу я пошла в пятьдесят шестом.", q).reasons.filter((r) => /повторяет/.test(r))).toHaveLength(1);
+  });
+
   it("ключ связки: меняется с любой из двух сборок; порядок глав", () => {
     expect(linkHash("a", "b", "roots")).not.toBe(linkHash("a2", "b", "roots"));
     expect(linkHash("a", "b", "roots")).not.toBe(linkHash("a", "b2", "roots"));

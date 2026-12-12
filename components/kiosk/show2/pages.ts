@@ -3,12 +3,143 @@
 
 import type { ShowBookChapter } from "./types";
 
-/** Символов русского текста на странице: шрифт страницы — от её высоты (ShowV2), поэтому бюджет от экрана не зависит. */
-export const PAGE_CHARS = 720;
-/** На первой странице главы — ещё раздел, название и эпиграф */
-export const FIRST_PAGE_CHARS = 450;
+/**
+ * К2: страница — в СТРОКАХ основного текста, а не в символах. Текстовая область, кегль и интерлиньяж страницы заданы от
+ * её размера (Book.tsx: cqw/cqh), а шрифт свой (Noto Serif / Noto Serif KR, @fontsource) — поэтому строка вмещает одно и то
+ * же число em, а страница — одно и то же число строк на iPhone, iPad и ноутбуке: одна разбивка на все экраны.
+ * Перенос считаем по ширинам букв этого шрифта (замер в браузере, em), как браузер: по словам, корейский — по слогам.
+ *   RU/KZ: строка 20,8 em (берём 20,4 — запас на округления), в области 23,5 строки; берём 22 — ниже затухание (5 %).
+ *   Замер на 48 страницах: оценка строк совпадает с браузером или больше на одну (не меньше) — текст не обрезается.
+ *   KR:    строка 22,4 em (берём 22), 25,3 строки; берём 24.
+ */
+export const PAGE_LINES = 22;
+const LINE_EM = 20.4;
+const KO = { lines: 24, em: 22 };
 /** Больше трёх разворотов за 30–45 с не прочитать: дальше — «продолжение в книге семьи» */
 export const MAX_SPREADS = 3;
+/** Прежние константы (символы) — для совместимости: примерно столько знаков на странице */
+export const PAGE_CHARS = PAGE_LINES * 33;
+export const FIRST_PAGE_CHARS = (PAGE_LINES - 5) * 33;
+
+/** Ширины букв Noto Serif, em (замер canvas.measureText, 100 px). */
+const WIDTHS: ReadonlyArray<readonly [string, number]> = [
+  ["'", 0.22],
+  [".,", 0.25],
+  [" ", 0.26],
+  [";:", 0.29],
+  ["j", 0.30],
+  ["l-", 0.31],
+  ["i", 0.32],
+  ["!", 0.33],
+  ["і", 0.34],
+  ["t()", 0.35],
+  ["J", 0.36],
+  ["fIІ", 0.37],
+  ["\"ғ", 0.41],
+  ["ә", 0.44],
+  ["s", 0.45],
+  ["гзr?", 0.47],
+  ["сэcқ", 0.49],
+  ["–өүһ", 0.50],
+  ["z«»", 0.51],
+  ["еётe", 0.53],
+  ["ьgSң", 0.54],
+  ["в", 0.55],
+  ["0123456789Гay", 0.56],
+  ["ауя", 0.57],
+  ["бохkovxұҒ", 0.58],
+  ["кЗFZ", 0.59],
+  ["P", 0.60],
+  ["лРСbdpqCT", 0.61],
+  ["дъТЬELYҰ", 0.62],
+  ["чБЕЁЭhu", 0.63],
+  ["рn", 0.64],
+  ["ВУBҺ", 0.65],
+  ["пцХЯRX", 0.66],
+  ["ийнVҚ", 0.67],
+  ["АКAK", 0.70],
+  ["G", 0.71],
+  ["фЪUӘҢӨҮ", 0.72],
+  ["ЛD", 0.73],
+  ["ДОOQ", 0.74],
+  ["ЧN", 0.76],
+  ["ПЦH", 0.79],
+  ["жН", 0.80],
+  ["ИЙ", 0.81],
+  ["мы", 0.82],
+  ["ю", 0.83],
+  ["Фw…", 0.86],
+  ["%", 0.90],
+  ["Ы", 0.91],
+  ["шщmM", 0.94],
+  ["М", 0.95],
+  ["Ж", 0.98],
+  ["—", 1.00],
+  ["Ю", 1.02],
+  ["№", 1.03],
+  ["W", 1.05],
+  ["ШЩ", 1.07]
+];
+const W = new Map<string, number>();
+for (const [chars, v] of WIDTHS) for (const ch of chars) W.set(ch, v);
+const hangulRe = /[\uac00-\ud7af\u3130-\u318f]/;
+const hangul = (s: string) => hangulRe.test(s);
+/** Ширина знака, em: корейский слог ≈ 0,96 em (Noto Serif KR), неизвестный — как средняя буква. */
+const em = (ch: string) => W.get(ch) ?? (hangulRe.test(ch) ? 0.97 : ch === " " ? 0.26 : 0.62);
+const width = (s: string) => [...s].reduce((a, ch) => a + em(ch), 0);
+
+/** Строки абзаца при переносе в строку шириной line em: по словам (как браузер); корейский — и между слогами. */
+export function wrap(p: string, line = LINE_EM, byChar = false): string[] {
+  const text = p.replace(/\s+/g, " ").trim();
+  if (!text) return [];
+  const out: string[] = [];
+  let cur = "";
+  let cw = 0;
+  const units = byChar ? [...text] : text.split(" ");
+  for (const u of units) {
+    const sep = byChar || !cur ? "" : " ";
+    const uw = width(u) + (sep ? em(" ") : 0);
+    if (cur && cw + uw > line) {
+      out.push(cur.trimEnd());
+      cur = byChar ? u.trimStart() : u;
+      cw = width(cur);
+      // слово длиннее строки — режем по знакам
+      while (!byChar && cw > line) {
+        let i = 0;
+        let acc = 0;
+        for (const ch of cur) {
+          if (acc + em(ch) > line) break;
+          acc += em(ch);
+          i += ch.length;
+        }
+        out.push(cur.slice(0, Math.max(1, i)));
+        cur = cur.slice(Math.max(1, i));
+        cw = width(cur);
+      }
+      continue;
+    }
+    cur += sep + u;
+    cw += uw;
+  }
+  if (cur.trim()) out.push(cur.trimEnd());
+  return out;
+}
+
+/** Сколько строк основного текста займёт шапка первой страницы главы: раздел, название (крупнее), эпиграф, отступ. */
+export function headLines(title: string | null | undefined, quote: string | null | undefined, line = LINE_EM, byChar = false): number {
+  // в em основного текста: раздел 2.4cqh × 1.5, название 4.4cqh × 1.15 (кегль ×1.6), эпиграф 2.7cqh × 1.4 (кегль ×0.98,
+  // отступ слева), промежутки 1.2cqh и отступ снизу 3cqh; строка основного текста — 1.55 em
+  const t = Math.max(1, wrap(title ?? "", line / 1.6, byChar).length);
+  const q = quote ? wrap(`«${quote}»`, (line - 0.9) / 0.98, byChar).length : 0;
+  const emH = 1.31 + 0.44 + t * 1.84 + (q ? 0.44 + q * 1.375 : 0) + 1.09;
+  return Math.ceil(emH / 1.55 + 0.3);
+}
+
+/** Сколько строк займёт текст страницы (абзацы через пустую строку). */
+export function linesOf(text: string, line = LINE_EM, byChar = false): number {
+  const ps = paragraphs(text);
+  return ps.reduce((n, p, i) => n + wrap(p, line, byChar).length + (i ? 1 : 0), 0);
+}
 
 export interface Page {
   /** первая страница главы — с заголовком */
@@ -61,35 +192,68 @@ function pieces(text: string, n: number): Piece[] {
 
 const join = (list: readonly Piece[]) => list.map((p, i) => (i === 0 ? "" : p.para === list[i - 1]!.para ? " " : "\n\n") + p.text).join("");
 
-/** Русский текст главы → страницы по бюджету символов (первая — короче). */
-export function paginate(text: string, first = FIRST_PAGE_CHARS, rest = PAGE_CHARS): string[] {
+/**
+ * Текст главы → страницы по строкам: первая страница — без строк шапки. Абзац, который не влез, продолжается на следующей
+ * странице (как в книге), а не уезжает туда целиком; одна строка абзаца не остаётся одна внизу страницы и не переносится
+ * одна наверх следующей. Между абзацами — пустая строка (её нет в начале страницы).
+ */
+export function paginate(text: string, first = PAGE_LINES - 5, rest = PAGE_LINES, line = LINE_EM): string[] {
   const pages: string[] = [];
-  let cur: Piece[] = [];
-  let len = 0;
-  const budget = () => (pages.length === 0 ? first : rest);
-  for (const piece of pieces(text, Math.min(first, rest))) {
-    if (cur.length && len + piece.text.length > budget()) {
-      pages.push(join(cur));
-      cur = [];
-      len = 0;
+  let frags: string[] = [];
+  let room = Math.max(3, first);
+  const turn = () => {
+    pages.push(frags.join("\n\n"));
+    frags = [];
+    room = Math.max(3, rest);
+  };
+  for (const p of paragraphs(text)) {
+    const lines = wrap(p, line);
+    let i = 0;
+    while (i < lines.length) {
+      const gap = frags.length && i === 0 ? 1 : 0;
+      const free = room - gap;
+      const left = lines.length - i;
+      if (left <= free) {
+        frags.push(lines.slice(i).join(" "));
+        room = free - left;
+        break;
+      }
+      // не влезает: делим абзац, но не оставляем одну строку внизу и не переносим одну наверх
+      let take = Math.min(free, left - 2);
+      if (left <= 3 || take < 2) {
+        if (!frags.length) take = Math.max(1, free); // пустая страница — кладём сколько влезет
+        else {
+          turn();
+          continue;
+        }
+      }
+      frags.push(lines.slice(i, i + take).join(" "));
+      i += take;
+      turn();
     }
-    cur.push(piece);
-    len += piece.text.length + 2;
   }
-  if (cur.length) pages.push(join(cur));
+  if (frags.length) pages.push(frags.join("\n\n"));
   return pages.length ? pages : [""];
 }
 
-/** Второй язык → столько же страниц, сколько у русского, в той же доле текста (границы — по кускам). */
-export function splitLike(text: string, count: number): string[] {
+/**
+ * Второй язык → столько же страниц, сколько у русского, в той же доле текста. weights — длины русских страниц: первая
+ * короче (шапка), последняя часто неполная — делить поровну значит рассинхронить RU и KR. Границы — по предложениям.
+ */
+export function splitLike(text: string, count: number, weights?: readonly number[]): string[] {
   if (count <= 1) return [text.trim()];
+  const w = weights && weights.length === count ? weights.map((x) => Math.max(1, x)) : Array.from({ length: count }, () => 1);
+  const sum = w.reduce((a, b) => a + b, 0);
+  const edges: number[] = [];
+  w.reduce((acc, x) => (edges.push((acc + x) / sum), acc + x), 0);
   const total = text.length;
-  const all = pieces(text, Math.max(80, Math.ceil(total / (count * 3))));
+  const all = pieces(text, 80);
   const out: Piece[][] = Array.from({ length: count }, () => []);
   let pos = 0;
   for (const piece of all) {
-    const mid = pos + piece.text.length / 2;
-    const i = Math.min(count - 1, Math.floor((mid / Math.max(1, total)) * count));
+    const mid = (pos + piece.text.length / 2) / Math.max(1, total);
+    let i = edges.findIndex((e) => mid < e);
+    if (i < 0) i = count - 1;
     out[i]!.push(piece);
     pos += piece.text.length + 2;
   }
@@ -100,18 +264,29 @@ export function splitLike(text: string, count: number): string[] {
 export function spreads(ch: ShowBookChapter, max = MAX_SPREADS): Spread[] {
   const second = ch.second?.trim() || null;
   if (second) {
-    const ru = paginate(ch.ru);
+    // второй язык делим на столько же страниц, сколько у всей главы (та же доля текста). Если его страница не влезает
+    // (казахский длиннее русского, длинный перевод) — русские страницы короче на строку, пока второй язык не поместится.
+    const ko2 = hangul(second);
+    const m = ko2 ? KO : { lines: PAGE_LINES, em: LINE_EM };
+    const head1 = headLines(ch.title, ch.quote);
+    const head2 = headLines(ch.title2 ?? ch.title, ch.quote2, m.em, ko2);
+    let ru: string[] = [];
+    let all: string[] = [];
+    for (let less = 0; less <= 8; less++) {
+      ru = paginate(ch.ru, PAGE_LINES - head1 - less, PAGE_LINES - less);
+      all = splitLike(second, ru.length, ru.map((t) => t.length));
+      if (all.every((t, i) => linesOf(t, m.em, ko2) <= m.lines - (i === 0 ? head2 : 0))) break;
+    }
     const shown = ru.slice(0, max);
     const more = ru.length > max;
-    // второй язык делим на столько же страниц, сколько у всей главы, и берём те же
-    const ko = splitLike(second, ru.length).slice(0, max);
+    const ko = all.slice(0, max);
     return shown.map((text, i) => ({
       left: { lang: "ru", head: i === 0, text, more: more && i === shown.length - 1 },
       right: { lang: "second", head: i === 0, text: ko[i] ?? "", more: more && i === shown.length - 1 },
     }));
   }
   // без второго языка: страницы по-русски парами
-  const ru = paginate(ch.ru);
+  const ru = paginate(ch.ru, PAGE_LINES - headLines(ch.title, ch.quote), PAGE_LINES);
   const shown = ru.slice(0, max * 2);
   const more = ru.length > max * 2;
   const out: Spread[] = [];

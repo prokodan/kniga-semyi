@@ -13,7 +13,9 @@ import { cabinetDeps } from "@/lib/jobs/cabinet/server";
 import { exportProgress } from "@/lib/jobs/cabinet/export-chunked";
 import { EXPORT_FAILED_TEXT, exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
+import { track } from "@/lib/analytics/track";
 import { flag } from "@/lib/flags";
+import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
 import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
 import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
@@ -34,7 +36,7 @@ import { OwnerLinkForm } from "./_ui/OwnerLinkForm";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет книги · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-type Search = Promise<{ ok?: string; err?: string; reauth?: string }>;
+type Search = Promise<{ ok?: string; err?: string; reauth?: string; m?: string }>;
 
 const card = "flex scroll-mt-4 flex-col gap-3 rounded-card border border-line bg-paper p-5";
 const primary = "min-h-12 w-full rounded-button bg-seal px-6 py-4 text-center font-semibold text-paper active:bg-seal-dark";
@@ -54,6 +56,8 @@ export default async function BookCabinetPage({ params, searchParams }: { params
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const sp = await searchParams;
   const me = await requireAccount(`/account/books/${id}`);
+  // S4 (#1167): кабинет открыт по ссылке из письма «по пути семьи» — обезличенное событие (семья по id, в props только код письма)
+  if (sp.m && (Object.values(TEMPLATE_OF) as string[]).includes(sp.m)) track("mail_opened", id, { t: sp.m });
   // права — lib/authz: участник книги видит страницу; журнал и действия — владелец (view_access_log без кода, export / delete — с кодом)
   const actor = await memberActor(id).catch(() => null);
   if (!actor || actor.kind !== "member") notFound();

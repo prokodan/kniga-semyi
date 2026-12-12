@@ -74,6 +74,8 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "family_word_voice", key: ["id"], select: { kind: "family", column: "family_id" } },
   // А6-2: участник, объединённый с аккаунтом приёмника, — merge_pending_at (роль действует после подтверждения кодом)
   { name: "family_members", key: ["family_id", "account_id"], select: { kind: "family", column: "family_id" }, hashExclude: ["merge_pending_at"] },
+  // S4 (#1167): отметки «письмо отправлено» (идемпотентность писем по пути семьи) переезжают с семьёй — иначе в новом регионе письмо уйдёт второй раз
+  { name: "mail_lifecycle", key: ["account_id", "family_id", "type"], select: { kind: "family", column: "family_id" } },
   { name: "family_invites", key: ["id"], select: { kind: "family", column: "family_id" }, hashExclude: ["email_enc"] },
   // связь с книгой другой семьи (−20 %, #1114 п. 4): строка копируется, только если плательщик уже в приёмнике; иначе связь
   // живёт в глобальном индексе плательщиков (payer_index, HMAC группы) — переезд не блокируется
@@ -114,6 +116,7 @@ export const ACCOUNT_REFS: readonly { table: string; column: string }[] = [
   { table: "family_invites", column: "invited_by" },
   { table: "family_invites", column: "accepted_by" },
   { table: "orders", column: "account_id" },
+  { table: "mail_lifecycle", column: "account_id" },
 ];
 
 /** Пачка строк за один запрос (таблицы без single / dropId). */

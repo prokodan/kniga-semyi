@@ -128,7 +128,7 @@ export function PageView({ data, book, side, style }: { data: PageData; book: Sh
       <div className="absolute" style={{ ...TEXT_BOX, containerType: "size" }}>
         <div
           className="relative h-full overflow-hidden"
-          style={{ WebkitMaskImage: "linear-gradient(to bottom, black 90%, transparent)", maskImage: "linear-gradient(to bottom, black 90%, transparent)" }}
+          style={{ WebkitMaskImage: "linear-gradient(to bottom, black 95%, transparent)", maskImage: "linear-gradient(to bottom, black 95%, transparent)" }}
         >
           {head}
           <p className="font-serif break-words whitespace-pre-line" style={{ fontSize: second?.lang === "ko" ? "2.55cqh" : "2.75cqh", lineHeight: 1.55 }}>
@@ -153,6 +153,8 @@ function PaperBack() {
 }
 
 export type Leaf = null | { kind: "cover"; angle: 0 | -180 } | { kind: "turn"; to: number };
+// hideLeft: левая страница разворота спрятана — при раскрытии (её ещё несёт обложка) и при закрытии (обложка уносит её
+// на правую сторону; иначе после «захлопывания» слева оставалась страница).
 
 /**
  * Разворот (или одна страница) и лист, который поворачивается вокруг корешка.
